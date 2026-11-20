@@ -1,0 +1,222 @@
+using System.IO;
+using PlanetDiscover.Presentation;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+
+namespace PlanetDiscover.Editor
+{
+    public static class PlanetDiscoverSceneBuilder
+    {
+        private const string ScenePath = "Assets/Scenes/PlanetDiscover.unity";
+        private const string ResourcesDir = "Assets/Resources";
+        private const string TemplateMatPath = "Assets/Resources/HD2D_LitTemplate.mat";
+        private const string CutoutMatPath = "Assets/Resources/HD2D_SpriteCutoutTemplate.mat";
+        private const string TransparentMatPath = "Assets/Resources/HD2D_TransparentTemplate.mat";
+        private const string VolumeProfilePath = "Assets/Settings/HD2DVolumeProfile.asset";
+
+        [MenuItem("Planet Discover/Setup HD-2D Scene & Settings")]
+        public static void SetupSceneMenu()
+        {
+            BuildSceneCore();
+            Debug.Log("[PlanetDiscover] Cena HD-2D e material URP configurados com sucesso!");
+        }
+
+        public static void BuildSceneBatch()
+        {
+            BuildSceneCore();
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+        }
+
+        public static void BuildWebGLBatch()
+        {
+            HeroModelAndAnimationImporter.SyncHeroV5RigAndPbrMaterials();
+            BuildSceneCore();
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            string projectRoot = Directory.GetParent(Application.dataPath).FullName;
+            string outDir = Path.Combine(projectRoot, "Builds", "WebGL");
+            Directory.CreateDirectory(outDir);
+            EditorUserBuildSettings.SetPlatformSettings("WebGL", "CodeOptimization", "buildtimes");
+            var options = new BuildPlayerOptions
+            {
+                scenes = new[] { ScenePath },
+                locationPathName = outDir,
+                target = BuildTarget.WebGL,
+                options = BuildOptions.None
+            };
+            var report = BuildPipeline.BuildPlayer(options);
+            if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
+            {
+                throw new System.Exception($"WebGL build failed: {report.summary.result} ({report.summary.totalErrors} errors)");
+            }
+
+            PatchWebGLResponsiveFullscreen(outDir);
+        }
+
+        private static void PatchWebGLResponsiveFullscreen(string outDir)
+        {
+            string indexPath = Path.Combine(outDir, "index.html");
+            if (!File.Exists(indexPath)) return;
+
+            string html = File.ReadAllText(indexPath);
+            html = html.Replace("canvas.style.width = \"1280px\";", "canvas.style.width = \"100vw\";");
+            html = html.Replace("canvas.style.height = \"720px\";", "canvas.style.height = \"100vh\";");
+            if (!html.Contains("overflow:hidden;background:#070b14"))
+            {
+                html = html.Replace("</head>",
+                    "  <style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#070b14;}#unity-container.unity-desktop{left:0;top:0;transform:none;width:100vw;height:100vh;}#unity-canvas{width:100vw!important;height:100vh!important;display:block;}#unity-footer{display:none!important;}</style>\n  </head>");
+            }
+            File.WriteAllText(indexPath, html);
+        }
+
+        private static void BuildSceneCore()
+        {
+            if (!Directory.Exists(ResourcesDir))
+                Directory.CreateDirectory(ResourcesDir);
+
+            // 1. Garante materiais template URP Lit (Opaque, AlphaTest Cutout e Transparent) em Resources
+            var litShader = Shader.Find("Universal Render Pipeline/Lit");
+            var litMat = AssetDatabase.LoadAssetAtPath<Material>(TemplateMatPath);
+            if (litMat == null)
+            {
+                litMat = new Material(litShader);
+                AssetDatabase.CreateAsset(litMat, TemplateMatPath);
+            }
+
+            // Template PBR dedicado com _NORMALMAP e _EMISSION ativos para impedir Shader Stripping no WebGL!
+            const string pbrTemplatePath = "Assets/Resources/HD2D_PBRNormalTemplate.mat";
+            var pbrMat = AssetDatabase.LoadAssetAtPath<Material>(pbrTemplatePath);
+            if (pbrMat == null)
+            {
+                pbrMat = new Material(litShader);
+                AssetDatabase.CreateAsset(pbrMat, pbrTemplatePath);
+            }
+            var sampleAlbedo = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/Textures/PBR/mat_titanium_hull.jpg");
+            var sampleNormal = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/Textures/PBR/mat_titanium_hull_normal.png");
+            if (sampleAlbedo != null) pbrMat.SetTexture("_BaseMap", sampleAlbedo);
+            if (sampleNormal != null) pbrMat.SetTexture("_BumpMap", sampleNormal);
+            pbrMat.SetFloat("_BumpScale", 1.0f);
+            pbrMat.SetFloat("_Metallic", 0.5f);
+            pbrMat.SetFloat("_Smoothness", 0.5f);
+            pbrMat.EnableKeyword("_NORMALMAP");
+            pbrMat.EnableKeyword("_EMISSION");
+            pbrMat.SetColor("_EmissionColor", Color.black);
+            EditorUtility.SetDirty(pbrMat);
+
+            var cutoutMat = AssetDatabase.LoadAssetAtPath<Material>(CutoutMatPath);
+            if (cutoutMat == null)
+            {
+                cutoutMat = new Material(litShader);
+                AssetDatabase.CreateAsset(cutoutMat, CutoutMatPath);
+            }
+            cutoutMat.SetFloat("_AlphaClip", 1f);
+            cutoutMat.SetFloat("_Cutoff", 0.4f);
+            cutoutMat.SetFloat("_Cull", 0f);
+            cutoutMat.SetFloat("_Smoothness", 0.1f);
+            cutoutMat.EnableKeyword("_ALPHATEST_ON");
+            cutoutMat.SetOverrideTag("RenderType", "TransparentCutout");
+            cutoutMat.renderQueue = (int)RenderQueue.AlphaTest;
+            EditorUtility.SetDirty(cutoutMat);
+
+            var transMat = AssetDatabase.LoadAssetAtPath<Material>(TransparentMatPath);
+            if (transMat == null)
+            {
+                transMat = new Material(litShader);
+                AssetDatabase.CreateAsset(transMat, TransparentMatPath);
+            }
+            transMat.SetFloat("_Surface", 1f);
+            transMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            transMat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+            transMat.SetInt("_ZWrite", 0);
+            transMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            transMat.EnableKeyword("_EMISSION");
+            transMat.SetOverrideTag("RenderType", "Transparent");
+            transMat.renderQueue = (int)RenderQueue.Transparent;
+            EditorUtility.SetDirty(transMat);
+
+            // 2. Garante VolumeProfile HD-2D salvo como asset
+            var volProfile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(VolumeProfilePath);
+            if (volProfile == null)
+            {
+                volProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+                AssetDatabase.CreateAsset(volProfile, VolumeProfilePath);
+            }
+
+            if (!volProfile.TryGet(out Tonemapping tm)) tm = volProfile.Add<Tonemapping>(true);
+            tm.active = true;
+            tm.mode.Override(TonemappingMode.ACES);
+
+            if (!volProfile.TryGet(out Bloom bloom)) bloom = volProfile.Add<Bloom>(true);
+            bloom.active = true;
+            bloom.threshold.Override(1.12f);
+            bloom.intensity.Override(0.28f);
+            bloom.scatter.Override(0.45f);
+
+            if (!volProfile.TryGet(out DepthOfField dof)) dof = volProfile.Add<DepthOfField>(true);
+            dof.active = false;
+
+            EditorUtility.SetDirty(volProfile);
+
+            // Garante qualidade AAA no URP Pipeline Asset (RenderScale 1.0, MSAA 4x, Sombras 2048px)
+            if (GraphicsSettings.defaultRenderPipeline is UniversalRenderPipelineAsset urpAsset)
+            {
+                urpAsset.renderScale = 1.0f;
+                urpAsset.msaaSampleCount = 4;
+                urpAsset.shadowDistance = 75f;
+                EditorUtility.SetDirty(urpAsset);
+            }
+
+            // 3. Cria cena principal PlanetDiscover.unity
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            // Câmera principal com Post-Processing URP + SMAA High habilitado
+            var camGo = new GameObject("Main Camera");
+            camGo.tag = "MainCamera";
+            var cam = camGo.AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.28f, 0.50f, 0.78f);
+            var camData = camGo.AddComponent<UniversalAdditionalCameraData>();
+            camData.renderPostProcessing = true;
+            camData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            camData.antialiasingQuality = AntialiasingQuality.High;
+
+            // Luz direcional solar com sombras suaves
+            var lightGo = new GameObject("Directional Sun");
+            var light = lightGo.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.shadows = LightShadows.Soft;
+            light.intensity = 1.35f;
+            lightGo.transform.rotation = Quaternion.Euler(50f, 42f, 0f);
+
+            // Volume global de pós-processamento
+            var volGo = new GameObject("HD2D_PostProcessVolume");
+            var vol = volGo.AddComponent<Volume>();
+            vol.isGlobal = true;
+            vol.sharedProfile = volProfile;
+
+            // Controlador principal do jogo
+            var rootGo = new GameObject("GameRoot");
+            rootGo.AddComponent<GameBootstrapController>();
+
+            EditorSceneManager.SaveScene(scene, ScenePath);
+
+            // 4. Registra cena nas Build Settings e configura nome do jogo
+            EditorBuildSettings.scenes = new[]
+            {
+                new EditorBuildSettingsScene(ScenePath, true)
+            };
+
+            PlayerSettings.productName = "Planet Discover";
+            PlayerSettings.companyName = "PlanetDiscoverStudio";
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
+            PlayerSettings.defaultWebScreenWidth = 1280;
+            PlayerSettings.defaultWebScreenHeight = 720;
+        }
+    }
+}

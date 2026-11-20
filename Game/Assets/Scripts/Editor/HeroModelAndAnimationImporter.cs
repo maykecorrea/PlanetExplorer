@@ -1,0 +1,777 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using PlanetDiscover.Presentation;
+using UnityEditor;
+using UnityEngine;
+
+namespace PlanetDiscover.Editor
+{
+    /// <summary>
+    /// Configura automaticamente o personagem principal (Hero_Male_Base.fbx) e todas as animações Mixamo
+    /// em Assets/Resources/Animations/Hero/ como Humanoid com Avatar compartilhado, Loop/Root Bake limpos
+    /// (zero flutuação/torção) e Materiais URP Lit com texturas extraídas.
+    /// </summary>
+    public class HeroModelAndAnimationImporter : AssetPostprocessor
+    {
+        public const string HeroModelPath = "Assets/Resources/Models/Characters/Hero_Male_Base.fbx";
+        public const string HeroFemaleModelPath = "Assets/Resources/Models/Characters/Hero_Female_Base.fbx";
+        public const string HeroTPoseAvatarPath = "Assets/Resources/Animations/Hero/Hero_TPose_Avatar.fbx";
+        public const string HeroTexturesDir = "Assets/Resources/Models/Characters/Textures";
+        public const string HeroPbrDir = "Assets/Resources/Models/Characters/Textures/HeroPBR";
+        public const string HeroMaterialsDir = "Assets/Resources/Models/Characters/Materials";
+        public const string ArcanaClassesDir = "Assets/Resources/Models/Characters/Classes";
+        public const string ArcanaClassTexturesDir = "Assets/Resources/Models/Characters/Classes/Textures";
+        public const string ArcanaClassMaterialsDir = "Assets/Resources/Models/Characters/Classes/Materials";
+        public const string HeroAnimFolder = "Assets/Resources/Animations/Hero";
+
+        private void OnPreprocessTexture()
+        {
+            var texImporter = assetImporter as TextureImporter;
+            if (texImporter == null) return;
+
+            string norm = assetPath.Replace("\\", "/");
+            bool isHeroPbr = norm.StartsWith(HeroPbrDir + "/", StringComparison.OrdinalIgnoreCase);
+            bool isClassPbr = norm.StartsWith(ArcanaClassTexturesDir + "/", StringComparison.OrdinalIgnoreCase);
+            if (!isHeroPbr && !isClassPbr)
+                return;
+
+            if (norm.EndsWith("_normal.png", StringComparison.OrdinalIgnoreCase))
+            {
+                texImporter.textureType = TextureImporterType.NormalMap;
+                texImporter.sRGBTexture = false;
+                texImporter.maxTextureSize = 512;
+                texImporter.wrapMode = TextureWrapMode.Repeat;
+            }
+            else if (norm.EndsWith("_albedo.png", StringComparison.OrdinalIgnoreCase))
+            {
+                texImporter.textureType = TextureImporterType.Default;
+                texImporter.sRGBTexture = true;
+                texImporter.maxTextureSize = 1024;
+                texImporter.wrapMode = TextureWrapMode.Repeat;
+            }
+            else if (norm.EndsWith("_emissive.png", StringComparison.OrdinalIgnoreCase))
+            {
+                texImporter.textureType = TextureImporterType.Default;
+                texImporter.sRGBTexture = true;
+                texImporter.maxTextureSize = 512;
+                texImporter.wrapMode = TextureWrapMode.Repeat;
+            }
+        }
+
+        private static readonly string[] LoopKeywords =
+        {
+            "running", "parado", "idle", "andar", "walk", "run", "strafe",
+            "correndo", "correndodelado", "dança", "danca", "afk", "ginga", "descendo"
+        };
+
+        private void OnPreprocessModel()
+        {
+            var importer = assetImporter as ModelImporter;
+            if (importer == null) return;
+
+            string norm = assetPath.Replace("\\", "/");
+            if (norm.Equals(HeroModelPath, StringComparison.OrdinalIgnoreCase)
+                || norm.Equals(HeroFemaleModelPath, StringComparison.OrdinalIgnoreCase)
+                || (norm.StartsWith(ArcanaClassesDir + "/", StringComparison.OrdinalIgnoreCase)
+                    && norm.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase)))
+            {
+                ConfigureHeroCharacterImporter(importer);
+            }
+            else if (norm.Equals(HeroTPoseAvatarPath, StringComparison.OrdinalIgnoreCase))
+            {
+                importer.animationType = ModelImporterAnimationType.Human;
+                importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                importer.importAnimation = false;
+                importer.materialImportMode = ModelImporterMaterialImportMode.None;
+            }
+            else if (norm.StartsWith(HeroAnimFolder + "/", StringComparison.OrdinalIgnoreCase) &&
+                     norm.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase))
+            {
+                ConfigureHeroAnimationImporter(importer, norm);
+            }
+        }
+
+        private void OnPreprocessAnimation()
+        {
+            var importer = assetImporter as ModelImporter;
+            if (importer == null) return;
+
+            string norm = assetPath.Replace("\\", "/");
+            if (!norm.StartsWith(HeroAnimFolder + "/", StringComparison.OrdinalIgnoreCase))
+                return;
+
+            var clips = importer.defaultClipAnimations;
+            if (clips == null || clips.Length == 0) return;
+
+            string fileLower = Path.GetFileNameWithoutExtension(norm).ToLowerInvariant();
+            bool shouldLoop = ShouldLoopClip(fileLower);
+            bool hasTrimRange = TryGetTrimmedFrameRange(fileLower, out float trimFirst, out float trimLast);
+
+            for (int i = 0; i < clips.Length; i++)
+            {
+                if (hasTrimRange)
+                {
+                    clips[i].firstFrame = Mathf.Max(clips[i].firstFrame, trimFirst);
+                    clips[i].lastFrame = Mathf.Min(clips[i].lastFrame, trimLast);
+                }
+                clips[i].loopTime = shouldLoop;
+                clips[i].loopPose = shouldLoop;
+                clips[i].lockRootRotation = true;
+                clips[i].keepOriginalOrientation = true;
+                clips[i].lockRootHeightY = true;
+                clips[i].keepOriginalPositionY = true;
+                clips[i].lockRootPositionXZ = false; // Permite descartar delta horizontal via applyRootMotion=false (In-Place real!)
+                clips[i].keepOriginalPositionXZ = true;
+            }
+            importer.clipAnimations = clips;
+        }
+
+        private static bool TryGetTrimmedFrameRange(string fileLower, out float firstFrame, out float lastFrame)
+        {
+            // Remove cauda estática de exportações padrão do Blender (1..250) para transições fluidas sem congelamento
+            if (fileLower == "parado")
+            {
+                firstFrame = 1f;
+                lastFrame = 194f; // Respiração/idle ativo dura frames 1..194 (~6.4s); 195..250 eram estáticos
+                return true;
+            }
+            firstFrame = 0f;
+            lastFrame = 0f;
+            return false;
+        }
+
+        private static bool ShouldLoopClip(string fileLower)
+        {
+            if (fileLower.Contains("correepara") || fileLower.Contains("stop"))
+                return false;
+
+            foreach (var kw in LoopKeywords)
+            {
+                if (fileLower.Contains(kw)) return true;
+            }
+            return false;
+        }
+
+        private static void ConfigureHeroCharacterImporter(ModelImporter importer)
+        {
+            importer.animationType = ModelImporterAnimationType.Human;
+            importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+            importer.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
+            importer.materialLocation = ModelImporterMaterialLocation.InPrefab;
+            importer.materialSearch = ModelImporterMaterialSearch.RecursiveUp;
+            importer.importAnimation = true;
+        }
+
+        private static Dictionary<string, Quaternion> LoadHeroTPoseRotations()
+        {
+            var map = new Dictionary<string, Quaternion>(StringComparer.OrdinalIgnoreCase);
+            var heroImporter = AssetImporter.GetAtPath(HeroModelPath) as ModelImporter;
+            if (heroImporter == null) return map;
+
+            var skel = heroImporter.humanDescription.skeleton;
+            if (skel == null) return map;
+
+            foreach (var b in skel)
+            {
+                if (!string.IsNullOrEmpty(b.name) && b.name.StartsWith("mixamorig:", StringComparison.OrdinalIgnoreCase))
+                    map[b.name] = b.rotation;
+            }
+            return map;
+        }
+
+        private static bool ApplyHeroTPoseRotations(ModelImporter animImporter, Dictionary<string, Quaternion> heroTPose)
+        {
+            if (animImporter == null || heroTPose == null || heroTPose.Count == 0) return false;
+            var hd = animImporter.humanDescription;
+            if (hd.skeleton == null || hd.skeleton.Length == 0) return false;
+
+            bool changed = false;
+            var skel = hd.skeleton;
+            for (int i = 0; i < skel.Length; i++)
+            {
+                if (heroTPose.TryGetValue(skel[i].name, out var cleanRot))
+                {
+                    if (Quaternion.Angle(skel[i].rotation, cleanRot) > 0.25f)
+                    {
+                        skel[i].rotation = cleanRot;
+                        changed = true;
+                    }
+                }
+            }
+
+            if (changed)
+            {
+                hd.skeleton = skel;
+                animImporter.humanDescription = hd;
+            }
+            return changed;
+        }
+
+        private static Avatar LoadTPoseAvatar()
+        {
+            var assets = AssetDatabase.LoadAllAssetsAtPath(HeroTPoseAvatarPath);
+            if (assets == null) return null;
+            foreach (var a in assets)
+            {
+                if (a is Avatar av && av.isHuman && av.isValid)
+                    return av;
+            }
+            return null;
+        }
+
+        private static void ConfigureHeroAnimationImporter(ModelImporter importer, string assetNormPath = null)
+        {
+            importer.animationType = ModelImporterAnimationType.Human;
+            string fileLower = string.IsNullOrEmpty(assetNormPath) ? "" : Path.GetFileNameWithoutExtension(assetNormPath).ToLowerInvariant();
+            if (fileLower == "running" || fileLower == "masculinocorreepara")
+            {
+                // Running.fbx e masculinocorreepara.fbx usam a Armature pura T-Pose (Hero_TPose_Avatar.fbx)
+                // -> 0.00° de torcao nos pes, zero joelho invertido pra tras e zero T-Pose nos bracos!
+                var tposeAv = LoadTPoseAvatar();
+                if (tposeAv != null)
+                {
+                    importer.avatarSetup = ModelImporterAvatarSetup.CopyFromOther;
+                    importer.sourceAvatar = tposeAv;
+                }
+                else
+                {
+                    importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                    importer.sourceAvatar = null;
+                }
+            }
+            else
+            {
+                importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                importer.sourceAvatar = null;
+            }
+            importer.importAnimation = true;
+            importer.materialImportMode = ModelImporterMaterialImportMode.None;
+        }
+
+        [MenuItem("Planet Discover/Fix Hero Movement Rig & Materials")]
+        public static void SetupAllHeroAssetsBatch()
+        {
+            Directory.CreateDirectory(HeroTexturesDir);
+            Directory.CreateDirectory(HeroMaterialsDir);
+
+            // 1. Configura Hero_Male_Base.fbx (Humanoid) e garante Materiais URP Lit salvos em disco
+            var heroImporter = AssetImporter.GetAtPath(HeroModelPath) as ModelImporter;
+            if (heroImporter != null)
+            {
+                ConfigureHeroCharacterImporter(heroImporter);
+                heroImporter.ExtractTextures(HeroTexturesDir);
+                EnsureHeroUrpMaterials(heroImporter);
+                AssetDatabase.SaveAssets();
+                heroImporter.SaveAndReimport();
+            }
+
+            // 1b. Garante Avatar T-Pose puro (Armature sem malhas) antes de reimportar Running.fbx
+            var tposeImporter = AssetImporter.GetAtPath(HeroTPoseAvatarPath) as ModelImporter;
+            if (tposeImporter != null)
+            {
+                tposeImporter.animationType = ModelImporterAnimationType.Human;
+                tposeImporter.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                tposeImporter.importAnimation = false;
+                tposeImporter.materialImportMode = ModelImporterMaterialImportMode.None;
+                tposeImporter.SaveAndReimport();
+            }
+
+            // 2. Configura e reimporta SOMENTE os clips usados pelo HeroAnimationController (+ fallbacks)
+            var targets = new HashSet<string>(HeroAnimationController.ClipResourceNames.Values, StringComparer.OrdinalIgnoreCase);
+            targets.Add("Running");
+            targets.Add("masculinocorrendo");
+            targets.Add("IdleSOLDADOPARADO");
+            targets.Add("parado");
+            targets.Add("ANDARDOHEROI1");
+
+            var tposeAvatar = LoadTPoseAvatar();
+            int count = 0;
+            foreach (var clipBaseName in targets)
+            {
+                string path = $"{HeroAnimFolder}/{clipBaseName}.fbx";
+                if (!File.Exists(Path.Combine(Directory.GetCurrentDirectory(), path)))
+                    continue;
+
+                var animImporter = AssetImporter.GetAtPath(path) as ModelImporter;
+                if (animImporter == null) continue;
+
+                string fileLower = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+                bool wantCopyTPose = (fileLower == "running" || fileLower == "masculinocorreepara") && tposeAvatar != null;
+                bool wantLoop = ShouldLoopClip(fileLower);
+                bool hasTrimRange = TryGetTrimmedFrameRange(fileLower, out float wantFirst, out float wantLast);
+
+                bool clipsOk = animImporter.clipAnimations != null && animImporter.clipAnimations.Length > 0;
+                if (clipsOk)
+                {
+                    foreach (var c in animImporter.clipAnimations)
+                    {
+                        bool frameMismatch = hasTrimRange && (Mathf.Abs(c.firstFrame - wantFirst) > 0.5f || Mathf.Abs(c.lastFrame - wantLast) > 0.5f);
+                        if (c.loopTime != wantLoop || c.lockRootPositionXZ || !c.lockRootHeightY || !c.lockRootRotation || frameMismatch)
+                        {
+                            clipsOk = false;
+                            break;
+                        }
+                    }
+                }
+
+                bool avatarOk = wantCopyTPose
+                    ? (animImporter.avatarSetup == ModelImporterAvatarSetup.CopyFromOther && animImporter.sourceAvatar == tposeAvatar)
+                    : (animImporter.avatarSetup == ModelImporterAvatarSetup.CreateFromThisModel && animImporter.sourceAvatar == null);
+
+                if (avatarOk && clipsOk && animImporter.animationType == ModelImporterAnimationType.Human)
+                    continue;
+
+                ConfigureHeroAnimationImporter(animImporter, path);
+                animImporter.SaveAndReimport();
+                count++;
+            }
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            SyncHeroV5RigAndPbrMaterials();
+            Debug.Log($"[PlanetDiscover] Hero Humanoid Rig + T-Pose simetrica injetada em {count} animacoes ativas com sucesso!");
+        }
+
+        private readonly struct V5MatSpec
+        {
+            public readonly string Suffix;
+            public readonly string TexKey;
+            public readonly Color Tint;
+            public readonly float Tiling;
+            public readonly float Smoothness;
+            public readonly float Metallic;
+            public readonly float BumpScale;
+            public readonly bool HasEmission;
+            public readonly Color EmissionColor;
+
+            public V5MatSpec(string suffix, string texKey, Color tint, float tiling, float smoothness, float metallic, float bumpScale, bool hasEmission = false, Color emissionColor = default)
+            {
+                Suffix = suffix;
+                TexKey = texKey;
+                Tint = tint;
+                Tiling = tiling;
+                Smoothness = smoothness;
+                Metallic = metallic;
+                BumpScale = bumpScale;
+                HasEmission = hasEmission;
+                EmissionColor = emissionColor;
+            }
+        }
+
+        private static readonly V5MatSpec[] HeroV5MaterialSpecs =
+        {
+            new V5MatSpec("Mask",      "mask",     new Color(0.95f, 0.94f, 0.91f, 1f), 1.6f, 0.78f, 0.65f, 0.75f),
+            new V5MatSpec("Cocar",     "cocar",    new Color(0.95f, 0.93f, 0.89f, 1f), 2.2f, 0.72f, 0.55f, 0.75f),
+            new V5MatSpec("Titanium",  "titanium", new Color(0.93f, 0.95f, 0.98f, 1f), 1.5f, 0.76f, 0.78f, 0.45f),
+            new V5MatSpec("Gold",      "gold",     new Color(1.00f, 0.84f, 0.36f, 1f), 2.2f, 0.78f, 0.90f, 0.80f),
+            new V5MatSpec("HexMesh",   "hexmesh",  new Color(0.36f, 0.40f, 0.48f, 1f), 7.5f, 0.62f, 0.68f, 0.95f),
+            new V5MatSpec("Obsidian",  "titanium", new Color(0.18f, 0.21f, 0.27f, 1f), 2.0f, 0.74f, 0.82f, 0.40f),
+            new V5MatSpec("Sapphire",  "sapphire", new Color(0.26f, 0.62f, 1.00f, 1f), 2.0f, 0.92f, 0.28f, 0.65f, true, new Color(0.08f, 0.34f, 0.74f, 1f)),
+            new V5MatSpec("Crystal",   "crystal",  new Color(0.32f, 0.94f, 1.00f, 1f), 1.8f, 0.90f, 0.18f, 0.65f, true, new Color(0.15f, 1.30f, 1.45f, 1f)),
+            new V5MatSpec("OpticCyan", "crystal",  new Color(0.42f, 0.97f, 1.00f, 1f), 2.0f, 0.94f, 0.10f, 0.35f, true, new Color(0.30f, 2.04f, 2.15f, 1f)),
+            new V5MatSpec("Leather",   "leather",  new Color(0.24f, 0.26f, 0.31f, 1f), 3.8f, 0.44f, 0.10f, 0.72f),
+            new V5MatSpec("BootSteel", "titanium", new Color(0.36f, 0.40f, 0.46f, 1f), 1.8f, 0.74f, 0.84f, 0.42f),
+            new V5MatSpec("CapeCloth", "leather",  new Color(0.15f, 0.17f, 0.21f, 1f), 5.5f, 0.14f, 0.03f, 0.55f),
+        };
+
+        [MenuItem("Planet Discover/Sync Hero V5 PBR Materials & Humanoid Rigs")]
+        public static void SyncHeroV5RigAndPbrMaterials()
+        {
+            Directory.CreateDirectory(HeroMaterialsDir);
+            var urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            if (urpLit == null) return;
+
+            // 1. Garante NormalMap real em todas as texturas HeroPBR/*_normal.png e 1024px em *_albedo.png
+            var pbrTexGuids = AssetDatabase.FindAssets("t:Texture2D", new[] { HeroPbrDir });
+            foreach (var g in pbrTexGuids)
+            {
+                string p = AssetDatabase.GUIDToAssetPath(g).Replace("\\", "/");
+                var ti = AssetImporter.GetAtPath(p) as TextureImporter;
+                if (ti == null) continue;
+                bool dirty = false;
+                if (p.EndsWith("_normal.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (ti.textureType != TextureImporterType.NormalMap || ti.sRGBTexture || ti.maxTextureSize != 512)
+                    {
+                        ti.textureType = TextureImporterType.NormalMap;
+                        ti.sRGBTexture = false;
+                        ti.maxTextureSize = 512;
+                        ti.wrapMode = TextureWrapMode.Repeat;
+                        dirty = true;
+                    }
+                }
+                else if (p.EndsWith("_albedo.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (ti.textureType != TextureImporterType.Default || !ti.sRGBTexture || ti.maxTextureSize != 1024)
+                    {
+                        ti.textureType = TextureImporterType.Default;
+                        ti.sRGBTexture = true;
+                        ti.maxTextureSize = 1024;
+                        ti.wrapMode = TextureWrapMode.Repeat;
+                        dirty = true;
+                    }
+                }
+                if (dirty) ti.SaveAndReimport();
+            }
+
+            // 2. Configura e vincula os 24 materiais URP Lit (12 Masculino + 12 Feminino) com Albedo + NormalMap do Flow
+            string[] genders = { "Male", "Female" };
+            var matMapByGender = new Dictionary<string, Dictionary<string, Material>>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var gender in genders)
+            {
+                var gMap = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+                matMapByGender[gender] = gMap;
+
+                foreach (var spec in HeroV5MaterialSpecs)
+                {
+                    string matName = $"Mat_V5_{gender}_{spec.Suffix}";
+                    string matPath = $"{HeroMaterialsDir}/{matName}.mat";
+                    var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                    if (mat == null)
+                    {
+                        mat = new Material(urpLit);
+                        AssetDatabase.CreateAsset(mat, matPath);
+                    }
+                    else
+                    {
+                        mat.shader = urpLit;
+                    }
+
+                    var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>($"{HeroPbrDir}/hero_pbr_{spec.TexKey}_albedo.png");
+                    var normal = AssetDatabase.LoadAssetAtPath<Texture2D>($"{HeroPbrDir}/hero_pbr_{spec.TexKey}_normal.png");
+
+                    if (albedo != null)
+                    {
+                        mat.SetTexture("_BaseMap", albedo);
+                        mat.SetTextureScale("_BaseMap", new Vector2(spec.Tiling, spec.Tiling));
+                        mat.SetTextureOffset("_BaseMap", Vector2.zero);
+                    }
+                    mat.SetColor("_BaseColor", spec.Tint);
+                    mat.SetFloat("_Metallic", spec.Metallic);
+                    mat.SetFloat("_Smoothness", spec.Smoothness);
+
+                    if (normal != null)
+                    {
+                        mat.SetTexture("_BumpMap", normal);
+                        mat.SetTextureScale("_BumpMap", new Vector2(spec.Tiling, spec.Tiling));
+                        mat.SetFloat("_BumpScale", spec.BumpScale);
+                        mat.EnableKeyword("_NORMALMAP");
+                    }
+                    else
+                    {
+                        mat.DisableKeyword("_NORMALMAP");
+                    }
+
+                    if (spec.HasEmission)
+                    {
+                        mat.EnableKeyword("_EMISSION");
+                        mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                        if (albedo != null)
+                        {
+                            mat.SetTexture("_EmissionMap", albedo);
+                            mat.SetTextureScale("_EmissionMap", new Vector2(spec.Tiling, spec.Tiling));
+                        }
+                        mat.SetColor("_EmissionColor", spec.EmissionColor);
+                    }
+                    else
+                    {
+                        mat.DisableKeyword("_EMISSION");
+                        mat.SetTexture("_EmissionMap", null);
+                        mat.SetColor("_EmissionColor", Color.black);
+                    }
+
+                    EditorUtility.SetDirty(mat);
+                    gMap[matName] = mat;
+                }
+            }
+
+            AssetDatabase.SaveAssets();
+
+            // 3. Remapeia Hero_Male_Base.fbx e Hero_Female_Base.fbx para os materiais URP configurados e garante Humanoid valido
+            var targets = new (string Path, string Gender)[]
+            {
+                (HeroModelPath, "Male"),
+                (HeroFemaleModelPath, "Female")
+            };
+
+            foreach (var t in targets)
+            {
+                var imp = AssetImporter.GetAtPath(t.Path) as ModelImporter;
+                if (imp == null) continue;
+
+                ConfigureHeroCharacterImporter(imp);
+                imp.materialLocation = ModelImporterMaterialLocation.InPrefab;
+
+                foreach (var kv in matMapByGender[t.Gender])
+                {
+                    imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), kv.Key), kv.Value);
+                }
+
+                imp.SaveAndReimport();
+            }
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            SyncArcanaClassRigAndPbrMaterials();
+            Debug.Log("[PlanetDiscover] Hero V5.2 Male & Female PBR Materials + Humanoid Rigs sincronizados com sucesso!");
+        }
+
+        [MenuItem("Planet Discover/Sync Arcana Classes 3D Rigs & PBR Materials")]
+        public static void SyncArcanaClassRigAndPbrMaterials()
+        {
+            if (!Directory.Exists(ArcanaClassesDir)) return;
+            Directory.CreateDirectory(ArcanaClassMaterialsDir);
+
+            var urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            if (urpLit == null) return;
+
+            var fbxGuids = AssetDatabase.FindAssets("t:Model", new[] { ArcanaClassesDir });
+            int synced = 0;
+
+            foreach (var guid in fbxGuids)
+            {
+                string fbxPath = AssetDatabase.GUIDToAssetPath(guid).Replace("\\", "/");
+                if (!fbxPath.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase)) continue;
+
+                string classId = Path.GetFileNameWithoutExtension(fbxPath);
+                string matName = $"Mat_{classId}";
+                string matPath = $"{ArcanaClassMaterialsDir}/{matName}.mat";
+
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                if (mat == null)
+                {
+                    mat = new Material(urpLit);
+                    AssetDatabase.CreateAsset(mat, matPath);
+                }
+                else
+                {
+                    mat.shader = urpLit;
+                }
+
+                var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>($"{ArcanaClassTexturesDir}/{classId}_albedo.png");
+                var normal = AssetDatabase.LoadAssetAtPath<Texture2D>($"{ArcanaClassTexturesDir}/{classId}_normal.png");
+                var emissive = AssetDatabase.LoadAssetAtPath<Texture2D>($"{ArcanaClassTexturesDir}/{classId}_emissive.png");
+
+                if (albedo != null) mat.SetTexture("_BaseMap", albedo);
+                mat.SetColor("_BaseColor", Color.white);
+                mat.SetFloat("_Metallic", 0.35f);
+                mat.SetFloat("_Smoothness", 0.56f);
+
+                if (normal != null)
+                {
+                    mat.SetTexture("_BumpMap", normal);
+                    mat.SetFloat("_BumpScale", 0.85f);
+                    mat.EnableKeyword("_NORMALMAP");
+                }
+                else
+                {
+                    mat.DisableKeyword("_NORMALMAP");
+                }
+
+                if (emissive != null)
+                {
+                    mat.EnableKeyword("_EMISSION");
+                    mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                    mat.SetTexture("_EmissionMap", emissive);
+                    mat.SetColor("_EmissionColor", new Color(1.35f, 1.35f, 1.35f, 1f));
+                }
+                else
+                {
+                    mat.DisableKeyword("_EMISSION");
+                    mat.SetTexture("_EmissionMap", null);
+                    mat.SetColor("_EmissionColor", Color.black);
+                }
+
+                EditorUtility.SetDirty(mat);
+
+                var imp = AssetImporter.GetAtPath(fbxPath) as ModelImporter;
+                if (imp != null)
+                {
+                    ConfigureHeroCharacterImporter(imp);
+                    imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), matName), mat);
+                    imp.SaveAndReimport();
+                }
+
+                synced++;
+            }
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            Debug.Log($"[PlanetDiscover] {synced} Classes Arcanas 3D sincronizadas (Humanoid + URP Lit PBR)!");
+        }
+
+        private static void EnsureHeroUrpMaterials(ModelImporter heroImporter)
+        {
+            var urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            if (urpLit == null) return;
+
+            var texGuids = AssetDatabase.FindAssets("t:Texture2D", new[] { HeroTexturesDir });
+            var extractedTextures = new List<Texture2D>();
+            foreach (var tg in texGuids)
+            {
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(AssetDatabase.GUIDToAssetPath(tg));
+                if (tex != null) extractedTextures.Add(tex);
+            }
+
+            var processedMats = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+
+            // Atualiza tanto subAssets quanto materiais externos ja extraidos em Materials/
+            var existingMatGuids = AssetDatabase.FindAssets("t:Material", new[] { HeroMaterialsDir });
+            foreach (var mg in existingMatGuids)
+            {
+                string mPath = AssetDatabase.GUIDToAssetPath(mg).Replace("\\", "/");
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(mPath);
+                if (mat != null)
+                    processedMats[mat.name] = mat;
+            }
+
+            var subAssets = AssetDatabase.LoadAllAssetsAtPath(HeroModelPath);
+            if (subAssets != null)
+            {
+                foreach (var sub in subAssets)
+                {
+                    if (!(sub is Material srcMat)) continue;
+                    string matPath = $"{HeroMaterialsDir}/{SanitizeName(srcMat.name)}.mat";
+                    var urpMat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                    if (urpMat == null)
+                    {
+                        urpMat = new Material(urpLit);
+                        AssetDatabase.CreateAsset(urpMat, matPath);
+                    }
+                    processedMats[srcMat.name] = urpMat;
+                    heroImporter.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), srcMat.name), urpMat);
+                }
+            }
+
+            foreach (var kv in processedMats)
+            {
+                var urpMat = kv.Value;
+                if (urpMat == null) continue;
+                urpMat.shader = urpLit;
+
+                Texture mainTex = urpMat.HasProperty("_BaseMap") ? urpMat.GetTexture("_BaseMap") : null;
+                if (mainTex == null && extractedTextures.Count > 0)
+                    mainTex = FindMatchingTexture(extractedTextures, kv.Key) ?? extractedTextures[0];
+
+                if (mainTex != null)
+                {
+                    urpMat.SetTexture("_BaseMap", mainTex);
+                    urpMat.SetColor("_BaseColor", Color.white);
+                }
+                else
+                {
+                    ApplyStyledHeroMaterial(urpMat, kv.Key);
+                }
+                EditorUtility.SetDirty(urpMat);
+            }
+
+            EditorUtility.SetDirty(heroImporter);
+        }
+
+        private static void ApplyStyledHeroMaterial(Material mat, string matName)
+        {
+            string m = matName.ToLowerInvariant();
+            Color col = ResolveSurvivorFallbackColor(matName);
+            mat.SetColor("_BaseColor", col);
+            mat.DisableKeyword("_EMISSION");
+
+            if (m.Contains("cybercyan"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", new Color(0.15f, 1.5f, 2.0f, 1f));
+                mat.SetFloat("_Smoothness", 0.75f);
+                mat.SetFloat("_Metallic", 0.35f);
+            }
+            else if (m.Contains("cosmicgold"))
+            {
+                mat.SetFloat("_Smoothness", 0.78f);
+                mat.SetFloat("_Metallic", 0.85f);
+            }
+            else if (m.Contains("gunmetal") || m.Contains("titanium") || m.Contains("obsidian"))
+            {
+                mat.SetFloat("_Smoothness", 0.62f);
+                mat.SetFloat("_Metallic", 0.65f);
+            }
+            else if (m.Contains("ch05_body1"))
+            {
+                mat.SetFloat("_Smoothness", 0.55f);
+                mat.SetFloat("_Metallic", 0.45f);
+            }
+            else if (m.Contains("ch05_body"))
+            {
+                mat.SetFloat("_Smoothness", 0.40f);
+                mat.SetFloat("_Metallic", 0.20f);
+            }
+            else
+            {
+                mat.SetFloat("_Smoothness", 0.32f);
+                mat.SetFloat("_Metallic", 0.05f);
+            }
+        }
+
+        private static Texture2D FindMatchingTexture(List<Texture2D> textures, string matName)
+        {
+            string m = matName.ToLowerInvariant();
+            foreach (var t in textures)
+            {
+                string tn = t.name.ToLowerInvariant();
+                if (tn.Contains(m) || m.Contains(tn)) return t;
+            }
+            foreach (var t in textures)
+            {
+                string tn = t.name.ToLowerInvariant();
+                if (tn.Contains("diffuse") || tn.Contains("albedo") || tn.Contains("color") || tn.Contains("base"))
+                    return t;
+            }
+            return null;
+        }
+
+        private static Color ResolveSurvivorFallbackColor(string matName)
+        {
+            string m = matName.ToLowerInvariant();
+            if (m.Contains("cybercyan"))
+                return new Color(0.08f, 0.86f, 0.98f, 1f);
+            if (m.Contains("cosmicgold"))
+                return new Color(0.92f, 0.72f, 0.22f, 1f);
+            if (m.Contains("gunmetal"))
+                return new Color(0.16f, 0.19f, 0.25f, 1f);
+            if (m.Contains("obsidiantip"))
+                return new Color(0.08f, 0.06f, 0.14f, 1f);
+            if (m.Contains("whitetitanium"))
+                return new Color(0.74f, 0.79f, 0.86f, 1f);
+            if (m.Contains("whitefeather"))
+                return new Color(0.91f, 0.93f, 0.96f, 1f);
+            if (m.Contains("blackpupil"))
+                return new Color(0.03f, 0.03f, 0.04f, 1f);
+            if (m.Contains("blueiris"))
+                return new Color(0.12f, 0.54f, 0.94f, 1f);
+            if (m.Contains("sclerawhite"))
+                return new Color(0.93f, 0.93f, 0.94f, 1f);
+            if (m.Contains("eyewhiteliner"))
+                return new Color(0.60f, 0.42f, 0.34f, 1f);
+            if (m.Contains("skin") || m.Contains("face") || m.Contains("head") || m.Contains("pele") || m.Contains("eyelid"))
+                return new Color(0.74f, 0.53f, 0.40f, 1f);
+            if (m.Contains("ch05_body2"))
+                return new Color(0.13f, 0.14f, 0.18f, 1f);
+            if (m.Contains("ch05_body1"))
+                return new Color(0.24f, 0.48f, 0.74f, 1f);
+            if (m.Contains("joint") || m.Contains("beta_joints") || m.Contains("metal") || m.Contains("armor"))
+                return new Color(0.18f, 0.24f, 0.32f, 1f);
+            if (m.Contains("hair") || m.Contains("cabelo"))
+                return new Color(0.14f, 0.10f, 0.08f, 1f);
+            if (m.Contains("eye"))
+                return new Color(0.10f, 0.78f, 0.95f, 1f);
+            // Traje tático azul-ardósia Survivor em vez de branco lavado!
+            return new Color(0.19f, 0.31f, 0.48f, 1f);
+        }
+
+        private static string SanitizeName(string raw)
+        {
+            foreach (char c in Path.GetInvalidFileNameChars())
+                raw = raw.Replace(c, '_');
+            return raw.Replace(":", "_").Trim();
+        }
+    }
+}

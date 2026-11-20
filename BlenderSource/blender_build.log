@@ -1,0 +1,13 @@
+Blender 3.3.21 (hash e016c21db151 built 2024-07-15 10:54:12)
+Error: Python: Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "z:\Planet Discover\BlenderSource\Scripts\generate_env_01_base_map.py", line 542, in <module>
+    setup_lighting_and_render()
+  File "z:\Planet Discover\BlenderSource\Scripts\generate_env_01_base_map.py", line 490, in setup_lighting_and_render
+    sun.data.use_contact_shadows = True
+AttributeError: 'SunLight' object has no attribute 'use_contact_shadows'
+[BLENDER AAA] Iniciando construcao do Mapa da Base Inicial...
+[BLENDER AAA] Malhas 3D do Mapa da Base Inicial finalizadas!
+[BLENDER AAA] Configurando iluminacao e renderizando vistas...
+
+Blender quit

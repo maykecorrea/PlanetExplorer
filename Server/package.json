@@ -1,0 +1,10 @@
+{
+  "name": "planet-discover-pvp-server",
+  "version": "1.0.0",
+  "description": "Servidor autoritativo de Matchmaking PvP, Ranking ELO e Cloud Save para Planet Discover (Unity WebGL & Desktop).",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

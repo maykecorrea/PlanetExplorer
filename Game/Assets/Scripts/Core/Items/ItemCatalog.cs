@@ -1,0 +1,903 @@
+using System.Collections.Generic;
+using PlanetDiscover.Core.World;
+
+namespace PlanetDiscover.Core.Items
+{
+    public enum ItemCategory
+    {
+        Seed = 0,
+        Crop = 1,
+        AnimalProduct = 2,
+        Ore = 3,
+        MonsterDrop = 4,
+        Consumable = 5,
+        Equipment = 6,
+        ShipPart = 7,
+        Food = 8
+    }
+
+    public enum ItemQuality
+    {
+        Normal = 0,
+        Silver = 1,
+        Gold = 2,
+        Cosmic = 3
+    }
+
+    public enum EquipmentSlot
+    {
+        None = 0,
+        Weapon = 1,        // Mão Principal (Espada, Machado, Cajado, Arco, Rifle, Pistolas Duplas, Livro, Orbe)
+        Armor = 2,         // Corpo / Peitoral
+        Accessory = 3,     // Acessório genérico (legado)
+        Shield = 4,        // Escudo / Mão Secundária
+        Shoulder = 5,      // Ombro
+        Forearm = 6,       // Antebraço
+        Arm = 7,           // Braço
+        LegShinKnee = 8,   // Perna / Caneleira / Joelho
+        Feet = 9,          // Pés / Botas
+        Headpiece = 10,    // Adereço de Cabeça (ex: Cocar Cósmico)
+        Necklace = 11,     // Colar
+        Ring = 12,         // Anel
+        HiddenWeapon = 13, // Arma Oculta
+        Backpack = 14,     // Mochila de Itens de Cura (Nv 1=20, Nv 2=50, Nv 3=150)
+        ShipWeapon = 15,   // Arma Orbital da Nave (Canhão Laser, Torpedo, Míssil Guiado)
+        ShipArmor = 16,    // Blindagem/Casco da Nave
+        ShipModule = 17,   // Propulsor / Radar de Mira da Nave
+        Pet = 18           // Pet Companheiro (1 equipado por vez: concede status passivos + anda 24h atrás do herói)
+    }
+
+    public enum WeaponKind
+    {
+        None = 0,
+        Sword = 1,         // Espada
+        Axe = 2,           // Machado
+        Shield = 3,        // Escudo
+        Staff = 4,         // Cajado
+        Bow = 5,           // Arco & Flecha
+        Rifle = 6,         // Rifle
+        DualPistols = 7,   // Pistolas Duplas
+        Spellbook = 8,     // Livro de Magia
+        AntimatterOrb = 9, // Orbe de Antimatéria
+        HiddenBlade = 10   // Arma Oculta
+    }
+
+    public class ItemDefinition
+    {
+        public string Id;
+        public string Name;
+        public string Description;
+        public ItemCategory Category;
+        public int BasePrice;
+        public int MaxStack = 99;
+        public PlanetBiome OriginBiome = PlanetBiome.Temperate;
+
+        // Se for semente
+        public string PlantsCropId;
+
+        // Se for consumível de cura/suporte
+        public int HealHp;
+        public int RestoreMp;
+        public float CtBoost;
+        public bool IsMedicalSupply; // Entra na capacidade da Mochila de Cura (20 / 50 / 150)
+        public bool IsExtremelyRare; // Ex: Poção de Mana Estelar
+
+        // Se for equipamento / arma / armadura / acessório / mochila
+        public EquipmentSlot EquipSlot = EquipmentSlot.None;
+        public WeaponKind WeaponKind = WeaponKind.None;
+        public string VisualAssetId;      // Nome do .fbx/prefab em Resources/Models/Equipment/<VisualAssetId> (default = Id)
+        public bool AttachToBothSides;    // Ex: Pistolas Duplas, Braçadeiras, Caneleiras, Botas
+        public bool IsTwoHanded;          // Armas de 2 mãos (Rifle, Arco)
+        public int BonusAtk;
+        public int BonusMag; // Poder Mágico / Inteligência
+        public int BonusDef;
+        public int BonusSpeed;
+        public int BonusMaxHp;
+        public int BonusMaxMp;
+        public float BonusCritChance; // ex: 0.08f = +8% crit
+        public float BonusHitChance;  // ex: 0.05f = +5% acerto
+        public int BonusRange;        // Alcance extra (ex: Arco, Rifle, Pistolas Duplas, Cajado, Orbe)
+        public int BonusJump;
+        public int BackpackTier;      // 1, 2 ou 3
+        public int BackpackCapacity;  // 20, 50 ou 150
+
+        public string GetVisualAssetId() => string.IsNullOrEmpty(VisualAssetId) ? Id : VisualAssetId;
+
+        // Se for Comida (Buff de status ou Comida Especial fabricada apenas na Base Principal)
+        public bool IsSpecialFood;
+        public int BuffAtk;
+        public int BuffMag;
+        public int BuffDef;
+        public int BuffSpeed;
+        public int BuffMaxHp;
+        public int BuffMaxMp;
+        public float BuffCritChance;
+        public float BuffHitChance;
+        public int BuffDurationCombats = 3;
+        public int BuffDurationDays = 1;
+    }
+
+    public static class ItemCatalog
+    {
+        private static readonly Dictionary<string, ItemDefinition> Items = new Dictionary<string, ItemDefinition>();
+
+        static ItemCatalog()
+        {
+            RegisterSeedsAndCrops();
+            RegisterAnimalProductsAndOres();
+            RegisterConsumablesAndManaItems();
+            RegisterWeaponsAndShields();
+            RegisterArmorsAndAccessories();
+            RegisterBackpacks();
+            RegisterBuffFoodsAndSpecialMeals();
+            RegisterShipEquipments();
+            RegisterCompanionPets();
+        }
+
+        private static void RegisterSeedsAndCrops()
+        {
+            Add(new ItemDefinition { Id = "seed_turnip", Name = "Semente de Nabo", Category = ItemCategory.Seed, BasePrice = 15, PlantsCropId = "turnip" });
+            Add(new ItemDefinition { Id = "crop_turnip", Name = "Nabo Estelar", Category = ItemCategory.Crop, BasePrice = 42, OriginBiome = PlanetBiome.Temperate });
+
+            Add(new ItemDefinition { Id = "seed_moonwheat", Name = "Semente de Trigo Lunar", Category = ItemCategory.Seed, BasePrice = 28, PlantsCropId = "moonwheat" });
+            Add(new ItemDefinition { Id = "crop_moonwheat", Name = "Trigo Lunar", Category = ItemCategory.Crop, BasePrice = 85, OriginBiome = PlanetBiome.Oceanic });
+
+            Add(new ItemDefinition { Id = "seed_solarpepper", Name = "Semente de Pimenta Solar", Category = ItemCategory.Seed, BasePrice = 45, PlantsCropId = "solarpepper" });
+            Add(new ItemDefinition { Id = "crop_solarpepper", Name = "Pimenta Solar", Category = ItemCategory.Crop, BasePrice = 140, OriginBiome = PlanetBiome.Volcanic });
+
+            Add(new ItemDefinition { Id = "seed_crystalberry", Name = "Semente de Fruta-Cristal", Category = ItemCategory.Seed, BasePrice = 70, PlantsCropId = "crystalberry" });
+            Add(new ItemDefinition { Id = "crop_crystalberry", Name = "Fruta-Cristal", Category = ItemCategory.Crop, BasePrice = 220, OriginBiome = PlanetBiome.Crystalline });
+        }
+
+        private static void RegisterAnimalProductsAndOres()
+        {
+            Add(new ItemDefinition { Id = "prod_milk", Name = "Leite Galáctico", Category = ItemCategory.AnimalProduct, BasePrice = 75, OriginBiome = PlanetBiome.Temperate });
+            Add(new ItemDefinition { Id = "prod_egg", Name = "Ovo de Cristal", Category = ItemCategory.AnimalProduct, BasePrice = 65, OriginBiome = PlanetBiome.Crystalline });
+            Add(new ItemDefinition { Id = "prod_wool", Name = "Bio-Lã Nebulosa", Category = ItemCategory.AnimalProduct, BasePrice = 110, OriginBiome = PlanetBiome.Arid });
+
+            Add(new ItemDefinition { Id = "ore_iron", Name = "Minério de Ferro", Category = ItemCategory.Ore, BasePrice = 35, OriginBiome = PlanetBiome.Temperate });
+            Add(new ItemDefinition { Id = "ore_crystal", Name = "Cristal Aether", Category = ItemCategory.Ore, BasePrice = 95, OriginBiome = PlanetBiome.Crystalline });
+            Add(new ItemDefinition { Id = "ore_meteor", Name = "Fragmento Meteórico", Category = ItemCategory.Ore, BasePrice = 180, OriginBiome = PlanetBiome.Volcanic });
+
+            // Os 3 Tipos Principais de Recursos do Sistema de Mineração Planetária
+            Add(new ItemDefinition { Id = "res_metals", Name = "Metais", Category = ItemCategory.Ore, BasePrice = 50, OriginBiome = PlanetBiome.Volcanic });
+            Add(new ItemDefinition { Id = "res_organic", Name = "Matéria Orgânica", Category = ItemCategory.Ore, BasePrice = 45, OriginBiome = PlanetBiome.Temperate });
+            Add(new ItemDefinition { Id = "res_minerals", Name = "Minerais", Category = ItemCategory.Ore, BasePrice = 60, OriginBiome = PlanetBiome.Crystalline });
+
+            Add(new ItemDefinition { Id = "drop_slime", Name = "Gel Biológico", Category = ItemCategory.MonsterDrop, BasePrice = 30 });
+            Add(new ItemDefinition { Id = "drop_magma", Name = "Núcleo Ígneo", Category = ItemCategory.MonsterDrop, BasePrice = 90 });
+            Add(new ItemDefinition { Id = "drop_void", Name = "Essência do Vazio", Category = ItemCategory.MonsterDrop, BasePrice = 190 });
+        }
+
+        private static void RegisterConsumablesAndManaItems()
+        {
+            Add(new ItemDefinition { Id = "item_fertilizer", Name = "Adubo Bio-Ativo", Category = ItemCategory.Consumable, BasePrice = 25 });
+            Add(new ItemDefinition { Id = "item_medkit", Name = "Tônico Animal", Category = ItemCategory.Consumable, BasePrice = 40 });
+            Add(new ItemDefinition { Id = "item_animal_feed", Name = "Ração Espacial", Category = ItemCategory.Consumable, BasePrice = 12 });
+            Add(new ItemDefinition { Id = "item_warp_fuel", Name = "Célula de Dobra", Category = ItemCategory.Consumable, BasePrice = 60 });
+
+            // Cura de HP (Mochila Médica)
+            Add(new ItemDefinition
+            {
+                Id = "pot_heal",
+                Name = "Poção Estelar",
+                Description = "Recupera 65 HP em combate ou exploração.",
+                Category = ItemCategory.Consumable,
+                BasePrice = 55,
+                HealHp = 65,
+                IsMedicalSupply = true
+            });
+            Add(new ItemDefinition
+            {
+                Id = "pot_heal_high",
+                Name = "Mega-Poção Bio-Celular",
+                Description = "Recupera 150 HP imediatamente.",
+                Category = ItemCategory.Consumable,
+                BasePrice = 160,
+                HealHp = 150,
+                IsMedicalSupply = true
+            });
+
+            // Poção de Mana: EXTREMAMENTE RARA (única forma de recuperar Mana fora do sono na Base Principal!)
+            Add(new ItemDefinition
+            {
+                Id = "pot_mana_rare",
+                Name = "Poção de Mana Estelar [Rara]",
+                Description = "Elixir raríssimo. Restaura 50 MP fora da Base Principal.",
+                Category = ItemCategory.Consumable,
+                BasePrice = 1200,
+                MaxStack = 20,
+                RestoreMp = 50,
+                IsMedicalSupply = true,
+                IsExtremelyRare = true
+            });
+
+            Add(new ItemDefinition
+            {
+                Id = "pot_ct",
+                Name = "Elixir Acelerador CT",
+                Description = "Acelera a barra CT em +45% (não recupera MP).",
+                Category = ItemCategory.Consumable,
+                BasePrice = 110,
+                CtBoost = 45f,
+                IsMedicalSupply = true
+            });
+        }
+
+        private static void RegisterWeaponsAndShields()
+        {
+            // 1. ESPADA
+            Add(new ItemDefinition
+            {
+                Id = "eq_sword_iron",
+                Name = "Espada de Liga Orbital",
+                Description = "Espada equilibrada da Nave-Mãe.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 140,
+                MaxStack = 10,
+                EquipSlot = EquipmentSlot.Weapon,
+                WeaponKind = WeaponKind.Sword,
+                BonusAtk = 10,
+                BonusHitChance = 0.04f
+            });
+            Add(new ItemDefinition
+            {
+                Id = "eq_plasmablade",
+                Name = "Lâmina de Plasma",
+                Description = "Espada de plasma de alta precisão e corte rápido.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 260,
+                MaxStack = 10,
+                EquipSlot = EquipmentSlot.Weapon,
+                WeaponKind = WeaponKind.Sword,
+                BonusAtk = 14,
+                BonusSpeed = 1,
+                BonusHitChance = 0.05f
+            });
+
+            // 2. MACHADO
+            Add(new ItemDefinition
+            {
+                Id = "eq_axe_plasma",
+                Name = "Machado Fendedor Cósmico",
+                Description = "Machado pesado de alto impacto físico e dano crítico brutal.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 290,
+                MaxStack = 10,
+                EquipSlot = EquipmentSlot.Weapon,
+                WeaponKind = WeaponKind.Axe,
+                BonusAtk = 20,
+                BonusSpeed = -1,
+                BonusCritChance = 0.10f
+            });
+
+            // 3. ESCUDO
+            Add(new ItemDefinition
+            {
+                Id = "eq_shield_aegis",
+                Name = "Escudo Aegis da Nave-Mãe",
+                Description = "Escudo de mão secundária com placa de reentrada reforçada.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 210,
+                MaxStack = 10,
+                EquipSlot = EquipmentSlot.Shield,
+                WeaponKind = WeaponKind.Shield,
+                BonusDef = 11,
+                BonusMaxHp = 25
+            });
+
+            // 4. CAJADO
+            Add(new ItemDefinition
+            {
+                Id = "eq_aetherstaff",
+                Name = "Cajado Aether",
+                Description = "Cajado canalizador com núcleo de cristal; amplia Poder Mágico e alcance.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 280,
+                MaxStack = 10,
+                EquipSlot = EquipmentSlot.Weapon,
+                WeaponKind = WeaponKind.Staff,
+                BonusMag = 16,
+                BonusMaxMp = 12,
+                BonusRange = 2
+            });
+
+            // 5. ARCO & FLECHA
+            Add(new ItemDefinition
+            {
+                Id = "eq_bow_cosmic",
+                Name = "Arco Composto & Flechas de Quartzo",
+                Description = "Arco de longo alcance com flechas energizadas.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 250,
+                MaxStack = 10,
+                EquipSlot = EquipmentSlot.Weapon,
+                WeaponKind = WeaponKind.Bow,
+                IsTwoHanded = true,
+                BonusAtk = 13,
+                BonusSpeed = 2,
+                BonusHitChance = 0.06f,
+                BonusRange = 3
+            });
+
+            // 6. RIFLE
+            Add(new ItemDefinition
+            {
+                Id = "eq_rifle_pulse",
+                Name = "Rifle de Pulso Tático",
+                Description = "Rifle de precisão extrema a longa distância com alto crítico.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 340,
+                MaxStack = 10,
+                EquipSlot = EquipmentSlot.Weapon,
+                WeaponKind = WeaponKind.Rifle,
+                IsTwoHanded = true,
+                BonusAtk = 17,
+                BonusCritChance = 0.12f,
+                BonusHitChance = 0.08f,
+                BonusRange = 4
+            });
+
+            // 7. PISTOLAS DUPLAS
+            Add(new ItemDefinition
+            {
+                Id = "eq_dual_pistols",
+                Name = "Pistolas Duplas de Plasma",
+                Description = "Par de pistolas ágeis que aumentam muito a velocidade e crítico.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 310,
+                MaxStack = 10,
+                EquipSlot = EquipmentSlot.Weapon,
+                WeaponKind = WeaponKind.DualPistols,
+                AttachToBothSides = true,
+                IsTwoHanded = true,
+                BonusAtk = 12,
+                BonusSpeed = 3,
+                BonusCritChance = 0.08f,
+                BonusRange = 2
+            });
+
+            // 8. LIVRO DE MAGIA
+            Add(new ItemDefinition
+            {
+                Id = "eq_spellbook_void",
+                Name = "Grimório Estelar do Vazio",
+                Description = "Livro de Magia arcana que eleva muito a Inteligência (Poder Mágico) e MP.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 330,
+                MaxStack = 10,
+                EquipSlot = EquipmentSlot.Weapon,
+                WeaponKind = WeaponKind.Spellbook,
+                BonusMag = 20,
+                BonusMaxMp = 20,
+                BonusHitChance = 0.06f,
+                BonusRange = 2
+            });
+
+            // 9. ORBE DE ANTIMATÉRIA
+            Add(new ItemDefinition
+            {
+                Id = "eq_antimatter_orb",
+                Name = "Orbe de Antimatéria",
+                Description = "Relíquia cósmica de dano mágico colossal, alcance e crítico arcano.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 420,
+                MaxStack = 10,
+                EquipSlot = EquipmentSlot.Weapon,
+                WeaponKind = WeaponKind.AntimatterOrb,
+                BonusMag = 25,
+                BonusMaxMp = 24,
+                BonusCritChance = 0.10f,
+                BonusDef = -2,
+                BonusRange = 3
+            });
+        }
+
+        private static void RegisterArmorsAndAccessories()
+        {
+            // ARMADURAS (Corpo, Ombro, Antebraço, Braço, Perna/Caneleira/Joelho, Pés)
+            Add(new ItemDefinition
+            {
+                Id = "eq_exoarmor",
+                Name = "Exoesqueleto Tático (Corpo)",
+                Description = "Armadura peitoral recuperada da Nave-Mãe.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 240,
+                MaxStack = 10,
+                EquipSlot = EquipmentSlot.Armor,
+                BonusDef = 12,
+                BonusMaxHp = 25
+            });
+            Add(new ItemDefinition
+            {
+                Id = "eq_shoulder_pauldron",
+                Name = "Ombreira de Quitina & Liga (Ombro)",
+                Description = "Proteção assimétrica de ombro combinando casco espacial e carapaça.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 150,
+                MaxStack = 10,
+                EquipSlot = EquipmentSlot.Shoulder,
+                BonusDef = 6,
+                BonusAtk = 3
+            });
+            Add(new ItemDefinition
+            {
+                Id = "eq_forearm_bracer",
+                Name = "Braçadeira Ciber-Tática (Antebraço)",
+                Description = "Antebraço com computador de punho e bobinas estabilizadoras.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 145,
+                MaxStack = 10,
+                EquipSlot = EquipmentSlot.Forearm,
+                AttachToBothSides = true,
+                BonusDef = 4,
+                BonusMag = 4,
+                BonusHitChance = 0.04f
+            });
+            Add(new ItemDefinition
+            {
+                Id = "eq_arm_vambrace",
+                Name = "Guarda-Braço Blindado (Braço)",
+                Description = "Revestimento articulado para braço superior.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 140,
+                MaxStack = 10,
+                EquipSlot = EquipmentSlot.Arm,
+                AttachToBothSides = true,
+                BonusDef = 5,
+                BonusAtk = 2,
+                BonusMaxHp = 10
+            });
+            Add(new ItemDefinition
+            {
+                Id = "eq_leg_greaves",
+                Name = "Caneleira & Joelheira Híbrida (Perna)",
+                Description = "Proteção de perna, canela e joelho que facilita escalada.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 165,
+                MaxStack = 10,
+                EquipSlot = EquipmentSlot.LegShinKnee,
+                AttachToBothSides = true,
+                BonusDef = 7,
+                BonusJump = 1
+            });
+            Add(new ItemDefinition
+            {
+                Id = "eq_feet_boots",
+                Name = "Botas Propulsoras (Pés)",
+                Description = "Botas leves de explorador que aumentam agilidade e defesa.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 175,
+                MaxStack = 10,
+                EquipSlot = EquipmentSlot.Feet,
+                AttachToBothSides = true,
+                BonusDef = 4,
+                BonusSpeed = 2
+            });
+
+            // ACESSÓRIOS (Adereço de Cabeça, Colar, Anel, Arma Oculta)
+            Add(new ItemDefinition
+            {
+                Id = "eq_head_cocar_tech",
+                Name = "Cocar Cósmico Tupã (Cabeça)",
+                Description = "Adereço sagrado cyberpunk que amplia Poder Mágico, Sabedoria e Crítico.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 380,
+                VisualAssetId = "cosmic_cocar_headpiece",
+                MaxStack = 5,
+                EquipSlot = EquipmentSlot.Headpiece,
+                BonusMag = 10,
+                BonusMaxMp = 16,
+                BonusDef = 4,
+                BonusCritChance = 0.06f
+            });
+            Add(new ItemDefinition
+            {
+                Id = "eq_necklace_crystal",
+                Name = "Colar de Cristal Aether (Colar)",
+                Description = "Amuleto de cristal nativo que eleva Inteligência e Mana máxima.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 220,
+                MaxStack = 10,
+                EquipSlot = EquipmentSlot.Necklace,
+                BonusMag = 7,
+                BonusMaxMp = 15,
+                BonusMaxHp = 15
+            });
+            Add(new ItemDefinition
+            {
+                Id = "eq_ring_aether",
+                Name = "Anel Solar de Precisão (Anel)",
+                Description = "Anel energético que aumenta velocidade, ataque e chance crítica.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 210,
+                MaxStack = 10,
+                EquipSlot = EquipmentSlot.Ring,
+                BonusAtk = 4,
+                BonusMag = 4,
+                BonusSpeed = 1,
+                BonusCritChance = 0.05f
+            });
+            Add(new ItemDefinition
+            {
+                Id = "eq_hidden_blade",
+                Name = "Lâmina Oculta Retrátil (Arma Oculta)",
+                Description = "Arma oculta de punho: bônus letal em flanco, costas e crítico.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 320,
+                MaxStack = 10,
+                EquipSlot = EquipmentSlot.HiddenWeapon,
+                WeaponKind = WeaponKind.HiddenBlade,
+                BonusAtk = 9,
+                BonusSpeed = 2,
+                BonusCritChance = 0.12f
+            });
+        }
+
+        private static void RegisterCompanionPets()
+        {
+            // 4 Pets Companheiros equipáveis (1 por vez no slot Pet): concedem bônus passivos e seguem o herói 24h no Mapa Mundo!
+            Add(new ItemDefinition
+            {
+                Id = "pet_partoralemao",
+                Name = "Pastor Alemão Tático (Pet)",
+                Description = "Companheiro guardião leal: anda atrás do herói 24h e concede bônus passivos de Ataque, Defesa, HP e Crítico.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 450,
+                MaxStack = 1,
+                EquipSlot = EquipmentSlot.Pet,
+                VisualAssetId = "partoralemao",
+                BonusAtk = 8,
+                BonusDef = 6,
+                BonusMaxHp = 35,
+                BonusCritChance = 0.06f
+            });
+            Add(new ItemDefinition
+            {
+                Id = "pet_pug",
+                Name = "Pug Espacial (Pet)",
+                Description = "Companheiro místico ágil: anda atrás do herói 24h e concede bônus passivos de Magia, Mana, Velocidade e Crítico.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 450,
+                MaxStack = 1,
+                EquipSlot = EquipmentSlot.Pet,
+                VisualAssetId = "pug",
+                BonusMag = 8,
+                BonusMaxMp = 20,
+                BonusSpeed = 3,
+                BonusCritChance = 0.08f
+            });
+            Add(new ItemDefinition
+            {
+                Id = "pet_roundrover",
+                Name = "Round Rover Explorador (Pet)",
+                Description = "Companheiro robótico blindado com farol noturno: concede bônus passivos de Defesa, HP, Acerto e Alcance.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 520,
+                MaxStack = 1,
+                EquipSlot = EquipmentSlot.Pet,
+                VisualAssetId = "roundrover",
+                BonusDef = 12,
+                BonusMaxHp = 50,
+                BonusHitChance = 0.08f,
+                BonusRange = 1
+            });
+            Add(new ItemDefinition
+            {
+                Id = "pet_spacesgip",
+                Name = "Nave-Abelha Orbital (Pet)",
+                Description = "Drone aéreo companheiro que paira atrás do herói 24h: concede bônus passivos de Ataque, Magia, Velocidade, Alcance e Acerto.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 600,
+                MaxStack = 1,
+                EquipSlot = EquipmentSlot.Pet,
+                VisualAssetId = "spacesgip",
+                BonusAtk = 7,
+                BonusMag = 7,
+                BonusSpeed = 4,
+                BonusRange = 1,
+                BonusHitChance = 0.10f
+            });
+        }
+
+        private static void RegisterBackpacks()
+        {
+            // Mochila 1 = 20 itens de cura, Mochila 2 = 50, Mochila 3 = 150
+            Add(new ItemDefinition
+            {
+                Id = "eq_backpack_t1",
+                Name = "Mochila Médica Nível 1 (20 slots)",
+                Description = "Compartimento tático inicial com espaço para 20 itens de cura.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 100,
+                MaxStack = 5,
+                EquipSlot = EquipmentSlot.Backpack,
+                BackpackTier = 1,
+                BackpackCapacity = 20
+            });
+            Add(new ItemDefinition
+            {
+                Id = "eq_backpack_t2",
+                Name = "Mochila Médica Nível 2 (50 slots)",
+                Description = "Mochila expandida com compartimento térmico para 50 itens de cura.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 350,
+                MaxStack = 5,
+                EquipSlot = EquipmentSlot.Backpack,
+                BackpackTier = 2,
+                BackpackCapacity = 50
+            });
+            Add(new ItemDefinition
+            {
+                Id = "eq_backpack_t3",
+                Name = "Mochila Médica Nível 3 (150 slots)",
+                Description = "Mochila de expedição orbital com capacidade máxima para 150 itens de cura.",
+                Category = ItemCategory.Equipment,
+                BasePrice = 850,
+                MaxStack = 5,
+                EquipSlot = EquipmentSlot.Backpack,
+                BackpackTier = 3,
+                BackpackCapacity = 150
+            });
+        }
+
+        private static void RegisterBuffFoodsAndSpecialMeals()
+        {
+            // 1 COMIDA PARA CADA STATUS (Buffs)
+            Add(new ItemDefinition
+            {
+                Id = "food_atk_steak",
+                Name = "Bife Tostado de Nabo Estelar",
+                Description = "Buff de Força (+8 ATK) por 3 combates.",
+                Category = ItemCategory.Food,
+                BasePrice = 70,
+                HealHp = 20,
+                BuffAtk = 8,
+                BuffDurationCombats = 3,
+                BuffDurationDays = 1
+            });
+            Add(new ItemDefinition
+            {
+                Id = "food_int_elixir_soup",
+                Name = "Caldo Místico de Fruta-Cristal",
+                Description = "Buff de Inteligência / Poder Mágico (+10 MAG) por 3 combates.",
+                Category = ItemCategory.Food,
+                BasePrice = 95,
+                HealHp = 20,
+                BuffMag = 10,
+                BuffDurationCombats = 3,
+                BuffDurationDays = 1
+            });
+            Add(new ItemDefinition
+            {
+                Id = "food_hp_pie",
+                Name = "Torta Vital de Trigo Lunar",
+                Description = "Buff de Vitalidade (+45 HP Máx) por 3 combates.",
+                Category = ItemCategory.Food,
+                BasePrice = 85,
+                HealHp = 35,
+                BuffMaxHp = 45,
+                BuffDurationCombats = 3,
+                BuffDurationDays = 1
+            });
+            Add(new ItemDefinition
+            {
+                Id = "food_mp_tea",
+                Name = "Chá Nebuloso de Sabedoria",
+                Description = "Buff de Sabedoria (+25 Mana Máxima) por 3 combates (não regenera MP atual).",
+                Category = ItemCategory.Food,
+                BasePrice = 90,
+                HealHp = 15,
+                BuffMaxMp = 25,
+                BuffDurationCombats = 3,
+                BuffDurationDays = 1
+            });
+            Add(new ItemDefinition
+            {
+                Id = "food_def_fondue",
+                Name = "Fondue Cremoso Galáctico",
+                Description = "Buff de Resistência (+7 DEF) por 3 combates.",
+                Category = ItemCategory.Food,
+                BasePrice = 80,
+                HealHp = 25,
+                BuffDef = 7,
+                BuffDurationCombats = 3,
+                BuffDurationDays = 1
+            });
+            Add(new ItemDefinition
+            {
+                Id = "food_spd_pepper",
+                Name = "Espetinho Picante Solar",
+                Description = "Buff de Agilidade (+3 Velocidade / CT mais rápido) por 3 combates.",
+                Category = ItemCategory.Food,
+                BasePrice = 90,
+                HealHp = 15,
+                BuffSpeed = 3,
+                BuffDurationCombats = 3,
+                BuffDurationDays = 1
+            });
+            Add(new ItemDefinition
+            {
+                Id = "food_crit_omelet",
+                Name = "Omelete de Ovo de Cristal",
+                Description = "Buff de Precisão (+12% Crítico e +8% Acerto) por 3 combates.",
+                Category = ItemCategory.Food,
+                BasePrice = 88,
+                HealHp = 20,
+                BuffCritChance = 0.12f,
+                BuffHitChance = 0.08f,
+                BuffDurationCombats = 3,
+                BuffDurationDays = 1
+            });
+
+            // COMIDAS ESPECIAIS (Só podem ser fabricadas no Planeta Base Principal e dão múltiplos status extras!)
+            Add(new ItemDefinition
+            {
+                Id = "food_special_tupa_feast",
+                Name = "Banquete Cósmico de Tupã [Especial]",
+                Description = "Fabricado somente na Base Principal. Dá +12 ATK, +12 MAG, +8 DEF, +3 SPD, +60 HP, +30 MP e +10% Crit.",
+                Category = ItemCategory.Food,
+                BasePrice = 450,
+                HealHp = 80,
+                IsSpecialFood = true,
+                BuffAtk = 12,
+                BuffMag = 12,
+                BuffDef = 8,
+                BuffSpeed = 3,
+                BuffMaxHp = 60,
+                BuffMaxMp = 30,
+                BuffCritChance = 0.10f,
+                BuffHitChance = 0.06f,
+                BuffDurationCombats = 5,
+                BuffDurationDays = 2
+            });
+            Add(new ItemDefinition
+            {
+                Id = "food_special_aether_ambrosia",
+                Name = "Ambrosia de Aether da Base [Especial]",
+                Description = "Fabricado somente na Base Principal. Inteligência (+18 MAG), +40 MP Máx, +6 DEF e +10% Crit.",
+                Category = ItemCategory.Food,
+                BasePrice = 380,
+                HealHp = 50,
+                IsSpecialFood = true,
+                BuffMag = 18,
+                BuffMaxMp = 40,
+                BuffDef = 6,
+                BuffCritChance = 0.10f,
+                BuffDurationCombats = 5,
+                BuffDurationDays = 2
+            });
+            Add(new ItemDefinition
+            {
+                Id = "food_special_titan_ration",
+                Name = "Ração de Guerra dos Exilados [Especial]",
+                Description = "Fabricado somente na Base Principal. Força (+15 ATK), +10 DEF, +80 HP Máx e +3 SPD.",
+                Category = ItemCategory.Food,
+                BasePrice = 360,
+                HealHp = 90,
+                IsSpecialFood = true,
+                BuffAtk = 15,
+                BuffDef = 10,
+                BuffMaxHp = 80,
+                BuffSpeed = 3,
+                BuffDurationCombats = 5,
+                BuffDurationDays = 2
+            });
+        }
+
+        private static void RegisterShipEquipments()
+        {
+            // Armas de Nave
+            Add(new ItemDefinition
+            {
+                Id = "ship_wpn_twin_laser",
+                Name = "Canhão Laser Duplo [Nave]",
+                Description = "Arma orbital rápida para Caças/Naves: +14 ATK e +2 Velocidade.",
+                Category = ItemCategory.ShipPart,
+                BasePrice = 240,
+                MaxStack = 20,
+                EquipSlot = EquipmentSlot.ShipWeapon,
+                BonusAtk = 14,
+                BonusSpeed = 2
+            });
+            Add(new ItemDefinition
+            {
+                Id = "ship_wpn_heavy_torpedo",
+                Name = "Lançador de Torpedos Pesados [Nave]",
+                Description = "Bombardeio de alto impacto para Tanques: +24 ATK e +5% Crítico.",
+                Category = ItemCategory.ShipPart,
+                BasePrice = 340,
+                MaxStack = 20,
+                EquipSlot = EquipmentSlot.ShipWeapon,
+                BonusAtk = 24,
+                BonusCritChance = 0.05f
+            });
+            Add(new ItemDefinition
+            {
+                Id = "ship_wpn_rail_missiles",
+                Name = "Bateria de Mísseis Railgun [Nave]",
+                Description = "Disparo de longo alcance guiado: +20 ATK, +12% Precisão e +10% Crítico.",
+                Category = ItemCategory.ShipPart,
+                BasePrice = 380,
+                MaxStack = 20,
+                EquipSlot = EquipmentSlot.ShipWeapon,
+                BonusAtk = 20,
+                BonusHitChance = 0.12f,
+                BonusCritChance = 0.10f
+            });
+
+            // Blindagens / Cascos de Nave
+            Add(new ItemDefinition
+            {
+                Id = "ship_arm_titanium_plate",
+                Name = "Placa de Titânio Reforçada [Nave]",
+                Description = "Blindagem orbital pesada: +110 HP Máx e +10 DEF.",
+                Category = ItemCategory.ShipPart,
+                BasePrice = 280,
+                MaxStack = 20,
+                EquipSlot = EquipmentSlot.ShipArmor,
+                BonusMaxHp = 110,
+                BonusDef = 10
+            });
+            Add(new ItemDefinition
+            {
+                Id = "ship_arm_deflector_hull",
+                Name = "Casco Defletor Aether [Nave]",
+                Description = "Revestimento energético avançado: +180 HP Máx e +16 DEF.",
+                Category = ItemCategory.ShipPart,
+                BasePrice = 440,
+                MaxStack = 20,
+                EquipSlot = EquipmentSlot.ShipArmor,
+                BonusMaxHp = 180,
+                BonusDef = 16
+            });
+
+            // Módulos / Propulsores de Nave
+            Add(new ItemDefinition
+            {
+                Id = "ship_mod_ion_thruster",
+                Name = "Propulsor Iônico Tático [Nave]",
+                Description = "Aumenta velocidade de ataque e evasão: +5 Velocidade e +8% Precisão.",
+                Category = ItemCategory.ShipPart,
+                BasePrice = 260,
+                MaxStack = 20,
+                EquipSlot = EquipmentSlot.ShipModule,
+                BonusSpeed = 5,
+                BonusHitChance = 0.08f
+            });
+            Add(new ItemDefinition
+            {
+                Id = "ship_mod_marshal_radar",
+                Name = "Computador de Mira Marechal [Nave]",
+                Description = "Otimiza disparo autônomo: +10 ATK, +12% Crítico e +10% Precisão.",
+                Category = ItemCategory.ShipPart,
+                BasePrice = 420,
+                MaxStack = 20,
+                EquipSlot = EquipmentSlot.ShipModule,
+                BonusAtk = 10,
+                BonusCritChance = 0.12f,
+                BonusHitChance = 0.10f
+            });
+        }
+
+        private static void Add(ItemDefinition def) => Items[def.Id] = def;
+
+        public static ItemDefinition Get(string itemId)
+        {
+            return itemId != null && Items.TryGetValue(itemId, out var def) ? def : null;
+        }
+
+        public static IEnumerable<ItemDefinition> All => Items.Values;
+
+        public static float QualityPriceMultiplier(ItemQuality quality)
+        {
+            switch (quality)
+            {
+                case ItemQuality.Silver: return 1.25f;
+                case ItemQuality.Gold: return 1.60f;
+                case ItemQuality.Cosmic: return 2.20f;
+                default: return 1.0f;
+            }
+        }
+    }
+}

@@ -1,0 +1,861 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Base;
+using PlanetDiscover.Core.Combat;
+
+namespace PlanetDiscover.Core.Items
+{
+    /// <summary>
+    /// Mochila Médica / Tática de Cura:
+    /// Nível 1 = 20 itens de cura | Nível 2 = 50 itens de cura | Nível 3 = 150 itens de cura.
+    /// </summary>
+    [Serializable]
+    public class MedicalBackpackState
+    {
+        public string EquippedBackpackItemId = "eq_backpack_t1";
+        public int Tier = 1;
+        public List<ItemStack> StoredItems = new List<ItemStack>();
+
+        public int Capacity
+        {
+            get
+            {
+                var def = ItemCatalog.Get(EquippedBackpackItemId);
+                if (def != null && def.BackpackCapacity > 0) return def.BackpackCapacity;
+                switch (Tier)
+                {
+                    case 3: return 150;
+                    case 2: return 50;
+                    default: return 20;
+                }
+            }
+        }
+
+        public int UsedCount
+        {
+            get
+            {
+                int total = 0;
+                foreach (var s in StoredItems) total += s.Quantity;
+                return total;
+            }
+        }
+
+        public int RemainingCapacity => Math.Max(0, Capacity - UsedCount);
+
+        public int GetItemCount(string itemId)
+        {
+            int total = 0;
+            foreach (var s in StoredItems)
+            {
+                if (s.ItemId == itemId) total += s.Quantity;
+            }
+            return total;
+        }
+
+        public bool TryEquipBackpack(string backpackItemId, InventorySystem inv, out string reason)
+        {
+            var def = ItemCatalog.Get(backpackItemId);
+            if (def == null || def.EquipSlot != EquipmentSlot.Backpack || def.BackpackTier <= 0)
+            {
+                reason = "Este item não é uma Mochila de Cura válida.";
+                return false;
+            }
+            if (inv == null || inv.GetCount(backpackItemId) <= 0)
+            {
+                reason = $"Você não possui {def.Name} no inventário.";
+                return false;
+            }
+            if (UsedCount > def.BackpackCapacity)
+            {
+                reason = $"Não é possível equipar {def.Name} ({def.BackpackCapacity} espaços): você carrega {UsedCount} itens de cura nela.";
+                return false;
+            }
+
+            string previousId = EquippedBackpackItemId;
+            if (!inv.RemoveItem(backpackItemId, 1))
+            {
+                reason = "Falha ao remover mochila do inventário.";
+                return false;
+            }
+
+            if (!string.IsNullOrEmpty(previousId) && ItemCatalog.Get(previousId) != null)
+            {
+                inv.AddItem(previousId, 1);
+            }
+
+            EquippedBackpackItemId = backpackItemId;
+            Tier = def.BackpackTier;
+            reason = $"{def.Name} equipada! Capacidade da Mochila de Cura: {Capacity} itens.";
+            return true;
+        }
+
+        public bool TryStoreItem(string itemId, int quantity, InventorySystem sourceInv, out string reason)
+        {
+            if (quantity <= 0)
+            {
+                reason = "Quantidade inválida.";
+                return false;
+            }
+
+            var def = ItemCatalog.Get(itemId);
+            if (def == null || !def.IsMedicalSupply)
+            {
+                reason = "A Mochila de Cura aceita apenas poções e itens médicos (HP / Mana / CT).";
+                return false;
+            }
+
+            if (sourceInv == null || sourceInv.GetCount(itemId) < quantity)
+            {
+                reason = $"Estoque insuficiente de {def.Name} no inventário.";
+                return false;
+            }
+
+            if (UsedCount + quantity > Capacity)
+            {
+                reason = $"Mochila Nível {Tier} cheia ({UsedCount}/{Capacity})! Evolua para Mochila 2 (50) ou Mochila 3 (150).";
+                return false;
+            }
+
+            if (!sourceInv.RemoveItem(itemId, quantity))
+            {
+                reason = "Não foi possível mover o item do inventário.";
+                return false;
+            }
+
+            AddInternal(itemId, quantity);
+            reason = $"Guardado {quantity}x {def.Name} na Mochila Médica ({UsedCount}/{Capacity}).";
+            return true;
+        }
+
+        public bool TryConsumeOne(string itemId)
+        {
+            for (int i = StoredItems.Count - 1; i >= 0; i--)
+            {
+                if (StoredItems[i].ItemId != itemId) continue;
+                StoredItems[i].Quantity -= 1;
+                if (StoredItems[i].Quantity <= 0) StoredItems.RemoveAt(i);
+                return true;
+            }
+            return false;
+        }
+
+        private void AddInternal(string itemId, int qty)
+        {
+            foreach (var s in StoredItems)
+            {
+                if (s.ItemId == itemId)
+                {
+                    s.Quantity += qty;
+                    return;
+                }
+            }
+            StoredItems.Add(new ItemStack { ItemId = itemId, Quality = ItemQuality.Normal, Quantity = qty });
+        }
+    }
+
+    public static class EquipmentManager
+    {
+        public static readonly EquipmentSlot[] CharacterArmorAndAccessorySlots =
+        {
+            EquipmentSlot.Weapon,
+            EquipmentSlot.Shield,
+            EquipmentSlot.Armor,
+            EquipmentSlot.Shoulder,
+            EquipmentSlot.Forearm,
+            EquipmentSlot.Arm,
+            EquipmentSlot.LegShinKnee,
+            EquipmentSlot.Feet,
+            EquipmentSlot.Headpiece,
+            EquipmentSlot.Necklace,
+            EquipmentSlot.Ring,
+            EquipmentSlot.HiddenWeapon,
+            EquipmentSlot.Pet
+        };
+
+        public static string GetSlotDisplayName(EquipmentSlot slot)
+        {
+            switch (slot)
+            {
+                case EquipmentSlot.Weapon: return "Arma Principal";
+                case EquipmentSlot.Shield: return "Escudo / Mão Sec.";
+                case EquipmentSlot.Armor: return "Armadura (Corpo)";
+                case EquipmentSlot.Shoulder: return "Armadura (Ombro)";
+                case EquipmentSlot.Forearm: return "Armadura (Antebraço)";
+                case EquipmentSlot.Arm: return "Armadura (Braço)";
+                case EquipmentSlot.LegShinKnee: return "Armadura (Perna/Caneleira/Joelho)";
+                case EquipmentSlot.Feet: return "Armadura (Pés)";
+                case EquipmentSlot.Headpiece: return "Acessório (Cabeça)";
+                case EquipmentSlot.Necklace: return "Acessório (Colar)";
+                case EquipmentSlot.Ring: return "Acessório (Anel)";
+                case EquipmentSlot.HiddenWeapon: return "Acessório (Arma Oculta)";
+                case EquipmentSlot.Pet: return "Pet Companheiro";
+                case EquipmentSlot.Backpack: return "Mochila de Cura";
+                default: return slot.ToString();
+            }
+        }
+
+        public static string GetEquippedItemId(CombatUnitState unit, EquipmentSlot slot)
+        {
+            if (unit == null) return null;
+            switch (slot)
+            {
+                case EquipmentSlot.Weapon: return unit.EquippedWeaponId;
+                case EquipmentSlot.Shield: return unit.EquippedShieldOrOffhandId;
+                case EquipmentSlot.Armor: return unit.EquippedArmorId;
+                case EquipmentSlot.Shoulder: return unit.EquippedShoulderId;
+                case EquipmentSlot.Forearm: return unit.EquippedForearmId;
+                case EquipmentSlot.Arm: return unit.EquippedArmId;
+                case EquipmentSlot.LegShinKnee: return unit.EquippedLegShinKneeId;
+                case EquipmentSlot.Feet: return unit.EquippedFeetId;
+                case EquipmentSlot.Headpiece: return unit.EquippedHeadpieceId;
+                case EquipmentSlot.Necklace: return unit.EquippedNecklaceId;
+                case EquipmentSlot.Ring:
+                case EquipmentSlot.Accessory:
+                    return unit.EquippedRingId;
+                case EquipmentSlot.HiddenWeapon: return unit.EquippedHiddenWeaponId;
+                case EquipmentSlot.Pet: return unit.EquippedPetId;
+                default: return null;
+            }
+        }
+
+        public static void SetEquippedItemId(CombatUnitState unit, EquipmentSlot slot, string itemId)
+        {
+            if (unit == null) return;
+            switch (slot)
+            {
+                case EquipmentSlot.Weapon: unit.EquippedWeaponId = itemId; break;
+                case EquipmentSlot.Shield: unit.EquippedShieldOrOffhandId = itemId; break;
+                case EquipmentSlot.Armor: unit.EquippedArmorId = itemId; break;
+                case EquipmentSlot.Shoulder: unit.EquippedShoulderId = itemId; break;
+                case EquipmentSlot.Forearm: unit.EquippedForearmId = itemId; break;
+                case EquipmentSlot.Arm: unit.EquippedArmId = itemId; break;
+                case EquipmentSlot.LegShinKnee: unit.EquippedLegShinKneeId = itemId; break;
+                case EquipmentSlot.Feet: unit.EquippedFeetId = itemId; break;
+                case EquipmentSlot.Headpiece: unit.EquippedHeadpieceId = itemId; break;
+                case EquipmentSlot.Necklace: unit.EquippedNecklaceId = itemId; break;
+                case EquipmentSlot.Ring:
+                case EquipmentSlot.Accessory:
+                    unit.EquippedRingId = itemId;
+                    break;
+                case EquipmentSlot.HiddenWeapon: unit.EquippedHiddenWeaponId = itemId; break;
+                case EquipmentSlot.Pet: unit.EquippedPetId = itemId; break;
+            }
+        }
+
+        public static bool EquipItem(CombatUnitState unit, string itemId, InventorySystem inv, out string reason)
+        {
+            if (unit == null)
+            {
+                reason = "Unidade inválida.";
+                return false;
+            }
+
+            var def = ItemCatalog.Get(itemId);
+            if (def == null || def.Category != ItemCategory.Equipment || def.EquipSlot == EquipmentSlot.None)
+            {
+                reason = "Este item não é equipável.";
+                return false;
+            }
+
+            if (def.EquipSlot == EquipmentSlot.Backpack)
+            {
+                reason = "Mochilas devem ser equipadas no slot de Mochila do Esquadrão.";
+                return false;
+            }
+
+            if (inv == null || inv.GetCount(itemId) <= 0)
+            {
+                reason = $"Você não possui {def.Name} no inventário.";
+                return false;
+            }
+
+            EquipmentSlot targetSlot = def.EquipSlot == EquipmentSlot.Accessory ? EquipmentSlot.Ring : def.EquipSlot;
+            string oldItemId = GetEquippedItemId(unit, targetSlot);
+
+            // Regra 2 Mãos: se equipar arma IsTwoHanded, guarda o Escudo; se equipar Escudo com arma 2M, guarda a arma 2M
+            string extraUnequippedMsg = "";
+            if (targetSlot == EquipmentSlot.Weapon && def.IsTwoHanded && !string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
+            {
+                string shieldId = unit.EquippedShieldOrOffhandId;
+                inv.AddItem(shieldId, 1);
+                unit.EquippedShieldOrOffhandId = null;
+                extraUnequippedMsg = $" (Escudo desequipado por usar arma de 2 mãos)";
+            }
+            else if (targetSlot == EquipmentSlot.Shield && !string.IsNullOrEmpty(unit.EquippedWeaponId))
+            {
+                var mainDef = ItemCatalog.Get(unit.EquippedWeaponId);
+                if (mainDef != null && mainDef.IsTwoHanded)
+                {
+                    inv.AddItem(mainDef.Id, 1);
+                    unit.EquippedWeaponId = null;
+                    extraUnequippedMsg = $" ({mainDef.Name} guardada para empunhar Escudo)";
+                }
+            }
+
+            if (!inv.RemoveItem(itemId, 1))
+            {
+                reason = "Falha ao remover item do inventário.";
+                return false;
+            }
+
+            if (!string.IsNullOrEmpty(oldItemId))
+                inv.AddItem(oldItemId, 1);
+
+            SetEquippedItemId(unit, targetSlot, itemId);
+            unit.CurrentHp = Math.Min(unit.CurrentHp, unit.MaxHp);
+            unit.CurrentMp = Math.Min(unit.CurrentMp, unit.MaxMp);
+
+            reason = $"{unit.DisplayNameWithStars} equipou {def.Name} em [{GetSlotDisplayName(targetSlot)}]{extraUnequippedMsg}!";
+            return true;
+        }
+
+        public static bool UnequipSlot(CombatUnitState unit, EquipmentSlot slot, InventorySystem inv, out string reason)
+        {
+            if (unit == null)
+            {
+                reason = "Unidade inválida.";
+                return false;
+            }
+
+            string oldItemId = GetEquippedItemId(unit, slot);
+            if (string.IsNullOrEmpty(oldItemId))
+            {
+                reason = "Este slot já está vazio.";
+                return false;
+            }
+
+            if (inv != null && !inv.AddItem(oldItemId, 1))
+            {
+                reason = "Inventário cheio para guardar o equipamento.";
+                return false;
+            }
+
+            SetEquippedItemId(unit, slot, null);
+            unit.CurrentHp = Math.Min(unit.CurrentHp, unit.MaxHp);
+            unit.CurrentMp = Math.Min(unit.CurrentMp, unit.MaxMp);
+            var def = ItemCatalog.Get(oldItemId);
+            reason = $"{unit.DisplayNameWithStars} desequipou {def?.Name ?? oldItemId}.";
+            return true;
+        }
+    }
+
+    public static class ConsumableAndFoodRules
+    {
+        /// <summary>
+        /// Aplica poções de HP ou a extremamente rara Poção de Mana (e Elixir de CT).
+        /// Prioriza consumo da Mochila de Cura; fora de expedição restrita pode usar fallback do inventário.
+        /// </summary>
+        public static bool UseMedicalItem(
+            string itemId,
+            CombatUnitState target,
+            MedicalBackpackState backpack,
+            InventorySystem fallbackInv,
+            bool requireBackpackOnly,
+            out string reason)
+        {
+            if (target == null)
+            {
+                reason = "Alvo inválido.";
+                return false;
+            }
+
+            var def = ItemCatalog.Get(itemId);
+            if (def == null || !def.IsMedicalSupply)
+            {
+                reason = "Item não é uma poção ou suprimento médico válido.";
+                return false;
+            }
+
+            if (!target.IsAlive && !(target.CanBeRevived && def.HealHp > 0))
+            {
+                reason = "Unidade não pode receber itens neste estado.";
+                return false;
+            }
+
+            bool needHp = def.HealHp > 0 && target.CurrentHp < target.MaxHp;
+            bool needMp = def.RestoreMp > 0 && target.CurrentMp < target.MaxMp;
+            bool needCt = def.CtBoost > 0f && target.ChargeTime < 100f;
+            if (!needHp && !needMp && !needCt && !target.CanBeRevived)
+            {
+                reason = $"{target.DisplayNameWithStars} já está com HP/MP/CT no máximo.";
+                return false;
+            }
+
+            bool consumedFromBackpack = backpack != null && backpack.TryConsumeOne(itemId);
+            if (!consumedFromBackpack)
+            {
+                if (requireBackpackOnly || fallbackInv == null || !fallbackInv.RemoveItem(itemId, 1))
+                {
+                    reason = $"Sem {def.Name} disponível na Mochila de Cura.";
+                    return false;
+                }
+            }
+
+            int hpBefore = target.CurrentHp;
+            int mpBefore = target.CurrentMp;
+
+            if (def.HealHp > 0)
+            {
+                if (target.CanBeRevived)
+                {
+                    target.IsDowned = false;
+                    target.DownedRoundsRemaining = 0;
+                    target.CurrentHp = Math.Min(target.MaxHp, Math.Max(def.HealHp, target.MaxHp / 3));
+                }
+                else
+                {
+                    target.CurrentHp = Math.Min(target.MaxHp, target.CurrentHp + def.HealHp);
+                }
+            }
+
+            if (def.RestoreMp > 0)
+                target.CurrentMp = Math.Min(target.MaxMp, target.CurrentMp + def.RestoreMp);
+
+            if (def.CtBoost > 0f)
+                target.ChargeTime = Math.Min(100f, target.ChargeTime + def.CtBoost);
+
+            int hpGained = target.CurrentHp - hpBefore;
+            int mpGained = target.CurrentMp - mpBefore;
+            string sourceTag = consumedFromBackpack ? "Mochila" : "Inventário";
+            reason = $"{target.DisplayNameWithStars} usou {def.Name} ({sourceTag}): " +
+                     (hpGained > 0 ? $"+{hpGained} HP " : "") +
+                     (mpGained > 0 ? $"+{mpGained} MP " : "") +
+                     (def.CtBoost > 0f ? $"+{def.CtBoost:0}% CT" : "");
+            return true;
+        }
+
+        /// <summary>
+        /// Consome comida de Buff (1 por status) ou Comida Especial, concedendo os bônus de atributo.
+        /// Nunca restaura Mana gasta (respeitando a regra de que Mana só recupera dormindo na Base ou Poção de Mana).
+        /// </summary>
+        public static bool EatBuffFood(CombatUnitState unit, string foodItemId, InventorySystem inv, out string reason)
+        {
+            if (unit == null || !unit.IsAlive)
+            {
+                reason = "Unidade indisponível para se alimentar.";
+                return false;
+            }
+
+            var def = ItemCatalog.Get(foodItemId);
+            if (def == null || def.Category != ItemCategory.Food)
+            {
+                reason = "Este item não é uma comida de buff.";
+                return false;
+            }
+
+            if (inv == null || !inv.RemoveItem(foodItemId, 1))
+            {
+                reason = $"Você não possui {def.Name} no inventário.";
+                return false;
+            }
+
+            if (unit.ActiveFoodBuffs == null)
+                unit.ActiveFoodBuffs = new List<ActiveFoodBuff>();
+
+            // Substitui buff anterior da mesma comida ou de outra comida especial para manter equilíbrio
+            unit.ActiveFoodBuffs.RemoveAll(b => b.FoodId == foodItemId || (def.IsSpecialFood && b.IsSpecialFood));
+
+            unit.ActiveFoodBuffs.Add(new ActiveFoodBuff
+            {
+                FoodId = def.Id,
+                Name = def.Name,
+                IsSpecialFood = def.IsSpecialFood,
+                RemainingCombats = Math.Max(1, def.BuffDurationCombats),
+                RemainingDays = Math.Max(1, def.BuffDurationDays),
+                BuffAtk = def.BuffAtk,
+                BuffMag = def.BuffMag,
+                BuffDef = def.BuffDef,
+                BuffSpeed = def.BuffSpeed,
+                BuffMaxHp = def.BuffMaxHp,
+                BuffMaxMp = def.BuffMaxMp,
+                BuffCritChance = def.BuffCritChance,
+                BuffHitChance = def.BuffHitChance
+            });
+
+            if (def.HealHp > 0)
+                unit.CurrentHp = Math.Min(unit.MaxHp, unit.CurrentHp + def.HealHp);
+
+            // Não altera CurrentMp (Mana só recupera na Base dormindo ou com Poção de Mana rara!)
+            reason = $"{unit.DisplayNameWithStars} comeu {def.Name}! {def.Description}";
+            return true;
+        }
+
+        public static void AdvanceCombatBuffs(IEnumerable<CombatUnitState> units)
+        {
+            if (units == null) return;
+            foreach (var u in units)
+            {
+                if (u?.ActiveFoodBuffs == null) continue;
+                for (int i = u.ActiveFoodBuffs.Count - 1; i >= 0; i--)
+                {
+                    u.ActiveFoodBuffs[i].RemainingCombats--;
+                    if (u.ActiveFoodBuffs[i].RemainingCombats <= 0)
+                        u.ActiveFoodBuffs.RemoveAt(i);
+                }
+                u.CurrentHp = Math.Min(u.CurrentHp, u.MaxHp);
+                u.CurrentMp = Math.Min(u.CurrentMp, u.MaxMp);
+            }
+        }
+
+        public static void AdvanceDayBuffs(IEnumerable<CombatUnitState> units)
+        {
+            if (units == null) return;
+            foreach (var u in units)
+            {
+                if (u?.ActiveFoodBuffs == null) continue;
+                for (int i = u.ActiveFoodBuffs.Count - 1; i >= 0; i--)
+                {
+                    u.ActiveFoodBuffs[i].RemainingDays--;
+                    if (u.ActiveFoodBuffs[i].RemainingDays <= 0)
+                        u.ActiveFoodBuffs.RemoveAt(i);
+                }
+                u.CurrentHp = Math.Min(u.CurrentHp, u.MaxHp);
+                u.CurrentMp = Math.Min(u.CurrentMp, u.MaxMp);
+            }
+        }
+
+        /// <summary>
+        /// Regra crítica de recuperação ao dormir:
+        /// - HP recupera normalmente;
+        /// - MANA (MP) SÓ recupera quando dorme na Base Principal (planet_terra_verde)!
+        /// </summary>
+        public static void ApplySleepRecovery(
+            IEnumerable<CombatUnitState> squad,
+            string currentPlanetId,
+            out bool manaRecovered,
+            out string logMessage)
+        {
+            bool atMainBase = currentPlanetId == BarracksAndFleetSystem.MainBasePlanetId;
+            manaRecovered = atMainBase;
+
+            if (squad != null)
+            {
+                foreach (var u in squad)
+                {
+                    if (u == null || u.IsPermanentlyDead) continue;
+                    u.IsDowned = false;
+                    u.DownedRoundsRemaining = 0;
+                    u.Statuses.Clear();
+                    u.ChargeTime = 0f;
+
+                    if (atMainBase)
+                    {
+                        u.CurrentHp = u.MaxHp;
+                        u.CurrentMp = u.MaxMp;
+                    }
+                    else
+                    {
+                        // Descansando fora da Base Principal recupera parte do HP, mas NUNCA recupera Mana!
+                        int campHeal = Math.Max(15, (int)Math.Round(u.MaxHp * 0.50f));
+                        u.CurrentHp = Math.Min(u.MaxHp, Math.Max(u.CurrentHp, u.CurrentHp + campHeal));
+                    }
+                }
+            }
+
+            logMessage = atMainBase
+                ? "Descanso na Base Principal (Terra Nova): HP e Mana (MP) 100% restaurados!"
+                : "Acampamento fora da Base Principal: HP parcialmente recuperado, mas a Mana NÃO regenera fora da Base (use uma rara Poção de Mana ou volte para Terra Nova).";
+        }
+    }
+
+    public enum CharacterBoneAnchor
+    {
+        Root = 0,
+        Hips = 1,
+        SpineChest = 2,
+        SpineBackpack = 3,
+        Neck = 4,
+        Head = 5,
+        LeftShoulder = 6,
+        RightShoulder = 7,
+        LeftUpperArm = 8,
+        RightUpperArm = 9,
+        LeftForearm = 10,
+        RightForearm = 11,
+        LeftHand = 12,
+        RightHand = 13,
+        LeftLowerLeg = 14,
+        RightLowerLeg = 15,
+        LeftFoot = 16,
+        RightFoot = 17
+    }
+
+    public class EquipmentVisualBinding
+    {
+        public string BindingKey;
+        public EquipmentSlot Slot;
+        public CharacterBoneAnchor Anchor;
+        public string ItemId;
+        public string VisualAssetId;
+        public WeaponKind WeaponKind;
+        public int BackpackTier;
+        public bool IsMirroredLeftSide;
+    }
+
+    /// <summary>
+    /// Resolve os pontos exatos de acoplamento 3D (Bone Sockets) para cada item equipado no personagem.
+    /// Funciona sem dependência do UnityEngine e guia o CharacterVisualEquipmentController no 3D!
+    /// </summary>
+    public static class EquipmentVisualResolver
+    {
+        public static List<EquipmentVisualBinding> ResolveBindings(CombatUnitState unit, MedicalBackpackState backpack = null)
+        {
+            var list = new List<EquipmentVisualBinding>();
+            if (unit == null) return list;
+
+            foreach (var slot in EquipmentManager.CharacterArmorAndAccessorySlots)
+            {
+                string itemId = EquipmentManager.GetEquippedItemId(unit, slot);
+                if (string.IsNullOrEmpty(itemId)) continue;
+                var def = ItemCatalog.Get(itemId);
+                if (def == null) continue;
+
+                AddBindingsForItem(list, slot, def);
+            }
+
+            if (backpack != null && !string.IsNullOrEmpty(backpack.EquippedBackpackItemId))
+            {
+                var bpDef = ItemCatalog.Get(backpack.EquippedBackpackItemId);
+                if (bpDef != null)
+                {
+                    list.Add(new EquipmentVisualBinding
+                    {
+                        BindingKey = $"Backpack_{bpDef.Id}",
+                        Slot = EquipmentSlot.Backpack,
+                        Anchor = CharacterBoneAnchor.SpineBackpack,
+                        ItemId = bpDef.Id,
+                        VisualAssetId = bpDef.GetVisualAssetId(),
+                        BackpackTier = bpDef.BackpackTier
+                    });
+                }
+            }
+
+            return list;
+        }
+
+        public static string ComputeVisualSignature(CombatUnitState unit, MedicalBackpackState backpack = null)
+        {
+            if (unit == null) return "";
+            var parts = new List<string>(14);
+            foreach (var slot in EquipmentManager.CharacterArmorAndAccessorySlots)
+            {
+                parts.Add(EquipmentManager.GetEquippedItemId(unit, slot) ?? "");
+            }
+            parts.Add(backpack?.EquippedBackpackItemId ?? "");
+            return string.Join("|", parts);
+        }
+
+        private static void AddBindingsForItem(List<EquipmentVisualBinding> list, EquipmentSlot slot, ItemDefinition def)
+        {
+            string visId = def.GetVisualAssetId();
+            switch (slot)
+            {
+                case EquipmentSlot.Weapon:
+                {
+                    // Arco em RPG fica na mão esquerda (mão de apoio), demais armas na mão direita!
+                    var primaryAnchor = def.WeaponKind == WeaponKind.Bow ? CharacterBoneAnchor.LeftHand : CharacterBoneAnchor.RightHand;
+                    list.Add(new EquipmentVisualBinding
+                    {
+                        BindingKey = $"Weapon_Primary_{def.Id}",
+                        Slot = slot,
+                        Anchor = primaryAnchor,
+                        ItemId = def.Id,
+                        VisualAssetId = visId,
+                        WeaponKind = def.WeaponKind
+                    });
+                    if (def.AttachToBothSides)
+                    {
+                        list.Add(new EquipmentVisualBinding
+                        {
+                            BindingKey = $"Weapon_Off_{def.Id}",
+                            Slot = slot,
+                            Anchor = CharacterBoneAnchor.LeftHand,
+                            ItemId = def.Id,
+                            VisualAssetId = visId,
+                            WeaponKind = def.WeaponKind,
+                            IsMirroredLeftSide = true
+                        });
+                    }
+                    break;
+                }
+                case EquipmentSlot.Shield:
+                    list.Add(new EquipmentVisualBinding
+                    {
+                        BindingKey = $"Shield_{def.Id}",
+                        Slot = slot,
+                        Anchor = CharacterBoneAnchor.LeftHand,
+                        ItemId = def.Id,
+                        VisualAssetId = visId,
+                        WeaponKind = WeaponKind.Shield,
+                        IsMirroredLeftSide = true
+                    });
+                    break;
+                case EquipmentSlot.Armor:
+                    list.Add(new EquipmentVisualBinding
+                    {
+                        BindingKey = $"Armor_{def.Id}",
+                        Slot = slot,
+                        Anchor = CharacterBoneAnchor.SpineChest,
+                        ItemId = def.Id,
+                        VisualAssetId = visId
+                    });
+                    break;
+                case EquipmentSlot.Shoulder:
+                    // Estética assimétrica Survivor: ombreira esquerda (Nave-Mãe) + opcional direita se paired
+                    list.Add(new EquipmentVisualBinding
+                    {
+                        BindingKey = $"Shoulder_L_{def.Id}",
+                        Slot = slot,
+                        Anchor = CharacterBoneAnchor.LeftShoulder,
+                        ItemId = def.Id,
+                        VisualAssetId = visId,
+                        IsMirroredLeftSide = true
+                    });
+                    if (def.AttachToBothSides)
+                    {
+                        list.Add(new EquipmentVisualBinding
+                        {
+                            BindingKey = $"Shoulder_R_{def.Id}",
+                            Slot = slot,
+                            Anchor = CharacterBoneAnchor.RightShoulder,
+                            ItemId = def.Id,
+                            VisualAssetId = visId
+                        });
+                    }
+                    break;
+                case EquipmentSlot.Arm:
+                    list.Add(new EquipmentVisualBinding
+                    {
+                        BindingKey = $"Arm_L_{def.Id}",
+                        Slot = slot,
+                        Anchor = CharacterBoneAnchor.LeftUpperArm,
+                        ItemId = def.Id,
+                        VisualAssetId = visId,
+                        IsMirroredLeftSide = true
+                    });
+                    if (def.AttachToBothSides)
+                    {
+                        list.Add(new EquipmentVisualBinding
+                        {
+                            BindingKey = $"Arm_R_{def.Id}",
+                            Slot = slot,
+                            Anchor = CharacterBoneAnchor.RightUpperArm,
+                            ItemId = def.Id,
+                            VisualAssetId = visId
+                        });
+                    }
+                    break;
+                case EquipmentSlot.Forearm:
+                    list.Add(new EquipmentVisualBinding
+                    {
+                        BindingKey = $"Forearm_L_{def.Id}",
+                        Slot = slot,
+                        Anchor = CharacterBoneAnchor.LeftForearm,
+                        ItemId = def.Id,
+                        VisualAssetId = visId,
+                        IsMirroredLeftSide = true
+                    });
+                    if (def.AttachToBothSides)
+                    {
+                        list.Add(new EquipmentVisualBinding
+                        {
+                            BindingKey = $"Forearm_R_{def.Id}",
+                            Slot = slot,
+                            Anchor = CharacterBoneAnchor.RightForearm,
+                            ItemId = def.Id,
+                            VisualAssetId = visId
+                        });
+                    }
+                    break;
+                case EquipmentSlot.LegShinKnee:
+                    list.Add(new EquipmentVisualBinding
+                    {
+                        BindingKey = $"Leg_L_{def.Id}",
+                        Slot = slot,
+                        Anchor = CharacterBoneAnchor.LeftLowerLeg,
+                        ItemId = def.Id,
+                        VisualAssetId = visId,
+                        IsMirroredLeftSide = true
+                    });
+                    if (def.AttachToBothSides)
+                    {
+                        list.Add(new EquipmentVisualBinding
+                        {
+                            BindingKey = $"Leg_R_{def.Id}",
+                            Slot = slot,
+                            Anchor = CharacterBoneAnchor.RightLowerLeg,
+                            ItemId = def.Id,
+                            VisualAssetId = visId
+                        });
+                    }
+                    break;
+                case EquipmentSlot.Feet:
+                    list.Add(new EquipmentVisualBinding
+                    {
+                        BindingKey = $"Feet_L_{def.Id}",
+                        Slot = slot,
+                        Anchor = CharacterBoneAnchor.LeftFoot,
+                        ItemId = def.Id,
+                        VisualAssetId = visId,
+                        IsMirroredLeftSide = true
+                    });
+                    if (def.AttachToBothSides)
+                    {
+                        list.Add(new EquipmentVisualBinding
+                        {
+                            BindingKey = $"Feet_R_{def.Id}",
+                            Slot = slot,
+                            Anchor = CharacterBoneAnchor.RightFoot,
+                            ItemId = def.Id,
+                            VisualAssetId = visId
+                        });
+                    }
+                    break;
+                case EquipmentSlot.Headpiece:
+                    list.Add(new EquipmentVisualBinding
+                    {
+                        BindingKey = $"Head_{def.Id}",
+                        Slot = slot,
+                        Anchor = CharacterBoneAnchor.Head,
+                        ItemId = def.Id,
+                        VisualAssetId = visId
+                    });
+                    break;
+                case EquipmentSlot.Necklace:
+                    list.Add(new EquipmentVisualBinding
+                    {
+                        BindingKey = $"Neck_{def.Id}",
+                        Slot = slot,
+                        Anchor = CharacterBoneAnchor.Neck,
+                        ItemId = def.Id,
+                        VisualAssetId = visId
+                    });
+                    break;
+                case EquipmentSlot.Ring:
+                case EquipmentSlot.Accessory:
+                    list.Add(new EquipmentVisualBinding
+                    {
+                        BindingKey = $"Ring_{def.Id}",
+                        Slot = EquipmentSlot.Ring,
+                        Anchor = CharacterBoneAnchor.RightHand,
+                        ItemId = def.Id,
+                        VisualAssetId = visId
+                    });
+                    break;
+                case EquipmentSlot.HiddenWeapon:
+                    list.Add(new EquipmentVisualBinding
+                    {
+                        BindingKey = $"Hidden_{def.Id}",
+                        Slot = slot,
+                        Anchor = CharacterBoneAnchor.LeftForearm,
+                        ItemId = def.Id,
+                        VisualAssetId = visId,
+                        WeaponKind = WeaponKind.HiddenBlade,
+                        IsMirroredLeftSide = true
+                    });
+                    break;
+            }
+        }
+    }
+}

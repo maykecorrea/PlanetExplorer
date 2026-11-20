@@ -1,0 +1,817 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.World;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Rig reutilizável de VFX AAA de Turbina Espacial:
+    /// - Chama dual-core (núcleo branco-quente + pluma externa translúcida na cor identidade da nave)
+    /// - Anéis de choque Mach (Mach diamonds) sob alta potência
+    /// - ParticleSystem de jato de exaustão/faíscas em espaço mundial (com textura gaussiana procedural suave)
+    /// - ParticleSystem opcional de Ground Wash (anel 360º de vapor/poeira no chão do pad no pouso SpaceX)
+    /// - PointLight dinâmica com flickering de motor a jato
+    /// </summary>
+    public class ShipThrusterVfxRig : MonoBehaviour
+    {
+        private static Texture2D _softGlowTexture;
+        private static Material _additiveParticleMat;
+        private static Material _smokeParticleMat;
+
+        private Transform _plumeRoot;
+        private Transform _innerCoreCone;
+        private Transform _outerPlumeCone;
+        private Transform _machRing1;
+        private Transform _machRing2;
+        private MeshRenderer _innerRenderer;
+        private MeshRenderer _outerRenderer;
+        private MeshRenderer _mach1Renderer;
+        private MeshRenderer _mach2Renderer;
+        private Light _thrusterLight;
+        private ParticleSystem _exhaustPs;
+        private ParticleSystem _groundWashPs;
+        private Transform _groundWashTransform;
+
+        private Color _identityColor = new Color(0.05f, 0.90f, 1.0f);
+        private float _flickerSeed;
+        private float _baseScale = 1.0f;
+
+        public static Color GetRoleIdentityColor(CombatShipRole role)
+        {
+            switch (role)
+            {
+                case CombatShipRole.InfantryFighter:
+                    return new Color(0.05f, 0.90f, 1.00f); // Ciano Elétrico
+                case CombatShipRole.TankBomber:
+                    return new Color(1.00f, 0.48f, 0.06f); // Laranja / Âmbar Ígneo
+                case CombatShipRole.LongRangeArtillery:
+                default:
+                    return new Color(0.84f, 0.16f, 0.98f); // Magenta / Roxo Plasma
+            }
+        }
+
+        public static ShipThrusterVfxRig AttachTo(
+            Transform parent,
+            CombatShipRole role,
+            Vector3 localNozzleOffset,
+            Vector3 localExhaustDirection,
+            float scale = 1.0f,
+            bool enableGroundWash = true)
+        {
+            var go = new GameObject("ShipThrusterVfxRig");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localNozzleOffset;
+            if (localExhaustDirection.sqrMagnitude > 0.001f)
+            {
+                go.transform.localRotation = Quaternion.FromToRotation(Vector3.down, localExhaustDirection.normalized);
+            }
+
+            var rig = go.AddComponent<ShipThrusterVfxRig>();
+            rig.Initialize(GetRoleIdentityColor(role), scale, enableGroundWash);
+            return rig;
+        }
+
+        private void Initialize(Color identityColor, float scale, bool enableGroundWash)
+        {
+            _identityColor = identityColor;
+            _baseScale = Mathf.Max(0.25f, scale);
+            _flickerSeed = UnityEngine.Random.Range(0f, 100f);
+            EnsureSharedResources();
+
+            _plumeRoot = new GameObject("PlumeRoot").transform;
+            _plumeRoot.SetParent(transform, false);
+
+            // 1. Cone interno branco-quente (núcleo de plasma)
+            _innerCoreCone = CreatePlumeMesh("InnerCore", _plumeRoot, new Color(0.95f, 0.98f, 1.0f, 0.92f), 2.8f, out _innerRenderer);
+            // 2. Cone externo na cor identidade da nave
+            _outerPlumeCone = CreatePlumeMesh("OuterPlume", _plumeRoot, new Color(_identityColor.r, _identityColor.g, _identityColor.b, 0.58f), 2.2f, out _outerRenderer);
+            // 3. Anéis de choque Mach (Mach diamonds)
+            _machRing1 = CreateMachRing("MachRing1", _plumeRoot, _identityColor, out _mach1Renderer);
+            _machRing2 = CreateMachRing("MachRing2", _plumeRoot, Color.Lerp(_identityColor, Color.white, 0.45f), out _mach2Renderer);
+
+            // 4. Luz dinâmica da turbina
+            var lightGo = new GameObject("ThrusterPointLight");
+            lightGo.transform.SetParent(transform, false);
+            lightGo.transform.localPosition = new Vector3(0f, -0.35f * _baseScale, 0f);
+            _thrusterLight = lightGo.AddComponent<Light>();
+            _thrusterLight.type = LightType.Point;
+            _thrusterLight.color = Color.Lerp(_identityColor, Color.white, 0.25f);
+            _thrusterLight.range = 6.5f * _baseScale;
+            _thrusterLight.intensity = 0f;
+
+            // 5. ParticleSystem de Jato de Exaustão + Faíscas
+            _exhaustPs = CreateExhaustParticleSystem();
+
+            // 6. ParticleSystem de Ground Wash (anel 360º de vapor no pad durante pouso SpaceX)
+            if (enableGroundWash)
+            {
+                _groundWashPs = CreateGroundWashParticleSystem();
+                _groundWashTransform = _groundWashPs.transform;
+            }
+
+            ApplyState(0f, 0f, transform.position, Time.time);
+        }
+
+        public void ApplyState(float throttle, float groundWashIntensity, Vector3 padGroundWorldPos, float timeNow)
+        {
+            float t = Mathf.Clamp(throttle, 0f, 1.5f);
+            bool active = t > 0.02f;
+
+            float flicker = 1.0f
+                + Mathf.Sin((timeNow + _flickerSeed) * 49.0f) * 0.11f
+                + Mathf.Sin((timeNow + _flickerSeed) * 79.0f) * 0.06f;
+
+            if (_plumeRoot != null)
+            {
+                _plumeRoot.gameObject.SetActive(active);
+                if (active)
+                {
+                    float len = (0.55f + t * 1.15f) * flicker * _baseScale;
+                    float rad = (0.14f + t * 0.11f) * _baseScale;
+
+                    _innerCoreCone.localPosition = new Vector3(0f, -len * 0.34f, 0f);
+                    _innerCoreCone.localScale = new Vector3(rad * 0.56f, len * 0.38f, rad * 0.56f);
+
+                    _outerPlumeCone.localPosition = new Vector3(0f, -len * 0.52f, 0f);
+                    _outerPlumeCone.localScale = new Vector3(rad * 1.05f, len * 0.58f, rad * 1.05f);
+
+                    bool showMach = t > 0.55f;
+                    _machRing1.gameObject.SetActive(showMach);
+                    _machRing2.gameObject.SetActive(showMach);
+                    if (showMach)
+                    {
+                        float pulse = 0.85f + Mathf.Sin((timeNow + _flickerSeed) * 62f) * 0.22f;
+                        _machRing1.localPosition = new Vector3(0f, -len * 0.32f, 0f);
+                        _machRing1.localScale = new Vector3(rad * 0.92f * pulse, rad * 0.16f, rad * 0.92f * pulse);
+                        _machRing2.localPosition = new Vector3(0f, -len * 0.62f, 0f);
+                        _machRing2.localScale = new Vector3(rad * 0.68f * pulse, rad * 0.14f, rad * 0.68f * pulse);
+                    }
+                }
+            }
+
+            if (_thrusterLight != null)
+            {
+                _thrusterLight.enabled = active;
+                _thrusterLight.intensity = active ? Mathf.Clamp(t * 2.9f * flicker, 0f, 5.2f) : 0f;
+            }
+
+            if (_exhaustPs != null)
+            {
+                var em = _exhaustPs.emission;
+                em.rateOverTime = active ? Mathf.Lerp(14f, 58f, Mathf.Clamp01(t / 1.25f)) : 0f;
+                var main = _exhaustPs.main;
+                main.startSpeed = (2.6f + t * 4.2f) * _baseScale;
+                if (active && !_exhaustPs.isPlaying) _exhaustPs.Play();
+            }
+
+            if (_groundWashPs != null && _groundWashTransform != null)
+            {
+                float gw = Mathf.Clamp01(groundWashIntensity);
+                _groundWashTransform.position = padGroundWorldPos + new Vector3(0f, 0.08f, 0f);
+                var em = _groundWashPs.emission;
+                em.rateOverTime = gw > 0.05f ? Mathf.Lerp(12f, 65f, gw) : 0f;
+                var main = _groundWashPs.main;
+                main.startSpeed = Mathf.Lerp(1.2f, 3.8f, gw) * _baseScale;
+                if (gw > 0.05f && !_groundWashPs.isPlaying) _groundWashPs.Play();
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_groundWashTransform != null && _groundWashTransform.parent != transform)
+            {
+                if (Application.isPlaying) Destroy(_groundWashTransform.gameObject);
+                else DestroyImmediate(_groundWashTransform.gameObject);
+            }
+        }
+
+        private Transform CreatePlumeMesh(string name, Transform parent, Color col, float emissionMult, out MeshRenderer mr)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            go.name = name;
+            var colComp = go.GetComponent<Collider>();
+            if (colComp != null)
+            {
+                if (Application.isPlaying) Destroy(colComp);
+                else DestroyImmediate(colComp);
+            }
+            go.transform.SetParent(parent, false);
+            mr = go.GetComponent<MeshRenderer>();
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+
+            var mat = CreateTransparentEmissiveMaterial(col, emissionMult);
+            mr.sharedMaterial = mat;
+            return go.transform;
+        }
+
+        private Transform CreateMachRing(string name, Transform parent, Color col, out MeshRenderer mr)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            go.name = name;
+            var colComp = go.GetComponent<Collider>();
+            if (colComp != null)
+            {
+                if (Application.isPlaying) Destroy(colComp);
+                else DestroyImmediate(colComp);
+            }
+            go.transform.SetParent(parent, false);
+            mr = go.GetComponent<MeshRenderer>();
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mr.sharedMaterial = CreateTransparentEmissiveMaterial(new Color(col.r, col.g, col.b, 0.78f), 3.0f);
+            return go.transform;
+        }
+
+        private ParticleSystem CreateExhaustParticleSystem()
+        {
+            var psGo = new GameObject("ExhaustParticles");
+            psGo.transform.SetParent(transform, false);
+            psGo.transform.localPosition = new Vector3(0f, -0.10f * _baseScale, 0f);
+            // Emite para baixo (-Y local -> alinhado com direção do jato)
+            psGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+
+            var ps = psGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.22f, 0.45f);
+            main.startSpeed = 4.2f * _baseScale;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.14f * _baseScale, 0.34f * _baseScale);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                Color.Lerp(_identityColor, Color.white, 0.55f),
+                _identityColor);
+            main.maxParticles = 140;
+
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 11f;
+            shape.radius = 0.12f * _baseScale;
+
+            var sizeOverLife = ps.sizeOverLifetime;
+            sizeOverLife.enabled = true;
+            var curve = new AnimationCurve(new Keyframe(0f, 0.9f), new Keyframe(0.35f, 1.15f), new Keyframe(1f, 0.05f));
+            sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, curve);
+
+            var colOverLife = ps.colorOverLifetime;
+            colOverLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(Color.white, 0f),
+                    new GradientColorKey(_identityColor, 0.35f),
+                    new GradientColorKey(new Color(0.95f, 0.45f, 0.12f), 0.85f),
+                    new GradientColorKey(new Color(0.2f, 0.2f, 0.25f), 1f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.95f, 0f),
+                    new GradientAlphaKey(0.75f, 0.45f),
+                    new GradientAlphaKey(0f, 1f)
+                });
+            colOverLife.color = grad;
+
+            var psr = psGo.GetComponent<ParticleSystemRenderer>();
+            psr.sharedMaterial = _additiveParticleMat;
+            psr.renderMode = ParticleSystemRenderMode.Billboard;
+            return ps;
+        }
+
+        private ParticleSystem CreateGroundWashParticleSystem()
+        {
+            var psGo = new GameObject("GroundWashSmokeRing");
+            psGo.transform.SetParent(transform.root, true);
+            psGo.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
+
+            var ps = psGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.55f, 1.05f);
+            main.startSpeed = 2.4f * _baseScale;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.30f * _baseScale, 0.72f * _baseScale);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.78f, 0.84f, 0.90f, 0.55f),
+                Color.Lerp(new Color(0.65f, 0.70f, 0.78f, 0.45f), _identityColor, 0.25f));
+            main.maxParticles = 120;
+
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = 0.35f * _baseScale;
+            shape.radiusThickness = 0.25f;
+
+            var sizeOverLife = ps.sizeOverLifetime;
+            sizeOverLife.enabled = true;
+            sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.45f), new Keyframe(1f, 2.2f)));
+
+            var colOverLife = ps.colorOverLifetime;
+            colOverLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(Color.Lerp(Color.white, _identityColor, 0.30f), 0f),
+                    new GradientColorKey(new Color(0.55f, 0.60f, 0.68f), 1f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.65f, 0f),
+                    new GradientAlphaKey(0.35f, 0.55f),
+                    new GradientAlphaKey(0f, 1f)
+                });
+            colOverLife.color = grad;
+
+            var psr = psGo.GetComponent<ParticleSystemRenderer>();
+            psr.sharedMaterial = _smokeParticleMat;
+            psr.renderMode = ParticleSystemRenderMode.Billboard;
+            return ps;
+        }
+
+        private static Material CreateTransparentEmissiveMaterial(Color col, float emissionMult)
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Unlit")
+                         ?? Shader.Find("Universal Render Pipeline/Lit")
+                         ?? Shader.Find("Sprites/Default")
+                         ?? Shader.Find("Standard");
+            var mat = new Material(shader);
+            mat.SetColor("_BaseColor", col);
+            mat.SetColor("_Color", col);
+            mat.SetFloat("_Surface", 1f);
+            mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)BlendMode.One);
+            mat.SetInt("_ZWrite", 0);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.EnableKeyword("_EMISSION");
+            mat.SetColor("_EmissionColor", new Color(col.r, col.g, col.b, 1f) * emissionMult);
+            mat.renderQueue = (int)RenderQueue.Transparent + 10;
+            return mat;
+        }
+
+        private static void EnsureSharedResources()
+        {
+            if (_softGlowTexture == null)
+            {
+                const int sz = 64;
+                _softGlowTexture = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+                _softGlowTexture.wrapMode = TextureWrapMode.Clamp;
+                for (int y = 0; y < sz; y++)
+                {
+                    for (int x = 0; x < sz; x++)
+                    {
+                        float nx = (x + 0.5f) / sz * 2f - 1f;
+                        float ny = (y + 0.5f) / sz * 2f - 1f;
+                        float r = Mathf.Sqrt(nx * nx + ny * ny);
+                        float a = Mathf.Clamp01(1f - r);
+                        a = a * a * (3f - 2f * a);
+                        _softGlowTexture.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                    }
+                }
+                _softGlowTexture.Apply(false, true);
+            }
+
+            if (_additiveParticleMat == null)
+            {
+                var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                         ?? Shader.Find("Particles/Standard Unlit")
+                         ?? Shader.Find("Sprites/Default")
+                         ?? Shader.Find("Standard");
+                _additiveParticleMat = new Material(sh);
+                _additiveParticleMat.mainTexture = _softGlowTexture;
+                _additiveParticleMat.SetTexture("_BaseMap", _softGlowTexture);
+                _additiveParticleMat.SetColor("_BaseColor", Color.white);
+                _additiveParticleMat.SetFloat("_Surface", 1f);
+                _additiveParticleMat.SetFloat("_Blend", 2f); // Additive in URP Particles/Unlit
+                _additiveParticleMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                _additiveParticleMat.SetInt("_DstBlend", (int)BlendMode.One);
+                _additiveParticleMat.SetInt("_ZWrite", 0);
+                _additiveParticleMat.renderQueue = (int)RenderQueue.Transparent + 20;
+            }
+
+            if (_smokeParticleMat == null)
+            {
+                var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                         ?? Shader.Find("Particles/Standard Unlit")
+                         ?? Shader.Find("Sprites/Default")
+                         ?? Shader.Find("Standard");
+                _smokeParticleMat = new Material(sh);
+                _smokeParticleMat.mainTexture = _softGlowTexture;
+                _smokeParticleMat.SetTexture("_BaseMap", _softGlowTexture);
+                _smokeParticleMat.SetColor("_BaseColor", Color.white);
+                _smokeParticleMat.SetFloat("_Surface", 1f);
+                _smokeParticleMat.SetFloat("_Blend", 0f); // Alpha blend
+                _smokeParticleMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                _smokeParticleMat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+                _smokeParticleMat.SetInt("_ZWrite", 0);
+                _smokeParticleMat.renderQueue = (int)RenderQueue.Transparent + 15;
+            }
+        }
+    }
+
+    internal class HangarShipLiveEntry
+    {
+        public string ShipId;
+        public string ModelId;
+        public GameObject RootGo;
+        public ShipThrusterVfxRig ThrusterRig;
+        public GameObject PadBeaconRing;
+        public MeshRenderer PadBeaconRenderer;
+    }
+
+    /// <summary>
+    /// Controlador 60 FPS do Hangar Cyberpunk na superfície de Terra Nova:
+    /// - Anima continuamente a escotilha retrátil do telhado (Hangar_HatchLeft / Hangar_HatchRight) abrindo e fechando
+    /// - Acende a luz do poço de lançamento e feixe volumétrico enquanto a nave sai voando de dentro do prédio
+    /// - Controla até 10 naves simultâneas (crescimento 0.1 -> 0.3 -> 0.7 -> 1.0, arco de voo e pouso vertical SpaceX)
+    /// - Atualiza o VFX AAA da turbina de cada nave (pluma dual-core, Mach diamonds, jato de partículas, luz e fumaça no pad)
+    /// </summary>
+    public class HangarLaunchAndThrusterController : MonoBehaviour
+    {
+        private Transform _shipsRoot;
+        private GameObject _hangarGo;
+        private Transform _hatchLeft;
+        private Transform _hatchRight;
+        private Vector3 _hatchLeftClosedLocalPos;
+        private Vector3 _hatchRightClosedLocalPos;
+        private Light _shaftLight;
+        private GameObject _shaftBeamGo;
+        private Light _furnaceLight;
+        private Vector3 _hangarWorldOrigin;
+        private bool _hasHangarBound;
+
+        private readonly Dictionary<string, HangarShipLiveEntry> _liveShips = new Dictionary<string, HangarShipLiveEntry>();
+
+        public void EnsureRoot(Transform parent)
+        {
+            if (_shipsRoot != null) return;
+            var go = new GameObject("HangarLiveShipsRoot");
+            go.transform.SetParent(parent, false);
+            _shipsRoot = go.transform;
+        }
+
+        public void SetVisible(bool visible)
+        {
+            if (_shipsRoot != null) _shipsRoot.gameObject.SetActive(visible);
+        }
+
+        /// <summary>
+        /// Vincula o GameObject instanciado do Hangar (`hangar_building`, `_lv2` ou `_lv3`) para animar escotilha e luzes.
+        /// </summary>
+        public void BindHangarInstance(GameObject hangarGo, Vector3 hangarWorldOrigin)
+        {
+            _hangarGo = hangarGo;
+            _hangarWorldOrigin = hangarWorldOrigin;
+            _hasHangarBound = hangarGo != null;
+            _hatchLeft = null;
+            _hatchRight = null;
+            _shaftLight = null;
+            _shaftBeamGo = null;
+            _furnaceLight = null;
+
+            if (hangarGo == null) return;
+
+            _hatchLeft = FindChildRecursive(hangarGo.transform, "Hangar_HatchLeft");
+            _hatchRight = FindChildRecursive(hangarGo.transform, "Hangar_HatchRight");
+            if (_hatchLeft != null) _hatchLeftClosedLocalPos = _hatchLeft.localPosition;
+            if (_hatchRight != null) _hatchRightClosedLocalPos = _hatchRight.localPosition;
+
+            // Luz interna do poço de lançamento sob a escotilha
+            var shaftLightGo = new GameObject("HangarShaftLaunchLight");
+            shaftLightGo.transform.SetParent(hangarGo.transform, false);
+            shaftLightGo.transform.localPosition = new Vector3(0.48f, 1.35f, -0.18f);
+            _shaftLight = shaftLightGo.AddComponent<Light>();
+            _shaftLight.type = LightType.Point;
+            _shaftLight.color = new Color(0.10f, 0.90f, 1.0f);
+            _shaftLight.range = 7.5f;
+            _shaftLight.intensity = 0f;
+
+            // Feixe luminoso vertical saindo do poço quando a escotilha abre
+            _shaftBeamGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            _shaftBeamGo.name = "HangarShaftVolumetricBeam";
+            var col = _shaftBeamGo.GetComponent<Collider>();
+            if (col != null) SafeDestroy(col);
+            _shaftBeamGo.transform.SetParent(hangarGo.transform, false);
+            _shaftBeamGo.transform.localPosition = new Vector3(0.48f, 2.2f, -0.18f);
+            _shaftBeamGo.transform.localScale = new Vector3(0.75f, 1.35f, 0.65f);
+            var mr = _shaftBeamGo.GetComponent<MeshRenderer>();
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            var beamShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Standard");
+            var beamMat = new Material(beamShader);
+            var beamCol = new Color(0.08f, 0.92f, 1.0f, 0.22f);
+            beamMat.SetColor("_BaseColor", beamCol);
+            beamMat.SetColor("_Color", beamCol);
+            beamMat.SetFloat("_Surface", 1f);
+            beamMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            beamMat.SetInt("_DstBlend", (int)BlendMode.One);
+            beamMat.SetInt("_ZWrite", 0);
+            beamMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            beamMat.renderQueue = (int)RenderQueue.Transparent + 5;
+            mr.sharedMaterial = beamMat;
+            _shaftBeamGo.SetActive(false);
+
+            // Luz quente da fornalha/tambor de fundição (pulsa enquanto constrói naves!)
+            var furnaceGo = new GameObject("HangarFurnaceGlowLight");
+            furnaceGo.transform.SetParent(hangarGo.transform, false);
+            furnaceGo.transform.localPosition = new Vector3(-1.45f, 1.05f, 0.05f);
+            _furnaceLight = furnaceGo.AddComponent<Light>();
+            _furnaceLight.type = LightType.Point;
+            _furnaceLight.color = new Color(1.0f, 0.48f, 0.08f);
+            _furnaceLight.range = 5.5f;
+            _furnaceLight.intensity = 1.2f;
+        }
+
+        public void ClearAllLiveShips()
+        {
+            foreach (var kv in _liveShips)
+            {
+                if (kv.Value.RootGo != null) SafeDestroy(kv.Value.RootGo);
+                if (kv.Value.PadBeaconRing != null) SafeDestroy(kv.Value.PadBeaconRing);
+            }
+            _liveShips.Clear();
+        }
+
+        /// <summary>
+        /// Chamado todo frame (60 FPS) durante exploração na superfície para animar escotilha,
+        /// saída de naves, crescimento 0.1->1.0, pouso vertical SpaceX e VFX das turbinas.
+        /// </summary>
+        public void UpdateLive(GameSession session, PlanetSurfaceRenderer surface, float dt)
+        {
+            if (session == null || surface == null || _shipsRoot == null) return;
+            bool onHomeBase = session.CurrentMode != GameModeState.PvPArena
+                              && session.ActivePlanet != null
+                              && session.ActivePlanet.PlanetId == "planet_terra_verde";
+            SetVisible(onHomeBase);
+            if (!onHomeBase) return;
+
+            var grid = session.ActiveCombatOrSurfaceGrid;
+            float timeNow = Time.time;
+
+            // 1. Animação contínua da Escotilha do Telhado + Poço de Lançamento + Fornalha
+            float maxHatchOpen = 0f;
+            foreach (var s in session.Hangar.CombatShips)
+            {
+                if (!s.IsDestroyed && s.HatchOpenAmount > maxHatchOpen)
+                    maxHatchOpen = s.HatchOpenAmount;
+            }
+
+            if (_hasHangarBound && _hangarGo != null)
+            {
+                float slide = 0.48f * maxHatchOpen;
+                if (_hatchLeft != null)
+                    _hatchLeft.localPosition = _hatchLeftClosedLocalPos + new Vector3(-slide, 0f, 0f);
+                if (_hatchRight != null)
+                    _hatchRight.localPosition = _hatchRightClosedLocalPos + new Vector3(slide, 0f, 0f);
+
+                if (_shaftLight != null)
+                {
+                    _shaftLight.intensity = maxHatchOpen * (3.6f + Mathf.Sin(timeNow * 14f) * 0.45f);
+                }
+                if (_shaftBeamGo != null)
+                {
+                    _shaftBeamGo.SetActive(maxHatchOpen > 0.04f);
+                    if (maxHatchOpen > 0.04f)
+                    {
+                        float bw = 0.78f * maxHatchOpen;
+                        _shaftBeamGo.transform.localScale = new Vector3(bw, 1.45f, bw * 0.85f);
+                    }
+                }
+                if (_furnaceLight != null)
+                {
+                    bool building = session.Hangar.ProductionQueue.Count > 0;
+                    float baseGlow = building ? 2.6f : 1.0f;
+                    float pulse = building ? Mathf.Sin(timeNow * 9.5f) * 0.85f : Mathf.Sin(timeNow * 2.4f) * 0.2f;
+                    _furnaceLight.intensity = Mathf.Max(0.4f, baseGlow + pulse);
+                }
+            }
+
+            // 2. Origem do Poço da Escotilha no Mundo
+            Vector3 hatchWorldOrigin = _hasHangarBound && _hangarGo != null
+                ? _hangarGo.transform.TransformPoint(new Vector3(0.48f, 0.35f, -0.18f))
+                : PlanetSurfaceRenderer.TileToWorldPos(0, 8, surface.GetWorldSurfaceY(grid, 0, 8));
+
+            // 3. Sincronizar e animar até 10 naves nos 10 pads (2x5)
+            var activeIds = new HashSet<string>();
+            int fallbackIndex = 0;
+
+            foreach (var ship in session.Hangar.CombatShips)
+            {
+                if (ship.IsDestroyed) continue;
+                int slot = (ship.PadSlotIndex >= 0 && ship.PadSlotIndex < HangarFleetManager.MaxShipCapacity)
+                    ? ship.PadSlotIndex
+                    : (fallbackIndex % HangarFleetManager.MaxShipCapacity);
+                fallbackIndex++;
+                if (activeIds.Count >= HangarFleetManager.MaxShipCapacity) break;
+
+                activeIds.Add(ship.ShipId);
+
+                if (!_liveShips.TryGetValue(ship.ShipId, out var entry) || entry.RootGo == null || entry.ModelId != ship.VisualModelId)
+                {
+                    if (entry != null)
+                    {
+                        if (entry.RootGo != null) SafeDestroy(entry.RootGo);
+                        if (entry.PadBeaconRing != null) SafeDestroy(entry.PadBeaconRing);
+                    }
+                    entry = SpawnLiveShipEntry(ship);
+                    _liveShips[ship.ShipId] = entry;
+                }
+
+                // Coordenada do Pad SpaceX (2 fileiras x 5 colunas no pátio em frente ao Hangar)
+                Vector3 padWorldPos = ComputePadWorldPosition(slot, grid, surface);
+
+                // Posição atual ao longo da saída pela escotilha -> arco aéreo -> descida vertical SpaceX
+                float horizT = ship.PadTransitionProgress;
+                Vector3 pos = Vector3.Lerp(
+                    new Vector3(hatchWorldOrigin.x, padWorldPos.y, hatchWorldOrigin.z),
+                    padWorldPos,
+                    horizT);
+                pos.y = padWorldPos.y + ship.LandingAltitudeY;
+
+                // Micro-estabilização gimbal realista durante a retro-queima SpaceX
+                float gimbalTiltX = 0f;
+                float gimbalTiltZ = 0f;
+                if (ship.LaunchStage == HangarShipLaunchStage.CruisingToPad)
+                {
+                    Vector3 dir = (padWorldPos - hatchWorldOrigin);
+                    dir.y = 0f;
+                    if (dir.sqrMagnitude > 0.01f)
+                    {
+                        float arcTilt = Mathf.Sin(horizT * Mathf.PI) * 18f;
+                        gimbalTiltX = arcTilt;
+                    }
+                }
+                else if (ship.LaunchStage == HangarShipLaunchStage.VerticalSpaceXLanding)
+                {
+                    float settle = Mathf.Clamp01(ship.LandingAltitudeY / 4.25f);
+                    gimbalTiltX = Mathf.Sin(timeNow * 16f + slot) * 2.4f * settle;
+                    gimbalTiltZ = Mathf.Cos(timeNow * 13f + slot * 1.7f) * 2.4f * settle;
+                }
+
+                entry.RootGo.transform.position = pos;
+                // Nariz apontado para cima (pouso vertical estilo foguete SpaceX) + inclinação dinâmica de voo/gimbal
+                entry.RootGo.transform.rotation = Quaternion.Euler(gimbalTiltX, 0f, gimbalTiltZ);
+
+                float roleBaseScale = ship.RequiredPadSquares >= 3 ? 0.50f : 0.38f;
+                float sc = ship.CurrentVisualScale * roleBaseScale;
+                entry.RootGo.transform.localScale = Vector3.one * sc;
+
+                // Atualiza o VFX AAA da turbina (pluma, anéis Mach, jato, luz dinâmica e anel de fumaça no pad!)
+                if (entry.ThrusterRig != null)
+                {
+                    entry.ThrusterRig.ApplyState(
+                        ship.ThrusterThrottle,
+                        ship.GroundWashIntensity,
+                        padWorldPos,
+                        timeNow);
+                }
+
+                // Atualiza anel luminoso indicador do pad
+                if (entry.PadBeaconRing != null)
+                {
+                    entry.PadBeaconRing.transform.position = padWorldPos + new Vector3(0f, 0.04f, 0f);
+                    float pulse = ship.IsLaunchingFromHatch
+                        ? 1.0f + Mathf.Sin(timeNow * 10f) * 0.14f
+                        : 0.92f;
+                    float ringSize = (ship.RequiredPadSquares >= 3 ? 0.92f : 0.68f) * pulse;
+                    entry.PadBeaconRing.transform.localScale = new Vector3(ringSize, ringSize, 1f);
+                }
+            }
+
+            // Remover naves destruídas ou removidas da frota
+            var toRemove = new List<string>();
+            foreach (var kv in _liveShips)
+            {
+                if (!activeIds.Contains(kv.Key)) toRemove.Add(kv.Key);
+            }
+            foreach (var id in toRemove)
+            {
+                if (_liveShips.TryGetValue(id, out var dead))
+                {
+                    if (dead.RootGo != null) SafeDestroy(dead.RootGo);
+                    if (dead.PadBeaconRing != null) SafeDestroy(dead.PadBeaconRing);
+                }
+                _liveShips.Remove(id);
+            }
+        }
+
+        private Vector3 ComputePadWorldPosition(int slot, WorldGrid3D grid, PlanetSurfaceRenderer surface)
+        {
+            int row = slot / 5; // 0 ou 1
+            int col = slot % 5; // 0..4
+
+            if (_hasHangarBound && _hangarGo != null)
+            {
+                // Coordenadas alinhadas com os 10 pads (2x5) do modelo 3D hangar_building*.fbx!
+                float lx = -1.20f + col * 0.76f;
+                float lz = 1.35f + row * 0.68f;
+                Vector3 wp = _hangarGo.transform.TransformPoint(new Vector3(lx, 0.25f, lz));
+                return wp;
+            }
+
+            int tx = -2 + col;
+            int tz = 5 + row;
+            float gy = surface.GetWorldSurfaceY(grid, tx, tz);
+            return PlanetSurfaceRenderer.TileToWorldPos(tx, tz, gy + 0.05f);
+        }
+
+        private HangarShipLiveEntry SpawnLiveShipEntry(HangarShipInstance ship)
+        {
+            var root = new GameObject($"HangarLiveShip_{ship.ShipId}");
+            root.transform.SetParent(_shipsRoot, false);
+
+            var prefab = Resources.Load<GameObject>($"Models/Ships/{ship.VisualModelId}");
+            if (prefab != null)
+            {
+                var model = Instantiate(prefab, root.transform);
+                model.name = "ShipModel";
+                model.transform.localPosition = new Vector3(0f, 1.45f, 0f);
+                // Modelos no Blender têm nariz em +Y e cauda/bocal em -Y; girando -180 em X deixa nariz apontando para +Y (vertical SpaceX) e bocal apontando para baixo (-Y)!
+                model.transform.localRotation = Quaternion.Euler(-180f, 0f, 0f);
+            }
+            else
+            {
+                var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                var c = body.GetComponent<Collider>();
+                if (c != null) SafeDestroy(c);
+                body.transform.SetParent(root.transform, false);
+                body.transform.localPosition = new Vector3(0f, 1.1f, 0f);
+                body.transform.localScale = new Vector3(0.6f, 1.1f, 0.6f);
+            }
+
+            // Anexa o VFX AAA de turbina exatamente na base/bocal da nave apontando para baixo (-Y)
+            float rigScale = ship.Role == CombatShipRole.TankBomber ? 1.25f : 1.0f;
+            var rig = ShipThrusterVfxRig.AttachTo(
+                root.transform,
+                ship.Role,
+                localNozzleOffset: new Vector3(0f, 0.12f, 0f),
+                localExhaustDirection: Vector3.down,
+                scale: rigScale,
+                enableGroundWash: true);
+
+            // Anel indicador luminoso no pad do pátio
+            var ring = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            ring.name = $"PadBeacon_{ship.ShipId}";
+            var rc = ring.GetComponent<Collider>();
+            if (rc != null) SafeDestroy(rc);
+            ring.transform.SetParent(_shipsRoot, false);
+            ring.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            var mr = ring.GetComponent<MeshRenderer>();
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            var idCol = ShipThrusterVfxRig.GetRoleIdentityColor(ship.Role);
+            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Standard");
+            var rMat = new Material(sh);
+            rMat.SetColor("_BaseColor", new Color(idCol.r, idCol.g, idCol.b, 0.42f));
+            rMat.SetColor("_Color", new Color(idCol.r, idCol.g, idCol.b, 0.42f));
+            rMat.SetFloat("_Surface", 1f);
+            rMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            rMat.SetInt("_DstBlend", (int)BlendMode.One);
+            rMat.SetInt("_ZWrite", 0);
+            rMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            rMat.renderQueue = (int)RenderQueue.Transparent + 2;
+            mr.sharedMaterial = rMat;
+
+            return new HangarShipLiveEntry
+            {
+                ShipId = ship.ShipId,
+                ModelId = ship.VisualModelId,
+                RootGo = root,
+                ThrusterRig = rig,
+                PadBeaconRing = ring,
+                PadBeaconRenderer = mr
+            };
+        }
+
+        private static Transform FindChildRecursive(Transform root, string exactName)
+        {
+            if (root == null) return null;
+            if (root.name == exactName) return root;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                var found = FindChildRecursive(root.GetChild(i), exactName);
+                if (found != null) return found;
+            }
+            return null;
+        }
+
+        private static void SafeDestroy(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Destroy(obj);
+            else DestroyImmediate(obj);
+        }
+    }
+}

@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="14" result="Passed" total="14" passed="14" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-11-18 11:14:05Z" end-time="2026-11-18 11:14:06Z" duration="0,4181463">
+  <test-suite type="TestSuite" id="1000" name="Planet Discover" fullname="Planet Discover" runstate="Runnable" testcasecount="14" result="Passed" start-time="2026-11-18 11:14:05Z" end-time="2026-11-18 11:14:06Z" duration="0.418146" total="14" passed="14" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="1016" name="PlanetDiscover.Tests.EditMode.dll" fullname="Z:/Planet Discover/Game/Library/ScriptAssemblies/PlanetDiscover.Tests.EditMode.dll" runstate="Runnable" testcasecount="14" result="Passed" start-time="2026-11-18 11:14:05Z" end-time="2026-11-18 11:14:06Z" duration="0.396386" total="14" passed="14" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="6748" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="1017" name="PlanetDiscover" fullname="PlanetDiscover" runstate="Runnable" testcasecount="14" result="Passed" start-time="2026-11-18 11:14:05Z" end-time="2026-11-18 11:14:06Z" duration="0.395170" total="14" passed="14" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1018" name="Tests" fullname="PlanetDiscover.Tests" runstate="Runnable" testcasecount="14" result="Passed" start-time="2026-11-18 11:14:05Z" end-time="2026-11-18 11:14:06Z" duration="0.393977" total="14" passed="14" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestFixture" id="1001" name="PlanetDiscoverCoreTests" fullname="PlanetDiscover.Tests.PlanetDiscoverCoreTests" classname="PlanetDiscover.Tests.PlanetDiscoverCoreTests" runstate="Runnable" testcasecount="14" result="Passed" start-time="2026-11-18 11:14:05Z" end-time="2026-11-18 11:14:06Z" duration="0.389395" total="14" passed="14" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1012" name="BackendPersistence_SaveAndLoadRoundTrip_PreservesWorldAndProgression" fullname="PlanetDiscover.Tests.PlanetDiscoverCoreTests.BackendPersistence_SaveAndLoadRoundTrip_PreservesWorldAndProgression" methodname="BackendPersistence_SaveAndLoadRoundTrip_PreservesWorldAndProgression" classname="PlanetDiscover.Tests.PlanetDiscoverCoreTests" runstate="Runnable" seed="2099253039" result="Passed" start-time="2026-11-18 11:14:05Z" end-time="2026-11-18 11:14:05Z" duration="0.225291" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1008" name="ClassTree_Tier4Unlock_SpilloverAndMasteryPassives_Work" fullname="PlanetDiscover.Tests.PlanetDiscoverCoreTests.ClassTree_Tier4Unlock_SpilloverAndMasteryPassives_Work" methodname="ClassTree_Tier4Unlock_SpilloverAndMasteryPassives_Work" classname="PlanetDiscover.Tests.PlanetDiscoverCoreTests" runstate="Runnable" seed="706641316" result="Passed" start-time="2026-11-18 11:14:05Z" end-time="2026-11-18 11:14:05Z" duration="0.014688" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1002" name="CoordsAndFacingArc_NegativeTilesAndBackAttack_ComputeAccurately" fullname="PlanetDiscover.Tests.PlanetDiscoverCoreTests.CoordsAndFacingArc_NegativeTilesAndBackAttack_ComputeAccurately" methodname="CoordsAndFacingArc_NegativeTilesAndBackAttack_ComputeAccurately" classname="PlanetDiscover.Tests.PlanetDiscoverCoreTests" runstate="Runnable" seed="1692986486" result="Passed" start-time="2026-11-18 11:14:05Z" end-time="2026-11-18 11:14:05Z" duration="0.001179" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1010" name="CosmosTradeAndUpgrades_EnforcesWarpRequirementsAndArbitrageProfit" fullname="PlanetDiscover.Tests.PlanetDiscoverCoreTests.CosmosTradeAndUpgrades_EnforcesWarpRequirementsAndArbitrageProfit" methodname="CosmosTradeAndUpgrades_EnforcesWarpRequirementsAndArbitrageProfit" classname="PlanetDiscover.Tests.PlanetDiscoverCoreTests" runstate="Runnable" seed="1956103896" result="Passed" start-time="2026-11-18 11:14:05Z" end-time="2026-11-18 11:14:05Z" duration="0.006100" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1007" name="ExperienceAndJobs_LevelUpAndUnlockSkills_WorksAcrossJobSwitch" fullname="PlanetDiscover.Tests.PlanetDiscoverCoreTests.ExperienceAndJobs_LevelUpAndUnlockSkills_WorksAcrossJobSwitch" methodname="ExperienceAndJobs_LevelUpAndUnlockSkills_WorksAcrossJobSwitch" classname="PlanetDiscover.Tests.PlanetDiscoverCoreTests" runstate="Runnable" seed="1478110030" result="Passed" start-time="2026-11-18 11:14:05Z" end-time="2026-11-18 11:14:05Z" duration="0.001850" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1004" name="Farming_GreenhouseLevel2_AutoIrrigatesCrops" fullname="PlanetDiscover.Tests.PlanetDiscoverCoreTests.Farming_GreenhouseLevel2_AutoIrrigatesCrops" methodname="Farming_GreenhouseLevel2_AutoIrrigatesCrops" classname="PlanetDiscover.Tests.PlanetDiscoverCoreTests" runstate="Runnable" seed="764463248" result="Passed" start-time="2026-11-18 11:14:05Z" end-time="2026-11-18 11:14:05Z" duration="0.004096" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1003" name="Farming_PlantWaterGrowAndHarvest_ProducesCropWithQuality" fullname="PlanetDiscover.Tests.PlanetDiscoverCoreTests.Farming_PlantWaterGrowAndHarvest_ProducesCropWithQuality" methodname="Farming_PlantWaterGrowAndHarvest_ProducesCropWithQuality" classname="PlanetDiscover.Tests.PlanetDiscoverCoreTests" runstate="Runnable" seed="246246699" result="Passed" start-time="2026-11-18 11:14:05Z" end-time="2026-11-18 11:14:05Z" duration="0.001758" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1005" name="Livestock_FeedProducesDailyAndNeglectCanCauseIllness" fullname="PlanetDiscover.Tests.PlanetDiscoverCoreTests.Livestock_FeedProducesDailyAndNeglectCanCauseIllness" methodname="Livestock_FeedProducesDailyAndNeglectCanCauseIllness" classname="PlanetDiscover.Tests.PlanetDiscoverCoreTests" runstate="Runnable" seed="1452986461" result="Passed" start-time="2026-11-18 11:14:05Z" end-time="2026-11-18 11:14:05Z" duration="0.003325" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1009" name="MonsterAI_ChoosesTargetAndEvaluatesPosition" fullname="PlanetDiscover.Tests.PlanetDiscoverCoreTests.MonsterAI_ChoosesTargetAndEvaluatesPosition" methodname="MonsterAI_ChoosesTargetAndEvaluatesPosition" classname="PlanetDiscover.Tests.PlanetDiscoverCoreTests" runstate="Runnable" seed="1913402083" result="Passed" start-time="2026-11-18 11:14:05Z" end-time="2026-11-18 11:14:06Z" duration="0.018688" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1014" name="PvPMode_SymmetricArena_OnlineActionsAndElo_Work" fullname="PlanetDiscover.Tests.PlanetDiscoverCoreTests.PvPMode_SymmetricArena_OnlineActionsAndElo_Work" methodname="PvPMode_SymmetricArena_OnlineActionsAndElo_Work" classname="PlanetDiscover.Tests.PlanetDiscoverCoreTests" runstate="Runnable" seed="781624512" result="Passed" start-time="2026-11-18 11:14:06Z" end-time="2026-11-18 11:14:06Z" duration="0.028180" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1015" name="ResourceMineAndPlanetRarity_ThreeResources_WorkersMineAndMonsterScaling_Work" fullname="PlanetDiscover.Tests.PlanetDiscoverCoreTests.ResourceMineAndPlanetRarity_ThreeResources_WorkersMineAndMonsterScaling_Work" methodname="ResourceMineAndPlanetRarity_ThreeResources_WorkersMineAndMonsterScaling_Work" classname="PlanetDiscover.Tests.PlanetDiscoverCoreTests" runstate="Runnable" seed="2129878239" result="Passed" start-time="2026-11-18 11:14:06Z" end-time="2026-11-18 11:14:06Z" duration="0.019419" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1011" name="SpecialEvents_MeteorShowerProtectsCropsWhenShieldActive" fullname="PlanetDiscover.Tests.PlanetDiscoverCoreTests.SpecialEvents_MeteorShowerProtectsCropsWhenShieldActive" methodname="SpecialEvents_MeteorShowerProtectsCropsWhenShieldActive" classname="PlanetDiscover.Tests.PlanetDiscoverCoreTests" runstate="Runnable" seed="1603845641" result="Passed" start-time="2026-11-18 11:14:06Z" end-time="2026-11-18 11:14:06Z" duration="0.001977" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1013" name="StoryMode_QuestsTrackProgressAndClaimRewardsWithChoices" fullname="PlanetDiscover.Tests.PlanetDiscoverCoreTests.StoryMode_QuestsTrackProgressAndClaimRewardsWithChoices" methodname="StoryMode_QuestsTrackProgressAndClaimRewardsWithChoices" classname="PlanetDiscover.Tests.PlanetDiscoverCoreTests" runstate="Runnable" seed="1008536547" result="Passed" start-time="2026-11-18 11:14:06Z" end-time="2026-11-18 11:14:06Z" duration="0.008445" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1006" name="TacticalCombat_RealTimeCT_HeightAndBackAttackIncreaseDamage" fullname="PlanetDiscover.Tests.PlanetDiscoverCoreTests.TacticalCombat_RealTimeCT_HeightAndBackAttackIncreaseDamage" methodname="TacticalCombat_RealTimeCT_HeightAndBackAttackIncreaseDamage" classname="PlanetDiscover.Tests.PlanetDiscoverCoreTests" runstate="Runnable" seed="1340206052" result="Passed" start-time="2026-11-18 11:14:06Z" end-time="2026-11-18 11:14:06Z" duration="0.002463" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Saving results to: C:/Users/Mayke/AppData/LocalLow/PlanetDiscoverStudio/Planet Discover\TestResults.xml
+]]></output>
+            </test-case>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

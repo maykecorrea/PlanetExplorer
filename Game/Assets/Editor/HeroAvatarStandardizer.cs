@@ -1,0 +1,64 @@
+using UnityEditor;
+using UnityEngine;
+
+namespace PlanetDiscover.Editor
+{
+    /// <summary>
+    /// Padroniza automaticamente todas as animações Humanoid em Resources/Animations/Hero/
+    /// para copiar o Avatar T-Pose limpo do Hero_Male_Base.fbx (evitando pé torto / tornozelo torcido
+    /// causado por CreateFromThisModel usando frame 0 de corrida como T-Pose!).
+    /// </summary>
+    public class HeroAvatarStandardizer : AssetPostprocessor
+    {
+        private const string HeroBasePath = "Assets/Resources/Models/Characters/Hero_Male_Base.fbx";
+        private const string HeroAnimsFolder = "Assets/Resources/Animations/Hero/";
+
+        private void OnPreprocessModel()
+        {
+            if (string.IsNullOrEmpty(assetPath)) return;
+            if (!assetPath.Replace('\\', '/').StartsWith(HeroAnimsFolder)) return;
+
+            var importer = assetImporter as ModelImporter;
+            if (importer == null) return;
+
+            var sourceAvatar = AssetDatabase.LoadAssetAtPath<Avatar>(HeroBasePath);
+            if (sourceAvatar == null) return;
+
+            importer.animationType = ModelImporterAnimationType.Human;
+            importer.avatarSetup = ModelImporterAvatarSetup.CopyFromOther;
+            importer.sourceAvatar = sourceAvatar;
+        }
+
+        [MenuItem("Planet Discover/Fix Hero Animations Avatar (Corrigir Pé Torto)")]
+        public static void FixAllHeroAnimationsAvatar()
+        {
+            var sourceAvatar = AssetDatabase.LoadAssetAtPath<Avatar>(HeroBasePath);
+            if (sourceAvatar == null)
+            {
+                Debug.LogError($"[HeroAvatarStandardizer] Avatar base não encontrado em {HeroBasePath}");
+                return;
+            }
+
+            var guids = AssetDatabase.FindAssets("t:Model", new[] { HeroAnimsFolder.TrimEnd('/') });
+            int updated = 0;
+            foreach (var guid in guids)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var importer = AssetImporter.GetAtPath(path) as ModelImporter;
+                if (importer == null) continue;
+
+                if (importer.animationType != ModelImporterAnimationType.Human ||
+                    importer.avatarSetup != ModelImporterAvatarSetup.CopyFromOther ||
+                    importer.sourceAvatar != sourceAvatar)
+                {
+                    importer.animationType = ModelImporterAnimationType.Human;
+                    importer.avatarSetup = ModelImporterAvatarSetup.CopyFromOther;
+                    importer.sourceAvatar = sourceAvatar;
+                    importer.SaveAndReimport();
+                    updated++;
+                }
+            }
+            Debug.Log($"[HeroAvatarStandardizer] {updated} animações padronizadas com o Avatar do Hero_Male_Base.");
+        }
+    }
+}

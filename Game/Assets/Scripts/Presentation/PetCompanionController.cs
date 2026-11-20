@@ -1,0 +1,773 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.TimeEvents;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PlanetDiscover.Presentation
+{
+    public enum PetMotionKind
+    {
+        QuadrupedAnimated = 0, // Pastor Alemão e Pug (esqueleto + clipes Idle/Walk/Run/Sniff/Eat)
+        WheeledRover = 1,      // Round Rover (rodas giram, suspensão balança, antena)
+        HoverShip = 2          // Nave-Abelha (paira, inclina nas curvas, mergulha ao acelerar)
+    }
+
+    public enum PetLocomotionState
+    {
+        Idle = 0,
+        Walk = 1,
+        Run = 2,
+        IdleVariation = 3
+    }
+
+    public sealed class PetDefinition
+    {
+        public string Id;
+        public string DisplayName;
+        public string ModelResourcePath;
+        public string AtlasResourcePath;
+        public PetMotionKind Kind;
+        public float TargetHeight;      // altura visual final em metros
+        public float TrailDistance;     // distância atrás do herói ao longo do rastro
+        public float LateralOffset;     // desvio lateral (+ = direita do herói)
+        public float MaxSpeed;          // m/s mundo
+        public float WalkAnimRefSpeed;  // velocidade em que o clipe Walk roda a 1x
+        public float RunAnimRefSpeed;   // velocidade em que o clipe Run roda a 1x
+        public float RunThreshold;      // acima disso troca Walk -> Run
+        public float HoverAltitude;     // só para naves
+        public float Smoothness;
+        public float Metallic;
+    }
+
+    /// <summary>
+    /// Os 4 Pets do herói: seguem o personagem 24h pelo Mapa Mundo (modo Fazenda/Exploração),
+    /// andando pelo RASTRO que o herói deixou (desviam naturalmente de obstáculos), em formação,
+    /// com animações de Idle/Walk/Run (cães), rodas e suspensão (rover) e voo pairado (nave).
+    /// À noite o Rover acende o farol e a Nave-Abelha liga a luz do motor.
+    /// </summary>
+    public class PetCompanionController : MonoBehaviour
+    {
+        public const float TrailSampleSpacing = 0.20f;
+        public const int MaxTrailPoints = 260;
+        public const float TeleportDistance = 16.0f;
+        public const float IdleSpeedThreshold = 0.18f;
+        public const float SeparationRadius = 0.75f;
+
+        public static readonly PetDefinition[] Roster =
+        {
+            new PetDefinition
+            {
+                Id = "partoralemao", DisplayName = "Pastor Alemão",
+                ModelResourcePath = "Models/Pets/pet_partoralemao", AtlasResourcePath = "Textures/Pets/partoralemao_atlas",
+                Kind = PetMotionKind.QuadrupedAnimated, TargetHeight = 0.88f,
+                TrailDistance = 1.9f, LateralOffset = 0.75f, MaxSpeed = 9.5f,
+                WalkAnimRefSpeed = 1.6f, RunAnimRefSpeed = 6.0f, RunThreshold = 3.0f,
+                Smoothness = 0.22f, Metallic = 0.0f
+            },
+            new PetDefinition
+            {
+                Id = "pug", DisplayName = "Pug",
+                ModelResourcePath = "Models/Pets/pet_pug", AtlasResourcePath = "Textures/Pets/pug_atlas",
+                Kind = PetMotionKind.QuadrupedAnimated, TargetHeight = 0.50f,
+                TrailDistance = 1.6f, LateralOffset = -0.70f, MaxSpeed = 9.5f,
+                WalkAnimRefSpeed = 1.1f, RunAnimRefSpeed = 4.2f, RunThreshold = 2.4f,
+                Smoothness = 0.22f, Metallic = 0.0f
+            },
+            new PetDefinition
+            {
+                Id = "roundrover", DisplayName = "Round Rover",
+                ModelResourcePath = "Models/Pets/pet_roundrover", AtlasResourcePath = "Textures/Pets/roundrover_atlas",
+                Kind = PetMotionKind.WheeledRover, TargetHeight = 0.78f,
+                TrailDistance = 3.2f, LateralOffset = 0.0f, MaxSpeed = 9.0f,
+                WalkAnimRefSpeed = 1.0f, RunAnimRefSpeed = 1.0f, RunThreshold = 99f,
+                Smoothness = 0.58f, Metallic = 0.45f
+            },
+            new PetDefinition
+            {
+                Id = "spacesgip", DisplayName = "Nave-Abelha",
+                ModelResourcePath = "Models/Pets/pet_spacesgip", AtlasResourcePath = "Textures/Pets/spacesgip_atlas",
+                Kind = PetMotionKind.HoverShip, TargetHeight = 0.70f,
+                TrailDistance = 2.4f, LateralOffset = -0.35f, MaxSpeed = 10.5f,
+                WalkAnimRefSpeed = 1.0f, RunAnimRefSpeed = 1.0f, RunThreshold = 99f,
+                HoverAltitude = 2.05f, Smoothness = 0.62f, Metallic = 0.40f
+            },
+        };
+
+        private sealed class PetInstance
+        {
+            public PetDefinition Def;
+            public GameObject Root;
+            public Transform Visual;
+            public Animation Anim;
+            public readonly List<Transform> Wheels = new List<Transform>();
+            public readonly List<Vector3> WheelLocalCenters = new List<Vector3>();
+            public float WheelRadius = 0.12f;
+            public Light NightLight;
+
+            public Vector3 Position;
+            public Vector3 Velocity;
+            public float Yaw;
+            public float PrevYaw;
+            public float SmoothedGroundY;
+            public bool HasGroundY;
+            public float Bank;
+            public float Pitch;
+            public float DistanceTravelled;
+            public float IdleTimer;
+            public float NextIdleVariationAt;
+            public float VariationTimeLeft;
+            public PetLocomotionState State = PetLocomotionState.Idle;
+            public string CurrentClip;
+            public float Phase;
+        }
+
+        private Transform _root;
+        private readonly List<PetInstance> _pets = new List<PetInstance>();
+        private readonly List<Vector3> _heroTrail = new List<Vector3>(); // [0] = mais recente
+        private string _activeEquippedItemId;
+        private bool _wasVisible;
+        private Vector3 _lastHeroPos;
+        private bool _hasLastHeroPos;
+        private float _clock;
+        private System.Random _rng = new System.Random(4242);
+        private static Material _litTemplate;
+
+        public int PetCount => _pets.Count;
+        public string ActivePetId => _pets.Count > 0 ? _pets[0].Def.Id : null;
+        public GameObject ActivePetObject => _pets.Count > 0 ? _pets[0].Root : null;
+        public IReadOnlyList<Vector3> HeroTrail => _heroTrail;
+
+        public static PetDefinition ResolvePetDefinition(string equippedPetItemId)
+        {
+            if (string.IsNullOrEmpty(equippedPetItemId)) return null;
+            string lookup = equippedPetItemId;
+            var itemDef = ItemCatalog.Get(equippedPetItemId);
+            if (itemDef != null && itemDef.EquipSlot == EquipmentSlot.Pet)
+                lookup = itemDef.GetVisualAssetId();
+            if (lookup.StartsWith("pet_", StringComparison.OrdinalIgnoreCase))
+                lookup = lookup.Substring(4);
+
+            for (int i = 0; i < Roster.Length; i++)
+            {
+                if (string.Equals(Roster[i].Id, lookup, StringComparison.OrdinalIgnoreCase))
+                    return Roster[i];
+            }
+            return null;
+        }
+
+        public GameObject GetPetObject(string id)
+        {
+            foreach (var p in _pets) if (p.Def.Id == id) return p.Root;
+            return null;
+        }
+
+        public PetLocomotionState GetPetState(string id)
+        {
+            foreach (var p in _pets) if (p.Def.Id == id) return p.State;
+            return PetLocomotionState.Idle;
+        }
+
+        public void EnsureRoot(Transform parent)
+        {
+            if (_root != null) return;
+            _root = new GameObject("PetCompanionsRoot").transform;
+            _root.SetParent(parent, false);
+        }
+
+        public void SetVisible(bool visible)
+        {
+            if (_root != null) _root.gameObject.SetActive(visible);
+            if (!visible) _wasVisible = false;
+        }
+
+        // ------------------------------------------------------------------
+        // Matemática pura (testável em EditMode)
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// Amostra um ponto a `distanceBehind` metros atrás do herói ao longo do rastro ([0] = mais recente).
+        /// Se o rastro for curto, extrapola para trás na direção `fallbackBack`.
+        /// `tangent` aponta no sentido do movimento do herói (de trás para frente).
+        /// </summary>
+        public static Vector3 SampleTrail(IReadOnlyList<Vector3> trail, Vector3 heroPos, float distanceBehind, Vector3 fallbackBack, out Vector3 tangent)
+        {
+            Vector3 back = fallbackBack;
+            back.y = 0f;
+            if (back.sqrMagnitude < 1e-6f) back = Vector3.back;
+            back.Normalize();
+
+            Vector3 prev = heroPos;
+            float remaining = distanceBehind;
+            if (trail != null)
+            {
+                for (int i = 0; i < trail.Count; i++)
+                {
+                    Vector3 p = trail[i];
+                    Vector3 seg = p - prev;
+                    seg.y = 0f;
+                    float len = seg.magnitude;
+                    if (len < 1e-5f) continue;
+                    if (len >= remaining)
+                    {
+                        Vector3 result = prev + seg * (remaining / len);
+                        tangent = -seg / len;
+                        return result;
+                    }
+                    remaining -= len;
+                    prev = p;
+                    back = seg / len;
+                }
+            }
+            tangent = -back;
+            return prev + back * remaining;
+        }
+
+        /// <summary>Escolhe o estado de locomoção a partir da velocidade horizontal.</summary>
+        public static PetLocomotionState EvaluateLocomotion(float speed, float runThreshold)
+        {
+            if (speed < IdleSpeedThreshold) return PetLocomotionState.Idle;
+            return speed >= runThreshold ? PetLocomotionState.Run : PetLocomotionState.Walk;
+        }
+
+        /// <summary>Velocidade desejada (m/s) para fechar a distância até o alvo sem tremer.</summary>
+        public static float DesiredFollowSpeed(float distanceToTarget, float maxSpeed)
+        {
+            if (distanceToTarget < 0.10f) return 0f;
+            return Mathf.Clamp((distanceToTarget - 0.06f) * 3.4f, 0f, maxSpeed);
+        }
+
+        // ------------------------------------------------------------------
+        // Loop ao vivo
+        // ------------------------------------------------------------------
+
+        public void UpdateLive(GameSession session, PlanetSurfaceRenderer surface, float dt)
+        {
+            if (session == null || surface == null || _root == null) return;
+            bool explore = session.CurrentMode == GameModeState.FarmAndExplore;
+            SetVisible(explore);
+            if (!explore) return;
+
+            var hero = surface.LiveHeroObject;
+            if (hero == null) return;
+
+            Vector3 heroPos = hero.transform.position;
+            Vector3 heroFwd = hero.transform.forward;
+            heroFwd.y = 0f;
+            if (heroFwd.sqrMagnitude < 1e-4f) heroFwd = Vector3.forward;
+            heroFwd.Normalize();
+
+            // Apenas 1 Pet ativo por vez — sincronizado com o item equipado no slot Pet do herói principal!
+            string equippedItemId = (session.PlayerSquad != null && session.PlayerSquad.Count > 0)
+                ? session.PlayerSquad[0].EquippedPetId
+                : null;
+            if (!string.Equals(_activeEquippedItemId, equippedItemId, StringComparison.Ordinal))
+            {
+                SyncEquippedPet(equippedItemId, session, surface, heroPos, heroFwd);
+            }
+
+            if (_pets.Count == 0)
+            {
+                _wasVisible = true;
+                RecordTrail(heroPos);
+                return;
+            }
+
+            // Ao (re)entrar no Mapa Mundo, ou se o herói "teleportou", reposiciona o pet atrás dele
+            bool heroJumped = _hasLastHeroPos && (heroPos - _lastHeroPos).sqrMagnitude > TeleportDistance * TeleportDistance;
+            if (!_wasVisible || heroJumped)
+            {
+                _heroTrail.Clear();
+                _hasLastHeroPos = false;
+                foreach (var pet in _pets) PlaceBehindHero(pet, session, surface, heroPos, heroFwd);
+                _wasVisible = true;
+            }
+
+            RecordTrail(heroPos);
+            _clock += Mathf.Max(0f, dt);
+
+            bool isNight = GalacticClock.GetPhaseForNormalizedTime(session.Clock.NormalizedTimeOfDay) == PlanetaryDayPhase.Night;
+
+            for (int i = 0; i < _pets.Count; i++)
+                StepPet(_pets[i], i, session, surface, heroPos, heroFwd, isNight, dt);
+        }
+
+        private void SyncEquippedPet(string equippedItemId, GameSession session, PlanetSurfaceRenderer surface, Vector3 heroPos, Vector3 heroFwd)
+        {
+            _activeEquippedItemId = equippedItemId;
+            for (int i = 0; i < _pets.Count; i++)
+            {
+                if (_pets[i].Root != null) SafeDestroy(_pets[i].Root);
+            }
+            _pets.Clear();
+
+            var def = ResolvePetDefinition(equippedItemId);
+            if (def == null) return;
+
+            var inst = CreatePet(def, 0);
+            _pets.Add(inst);
+            PlaceBehindHero(inst, session, surface, heroPos, heroFwd);
+        }
+
+        private void RecordTrail(Vector3 heroPos)
+        {
+            if (!_hasLastHeroPos)
+            {
+                _lastHeroPos = heroPos;
+                _hasLastHeroPos = true;
+                return;
+            }
+            Vector3 d = heroPos - (_heroTrail.Count > 0 ? _heroTrail[0] : _lastHeroPos);
+            d.y = 0f;
+            if (d.magnitude >= TrailSampleSpacing)
+            {
+                _heroTrail.Insert(0, heroPos);
+                if (_heroTrail.Count > MaxTrailPoints) _heroTrail.RemoveAt(_heroTrail.Count - 1);
+            }
+            _lastHeroPos = heroPos;
+        }
+
+        private void PlaceBehindHero(PetInstance pet, GameSession session, PlanetSurfaceRenderer surface, Vector3 heroPos, Vector3 heroFwd)
+        {
+            Vector3 right = Vector3.Cross(Vector3.up, heroFwd).normalized;
+            Vector3 p = heroPos - heroFwd * pet.Def.TrailDistance + right * pet.Def.LateralOffset;
+            pet.Position = new Vector3(p.x, 0f, p.z);
+            pet.Velocity = Vector3.zero;
+            pet.Yaw = pet.PrevYaw = Mathf.Atan2(heroFwd.x, heroFwd.z) * Mathf.Rad2Deg;
+            pet.SmoothedGroundY = SampleGroundY(session, surface, pet.Position);
+            pet.HasGroundY = true;
+            ApplyTransform(pet, 0f);
+        }
+
+        private static float SampleGroundY(GameSession session, PlanetSurfaceRenderer surface, Vector3 worldPos)
+        {
+            int tx = Mathf.RoundToInt(worldPos.x / PlanetSurfaceRenderer.TileScale);
+            int tz = Mathf.RoundToInt(worldPos.z / PlanetSurfaceRenderer.TileScale);
+            return surface.GetWorldSurfaceY(session.ActiveGrid, tx, tz);
+        }
+
+        private void StepPet(PetInstance pet, int index, GameSession session, PlanetSurfaceRenderer surface,
+                             Vector3 heroPos, Vector3 heroFwd, bool isNight, float dt)
+        {
+            if (pet.Root == null) return;
+            var def = pet.Def;
+
+            // 1. Alvo = ponto no rastro do herói + desvio lateral de formação
+            Vector3 trailPoint = SampleTrail(_heroTrail, heroPos, def.TrailDistance, -heroFwd, out Vector3 tangent);
+            Vector3 lateral = Vector3.Cross(Vector3.up, tangent).normalized;
+            float sway = def.Kind == PetMotionKind.HoverShip ? Mathf.Sin(_clock * 0.7f + index) * 0.45f : 0f;
+            Vector3 target = trailPoint + lateral * (def.LateralOffset + sway);
+            target.y = 0f;
+
+            if (dt <= 0f)
+            {
+                ApplyTransform(pet, 0f);
+                return;
+            }
+
+            Vector3 toTarget = target - pet.Position;
+            toTarget.y = 0f;
+            float dist = toTarget.magnitude;
+
+            if (dist > TeleportDistance)
+            {
+                PlaceBehindHero(pet, session, surface, heroPos, heroFwd);
+                return;
+            }
+
+            // 2. Velocidade suave (acelera/freia) + separação dos outros pets e do herói
+            float desired = DesiredFollowSpeed(dist, def.MaxSpeed);
+            Vector3 desiredVel = dist > 1e-4f ? toTarget / dist * desired : Vector3.zero;
+
+            if (def.Kind != PetMotionKind.HoverShip)
+            {
+                Vector3 push = Vector3.zero;
+                Vector3 fromHero = pet.Position - new Vector3(heroPos.x, 0f, heroPos.z);
+                float dh = fromHero.magnitude;
+                if (dh < 0.9f && dh > 1e-4f) push += fromHero / dh * (0.9f - dh) * 4.0f;
+                for (int j = 0; j < _pets.Count; j++)
+                {
+                    if (j == index || _pets[j].Def.Kind == PetMotionKind.HoverShip) continue;
+                    Vector3 away = pet.Position - _pets[j].Position;
+                    away.y = 0f;
+                    float d = away.magnitude;
+                    if (d < SeparationRadius && d > 1e-4f) push += away / d * (SeparationRadius - d) * 3.0f;
+                }
+                desiredVel += push;
+            }
+
+            float accel = desired < pet.Velocity.magnitude ? 14f : 20f;
+            pet.Velocity = Vector3.MoveTowards(pet.Velocity, desiredVel, accel * dt);
+            pet.Position += pet.Velocity * dt;
+            float speed = new Vector2(pet.Velocity.x, pet.Velocity.z).magnitude;
+            pet.DistanceTravelled += speed * dt;
+
+            // 3. Rotação: para onde anda; parado, vira devagar para olhar o herói
+            pet.PrevYaw = pet.Yaw;
+            if (speed > 0.25f)
+            {
+                float targetYaw = Mathf.Atan2(pet.Velocity.x, pet.Velocity.z) * Mathf.Rad2Deg;
+                pet.Yaw = Mathf.MoveTowardsAngle(pet.Yaw, targetYaw, 540f * dt);
+            }
+            else
+            {
+                Vector3 look = heroPos - pet.Position;
+                look.y = 0f;
+                if (look.sqrMagnitude > 0.25f)
+                {
+                    float lookYaw = Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg;
+                    pet.Yaw = Mathf.MoveTowardsAngle(pet.Yaw, lookYaw, 120f * dt);
+                }
+            }
+            float yawRate = Mathf.DeltaAngle(pet.PrevYaw, pet.Yaw) / dt;
+
+            // 4. Altura do chão (suavizada para subir/descer degraus sem teleporte)
+            float groundY = SampleGroundY(session, surface, pet.Position);
+            if (!pet.HasGroundY || Mathf.Abs(groundY - pet.SmoothedGroundY) > 2.5f) pet.SmoothedGroundY = groundY;
+            else pet.SmoothedGroundY = Mathf.MoveTowards(pet.SmoothedGroundY, groundY, 5.5f * dt);
+            pet.HasGroundY = true;
+
+            // 5. Animação / movimento procedural por tipo
+            switch (def.Kind)
+            {
+                case PetMotionKind.QuadrupedAnimated:
+                    UpdateQuadruped(pet, speed, dt);
+                    break;
+                case PetMotionKind.WheeledRover:
+                    UpdateRover(pet, speed, dt);
+                    break;
+                case PetMotionKind.HoverShip:
+                    UpdateHoverShip(pet, speed, yawRate, dt);
+                    break;
+            }
+
+            if (pet.NightLight != null)
+            {
+                pet.NightLight.enabled = isNight;
+                if (isNight && def.Kind == PetMotionKind.HoverShip)
+                    pet.NightLight.intensity = 1.6f + Mathf.Sin(_clock * 6f) * 0.25f;
+            }
+
+            ApplyTransform(pet, dt);
+        }
+
+        private void UpdateQuadruped(PetInstance pet, float speed, float dt)
+        {
+            var def = pet.Def;
+            var loco = EvaluateLocomotion(speed, def.RunThreshold);
+
+            if (loco == PetLocomotionState.Idle)
+            {
+                pet.IdleTimer += dt;
+                if (pet.State == PetLocomotionState.IdleVariation)
+                {
+                    pet.VariationTimeLeft -= dt;
+                    if (pet.VariationTimeLeft <= 0f)
+                    {
+                        pet.State = PetLocomotionState.Idle;
+                        pet.NextIdleVariationAt = pet.IdleTimer + 5f + (float)_rng.NextDouble() * 7f;
+                        PlayClip(pet, "Idle", 1f, 0.35f);
+                    }
+                    return;
+                }
+
+                if (pet.State != PetLocomotionState.Idle)
+                {
+                    pet.State = PetLocomotionState.Idle;
+                    pet.IdleTimer = 0f;
+                    pet.NextIdleVariationAt = 4f + (float)_rng.NextDouble() * 6f;
+                    PlayClip(pet, "Idle", 1f, 0.25f);
+                }
+                else if (pet.CurrentClip == null)
+                {
+                    PlayClip(pet, "Idle", 1f, 0f);
+                }
+
+                // Variações naturais quando o herói fica parado: farejar o chão, outro idle, comer
+                if (pet.IdleTimer >= pet.NextIdleVariationAt)
+                {
+                    string[] variations = { "Sniff", "Idle2", "Eat" };
+                    string pick = variations[_rng.Next(variations.Length)];
+                    float len = PlayClip(pet, pick, 1f, 0.3f);
+                    if (len > 0f)
+                    {
+                        pet.State = PetLocomotionState.IdleVariation;
+                        pet.VariationTimeLeft = pick == "Eat" ? Mathf.Max(len, 2.5f) : Mathf.Clamp(len * 2f, 2.5f, 6f);
+                    }
+                    else
+                    {
+                        pet.NextIdleVariationAt = pet.IdleTimer + 6f;
+                    }
+                }
+                return;
+            }
+
+            pet.IdleTimer = 0f;
+            pet.State = loco;
+            if (loco == PetLocomotionState.Walk)
+                PlayClip(pet, "Walk", Mathf.Clamp(speed / def.WalkAnimRefSpeed, 0.6f, 1.8f), 0.2f);
+            else
+                PlayClip(pet, "Run", Mathf.Clamp(speed / def.RunAnimRefSpeed, 0.75f, 1.6f), 0.2f);
+        }
+
+        private void UpdateRover(PetInstance pet, float speed, float dt)
+        {
+            pet.State = EvaluateLocomotion(speed, pet.Def.RunThreshold);
+            // Rodas giram de acordo com a distância percorrida (sem patinar)
+            float degrees = (speed * dt / Mathf.Max(0.02f, pet.WheelRadius)) * Mathf.Rad2Deg;
+            if (pet.Visual != null && degrees > 0f)
+            {
+                Vector3 axis = pet.Root.transform.right;
+                for (int w = 0; w < pet.Wheels.Count; w++)
+                {
+                    var wheel = pet.Wheels[w];
+                    if (wheel == null || wheel.parent == null) continue;
+                    Vector3 center = wheel.parent.TransformPoint(pet.WheelLocalCenters[w]);
+                    wheel.RotateAround(center, axis, degrees);
+                }
+            }
+            // Suspensão: inclina para trás ao acelerar
+            float accelTilt = Mathf.Clamp(speed * 0.9f, 0f, 6f);
+            pet.Pitch = Mathf.Lerp(pet.Pitch, -accelTilt * 0.5f, Mathf.Clamp01(dt * 6f));
+        }
+
+        private void UpdateHoverShip(PetInstance pet, float speed, float yawRate, float dt)
+        {
+            pet.State = EvaluateLocomotion(speed, pet.Def.RunThreshold);
+            float targetBank = Mathf.Clamp(-yawRate * 0.10f, -28f, 28f);
+            float targetPitch = Mathf.Clamp(speed * 1.6f, 0f, 16f);
+            pet.Bank = Mathf.Lerp(pet.Bank, targetBank, Mathf.Clamp01(dt * 4f));
+            pet.Pitch = Mathf.Lerp(pet.Pitch, targetPitch, Mathf.Clamp01(dt * 4f));
+        }
+
+        private void ApplyTransform(PetInstance pet, float dt)
+        {
+            if (pet.Root == null) return;
+            float y = pet.SmoothedGroundY;
+            var t = pet.Root.transform;
+
+            if (pet.Def.Kind == PetMotionKind.HoverShip)
+            {
+                y += pet.Def.HoverAltitude + Mathf.Sin(_clock * 2.1f + pet.Phase) * 0.12f;
+                t.position = new Vector3(pet.Position.x, y, pet.Position.z);
+                float wobble = Mathf.Sin(_clock * 3.3f + pet.Phase) * 2.0f;
+                t.rotation = Quaternion.Euler(pet.Pitch, pet.Yaw, pet.Bank + wobble);
+            }
+            else if (pet.Def.Kind == PetMotionKind.WheeledRover)
+            {
+                float speed = new Vector2(pet.Velocity.x, pet.Velocity.z).magnitude;
+                float bump = speed > 0.2f ? Mathf.Sin(pet.DistanceTravelled * 9f) * 0.012f : 0f;
+                t.position = new Vector3(pet.Position.x, y + bump, pet.Position.z);
+                t.rotation = Quaternion.Euler(pet.Pitch, pet.Yaw, Mathf.Sin(pet.DistanceTravelled * 5.3f) * (speed > 0.2f ? 1.2f : 0f));
+            }
+            else
+            {
+                t.position = new Vector3(pet.Position.x, y, pet.Position.z);
+                t.rotation = Quaternion.Euler(0f, pet.Yaw, 0f);
+            }
+        }
+
+        /// <summary>Faz crossfade para o clipe pelo nome curto; retorna a duração (0 se não existir).</summary>
+        private static float PlayClip(PetInstance pet, string shortName, float speed, float fade)
+        {
+            if (pet.Anim == null) return 0f;
+            AnimationState state = FindState(pet.Anim, shortName);
+            if (state == null) return 0f;
+            state.speed = speed;
+            if (pet.CurrentClip != state.name)
+            {
+                if (fade <= 0f) pet.Anim.Play(state.name);
+                else pet.Anim.CrossFade(state.name, fade);
+                pet.CurrentClip = state.name;
+            }
+            return state.length / Mathf.Max(0.05f, speed);
+        }
+
+        private static AnimationState FindState(Animation anim, string shortName)
+        {
+            foreach (AnimationState s in anim)
+            {
+                if (s == null) continue;
+                string n = s.name;
+                int bar = n.LastIndexOf('|');
+                if (bar >= 0) n = n.Substring(bar + 1);
+                if (string.Equals(n, shortName, StringComparison.OrdinalIgnoreCase)) return s;
+            }
+            return null;
+        }
+
+        // ------------------------------------------------------------------
+        // Spawn / montagem visual
+        // ------------------------------------------------------------------
+
+        private void SpawnAllPets()
+        {
+            for (int i = 0; i < Roster.Length; i++)
+                _pets.Add(CreatePet(Roster[i], i));
+        }
+
+        private PetInstance CreatePet(PetDefinition def, int index)
+        {
+            var pet = new PetInstance { Def = def, Phase = index * 1.37f };
+            pet.Root = new GameObject("Pet_" + def.Id);
+            pet.Root.transform.SetParent(_root, false);
+
+            GameObject visual;
+            var prefab = Resources.Load<GameObject>(def.ModelResourcePath);
+            if (prefab != null)
+            {
+                visual = Instantiate(prefab, pet.Root.transform);
+                visual.name = "Visual_" + def.Id;
+            }
+            else
+            {
+                visual = GameObject.CreatePrimitive(def.Kind == PetMotionKind.HoverShip ? PrimitiveType.Sphere : PrimitiveType.Capsule);
+                visual.name = "Visual_" + def.Id + "_Fallback";
+                SafeDestroy(visual.GetComponent<Collider>());
+                visual.transform.SetParent(pet.Root.transform, false);
+            }
+            pet.Visual = visual.transform;
+            pet.Visual.localPosition = Vector3.zero;
+            pet.Visual.localRotation = Quaternion.identity;
+
+            ApplyAtlasMaterial(visual, def);
+            NormalizeVisual(pet);
+
+            pet.Anim = visual.GetComponentInChildren<Animation>();
+            if (pet.Anim != null)
+            {
+                pet.Anim.cullingType = AnimationCullingType.AlwaysAnimate;
+                pet.Anim.playAutomatically = false;
+                foreach (AnimationState s in pet.Anim)
+                {
+                    string n = s.name;
+                    int bar = n.LastIndexOf('|');
+                    if (bar >= 0) n = n.Substring(bar + 1);
+                    bool loop = n == "Idle" || n == "Walk" || n == "Run" || n == "Sniff" || n == "Idle2";
+                    s.wrapMode = loop ? WrapMode.Loop : WrapMode.ClampForever;
+                }
+                PlayClip(pet, "Idle", 1f, 0f);
+            }
+
+            if (def.Kind == PetMotionKind.WheeledRover)
+            {
+                SetupRoverWheels(pet);
+                pet.NightLight = CreateNightLight(pet, LightType.Spot, new Color(1.0f, 0.95f, 0.82f), 3.2f, 9f,
+                                                  new Vector3(0f, def.TargetHeight * 0.55f, 0.35f), Quaternion.Euler(18f, 0f, 0f));
+            }
+            else if (def.Kind == PetMotionKind.HoverShip)
+            {
+                pet.NightLight = CreateNightLight(pet, LightType.Point, new Color(1.0f, 0.78f, 0.25f), 1.6f, 4.5f,
+                                                  new Vector3(0f, def.TargetHeight * 0.35f, 0f), Quaternion.identity);
+            }
+
+            return pet;
+        }
+
+        private static Material GetLitTemplate()
+        {
+            if (_litTemplate != null) return _litTemplate;
+            _litTemplate = Resources.Load<Material>("HD2D_LitTemplate");
+            if (_litTemplate == null)
+            {
+                var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                _litTemplate = new Material(shader);
+            }
+            return _litTemplate;
+        }
+
+        /// <summary>Garante o atlas de cores correto em todas as malhas (independe do material vindo do FBX).</summary>
+        private static void ApplyAtlasMaterial(GameObject visual, PetDefinition def)
+        {
+            var atlas = Resources.Load<Texture2D>(def.AtlasResourcePath);
+            if (atlas == null) return;
+
+            var mat = new Material(GetLitTemplate()) { name = "PetAtlas_" + def.Id };
+            mat.SetTexture("_BaseMap", atlas);
+            mat.mainTexture = atlas;
+            mat.SetColor("_BaseColor", Color.white);
+            mat.SetFloat("_Smoothness", def.Smoothness);
+            mat.SetFloat("_Metallic", def.Metallic);
+
+            foreach (var r in visual.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++) mats[i] = mat;
+                r.sharedMaterials = mats;
+                r.shadowCastingMode = ShadowCastingMode.On;
+                r.receiveShadows = true;
+                if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = true;
+            }
+        }
+
+        /// <summary>Escala para a altura alvo e centraliza (pés no chão, centro XZ na origem do pet).</summary>
+        private static void NormalizeVisual(PetInstance pet)
+        {
+            var renderers = pet.Visual.GetComponentsInChildren<Renderer>(true);
+            if (renderers.Length == 0) return;
+
+            var rootT = pet.Root.transform;
+            rootT.position = Vector3.zero;
+            rootT.rotation = Quaternion.identity;
+            rootT.localScale = Vector3.one;
+
+            Bounds b = ComputeBounds(renderers);
+            float h = Mathf.Max(0.01f, b.size.y);
+            float scale = pet.Def.TargetHeight / h;
+            pet.Visual.localScale = pet.Visual.localScale * scale;
+
+            b = ComputeBounds(renderers);
+            Vector3 offset = new Vector3(-b.center.x, -b.min.y, -b.center.z);
+            pet.Visual.localPosition += offset;
+        }
+
+        private static Bounds ComputeBounds(Renderer[] renderers)
+        {
+            Bounds b = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+            return b;
+        }
+
+        private static void SetupRoverWheels(PetInstance pet)
+        {
+            float radiusSum = 0f;
+            foreach (var r in pet.Visual.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r.gameObject.name.IndexOf("Wheel", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                var wt = r.transform;
+                if (wt.parent == null) continue;
+                pet.Wheels.Add(wt);
+                pet.WheelLocalCenters.Add(wt.parent.InverseTransformPoint(r.bounds.center));
+                radiusSum += r.bounds.extents.y;
+            }
+            if (pet.Wheels.Count > 0) pet.WheelRadius = radiusSum / pet.Wheels.Count;
+        }
+
+        private static Light CreateNightLight(PetInstance pet, LightType type, Color color, float intensity, float range,
+                                              Vector3 localPos, Quaternion localRot)
+        {
+            var go = new GameObject("PetNightLight");
+            go.transform.SetParent(pet.Root.transform, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = localRot;
+            var l = go.AddComponent<Light>();
+            l.type = type;
+            l.color = color;
+            l.intensity = intensity;
+            l.range = range;
+            if (type == LightType.Spot) l.spotAngle = 55f;
+            l.shadows = LightShadows.None;
+            l.enabled = false;
+            return l;
+        }
+
+        private static void SafeDestroy(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Destroy(obj);
+            else DestroyImmediate(obj);
+        }
+    }
+}

@@ -1,0 +1,48 @@
+# ==============================================================================
+# PLANET DISCOVER — Root .gitignore (Unity 6 + Node.js Server + BlenderSource)
+# ==============================================================================
+
+# Secrets & Environment (NUNCA subir chaves de API!)
+.env
+**/.env
+Server/data/voice_cache/
+Server/data/db.json
+
+# Ferramentas instaladas localmente (binários gigantes > 100 MB)
+6000.3.28f1/
+Blender/
+Unity Hub/
+.tools/
+
+# Unity generated caches & builds
+Game/Library/
+Game/Temp/
+Game/Obj/
+Game/Build/
+Game/Builds/
+Game/Logs/
+Game/MemoryCaptures/
+Game/Recordings/
+Game/UserSettings/
+Game/*.csproj
+Game/*.sln
+Game/*.log
+Game/TestResults*.xml
+
+# Node.js
+**/node_modules/
+
+# Blender backups & raw source files > 100 MB (GitHub hard limit)
+**/*.blend1
+**/*.blend2
+BlenderSource/Scripts/__pycache__/
+BlenderSource/Characters/*.zip
+BlenderSource/Characters/moviments/
+BlenderSource/Assets/weapons/axe/Dwarven Battle Axe.blend
+BlenderSource/monster/Dejarik Chess Creatures.blend
+BlenderSource/monster/Muridactle Dragon.blend
+
+# OS junk
+Thumbs.db
+.DS_Store
+desktop.ini

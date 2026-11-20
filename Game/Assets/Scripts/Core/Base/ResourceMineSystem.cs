@@ -1,0 +1,414 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.World;
+
+namespace PlanetDiscover.Core.Base
+{
+    public enum PlanetResourceType
+    {
+        Metals = 0,        // Metais
+        OrganicMatter = 1, // Matéria Orgânica
+        Minerals = 2       // Minerais
+    }
+
+    public enum PlanetRarity
+    {
+        Common = 0,    // Comum: produz 1 tipo de recurso, menos monstros
+        Rare = 1,      // Raro: produz 2 tipos de recursos, quantidade média de monstros
+        Legendary = 2  // Lendário: produz os 3 tipos de recursos, muitos monstros defendendo
+    }
+
+    public enum MinerKind
+    {
+        Robot = 0, // Robô Minerador
+        Being = 1  // Ser / Criatura Mineradora
+    }
+
+    [Serializable]
+    public class MinerWorker
+    {
+        public string WorkerId;
+        public string Name;
+        public MinerKind Kind;
+        public int Level = 1;
+        public float Efficiency = 1.0f; // Bônus de produção diária e em ciclo
+        public string AssignedPlanetId;
+    }
+
+    [Serializable]
+    public class PlanetaryMineState
+    {
+        public string PlanetId;
+        public int MineLevel = 1;
+        public TileCoord MinePosition = new TileCoord(-4, 3);
+        public int StoredMetals;
+        public int StoredOrganicMatter;
+        public int StoredMinerals;
+        public float MiningProgress; // 0..1 para ciclos contínuos em tempo real
+    }
+
+    /// <summary>
+    /// Sistema de Recursos Planetários (Metais, Matéria Orgânica, Minerais) e da Mina Planetária,
+    /// onde Robôs e Seres extraem os recursos disponíveis conforme a raridade do planeta (1 a 3 tipos).
+    /// </summary>
+    [Serializable]
+    public class ResourceMineSystem
+    {
+        public int Metals;
+        public int OrganicMatter;
+        public int Minerals;
+
+        public List<MinerWorker> Workers = new List<MinerWorker>();
+        public List<PlanetaryMineState> PlanetMines = new List<PlanetaryMineState>();
+
+        public ResourceMineSystem()
+        {
+            Metals = 10;
+            OrganicMatter = 10;
+            Minerals = 10;
+        }
+
+        public static string GetResourceDisplayName(PlanetResourceType type)
+        {
+            switch (type)
+            {
+                case PlanetResourceType.Metals: return "Metais";
+                case PlanetResourceType.OrganicMatter: return "Matéria Orgânica";
+                case PlanetResourceType.Minerals: return "Minerais";
+                default: return type.ToString();
+            }
+        }
+
+        public static string GetResourceItemId(PlanetResourceType type)
+        {
+            switch (type)
+            {
+                case PlanetResourceType.Metals: return "res_metals";
+                case PlanetResourceType.OrganicMatter: return "res_organic";
+                case PlanetResourceType.Minerals: return "res_minerals";
+                default: return "res_metals";
+            }
+        }
+
+        public static string GetRarityDisplayName(PlanetRarity rarity)
+        {
+            switch (rarity)
+            {
+                case PlanetRarity.Common: return "Comum (1 Recurso)";
+                case PlanetRarity.Rare: return "Raro (2 Recursos)";
+                case PlanetRarity.Legendary: return "Lendário (3 Recursos)";
+                default: return rarity.ToString();
+            }
+        }
+
+        /// <summary>
+        /// Quantidade de recursos produzidos por um planeta baseada na sua raridade (1 a 3).
+        /// </summary>
+        public static int GetResourceCountForRarity(PlanetRarity rarity)
+        {
+            switch (rarity)
+            {
+                case PlanetRarity.Common: return 1;
+                case PlanetRarity.Rare: return 2;
+                case PlanetRarity.Legendary: return 3;
+                default: return 1;
+            }
+        }
+
+        /// <summary>
+        /// Quanto mais raro o planeta, mais monstros defendendo o planeta!
+        /// Comum = 2 monstros, Raro = 4 monstros, Lendário = 6 monstros (+1 em invasão pirata).
+        /// </summary>
+        public static int GetDefenderMonsterCount(PlanetRarity rarity, int dangerLevel, bool isRaid = false)
+        {
+            int baseDefenders;
+            switch (rarity)
+            {
+                case PlanetRarity.Common:
+                    baseDefenders = 2;
+                    break;
+                case PlanetRarity.Rare:
+                    baseDefenders = 4;
+                    break;
+                case PlanetRarity.Legendary:
+                    baseDefenders = 6;
+                    break;
+                default:
+                    baseDefenders = 2;
+                    break;
+            }
+            if (isRaid) baseDefenders += 1;
+            return baseDefenders;
+        }
+
+        public int GetResourceAmount(PlanetResourceType type)
+        {
+            switch (type)
+            {
+                case PlanetResourceType.Metals: return Metals;
+                case PlanetResourceType.OrganicMatter: return OrganicMatter;
+                case PlanetResourceType.Minerals: return Minerals;
+                default: return 0;
+            }
+        }
+
+        public void AddResource(PlanetResourceType type, int amount, InventorySystem inv = null)
+        {
+            if (amount <= 0) return;
+            switch (type)
+            {
+                case PlanetResourceType.Metals: Metals += amount; break;
+                case PlanetResourceType.OrganicMatter: OrganicMatter += amount; break;
+                case PlanetResourceType.Minerals: Minerals += amount; break;
+            }
+            inv?.AddItem(GetResourceItemId(type), amount);
+        }
+
+        public bool ConsumeResource(PlanetResourceType type, int amount, InventorySystem inv = null)
+        {
+            if (amount <= 0) return true;
+            if (GetResourceAmount(type) < amount) return false;
+            switch (type)
+            {
+                case PlanetResourceType.Metals: Metals -= amount; break;
+                case PlanetResourceType.OrganicMatter: OrganicMatter -= amount; break;
+                case PlanetResourceType.Minerals: Minerals -= amount; break;
+            }
+            inv?.RemoveItem(GetResourceItemId(type), amount);
+            return true;
+        }
+
+        public PlanetaryMineState GetOrCreateMine(string planetId)
+        {
+            var mine = PlanetMines.Find(m => m.PlanetId == planetId);
+            if (mine == null)
+            {
+                mine = new PlanetaryMineState
+                {
+                    PlanetId = planetId,
+                    MineLevel = 1,
+                    MinePosition = new TileCoord(-4, 3)
+                };
+                PlanetMines.Add(mine);
+            }
+            return mine;
+        }
+
+        public List<MinerWorker> GetWorkersOnPlanet(string planetId)
+        {
+            return Workers.FindAll(w => w.AssignedPlanetId == planetId);
+        }
+
+        public int GetMaxWorkersForMine(int mineLevel) => 2 + mineLevel * 2;
+
+        public int GetRecruitCostGold(MinerKind kind) => kind == MinerKind.Robot ? 250 : 220;
+
+        public (int gold, int metals, int organic, int minerals) GetRecruitCost(MinerKind kind)
+        {
+            return kind == MinerKind.Robot
+                ? (250, 8, 0, 4)
+                : (220, 0, 8, 4);
+        }
+
+        public bool RecruitWorker(MinerKind kind, string planetId, InventorySystem inv, out string reason)
+        {
+            var mine = GetOrCreateMine(planetId);
+            var currentWorkers = GetWorkersOnPlanet(planetId);
+            int maxCap = GetMaxWorkersForMine(mine.MineLevel);
+            if (currentWorkers.Count >= maxCap)
+            {
+                reason = $"A Mina deste planeta atingiu o limite ({currentWorkers.Count}/{maxCap}). Evolua a Mina!";
+                return false;
+            }
+
+            var (gold, metals, organic, minerals) = GetRecruitCost(kind);
+            if (inv.Gold < gold)
+            {
+                reason = $"Ouro insuficiente ({gold}G necessários).";
+                return false;
+            }
+            if (Metals < metals || OrganicMatter < organic || Minerals < minerals)
+            {
+                reason = $"Recursos insuficientes para contratar {(kind == MinerKind.Robot ? "Robô" : "Ser")}: requer {metals} Metais, {organic} Mat. Orgânica, {minerals} Minerais.";
+                return false;
+            }
+
+            inv.Gold -= gold;
+            ConsumeResource(PlanetResourceType.Metals, metals, inv);
+            ConsumeResource(PlanetResourceType.OrganicMatter, organic, inv);
+            ConsumeResource(PlanetResourceType.Minerals, minerals, inv);
+
+            int idx = Workers.Count + 1;
+            var worker = new MinerWorker
+            {
+                WorkerId = $"miner_{Guid.NewGuid().ToString("N").Substring(0, 6)}",
+                Name = kind == MinerKind.Robot ? $"Robô Escavador MK-{idx}" : $"Ser Bio-Minerador #{idx}",
+                Kind = kind,
+                Level = 1,
+                Efficiency = kind == MinerKind.Robot ? 1.25f : 1.15f,
+                AssignedPlanetId = planetId
+            };
+            Workers.Add(worker);
+            reason = $"{worker.Name} enviado para a Mina!";
+            return true;
+        }
+
+        public (int gold, int metals, int organic, int minerals) GetUpgradeMineCost(int currentMineLevel)
+        {
+            return (350 * currentMineLevel, 6 * currentMineLevel, 4 * currentMineLevel, 6 * currentMineLevel);
+        }
+
+        public bool UpgradeMine(string planetId, InventorySystem inv, out string reason)
+        {
+            var mine = GetOrCreateMine(planetId);
+            if (mine.MineLevel >= 5)
+            {
+                reason = "A Mina já está no nível máximo (Nv.5).";
+                return false;
+            }
+
+            var (goldCost, metalsCost, organicCost, mineralsCost) = GetUpgradeMineCost(mine.MineLevel);
+            if (inv.Gold < goldCost)
+            {
+                reason = $"Ouro insuficiente ({goldCost}G necessários para evoluir a Mina).";
+                return false;
+            }
+            if (Metals < metalsCost || OrganicMatter < organicCost || Minerals < mineralsCost)
+            {
+                reason = $"Faltam recursos para evoluir a Mina: {metalsCost} Metais, {organicCost} Mat. Orgânica, {mineralsCost} Minerais.";
+                return false;
+            }
+
+            inv.Gold -= goldCost;
+            ConsumeResource(PlanetResourceType.Metals, metalsCost, inv);
+            ConsumeResource(PlanetResourceType.OrganicMatter, organicCost, inv);
+            ConsumeResource(PlanetResourceType.Minerals, mineralsCost, inv);
+
+            mine.MineLevel++;
+            reason = $"Mina Planetária evoluída para o Nível {mine.MineLevel}! Capacidade e extração aumentadas.";
+            return true;
+        }
+
+        /// <summary>
+        /// Simula a mineração em tempo real pelos robôs e seres na Mina do planeta (ritmo HARDCORE).
+        /// Produz Metais, Matéria Orgânica e/ou Minerais dependendo dos recursos que o planeta possui (1 a 3).
+        /// </summary>
+        public int TickMining(StarGalaxySystem galaxy, InventorySystem inv, float deltaSeconds, out string logMessage)
+        {
+            logMessage = null;
+            int totalExtracted = 0;
+
+            foreach (var planet in galaxy.Planets)
+            {
+                var workers = GetWorkersOnPlanet(planet.PlanetId);
+                if (workers.Count == 0) continue;
+
+                var mine = GetOrCreateMine(planet.PlanetId);
+                float totalPower = 0f;
+                foreach (var w in workers)
+                {
+                    totalPower += w.Efficiency * (1f + (w.Level - 1) * 0.2f);
+                }
+
+                // Ritmo HARDCORE: cada ciclo real leva ~48s base / poder total dos robôs e seres
+                float speed = (totalPower * (1f + (mine.MineLevel - 1) * 0.25f)) / 48f;
+                mine.MiningProgress += deltaSeconds * speed;
+
+                if (mine.MiningProgress >= 1f)
+                {
+                    int cycles = (int)mine.MiningProgress;
+                    mine.MiningProgress -= cycles;
+
+                    if (planet.AvailableResources != null && planet.AvailableResources.Count > 0)
+                    {
+                        foreach (var resType in planet.AvailableResources)
+                        {
+                            int yieldAmount = Math.Max(1, cycles * mine.MineLevel);
+                            AddResource(resType, yieldAmount, inv);
+                            switch (resType)
+                            {
+                                case PlanetResourceType.Metals: mine.StoredMetals += yieldAmount; break;
+                                case PlanetResourceType.OrganicMatter: mine.StoredOrganicMatter += yieldAmount; break;
+                                case PlanetResourceType.Minerals: mine.StoredMinerals += yieldAmount; break;
+                            }
+                            totalExtracted += yieldAmount;
+                        }
+
+                        if (planet.PlanetId == galaxy.Ship.CurrentPlanetId)
+                        {
+                            logMessage = $"Mina de {planet.Name}: Robôs/Seres extraíram recursos ({FormatPlanetResources(planet.AvailableResources)})!";
+                        }
+                    }
+                }
+            }
+
+            return totalExtracted;
+        }
+
+        /// <summary>
+        /// Produção diária garantida da Mina em todos os planetas com Robôs e Seres trabalhando.
+        /// </summary>
+        public int AdvanceDay(StarGalaxySystem galaxy, InventorySystem inv)
+        {
+            int dailyTotal = 0;
+            foreach (var planet in galaxy.Planets)
+            {
+                var workers = GetWorkersOnPlanet(planet.PlanetId);
+                if (workers.Count == 0 || planet.AvailableResources == null) continue;
+
+                var mine = GetOrCreateMine(planet.PlanetId);
+                int baseYieldPerType = workers.Count * mine.MineLevel;
+
+                foreach (var resType in planet.AvailableResources)
+                {
+                    // Robôs têm bônus em Metais/Minerais; Seres têm bônus em Matéria Orgânica/Minerais
+                    int bonus = 0;
+                    foreach (var w in workers)
+                    {
+                        if (w.Kind == MinerKind.Robot && (resType == PlanetResourceType.Metals || resType == PlanetResourceType.Minerals))
+                            bonus++;
+                        else if (w.Kind == MinerKind.Being && (resType == PlanetResourceType.OrganicMatter || resType == PlanetResourceType.Minerals))
+                            bonus++;
+                    }
+
+                    int amount = Math.Max(1, baseYieldPerType + bonus);
+                    AddResource(resType, amount, inv);
+                    dailyTotal += amount;
+                }
+            }
+            return dailyTotal;
+        }
+
+        /// <summary>
+        /// Extração direta quando o jogador ou unidade trabalha manualmente na Mina.
+        /// </summary>
+        public string MineDirectlyAtFacility(PlanetNode planet, InventorySystem inv, Random rng)
+        {
+            if (planet == null || planet.AvailableResources == null || planet.AvailableResources.Count == 0)
+                return "Este planeta não possui veios ativos na Mina.";
+
+            var mine = GetOrCreateMine(planet.PlanetId);
+            var extractedNames = new List<string>();
+
+            foreach (var resType in planet.AvailableResources)
+            {
+                int qty = rng.Next(1, 2 + mine.MineLevel);
+                AddResource(resType, qty, inv);
+                extractedNames.Add($"{qty}x {GetResourceDisplayName(resType)}");
+            }
+
+            return $"Mineração concluída na Mina de {planet.Name}: {string.Join(", ", extractedNames)}!";
+        }
+
+        public static string FormatPlanetResources(List<PlanetResourceType> resources)
+        {
+            if (resources == null || resources.Count == 0) return "Nenhum";
+            var names = new List<string>();
+            foreach (var r in resources)
+                names.Add(GetResourceDisplayName(r));
+            return string.Join(" / ", names);
+        }
+    }
+}

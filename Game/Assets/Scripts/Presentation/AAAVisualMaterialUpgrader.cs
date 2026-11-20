@@ -1,0 +1,535 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.World;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Sistema central de Upgrade Gráfico AAA (URP Lit PBR + Normal Maps + Smoothness/Metallic +
+    /// Escala Monumental) para WebGL e Unity Editor:
+    /// 1) Carrega as texturas 1024x1024 + Normal Maps 512x512 gerados em Resources/Textures/PBR/.
+    /// 2) Substitui automaticamente materiais brancos genéricos importados do FBX por materiais
+    ///    URP Lit PBR ricos (Titânio-Pérola, Ouro Solar, Obsidiana/Gunmetal, Vidro Safira,
+    ///    Tecno-Cristal com emissão calibrada sem estourar bloom, Madeira de Cedro, Casca/Folhagem
+    ///    de Pinheiro Real, Rocha Basáltica com Veios e Telhado de Cobre).
+    /// 3) Fornece materiais PBR contínuos sem emendas para TODOS os tipos de terreno (eliminando
+    ///    os blocos pixelados 16x16 de chão).
+    /// </summary>
+    public static class AAAVisualMaterialUpgrader
+    {
+        private static readonly Dictionary<string, Material> MaterialCache = new Dictionary<string, Material>();
+        private static readonly Dictionary<string, Texture2D> TextureCache = new Dictionary<string, Texture2D>();
+        private static Material _litTemplate;
+
+        private static Material GetLitTemplate()
+        {
+            if (_litTemplate != null) return _litTemplate;
+            _litTemplate = Resources.Load<Material>("HD2D_PBRNormalTemplate")
+                        ?? Resources.Load<Material>("HD2D_LitTemplate");
+            if (_litTemplate == null)
+            {
+                var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                _litTemplate = new Material(shader);
+            }
+            return _litTemplate;
+        }
+
+        public static Texture2D LoadPbrTexture(string resourceStem)
+        {
+            if (string.IsNullOrEmpty(resourceStem)) return null;
+            if (TextureCache.TryGetValue(resourceStem, out var cached)) return cached;
+
+            var tex = Resources.Load<Texture2D>($"Textures/PBR/{resourceStem}");
+            if (tex != null)
+            {
+                tex.wrapMode = TextureWrapMode.Repeat;
+                tex.filterMode = FilterMode.Trilinear;
+                tex.anisoLevel = 8;
+            }
+            TextureCache[resourceStem] = tex;
+            return tex;
+        }
+
+        public static Material GetOrCreatePbrMaterial(
+            string cacheKey,
+            string albedoStem,
+            Color tintColor,
+            float metallic,
+            float smoothness,
+            float bumpScale = 1.0f,
+            Vector2? tiling = null,
+            Color? emissionColor = null)
+        {
+            if (MaterialCache.TryGetValue(cacheKey, out var cached) && cached != null)
+                return cached;
+
+            var mat = new Material(GetLitTemplate());
+            mat.name = "AAA_PBR_" + cacheKey;
+
+            var albedo = LoadPbrTexture(albedoStem);
+            var normal = LoadPbrTexture(albedoStem + "_normal");
+
+            if (albedo != null)
+            {
+                mat.SetTexture("_BaseMap", albedo);
+                mat.mainTexture = albedo;
+            }
+            mat.SetColor("_BaseColor", tintColor);
+            mat.color = tintColor;
+
+            mat.SetFloat("_Surface", 0f); // Opaque padronizado (evita flickering/transparência acidental)
+            mat.SetFloat("_Cull", 2f);    // Backface culling padrão
+            mat.SetInt("_ZWrite", 1);
+            mat.renderQueue = (int)RenderQueue.Geometry;
+
+            mat.SetFloat("_Metallic", metallic);
+            mat.SetFloat("_Smoothness", smoothness);
+            mat.SetFloat("_EnvironmentReflections", 1.0f);
+            mat.SetFloat("_SpecularHighlights", 1.0f);
+
+            if (tiling.HasValue)
+            {
+                mat.SetTextureScale("_BaseMap", tiling.Value);
+                mat.mainTextureScale = tiling.Value;
+            }
+
+            if (normal != null)
+            {
+                mat.SetTexture("_BumpMap", normal);
+                if (tiling.HasValue)
+                    mat.SetTextureScale("_BumpMap", tiling.Value);
+                mat.SetFloat("_BumpScale", bumpScale);
+                mat.EnableKeyword("_NORMALMAP");
+            }
+
+            if (emissionColor.HasValue)
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", emissionColor.Value);
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
+            else
+            {
+                mat.DisableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", Color.black);
+            }
+
+            MaterialCache[cacheKey] = mat;
+            return mat;
+        }
+
+        /// <summary>
+        /// Retorna o material PBR 1024x1024 + Normal Map para cada tipo de terreno do planeta.
+        /// Retorna null apenas se a textura PBR não estiver disponível (mantendo fallback seguro).
+        /// </summary>
+        public static Material TryGetGroundPbrMaterial(GroundType ground)
+        {
+            string stem;
+            Color tint;
+            float metallic = 0.0f;
+            float smoothness = 0.22f;
+            float bump = 0.95f;
+            Vector2 tiling = new Vector2(0.55f, 0.55f);
+            Color? emission = null;
+
+            switch (ground)
+            {
+                case GroundType.Grass:
+                    stem = "ground_grass";
+                    tint = new Color(0.88f, 0.95f, 0.84f);
+                    smoothness = 0.16f;
+                    bump = 0.85f;
+                    break;
+                case GroundType.Soil:
+                    stem = "ground_soil";
+                    tint = new Color(0.92f, 0.86f, 0.80f);
+                    smoothness = 0.18f;
+                    bump = 1.05f;
+                    break;
+                case GroundType.IrrigatedSoil:
+                    stem = "ground_irrigated";
+                    tint = new Color(0.76f, 0.68f, 0.62f);
+                    smoothness = 0.42f;
+                    bump = 1.15f;
+                    break;
+                case GroundType.Sand:
+                    stem = "ground_sand";
+                    tint = new Color(1.00f, 0.94f, 0.82f);
+                    smoothness = 0.28f;
+                    bump = 0.80f;
+                    break;
+                case GroundType.Water:
+                    stem = "ground_water";
+                    tint = new Color(0.78f, 0.94f, 1.00f);
+                    metallic = 0.12f;
+                    smoothness = 0.92f;
+                    bump = 0.55f;
+                    break;
+                case GroundType.Stone:
+                    stem = "ground_rock";
+                    tint = new Color(0.86f, 0.88f, 0.92f);
+                    metallic = 0.10f;
+                    smoothness = 0.34f;
+                    bump = 1.25f;
+                    break;
+                case GroundType.CrystalFloor:
+                    stem = "ground_crystal";
+                    tint = new Color(0.68f, 0.92f, 1.00f);
+                    metallic = 0.25f;
+                    smoothness = 0.84f;
+                    bump = 1.10f;
+                    emission = new Color(0.05f, 0.26f, 0.38f);
+                    break;
+                case GroundType.LavaCrust:
+                    stem = "ground_rock";
+                    tint = new Color(0.55f, 0.30f, 0.24f);
+                    metallic = 0.18f;
+                    smoothness = 0.38f;
+                    bump = 1.35f;
+                    emission = new Color(0.95f, 0.24f, 0.04f);
+                    break;
+                default:
+                    stem = "ground_asphalt";
+                    tint = new Color(0.84f, 0.86f, 0.90f);
+                    metallic = 0.15f;
+                    smoothness = 0.36f;
+                    bump = 0.95f;
+                    break;
+            }
+
+            if (LoadPbrTexture(stem) == null) return null;
+            return GetOrCreatePbrMaterial($"Ground_{ground}", stem, tint, metallic, smoothness, bump, tiling, emission);
+        }
+
+        public static Material GetWoodenBridgePbrMaterial()
+        {
+            if (LoadPbrTexture("ground_wood_path") == null) return null;
+            return GetOrCreatePbrMaterial(
+                "Bridge_CedarWood",
+                "ground_wood_path",
+                new Color(0.92f, 0.80f, 0.66f),
+                metallic: 0.05f,
+                smoothness: 0.32f,
+                bumpScale: 1.15f,
+                tiling: new Vector2(1.0f, 1.0f));
+        }
+
+        /// <summary>
+        /// Retorna a escala monumental AAA ideal para cada construção ou prop do Blender
+        /// para que fiquem proporcionais ao herói e preencham seus tiles com imponência!
+        /// </summary>
+        public static float GetRecommendedWorldScale(string objName, string resourceModelPath)
+        {
+            string key = ((objName ?? "") + " " + (resourceModelPath ?? "")).ToLowerInvariant();
+            if (key.Contains("hero")) return 1.0f;
+            if (key.Contains("base_hub") || key.Contains("mothership_hq")) return 1.72f;
+            if (key.Contains("mothership_droplet")) return 1.85f;
+            if (key.Contains("starship_pad")) return 1.68f;
+            if (key.Contains("planetary_mine")) return 1.62f;
+            if (key.Contains("barracks_factory") || key.Contains("starship_factory")) return 1.65f;
+            if (key.Contains("barn_building")) return 1.60f;
+            if (key.Contains("hangar_building")) return 1.15f;
+            if (key.Contains("tree")) return 1.38f;
+            if (key.Contains("crystalcluster")) return 1.25f;
+            if (key.Contains("resource_source_")) return 1.35f;
+            if (key.Contains("collector_")) return 1.08f;
+            if (key.Contains("ore_pile_unit")) return 1.0f;
+            return 1.0f;
+        }
+
+        /// <summary>
+        /// Aplica materiais AAA PBR (1024x1024 Albedo + Normal Map + Metallic/Smoothness +
+        /// Emissão Calibrada) em TODOS os MeshRenderers filhos de um modelo 3D instanciado do Blender!
+        /// Ignora o personagem principal (`HeroPlayer`) pois ele possui sua própria textura facial/armadura.
+        /// </summary>
+        public static void UpgradeInstantiatedModel(GameObject root, string modelHint = "")
+        {
+            if (root == null) return;
+            string rootLower = (root.name + " " + (modelHint ?? "")).ToLowerInvariant();
+            if (rootLower.Contains("heroplayer") || rootLower.Contains("hero_male_base"))
+                return;
+
+            var renderers = root.GetComponentsInChildren<MeshRenderer>(true);
+            for (int rIdx = 0; rIdx < renderers.Length; rIdx++)
+            {
+                var mr = renderers[rIdx];
+                if (mr == null) continue;
+
+                mr.shadowCastingMode = ShadowCastingMode.On;
+                mr.receiveShadows = true;
+
+                var shared = mr.sharedMaterials;
+                if (shared == null || shared.Length == 0) continue;
+
+                var upgraded = new Material[shared.Length];
+                string meshName = mr.gameObject.name.ToLowerInvariant();
+
+                for (int mIdx = 0; mIdx < shared.Length; mIdx++)
+                {
+                    string matName = shared[mIdx] != null ? shared[mIdx].name.ToLowerInvariant() : "";
+                    upgraded[mIdx] = ResolveAAAMaterialForSubmesh(rootLower, meshName, matName);
+                }
+                mr.sharedMaterials = upgraded;
+            }
+        }
+
+        private static Material GetOrCreateNeonMaterial(string cacheKey, Color baseColor, float emissionIntensity = 2.0f)
+        {
+            if (MaterialCache.TryGetValue(cacheKey, out var cached) && cached != null)
+                return cached;
+
+            var mat = new Material(GetLitTemplate());
+            mat.name = "AAA_NEON_" + cacheKey;
+            mat.SetFloat("_Surface", 0f);
+            mat.SetInt("_ZWrite", 1);
+            mat.renderQueue = (int)RenderQueue.Geometry;
+            mat.SetColor("_BaseColor", baseColor);
+            mat.color = baseColor;
+            mat.SetFloat("_Metallic", 0.15f);
+            mat.SetFloat("_Smoothness", 0.88f);
+            mat.EnableKeyword("_EMISSION");
+            mat.SetColor("_EmissionColor", baseColor * emissionIntensity);
+            mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+
+            MaterialCache[cacheKey] = mat;
+            return mat;
+        }
+
+        private static Material ResolveAAAMaterialForSubmesh(string rootHint, string meshName, string matName)
+        {
+            // Prioridade 1 e 2 usam APENAS o material e sub-mesh (localKey) para evitar que o nome do prédio
+            // (rootHint) atropele neons, telhados, pisos ou janelas de outras construções!
+            string localKey = $"{matName} {meshName}".ToLowerInvariant();
+            string rootKey = (rootHint ?? "").ToLowerInvariant();
+
+            // --- NÍVEL 1: EMISSIVOS E NEONS PADRONIZADOS (sempre preservados em todas as construções!) ---
+            if (localKey.Contains("amber") || localKey.Contains("orange") || localKey.Contains("furnace"))
+            {
+                return GetOrCreateNeonMaterial("Neon_Amber", new Color(1.00f, 0.50f, 0.06f), 2.2f);
+            }
+            if (localKey.Contains("magenta") || localKey.Contains("purple") || localKey.Contains("violet"))
+            {
+                return GetOrCreateNeonMaterial("Neon_Magenta", new Color(0.86f, 0.16f, 0.98f), 2.1f);
+            }
+            if (localKey.Contains("neoncyan") || localKey.Contains("cyneoncyan"))
+            {
+                return GetOrCreateNeonMaterial("Neon_Cyan", new Color(0.05f, 0.92f, 1.00f), 2.2f);
+            }
+            if (localKey.Contains("crystal") || localKey.Contains("quartz") || localKey.Contains("plasma")
+                || localKey.Contains("cyan") || localKey.Contains("laser") || localKey.Contains("holo")
+                || localKey.Contains("biocore") || localKey.Contains("sphere") || localKey.Contains("welder"))
+            {
+                bool isBio = localKey.Contains("organic") || localKey.Contains("bio") || rootKey.Contains("organic");
+                Color baseCol = isBio ? new Color(0.20f, 0.96f, 0.68f) : new Color(0.16f, 0.90f, 1.00f);
+                Color emCol = isBio ? new Color(0.10f, 0.78f, 0.48f) : new Color(0.08f, 0.68f, 0.86f);
+                return GetOrCreatePbrMaterial(
+                    isBio ? "Tech_BioCrystal" : "Tech_TechnoCrystal",
+                    "mat_crystal_energy",
+                    baseCol,
+                    metallic: 0.20f,
+                    smoothness: 0.92f,
+                    bumpScale: 1.15f,
+                    tiling: new Vector2(1.2f, 1.2f),
+                    emissionColor: emCol);
+            }
+
+            // --- NÍVEL 2: SUPERFÍCIES ARQUITETÔNICAS EXATAS DO SUB-MESH ---
+            // 2.1 Árvores
+            if (localKey.Contains("foliage") || localKey.Contains("needle") || localKey.Contains("canopy") || localKey.Contains("leaf") || localKey.Contains("moss"))
+            {
+                return GetOrCreatePbrMaterial(
+                    "Tree_LushNeedles",
+                    "mat_tree_needles",
+                    new Color(0.58f, 0.88f, 0.56f),
+                    metallic: 0.0f,
+                    smoothness: 0.24f,
+                    bumpScale: 1.15f,
+                    tiling: new Vector2(1.8f, 1.8f));
+            }
+            if (localKey.Contains("bark") || localKey.Contains("trunk"))
+            {
+                return GetOrCreatePbrMaterial(
+                    "Tree_PineBark",
+                    "mat_tree_bark",
+                    new Color(0.86f, 0.72f, 0.60f),
+                    metallic: 0.0f,
+                    smoothness: 0.18f,
+                    bumpScale: 1.35f,
+                    tiling: new Vector2(1.4f, 1.4f));
+            }
+
+            // 2.2 Pisos / Asfalto / Pads de Pouso Cyberpunk
+            if (localKey.Contains("asphalt") || localKey.Contains("floor"))
+            {
+                return GetOrCreatePbrMaterial(
+                    "Arch_CyberAsphalt",
+                    "ground_asphalt",
+                    new Color(0.48f, 0.52f, 0.60f),
+                    metallic: 0.18f,
+                    smoothness: 0.28f,
+                    bumpScale: 0.95f,
+                    tiling: new Vector2(1.2f, 1.2f));
+            }
+            if (localKey.Contains("landingpad") || localKey.Contains("pad"))
+            {
+                return GetOrCreatePbrMaterial(
+                    "Arch_LandingPadSteel",
+                    "mat_concrete",
+                    new Color(0.54f, 0.60f, 0.68f),
+                    metallic: 0.45f,
+                    smoothness: 0.48f,
+                    bumpScale: 0.85f,
+                    tiling: new Vector2(1.4f, 1.4f));
+            }
+
+            // 2.3 Telhado Metálico & Escotilha do Hangar (NUNCA cai em telhado de cobre!)
+            if (localKey.Contains("metalroof") || localKey.Contains("hatch"))
+            {
+                return GetOrCreatePbrMaterial(
+                    "Arch_TitaniumRoof",
+                    "mat_gunmetal_steel",
+                    new Color(0.38f, 0.44f, 0.54f),
+                    metallic: 0.86f,
+                    smoothness: 0.72f,
+                    bumpScale: 0.95f,
+                    tiling: new Vector2(1.5f, 1.5f));
+            }
+            if (localKey.Contains("armorwall") || localKey.Contains("cyberhull"))
+            {
+                return GetOrCreatePbrMaterial(
+                    "Arch_CyberSlateArmor",
+                    "mat_slate_armor",
+                    new Color(0.56f, 0.64f, 0.76f),
+                    metallic: 0.74f,
+                    smoothness: 0.64f,
+                    bumpScale: 1.05f,
+                    tiling: new Vector2(1.4f, 1.4f));
+            }
+            if (localKey.Contains("scrap"))
+            {
+                return GetOrCreatePbrMaterial(
+                    "Arch_ScrapSteel",
+                    "mat_basalt_ore",
+                    new Color(0.58f, 0.50f, 0.44f),
+                    metallic: 0.60f,
+                    smoothness: 0.32f,
+                    bumpScale: 1.25f,
+                    tiling: new Vector2(1.6f, 1.6f));
+            }
+
+            // 2.4 Ouro Solar / Anéis / Pistões / Minério Dourado
+            if (localKey.Contains("gold") || localKey.Contains("brass") || localKey.Contains("ring")
+                || localKey.Contains("piston") || localKey.Contains("ribs") || localKey.Contains("wreckagearmor")
+                || localKey.Contains("ingot") || localKey.Contains("metals_vein"))
+            {
+                return GetOrCreatePbrMaterial(
+                    "Arch_SolarGold",
+                    "mat_gunmetal_steel",
+                    new Color(0.98f, 0.78f, 0.28f),
+                    metallic: 0.92f,
+                    smoothness: 0.82f,
+                    bumpScale: 0.75f,
+                    tiling: new Vector2(1.6f, 1.6f),
+                    emissionColor: new Color(0.14f, 0.09f, 0.01f));
+            }
+
+            // 2.5 Vidro Blindado Safira
+            if (localKey.Contains("glass") || localKey.Contains("visor") || localKey.Contains("cockpit")
+                || localKey.Contains("skylight") || localKey.Contains("canopy_glass"))
+            {
+                return GetOrCreatePbrMaterial(
+                    "Arch_SapphireGlass",
+                    "mat_crystal_energy",
+                    new Color(0.10f, 0.42f, 0.78f),
+                    metallic: 0.30f,
+                    smoothness: 0.96f,
+                    bumpScale: 0.35f,
+                    tiling: new Vector2(1.0f, 1.0f),
+                    emissionColor: new Color(0.04f, 0.22f, 0.42f));
+            }
+
+            // 2.6 Telhado de Cobre (somente construções rurais/coloniais, não hangar cyberpunk)
+            if (localKey.Contains("roof") || localKey.Contains("copper") || localKey.Contains("chestnut"))
+            {
+                return GetOrCreatePbrMaterial(
+                    "Arch_CopperRoof",
+                    "mat_copper_roof",
+                    new Color(0.94f, 0.76f, 0.62f),
+                    metallic: 0.62f,
+                    smoothness: 0.58f,
+                    bumpScale: 1.20f,
+                    tiling: new Vector2(1.5f, 1.5f));
+            }
+
+            // 2.7 Madeira de Cedro
+            if (localKey.Contains("wood") || localKey.Contains("cedar") || localKey.Contains("timber")
+                || localKey.Contains("beam") || localKey.Contains("plank") || localKey.Contains("crane"))
+            {
+                return GetOrCreatePbrMaterial(
+                    "Arch_CedarWood",
+                    "mat_wood_cedar",
+                    new Color(0.92f, 0.76f, 0.58f),
+                    metallic: 0.04f,
+                    smoothness: 0.34f,
+                    bumpScale: 1.15f,
+                    tiling: new Vector2(1.4f, 1.4f));
+            }
+
+            // 2.8 Rocha Basáltica / Montanha / Minério
+            if (localKey.Contains("rock") || localKey.Contains("mountain") || localKey.Contains("boulder")
+                || localKey.Contains("basalt") || localKey.Contains("ore") || localKey.Contains("pile")
+                || localKey.Contains("stone") || localKey.Contains("foundation"))
+            {
+                return GetOrCreatePbrMaterial(
+                    "Env_BasaltOreRock",
+                    "mat_basalt_ore",
+                    new Color(0.76f, 0.80f, 0.86f),
+                    metallic: 0.16f,
+                    smoothness: 0.36f,
+                    bumpScale: 1.40f,
+                    tiling: new Vector2(1.25f, 1.25f));
+            }
+
+            // 2.9 Aço Gunmetal / Braços Mecânicos / Trilhos / Chassi Escuro
+            if (localKey.Contains("obsidian") || localKey.Contains("gunmetal") || localKey.Contains("dark")
+                || localKey.Contains("steel") || localKey.Contains("slate") || localKey.Contains("deck")
+                || localKey.Contains("frame") || localKey.Contains("rail") || localKey.Contains("cart")
+                || localKey.Contains("wheel") || localKey.Contains("leg") || localKey.Contains("exhaust")
+                || localKey.Contains("nacelle") || localKey.Contains("mech"))
+            {
+                return GetOrCreatePbrMaterial(
+                    "Arch_GunmetalObsidian",
+                    "mat_gunmetal_steel",
+                    new Color(0.46f, 0.52f, 0.62f),
+                    metallic: 0.80f,
+                    smoothness: 0.64f,
+                    bumpScale: 1.10f,
+                    tiling: new Vector2(1.5f, 1.5f));
+            }
+
+            // --- NÍVEL 3: FALLBACK PADRONIZADO POR TIPO DE CONSTRUÇÃO ---
+            if (rootKey.Contains("hangar_building"))
+            {
+                return GetOrCreatePbrMaterial(
+                    "Arch_CyberSlateArmor",
+                    "mat_slate_armor",
+                    new Color(0.56f, 0.64f, 0.76f),
+                    metallic: 0.74f,
+                    smoothness: 0.64f,
+                    bumpScale: 1.05f,
+                    tiling: new Vector2(1.4f, 1.4f));
+            }
+
+            return GetOrCreatePbrMaterial(
+                "Arch_PearlTitaniumHull",
+                "mat_titanium_hull",
+                new Color(0.86f, 0.91f, 0.97f),
+                metallic: 0.68f,
+                smoothness: 0.72f,
+                bumpScale: 1.05f,
+                tiling: new Vector2(1.4f, 1.4f));
+        }
+    }
+}

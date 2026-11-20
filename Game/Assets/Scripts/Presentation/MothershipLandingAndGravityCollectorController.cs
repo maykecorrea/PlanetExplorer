@@ -1,0 +1,927 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core.World;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Estados da sequência de conquista planetária da Nave-Mãe (Gota d'Água -> Quartel General):
+    /// 1) HoveringSelectingTile: A Nave-Mãe na Forma de Voo (`mothership_droplet_flight` — Grande Gota d'Água
+    ///    Robótica Orgânica) paira flutuando sobre o quadrado apontado pelo cursor até o jogador confirmar onde pousar!
+    /// 2) DescendingTouchdown: Desce suavemente até tocar o solo escolhido.
+    /// 3) SmokeLightningMetamorphosis: Dispara uma grande nuvem de fumaça multi-colorida (ciano/violeta/ouro),
+    ///    raios de plasma e flashes de luz intensa enquanto faz Cross-Fade suave: a Gota de Voo faz fade-out
+    ///    e o Quartel General Tecno-Crystal Cyberpunk (`base_hub` / `mothership_hq_landed`) surge com fade-in
+    ///    suave saindo de dentro da fumaça!
+    /// 4) LandedHeadquartersActive: Quartel General Central (Casa do Personagem Principal) 100% ativo,
+    ///    recebendo os Coletores Antigravidade com suas Esferas Magnéticas!
+    /// </summary>
+    public enum MothershipConquestStage
+    {
+        HoveringSelectingTile = 0,
+        DescendingTouchdown = 1,
+        SmokeLightningMetamorphosis = 2,
+        LandedHeadquartersActive = 3
+    }
+
+    /// <summary>
+    /// Fases da rota do Coletor Antigravidade (1 coletor dedicado para cada fonte de recurso):
+    /// 1) TravelToSourceEmpty: Vai do Quartel General Central até a Fonte do Recurso sem esfera magnética.
+    /// 2) ExtractingWithGravityBeam: Chega na fonte, ativa o feixe antigravidade e forma a Esfera Magnética
+    ///    (`Collector_DynamicMagneticSphere`) com o recurso levitando dentro dela!
+    /// 3) ReturnToHeadquartersWithSphere: Controla a gravidade e leva a Esfera Magnética flutuando até a
+    ///    Casa Central (Quartel General / Nave-Mãe Pousada).
+    /// 4) DeliverSphereToHQ: Entrega a esfera magnética no portal receptor do Quartel General (+Recurso no estoque!).
+    /// </summary>
+    public enum GravityCollectorPhase
+    {
+        TravelToSourceEmpty = 0,
+        ExtractingWithGravityBeam = 1,
+        ReturnToHeadquartersWithSphere = 2,
+        DeliverSphereToHQ = 3
+    }
+
+    /// <summary>
+    /// Controla em tempo real na superfície do planeta:
+    /// 1) A Conquista Planetária pela Nave-Mãe (Voo em Gota d'Água -> Seleção de Pouso -> Grande Fumaça Colorida
+    ///    com Raios e Luzes -> Fade-In Suave do Quartel General Central / Casa do Personagem).
+    /// 2) As 2 Novas Fontes de Recursos (`resource_source_metals` e `resource_source_organics`) + Mina Planetária.
+    /// 3) Os Coletores Aracnídeos Antigravidade Mk2 (`collector_concept_01_spider_rover`), 1 dedicado para cada
+    ///    fonte de recurso, criando a Esfera Magnética flutuante com o recurso dentro e levando até a Casa Central!
+    /// </summary>
+    public class MothershipLandingAndGravityCollectorController : MonoBehaviour
+    {
+        public const float DescentDuration = 1.6f;
+        public const float MetamorphosisFadeDuration = 2.8f;
+        public const float CollectorFullTripDuration = 9.0f;
+
+        public MothershipConquestStage CurrentStage { get; private set; } = MothershipConquestStage.LandedHeadquartersActive;
+        public Vector3 TargetLandingWorldPos { get; private set; }
+        public float FlightModelAlpha { get; private set; }
+        public float LandedHQAlpha { get; private set; } = 1.0f;
+        public float SmokeAndLightningIntensity { get; private set; }
+        public bool IsSelectingLandingZone => CurrentStage == MothershipConquestStage.HoveringSelectingTile;
+
+        private sealed class CollectorLegRig
+        {
+            public Transform Hip;
+            public Transform Knee;
+            public Quaternion HipRestRot;
+            public Quaternion KneeRestRot;
+            public float SideSign;   // -1 = Left, +1 = Right
+            public float PhaseOffset; // 0 for FL/RR, PI for FR/RL
+        }
+
+        private sealed class ActiveGravityCollector
+        {
+            public string ResourceTag;
+            public GameObject RootObj;
+            public Transform ChassisRoot;
+            public Vector3 ChassisRestLocalPos;
+            public Quaternion ChassisRestLocalRot;
+            public readonly List<CollectorLegRig> Legs = new List<CollectorLegRig>(4);
+            public Transform MagneticSphere;
+            public LineRenderer GravityBeam;
+            public Vector3 SourceWorldPos;
+            public Vector3 SourceCenterWorldPos;
+            public float PhaseTimeOffset;
+            public Color SphereGlowColor;
+            public Vector3 LastWorldPos;
+            public float WalkCycleRadians;
+        }
+
+        private Transform _controllerRoot;
+        private float _stageTimer;
+        private float _collectorClock;
+        private bool _hasInitializedWorldProps;
+
+        private GameObject _dropletFlightInstance;
+        private Transform _dropletGravityRing;
+        private GameObject _landingTargetBeacon;
+        private GameObject _landedHQInstance;
+        private GameObject _boundGridBaseHub;
+        private Vector3 _centralHqWorldPos;
+        private Vector3 _mineWorldPos;
+        private bool _hasMineWorldPos;
+
+        private ParticleSystem _coloredSmokeVfx;
+        private Light _lightningFlashLight;
+        private readonly List<LineRenderer> _lightningBolts = new List<LineRenderer>();
+        private readonly List<GameObject> _spawnedResourceSources = new List<GameObject>();
+        private readonly List<ActiveGravityCollector> _collectors = new List<ActiveGravityCollector>();
+        private readonly List<Renderer> _hqRenderers = new List<Renderer>();
+        private readonly List<Renderer> _dropletRenderers = new List<Renderer>();
+        private MaterialPropertyBlock _mpb;
+
+        private static Texture2D _softSmokeTexture;
+
+        public void EnsureRoot(Transform parent)
+        {
+            if (_controllerRoot != null) return;
+            var go = new GameObject("MothershipAndCollectorsRoot");
+            _controllerRoot = go.transform;
+            _controllerRoot.SetParent(parent, false);
+            _mpb = new MaterialPropertyBlock();
+        }
+
+        public void SetVisible(bool visible)
+        {
+            if (_controllerRoot != null)
+                _controllerRoot.gameObject.SetActive(visible);
+        }
+
+        public void BindBaseHubInstance(GameObject hqGo, Vector3 hqWorldPos)
+        {
+            _boundGridBaseHub = hqGo;
+            _centralHqWorldPos = hqWorldPos;
+            if (CurrentStage == MothershipConquestStage.LandedHeadquartersActive)
+            {
+                TargetLandingWorldPos = hqWorldPos;
+            }
+            else if (_boundGridBaseHub != null)
+            {
+                // Durante a animação de conquista/pouso, ocultamos o HQ estático até o pouso concluir
+                _boundGridBaseHub.SetActive(false);
+            }
+        }
+
+        public void BindMinePosition(Vector3 mineWorldPos)
+        {
+            _mineWorldPos = mineWorldPos;
+            _hasMineWorldPos = true;
+            if (_collectors.Count > 0)
+            {
+                _collectors[0].SourceWorldPos = mineWorldPos + new Vector3(1.2f, 0f, -1.35f);
+                _collectors[0].SourceCenterWorldPos = mineWorldPos;
+            }
+        }
+
+        /// <summary>
+        /// Inicia o modo "Conquistar Planeta": a Nave-Mãe aparece em sua Forma de Voo (Gota d'Água Robótica Orgânica)
+        /// pairando no ar e seguindo a seleção de pouso do jogador!
+        /// </summary>
+        public void BeginPlanetaryConquestHover(Vector3 initialHoverPos)
+        {
+            EnsureConquestObjectsSpawned();
+            CurrentStage = MothershipConquestStage.HoveringSelectingTile;
+            TargetLandingWorldPos = initialHoverPos;
+            _stageTimer = 0f;
+            FlightModelAlpha = 1.0f;
+            LandedHQAlpha = 0.0f;
+            SmokeAndLightningIntensity = 0.0f;
+
+            if (_boundGridBaseHub != null) _boundGridBaseHub.SetActive(false);
+            if (_landedHQInstance != null) _landedHQInstance.SetActive(false);
+            if (_dropletFlightInstance != null)
+            {
+                _dropletFlightInstance.SetActive(true);
+                _dropletFlightInstance.transform.position = initialHoverPos + new Vector3(0f, 3.8f, 0f);
+            }
+            if (_landingTargetBeacon != null)
+            {
+                _landingTargetBeacon.SetActive(true);
+                _landingTargetBeacon.transform.position = initialHoverPos + new Vector3(0f, 0.08f, 0f);
+            }
+        }
+
+        public void UpdateHoverTargetTile(Vector3 hoveredWorldPos)
+        {
+            if (CurrentStage == MothershipConquestStage.HoveringSelectingTile)
+            {
+                TargetLandingWorldPos = hoveredWorldPos;
+                if (_landingTargetBeacon != null)
+                    _landingTargetBeacon.transform.position = hoveredWorldPos + new Vector3(0f, 0.08f, 0f);
+            }
+        }
+
+        /// <summary>
+        /// Chamado quando o jogador seleciona/clica onde a Nave-Mãe vai pousar!
+        /// </summary>
+        public void ConfirmLandingAtSelectedLocation(Vector3 landingWorldPos)
+        {
+            EnsureConquestObjectsSpawned();
+            TargetLandingWorldPos = landingWorldPos;
+            CurrentStage = MothershipConquestStage.DescendingTouchdown;
+            _stageTimer = 0f;
+            if (_landingTargetBeacon != null) _landingTargetBeacon.SetActive(false);
+        }
+
+        public void UpdateLive(GameSession session, PlanetSurfaceRenderer surfaceRenderer, float dt)
+        {
+            if (session == null || surfaceRenderer == null || _controllerRoot == null) return;
+            bool isExplore = session.CurrentMode == GameModeState.FarmAndExplore;
+            SetVisible(isExplore);
+            if (!isExplore) return;
+
+            EnsureResourceSourcesAndCollectorsSpawned(session, surfaceRenderer);
+            StepConquest(dt);
+            StepGravityCollectors(session, surfaceRenderer, dt);
+        }
+
+        private void EnsureResourceSourcesAndCollectorsSpawned(GameSession session, PlanetSurfaceRenderer renderer)
+        {
+            if (_hasInitializedWorldProps) return;
+            _hasInitializedWorldProps = true;
+
+            var grid = session.ActiveGrid;
+            if (_centralHqWorldPos == Vector3.zero)
+            {
+                float hqY = renderer.GetWorldSurfaceY(grid, 9, -2);
+                _centralHqWorldPos = PlanetSurfaceRenderer.TileToWorldPos(9.5f, -1.5f, hqY);
+                TargetLandingWorldPos = _centralHqWorldPos;
+            }
+            if (!_hasMineWorldPos)
+            {
+                float mineY = renderer.GetWorldSurfaceY(grid, -12, 10);
+                _mineWorldPos = PlanetSurfaceRenderer.TileToWorldPos(-11.5f, 10.5f, mineY);
+                _hasMineWorldPos = true;
+            }
+
+            // 1. Instancia as 2 novas Fontes de Recursos Naturais 3D do planeta (Metais & Bio-Orgânico)
+            float metalsY = renderer.GetWorldSurfaceY(grid, -5, 5);
+            Vector3 metalsPos = PlanetSurfaceRenderer.TileToWorldPos(-5f, 5f, metalsY);
+            SpawnResourceSourceProp("ResourceSource_Metals", "Models/Props/resource_source_metals", metalsPos, "resource_source_metals");
+
+            float organicsY = renderer.GetWorldSurfaceY(grid, 5, -8);
+            Vector3 organicsPos = PlanetSurfaceRenderer.TileToWorldPos(5f, -8f, organicsY);
+            SpawnResourceSourceProp("ResourceSource_Organics", "Models/Props/resource_source_organics", organicsPos, "resource_source_organics");
+
+            // 2. Instancia 1 Coletor Aracnídeo Gravitacional Mk2 DEDICADO para cada fonte de recurso:
+            //    - Coletor 1: Mina Planetária (Cristais Ciano) -> Quartel General Central
+            //    - Coletor 2: Veio de Metais/Titânio (Ouro Solar) -> Quartel General Central
+            //    - Coletor 3: Nascente Bio-Orgânica (Esmeralda/Ciano) -> Quartel General Central
+            SpawnGravityCollector("GravityCollector_MineCrystals", _mineWorldPos + new Vector3(1.2f, 0f, -1.35f), _mineWorldPos, 0.0f, new Color(0.10f, 0.92f, 1.00f));
+            SpawnGravityCollector("GravityCollector_Metals", metalsPos + new Vector3(0.85f, 0f, -0.75f), metalsPos, 3.0f, new Color(1.00f, 0.80f, 0.22f));
+            SpawnGravityCollector("GravityCollector_Organics", organicsPos + new Vector3(0.75f, 0f, 0.75f), organicsPos, 6.0f, new Color(0.18f, 1.00f, 0.62f));
+        }
+
+        private void SpawnResourceSourceProp(string objName, string resourcePath, Vector3 worldPos, string buildingId)
+        {
+            var prefab = Resources.Load<GameObject>(resourcePath);
+            if (prefab == null) return;
+
+            var inst = Instantiate(prefab, worldPos, Quaternion.identity, _controllerRoot);
+            inst.name = "Blender_" + objName;
+            inst.transform.localScale = Vector3.one * 1.38f;
+            AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, buildingId);
+
+            var motion = inst.GetComponent<BaseBuildingMotionAndPileController>() ?? inst.AddComponent<BaseBuildingMotionAndPileController>();
+            motion.BuildingId = buildingId;
+            motion.BindSubMeshes();
+            _spawnedResourceSources.Add(inst);
+        }
+
+        private void SpawnGravityCollector(string collectorName, Vector3 sourcePos, Vector3 sourceCenterPos, float phaseOffsetSeconds, Color sphereColor)
+        {
+            var prefab = Resources.Load<GameObject>("Models/Props/collector_concept_01_spider_rover");
+            GameObject inst;
+            if (prefab != null)
+            {
+                inst = Instantiate(prefab, _centralHqWorldPos, Quaternion.identity, _controllerRoot);
+                inst.name = "Blender_" + collectorName;
+                inst.transform.localScale = Vector3.one * 1.12f;
+                AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, collectorName);
+            }
+            else
+            {
+                inst = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                inst.name = collectorName;
+                inst.transform.SetParent(_controllerRoot, false);
+                inst.transform.localScale = Vector3.one * 0.6f;
+            }
+
+            Transform chassisRoot = FindChildContains(inst.transform, "Collector_ChassisRoot");
+            Transform sphere = FindChildContains(inst.transform, "Collector_DynamicMagneticSphere");
+            if (sphere == null)
+            {
+                var sGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                sGo.name = "Collector_DynamicMagneticSphere";
+                SafeDestroy(sGo.GetComponent<Collider>());
+                sGo.transform.SetParent(chassisRoot != null ? chassisRoot : inst.transform, false);
+                sGo.transform.localPosition = new Vector3(0f, 0.52f, 0.65f);
+                sGo.transform.localScale = Vector3.one * 0.42f;
+                sphere = sGo.transform;
+            }
+
+            // Adiciona Feixe Gravitacional (LineRenderer) em WorldSpace segurando a Esfera Magnética!
+            var beamGo = new GameObject("GravityEmitterBeam");
+            beamGo.transform.SetParent(inst.transform, false);
+            var lr = beamGo.AddComponent<LineRenderer>();
+            lr.positionCount = 2;
+            lr.startWidth = 0.04f;
+            lr.endWidth = 0.14f;
+            lr.useWorldSpace = true;
+            var shader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            lr.material = new Material(shader);
+            lr.startColor = sphereColor;
+            lr.endColor = new Color(sphereColor.r, sphereColor.g, sphereColor.b, 0.25f);
+            lr.enabled = false;
+
+            var collector = new ActiveGravityCollector
+            {
+                ResourceTag = collectorName,
+                RootObj = inst,
+                ChassisRoot = chassisRoot,
+                ChassisRestLocalPos = chassisRoot != null ? chassisRoot.localPosition : Vector3.zero,
+                ChassisRestLocalRot = chassisRoot != null ? chassisRoot.localRotation : Quaternion.identity,
+                MagneticSphere = sphere,
+                GravityBeam = lr,
+                SourceWorldPos = sourcePos,
+                SourceCenterWorldPos = sourceCenterPos,
+                PhaseTimeOffset = phaseOffsetSeconds,
+                SphereGlowColor = sphereColor,
+                LastWorldPos = _centralHqWorldPos,
+                WalkCycleRadians = phaseOffsetSeconds * 2.1f
+            };
+
+            // Vincula as 4 patas articuladas (Ombro + Joelho) em padrão diagonal aracnídeo (FL+RR vs FR+RL)
+            TryBindLegRig(inst.transform, collector.Legs, "FL", -1f, 0f);
+            TryBindLegRig(inst.transform, collector.Legs, "FR",  1f, Mathf.PI);
+            TryBindLegRig(inst.transform, collector.Legs, "RL", -1f, Mathf.PI);
+            TryBindLegRig(inst.transform, collector.Legs, "RR",  1f, 0f);
+
+            _collectors.Add(collector);
+        }
+
+        private static void TryBindLegRig(Transform root, List<CollectorLegRig> targetList, string legId, float sideSign, float phaseOffset)
+        {
+            Transform hip = FindChildContains(root, $"Collector_Leg_{legId}_Hip");
+            Transform knee = FindChildContains(root, $"Collector_Leg_{legId}_Knee");
+            if (hip == null) return;
+
+            targetList.Add(new CollectorLegRig
+            {
+                Hip = hip,
+                Knee = knee,
+                HipRestRot = hip.localRotation,
+                KneeRestRot = knee != null ? knee.localRotation : Quaternion.identity,
+                SideSign = sideSign,
+                PhaseOffset = phaseOffset
+            });
+        }
+
+        private void EnsureConquestObjectsSpawned()
+        {
+            if (_controllerRoot == null) EnsureRoot(transform);
+
+            if (_dropletFlightInstance == null)
+            {
+                var dropletPrefab = Resources.Load<GameObject>("Models/Buildings/mothership_droplet_flight");
+                if (dropletPrefab != null)
+                {
+                    _dropletFlightInstance = Instantiate(dropletPrefab, TargetLandingWorldPos, Quaternion.identity, _controllerRoot);
+                    _dropletFlightInstance.name = "Blender_MothershipDropletFlight";
+                    _dropletFlightInstance.transform.localScale = Vector3.one * 1.85f;
+                    AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(_dropletFlightInstance, "mothership_droplet_flight");
+                    _dropletGravityRing = FindChildContains(_dropletFlightInstance.transform, "Mothership_DynamicGravityRing");
+                    _dropletRenderers.Clear();
+                    _dropletRenderers.AddRange(_dropletFlightInstance.GetComponentsInChildren<Renderer>(true));
+                    _dropletFlightInstance.SetActive(false);
+                }
+            }
+
+            if (_landedHQInstance == null)
+            {
+                var hqPrefab = Resources.Load<GameObject>("Models/Buildings/mothership_hq_landed")
+                            ?? Resources.Load<GameObject>("Models/Buildings/base_hub");
+                if (hqPrefab != null)
+                {
+                    _landedHQInstance = Instantiate(hqPrefab, TargetLandingWorldPos, Quaternion.identity, _controllerRoot);
+                    _landedHQInstance.name = "Blender_MothershipLandedHQ";
+                    _landedHQInstance.transform.localScale = Vector3.one * 1.72f;
+                    AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(_landedHQInstance, "base_hub");
+                    _hqRenderers.Clear();
+                    _hqRenderers.AddRange(_landedHQInstance.GetComponentsInChildren<Renderer>(true));
+                    _landedHQInstance.SetActive(false);
+                }
+            }
+
+            if (_landingTargetBeacon == null)
+            {
+                _landingTargetBeacon = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                _landingTargetBeacon.name = "MothershipLandingRingBeacon";
+                SafeDestroy(_landingTargetBeacon.GetComponent<Collider>());
+                _landingTargetBeacon.transform.SetParent(_controllerRoot, false);
+                _landingTargetBeacon.transform.localScale = new Vector3(3.4f, 0.03f, 3.4f);
+                var mr = _landingTargetBeacon.GetComponent<MeshRenderer>();
+                var shader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+                var mat = new Material(shader);
+                mat.color = new Color(0.10f, 0.92f, 1.0f, 0.42f);
+                mr.sharedMaterial = mat;
+                _landingTargetBeacon.SetActive(false);
+            }
+
+            if (_coloredSmokeVfx == null)
+            {
+                CreateColoredSmokeAndLightningRig();
+            }
+        }
+
+        private void CreateColoredSmokeAndLightningRig()
+        {
+            var vfxGo = new GameObject("MothershipConquestSmokeVFX");
+            vfxGo.transform.SetParent(_controllerRoot, false);
+            _coloredSmokeVfx = vfxGo.AddComponent<ParticleSystem>();
+
+            var main = _coloredSmokeVfx.main;
+            main.loop = true;
+            main.playOnAwake = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.1f, 2.2f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.4f, 3.8f);
+            main.startSize = new ParticleSystem.MinMaxCurve(1.4f, 3.2f);
+            main.maxParticles = 180;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.12f, 0.92f, 1.00f, 0.65f),
+                new Color(0.85f, 0.35f, 1.00f, 0.60f));
+
+            var emission = _coloredSmokeVfx.emission;
+            emission.rateOverTime = 0f;
+
+            var shape = _coloredSmokeVfx.shape;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = 2.1f;
+
+            var colOverLife = _coloredSmokeVfx.colorOverLifetime;
+            colOverLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(0.10f, 0.95f, 1.00f), 0.0f),
+                    new GradientColorKey(new Color(0.78f, 0.28f, 1.00f), 0.45f),
+                    new GradientColorKey(new Color(1.00f, 0.80f, 0.25f), 1.0f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.0f, 0.0f),
+                    new GradientAlphaKey(0.75f, 0.20f),
+                    new GradientAlphaKey(0.0f, 1.0f)
+                });
+            colOverLife.color = new ParticleSystem.MinMaxGradient(grad);
+
+            var psr = vfxGo.GetComponent<ParticleSystemRenderer>();
+            var pShader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            var pMat = new Material(pShader);
+            pMat.mainTexture = GetOrCreateSoftSmokeTexture();
+            psr.material = pMat;
+
+            var lightGo = new GameObject("MothershipLightningFlash");
+            lightGo.transform.SetParent(vfxGo.transform, false);
+            lightGo.transform.localPosition = new Vector3(0f, 2.2f, 0f);
+            _lightningFlashLight = lightGo.AddComponent<Light>();
+            _lightningFlashLight.type = LightType.Point;
+            _lightningFlashLight.range = 14f;
+            _lightningFlashLight.intensity = 0f;
+            _lightningFlashLight.enabled = false;
+
+            // 6 Raios Elétricos Coloridos (LineRenderers) que rasgam a fumaça durante a transformação!
+            _lightningBolts.Clear();
+            Color[] boltColors =
+            {
+                new Color(0.15f, 0.96f, 1.00f, 0.95f),
+                new Color(1.00f, 0.84f, 0.28f, 0.95f),
+                new Color(0.86f, 0.35f, 1.00f, 0.95f),
+                new Color(0.15f, 0.96f, 1.00f, 0.95f),
+                new Color(1.00f, 0.84f, 0.28f, 0.95f),
+                new Color(0.95f, 0.98f, 1.00f, 0.95f)
+            };
+            for (int i = 0; i < 6; i++)
+            {
+                var bGo = new GameObject($"ConquestLightningBolt_{i}");
+                bGo.transform.SetParent(vfxGo.transform, false);
+                var lr = bGo.AddComponent<LineRenderer>();
+                lr.positionCount = 7;
+                lr.startWidth = 0.14f;
+                lr.endWidth = 0.03f;
+                lr.useWorldSpace = true;
+                var bMat = new Material(pShader);
+                bMat.color = boltColors[i];
+                lr.material = bMat;
+                lr.startColor = Color.white;
+                lr.endColor = boltColors[i];
+                lr.enabled = false;
+                _lightningBolts.Add(lr);
+            }
+        }
+
+        private static Texture2D GetOrCreateSoftSmokeTexture()
+        {
+            if (_softSmokeTexture != null) return _softSmokeTexture;
+            const int sz = 64;
+            _softSmokeTexture = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    float nx = (x / (float)(sz - 1)) * 2f - 1f;
+                    float ny = (y / (float)(sz - 1)) * 2f - 1f;
+                    float d = Mathf.Sqrt(nx * nx + ny * ny);
+                    float a = Mathf.Clamp01(1f - d);
+                    a = a * a * (3f - 2f * a);
+                    _softSmokeTexture.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            _softSmokeTexture.Apply();
+            return _softSmokeTexture;
+        }
+
+        /// <summary>
+        /// Avalia matematicamente a transição de pouso, fumaça colorida com raios e fade-in suave
+        /// do Quartel General saindo da fumaça (100% testável em EditMode!).
+        /// </summary>
+        public static void EvaluateConquestTransition(
+            MothershipConquestStage stage,
+            float stageElapsed,
+            out MothershipConquestStage nextStage,
+            out float currentAltitudeOffset,
+            out float flightAlpha,
+            out float hqFadeInAlpha,
+            out float smokeAndLightningPower)
+        {
+            nextStage = stage;
+            if (stage == MothershipConquestStage.HoveringSelectingTile)
+            {
+                currentAltitudeOffset = 3.8f + Mathf.Sin(stageElapsed * 2.2f) * 0.35f;
+                flightAlpha = 1.0f;
+                hqFadeInAlpha = 0.0f;
+                smokeAndLightningPower = 0.0f;
+                return;
+            }
+
+            if (stage == MothershipConquestStage.DescendingTouchdown)
+            {
+                float u = Mathf.Clamp01(stageElapsed / DescentDuration);
+                currentAltitudeOffset = Mathf.Lerp(3.8f, 0.0f, Mathf.SmoothStep(0f, 1f, u));
+                flightAlpha = 1.0f;
+                hqFadeInAlpha = 0.0f;
+                smokeAndLightningPower = u * 0.45f;
+                if (stageElapsed >= DescentDuration)
+                    nextStage = MothershipConquestStage.SmokeLightningMetamorphosis;
+                return;
+            }
+
+            if (stage == MothershipConquestStage.SmokeLightningMetamorphosis)
+            {
+                currentAltitudeOffset = 0.0f;
+                float u = Mathf.Clamp01(stageElapsed / MetamorphosisFadeDuration);
+                flightAlpha = Mathf.Clamp01(1.0f - (u / 0.55f));
+                hqFadeInAlpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((u - 0.15f) / 0.85f));
+                smokeAndLightningPower = Mathf.Sin(u * Mathf.PI);
+                if (stageElapsed >= MetamorphosisFadeDuration)
+                    nextStage = MothershipConquestStage.LandedHeadquartersActive;
+                return;
+            }
+
+            currentAltitudeOffset = 0.0f;
+            flightAlpha = 0.0f;
+            hqFadeInAlpha = 1.0f;
+            smokeAndLightningPower = 0.0f;
+        }
+
+        /// <summary>
+        /// Calcula a posição mundial, rotação, estado da Esfera Magnética Antigravidade e entregas
+        /// de um Coletor que viaja entre o Quartel General Central (`hqPos`) e a Fonte de Recurso (`sourcePos`).
+        /// </summary>
+        public static void EvaluateGravityCollectorRoute(
+            Vector3 hqPos,
+            Vector3 sourcePos,
+            float elapsedSeconds,
+            out GravityCollectorPhase phase,
+            out Vector3 collectorWorldPos,
+            out bool isMagneticSphereActive,
+            out float magneticSphereScale,
+            out int completedResourceDeliveries)
+        {
+            if (elapsedSeconds < 0f) elapsedSeconds = 0f;
+            completedResourceDeliveries = Mathf.FloorToInt(elapsedSeconds / CollectorFullTripDuration);
+            float t = (elapsedSeconds % CollectorFullTripDuration) / CollectorFullTripDuration;
+
+            if (t < 0.30f)
+            {
+                phase = GravityCollectorPhase.TravelToSourceEmpty;
+                float u = Mathf.SmoothStep(0f, 1f, t / 0.30f);
+                collectorWorldPos = Vector3.Lerp(hqPos, sourcePos, u);
+                isMagneticSphereActive = false;
+                magneticSphereScale = 0.0f;
+            }
+            else if (t < 0.50f)
+            {
+                phase = GravityCollectorPhase.ExtractingWithGravityBeam;
+                collectorWorldPos = sourcePos;
+                isMagneticSphereActive = true;
+                float u = Mathf.Clamp01((t - 0.30f) / 0.20f);
+                magneticSphereScale = Mathf.SmoothStep(0.15f, 1.0f, u);
+            }
+            else if (t < 0.85f)
+            {
+                phase = GravityCollectorPhase.ReturnToHeadquartersWithSphere;
+                float u = Mathf.SmoothStep(0f, 1f, (t - 0.50f) / 0.35f);
+                collectorWorldPos = Vector3.Lerp(sourcePos, hqPos, u);
+                isMagneticSphereActive = true;
+                magneticSphereScale = 1.0f + Mathf.Sin(elapsedSeconds * 6.0f) * 0.06f;
+            }
+            else
+            {
+                phase = GravityCollectorPhase.DeliverSphereToHQ;
+                collectorWorldPos = hqPos;
+                float u = Mathf.Clamp01((t - 0.85f) / 0.15f);
+                isMagneticSphereActive = (u < 0.85f);
+                magneticSphereScale = Mathf.Lerp(1.0f, 0.0f, u);
+            }
+        }
+
+        public void StepConquest(float dt)
+        {
+            if (dt <= 0f) return;
+            _stageTimer += dt;
+
+            EvaluateConquestTransition(
+                CurrentStage,
+                _stageTimer,
+                out var nextStage,
+                out float altOff,
+                out float fAlpha,
+                out float hqAlpha,
+                out float fxPower);
+
+            FlightModelAlpha = fAlpha;
+            LandedHQAlpha = hqAlpha;
+            SmokeAndLightningIntensity = fxPower;
+
+            if (nextStage != CurrentStage)
+            {
+                CurrentStage = nextStage;
+                _stageTimer = 0f;
+                if (CurrentStage == MothershipConquestStage.LandedHeadquartersActive)
+                {
+                    // Atualiza o centro do Quartel General para onde a Nave-Mãe acabou de pousar!
+                    _centralHqWorldPos = TargetLandingWorldPos;
+                }
+            }
+
+            if (_dropletFlightInstance != null)
+            {
+                bool showDroplet = FlightModelAlpha > 0.01f;
+                _dropletFlightInstance.SetActive(showDroplet);
+                if (showDroplet)
+                {
+                    _dropletFlightInstance.transform.position = TargetLandingWorldPos + new Vector3(0f, altOff, 0f);
+                    _dropletFlightInstance.transform.localScale = Vector3.one * Mathf.Lerp(0.95f, 1.85f, FlightModelAlpha);
+                    _dropletFlightInstance.transform.Rotate(0f, 22f * dt, 0f, Space.Self);
+                    if (_dropletGravityRing != null)
+                        _dropletGravityRing.Rotate(0f, 95f * dt, 0f, Space.Self);
+                }
+            }
+
+            if (_landingTargetBeacon != null && _landingTargetBeacon.activeSelf)
+            {
+                float pulse = 3.2f + Mathf.Sin(_stageTimer * 5.0f) * 0.35f;
+                _landingTargetBeacon.transform.localScale = new Vector3(pulse, 0.03f, pulse);
+            }
+
+            if (_landedHQInstance != null)
+            {
+                bool showConquestHq = CurrentStage == MothershipConquestStage.SmokeLightningMetamorphosis
+                                   || (CurrentStage == MothershipConquestStage.LandedHeadquartersActive && _boundGridBaseHub != null && !_boundGridBaseHub.activeSelf);
+                _landedHQInstance.SetActive(showConquestHq && LandedHQAlpha > 0.01f);
+                if (_landedHQInstance.activeSelf)
+                {
+                    _landedHQInstance.transform.position = TargetLandingWorldPos + new Vector3(0f, Mathf.Lerp(-0.35f, 0f, LandedHQAlpha), 0f);
+                    _landedHQInstance.transform.localScale = Vector3.one * Mathf.Lerp(1.15f, 1.72f, LandedHQAlpha);
+                    ApplyFadeEmissionBoost(_hqRenderers, LandedHQAlpha);
+                }
+            }
+
+            if (_coloredSmokeVfx != null)
+            {
+                _coloredSmokeVfx.transform.position = TargetLandingWorldPos + new Vector3(0f, 0.35f, 0f);
+                var em = _coloredSmokeVfx.emission;
+                em.rateOverTime = SmokeAndLightningIntensity > 0.05f ? (SmokeAndLightningIntensity * 95f) : 0f;
+                if (SmokeAndLightningIntensity > 0.05f && !_coloredSmokeVfx.isPlaying)
+                    _coloredSmokeVfx.Play();
+            }
+
+            if (_lightningFlashLight != null)
+            {
+                bool activeFx = SmokeAndLightningIntensity > 0.05f;
+                _lightningFlashLight.enabled = activeFx;
+                if (activeFx)
+                {
+                    float flicker = 0.75f + Mathf.PerlinNoise(_stageTimer * 18f, 0f) * 0.65f;
+                    _lightningFlashLight.intensity = SmokeAndLightningIntensity * 7.5f * flicker;
+                    _lightningFlashLight.color = Color.Lerp(new Color(0.1f, 0.92f, 1.0f), new Color(0.95f, 0.72f, 0.25f), Mathf.PingPong(_stageTimer * 4f, 1f));
+                }
+            }
+
+            // Atualiza os 6 raios de plasma saindo da fumaça
+            for (int i = 0; i < _lightningBolts.Count; i++)
+            {
+                var lr = _lightningBolts[i];
+                bool showBolt = SmokeAndLightningIntensity > 0.12f && (Mathf.PerlinNoise(_stageTimer * 24f, i * 3.7f) > 0.32f);
+                lr.enabled = showBolt;
+                if (!showBolt) continue;
+
+                float ang = (i / (float)_lightningBolts.Count) * Mathf.PI * 2f + _stageTimer * 1.4f;
+                Vector3 start = TargetLandingWorldPos + new Vector3(0f, 0.6f, 0f);
+                Vector3 end = TargetLandingWorldPos + new Vector3(Mathf.Cos(ang) * 2.8f, 3.6f, Mathf.Sin(ang) * 2.8f);
+                for (int p = 0; p < lr.positionCount; p++)
+                {
+                    float u = p / (float)(lr.positionCount - 1);
+                    Vector3 pt = Vector3.Lerp(start, end, u);
+                    if (p > 0 && p < lr.positionCount - 1)
+                    {
+                        pt.x += (Mathf.PerlinNoise(_stageTimer * 35f + p, i) - 0.5f) * 0.85f;
+                        pt.z += (Mathf.PerlinNoise(i, _stageTimer * 35f + p) - 0.5f) * 0.85f;
+                    }
+                    lr.SetPosition(p, pt);
+                }
+            }
+        }
+
+        private void ApplyFadeEmissionBoost(List<Renderer> renderers, float alpha)
+        {
+            if (_mpb == null) _mpb = new MaterialPropertyBlock();
+            float glow = (1f - alpha) * 1.8f;
+            Color emCol = new Color(0.12f * glow, 0.90f * glow, 1.00f * glow);
+            for (int i = 0; i < renderers.Count; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                r.GetPropertyBlock(_mpb);
+                _mpb.SetColor("_EmissionColor", emCol);
+                r.SetPropertyBlock(_mpb);
+            }
+        }
+
+        private void StepGravityCollectors(GameSession session, PlanetSurfaceRenderer surfaceRenderer, float dt)
+        {
+            if (dt <= 0f || _collectors.Count == 0) return;
+            _collectorClock += dt;
+
+            var grid = session != null ? session.ActiveGrid : null;
+
+            for (int i = 0; i < _collectors.Count; i++)
+            {
+                var c = _collectors[i];
+                if (c.RootObj == null) continue;
+
+                Vector3 hqDeliveryPos = _centralHqWorldPos + new Vector3(Mathf.Cos(i * 2.1f) * 1.65f, 0f, Mathf.Sin(i * 2.1f) * 1.65f);
+                EvaluateGravityCollectorRoute(
+                    hqDeliveryPos,
+                    c.SourceWorldPos,
+                    _collectorClock + c.PhaseTimeOffset,
+                    out var phase,
+                    out var pos,
+                    out bool sphereActive,
+                    out float sphereScale,
+                    out _);
+
+                // Ancora firmemente no solo real do planeta (NUNCA flutua sobre o terreno!)
+                if (surfaceRenderer != null && grid != null)
+                {
+                    int tx = Mathf.RoundToInt(pos.x / PlanetSurfaceRenderer.TileScale);
+                    int tz = Mathf.RoundToInt(pos.z / PlanetSurfaceRenderer.TileScale);
+                    pos.y = surfaceRenderer.GetWorldSurfaceY(grid, tx, tz);
+                }
+                c.RootObj.transform.position = pos;
+
+                // Calcula velocidade real no plano XZ para cadência natural das patas
+                Vector3 delta = pos - c.LastWorldPos;
+                delta.y = 0f;
+                float planarDist = delta.magnitude;
+                float planarSpeed = planarDist / Mathf.Max(0.0001f, dt);
+                bool isMoving = (phase == GravityCollectorPhase.TravelToSourceEmpty || phase == GravityCollectorPhase.ReturnToHeadquartersWithSphere)
+                             && planarSpeed > 0.08f;
+
+                // Mira Ativa ("Visar"):
+                // - Andando: aponta na direção do passo
+                // - Extraindo: visa diretamente o centro da fonte de recurso
+                // - Entregando: visa diretamente o Quartel General Central
+                Vector3 aimDir = Vector3.zero;
+                if (isMoving)
+                {
+                    aimDir = delta;
+                }
+                else if (phase == GravityCollectorPhase.ExtractingWithGravityBeam)
+                {
+                    aimDir = c.SourceCenterWorldPos - pos;
+                }
+                else if (phase == GravityCollectorPhase.DeliverSphereToHQ)
+                {
+                    aimDir = _centralHqWorldPos - pos;
+                }
+                aimDir.y = 0f;
+
+                if (aimDir.sqrMagnitude > 0.0001f)
+                {
+                    Quaternion targetRot = Quaternion.LookRotation(aimDir.normalized, Vector3.up);
+                    c.RootObj.transform.rotation = Quaternion.Slerp(c.RootObj.transform.rotation, targetRot, Mathf.Clamp01(dt * 9.5f));
+                }
+                c.LastWorldPos = pos;
+
+                // Avança o ciclo de caminhada aracnídea proporcional à velocidade real no chão
+                if (isMoving)
+                {
+                    c.WalkCycleRadians += Mathf.Clamp(planarSpeed, 0.8f, 6.0f) * dt * 4.4f;
+                }
+
+                // Suspensão sutil do chassi (sem tirar os pés de apoio do chão) + leve agachamento ao extrair
+                if (c.ChassisRoot != null)
+                {
+                    float targetSuspensionY = isMoving
+                        ? -Mathf.Abs(Mathf.Sin(c.WalkCycleRadians)) * 0.025f
+                        : (phase == GravityCollectorPhase.ExtractingWithGravityBeam ? -0.045f : 0f);
+                    float targetPitchDeg = isMoving
+                        ? 3.5f
+                        : (phase == GravityCollectorPhase.ExtractingWithGravityBeam ? 5.0f : 0f);
+                    float targetRollDeg = isMoving
+                        ? Mathf.Sin(c.WalkCycleRadians) * 2.2f
+                        : 0f;
+
+                    Vector3 targetLocalPos = c.ChassisRestLocalPos + new Vector3(0f, targetSuspensionY, 0f);
+                    Quaternion targetLocalRot = c.ChassisRestLocalRot * Quaternion.Euler(targetPitchDeg, 0f, targetRollDeg);
+                    c.ChassisRoot.localPosition = Vector3.Lerp(c.ChassisRoot.localPosition, targetLocalPos, Mathf.Clamp01(dt * 12f));
+                    c.ChassisRoot.localRotation = Quaternion.Slerp(c.ChassisRoot.localRotation, targetLocalRot, Mathf.Clamp01(dt * 12f));
+                }
+
+                // Animação articulada das 4 patas (Gait diagonal: FL+RR em oposição a FR+RL)
+                for (int l = 0; l < c.Legs.Count; l++)
+                {
+                    var leg = c.Legs[l];
+                    if (leg.Hip == null) continue;
+
+                    if (isMoving)
+                    {
+                        float legPhase = c.WalkCycleRadians + leg.PhaseOffset;
+                        float swing = Mathf.Max(0f, Mathf.Sin(legPhase)); // >0 somente quando a pata levanta para dar o passo
+                        float stride = Mathf.Cos(legPhase);               // avanço/recuo do ombro
+
+                        // Ombro gira para frente/trás (yaw) e levanta o fêmur no balanço (roll)
+                        float hipYawDeg = stride * 18f * leg.SideSign;
+                        float hipLiftDeg = swing * 16f * leg.SideSign;
+                        Quaternion hipTarget = leg.HipRestRot * Quaternion.Euler(0f, hipYawDeg, hipLiftDeg);
+                        leg.Hip.localRotation = Quaternion.Slerp(leg.Hip.localRotation, hipTarget, Mathf.Clamp01(dt * 18f));
+
+                        // Joelho recolhe a tíbia durante o balanço e estende firme na fase de apoio
+                        if (leg.Knee != null)
+                        {
+                            float kneeBendDeg = -swing * 22f * leg.SideSign;
+                            Quaternion kneeTarget = leg.KneeRestRot * Quaternion.Euler(0f, 0f, kneeBendDeg);
+                            leg.Knee.localRotation = Quaternion.Slerp(leg.Knee.localRotation, kneeTarget, Mathf.Clamp01(dt * 18f));
+                        }
+                    }
+                    else
+                    {
+                        // Parado (visando fonte ou entregando no QG): as 4 patas assentam firmes no chão
+                        leg.Hip.localRotation = Quaternion.Slerp(leg.Hip.localRotation, leg.HipRestRot, Mathf.Clamp01(dt * 10f));
+                        if (leg.Knee != null)
+                            leg.Knee.localRotation = Quaternion.Slerp(leg.Knee.localRotation, leg.KneeRestRot, Mathf.Clamp01(dt * 10f));
+                    }
+                }
+
+                if (c.MagneticSphere != null)
+                {
+                    c.MagneticSphere.gameObject.SetActive(sphereActive && sphereScale > 0.02f);
+                    if (c.MagneticSphere.gameObject.activeSelf)
+                    {
+                        c.MagneticSphere.localScale = Vector3.one * sphereScale;
+                        c.MagneticSphere.Rotate(42f * dt, 110f * dt, 28f * dt, Space.Self);
+                    }
+                }
+
+                if (c.GravityBeam != null)
+                {
+                    c.GravityBeam.enabled = sphereActive && sphereScale > 0.05f;
+                    if (c.GravityBeam.enabled && c.MagneticSphere != null)
+                    {
+                        Transform emitterOrigin = c.ChassisRoot != null ? c.ChassisRoot : c.RootObj.transform;
+                        Vector3 beamStart = emitterOrigin.TransformPoint(new Vector3(0f, -0.02f, 0.72f));
+                        c.GravityBeam.SetPosition(0, beamStart);
+                        c.GravityBeam.SetPosition(1, c.MagneticSphere.position);
+                    }
+                }
+            }
+        }
+
+        private static Transform FindChildContains(Transform root, string token)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return t;
+            }
+            return null;
+        }
+
+        private static void SafeDestroy(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Destroy(obj);
+            else DestroyImmediate(obj);
+        }
+    }
+}
