@@ -136,7 +136,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
         static SupremeDeityCatalog()
         {
             Register("sucateiro", "deity_00_sucateiro", "Soberano do Lixo Estelar");
-            Register("bio_alquimista", "deity_01_bio_alquimista", "Arconte da Gênese Viva");
+            Register("bio_alquimista", "deity_01_bio_alquimista", "Arquiteto da Gênese Viva");
             Register("luminar", "deity_02_luminar", "Serafim do Éter Puro");
             Register("terraformador", "deity_03_terraformador", "Titã do Núcleo Planetário");
             Register("vanguarda", "deity_04_vanguarda", "Bastião Imortal do Sol");

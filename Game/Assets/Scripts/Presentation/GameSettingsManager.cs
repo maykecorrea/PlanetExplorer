@@ -1,4 +1,5 @@
 using System;
+using PlanetDiscover.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -16,17 +17,6 @@ namespace PlanetDiscover.Presentation
     {
         Male = 0,
         Female = 1
-    }
-
-    public enum GameLanguage
-    {
-        EN = 0,
-        BR = 1,
-        PT = 2,
-        CH = 3,
-        FR = 4,
-        AL = 5,
-        AR = 6
     }
 
     /// <summary>
@@ -52,13 +42,39 @@ namespace PlanetDiscover.Presentation
         public static GraphicsResolutionTier ResolutionTier { get; private set; } = GraphicsResolutionTier.High;
         public static GameLanguage CurrentLanguage { get; private set; } = GameLanguage.BR;
         public static HeroProtagonistGender HeroGender { get; private set; } = HeroProtagonistGender.Male;
+        public static string ActiveCharacterProfileOverrideId { get; private set; } = string.Empty;
+
+        public static string GetActiveHeroProfileId()
+        {
+            EnsureLoaded();
+            if (!string.IsNullOrEmpty(ActiveCharacterProfileOverrideId))
+                return ActiveCharacterProfileOverrideId;
+            return HeroGender == HeroProtagonistGender.Female ? "hero_princess_anu" : "hero_prince_anu";
+        }
 
         public static string GetHeroModelResourcePath()
         {
             EnsureLoaded();
+            if (!string.IsNullOrEmpty(ActiveCharacterProfileOverrideId))
+            {
+                var profile = CharacterActionProfileCatalog.GetProfile(ActiveCharacterProfileOverrideId);
+                if (profile != null && !string.IsNullOrEmpty(profile.ModelResourcePath))
+                    return profile.ModelResourcePath;
+            }
             return HeroGender == HeroProtagonistGender.Female
                 ? "Models/Characters/Hero_Female_Base"
                 : "Models/Characters/Hero_Male_Base";
+        }
+
+        public static void SetActiveCharacterProfileOverride(string profileId)
+        {
+            EnsureLoaded();
+            ActiveCharacterProfileOverrideId = profileId ?? string.Empty;
+            if (ActiveCharacterProfileOverrideId == "hero_princess_anu")
+                HeroGender = HeroProtagonistGender.Female;
+            else if (ActiveCharacterProfileOverrideId == "hero_prince_anu")
+                HeroGender = HeroProtagonistGender.Male;
+            OnSettingsChanged?.Invoke();
         }
 
         public static event Action OnSettingsChanged;
@@ -215,142 +231,7 @@ namespace PlanetDiscover.Presentation
         public static string T(string key)
         {
             EnsureLoaded();
-            return CurrentLanguage switch
-            {
-                GameLanguage.EN => key switch
-                {
-                    "title" => "GAME SETTINGS",
-                    "sound" => "SOUND",
-                    "music" => "Music",
-                    "sfx" => "Effects",
-                    "graphics" => "GRAPHICS",
-                    "shadows" => "Shadows",
-                    "superhd" => "Super HD",
-                    "resolution" => "Resolution",
-                    "high" => "High",
-                    "medium" => "Medium",
-                    "low" => "Low",
-                    "languages" => "LANGUAGES",
-                    "save" => "Save Progress",
-                    "load" => "Load Progress",
-                    "close" => "Back to Game (ESC)",
-                    _ => key
-                },
-                GameLanguage.PT => key switch
-                {
-                    "title" => "DEFINIÇÕES DO JOGO",
-                    "sound" => "SOM",
-                    "music" => "Música",
-                    "sfx" => "Efeitos",
-                    "graphics" => "GRÁFICOS",
-                    "shadows" => "Sombras",
-                    "superhd" => "Super HD",
-                    "resolution" => "Resolução",
-                    "high" => "Alta",
-                    "medium" => "Média",
-                    "low" => "Baixa",
-                    "languages" => "IDIOMAS",
-                    "save" => "Guardar Progresso",
-                    "load" => "Carregar Progresso",
-                    "close" => "Voltar ao Jogo (ESC)",
-                    _ => key
-                },
-                GameLanguage.CH => key switch
-                {
-                    "title" => "游戏设置",
-                    "sound" => "声音",
-                    "music" => "音乐",
-                    "sfx" => "音效",
-                    "graphics" => "画面",
-                    "shadows" => "阴影",
-                    "superhd" => "超高清",
-                    "resolution" => "分辨率",
-                    "high" => "高",
-                    "medium" => "中",
-                    "low" => "低",
-                    "languages" => "语言",
-                    "save" => "保存进度",
-                    "load" => "读取进度",
-                    "close" => "返回游戏 (ESC)",
-                    _ => key
-                },
-                GameLanguage.FR => key switch
-                {
-                    "title" => "PARAMÈTRES DU JEU",
-                    "sound" => "SON",
-                    "music" => "Musique",
-                    "sfx" => "Effets",
-                    "graphics" => "GRAPHIQUES",
-                    "shadows" => "Ombres",
-                    "superhd" => "Super HD",
-                    "resolution" => "Résolution",
-                    "high" => "Haute",
-                    "medium" => "Moyenne",
-                    "low" => "Basse",
-                    "languages" => "LANGUES",
-                    "save" => "Sauvegarder",
-                    "load" => "Charger",
-                    "close" => "Retour au Jeu (ESC)",
-                    _ => key
-                },
-                GameLanguage.AL => key switch
-                {
-                    "title" => "SPIELEINSTELLUNGEN",
-                    "sound" => "TON",
-                    "music" => "Musik",
-                    "sfx" => "Effekte",
-                    "graphics" => "GRAFIK",
-                    "shadows" => "Schatten",
-                    "superhd" => "Super HD",
-                    "resolution" => "Auflösung",
-                    "high" => "Hoch",
-                    "medium" => "Mittel",
-                    "low" => "Niedrig",
-                    "languages" => "SPRACHEN",
-                    "save" => "Speichern",
-                    "load" => "Laden",
-                    "close" => "Zurück zum Spiel (ESC)",
-                    _ => key
-                },
-                GameLanguage.AR => key switch
-                {
-                    "title" => "إعدادات اللعبة (UAE)",
-                    "sound" => "الصوت",
-                    "music" => "الموسيقى",
-                    "sfx" => "المؤثرات",
-                    "graphics" => "الرسوميات",
-                    "shadows" => "الظلال",
-                    "superhd" => "فائق الدقة HD",
-                    "resolution" => "الدقة",
-                    "high" => "عالية",
-                    "medium" => "متوسطة",
-                    "low" => "منخفضة",
-                    "languages" => "اللغات",
-                    "save" => "حفظ التقدم",
-                    "load" => "تحميل التقدم",
-                    "close" => "العودة للعبة (ESC)",
-                    _ => key
-                },
-                _ => key switch // BR (Padrão)
-                {
-                    "title" => "CONFIGURAÇÕES DO GAME",
-                    "sound" => "SOM",
-                    "music" => "Música",
-                    "sfx" => "Efeitos",
-                    "graphics" => "GRÁFICOS",
-                    "shadows" => "Sombras",
-                    "superhd" => "Super HD",
-                    "resolution" => "Resolução",
-                    "high" => "Alta",
-                    "medium" => "Média",
-                    "low" => "Baixa",
-                    "languages" => "IDIOMAS",
-                    "save" => "Salvar Progresso",
-                    "load" => "Carregar Progresso",
-                    "close" => "Voltar ao Jogo (ESC)",
-                    _ => key
-                }
-            };
+            return LocalizationCatalog.Get(key, CurrentLanguage);
         }
     }
 }

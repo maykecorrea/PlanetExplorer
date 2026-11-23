@@ -1,0 +1,608 @@
+{
+  "stage": "Stage01_TerraNova",
+  "base_y": 0.45,
+  "buildings": [
+    {
+      "name": "Socket_BaseHub_HQ",
+      "unity_pos": [
+        15.2,
+        0.525,
+        -2.4
+      ],
+      "yaw_deg": -90.0,
+      "scale": 1.5
+    },
+    {
+      "name": "Socket_Hangar_Orbital",
+      "unity_pos": [
+        0.8,
+        0.525,
+        20.0
+      ],
+      "yaw_deg": 180.0,
+      "scale": 1.5
+    },
+    {
+      "name": "Socket_StarshipPad",
+      "unity_pos": [
+        17.6,
+        0.525,
+        13.6
+      ],
+      "yaw_deg": 0.0,
+      "scale": 1.5
+    },
+    {
+      "name": "Socket_PlanetaryMine",
+      "unity_pos": [
+        -18.4,
+        0.525,
+        16.8
+      ],
+      "yaw_deg": 0.0,
+      "scale": 1.5
+    },
+    {
+      "name": "Socket_Biodome_Barn",
+      "unity_pos": [
+        -18.4,
+        0.525,
+        -15.2
+      ],
+      "yaw_deg": 0.0,
+      "scale": 1.5
+    },
+    {
+      "name": "Socket_ArcanaBastion_Barracks",
+      "unity_pos": [
+        0.8,
+        0.525,
+        -18.4
+      ],
+      "yaw_deg": 0.0,
+      "scale": 1.5
+    },
+    {
+      "name": "Socket_Embassy_Comms",
+      "unity_pos": [
+        15.2,
+        0.525,
+        -16.8
+      ],
+      "yaw_deg": 0.0,
+      "scale": 1.5
+    },
+    {
+      "name": "Socket_Checkpoint_Anu",
+      "unity_pos": [
+        10.4,
+        0.525,
+        7.2
+      ],
+      "yaw_deg": 0.0,
+      "scale": 1.5
+    },
+    {
+      "name": "Socket_Resource_Metals",
+      "unity_pos": [
+        -8.0,
+        0.525,
+        10.8
+      ],
+      "yaw_deg": 0.0,
+      "scale": 1.5
+    },
+    {
+      "name": "Socket_Resource_Organics",
+      "unity_pos": [
+        6.2,
+        0.525,
+        -12.8
+      ],
+      "yaw_deg": 0.0,
+      "scale": 1.5
+    },
+    {
+      "name": "Socket_CosmicFarm_Center",
+      "unity_pos": [
+        -1.6,
+        0.45,
+        0.0
+      ],
+      "yaw_deg": 0.0,
+      "scale": 1.5
+    },
+    {
+      "name": "Socket_Livestock_Pasture",
+      "unity_pos": [
+        -21.2,
+        0.45,
+        -6.6
+      ],
+      "yaw_deg": 0.0,
+      "scale": 1.5
+    }
+  ],
+  "props": [
+    {
+      "name": "Anchor_Tree_01",
+      "unity_pos": [
+        -22.5,
+        0.437,
+        7.5
+      ],
+      "yaw_deg": 47,
+      "scale": 1.0
+    },
+    {
+      "name": "Anchor_Tree_02",
+      "unity_pos": [
+        -24.8,
+        0.476,
+        -12.2
+      ],
+      "yaw_deg": 94,
+      "scale": 1.0
+    },
+    {
+      "name": "Anchor_Tree_03",
+      "unity_pos": [
+        -23.0,
+        0.457,
+        -21.5
+      ],
+      "yaw_deg": 141,
+      "scale": 1.0
+    },
+    {
+      "name": "Anchor_Tree_04",
+      "unity_pos": [
+        -11.5,
+        0.431,
+        -23.5
+      ],
+      "yaw_deg": 188,
+      "scale": 1.0
+    },
+    {
+      "name": "Anchor_Tree_05",
+      "unity_pos": [
+        -6.5,
+        0.45,
+        -14.0
+      ],
+      "yaw_deg": 235,
+      "scale": 1.0
+    },
+    {
+      "name": "Anchor_Tree_06",
+      "unity_pos": [
+        5.5,
+        0.466,
+        -24.0
+      ],
+      "yaw_deg": 282,
+      "scale": 1.0
+    },
+    {
+      "name": "Anchor_Tree_07",
+      "unity_pos": [
+        22.5,
+        1.274,
+        -22.0
+      ],
+      "yaw_deg": 329,
+      "scale": 1.0
+    },
+    {
+      "name": "Anchor_Tree_08",
+      "unity_pos": [
+        24.0,
+        0.43,
+        -9.5
+      ],
+      "yaw_deg": 16,
+      "scale": 1.0
+    },
+    {
+      "name": "Anchor_Tree_09",
+      "unity_pos": [
+        24.0,
+        0.454,
+        4.5
+      ],
+      "yaw_deg": 63,
+      "scale": 1.0
+    },
+    {
+      "name": "Anchor_Tree_10",
+      "unity_pos": [
+        24.0,
+        0.468,
+        20.5
+      ],
+      "yaw_deg": 110,
+      "scale": 1.0
+    },
+    {
+      "name": "Anchor_Tree_11",
+      "unity_pos": [
+        9.5,
+        0.465,
+        26.0
+      ],
+      "yaw_deg": 157,
+      "scale": 1.0
+    },
+    {
+      "name": "Anchor_Tree_12",
+      "unity_pos": [
+        -8.5,
+        0.443,
+        22.5
+      ],
+      "yaw_deg": 204,
+      "scale": 1.0
+    },
+    {
+      "name": "Anchor_Tree_13",
+      "unity_pos": [
+        -14.5,
+        0.471,
+        24.5
+      ],
+      "yaw_deg": 251,
+      "scale": 1.0
+    },
+    {
+      "name": "Anchor_Tree_14",
+      "unity_pos": [
+        -37.5,
+        3.948,
+        9.5
+      ],
+      "yaw_deg": 298,
+      "scale": 1.0
+    },
+    {
+      "name": "Anchor_Tree_15",
+      "unity_pos": [
+        -37.5,
+        2.952,
+        -8.5
+      ],
+      "yaw_deg": 345,
+      "scale": 1.0
+    },
+    {
+      "name": "Anchor_Tree_16",
+      "unity_pos": [
+        27.5,
+        0.461,
+        -2.5
+      ],
+      "yaw_deg": 32,
+      "scale": 1.0
+    },
+    {
+      "name": "Anchor_Mushroom_01",
+      "unity_pos": [
+        -24.2,
+        0.329,
+        4.2
+      ],
+      "yaw_deg": 63,
+      "scale": 0.7
+    },
+    {
+      "name": "Anchor_Mushroom_02",
+      "unity_pos": [
+        -24.0,
+        0.529,
+        -2.8
+      ],
+      "yaw_deg": 126,
+      "scale": 0.7
+    },
+    {
+      "name": "Anchor_Mushroom_03",
+      "unity_pos": [
+        -24.2,
+        0.468,
+        -10.5
+      ],
+      "yaw_deg": 189,
+      "scale": 0.7
+    },
+    {
+      "name": "Anchor_Mushroom_04",
+      "unity_pos": [
+        -13.0,
+        0.443,
+        -19.5
+      ],
+      "yaw_deg": 252,
+      "scale": 0.7
+    },
+    {
+      "name": "Anchor_Mushroom_05",
+      "unity_pos": [
+        -13.5,
+        0.455,
+        13.5
+      ],
+      "yaw_deg": 315,
+      "scale": 0.7
+    },
+    {
+      "name": "Anchor_Mushroom_06",
+      "unity_pos": [
+        -10.5,
+        0.438,
+        17.5
+      ],
+      "yaw_deg": 18,
+      "scale": 0.7
+    },
+    {
+      "name": "Anchor_Mushroom_07",
+      "unity_pos": [
+        -24.5,
+        -0.256,
+        12.0
+      ],
+      "yaw_deg": 81,
+      "scale": 0.7
+    },
+    {
+      "name": "Anchor_Mushroom_08",
+      "unity_pos": [
+        4.5,
+        0.443,
+        -9.5
+      ],
+      "yaw_deg": 144,
+      "scale": 0.7
+    },
+    {
+      "name": "Anchor_Flower_01",
+      "unity_pos": [
+        -11.2,
+        0.451,
+        4.2
+      ],
+      "yaw_deg": 39,
+      "scale": 0.55
+    },
+    {
+      "name": "Anchor_Flower_02",
+      "unity_pos": [
+        -11.0,
+        0.45,
+        -3.5
+      ],
+      "yaw_deg": 78,
+      "scale": 0.55
+    },
+    {
+      "name": "Anchor_Flower_03",
+      "unity_pos": [
+        -6.0,
+        0.439,
+        -10.2
+      ],
+      "yaw_deg": 117,
+      "scale": 0.55
+    },
+    {
+      "name": "Anchor_Flower_04",
+      "unity_pos": [
+        1.5,
+        0.441,
+        -10.2
+      ],
+      "yaw_deg": 156,
+      "scale": 0.55
+    },
+    {
+      "name": "Anchor_Flower_05",
+      "unity_pos": [
+        7.5,
+        0.448,
+        -6.5
+      ],
+      "yaw_deg": 195,
+      "scale": 0.55
+    },
+    {
+      "name": "Anchor_Flower_06",
+      "unity_pos": [
+        14.5,
+        0.457,
+        5.2
+      ],
+      "yaw_deg": 234,
+      "scale": 0.55
+    },
+    {
+      "name": "Anchor_Flower_07",
+      "unity_pos": [
+        7.2,
+        0.447,
+        11.5
+      ],
+      "yaw_deg": 273,
+      "scale": 0.55
+    },
+    {
+      "name": "Anchor_Flower_08",
+      "unity_pos": [
+        -2.5,
+        0.418,
+        12.2
+      ],
+      "yaw_deg": 312,
+      "scale": 0.55
+    },
+    {
+      "name": "Anchor_Flower_09",
+      "unity_pos": [
+        -15.0,
+        0.455,
+        -4.0
+      ],
+      "yaw_deg": 351,
+      "scale": 0.55
+    },
+    {
+      "name": "Anchor_Flower_10",
+      "unity_pos": [
+        20.0,
+        0.44,
+        -8.5
+      ],
+      "yaw_deg": 30,
+      "scale": 0.55
+    },
+    {
+      "name": "Anchor_OrangeRock_01",
+      "unity_pos": [
+        -23.5,
+        1.546,
+        21.5
+      ],
+      "yaw_deg": 53,
+      "scale": 0.9
+    },
+    {
+      "name": "Anchor_OrangeRock_02",
+      "unity_pos": [
+        -14.5,
+        0.428,
+        21.5
+      ],
+      "yaw_deg": 106,
+      "scale": 0.9
+    },
+    {
+      "name": "Anchor_OrangeRock_03",
+      "unity_pos": [
+        -12.5,
+        0.453,
+        15.5
+      ],
+      "yaw_deg": 159,
+      "scale": 0.9
+    },
+    {
+      "name": "Anchor_OrangeRock_04",
+      "unity_pos": [
+        -24.0,
+        -0.079,
+        14.0
+      ],
+      "yaw_deg": 212,
+      "scale": 0.9
+    },
+    {
+      "name": "Anchor_OrangeRock_05",
+      "unity_pos": [
+        23.0,
+        0.46,
+        18.0
+      ],
+      "yaw_deg": 265,
+      "scale": 0.9
+    },
+    {
+      "name": "Anchor_OrangeRock_06",
+      "unity_pos": [
+        23.5,
+        0.45,
+        8.5
+      ],
+      "yaw_deg": 318,
+      "scale": 0.9
+    },
+    {
+      "name": "Anchor_OrangeRock_07",
+      "unity_pos": [
+        22.5,
+        0.453,
+        -13.5
+      ],
+      "yaw_deg": 11,
+      "scale": 0.9
+    },
+    {
+      "name": "Anchor_OrangeRock_08",
+      "unity_pos": [
+        -7.0,
+        0.432,
+        -23.0
+      ],
+      "yaw_deg": 64,
+      "scale": 0.9
+    },
+    {
+      "name": "Anchor_OrangeRock_09",
+      "unity_pos": [
+        -25.0,
+        0.461,
+        -19.0
+      ],
+      "yaw_deg": 117,
+      "scale": 0.9
+    },
+    {
+      "name": "Anchor_OrangeRock_10",
+      "unity_pos": [
+        19.0,
+        0.461,
+        -23.0
+      ],
+      "yaw_deg": 170,
+      "scale": 0.9
+    },
+    {
+      "name": "Anchor_CrystalPillar_01",
+      "unity_pos": [
+        -25.5,
+        -0.447,
+        22.5
+      ],
+      "yaw_deg": 90,
+      "scale": 1.2
+    },
+    {
+      "name": "Anchor_CrystalPillar_02",
+      "unity_pos": [
+        25.0,
+        0.848,
+        22.0
+      ],
+      "yaw_deg": 180,
+      "scale": 1.2
+    },
+    {
+      "name": "Anchor_CrystalPillar_03",
+      "unity_pos": [
+        25.0,
+        2.725,
+        -21.5
+      ],
+      "yaw_deg": 270,
+      "scale": 1.2
+    },
+    {
+      "name": "Anchor_CrystalPillar_04",
+      "unity_pos": [
+        -25.0,
+        0.481,
+        -22.5
+      ],
+      "yaw_deg": 0,
+      "scale": 1.2
+    }
+  ]
+}

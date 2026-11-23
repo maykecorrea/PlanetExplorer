@@ -1,0 +1,285 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace PlanetDiscover.Presentation.UI
+{
+    public enum ExclusivePanelId
+    {
+        None = 0,
+        Login = 1,
+        MainMenu = 2,
+        PartyAndTrusts = 3,
+        ClassesAndDeities = 4,
+        EquipmentAndGearSwap = 5,
+        InventoryAndCraft = 6,
+        FFXICombatHUD = 7,
+        CombatAdmin = 8,
+        BaseFarmMine = 9,
+        HangarFleet = 10,
+        StarMapTrade = 11,
+        StoryDialogue = 12,
+        PvPArena = 13,
+        Settings = 14,
+        SplitCharacterModal = 15
+    }
+
+    /// <summary>
+    /// Gerenciador leve de UI Toolkit (USS/CSS nativo do Unity 6):
+    /// - Aplica automaticamente as 6 artes-base 2D (bordas 9-slice + fundos clean) de Resources/Textures/UI/Panels/
+    /// - Garante abertura exclusiva de painéis (zero sobreposição de modais)
+    /// - Funciona 100% em WebGL e EditMode com fallback CSS elegante caso a arte ainda não tenha sido importada.
+    /// </summary>
+    public sealed class UIThemeAndPanelManager : MonoBehaviour
+    {
+        public const string PanelsTexturesPath = "Textures/UI/Panels/";
+        private static readonly string[] UiSearchFolders =
+        {
+            "Textures/UI/Panels/",
+            "Textures/UI/Portraits/",
+            "Textures/UI/Deities/",
+            "Textures/UI/Items/",
+            "Textures/UI/StatusEffects/"
+        };
+
+        // Mapa de aliases em memória (0 bytes de duplicata em disco!) para resolver qualquer ID de personagem,
+        // classe, divindade Lv.100, status effect ou item diretamente para seu único arquivo canônico otimizado:
+        private static readonly Dictionary<string, string> UiAssetAliases =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                // Protagonistas, Rei & Antagonista
+                { "portrait_01_prince_of_anu", "hero_male" },
+                { "portrait_03_first_elder_king_anu", "hero_male" },
+                { "kael", "hero_male" },
+                { "rei_anu", "hero_male" },
+                { "portrait_02_princess_of_anu", "hero_female" },
+                { "aelira", "hero_female" },
+                { "portrait_14_arquiteto_malakor", "noxian_vaelor" },
+                { "arquiteto_malakor", "noxian_vaelor" },
+                { "malakor", "noxian_vaelor" },
+
+                // 10 Heróis Lendários
+                { "portrait_04_angelica_solis", "paladina_solar" },
+                { "angelica_solis", "paladina_solar" },
+                { "leg_paladina_solar", "paladina_solar" },
+                { "portrait_05_valerius_korr", "grao_arquiteto_lamina" },
+                { "valerius_korr", "grao_arquiteto_lamina" },
+                { "leg_valerius_korr", "grao_arquiteto_lamina" },
+                { "portrait_06_dante_ferros", "cronomante_estelar" },
+                { "engenheiro_balistico", "cronomante_estelar" },
+                { "dante_ferros", "cronomante_estelar" },
+                { "leg_dante_ferros", "cronomante_estelar" },
+                { "engenheiro_balistico_lv100", "cronomante_estelar_lv100" },
+                { "portrait_07_rhea_voss", "quebradora_sistemas" },
+                { "rhea_voss", "quebradora_sistemas" },
+                { "leg_rhea_voss", "quebradora_sistemas" },
+                { "portrait_08_lucien_vey", "cavaleiro_vazio" },
+                { "inquisidor_psionico", "cavaleiro_vazio" },
+                { "lucien_vey", "cavaleiro_vazio" },
+                { "leg_lucien_vey", "cavaleiro_vazio" },
+                { "inquisidor_psionico_lv100", "cavaleiro_vazio_lv100" },
+                { "portrait_09_nyra_astria", "hibrida_draconica" },
+                { "nyra_astria", "hibrida_draconica" },
+                { "leg_nyra_astria", "hibrida_draconica" },
+                { "portrait_10_kieran_ashvale", "mercenario_dimensional" },
+                { "kieran_ashvale", "mercenario_dimensional" },
+                { "leg_kieran_ashvale", "mercenario_dimensional" },
+                { "portrait_11_selene_vaelor", "gemeos_anomalia" },
+                { "selene_vaelor", "gemeos_anomalia" },
+                { "leg_selene_vaelor", "gemeos_anomalia" },
+                { "selene_vaelor_lv100", "gemeos_anomalia_lv100" },
+                { "portrait_12_noxian_vaelor", "noxian_vaelor" },
+                { "leg_noxian_vaelor", "noxian_vaelor" },
+                { "portrait_13_darian_locke", "corsario_estelar" },
+                { "darian_locke", "corsario_estelar" },
+                { "leg_darian_locke", "corsario_estelar" },
+
+                // 22 Supremas Divindades (deity_XX -> <class>_lv100)
+                { "deity_00_sucateiro", "sucateiro_lv100" },
+                { "deity_01_bio_alquimista", "bio_alquimista_lv100" },
+                { "deity_02_luminar", "luminar_lv100" },
+                { "deity_03_terraformador", "terraformador_lv100" },
+                { "deity_04_vanguarda", "vanguarda_lv100" },
+                { "deity_05_emissario", "emissario_lv100" },
+                { "deity_06_sintetizador", "sintetizador_lv100" },
+                { "deity_07_lancador_orbital", "lancador_orbital_lv100" },
+                { "deity_08_cibermonge", "cibermonge_lv100" },
+                { "deity_09_psionico", "psionico_lv100" },
+                { "deity_10_cronomante_estelar", "cronomante_estelar_lv100" },
+                { "deity_11_ronin_cristal", "ronin_cristal_lv100" },
+                { "deity_12_saqueador", "saqueador_lv100" },
+                { "deity_13_cavaleiro_vazio", "cavaleiro_vazio_lv100" },
+                { "deity_14_oraculo_quantico", "oraculo_quantico_lv100" },
+                { "deity_15_arcanista_plasma", "arcanista_plasma_lv100" },
+                { "deity_16_atirador_fotons", "atirador_fotons_lv100" },
+                { "deity_17_tecela_neon", "tecela_neon_lv100" },
+                { "deity_18_espectro_fase", "espectro_fase_lv100" },
+                { "deity_19_invocador_cosmico", "invocador_cosmico_lv100" },
+                { "deity_20_holografico", "holografico_lv100" },
+                { "deity_21_nucleo_primordial", "nucleo_primordial_lv100" },
+
+                // 25 Status Effects (nome curto -> status_XX_<id>)
+                { "protect", "status_01_protect" },
+                { "shell", "status_02_shell" },
+                { "haste", "status_03_haste" },
+                { "regen", "status_04_regen" },
+                { "reraise", "status_05_reraise" },
+                { "reflect", "status_06_reflect" },
+                { "float", "status_07_float" },
+                { "invisible", "status_08_invisible" },
+                { "faith_up", "status_09_faith_up" },
+                { "faithup", "status_09_faith_up" },
+                { "poison", "status_10_poison" },
+                { "blind", "status_11_blind" },
+                { "silence", "status_12_silence" },
+                { "slow", "status_13_slow" },
+                { "stop", "status_14_stop" },
+                { "immobilize", "status_15_immobilize" },
+                { "disable", "status_16_disable" },
+                { "sleep", "status_17_sleep" },
+                { "petrify", "status_18_petrify" },
+                { "confuse", "status_19_confuse" },
+                { "berserk", "status_20_berserk" },
+                { "charm", "status_21_charm" },
+                { "doom", "status_22_doom" },
+                { "toad", "status_23_toad" },
+                { "undead", "status_24_undead" },
+                { "atheist", "status_25_atheist" },
+
+                // Itens, Mochilas & Relíquias (Grupo A & B -> ItemCatalog IDs)
+                { "backpack_tier1_explorer", "eq_backpack_t1" },
+                { "backpack_tier2_expedition", "eq_backpack_t2" },
+                { "backpack_tier3_dimensional", "eq_backpack_t3" },
+                { "eq_ring_dimensional", "relic_dimensional_ring" },
+                { "potion_heal_minor", "pot_heal" },
+                { "potion_heal_major", "pot_heal_high" },
+                { "potion_mana_tonic", "pot_mana_rare" },
+                { "potion_stamina_boost", "pot_ct" },
+                { "meal_cosmic_feast", "food_special_tupa_feast" },
+                { "meal_royal_ambrosia", "food_special_aether_ambrosia" },
+                { "meal_wheat_bread", "food_hp_pie" },
+                { "meal_cheese_fondue", "food_def_fondue" },
+                { "meal_egg_omelet", "food_crit_omelet" },
+                { "meal_pepper_skewer", "food_spd_pepper" },
+                { "meal_berry_soup", "food_int_elixir_soup" },
+                { "meal_turnip_steak", "food_atk_steak" },
+                { "meal_ration_pack", "food_special_titan_ration" },
+                { "meal_herb_tea", "food_mp_tea" },
+                { "crop_lunar_wheat", "crop_moonwheat" },
+                { "crop_crystal_berry", "crop_crystalberry" },
+                { "crop_star_turnip", "crop_turnip" },
+                { "crop_solar_pepper", "crop_solarpepper" },
+                { "prod_bio_milk", "prod_milk" },
+                { "prod_crystal_egg", "prod_egg" },
+                { "prod_star_wool", "prod_wool" }
+            };
+
+        private UIDocument _uiDocument;
+        private VisualElement _root;
+        private StyleSheet _commonStyle;
+
+        private readonly Dictionary<ExclusivePanelId, VisualElement> _panels = new Dictionary<ExclusivePanelId, VisualElement>();
+        private readonly Dictionary<string, Texture2D> _textureCache = new Dictionary<string, Texture2D>();
+
+        public ExclusivePanelId ActivePanel { get; private set; } = ExclusivePanelId.None;
+        public VisualElement Root => _root;
+
+        public void EnsureInitialized()
+        {
+            if (_root != null) return;
+
+            _uiDocument = GetComponent<UIDocument>();
+            if (_uiDocument == null)
+                _uiDocument = gameObject.AddComponent<UIDocument>();
+
+            if (_uiDocument.panelSettings == null)
+            {
+                var ps = ScriptableObject.CreateInstance<PanelSettings>();
+                ps.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+                ps.referenceResolution = new Vector2Int(1920, 1080);
+                ps.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+                ps.match = 0.5f;
+                ps.sortingOrder = 50;
+                _uiDocument.panelSettings = ps;
+            }
+
+            _root = _uiDocument.rootVisualElement;
+            _root.AddToClassList("pd-root");
+
+            _commonStyle = Resources.Load<StyleSheet>("UI/CommonPanels");
+            if (_commonStyle != null && !_root.styleSheets.Contains(_commonStyle))
+                _root.styleSheets.Add(_commonStyle);
+        }
+
+        public Texture2D LoadPanelArt(string assetName)
+        {
+            if (string.IsNullOrEmpty(assetName)) return null;
+            if (_textureCache.TryGetValue(assetName, out var cached) && cached != null) return cached;
+
+            string lookup = UiAssetAliases.TryGetValue(assetName, out var canonical) ? canonical : assetName;
+
+            Texture2D tex = null;
+            if (lookup.Contains("/"))
+            {
+                tex = Resources.Load<Texture2D>(lookup);
+            }
+            for (int i = 0; i < UiSearchFolders.Length && tex == null; i++)
+            {
+                tex = Resources.Load<Texture2D>(UiSearchFolders[i] + lookup);
+            }
+            _textureCache[assetName] = tex;
+            return tex;
+        }
+
+        /// <summary>
+        /// Aplica arte 2D opcional (borda 9-slice ou fundo clean) em qualquer VisualElement.
+        /// Se a imagem ainda não existir em Resources/Textures/UI/Panels/, mantém o estilo CSS limpo!
+        /// </summary>
+        public void ApplyArtIfPresent(VisualElement el, string assetName)
+        {
+            if (el == null) return;
+            var tex = LoadPanelArt(assetName);
+            if (tex != null)
+            {
+                el.style.backgroundImage = new StyleBackground(tex);
+            }
+        }
+
+        public void RegisterPanel(ExclusivePanelId id, VisualElement panelElement)
+        {
+            EnsureInitialized();
+            if (panelElement == null) return;
+            _panels[id] = panelElement;
+            if (panelElement.parent != _root)
+                _root.Add(panelElement);
+            panelElement.style.display = DisplayStyle.None;
+        }
+
+        public void OpenExclusive(ExclusivePanelId id)
+        {
+            EnsureInitialized();
+            foreach (var kv in _panels)
+            {
+                bool show = kv.Key == id;
+                kv.Value.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+            ActivePanel = _panels.ContainsKey(id) ? id : ExclusivePanelId.None;
+        }
+
+        public void ToggleExclusive(ExclusivePanelId id)
+        {
+            if (ActivePanel == id)
+                CloseAll();
+            else
+                OpenExclusive(id);
+        }
+
+        public void CloseAll()
+        {
+            foreach (var kv in _panels)
+                kv.Value.style.display = DisplayStyle.None;
+            ActivePanel = ExclusivePanelId.None;
+        }
+    }
+}

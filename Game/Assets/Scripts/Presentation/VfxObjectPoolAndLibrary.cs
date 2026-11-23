@@ -1,0 +1,402 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation
+{
+    public enum VfxShaderKind
+    {
+        ErosionSlash = 0,
+        EnergyFresnel = 1,
+        GroundRuneDecal = 2,
+        ShockwaveRing = 3
+    }
+
+    public enum VfxMeshKind
+    {
+        SlashArc = 0,
+        SlashDoubleCross = 1,
+        RibbonSpiral = 2,
+        BeamTube = 3,
+        VortexFunnel = 4,
+        DomeHemi = 5,
+        ShockwaveTorus = 6,
+        ShardSpike = 7,
+        ChronoRings = 8,
+        GroundDisc = 9
+    }
+
+    public enum VfxTextureKind
+    {
+        SlashBrush = 0,
+        PierceStreak = 1,
+        VoronoiEnergy = 2,
+        CausticsFine = 3,
+        SmokeDissolve = 4,
+        FluidWisps = 5,
+        LightningArc = 6,
+        LightningHeavy = 7,
+        AnuCircle = 8,
+        QuantumClock = 9,
+        ImpactStar = 10,
+        ShockwaveRing = 11,
+        GroundCrack = 12,
+        ShatterRing = 13
+    }
+
+    public struct ElementVfxPalette
+    {
+        public Color Primary;
+        public Color Secondary;
+        public Color HotCore;
+        public VfxTextureKind NoiseTex;
+        public VfxTextureKind AccentTex;
+    }
+
+    /// <summary>
+    /// Biblioteca AAA + Object Pool (Zero-GC em Combates Longos &amp; Hordas Brutais 3.0x):
+    /// - Cache único das 14 Texturas Flow 512x512, 10 Meshes Blender 3.3.21 e 4 Material Templates URP WebGL2-safe.
+    /// - Pool de instâncias MeshFilter/MeshRenderer + MaterialPropertyBlock (0 alocações por golpe).
+    /// - Paleta oficial HDR dos 8 Elementos + Cósmico + Físico.
+    /// </summary>
+    public static class VfxObjectPoolAndLibrary
+    {
+        public static readonly string[] TextureResourcePaths =
+        {
+            "Textures/VFX/vfx_01_slash_brush",
+            "Textures/VFX/vfx_01b_pierce_streak",
+            "Textures/VFX/vfx_02_voronoi_energy",
+            "Textures/VFX/vfx_02b_caustics_fine",
+            "Textures/VFX/vfx_03_smoke_dissolve",
+            "Textures/VFX/vfx_03b_fluid_wisps",
+            "Textures/VFX/vfx_04_lightning_arc",
+            "Textures/VFX/vfx_04b_lightning_heavy",
+            "Textures/VFX/vfx_05_anu_circle",
+            "Textures/VFX/vfx_06_quantum_clock",
+            "Textures/VFX/vfx_07_impact_star",
+            "Textures/VFX/vfx_07b_shockwave_ring",
+            "Textures/VFX/vfx_08_ground_crack",
+            "Textures/VFX/vfx_08b_shatter_ring"
+        };
+
+        public static readonly string[] MeshResourcePaths =
+        {
+            "Models/VFX/vfx_slash_arc",
+            "Models/VFX/vfx_slash_double_cross",
+            "Models/VFX/vfx_ribbon_spiral",
+            "Models/VFX/vfx_beam_tube",
+            "Models/VFX/vfx_vortex_funnel",
+            "Models/VFX/vfx_dome_hemi",
+            "Models/VFX/vfx_shockwave_torus",
+            "Models/VFX/vfx_shard_spike",
+            "Models/VFX/vfx_chrono_rings",
+            "Models/VFX/vfx_ground_disc"
+        };
+
+        public static readonly string[] MaterialTemplatePaths =
+        {
+            "VFX/Materials/Mat_VFX_ErosionSlash_Template",
+            "VFX/Materials/Mat_VFX_EnergyFresnel_Template",
+            "VFX/Materials/Mat_VFX_GroundRuneDecal_Template",
+            "VFX/Materials/Mat_VFX_ShockwaveRing_Template"
+        };
+
+        public static readonly string[] ShaderNames =
+        {
+            "PlanetDiscover/VFX/ErosionSlash",
+            "PlanetDiscover/VFX/EnergyFresnel",
+            "PlanetDiscover/VFX/GroundRuneDecal",
+            "PlanetDiscover/VFX/ShockwaveRing"
+        };
+
+        private static readonly Texture2D[] _textures = new Texture2D[14];
+        private static readonly Mesh[] _meshes = new Mesh[10];
+        private static readonly Material[] _templates = new Material[4];
+        private static readonly Stack<PooledVfxNode> _pool = new Stack<PooledVfxNode>(64);
+        private static Transform _poolRoot;
+
+        public sealed class PooledVfxNode
+        {
+            public GameObject Go;
+            public Transform Tr;
+            public MeshFilter Mf;
+            public MeshRenderer Mr;
+            public MaterialPropertyBlock Mpb;
+        }
+
+        public static int PooledIdleCount => _pool.Count;
+        public static int TotalPoolAcquires { get; private set; }
+        public static int TotalPoolReuses { get; private set; }
+
+        public static Texture2D GetTexture(VfxTextureKind kind)
+        {
+            int idx = (int)kind;
+            if (idx < 0 || idx >= _textures.Length) return null;
+            if (_textures[idx] == null)
+                _textures[idx] = Resources.Load<Texture2D>(TextureResourcePaths[idx]);
+            return _textures[idx];
+        }
+
+        public static Mesh GetMesh(VfxMeshKind kind)
+        {
+            int idx = (int)kind;
+            if (idx < 0 || idx >= _meshes.Length) return null;
+            if (_meshes[idx] == null)
+            {
+                var prefab = Resources.Load<GameObject>(MeshResourcePaths[idx]);
+                if (prefab != null)
+                {
+                    var mf = prefab.GetComponentInChildren<MeshFilter>();
+                    if (mf != null) _meshes[idx] = mf.sharedMesh;
+                }
+                if (_meshes[idx] == null)
+                    _meshes[idx] = Resources.Load<Mesh>(MeshResourcePaths[idx]);
+            }
+            return _meshes[idx];
+        }
+
+        public static Material GetTemplateMaterial(VfxShaderKind kind)
+        {
+            int idx = (int)kind;
+            if (idx < 0 || idx >= _templates.Length) return null;
+            if (_templates[idx] == null)
+            {
+                _templates[idx] = Resources.Load<Material>(MaterialTemplatePaths[idx]);
+                if (_templates[idx] == null)
+                {
+                    Shader sh = Shader.Find(ShaderNames[idx])
+                        ?? Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                        ?? Shader.Find("Sprites/Default");
+                    if (sh != null)
+                    {
+                        _templates[idx] = new Material(sh);
+                        _templates[idx].name = $"RuntimeFallback_{kind}";
+                    }
+                }
+            }
+            return _templates[idx];
+        }
+
+        public static PooledVfxNode AcquireMeshNode(VfxMeshKind meshKind, VfxShaderKind shaderKind, Transform parent = null)
+        {
+            TotalPoolAcquires++;
+            PooledVfxNode node = null;
+            while (_pool.Count > 0)
+            {
+                var candidate = _pool.Pop();
+                if (candidate != null && candidate.Go != null)
+                {
+                    node = candidate;
+                    TotalPoolReuses++;
+                    break;
+                }
+            }
+
+            if (node == null)
+            {
+                var go = new GameObject("PooledVfxMesh");
+                node = new PooledVfxNode
+                {
+                    Go = go,
+                    Tr = go.transform,
+                    Mf = go.AddComponent<MeshFilter>(),
+                    Mr = go.AddComponent<MeshRenderer>(),
+                    Mpb = new MaterialPropertyBlock()
+                };
+                node.Mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                node.Mr.receiveShadows = false;
+            }
+
+            node.Mf.sharedMesh = GetMesh(meshKind);
+            node.Mr.sharedMaterial = GetTemplateMaterial(shaderKind);
+            node.Mpb.Clear();
+            node.Mr.SetPropertyBlock(node.Mpb);
+            node.Tr.SetParent(parent, false);
+            node.Tr.localPosition = Vector3.zero;
+            node.Tr.localRotation = Quaternion.identity;
+            node.Tr.localScale = Vector3.one;
+            node.Go.SetActive(true);
+            return node;
+        }
+
+        public static void ReleaseMeshNode(PooledVfxNode node)
+        {
+            if (node == null || node.Go == null) return;
+            if (!Application.isPlaying)
+            {
+                UnityEngine.Object.DestroyImmediate(node.Go);
+                return;
+            }
+
+            if (_poolRoot == null)
+            {
+                var rootGo = new GameObject("_PlanetDiscover_VfxObjectPool");
+                UnityEngine.Object.DontDestroyOnLoad(rootGo);
+                _poolRoot = rootGo.transform;
+            }
+
+            if (_pool.Count >= 96)
+            {
+                UnityEngine.Object.Destroy(node.Go);
+                return;
+            }
+
+            node.Go.SetActive(false);
+            node.Tr.SetParent(_poolRoot, false);
+            _pool.Push(node);
+        }
+
+        /// <summary>
+        /// Paleta oficial HDR dos 8 Elementos + Cósmico + Físico de Planet Discover (calibrada para ACES + Bloom!).
+        /// </summary>
+        public static ElementVfxPalette GetElementVfxPalette(ElementType element)
+        {
+            switch (element)
+            {
+                case ElementType.Fire:
+                    return new ElementVfxPalette
+                    {
+                        Primary = new Color(1.00f, 0.36f, 0.08f, 1f),
+                        Secondary = new Color(1.00f, 0.78f, 0.18f, 1f),
+                        HotCore = new Color(3.4f, 2.5f, 1.4f, 1f),
+                        NoiseTex = VfxTextureKind.SmokeDissolve,
+                        AccentTex = VfxTextureKind.ImpactStar
+                    };
+                case ElementType.Ice:
+                    return new ElementVfxPalette
+                    {
+                        Primary = new Color(0.42f, 0.88f, 1.00f, 1f),
+                        Secondary = new Color(0.78f, 0.96f, 1.00f, 1f),
+                        HotCore = new Color(2.4f, 3.0f, 3.4f, 1f),
+                        NoiseTex = VfxTextureKind.VoronoiEnergy,
+                        AccentTex = VfxTextureKind.ShatterRing
+                    };
+                case ElementType.Lightning:
+                    return new ElementVfxPalette
+                    {
+                        Primary = new Color(0.56f, 0.78f, 1.00f, 1f),
+                        Secondary = new Color(1.00f, 0.94f, 0.42f, 1f),
+                        HotCore = new Color(3.2f, 3.3f, 3.8f, 1f),
+                        NoiseTex = VfxTextureKind.LightningArc,
+                        AccentTex = VfxTextureKind.LightningHeavy
+                    };
+                case ElementType.Water:
+                    return new ElementVfxPalette
+                    {
+                        Primary = new Color(0.10f, 0.68f, 1.00f, 1f),
+                        Secondary = new Color(0.36f, 0.96f, 0.94f, 1f),
+                        HotCore = new Color(1.8f, 2.9f, 3.2f, 1f),
+                        NoiseTex = VfxTextureKind.CausticsFine,
+                        AccentTex = VfxTextureKind.FluidWisps
+                    };
+                case ElementType.Wind:
+                    return new ElementVfxPalette
+                    {
+                        Primary = new Color(0.24f, 0.96f, 0.66f, 1f),
+                        Secondary = new Color(0.72f, 1.00f, 0.88f, 1f),
+                        HotCore = new Color(2.0f, 3.2f, 2.6f, 1f),
+                        NoiseTex = VfxTextureKind.FluidWisps,
+                        AccentTex = VfxTextureKind.ShockwaveRing
+                    };
+                case ElementType.Earth:
+                    return new ElementVfxPalette
+                    {
+                        Primary = new Color(0.92f, 0.62f, 0.22f, 1f),
+                        Secondary = new Color(0.68f, 0.46f, 0.18f, 1f),
+                        HotCore = new Color(3.0f, 2.2f, 1.1f, 1f),
+                        NoiseTex = VfxTextureKind.GroundCrack,
+                        AccentTex = VfxTextureKind.ShatterRing
+                    };
+                case ElementType.Light:
+                    return new ElementVfxPalette
+                    {
+                        Primary = new Color(1.00f, 0.88f, 0.40f, 1f),
+                        Secondary = new Color(1.00f, 0.98f, 0.82f, 1f),
+                        HotCore = new Color(3.6f, 3.4f, 2.6f, 1f),
+                        NoiseTex = VfxTextureKind.AnuCircle,
+                        AccentTex = VfxTextureKind.ImpactStar
+                    };
+                case ElementType.Dark:
+                    return new ElementVfxPalette
+                    {
+                        Primary = new Color(0.68f, 0.20f, 0.98f, 1f),
+                        Secondary = new Color(0.96f, 0.18f, 0.48f, 1f),
+                        HotCore = new Color(2.8f, 1.4f, 3.2f, 1f),
+                        NoiseTex = VfxTextureKind.SmokeDissolve,
+                        AccentTex = VfxTextureKind.VoronoiEnergy
+                    };
+                case ElementType.Cosmic:
+                    return new ElementVfxPalette
+                    {
+                        Primary = new Color(0.22f, 0.92f, 1.00f, 1f),
+                        Secondary = new Color(0.98f, 0.78f, 0.28f, 1f),
+                        HotCore = new Color(3.0f, 3.2f, 3.6f, 1f),
+                        NoiseTex = VfxTextureKind.QuantumClock,
+                        AccentTex = VfxTextureKind.AnuCircle
+                    };
+                default:
+                    return new ElementVfxPalette
+                    {
+                        Primary = new Color(0.86f, 0.94f, 1.00f, 1f),
+                        Secondary = new Color(1.00f, 0.84f, 0.42f, 1f),
+                        HotCore = new Color(3.2f, 3.2f, 3.2f, 1f),
+                        NoiseTex = VfxTextureKind.SlashBrush,
+                        AccentTex = VfxTextureKind.ImpactStar
+                    };
+            }
+        }
+
+        /// <summary>
+        /// Spawna um burst curto de faíscas HDR Shuriken (100% compatível com WebGL2) com gravidade e arrasto!
+        /// </summary>
+        public static ParticleSystem SpawnHdrSparkBurst(Transform parent, Vector3 localPos, Color hdrColor, int count = 18, float speed = 5.5f, float size = 0.22f)
+        {
+            var go = new GameObject("AAA_HdrSparks");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = false;
+            main.duration = 0.75f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.62f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(speed * 0.45f, speed);
+            main.startSize = new ParticleSystem.MinMaxCurve(size * 0.6f, size * 1.25f);
+            main.startColor = hdrColor * 1.8f;
+            main.gravityModifier = 0.65f;
+            main.maxParticles = Math.Max(24, count);
+            main.playOnAwake = true;
+
+            var emission = ps.emission;
+            emission.enabled = true;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)count) });
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = 0.25f;
+
+            var colLife = ps.colorOverLifetime;
+            colLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(hdrColor, 0.4f), new GradientColorKey(hdrColor * 0.5f, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.85f, 0.45f), new GradientAlphaKey(0f, 1f) });
+            colLife.color = new ParticleSystem.MinMaxGradient(grad);
+
+            var rend = go.GetComponent<ParticleSystemRenderer>();
+            rend.renderMode = ParticleSystemRenderMode.Stretch;
+            rend.velocityScale = 0.08f;
+            rend.lengthScale = 2.4f;
+            var mat = GetTemplateMaterial(VfxShaderKind.ShockwaveRing);
+            if (mat != null) rend.sharedMaterial = mat;
+            rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            rend.receiveShadows = false;
+
+            ps.Play();
+            return ps;
+        }
+    }
+}

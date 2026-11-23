@@ -273,12 +273,25 @@ namespace PlanetDiscover.Core.Items
             EquipmentSlot targetSlot = def.EquipSlot == EquipmentSlot.Accessory ? EquipmentSlot.Ring : def.EquipSlot;
             string oldItemId = GetEquippedItemId(unit, targetSlot);
 
+            if (!inv.RemoveItem(itemId, 1))
+            {
+                reason = "Falha ao remover item do inventário.";
+                return false;
+            }
+
             // Regra 2 Mãos: se equipar arma IsTwoHanded, guarda o Escudo; se equipar Escudo com arma 2M, guarda a arma 2M
             string extraUnequippedMsg = "";
+            string removedShieldId = null;
+            string removedTwoHandId = null;
             if (targetSlot == EquipmentSlot.Weapon && def.IsTwoHanded && !string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
             {
-                string shieldId = unit.EquippedShieldOrOffhandId;
-                inv.AddItem(shieldId, 1);
+                removedShieldId = unit.EquippedShieldOrOffhandId;
+                if (!inv.AddItem(removedShieldId, 1))
+                {
+                    inv.AddItem(itemId, 1);
+                    reason = "Inventário cheio/pesado para guardar o escudo.";
+                    return false;
+                }
                 unit.EquippedShieldOrOffhandId = null;
                 extraUnequippedMsg = $" (Escudo desequipado por usar arma de 2 mãos)";
             }
@@ -287,20 +300,34 @@ namespace PlanetDiscover.Core.Items
                 var mainDef = ItemCatalog.Get(unit.EquippedWeaponId);
                 if (mainDef != null && mainDef.IsTwoHanded)
                 {
-                    inv.AddItem(mainDef.Id, 1);
+                    removedTwoHandId = mainDef.Id;
+                    if (!inv.AddItem(removedTwoHandId, 1))
+                    {
+                        inv.AddItem(itemId, 1);
+                        reason = $"Inventário cheio/pesado para guardar {mainDef.Name}.";
+                        return false;
+                    }
                     unit.EquippedWeaponId = null;
                     extraUnequippedMsg = $" ({mainDef.Name} guardada para empunhar Escudo)";
                 }
             }
 
-            if (!inv.RemoveItem(itemId, 1))
+            if (!string.IsNullOrEmpty(oldItemId) && !inv.AddItem(oldItemId, 1))
             {
-                reason = "Falha ao remover item do inventário.";
+                if (!string.IsNullOrEmpty(removedShieldId))
+                {
+                    inv.RemoveItem(removedShieldId, 1);
+                    unit.EquippedShieldOrOffhandId = removedShieldId;
+                }
+                if (!string.IsNullOrEmpty(removedTwoHandId))
+                {
+                    inv.RemoveItem(removedTwoHandId, 1);
+                    unit.EquippedWeaponId = removedTwoHandId;
+                }
+                inv.AddItem(itemId, 1);
+                reason = "Inventário cheio/pesado para trocar equipamento.";
                 return false;
             }
-
-            if (!string.IsNullOrEmpty(oldItemId))
-                inv.AddItem(oldItemId, 1);
 
             SetEquippedItemId(unit, targetSlot, itemId);
             unit.CurrentHp = Math.Min(unit.CurrentHp, unit.MaxHp);
@@ -484,6 +511,7 @@ namespace PlanetDiscover.Core.Items
         public static void AdvanceCombatBuffs(IEnumerable<CombatUnitState> units)
         {
             if (units == null) return;
+            PotionBuffSystem.AdvanceCombatPotionBuffs(units);
             foreach (var u in units)
             {
                 if (u?.ActiveFoodBuffs == null) continue;

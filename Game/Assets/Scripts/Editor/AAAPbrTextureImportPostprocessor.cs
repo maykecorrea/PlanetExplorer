@@ -15,9 +15,33 @@ namespace PlanetDiscover.Editor
         {
             if (string.IsNullOrEmpty(assetPath)) return;
             string normalized = assetPath.Replace('\\', '/');
-            if (!normalized.Contains("Resources/Textures/PBR/")) return;
 
             var importer = (TextureImporter)assetImporter;
+
+            // Otimização automática para todas as texturas 2D de UI (Zero MipMap blur + Qualidade Máxima sem blocos Crunch)
+            if (normalized.Contains("Resources/Textures/UI/"))
+            {
+                importer.textureType = TextureImporterType.Default;
+                importer.sRGBTexture = true;
+                importer.mipmapEnabled = false;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.filterMode = FilterMode.Bilinear;
+                importer.anisoLevel = 1;
+                importer.textureCompression = TextureImporterCompression.CompressedHQ;
+                importer.crunchedCompression = false;
+                importer.compressionQuality = 100;
+
+                if (normalized.Contains("/StatusEffects/") || normalized.Contains("/Items/"))
+                    importer.maxTextureSize = 256;
+                else if (normalized.Contains("/Portraits/") || normalized.Contains("/Deities/"))
+                    importer.maxTextureSize = 512;
+                else
+                    importer.maxTextureSize = 1024;
+                return;
+            }
+
+            if (!normalized.Contains("Resources/Textures/PBR/")) return;
+
             bool isNormal = normalized.EndsWith("_normal.png", System.StringComparison.OrdinalIgnoreCase);
             bool isSky = normalized.Contains("/sky_");
 

@@ -1,0 +1,87 @@
+PLANET DISCOVER - ARTES DE UI (geradas no Google Flow)
+72 imagens PNG, fundo preto. Tamanhos: magias 256x256, itens e pets 640px no lado maior, molduras 1280px. Originais em 2K (2048px) guardados. Nome do arquivo = nome pedido.
+
+
+== Bloco 2 - Molduras de UI (pasta 1_Molduras_UI) ==
+01. frame_modal_split.png - Moldura dividida do modal (esquerda: menu, direita: palco 3D)
+02. banner_checkpoint_saved.png - Faixa translúcida do aviso "Check Point Saved"
+03. icon_cursor_arrow.png - Seta de seleção de atributos (horizontal, apontando pra direita)
+
+== Bloco 3A - Armas e escudos (pasta 2_Armas_Escudos) ==
+04. eq_sword_iron.png [1x3] - Espada longa cinética de titânio
+05. eq_plasmablade.png [1x3] - Montante de plasma
+06. eq_axe_plasma.png [2x3] - Machado de guerra de plasma (duas lâminas)
+07. eq_shield_aegis.png [2x2] - Escudo Aegis hexagonal
+08. eq_aetherstaff.png [1x3] - Cajado do éter (anéis de astrolábio)
+09. eq_bow_cosmic.png [2x3] - Arco cósmico de fótons
+10. eq_rifle_pulse.png [2x3] - Rifle de pulso (trilho magnético)
+11. eq_dual_pistols.png [2x2] - Par de pistolas quânticas
+12. eq_spellbook_void.png [2x2] - Grimório do vazio
+13. eq_antimatter_orb.png [1x1] - Orbe de antimatéria
+14. eq_hidden_blade.png [1x2] - Lâmina oculta de pulso
+
+== Bloco 3B - Armaduras e acessórios (pasta 3_Armaduras_Acessorios) ==
+15. eq_exoarmor.png [2x3] - Peitoral exo-armadura
+16. eq_shoulder_pauldron.png [2x2] - Par de ombreiras aladas
+17. eq_forearm_bracer.png [1x2] - Bracelete de antebraço
+18. eq_arm_vambrace.png [1x2] - Braçadeira do braço (vambrace)
+19. eq_leg_greaves.png [2x2] - Par de grevas (pernas)
+20. eq_feet_boots.png [2x2] - Par de botas antigravidade
+21. eq_head_cocar_tech.png [2x2] - Cocar tecnológico (coroa de penas de energia)
+22. eq_necklace_crystal.png [1x1] - Colar de cristal do éter
+23. eq_ring_aether.png [1x1] - Anel do éter
+
+== Bloco 3C - Pets companheiros (pasta 4_Pets) ==
+24. pet_partoralemao.png [2x2] - Pet: pastor-alemão cibernético
+25. pet_pug.png [2x2] - Pet: pug explorador cósmico
+26. pet_roundrover.png [2x2] - Pet: rover esférico de exploração
+27. pet_spacesgip.png [2x2] - Pet: drone-nave abelha
+
+== Bloco 3D - Minérios, drops e insumos (pasta 5_Minerios_Drops_Insumos) ==
+28. ore_iron.png [1x1] - Minério de ferro estelar
+29. ore_crystal.png [1x1] - Cristal do éter
+30. ore_meteor.png [1x1] - Fragmento de meteorito
+31. drop_slime.png [1x1] - Drop: gota de bio-gel (slime)
+32. drop_magma.png [1x1] - Drop: núcleo de magma estelar
+33. drop_void.png [1x1] - Drop: essência do vazio
+34. item_fertilizer.png [1x1] - Fertilizante (cápsula de nano-esporos)
+35. item_medkit.png [1x1] - Kit médico (bio-cápsula de regeneração)
+36. item_animal_feed.png [1x1] - Ração dos pets (cápsula de nutrientes)
+37. item_warp_fuel.png [1x1] - Combustível de dobra (célula warp)
+
+== Bloco 4 - Magias e habilidades (pasta 6_Magias_Habilidades) ==
+38. skill_basic_strike.png [256x256] - Golpe Tático
+39. skill_first_aid.png [256x256] - Bio-Cura
+40. passive_jp_boost.png [256x256] - Mente Acadêmica (passiva)
+41. skill_shield_bash.png [256x256] - Impacto de Escudo
+42. skill_aegis_guard.png [256x256] - Barreira Aegis
+43. passive_atk_up.png [256x256] - Força Bruta (passiva)
+44. skill_flare_burst.png [256x256] - Explosão Solar
+45. skill_volt_chain.png [256x256] - Descarga Cósmica
+46. passive_mag_up.png [256x256] - Amplificação Arcana (passiva)
+47. skill_sniper_shot.png [256x256] - Tiro Orbital
+48. passive_move_plus.png [256x256] - Passo Leve (passiva)
+49. skill_haste_pulse.png [256x256] - Pulso de Aceleração
+50. passive_jump_plus.png [256x256] - Propulsor de Salto (passiva)
+51. skill_holy_nova.png [256x256] - Nova Estelar
+52. passive_auto_shield.png [256x256] - Égide Solar (passiva)
+53. skill_meteor_drop.png [256x256] - Meteoro do Vazio
+54. passive_ct_quick.png [256x256] - Fluxo Temporal (passiva)
+55. ora_chrono_dart.png [256x256] - Lança do Segundo Partido
+56. ora_time_dilation.png [256x256] - Erosão de Segundos
+57. ora_stasis_prison.png [256x256] - Prisão de Estase Absoluta
+58. ora_rollback.png [256x256] - Rollback Quântico
+59. ora_echo_cast.png [256x256] - Pulso do Futuro Próximo
+60. ora_accelerate_pulse.png [256x256] - Salto de Relógio
+61. ora_temporal_collapse.png [256x256] - Colapso da Ampulheta
+62. skill_revive_spark.png [256x256] - Pulso de Reanimação
+63. skill_grad_tier1.png [256x256] - Golpe Diplomado T1
+64. skill_grad_tier2.png [256x256] - Ruptura Tática T2
+65. skill_grad_tier3.png [256x256] - Julgamento Estelar T3
+66. skill_species_acid_gel.png [256x256] - Gel Ácido Simbiótico
+67. skill_species_prism_shard.png [256x256] - Estilhaço Prismático
+68. skill_species_magma_eruption.png [256x256] - Erupção Magmática
+69. skill_species_tidal_surge.png [256x256] - Maré Abissal
+70. skill_species_void_rift.png [256x256] - Fenda do Vazio
+71. skill_element_ice_real.png [256x256] - Magia Elemental de Gelo
+72. skill_element_poison_real.png [256x256] - Magia Elemental de Veneno

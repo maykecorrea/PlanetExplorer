@@ -10,21 +10,126 @@ namespace PlanetDiscover.Presentation
     public class HD2DCameraRig : MonoBehaviour
     {
         public Camera TargetCamera;
-        public float Distance = 20f;
+        public float Distance = 19.5f;
         public float MinDistance = 8f;
         public float MaxDistance = 44f;
-        public float PitchDegrees = 40f;
+        public float PitchDegrees = 48f;
         public float YawDegrees = 45f;
         public float SmoothSpeed = 10f;
 
+        // Direção de Arte Estilo Champions of Norrath (F13):
+        // Altura/Pitch travados em faixa cinematográfica segura nos mapas de monstros/superfície
+        // mantendo rotação livre 360° (Yaw) sem nunca expor o vazio fora do cenário!
+        public bool IsMonsterMapHeightLocked = true;
+        public float LockedPitchDegrees = 48f;
+        public float LockedMinDistance = 16.5f;
+        public float LockedMaxDistance = 23.0f;
+        public bool EnableFocusBoundsClamp = false;
+        public Vector2 FocusMinXZ = new Vector2(-28f, -28f);
+        public Vector2 FocusMaxXZ = new Vector2(28f, 28f);
+
         private Vector3 _focusPoint = Vector3.zero;
         private float _targetYaw = 45f;
-        private float _targetDistance = 20f;
+        private float _targetDistance = 19.5f;
         private float _targetStarMapDistance = StarMapRenderer.Phase1CameraDistance;
-        private float _targetPitch = 40f;
+        private float _targetPitch = 48f;
+
+        // Game Feel AAA: Micro Camera Shake (trauma decay) & Hit-Stop seguro em unscaledDeltaTime!
+        private static HD2DCameraRig _activeInstance;
+        private float _shakeAmplitude;
+        private float _shakeRemaining;
+        private float _shakeDuration;
+        private float _hitStopRemaining;
 
         public bool IsStarMapView { get; set; }
         public float StarMapZoomDistance => _targetStarMapDistance;
+        public bool IsShaking => _shakeRemaining > 0.001f;
+        public float EffectiveCameraWorldHeight =>
+            _focusPoint.y + Mathf.Sin(Mathf.Clamp(IsMonsterMapHeightLocked ? LockedPitchDegrees : PitchDegrees, 10f, 85f) * Mathf.Deg2Rad) * Distance;
+
+        public void SetMonsterMapCameraLock(bool locked, float pitchDeg = 48f, float defaultDist = 19.5f)
+        {
+            IsMonsterMapHeightLocked = locked;
+            LockedPitchDegrees = Mathf.Clamp(pitchDeg, 36f, 62f);
+            if (locked)
+            {
+                _targetPitch = LockedPitchDegrees;
+                PitchDegrees = LockedPitchDegrees;
+                _targetDistance = Mathf.Clamp(defaultDist, LockedMinDistance, LockedMaxDistance);
+                Distance = _targetDistance;
+            }
+        }
+
+        public void SetScenarioFocusBounds(Vector2 minXZ, Vector2 maxXZ, bool enabled = true)
+        {
+            FocusMinXZ = new Vector2(Mathf.Min(minXZ.x, maxXZ.x), Mathf.Min(minXZ.y, maxXZ.y));
+            FocusMaxXZ = new Vector2(Mathf.Max(minXZ.x, maxXZ.x), Mathf.Max(minXZ.y, maxXZ.y));
+            EnableFocusBoundsClamp = enabled;
+        }
+
+        public void ApplyFree360OrbitInput(float deltaYawDegrees, float deltaPitchDegrees = 0f, float deltaZoom = 0f)
+        {
+            _targetYaw = Mathf.Repeat(_targetYaw + deltaYawDegrees, 360f);
+            if (IsStarMapView)
+            {
+                if (Mathf.Abs(deltaZoom) > 0.001f)
+                    _targetStarMapDistance = Mathf.Clamp(_targetStarMapDistance + deltaZoom, 20f, 450f);
+                return;
+            }
+
+            if (IsMonsterMapHeightLocked)
+            {
+                // Altura/Pitch travada: apenas rotação 360° livre e micro-zoom dentro da faixa anti-clipping
+                _targetPitch = LockedPitchDegrees;
+                if (Mathf.Abs(deltaZoom) > 0.001f)
+                    _targetDistance = Mathf.Clamp(_targetDistance + deltaZoom, LockedMinDistance, LockedMaxDistance);
+            }
+            else
+            {
+                _targetPitch = Mathf.Clamp(_targetPitch + deltaPitchDegrees, 22f, 68f);
+                if (Mathf.Abs(deltaZoom) > 0.001f)
+                    _targetDistance = Mathf.Clamp(_targetDistance + deltaZoom, MinDistance, MaxDistance);
+            }
+        }
+
+        private void OnEnable() => _activeInstance = this;
+        private void OnDisable()
+        {
+            if (_hitStopRemaining > 0f)
+            {
+                _hitStopRemaining = 0f;
+                Time.timeScale = 1f;
+            }
+            if (_activeInstance == this) _activeInstance = null;
+        }
+
+        public static void TriggerGlobalMicroShake(float amplitude = 0.28f, float duration = 0.18f)
+        {
+            if (_activeInstance != null)
+                _activeInstance.TriggerMicroShake(amplitude, duration);
+        }
+
+        public static void TriggerGlobalHitStop(float seconds = 0.04f)
+        {
+            if (_activeInstance != null)
+                _activeInstance.TriggerHitStop(seconds);
+        }
+
+        public void TriggerMicroShake(float amplitude = 0.28f, float duration = 0.18f)
+        {
+            _shakeAmplitude = Mathf.Max(_shakeAmplitude, Mathf.Clamp(amplitude, 0.04f, 0.95f));
+            _shakeDuration = Mathf.Max(0.05f, duration);
+            _shakeRemaining = Mathf.Max(_shakeRemaining, _shakeDuration);
+        }
+
+        public void TriggerHitStop(float seconds = 0.04f)
+        {
+            if (!Application.isPlaying) return;
+            float clamped = Mathf.Clamp(seconds, 0.015f, 0.075f);
+            if (_hitStopRemaining <= 0f && Time.timeScale > 0.05f)
+                Time.timeScale = 0.04f;
+            _hitStopRemaining = Mathf.Max(_hitStopRemaining, clamped);
+        }
 
         public void SetStarMapZoomDistance(float dist)
         {
@@ -39,7 +144,9 @@ namespace PlanetDiscover.Presentation
             UpdateTransform(1f);
         }
 
-        public void RotateStep(float deltaDegrees) => _targetYaw += deltaDegrees;
+        public void RotateStep(float deltaDegrees) => _targetYaw = Mathf.Repeat(_targetYaw + deltaDegrees, 360f);
+
+        public void UpdateTransformNow() => UpdateTransform(1f);
 
         private void Update()
         {
@@ -48,8 +155,8 @@ namespace PlanetDiscover.Presentation
 
             if (kb != null)
             {
-                if (kb.qKey.wasPressedThisFrame) _targetYaw -= 45f;
-                if (kb.eKey.wasPressedThisFrame) _targetYaw += 45f;
+                if (kb.qKey.wasPressedThisFrame) _targetYaw = Mathf.Repeat(_targetYaw - 45f, 360f);
+                if (kb.eKey.wasPressedThisFrame) _targetYaw = Mathf.Repeat(_targetYaw + 45f, 360f);
             }
 
             if (mouse != null)
@@ -65,15 +172,24 @@ namespace PlanetDiscover.Presentation
                     else
                     {
                         float step = scroll > 0 ? -1.5f : 1.5f;
-                        _targetDistance = Mathf.Clamp(_targetDistance + step, MinDistance, MaxDistance);
+                        ApplyFree360OrbitInput(0f, 0f, step);
                     }
                 }
 
                 if (mouse.rightButton.isPressed)
                 {
                     Vector2 delta = mouse.delta.ReadValue();
-                    _targetYaw += delta.x * 0.25f;
-                    _targetPitch = Mathf.Clamp(_targetPitch - delta.y * 0.20f, 22f, 68f);
+                    ApplyFree360OrbitInput(delta.x * 0.25f, -delta.y * 0.20f, 0f);
+                }
+            }
+
+            if (_hitStopRemaining > 0f)
+            {
+                _hitStopRemaining -= Time.unscaledDeltaTime;
+                if (_hitStopRemaining <= 0f)
+                {
+                    _hitStopRemaining = 0f;
+                    Time.timeScale = 1f;
                 }
             }
 
@@ -86,19 +202,45 @@ namespace PlanetDiscover.Presentation
             if (TargetCamera == null) return;
 
             TargetCamera.farClipPlane = IsStarMapView ? 2500f : 350f;
-            float desiredDist = IsStarMapView ? _targetStarMapDistance : _targetDistance;
-            float desiredPitch = IsStarMapView ? Mathf.Lerp(32f, 52f, Mathf.InverseLerp(38f, 420f, _targetStarMapDistance)) : _targetPitch;
+            float desiredDist = IsStarMapView
+                ? _targetStarMapDistance
+                : (IsMonsterMapHeightLocked
+                    ? Mathf.Clamp(_targetDistance, LockedMinDistance, LockedMaxDistance)
+                    : Mathf.Clamp(_targetDistance, MinDistance, MaxDistance));
+            float desiredPitch = IsStarMapView
+                ? Mathf.Lerp(32f, 52f, Mathf.InverseLerp(38f, 420f, _targetStarMapDistance))
+                : (IsMonsterMapHeightLocked ? LockedPitchDegrees : _targetPitch);
             Vector3 desiredFocus = IsStarMapView ? Vector3.zero : _focusPoint;
 
-            YawDegrees = Mathf.LerpAngle(YawDegrees, _targetYaw, t);
+            if (!IsStarMapView && EnableFocusBoundsClamp)
+            {
+                desiredFocus.x = Mathf.Clamp(desiredFocus.x, FocusMinXZ.x, FocusMaxXZ.x);
+                desiredFocus.z = Mathf.Clamp(desiredFocus.z, FocusMinXZ.y, FocusMaxXZ.y);
+            }
+
+            YawDegrees = t >= 0.999f ? Mathf.Repeat(_targetYaw, 360f) : Mathf.LerpAngle(YawDegrees, _targetYaw, t);
             Distance = Mathf.Lerp(Distance, desiredDist, t);
             PitchDegrees = Mathf.Lerp(PitchDegrees, desiredPitch, t);
 
             Quaternion rot = Quaternion.Euler(PitchDegrees, YawDegrees, 0f);
             Vector3 camPos = desiredFocus - (rot * Vector3.forward) * Distance;
 
-            TargetCamera.transform.position = Vector3.Lerp(TargetCamera.transform.position, camPos, t == 1f ? 1f : Mathf.Min(1f, t * 1.4f));
-            TargetCamera.transform.LookAt(desiredFocus);
+            Vector3 shakeOffset = Vector3.zero;
+            if (_shakeRemaining > 0f && !IsStarMapView)
+            {
+                _shakeRemaining = Mathf.Max(0f, _shakeRemaining - Time.unscaledDeltaTime);
+                float decay = _shakeDuration > 0.001f ? (_shakeRemaining / _shakeDuration) : 0f;
+                float mag = _shakeAmplitude * decay * decay;
+                float seed = Time.unscaledTime * 58f;
+                shakeOffset = new Vector3(
+                    (Mathf.PerlinNoise(seed, 1.7f) - 0.5f) * 2f * mag,
+                    (Mathf.PerlinNoise(3.1f, seed) - 0.5f) * 2f * mag * 0.7f,
+                    (Mathf.PerlinNoise(seed, 7.3f) - 0.5f) * 2f * mag);
+                if (_shakeRemaining <= 0f) _shakeAmplitude = 0f;
+            }
+
+            TargetCamera.transform.position = Vector3.Lerp(TargetCamera.transform.position, camPos, t == 1f ? 1f : Mathf.Min(1f, t * 1.4f)) + shakeOffset;
+            TargetCamera.transform.LookAt(desiredFocus + shakeOffset * 0.35f);
         }
     }
 }

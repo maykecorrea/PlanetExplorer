@@ -1,0 +1,257 @@
+/* Planet Discover - CommonPanels.uss (Unity 6 UI Toolkit) */
+/* Estilo mestre AAA: Titânio Branco-Pérola + Ouro Solar Metálico + Gunmetal Escuro */
+
+.pd-root {
+    width: 100%;
+    height: 100%;
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+}
+
+.pd-overlay {
+    width: 100%;
+    height: 100%;
+    position: absolute;
+    left: 0;
+    top: 0;
+    background-color: rgba(4, 7, 14, 0.78);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    pointer-events: all;
+}
+
+.pd-panel {
+    background-color: rgba(10, 15, 26, 0.94);
+    border-width: 2px;
+    border-color: rgba(212, 175, 55, 0.85);
+    border-radius: 8px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+}
+
+.pd-panel-header {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(212, 175, 55, 0.35);
+}
+
+.pd-title {
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 22px;
+    color: #F8E7A2;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+}
+
+.pd-subtitle {
+    font-size: 13px;
+    color: #9EC0E6;
+}
+
+.pd-status-pill {
+    background-color: rgba(24, 38, 64, 0.8);
+    border-width: 1px;
+    border-color: rgba(76, 175, 255, 0.5);
+    border-radius: 4px;
+    padding: 4px 10px;
+    font-size: 12px;
+    color: #E6F0FF;
+}
+
+.pd-btn-primary {
+    background-color: rgba(212, 175, 55, 0.85);
+    color: #080D1A;
+    -unity-font-style: bold;
+    border-radius: 4px;
+    padding: 6px 14px;
+    border-width: 1px;
+    border-color: #FFF2B2;
+}
+
+.pd-btn-primary:hover {
+    background-color: #FFE680;
+}
+
+.pd-btn-secondary {
+    background-color: rgba(28, 42, 68, 0.85);
+    color: #D8E5F8;
+    border-radius: 4px;
+    padding: 6px 14px;
+    border-width: 1px;
+    border-color: rgba(158, 192, 230, 0.4);
+}
+
+.pd-btn-secondary:hover {
+    background-color: rgba(46, 68, 108, 0.95);
+    border-color: #4CAFFF;
+}
+
+/* Modal Dividido Norrath AAA */
+.pd-split-container {
+    display: flex;
+    flex-direction: row;
+    flex-grow: 1;
+    width: 100%;
+    height: 100%;
+}
+
+.pd-split-left {
+    flex: 1.25;
+    display: flex;
+    flex-direction: column;
+    padding-right: 14px;
+    border-right-width: 1px;
+    border-right-color: rgba(212, 175, 55, 0.25);
+}
+
+.pd-split-right {
+    flex: 0.95;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding-left: 14px;
+    position: relative;
+}
+
+/* Abas de Topo com Moldura Rúnica */
+.pd-tabs-bar {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 12px;
+    padding: 6px;
+    background-color: rgba(6, 10, 18, 0.85);
+    border-width: 1px;
+    border-color: rgba(212, 175, 55, 0.4);
+    border-radius: 6px;
+}
+
+.pd-tab-btn {
+    background-color: transparent;
+    border-width: 1px;
+    border-color: transparent;
+    color: #A0B6D4;
+    padding: 6px 16px;
+    margin: 0 4px;
+    font-size: 13px;
+    -unity-font-style: bold;
+    border-radius: 4px;
+}
+
+.pd-tab-btn:hover {
+    color: #FFE680;
+    background-color: rgba(212, 175, 55, 0.15);
+}
+
+.pd-tab-btn-active {
+    color: #FFF2B2;
+    background-color: rgba(212, 175, 55, 0.35);
+    border-color: #D4AF37;
+}
+
+/* Grade Tetris 10x8 */
+.pd-tetris-grid {
+    display: flex;
+    flex-direction: column;
+    background-color: rgba(6, 9, 16, 0.92);
+    border-width: 1px;
+    border-color: rgba(212, 175, 55, 0.45);
+    border-radius: 4px;
+    padding: 4px;
+    align-self: center;
+}
+
+.pd-tetris-row {
+    display: flex;
+    flex-direction: row;
+}
+
+.pd-tetris-cell {
+    width: 38px;
+    height: 38px;
+    margin: 1px;
+    background-color: rgba(18, 28, 48, 0.7);
+    border-width: 1px;
+    border-color: rgba(56, 82, 128, 0.5);
+    border-radius: 2px;
+    justify-content: center;
+    align-items: center;
+}
+
+.pd-tetris-cell-occupied {
+    background-color: rgba(36, 120, 80, 0.65);
+    border-color: #4ECCA3;
+}
+
+.pd-tetris-cell-hover {
+    background-color: rgba(212, 175, 55, 0.45);
+    border-color: #FFE680;
+}
+
+/* Linha de Atributos Level Up Norrath */
+.pd-attr-row {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    margin-bottom: 6px;
+    background-color: rgba(15, 23, 40, 0.7);
+    border-width: 1px;
+    border-color: rgba(76, 110, 168, 0.3);
+    border-radius: 4px;
+}
+
+.pd-attr-row-selected {
+    background-color: rgba(212, 175, 55, 0.28);
+    border-color: #D4AF37;
+}
+
+.pd-attr-name {
+    font-size: 15px;
+    color: #F8E7A2;
+    -unity-font-style: bold;
+}
+
+.pd-attr-val {
+    font-size: 16px;
+    color: #E6F0FF;
+    -unity-font-style: bold;
+}
+
+/* Tooltip Suspenso Escuro Norrath */
+.pd-dark-tooltip {
+    background-color: rgba(8, 12, 20, 0.96);
+    border-width: 1px;
+    border-color: rgba(212, 175, 55, 0.7);
+    border-radius: 6px;
+    padding: 12px;
+    margin-top: 10px;
+}
+
+/* Banner de Checkpoint Salvo */
+.pd-checkpoint-banner {
+    position: absolute;
+    top: 64px;
+    align-self: center;
+    background-color: rgba(8, 12, 20, 0.90);
+    border-width: 1px;
+    border-color: #D4AF37;
+    border-radius: 6px;
+    padding: 8px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}

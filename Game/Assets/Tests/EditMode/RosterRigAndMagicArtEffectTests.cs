@@ -1,0 +1,192 @@
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Presentation;
+using UnityEngine;
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    public class RosterRigAndMagicArtEffectTests
+    {
+        [Test]
+        public void All87Skills_HaveZeroDuplicateArtEffectPatterns_AndUniqueChoreographies()
+        {
+            var all = CharacterActionProfileCatalog.AllSkillChoreographies;
+            Assert.GreaterOrEqual(all.Count, 85, "Esperado >= 85 habilidades com coreografia própria.");
+
+            var seenPatterns = new Dictionary<MagicArtEffectPattern, string>();
+            foreach (var kv in all)
+            {
+                var spec = kv.Value;
+                Assert.IsNotNull(spec, $"Spec nulo para {kv.Key}");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(spec.AnimationClip), $"Skill {kv.Key} sem clipe de animação!");
+                Assert.IsFalse(seenPatterns.ContainsKey(spec.VfxPattern),
+                    $"Art Effect duplicado (Ctrl+C/Ctrl+V)! {kv.Key} compartilhou {spec.VfxPattern} com {(seenPatterns.ContainsKey(spec.VfxPattern) ? seenPatterns[spec.VfxPattern] : "")}");
+                seenPatterns[spec.VfxPattern] = kv.Key;
+            }
+        }
+
+        [Test]
+        public void All32CharacterProfiles_HaveValidModelPaths_AndPersonalizedActionClips()
+        {
+            var profiles = CharacterActionProfileCatalog.AllProfiles;
+            Assert.GreaterOrEqual(profiles.Count, 32, "Esperado >= 32 perfis (2 Protagonistas + 10 Lendários + 20+ Classes).");
+
+            foreach (var kv in profiles)
+            {
+                var p = kv.Value;
+                Assert.IsNotNull(p);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(p.ModelResourcePath), $"Perfil {kv.Key} sem ModelResourcePath!");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(p.IdleClip), $"Perfil {kv.Key} sem IdleClip!");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(p.WalkClip), $"Perfil {kv.Key} sem WalkClip!");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(p.RunClip), $"Perfil {kv.Key} sem RunClip!");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(p.Attack1Clip), $"Perfil {kv.Key} sem Attack1Clip!");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(p.CastDefaultClip), $"Perfil {kv.Key} sem CastDefaultClip!");
+
+                // Verifica se o prefab 3D realmente existe em Resources/
+                var prefab = Resources.Load<GameObject>(p.ModelResourcePath);
+                Assert.IsNotNull(prefab, $"Prefab 3D não encontrado em Resources/{p.ModelResourcePath} para {kv.Key}!");
+            }
+        }
+
+        [Test]
+        public void All87MagicArtEffects_SpawnCleanlyIn3D_WithGeometryAndZeroExceptions()
+        {
+            var all = CharacterActionProfileCatalog.AllSkillChoreographies;
+            Vector3 caster = new Vector3(0f, 0f, 0f);
+            Vector3 target = new Vector3(0f, 0f, 3.2f);
+
+            foreach (var kv in all)
+            {
+                GameObject fx = null;
+                try
+                {
+                    fx = AetherMagicArtEffect3DController.SpawnNow(kv.Value, caster, target);
+                    Assert.IsNotNull(fx, $"Art Effect retornou null para {kv.Key}");
+                    Assert.Greater(fx.transform.childCount, 0, $"Art Effect vazio (0 elementos 3D) para {kv.Key} ({kv.Value.VfxPattern})");
+                }
+                finally
+                {
+                    if (fx != null) UnityEngine.Object.DestroyImmediate(fx);
+                }
+            }
+        }
+
+        [Test]
+        public void PrinceAndPrincessOfAnu_HaveZeroGDreadlockBones_AndPhysicsDiscoversChains()
+        {
+            var malePrefab = Resources.Load<GameObject>("Models/Characters/Hero_Male_Base");
+            var femalePrefab = Resources.Load<GameObject>("Models/Characters/Hero_Female_Base");
+            Assert.IsNotNull(malePrefab, "Hero_Male_Base.fbx não encontrado!");
+            Assert.IsNotNull(femalePrefab, "Hero_Female_Base.fbx não encontrado!");
+
+            GameObject instM = UnityEngine.Object.Instantiate(malePrefab);
+            GameObject instF = UnityEngine.Object.Instantiate(femalePrefab);
+            try
+            {
+                var physM = instM.AddComponent<ZeroGDreadlockPhysics>();
+                physM.InitializeChains();
+                Assert.GreaterOrEqual(physM.ActiveChainCount, 7, "Príncipe de ANU deve possuir >= 7 cadeias independentes de Dreads Zero-G!");
+
+                var physF = instF.AddComponent<ZeroGDreadlockPhysics>();
+                physF.InitializeChains();
+                Assert.GreaterOrEqual(physF.ActiveChainCount, 5, "Princesa de ANU deve possuir >= 5 cadeias independentes de Cabelo/Dreads Zero-G!");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(instM);
+                UnityEngine.Object.DestroyImmediate(instF);
+            }
+        }
+
+        [Test]
+        public void AAAVfxPipeline_All14Textures_10BlenderMeshes_4Shaders_And4MaterialTemplates_LoadCleanly()
+        {
+            // 1. Valida todas as 14 texturas Flow 512x512 em Resources/Textures/VFX/
+            for (int i = 0; i < VfxObjectPoolAndLibrary.TextureResourcePaths.Length; i++)
+            {
+                var tex = VfxObjectPoolAndLibrary.GetTexture((VfxTextureKind)i);
+                Assert.IsNotNull(tex, $"Textura VFX AAA ausente: Resources/{VfxObjectPoolAndLibrary.TextureResourcePaths[i]}");
+                Assert.AreEqual(512, tex.width, $"Textura {tex.name} deveria ser 512px!");
+                Assert.AreEqual(512, tex.height, $"Textura {tex.name} deveria ser 512px!");
+            }
+
+            // 2. Valida todos os 10 meshes modulares exportados pelo Blender 3.3.21 em Resources/Models/VFX/
+            for (int i = 0; i < VfxObjectPoolAndLibrary.MeshResourcePaths.Length; i++)
+            {
+                var mesh = VfxObjectPoolAndLibrary.GetMesh((VfxMeshKind)i);
+                Assert.IsNotNull(mesh, $"Mesh VFX Blender ausente: Resources/{VfxObjectPoolAndLibrary.MeshResourcePaths[i]}");
+                Assert.Greater(mesh.vertexCount, 4, $"Mesh {mesh.name} vazio!");
+                Assert.Greater(mesh.uv.Length, 0, $"Mesh {mesh.name} sem UVs lineares!");
+            }
+
+            // 3. Valida todos os 4 Master Shaders HLSL URP + 4 Material Templates Anti-Stripping WebGL!
+            for (int i = 0; i < VfxObjectPoolAndLibrary.ShaderNames.Length; i++)
+            {
+                var mat = Resources.Load<Material>(VfxObjectPoolAndLibrary.MaterialTemplatePaths[i]);
+                Assert.IsNotNull(mat, $"Material Template VFX ausente: Resources/{VfxObjectPoolAndLibrary.MaterialTemplatePaths[i]}");
+                Assert.IsNotNull(mat.shader, $"Shader nulo no template {mat.name}");
+                Assert.AreEqual(VfxObjectPoolAndLibrary.ShaderNames[i], mat.shader.name, $"Template {mat.name} não aponta para o shader correto!");
+                Assert.IsFalse(mat.shader.name.Contains("Error"), $"Shader HLSL com erro de compilação: {mat.shader.name}");
+            }
+
+            // 4. Paleta HDR dos 8 Elementos + Cósmico + Físico
+            foreach (ElementType el in Enum.GetValues(typeof(ElementType)))
+            {
+                var pal = VfxObjectPoolAndLibrary.GetElementVfxPalette(el);
+                Assert.Greater(pal.HotCore.r + pal.HotCore.g + pal.HotCore.b, 3.0f, $"Paleta HDR do elemento {el} precisa ultrapassar threshold do Bloom!");
+            }
+        }
+
+        [Test]
+        public void AAAVfxPipeline_ObjectPool_DedicatedArenaEffects_CameraShake_And25StatusRigs_RunWithZeroErrors()
+        {
+            var spawned = new List<GameObject>();
+            var camGo = new GameObject("TestCamRig");
+            var statusHost = new GameObject("TestStatusVfxHost");
+            try
+            {
+                // 1. Testa Micro Camera Shake
+                var camRig = camGo.AddComponent<HD2DCameraRig>();
+                camRig.TriggerMicroShake(0.45f, 0.22f);
+                Assert.IsTrue(camRig.IsShaking);
+
+                // 2. Testa os 6 Efeitos Cinemáticos AAA Dedicados da Arena 360°
+                Vector3 pos = new Vector3(2f, 0f, 3f);
+                spawned.Add(AetherMagicArtEffect3DController.PlayCriticalKnockbackEffect(pos, Vector3.right, isMonk: false));
+                spawned.Add(AetherMagicArtEffect3DController.PlayCriticalKnockbackEffect(pos, Vector3.right, isMonk: true));
+                spawned.Add(AetherMagicArtEffect3DController.PlayHeadshotEffect(pos + Vector3.up * 1.5f));
+                spawned.Add(AetherMagicArtEffect3DController.PlayCliffFallOrWallSlamEffect(pos, isCliffFall: true));
+                spawned.Add(AetherMagicArtEffect3DController.PlaySkillchainExplosionEffect(pos, skillchainLevel: 4, ElementType.Light));
+                spawned.Add(AetherMagicArtEffect3DController.PlayMagicBurstEffect(pos, ElementType.Lightning, isWaterLightningSynergy: true));
+                spawned.Add(AetherMagicArtEffect3DController.PlayQuantumOracleEffect(pos, isRollback: true));
+                spawned.Add(AetherMagicArtEffect3DController.PlayQuantumOracleEffect(pos, isRollback: false));
+
+                foreach (var fx in spawned)
+                {
+                    Assert.IsNotNull(fx);
+                    Assert.Greater(fx.transform.childCount, 0, $"Efeito dedicado {fx.name} nasceu sem geometria 3D!");
+                }
+
+                // 3. Testa TODOS os 25 Status Effects no AetherStatusVfx3DController AAA
+                var ctrl = statusHost.AddComponent<AetherStatusVfx3DController>();
+                var dummyUnit = new CombatUnitState { UnitId = "vfx_dummy", Name = "Teste", BaseMaxHp = 500, CurrentHp = 500 };
+                foreach (StatusEffectType st in Enum.GetValues(typeof(StatusEffectType)))
+                {
+                    if (st == StatusEffectType.None) continue;
+                    dummyUnit.Statuses.Add(new ActiveStatusEffect { Type = st, RemainingSeconds = 10f });
+                }
+                ctrl.BindUnit(dummyUnit);
+                Assert.GreaterOrEqual(ctrl.ActiveVfxCount, 25, "Todos os 25+ Status Effects devem gerar seus rigs VFX 3D AAA!");
+            }
+            finally
+            {
+                foreach (var fx in spawned)
+                    if (fx != null) UnityEngine.Object.DestroyImmediate(fx);
+                UnityEngine.Object.DestroyImmediate(camGo);
+                UnityEngine.Object.DestroyImmediate(statusHost);
+            }
+        }
+    }
+}

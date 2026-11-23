@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no">
+    <title>Planet Discover — Crônicas do Éter Partido</title>
+    <link rel="icon" type="image/svg+xml" href="TemplateData/favicon.svg">
+    <style>
+      :root {
+        --bg-deep: #050914;
+        --cyan: #2ae8ff;
+        --cyan-soft: rgba(42, 232, 255, 0.35);
+        --gold: #f5ce6e;
+        --gold-deep: #b88224;
+        --pearl: #eef6ff;
+      }
+
+      * { box-sizing: border-box; }
+
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg-deep);
+        font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+        color: var(--pearl);
+        user-select: none;
+      }
+
+      #unity-container {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+      }
+
+      #unity-canvas {
+        width: 100vw !important;
+        height: 100vh !important;
+        display: block;
+        background: var(--bg-deep);
+      }
+
+      /* === TELA DE LOADING PERSONALIZADA AAA (SUBSTITUI 100% O CUBO DA UNITY) === */
+      #pd-loading-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        padding: clamp(28px, 6vw, 96px);
+        background: radial-gradient(circle at 75% 45%, #10243f 0%, #070d1b 55%, #040710 100%);
+        transition: opacity 0.75s ease, visibility 0.75s ease;
+      }
+
+      #pd-loading-screen.is-hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+
+      .pd-bg-art {
+        position: absolute;
+        inset: -3%;
+        background-image: url("TemplateData/loading_bg.png");
+        background-size: cover;
+        background-position: 68% center;
+        filter: saturate(1.12) contrast(1.06);
+        animation: pdKenBurns 22s ease-in-out infinite alternate;
+        z-index: 0;
+      }
+
+      .pd-bg-vignette {
+        position: absolute;
+        inset: 0;
+        background:
+          linear-gradient(90deg, rgba(4, 8, 18, 0.94) 0%, rgba(5, 11, 24, 0.82) 38%, rgba(6, 14, 30, 0.34) 72%, rgba(4, 8, 18, 0.45) 100%),
+          linear-gradient(180deg, rgba(4, 8, 18, 0.45) 0%, rgba(4, 8, 18, 0.08) 45%, rgba(4, 8, 18, 0.82) 100%);
+        z-index: 1;
+      }
+
+      #pd-starfield {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 2;
+        pointer-events: none;
+      }
+
+      .pd-loader-card {
+        position: relative;
+        z-index: 3;
+        width: min(560px, 92vw);
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+
+      .pd-emblem-row {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+
+      /* Emblema Animado Oficial de ANU (Astrolábio + Cristal de Éter) */
+      .pd-emblem-wrap {
+        position: relative;
+        width: 92px;
+        height: 92px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .pd-emblem-glow {
+        position: absolute;
+        inset: -10px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(42, 232, 255, 0.42) 0%, rgba(245, 206, 110, 0.14) 48%, transparent 72%);
+        animation: pdPulse 2.8s ease-in-out infinite;
+      }
+
+      .pd-emblem-svg {
+        width: 92px;
+        height: 92px;
+        position: relative;
+        z-index: 1;
+        filter: drop-shadow(0 0 14px rgba(42, 232, 255, 0.55));
+      }
+
+      .pd-ring-outer {
+        transform-origin: 50px 50px;
+        animation: pdSpinCW 14s linear infinite;
+      }
+
+      .pd-ring-inner {
+        transform-origin: 50px 50px;
+        animation: pdSpinCCW 9s linear infinite;
+      }
+
+      .pd-crystal-core {
+        transform-origin: 50px 50px;
+        animation: pdCrystalFloat 3.2s ease-in-out infinite;
+      }
+
+      .pd-brand-text {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .pd-kicker {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.28em;
+        color: var(--cyan);
+        text-transform: uppercase;
+        text-shadow: 0 0 10px rgba(42, 232, 255, 0.55);
+      }
+
+      .pd-title {
+        margin: 0;
+        font-size: clamp(28px, 4vw, 44px);
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        line-height: 1.05;
+        background: linear-gradient(180deg, #ffffff 0%, #f5ce6e 58%, #c78f2e 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        filter: drop-shadow(0 4px 18px rgba(0, 0, 0, 0.65));
+      }
+
+      .pd-subtitle {
+        font-size: 13px;
+        letter-spacing: 0.22em;
+        color: rgba(232, 244, 255, 0.78);
+        text-transform: uppercase;
+      }
+
+      /* Barra de Progresso AAA */
+      .pd-progress-block {
+        margin-top: 8px;
+        padding: 18px 20px;
+        border-radius: 14px;
+        background: rgba(8, 16, 34, 0.72);
+        border: 1px solid rgba(245, 206, 110, 0.28);
+        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(10px);
+      }
+
+      .pd-progress-meta {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        margin-bottom: 10px;
+        gap: 12px;
+      }
+
+      #pd-stage-label {
+        font-size: 13px;
+        font-weight: 600;
+        color: #d7eeff;
+        letter-spacing: 0.03em;
+      }
+
+      #pd-percent-label {
+        font-size: 22px;
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+        color: var(--gold);
+        text-shadow: 0 0 12px rgba(245, 206, 110, 0.45);
+      }
+
+      .pd-bar-track {
+        position: relative;
+        width: 100%;
+        height: 12px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(42, 232, 255, 0.28);
+        overflow: hidden;
+      }
+
+      #pd-bar-fill {
+        position: relative;
+        width: 2%;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #0ea5e9 0%, #2ae8ff 48%, #f5ce6e 100%);
+        box-shadow: 0 0 16px rgba(42, 232, 255, 0.75);
+        transition: width 0.22s ease-out;
+        overflow: hidden;
+      }
+
+      #pd-bar-fill::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.65) 50%, transparent 100%);
+        transform: translateX(-100%);
+        animation: pdShimmer 1.6s linear infinite;
+      }
+
+      .pd-tip-box {
+        margin-top: 14px;
+        padding-top: 12px;
+        border-top: 1px solid rgba(255, 255, 255, 0.10);
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        min-height: 44px;
+      }
+
+      .pd-tip-badge {
+        flex-shrink: 0;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.14em;
+        padding: 3px 8px;
+        border-radius: 6px;
+        background: rgba(42, 232, 255, 0.16);
+        border: 1px solid rgba(42, 232, 255, 0.40);
+        color: var(--cyan);
+        text-transform: uppercase;
+      }
+
+      #pd-tip-text {
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: rgba(230, 240, 255, 0.85);
+        transition: opacity 0.35s ease;
+      }
+
+      .pd-footer-note {
+        font-size: 11px;
+        letter-spacing: 0.12em;
+        color: rgba(200, 220, 245, 0.50);
+        text-transform: uppercase;
+      }
+
+      #unity-warning {
+        position: fixed;
+        top: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 10001;
+        display: none;
+        max-width: 80vw;
+        border-radius: 10px;
+        overflow: hidden;
+        font-size: 13px;
+      }
+
+      @keyframes pdSpinCW {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      @keyframes pdSpinCCW {
+        from { transform: rotate(360deg); }
+        to { transform: rotate(0deg); }
+      }
+      @keyframes pdCrystalFloat {
+        0%, 100% { transform: translateY(0px) scale(1); }
+        50% { transform: translateY(-3px) scale(1.04); }
+      }
+      @keyframes pdPulse {
+        0%, 100% { opacity: 0.65; transform: scale(0.95); }
+        50% { opacity: 1; transform: scale(1.08); }
+      }
+      @keyframes pdShimmer {
+        0% { transform: translateX(-100%); }
+        100% { transform: translateX(180%); }
+      }
+      @keyframes pdKenBurns {
+        0% { transform: scale(1.0) translate3d(0, 0, 0); }
+        100% { transform: scale(1.06) translate3d(-1.2%, -0.8%, 0); }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="unity-container">
+      <canvas id="unity-canvas" width="1280" height="720" tabindex="-1"></canvas>
+      <div id="unity-warning"></div>
+    </div>
+
+    <div id="pd-loading-screen">
+      <div class="pd-bg-art"></div>
+      <div class="pd-bg-vignette"></div>
+      <canvas id="pd-starfield"></canvas>
+
+      <div class="pd-loader-card">
+        <div class="pd-emblem-row">
+          <div class="pd-emblem-wrap">
+            <div class="pd-emblem-glow"></div>
+            <svg class="pd-emblem-svg" viewBox="0 0 100 100" aria-label="Emblema Planet Discover">
+              <defs>
+                <linearGradient id="gGold" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#fff0b8"/>
+                  <stop offset="50%" stop-color="#f5ce6e"/>
+                  <stop offset="100%" stop-color="#a8731d"/>
+                </linearGradient>
+                <linearGradient id="gCyan" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#d8ffff"/>
+                  <stop offset="45%" stop-color="#2ae8ff"/>
+                  <stop offset="100%" stop-color="#0b6694"/>
+                </linearGradient>
+              </defs>
+              <g class="pd-ring-outer">
+                <circle cx="50" cy="50" r="44" fill="none" stroke="url(#gGold)" stroke-width="2" stroke-dasharray="22 8 6 8"/>
+                <circle cx="50" cy="6" r="3" fill="#f5ce6e"/>
+                <circle cx="50" cy="94" r="3" fill="#2ae8ff"/>
+              </g>
+              <g class="pd-ring-inner">
+                <circle cx="50" cy="50" r="34" fill="none" stroke="#2ae8ff" stroke-width="1.5" stroke-dasharray="10 6" opacity="0.85"/>
+                <polygon points="50,14 53,20 47,20" fill="#f5ce6e"/>
+                <polygon points="50,86 53,80 47,80" fill="#f5ce6e"/>
+              </g>
+              <g class="pd-crystal-core">
+                <polygon points="50,16 64,50 50,84 36,50" fill="url(#gCyan)"/>
+                <polygon points="50,24 58,50 50,76 42,50" fill="#e9ffff" opacity="0.55"/>
+                <polygon points="24,50 40,42 40,58" fill="url(#gGold)" opacity="0.88"/>
+                <polygon points="76,50 60,42 60,58" fill="url(#gGold)" opacity="0.88"/>
+                <circle cx="50" cy="50" r="5" fill="#fff4c4"/>
+              </g>
+            </svg>
+          </div>
+
+          <div class="pd-brand-text">
+            <span class="pd-kicker">SISTEMA ORBITAL DE ANU</span>
+            <h1 class="pd-title">PLANET DISCOVER</h1>
+            <span class="pd-subtitle">Crônicas do Éter Partido</span>
+          </div>
+        </div>
+
+        <div class="pd-progress-block">
+          <div class="pd-progress-meta">
+            <span id="pd-stage-label">Inicializando Portal Quântico de ANU...</span>
+            <span id="pd-percent-label">0%</span>
+          </div>
+          <div class="pd-bar-track">
+            <div id="pd-bar-fill"></div>
+          </div>
+          <div class="pd-tip-box">
+            <span class="pd-tip-badge">DICA TÁTICA</span>
+            <span id="pd-tip-text">Terreno Alto concede até +40% de dano e +5m de alcance. Empurre inimigos da borda de uma colina para causar dano massivo de queda!</span>
+          </div>
+        </div>
+
+        <div class="pd-footer-note">Motor HD-2D / 3D · Arena Livre 360° · Party até 5 Membros · WebGL2</div>
+      </div>
+    </div>
+
+    <script>
+      // Partículas sutis de estrelas e pó de cristal no fundo do Loading
+      (function initStarfield() {
+        var c = document.getElementById("pd-starfield");
+        if (!c) return;
+        var ctx = c.getContext("2d");
+        var stars = [];
+        var running = true;
+        function resize() {
+          c.width = window.innerWidth;
+          c.height = window.innerHeight;
+        }
+        resize();
+        window.addEventListener("resize", resize);
+        for (var i = 0; i < 68; i++) {
+          stars.push({
+            x: Math.random() * c.width,
+            y: Math.random() * c.height,
+            r: Math.random() * 1.9 + 0.5,
+            vx: (Math.random() - 0.5) * 0.22,
+            vy: -Math.random() * 0.35 - 0.08,
+            gold: Math.random() > 0.65,
+            a: Math.random() * 0.65 + 0.25
+          });
+        }
+        function frame() {
+          if (!running) return;
+          ctx.clearRect(0, 0, c.width, c.height);
+          for (var i = 0; i < stars.length; i++) {
+            var s = stars[i];
+            s.x += s.vx;
+            s.y += s.vy;
+            if (s.y < -4) { s.y = c.height + 4; s.x = Math.random() * c.width; }
+            if (s.x < -4) s.x = c.width + 4;
+            if (s.x > c.width + 4) s.x = -4;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+            ctx.fillStyle = s.gold
+              ? "rgba(245, 206, 110, " + s.a + ")"
+              : "rgba(42, 232, 255, " + s.a + ")";
+            ctx.fill();
+          }
+          requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+        window.__pdStopStarfield = function () { running = false; };
+      })();
+
+      // Dicas táticas rotativas durante o carregamento
+      var pdTips = [
+        "Terreno Alto concede até +40% de dano e +5m de alcance. Empurre inimigos da borda das colinas para causar 12% MaxHP por metro caído!",
+        "Golpes Críticos físicos arremessam inimigos 1,5m para trás — e o Cibermonge (Monk) arremessa 3,5m+ com impacto na barreira!",
+        "Monte sua Party de 1 até 5 membros: combine Tanque, Healer, Suporte e Magic Burster para fechar Skillchains Lv.1–4!",
+        "Cuidado com a Hidra Mecânica de ANU: atacar pelas costas dispara Spike Flail! Quando telegrafar Sopro Termobárico, equipe DT Set [3].",
+        "O Paladino Abissal reduz em 28% o dano físico frontal — flanqueie com sua Party para romper a defesa dele!",
+        "Quando o Olho Abissal preparar Olhar Petrificante, vire de costas a tempo para evitar Petrificação e sofrer apenas Slow!"
+      ];
+      var tipIdx = 0;
+      var tipEl = document.getElementById("pd-tip-text");
+      var tipTimer = setInterval(function () {
+        if (!tipEl) return;
+        tipEl.style.opacity = "0";
+        setTimeout(function () {
+          tipIdx = (tipIdx + 1) % pdTips.length;
+          tipEl.textContent = pdTips[tipIdx];
+          tipEl.style.opacity = "1";
+        }, 320);
+      }, 4600);
+
+      var canvas = document.querySelector("#unity-canvas");
+      var loadingScreen = document.getElementById("pd-loading-screen");
+      var barFill = document.getElementById("pd-bar-fill");
+      var pctLabel = document.getElementById("pd-percent-label");
+      var stageLabel = document.getElementById("pd-stage-label");
+
+      function updateLoadingUI(progress) {
+        var pct = Math.max(1, Math.min(100, Math.round(progress * 100)));
+        if (barFill) barFill.style.width = pct + "%";
+        if (pctLabel) pctLabel.textContent = pct + "%";
+        if (stageLabel) {
+          if (pct < 20) stageLabel.textContent = "Conectando ao Núcleo de ANU...";
+          else if (pct < 55) stageLabel.textContent = "Baixando Modelos 3D, Texturas PBR e Monstros...";
+          else if (pct < 88) stageLabel.textContent = "Compilando Shaders URP & VFX de Éter...";
+          else if (pct < 100) stageLabel.textContent = "Despertando Party, Arena 360° e Terreno...";
+          else stageLabel.textContent = "Portal Aberto — Bem-vindo a Planet Discover!";
+        }
+      }
+
+      function unityShowBanner(msg, type) {
+        var warningBanner = document.querySelector("#unity-warning");
+        function updateBannerVisibility() {
+          warningBanner.style.display = warningBanner.children.length ? "block" : "none";
+        }
+        var div = document.createElement("div");
+        div.innerHTML = msg;
+        warningBanner.appendChild(div);
+        if (type == "error") div.style = "background:#b91c1c;color:#fff;padding:10px 16px;";
+        else {
+          if (type == "warning") div.style = "background:#d97706;color:#fff;padding:10px 16px;";
+          setTimeout(function () {
+            if (div.parentNode === warningBanner) warningBanner.removeChild(div);
+            updateBannerVisibility();
+          }, 5000);
+        }
+        updateBannerVisibility();
+      }
+
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/WebGL.loader.js";
+      var config = {
+        arguments: [],
+        dataUrl: buildUrl + "/WebGL.data",
+        frameworkUrl: buildUrl + "/WebGL.framework.js",
+        codeUrl: buildUrl + "/WebGL.wasm",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "PlanetDiscoverStudio",
+        productName: "Planet Discover",
+        productVersion: "0.1.0",
+        showBanner: unityShowBanner
+      };
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = function () {
+        createUnityInstance(canvas, config, function (progress) {
+          updateLoadingUI(progress);
+        }).then(function (unityInstance) {
+          updateLoadingUI(1);
+          clearInterval(tipTimer);
+          setTimeout(function () {
+            if (loadingScreen) loadingScreen.classList.add("is-hidden");
+            if (window.__pdStopStarfield) window.__pdStopStarfield();
+          }, 350);
+        }).catch(function (message) {
+          unityShowBanner(String(message), "error");
+        });
+      };
+      document.body.appendChild(script);
+    </script>
+  </body>
+</html>

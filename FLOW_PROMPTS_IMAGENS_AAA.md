@@ -79,11 +79,11 @@ AAA tactical RPG character portrait, upper body three-quarter view, dramatic cin
 sexualized armor, bikini armor, cartoon anime face, messy hair covering eyes, blinding lens flare, dirty rusted metal, text, frame border, watermark
 ```
 
-### 2.2 Grão-Arconte da Lâmina (Base: Orlandeau — Sword Saint)
-- **Arquivo:** `portrait_leg_grao_arconte.png` | **Proporção:** `3:4`
+### 2.2 Grão-Arquiteto da Lâmina (Base: Orlandeau — Sword Saint)
+- **Arquivo:** `portrait_leg_grao_arquiteto.png` | **Proporção:** `3:4`
 - **Prompt Positivo:**
 ```text
-AAA tactical RPG character portrait, upper body three-quarter view, dramatic dark storm-lit cosmic citadel background. Grand Archon of the Blade (Grão-Arconte da Lâmina), legendary seasoned silver-bearded veteran general with piercing wise eyes and weathered dignity. Wearing a majestic long mantle of brushed gunmetal steel and aged solar gold over sleek futuristic battle-plate, subtle white lightning arcs and controlled dark-matter wisps curling gently along his ancient relic blade. Masterpiece AAA painted realism, chiaroscuro rim lighting, rich fabric and brushed metal textures, 8k.
+AAA tactical RPG character portrait, upper body three-quarter view, dramatic dark storm-lit cosmic citadel background. Grand Archon of the Blade (Grão-Arquiteto da Lâmina), legendary seasoned silver-bearded veteran general with piercing wise eyes and weathered dignity. Wearing a majestic long mantle of brushed gunmetal steel and aged solar gold over sleek futuristic battle-plate, subtle white lightning arcs and controlled dark-matter wisps curling gently along his ancient relic blade. Masterpiece AAA painted realism, chiaroscuro rim lighting, rich fabric and brushed metal textures, 8k.
 ```
 - **Prompt Negativo:**
 ```text

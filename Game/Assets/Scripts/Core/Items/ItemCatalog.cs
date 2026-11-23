@@ -64,6 +64,8 @@ namespace PlanetDiscover.Core.Items
 
     public class ItemDefinition
     {
+        public const string DefaultWhiteMockPath = "Textures/UI/Mocks/item_mock_white";
+
         public string Id;
         public string Name;
         public string Description;
@@ -71,6 +73,17 @@ namespace PlanetDiscover.Core.Items
         public int BasePrice;
         public int MaxStack = 99;
         public PlanetBiome OriginBiome = PlanetBiome.Temperate;
+
+        // Inventário em Grade Tetris (R10): Peso, dimensões em células, nível requerido, gemas e miniatura
+        public float Weight = 0.25f;
+        public int GridWidth = 1;
+        public int GridHeight = 1;
+        public int RequiredLevel = 1;
+        public int GemSlots = 0;
+        public string ThumbnailResourcePath;
+
+        public string GetThumbnailResourcePath() =>
+            string.IsNullOrEmpty(ThumbnailResourcePath) ? DefaultWhiteMockPath : ThumbnailResourcePath;
 
         // Se for semente
         public string PlantsCropId;
@@ -126,6 +139,7 @@ namespace PlanetDiscover.Core.Items
             RegisterSeedsAndCrops();
             RegisterAnimalProductsAndOres();
             RegisterConsumablesAndManaItems();
+            RegisterBuffPotionsAndElixirs();
             RegisterWeaponsAndShields();
             RegisterArmorsAndAccessories();
             RegisterBackpacks();
@@ -136,45 +150,45 @@ namespace PlanetDiscover.Core.Items
 
         private static void RegisterSeedsAndCrops()
         {
-            Add(new ItemDefinition { Id = "seed_turnip", Name = "Semente de Nabo", Category = ItemCategory.Seed, BasePrice = 15, PlantsCropId = "turnip" });
-            Add(new ItemDefinition { Id = "crop_turnip", Name = "Nabo Estelar", Category = ItemCategory.Crop, BasePrice = 42, OriginBiome = PlanetBiome.Temperate });
+            Add(new ItemDefinition { Id = "seed_turnip", Name = "Semente de Nabo", Category = ItemCategory.Seed, BasePrice = 15, PlantsCropId = "turnip", Weight = 0.10f, ThumbnailResourcePath = "Textures/UI/Items/crop_turnip" });
+            Add(new ItemDefinition { Id = "crop_turnip", Name = "Nabo Estelar", Category = ItemCategory.Crop, BasePrice = 42, OriginBiome = PlanetBiome.Temperate, Weight = 0.20f });
 
-            Add(new ItemDefinition { Id = "seed_moonwheat", Name = "Semente de Trigo Lunar", Category = ItemCategory.Seed, BasePrice = 28, PlantsCropId = "moonwheat" });
-            Add(new ItemDefinition { Id = "crop_moonwheat", Name = "Trigo Lunar", Category = ItemCategory.Crop, BasePrice = 85, OriginBiome = PlanetBiome.Oceanic });
+            Add(new ItemDefinition { Id = "seed_moonwheat", Name = "Semente de Trigo Lunar", Category = ItemCategory.Seed, BasePrice = 28, PlantsCropId = "moonwheat", Weight = 0.10f, ThumbnailResourcePath = "Textures/UI/Items/crop_moonwheat" });
+            Add(new ItemDefinition { Id = "crop_moonwheat", Name = "Trigo Lunar", Category = ItemCategory.Crop, BasePrice = 85, OriginBiome = PlanetBiome.Oceanic, Weight = 0.20f });
 
-            Add(new ItemDefinition { Id = "seed_solarpepper", Name = "Semente de Pimenta Solar", Category = ItemCategory.Seed, BasePrice = 45, PlantsCropId = "solarpepper" });
-            Add(new ItemDefinition { Id = "crop_solarpepper", Name = "Pimenta Solar", Category = ItemCategory.Crop, BasePrice = 140, OriginBiome = PlanetBiome.Volcanic });
+            Add(new ItemDefinition { Id = "seed_solarpepper", Name = "Semente de Pimenta Solar", Category = ItemCategory.Seed, BasePrice = 45, PlantsCropId = "solarpepper", Weight = 0.10f, ThumbnailResourcePath = "Textures/UI/Items/crop_solarpepper" });
+            Add(new ItemDefinition { Id = "crop_solarpepper", Name = "Pimenta Solar", Category = ItemCategory.Crop, BasePrice = 140, OriginBiome = PlanetBiome.Volcanic, Weight = 0.20f });
 
-            Add(new ItemDefinition { Id = "seed_crystalberry", Name = "Semente de Fruta-Cristal", Category = ItemCategory.Seed, BasePrice = 70, PlantsCropId = "crystalberry" });
-            Add(new ItemDefinition { Id = "crop_crystalberry", Name = "Fruta-Cristal", Category = ItemCategory.Crop, BasePrice = 220, OriginBiome = PlanetBiome.Crystalline });
+            Add(new ItemDefinition { Id = "seed_crystalberry", Name = "Semente de Fruta-Cristal", Category = ItemCategory.Seed, BasePrice = 70, PlantsCropId = "crystalberry", Weight = 0.10f, ThumbnailResourcePath = "Textures/UI/Items/crop_crystalberry" });
+            Add(new ItemDefinition { Id = "crop_crystalberry", Name = "Fruta-Cristal", Category = ItemCategory.Crop, BasePrice = 220, OriginBiome = PlanetBiome.Crystalline, Weight = 0.20f });
         }
 
         private static void RegisterAnimalProductsAndOres()
         {
-            Add(new ItemDefinition { Id = "prod_milk", Name = "Leite Galáctico", Category = ItemCategory.AnimalProduct, BasePrice = 75, OriginBiome = PlanetBiome.Temperate });
-            Add(new ItemDefinition { Id = "prod_egg", Name = "Ovo de Cristal", Category = ItemCategory.AnimalProduct, BasePrice = 65, OriginBiome = PlanetBiome.Crystalline });
-            Add(new ItemDefinition { Id = "prod_wool", Name = "Bio-Lã Nebulosa", Category = ItemCategory.AnimalProduct, BasePrice = 110, OriginBiome = PlanetBiome.Arid });
+            Add(new ItemDefinition { Id = "prod_milk", Name = "Leite Galáctico", Category = ItemCategory.AnimalProduct, BasePrice = 75, OriginBiome = PlanetBiome.Temperate, Weight = 0.35f });
+            Add(new ItemDefinition { Id = "prod_egg", Name = "Ovo de Cristal", Category = ItemCategory.AnimalProduct, BasePrice = 65, OriginBiome = PlanetBiome.Crystalline, Weight = 0.25f });
+            Add(new ItemDefinition { Id = "prod_wool", Name = "Bio-Lã Nebulosa", Category = ItemCategory.AnimalProduct, BasePrice = 110, OriginBiome = PlanetBiome.Arid, Weight = 0.30f });
 
-            Add(new ItemDefinition { Id = "ore_iron", Name = "Minério de Ferro", Category = ItemCategory.Ore, BasePrice = 35, OriginBiome = PlanetBiome.Temperate });
-            Add(new ItemDefinition { Id = "ore_crystal", Name = "Cristal Aether", Category = ItemCategory.Ore, BasePrice = 95, OriginBiome = PlanetBiome.Crystalline });
-            Add(new ItemDefinition { Id = "ore_meteor", Name = "Fragmento Meteórico", Category = ItemCategory.Ore, BasePrice = 180, OriginBiome = PlanetBiome.Volcanic });
+            Add(new ItemDefinition { Id = "ore_iron", Name = "Minério de Ferro", Category = ItemCategory.Ore, BasePrice = 35, OriginBiome = PlanetBiome.Temperate, Weight = 0.40f });
+            Add(new ItemDefinition { Id = "ore_crystal", Name = "Cristal Aether", Category = ItemCategory.Ore, BasePrice = 95, OriginBiome = PlanetBiome.Crystalline, Weight = 0.40f });
+            Add(new ItemDefinition { Id = "ore_meteor", Name = "Fragmento Meteórico", Category = ItemCategory.Ore, BasePrice = 180, OriginBiome = PlanetBiome.Volcanic, Weight = 0.45f });
 
             // Os 3 Tipos Principais de Recursos do Sistema de Mineração Planetária
-            Add(new ItemDefinition { Id = "res_metals", Name = "Metais", Category = ItemCategory.Ore, BasePrice = 50, OriginBiome = PlanetBiome.Volcanic });
-            Add(new ItemDefinition { Id = "res_organic", Name = "Matéria Orgânica", Category = ItemCategory.Ore, BasePrice = 45, OriginBiome = PlanetBiome.Temperate });
-            Add(new ItemDefinition { Id = "res_minerals", Name = "Minerais", Category = ItemCategory.Ore, BasePrice = 60, OriginBiome = PlanetBiome.Crystalline });
+            Add(new ItemDefinition { Id = "res_metals", Name = "Metais", Category = ItemCategory.Ore, BasePrice = 50, OriginBiome = PlanetBiome.Volcanic, Weight = 0.20f });
+            Add(new ItemDefinition { Id = "res_organic", Name = "Matéria Orgânica", Category = ItemCategory.Ore, BasePrice = 45, OriginBiome = PlanetBiome.Temperate, Weight = 0.20f });
+            Add(new ItemDefinition { Id = "res_minerals", Name = "Minerais", Category = ItemCategory.Ore, BasePrice = 60, OriginBiome = PlanetBiome.Crystalline, Weight = 0.20f });
 
-            Add(new ItemDefinition { Id = "drop_slime", Name = "Gel Biológico", Category = ItemCategory.MonsterDrop, BasePrice = 30 });
-            Add(new ItemDefinition { Id = "drop_magma", Name = "Núcleo Ígneo", Category = ItemCategory.MonsterDrop, BasePrice = 90 });
-            Add(new ItemDefinition { Id = "drop_void", Name = "Essência do Vazio", Category = ItemCategory.MonsterDrop, BasePrice = 190 });
+            Add(new ItemDefinition { Id = "drop_slime", Name = "Gel Biológico", Category = ItemCategory.MonsterDrop, BasePrice = 30, Weight = 0.30f });
+            Add(new ItemDefinition { Id = "drop_magma", Name = "Núcleo Ígneo", Category = ItemCategory.MonsterDrop, BasePrice = 90, Weight = 0.30f });
+            Add(new ItemDefinition { Id = "drop_void", Name = "Essência do Vazio", Category = ItemCategory.MonsterDrop, BasePrice = 190, Weight = 0.30f });
         }
 
         private static void RegisterConsumablesAndManaItems()
         {
-            Add(new ItemDefinition { Id = "item_fertilizer", Name = "Adubo Bio-Ativo", Category = ItemCategory.Consumable, BasePrice = 25 });
-            Add(new ItemDefinition { Id = "item_medkit", Name = "Tônico Animal", Category = ItemCategory.Consumable, BasePrice = 40 });
-            Add(new ItemDefinition { Id = "item_animal_feed", Name = "Ração Espacial", Category = ItemCategory.Consumable, BasePrice = 12 });
-            Add(new ItemDefinition { Id = "item_warp_fuel", Name = "Célula de Dobra", Category = ItemCategory.Consumable, BasePrice = 60 });
+            Add(new ItemDefinition { Id = "item_fertilizer", Name = "Adubo Bio-Ativo", Category = ItemCategory.Consumable, BasePrice = 25, Weight = 0.25f });
+            Add(new ItemDefinition { Id = "item_medkit", Name = "Tônico Animal", Category = ItemCategory.Consumable, BasePrice = 40, Weight = 0.25f });
+            Add(new ItemDefinition { Id = "item_animal_feed", Name = "Ração Espacial", Category = ItemCategory.Consumable, BasePrice = 12, Weight = 0.25f });
+            Add(new ItemDefinition { Id = "item_warp_fuel", Name = "Célula de Dobra", Category = ItemCategory.Consumable, BasePrice = 60, Weight = 0.25f });
 
             // Cura de HP (Mochila Médica)
             Add(new ItemDefinition
@@ -185,7 +199,8 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Consumable,
                 BasePrice = 55,
                 HealHp = 65,
-                IsMedicalSupply = true
+                IsMedicalSupply = true,
+                Weight = 0.20f
             });
             Add(new ItemDefinition
             {
@@ -195,7 +210,8 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Consumable,
                 BasePrice = 160,
                 HealHp = 150,
-                IsMedicalSupply = true
+                IsMedicalSupply = true,
+                Weight = 0.30f
             });
 
             // Poção de Mana: EXTREMAMENTE RARA (única forma de recuperar Mana fora do sono na Base Principal!)
@@ -209,7 +225,9 @@ namespace PlanetDiscover.Core.Items
                 MaxStack = 20,
                 RestoreMp = 50,
                 IsMedicalSupply = true,
-                IsExtremelyRare = true
+                IsExtremelyRare = true,
+                Weight = 0.35f,
+                RequiredLevel = 2
             });
 
             Add(new ItemDefinition
@@ -220,8 +238,50 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Consumable,
                 BasePrice = 110,
                 CtBoost = 45f,
-                IsMedicalSupply = true
+                IsMedicalSupply = true,
+                Weight = 0.30f
             });
+        }
+
+        private static void RegisterBuffPotionsAndElixirs()
+        {
+            void AddPot(string id, string name, string desc, int price, int healHp = 0, float ctBoost = 0f, bool rare = false, float weight = 0.25f, int reqLv = 1)
+            {
+                Add(new ItemDefinition
+                {
+                    Id = id,
+                    Name = name,
+                    Description = desc,
+                    Category = ItemCategory.Consumable,
+                    BasePrice = price,
+                    MaxStack = rare ? 20 : 99,
+                    HealHp = healHp,
+                    CtBoost = ctBoost,
+                    IsMedicalSupply = true,
+                    IsExtremelyRare = rare,
+                    Weight = weight,
+                    GridWidth = 1,
+                    GridHeight = 1,
+                    RequiredLevel = reqLv,
+                    ThumbnailResourcePath = "Textures/UI/Items/" + id
+                });
+            }
+
+            AddPot("pot_fury_t1", "Poção de Fúria Cinética", "+8 ATK e +12% ATK físico por 3 min (3 combates).", 95, weight: 0.25f, reqLv: 1);
+            AddPot("pot_fury_t2", "Elixir de Fúria Solar", "+18 ATK, +22% ATK físico e +5% Crítico por 5 min (5 combates).", 260, weight: 0.30f, reqLv: 3);
+            AddPot("pot_arcane_t1", "Tônico de Foco Arcano", "+8 MAG, +12% MAG e +15 MP Máx por 3 min (3 combates).", 95, weight: 0.25f, reqLv: 1);
+            AddPot("pot_arcane_t2", "Elixir de Supernova Mental", "+18 MAG, +24% MAG, +30 MP Máx + Faith por 5 min (5 combates).", 270, weight: 0.30f, reqLv: 3);
+            AddPot("pot_iron_t1", "Soro Pele de Titânio", "+8 DEF, -12% Dano Recebido + Protect por 3 min (3 combates).", 90, weight: 0.25f, reqLv: 1);
+            AddPot("pot_aegis_t2", "Elixir Aegis Duplo", "+16 DEF, -20% Dano Recebido + Protect & Shell por 5 min (5 combates).", 265, weight: 0.30f, reqLv: 3);
+            AddPot("pot_reflect_veil", "Frasco Espelho de Fase", "+10 DEF, +10 MAG + Reflect por 3 min (3 combates).", 220, weight: 0.25f, reqLv: 2);
+            AddPot("pot_haste_t1", "Poção de Reflexos Quânticos", "+4 SPD, +18% Haste, +1 Movimento + Haste por 3 min (3 combates).", 140, ctBoost: 25f, weight: 0.25f, reqLv: 1);
+            AddPot("pot_crit_t1", "Elixir Olho de Águia", "+15% Crit, +25% Dano Crítico e +10% Precisão por 4 min (4 combates).", 165, weight: 0.25f, reqLv: 2);
+            AddPot("pot_vital_regen", "Soro Bio-Regenerativo", "+45 HP Máx, cura 40 HP, +6 HP/seg + Regen por 4 min (4 combates).", 130, healHp: 40, weight: 0.25f, reqLv: 1);
+            AddPot("pot_panacea", "Panacéia Estelar", "Purifica todos os debuffs + Imunidade a Debuffs por 2 min (2 combates).", 180, healHp: 35, weight: 0.25f, reqLv: 2);
+            AddPot("pot_phoenix_serum", "Soro Fênix de ANU", "Revive aliado caído (50% HP) ou aplica Reraise preventivo + 30 HP Máx.", 320, healHp: 60, weight: 0.30f, reqLv: 3);
+            AddPot("pot_xp_boost", "Tônico Neural de Sabedoria", "+50% XP e +50% JP por 10 min (6 combates).", 290, weight: 0.30f, reqLv: 2);
+            AddPot("pot_crystal_luck", "Elixir Ressonância de Cristal", "+40% Pó de Cristal e +35% Ouro por 10 min (6 combates).", 310, weight: 0.30f, reqLv: 2);
+            AddPot("pot_supreme_anu", "Elixir Supremo da Borboleta de ANU", "Buff Supremo multi-atributo + Haste + Regen + 25% XP/JP/Cristal por 6 min!", 950, healHp: 100, rare: true, weight: 0.40f, reqLv: 5);
         }
 
         private static void RegisterWeaponsAndShields()
@@ -235,6 +295,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 140,
                 MaxStack = 10,
+                Weight = 4.5f,
+                GridWidth = 1,
+                GridHeight = 3,
+                RequiredLevel = 1,
+                GemSlots = 1,
                 EquipSlot = EquipmentSlot.Weapon,
                 WeaponKind = WeaponKind.Sword,
                 BonusAtk = 10,
@@ -248,6 +313,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 260,
                 MaxStack = 10,
+                Weight = 5.0f,
+                GridWidth = 1,
+                GridHeight = 3,
+                RequiredLevel = 3,
+                GemSlots = 2,
                 EquipSlot = EquipmentSlot.Weapon,
                 WeaponKind = WeaponKind.Sword,
                 BonusAtk = 14,
@@ -264,6 +334,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 290,
                 MaxStack = 10,
+                Weight = 7.5f,
+                GridWidth = 2,
+                GridHeight = 3,
+                RequiredLevel = 4,
+                GemSlots = 2,
                 EquipSlot = EquipmentSlot.Weapon,
                 WeaponKind = WeaponKind.Axe,
                 BonusAtk = 20,
@@ -280,6 +355,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 210,
                 MaxStack = 10,
+                Weight = 6.0f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 2,
+                GemSlots = 2,
                 EquipSlot = EquipmentSlot.Shield,
                 WeaponKind = WeaponKind.Shield,
                 BonusDef = 11,
@@ -295,6 +375,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 280,
                 MaxStack = 10,
+                Weight = 4.5f,
+                GridWidth = 1,
+                GridHeight = 3,
+                RequiredLevel = 3,
+                GemSlots = 2,
                 EquipSlot = EquipmentSlot.Weapon,
                 WeaponKind = WeaponKind.Staff,
                 BonusMag = 16,
@@ -311,6 +396,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 250,
                 MaxStack = 10,
+                Weight = 4.5f,
+                GridWidth = 2,
+                GridHeight = 3,
+                RequiredLevel = 2,
+                GemSlots = 2,
                 EquipSlot = EquipmentSlot.Weapon,
                 WeaponKind = WeaponKind.Bow,
                 IsTwoHanded = true,
@@ -329,6 +419,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 340,
                 MaxStack = 10,
+                Weight = 8.0f,
+                GridWidth = 2,
+                GridHeight = 3,
+                RequiredLevel = 5,
+                GemSlots = 3,
                 EquipSlot = EquipmentSlot.Weapon,
                 WeaponKind = WeaponKind.Rifle,
                 IsTwoHanded = true,
@@ -347,6 +442,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 310,
                 MaxStack = 10,
+                Weight = 4.0f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 4,
+                GemSlots = 2,
                 EquipSlot = EquipmentSlot.Weapon,
                 WeaponKind = WeaponKind.DualPistols,
                 AttachToBothSides = true,
@@ -366,6 +466,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 330,
                 MaxStack = 10,
+                Weight = 3.5f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 4,
+                GemSlots = 3,
                 EquipSlot = EquipmentSlot.Weapon,
                 WeaponKind = WeaponKind.Spellbook,
                 BonusMag = 20,
@@ -383,6 +488,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 420,
                 MaxStack = 10,
+                Weight = 4.0f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 6,
+                GemSlots = 3,
                 EquipSlot = EquipmentSlot.Weapon,
                 WeaponKind = WeaponKind.AntimatterOrb,
                 BonusMag = 25,
@@ -404,6 +514,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 240,
                 MaxStack = 10,
+                Weight = 10.0f,
+                GridWidth = 2,
+                GridHeight = 3,
+                RequiredLevel = 2,
+                GemSlots = 3,
                 EquipSlot = EquipmentSlot.Armor,
                 BonusDef = 12,
                 BonusMaxHp = 25
@@ -416,6 +531,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 150,
                 MaxStack = 10,
+                Weight = 4.0f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 2,
+                GemSlots = 2,
                 EquipSlot = EquipmentSlot.Shoulder,
                 BonusDef = 6,
                 BonusAtk = 3
@@ -428,6 +548,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 145,
                 MaxStack = 10,
+                Weight = 3.0f,
+                GridWidth = 2,
+                GridHeight = 1,
+                RequiredLevel = 1,
+                GemSlots = 1,
                 EquipSlot = EquipmentSlot.Forearm,
                 AttachToBothSides = true,
                 BonusDef = 4,
@@ -442,6 +567,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 140,
                 MaxStack = 10,
+                Weight = 3.5f,
+                GridWidth = 2,
+                GridHeight = 1,
+                RequiredLevel = 1,
+                GemSlots = 1,
                 EquipSlot = EquipmentSlot.Arm,
                 AttachToBothSides = true,
                 BonusDef = 5,
@@ -456,6 +586,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 165,
                 MaxStack = 10,
+                Weight = 5.5f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 2,
+                GemSlots = 2,
                 EquipSlot = EquipmentSlot.LegShinKnee,
                 AttachToBothSides = true,
                 BonusDef = 7,
@@ -469,6 +604,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 175,
                 MaxStack = 10,
+                Weight = 4.0f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 2,
+                GemSlots = 2,
                 EquipSlot = EquipmentSlot.Feet,
                 AttachToBothSides = true,
                 BonusDef = 4,
@@ -485,6 +625,11 @@ namespace PlanetDiscover.Core.Items
                 BasePrice = 380,
                 VisualAssetId = "cosmic_cocar_headpiece",
                 MaxStack = 5,
+                Weight = 3.0f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 3,
+                GemSlots = 3,
                 EquipSlot = EquipmentSlot.Headpiece,
                 BonusMag = 10,
                 BonusMaxMp = 16,
@@ -499,6 +644,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 220,
                 MaxStack = 10,
+                Weight = 0.8f,
+                GridWidth = 1,
+                GridHeight = 1,
+                RequiredLevel = 2,
+                GemSlots = 2,
                 EquipSlot = EquipmentSlot.Necklace,
                 BonusMag = 7,
                 BonusMaxMp = 15,
@@ -512,6 +662,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 210,
                 MaxStack = 10,
+                Weight = 0.4f,
+                GridWidth = 1,
+                GridHeight = 1,
+                RequiredLevel = 2,
+                GemSlots = 2,
                 EquipSlot = EquipmentSlot.Ring,
                 BonusAtk = 4,
                 BonusMag = 4,
@@ -526,6 +681,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 320,
                 MaxStack = 10,
+                Weight = 2.5f,
+                GridWidth = 2,
+                GridHeight = 1,
+                RequiredLevel = 3,
+                GemSlots = 2,
                 EquipSlot = EquipmentSlot.HiddenWeapon,
                 WeaponKind = WeaponKind.HiddenBlade,
                 BonusAtk = 9,
@@ -545,6 +705,10 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 450,
                 MaxStack = 1,
+                Weight = 2.5f,
+                GridWidth = 2,
+                GridHeight = 1,
+                RequiredLevel = 1,
                 EquipSlot = EquipmentSlot.Pet,
                 VisualAssetId = "partoralemao",
                 BonusAtk = 8,
@@ -560,6 +724,10 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 450,
                 MaxStack = 1,
+                Weight = 2.5f,
+                GridWidth = 2,
+                GridHeight = 1,
+                RequiredLevel = 1,
                 EquipSlot = EquipmentSlot.Pet,
                 VisualAssetId = "pug",
                 BonusMag = 8,
@@ -575,6 +743,10 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 520,
                 MaxStack = 1,
+                Weight = 2.5f,
+                GridWidth = 2,
+                GridHeight = 1,
+                RequiredLevel = 1,
                 EquipSlot = EquipmentSlot.Pet,
                 VisualAssetId = "roundrover",
                 BonusDef = 12,
@@ -590,6 +762,10 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 600,
                 MaxStack = 1,
+                Weight = 2.5f,
+                GridWidth = 2,
+                GridHeight = 1,
+                RequiredLevel = 1,
                 EquipSlot = EquipmentSlot.Pet,
                 VisualAssetId = "spacesgip",
                 BonusAtk = 7,
@@ -611,6 +787,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 100,
                 MaxStack = 5,
+                Weight = 3.5f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 1,
+                GemSlots = 0,
                 EquipSlot = EquipmentSlot.Backpack,
                 BackpackTier = 1,
                 BackpackCapacity = 20
@@ -623,6 +804,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 350,
                 MaxStack = 5,
+                Weight = 4.5f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 2,
+                GemSlots = 1,
                 EquipSlot = EquipmentSlot.Backpack,
                 BackpackTier = 2,
                 BackpackCapacity = 50
@@ -635,6 +821,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.Equipment,
                 BasePrice = 850,
                 MaxStack = 5,
+                Weight = 5.5f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 4,
+                GemSlots = 1,
                 EquipSlot = EquipmentSlot.Backpack,
                 BackpackTier = 3,
                 BackpackCapacity = 150
@@ -651,6 +842,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Buff de Força (+8 ATK) por 3 combates.",
                 Category = ItemCategory.Food,
                 BasePrice = 70,
+                Weight = 0.35f,
                 HealHp = 20,
                 BuffAtk = 8,
                 BuffDurationCombats = 3,
@@ -663,6 +855,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Buff de Inteligência / Poder Mágico (+10 MAG) por 3 combates.",
                 Category = ItemCategory.Food,
                 BasePrice = 95,
+                Weight = 0.35f,
                 HealHp = 20,
                 BuffMag = 10,
                 BuffDurationCombats = 3,
@@ -675,6 +868,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Buff de Vitalidade (+45 HP Máx) por 3 combates.",
                 Category = ItemCategory.Food,
                 BasePrice = 85,
+                Weight = 0.35f,
                 HealHp = 35,
                 BuffMaxHp = 45,
                 BuffDurationCombats = 3,
@@ -687,6 +881,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Buff de Sabedoria (+25 Mana Máxima) por 3 combates (não regenera MP atual).",
                 Category = ItemCategory.Food,
                 BasePrice = 90,
+                Weight = 0.35f,
                 HealHp = 15,
                 BuffMaxMp = 25,
                 BuffDurationCombats = 3,
@@ -699,6 +894,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Buff de Resistência (+7 DEF) por 3 combates.",
                 Category = ItemCategory.Food,
                 BasePrice = 80,
+                Weight = 0.35f,
                 HealHp = 25,
                 BuffDef = 7,
                 BuffDurationCombats = 3,
@@ -711,6 +907,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Buff de Agilidade (+3 Velocidade / CT mais rápido) por 3 combates.",
                 Category = ItemCategory.Food,
                 BasePrice = 90,
+                Weight = 0.35f,
                 HealHp = 15,
                 BuffSpeed = 3,
                 BuffDurationCombats = 3,
@@ -723,6 +920,7 @@ namespace PlanetDiscover.Core.Items
                 Description = "Buff de Precisão (+12% Crítico e +8% Acerto) por 3 combates.",
                 Category = ItemCategory.Food,
                 BasePrice = 88,
+                Weight = 0.35f,
                 HealHp = 20,
                 BuffCritChance = 0.12f,
                 BuffHitChance = 0.08f,
@@ -738,6 +936,9 @@ namespace PlanetDiscover.Core.Items
                 Description = "Fabricado somente na Base Principal. Dá +12 ATK, +12 MAG, +8 DEF, +3 SPD, +60 HP, +30 MP e +10% Crit.",
                 Category = ItemCategory.Food,
                 BasePrice = 450,
+                Weight = 0.60f,
+                GridWidth = 2,
+                GridHeight = 1,
                 HealHp = 80,
                 IsSpecialFood = true,
                 BuffAtk = 12,
@@ -758,6 +959,9 @@ namespace PlanetDiscover.Core.Items
                 Description = "Fabricado somente na Base Principal. Inteligência (+18 MAG), +40 MP Máx, +6 DEF e +10% Crit.",
                 Category = ItemCategory.Food,
                 BasePrice = 380,
+                Weight = 0.60f,
+                GridWidth = 2,
+                GridHeight = 1,
                 HealHp = 50,
                 IsSpecialFood = true,
                 BuffMag = 18,
@@ -774,6 +978,9 @@ namespace PlanetDiscover.Core.Items
                 Description = "Fabricado somente na Base Principal. Força (+15 ATK), +10 DEF, +80 HP Máx e +3 SPD.",
                 Category = ItemCategory.Food,
                 BasePrice = 360,
+                Weight = 0.60f,
+                GridWidth = 2,
+                GridHeight = 1,
                 HealHp = 90,
                 IsSpecialFood = true,
                 BuffAtk = 15,
@@ -796,6 +1003,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.ShipPart,
                 BasePrice = 240,
                 MaxStack = 20,
+                Weight = 10.0f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 2,
+                GemSlots = 2,
                 EquipSlot = EquipmentSlot.ShipWeapon,
                 BonusAtk = 14,
                 BonusSpeed = 2
@@ -808,6 +1020,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.ShipPart,
                 BasePrice = 340,
                 MaxStack = 20,
+                Weight = 12.0f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 3,
+                GemSlots = 2,
                 EquipSlot = EquipmentSlot.ShipWeapon,
                 BonusAtk = 24,
                 BonusCritChance = 0.05f
@@ -820,6 +1037,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.ShipPart,
                 BasePrice = 380,
                 MaxStack = 20,
+                Weight = 11.0f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 4,
+                GemSlots = 3,
                 EquipSlot = EquipmentSlot.ShipWeapon,
                 BonusAtk = 20,
                 BonusHitChance = 0.12f,
@@ -835,6 +1057,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.ShipPart,
                 BasePrice = 280,
                 MaxStack = 20,
+                Weight = 12.0f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 2,
+                GemSlots = 2,
                 EquipSlot = EquipmentSlot.ShipArmor,
                 BonusMaxHp = 110,
                 BonusDef = 10
@@ -847,6 +1074,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.ShipPart,
                 BasePrice = 440,
                 MaxStack = 20,
+                Weight = 14.0f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 5,
+                GemSlots = 3,
                 EquipSlot = EquipmentSlot.ShipArmor,
                 BonusMaxHp = 180,
                 BonusDef = 16
@@ -861,6 +1093,11 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.ShipPart,
                 BasePrice = 260,
                 MaxStack = 20,
+                Weight = 8.0f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 2,
+                GemSlots = 1,
                 EquipSlot = EquipmentSlot.ShipModule,
                 BonusSpeed = 5,
                 BonusHitChance = 0.08f
@@ -873,14 +1110,49 @@ namespace PlanetDiscover.Core.Items
                 Category = ItemCategory.ShipPart,
                 BasePrice = 420,
                 MaxStack = 20,
+                Weight = 9.0f,
+                GridWidth = 2,
+                GridHeight = 2,
+                RequiredLevel = 4,
+                GemSlots = 2,
                 EquipSlot = EquipmentSlot.ShipModule,
                 BonusAtk = 10,
                 BonusCritChance = 0.12f,
                 BonusHitChance = 0.10f
             });
+
+            // 7 Fragmentos dos Cristais do Destino + Anel que Conecta as Dimensões (Grupo A)
+            Add(new ItemDefinition { Id = "frag_01_materia", Name = "Fragmento 1 — Cristal da Matéria (Khar-Dûn)", Description = "Primeiro fragmento da Espada do Destino: obsidiana e ouro com relâmpagos prateados.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
+            Add(new ItemDefinition { Id = "frag_02_vida", Name = "Fragmento 2 — Cristal da Vida Solar (Vael-Mora)", Description = "Segundo fragmento da Espada do Destino: losango solar em astrolábio de ouro.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
+            Add(new ItemDefinition { Id = "frag_03_energia", Name = "Fragmento 3 — Cristal Cinético (Ferrum-IX)", Description = "Terceiro fragmento da Espada do Destino: núcleo atômico rubi-âmbar em giroscópio III/VII.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
+            Add(new ItemDefinition { Id = "frag_04_mente", Name = "Fragmento 4 — Cristal da Memória (Nó-Zero)", Description = "Quarto fragmento da Espada do Destino: diapasão harmônico com 4 cordas de luz.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
+            Add(new ItemDefinition { Id = "frag_05_tempo", Name = "Fragmento 5 — Cristal do Futuro (Miragem de Vidro)", Description = "Quinto fragmento da Espada do Destino: obelisco de ametista com constelações e 3º Olho.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
+            Add(new ItemDefinition { Id = "frag_06_espaco", Name = "Fragmento 6 — Cristal da Adaptação (Selva de Vyr)", Description = "Sexto fragmento da Espada do Destino: bio-cristal esmeralda com a Árvore da Vida dourada.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
+            Add(new ItemDefinition { Id = "frag_07_convergencia", Name = "Fragmento 7 — Cristal da Penumbra (Santuário do Eclipse)", Description = "Sétimo fragmento da Espada do Destino: crescentes gêmeos de Luz Solar e Vazio Violeta.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
+            Add(new ItemDefinition
+            {
+                Id = "relic_dimensional_ring",
+                Name = "Anel que Conecta as Dimensões [Relíquia Real de ANU]",
+                Description = "Relíquia soberana herdada do Grande Rei de ANU; armazena e sincroniza as 22 Classes Arcanas.",
+                Category = ItemCategory.Equipment,
+                EquipSlot = EquipmentSlot.Ring,
+                BasePrice = 2500,
+                MaxStack = 1,
+                BonusAtk = 12,
+                BonusMag = 12,
+                BonusDef = 10,
+                BonusSpeed = 3,
+                BonusMaxHp = 50,
+                BonusMaxMp = 30
+            });
         }
 
-        private static void Add(ItemDefinition def) => Items[def.Id] = def;
+        private static void Add(ItemDefinition def)
+        {
+            if (string.IsNullOrEmpty(def.ThumbnailResourcePath))
+                def.ThumbnailResourcePath = "Textures/UI/Items/" + def.Id;
+            Items[def.Id] = def;
+        }
 
         public static ItemDefinition Get(string itemId)
         {

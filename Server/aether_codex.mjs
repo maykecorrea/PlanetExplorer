@@ -62,7 +62,7 @@ export const ARCANA_CLASSES = [
 
 export const LEGENDARY_ARCHETYPES = [
   { id: 'paladina_solar', name: 'Paladina Solar', base: 'Agrias — Holy Knight', commandSet: 'Lâmina Solar' },
-  { id: 'grao_arconte_lamina', name: 'Grão-Arconte da Lâmina', base: 'Orlandeau — Sword Saint', commandSet: 'Arte Suprema da Lâmina' },
+  { id: 'grao_arquiteto_lamina', name: 'Grão-Arquiteto da Lâmina', base: 'Orlandeau — Sword Saint', commandSet: 'Arte Suprema da Lâmina' },
   { id: 'engenheiro_balistico', name: 'Engenheiro Balístico', base: 'Mustadio — Machinist', commandSet: 'Tiro Cirúrgico' },
   { id: 'inquisidor_psionico', name: 'Inquisidor Psiônico', base: 'Beowulf — Templar', commandSet: 'Lâmina Neural' },
   { id: 'hibrida_draconica', name: 'Híbrida Dracônica', base: 'Reis — Dragonkin', commandSet: 'Sopro Cósmico' },

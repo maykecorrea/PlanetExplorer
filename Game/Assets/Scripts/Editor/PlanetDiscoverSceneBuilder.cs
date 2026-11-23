@@ -61,18 +61,21 @@ namespace PlanetDiscover.Editor
 
         private static void PatchWebGLResponsiveFullscreen(string outDir)
         {
-            string indexPath = Path.Combine(outDir, "index.html");
-            if (!File.Exists(indexPath)) return;
+            string projectRoot = Directory.GetParent(Application.dataPath).FullName;
+            string tplDir = Path.Combine(Application.dataPath, "WebGLTemplates", "PlanetDiscoverAAA");
+            string tplIndex = Path.Combine(tplDir, "index.html");
+            string tplFavicon = Path.Combine(tplDir, "TemplateData", "favicon.svg");
+            string bgSrc = Path.Combine(Application.dataPath, "Resources", "Textures", "UI", "panels", "bg_login_title.png");
 
-            string html = File.ReadAllText(indexPath);
-            html = html.Replace("canvas.style.width = \"1280px\";", "canvas.style.width = \"100vw\";");
-            html = html.Replace("canvas.style.height = \"720px\";", "canvas.style.height = \"100vh\";");
-            if (!html.Contains("overflow:hidden;background:#070b14"))
-            {
-                html = html.Replace("</head>",
-                    "  <style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#070b14;}#unity-container.unity-desktop{left:0;top:0;transform:none;width:100vw;height:100vh;}#unity-canvas{width:100vw!important;height:100vh!important;display:block;}#unity-footer{display:none!important;}</style>\n  </head>");
-            }
-            File.WriteAllText(indexPath, html);
+            string outTemplateData = Path.Combine(outDir, "TemplateData");
+            Directory.CreateDirectory(outTemplateData);
+
+            if (File.Exists(tplIndex))
+                File.Copy(tplIndex, Path.Combine(outDir, "index.html"), true);
+            if (File.Exists(tplFavicon))
+                File.Copy(tplFavicon, Path.Combine(outTemplateData, "favicon.svg"), true);
+            if (File.Exists(bgSrc))
+                File.Copy(bgSrc, Path.Combine(outTemplateData, "loading_bg.png"), true);
         }
 
         private static void BuildSceneCore()
@@ -214,6 +217,8 @@ namespace PlanetDiscover.Editor
 
             PlayerSettings.productName = "Planet Discover";
             PlayerSettings.companyName = "PlanetDiscoverStudio";
+            PlayerSettings.SplashScreen.show = false;
+            PlayerSettings.SplashScreen.showUnityLogo = false;
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
             PlayerSettings.defaultWebScreenWidth = 1280;
             PlayerSettings.defaultWebScreenHeight = 720;

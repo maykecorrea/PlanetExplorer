@@ -62,6 +62,129 @@ namespace PlanetDiscover.Core.Items
                     new CraftingIngredient { ItemId = "drop_magma", Quantity = 1 }
                 }
             },
+            // --- ALQUIMIA DE POÇÕES DE BUFF ---
+            new CraftingRecipe
+            {
+                RecipeId = "craft_pot_fury_t1",
+                ResultItemId = "pot_fury_t1",
+                ResultQuantity = 2,
+                RequiredArmoryLevel = 1,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "crop_turnip", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "res_metals", Quantity = 1 }
+                }
+            },
+            new CraftingRecipe
+            {
+                RecipeId = "craft_pot_arcane_t1",
+                ResultItemId = "pot_arcane_t1",
+                ResultQuantity = 2,
+                RequiredArmoryLevel = 1,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "crop_moonwheat", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 1 }
+                }
+            },
+            new CraftingRecipe
+            {
+                RecipeId = "craft_pot_iron_t1",
+                ResultItemId = "pot_iron_t1",
+                ResultQuantity = 2,
+                RequiredArmoryLevel = 1,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "res_metals", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "res_organic", Quantity = 1 }
+                }
+            },
+            new CraftingRecipe
+            {
+                RecipeId = "craft_pot_vital_regen",
+                ResultItemId = "pot_vital_regen",
+                ResultQuantity = 2,
+                RequiredArmoryLevel = 1,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "crop_turnip", Quantity = 2 },
+                    new CraftingIngredient { ItemId = "res_organic", Quantity = 1 }
+                }
+            },
+            new CraftingRecipe
+            {
+                RecipeId = "craft_pot_haste_t1",
+                ResultItemId = "pot_haste_t1",
+                ResultQuantity = 1,
+                RequiredArmoryLevel = 1,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 2 },
+                    new CraftingIngredient { ItemId = "res_organic", Quantity = 1 }
+                }
+            },
+            new CraftingRecipe
+            {
+                RecipeId = "craft_pot_crit_t1",
+                ResultItemId = "pot_crit_t1",
+                ResultQuantity = 1,
+                RequiredArmoryLevel = 2,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "crop_solarpepper", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 2 }
+                }
+            },
+            new CraftingRecipe
+            {
+                RecipeId = "craft_pot_panacea",
+                ResultItemId = "pot_panacea",
+                ResultQuantity = 1,
+                RequiredArmoryLevel = 2,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "prod_milk", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "res_organic", Quantity = 2 }
+                }
+            },
+            new CraftingRecipe
+            {
+                RecipeId = "craft_pot_xp_boost",
+                ResultItemId = "pot_xp_boost",
+                ResultQuantity = 1,
+                RequiredArmoryLevel = 2,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "crop_crystalberry", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 2 }
+                }
+            },
+            new CraftingRecipe
+            {
+                RecipeId = "craft_pot_crystal_luck",
+                ResultItemId = "pot_crystal_luck",
+                ResultQuantity = 1,
+                RequiredArmoryLevel = 2,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "ore_crystal", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 2 }
+                }
+            },
+            new CraftingRecipe
+            {
+                RecipeId = "craft_pot_supreme_anu",
+                ResultItemId = "pot_supreme_anu",
+                ResultQuantity = 1,
+                RequiredArmoryLevel = 3,
+                RequiresMainBasePlanet = true,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "crop_crystalberry", Quantity = 2 },
+                    new CraftingIngredient { ItemId = "ore_crystal", Quantity = 2 },
+                    new CraftingIngredient { ItemId = "drop_void", Quantity = 1 }
+                }
+            },
             new CraftingRecipe
             {
                 RecipeId = "craft_fertilizer",

@@ -58,9 +58,10 @@ namespace PlanetDiscover.Presentation
 
             if (!profile.TryGet(out _bloom)) _bloom = profile.Add<Bloom>(true);
             _bloom.active = true;
-            _bloom.threshold.Override(1.12f);
-            _bloom.intensity.Override(0.28f);
-            _bloom.scatter.Override(0.45f);
+            // Calibracao HDR AAA (ACES + Bloom): cenario PBR fica nitido enquanto VFX HDR (>2.0) brilham cinematograficamente!
+            _bloom.threshold.Override(1.05f);
+            _bloom.intensity.Override(0.42f);
+            _bloom.scatter.Override(0.58f);
 
             // Desativa o Gaussian DoF que desfocava as construções e árvores ao fundo (visual AAA ultra-nítido!)
             if (!profile.TryGet(out _dof)) _dof = profile.Add<DepthOfField>(true);
@@ -77,9 +78,29 @@ namespace PlanetDiscover.Presentation
             RenderSettings.fogDensity = 0.014f;
         }
 
-        public void UpdateAtmosphere(float normalizedDayTime, PlanetBiome biome, bool isStarMap, bool isEclipse)
+        public void UpdateAtmosphere(float normalizedDayTime, PlanetBiome biome, bool isStarMap, bool isEclipse, bool isWhiteboxSandbox = false)
         {
             if (SunLight == null) return;
+
+            if (isWhiteboxSandbox)
+            {
+                SunLight.transform.rotation = Quaternion.Euler(48f, -32f, 0f);
+                SunLight.color = new Color(1.0f, 0.99f, 0.97f);
+                SunLight.intensity = 1.65f;
+                RenderSettings.ambientLight = new Color(0.76f, 0.80f, 0.86f);
+                RenderSettings.ambientSkyColor = new Color(0.92f, 0.95f, 0.99f);
+                RenderSettings.ambientEquatorColor = new Color(0.84f, 0.87f, 0.92f);
+                RenderSettings.ambientGroundColor = new Color(0.78f, 0.81f, 0.85f);
+                RenderSettings.fogColor = new Color(0.93f, 0.95f, 0.98f);
+                RenderSettings.fogDensity = 0.004f;
+                if (_dof != null) _dof.active = false;
+                if (Camera.main != null)
+                {
+                    Camera.main.clearFlags = CameraClearFlags.SolidColor;
+                    Camera.main.backgroundColor = new Color(0.93f, 0.95f, 0.98f);
+                }
+                return;
+            }
 
             if (isStarMap)
             {
@@ -142,7 +163,7 @@ namespace PlanetDiscover.Presentation
                 RenderSettings.ambientEquatorColor = new Color(0.22f, 0.16f, 0.34f);
                 RenderSettings.ambientGroundColor = new Color(0.10f, 0.08f, 0.16f);
                 skyBg = new Color(0.10f, 0.06f, 0.18f);
-                if (_bloom != null) _bloom.intensity.Override(0.45f);
+                if (_bloom != null) _bloom.intensity.Override(0.56f);
             }
             else if (phase == PlanetaryDayPhase.Night)
             {
@@ -152,7 +173,7 @@ namespace PlanetDiscover.Presentation
                 RenderSettings.ambientEquatorColor = new Color(0.16f, 0.24f, 0.38f);
                 RenderSettings.ambientGroundColor = new Color(0.08f, 0.10f, 0.16f);
                 skyBg = Color.Lerp(skyBg, new Color(0.06f, 0.11f, 0.24f), 0.78f);
-                if (_bloom != null) _bloom.intensity.Override(0.42f);
+                if (_bloom != null) _bloom.intensity.Override(0.54f);
             }
             else if (phase == PlanetaryDayPhase.Dawn || phase == PlanetaryDayPhase.Dusk)
             {
@@ -165,17 +186,17 @@ namespace PlanetDiscover.Presentation
                 RenderSettings.ambientEquatorColor = goldenTint * 0.46f;
                 RenderSettings.ambientGroundColor = new Color(0.18f, 0.14f, 0.12f);
                 skyBg = Color.Lerp(skyBg, new Color(0.45f, 0.32f, 0.52f), 0.42f);
-                if (_bloom != null) _bloom.intensity.Override(0.32f);
+                if (_bloom != null) _bloom.intensity.Override(0.46f);
             }
             else
             {
-                // Dia Planetário pleno AAA com contraste metálico rico para Titânio e Ouro!
+                // Dia Planetário pleno AAA com contraste metálico rico para Titânio e Ouro + Bloom HDR nos VFX!
                 SunLight.color = dayTint;
                 SunLight.intensity = 1.55f;
                 RenderSettings.ambientSkyColor = new Color(0.48f, 0.68f, 0.94f);
                 RenderSettings.ambientEquatorColor = new Color(0.42f, 0.48f, 0.52f);
                 RenderSettings.ambientGroundColor = new Color(0.18f, 0.22f, 0.16f);
-                if (_bloom != null) _bloom.intensity.Override(0.28f);
+                if (_bloom != null) _bloom.intensity.Override(0.42f);
             }
 
             RenderSettings.fog = true;

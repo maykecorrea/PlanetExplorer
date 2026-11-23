@@ -262,6 +262,7 @@ namespace PlanetDiscover.Core.Base
 
             unit.CurrentHp = unit.MaxHp;
             unit.CurrentMp = unit.MaxMp;
+            unit.GetOrCreateJobProgress(JobType.Colonist).AvailableJp = unit.JobPoints;
             return unit;
         }
 

@@ -1,0 +1,348 @@
+using System;
+using System.Collections.Generic;
+
+namespace PlanetDiscover.Core
+{
+    public enum GameLanguage
+    {
+        EN = 0,
+        BR = 1,
+        PT = 2,
+        CH = 3,
+        FR = 4,
+        AL = 5,
+        AR = 6
+    }
+
+    /// <summary>
+    /// Catálogo central bilíngue (PT/BR, EN e 7 idiomas de configurações) em C# puro (PlanetDiscover.Core).
+    /// Compartilhado por Core, Backend e Presentation sem criar dependências cíclicas.
+    /// </summary>
+    public static class LocalizationCatalog
+    {
+        private static readonly Dictionary<string, string> SettingsEn = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["title"] = "GAME SETTINGS",
+            ["sound"] = "SOUND",
+            ["music"] = "Music",
+            ["sfx"] = "Effects",
+            ["graphics"] = "GRAPHICS",
+            ["shadows"] = "Shadows",
+            ["superhd"] = "Super HD",
+            ["resolution"] = "Resolution",
+            ["high"] = "High",
+            ["medium"] = "Medium",
+            ["low"] = "Low",
+            ["languages"] = "LANGUAGES",
+            ["save"] = "Save Progress",
+            ["load"] = "Load Progress",
+            ["close"] = "Back to Game (ESC)"
+        };
+
+        private static readonly Dictionary<string, string> SettingsPt = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["title"] = "DEFINIÇÕES DO JOGO",
+            ["sound"] = "SOM",
+            ["music"] = "Música",
+            ["sfx"] = "Efeitos",
+            ["graphics"] = "GRÁFICOS",
+            ["shadows"] = "Sombras",
+            ["superhd"] = "Super HD",
+            ["resolution"] = "Resolução",
+            ["high"] = "Alta",
+            ["medium"] = "Média",
+            ["low"] = "Baixa",
+            ["languages"] = "IDIOMAS",
+            ["save"] = "Guardar Progresso",
+            ["load"] = "Carregar Progresso",
+            ["close"] = "Voltar ao Jogo (ESC)"
+        };
+
+        private static readonly Dictionary<string, string> SettingsBr = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["title"] = "CONFIGURAÇÕES DO GAME",
+            ["sound"] = "SOM",
+            ["music"] = "Música",
+            ["sfx"] = "Efeitos",
+            ["graphics"] = "GRÁFICOS",
+            ["shadows"] = "Sombras",
+            ["superhd"] = "Super HD",
+            ["resolution"] = "Resolução",
+            ["high"] = "Alta",
+            ["medium"] = "Média",
+            ["low"] = "Baixa",
+            ["languages"] = "IDIOMAS",
+            ["save"] = "Salvar Progresso",
+            ["load"] = "Carregar Progresso",
+            ["close"] = "Voltar ao Jogo (ESC)"
+        };
+
+        private static readonly Dictionary<string, string> SettingsCh = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["title"] = "游戏设置",
+            ["sound"] = "声音",
+            ["music"] = "音乐",
+            ["sfx"] = "音效",
+            ["graphics"] = "画面",
+            ["shadows"] = "阴影",
+            ["superhd"] = "超高清",
+            ["resolution"] = "分辨率",
+            ["high"] = "高",
+            ["medium"] = "中",
+            ["low"] = "低",
+            ["languages"] = "语言",
+            ["save"] = "保存进度",
+            ["load"] = "读取进度",
+            ["close"] = "返回游戏 (ESC)"
+        };
+
+        private static readonly Dictionary<string, string> SettingsFr = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["title"] = "PARAMÈTRES DU JEU",
+            ["sound"] = "SON",
+            ["music"] = "Musique",
+            ["sfx"] = "Effets",
+            ["graphics"] = "GRAPHIQUES",
+            ["shadows"] = "Ombres",
+            ["superhd"] = "Super HD",
+            ["resolution"] = "Résolution",
+            ["high"] = "Haute",
+            ["medium"] = "Moyenne",
+            ["low"] = "Basse",
+            ["languages"] = "LANGUES",
+            ["save"] = "Sauvegarder",
+            ["load"] = "Charger",
+            ["close"] = "Retour au Jeu (ESC)"
+        };
+
+        private static readonly Dictionary<string, string> SettingsAl = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["title"] = "SPIELEINSTELLUNGEN",
+            ["sound"] = "TON",
+            ["music"] = "Musik",
+            ["sfx"] = "Effekte",
+            ["graphics"] = "GRAFIK",
+            ["shadows"] = "Schatten",
+            ["superhd"] = "Super HD",
+            ["resolution"] = "Auflösung",
+            ["high"] = "Hoch",
+            ["medium"] = "Mittel",
+            ["low"] = "Niedrig",
+            ["languages"] = "SPRACHEN",
+            ["save"] = "Speichern",
+            ["load"] = "Laden",
+            ["close"] = "Zurück zum Spiel (ESC)"
+        };
+
+        private static readonly Dictionary<string, string> SettingsAr = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["title"] = "إعدادات اللعبة (UAE)",
+            ["sound"] = "الصوت",
+            ["music"] = "الموسيقى",
+            ["sfx"] = "المؤثرات",
+            ["graphics"] = "الرسوميات",
+            ["shadows"] = "الظلال",
+            ["superhd"] = "فائق الدقة HD",
+            ["resolution"] = "الدقة",
+            ["high"] = "عالية",
+            ["medium"] = "متوسطة",
+            ["low"] = "منخفضة",
+            ["languages"] = "اللغات",
+            ["save"] = "حفظ التقدم",
+            ["load"] = "تحميل التقدم",
+            ["close"] = "العودة للعبة (ESC)"
+        };
+
+        private static readonly Dictionary<string, string> GameplayPt = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            // Sobrecarga / Fala Bilíngue (R10)
+            ["voice.overweight"] = "Não consigo carregar mais",
+            ["inventory.reject.overweight"] = "Não consigo carregar mais (peso máximo atingido).",
+            ["inventory.reject.nospace"] = "Não consigo carregar mais (grade de inventário sem espaço).",
+
+            // Checkpoint & Morte (R7)
+            ["checkpoint.saved.banner"] = "PONTO DE CONTROLE SALVO",
+            ["checkpoint.saved.detail"] = "PONTO DE CONTROLE SALVO — {0} (v{1})",
+            ["checkpoint.refused.outside"] = "BLOQUEADO: Pise em um Disco de Checkpoint para salvar o progresso!",
+            ["checkpoint.refused.combat"] = "BLOQUEADO: Não é possível salvar durante combate ou fora da exploração!",
+            ["checkpoint.respawn"] = "Você morreu! Progresso restaurado no último Checkpoint: {0}.",
+
+            // Level Up & Atributos (R1)
+            ["levelup.title"] = "SUBIU DE NÍVEL!",
+            ["levelup.points_available"] = "Pontos de Atributo Disponíveis: {0}",
+            ["attr.strength"] = "Força",
+            ["attr.intelligence"] = "Inteligência",
+            ["attr.dexterity"] = "Destreza",
+            ["attr.stamina"] = "Vigor",
+            ["attr.spend"] = "+1 Ponto",
+            ["attr.insufficient_points"] = "Nenhum ponto de atributo disponível.",
+            ["status.hp"] = "Vida (HP)",
+            ["status.mp"] = "Mana (MP)",
+            ["status.armor"] = "Armadura",
+            ["status.attack"] = "Ataque",
+            ["status.damage"] = "Dano",
+            ["status.xp"] = "Experiência",
+            ["status.next_level"] = "Próximo Nível",
+            ["resist.header"] = "Resistências Elementais",
+            ["resist.fire"] = "Fogo",
+            ["resist.ice"] = "Gelo",
+            ["resist.poison"] = "Veneno",
+            ["resist.lightning"] = "Raio",
+            ["resist.cosmic"] = "Cósmico",
+
+            // Árvore de Habilidades (R2)
+            ["skills.title"] = "ÁRVORE DE HABILIDADES",
+            ["skills.unlock"] = "Desbloquear",
+            ["skills.upgrade"] = "Aprimorar",
+            ["skills.rank"] = "Nível {0}/{1}",
+            ["skills.req_level"] = "Nível Requerido: {0}",
+            ["skills.prereq_missing"] = "Pré-requisito pendente: {0}",
+            ["skills.jp_cost"] = "Custo: {0} JP",
+            ["skills.mp_cost"] = "Custo MP: {0}",
+            ["skills.locked"] = "Bloqueada",
+            ["skills.maxed"] = "Nível Máximo",
+
+            // Modais Divididos & Inventário em Grade (R9, R10)
+            ["modal.tab.weapons"] = "Armas",
+            ["modal.tab.armor"] = "Armaduras",
+            ["modal.tab.potions"] = "Poções e Pergaminhos",
+            ["modal.tab.status"] = "Status e Atributos",
+            ["modal.tab.classes"] = "Classes",
+            ["modal.tab.skills"] = "Habilidades",
+            ["inventory.weight"] = "Peso",
+            ["inventory.gold"] = "Ouro",
+            ["inventory.defense"] = "Defesa",
+            ["inventory.gem_slots"] = "Slots de Gema",
+            ["inventory.price"] = "Preço",
+            ["inventory.req_level"] = "Nível Requerido",
+            ["inventory.size"] = "Espaço",
+
+            // Mapa em 3 Estados (R8)
+            ["map.state.large"] = "Mapa Expandido",
+            ["map.state.small"] = "Minimapa",
+            ["map.state.hidden"] = "Mapa Oculto",
+            ["map.toggle_hint"] = "Alternar Mapa (N)"
+        };
+
+        private static readonly Dictionary<string, string> GameplayEn = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            // Overload / Bilingual Voice (R10)
+            ["voice.overweight"] = "I can't carry any more",
+            ["inventory.reject.overweight"] = "I can't carry any more (maximum weight reached).",
+            ["inventory.reject.nospace"] = "I can't carry any more (no free space on inventory grid).",
+
+            // Checkpoint & Death (R7)
+            ["checkpoint.saved.banner"] = "CHECK POINT SAVED",
+            ["checkpoint.saved.detail"] = "CHECK POINT SAVED — {0} (v{1})",
+            ["checkpoint.refused.outside"] = "BLOCKED: Stand on a Checkpoint Disc to save your progress!",
+            ["checkpoint.refused.combat"] = "BLOCKED: You cannot save during combat or outside exploration!",
+            ["checkpoint.respawn"] = "You died! Restored progress at last Checkpoint: {0}.",
+
+            // Level Up & Attributes (R1)
+            ["levelup.title"] = "LEVEL UP!",
+            ["levelup.points_available"] = "Available Attribute Points: {0}",
+            ["attr.strength"] = "Strength",
+            ["attr.intelligence"] = "Intelligence",
+            ["attr.dexterity"] = "Dexterity",
+            ["attr.stamina"] = "Stamina",
+            ["attr.spend"] = "+1 Point",
+            ["attr.insufficient_points"] = "No attribute points available.",
+            ["status.hp"] = "Health (HP)",
+            ["status.mp"] = "Mana (MP)",
+            ["status.armor"] = "Armor",
+            ["status.attack"] = "Attack",
+            ["status.damage"] = "Damage",
+            ["status.xp"] = "Experience",
+            ["status.next_level"] = "Next Level",
+            ["resist.header"] = "Elemental Resistances",
+            ["resist.fire"] = "Fire",
+            ["resist.ice"] = "Ice",
+            ["resist.poison"] = "Poison",
+            ["resist.lightning"] = "Lightning",
+            ["resist.cosmic"] = "Cosmic",
+
+            // Skill Tree (R2)
+            ["skills.title"] = "SKILL TREE",
+            ["skills.unlock"] = "Unlock",
+            ["skills.upgrade"] = "Upgrade",
+            ["skills.rank"] = "Rank {0}/{1}",
+            ["skills.req_level"] = "Required Level: {0}",
+            ["skills.prereq_missing"] = "Missing prerequisite: {0}",
+            ["skills.jp_cost"] = "Cost: {0} JP",
+            ["skills.mp_cost"] = "MP Cost: {0}",
+            ["skills.locked"] = "Locked",
+            ["skills.maxed"] = "Max Rank",
+
+            // Split Modals & Grid Inventory (R9, R10)
+            ["modal.tab.weapons"] = "Weapons",
+            ["modal.tab.armor"] = "Armor",
+            ["modal.tab.potions"] = "Potions & Scrolls",
+            ["modal.tab.status"] = "Status & Attributes",
+            ["modal.tab.classes"] = "Classes",
+            ["modal.tab.skills"] = "Skills",
+            ["inventory.weight"] = "Weight",
+            ["inventory.gold"] = "Gold",
+            ["inventory.defense"] = "Defense",
+            ["inventory.gem_slots"] = "Gem Slots",
+            ["inventory.price"] = "Price",
+            ["inventory.req_level"] = "Required Level",
+            ["inventory.size"] = "Size",
+
+            // 3-State Map (R8)
+            ["map.state.large"] = "Full Map Overlay",
+            ["map.state.small"] = "Minimap",
+            ["map.state.hidden"] = "Map Hidden",
+            ["map.toggle_hint"] = "Toggle Map (N)"
+        };
+
+        public static bool IsPortuguese(GameLanguage lang) =>
+            lang == GameLanguage.BR || lang == GameLanguage.PT;
+
+        public static IEnumerable<string> AllGameplayKeys => GameplayEn.Keys;
+
+        public static string GetOverweightVoiceLine(GameLanguage lang) =>
+            Get("voice.overweight", lang);
+
+        public static string Get(string key, GameLanguage lang = GameLanguage.BR)
+        {
+            if (string.IsNullOrEmpty(key)) return string.Empty;
+
+            Dictionary<string, string> settingsMap;
+            switch (lang)
+            {
+                case GameLanguage.EN: settingsMap = SettingsEn; break;
+                case GameLanguage.PT: settingsMap = SettingsPt; break;
+                case GameLanguage.CH: settingsMap = SettingsCh; break;
+                case GameLanguage.FR: settingsMap = SettingsFr; break;
+                case GameLanguage.AL: settingsMap = SettingsAl; break;
+                case GameLanguage.AR: settingsMap = SettingsAr; break;
+                default: settingsMap = SettingsBr; break;
+            }
+
+            if (settingsMap.TryGetValue(key, out string settingsVal))
+                return settingsVal;
+
+            if (IsPortuguese(lang) && GameplayPt.TryGetValue(key, out string ptVal))
+                return ptVal;
+
+            if (GameplayEn.TryGetValue(key, out string enVal))
+                return enVal;
+
+            return key;
+        }
+
+        public static string Format(string key, GameLanguage lang, params object[] args)
+        {
+            string pattern = Get(key, lang);
+            if (args == null || args.Length == 0) return pattern;
+            try
+            {
+                return string.Format(pattern, args);
+            }
+            catch (FormatException)
+            {
+                return pattern;
+            }
+        }
+    }
+}

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.World;
@@ -13,8 +14,15 @@ namespace PlanetDiscover.Core.Combat
         public string SkillName;
         public bool Hit;
         public bool IsCritical;
+        public bool IsHeadshot;
         public RelativeArc Arc;
         public int HeightDelta;
+        public float ArcMultiplierRolled;
+        public float CritMultiplierRolled;
+        public float HeadshotMultiplierRolled;
+        public float KnockbackMeters;
+        public int KnockbackTiles;
+        public string ImpactBreakdown;
         public int FinalAmount;
         public bool TargetDefeated;
         public StatusEffectType AppliedStatus;
@@ -176,7 +184,8 @@ namespace PlanetDiscover.Core.Combat
 
                 if (unit.ChargeTime < 100f)
                 {
-                    unit.ChargeTime = Math.Min(100f, unit.ChargeTime + unit.EffectiveSpeed * 3.8f * speedMult * deltaSeconds);
+                    float potionSpeedMult = 1.0f + unit.PotionHasteBonus;
+                    unit.ChargeTime = Math.Min(100f, unit.ChargeTime + unit.EffectiveSpeed * 3.8f * speedMult * potionSpeedMult * deltaSeconds);
                 }
 
                 if (unit.ChargeTime >= 100f && AetherStatusRules.CanUnitAct(unit))
@@ -292,9 +301,56 @@ namespace PlanetDiscover.Core.Combat
             }
         }
 
-        private static void MarkUnitDowned(CombatUnitState unit)
+        private bool TryTriggerQuantumRollbackOnDeath(CombatUnitState unit)
         {
-            // Backup Vital (Reraise): ao cair a 0 HP, revive automaticamente com 25% HP e consome o status!
+            if (unit == null || unit.QuantumRollback == null || !unit.QuantumRollback.IsActive)
+                return false;
+
+            var snap = unit.QuantumRollback;
+            snap.IsActive = false;
+            snap.RemainingSeconds = 0f;
+            snap.TriggersCount++;
+
+            unit.IsDowned = false;
+            unit.DownedRoundsRemaining = 0;
+            unit.CurrentHp = Math.Max(1, Math.Min(unit.MaxHp, snap.SnapshotHp));
+            unit.CurrentMp = Math.Max(0, Math.Min(unit.MaxMp, snap.SnapshotMp));
+            unit.ChargeTime = Math.Max(25f, Math.Min(100f, snap.SnapshotChargeTime));
+
+            // Restaura posição temporal se o tile estiver livre e caminhável
+            var snapCell = Grid.PeekTile(snap.SnapshotPosition.X, snap.SnapshotPosition.Z);
+            var occupant = GetUnitAt(snap.SnapshotPosition);
+            if (snapCell.IsWalkable() && (occupant == null || occupant.UnitId == unit.UnitId))
+                unit.Position = snap.SnapshotPosition;
+
+            // Restaura exatamente os cooldowns de skills de quando recebeu o buff!
+            unit.SkillCooldowns.Clear();
+            if (snap.SnapshotCooldowns != null)
+            {
+                foreach (var cd in snap.SnapshotCooldowns)
+                    unit.SkillCooldowns.Add(new SkillCooldownEntry { SkillId = cd.SkillId, RemainingSeconds = cd.RemainingSeconds });
+            }
+
+            // Limpa debuffs sofridos depois da foto temporal e restaura buffs positivos gravados
+            unit.Statuses.RemoveAll(s => PotionBuffSystem.IsDebuff(s.Type));
+            if (snap.SnapshotPositiveBuffs != null)
+            {
+                foreach (var b in snap.SnapshotPositiveBuffs)
+                    ApplyStatus(unit, b.Type, b.RemainingSeconds);
+            }
+
+            CombatEventsLog.Add(
+                $"⏪ ROLLBACK QUÂNTICO! {unit.DisplayNameWithStars} voltou no tempo (HP {unit.CurrentHp} · MP {unit.CurrentMp} · Pos {unit.Position} · Skills restauradas) — TODO o dano causado aos inimigos permaneceu intacto!");
+            return true;
+        }
+
+        private void MarkUnitDowned(CombatUnitState unit)
+        {
+            // 1º: Rollback Quântico tem prioridade máxima — rebobina o aliado para a foto temporal mantendo todo dano causado!
+            if (TryTriggerQuantumRollbackOnDeath(unit))
+                return;
+
+            // 2º: Backup Vital (Reraise): ao cair a 0 HP, revive automaticamente com 25% HP e consome o status!
             if (unit.HasStatus(StatusEffectType.Reraise))
             {
                 unit.Statuses.RemoveAll(s => s.Type == StatusEffectType.Reraise);
@@ -313,8 +369,31 @@ namespace PlanetDiscover.Core.Combat
             }
         }
 
-        private static void TickStatuses(CombatUnitState unit, float dt)
+        private void TickStatuses(CombatUnitState unit, float dt)
         {
+            // Tick dos cooldowns de habilidades
+            if (unit.SkillCooldowns != null && unit.SkillCooldowns.Count > 0)
+            {
+                for (int c = unit.SkillCooldowns.Count - 1; c >= 0; c--)
+                {
+                    unit.SkillCooldowns[c].RemainingSeconds -= dt;
+                    if (unit.SkillCooldowns[c].RemainingSeconds <= 0f)
+                        unit.SkillCooldowns.RemoveAt(c);
+                }
+            }
+
+            // Tick da janela do buff Rollback Quântico
+            if (unit.QuantumRollback != null && unit.QuantumRollback.IsActive)
+            {
+                unit.QuantumRollback.RemainingSeconds -= dt;
+                if (unit.QuantumRollback.RemainingSeconds <= 0f)
+                {
+                    unit.QuantumRollback.IsActive = false;
+                    unit.QuantumRollback.RemainingSeconds = 0f;
+                    CombatEventsLog.Add($"Janela de Rollback Quântico expirou em {unit.DisplayNameWithStars}.");
+                }
+            }
+
             for (int i = unit.Statuses.Count - 1; i >= 0; i--)
             {
                 var s = unit.Statuses[i];
@@ -325,7 +404,9 @@ namespace PlanetDiscover.Core.Combat
                 {
                     s.TickTimer -= 2.0f;
                     float pct = s.Type == StatusEffectType.Poison ? 0.125f : 0.08f;
-                    int dotDmg = Math.Max(3, (int)Math.Round(unit.MaxHp * pct));
+                    int rawDot = Math.Max(3, (int)Math.Round(unit.MaxHp * pct));
+                    int resistPct = unit.Resistances != null ? unit.Resistances.GetResistanceForStatus(s.Type) : 0;
+                    int dotDmg = (int)Math.Round(rawDot * Math.Max(0f, 1f - resistPct / 100f));
                     unit.CurrentHp = Math.Max(0, unit.CurrentHp - dotDmg);
                     if (unit.CurrentHp <= 0)
                         MarkUnitDowned(unit);
@@ -374,6 +455,7 @@ namespace PlanetDiscover.Core.Combat
             var queue = new Queue<TileCoord>();
             queue.Enqueue(unit.Position);
 
+            bool isFloating = unit.HasStatus(StatusEffectType.Float);
             int[] dxs = { 1, -1, 0, 0 };
             int[] dzs = { 0, 0, 1, -1 };
 
@@ -393,7 +475,8 @@ namespace PlanetDiscover.Core.Combat
 
                     var nextCell = Grid.PeekTile(next.X, next.Z);
                     if (!nextCell.IsWalkable()) continue;
-                    if (Math.Abs(nextCell.Height - currH) > unit.JumpHeight) continue;
+                    // Antigravidade (Float): escala QUALQUER altura/paredão ignorando JumpHeight!
+                    if (!isFloating && Math.Abs(nextCell.Height - currH) > unit.JumpHeight) continue;
 
                     var occupant = GetUnitAt(next);
                     if (occupant != null && occupant.IsPlayerTeam != unit.IsPlayerTeam)
@@ -530,9 +613,13 @@ namespace PlanetDiscover.Core.Combat
             if (attacker.IsPlayerTeam)
             {
                 bool isGradSpecial = attacker.GraduatedSpecialSkillIds != null && attacker.GraduatedSpecialSkillIds.Contains(skill.Id);
+                bool isOracleClassTimeSkill =
+                    string.Equals(attacker.ArcanaClassId, "oraculo_quantico", StringComparison.OrdinalIgnoreCase) &&
+                    skill.QuantumTimeEffect != QuantumTimeEffectKind.None;
                 bool allowed = skill.Id == "skill_basic_strike" ||
                                skill.Id == "skill_revive_spark" ||
                                isGradSpecial ||
+                               isOracleClassTimeSkill ||
                                (attacker.UnlockedSkillIds.Contains(skill.Id) &&
                                 (skill.OwnerJob == attacker.ActiveJob || skill.OwnerJob == attacker.SecondaryJob));
                 if (!allowed)
@@ -540,6 +627,11 @@ namespace PlanetDiscover.Core.Combat
                     reason = $"{skill.Name} não está aprendida ou equipada nos Jobs atuais.";
                     return reports;
                 }
+            }
+            if (attacker.IsSkillOnCooldown(skill.Id))
+            {
+                reason = $"{skill.Name} ainda está em recarga ({attacker.GetSkillCooldown(skill.Id):0.0}s).";
+                return reports;
             }
             if (attacker.ChargeTime < 100f)
             {
@@ -562,6 +654,8 @@ namespace PlanetDiscover.Core.Combat
 
             attacker.CurrentMp -= skill.MpCost;
             attacker.ChargeTime = 0f;
+            if (skill.CooldownSeconds > 0f)
+                attacker.SetSkillCooldown(skill.Id, skill.CooldownSeconds);
             if (targetCenter != attacker.Position)
             {
                 attacker.Facing = WorldMath.DirectionFromDelta(targetCenter.X - attacker.Position.X, targetCenter.Z - attacker.Position.Z, attacker.Facing);
@@ -593,6 +687,70 @@ namespace PlanetDiscover.Core.Combat
             int heightDelta = attackerH - targetH;
             var arc = WorldMath.ComputeAttackArc(attacker.Position, target.Position, target.Facing);
 
+            if (skill.QuantumTimeEffect == QuantumTimeEffectKind.ApplyQuantumRollback)
+            {
+                if (target.QuantumRollback == null) target.QuantumRollback = new QuantumRollbackSnapshot();
+                var snap = target.QuantumRollback;
+                snap.IsActive = true;
+                snap.RemainingSeconds = skill.StatusDuration > 0f ? skill.StatusDuration : 45f;
+                snap.SnapshotHp = target.CurrentHp;
+                snap.SnapshotMp = target.CurrentMp;
+                snap.SnapshotPosition = target.Position;
+                snap.SnapshotChargeTime = target.ChargeTime;
+                snap.SnapshotCooldowns.Clear();
+                if (target.SkillCooldowns != null)
+                {
+                    foreach (var cd in target.SkillCooldowns)
+                        snap.SnapshotCooldowns.Add(new SkillCooldownEntry { SkillId = cd.SkillId, RemainingSeconds = cd.RemainingSeconds });
+                }
+                snap.SnapshotPositiveBuffs.Clear();
+                if (target.Statuses != null)
+                {
+                    foreach (var st in target.Statuses)
+                    {
+                        if (!PotionBuffSystem.IsDebuff(st.Type))
+                            snap.SnapshotPositiveBuffs.Add(new ActiveStatusEffect { Type = st.Type, RemainingSeconds = st.RemainingSeconds });
+                    }
+                }
+
+                CombatEventsLog.Add(
+                    $"⏳ ROLLBACK QUÂNTICO GRAVADO em {target.DisplayNameWithStars}! (HP {snap.SnapshotHp} · MP {snap.SnapshotMp} · Pos {snap.SnapshotPosition} · {snap.RemainingSeconds:0}s)");
+                GrantCombatJpOnly(attacker, 22);
+                return new CombatHitReport
+                {
+                    AttackerId = attacker.UnitId,
+                    TargetId = target.UnitId,
+                    SkillName = skill.Name,
+                    Hit = true,
+                    Arc = arc,
+                    HeightDelta = heightDelta,
+                    FinalAmount = 0,
+                    JpEarned = 22
+                };
+            }
+
+            if (skill.QuantumTimeEffect == QuantumTimeEffectKind.AccelerateClockReset)
+            {
+                target.ChargeTime = Math.Min(100f, target.ChargeTime + 65f);
+                ApplyStatus(target, StatusEffectType.Haste, skill.StatusDuration > 0f ? skill.StatusDuration : 18f);
+                target.SkillCooldowns?.Clear();
+                CombatEventsLog.Add(
+                    $"⏩ SALTO DE RELÓGIO em {target.DisplayNameWithStars}! +65% CT, Haste ativo e todos os cooldowns zerados!");
+                GrantCombatJpOnly(attacker, 18);
+                return new CombatHitReport
+                {
+                    AttackerId = attacker.UnitId,
+                    TargetId = target.UnitId,
+                    SkillName = skill.Name,
+                    Hit = true,
+                    Arc = arc,
+                    HeightDelta = heightDelta,
+                    FinalAmount = 65,
+                    AppliedStatus = StatusEffectType.Haste,
+                    JpEarned = 18
+                };
+            }
+
             if (skill.IsHeal)
             {
                 bool revivedNow = false;
@@ -603,7 +761,8 @@ namespace PlanetDiscover.Core.Combat
                     revivedNow = true;
                 }
 
-                int healAmt = Math.Max(10, (int)Math.Round((attacker.EffectiveMag * 1.4f + 15) * skill.PowerMultiplier));
+                float healRankMult = SkillTreeSystem.GetRankPowerMultiplier(attacker.GetSkillRank(skill.Id));
+                int healAmt = Math.Max(10, (int)Math.Round((attacker.EffectiveMag * 1.4f + 15) * skill.PowerMultiplier * healRankMult));
                 if (revivedNow)
                     target.CurrentHp = Math.Max(target.MaxHp / 2, healAmt);
                 else
@@ -633,6 +792,25 @@ namespace PlanetDiscover.Core.Combat
                 };
             }
 
+            // Antigravidade (Float): imune a ataques terrestres (Earth) e flutua +1m acima do piso!
+            if (skill.Element == ElementType.Earth && target.HasStatus(StatusEffectType.Float))
+            {
+                CombatEventsLog.Add($"ANTIGRAVIDADE (FLOAT)! {target.DisplayNameWithStars} flutuou 1m acima do piso e anulou {skill.Name}!");
+                return new CombatHitReport
+                {
+                    AttackerId = attacker.UnitId,
+                    TargetId = target.UnitId,
+                    SkillName = skill.Name,
+                    Hit = false,
+                    Arc = arc,
+                    HeightDelta = heightDelta
+                };
+            }
+
+            int effectiveHeightDelta = heightDelta
+                + (attacker.HasStatus(StatusEffectType.Float) ? 1 : 0)
+                - (target.HasStatus(StatusEffectType.Float) ? 1 : 0);
+
             // Acerto considera arco direcional (costas praticamente garantido), equipamentos e comidas de buff
             float arcAccuracyBonus = arc == RelativeArc.Back ? 0.25f : arc == RelativeArc.Flank ? 0.10f : 0f;
             float hitChance = Math.Clamp(skill.BaseHitChance + arcAccuracyBonus + attacker.BonusHitChance, 0.50f, 1.0f);
@@ -647,41 +825,132 @@ namespace PlanetDiscover.Core.Combat
                     SkillName = skill.Name,
                     Hit = false,
                     Arc = arc,
-                    HeightDelta = heightDelta
+                    HeightDelta = effectiveHeightDelta
                 };
             }
 
+            float rankMult = SkillTreeSystem.GetRankPowerMultiplier(attacker.GetSkillRank(skill.Id));
             float rawStat = skill.IsMagical ? attacker.EffectiveMag * 1.45f : attacker.EffectiveAtk * 1.45f;
             float defenseMitigation = skill.IsMagical ? target.EffectiveDef * 0.45f : target.EffectiveDef * 0.65f;
-            float baseDmg = Math.Max(6f, rawStat - defenseMitigation) * skill.PowerMultiplier;
+            float baseDmg = Math.Max(6f, rawStat - defenseMitigation) * skill.PowerMultiplier * rankMult;
 
-            // Modificador de Elevação e Arco FFT (+ bônus furtivo se equipar Arma Oculta!)
-            float heightMult = Math.Clamp(1.0f + heightDelta * 0.08f, 0.75f, 1.30f);
-            float arcMult = arc == RelativeArc.Back ? 1.50f : arc == RelativeArc.Flank ? 1.25f : 1.0f;
+            // Regra & Base de Cálculo Randômica Unificada:
+            // Frente (90–108%) / Lateral (112–136%) / Costas (130–165%) + Altura + Crítico (135–175%) + Dano na Cabeça (140–185%)!
             bool hasHiddenWeapon = !string.IsNullOrEmpty(attacker.EquippedHiddenWeaponId);
-            if (hasHiddenWeapon && arc != RelativeArc.Front)
-                arcMult += 0.15f;
+            bool targetInWater = Grid.PeekTile(target.Position.X, target.Position.Z).Ground == GroundType.Water;
+            bool attackerIsMonk = FFXIEnvironmentAndPhysicsSystem.IsMonkClassId(attacker.ArcanaClassId);
+            var impactRoll = FFXIEnvironmentAndPhysicsSystem.RollCombatImpact(new CombatImpactRollParams
+            {
+                AttackArc = arc,
+                HeightDelta = effectiveHeightDelta,
+                IsFlankingPincer = false,
+                IsRangedOrPrecision = skill.RangeMax >= 3,
+                IsSneakBackGuaranteedCrit = false,
+                IsMonkOrMartialArtist = attackerIsMonk,
+                AttackerStr = Math.Max(50, attacker.EffectiveAtk * 4 + attacker.Level * 2),
+                AttackerDex = Math.Max(50, attacker.EffectiveSpeed * 6 + attacker.Level * 2),
+                TargetVit = Math.Max(40, target.EffectiveDef * 3 + target.Level * 2),
+                BonusCritChance = attacker.BonusCritChance + (hasHiddenWeapon && arc != RelativeArc.Front ? 0.08f : 0f),
+                BonusCritDamage = attacker.PotionCritDamageBonus,
+                BonusArcMultiplier = (hasHiddenWeapon && arc != RelativeArc.Front) ? 0.15f : 0f,
+                TargetInWater = targetInWater,
+                IsLightningAttack = skill.Element == ElementType.Lightning,
+                IsMagicalSpell = skill.IsMagical
+            }, _rng);
 
-            // Bônus elemental de eclipse + água vs raio + vantagem/desvantagem da espécie no habitat
+            // Bônus elemental de eclipse + vantagem/desvantagem da espécie + resistências elementais da unidade
             float elementMult = skill.Element != ElementType.Physical ? EventElementalMultiplier : 1.0f;
-            if (skill.Element == ElementType.Lightning && Grid.PeekTile(target.Position.X, target.Position.Z).Ground == GroundType.Water)
-                elementMult *= 1.30f;
             if (!string.IsNullOrEmpty(target.MonsterSpeciesId))
                 elementMult *= MonsterCatalog.GetElementalMultiplierForSpecies(target.MonsterSpeciesId, skill.Element);
+            if (target.Resistances != null && skill.Element != ElementType.Physical)
+                elementMult *= Math.Max(0f, 1f - target.Resistances.GetResistance(skill.Element) / 100f);
 
             float shieldMult = target.HasStatus(StatusEffectType.Shield) ? 0.70f : 1.0f;
-            double critChance = Math.Clamp((arc == RelativeArc.Back ? 0.30 : 0.10) + attacker.BonusCritChance + (hasHiddenWeapon && arc != RelativeArc.Front ? 0.08 : 0.0), 0.05, 0.90);
-            bool isCrit = _rng.NextDouble() < critChance;
-            float critMult = isCrit ? 1.35f : 1.0f;
+            float potionDefMult = 1.0f - target.PotionDamageReduction;
+            bool isCrit = impactRoll.IsCritical;
+            bool isHeadshot = impactRoll.IsHeadshot;
 
-            int finalDmg = Math.Max(4, (int)Math.Round(baseDmg * heightMult * arcMult * elementMult * shieldMult * critMult));
+            int finalDmg = elementMult <= 0.001f
+                ? 0
+                : Math.Max(4, (int)Math.Round(baseDmg * impactRoll.TotalMultiplier * elementMult * shieldMult * potionDefMult));
+            if (isHeadshot)
+                CombatEventsLog.Add($"🎯 DANO NA CABEÇA! {attacker.DisplayNameWithStars} acertou {target.DisplayNameWithStars} ({finalDmg} dano · {impactRoll.BreakdownTag})!");
+
+            // Modificadores exclusivos das Magias de Tempo do Oráculo Quântico
+            if (skill.QuantumTimeEffect == QuantumTimeEffectKind.TemporalEchoDoubleHit)
+            {
+                int echoDmg = Math.Max(2, (int)Math.Round(finalDmg * 0.50f));
+                finalDmg += echoDmg;
+                CombatEventsLog.Add($"⏱ PULSO DO FUTURO PRÓXIMO! O golpe temporal repetiu +{echoDmg} de dano em {target.DisplayNameWithStars}!");
+            }
+            else if (skill.QuantumTimeEffect == QuantumTimeEffectKind.TemporalCollapseUlt &&
+                     (target.HasStatus(StatusEffectType.Slow) || target.HasStatus(StatusEffectType.Stop)))
+            {
+                finalDmg *= 2;
+                var stopSt = target.Statuses.Find(s => s.Type == StatusEffectType.Stop);
+                if (stopSt != null) stopSt.RemainingSeconds += 8f;
+                CombatEventsLog.Add($"⏳ COLAPSO DA AMPULHETA! Dano DOBRADO ({finalDmg}) em alvo desacelerado/parado!");
+            }
+
             target.CurrentHp = Math.Max(0, target.CurrentHp - finalDmg);
 
-            if (target.CurrentHp > 0 && skill.InflictsStatus != StatusEffectType.None)
-                ApplyStatus(target, skill.InflictsStatus, skill.StatusDuration);
+            // Regra FFT: Golpe Crítico físico empurra o alvo para trás (1 tile / ~1.5m padrão; 2–3 tiles / ~3.5m+ Monk!)
+            int pushedTiles = 0;
+            if (isCrit && !skill.IsMagical && impactRoll.CriticalKnockbackMeters > 0.01f && target.CurrentHp > 0)
+            {
+                int pushBonusDmg = ApplyGridCriticalKnockback(attacker, target, impactRoll.CriticalKnockbackMeters, attackerIsMonk, out pushedTiles);
+                finalDmg += pushBonusDmg;
+            }
+
+            StatusEffectType appliedStatusNow = StatusEffectType.None;
+            if (target.CurrentHp > 0)
+            {
+                if (skill.QuantumTimeEffect == QuantumTimeEffectKind.SlowEscalatingToStop ||
+                    skill.QuantumTimeEffect == QuantumTimeEffectKind.TimeDilationArea)
+                {
+                    if (skill.QuantumTimeEffect == QuantumTimeEffectKind.TimeDilationArea)
+                        target.ChargeTime = Math.Max(0f, target.ChargeTime - 40f);
+
+                    if (target.HasStatus(StatusEffectType.Slow))
+                    {
+                        target.Statuses.RemoveAll(s => s.Type == StatusEffectType.Slow);
+                        ApplyStatus(target, StatusEffectType.Stop, 16f);
+                        appliedStatusNow = StatusEffectType.Stop;
+                        CombatEventsLog.Add($"⏱ TEMPO CONGELADO! Slow escalou para STOP (múltiplos turnos) em {target.DisplayNameWithStars}!");
+                    }
+                    else
+                    {
+                        ApplyStatus(target, StatusEffectType.Slow, skill.StatusDuration > 0f ? skill.StatusDuration : 14f);
+                        appliedStatusNow = StatusEffectType.Slow;
+                    }
+                }
+                else if (skill.QuantumTimeEffect == QuantumTimeEffectKind.StasisPrisonMultiTurn)
+                {
+                    ApplyStatus(target, StatusEffectType.Stop, skill.StatusDuration > 0f ? skill.StatusDuration : 20f);
+                    appliedStatusNow = StatusEffectType.Stop;
+                    CombatEventsLog.Add($"⏱ PRISÃO DE ESTASE! {target.DisplayNameWithStars} ficou congelado fora do relógio por 3 turnos!");
+                }
+                else if (skill.InflictsStatus != StatusEffectType.None)
+                {
+                    ApplyStatus(target, skill.InflictsStatus, skill.StatusDuration);
+                    appliedStatusNow = skill.InflictsStatus;
+                }
+            }
 
             bool killed = target.CurrentHp <= 0;
-            if (killed)
+            if (killed && TryTriggerQuantumRollbackOnDeath(target))
+            {
+                killed = false;
+            }
+            else if (killed && target.HasStatus(StatusEffectType.Reraise))
+            {
+                // Backup Vital (Soro Fênix / Reraise) impede queda imediatamente!
+                target.Statuses.RemoveAll(s => s.Type == StatusEffectType.Reraise);
+                target.CurrentHp = Math.Max(1, target.MaxHp / 2);
+                killed = false;
+                CombatEventsLog.Add($"BACKUP VITAL (RERAISE)! {target.DisplayNameWithStars} retornou com {target.CurrentHp} HP!");
+            }
+            else if (killed)
             {
                 MarkUnitDowned(target);
                 CombatEventsLog.Add($"{target.DisplayNameWithStars} caiu em combate! Tem 3 rounds para ser revivido antes de virar Bola Biológica / Baú!");
@@ -691,8 +960,8 @@ namespace PlanetDiscover.Core.Combat
             if (attacker.IsPlayerTeam)
             {
                 // Regra #5: A única forma de subir de nível (EXP) é matando/derrubando bicho!
-                int rawXp = killed ? 65 + target.Level * 15 : 0;
-                int rawJp = killed ? 36 : 16;
+                int rawXp = killed ? (int)Math.Round((65 + target.Level * 15) * attacker.PotionXpMultiplier) : 0;
+                int rawJp = (int)Math.Round((killed ? 36 : 16) * attacker.PotionJpMultiplier);
                 if (killed)
                 {
                     var expRes = ExperienceSystem.AwardExperience(attacker, rawXp, rawJp, Units);
@@ -713,14 +982,80 @@ namespace PlanetDiscover.Core.Combat
                 SkillName = skill.Name,
                 Hit = true,
                 IsCritical = isCrit,
+                IsHeadshot = isHeadshot,
                 Arc = arc,
                 HeightDelta = heightDelta,
+                ArcMultiplierRolled = impactRoll.ArcRolledMultiplier,
+                CritMultiplierRolled = impactRoll.CritRolledMultiplier,
+                HeadshotMultiplierRolled = impactRoll.HeadshotRolledMultiplier,
+                KnockbackMeters = impactRoll.CriticalKnockbackMeters,
+                KnockbackTiles = pushedTiles,
+                ImpactBreakdown = impactRoll.BreakdownTag,
                 FinalAmount = finalDmg,
                 TargetDefeated = killed,
-                AppliedStatus = target.IsAlive ? skill.InflictsStatus : StatusEffectType.None,
+                AppliedStatus = target.IsAlive ? appliedStatusNow : StatusEffectType.None,
                 XpEarned = xpGain,
                 JpEarned = jpGain
             };
+        }
+
+        private int ApplyGridCriticalKnockback(CombatUnitState attacker, CombatUnitState target, float knockbackMeters, bool isMonk, out int tilesMoved)
+        {
+            tilesMoved = 0;
+            int desiredTiles = Math.Max(1, (int)Math.Round(knockbackMeters / 1.5f));
+            int dx = target.Position.X - attacker.Position.X;
+            int dz = target.Position.Z - attacker.Position.Z;
+            int stepX = Math.Abs(dx) >= Math.Abs(dz) ? Math.Sign(dx) : 0;
+            int stepZ = Math.Abs(dz) > Math.Abs(dx) ? Math.Sign(dz) : 0;
+            if (stepX == 0 && stepZ == 0) stepZ = 1;
+
+            int extraDmg = 0;
+            for (int step = 0; step < desiredTiles && target.CurrentHp > 0; step++)
+            {
+                var currCell = Grid.PeekTile(target.Position.X, target.Position.Z);
+                var nextPos = new TileCoord(target.Position.X + stepX, target.Position.Z + stepZ);
+                var nextCell = Grid.PeekTile(nextPos.X, nextPos.Z);
+                var blocker = GetUnitAt(nextPos);
+
+                bool blockedByWall = !nextCell.IsWalkable() || (nextCell.Height - currCell.Height >= 2);
+                if (blockedByWall || blocker != null)
+                {
+                    int colDmg = Math.Max(10, Math.Min(220, (int)Math.Round(target.MaxHp * 0.10f)));
+                    target.CurrentHp = Math.Max(0, target.CurrentHp - colDmg);
+                    extraDmg += colDmg;
+                    if (blocker != null && blocker.IsAlive)
+                    {
+                        int blkDmg = Math.Max(6, colDmg / 2);
+                        blocker.CurrentHp = Math.Max(0, blocker.CurrentHp - blkDmg);
+                        CombatEventsLog.Add($"💥 COLISÃO DE ARREMESSO! {target.DisplayNameWithStars} colidiu contra {blocker.DisplayNameWithStars} (-{colDmg} / -{blkDmg} HP)!");
+                        if (blocker.CurrentHp <= 0) MarkUnitDowned(blocker);
+                    }
+                    else
+                    {
+                        CombatEventsLog.Add($"💥 IMPACTO NA PAREDE! {target.DisplayNameWithStars} bateu no obstáculo pelo arremesso crítico (-{colDmg} HP)!");
+                    }
+                    break;
+                }
+
+                target.Position = nextPos;
+                tilesMoved++;
+
+                int drop = currCell.Height - nextCell.Height;
+                if (drop >= 2 && !target.HasStatus(StatusEffectType.Float))
+                {
+                    int fallDmg = Math.Max(12, (int)Math.Round(target.MaxHp * 0.10f * drop));
+                    target.CurrentHp = Math.Max(0, target.CurrentHp - fallDmg);
+                    extraDmg += fallDmg;
+                    CombatEventsLog.Add($"⬇ QUEDA POR CRÍTICO! {target.DisplayNameWithStars} caiu {drop} degraus (-{fallDmg} HP)!");
+                }
+            }
+
+            if (tilesMoved > 0)
+            {
+                string tag = isMonk ? "🥋 CRÍTICO DE MONK" : "💥 CRÍTICO";
+                CombatEventsLog.Add($"{tag}: {attacker.DisplayNameWithStars} arremessou {target.DisplayNameWithStars} {tilesMoved} tile(s) ({knockbackMeters:0.1}m) para trás!");
+            }
+            return extraDmg;
         }
 
         private void GrantCombatJpOnly(CombatUnitState attacker, int jpAmount)
@@ -737,6 +1072,9 @@ namespace PlanetDiscover.Core.Combat
 
         private static void ApplyStatus(CombatUnitState target, StatusEffectType type, float duration)
         {
+            if (target.HasDebuffImmunity && PotionBuffSystem.IsDebuff(type))
+                return;
+
             var existing = target.Statuses.Find(s => s.Type == type);
             if (existing != null)
             {

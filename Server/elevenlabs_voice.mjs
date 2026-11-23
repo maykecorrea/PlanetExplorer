@@ -56,7 +56,7 @@ export const CHARACTER_VOICE_PROFILES = {
   },
   enemy_boss: {
     characterId: 'enemy_boss',
-    name: 'Arconte Sombrio',
+    name: 'Arquiteto Sombrio',
     voiceId: 'SOYHLrjzK2X1ezoPC6cr', // Harry - Fierce Warrior
     stability: 0.40,
     similarityBoost: 0.82,

@@ -1,0 +1,2007 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation
+{
+    public enum ElementalMagicSchool
+    {
+        Fire = 0,
+        Ice = 1,
+        Poison = 2,
+        Aether = 3,
+        Lightning = 4
+    }
+
+    /// <summary>
+    /// Coreógrafo de Art Effects 3D AAA Exclusivos (93 padrões 100% únicos + 6 Eventos Cinemáticos da Arena 360°).
+    /// Pipeline Profissional WebGL2-Safe:
+    /// - 10 Meshes Modulares Blender 3.3.21 + 4 Master Shaders HLSL URP + 14 Texturas Flow 512x512 + ACES Bloom HDR
+    /// - Object Pooling via VfxObjectPoolAndLibrary (zero GC em Hordas Brutais 3.0x)
+    /// - Game Feel AAA: Hit-Stop + Micro Camera Shake integrados ao HD2DCameraRig!
+    /// </summary>
+    public static class AetherMagicArtEffect3DController
+    {
+        private static Shader _unlitShader;
+        private static Texture2D _softGlowTex;
+
+        public static void PlaySkillEffect(string skillId, Vector3 casterPos, Vector3 targetPos, MonoBehaviour coroutineHost = null)
+        {
+            var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
+            if (spec == null) return;
+            PlaySkillEffect(spec, casterPos, targetPos, coroutineHost);
+        }
+
+        public static void PlaySkillEffect(SkillChoreographySpec spec, Vector3 casterPos, Vector3 targetPos, MonoBehaviour coroutineHost = null)
+        {
+            if (spec == null) return;
+            if (coroutineHost != null && coroutineHost.isActiveAndEnabled && spec.ImpactDelay > 0.02f)
+            {
+                coroutineHost.StartCoroutine(DelayedSpawn(spec, casterPos, targetPos, spec.ImpactDelay));
+            }
+            else
+            {
+                SpawnNow(spec, casterPos, targetPos);
+            }
+        }
+
+        private static IEnumerator DelayedSpawn(SkillChoreographySpec spec, Vector3 casterPos, Vector3 targetPos, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            SpawnNow(spec, casterPos, targetPos);
+        }
+
+        public static GameObject SpawnNow(SkillChoreographySpec spec, Vector3 casterPos, Vector3 targetPos)
+        {
+            if (spec == null) return null;
+
+            var root = new GameObject($"ArtEffect_{spec.VfxPattern}");
+            root.transform.position = targetPos;
+            var runner = root.AddComponent<MagicArtEffectRunner>();
+            runner.BuildAndPlay(spec, casterPos, targetPos);
+            return root;
+        }
+
+        // ==================== 6 EFEITOS CINEMÁTICOS AAA DEDICADOS (ARENA 360° + COMBATE) ====================
+
+        /// <summary>
+        /// 1. Crítico + Arremesso (1.5m padrão | 3.5m+ Cibermonge/Monk com Chi dourado, cratera e shockwave massivo!).
+        /// </summary>
+        public static GameObject PlayCriticalKnockbackEffect(Vector3 targetPos, Vector3 pushDir, bool isMonk)
+        {
+            var root = new GameObject(isMonk ? "AAA_VFX_MonkCritKnockback" : "AAA_VFX_CritKnockback");
+            root.transform.position = targetPos;
+            var runner = root.AddComponent<MagicArtEffectRunner>();
+            runner.BuildCriticalKnockback(targetPos, pushDir, isMonk);
+            HD2DCameraRig.TriggerGlobalHitStop(isMonk ? 0.052f : 0.036f);
+            HD2DCameraRig.TriggerGlobalMicroShake(isMonk ? 0.48f : 0.28f, isMonk ? 0.26f : 0.16f);
+            return root;
+        }
+
+        /// <summary>
+        /// 2. Dano na Cabeça (Headshot 🎯): flash cirúrgico branco-dourado + anel de concussão (-100 TP)!
+        /// </summary>
+        public static GameObject PlayHeadshotEffect(Vector3 headWorldPos)
+        {
+            var root = new GameObject("AAA_VFX_Headshot");
+            root.transform.position = headWorldPos;
+            var runner = root.AddComponent<MagicArtEffectRunner>();
+            runner.BuildHeadshot(headWorldPos);
+            HD2DCameraRig.TriggerGlobalHitStop(0.038f);
+            HD2DCameraRig.TriggerGlobalMicroShake(0.30f, 0.18f);
+            return root;
+        }
+
+        /// <summary>
+        /// 3. Queda de Platô (>= 1.5m) ou Impacto na Barreira (Wall Slam): Cratera rachada + estilhaços + shockwave!
+        /// </summary>
+        public static GameObject PlayCliffFallOrWallSlamEffect(Vector3 impactPos, bool isCliffFall)
+        {
+            var root = new GameObject(isCliffFall ? "AAA_VFX_CliffFallImpact" : "AAA_VFX_WallSlamImpact");
+            root.transform.position = impactPos;
+            var runner = root.AddComponent<MagicArtEffectRunner>();
+            runner.BuildCliffFallOrWallSlam(impactPos, isCliffFall);
+            HD2DCameraRig.TriggerGlobalHitStop(0.042f);
+            HD2DCameraRig.TriggerGlobalMicroShake(isCliffFall ? 0.44f : 0.34f, 0.24f);
+            return root;
+        }
+
+        /// <summary>
+        /// 4. Explosão de Skillchain (Lv. 1–4 Light/Darkness/Radiance/Umbra): Círculo de ANU + Dupla Hélice + Cúpula Fresnel!
+        /// </summary>
+        public static GameObject PlaySkillchainExplosionEffect(Vector3 targetPos, int skillchainLevel, ElementType element)
+        {
+            var root = new GameObject($"AAA_VFX_Skillchain_Lv{skillchainLevel}");
+            root.transform.position = targetPos;
+            var runner = root.AddComponent<MagicArtEffectRunner>();
+            runner.BuildSkillchainExplosion(targetPos, Mathf.Clamp(skillchainLevel, 1, 4), element);
+            HD2DCameraRig.TriggerGlobalHitStop(0.035f + skillchainLevel * 0.008f);
+            HD2DCameraRig.TriggerGlobalMicroShake(0.24f + skillchainLevel * 0.09f, 0.22f + skillchainLevel * 0.04f);
+            return root;
+        }
+
+        /// <summary>
+        /// 5. Magic Burst (Elemental + Sinergia Especial Água+Raio +30% com raios pesados ramificados!).
+        /// </summary>
+        public static GameObject PlayMagicBurstEffect(Vector3 targetPos, ElementType element, bool isWaterLightningSynergy)
+        {
+            var root = new GameObject($"AAA_VFX_MagicBurst_{element}");
+            root.transform.position = targetPos;
+            var runner = root.AddComponent<MagicArtEffectRunner>();
+            runner.BuildMagicBurst(targetPos, element, isWaterLightningSynergy);
+            HD2DCameraRig.TriggerGlobalMicroShake(isWaterLightningSynergy ? 0.42f : 0.28f, 0.22f);
+            return root;
+        }
+
+        /// <summary>
+        /// 6. Oráculo Quântico (Relógio Quântico gigante + Anéis Astrolábicos 3D — Slow->Stop ou Rebobinagem Rollback Quântico!).
+        /// </summary>
+        public static GameObject PlayQuantumOracleEffect(Vector3 pos, bool isRollback)
+        {
+            var root = new GameObject(isRollback ? "AAA_VFX_QuantumRollback" : "AAA_VFX_QuantumStop");
+            root.transform.position = pos;
+            var runner = root.AddComponent<MagicArtEffectRunner>();
+            runner.BuildQuantumOracle(pos, isRollback);
+            HD2DCameraRig.TriggerGlobalMicroShake(0.22f, 0.20f);
+            return root;
+        }
+
+        /// <summary>
+        /// F15 — Efeitos Visuais Reais de Magia Elemental 3D (Fogo, Gelo, Veneno, Éter e Raio):
+        /// Combina Meshes 3D Blender em Pool + Shaders HLSL HDR + Texturas Flow + Partículas + Camera Shake.
+        /// </summary>
+        public static GameObject PlayElementalRealMagicEffect(ElementalMagicSchool school, Vector3 casterPos, Vector3 targetPos)
+        {
+            var root = new GameObject($"AAA_RealMagic_{school}");
+            root.transform.position = targetPos;
+            var runner = root.AddComponent<MagicArtEffectRunner>();
+            runner.BuildElementalRealMagic(school, casterPos, targetPos);
+            HD2DCameraRig.TriggerGlobalMicroShake(school == ElementalMagicSchool.Fire || school == ElementalMagicSchool.Lightning ? 0.32f : 0.20f, 0.20f);
+            return root;
+        }
+
+        public static ElementalMagicSchool ResolveMagicSchool(ElementType element, string skillId = null)
+        {
+            if (!string.IsNullOrEmpty(skillId))
+            {
+                string low = skillId.ToLowerInvariant();
+                if (low.Contains("poison") || low.Contains("bio") || low.Contains("toxin") || low.Contains("acid") || low.Contains("venom"))
+                    return ElementalMagicSchool.Poison;
+                if (low.Contains("ice") || low.Contains("frost") || low.Contains("blizz") || low.Contains("cryo"))
+                    return ElementalMagicSchool.Ice;
+                if (low.Contains("fire") || low.Contains("flame") || low.Contains("pyro") || low.Contains("burn") || low.Contains("inferno"))
+                    return ElementalMagicSchool.Fire;
+                if (low.Contains("thunder") || low.Contains("bolt") || low.Contains("shock") || low.Contains("volt") || low.Contains("lightning"))
+                    return ElementalMagicSchool.Lightning;
+            }
+
+            switch (element)
+            {
+                case ElementType.Fire: return ElementalMagicSchool.Fire;
+                case ElementType.Ice: return ElementalMagicSchool.Ice;
+                case ElementType.Earth:
+                case ElementType.Water: return ElementalMagicSchool.Poison;
+                case ElementType.Lightning: return ElementalMagicSchool.Lightning;
+                default: return ElementalMagicSchool.Aether;
+            }
+        }
+
+        internal static Shader GetUnlitShader()
+        {
+            if (_unlitShader == null)
+            {
+                _unlitShader = Shader.Find("Sprites/Default")
+                    ?? Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                    ?? Shader.Find("Universal Render Pipeline/Unlit")
+                    ?? Shader.Find("Unlit/Color");
+            }
+            return _unlitShader;
+        }
+
+        internal static Texture2D GetSoftGlowTexture()
+        {
+            if (_softGlowTex != null) return _softGlowTex;
+            const int sz = 32;
+            _softGlowTex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    float nx = (x / (float)(sz - 1)) * 2f - 1f;
+                    float ny = (y / (float)(sz - 1)) * 2f - 1f;
+                    float a = Mathf.Clamp01(1f - Mathf.Sqrt(nx * nx + ny * ny));
+                    a = a * a;
+                    _softGlowTex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            _softGlowTex.Apply();
+            return _softGlowTex;
+        }
+
+        internal static void SafeDestroy(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) UnityEngine.Object.Destroy(obj);
+            else UnityEngine.Object.DestroyImmediate(obj);
+        }
+    }
+
+    public sealed class MagicArtEffectRunner : MonoBehaviour
+    {
+        private struct RingAnim
+        {
+            public LineRenderer Lr;
+            public Material Mat;
+            public Color BaseColor;
+            public Vector3 Center;
+            public Quaternion Rot;
+            public int Segments;
+            public float StartRadius;
+            public float EndRadius;
+            public float StartY;
+            public float EndY;
+            public float Width;
+            public float SpinDegPerSec;
+            public float Delay;
+            public float Duration;
+        }
+
+        private struct BeamAnim
+        {
+            public LineRenderer Lr;
+            public Material Mat;
+            public Color BaseColor;
+            public Vector3 PointA;
+            public Vector3 PointB;
+            public int Segments;
+            public float ArcHeight;
+            public float Jitter;
+            public float StartWidth;
+            public float EndWidth;
+            public bool AnimateTravel;
+            public float Delay;
+            public float Duration;
+        }
+
+        private struct SlashAnim
+        {
+            public LineRenderer Lr;
+            public Material Mat;
+            public Color BaseColor;
+            public Vector3 Center;
+            public Quaternion Rot;
+            public float Radius;
+            public float StartDeg;
+            public float SweepDeg;
+            public float Width;
+            public float Delay;
+            public float Duration;
+        }
+
+        private struct HelixAnim
+        {
+            public LineRenderer Lr;
+            public Material Mat;
+            public Color BaseColor;
+            public Vector3 Center;
+            public float RadiusBottom;
+            public float RadiusTop;
+            public float Height;
+            public float Turns;
+            public float PhaseOffset;
+            public float SpinSpeed;
+            public float Width;
+            public bool Descend;
+            public float Delay;
+            public float Duration;
+        }
+
+        private struct PropAnim
+        {
+            public Transform Tr;
+            public Renderer Rend;
+            public Material Mat;
+            public Color BaseColor;
+            public Vector3 StartPos;
+            public Vector3 EndPos;
+            public float ArcHeight;
+            public Vector3 StartScale;
+            public Vector3 MidScale;
+            public Vector3 EndScale;
+            public Vector3 SpinDeg;
+            public float Delay;
+            public float Duration;
+        }
+
+        private struct PooledMeshAnim
+        {
+            public VfxObjectPoolAndLibrary.PooledVfxNode Node;
+            public VfxShaderKind ShaderKind;
+            public Texture2D MainTex;
+            public Texture2D NoiseTex;
+            public Color Color;
+            public Color CoreColor;
+            public float EmissionPower;
+            public float SpinSpeedShader;
+            public Vector3 StartPos;
+            public Vector3 EndPos;
+            public float ArcHeight;
+            public Quaternion BaseRot;
+            public Vector3 SpinDeg;
+            public Vector3 StartScale;
+            public Vector3 MidScale;
+            public Vector3 EndScale;
+            public bool AnimateDissolve;
+            public float Delay;
+            public float Duration;
+        }
+
+        private readonly List<RingAnim> _rings = new List<RingAnim>(8);
+        private readonly List<BeamAnim> _beams = new List<BeamAnim>(8);
+        private readonly List<SlashAnim> _slashes = new List<SlashAnim>(8);
+        private readonly List<HelixAnim> _helices = new List<HelixAnim>(4);
+        private readonly List<PropAnim> _props = new List<PropAnim>(12);
+        private readonly List<PooledMeshAnim> _pooledMeshes = new List<PooledMeshAnim>(16);
+        private readonly List<Material> _ownedMaterials = new List<Material>(24);
+
+        private float _elapsed;
+        private float _totalDuration = 1.4f;
+        private Vector3 _caster;
+        private Vector3 _target;
+        private Vector3 _dirFlat;
+        private Vector3 _rightFlat;
+        private float _scale = 1f;
+        private bool _isQuantumSpec;
+
+        private static readonly int PropMainTex = Shader.PropertyToID("_MainTex");
+        private static readonly int PropNoiseTex = Shader.PropertyToID("_NoiseTex");
+        private static readonly int PropColor = Shader.PropertyToID("_Color");
+        private static readonly int PropCoreColor = Shader.PropertyToID("_CoreColor");
+        private static readonly int PropRimColor = Shader.PropertyToID("_RimColor");
+        private static readonly int PropAccentColor = Shader.PropertyToID("_AccentColor");
+        private static readonly int PropEmissionPower = Shader.PropertyToID("_EmissionPower");
+        private static readonly int PropDissolve = Shader.PropertyToID("_Dissolve");
+        private static readonly int PropAlpha = Shader.PropertyToID("_Alpha");
+        private static readonly int PropSpinSpeed = Shader.PropertyToID("_SpinSpeed");
+
+        public void BuildAndPlay(SkillChoreographySpec spec, Vector3 casterPos, Vector3 targetPos)
+        {
+            _caster = casterPos + Vector3.up * 0.95f;
+            _target = targetPos + Vector3.up * 0.95f;
+            Vector3 diff = targetPos - casterPos;
+            diff.y = 0f;
+            _dirFlat = diff.sqrMagnitude > 0.001f ? diff.normalized : Vector3.forward;
+            _rightFlat = Vector3.Cross(Vector3.up, _dirFlat).normalized;
+            _scale = Mathf.Clamp(spec.Scale, 0.55f, 2.2f);
+            string patName = spec.VfxPattern.ToString();
+            _isQuantumSpec = patName.IndexOf("Chrono", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                             patName.IndexOf("Quantum", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                             patName.IndexOf("Time", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                             patName.IndexOf("Stasis", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                             patName.IndexOf("Rollback", StringComparison.OrdinalIgnoreCase) >= 0;
+
+            if (_scale >= 1.35f)
+                HD2DCameraRig.TriggerGlobalMicroShake(0.18f * _scale, 0.16f);
+
+            Color c1 = spec.PrimaryColor;
+            Color c2 = spec.SecondaryColor;
+            Vector3 tGround = targetPos + Vector3.up * 0.06f;
+            Vector3 cGround = casterPos + Vector3.up * 0.06f;
+            Quaternion lookRot = Quaternion.LookRotation(_dirFlat, Vector3.up);
+
+            switch (spec.VfxPattern)
+            {
+                // ==================== FÍSICAS & CINÉTICAS ====================
+                case MagicArtEffectPattern.BasicAetherSlash:
+                    AddSlash(_target, lookRot * Quaternion.Euler(28f, 0f, -35f), 1.05f * _scale, -70f, 150f, 0.14f, c1, 0f, 0.36f);
+                    AddSlash(_target, lookRot * Quaternion.Euler(28f, 0f, -35f), 0.96f * _scale, -60f, 140f, 0.06f, c2, 0.03f, 0.34f);
+                    AddBurst(_target, c2, 14, 0.14f, 3.2f, 0.4f);
+                    break;
+
+                case MagicArtEffectPattern.KineticDustRush:
+                    AddBeam(_caster, _target, 8, 0.05f, 0.04f, 0.24f, 0.04f, true, c1, 0f, 0.32f);
+                    AddRing(tGround, Quaternion.identity, 20, 0.2f, 1.45f * _scale, 0f, 0.12f, 0.12f, 90f, c2, 0.12f, 0.45f);
+                    AddBurst(_target, c1, 22, 0.20f, 4.2f, 0.55f);
+                    break;
+
+                case MagicArtEffectPattern.ScrapArcProjectile:
+                    AddProp(PrimitiveType.Cube, _caster, _target, 1.35f, Vector3.one * 0.24f, Vector3.one * 0.30f, Vector3.one * 0.05f, new Vector3(540f, 720f, 360f), c1, 0f, 0.42f);
+                    AddBeam(_caster, _target, 16, 1.35f, 0f, 0.07f, 0.02f, true, c2, 0f, 0.42f);
+                    AddRing(_target, Quaternion.Euler(90f, 0f, 0f), 12, 0.1f, 0.95f * _scale, 0f, 0f, 0.08f, 200f, c2, 0.38f, 0.35f);
+                    AddBurst(_target, c2, 18, 0.12f, 3.8f, 0.45f);
+                    break;
+
+                case MagicArtEffectPattern.SteamOverdriveAura:
+                    AddHelix(cGround, 0.65f, 0.95f, 2.2f, 2.5f, 0f, 240f, 0.10f, false, c1, 0f, 0.95f);
+                    AddHelix(cGround, 0.45f, 0.75f, 2.0f, 2.0f, Mathf.PI, -220f, 0.07f, false, c2, 0.08f, 0.88f);
+                    AddRing(cGround, Quaternion.identity, 24, 0.3f, 1.25f * _scale, 0f, 1.9f, 0.09f, 180f, c2, 0.05f, 0.85f);
+                    AddBurst(_caster, c1, 26, 0.22f, 2.4f, 0.85f);
+                    break;
+
+                case MagicArtEffectPattern.MedicMistBurst:
+                    AddHelix(tGround, 0.9f, 0.35f, 1.85f, 3.0f, 0f, 190f, 0.11f, false, c2, 0f, 0.95f);
+                    AddRing(tGround, Quaternion.identity, 28, 0.2f, 1.15f, 0.1f, 0.9f, 0.08f, -120f, c1, 0.1f, 0.8f);
+                    AddBurst(_target, c2, 24, 0.28f, 1.8f, 0.9f);
+                    break;
+
+                case MagicArtEffectPattern.ArmorShatterCleave:
+                    AddSlash(_target, lookRot * Quaternion.Euler(85f, 0f, 0f), 1.45f * _scale, -110f, 210f, 0.22f, c1, 0f, 0.42f);
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float ang = i * 60f * Mathf.Deg2Rad;
+                        Vector3 shardEnd = _target + new Vector3(Mathf.Cos(ang), 0.35f + (i % 2) * 0.4f, Mathf.Sin(ang)) * (1.25f * _scale);
+                        AddProp(PrimitiveType.Cube, _target, shardEnd, 0.3f, Vector3.one * 0.16f, new Vector3(0.24f, 0.08f, 0.18f), Vector3.zero, new Vector3(420f, 600f, 310f), i % 2 == 0 ? c1 : c2, 0.12f, 0.65f);
+                    }
+                    AddRing(tGround, Quaternion.identity, 6, 0.25f, 1.65f * _scale, 0f, 0f, 0.12f, 120f, c2, 0.12f, 0.55f);
+                    break;
+
+                case MagicArtEffectPattern.IronSealDrain:
+                    AddRing(tGround, Quaternion.identity, 8, 1.2f * _scale, 0.9f * _scale, 0.1f, 0.1f, 0.12f, -140f, c1, 0f, 0.8f);
+                    AddRing(tGround, Quaternion.identity, 4, 1.0f * _scale, 0.3f, 0.15f, 0.15f, 0.09f, 260f, c2, 0.15f, 0.65f);
+                    AddBeam(_target, _caster, 14, 0.55f, 0.06f, 0.14f, 0.06f, true, c2, 0.22f, 0.72f);
+                    AddBeam(_target + Vector3.up * 0.3f, _caster, 14, -0.2f, 0.08f, 0.08f, 0.03f, true, c1, 0.28f, 0.65f);
+                    break;
+
+                case MagicArtEffectPattern.SolarChargeOpticalBeam:
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Vector3 p = Vector3.Lerp(_caster, _target, 0.15f + i * 0.15f);
+                        AddRing(p, lookRot * Quaternion.Euler(90f, 0f, 0f), 20, 0.85f - i * 0.12f, 0.12f, 0f, 0f, 0.07f, 240f, c2, i * 0.05f, 0.42f);
+                    }
+                    AddBeam(_caster, _target + _dirFlat * 1.4f, 6, 0f, 0f, 0.34f * _scale, 0.04f, false, c1, 0.18f, 0.55f);
+                    AddBeam(_caster, _target + _dirFlat * 1.4f, 6, 0f, 0.03f, 0.16f * _scale, 0.02f, false, c2, 0.18f, 0.58f);
+                    AddBurst(_target, c2, 28, 0.16f, 4.8f, 0.6f);
+                    break;
+
+                case MagicArtEffectPattern.WhirlwindChiRing:
+                    AddRing(cGround, Quaternion.identity, 32, 0.4f, 2.3f * _scale, 0.55f, 0.85f, 0.18f, 540f, c1, 0f, 0.62f);
+                    AddRing(cGround, Quaternion.Euler(14f, 0f, 0f), 32, 0.5f, 2.1f * _scale, 0.9f, 1.15f, 0.11f, -480f, c2, 0.06f, 0.58f);
+                    AddSlash(_caster, Quaternion.identity, 1.9f * _scale, 0f, 355f, 0.22f, c1, 0.02f, 0.52f);
+                    AddBurst(_caster, c2, 26, 0.18f, 5.2f, 0.55f);
+                    break;
+
+                case MagicArtEffectPattern.HydraulicFlurryStrikes:
+                    for (int i = 0; i < 5; i++)
+                    {
+                        Vector3 off = new Vector3(Mathf.Sin(i * 1.9f) * 0.45f, Mathf.Cos(i * 2.3f) * 0.35f, Mathf.Cos(i * 1.3f) * 0.35f);
+                        AddRing(_target + off, lookRot * Quaternion.Euler(90f, 0f, 0f), 14, 0.06f, 0.72f * _scale, 0f, 0f, 0.10f, 320f, i % 2 == 0 ? c1 : c2, i * 0.08f, 0.28f);
+                        AddProp(PrimitiveType.Sphere, _target + off, _target + off + _dirFlat * 0.25f, 0f, Vector3.one * 0.12f, Vector3.one * 0.34f, Vector3.zero, Vector3.zero, c1, i * 0.08f, 0.24f);
+                    }
+                    AddBurst(_target, c1, 24, 0.15f, 4.5f, 0.5f);
+                    break;
+
+                case MagicArtEffectPattern.CompressedAuraSphere:
+                    AddProp(PrimitiveType.Sphere, _caster, _target, 0.15f, Vector3.one * 0.25f, Vector3.one * (0.62f * _scale), Vector3.one * (1.35f * _scale), new Vector3(180f, 360f, 180f), c1, 0f, 0.62f);
+                    AddRing(_target, Quaternion.Euler(90f, 0f, 0f), 24, 0.15f, 1.55f * _scale, 0f, 0f, 0.12f, 300f, c2, 0.34f, 0.42f);
+                    AddBurst(_target, c2, 22, 0.16f, 4.0f, 0.5f);
+                    break;
+
+                case MagicArtEffectPattern.TectonicLineShockwave:
+                    AddBeam(cGround + Vector3.up * 0.08f, tGround + _dirFlat * (1.2f * _scale) + Vector3.up * 0.08f, 14, 0f, 0.14f, 0.26f, 0.06f, true, c1, 0f, 0.68f);
+                    for (int i = 0; i < 6; i++)
+                    {
+                        Vector3 p = Vector3.Lerp(cGround, tGround + _dirFlat * 0.9f, (i + 1) / 6f);
+                        AddProp(PrimitiveType.Cube, p - Vector3.up * 0.35f, p + Vector3.up * (0.45f * _scale), 0.18f, new Vector3(0.24f, 0.55f, 0.24f), new Vector3(0.32f, 0.95f, 0.32f), new Vector3(0.18f, 0.10f, 0.18f), new Vector3(12f * i, 35f * i, 18f), i % 2 == 0 ? c1 : c2, i * 0.07f, 0.62f);
+                    }
+                    break;
+
+                case MagicArtEffectPattern.CollapseDoomPalm:
+                    AddProp(PrimitiveType.Sphere, _caster, _target + _dirFlat * 0.8f, 0f, Vector3.one * 0.3f, Vector3.one * (0.95f * _scale), Vector3.one * 0.1f, new Vector3(0f, 240f, 0f), c2, 0f, 0.65f);
+                    AddRing(_target, lookRot * Quaternion.Euler(90f, 0f, 0f), 28, 0.1f, 1.85f * _scale, 0f, 0f, 0.18f, -260f, c1, 0.22f, 0.58f);
+                    AddRing(_target + _dirFlat * 0.55f, lookRot * Quaternion.Euler(90f, 0f, 0f), 28, 0.1f, 1.25f * _scale, 0f, 0f, 0.10f, 340f, c1, 0.30f, 0.50f);
+                    break;
+
+                case MagicArtEffectPattern.PureWhiteDetoxWave:
+                    AddRing(cGround, Quaternion.identity, 36, 0.2f, 2.4f * _scale, 0.2f, 1.4f, 0.16f, 90f, c1, 0f, 0.78f);
+                    AddRing(cGround, Quaternion.identity, 36, 0.2f, 2.0f * _scale, 0.05f, 0.55f, 0.10f, -90f, c2, 0.14f, 0.72f);
+                    AddBurst(_caster, c1, 24, 0.20f, 3.2f, 0.75f);
+                    break;
+
+                case MagicArtEffectPattern.ChakraLotusRise:
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float a = i * 45f * Mathf.Deg2Rad;
+                        Vector3 p0 = cGround + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 0.25f;
+                        Vector3 p1 = cGround + new Vector3(Mathf.Cos(a), 1.35f, Mathf.Sin(a)) * (0.95f * _scale);
+                        AddProp(PrimitiveType.Cube, p0, p1, 0.25f, new Vector3(0.18f, 0.06f, 0.36f), new Vector3(0.28f, 0.08f, 0.56f), Vector3.zero, new Vector3(30f, i * 45f, 20f), i % 2 == 0 ? c1 : c2, i * 0.03f, 0.85f);
+                    }
+                    AddRing(cGround, Quaternion.identity, 24, 0.15f, 1.55f * _scale, 0.1f, 1.6f, 0.10f, 140f, c1, 0.05f, 0.90f);
+                    break;
+
+                case MagicArtEffectPattern.VitalSparkDefib:
+                    for (int i = 0; i < 3; i++)
+                        AddBeam(_target + Vector3.up * 1.4f + _rightFlat * ((i - 1) * 0.4f), tGround, 10, 0f, 0.18f, 0.11f, 0.03f, false, i == 1 ? c2 : c1, i * 0.12f, 0.45f);
+                    AddRing(tGround, Quaternion.identity, 24, 0.2f, 1.5f * _scale, 0.1f, 1.5f, 0.12f, 220f, c1, 0.18f, 0.65f);
+                    AddBurst(_target, c1, 28, 0.16f, 3.6f, 0.65f);
+                    break;
+
+                case MagicArtEffectPattern.ChiVitalityRevive:
+                    for (int i = 0; i < 3; i++)
+                        AddRing(tGround, Quaternion.identity, 32, 0.35f, (1.45f + i * 0.35f) * _scale, i * 0.2f, 2.0f + i * 0.2f, 0.11f, (i % 2 == 0 ? 1 : -1) * 200f, i == 1 ? c2 : c1, i * 0.14f, 0.85f);
+                    AddHelix(tGround, 0.7f, 0.35f, 2.4f, 3.5f, 0f, 260f, 0.09f, false, c2, 0.06f, 0.95f);
+                    break;
+
+                case MagicArtEffectPattern.MagneticGrappleSiphon:
+                    AddBeam(_caster, _target, 10, 0.08f, 0.02f, 0.08f, 0.08f, true, c1, 0f, 0.35f);
+                    AddBeam(_target, _caster, 12, 0.25f, 0.09f, 0.12f, 0.04f, true, c2, 0.30f, 0.55f);
+                    AddBurst(_target, c2, 20, 0.12f, 4.2f, 0.45f);
+                    break;
+
+                case MagicArtEffectPattern.RoseStardustCharm:
+                    AddHelix(tGround, 1.05f * _scale, 0.45f * _scale, 2.1f, 3.5f, 0f, 180f, 0.10f, false, c1, 0f, 1.05f);
+                    AddHelix(tGround, 0.85f * _scale, 0.25f * _scale, 2.2f, 3.0f, Mathf.PI, -160f, 0.07f, false, c2, 0.1f, 1.0f);
+                    AddBurst(_target, c1, 32, 0.18f, 2.2f, 1.0f);
+                    break;
+
+                // ==================== BIO-ALQUIMIA & LUZ ====================
+                case MagicArtEffectPattern.EmeraldCapsuleSplash:
+                    AddProp(PrimitiveType.Capsule, _caster, _target, 1.6f, Vector3.one * 0.18f, Vector3.one * 0.24f, Vector3.zero, new Vector3(480f, 240f, 360f), c1, 0f, 0.45f);
+                    AddRing(tGround, Quaternion.identity, 24, 0.15f, 1.45f * _scale, 0.05f, 0.25f, 0.12f, 140f, c1, 0.42f, 0.55f);
+                    AddBurst(_target, c2, 30, 0.20f, 3.6f, 0.7f);
+                    break;
+
+                case MagicArtEffectPattern.AetherAmpouleMist:
+                    AddProp(PrimitiveType.Cylinder, _caster, _target + Vector3.up * 0.6f, 1.2f, new Vector3(0.12f, 0.22f, 0.12f), new Vector3(0.16f, 0.26f, 0.16f), Vector3.zero, new Vector3(360f, 480f, 0f), c1, 0f, 0.42f);
+                    AddHelix(tGround, 0.9f, 0.55f, 2.3f, 2.5f, 0f, 220f, 0.12f, false, c1, 0.36f, 0.85f);
+                    AddHelix(tGround, 0.5f, 0.85f, 2.1f, 2.5f, Mathf.PI, -220f, 0.08f, false, c2, 0.40f, 0.82f);
+                    break;
+
+                case MagicArtEffectPattern.PanaceaCleanseHalo:
+                    AddRing(tGround, Quaternion.identity, 36, 1.35f * _scale, 0.25f, 2.2f, 0.1f, 0.14f, 280f, c2, 0f, 0.85f);
+                    AddRing(tGround, Quaternion.identity, 36, 0.25f, 1.5f * _scale, 0.1f, 2.1f, 0.10f, -240f, c1, 0.12f, 0.82f);
+                    AddBurst(_target, c1, 24, 0.18f, 2.6f, 0.8f);
+                    break;
+
+                case MagicArtEffectPattern.LuminarPrismEsuna:
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float a = i * 60f * Mathf.Deg2Rad;
+                        Vector3 top = tGround + new Vector3(Mathf.Cos(a) * 0.9f, 2.7f, Mathf.Sin(a) * 0.9f);
+                        Vector3 bot = tGround + new Vector3(Mathf.Cos(a) * 0.55f, 0.2f, Mathf.Sin(a) * 0.55f);
+                        AddProp(PrimitiveType.Cube, top, bot, 0f, new Vector3(0.12f, 0.48f, 0.12f), new Vector3(0.18f, 0.55f, 0.18f), Vector3.zero, new Vector3(0f, 360f, 45f), i % 2 == 0 ? c1 : c2, i * 0.05f, 0.72f);
+                    }
+                    AddRing(tGround, Quaternion.identity, 28, 0.2f, 1.6f * _scale, 0.08f, 0.08f, 0.12f, 120f, c1, 0.25f, 0.65f);
+                    break;
+
+                case MagicArtEffectPattern.SparkCoreReanimate:
+                    AddProp(PrimitiveType.Sphere, _target + Vector3.up * 0.2f, _target + Vector3.up * 0.2f, 0f, Vector3.one * 0.1f, Vector3.one * 0.75f, Vector3.zero, new Vector3(0f, 300f, 0f), c2, 0f, 0.85f);
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float a = i * 90f * Mathf.Deg2Rad;
+                        AddBeam(tGround + new Vector3(Mathf.Cos(a) * 1.4f, 0.1f, Mathf.Sin(a) * 1.4f), _target, 8, 0.35f, 0.14f, 0.09f, 0.03f, true, c1, i * 0.06f, 0.65f);
+                    }
+                    break;
+
+                case MagicArtEffectPattern.SolarEclipseCureColumn:
+                    AddProp(PrimitiveType.Cylinder, tGround + Vector3.up * 1.4f, tGround + Vector3.up * 1.6f, 0f, new Vector3(0.25f, 1.8f, 0.25f), new Vector3(0.85f * _scale, 2.2f, 0.85f * _scale), new Vector3(0.05f, 2.5f, 0.05f), new Vector3(0f, 120f, 0f), c1, 0f, 0.95f);
+                    AddRing(tGround, Quaternion.identity, 32, 0.3f, 1.8f * _scale, 0.1f, 0.2f, 0.12f, 90f, c2, 0.1f, 0.85f);
+                    AddBeam(tGround - _rightFlat * 1.4f, tGround + _rightFlat * 1.4f, 4, 0f, 0f, 0.14f, 0.04f, false, c1, 0.12f, 0.75f);
+                    AddBeam(tGround - _dirFlat * 1.4f, tGround + _dirFlat * 1.4f, 4, 0f, 0f, 0.14f, 0.04f, false, c1, 0.12f, 0.75f);
+                    break;
+
+                case MagicArtEffectPattern.AuroraWingsResurrect:
+                    AddProp(PrimitiveType.Cylinder, tGround + Vector3.up * 2.2f, tGround + Vector3.up * 2.4f, 0f, new Vector3(0.2f, 2.6f, 0.2f), new Vector3(0.95f * _scale, 2.8f, 0.95f * _scale), new Vector3(0.05f, 3.0f, 0.05f), new Vector3(0f, 160f, 0f), c1, 0f, 1.15f);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        for (int f = 0; f < 3; f++)
+                        {
+                            Vector3 pStart = _target + _rightFlat * (side * 0.25f) + Vector3.up * (0.2f + f * 0.2f);
+                            Vector3 pEnd = _target + _rightFlat * (side * (1.25f + f * 0.35f) * _scale) + Vector3.up * (0.85f + f * 0.38f);
+                            AddBeam(pStart, pEnd, 8, 0.35f, 0.02f, 0.18f, 0.03f, true, c2, 0.12f + f * 0.07f, 0.95f);
+                        }
+                    }
+                    AddBurst(_target, c2, 32, 0.22f, 3.0f, 1.0f);
+                    break;
+
+                case MagicArtEffectPattern.PhoenixEmberReraise:
+                    Vector3 shoulder = _target + _rightFlat * 0.45f + Vector3.up * 0.55f;
+                    AddProp(PrimitiveType.Sphere, shoulder, shoulder + Vector3.up * 0.45f, 0f, Vector3.one * 0.15f, Vector3.one * 0.42f, Vector3.one * 0.12f, new Vector3(0f, 260f, 0f), c1, 0f, 1.05f);
+                    AddHelix(shoulder - Vector3.up * 0.4f, 0.42f, 0.18f, 1.35f, 3.0f, 0f, 320f, 0.09f, false, c2, 0.05f, 1.0f);
+                    AddBurst(shoulder, c2, 26, 0.16f, 2.6f, 0.95f);
+                    break;
+
+                case MagicArtEffectPattern.JadePollenCross:
+                    AddRing(tGround, Quaternion.identity, 28, 0.2f, 1.65f * _scale, 0.1f, 1.6f, 0.10f, 110f, c1, 0f, 0.95f);
+                    AddHelix(tGround, 1.25f * _scale, 0.65f * _scale, 2.0f, 2.0f, 0f, 140f, 0.08f, false, c2, 0.08f, 0.92f);
+                    AddBurst(_target, c1, 34, 0.14f, 2.2f, 1.05f);
+                    break;
+
+                case MagicArtEffectPattern.ConcentricAegisDome:
+                    AddRing(tGround, Quaternion.identity, 36, 0.4f, 1.45f * _scale, 0.35f, 0.35f, 0.12f, 160f, c1, 0f, 1.0f);
+                    AddRing(tGround, Quaternion.Euler(60f, 0f, 0f), 36, 0.4f, 1.30f * _scale, 0.95f, 0.95f, 0.10f, -200f, c2, 0.08f, 0.95f);
+                    AddRing(tGround, Quaternion.Euler(-60f, 45f, 0f), 36, 0.4f, 1.30f * _scale, 0.95f, 0.95f, 0.10f, 200f, c1, 0.14f, 0.92f);
+                    break;
+
+                case MagicArtEffectPattern.SolarOrbsHolyPillar:
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float a = i * 72f * Mathf.Deg2Rad;
+                        Vector3 orbStart = _target + new Vector3(Mathf.Cos(a) * 1.9f * _scale, 1.85f, Mathf.Sin(a) * 1.9f * _scale);
+                        AddProp(PrimitiveType.Sphere, orbStart, _target + Vector3.up * 0.3f, 0.4f, Vector3.one * 0.28f, Vector3.one * 0.42f, Vector3.one * 0.12f, new Vector3(0f, 360f, 0f), c2, i * 0.06f, 0.56f);
+                    }
+                    AddProp(PrimitiveType.Cylinder, tGround + Vector3.up * 2.5f, tGround + Vector3.up * 2.7f, 0f, new Vector3(0.2f, 3.2f, 0.2f), new Vector3(1.55f * _scale, 3.5f, 1.55f * _scale), new Vector3(0.05f, 3.8f, 0.05f), new Vector3(0f, 220f, 0f), c1, 0.48f, 0.82f);
+                    AddRing(tGround, Quaternion.identity, 40, 0.2f, 2.8f * _scale, 0.1f, 0.15f, 0.22f, 180f, c2, 0.50f, 0.75f);
+                    AddBurst(_target, c1, 40, 0.24f, 6.2f, 0.8f);
+                    break;
+
+                // ==================== PLASMA, PSIÔNICA & CRONOMANCIA ====================
+                case MagicArtEffectPattern.MiniStarThermobaric:
+                    AddProp(PrimitiveType.Sphere, _caster + Vector3.up * 0.6f, _target, 0.85f, Vector3.one * 0.35f, Vector3.one * (0.85f * _scale), Vector3.one * (2.2f * _scale), new Vector3(240f, 420f, 180f), c1, 0f, 0.72f);
+                    AddRing(tGround, Quaternion.identity, 36, 0.2f, 2.65f * _scale, 0.15f, 0.25f, 0.22f, 260f, c2, 0.38f, 0.58f);
+                    AddRing(tGround, Quaternion.Euler(22f, 0f, 0f), 32, 0.2f, 2.15f * _scale, 0.6f, 1.2f, 0.14f, -240f, c1, 0.42f, 0.55f);
+                    AddBurst(_target, c1, 38, 0.24f, 6.0f, 0.75f);
+                    break;
+
+                case MagicArtEffectPattern.ForkedIonicLightning:
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float a = i * 90f * Mathf.Deg2Rad;
+                        Vector3 sky = _target + new Vector3(Mathf.Cos(a) * 0.65f, 4.6f, Mathf.Sin(a) * 0.65f);
+                        Vector3 hit = tGround + new Vector3(Mathf.Cos(a) * 0.35f, 0.05f, Mathf.Sin(a) * 0.35f);
+                        AddBeam(sky, hit, 14, 0f, 0.32f, 0.18f * _scale, 0.05f, false, i % 2 == 0 ? c1 : c2, i * 0.08f, 0.42f);
+                    }
+                    AddRing(tGround, Quaternion.identity, 24, 0.2f, 2.0f * _scale, 0.08f, 0.08f, 0.14f, 360f, c1, 0.10f, 0.58f);
+                    AddBurst(_target, c2, 30, 0.14f, 5.5f, 0.55f);
+                    break;
+
+                case MagicArtEffectPattern.CryoGlacierStalagmites:
+                    for (int i = 0; i < 7; i++)
+                    {
+                        float a = i * (360f / 7f) * Mathf.Deg2Rad;
+                        float rad = (i == 0 ? 0f : 0.85f * _scale);
+                        Vector3 p = tGround + new Vector3(Mathf.Cos(a) * rad, 0f, Mathf.Sin(a) * rad);
+                        float h = (i == 0 ? 1.85f : 1.15f + (i % 2) * 0.35f) * _scale;
+                        AddProp(PrimitiveType.Cube, p - Vector3.up * 0.5f, p + Vector3.up * (h * 0.45f), 0f, new Vector3(0.24f, 0.1f, 0.24f), new Vector3(0.32f, h, 0.32f), new Vector3(0.04f, h * 0.8f, 0.04f), new Vector3(8f, i * 50f, 12f), i % 2 == 0 ? c1 : c2, i * 0.04f, 0.88f);
+                    }
+                    AddRing(tGround, Quaternion.identity, 8, 0.2f, 1.95f * _scale, 0.06f, 0.06f, 0.12f, 45f, c2, 0.08f, 0.78f);
+                    break;
+
+                case MagicArtEffectPattern.ToxicVortexMutagen:
+                    AddHelix(tGround, 1.35f * _scale, 0.55f * _scale, 2.2f, 4.0f, 0f, 320f, 0.14f, false, c1, 0f, 1.05f);
+                    AddHelix(tGround, 0.95f * _scale, 1.45f * _scale, 1.8f, 3.0f, Mathf.PI, -260f, 0.10f, false, c2, 0.12f, 0.95f);
+                    AddRing(tGround, Quaternion.identity, 28, 0.3f, 1.85f * _scale, 0.1f, 0.2f, 0.14f, 180f, c2, 0.1f, 0.90f);
+                    AddBurst(_target, c1, 30, 0.26f, 2.6f, 0.95f);
+                    break;
+
+                case MagicArtEffectPattern.CrimsonReaperVortex:
+                    AddProp(PrimitiveType.Sphere, _target, _target, 0f, Vector3.one * 0.2f, Vector3.one * (1.1f * _scale), Vector3.zero, new Vector3(0f, 300f, 0f), c2, 0f, 0.95f);
+                    AddSlash(_target + Vector3.up * 0.25f, lookRot * Quaternion.Euler(22f, 0f, -20f), 1.85f * _scale, -120f, 250f, 0.26f, c1, 0.20f, 0.52f);
+                    AddHelix(tGround, 1.6f * _scale, 0.2f, 2.3f, 3.5f, 0f, -380f, 0.12f, true, c1, 0f, 0.90f);
+                    break;
+
+                case MagicArtEffectPattern.StellarFlareSupernova:
+                    AddProp(PrimitiveType.Sphere, _target + Vector3.up * 0.4f, _target + Vector3.up * 0.4f, 0f, Vector3.one * (2.2f * _scale), Vector3.one * 0.18f, Vector3.one * (3.0f * _scale), new Vector3(180f, 540f, 180f), c1, 0f, 1.05f);
+                    AddRing(_target + Vector3.up * 0.3f, Quaternion.identity, 48, 0.1f, 3.3f * _scale, 0f, 0f, 0.26f, 240f, c2, 0.46f, 0.65f);
+                    AddRing(_target + Vector3.up * 0.3f, Quaternion.Euler(75f, 30f, 0f), 48, 0.1f, 2.9f * _scale, 0f, 0f, 0.20f, -280f, c1, 0.50f, 0.65f);
+                    AddBurst(_target + Vector3.up * 0.4f, c2, 50, 0.26f, 7.5f, 0.9f);
+                    break;
+
+                case MagicArtEffectPattern.PsychicEyeMindWave:
+                    Vector3 eyePos = _target + Vector3.up * 1.35f;
+                    AddProp(PrimitiveType.Sphere, eyePos, eyePos, 0f, new Vector3(0.7f, 0.35f, 0.18f), new Vector3(1.1f * _scale, 0.55f * _scale, 0.22f), Vector3.zero, new Vector3(0f, 60f, 0f), c1, 0f, 0.92f);
+                    for (int i = 0; i < 3; i++)
+                        AddRing(eyePos, Quaternion.Euler(90f, 0f, 0f), 28, 0.2f, (1.25f + i * 0.45f) * _scale, 0f, -0.9f, 0.08f, (i % 2 == 0 ? 1 : -1) * 180f, i % 2 == 0 ? c1 : c2, i * 0.14f, 0.72f);
+                    break;
+
+                case MagicArtEffectPattern.SiphonTendrilStreams:
+                    for (int i = 0; i < 3; i++)
+                        AddBeam(_target + Vector3.up * (i * 0.25f - 0.2f), _caster, 18, 0.45f + i * 0.35f, 0.08f, 0.13f, 0.04f, true, i % 2 == 0 ? c1 : c2, i * 0.10f, 0.78f);
+                    AddRing(cGround, Quaternion.identity, 24, 0.2f, 1.3f * _scale, 0.1f, 1.2f, 0.10f, 200f, c1, 0.35f, 0.60f);
+                    break;
+
+                case MagicArtEffectPattern.AstralSignalSeal:
+                    AddRing(_target + Vector3.up * 1.4f, Quaternion.identity, 6, 0.2f, 1.25f * _scale, 0f, 0f, 0.10f, 220f, c1, 0f, 0.95f);
+                    AddRing(_target + Vector3.up * 1.4f, Quaternion.identity, 3, 0.2f, 1.15f * _scale, 0f, 0f, 0.08f, -260f, c2, 0.08f, 0.90f);
+                    AddBeam(_target + Vector3.up * 3.0f, tGround, 4, 0f, 0f, 0.16f, 0.06f, false, c2, 0.15f, 0.75f);
+                    break;
+
+                case MagicArtEffectPattern.QuartzPetrifySpikes:
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float a = i * 60f * Mathf.Deg2Rad;
+                        Vector3 p = tGround + new Vector3(Mathf.Cos(a) * 0.55f, 0f, Mathf.Sin(a) * 0.55f);
+                        AddProp(PrimitiveType.Cube, p - Vector3.up * 0.4f, p + Vector3.up * 0.75f, 0f, new Vector3(0.22f, 0.2f, 0.22f), new Vector3(0.32f, 1.35f * _scale, 0.32f), new Vector3(0.28f, 1.1f * _scale, 0.28f), new Vector3(14f, i * 60f, -12f), i % 2 == 0 ? c1 : c2, i * 0.05f, 1.0f);
+                    }
+                    AddRing(tGround, Quaternion.identity, 6, 0.9f, 0.35f, 0.1f, 1.2f, 0.11f, 60f, c1, 0.1f, 0.85f);
+                    break;
+
+                case MagicArtEffectPattern.AstrolabeTimeShift:
+                    AddRing(tGround, Quaternion.identity, 36, 0.3f, 1.75f * _scale, 0.12f, 0.12f, 0.12f, 360f, c1, 0f, 0.95f);
+                    AddRing(tGround, Quaternion.Euler(45f, 0f, 0f), 32, 0.3f, 1.35f * _scale, 0.95f, 0.95f, 0.09f, -420f, c2, 0.06f, 0.90f);
+                    AddRing(tGround, Quaternion.Euler(-45f, 60f, 0f), 32, 0.3f, 1.10f * _scale, 0.95f, 0.95f, 0.08f, 480f, c1, 0.12f, 0.86f);
+                    break;
+
+                case MagicArtEffectPattern.ChronoHourglassFreeze:
+                    AddProp(PrimitiveType.Cylinder, _target + Vector3.up * 0.75f, _target + Vector3.up * 0.75f, 0f, new Vector3(0.8f, 0.45f, 0.8f), new Vector3(0.15f, 0.85f, 0.15f), new Vector3(0.7f, 0.45f, 0.7f), new Vector3(0f, 180f, 0f), c2, 0f, 1.05f);
+                    AddProp(PrimitiveType.Cube, _target, _target, 0f, new Vector3(0.2f, 0.2f, 0.2f), new Vector3(1.1f * _scale, 1.9f * _scale, 1.1f * _scale), new Vector3(1.0f * _scale, 1.8f * _scale, 1.0f * _scale), new Vector3(0f, 45f, 0f), c1, 0.16f, 0.92f);
+                    AddRing(tGround, Quaternion.identity, 12, 1.5f * _scale, 0.65f * _scale, 0.1f, 0.1f, 0.12f, -120f, c2, 0.05f, 0.95f);
+                    break;
+
+                case MagicArtEffectPattern.GravityPrismShift:
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float a = i * 90f * Mathf.Deg2Rad;
+                        Vector3 p0 = tGround + new Vector3(Mathf.Cos(a) * 1.1f, 0.2f, Mathf.Sin(a) * 1.1f);
+                        AddProp(PrimitiveType.Cube, p0, p0 + Vector3.up * 1.75f, 0f, Vector3.one * 0.18f, Vector3.one * 0.28f, Vector3.zero, new Vector3(120f, 240f, 120f), i % 2 == 0 ? c1 : c2, i * 0.07f, 0.88f);
+                    }
+                    AddRing(tGround, Quaternion.identity, 28, 1.6f * _scale, 0.3f, 0.15f, 1.85f, 0.11f, 220f, c1, 0f, 0.90f);
+                    break;
+
+                case MagicArtEffectPattern.GoldenRiftQuickJump:
+                    AddRing(_target, lookRot * Quaternion.Euler(90f, 0f, 0f), 32, 0.15f, 1.55f * _scale, 0f, 0f, 0.16f, 380f, c1, 0f, 0.68f);
+                    AddRing(_target + _dirFlat * 0.45f, lookRot * Quaternion.Euler(90f, 0f, 0f), 32, 0.10f, 1.15f * _scale, 0f, 0f, 0.10f, -380f, c2, 0.10f, 0.60f);
+                    AddBurst(_target, c1, 24, 0.16f, 4.5f, 0.55f);
+                    break;
+
+                case MagicArtEffectPattern.BlackHoleImplosion:
+                    AddProp(PrimitiveType.Sphere, _target + Vector3.up * 0.4f, _target + Vector3.up * 0.4f, 0f, Vector3.one * (1.85f * _scale), Vector3.one * (0.95f * _scale), Vector3.one * 0.06f, new Vector3(0f, 480f, 0f), c2, 0f, 1.05f);
+                    AddRing(_target + Vector3.up * 0.4f, Quaternion.Euler(18f, 0f, 0f), 40, 2.4f * _scale, 0.25f, 0f, 0f, 0.20f, 520f, c1, 0f, 0.95f);
+                    AddRing(_target + Vector3.up * 0.4f, Quaternion.Euler(-24f, 45f, 0f), 40, 2.0f * _scale, 0.15f, 0f, 0f, 0.12f, -460f, c1, 0.12f, 0.88f);
+                    AddBurst(_target + Vector3.up * 0.4f, c1, 36, 0.22f, 5.5f, 0.9f);
+                    break;
+
+                case MagicArtEffectPattern.DiagonalMeteorShower:
+                    for (int i = 0; i < 5; i++)
+                    {
+                        Vector3 hit = tGround + new Vector3(Mathf.Sin(i * 1.4f) * 1.15f * _scale, 0.06f, Mathf.Cos(i * 1.7f) * 1.15f * _scale);
+                        Vector3 sky = hit + new Vector3(-2.6f, 5.2f, -1.8f);
+                        float d = i * 0.11f;
+                        AddProp(PrimitiveType.Sphere, sky, hit, 0f, Vector3.one * 0.42f, Vector3.one * 0.52f, Vector3.one * 0.05f, new Vector3(360f, 480f, 240f), i % 2 == 0 ? c1 : c2, d, 0.44f);
+                        AddBeam(sky, hit, 10, 0f, 0.08f, 0.22f, 0.04f, true, c2, d, 0.46f);
+                        AddRing(hit, Quaternion.identity, 24, 0.15f, 1.55f * _scale, 0.05f, 0.05f, 0.16f, 220f, c1, d + 0.36f, 0.48f);
+                    }
+                    AddBurst(_target, c1, 45, 0.28f, 6.8f, 0.95f);
+                    break;
+
+                // ==================== BIOMAS, DRAGOON, ORADOR, INVOCADOR, RONIN, NINJA, ORÁCULO, BARDO, DANÇARINA, VAZIO ====================
+                case MagicArtEffectPattern.BiomeElementalEruption:
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float a = i * 45f * Mathf.Deg2Rad;
+                        Vector3 p = tGround + new Vector3(Mathf.Cos(a) * 1.05f * _scale, 0f, Mathf.Sin(a) * 1.05f * _scale);
+                        AddProp(PrimitiveType.Cube, p - Vector3.up * 0.4f, p + Vector3.up * 0.9f, 0.3f, new Vector3(0.22f, 0.3f, 0.22f), new Vector3(0.28f, 1.45f, 0.28f), Vector3.zero, new Vector3(20f, i * 45f, -20f), i % 2 == 0 ? c1 : c2, i * 0.04f, 0.85f);
+                    }
+                    AddRing(tGround, Quaternion.identity, 24, 0.3f, 2.3f * _scale, 0.08f, 0.15f, 0.16f, 160f, c1, 0.08f, 0.72f);
+                    break;
+
+                case MagicArtEffectPattern.OrbitalMachConeDrop:
+                    Vector3 apex = tGround + Vector3.up * 4.8f;
+                    AddProp(PrimitiveType.Cylinder, apex, tGround + Vector3.up * 0.4f, 0f, new Vector3(0.18f, 1.2f, 0.18f), new Vector3(0.75f * _scale, 1.6f, 0.75f * _scale), new Vector3(0.1f, 0.2f, 0.1f), new Vector3(0f, 600f, 0f), c2, 0f, 0.42f);
+                    AddRing(tGround + Vector3.up * 1.8f, Quaternion.identity, 32, 0.2f, 1.4f * _scale, 0f, -1.6f, 0.16f, 320f, c2, 0.08f, 0.38f);
+                    AddRing(tGround, Quaternion.identity, 36, 0.25f, 2.8f * _scale, 0.06f, 0.12f, 0.24f, -220f, c1, 0.34f, 0.62f);
+                    AddBurst(tGround, c1, 36, 0.22f, 6.5f, 0.68f);
+                    break;
+
+                case MagicArtEffectPattern.AcousticResonanceRings:
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Vector3 p = Vector3.Lerp(_caster, _target, (i + 1) / 4f);
+                        AddRing(p, lookRot * Quaternion.Euler(90f, 0f, 0f), 28, 0.18f, (0.75f + i * 0.22f) * _scale, 0f, 0f, 0.09f, 140f, i % 2 == 0 ? c1 : c2, i * 0.09f, 0.55f);
+                    }
+                    break;
+
+                case MagicArtEffectPattern.NeuralFrequencyDistort:
+                    Vector3 head = _target + Vector3.up * 0.65f;
+                    for (int i = 0; i < 3; i++)
+                        AddRing(head, Quaternion.Euler(i * 45f, i * 60f, 0f), 20, 0.2f, (1.1f + i * 0.25f) * _scale, 0f, 0f, 0.09f, (i % 2 == 0 ? 1 : -1) * 420f, i % 2 == 0 ? c1 : c2, i * 0.08f, 0.72f);
+                    AddBeam(_caster + Vector3.up * 0.4f, head, 18, 0.15f, 0.20f, 0.08f, 0.04f, true, c1, 0f, 0.55f);
+                    break;
+
+                case MagicArtEffectPattern.CelestialPortalColossus:
+                    Vector3 skyPortal = tGround + Vector3.up * 4.4f;
+                    AddRing(skyPortal, Quaternion.identity, 40, 0.2f, 2.2f * _scale, 0f, 0f, 0.22f, 220f, c2, 0f, 1.15f);
+                    AddRing(skyPortal, Quaternion.identity, 8, 0.2f, 1.85f * _scale, 0f, 0f, 0.14f, -260f, c1, 0.08f, 1.10f);
+                    AddProp(PrimitiveType.Cylinder, skyPortal - Vector3.up * 2.1f, skyPortal - Vector3.up * 2.1f, 0f, new Vector3(0.15f, 2.2f, 0.15f), new Vector3(1.45f * _scale, 2.3f, 1.45f * _scale), new Vector3(0.05f, 2.3f, 0.05f), new Vector3(0f, 180f, 0f), c1, 0.24f, 0.85f);
+                    AddRing(tGround, Quaternion.identity, 40, 0.3f, 3.0f * _scale, 0.08f, 0.08f, 0.24f, 180f, c1, 0.32f, 0.78f);
+                    break;
+
+                case MagicArtEffectPattern.LuminousAegisBlessing:
+                    AddRing(tGround, Quaternion.identity, 40, 0.4f, 2.4f * _scale, 2.4f, 0.18f, 0.16f, 160f, c1, 0f, 1.05f);
+                    AddRing(tGround, Quaternion.identity, 40, 0.2f, 2.0f * _scale, 0.15f, 1.85f, 0.10f, -140f, c2, 0.14f, 0.95f);
+                    AddBurst(_target + Vector3.up * 0.8f, c1, 30, 0.20f, 2.4f, 1.0f);
+                    break;
+
+                case MagicArtEffectPattern.NebulaDragonEclipse:
+                    Vector3 gSky = tGround + Vector3.up * 4.6f;
+                    AddRing(gSky, Quaternion.identity, 48, 0.3f, 3.2f * _scale, 0f, 0f, 0.26f, 200f, c2, 0f, 1.35f);
+                    AddRing(gSky, Quaternion.Euler(20f, 0f, 0f), 48, 0.3f, 2.6f * _scale, 0f, 0f, 0.18f, -260f, c1, 0.1f, 1.25f);
+                    AddHelix(tGround, 2.2f * _scale, 0.6f * _scale, 4.4f, 4.0f, 0f, 360f, 0.18f, true, c1, 0.15f, 1.1f);
+                    AddHelix(tGround, 1.8f * _scale, 0.4f * _scale, 4.4f, 4.0f, Mathf.PI, -360f, 0.14f, true, c2, 0.20f, 1.05f);
+                    AddProp(PrimitiveType.Sphere, _target + Vector3.up * 0.4f, _target + Vector3.up * 0.4f, 0f, Vector3.one * 0.2f, Vector3.one * (2.6f * _scale), Vector3.zero, new Vector3(120f, 480f, 120f), c1, 0.55f, 0.82f);
+                    AddBurst(_target, c1, 55, 0.30f, 8.0f, 1.1f);
+                    break;
+
+                case MagicArtEffectPattern.CrystalIaidoCrescent:
+                    AddSlash(_target, lookRot * Quaternion.Euler(4f, 0f, 0f), 2.15f * _scale, -100f, 220f, 0.28f, c1, 0f, 0.45f);
+                    AddSlash(_target + Vector3.up * 0.12f, lookRot * Quaternion.Euler(-8f, 0f, 0f), 1.95f * _scale, -95f, 210f, 0.12f, c2, 0.04f, 0.44f);
+                    AddBurst(_target, c2, 30, 0.16f, 5.2f, 0.65f);
+                    break;
+
+                case MagicArtEffectPattern.TurquoisePetalSanctuary:
+                    AddHelix(cGround, 1.45f * _scale, 0.85f * _scale, 2.3f, 3.0f, 0f, 220f, 0.11f, true, c1, 0f, 1.05f);
+                    AddRing(cGround, Quaternion.identity, 36, 0.3f, 1.75f * _scale, 0.15f, 1.35f, 0.12f, -180f, c2, 0.12f, 0.95f);
+                    AddBurst(_caster + Vector3.up * 0.8f, c1, 34, 0.18f, 2.4f, 1.0f);
+                    break;
+
+                case MagicArtEffectPattern.ShadowSmokePlasmaThrow:
+                    AddBurst(_caster, c1, 18, 0.32f, 2.2f, 0.45f);
+                    AddProp(PrimitiveType.Cylinder, _caster, _target, 0.25f, new Vector3(0.45f, 0.04f, 0.45f), new Vector3(0.75f * _scale, 0.05f, 0.75f * _scale), new Vector3(0.1f, 0.02f, 0.1f), new Vector3(0f, 1440f, 0f), c2, 0.04f, 0.42f);
+                    AddBeam(_caster, _target, 10, 0.25f, 0.03f, 0.12f, 0.03f, true, c2, 0.04f, 0.40f);
+                    AddRing(_target, Quaternion.identity, 20, 0.15f, 1.35f * _scale, 0f, 0f, 0.12f, 420f, c2, 0.38f, 0.36f);
+                    break;
+
+                case MagicArtEffectPattern.ChronoDartShardBeam:
+                    AddBeam(_caster + Vector3.up * 0.25f, _target, 8, 0.08f, 0.02f, 0.14f, 0.04f, true, c1, 0f, 0.45f);
+                    AddProp(PrimitiveType.Cube, _caster + Vector3.up * 0.25f, _target, 0f, new Vector3(0.10f, 0.10f, 0.55f), new Vector3(0.14f, 0.14f, 0.72f), Vector3.zero, new Vector3(0f, 0f, 540f), c2, 0f, 0.36f);
+                    AddRing(_target, lookRot * Quaternion.Euler(90f, 0f, 0f), 12, 0.15f, 1.35f * _scale, 0f, 0f, 0.10f, -180f, c1, 0.26f, 0.52f);
+                    break;
+
+                case MagicArtEffectPattern.TimeDilationBubbleCross:
+                    AddProp(PrimitiveType.Sphere, tGround + Vector3.up * 0.7f, tGround + Vector3.up * 0.7f, 0f, Vector3.one * 0.25f, Vector3.one * (2.1f * _scale), Vector3.one * 0.2f, new Vector3(0f, -90f, 0f), c1, 0f, 0.92f);
+                    AddRing(tGround, Quaternion.identity, 28, 1.9f * _scale, 0.45f * _scale, 0.2f, 0.2f, 0.12f, -120f, c2, 0.06f, 0.85f);
+                    AddBeam(tGround - _rightFlat * 1.6f, tGround + _rightFlat * 1.6f, 6, 0f, 0f, 0.12f, 0.03f, false, c2, 0.10f, 0.72f);
+                    AddBeam(tGround - _dirFlat * 1.6f, tGround + _dirFlat * 1.6f, 6, 0f, 0f, 0.12f, 0.03f, false, c2, 0.10f, 0.72f);
+                    break;
+
+                case MagicArtEffectPattern.StasisPrisonCrystalCage:
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float a = i * 60f * Mathf.Deg2Rad;
+                        Vector3 p = tGround + new Vector3(Mathf.Cos(a) * (0.92f * _scale), 1.15f, Mathf.Sin(a) * (0.92f * _scale));
+                        AddProp(PrimitiveType.Cube, p + Vector3.up * 1.2f, p, 0f, new Vector3(0.08f, 0.1f, 0.08f), new Vector3(0.11f, 2.25f, 0.11f), new Vector3(0.08f, 2.25f, 0.08f), Vector3.zero, i % 2 == 0 ? c1 : c2, i * 0.04f, 0.96f);
+                    }
+                    AddRing(tGround, Quaternion.identity, 6, 1.05f * _scale, 1.05f * _scale, 0.12f, 0.12f, 0.10f, 0f, c1, 0.18f, 0.85f);
+                    AddRing(tGround, Quaternion.identity, 6, 1.05f * _scale, 1.05f * _scale, 2.15f, 2.15f, 0.10f, 0f, c2, 0.22f, 0.85f);
+                    break;
+
+                case MagicArtEffectPattern.QuantumRollbackRewindSpiral:
+                    // Dupla hélice girando em sentido ANTI-HORÁRIO (rebobinando o relógio no aliado!)
+                    AddHelix(tGround, 1.25f * _scale, 0.45f * _scale, 2.4f, 3.5f, 0f, -340f, 0.12f, true, c1, 0f, 1.05f);
+                    AddHelix(tGround, 1.10f * _scale, 0.35f * _scale, 2.2f, 3.5f, Mathf.PI, -280f, 0.09f, true, c2, 0.08f, 1.0f);
+                    AddRing(tGround, Quaternion.identity, 12, 1.55f * _scale, 0.35f * _scale, 1.6f, 0.15f, 0.11f, -420f, c1, 0.12f, 0.88f);
+                    AddBurst(_target, c2, 26, 0.16f, 2.8f, 0.85f);
+                    break;
+
+                case MagicArtEffectPattern.TemporalEchoTwinAfterimage:
+                    AddBeam(_caster, _target, 8, 0.22f, 0.03f, 0.13f, 0.03f, true, c1, 0f, 0.40f);
+                    AddBeam(_caster + _rightFlat * 0.45f, _target, 8, -0.22f, 0.03f, 0.13f, 0.03f, true, c2, 0.22f, 0.45f);
+                    AddRing(_target, lookRot * Quaternion.Euler(90f, 0f, 0f), 20, 0.15f, 1.25f * _scale, 0f, 0f, 0.10f, 260f, c1, 0.20f, 0.42f);
+                    AddRing(_target, lookRot * Quaternion.Euler(90f, 0f, 0f), 20, 0.15f, 1.65f * _scale, 0f, 0f, 0.11f, -260f, c2, 0.42f, 0.46f);
+                    break;
+
+                case MagicArtEffectPattern.ClockworkAccelerateRings:
+                    for (int i = 0; i < 3; i++)
+                        AddRing(tGround, Quaternion.identity, 12, (0.55f + i * 0.28f) * _scale, (1.15f + i * 0.22f) * _scale, 0.15f + i * 0.25f, 2.25f, 0.11f, 360f + i * 90f, i % 2 == 0 ? c1 : c2, i * 0.09f, 0.78f);
+                    AddProp(PrimitiveType.Cylinder, tGround + Vector3.up * 0.3f, tGround + Vector3.up * 2.1f, 0f, new Vector3(0.08f, 0.45f, 0.08f), new Vector3(0.12f, 0.65f, 0.12f), Vector3.zero, new Vector3(0f, 480f, 0f), c1, 0.04f, 0.75f);
+                    break;
+
+                case MagicArtEffectPattern.HourglassCollapseNova:
+                    Vector3 hgTop = _target + Vector3.up * 2.2f;
+                    AddProp(PrimitiveType.Cube, hgTop + Vector3.up * 0.45f, hgTop, 0f, Vector3.one * 0.18f, Vector3.one * (0.85f * _scale), Vector3.zero, new Vector3(45f, 260f, 45f), c1, 0f, 0.95f);
+                    AddProp(PrimitiveType.Cube, hgTop - Vector3.up * 0.45f, hgTop, 0f, Vector3.one * 0.18f, Vector3.one * (0.85f * _scale), Vector3.zero, new Vector3(-45f, -260f, 45f), c2, 0.04f, 0.95f);
+                    AddRing(tGround, Quaternion.identity, 36, 0.2f, 2.85f * _scale, 0.1f, 0.1f, 0.18f, -240f, c2, 0.34f, 0.75f);
+                    AddRing(tGround, Quaternion.identity, 24, 2.6f * _scale, 0.25f, 1.8f, 0.1f, 0.14f, 320f, c1, 0.28f, 0.70f);
+                    AddBurst(_target, c1, 36, 0.22f, 4.8f, 0.85f);
+                    break;
+
+                case MagicArtEffectPattern.HarmonicLaserRibbons:
+                    for (int i = 0; i < 3; i++)
+                        AddHelix(cGround, (0.8f + i * 0.4f) * _scale, (1.4f + i * 0.3f) * _scale, 2.5f, 2.5f, i * 2.1f, 220f, 0.11f, false, i % 2 == 0 ? c1 : c2, i * 0.10f, 1.1f);
+                    break;
+
+                case MagicArtEffectPattern.NeonVeilEntropyRings:
+                    for (int i = 0; i < 4; i++)
+                        AddRing(tGround, Quaternion.Euler(12f * (i - 1.5f), 0f, 0f), 32, 1.85f * _scale, 0.45f * _scale, 2.4f - i * 0.3f, 0.15f, 0.12f, (i % 2 == 0 ? 1 : -1) * 280f, i % 2 == 0 ? c1 : c2, i * 0.10f, 0.92f);
+                    AddHelix(tGround, 1.4f * _scale, 0.5f * _scale, 2.3f, 3.0f, 0f, -260f, 0.10f, true, c1, 0.05f, 1.0f);
+                    break;
+
+                case MagicArtEffectPattern.HologramScanlineMimic:
+                    for (int i = 0; i < 5; i++)
+                        AddRing(cGround, Quaternion.identity, 24, 0.75f * _scale, 0.75f * _scale, i * 0.38f, (i + 1) * 0.42f, 0.06f, 0f, i % 2 == 0 ? c1 : c2, i * 0.07f, 0.72f);
+                    AddProp(PrimitiveType.Capsule, _caster + _rightFlat * 0.7f, _caster + _rightFlat * 0.7f, 0f, new Vector3(0.45f, 0.85f, 0.45f), new Vector3(0.55f, 0.92f, 0.55f), Vector3.zero, new Vector3(0f, 90f, 0f), c1, 0.08f, 0.85f);
+                    break;
+
+                case MagicArtEffectPattern.SanguineVoidPillars:
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float a = i * 120f * Mathf.Deg2Rad;
+                        Vector3 p = tGround + new Vector3(Mathf.Cos(a) * 0.65f, 0f, Mathf.Sin(a) * 0.65f);
+                        AddProp(PrimitiveType.Cylinder, p + Vector3.up * 1.1f, p + Vector3.up * 1.4f, 0f, new Vector3(0.18f, 1.2f, 0.18f), new Vector3(0.42f * _scale, 1.6f, 0.42f * _scale), Vector3.zero, new Vector3(0f, 180f, 0f), i == 0 ? c1 : c2, i * 0.08f, 0.78f);
+                    }
+                    AddBeam(_target, _caster, 14, 0.45f, 0.08f, 0.15f, 0.05f, true, c1, 0.30f, 0.68f);
+                    break;
+
+                case MagicArtEffectPattern.AbyssalManaSlash:
+                    AddSlash(_target, lookRot * Quaternion.Euler(18f, 0f, 26f), 1.75f * _scale, -100f, 210f, 0.24f, c1, 0f, 0.45f);
+                    AddBeam(_target, _caster, 12, 0.35f, 0.14f, 0.10f, 0.04f, true, c2, 0.18f, 0.58f);
+                    AddBurst(_target, c2, 26, 0.16f, 4.8f, 0.6f);
+                    break;
+
+                case MagicArtEffectPattern.RuptureShadowCross:
+                    AddSlash(_target, lookRot * Quaternion.Euler(0f, 0f, 45f), 1.85f * _scale, -95f, 190f, 0.24f, c1, 0f, 0.45f);
+                    AddSlash(_target, lookRot * Quaternion.Euler(0f, 0f, -45f), 1.85f * _scale, -95f, 190f, 0.24f, c2, 0.06f, 0.45f);
+                    AddBeam(_target + Vector3.up * 2.8f, tGround, 12, 0f, 0.28f, 0.16f, 0.04f, false, c1, 0.16f, 0.48f);
+                    break;
+
+                case MagicArtEffectPattern.DarkMatterGroundRift:
+                    AddBeam(cGround + Vector3.up * 0.08f, tGround + _dirFlat * (1.8f * _scale) + Vector3.up * 0.08f, 18, 0f, 0.20f, 0.36f * _scale, 0.10f, true, c1, 0f, 0.78f);
+                    AddBeam(cGround + Vector3.up * 0.14f, tGround + _dirFlat * (1.8f * _scale) + Vector3.up * 0.14f, 18, 0f, 0.14f, 0.14f * _scale, 0.04f, true, c2, 0.06f, 0.76f);
+                    AddBurst(tGround, c2, 34, 0.24f, 5.4f, 0.75f);
+                    break;
+
+                case MagicArtEffectPattern.GravitationalVoidSphere:
+                    AddProp(PrimitiveType.Sphere, _target + Vector3.up * 0.45f, _target + Vector3.up * 0.45f, 0f, Vector3.one * 0.25f, Vector3.one * (1.55f * _scale), Vector3.one * 0.05f, new Vector3(120f, 420f, 60f), c2, 0f, 1.1f);
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float a = i * 60f * Mathf.Deg2Rad;
+                        Vector3 outer = _target + new Vector3(Mathf.Cos(a) * 2.2f * _scale, 0.45f + (i % 2) * 0.8f, Mathf.Sin(a) * 2.2f * _scale);
+                        AddBeam(outer, _target + Vector3.up * 0.45f, 10, 0.4f, 0.18f, 0.12f, 0.04f, false, c1, i * 0.06f, 0.85f);
+                    }
+                    break;
+
+                // ==================== 9 HERÓIS LENDÁRIOS — ASSINATURAS EXCLUSIVAS ====================
+                case MagicArtEffectPattern.SolarStasisFivePillars:
+                    Vector3[] crossOffsets = { Vector3.zero, _dirFlat, -_dirFlat, _rightFlat, -_rightFlat };
+                    for (int i = 0; i < 5; i++)
+                    {
+                        Vector3 p = tGround + crossOffsets[i] * (1.05f * _scale);
+                        AddProp(PrimitiveType.Cube, p - Vector3.up * 0.6f, p + Vector3.up * 1.15f, 0f, new Vector3(0.28f, 0.2f, 0.28f), new Vector3(0.38f * _scale, 2.35f * _scale, 0.38f * _scale), new Vector3(0.12f, 2.0f, 0.12f), new Vector3(0f, 45f, 0f), i == 0 ? c1 : c2, i * 0.06f, 0.95f);
+                    }
+                    AddRing(tGround, Quaternion.identity, 36, 0.3f, 2.3f * _scale, 0.08f, 0.08f, 0.16f, 140f, c1, 0.15f, 0.85f);
+                    break;
+
+                case MagicArtEffectPattern.SeismicGoldFissure:
+                    AddBeam(tGround - _dirFlat * 1.6f, tGround + _dirFlat * 1.6f, 14, 0f, 0.24f, 0.30f * _scale, 0.06f, true, c2, 0f, 0.72f);
+                    AddBeam(tGround - _rightFlat * 1.4f, tGround + _rightFlat * 1.4f, 14, 0f, 0.24f, 0.24f * _scale, 0.06f, true, c1, 0.06f, 0.70f);
+                    AddProp(PrimitiveType.Cylinder, tGround + Vector3.up * 1.2f, tGround + Vector3.up * 1.5f, 0f, new Vector3(0.2f, 1.3f, 0.2f), new Vector3(1.1f * _scale, 2.0f, 1.1f * _scale), Vector3.zero, new Vector3(0f, 220f, 0f), c2, 0.18f, 0.68f);
+                    AddBurst(tGround, c1, 34, 0.22f, 5.6f, 0.75f);
+                    break;
+
+                case MagicArtEffectPattern.AnnihilatorSolarCross:
+                    AddSlash(_target, lookRot * Quaternion.Euler(0f, 0f, 40f), 2.05f * _scale, -105f, 210f, 0.28f, c1, 0f, 0.48f);
+                    AddSlash(_target, lookRot * Quaternion.Euler(0f, 0f, -40f), 2.05f * _scale, -105f, 210f, 0.28f, c2, 0.05f, 0.48f);
+                    AddRing(_target, lookRot * Quaternion.Euler(90f, 0f, 0f), 36, 0.2f, 2.35f * _scale, 0f, 0f, 0.18f, 260f, c1, 0.16f, 0.65f);
+                    AddBurst(_target, c2, 36, 0.22f, 6.0f, 0.7f);
+                    break;
+
+                case MagicArtEffectPattern.HeavenlyLightningBlade:
+                    Vector3 bladeSky = tGround + Vector3.up * 5.2f;
+                    AddProp(PrimitiveType.Cube, bladeSky, tGround + Vector3.up * 1.25f, 0f, new Vector3(0.26f, 2.8f, 0.08f), new Vector3(0.42f * _scale, 3.4f * _scale, 0.12f), new Vector3(0.05f, 3.2f, 0.04f), new Vector3(0f, 0f, 0f), c1, 0f, 0.85f);
+                    AddProp(PrimitiveType.Cube, bladeSky + Vector3.up * 1.1f, tGround + Vector3.up * 2.4f, 0f, new Vector3(1.1f, 0.16f, 0.14f), new Vector3(1.35f * _scale, 0.20f, 0.18f), Vector3.zero, Vector3.zero, c2, 0f, 0.85f);
+                    AddBeam(bladeSky, tGround, 14, 0f, 0.30f, 0.20f, 0.06f, false, c2, 0.08f, 0.55f);
+                    AddRing(tGround, Quaternion.identity, 36, 0.2f, 2.65f * _scale, 0.08f, 0.12f, 0.24f, 220f, c1, 0.28f, 0.68f);
+                    break;
+
+                case MagicArtEffectPattern.HolySupernovaLine:
+                    for (int i = 0; i < 5; i++)
+                    {
+                        Vector3 p = tGround + _dirFlat * ((i - 2) * 0.72f * _scale);
+                        float d = i * 0.10f;
+                        AddProp(PrimitiveType.Sphere, p + Vector3.up * 0.5f, p + Vector3.up * 0.9f, 0f, Vector3.one * 0.2f, Vector3.one * (1.25f * _scale), Vector3.zero, new Vector3(0f, 240f, 0f), i % 2 == 0 ? c1 : c2, d, 0.52f);
+                        AddRing(p, Quaternion.identity, 24, 0.15f, 1.45f * _scale, 0.06f, 0.2f, 0.16f, 200f, c1, d + 0.06f, 0.50f);
+                    }
+                    break;
+
+                case MagicArtEffectPattern.ArchonSilverStormSlash:
+                    for (int i = 0; i < 4; i++)
+                        AddSlash(_target + Vector3.up * (i * 0.22f - 0.3f), lookRot * Quaternion.Euler(12f * (i - 1.5f), i * 35f, (i % 2 == 0 ? 28f : -28f)), (1.65f + i * 0.22f) * _scale, -115f, 230f, 0.22f, i % 2 == 0 ? c1 : c2, i * 0.07f, 0.44f);
+                    AddRing(tGround, Quaternion.identity, 36, 0.3f, 2.75f * _scale, 0.12f, 0.18f, 0.22f, -320f, c2, 0.18f, 0.68f);
+                    AddBurst(_target, c1, 40, 0.20f, 6.4f, 0.7f);
+                    break;
+
+                case MagicArtEffectPattern.LaserLockGravityClamp:
+                    AddBeam(_caster, tGround + Vector3.up * 0.2f, 4, 0f, 0f, 0.05f, 0.02f, false, c1, 0f, 0.55f);
+                    AddRing(tGround, Quaternion.identity, 6, 1.35f * _scale, 0.52f, 0.15f, 0.08f, 0.14f, 180f, c2, 0.16f, 0.78f);
+                    AddRing(tGround, Quaternion.identity, 6, 0.95f * _scale, 0.48f, 0.55f, 0.14f, 0.10f, -180f, c1, 0.22f, 0.72f);
+                    break;
+
+                case MagicArtEffectPattern.ActuatorShockSnipe:
+                    AddBeam(_caster, _target + Vector3.up * 0.35f, 6, 0f, 0.02f, 0.16f, 0.03f, true, c1, 0f, 0.32f);
+                    AddBeam(_target + Vector3.up * 0.35f - _rightFlat * 0.4f, _target + Vector3.up * 0.35f + _rightFlat * 0.4f, 10, 0f, 0.22f, 0.12f, 0.04f, false, c2, 0.18f, 0.42f);
+                    AddRing(_target + Vector3.up * 0.35f, lookRot * Quaternion.Euler(90f, 0f, 0f), 18, 0.1f, 1.15f * _scale, 0f, 0f, 0.10f, 360f, c1, 0.18f, 0.40f);
+                    break;
+
+                case MagicArtEffectPattern.PurifierSilverRuneShot:
+                    AddBeam(_caster, _target, 8, 0f, 0f, 0.14f, 0.03f, true, c1, 0f, 0.36f);
+                    AddRing(_target, lookRot * Quaternion.Euler(90f, 0f, 0f), 8, 0.15f, 1.55f * _scale, 0f, 0f, 0.12f, 240f, c2, 0.20f, 0.65f);
+                    AddRing(_target, lookRot * Quaternion.Euler(90f, 0f, 0f), 4, 0.15f, 1.35f * _scale, 0f, 0f, 0.08f, -240f, c1, 0.24f, 0.62f);
+                    break;
+
+                case MagicArtEffectPattern.IndigoMistScytheCut:
+                    AddSlash(_target + Vector3.up * 0.2f, lookRot * Quaternion.Euler(14f, 0f, -28f), 2.0f * _scale, -125f, 240f, 0.20f, c1, 0f, 0.50f);
+                    AddProp(PrimitiveType.Sphere, _target + Vector3.up * 1.4f, _target + Vector3.up * 1.4f, 0f, new Vector3(0.55f, 0.26f, 0.14f), new Vector3(0.95f, 0.42f, 0.18f), Vector3.zero, new Vector3(0f, 120f, 0f), c1, 0.08f, 0.78f);
+                    AddHelix(tGround, 1.25f * _scale, 0.45f, 2.0f, 2.5f, 0f, -220f, 0.10f, false, c2, 0.05f, 0.85f);
+                    break;
+
+                case MagicArtEffectPattern.CrimsonVengeanceBeam:
+                    AddBeam(_caster, _target, 14, 0f, 0.12f, 0.34f * _scale, 0.08f, false, c1, 0.08f, 0.64f);
+                    AddBeam(_caster, _target, 14, 0f, 0.22f, 0.14f * _scale, 0.04f, false, c2, 0.10f, 0.62f);
+                    AddRing(_caster, lookRot * Quaternion.Euler(90f, 0f, 0f), 24, 0.2f, 1.35f * _scale, 0f, 0f, 0.14f, 280f, c1, 0f, 0.55f);
+                    AddBurst(_target, c1, 34, 0.22f, 5.8f, 0.65f);
+                    break;
+
+                case MagicArtEffectPattern.SilverDispelShatter:
+                    AddBeam(_caster, _target, 6, 0f, 0f, 0.16f, 0.02f, true, c1, 0f, 0.34f);
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float a = i * 45f * Mathf.Deg2Rad;
+                        Vector3 p1 = _target + new Vector3(Mathf.Cos(a), Mathf.Sin(a * 2f) * 0.45f, Mathf.Sin(a)) * (1.45f * _scale);
+                        AddProp(PrimitiveType.Cube, _target, p1, 0.15f, new Vector3(0.22f, 0.22f, 0.04f), new Vector3(0.32f, 0.32f, 0.05f), Vector3.zero, new Vector3(420f, 540f, 360f), i % 2 == 0 ? c1 : c2, 0.20f, 0.58f);
+                    }
+                    break;
+
+                case MagicArtEffectPattern.DraconicWingsBreathCone:
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        for (int w = 0; w < 3; w++)
+                        {
+                            Vector3 wingTip = _caster - _dirFlat * 0.35f + _rightFlat * (side * (1.35f + w * 0.35f) * _scale) + Vector3.up * (0.65f + w * 0.35f);
+                            AddBeam(_caster + Vector3.up * 0.2f, wingTip, 8, 0.32f, 0.03f, 0.20f, 0.04f, false, c2, 0f, 0.85f);
+                        }
+                    }
+                    for (int r = -2; r <= 2; r++)
+                    {
+                        Vector3 fanEnd = _target + _rightFlat * (r * 0.55f * _scale) + _dirFlat * (0.45f * _scale);
+                        AddBeam(_caster + Vector3.up * 0.35f, fanEnd, 12, 0.15f, 0.14f, 0.22f, 0.05f, true, r % 2 == 0 ? c1 : c2, 0.14f + Mathf.Abs(r) * 0.04f, 0.65f);
+                    }
+                    AddBurst(_target, c1, 36, 0.24f, 5.4f, 0.75f);
+                    break;
+
+                case MagicArtEffectPattern.AncestralDragonRoarPillar:
+                    AddProp(PrimitiveType.Cylinder, cGround + Vector3.up * 1.8f, cGround + Vector3.up * 2.1f, 0f, new Vector3(0.3f, 2.1f, 0.3f), new Vector3(1.35f * _scale, 2.5f, 1.35f * _scale), Vector3.zero, new Vector3(0f, 240f, 0f), c1, 0f, 0.92f);
+                    AddRing(cGround, Quaternion.identity, 36, 0.3f, 2.95f * _scale, 0.4f, 0.6f, 0.22f, 260f, c2, 0.12f, 0.75f);
+                    AddHelix(cGround, 1.3f * _scale, 0.6f * _scale, 2.8f, 3.0f, 0f, 300f, 0.12f, false, c1, 0.06f, 0.90f);
+                    break;
+
+                case MagicArtEffectPattern.FallingStarsJudgement:
+                    for (int i = 0; i < 7; i++)
+                    {
+                        float a = i * (360f / 7f) * Mathf.Deg2Rad;
+                        Vector3 hit = tGround + new Vector3(Mathf.Cos(a) * 1.25f * _scale, 0.08f, Mathf.Sin(a) * 1.25f * _scale);
+                        Vector3 sky = hit + new Vector3(0.8f, 4.8f, -0.8f);
+                        float d = i * 0.08f;
+                        AddProp(PrimitiveType.Sphere, sky, hit, 0f, Vector3.one * 0.26f, Vector3.one * 0.36f, Vector3.zero, Vector3.zero, i % 2 == 0 ? c1 : c2, d, 0.42f);
+                        AddBeam(sky, hit, 8, 0f, 0.04f, 0.14f, 0.02f, true, c1, d, 0.42f);
+                        AddRing(hit, Quaternion.identity, 20, 0.1f, 1.05f * _scale, 0.04f, 0.04f, 0.10f, 240f, c2, d + 0.34f, 0.42f);
+                    }
+                    break;
+
+                case MagicArtEffectPattern.HarmonicArmorDemolish:
+                    for (int i = 0; i < 4; i++)
+                        AddRing(_target, lookRot * Quaternion.Euler(90f, 0f, 0f), 28, 0.2f, (1.1f + i * 0.35f) * _scale, 0f, 0f, 0.14f, (i % 2 == 0 ? 1 : -1) * 300f, i % 2 == 0 ? c1 : c2, i * 0.08f, 0.56f);
+                    for (int j = 0; j < 6; j++)
+                    {
+                        float a = j * 60f * Mathf.Deg2Rad;
+                        Vector3 end = _target + new Vector3(Mathf.Cos(a), 0.3f, Mathf.Sin(a)) * (1.5f * _scale);
+                        AddProp(PrimitiveType.Cube, _target, end, 0.25f, new Vector3(0.24f, 0.14f, 0.08f), new Vector3(0.32f, 0.18f, 0.10f), Vector3.zero, new Vector3(360f, 480f, 540f), c2, 0.16f, 0.62f);
+                    }
+                    break;
+
+                case MagicArtEffectPattern.TurquoiseRiftSlashWave:
+                    AddSlash(_target, lookRot * Quaternion.Euler(88f, 0f, 0f), 2.1f * _scale, -100f, 210f, 0.26f, c1, 0f, 0.45f);
+                    AddBeam(cGround + Vector3.up * 0.12f, tGround + _dirFlat * (1.8f * _scale) + Vector3.up * 0.12f, 14, 0f, 0.16f, 0.28f * _scale, 0.05f, true, c2, 0.08f, 0.62f);
+                    AddBurst(tGround, c1, 32, 0.20f, 5.5f, 0.65f);
+                    break;
+
+                case MagicArtEffectPattern.DimensionalOmnislash:
+                    for (int i = 0; i < 7; i++)
+                    {
+                        Quaternion q = Quaternion.Euler(i * 38f - 80f, i * 52f, i * 47f - 90f);
+                        AddSlash(_target + Vector3.up * ((i % 3) * 0.22f - 0.2f), q, (1.75f + (i % 2) * 0.35f) * _scale, -110f, 230f, 0.22f, i % 2 == 0 ? c1 : c2, i * 0.07f, 0.36f);
+                    }
+                    AddProp(PrimitiveType.Sphere, _target, _target, 0f, Vector3.one * 0.2f, Vector3.one * (2.5f * _scale), Vector3.zero, new Vector3(0f, 360f, 0f), c2, 0.52f, 0.58f);
+                    AddRing(tGround, Quaternion.identity, 44, 0.3f, 3.2f * _scale, 0.1f, 0.1f, 0.26f, 320f, c1, 0.52f, 0.62f);
+                    AddBurst(_target, c1, 52, 0.24f, 7.6f, 0.85f);
+                    break;
+
+                case MagicArtEffectPattern.TwinPolarityAnomalyStorm:
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float a = i * 120f * Mathf.Deg2Rad;
+                        Vector3 pGold = tGround + new Vector3(Mathf.Cos(a) * 1.1f * _scale, 0f, Mathf.Sin(a) * 1.1f * _scale);
+                        Vector3 pVoid = tGround + new Vector3(Mathf.Cos(a + 1.05f) * 1.1f * _scale, 0f, Mathf.Sin(a + 1.05f) * 1.1f * _scale);
+                        AddProp(PrimitiveType.Cylinder, pGold + Vector3.up * 1.8f, pGold + Vector3.up * 2.0f, 0f, new Vector3(0.18f, 2.0f, 0.18f), new Vector3(0.45f * _scale, 2.4f, 0.45f * _scale), Vector3.zero, new Vector3(0f, 180f, 0f), c1, i * 0.08f, 0.88f);
+                        AddProp(PrimitiveType.Sphere, pVoid + Vector3.up * 0.8f, pVoid + Vector3.up * 0.8f, 0f, Vector3.one * 0.2f, Vector3.one * (0.95f * _scale), Vector3.zero, new Vector3(0f, -260f, 0f), c2, i * 0.08f + 0.14f, 0.78f);
+                    }
+                    AddRing(tGround, Quaternion.identity, 40, 0.2f, 2.8f * _scale, 0.1f, 0.2f, 0.20f, 220f, c1, 0.18f, 0.85f);
+                    AddRing(tGround, Quaternion.identity, 40, 2.6f * _scale, 0.3f, 0.25f, 0.1f, 0.16f, -260f, c2, 0.22f, 0.82f);
+                    break;
+
+                case MagicArtEffectPattern.GoldenHookPlunder:
+                    AddBeam(_caster, _target, 12, 0.2f, 0.03f, 0.12f, 0.06f, true, c1, 0f, 0.34f);
+                    AddSlash(_target, Quaternion.identity, 1.35f * _scale, 0f, 340f, 0.18f, c1, 0.24f, 0.44f);
+                    AddBeam(_target, _caster, 12, 0.35f, 0.08f, 0.10f, 0.04f, true, c2, 0.32f, 0.48f);
+                    AddBurst(_target, c1, 24, 0.16f, 4.2f, 0.55f);
+                    break;
+
+                case MagicArtEffectPattern.CorsairTwinRailSnipe:
+                    AddBeam(_caster + _rightFlat * 0.18f, _target + _rightFlat * 0.12f, 6, 0f, 0f, 0.13f, 0.03f, true, c1, 0f, 0.34f);
+                    AddBeam(_caster - _rightFlat * 0.18f, _target - _rightFlat * 0.12f, 6, 0f, 0f, 0.13f, 0.03f, true, c2, 0.12f, 0.34f);
+                    AddRing(_target, lookRot * Quaternion.Euler(90f, 0f, 0f), 20, 0.15f, 1.25f * _scale, 0f, 0f, 0.11f, 300f, c2, 0.16f, 0.44f);
+                    AddBurst(_target, c1, 24, 0.16f, 4.8f, 0.5f);
+                    break;
+
+                case MagicArtEffectPattern.OrbitalStarBarrage:
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float off = (i - 1.5f) * 0.42f * _scale;
+                        AddBeam(_caster + _rightFlat * off, _target + _rightFlat * off + _dirFlat * 0.6f, 8, 0.08f, 0.03f, 0.14f, 0.03f, true, i % 2 == 0 ? c1 : c2, i * 0.07f, 0.40f);
+                    }
+                    AddRing(tGround, Quaternion.identity, 5, 0.25f, 2.15f * _scale, 0.12f, 0.12f, 0.18f, 180f, c2, 0.24f, 0.68f);
+                    AddRing(tGround, Quaternion.identity, 5, 0.20f, 1.75f * _scale, 0.15f, 0.15f, 0.12f, -180f, c1, 0.28f, 0.65f);
+                    AddBurst(_target, c2, 38, 0.20f, 6.2f, 0.7f);
+                    break;
+            }
+
+            _totalDuration = Mathf.Max(0.75f, _totalDuration);
+        }
+
+        private Material CreateMat(Color col)
+        {
+            var m = new Material(AetherMagicArtEffect3DController.GetUnlitShader());
+            m.color = col;
+            _ownedMaterials.Add(m);
+            return m;
+        }
+
+        private LineRenderer CreateLine(string name, Color col, float width)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            var lr = go.AddComponent<LineRenderer>();
+            lr.useWorldSpace = true;
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+            lr.numCapVertices = 4;
+            lr.numCornerVertices = 4;
+            lr.startWidth = width;
+            lr.endWidth = width;
+            lr.sharedMaterial = CreateMat(col);
+            lr.startColor = col;
+            lr.endColor = col;
+            return lr;
+        }
+
+        private void RegisterDuration(float delay, float dur)
+        {
+            _totalDuration = Mathf.Max(_totalDuration, delay + dur + 0.18f);
+        }
+
+        private void AddPooledMeshFx(
+            VfxMeshKind meshKind,
+            VfxShaderKind shaderKind,
+            VfxTextureKind mainTexKind,
+            VfxTextureKind noiseTexKind,
+            Color col,
+            Color coreCol,
+            float emissionPower,
+            Vector3 p0,
+            Vector3 p1,
+            float arcH,
+            Quaternion baseRot,
+            Vector3 spinDeg,
+            Vector3 s0,
+            Vector3 sMid,
+            Vector3 s1,
+            float delay,
+            float dur,
+            bool animateDissolve = true,
+            float shaderSpinSpeed = 0.7f)
+        {
+            var node = VfxObjectPoolAndLibrary.AcquireMeshNode(meshKind, shaderKind, transform);
+            if (node == null || node.Mf.sharedMesh == null)
+            {
+                if (node != null) VfxObjectPoolAndLibrary.ReleaseMeshNode(node);
+                return;
+            }
+            node.Go.SetActive(false);
+            _pooledMeshes.Add(new PooledMeshAnim
+            {
+                Node = node,
+                ShaderKind = shaderKind,
+                MainTex = VfxObjectPoolAndLibrary.GetTexture(mainTexKind),
+                NoiseTex = VfxObjectPoolAndLibrary.GetTexture(noiseTexKind),
+                Color = col,
+                CoreColor = coreCol,
+                EmissionPower = emissionPower,
+                SpinSpeedShader = shaderSpinSpeed,
+                StartPos = p0,
+                EndPos = p1,
+                ArcHeight = arcH,
+                BaseRot = baseRot,
+                SpinDeg = spinDeg,
+                StartScale = s0,
+                MidScale = sMid,
+                EndScale = s1,
+                AnimateDissolve = animateDissolve,
+                Delay = delay,
+                Duration = Mathf.Max(0.05f, dur)
+            });
+            RegisterDuration(delay, dur);
+        }
+
+        private void AddRing(Vector3 center, Quaternion rot, int segs, float r0, float r1, float y0, float y1, float width, float spin, Color col, float delay, float dur)
+        {
+            // Upgrade AAA: projeta Selo Rúnico de ANU ou Relógio Quântico (GroundRuneDecal) + Anel Shockwave em pool!
+            VfxTextureKind decalTex = _isQuantumSpec ? VfxTextureKind.QuantumClock : VfxTextureKind.AnuCircle;
+            bool isExpandingShock = r1 > r0 * 1.45f && r0 < 0.6f;
+            float maxR = Mathf.Max(0.4f, Mathf.Max(r0, r1));
+            AddPooledMeshFx(
+                isExpandingShock ? VfxMeshKind.ShockwaveTorus : VfxMeshKind.GroundDisc,
+                isExpandingShock ? VfxShaderKind.ShockwaveRing : VfxShaderKind.GroundRuneDecal,
+                isExpandingShock ? VfxTextureKind.ShockwaveRing : decalTex,
+                VfxTextureKind.VoronoiEnergy,
+                col,
+                new Color(col.r * 2.4f + 0.6f, col.g * 2.4f + 0.6f, col.b * 2.4f + 0.6f, 1f),
+                isExpandingShock ? 3.0f : 2.5f,
+                center + Vector3.up * (y0 + 0.03f),
+                center + Vector3.up * (y1 + 0.03f),
+                0f,
+                rot,
+                new Vector3(0f, spin * 0.45f, 0f),
+                Vector3.one * Mathf.Max(0.15f, r0),
+                Vector3.one * (maxR * 0.92f),
+                Vector3.one * maxR,
+                delay,
+                dur,
+                animateDissolve: true,
+                shaderSpinSpeed: spin * 0.015f);
+
+            var lr = CreateLine("Ring", col, width);
+            lr.loop = true;
+            lr.positionCount = segs;
+            lr.enabled = false;
+            _rings.Add(new RingAnim
+            {
+                Lr = lr, Mat = lr.sharedMaterial, BaseColor = col, Center = center, Rot = rot,
+                Segments = segs, StartRadius = r0, EndRadius = r1, StartY = y0, EndY = y1,
+                Width = width, SpinDegPerSec = spin, Delay = delay, Duration = dur
+            });
+            RegisterDuration(delay, dur);
+        }
+
+        private void AddBeam(Vector3 a, Vector3 b, int segs, float arcH, float jitter, float w0, float w1, bool travel, Color col, float delay, float dur)
+        {
+            // Upgrade AAA: Feixe volumétrico 3D (vfx_beam_tube.fbx) com Raio Ramificado ou Traço Fotônico + ErosionSlash HDR!
+            Vector3 diff = b - a;
+            float len = Mathf.Max(0.2f, diff.magnitude);
+            Quaternion beamRot = diff.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(diff.normalized, Vector3.up) : Quaternion.identity;
+            float radScale = Mathf.Max(0.35f, w0 * 3.8f);
+            AddPooledMeshFx(
+                VfxMeshKind.BeamTube,
+                VfxShaderKind.ErosionSlash,
+                jitter > 0.05f ? VfxTextureKind.LightningArc : VfxTextureKind.PierceStreak,
+                VfxTextureKind.VoronoiEnergy,
+                col,
+                new Color(3.0f, 3.0f, 3.2f, 1f),
+                3.2f,
+                a,
+                a,
+                0f,
+                beamRot,
+                new Vector3(0f, 0f, 120f),
+                new Vector3(radScale * 0.5f, radScale * 0.5f, len * (travel ? 0.35f : 1f)),
+                new Vector3(radScale, radScale, len),
+                new Vector3(Mathf.Max(0.12f, w1 * 2.2f), Mathf.Max(0.12f, w1 * 2.2f), len),
+                delay,
+                dur,
+                animateDissolve: true);
+
+            var lr = CreateLine("Beam", col, w0);
+            lr.loop = false;
+            lr.positionCount = Mathf.Max(2, segs);
+            lr.enabled = false;
+            _beams.Add(new BeamAnim
+            {
+                Lr = lr, Mat = lr.sharedMaterial, BaseColor = col, PointA = a, PointB = b,
+                Segments = Mathf.Max(2, segs), ArcHeight = arcH, Jitter = jitter,
+                StartWidth = w0, EndWidth = w1, AnimateTravel = travel, Delay = delay, Duration = dur
+            });
+            RegisterDuration(delay, dur);
+        }
+
+        private void AddSlash(Vector3 center, Quaternion rot, float radius, float startDeg, float sweepDeg, float width, Color col, float delay, float dur)
+        {
+            // Upgrade AAA: Meia-lua 3D real (vfx_slash_arc.fbx) com ErosionSlash + Pincelada Anime + Dissolve de Fumaça!
+            float s = Mathf.Max(0.45f, radius * 0.92f);
+            AddPooledMeshFx(
+                Mathf.Abs(sweepDeg) > 200f ? VfxMeshKind.SlashDoubleCross : VfxMeshKind.SlashArc,
+                VfxShaderKind.ErosionSlash,
+                VfxTextureKind.SlashBrush,
+                VfxTextureKind.SmokeDissolve,
+                col,
+                new Color(3.2f, 3.2f, 3.4f, 1f),
+                3.2f,
+                center,
+                center,
+                0f,
+                rot * Quaternion.Euler(0f, startDeg, 0f),
+                new Vector3(0f, sweepDeg * 1.15f, 0f),
+                Vector3.one * (s * 0.72f),
+                Vector3.one * (s * 1.12f),
+                Vector3.one * (s * 1.24f),
+                delay,
+                dur,
+                animateDissolve: true);
+
+            var lr = CreateLine("Slash", col, width);
+            lr.loop = false;
+            lr.positionCount = 18;
+            lr.enabled = false;
+            _slashes.Add(new SlashAnim
+            {
+                Lr = lr, Mat = lr.sharedMaterial, BaseColor = col, Center = center, Rot = rot,
+                Radius = radius, StartDeg = startDeg, SweepDeg = sweepDeg, Width = width,
+                Delay = delay, Duration = dur
+            });
+            RegisterDuration(delay, dur);
+        }
+
+        private void AddHelix(Vector3 center, float rBot, float rTop, float h, float turns, float phase, float spin, float width, bool descend, Color col, float delay, float dur)
+        {
+            // Upgrade AAA: Fita Espiral 3D ou Funil de Vórtice (Blender) com EnergyFresnel + Fluid Wisps!
+            bool isFunnel = rTop > rBot * 1.25f;
+            float avgR = Mathf.Max(0.4f, (rBot + rTop) * 0.55f);
+            float hScale = Mathf.Max(0.5f, h * 0.45f);
+            AddPooledMeshFx(
+                isFunnel ? VfxMeshKind.VortexFunnel : VfxMeshKind.RibbonSpiral,
+                VfxShaderKind.EnergyFresnel,
+                VfxTextureKind.FluidWisps,
+                VfxTextureKind.FluidWisps,
+                col,
+                new Color(2.4f, 2.7f, 3.2f, 1f),
+                2.7f,
+                center + Vector3.up * (descend ? h * 0.35f : 0.05f),
+                center + Vector3.up * (descend ? 0.05f : h * 0.15f),
+                0f,
+                Quaternion.Euler(0f, phase * Mathf.Rad2Deg, 0f),
+                new Vector3(0f, spin * 0.85f, 0f),
+                new Vector3(avgR * 0.6f, hScale * 0.35f, avgR * 0.6f),
+                new Vector3(avgR, hScale, avgR),
+                new Vector3(avgR * 1.15f, hScale * 1.15f, avgR * 1.15f),
+                delay,
+                dur,
+                animateDissolve: false);
+
+            var lr = CreateLine("Helix", col, width);
+            lr.loop = false;
+            lr.positionCount = 32;
+            lr.enabled = false;
+            _helices.Add(new HelixAnim
+            {
+                Lr = lr, Mat = lr.sharedMaterial, BaseColor = col, Center = center,
+                RadiusBottom = rBot, RadiusTop = rTop, Height = h, Turns = turns,
+                PhaseOffset = phase, SpinSpeed = spin, Width = width, Descend = descend,
+                Delay = delay, Duration = dur
+            });
+            RegisterDuration(delay, dur);
+        }
+
+        private void AddProp(PrimitiveType prim, Vector3 p0, Vector3 p1, float arcH, Vector3 s0, Vector3 sMid, Vector3 s1, Vector3 spin, Color col, float delay, float dur)
+        {
+            // Upgrade AAA: substitui primitivas Unity (Sphere/Cube/Cylinder) pelos meshes Blender AAA em pool + Shaders HDR!
+            VfxMeshKind meshKind = prim == PrimitiveType.Sphere
+                ? VfxMeshKind.DomeHemi
+                : (prim == PrimitiveType.Cylinder ? VfxMeshKind.ChronoRings : VfxMeshKind.ShardSpike);
+            VfxShaderKind shaderKind = prim == PrimitiveType.Sphere || prim == PrimitiveType.Cylinder
+                ? VfxShaderKind.EnergyFresnel
+                : VfxShaderKind.ErosionSlash;
+            VfxTextureKind texKind = prim == PrimitiveType.Sphere
+                ? VfxTextureKind.VoronoiEnergy
+                : (prim == PrimitiveType.Cylinder ? VfxTextureKind.CausticsFine : VfxTextureKind.SlashBrush);
+
+            AddPooledMeshFx(
+                meshKind,
+                shaderKind,
+                texKind,
+                VfxTextureKind.VoronoiEnergy,
+                col,
+                new Color(col.r * 2.2f + 0.8f, col.g * 2.2f + 0.8f, col.b * 2.2f + 0.8f, 1f),
+                2.8f,
+                p0,
+                p1,
+                arcH,
+                Quaternion.identity,
+                spin,
+                s0,
+                sMid,
+                s1,
+                delay,
+                dur,
+                animateDissolve: shaderKind == VfxShaderKind.ErosionSlash);
+        }
+
+        private void AddBurst(Vector3 worldPos, Color col, int count, float size, float speed, float life)
+        {
+            var ps = VfxObjectPoolAndLibrary.SpawnHdrSparkBurst(transform, worldPos - transform.position, col, count, speed, Mathf.Max(0.14f, size * 1.15f));
+            if (ps != null)
+            {
+                var main = ps.main;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+            }
+            RegisterDuration(0f, life);
+        }
+
+        // ==================== CONSTRUTORES DOS 6 EFEITOS CINEMÁTICOS DA ARENA 360° ====================
+
+        public void BuildCriticalKnockback(Vector3 pos, Vector3 pushDir, bool isMonk)
+        {
+            _scale = isMonk ? 1.55f : 1.05f;
+            Vector3 flatDir = new Vector3(pushDir.x, 0f, pushDir.z);
+            Quaternion dirRot = flatDir.sqrMagnitude > 0.001f ? Quaternion.LookRotation(flatDir.normalized, Vector3.up) : Quaternion.identity;
+            Color primary = isMonk ? new Color(1.0f, 0.72f, 0.14f, 1f) : new Color(1.0f, 0.90f, 0.45f, 1f);
+            Color core = new Color(3.8f, 3.4f, 2.2f, 1f);
+            Vector3 hitPos = pos + Vector3.up * 0.95f;
+            Vector3 ground = pos + Vector3.up * 0.05f;
+
+            // 1. Flash Estrela de Impacto HDR instantâneo
+            AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.ShockwaveRing, VfxTextureKind.ImpactStar, VfxTextureKind.VoronoiEnergy,
+                primary, core, isMonk ? 4.2f : 3.4f, hitPos, hitPos, 0f, dirRot * Quaternion.Euler(90f, 0f, 0f), new Vector3(0f, 0f, 180f),
+                Vector3.one * 0.35f, Vector3.one * (1.75f * _scale), Vector3.one * (2.2f * _scale), 0f, 0.34f);
+
+            // 2. Onda de choque expansiva no solo
+            AddPooledMeshFx(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing, VfxTextureKind.FluidWisps,
+                primary, core, 3.2f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 140f, 0f),
+                Vector3.one * 0.3f, Vector3.one * (1.8f * _scale), Vector3.one * (2.8f * _scale), 0.02f, 0.46f);
+
+            // 3. Monk / Cibermonge: Cratera no solo + Funil de Chi Dourado direcional + corte duplo em X!
+            if (isMonk)
+            {
+                AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.GroundCrack, VfxTextureKind.SmokeDissolve,
+                    new Color(1.0f, 0.56f, 0.12f, 1f), core, 3.2f, ground, ground, 0f, Quaternion.identity, Vector3.zero,
+                    Vector3.one * 1.8f, Vector3.one * 2.5f, Vector3.one * 2.6f, 0.03f, 1.15f, animateDissolve: true, shaderSpinSpeed: 0f);
+                AddPooledMeshFx(VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel, VfxTextureKind.FluidWisps, VfxTextureKind.FluidWisps,
+                    primary, core, 3.4f, hitPos, hitPos + flatDir.normalized * 2.6f, 0f, dirRot * Quaternion.Euler(90f, 0f, 0f), new Vector3(0f, 320f, 0f),
+                    Vector3.one * 0.55f, Vector3.one * 1.45f, Vector3.one * 1.85f, 0.02f, 0.52f, animateDissolve: false);
+            }
+            else
+            {
+                AddPooledMeshFx(VfxMeshKind.SlashDoubleCross, VfxShaderKind.ErosionSlash, VfxTextureKind.SlashBrush, VfxTextureKind.SmokeDissolve,
+                    primary, core, 3.4f, hitPos, hitPos, 0f, dirRot, new Vector3(0f, 110f, 0f),
+                    Vector3.one * 0.7f, Vector3.one * 1.35f, Vector3.one * 1.5f, 0f, 0.34f);
+            }
+
+            AddBurst(hitPos, primary, isMonk ? 34 : 20, 0.22f, isMonk ? 8.5f : 5.8f, 0.65f);
+        }
+
+        public void BuildHeadshot(Vector3 headPos)
+        {
+            Color gold = new Color(1.0f, 0.94f, 0.45f, 1f);
+            Color core = new Color(4.2f, 4.0f, 3.2f, 1f);
+
+            // Flash perfurante cirúrgico + Estrela de impacto + Anel de concussão (-100 TP!)
+            AddPooledMeshFx(VfxMeshKind.BeamTube, VfxShaderKind.ErosionSlash, VfxTextureKind.PierceStreak, VfxTextureKind.VoronoiEnergy,
+                gold, core, 4.0f, headPos - Vector3.right * 1.2f, headPos - Vector3.right * 1.2f, 0f, Quaternion.LookRotation(Vector3.right, Vector3.up), Vector3.zero,
+                new Vector3(0.45f, 0.45f, 2.4f), new Vector3(0.65f, 0.65f, 2.8f), new Vector3(0.10f, 0.10f, 3.0f), 0f, 0.26f);
+            AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.ShockwaveRing, VfxTextureKind.ImpactStar, VfxTextureKind.VoronoiEnergy,
+                gold, core, 4.2f, headPos, headPos, 0f, Quaternion.Euler(90f, 0f, 0f), new Vector3(0f, 0f, 220f),
+                Vector3.one * 0.25f, Vector3.one * 1.35f, Vector3.one * 1.65f, 0f, 0.32f);
+            AddPooledMeshFx(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing, VfxTextureKind.LightningArc,
+                new Color(0.45f, 0.92f, 1.0f, 1f), core, 3.2f, headPos, headPos, 0f, Quaternion.identity, new Vector3(0f, 180f, 0f),
+                Vector3.one * 0.2f, Vector3.one * 1.25f, Vector3.one * 1.9f, 0.03f, 0.44f);
+            AddBurst(headPos, gold, 24, 0.20f, 6.4f, 0.52f);
+        }
+
+        public void BuildCliffFallOrWallSlam(Vector3 impactPos, bool isCliffFall)
+        {
+            Vector3 ground = impactPos + Vector3.up * 0.05f;
+            Color col = isCliffFall ? new Color(1.0f, 0.52f, 0.16f, 1f) : new Color(0.26f, 0.90f, 1.0f, 1f);
+            Color core = new Color(3.4f, 2.8f, 1.8f, 1f);
+
+            AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.GroundCrack, VfxTextureKind.SmokeDissolve,
+                col, core, 3.2f, ground, ground, 0f, Quaternion.identity, Vector3.zero,
+                Vector3.one * 1.6f, Vector3.one * 2.6f, Vector3.one * 2.8f, 0f, 1.35f, animateDissolve: true, shaderSpinSpeed: 0f);
+            AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.ShatterRing, VfxTextureKind.VoronoiEnergy,
+                col, core, 2.8f, ground + Vector3.up * 0.02f, ground + Vector3.up * 0.02f, 0f, Quaternion.identity, Vector3.zero,
+                Vector3.one * 0.8f, Vector3.one * 2.9f, Vector3.one * 3.3f, 0.03f, 0.72f, animateDissolve: true, shaderSpinSpeed: 0.4f);
+            AddPooledMeshFx(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing, VfxTextureKind.SmokeDissolve,
+                col, core, 3.2f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 95f, 0f),
+                Vector3.one * 0.4f, Vector3.one * 2.2f, Vector3.one * 3.4f, 0f, 0.48f);
+
+            for (int i = 0; i < 6; i++)
+            {
+                float a = (i / 6f) * Mathf.PI * 2f;
+                Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                AddPooledMeshFx(VfxMeshKind.ShardSpike, VfxShaderKind.ErosionSlash, VfxTextureKind.SlashBrush, VfxTextureKind.SmokeDissolve,
+                    col, core, 2.5f, ground, ground + dir * 2.1f, 1.15f, Quaternion.Euler(35f, a * Mathf.Rad2Deg, 0f), new Vector3(180f, 240f, 90f),
+                    Vector3.one * 0.5f, Vector3.one * 0.65f, Vector3.one * 0.15f, 0.02f, 0.62f);
+            }
+            AddBurst(ground + Vector3.up * 0.4f, col, 28, 0.24f, 6.8f, 0.72f);
+        }
+
+        public void BuildSkillchainExplosion(Vector3 targetPos, int scLevel, ElementType element)
+        {
+            var pal = VfxObjectPoolAndLibrary.GetElementVfxPalette(element);
+            float scScale = 1.0f + (scLevel - 1) * 0.35f;
+            Vector3 ground = targetPos + Vector3.up * 0.06f;
+            Vector3 mid = targetPos + Vector3.up * 1.0f;
+
+            // 1. Círculo Rúnico Cósmico de ANU girando no solo!
+            AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.AnuCircle, VfxTextureKind.VoronoiEnergy,
+                pal.Primary, pal.HotCore, 2.8f + scLevel * 0.4f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 55f, 0f),
+                Vector3.one * (0.6f * scScale), Vector3.one * (2.4f * scScale), Vector3.one * (2.8f * scScale), 0f, 1.35f, animateDissolve: true, shaderSpinSpeed: 0.9f);
+
+            // 2. Dupla Hélice Espiral subindo
+            AddPooledMeshFx(VfxMeshKind.RibbonSpiral, VfxShaderKind.EnergyFresnel, VfxTextureKind.FluidWisps, VfxTextureKind.VoronoiEnergy,
+                pal.Secondary, pal.HotCore, 3.0f, ground, ground + Vector3.up * 0.5f, 0f, Quaternion.identity, new Vector3(0f, 260f, 0f),
+                Vector3.one * (0.5f * scScale), Vector3.one * (1.25f * scScale), Vector3.one * (1.6f * scScale), 0.05f, 0.95f, animateDissolve: false);
+
+            // 3. Cúpula Fresnel + Onda de Choque no clímax
+            AddPooledMeshFx(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, pal.NoiseTex, pal.NoiseTex,
+                pal.Primary, pal.HotCore, 3.2f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, -90f, 0f),
+                Vector3.one * 0.3f, Vector3.one * (1.9f * scScale), Vector3.one * (2.5f * scScale), 0.12f, 0.72f, animateDissolve: false);
+            AddPooledMeshFx(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing, VfxTextureKind.VoronoiEnergy,
+                pal.Secondary, pal.HotCore, 3.6f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 120f, 0f),
+                Vector3.one * 0.4f, Vector3.one * (2.5f * scScale), Vector3.one * (3.6f * scScale), 0.14f, 0.58f);
+
+            AddBurst(mid, pal.Primary, 22 + scLevel * 10, 0.24f, 6.2f + scLevel, 0.85f);
+        }
+
+        public void BuildMagicBurst(Vector3 targetPos, ElementType element, bool isWaterLightning)
+        {
+            var pal = VfxObjectPoolAndLibrary.GetElementVfxPalette(element);
+            Vector3 ground = targetPos + Vector3.up * 0.06f;
+            Vector3 mid = targetPos + Vector3.up * 1.1f;
+
+            AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.AnuCircle, pal.NoiseTex,
+                pal.Primary, pal.HotCore, 3.2f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, -85f, 0f),
+                Vector3.one * 0.8f, Vector3.one * 2.5f, Vector3.one * 2.9f, 0f, 1.15f, animateDissolve: true, shaderSpinSpeed: -1.1f);
+            AddPooledMeshFx(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, pal.NoiseTex, pal.NoiseTex,
+                pal.Primary, pal.HotCore, 3.4f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 120f, 0f),
+                Vector3.one * 0.4f, Vector3.one * 2.2f, Vector3.one * 2.8f, 0.05f, 0.78f, animateDissolve: false);
+
+            // Sinergia especial Água + Raio (+30%): 3 pilares elétricos pesados descendo do céu!
+            if (isWaterLightning || element == ElementType.Lightning)
+            {
+                Color boltCol = isWaterLightning ? new Color(0.28f, 0.96f, 1.0f, 1f) : pal.Primary;
+                int bolts = isWaterLightning ? 3 : 1;
+                for (int i = 0; i < bolts; i++)
+                {
+                    Vector3 off = i == 0 ? Vector3.zero : new Vector3(Mathf.Cos(i * 2.2f) * 1.1f, 0f, Mathf.Sin(i * 2.2f) * 1.1f);
+                    Vector3 top = targetPos + off + Vector3.up * 6.5f;
+                    AddPooledMeshFx(VfxMeshKind.BeamTube, VfxShaderKind.ErosionSlash, VfxTextureKind.LightningHeavy, VfxTextureKind.VoronoiEnergy,
+                        boltCol, new Color(3.8f, 3.9f, 4.2f, 1f), 4.2f, top, top, 0f, Quaternion.LookRotation(Vector3.down, Vector3.forward), new Vector3(0f, 0f, 240f),
+                        new Vector3(1.1f, 1.1f, 6.6f), new Vector3(1.5f, 1.5f, 6.6f), new Vector3(0.15f, 0.15f, 6.6f), i * 0.06f, 0.42f);
+                }
+            }
+            AddBurst(mid, pal.Secondary, isWaterLightning ? 40 : 26, 0.24f, 7.2f, 0.80f);
+        }
+
+        public void BuildQuantumOracle(Vector3 pos, bool isRollback)
+        {
+            Vector3 ground = pos + Vector3.up * 0.06f;
+            Vector3 mid = pos + Vector3.up * 1.15f;
+            Color primary = isRollback ? new Color(0.22f, 0.96f, 0.88f, 1f) : new Color(0.54f, 0.72f, 1.0f, 1f);
+            Color gold = new Color(1.0f, 0.86f, 0.36f, 1f);
+            Color core = new Color(3.2f, 3.4f, 3.8f, 1f);
+
+            // Relógio Quântico gigante girando para trás no Rollback ou desacelerando no Stop!
+            AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.QuantumClock, VfxTextureKind.VoronoiEnergy,
+                gold, core, 3.2f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, isRollback ? -160f : 18f, 0f),
+                Vector3.one * 0.5f, Vector3.one * 2.6f, Vector3.one * 2.8f, 0f, 1.45f, animateDissolve: true, shaderSpinSpeed: isRollback ? -2.2f : 0.15f);
+            // 3 Anéis Astrolábicos 3D orbitando o alvo
+            AddPooledMeshFx(VfxMeshKind.ChronoRings, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine, VfxTextureKind.VoronoiEnergy,
+                primary, core, 3.0f, mid, mid, 0f, Quaternion.identity, new Vector3(38f, isRollback ? -220f : 45f, 24f),
+                Vector3.one * 0.4f, Vector3.one * 1.35f, Vector3.one * 1.55f, 0.04f, 1.25f, animateDissolve: false);
+            AddPooledMeshFx(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine, VfxTextureKind.CausticsFine,
+                primary, core, 2.6f, ground, ground, 0f, Quaternion.identity, Vector3.zero,
+                Vector3.one * 0.3f, Vector3.one * 1.75f, Vector3.one * 2.0f, 0.06f, 1.1f, animateDissolve: false);
+            AddBurst(mid, primary, 28, 0.20f, 5.2f, 0.85f);
+        }
+
+        public int PooledMeshFxCount => _pooledMeshes.Count;
+        public float TotalDuration => _totalDuration;
+
+        /// <summary>
+        /// F15 — Construtor dedicado dos 5 efeitos reais de magia 3D: Fogo, Gelo, Veneno, Éter e Raio.
+        /// </summary>
+        public void BuildElementalRealMagic(ElementalMagicSchool school, Vector3 casterPos, Vector3 targetPos)
+        {
+            Vector3 ground = targetPos + Vector3.up * 0.06f;
+            Vector3 mid = targetPos + Vector3.up * 0.95f;
+            Vector3 castOrigin = casterPos + Vector3.up * 1.1f;
+            Vector3 travelDir = (mid - castOrigin);
+            float travelDist = travelDir.magnitude;
+            Quaternion castRot = travelDist > 0.1f ? Quaternion.LookRotation(travelDir.normalized, Vector3.up) : Quaternion.identity;
+
+            switch (school)
+            {
+                case ElementalMagicSchool.Fire:
+                {
+                    Color flameOrange = new Color(1.0f, 0.42f, 0.06f, 1f);
+                    Color flameGold = new Color(1.0f, 0.78f, 0.18f, 1f);
+                    Color hotCore = new Color(4.2f, 2.8f, 0.9f, 1f);
+
+                    // Trilha flamejante do conjurador até o alvo
+                    if (travelDist > 0.8f)
+                    {
+                        AddPooledMeshFx(VfxMeshKind.BeamTube, VfxShaderKind.ErosionSlash, VfxTextureKind.SmokeDissolve, VfxTextureKind.FluidWisps,
+                            flameOrange, hotCore, 3.6f, castOrigin, castOrigin, 0f, castRot, new Vector3(0f, 0f, 240f),
+                            new Vector3(0.45f, 0.45f, travelDist), new Vector3(0.75f, 0.75f, travelDist), new Vector3(0.12f, 0.12f, travelDist), 0f, 0.35f);
+                    }
+
+                    // Coluna/Vórtice de Fogo Incandescente subindo (estilo Prints 3 e 4!)
+                    AddPooledMeshFx(VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel, VfxTextureKind.SmokeDissolve, VfxTextureKind.FluidWisps,
+                        flameOrange, hotCore, 4.0f, ground, ground + Vector3.up * 0.65f, 0f, Quaternion.identity, new Vector3(0f, 260f, 0f),
+                        Vector3.one * 0.45f, new Vector3(1.55f, 2.1f, 1.55f), new Vector3(1.9f, 2.4f, 1.9f), 0.03f, 0.95f, animateDissolve: false);
+
+                    // Bola de fogo central + onda térmica no chão
+                    AddPooledMeshFx(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, VfxTextureKind.VoronoiEnergy, VfxTextureKind.SmokeDissolve,
+                        flameGold, hotCore, 3.8f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, -140f, 0f),
+                        Vector3.one * 0.35f, Vector3.one * 1.75f, Vector3.one * 2.25f, 0.02f, 0.68f, animateDissolve: false);
+                    AddPooledMeshFx(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing, VfxTextureKind.SmokeDissolve,
+                        flameOrange, hotCore, 3.4f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 110f, 0f),
+                        Vector3.one * 0.3f, Vector3.one * 2.1f, Vector3.one * 3.1f, 0.04f, 0.55f);
+                    AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.GroundCrack, VfxTextureKind.SmokeDissolve,
+                        flameOrange, hotCore, 2.6f, ground, ground, 0f, Quaternion.identity, Vector3.zero,
+                        Vector3.one * 1.1f, Vector3.one * 2.2f, Vector3.one * 2.4f, 0.06f, 1.15f, animateDissolve: true, shaderSpinSpeed: 0f);
+
+                    AddBurst(mid, flameGold, 36, 0.24f, 6.8f, 0.85f);
+                    break;
+                }
+
+                case ElementalMagicSchool.Ice:
+                {
+                    Color iceCyan = new Color(0.32f, 0.88f, 1.0f, 1f);
+                    Color frostCore = new Color(3.4f, 4.0f, 4.6f, 1f);
+
+                    // Coroa de 6 cristais/espinhos de gelo 3D emergindo do chão
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float a = (i / 6f) * Mathf.PI * 2f;
+                        Vector3 off = new Vector3(Mathf.Cos(a) * 0.95f, 0f, Mathf.Sin(a) * 0.95f);
+                        Quaternion tilt = Quaternion.Euler(20f, -a * Mathf.Rad2Deg + 90f, 0f);
+                        AddPooledMeshFx(VfxMeshKind.ShardSpike, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine, VfxTextureKind.VoronoiEnergy,
+                            iceCyan, frostCore, 3.2f, ground + off - Vector3.up * 0.45f, ground + off + Vector3.up * 0.25f, 0f,
+                            tilt, new Vector3(0f, 25f, 0f),
+                            new Vector3(0.45f, 0.2f, 0.45f), new Vector3(0.62f, 1.65f, 0.62f), new Vector3(0.50f, 1.45f, 0.50f),
+                            i * 0.03f, 1.15f, animateDissolve: false);
+                    }
+
+                    // Cúpula criogênica + runa de gelo trincado no solo
+                    AddPooledMeshFx(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine, VfxTextureKind.VoronoiEnergy,
+                        iceCyan, frostCore, 3.0f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 45f, 0f),
+                        Vector3.one * 0.4f, Vector3.one * 1.85f, Vector3.one * 2.15f, 0.04f, 0.95f, animateDissolve: false);
+                    AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.ShatterRing, VfxTextureKind.CausticsFine,
+                        iceCyan, frostCore, 3.0f, ground, ground, 0f, Quaternion.identity, Vector3.zero,
+                        Vector3.one * 0.9f, Vector3.one * 2.6f, Vector3.one * 2.9f, 0f, 1.25f, animateDissolve: true, shaderSpinSpeed: 0.35f);
+
+                    AddBurst(mid, iceCyan, 30, 0.20f, 5.4f, 0.90f);
+                    break;
+                }
+
+                case ElementalMagicSchool.Poison:
+                {
+                    Color toxicGreen = new Color(0.24f, 0.96f, 0.34f, 1f);
+                    Color acidLime = new Color(0.68f, 1.0f, 0.22f, 1f);
+                    Color venomCore = new Color(1.8f, 3.6f, 1.1f, 1f);
+
+                    // Poça ácida corrosiva no solo
+                    AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.FluidWisps, VfxTextureKind.SmokeDissolve,
+                        toxicGreen, venomCore, 2.8f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 35f, 0f),
+                        Vector3.one * 0.7f, Vector3.one * 2.5f, Vector3.one * 2.9f, 0f, 1.45f, animateDissolve: true, shaderSpinSpeed: 0.55f);
+
+                    // Nuvem tóxica ascendente + vórtice de miasma venenoso
+                    AddPooledMeshFx(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, VfxTextureKind.SmokeDissolve, VfxTextureKind.FluidWisps,
+                        toxicGreen, venomCore, 2.6f, ground, ground + Vector3.up * 0.35f, 0f, Quaternion.identity, new Vector3(0f, -55f, 0f),
+                        Vector3.one * 0.5f, Vector3.one * 1.95f, Vector3.one * 2.45f, 0.04f, 1.25f, animateDissolve: false);
+                    AddPooledMeshFx(VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel, VfxTextureKind.FluidWisps, VfxTextureKind.SmokeDissolve,
+                        acidLime, venomCore, 2.9f, ground, ground + Vector3.up * 0.8f, 0f, Quaternion.identity, new Vector3(0f, 130f, 0f),
+                        Vector3.one * 0.45f, new Vector3(1.35f, 1.75f, 1.35f), new Vector3(1.75f, 2.15f, 1.75f), 0.06f, 1.15f, animateDissolve: false);
+
+                    AddBurst(mid, acidLime, 32, 0.22f, 4.2f, 1.05f);
+                    break;
+                }
+
+                case ElementalMagicSchool.Lightning:
+                {
+                    Color boltBlue = new Color(0.36f, 0.86f, 1.0f, 1f);
+                    Color boltCore = new Color(3.8f, 4.0f, 4.5f, 1f);
+
+                    // Pilar elétrico principal descendo do céu
+                    Vector3 skyPos = targetPos + Vector3.up * 7.0f;
+                    AddPooledMeshFx(VfxMeshKind.BeamTube, VfxShaderKind.ErosionSlash, VfxTextureKind.LightningHeavy, VfxTextureKind.LightningArc,
+                        boltBlue, boltCore, 4.4f, skyPos, skyPos, 0f, Quaternion.LookRotation(Vector3.down, Vector3.forward), new Vector3(0f, 0f, 320f),
+                        new Vector3(1.0f, 1.0f, 7.2f), new Vector3(1.45f, 1.45f, 7.2f), new Vector3(0.15f, 0.15f, 7.2f), 0f, 0.45f);
+
+                    // 4 arcos ramificados elétricos
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float a = (i / 4f) * Mathf.PI * 2f;
+                        Vector3 arcEnd = ground + new Vector3(Mathf.Cos(a) * 2.2f, 0.2f, Mathf.Sin(a) * 2.2f);
+                        AddBeam(mid, arcEnd, 10, 0.35f, 0.22f, 0.04f, 0.35f, false, boltBlue, 0.02f * i, 0.42f);
+                    }
+
+                    AddPooledMeshFx(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing, VfxTextureKind.LightningArc,
+                        boltBlue, boltCore, 3.6f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 200f, 0f),
+                        Vector3.one * 0.3f, Vector3.one * 2.3f, Vector3.one * 3.4f, 0.03f, 0.50f);
+                    AddBurst(mid, boltBlue, 34, 0.20f, 7.5f, 0.70f);
+                    break;
+                }
+
+                default: // ElementalMagicSchool.Aether
+                {
+                    Color aetherCyan = new Color(0.38f, 0.90f, 1.0f, 1f);
+                    Color aetherViolet = new Color(0.72f, 0.42f, 1.0f, 1f);
+                    Color aetherCore = new Color(3.6f, 3.4f, 4.4f, 1f);
+
+                    // Círculo Cósmico de ANU + Dupla Espiral + Anéis Astrolábicos
+                    AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.AnuCircle, VfxTextureKind.VoronoiEnergy,
+                        aetherCyan, aetherCore, 3.4f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 75f, 0f),
+                        Vector3.one * 0.6f, Vector3.one * 2.6f, Vector3.one * 3.0f, 0f, 1.40f, animateDissolve: true, shaderSpinSpeed: 1.15f);
+                    AddPooledMeshFx(VfxMeshKind.RibbonSpiral, VfxShaderKind.EnergyFresnel, VfxTextureKind.FluidWisps, VfxTextureKind.VoronoiEnergy,
+                        aetherViolet, aetherCore, 3.2f, ground, ground + Vector3.up * 0.7f, 0f, Quaternion.identity, new Vector3(0f, 260f, 0f),
+                        Vector3.one * 0.45f, Vector3.one * 1.45f, Vector3.one * 1.85f, 0.04f, 1.05f, animateDissolve: false);
+                    AddPooledMeshFx(VfxMeshKind.ChronoRings, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine, VfxTextureKind.VoronoiEnergy,
+                        aetherCyan, aetherCore, 3.1f, mid, mid, 0f, Quaternion.identity, new Vector3(42f, -180f, 28f),
+                        Vector3.one * 0.35f, Vector3.one * 1.45f, Vector3.one * 1.75f, 0.05f, 1.15f, animateDissolve: false);
+
+                    AddBurst(mid, aetherViolet, 34, 0.22f, 6.0f, 0.90f);
+                    break;
+                }
+            }
+        }
+
+        private void Update()
+        {
+            _elapsed += Time.deltaTime;
+            if (_elapsed >= _totalDuration)
+            {
+                AetherMagicArtEffect3DController.SafeDestroy(gameObject);
+                return;
+            }
+
+            UpdateRings();
+            UpdateBeams();
+            UpdateSlashes();
+            UpdateHelices();
+            UpdateProps();
+            UpdatePooledMeshes();
+        }
+
+        private void UpdatePooledMeshes()
+        {
+            for (int i = 0; i < _pooledMeshes.Count; i++)
+            {
+                var pm = _pooledMeshes[i];
+                if (pm.Node == null || pm.Node.Go == null) continue;
+                float t = _elapsed - pm.Delay;
+                if (t < 0f || t > pm.Duration)
+                {
+                    if (pm.Node.Go.activeSelf) pm.Node.Go.SetActive(false);
+                    continue;
+                }
+
+                if (!pm.Node.Go.activeSelf) pm.Node.Go.SetActive(true);
+                float u = Mathf.Clamp01(t / Mathf.Max(0.01f, pm.Duration));
+                Vector3 pos = Vector3.Lerp(pm.StartPos, pm.EndPos, u);
+                pos.y += Mathf.Sin(u * Mathf.PI) * pm.ArcHeight;
+                pm.Node.Tr.position = pos;
+                pm.Node.Tr.rotation = pm.BaseRot * Quaternion.Euler(pm.SpinDeg * t);
+                pm.Node.Tr.localScale = u < 0.5f
+                    ? Vector3.Lerp(pm.StartScale, pm.MidScale, u * 2f)
+                    : Vector3.Lerp(pm.MidScale, pm.EndScale, (u - 0.5f) * 2f);
+
+                float alpha = SmoothAlpha(u);
+                float dissolve = pm.AnimateDissolve ? Mathf.SmoothStep(0f, 0.95f, Mathf.Max(0f, (u - 0.35f) / 0.65f)) : 0f;
+
+                var mpb = pm.Node.Mpb;
+                mpb.Clear();
+                if (pm.MainTex != null) mpb.SetTexture(PropMainTex, pm.MainTex);
+                if (pm.NoiseTex != null) mpb.SetTexture(PropNoiseTex, pm.NoiseTex);
+                mpb.SetColor(PropColor, pm.Color);
+                mpb.SetFloat(PropEmissionPower, pm.EmissionPower);
+                mpb.SetFloat(PropAlpha, alpha);
+                if (pm.ShaderKind == VfxShaderKind.ErosionSlash || pm.ShaderKind == VfxShaderKind.ShockwaveRing)
+                {
+                    mpb.SetColor(PropCoreColor, pm.CoreColor);
+                    mpb.SetFloat(PropDissolve, dissolve);
+                }
+                else if (pm.ShaderKind == VfxShaderKind.EnergyFresnel)
+                {
+                    mpb.SetColor(PropRimColor, pm.CoreColor);
+                }
+                else if (pm.ShaderKind == VfxShaderKind.GroundRuneDecal)
+                {
+                    mpb.SetColor(PropAccentColor, pm.CoreColor);
+                    mpb.SetFloat(PropDissolve, dissolve);
+                    mpb.SetFloat(PropSpinSpeed, pm.SpinSpeedShader);
+                }
+                pm.Node.Mr.SetPropertyBlock(mpb);
+            }
+        }
+
+        private static float SmoothAlpha(float u)
+        {
+            float fadeIn = Mathf.Clamp01(u / 0.14f);
+            float fadeOut = Mathf.Clamp01((1f - u) / 0.30f);
+            return fadeIn * fadeOut;
+        }
+
+        private void UpdateRings()
+        {
+            for (int i = 0; i < _rings.Count; i++)
+            {
+                var r = _rings[i];
+                if (r.Lr == null) continue;
+                float t = _elapsed - r.Delay;
+                if (t < 0f || t > r.Duration) { r.Lr.enabled = false; continue; }
+
+                r.Lr.enabled = true;
+                float u = Mathf.Clamp01(t / Mathf.Max(0.01f, r.Duration));
+                float ease = 1f - (1f - u) * (1f - u);
+                float rad = Mathf.Lerp(r.StartRadius, r.EndRadius, ease);
+                float y = Mathf.Lerp(r.StartY, r.EndY, ease);
+                float spinRad = r.SpinDegPerSec * t * Mathf.Deg2Rad;
+                float alpha = SmoothAlpha(u);
+
+                Color c = r.BaseColor;
+                c.a *= alpha;
+                r.Lr.startColor = c;
+                r.Lr.endColor = c;
+                r.Lr.startWidth = r.Width * (1f - u * 0.45f);
+                r.Lr.endWidth = r.Lr.startWidth;
+
+                Vector3 basePos = r.Center + Vector3.up * y;
+                for (int s = 0; s < r.Segments; s++)
+                {
+                    float a = spinRad + (s / (float)r.Segments) * Mathf.PI * 2f;
+                    Vector3 local = new Vector3(Mathf.Cos(a) * rad, 0f, Mathf.Sin(a) * rad);
+                    r.Lr.SetPosition(s, basePos + r.Rot * local);
+                }
+            }
+        }
+
+        private void UpdateBeams()
+        {
+            for (int i = 0; i < _beams.Count; i++)
+            {
+                var b = _beams[i];
+                if (b.Lr == null) continue;
+                float t = _elapsed - b.Delay;
+                if (t < 0f || t > b.Duration) { b.Lr.enabled = false; continue; }
+
+                b.Lr.enabled = true;
+                float u = Mathf.Clamp01(t / Mathf.Max(0.01f, b.Duration));
+                float alpha = SmoothAlpha(u);
+                Color c = b.BaseColor;
+                c.a *= alpha;
+                b.Lr.startColor = c;
+                b.Lr.endColor = c;
+                b.Lr.startWidth = Mathf.Lerp(b.StartWidth, b.EndWidth, u);
+                b.Lr.endWidth = b.Lr.startWidth * 0.7f;
+
+                float headFrac = b.AnimateTravel ? Mathf.Clamp01(u * 2.4f) : 1f;
+                float tailFrac = b.AnimateTravel ? Mathf.Clamp01((u - 0.35f) * 1.6f) : 0f;
+
+                for (int s = 0; s < b.Segments; s++)
+                {
+                    float frac = Mathf.Lerp(tailFrac, headFrac, s / (float)(b.Segments - 1));
+                    Vector3 p = Vector3.Lerp(b.PointA, b.PointB, frac);
+                    p.y += Mathf.Sin(frac * Mathf.PI) * b.ArcHeight;
+                    if (b.Jitter > 0.001f && s > 0 && s < b.Segments - 1)
+                    {
+                        float seed = i * 37.1f + s * 13.7f + Mathf.Floor(_elapsed * 24f) * 5.3f;
+                        p.x += Mathf.Sin(seed) * b.Jitter;
+                        p.y += Mathf.Cos(seed * 1.3f) * b.Jitter * 0.6f;
+                        p.z += Mathf.Sin(seed * 0.7f) * b.Jitter;
+                    }
+                    b.Lr.SetPosition(s, p);
+                }
+            }
+        }
+
+        private void UpdateSlashes()
+        {
+            for (int i = 0; i < _slashes.Count; i++)
+            {
+                var sl = _slashes[i];
+                if (sl.Lr == null) continue;
+                float t = _elapsed - sl.Delay;
+                if (t < 0f || t > sl.Duration) { sl.Lr.enabled = false; continue; }
+
+                sl.Lr.enabled = true;
+                float u = Mathf.Clamp01(t / Mathf.Max(0.01f, sl.Duration));
+                float alpha = SmoothAlpha(u);
+                Color c = sl.BaseColor;
+                c.a *= alpha;
+                sl.Lr.startColor = c;
+                sl.Lr.endColor = new Color(c.r, c.g, c.b, c.a * 0.25f);
+                sl.Lr.startWidth = sl.Width * (1f - u * 0.55f);
+                sl.Lr.endWidth = sl.Width * 0.15f;
+
+                int n = sl.Lr.positionCount;
+                float lead = Mathf.Clamp01(u * 1.9f);
+                float trail = Mathf.Clamp01((u - 0.22f) * 1.35f);
+                for (int s = 0; s < n; s++)
+                {
+                    float f = Mathf.Lerp(trail, lead, s / (float)(n - 1));
+                    float deg = sl.StartDeg + sl.SweepDeg * f;
+                    float rad = deg * Mathf.Deg2Rad;
+                    Vector3 local = new Vector3(Mathf.Cos(rad) * sl.Radius, 0f, Mathf.Sin(rad) * sl.Radius);
+                    sl.Lr.SetPosition(s, sl.Center + sl.Rot * local);
+                }
+            }
+        }
+
+        private void UpdateHelices()
+        {
+            for (int i = 0; i < _helices.Count; i++)
+            {
+                var h = _helices[i];
+                if (h.Lr == null) continue;
+                float t = _elapsed - h.Delay;
+                if (t < 0f || t > h.Duration) { h.Lr.enabled = false; continue; }
+
+                h.Lr.enabled = true;
+                float u = Mathf.Clamp01(t / Mathf.Max(0.01f, h.Duration));
+                float alpha = SmoothAlpha(u);
+                Color c = h.BaseColor;
+                c.a *= alpha;
+                h.Lr.startColor = c;
+                h.Lr.endColor = c;
+                h.Lr.startWidth = h.Width * (1f - u * 0.4f);
+                h.Lr.endWidth = h.Lr.startWidth * 0.4f;
+
+                int n = h.Lr.positionCount;
+                float spin = h.SpinSpeed * t * Mathf.Deg2Rad;
+                for (int s = 0; s < n; s++)
+                {
+                    float f = s / (float)(n - 1);
+                    float yFrac = h.Descend ? (1f - f) : f;
+                    float rad = Mathf.Lerp(h.RadiusBottom, h.RadiusTop, f);
+                    float ang = h.PhaseOffset + spin + f * h.Turns * Mathf.PI * 2f;
+                    Vector3 p = h.Center + new Vector3(Mathf.Cos(ang) * rad, yFrac * h.Height * Mathf.Clamp01(u * 2.2f), Mathf.Sin(ang) * rad);
+                    h.Lr.SetPosition(s, p);
+                }
+            }
+        }
+
+        private void UpdateProps()
+        {
+            for (int i = 0; i < _props.Count; i++)
+            {
+                var p = _props[i];
+                if (p.Tr == null) continue;
+                float t = _elapsed - p.Delay;
+                if (t < 0f || t > p.Duration)
+                {
+                    if (p.Tr.gameObject.activeSelf) p.Tr.gameObject.SetActive(false);
+                    continue;
+                }
+
+                if (!p.Tr.gameObject.activeSelf) p.Tr.gameObject.SetActive(true);
+                float u = Mathf.Clamp01(t / Mathf.Max(0.01f, p.Duration));
+                Vector3 pos = Vector3.Lerp(p.StartPos, p.EndPos, u);
+                pos.y += Mathf.Sin(u * Mathf.PI) * p.ArcHeight;
+                p.Tr.position = pos;
+
+                Vector3 sc = u < 0.5f
+                    ? Vector3.Lerp(p.StartScale, p.MidScale, u * 2f)
+                    : Vector3.Lerp(p.MidScale, p.EndScale, (u - 0.5f) * 2f);
+                p.Tr.localScale = sc;
+                p.Tr.localRotation = Quaternion.Euler(p.SpinDeg * t);
+
+                if (p.Mat != null)
+                {
+                    Color c = p.BaseColor;
+                    c.a *= SmoothAlpha(u);
+                    p.Mat.color = c;
+                }
+            }
+        }
+
+        private void OnDestroy()
+        {
+            for (int i = 0; i < _pooledMeshes.Count; i++)
+                VfxObjectPoolAndLibrary.ReleaseMeshNode(_pooledMeshes[i].Node);
+            _pooledMeshes.Clear();
+
+            for (int i = 0; i < _ownedMaterials.Count; i++)
+                AetherMagicArtEffect3DController.SafeDestroy(_ownedMaterials[i]);
+            _ownedMaterials.Clear();
+        }
+    }
+}

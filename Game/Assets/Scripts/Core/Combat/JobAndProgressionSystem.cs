@@ -80,6 +80,18 @@ namespace PlanetDiscover.Core.Combat
         Diamond = 2
     }
 
+    public enum QuantumTimeEffectKind
+    {
+        None = 0,
+        SlowEscalatingToStop = 1,   // Aplica Slow; se já estiver sob Slow, congela em Stop por múltiplos turnos
+        TimeDilationArea = 2,       // Dano em cruz + drena -40 CT + Slow (ou Stop se já estiver sob Slow)
+        StasisPrisonMultiTurn = 3,  // Congela em Stop absoluto por 3+ turnos + dano cósmico
+        ApplyQuantumRollback = 4,   // Grava Foto Temporal (HP, MP, Posição, Cooldowns) -> se morrer, volta no tempo mantendo o dano causado!
+        TemporalEchoDoubleHit = 5,  // Dano imediato + Pulso Temporal de +50% dano no mesmo alvo
+        AccelerateClockReset = 6,   // +65 CT + Haste + zera cooldowns das skills do aliado
+        TemporalCollapseUlt = 7     // 2.0x dano em alvos sob Slow/Stop + estende Stop em +8s (+2 turnos)
+    }
+
     public class JobPrerequisite
     {
         public JobType RequiredJob;
@@ -106,6 +118,8 @@ namespace PlanetDiscover.Core.Combat
         public StatusEffectType InflictsStatus = StatusEffectType.None;
         public float StatusDuration = 6f;
         public float BaseHitChance = 0.95f;
+        public float CooldownSeconds;
+        public QuantumTimeEffectKind QuantumTimeEffect = QuantumTimeEffectKind.None;
     }
 
     public class JobDefinition
@@ -145,6 +159,32 @@ namespace PlanetDiscover.Core.Combat
     }
 
     [Serializable]
+    public class SkillCooldownEntry
+    {
+        public string SkillId;
+        public float RemainingSeconds;
+    }
+
+    /// <summary>
+    /// Foto Temporal do Rollback Quântico (Oráculo Quântico — Arcano XIV):
+    /// Guarda HP, MP, Posição e Cooldowns de Skills no momento do buff.
+    /// Se o aliado morrer enquanto ativo, volta exatamente a esse estado — mantendo 100% do dano causado nos inimigos!
+    /// </summary>
+    [Serializable]
+    public class QuantumRollbackSnapshot
+    {
+        public bool IsActive;
+        public float RemainingSeconds;
+        public int SnapshotHp;
+        public int SnapshotMp;
+        public TileCoord SnapshotPosition;
+        public float SnapshotChargeTime;
+        public int TriggersCount;
+        public List<SkillCooldownEntry> SnapshotCooldowns = new List<SkillCooldownEntry>();
+        public List<ActiveStatusEffect> SnapshotPositiveBuffs = new List<ActiveStatusEffect>();
+    }
+
+    [Serializable]
     public class ActiveFoodBuff
     {
         public string FoodId;
@@ -167,6 +207,74 @@ namespace PlanetDiscover.Core.Combat
         BiologicalClone = 0, // Gasta Matéria Orgânica + Minerais (Soldados FFT)
         MechUnit = 1,        // Gasta Metais + Minerais (Mechas de Combate)
         SporeMutant = 2      // Gasta muita Matéria Orgânica (Criaturas Bio-Mutantes)
+    }
+
+    public enum CoreAttributeType
+    {
+        Strength = 0,
+        Intelligence = 1,
+        Dexterity = 2,
+        Stamina = 3
+    }
+
+    [Serializable]
+    public class ElementalResistanceProfile
+    {
+        public int Fire;
+        public int Ice;
+        public int Poison;
+        public int Lightning;
+        public int Cosmic;
+
+        public int GetResistance(ElementType element)
+        {
+            switch (element)
+            {
+                case ElementType.Fire: return Math.Clamp(Fire, 0, 100);
+                case ElementType.Ice: return Math.Clamp(Ice, 0, 100);
+                case ElementType.Lightning: return Math.Clamp(Lightning, 0, 100);
+                case ElementType.Cosmic: return Math.Clamp(Cosmic, 0, 100);
+                default: return 0;
+            }
+        }
+
+        public int GetResistanceForStatus(StatusEffectType status)
+        {
+            switch (status)
+            {
+                case StatusEffectType.Poison: return Math.Clamp(Poison, 0, 100);
+                case StatusEffectType.Burn: return Math.Clamp(Fire, 0, 100);
+                default: return 0;
+            }
+        }
+
+        public void SetResistance(ElementType element, int value)
+        {
+            int clamped = Math.Clamp(value, 0, 100);
+            switch (element)
+            {
+                case ElementType.Fire: Fire = clamped; break;
+                case ElementType.Ice: Ice = clamped; break;
+                case ElementType.Lightning: Lightning = clamped; break;
+                case ElementType.Cosmic: Cosmic = clamped; break;
+            }
+        }
+
+        public ElementalResistanceProfile Clone() => new ElementalResistanceProfile
+        {
+            Fire = Math.Clamp(Fire, 0, 100),
+            Ice = Math.Clamp(Ice, 0, 100),
+            Poison = Math.Clamp(Poison, 0, 100),
+            Lightning = Math.Clamp(Lightning, 0, 100),
+            Cosmic = Math.Clamp(Cosmic, 0, 100)
+        };
+    }
+
+    [Serializable]
+    public class SkillRankEntry
+    {
+        public string SkillId;
+        public int Rank;
     }
 
     [Serializable]
@@ -211,6 +319,34 @@ namespace PlanetDiscover.Core.Combat
         public int BaseDef = 10;
         public int BaseSpeed = 10;
 
+        // Árvore de Atributos RPG (R1: Level Up + Status + Peso Máximo + Resistências Elementais)
+        public const int BaseAttributeBaseline = 10;
+        public int Strength = BaseAttributeBaseline;
+        public int Intelligence = BaseAttributeBaseline;
+        public int Dexterity = BaseAttributeBaseline;
+        public int Stamina = BaseAttributeBaseline;
+        public int UnspentAttributePoints = 0;
+        public ElementalResistanceProfile Resistances = new ElementalResistanceProfile();
+
+        private int StrDelta => Math.Max(0, Strength - BaseAttributeBaseline);
+        private int IntDelta => Math.Max(0, Intelligence - BaseAttributeBaseline);
+        private int DexDelta => Math.Max(0, Dexterity - BaseAttributeBaseline);
+        private int StaDelta => Math.Max(0, Stamina - BaseAttributeBaseline);
+
+        public float MaxCarryWeightBonus => StrDelta * 2.5f + StaDelta * 1.5f;
+
+        public int GetAttribute(CoreAttributeType attr)
+        {
+            switch (attr)
+            {
+                case CoreAttributeType.Strength: return Strength;
+                case CoreAttributeType.Intelligence: return Intelligence;
+                case CoreAttributeType.Dexterity: return Dexterity;
+                case CoreAttributeType.Stamina: return Stamina;
+                default: return BaseAttributeBaseline;
+            }
+        }
+
         // Atributos Cósmicos da Bíblia "Crônicas do Éter Partido"
         public int Bravery = 70; // Determinação (0..100)
         public int Faith = 70;   // Sintonia (0..100)
@@ -250,9 +386,57 @@ namespace PlanetDiscover.Core.Combat
         public string EquippedPetId;             // Pet Companheiro (1 por vez: status passivos + segue no mapa)
 
         public List<string> UnlockedSkillIds = new List<string>();
+        public List<SkillRankEntry> SkillRanks = new List<SkillRankEntry>();
         public List<JobProgressEntry> JobProgress = new List<JobProgressEntry>();
         public List<ActiveStatusEffect> Statuses = new List<ActiveStatusEffect>();
+        public List<SkillCooldownEntry> SkillCooldowns = new List<SkillCooldownEntry>();
+        public QuantumRollbackSnapshot QuantumRollback = new QuantumRollbackSnapshot();
         public List<ActiveFoodBuff> ActiveFoodBuffs = new List<ActiveFoodBuff>();
+        public List<ActivePotionBuff> ActivePotionBuffs = new List<ActivePotionBuff>();
+
+        public int GetSkillRank(string skillId)
+        {
+            if (string.IsNullOrEmpty(skillId)) return 0;
+            if (SkillRanks != null)
+            {
+                var entry = SkillRanks.Find(r => string.Equals(r.SkillId, skillId, StringComparison.OrdinalIgnoreCase));
+                if (entry != null && entry.Rank > 0) return entry.Rank;
+            }
+            if (UnlockedSkillIds != null && UnlockedSkillIds.Exists(id => string.Equals(id, skillId, StringComparison.OrdinalIgnoreCase)))
+                return 1;
+            return 0;
+        }
+
+        public void SetSkillRank(string skillId, int rank)
+        {
+            if (string.IsNullOrEmpty(skillId)) return;
+            if (SkillRanks == null) SkillRanks = new List<SkillRankEntry>();
+            int clamped = Math.Max(0, rank);
+            var entry = SkillRanks.Find(r => string.Equals(r.SkillId, skillId, StringComparison.OrdinalIgnoreCase));
+            if (entry != null) entry.Rank = clamped;
+            else if (clamped > 0) SkillRanks.Add(new SkillRankEntry { SkillId = skillId, Rank = clamped });
+
+            if (clamped > 0 && UnlockedSkillIds != null && !UnlockedSkillIds.Exists(id => string.Equals(id, skillId, StringComparison.OrdinalIgnoreCase)))
+                UnlockedSkillIds.Add(skillId);
+        }
+
+        public float GetSkillCooldown(string skillId)
+        {
+            if (string.IsNullOrEmpty(skillId) || SkillCooldowns == null) return 0f;
+            var cd = SkillCooldowns.Find(c => string.Equals(c.SkillId, skillId, StringComparison.OrdinalIgnoreCase));
+            return cd != null ? Math.Max(0f, cd.RemainingSeconds) : 0f;
+        }
+
+        public bool IsSkillOnCooldown(string skillId) => GetSkillCooldown(skillId) > 0.01f;
+
+        public void SetSkillCooldown(string skillId, float seconds)
+        {
+            if (string.IsNullOrEmpty(skillId) || seconds <= 0f) return;
+            if (SkillCooldowns == null) SkillCooldowns = new List<SkillCooldownEntry>();
+            var existing = SkillCooldowns.Find(c => string.Equals(c.SkillId, skillId, StringComparison.OrdinalIgnoreCase));
+            if (existing != null) existing.RemainingSeconds = Math.Max(existing.RemainingSeconds, seconds);
+            else SkillCooldowns.Add(new SkillCooldownEntry { SkillId = skillId, RemainingSeconds = seconds });
+        }
 
         // Bônus dinâmico de Forja / Mutações / Maestria
         public int BonusFlatAtk;
@@ -337,17 +521,43 @@ namespace PlanetDiscover.Core.Combat
             return total;
         }
 
+        private int SumPotionInt(Func<ActivePotionBuff, int> selector)
+        {
+            int total = 0;
+            if (ActivePotionBuffs != null)
+            {
+                foreach (var p in ActivePotionBuffs)
+                    if (p.RemainingSeconds > 0f) total += selector(p);
+            }
+            return total;
+        }
+
+        private float SumPotionFloat(Func<ActivePotionBuff, float> selector)
+        {
+            float total = 0f;
+            if (ActivePotionBuffs != null)
+            {
+                foreach (var p in ActivePotionBuffs)
+                    if (p.RemainingSeconds > 0f) total += selector(p);
+            }
+            return total;
+        }
+
         public int MaxHp => Math.Max(1, BaseMaxHp + (Level - 1) * JobCatalog.Get(ActiveJob).HpGrowth + MasteredJobCount * 10
-                                        + SumEquipAndFood(e => e.BonusMaxHp, b => b.BuffMaxHp));
+                                        + StaDelta * 8
+                                        + SumEquipAndFood(e => e.BonusMaxHp, b => b.BuffMaxHp)
+                                        + SumPotionInt(p => p.BonusMaxHp));
         public int MaxMp => Math.Max(0, BaseMaxMp + (Level - 1) * JobCatalog.Get(ActiveJob).MpGrowth + MasteredJobCount * 4
-                                        + SumEquipAndFood(e => e.BonusMaxMp, b => b.BuffMaxMp));
+                                        + IntDelta * 4
+                                        + SumEquipAndFood(e => e.BonusMaxMp, b => b.BuffMaxMp)
+                                        + SumPotionInt(p => p.BonusMaxMp));
 
         public int MoveRange
         {
             get
             {
                 int bonus = EquippedPassiveId == "passive_move_plus" ? 1 : 0;
-                return JobCatalog.Get(ActiveJob).MoveRange + bonus;
+                return JobCatalog.Get(ActiveJob).MoveRange + bonus + SumPotionInt(p => p.BonusMoveRange);
             }
         }
 
@@ -365,11 +575,14 @@ namespace PlanetDiscover.Core.Combat
         {
             get
             {
-                int eqFood = SumEquipAndFood(e => e.BonusAtk, b => b.BuffAtk);
-                int raw = BaseAtk + BonusFlatAtk + MasteredJobCount * 2 + eqFood;
+                int eqFood = SumEquipAndFood(e => e.BonusAtk, b => b.BuffAtk) + SumPotionInt(p => p.BonusAtkFlat);
+                int raw = BaseAtk + BonusFlatAtk + MasteredJobCount * 2 + StrDelta * 2 + eqFood;
                 float jobMult = JobCatalog.Get(ActiveJob).AtkMultiplier;
-                float passiveMult = EquippedPassiveId == "passive_atk_up" ? 1.20f : 1.0f;
-                return Math.Max(1, (int)Math.Round(raw * jobMult * passiveMult));
+                float passiveMult = EquippedPassiveId == "passive_atk_up"
+                    ? 1.20f + Math.Max(0, GetSkillRank("passive_atk_up") - 1) * 0.05f
+                    : 1.0f;
+                float potionPctMult = 1.0f + SumPotionFloat(p => p.BonusAtkPercent);
+                return Math.Max(1, (int)Math.Round(raw * jobMult * passiveMult * potionPctMult));
             }
         }
 
@@ -377,18 +590,29 @@ namespace PlanetDiscover.Core.Combat
         {
             get
             {
-                int eqFood = SumEquipAndFood(e => e.BonusMag, b => b.BuffMag);
-                int raw = BaseMag + BonusFlatMag + MasteredJobCount * 2 + eqFood;
+                int eqFood = SumEquipAndFood(e => e.BonusMag, b => b.BuffMag) + SumPotionInt(p => p.BonusMagFlat);
+                int raw = BaseMag + BonusFlatMag + MasteredJobCount * 2 + IntDelta * 2 + eqFood;
                 float jobMult = JobCatalog.Get(ActiveJob).MagMultiplier;
-                float passiveMult = EquippedPassiveId == "passive_mag_up" ? 1.20f : 1.0f;
-                return Math.Max(1, (int)Math.Round(raw * jobMult * passiveMult));
+                float passiveMult = EquippedPassiveId == "passive_mag_up"
+                    ? 1.20f + Math.Max(0, GetSkillRank("passive_mag_up") - 1) * 0.05f
+                    : 1.0f;
+                float potionPctMult = 1.0f + SumPotionFloat(p => p.BonusMagPercent);
+                return Math.Max(1, (int)Math.Round(raw * jobMult * passiveMult * potionPctMult));
             }
         }
 
-        public int EffectiveDef => Math.Max(0, BaseDef + BonusFlatDef + SumEquipAndFood(e => e.BonusDef, b => b.BuffDef));
-        public int EffectiveSpeed => Math.Max(1, BaseSpeed + SumEquipAndFood(e => e.BonusSpeed, b => b.BuffSpeed));
-        public float BonusCritChance => SumEquipAndFoodFloat(e => e.BonusCritChance, b => b.BuffCritChance);
-        public float BonusHitChance => SumEquipAndFoodFloat(e => e.BonusHitChance, b => b.BuffHitChance);
+        public int EffectiveDef => Math.Max(0, BaseDef + BonusFlatDef + StaDelta + SumEquipAndFood(e => e.BonusDef, b => b.BuffDef) + SumPotionInt(p => p.BonusDefFlat));
+        public int EffectiveSpeed => Math.Max(1, BaseSpeed + (DexDelta / 2) + SumEquipAndFood(e => e.BonusSpeed, b => b.BuffSpeed) + SumPotionInt(p => p.BonusSpeedFlat));
+        public float BonusCritChance => (DexDelta / 2) * 0.01f + SumEquipAndFoodFloat(e => e.BonusCritChance, b => b.BuffCritChance) + SumPotionFloat(p => p.BonusCritChance);
+        public float BonusHitChance => (DexDelta / 2) * 0.01f + SumEquipAndFoodFloat(e => e.BonusHitChance, b => b.BuffHitChance) + SumPotionFloat(p => p.BonusHitChance);
+        public float PotionCritDamageBonus => SumPotionFloat(p => p.BonusCritDamage);
+        public float PotionDamageReduction => Math.Min(0.55f, Math.Max(0f, SumPotionFloat(p => p.DamageReductionPct)));
+        public float PotionHasteBonus => Math.Min(0.50f, Math.Max(0f, SumPotionFloat(p => p.BonusHastePct)));
+        public float PotionXpMultiplier => 1.0f + SumPotionFloat(p => p.XpMultiplierBonus);
+        public float PotionJpMultiplier => 1.0f + SumPotionFloat(p => p.JpMultiplierBonus);
+        public float PotionGoldMultiplier => 1.0f + SumPotionFloat(p => p.GoldMultiplierBonus);
+        public float PotionCrystalDustMultiplier => 1.0f + SumPotionFloat(p => p.CrystalDustMultiplierBonus);
+        public bool HasDebuffImmunity => ActivePotionBuffs != null && ActivePotionBuffs.Exists(p => p.GrantsDebuffImmunity && p.RemainingSeconds > 0f);
         public int EquippedWeaponBonusRange => ItemCatalog.Get(EquippedWeaponId)?.BonusRange ?? 0;
         public WeaponKind EquippedWeaponKind => ItemCatalog.Get(EquippedWeaponId)?.WeaponKind ?? WeaponKind.None;
 
@@ -772,6 +996,137 @@ namespace PlanetDiscover.Core.Combat
                 JpCost = 150
             },
 
+            // ==================== ORÁCULO QUÂNTICO (ARCANO XIV) — 7 MAGIAS EXCLUSIVAS DE TEMPO & ROLLBACK ====================
+            new SkillDefinition
+            {
+                Id = "ora_chrono_dart",
+                Name = "Lança do Segundo Partido",
+                Description = "Ataque temporal cósmico que aplica Slow — se o alvo já estiver sob Slow, congela em Stop por vários turnos!",
+                OwnerJob = JobType.VoidChronomancer,
+                JpCost = 80,
+                MpCost = 10,
+                RangeMin = 1,
+                RangeMax = 5,
+                Shape = TargetShape.Single,
+                IsMagical = true,
+                Element = ElementType.Cosmic,
+                PowerMultiplier = 1.25f,
+                InflictsStatus = StatusEffectType.Slow,
+                StatusDuration = 14f,
+                QuantumTimeEffect = QuantumTimeEffectKind.SlowEscalatingToStop
+            },
+            new SkillDefinition
+            {
+                Id = "ora_time_dilation",
+                Name = "Erosão de Segundos",
+                Description = "Bolha temporal em cruz: dano cósmico, drena -40 CT e aplica Slow (escala para Stop se já estiver sob Slow).",
+                OwnerJob = JobType.VoidChronomancer,
+                JpCost = 120,
+                MpCost = 18,
+                RangeMin = 1,
+                RangeMax = 5,
+                Shape = TargetShape.Cross,
+                AoeRadius = 1,
+                IsMagical = true,
+                Element = ElementType.Cosmic,
+                PowerMultiplier = 1.15f,
+                InflictsStatus = StatusEffectType.Slow,
+                StatusDuration = 14f,
+                CooldownSeconds = 8f,
+                QuantumTimeEffect = QuantumTimeEffectKind.TimeDilationArea
+            },
+            new SkillDefinition
+            {
+                Id = "ora_stasis_prison",
+                Name = "Prisão de Estase Absoluta",
+                Description = "Sela o alvo fora do relógio em Stop absoluto por múltiplos turnos (20s) com dano temporal.",
+                OwnerJob = JobType.VoidChronomancer,
+                JpCost = 150,
+                MpCost = 22,
+                RangeMin = 1,
+                RangeMax = 4,
+                Shape = TargetShape.Single,
+                IsMagical = true,
+                Element = ElementType.Cosmic,
+                PowerMultiplier = 0.90f,
+                InflictsStatus = StatusEffectType.Stop,
+                StatusDuration = 20f,
+                CooldownSeconds = 12f,
+                QuantumTimeEffect = QuantumTimeEffectKind.StasisPrisonMultiTurn
+            },
+            new SkillDefinition
+            {
+                Id = "ora_rollback",
+                Name = "Rollback Quântico",
+                Description = "Grava a Foto Temporal do aliado (HP, MP, posição e cooldowns de skills). Se morrer enquanto o buff durar, volta no tempo inteiro — mantendo TODO o dano que causou nos inimigos!",
+                OwnerJob = JobType.VoidChronomancer,
+                JpCost = 200,
+                MpCost = 26,
+                RangeMin = 0,
+                RangeMax = 5,
+                Shape = TargetShape.Single,
+                IsMagical = true,
+                Element = ElementType.Cosmic,
+                PowerMultiplier = 1.0f,
+                StatusDuration = 45f,
+                CooldownSeconds = 18f,
+                QuantumTimeEffect = QuantumTimeEffectKind.ApplyQuantumRollback
+            },
+            new SkillDefinition
+            {
+                Id = "ora_echo_cast",
+                Name = "Pulso do Futuro Próximo",
+                Description = "Golpe temporal que pulsa duas vezes no relógio: causa dano cósmico imediato + 50% de pulso temporal no mesmo alvo.",
+                OwnerJob = JobType.VoidChronomancer,
+                JpCost = 140,
+                MpCost = 16,
+                RangeMin = 1,
+                RangeMax = 5,
+                Shape = TargetShape.Single,
+                IsMagical = true,
+                Element = ElementType.Cosmic,
+                PowerMultiplier = 1.10f,
+                CooldownSeconds = 8f,
+                QuantumTimeEffect = QuantumTimeEffectKind.TemporalEchoDoubleHit
+            },
+            new SkillDefinition
+            {
+                Id = "ora_accelerate_pulse",
+                Name = "Salto de Relógio",
+                Description = "Adianta o tempo de um aliado: +65% CT instantâneo, aplica Haste e zera o cooldown de todas as suas skills!",
+                OwnerJob = JobType.VoidChronomancer,
+                JpCost = 130,
+                MpCost = 14,
+                RangeMin = 0,
+                RangeMax = 5,
+                Shape = TargetShape.Single,
+                IsMagical = true,
+                Element = ElementType.Cosmic,
+                PowerMultiplier = 1.0f,
+                InflictsStatus = StatusEffectType.Haste,
+                StatusDuration = 18f,
+                CooldownSeconds = 10f,
+                QuantumTimeEffect = QuantumTimeEffectKind.AccelerateClockReset
+            },
+            new SkillDefinition
+            {
+                Id = "ora_temporal_collapse",
+                Name = "Colapso da Ampulheta",
+                Description = "Ultimate Temporal em área: dano cósmico massivo, DOBRA o dano (2.0x) em inimigos sob Slow ou Stop e estende Stop por +2 turnos!",
+                OwnerJob = JobType.VoidChronomancer,
+                JpCost = 240,
+                MpCost = 34,
+                RangeMin = 1,
+                RangeMax = 5,
+                Shape = TargetShape.Diamond,
+                AoeRadius = 2,
+                IsMagical = true,
+                Element = ElementType.Cosmic,
+                PowerMultiplier = 1.65f,
+                CooldownSeconds = 16f,
+                QuantumTimeEffect = QuantumTimeEffectKind.TemporalCollapseUlt
+            },
+
             // Habilidade de Reviver Unidades Caídas (3 Rounds antes de virar Bola Biológica / Baú)
             new SkillDefinition
             {
@@ -938,7 +1293,10 @@ namespace PlanetDiscover.Core.Combat
 
     public static class ExperienceSystem
     {
+        public const int AttributePointsPerLevel = 3;
         public static readonly int[] JobLevelThresholds = { 0, 80, 200, 360, 560, 800, 1100, 1450 };
+
+        public static event Action<CombatUnitState, int> OnUnitLeveledUp;
 
         public static int XpForNextLevel(int currentLevel)
         {
@@ -967,7 +1325,8 @@ namespace PlanetDiscover.Core.Combat
             var missing = new List<string>();
             foreach (var req in def.Prerequisites)
             {
-                int currentLv = unit.GetOrCreateJobProgress(req.RequiredJob).JobLevel;
+                var reqProg = unit.JobProgress?.Find(j => j.Job == req.RequiredJob);
+                int currentLv = reqProg != null ? reqProg.JobLevel : 1;
                 if (currentLv < req.RequiredJobLevel)
                 {
                     missing.Add($"{JobCatalog.Get(req.RequiredJob).Name} Nv.{req.RequiredJobLevel} (atual {currentLv})");
@@ -1026,17 +1385,77 @@ namespace PlanetDiscover.Core.Combat
                 unit.BaseMag += job.MagGrowth;
                 unit.BaseDef += job.DefGrowth;
                 unit.BaseSpeed += job.SpeedGrowth;
+                unit.UnspentAttributePoints += AttributePointsPerLevel;
                 unit.CurrentHp = unit.MaxHp;
                 unit.CurrentMp = unit.MaxMp;
             }
 
+            if (levelsGained > 0)
+                OnUnitLeveledUp?.Invoke(unit, levelsGained);
+
             return (levelsGained, xpAmount, adjustedJp);
+        }
+
+        public static bool SpendAttributePoint(CombatUnitState unit, CoreAttributeType attr, out string reason)
+        {
+            return SpendAttributePoint(unit, attr, GameLanguage.BR, out reason);
+        }
+
+        public static bool SpendAttributePoint(CombatUnitState unit, CoreAttributeType attr, GameLanguage language, out string reason)
+        {
+            if (unit == null)
+            {
+                reason = LocalizationCatalog.Get("attr.insufficient_points", language);
+                return false;
+            }
+            if (unit.UnspentAttributePoints <= 0)
+            {
+                reason = LocalizationCatalog.Get("attr.insufficient_points", language);
+                return false;
+            }
+
+            unit.UnspentAttributePoints--;
+            string attrKey;
+            switch (attr)
+            {
+                case CoreAttributeType.Strength:
+                    unit.Strength++;
+                    attrKey = "attr.strength";
+                    break;
+                case CoreAttributeType.Intelligence:
+                    unit.Intelligence++;
+                    unit.CurrentMp = Math.Min(unit.MaxMp, unit.CurrentMp + 4);
+                    attrKey = "attr.intelligence";
+                    break;
+                case CoreAttributeType.Dexterity:
+                    unit.Dexterity++;
+                    attrKey = "attr.dexterity";
+                    break;
+                case CoreAttributeType.Stamina:
+                    unit.Stamina++;
+                    unit.CurrentHp = Math.Min(unit.MaxHp, unit.CurrentHp + 8);
+                    attrKey = "attr.stamina";
+                    break;
+                default:
+                    unit.UnspentAttributePoints++;
+                    reason = "Atributo inválido.";
+                    return false;
+            }
+
+            string attrName = LocalizationCatalog.Get(attrKey, language);
+            reason = $"{unit.DisplayNameWithStars}: {attrName} +1 ({unit.GetAttribute(attr)}).";
+            return true;
         }
 
         public static void GrantJobPoints(CombatUnitState unit, JobType job, int amount)
         {
             if (unit == null || amount <= 0) return;
+            bool hadEntry = unit.JobProgress != null && unit.JobProgress.Exists(j => j.Job == job);
             var prog = unit.GetOrCreateJobProgress(job);
+            if (!hadEntry && job == unit.ActiveJob && unit.JobPoints > 0 && prog.AvailableJp == 0)
+            {
+                prog.AvailableJp = unit.JobPoints;
+            }
             prog.TotalJpEarned += amount;
             prog.AvailableJp += amount;
             prog.JobLevel = CalculateJobLevel(prog.TotalJpEarned);
@@ -1055,6 +1474,11 @@ namespace PlanetDiscover.Core.Combat
             {
                 reason = $"{JobCatalog.Get(newJob).Name} bloqueado. {missing}";
                 return false;
+            }
+
+            if (unit.JobPoints > 0 && (unit.JobProgress == null || !unit.JobProgress.Exists(j => j.Job == unit.ActiveJob)))
+            {
+                unit.GetOrCreateJobProgress(unit.ActiveJob).AvailableJp = unit.JobPoints;
             }
 
             unit.SecondaryJob = unit.ActiveJob;
@@ -1117,6 +1541,7 @@ namespace PlanetDiscover.Core.Combat
                 unit.JobPoints = prog.AvailableJp;
 
             unit.UnlockedSkillIds.Add(skillId);
+            unit.SetSkillRank(skillId, Math.Max(1, unit.GetSkillRank(skillId)));
             CheckJobMastery(unit, skill.OwnerJob);
 
             if (skill.Kind == SkillKind.Passive && string.IsNullOrEmpty(unit.EquippedPassiveId))
@@ -1248,7 +1673,7 @@ namespace PlanetDiscover.Core.Combat
             return notifications;
         }
 
-        private static void CheckJobMastery(CombatUnitState unit, JobType job)
+        internal static void CheckJobMastery(CombatUnitState unit, JobType job)
         {
             var jobSkills = JobCatalog.GetSkillsForJob(job);
             bool allLearned = true;

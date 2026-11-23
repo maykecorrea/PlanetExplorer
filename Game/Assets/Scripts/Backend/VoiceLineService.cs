@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;
+using PlanetDiscover.Core;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -16,18 +17,43 @@ namespace PlanetDiscover.Backend
     }
 
     /// <summary>
-    /// Cliente de Vozes dos Personagens (ElevenLabs via Backend Node.js).
+    /// Cliente de Vozes dos Personagens (ElevenLabs via Backend Node.js + Clipes Offline em Resources).
     /// A chave da ElevenLabs permanece 100% protegida no servidor (Server/.env).
     /// Prioriza falas pré-geradas em Resources/Audio/Voices/ e faz fallback para /api/voice/speak.
     /// </summary>
     public class VoiceLineService : MonoBehaviour
     {
         public string ServerBaseUrl = "http://127.0.0.1:4180";
+
+        private float _sfxVolumeOverride = 0.90f;
+        private bool _hasSfxVolumeOverride;
+
+        public float SfxVolume
+        {
+            get => _hasSfxVolumeOverride
+                ? _sfxVolumeOverride
+                : Mathf.Clamp01(PlayerPrefs.GetFloat("PD_Set_SfxVol", 0.90f));
+            set => SetSfxVolume(value);
+        }
+
+        public string LastPlayedResourceKey { get; private set; }
+        public string LastPlayedText { get; private set; }
+        public AudioClip LastLoadedClip { get; private set; }
+        public float LastAppliedVolume { get; private set; }
+
+        public event Action<GameLanguage, string, string> OnVoiceLineTriggered;
+
         private AudioSource _voiceSource;
         private readonly Dictionary<string, AudioClip> _clipCache = new Dictionary<string, AudioClip>();
 
         private void Awake()
         {
+            EnsureAudioSource();
+        }
+
+        private void EnsureAudioSource()
+        {
+            if (_voiceSource != null) return;
             _voiceSource = GetComponent<AudioSource>();
             if (_voiceSource == null)
                 _voiceSource = gameObject.AddComponent<AudioSource>();
@@ -35,8 +61,43 @@ namespace PlanetDiscover.Backend
             _voiceSource.spatialBlend = 0f;
         }
 
+        public void SetSfxVolume(float volume)
+        {
+            _hasSfxVolumeOverride = true;
+            _sfxVolumeOverride = Mathf.Clamp01(volume);
+            if (_voiceSource != null)
+                _voiceSource.volume = _sfxVolumeOverride;
+        }
+
+        public static string GetOverweightClipKey(GameLanguage language) =>
+            LocalizationCatalog.IsPortuguese(language)
+                ? "voice_overweight_pt"
+                : "voice_overweight_en";
+
+        public void PlayLocalizedOverweightLine(GameLanguage language)
+        {
+            TriggerLocalizedOverweightLine(language, null);
+        }
+
+        public void PlayLocalizedOverweightLine(GameLanguage language, float sfxVolume, Action<bool, string> onComplete = null)
+        {
+            SetSfxVolume(sfxVolume);
+            TriggerLocalizedOverweightLine(language, onComplete);
+        }
+
+        private void TriggerLocalizedOverweightLine(GameLanguage language, Action<bool, string> onComplete)
+        {
+            string clipKey = GetOverweightClipKey(language);
+            string text = LocalizationCatalog.GetOverweightVoiceLine(language);
+            LastPlayedResourceKey = clipKey;
+            LastPlayedText = text;
+            OnVoiceLineTriggered?.Invoke(language, clipKey, text);
+            PlayLine("hero_captain", text, clipKey, onComplete);
+        }
+
         public void PlayLine(string characterId, string text, string resourceClipKey = null, Action<bool, string> onComplete = null)
         {
+            EnsureAudioSource();
             if (string.IsNullOrWhiteSpace(text) && string.IsNullOrWhiteSpace(resourceClipKey))
             {
                 onComplete?.Invoke(false, "Texto vazio.");
@@ -45,6 +106,8 @@ namespace PlanetDiscover.Backend
 
             if (!string.IsNullOrWhiteSpace(resourceClipKey))
             {
+                LastPlayedResourceKey = resourceClipKey;
+                LastPlayedText = text;
                 var localClip = Resources.Load<AudioClip>("Audio/Voices/" + resourceClipKey);
                 if (localClip != null)
                 {
@@ -62,14 +125,24 @@ namespace PlanetDiscover.Backend
                 return;
             }
 
+            if (!Application.isPlaying)
+            {
+                onComplete?.Invoke(false, "OfflineEditMode");
+                return;
+            }
+
             StartCoroutine(RequestAndPlayCoroutine(characterId, text, cacheKey, onComplete));
         }
 
         private void PlayClip(AudioClip clip)
         {
+            EnsureAudioSource();
             if (_voiceSource == null || clip == null) return;
             _voiceSource.Stop();
+            _voiceSource.volume = Mathf.Clamp01(SfxVolume);
             _voiceSource.clip = clip;
+            LastLoadedClip = clip;
+            LastAppliedVolume = _voiceSource.volume;
             _voiceSource.Play();
         }
 

@@ -137,10 +137,11 @@ namespace PlanetDiscover.Presentation
             switch (ground)
             {
                 case GroundType.Grass:
-                    stem = "ground_grass";
-                    tint = new Color(0.88f, 0.95f, 0.84f);
-                    smoothness = 0.16f;
-                    bump = 0.85f;
+                    stem = LoadPbrTexture("ground_pbr_02_bioluminescent_meadow") != null
+                        ? "ground_pbr_02_bioluminescent_meadow" : "ground_grass";
+                    tint = new Color(0.96f, 1.00f, 0.96f);
+                    smoothness = 0.22f;
+                    bump = 0.95f;
                     break;
                 case GroundType.Soil:
                     stem = "ground_soil";
@@ -155,32 +156,37 @@ namespace PlanetDiscover.Presentation
                     bump = 1.15f;
                     break;
                 case GroundType.Sand:
-                    stem = "ground_sand";
-                    tint = new Color(1.00f, 0.94f, 0.82f);
-                    smoothness = 0.28f;
-                    bump = 0.80f;
+                    stem = LoadPbrTexture("ground_pbr_04_quartz_singing_sand") != null
+                        ? "ground_pbr_04_quartz_singing_sand" : "ground_sand";
+                    tint = new Color(1.00f, 0.98f, 0.94f);
+                    smoothness = 0.30f;
+                    bump = 0.90f;
                     break;
                 case GroundType.Water:
-                    stem = "ground_water";
-                    tint = new Color(0.78f, 0.94f, 1.00f);
-                    metallic = 0.12f;
+                    stem = LoadPbrTexture("ground_pbr_06_liquid_aether_shallows") != null
+                        ? "ground_pbr_06_liquid_aether_shallows" : "ground_water";
+                    tint = new Color(0.94f, 0.99f, 1.00f);
+                    metallic = 0.10f;
                     smoothness = 0.92f;
-                    bump = 0.55f;
+                    bump = 0.65f;
+                    emission = new Color(0.03f, 0.16f, 0.20f);
                     break;
                 case GroundType.Stone:
-                    stem = "ground_rock";
-                    tint = new Color(0.86f, 0.88f, 0.92f);
-                    metallic = 0.10f;
-                    smoothness = 0.34f;
+                    stem = LoadPbrTexture("ground_pbr_03_crystal_vein_bedrock") != null
+                        ? "ground_pbr_03_crystal_vein_bedrock" : "ground_rock";
+                    tint = new Color(0.96f, 0.98f, 1.00f);
+                    metallic = 0.14f;
+                    smoothness = 0.36f;
                     bump = 1.25f;
                     break;
                 case GroundType.CrystalFloor:
-                    stem = "ground_crystal";
-                    tint = new Color(0.68f, 0.92f, 1.00f);
-                    metallic = 0.25f;
-                    smoothness = 0.84f;
+                    stem = LoadPbrTexture("ground_pbr_01_sovereign_plaza") != null
+                        ? "ground_pbr_01_sovereign_plaza" : "ground_crystal";
+                    tint = new Color(0.98f, 0.99f, 1.00f);
+                    metallic = 0.32f;
+                    smoothness = 0.72f;
                     bump = 1.10f;
-                    emission = new Color(0.05f, 0.26f, 0.38f);
+                    emission = new Color(0.03f, 0.14f, 0.20f);
                     break;
                 case GroundType.LavaCrust:
                     stem = "ground_rock";
@@ -191,11 +197,12 @@ namespace PlanetDiscover.Presentation
                     emission = new Color(0.95f, 0.24f, 0.04f);
                     break;
                 default:
-                    stem = "ground_asphalt";
-                    tint = new Color(0.84f, 0.86f, 0.90f);
-                    metallic = 0.15f;
-                    smoothness = 0.36f;
-                    bump = 0.95f;
+                    stem = LoadPbrTexture("ground_pbr_05_collector_grav_road") != null
+                        ? "ground_pbr_05_collector_grav_road" : "ground_asphalt";
+                    tint = new Color(0.96f, 0.98f, 1.00f);
+                    metallic = 0.28f;
+                    smoothness = 0.44f;
+                    bump = 1.05f;
                     break;
             }
 
@@ -275,6 +282,56 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private static readonly string[] Stage01ExtractedAssetIds =
+        {
+            "base_checkpoint_anu", "base_singularity_mine", "base_warp_crucible", "base_singularity_pad",
+            "base_hangar_crown", "base_cosmic_bonsai", "base_sovereign_citadel",
+            "prop_tree_lush_01", "prop_tree_lush_02", "prop_tree_ancient_dead",
+            "prop_mushroom_bio_01", "prop_mushroom_bio_02", "prop_flower_alien_01", "prop_flower_alien_02",
+            "prop_orange_crystal_01", "prop_orange_crystal_02", "prop_orange_crystal_03",
+            "prop_orange_crystal_04", "prop_orange_crystal_05", "prop_orange_crystal_06",
+            "prop_basalt_boulder", "prop_cyberpunk_platform"
+        };
+
+        private static Material TryResolveStage01ExtractedAssetMaterial(string localKey, string rootKey)
+        {
+            string combined = $"{localKey} {rootKey}";
+            for (int i = 0; i < Stage01ExtractedAssetIds.Length; i++)
+            {
+                string id = Stage01ExtractedAssetIds[i];
+                if (!combined.Contains(id)) continue;
+
+                string cacheKey = "Stage01Extracted_" + id;
+                if (MaterialCache.TryGetValue(cacheKey, out var cached) && cached != null)
+                    return cached;
+
+                var tex = Resources.Load<Texture2D>($"Textures/Stage01Props/{id}_albedo");
+                if (tex == null) return null;
+
+                var mat = new Material(GetLitTemplate());
+                mat.name = "AAA_" + cacheKey;
+                mat.SetFloat("_Surface", 0f);
+                mat.SetInt("_ZWrite", 1);
+                mat.renderQueue = (int)RenderQueue.Geometry;
+                mat.SetTexture("_BaseMap", tex);
+                mat.mainTexture = tex;
+                mat.SetColor("_BaseColor", Color.white);
+                mat.color = Color.white;
+                bool isCrystalOrBio = id.Contains("orange_crystal") || id.Contains("mushroom") || id.Contains("checkpoint") || id.Contains("singularity");
+                mat.SetFloat("_Metallic", id.StartsWith("base_", StringComparison.Ordinal) ? 0.38f : 0.08f);
+                mat.SetFloat("_Smoothness", isCrystalOrBio ? 0.72f : 0.46f);
+                if (isCrystalOrBio)
+                {
+                    mat.EnableKeyword("_EMISSION");
+                    Color em = id.Contains("orange_crystal") ? new Color(0.32f, 0.14f, 0.02f) : new Color(0.05f, 0.22f, 0.28f);
+                    mat.SetColor("_EmissionColor", em);
+                }
+                MaterialCache[cacheKey] = mat;
+                return mat;
+            }
+            return null;
+        }
+
         private static Material GetOrCreateNeonMaterial(string cacheKey, Color baseColor, float emissionIntensity = 2.0f)
         {
             if (MaterialCache.TryGetValue(cacheKey, out var cached) && cached != null)
@@ -304,6 +361,103 @@ namespace PlanetDiscover.Presentation
             string localKey = $"{matName} {meshName}".ToLowerInvariant();
             string rootKey = (rootHint ?? "").ToLowerInvariant();
 
+            // --- NÍVEL 0: MATERIAIS DEDICADOS DO MAPA BASE 3D DA 1ª FASE (STAGE01 TERRA NOVA) ---
+            var customPropMat = TryResolveStage01ExtractedAssetMaterial(localKey, rootKey);
+            if (customPropMat != null)
+                return customPropMat;
+
+            if (localKey.Contains("stage01_terrain_grass"))
+            {
+                string stem = LoadPbrTexture("ground_pbr_02_bioluminescent_meadow") != null
+                    ? "ground_pbr_02_bioluminescent_meadow" : "ground_grass";
+                return GetOrCreatePbrMaterial(
+                    "Stage01_Terrain_GrassPBR",
+                    stem,
+                    new Color(0.96f, 1.00f, 0.96f),
+                    metallic: 0.04f,
+                    smoothness: 0.24f,
+                    bumpScale: 1.05f,
+                    tiling: new Vector2(1.0f, 1.0f));
+            }
+            if (localKey.Contains("stage01_terrain_farmsoil"))
+            {
+                return GetOrCreatePbrMaterial(
+                    "Stage01_Terrain_FarmSoilPBR",
+                    "ground_irrigated",
+                    new Color(0.78f, 0.66f, 0.54f),
+                    metallic: 0.0f,
+                    smoothness: 0.16f,
+                    bumpScale: 1.15f,
+                    tiling: new Vector2(1.0f, 1.0f));
+            }
+            if (localKey.Contains("stage01_terrain_water"))
+            {
+                string stem = LoadPbrTexture("ground_pbr_06_liquid_aether_shallows") != null
+                    ? "ground_pbr_06_liquid_aether_shallows" : "ground_water";
+                return GetOrCreatePbrMaterial(
+                    "Stage01_Terrain_WaterPBR",
+                    stem,
+                    new Color(0.94f, 0.99f, 1.00f),
+                    metallic: 0.10f,
+                    smoothness: 0.92f,
+                    bumpScale: 0.70f,
+                    tiling: new Vector2(1.0f, 1.0f),
+                    emissionColor: new Color(0.04f, 0.18f, 0.22f));
+            }
+            if (localKey.Contains("stage01_terrain_rock") || localKey.Contains("stage01_rock_bedrock"))
+            {
+                string stem = LoadPbrTexture("ground_pbr_03_crystal_vein_bedrock") != null
+                    ? "ground_pbr_03_crystal_vein_bedrock" : "ground_rock";
+                return GetOrCreatePbrMaterial(
+                    "Stage01_Terrain_RockBasaltPBR",
+                    stem,
+                    new Color(0.96f, 0.98f, 1.00f),
+                    metallic: 0.16f,
+                    smoothness: 0.36f,
+                    bumpScale: 1.30f,
+                    tiling: new Vector2(1.0f, 1.0f));
+            }
+            if (localKey.Contains("stage01_terrain_quartzsand"))
+            {
+                string stem = LoadPbrTexture("ground_pbr_04_quartz_singing_sand") != null
+                    ? "ground_pbr_04_quartz_singing_sand" : "ground_sand";
+                return GetOrCreatePbrMaterial(
+                    "Stage01_Terrain_QuartzSandPBR",
+                    stem,
+                    new Color(1.00f, 0.98f, 0.94f),
+                    metallic: 0.06f,
+                    smoothness: 0.30f,
+                    bumpScale: 0.95f,
+                    tiling: new Vector2(1.0f, 1.0f));
+            }
+            if (localKey.Contains("stage01_sovereign_plaza") || localKey.Contains("stage01_landingpad_concrete"))
+            {
+                string stem = LoadPbrTexture("ground_pbr_01_sovereign_plaza") != null
+                    ? "ground_pbr_01_sovereign_plaza" : "mat_concrete";
+                return GetOrCreatePbrMaterial(
+                    "Stage01_Sovereign_PlazaPBR",
+                    stem,
+                    new Color(0.98f, 0.99f, 1.00f),
+                    metallic: 0.38f,
+                    smoothness: 0.64f,
+                    bumpScale: 1.05f,
+                    tiling: new Vector2(1.0f, 1.0f));
+            }
+            if (localKey.Contains("stage01_road_asphalt"))
+            {
+                string stem = LoadPbrTexture("ground_pbr_05_collector_grav_road") != null
+                    ? "ground_pbr_05_collector_grav_road" : "ground_asphalt";
+                return GetOrCreatePbrMaterial(
+                    "Stage01_Road_CollectorGravPBR",
+                    stem,
+                    new Color(0.98f, 0.99f, 1.00f),
+                    metallic: 0.34f,
+                    smoothness: 0.56f,
+                    bumpScale: 1.05f,
+                    tiling: new Vector2(1.0f, 1.0f),
+                    emissionColor: new Color(0.02f, 0.14f, 0.18f));
+            }
+
             // --- NÍVEL 1: EMISSIVOS E NEONS PADRONIZADOS (sempre preservados em todas as construções!) ---
             if (localKey.Contains("amber") || localKey.Contains("orange") || localKey.Contains("furnace"))
             {
@@ -319,7 +473,10 @@ namespace PlanetDiscover.Presentation
             }
             if (localKey.Contains("crystal") || localKey.Contains("quartz") || localKey.Contains("plasma")
                 || localKey.Contains("cyan") || localKey.Contains("laser") || localKey.Contains("holo")
-                || localKey.Contains("biocore") || localKey.Contains("sphere") || localKey.Contains("welder"))
+                || localKey.Contains("biocore") || localKey.Contains("sphere") || localKey.Contains("welder")
+                || localKey.Contains("aether") || localKey.Contains("teal") || localKey.Contains("turquoise")
+                || localKey.Contains("cerulean") || localKey.Contains("ion light") || localKey.Contains("star opal")
+                || localKey.Contains("white fire"))
             {
                 bool isBio = localKey.Contains("organic") || localKey.Contains("bio") || rootKey.Contains("organic");
                 Color baseCol = isBio ? new Color(0.20f, 0.96f, 0.68f) : new Color(0.16f, 0.90f, 1.00f);
@@ -337,7 +494,8 @@ namespace PlanetDiscover.Presentation
 
             // --- NÍVEL 2: SUPERFÍCIES ARQUITETÔNICAS EXATAS DO SUB-MESH ---
             // 2.1 Árvores
-            if (localKey.Contains("foliage") || localKey.Contains("needle") || localKey.Contains("canopy") || localKey.Contains("leaf") || localKey.Contains("moss"))
+            if (localKey.Contains("foliage") || localKey.Contains("needle") || localKey.Contains("canopy")
+                || localKey.Contains("leaf") || localKey.Contains("moss") || localKey.Contains("green"))
             {
                 return GetOrCreatePbrMaterial(
                     "Tree_LushNeedles",
@@ -422,7 +580,8 @@ namespace PlanetDiscover.Presentation
             // 2.4 Ouro Solar / Anéis / Pistões / Minério Dourado
             if (localKey.Contains("gold") || localKey.Contains("brass") || localKey.Contains("ring")
                 || localKey.Contains("piston") || localKey.Contains("ribs") || localKey.Contains("wreckagearmor")
-                || localKey.Contains("ingot") || localKey.Contains("metals_vein"))
+                || localKey.Contains("ingot") || localKey.Contains("metals_vein")
+                || localKey.Contains("electrum") || localKey.Contains("champagne") || localKey.Contains("sun script"))
             {
                 return GetOrCreatePbrMaterial(
                     "Arch_SolarGold",
@@ -437,7 +596,8 @@ namespace PlanetDiscover.Presentation
 
             // 2.5 Vidro Blindado Safira
             if (localKey.Contains("glass") || localKey.Contains("visor") || localKey.Contains("cockpit")
-                || localKey.Contains("skylight") || localKey.Contains("canopy_glass"))
+                || localKey.Contains("skylight") || localKey.Contains("canopy_glass")
+                || localKey.Contains("sapphire") || localKey.Contains("iolite") || localKey.Contains("lapis") || localKey.Contains("indigo"))
             {
                 return GetOrCreatePbrMaterial(
                     "Arch_SapphireGlass",
@@ -497,7 +657,9 @@ namespace PlanetDiscover.Presentation
                 || localKey.Contains("steel") || localKey.Contains("slate") || localKey.Contains("deck")
                 || localKey.Contains("frame") || localKey.Contains("rail") || localKey.Contains("cart")
                 || localKey.Contains("wheel") || localKey.Contains("leg") || localKey.Contains("exhaust")
-                || localKey.Contains("nacelle") || localKey.Contains("mech"))
+                || localKey.Contains("nacelle") || localKey.Contains("mech")
+                || localKey.Contains("onyx") || localKey.Contains("spinel") || localKey.Contains("zirconium")
+                || localKey.Contains("graphite") || localKey.Contains("hematite") || localKey.Contains("shadow plane"))
             {
                 return GetOrCreatePbrMaterial(
                     "Arch_GunmetalObsidian",

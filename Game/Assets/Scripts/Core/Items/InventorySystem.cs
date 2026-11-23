@@ -3,6 +3,14 @@ using System.Collections.Generic;
 
 namespace PlanetDiscover.Core.Items
 {
+    public enum InventoryRejectReason
+    {
+        None = 0,
+        InvalidItem = 1,
+        WeightExceeded = 2,
+        GridFull = 3
+    }
+
     [Serializable]
     public class ItemStack
     {
@@ -11,22 +19,118 @@ namespace PlanetDiscover.Core.Items
         public int Quantity;
     }
 
+    [Serializable]
+    public class InventoryGridPlacement
+    {
+        public string PlacementId;
+        public string ItemId;
+        public ItemQuality Quality;
+        public int Quantity;
+        public int GridX;
+        public int GridY;
+        public int Width = 1;
+        public int Height = 1;
+    }
+
     /// <summary>
-    /// Inventário unificado com suporte a qualidade de itens, limite de capacidade
-    /// expansível por Silo e créditos galácticos.
+    /// Inventário em Grade Tetris 10x8 com Peso Máximo (R10), sincronização 1:1 com Stacks,
+    /// serialização compatível com JsonUtility e disparo de evento bilíngue ao exceder capacidade.
     /// </summary>
     [Serializable]
     public class InventorySystem
     {
+        public const int GridColumns = 10;
+        public const int GridRows = 8;
+        public const float BaseMaxWeight = 175f;
+
         public int Gold = 400;
         public int MaxSlots = 48;
+        public float MaxWeight = BaseMaxWeight;
+        public GameLanguage PreferredLanguage = GameLanguage.BR;
         public List<ItemStack> Stacks = new List<ItemStack>();
+        public List<InventoryGridPlacement> GridPlacements = new List<InventoryGridPlacement>();
+
+        public event Action<InventoryRejectReason, string> OnInventoryCapacityExceeded;
+
+        public InventorySystem() { }
+
+        public InventorySystem(float maxWeight)
+        {
+            MaxWeight = maxWeight;
+        }
+
+        public bool IsCellOccupied(int x, int y)
+        {
+            if (GridPlacements == null) return false;
+            for (int i = 0; i < GridPlacements.Count; i++)
+            {
+                var p = GridPlacements[i];
+                if (p == null || p.Quantity <= 0) continue;
+                int pw = Math.Max(1, p.Width);
+                int ph = Math.Max(1, p.Height);
+                if (x >= p.GridX && x < p.GridX + pw && y >= p.GridY && y < p.GridY + ph)
+                    return true;
+            }
+            return false;
+        }
+
+        public void SeedStarterItems()
+        {
+            TryAddItemWithReason("tool_hoe", 1, out _);
+            TryAddItemWithReason("tool_can", 1, out _);
+            TryAddItemWithReason("seed_turnip", 5, out _);
+        }
+
+        public float CurrentWeight
+        {
+            get
+            {
+                if (Stacks == null) return 0f;
+                float total = 0f;
+                for (int i = 0; i < Stacks.Count; i++)
+                {
+                    var s = Stacks[i];
+                    if (s == null || s.Quantity <= 0) continue;
+                    var def = ItemCatalog.Get(s.ItemId);
+                    float unitW = def != null ? Math.Max(0f, def.Weight) : 0.25f;
+                    total += unitW * s.Quantity;
+                }
+                return (float)Math.Round(total, 2);
+            }
+        }
+
+        public int UsedGridCells
+        {
+            get
+            {
+                EnsureGridSynchronized();
+                int cells = 0;
+                for (int i = 0; i < GridPlacements.Count; i++)
+                {
+                    var p = GridPlacements[i];
+                    if (p == null || p.Quantity <= 0) continue;
+                    cells += Math.Max(1, p.Width) * Math.Max(1, p.Height);
+                }
+                return cells;
+            }
+        }
+
+        public static float ComputeMaxWeight(int strength, int stamina, int backpackTier, int siloLevel = 1)
+        {
+            int strDelta = Math.Max(0, strength - 10);
+            int staDelta = Math.Max(0, stamina - 10);
+            int packBonus = Math.Max(0, backpackTier - 1) * 25;
+            int siloBonus = Math.Max(0, siloLevel - 1) * 15;
+            return BaseMaxWeight + strDelta * 2.5f + staDelta * 1.5f + packBonus + siloBonus;
+        }
 
         public int GetCount(string itemId, ItemQuality? qualityFilter = null)
         {
+            if (Stacks == null || string.IsNullOrEmpty(itemId)) return 0;
             int total = 0;
-            foreach (var s in Stacks)
+            for (int i = 0; i < Stacks.Count; i++)
             {
+                var s = Stacks[i];
                 if (s.ItemId != itemId) continue;
                 if (qualityFilter.HasValue && s.Quality != qualityFilter.Value) continue;
                 total += s.Quantity;
@@ -34,35 +138,214 @@ namespace PlanetDiscover.Core.Items
             return total;
         }
 
+        public bool CanPlaceAt(string itemId, int x, int y, string ignorePlacementId = null)
+        {
+            var def = ItemCatalog.Get(itemId);
+            if (def == null) return false;
+            return CanPlaceAt(Math.Max(1, def.GridWidth), Math.Max(1, def.GridHeight), x, y, ignorePlacementId);
+        }
+
+        public bool CanPlaceAt(int width, int height, int x, int y, string ignorePlacementId = null)
+        {
+            if (width < 1 || height < 1 || x < 0 || y < 0) return false;
+            if (x + width > GridColumns || y + height > GridRows) return false;
+            if (GridPlacements == null) return true;
+
+            for (int i = 0; i < GridPlacements.Count; i++)
+            {
+                var p = GridPlacements[i];
+                if (p == null || p.Quantity <= 0) continue;
+                if (!string.IsNullOrEmpty(ignorePlacementId) && p.PlacementId == ignorePlacementId) continue;
+
+                int pw = Math.Max(1, p.Width);
+                int ph = Math.Max(1, p.Height);
+                bool overlapX = x < p.GridX + pw && x + width > p.GridX;
+                bool overlapY = y < p.GridY + ph && y + height > p.GridY;
+                if (overlapX && overlapY)
+                    return false;
+            }
+            return true;
+        }
+
+        public bool TryFindOpenCell(int width, int height, out int x, out int y)
+        {
+            width = Math.Max(1, width);
+            height = Math.Max(1, height);
+            for (int gy = 0; gy <= GridRows - height; gy++)
+            {
+                for (int gx = 0; gx <= GridColumns - width; gx++)
+                {
+                    if (CanPlaceAt(width, height, gx, gy))
+                    {
+                        x = gx;
+                        y = gy;
+                        return true;
+                    }
+                }
+            }
+            x = -1;
+            y = -1;
+            return false;
+        }
+
+        public bool TryMovePlacement(string placementId, int newX, int newY)
+        {
+            EnsureGridSynchronized();
+            if (string.IsNullOrEmpty(placementId)) return false;
+            var p = GridPlacements.Find(x => x.PlacementId == placementId);
+            if (p == null) return false;
+            if (!CanPlaceAt(Math.Max(1, p.Width), Math.Max(1, p.Height), newX, newY, placementId))
+                return false;
+
+            p.GridX = newX;
+            p.GridY = newY;
+            return true;
+        }
+
+        public bool RemovePlacement(string placementId, int quantity = -1)
+        {
+            EnsureGridSynchronized();
+            if (string.IsNullOrEmpty(placementId)) return false;
+            int idx = GridPlacements.FindIndex(x => x.PlacementId == placementId);
+            if (idx < 0) return false;
+
+            var p = GridPlacements[idx];
+            int removeQty = quantity <= 0 ? p.Quantity : Math.Min(quantity, p.Quantity);
+            if (idx < Stacks.Count &&
+                Stacks[idx].ItemId == p.ItemId &&
+                Stacks[idx].Quality == p.Quality &&
+                Stacks[idx].Quantity >= removeQty)
+            {
+                Stacks[idx].Quantity -= removeQty;
+                p.Quantity -= removeQty;
+                if (Stacks[idx].Quantity <= 0) Stacks.RemoveAt(idx);
+                if (p.Quantity <= 0) GridPlacements.RemoveAt(idx);
+                return true;
+            }
+
+            return RemoveItem(p.ItemId, removeQty, p.Quality);
+        }
+
         public bool AddItem(string itemId, int quantity, ItemQuality quality = ItemQuality.Normal)
         {
-            if (quantity <= 0 || ItemCatalog.Get(itemId) == null) return false;
+            return TryAddItemWithReason(itemId, quantity, out _, quality);
+        }
 
+        public bool TryAddItemWithReason(string itemId, int quantity, out InventoryRejectReason reason, ItemQuality quality = ItemQuality.Normal)
+        {
+            EnsureGridSynchronized();
             var def = ItemCatalog.Get(itemId);
-            foreach (var s in Stacks)
+            if (quantity <= 0 || def == null)
             {
+                reason = InventoryRejectReason.InvalidItem;
+                return false;
+            }
+
+            float addedWeight = Math.Max(0f, def.Weight) * quantity;
+            if (CurrentWeight + addedWeight > MaxWeight + 0.0001f)
+            {
+                reason = InventoryRejectReason.WeightExceeded;
+                EmitCapacityExceeded(reason);
+                return false;
+            }
+
+            // Simulação atômica (peso + merges em stacks existentes + células livres 10x8) antes de mutar qualquer lista
+            int remaining = quantity;
+            for (int i = 0; i < Stacks.Count && remaining > 0; i++)
+            {
+                var s = Stacks[i];
                 if (s.ItemId == itemId && s.Quality == quality && s.Quantity < def.MaxStack)
                 {
-                    int add = Math.Min(quantity, def.MaxStack - s.Quantity);
-                    s.Quantity += add;
-                    quantity -= add;
-                    if (quantity <= 0) return true;
+                    int room = def.MaxStack - s.Quantity;
+                    int add = Math.Min(remaining, room);
+                    remaining -= add;
                 }
             }
 
-            while (quantity > 0)
+            int itemW = Math.Max(1, def.GridWidth);
+            int itemH = Math.Max(1, def.GridHeight);
+            int maxStack = Math.Max(1, def.MaxStack);
+            var plannedCoords = new List<(int x, int y, int qty)>();
+
+            if (remaining > 0)
             {
-                if (Stacks.Count >= MaxSlots) return false;
-                int add = Math.Min(quantity, def.MaxStack);
-                Stacks.Add(new ItemStack { ItemId = itemId, Quality = quality, Quantity = add });
-                quantity -= add;
+                int stacksNeeded = (remaining + maxStack - 1) / maxStack;
+                if (Stacks.Count + stacksNeeded > MaxSlots)
+                {
+                    reason = InventoryRejectReason.GridFull;
+                    EmitCapacityExceeded(reason);
+                    return false;
+                }
+
+                bool[,] occupied = BuildOccupancyMatrix();
+                int simRem = remaining;
+                while (simRem > 0)
+                {
+                    int add = Math.Min(simRem, maxStack);
+                    if (!TryFindOpenCellOnMatrix(occupied, itemW, itemH, out int gx, out int gy))
+                    {
+                        reason = InventoryRejectReason.GridFull;
+                        EmitCapacityExceeded(reason);
+                        return false;
+                    }
+                    MarkMatrix(occupied, gx, gy, itemW, itemH, true);
+                    plannedCoords.Add((gx, gy, add));
+                    simRem -= add;
+                }
             }
 
+            // Commit: 1) Merge em Stacks e GridPlacements existentes
+            int commitRem = quantity;
+            for (int i = 0; i < Stacks.Count && commitRem > 0; i++)
+            {
+                var s = Stacks[i];
+                if (s.ItemId == itemId && s.Quality == quality && s.Quantity < maxStack)
+                {
+                    int add = Math.Min(commitRem, maxStack - s.Quantity);
+                    s.Quantity += add;
+                    commitRem -= add;
+
+                    // Espelha incremento no GridPlacement correspondente
+                    int pAddRem = add;
+                    for (int pi = 0; pi < GridPlacements.Count && pAddRem > 0; pi++)
+                    {
+                        var gp = GridPlacements[pi];
+                        if (gp.ItemId == itemId && gp.Quality == quality && gp.Quantity < maxStack)
+                        {
+                            int gpRoom = maxStack - gp.Quantity;
+                            int gpAdd = Math.Min(pAddRem, gpRoom);
+                            gp.Quantity += gpAdd;
+                            pAddRem -= gpAdd;
+                        }
+                    }
+                }
+            }
+
+            // Commit: 2) Adiciona novos Stacks + GridPlacements nas coordenadas planejadas
+            for (int i = 0; i < plannedCoords.Count; i++)
+            {
+                var (gx, gy, addQty) = plannedCoords[i];
+                Stacks.Add(new ItemStack { ItemId = itemId, Quality = quality, Quantity = addQty });
+                GridPlacements.Add(new InventoryGridPlacement
+                {
+                    PlacementId = Guid.NewGuid().ToString("N").Substring(0, 10),
+                    ItemId = itemId,
+                    Quality = quality,
+                    Quantity = addQty,
+                    GridX = gx,
+                    GridY = gy,
+                    Width = itemW,
+                    Height = itemH
+                });
+            }
+
+            reason = InventoryRejectReason.None;
             return true;
         }
 
         public bool RemoveItem(string itemId, int quantity, ItemQuality? exactQuality = null)
         {
+            EnsureGridSynchronized();
             if (quantity <= 0 || GetCount(itemId, exactQuality) < quantity)
                 return false;
 
@@ -80,7 +363,166 @@ namespace PlanetDiscover.Core.Items
                     Stacks.RemoveAt(i);
             }
 
+            int pRemaining = quantity;
+            for (int i = GridPlacements.Count - 1; i >= 0 && pRemaining > 0; i--)
+            {
+                var p = GridPlacements[i];
+                if (p.ItemId != itemId) continue;
+                if (exactQuality.HasValue && p.Quality != exactQuality.Value) continue;
+
+                int take = Math.Min(pRemaining, p.Quantity);
+                p.Quantity -= take;
+                pRemaining -= take;
+                if (p.Quantity <= 0)
+                    GridPlacements.RemoveAt(i);
+            }
+
             return true;
+        }
+
+        public void EnsureGridSynchronized()
+        {
+            if (Stacks == null) Stacks = new List<ItemStack>();
+            if (GridPlacements == null) GridPlacements = new List<InventoryGridPlacement>();
+
+            for (int i = Stacks.Count - 1; i >= 0; i--)
+            {
+                if (Stacks[i] == null || Stacks[i].Quantity <= 0 || string.IsNullOrEmpty(Stacks[i].ItemId))
+                    Stacks.RemoveAt(i);
+            }
+
+            bool needsRebuild = GridPlacements.Count != Stacks.Count;
+            if (!needsRebuild)
+            {
+                bool[,] matrix = new bool[GridColumns, GridRows];
+                for (int i = 0; i < GridPlacements.Count; i++)
+                {
+                    var p = GridPlacements[i];
+                    var s = Stacks[i];
+                    if (p == null || s == null || p.ItemId != s.ItemId || p.Quality != s.Quality || p.Quantity != s.Quantity)
+                    {
+                        needsRebuild = true;
+                        break;
+                    }
+                    int w = Math.Max(1, p.Width);
+                    int h = Math.Max(1, p.Height);
+                    if (p.GridX < 0 || p.GridY < 0 || p.GridX + w > GridColumns || p.GridY + h > GridRows)
+                    {
+                        needsRebuild = true;
+                        break;
+                    }
+                    for (int dy = 0; dy < h && !needsRebuild; dy++)
+                    {
+                        for (int dx = 0; dx < w; dx++)
+                        {
+                            if (matrix[p.GridX + dx, p.GridY + dy])
+                            {
+                                needsRebuild = true;
+                                break;
+                            }
+                            matrix[p.GridX + dx, p.GridY + dy] = true;
+                        }
+                    }
+                    if (needsRebuild) break;
+                }
+            }
+
+            if (!needsRebuild) return;
+
+            GridPlacements.Clear();
+            bool[,] rebuilt = new bool[GridColumns, GridRows];
+            for (int i = 0; i < Stacks.Count; i++)
+            {
+                var s = Stacks[i];
+                var def = ItemCatalog.Get(s.ItemId);
+                int w = def != null ? Math.Max(1, def.GridWidth) : 1;
+                int h = def != null ? Math.Max(1, def.GridHeight) : 1;
+                if (!TryFindOpenCellOnMatrix(rebuilt, w, h, out int gx, out int gy))
+                {
+                    gx = 0;
+                    gy = 0;
+                }
+                else
+                {
+                    MarkMatrix(rebuilt, gx, gy, w, h, true);
+                }
+
+                GridPlacements.Add(new InventoryGridPlacement
+                {
+                    PlacementId = Guid.NewGuid().ToString("N").Substring(0, 10),
+                    ItemId = s.ItemId,
+                    Quality = s.Quality,
+                    Quantity = s.Quantity,
+                    GridX = gx,
+                    GridY = gy,
+                    Width = w,
+                    Height = h
+                });
+            }
+        }
+
+        private void EmitCapacityExceeded(InventoryRejectReason reason)
+        {
+            string voiceMsg = LocalizationCatalog.GetOverweightVoiceLine(PreferredLanguage);
+            OnInventoryCapacityExceeded?.Invoke(reason, voiceMsg);
+        }
+
+        private bool[,] BuildOccupancyMatrix()
+        {
+            bool[,] matrix = new bool[GridColumns, GridRows];
+            for (int i = 0; i < GridPlacements.Count; i++)
+            {
+                var p = GridPlacements[i];
+                if (p == null || p.Quantity <= 0) continue;
+                MarkMatrix(matrix, p.GridX, p.GridY, Math.Max(1, p.Width), Math.Max(1, p.Height), true);
+            }
+            return matrix;
+        }
+
+        private static bool TryFindOpenCellOnMatrix(bool[,] matrix, int w, int h, out int x, out int y)
+        {
+            for (int gy = 0; gy <= GridRows - h; gy++)
+            {
+                for (int gx = 0; gx <= GridColumns - w; gx++)
+                {
+                    bool free = true;
+                    for (int dy = 0; dy < h && free; dy++)
+                    {
+                        for (int dx = 0; dx < w; dx++)
+                        {
+                            if (matrix[gx + dx, gy + dy])
+                            {
+                                free = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (free)
+                    {
+                        x = gx;
+                        y = gy;
+                        return true;
+                    }
+                }
+            }
+            x = -1;
+            y = -1;
+            return false;
+        }
+
+        private static void MarkMatrix(bool[,] matrix, int gx, int gy, int w, int h, bool value)
+        {
+            for (int dy = 0; dy < h; dy++)
+            {
+                int py = gy + dy;
+                if (py < 0 || py >= GridRows) continue;
+                for (int dx = 0; dx < w; dx++)
+                {
+                    int px = gx + dx;
+                    if (px < 0 || px >= GridColumns) continue;
+                    matrix[px, py] = value;
+                }
+            }
         }
     }
 }

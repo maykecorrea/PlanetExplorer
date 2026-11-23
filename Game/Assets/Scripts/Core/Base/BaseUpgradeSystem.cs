@@ -195,7 +195,7 @@ namespace PlanetDiscover.Core.Base
             SetLevel(module, nextLevel);
 
             if (module == BaseModuleType.Silo)
-                inv.MaxSlots = 24 + (nextLevel - 1) * 12;
+                inv.MaxSlots = Math.Max(inv.MaxSlots, 48 + (nextLevel - 1) * 12);
 
             reason = $"{def.Name} evoluído para Nível {nextLevel}!";
             return true;

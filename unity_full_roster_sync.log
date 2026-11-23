@@ -1,0 +1,1814 @@
+VBCSCompilerServerWatchdog: watching VBCSCompiler (PID 3436)
+[Licensing::Module] Trying to connect to existing licensing client channel...
+Built from '6000.3/respin/6000.3.28f1-21f78c3e21d1' branch; Version is '6000.3.28f1 (8f082d2fe476) revision 9373741'; Using compiler version '194234433'; Build Type 'Release'
+[Licensing::IpcConnector] Channel LicenseClient-mayke doesn't exist
+OS: 'Windows 10  (10.0.19045) 64bit Professional' Language: 'pt' Physical Memory: 8191 MB
+BatchMode: 1, IsHumanControllingUs: 0, StartBugReporterOnCrash: 0, Is64bit: 1
+System  architecture: x64
+Process architecture: x64
+Date: 2026-11-21T17:16:45Z
+[Licensing::Module] Successfully launched the LicensingClient (PId: 7928)
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-mayke" at "2026-11-21T17:16:45.5271023Z"
+
+COMMAND LINE ARGUMENTS:
+D:\Planet Discover\6000.3.28f1\Editor\Unity.exe
+-batchmode
+-nographics
+-quit
+-projectPath
+d:\Planet Discover\Game
+-executeMethod
+PlanetDiscover.Editor.HeroModelAndAnimationImporter.SyncAllRosterModelsAndAnimationsBatch
+-logFile
+d:\Planet Discover\unity_full_roster_sync.log
+Successfully changed project path to: d:\Planet Discover\Game
+D:/Planet Discover/Game
+[UnityMemory] Configuration Parameters - Can be set up in boot.config
+    "memorysetup-temp-allocator-size-nav-mesh-worker=65536"
+    "memorysetup-temp-allocator-size-audio-worker=65536"
+    "memorysetup-temp-allocator-size-gfx=262144"
+    "memorysetup-allocator-temp-initial-block-size-main=262144"
+    "memorysetup-allocator-temp-initial-block-size-worker=262144"
+    "memorysetup-temp-allocator-size-background-worker=32768"
+    "memorysetup-temp-allocator-size-job-worker=262144"
+    "memorysetup-temp-allocator-size-preload-manager=33554432"
+    "memorysetup-remapper-allocator-initial-capacity=32768"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-bucket-allocator-granularity=16"
+    "memorysetup-bucket-allocator-bucket-count=8"
+    "memorysetup-bucket-allocator-block-size=33554432"
+    "memorysetup-bucket-allocator-block-count=8"
+    "memorysetup-main-allocator-block-size=16777216"
+    "memorysetup-thread-allocator-block-size=16777216"
+    "memorysetup-gfx-main-allocator-block-size=16777216"
+    "memorysetup-gfx-thread-allocator-block-size=16777216"
+    "memorysetup-cache-allocator-block-size=4194304"
+    "memorysetup-typetree-allocator-block-size=2097152"
+    "memorysetup-profiler-bucket-allocator-granularity=16"
+    "memorysetup-profiler-bucket-allocator-bucket-count=8"
+    "memorysetup-profiler-bucket-allocator-block-size=33554432"
+    "memorysetup-profiler-bucket-allocator-block-count=8"
+    "memorysetup-profiler-allocator-block-size=16777216"
+    "memorysetup-profiler-editor-allocator-block-size=1048576"
+    "memorysetup-temp-allocator-size-main=16777216"
+    "memorysetup-job-temp-allocator-block-size=2097152"
+    "memorysetup-job-temp-allocator-block-size-background=1048576"
+    "memorysetup-job-temp-allocator-reduction-small-platforms=262144"
+    "memorysetup-temp-allocator-size-cloud-worker=32768"
+Player connection [12020]  Target information:
+
+Player connection [12020]  * "[IP] 192.168.0.4 [Port] 55504 [Flags] 2 [Guid] 3853731547 [EditorId] 3853731547 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-GAO71PN) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [12020] Host joined multi-casting on [225.0.0.222:54997]...
+Player connection [12020] Host joined alternative multi-casting on [225.0.0.222:34997]...
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+[Licensing::Client] Code 10 while verifying Licensing Client signature (process Id: 7928, path: "D:/Planet Discover/6000.3.28f1/Editor/Data/Resources/Licensing/Client/Unity.Licensing.Client.exe")
+[Licensing::Module] LicensingClient has failed validation; ignoring
+[Licensing::Client] Handshaking with LicensingClient:
+  Version:                 1.19.0+4cc3dda
+  Session Id:              85770ddcb0204251b7cad10dcc486487
+  Correlation Id:          506e858bb52e5323323d89271661352f
+  External correlation Id: 5617269699301233133
+  Machine Id:              lfJhV1AlPn12nXQeU0daJATjHJo=
+[Licensing::Module] Successfully connected to LicensingClient on channel: "LicenseClient-mayke" (connect: 0.25s, validation: 0.85s, handshake: 0.36s)
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-mayke-notifications" at "2026-11-21T17:16:46.7290236Z"
+[Licensing::Module] Connected to LicensingClient (PId: 7928, launch time: 0.01, total connection time: 1.45s)
+[Licensing::Module] Error: Access token is unavailable; failed to update
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] License group:
+  Id: 4673086194805-UnityPersXXXX
+  Product: Unity Personal
+  Type: Assigned
+  Expiration: Unlimited
+[Licensing::Client] Successfully updated license, isAsync: True, time: 0.05
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] Licensing Background thread has ended after 1.60s
+[Package Manager] Connected to IPC stream "Upm-10488" after 1.4 seconds.
+[Licensing::Client] Successfully resolved entitlement details
+Library Redirect Path: Library/
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+Artifact Garbage Collection - Removed 13 unused hashed content files
+Refreshing native plugins compatible for Editor in 0.92 ms, found 0 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Initialize engine version: 6000.3.28f1 (8f082d2fe476)
+[Subsystems] Discovering subsystems at path D:/Planet Discover/6000.3.28f1/Editor/Data/Resources/UnitySubsystems
+[Subsystems] Discovering subsystems at path D:/Planet Discover/Game/Assets
+Forcing GfxDevice: Null
+GfxDevice: creating device client; kGfxThreadingModeNonThreaded
+NullGfxDevice:
+    Version:  NULL 1.0 [1.0]
+    Renderer: Null Device
+    Vendor:   Unity Technologies
+Initialize mono
+Mono path[0] = 'D:/Planet Discover/6000.3.28f1/Editor/Data/Managed'
+Mono path[1] = 'D:/Planet Discover/6000.3.28f1/Editor/Data/MonoBleedingEdge/lib/mono/unityjit-win32'
+Mono config path = 'D:/Planet Discover/6000.3.28f1/Editor/Data/MonoBleedingEdge/etc'
+Using monoOptions --debugger-agent=transport=dt_socket,embedding=1,server=y,suspend=n,address=127.0.0.1:56488
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+ImportWorker Server TCP listen port: 0
+AcceleratorClientConnectionCallback - disconnected - :0
+Begin MonoManager ReloadAssembly
+Registering precompiled unity dll's ...
+Register platform support module: D:/Planet Discover/6000.3.28f1/Editor/Data/PlaybackEngines/WebGLSupport/UnityEditor.WebGL.Extensions.dll
+Register platform support module: D:/Planet Discover/6000.3.28f1/Editor/Data/PlaybackEngines/WindowsStandaloneSupport/UnityEditor.WindowsStandalone.Extensions.dll
+Registered in 0.057106 seconds.
+- Loaded All Assemblies, in  1.802 seconds
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Package Manager log level set to [2]
+ScheduleIndexationOnStartup MainProcess:False IndexOnStartup:False
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in  1.944 seconds
+Domain Reload Profiling: 3744ms
+	BeginReloadAssembly (787ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (0ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (24ms)
+	RebuildCommonClasses (117ms)
+	RebuildNativeTypeToScriptingClass (44ms)
+	initialDomainReloadingComplete (182ms)
+	LoadAllAssembliesAndSetupDomain (669ms)
+		LoadAssemblies (778ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (643ms)
+			TypeCache.Refresh (639ms)
+				TypeCache.ScanAssembly (601ms)
+			BuildScriptInfoCaches (0ms)
+			ResolveRequiredComponents (1ms)
+	FinalizeReload (1945ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (1731ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (149ms)
+			SetLoadedEditorAssemblies (11ms)
+			BeforeProcessingInitializeOnLoad (278ms)
+			ProcessInitializeOnLoadAttributes (419ms)
+			ProcessInitializeOnLoadMethodAttributes (873ms)
+			AfterProcessingInitializeOnLoad (0ms)
+			EditorAssembliesLoaded (0ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (0ms)
+[Licensing::Client] Successfully resolved entitlement details
+Application.AssetDatabase Initial Refresh Start
+[Package Manager] Restoring resolved packages state from cache
+[Licensing::Client] Successfully resolved entitlement details
+[Package Manager] Registered 62 packages:
+  Packages from [https://packages.unity.com]:
+    com.unity.ai.navigation@2.0.16 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ai.navigation@d0cf77b009bb)
+    com.unity.collab-proxy@2.14.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.collab-proxy@ac5a9def1e96)
+    com.unity.ide.rider@3.1.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ide.rider@570989d4a882)
+    com.unity.ide.visualstudio@2.0.26 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ide.visualstudio@a99d56dec63f)
+    com.unity.inputsystem@1.20.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.inputsystem@2436e68c60c4)
+    com.unity.timeline@1.8.13 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.timeline@3a22918286f5)
+    com.unity.visualscripting@1.9.12 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.visualscripting@4edfcc09512f)
+    com.unity.pipeline@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.pipeline@178b93997022)
+    com.unity.cinemachine@3.1.7 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.cinemachine@f3f96bcb59af)
+    com.unity.splines@2.9.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.splines@edbe9aefec91)
+    com.unity.nuget.mono-cecil@1.11.6 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.nuget.mono-cecil@ecb9724e46ff)
+    com.unity.nuget.newtonsoft-json@3.2.2 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.nuget.newtonsoft-json@4dfd81071c64)
+    com.unity.mathematics@1.3.3 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.mathematics@19a9377c4ffa)
+    com.unity.settings-manager@2.1.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.settings-manager@0b8638c5ce86)
+    com.unity.searcher@4.9.5 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.searcher@a463122f2c00)
+    com.unity.burst@1.8.31 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.burst@bfa84123c21a)
+    com.unity.collections@2.7.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.collections@88d5bf65ce66)
+    com.unity.test-framework.performance@3.5.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.test-framework.performance@8b56083ec0f0)
+  Built-in packages:
+    com.unity.multiplayer.center@1.0.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.multiplayer.center@f01f4ba8d00a)
+    com.unity.render-pipelines.universal@17.3.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.render-pipelines.universal@029be7ffa662)
+    com.unity.test-framework@1.6.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.test-framework@bd7f943e9647)
+    com.unity.ugui@2.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ugui@44a561608371)
+    com.unity.modules.accessibility@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.accessibility)
+    com.unity.modules.adaptiveperformance@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.adaptiveperformance)
+    com.unity.modules.ai@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.ai)
+    com.unity.modules.androidjni@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.androidjni)
+    com.unity.modules.animation@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.animation)
+    com.unity.modules.assetbundle@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.assetbundle)
+    com.unity.modules.audio@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.audio)
+    com.unity.modules.cloth@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.cloth)
+    com.unity.modules.director@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.director)
+    com.unity.modules.imageconversion@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.imageconversion)
+    com.unity.modules.imgui@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.imgui)
+    com.unity.modules.jsonserialize@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.jsonserialize)
+    com.unity.modules.particlesystem@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.particlesystem)
+    com.unity.modules.physics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.physics)
+    com.unity.modules.physics2d@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.physics2d)
+    com.unity.modules.screencapture@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.screencapture)
+    com.unity.modules.terrain@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.terrain)
+    com.unity.modules.terrainphysics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.terrainphysics)
+    com.unity.modules.tilemap@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.tilemap)
+    com.unity.modules.ui@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.ui)
+    com.unity.modules.uielements@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.uielements)
+    com.unity.modules.umbra@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.umbra)
+    com.unity.modules.unityanalytics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unityanalytics)
+    com.unity.modules.unitywebrequest@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequest)
+    com.unity.modules.unitywebrequestassetbundle@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequestassetbundle)
+    com.unity.modules.unitywebrequestaudio@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequestaudio)
+    com.unity.modules.unitywebrequesttexture@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequesttexture)
+    com.unity.modules.unitywebrequestwww@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequestwww)
+    com.unity.modules.vectorgraphics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.vectorgraphics)
+    com.unity.modules.vehicles@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.vehicles)
+    com.unity.modules.video@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.video)
+    com.unity.modules.vr@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.vr)
+    com.unity.modules.wind@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.wind)
+    com.unity.modules.xr@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.xr)
+    com.unity.modules.subsystems@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.subsystems)
+    com.unity.modules.hierarchycore@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.hierarchycore)
+    com.unity.ext.nunit@2.0.5 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ext.nunit@d8c07649098d)
+    com.unity.render-pipelines.core@17.3.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.render-pipelines.core@3424017a4ec3)
+    com.unity.shadergraph@17.3.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.shadergraph@d526115bb944)
+    com.unity.render-pipelines.universal-config@17.0.3 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.render-pipelines.universal-config@8dc1aab4af1d)
+[Subsystems] No new subsystems found in resolved package list.
+[Package Manager] Done registering packages in 0.05 seconds
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+[ScriptCompilation] Requested script compilation because: Assetdatabase observed changes in script compilation related files
+Starting: D:\Planet Discover\6000.3.28f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/2000b0aE.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssemblies
+WorkingDir: D:/Planet Discover/Game
+DisplayProgressbar: Compiling Scripts
+ExitCode: 0 Duration: 14s
+[ 818/1053  0s] ILPP-Configuration Library/ilpp-configuration.nevergeneratedoutput
+[BUSY       6s] Csc Library/Bee/artifacts/2000b0aE.dag/PlanetDiscover.Editor.dll (+2 others)
+[1041/1053 10s] Csc Library/Bee/artifacts/2000b0aE.dag/PlanetDiscover.Editor.dll (+2 others)
+[1044/1053  1s] ILPostProcess Library/Bee/artifacts/2000b0aE.dag/post-processed/Assembly-CSharp.dll (+pdb)
+Processing assembly Library/Bee/artifacts/2000b0aE.dag/Assembly-CSharp.dll, with 114 defines and 328 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1045/1053  1s] ILPostProcess Library/Bee/artifacts/2000b0aE.dag/post-processed/Assembly-CSharp-Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/2000b0aE.dag/Assembly-CSharp-Editor.dll, with 112 defines and 356 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1046/1053  1s] ILPostProcess Library/Bee/artifacts/2000b0aE.dag/post-processed/PlanetDiscover.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/2000b0aE.dag/PlanetDiscover.Editor.dll, with 112 defines and 295 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1050/1053  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Editor.pdb
+[1052/1053  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Editor.dll
+*** Tundra build success (14.05 seconds), 7 items updated, 1053 evaluated
+AssetDatabase: script compilation time: 18.284067s
+Begin MonoManager ReloadAssembly
+Total cache size 62717087
+Total cache size after purge 62717087, took 00:00:00.1928948
+- Loaded All Assemblies, in  5.723 seconds
+'Packages/com.unity.cinemachine/Editor/Editors/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+'Packages/com.unity.cinemachine/Editor/Obsolete/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+Refreshing native plugins compatible for Editor in 52.68 ms, found 4 plugins.
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+Refreshing native plugins compatible for Editor in 2.72 ms, found 4 plugins.
+Start HTTP server: port:7800
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnEndpointsChanged () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:174)
+Unity.Pipeline.LiveDescriptorFile:.ctor (string,Newtonsoft.Json.Linq.JObject,Unity.Pipeline.IEndpointRegistrationService,System.Func`1<string>,System.TimeSpan,System.Func`2<int, bool>) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:97)
+Unity.Pipeline.LiveDescriptorFile:.ctor (string,Newtonsoft.Json.Linq.JObject,Unity.Pipeline.IEndpointRegistrationService,System.Func`1<string>,System.TimeSpan) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:68)
+Unity.Pipeline.PipelineDescriptorPublisher:Start () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/PipelineDescriptorPublisher.cs:81)
+Unity.Pipeline.PipelineDescriptorPublisher:OnEditorLoaded () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/PipelineDescriptorPublisher.cs:43)
+System.Reflection.RuntimeMethodInfo:Invoke (object,System.Reflection.BindingFlags,System.Reflection.Binder,object[],System.Globalization.CultureInfo)
+System.Reflection.MethodBase:Invoke (object,object[])
+UnityEditor.EditorAssemblies:ProcessInitializeOnLoadMethodAttributes ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+ScheduleIndexationOnStartup MainProcess:True IndexOnStartup:True
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in 11.342 seconds
+Domain Reload Profiling: 17066ms
+	BeginReloadAssembly (575ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (57ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (82ms)
+	RebuildCommonClasses (113ms)
+	RebuildNativeTypeToScriptingClass (40ms)
+	initialDomainReloadingComplete (149ms)
+	LoadAllAssembliesAndSetupDomain (4846ms)
+		LoadAssemblies (3876ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (1270ms)
+			TypeCache.Refresh (960ms)
+				TypeCache.ScanAssembly (900ms)
+			BuildScriptInfoCaches (242ms)
+			ResolveRequiredComponents (48ms)
+	FinalizeReload (11343ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (9619ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (82ms)
+			SetLoadedEditorAssemblies (16ms)
+			BeforeProcessingInitializeOnLoad (517ms)
+			ProcessInitializeOnLoadAttributes (8292ms)
+			ProcessInitializeOnLoadMethodAttributes (701ms)
+			AfterProcessingInitializeOnLoad (10ms)
+			EditorAssembliesLoaded (1ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (118ms)
+Start importing Assets/Resources/Textures/UI/panels/btn_primary_9slice.png using Guid(a424fed1494d88d47b952c75789e1aa3) (TextureImporter) -> (artifact id: 'c72afd5f987090894cb5cedd99c46c1a') in 1.0279073 seconds
+Start importing Assets/Resources/Models/Characters/Hero_Female_Base.fbx using Guid(3f6547d5ec08cbe4fb16f521d4523481) (FBXImporter)Launched and connected shader compiler UnityShaderCompiler.exe after 0.41 seconds
+ -> (artifact id: '3b50744c40bef6df7bc8a7ce86852139') in 4.1059244 seconds
+Refreshing native plugins compatible for Editor in 2.59 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=1c256a82406c3d34c86607e8c325fc77): Total: 49.678 seconds - Initiated by InitialRefreshV2(ForceSynchronousImport)
+	Summary:
+		Imports: total=2 (actual=2, local cache=0, cache server=0)
+		Asset DB Process Time: managed=184 ms, native=24147 ms
+		Asset DB Callback time: managed=1010 ms, native=154 ms
+		Scripting: domain reloads=1, domain reload time=5729 ms, compile time=18290 ms, other=162 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=3, moved=0, deleted=0
+		Scan Filter Count: 0
+	InvokeCustomDependenciesCallbacks: 0.004ms
+	InvokePackagesCallback: 98.331ms
+	ApplyChangesToAssetFolders: 1.451ms
+	Scan: 1856.069ms
+	OnSourceAssetsModified: 1.624ms
+	CategorizeAssetsWithTransientArtifact: 4221.914ms
+	ProcessAssetsWithTransientArtifactChanges: 325.717ms
+	CategorizeAssets: 154.534ms
+	ImportOutOfDateAssets: 16622.730ms (-6874.327ms without children)
+		ImportManagerImport: 5138.493ms (2.658ms without children)
+			ImportInProcess: 5135.691ms
+			UpdateCategorizedAssets: 0.144ms
+		CompileScripts: 18289.646ms
+		ReloadNativeAssets: 0.069ms
+		UnloadImportedAssets: 4.482ms
+		ReloadImportedAssets: 0.001ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.600ms
+		InitializingProgressBar: 0.015ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 62.748ms
+	PostProcessAllAssets: 1049.405ms
+	Hotreload: 18.301ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.005ms
+	UnloadStreamsBegin: 8.418ms
+	PersistCurrentRevisions: 0.464ms
+	UnloadStreamsEnd: 0.003ms
+	GenerateScriptTypeHashes: 6.064ms
+	Untracked: 25318.779ms
+
+Application.AssetDatabase Initial Refresh End
+Scanning for USB devices : 22.175ms
+Initializing Unity extensions:
+[MODES] ModeService[none].Initialize
+[MODES] ModeService[none].LoadModes
+[MODES] Loading mode Default (0) for mode-current-id-Planet Discover
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Unloading 35 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 7494 unused Assets / (5.1 MB). Loaded Objects now: 8306.
+Memory consumption went from 213.3 MB to 208.1 MB.
+Total: 120.528400 ms (FindLiveObjects: 2.233500 ms CreateObjectMapping: 1.109200 ms MarkObjects: 107.945200 ms  DeleteObjects: 9.236800 ms)
+
+Start importing Assets/Resources/Animations/Hero/Hero_TPose_Avatar.fbx using Guid(39a3c53ea102f5647bc2885b90f9c77d) (FBXImporter) -> (artifact id: 'c60bfa68173f679a577e097eafe37c61') in 1.0467052 seconds
+Refreshing native plugins compatible for Editor in 6.38 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=a81bd850190121f4b98ad08bd7ea1121): Total: 1.418 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=252 ms, native=1149 ms
+		Asset DB Callback time: managed=5 ms, native=11 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.002ms
+	InvokePackagesCallback: 0.002ms
+	ApplyChangesToAssetFolders: 0.539ms
+	Scan: 109.959ms
+	OnSourceAssetsModified: 1.244ms
+	CategorizeAssetsWithTransientArtifact: 0.087ms
+	ProcessAssetsWithTransientArtifactChanges: 1.022ms
+	CategorizeAssets: 158.419ms
+	ImportOutOfDateAssets: 1077.155ms (0.398ms without children)
+		ImportManagerImport: 1052.988ms (5.113ms without children)
+			ImportInProcess: 1047.813ms
+			UpdateCategorizedAssets: 0.062ms
+		ReloadNativeAssets: 0.045ms
+		UnloadImportedAssets: 20.522ms
+		ReloadImportedAssets: 0.642ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.157ms
+		InitializingProgressBar: 0.011ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 1.391ms
+	PostProcessAllAssets: 8.805ms
+	Hotreload: 6.764ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.536ms
+	UnloadStreamsBegin: 0.151ms
+	PersistCurrentRevisions: 0.242ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 53.437ms
+
+Start importing Assets/Resources/Models/Characters/Hero_Male_Base.fbx using Guid(6f72a299dcfc2d7418dc2ed7600512ff) (FBXImporter) -> (artifact id: '3a88a83343ffedbc50fcb81def749e28') in 0.4987303 seconds
+Refreshing native plugins compatible for Editor in 2.70 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=89c36e320d1f1c84980fdbca1a8f689a): Total: 0.557 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=549 ms
+		Asset DB Callback time: managed=2 ms, native=4 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.224ms
+	Scan: 13.019ms
+	OnSourceAssetsModified: 0.000ms
+	CategorizeAssetsWithTransientArtifact: 0.029ms
+	ProcessAssetsWithTransientArtifactChanges: 0.283ms
+	CategorizeAssets: 4.122ms
+	ImportOutOfDateAssets: 517.945ms (0.063ms without children)
+		ImportManagerImport: 512.029ms (1.367ms without children)
+			ImportInProcess: 510.626ms
+			UpdateCategorizedAssets: 0.036ms
+		ReloadNativeAssets: 0.043ms
+		UnloadImportedAssets: 0.520ms
+		ReloadImportedAssets: 0.667ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.226ms
+		InitializingProgressBar: 0.013ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 3.383ms
+	PostProcessAllAssets: 3.553ms
+	Hotreload: 3.027ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.592ms
+	UnloadStreamsBegin: 1.420ms
+	PersistCurrentRevisions: 0.242ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 12.879ms
+
+Start importing Assets/Resources/Models/Characters/Hero_Female_Base.fbx using Guid(3f6547d5ec08cbe4fb16f521d4523481) (FBXImporter) -> (artifact id: '98a2158e35f0d7b80f53474e7afff8cc') in 0.3936908 seconds
+Refreshing native plugins compatible for Editor in 2.49 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=042161a55c07e004697ef7c973b73039): Total: 0.513 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=504 ms
+		Asset DB Callback time: managed=3 ms, native=4 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.002ms
+	ApplyChangesToAssetFolders: 0.322ms
+	Scan: 36.847ms
+	OnSourceAssetsModified: 0.095ms
+	CategorizeAssetsWithTransientArtifact: 0.037ms
+	ProcessAssetsWithTransientArtifactChanges: 0.478ms
+	CategorizeAssets: 44.347ms
+	ImportOutOfDateAssets: 407.907ms (-0.110ms without children)
+		ImportManagerImport: 405.292ms (1.313ms without children)
+			ImportInProcess: 403.954ms
+			UpdateCategorizedAssets: 0.024ms
+		ReloadNativeAssets: 0.041ms
+		UnloadImportedAssets: 0.446ms
+		ReloadImportedAssets: 0.635ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 0.932ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 0.660ms
+	PostProcessAllAssets: 4.187ms
+	Hotreload: 3.467ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.480ms
+	UnloadStreamsBegin: 0.346ms
+	PersistCurrentRevisions: 2.026ms
+	UnloadStreamsEnd: 0.005ms
+	Untracked: 12.535ms
+
+Start importing Assets/Resources/Models/Characters/Legendaries/Legendary_01_AngelicaSolis.fbx using Guid(e33a944516fbcd047be6684400d73f43) (FBXImporter) -> (artifact id: 'ae8280310b29d68bf25af870bcfb0d22') in 0.3267414 seconds
+Refreshing native plugins compatible for Editor in 2.64 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=9a475a339874c034babc93f2942db385): Total: 0.389 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=381 ms
+		Asset DB Callback time: managed=1 ms, native=4 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.261ms
+	Scan: 10.038ms
+	OnSourceAssetsModified: 0.000ms
+	CategorizeAssetsWithTransientArtifact: 0.022ms
+	ProcessAssetsWithTransientArtifactChanges: 0.693ms
+	CategorizeAssets: 3.539ms
+	ImportOutOfDateAssets: 350.022ms (0.027ms without children)
+		ImportManagerImport: 344.841ms (1.268ms without children)
+			ImportInProcess: 343.549ms
+			UpdateCategorizedAssets: 0.025ms
+		ReloadNativeAssets: 0.049ms
+		UnloadImportedAssets: 1.991ms
+		ReloadImportedAssets: 0.601ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.814ms
+		InitializingProgressBar: 0.010ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 0.687ms
+	PostProcessAllAssets: 3.176ms
+	Hotreload: 3.070ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.533ms
+	UnloadStreamsBegin: 0.507ms
+	PersistCurrentRevisions: 2.258ms
+	UnloadStreamsEnd: 0.004ms
+	Untracked: 14.913ms
+
+Start importing Assets/Resources/Models/Characters/Legendaries/Legendary_02_ValeriusKorr.fbx using Guid(ac32158c942197c4e97f7427ecd9b6cb) (FBXImporter) -> (artifact id: '1db07efc18585865aee1a522e59cc200') in 0.3908931 seconds
+Refreshing native plugins compatible for Editor in 4.04 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=b34d4977a42bebb4eb1756ea42eb8447): Total: 0.577 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=569 ms
+		Asset DB Callback time: managed=1 ms, native=5 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.237ms
+	Scan: 53.502ms
+	OnSourceAssetsModified: 0.002ms
+	CategorizeAssetsWithTransientArtifact: 0.022ms
+	ProcessAssetsWithTransientArtifactChanges: 0.342ms
+	CategorizeAssets: 3.555ms
+	ImportOutOfDateAssets: 457.468ms (15.071ms without children)
+		ImportManagerImport: 439.067ms (1.335ms without children)
+			ImportInProcess: 437.707ms
+			UpdateCategorizedAssets: 0.025ms
+		ReloadNativeAssets: 0.059ms
+		UnloadImportedAssets: 0.536ms
+		ReloadImportedAssets: 0.660ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.164ms
+		InitializingProgressBar: 0.014ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 0.896ms
+	PostProcessAllAssets: 2.645ms
+	Hotreload: 4.407ms
+	GatherAllCurrentPrimaryArtifactRevisions: 1.186ms
+	UnloadStreamsBegin: 0.405ms
+	PersistCurrentRevisions: 0.233ms
+	UnloadStreamsEnd: 0.002ms
+	Untracked: 53.046ms
+
+Start importing Assets/Resources/Models/Characters/Legendaries/Legendary_03_DanteFerros.fbx using Guid(75d9ac85fa1795a4ead08662c891aa3f) (FBXImporter) -> (artifact id: '4ce4a7a17ddfda1e1aa4fa6ecd92b354') in 0.6756832 seconds
+Refreshing native plugins compatible for Editor in 2.57 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=65edb63357499a34fa872bd61cf6fe24): Total: 0.763 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=756 ms
+		Asset DB Callback time: managed=1 ms, native=4 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.000ms
+	ApplyChangesToAssetFolders: 0.200ms
+	Scan: 11.753ms
+	OnSourceAssetsModified: 0.000ms
+	CategorizeAssetsWithTransientArtifact: 0.021ms
+	ProcessAssetsWithTransientArtifactChanges: 0.307ms
+	CategorizeAssets: 5.068ms
+	ImportOutOfDateAssets: 726.473ms (2.030ms without children)
+		ImportManagerImport: 720.849ms (1.470ms without children)
+			ImportInProcess: 719.346ms
+			UpdateCategorizedAssets: 0.034ms
+		ReloadNativeAssets: 0.052ms
+		UnloadImportedAssets: 0.453ms
+		ReloadImportedAssets: 0.617ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.074ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.387ms
+	PostProcessAllAssets: 3.033ms
+	Hotreload: 3.111ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.460ms
+	UnloadStreamsBegin: 0.315ms
+	PersistCurrentRevisions: 0.240ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 12.330ms
+
+Start importing Assets/Resources/Models/Characters/Legendaries/Legendary_04_LucienVey.fbx using Guid(b938c4b0d21a4b44e81b20a17123ae33) (FBXImporter) -> (artifact id: '6e9f634539aec1f42c434cf29c3aa868') in 0.4574764 seconds
+Refreshing native plugins compatible for Editor in 2.41 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=281bae8ec587f6048953b1c2150d7c8b): Total: 0.503 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=496 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.203ms
+	Scan: 13.094ms
+	OnSourceAssetsModified: 0.000ms
+	CategorizeAssetsWithTransientArtifact: 0.022ms
+	ProcessAssetsWithTransientArtifactChanges: 0.229ms
+	CategorizeAssets: 2.370ms
+	ImportOutOfDateAssets: 470.959ms (-0.055ms without children)
+		ImportManagerImport: 467.226ms (1.509ms without children)
+			ImportInProcess: 465.686ms
+			UpdateCategorizedAssets: 0.030ms
+		ReloadNativeAssets: 0.062ms
+		UnloadImportedAssets: 0.599ms
+		ReloadImportedAssets: 0.842ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.381ms
+		InitializingProgressBar: 0.010ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 0.894ms
+	PostProcessAllAssets: 3.160ms
+	Hotreload: 2.779ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.480ms
+	UnloadStreamsBegin: 0.305ms
+	PersistCurrentRevisions: 0.379ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 8.945ms
+
+Start importing Assets/Resources/Models/Characters/Legendaries/Legendary_05_NyraAstria.fbx using Guid(f410a47a2b3b2ca4d945e4166ee3d0e9) (FBXImporter) -> (artifact id: '4b4a18628392ae7d456b57e0faa28a37') in 1.3165403 seconds
+Refreshing native plugins compatible for Editor in 2.53 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=37521070d07fee047b95d14a100cb949): Total: 1.390 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=1383 ms
+		Asset DB Callback time: managed=1 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.000ms
+	InvokePackagesCallback: 0.000ms
+	ApplyChangesToAssetFolders: 0.194ms
+	Scan: 14.033ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.022ms
+	ProcessAssetsWithTransientArtifactChanges: 0.205ms
+	CategorizeAssets: 2.589ms
+	ImportOutOfDateAssets: 1353.040ms (-0.126ms without children)
+		ImportManagerImport: 1350.267ms (1.469ms without children)
+			ImportInProcess: 1348.766ms
+			UpdateCategorizedAssets: 0.032ms
+		ReloadNativeAssets: 0.053ms
+		UnloadImportedAssets: 0.413ms
+		ReloadImportedAssets: 0.731ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 0.949ms
+		InitializingProgressBar: 0.008ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 0.744ms
+	PostProcessAllAssets: 2.672ms
+	Hotreload: 2.926ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.438ms
+	UnloadStreamsBegin: 0.288ms
+	PersistCurrentRevisions: 0.233ms
+	UnloadStreamsEnd: 0.002ms
+	Untracked: 13.435ms
+
+Start importing Assets/Resources/Models/Characters/Legendaries/Legendary_07_KieranAshvale.fbx using Guid(922b75774ced123478180d95b1b1ef13) (FBXImporter) -> (artifact id: 'a9e98d3e8fedc02352e54ac5c3e1e12e') in 1.0486942 seconds
+Refreshing native plugins compatible for Editor in 2.40 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=931d076223d414147aa4e9a984b37383): Total: 1.136 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=1130 ms
+		Asset DB Callback time: managed=1 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.210ms
+	Scan: 13.984ms
+	OnSourceAssetsModified: 0.000ms
+	CategorizeAssetsWithTransientArtifact: 0.011ms
+	ProcessAssetsWithTransientArtifactChanges: 0.276ms
+	CategorizeAssets: 2.651ms
+	ImportOutOfDateAssets: 1086.018ms (1.311ms without children)
+		ImportManagerImport: 1080.867ms (1.557ms without children)
+			ImportInProcess: 1079.281ms
+			UpdateCategorizedAssets: 0.028ms
+		ReloadNativeAssets: 0.070ms
+		UnloadImportedAssets: 0.529ms
+		ReloadImportedAssets: 0.693ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.330ms
+		InitializingProgressBar: 0.012ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.204ms
+	PostProcessAllAssets: 2.671ms
+	Hotreload: 2.777ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.682ms
+	UnloadStreamsBegin: 0.331ms
+	PersistCurrentRevisions: 0.234ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 26.432ms
+
+Start importing Assets/Resources/Models/Characters/Legendaries/Legendary_08A_SeleneVaelor.fbx using Guid(e359f0f291f8f304b97d708ef7c14d7f) (FBXImporter) -> (artifact id: '9e1f43caa3ee647a92ee173ff6ce2123') in 0.7194205 seconds
+Refreshing native plugins compatible for Editor in 2.51 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=cfa57c37f4a703447bac92c4a057da7a): Total: 0.801 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=790 ms
+		Asset DB Callback time: managed=2 ms, native=6 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.187ms
+	Scan: 12.037ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.015ms
+	ProcessAssetsWithTransientArtifactChanges: 0.420ms
+	CategorizeAssets: 2.994ms
+	ImportOutOfDateAssets: 760.392ms (0.810ms without children)
+		ImportManagerImport: 743.280ms (1.564ms without children)
+			ImportInProcess: 741.680ms
+			UpdateCategorizedAssets: 0.036ms
+		ReloadNativeAssets: 0.069ms
+		UnloadImportedAssets: 0.483ms
+		ReloadImportedAssets: 0.799ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.414ms
+		InitializingProgressBar: 0.016ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 13.517ms
+	PostProcessAllAssets: 6.025ms
+	Hotreload: 2.987ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.452ms
+	UnloadStreamsBegin: 0.299ms
+	PersistCurrentRevisions: 0.233ms
+	UnloadStreamsEnd: 0.004ms
+	Untracked: 14.511ms
+
+Start importing Assets/Resources/Models/Characters/Legendaries/Legendary_08B_NoxianVaelor.fbx using Guid(f73f91bbe02270240b84562a28d69766) (FBXImporter) -> (artifact id: '376cd8ee63117f5693b9e99d33b8f70e') in 0.5278339 seconds
+Refreshing native plugins compatible for Editor in 2.42 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=50dd82dade7a81f4b997d20ec94aeef1): Total: 0.623 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=616 ms
+		Asset DB Callback time: managed=1 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.462ms
+	Scan: 12.519ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.015ms
+	ProcessAssetsWithTransientArtifactChanges: 0.443ms
+	CategorizeAssets: 3.898ms
+	ImportOutOfDateAssets: 581.023ms (-0.555ms without children)
+		ImportManagerImport: 577.702ms (1.997ms without children)
+			ImportInProcess: 575.677ms
+			UpdateCategorizedAssets: 0.029ms
+		ReloadNativeAssets: 0.087ms
+		UnloadImportedAssets: 0.538ms
+		ReloadImportedAssets: 1.234ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.016ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 0.990ms
+	PostProcessAllAssets: 2.934ms
+	Hotreload: 2.826ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.555ms
+	UnloadStreamsBegin: 0.458ms
+	PersistCurrentRevisions: 0.241ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 17.580ms
+
+Start importing Assets/Resources/Models/Characters/Legendaries/Legendary_09_DarianLocke.fbx using Guid(8c283b594e169fe4d82ddbf96dc959be) (FBXImporter) -> (artifact id: '158f006f5b41b31a02370905e7b3755a') in 0.6880621 seconds
+Refreshing native plugins compatible for Editor in 2.50 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=1e5dae7c33b722041b7a7e0d3b95fdd1): Total: 0.760 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=752 ms
+		Asset DB Callback time: managed=1 ms, native=4 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.227ms
+	Scan: 13.181ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.023ms
+	ProcessAssetsWithTransientArtifactChanges: 0.613ms
+	CategorizeAssets: 3.124ms
+	ImportOutOfDateAssets: 716.641ms (-0.230ms without children)
+		ImportManagerImport: 713.133ms (1.868ms without children)
+			ImportInProcess: 711.220ms
+			UpdateCategorizedAssets: 0.044ms
+		ReloadNativeAssets: 0.065ms
+		UnloadImportedAssets: 0.464ms
+		ReloadImportedAssets: 0.841ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.326ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.032ms
+	PostProcessAllAssets: 3.166ms
+	Hotreload: 3.044ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.747ms
+	UnloadStreamsBegin: 0.353ms
+	PersistCurrentRevisions: 0.283ms
+	UnloadStreamsEnd: 0.004ms
+	Untracked: 18.244ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_00_Sucateiro.fbx using Guid(7b5aab9fe44b22749b0c4c7de9aa7454) (FBXImporter)Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+ -> (artifact id: '07994d395656ea039180de3681d95a37') in 0.5942922 seconds
+Refreshing native plugins compatible for Editor in 3.49 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=d0610579463bb1e478f3efedc438fab7): Total: 0.676 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=1 ms, native=665 ms
+		Asset DB Callback time: managed=3 ms, native=5 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.342ms
+	Scan: 11.814ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.015ms
+	ProcessAssetsWithTransientArtifactChanges: 0.415ms
+	CategorizeAssets: 3.111ms
+	ImportOutOfDateAssets: 628.718ms (-0.078ms without children)
+		ImportManagerImport: 625.270ms (1.485ms without children)
+			ImportInProcess: 623.755ms
+			UpdateCategorizedAssets: 0.031ms
+		ReloadNativeAssets: 0.125ms
+		UnloadImportedAssets: 0.502ms
+		ReloadImportedAssets: 0.729ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.303ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 0.855ms
+	PostProcessAllAssets: 4.886ms
+	Hotreload: 4.112ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.602ms
+	UnloadStreamsBegin: 0.651ms
+	PersistCurrentRevisions: 0.245ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 20.844ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_01_BioAlquimista.fbx using Guid(261f653a9ff5ac4439245912a7b4ef5d) (FBXImporter) -> (artifact id: '1af5270d60c6c8392cb1ae9620c0d31f') in 0.3666073 seconds
+Refreshing native plugins compatible for Editor in 3.09 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=90be48f97cf7a0a43b722aac34bdea02): Total: 0.438 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=429 ms
+		Asset DB Callback time: managed=2 ms, native=5 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.206ms
+	Scan: 13.185ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.009ms
+	ProcessAssetsWithTransientArtifactChanges: 0.317ms
+	CategorizeAssets: 3.076ms
+	ImportOutOfDateAssets: 400.750ms (1.787ms without children)
+		ImportManagerImport: 395.375ms (1.383ms without children)
+			ImportInProcess: 393.966ms
+			UpdateCategorizedAssets: 0.025ms
+		ReloadNativeAssets: 0.072ms
+		UnloadImportedAssets: 0.487ms
+		ReloadImportedAssets: 0.644ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.053ms
+		InitializingProgressBar: 0.010ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.320ms
+	PostProcessAllAssets: 3.334ms
+	Hotreload: 3.931ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.523ms
+	UnloadStreamsBegin: 0.304ms
+	PersistCurrentRevisions: 0.240ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 11.878ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_02_Luminar.fbx using Guid(fab380a02098b2c44be0b6b838a7d476) (FBXImporter) -> (artifact id: '4087397fdba24c2ba2dafd213a9fc253') in 0.382435 seconds
+Refreshing native plugins compatible for Editor in 2.53 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=cfca8c4d825cdcb4f8baadc694507a2f): Total: 0.451 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=444 ms
+		Asset DB Callback time: managed=1 ms, native=4 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 1.535ms
+	Scan: 11.432ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.011ms
+	ProcessAssetsWithTransientArtifactChanges: 0.688ms
+	CategorizeAssets: 4.388ms
+	ImportOutOfDateAssets: 417.243ms (0.389ms without children)
+		ImportManagerImport: 412.990ms (1.544ms without children)
+			ImportInProcess: 411.409ms
+			UpdateCategorizedAssets: 0.037ms
+		ReloadNativeAssets: 0.096ms
+		UnloadImportedAssets: 0.570ms
+		ReloadImportedAssets: 0.688ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.620ms
+		InitializingProgressBar: 0.022ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 0.867ms
+	PostProcessAllAssets: 2.741ms
+	Hotreload: 3.098ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.709ms
+	UnloadStreamsBegin: 1.160ms
+	PersistCurrentRevisions: 0.268ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 7.525ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_03_Terraformador.fbx using Guid(a71b305c3d45e6a49b229597d7cef6fb) (FBXImporter) -> (artifact id: '490705a9111460a4e54ecc9e8d78e03d') in 0.3157529 seconds
+Refreshing native plugins compatible for Editor in 4.12 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=3ff9afcdaa6b2a94a962aa7ebe35d1e1): Total: 0.401 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=1 ms, native=391 ms
+		Asset DB Callback time: managed=1 ms, native=5 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.194ms
+	Scan: 10.862ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.023ms
+	ProcessAssetsWithTransientArtifactChanges: 0.347ms
+	CategorizeAssets: 3.450ms
+	ImportOutOfDateAssets: 368.208ms (-0.150ms without children)
+		ImportManagerImport: 364.629ms (1.344ms without children)
+			ImportInProcess: 363.255ms
+			UpdateCategorizedAssets: 0.029ms
+		ReloadNativeAssets: 0.073ms
+		UnloadImportedAssets: 0.774ms
+		ReloadImportedAssets: 0.674ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.525ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 0.672ms
+	PostProcessAllAssets: 2.751ms
+	Hotreload: 4.777ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.476ms
+	UnloadStreamsBegin: 0.291ms
+	PersistCurrentRevisions: 0.235ms
+	UnloadStreamsEnd: 0.002ms
+	Untracked: 8.964ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_04_Vanguarda.fbx using Guid(e2413ce3fe4bf46499fce64c35da4bbe) (FBXImporter) -> (artifact id: 'e03dc43fb3f6a5283fef2d887a498bcc') in 0.3255608 seconds
+Refreshing native plugins compatible for Editor in 2.53 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=93e67fcf8cfad2041bf0b3a30fa63381): Total: 0.389 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=381 ms
+		Asset DB Callback time: managed=1 ms, native=4 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.000ms
+	ApplyChangesToAssetFolders: 0.205ms
+	Scan: 12.365ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.015ms
+	ProcessAssetsWithTransientArtifactChanges: 0.291ms
+	CategorizeAssets: 2.803ms
+	ImportOutOfDateAssets: 354.528ms (0.043ms without children)
+		ImportManagerImport: 350.425ms (1.723ms without children)
+			ImportInProcess: 348.661ms
+			UpdateCategorizedAssets: 0.041ms
+		ReloadNativeAssets: 0.113ms
+		UnloadImportedAssets: 0.675ms
+		ReloadImportedAssets: 0.788ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.371ms
+		InitializingProgressBar: 0.014ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 1.097ms
+	PostProcessAllAssets: 2.988ms
+	Hotreload: 3.147ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.542ms
+	UnloadStreamsBegin: 0.305ms
+	PersistCurrentRevisions: 0.269ms
+	UnloadStreamsEnd: 0.004ms
+	Untracked: 11.375ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_05_Emissario.fbx using Guid(ab84b02fecade434ead4f1990f7d8cbd) (FBXImporter) -> (artifact id: '12c3bd5f1c4698dfa6894086f8db4ce5') in 0.3517784 seconds
+Refreshing native plugins compatible for Editor in 2.57 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=02b346b5812854741b8b456c8121e3a9): Total: 0.414 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=406 ms
+		Asset DB Callback time: managed=2 ms, native=4 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.201ms
+	Scan: 10.123ms
+	OnSourceAssetsModified: 0.000ms
+	CategorizeAssetsWithTransientArtifact: 0.009ms
+	ProcessAssetsWithTransientArtifactChanges: 0.323ms
+	CategorizeAssets: 5.501ms
+	ImportOutOfDateAssets: 380.404ms (0.414ms without children)
+		ImportManagerImport: 373.974ms (1.431ms without children)
+			ImportInProcess: 372.514ms
+			UpdateCategorizedAssets: 0.029ms
+		ReloadNativeAssets: 0.080ms
+		UnloadImportedAssets: 0.516ms
+		ReloadImportedAssets: 0.665ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.166ms
+		InitializingProgressBar: 0.016ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 3.571ms
+	PostProcessAllAssets: 3.906ms
+	Hotreload: 3.274ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.472ms
+	UnloadStreamsBegin: 0.285ms
+	PersistCurrentRevisions: 0.264ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 9.086ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_06_Sintetizador.fbx using Guid(c968e1e7671bc294ebbfe07d513b2bb5) (FBXImporter) -> (artifact id: '709b26f3ff07057860bb6abe2d0ad4c4') in 0.3823216 seconds
+Refreshing native plugins compatible for Editor in 2.76 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=d54e5e2d9ae44d1459c0d102cd52dfeb): Total: 0.436 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=426 ms
+		Asset DB Callback time: managed=1 ms, native=6 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.205ms
+	Scan: 11.067ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.036ms
+	ProcessAssetsWithTransientArtifactChanges: 0.662ms
+	CategorizeAssets: 3.162ms
+	ImportOutOfDateAssets: 398.622ms (-0.182ms without children)
+		ImportManagerImport: 395.571ms (1.501ms without children)
+			ImportInProcess: 394.032ms
+			UpdateCategorizedAssets: 0.038ms
+		ReloadNativeAssets: 0.074ms
+		UnloadImportedAssets: 0.474ms
+		ReloadImportedAssets: 0.763ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 0.933ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 0.980ms
+	PostProcessAllAssets: 2.730ms
+	Hotreload: 5.469ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.549ms
+	UnloadStreamsBegin: 0.278ms
+	PersistCurrentRevisions: 0.240ms
+	UnloadStreamsEnd: 0.002ms
+	Untracked: 12.701ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_07_LancadorOrbital.fbx using Guid(d8df2a4bcfe34ee46bf66a082dabe4b6) (FBXImporter) -> (artifact id: '204457ce2ec9b4d0ca6f253f756ee2a0') in 0.343466 seconds
+Refreshing native plugins compatible for Editor in 2.52 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=67b839db34fe1f544b06d64552dbcb2b): Total: 0.395 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=387 ms
+		Asset DB Callback time: managed=1 ms, native=4 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.212ms
+	Scan: 10.859ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.018ms
+	ProcessAssetsWithTransientArtifactChanges: 0.762ms
+	CategorizeAssets: 3.007ms
+	ImportOutOfDateAssets: 363.171ms (-0.431ms without children)
+		ImportManagerImport: 359.609ms (2.005ms without children)
+			ImportInProcess: 357.566ms
+			UpdateCategorizedAssets: 0.039ms
+		ReloadNativeAssets: 0.081ms
+		UnloadImportedAssets: 0.511ms
+		ReloadImportedAssets: 1.126ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.279ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 0.986ms
+	PostProcessAllAssets: 3.346ms
+	Hotreload: 3.121ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.614ms
+	UnloadStreamsBegin: 0.301ms
+	PersistCurrentRevisions: 0.325ms
+	UnloadStreamsEnd: 0.005ms
+	Untracked: 8.777ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_08_Cibermonge.fbx using Guid(bfc88ebee00ae9640b48c2195560ffd5) (FBXImporter) -> (artifact id: '25387082a7e878083be8de0ecafd5daa') in 0.3226493 seconds
+Refreshing native plugins compatible for Editor in 2.42 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=30fd0acd92b1a74409a89d8d6a62ba28): Total: 0.398 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=391 ms
+		Asset DB Callback time: managed=2 ms, native=4 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.210ms
+	Scan: 13.857ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.011ms
+	ProcessAssetsWithTransientArtifactChanges: 0.258ms
+	CategorizeAssets: 2.686ms
+	ImportOutOfDateAssets: 354.248ms (0.357ms without children)
+		ImportManagerImport: 346.868ms (1.817ms without children)
+			ImportInProcess: 345.024ms
+			UpdateCategorizedAssets: 0.027ms
+		ReloadNativeAssets: 0.109ms
+		UnloadImportedAssets: 1.334ms
+		ReloadImportedAssets: 0.834ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.450ms
+		InitializingProgressBar: 0.016ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 3.278ms
+	PostProcessAllAssets: 3.193ms
+	Hotreload: 3.201ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.705ms
+	UnloadStreamsBegin: 0.333ms
+	PersistCurrentRevisions: 0.244ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 19.505ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_09_Psionico.fbx using Guid(3815f6e583577864ea791741f77bd0e6) (FBXImporter) -> (artifact id: 'c2fe38b953dcd2befa6acd7c750a8e4d') in 0.3271554 seconds
+Refreshing native plugins compatible for Editor in 4.22 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=40ea023b5b8283a409fdef20c0c40760): Total: 0.466 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=457 ms
+		Asset DB Callback time: managed=1 ms, native=6 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.223ms
+	Scan: 10.392ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.013ms
+	ProcessAssetsWithTransientArtifactChanges: 0.263ms
+	CategorizeAssets: 2.767ms
+	ImportOutOfDateAssets: 425.584ms (0.029ms without children)
+		ImportManagerImport: 377.604ms (8.996ms without children)
+			ImportInProcess: 368.579ms
+			UpdateCategorizedAssets: 0.029ms
+		ReloadNativeAssets: 0.090ms
+		UnloadImportedAssets: 0.537ms
+		ReloadImportedAssets: 0.701ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.502ms
+		InitializingProgressBar: 0.008ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 45.113ms
+	PostProcessAllAssets: 2.902ms
+	Hotreload: 4.977ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.623ms
+	UnloadStreamsBegin: 0.314ms
+	PersistCurrentRevisions: 0.245ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 17.743ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_10_CronomanteEstelar.fbx using Guid(2b2157e14514d014daae38b03a5b3911) (FBXImporter) -> (artifact id: 'ee2dfcba68b36d0e7494ac66ac80e2c8') in 0.3285195 seconds
+Refreshing native plugins compatible for Editor in 2.54 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=b207f0aea4b86db45a95c9e1f6565bfe): Total: 0.402 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=394 ms
+		Asset DB Callback time: managed=1 ms, native=4 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.282ms
+	Scan: 13.083ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.017ms
+	ProcessAssetsWithTransientArtifactChanges: 0.503ms
+	CategorizeAssets: 3.666ms
+	ImportOutOfDateAssets: 350.134ms (0.168ms without children)
+		ImportManagerImport: 346.571ms (1.371ms without children)
+			ImportInProcess: 345.175ms
+			UpdateCategorizedAssets: 0.025ms
+		ReloadNativeAssets: 0.100ms
+		UnloadImportedAssets: 0.522ms
+		ReloadImportedAssets: 0.605ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.252ms
+		InitializingProgressBar: 0.012ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 0.903ms
+	PostProcessAllAssets: 2.879ms
+	Hotreload: 3.222ms
+	GatherAllCurrentPrimaryArtifactRevisions: 1.031ms
+	UnloadStreamsBegin: 0.393ms
+	PersistCurrentRevisions: 0.235ms
+	UnloadStreamsEnd: 0.002ms
+	Untracked: 26.239ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_11_RoninCristal.fbx using Guid(d5b0988ac4ac03a46a086b71e532137d) (FBXImporter) -> (artifact id: 'bead99730ef0befa734cd7ee15a9765c') in 0.3568743 seconds
+Refreshing native plugins compatible for Editor in 4.51 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=3e6fcf7eb2658f942809de751e4942ad): Total: 0.414 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=405 ms
+		Asset DB Callback time: managed=1 ms, native=6 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.225ms
+	Scan: 14.618ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.014ms
+	ProcessAssetsWithTransientArtifactChanges: 0.378ms
+	CategorizeAssets: 3.369ms
+	ImportOutOfDateAssets: 374.930ms (0.006ms without children)
+		ImportManagerImport: 371.977ms (1.252ms without children)
+			ImportInProcess: 370.701ms
+			UpdateCategorizedAssets: 0.023ms
+		ReloadNativeAssets: 0.086ms
+		UnloadImportedAssets: 0.573ms
+		ReloadImportedAssets: 0.583ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.019ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 0.678ms
+	PostProcessAllAssets: 2.679ms
+	Hotreload: 5.153ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.665ms
+	UnloadStreamsBegin: 0.321ms
+	PersistCurrentRevisions: 0.232ms
+	UnloadStreamsEnd: 0.002ms
+	Untracked: 11.671ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_14_OraculoQuantico.fbx using Guid(76b461e62ac3faa449878558d71dc225) (FBXImporter) -> (artifact id: '3ace08802ac3ab7e646ecd8b1fc41f9b') in 0.3529896 seconds
+Refreshing native plugins compatible for Editor in 2.78 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=97115bb85e3b59747863a9e805833b60): Total: 0.401 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=392 ms
+		Asset DB Callback time: managed=2 ms, native=5 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.202ms
+	Scan: 12.346ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.022ms
+	ProcessAssetsWithTransientArtifactChanges: 0.368ms
+	CategorizeAssets: 4.548ms
+	ImportOutOfDateAssets: 359.584ms (0.041ms without children)
+		ImportManagerImport: 355.277ms (1.277ms without children)
+			ImportInProcess: 353.974ms
+			UpdateCategorizedAssets: 0.026ms
+		ReloadNativeAssets: 0.085ms
+		UnloadImportedAssets: 0.521ms
+		ReloadImportedAssets: 0.624ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.837ms
+		InitializingProgressBar: 0.008ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.189ms
+	PostProcessAllAssets: 3.431ms
+	Hotreload: 3.860ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.443ms
+	UnloadStreamsBegin: 0.281ms
+	PersistCurrentRevisions: 0.454ms
+	UnloadStreamsEnd: 0.004ms
+	Untracked: 15.295ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_15_ArcanistaPlasma.fbx using Guid(a960e5b8d44eddb4fb7317a9ecf2ea07) (FBXImporter) -> (artifact id: 'd3c3fcc6c716432158907e2056c371e2') in 0.3052576 seconds
+Refreshing native plugins compatible for Editor in 2.65 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=4fa8c7e00bb422745be6a4fbfe7014de): Total: 0.364 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=354 ms
+		Asset DB Callback time: managed=3 ms, native=4 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.000ms
+	ApplyChangesToAssetFolders: 0.191ms
+	Scan: 11.687ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.015ms
+	ProcessAssetsWithTransientArtifactChanges: 0.337ms
+	CategorizeAssets: 3.326ms
+	ImportOutOfDateAssets: 324.025ms (0.068ms without children)
+		ImportManagerImport: 320.742ms (1.374ms without children)
+			ImportInProcess: 319.342ms
+			UpdateCategorizedAssets: 0.026ms
+		ReloadNativeAssets: 0.122ms
+		UnloadImportedAssets: 0.497ms
+		ReloadImportedAssets: 0.654ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.014ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 0.915ms
+	PostProcessAllAssets: 4.960ms
+	Hotreload: 3.729ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.443ms
+	UnloadStreamsBegin: 0.305ms
+	PersistCurrentRevisions: 0.243ms
+	UnloadStreamsEnd: 0.002ms
+	Untracked: 14.600ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_16_AtiradorFotons.fbx using Guid(edaf37d31442f1048a40ad55189ab42b) (FBXImporter) -> (artifact id: '09cca6f3464e87585dae73cf8dac60f3') in 0.353114 seconds
+Refreshing native plugins compatible for Editor in 2.75 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=af6bb3fa8e7e2524e92c5846c0f05d70): Total: 0.416 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=407 ms
+		Asset DB Callback time: managed=2 ms, native=4 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.190ms
+	Scan: 11.254ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.010ms
+	ProcessAssetsWithTransientArtifactChanges: 0.283ms
+	CategorizeAssets: 5.599ms
+	ImportOutOfDateAssets: 370.082ms (-1.194ms without children)
+		ImportManagerImport: 365.637ms (3.575ms without children)
+			ImportInProcess: 362.019ms
+			UpdateCategorizedAssets: 0.042ms
+		ReloadNativeAssets: 0.095ms
+		UnloadImportedAssets: 1.121ms
+		ReloadImportedAssets: 1.899ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.561ms
+		InitializingProgressBar: 0.012ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 0.950ms
+	PostProcessAllAssets: 3.930ms
+	Hotreload: 3.500ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.550ms
+	UnloadStreamsBegin: 0.335ms
+	PersistCurrentRevisions: 0.311ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 19.570ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_17_TecelaNeon.fbx using Guid(09aef469eca8ded439326ca4f2cad8b9) (FBXImporter) -> (artifact id: 'bb777c00b0ead52d5fb3e35e770caacf') in 0.3413845 seconds
+Refreshing native plugins compatible for Editor in 2.49 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=7b8ec52d18e7be4418f01fbbdee7cc8f): Total: 0.422 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=414 ms
+		Asset DB Callback time: managed=1 ms, native=4 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.203ms
+	Scan: 13.097ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.028ms
+	ProcessAssetsWithTransientArtifactChanges: 0.580ms
+	CategorizeAssets: 2.960ms
+	ImportOutOfDateAssets: 379.158ms (-0.197ms without children)
+		ImportManagerImport: 375.827ms (1.807ms without children)
+			ImportInProcess: 373.979ms
+			UpdateCategorizedAssets: 0.041ms
+		ReloadNativeAssets: 0.096ms
+		UnloadImportedAssets: 0.432ms
+		ReloadImportedAssets: 0.764ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.017ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 1.209ms
+	PostProcessAllAssets: 3.097ms
+	Hotreload: 3.155ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.543ms
+	UnloadStreamsBegin: 0.316ms
+	PersistCurrentRevisions: 0.264ms
+	UnloadStreamsEnd: 0.004ms
+	Untracked: 18.171ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_18_EspectroFase.fbx using Guid(712637443f1bd754994b4e427859a37a) (FBXImporter) -> (artifact id: '231a542500e4844e98d589b734328368') in 0.7053873 seconds
+Refreshing native plugins compatible for Editor in 2.92 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=1128064a5241081479f569d6b5e066b9): Total: 0.749 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=741 ms
+		Asset DB Callback time: managed=1 ms, native=4 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.216ms
+	Scan: 13.346ms
+	OnSourceAssetsModified: 0.000ms
+	CategorizeAssetsWithTransientArtifact: 0.008ms
+	ProcessAssetsWithTransientArtifactChanges: 0.210ms
+	CategorizeAssets: 2.428ms
+	ImportOutOfDateAssets: 713.755ms (2.340ms without children)
+		ImportManagerImport: 708.327ms (1.293ms without children)
+			ImportInProcess: 707.006ms
+			UpdateCategorizedAssets: 0.027ms
+		ReloadNativeAssets: 0.092ms
+		UnloadImportedAssets: 0.457ms
+		ReloadImportedAssets: 0.597ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 0.943ms
+		InitializingProgressBar: 0.010ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 0.986ms
+	PostProcessAllAssets: 3.118ms
+	Hotreload: 3.850ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.526ms
+	UnloadStreamsBegin: 0.319ms
+	PersistCurrentRevisions: 0.249ms
+	UnloadStreamsEnd: 0.004ms
+	Untracked: 11.464ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_19_InvocadorCosmico.fbx using Guid(f7b1a2756ed876547a207de74634f0e6) (FBXImporter) -> (artifact id: '4573c3052e268ec96278cbb19a5e23d1') in 0.5222753 seconds
+Refreshing native plugins compatible for Editor in 2.50 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=4f88a198b85ef9e43b6e79f709bc998e): Total: 0.601 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=1 ms, native=594 ms
+		Asset DB Callback time: managed=1 ms, native=4 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.215ms
+	Scan: 11.571ms
+	OnSourceAssetsModified: 0.000ms
+	CategorizeAssetsWithTransientArtifact: 0.010ms
+	ProcessAssetsWithTransientArtifactChanges: 0.352ms
+	CategorizeAssets: 6.017ms
+	ImportOutOfDateAssets: 554.505ms (-0.054ms without children)
+		ImportManagerImport: 550.750ms (1.679ms without children)
+			ImportInProcess: 549.041ms
+			UpdateCategorizedAssets: 0.030ms
+		ReloadNativeAssets: 0.099ms
+		UnloadImportedAssets: 0.504ms
+		ReloadImportedAssets: 0.816ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.183ms
+		InitializingProgressBar: 0.021ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 1.185ms
+	PostProcessAllAssets: 2.771ms
+	Hotreload: 3.220ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.571ms
+	UnloadStreamsBegin: 0.340ms
+	PersistCurrentRevisions: 0.239ms
+	UnloadStreamsEnd: 0.011ms
+	Untracked: 21.460ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_20_Holografico.fbx using Guid(b2cc955cfd4ac2c45abbda471a86830e) (FBXImporter) -> (artifact id: '4d2234a578526f24666e92722b2135fe') in 0.9887842 seconds
+Refreshing native plugins compatible for Editor in 2.89 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=11c1de976d5e9304d985059aeccbb6c8): Total: 1.050 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=1041 ms
+		Asset DB Callback time: managed=2 ms, native=5 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.000ms
+	InvokePackagesCallback: 0.000ms
+	ApplyChangesToAssetFolders: 0.197ms
+	Scan: 13.039ms
+	OnSourceAssetsModified: 0.001ms
+	CategorizeAssetsWithTransientArtifact: 0.011ms
+	ProcessAssetsWithTransientArtifactChanges: 0.195ms
+	CategorizeAssets: 2.322ms
+	ImportOutOfDateAssets: 998.614ms (0.968ms without children)
+		ImportManagerImport: 991.433ms (1.501ms without children)
+			ImportInProcess: 989.902ms
+			UpdateCategorizedAssets: 0.030ms
+		ReloadNativeAssets: 0.140ms
+		UnloadImportedAssets: 1.214ms
+		ReloadImportedAssets: 0.706ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 3.060ms
+		InitializingProgressBar: 0.014ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.003ms
+		OnDemandSchedulerStart: 1.075ms
+	PostProcessAllAssets: 3.421ms
+	Hotreload: 3.874ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.450ms
+	UnloadStreamsBegin: 0.316ms
+	PersistCurrentRevisions: 0.239ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 27.428ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Class_21_NucleoPrimordial.fbx using Guid(bf920bd5a82ba6d41b3fdc1bf9c74d1a) (FBXImporter) -> (artifact id: '20df2a2fe9f85f3e75a99e8923fe9269') in 0.4043909 seconds
+Refreshing native plugins compatible for Editor in 2.61 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=e58bfe3e271eded4f9f66a9350e306d8): Total: 0.460 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=453 ms
+		Asset DB Callback time: managed=1 ms, native=4 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 6
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.212ms
+	Scan: 12.497ms
+	OnSourceAssetsModified: 0.002ms
+	CategorizeAssetsWithTransientArtifact: 0.014ms
+	ProcessAssetsWithTransientArtifactChanges: 0.323ms
+	CategorizeAssets: 5.516ms
+	ImportOutOfDateAssets: 416.485ms (-0.045ms without children)
+		ImportManagerImport: 411.952ms (1.522ms without children)
+			ImportInProcess: 410.393ms
+			UpdateCategorizedAssets: 0.037ms
+		ReloadNativeAssets: 0.121ms
+		UnloadImportedAssets: 0.693ms
+		ReloadImportedAssets: 0.676ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 2.042ms
+		InitializingProgressBar: 0.012ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.033ms
+	PostProcessAllAssets: 2.798ms
+	Hotreload: 3.461ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.769ms
+	UnloadStreamsBegin: 0.382ms
+	PersistCurrentRevisions: 0.236ms
+	UnloadStreamsEnd: 0.002ms
+	Untracked: 17.770ms
+
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_05_Emissario.mat using Guid(b086a28ff9d2ca244b2bbc494ddf0b4d) (NativeFormatImporter) -> (artifact id: 'e468e14b9290f68663cd5548f41d090d') in 0.0152195 seconds
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_16_AtiradorFotons.mat using Guid(21b9007c734bd0f4d9cd30a70b0aaf41) (NativeFormatImporter) -> (artifact id: 'a56e206f4de2d55f9b749a19d6f2115d') in 0.002488 seconds
+Start importing Assets/Resources/Models/Characters/Legendaries/Materials/Mat_Legendary_04_LucienVey.mat using Guid(3104b233ea548d84fa93cb5604354624) (NativeFormatImporter) -> (artifact id: 'b493d581808645731e58ed60d183cc16') in 0.002624 seconds
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_09_Psionico.mat using Guid(31cf6ccfc62dce04cace0c67e345a9ba) (NativeFormatImporter) -> (artifact id: '51f05d4fd7d38adf1ec4823ec1c826d3') in 0.0032801 seconds
+Start importing Assets/Resources/Models/Characters/Materials/Mat_Hero_Male_Base.mat using Guid(5287239c93152664e84a0860e7926a34) (NativeFormatImporter) -> (artifact id: '6df9e3f7aca47d3d82df4a7907ef7bb9') in 0.0029239 seconds
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_04_Vanguarda.mat using Guid(72e7dab1e0cb5bb4cbeb3244e508b6a3) (NativeFormatImporter) -> (artifact id: '092a5e4fd5148788ac23c408b935c1f1') in 0.0032545 seconds
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_08_Cibermonge.mat using Guid(13c81aa10d194ed4e8e99afd4e23a42a) (NativeFormatImporter) -> (artifact id: '13e9695dbb1ff5ba41bad5cb4cd8dac8') in 0.0025022 seconds
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_14_OraculoQuantico.mat using Guid(53dd14517e7acf04484cce443d88323f) (NativeFormatImporter) -> (artifact id: '62145b9a430e4ad22c85d7d3c88891fa') in 0.0032765 seconds
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_11_RoninCristal.mat using Guid(54070f59949024a4393678f787ef1631) (NativeFormatImporter) -> (artifact id: '1d74f0200155af302b28736a1c93cb36') in 0.0039432 seconds
+Start importing Assets/Resources/Models/Characters/Legendaries/Materials/Mat_Legendary_08A_SeleneVaelor.mat using Guid(b4b8126c6308436499edc99a22588d9e) (NativeFormatImporter) -> (artifact id: '09d7e0be375c2cfb91db40b502b7615b') in 0.0027357 seconds
+Start importing Assets/Resources/Models/Characters/Legendaries/Materials/Mat_Legendary_02_ValeriusKorr.mat using Guid(85c36ea0bb7cf17479b27478733413b3) (NativeFormatImporter) -> (artifact id: '869e28487379522d43dd8718026fb872') in 0.0034577 seconds
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_19_InvocadorCosmico.mat using Guid(0669494a04c3d074ebd86050c702b91b) (NativeFormatImporter) -> (artifact id: 'c46084bf5bb9932cef5c44e5ba8cc31e') in 0.0034152 seconds
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_17_TecelaNeon.mat using Guid(a6a6e4beed1487f4fabcb63884f8b782) (NativeFormatImporter) -> (artifact id: 'd7dbb6cd70a188b58faf2356f2f68d54') in 0.0025262 seconds
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_07_LancadorOrbital.mat using Guid(c6f5e596d2181bf459980994f57ee772) (NativeFormatImporter) -> (artifact id: 'dcd05484ce7bc547f2de171cba7404c5') in 0.0030302 seconds
+Start importing Assets/Resources/Models/Characters/Legendaries/Materials/Mat_Legendary_07_KieranAshvale.mat using Guid(576ceaaf433303e41af37f887afa77a5) (NativeFormatImporter) -> (artifact id: 'b35f76ffd394864a27d89cf931e21dae') in 0.0029175 seconds
+Start importing Assets/Resources/Models/Characters/Legendaries/Materials/Mat_Legendary_01_AngelicaSolis.mat using Guid(d7555724dba75c74aaa8a167d21985ac) (NativeFormatImporter) -> (artifact id: '81e02563dd9ccff9ca5dea89a10f988c') in 0.0034917 seconds
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_06_Sintetizador.mat using Guid(78cecf19ef9fa114f97c4892badcea4d) (NativeFormatImporter) -> (artifact id: 'bcd2f8e40b341f7c5255fa467d4c1fff') in 0.0031842 seconds
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_18_EspectroFase.mat using Guid(79d497f9ac855a64188a56e3fd5ab8e4) (NativeFormatImporter) -> (artifact id: '236112a4734ac13ddb3bec798f1fe979') in 0.0026098 seconds
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_03_Terraformador.mat using Guid(b990bf292a6e7574bb1fc7cf203493d9) (NativeFormatImporter) -> (artifact id: '7dd9d77150c224ed70d59e435d8da92c') in 0.0041057 seconds
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_20_Holografico.mat using Guid(c958786dc56e9d547b27338e0d15af88) (NativeFormatImporter) -> (artifact id: '6f262332783c37ebfe7e9fc279599b0a') in 0.0026398 seconds
+Start importing Assets/Resources/Models/Characters/Legendaries/Materials/Mat_Legendary_09_DarianLocke.mat using Guid(ca3b39bb70adcfb43b5a21f02075a790) (NativeFormatImporter) -> (artifact id: '6076e181cc06e52a853a20dbf80de803') in 0.0027465 seconds
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_00_Sucateiro.mat using Guid(da82316ff07398f4c975450160d5ba9f) (NativeFormatImporter) -> (artifact id: '58f03c7e9d5a56352c7c5b8b7eb20b4a') in 0.0028222 seconds
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_01_BioAlquimista.mat using Guid(6b8afa028f73b1849aadca48e564779f) (NativeFormatImporter) -> (artifact id: '46695481797f91fc9ded7f336528486c') in 0.0024127 seconds
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_15_ArcanistaPlasma.mat using Guid(ebe617ba03b671b409da4fd9a6a1de98) (NativeFormatImporter) -> (artifact id: '95c6b12daa5d2ad54e7b94121f53fc6e') in 0.0053776 seconds
+Start importing Assets/Resources/Models/Characters/Legendaries/Materials/Mat_Legendary_05_NyraAstria.mat using Guid(1da83effedaabdc458af0cfb8cd6835d) (NativeFormatImporter) -> (artifact id: '4b1cb88e78a0dfa8c7450b864946cc76') in 0.0027375 seconds
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_02_Luminar.mat using Guid(1d99f7e51eaa88b44b979284ee30eedf) (NativeFormatImporter) -> (artifact id: '25d15c4437ce4a74ab8846e0c2511ec3') in 0.0021914 seconds
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_10_CronomanteEstelar.mat using Guid(cdfd7886011688e4096aa9dd637a9d42) (NativeFormatImporter) -> (artifact id: 'd181c5626c041b0804a382f6486a7bf0') in 0.0027414 seconds
+Start importing Assets/Resources/Models/Characters/Materials/Mat_Hero_Female_Base.mat using Guid(8ef7db73ef6d74a44a97e43226b7f39f) (NativeFormatImporter) -> (artifact id: '0a1f4c1546eec9ce6c5193b56420dfc9') in 0.0030061 seconds
+Start importing Assets/Resources/Models/Characters/Legendaries/Materials/Mat_Legendary_03_DanteFerros.mat using Guid(be65d9ddc66ea8c4f8b7fea89534eb9e) (NativeFormatImporter) -> (artifact id: 'e8873d175088812488beec9b1e56fed4') in 0.0027738 seconds
+Start importing Assets/Resources/Models/Characters/Classes/Materials/Mat_Class_21_NucleoPrimordial.mat using Guid(2fdae02f996f13a41be08c43f9c73cf4) (NativeFormatImporter) -> (artifact id: 'e19c4f367ef5b43ede2e44e815a4c649') in 0.0031425 seconds
+Start importing Assets/Resources/Models/Characters/Legendaries/Materials/Mat_Legendary_08B_NoxianVaelor.mat using Guid(3f3da6062a1a5af479a9deb0b1b6b626) (NativeFormatImporter) -> (artifact id: '706733ebf73e083952ba8c6309ea84af') in 0.0023433 seconds
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Refreshing native plugins compatible for Editor in 2.48 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=d317f4bd37c4c224f822351438fa8b0e): Total: 0.557 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=31 (actual=31, local cache=0, cache server=0)
+		Asset DB Process Time: managed=4 ms, native=506 ms
+		Asset DB Callback time: managed=41 ms, native=5 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1531, non-scripts=3135
+		Asset File Changes: new=0, changed=13, moved=0, deleted=0
+		Scan Filter Count: 40
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.265ms
+	Scan: 16.602ms
+	OnSourceAssetsModified: 0.177ms
+	CategorizeAssetsWithTransientArtifact: 0.055ms
+	ProcessAssetsWithTransientArtifactChanges: 0.264ms
+	CategorizeAssets: 39.319ms
+	ImportOutOfDateAssets: 429.160ms (0.692ms without children)
+		ImportManagerImport: 419.219ms (17.489ms without children)
+			ImportInProcess: 401.089ms
+			UpdateCategorizedAssets: 0.640ms
+		ReloadNativeAssets: 0.092ms
+		UnloadImportedAssets: 0.465ms
+		ReloadImportedAssets: 0.014ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.189ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 7.478ms
+	PostProcessAllAssets: 42.894ms
+	Hotreload: 3.429ms
+	GatherAllCurrentPrimaryArtifactRevisions: 1.079ms
+	UnloadStreamsBegin: 12.328ms
+	PersistCurrentRevisions: 1.227ms
+	UnloadStreamsEnd: 0.610ms
+	Untracked: 10.043ms
+
+Asset Pipeline Refresh (id=663c227f3260bca43a2871cef3e3835b): Total: 0.023 seconds - Initiated by RefreshV2(NoUpdateAssetOptions)
+[FULL ROSTER SYNC OK] Protagonistas=2 | Lendários=9 | Classes=20 | AnimsTotal=188 (Atualizadas=0) | AvatarsValidos=31 | Invalidos=0
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+PlanetDiscover.Editor.HeroModelAndAnimationImporter:SyncAllRosterModelsAndAnimationsBatch () (at Assets/Scripts/Editor/HeroModelAndAnimationImporter.cs:766)
+
+(Filename: Assets/Scripts/Editor/HeroModelAndAnimationImporter.cs Line: 766)
+
+[Licensing::Client] Successfully resolved entitlement details
+Batchmode quit successfully invoked - shutting down!
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnEndpointsChanged () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:174)
+Unity.Pipeline.EndpointsRegistry:RaiseOnChange () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/EndpointsRegistry/EndpointsRegistry.cs:75)
+Unity.Pipeline.EndpointsRegistry:UnregisterEndpoint (Unity.Pipeline.PipelineServiceEndpoint) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/EndpointsRegistry/EndpointsRegistry.cs:50)
+Unity.Pipeline.PipelineProtocolTransport:Stop (System.Net.Sockets.Socket) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineProtocolTransport/PipelineProtocolTransport.cs:189)
+Unity.Pipeline.PipelineProtocolTransport:Stop () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineProtocolTransport/PipelineProtocolTransport.cs:165)
+Unity.Pipeline.Editor.PipelineServerStartup:StopProtocolTransport () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Editor/EditorPipelineStartup.cs:391)
+Unity.Pipeline.Editor.PipelineServerStartup:StopServer () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Editor/EditorPipelineStartup.cs:342)
+Unity.Pipeline.Editor.PipelineServerStartup:OnEditorQuitting () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Editor/EditorPipelineStartup.cs:838)
+UnityEditor.EditorApplication:Internal_EditorApplicationQuit ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Pipeline Server stopped
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input System polling thread exited.
+Input System module state changed to: Shutdown.
+[Licensing::IpcConnector] LicenseClient-mayke-notifications channel disconnected successfully.
+[Licensing::IpcConnector] LicenseClient-mayke channel disconnected successfully.
+AcceleratorClientConnectionCallback - disconnected - :0
+Cleanup mono
+Exiting batchmode successfully now!
+Exiting without the bug reporter. Application will terminate with return code 0

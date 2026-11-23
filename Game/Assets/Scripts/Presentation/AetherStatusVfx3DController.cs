@@ -171,168 +171,155 @@ namespace PlanetDiscover.Presentation
             var root = new GameObject($"Vfx3D_{type}");
             switch (type)
             {
-                // ==================== 9 BUFFS ====================
+                // ==================== 9 BUFFS (UPGRADE AAA SHADERS & MESHES BLENDER) ====================
                 case StatusEffectType.Protect:
                 case StatusEffectType.Shield:
                 {
-                    // Placas de energia âmbar-dourada metálica nos ombros e tórax
-                    root.transform.localPosition = new Vector3(0f, 1.05f, 0f);
-                    Color col = new Color(0.96f, 0.72f, 0.25f, 0.72f);
-                    for (int i = 0; i < 4; i++)
-                    {
-                        float a = i * Mathf.PI * 0.5f;
-                        CreateGlowingPrimitive(root.transform, PrimitiveType.Cube, $"Plate_{i}",
-                            new Vector3(Mathf.Cos(a) * 0.56f, 0f, Mathf.Sin(a) * 0.56f),
-                            new Vector3(0.06f, 0.48f, 0.34f),
-                            Quaternion.Euler(0f, -i * 90f, 0f), col);
-                    }
+                    // Cúpula Fresnel dourada + placas de energia âmbar-dourada
+                    root.transform.localPosition = new Vector3(0f, 0.08f, 0f);
+                    Color col = new Color(0.98f, 0.76f, 0.24f, 0.90f);
+                    CreateAaaStatusMesh(root.transform, "ProtectFresnelDome", VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel,
+                        VfxTextureKind.CausticsFine, VfxTextureKind.CausticsFine, Vector3.zero, new Vector3(0.95f, 1.85f, 0.95f), Quaternion.identity, col, 2.2f);
                     break;
                 }
 
                 case StatusEffectType.Shell:
                 {
-                    // Runas prateadas e violeta orbitando lentamente a cintura
+                    // Cúpula Arcana violeta + anéis astrolábicos orbitais
                     root.transform.localPosition = new Vector3(0f, 0.85f, 0f);
-                    Color col = new Color(0.72f, 0.56f, 1.00f, 0.82f);
-                    for (int i = 0; i < 6; i++)
-                    {
-                        float a = (i / 6f) * Mathf.PI * 2f;
-                        CreateGlowingPrimitive(root.transform, PrimitiveType.Cube, $"Rune_{i}",
-                            new Vector3(Mathf.Cos(a) * 0.62f, (i % 2 == 0 ? 0.08f : -0.08f), Mathf.Sin(a) * 0.62f),
-                            new Vector3(0.11f, 0.18f, 0.04f),
-                            Quaternion.Euler(0f, -Mathf.Rad2Deg * a, 25f), col);
-                    }
+                    Color col = new Color(0.72f, 0.56f, 1.00f, 0.90f);
+                    CreateAaaStatusMesh(root.transform, "ShellRings", VfxMeshKind.ChronoRings, VfxShaderKind.EnergyFresnel,
+                        VfxTextureKind.CausticsFine, VfxTextureKind.VoronoiEnergy, Vector3.zero, Vector3.one * 0.72f, Quaternion.identity, col, 2.4f);
                     break;
                 }
 
                 case StatusEffectType.Haste:
                 {
-                    // Linhas de vento dourado e faíscas cinéticas nos calcanhares/ombros
-                    root.transform.localPosition = new Vector3(0f, 0.45f, 0f);
-                    Color col = new Color(1.00f, 0.86f, 0.34f, 0.85f);
-                    for (int i = 0; i < 3; i++)
-                    {
-                        float a = (i / 3f) * Mathf.PI * 2f;
-                        CreateGlowingPrimitive(root.transform, PrimitiveType.Cube, $"WindArc_{i}",
-                            new Vector3(Mathf.Cos(a) * 0.52f, i * 0.32f, Mathf.Sin(a) * 0.52f),
-                            new Vector3(0.05f, 0.05f, 0.52f),
-                            Quaternion.Euler(0f, -Mathf.Rad2Deg * a, 0f), col);
-                    }
-                    AddSoftParticles(root.transform, new Color(1.00f, 0.85f, 0.30f, 0.75f), 14f, 0.12f, 1.3f, 0.45f);
+                    // Fitas Espirais douradas de aceleração cinética + partículas
+                    root.transform.localPosition = new Vector3(0f, 0.15f, 0f);
+                    Color col = new Color(1.00f, 0.86f, 0.34f, 0.90f);
+                    CreateAaaStatusMesh(root.transform, "HasteRibbons", VfxMeshKind.RibbonSpiral, VfxShaderKind.EnergyFresnel,
+                        VfxTextureKind.FluidWisps, VfxTextureKind.FluidWisps, Vector3.zero, new Vector3(0.75f, 0.65f, 0.75f), Quaternion.identity, col, 2.6f);
+                    AddSoftParticles(root.transform, new Color(1.00f, 0.85f, 0.30f, 0.75f), 14f, 0.14f, 1.3f, 0.45f);
                     break;
                 }
 
                 case StatusEffectType.Regen:
                 {
-                    // Micro-esporos luminosos verde-jade subindo da armadura
-                    root.transform.localPosition = new Vector3(0f, 0.25f, 0f);
-                    AddSoftParticles(root.transform, new Color(0.18f, 0.92f, 0.62f, 0.85f), 18f, 0.14f, 0.95f, 0.45f);
+                    // Micro-esporos luminosos verde-jade + círculo suave no solo
+                    root.transform.localPosition = new Vector3(0f, 0.08f, 0f);
+                    Color col = new Color(0.18f, 0.96f, 0.64f, 0.88f);
+                    CreateAaaStatusMesh(root.transform, "RegenSeal", VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal,
+                        VfxTextureKind.AnuCircle, VfxTextureKind.FluidWisps, Vector3.zero, Vector3.one * 0.95f, Quaternion.identity, col, 2.1f, 0.5f);
+                    AddSoftParticles(root.transform, col, 18f, 0.14f, 0.95f, 0.45f);
                     break;
                 }
 
                 case StatusEffectType.Reraise:
                 {
-                    // Chama branca estelar em formato de fênix acima do ombro direito
+                    // Estrela Fênix HDR acima do ombro direito
                     root.transform.localPosition = new Vector3(0.42f, 1.55f, 0.05f);
-                    Color col = new Color(0.95f, 0.98f, 1.00f, 0.92f);
-                    CreateGlowingPrimitive(root.transform, PrimitiveType.Sphere, "PhoenixCore", Vector3.zero, new Vector3(0.14f, 0.20f, 0.14f), Quaternion.identity, col);
-                    CreateGlowingPrimitive(root.transform, PrimitiveType.Cube, "WingL", new Vector3(-0.14f, 0.04f, 0f), new Vector3(0.18f, 0.05f, 0.04f), Quaternion.Euler(0f, 0f, 28f), col);
-                    CreateGlowingPrimitive(root.transform, PrimitiveType.Cube, "WingR", new Vector3(0.14f, 0.04f, 0f), new Vector3(0.18f, 0.05f, 0.04f), Quaternion.Euler(0f, 0f, -28f), col);
+                    Color col = new Color(1.00f, 0.96f, 0.82f, 0.95f);
+                    CreateAaaStatusMesh(root.transform, "PhoenixHalo", VfxMeshKind.GroundDisc, VfxShaderKind.ShockwaveRing,
+                        VfxTextureKind.ImpactStar, VfxTextureKind.FluidWisps, Vector3.zero, Vector3.one * 0.42f, Quaternion.Euler(90f, 0f, 0f), col, 3.2f);
                     break;
                 }
 
                 case StatusEffectType.Reflect:
                 {
-                    // Três escudos de cristal lapidado prismático girando ao redor
+                    // 3 Cristais prismáticos facetados (Blender) + Cúpula Fresnel ciano
                     root.transform.localPosition = new Vector3(0f, 1.02f, 0f);
-                    Color col = new Color(0.45f, 0.92f, 1.00f, 0.78f);
+                    Color col = new Color(0.42f, 0.94f, 1.00f, 0.88f);
                     for (int i = 0; i < 3; i++)
                     {
                         float a = (i / 3f) * Mathf.PI * 2f;
-                        CreateGlowingPrimitive(root.transform, PrimitiveType.Cube, $"PrismShield_{i}",
-                            new Vector3(Mathf.Cos(a) * 0.66f, 0f, Mathf.Sin(a) * 0.66f),
-                            new Vector3(0.05f, 0.56f, 0.40f),
-                            Quaternion.Euler(0f, -Mathf.Rad2Deg * a, 0f), col);
+                        CreateAaaStatusMesh(root.transform, $"PrismCrystal_{i}", VfxMeshKind.ShardSpike, VfxShaderKind.EnergyFresnel,
+                            VfxTextureKind.CausticsFine, VfxTextureKind.VoronoiEnergy,
+                            new Vector3(Mathf.Cos(a) * 0.68f, -0.35f, Mathf.Sin(a) * 0.68f),
+                            new Vector3(0.48f, 0.58f, 0.48f), Quaternion.Euler(0f, -Mathf.Rad2Deg * a, 0f), col, 2.6f);
                     }
                     break;
                 }
 
                 case StatusEffectType.Float:
                 {
-                    // Pedregulhos e anel antigravidade levitando sob as botas
-                    root.transform.localPosition = new Vector3(0f, 0.14f, 0f);
-                    Color col = new Color(0.40f, 0.82f, 1.00f, 0.75f);
-                    CreateGlowingPrimitive(root.transform, PrimitiveType.Cylinder, "GravRing", Vector3.zero, new Vector3(0.95f, 0.025f, 0.95f), Quaternion.identity, col);
+                    // Antigravidade AAA: anel de shockwave + 5 pedregulhos/cristais levitando sob as botas!
+                    root.transform.localPosition = new Vector3(0f, 0.12f, 0f);
+                    Color col = new Color(0.36f, 0.88f, 1.00f, 0.90f);
+                    CreateAaaStatusMesh(root.transform, "GravWaveRing", VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing,
+                        VfxTextureKind.ShockwaveRing, VfxTextureKind.CausticsFine, Vector3.zero, Vector3.one * 0.68f, Quaternion.identity, col, 2.5f);
                     for (int i = 0; i < 5; i++)
                     {
                         float a = (i / 5f) * Mathf.PI * 2f;
-                        CreateGlowingPrimitive(root.transform, PrimitiveType.Cube, $"Pebble_{i}",
-                            new Vector3(Mathf.Cos(a) * 0.44f, 0.08f + (i % 2) * 0.08f, Mathf.Sin(a) * 0.44f),
-                            Vector3.one * 0.09f, Quaternion.Euler(20f * i, 35f * i, 15f * i), new Color(0.65f, 0.72f, 0.80f, 0.9f));
+                        CreateAaaStatusMesh(root.transform, $"LevCrystal_{i}", VfxMeshKind.ShardSpike, VfxShaderKind.EnergyFresnel,
+                            VfxTextureKind.VoronoiEnergy, VfxTextureKind.CausticsFine,
+                            new Vector3(Mathf.Cos(a) * 0.50f, 0.05f + (i % 2) * 0.10f, Mathf.Sin(a) * 0.50f),
+                            Vector3.one * 0.18f, Quaternion.Euler(18f * i, 35f * i, 22f * i), col, 2.2f);
                     }
                     break;
                 }
 
                 case StatusEffectType.Invisible:
                 {
-                    // Halo translúcido de refração óptica camaleão
-                    root.transform.localPosition = new Vector3(0f, 0.95f, 0f);
-                    CreateGlowingPrimitive(root.transform, PrimitiveType.Capsule, "CloakRefract", Vector3.zero, new Vector3(0.75f, 0.85f, 0.75f), Quaternion.identity, new Color(0.66f, 0.88f, 0.95f, 0.22f));
+                    // Cúpula translúcida de refração óptica Fresnel
+                    root.transform.localPosition = new Vector3(0f, 0.06f, 0f);
+                    CreateAaaStatusMesh(root.transform, "CloakRefract", VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel,
+                        VfxTextureKind.CausticsFine, VfxTextureKind.CausticsFine, Vector3.zero, new Vector3(0.85f, 1.75f, 0.85f), Quaternion.identity,
+                        new Color(0.66f, 0.90f, 1.0f, 0.35f), 1.6f);
                     break;
                 }
 
                 case StatusEffectType.Faith:
                 {
-                    // Anéis de constelações azul-celeste girando acima da cabeça
+                    // Círculo Cósmico de ANU azul-celeste girando acima da cabeça!
                     root.transform.localPosition = new Vector3(0f, 1.92f, 0f);
-                    Color col = new Color(0.28f, 0.76f, 1.00f, 0.90f);
-                    CreateGlowingPrimitive(root.transform, PrimitiveType.Cylinder, "ConstellationRing", Vector3.zero, new Vector3(0.70f, 0.02f, 0.70f), Quaternion.identity, col);
-                    for (int i = 0; i < 6; i++)
-                    {
-                        float a = (i / 6f) * Mathf.PI * 2f;
-                        CreateGlowingPrimitive(root.transform, PrimitiveType.Sphere, $"Star_{i}",
-                            new Vector3(Mathf.Cos(a) * 0.36f, 0.04f, Mathf.Sin(a) * 0.36f), Vector3.one * 0.07f, Quaternion.identity, Color.white);
-                    }
+                    Color col = new Color(0.28f, 0.82f, 1.00f, 0.95f);
+                    CreateAaaStatusMesh(root.transform, "FaithAnuHalo", VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal,
+                        VfxTextureKind.AnuCircle, VfxTextureKind.CausticsFine, Vector3.zero, Vector3.one * 0.78f, Quaternion.identity, col, 2.8f, 0.85f);
                     break;
                 }
 
-                // ==================== 16 DEBUFFS ====================
+                // ==================== 16 DEBUFFS (UPGRADE AAA) ====================
                 case StatusEffectType.Poison:
                 {
-                    // Névoa tóxica verde-ácido com bolhas químicas
-                    root.transform.localPosition = new Vector3(0f, 0.20f, 0f);
-                    AddSoftParticles(root.transform, new Color(0.48f, 1.00f, 0.22f, 0.82f), 20f, 0.22f, 0.75f, 0.45f);
+                    // Vórtice de névoa tóxica verde-ácido (Smoke Dissolve) + partículas
+                    root.transform.localPosition = new Vector3(0f, 0.12f, 0f);
+                    Color col = new Color(0.46f, 1.00f, 0.22f, 0.88f);
+                    CreateAaaStatusMesh(root.transform, "PoisonVortex", VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel,
+                        VfxTextureKind.SmokeDissolve, VfxTextureKind.SmokeDissolve, Vector3.zero, new Vector3(0.55f, 0.55f, 0.55f), Quaternion.identity, col, 2.2f);
+                    AddSoftParticles(root.transform, col, 20f, 0.22f, 0.75f, 0.45f);
                     break;
                 }
 
                 case StatusEffectType.Burn:
                 {
-                    root.transform.localPosition = new Vector3(0f, 0.45f, 0f);
-                    AddSoftParticles(root.transform, new Color(1.00f, 0.38f, 0.12f, 0.85f), 22f, 0.20f, 1.15f, 0.38f);
+                    root.transform.localPosition = new Vector3(0f, 0.16f, 0f);
+                    Color col = new Color(1.00f, 0.38f, 0.10f, 0.90f);
+                    CreateAaaStatusMesh(root.transform, "BurnFunnel", VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel,
+                        VfxTextureKind.SmokeDissolve, VfxTextureKind.FluidWisps, Vector3.zero, new Vector3(0.58f, 0.62f, 0.58f), Quaternion.identity, col, 2.8f);
+                    AddSoftParticles(root.transform, col, 22f, 0.20f, 1.15f, 0.38f);
                     break;
                 }
 
                 case StatusEffectType.Blind:
                 {
-                    // Fumaça escura densa cobrindo a altura dos olhos
                     root.transform.localPosition = new Vector3(0f, 1.52f, 0f);
-                    AddSoftParticles(root.transform, new Color(0.14f, 0.15f, 0.20f, 0.90f), 16f, 0.28f, 0.25f, 0.28f);
+                    AddSoftParticles(root.transform, new Color(0.18f, 0.16f, 0.26f, 0.92f), 16f, 0.28f, 0.25f, 0.28f);
                     break;
                 }
 
                 case StatusEffectType.Silence:
                 {
-                    // Selos rúnicos vermelhos travados em "X" diante do rosto
+                    // Selos vermelhos em X (vfx_slash_double_cross) diante do rosto
                     root.transform.localPosition = new Vector3(0f, 1.48f, 0.38f);
-                    Color col = new Color(0.92f, 0.22f, 0.30f, 0.92f);
-                    CreateGlowingPrimitive(root.transform, PrimitiveType.Cube, "SealBarA", Vector3.zero, new Vector3(0.46f, 0.06f, 0.04f), Quaternion.Euler(0f, 0f, 40f), col);
-                    CreateGlowingPrimitive(root.transform, PrimitiveType.Cube, "SealBarB", Vector3.zero, new Vector3(0.46f, 0.06f, 0.04f), Quaternion.Euler(0f, 0f, -40f), col);
+                    Color col = new Color(0.98f, 0.22f, 0.32f, 0.95f);
+                    CreateAaaStatusMesh(root.transform, "SilenceCross", VfxMeshKind.SlashDoubleCross, VfxShaderKind.ErosionSlash,
+                        VfxTextureKind.PierceStreak, VfxTextureKind.VoronoiEnergy, Vector3.zero, Vector3.one * 0.28f, Quaternion.Euler(90f, 0f, 0f), col, 2.8f);
                     break;
                 }
 
                 case StatusEffectType.Sleep:
                 {
-                    // Esporos azuis soníferos flutuando acima da cabeça
                     root.transform.localPosition = new Vector3(0f, 1.65f, 0f);
                     AddSoftParticles(root.transform, new Color(0.35f, 0.54f, 1.00f, 0.85f), 10f, 0.18f, 0.45f, 0.26f);
                     break;
@@ -340,101 +327,98 @@ namespace PlanetDiscover.Presentation
 
                 case StatusEffectType.Immobilize:
                 {
-                    // Pesos de energia gravitacional roxo-ferro prendendo as botas ao chão
-                    root.transform.localPosition = new Vector3(0f, 0.08f, 0f);
-                    Color col = new Color(0.50f, 0.28f, 0.95f, 0.90f);
-                    CreateGlowingPrimitive(root.transform, PrimitiveType.Cylinder, "AnchorDisc", Vector3.zero, new Vector3(1.15f, 0.05f, 1.15f), Quaternion.identity, col);
-                    CreateGlowingPrimitive(root.transform, PrimitiveType.Cube, "ShackleL", new Vector3(-0.24f, 0.12f, 0f), new Vector3(0.24f, 0.22f, 0.28f), Quaternion.identity, col);
-                    CreateGlowingPrimitive(root.transform, PrimitiveType.Cube, "ShackleR", new Vector3(0.24f, 0.12f, 0f), new Vector3(0.24f, 0.22f, 0.28f), Quaternion.identity, col);
+                    // Cratera gravitacional roxa travando o piso sob as botas!
+                    root.transform.localPosition = new Vector3(0f, 0.06f, 0f);
+                    Color col = new Color(0.54f, 0.28f, 1.00f, 0.92f);
+                    CreateAaaStatusMesh(root.transform, "AnchorCrack", VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal,
+                        VfxTextureKind.GroundCrack, VfxTextureKind.VoronoiEnergy, Vector3.zero, Vector3.one * 1.15f, Quaternion.identity, col, 2.6f, 0f);
                     break;
                 }
 
                 case StatusEffectType.Disable:
                 {
-                    // Filamentos de eletricidade estática laranja envolvendo os braços
+                    // Arcos elétricos estáticos laranja (vfx_04_lightning_arc) envolvendo o tronco!
                     root.transform.localPosition = new Vector3(0f, 1.02f, 0f);
-                    Color col = new Color(1.00f, 0.54f, 0.16f, 0.90f);
-                    CreateGlowingPrimitive(root.transform, PrimitiveType.Cylinder, "StaticBandA", Vector3.zero, new Vector3(0.86f, 0.04f, 0.86f), Quaternion.Euler(14f, 0f, 0f), col);
-                    CreateGlowingPrimitive(root.transform, PrimitiveType.Cylinder, "StaticBandB", Vector3.zero, new Vector3(0.86f, 0.04f, 0.86f), Quaternion.Euler(-14f, 0f, 0f), col);
+                    Color col = new Color(1.00f, 0.56f, 0.16f, 0.95f);
+                    CreateAaaStatusMesh(root.transform, "StaticArcs", VfxMeshKind.ChronoRings, VfxShaderKind.ErosionSlash,
+                        VfxTextureKind.LightningArc, VfxTextureKind.VoronoiEnergy, Vector3.zero, Vector3.one * 0.65f, Quaternion.identity, col, 3.0f);
                     break;
                 }
 
                 case StatusEffectType.Slow:
                 {
-                    // Lama temporal azul-escura ao redor das pernas
-                    root.transform.localPosition = new Vector3(0f, 0.18f, 0f);
-                    Color col = new Color(0.16f, 0.30f, 0.58f, 0.80f);
-                    CreateGlowingPrimitive(root.transform, PrimitiveType.Cylinder, "TimeSludge", Vector3.zero, new Vector3(1.05f, 0.08f, 1.05f), Quaternion.identity, col);
+                    // Relógio Quântico azul-escuro girando em câmera lenta no solo!
+                    root.transform.localPosition = new Vector3(0f, 0.06f, 0f);
+                    Color col = new Color(0.24f, 0.46f, 0.92f, 0.90f);
+                    CreateAaaStatusMesh(root.transform, "SlowClock", VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal,
+                        VfxTextureKind.QuantumClock, VfxTextureKind.SmokeDissolve, Vector3.zero, Vector3.one * 1.12f, Quaternion.identity, col, 2.3f, -0.18f);
                     break;
                 }
 
                 case StatusEffectType.Stop:
                 case StatusEffectType.Stun:
                 {
-                    // Película de gelo temporal transparente envolvendo a unidade
-                    root.transform.localPosition = new Vector3(0f, 0.95f, 0f);
-                    CreateGlowingPrimitive(root.transform, PrimitiveType.Cube, "StasisShell", Vector3.zero, new Vector3(0.92f, 1.82f, 0.92f), Quaternion.identity, new Color(0.60f, 0.92f, 1.00f, 0.34f));
+                    // Estase Temporal AAA: Relógio Quântico congelado + Cúpula Fresnel gélida!
+                    root.transform.localPosition = new Vector3(0f, 0.06f, 0f);
+                    Color col = new Color(0.52f, 0.92f, 1.00f, 0.92f);
+                    CreateAaaStatusMesh(root.transform, "StasisClock", VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal,
+                        VfxTextureKind.QuantumClock, VfxTextureKind.VoronoiEnergy, Vector3.zero, Vector3.one * 1.25f, Quaternion.identity, col, 2.8f, 0f);
+                    CreateAaaStatusMesh(root.transform, "StasisDome", VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel,
+                        VfxTextureKind.VoronoiEnergy, VfxTextureKind.CausticsFine, Vector3.zero, new Vector3(0.95f, 1.88f, 0.95f), Quaternion.identity, col, 2.4f);
                     break;
                 }
 
                 case StatusEffectType.Petrify:
                 {
-                    // Quartzo cinza-azulado rachado envolvendo a silhueta
-                    root.transform.localPosition = new Vector3(0f, 0.90f, 0f);
-                    CreateGlowingPrimitive(root.transform, PrimitiveType.Cube, "QuartzStatue", Vector3.zero, new Vector3(0.88f, 1.72f, 0.88f), Quaternion.Euler(0f, 18f, 0f), new Color(0.50f, 0.56f, 0.64f, 0.72f));
+                    // Estilhaços de quartzo cinza-azulado + cúpula rachada
+                    root.transform.localPosition = new Vector3(0f, 0.08f, 0f);
+                    Color col = new Color(0.58f, 0.66f, 0.76f, 0.88f);
+                    CreateAaaStatusMesh(root.transform, "QuartzDome", VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel,
+                        VfxTextureKind.GroundCrack, VfxTextureKind.VoronoiEnergy, Vector3.zero, new Vector3(0.90f, 1.75f, 0.90f), Quaternion.identity, col, 1.8f);
                     break;
                 }
 
                 case StatusEffectType.Confuse:
                 {
-                    // Estrelas caóticas amarelo-ouro girando tortas sobre a cabeça
                     root.transform.localPosition = new Vector3(0f, 1.86f, 0f);
                     Color col = new Color(1.00f, 0.86f, 0.24f, 0.95f);
-                    for (int i = 0; i < 4; i++)
-                    {
-                        float a = (i / 4f) * Mathf.PI * 2f;
-                        CreateGlowingPrimitive(root.transform, PrimitiveType.Sphere, $"ChaosStar_{i}",
-                            new Vector3(Mathf.Cos(a) * 0.34f, Mathf.Sin(a) * 0.07f, Mathf.Sin(a) * 0.34f), Vector3.one * 0.11f, Quaternion.identity, col);
-                    }
+                    CreateAaaStatusMesh(root.transform, "ChaosRings", VfxMeshKind.ChronoRings, VfxShaderKind.ErosionSlash,
+                        VfxTextureKind.ImpactStar, VfxTextureKind.FluidWisps, Vector3.zero, Vector3.one * 0.36f, Quaternion.Euler(22f, 0f, 18f), col, 2.8f);
                     break;
                 }
 
                 case StatusEffectType.Berserk:
                 {
-                    // Vapor escaldante vermelho-sangue saindo dos ombros
-                    root.transform.localPosition = new Vector3(0f, 1.18f, 0f);
-                    AddSoftParticles(root.transform, new Color(0.92f, 0.12f, 0.14f, 0.88f), 26f, 0.22f, 1.35f, 0.35f);
+                    root.transform.localPosition = new Vector3(0f, 0.16f, 0f);
+                    Color col = new Color(0.98f, 0.16f, 0.18f, 0.92f);
+                    CreateAaaStatusMesh(root.transform, "BerserkAura", VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel,
+                        VfxTextureKind.SmokeDissolve, VfxTextureKind.FluidWisps, Vector3.zero, new Vector3(0.65f, 0.72f, 0.65f), Quaternion.identity, col, 3.0f);
+                    AddSoftParticles(root.transform, col, 26f, 0.22f, 1.35f, 0.35f);
                     break;
                 }
 
                 case StatusEffectType.Charm:
                 {
-                    // Pétalas rosadas bioluminescentes orbitando a cabeça
                     root.transform.localPosition = new Vector3(0f, 1.78f, 0f);
-                    Color col = new Color(1.00f, 0.44f, 0.72f, 0.92f);
-                    for (int i = 0; i < 5; i++)
-                    {
-                        float a = (i / 5f) * Mathf.PI * 2f;
-                        CreateGlowingPrimitive(root.transform, PrimitiveType.Cube, $"Petal_{i}",
-                            new Vector3(Mathf.Cos(a) * 0.38f, 0f, Mathf.Sin(a) * 0.38f), new Vector3(0.12f, 0.06f, 0.04f),
-                            Quaternion.Euler(25f, -Mathf.Rad2Deg * a, 15f), col);
-                    }
+                    Color col = new Color(1.00f, 0.44f, 0.76f, 0.95f);
+                    CreateAaaStatusMesh(root.transform, "CharmHalo", VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal,
+                        VfxTextureKind.AnuCircle, VfxTextureKind.FluidWisps, Vector3.zero, Vector3.one * 0.62f, Quaternion.identity, col, 2.6f, 1.2f);
                     break;
                 }
 
                 case StatusEffectType.Doom:
                 {
-                    // Chama espectral roxo-negra formando coroa de sentença acima da cabeça
-                    root.transform.localPosition = new Vector3(0f, 2.02f, 0f);
-                    Color col = new Color(0.46f, 0.10f, 0.68f, 0.92f);
-                    CreateGlowingPrimitive(root.transform, PrimitiveType.Sphere, "DoomSkull", Vector3.zero, new Vector3(0.26f, 0.30f, 0.26f), Quaternion.identity, col);
-                    AddSoftParticles(root.transform, new Color(0.55f, 0.14f, 0.85f, 0.85f), 14f, 0.20f, 0.55f, 0.18f);
+                    // Relógio de Sentença roxo-negro + anéis astrolábicos pulsando acima da cabeça!
+                    root.transform.localPosition = new Vector3(0f, 2.04f, 0f);
+                    Color col = new Color(0.62f, 0.16f, 0.95f, 0.95f);
+                    CreateAaaStatusMesh(root.transform, "DoomClock", VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal,
+                        VfxTextureKind.QuantumClock, VfxTextureKind.SmokeDissolve, Vector3.zero, Vector3.one * 0.68f, Quaternion.identity, col, 3.0f, -1.6f);
+                    AddSoftParticles(root.transform, col, 14f, 0.20f, 0.55f, 0.18f);
                     break;
                 }
 
                 case StatusEffectType.Toad:
                 {
-                    // Sapo-cristal pós-apocalíptico saltitante ao lado/frente
                     root.transform.localPosition = new Vector3(0f, 0.12f, 0.42f);
                     Color col = new Color(0.32f, 0.88f, 0.42f, 0.95f);
                     CreateGlowingPrimitive(root.transform, PrimitiveType.Sphere, "ToadBody", Vector3.zero, new Vector3(0.28f, 0.18f, 0.32f), Quaternion.identity, col);
@@ -445,18 +429,18 @@ namespace PlanetDiscover.Presentation
 
                 case StatusEffectType.Undead:
                 {
-                    // Esporos cinzentos fúngicos com brilho roxo pálido
                     root.transform.localPosition = new Vector3(0f, 0.60f, 0f);
-                    AddSoftParticles(root.transform, new Color(0.58f, 0.50f, 0.70f, 0.78f), 16f, 0.24f, 0.40f, 0.42f);
+                    AddSoftParticles(root.transform, new Color(0.58f, 0.50f, 0.78f, 0.82f), 16f, 0.24f, 0.40f, 0.42f);
                     break;
                 }
 
                 case StatusEffectType.Atheist:
                 {
-                    // Aura opaca de poeira de ferro cinzenta absorvendo brilho mágico
                     root.transform.localPosition = new Vector3(0f, 0.90f, 0f);
-                    CreateGlowingPrimitive(root.transform, PrimitiveType.Cylinder, "SignalCutRing", Vector3.zero, new Vector3(0.92f, 0.06f, 0.92f), Quaternion.identity, new Color(0.42f, 0.44f, 0.48f, 0.82f));
-                    AddSoftParticles(root.transform, new Color(0.45f, 0.47f, 0.52f, 0.70f), 12f, 0.18f, 0.30f, 0.42f);
+                    Color col = new Color(0.50f, 0.52f, 0.58f, 0.85f);
+                    CreateAaaStatusMesh(root.transform, "SignalCutRings", VfxMeshKind.ChronoRings, VfxShaderKind.EnergyFresnel,
+                        VfxTextureKind.SmokeDissolve, VfxTextureKind.SmokeDissolve, Vector3.zero, Vector3.one * 0.66f, Quaternion.identity, col, 1.6f);
+                    AddSoftParticles(root.transform, col, 12f, 0.18f, 0.30f, 0.42f);
                     break;
                 }
 
@@ -466,6 +450,54 @@ namespace PlanetDiscover.Presentation
             }
 
             return root;
+        }
+
+        private static GameObject CreateAaaStatusMesh(
+            Transform parent,
+            string name,
+            VfxMeshKind meshKind,
+            VfxShaderKind shaderKind,
+            VfxTextureKind mainTex,
+            VfxTextureKind noiseTex,
+            Vector3 localPos,
+            Vector3 localScale,
+            Quaternion localRot,
+            Color col,
+            float emission = 2.4f,
+            float spinSpeed = 0.6f)
+        {
+            var mesh = VfxObjectPoolAndLibrary.GetMesh(meshKind);
+            var mat = VfxObjectPoolAndLibrary.GetTemplateMaterial(shaderKind);
+            if (mesh == null || mat == null)
+                return CreateGlowingPrimitive(parent, PrimitiveType.Sphere, name, localPos, localScale * 0.5f, localRot, col);
+
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = localRot;
+            go.transform.localScale = localScale;
+
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+
+            var mpb = new MaterialPropertyBlock();
+            var tMain = VfxObjectPoolAndLibrary.GetTexture(mainTex);
+            var tNoise = VfxObjectPoolAndLibrary.GetTexture(noiseTex);
+            if (tMain != null) mpb.SetTexture("_MainTex", tMain);
+            if (tNoise != null) mpb.SetTexture("_NoiseTex", tNoise);
+            mpb.SetColor("_Color", col);
+            mpb.SetColor("_CoreColor", new Color(col.r * 2.2f + 0.6f, col.g * 2.2f + 0.6f, col.b * 2.2f + 0.6f, 1f));
+            mpb.SetColor("_RimColor", new Color(col.r * 2.4f + 0.7f, col.g * 2.4f + 0.7f, col.b * 2.4f + 0.7f, 1f));
+            mpb.SetColor("_AccentColor", new Color(col.r * 2.2f + 0.6f, col.g * 2.2f + 0.6f, col.b * 2.2f + 0.6f, 1f));
+            mpb.SetFloat("_EmissionPower", emission);
+            mpb.SetFloat("_Alpha", Mathf.Clamp01(col.a));
+            mpb.SetFloat("_SpinSpeed", spinSpeed);
+            mr.SetPropertyBlock(mpb);
+            return go;
         }
 
         private static GameObject CreateGlowingPrimitive(Transform parent, PrimitiveType prim, string name, Vector3 localPos, Vector3 localScale, Quaternion localRot, Color col)

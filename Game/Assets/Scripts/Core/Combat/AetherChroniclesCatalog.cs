@@ -251,7 +251,7 @@ namespace PlanetDiscover.Core.Combat
             AddStatus(StatusEffectType.Regen, "regen", "Nanoregeneração", "Regen", true, "Recupera 10% do HP máximo no início de cada turno.", "Enxame suave de micro-esporos luminosos verde-jade subindo da armadura.", "#2EE59D");
             AddStatus(StatusEffectType.Reraise, "reraise", "Backup Vital", "Reraise", true, "Ao cair a 0 HP, revive automaticamente no turno seguinte com pouco HP.", "Chama branca estelar em formato de fênix minimalista acima do ombro direito.", "#F0F8FF");
             AddStatus(StatusEffectType.Reflect, "reflect", "Espelho de Fase", "Reflect", true, "Rebate a próxima magia direcionada para o lado oposto.", "Três escudos de cristal lapidado prismático girando ao redor do personagem.", "#7AE8FF");
-            AddStatus(StatusEffectType.Float, "float", "Antigravidade", "Float", true, "Flutua 1m acima do piso; imune a ataques terrestres e perigos de terreno.", "Pedregulhos e poeira levitando sob as botas com distorção suave de ar.", "#64D2FF");
+            AddStatus(StatusEffectType.Float, "float", "Antigravidade", "Float", true, "Flutua 1m acima do piso (+1.0m vantagem vertical); imune a ataques terrestres (Earth) e dano de queda; escala qualquer altura/paredão ignorando JumpHeight.", "Pedregulhos e poeira levitando sob as botas com distorção suave de ar.", "#64D2FF");
             AddStatus(StatusEffectType.Invisible, "invisible", "Camuflagem", "Invisible", true, "Inimigos ignoram o alvo; próximo ataque dá dano dobrado e encerra o efeito.", "Refração óptica estilo camaleão/vidro líquido quase transparente.", "#A8D5E5");
             AddStatus(StatusEffectType.Faith, "faith", "Super-Sintonia", "Faith", true, "Força Sintonia para 100 (maximiza dano e cura mágica causada e recebida).", "Olhos brilham em azul-celeste intenso com anéis de constelações acima da cabeça.", "#48BFFF");
 
@@ -581,7 +581,7 @@ namespace PlanetDiscover.Core.Combat
                 CommandSetName = "Projeção Astral",
                 ActiveSkills = new List<ArcanaSkillEntry>
                 {
-                    Sk("inv_elem", "Valkíria Crio / Arconte Voltaico / Titã Solar / Colosso Tectônico / Leviatã / Fênix", "Dano elemental massivo em área grande sem fogo amigo.", "Colossos celestiais descem de portais no céu.", 32, 5, ElementType.Cosmic),
+                    Sk("inv_elem", "Valkíria Crio / Arquiteto Voltaico / Titã Solar / Colosso Tectônico / Leviatã / Fênix", "Dano elemental massivo em área grande sem fogo amigo.", "Colossos celestiais descem de portais no céu.", 32, 5, ElementType.Cosmic),
                     Sk("inv_sup", "Núcleo-Sonda / Luz Primordial / Égide Orbital / Prisma / Brisa Estelar", "Cura em área, escudo global (Golem), Reflect ou Silence.", "Entidades luminosas abençoam o grupo.", 26, 5, ElementType.Light),
                     Sk("inv_ult", "Dragão de Nébulas (Bahamut) / Ceifador Quântico (Odin) / Espectro do Vazio / Ciclope / Arquiteto Ômega (Zodiark)", "Dano cósmico supremo em área colossal.", "Dragão de galáxia ou eclipse dos 12 signos implode a arena.", 65, 5, ElementType.Cosmic)
                 },
@@ -629,21 +629,27 @@ namespace PlanetDiscover.Core.Combat
                 MovementSkills = Array.Empty<string>(), BaseMove = 4, BaseJump = 4
             });
 
-            // 17. Oráculo Quântico — Arcano XIV: A Temperança
+            // 17. Oráculo Quântico — Arcano XIV: A Temperança (Mestre Exclusivo do Tempo & Rollback Quântico)
             AddClass(new ArcanaClassDefinition
             {
-                Id = "oraculo_quantico", Name = "Oráculo Quântico", BaseJobName = "Arithmetician", ArcanaNumber = 14, ArcanaTitle = "A Temperança",
+                Id = "oraculo_quantico", Name = "Oráculo Quântico", BaseJobName = "Quantum Time Oracle", ArcanaNumber = 14, ArcanaTitle = "A Temperança",
                 MappedCoreJob = JobType.VoidChronomancer,
-                CosmicOrigin = "Síntese dos 4 caminhos arcanos em equações cósmicas puras que disparam magias pelo mapa inteiro a 0 MP.",
+                CosmicOrigin = "Senhores exclusivos do tempo que atacam desacelerando inimigos (Slow até Stop por vários turnos) e gravam o Rollback Quântico para rebobinar aliados à vida, mana e skills sem apagar o dano causado!",
                 Prerequisites = new List<ArcanaPrereq> { Req("luminar", 5), Req("arcanista_plasma", 5), Req("cronomante_estelar", 4), Req("psionico", 4) },
                 AllowedEquipment = new[] { "Condutor de Plasma", "Grimório", "Capuz", "Traje", "Manto de Éter", "Acessório" },
-                VisualStyle3D = "Geometria sagrada dourada/prateada (Fibonacci, poliedros platônicos) e feixes de cálculo.",
-                CommandSetName = "Algoritmo Arcano",
+                VisualStyle3D = "Relógios astrais dourados/ciano, ampulhetas flutuantes, anéis anti-horários de Rollback e estilhaços de vidro temporal.",
+                CommandSetName = "Domínio Temporal",
                 ActiveSkills = new List<ArcanaSkillEntry>
                 {
-                    Sk("ora_math", "Parâmetros (CT/Level/EXP/Altitude) + Filtros (Primos, x5, x4, x3)", "Lança magia compatível em todos os alvos que cumprem a equação com 0 MP e tempo zero.", "Esfera de geometria sagrada dourada expande pelo mapa inteiro.", 0, 99, ElementType.Cosmic)
+                    Sk("ora_chrono_dart", "Lança do Segundo Partido", "Dano Cósmico que aplica Slow; se o alvo já tiver Slow, congela em Stop por múltiplos turnos!", "Lança de cristal temporal dourado-ciano travando ponteiro sobre o inimigo.", 10, 5, ElementType.Cosmic, StatusEffectType.Slow),
+                    Sk("ora_time_dilation", "Erosão de Segundos", "Dano Cósmico em cruz + drena -40 CT + aplica Slow (ou Stop se já estiver sob Slow).", "Bolha translúcida em cruz com anéis desacelerando em espiral.", 18, 5, ElementType.Cosmic, StatusEffectType.Slow),
+                    Sk("ora_stasis_prison", "Prisão de Estase Absoluta", "Sela o inimigo fora do relógio em Stop absoluto por 3 turnos (20s) + dano temporal.", "Jaula hexagonal de vidro temporal congelando o alvo no ar.", 22, 4, ElementType.Cosmic, StatusEffectType.Stop),
+                    Sk("ora_rollback", "Rollback Quântico", "Grava Foto Temporal (HP, MP, Posição, Cooldowns). Se o aliado morrer durante o buff, volta no tempo inteiro — mantendo TODO o dano causado aos inimigos!", "Dupla hélice anti-horária dourado-turquesa e anéis de relógio girando para trás.", 26, 5, ElementType.Cosmic),
+                    Sk("ora_echo_cast", "Pulso do Futuro Próximo", "Ataque temporal que pulsa duas vezes no relógio (impacto imediato + 50% de pulso temporal).", "Projétil duplo defasado criando dois impactos gêmeos em cascata.", 16, 5, ElementType.Cosmic),
+                    Sk("ora_accelerate_pulse", "Salto de Relógio", "Adianta um aliado no relógio (+65% CT), aplica Haste e zera os cooldowns das suas skills!", "Engrenagens e anéis solares subindo em velocidade ao redor do aliado.", 14, 5, ElementType.Cosmic, StatusEffectType.Haste),
+                    Sk("ora_temporal_collapse", "Colapso da Ampulheta", "Ultimate em área: dano Cósmico massivo, DOBRA o dano (2.0x) em alvos sob Slow/Stop e estende Stop por +2 turnos!", "Ampulheta colossal flutuante implodindo em nova dourado-violeta sobre a arena.", 34, 5, ElementType.Cosmic)
                 },
-                ReactionSkills = new[] { "Vínculo de Dano", "Redistribuição" },
+                ReactionSkills = new[] { "Vínculo de Dano", "Rebobinar Reflexo" },
                 SupportSkills = new[] { "Processamento de Dados (+EXP)" },
                 MovementSkills = new[] { "Mineração de EXP", "Mineração de JP" }, BaseMove = 3
             });
@@ -773,7 +779,7 @@ namespace PlanetDiscover.Core.Combat
 
             AddLegendary(new LegendaryArchetypeDefinition
             {
-                Id = "grao_arconte_lamina", Name = "Grão-Arconte da Lâmina", BaseReference = "Orlandeau — Sword Saint",
+                Id = "grao_arquiteto_lamina", Name = "Grão-Arquiteto da Lâmina", BaseReference = "Orlandeau — Sword Saint",
                 CosmicOrigin = "Comandante lendário 'Trovão Estelar' que dominou Lâmina Solar, Entropia e Corte Desmontador.",
                 VisualStyle3D = "Manto aço e ouro envelhecido com relâmpagos brancos e sombras controladas.",
                 AllowedEquipment = new[] { "Espadas Energéticas", "Espadas-Relíquia", "Katanas de Cristal", "Escudo", "Capacete Pesado", "Exo-Armadura", "Manto de Éter", "Acessório" },

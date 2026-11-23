@@ -5,17 +5,26 @@ import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { AETHER_STATUS_EFFECTS, ARCANA_CLASSES, LEGENDARY_ARCHETYPES } from './aether_codex.mjs';
 import { CHARACTER_VOICE_PROFILES, listElevenLabsVoices, synthesizeCharacterSpeech } from './elevenlabs_voice.mjs';
+import {
+  OFFICIAL_CHECKPOINT_DISCS,
+  createCompleteGameDatabase,
+  generateOfficialActivationKey,
+  loadEncryptedVaultFromDisk,
+  verifyActivationKeySignature,
+} from './game_database.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PORT = Number(process.env.PORT || 4180);
 const DB_PATH = path.join(__dirname, 'data', 'db.json');
+const ENCRYPTED_VAULT_PATH = path.join(__dirname, 'data', 'encrypted_game_db.vault');
 
-export function createPvPServerState(initialData = null) {
+export function createPvPServerState(initialData = null, initialEncryptedVault = null) {
   return {
     profiles: initialData?.profiles || {}, // playerId -> { playerId, displayName, elo, wins, losses }
     cloudSaves: initialData?.cloudSaves || {}, // playerId -> snapshot
     queue: [], // [{ playerId, displayName, squadJson, elo }]
     matches: {}, // matchId -> { matchId, seed, status, player1, player2, actions: [], winnerId }
+    gameDb: createCompleteGameDatabase(initialEncryptedVault),
   };
 }
 
@@ -79,7 +88,75 @@ export function createMatchApp(state, persistFn = async () => {}) {
 
     try {
       if (req.method === 'GET' && pathname === '/api/health') {
-        return sendJson(res, 200, { ok: true, service: 'PlanetDiscover-PvP', matches: Object.keys(state.matches).length });
+        return sendJson(res, 200, {
+          ok: true,
+          service: 'PlanetDiscover-PvP-And-EncryptedVault',
+          matches: Object.keys(state.matches).length,
+          accountsCount: Object.keys(state.gameDb?.rawState?.accounts || {}).length,
+          checkpointDiscsCount: OFFICIAL_CHECKPOINT_DISCS.length,
+        });
+      }
+
+      // ===== BANCO DE DADOS CRIPTOGRAFADO: LOGIN, SENHA, KEY DE ATIVAÇÃO (AES-256-GCM + HMAC) & CHECKPOINT DISCS =====
+      if (req.method === 'GET' && pathname === '/api/auth/sample-keys') {
+        return sendJson(res, 200, {
+          ok: true,
+          availableKeys: state.gameDb.getAvailableOfficialKeys(),
+          sampleGeneratedKey: generateOfficialActivationKey('SOVR', 1001),
+        });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/auth/verify-key') {
+        const body = await readBody(req);
+        const valid = verifyActivationKeySignature(body.activationKey);
+        return sendJson(res, valid ? 200 : 400, { ok: valid, valid });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/auth/register') {
+        const body = await readBody(req);
+        const result = state.gameDb.registerAccount(body);
+        if (result.ok) await persistFn();
+        return sendJson(res, result.ok ? 200 : 400, result);
+      }
+
+      if (req.method === 'POST' && pathname === '/api/auth/login') {
+        const body = await readBody(req);
+        const result = state.gameDb.loginAccount(body);
+        if (result.ok) await persistFn();
+        return sendJson(res, result.ok ? 200 : 401, result);
+      }
+
+      if (req.method === 'GET' && pathname === '/api/checkpoint/discs') {
+        return sendJson(res, 200, { ok: true, discs: OFFICIAL_CHECKPOINT_DISCS });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/checkpoint/save') {
+        const body = await readBody(req);
+        const result = state.gameDb.saveAtCheckpointDisc(body);
+        if (result.ok) await persistFn();
+        return sendJson(res, result.ok ? 200 : 403, result);
+      }
+
+      if (req.method === 'POST' && pathname === '/api/checkpoint/respawn') {
+        const body = await readBody(req);
+        const result = state.gameDb.respawnAtLastCheckpoint(body);
+        return sendJson(res, result.ok ? 200 : 403, result);
+      }
+
+      if (req.method === 'GET' && pathname.startsWith('/api/db/account/')) {
+        const accountId = decodeURIComponent(pathname.slice('/api/db/account/'.length));
+        const result = state.gameDb.getFullAccountDatabaseRecord(accountId);
+        return sendJson(res, result.ok ? 200 : 404, result);
+      }
+
+      if (req.method === 'GET' && pathname === '/api/security/audit') {
+        return sendJson(res, 200, {
+          ok: true,
+          encryption: 'AES-256-GCM + HMAC-SHA256 + scrypt',
+          checkpointRule: 'STRICT_CHECKPOINT_DISC_ONLY',
+          totalAuditEvents: state.gameDb.rawState.securityAuditLog.length,
+          recentEvents: state.gameDb.rawState.securityAuditLog.slice(-25),
+        });
       }
 
       // ===== CODEX: CRÔNICAS DO ÉTER PARTIDO (22 Classes Arcanas, 9 Lendários, 25 Status 3D) =====
@@ -309,10 +386,14 @@ async function startStandalone() {
     loaded = null;
   }
 
-  const state = createPvPServerState(loaded);
+  const loadedVault = await loadEncryptedVaultFromDisk(ENCRYPTED_VAULT_PATH);
+  const state = createPvPServerState(loaded, loadedVault);
   const persist = async () => {
     await fs.mkdir(path.dirname(DB_PATH), { recursive: true });
     await fs.writeFile(DB_PATH, JSON.stringify({ profiles: state.profiles, cloudSaves: state.cloudSaves }, null, 2));
+    if (state.gameDb) {
+      await state.gameDb.saveEncryptedVaultToDisk(ENCRYPTED_VAULT_PATH);
+    }
   };
 
   const server = createMatchApp(state, persist);

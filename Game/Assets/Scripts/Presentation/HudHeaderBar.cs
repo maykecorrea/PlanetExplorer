@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.TimeEvents;
@@ -328,6 +329,7 @@ namespace PlanetDiscover.Presentation
 
             CreateHeaderButton(actionsRow.transform, "Fazenda", new Color(0.15f, 0.44f, 0.28f), () => { CloseAllMenus(); _ctrl?.SwitchMode(GameModeState.FarmAndExplore); });
             CreateHeaderButton(actionsRow.transform, "Espaço", new Color(0.15f, 0.34f, 0.62f), () => { CloseAllMenus(); _ctrl?.SwitchMode(GameModeState.StarMap); });
+            CreateHeaderButton(actionsRow.transform, "Classes 3D", new Color(0.62f, 0.46f, 0.12f), () => { CloseAllMenus(); _ctrl?.ExclusiveUI?.ToggleLive3DCharacterClassSwitcher(); });
             CreateHeaderButton(actionsRow.transform, "Ficha (C)", new Color(0.18f, 0.42f, 0.56f), () => { CloseAllMenus(); _ctrl?.ToggleCharacterModal(); });
             CreateHeaderButton(actionsRow.transform, "Menu", new Color(0.22f, 0.28f, 0.40f), ToggleSystemsMenu);
             CreateGearSettingsButton(actionsRow.transform, ToggleOptionsModal);

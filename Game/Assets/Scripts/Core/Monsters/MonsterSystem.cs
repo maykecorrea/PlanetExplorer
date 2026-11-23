@@ -187,6 +187,81 @@ namespace PlanetDiscover.Core.Monsters
                         new LootEntry { ItemId = "pot_ct", Chance = 0.40f, MinQty = 1, MaxQty = 1 },
                         new LootEntry { ItemId = "ore_meteor", Chance = 0.40f, MinQty = 1, MaxQty = 1 }
                     }
+                },
+                ["monster_mechanical_dragon"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "monster_mechanical_dragon",
+                    Name = "Hidra Mecânica de ANU",
+                    NativeBiome = PlanetBiome.Volcanic,
+                    Behavior = MonsterBehaviorType.Aggressive,
+                    BaseHp = 420,
+                    BaseAtk = 38,
+                    BaseMag = 32,
+                    BaseDef = 22,
+                    BaseSpeed = 11,
+                    SignatureSkillId = "arc_fire",
+                    UniqueSpeciesSkillId = "arc_flare",
+                    RemainsName = "Núcleo Relojoeiro de Hidra de ANU",
+                    StrongElement = ElementType.Fire,
+                    WeakElement = ElementType.Ice,
+                    AdvantageDescription = "Chassi de Latão Térmico (4 Cabeças): -30% dano de Fogo e retalia ataques nas costas com Spike Flail.",
+                    DisadvantageDescription = "Engrenagens sensíveis a choque criogênico: recebe +45% de dano de Gelo.",
+                    LootTable = new List<LootEntry>
+                    {
+                        new LootEntry { ItemId = "ore_meteor", Chance = 0.90f, MinQty = 2, MaxQty = 3 },
+                        new LootEntry { ItemId = "drop_magma", Chance = 0.85f, MinQty = 1, MaxQty = 2 },
+                        new LootEntry { ItemId = "pot_ct", Chance = 0.65f, MinQty = 1, MaxQty = 2 }
+                    }
+                },
+                ["monster_abyssal_paladin"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "monster_abyssal_paladin",
+                    Name = "Paladino Abissal Alado",
+                    NativeBiome = PlanetBiome.Crystalline,
+                    Behavior = MonsterBehaviorType.Flanker,
+                    BaseHp = 240,
+                    BaseAtk = 30,
+                    BaseMag = 18,
+                    BaseDef = 24,
+                    BaseSpeed = 13,
+                    SignatureSkillId = "mon_aura",
+                    UniqueSpeciesSkillId = "arc_death",
+                    RemainsName = "Carapaça Alada de Paladino Abissal",
+                    StrongElement = ElementType.Dark,
+                    WeakElement = ElementType.Light,
+                    AdvantageDescription = "Carapaça Frontal Osso-Titânio (-28% dano físico frontal) e salto alado direto em platôs.",
+                    DisadvantageDescription = "Vulnerável a ataques pelas costas/flanco e recebe +45% de dano de Luz.",
+                    LootTable = new List<LootEntry>
+                    {
+                        new LootEntry { ItemId = "ore_crystal", Chance = 0.80f, MinQty = 1, MaxQty = 2 },
+                        new LootEntry { ItemId = "drop_void", Chance = 0.65f, MinQty = 1, MaxQty = 2 },
+                        new LootEntry { ItemId = "pot_heal", Chance = 0.50f, MinQty = 1, MaxQty = 2 }
+                    }
+                },
+                ["monster_abyssal_eye"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "monster_abyssal_eye",
+                    Name = "Olho Abissal Flutuante",
+                    NativeBiome = PlanetBiome.Arid,
+                    Behavior = MonsterBehaviorType.Artillery,
+                    BaseHp = 165,
+                    BaseAtk = 16,
+                    BaseMag = 34,
+                    BaseDef = 14,
+                    BaseSpeed = 14,
+                    SignatureSkillId = "arc_thun",
+                    UniqueSpeciesSkillId = "ora_stasis_prison",
+                    RemainsName = "Íris Ígnea de Olho Abissal",
+                    StrongElement = ElementType.Earth,
+                    WeakElement = ElementType.Wind,
+                    AdvantageDescription = "Levitação permanente (Float +1m, imune a Terra), Olhar Petrificante frontal e Piscar Dimensional para Platô Alto.",
+                    DisadvantageDescription = "Corpo etéreo frágil: recebe +45% de dano de Vento e baixo HP se cercado.",
+                    LootTable = new List<LootEntry>
+                    {
+                        new LootEntry { ItemId = "drop_void", Chance = 0.85f, MinQty = 1, MaxQty = 2 },
+                        new LootEntry { ItemId = "pot_ct", Chance = 0.55f, MinQty = 1, MaxQty = 1 },
+                        new LootEntry { ItemId = "ore_crystal", Chance = 0.45f, MinQty = 1, MaxQty = 1 }
+                    }
                 }
             };
 

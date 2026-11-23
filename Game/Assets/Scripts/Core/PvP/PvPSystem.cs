@@ -200,9 +200,18 @@ namespace PlanetDiscover.Core.PvP
                 BaseMag = src.BaseMag,
                 BaseDef = src.BaseDef,
                 BaseSpeed = src.BaseSpeed,
+                Strength = src.Strength,
+                Intelligence = src.Intelligence,
+                Dexterity = src.Dexterity,
+                Stamina = src.Stamina,
+                UnspentAttributePoints = src.UnspentAttributePoints,
+                Resistances = (src.Resistances ?? new ElementalResistanceProfile()).Clone(),
                 EquippedWeaponId = src.EquippedWeaponId,
                 EquippedArmorId = src.EquippedArmorId,
                 UnlockedSkillIds = new List<string>(src.UnlockedSkillIds),
+                SkillRanks = src.SkillRanks != null
+                    ? src.SkillRanks.ConvertAll(r => new SkillRankEntry { SkillId = r.SkillId, Rank = r.Rank })
+                    : new List<SkillRankEntry>(),
                 JobProgress = new List<JobProgressEntry>(src.JobProgress),
                 BonusFlatAtk = src.BonusFlatAtk,
                 BonusFlatMag = src.BonusFlatMag,

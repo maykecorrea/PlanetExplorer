@@ -132,11 +132,20 @@ namespace PlanetDiscover.Presentation
         };
 
         public HeroMotionState CurrentState { get; private set; } = HeroMotionState.IdleOrStop;
-        public string CurrentClipName => ClipResourceNames.TryGetValue(CurrentState, out var n) ? n : "parado";
+        public string CurrentClipName => !string.IsNullOrEmpty(_activeDynamicClipName)
+            ? _activeDynamicClipName
+            : (ClipResourceNames.TryGetValue(CurrentState, out var n) ? n : "parado");
         public float IdleElapsedSeconds { get; private set; }
         public bool UseFemaleAfkDance { get; set; }
+        public bool IsInCombatStance { get; set; }
+        public CharacterMotionProfile ActiveProfile { get; private set; }
+
+        private static readonly Dictionary<string, AnimationClip> _sharedClipCache =
+            new Dictionary<string, AnimationClip>(StringComparer.OrdinalIgnoreCase);
 
         private readonly Dictionary<HeroMotionState, AnimationClip> _loadedClips = new Dictionary<HeroMotionState, AnimationClip>();
+        private string _activeDynamicClipName;
+        private int _comboStepIndex;
         private Animation _legacyAnim;
         private Animator _animator;
 
@@ -159,11 +168,39 @@ namespace PlanetDiscover.Presentation
         private Transform _leftFootBone;
         private Transform _rightFootBone;
         private bool _footBonesResolved;
+        private Transform _leftForeArmBone;
+        private Transform _rightForeArmBone;
+        private Transform _leftHandBone;
+        private Transform _rightHandBone;
+        private Quaternion _leftForeArmBindRot;
+        private Quaternion _rightForeArmBindRot;
+        private Quaternion _leftHandBindRot;
+        private Quaternion _rightHandBindRot;
+        private bool _armBindResolved;
+        private bool _hasSculptedSleeveForearms;
 
         private void Awake()
         {
+            CacheBindPoseArmRotations();
             LoadAllClipsFromResources();
             InitializePlayableGraph();
+        }
+
+        private void CacheBindPoseArmRotations()
+        {
+            if (_leftForeArmBone != null) return;
+            foreach (var tr in GetComponentsInChildren<Transform>(true))
+            {
+                string n = tr.name;
+                if (n.EndsWith("LeftForeArm", StringComparison.OrdinalIgnoreCase)) _leftForeArmBone = tr;
+                else if (n.EndsWith("RightForeArm", StringComparison.OrdinalIgnoreCase)) _rightForeArmBone = tr;
+                else if (n.EndsWith("LeftHand", StringComparison.OrdinalIgnoreCase)) _leftHandBone = tr;
+                else if (n.EndsWith("RightHand", StringComparison.OrdinalIgnoreCase)) _rightHandBone = tr;
+            }
+            if (_leftForeArmBone != null) _leftForeArmBindRot = _leftForeArmBone.localRotation;
+            if (_rightForeArmBone != null) _rightForeArmBindRot = _rightForeArmBone.localRotation;
+            if (_leftHandBone != null) _leftHandBindRot = _leftHandBone.localRotation;
+            if (_rightHandBone != null) _rightHandBindRot = _rightHandBone.localRotation;
         }
 
         private void Start()
@@ -179,6 +216,111 @@ namespace PlanetDiscover.Presentation
             return _loadedClips.TryGetValue(state, out var clip) ? clip : null;
         }
 
+        public static AnimationClip LoadClipByResourceName(string clipResourceName)
+        {
+            if (string.IsNullOrEmpty(clipResourceName)) return null;
+            if (_sharedClipCache.TryGetValue(clipResourceName, out var cached))
+                return cached;
+
+            var clip = LoadFirstClip("Animations/Hero/" + clipResourceName);
+            _sharedClipCache[clipResourceName] = clip;
+            return clip;
+        }
+
+        /// <summary>
+        /// Personaliza todos os movimentos do personagem (idle, postura de combate, caminhada, corrida,
+        /// combo 3-hits, esquiva, bloqueio, conjuração, vitória e dança AFK) usando seu perfil exclusivo!
+        /// </summary>
+        public void ApplyProfile(string profileId, bool combatStance = false)
+        {
+            ActiveProfile = CharacterActionProfileCatalog.GetProfile(profileId);
+            IsInCombatStance = combatStance;
+            _armBindResolved = false;
+            if (ActiveProfile == null) return;
+
+            UseFemaleAfkDance = string.Equals(ActiveProfile.AfkClip, "dancafemininaafk3sec", StringComparison.OrdinalIgnoreCase);
+            OverrideStateClip(HeroMotionState.IdleOrStop, combatStance ? ActiveProfile.CombatIdleClip : ActiveProfile.IdleClip);
+            OverrideStateClip(HeroMotionState.SoldierIdle, ActiveProfile.CombatIdleClip);
+            OverrideStateClip(HeroMotionState.HeroWalk1, ActiveProfile.WalkClip);
+            OverrideStateClip(HeroMotionState.RunForward, ActiveProfile.RunClip);
+            OverrideStateClip(HeroMotionState.RunStopTransition, ActiveProfile.RunStopClip);
+            OverrideStateClip(HeroMotionState.StrafeSide, ActiveProfile.StrafeClip);
+            OverrideStateClip(HeroMotionState.StrikeObject, ActiveProfile.Attack1Clip);
+            OverrideStateClip(HeroMotionState.MeleeDownwardAttack, ActiveProfile.Attack2Clip);
+            OverrideStateClip(HeroMotionState.CriticalStepBackAttack, ActiveProfile.Attack3Clip);
+            OverrideStateClip(HeroMotionState.ArcherSpecialDodge, ActiveProfile.DodgeClip);
+            OverrideStateClip(HeroMotionState.BlockReactLarge, ActiveProfile.BlockClip);
+            OverrideStateClip(HeroMotionState.MagicCast1, ActiveProfile.CastDefaultClip);
+            OverrideStateClip(HeroMotionState.VictoryCelebration, ActiveProfile.VictoryClip);
+            OverrideStateClip(HeroMotionState.AfkDanceMale, ActiveProfile.AfkClip);
+            OverrideStateClip(HeroMotionState.AfkDanceFemale, ActiveProfile.AfkClip);
+            OverrideStateClip(HeroMotionState.ReceiveDamage, ActiveProfile.HitClip);
+            OverrideStateClip(HeroMotionState.Dying, ActiveProfile.DeathClip);
+
+            if (_graphInitialized)
+                PlayClipForCurrentState(instant: true);
+        }
+
+        private void OverrideStateClip(HeroMotionState state, string clipName)
+        {
+            if (string.IsNullOrEmpty(clipName)) return;
+            var clip = LoadClipByResourceName(clipName);
+            if (clip != null)
+                _loadedClips[state] = clip;
+        }
+
+        /// <summary>
+        /// Executa a coreografia 100% única de uma magia/habilidade:
+        /// toca o movimento exclusivo daquela magia na velocidade certa e dispara seu Art Effect 3D próprio!
+        /// </summary>
+        public void PlaySkillChoreography(string skillId, Vector3 targetWorldPos, float fallbackDuration = 1.25f)
+        {
+            var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
+            if (spec == null)
+            {
+                TriggerActionById(skillId, fallbackDuration);
+                return;
+            }
+
+            // Para golpe básico, alterna os 3 hits do combo personalizado da classe/herói!
+            string clipName = spec.AnimationClip;
+            if (string.Equals(skillId, "skill_basic_strike", StringComparison.OrdinalIgnoreCase) && ActiveProfile != null)
+            {
+                _comboStepIndex = (_comboStepIndex + 1) % 3;
+                clipName = _comboStepIndex == 0 ? ActiveProfile.Attack1Clip
+                    : (_comboStepIndex == 1 ? ActiveProfile.Attack2Clip : ActiveProfile.Attack3Clip);
+            }
+
+            var clip = LoadClipByResourceName(clipName);
+            float dur = clip != null
+                ? Mathf.Clamp(clip.length / Mathf.Max(0.4f, spec.AnimSpeed), 0.55f, 2.2f)
+                : fallbackDuration;
+
+            CurrentState = HeroMotionState.MagicCast1;
+            _actionOverrideTimer = dur;
+            IdleElapsedSeconds = 0f;
+
+            if (clip != null)
+            {
+                _activeDynamicClipName = clipName;
+                PlaySpecificClip(clip, spec.AnimSpeed, instant: false, loop: false, blendSeconds: 0.10f);
+            }
+            else
+            {
+                _activeDynamicClipName = null;
+                TriggerActionAnimation(ResolveActionMotionState(skillId), dur);
+            }
+
+            // Gira suavemente para olhar o alvo da magia
+            Vector3 look = targetWorldPos - transform.position;
+            look.y = 0f;
+            if (look.sqrMagnitude > 0.01f)
+                transform.rotation = Quaternion.LookRotation(look.normalized, Vector3.up);
+
+            // Dispara o Art Effect 3D exclusivo dessa magia no momento exato do impacto!
+            AetherMagicArtEffect3DController.PlaySkillEffect(spec, transform.position, targetWorldPos, this);
+        }
+
         private void OnDestroy()
         {
             if (_graph.IsValid())
@@ -188,11 +330,64 @@ namespace PlanetDiscover.Presentation
         private void Update()
         {
             UpdateCrossfadeAndLoop(Time.deltaTime);
+
+            // Em combate tático, unidades não chamam UpdateLocomotion() todo frame;
+            // devolve suavemente para a postura de combate após finalizar uma magia/habilidade.
+            if (IsInCombatStance && _actionOverrideTimer > 0f)
+            {
+                _actionOverrideTimer -= Time.deltaTime;
+                if (_actionOverrideTimer <= 0f)
+                {
+                    _actionOverrideTimer = 0f;
+                    CurrentState = HeroMotionState.IdleOrStop;
+                    PlayClipForCurrentState(instant: false, previousState: HeroMotionState.MagicCast1);
+                }
+            }
         }
 
         private void LateUpdate()
         {
             StabilizeAnkleTwistDuringLocomotion();
+            StabilizeSculptedSleeveForearms();
+        }
+
+        private void ResolveArmBindRotationsIfNeeded()
+        {
+            if (_armBindResolved || _animator == null) return;
+            _armBindResolved = true;
+
+            string rootName = gameObject.name.ToLowerInvariant();
+            string profId = ActiveProfile != null && !string.IsNullOrEmpty(ActiveProfile.ProfileId)
+                ? ActiveProfile.ProfileId.ToLowerInvariant()
+                : "";
+            string modelPath = ActiveProfile != null && !string.IsNullOrEmpty(ActiveProfile.ModelResourcePath)
+                ? ActiveProfile.ModelResourcePath.ToLowerInvariant()
+                : "";
+
+            // O modelo 3D do Príncipe de ANU (Hero_Male_Base) possui mangas cerimoniais longas pendentes
+            // com antebraços esculpidos emergindo pela abertura frontal; limitar a deflexão do cotovelo/punho
+            // a partir da pose esculpida impede 100% que clips Mixamo torçam as mãos para dentro das mangas!
+            _hasSculptedSleeveForearms = rootName.Contains("hero_male_base")
+                                      || profId.Contains("prince_anu")
+                                      || modelPath.Contains("hero_male_base")
+                                      || (_leftForeArmBone != null && transform.Find("Armature/mixamorig:Hips/mixamorig:Spine/mixamorig:Spine1/mixamorig:Spine2/mixamorig:Neck/mixamorig:Head/Dread_01_01") != null);
+
+            CacheBindPoseArmRotations();
+        }
+
+        private void StabilizeSculptedSleeveForearms()
+        {
+            if (!_armBindResolved) ResolveArmBindRotationsIfNeeded();
+            if (!_hasSculptedSleeveForearms) return;
+
+            if (_leftForeArmBone != null)
+                _leftForeArmBone.localRotation = Quaternion.RotateTowards(_leftForeArmBindRot, _leftForeArmBone.localRotation, 24f);
+            if (_rightForeArmBone != null)
+                _rightForeArmBone.localRotation = Quaternion.RotateTowards(_rightForeArmBindRot, _rightForeArmBone.localRotation, 24f);
+            if (_leftHandBone != null)
+                _leftHandBone.localRotation = Quaternion.RotateTowards(_leftHandBindRot, _leftHandBone.localRotation, 16f);
+            if (_rightHandBone != null)
+                _rightHandBone.localRotation = Quaternion.RotateTowards(_rightHandBindRot, _rightHandBone.localRotation, 16f);
         }
 
         private void StabilizeAnkleTwistDuringLocomotion()
@@ -440,6 +635,7 @@ namespace PlanetDiscover.Presentation
 
         public void TriggerActionAnimation(HeroMotionState actionState, float durationSeconds = 1.15f)
         {
+            _activeDynamicClipName = null;
             CurrentState = actionState;
             _actionOverrideTimer = Mathf.Max(0.25f, durationSeconds);
             IdleElapsedSeconds = 0f;
@@ -448,10 +644,25 @@ namespace PlanetDiscover.Presentation
 
         public void TriggerActionById(string actionOrSkillId, float durationSeconds = 1.15f)
         {
+            if (!string.IsNullOrEmpty(actionOrSkillId) &&
+                CharacterActionProfileCatalog.AllSkillChoreographies.TryGetValue(actionOrSkillId, out var spec))
+            {
+                var clip = LoadClipByResourceName(spec.AnimationClip);
+                if (clip != null)
+                {
+                    float dur = Mathf.Clamp(clip.length / Mathf.Max(0.4f, spec.AnimSpeed), 0.55f, 2.1f);
+                    CurrentState = HeroMotionState.MagicCast1;
+                    _actionOverrideTimer = dur;
+                    IdleElapsedSeconds = 0f;
+                    _activeDynamicClipName = spec.AnimationClip;
+                    PlaySpecificClip(clip, spec.AnimSpeed, instant: false, loop: false, blendSeconds: 0.10f);
+                    return;
+                }
+            }
             TriggerActionAnimation(ResolveActionMotionState(actionOrSkillId), durationSeconds);
         }
 
-        public void UpdateLocomotion(float rawInputX, float rawInputZ, float currentSurfaceY, float dt)
+        public void UpdateLocomotion(float rawInputX, float rawInputZ, float currentSurfaceY, float dt, bool isWalkMode = false)
         {
             float deltaY = 0f;
             if (_hasLastSurfaceY)
@@ -476,7 +687,7 @@ namespace PlanetDiscover.Presentation
                 _isPlayingRunStop = false;
                 _runStopRemainingSeconds = 0f;
                 IdleElapsedSeconds = 0f;
-                next = EvaluateLocomotionState(rawInputX, rawInputZ, effectiveDeltaY, 0f, UseFemaleAfkDance, false, true);
+                next = EvaluateLocomotionState(rawInputX, rawInputZ, effectiveDeltaY, 0f, UseFemaleAfkDance, isWalkMode, true);
                 if (next == HeroMotionState.RunForward)
                     _runActiveSeconds += dt;
                 else
@@ -546,8 +757,17 @@ namespace PlanetDiscover.Presentation
 
         private void PlayClipForCurrentState(bool instant = false, HeroMotionState previousState = HeroMotionState.IdleOrStop)
         {
+            _activeDynamicClipName = null;
             if (!_loadedClips.TryGetValue(CurrentState, out var clip) || clip == null)
                 return;
+
+            float blend = instant ? 0f : ResolveBlendDuration(previousState, CurrentState);
+            PlaySpecificClip(clip, 1.0f, instant, IsLoopingLocomotionState(CurrentState), blend);
+        }
+
+        public void PlaySpecificClip(AnimationClip clip, float speed = 1.0f, bool instant = false, bool loop = false, float blendSeconds = 0.14f)
+        {
+            if (clip == null) return;
 
             if (_animator != null)
             {
@@ -568,7 +788,8 @@ namespace PlanetDiscover.Presentation
                     }
 
                     var newPlayable = AnimationClipPlayable.Create(_graph, clip);
-                    newPlayable.SetApplyFootIK(IsLoopingLocomotionState(CurrentState));
+                    newPlayable.SetApplyFootIK(loop);
+                    newPlayable.SetSpeed(Mathf.Clamp(speed, 0.25f, 2.5f));
                     newPlayable.SetTime(0);
                     _mixer.ConnectInput(nextSlot, newPlayable, 0);
 
@@ -578,7 +799,7 @@ namespace PlanetDiscover.Presentation
                     _activeSlot = nextSlot;
                     bool hasPrevPlayable = prevSlot == 0 ? _slotA.IsValid() : _slotB.IsValid();
                     bool doInstant = instant || !hasPrevPlayable;
-                    _blendDuration = doInstant ? 0f : ResolveBlendDuration(previousState, CurrentState);
+                    _blendDuration = doInstant ? 0f : Mathf.Max(0.02f, blendSeconds);
                     _blendProgress = doInstant ? 1f : 0f;
 
                     if (doInstant)
