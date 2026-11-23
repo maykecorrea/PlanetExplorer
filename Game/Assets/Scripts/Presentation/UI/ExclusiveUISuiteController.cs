@@ -290,7 +290,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (HeroStage3D != null && motionProfile != null)
             {
-                HeroStage3D.SpawnOrRefreshHeroModel(motionProfile.ModelResourcePath, "Weapons/void_greatsword");
+                HeroStage3D.SpawnOrRefreshHeroModel(motionProfile.ModelResourcePath);
             }
 
             // Fecha qualquer painel fullscreen para deixar o mapa 3D livre para caminhar
