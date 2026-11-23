@@ -5,10 +5,13 @@ namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Palco 3D Real com câmera dedicada e RenderTexture transparente para exibir o Personagem 3D em Idle
-    /// (com sua Arma Única acoplada na mão direita) exatamente em cima do pedestal holográfico vazio (bg_equipment_silhouette.png).
+    /// exatamente em cima do pedestal holográfico vazio (bg_equipment_silhouette.png).
+    /// A arma 3D só é instanciada quando um caminho de Resources válido é informado.
     /// </summary>
     public sealed class Hero3DInspectionStage : MonoBehaviour
     {
+        public const string FallbackHeroResourcePath = "Models/Characters/Hero_Male_Base";
+
         private static readonly Vector3 StageOrigin = new Vector3(500f, -500f, 500f);
 
         private GameObject _stageRoot;
@@ -60,17 +63,16 @@ namespace PlanetDiscover.Presentation.UI
             kl.intensity = 1.35f;
             kl.color = new Color(0.95f, 0.97f, 1.0f);
 
-            SpawnOrRefreshHeroModel("Characters/Void_Knight_AAA", "Weapons/void_greatsword");
+            SpawnOrRefreshHeroModel(FallbackHeroResourcePath, null);
         }
 
-        public void SpawnOrRefreshHeroModel(string characterResourcePath, string weaponResourcePath)
+        public void SpawnOrRefreshHeroModel(string characterResourcePath, string weaponResourcePath = null)
         {
             EnsureBuilt();
             if (_heroInstance != null) SafeDestroy(_heroInstance);
 
-            var prefab = Resources.Load<GameObject>(characterResourcePath)
-                         ?? Resources.Load<GameObject>("Models/" + characterResourcePath)
-                         ?? Resources.Load<GameObject>("Models/Characters/Void_Knight_AAA");
+            var prefab = LoadOptionalModel(characterResourcePath)
+                         ?? LoadOptionalModel(FallbackHeroResourcePath);
 
             if (prefab != null)
             {
@@ -96,9 +98,9 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_heroInstance == null) return;
             if (_weaponInstance != null) SafeDestroy(_weaponInstance);
+            _weaponInstance = null;
 
-            var wpnPrefab = Resources.Load<GameObject>("Models/" + weaponResourcePath)
-                            ?? Resources.Load<GameObject>("Models/Weapons/void_greatsword");
+            var wpnPrefab = LoadOptionalModel(weaponResourcePath);
             if (wpnPrefab == null) return;
 
             Transform rightHand = FindBoneRecursive(_heroInstance.transform, "mixamorig:RightHand")
@@ -122,6 +124,18 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_stageCam != null && _renderTex != null && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
                 _stageCam.Render();
+        }
+
+        private static GameObject LoadOptionalModel(string resourcePath)
+        {
+            if (string.IsNullOrWhiteSpace(resourcePath))
+                return null;
+
+            var loaded = Resources.Load<GameObject>(resourcePath);
+            if (loaded != null || resourcePath.StartsWith("Models/", StringComparison.Ordinal))
+                return loaded;
+
+            return Resources.Load<GameObject>("Models/" + resourcePath);
         }
 
         private static Transform FindBoneRecursive(Transform parent, string boneName)
