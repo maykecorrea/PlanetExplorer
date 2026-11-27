@@ -449,6 +449,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(boss.HasStatus(StatusEffectType.Stop));
 
             oracle.ChargeTime = 100f;
+            // Recarga universal da skill (13s) concluída entre os dois lançamentos.
+            oracle.SkillCooldowns.RemoveAll(c => c.SkillId == "ora_chrono_dart");
             var hit2 = combat.ExecuteSkill(oracle, "ora_chrono_dart", boss.Position, out _);
             Assert.AreEqual(1, hit2.Count);
             Assert.IsTrue(boss.HasStatus(StatusEffectType.Stop), "2º ataque em alvo sob Slow deve congelar em STOP por turnos!");
