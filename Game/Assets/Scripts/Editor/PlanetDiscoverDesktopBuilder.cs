@@ -58,7 +58,7 @@ namespace PlanetDiscover.Editor
             }
 
             WriteDesktopCompanionFiles(outDir, "steam-win64");
-            Debug.Log($"[PlanetDiscoverDesktopBuilder] Build Windows x64 concluído com sucesso em: {exePath} ({report.summary.totalSize / (1024f * 1024f):0.1f} MB)");
+            Debug.Log($"[PlanetDiscoverDesktopBuilder] Build Windows x64 concluído com sucesso em: {exePath} ({report.summary.totalSize / (1024f * 1024f):F1} MB)");
         }
 
         public static void BuildLinux64Batch()
@@ -92,7 +92,7 @@ namespace PlanetDiscover.Editor
             }
 
             WriteDesktopCompanionFiles(outDir, "steam-linux64");
-            Debug.Log($"[PlanetDiscoverDesktopBuilder] Build Linux x64 concluído com sucesso em: {binPath} ({report.summary.totalSize / (1024f * 1024f):0.1f} MB)");
+            Debug.Log($"[PlanetDiscoverDesktopBuilder] Build Linux x64 concluído com sucesso em: {binPath} ({report.summary.totalSize / (1024f * 1024f):F1} MB)");
         }
 
         private static void PrepareDesktopProjectSettings(BuildTarget target)
