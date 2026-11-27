@@ -791,7 +791,7 @@ namespace PlanetDiscover.Presentation
                     ? (DesktopInputRouter.IsUsingGamepad
                         ? $"Analógico Esq: Mover  |  {camL}/{camR}: Girar Câmera  |  Analógico Dir: Zoom  |  {saveG}: 4 Slots de Save"
                         : $"WASD: Mover  |  {camL}/{camR}: Girar Câmera 90°  |  Scroll: Zoom  |  {saveG}: 4 Slots de Save")
-                    : $"{interactGlyph} Interagir com: {FormatSocketLabel(_nearestInteractableName, Session)}";
+                    : $"{interactGlyph} Interagir com: {FormatInteractLabel(_nearestInteractableName)}";
             }
         }
 
@@ -917,11 +917,9 @@ namespace PlanetDiscover.Presentation
             {
                 if (!prog.IsEncounterCleared(n))
                 {
-                    string species = SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso
-                        ? "khardun_scout_strong"
-                        : "khardun_scout_weak";
+                    string species = ResolveEncounterSpecies();
                     int lv = Mathf.Max(1, MinEnemyLevel);
-                    EnterParallelCombatArena(n, species, $"Patrulha Khar-Dûn ({n})", lv, 3, MonsterCombatRank.Soldier, isFinalBoss: false);
+                    EnterParallelCombatArena(n, species, ResolveEncounterDisplayName(species), lv, 3, MonsterCombatRank.Soldier, isFinalBoss: false);
                 }
                 else ShowToast("Área já limpa.");
                 return;
@@ -933,9 +931,7 @@ namespace PlanetDiscover.Presentation
                     string species = SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso
                         ? "monster_colosso_pedra_general"
                         : "khardun_scout_strong";
-                    string label = SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso
-                        ? "Colosso de Pedra da Crosta (GENERAL)"
-                        : $"General Khar-Dûn ({n})";
+                    string label = ResolveMiniBossDisplayName();
                     EnterParallelCombatArena(n, species, label, Mathf.Max(2, MaxEnemyLevel), 1, MonsterCombatRank.General, isFinalBoss: false);
                 }
                 else ShowToast("General já derrotado permanentemente.");
@@ -1226,6 +1222,37 @@ namespace PlanetDiscover.Presentation
             return t;
         }
 
+        // Nomes exibidos ao jogador vêm do Bestiário (MonsterBestiaryCodex.Name) — nunca o id interno do socket.
+        private string ResolveEncounterSpecies()
+        {
+            return SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso
+                ? "khardun_scout_strong"
+                : "khardun_scout_weak";
+        }
+
+        private static string ResolveEncounterDisplayName(string speciesId)
+        {
+            var entry = MonsterBestiaryCodex.GetMonster(speciesId);
+            return entry != null && !string.IsNullOrWhiteSpace(entry.Name) ? entry.Name : "Patrulha da Horda de Khar-Dûn";
+        }
+
+        private string ResolveMiniBossDisplayName()
+        {
+            return SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso
+                ? "Colosso de Pedra da Crosta (GENERAL)"
+                : $"{ResolveEncounterDisplayName("khardun_scout_strong")} (GENERAL)";
+        }
+
+        private string FormatInteractLabel(string socketName)
+        {
+            if (string.IsNullOrEmpty(socketName)) return "";
+            if (socketName.StartsWith("Socket_Encounter_"))
+                return $"{ResolveEncounterDisplayName(ResolveEncounterSpecies())} (Lv.{Mathf.Max(1, MinEnemyLevel)})";
+            if (socketName.StartsWith("Socket_MiniBoss_"))
+                return $"{ResolveMiniBossDisplayName()} (Lv.{Mathf.Max(2, MaxEnemyLevel)})";
+            return FormatSocketLabel(socketName, Session);
+        }
+
         private static string FormatSocketLabel(string socketName, GameSession session = null)
         {
             if (socketName == "Socket_NPC_DwarfMerchant") return "O Anão Comerciante (Cidade do Koor)";
@@ -1251,7 +1278,18 @@ namespace PlanetDiscover.Presentation
             }
             if (socketName.StartsWith("Socket_Checkpoint_")) return "Checkpoint (4 Slots de Save + Curar HP/MP)";
             if (socketName.StartsWith("Socket_Chest_")) return "Baú do Tesouro ANU";
-            return socketName;
+            if (socketName == "Socket_FloorInscription_Tablet") return "Placa 'SÍMBOLOS DOS PILARES'";
+            if (socketName == "Socket_CrystalPedestal") return "Cristal Flutuante no Pedestal";
+            if (socketName.StartsWith("Socket_PuzzlePillar_") || socketName.StartsWith("Socket_Pillar_")) return "Pilar do Enigma";
+            if (socketName == "Socket_CrystalBridge") return "Ponte de Cristal";
+            if (socketName == "Socket_Portal_ToCenarioC" || socketName == "Socket_HiddenPortal_West") return "Portal Oculto";
+            if (socketName == "Socket_CaveEntrance_Arch") return "Entrada da Caverna";
+            if (socketName == "Socket_EntryStairs_CenarioB") return "Escada da Entrada da Caverna";
+            if (socketName == "Socket_CrashedShip") return "Nave ANU Acidentada";
+            if (socketName == "Socket_KorrShelter_CriasEFeridos") return "Abrigo das Crias e Feridos de Korr";
+            if (socketName == "Socket_MagmaRift_CrystalDrop") return "Fenda de Magma";
+            // Nunca exibir id interno: qualquer socket não mapeado vira um rótulo neutro.
+            return socketName.StartsWith("Socket_") ? "Objeto" : socketName;
         }
     }
 }
