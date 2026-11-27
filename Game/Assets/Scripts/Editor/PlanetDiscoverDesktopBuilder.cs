@@ -159,9 +159,6 @@ namespace PlanetDiscover.Editor
             "Assets/Scenes/Scene_KharDun_CenarioA.unity",
             "Assets/Scenes/Scene_KharDun_CenarioB.unity",
             "Assets/Scenes/Scene_KharDun_CenarioC.unity",
-            "Assets/Scenes/Scene_Arena_KharDun_CenarioA.unity",
-            "Assets/Scenes/Scene_Arena_KharDun_CenarioC.unity",
-            "Assets/Scenes/Scene_Arena_KharDun_Boss.unity",
             "Assets/Scenes/Scene_MotherShip_Base.unity"
         };
 
@@ -173,16 +170,6 @@ namespace PlanetDiscover.Editor
         private static string[] CollectAllPlayableBuildScenes()
         {
             string projectRoot = Directory.GetParent(Application.dataPath).FullName;
-
-            // Garante que as 3 arenas paralelas de Khar-Dûn existam em disco antes de empacotar o Build Desktop
-            bool anyArenaMissing =
-                !File.Exists(Path.Combine(projectRoot, "Assets/Scenes/Scene_Arena_KharDun_CenarioA.unity")) ||
-                !File.Exists(Path.Combine(projectRoot, "Assets/Scenes/Scene_Arena_KharDun_CenarioC.unity")) ||
-                !File.Exists(Path.Combine(projectRoot, "Assets/Scenes/Scene_Arena_KharDun_Boss.unity"));
-            if (anyArenaMissing)
-            {
-                PlanetDiscover.EditorTools.KharDunParallelArenaSceneBuilder.BuildAllThreeParallelArenasInternal();
-            }
 
             var scenes = new System.Collections.Generic.List<string>(OfficialPlayableScenePaths.Length);
             for (int i = 0; i < OfficialPlayableScenePaths.Length; i++)

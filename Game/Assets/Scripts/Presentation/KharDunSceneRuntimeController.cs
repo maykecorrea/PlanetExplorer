@@ -245,7 +245,6 @@ namespace PlanetDiscover.Presentation
                 EnsureHudAndModals();
                 EnsureSceneChestsAndLootModal();
             }
-            RestoreFromParallelCombatIfReturning();
             SyncSceneVisualsWithProgress();
             ApplyCameraTransform(immediate: true);
 
@@ -425,77 +424,6 @@ namespace PlanetDiscover.Presentation
                 var light = GameObject.Find($"Light_{socket.name}");
                 if (light != null) light.SetActive(false);
             }
-        }
-
-        private void RestoreFromParallelCombatIfReturning()
-        {
-            if (Session?.ParallelCombat == null) return;
-            var snap = Session.ParallelCombat.ConsumePendingExplorationReturn();
-            if (snap != null)
-            {
-                Vector3 restored = new Vector3(snap.ReturnHeroX, snap.ReturnHeroY, snap.ReturnHeroZ);
-                HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(restored, IsWorldPointWalkable, out Vector3 validPos, out float gridY);
-                float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(validPos, gridY, _heroActor, _partnerActor);
-                _currentHeroGroundY = realGroundY;
-                CameraFocusPoint = new Vector3(validPos.x, realGroundY, validPos.z);
-                if (_heroActor != null)
-                {
-                    _heroActor.position = new Vector3(validPos.x, realGroundY + _heroFootOffsetY, validPos.z);
-                    _heroActor.rotation = Quaternion.Euler(0f, snap.ReturnHeroYawDegrees, 0f);
-                }
-                ShowToast(Session.ParallelCombat.LastBattleWon
-                    ? $"Retornou da Arena Paralela com vitória ({snap.EnemyDisplayName})!"
-                    : "Retornou ao ponto de exploração após recuar da Arena Paralela.");
-            }
-
-            if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso &&
-                Session.ParallelCombat.ConsumePendingPostBossDilemma())
-            {
-                OnCenarioCColossoDefeated();
-            }
-        }
-
-        private void EnterParallelCombatArena(
-            string socketId,
-            string speciesId,
-            string displayName,
-            int enemyLevel,
-            int enemyCount,
-            MonsterCombatRank rank,
-            bool isFinalBoss)
-        {
-            if (Session == null) Session = new GameSession();
-            string currentScene = SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave ? SceneNameA
-                : (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares ? SceneNameB : SceneNameC);
-
-            if (!ParallelCombatDimensionSystem.TryResolveArenaKindForExplorationScene(currentScene, isFinalBoss, out var arenaKind))
-            {
-                ShowToast("O Mapa das Torres (Cenário B) não possui combates!");
-                return;
-            }
-
-            Vector3 heroPos = _heroActor != null ? _heroActor.position : CameraFocusPoint;
-            float heroYaw = _heroActor != null ? _heroActor.eulerAngles.y : 0f;
-
-            var desc = Session.ParallelCombat.BeginParallelEncounter(new ParallelArenaReturnSnapshot
-            {
-                ReturnSceneName = currentScene,
-                ReturnHeroX = heroPos.x,
-                ReturnHeroY = heroPos.y,
-                ReturnHeroZ = heroPos.z,
-                ReturnHeroYawDegrees = heroYaw,
-                EncounterSocketId = socketId,
-                EnemySpeciesId = speciesId,
-                EnemyDisplayName = displayName,
-                EnemyLevel = enemyLevel,
-                EnemyCount = enemyCount,
-                EnemyRank = rank,
-                ArenaKind = arenaKind,
-                IsFinalPhase1Boss = isFinalBoss
-            });
-
-            SharedPhase1Session = Session;
-            SceneManager.LoadScene(desc.SceneName);
         }
 
         private Vector3 ResolveDefaultSpawnPoint()

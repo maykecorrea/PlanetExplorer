@@ -134,56 +134,7 @@ namespace PlanetDiscover.EditorTools
                     DisposeAllHeroAnimators();
                 }
 
-                // 3. Shot 04: Arena A — Female v2 + 3 Scouts VIVOS (ZERO T-Pose!)
-                EditorSceneManager.OpenScene("Assets/Scenes/Scene_Arena_KharDun_CenarioA.unity", OpenSceneMode.Single);
-                var arenaA = UnityEngine.Object.FindFirstObjectByType<ParallelCombatArenaController>();
-                if (arenaA != null)
-                {
-                    var s = new GameSession(2026);
-                    s.Journey.HeroCreated = true;
-                    s.Journey.HeroIsFemale = true;
-                    GameSettingsManager.SetHeroGender(HeroProtagonistGender.Female);
-                    arenaA.InitializeArenaRuntime(s, createHud: false);
-                    arenaA.SimulateArenaMovementStep(Vector2.zero, 0.25f, false);
-                    Physics.SyncTransforms();
-
-                    var cam = arenaA.ArenaCamera ?? Camera.main;
-                    if (cam != null && arenaA.LeaderTransform != null)
-                    {
-                        Vector3 lp = arenaA.LeaderTransform.position;
-                        cam.transform.position = lp + new Vector3(-5.8f, 4.6f, -6.5f);
-                        cam.transform.LookAt(lp + new Vector3(0f, 1.1f, 5.2f), Vector3.up);
-                        CaptureCameraPng(cam, Path.Combine(OutputDir, "04_arenaA_scouts_alive_no_tpose.png"));
-                    }
-                    Check("ArenaA_ScoutsAlive", arenaA.AliveEnemyCount == 3, $"enemies={arenaA.AliveEnemyCount}");
-                    DisposeAllHeroAnimators();
-                }
-
-                // 4. Shot 05: Arena C — Male v2 + Valerius Korr + 2 Stone Generals VIVOS (ZERO T-Pose!)
-                EditorSceneManager.OpenScene("Assets/Scenes/Scene_Arena_KharDun_CenarioC.unity", OpenSceneMode.Single);
-                var arenaC = UnityEngine.Object.FindFirstObjectByType<ParallelCombatArenaController>();
-                if (arenaC != null)
-                {
-                    var s = new GameSession(2026);
-                    s.Journey.HeroCreated = true;
-                    s.Journey.HeroIsFemale = false;
-                    GameSettingsManager.SetHeroGender(HeroProtagonistGender.Male);
-                    arenaC.InitializeArenaRuntime(s, createHud: false);
-                    arenaC.SimulateArenaMovementStep(Vector2.zero, 0.25f, false);
-                    Physics.SyncTransforms();
-
-                    var cam = arenaC.ArenaCamera ?? Camera.main;
-                    if (cam != null && arenaC.LeaderTransform != null)
-                    {
-                        Vector3 lp = arenaC.LeaderTransform.position;
-                        cam.transform.position = lp + new Vector3(-6.2f, 5.0f, -7.2f);
-                        cam.transform.LookAt(lp + new Vector3(0.5f, 1.3f, 5.8f), Vector3.up);
-                        CaptureCameraPng(cam, Path.Combine(OutputDir, "05_arenaC_korr_generals_no_tpose.png"));
-                    }
-                    Check("ArenaC_PartyAndGeneralsAlive", arenaC.PartyActorCount >= 2 && arenaC.AliveEnemyCount >= 2,
-                        $"party={arenaC.PartyActorCount}, enemies={arenaC.AliveEnemyCount}");
-                    DisposeAllHeroAnimators();
-                }
+                // (Shots 04/05 das Arenas Paralelas removidos em 27/11/2026: combate agora é em tempo real no mapa.)
 
                 // 5. Shot 06: MotherShip Deck 2 — O Anão Mercador vivo + Male v2 andando limpo (ZERO T-Pose!)
                 EditorSceneManager.OpenScene("Assets/Scenes/Scene_MotherShip_Base.unity", OpenSceneMode.Single);

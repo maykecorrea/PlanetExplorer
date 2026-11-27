@@ -113,7 +113,6 @@ namespace PlanetDiscover.Backend
         public bool CanAccessPlanetaryBase(bool devModeOverride = false) => IsPlanetaryBaseUnlocked || devModeOverride;
         public KharDunCenarioCBossDilemmaState CenarioCBossDilemma { get; private set; } = new KharDunCenarioCBossDilemmaState();
         public Chapter01TrilogyProgressState Chapter01Trilogy { get; private set; } = new Chapter01TrilogyProgressState();
-        public ParallelCombatDimensionState ParallelCombat { get; private set; } = new ParallelCombatDimensionState();
         public event Action<KharDunCenarioCBossDilemmaState> OnCenarioCSlowMoDilemmaStarted;
         public event Action<List<DialogueTurn>> OnDwarfShipGratitudeDialogueTriggered;
         public event Action<CenarioCDilemmaChoice, string> OnCenarioCDilemmaResolved;

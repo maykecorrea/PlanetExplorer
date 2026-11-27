@@ -132,10 +132,7 @@ namespace PlanetDiscover.EditorTools
             {
                 KharDunCenarioABuilder.ScenePath,
                 KharDunCenarioBBuilder.ScenePath,
-                KharDunCenarioCBuilder.ScenePath,
-                "Assets/Scenes/Scene_Arena_KharDun_CenarioA.unity",
-                "Assets/Scenes/Scene_Arena_KharDun_CenarioC.unity",
-                "Assets/Scenes/Scene_Arena_KharDun_Boss.unity"
+                KharDunCenarioCBuilder.ScenePath
             };
 
             var list = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);

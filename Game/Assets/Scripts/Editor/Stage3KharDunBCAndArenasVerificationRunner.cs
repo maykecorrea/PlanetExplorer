@@ -18,7 +18,7 @@ namespace PlanetDiscover.EditorTools
     /// <summary>
     /// Runner único GPU (Stage 3B) — executa em UMA única sessão Unity 6 com GPU real:
     /// a) Reconstrói Scene_KharDun_CenarioB.unity & Scene_KharDun_CenarioC.unity (KharDunFullSceneDresser.DressCenarioBAndCInternal)
-    /// b) Constrói TODAS as 3 Arenas Paralelas (KharDunParallelArenaSceneBuilder.BuildAllThreeParallelArenasInternal)
+    /// b) (Arenas Paralelas removidas em 27/11/2026 — combate agora é em tempo real no próprio mapa)
     /// c) Garante e valida TODAS as 8 cenas jogáveis oficiais em disco e habilitadas em EditorBuildSettings.scenes
     /// d) Executa validações runtime (movimento 1.5s, aterramento, avatar Humanoid, aterramento do Boss, auditoria de materiais)
     ///    e captura 8 prints GPU reais 1920x1080 (4xMSAA sRGB) via Camera.Render() explícito
@@ -80,7 +80,7 @@ namespace PlanetDiscover.EditorTools
             }
         }
 
-        [MenuItem("Planet Discover/QA/Run Stage 3B Verification (Khar-Dûn B+C, 3 Parallel Arenas & v2 Weapon Grip GPU)")]
+        [MenuItem("Planet Discover/QA/Run Stage 3B Verification (Khar-Dûn B+C GPU)")]
         public static void RunStage3VerificationMenu()
         {
             RunStage3VerificationInternal(exitAfterRun: false);
@@ -112,15 +112,6 @@ namespace PlanetDiscover.EditorTools
                 EditorUtility.UnloadUnusedAssetsImmediate();
 
                 // -----------------------------------------------------------------
-                // B) Build ALL 3 Parallel Combat Arenas (A, C, Boss)
-                // -----------------------------------------------------------------
-                report.Section("B) BUILD ALL 3 PARALLEL COMBAT ARENAS (A, C, BOSS)");
-                KharDunParallelArenaSceneBuilder.BuildAllThreeParallelArenasInternal();
-                report.Info("KharDunParallelArenaSceneBuilder.BuildAllThreeParallelArenasInternal() completed.");
-                GC.Collect();
-                EditorUtility.UnloadUnusedAssetsImmediate();
-
-                // -----------------------------------------------------------------
                 // C) Verify ALL 8 Official Playable Scenes exist on disk & enabled in BuildSettings
                 // -----------------------------------------------------------------
                 report.Section("C) VERIFY ALL 8 OFFICIAL PLAYABLE SCENES ON DISK & EDITORBUILDSETTINGS");
@@ -138,27 +129,6 @@ namespace PlanetDiscover.EditorTools
                 // -----------------------------------------------------------------
                 report.Section("D2) SCENE_KHARDUN_CENARIOC — CIDADE DO KOOR, MAGMA RIFT & BOSS LAIR");
                 VerifyKharDunCenarioC(report);
-                DisposeAllScenePlayableGraphs();
-
-                // -----------------------------------------------------------------
-                // D3) Scene_Arena_KharDun_CenarioA: Female v2 Hero, 1.5s Move + v2 Male/Female Weapon Grip Closeups
-                // -----------------------------------------------------------------
-                report.Section("D3) SCENE_ARENA_KHARDUN_CENARIOA — FEMALE V2 COMBAT + V2 WEAPON GRIP CLOSEUPS");
-                VerifyArenaCenarioAAndWeaponGrips(report);
-                DisposeAllScenePlayableGraphs();
-
-                // -----------------------------------------------------------------
-                // D4) Scene_Arena_KharDun_CenarioC: Male v2 Hero + Valerius Korr vs Generals
-                // -----------------------------------------------------------------
-                report.Section("D4) SCENE_ARENA_KHARDUN_CENARIOC — MALE V2 + VALERIUS KORR COMBAT");
-                VerifyArenaCenarioC(report);
-                DisposeAllScenePlayableGraphs();
-
-                // -----------------------------------------------------------------
-                // D5) Scene_Arena_KharDun_Boss: Hero + Party vs Grounded Cosmic Crab Boss (60x60m)
-                // -----------------------------------------------------------------
-                report.Section("D5) SCENE_ARENA_KHARDUN_BOSS — COSMIC CRAB BOSS 60x60M ARENA");
-                VerifyArenaBoss(report);
                 DisposeAllScenePlayableGraphs();
             }
             catch (Exception ex)
@@ -216,15 +186,15 @@ namespace PlanetDiscover.EditorTools
             }
 
             report.Info($"OfficialPlayableScenePaths count={official.Length}, EnsureAllPlayableScenesInBuildSettings returned={registered.Length}, EditorBuildSettings.scenes={buildScenes.Length}");
-            report.Assert(official.Length == 8 && missingDisk.Count == 0,
+            report.Assert(official.Length == 5 && missingDisk.Count == 0,
                 "All8Scenes_ExistOnDisk",
                 missingDisk.Count == 0
-                    ? $"8/8 official playable scenes verified on disk: {string.Join(", ", official)}"
+                    ? $"{official.Length}/{official.Length} official playable scenes verified on disk: {string.Join(", ", official)}"
                     : $"Missing on disk: {string.Join(", ", missingDisk)}");
             report.Assert(missingOrDisabledBuild.Count == 0,
                 "All8Scenes_EnabledInEditorBuildSettings",
                 missingOrDisabledBuild.Count == 0
-                    ? "8/8 official playable scenes enabled in EditorBuildSettings.scenes."
+                    ? "All official playable scenes enabled in EditorBuildSettings.scenes."
                     : $"Missing/Disabled in BuildSettings: {string.Join(", ", missingOrDisabledBuild)}");
         }
 
@@ -440,228 +410,6 @@ namespace PlanetDiscover.EditorTools
             report.Assert(File.Exists(shotBossLair), "Capture_03b_KharDunC_BossLair", shotBossLair);
         }
 
-        // =========================================================================
-        // D3) SCENE_ARENA_KHARDUN_CENARIOA + V2 WEAPON GRIP CLOSEUPS (MALE & FEMALE)
-        // =========================================================================
-        private static void VerifyArenaCenarioAAndWeaponGrips(VerificationReport report)
-        {
-            var scene = EditorSceneManager.OpenScene("Assets/Scenes/Scene_Arena_KharDun_CenarioA.unity", OpenSceneMode.Single);
-            report.Assert(scene.IsValid(), "OpenScene_ArenaCenarioA", $"Opened '{scene.path}'");
-
-            var ctrl = UnityEngine.Object.FindFirstObjectByType<ParallelCombatArenaController>();
-            report.Assert(ctrl != null, "ArenaA_FindController", ctrl != null ? ctrl.gameObject.name : "NULL");
-            if (ctrl == null) return;
-
-            Camera cam = ctrl.ArenaCamera != null ? ctrl.ArenaCamera : Camera.main;
-            ConfigureHighQualityCamera(cam);
-
-            // ---- 1) Quick crisp Male v2 weapon grip closeup in Arena A neutral lighting ----
-            GameSettingsManager.SetActiveCharacterProfileOverride(string.Empty);
-            GameSettingsManager.SetHeroGender(HeroProtagonistGender.Male);
-            var maleSession = CreateVerificationSession(isFemale: false, heroName: "Kael");
-            // Keep solo leader for unobstructed closeup
-            if (maleSession.PlayerSquad.Count > 1) maleSession.PlayerSquad.RemoveRange(1, maleSession.PlayerSquad.Count - 1);
-            ctrl.InitializeArenaRuntime(maleSession, createHud: false);
-            Physics.SyncTransforms();
-            EvaluateAllSceneHeroGraphs(0.05f);
-            EvaluateAllSceneHeroGraphs(0.15f);
-            Physics.SyncTransforms();
-
-            Transform maleLeader = ctrl.LeaderTransform;
-            report.Assert(maleLeader != null && ctrl.LeaderWeaponController != null && ctrl.LeaderWeaponController.RightHandWeapon != null,
-                "WeaponGrip_Male_SwordEquipped",
-                ctrl.LeaderWeaponController != null && ctrl.LeaderWeaponController.RightHandWeapon != null
-                    ? $"weapon='{ctrl.LeaderWeaponController.ActiveRightModelPath}', obj='{ctrl.LeaderWeaponController.RightHandWeapon.name}'"
-                    : "Male RightHandWeapon NULL");
-
-            if (maleLeader != null)
-            {
-                // Pose in natural relaxed sword-ready Idle so grip angle (pointing forward/down-forward along fist) is crystal clear!
-                ctrl.LeaderAnimator?.SetCombatStance(false, playTransitionAnim: false);
-                EvaluateAllSceneHeroGraphs(0.15f);
-                // Face sun-key so hand, hilt, blade & armor detail are crystal clear
-                maleLeader.rotation = Quaternion.Euler(0f, 150f, 0f);
-                Physics.SyncTransforms();
-                string shotMaleGrip = Path.Combine(OutputDir, "01a_weapon_grip_male.png");
-                CaptureWeaponGripCloseup1080p(cam, maleLeader, ctrl.LeaderGroundY, isFemaleWithShield: false, shotMaleGrip);
-                report.Assert(File.Exists(shotMaleGrip), "Capture_01a_WeaponGripMale", shotMaleGrip);
-            }
-
-            // ---- 2) Re-initialize Arena A with Female v2 Hero (official Arena A test!) ----
-            GameSettingsManager.SetHeroGender(HeroProtagonistGender.Female);
-            var femaleSession = CreateVerificationSession(isFemale: true, heroName: "Aelira");
-            if (femaleSession.PlayerSquad.Count > 1) femaleSession.PlayerSquad.RemoveRange(1, femaleSession.PlayerSquad.Count - 1);
-            ctrl.InitializeArenaRuntime(femaleSession, createHud: false);
-            Physics.SyncTransforms();
-            EvaluateAllSceneHeroGraphs(0.05f);
-            EvaluateAllSceneHeroGraphs(0.15f);
-            Physics.SyncTransforms();
-
-            AuditSceneMaterials(report, "Arena_KharDun_CenarioA");
-
-            Transform femaleLeader = ctrl.LeaderTransform;
-            Animator femaleAnim = ctrl.LeaderAnimator != null ? ctrl.LeaderAnimator.UnityAnimator : null;
-            bool femaleHumanOk = femaleAnim != null && femaleAnim.avatar != null && femaleAnim.avatar.isHuman && femaleAnim.avatar.isValid;
-            Vector3 initialPos = femaleLeader != null ? femaleLeader.position : Vector3.zero;
-            float initialDelta = ctrl.LeaderGroundDelta;
-
-            report.Assert(femaleLeader != null && femaleLeader.name.IndexOf("Female", StringComparison.OrdinalIgnoreCase) >= 0,
-                "ArenaA_FemaleV2Spawned",
-                femaleLeader != null ? $"name='{femaleLeader.name}', pos={initialPos:F3}" : "NULL");
-            report.Assert(femaleHumanOk, "ArenaA_FemaleHumanoidAvatar",
-                femaleAnim != null && femaleAnim.avatar != null
-                    ? $"avatar='{femaleAnim.avatar.name}', isHuman={femaleAnim.avatar.isHuman}, isValid={femaleAnim.avatar.isValid}"
-                    : "Animator/Avatar NULL");
-            report.Assert(ctrl.LeaderWeaponController != null &&
-                          ctrl.LeaderWeaponController.RightHandWeapon != null &&
-                          ctrl.LeaderWeaponController.LeftHandWeaponOrShield != null,
-                "WeaponGrip_Female_SwordAndShieldEquipped",
-                ctrl.LeaderWeaponController != null
-                    ? $"right='{ctrl.LeaderWeaponController.ActiveRightModelPath}', left='{ctrl.LeaderWeaponController.ActiveLeftModelPath}'"
-                    : "WeaponController NULL");
-            report.Assert(Mathf.Abs(initialDelta) < 0.05f, "ArenaA_LeaderInitialGrounding",
-                $"groundY={ctrl.LeaderGroundY:F4}, footDelta={initialDelta:F4}m (< 0.05m)");
-
-            // Capture Female v2 weapon & shield grip closeup (natural Idle pose so sword grip + forearm shield are crystal clear, then restore combat stance!)
-            if (femaleLeader != null)
-            {
-                Quaternion savedRot = femaleLeader.rotation;
-                ctrl.LeaderAnimator?.SetCombatStance(false, playTransitionAnim: false);
-                EvaluateAllSceneHeroGraphs(0.15f);
-                femaleLeader.rotation = Quaternion.Euler(0f, 150f, 0f);
-                Physics.SyncTransforms();
-                string shotFemaleGrip = Path.Combine(OutputDir, "01b_weapon_grip_female.png");
-                CaptureWeaponGripCloseup1080p(cam, femaleLeader, ctrl.LeaderGroundY, isFemaleWithShield: true, shotFemaleGrip);
-                report.Assert(File.Exists(shotFemaleGrip), "Capture_01b_WeaponGripFemale", shotFemaleGrip);
-                ctrl.LeaderAnimator?.SetCombatStance(true, playTransitionAnim: false);
-                EvaluateAllSceneHeroGraphs(0.10f);
-                femaleLeader.rotation = savedRot;
-                Physics.SyncTransforms();
-            }
-
-            // 1.5s movement in Arena A (30 steps * 0.05s)
-            const int steps = 30;
-            const float dt = 0.05f;
-            float maxDelta = Mathf.Abs(initialDelta);
-            int movedSteps = 0;
-            for (int i = 0; i < steps; i++)
-            {
-                if (ctrl.SimulateArenaMovementStep(new Vector2(0.45f, 0.85f), dt))
-                    movedSteps++;
-                Physics.SyncTransforms();
-                maxDelta = Mathf.Max(maxDelta, Mathf.Abs(ctrl.LeaderGroundDelta));
-            }
-
-            Vector3 finalPos = femaleLeader != null ? femaleLeader.position : Vector3.zero;
-            float disp = Vector2.Distance(new Vector2(initialPos.x, initialPos.z), new Vector2(finalPos.x, finalPos.z));
-            float finalDelta = ctrl.LeaderGroundDelta;
-
-            report.Assert(disp > 3.0f, "ArenaA_Movement1p5s",
-                $"initial={initialPos:F3}, final={finalPos:F3}, displacement={disp:F3}m (>3.0m), movedSteps={movedSteps}/{steps}");
-            report.Assert(Mathf.Abs(finalDelta) < 0.05f, "ArenaA_LeaderFinalGrounding",
-                $"groundY={ctrl.LeaderGroundY:F4}, finalFootDelta={finalDelta:F4}m, maxMoveDelta={maxDelta:F4}m (< 0.05m)");
-
-            // Capture 1920x1080 combat arena shot framing Female v2 hero + enemies on sculpted PBR arena!
-            Vector3 arenaAFocus = new Vector3(finalPos.x * 0.55f, ctrl.LeaderGroundY, Mathf.Lerp(finalPos.z, 7.5f, 0.42f));
-            string shotArenaA = Path.Combine(OutputDir, "04_arena_khardunA_combat.png");
-            CaptureTacticalView1080p(cam, arenaAFocus, dist: 23.0f, pitchDeg: 35f, yawDeg: -26f, fovDeg: 40f, shotArenaA);
-            report.Assert(File.Exists(shotArenaA), "Capture_04_ArenaKharDunA", shotArenaA);
-        }
-
-        // =========================================================================
-        // D4) SCENE_ARENA_KHARDUN_CENARIOC (MALE V2 + VALERIUS KORR)
-        // =========================================================================
-        private static void VerifyArenaCenarioC(VerificationReport report)
-        {
-            var scene = EditorSceneManager.OpenScene("Assets/Scenes/Scene_Arena_KharDun_CenarioC.unity", OpenSceneMode.Single);
-            report.Assert(scene.IsValid(), "OpenScene_ArenaCenarioC", $"Opened '{scene.path}'");
-
-            var ctrl = UnityEngine.Object.FindFirstObjectByType<ParallelCombatArenaController>();
-            report.Assert(ctrl != null, "ArenaC_FindController", ctrl != null ? ctrl.gameObject.name : "NULL");
-            if (ctrl == null) return;
-
-            GameSettingsManager.SetActiveCharacterProfileOverride(string.Empty);
-            GameSettingsManager.SetHeroGender(HeroProtagonistGender.Male);
-
-            var session = CreateVerificationSession(isFemale: false, heroName: "Kael");
-            // Ensure 2-person squad (Male Hero + Valerius Korr)
-            if (session.PlayerSquad.Count > 2) session.PlayerSquad.RemoveRange(2, session.PlayerSquad.Count - 2);
-
-            ctrl.InitializeArenaRuntime(session, createHud: false);
-            Physics.SyncTransforms();
-            EvaluateAllSceneHeroGraphs(0.05f);
-            EvaluateAllSceneHeroGraphs(0.15f);
-            Physics.SyncTransforms();
-
-            AuditSceneMaterials(report, "Arena_KharDun_CenarioC");
-
-            float leaderDelta = ctrl.LeaderGroundDelta;
-            report.Assert(ctrl.PartyActorCount >= 2, "ArenaC_PartyCount",
-                $"PartyActorCount={ctrl.PartyActorCount} (Male v2 Hero + Valerius Korr), AliveEnemies={ctrl.AliveEnemyCount}");
-            report.Assert(Mathf.Abs(leaderDelta) < 0.05f, "ArenaC_LeaderGrounding",
-                $"groundY={ctrl.LeaderGroundY:F4}, footDelta={leaderDelta:F4}m (< 0.05m)");
-
-            Camera cam = ctrl.ArenaCamera != null ? ctrl.ArenaCamera : Camera.main;
-            ConfigureHighQualityCamera(cam);
-            Vector3 focusC = new Vector3(0f, ctrl.LeaderGroundY, 0.5f);
-            string shotArenaC = Path.Combine(OutputDir, "05_arena_khardunC_combat.png");
-            CaptureTacticalView1080p(cam, focusC, dist: 25.5f, pitchDeg: 34f, yawDeg: -24f, fovDeg: 40f, shotArenaC);
-            report.Assert(File.Exists(shotArenaC), "Capture_05_ArenaKharDunC", shotArenaC);
-        }
-
-        // =========================================================================
-        // D5) SCENE_ARENA_KHARDUN_BOSS (COSMIC CRAB BOSS 60x60M ARENA)
-        // =========================================================================
-        private static void VerifyArenaBoss(VerificationReport report)
-        {
-            var scene = EditorSceneManager.OpenScene("Assets/Scenes/Scene_Arena_KharDun_Boss.unity", OpenSceneMode.Single);
-            report.Assert(scene.IsValid(), "OpenScene_ArenaBoss", $"Opened '{scene.path}'");
-
-            var ctrl = UnityEngine.Object.FindFirstObjectByType<ParallelCombatArenaController>();
-            report.Assert(ctrl != null, "ArenaBoss_FindController", ctrl != null ? ctrl.gameObject.name : "NULL");
-            if (ctrl == null) return;
-
-            GameSettingsManager.SetActiveCharacterProfileOverride(string.Empty);
-            GameSettingsManager.SetHeroGender(HeroProtagonistGender.Male);
-
-            var session = CreateVerificationSession(isFemale: false, heroName: "Kael");
-            ctrl.InitializeArenaRuntime(session, createHud: false);
-            Physics.SyncTransforms();
-            EvaluateAllSceneHeroGraphs(0.05f);
-            EvaluateAllSceneHeroGraphs(0.15f);
-            Physics.SyncTransforms();
-
-            AuditSceneMaterials(report, "Arena_KharDun_Boss");
-
-            float leaderDelta = ctrl.LeaderGroundDelta;
-            float bossDelta = ctrl.BossGroundDelta;
-            bool bossFound = ctrl.BossTransform != null;
-
-            report.Assert(bossFound, "ArenaBoss_BossSpawned",
-                bossFound ? $"name='{ctrl.BossTransform.name}', pos={ctrl.BossTransform.position:F3}" : "BossTransform NULL");
-            report.Assert(Mathf.Abs(leaderDelta) < 0.05f, "ArenaBoss_LeaderGrounding",
-                $"leaderGroundY={ctrl.LeaderGroundY:F4}, leaderFootDelta={leaderDelta:F4}m (< 0.05m)");
-            report.Assert(bossFound && Mathf.Abs(bossDelta) < 0.10f, "ArenaBoss_BossGrounding",
-                $"bossGroundY={ctrl.BossGroundY:F4}, bossFootDelta={bossDelta:F4}m (< 0.10m)");
-
-            Camera cam = ctrl.ArenaCamera != null ? ctrl.ArenaCamera : Camera.main;
-            ConfigureHighQualityCamera(cam);
-
-            // Dramatic hero-shoulder-to-boss framing showing Hero + Valerius Korr facing the towering Cosmic Crab Boss!
-            Vector3 leaderPos = ctrl.LeaderTransform != null ? ctrl.LeaderTransform.position : new Vector3(0f, 0f, -14.5f);
-            Vector3 bossPos = ctrl.BossTransform != null ? ctrl.BossTransform.position : new Vector3(0f, 0f, 10.5f);
-            Vector3 focusBoss = Vector3.Lerp(leaderPos, bossPos, 0.56f);
-            focusBoss.y = ctrl.BossGroundY + 1.4f;
-
-            Vector3 camPos = new Vector3(leaderPos.x - 12.5f, ctrl.LeaderGroundY + 9.2f, leaderPos.z - 12.8f);
-            string shotBoss = Path.Combine(OutputDir, "06_arena_khardun_boss_crab.png");
-            CaptureExplicitCameraView1080p(cam, camPos, focusBoss, fovDeg: 40f, shotBoss);
-            report.Assert(File.Exists(shotBoss), "Capture_06_ArenaBossCrab", shotBoss);
-        }
-
-        // =========================================================================
-        // SHARED HELPERS
-        // =========================================================================
         private static GameSession CreateVerificationSession(bool isFemale, string heroName)
         {
             var session = new GameSession();

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.Story;
 
@@ -107,6 +108,67 @@ namespace PlanetDiscover.Tests.EditMode
             for (int i = 0; i < 60; i++)
                 brain.Tick(0.1f, targetX: 30f, targetZ: 10f, targetY: 0.9f, targetDef: 10, targetLevel: 5, out _);
             Assert.LessOrEqual(brain.PosX, 12.0001f, "O Boss nunca sai da área andável do mapa.");
+        }
+
+        [Test]
+        public void CosmicCrabBoss_AllMoves_PincerStun_HitReact_Death_AndTwoSecondLightOrbSpecial_OnMap()
+        {
+            // 1) Todos os 10 clipes mapeados sem nomes vazios
+            foreach (CrabBossMoveKind move in Enum.GetValues(typeof(CrabBossMoveKind)))
+            {
+                string clip = CrabBossCombatBrain.GetAnimationClipName(move);
+                Assert.IsFalse(string.IsNullOrEmpty(clip), $"Movimento {move} sem clipe mapeado!");
+            }
+
+            var brain = new CrabBossCombatBrain(bossLevel: 6, startX: 0f, startZ: 10.5f);
+            Assert.Greater(brain.MaxHp, 200);
+
+            // 2) Ataque 2 aplica STUN garantido!
+            var atk1 = brain.ResolveMeleeMoveImpact(CrabBossMoveKind.Attack1_ClawSmash, 3.0f, 0f, 0f, targetDef: 14, targetLevel: 5);
+            var atk2Stun = brain.ResolveMeleeMoveImpact(CrabBossMoveKind.Attack2_PincerStun, 3.0f, 0f, 0f, targetDef: 14, targetLevel: 5);
+            Assert.Greater(atk1.DamageDealt, 0);
+            Assert.AreEqual(StatusEffectType.None, atk1.AppliedStatus);
+            Assert.AreEqual(StatusEffectType.Stun, atk2Stun.AppliedStatus, "1 dos 3 ataques do Boss DEVE aplicar STUN!");
+            Assert.GreaterOrEqual(atk2Stun.StunDurationSeconds, 2.0f);
+
+            // 3) Especial BOLÃO DE LUZ (Swim Run): lança esfera, Boss some pra trás, espera 2.0s exatos, volta causando DANO MASSIVO!
+            brain.TriggerSpecialLightOrb(targetX: 2.0f, targetZ: -6.0f);
+            Assert.AreEqual(CrabBossMoveKind.Special_SwimRun_LightOrb, brain.CurrentMove);
+            Assert.IsTrue(brain.IsVanishedInSpecial, "Boss deve sumir lá pra trás durante o Especial!");
+            Assert.IsTrue(brain.ActiveLightOrb.IsActive);
+            Assert.AreEqual(2.0f, brain.ActiveLightOrb.RemainingDelaySeconds, 0.001f);
+            Assert.AreEqual(0, brain.TakeDamage(50), "Enquanto desaparecido no Especial, o Boss não pode receber dano!");
+
+            // Com 1.9s ainda NÃO detonou — jogador tem tempo para correr!
+            brain.Tick(1.9f, targetX: 2.0f, targetZ: -6.0f, targetY: 0f, targetDef: 14, targetLevel: 5, out var beforeTwoSec);
+            Assert.IsNull(beforeTwoSec, "Antes dos 2,0s o Bolão de Luz ainda NÃO deve causar dano!");
+            Assert.IsTrue(brain.ActiveLightOrb.IsActive);
+
+            // Cenário A: Jogador FICA na área do balão aos 2.0s -> leva DANO MASSIVO!
+            brain.Tick(0.15f, targetX: 2.0f, targetZ: -6.0f, targetY: 0f, targetDef: 14, targetLevel: 5, out var massiveHit);
+            Assert.IsNotNull(massiveHit);
+            Assert.IsTrue(massiveHit.IsMassiveSpecialHit);
+            Assert.IsFalse(massiveHit.WasDodgedOutOfArea);
+            Assert.IsFalse(brain.IsVanishedInSpecial, "Boss deve retornar à arena ao detonar!");
+            Assert.GreaterOrEqual(massiveHit.DamageDealt, atk1.DamageDealt * 2,
+                $"Especial do Bolão de Luz deve bater MUITO (foi {massiveHit.DamageDealt} vs atk1={atk1.DamageDealt})!");
+
+            // Cenário B: Jogador CORRE para fora do raio (7.5m) antes dos 2.0s -> DANO ZERO (esquiva perfeita)!
+            var brain2 = new CrabBossCombatBrain(bossLevel: 6, startX: 0f, startZ: 10.5f);
+            brain2.TriggerSpecialLightOrb(targetX: 0f, targetZ: 0f);
+            brain2.Tick(1.5f, targetX: 12.0f, targetZ: 0f, targetY: 0f, targetDef: 14, targetLevel: 5, out _);
+            brain2.Tick(0.6f, targetX: 14.0f, targetZ: 0f, targetY: 0f, targetDef: 14, targetLevel: 5, out var dodged);
+            Assert.IsNotNull(dodged);
+            Assert.IsTrue(dodged.WasDodgedOutOfArea, "Correr para fora do raio de 7.5m antes de 2s deve evitar 100% do dano!");
+            Assert.AreEqual(0, dodged.DamageDealt);
+
+            // 4) HitReact ao tomar golpe forte & Death ao zerar HP!
+            var brain3 = new CrabBossCombatBrain(bossLevel: 6);
+            brain3.TakeDamage(brain3.MaxHp / 10);
+            Assert.AreEqual(CrabBossMoveKind.HitReact, brain3.CurrentMove, "Golpe forte deve disparar animação HitReact!");
+            brain3.TakeDamage(brain3.MaxHp * 2);
+            Assert.IsTrue(brain3.IsDead);
+            Assert.AreEqual(CrabBossMoveKind.Death, brain3.CurrentMove, "Ao zerar HP, Boss deve entrar em Death!");
         }
     }
 }
