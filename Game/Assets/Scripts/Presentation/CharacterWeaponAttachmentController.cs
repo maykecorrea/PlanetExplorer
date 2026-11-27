@@ -1,0 +1,693 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Combat.FFXI;
+using PlanetDiscover.Core.Items;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Controlador Oficial de Acoplamento de Armas 3D & Escudos nas Mãos dos Personagens Mixamo (23 Modelos 3D):
+    /// - Localiza os ossos reais mixamorig:RightHand / mixamorig:LeftHand (ou fallbacks).
+    /// - Compensa automaticamente o lossyScale (0.01 vs 1.0) da Armature Mixamo para que TODA arma
+    ///   tenha seu tamanho exato em metros na mão de qualquer um dos 31 personagens (Heróis, Lendários e Classes).
+    /// - Acompanha 100% as animações de Idle, Corrida, Ataque/Golpe e Skill por ser filho direto do osso da mão!
+    /// - Suporta Arma Principal (Mão Direita), Arma Dupla/Leques/Luvas (Ambas as Mãos) e Escudo (Mão Esquerda).
+    /// </summary>
+    public sealed class CharacterWeaponAttachmentController : MonoBehaviour
+    {
+        private GameObject _rightHandWeapon;
+        private GameObject _leftHandWeaponOrShield;
+        private WeaponSwingTrailController _rightTrail;
+        private WeaponSwingTrailController _leftTrail;
+        private WeaponSwingTrailController _fallbackHandTrail;
+        private WeaponBladeAuraController _rightBladeAura;
+        private WeaponBladeAuraController _leftBladeAura;
+        private string _activeRightModelPath;
+        private string _activeLeftModelPath;
+        private bool _activeLeftIsShield;
+        private string _activeProfileId;
+
+        public GameObject RightHandWeapon => _rightHandWeapon;
+        public GameObject LeftHandWeaponOrShield => _leftHandWeaponOrShield;
+        public WeaponSwingTrailController RightHandTrail => _rightTrail;
+        public WeaponSwingTrailController LeftHandTrail => _leftTrail;
+        public WeaponBladeAuraController RightBladeAura => _rightBladeAura;
+        public WeaponBladeAuraController LeftBladeAura => _leftBladeAura;
+        public string ActiveRightModelPath => _activeRightModelPath;
+        public string ActiveLeftModelPath => _activeLeftModelPath;
+
+        /// <summary>
+        /// Dispara o efeito realista de rastro/eco da lâmina na arma equipada (ou punho se desarmado)
+        /// e inflama a aura viva da espada durante golpes normais e habilidades de combate!
+        /// </summary>
+        public void TriggerWeaponSwingTrail(float durationSeconds = 0.36f, Color? tint = null, float intensity = 1.0f, float trailPersistence = 0.21f)
+        {
+            bool triggeredAny = false;
+            if (_rightTrail != null)
+            {
+                _rightTrail.BeginSwing(durationSeconds, tint, intensity, trailPersistence);
+                _rightBladeAura?.TriggerCombatAuraFlare(Mathf.Max(0.42f, durationSeconds * 1.15f), tint);
+                triggeredAny = true;
+            }
+            if (_leftTrail != null && !_activeLeftIsShield)
+            {
+                _leftTrail.BeginSwing(durationSeconds, tint, intensity * 0.92f, trailPersistence);
+                _leftBladeAura?.TriggerCombatAuraFlare(Mathf.Max(0.42f, durationSeconds * 1.15f), tint);
+                triggeredAny = true;
+            }
+            if (!triggeredAny)
+            {
+                EnsureFallbackHandTrail();
+                _fallbackHandTrail?.BeginSwing(durationSeconds, tint, intensity * 0.85f, trailPersistence);
+            }
+        }
+
+        private void EnsureFallbackHandTrail()
+        {
+            if (_fallbackHandTrail != null) return;
+            Transform hand = FindHandBone(isLeftHand: false) ?? transform;
+            _fallbackHandTrail = hand.gameObject.GetComponent<WeaponSwingTrailController>()
+                ?? hand.gameObject.AddComponent<WeaponSwingTrailController>();
+            _fallbackHandTrail.ConfigureForLimb(hand, 0.42f);
+        }
+
+        /// <summary>
+        /// Lista oficial de todos os 23 modelos 3D calibrados em Resources/Models/Weapons/.
+        /// </summary>
+        public static readonly string[] All23CalibratedWeaponResourcePaths =
+        {
+            // 9 Armas Únicas dos Heróis Lendários (Tier 6)
+            "Models/Weapons/wpn_leg_paladina_solar",
+            "Models/Weapons/wpn_leg_grao_arquiteto",
+            "Models/Weapons/wpn_leg_engenheiro",
+            "Models/Weapons/wpn_leg_inquisidor",
+            "Models/Weapons/wpn_leg_hibrida",
+            "Models/Weapons/wpn_leg_quebradora",
+            "Models/Weapons/wpn_leg_mercenario",
+            "Models/Weapons/wpn_leg_gemeos",
+            "Models/Weapons/wpn_leg_corsario",
+            // 6 Armas & Escudo Ultra Lendários (Tier 5)
+            "Models/Weapons/wpn_ultra_foice_ampulheta",
+            "Models/Weapons/wpn_ultra_foice_abissal",
+            "Models/Weapons/wpn_ultra_espada_lira",
+            "Models/Weapons/wpn_ultra_meialua_runica",
+            "Models/Weapons/wpn_ultra_leques_eclipse",
+            "Models/Weapons/eq_ultra_escudo_nacar",
+            // 7 Armas, Luva & Escudo Lendários (Tier 4)
+            "Models/Weapons/eq_t4_escudo_lendario",
+            "Models/Weapons/wpn_t4_luva_lendaria",
+            "Models/Weapons/wpn_t4_espada_2m",
+            "Models/Weapons/wpn_t4_espada_1m",
+            "Models/Weapons/wpn_t4_lanca_lendaria",
+            "Models/Weapons/wpn_t4_rifle_lendario",
+            "Models/Weapons/wpn_t4_cajado_lendario",
+            // 1 Espada Cósmica Nova do Cavaleiro do Vazio (Black/Void Knight · normalizada no eixo canônico)
+            "Models/Weapons/void_greatsword"
+        };
+
+        // Mapeamento oficial de TODAS as 23 Armas & Escudos 3D (Resources/Models/Weapons/*.fbx)
+        // para Heróis Lendários, Protagonistas e todas as 22 Classes Arcanas (ZERO arma sem uso!)
+        public static void ResolveDefaultLoadoutForProfile(
+            string profileOrClassId,
+            out string mainHandResourcePath,
+            out string offHandResourcePath,
+            out bool dualWieldMainOnLeft)
+        {
+            mainHandResourcePath = "Models/Weapons/wpn_leg_grao_arquiteto";
+            offHandResourcePath = null;
+            dualWieldMainOnLeft = false;
+
+            if (string.IsNullOrEmpty(profileOrClassId))
+                return;
+
+            string id = profileOrClassId.Trim().ToLowerInvariant();
+            switch (id)
+            {
+                // ===== PROTAGONISTAS =====
+                case "hero_prince_anu":
+                case "hero_male":
+                case "kael":
+                    mainHandResourcePath = "Models/Weapons/wpn_t4_espada_2m";
+                    return;
+                case "hero_princess_anu":
+                case "hero_female":
+                case "aelira":
+                    mainHandResourcePath = "Models/Weapons/void_greatsword";
+                    offHandResourcePath = "Models/Weapons/eq_ultra_escudo_nacar";
+                    return;
+
+                // ===== 9 HERÓIS LENDÁRIOS (SUAS 9 ARMAS ÚNICAS TIER 6) =====
+                case "paladina_solar":
+                case "angelica_solis":
+                case "party_angelica":
+                    mainHandResourcePath = "Models/Weapons/wpn_leg_paladina_solar";
+                    offHandResourcePath = "Models/Weapons/eq_ultra_escudo_nacar";
+                    return;
+                case "grao_arquiteto_lamina":
+                case "grao_arconte_lamina":
+                case "valerius_korr":
+                case "party_valerius":
+                    mainHandResourcePath = "Models/Weapons/wpn_leg_grao_arquiteto";
+                    return;
+                case "engenheiro_balistico":
+                case "dante_ferros":
+                case "party_dante":
+                    mainHandResourcePath = "Models/Weapons/wpn_leg_engenheiro";
+                    return;
+                case "inquisidor_psionico":
+                case "lucien_vey":
+                case "party_lucien":
+                    mainHandResourcePath = "Models/Weapons/wpn_leg_inquisidor";
+                    return;
+                case "hibrida_draconica":
+                case "nyra_astria":
+                case "party_nyra":
+                    mainHandResourcePath = "Models/Weapons/wpn_leg_hibrida";
+                    return;
+                case "quebradora_sistemas":
+                case "rhea_voss":
+                case "party_rhea":
+                    mainHandResourcePath = "Models/Weapons/wpn_leg_quebradora";
+                    return;
+                case "mercenario_dimensional":
+                case "kieran_ashvale":
+                case "party_kieran":
+                    mainHandResourcePath = "Models/Weapons/wpn_leg_mercenario";
+                    return;
+                case "gemeos_anomalia":
+                case "gemea_celeste":
+                case "gemeo_abissal":
+                case "selene_vaelor":
+                case "noxian_vaelor":
+                    mainHandResourcePath = "Models/Weapons/wpn_leg_gemeos";
+                    return;
+                case "corsario_estelar":
+                case "darian_locke":
+                case "party_darian":
+                    mainHandResourcePath = "Models/Weapons/wpn_leg_corsario";
+                    return;
+
+                // ===== 22 CLASSES ARCANAS (USANDO AS 6 ULTRA LENDÁRIAS + 7 LENDÁRIAS + VOID GREATSWORD) =====
+                case "sucateiro":
+                    mainHandResourcePath = "Models/Weapons/wpn_t4_espada_1m";
+                    return;
+                case "bio_alquimista":
+                    mainHandResourcePath = "Models/Weapons/wpn_leg_hibrida";
+                    return;
+                case "luminar":
+                    mainHandResourcePath = "Models/Weapons/wpn_t4_cajado_lendario";
+                    return;
+                case "terraformador":
+                    mainHandResourcePath = "Models/Weapons/wpn_ultra_foice_abissal";
+                    return;
+                case "vanguarda":
+                    mainHandResourcePath = "Models/Weapons/wpn_t4_espada_1m";
+                    offHandResourcePath = "Models/Weapons/eq_t4_escudo_lendario";
+                    return;
+                case "emissario":
+                    mainHandResourcePath = "Models/Weapons/wpn_t4_rifle_lendario";
+                    return;
+                case "sintetizador":
+                    mainHandResourcePath = "Models/Weapons/wpn_ultra_espada_lira";
+                    return;
+                case "lancador_orbital":
+                    mainHandResourcePath = "Models/Weapons/wpn_t4_lanca_lendaria";
+                    return;
+                case "cibermonge":
+                case "party_cibermonge":
+                    mainHandResourcePath = "Models/Weapons/wpn_t4_luva_lendaria";
+                    dualWieldMainOnLeft = true;
+                    return;
+                case "psionico":
+                    mainHandResourcePath = "Models/Weapons/wpn_t4_cajado_lendario";
+                    return;
+                case "cronomante_estelar":
+                case "oraculo_quantico":
+                    mainHandResourcePath = "Models/Weapons/wpn_ultra_foice_ampulheta";
+                    return;
+                case "ronin_cristal":
+                    mainHandResourcePath = "Models/Weapons/wpn_t4_espada_2m";
+                    return;
+                case "saqueador":
+                case "espectro_fase":
+                    mainHandResourcePath = "Models/Weapons/wpn_ultra_meialua_runica";
+                    return;
+                case "cavaleiro_vazio":
+                    mainHandResourcePath = "Models/Weapons/void_greatsword";
+                    return;
+                case "arcanista_plasma":
+                case "invocador_cosmico":
+                    mainHandResourcePath = "Models/Weapons/wpn_t4_cajado_lendario";
+                    return;
+                case "atirador_fotons":
+                    mainHandResourcePath = "Models/Weapons/wpn_t4_rifle_lendario";
+                    return;
+                case "tecela_neon":
+                    mainHandResourcePath = "Models/Weapons/wpn_ultra_leques_eclipse";
+                    dualWieldMainOnLeft = true;
+                    return;
+                case "holografico":
+                    mainHandResourcePath = "Models/Weapons/wpn_leg_gemeos";
+                    return;
+                case "nucleo_primordial":
+                    mainHandResourcePath = "Models/Weapons/wpn_t4_espada_2m";
+                    offHandResourcePath = "Models/Weapons/eq_ultra_escudo_nacar";
+                    return;
+            }
+        }
+
+        /// <summary>
+        /// Resolve a arma/escudo a partir de um CombatUnitState (se equipado) ou cai no perfil da classe/herói,
+        /// sincronizando automaticamente o brilho da lâmina ao nível de encantamento (+2 → +11)!
+        /// </summary>
+        public void ApplyLoadoutForUnit(CombatUnitState unit, string fallbackProfileId, WeaponEnchantProgressState weaponEnchants = null)
+        {
+            _activeProfileId = fallbackProfileId;
+            ResolveDefaultLoadoutForProfile(fallbackProfileId, out string mainPath, out string offPath, out bool dualWield);
+            int mainEnhanceLv = 0;
+
+            if (unit != null)
+            {
+                if (!string.IsNullOrEmpty(unit.EquippedWeaponId))
+                {
+                    if (weaponEnchants != null)
+                        mainEnhanceLv = weaponEnchants.GetEnhanceLevel(unit.EquippedWeaponId);
+
+                    var wDef = ItemCatalog.Get(unit.EquippedWeaponId);
+                    if (wDef != null && !string.IsNullOrEmpty(wDef.ResourceModelPath))
+                    {
+                        mainPath = wDef.ResourceModelPath;
+                        dualWield = wDef.AttachToBothSides;
+                        if (wDef.IsTwoHanded) offPath = null;
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
+                {
+                    var sDef = ItemCatalog.Get(unit.EquippedShieldOrOffhandId);
+                    if (sDef != null && !string.IsNullOrEmpty(sDef.ResourceModelPath))
+                    {
+                        offPath = sDef.ResourceModelPath;
+                        dualWield = false;
+                    }
+                }
+            }
+
+            AttachWeapons(mainPath, dualWield ? mainPath : offPath, isOffhandShield: !dualWield && !string.IsNullOrEmpty(offPath), mainEnhanceLv);
+        }
+
+        public void ApplyLoadoutForProfile(string profileOrClassId, int enhanceLevel = 0)
+        {
+            _activeProfileId = profileOrClassId;
+            ResolveDefaultLoadoutForProfile(profileOrClassId, out string mainPath, out string offPath, out bool dualWield);
+            AttachWeapons(mainPath, dualWield ? mainPath : offPath, isOffhandShield: !dualWield && !string.IsNullOrEmpty(offPath), enhanceLevel);
+        }
+
+        public void SyncWeaponEnhanceLevel(int enhanceLevel)
+        {
+            _rightBladeAura?.SetEnhanceLevel(enhanceLevel);
+            if (!_activeLeftIsShield)
+                _leftBladeAura?.SetEnhanceLevel(enhanceLevel);
+        }
+
+        public void AttachWeapons(string rightHandResourcePath, string leftHandResourcePath = null, bool isOffhandShield = false, int enhanceLevel = 0)
+        {
+            string normRight = NormalizeModelPath(rightHandResourcePath);
+            string normLeft = NormalizeModelPath(leftHandResourcePath);
+
+            if (_activeRightModelPath != normRight)
+            {
+                if (_rightHandWeapon != null) SafeDestroy(_rightHandWeapon);
+                _rightHandWeapon = null;
+                _rightTrail = null;
+                _rightBladeAura = null;
+                _activeRightModelPath = normRight;
+                if (!string.IsNullOrEmpty(normRight))
+                {
+                    _rightHandWeapon = InstantiateOnHandBone(normRight, isLeftHand: false, isShield: false);
+                    if (_rightHandWeapon != null)
+                    {
+                        _rightTrail = _rightHandWeapon.AddComponent<WeaponSwingTrailController>();
+                        _rightTrail.ConfigureForWeapon(_rightHandWeapon.transform, normRight);
+                        _rightBladeAura = _rightHandWeapon.AddComponent<WeaponBladeAuraController>();
+                        _rightBladeAura.ConfigureForWeapon(_rightHandWeapon.transform, normRight, enhanceLevel);
+                    }
+                }
+            }
+            else
+            {
+                _rightBladeAura?.SetEnhanceLevel(enhanceLevel);
+            }
+
+            if (_activeLeftModelPath != normLeft || _activeLeftIsShield != isOffhandShield)
+            {
+                if (_leftHandWeaponOrShield != null) SafeDestroy(_leftHandWeaponOrShield);
+                _leftHandWeaponOrShield = null;
+                _leftTrail = null;
+                _leftBladeAura = null;
+                _activeLeftModelPath = normLeft;
+                _activeLeftIsShield = isOffhandShield;
+                if (!string.IsNullOrEmpty(normLeft))
+                {
+                    _leftHandWeaponOrShield = InstantiateOnHandBone(normLeft, isLeftHand: true, isShield: isOffhandShield);
+                    if (_leftHandWeaponOrShield != null && !isOffhandShield)
+                    {
+                        _leftTrail = _leftHandWeaponOrShield.AddComponent<WeaponSwingTrailController>();
+                        _leftTrail.ConfigureForWeapon(_leftHandWeaponOrShield.transform, normLeft);
+                        _leftBladeAura = _leftHandWeaponOrShield.AddComponent<WeaponBladeAuraController>();
+                        _leftBladeAura.ConfigureForWeapon(_leftHandWeaponOrShield.transform, normLeft, enhanceLevel);
+                    }
+                }
+            }
+            else if (!isOffhandShield)
+            {
+                _leftBladeAura?.SetEnhanceLevel(enhanceLevel);
+            }
+
+            // Sincroniza automaticamente a biomecânica de movimento (combo 3-hits, pulo, agachar, bloqueio,
+            // locomoção 8-direções e sacar/guardar) com a categoria exata da arma 3D equipada na mão!
+            var heroAnim = GetComponent<HeroAnimationController>();
+            if (heroAnim != null)
+            {
+                bool hasShield = !string.IsNullOrEmpty(_activeLeftModelPath) && _activeLeftIsShield;
+                var style = WeaponMotionStyleCatalog.ResolveStyleForWeapon(_activeRightModelPath, hasShield);
+                heroAnim.ApplyWeaponMotionStyle(style, refreshCurrentClip: true);
+            }
+        }
+
+        private GameObject InstantiateOnHandBone(string resourcePath, bool isLeftHand, bool isShield)
+        {
+            var prefab = Resources.Load<GameObject>(resourcePath);
+            if (prefab == null) return null;
+
+            // Escudos são afivelados no antebraço esquerdo (mixamorig:LeftForeArm) para não girarem com o pulso durante golpes Slash!
+            Transform bone = isShield
+                ? (FindForearmBone(isLeftHand: true) ?? FindHandBone(isLeftHand: true))
+                : FindHandBone(isLeftHand);
+            if (bone == null) bone = transform;
+
+            var inst = Instantiate(prefab, bone, false);
+            inst.name = isLeftHand ? (isShield ? "EquippedShield_L" : "EquippedWeapon_L") : "EquippedWeapon_R";
+
+            // Remove colliders que possam interferir no raycast/física
+            var cols = inst.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < cols.Length; i++) SafeDestroy(cols[i]);
+
+            // Compensa a escala do osso pai (ex: Armature Mixamo com scale 0.01) para manter 1.0m = 1.0m real!
+            Vector3 parentLossy = bone.lossyScale;
+            float invX = Mathf.Abs(parentLossy.x) > 0.0001f ? 1f / parentLossy.x : 1f;
+            float invY = Mathf.Abs(parentLossy.y) > 0.0001f ? 1f / parentLossy.y : 1f;
+            float invZ = Mathf.Abs(parentLossy.z) > 0.0001f ? 1f / parentLossy.z : 1f;
+            // Mantém escala relativa ao root do personagem (se o personagem inteiro foi escalado no mundo)
+            float rootScale = Mathf.Max(0.1f, transform.lossyScale.y);
+            Vector3 targetScale = new Vector3(invX * rootScale, invY * rootScale, invZ * rootScale);
+
+            // Offset & rotação calibrados sobre os eixos reais Mixamo em Unity (v2 Heroes + Rig Humanoid):
+            // - Todos os 23 FBXs têm pivô (0,0,0) na empunhadura e +Y local = direção do cabo até a ponta da lâmina / topo do escudo.
+            // - Em mixamorig:RightHand (Unity LH): +Y = ao longo dos dedos, +Z = para dentro da palma, -X = polegar/frente natural!
+            //   (Em mixamorig:LeftHand: +X = polegar/frente natural.)
+            //   Euler(0, 0, +62°) na mão direita (e -62° na esquerda) projeta +Y da lâmina saindo pelo lado do polegar,
+            //   apontando naturalmente para frente e ~22° para baixo (zero espada atravessada lateralmente para fora!).
+            // - Em mixamorig:LeftForeArm: +Y = ao longo do antebraço, -Z = face externa do antebraço, +X = frente.
+            bool isFemaleFrame = IsFemaleProtagonistFrame();
+            bool isGlove = resourcePath.IndexOf("luva", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (isShield)
+            {
+                float shieldScale = isFemaleFrame ? 0.68f : 0.82f;
+                inst.transform.localScale = targetScale * shieldScale;
+                inst.transform.localPosition = new Vector3(
+                    0.016f * invX * rootScale,
+                    0.140f * invY * rootScale,
+                    -0.068f * invZ * rootScale);
+                inst.transform.localRotation = Quaternion.Euler(0f, -14f, 0f);
+            }
+            else if (isGlove)
+            {
+                inst.transform.localScale = isLeftHand
+                    ? new Vector3(-Mathf.Abs(targetScale.x), targetScale.y, targetScale.z)
+                    : targetScale;
+                inst.transform.localPosition = new Vector3(0f, 0.04f * invY * rootScale, 0f);
+                inst.transform.localRotation = Quaternion.Euler(0f, isLeftHand ? 180f : 0f, 0f);
+            }
+            else
+            {
+                // Empunhadura anatômica na palma: lâmina sai limpa pelo lado do polegar (~38° para baixo/frente no idle,
+                // e ângulo pronto de combate para frente/cima em guarda — zero espada atravessada para trás!)
+                float weaponScale = isFemaleFrame ? 0.76f : 0.84f;
+                inst.transform.localScale = targetScale * weaponScale;
+                inst.transform.localPosition = new Vector3(
+                    (isLeftHand ? 0.010f : -0.010f) * invX * rootScale,
+                    0.068f * invY * rootScale,
+                    0.020f * invZ * rootScale);
+                inst.transform.localRotation = Quaternion.Euler(0f, 0f, isLeftHand ? -52f : 52f);
+            }
+
+            PreserveOrUpgradeWeaponMaterials(inst, resourcePath);
+            return inst;
+        }
+
+        private static void PreserveOrUpgradeWeaponMaterials(GameObject inst, string resourcePath)
+        {
+            if (inst == null) return;
+
+            string weaponKey = ExtractWeaponBaseName(resourcePath);
+            Texture2D albedoTex = null;
+            Texture2D normalTex = null;
+            Texture2D emissiveTex = null;
+            if (!string.IsNullOrEmpty(weaponKey))
+            {
+                albedoTex = Resources.Load<Texture2D>($"Textures/Weapons/{weaponKey}_albedo")
+                    ?? Resources.Load<Texture2D>($"Textures/Weapons/{weaponKey}_texture_diffuse");
+                normalTex = Resources.Load<Texture2D>($"Textures/Weapons/{weaponKey}_normal")
+                    ?? Resources.Load<Texture2D>($"Textures/Weapons/{weaponKey}_texture_normal");
+                emissiveTex = Resources.Load<Texture2D>($"Textures/Weapons/{weaponKey}_emissive");
+            }
+
+            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit");
+            var renderers = inst.GetComponentsInChildren<Renderer>(true);
+            bool needsFallbackUpgrade = false;
+            int validEmbeddedCount = 0;
+
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                var ren = renderers[r];
+                if (ren == null) continue;
+                ren.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                ren.receiveShadows = true;
+
+                var mats = ren.sharedMaterials;
+                if (mats == null || mats.Length == 0)
+                {
+                    needsFallbackUpgrade = true;
+                    continue;
+                }
+
+                bool replacedAnySlot = false;
+                var newMats = new Material[mats.Length];
+
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i];
+                    newMats[i] = m;
+
+                    bool brokenShader = m == null || m.shader == null
+                        || m.shader.name.IndexOf("Error", StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool isUrp = !brokenShader
+                        && m.shader.name.IndexOf("Universal Render Pipeline", StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool hasBaseTex = !brokenShader && ((m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") != null)
+                        || (m.HasProperty("_MainTex") && m.GetTexture("_MainTex") != null));
+                    bool hasEmissionMap = !brokenShader && m.HasProperty("_EmissionMap") && m.GetTexture("_EmissionMap") != null;
+                    bool hasBlankWhiteEmission = !brokenShader && !hasEmissionMap
+                        && m.IsKeywordEnabled("_EMISSION")
+                        && m.HasProperty("_EmissionColor")
+                        && IsNearWhiteColor(m.GetColor("_EmissionColor"));
+
+                    // When an extracted PBR texture exists (fixes FBXs whose embedded PNG/JPG had empty RelativeFilename
+                    // and previously rendered flat unshaded white due to missing _BaseMap + white _EmissionColor!):
+                    if (albedoTex != null && (!hasBaseTex || hasBlankWhiteEmission || brokenShader))
+                    {
+                        var matInst = (!brokenShader && isUrp)
+                            ? new Material(m)
+                            : (urpLit != null ? new Material(urpLit) : new Material(Shader.Find("Standard")));
+                        matInst.name = $"{weaponKey}_PBR_{i}";
+                        if (matInst.HasProperty("_BaseMap")) matInst.SetTexture("_BaseMap", albedoTex);
+                        if (matInst.HasProperty("_MainTex")) matInst.SetTexture("_MainTex", albedoTex);
+                        if (matInst.HasProperty("_BaseColor")) matInst.SetColor("_BaseColor", Color.white);
+                        if (matInst.HasProperty("_Color")) matInst.SetColor("_Color", Color.white);
+                        if (matInst.HasProperty("_Metallic")) matInst.SetFloat("_Metallic", 0.56f);
+                        if (matInst.HasProperty("_Smoothness")) matInst.SetFloat("_Smoothness", 0.62f);
+
+                        if (normalTex != null && matInst.HasProperty("_BumpMap"))
+                        {
+                            matInst.SetTexture("_BumpMap", normalTex);
+                            if (matInst.HasProperty("_BumpScale")) matInst.SetFloat("_BumpScale", 1.0f);
+                            matInst.EnableKeyword("_NORMALMAP");
+                        }
+
+                        if (emissiveTex != null && matInst.HasProperty("_EmissionMap"))
+                        {
+                            matInst.SetTexture("_EmissionMap", emissiveTex);
+                            if (matInst.HasProperty("_EmissionColor")) matInst.SetColor("_EmissionColor", new Color(0.95f, 0.95f, 0.95f, 1f));
+                            matInst.EnableKeyword("_EMISSION");
+                        }
+                        else
+                        {
+                            if (matInst.HasProperty("_EmissionMap")) matInst.SetTexture("_EmissionMap", null);
+                            if (matInst.HasProperty("_EmissionColor")) matInst.SetColor("_EmissionColor", Color.black);
+                            matInst.DisableKeyword("_EMISSION");
+                        }
+
+                        newMats[i] = matInst;
+                        replacedAnySlot = true;
+                        validEmbeddedCount++;
+                        continue;
+                    }
+
+                    // Even without external albedo, kill accidental blank-white emission on untextured single-slot FBXs.
+                    if (hasBlankWhiteEmission && !hasBaseTex && mats.Length == 1)
+                    {
+                        var matInst = new Material(m);
+                        matInst.name = $"{m.name}_FixedPBR";
+                        if (matInst.HasProperty("_EmissionColor")) matInst.SetColor("_EmissionColor", Color.black);
+                        matInst.DisableKeyword("_EMISSION");
+                        newMats[i] = matInst;
+                        replacedAnySlot = true;
+                        validEmbeddedCount++;
+                        continue;
+                    }
+
+                    if (brokenShader)
+                    {
+                        needsFallbackUpgrade = true;
+                        continue;
+                    }
+
+                    bool isNamedPbrSlot = !string.IsNullOrEmpty(m.name)
+                        && !string.Equals(m.name, "No Name", StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(m.name, "Default-Material", StringComparison.OrdinalIgnoreCase);
+
+                    if (isUrp && (hasBaseTex || isNamedPbrSlot))
+                        validEmbeddedCount++;
+                    else
+                        needsFallbackUpgrade = true;
+                }
+
+                if (replacedAnySlot)
+                    ren.sharedMaterials = newMats;
+            }
+
+            if (needsFallbackUpgrade && validEmbeddedCount == 0)
+                AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, resourcePath);
+        }
+
+        private static string ExtractWeaponBaseName(string resourcePath)
+        {
+            if (string.IsNullOrWhiteSpace(resourcePath)) return null;
+            string p = resourcePath.Trim().Replace("\\", "/");
+            int slash = p.LastIndexOf('/');
+            if (slash >= 0) p = p.Substring(slash + 1);
+            if (p.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase))
+                p = p.Substring(0, p.Length - 4);
+            return p;
+        }
+
+        private static bool IsNearWhiteColor(Color c)
+        {
+            return c.r > 0.85f && c.g > 0.85f && c.b > 0.85f;
+        }
+
+        private bool IsFemaleProtagonistFrame()
+        {
+            if (!string.IsNullOrEmpty(_activeProfileId))
+            {
+                string id = _activeProfileId.Trim().ToLowerInvariant();
+                if (id == "hero_female" || id == "hero_princess_anu" || id == "aelira")
+                    return true;
+            }
+            return gameObject != null &&
+                (gameObject.name.IndexOf("Female", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 gameObject.name.IndexOf("Princess", StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        private Transform FindForearmBone(bool isLeftHand)
+        {
+            string[] candidates = isLeftHand
+                ? new[] { "mixamorig:LeftForeArm", "LeftForeArm", "ForeArm_L", "Bip01 L Forearm" }
+                : new[] { "mixamorig:RightForeArm", "RightForeArm", "ForeArm_R", "Bip01 R Forearm" };
+
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                var t = FindRecursive(transform, candidates[i]);
+                if (t != null) return t;
+            }
+
+            var anim = GetComponentInChildren<Animator>();
+            if (anim != null && anim.isHuman)
+            {
+                var hBone = anim.GetBoneTransform(isLeftHand ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm);
+                if (hBone != null) return hBone;
+            }
+            return null;
+        }
+
+        private Transform FindHandBone(bool isLeftHand)
+        {
+            string[] candidates = isLeftHand
+                ? new[] { "mixamorig:LeftHand", "LeftHand", "Hand_L", "Bip01 L Hand", "mixamorig:LeftForeArm" }
+                : new[] { "mixamorig:RightHand", "RightHand", "Hand_R", "Bip01 R Hand", "mixamorig:RightForeArm" };
+
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                var t = FindRecursive(transform, candidates[i]);
+                if (t != null) return t;
+            }
+
+            // Fallback via Animator Humanoid (funciona em 100% dos 31 Avatars Humanoid!)
+            var anim = GetComponentInChildren<Animator>();
+            if (anim != null && anim.isHuman)
+            {
+                var hBone = anim.GetBoneTransform(isLeftHand ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
+                if (hBone != null) return hBone;
+            }
+            return null;
+        }
+
+        private static Transform FindRecursive(Transform root, string exactName)
+        {
+            if (root == null) return null;
+            if (string.Equals(root.name, exactName, StringComparison.OrdinalIgnoreCase)) return root;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                var found = FindRecursive(root.GetChild(i), exactName);
+                if (found != null) return found;
+            }
+            return null;
+        }
+
+        private static string NormalizeModelPath(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            string p = raw.Trim().Replace("\\", "/");
+            if (p.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase))
+                p = p.Substring(0, p.Length - 4);
+            if (!p.StartsWith("Models/", StringComparison.OrdinalIgnoreCase))
+                p = "Models/" + p;
+            return p;
+        }
+
+        private void OnDestroy()
+        {
+            if (_rightHandWeapon != null) SafeDestroy(_rightHandWeapon);
+            if (_leftHandWeaponOrShield != null) SafeDestroy(_leftHandWeaponOrShield);
+        }
+
+        private static void SafeDestroy(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Destroy(obj);
+            else DestroyImmediate(obj);
+        }
+    }
+}

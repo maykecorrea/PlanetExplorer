@@ -34,6 +34,7 @@ namespace PlanetDiscover.Presentation.UI
         private VoiceLineService _voiceService;
         private CombatUnitState _unit;
         private InventorySystem _inventory;
+        private MedicalBackpackState _backpack;
 
         private VisualElement _overlay;
         private VisualElement _leftContentContainer;
@@ -42,6 +43,19 @@ namespace PlanetDiscover.Presentation.UI
         private CharacterModalTab _activeTab = CharacterModalTab.Attributes;
         private CoreAttributeType _selectedAttribute = CoreAttributeType.Strength;
         private string _selectedSkillId = "";
+        private string _selectedBagPlacementId = "";
+        private string _selectedGemIdForSocket = "";
+
+        // Estado de Drag-and-Drop + Tooltip de Comparação no Hover na Grade 10x8
+        private InventoryGridPlacement _draggingPlacement;
+        private Vector2 _dragStartPointerPos;
+        private bool _isActivelyDragging;
+        private VisualElement _dragGhostEl;
+        private VisualElement _dragDropPreviewEl;
+        private VisualElement _activeGridWrapper;
+        private VisualElement _hoverCompareTooltip;
+        private float _lastBagItemClickTime;
+        private string _lastBagClickedPlacementId = "";
 
         private readonly Dictionary<CharacterModalTab, Button> _tabButtons = new Dictionary<CharacterModalTab, Button>();
 
@@ -55,7 +69,8 @@ namespace PlanetDiscover.Presentation.UI
             CombatFloatingFeedbackController feedback = null,
             VoiceLineService voiceService = null,
             CombatUnitState starterUnit = null,
-            InventorySystem inventory = null)
+            InventorySystem inventory = null,
+            MedicalBackpackState medicalBackpack = null)
         {
             _ui = uiManager;
             _ui.EnsureInitialized();
@@ -64,6 +79,7 @@ namespace PlanetDiscover.Presentation.UI
             _voiceService = voiceService;
             _unit = starterUnit ?? CreateDefaultHeroUnit();
             _inventory = inventory ?? new InventorySystem();
+            _backpack = medicalBackpack ?? new MedicalBackpackState();
 
             BuildModalUI();
         }
@@ -72,11 +88,18 @@ namespace PlanetDiscover.Presentation.UI
         {
             _unit = unit ?? _unit;
             RefreshActiveTabContent();
+            _heroStage?.RefreshEquippedLoadout(_unit);
         }
 
         public void SetInventory(InventorySystem inv)
         {
             _inventory = inv ?? _inventory;
+            RefreshActiveTabContent();
+        }
+
+        public void SetMedicalBackpack(MedicalBackpackState backpack)
+        {
+            _backpack = backpack ?? _backpack;
             RefreshActiveTabContent();
         }
 
@@ -91,6 +114,8 @@ namespace PlanetDiscover.Presentation.UI
 
         public void Close()
         {
+            CancelActiveBagDrag();
+            HideHoverComparisonTooltip();
             _ui.CloseAll();
         }
 
@@ -100,6 +125,37 @@ namespace PlanetDiscover.Presentation.UI
                 Close();
             else
                 Open(tab);
+        }
+
+        private void Update()
+        {
+            if (!IsOpen) return;
+            DesktopInputRouter.PollActiveDeviceAndRumble();
+
+            // Suporte Completo a Controle (Gamepad) na Ficha do Personagem:
+            // LB / RB troca entre as 5 abas | B/○ fecha o modal | Analógico Direito gira o Herói 3D!
+            if (DesktopInputRouter.WasCloseModalPressed())
+            {
+                Close();
+                return;
+            }
+            if (DesktopInputRouter.WasTabPrevPressed())
+            {
+                int prev = ((int)_activeTab - 1 + 5) % 5;
+                SelectTab((CharacterModalTab)prev);
+                return;
+            }
+            if (DesktopInputRouter.WasTabNextPressed())
+            {
+                int next = ((int)_activeTab + 1) % 5;
+                SelectTab((CharacterModalTab)next);
+                return;
+            }
+            Vector2 rStick = DesktopInputRouter.GetRightStickVector();
+            if (Mathf.Abs(rStick.x) > 0.05f && _heroStage != null)
+            {
+                _heroStage.RotateCharacter(rStick.x * 130f * Time.unscaledDeltaTime);
+            }
         }
 
         // ---- Helpers para style shorthand (Unity 6 IStyle não tem shorthand) ----
@@ -133,7 +189,10 @@ namespace PlanetDiscover.Presentation.UI
             panel.AddToClassList("pd-panel");
             panel.style.width = 1180;
             panel.style.height = 720;
-            _ui.ApplyArtIfPresent(panel, "bg_panel_clean_dark");
+            if (Resources.Load<Texture2D>("Textures/UI/panels/frame_modal_split") != null)
+                _ui.ApplyArtIfPresent(panel, "frame_modal_split");
+            else
+                _ui.ApplyArtIfPresent(panel, "bg_panel_clean_dark");
 
             // Header
             var header = new VisualElement();
@@ -214,6 +273,8 @@ namespace PlanetDiscover.Presentation.UI
 
         public void SelectTab(CharacterModalTab tab)
         {
+            CancelActiveBagDrag();
+            HideHoverComparisonTooltip();
             _activeTab = tab;
             foreach (var kvp in _tabButtons)
             {
@@ -224,6 +285,8 @@ namespace PlanetDiscover.Presentation.UI
             }
             RefreshActiveTabContent();
         }
+
+        private void RebuildLeftContent() => RefreshActiveTabContent();
 
         private void RefreshActiveTabContent()
         {
@@ -594,10 +657,15 @@ namespace PlanetDiscover.Presentation.UI
             headerRow.Add(coinsPill);
             root.Add(headerRow);
 
-            // Grade Tetris 10x8 com overlay absoluto das miniaturas reais (Width x Height)
+            // Grade Tetris 10x8 com Drag-and-Drop real + Comparação de Item no Hover!
+            const float cellStep = 40f;
+            CancelActiveBagDrag();
+            HideHoverComparisonTooltip();
+
             var gridWrapper = new VisualElement();
             gridWrapper.style.position = Position.Relative;
             gridWrapper.style.alignSelf = Align.Center;
+            _activeGridWrapper = gridWrapper;
 
             var gridBox = new VisualElement();
             gridBox.AddToClassList("pd-tetris-grid");
@@ -611,13 +679,40 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     var cell = new VisualElement();
                     cell.AddToClassList("pd-tetris-cell");
-
+                    // Células vazias mantêm a grade escura limpa (estilo Champions of Norrath);
+                    // células ocupadas NÃO mostram bordas internas para jamais dividir itens 1x2 ou 2x2!
                     bool isOccupied = _inventory != null && _inventory.IsCellOccupied(c, r);
                     if (isOccupied)
-                        cell.AddToClassList("pd-tetris-cell-occupied");
+                    {
+                        cell.style.backgroundColor = new Color(0.015f, 0.018f, 0.025f, 1.0f);
+                        SetBorderWidth(cell.style, 0f);
+                    }
 
+                    int cellX = c;
+                    int cellY = r;
                     cell.RegisterCallback<ClickEvent>(evt =>
                     {
+                        if (_isActivelyDragging) return;
+                        if (_inventory != null && !string.IsNullOrEmpty(_selectedBagPlacementId))
+                        {
+                            if (_inventory.TryMoveOrSwapPlacement(_selectedBagPlacementId, cellX, cellY, out string swappedId))
+                            {
+                                _selectedBagPlacementId = string.Empty;
+                                _feedback?.ShowToast(
+                                    string.IsNullOrEmpty(swappedId)
+                                        ? $"Item movido para ({cellX + 1}, {cellY + 1})!"
+                                        : $"Itens trocados na grade ({cellX + 1}, {cellY + 1})!",
+                                    CombatFeedbackStyle.AchievementToast, 1.2f);
+                                RebuildLeftContent();
+                                return;
+                            }
+                            else
+                            {
+                                _feedback?.ShowToast("Espaço ocupado ou fora dos limites da grade!", CombatFeedbackStyle.NormalDamage, 1.3f);
+                                return;
+                            }
+                        }
+
                         if (_inventory != null && _inventory.CurrentWeight >= _inventory.MaxWeight)
                         {
                             PlayOverloadVoiceLine();
@@ -631,10 +726,18 @@ namespace PlanetDiscover.Presentation.UI
             }
             gridWrapper.Add(gridBox);
 
+            // Retângulo de preview da área de queda durante Drag-and-Drop (Verde = Livre · Ouro = Trocar · Vermelho = Bloqueado)
+            _dragDropPreviewEl = new VisualElement();
+            _dragDropPreviewEl.style.position = Position.Absolute;
+            _dragDropPreviewEl.style.display = DisplayStyle.None;
+            _dragDropPreviewEl.pickingMode = PickingMode.Ignore;
+            SetBorderWidth(_dragDropPreviewEl.style, 2f);
+            SetBorderRadius(_dragDropPreviewEl.style, 4f);
+            gridWrapper.Add(_dragDropPreviewEl);
+
             // Camada de Miniaturas 2D dos Itens posicionados na grade 10x8 (40px por célula = 38px + 2px margem)
             if (_inventory != null && _inventory.GridPlacements != null && _inventory.GridPlacements.Count > 0)
             {
-                const float cellStep = 40f;
                 var itemsOverlay = new VisualElement();
                 itemsOverlay.style.position = Position.Absolute;
                 itemsOverlay.style.left = 4;
@@ -651,17 +754,28 @@ namespace PlanetDiscover.Presentation.UI
 
                     var itemBox = new VisualElement();
                     itemBox.style.position = Position.Absolute;
+                    // Bloco contínuo unificado estilo Champions of Norrath:
+                    // cobre 100% da área (pw x ph) com FUNDO PRETO SÓLIDO opaco (zero quadradinhos cortando o meio da arma!)
                     itemBox.style.left = p.GridX * cellStep + 1;
                     itemBox.style.top = p.GridY * cellStep + 1;
                     itemBox.style.width = pw * cellStep - 2;
                     itemBox.style.height = ph * cellStep - 2;
-                    itemBox.style.backgroundColor = new Color(0.06f, 0.12f, 0.22f, 0.72f);
-                    SetBorderWidth(itemBox.style, 1);
-                    SetBorderColor(itemBox.style, new Color(0.85f, 0.72f, 0.32f, 0.85f));
+                    itemBox.style.backgroundColor = Color.black;
+                    itemBox.style.overflow = Overflow.Hidden;
+                    SetBorderWidth(itemBox.style, 1.5f);
+                    SetBorderColor(itemBox.style, new Color(0.84f, 0.70f, 0.33f, 0.85f));
                     SetBorderRadius(itemBox.style, 4);
-                    SetPadding(itemBox.style, 2);
+                    SetPadding(itemBox.style, 0);
                     itemBox.style.justifyContent = Justify.Center;
                     itemBox.style.alignItems = Align.Center;
+                    ApplyTierHighlightStyling(itemBox, def, showTierPill: true);
+                    bool isSelected = !string.IsNullOrEmpty(_selectedBagPlacementId)
+                                   && string.Equals(_selectedBagPlacementId, p.PlacementId, StringComparison.OrdinalIgnoreCase);
+                    if (isSelected)
+                    {
+                        SetBorderWidth(itemBox.style, 2.5f);
+                        SetBorderColor(itemBox.style, new Color(0.25f, 0.96f, 1.00f, 1.00f));
+                    }
 
                     Texture2D itemTex = ResolveItemIconTexture(p.ItemId);
                     if (itemTex != null)
@@ -669,7 +783,10 @@ namespace PlanetDiscover.Presentation.UI
                         var img = new Image { image = itemTex, scaleMode = ScaleMode.ScaleToFit };
                         img.style.width = Length.Percent(100);
                         img.style.height = Length.Percent(100);
+                        img.style.backgroundColor = Color.black;
+                        img.pickingMode = PickingMode.Ignore;
                         itemBox.Add(img);
+                        TryAttachSkillNecklaceBadge(itemBox, def, badgeSize: 16);
                     }
                     else
                     {
@@ -677,6 +794,7 @@ namespace PlanetDiscover.Presentation.UI
                         fallbackLbl.style.fontSize = 9;
                         fallbackLbl.style.color = Color.white;
                         fallbackLbl.style.whiteSpace = WhiteSpace.Normal;
+                        fallbackLbl.pickingMode = PickingMode.Ignore;
                         itemBox.Add(fallbackLbl);
                     }
 
@@ -689,17 +807,118 @@ namespace PlanetDiscover.Presentation.UI
                         qtyLbl.style.fontSize = 10;
                         qtyLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                         qtyLbl.style.color = new Color(1f, 0.92f, 0.45f);
+                        qtyLbl.pickingMode = PickingMode.Ignore;
                         itemBox.Add(qtyLbl);
                     }
 
                     var capturedPlacement = p;
                     var capturedDef = def;
-                    itemBox.RegisterCallback<ClickEvent>(evt =>
+                    var capturedBox = itemBox;
+
+                    // HOVER: Comparação ao vivo com item atualmente equipado no slot!
+                    itemBox.RegisterCallback<PointerEnterEvent>(evt =>
                     {
-                        string label = capturedDef != null
-                            ? $"{capturedDef.Name} ({pw}x{ph} · {capturedDef.Weight * capturedPlacement.Quantity:F1} kg)"
-                            : capturedPlacement.ItemId;
-                        _feedback?.ShowToast(label, CombatFeedbackStyle.AchievementToast, 1.8f);
+                        if (_isActivelyDragging || capturedDef == null) return;
+                        ShowHoverComparisonTooltip(capturedDef, capturedPlacement.Quantity, evt.position);
+                    });
+                    itemBox.RegisterCallback<PointerMoveEvent>(evt =>
+                    {
+                        if (_isActivelyDragging)
+                        {
+                            UpdateActiveBagDrag(evt.position, cellStep);
+                            return;
+                        }
+                        if (_draggingPlacement != null && capturedPlacement == _draggingPlacement)
+                        {
+                            if (Vector2.Distance(evt.position, _dragStartPointerPos) >= 6f)
+                            {
+                                BeginActiveBagDrag(capturedPlacement, capturedDef, capturedBox, evt.position, cellStep);
+                            }
+                            return;
+                        }
+                        if (_hoverCompareTooltip != null && _hoverCompareTooltip.style.display == DisplayStyle.Flex)
+                            PositionHoverTooltip(evt.position);
+                    });
+                    itemBox.RegisterCallback<PointerLeaveEvent>(evt =>
+                    {
+                        if (!_isActivelyDragging)
+                            HideHoverComparisonTooltip();
+                    });
+
+                    // DRAG-AND-DROP (Segurar e arrastar) + Clique/Duplo-Clique!
+                    itemBox.RegisterCallback<PointerDownEvent>(evt =>
+                    {
+                        if (evt.button != 0) return;
+                        evt.StopPropagation();
+                        _draggingPlacement = capturedPlacement;
+                        _dragStartPointerPos = evt.position;
+                        _isActivelyDragging = false;
+                        capturedBox.CapturePointer(evt.pointerId);
+                    });
+
+                    itemBox.RegisterCallback<PointerUpEvent>(evt =>
+                    {
+                        if (evt.button != 0) return;
+                        evt.StopPropagation();
+                        if (capturedBox.HasPointerCapture(evt.pointerId))
+                            capturedBox.ReleasePointer(evt.pointerId);
+
+                        if (_isActivelyDragging && _draggingPlacement != null)
+                        {
+                            FinishActiveBagDrag(evt.position, cellStep);
+                            return;
+                        }
+
+                        _draggingPlacement = null;
+
+                        // Duplo-clique rápido (<0.32s): equipa ou usa consumível direto!
+                        float now = Time.unscaledTime;
+                        bool isDoubleClick = string.Equals(_lastBagClickedPlacementId, capturedPlacement.PlacementId, StringComparison.OrdinalIgnoreCase)
+                                             && (now - _lastBagItemClickTime) <= 0.32f;
+                        _lastBagClickedPlacementId = capturedPlacement.PlacementId;
+                        _lastBagItemClickTime = now;
+
+                        if (isDoubleClick && capturedDef != null && _unit != null)
+                        {
+                            if (capturedDef.EquipSlot != EquipmentSlot.None && capturedDef.EquipSlot != EquipmentSlot.Backpack)
+                            {
+                                if (EquipmentManager.EquipItem(_unit, capturedPlacement.ItemId, _inventory, out string eqMsg))
+                                {
+                                    _selectedBagPlacementId = string.Empty;
+                                    HideHoverComparisonTooltip();
+                                    _feedback?.ShowToast(eqMsg, CombatFeedbackStyle.AchievementToast, 2.0f);
+                                    _heroStage?.RefreshEquippedLoadout(_unit);
+                                    RebuildLeftContent();
+                                    return;
+                                }
+                            }
+                            else if (PotionBuffSystem.IsBuffPotion(capturedPlacement.ItemId) || capturedDef.IsMedicalSupply)
+                            {
+                                if (TryConsumeItem(capturedPlacement.ItemId, out string useMsg))
+                                {
+                                    _selectedBagPlacementId = string.Empty;
+                                    HideHoverComparisonTooltip();
+                                    _feedback?.ShowToast(useMsg, CombatFeedbackStyle.AchievementToast, 2.0f);
+                                    RebuildLeftContent();
+                                    return;
+                                }
+                            }
+                        }
+
+                        // Clique simples: alterna seleção (mantém compatibilidade total com mover por clique)
+                        if (string.Equals(_selectedBagPlacementId, capturedPlacement.PlacementId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            _selectedBagPlacementId = string.Empty;
+                        }
+                        else
+                        {
+                            _selectedBagPlacementId = capturedPlacement.PlacementId;
+                            string label = capturedDef != null
+                                ? $"{capturedDef.Name} ({pw}x{ph} · {capturedDef.Weight * capturedPlacement.Quantity:F1} kg) — Arraste ou clique em outra célula!"
+                                : capturedPlacement.ItemId;
+                            _feedback?.ShowToast(label, CombatFeedbackStyle.AchievementToast, 1.8f);
+                        }
+                        RebuildLeftContent();
                     });
 
                     itemsOverlay.Add(itemBox);
@@ -708,13 +927,328 @@ namespace PlanetDiscover.Presentation.UI
                 gridWrapper.Add(itemsOverlay);
             }
 
-            root.Add(gridWrapper);
+            // Ghost flutuante durante o Drag-and-Drop
+            _dragGhostEl = new VisualElement();
+            _dragGhostEl.style.position = Position.Absolute;
+            _dragGhostEl.style.display = DisplayStyle.None;
+            _dragGhostEl.style.opacity = 0.85f;
+            _dragGhostEl.pickingMode = PickingMode.Ignore;
+            SetBorderWidth(_dragGhostEl.style, 2f);
+            SetBorderColor(_dragGhostEl.style, new Color(0.25f, 0.96f, 1.0f, 1.0f));
+            SetBorderRadius(_dragGhostEl.style, 4f);
+            gridWrapper.Add(_dragGhostEl);
 
-            var hint = new Label("Grade 10x8 Tetris: Cada item ocupa dimensoes especificas (1x1, 1x2, 2x2, 2x3) e possui peso proprio.");
+            var gridScroll = new ScrollView(ScrollViewMode.Vertical);
+            gridScroll.style.flexGrow = 1;
+            gridScroll.style.maxHeight = 360;
+            gridScroll.style.marginTop = 4;
+            gridScroll.Add(gridWrapper);
+            root.Add(gridScroll);
+
+            // Barra de Ações do Item Selecionado na Bag (Mover / Equipar / Cancelar)
+            var selPlacement = (_inventory?.GridPlacements != null && !string.IsNullOrEmpty(_selectedBagPlacementId))
+                ? _inventory.GridPlacements.Find(x => x != null && string.Equals(x.PlacementId, _selectedBagPlacementId, StringComparison.OrdinalIgnoreCase))
+                : null;
+            if (selPlacement != null)
+            {
+                var selDef = ItemCatalog.Get(selPlacement.ItemId);
+                var actionBar = new VisualElement();
+                actionBar.AddToClassList("pd-card");
+                actionBar.style.flexDirection = FlexDirection.Row;
+                actionBar.style.justifyContent = Justify.SpaceBetween;
+                actionBar.style.alignItems = Align.Center;
+                actionBar.style.marginTop = 8;
+
+                var selLbl = new Label(selDef != null
+                    ? $"Selecionado: {selDef.Name} ({selPlacement.Width}x{selPlacement.Height}) · Clique em uma célula livre para mover"
+                    : $"Selecionado: {selPlacement.ItemId}");
+                selLbl.style.fontSize = 11;
+                selLbl.style.color = new Color(0.42f, 0.94f, 1f);
+                selLbl.style.flexShrink = 1;
+                actionBar.Add(selLbl);
+
+                var btnRow = new VisualElement();
+                btnRow.style.flexDirection = FlexDirection.Row;
+                if (selDef != null && selDef.EquipSlot != EquipmentSlot.None && _unit != null)
+                {
+                    var equipBtn = new Button(() =>
+                    {
+                        if (EquipmentManager.EquipItem(_unit, selPlacement.ItemId, _inventory, out string msg))
+                        {
+                            _selectedBagPlacementId = string.Empty;
+                            _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 2.0f);
+                            _heroStage?.RefreshEquippedLoadout(_unit);
+                            RebuildLeftContent();
+                        }
+                        else
+                        {
+                            _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.0f);
+                        }
+                    }) { text = "EQUIPAR" };
+                    equipBtn.AddToClassList("pd-btn-gold");
+                    equipBtn.style.marginRight = 6;
+                    btnRow.Add(equipBtn);
+                }
+                else if (selDef != null && _unit != null && (PotionBuffSystem.IsBuffPotion(selPlacement.ItemId) || selDef.IsMedicalSupply))
+                {
+                    var useBtn = new Button(() =>
+                    {
+                        if (TryConsumeItem(selPlacement.ItemId, out string msg))
+                        {
+                            _selectedBagPlacementId = string.Empty;
+                            _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 2.0f);
+                            RebuildLeftContent();
+                        }
+                        else
+                        {
+                            _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.0f);
+                        }
+                    }) { text = "USAR" };
+                    useBtn.AddToClassList("pd-btn-primary");
+                    useBtn.style.marginRight = 6;
+                    btnRow.Add(useBtn);
+                }
+
+                var cancelBtn = new Button(() =>
+                {
+                    _selectedBagPlacementId = string.Empty;
+                    RebuildLeftContent();
+                }) { text = "DESMARCAR" };
+                cancelBtn.AddToClassList("pd-btn-secondary");
+                btnRow.Add(cancelBtn);
+
+                actionBar.Add(btnRow);
+                root.Add(actionBar);
+            }
+
+            var hint = new Label("Grade 10×8 Tetris: Arraste para mover/trocar (Drag-and-Drop) · Passe o mouse para Comparar com Equipado · Duplo-clique para Equipar/Usar.");
             hint.AddToClassList("pd-subtitle");
             hint.style.marginTop = 10;
             hint.style.alignSelf = Align.Center;
             root.Add(hint);
+        }
+
+        // =========================================================================
+        // DRAG-AND-DROP REAL & TOOLTIP DE COMPARAÇÃO NO HOVER (GRADE 10×8)
+        // =========================================================================
+        private void BeginActiveBagDrag(InventoryGridPlacement placement, ItemDefinition def, VisualElement sourceBox, Vector2 pointerPos, float cellStep)
+        {
+            _isActivelyDragging = true;
+            HideHoverComparisonTooltip();
+            if (sourceBox != null) sourceBox.style.opacity = 0.35f;
+
+            if (_dragGhostEl != null)
+            {
+                _dragGhostEl.Clear();
+                int pw = Mathf.Max(1, placement.Width);
+                int ph = Mathf.Max(1, placement.Height);
+                _dragGhostEl.style.width = pw * cellStep - 2;
+                _dragGhostEl.style.height = ph * cellStep - 2;
+                _dragGhostEl.style.backgroundColor = new Color(0.08f, 0.18f, 0.30f, 0.88f);
+                Texture2D tex = ResolveItemIconTexture(placement.ItemId);
+                if (tex != null)
+                {
+                    var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit };
+                    img.style.width = Length.Percent(100);
+                    img.style.height = Length.Percent(100);
+                    img.pickingMode = PickingMode.Ignore;
+                    _dragGhostEl.Add(img);
+                }
+                _dragGhostEl.style.display = DisplayStyle.Flex;
+            }
+            UpdateActiveBagDrag(pointerPos, cellStep);
+        }
+
+        private void UpdateActiveBagDrag(Vector2 pointerPos, float cellStep)
+        {
+            if (!_isActivelyDragging || _draggingPlacement == null || _activeGridWrapper == null) return;
+            Vector2 local = _activeGridWrapper.WorldToLocal(pointerPos);
+            int pw = Mathf.Max(1, _draggingPlacement.Width);
+            int ph = Mathf.Max(1, _draggingPlacement.Height);
+
+            if (_dragGhostEl != null)
+            {
+                _dragGhostEl.style.left = local.x - (pw * cellStep * 0.5f);
+                _dragGhostEl.style.top = local.y - (ph * cellStep * 0.5f);
+            }
+
+            int gx = Mathf.FloorToInt((local.x - 4f - (pw - 1) * cellStep * 0.5f) / cellStep);
+            int gy = Mathf.FloorToInt((local.y - 4f - (ph - 1) * cellStep * 0.5f) / cellStep);
+            gx = Mathf.Clamp(gx, 0, InventorySystem.GridColumns - pw);
+            gy = Mathf.Clamp(gy, 0, InventorySystem.GridRows - ph);
+
+            if (_dragDropPreviewEl != null && _inventory != null)
+            {
+                bool canDrop = _inventory.CanMoveOrSwapPreview(_draggingPlacement.PlacementId, gx, gy, out bool willSwap);
+                _dragDropPreviewEl.style.left = 4f + gx * cellStep + 1f;
+                _dragDropPreviewEl.style.top = 4f + gy * cellStep + 1f;
+                _dragDropPreviewEl.style.width = pw * cellStep - 2f;
+                _dragDropPreviewEl.style.height = ph * cellStep - 2f;
+                _dragDropPreviewEl.style.display = DisplayStyle.Flex;
+
+                if (canDrop && !willSwap)
+                {
+                    _dragDropPreviewEl.style.backgroundColor = new Color(0.18f, 0.88f, 0.56f, 0.28f);
+                    SetBorderColor(_dragDropPreviewEl.style, new Color(0.25f, 0.98f, 0.65f, 0.95f));
+                }
+                else if (canDrop && willSwap)
+                {
+                    _dragDropPreviewEl.style.backgroundColor = new Color(0.98f, 0.78f, 0.20f, 0.30f);
+                    SetBorderColor(_dragDropPreviewEl.style, new Color(1.0f, 0.86f, 0.32f, 0.98f));
+                }
+                else
+                {
+                    _dragDropPreviewEl.style.backgroundColor = new Color(0.95f, 0.20f, 0.25f, 0.30f);
+                    SetBorderColor(_dragDropPreviewEl.style, new Color(1.0f, 0.32f, 0.36f, 0.95f));
+                }
+            }
+        }
+
+        private void FinishActiveBagDrag(Vector2 pointerPos, float cellStep)
+        {
+            var dragged = _draggingPlacement;
+            var wrapper = _activeGridWrapper;
+            CancelActiveBagDrag();
+            if (dragged == null || wrapper == null || _inventory == null) return;
+
+            Vector2 local = wrapper.WorldToLocal(pointerPos);
+            int pw = Mathf.Max(1, dragged.Width);
+            int ph = Mathf.Max(1, dragged.Height);
+            int gx = Mathf.FloorToInt((local.x - 4f - (pw - 1) * cellStep * 0.5f) / cellStep);
+            int gy = Mathf.FloorToInt((local.y - 4f - (ph - 1) * cellStep * 0.5f) / cellStep);
+
+            if (gx == dragged.GridX && gy == dragged.GridY)
+            {
+                RebuildLeftContent();
+                return;
+            }
+
+            if (_inventory.TryMoveOrSwapPlacement(dragged.PlacementId, gx, gy, out string swappedId))
+            {
+                _selectedBagPlacementId = string.Empty;
+                _feedback?.ShowToast(
+                    string.IsNullOrEmpty(swappedId)
+                        ? $"Item movido para ({gx + 1}, {gy + 1})!"
+                        : $"Swap concluído na grade ({gx + 1}, {gy + 1})!",
+                    CombatFeedbackStyle.AchievementToast, 1.3f);
+            }
+            else
+            {
+                _feedback?.ShowToast("Posição bloqueada ou sem espaço para trocar!", CombatFeedbackStyle.NormalDamage, 1.3f);
+            }
+            RebuildLeftContent();
+        }
+
+        private void CancelActiveBagDrag()
+        {
+            _draggingPlacement = null;
+            _isActivelyDragging = false;
+            if (_dragGhostEl != null) _dragGhostEl.style.display = DisplayStyle.None;
+            if (_dragDropPreviewEl != null) _dragDropPreviewEl.style.display = DisplayStyle.None;
+        }
+
+        private void ShowHoverComparisonTooltip(ItemDefinition def, int quantity, Vector2 pointerPos)
+        {
+            if (_overlay == null || def == null) return;
+            var report = ItemHoverComparisonEngine.BuildComparison(def, _unit, quantity);
+            if (report == null) return;
+
+            if (_hoverCompareTooltip == null)
+            {
+                _hoverCompareTooltip = new VisualElement();
+                _hoverCompareTooltip.style.position = Position.Absolute;
+                _hoverCompareTooltip.style.width = 300;
+                _hoverCompareTooltip.style.backgroundColor = new Color(0.04f, 0.06f, 0.11f, 0.96f);
+                SetBorderWidth(_hoverCompareTooltip.style, 2f);
+                SetBorderRadius(_hoverCompareTooltip.style, 6f);
+                SetPadding(_hoverCompareTooltip.style, 10f);
+                _hoverCompareTooltip.pickingMode = PickingMode.Ignore;
+                _overlay.Add(_hoverCompareTooltip);
+            }
+
+            _hoverCompareTooltip.Clear();
+            Color tierCol = GetTierHighlightColor(report.CandidateTier);
+            SetBorderColor(_hoverCompareTooltip.style, tierCol);
+
+            // Título + Tier
+            var titleLbl = new Label(report.CandidateName);
+            titleLbl.style.fontSize = 13;
+            titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            titleLbl.style.color = tierCol;
+            titleLbl.style.whiteSpace = WhiteSpace.Normal;
+            _hoverCompareTooltip.Add(titleLbl);
+
+            var metaLbl = new Label($"{report.TargetSlotDisplayName}  ·  {report.TotalWeightKg:F1} kg  ·  Venda: {report.SellPriceSovereigns} Soberanos");
+            metaLbl.style.fontSize = 10;
+            metaLbl.style.color = new Color(0.72f, 0.80f, 0.90f);
+            metaLbl.style.marginBottom = 6;
+            _hoverCompareTooltip.Add(metaLbl);
+
+            // Cabeçalho de Comparação com Item Equipado
+            if (report.IsEquippable)
+            {
+                var eqLbl = new Label($"Equipado atual: {report.EquippedName}");
+                eqLbl.style.fontSize = 10;
+                eqLbl.style.color = new Color(0.85f, 0.82f, 0.68f);
+                eqLbl.style.marginBottom = 4;
+                _hoverCompareTooltip.Add(eqLbl);
+
+                Color verdictCol = report.Verdict == ItemComparisonVerdict.Upgrade ? new Color(0.28f, 0.96f, 0.56f)
+                    : (report.Verdict == ItemComparisonVerdict.Downgrade ? new Color(1.0f, 0.36f, 0.42f)
+                    : (report.Verdict == ItemComparisonVerdict.EmptySlotEquip ? new Color(0.32f, 0.92f, 1.0f)
+                    : new Color(0.95f, 0.85f, 0.45f)));
+
+                var verdictLbl = new Label(report.VerdictLabel);
+                verdictLbl.style.fontSize = 10;
+                verdictLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                verdictLbl.style.color = verdictCol;
+                verdictLbl.style.marginBottom = 5;
+                _hoverCompareTooltip.Add(verdictLbl);
+
+                // Linhas de comparação numérica (Verde ▲ / Vermelho ▼)
+                for (int i = 0; i < report.StatLines.Count; i++)
+                {
+                    var line = report.StatLines[i];
+                    var statLbl = new Label(line.FormattedText);
+                    statLbl.style.fontSize = 11;
+                    statLbl.style.unityFontStyleAndWeight = line.Direction != ItemStatComparisonDirection.Neutral ? FontStyle.Bold : FontStyle.Normal;
+                    statLbl.style.color = line.Direction == ItemStatComparisonDirection.Upgrade
+                        ? new Color(0.28f, 0.96f, 0.56f)
+                        : (line.Direction == ItemStatComparisonDirection.Downgrade
+                            ? new Color(1.0f, 0.36f, 0.42f)
+                            : new Color(0.84f, 0.88f, 0.92f));
+                    _hoverCompareTooltip.Add(statLbl);
+                }
+            }
+
+            if (!string.IsNullOrEmpty(report.PassiveOrEffectNote))
+            {
+                var noteLbl = new Label(report.PassiveOrEffectNote);
+                noteLbl.style.fontSize = 10;
+                noteLbl.style.color = new Color(0.98f, 0.88f, 0.52f);
+                noteLbl.style.whiteSpace = WhiteSpace.Normal;
+                noteLbl.style.marginTop = 6;
+                _hoverCompareTooltip.Add(noteLbl);
+            }
+
+            _hoverCompareTooltip.style.display = DisplayStyle.Flex;
+            PositionHoverTooltip(pointerPos);
+        }
+
+        private void PositionHoverTooltip(Vector2 worldPointerPos)
+        {
+            if (_hoverCompareTooltip == null || _overlay == null) return;
+            Vector2 local = _overlay.WorldToLocal(worldPointerPos);
+            float maxX = Mathf.Max(320f, _overlay.resolvedStyle.width - 316f);
+            float maxY = Mathf.Max(220f, _overlay.resolvedStyle.height - 260f);
+            _hoverCompareTooltip.style.left = Mathf.Clamp(local.x + 18f, 12f, maxX);
+            _hoverCompareTooltip.style.top = Mathf.Clamp(local.y - 12f, 12f, maxY);
+        }
+
+        private void HideHoverComparisonTooltip()
+        {
+            if (_hoverCompareTooltip != null)
+                _hoverCompareTooltip.style.display = DisplayStyle.None;
         }
 
         private void PlayOverloadVoiceLine()
@@ -726,23 +1260,518 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         // =========================================================================
-        // 4. ABA DE EQUIPAMENTOS & CONSUMÍVEIS
+        // 4. ABA DE EQUIPAMENTOS (11 SLOTS REAIS) & CONSUMÍVEIS AO VIVO
         // =========================================================================
         private void BuildEquipmentView(VisualElement root)
         {
-            var title = new Label("EQUIPAMENTOS DO HERÓI");
+            var title = new Label("EQUIPAMENTOS DO HERÓI (11 SLOTS)");
             title.AddToClassList("pd-title");
             root.Add(title);
 
-            var list = new VisualElement();
-            list.style.marginTop = 10;
-            AddEquipSlot(list, "Mão Direita (Arma)", "Lâmina de Plasma Cósmico", "eq_plasmablade");
-            AddEquipSlot(list, "Mão Esquerda (Escudo)", "Égide Hexagonal Safira", "eq_shield_aegis");
-            AddEquipSlot(list, "Peitoral (Armadura)", "Exo-Couraça de Obsidiana & Ouro", "eq_exoarmor");
-            AddEquipSlot(list, "Cabeça (Cocar)", "Cocar Cósmico de Cristal Ciano", "eq_head_cocar_tech");
-            AddEquipSlot(list, "Botas", "Botas Antigravidade Estelares", "eq_feet_boots");
-            AddEquipSlot(list, "Pet Companheiro (1 Ativo)", "Pastor Alemão Cibernético", "pet_partoralemao");
-            root.Add(list);
+            // Barra de atributos efetivos em tempo real
+            if (_unit != null)
+            {
+                var statsRow = new VisualElement();
+                statsRow.style.flexDirection = FlexDirection.Row;
+                statsRow.style.flexWrap = Wrap.Wrap;
+                statsRow.style.marginTop = 4;
+                statsRow.style.marginBottom = 4;
+                AddStatPill(statsRow, $"HP {_unit.CurrentHp}/{_unit.MaxHp}");
+                AddStatPill(statsRow, $"MP {_unit.CurrentMp}/{_unit.MaxMp}");
+                AddStatPill(statsRow, $"ATK {_unit.EffectiveAtk}");
+                AddStatPill(statsRow, $"MAG {_unit.EffectiveMag}");
+                AddStatPill(statsRow, $"DEF {_unit.EffectiveDef}");
+                AddStatPill(statsRow, $"SPD {_unit.EffectiveSpeed}");
+                root.Add(statsRow);
+
+                var gear = GearPassiveEffectsEngine.Evaluate(_unit);
+                string passiveSummary = BuildGearPassiveSummaryText(gear);
+                if (!string.IsNullOrEmpty(passiveSummary))
+                {
+                    var passiveLbl = new Label(passiveSummary);
+                    passiveLbl.style.fontSize = 11;
+                    passiveLbl.style.color = new Color(0.42f, 0.94f, 0.70f);
+                    passiveLbl.style.whiteSpace = WhiteSpace.Normal;
+                    passiveLbl.style.marginBottom = 6;
+                    root.Add(passiveLbl);
+                }
+            }
+
+            var scroll = new ScrollView(ScrollViewMode.Vertical);
+            scroll.style.flexGrow = 1;
+            scroll.style.marginTop = 4;
+
+            var slots = new[]
+            {
+                (EquipmentSlot.Weapon,      "Mão Direita (Arma)"),
+                (EquipmentSlot.Shield,      "Mão Esquerda (Escudo / Off)"),
+                (EquipmentSlot.Armor,       "Peitoral (Armadura)"),
+                (EquipmentSlot.Headpiece,   "Cabeça (Cocar / Capacete)"),
+                (EquipmentSlot.Gloves,      "Luvas / Manoplas"),
+                (EquipmentSlot.LegShinKnee, "Pernas / Caneleira"),
+                (EquipmentSlot.Feet,        "Botas / Pés"),
+                (EquipmentSlot.Ring,        "Anel 1"),
+                (EquipmentSlot.Ring2,       "Anel 2"),
+                (EquipmentSlot.Necklace,    "Colar / Amuleto de Skill"),
+                (EquipmentSlot.Pet,         "Pet Companheiro (1 Ativo)"),
+            };
+
+            foreach (var (slot, label) in slots)
+            {
+                string equippedId = _unit != null ? EquipmentManager.GetEquippedItemId(_unit, slot) : null;
+                var def = !string.IsNullOrEmpty(equippedId) ? ItemCatalog.Get(equippedId) : null;
+                string displayName = def != null ? def.Name : (string.IsNullOrEmpty(equippedId) ? "— vazio —" : equippedId);
+                string bonusLine = def != null ? BuildItemShortBonusText(def) : "";
+
+                var row = new VisualElement();
+                row.AddToClassList("pd-attr-row");
+                row.style.flexDirection = FlexDirection.Row;
+                row.style.alignItems = Align.Center;
+                row.style.marginBottom = 4;
+
+                Texture2D tex = ResolveItemIconTexture(equippedId);
+                var thumb = new VisualElement();
+                thumb.style.width = 38;
+                thumb.style.height = 38;
+                thumb.style.marginRight = 10;
+                thumb.style.flexShrink = 0;
+                thumb.style.position = Position.Relative;
+                SetBorderWidth(thumb.style, 1);
+                SetBorderColor(thumb.style, new Color(0.85f, 0.72f, 0.32f, 0.75f));
+                SetBorderRadius(thumb.style, 4);
+                if (tex != null)
+                {
+                    var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit };
+                    img.style.width = Length.Percent(100);
+                    img.style.height = Length.Percent(100);
+                    thumb.Add(img);
+                    ApplyTierHighlightStyling(thumb, def, showTierPill: def != null && def.EquipSlot == EquipmentSlot.Necklace);
+                    if (def != null)
+                        TryAttachSkillNecklaceBadge(thumb, def, badgeSize: 15);
+                }
+                else
+                {
+                    thumb.style.backgroundColor = new Color(0.08f, 0.12f, 0.22f, 0.9f);
+                }
+                row.Add(thumb);
+
+                var info = new VisualElement();
+                info.style.flexGrow = 1;
+                info.style.flexShrink = 1;
+
+                var slotLbl = new Label(label);
+                slotLbl.AddToClassList("pd-attr-name");
+                slotLbl.style.fontSize = 10;
+                slotLbl.style.color = new Color(0.62f, 0.78f, 0.92f);
+
+                var itemLbl = new Label(displayName);
+                itemLbl.style.fontSize = 12;
+                itemLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                itemLbl.style.color = string.IsNullOrEmpty(equippedId)
+                    ? new Color(0.50f, 0.54f, 0.62f)
+                    : (def != null ? GetTierHighlightColor(def.RarityTier) : new Color(0.95f, 0.92f, 0.75f));
+
+                info.Add(slotLbl);
+                info.Add(itemLbl);
+                if (!string.IsNullOrEmpty(bonusLine))
+                {
+                    var bonusLbl = new Label(bonusLine);
+                    bonusLbl.style.fontSize = 10;
+                    bonusLbl.style.color = new Color(0.75f, 0.88f, 0.82f);
+                    bonusLbl.style.whiteSpace = WhiteSpace.Normal;
+                    info.Add(bonusLbl);
+                }
+
+                // Slots de Gema (0→5) integrados diretamente em cada equipamento equipado
+                if (_unit != null && !string.IsNullOrEmpty(equippedId))
+                {
+                    int maxGemSlots = GemSocketManager.GetMaxPossibleSlotCount(_unit, slot);
+                    int unlockedGemSlots = GemSocketManager.GetUnlockedSlotCount(_unit, slot);
+                    if (maxGemSlots > 0)
+                    {
+                        var gemStrip = BuildEquipmentGemSocketStrip(slot, unlockedGemSlots, maxGemSlots);
+                        info.Add(gemStrip);
+                    }
+                }
+                row.Add(info);
+
+                if (!string.IsNullOrEmpty(equippedId) && _unit != null && _inventory != null)
+                {
+                    var capturedSlot = slot;
+                    var unequipBtn = new Button(() =>
+                    {
+                        if (EquipmentManager.UnequipSlot(_unit, capturedSlot, _inventory, out string msg))
+                        {
+                            _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 1.8f);
+                            _heroStage?.RefreshEquippedLoadout(_unit);
+                            RefreshActiveTabContent();
+                        }
+                        else
+                        {
+                            _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 1.8f);
+                        }
+                    }) { text = "DESEQUIPAR" };
+                    unequipBtn.AddToClassList("pd-btn-secondary");
+                    unequipBtn.style.fontSize = 10;
+                    unequipBtn.style.flexShrink = 0;
+                    row.Add(unequipBtn);
+                }
+
+                scroll.Add(row);
+            }
+
+            // Seção de troca rápida: equipamentos disponíveis no inventário 10x8
+            if (_inventory?.GridPlacements != null && _unit != null)
+            {
+                var equippableItems = new List<(string itemId, ItemDefinition def, int qty)>();
+                var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var p in _inventory.GridPlacements)
+                {
+                    if (p == null || string.IsNullOrEmpty(p.ItemId) || p.Quantity <= 0) continue;
+                    if (!seenIds.Add(p.ItemId)) continue;
+                    var def = ItemCatalog.Get(p.ItemId);
+                    if (def == null || def.EquipSlot == EquipmentSlot.None || def.EquipSlot == EquipmentSlot.Backpack) continue;
+                    equippableItems.Add((p.ItemId, def, _inventory.GetCount(p.ItemId)));
+                }
+
+                if (equippableItems.Count > 0)
+                {
+                    var invHeader = new Label($"EQUIPÁVEIS NA BOLSA ({equippableItems.Count})");
+                    invHeader.AddToClassList("pd-subtitle");
+                    invHeader.style.color = new Color(0.98f, 0.85f, 0.36f);
+                    invHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    invHeader.style.marginTop = 10;
+                    invHeader.style.marginBottom = 4;
+                    scroll.Add(invHeader);
+
+                    foreach (var (itemId, def, qty) in equippableItems)
+                    {
+                        var bagRow = new VisualElement();
+                        bagRow.AddToClassList("pd-attr-row");
+                        bagRow.style.flexDirection = FlexDirection.Row;
+                        bagRow.style.alignItems = Align.Center;
+                        bagRow.style.marginBottom = 3;
+
+                        Texture2D bTex = ResolveItemIconTexture(itemId);
+                        var bThumb = new VisualElement();
+                        bThumb.style.width = 32;
+                        bThumb.style.height = 32;
+                        bThumb.style.marginRight = 8;
+                        bThumb.style.flexShrink = 0;
+                        bThumb.style.position = Position.Relative;
+                        SetBorderWidth(bThumb.style, 1);
+                        SetBorderRadius(bThumb.style, 4);
+                        if (bTex != null)
+                        {
+                            var bImg = new Image { image = bTex, scaleMode = ScaleMode.ScaleToFit };
+                            bImg.style.width = Length.Percent(100);
+                            bImg.style.height = Length.Percent(100);
+                            bThumb.Add(bImg);
+                        }
+                        ApplyTierHighlightStyling(bThumb, def, showTierPill: true);
+                        TryAttachSkillNecklaceBadge(bThumb, def, badgeSize: 13);
+                        bagRow.Add(bThumb);
+
+                        var bInfo = new VisualElement();
+                        bInfo.style.flexGrow = 1;
+                        bInfo.style.flexShrink = 1;
+                        var bName = new Label($"{def.Name}" + (qty > 1 ? $" x{qty}" : ""));
+                        bName.style.fontSize = 11;
+                        bName.style.unityFontStyleAndWeight = FontStyle.Bold;
+                        bName.style.color = GetTierHighlightColor(def.RarityTier);
+                        var bMeta = new Label($"{EquipmentManager.GetSlotDisplayName(def.EquipSlot)} · {BuildItemShortBonusText(def)}");
+                        bMeta.style.fontSize = 10;
+                        bMeta.style.color = new Color(0.72f, 0.84f, 0.92f);
+                        bMeta.style.whiteSpace = WhiteSpace.Normal;
+                        bInfo.Add(bName);
+                        bInfo.Add(bMeta);
+                        bagRow.Add(bInfo);
+
+                        string capturedItemId = itemId;
+                        var eqBtn = new Button(() =>
+                        {
+                            if (EquipmentManager.EquipItem(_unit, capturedItemId, _inventory, out string msg))
+                            {
+                                _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 2.0f);
+                                _heroStage?.RefreshEquippedLoadout(_unit);
+                                RefreshActiveTabContent();
+                            }
+                            else
+                            {
+                                _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.0f);
+                            }
+                        }) { text = "EQUIPAR" };
+                        eqBtn.AddToClassList("pd-btn-gold");
+                        eqBtn.style.fontSize = 10;
+                        eqBtn.style.flexShrink = 0;
+                        bagRow.Add(eqBtn);
+
+                        scroll.Add(bagRow);
+                    }
+                }
+            }
+
+            // Seção de Gemas na Bolsa (Seleção para Engaste + Fusão 3× → Tier+1)
+            BuildGemInventoryAndFusionSection(scroll);
+
+            root.Add(scroll);
+        }
+
+        private string ResolveSelectedGemIdInInventory()
+        {
+            if (_inventory == null) return null;
+            if (!string.IsNullOrEmpty(_selectedGemIdForSocket) && _inventory.GetCount(_selectedGemIdForSocket) > 0)
+                return _selectedGemIdForSocket;
+
+            if (_inventory.Stacks != null)
+            {
+                for (int i = 0; i < _inventory.Stacks.Count; i++)
+                {
+                    var st = _inventory.Stacks[i];
+                    if (st != null && st.Quantity > 0 && GemSocketManager.IsGem(st.ItemId))
+                    {
+                        _selectedGemIdForSocket = st.ItemId;
+                        return st.ItemId;
+                    }
+                }
+            }
+            return null;
+        }
+
+        private VisualElement BuildEquipmentGemSocketStrip(EquipmentSlot slot, int unlockedSlots, int maxSlots)
+        {
+            var strip = new VisualElement();
+            strip.style.flexDirection = FlexDirection.Row;
+            strip.style.flexWrap = Wrap.Wrap;
+            strip.style.alignItems = Align.Center;
+            strip.style.marginTop = 4;
+
+            var prefix = new Label($"Gemas ({unlockedSlots}/{maxSlots}):");
+            prefix.style.fontSize = 9;
+            prefix.style.color = new Color(0.68f, 0.84f, 0.96f);
+            prefix.style.marginRight = 5;
+            strip.Add(prefix);
+
+            for (int idx = 0; idx < maxSlots; idx++)
+            {
+                int capturedIdx = idx;
+                EquipmentSlot capturedSlot = slot;
+
+                if (idx >= unlockedSlots)
+                {
+                    int reqLv = GemSocketManager.GetNextUnlockLevelForUniqueWeaponSocket(idx);
+                    var lockPill = new Label($"🔒 Nv.{reqLv}");
+                    lockPill.style.fontSize = 9;
+                    lockPill.style.color = new Color(0.62f, 0.56f, 0.42f);
+                    lockPill.style.backgroundColor = new Color(0.10f, 0.11f, 0.16f, 0.85f);
+                    SetBorderWidth(lockPill.style, 1);
+                    SetBorderColor(lockPill.style, new Color(0.42f, 0.36f, 0.24f, 0.65f));
+                    SetBorderRadius(lockPill.style, 4);
+                    lockPill.style.paddingLeft = 5;
+                    lockPill.style.paddingRight = 5;
+                    lockPill.style.paddingTop = 1;
+                    lockPill.style.paddingBottom = 1;
+                    lockPill.style.marginRight = 4;
+                    lockPill.style.marginBottom = 2;
+                    strip.Add(lockPill);
+                    continue;
+                }
+
+                string socketedId = GemSocketManager.GetSocketedGemId(_unit, slot, idx);
+                if (!string.IsNullOrEmpty(socketedId))
+                {
+                    var gemDef = ItemCatalog.Get(socketedId);
+                    GemSocketManager.TryParseGemId(socketedId, out var fam, out int tier);
+                    Color tierColor = gemDef != null ? GetTierHighlightColor(gemDef.RarityTier) : new Color(0.45f, 0.92f, 1f);
+
+                    var removeBtn = new Button(() =>
+                    {
+                        if (GemSocketManager.UnsocketGem(_unit, capturedSlot, capturedIdx, _inventory, out string msg))
+                        {
+                            _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 1.8f);
+                            RefreshActiveTabContent();
+                        }
+                        else
+                        {
+                            _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 1.8f);
+                        }
+                    }) { text = $"◆ {GemSocketCatalog.GetFamilyDisplayName(fam)} T{tier} ✕" };
+                    removeBtn.style.fontSize = 9;
+                    removeBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    removeBtn.style.color = tierColor;
+                    removeBtn.style.backgroundColor = new Color(tierColor.r * 0.18f, tierColor.g * 0.18f, tierColor.b * 0.18f, 0.92f);
+                    SetBorderWidth(removeBtn.style, 1);
+                    SetBorderColor(removeBtn.style, tierColor);
+                    SetBorderRadius(removeBtn.style, 4);
+                    removeBtn.style.paddingLeft = 6;
+                    removeBtn.style.paddingRight = 6;
+                    removeBtn.style.paddingTop = 2;
+                    removeBtn.style.paddingBottom = 2;
+                    removeBtn.style.marginRight = 4;
+                    removeBtn.style.marginBottom = 2;
+                    removeBtn.tooltip = gemDef != null ? GemSocketManager.BuildGemShortBonusText(gemDef) : socketedId;
+                    strip.Add(removeBtn);
+                }
+                else
+                {
+                    var addBtn = new Button(() =>
+                    {
+                        string targetGem = ResolveSelectedGemIdInInventory();
+                        if (string.IsNullOrEmpty(targetGem))
+                        {
+                            _feedback?.ShowToast("Nenhuma Gema na bolsa! Encontre gemas em Baús do Tesouro ou batalhas.", CombatFeedbackStyle.NormalDamage, 2.0f);
+                            return;
+                        }
+                        if (GemSocketManager.SocketGem(_unit, capturedSlot, capturedIdx, targetGem, _inventory, out string msg))
+                        {
+                            _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 2.0f);
+                            RefreshActiveTabContent();
+                        }
+                        else
+                        {
+                            _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.0f);
+                        }
+                    }) { text = $"○ #{idx + 1} +Engastar" };
+                    addBtn.style.fontSize = 9;
+                    addBtn.style.color = new Color(0.50f, 0.90f, 1f);
+                    addBtn.style.backgroundColor = new Color(0.06f, 0.14f, 0.22f, 0.85f);
+                    SetBorderWidth(addBtn.style, 1);
+                    SetBorderColor(addBtn.style, new Color(0.28f, 0.72f, 0.92f, 0.75f));
+                    SetBorderRadius(addBtn.style, 4);
+                    addBtn.style.paddingLeft = 6;
+                    addBtn.style.paddingRight = 6;
+                    addBtn.style.paddingTop = 2;
+                    addBtn.style.paddingBottom = 2;
+                    addBtn.style.marginRight = 4;
+                    addBtn.style.marginBottom = 2;
+                    strip.Add(addBtn);
+                }
+            }
+
+            return strip;
+        }
+
+        private void BuildGemInventoryAndFusionSection(VisualElement parent)
+        {
+            if (_inventory == null || _inventory.Stacks == null) return;
+
+            var gems = new List<(string itemId, ItemDefinition def, int qty, int tier)>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < _inventory.Stacks.Count; i++)
+            {
+                var st = _inventory.Stacks[i];
+                if (st == null || st.Quantity <= 0 || !GemSocketManager.TryParseGemId(st.ItemId, out _, out int tier)) continue;
+                if (!seen.Add(st.ItemId)) continue;
+                var def = ItemCatalog.Get(st.ItemId);
+                if (def != null)
+                    gems.Add((st.ItemId, def, _inventory.GetCount(st.ItemId), tier));
+            }
+
+            if (gems.Count == 0) return;
+
+            string activeGemId = ResolveSelectedGemIdInInventory();
+            gems.Sort((a, b) => b.tier != a.tier ? b.tier.CompareTo(a.tier) : string.CompareOrdinal(a.itemId, b.itemId));
+
+            var header = new Label($"✦ GEMAS / RUNAS NA BOLSA & COMBINAÇÃO 2→1 ({gems.Count} tipos · {_inventory.Gold} Soberanos)");
+            header.AddToClassList("pd-subtitle");
+            header.style.color = new Color(0.45f, 0.94f, 1.00f);
+            header.style.unityFontStyleAndWeight = FontStyle.Bold;
+            header.style.marginTop = 10;
+            header.style.marginBottom = 4;
+            parent.Add(header);
+
+            foreach (var (gemId, def, qty, tier) in gems)
+            {
+                bool isActive = string.Equals(activeGemId, gemId, StringComparison.OrdinalIgnoreCase);
+                var row = new VisualElement();
+                row.AddToClassList("pd-attr-row");
+                row.style.flexDirection = FlexDirection.Row;
+                row.style.alignItems = Align.Center;
+                row.style.marginBottom = 3;
+                if (isActive)
+                {
+                    SetBorderWidth(row.style, 1.5f);
+                    SetBorderColor(row.style, new Color(0.32f, 0.95f, 1f, 0.90f));
+                }
+
+                Texture2D gTex = ResolveItemIconTexture(gemId);
+                var gThumb = new VisualElement();
+                gThumb.style.width = 30;
+                gThumb.style.height = 30;
+                gThumb.style.marginRight = 8;
+                gThumb.style.flexShrink = 0;
+                gThumb.style.position = Position.Relative;
+                SetBorderWidth(gThumb.style, 1);
+                SetBorderRadius(gThumb.style, 4);
+                if (gTex != null)
+                {
+                    var gImg = new Image { image = gTex, scaleMode = ScaleMode.ScaleToFit };
+                    gImg.style.width = Length.Percent(100);
+                    gImg.style.height = Length.Percent(100);
+                    gThumb.Add(gImg);
+                }
+                ApplyTierHighlightStyling(gThumb, def, showTierPill: true);
+                row.Add(gThumb);
+
+                var gInfo = new VisualElement();
+                gInfo.style.flexGrow = 1;
+                gInfo.style.flexShrink = 1;
+                var gName = new Label($"{def.Name}  x{qty}");
+                gName.style.fontSize = 11;
+                gName.style.unityFontStyleAndWeight = FontStyle.Bold;
+                gName.style.color = GetTierHighlightColor(def.RarityTier);
+                var gStats = new Label(GemSocketManager.BuildGemShortBonusText(def));
+                gStats.style.fontSize = 10;
+                gStats.style.color = new Color(0.75f, 0.88f, 0.96f);
+                gStats.style.whiteSpace = WhiteSpace.Normal;
+                gInfo.Add(gName);
+                gInfo.Add(gStats);
+                row.Add(gInfo);
+
+                string capturedGemId = gemId;
+                var selectBtn = new Button(() =>
+                {
+                    _selectedGemIdForSocket = capturedGemId;
+                    _feedback?.ShowToast($"Gema ativa para engaste: {def.Name}", CombatFeedbackStyle.AchievementToast, 1.5f);
+                    RefreshActiveTabContent();
+                }) { text = isActive ? "✓ ATIVA" : "USAR" };
+                selectBtn.AddToClassList(isActive ? "pd-btn-primary" : "pd-btn-secondary");
+                selectBtn.style.fontSize = 9;
+                selectBtn.style.marginRight = 4;
+                selectBtn.style.flexShrink = 0;
+                row.Add(selectBtn);
+
+                if (qty >= GemSocketManager.FusionRequiredCount && tier < GemSocketCatalog.TierCount)
+                {
+                    int sovereignCost = GemSocketManager.GetFusionSovereignCost(tier);
+                    int chancePct = GemSocketManager.GetFusionSuccessChancePercent(tier);
+                    var fuseBtn = new Button(() =>
+                    {
+                        var outcome = GemSocketManager.TryFuseTwoGems(capturedGemId, _inventory, out string upgradedId, out string msg);
+                        if (outcome == GemFusionOutcome.Succeeded)
+                        {
+                            _selectedGemIdForSocket = upgradedId;
+                            _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 2.4f);
+                            RefreshActiveTabContent();
+                        }
+                        else if (outcome == GemFusionOutcome.Failed)
+                        {
+                            _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.6f);
+                            RefreshActiveTabContent();
+                        }
+                        else
+                        {
+                            _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.0f);
+                        }
+                    }) { text = $"COMBINAR 2→1 · {chancePct}% ({sovereignCost} Sob.)" };
+                    fuseBtn.AddToClassList("pd-btn-gold");
+                    fuseBtn.style.fontSize = 9;
+                    fuseBtn.style.flexShrink = 0;
+                    row.Add(fuseBtn);
+                }
+
+                parent.Add(row);
+            }
         }
 
         private void BuildConsumablesView(VisualElement root)
@@ -751,67 +1780,352 @@ namespace PlanetDiscover.Presentation.UI
             title.AddToClassList("pd-title");
             root.Add(title);
 
-            var list = new VisualElement();
-            list.style.marginTop = 10;
-            AddEquipSlot(list, "Slot 1", "Poção de Regeneração Vital (T1)", "pot_vital_regen");
-            AddEquipSlot(list, "Slot 2", "Soro de Éter Concentrado (T2)", "pot_arcane_t2");
-            AddEquipSlot(list, "Slot 3", "Elixir de Fúria Cósmica (T1)", "pot_fury_t1");
-            AddEquipSlot(list, "Slot 4", "Antídoto Universal / Panaceia", "pot_panacea");
-            root.Add(list);
+            // Status atual do herói + capacidade da Mochila Médica
+            if (_unit != null)
+            {
+                var statusRow = new VisualElement();
+                statusRow.style.flexDirection = FlexDirection.Row;
+                statusRow.style.flexWrap = Wrap.Wrap;
+                statusRow.style.marginTop = 4;
+                statusRow.style.marginBottom = 6;
+
+                AddStatPill(statusRow, $"HP: {_unit.CurrentHp}/{_unit.MaxHp}");
+                AddStatPill(statusRow, $"MP: {_unit.CurrentMp}/{_unit.MaxMp}");
+                if (_backpack != null)
+                    AddStatPill(statusRow, $"Mochila Médica T{_backpack.Tier}: {_backpack.UsedCount}/{_backpack.Capacity}");
+
+                if (_unit.Statuses != null && _unit.Statuses.Count > 0)
+                {
+                    var activeNames = new List<string>();
+                    foreach (var st in _unit.Statuses)
+                        if (st != null && st.RemainingSeconds > 0f)
+                            activeNames.Add(st.Type.ToString());
+                    if (activeNames.Count > 0)
+                        AddStatPill(statusRow, $"Buffs: {string.Join(", ", activeNames)}");
+                }
+                root.Add(statusRow);
+            }
+
+            var scroll = new ScrollView(ScrollViewMode.Vertical);
+            scroll.style.flexGrow = 1;
+            scroll.style.marginTop = 4;
+
+            bool anyItem = false;
+
+            // 1. Itens armazenados na Mochila Médica
+            if (_backpack?.StoredItems != null)
+            {
+                foreach (var stack in _backpack.StoredItems)
+                {
+                    if (stack == null || string.IsNullOrEmpty(stack.ItemId) || stack.Quantity <= 0) continue;
+                    anyItem = true;
+                    AddConsumableRow(scroll, stack.ItemId, stack.Quantity, sourceTag: "Mochila");
+                }
+            }
+
+            // 2. Poções de Buff e Suprimentos Médicos no Inventário 10x8
+            if (_inventory?.GridPlacements != null)
+            {
+                var invCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                foreach (var p in _inventory.GridPlacements)
+                {
+                    if (p == null || string.IsNullOrEmpty(p.ItemId) || p.Quantity <= 0) continue;
+                    var def = ItemCatalog.Get(p.ItemId);
+                    bool isUsable = PotionBuffSystem.IsBuffPotion(p.ItemId) || (def != null && def.IsMedicalSupply);
+                    if (!isUsable) continue;
+                    invCounts[p.ItemId] = invCounts.TryGetValue(p.ItemId, out int cur) ? cur + p.Quantity : p.Quantity;
+                }
+
+                foreach (var kvp in invCounts)
+                {
+                    anyItem = true;
+                    AddConsumableRow(scroll, kvp.Key, kvp.Value, sourceTag: "Bolsa");
+                }
+            }
+
+            if (!anyItem)
+            {
+                var emptyCard = new VisualElement();
+                emptyCard.AddToClassList("pd-card");
+                emptyCard.style.marginTop = 10;
+                var emptyLbl = new Label("Nenhuma poção ou suprimento médico disponível na Mochila Médica ou no Inventário.");
+                emptyLbl.style.color = new Color(0.68f, 0.74f, 0.82f);
+                emptyLbl.style.fontSize = 12;
+                emptyLbl.style.whiteSpace = WhiteSpace.Normal;
+                emptyCard.Add(emptyLbl);
+                scroll.Add(emptyCard);
+            }
+
+            root.Add(scroll);
+        }
+
+        private void AddConsumableRow(VisualElement parent, string itemId, int qty, string sourceTag)
+        {
+            var def = ItemCatalog.Get(itemId);
+            var row = new VisualElement();
+            row.AddToClassList("pd-attr-row");
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.Center;
+            row.style.marginBottom = 4;
+
+            Texture2D tex = ResolveItemIconTexture(itemId);
+            var thumb = new VisualElement();
+            thumb.style.width = 36;
+            thumb.style.height = 36;
+            thumb.style.marginRight = 8;
+            thumb.style.flexShrink = 0;
+            SetBorderWidth(thumb.style, 1);
+            SetBorderColor(thumb.style, new Color(0.42f, 0.94f, 0.60f, 0.85f));
+            SetBorderRadius(thumb.style, 4);
+            if (tex != null)
+            {
+                var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit };
+                img.style.width = Length.Percent(100);
+                img.style.height = Length.Percent(100);
+                thumb.Add(img);
+            }
+            else
+            {
+                thumb.style.backgroundColor = new Color(0.08f, 0.16f, 0.12f, 0.9f);
+            }
+            row.Add(thumb);
+
+            var info = new VisualElement();
+            info.style.flexGrow = 1;
+            info.style.flexShrink = 1;
+
+            var nameLbl = new Label($"{(def != null ? def.Name : itemId)} [{sourceTag}]");
+            nameLbl.style.fontSize = 12;
+            nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            nameLbl.style.color = new Color(0.95f, 0.98f, 0.82f);
+
+            string descText = def != null && !string.IsNullOrEmpty(def.Description)
+                ? def.Description
+                : BuildConsumableEffectFallback(def);
+            var descLbl = new Label(descText);
+            descLbl.style.fontSize = 10;
+            descLbl.style.color = new Color(0.70f, 0.84f, 0.74f);
+            descLbl.style.whiteSpace = WhiteSpace.Normal;
+
+            info.Add(nameLbl);
+            info.Add(descLbl);
+            row.Add(info);
+
+            var qtyLbl = new Label($"x{qty}");
+            qtyLbl.style.fontSize = 13;
+            qtyLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            qtyLbl.style.color = new Color(1f, 0.92f, 0.45f);
+            qtyLbl.style.marginRight = 8;
+            qtyLbl.style.flexShrink = 0;
+            row.Add(qtyLbl);
+
+            if (_unit != null)
+            {
+                string capturedId = itemId;
+                var useBtn = new Button(() =>
+                {
+                    bool ok = TryConsumeItem(capturedId, out string msg);
+                    _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
+                    if (ok) RefreshActiveTabContent();
+                }) { text = "USAR" };
+                useBtn.AddToClassList("pd-btn-primary");
+                useBtn.style.fontSize = 10;
+                useBtn.style.flexShrink = 0;
+                row.Add(useBtn);
+            }
+
+            parent.Add(row);
+        }
+
+        private bool TryConsumeItem(string itemId, out string msg)
+        {
+            if (_unit == null)
+            {
+                msg = "Nenhum herói selecionado.";
+                return false;
+            }
+            if (PotionBuffSystem.IsBuffPotion(itemId))
+                return PotionBuffSystem.DrinkBuffPotion(_unit, itemId, _backpack, _inventory, out msg);
+
+            return ConsumableAndFoodRules.UseMedicalItem(itemId, _unit, _backpack, _inventory, requireBackpackOnly: false, out msg);
+        }
+
+        private static string BuildConsumableEffectFallback(ItemDefinition def)
+        {
+            if (def == null) return "";
+            var sb = new System.Text.StringBuilder();
+            if (def.HealHp > 0) sb.Append($"+{def.HealHp} HP  ");
+            if (def.RestoreMp > 0) sb.Append($"+{def.RestoreMp} MP  ");
+            if (def.CtBoost > 0f) sb.Append($"+{def.CtBoost:0} CT  ");
+            return sb.ToString().Trim();
+        }
+
+        private static string BuildItemShortBonusText(ItemDefinition def)
+        {
+            if (def == null) return "";
+            var sb = new System.Text.StringBuilder();
+            if (def.BonusAtk != 0) sb.Append($"ATK +{def.BonusAtk}  ");
+            if (def.BonusMag != 0) sb.Append($"MAG +{def.BonusMag}  ");
+            if (def.BonusDef != 0) sb.Append($"DEF +{def.BonusDef}  ");
+            if (def.BonusMDef != 0) sb.Append($"MDEF +{def.BonusMDef}  ");
+            if (def.BonusSpeed != 0) sb.Append($"SPD +{def.BonusSpeed}  ");
+            if (def.BonusMaxHp != 0) sb.Append($"HP +{def.BonusMaxHp}  ");
+            if (def.BonusMaxMp != 0) sb.Append($"MP +{def.BonusMaxMp}  ");
+            if (def.BonusAttackSpeedPercent > 0f) sb.Append($"ASPD +{(int)Math.Round(def.BonusAttackSpeedPercent * 100f)}%  ");
+            if (def.BonusElementalResistPercent > 0f) sb.Append($"ResElem +{(int)Math.Round(def.BonusElementalResistPercent * 100f)}%  ");
+            if (def.BonusDebuffResistPercent > 0f) sb.Append($"ResDebuff +{(int)Math.Round(def.BonusDebuffResistPercent * 100f)}%  ");
+            if (def.BoostedSkillPowerBonusPercent > 0f) sb.Append($"Skill +{(int)Math.Round(def.BoostedSkillPowerBonusPercent * 100f)}%  ");
+            if (!string.IsNullOrEmpty(def.UniqueArmorAbilityName)) sb.Append($"✦ {def.UniqueArmorAbilityName}");
+            return sb.ToString().Trim();
+        }
+
+        private static string BuildGearPassiveSummaryText(GearPassiveSummary g)
+        {
+            if (g == null) return "";
+            var parts = new System.Text.StringBuilder();
+            if (g.PhysicalDamageTakenMult < 0.999f) parts.Append($"Dano Físico -{(int)Math.Round((1f - g.PhysicalDamageTakenMult) * 100f)}%  ");
+            if (g.AllDamageTakenMult < 0.999f) parts.Append($"Dano Total -{(int)Math.Round((1f - g.AllDamageTakenMult) * 100f)}%  ");
+            if (g.PhysicalDamageBonusPercent > 0f) parts.Append($"ATK +{(int)Math.Round(g.PhysicalDamageBonusPercent * 100f)}%  ");
+            if (g.MagicalDamageBonusPercent > 0f) parts.Append($"MAG +{(int)Math.Round(g.MagicalDamageBonusPercent * 100f)}%  ");
+            if (g.CritDamageBonusPercent > 0f) parts.Append($"Crít +{(int)Math.Round(g.CritDamageBonusPercent * 100f)}%  ");
+            if (g.BonusAttackSpeedPercent > 0f) parts.Append($"ASPD +{(int)Math.Round(g.BonusAttackSpeedPercent * 100f)}%  ");
+            if (g.AllElementalResistPercent > 0f) parts.Append($"ResElem +{(int)Math.Round(g.AllElementalResistPercent * 100f)}%  ");
+            if (g.DebuffResistPercent > 0f) parts.Append($"ResDebuff +{(int)Math.Round(g.DebuffResistPercent * 100f)}%  ");
+            if (g.FlatHpRegenPerRound > 0) parts.Append($"Regen +{g.FlatHpRegenPerRound} HP/t  ");
+            if (g.PercentHpRegenPerRound > 0f) parts.Append($"Regen +{(int)Math.Round(g.PercentHpRegenPerRound * 100f)}% HP/t  ");
+            if (g.PercentMpRegenPerRound > 0f) parts.Append($"Regen +{(int)Math.Round(g.PercentMpRegenPerRound * 100f)}% MP/t  ");
+            if (g.ReflectMeleePercent > 0f) parts.Append($"Reflete Melee {(int)Math.Round(g.ReflectMeleePercent * 100f)}%  ");
+            if (g.ReflectAllPercent > 0f) parts.Append($"Reflete Tudo {(int)Math.Round(g.ReflectAllPercent * 100f)}%  ");
+            if (g.StartsWithShield) parts.Append("Shield ✦  ");
+            if (g.StartsWithProtect) parts.Append("Protect ✦  ");
+            if (g.StartsWithShell) parts.Append("Shell ✦  ");
+            if (g.StartsWithReraise) parts.Append("Reraise ✦  ");
+            if (g.StartsWithHaste) parts.Append("Haste ✦  ");
+            if (g.ImmuneKnockback) parts.Append("Imune Knockback  ");
+            if (g.ImmunePetrifyOrDoom) parts.Append("Imune Petrify/Doom  ");
+            if (g.ImmuneSlowOrStop) parts.Append("Imune Slow/Stop  ");
+            if (g.DoubleActionEchoChance > 0f) parts.Append($"Pulso Duplo {(int)Math.Round(g.DoubleActionEchoChance * 100f)}%  ");
+            if (g.MpCostDiscountPercent > 0f) parts.Append($"Custo MP -{(int)Math.Round(g.MpCostDiscountPercent * 100f)}%  ");
+            return parts.Length > 0 ? $"⚙ Passivas Ativas: {parts.ToString().Trim()}" : "";
         }
 
         private static readonly Dictionary<string, Texture2D> ItemIconCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
 
-        private static Texture2D ResolveItemIconTexture(string itemId)
+        public static Texture2D ResolveItemIconTexture(string itemId)
         {
             if (string.IsNullOrEmpty(itemId)) return null;
             if (ItemIconCache.TryGetValue(itemId, out var cached)) return cached;
 
             Texture2D tex = Resources.Load<Texture2D>($"Textures/UI/Items/{itemId}")
+                ?? Resources.Load<Texture2D>($"Textures/UI/Items/Amulets/{itemId}")
                 ?? Resources.Load<Texture2D>($"Textures/Items/{itemId}")
                 ?? Resources.Load<Texture2D>($"Textures/UI/Potions/{itemId}");
+            if (tex == null)
+            {
+                var def = ItemCatalog.Get(itemId);
+                if (def != null && !string.IsNullOrEmpty(def.ThumbnailResourcePath))
+                    tex = Resources.Load<Texture2D>(def.ThumbnailResourcePath);
+
+                // Usa automaticamente a miniatura 3D renderizada da arma/escudo vinculada em ResourceModelPath!
+                if (tex == null && def != null && !string.IsNullOrEmpty(def.ResourceModelPath))
+                {
+                    string modelPath = def.ResourceModelPath.Replace("\\", "/");
+                    int slash = modelPath.LastIndexOf('/');
+                    string baseName = slash >= 0 ? modelPath.Substring(slash + 1) : modelPath;
+                    if (baseName.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase))
+                        baseName = baseName.Substring(0, baseName.Length - 4);
+                    tex = Resources.Load<Texture2D>($"Textures/UI/Items/{baseName}");
+                }
+
+                if (tex == null && itemId.StartsWith("neck_", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Todos os Tiers (T1..T6) de cada colar de skill compartilham a arte única do T6!
+                    int tIdx = itemId.LastIndexOf("_t", StringComparison.OrdinalIgnoreCase);
+                    if (tIdx > 5)
+                    {
+                        string skillPart = itemId.Substring(5, tIdx - 5);
+                        string amuletPath = TieredGearAndJewelrySystem.ResolveSkillAmuletTexturePath(skillPart);
+                        tex = Resources.Load<Texture2D>(amuletPath);
+                    }
+                    if (tex == null)
+                        tex = Resources.Load<Texture2D>("Textures/UI/Items/neck_skill_t6")
+                           ?? Resources.Load<Texture2D>("Textures/UI/Items/col_t6_medalhao_borboleta_anu");
+                }
+
+                if (tex == null)
+                {
+                    string fallbackIcon = ResolveEquipmentCategoryFallbackIcon(itemId, def);
+                    if (!string.IsNullOrEmpty(fallbackIcon))
+                        tex = Resources.Load<Texture2D>($"Textures/UI/Items/{fallbackIcon}");
+                }
+            }
             ItemIconCache[itemId] = tex;
             return tex;
         }
 
-        private static void AddEquipSlot(VisualElement parent, string slotName, string itemName, string itemId = null)
+        private static string ResolveEquipmentCategoryFallbackIcon(string itemId, ItemDefinition def)
         {
-            var box = new VisualElement();
-            box.AddToClassList("pd-attr-row");
+            if (string.IsNullOrEmpty(itemId)) return null;
+            string low = itemId.ToLowerInvariant();
 
-            var left = new VisualElement();
-            left.style.flexDirection = FlexDirection.Row;
-            left.style.alignItems = Align.Center;
+            if (low.StartsWith("anl_t1")) return "ring_prot_t1";
+            if (low.StartsWith("gem_rubi_")) return "frag_03_energia";
+            if (low.StartsWith("gem_safira_")) return "frag_04_mente";
+            if (low.StartsWith("gem_esmeralda_")) return "frag_06_espaco";
+            if (low.StartsWith("gem_diamante_")) return "ore_crystal";
+            if (low.StartsWith("gem_ametista_")) return "frag_05_tempo";
+            if (low.StartsWith("gem_opala_")) return "frag_07_convergencia";
+            if (low.StartsWith("anl_t2")) return "ring_prot_t2";
+            if (low.StartsWith("anl_t3")) return "ring_prot_t3";
+            if (low.StartsWith("anl_t4")) return "ring_prot_t4";
+            if (low.StartsWith("anl_t5")) return "ring_prot_t5";
+            if (low.StartsWith("anl_t6")) return "ring_prot_t6";
 
-            Texture2D tex = ResolveItemIconTexture(itemId);
-            if (tex != null)
+            if (low.StartsWith("arm_t1")) return "eq_t1_md_explorador";
+            if (low.StartsWith("arm_t2")) return "eq_t2_hv_colosso";
+            if (low.StartsWith("arm_t3")) return "eq_t3_md_arconte";
+            if (low.StartsWith("arm_t4")) return "eq_t4_hv_tita_solar";
+            if (low.StartsWith("arm_t5")) return "eq_t5_md_infinito";
+            if (low.StartsWith("arm_t6")) return "eq_t6_md_borboleta";
+
+            if (low.StartsWith("bot_")) return "eq_feet_boots";
+            if (low.StartsWith("cal_")) return "eq_leg_greaves";
+            if (low.StartsWith("elm_")) return "eq_head_cocar_tech";
+            if (low.StartsWith("luv_")) return (low.Contains("_t4") || low.Contains("_t5") || low.Contains("_t6")) ? "wpn_t4_luva_lendaria" : "eq_arm_vambrace";
+            if (low.StartsWith("esc_")) return low.Contains("_t6") ? "eq_ultra_escudo_nacar" : (low.Contains("_t4") ? "eq_t4_escudo_lendario" : "eq_shield_aegis");
+
+            if (low.StartsWith("w1m_")) return low.Contains("_t1") ? "eq_sword_iron" : (low.Contains("_t4") ? "wpn_t4_espada_1m" : "eq_plasmablade");
+            if (low.StartsWith("w1r_")) return low.Contains("orbe") ? "eq_antimatter_orb" : (low.Contains("grimorio") ? "eq_spellbook_void" : "eq_dual_pistols");
+            if (low.StartsWith("w2m_")) return low.Contains("machado") ? "eq_axe_plasma" : (low.Contains("alabarda") ? "wpn_t4_lanca_lendaria" : (low.Contains("vazio") ? "void_greatsword" : "wpn_t4_espada_2m"));
+            if (low.StartsWith("w2r_")) return low.Contains("cajado") ? (low.Contains("_t4") ? "wpn_t4_cajado_lendario" : "eq_aetherstaff") : (low.Contains("rifle") ? "eq_rifle_pulse" : "eq_bow_cosmic");
+
+            if (low.StartsWith("ship_wpn_")) return "wpn_t4_rifle_lendario";
+            if (low.StartsWith("ship_arm_")) return "eq_t4_escudo_lendario";
+            if (low.StartsWith("ship_mod_")) return "item_warp_fuel";
+
+            if (def != null && def.EquipSlot != EquipmentSlot.None)
             {
-                var thumb = new VisualElement();
-                thumb.style.width = 36;
-                thumb.style.height = 36;
-                thumb.style.marginRight = 10;
-                thumb.style.flexShrink = 0;
-                SetBorderWidth(thumb.style, 1);
-                SetBorderColor(thumb.style, new Color(0.85f, 0.72f, 0.32f, 0.75f));
-                SetBorderRadius(thumb.style, 4);
-                var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit };
-                img.style.width = Length.Percent(100);
-                img.style.height = Length.Percent(100);
-                thumb.Add(img);
-                left.Add(thumb);
+                switch (def.EquipSlot)
+                {
+                    case EquipmentSlot.Weapon: return "wpn_t4_espada_1m";
+                    case EquipmentSlot.Shield: return "eq_shield_aegis";
+                    case EquipmentSlot.Armor: return "eq_exoarmor";
+                    case EquipmentSlot.Headpiece: return "eq_head_cocar_tech";
+                    case EquipmentSlot.LegShinKnee: return "eq_leg_greaves";
+                    case EquipmentSlot.Feet: return "eq_feet_boots";
+                    case EquipmentSlot.Shoulder: return "eq_shoulder_pauldron";
+                    case EquipmentSlot.Forearm: return "eq_forearm_bracer";
+                    case EquipmentSlot.Arm: return "eq_arm_vambrace";
+                    case EquipmentSlot.Gloves: return "wpn_t4_luva_lendaria";
+                    case EquipmentSlot.HiddenWeapon: return "eq_hidden_blade";
+                    case EquipmentSlot.Ring:
+                    case EquipmentSlot.Ring2: return "ring_prot_t1";
+                    case EquipmentSlot.Necklace: return "neck_skill_t6";
+                    case EquipmentSlot.Accessory: return "eq_ring_aether";
+                    case EquipmentSlot.Backpack: return "eq_exoarmor";
+                }
             }
-
-            var sLbl = new Label(slotName);
-            sLbl.AddToClassList("pd-attr-name");
-            left.Add(sLbl);
-
-            var iLbl = new Label(itemName);
-            iLbl.AddToClassList("pd-subtitle");
-            iLbl.style.color = new Color(0.85f, 0.95f, 1f);
-
-            box.Add(left);
-            box.Add(iLbl);
-            parent.Add(box);
+            return null;
         }
 
         private static void AddStatPill(VisualElement parent, string text)
@@ -869,6 +2183,102 @@ namespace PlanetDiscover.Presentation.UI
             rightCol.Add(rotRow);
         }
 
+        /// <summary>
+        /// Cor de realce oficial por Tier (T1 Normal .. T6 Único) — usada especialmente nos Colares de Habilidade,
+        /// que compartilham a mesma arte T6 e se distinguem visualmente pelo realce/borda/selo da Tier.
+        /// </summary>
+        public static Color GetTierHighlightColor(EquipmentRarityTier tier)
+        {
+            switch (tier)
+            {
+                case EquipmentRarityTier.Normal:         return new Color(0.72f, 0.78f, 0.86f, 0.92f); // T1 Cinza Prateado
+                case EquipmentRarityTier.Rare:           return new Color(0.22f, 0.74f, 1.00f, 0.96f); // T2 Azul Ciano
+                case EquipmentRarityTier.Epic:           return new Color(0.74f, 0.42f, 1.00f, 0.98f); // T3 Roxo Arcano
+                case EquipmentRarityTier.Legendary:      return new Color(1.00f, 0.72f, 0.18f, 1.00f); // T4 Ouro Solar
+                case EquipmentRarityTier.UltraLegendary: return new Color(1.00f, 0.24f, 0.50f, 1.00f); // T5 Carmesim Neon
+                case EquipmentRarityTier.Unique:         return new Color(1.00f, 0.92f, 0.45f, 1.00f); // T6 Dourado Cósmico
+                default:                                 return new Color(0.85f, 0.72f, 0.32f, 0.85f);
+            }
+        }
+
+        private static Color GetTierGlowBackground(EquipmentRarityTier tier)
+        {
+            switch (tier)
+            {
+                case EquipmentRarityTier.Normal:         return new Color(0.14f, 0.17f, 0.22f, 0.78f);
+                case EquipmentRarityTier.Rare:           return new Color(0.06f, 0.20f, 0.34f, 0.84f);
+                case EquipmentRarityTier.Epic:           return new Color(0.19f, 0.09f, 0.32f, 0.86f);
+                case EquipmentRarityTier.Legendary:      return new Color(0.30f, 0.19f, 0.05f, 0.88f);
+                case EquipmentRarityTier.UltraLegendary: return new Color(0.32f, 0.06f, 0.16f, 0.90f);
+                case EquipmentRarityTier.Unique:         return new Color(0.34f, 0.27f, 0.07f, 0.94f);
+                default:                                 return new Color(0.06f, 0.12f, 0.22f, 0.72f);
+            }
+        }
+
+        private static void ApplyTierHighlightStyling(VisualElement container, ItemDefinition def, bool showTierPill)
+        {
+            if (container == null || def == null || def.Category != ItemCategory.Equipment) return;
+
+            Color accent = GetTierHighlightColor(def.RarityTier);
+            float borderW = def.RarityTier >= EquipmentRarityTier.Unique ? 2.5f
+                          : (def.RarityTier >= EquipmentRarityTier.Legendary ? 2.0f
+                          : (def.RarityTier >= EquipmentRarityTier.Rare ? 1.5f : 1.0f));
+
+            // Mantém FUNDO PRETO PURO 100% opaco (zero grade cortando o meio de itens 1x2 ou 2x2!)
+            container.style.backgroundColor = Color.black;
+            SetBorderWidth(container.style, borderW);
+            SetBorderColor(container.style, accent);
+
+            if (showTierPill && (def.EquipSlot == EquipmentSlot.Necklace || def.RarityTier >= EquipmentRarityTier.Rare))
+            {
+                int tierNum = Mathf.Clamp((int)def.RarityTier, 1, 6);
+                string tagText = tierNum == 6 ? "T6★" : $"T{tierNum}";
+                var pill = new Label(tagText);
+                pill.style.position = Position.Absolute;
+                pill.style.left = 1;
+                pill.style.top = 1;
+                pill.style.fontSize = 8;
+                pill.style.unityFontStyleAndWeight = FontStyle.Bold;
+                pill.style.color = tierNum >= 4 ? new Color(0.06f, 0.06f, 0.10f, 1f) : Color.white;
+                pill.style.backgroundColor = accent;
+                pill.style.paddingLeft = 3;
+                pill.style.paddingRight = 3;
+                pill.style.paddingTop = 0;
+                pill.style.paddingBottom = 0;
+                SetBorderRadius(pill.style, 3);
+                pill.pickingMode = PickingMode.Ignore;
+                container.Add(pill);
+            }
+        }
+
+        private static void TryAttachSkillNecklaceBadge(VisualElement container, ItemDefinition def, float badgeSize)
+        {
+            if (container == null || def == null || string.IsNullOrEmpty(def.BoostedSkillId)) return;
+            // Se já existe a arte customizada compartilhada T6 em Amulets/neck_{stem}_t6, não polui sobrepondo badge!
+            string sharedAmuletPath = TieredGearAndJewelrySystem.ResolveSkillAmuletTexturePath(def.BoostedSkillId);
+            if (Resources.Load<Texture2D>(sharedAmuletPath) != null
+                || Resources.Load<Texture2D>($"Textures/UI/Items/Amulets/{def.Id}") != null)
+                return;
+
+            var node = SkillTreeSystem.GetNode(def.BoostedSkillId);
+            Texture2D skillTex = ResolveSkillIconTexture(node)
+                ?? Resources.Load<Texture2D>(SkillTreeSystem.ResolveUniqueSkillThumbnailPath(def.BoostedSkillId));
+            if (skillTex == null) return;
+
+            var badge = new VisualElement();
+            badge.style.position = Position.Absolute;
+            badge.style.right = 1;
+            badge.style.bottom = 1;
+            badge.style.width = badgeSize;
+            badge.style.height = badgeSize;
+            badge.style.backgroundImage = new StyleBackground(skillTex);
+            SetBorderWidth(badge.style, 1);
+            SetBorderColor(badge.style, new Color(1f, 0.88f, 0.40f, 0.95f));
+            SetBorderRadius(badge.style, badgeSize * 0.5f);
+            badge.pickingMode = PickingMode.Ignore;
+            container.Add(badge);
+        }
+
         private static readonly Dictionary<string, Texture2D> SkillIconCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
 
         private static Texture2D ResolveSkillIconTexture(SkillTreeNodeDefinition node)
@@ -893,6 +2303,14 @@ namespace PlanetDiscover.Presentation.UI
                 string legPath = SkillTreeSystem.ResolveLegendaryThumbnailPath(node.LegendaryId);
                 if (!string.Equals(legPath, SkillTreeSystem.DefaultWhiteMockPath, StringComparison.OrdinalIgnoreCase))
                     tex = Resources.Load<Texture2D>(legPath);
+            }
+            if (tex == null)
+            {
+                string low = node.SkillId.ToLowerInvariant();
+                if (low.Contains("ice") || low.Contains("cryo") || low.Contains("bliz"))
+                    tex = Resources.Load<Texture2D>("Textures/UI/Skills/skill_element_ice_real");
+                else if (low.Contains("pois") || low.Contains("acid") || low.Contains("venom") || low.Contains("spore"))
+                    tex = Resources.Load<Texture2D>("Textures/UI/Skills/skill_element_poison_real");
             }
 
             SkillIconCache[node.SkillId] = tex;

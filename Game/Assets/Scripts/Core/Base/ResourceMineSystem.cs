@@ -226,7 +226,7 @@ namespace PlanetDiscover.Core.Base
             var (gold, metals, organic, minerals) = GetRecruitCost(kind);
             if (inv.Gold < gold)
             {
-                reason = $"Ouro insuficiente ({gold}G necessários).";
+                reason = $"Soberanos insuficientes ({gold:N0} Soberanos necessários).";
                 return false;
             }
             if (Metals < metals || OrganicMatter < organic || Minerals < minerals)
@@ -272,7 +272,7 @@ namespace PlanetDiscover.Core.Base
             var (goldCost, metalsCost, organicCost, mineralsCost) = GetUpgradeMineCost(mine.MineLevel);
             if (inv.Gold < goldCost)
             {
-                reason = $"Ouro insuficiente ({goldCost}G necessários para evoluir a Mina).";
+                reason = $"Soberanos insuficientes ({goldCost:N0} Soberanos necessários para evoluir a Mina).";
                 return false;
             }
             if (Metals < metalsCost || OrganicMatter < organicCost || Minerals < mineralsCost)

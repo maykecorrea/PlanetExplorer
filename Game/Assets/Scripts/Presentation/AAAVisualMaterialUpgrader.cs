@@ -46,7 +46,7 @@ namespace PlanetDiscover.Presentation
             {
                 tex.wrapMode = TextureWrapMode.Repeat;
                 tex.filterMode = FilterMode.Trilinear;
-                tex.anisoLevel = 8;
+                tex.anisoLevel = 16;
             }
             TextureCache[resourceStem] = tex;
             return tex;
@@ -137,11 +137,13 @@ namespace PlanetDiscover.Presentation
             switch (ground)
             {
                 case GroundType.Grass:
-                    stem = LoadPbrTexture("ground_pbr_02_bioluminescent_meadow") != null
-                        ? "ground_pbr_02_bioluminescent_meadow" : "ground_grass";
-                    tint = new Color(0.96f, 1.00f, 0.96f);
-                    smoothness = 0.22f;
-                    bump = 0.95f;
+                    // Grama removida completamente: usa textura única unificada (Basalto com Veios de Cristal Ciano-Ouro)
+                    stem = LoadPbrTexture("ground_pbr_03_crystal_vein_bedrock") != null
+                        ? "ground_pbr_03_crystal_vein_bedrock" : "ground_rock";
+                    tint = new Color(0.94f, 0.97f, 1.00f);
+                    metallic = 0.14f;
+                    smoothness = 0.36f;
+                    bump = 1.25f;
                     break;
                 case GroundType.Soil:
                     stem = "ground_soil";
@@ -231,13 +233,14 @@ namespace PlanetDiscover.Presentation
         {
             string key = ((objName ?? "") + " " + (resourceModelPath ?? "")).ToLowerInvariant();
             if (key.Contains("hero")) return 1.0f;
-            if (key.Contains("base_hub") || key.Contains("mothership_hq")) return 1.72f;
+            // Novas Megaestruturas de BlenderSource/base (já exportadas na escala real 5.8m–6.6m)
+            if (key.Contains("stage01props/base_") || key.Contains("base_sovereign_citadel")
+                || key.Contains("base_hangar_crown") || key.Contains("base_singularity_")
+                || key.Contains("base_cosmic_bonsai") || key.Contains("base_warp_crucible")
+                || key.Contains("base_checkpoint_anu"))
+                return 1.08f;
+            if (key.Contains("prop_cyberpunk_platform")) return 1.25f;
             if (key.Contains("mothership_droplet")) return 1.85f;
-            if (key.Contains("starship_pad")) return 1.68f;
-            if (key.Contains("planetary_mine")) return 1.62f;
-            if (key.Contains("barracks_factory") || key.Contains("starship_factory")) return 1.65f;
-            if (key.Contains("barn_building")) return 1.60f;
-            if (key.Contains("hangar_building")) return 1.15f;
             if (key.Contains("tree")) return 1.38f;
             if (key.Contains("crystalcluster")) return 1.25f;
             if (key.Contains("resource_source_")) return 1.35f;
@@ -345,9 +348,103 @@ namespace PlanetDiscover.Presentation
             mat.SetColor("_BaseColor", baseColor);
             mat.color = baseColor;
             mat.SetFloat("_Metallic", 0.15f);
-            mat.SetFloat("_Smoothness", 0.88f);
+            mat.SetFloat("_Smoothness", 0.68f);
             mat.EnableKeyword("_EMISSION");
-            mat.SetColor("_EmissionColor", baseColor * emissionIntensity);
+            // Emissão harmonizada (evita neons/estradas "estourando" branco na tela!)
+            float harmonizedEmission = Mathf.Clamp(emissionIntensity * 0.52f, 0.15f, 1.18f);
+            mat.SetColor("_EmissionColor", baseColor * harmonizedEmission);
+            mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+
+            MaterialCache[cacheKey] = mat;
+            return mat;
+        }
+
+        private static Material TryResolveDestinyCrystalMaterial(string localKey, string rootKey)
+        {
+            string combined = $"{localKey} {rootKey}";
+            if (!combined.Contains("cristal_destino_0")) return null;
+
+            for (int n = 1; n <= 7; n++)
+            {
+                string id = $"cristal_destino_0{n}";
+                if (!combined.Contains(id)) continue;
+
+                // Cristais 02 (Chama Solar) e 07 (Polaridade) usam multi-material PBR nativo no FBX
+                if (n == 2 || n == 7) return null;
+
+                string cacheKey = "DestinyCrystal_" + id;
+                if (MaterialCache.TryGetValue(cacheKey, out var cached) && cached != null)
+                    return cached;
+
+                var tex = Resources.Load<Texture2D>($"Textures/Crystals/{id}_albedo");
+                if (tex == null) return null;
+
+                var nrm = Resources.Load<Texture2D>($"Textures/Crystals/{id}_normal");
+                var mat = new Material(GetLitTemplate());
+                mat.name = "AAA_" + cacheKey;
+                mat.SetFloat("_Surface", 0f);
+                mat.SetInt("_ZWrite", 1);
+                mat.renderQueue = (int)RenderQueue.Geometry;
+                mat.SetTexture("_BaseMap", tex);
+                mat.mainTexture = tex;
+                mat.SetColor("_BaseColor", Color.white);
+                mat.color = Color.white;
+                if (nrm != null && mat.HasProperty("_BumpMap"))
+                {
+                    mat.SetTexture("_BumpMap", nrm);
+                    if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.15f);
+                    mat.EnableKeyword("_NORMALMAP");
+                }
+                mat.SetFloat("_Metallic", 0.28f);
+                mat.SetFloat("_Smoothness", 0.78f);
+                mat.EnableKeyword("_EMISSION");
+                if (mat.HasProperty("_EmissionMap")) mat.SetTexture("_EmissionMap", tex);
+                mat.SetColor("_EmissionColor", new Color(0.45f, 0.45f, 0.50f));
+                MaterialCache[cacheKey] = mat;
+                return mat;
+            }
+            return null;
+        }
+
+        private static Material TryResolveSuperTreasureChestMaterial(string localKey, string rootKey)
+        {
+            string combined = $"{localKey} {rootKey}";
+            if (!combined.Contains("super_treasure_chest") && !combined.Contains("supertreasurechest"))
+                return null;
+
+            const string cacheKey = "SuperTreasureChest_ANU_PBR";
+            if (MaterialCache.TryGetValue(cacheKey, out var cached) && cached != null)
+                return cached;
+
+            var albedo = Resources.Load<Texture2D>("Textures/Props/super_treasure_chest_albedo");
+            if (albedo == null) return null;
+
+            var normal = Resources.Load<Texture2D>("Textures/Props/super_treasure_chest_normal");
+            var emissive = Resources.Load<Texture2D>("Textures/Props/super_treasure_chest_emissive");
+
+            var mat = new Material(GetLitTemplate());
+            mat.name = "AAA_" + cacheKey;
+            mat.SetFloat("_Surface", 0f);
+            mat.SetInt("_ZWrite", 1);
+            mat.renderQueue = (int)RenderQueue.Geometry;
+            mat.SetTexture("_BaseMap", albedo);
+            mat.mainTexture = albedo;
+            mat.SetColor("_BaseColor", Color.white);
+            mat.color = Color.white;
+            mat.SetFloat("_Metallic", 0.48f);
+            mat.SetFloat("_Smoothness", 0.72f);
+
+            if (normal != null && mat.HasProperty("_BumpMap"))
+            {
+                mat.SetTexture("_BumpMap", normal);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.15f);
+                mat.EnableKeyword("_NORMALMAP");
+            }
+
+            mat.EnableKeyword("_EMISSION");
+            if (emissive != null && mat.HasProperty("_EmissionMap"))
+                mat.SetTexture("_EmissionMap", emissive);
+            mat.SetColor("_EmissionColor", new Color(0.95f, 0.74f, 0.26f));
             mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
 
             MaterialCache[cacheKey] = mat;
@@ -361,22 +458,31 @@ namespace PlanetDiscover.Presentation
             string localKey = $"{matName} {meshName}".ToLowerInvariant();
             string rootKey = (rootHint ?? "").ToLowerInvariant();
 
+            // --- NÍVEL 0A: OS 7 CRISTAIS DO DESTINO + SUPER BAÚ DO TESOURO (PBR DEDICADO) ---
+            var superChestMat = TryResolveSuperTreasureChestMaterial(localKey, rootKey);
+            if (superChestMat != null)
+                return superChestMat;
+
+            var destinyCrystalMat = TryResolveDestinyCrystalMaterial(localKey, rootKey);
+            if (destinyCrystalMat != null)
+                return destinyCrystalMat;
+
             // --- NÍVEL 0: MATERIAIS DEDICADOS DO MAPA BASE 3D DA 1ª FASE (STAGE01 TERRA NOVA) ---
             var customPropMat = TryResolveStage01ExtractedAssetMaterial(localKey, rootKey);
             if (customPropMat != null)
                 return customPropMat;
 
-            if (localKey.Contains("stage01_terrain_grass"))
+            if (localKey.Contains("stage01_terrain_unifiedground") || localKey.Contains("stage01_terrain_grass"))
             {
-                string stem = LoadPbrTexture("ground_pbr_02_bioluminescent_meadow") != null
-                    ? "ground_pbr_02_bioluminescent_meadow" : "ground_grass";
+                string stem = LoadPbrTexture("ground_pbr_03_crystal_vein_bedrock") != null
+                    ? "ground_pbr_03_crystal_vein_bedrock" : "ground_rock";
                 return GetOrCreatePbrMaterial(
-                    "Stage01_Terrain_GrassPBR",
+                    "Stage01_Terrain_UnifiedGroundPBR",
                     stem,
-                    new Color(0.96f, 1.00f, 0.96f),
-                    metallic: 0.04f,
-                    smoothness: 0.24f,
-                    bumpScale: 1.05f,
+                    new Color(0.94f, 0.97f, 1.00f),
+                    metallic: 0.14f,
+                    smoothness: 0.36f,
+                    bumpScale: 1.28f,
                     tiling: new Vector2(1.0f, 1.0f));
             }
             if (localKey.Contains("stage01_terrain_farmsoil"))

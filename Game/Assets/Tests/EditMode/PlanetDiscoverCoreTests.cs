@@ -1211,8 +1211,8 @@ namespace PlanetDiscover.Tests
             Assert.AreEqual(HeroMotionState.RunForward, HeroAnimationController.EvaluateLocomotionState(0f, -1f, 0f, 0f, false, false, true));
             Assert.AreEqual(HeroMotionState.RunForward, HeroAnimationController.EvaluateLocomotionState(-0.7f, 0.7f, 0f, 0f, false, false, true));
             Assert.AreEqual(HeroMotionState.IdleOrStop, HeroAnimationController.EvaluateLocomotionState(0f, 0f, 0f, 14.5f, false));
-            Assert.AreEqual(HeroMotionState.AfkDanceMale, HeroAnimationController.EvaluateLocomotionState(0f, 0f, 0f, 15.2f, false));
-            Assert.AreEqual(HeroMotionState.AfkDanceFemale, HeroAnimationController.EvaluateLocomotionState(0f, 0f, 0f, 15.2f, true));
+            Assert.AreEqual(HeroMotionState.IdleOrStop, HeroAnimationController.EvaluateLocomotionState(0f, 0f, 0f, 15.2f, false), "Dança AFK removida: personagem parado deve permanecer apenas em Idle!");
+            Assert.AreEqual(HeroMotionState.IdleOrStop, HeroAnimationController.EvaluateLocomotionState(0f, 0f, 0f, 15.2f, true), "Dança AFK removida: personagem feminina parada deve permanecer apenas em Idle!");
 
             // 4. Instância ao vivo no PlanetSurfaceRenderer persiste entre Rebuilds ao cruzar tiles,
             // mantém os pés exatamente no solo (hy) e não reinicia o PlayableGraph nem treme em degraus pequenos!

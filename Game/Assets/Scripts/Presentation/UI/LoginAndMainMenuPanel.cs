@@ -1,208 +1,1449 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
+using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Security;
 using UnityEngine;
 using UnityEngine.UIElements;
+using UnityEngine.Video;
 
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Painel 1 (Tela de Login / Senha / Key de Ativação Criptografada / VPS) + Painel 2 (Menu Principal Clean) em UI Toolkit (USS/CSS).
-    /// Consome automaticamente bg_login_title.png, frame_panel_main.png e btn_primary_9slice.png quando presentes.
+    /// Fluxo Limpo & AAA de Apresentação do Planet Discover (Unity 6 UI Toolkit):
+    /// 1. Tela de Apresentação + Login / Criar Conta (Login + Senha SEM Key, salvando no BD exclusivo do login)
+    /// 2. Menu Principal Limpo (Continuar Jornada / Novo Jogo / Arena PvP / Configurações / Trocar Conta / Sair)
+    /// 3. Criação do Herói (Príncipe ou Princesa de ANU + Nome personalizado)
+    /// 4. Prólogo Cinematográfico (Queda de ANU → 7 Cristais do Destino → Fase 1 Khar-Dûn)
+    ///
+    /// Paleta oficial harmonizada (Obsidian Space + Solar Gold + Aether Cyan + Titanium Pearl)
+    /// aplicada em USS + inline (zero texto preto invisível, zero cantos brancos, 100% responsivo 720p→4K).
     /// </summary>
     public sealed class LoginAndMainMenuPanel : MonoBehaviour
     {
+        private enum ButtonVariant
+        {
+            GoldPrimary,
+            SapphireAction,
+            DarkNeutral
+        }
+
+        // Paleta oficial harmonizada do Frontend AAA
+        private static readonly Color ColSpaceVoid = new Color(0.020f, 0.032f, 0.075f, 1.00f);
+        private static readonly Color ColCardBg = new Color(0.035f, 0.055f, 0.110f, 0.92f);
+        private static readonly Color ColCardSubBg = new Color(0.052f, 0.082f, 0.155f, 0.90f);
+        private static readonly Color ColGoldTitle = new Color(0.97f, 0.89f, 0.63f, 1.00f);
+        private static readonly Color ColGoldBorder = new Color(0.84f, 0.70f, 0.33f, 0.80f);
+        private static readonly Color ColGoldFill = new Color(0.89f, 0.74f, 0.32f, 1.00f);
+        private static readonly Color ColGoldFillHover = new Color(0.96f, 0.83f, 0.45f, 1.00f);
+        private static readonly Color ColGoldTextDark = new Color(0.035f, 0.055f, 0.100f, 1.00f);
+        private static readonly Color ColCyanAccent = new Color(0.38f, 0.85f, 0.98f, 1.00f);
+        private static readonly Color ColSapphireFill = new Color(0.075f, 0.170f, 0.295f, 0.96f);
+        private static readonly Color ColSapphireHover = new Color(0.115f, 0.255f, 0.430f, 1.00f);
+        private static readonly Color ColSapphireBorder = new Color(0.36f, 0.77f, 0.94f, 0.78f);
+        private static readonly Color ColNeutralFill = new Color(0.068f, 0.098f, 0.170f, 0.92f);
+        private static readonly Color ColNeutralHover = new Color(0.110f, 0.160f, 0.268f, 0.98f);
+        private static readonly Color ColNeutralBorder = new Color(0.26f, 0.34f, 0.48f, 0.72f);
+        private static readonly Color ColTextPrimary = new Color(0.95f, 0.97f, 1.00f, 1.00f);
+        private static readonly Color ColTextMuted = new Color(0.73f, 0.82f, 0.92f, 1.00f);
+        private static readonly Color ColInputBg = new Color(0.024f, 0.042f, 0.088f, 0.98f);
+        private static readonly Color ColInputBorderIdle = new Color(0.31f, 0.47f, 0.65f, 0.75f);
+        private static readonly Color ColInputBorderFocus = new Color(0.94f, 0.79f, 0.40f, 1.00f);
+        private static readonly Color ColStatusBg = new Color(0.055f, 0.095f, 0.175f, 0.92f);
+        private static readonly Color ColStatusBorder = new Color(0.32f, 0.62f, 0.86f, 0.55f);
+
         private UIThemeAndPanelManager _ui;
         private TextField _playerIdField;
         private TextField _passwordField;
-        private TextField _activationKeyField;
-        private TextField _displayNameField;
+        private TextField _confirmPasswordField;
         private Label _statusLabel;
+        private Label _menuAccountBadgeLabel;
+        private Button _tabLoginBtn;
+        private Button _tabRegisterBtn;
+        private Button _submitAuthBtn;
+        private bool _isRegisterTabActive;
+
+        // Botões exclusivos de Modo DEV (ocultos por padrão!)
+        private Button _loginWhiteboxBtn;
+        private Button _menuWhiteboxBtn;
+        private Button _continueJourneyBtn;
+
+        // Estado da Criação do Herói
+        private TextField _heroNameField;
+        private bool _selectedHeroFemale;
+        private VisualElement _princeCard;
+        private VisualElement _princessCard;
+        private VisualElement _princessSmileOverlay;
+        private Label _heroSummaryLabel;
+
+        // Estado do Prólogo
+        private Label _prologueTitleLabel;
+        private Label _prologueBodyLabel;
+        private Label _prologueStepLabel;
+        private Button _prologueAdvanceBtn;
+        private int _prologueBeatIndex;
+
+        // Fundo animado em vídeo loop (StreamingAssets/Videos/login_background_loop.mp4)
+        private VisualElement _loginBackdropElement;
+        private VisualElement _mainMenuBackdropElement;
+        private VideoPlayer _loginBgVideoPlayer;
+        private RenderTexture _loginBgVideoRt;
+        private bool _loginBgVideoReady;
+
+        private static readonly (string Title, string Body)[] PrologueBeats =
+        {
+            (
+                "ATO 0 · A QUEDA DA CIDADELA DE ANU",
+                "Nos confins da galáxia, a Cidadela Orbital de ANU guardava o equilíbrio do Éter.\n\n" +
+                "Quando o Arquiteto Malakor rompeu os selos superiores, a lendária Espada do Destino " +
+                "estilhaçou-se nos 7 Cristais do Destino — lançados através de mundos hostis."
+            ),
+            (
+                "ATO 0 · O JURAMENTO DO PORTADOR",
+                "Sob fogo orbital, o último Conselho entregou a você a centelha da linhagem real de ANU.\n\n" +
+                "Sua missão: sobreviver à queda, reunir aliados lendários, forjar novamente a lâmina " +
+                "e recuperar os 7 Cristais do Destino antes que o Eclipse consuma a galáxia."
+            ),
+            (
+                "ATO 0 · IMPACTO EM KHAR-DÛN (FASE 1)",
+                "A cápsula de emergência rasga a atmosfera cinzenta de Khar-Dûn e cai em meio a destroços.\n\n" +
+                "Sem Base Planetária ainda — sua primeira batalha é sobreviver na Cratera da Nave, atravessar a Caverna dos 4 Pilares, " +
+                "resgatar o que puder e alcançar sua Nave-Mãe para conquistar o primeiro planeta!"
+            )
+        };
 
         public ActivationKeyAuthority AuthAuthority { get; } = new ActivationKeyAuthority();
-        public string CurrentPlayerId => _playerIdField != null ? _playerIdField.value : "player_01";
-        public string CurrentDisplayName => _displayNameField != null ? _displayNameField.value : "Kael";
-        public string CurrentActivationKey => _activationKeyField != null ? _activationKeyField.value : string.Empty;
-        public string ActiveSessionToken { get; private set; }
+        public LocalAccountDatabaseService AccountDb { get; private set; }
+        public LocalAccountRecord ActiveAccount { get; private set; }
 
-        public event Action<string, string, bool> OnLoginConfirmed; // playerId, displayName, onlineMode
+        public string CurrentPlayerId => _playerIdField != null ? _playerIdField.value.Trim() : "";
+        public string CurrentDisplayName => ActiveAccount != null ? ActiveAccount.Username : CurrentPlayerId;
+        public string ActiveSessionToken { get; private set; }
+        public bool IsRegisterMode => _isRegisterTabActive;
+
+        public string CreatedHeroName => _heroNameField != null && !string.IsNullOrWhiteSpace(_heroNameField.value)
+            ? _heroNameField.value.Trim()
+            : (_selectedHeroFemale ? "Aelira" : "Kael");
+        public bool CreatedHeroIsFemale => _selectedHeroFemale;
+        public VisualElement PrinceCardElement => _princeCard;
+        public VisualElement PrincessCardElement => _princessCard;
+        public VisualElement PrincessSmileOverlayElement => _princessSmileOverlay;
+        public float FemaleSmileOverlayOpacity =>
+            _princessSmileOverlay != null && _princessSmileOverlay.style.opacity.keyword == StyleKeyword.Undefined
+                ? _princessSmileOverlay.style.opacity.value
+                : 0f;
+        public bool IsFemaleSmileOverlayVisible => FemaleSmileOverlayOpacity >= 0.99f;
+
+        public bool IsWhiteboxButtonVisibleInLogin => _loginWhiteboxBtn != null && _loginWhiteboxBtn.style.display != DisplayStyle.None;
+        public bool IsWhiteboxButtonVisibleInMenu => _menuWhiteboxBtn != null && _menuWhiteboxBtn.style.display != DisplayStyle.None;
+
+        public event Action<string, string, bool> OnLoginConfirmed;
+        public event Action<LocalAccountRecord, LocalJsonSaveRepository> OnAccountAuthenticated;
         public event Action OnContinueGameClicked;
         public event Action OnNewGameClicked;
+        public event Action<string, bool> OnHeroCreationConfirmed;
+        public event Action OnPrologueFinishedStartChapter01;
         public event Action OnEnterWhiteboxTestArenaClicked;
         public event Action OnOpenPvPClicked;
         public event Action OnOpenSettingsClicked;
 
-        public void Initialize(UIThemeAndPanelManager uiManager)
+        public void Initialize(UIThemeAndPanelManager uiManager, string customAccountDbBaseDirectory = null)
         {
             _ui = uiManager;
             _ui.EnsureInitialized();
+            AccountDb = new LocalAccountDatabaseService(customAccountDbBaseDirectory);
 
             BuildLoginPanel();
             BuildMainMenuPanel();
+            BuildHeroCreationPanel();
+            BuildProloguePanel();
+            EnsureLoginBackgroundVideoPlayer();
+
+            DevModeController.OnDevModeChanged -= HandleDevModeChanged;
+            DevModeController.OnDevModeChanged += HandleDevModeChanged;
+            RefreshDevOnlyButtons();
         }
 
-        private void BuildLoginPanel()
+        private void Update()
         {
-            var container = new VisualElement();
-            container.AddToClassList("pd-fullscreen-bg");
-            container.style.alignItems = Align.Center;
-            container.style.justifyContent = Justify.Center;
-            _ui.ApplyArtIfPresent(container, "bg_login_title");
-
-            var card = new VisualElement();
-            card.AddToClassList("pd-panel");
-            card.style.width = 480;
-            _ui.ApplyArtIfPresent(card, "frame_panel_main");
-
-            var header = new VisualElement();
-            header.AddToClassList("pd-panel-header");
-            header.style.flexDirection = FlexDirection.Column;
-            header.style.alignItems = Align.FlexStart;
-
-            var title = new Label("PLANET DISCOVER");
-            title.AddToClassList("pd-title");
-            var sub = new Label("CRÔNICAS DO ÉTER PARTIDO · ACESSO À CONTA");
-            sub.AddToClassList("pd-subtitle");
-            header.Add(title);
-            header.Add(sub);
-            card.Add(header);
-
-            _playerIdField = new TextField("Login / ID do Explorador") { value = "kael_01" };
-            _playerIdField.AddToClassList("pd-input");
-            card.Add(_playerIdField);
-
-            _passwordField = new TextField("Senha Criptografada (PBKDF2-SHA256)") { value = "AnuSovereign#2026", isPasswordField = true };
-            _passwordField.AddToClassList("pd-input");
-            card.Add(_passwordField);
-
-            string defaultKey = ActivationKeyAuthority.GenerateOfficialActivationKey("SOVR", 1001);
-            _activationKeyField = new TextField("Key de Ativação (AES-256 + HMAC)") { value = defaultKey };
-            _activationKeyField.AddToClassList("pd-input");
-            card.Add(_activationKeyField);
-
-            _displayNameField = new TextField("Nome no Ranking / PvP") { value = "Kael" };
-            _displayNameField.AddToClassList("pd-input");
-            card.Add(_displayNameField);
-
-            // Pré-registra a conta padrão criptografada na autoridade local/online
-            AuthAuthority.RegisterAndActivateAccount("kael_01", "AnuSovereign#2026", defaultKey, out _, out _);
-
-            _statusLabel = new Label("Escudo Anti-Cheat Ativo • Save Exclusivo em Discos de Checkpoint");
-            _statusLabel.AddToClassList("pd-status-pill");
-            _statusLabel.style.marginBottom = 14;
-            card.Add(_statusLabel);
-
-            var btnOnline = new Button(() =>
+            if (_loginBgVideoPlayer == null || _ui == null) return;
+            bool showVideo = _ui.ActivePanel == ExclusivePanelId.Login || _ui.ActivePanel == ExclusivePanelId.MainMenu;
+            if (showVideo)
             {
-                if (!TryValidateAndAuthenticate(out string msg))
+                if (_loginBgVideoReady && !_loginBgVideoPlayer.isPlaying)
+                    _loginBgVideoPlayer.Play();
+            }
+            else if (_loginBgVideoPlayer.isPlaying)
+            {
+                _loginBgVideoPlayer.Pause();
+            }
+        }
+
+        private void EnsureLoginBackgroundVideoPlayer()
+        {
+            if (!Application.isPlaying) return;
+            string videoPath = Path.Combine(Application.streamingAssetsPath, "Videos", "login_background_loop.mp4");
+            if (!File.Exists(videoPath)) return;
+
+            if (_loginBgVideoRt == null)
+            {
+                _loginBgVideoRt = new RenderTexture(1920, 1080, 0, RenderTextureFormat.ARGB32)
                 {
-                    _statusLabel.text = msg;
-                    return;
-                }
-                _statusLabel.text = msg;
-                OnLoginConfirmed?.Invoke(CurrentPlayerId, CurrentDisplayName, true);
-                _ui.OpenExclusive(ExclusivePanelId.MainMenu);
-            }) { text = "AUTENTICAR KEY & ENTRAR ONLINE (VPS)" };
-            btnOnline.AddToClassList("pd-btn-primary");
-            _ui.ApplyArtIfPresent(btnOnline, "btn_primary_9slice");
-            card.Add(btnOnline);
+                    name = "PD_LoginBgVideoRT",
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Bilinear
+                };
+                _loginBgVideoRt.Create();
+            }
 
-            var btnOffline = new Button(() =>
+            if (_loginBgVideoPlayer == null)
             {
-                if (!TryValidateAndAuthenticate(out string msg))
+                _loginBgVideoPlayer = gameObject.AddComponent<VideoPlayer>();
+                _loginBgVideoPlayer.playOnAwake = false;
+                _loginBgVideoPlayer.isLooping = true;
+                _loginBgVideoPlayer.skipOnDrop = true;
+                _loginBgVideoPlayer.audioOutputMode = VideoAudioOutputMode.None; // Preserva BGM do menu!
+                _loginBgVideoPlayer.renderMode = VideoRenderMode.RenderTexture;
+                _loginBgVideoPlayer.targetTexture = _loginBgVideoRt;
+                _loginBgVideoPlayer.aspectRatio = VideoAspectRatio.FitOutside;
+                _loginBgVideoPlayer.source = VideoSource.Url;
+                _loginBgVideoPlayer.url = new Uri(videoPath).AbsoluteUri;
+                _loginBgVideoPlayer.prepareCompleted += OnLoginBgVideoPrepared;
+                _loginBgVideoPlayer.Prepare();
+            }
+        }
+
+        private void OnLoginBgVideoPrepared(VideoPlayer vp)
+        {
+            _loginBgVideoReady = true;
+            if (_loginBgVideoRt == null) return;
+            var bg = new StyleBackground(Background.FromRenderTexture(_loginBgVideoRt));
+            if (_loginBackdropElement != null)
+            {
+                _loginBackdropElement.style.backgroundImage = bg;
+                _loginBackdropElement.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+            }
+            if (_mainMenuBackdropElement != null)
+            {
+                _mainMenuBackdropElement.style.backgroundImage = bg;
+                _mainMenuBackdropElement.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+            }
+            if (_ui != null && (_ui.ActivePanel == ExclusivePanelId.Login || _ui.ActivePanel == ExclusivePanelId.MainMenu))
+                vp.Play();
+        }
+
+        private void OnDestroy()
+        {
+            DevModeController.OnDevModeChanged -= HandleDevModeChanged;
+            if (_loginBgVideoPlayer != null)
+            {
+                _loginBgVideoPlayer.prepareCompleted -= OnLoginBgVideoPrepared;
+                _loginBgVideoPlayer.Stop();
+            }
+            if (_loginBgVideoRt != null)
+            {
+                _loginBgVideoRt.Release();
+                Destroy(_loginBgVideoRt);
+                _loginBgVideoRt = null;
+            }
+        }
+
+        private void HandleDevModeChanged(bool _) => RefreshDevOnlyButtons();
+
+        public void RefreshDevOnlyButtons()
+        {
+            DevModeController.ApplyDevVisibility(_loginWhiteboxBtn);
+            DevModeController.ApplyDevVisibility(_menuWhiteboxBtn);
+        }
+
+        public void RefreshContinueButtonAvailability(bool hasSavedGame)
+        {
+            if (_continueJourneyBtn == null) return;
+            _continueJourneyBtn.text = hasSavedGame
+                ? "CONTINUAR JORNADA  ▸"
+                : "CONTINUAR (SEM SAVE)";
+            _continueJourneyBtn.style.opacity = hasSavedGame ? 1.0f : 0.68f;
+        }
+
+        public void SetAuthMode(bool registerMode)
+        {
+            _isRegisterTabActive = registerMode;
+            if (_confirmPasswordField != null)
+            {
+                VisualElement targetToToggle = _confirmPasswordField;
+                for (var p = _confirmPasswordField.parent; p != null; p = p.parent)
                 {
-                    _statusLabel.text = msg;
-                    return;
+                    if (p.name == "confirm_password_row")
+                    {
+                        targetToToggle = p;
+                        break;
+                    }
                 }
-                _statusLabel.text = msg;
-                OnLoginConfirmed?.Invoke(CurrentPlayerId, CurrentDisplayName, false);
-                _ui.OpenExclusive(ExclusivePanelId.MainMenu);
-            }) { text = "VALIDAR KEY & JOGAR MODO LOCAL" };
-            btnOffline.AddToClassList("pd-btn-secondary");
-            card.Add(btnOffline);
+                targetToToggle.style.display = registerMode ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+            if (_submitAuthBtn != null)
+                _submitAuthBtn.text = registerMode ? "CRIAR CONTA & ENTRAR  ▸" : "ENTRAR NO JOGO  ▸";
 
-            var btnWhitebox = new Button(() =>
+            ApplyTabVisual(_tabLoginBtn, active: !registerMode);
+            ApplyTabVisual(_tabRegisterBtn, active: registerMode);
+
+            if (_statusLabel != null)
             {
-                _ui.CloseAll();
-                OnEnterWhiteboxTestArenaClicked?.Invoke();
-            }) { text = "🧪 ARENA DE TESTES (CENÁRIO BRANCO · 3 MONSTROS · PARTY 5)" };
-            btnWhitebox.AddToClassList("pd-btn-gold");
-            btnWhitebox.style.marginTop = 10;
-            card.Add(btnWhitebox);
+                _statusLabel.style.color = ColTextMuted;
+                _statusLabel.text = registerMode
+                    ? "Crie seu Login e Senha — todo progresso ficará salvo no BD exclusivo desta conta."
+                    : "Entre com seu Login e Senha para carregar o progresso salvo no seu BD.";
+            }
+        }
 
-            container.Add(card);
-            _ui.RegisterPanel(ExclusivePanelId.Login, container);
+        public void SelectHeroGender(bool isFemale)
+        {
+            bool prevDefault = _heroNameField != null &&
+                               (string.Equals(_heroNameField.value, "Kael", StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(_heroNameField.value, "Aelira", StringComparison.OrdinalIgnoreCase) ||
+                                string.IsNullOrWhiteSpace(_heroNameField.value));
+            _selectedHeroFemale = isFemale;
+            if (prevDefault && _heroNameField != null)
+                _heroNameField.value = isFemale ? "Aelira" : "Kael";
+            RefreshHeroCreationSelectionVisuals();
+        }
+
+        public void OpenPrologueSequence()
+        {
+            _prologueBeatIndex = 0;
+            RefreshPrologueBeat();
+            _ui.OpenExclusive(ExclusivePanelId.PrologueIntro);
+        }
+
+        public bool SubmitRegister(string username, string password, string confirmPassword, out string message)
+        {
+            if (AccountDb == null) AccountDb = new LocalAccountDatabaseService();
+            if (!AccountDb.RegisterAccount(username, password, confirmPassword, out var account, out message))
+                return false;
+
+            CompleteAccountSignIn(account);
+            return true;
+        }
+
+        public bool SubmitLogin(string username, string password, out string message)
+        {
+            if (AccountDb == null) AccountDb = new LocalAccountDatabaseService();
+            if (!AccountDb.LoginAccount(username, password, out var account, out message))
+                return false;
+
+            CompleteAccountSignIn(account);
+            return true;
+        }
+
+        private void CompleteAccountSignIn(LocalAccountRecord account)
+        {
+            ActiveAccount = account;
+            ActiveSessionToken = $"tok_{account.AccountId}_{DateTime.UtcNow.Ticks}";
+            if (_menuAccountBadgeLabel != null)
+                _menuAccountBadgeLabel.text = $"CONTA: {account.Username.ToUpperInvariant()}  ·  SAVE ISOLADO";
+
+            var userRepo = AccountDb.CreateSaveRepositoryForAccount(account);
+            OnAccountAuthenticated?.Invoke(account, userRepo);
+            OnLoginConfirmed?.Invoke(account.AccountId, account.Username, false);
+            _ui.OpenExclusive(ExclusivePanelId.MainMenu);
         }
 
         public bool TryValidateAndAuthenticate(out string statusMessage)
         {
-            string user = _playerIdField != null ? _playerIdField.value : "kael_01";
-            string pass = _passwordField != null ? _passwordField.value : "AnuSovereign#2026";
-            string key = _activationKeyField != null ? _activationKeyField.value : string.Empty;
+            string user = _playerIdField != null ? _playerIdField.value : string.Empty;
+            string pass = _passwordField != null ? _passwordField.value : string.Empty;
+            string confirm = _confirmPasswordField != null ? _confirmPasswordField.value : pass;
 
-            if (!ActivationKeyAuthority.VerifyActivationKeyCryptographicSignature(key))
+            if (_isRegisterTabActive)
+                return SubmitRegister(user, pass, confirm, out statusMessage);
+
+            return SubmitLogin(user, pass, out statusMessage);
+        }
+
+        // =====================================================================
+        // HELPERS DE DESIGN AAA (100% INLINE + RESPONSIVO + ZERO CONTRASTE QUEBRADO)
+        // =====================================================================
+
+        private static VisualElement CreateFullscreenBackdrop(
+            UIThemeAndPanelManager ui,
+            string artKey,
+            Align horizontalAlign,
+            float leftPercent = 0f,
+            bool dimFullBackdrop = false)
+        {
+            var rootOverlay = new VisualElement();
+            rootOverlay.AddToClassList("pd-fullscreen-bg");
+            rootOverlay.pickingMode = PickingMode.Position;
+            rootOverlay.style.position = Position.Absolute;
+            rootOverlay.style.left = 0;
+            rootOverlay.style.top = 0;
+            rootOverlay.style.right = 0;
+            rootOverlay.style.bottom = 0;
+            rootOverlay.style.width = Length.Percent(100);
+            rootOverlay.style.height = Length.Percent(100);
+            rootOverlay.style.flexGrow = 1;
+            rootOverlay.style.backgroundColor = ColSpaceVoid;
+            rootOverlay.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+            rootOverlay.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
+            rootOverlay.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
+            rootOverlay.style.alignItems = horizontalAlign;
+            rootOverlay.style.justifyContent = Justify.Center;
+            rootOverlay.style.paddingTop = Length.Percent(3);
+            rootOverlay.style.paddingBottom = Length.Percent(3);
+            rootOverlay.style.paddingRight = Length.Percent(4);
+            rootOverlay.style.paddingLeft = leftPercent > 0f ? Length.Percent(leftPercent) : Length.Percent(4);
+            ui.ApplyArtIfPresent(rootOverlay, artKey);
+
+            // Véu escuro cinematográfico para harmonizar o contraste com o papel de parede 100% fullscreen
+            var scrim = new VisualElement();
+            scrim.pickingMode = PickingMode.Ignore;
+            scrim.style.position = Position.Absolute;
+            scrim.style.left = 0;
+            scrim.style.top = 0;
+            scrim.style.right = 0;
+            scrim.style.bottom = 0;
+            scrim.style.backgroundColor = dimFullBackdrop
+                ? new Color(0.015f, 0.025f, 0.055f, 0.62f)
+                : new Color(0.012f, 0.020f, 0.048f, 0.30f);
+            rootOverlay.Add(scrim);
+
+            return rootOverlay;
+        }
+
+        private static VisualElement CreateFrontendCard(float maxWidthPx)
+        {
+            var card = new VisualElement();
+            card.AddToClassList("pd-frontend-card");
+            card.style.width = Length.Percent(100);
+            card.style.maxWidth = maxWidthPx;
+            card.style.maxHeight = Length.Percent(94);
+            card.style.backgroundColor = ColCardBg;
+            card.style.borderTopWidth = 2;
+            card.style.borderBottomWidth = 1.5f;
+            card.style.borderLeftWidth = 1.5f;
+            card.style.borderRightWidth = 1.5f;
+            card.style.borderTopColor = ColCyanAccent;
+            card.style.borderBottomColor = ColGoldBorder;
+            card.style.borderLeftColor = new Color(ColGoldBorder.r, ColGoldBorder.g, ColGoldBorder.b, 0.52f);
+            card.style.borderRightColor = new Color(ColGoldBorder.r, ColGoldBorder.g, ColGoldBorder.b, 0.52f);
+            card.style.borderTopLeftRadius = 12;
+            card.style.borderTopRightRadius = 12;
+            card.style.borderBottomLeftRadius = 12;
+            card.style.borderBottomRightRadius = 12;
+            card.style.paddingTop = 24;
+            card.style.paddingBottom = 22;
+            card.style.paddingLeft = 28;
+            card.style.paddingRight = 28;
+            return card;
+        }
+
+        private static VisualElement CreateGoldDivider()
+        {
+            var line = new VisualElement();
+            line.style.height = 1;
+            line.style.width = Length.Percent(100);
+            line.style.backgroundColor = new Color(0.84f, 0.70f, 0.33f, 0.36f);
+            line.style.marginTop = 10;
+            line.style.marginBottom = 16;
+            return line;
+        }
+
+        private static Label CreateStatusBanner(string text)
+        {
+            var lbl = new Label(text);
+            lbl.style.backgroundColor = ColStatusBg;
+            lbl.style.color = ColTextMuted;
+            lbl.style.fontSize = 11;
+            lbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            lbl.style.whiteSpace = WhiteSpace.Normal;
+            lbl.style.paddingTop = 7;
+            lbl.style.paddingBottom = 7;
+            lbl.style.paddingLeft = 12;
+            lbl.style.paddingRight = 12;
+            lbl.style.marginBottom = 10;
+            lbl.style.borderTopWidth = 1;
+            lbl.style.borderBottomWidth = 1;
+            lbl.style.borderLeftWidth = 3;
+            lbl.style.borderRightWidth = 1;
+            lbl.style.borderTopColor = ColStatusBorder;
+            lbl.style.borderBottomColor = ColStatusBorder;
+            lbl.style.borderLeftColor = ColCyanAccent;
+            lbl.style.borderRightColor = ColStatusBorder;
+            lbl.style.borderTopLeftRadius = 6;
+            lbl.style.borderTopRightRadius = 6;
+            lbl.style.borderBottomLeftRadius = 6;
+            lbl.style.borderBottomRightRadius = 6;
+            return lbl;
+        }
+
+        private static void ApplyTabVisual(Button btn, bool active)
+        {
+            if (btn == null) return;
+            Color bg = active ? ColGoldFill : ColNeutralFill;
+            Color fg = active ? ColGoldTextDark : ColTextMuted;
+            Color border = active ? new Color(1f, 0.94f, 0.72f, 1f) : ColNeutralBorder;
+
+            btn.style.backgroundColor = bg;
+            btn.style.color = fg;
+            btn.style.borderTopWidth = 1;
+            btn.style.borderBottomWidth = 1;
+            btn.style.borderLeftWidth = 1;
+            btn.style.borderRightWidth = 1;
+            btn.style.borderTopColor = border;
+            btn.style.borderBottomColor = border;
+            btn.style.borderLeftColor = border;
+            btn.style.borderRightColor = border;
+            btn.style.borderTopLeftRadius = 6;
+            btn.style.borderTopRightRadius = 6;
+            btn.style.borderBottomLeftRadius = 6;
+            btn.style.borderBottomRightRadius = 6;
+            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            btn.style.fontSize = 13;
+            btn.style.height = 36;
+        }
+
+        private static Button CreateStyledButton(string label, ButtonVariant variant, Action onClick, float height = 42f)
+        {
+            var btn = new Button(onClick) { text = label };
+            Color bg, bgHover, fg, border, borderHover;
+            string cssClass;
+
+            switch (variant)
             {
-                statusMessage = "ACESSO NEGADO: Key de Ativação inválida ou assinatura criptográfica falsificada!";
-                return false;
+                case ButtonVariant.GoldPrimary:
+                    cssClass = "pd-btn-gold";
+                    bg = ColGoldFill;
+                    bgHover = ColGoldFillHover;
+                    fg = ColGoldTextDark;
+                    border = new Color(1.0f, 0.95f, 0.74f, 1.0f);
+                    borderHover = Color.white;
+                    break;
+                case ButtonVariant.SapphireAction:
+                    cssClass = "pd-btn-sapphire";
+                    bg = ColSapphireFill;
+                    bgHover = ColSapphireHover;
+                    fg = ColTextPrimary;
+                    border = ColSapphireBorder;
+                    borderHover = ColCyanAccent;
+                    break;
+                default:
+                    cssClass = "pd-btn-neutral";
+                    bg = ColNeutralFill;
+                    bgHover = ColNeutralHover;
+                    fg = ColTextMuted;
+                    border = ColNeutralBorder;
+                    borderHover = ColSapphireBorder;
+                    break;
             }
 
-            if (AuthAuthority.AuthenticateLogin(user, pass, key, out string token, out statusMessage))
-            {
-                ActiveSessionToken = token;
-                return true;
-            }
+            btn.AddToClassList(cssClass);
+            btn.style.backgroundImage = StyleKeyword.None;
+            btn.style.backgroundColor = bg;
+            btn.style.color = fg;
+            btn.style.height = height;
+            btn.style.fontSize = variant == ButtonVariant.DarkNeutral ? 12 : 13;
+            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            btn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            btn.style.whiteSpace = WhiteSpace.NoWrap;
+            btn.style.overflow = Overflow.Hidden;
+            btn.style.paddingLeft = 14;
+            btn.style.paddingRight = 14;
+            btn.style.paddingTop = 0;
+            btn.style.paddingBottom = 0;
+            btn.style.marginBottom = 6;
+            btn.style.borderTopWidth = 1;
+            btn.style.borderBottomWidth = 1;
+            btn.style.borderLeftWidth = 1;
+            btn.style.borderRightWidth = 1;
+            btn.style.borderTopColor = border;
+            btn.style.borderBottomColor = border;
+            btn.style.borderLeftColor = border;
+            btn.style.borderRightColor = border;
+            btn.style.borderTopLeftRadius = 6;
+            btn.style.borderTopRightRadius = 6;
+            btn.style.borderBottomLeftRadius = 6;
+            btn.style.borderBottomRightRadius = 6;
 
-            // Se é um novo usuário com uma Key válida ainda não usada, registra e autentica
-            if (AuthAuthority.RegisterAndActivateAccount(user, pass, key, out _, out statusMessage))
+            btn.RegisterCallback<MouseEnterEvent>(_ =>
             {
-                if (AuthAuthority.AuthenticateLogin(user, pass, key, out token, out statusMessage))
+                if (btn.ClassListContains("pd-has-art-bg"))
                 {
-                    ActiveSessionToken = token;
-                    return true;
+                    btn.style.backgroundColor = Color.clear;
+                    btn.style.unityBackgroundImageTintColor = new Color(1.08f, 1.06f, 1.0f, 1f);
+                    return;
+                }
+                btn.style.backgroundColor = bgHover;
+                btn.style.borderTopColor = borderHover;
+                btn.style.borderBottomColor = borderHover;
+                btn.style.borderLeftColor = borderHover;
+                btn.style.borderRightColor = borderHover;
+                if (variant == ButtonVariant.DarkNeutral) btn.style.color = ColTextPrimary;
+            });
+            btn.RegisterCallback<MouseLeaveEvent>(_ =>
+            {
+                if (btn.ClassListContains("pd-has-art-bg"))
+                {
+                    btn.style.backgroundColor = Color.clear;
+                    btn.style.unityBackgroundImageTintColor = Color.white;
+                    btn.style.color = fg;
+                    return;
+                }
+                btn.style.backgroundColor = bg;
+                btn.style.borderTopColor = border;
+                btn.style.borderBottomColor = border;
+                btn.style.borderLeftColor = border;
+                btn.style.borderRightColor = border;
+                btn.style.color = fg;
+            });
+
+            return btn;
+        }
+
+        private static void StyleDarkTextField(TextField field, Action onEnterSubmit = null)
+        {
+            if (field == null) return;
+            field.AddToClassList("pd-input");
+            field.style.flexDirection = FlexDirection.Column;
+            field.style.marginBottom = 12;
+            field.style.marginLeft = 0;
+            field.style.marginRight = 0;
+            field.style.color = ColTextPrimary;
+
+            if (field.labelElement != null)
+            {
+                field.labelElement.style.color = ColTextMuted;
+                field.labelElement.style.fontSize = 11;
+                field.labelElement.style.letterSpacing = 1;
+                field.labelElement.style.unityFontStyleAndWeight = FontStyle.Bold;
+                field.labelElement.style.marginBottom = 5;
+                field.labelElement.style.minWidth = 0;
+                field.labelElement.style.paddingLeft = 2;
+            }
+
+            var inputBox = field.Q(className: "unity-base-text-field__input") ?? field.Q("unity-text-input");
+            if (inputBox != null)
+            {
+                inputBox.style.backgroundColor = ColInputBg;
+                inputBox.style.color = ColTextPrimary;
+                inputBox.style.fontSize = 14;
+                inputBox.style.minHeight = 38;
+                inputBox.style.paddingLeft = 12;
+                inputBox.style.paddingRight = 12;
+                inputBox.style.paddingTop = 8;
+                inputBox.style.paddingBottom = 8;
+                inputBox.style.borderTopWidth = 1;
+                inputBox.style.borderBottomWidth = 1;
+                inputBox.style.borderLeftWidth = 1;
+                inputBox.style.borderRightWidth = 1;
+                inputBox.style.borderTopColor = ColInputBorderIdle;
+                inputBox.style.borderBottomColor = ColInputBorderIdle;
+                inputBox.style.borderLeftColor = ColInputBorderIdle;
+                inputBox.style.borderRightColor = ColInputBorderIdle;
+                inputBox.style.borderTopLeftRadius = 6;
+                inputBox.style.borderTopRightRadius = 6;
+                inputBox.style.borderBottomLeftRadius = 6;
+                inputBox.style.borderBottomRightRadius = 6;
+
+                foreach (var te in inputBox.Query<TextElement>().ToList())
+                    te.style.color = ColTextPrimary;
+
+                field.RegisterCallback<FocusInEvent>(_ =>
+                {
+                    inputBox.style.borderTopColor = ColInputBorderFocus;
+                    inputBox.style.borderBottomColor = ColInputBorderFocus;
+                    inputBox.style.borderLeftColor = ColInputBorderFocus;
+                    inputBox.style.borderRightColor = ColInputBorderFocus;
+                    foreach (var te in inputBox.Query<TextElement>().ToList())
+                        te.style.color = ColTextPrimary;
+                });
+                field.RegisterCallback<FocusOutEvent>(_ =>
+                {
+                    inputBox.style.borderTopColor = ColInputBorderIdle;
+                    inputBox.style.borderBottomColor = ColInputBorderIdle;
+                    inputBox.style.borderLeftColor = ColInputBorderIdle;
+                    inputBox.style.borderRightColor = ColInputBorderIdle;
+                });
+            }
+
+            if (onEnterSubmit != null)
+            {
+                field.RegisterCallback<KeyDownEvent>(evt =>
+                {
+                    if (evt.keyCode == KeyCode.Return || evt.keyCode == KeyCode.KeypadEnter)
+                    {
+                        evt.StopPropagation();
+                        onEnterSubmit();
+                    }
+                });
+            }
+        }
+
+        private void TriggerAuthSubmit()
+        {
+            if (!TryValidateAndAuthenticate(out string msg))
+            {
+                if (_statusLabel != null)
+                {
+                    _statusLabel.text = msg;
+                    _statusLabel.style.color = new Color(1.0f, 0.56f, 0.48f, 1f);
+                }
+                return;
+            }
+            if (_statusLabel != null)
+            {
+                _statusLabel.text = msg;
+                _statusLabel.style.color = new Color(0.55f, 0.96f, 0.76f, 1f);
+            }
+        }
+
+        // =====================================================================
+        // 1. TELA DE APRESENTAÇÃO & LOGIN / CRIAR CONTA
+        // =====================================================================
+
+        private VisualElement CreateArtworkLoginFieldRow(string iconKey, string labelText, out TextField field, bool isPassword, int maxLength)
+        {
+            var wrapper = new VisualElement();
+            wrapper.style.flexDirection = FlexDirection.Column;
+            wrapper.style.marginBottom = 8;
+
+            var lbl = new Label(labelText);
+            lbl.style.color = ColTextMuted;
+            lbl.style.fontSize = 10;
+            lbl.style.letterSpacing = 1;
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lbl.style.marginBottom = 3;
+            lbl.style.paddingLeft = 4;
+            wrapper.Add(lbl);
+
+            var bar = new VisualElement();
+            bar.style.flexDirection = FlexDirection.Row;
+            bar.style.alignItems = Align.Center;
+            bar.style.height = 44;
+            bar.style.paddingLeft = 22;
+            bar.style.paddingRight = isPassword ? 14 : 20;
+            var barTex = _ui.LoadPanelArt("input_login_field_bar");
+            if (barTex != null)
+            {
+                bar.style.backgroundImage = new StyleBackground(barTex);
+                bar.style.backgroundColor = Color.clear;
+                bar.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+            }
+            else
+            {
+                bar.style.backgroundColor = new Color(0.045f, 0.075f, 0.145f, 0.96f);
+            }
+
+            var iconTex = _ui.LoadPanelArt(iconKey);
+            if (iconTex != null)
+            {
+                var ic = new Image { image = iconTex, scaleMode = ScaleMode.ScaleToFit };
+                ic.style.width = 22;
+                ic.style.height = 22;
+                ic.style.marginRight = 8;
+                ic.style.flexShrink = 0;
+                bar.Add(ic);
+            }
+
+            field = new TextField { value = "", isPasswordField = isPassword, maxLength = maxLength };
+            StyleDarkTextField(field, TriggerAuthSubmit);
+            field.style.flexGrow = 1;
+            field.style.flexShrink = 1;
+            field.style.marginBottom = 0;
+            var inputBox = field.Q(className: "unity-base-text-field__input") ?? field.Q("unity-text-input");
+            if (inputBox != null)
+            {
+                inputBox.style.fontSize = 13;
+                inputBox.style.minHeight = 30;
+                inputBox.style.paddingTop = 4;
+                inputBox.style.paddingBottom = 4;
+                inputBox.style.paddingLeft = 6;
+                inputBox.style.paddingRight = 6;
+                if (barTex != null)
+                {
+                    inputBox.style.backgroundColor = Color.clear;
+                    inputBox.style.borderTopWidth = 0;
+                    inputBox.style.borderBottomWidth = 0;
+                    inputBox.style.borderLeftWidth = 0;
+                    inputBox.style.borderRightWidth = 0;
                 }
             }
-            return false;
+            bar.Add(field);
+
+            // Zoinho Sci-Fi elegante para revelar/ocultar a senha quando o jogador quiser!
+            if (isPassword)
+            {
+                var targetField = field;
+                var eyeOpenTex = _ui.LoadPanelArt("icon_eye_open");
+                var eyeClosedTex = _ui.LoadPanelArt("icon_eye_closed");
+                bool revealed = false;
+
+                var eyeBtn = new Button();
+                eyeBtn.name = "password_eye_toggle_btn";
+                eyeBtn.tooltip = "Mostrar / Ocultar Senha";
+                eyeBtn.AddToClassList("pd-has-art-bg");
+                eyeBtn.style.width = 30;
+                eyeBtn.style.height = 30;
+                eyeBtn.style.flexShrink = 0;
+                eyeBtn.style.marginLeft = 6;
+                eyeBtn.style.paddingTop = 4;
+                eyeBtn.style.paddingBottom = 4;
+                eyeBtn.style.paddingLeft = 4;
+                eyeBtn.style.paddingRight = 4;
+                eyeBtn.style.alignItems = Align.Center;
+                eyeBtn.style.justifyContent = Justify.Center;
+                eyeBtn.style.backgroundImage = StyleKeyword.None;
+                eyeBtn.style.backgroundColor = new Color(0.06f, 0.11f, 0.22f, 0.72f);
+                eyeBtn.style.borderTopLeftRadius = 15;
+                eyeBtn.style.borderTopRightRadius = 15;
+                eyeBtn.style.borderBottomLeftRadius = 15;
+                eyeBtn.style.borderBottomRightRadius = 15;
+                eyeBtn.style.borderTopWidth = 1;
+                eyeBtn.style.borderBottomWidth = 1;
+                eyeBtn.style.borderLeftWidth = 1;
+                eyeBtn.style.borderRightWidth = 1;
+                eyeBtn.style.borderTopColor = new Color(0.36f, 0.74f, 0.94f, 0.45f);
+                eyeBtn.style.borderBottomColor = new Color(0.36f, 0.74f, 0.94f, 0.45f);
+                eyeBtn.style.borderLeftColor = new Color(0.36f, 0.74f, 0.94f, 0.45f);
+                eyeBtn.style.borderRightColor = new Color(0.36f, 0.74f, 0.94f, 0.45f);
+
+                Image eyeImg = null;
+                if (eyeOpenTex != null && eyeClosedTex != null)
+                {
+                    eyeImg = new Image { image = eyeClosedTex, scaleMode = ScaleMode.ScaleToFit };
+                    eyeImg.style.width = 20;
+                    eyeImg.style.height = 20;
+                    eyeImg.pickingMode = PickingMode.Ignore;
+                    eyeBtn.Add(eyeImg);
+                }
+                else
+                {
+                    eyeBtn.text = "👁";
+                    eyeBtn.style.fontSize = 13;
+                    eyeBtn.style.color = ColCyanAccent;
+                }
+
+                void RefreshEyeVisual(bool hover)
+                {
+                    Color borderCol = revealed
+                        ? ColCyanAccent
+                        : (hover ? ColGoldBorder : new Color(0.36f, 0.74f, 0.94f, 0.42f));
+                    eyeBtn.style.borderTopColor = borderCol;
+                    eyeBtn.style.borderBottomColor = borderCol;
+                    eyeBtn.style.borderLeftColor = borderCol;
+                    eyeBtn.style.borderRightColor = borderCol;
+                    eyeBtn.style.backgroundColor = revealed
+                        ? new Color(0.10f, 0.24f, 0.38f, 0.90f)
+                        : (hover ? new Color(0.11f, 0.18f, 0.32f, 0.88f) : new Color(0.06f, 0.11f, 0.22f, 0.72f));
+                    if (eyeImg != null)
+                        eyeImg.image = revealed ? eyeOpenTex : eyeClosedTex;
+                }
+
+                eyeBtn.clicked += () =>
+                {
+                    revealed = !revealed;
+                    targetField.isPasswordField = !revealed;
+                    RefreshEyeVisual(hover: true);
+                };
+                eyeBtn.RegisterCallback<MouseEnterEvent>(_ => RefreshEyeVisual(hover: true));
+                eyeBtn.RegisterCallback<MouseLeaveEvent>(_ => RefreshEyeVisual(hover: false));
+                RefreshEyeVisual(hover: false);
+                bar.Add(eyeBtn);
+            }
+
+            wrapper.Add(bar);
+            return wrapper;
         }
+
+        private void ApplyLoginCardGlassFrame(VisualElement card)
+        {
+            if (card == null) return;
+            var glassTex = _ui.LoadPanelArt("frame_login_glass_card");
+            if (glassTex == null) return;
+            card.style.backgroundImage = new StyleBackground(glassTex);
+            card.style.backgroundColor = Color.clear;
+            card.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+            card.style.borderTopWidth = 0;
+            card.style.borderBottomWidth = 0;
+            card.style.borderLeftWidth = 0;
+            card.style.borderRightWidth = 0;
+            // Padding calibrado à área de vidro interna de frame_login_glass_card.png (nunca invade as bordas douradas!)
+            card.style.paddingTop = 42;
+            card.style.paddingBottom = 50;
+            card.style.paddingLeft = 46;
+            card.style.paddingRight = 46;
+            card.style.alignItems = Align.Stretch;
+            card.style.justifyContent = Justify.Center;
+        }
+
+        private void ApplyGoldPrimaryButtonArt(Button btn)
+        {
+            if (btn == null) return;
+            var goldTex = _ui.LoadPanelArt("btn_login_gold_primary");
+            if (goldTex == null) return;
+            btn.AddToClassList("pd-has-art-bg");
+            btn.style.backgroundImage = new StyleBackground(goldTex);
+            btn.style.backgroundColor = Color.clear;
+            btn.style.unityBackgroundImageTintColor = Color.white;
+            btn.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+            btn.style.borderTopWidth = 0;
+            btn.style.borderBottomWidth = 0;
+            btn.style.borderLeftWidth = 0;
+            btn.style.borderRightWidth = 0;
+            btn.style.height = 46;
+            btn.style.fontSize = 12.5f;
+            btn.style.paddingLeft = 36;
+            btn.style.paddingRight = 36;
+            btn.style.paddingTop = 0;
+            btn.style.paddingBottom = 0;
+            btn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            btn.style.whiteSpace = WhiteSpace.NoWrap;
+            btn.style.overflow = Overflow.Hidden;
+            btn.style.color = ColGoldTextDark;
+        }
+
+        private string ResolveLoginBackdropKey()
+        {
+            return _ui.LoadPanelArt("bg_login_presentation_keyart") != null
+                ? "bg_login_presentation_keyart"
+                : "bg_login_title";
+        }
+
+        private void BuildLoginPanel()
+        {
+            var container = CreateFullscreenBackdrop(_ui, ResolveLoginBackdropKey(), Align.FlexStart, leftPercent: 5f, dimFullBackdrop: false);
+            _loginBackdropElement = container;
+            var card = CreateFrontendCard(456f);
+            ApplyLoginCardGlassFrame(card);
+
+            var logoTex = _ui.LoadPanelArt("logo_planet_discover_title");
+            if (logoTex != null)
+            {
+                var logoImg = new Image { image = logoTex, scaleMode = ScaleMode.ScaleToFit };
+                logoImg.style.height = 90;
+                logoImg.style.width = Length.Percent(94);
+                logoImg.style.alignSelf = Align.Center;
+                logoImg.style.marginBottom = 2;
+                card.Add(logoImg);
+            }
+            else
+            {
+                var kicker = new Label("✦ CRÔNICAS DO ÉTER PARTIDO ✦");
+                kicker.style.fontSize = 11;
+                kicker.style.letterSpacing = 2;
+                kicker.style.color = ColCyanAccent;
+                kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
+                kicker.style.marginBottom = 4;
+                card.Add(kicker);
+
+                var logoTitle = new Label("PLANET DISCOVER");
+                logoTitle.AddToClassList("pd-title");
+                logoTitle.style.fontSize = 32;
+                logoTitle.style.color = ColGoldTitle;
+                logoTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
+                logoTitle.style.marginBottom = 2;
+                card.Add(logoTitle);
+
+                var sub = new Label("Acesso à Conta · Progresso salvo no BD exclusivo do seu Login");
+                sub.style.fontSize = 12;
+                sub.style.color = ColTextMuted;
+                card.Add(sub);
+            }
+
+            card.Add(CreateGoldDivider());
+
+            var tabsRow = new VisualElement();
+            tabsRow.style.flexDirection = FlexDirection.Row;
+            tabsRow.style.justifyContent = Justify.SpaceBetween;
+            tabsRow.style.marginBottom = 16;
+
+            _tabLoginBtn = new Button(() => SetAuthMode(false)) { text = "ENTRAR" };
+            _tabLoginBtn.style.width = Length.Percent(48.5f);
+            tabsRow.Add(_tabLoginBtn);
+
+            _tabRegisterBtn = new Button(() => SetAuthMode(true)) { text = "CRIAR CONTA" };
+            _tabRegisterBtn.style.width = Length.Percent(48.5f);
+            tabsRow.Add(_tabRegisterBtn);
+            card.Add(tabsRow);
+
+            card.Add(CreateArtworkLoginFieldRow("icon_login_user", "LOGIN DO EXPLORADOR", out _playerIdField, isPassword: false, maxLength: 24));
+            card.Add(CreateArtworkLoginFieldRow("icon_login_lock", "SENHA", out _passwordField, isPassword: true, maxLength: 32));
+            var confirmRow = CreateArtworkLoginFieldRow("icon_login_lock", "CONFIRMAR SENHA", out _confirmPasswordField, isPassword: true, maxLength: 32);
+            confirmRow.name = "confirm_password_row";
+            card.Add(confirmRow);
+
+            _statusLabel = CreateStatusBanner("Crie seu Login e Senha — todo progresso ficará salvo no BD exclusivo desta conta.");
+            card.Add(_statusLabel);
+
+            _submitAuthBtn = CreateStyledButton("ENTRAR NO JOGO  ▸", ButtonVariant.GoldPrimary, TriggerAuthSubmit, height: 48f);
+            ApplyGoldPrimaryButtonArt(_submitAuthBtn);
+            card.Add(_submitAuthBtn);
+
+            var quitBtn = CreateStyledButton("SAIR DO JOGO", ButtonVariant.DarkNeutral, GameSettingsManager.QuitGameSafely, height: 36f);
+            quitBtn.style.marginBottom = 0;
+            card.Add(quitBtn);
+
+            _loginWhiteboxBtn = CreateStyledButton("🧪 [DEV] ARENA DE TESTES (CENÁRIO BRANCO)", ButtonVariant.SapphireAction, () =>
+            {
+                _ui.CloseAll();
+                OnEnterWhiteboxTestArenaClicked?.Invoke();
+            }, height: 36f);
+            _loginWhiteboxBtn.style.marginTop = 10;
+            _loginWhiteboxBtn.style.marginBottom = 0;
+            DevModeController.ApplyDevVisibility(_loginWhiteboxBtn);
+            card.Add(_loginWhiteboxBtn);
+
+            container.Add(card);
+            _ui.RegisterPanel(ExclusivePanelId.Login, container);
+
+            SetAuthMode(registerMode: !AccountDb.AccountExists("kael") && !HasAnyLocalAccount());
+        }
+
+        private bool HasAnyLocalAccount()
+        {
+            if (AccountDb == null) return false;
+            string dbPath = System.IO.Path.Combine(AccountDb.DatabaseRootDirectory, LocalAccountDatabaseService.AccountsDbFileName);
+            return System.IO.File.Exists(dbPath);
+        }
+
+        // =====================================================================
+        // 2. MENU PRINCIPAL
+        // =====================================================================
 
         private void BuildMainMenuPanel()
         {
-            var container = new VisualElement();
-            container.AddToClassList("pd-fullscreen-bg");
-            container.style.alignItems = Align.FlexStart;
-            container.style.justifyContent = Justify.Center;
-            container.style.paddingLeft = 80;
-            _ui.ApplyArtIfPresent(container, "bg_login_title");
+            var container = CreateFullscreenBackdrop(_ui, ResolveLoginBackdropKey(), Align.FlexStart, leftPercent: 5f, dimFullBackdrop: false);
+            _mainMenuBackdropElement = container;
+            var card = CreateFrontendCard(456f);
+            ApplyLoginCardGlassFrame(card);
 
-            var card = new VisualElement();
-            card.AddToClassList("pd-panel");
-            card.style.width = 420;
-            _ui.ApplyArtIfPresent(card, "frame_panel_main");
+            var kicker = new Label($"✦ {BackendEndpointConfig.GetBuildPlatformLabel().ToUpperInvariant()}  ·  v{BackendEndpointConfig.CurrentClientVersion}");
+            kicker.style.fontSize = 10;
+            kicker.style.letterSpacing = 1.4f;
+            kicker.style.color = ColCyanAccent;
+            kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
+            kicker.style.marginBottom = 4;
+            kicker.style.unityTextAlign = TextAnchor.MiddleCenter;
+            card.Add(kicker);
 
-            var title = new Label("PLANET DISCOVER");
-            title.AddToClassList("pd-title");
-            var sub = new Label("MENU PRINCIPAL");
-            sub.AddToClassList("pd-subtitle");
-            sub.style.marginBottom = 18;
-            card.Add(title);
-            card.Add(sub);
+            var logoTex = _ui.LoadPanelArt("logo_planet_discover_title");
+            if (logoTex != null)
+            {
+                var logoImg = new Image { image = logoTex, scaleMode = ScaleMode.ScaleToFit };
+                logoImg.style.height = 94;
+                logoImg.style.width = Length.Percent(94);
+                logoImg.style.alignSelf = Align.Center;
+                logoImg.style.marginBottom = 2;
+                card.Add(logoImg);
+            }
+            else
+            {
+                var title = new Label("PLANETS DISCOVER");
+                title.AddToClassList("pd-title");
+                title.style.fontSize = 26;
+                title.style.color = ColGoldTitle;
+                title.style.unityFontStyleAndWeight = FontStyle.Bold;
+                title.style.unityTextAlign = TextAnchor.MiddleCenter;
+                card.Add(title);
+            }
 
-            AddMenuButton(card, "CONTINUAR JORNADA", "pd-btn-gold", () => { _ui.CloseAll(); OnContinueGameClicked?.Invoke(); });
-            AddMenuButton(card, "🧪 ARENA DE TESTES (CENÁRIO BRANCO)", "pd-btn-gold", () => { _ui.CloseAll(); OnEnterWhiteboxTestArenaClicked?.Invoke(); });
-            AddMenuButton(card, "NOVO JOGO (HISTÓRIA)", "pd-btn-primary", () => { _ui.CloseAll(); OnNewGameClicked?.Invoke(); });
-            AddMenuButton(card, "ARENA PVP ONLINE", "pd-btn-primary", () => OnOpenPvPClicked?.Invoke());
-            AddMenuButton(card, "CONFIGURAÇÕES", "pd-btn-secondary", () => OnOpenSettingsClicked?.Invoke());
-            AddMenuButton(card, "TROCAR CONTA", "pd-btn-secondary", () => _ui.OpenExclusive(ExclusivePanelId.Login));
+            var div = CreateGoldDivider();
+            div.style.marginTop = 6;
+            div.style.marginBottom = 10;
+            card.Add(div);
+
+            _menuAccountBadgeLabel = CreateStatusBanner("CONTA: —");
+            _menuAccountBadgeLabel.style.color = ColTextPrimary;
+            card.Add(_menuAccountBadgeLabel);
+
+            _continueJourneyBtn = CreateStyledButton("CONTINUAR JORNADA  ▸", ButtonVariant.GoldPrimary, () =>
+            {
+                _ui.CloseAll();
+                OnContinueGameClicked?.Invoke();
+            }, height: 46f);
+            ApplyGoldPrimaryButtonArt(_continueJourneyBtn);
+            _continueJourneyBtn.style.marginBottom = 8;
+            card.Add(_continueJourneyBtn);
+
+            card.Add(CreateStyledButton("NOVO JOGO (HISTÓRIA)", ButtonVariant.SapphireAction, () =>
+            {
+                OnNewGameClicked?.Invoke();
+                _ui.OpenExclusive(ExclusivePanelId.HeroCreation);
+            }, height: 35f));
+
+            _menuWhiteboxBtn = CreateStyledButton("🧪 [DEV] ARENA DE TESTES", ButtonVariant.SapphireAction, () =>
+            {
+                _ui.CloseAll();
+                OnEnterWhiteboxTestArenaClicked?.Invoke();
+            }, height: 32f);
+            DevModeController.ApplyDevVisibility(_menuWhiteboxBtn);
+            card.Add(_menuWhiteboxBtn);
+
+            card.Add(CreateStyledButton("ARENA PVP ONLINE", ButtonVariant.SapphireAction, () => OnOpenPvPClicked?.Invoke(), height: 35f));
+            card.Add(CreateStyledButton("CONFIGURAÇÕES", ButtonVariant.DarkNeutral, () => OnOpenSettingsClicked?.Invoke(), height: 32f));
+            card.Add(CreateStyledButton("TROCAR CONTA / LOGOUT", ButtonVariant.DarkNeutral, () => _ui.OpenExclusive(ExclusivePanelId.Login), height: 32f));
+
+            var exitBtn = CreateStyledButton("SAIR DO JOGO", ButtonVariant.DarkNeutral, GameSettingsManager.QuitGameSafely, height: 32f);
+            exitBtn.style.marginBottom = 0;
+            card.Add(exitBtn);
 
             container.Add(card);
             _ui.RegisterPanel(ExclusivePanelId.MainMenu, container);
         }
 
-        private void AddMenuButton(VisualElement parent, string label, string cssClass, Action onClick)
+        // =====================================================================
+        // 3. CRIAÇÃO DO PORTADOR DE ANU (RESPONSIVA + CONTRASTE PERFEITO)
+        // =====================================================================
+
+        private void BuildHeroCreationPanel()
         {
-            var btn = new Button(onClick) { text = label };
-            btn.AddToClassList(cssClass);
-            if (cssClass == "pd-btn-primary")
-                _ui.ApplyArtIfPresent(btn, "btn_primary_9slice");
-            parent.Add(btn);
+            var container = CreateFullscreenBackdrop(_ui, ResolveLoginBackdropKey(), Align.Center, leftPercent: 0f, dimFullBackdrop: true);
+            var card = CreateFrontendCard(780f);
+
+            var kicker = new Label("✦ INÍCIO DA CAMPANHA ✦");
+            kicker.style.fontSize = 11;
+            kicker.style.letterSpacing = 2;
+            kicker.style.color = ColCyanAccent;
+            kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
+            kicker.style.marginBottom = 4;
+            card.Add(kicker);
+
+            var title = new Label("CRIAÇÃO DO PORTADOR DE ANU");
+            title.AddToClassList("pd-title");
+            title.style.fontSize = 26;
+            title.style.color = ColGoldTitle;
+            title.style.unityFontStyleAndWeight = FontStyle.Bold;
+            title.style.marginBottom = 2;
+            card.Add(title);
+
+            var sub = new Label("Escolha sua linhagem real e nome antes de iniciar o Prólogo e a queda na Fase 1 (Khar-Dûn).");
+            sub.style.fontSize = 13;
+            sub.style.color = ColTextMuted;
+            sub.style.whiteSpace = WhiteSpace.Normal;
+            card.Add(sub);
+
+            card.Add(CreateGoldDivider());
+
+            var choicesRow = new VisualElement();
+            choicesRow.style.flexDirection = FlexDirection.Row;
+            choicesRow.style.justifyContent = Justify.SpaceBetween;
+            choicesRow.style.marginBottom = 16;
+
+            _princeCard = BuildHeroArchetypeCard(
+                "★ PRÍNCIPE DE ANU",
+                "Linhagem Solar • Tranças Zero-G • Lâmina Imperial",
+                "hero_male",
+                () => SelectHeroGender(false));
+            _princessCard = BuildHeroArchetypeCard(
+                "★ PRINCESA DE ANU",
+                "Linhagem Astral • Tranças Zero-G • Lâmina Celestial",
+                "hero_female_serious",
+                () => SelectHeroGender(true),
+                smileOverlayPortraitKey: "hero_female_smiling",
+                onSmileOverlayCreated: overlay => _princessSmileOverlay = overlay);
+
+            choicesRow.Add(_princeCard);
+            choicesRow.Add(_princessCard);
+            card.Add(choicesRow);
+
+            _heroNameField = new TextField("NOME DO HERÓI") { value = "Kael", maxLength = 24 };
+            StyleDarkTextField(_heroNameField, ConfirmHeroCreationAndStartPrologue);
+            card.Add(_heroNameField);
+
+            _heroSummaryLabel = CreateStatusBanner("Príncipe de ANU selecionado • Prólogo → Fase 1 (Khar-Dûn) → Nave-Mãe → 1º Planeta Conquistado");
+            _heroSummaryLabel.style.color = ColTextPrimary;
+            card.Add(_heroSummaryLabel);
+
+            var actionsRow = new VisualElement();
+            actionsRow.style.flexDirection = FlexDirection.Row;
+            actionsRow.style.justifyContent = Justify.SpaceBetween;
+            actionsRow.style.marginTop = 4;
+
+            var backBtn = CreateStyledButton("◂  VOLTAR AO MENU", ButtonVariant.DarkNeutral, () => _ui.OpenExclusive(ExclusivePanelId.MainMenu), height: 42f);
+            backBtn.style.width = Length.Percent(34);
+            backBtn.style.marginBottom = 0;
+            actionsRow.Add(backBtn);
+
+            var confirmBtn = CreateStyledButton("INICIAR PRÓLOGO  ▸", ButtonVariant.GoldPrimary, ConfirmHeroCreationAndStartPrologue, height: 42f);
+            confirmBtn.style.width = Length.Percent(63);
+            confirmBtn.style.marginBottom = 0;
+            actionsRow.Add(confirmBtn);
+
+            card.Add(actionsRow);
+            container.Add(card);
+            _ui.RegisterPanel(ExclusivePanelId.HeroCreation, container);
+            RefreshHeroCreationSelectionVisuals();
+        }
+
+        private void ConfirmHeroCreationAndStartPrologue()
+        {
+            string chosenName = CreatedHeroName;
+            bool isFemale = _selectedHeroFemale;
+            OnHeroCreationConfirmed?.Invoke(chosenName, isFemale);
+            OpenPrologueSequence();
+        }
+
+        private VisualElement BuildHeroArchetypeCard(
+            string titleText,
+            string subtitleText,
+            string portraitKey,
+            Action onSelect,
+            string smileOverlayPortraitKey = null,
+            Action<VisualElement> onSmileOverlayCreated = null)
+        {
+            var btn = new Button(onSelect);
+            btn.style.backgroundImage = StyleKeyword.None;
+            btn.style.width = Length.Percent(48.5f);
+            btn.style.paddingTop = 14;
+            btn.style.paddingBottom = 14;
+            btn.style.paddingLeft = 14;
+            btn.style.paddingRight = 14;
+            btn.style.flexDirection = FlexDirection.Column;
+            btn.style.alignItems = Align.Center;
+            btn.style.borderTopLeftRadius = 10;
+            btn.style.borderTopRightRadius = 10;
+            btn.style.borderBottomLeftRadius = 10;
+            btn.style.borderBottomRightRadius = 10;
+
+            var portraitFrame = new VisualElement();
+            portraitFrame.name = string.IsNullOrEmpty(smileOverlayPortraitKey)
+                ? "prince_portrait_frame"
+                : "princess_portrait_frame";
+            portraitFrame.style.position = Position.Relative;
+            portraitFrame.style.overflow = Overflow.Hidden;
+            portraitFrame.style.width = 164;
+            portraitFrame.style.height = 164;
+            portraitFrame.style.marginBottom = 10;
+            portraitFrame.style.borderTopLeftRadius = 8;
+            portraitFrame.style.borderTopRightRadius = 8;
+            portraitFrame.style.borderBottomLeftRadius = 8;
+            portraitFrame.style.borderBottomRightRadius = 8;
+            portraitFrame.style.borderTopWidth = 1;
+            portraitFrame.style.borderBottomWidth = 1;
+            portraitFrame.style.borderLeftWidth = 1;
+            portraitFrame.style.borderRightWidth = 1;
+            portraitFrame.style.borderTopColor = new Color(0.84f, 0.70f, 0.33f, 0.55f);
+            portraitFrame.style.borderBottomColor = new Color(0.84f, 0.70f, 0.33f, 0.55f);
+            portraitFrame.style.borderLeftColor = new Color(0.84f, 0.70f, 0.33f, 0.55f);
+            portraitFrame.style.borderRightColor = new Color(0.84f, 0.70f, 0.33f, 0.55f);
+            portraitFrame.style.backgroundColor = new Color(0.04f, 0.06f, 0.12f, 1.0f);
+
+            if (!string.IsNullOrEmpty(smileOverlayPortraitKey))
+            {
+                // Camada base (Princesa séria — padrão quando não selecionada)
+                var seriousBaseLayer = new VisualElement();
+                seriousBaseLayer.name = "princess_serious_base";
+                seriousBaseLayer.pickingMode = PickingMode.Ignore;
+                seriousBaseLayer.style.position = Position.Absolute;
+                seriousBaseLayer.style.left = 0;
+                seriousBaseLayer.style.top = 0;
+                seriousBaseLayer.style.right = 0;
+                seriousBaseLayer.style.bottom = 0;
+                seriousBaseLayer.style.opacity = 1f;
+                seriousBaseLayer.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+                seriousBaseLayer.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                seriousBaseLayer.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                string resolvedBaseKey = _ui.LoadPanelArt(portraitKey) != null ? portraitKey : "hero_female";
+                _ui.ApplyArtIfPresent(seriousBaseLayer, resolvedBaseKey);
+                portraitFrame.Add(seriousBaseLayer);
+
+                // Camada superior exclusiva da Princesa (sorrindo com FadeIn suave 0 -> 1 ao selecionar)
+                var smileOverlay = new VisualElement();
+                smileOverlay.name = "princess_smile_overlay";
+                smileOverlay.pickingMode = PickingMode.Ignore;
+                smileOverlay.style.position = Position.Absolute;
+                smileOverlay.style.left = 0;
+                smileOverlay.style.top = 0;
+                smileOverlay.style.right = 0;
+                smileOverlay.style.bottom = 0;
+                smileOverlay.style.opacity = 0f;
+                smileOverlay.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+                smileOverlay.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                smileOverlay.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                smileOverlay.style.transitionProperty = new List<StylePropertyName>
+                {
+                    new StylePropertyName("opacity")
+                };
+                smileOverlay.style.transitionDuration = new List<TimeValue>
+                {
+                    new TimeValue(0.45f, TimeUnit.Second)
+                };
+                smileOverlay.style.transitionTimingFunction = new List<EasingFunction>
+                {
+                    new EasingFunction(EasingMode.EaseInOut)
+                };
+                _ui.ApplyArtIfPresent(smileOverlay, smileOverlayPortraitKey);
+                portraitFrame.Add(smileOverlay);
+                onSmileOverlayCreated?.Invoke(smileOverlay);
+            }
+            else
+            {
+                // Príncipe de ANU: retrato estático único (sem efeito de sorriso)
+                portraitFrame.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+                portraitFrame.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                portraitFrame.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                _ui.ApplyArtIfPresent(portraitFrame, portraitKey);
+            }
+            btn.Add(portraitFrame);
+
+            var lbl = new Label(titleText);
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lbl.style.fontSize = 15;
+            lbl.style.color = ColGoldTitle;
+            lbl.style.marginBottom = 4;
+            btn.Add(lbl);
+
+            var sub = new Label(subtitleText);
+            sub.style.fontSize = 12;
+            sub.style.color = ColTextMuted;
+            sub.style.whiteSpace = WhiteSpace.Normal;
+            sub.style.unityTextAlign = TextAnchor.MiddleCenter;
+            btn.Add(sub);
+
+            return btn;
+        }
+
+        private void RefreshHeroCreationSelectionVisuals()
+        {
+            ApplyCardSelectedBorder(_princeCard, !_selectedHeroFemale);
+            ApplyCardSelectedBorder(_princessCard, _selectedHeroFemale);
+
+            // Efeito exclusivo da Protagonista Feminina: FadeIn suave (0 -> 1 em 0.45s EaseInOut)
+            // de Sério para Sorrindo ao selecionar; volta suavemente a Sério (0) ao selecionar o Príncipe.
+            if (_princessSmileOverlay != null)
+            {
+                _princessSmileOverlay.style.opacity = _selectedHeroFemale ? 1f : 0f;
+            }
+
+            if (_heroSummaryLabel != null)
+            {
+                string title = _selectedHeroFemale ? "Princesa de ANU selecionada" : "Príncipe de ANU selecionado";
+                _heroSummaryLabel.text = $"{title}  •  Jornada: Prólogo → Fase 1 (Khar-Dûn) → Nave-Mãe → 1º Planeta Conquistado";
+            }
+        }
+
+        private static void ApplyCardSelectedBorder(VisualElement card, bool selected)
+        {
+            if (card == null) return;
+            Color border = selected ? ColGoldFill : ColNeutralBorder;
+            float width = selected ? 2.5f : 1f;
+            card.style.borderTopColor = selected ? ColCyanAccent : border;
+            card.style.borderBottomColor = border;
+            card.style.borderLeftColor = border;
+            card.style.borderRightColor = border;
+            card.style.borderTopWidth = width;
+            card.style.borderBottomWidth = width;
+            card.style.borderLeftWidth = width;
+            card.style.borderRightWidth = width;
+            card.style.backgroundColor = selected ? new Color(0.085f, 0.145f, 0.255f, 0.96f) : ColCardSubBg;
+        }
+
+        // =====================================================================
+        // 4. PRÓLOGO CINEMATOGRÁFICO
+        // =====================================================================
+
+        private void BuildProloguePanel()
+        {
+            string prologueBg = _ui.LoadPanelArt("loading_prologue_anu") != null
+                ? "loading_prologue_anu"
+                : ResolveLoginBackdropKey();
+            var container = CreateFullscreenBackdrop(_ui, prologueBg, Align.Center, leftPercent: 0f, dimFullBackdrop: true);
+            var card = CreateFrontendCard(760f);
+
+            _prologueStepLabel = new Label("PRÓLOGO · 1 / 3");
+            _prologueStepLabel.style.fontSize = 12;
+            _prologueStepLabel.style.letterSpacing = 1.5f;
+            _prologueStepLabel.style.color = ColCyanAccent;
+            _prologueStepLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _prologueStepLabel.style.marginBottom = 6;
+            card.Add(_prologueStepLabel);
+
+            _prologueTitleLabel = new Label(PrologueBeats[0].Title);
+            _prologueTitleLabel.AddToClassList("pd-title");
+            _prologueTitleLabel.style.fontSize = 24;
+            _prologueTitleLabel.style.color = ColGoldTitle;
+            _prologueTitleLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            card.Add(_prologueTitleLabel);
+
+            card.Add(CreateGoldDivider());
+
+            _prologueBodyLabel = new Label(PrologueBeats[0].Body);
+            _prologueBodyLabel.style.backgroundColor = ColCardSubBg;
+            _prologueBodyLabel.style.color = ColTextPrimary;
+            _prologueBodyLabel.style.fontSize = 15;
+            _prologueBodyLabel.style.whiteSpace = WhiteSpace.Normal;
+            _prologueBodyLabel.style.minHeight = 148;
+            _prologueBodyLabel.style.paddingTop = 16;
+            _prologueBodyLabel.style.paddingBottom = 16;
+            _prologueBodyLabel.style.paddingLeft = 18;
+            _prologueBodyLabel.style.paddingRight = 18;
+            _prologueBodyLabel.style.marginBottom = 16;
+            _prologueBodyLabel.style.borderTopWidth = 1;
+            _prologueBodyLabel.style.borderBottomWidth = 1;
+            _prologueBodyLabel.style.borderLeftWidth = 1;
+            _prologueBodyLabel.style.borderRightWidth = 1;
+            _prologueBodyLabel.style.borderTopColor = ColNeutralBorder;
+            _prologueBodyLabel.style.borderBottomColor = ColNeutralBorder;
+            _prologueBodyLabel.style.borderLeftColor = ColNeutralBorder;
+            _prologueBodyLabel.style.borderRightColor = ColNeutralBorder;
+            _prologueBodyLabel.style.borderTopLeftRadius = 8;
+            _prologueBodyLabel.style.borderTopRightRadius = 8;
+            _prologueBodyLabel.style.borderBottomLeftRadius = 8;
+            _prologueBodyLabel.style.borderBottomRightRadius = 8;
+            card.Add(_prologueBodyLabel);
+
+            var roadmap = CreateStatusBanner("ROTA DA CAMPANHA:   PRÓLOGO  ▸  FASE 1: KHAR-DÛN  ▸  NAVE-MÃE  ▸  CONQUISTA DO 1º PLANETA");
+            roadmap.style.color = ColTextMuted;
+            card.Add(roadmap);
+
+            var row = new VisualElement();
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.justifyContent = Justify.SpaceBetween;
+            row.style.marginTop = 4;
+
+            var skipBtn = CreateStyledButton("PULAR PRÓLOGO  ▸  FASE 1", ButtonVariant.DarkNeutral, () =>
+            {
+                _ui.CloseAll();
+                OnPrologueFinishedStartChapter01?.Invoke();
+            }, height: 42f);
+            skipBtn.style.width = Length.Percent(37);
+            skipBtn.style.marginBottom = 0;
+            row.Add(skipBtn);
+
+            _prologueAdvanceBtn = CreateStyledButton("CONTINUAR  ▸", ButtonVariant.GoldPrimary, () =>
+            {
+                if (_prologueBeatIndex < PrologueBeats.Length - 1)
+                {
+                    _prologueBeatIndex++;
+                    RefreshPrologueBeat();
+                }
+                else
+                {
+                    _ui.CloseAll();
+                    OnPrologueFinishedStartChapter01?.Invoke();
+                }
+            }, height: 42f);
+            _prologueAdvanceBtn.style.width = Length.Percent(60);
+            _prologueAdvanceBtn.style.marginBottom = 0;
+            row.Add(_prologueAdvanceBtn);
+
+            card.Add(row);
+            container.Add(card);
+            _ui.RegisterPanel(ExclusivePanelId.PrologueIntro, container);
+        }
+
+        private void RefreshPrologueBeat()
+        {
+            int idx = Mathf.Clamp(_prologueBeatIndex, 0, PrologueBeats.Length - 1);
+            if (_prologueStepLabel != null)
+                _prologueStepLabel.text = $"PRÓLOGO · {idx + 1} / {PrologueBeats.Length}  ·  PORTADOR: {CreatedHeroName.ToUpperInvariant()}";
+            if (_prologueTitleLabel != null)
+                _prologueTitleLabel.text = PrologueBeats[idx].Title;
+            if (_prologueBodyLabel != null)
+                _prologueBodyLabel.text = PrologueBeats[idx].Body;
+            if (_prologueAdvanceBtn != null)
+                _prologueAdvanceBtn.text = idx >= PrologueBeats.Length - 1
+                    ? "INICIAR FASE 1 — KHAR-DÛN  ▸"
+                    : "CONTINUAR  ▸";
         }
     }
 }

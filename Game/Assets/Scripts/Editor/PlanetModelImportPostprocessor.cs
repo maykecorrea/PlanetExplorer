@@ -5,8 +5,9 @@ using UnityEngine;
 namespace PlanetDiscover.Editor
 {
     /// <summary>
-    /// Importação automática dos 11 planetas 3D (Assets/Resources/Models/Planets/planet_1..11.fbx)
-    /// e seus atlas de textura em Assets/Resources/Textures/Planets/.
+    /// Importação automática AAA dos 11 planetas 3D originais (Assets/Resources/Models/Planets/planet_1..11.fbx)
+    /// e das texturas PBR 2K reutilizáveis em Assets/Resources/Textures/Planets/
+    /// (*_albedo.png, *_normal.png, *_emissive.png, planet_clouds_realistic.png).
     /// </summary>
     public class PlanetModelImportPostprocessor : AssetPostprocessor
     {
@@ -33,13 +34,31 @@ namespace PlanetDiscover.Editor
             if (!norm.StartsWith(PlanetTexturesFolder, StringComparison.OrdinalIgnoreCase)) return;
 
             var importer = (TextureImporter)assetImporter;
-            importer.textureType = TextureImporterType.Default;
-            importer.sRGBTexture = true;
-            importer.mipmapEnabled = false;
-            importer.filterMode = FilterMode.Bilinear;
-            importer.wrapMode = TextureWrapMode.Clamp;
-            importer.maxTextureSize = 512;
-            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            bool isNormal = norm.EndsWith("_normal.png", StringComparison.OrdinalIgnoreCase);
+
+            importer.mipmapEnabled = true;
+            importer.filterMode = FilterMode.Trilinear;
+            importer.anisoLevel = 16;
+            importer.wrapModeU = TextureWrapMode.Repeat;
+            importer.wrapModeV = TextureWrapMode.Clamp;
+            importer.maxTextureSize = 2048;
+            importer.textureCompression = TextureImporterCompression.CompressedHQ;
+            importer.crunchedCompression = false;
+            importer.compressionQuality = 100;
+
+            if (isNormal)
+            {
+                importer.textureType = TextureImporterType.NormalMap;
+                importer.sRGBTexture = false;
+                // Triplanar normal samples wrap cleanly in both U and V
+                importer.wrapModeU = TextureWrapMode.Repeat;
+                importer.wrapModeV = TextureWrapMode.Repeat;
+            }
+            else
+            {
+                importer.textureType = TextureImporterType.Default;
+                importer.sRGBTexture = true;
+            }
         }
     }
 }

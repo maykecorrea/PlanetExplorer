@@ -188,5 +188,48 @@ namespace PlanetDiscover.Tests.EditMode
                 UnityEngine.Object.DestroyImmediate(statusHost);
             }
         }
+
+        [Test]
+        public void AllActiveCatalogSkills_HaveDirectDedicated3DVfxChoreographies_ZeroFamilyFallback()
+        {
+            var all = CharacterActionProfileCatalog.AllSkillChoreographies;
+            Assert.GreaterOrEqual(all.Count, 230, "Esperado >= 230 coreografias 3D exclusivas (93 base + 143 desmembradas/lendárias/espécies).");
+
+            var missing = new List<string>();
+            var checkedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var cls in AetherChroniclesCatalog.AllClasses)
+            {
+                if (cls.ActiveSkills == null) continue;
+                foreach (var sk in cls.ActiveSkills)
+                {
+                    if (string.IsNullOrEmpty(sk.Id) || !checkedIds.Add(sk.Id)) continue;
+                    if (!all.ContainsKey(sk.Id))
+                        missing.Add($"Class:{cls.Id}/{sk.Id}");
+                }
+            }
+
+            foreach (var leg in AetherChroniclesCatalog.AllLegendaries)
+            {
+                if (leg.UniqueSkills == null) continue;
+                foreach (var sk in leg.UniqueSkills)
+                {
+                    if (string.IsNullOrEmpty(sk.Id) || !checkedIds.Add(sk.Id)) continue;
+                    if (!all.ContainsKey(sk.Id))
+                        missing.Add($"Legendary:{leg.Id}/{sk.Id}");
+                }
+            }
+
+            foreach (var sk in JobCatalog.Skills)
+            {
+                if (sk == null || sk.Kind == SkillKind.Passive || string.IsNullOrEmpty(sk.Id)) continue;
+                if (!checkedIds.Add(sk.Id)) continue;
+                if (!all.ContainsKey(sk.Id))
+                    missing.Add($"Job:{sk.Id}");
+            }
+
+            Assert.IsEmpty(missing, $"Skills ativas ainda sem coreografia 3D dedicada (caindo em fallback): {string.Join(", ", missing)}");
+            Assert.GreaterOrEqual(checkedIds.Count, 190, "Esperado >= 190 skills ativas auditadas nos catálogos oficiais.");
+        }
     }
 }

@@ -45,10 +45,33 @@ namespace PlanetDiscover.Presentation
         public const float Phase4CameraDistance = 285f;
         public const float Phase5CameraDistance = 420f;
 
+        public struct PlanetSurfaceLook
+        {
+            public int TextureIndex;         // 1..11 (qual kit PBR 2K reutilizar)
+            public Color SurfaceTint;        // Tinta de cor para reutilizar a mesma textura X vezes
+            public Color AtmosphereColor;    // Cor do brilho atmosférico Rayleigh Fresnel
+            public float AtmospherePower;    // Nitidez do halo atmosférico
+            public float AtmosphereIntensity;// Força do brilho atmosférico
+            public Color CloudTint;          // Cor das nuvens
+            public float CloudOpacity;       // 0..1 cobertura de nuvens
+            public float CloudSpeed;         // Velocidade de rotação das nuvens
+            public Color EmissionTint;       // Tinta do emissivo (cidades / lava / cristais)
+            public float EmissionStrength;   // Intensidade do emissivo
+            public float NightOnlyEmission;  // 1 = só brilha na noite (cidades/corais); 0 = brilha sempre (lava/fendas)
+            public float SmoothnessScale;    // Controle de brilho especular (oceanos/gelo/metal)
+            public float Metallic;           // Brilho metálico (ex: Ferrum-IX)
+            public float BumpScale;          // Força do relevo Normal Map triplanar
+            public float Saturation;         // Saturação da superfície
+            public float Contrast;           // Contraste da superfície
+        }
+
         private sealed class OrbitingBody
         {
             public Transform Pivot;
             public Transform SpinTransform;
+            public Transform SunReference;
+            public Material PlanetMaterial;
+            public Material AtmosphereMaterial;
             public float SemiMajorAxis;
             public float Eccentricity;
             public float InclinationDeg;
@@ -62,10 +85,14 @@ namespace PlanetDiscover.Presentation
         private Material _litTemplate;
         private Material _transparentTemplate;
         private Material _lineMat;
+        private Shader _realisticPlanetShader;
+        private Shader _atmosphereHaloShader;
+        private Texture2D _sharedCloudsTexture;
         private Transform _root;
 
         // Raízes das 5 fases hierárquicas
         private Transform _phase1LocalSystemRoot;
+        private Transform _localSunTransform;
         private Transform _phase2GalacticNeighborsRoot;
         private Transform _phase3GalaxyClusterRoot;
         private Transform _phase4QuadrantRoot;
@@ -169,6 +196,12 @@ namespace PlanetDiscover.Presentation
             var lineShader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
             _lineMat = new Material(lineShader);
 
+            _realisticPlanetShader = Resources.Load<Shader>("Shaders/Environment/PD_RealisticPlanet")
+                                  ?? Shader.Find("PlanetDiscover/Environment/RealisticPlanet");
+            _atmosphereHaloShader = Resources.Load<Shader>("Shaders/Environment/PD_PlanetAtmosphere")
+                                 ?? Shader.Find("PlanetDiscover/Environment/PlanetAtmosphere");
+            _sharedCloudsTexture = Resources.Load<Texture2D>("Textures/Planets/planet_clouds_realistic");
+
             _root = new GameObject("StarMapRoot").transform;
             _root.SetParent(transform, false);
             _root.gameObject.SetActive(false);
@@ -201,7 +234,7 @@ namespace PlanetDiscover.Presentation
             _selectedPlanetId = selectedPlanetId ?? _currentPlanetId;
 
             // =========================================================================
-            // FASE 1: SISTEMA SOLAR LOCAL (Sol Local + 5 Planetas Navegáveis + 6 Exoplanetas = 11 Modelos 3D!)
+            // FASE 1: SISTEMA SOLAR LOCAL (Sol Local + 11 Planetas Navegáveis com Texturas PBR 2K Reutilizáveis!)
             // =========================================================================
             _phase1LocalSystemRoot = new GameObject("Phase1_LocalSolarSystem").transform;
             _phase1LocalSystemRoot.SetParent(_root, false);
@@ -210,62 +243,87 @@ namespace PlanetDiscover.Presentation
                 coreCol: new Color(1.00f, 0.92f, 0.56f),
                 coronaCol: new Color(1.00f, 0.54f, 0.12f, 0.42f),
                 emissionBoost: 2.4f, addLight: true, out _localSunCorona);
+            _localSunTransform = _phase1LocalSystemRoot.Find("LocalSolarSystemSun");
 
-            // 1.1) Os 5 planetas navegáveis do jogo (usando os modelos 3D planet_1..5 com órbitas Keplerianas reais!)
-            float[] navRadii = { 10.5f, 15.8f, 21.6f, 27.8f, 34.2f };
-            float[] navScales = { 1.35f, 1.48f, 1.58f, 1.65f, 1.72f };
-            float[] navAngles = { 0.45f, 1.85f, 3.15f, 4.65f, 5.55f };
-            float[] navTilts = { 23.4f, 14.0f, 26.7f, 11.2f, 19.5f };
+            // 1.1) Todos os 11 planetas navegáveis oficiais (mantendo as 11 formas originais planet_1..11.fbx
+            //      vestidas com nossas texturas PBR 2K fotorrealistas + normal map + brilho + atmosfera!)
+            float[] navRadii = { 9.2f, 13.0f, 16.8f, 20.6f, 24.4f, 28.2f, 32.0f, 35.8f, 39.8f, 44.0f, 48.5f };
+            float[] navScales = { 1.38f, 1.46f, 1.54f, 1.58f, 1.52f, 1.44f, 1.50f, 1.56f, 1.62f, 1.66f, 1.78f };
+            float[] navAngles = { 0.35f, 1.25f, 2.20f, 3.15f, 4.10f, 5.05f, 0.85f, 1.95f, 2.95f, 4.55f, 5.75f };
+            float[] navTilts = { 23.4f, 14.0f, 26.7f, 11.2f, 19.5f, 16.0f, 9.5f, 21.8f, 28.4f, 15.2f, 7.5f };
 
             for (int i = 0; i < galaxy.Planets.Count; i++)
             {
                 var p = galaxy.Planets[i];
                 int modelIdx = (i % 11) + 1;
-                float r = i < navRadii.Length ? navRadii[i] : (38f + (i - navRadii.Length) * 6f);
-                float sc = i < navScales.Length ? navScales[i] : 1.45f;
+                float r = i < navRadii.Length ? navRadii[i] : (52f + (i - navRadii.Length) * 4.5f);
+                float sc = i < navScales.Length ? navScales[i] : 1.50f;
                 float ang = i < navAngles.Length ? navAngles[i] : (i * 1.15f);
                 float tilt = i < navTilts.Length ? navTilts[i] : 18f;
+                var look = GetOfficialPlanetLook(modelIdx);
 
                 var body = SpawnOrbitingPlanet(
                     _phase1LocalSystemRoot,
                     $"Planet_{p.Name}",
                     modelIdx,
-                    pbrFallbackStem: null,
+                    look,
+                    sunRef: _localSunTransform,
                     orbitRadius: r,
-                    eccentricity: 0.04f + (i % 3) * 0.02f,
-                    inclinationDeg: (i % 2 == 0 ? 1f : -1f) * (1.8f + i * 0.6f),
+                    eccentricity: 0.03f + (i % 3) * 0.015f,
+                    inclinationDeg: (i % 2 == 0 ? 1f : -1f) * (1.4f + (i % 5) * 0.65f),
                     initialAngleRad: ang,
                     baseKeplerRate: 9.5f,
                     planetScale: sc,
                     axialTiltDeg: tilt,
-                    axialSpinDegPerSec: 18f + (i % 4) * 5f,
-                    orbitLineColor: new Color(0.28f, 0.72f, 1.00f, 0.26f),
+                    axialSpinDegPerSec: 12f + (i % 4) * 3.5f,
+                    orbitLineColor: new Color(look.AtmosphereColor.r, look.AtmosphereColor.g, look.AtmosphereColor.b, 0.26f),
                     navigablePlanetId: p.PlanetId);
 
                 _planetRoots[p.PlanetId] = body.Pivot.gameObject;
             }
 
-            // 1.2) Mais 6 planetas/mundos extras usando os modelos 3D planet_6..11 para compor um Sistema Solar completo e rico!
-            string[] extraNames = { "Mercurio-IX", "Veridia", "Glacius", "Krypton-B", "Aurelia", "Nyx-Outer" };
-            float[] extraRadii = { 7.6f, 13.0f, 18.6f, 24.5f, 31.0f, 38.5f };
-            float[] extraScales = { 0.85f, 1.10f, 1.22f, 1.38f, 1.52f, 1.18f };
-            for (int e = 0; e < 6; e++)
+            // 1.2) 4 Exoplanetas extras reutilizando as mesmas formas originais com cores, brilho e atmosferas variadas!
+            string[] extraNames = { "Mercurio-IX", "Glacius-Beta", "Aurelia-Prime", "Nyx-Outer" };
+            float[] extraRadii = { 7.1f, 18.7f, 34.0f, 53.5f };
+            float[] extraScales = { 0.82f, 1.08f, 1.18f, 1.12f };
+            int[] extraMeshIdx = { 6, 3, 5, 10 };
+            int[] extraTexIdx = { 7, 2, 1, 9 };
+            Color[] extraTints =
             {
-                int modelIdx = 6 + e; // planet_6 .. planet_11
+                new Color(0.82f, 0.74f, 0.68f), // Rochoso metálico quente
+                new Color(0.76f, 0.94f, 1.00f), // Mundo congelado cristalino
+                new Color(1.00f, 0.88f, 0.64f), // Planeta dourado temperado
+                new Color(0.68f, 0.58f, 0.96f), // Gigante crepuscular violeta
+            };
+            Color[] extraAtmos =
+            {
+                new Color(1.00f, 0.64f, 0.34f),
+                new Color(0.45f, 0.92f, 1.00f),
+                new Color(1.00f, 0.82f, 0.44f),
+                new Color(0.62f, 0.38f, 1.00f),
+            };
+            for (int e = 0; e < extraNames.Length; e++)
+            {
+                var exoLook = CreateVariantPlanetLook(
+                    extraTexIdx[e], extraTints[e], extraAtmos[e],
+                    extraAtmos[e], glossScale: 0.72f + (e % 2) * 0.32f,
+                    cloudOpacity: e == 1 || e == 2 ? 0.42f : 0.14f);
+
                 SpawnOrbitingPlanet(
                     _phase1LocalSystemRoot,
                     $"ExoPlanet_{extraNames[e]}",
-                    modelIdx,
-                    pbrFallbackStem: null,
+                    extraMeshIdx[e],
+                    exoLook,
+                    sunRef: _localSunTransform,
                     orbitRadius: extraRadii[e],
-                    eccentricity: 0.05f + (e % 2) * 0.03f,
+                    eccentricity: 0.045f + (e % 2) * 0.025f,
                     inclinationDeg: (e % 2 == 0 ? -1f : 1f) * (2.2f + e * 0.7f),
-                    initialAngleRad: 1.05f + e * 1.08f,
+                    initialAngleRad: 1.05f + e * 1.48f,
                     baseKeplerRate: 9.5f,
                     planetScale: extraScales[e],
                     axialTiltDeg: 10f + e * 4.5f,
-                    axialSpinDegPerSec: 14f + e * 4f,
-                    orbitLineColor: new Color(0.45f, 0.62f, 0.88f, 0.16f),
+                    axialSpinDegPerSec: 11f + e * 3.5f,
+                    orbitLineColor: new Color(0.45f, 0.62f, 0.88f, 0.14f),
                     navigablePlanetId: null);
             }
 
@@ -297,7 +355,6 @@ namespace PlanetDiscover.Presentation
                 new Color(1.00f, 0.86f, 0.44f), // Sol Dourado
                 new Color(0.42f, 0.96f, 0.85f)  // Estrela Turquesa
             };
-            string[] pbrPlanetTextures = { "ground_sand", "ground_ice", "ground_rock", "ground_crystal", "ground_water", "ground_terracotta", "ground_snow" };
 
             for (int s = 0; s < 7; s++)
             {
@@ -328,17 +385,28 @@ namespace PlanetDiscover.Presentation
                     AxialSpinDegPerSec = 0f
                 });
 
-                // 3 a 4 planetas texturizados orbitando o Sol de cada sistema vizinho!
+                // 3 a 4 planetas reutilizando as mesmas formas originais com cores, brilho e texturas PBR variadas!
+                var neighborSunTransform = sysPivot.Find($"NeighborSun_{s + 1}");
                 int pCount = 3 + (s % 2);
                 for (int k = 0; k < pCount; k++)
                 {
                     int modelIdx = ((s * 3 + k) % 11) + 1;
-                    string pbrTex = (k == pCount - 1) ? pbrPlanetTextures[(s + k) % pbrPlanetTextures.Length] : null;
+                    int texIdx = ((s * 2 + k * 4) % 11) + 1;
+                    Color tint = Color.Lerp(Color.white, neighborStarColors[s], 0.32f + (k % 2) * 0.18f);
+                    var variantLook = CreateVariantPlanetLook(
+                        texIdx,
+                        tint,
+                        neighborStarColors[s],
+                        neighborStarColors[s],
+                        glossScale: 0.65f + (k % 3) * 0.22f,
+                        cloudOpacity: (k % 2 == 0) ? 0.36f : 0.14f);
+
                     SpawnOrbitingPlanet(
                         sysPivot,
                         $"Neighbor_{s + 1}_Planet_{k + 1}",
-                        pbrTex == null ? modelIdx : 0,
-                        pbrFallbackStem: pbrTex,
+                        modelIdx,
+                        variantLook,
+                        sunRef: neighborSunTransform,
                         orbitRadius: 5.5f + k * 2.8f,
                         eccentricity: 0.04f,
                         inclinationDeg: (k % 2 == 0 ? 3f : -3f),
@@ -346,7 +414,7 @@ namespace PlanetDiscover.Presentation
                         baseKeplerRate: 8.5f,
                         planetScale: 0.82f + (k % 3) * 0.22f,
                         axialTiltDeg: 15f + k * 5f,
-                        axialSpinDegPerSec: 22f + k * 6f,
+                        axialSpinDegPerSec: 16f + k * 5f,
                         orbitLineColor: new Color(neighborStarColors[s].r, neighborStarColors[s].g, neighborStarColors[s].b, 0.14f),
                         navigablePlanetId: null);
                 }
@@ -455,11 +523,266 @@ namespace PlanetDiscover.Presentation
             ApplyPhaseVisibility();
         }
 
+        /// <summary>
+        /// Perfis visuais fotorrealistas para os 11 planetas oficiais (1..11).
+        /// Reutilizáveis em qualquer uma das formas originais planet_1..11.fbx!
+        /// </summary>
+        public static PlanetSurfaceLook GetOfficialPlanetLook(int planetIndex)
+        {
+            int idx = ((Mathf.Max(1, planetIndex) - 1) % 11) + 1;
+            switch (idx)
+            {
+                case 1: // Terra Nova — Blue Marble temperado com nuvens brancas e cidades noturnas douradas
+                    return new PlanetSurfaceLook
+                    {
+                        TextureIndex = 1,
+                        SurfaceTint = Color.white,
+                        AtmosphereColor = new Color(0.28f, 0.68f, 1.00f, 1f),
+                        AtmospherePower = 3.1f,
+                        AtmosphereIntensity = 1.25f,
+                        CloudTint = new Color(0.97f, 0.99f, 1.00f, 1f),
+                        CloudOpacity = 0.56f,
+                        CloudSpeed = 0.015f,
+                        EmissionTint = new Color(1.00f, 0.82f, 0.42f, 1f),
+                        EmissionStrength = 1.45f,
+                        NightOnlyEmission = 1.0f,
+                        SmoothnessScale = 0.95f,
+                        Metallic = 0.04f,
+                        BumpScale = 1.40f,
+                        Saturation = 1.12f,
+                        Contrast = 1.08f
+                    };
+                case 2: // Oceania Prime — oceano turquesa espelhado + recifes bioluminescentes ciano na noite
+                    return new PlanetSurfaceLook
+                    {
+                        TextureIndex = 2,
+                        SurfaceTint = Color.white,
+                        AtmosphereColor = new Color(0.14f, 0.88f, 1.00f, 1f),
+                        AtmospherePower = 2.9f,
+                        AtmosphereIntensity = 1.35f,
+                        CloudTint = new Color(0.92f, 0.99f, 1.00f, 1f),
+                        CloudOpacity = 0.60f,
+                        CloudSpeed = 0.020f,
+                        EmissionTint = new Color(0.16f, 0.96f, 1.00f, 1f),
+                        EmissionStrength = 1.55f,
+                        NightOnlyEmission = 0.85f,
+                        SmoothnessScale = 1.10f,
+                        Metallic = 0.05f,
+                        BumpScale = 1.25f,
+                        Saturation = 1.15f,
+                        Contrast = 1.08f
+                    };
+                case 3: // Aetherion — safira cristalina com circuitos luminosos ciano/ouro
+                    return new PlanetSurfaceLook
+                    {
+                        TextureIndex = 3,
+                        SurfaceTint = Color.white,
+                        AtmosphereColor = new Color(0.34f, 0.84f, 1.00f, 1f),
+                        AtmospherePower = 3.0f,
+                        AtmosphereIntensity = 1.30f,
+                        CloudTint = new Color(0.78f, 0.94f, 1.00f, 1f),
+                        CloudOpacity = 0.24f,
+                        CloudSpeed = 0.012f,
+                        EmissionTint = new Color(0.45f, 0.94f, 1.00f, 1f),
+                        EmissionStrength = 1.50f,
+                        NightOnlyEmission = 0.20f,
+                        SmoothnessScale = 1.05f,
+                        Metallic = 0.18f,
+                        BumpScale = 1.55f,
+                        Saturation = 1.12f,
+                        Contrast = 1.12f
+                    };
+                case 4: // Pyros IV — basalto negro fraturado sobre oceanos de magma incandescente
+                    return new PlanetSurfaceLook
+                    {
+                        TextureIndex = 4,
+                        SurfaceTint = Color.white,
+                        AtmosphereColor = new Color(1.00f, 0.36f, 0.10f, 1f),
+                        AtmospherePower = 2.8f,
+                        AtmosphereIntensity = 1.35f,
+                        CloudTint = new Color(0.42f, 0.28f, 0.24f, 1f),
+                        CloudOpacity = 0.28f,
+                        CloudSpeed = 0.018f,
+                        EmissionTint = new Color(1.00f, 0.56f, 0.16f, 1f),
+                        EmissionStrength = 2.15f,
+                        NightOnlyEmission = 0.0f,
+                        SmoothnessScale = 0.72f,
+                        Metallic = 0.14f,
+                        BumpScale = 1.75f,
+                        Saturation = 1.15f,
+                        Contrast = 1.14f
+                    };
+                case 5: // Kharak Duna / Miragem — dunas douradas e bacias de vidro vitrificado
+                    return new PlanetSurfaceLook
+                    {
+                        TextureIndex = 5,
+                        SurfaceTint = Color.white,
+                        AtmosphereColor = new Color(1.00f, 0.74f, 0.36f, 1f),
+                        AtmospherePower = 3.4f,
+                        AtmosphereIntensity = 1.15f,
+                        CloudTint = new Color(1.00f, 0.88f, 0.68f, 1f),
+                        CloudOpacity = 0.18f,
+                        CloudSpeed = 0.010f,
+                        EmissionTint = new Color(0.95f, 0.68f, 1.00f, 1f),
+                        EmissionStrength = 1.25f,
+                        NightOnlyEmission = 0.65f,
+                        SmoothnessScale = 0.88f,
+                        Metallic = 0.08f,
+                        BumpScale = 1.48f,
+                        Saturation = 1.10f,
+                        Contrast = 1.10f
+                    };
+                case 6: // Khar-Dûn (Cap. I) — cânions ferruginosos cobre/ocre + fissuras de cristal ciano
+                    return new PlanetSurfaceLook
+                    {
+                        TextureIndex = 6,
+                        SurfaceTint = Color.white,
+                        AtmosphereColor = new Color(0.94f, 0.54f, 0.28f, 1f),
+                        AtmospherePower = 3.3f,
+                        AtmosphereIntensity = 1.15f,
+                        CloudTint = new Color(0.96f, 0.76f, 0.58f, 1f),
+                        CloudOpacity = 0.20f,
+                        CloudSpeed = 0.011f,
+                        EmissionTint = new Color(0.24f, 0.90f, 1.00f, 1f),
+                        EmissionStrength = 1.40f,
+                        NightOnlyEmission = 0.35f,
+                        SmoothnessScale = 0.68f,
+                        Metallic = 0.10f,
+                        BumpScale = 1.70f,
+                        Saturation = 1.12f,
+                        Contrast = 1.12f
+                    };
+                case 7: // Ferrum-IX (Cap. III) — mundo-forja metálico escuro com redes de fornalhas laranja
+                    return new PlanetSurfaceLook
+                    {
+                        TextureIndex = 7,
+                        SurfaceTint = Color.white,
+                        AtmosphereColor = new Color(1.00f, 0.50f, 0.20f, 1f),
+                        AtmospherePower = 3.2f,
+                        AtmosphereIntensity = 1.18f,
+                        CloudTint = new Color(0.54f, 0.44f, 0.40f, 1f),
+                        CloudOpacity = 0.30f,
+                        CloudSpeed = 0.016f,
+                        EmissionTint = new Color(1.00f, 0.58f, 0.14f, 1f),
+                        EmissionStrength = 1.85f,
+                        NightOnlyEmission = 0.15f,
+                        SmoothnessScale = 0.86f,
+                        Metallic = 0.42f,
+                        BumpScale = 1.65f,
+                        Saturation = 1.06f,
+                        Contrast = 1.15f
+                    };
+                case 8: // Selva de Vyr (Cap. VI) — dossel esmeralda denso + rios de esporos bioluminescentes
+                    return new PlanetSurfaceLook
+                    {
+                        TextureIndex = 8,
+                        SurfaceTint = Color.white,
+                        AtmosphereColor = new Color(0.22f, 0.94f, 0.58f, 1f),
+                        AtmospherePower = 2.9f,
+                        AtmosphereIntensity = 1.30f,
+                        CloudTint = new Color(0.84f, 1.00f, 0.90f, 1f),
+                        CloudOpacity = 0.62f,
+                        CloudSpeed = 0.017f,
+                        EmissionTint = new Color(0.28f, 1.00f, 0.62f, 1f),
+                        EmissionStrength = 1.50f,
+                        NightOnlyEmission = 0.70f,
+                        SmoothnessScale = 0.82f,
+                        Metallic = 0.04f,
+                        BumpScale = 1.45f,
+                        Saturation = 1.16f,
+                        Contrast = 1.08f
+                    };
+                case 9: // Fenda dos Destroços (Cap. VII) — obsidiana rasgada por fendas gravitacionais roxo-elétrico
+                    return new PlanetSurfaceLook
+                    {
+                        TextureIndex = 9,
+                        SurfaceTint = Color.white,
+                        AtmosphereColor = new Color(0.58f, 0.34f, 1.00f, 1f),
+                        AtmospherePower = 2.8f,
+                        AtmosphereIntensity = 1.40f,
+                        CloudTint = new Color(0.68f, 0.56f, 0.94f, 1f),
+                        CloudOpacity = 0.16f,
+                        CloudSpeed = 0.014f,
+                        EmissionTint = new Color(0.66f, 0.42f, 1.00f, 1f),
+                        EmissionStrength = 1.95f,
+                        NightOnlyEmission = 0.0f,
+                        SmoothnessScale = 0.88f,
+                        Metallic = 0.20f,
+                        BumpScale = 1.75f,
+                        Saturation = 1.18f,
+                        Contrast = 1.16f
+                    };
+                case 10: // Santuário do Eclipse (Cap. VIII) — obsidiana noturna + meridianos arcanos dourado/violeta
+                    return new PlanetSurfaceLook
+                    {
+                        TextureIndex = 10,
+                        SurfaceTint = Color.white,
+                        AtmosphereColor = new Color(0.84f, 0.62f, 1.00f, 1f),
+                        AtmospherePower = 2.7f,
+                        AtmosphereIntensity = 1.42f,
+                        CloudTint = new Color(0.46f, 0.38f, 0.62f, 1f),
+                        CloudOpacity = 0.12f,
+                        CloudSpeed = 0.009f,
+                        EmissionTint = new Color(1.00f, 0.82f, 0.38f, 1f),
+                        EmissionStrength = 1.80f,
+                        NightOnlyEmission = 0.0f,
+                        SmoothnessScale = 0.90f,
+                        Metallic = 0.26f,
+                        BumpScale = 1.55f,
+                        Saturation = 1.12f,
+                        Contrast = 1.18f
+                    };
+                default: // 11: Coração de ANU (Endgame) — mármore celestial e ouro solar rasgado por luz divina
+                    return new PlanetSurfaceLook
+                    {
+                        TextureIndex = 11,
+                        SurfaceTint = Color.white,
+                        AtmosphereColor = new Color(1.00f, 0.88f, 0.46f, 1f),
+                        AtmospherePower = 2.6f,
+                        AtmosphereIntensity = 1.50f,
+                        CloudTint = new Color(1.00f, 0.96f, 0.82f, 1f),
+                        CloudOpacity = 0.22f,
+                        CloudSpeed = 0.013f,
+                        EmissionTint = new Color(1.00f, 0.90f, 0.48f, 1f),
+                        EmissionStrength = 2.05f,
+                        NightOnlyEmission = 0.0f,
+                        SmoothnessScale = 0.98f,
+                        Metallic = 0.32f,
+                        BumpScale = 1.60f,
+                        Saturation = 1.14f,
+                        Contrast = 1.14f
+                    };
+            }
+        }
+
+        /// <summary>
+        /// Cria uma variação instantânea reutilizando qualquer textura PBR 2K + forma original,
+        /// alterando apenas cor, atmosfera, brilho e cobertura de nuvens (infinitos planetas!).
+        /// </summary>
+        public static PlanetSurfaceLook CreateVariantPlanetLook(
+            int baseTextureIndex,
+            Color surfaceTint,
+            Color atmosphereColor,
+            Color emissionTint,
+            float glossScale = 0.85f,
+            float cloudOpacity = 0.30f)
+        {
+            var look = GetOfficialPlanetLook(baseTextureIndex);
+            look.SurfaceTint = surfaceTint;
+            look.AtmosphereColor = atmosphereColor;
+            look.EmissionTint = emissionTint;
+            look.SmoothnessScale = Mathf.Clamp(glossScale, 0.15f, 1.4f);
+            look.CloudOpacity = Mathf.Clamp01(cloudOpacity);
+            look.CloudTint = Color.Lerp(Color.white, atmosphereColor, 0.30f);
+            return look;
+        }
+
         private OrbitingBody SpawnOrbitingPlanet(
             Transform parent,
             string objName,
             int planetModelIndex,
-            string pbrFallbackStem,
+            PlanetSurfaceLook look,
+            Transform sunRef,
             float orbitRadius,
             float eccentricity,
             float inclinationDeg,
@@ -488,7 +811,6 @@ namespace PlanetDiscover.Presentation
                 {
                     visual = Instantiate(prefab, tiltHolder);
                     visual.name = objName;
-                    ApplyPlanetAtlasMaterial(visual, planetModelIndex);
                 }
             }
 
@@ -499,20 +821,10 @@ namespace PlanetDiscover.Presentation
                 SafeDestroy(visual.GetComponent<Collider>());
                 visual.transform.SetParent(tiltHolder, false);
                 visual.transform.localScale = Vector3.one * 2.0f;
-
-                var mr = visual.GetComponent<MeshRenderer>();
-                if (!string.IsNullOrEmpty(pbrFallbackStem))
-                {
-                    mr.sharedMaterial = AAAVisualMaterialUpgrader.GetOrCreatePbrMaterial(
-                        "CosmicPlanet_" + pbrFallbackStem, pbrFallbackStem, Color.white, 0.08f, 0.38f, 1.15f, new Vector2(2f, 1f));
-                }
-                else
-                {
-                    var m = new Material(_litTemplate);
-                    m.SetColor("_BaseColor", new Color(0.45f, 0.68f, 0.92f));
-                    mr.sharedMaterial = m;
-                }
             }
+
+            Material planetMat = ApplyRealisticPlanetMaterial(visual, look, sunRef);
+            Material atmoMat = AttachAtmosphereHalo(tiltHolder, visual, look, sunRef, planetScale);
 
             visual.transform.localPosition = Vector3.zero;
             visual.transform.localRotation = Quaternion.identity;
@@ -530,6 +842,9 @@ namespace PlanetDiscover.Presentation
             {
                 Pivot = pivot,
                 SpinTransform = visual.transform,
+                SunReference = sunRef,
+                PlanetMaterial = planetMat,
+                AtmosphereMaterial = atmoMat,
                 SemiMajorAxis = orbitRadius,
                 Eccentricity = eccentricity,
                 InclinationDeg = inclinationDeg,
@@ -542,17 +857,73 @@ namespace PlanetDiscover.Presentation
             return body;
         }
 
-        private void ApplyPlanetAtlasMaterial(GameObject planetObj, int planetModelIndex)
+        /// <summary>
+        /// Aplica o material fotorrealista 2K (Albedo+Smoothness, Normal Map Triplanar, Emissivo, Nuvens e Fresnel)
+        /// diretamente sobre qualquer malha 3D original (planet_1..11.fbx), ignorando UVs low-poly antigos!
+        /// </summary>
+        private Material ApplyRealisticPlanetMaterial(GameObject planetObj, PlanetSurfaceLook look, Transform sunRef)
         {
-            var atlas = Resources.Load<Texture2D>($"Textures/Planets/planet_{planetModelIndex}_tex");
-            if (atlas == null) return;
+            int texIdx = ((Mathf.Max(1, look.TextureIndex) - 1) % 11) + 1;
+            var albedo = Resources.Load<Texture2D>($"Textures/Planets/planet_{texIdx}_albedo")
+                      ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{texIdx}_tex");
+            var normal = Resources.Load<Texture2D>($"Textures/Planets/planet_{texIdx}_normal");
+            var emissive = Resources.Load<Texture2D>($"Textures/Planets/planet_{texIdx}_emissive");
+            if (_sharedCloudsTexture == null)
+                _sharedCloudsTexture = Resources.Load<Texture2D>("Textures/Planets/planet_clouds_realistic");
 
-            var mat = new Material(_litTemplate) { name = $"PlanetAtlasMat_{planetModelIndex}" };
-            mat.SetTexture("_BaseMap", atlas);
-            mat.mainTexture = atlas;
-            mat.SetColor("_BaseColor", Color.white);
-            mat.SetFloat("_Smoothness", 0.32f);
-            mat.SetFloat("_Metallic", 0.05f);
+            Material mat;
+            if (_realisticPlanetShader != null)
+            {
+                mat = new Material(_realisticPlanetShader) { name = $"RealisticPlanetMat_{texIdx}" };
+                if (albedo != null) mat.SetTexture("_BaseMap", albedo);
+                mat.SetColor("_BaseColor", look.SurfaceTint);
+                if (normal != null) mat.SetTexture("_BumpMap", normal);
+                mat.SetFloat("_BumpScale", look.BumpScale);
+                if (emissive != null) mat.SetTexture("_EmissionMap", emissive);
+                mat.SetColor("_EmissionColor", look.EmissionTint);
+                mat.SetFloat("_EmissionStrength", look.EmissionStrength);
+                mat.SetFloat("_NightOnlyEmission", look.NightOnlyEmission);
+
+                if (_sharedCloudsTexture != null) mat.SetTexture("_CloudMap", _sharedCloudsTexture);
+                mat.SetColor("_CloudTint", look.CloudTint);
+                mat.SetFloat("_CloudOpacity", look.CloudOpacity);
+                mat.SetFloat("_CloudSpeed", look.CloudSpeed);
+
+                mat.SetFloat("_SmoothnessScale", look.SmoothnessScale);
+                mat.SetFloat("_Metallic", look.Metallic);
+                mat.SetFloat("_Saturation", look.Saturation);
+                mat.SetFloat("_Contrast", look.Contrast);
+                mat.SetColor("_AtmosphereColor", look.AtmosphereColor);
+                mat.SetFloat("_AtmospherePower", look.AtmospherePower);
+                mat.SetFloat("_AtmosphereIntensity", look.AtmosphereIntensity);
+                Vector3 sunPos = sunRef != null ? sunRef.position : Vector3.zero;
+                mat.SetVector("_SunWorldPos", new Vector4(sunPos.x, sunPos.y, sunPos.z, 1f));
+            }
+            else
+            {
+                // Fallback seguro para URP/Lit caso o shader custom não esteja carregado em ambiente headless
+                mat = new Material(_litTemplate) { name = $"PlanetPbrFallbackMat_{texIdx}" };
+                if (albedo != null)
+                {
+                    mat.SetTexture("_BaseMap", albedo);
+                    mat.mainTexture = albedo;
+                }
+                mat.SetColor("_BaseColor", look.SurfaceTint);
+                mat.SetFloat("_Smoothness", Mathf.Clamp01(look.SmoothnessScale * 0.65f));
+                mat.SetFloat("_Metallic", look.Metallic);
+                if (normal != null)
+                {
+                    mat.EnableKeyword("_NORMALMAP");
+                    mat.SetTexture("_BumpMap", normal);
+                    mat.SetFloat("_BumpScale", look.BumpScale);
+                }
+                if (emissive != null)
+                {
+                    mat.EnableKeyword("_EMISSION");
+                    mat.SetTexture("_EmissionMap", emissive);
+                    mat.SetColor("_EmissionColor", look.EmissionTint * look.EmissionStrength);
+                }
+            }
 
             foreach (var r in planetObj.GetComponentsInChildren<Renderer>(true))
             {
@@ -560,6 +931,33 @@ namespace PlanetDiscover.Presentation
                 for (int i = 0; i < mats.Length; i++) mats[i] = mat;
                 r.sharedMaterials = mats;
             }
+            return mat;
+        }
+
+        private Material AttachAtmosphereHalo(Transform tiltHolder, GameObject visual, PlanetSurfaceLook look, Transform sunRef, float planetScale)
+        {
+            if (_atmosphereHaloShader == null || look.AtmosphereIntensity <= 0.05f) return null;
+
+            var halo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            halo.name = visual.name + "_AtmosphereHalo";
+            SafeDestroy(halo.GetComponent<Collider>());
+            halo.transform.SetParent(tiltHolder, false);
+            halo.transform.localPosition = Vector3.zero;
+            // Envolve suavemente a esfera principal (raio ~1.0 -> diâmetro 2.0 * 1.12)
+            halo.transform.localScale = Vector3.one * (2.22f * planetScale);
+
+            var mat = new Material(_atmosphereHaloShader) { name = $"PlanetAtmoHalo_{look.TextureIndex}" };
+            mat.SetColor("_AtmosphereColor", look.AtmosphereColor);
+            mat.SetFloat("_FresnelPower", Mathf.Max(2.8f, look.AtmospherePower + 0.6f));
+            mat.SetFloat("_Intensity", look.AtmosphereIntensity * 0.85f);
+            Vector3 sunPos = sunRef != null ? sunRef.position : Vector3.zero;
+            mat.SetVector("_SunWorldPos", new Vector4(sunPos.x, sunPos.y, sunPos.z, 1f));
+
+            var mr = halo.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            return mat;
         }
 
         private void BuildRadiantSun(
@@ -792,6 +1190,16 @@ namespace PlanetDiscover.Presentation
                 b.Pivot.localPosition = EvaluateKeplerianOrbitPosition(b.SemiMajorAxis, b.Eccentricity, b.InclinationDeg, b.CurrentAngleRad);
                 if (b.SpinTransform != null && Mathf.Abs(b.AxialSpinDegPerSec) > 0.01f)
                     b.SpinTransform.Rotate(Vector3.up, b.AxialSpinDegPerSec * dt, Space.Self);
+
+                if (b.SunReference != null)
+                {
+                    Vector3 sunPos = b.SunReference.position;
+                    Vector4 sunVec = new Vector4(sunPos.x, sunPos.y, sunPos.z, 1f);
+                    if (b.PlanetMaterial != null && b.PlanetMaterial.HasProperty("_SunWorldPos"))
+                        b.PlanetMaterial.SetVector("_SunWorldPos", sunVec);
+                    if (b.AtmosphereMaterial != null && b.AtmosphereMaterial.HasProperty("_SunWorldPos"))
+                        b.AtmosphereMaterial.SetVector("_SunWorldPos", sunVec);
+                }
             }
 
             if (_localSunCorona != null) _localSunCorona.Rotate(Vector3.up, 8f * dt, Space.Self);

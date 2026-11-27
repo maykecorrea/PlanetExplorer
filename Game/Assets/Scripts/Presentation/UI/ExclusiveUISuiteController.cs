@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.Security;
+using PlanetDiscover.Core.Story;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -20,17 +22,27 @@ namespace PlanetDiscover.Presentation.UI
         public FFXICombatAndAdminPanels CombatPanels { get; private set; }
         public GalacticAndOnlinePanels GalacticPanels { get; private set; }
         public SplitCharacterModalPanel SplitCharacterModal { get; private set; }
+        public BestiaryCodexPanel BestiaryCodex { get; private set; }
+        public DwarfMerchantAndBlacksmithModal DwarfModal { get; private set; }
+        public TreasureChestLootModalPanel ChestLootModal { get; private set; }
+        public SettingsModalPanel SettingsModal { get; private set; }
         public CheckpointBannerUI CheckpointBanner { get; private set; }
         public Hero3DInspectionStage HeroStage3D { get; private set; }
         public CombatFloatingFeedbackController Feedback { get; private set; }
         public VoiceLineService VoiceService { get; private set; }
         public RealTimeTacticalCombatEngine FFXIEngine { get; private set; }
         public CosmicWorld3DPlatformController CosmicPlatform3D { get; private set; }
+        public PartyAssetPreloader PartyPreloader { get; private set; }
+        public MapTransitionLoadingController MapLoading { get; private set; }
 
         private GameBootstrapController _bootstrap;
         private float _uiRefreshTimer;
         private VisualElement _class3DSwitcherDrawer;
+        private VisualElement _quickDockWrapper;
+        private Button _quickDockToggleBtn;
+        private readonly List<VisualElement> _devOnlyDockElements = new List<VisualElement>();
         public int RegisteredClassSwitcherButtonCount { get; private set; }
+        public int RegisteredDevOnlyDockElementCount => _devOnlyDockElements.Count;
 
         public void Initialize(GameBootstrapController bootstrap = null)
         {
@@ -67,10 +79,28 @@ namespace PlanetDiscover.Presentation.UI
             GalacticPanels = gameObject.AddComponent<GalacticAndOnlinePanels>();
             GalacticPanels.Initialize(ThemeManager, VoiceService);
 
+            BestiaryCodex = gameObject.AddComponent<BestiaryCodexPanel>();
+            BestiaryCodex.Initialize(ThemeManager, _bootstrap?.Session?.Bestiary);
+            if (_bootstrap?.Session != null)
+            {
+                GalacticPanels.BindBestiaryState(_bootstrap.Session.Bestiary);
+                GalacticPanels.BindGameSession(_bootstrap.Session);
+                _bootstrap.Session.OnBestiaryMonsterDiscovered += HandleBestiaryMonsterDiscovered;
+            }
+
             SplitCharacterModal = gameObject.AddComponent<SplitCharacterModalPanel>();
             var starterHero = _bootstrap?.Session?.PlayerSquad?.Count > 0 ? _bootstrap.Session.PlayerSquad[0] : null;
             var starterInv = _bootstrap?.Session?.Inventory;
             SplitCharacterModal.Initialize(ThemeManager, HeroStage3D, Feedback, VoiceService, starterHero, starterInv);
+
+            DwarfModal = gameObject.AddComponent<DwarfMerchantAndBlacksmithModal>();
+            DwarfModal.Initialize(ThemeManager, _bootstrap?.Session, Feedback);
+
+            ChestLootModal = gameObject.AddComponent<TreasureChestLootModalPanel>();
+            ChestLootModal.Initialize(ThemeManager);
+
+            SettingsModal = gameObject.AddComponent<SettingsModalPanel>();
+            SettingsModal.Initialize(ThemeManager);
 
             CheckpointBanner = gameObject.AddComponent<CheckpointBannerUI>();
             CheckpointBanner.Initialize(ThemeManager);
@@ -79,6 +109,18 @@ namespace PlanetDiscover.Presentation.UI
 
             BuildQuickLauncherDock();
             WirePanelCallbacks();
+
+            // Pré-carregador inteligente (carrega SOMENTE a Party ativa + mapa atual) e Telas de Loading exclusivas por mapa!
+            PartyPreloader = gameObject.AddComponent<PartyAssetPreloader>();
+            MapLoading = gameObject.AddComponent<MapTransitionLoadingController>();
+            MapLoading.Initialize(ThemeManager, PartyPreloader);
+            if (_bootstrap?.Session != null)
+            {
+                string initialMap = _bootstrap.Session.ActivePlanet != null
+                    ? _bootstrap.Session.ActivePlanet.PlanetId
+                    : "planet_terra_verde";
+                PartyPreloader.PreloadPartySyncImmediate(_bootstrap.Session, initialMap);
+            }
         }
 
         private static RealTimeTacticalCombatEngine BuildStarterFFXICombatEngine()
@@ -96,24 +138,78 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildQuickLauncherDock()
         {
+            // Layout Limpo Aion 2: os 16 botões de atalho rápido ficam recolhidos dentro de um único botão discreto
+            // ("≡ PAINÉIS") acima do chat no canto inferior esquerdo, sem cobrir a Lista da Party no topo esquerdo!
+            var wrapper = new VisualElement();
+            _quickDockWrapper = wrapper;
+            wrapper.style.position = Position.Absolute;
+            wrapper.style.left = 12;
+            wrapper.style.bottom = 172;
+            wrapper.style.flexDirection = FlexDirection.Column;
+            wrapper.style.alignItems = Align.FlexStart;
+
             var dock = new VisualElement();
-            dock.style.position = Position.Absolute;
-            dock.style.left = 14;
-            dock.style.top = 82;
             dock.style.flexDirection = FlexDirection.Row;
             dock.style.flexWrap = Wrap.Wrap;
+            dock.style.maxWidth = 520;
+            dock.style.marginBottom = 6;
+            dock.style.paddingTop = 6;
+            dock.style.paddingBottom = 6;
+            dock.style.paddingLeft = 6;
+            dock.style.paddingRight = 6;
+            dock.style.backgroundColor = new Color(0.03f, 0.05f, 0.09f, 0.90f);
+            dock.style.display = DisplayStyle.None;
 
-            AddDockButton(dock, "LOGIN", ExclusivePanelId.Login);
-            AddDockButton(dock, "GRUPO & TRUSTS", ExclusivePanelId.PartyAndTrusts);
-            AddDockButton(dock, "CLASSES 1-100 & DIVINDADES", ExclusivePanelId.ClassesAndDeities);
-            AddDockButton(dock, "HERÓI 3D & ARMAS TIER 1-5", ExclusivePanelId.EquipmentAndGearSwap);
-            AddDockButton(dock, "COMBATE FFXI", ExclusivePanelId.FFXICombatHUD);
-            AddDockButton(dock, "ADM COMBATE", ExclusivePanelId.CombatAdmin);
-            AddDockButton(dock, "HANGAR", ExclusivePanelId.HangarFleet);
-            AddDockButton(dock, "MAPA ESTELAR", ExclusivePanelId.StarMapTrade);
-            AddDockButton(dock, "DIÁLOGO VOZ", ExclusivePanelId.StoryDialogue);
-            AddDockButton(dock, "PVP ONLINE", ExclusivePanelId.PvPArena);
+            _quickDockToggleBtn = new Button(() =>
+            {
+                bool open = dock.style.display == DisplayStyle.None;
+                dock.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
+            })
+            {
+                text = "≡ PAINÉIS"
+            };
+            _quickDockToggleBtn.AddToClassList("pd-btn-secondary");
+            _quickDockToggleBtn.style.height = 24;
+            _quickDockToggleBtn.style.fontSize = 10;
+            _quickDockToggleBtn.style.opacity = 0.78f;
+
+            _devOnlyDockElements.Clear();
+
+            // Painéis de Produto Limpo (Apenas telas modernas padronizadas AAA — telas legadas duplicadas movidas p/ DEV!)
             AddDockButton(dock, "FICHA / INV 10x8 / SKILLS", ExclusivePanelId.SplitCharacterModal);
+            AddDockButton(dock, "📖 BESTIÁRIO (B)", ExclusivePanelId.BestiaryCodex);
+            AddDockButton(dock, "⚒ ANÃO: LOJA & FERREIRO", ExclusivePanelId.DwarfMerchantAndBlacksmith);
+            AddDockButton(dock, "MAPA ESTELAR", ExclusivePanelId.StarMapTrade);
+            AddDockButton(dock, "HANGAR", ExclusivePanelId.HangarFleet);
+            AddDockButton(dock, "PVP ONLINE", ExclusivePanelId.PvPArena);
+            var combatLogicDockBtn = new Button(() =>
+            {
+                bool fromMenu = ThemeManager != null && ThemeManager.IsBlockingFrontendScreenOpen;
+                SettingsModal?.OpenCombatLogic(returnToMainMenu: fromMenu);
+            }) { text = "⚔ LÓGICA DE COMBATE" };
+            PDDesignSystem.ApplyButtonStyle(combatLogicDockBtn, PDButtonStyle.Gold, height: 28f);
+            combatLogicDockBtn.style.fontSize = 11;
+            combatLogicDockBtn.style.marginRight = 4;
+            dock.Add(combatLogicDockBtn);
+
+            var settingsDockBtn = new Button(() =>
+            {
+                bool fromMenu = ThemeManager != null && ThemeManager.IsBlockingFrontendScreenOpen;
+                SettingsModal?.Open(returnToMainMenu: fromMenu);
+            }) { text = "⚙ CONFIGURAÇÕES" };
+            PDDesignSystem.ApplyButtonStyle(settingsDockBtn, PDButtonStyle.Neutral, height: 28f);
+            settingsDockBtn.style.fontSize = 11;
+            settingsDockBtn.style.marginRight = 4;
+            dock.Add(settingsDockBtn);
+
+            // Painéis Legados / Exclusivos de MODO DEV / ADM (ocultos por padrão; tecla F10 ou Ctrl+Shift+D)
+            RegisterDevDockElement(AddDockButton(dock, "[DEV] GRUPO & TRUSTS (Legado)", ExclusivePanelId.PartyAndTrusts));
+            RegisterDevDockElement(AddDockButton(dock, "[DEV] CLASSES & DIVINDADES (Legado)", ExclusivePanelId.ClassesAndDeities));
+            RegisterDevDockElement(AddDockButton(dock, "[DEV] ARMAS TIER 1-5 (Legado)", ExclusivePanelId.EquipmentAndGearSwap));
+            RegisterDevDockElement(AddDockButton(dock, "[DEV] LOGIN / MENU", ExclusivePanelId.Login));
+            RegisterDevDockElement(AddDockButton(dock, "[DEV] COMBATE FFXI", ExclusivePanelId.FFXICombatHUD));
+            RegisterDevDockElement(AddDockButton(dock, "[DEV] ADM COMBATE", ExclusivePanelId.CombatAdmin));
+            RegisterDevDockElement(AddDockButton(dock, "[DEV] DIÁLOGO VOZ", ExclusivePanelId.StoryDialogue));
 
             var vicBtn = new Button(() =>
             {
@@ -129,46 +225,121 @@ namespace PlanetDiscover.Presentation.UI
                 var rewards = WeaponTierAndCrystalLootSystem.ResolveBattleRewards(3, 4, new[] { sampleCrystal }, true, null, null);
                 CombatPanels.ShowVictoryRewards(rewards);
                 Feedback.ShowToast("VITÓRIA! HERANÇA LENDÁRIA COLETADA!", CombatFeedbackStyle.AchievementToast);
-            }) { text = "VITÓRIA (4 PILARES)" };
+            }) { text = "[DEV] VITÓRIA (4 PILARES)" };
             vicBtn.AddToClassList("pd-btn-secondary");
             vicBtn.style.height = 28;
             vicBtn.style.fontSize = 11;
             vicBtn.style.marginRight = 4;
             dock.Add(vicBtn);
+            RegisterDevDockElement(vicBtn);
 
-            // Botão Dourado para abrir o Seletor Instantâneo de TODAS as Classes & Heróis 3D andando no mapa!
+            // Botão Dourado DEV para abrir o Seletor Instantâneo de TODAS as Classes & Heróis 3D andando no mapa!
             var class3DBtn = new Button(ToggleLive3DCharacterClassSwitcher)
             {
-                text = "🎭 TROCAR PERSONAGEM 3D / CLASSES (34)"
+                text = "🎭 [DEV] TROCAR PERSONAGEM 3D / CLASSES (34)"
             };
             class3DBtn.AddToClassList("pd-btn-gold");
             class3DBtn.style.height = 28;
             class3DBtn.style.fontSize = 11;
             class3DBtn.style.marginRight = 4;
             dock.Add(class3DBtn);
+            RegisterDevDockElement(class3DBtn);
 
-            // Botão de 1 Clique para entrar direto no Cenário Branco de Testes (Colinas em Cubo + 3 Monstros + Party 1–5)!
+            // Botão DEV de 1 Clique para pular direto pro Capítulo I — Khar-Dûn
+            var ch01Btn = new Button(() =>
+            {
+                ThemeManager.CloseAll();
+                _bootstrap?.EnterChapter01KharDunCampaign();
+            })
+            {
+                text = "⚔️ [DEV] CAPÍTULO 1 — KHAR-DÛN (MAPA 1 & 2)"
+            };
+            ch01Btn.AddToClassList("pd-btn-gold");
+            ch01Btn.style.height = 28;
+            ch01Btn.style.fontSize = 11;
+            ch01Btn.style.marginRight = 4;
+            dock.Add(ch01Btn);
+            RegisterDevDockElement(ch01Btn);
+
+            // Botão DEV para embarcar direto na Nave-Mãe
+            var shipDevBtn = new Button(() =>
+            {
+                ThemeManager.CloseAll();
+                _bootstrap?.EnterMotherShipHub();
+            })
+            {
+                text = "🚀 [DEV] NAVE-MÃE (HUB)"
+            };
+            shipDevBtn.AddToClassList("pd-btn-gold");
+            shipDevBtn.style.height = 28;
+            shipDevBtn.style.fontSize = 11;
+            shipDevBtn.style.marginRight = 4;
+            dock.Add(shipDevBtn);
+            RegisterDevDockElement(shipDevBtn);
+
+            // Botão DEV para entrar direto no Cenário Branco de Testes (Colinas em Cubo + 3 Monstros + Party 1–5)!
             var whiteboxBtn = new Button(() =>
             {
                 ThemeManager.CloseAll();
                 _bootstrap?.EnterWhiteboxCombatTestArena();
             })
             {
-                text = "🧪 ARENA BRANCA (TESTE · 3 MONSTROS)"
+                text = "🧪 [DEV] ARENA BRANCA (TESTE · 3 MONSTROS)"
             };
             whiteboxBtn.AddToClassList("pd-btn-gold");
             whiteboxBtn.style.height = 28;
             whiteboxBtn.style.fontSize = 11;
             whiteboxBtn.style.marginRight = 4;
             dock.Add(whiteboxBtn);
+            RegisterDevDockElement(whiteboxBtn);
 
-            ThemeManager.Root.Add(dock);
+            wrapper.Add(dock);
+            wrapper.Add(_quickDockToggleBtn);
+            ThemeManager.Root.Add(wrapper);
             BuildLive3DCharacterClassSwitcherDrawer();
+
+            DevModeController.OnDevModeChanged -= HandleDevModeChanged;
+            DevModeController.OnDevModeChanged += HandleDevModeChanged;
+            RefreshDevModeVisibility();
+        }
+
+        private void RegisterDevDockElement(VisualElement el)
+        {
+            if (el == null) return;
+            _devOnlyDockElements.Add(el);
+            DevModeController.ApplyDevVisibility(el);
+        }
+
+        private void HandleDevModeChanged(bool enabled)
+        {
+            RefreshDevModeVisibility();
+            if (!enabled)
+            {
+                if (_class3DSwitcherDrawer != null)
+                    _class3DSwitcherDrawer.style.display = DisplayStyle.None;
+                if (ThemeManager != null && ThemeManager.ActivePanel == ExclusivePanelId.CombatAdmin)
+                    ThemeManager.CloseAll();
+            }
+        }
+
+        public void RefreshDevModeVisibility()
+        {
+            for (int i = 0; i < _devOnlyDockElements.Count; i++)
+                DevModeController.ApplyDevVisibility(_devOnlyDockElements[i]);
+
+            if (_quickDockToggleBtn != null)
+                _quickDockToggleBtn.text = DevModeController.IsDevModeEnabled ? "≡ PAINÉIS [DEV]" : "≡ PAINÉIS";
         }
 
         public void ToggleLive3DCharacterClassSwitcher()
         {
             if (_class3DSwitcherDrawer == null) return;
+            if (!DevModeController.IsDevModeEnabled)
+            {
+                _class3DSwitcherDrawer.style.display = DisplayStyle.None;
+                Feedback?.ShowToast($"🔒 Seletor DEV de 34 Classes oculto. Pressione {DevModeController.DevShortcutLabel} para Modo DEV.", CombatFeedbackStyle.CriticalDamage);
+                return;
+            }
             bool isHidden = _class3DSwitcherDrawer.style.display == DisplayStyle.None;
             _class3DSwitcherDrawer.style.display = isHidden ? DisplayStyle.Flex : DisplayStyle.None;
         }
@@ -290,11 +461,23 @@ namespace PlanetDiscover.Presentation.UI
 
             if (HeroStage3D != null && motionProfile != null)
             {
-                HeroStage3D.SpawnOrRefreshHeroModel(motionProfile.ModelResourcePath, "Weapons/void_greatsword");
+                var leaderUnit = _bootstrap?.Session?.PlayerSquad != null && _bootstrap.Session.PlayerSquad.Count > 0
+                    ? _bootstrap.Session.PlayerSquad[0]
+                    : null;
+                HeroStage3D.SpawnOrRefreshHeroModelForProfile(motionProfile.ModelResourcePath, profileId, leaderUnit);
             }
 
             // Fecha qualquer painel fullscreen para deixar o mapa 3D livre para caminhar
             ThemeManager?.CloseAll();
+
+            // Pré-carrega imediatamente somente o personagem selecionado + Party ativa (descartando o resto da RAM)
+            if (PartyPreloader != null && _bootstrap?.Session != null)
+            {
+                string curMap = _bootstrap.Session.IsInChapter01KharDun
+                    ? (_bootstrap.Session.Chapter01.CurrentMap == PlanetDiscover.Core.Story.Chapter01MapId.Map2_KharDunCavern ? "chapter01_khardun_cavern" : "chapter01_khardun_surface")
+                    : (_bootstrap.Session.ActivePlanet?.PlanetId ?? "planet_terra_verde");
+                PartyPreloader.PreloadPartySyncImmediate(_bootstrap.Session, curMap);
+            }
 
             // Atualiza imediatamente o modelo 3D vivo no mapa planetário
             var surfaceRenderer = FindFirstObjectByType<PlanetSurfaceRenderer>();
@@ -308,7 +491,7 @@ namespace PlanetDiscover.Presentation.UI
                 CombatFeedbackStyle.AchievementToast);
         }
 
-        private void AddDockButton(VisualElement dock, string label, ExclusivePanelId id)
+        private Button AddDockButton(VisualElement dock, string label, ExclusivePanelId id)
         {
             var btn = new Button(() =>
             {
@@ -322,18 +505,56 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.fontSize = 11;
             btn.style.marginRight = 4;
             dock.Add(btn);
+            return btn;
         }
 
         private void WirePanelCallbacks()
         {
+            LoginAndMenu.OnAccountAuthenticated += (account, userRepo) =>
+            {
+                _bootstrap?.OnUserAccountAuthenticated(account, userRepo);
+            };
+            LoginAndMenu.OnLoginConfirmed += (playerId, displayName, onlineMode) =>
+            {
+                if (_bootstrap?.Session != null)
+                {
+                    _bootstrap.Session.ActiveAccountId = playerId;
+                    LoginAndMenu.RefreshContinueButtonAvailability(_bootstrap.Session.HasAnySavedGame());
+                }
+            };
+            LoginAndMenu.OnContinueGameClicked += () => _bootstrap?.ContinueSavedJourney();
+            LoginAndMenu.OnHeroCreationConfirmed += (heroName, isFemale) => _bootstrap?.ConfirmNewGameHeroCreation(heroName, isFemale);
+            LoginAndMenu.OnPrologueFinishedStartChapter01 += () => _bootstrap?.CompletePrologueAndStartChapter01();
+            LoginAndMenu.OnOpenSettingsClicked += () =>
+            {
+                if (SettingsModal != null)
+                    SettingsModal.Open(returnToMainMenu: true);
+                else
+                    _bootstrap?.OpenSettingsFromMenu();
+            };
             LoginAndMenu.OnEnterWhiteboxTestArenaClicked += () =>
             {
                 ThemeManager.CloseAll();
                 _bootstrap?.EnterWhiteboxCombatTestArena();
             };
             LoginAndMenu.OnOpenPvPClicked += () => ThemeManager.OpenExclusive(ExclusivePanelId.PvPArena);
-            GalacticPanels.OnTravelPlanetRequested += pid => _bootstrap?.SelectPlanetOnMap(pid);
+            GalacticPanels.OnTravelPlanetRequested += pid =>
+            {
+                ThemeManager.CloseAll();
+                if (_bootstrap != null)
+                {
+                    _bootstrap.SelectPlanetOnMap(pid);
+                    _bootstrap.TravelToSelectedPlanet();
+                }
+            };
             GalacticPanels.OnPvPMatchmakeRequested += code => _bootstrap?.StartPvPOnline(code);
+            GalacticPanels.OnDialogueContinueClicked += () =>
+            {
+                if (_bootstrap?.Session != null && _bootstrap.Session.IsInChapter01KharDun && _bootstrap.Session.Chapter01.HasActiveDialogue)
+                    _bootstrap.AdvanceChapter01DialogueUI();
+                else
+                    ThemeManager.CloseAll();
+            };
         }
 
         private void Update()
@@ -354,11 +575,65 @@ namespace PlanetDiscover.Presentation.UI
                 HeroStage3D?.RenderSingleFrame();
             }
 
+            if (_quickDockWrapper != null && ThemeManager != null)
+            {
+                bool hideDock = ThemeManager.ActivePanel == ExclusivePanelId.Login ||
+                                ThemeManager.ActivePanel == ExclusivePanelId.MainMenu ||
+                                ThemeManager.ActivePanel == ExclusivePanelId.HeroCreation ||
+                                ThemeManager.ActivePanel == ExclusivePanelId.PrologueIntro ||
+                                ThemeManager.ActivePanel == ExclusivePanelId.Settings;
+                _quickDockWrapper.style.display = hideDock ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+
+            if (DevModeController.PollDevHotkeyToggle())
+            {
+                Feedback?.ShowToast(
+                    DevModeController.IsDevModeEnabled
+                        ? $"🛠️ MODO DEV / ADM ATIVADO ({DevModeController.DevShortcutLabel})"
+                        : "🔒 MODO DEV / ADM OCULTADO — Fluxo Limpo de Jogador",
+                    CombatFeedbackStyle.AchievementToast,
+                    2.6f);
+            }
+
             var kb = Keyboard.current;
-            if (kb != null && kb.escapeKey.wasPressedThisFrame && ThemeManager.ActivePanel != ExclusivePanelId.None)
+            if (kb != null && kb.bKey.wasPressedThisFrame &&
+                ThemeManager.ActivePanel != ExclusivePanelId.Login &&
+                ThemeManager.ActivePanel != ExclusivePanelId.MainMenu &&
+                ThemeManager.ActivePanel != ExclusivePanelId.HeroCreation &&
+                ThemeManager.ActivePanel != ExclusivePanelId.PrologueIntro)
+            {
+                ToggleBestiaryCodex();
+            }
+            if (kb != null && kb.escapeKey.wasPressedThisFrame &&
+                ThemeManager.ActivePanel != ExclusivePanelId.None &&
+                ThemeManager.ActivePanel != ExclusivePanelId.Login &&
+                ThemeManager.ActivePanel != ExclusivePanelId.MainMenu &&
+                ThemeManager.ActivePanel != ExclusivePanelId.HeroCreation &&
+                ThemeManager.ActivePanel != ExclusivePanelId.PrologueIntro)
             {
                 ThemeManager.CloseAll();
             }
+        }
+
+        public void ToggleBestiaryCodex()
+        {
+            if (ThemeManager == null) return;
+            if (ThemeManager.ActivePanel == ExclusivePanelId.BestiaryCodex)
+            {
+                ThemeManager.CloseAll();
+            }
+            else
+            {
+                BestiaryCodex?.BindDiscoveryState(_bootstrap?.Session?.Bestiary);
+                ThemeManager.OpenExclusive(ExclusivePanelId.BestiaryCodex);
+            }
+        }
+
+        private void HandleBestiaryMonsterDiscovered(string speciesId, string monsterName)
+        {
+            BestiaryCodex?.RefreshAll();
+            GalacticPanels?.RefreshStarMapPlanetPreview();
+            Feedback?.ShowToast($"📖 BESTIÁRIO REVELADO: {monsterName}!", CombatFeedbackStyle.AchievementToast, 2.4f);
         }
 
         private void OnCheckpointSavedHandler(CheckpointDiscNode disc, int saveVersion)
@@ -368,8 +643,13 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
-            if (_bootstrap?.Session?.CheckpointVault != null)
-                _bootstrap.Session.CheckpointVault.OnCheckpointDiscSaved -= OnCheckpointSavedHandler;
+            DevModeController.OnDevModeChanged -= HandleDevModeChanged;
+            if (_bootstrap?.Session != null)
+            {
+                _bootstrap.Session.OnBestiaryMonsterDiscovered -= HandleBestiaryMonsterDiscovered;
+                if (_bootstrap.Session.CheckpointVault != null)
+                    _bootstrap.Session.CheckpointVault.OnCheckpointDiscSaved -= OnCheckpointSavedHandler;
+            }
         }
     }
 }

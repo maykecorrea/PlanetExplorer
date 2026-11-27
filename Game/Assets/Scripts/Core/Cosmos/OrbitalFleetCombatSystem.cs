@@ -758,7 +758,7 @@ namespace PlanetDiscover.Core.Cosmos
             int min = 14 * HangarLevel;
             if (inv.Gold < gold || resources.Metals < met || resources.OrganicMatter < org || resources.Minerals < min)
             {
-                reason = $"Para subir ao {HangarLevel + 1}º Andar do Hangar requer: {gold}G, {met} Metais, {org} Mat. Orgânica, {min} Minerais.";
+                reason = $"Para subir ao {HangarLevel + 1}º Andar do Hangar requer: {gold:N0} Soberanos, {met} Metais, {org} Mat. Orgânica, {min} Minerais.";
                 return false;
             }
             inv.Gold -= gold;
@@ -819,7 +819,7 @@ namespace PlanetDiscover.Core.Cosmos
             var (metals, organic, minerals, gold, seconds, label) = GetCombatShipBuildCost(role);
             if (inv.Gold < gold)
             {
-                reason = $"Ouro insuficiente ({gold}G necessários para {label}).";
+                reason = $"Soberanos insuficientes ({gold:N0} Soberanos necessários para {label}).";
                 return false;
             }
             if (resources.Metals < metals || resources.OrganicMatter < organic || resources.Minerals < minerals)
@@ -919,7 +919,7 @@ namespace PlanetDiscover.Core.Cosmos
             var (metals, organic, minerals, gold) = GetShipUpgradeCost(ship.UpgradeTier);
             if (inv.Gold < gold)
             {
-                reason = $"Ouro insuficiente ({gold}G necessários para upgrade).";
+                reason = $"Soberanos insuficientes ({gold:N0} Soberanos necessários para upgrade).";
                 return false;
             }
             if (resources.Metals < metals || resources.OrganicMatter < organic || resources.Minerals < minerals)

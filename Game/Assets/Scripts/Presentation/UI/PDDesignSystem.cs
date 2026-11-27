@@ -1,0 +1,482 @@
+using System;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace PlanetDiscover.Presentation.UI
+{
+    public enum PDButtonStyle
+    {
+        Gold,
+        Sapphire,
+        Neutral,
+        Danger,
+        Ghost
+    }
+
+    /// <summary>
+    /// Biblioteca Global de Componentes & Harmonização Visual AAA do Planet Discover
+    /// (inspirada em Tailwind CSS + Glassmorphism Espacial sobre Unity 6 UI Toolkit).
+    /// Garante paleta única, contraste 100% legível e zero modais "crus" em TODO o jogo!
+    /// </summary>
+    public static class PDDesignSystem
+    {
+        // Paleta oficial única (calibrada para elegância sem estourar brilho)
+        public static readonly Color BgBackdrop = new Color(0.016f, 0.028f, 0.062f, 0.80f);
+        public static readonly Color BgGlass = new Color(0.035f, 0.055f, 0.110f, 0.94f);
+        public static readonly Color BgSubtle = new Color(0.058f, 0.092f, 0.175f, 0.86f);
+        public static readonly Color BgInput = new Color(0.024f, 0.042f, 0.088f, 0.98f);
+
+        public static readonly Color GoldPrimary = new Color(0.894f, 0.737f, 0.322f, 1.00f);
+        public static readonly Color GoldHover = new Color(0.957f, 0.824f, 0.431f, 1.00f);
+        public static readonly Color GoldTitle = new Color(0.965f, 0.886f, 0.627f, 1.00f);
+        public static readonly Color GoldBorder = new Color(0.839f, 0.698f, 0.329f, 0.72f);
+        public static readonly Color GoldTextDark = new Color(0.031f, 0.047f, 0.094f, 1.00f);
+
+        public static readonly Color CyanAccent = new Color(0.353f, 0.847f, 0.961f, 1.00f);
+        public static readonly Color SapphireBg = new Color(0.075f, 0.173f, 0.306f, 0.95f);
+        public static readonly Color SapphireHover = new Color(0.106f, 0.247f, 0.439f, 1.00f);
+        public static readonly Color SapphireBorder = new Color(0.329f, 0.761f, 0.933f, 0.75f);
+
+        public static readonly Color NeutralBg = new Color(0.067f, 0.102f, 0.180f, 0.92f);
+        public static readonly Color NeutralHover = new Color(0.102f, 0.161f, 0.275f, 0.98f);
+        public static readonly Color NeutralBorder = new Color(0.380f, 0.506f, 0.680f, 0.46f);
+
+        public static readonly Color DangerBg = new Color(0.494f, 0.102f, 0.141f, 0.92f);
+        public static readonly Color DangerHover = new Color(0.659f, 0.141f, 0.188f, 0.98f);
+        public static readonly Color DangerBorder = new Color(0.973f, 0.443f, 0.443f, 0.72f);
+
+        public static readonly Color TextPrimary = new Color(0.949f, 0.965f, 0.988f, 1.00f);
+        public static readonly Color TextMuted = new Color(0.706f, 0.776f, 0.871f, 1.00f);
+        public static readonly Color Emerald = new Color(0.431f, 0.906f, 0.718f, 1.00f);
+        public static readonly Color Rose = new Color(0.988f, 0.647f, 0.647f, 1.00f);
+
+        public static void SetUniformBorder(VisualElement el, float width, Color color)
+        {
+            el.style.borderTopWidth = width;
+            el.style.borderBottomWidth = width;
+            el.style.borderLeftWidth = width;
+            el.style.borderRightWidth = width;
+            el.style.borderTopColor = color;
+            el.style.borderBottomColor = color;
+            el.style.borderLeftColor = color;
+            el.style.borderRightColor = color;
+        }
+
+        public static void SetUniformRadius(VisualElement el, float radius)
+        {
+            el.style.borderTopLeftRadius = radius;
+            el.style.borderTopRightRadius = radius;
+            el.style.borderBottomLeftRadius = radius;
+            el.style.borderBottomRightRadius = radius;
+        }
+
+        public static void SetPadding(VisualElement el, float vertical, float horizontal)
+        {
+            el.style.paddingTop = vertical;
+            el.style.paddingBottom = vertical;
+            el.style.paddingLeft = horizontal;
+            el.style.paddingRight = horizontal;
+        }
+
+        /// <summary>
+        /// Cria um Modal Backdrop 100% fullscreen + Janela Glassmorphism responsiva + Cabeçalho padronizado com botão Fechar.
+        /// </summary>
+        public static (VisualElement Backdrop, VisualElement Window, VisualElement Body) CreateModalShell(
+            string kickerText,
+            string titleText,
+            string subtitleText,
+            float maxWidthPx,
+            Action onClose)
+        {
+            var backdrop = new VisualElement();
+            backdrop.AddToClassList("pd-modal-backdrop");
+            backdrop.pickingMode = PickingMode.Position;
+            backdrop.style.position = Position.Absolute;
+            backdrop.style.left = 0;
+            backdrop.style.top = 0;
+            backdrop.style.right = 0;
+            backdrop.style.bottom = 0;
+            backdrop.style.width = Length.Percent(100);
+            backdrop.style.height = Length.Percent(100);
+            backdrop.style.backgroundColor = BgBackdrop;
+            backdrop.style.justifyContent = Justify.Center;
+            backdrop.style.alignItems = Align.Center;
+            SetPadding(backdrop, 24, 24);
+
+            var window = new VisualElement();
+            window.AddToClassList("pd-glass");
+            window.style.width = Length.Percent(100);
+            window.style.maxWidth = maxWidthPx;
+            window.style.maxHeight = Length.Percent(92);
+            window.style.backgroundColor = BgGlass;
+            SetUniformBorder(window, 1.5f, GoldBorder);
+            window.style.borderTopWidth = 2;
+            window.style.borderTopColor = CyanAccent;
+            SetUniformRadius(window, 12);
+            SetPadding(window, 22, 26);
+
+            // Header padronizado
+            var header = new VisualElement();
+            header.style.flexDirection = FlexDirection.Row;
+            header.style.justifyContent = Justify.SpaceBetween;
+            header.style.alignItems = Align.FlexStart;
+            header.style.marginBottom = 10;
+
+            var titleCol = new VisualElement();
+            titleCol.style.flexDirection = FlexDirection.Column;
+            titleCol.style.flexShrink = 1;
+
+            if (!string.IsNullOrEmpty(kickerText))
+            {
+                var kicker = new Label(kickerText);
+                kicker.style.fontSize = 11;
+                kicker.style.letterSpacing = 1.8f;
+                kicker.style.color = CyanAccent;
+                kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
+                kicker.style.marginBottom = 3;
+                titleCol.Add(kicker);
+            }
+
+            var title = new Label(titleText);
+            title.AddToClassList("pd-title");
+            title.style.fontSize = 24;
+            title.style.color = GoldTitle;
+            title.style.unityFontStyleAndWeight = FontStyle.Bold;
+            titleCol.Add(title);
+
+            if (!string.IsNullOrEmpty(subtitleText))
+            {
+                var sub = new Label(subtitleText);
+                sub.style.fontSize = 12;
+                sub.style.color = TextMuted;
+                sub.style.marginTop = 2;
+                sub.style.whiteSpace = WhiteSpace.Normal;
+                titleCol.Add(sub);
+            }
+            header.Add(titleCol);
+
+            if (onClose != null)
+            {
+                var closeBtn = CreateButton("✕  FECHAR", PDButtonStyle.Neutral, onClose, height: 34f);
+                closeBtn.style.marginBottom = 0;
+                closeBtn.style.flexShrink = 0;
+                header.Add(closeBtn);
+            }
+            window.Add(header);
+            window.Add(CreateDivider());
+
+            var body = new VisualElement();
+            body.style.flexDirection = FlexDirection.Column;
+            body.style.flexGrow = 1;
+            body.style.flexShrink = 1;
+            window.Add(body);
+
+            backdrop.Add(window);
+            return (backdrop, window, body);
+        }
+
+        public static VisualElement CreateDivider()
+        {
+            var line = new VisualElement();
+            line.AddToClassList("pd-divider-gold");
+            line.style.height = 1;
+            line.style.width = Length.Percent(100);
+            line.style.backgroundColor = new Color(0.84f, 0.70f, 0.33f, 0.30f);
+            line.style.marginTop = 6;
+            line.style.marginBottom = 14;
+            return line;
+        }
+
+        public static VisualElement CreateSectionCard(string sectionTitle = null)
+        {
+            var box = new VisualElement();
+            box.AddToClassList("pd-glass-subtle");
+            box.style.backgroundColor = BgSubtle;
+            SetUniformBorder(box, 1f, new Color(0.38f, 0.52f, 0.72f, 0.32f));
+            SetUniformRadius(box, 9);
+            SetPadding(box, 14, 16);
+            box.style.marginBottom = 12;
+
+            if (!string.IsNullOrEmpty(sectionTitle))
+            {
+                var lbl = new Label(sectionTitle.ToUpperInvariant());
+                lbl.style.fontSize = 11;
+                lbl.style.letterSpacing = 1.4f;
+                lbl.style.color = CyanAccent;
+                lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                lbl.style.marginBottom = 10;
+                box.Add(lbl);
+            }
+            return box;
+        }
+
+        public static Button CreateButton(string text, PDButtonStyle styleVariant, Action onClick, float height = 38f)
+        {
+            var btn = new Button(onClick) { text = text };
+            ApplyButtonStyle(btn, styleVariant, height);
+            return btn;
+        }
+
+        public static void ApplyButtonStyle(Button btn, PDButtonStyle variant, float height = 38f)
+        {
+            if (btn == null) return;
+            Color bg, bgHover, fg, border, borderHover;
+            string css;
+
+            switch (variant)
+            {
+                case PDButtonStyle.Gold:
+                    css = "pd-btn-gold";
+                    bg = GoldPrimary; bgHover = GoldHover; fg = GoldTextDark;
+                    border = new Color(1f, 0.95f, 0.75f, 1f); borderHover = Color.white;
+                    break;
+                case PDButtonStyle.Sapphire:
+                    css = "pd-btn-sapphire";
+                    bg = SapphireBg; bgHover = SapphireHover; fg = TextPrimary;
+                    border = SapphireBorder; borderHover = CyanAccent;
+                    break;
+                case PDButtonStyle.Danger:
+                    css = "pd-btn-danger";
+                    bg = DangerBg; bgHover = DangerHover; fg = new Color(1f, 0.92f, 0.94f, 1f);
+                    border = DangerBorder; borderHover = Rose;
+                    break;
+                case PDButtonStyle.Ghost:
+                    css = "pd-btn-ghost";
+                    bg = new Color(0f, 0f, 0f, 0f); bgHover = new Color(0.35f, 0.85f, 0.96f, 0.14f); fg = TextMuted;
+                    border = new Color(0f, 0f, 0f, 0f); borderHover = new Color(0.35f, 0.85f, 0.96f, 0.40f);
+                    break;
+                default:
+                    css = "pd-btn-neutral";
+                    bg = NeutralBg; bgHover = NeutralHover; fg = TextMuted;
+                    border = NeutralBorder; borderHover = SapphireBorder;
+                    break;
+            }
+
+            btn.AddToClassList(css);
+            btn.style.backgroundImage = StyleKeyword.None;
+            btn.style.backgroundColor = bg;
+            btn.style.color = fg;
+            btn.style.height = height;
+            btn.style.fontSize = height >= 42f ? 14 : 13;
+            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            btn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            SetUniformBorder(btn, 1f, border);
+            SetUniformRadius(btn, 7);
+            SetPadding(btn, 0, 14);
+            btn.style.marginBottom = 6;
+
+            btn.RegisterCallback<MouseEnterEvent>(_ =>
+            {
+                btn.style.backgroundColor = bgHover;
+                SetUniformBorder(btn, 1f, borderHover);
+                if (variant == PDButtonStyle.Neutral || variant == PDButtonStyle.Ghost)
+                    btn.style.color = TextPrimary;
+            });
+            btn.RegisterCallback<MouseLeaveEvent>(_ =>
+            {
+                btn.style.backgroundColor = bg;
+                SetUniformBorder(btn, 1f, border);
+                btn.style.color = fg;
+            });
+        }
+
+        public static void ApplyTabPillStyle(Button btn, bool active)
+        {
+            if (btn == null) return;
+            btn.RemoveFromClassList("pd-tab-pill");
+            btn.RemoveFromClassList("pd-tab-pill-active");
+            btn.AddToClassList(active ? "pd-tab-pill-active" : "pd-tab-pill");
+            btn.style.backgroundImage = StyleKeyword.None;
+            btn.style.height = 34;
+            btn.style.fontSize = 13;
+            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            SetPadding(btn, 0, 14);
+            SetUniformRadius(btn, 7);
+            btn.style.marginRight = 6;
+
+            if (active)
+            {
+                btn.style.backgroundColor = new Color(0.89f, 0.74f, 0.32f, 0.22f);
+                btn.style.color = GoldTitle;
+                SetUniformBorder(btn, 1.5f, GoldPrimary);
+            }
+            else
+            {
+                btn.style.backgroundColor = new Color(0.055f, 0.088f, 0.165f, 0.80f);
+                btn.style.color = TextMuted;
+                SetUniformBorder(btn, 1f, new Color(0.34f, 0.46f, 0.64f, 0.35f));
+            }
+        }
+
+        public static (VisualElement Row, Slider Slider, Label ValueLabel) CreateSliderRow(
+            string labelText,
+            float min,
+            float max,
+            float initialValue,
+            Func<float, string> formatter,
+            Action<float> onChanged)
+        {
+            var row = new VisualElement();
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.Center;
+            row.style.justifyContent = Justify.SpaceBetween;
+            row.style.marginBottom = 10;
+
+            var lbl = new Label(labelText);
+            lbl.style.color = TextPrimary;
+            lbl.style.fontSize = 13;
+            lbl.style.width = Length.Percent(34);
+            row.Add(lbl);
+
+            var slider = new Slider(min, max) { value = Mathf.Clamp(initialValue, min, max) };
+            slider.style.flexGrow = 1;
+            slider.style.marginLeft = 8;
+            slider.style.marginRight = 12;
+            row.Add(slider);
+
+            var valLbl = new Label(formatter != null ? formatter(slider.value) : $"{slider.value:0}");
+            valLbl.style.width = 76;
+            valLbl.style.unityTextAlign = TextAnchor.MiddleRight;
+            valLbl.style.color = GoldTitle;
+            valLbl.style.fontSize = 13;
+            valLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            row.Add(valLbl);
+
+            slider.RegisterValueChangedCallback(evt =>
+            {
+                valLbl.text = formatter != null ? formatter(evt.newValue) : $"{evt.newValue:0}";
+                onChanged?.Invoke(evt.newValue);
+            });
+
+            return (row, slider, valLbl);
+        }
+
+        public static (VisualElement Row, Button ToggleBtn) CreateToggleRow(
+            string labelText,
+            string descText,
+            bool initialState,
+            Action<bool> onChanged)
+        {
+            var row = new VisualElement();
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.Center;
+            row.style.justifyContent = Justify.SpaceBetween;
+            row.style.marginBottom = 10;
+            row.style.paddingBottom = 8;
+            row.style.borderBottomWidth = 1;
+            row.style.borderBottomColor = new Color(0.36f, 0.50f, 0.70f, 0.16f);
+
+            var left = new VisualElement();
+            left.style.flexDirection = FlexDirection.Column;
+            left.style.flexShrink = 1;
+            left.style.paddingRight = 12;
+
+            var lbl = new Label(labelText);
+            lbl.style.color = TextPrimary;
+            lbl.style.fontSize = 13;
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            left.Add(lbl);
+
+            if (!string.IsNullOrEmpty(descText))
+            {
+                var desc = new Label(descText);
+                desc.style.color = TextMuted;
+                desc.style.fontSize = 11;
+                desc.style.whiteSpace = WhiteSpace.Normal;
+                left.Add(desc);
+            }
+            row.Add(left);
+
+            bool state = initialState;
+            Button btn = null;
+            void RefreshBtn()
+            {
+                btn.text = state ? "ATIVADO" : "DESATIVADO";
+                btn.style.backgroundImage = StyleKeyword.None;
+                btn.style.backgroundColor = state ? new Color(0.10f, 0.42f, 0.34f, 0.92f) : NeutralBg;
+                btn.style.color = state ? Emerald : TextMuted;
+                SetUniformBorder(btn, 1f, state ? Emerald : NeutralBorder);
+            }
+
+            btn = new Button(() =>
+            {
+                state = !state;
+                RefreshBtn();
+                onChanged?.Invoke(state);
+            });
+            btn.style.width = 122;
+            btn.style.height = 32;
+            btn.style.fontSize = 12;
+            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            SetUniformRadius(btn, 6);
+            RefreshBtn();
+            row.Add(btn);
+
+            return (row, btn);
+        }
+
+        /// <summary>
+        /// Varredura global de harmonização aplicada automaticamente em TODOS os modais registrados no
+        /// UIThemeAndPanelManager — corrige na hora textos pretos invisíveis, inputs crus e botões sem estilo
+        /// em qualquer painel legado do projeto!
+        /// </summary>
+        public static void HarmonizePanelTree(VisualElement root)
+        {
+            if (root == null) return;
+
+            // 1) TextFields: garante contraste branco sobre fundo escuro em 100% dos modais
+            foreach (var tf in root.Query<TextField>().ToList())
+            {
+                if (tf.labelElement != null && tf.labelElement.style.color.keyword == StyleKeyword.Null)
+                    tf.labelElement.style.color = TextMuted;
+
+                var inputBox = tf.Q(className: "unity-base-text-field__input") ?? tf.Q("unity-text-input");
+                if (inputBox != null)
+                {
+                    if (inputBox.style.backgroundColor.keyword == StyleKeyword.Null)
+                        inputBox.style.backgroundColor = BgInput;
+                    inputBox.style.color = TextPrimary;
+                    foreach (var te in inputBox.Query<TextElement>().ToList())
+                        te.style.color = TextPrimary;
+                }
+            }
+
+            // 2) Botões legados sem cor explícita (evita texto preto invisível em cima de fundo escuro!)
+            foreach (var btn in root.Query<Button>().ToList())
+            {
+                if (btn.style.color.keyword == StyleKeyword.Null &&
+                    !btn.ClassListContains("pd-btn-gold") &&
+                    !btn.ClassListContains("pd-btn-primary"))
+                {
+                    btn.style.color = TextPrimary;
+                }
+            }
+
+            // 3) Labels sem cor explícita dentro de modais escuros
+            foreach (var lbl in root.Query<Label>().ToList())
+            {
+                if (lbl.style.color.keyword == StyleKeyword.Null &&
+                    !lbl.ClassListContains("pd-title") &&
+                    !lbl.ClassListContains("pd-subtitle") &&
+                    !lbl.ClassListContains("pd-gold-accent") &&
+                    !lbl.ClassListContains("pd-cyan-accent"))
+                {
+                    lbl.style.color = TextPrimary;
+                }
+            }
+
+            // 4) Toggles e campos numéricos/dropdowns legados sem cor explícita
+            foreach (var tog in root.Query<Toggle>().ToList())
+            {
+                if (tog.labelElement != null && tog.labelElement.style.color.keyword == StyleKeyword.Null)
+                    tog.labelElement.style.color = TextPrimary;
+            }
+            foreach (var dd in root.Query<DropdownField>().ToList())
+            {
+                if (dd.labelElement != null && dd.labelElement.style.color.keyword == StyleKeyword.Null)
+                    dd.labelElement.style.color = TextMuted;
+                dd.style.color = TextPrimary;
+            }
+        }
+    }
+}

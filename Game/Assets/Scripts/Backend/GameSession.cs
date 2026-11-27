@@ -90,8 +90,35 @@ namespace PlanetDiscover.Backend
         public TradeDiplomacyEngine Trade { get; private set; }
         public StoryProgressState Story { get; private set; }
         public MainStoryChroniclesState MainStory { get; private set; }
+        public Chapter01KharDunState Chapter01 { get; private set; }
+        public bool IsInChapter01KharDun => Chapter01 != null && Chapter01.IsActive;
+        private string _activeChapter01BattleTag = "";
+        private float _chapter01ReturnWorldX;
+        private float _chapter01ReturnWorldZ;
+        public event Action<string> OnChapter01VideoCue;
+        public event Action<int> OnChapter01StoneAmbushDropped;
         public SideQuestProgressState SideQuests { get; private set; }
         public DailyMissionBoardState DailyMissions { get; private set; }
+        public BestiaryDiscoveryState Bestiary { get; private set; } = new BestiaryDiscoveryState();
+        public event Action<string, string> OnBestiaryMonsterDiscovered;
+        public TreasureChestProgressState TreasureChests { get; private set; } = new TreasureChestProgressState();
+        public event Action<TreasureChestOpenResult> OnTreasureChestOpened;
+        public event Action<TreasureChestWorldNode> OnSuperChestDropped;
+        public KoorDwarfMerchantSystem KoorDwarfMerchant { get; private set; } = new KoorDwarfMerchantSystem();
+        public WeaponEnchantProgressState WeaponEnchants { get; private set; } = new WeaponEnchantProgressState();
+        public bool IsInsideMotherShip { get; private set; }
+        public MotherShipDeckLevel ActiveMotherShipDeck { get; private set; } = MotherShipDeckLevel.Level2_EngineRoom;
+        public PlayerJourneyProgressState Journey { get; private set; } = new PlayerJourneyProgressState();
+        public bool IsPlanetaryBaseUnlocked => Journey != null && Journey.IsPlanetaryBaseUnlocked;
+        public bool CanAccessPlanetaryBase(bool devModeOverride = false) => IsPlanetaryBaseUnlocked || devModeOverride;
+        public KharDunCenarioCBossDilemmaState CenarioCBossDilemma { get; private set; } = new KharDunCenarioCBossDilemmaState();
+        public Chapter01TrilogyProgressState Chapter01Trilogy { get; private set; } = new Chapter01TrilogyProgressState();
+        public ParallelCombatDimensionState ParallelCombat { get; private set; } = new ParallelCombatDimensionState();
+        public event Action<KharDunCenarioCBossDilemmaState> OnCenarioCSlowMoDilemmaStarted;
+        public event Action<List<DialogueTurn>> OnDwarfShipGratitudeDialogueTriggered;
+        public event Action<CenarioCDilemmaChoice, string> OnCenarioCDilemmaResolved;
+        public event Action<string> OnCenarioCDilemmaTimedOutDeath;
+        public string CurrentSaveLocationLabel { get; set; } = "Khar-Dûn";
         public PvPRankingProfile PvPProfile { get; private set; }
         public int CrystalDust { get; set; } = 50;
         public CheckpointDiscSaveSystem CheckpointVault { get; private set; } = new CheckpointDiscSaveSystem();
@@ -107,6 +134,12 @@ namespace PlanetDiscover.Backend
         public bool IsWhiteboxSandboxArena => CurrentMode == GameModeState.FreeRoamArenaCombat && ArenaCombat?.TerrainMap != null && ArenaCombat.TerrainMap.IsWhiteboxSandbox;
         public string ArenaLeaderUnitId { get; private set; }
         public string ArenaSelectedTargetId { get; private set; }
+        public bool IsArenaVictoryBeatActive { get; private set; }
+        public float ArenaVictoryBeatRemaining { get; private set; }
+        public BattleEndRewards PendingArenaVictoryRewards { get; private set; }
+        public bool PendingArenaVictorySuperChestDropped { get; private set; }
+        public event Action<BattleEndRewards, bool> OnArenaVictoryReady;
+        private bool _arenaVictoryModalDispatched;
         private int _arenaFlushedLogCount;
         public OrbitalBattleSimulation ActiveOrbitalBattle { get; private set; }
         public PvPMatchContext ActivePvPMatch { get; private set; }
@@ -160,6 +193,7 @@ namespace PlanetDiscover.Backend
             Trade = new TradeDiplomacyEngine();
             Story = new StoryProgressState();
             MainStory = new MainStoryChroniclesState();
+            Chapter01 = new Chapter01KharDunState();
             SideQuests = new SideQuestProgressState();
             DailyMissions = new DailyMissionBoardState();
             PvPProfile = new PvPRankingProfile { PlayerId = "p_" + galaxySeed, DisplayName = "Kael" };
@@ -185,6 +219,7 @@ namespace PlanetDiscover.Backend
                 IsPlayerTeam = true,
                 ActiveJob = JobType.Colonist,
                 SecondaryJob = JobType.Colonist,
+                ArcanaClassId = ClassSkillBarAndCooldownSystem.ProtagonistClassId,
                 BaseMaxHp = 130,
                 CurrentHp = 130,
                 BaseMaxMp = 40,
@@ -196,7 +231,7 @@ namespace PlanetDiscover.Backend
                 JobPoints = 0,
                 Position = new TileCoord(0, 0),
                 EquippedPetId = "pet_partoralemao",
-                UnlockedSkillIds = new List<string> { "skill_basic_strike", "skill_first_aid" }
+                UnlockedSkillIds = new List<string> { "anu_corte_soberano", "anu_lamina_astral", "skill_basic_strike", "skill_first_aid" }
             };
             hero.CurrentHp = hero.MaxHp;
             ExperienceSystem.GrantJobPoints(hero, JobType.Colonist, 120);
@@ -282,7 +317,7 @@ namespace PlanetDiscover.Backend
                 PendingProductQuality = ItemQuality.Silver
             });
 
-            Trade.GenerateContractFor(Galaxy.GetPlanet("planet_oceania"), Rng);
+            Trade.RefreshContractBoard(Galaxy, Rng, maxActiveContracts: 4);
 
             var grid = ActiveGrid;
             // Construções bem espaçadas pelos quadrantes da base (mapa amplo 33x33 seguro)
@@ -628,7 +663,39 @@ namespace PlanetDiscover.Backend
             }
             else if (CurrentMode == GameModeState.FreeRoamArenaCombat && ArenaCombat != null)
             {
+                if (IsArenaVictoryBeatActive)
+                {
+                    ArenaVictoryBeatRemaining -= deltaSeconds;
+                    if (ArenaVictoryBeatRemaining <= 0f)
+                    {
+                        ArenaVictoryBeatRemaining = 0f;
+                        if (CombatLogicSettings.Active.ShowVictoryLootModal && OnArenaVictoryReady != null)
+                        {
+                            // Mantém o estado aguardando o jogador clicar em "Coletar Despojos & Continuar" no modal!
+                            var rewards = PendingArenaVictoryRewards;
+                            bool superChest = PendingArenaVictorySuperChestDropped;
+                            if (rewards != null && !_arenaVictoryModalDispatched)
+                            {
+                                _arenaVictoryModalDispatched = true;
+                                OnArenaVictoryReady.Invoke(rewards, superChest);
+                            }
+                        }
+                        else
+                        {
+                            ConfirmArenaVictoryAndReturn();
+                        }
+                    }
+                    return;
+                }
+
                 ArenaCombat.Tick(deltaSeconds);
+                var liveLeader = ArenaCombat.Get(ArenaLeaderUnitId);
+                if (liveLeader != null)
+                {
+                    HeroWorldX = liveLeader.PositionX;
+                    HeroWorldZ = liveLeader.PositionZ;
+                    HeroYawDegrees = liveLeader.FacingYawDeg;
+                }
                 FlushArenaCombatLogs();
                 CheckFreeRoamArenaEndConditions();
             }
@@ -681,7 +748,7 @@ namespace PlanetDiscover.Backend
                     Inventory.AddItem(drop.BonusItemId, 1);
                 var def = ItemCatalog.Get(drop.BonusItemId);
                 string prefix = drop.Kind == BattlefieldDropKind.HumanCrystal ? "Equipamento recuperado de Cristal" : "Poção/Loot de Ossada";
-                Log($"{prefix} ({drop.RemainsLabel}): +{drop.BonusGold}G e 1x {def?.Name ?? drop.BonusItemId}!");
+                Log($"{prefix} ({drop.RemainsLabel}): +{drop.BonusGold:N0} Soberanos e 1x {def?.Name ?? drop.BonusItemId}!");
             }
             else if (drop.Outcome == BattlefieldDropOutcome.RestoreHpMp)
             {
@@ -728,6 +795,562 @@ namespace PlanetDiscover.Backend
             OnStateChanged?.Invoke();
         }
 
+        public void RegisterBestiaryKill(string speciesId)
+        {
+            if (string.IsNullOrWhiteSpace(speciesId)) return;
+            if (Bestiary == null) Bestiary = new BestiaryDiscoveryState();
+            bool firstTime = Bestiary.RecordKill(speciesId, 1);
+            if (firstTime)
+            {
+                var entry = MonsterBestiaryCodex.GetMonster(speciesId);
+                string monsterName = entry != null ? entry.Name : speciesId;
+                Log($"📖 NOVA CRIATURA NO BESTIÁRIO: {monsterName} descoberta e registrada!");
+                OnBestiaryMonsterDiscovered?.Invoke(speciesId, monsterName);
+            }
+        }
+
+        public void RestoreBestiaryState(BestiaryDiscoveryState loaded)
+        {
+            Bestiary = loaded ?? new BestiaryDiscoveryState();
+        }
+
+        public void RestoreTreasureChestState(TreasureChestProgressState loaded)
+        {
+            TreasureChests = loaded ?? new TreasureChestProgressState();
+        }
+
+        public void RestoreKoorDwarfMerchantState(KoorDwarfMerchantSystem loaded)
+        {
+            KoorDwarfMerchant = (loaded != null && loaded.Stock != null && loaded.Stock.Count > 0)
+                ? loaded
+                : new KoorDwarfMerchantSystem();
+        }
+
+        public void RestoreCenarioCBossDilemmaState(KharDunCenarioCBossDilemmaState loaded)
+        {
+            CenarioCBossDilemma = loaded ?? new KharDunCenarioCBossDilemmaState();
+        }
+
+        public void RestoreChapter01TrilogyState(Chapter01TrilogyProgressState loaded)
+        {
+            Chapter01Trilogy = loaded ?? new Chapter01TrilogyProgressState();
+        }
+
+        public void RestoreJourneyState(PlayerJourneyProgressState loaded)
+        {
+            Journey = loaded ?? new PlayerJourneyProgressState();
+        }
+
+        public bool HasAnySavedGame(string customDirectory = null)
+        {
+            var repo = EnsureSaveRepository(customDirectory);
+            var slots = repo.GetAllSlotSummaries();
+            if (slots != null)
+            {
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    if (slots[i] != null && slots[i].Exists)
+                        return true;
+                }
+            }
+            return repo.Exists("save_slot_1");
+        }
+
+        /// <summary>
+        /// Etapa 2 da Jornada Limpa (Criação do Herói): define Príncipe/Princesa + Nome do Portador,
+        /// mantém a Base Planetária bloqueada até a conquista do 1º planeta e avança para o Prólogo.
+        /// </summary>
+        public ActionResult ConfigureNewGameHero(string heroName, bool isFemale)
+        {
+            string fallback = isFemale ? "Aelira" : "Kael";
+            string cleanName = string.IsNullOrWhiteSpace(heroName) ? fallback : heroName.Trim();
+            if (cleanName.Length > 24) cleanName = cleanName.Substring(0, 24);
+
+            if (Journey == null) Journey = new PlayerJourneyProgressState();
+            Journey.HeroCreated = true;
+            Journey.HeroName = cleanName;
+            Journey.HeroIsFemale = isFemale;
+            Journey.PrologueCompleted = false;
+            Journey.Chapter01Completed = false;
+            Journey.MotherShipUnlocked = false;
+            Journey.FirstPlanetConquered = false;
+            Journey.ConqueredPlanetIds = new List<string>();
+            Journey.CurrentStage = PlayerJourneyStage.Prologue;
+            IsInsideMotherShip = false;
+
+            if (PlayerSquad != null && PlayerSquad.Count > 0)
+                PlayerSquad[0].Name = cleanName;
+            if (MainStory != null)
+            {
+                MainStory.ProtagonistCustomName = cleanName;
+                MainStory.ActiveBearerName = $"{cleanName} (Portador de ANU)";
+            }
+
+            CurrentSaveLocationLabel = "Prólogo — Cidadela de ANU";
+            Log($"✦ Novo Portador criado: {cleanName} ({(isFemale ? "Princesa de ANU" : "Príncipe de ANU")}). Prólogo iniciado!");
+            OnStateChanged?.Invoke();
+            return ActionResult.Success($"Herói {cleanName} criado! Avançando para o Prólogo.");
+        }
+
+        /// <summary>
+        /// Etapa 3 → 4 da Jornada Limpa: conclui o Prólogo e lança o jogador diretamente na Fase 1 (Khar-Dûn),
+        /// sem abrir a Base Planetária antes da conquista do 1º planeta.
+        /// </summary>
+        public ActionResult CompletePrologueAndLaunchChapter01()
+        {
+            if (Journey == null) Journey = new PlayerJourneyProgressState();
+            Journey.PrologueCompleted = true;
+            Journey.CurrentStage = PlayerJourneyStage.Chapter01_KharDun;
+            IsInsideMotherShip = false;
+            CurrentSaveLocationLabel = "Khar-Dûn (Cratera da Nave)";
+
+            var ch01 = StartChapter01KharDunCampaign();
+            OnStateChanged?.Invoke();
+            return ch01.Ok
+                ? ActionResult.Success("Prólogo concluído! Cápsula de emergência pousou em Khar-Dûn (Fase 1).")
+                : ch01;
+        }
+
+        /// <summary>
+        /// Etapa 4 → 5 da Jornada Limpa: conclui a Fase 1 (Khar-Dûn) e embarca o grupo na Nave-Mãe (Hub de 3 Níveis).
+        /// A Base Planetária continua reservada até o jogador conquistar o 1º planeta!
+        /// </summary>
+        public ActionResult CompleteChapter01AndBoardMotherShip(MotherShipDeckLevel initialDeck = MotherShipDeckLevel.Level1_Cockpit)
+        {
+            if (Journey == null) Journey = new PlayerJourneyProgressState();
+            Journey.Chapter01Completed = true;
+            Journey.MotherShipUnlocked = true;
+            Journey.CurrentStage = PlayerJourneyStage.MotherShipHub;
+            if (Chapter01 != null) Chapter01.IsActive = false;
+
+            ReconcileDwarfRescueStateForMotherShip();
+            var boardRes = EnterMotherShipDeck(initialDeck);
+            Log("🚀 Fase 1 (Khar-Dûn) concluída! Embarque na Nave-Mãe liberado (a Base Planetária abrirá ao conquistar seu 1º planeta).");
+            OnStateChanged?.Invoke();
+            return boardRes;
+        }
+
+        /// <summary>
+        /// Garante que o Anão Comerciante &amp; Ferreiro esteja ativo na Sala de Máquinas da Nave-Mãe
+        /// sempre que o jogador embarcar na Nave sem ter abandonado a Cidade do Korr no Cenário C.
+        /// Se `KorrCityAbandoned == true`, o Anão permanece permanentemente ausente.
+        /// </summary>
+        public void ReconcileDwarfRescueStateForMotherShip()
+        {
+            bool abandoned = CenarioCBossDilemma != null && CenarioCBossDilemma.KorrCityAbandoned;
+            if (abandoned) return;
+            if (KoorDwarfMerchant == null) KoorDwarfMerchant = new KoorDwarfMerchantSystem();
+            if (!KoorDwarfMerchant.IsRescuedToShipEngineRoom)
+                KoorDwarfMerchant.RelocateToShipEngineRoomAfterRescue();
+        }
+
+        /// <summary>
+        /// Registra a conquista de um planeta na galáxia e desbloqueia a Tela da Base Planetária (Colônia & Produção)
+        /// assim que o 1º planeta for conquistado!
+        /// </summary>
+        public ActionResult MarkPlanetConquered(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId))
+                return ActionResult.Fail("ID do planeta inválido.");
+
+            if (Journey == null) Journey = new PlayerJourneyProgressState();
+            bool wasUnlocked = Journey.IsPlanetaryBaseUnlocked;
+            Journey.RegisterConqueredPlanet(planetId);
+            if (Journey.CurrentStage < PlayerJourneyStage.ConqueredPlanetBase)
+                Journey.CurrentStage = PlayerJourneyStage.ConqueredPlanetBase;
+
+            var planet = Galaxy?.GetPlanet(planetId);
+            string pName = planet != null ? planet.Name : planetId;
+            if (!wasUnlocked)
+            {
+                Log($"🏆 1º PLANETA CONQUISTADO ({pName})! A Tela da Base Planetária (Colônia & Produção) foi DESBLOQUEADA!");
+            }
+            else
+            {
+                Log($"🏆 Planeta conquistado: {pName} ({Journey.ConqueredPlanetIds.Count} planetas sob seu domínio).");
+            }
+            OnStateChanged?.Invoke();
+            return ActionResult.Success($"Planeta {pName} conquistado! Base Planetária desbloqueada.");
+        }
+
+        private LocalJsonSaveRepository EnsureSaveRepository(string customDirectory = null)
+        {
+            if (!string.IsNullOrEmpty(customDirectory))
+                return new LocalJsonSaveRepository(customDirectory);
+            if (_saveRepository == null)
+                _saveRepository = new LocalJsonSaveRepository();
+            return _saveRepository;
+        }
+
+        /// <summary>
+        /// Salva o progresso em um dos 4 slots independentes (1..4) sem sobrescrever os demais.
+        /// </summary>
+        public ActionResult SaveToManualSlot(int slotIndex, string locationLabel = null, string customDirectory = null)
+        {
+            if (slotIndex < 1 || slotIndex > LocalJsonSaveRepository.TotalManualSaveSlots)
+                return ActionResult.Fail($"Slot inválido ({slotIndex}). Escolha entre 1 e {LocalJsonSaveRepository.TotalManualSaveSlots}.");
+
+            var repo = EnsureSaveRepository(customDirectory);
+            repo.SaveToSlot(this, slotIndex, locationLabel);
+            return ActionResult.Success($"Jogo salvo no Slot {slotIndex} ({CurrentSaveLocationLabel}).");
+        }
+
+        public ActionResult LoadFromManualSlot(int slotIndex, string customDirectory = null)
+        {
+            if (slotIndex < 1 || slotIndex > LocalJsonSaveRepository.TotalManualSaveSlots)
+                return ActionResult.Fail($"Slot inválido ({slotIndex}). Escolha entre 1 e {LocalJsonSaveRepository.TotalManualSaveSlots}.");
+
+            var repo = EnsureSaveRepository(customDirectory);
+            if (!repo.LoadFromSlot(this, slotIndex))
+                return ActionResult.Fail($"Slot {slotIndex} está vazio.");
+            return ActionResult.Success($"Slot {slotIndex} carregado ({CurrentSaveLocationLabel}).");
+        }
+
+        public SaveSlotSummary[] ListManualSaveSlots(string customDirectory = null)
+        {
+            return EnsureSaveRepository(customDirectory).GetAllSlotSummaries();
+        }
+
+        /// <summary>
+        /// Disparado ao entrar na arena do BOSS Colosso Subterrâneo (Cenário C):
+        /// grava automaticamente um Checkpoint Pré-Boss em slot dedicado (sem tocar nos 4 slots manuais!).
+        /// </summary>
+        public ActionResult EnterCenarioCBossArenaWithAutoCheckpoint(string customDirectory = null)
+        {
+            if (CenarioCBossDilemma == null) CenarioCBossDilemma = new KharDunCenarioCBossDilemmaState();
+            CenarioCBossDilemma.OnEnterBossArena();
+            var repo = EnsureSaveRepository(customDirectory);
+            repo.SaveBossEntryAutoCheckpoint(this, "Khar-Dûn · Entrada do BOSS (Colosso Subterrâneo)");
+            return ActionResult.Success("Checkpoint automático salvo na entrada do Colosso Subterrâneo!");
+        }
+
+        /// <summary>
+        /// Disparado ao vencer o Colosso Subterrâneo: inicia o vídeo de tremor/desabamento!
+        /// </summary>
+        public void CompleteCenarioCBossAndPlayTremorVideo()
+        {
+            if (CenarioCBossDilemma == null) CenarioCBossDilemma = new KharDunCenarioCBossDilemmaState();
+            string cue = CenarioCBossDilemma.OnBossDefeated();
+            OnChapter01VideoCue?.Invoke(cue);
+        }
+
+        /// <summary>
+        /// Disparado assim que o vídeo do tremor termina: entra em Câmera Lenta com exatamente 7s para decidir!
+        /// </summary>
+        public void BeginCenarioCSlowMoDecision()
+        {
+            if (CenarioCBossDilemma == null) CenarioCBossDilemma = new KharDunCenarioCBossDilemmaState();
+            CenarioCBossDilemma.OnTremorVideoFinished();
+            OnCenarioCSlowMoDilemmaStarted?.Invoke(CenarioCBossDilemma);
+        }
+
+        /// <summary>
+        /// Avança o cronômetro de 7 segundos em tempo real. Se zerar, o jogador MORRE e volta ao Auto-Checkpoint da entrada do Boss!
+        /// </summary>
+        public bool TickCenarioCSlowMoDecision(float unscaledDeltaSeconds, string customDirectory = null)
+        {
+            if (CenarioCBossDilemma == null) return false;
+            if (!CenarioCBossDilemma.TickSlowMoDecision(unscaledDeltaSeconds)) return false;
+
+            var repo = EnsureSaveRepository(customDirectory);
+            if (repo.HasBossEntryAutoCheckpoint())
+            {
+                repo.LoadBossEntryAutoCheckpoint(this);
+            }
+            CenarioCBossDilemma.ResetToBossEntryCheckpoint();
+            string deathMsg = "Você hesitou por mais de 7 segundos e morreu no desabamento! Retornando ao Checkpoint da entrada do Boss — derrote o Colosso Subterrâneo novamente.";
+            OnCenarioCDilemmaTimedOutDeath?.Invoke(deathMsg);
+            return true;
+        }
+
+        public ActionResult ChooseCenarioCDilemmaOption(CenarioCDilemmaChoice choice)
+        {
+            if (CenarioCBossDilemma == null) return ActionResult.Fail("Dilema não iniciado.");
+            if (!CenarioCBossDilemma.TryChooseOption(choice, out string banner))
+                return ActionResult.Fail(banner);
+
+            OnCenarioCDilemmaResolved?.Invoke(choice, banner);
+            Chapter01Trilogy?.UpdateObjectiveAfterCenarioCDilemma(CenarioCBossDilemma);
+            return ActionResult.Success(banner);
+        }
+
+        /// <summary>
+        /// Conclui a volta pela entrada do Cenário C após salvar a Cidade do Koor e embarca O Anão
+        /// na Sala de Máquinas da Nave (removendo +50% de juros e o limite de poções por gratidão!).
+        /// </summary>
+        public ActionResult CompleteCenarioCBacktrackEscapeToShip()
+        {
+            if (CenarioCBossDilemma == null || CenarioCBossDilemma.Phase != CenarioCBossSequencePhase.DecisionResolved)
+                return ActionResult.Fail("O dilema pós-boss do Cenário C ainda não foi resolvido.");
+
+            CenarioCBossDilemma.OnCompletedBacktrackToEntry();
+            if (Journey == null) Journey = new PlayerJourneyProgressState();
+            Journey.Chapter01Completed = true;
+            Journey.MotherShipUnlocked = true;
+            Journey.CurrentStage = PlayerJourneyStage.MotherShipHub;
+            if (Chapter01 != null) Chapter01.IsActive = false;
+
+            if (CenarioCBossDilemma.ChosenOption == CenarioCDilemmaChoice.SaveCidadeDoKoor && CenarioCBossDilemma.KorrLoyaltyEarned)
+            {
+                if (KoorDwarfMerchant == null) KoorDwarfMerchant = new KoorDwarfMerchantSystem();
+                KoorDwarfMerchant.RelocateToShipEngineRoomAfterRescue();
+                EnterMotherShipDeck(MotherShipDeckLevel.Level2_EngineRoom);
+                return ActionResult.Success("Cidade do Koor evacuada com sucesso! O Anão instalou sua oficina na Sala de Máquinas da Nave (sem juros e poções ilimitadas!).");
+            }
+
+            EnterMotherShipDeck(MotherShipDeckLevel.Level1_Cockpit);
+            return ActionResult.Success("Retorno à nave concluído.");
+        }
+
+        /// <summary>
+        /// Conversa com O Anão na Sala de Máquinas da Nave.
+        /// Na 1ª conversa após o resgate, dispara o diálogo especial de gratidão (0% juros + poções ilimitadas).
+        /// </summary>
+        public ActionResult TalkToDwarfInShipEngineRoom(out List<DialogueTurn> dialogueLines)
+        {
+            dialogueLines = null;
+            if (KoorDwarfMerchant == null || !KoorDwarfMerchant.IsRescuedToShipEngineRoom)
+                return ActionResult.Fail("O Anão não está na Sala de Máquinas da Nave.");
+
+            SyncDwarfShipEquipmentStock();
+
+            string heroName = (PlayerSquad != null && PlayerSquad.Count > 0 && !string.IsNullOrWhiteSpace(PlayerSquad[0].Name))
+                ? PlayerSquad[0].Name
+                : "Portador";
+
+            if (KoorDwarfMerchant.TryTriggerFirstShipEngineRoomDialogue(heroName, out dialogueLines))
+            {
+                OnDwarfShipGratitudeDialogueTriggered?.Invoke(dialogueLines);
+                return ActionResult.Success("Primeira conversa com O Anão na Sala de Máquinas concluída (preço sem juros e estoque ilimitado ativos!).");
+            }
+
+            dialogueLines = new List<DialogueTurn>
+            {
+                new DialogueTurn("O Anão", "sorrindo perto dos reatores",
+                    $"E aí, {heroName}! Os destiladores da Sala de Máquinas estão a todo vapor — pode levar quantas Poções de Vida e de Mana precisar, sem um único Soberano de juros!")
+            };
+            return ActionResult.Success("O Anão pronto para negociar na Sala de Máquinas.");
+        }
+
+        /// <summary>
+        /// Sincroniza o estoque de Equipamentos 6 Tiers (T1..T5) da Loja/Oficina do Anão na Sala de Máquinas da Nave.
+        /// </summary>
+        public int SyncDwarfShipEquipmentStock()
+        {
+            if (KoorDwarfMerchant == null || !KoorDwarfMerchant.IsRescuedToShipEngineRoom)
+                return 0;
+            int heroLevel = PlayerSquad != null && PlayerSquad.Count > 0 ? PlayerSquad[0].Level : 1;
+            int chapter = MainStory != null ? MainStory.CurrentChapterIndex + 1 : 1;
+            return KoorDwarfMerchant.SyncShipBlacksmithEquipmentStock(heroLevel, chapter);
+        }
+
+        /// <summary>
+        /// Retorna a lista de Equipamentos 6 Tiers (T1..T5) à venda na Loja Planetária do planeta atual.
+        /// </summary>
+        public List<string> GetActivePlanetEquipmentShopIds()
+        {
+            string pid = ActivePlanet != null ? ActivePlanet.PlanetId : "planet_terra_verde";
+            return SixTierLootAndShopCatalog.GetPlanetShopEquipmentIds(pid);
+        }
+
+        /// <summary>
+        /// Compra item do 1º NPC Comerciante ("O Anão" na Cidade do Koor: 5× Vida e 5× Mana com +50% de acréscimo).
+        /// </summary>
+        public ActionResult TryBuyFromKoorDwarf(string itemId, int quantity = 1)
+        {
+            if (KoorDwarfMerchant == null) KoorDwarfMerchant = new KoorDwarfMerchantSystem();
+            if (KoorDwarfMerchant.TryBuyItem(Inventory, itemId, quantity, out _, out string msg))
+                return ActionResult.Success(msg);
+            return ActionResult.Fail(msg);
+        }
+
+        /// <summary>
+        /// Vende qualquer item da Bag para o 1º NPC Comerciante ("O Anão" — sempre paga 25% do preço normal de compra).
+        /// </summary>
+        public ActionResult TrySellToKoorDwarf(string itemId, int quantity = 1)
+        {
+            if (KoorDwarfMerchant == null) KoorDwarfMerchant = new KoorDwarfMerchantSystem();
+            if (KoorDwarfMerchant.TrySellItem(Inventory, itemId, quantity, out _, out string msg))
+                return ActionResult.Success(msg);
+            return ActionResult.Fail(msg);
+        }
+
+        /// <summary>
+        /// Recompra item vendido na 3ª aba BUY BACK (+5% sobre o valor recebido na venda).
+        /// Só permanece ativo enquanto o jogador estiver na Nave — saiu para qualquer planeta, zera!
+        /// </summary>
+        public ActionResult TryBuybackFromKoorDwarf(int buybackIndex, int quantity = 1)
+        {
+            if (KoorDwarfMerchant == null) KoorDwarfMerchant = new KoorDwarfMerchantSystem();
+            if (KoorDwarfMerchant.TryBuybackItem(Inventory, buybackIndex, quantity, out _, out string msg))
+            {
+                OnStateChanged?.Invoke();
+                return ActionResult.Success(msg);
+            }
+            return ActionResult.Fail(msg);
+        }
+
+        /// <summary>Entra na Nave-Mãe (Base Principal pós-Cap. I · 3 Níveis · sem produção de recursos).</summary>
+        public ActionResult EnterMotherShipDeck(MotherShipDeckLevel deck = MotherShipDeckLevel.Level2_EngineRoom)
+        {
+            IsInsideMotherShip = true;
+            ActiveMotherShipDeck = deck;
+            CurrentSaveLocationLabel = deck == MotherShipDeckLevel.Level1_Cockpit ? "Nave-Mãe (Cockpit)"
+                : (deck == MotherShipDeckLevel.Level3_CrewQuarters ? "Nave-Mãe (Cozinha & Quartos)" : "Nave-Mãe (Sala de Máquinas)");
+            ReconcileDwarfRescueStateForMotherShip();
+            if (KoorDwarfMerchant != null && KoorDwarfMerchant.IsRescuedToShipEngineRoom)
+                SyncDwarfShipEquipmentStock();
+            OnStateChanged?.Invoke();
+            return ActionResult.Success($"Embarcado na {CurrentSaveLocationLabel}.");
+        }
+
+        /// <summary>
+        /// Alimenta XP na arma principal no Ferreiro (O Anão na Sala de Máquinas) sacrificando arma da mesma Tier.
+        /// </summary>
+        public BlacksmithUpgradeResult TryFeedWeaponSacrificeXp(string targetWeaponId, string sacrificeWeaponId, int quantity = 1)
+        {
+            if (KoorDwarfMerchant == null || !KoorDwarfMerchant.IsRescuedToShipEngineRoom)
+                return new BlacksmithUpgradeResult { Ok = false, Outcome = BlacksmithUpgradeOutcomeKind.Invalid, Message = "O Anão Ferreiro não está na Nave (só desbloqueia se salvar a Cidade do Korr!)." };
+
+            var res = BlacksmithEnchantAndDismantleSystem.FeedSacrificeWeaponXp(WeaponEnchants, Inventory, targetWeaponId, sacrificeWeaponId, quantity);
+            if (res.Ok)
+            {
+                Log(res.Message);
+                OnStateChanged?.Invoke();
+            }
+            return res;
+        }
+
+        /// <summary>
+        /// Tenta forjar o próximo nível (+1..+11) da arma no Ferreiro, consumindo Soberanos + Metais + Minerais.
+        /// </summary>
+        public BlacksmithUpgradeResult TryEnhanceWeaponAtBlacksmith(string targetWeaponId, double? forcedSuccessRoll = null, double? forcedRegressionRoll = null)
+        {
+            if (KoorDwarfMerchant == null || !KoorDwarfMerchant.IsRescuedToShipEngineRoom)
+                return new BlacksmithUpgradeResult { Ok = false, Outcome = BlacksmithUpgradeOutcomeKind.Invalid, Message = "O Anão Ferreiro não está na Nave (só desbloqueia se salvar a Cidade do Korr!)." };
+
+            var res = BlacksmithEnchantAndDismantleSystem.AttemptEnhanceLevelUp(
+                WeaponEnchants, Inventory, ref ResourceMine.Metals, ref ResourceMine.Minerals,
+                targetWeaponId, Rng, forcedSuccessRoll, forcedRegressionRoll);
+            Log(res.Message);
+            OnStateChanged?.Invoke();
+            return res;
+        }
+
+        /// <summary>
+        /// Desmonta um equipamento sobrando no Ferreiro pagando taxa crescente em Soberanos em troca de Metais + Minerais.
+        /// </summary>
+        public ActionResult TryDismantleEquipmentAtBlacksmith(string itemId)
+        {
+            if (KoorDwarfMerchant == null || !KoorDwarfMerchant.IsRescuedToShipEngineRoom)
+                return ActionResult.Fail("O Anão Ferreiro não está na Nave (só desbloqueia se salvar a Cidade do Korr!).");
+
+            if (BlacksmithEnchantAndDismantleSystem.TryDismantleEquipment(
+                Inventory, ref ResourceMine.Metals, ref ResourceMine.Minerals, itemId, out _, out string msg))
+            {
+                Log(msg);
+                OnStateChanged?.Invoke();
+                return ActionResult.Success(msg);
+            }
+            return ActionResult.Fail(msg);
+        }
+
+        /// <summary>
+        /// Dispara o vídeo final/tremor da 1ª Fase (Cenário C — após derrotar o Colosso Subterrâneo).
+        /// </summary>
+        public void TriggerChapter01BossEndingCutscene()
+        {
+            CompleteCenarioCBossAndPlayTremorVideo();
+        }
+
+        /// <summary>
+        /// Rola o drop de um Super Baú do Tesouro (3x probabilidade) ao derrotar inimigo:
+        /// - Chefe (UniqueBoss): 100% de chance garantida!
+        /// - General: 1% de chance!
+        /// - Soldado: 0%.
+        /// Persiste em TreasureChests.PendingDynamicChests para aparecer em 3D no mapa até o jogador clicar e abrir.
+        /// </summary>
+        public bool TryRollAndSpawnSuperChestFromKill(
+            MonsterCombatRank rank,
+            string defeatedEnemyName,
+            float worldX,
+            float worldZ,
+            out TreasureChestWorldNode spawnedChest,
+            string planetIdOverride = null,
+            double? deterministicRoll01 = null)
+        {
+            spawnedChest = null;
+            if (TreasureChests == null) TreasureChests = new TreasureChestProgressState();
+            string planetId = !string.IsNullOrWhiteSpace(planetIdOverride)
+                ? planetIdOverride
+                : (IsInChapter01KharDun
+                    ? "planet_khardun"
+                    : (ActivePlanet != null ? ActivePlanet.PlanetId : "planet_terra_verde"));
+
+            if (!TreasureChestCatalog.TryRollSuperChestDrop(
+                    rank, planetId, defeatedEnemyName, worldX, worldZ, Rng, out spawnedChest, deterministicRoll01))
+                return false;
+
+            TreasureChests.AddPendingDynamicChest(spawnedChest);
+            string rankTag = rank == MonsterCombatRank.UniqueBoss ? "CHEFE (100%)" : "GENERAL (1%)";
+            Log($"👑 SUPER BAÚ DO TESOURO DROPADO [{rankTag}] por {spawnedChest.SourceEnemyName}! Clique no Super Baú brilhante para abrir (3× chance de raridade)!");
+            OnSuperChestDropped?.Invoke(spawnedChest);
+            OnStateChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>
+        /// Abre um Baú do Tesouro (Comum 1x ou Super Baú 3x!) no mapa atual:
+        /// - Comum (1x): 0.1% Lendário | 1% Épico | 5% Raro | 25% Normal | 68.9% Comum
+        /// - Super (3x): 0.3% Lendário | 3% Épico | 15% Raro | 75% Normal | 6.7% Comum + 2.5x Soberanos/Pó + item extra!
+        /// Credita Soberanos, Pó de Cristal e Itens na Bag e registra como aberto no Save.
+        /// </summary>
+        public ActionResult TryOpenTreasureChest(string chestId, out TreasureChestOpenResult result)
+        {
+            result = null;
+            if (string.IsNullOrWhiteSpace(chestId))
+                return ActionResult.Fail("Baú inválido.");
+
+            if (TreasureChests == null) TreasureChests = new TreasureChestProgressState();
+            if (TreasureChests.IsOpened(chestId))
+                return ActionResult.Fail("Este Baú do Tesouro já foi aberto!");
+
+            string planetId = IsInChapter01KharDun
+                ? "planet_khardun"
+                : (ActivePlanet != null ? ActivePlanet.PlanetId : "planet_terra_verde");
+            int danger = ActivePlanet != null ? Math.Max(1, ActivePlanet.DangerLevel) : 1;
+
+            var node = TreasureChestCatalog.FindChestNodeById(chestId, planetId, TreasureChests);
+            TreasureChestKind kind = node != null ? node.Kind : TreasureChestKind.Common;
+            string displayName = node?.DisplayName;
+            string effectivePlanetId = !string.IsNullOrWhiteSpace(node?.PlanetId) ? node.PlanetId : planetId;
+
+            result = TreasureChestCatalog.RollChestContents(chestId, effectivePlanetId, Rng, danger, kind, displayName);
+            CombatUnitState leader = PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
+            float goldMult = leader != null ? leader.PotionGoldMultiplier : 1.0f;
+            float dustMult = leader != null ? leader.PotionCrystalDustMultiplier : 1.0f;
+
+            result.GoldEarned = Math.Max(1, (int)Math.Round(result.GoldEarned * goldMult));
+            result.CrystalDustEarned = Math.Max(1, (int)Math.Round(result.CrystalDustEarned * dustMult));
+
+            Inventory.Gold += result.GoldEarned;
+            CrystalDust += result.CrystalDustEarned;
+
+            foreach (var d in result.DroppedItems)
+            {
+                Inventory.AddItem(d.ItemId, d.Quantity);
+                var def = ItemCatalog.Get(d.ItemId);
+                string tag = result.IsSuperChest ? "Super Baú" : "Baú";
+                Log($"{tag} — Loot obtido: {d.Quantity}x {def?.Name ?? d.ItemId}");
+            }
+
+            TreasureChests.MarkOpened(chestId, result.IsJackpot, kind);
+            Log(result.SummaryMessage);
+            OnTreasureChestOpened?.Invoke(result);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(result.SummaryMessage);
+        }
+
         private void CheckCombatEndConditions()
         {
             if (!Combat.IsActive || CurrentMode != GameModeState.TacticalCombat) return;
@@ -736,24 +1359,61 @@ namespace PlanetDiscover.Backend
             {
                 int totalGold = 0;
                 int defeatedEnemies = 0;
+                bool bossSuperChestSpawned = false;
+                float dropBaseX = HeroWorldX * 2.0f + 1.6f;
+                float dropBaseZ = HeroWorldZ * 2.0f + 1.2f;
+                CombatUnitState leader = PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
+                float luckMult = (leader != null && leader.PotionCrystalDustMultiplier > 1.05f) ? 1.25f : 1.0f;
                 foreach (var u in Combat.Units)
                 {
                     if (u.IsPlayerTeam) continue;
                     defeatedEnemies++;
                     totalGold += 35 + u.Level * 12;
-                    var drops = MonsterCatalog.RollLoot(u.MonsterSpeciesId, Rng);
+                    RegisterBestiaryKill(u.MonsterSpeciesId);
+                    var drops = MonsterCatalog.RollLoot(u.MonsterSpeciesId, Rng, luckMult);
                     foreach (var d in drops)
                     {
                         Inventory.AddItem(d.itemId, d.quantity);
                         var def = ItemCatalog.Get(d.itemId);
                         Log($"Loot obtido: {d.quantity}x {def?.Name ?? d.itemId}");
                     }
+
+                    var codexEntry = MonsterBestiaryCodex.GetMonster(u.MonsterSpeciesId);
+                    MonsterCombatRank enemyRank = codexEntry != null
+                        ? codexEntry.Rank
+                        : (_isStoryBossEncounter ? MonsterCombatRank.UniqueBoss : MonsterCombatRank.Soldier);
+                    if (enemyRank == MonsterCombatRank.UniqueBoss || enemyRank == MonsterCombatRank.General)
+                    {
+                        if (TryRollAndSpawnSuperChestFromKill(enemyRank, u.Name, dropBaseX, dropBaseZ, out _))
+                        {
+                            if (enemyRank == MonsterCombatRank.UniqueBoss) bossSuperChestSpawned = true;
+                            dropBaseX += 1.4f;
+                        }
+                    }
                 }
-                CombatUnitState leader = PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
+                if (_isStoryBossEncounter && !bossSuperChestSpawned)
+                {
+                    TryRollAndSpawnSuperChestFromKill(MonsterCombatRank.UniqueBoss, "Chefe da História", dropBaseX, dropBaseZ, out _);
+                }
                 float goldMult = leader != null ? leader.PotionGoldMultiplier : 1.0f;
                 float dustMult = leader != null ? leader.PotionCrystalDustMultiplier : 1.0f;
                 totalGold = Math.Max(1, (int)Math.Round(totalGold * goldMult));
                 int earnedCrystalDust = Math.Max(10, (int)Math.Round(18 * Math.Max(1, defeatedEnemies) * dustMult));
+
+                // Bônus oficial de Equipamento 6 Tiers na vitória tática (garantido em Chefes da História!)
+                var sixTierBonusDrops = SixTierLootAndShopCatalog.RollBattleSixTierEquipmentDrops(
+                    ActivePlanet?.PlanetId ?? "planet_terra_verde",
+                    ActivePlanet?.DangerLevel ?? 1,
+                    defeatedEnemies,
+                    _isStoryBossEncounter,
+                    Rng,
+                    luckMult);
+                foreach (var eqId in sixTierBonusDrops)
+                {
+                    Inventory.AddItem(eqId, 1);
+                    var eqDef = ItemCatalog.Get(eqId);
+                    Log($"✦ Equipamento 6 Tiers obtido: {eqDef?.Name ?? eqId}");
+                }
 
                 Inventory.Gold += totalGold;
                 CrystalDust += earnedCrystalDust;
@@ -782,11 +1442,11 @@ namespace PlanetDiscover.Backend
                         MainStory.ChapterHordeCleared = true;
                         var activeCh = MainStoryChroniclesCatalog.GetCurrentChapter(MainStory);
                         string anchorName = activeCh?.AnchorSpec?.AnchorNpcName ?? "os inocentes";
-                        Log($"PROVAÇÃO DA HORDA VENCIDA! {defeatedEnemies} monstros abatidos! Você sangrou no tabuleiro e salvou {anchorName}! +{totalGold}G · +{earnedCrystalDust} Pó de Cristal!");
+                        Log($"PROVAÇÃO DA HORDA VENCIDA! {defeatedEnemies} monstros abatidos! Você sangrou no tabuleiro e salvou {anchorName}! +{totalGold:N0} Soberanos · +{earnedCrystalDust} Pó de Cristal!");
                     }
                     else
                     {
-                        Log($"CHEFE DA HISTÓRIA DERROTADO! +{totalGold}G · +{earnedCrystalDust} Pó de Cristal! Reivindique o Capítulo no painel Missões!");
+                        Log($"CHEFE DA HISTÓRIA DERROTADO! +{totalGold:N0} Soberanos · +{earnedCrystalDust} Pó de Cristal! Reivindique o Capítulo no painel Missões!");
                     }
                     _isStoryBossEncounter = false;
                     _activeStoryEncounterStance = ChapterConsequenceStance.None;
@@ -795,11 +1455,11 @@ namespace PlanetDiscover.Backend
                 {
                     Events.MarkCurrentEventResolved();
                     Trade.ModifyReputation(ActivePlanet.ControllingFaction, 10);
-                    Log($"Invasão Pirata repelida! +{totalGold}G · +{earnedCrystalDust} Pó de Cristal e +10 reputação!");
+                    Log($"Invasão Pirata repelida! +{totalGold:N0} Soberanos · +{earnedCrystalDust} Pó de Cristal e +10 reputação!");
                 }
                 else
                 {
-                    Log($"Vitória tática! +{totalGold}G · +{earnedCrystalDust} Pó de Cristal obtidos.");
+                    Log($"Vitória tática! +{totalGold:N0} Soberanos · +{earnedCrystalDust} Pó de Cristal obtidos.");
                 }
 
                 Combat.EndEncounter();
@@ -867,8 +1527,8 @@ namespace PlanetDiscover.Backend
 
                 string sign = delta >= 0 ? "+" : "";
                 Log(localWon
-                    ? $"VITÓRIA NO PVP! {sign}{delta} ELO (Atual: {PvPProfile.EloRating} · {PvPProfile.RankTitle}) · +{goldReward}G · +{jpReward} JP!"
-                    : $"Derrota no PvP ({sign}{delta} ELO, Atual: {PvPProfile.EloRating}). +{goldReward}G e +{jpReward} JP de treino.");
+                    ? $"VITÓRIA NO PVP! {sign}{delta} ELO (Atual: {PvPProfile.EloRating} · {PvPProfile.RankTitle}) · +{goldReward:N0} Soberanos · +{jpReward} JP!"
+                    : $"Derrota no PvP ({sign}{delta} ELO, Atual: {PvPProfile.EloRating}). +{goldReward:N0} Soberanos e +{jpReward} JP de treino.");
 
                 if (ActivePvPMatch.Mode == PvPModeType.OnlineMatch)
                     OnOnlinePvPMatchEnded?.Invoke(localWon);
@@ -931,7 +1591,7 @@ namespace PlanetDiscover.Backend
             if (Story.CurrentQuestIndex >= StoryCampaignCatalog.Quests.Count)
                 Story.CampaignCompleted = true;
 
-            string msg = $"Missão '{quest.ChapterTitle}' concluída! +{totalGold}G, +{totalXp} XP/JP.{extraMsg}";
+            string msg = $"Missão '{quest.ChapterTitle}' concluída! +{totalGold:N0} Soberanos, +{totalXp} XP/JP.{extraMsg}";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -1231,6 +1891,7 @@ namespace PlanetDiscover.Backend
             Log(sleepLog);
 
             Trade.AdvanceDay();
+            Trade.RefreshContractBoard(Galaxy, Rng, maxActiveContracts: 5);
 
             var evOutcome = Events.EvaluateNewDay(
                 ActiveGrid,
@@ -1251,6 +1912,35 @@ namespace PlanetDiscover.Backend
                 Log(evOutcome.LogMessage);
 
             OnStateChanged?.Invoke();
+        }
+
+        public ActionResult TryCompleteInterplanetaryContract(string contractId)
+        {
+            bool ok = Trade.CompleteContract(contractId, ActivePlanet, Inventory, out int dustEarned, out string msg);
+            if (ok)
+            {
+                if (dustEarned > 0) CrystalDust += dustEarned;
+                NotifyTradeCompleted(1);
+                OnStateChanged?.Invoke();
+            }
+            Log(msg);
+            return new ActionResult { Ok = ok, Message = msg };
+        }
+
+        public ActionResult TrySignFactionTradePact(FactionId faction)
+        {
+            bool ok = Trade.SignTradePact(faction, Inventory, out string msg);
+            if (ok) OnStateChanged?.Invoke();
+            Log(msg);
+            return new ActionResult { Ok = ok, Message = msg };
+        }
+
+        public ActionResult TryOfferDiplomaticGift(FactionId faction, int sovereignsAmount = 100)
+        {
+            bool ok = Trade.OfferDiplomaticGift(faction, sovereignsAmount, Inventory, out string msg);
+            if (ok) OnStateChanged?.Invoke();
+            Log(msg);
+            return new ActionResult { Ok = ok, Message = msg };
         }
 
         public ActionResult StartTacticalSkirmish(bool isRaid = false)
@@ -1521,6 +2211,7 @@ namespace PlanetDiscover.Backend
                 if (target != null)
                 {
                     target.OrbitalDefenseCleared = true;
+                    MarkPlanetConquered(target.PlanetId);
                     int goldReward = 140 + ActiveOrbitalBattle.EnemiesDestroyed * 75;
                     int salvageMetals = 4 + ActiveOrbitalBattle.EnemiesDestroyed * 2;
                     int salvageMinerals = 2 + ActiveOrbitalBattle.EnemiesDestroyed;
@@ -1531,7 +2222,7 @@ namespace PlanetDiscover.Backend
                     SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.WinOrbitalBattles, 1);
                     ResourceMine.AddResource(PlanetResourceType.Metals, salvageMetals, Inventory);
                     ResourceMine.AddResource(PlanetResourceType.Minerals, salvageMinerals, Inventory);
-                    Log($"Destroços orbitais coletados: +{goldReward}G, +{orbitalDust} Pó de Cristal, +{salvageMetals} Metais, +{salvageMinerals} Minerais! Pouso em {target.Name} liberado.");
+                    Log($"Destroços orbitais coletados: +{goldReward:N0} Soberanos, +{orbitalDust} Pó de Cristal, +{salvageMetals} Metais, +{salvageMinerals} Minerais! Pouso em {target.Name} liberado.");
                 }
             }
         }
@@ -1548,6 +2239,8 @@ namespace PlanetDiscover.Backend
             if (target != null && target.IsColonized && !target.OrbitalDefenseCleared)
             {
                 // Planeta colonizado: antes de descer na terra, entra no Combate Orbital de Naves (Briefing do Marechal)!
+                IsInsideMotherShip = false;
+                KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
                 Galaxy.Ship.Fuel -= fuelCost;
                 ActiveOrbitalBattle = new OrbitalBattleSimulation(Rng);
                 _orbitalOutcomeApplied = false;
@@ -1561,8 +2254,31 @@ namespace PlanetDiscover.Backend
             return CompletePlanetaryLanding(planetId);
         }
 
+        /// <summary>
+        /// Sai da Nave-Mãe rumo a um planeta selecionado no Mapa Estelar (Cockpit):
+        /// zera a aba Buy Back do Anão (`ClearBuybackOnLeaveShip()`) e inicia viagem ou pouso direto.
+        /// </summary>
+        public ActionResult TravelFromMotherShipToPlanet(string planetId)
+        {
+            string targetId = string.IsNullOrWhiteSpace(planetId)
+                ? (ActivePlanet != null ? ActivePlanet.PlanetId : "planet_terra_verde")
+                : planetId.Trim();
+
+            if (Galaxy != null && Galaxy.Ship != null &&
+                string.Equals(Galaxy.Ship.CurrentPlanetId, targetId, StringComparison.OrdinalIgnoreCase))
+            {
+                return CompletePlanetaryLanding(targetId);
+            }
+
+            return TravelToPlanet(targetId);
+        }
+
         private ActionResult CompletePlanetaryLanding(string planetId)
         {
+            // Regra oficial: saiu da Nave para qualquer planeta -> ZERA completamente a 3ª aba BUY BACK do Anão!
+            IsInsideMotherShip = false;
+            KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+
             if (Galaxy.Ship.CurrentPlanetId != planetId)
             {
                 bool ok = Galaxy.TravelTo(planetId, Upgrades.WarpDockLevel, Upgrades.PlanetaryShieldLevel, out string msg);
@@ -2377,7 +3093,7 @@ namespace PlanetDiscover.Backend
             if (MainStory.CurrentChapterIndex >= MainStoryChroniclesCatalog.Chapters.Count)
                 MainStory.ChroniclesCompleted = true;
 
-            string msg = $"[{ch.ActLabel}] '{ch.Title}' concluído! +{gold}G · +{dust} Pó de Cristal · +{xp} XP · +{jp} JP.{unlockExtra}{consequenceNote}";
+            string msg = $"[{ch.ActLabel}] '{ch.Title}' concluído! +{gold:N0} Soberanos · +{dust} Pó de Cristal · +{xp} XP · +{jp} JP.{unlockExtra}{consequenceNote}";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -2620,14 +3336,16 @@ namespace PlanetDiscover.Backend
                 PositionX = 0f,
                 PositionZ = -4.5f,
                 FacingYawDeg = 0f,
-                AttackRange = 2.8f,
+                AttackRange = CombatLogicSettings.Active.MeleeAttackRangeLogical,
+                MoveSpeedMetersPerSec = CombatLogicSettings.Active.HeroCombatMoveSpeed,
                 JumpHeight = leaderSpec != null ? leaderSpec.JumpHeight : 1.6f,
-                MaxMovePoints = whiteboxSandbox ? 12.0f : 7.5f,
-                MovePoints = whiteboxSandbox ? 12.0f : 7.5f,
+                MaxMovePoints = CombatLogicSettings.Active.CombatMaxMovePoints,
+                MovePoints = CombatLogicSettings.Active.CombatMaxMovePoints,
+                MoveRegenPerSecond = CombatLogicSettings.Active.CombatMovePointsRegen,
                 Tp = whiteboxSandbox ? 1500 : 0,
                 IsMonkOrMartialArtist = leaderIsMonk,
                 PhysicalWeaponType = leaderIsMonk ? PhysicalDamageType.Blunt : PhysicalDamageType.Slashing,
-                ArcanaClassId = leaderIsMonk ? "cibermonge" : (heroSrc?.ArcanaClassId ?? ""),
+                ArcanaClassId = ClassSkillBarAndCooldownSystem.ResolveEffectiveClassId(heroSrc, leaderIsMonk ? "cibermonge" : heroSrc?.ArcanaClassId),
                 SubtleBlowPercent = 25f,
                 PreferredWeaponSkillId = "ws_savage_blade",
                 Haste = new HasteProfile { EquipmentHaste = 0.20f, StoreTpBonus = 20f }
@@ -2691,10 +3409,11 @@ namespace PlanetDiscover.Backend
                         IsMonkOrMartialArtist = spec.IsMonkOrMartialArtist,
                         ArcanaClassId = spec.ArcanaClassId,
                         VisualModelResourcePath = spec.ModelResourcePath,
-                        AttackRange = spec.AttackRange,
+                        AttackRange = spec.IsRanged ? spec.AttackRange : Math.Min(spec.AttackRange, CombatLogicSettings.Active.MeleeAttackRangeLogical + 0.25f),
                         JumpHeight = spec.JumpHeight,
-                        MaxMovePoints = 6.5f,
-                        MovePoints = 6.5f,
+                        MaxMovePoints = CombatLogicSettings.Active.CombatMaxMovePoints,
+                        MovePoints = CombatLogicSettings.Active.CombatMaxMovePoints,
+                        MoveRegenPerSecond = CombatLogicSettings.Active.CombatMovePointsRegen,
                         PhysicalWeaponType = spec.PhysicalWeaponType,
                         PreferredWeaponSkillId = spec.PreferredWeaponSkillId,
                         Haste = new HasteProfile { EquipmentHaste = 0.18f, StoreTpBonus = 15f }
@@ -2735,25 +3454,48 @@ namespace PlanetDiscover.Backend
                     ez = 5.5f + (i % 2) * 2.2f;
                 }
 
+                int mobLevel = Math.Clamp(leader.Level + (thisIsBoss ? 4 : 0), 1, 105);
                 var mob = MonsterBattleCatalog.CreateArenaCombatant(
                     eid,
                     profileId,
-                    leader.Level + (thisIsBoss ? 4 : 0),
+                    mobLevel,
                     ex,
                     ez,
                     180f);
+                if (!whiteboxSandbox)
+                {
+                    var bandProfile = ProgressionBalanceCurve.GetDifficultyProfile(mobLevel);
+                    mob.MaxHp = Math.Max(mob.MaxHp, (int)Math.Round(mob.MaxHp * bandProfile.EnemyHpMultiplier));
+                    mob.CurrentHp = mob.MaxHp;
+                    mob.Attack = Math.Max(mob.Attack, (int)Math.Round(mob.Attack * bandProfile.EnemyAtkMultiplier));
+                    mob.Defense = Math.Max(mob.Defense, (int)Math.Round(mob.Defense * bandProfile.EnemyDefMultiplier));
+                }
                 if (thisIsBoss && !string.IsNullOrEmpty(bossName))
                     mob.Name = bossName;
                 mob.ElevationY = arena.SampleArenaElevation(mob.PositionX, mob.PositionZ);
                 mob.InWater = arena.SampleArenaIsWater(mob.PositionX, mob.PositionZ);
+                mob.MaxMovePoints = CombatLogicSettings.Active.CombatMaxMovePoints;
+                mob.MovePoints = CombatLogicSettings.Active.CombatMaxMovePoints;
+                mob.MoveRegenPerSecond = CombatLogicSettings.Active.CombatMovePointsRegen;
                 arena.AddCombatant(mob);
             }
 
             ArenaCombat = arena;
             ArenaLeaderUnitId = leaderId;
             ArenaSelectedTargetId = firstEnemyId;
+            IsArenaVictoryBeatActive = false;
+            ArenaVictoryBeatRemaining = 0f;
+            PendingArenaVictoryRewards = null;
+            PendingArenaVictorySuperChestDropped = false;
+            _arenaVictoryModalDispatched = false;
             _arenaFlushedLogCount = 0;
             CurrentMode = GameModeState.FreeRoamArenaCombat;
+
+            arena.OnLeaderAutoRetargeted += nextId =>
+            {
+                ArenaSelectedTargetId = nextId;
+                OnStateChanged?.Invoke();
+            };
 
             if (!string.IsNullOrEmpty(firstEnemyId))
                 arena.Engage(leaderId, firstEnemyId);
@@ -2765,6 +3507,53 @@ namespace PlanetDiscover.Backend
             EmitLiveCrewBanter(isBossEncounter ? LiveBanterTrigger.BrutalHordeStart : LiveBanterTrigger.CombatStart);
             OnStateChanged?.Invoke();
             return ActionResult.Success(banner);
+        }
+
+        /// <summary>
+        /// Retorna os 8 slots oficiais da Barra de Habilidades do Personagem Principal (EXCLUSIVAMENTE da classe ativa!),
+        /// já preenchidos com o Cooldown ao vivo (Arena 360° ou Tático/Exploração).
+        /// </summary>
+        public List<ClassSkillBarSlotData> GetActiveHeroSkillBarSlots(CombatUnitState unitOverride = null)
+        {
+            var heroUnit = unitOverride ?? (PlayerSquad != null && PlayerSquad.Count > 0 ? PlayerSquad[0] : null);
+            bool inArena = CurrentMode == GameModeState.FreeRoamArenaCombat && ArenaCombat != null;
+            var arenaLeader = inArena ? (ArenaCombat.Get(ArenaLeaderUnitId) ?? ArenaCombat.Combatants.Find(c => c.IsPlayerTeam)) : null;
+
+            string classOverride = arenaLeader != null && !string.IsNullOrWhiteSpace(arenaLeader.ArcanaClassId)
+                ? arenaLeader.ArcanaClassId
+                : null;
+            Func<string, float> cdProvider = arenaLeader != null
+                ? (Func<string, float>)(sid => arenaLeader.GetSkillCooldown(sid))
+                : (heroUnit != null ? (Func<string, float>)(sid => heroUnit.GetSkillCooldown(sid)) : null);
+
+            return ClassSkillBarAndCooldownSystem.ResolveSkillBarSlots(
+                heroUnit,
+                overrideClassId: classOverride,
+                cooldownRemainingProvider: cdProvider,
+                levelOverride: heroUnit != null ? heroUnit.Level : 1);
+        }
+
+        /// <summary>
+        /// Dispara o slot `0..7` da barra de habilidades da classe ativa na Arena 360°, respeitando nível, MP/TP e Cooldown real!
+        /// </summary>
+        public ActionResult TryExecuteClassBarSlotInArena(int slotIndex, out ClassSkillBarSlotData executedSlot)
+        {
+            executedSlot = null;
+            if (CurrentMode != GameModeState.FreeRoamArenaCombat || ArenaCombat == null)
+                return ActionResult.Fail("Você precisa estar em combate na Arena para usar essa habilidade.");
+
+            var slots = GetActiveHeroSkillBarSlots();
+            if (slotIndex < 0 || slotIndex >= slots.Count)
+                return ActionResult.Fail("Slot de habilidade inválido.");
+
+            executedSlot = slots[slotIndex];
+            if (!executedSlot.HasSkill)
+                return ActionResult.Fail("Nenhuma habilidade atribuída neste slot para a classe atual.");
+
+            bool ok = ArenaCombat.ExecuteClassBarSkill(ArenaLeaderUnitId, ArenaSelectedTargetId, executedSlot, out string msg);
+            FlushArenaCombatLogs();
+            OnStateChanged?.Invoke();
+            return ok ? ActionResult.Success(msg) : ActionResult.Fail(msg);
         }
 
         private ArenaWeatherKind ResolveArenaWeatherFromPlanet()
@@ -2784,8 +3573,8 @@ namespace PlanetDiscover.Backend
 
         public bool MoveArenaLeader(float dirX, float dirZ, float dt)
         {
-            if (CurrentMode != GameModeState.FreeRoamArenaCombat || ArenaCombat == null) return false;
-            bool moved = ArenaCombat.TryMoveCombatant(ArenaLeaderUnitId, dirX, dirZ, dt, out _);
+            if (CurrentMode != GameModeState.FreeRoamArenaCombat || ArenaCombat == null || IsArenaVictoryBeatActive) return false;
+            bool moved = ArenaCombat.TryMoveCombatant(ArenaLeaderUnitId, dirX, dirZ, dt, out _, isManualPlayerInput: true);
             if (moved)
             {
                 var leader = ArenaCombat.Get(ArenaLeaderUnitId);
@@ -2978,13 +3767,57 @@ namespace PlanetDiscover.Backend
 
             if (ArenaCombat.IsVictory())
             {
-                int enemiesDefeated = ArenaCombat.Combatants.FindAll(c => !c.IsPlayerTeam).Count;
+                var defeatedList = ArenaCombat.Combatants.FindAll(c => !c.IsPlayerTeam);
+                int enemiesDefeated = defeatedList.Count;
+                bool hadBoss = defeatedList.Exists(c => c.HasTailSpikeFlail || c.MaxHp >= 5000);
                 CombatUnitState leader = PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
+                float luckMult = (leader != null && leader.PotionCrystalDustMultiplier > 1.05f) ? 1.25f : 1.0f;
                 int gold = (int)Math.Round((140 + enemiesDefeated * 90) * (leader?.PotionGoldMultiplier ?? 1f));
                 int dust = (int)Math.Round((45 + enemiesDefeated * 28) * (leader?.PotionCrystalDustMultiplier ?? 1f));
 
                 Inventory.Gold += gold;
                 CrystalDust += dust;
+
+                // Rola drops reais de Equipamentos 6 Tiers + Super Baú (Chefe 100% / General 1%) + registra monstros derrotados!
+                string activePid = ActivePlanet?.PlanetId ?? "planet_terra_verde";
+                int planetDanger = ActivePlanet?.DangerLevel ?? 1;
+                bool arenaBossChestSpawned = false;
+                float arenaDropX = HeroWorldX * 2.0f + 1.6f;
+                float arenaDropZ = HeroWorldZ * 2.0f + 1.2f;
+                foreach (var foe in defeatedList)
+                {
+                    if (!string.IsNullOrEmpty(foe.MonsterProfileId))
+                        RegisterBestiaryKill(foe.MonsterProfileId);
+
+                    var codexFoe = MonsterBestiaryCodex.GetMonster(foe.MonsterProfileId);
+                    bool foeIsBoss = (codexFoe != null && codexFoe.Rank == MonsterCombatRank.UniqueBoss)
+                                     || foe.HasTailSpikeFlail || foe.MaxHp >= 5000;
+                    MonsterCombatRank foeRank = foeIsBoss
+                        ? MonsterCombatRank.UniqueBoss
+                        : (codexFoe != null ? codexFoe.Rank : MonsterCombatRank.Soldier);
+
+                    if (foeRank == MonsterCombatRank.UniqueBoss || foeRank == MonsterCombatRank.General)
+                    {
+                        if (TryRollAndSpawnSuperChestFromKill(foeRank, foe.Name, arenaDropX, arenaDropZ, out _, activePid))
+                        {
+                            if (foeRank == MonsterCombatRank.UniqueBoss) arenaBossChestSpawned = true;
+                            arenaDropX += 1.4f;
+                        }
+                    }
+                }
+                if (hadBoss && !arenaBossChestSpawned)
+                {
+                    TryRollAndSpawnSuperChestFromKill(MonsterCombatRank.UniqueBoss, "Chefe da Arena", arenaDropX, arenaDropZ, out _, activePid);
+                }
+                var arenaGearDrops = SixTierLootAndShopCatalog.RollBattleSixTierEquipmentDrops(
+                    activePid, planetDanger, enemiesDefeated, hadBoss, Rng, luckMult);
+                foreach (var eqId in arenaGearDrops)
+                {
+                    Inventory.AddItem(eqId, 1);
+                    var eqDef = ItemCatalog.Get(eqId);
+                    Log($"✦ Drop 6 Tiers na Arena 360°: {eqDef?.Name ?? eqId}");
+                }
+
                 Story.TotalCombatsWon++;
                 MainStoryChroniclesCatalog.NotifyProgress(MainStory, ChronicleStageObjectiveType.WinTacticalBattles, 1);
                 SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.WinCombats, 1);
@@ -2993,17 +3826,383 @@ namespace PlanetDiscover.Backend
                 DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.DefeatMonsters, Math.Max(1, enemiesDefeated));
                 ConsumableAndFoodRules.AdvanceCombatBuffs(PlayerSquad);
 
-                Log($"★ VITÓRIA NA ARENA LIVRE 360°! +{gold}G · +{dust} Pó de Cristal obtidos!");
+                Log($"★ VITÓRIA NA ARENA LIVRE 360°! +{gold:N0} Soberanos · +{dust} Pó de Cristal obtidos!");
                 EmitLiveCrewBanter(LiveBanterTrigger.AfterBattleVictory);
-                ArenaCombat = null;
-                CurrentMode = GameModeState.FarmAndExplore;
-                OnStateChanged?.Invoke();
+
+                var summaryRewards = new BattleEndRewards
+                {
+                    CrystalDustEarned = dust,
+                    GoldEarned = gold,
+                    MetalsEarned = Math.Max(4, enemiesDefeated * 3),
+                    OrganicEarned = Math.Max(2, enemiesDefeated * 2),
+                    MineralsEarned = Math.Max(3, enemiesDefeated * 2)
+                };
+                if (arenaGearDrops != null)
+                    summaryRewards.CollectedLootItems.AddRange(arenaGearDrops);
+                if (arenaBossChestSpawned)
+                    summaryRewards.CollectedLootItems.Add("★ SUPER BAÚ DO TESOURO (3× CHANCE DE DROPS RAROS!)");
+
+                // Entra em Victory Beat suave (1.2s por padrão) para tocar a animação Death das criaturas
+                // e comemoração do herói antes de abrir o Modal de Vitória & Despojos!
+                if (CombatLogicSettings.Active.VictoryBeatSeconds > 0.05f || CombatLogicSettings.Active.ShowVictoryLootModal)
+                {
+                    IsArenaVictoryBeatActive = true;
+                    ArenaVictoryBeatRemaining = Math.Max(0.15f, CombatLogicSettings.Active.VictoryBeatSeconds);
+                    PendingArenaVictoryRewards = summaryRewards;
+                    PendingArenaVictorySuperChestDropped = arenaBossChestSpawned;
+                    _arenaVictoryModalDispatched = false;
+                    OnStateChanged?.Invoke();
+                }
+                else
+                {
+                    ConfirmArenaVictoryAndReturn();
+                }
             }
             else if (ArenaCombat.IsDefeat())
             {
                 ArenaCombat = null;
+                IsArenaVictoryBeatActive = false;
+                PendingArenaVictoryRewards = null;
+                _activeChapter01BattleTag = "";
                 HandlePlayerDefeatAndRespawnAtCheckpoint(out _);
             }
+        }
+
+        public void ConfirmArenaVictoryAndReturn()
+        {
+            if (CurrentMode != GameModeState.FreeRoamArenaCombat && !IsArenaVictoryBeatActive) return;
+            IsArenaVictoryBeatActive = false;
+            ArenaVictoryBeatRemaining = 0f;
+            PendingArenaVictoryRewards = null;
+            PendingArenaVictorySuperChestDropped = false;
+            _arenaVictoryModalDispatched = false;
+            ArenaCombat = null;
+            CurrentMode = GameModeState.FarmAndExplore;
+            ResolveChapter01BattleVictoryIfActive();
+            OnStateChanged?.Invoke();
+        }
+
+        // =========================================================================
+        // CAPÍTULO I — KHAR-DÛN (TERRA DE VALERIUS KORR · MAPA 1 + MAPA 2 CAVERNA)
+        // =========================================================================
+        public ActionResult StartChapter01KharDunCampaign()
+        {
+            string heroName = MainStory != null ? MainStory.GetBearerShortName() : "Kael";
+            Chapter01.StartChapter01(heroName);
+            _activeChapter01BattleTag = "";
+            ArenaCombat = null;
+            CurrentMode = GameModeState.FarmAndExplore;
+
+            // Posiciona o herói saindo da nave acidentada (Mapa 1)
+            SetHeroWorldMeters(Chapter01KharDunState.Map1HeroSpawnX, Chapter01KharDunState.Map1HeroSpawnZ);
+            HeroYawDegrees = 0f;
+
+            // Garante que o jogador inicia a 1ª batalha tutorial sozinho (antes de recrutar Valerius Korr)
+            if (Party != null)
+            {
+                while (Party.Count > 1)
+                    Party.TryRemoveLastAlly(out _);
+            }
+
+            if (Chapter01.CurrentDialogueLine != null && !string.IsNullOrEmpty(Chapter01.CurrentDialogueLine.VideoCueId))
+                OnChapter01VideoCue?.Invoke(Chapter01.CurrentDialogueLine.VideoCueId);
+
+            string msg = "🚀 CAPÍTULO I INICIADO — KHAR-DÛN (MAPA 1): Você saiu da nave acidentada!";
+            Log(msg);
+            if (Chapter01.CurrentDialogueLine != null)
+                Log($"[{Chapter01.CurrentDialogueLine.Speaker}]: \"{Chapter01.CurrentDialogueLine.Text}\"");
+
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        public void ExitChapter01KharDunCampaign()
+        {
+            if (Chapter01 == null || !Chapter01.IsActive) return;
+            Chapter01.IsActive = false;
+            Chapter01.CurrentMap = Chapter01MapId.None;
+            _activeChapter01BattleTag = "";
+            ArenaCombat = null;
+            CurrentMode = GameModeState.FarmAndExplore;
+            HeroWorldX = 0f;
+            HeroWorldZ = 0f;
+            HeroMapTile = new TileCoord(0, 0);
+            Log("Retornou do Capítulo I (Khar-Dûn) para a Colônia Principal.");
+            OnStateChanged?.Invoke();
+        }
+
+        public ActionResult AdvanceChapter01Dialogue()
+        {
+            if (!IsInChapter01KharDun || !Chapter01.HasActiveDialogue)
+                return ActionResult.Fail("Nenhum diálogo ativo do Capítulo I.");
+
+            Chapter01.AdvanceDialogue(out string completedSeq);
+            if (Chapter01.HasActiveDialogue)
+            {
+                var line = Chapter01.CurrentDialogueLine;
+                if (!string.IsNullOrEmpty(line.VideoCueId))
+                    OnChapter01VideoCue?.Invoke(line.VideoCueId);
+                Log($"[{line.Speaker}]: \"{line.Text}\"");
+            }
+            else if (completedSeq == "intro_crash_finished")
+            {
+                Log("🧭 Siga ao Norte pela trilha de destroços até os batedores saqueando escombros!");
+            }
+            else if (completedSeq == "valerius_alliance_finished")
+            {
+                RecruitValeriusKorrForChapter01();
+                Log("⚔️ Valerius Korr entrou no seu grupo! Entre no Portal da Caverna à frente para carregar o MAPA 2!");
+            }
+
+            OnStateChanged?.Invoke();
+            return ActionResult.Success("Diálogo avançado.");
+        }
+
+        public Chapter01TriggerKind CheckChapter01WorldTriggers()
+        {
+            if (!IsInChapter01KharDun || CurrentMode != GameModeState.FarmAndExplore)
+                return Chapter01TriggerKind.None;
+
+            float wx = HeroWorldX * 1.60f;
+            float wz = HeroWorldZ * 1.60f;
+            var trigger = Chapter01.EvaluateProximityTrigger(wx, wz);
+
+            switch (trigger)
+            {
+                case Chapter01TriggerKind.StartBattle1WeakScouts:
+                    StartChapter01Battle1WeakScouts();
+                    break;
+                case Chapter01TriggerKind.StartBattle2StrongScouts:
+                    StartChapter01Battle2StrongScouts();
+                    break;
+                case Chapter01TriggerKind.TriggerValeriusKorrEncounter:
+                    TriggerChapter01ValeriusEncounter();
+                    break;
+                case Chapter01TriggerKind.EnterCavernMap2:
+                    EnterChapter01CavernMap2();
+                    break;
+                case Chapter01TriggerKind.CollectFragment1Crystal:
+                    CollectChapter01Fragment1();
+                    break;
+            }
+            return trigger;
+        }
+
+        public ActionResult StartChapter01Battle1WeakScouts()
+        {
+            if (!IsInChapter01KharDun) return ActionResult.Fail("Capítulo I não está ativo.");
+            _chapter01ReturnWorldX = HeroWorldX * 1.60f;
+            _chapter01ReturnWorldZ = HeroWorldZ * 1.60f;
+            _activeChapter01BattleTag = "ch01_battle1_weak";
+            Chapter01.BeginBattle1WeakScouts();
+            return StartChapter01CustomArena(
+                enemyCount: Chapter01KharDunState.Battle1WeakScoutCount,
+                enemyNamePrefix: "Batedor Saqueador Fraco",
+                enemyHpScale: 0.42f,
+                enemyLevelDelta: -2,
+                banner: "⚔️ 1ª BATALHA (TUTORIAL): 3 Batedores Fracos saqueando os destroços! Vença para subir ao Nível 2!");
+        }
+
+        public ActionResult StartChapter01Battle2StrongScouts()
+        {
+            if (!IsInChapter01KharDun) return ActionResult.Fail("Capítulo I não está ativo.");
+            _chapter01ReturnWorldX = HeroWorldX * 1.60f;
+            _chapter01ReturnWorldZ = HeroWorldZ * 1.60f;
+            _activeChapter01BattleTag = "ch01_battle2_strong";
+            Chapter01.BeginBattle2StrongScouts();
+            return StartChapter01CustomArena(
+                enemyCount: Chapter01KharDunState.Battle2StrongScoutCount,
+                enemyNamePrefix: "Batedor Veterano da Horda",
+                enemyHpScale: 0.92f,
+                enemyLevelDelta: 1,
+                banner: "🔥 2ª BATALHA: 4 Batedores Fortes da Horda de Valerius! Vença para subir ao Nível 3!");
+        }
+
+        public ActionResult TriggerChapter01ValeriusEncounter()
+        {
+            if (!IsInChapter01KharDun) return ActionResult.Fail("Capítulo I não está ativo.");
+            string heroName = MainStory != null ? MainStory.GetBearerShortName() : "Kael";
+            Chapter01.TriggerValeriusKorrEncounter(heroName);
+            if (Chapter01.CurrentDialogueLine != null)
+            {
+                if (!string.IsNullOrEmpty(Chapter01.CurrentDialogueLine.VideoCueId))
+                    OnChapter01VideoCue?.Invoke(Chapter01.CurrentDialogueLine.VideoCueId);
+                Log($"[{Chapter01.CurrentDialogueLine.Speaker}]: \"{Chapter01.CurrentDialogueLine.Text}\"");
+            }
+            OnStateChanged?.Invoke();
+            return ActionResult.Success("Encontro com Valerius Korr iniciado na Entrada da Caverna!");
+        }
+
+        public ActionResult EnterChapter01CavernMap2()
+        {
+            if (!IsInChapter01KharDun) return ActionResult.Fail("Capítulo I não está ativo.");
+            if (!Chapter01.EnterCavernMap2())
+                return ActionResult.Fail("Conclua o encontro com Valerius Korr antes de entrar na Caverna.");
+
+            SetHeroWorldMeters(Chapter01KharDunState.Map2HeroSpawnX, Chapter01KharDunState.Map2HeroSpawnZ);
+            HeroYawDegrees = 0f;
+            string msg = "🕳️ MAPA 2 CARREGADO — CAVERNA SUBTERRÂNEA DE KHAR-DÛN! Desça a escadaria até a clareira dos 4 Pilares de Luz.";
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        public ActionResult RotateChapter01CavernPillar(int rightToLeftIndex)
+        {
+            if (!IsInChapter01KharDun || Chapter01.CurrentMap != Chapter01MapId.Map2_KharDunCavern)
+                return ActionResult.Fail("Você precisa estar na Caverna Subterrânea (Mapa 2).");
+
+            var newSym = Chapter01.RotatePillar(rightToLeftIndex);
+            string msg = $"🪨 Pilar {rightToLeftIndex + 1}/4 (Direita→Esquerda) girado para: {Chapter01KharDunState.GetSymbolLabel(newSym)}";
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        public ActionResult ActivateChapter01CavernPillarSeal()
+        {
+            if (!IsInChapter01KharDun || Chapter01.CurrentMap != Chapter01MapId.Map2_KharDunCavern)
+                return ActionResult.Fail("Você precisa estar na Caverna Subterrânea (Mapa 2).");
+
+            bool solved = Chapter01.TryActivatePillarSeal(out bool triggeredAmbush);
+            if (solved)
+            {
+                if (MainStory != null) MainStory.ChapterPuzzleSolved = true;
+                string okMsg = "✨ ORDEM CORRETA (Direita → Esquerda: C · ◇ · ↑ · ⟁)! A Ponte de Luz se materializou sobre o abismo!";
+                Log(okMsg);
+                OnStateChanged?.Invoke();
+                return ActionResult.Success(okMsg);
+            }
+
+            if (triggeredAmbush)
+            {
+                _chapter01ReturnWorldX = HeroWorldX * 1.60f;
+                _chapter01ReturnWorldZ = HeroWorldZ * 1.60f;
+                _activeChapter01BattleTag = "ch01_stone_ambush";
+                OnChapter01StoneAmbushDropped?.Invoke(Chapter01KharDunState.StoneAmbushMonsterCount);
+                return StartChapter01CustomArena(
+                    enemyCount: Chapter01KharDunState.StoneAmbushMonsterCount,
+                    enemyNamePrefix: "Monstro de Pedra do Teto",
+                    enemyHpScale: 0.78f,
+                    enemyLevelDelta: 0,
+                    banner: "💥 ORDEM ERRADA NOS PILARES! 3 Monstros de Pedra despencaram do teto da caverna!");
+            }
+
+            return ActionResult.Fail("Não foi possível ativar o selo dos pilares.");
+        }
+
+        public ActionResult CollectChapter01Fragment1()
+        {
+            if (!IsInChapter01KharDun || !Chapter01.CollectFragment1Crystal())
+                return ActionResult.Fail("Resolva o enigma dos 4 pilares e atravesse a ponte primeiro.");
+
+            if (MainStory != null)
+            {
+                MainStory.ChapterPuzzleSolved = true;
+                if (!MainStory.CollectedSwordFragmentNames.Contains("Fragmento 1/7 — Cristal da Matéria"))
+                {
+                    MainStory.CollectedSwordFragmentNames.Add("Fragmento 1/7 — Cristal da Matéria");
+                    MainStory.SwordFragmentsCollected = Math.Max(MainStory.SwordFragmentsCollected, 1);
+                }
+            }
+            Inventory.Gold += 320;
+            CrystalDust += 70;
+            string msg = "💎 FRAGMENTO 1/7 (CRISTAL DA MATÉRIA) COLETADO! +320 Soberanos · +70 Pó de Cristal · Capítulo I concluído!";
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        public void SetHeroWorldMeters(float worldMetersX, float worldMetersZ)
+        {
+            HeroWorldX = worldMetersX / 1.60f;
+            HeroWorldZ = worldMetersZ / 1.60f;
+            HeroMapTile = new TileCoord((int)Math.Round(HeroWorldX), (int)Math.Round(HeroWorldZ));
+        }
+
+        private void RecruitValeriusKorrForChapter01()
+        {
+            if (MainStory != null && !MainStory.RecruitedLegendaryIds.Contains("grao_arquiteto_lamina"))
+                MainStory.RecruitedLegendaryIds.Add("grao_arquiteto_lamina");
+
+            if (Party != null && !Party.Contains("party_valerius"))
+            {
+                Party.TryAddMember("party_valerius", out _);
+            }
+        }
+
+        private ActionResult StartChapter01CustomArena(
+            int enemyCount,
+            string enemyNamePrefix,
+            float enemyHpScale,
+            int enemyLevelDelta,
+            string banner)
+        {
+            var res = StartFreeRoamArenaInternal(enemyCount, isBossEncounter: false, bossName: null, whiteboxSandbox: false);
+            if (!res.Ok || ArenaCombat == null)
+                return res;
+
+            int enemyIdx = 0;
+            for (int i = 0; i < ArenaCombat.Combatants.Count; i++)
+            {
+                var c = ArenaCombat.Combatants[i];
+                if (c.IsPlayerTeam) continue;
+                enemyIdx++;
+                c.Name = $"{enemyNamePrefix} #{enemyIdx}";
+                c.Level = Math.Max(1, c.Level + enemyLevelDelta);
+                c.MaxHp = Math.Max(120, (int)Math.Round(c.MaxHp * enemyHpScale));
+                c.CurrentHp = c.MaxHp;
+                c.Str = Math.Max(12, (int)Math.Round(c.Str * Math.Max(0.55f, enemyHpScale)));
+            }
+            Log(banner);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(banner);
+        }
+
+        private void ResolveChapter01BattleVictoryIfActive()
+        {
+            if (!IsInChapter01KharDun || string.IsNullOrEmpty(_activeChapter01BattleTag))
+                return;
+
+            string tag = _activeChapter01BattleTag;
+            _activeChapter01BattleTag = "";
+            var hero = PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
+
+            if (tag == "ch01_battle1_weak")
+            {
+                Chapter01.CompleteBattle1WeakScouts();
+                EnsureHeroMinimumLevel(hero, targetLevel: 2, bonusJp: 60);
+                SetHeroWorldMeters(_chapter01ReturnWorldX, _chapter01ReturnWorldZ);
+                Log("⭐ 1ª BATALHA VENCIDA! Você subiu para o NÍVEL 2! Siga ao Norte na trilha — inimigos muito mais fortes à frente!");
+            }
+            else if (tag == "ch01_battle2_strong")
+            {
+                Chapter01.CompleteBattle2StrongScouts();
+                EnsureHeroMinimumLevel(hero, targetLevel: 3, bonusJp: 120);
+                SetHeroWorldMeters(_chapter01ReturnWorldX, _chapter01ReturnWorldZ);
+                Log("⭐ 2ª BATALHA VENCIDA (7 batedores derrotados)! Você subiu para o NÍVEL 3! Siga até a Entrada da Caverna!");
+            }
+            else if (tag == "ch01_stone_ambush")
+            {
+                Chapter01.CompleteStoneAmbushBattle();
+                if (hero != null)
+                    ExperienceSystem.AwardExperience(hero, 95, 50, PlayerSquad);
+                SetHeroWorldMeters(_chapter01ReturnWorldX, _chapter01ReturnWorldZ);
+                Log("🪨 Monstros de Pedra derrotados! Volte aos 4 Pilares de Luz e alinhe a ordem correta da DIREITA para a ESQUERDA!");
+            }
+        }
+
+        private void EnsureHeroMinimumLevel(CombatUnitState hero, int targetLevel, int bonusJp)
+        {
+            if (hero == null) return;
+            while (hero.Level < targetLevel)
+            {
+                int needed = Math.Max(1, ExperienceSystem.XpForNextLevel(hero.Level) - hero.Experience);
+                ExperienceSystem.AwardExperience(hero, needed, bonusJp, PlayerSquad);
+                bonusJp = 0;
+            }
+            hero.CurrentHp = hero.MaxHp;
+            hero.CurrentMp = hero.MaxMp;
         }
 
         // =========================================================================
@@ -3046,6 +4245,12 @@ namespace PlanetDiscover.Backend
             CrystalDust += dust;
             if (!string.IsNullOrEmpty(def.RewardItemId) && def.RewardItemQty > 0)
                 Inventory.AddItem(def.RewardItemId, def.RewardItemQty);
+            string bonusGearMsg = "";
+            if (!string.IsNullOrEmpty(def.BonusEquipmentRewardItemId) && ItemCatalog.Get(def.BonusEquipmentRewardItemId) != null)
+            {
+                Inventory.AddItem(def.BonusEquipmentRewardItemId, 1);
+                bonusGearMsg = $" · ✦ Equipamento: {ItemCatalog.Get(def.BonusEquipmentRewardItemId).Name}";
+            }
 
             foreach (var u in PlayerSquad)
                 ExperienceSystem.AwardExperience(u, xp, jp, null);
@@ -3069,7 +4274,7 @@ namespace PlanetDiscover.Backend
             if (SideQuests.TrackedSideQuestId == questId)
                 SideQuests.TrackedSideQuestId = "";
 
-            string msg = $"Missão Secundária '{def.Title}' concluída! +{gold}G · +{dust} Pó de Cristal · +{xp} XP · +{jp} JP.{classMsg}";
+            string msg = $"Missão Secundária '{def.Title}' concluída! +{gold:N0} Soberanos · +{dust} Pó de Cristal · +{xp} XP · +{jp} JP.{classMsg}{bonusGearMsg}";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -3121,7 +4326,7 @@ namespace PlanetDiscover.Backend
             DailyMissions.TotalDailiesCompletedEver++;
 
             string chestHint = DailyMissions.IsFullChestReady ? " [BAÚ CÓSMICO DIÁRIO 5/5 PRONTO!]" : "";
-            string msg = $"[Diária Concluída] {m.Title}: +{dust} Pó de Cristal · +{gold}G · +{jp} JP!{chestHint}";
+            string msg = $"[Diária Concluída] {m.Title}: +{dust} Pó de Cristal · +{gold:N0} Soberanos · +{jp} JP!{chestHint}";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -3147,7 +4352,7 @@ namespace PlanetDiscover.Backend
             Inventory.Gold += gold;
             Inventory.AddItem(DailyMissionSystem.DailyChestBonusItemId, 1);
 
-            string msg = $"[BAÚ CÓSMICO DIÁRIO 5/5] +{dust} Pó de Cristal · +{gold}G · 1x Elixir Supremo da Borboleta de ANU! (Sequência: {DailyMissions.DailyStreakDays} dia(s)!)";
+            string msg = $"[BAÚ CÓSMICO DIÁRIO 5/5] +{dust} Pó de Cristal · +{gold:N0} Soberanos · 1x Elixir Supremo da Borboleta de ANU! (Sequência: {DailyMissions.DailyStreakDays} dia(s)!)";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);

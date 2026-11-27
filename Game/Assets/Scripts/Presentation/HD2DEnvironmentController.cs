@@ -16,10 +16,98 @@ namespace PlanetDiscover.Presentation
     {
         public Light SunLight;
         public Volume GlobalVolume;
+        public ReflectionProbe GlobalReflectionProbe;
 
         private DepthOfField _dof;
         private Bloom _bloom;
         private ColorAdjustments _colorAdj;
+        private Vignette _vignette;
+        private ScreenSpaceLensFlare _lensFlare;
+        private Material _skyboxMat;
+        private Texture2D _daySkyTex;
+        private Texture2D _nightSkyTex;
+        private int _lastProbeHash = -1;
+
+        // Energia Escura (Dark Abyss Atmosphere — Cavernas & Planetas da Escuridão Eterna)
+        private Light _heroDarknessLantern;
+        private Light _heroWarmEmberLight;
+        private ParticleSystem _darkAbyssMistParticles;
+        private ParticleSystem _darkAbyssEmberMotes;
+        private Texture2D _radialSoftMistTex;
+        private bool _darkAtmosphereActive;
+
+        public bool IsDarkAtmosphereActive => _darkAtmosphereActive;
+        public bool HasDarkAbyssRig => _heroDarknessLantern != null && _heroWarmEmberLight != null &&
+                                       _darkAbyssMistParticles != null && _darkAbyssEmberMotes != null;
+
+        /// <summary>
+        /// Planetas oficialmente classificados como "Escuridão Eterna" (clima dark opressivo estilo PoE2/Diablo IV):
+        /// Santuário do Eclipse Perpétuo, Fenda dos Destroços, Mar de Névoa Ômega e Coração Estilhaçado de ANU.
+        /// </summary>
+        public static bool IsEternalDarknessPlanet(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            string low = planetId.Trim().ToLowerInvariant();
+            return low == "planet_eclipse"
+                || low == "planet_fenda"
+                || low == "planet_anu_core"
+                || low == "planet_mar_nevoa_omega";
+        }
+
+        /// <summary>
+        /// Gera uma textura radial suave (RGBA32) para partículas de névoa/cinzas sombrias sem bordas quadradas.
+        /// </summary>
+        public static Texture2D CreateSoftRadialMistTexture(int size = 64)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.name = "Procedural_DarkAbyss_SoftRadialMist";
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+
+            float half = (size - 1) * 0.5f;
+            var pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float falloff = Mathf.Clamp01(1f - r);
+                    // Curva suave cúbica: núcleo macio + bordas 100% transparentes
+                    float a = falloff * falloff * (3f - 2f * falloff);
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, false);
+            return tex;
+        }
+
+        /// <summary>
+        /// Cria um material URP transparente macio (alpha blend ou aditivo) para névoa/cinzas da Energia Escura.
+        /// </summary>
+        public static Material CreateDarkAbyssParticleMaterial(string matName, Texture2D radialTex, Color tint, bool additive)
+        {
+            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                  ?? Shader.Find("Particles/Standard Unlit")
+                  ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (sh == null) return null;
+
+            var mat = new Material(sh) { name = matName };
+            if (mat.HasProperty("_BaseMap") && radialTex != null) mat.SetTexture("_BaseMap", radialTex);
+            if (mat.HasProperty("_MainTex") && radialTex != null) mat.SetTexture("_MainTex", radialTex);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f); // Transparent
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", additive ? 2f : 0f); // 0=Alpha, 2=Additive
+            if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)RenderQueue.Transparent;
+            return mat;
+        }
 
         public void EnsureSetup()
         {
@@ -35,7 +123,9 @@ namespace PlanetDiscover.Presentation
             }
 
             SunLight.shadows = LightShadows.Soft;
-            SunLight.shadowStrength = 0.72f;
+            SunLight.shadowStrength = 0.78f;
+            SunLight.shadowBias = 0.04f;
+            SunLight.shadowNormalBias = 0.35f;
 
             if (GlobalVolume == null)
             {
@@ -58,10 +148,12 @@ namespace PlanetDiscover.Presentation
 
             if (!profile.TryGet(out _bloom)) _bloom = profile.Add<Bloom>(true);
             _bloom.active = true;
-            // Calibracao HDR AAA (ACES + Bloom): cenario PBR fica nitido enquanto VFX HDR (>2.0) brilham cinematograficamente!
-            _bloom.threshold.Override(1.05f);
-            _bloom.intensity.Override(0.42f);
-            _bloom.scatter.Override(0.58f);
+            // Calibração HDR Harmonizada AAA (threshold alto = ZERO chão/armadura estourada de brilho; só VFX/cristais reais brilham!)
+            float bloomScale = GameSettingsManager.BloomIntensityScale;
+            _bloom.threshold.Override(1.42f);
+            _bloom.intensity.Override(0.24f * bloomScale);
+            _bloom.scatter.Override(0.44f);
+            _bloom.highQualityFiltering.Override(true);
 
             // Desativa o Gaussian DoF que desfocava as construções e árvores ao fundo (visual AAA ultra-nítido!)
             if (!profile.TryGet(out _dof)) _dof = profile.Add<DepthOfField>(true);
@@ -69,21 +161,367 @@ namespace PlanetDiscover.Presentation
 
             if (!profile.TryGet(out _colorAdj)) _colorAdj = profile.Add<ColorAdjustments>(true);
             _colorAdj.active = true;
-            _colorAdj.saturation.Override(16f);
-            _colorAdj.contrast.Override(12f);
+            _colorAdj.postExposure.Override(-0.02f);
+            _colorAdj.saturation.Override(5f);
+            _colorAdj.contrast.Override(7f);
+
+            if (!profile.TryGet(out _vignette)) _vignette = profile.Add<Vignette>(true);
+            _vignette.active = true;
+            _vignette.intensity.Override(0.14f);
+            _vignette.smoothness.Override(0.48f);
+            _vignette.color.Override(new Color(0.02f, 0.04f, 0.09f));
+
+            // Desativa ScreenSpaceLensFlare invasivo (criava riscos claros artificiais estourando o cenário!)
+            if (!profile.TryGet(out _lensFlare)) _lensFlare = profile.Add<ScreenSpaceLensFlare>(true);
+            _lensFlare.active = false;
+
+            EnsureDesktopSkyboxAndReflections();
+            EnsureDarkAbyssAtmosphereRig();
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
+            RenderSettings.reflectionIntensity = 0.72f;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogDensity = 0.014f;
+            RenderSettings.fogDensity = 0.009f;
         }
 
-        public void UpdateAtmosphere(float normalizedDayTime, PlanetBiome biome, bool isStarMap, bool isEclipse, bool isWhiteboxSandbox = false)
+        /// <summary>
+        /// Harmoniza em runtime TODOS os Global Volumes da cena ativa (Khar-Dûn A/B/C, Arenas Paralelas,
+        /// Nave-Mãe ou Planeta Principal), garantindo ACES Tonemapping, Bloom contido e respeito imediato
+        /// ao controle de Brilho/Bloom HDR em Configurações — elimina 100% do brilho estourado herdado de cenas salvas.
+        /// </summary>
+        public static void HarmonizeActiveSceneVolumes(bool? forceDarkCavern = null)
+        {
+            var env = FindFirstObjectByType<HD2DEnvironmentController>();
+            bool isDark = forceDarkCavern ?? (env != null && env.IsDarkAtmosphereActive);
+            float bloomScale = GameSettingsManager.BloomIntensityScale;
+
+            var volumes = FindObjectsByType<Volume>(FindObjectsSortMode.None);
+            for (int i = 0; i < volumes.Length; i++)
+            {
+                var vol = volumes[i];
+                if (vol == null) continue;
+                var profile = vol.profile != null ? vol.profile : vol.sharedProfile;
+                if (profile == null) continue;
+
+                if (!profile.TryGet(out Tonemapping tm)) tm = profile.Add<Tonemapping>(true);
+                tm.active = true;
+                tm.mode.Override(TonemappingMode.ACES);
+
+                if (!profile.TryGet(out Bloom bloom)) bloom = profile.Add<Bloom>(true);
+                bloom.active = bloomScale > 0.01f;
+                bloom.threshold.Override(isDark ? 1.24f : 1.42f);
+                bloom.intensity.Override((isDark ? 0.36f : 0.24f) * bloomScale);
+                bloom.scatter.Override(isDark ? 0.48f : 0.44f);
+                bloom.highQualityFiltering.Override(true);
+
+                if (profile.TryGet(out ScreenSpaceLensFlare flare))
+                    flare.active = false;
+
+                if (profile.TryGet(out DepthOfField dof))
+                    dof.active = false;
+
+                if (!profile.TryGet(out ColorAdjustments adj)) adj = profile.Add<ColorAdjustments>(true);
+                adj.active = true;
+                if (isDark)
+                {
+                    adj.postExposure.Override(-0.24f);
+                    adj.saturation.Override(-22f);
+                    adj.contrast.Override(20f);
+                    adj.colorFilter.Override(new Color(0.86f, 0.90f, 0.97f));
+                }
+                else
+                {
+                    adj.postExposure.Override(-0.02f);
+                    adj.saturation.Override(5f);
+                    adj.contrast.Override(7f);
+                    adj.colorFilter.Override(Color.white);
+                }
+            }
+        }
+
+        private void EnsureDesktopSkyboxAndReflections()
+        {
+            if (_daySkyTex == null)
+                _daySkyTex = Resources.Load<Texture2D>("Textures/PBR/sky_alien_day");
+            if (_nightSkyTex == null)
+                _nightSkyTex = Resources.Load<Texture2D>("Textures/PBR/sky_cosmic_night");
+
+            if (_skyboxMat == null)
+            {
+                var skyShader = Shader.Find("Skybox/Panoramic") ?? Shader.Find("Skybox/Procedural");
+                if (skyShader != null)
+                {
+                    _skyboxMat = new Material(skyShader);
+                    _skyboxMat.name = "PlanetDiscover_Desktop_Skybox360";
+                    if (_daySkyTex != null && _skyboxMat.HasProperty("_MainTex"))
+                        _skyboxMat.SetTexture("_MainTex", _daySkyTex);
+                    if (_skyboxMat.HasProperty("_Exposure"))
+                        _skyboxMat.SetFloat("_Exposure", 1.12f);
+                }
+            }
+
+            if (GlobalReflectionProbe == null)
+            {
+                GlobalReflectionProbe = FindFirstObjectByType<ReflectionProbe>();
+                if (GlobalReflectionProbe == null)
+                {
+                    var probeGo = new GameObject("PlanetDiscover_GlobalReflectionProbe");
+                    probeGo.transform.position = new Vector3(0f, 18f, 0f);
+                    GlobalReflectionProbe = probeGo.AddComponent<ReflectionProbe>();
+                    GlobalReflectionProbe.mode = ReflectionProbeMode.Realtime;
+                    GlobalReflectionProbe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
+                    GlobalReflectionProbe.timeSlicingMode = ReflectionProbeTimeSlicingMode.AllFacesAtOnce;
+                    GlobalReflectionProbe.resolution = 256;
+                    GlobalReflectionProbe.hdr = true;
+                    GlobalReflectionProbe.boxProjection = false;
+                    GlobalReflectionProbe.size = new Vector3(320f, 120f, 320f);
+                    GlobalReflectionProbe.intensity = 1.15f;
+                    GlobalReflectionProbe.clearFlags = ReflectionProbeClearFlags.Skybox;
+                    GlobalReflectionProbe.cullingMask = 0; // Reflete apenas o Skybox 360° (custo 0 de geometria e reflexo puro!)
+                }
+            }
+        }
+
+        private void ApplySkyboxAndProbe(Texture2D skyTex, Color tint, float exposure, float rotationDeg, Color fallbackBg, bool useSkybox)
+        {
+            if (!useSkybox || _skyboxMat == null)
+            {
+                if (Camera.main != null)
+                {
+                    Camera.main.clearFlags = CameraClearFlags.SolidColor;
+                    Camera.main.backgroundColor = fallbackBg;
+                }
+                return;
+            }
+
+            if (skyTex != null && _skyboxMat.HasProperty("_MainTex"))
+                _skyboxMat.SetTexture("_MainTex", skyTex);
+            if (_skyboxMat.HasProperty("_Tint"))
+                _skyboxMat.SetColor("_Tint", tint);
+            if (_skyboxMat.HasProperty("_Exposure"))
+                _skyboxMat.SetFloat("_Exposure", exposure);
+            if (_skyboxMat.HasProperty("_Rotation"))
+                _skyboxMat.SetFloat("_Rotation", rotationDeg);
+
+            RenderSettings.skybox = _skyboxMat;
+
+            if (Camera.main != null)
+            {
+                Camera.main.clearFlags = CameraClearFlags.Skybox;
+                Camera.main.backgroundColor = fallbackBg;
+            }
+
+            if (GlobalReflectionProbe != null && !Application.isBatchMode)
+            {
+                int stateHash = (skyTex != null ? skyTex.GetInstanceID() : 0)
+                              ^ (Mathf.RoundToInt(exposure * 10f) << 4)
+                              ^ (Mathf.RoundToInt(tint.r * 10f) << 8)
+                              ^ (Mathf.RoundToInt(tint.b * 10f) << 12);
+                if (stateHash != _lastProbeHash)
+                {
+                    _lastProbeHash = stateHash;
+                    GlobalReflectionProbe.RenderProbe();
+                }
+            }
+        }
+
+        private void EnsureDarkAbyssAtmosphereRig()
+        {
+            if (_radialSoftMistTex == null)
+                _radialSoftMistTex = CreateSoftRadialMistTexture(64);
+
+            // 1. Lanterna principal fria-azulada que revela suavemente o chão e monstros ao redor do herói
+            if (_heroDarknessLantern == null)
+            {
+                var lanternGo = new GameObject("DarkAbyss_HeroLanternLight");
+                lanternGo.transform.SetParent(transform, false);
+                _heroDarknessLantern = lanternGo.AddComponent<Light>();
+                _heroDarknessLantern.type = LightType.Point;
+                _heroDarknessLantern.color = new Color(0.76f, 0.84f, 0.96f);
+                _heroDarknessLantern.range = 11.5f;
+                _heroDarknessLantern.intensity = 2.8f;
+                _heroDarknessLantern.shadows = LightShadows.None;
+                _heroDarknessLantern.enabled = false;
+            }
+
+            // 2. Micro-aura quente âmbar próxima aos pés/corpo do herói (contraste quente vs pedra fria estilo PoE2/Diablo IV)
+            if (_heroWarmEmberLight == null)
+            {
+                var emberGo = new GameObject("DarkAbyss_HeroWarmRimLight");
+                emberGo.transform.SetParent(transform, false);
+                _heroWarmEmberLight = emberGo.AddComponent<Light>();
+                _heroWarmEmberLight.type = LightType.Point;
+                _heroWarmEmberLight.color = new Color(1.0f, 0.62f, 0.28f);
+                _heroWarmEmberLight.range = 4.2f;
+                _heroWarmEmberLight.intensity = 1.45f;
+                _heroWarmEmberLight.shadows = LightShadows.None;
+                _heroWarmEmberLight.enabled = false;
+            }
+
+            // 3. Névoa rasteira escura suave (textura radial — zero quadrados duros!)
+            if (_darkAbyssMistParticles == null)
+            {
+                var mistGo = new GameObject("DarkAbyss_AmbientMistVfx");
+                mistGo.transform.SetParent(transform, false);
+                _darkAbyssMistParticles = mistGo.AddComponent<ParticleSystem>();
+
+                var main = _darkAbyssMistParticles.main;
+                main.loop = true;
+                main.playOnAwake = false;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                main.maxParticles = 96;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(5.0f, 9.5f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(0.12f, 0.45f);
+                main.startSize = new ParticleSystem.MinMaxCurve(2.2f, 4.8f);
+                main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+                main.startColor = new ParticleSystem.MinMaxGradient(
+                    new Color(0.03f, 0.04f, 0.07f, 0.26f),
+                    new Color(0.08f, 0.11f, 0.17f, 0.16f));
+
+                var emission = _darkAbyssMistParticles.emission;
+                emission.rateOverTime = 14f;
+
+                var shape = _darkAbyssMistParticles.shape;
+                shape.shapeType = ParticleSystemShapeType.Box;
+                shape.scale = new Vector3(26f, 2.2f, 26f);
+
+                var colLife = _darkAbyssMistParticles.colorOverLifetime;
+                colLife.enabled = true;
+                var grad = new Gradient();
+                grad.SetKeys(
+                    new[] { new GradientColorKey(new Color(0.05f, 0.07f, 0.11f), 0f), new GradientColorKey(new Color(0.02f, 0.03f, 0.05f), 1f) },
+                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.34f, 0.35f), new GradientAlphaKey(0.24f, 0.72f), new GradientAlphaKey(0f, 1f) });
+                colLife.color = new ParticleSystem.MinMaxGradient(grad);
+
+                var rend = _darkAbyssMistParticles.GetComponent<ParticleSystemRenderer>();
+                if (rend != null)
+                {
+                    var mat = CreateDarkAbyssParticleMaterial("Mat_DarkAbyssMist", _radialSoftMistTex, new Color(0.10f, 0.13f, 0.20f, 0.36f), additive: false);
+                    if (mat != null) rend.sharedMaterial = mat;
+                    rend.shadowCastingMode = ShadowCastingMode.Off;
+                    rend.receiveShadows = false;
+                }
+                _darkAbyssMistParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
+
+            // 4. Cinzas e esporos abissais flutuantes (micro-partículas fantasmagóricas que dão vida ao ar escuro)
+            if (_darkAbyssEmberMotes == null)
+            {
+                var motesGo = new GameObject("DarkAbyss_VoidAshMotesVfx");
+                motesGo.transform.SetParent(transform, false);
+                _darkAbyssEmberMotes = motesGo.AddComponent<ParticleSystem>();
+
+                var main = _darkAbyssEmberMotes.main;
+                main.loop = true;
+                main.playOnAwake = false;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                main.maxParticles = 72;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(4.0f, 7.5f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(0.20f, 0.65f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.09f, 0.22f);
+                main.gravityModifier = -0.025f; // Flutua lentamente para cima
+                main.startColor = new ParticleSystem.MinMaxGradient(
+                    new Color(0.45f, 0.62f, 0.92f, 0.52f),
+                    new Color(0.68f, 0.50f, 0.96f, 0.42f));
+
+                var emission = _darkAbyssEmberMotes.emission;
+                emission.rateOverTime = 12f;
+
+                var shape = _darkAbyssEmberMotes.shape;
+                shape.shapeType = ParticleSystemShapeType.Box;
+                shape.scale = new Vector3(22f, 4.5f, 22f);
+
+                var colLife = _darkAbyssEmberMotes.colorOverLifetime;
+                colLife.enabled = true;
+                var grad = new Gradient();
+                grad.SetKeys(
+                    new[] { new GradientColorKey(new Color(0.55f, 0.72f, 1.0f), 0f), new GradientColorKey(new Color(0.42f, 0.28f, 0.72f), 1f) },
+                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.65f, 0.30f), new GradientAlphaKey(0.40f, 0.75f), new GradientAlphaKey(0f, 1f) });
+                colLife.color = new ParticleSystem.MinMaxGradient(grad);
+
+                var rend = _darkAbyssEmberMotes.GetComponent<ParticleSystemRenderer>();
+                if (rend != null)
+                {
+                    var mat = CreateDarkAbyssParticleMaterial("Mat_DarkAbyssMotes", _radialSoftMistTex, new Color(0.75f, 0.85f, 1.0f, 0.65f), additive: true);
+                    if (mat != null) rend.sharedMaterial = mat;
+                    rend.shadowCastingMode = ShadowCastingMode.Off;
+                    rend.receiveShadows = false;
+                }
+                _darkAbyssEmberMotes.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
+        }
+
+        private void SetDarkAbyssRigActive(bool active, Vector3? focusWorldPos, bool isCavern)
+        {
+            _darkAtmosphereActive = active;
+            Vector3 anchor = focusWorldPos ?? Vector3.zero;
+            float subtlePulse = 1f + Mathf.Sin(Time.time * 2.4f) * 0.06f;
+
+            if (_heroDarknessLantern != null)
+            {
+                _heroDarknessLantern.enabled = active;
+                if (active)
+                {
+                    _heroDarknessLantern.transform.position = anchor + new Vector3(0f, 2.8f, 0f);
+                    _heroDarknessLantern.intensity = (isCavern ? 3.2f : 2.5f) * subtlePulse;
+                    _heroDarknessLantern.range = isCavern ? 10.8f : 12.8f;
+                }
+            }
+            if (_heroWarmEmberLight != null)
+            {
+                _heroWarmEmberLight.enabled = active;
+                if (active)
+                {
+                    _heroWarmEmberLight.transform.position = anchor + new Vector3(0f, 1.05f, 0f);
+                    _heroWarmEmberLight.intensity = (isCavern ? 1.55f : 1.25f) * subtlePulse;
+                    _heroWarmEmberLight.range = isCavern ? 4.4f : 4.0f;
+                }
+            }
+            if (_darkAbyssMistParticles != null)
+            {
+                if (active)
+                {
+                    _darkAbyssMistParticles.transform.position = anchor + new Vector3(0f, 0.95f, 0f);
+                    if (!_darkAbyssMistParticles.isPlaying)
+                        _darkAbyssMistParticles.Play();
+                }
+                else if (_darkAbyssMistParticles.isPlaying)
+                {
+                    _darkAbyssMistParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                }
+            }
+            if (_darkAbyssEmberMotes != null)
+            {
+                if (active)
+                {
+                    _darkAbyssEmberMotes.transform.position = anchor + new Vector3(0f, 2.1f, 0f);
+                    if (!_darkAbyssEmberMotes.isPlaying)
+                        _darkAbyssEmberMotes.Play();
+                }
+                else if (_darkAbyssEmberMotes.isPlaying)
+                {
+                    _darkAbyssEmberMotes.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                }
+            }
+        }
+
+        public void UpdateAtmosphere(
+            float normalizedDayTime,
+            PlanetBiome biome,
+            bool isStarMap,
+            bool isEclipse,
+            bool isWhiteboxSandbox = false,
+            bool isDarkCavern = false,
+            string planetId = null,
+            Vector3? heroFocusWorldPos = null)
         {
             if (SunLight == null) return;
 
             if (isWhiteboxSandbox)
             {
+                SetDarkAbyssRigActive(false, null, false);
                 SunLight.transform.rotation = Quaternion.Euler(48f, -32f, 0f);
                 SunLight.color = new Color(1.0f, 0.99f, 0.97f);
                 SunLight.intensity = 1.65f;
@@ -93,6 +531,14 @@ namespace PlanetDiscover.Presentation
                 RenderSettings.ambientGroundColor = new Color(0.78f, 0.81f, 0.85f);
                 RenderSettings.fogColor = new Color(0.93f, 0.95f, 0.98f);
                 RenderSettings.fogDensity = 0.004f;
+                if (_colorAdj != null)
+                {
+                    _colorAdj.postExposure.Override(0.08f);
+                    _colorAdj.saturation.Override(12f);
+                    _colorAdj.contrast.Override(10f);
+                    _colorAdj.colorFilter.Override(Color.white);
+                }
+                if (_vignette != null) _vignette.intensity.Override(0.10f);
                 if (_dof != null) _dof.active = false;
                 if (Camera.main != null)
                 {
@@ -104,13 +550,117 @@ namespace PlanetDiscover.Presentation
 
             if (isStarMap)
             {
+                SetDarkAbyssRigActive(false, null, false);
                 SunLight.transform.rotation = Quaternion.Euler(35f, 120f, 0f);
                 SunLight.color = new Color(0.82f, 0.90f, 1.0f);
                 SunLight.intensity = 1.25f;
                 RenderSettings.ambientLight = new Color(0.16f, 0.20f, 0.34f);
+                if (_colorAdj != null)
+                {
+                    _colorAdj.postExposure.Override(0.06f);
+                    _colorAdj.saturation.Override(14f);
+                    _colorAdj.contrast.Override(14f);
+                    _colorAdj.colorFilter.Override(Color.white);
+                }
+                if (_vignette != null) _vignette.intensity.Override(0.18f);
                 if (_dof != null) _dof.active = false;
-                if (Camera.main != null) Camera.main.backgroundColor = new Color(0.02f, 0.03f, 0.08f);
+                ApplySkyboxAndProbe(_nightSkyTex, new Color(0.55f, 0.68f, 0.95f), 0.85f, Time.time * 0.6f, new Color(0.02f, 0.03f, 0.08f), _nightSkyTex != null);
                 return;
+            }
+
+            // =========================================================================
+            // ENERGIA ESCURA OFICIAL: CAVERNAS & PLANETAS DA ESCURIDÃO ETERNA (PoE2/Diablo IV)
+            // Ambiente frio-dessaturado + sombras profundas + vinheta fechada + névoa rasteira +
+            // lanterna suave no herói -> faz todas as magias, rastros e cristais brilharem com contraste AAA!
+            // =========================================================================
+            bool eternalDarkPlanet = IsEternalDarknessPlanet(planetId);
+            if (isDarkCavern || eternalDarkPlanet)
+            {
+                SunLight.transform.rotation = Quaternion.Euler(isDarkCavern ? 58f : 44f, isDarkCavern ? -40f : 135f, 0f);
+                SunLight.color = isDarkCavern
+                    ? new Color(0.32f, 0.38f, 0.48f)
+                    : new Color(0.38f, 0.36f, 0.52f);
+                SunLight.intensity = isDarkCavern ? 0.34f : 0.44f;
+                SunLight.shadowStrength = 0.92f;
+
+                RenderSettings.ambientMode = AmbientMode.Trilight;
+                RenderSettings.ambientSkyColor = isDarkCavern
+                    ? new Color(0.045f, 0.055f, 0.080f)
+                    : new Color(0.065f, 0.060f, 0.095f);
+                RenderSettings.ambientEquatorColor = isDarkCavern
+                    ? new Color(0.028f, 0.034f, 0.048f)
+                    : new Color(0.038f, 0.036f, 0.058f);
+                RenderSettings.ambientGroundColor = new Color(0.012f, 0.015f, 0.022f);
+                RenderSettings.reflectionIntensity = 0.55f;
+
+                Color darkFog = isDarkCavern
+                    ? new Color(0.025f, 0.032f, 0.046f)
+                    : new Color(0.032f, 0.030f, 0.052f);
+                RenderSettings.fog = true;
+                RenderSettings.fogMode = FogMode.ExponentialSquared;
+                RenderSettings.fogColor = darkFog;
+                RenderSettings.fogDensity = isDarkCavern ? 0.022f : 0.017f;
+
+                if (_colorAdj != null)
+                {
+                    _colorAdj.active = true;
+                    _colorAdj.postExposure.Override(isDarkCavern ? -0.30f : -0.22f);
+                    _colorAdj.saturation.Override(isDarkCavern ? -28f : -24f);
+                    _colorAdj.contrast.Override(24f);
+                    _colorAdj.colorFilter.Override(new Color(0.84f, 0.88f, 0.96f));
+                }
+                if (_vignette != null)
+                {
+                    _vignette.active = true;
+                    _vignette.intensity.Override(isDarkCavern ? 0.54f : 0.48f);
+                    _vignette.smoothness.Override(0.48f);
+                    _vignette.color.Override(new Color(0.008f, 0.010f, 0.018f));
+                }
+                if (_bloom != null)
+                {
+                    // Escuridão Eterna harmonizada: glow contido e elegante em magias/cristais sem estourar a tela!
+                    float bloomScale = GameSettingsManager.BloomIntensityScale;
+                    _bloom.active = bloomScale > 0.01f;
+                    _bloom.threshold.Override(1.22f);
+                    _bloom.intensity.Override(0.38f * bloomScale);
+                    _bloom.scatter.Override(0.48f);
+                }
+                if (_dof != null) _dof.active = false;
+
+                SetDarkAbyssRigActive(true, heroFocusWorldPos, isDarkCavern);
+                ApplySkyboxAndProbe(
+                    _nightSkyTex,
+                    new Color(0.20f, 0.22f, 0.34f),
+                    0.35f,
+                    (normalizedDayTime * 180f) % 360f,
+                    darkFog,
+                    !isDarkCavern && _nightSkyTex != null);
+                return;
+            }
+
+            // Planetas normais: grading equilibrado, natural e descansado (zero saturação/brilho estourado!)
+            SetDarkAbyssRigActive(false, null, false);
+            SunLight.shadowStrength = 0.72f;
+            RenderSettings.reflectionIntensity = 0.72f;
+            float globalBloomScale = GameSettingsManager.BloomIntensityScale;
+            if (_colorAdj != null)
+            {
+                _colorAdj.postExposure.Override(-0.02f);
+                _colorAdj.saturation.Override(5f);
+                _colorAdj.contrast.Override(7f);
+                _colorAdj.colorFilter.Override(Color.white);
+            }
+            if (_vignette != null)
+            {
+                _vignette.intensity.Override(0.14f);
+                _vignette.smoothness.Override(0.48f);
+                _vignette.color.Override(new Color(0.02f, 0.04f, 0.09f));
+            }
+            if (_bloom != null)
+            {
+                _bloom.active = globalBloomScale > 0.01f;
+                _bloom.threshold.Override(1.42f);
+                _bloom.scatter.Override(0.44f);
             }
 
             if (_dof != null) _dof.active = false;
@@ -163,17 +713,17 @@ namespace PlanetDiscover.Presentation
                 RenderSettings.ambientEquatorColor = new Color(0.22f, 0.16f, 0.34f);
                 RenderSettings.ambientGroundColor = new Color(0.10f, 0.08f, 0.16f);
                 skyBg = new Color(0.10f, 0.06f, 0.18f);
-                if (_bloom != null) _bloom.intensity.Override(0.56f);
+                if (_bloom != null) _bloom.intensity.Override(0.34f * globalBloomScale);
             }
             else if (phase == PlanetaryDayPhase.Night)
             {
                 SunLight.color = new Color(0.56f, 0.74f, 1.00f);
-                SunLight.intensity = 0.82f;
+                SunLight.intensity = 0.78f;
                 RenderSettings.ambientSkyColor = new Color(0.24f, 0.34f, 0.56f);
                 RenderSettings.ambientEquatorColor = new Color(0.16f, 0.24f, 0.38f);
                 RenderSettings.ambientGroundColor = new Color(0.08f, 0.10f, 0.16f);
                 skyBg = Color.Lerp(skyBg, new Color(0.06f, 0.11f, 0.24f), 0.78f);
-                if (_bloom != null) _bloom.intensity.Override(0.54f);
+                if (_bloom != null) _bloom.intensity.Override(0.32f * globalBloomScale);
             }
             else if (phase == PlanetaryDayPhase.Dawn || phase == PlanetaryDayPhase.Dusk)
             {
@@ -181,33 +731,40 @@ namespace PlanetDiscover.Presentation
                     ? new Color(1.0f, 0.80f, 0.60f)
                     : new Color(1.0f, 0.66f, 0.48f);
                 SunLight.color = Color.Lerp(dayTint, goldenTint, 0.60f);
-                SunLight.intensity = 1.25f;
-                RenderSettings.ambientSkyColor = Color.Lerp(goldenTint, new Color(0.55f, 0.72f, 0.96f), 0.35f) * 0.62f;
-                RenderSettings.ambientEquatorColor = goldenTint * 0.46f;
+                SunLight.intensity = 1.04f;
+                RenderSettings.ambientSkyColor = Color.Lerp(goldenTint, new Color(0.55f, 0.72f, 0.96f), 0.35f) * 0.58f;
+                RenderSettings.ambientEquatorColor = goldenTint * 0.42f;
                 RenderSettings.ambientGroundColor = new Color(0.18f, 0.14f, 0.12f);
                 skyBg = Color.Lerp(skyBg, new Color(0.45f, 0.32f, 0.52f), 0.42f);
-                if (_bloom != null) _bloom.intensity.Override(0.46f);
+                if (_bloom != null) _bloom.intensity.Override(0.28f * globalBloomScale);
             }
             else
             {
-                // Dia Planetário pleno AAA com contraste metálico rico para Titânio e Ouro + Bloom HDR nos VFX!
+                // Dia Planetário equilibrado AAA (iluminação limpa e natural sem brilho estourado!)
                 SunLight.color = dayTint;
-                SunLight.intensity = 1.55f;
-                RenderSettings.ambientSkyColor = new Color(0.48f, 0.68f, 0.94f);
-                RenderSettings.ambientEquatorColor = new Color(0.42f, 0.48f, 0.52f);
+                SunLight.intensity = 1.18f;
+                RenderSettings.ambientSkyColor = new Color(0.46f, 0.64f, 0.88f);
+                RenderSettings.ambientEquatorColor = new Color(0.38f, 0.44f, 0.48f);
                 RenderSettings.ambientGroundColor = new Color(0.18f, 0.22f, 0.16f);
-                if (_bloom != null) _bloom.intensity.Override(0.42f);
+                if (_bloom != null) _bloom.intensity.Override(0.24f * globalBloomScale);
             }
 
             RenderSettings.fog = true;
             RenderSettings.fogColor = skyBg;
-            RenderSettings.fogDensity = phase == PlanetaryDayPhase.Night ? 0.012f : 0.009f;
+            RenderSettings.fogDensity = phase == PlanetaryDayPhase.Night ? 0.010f : 0.007f;
 
-            if (Camera.main != null)
-            {
-                Camera.main.clearFlags = CameraClearFlags.SolidColor;
-                Camera.main.backgroundColor = skyBg;
-            }
+            bool useNightSky = isEclipse || phase == PlanetaryDayPhase.Night;
+            Texture2D activeSky = useNightSky ? (_nightSkyTex ?? _daySkyTex) : (_daySkyTex ?? _nightSkyTex);
+            Color skyTint = isEclipse
+                ? new Color(0.62f, 0.42f, 0.92f)
+                : (phase == PlanetaryDayPhase.Night
+                    ? new Color(0.58f, 0.72f, 0.98f)
+                    : (phase == PlanetaryDayPhase.Dawn || phase == PlanetaryDayPhase.Dusk
+                        ? new Color(0.95f, 0.74f, 0.62f)
+                        : new Color(0.82f, 0.90f, 1.00f)));
+            float skyExposure = isEclipse ? 0.82f : (phase == PlanetaryDayPhase.Night ? 0.95f : (phase == PlanetaryDayPhase.Dawn || phase == PlanetaryDayPhase.Dusk ? 1.05f : 1.18f));
+            float skyRot = (normalizedDayTime * 360f) % 360f;
+            ApplySkyboxAndProbe(activeSky, skyTint, skyExposure, skyRot, skyBg, activeSky != null);
         }
     }
 }

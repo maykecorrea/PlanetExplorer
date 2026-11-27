@@ -124,9 +124,15 @@ namespace PlanetDiscover.Backend
     /// </summary>
     public class PvPOnlineClient : MonoBehaviour
     {
-        public string ServerBaseUrl = "http://127.0.0.1:4180";
+        public string ServerBaseUrl = BackendEndpointConfig.DefaultProductionApiUrl;
         public bool IsPolling { get; private set; }
         public string CurrentOnlineMatchId { get; private set; }
+
+        private void Awake()
+        {
+            if (string.IsNullOrWhiteSpace(ServerBaseUrl) || ServerBaseUrl == BackendEndpointConfig.DefaultProductionApiUrl)
+                ServerBaseUrl = BackendEndpointConfig.ResolveApiBaseUrl();
+        }
 
         private GameSession _session;
         private LocalJsonSaveRepository _saveRepo;

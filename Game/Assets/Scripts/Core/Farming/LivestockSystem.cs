@@ -69,7 +69,7 @@ namespace PlanetDiscover.Core.Farming
             int cost = BuyCostFor(species);
             if (inv.Gold < cost)
             {
-                reason = $"Ouro insuficiente ({cost}G necessários).";
+                reason = $"Soberanos insuficientes ({cost:N0} Soberanos necessários).";
                 return false;
             }
 

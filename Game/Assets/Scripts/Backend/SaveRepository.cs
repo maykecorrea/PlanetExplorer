@@ -6,6 +6,7 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Farming;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.PvP;
 using PlanetDiscover.Core.Quests;
 using PlanetDiscover.Core.Security;
@@ -38,9 +39,25 @@ namespace PlanetDiscover.Backend
     }
 
     [Serializable]
+    public class SaveSlotSummary
+    {
+        public int SlotIndex;       // 1..4
+        public string SlotName;     // save_slot_1 .. save_slot_4
+        public bool Exists;
+        public string HeroName;
+        public int HeroLevel;
+        public string LocationLabel;
+        public string SavedAtIso;
+        public bool KorrLoyaltyEarned;
+        public bool KorrCityAbandoned;
+    }
+
+    [Serializable]
     public class GameSaveSnapshot
     {
-        public int Version = 2;
+        public int Version = 3;
+        public string SavedAtIso;
+        public string LocationLabel;
         public int Stamina;
         public TileCoord HeroMapTile;
         public GalacticClock Clock;
@@ -57,6 +74,12 @@ namespace PlanetDiscover.Backend
         public MainStoryChroniclesState MainStory;
         public SideQuestProgressState SideQuests;
         public DailyMissionBoardState DailyMissions;
+        public BestiaryDiscoveryState Bestiary;
+        public TreasureChestProgressState TreasureChests;
+        public KoorDwarfMerchantSystem KoorDwarfMerchant;
+        public KharDunCenarioCBossDilemmaState CenarioCBossDilemma;
+        public Chapter01TrilogyProgressState Chapter01Trilogy;
+        public PlayerJourneyProgressState Journey;
         public int CrystalDust;
         public PvPRankingProfile PvPProfile;
         public List<CombatUnitState> Squad = new List<CombatUnitState>();
@@ -70,6 +93,9 @@ namespace PlanetDiscover.Backend
     /// </summary>
     public class LocalJsonSaveRepository : IGameRepository
     {
+        public const int TotalManualSaveSlots = 4;
+        public const string BossAutoCheckpointSlotName = "boss_autocheckpoint";
+
         private readonly string _baseDirectory;
 
         public LocalJsonSaveRepository(string customDirectory = null)
@@ -77,14 +103,120 @@ namespace PlanetDiscover.Backend
             _baseDirectory = string.IsNullOrEmpty(customDirectory) ? Application.persistentDataPath : customDirectory;
         }
 
+        public static string GetManualSlotName(int slotIndex)
+        {
+            if (slotIndex < 1 || slotIndex > TotalManualSaveSlots)
+                throw new ArgumentOutOfRangeException(nameof(slotIndex), $"Slot de save deve estar entre 1 e {TotalManualSaveSlots}.");
+            return $"save_slot_{slotIndex}";
+        }
+
         private string GetPath(string slotName) => Path.Combine(_baseDirectory, $"{slotName}.json");
 
         public bool Exists(string slotName = "save_slot_1") => File.Exists(GetPath(slotName));
+
+        public bool SaveToSlot(GameSession session, int slotIndex, string locationLabel = null)
+        {
+            if (session != null && !string.IsNullOrWhiteSpace(locationLabel))
+                session.CurrentSaveLocationLabel = locationLabel;
+            return Save(session, GetManualSlotName(slotIndex));
+        }
+
+        public bool LoadFromSlot(GameSession session, int slotIndex)
+        {
+            return Load(session, GetManualSlotName(slotIndex));
+        }
+
+        public bool DeleteSlot(int slotIndex)
+        {
+            string path = GetPath(GetManualSlotName(slotIndex));
+            if (!File.Exists(path)) return false;
+            File.Delete(path);
+            return true;
+        }
+
+        public bool SaveBossEntryAutoCheckpoint(GameSession session, string locationLabel = "Khar-Dûn · Entrada do BOSS (Colosso Subterrâneo)")
+        {
+            if (session != null && !string.IsNullOrWhiteSpace(locationLabel))
+                session.CurrentSaveLocationLabel = locationLabel;
+            return Save(session, BossAutoCheckpointSlotName);
+        }
+
+        public bool LoadBossEntryAutoCheckpoint(GameSession session)
+        {
+            return Load(session, BossAutoCheckpointSlotName);
+        }
+
+        public bool HasBossEntryAutoCheckpoint() => Exists(BossAutoCheckpointSlotName);
+
+        public SaveSlotSummary[] GetAllSlotSummaries()
+        {
+            var result = new SaveSlotSummary[TotalManualSaveSlots];
+            for (int i = 1; i <= TotalManualSaveSlots; i++)
+            {
+                string slotName = GetManualSlotName(i);
+                var summary = new SaveSlotSummary
+                {
+                    SlotIndex = i,
+                    SlotName = slotName,
+                    Exists = false,
+                    HeroName = "Slot Vazio",
+                    HeroLevel = 0,
+                    LocationLabel = "—",
+                    SavedAtIso = ""
+                };
+
+                string path = GetPath(slotName);
+                if (File.Exists(path))
+                {
+                    try
+                    {
+                        string raw = File.ReadAllText(path);
+                        string json = raw;
+                        if (raw.StartsWith("ENC1:", StringComparison.Ordinal))
+                        {
+                            if (!CryptoVault.VerifyAndDecryptPayload(raw.Substring(5), out json, slotName))
+                                json = null;
+                        }
+                        if (!string.IsNullOrEmpty(json))
+                        {
+                            var snap = JsonUtility.FromJson<GameSaveSnapshot>(json);
+                            if (snap != null)
+                            {
+                                summary.Exists = true;
+                                summary.SavedAtIso = snap.SavedAtIso ?? "";
+                                summary.LocationLabel = string.IsNullOrWhiteSpace(snap.LocationLabel) ? "Khar-Dûn" : snap.LocationLabel;
+                                if (snap.Squad != null && snap.Squad.Count > 0 && snap.Squad[0] != null)
+                                {
+                                    summary.HeroName = snap.Squad[0].Name;
+                                    summary.HeroLevel = snap.Squad[0].Level;
+                                }
+                                if (snap.CenarioCBossDilemma != null)
+                                {
+                                    summary.KorrLoyaltyEarned = snap.CenarioCBossDilemma.KorrLoyaltyEarned;
+                                    summary.KorrCityAbandoned = snap.CenarioCBossDilemma.KorrCityAbandoned;
+                                }
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        // Mantém sumário seguro se o arquivo estiver corrompido
+                    }
+                }
+
+                result[i - 1] = summary;
+            }
+            return result;
+        }
 
         public string SerializeToJson(GameSession session)
         {
             var snap = new GameSaveSnapshot
             {
+                SavedAtIso = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+                LocationLabel = string.IsNullOrWhiteSpace(session.CurrentSaveLocationLabel)
+                    ? (session.ActivePlanet != null ? session.ActivePlanet.Name : "Khar-Dûn")
+                    : session.CurrentSaveLocationLabel,
                 Stamina = session.Stamina,
                 HeroMapTile = session.HeroMapTile,
                 Clock = session.Clock,
@@ -101,6 +233,12 @@ namespace PlanetDiscover.Backend
                 MainStory = session.MainStory,
                 SideQuests = session.SideQuests,
                 DailyMissions = session.DailyMissions,
+                Bestiary = session.Bestiary,
+                TreasureChests = session.TreasureChests,
+                KoorDwarfMerchant = session.KoorDwarfMerchant,
+                CenarioCBossDilemma = session.CenarioCBossDilemma,
+                Chapter01Trilogy = session.Chapter01Trilogy,
+                Journey = session.Journey,
                 CrystalDust = session.CrystalDust,
                 PvPProfile = session.PvPProfile,
                 Squad = new List<CombatUnitState>(session.PlayerSquad),
@@ -166,6 +304,14 @@ namespace PlanetDiscover.Backend
                 snap.MainStory,
                 snap.SideQuests,
                 snap.DailyMissions);
+            session.RestoreBestiaryState(snap.Bestiary);
+            session.RestoreTreasureChestState(snap.TreasureChests);
+            session.RestoreKoorDwarfMerchantState(snap.KoorDwarfMerchant);
+            session.RestoreCenarioCBossDilemmaState(snap.CenarioCBossDilemma);
+            session.RestoreChapter01TrilogyState(snap.Chapter01Trilogy);
+            session.RestoreJourneyState(snap.Journey);
+            if (!string.IsNullOrWhiteSpace(snap.LocationLabel))
+                session.CurrentSaveLocationLabel = snap.LocationLabel;
             session.HeroMapTile = snap.HeroMapTile;
             session.HeroWorldX = snap.HeroMapTile.X;
             session.HeroWorldZ = snap.HeroMapTile.Z;

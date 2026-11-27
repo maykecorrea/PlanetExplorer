@@ -27,6 +27,7 @@ namespace PlanetDiscover.Core.Cosmos
         public float StarY;
         public float StarZ;
         public int DangerLevel;       // 1..4
+        public int RequiredMinLevel = 1; // Bloqueio oficial de nível do Personagem Principal para entrar no planeta!
         public int RequiredWarpTier;  // 1..3
         public int RequiredShieldTier;// 0..2
         public float PlanetaryTimezoneOffsetHours; // Fuso horário axial do planeta (-12h a +12h em relação ao relógio 24h do mundo real)
@@ -82,6 +83,7 @@ namespace PlanetDiscover.Core.Cosmos
                 StarY = 0.5f,
                 StarZ = 4.5f,
                 DangerLevel = 1,
+                RequiredMinLevel = 1,
                 RequiredWarpTier = 1,
                 RequiredShieldTier = 0,
                 PlanetaryTimezoneOffsetHours = 0f,
@@ -105,6 +107,7 @@ namespace PlanetDiscover.Core.Cosmos
                 StarY = 2f,
                 StarZ = 6f,
                 DangerLevel = 1,
+                RequiredMinLevel = 12,
                 RequiredWarpTier = 1,
                 RequiredShieldTier = 0,
                 PlanetaryTimezoneOffsetHours = 4f,
@@ -126,6 +129,7 @@ namespace PlanetDiscover.Core.Cosmos
                 StarY = 4f,
                 StarZ = 10f,
                 DangerLevel = 2,
+                RequiredMinLevel = 25,
                 RequiredWarpTier = 1,
                 RequiredShieldTier = 0,
                 PlanetaryTimezoneOffsetHours = 8f,
@@ -147,6 +151,7 @@ namespace PlanetDiscover.Core.Cosmos
                 StarY = -3f,
                 StarZ = -14f,
                 DangerLevel = 3,
+                RequiredMinLevel = 42,
                 RequiredWarpTier = 2,
                 RequiredShieldTier = 1,
                 PlanetaryTimezoneOffsetHours = -6f,
@@ -160,7 +165,7 @@ namespace PlanetDiscover.Core.Cosmos
             Planets.Add(new PlanetNode
             {
                 PlanetId = "planet_duna",
-                Name = "Kharak Duna",
+                Name = "Kharak Duna / Miragem",
                 Biome = PlanetBiome.Arid,
                 ControllingFaction = FactionId.NomadFreefolk,
                 SurfaceSeed = seed + 107,
@@ -168,6 +173,7 @@ namespace PlanetDiscover.Core.Cosmos
                 StarY = -2f,
                 StarZ = -18f,
                 DangerLevel = 3,
+                RequiredMinLevel = 54,
                 RequiredWarpTier = 2,
                 RequiredShieldTier = 0,
                 PlanetaryTimezoneOffsetHours = 12f,
@@ -181,6 +187,141 @@ namespace PlanetDiscover.Core.Cosmos
                 DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Legendary, 3),
                 SurplusItemIds = new List<string> { "prod_wool", "ore_iron", "res_metals", "res_organic", "res_minerals" },
                 HighDemandItemIds = new List<string> { "crop_turnip", "crop_crystalberry", "prod_milk" }
+            });
+
+            // 6 mundos adicionais da campanha para completar os 11 planetas oficiais do Bestiário (Lv. 1 -> Lv. 105)
+            Planets.Add(new PlanetNode
+            {
+                PlanetId = "planet_khardun",
+                Name = "Khar-Dûn (Cap. I)",
+                Biome = PlanetBiome.Arid,
+                ControllingFaction = FactionId.NomadFreefolk,
+                SurfaceSeed = seed + 131,
+                StarX = 10f,
+                StarY = -1f,
+                StarZ = -6f,
+                DangerLevel = 1,
+                RequiredMinLevel = 1,
+                RequiredWarpTier = 1,
+                RequiredShieldTier = 0,
+                PlanetaryTimezoneOffsetHours = 2f,
+                Rarity = PlanetRarity.Common,
+                AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Metals, PlanetResourceType.Minerals },
+                DefenderMonsterCount = 3,
+                IsColonized = false,
+                OrbitalDefenseCleared = true,
+                SurplusItemIds = new List<string> { "ore_iron", "ore_crystal", "res_metals" },
+                HighDemandItemIds = new List<string> { "pot_heal", "crop_turnip" }
+            });
+
+            Planets.Add(new PlanetNode
+            {
+                PlanetId = "planet_ferrum",
+                Name = "Ferrum-IX (Cap. III)",
+                Biome = PlanetBiome.Volcanic,
+                ControllingFaction = FactionId.PyroForge,
+                SurfaceSeed = seed + 157,
+                StarX = 18f,
+                StarY = 1f,
+                StarZ = -10f,
+                DangerLevel = 2,
+                RequiredMinLevel = 22,
+                RequiredWarpTier = 1,
+                RequiredShieldTier = 0,
+                PlanetaryTimezoneOffsetHours = -3f,
+                Rarity = PlanetRarity.Rare,
+                AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Metals, PlanetResourceType.Minerals },
+                DefenderMonsterCount = 3,
+                SurplusItemIds = new List<string> { "ore_iron", "ore_meteor", "item_warp_fuel" },
+                HighDemandItemIds = new List<string> { "pot_panacea", "crop_moonwheat" }
+            });
+
+            Planets.Add(new PlanetNode
+            {
+                PlanetId = "planet_vyr",
+                Name = "Selva de Vyr (Cap. VI)",
+                Biome = PlanetBiome.Temperate,
+                ControllingFaction = FactionId.TerranUnion,
+                SurfaceSeed = seed + 181,
+                StarX = -18f,
+                StarY = 3f,
+                StarZ = -12f,
+                DangerLevel = 3,
+                RequiredMinLevel = 65,
+                RequiredWarpTier = 2,
+                RequiredShieldTier = 1,
+                PlanetaryTimezoneOffsetHours = 6f,
+                Rarity = PlanetRarity.Rare,
+                AvailableResources = new List<PlanetResourceType> { PlanetResourceType.OrganicMatter, PlanetResourceType.Minerals },
+                DefenderMonsterCount = 4,
+                SurplusItemIds = new List<string> { "drop_slime", "pot_panacea", "res_organic" },
+                HighDemandItemIds = new List<string> { "ore_meteor", "pot_fury_t2" }
+            });
+
+            Planets.Add(new PlanetNode
+            {
+                PlanetId = "planet_fenda",
+                Name = "Fenda dos Destroços (Cap. VII)",
+                Biome = PlanetBiome.Crystalline,
+                ControllingFaction = FactionId.CrystalConclave,
+                SurfaceSeed = seed + 211,
+                StarX = 28f,
+                StarY = 5f,
+                StarZ = 14f,
+                DangerLevel = 4,
+                RequiredMinLevel = 75,
+                RequiredWarpTier = 3,
+                RequiredShieldTier = 1,
+                PlanetaryTimezoneOffsetHours = -8f,
+                Rarity = PlanetRarity.Legendary,
+                AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Metals, PlanetResourceType.Minerals },
+                DefenderMonsterCount = 4,
+                SurplusItemIds = new List<string> { "drop_void", "item_warp_fuel", "ore_meteor" },
+                HighDemandItemIds = new List<string> { "pot_heal_high", "pot_mana_rare" }
+            });
+
+            Planets.Add(new PlanetNode
+            {
+                PlanetId = "planet_eclipse",
+                Name = "Santuário do Eclipse (Cap. VIII)",
+                Biome = PlanetBiome.Arid,
+                ControllingFaction = FactionId.CrystalConclave,
+                SurfaceSeed = seed + 239,
+                StarX = -28f,
+                StarY = -4f,
+                StarZ = 16f,
+                DangerLevel = 4,
+                RequiredMinLevel = 85,
+                RequiredWarpTier = 3,
+                RequiredShieldTier = 2,
+                PlanetaryTimezoneOffsetHours = -10f,
+                Rarity = PlanetRarity.Legendary,
+                AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Minerals, PlanetResourceType.Metals },
+                DefenderMonsterCount = 5,
+                SurplusItemIds = new List<string> { "drop_void", "pot_reflect_veil" },
+                HighDemandItemIds = new List<string> { "pot_supreme_anu", "ore_crystal" }
+            });
+
+            Planets.Add(new PlanetNode
+            {
+                PlanetId = "planet_anu_core",
+                Name = "Coração de ANU (Endgame)",
+                Biome = PlanetBiome.Crystalline,
+                ControllingFaction = FactionId.TerranUnion,
+                SurfaceSeed = seed + 271,
+                StarX = 0f,
+                StarY = 8f,
+                StarZ = 28f,
+                DangerLevel = 4,
+                RequiredMinLevel = 92,
+                RequiredWarpTier = 3,
+                RequiredShieldTier = 2,
+                PlanetaryTimezoneOffsetHours = 0f,
+                Rarity = PlanetRarity.Legendary,
+                AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Metals, PlanetResourceType.OrganicMatter, PlanetResourceType.Minerals },
+                DefenderMonsterCount = 5,
+                SurplusItemIds = new List<string> { "ore_crystal", "ore_meteor", "drop_void", "pot_supreme_anu" },
+                HighDemandItemIds = new List<string> { "pot_phoenix_serum" }
             });
         }
 
@@ -204,6 +345,11 @@ namespace PlanetDiscover.Core.Cosmos
 
         public bool CanTravelTo(string targetPlanetId, int warpDockLevel, int shieldLevel, out int fuelCost, out string reason)
         {
+            return CanTravelTo(targetPlanetId, warpDockLevel, shieldLevel, mainHeroLevel: 100, out fuelCost, out reason);
+        }
+
+        public bool CanTravelTo(string targetPlanetId, int warpDockLevel, int shieldLevel, int mainHeroLevel, out int fuelCost, out string reason)
+        {
             fuelCost = 0;
             var current = GetCurrentPlanet();
             var target = GetPlanet(targetPlanetId);
@@ -215,6 +361,11 @@ namespace PlanetDiscover.Core.Cosmos
             if (current.PlanetId == target.PlanetId)
             {
                 reason = "Você já está neste planeta.";
+                return false;
+            }
+            if (mainHeroLevel < target.RequiredMinLevel)
+            {
+                reason = $"BLOQUEADO POR NÍVEL: {target.Name} exige Personagem Principal no Nível {target.RequiredMinLevel} (atual: Lv. {mainHeroLevel}).";
                 return false;
             }
             if (Ship.WarpTier(warpDockLevel) < target.RequiredWarpTier)
@@ -248,7 +399,12 @@ namespace PlanetDiscover.Core.Cosmos
 
         public bool TravelTo(string targetPlanetId, int warpDockLevel, int shieldLevel, out string reason)
         {
-            if (!CanTravelTo(targetPlanetId, warpDockLevel, shieldLevel, out int fuelCost, out reason))
+            return TravelTo(targetPlanetId, warpDockLevel, shieldLevel, mainHeroLevel: 100, out reason);
+        }
+
+        public bool TravelTo(string targetPlanetId, int warpDockLevel, int shieldLevel, int mainHeroLevel, out string reason)
+        {
+            if (!CanTravelTo(targetPlanetId, warpDockLevel, shieldLevel, mainHeroLevel, out int fuelCost, out reason))
                 return false;
 
             Ship.Fuel -= fuelCost;

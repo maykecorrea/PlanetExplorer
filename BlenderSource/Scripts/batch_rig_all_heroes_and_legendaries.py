@@ -30,6 +30,7 @@ JOBS = [
     ("L3. Engenheiro Balístico.zip",              "Legendaries", "Legendary_03_DanteFerros",    24000, False, 0),
     ("L4. Inquisidor Psiônico ·.zip",             "Legendaries", "Legendary_04_LucienVey",      24000, False, 0),
     ("L5. Híbrida Dracônica.zip",                 "Legendaries", "Legendary_05_NyraAstria",     24000, False, 0),
+    ("L6. QUEBRADORA DE SISTEMAS.zip",            "Legendaries", "Legendary_06_RheaVoss",       24000, True,  0),
     ("L7. Mercenário Dimensional ·.zip",          "Legendaries", "Legendary_07_KieranAshvale",  24000, False, 0),
     ("L8A. Gêmea Celeste (Skyseer).zip",          "Legendaries", "Legendary_08A_SeleneVaelor",  24000, False, 0),
     ("L8B. Gêmeo Abissal (Netherseer.zip",        "Legendaries", "Legendary_08B_NoxianVaelor",  24000, False, 0),

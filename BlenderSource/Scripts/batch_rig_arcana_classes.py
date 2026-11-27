@@ -34,6 +34,8 @@ CLASS_MAP = [
     ("10. Psiônico",            "Class_09_Psionico"),
     ("11. Cronomante Estelar",  "Class_10_CronomanteEstelar"),
     ("samurai warrior 3d model","Class_11_RoninCristal"),
+    ("12. SAQUEADOR",           "Class_12_Saqueador"),
+    ("void KINGH",              "Class_13_CavaleiroVazio"),
     ("13. Oráculo Quântico2",   "Class_14_OraculoQuantico"),
     ("14. Arcanista de Plasma", "Class_15_ArcanistaPlasma"),
     ("16. Tecelã de Néon",      "Class_17_TecelaNeon"),
@@ -66,7 +68,7 @@ def resolve_input_files():
 
 def import_source_glb(src_path, tmp_dir):
     emissive_path = None
-    if src_path.lower().endswith(".zip"):
+    if src_path.lower().endswith(".zip") or zipfile.is_zipfile(src_path):
         with zipfile.ZipFile(src_path, 'r') as z:
             names = z.namelist()
             glb_name = next((n for n in names if "pbr" in n.lower() and n.lower().endswith(".glb")), None)

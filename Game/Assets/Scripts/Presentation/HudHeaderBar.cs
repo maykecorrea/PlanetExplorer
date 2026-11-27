@@ -61,6 +61,15 @@ namespace PlanetDiscover.Presentation
         private GameObject _systemsMenuPanel;
         private GameObject _optionsModalPanel;
 
+        // Botões controlados por Modo DEV e desbloqueio da Base Planetária (1º planeta conquistado)
+        private GameObject _topMapaBtnObj;
+        private Text _topMapaBtnText;
+        private GameObject _dev34HeroesBtnObj;
+        private GameObject _dropdownSkirmishDevBtnObj;
+        private GameObject _dropdownBaseUpgradesBtnObj;
+        private GameObject _dropdownAnimalsBtnObj;
+        private GameSession _lastRefreshedSession;
+
         // Controles do Modal de Configurações (Som, Gráficos, Idiomas)
         private Text _optTitleText;
         private Text _optSoundHeaderText;
@@ -75,6 +84,12 @@ namespace PlanetDiscover.Presentation
         private Text _optSuperHdLabelText;
         private Image _optSuperHdOnBg;
         private Image _optSuperHdOffBg;
+        private Text _optFullscreenLabelText;
+        private Image _optFullscreenOnBg;
+        private Image _optFullscreenOffBg;
+        private Text _optVSyncLabelText;
+        private Image _optVSyncOnBg;
+        private Image _optVSyncOffBg;
         private Text _optResLabelText;
         private Image _optResHighBg;
         private Image _optResMedBg;
@@ -90,6 +105,7 @@ namespace PlanetDiscover.Presentation
         private Text _optLoadBtnText;
         private Text _optCloseBtnText;
         private static Sprite _gearIconSprite;
+        private static Sprite _bookIconSprite;
 
         public bool IsOptionsOpen => _optionsModalPanel != null && _optionsModalPanel.activeSelf;
         public bool IsSystemsMenuOpen => _systemsMenuPanel != null && _systemsMenuPanel.activeSelf;
@@ -144,10 +160,64 @@ namespace PlanetDiscover.Presentation
             BuildHeaderBar(canvasRoot);
             BuildSystemsDropdown(canvasRoot);
             BuildOptionsModal(canvasRoot);
+
+            DevModeController.OnDevModeChanged -= HandleDevModeChanged;
+            DevModeController.OnDevModeChanged += HandleDevModeChanged;
+            RefreshGatedButtons(_lastRefreshedSession);
+        }
+
+        private void OnDestroy()
+        {
+            DevModeController.OnDevModeChanged -= HandleDevModeChanged;
+        }
+
+        private void HandleDevModeChanged(bool _)
+        {
+            RefreshGatedButtons(_lastRefreshedSession);
+        }
+
+        private void RefreshGatedButtons(GameSession session)
+        {
+            bool dev = DevModeController.IsDevModeEnabled;
+            bool baseUnlocked = session != null ? session.CanAccessPlanetaryBase(dev) : dev;
+
+            if (_dev34HeroesBtnObj != null) _dev34HeroesBtnObj.SetActive(dev);
+            if (_dropdownSkirmishDevBtnObj != null) _dropdownSkirmishDevBtnObj.SetActive(dev);
+            if (_dropdownBaseUpgradesBtnObj != null) _dropdownBaseUpgradesBtnObj.SetActive(baseUnlocked);
+            if (_dropdownAnimalsBtnObj != null) _dropdownAnimalsBtnObj.SetActive(baseUnlocked);
+
+            if (_topMapaBtnText != null)
+            {
+                if (session != null && session.IsInChapter01KharDun)
+                    _topMapaBtnText.text = "Khar-Dûn";
+                else if (baseUnlocked)
+                    _topMapaBtnText.text = "Base";
+                else
+                    _topMapaBtnText.text = "Nave-Mãe";
+            }
         }
 
         public void ToggleOptionsModal()
         {
+            // Usa o novo modal AAA SettingsModalPanel (UI Toolkit) em vez do modal UGUI legado!
+            if (_ctrl?.ExclusiveUI?.SettingsModal != null)
+            {
+                if (_systemsMenuPanel != null) _systemsMenuPanel.SetActive(false);
+                if (_optionsModalPanel != null) _optionsModalPanel.SetActive(false);
+                if (_ctrl.ExclusiveUI.ThemeManager != null &&
+                    _ctrl.ExclusiveUI.ThemeManager.ActivePanel == PlanetDiscover.Presentation.UI.ExclusivePanelId.Settings)
+                {
+                    _ctrl.ExclusiveUI.SettingsModal.CloseSettings();
+                }
+                else
+                {
+                    bool fromMenu = _ctrl.ExclusiveUI.ThemeManager != null &&
+                                    _ctrl.ExclusiveUI.ThemeManager.IsBlockingFrontendScreenOpen;
+                    _ctrl.ExclusiveUI.SettingsModal.Open(returnToMainMenu: fromMenu);
+                }
+                return;
+            }
+
             if (_optionsModalPanel == null) return;
             bool next = !_optionsModalPanel.activeSelf;
             if (next && _systemsMenuPanel != null) _systemsMenuPanel.SetActive(false);
@@ -177,6 +247,8 @@ namespace PlanetDiscover.Presentation
         public void Refresh(GameSession session)
         {
             if (session == null) return;
+            _lastRefreshedSession = session;
+            RefreshGatedButtons(session);
 
             HudHeaderSnapshot snap = session.GetHudHeaderSnapshot();
 
@@ -202,11 +274,11 @@ namespace PlanetDiscover.Presentation
             if (_mpTooltipText != null)
                 _mpTooltipText.text = $"Mana: {snap.MpCurrent} / {snap.MpMax}";
 
-            // 2. Os 3 Recursos Planetários + Ouro
+            // 2. Os 3 Recursos Planetários + Soberanos (moeda oficial)
             if (_metalsValueText != null) _metalsValueText.text = snap.Metals.ToString();
             if (_organicValueText != null) _organicValueText.text = snap.OrganicMatter.ToString();
             if (_mineralsValueText != null) _mineralsValueText.text = snap.Minerals.ToString();
-            if (_goldValueText != null) _goldValueText.text = $"{snap.Gold}G";
+            if (_goldValueText != null) _goldValueText.text = $"{snap.Gold:N0}";
 
             // 3. Relógio Mundial (24h Real / Simulado + Fase do Dia)
             string phaseName = GalacticClock.GetPhaseDisplayName(snap.DayPhase);
@@ -236,103 +308,109 @@ namespace PlanetDiscover.Presentation
 
         private void BuildHeaderBar(Transform root)
         {
-            // Container principal do Header
-            var bar = CreateRectPanel(root, "SciFiHeaderBar",
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
-                Vector2.zero, new Vector2(0f, HeaderHeight),
-                new Color(0.04f, 0.07f, 0.13f, 0.94f));
+            // Layout Aion 2 AAA: SEM barra opaca gigante bloqueando o topo da tela!
+            // - Canto Superior Esquerdo: faixa fina translúcida de Moeda (Soberanos) e 3 Recursos
+            // - Centro Superior: 100% LIVRE para a Barra de Vida do Monstro / Chefe (CombatTargetHeaderHud)
+            // - Canto Superior Direito: ícones compactos de utilidades + micro-relógio acima do Minimapa
 
-            // Linha de brilho inferior ciano
-            CreateRectPanel(bar.transform, "HeaderBottomGlow",
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
-                Vector2.zero, new Vector2(0f, 2f),
-                new Color(0.20f, 0.74f, 0.98f, 0.72f));
+            // ===== 1. TOPO-ESQUERDO: FAIXA ULTRA-COMPACTA DE RECURSOS & SOBERANOS =====
+            var resStrip = CreateRectPanel(root, "AionTopLeftCurrencyStrip",
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(12f, -8f), new Vector2(410f, 32f),
+                new Color(0.03f, 0.05f, 0.09f, 0.62f));
+            var resOut = resStrip.AddComponent<Outline>();
+            resOut.effectColor = new Color(0.62f, 0.52f, 0.30f, 0.36f);
+            resOut.effectDistance = new Vector2(1f, -1f);
 
-            // ===== 1. ESQUERDA: HERÓI + BARRAS DE VIDA E MANA (0.00 -> 0.285) =====
-            var vitalsCard = CreateCard(bar.transform, "VitalsCard",
-                new Vector2(0.006f, 0.09f), new Vector2(0.285f, 0.91f),
-                new Color(0.07f, 0.11f, 0.19f, 0.92f));
-
-            // Badge clicável do Herói (abre Ficha)
-            var heroBtnGo = CreateCard(vitalsCard.transform, "HeroBadgeBtn",
-                new Vector2(0.015f, 0.10f), new Vector2(0.32f, 0.90f),
-                new Color(0.11f, 0.20f, 0.34f, 0.95f));
-            var heroBtn = heroBtnGo.AddComponent<Button>();
-            heroBtn.onClick.AddListener(() => _ctrl?.ToggleCharacterModal());
-            _heroNameText = CreateText(heroBtnGo.transform, "HeroNameTxt", "Herói Nv.1", 14, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(4f, 2f), new Vector2(-4f, -2f), FontStyle.Bold, new Color(0.92f, 0.97f, 1f));
-
-            // Barra de Vida (HP) — ícone ♡ exclusivo, % na barra, total absoluto no hover
-            BuildVitalBar(vitalsCard.transform, "HpBar",
-                new Vector2(0.34f, 0.53f), new Vector2(0.985f, 0.91f),
-                new Color(0.16f, 0.05f, 0.08f, 0.96f),
-                new Color(0.88f, 0.18f, 0.25f, 1f),
-                new Color(1.00f, 0.42f, 0.48f, 0.85f),
-                "icon_vital_hp", "♥",
-                "100%", "Vida: 130 / 130",
-                out _hpFillRect, out _hpShimmerRect, out _hpValueText, out _hpTooltipObj, out _hpTooltipText);
-
-            // Barra de Mana (MP) — ícone arcano exclusivo, % na barra, total absoluto no hover
-            BuildVitalBar(vitalsCard.transform, "MpBar",
-                new Vector2(0.34f, 0.09f), new Vector2(0.985f, 0.47f),
-                new Color(0.05f, 0.09f, 0.22f, 0.96f),
-                new Color(0.14f, 0.56f, 0.98f, 1f),
-                new Color(0.45f, 0.85f, 1.00f, 0.85f),
-                "icon_vital_mp", "◆",
-                "100%", "Mana: 40 / 40",
-                out _mpFillRect, out _mpShimmerRect, out _mpValueText, out _mpTooltipObj, out _mpTooltipText);
-
-            // ===== 2. CENTRO-ESQUERDA: OS 3 RECURSOS + OURO (0.292 -> 0.565) =====
-            var resContainer = CreateCard(bar.transform, "ResourcesStrip",
-                new Vector2(0.292f, 0.09f), new Vector2(0.565f, 0.91f),
-                new Color(0.07f, 0.11f, 0.19f, 0.92f));
-            var resLayout = resContainer.AddComponent<HorizontalLayoutGroup>();
-            resLayout.padding = new RectOffset(8, 8, 6, 6);
+            var resLayout = resStrip.AddComponent<HorizontalLayoutGroup>();
+            resLayout.padding = new RectOffset(8, 8, 3, 3);
             resLayout.spacing = 6f;
             resLayout.childForceExpandWidth = true;
             resLayout.childForceExpandHeight = true;
 
-            _metalsValueText = CreateResourcePill(resContainer.transform, "Metais", new Color(0.34f, 0.72f, 0.92f), "icon_res_metals");
-            _organicValueText = CreateResourcePill(resContainer.transform, "Orgânico", new Color(0.30f, 0.84f, 0.48f), "icon_res_organic");
-            _mineralsValueText = CreateResourcePill(resContainer.transform, "Minerais", new Color(0.78f, 0.48f, 0.96f), "icon_res_minerals");
-            _goldValueText = CreateResourcePill(resContainer.transform, "Ouro", new Color(0.96f, 0.78f, 0.24f), "icon_res_gold");
+            _goldValueText = CreateResourcePill(resStrip.transform, "Sob.", new Color(0.96f, 0.80f, 0.32f), "icon_res_gold");
+            _metalsValueText = CreateResourcePill(resStrip.transform, "Met.", new Color(0.42f, 0.76f, 0.96f), "icon_res_metals");
+            _organicValueText = CreateResourcePill(resStrip.transform, "Org.", new Color(0.36f, 0.86f, 0.54f), "icon_res_organic");
+            _mineralsValueText = CreateResourcePill(resStrip.transform, "Min.", new Color(0.80f, 0.54f, 0.98f), "icon_res_minerals");
 
-            // ===== 3. CENTRO-DIREITA: RELÓGIO MUNDIAL (0.572 -> 0.752) =====
-            var clockCard = CreateCard(bar.transform, "WorldClockCard",
-                new Vector2(0.572f, 0.09f), new Vector2(0.752f, 0.91f),
-                new Color(0.06f, 0.10f, 0.18f, 0.95f));
+            // ===== 2. BACKING OCULTO DE VITAIS (mantém 100% compatibilidade com propriedades & testes) =====
+            // Os vitais reais (HP/MP/TP) agora brilham no Dock Simétrico Inferior estilo Aion 2!
+            var hiddenVitals = CreateRectPanel(root, "LegacyVitalsBacking",
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(-2000f, 2000f), new Vector2(260f, 48f),
+                new Color(0f, 0f, 0f, 0f));
+            hiddenVitals.SetActive(false);
 
-            var dotGo = CreateCard(clockCard.transform, "PhaseDot",
-                new Vector2(0.04f, 0.30f), new Vector2(0.095f, 0.70f),
-                new Color(1f, 0.9f, 0.35f, 1f));
-            _clockPhaseDot = dotGo.GetComponent<Image>();
+            _heroNameText = CreateText(hiddenVitals.transform, "HeroNameTxt", "Herói Nv.1", 12, TextAnchor.MiddleLeft,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, FontStyle.Bold, Color.white);
+            BuildVitalBar(hiddenVitals.transform, "HpBar",
+                new Vector2(0f, 0.5f), new Vector2(1f, 1f),
+                new Color(0.16f, 0.05f, 0.08f, 0.96f), new Color(0.88f, 0.18f, 0.25f, 1f), new Color(1f, 0.42f, 0.48f, 0.85f),
+                "icon_vital_hp", "♥", "100%", "Vida: 130 / 130",
+                out _hpFillRect, out _hpShimmerRect, out _hpValueText, out _hpTooltipObj, out _hpTooltipText);
+            BuildVitalBar(hiddenVitals.transform, "MpBar",
+                new Vector2(0f, 0f), new Vector2(1f, 0.5f),
+                new Color(0.05f, 0.09f, 0.22f, 0.96f), new Color(0.14f, 0.56f, 0.98f, 1f), new Color(0.45f, 0.85f, 1f, 0.85f),
+                "icon_vital_mp", "◆", "100%", "Mana: 40 / 40",
+                out _mpFillRect, out _mpShimmerRect, out _mpValueText, out _mpTooltipObj, out _mpTooltipText);
 
-            _clockTimeText = CreateText(clockCard.transform, "ClockTime", "12:00:00  ·  Dia 1", 17, TextAnchor.MiddleLeft,
-                new Vector2(0.12f, 0.44f), new Vector2(0.97f, 0.95f), Vector2.zero, Vector2.zero, FontStyle.Bold, new Color(0.96f, 0.98f, 1f));
+            // ===== 3. TOPO-DIREITO: ÍCONES COMPACTOS ESTILO AION 2 + MINI-RELÓGIO =====
+            var topRightDock = CreateRectPanel(root, "AionTopRightUtilityDock",
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-12f, -8f), new Vector2(396f, 34f),
+                new Color(0.03f, 0.05f, 0.09f, 0.66f));
+            var trOut = topRightDock.AddComponent<Outline>();
+            trOut.effectColor = new Color(0.62f, 0.52f, 0.30f, 0.36f);
+            trOut.effectDistance = new Vector2(1f, -1f);
 
-            _clockSubText = CreateText(clockCard.transform, "ClockSub", "Terra Verde · Dia Solar (Mundial 24h)", 12, TextAnchor.MiddleLeft,
-                new Vector2(0.12f, 0.05f), new Vector2(0.97f, 0.46f), Vector2.zero, Vector2.zero, FontStyle.Normal, new Color(0.68f, 0.82f, 0.95f));
-
-            // ===== 4. DIREITA: MODOS RÁPIDOS + MENU + OPÇÕES/CONF (0.759 -> 0.994) =====
             var actionsRow = new GameObject("HeaderActions", typeof(RectTransform), typeof(HorizontalLayoutGroup));
-            actionsRow.transform.SetParent(bar.transform, false);
+            actionsRow.transform.SetParent(topRightDock.transform, false);
             var aRt = (RectTransform)actionsRow.transform;
-            aRt.anchorMin = new Vector2(0.759f, 0.12f);
-            aRt.anchorMax = new Vector2(0.994f, 0.88f);
-            aRt.offsetMin = Vector2.zero;
-            aRt.offsetMax = Vector2.zero;
+            aRt.anchorMin = Vector2.zero;
+            aRt.anchorMax = Vector2.one;
+            aRt.offsetMin = new Vector2(4f, 3f);
+            aRt.offsetMax = new Vector2(-4f, -3f);
 
             var hl = actionsRow.GetComponent<HorizontalLayoutGroup>();
-            hl.spacing = 6f;
+            hl.spacing = 4f;
             hl.childForceExpandWidth = true;
             hl.childForceExpandHeight = true;
 
-            CreateHeaderButton(actionsRow.transform, "Fazenda", new Color(0.15f, 0.44f, 0.28f), () => { CloseAllMenus(); _ctrl?.SwitchMode(GameModeState.FarmAndExplore); });
-            CreateHeaderButton(actionsRow.transform, "Espaço", new Color(0.15f, 0.34f, 0.62f), () => { CloseAllMenus(); _ctrl?.SwitchMode(GameModeState.StarMap); });
-            CreateHeaderButton(actionsRow.transform, "Classes 3D", new Color(0.62f, 0.46f, 0.12f), () => { CloseAllMenus(); _ctrl?.ExclusiveUI?.ToggleLive3DCharacterClassSwitcher(); });
-            CreateHeaderButton(actionsRow.transform, "Ficha (C)", new Color(0.18f, 0.42f, 0.56f), () => { CloseAllMenus(); _ctrl?.ToggleCharacterModal(); });
-            CreateHeaderButton(actionsRow.transform, "Menu", new Color(0.22f, 0.28f, 0.40f), ToggleSystemsMenu);
+            var mapaBtn = CreateHeaderButton(actionsRow.transform, "Nave-Mãe", new Color(0.14f, 0.34f, 0.24f), () =>
+            {
+                CloseAllMenus();
+                if (_ctrl?.Session != null && !_ctrl.Session.IsInChapter01KharDun && !_ctrl.Session.CanAccessPlanetaryBase(DevModeController.IsDevModeEnabled))
+                    _ctrl.EnterMotherShipHub();
+                else
+                    _ctrl?.SwitchMode(GameModeState.FarmAndExplore);
+            });
+            _topMapaBtnObj = mapaBtn.gameObject;
+            _topMapaBtnText = mapaBtn.GetComponentInChildren<Text>();
+
+            CreateHeaderButton(actionsRow.transform, "Espaço", new Color(0.14f, 0.28f, 0.50f), () => { CloseAllMenus(); _ctrl?.SwitchMode(GameModeState.StarMap); });
+            var dev34Btn = CreateHeaderButton(actionsRow.transform, "34 Heróis", new Color(0.52f, 0.38f, 0.12f), () => { CloseAllMenus(); _ctrl?.ExclusiveUI?.ToggleLive3DCharacterClassSwitcher(); });
+            _dev34HeroesBtnObj = dev34Btn.gameObject;
+            _dev34HeroesBtnObj.SetActive(DevModeController.IsDevModeEnabled);
+            CreateHeaderButton(actionsRow.transform, "Ficha", new Color(0.16f, 0.36f, 0.48f), () => { CloseAllMenus(); _ctrl?.ToggleCharacterModal(); });
+            CreateBookBestiaryButton(actionsRow.transform, () => { CloseAllMenus(); _ctrl?.ExclusiveUI?.ToggleBestiaryCodex(); });
+            CreateHeaderButton(actionsRow.transform, "Menu", new Color(0.20f, 0.24f, 0.34f), ToggleSystemsMenu);
             CreateGearSettingsButton(actionsRow.transform, ToggleOptionsModal);
+
+            // Mini-pílula discreta do Relógio Mundial logo à esquerda da faixa superior direita (sem poluir o centro!)
+            var clockCard = CreateRectPanel(root, "WorldClockCompactPill",
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-416f, -8f), new Vector2(168f, 34f),
+                new Color(0.03f, 0.05f, 0.09f, 0.58f));
+            var dotGo = CreateCard(clockCard.transform, "PhaseDot",
+                new Vector2(0.04f, 0.34f), new Vector2(0.095f, 0.66f),
+                new Color(1f, 0.9f, 0.35f, 1f));
+            _clockPhaseDot = dotGo.GetComponent<Image>();
+
+            _clockTimeText = CreateText(clockCard.transform, "ClockTime", "12:00:00 · Dia 1", 11, TextAnchor.MiddleLeft,
+                new Vector2(0.13f, 0.46f), new Vector2(0.97f, 0.96f), Vector2.zero, Vector2.zero, FontStyle.Bold, new Color(0.95f, 0.97f, 1f));
+
+            _clockSubText = CreateText(clockCard.transform, "ClockSub", "Terra Nova · Dia", 9, TextAnchor.MiddleLeft,
+                new Vector2(0.13f, 0.04f), new Vector2(0.97f, 0.48f), Vector2.zero, Vector2.zero, FontStyle.Normal, new Color(0.68f, 0.80f, 0.94f));
         }
 
         private static Sprite LoadHudIcon(string iconName)
@@ -559,14 +637,15 @@ namespace PlanetDiscover.Presentation
             vl.childForceExpandHeight = true;
 
             CreateHeaderButton(_systemsMenuPanel.transform, "História / Missões", new Color(0.46f, 0.30f, 0.14f), () => { CloseAllMenus(); _hud?.ToggleTab(HudTab.StoryCampaign); });
-            CreateHeaderButton(_systemsMenuPanel.transform, "Combate Tático", new Color(0.56f, 0.18f, 0.20f), () => { CloseAllMenus(); _ctrl?.StartSkirmish(); });
+            _dropdownSkirmishDevBtnObj = CreateHeaderButton(_systemsMenuPanel.transform, "[DEV] Combate Tático", new Color(0.56f, 0.18f, 0.20f), () => { CloseAllMenus(); _ctrl?.StartSkirmish(); }).gameObject;
+            _dropdownSkirmishDevBtnObj.SetActive(DevModeController.IsDevModeEnabled);
             CreateHeaderButton(_systemsMenuPanel.transform, "Arena PvP", new Color(0.54f, 0.14f, 0.34f), () => { CloseAllMenus(); _hud?.ToggleTab(HudTab.PvPArena); });
             CreateHeaderButton(_systemsMenuPanel.transform, "Hangar & Frota", new Color(0.18f, 0.40f, 0.54f), () => { CloseAllMenus(); _hud?.ToggleTab(HudTab.Hangar); });
             CreateHeaderButton(_systemsMenuPanel.transform, "Inventário & Itens", new Color(0.22f, 0.28f, 0.38f), () => { CloseAllMenus(); _hud?.ToggleTab(HudTab.InventoryCraft); });
             CreateHeaderButton(_systemsMenuPanel.transform, "Classes & Jobs", new Color(0.22f, 0.28f, 0.38f), () => { CloseAllMenus(); _hud?.ToggleTab(HudTab.JobsAndExp); });
-            CreateHeaderButton(_systemsMenuPanel.transform, "Upgrades da Base", new Color(0.22f, 0.28f, 0.38f), () => { CloseAllMenus(); _hud?.ToggleTab(HudTab.BaseUpgrades); });
+            _dropdownBaseUpgradesBtnObj = CreateHeaderButton(_systemsMenuPanel.transform, "Upgrades da Base", new Color(0.22f, 0.28f, 0.38f), () => { CloseAllMenus(); _hud?.ToggleTab(HudTab.BaseUpgrades); }).gameObject;
             CreateHeaderButton(_systemsMenuPanel.transform, "Comércio & Diplomacia", new Color(0.22f, 0.28f, 0.38f), () => { CloseAllMenus(); _hud?.ToggleTab(HudTab.TradeAndDiplomacy); });
-            CreateHeaderButton(_systemsMenuPanel.transform, "Animais & Fazenda", new Color(0.22f, 0.28f, 0.38f), () => { CloseAllMenus(); _hud?.ToggleTab(HudTab.Animals); });
+            _dropdownAnimalsBtnObj = CreateHeaderButton(_systemsMenuPanel.transform, "Animais & Fazenda", new Color(0.22f, 0.28f, 0.38f), () => { CloseAllMenus(); _hud?.ToggleTab(HudTab.Animals); }).gameObject;
 
             _systemsMenuPanel.SetActive(false);
         }
@@ -580,7 +659,7 @@ namespace PlanetDiscover.Presentation
 
             var card = CreateRectPanel(_optionsModalPanel.transform, "OptionsCard",
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(640f, 650f),
+                Vector2.zero, new Vector2(660f, 720f),
                 new Color(0.05f, 0.09f, 0.17f, 0.98f));
 
             // Borda superior azul-ciano brilhante
@@ -627,6 +706,12 @@ namespace PlanetDiscover.Presentation
             CreateOnOffRow(body.transform, "SuperHdRow", out _optSuperHdLabelText, out _optSuperHdOnBg, out _optSuperHdOffBg,
                 () => { GameSettingsManager.SetSuperHdEnabled(true); RefreshOptionsLabels(); },
                 () => { GameSettingsManager.SetSuperHdEnabled(false); RefreshOptionsLabels(); });
+            CreateOnOffRow(body.transform, "FullscreenRow", out _optFullscreenLabelText, out _optFullscreenOnBg, out _optFullscreenOffBg,
+                () => { GameSettingsManager.SetFullscreenEnabled(true); RefreshOptionsLabels(); },
+                () => { GameSettingsManager.SetFullscreenEnabled(false); RefreshOptionsLabels(); });
+            CreateOnOffRow(body.transform, "VSyncRow", out _optVSyncLabelText, out _optVSyncOnBg, out _optVSyncOffBg,
+                () => { GameSettingsManager.SetVSyncEnabled(true); RefreshOptionsLabels(); },
+                () => { GameSettingsManager.SetVSyncEnabled(false); RefreshOptionsLabels(); });
             CreateResolutionRow(body.transform);
 
             // ===== SEÇÃO 3: IDIOMAS (EN, BR, PT, CH, FR, AL, AR UAE) =====
@@ -656,7 +741,7 @@ namespace PlanetDiscover.Presentation
             });
             _optHeroFemaleBg = femaleBtn.GetComponent<Image>();
 
-            // ===== RODAPÉ: SALVAR / CARREGAR / FECHAR =====
+            // ===== RODAPÉ: SALVAR / CARREGAR / FECHAR / SAIR DO JOGO =====
             var footerRow = CreateHorizontalRow(body.transform, "FooterActionsRow", 40f, 8f);
             var saveBtn = CreateHeaderButton(footerRow.transform, GameSettingsManager.T("save"), new Color(0.15f, 0.44f, 0.28f), () => { _ctrl?.SaveGame(); CloseOptionsModal(); });
             _optSaveBtnText = saveBtn.GetComponentInChildren<Text>();
@@ -664,6 +749,7 @@ namespace PlanetDiscover.Presentation
             _optLoadBtnText = loadBtn.GetComponentInChildren<Text>();
             var backBtn = CreateHeaderButton(footerRow.transform, GameSettingsManager.T("close"), new Color(0.16f, 0.30f, 0.52f), CloseOptionsModal);
             _optCloseBtnText = backBtn.GetComponentInChildren<Text>();
+            CreateHeaderButton(footerRow.transform, "SAIR", new Color(0.62f, 0.16f, 0.20f), GameSettingsManager.QuitGameSafely);
 
             RefreshOptionsLabels();
             _optionsModalPanel.SetActive(false);
@@ -823,6 +909,14 @@ namespace PlanetDiscover.Presentation
             if (_optSuperHdOnBg != null) _optSuperHdOnBg.color = GameSettingsManager.SuperHdEnabled ? activeBlue : inactiveSlate;
             if (_optSuperHdOffBg != null) _optSuperHdOffBg.color = !GameSettingsManager.SuperHdEnabled ? activeBlue : inactiveSlate;
 
+            if (_optFullscreenLabelText != null) _optFullscreenLabelText.text = "Tela Cheia (Sem Bordas)";
+            if (_optFullscreenOnBg != null) _optFullscreenOnBg.color = GameSettingsManager.FullscreenEnabled ? activeBlue : inactiveSlate;
+            if (_optFullscreenOffBg != null) _optFullscreenOffBg.color = !GameSettingsManager.FullscreenEnabled ? activeBlue : inactiveSlate;
+
+            if (_optVSyncLabelText != null) _optVSyncLabelText.text = "V-Sync (Anti-Tearing)";
+            if (_optVSyncOnBg != null) _optVSyncOnBg.color = GameSettingsManager.VSyncEnabled ? activeBlue : inactiveSlate;
+            if (_optVSyncOffBg != null) _optVSyncOffBg.color = !GameSettingsManager.VSyncEnabled ? activeBlue : inactiveSlate;
+
             if (_optResLabelText != null) _optResLabelText.text = GameSettingsManager.T("resolution");
             if (_optResHighTxt != null) _optResHighTxt.text = GameSettingsManager.T("high");
             if (_optResMedTxt != null) _optResMedTxt.text = GameSettingsManager.T("medium");
@@ -844,6 +938,73 @@ namespace PlanetDiscover.Presentation
             if (_optSaveBtnText != null) _optSaveBtnText.text = GameSettingsManager.T("save");
             if (_optLoadBtnText != null) _optLoadBtnText.text = GameSettingsManager.T("load");
             if (_optCloseBtnText != null) _optCloseBtnText.text = GameSettingsManager.T("close");
+        }
+
+        private Button CreateBookBestiaryButton(Transform parent, Action onClick)
+        {
+            var go = new GameObject("Btn_BestiaryBook", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            go.transform.SetParent(parent, false);
+            var le = go.GetComponent<LayoutElement>();
+            le.preferredWidth = 54f;
+            le.flexibleWidth = 0f;
+
+            // Botão dourado-safira com Ícone de Livro para abrir o Bestiário (Tecla B)
+            go.GetComponent<Image>().color = new Color(0.22f, 0.16f, 0.46f, 1f);
+            var btn = go.GetComponent<Button>();
+            btn.onClick.AddListener(() => onClick?.Invoke());
+
+            var iconGo = new GameObject("BookIcon", typeof(RectTransform), typeof(Image));
+            iconGo.transform.SetParent(go.transform, false);
+            var irt = (RectTransform)iconGo.transform;
+            irt.anchorMin = new Vector2(0.14f, 0.12f);
+            irt.anchorMax = new Vector2(0.86f, 0.88f);
+            irt.offsetMin = Vector2.zero;
+            irt.offsetMax = Vector2.zero;
+            var img = iconGo.GetComponent<Image>();
+            img.sprite = GetOrCreateBookIconSprite();
+            img.preserveAspect = true;
+            img.color = Color.white;
+            img.raycastTarget = false;
+            return btn;
+        }
+
+        private static Sprite GetOrCreateBookIconSprite()
+        {
+            if (_bookIconSprite != null) return _bookIconSprite;
+
+            var customTex = Resources.Load<Texture2D>("Textures/UI/Bestiary/icon_bestiary_book");
+            if (customTex != null)
+            {
+                _bookIconSprite = Sprite.Create(customTex, new Rect(0, 0, customTex.width, customTex.height), new Vector2(0.5f, 0.5f));
+                return _bookIconSprite;
+            }
+
+            // Fallback procedural limpo de Livro Aberto Dourado/Ciano até a arte 2D ser enviada
+            const int sz = 64;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            Color clear = new Color(0f, 0f, 0f, 0f);
+            Color gold = new Color(0.98f, 0.82f, 0.36f, 1f);
+            Color page = new Color(0.86f, 0.95f, 1.00f, 1f);
+            Color spine = new Color(0.24f, 0.80f, 1.00f, 1f);
+
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    bool inOuter = x >= 8 && x <= 55 && y >= 12 && y <= 52;
+                    bool isSpine = Math.Abs(x - 32) <= 2 && y >= 12 && y <= 52;
+                    bool isLeftPage = x >= 12 && x <= 29 && y >= 16 && y <= 48;
+                    bool isRightPage = x >= 35 && x <= 51 && y >= 16 && y <= 48;
+                    if (!inOuter) tex.SetPixel(x, y, clear);
+                    else if (isSpine) tex.SetPixel(x, y, spine);
+                    else if (isLeftPage || isRightPage) tex.SetPixel(x, y, page);
+                    else tex.SetPixel(x, y, gold);
+                }
+            }
+            tex.Apply();
+            _bookIconSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f));
+            return _bookIconSprite;
         }
 
         private Button CreateGearSettingsButton(Transform parent, Action onClick)

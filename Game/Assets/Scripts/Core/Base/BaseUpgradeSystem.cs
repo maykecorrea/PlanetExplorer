@@ -163,7 +163,7 @@ namespace PlanetDiscover.Core.Base
             var (goldCost, metalsCost, organicCost, mineralsCost) = GetNextUpgradeCost(module);
             if (inv.Gold < goldCost)
             {
-                reason = $"Ouro insuficiente ({goldCost}G necessários).";
+                reason = $"Soberanos insuficientes ({goldCost:N0} Soberanos necessários).";
                 return false;
             }
 

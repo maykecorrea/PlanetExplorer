@@ -23,6 +23,9 @@ namespace PlanetDiscover.Editor
             if (!norm.StartsWith(MonsterModelsFolder, StringComparison.OrdinalIgnoreCase)) return;
 
             var importer = (ModelImporter)assetImporter;
+            // Rigs Legacy com ossos exportados do Blender 3.3.21 devem manter bakeAxisConversion = false
+            // para evitar dupla rotação de +90° X nos keyframes do Dragão/Hidra Mecânica!
+            importer.bakeAxisConversion = false;
             importer.animationType = ModelImporterAnimationType.Legacy;
             importer.importAnimation = true;
             importer.generateAnimations = ModelImporterGenerateAnimations.GenerateAnimations;

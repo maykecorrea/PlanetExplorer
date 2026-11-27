@@ -1,47 +1,147 @@
 using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
-    /// Controlador de Animação 3D para Monstros (Idle, Walk, Attack, Skill, Hit, Death):
-    /// - Reproduz automaticamente os 6 clipes Legacy exportados do Blender 3.3.21 com CrossFade suave.
-    /// - Mantém um fallback procedural sutil de respiração/flutuação caso algum monstro ainda não tenha clipe.
+    /// Controlador de Animação 3D &amp; Visibilidade Blindada para Monstros (Idle, Walk, Attack, Skill, Hit, Death):
+    /// - Reproduz os clipes Legacy exportados do Blender 3.3.21 com resolução robusta de nomes e CrossFade limpo
+    ///   (sem a sequência conflitante CrossFade+Rewind+Play que quebrava a pose).
+    /// - Blindagem total contra Frustum Culling ("criaturas sumindo"): força SkinnedMeshRenderer.updateWhenOffscreen = true,
+    ///   expande localBounds e define AnimationCullingType.AlwaysAnimate.
+    /// - Mantém cadáver visível durante a animação Death antes de dissolver suavemente.
     /// </summary>
     public sealed class MonsterAnimationController : MonoBehaviour
     {
         private Animation _anim;
+        private readonly Dictionary<string, string> _resolvedClipNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private Transform _lockedVisualChild;
+        private Vector3 _initialVisualLocalPos;
+        private Vector3 _initialScale = Vector3.one;
+
         private string _currentState = "Idle";
         private float _oneShotLockTimer;
         private bool _isDead;
-        private float _clock;
+        private float _deathElapsed;
+        private bool _deathFinished;
 
         public string CurrentClipState => _currentState;
+        public bool IsDead => _isDead;
+        public float DeathElapsedSeconds => _deathElapsed;
         public bool HasLegacyAnimation => _anim != null && _anim.GetClipCount() > 0;
         public int LoadedClipCount => _anim != null ? _anim.GetClipCount() : 0;
 
         public void Initialize()
         {
+            _initialScale = transform.localScale;
             if (_anim == null)
-                _anim = GetComponent<Animation>() ?? GetComponentInChildren<Animation>();
+                _anim = GetComponent<Animation>() ?? GetComponentInChildren<Animation>(true);
+
+            // Cache do filho visual para impedir que root motion de clipes Legacy desloque o mesh para longe da posição lógica!
+            if (transform.childCount > 0)
+            {
+                _lockedVisualChild = transform.GetChild(0);
+                _initialVisualLocalPos = _lockedVisualChild.localPosition;
+            }
+
+            EnforceAlwaysVisible(gameObject);
 
             if (_anim != null)
             {
                 _anim.playAutomatically = false;
+                _anim.cullingType = AnimationCullingType.AlwaysAnimate;
+                IndexAvailableClips();
                 ConfigureWrapMode("Idle", WrapMode.Loop);
                 ConfigureWrapMode("Walk", WrapMode.Loop);
                 ConfigureWrapMode("Attack", WrapMode.Once);
                 ConfigureWrapMode("Skill", WrapMode.Once);
                 ConfigureWrapMode("Hit", WrapMode.Once);
                 ConfigureWrapMode("Death", WrapMode.ClampForever);
-                PlayLoop("Idle");
+                PlayLoop("Idle", instant: true);
             }
+        }
+
+        /// <summary>
+        /// Blindagem anti-culling: resolve definitivamente o bug de monstros sumindo quando ossos saem da bind-pose!
+        /// </summary>
+        public static void EnforceAlwaysVisible(GameObject root)
+        {
+            if (root == null) return;
+            bool forceVisible = CombatLogicSettings.Active == null || CombatLogicSettings.Active.ForceMonstersAlwaysVisible;
+            if (!forceVisible) return;
+
+            var smrs = root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            for (int i = 0; i < smrs.Length; i++)
+            {
+                if (smrs[i] == null) continue;
+                smrs[i].updateWhenOffscreen = true;
+                smrs[i].localBounds = new Bounds(new Vector3(0f, 1.25f, 0f), new Vector3(4.8f, 4.8f, 4.8f));
+            }
+
+            var anims = root.GetComponentsInChildren<Animation>(true);
+            for (int i = 0; i < anims.Length; i++)
+            {
+                if (anims[i] != null)
+                    anims[i].cullingType = AnimationCullingType.AlwaysAnimate;
+            }
+
+            var animators = root.GetComponentsInChildren<Animator>(true);
+            for (int i = 0; i < animators.Length; i++)
+            {
+                if (animators[i] != null)
+                    animators[i].cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            }
+        }
+
+        private void IndexAvailableClips()
+        {
+            _resolvedClipNames.Clear();
+            if (_anim == null) return;
+
+            string firstClip = null;
+            foreach (AnimationState st in _anim)
+            {
+                if (st == null || string.IsNullOrEmpty(st.name)) continue;
+                if (firstClip == null) firstClip = st.name;
+
+                string raw = st.name;
+                _resolvedClipNames[raw] = raw;
+
+                int bar = raw.LastIndexOf('|');
+                string shortName = bar >= 0 ? raw.Substring(bar + 1) : raw;
+                if (shortName.EndsWith(".001", StringComparison.Ordinal))
+                    shortName = shortName.Substring(0, shortName.Length - 4);
+                shortName = shortName.Trim();
+
+                if (!string.IsNullOrEmpty(shortName) && !_resolvedClipNames.ContainsKey(shortName))
+                    _resolvedClipNames[shortName] = raw;
+            }
+
+            if (!string.IsNullOrEmpty(firstClip) && !_resolvedClipNames.ContainsKey("Idle"))
+                _resolvedClipNames["Idle"] = firstClip;
+        }
+
+        private string ResolveClipName(string desired)
+        {
+            if (_anim == null || string.IsNullOrEmpty(desired)) return null;
+            if (_anim[desired] != null) return desired;
+            if (_resolvedClipNames.TryGetValue(desired, out string mapped) && _anim[mapped] != null)
+                return mapped;
+
+            if (string.Equals(desired, "Walk", StringComparison.OrdinalIgnoreCase) &&
+                _resolvedClipNames.TryGetValue("Run", out string runMapped) && _anim[runMapped] != null)
+                return runMapped;
+
+            return null;
         }
 
         private void ConfigureWrapMode(string clipName, WrapMode mode)
         {
-            if (_anim == null) return;
-            var state = _anim[clipName];
+            string resolved = ResolveClipName(clipName);
+            if (_anim == null || string.IsNullOrEmpty(resolved)) return;
+            var state = _anim[resolved];
             if (state != null) state.wrapMode = mode;
         }
 
@@ -49,66 +149,117 @@ namespace PlanetDiscover.Presentation
         {
             if (_isDead || _oneShotLockTimer > 0f) return;
             string desired = isMoving ? "Walk" : "Idle";
-            if (_currentState != desired)
+            if (!string.Equals(_currentState, desired, StringComparison.OrdinalIgnoreCase))
                 PlayLoop(desired);
         }
 
-        public void TriggerAction(string clipName, float lockDuration = 0.72f)
+        public void TriggerAction(string clipName, float lockDuration = 0.68f)
         {
-            if (_isDead && !string.Equals(clipName, "Death", StringComparison.OrdinalIgnoreCase))
+            if (_isDead)
                 return;
 
             if (string.Equals(clipName, "Death", StringComparison.OrdinalIgnoreCase))
             {
                 _isDead = true;
+                _deathElapsed = 0f;
+                _deathFinished = false;
                 _oneShotLockTimer = 999f;
-                PlayClipInternal("Death", 0.14f);
+                PlayClipInternal("Death", 0.14f, isDeath: true);
                 return;
             }
 
-            _oneShotLockTimer = Mathf.Max(0.25f, lockDuration);
-            PlayClipInternal(clipName, 0.10f);
+            // Evita interromper um Attack/Skill já em curso apenas por um pequeno Hit react
+            if (string.Equals(clipName, "Hit", StringComparison.OrdinalIgnoreCase) && _oneShotLockTimer > 0.18f)
+                return;
+
+            string resolved = ResolveClipName(clipName);
+            float clipLen = (resolved != null && _anim != null && _anim[resolved] != null)
+                ? Mathf.Clamp(_anim[resolved].length, 0.35f, 1.25f)
+                : lockDuration;
+
+            _oneShotLockTimer = Mathf.Max(0.28f, Mathf.Min(lockDuration, clipLen));
+            PlayClipInternal(clipName, 0.10f, isDeath: false);
         }
 
-        private void PlayLoop(string clipName)
+        private void PlayLoop(string clipName, bool instant = false)
         {
             _currentState = clipName;
             if (_anim == null) return;
-            if (_anim[clipName] != null)
-                _anim.CrossFade(clipName, 0.16f);
-            else if (_anim["Idle"] != null)
-                _anim.CrossFade("Idle", 0.16f);
+
+            string resolved = ResolveClipName(clipName) ?? ResolveClipName("Idle");
+            if (string.IsNullOrEmpty(resolved)) return;
+
+            var st = _anim[resolved];
+            if (st != null) st.wrapMode = WrapMode.Loop;
+            if (instant)
+                _anim.Play(resolved, PlayMode.StopAll);
+            else
+                _anim.CrossFade(resolved, 0.16f, PlayMode.StopAll);
         }
 
-        private void PlayClipInternal(string clipName, float fadeSec)
+        private void PlayClipInternal(string clipName, float fadeSec, bool isDeath)
         {
             _currentState = clipName;
             if (_anim == null) return;
-            if (_anim[clipName] != null)
+
+            string resolved = ResolveClipName(clipName)
+                ?? (isDeath ? ResolveClipName("Hit") : ResolveClipName("Attack"))
+                ?? ResolveClipName("Idle");
+            if (string.IsNullOrEmpty(resolved)) return;
+
+            var st = _anim[resolved];
+            if (st != null)
             {
-                _anim.CrossFade(clipName, fadeSec);
-                _anim.Rewind(clipName);
-                _anim.Play(clipName);
+                st.wrapMode = isDeath ? WrapMode.ClampForever : WrapMode.Once;
+                st.time = 0f;
             }
-            else if (_anim["Attack"] != null)
-            {
-                _anim.CrossFade("Attack", fadeSec);
-            }
+            // CrossFade limpo sem Rewind+Play conflitante que causava snapping/pose colapsada!
+            _anim.CrossFade(resolved, fadeSec, PlayMode.StopAll);
         }
 
         private void Update()
         {
-            _clock += Time.deltaTime;
-            if (_isDead) return;
+            float dt = Time.deltaTime;
+            if (_isDead)
+            {
+                _deathElapsed += dt;
+                float hold = CombatLogicSettings.Active != null ? CombatLogicSettings.Active.DeathAnimationHoldSeconds : 1.25f;
+                if (!_deathFinished && _deathElapsed > hold)
+                {
+                    float fadeT = Mathf.Clamp01((_deathElapsed - hold) / 0.45f);
+                    float s = Mathf.Lerp(1f, 0.02f, fadeT);
+                    transform.localScale = _initialScale * s;
+                    if (fadeT >= 1f)
+                    {
+                        _deathFinished = true;
+                        gameObject.SetActive(false);
+                    }
+                }
+                return;
+            }
 
             if (_oneShotLockTimer > 0f)
             {
-                _oneShotLockTimer -= Time.deltaTime;
+                _oneShotLockTimer -= dt;
                 if (_oneShotLockTimer <= 0f)
                 {
                     _oneShotLockTimer = 0f;
                     PlayLoop("Idle");
                 }
+            }
+            else if (_anim != null && !_anim.isPlaying)
+            {
+                // Segurança: nunca deixar a criatura congelada sem clipe ativo
+                PlayLoop(_currentState == "Walk" ? "Walk" : "Idle", instant: false);
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (_lockedVisualChild != null && !_isDead)
+            {
+                // Impede que root-motion embutido em algum clipe Legacy arraste o mesh para fora do pivô/piso
+                _lockedVisualChild.localPosition = _initialVisualLocalPos;
             }
         }
     }

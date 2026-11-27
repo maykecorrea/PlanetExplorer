@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Items;
 
 namespace PlanetDiscover.Core.Combat.FFXI
 {
@@ -9,6 +10,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
         public string OwnerClassOrHeroId;
         public string Name;
         public bool IsLegendaryUniqueTier;
+        public EquipmentRarityTier RarityTier = EquipmentRarityTier.Unique;
+        public string ModelResourcePath;
         public string UniqueSkillId;
         public int BaseDamage = 40;
     }
@@ -162,18 +165,18 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 };
             }
 
-            // 9 Armas Únicas dos Heróis Lendários (Tier Único — herdáveis via Cristal!)
+            // 9 Armas Únicas dos Heróis Lendários (Tier 6 — Únicas · Modelos 3D oficiais em Resources/Models/Weapons/)
             string[][] legendaryWeapons =
             {
-                new[] { "paladina_solar", "wpn_leg_paladina_solar", "Excalibur Solar", "skill_leg_supernova_sagrada" },
-                new[] { "grao_arquiteto_lamina", "wpn_leg_grao_arquiteto", "Lâmina do Arquiteto Supremo", "skill_leg_arte_suprema" },
-                new[] { "engenheiro_balistico", "wpn_leg_engenheiro", "Rifle Gravitacional Singular", "skill_leg_tiro_cirurgico" },
-                new[] { "inquisidor_psionico", "wpn_leg_inquisidor", "Espada Neural do Inquisidor", "skill_leg_lamina_neural" },
-                new[] { "hibrida_draconica", "wpn_leg_hibrida", "Garras do Dragão Estelar", "skill_leg_sopro_cosmico" },
-                new[] { "quebradora_sistemas", "wpn_leg_quebradora", "Desmontadora Divina", "skill_leg_corte_desmontador" },
-                new[] { "mercenario_dimensional", "wpn_leg_mercenario", "Espada Buster Dimensional", "skill_leg_onicorte" },
-                new[] { "gemeos_anomalia", "wpn_leg_gemeos", "Orbes da Anomalia", "skill_leg_tempestade_anomalia" },
-                new[] { "corsario_estelar", "wpn_leg_corsario", "Carabina do Corsário", "skill_leg_pirataria_espacial" }
+                new[] { "paladina_solar", "wpn_leg_paladina_solar", "Excalibur Solar (Lâmina de Pena)", "skill_leg_supernova_sagrada", "Models/Weapons/wpn_leg_paladina_solar" },
+                new[] { "grao_arquiteto_lamina", "wpn_leg_grao_arquiteto", "Lâmina do Arquiteto Supremo (Asa de ANU)", "skill_leg_arte_suprema", "Models/Weapons/wpn_leg_grao_arquiteto" },
+                new[] { "engenheiro_balistico", "wpn_leg_engenheiro", "Canhão Gravitacional Singular", "skill_leg_tiro_cirurgico", "Models/Weapons/wpn_leg_engenheiro" },
+                new[] { "inquisidor_psionico", "wpn_leg_inquisidor", "Rapieira Neural do Inquisidor", "skill_leg_lamina_neural", "Models/Weapons/wpn_leg_inquisidor" },
+                new[] { "hibrida_draconica", "wpn_leg_hibrida", "Chicote Vivo Dracônico Estelar", "skill_leg_sopro_cosmico", "Models/Weapons/wpn_leg_hibrida" },
+                new[] { "quebradora_sistemas", "wpn_leg_quebradora", "Desmontadora Vulcânica Divina", "skill_leg_corte_desmontador", "Models/Weapons/wpn_leg_quebradora" },
+                new[] { "mercenario_dimensional", "wpn_leg_mercenario", "Âncora Dimensional de Fenda", "skill_leg_onicorte", "Models/Weapons/wpn_leg_mercenario" },
+                new[] { "gemeos_anomalia", "wpn_leg_gemeos", "Orbe Astrolábio da Anomalia", "skill_leg_tempestade_anomalia", "Models/Weapons/wpn_leg_gemeos" },
+                new[] { "corsario_estelar", "wpn_leg_corsario", "Tridente-Bússola do Corsário Estelar", "skill_leg_pirataria_espacial", "Models/Weapons/wpn_leg_corsario" }
             };
             foreach (var row in legendaryWeapons)
             {
@@ -183,8 +186,10 @@ namespace PlanetDiscover.Core.Combat.FFXI
                     WeaponId = row[1],
                     Name = row[2],
                     UniqueSkillId = row[3],
+                    ModelResourcePath = row[4],
                     IsLegendaryUniqueTier = true,
-                    BaseDamage = 110
+                    RarityTier = EquipmentRarityTier.Unique,
+                    BaseDamage = 135
                 };
             }
         }
@@ -251,6 +256,44 @@ namespace PlanetDiscover.Core.Combat.FFXI
                     }
                 }
             }
+
+            return rewards;
+        }
+
+        /// <summary>
+        /// Versão estendida das recompensas de fim de batalha que integra automaticamente
+        /// drops reais de Equipamentos 6 Tiers (36 Armaduras, 30 Anéis, Armas/Escudos e Colares) no 3º Pilar.
+        /// </summary>
+        public static BattleEndRewards ResolveBattleRewardsWithSixTierLoot(
+            string planetId,
+            int enemyDangerLevel,
+            int defeatedEnemiesCount,
+            bool isBossEncounter,
+            IList<CrystalDropPayload> collectedCrystals,
+            bool collectorIsArcanaJobClass,
+            HashSet<string> collectorUnlockedPowers,
+            List<string> collectorOwnedWeapons,
+            Random rng = null,
+            float luckMultiplier = 1.0f)
+        {
+            var rewards = ResolveBattleRewards(
+                enemyDangerLevel,
+                defeatedEnemiesCount,
+                collectedCrystals,
+                collectorIsArcanaJobClass,
+                collectorUnlockedPowers,
+                collectorOwnedWeapons);
+
+            var sixTierDrops = SixTierLootAndShopCatalog.RollBattleSixTierEquipmentDrops(
+                planetId,
+                enemyDangerLevel,
+                defeatedEnemiesCount,
+                isBossEncounter,
+                rng,
+                luckMultiplier);
+
+            if (sixTierDrops != null && sixTierDrops.Count > 0)
+                rewards.CollectedLootItems.AddRange(sixTierDrops);
 
             return rewards;
         }

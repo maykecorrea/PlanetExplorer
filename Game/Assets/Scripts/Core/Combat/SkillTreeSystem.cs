@@ -182,8 +182,27 @@ namespace PlanetDiscover.Core.Combat
                 RegisterNode(node);
             }
 
-            // 2. Registrar habilidades das 22 Classes Arcanas (deduplicando ora_* que já está em JobCatalog)
+            // 1B. Registrar as 8 habilidades oficiais da Classe Base do Protagonista (Herdeiro de ANU)
             AetherChroniclesCatalog.EnsureInitialized();
+            var protClass = AetherChroniclesCatalog.ProtagonistClass;
+            if (protClass != null && protClass.ActiveSkills != null)
+            {
+                for (int i = 0; i < protClass.ActiveSkills.Count; i++)
+                {
+                    var psk = protClass.ActiveSkills[i];
+                    if (psk == null || string.IsNullOrEmpty(psk.Id)) continue;
+                    if (_byId.TryGetValue(psk.Id, out var existingP))
+                    {
+                        existingP.ArcanaClassId = protClass.Id;
+                        existingP.RequiredLevel = Math.Max(1, psk.RequiredLevel);
+                        existingP.TreeRow = i / 4;
+                        existingP.TreeCol = i % 4;
+                        existingP.ThumbnailResourcePath = $"Textures/UI/Skills/{ClassSkillBarAndCooldownSystem.ResolveIconKey(psk.Id)}";
+                    }
+                }
+            }
+
+            // 2. Registrar habilidades das 22 Classes Arcanas (deduplicando ora_* que já está em JobCatalog)
             foreach (var arc in AetherChroniclesCatalog.AllClasses)
             {
                 if (arc == null || arc.ActiveSkills == null) continue;
@@ -210,6 +229,7 @@ namespace PlanetDiscover.Core.Combat
                         prereqs.Add(i >= 2 ? prevId : firstClassSkillId);
                     }
 
+                    int reqLv = Math.Max(1, ask.RequiredLevel);
                     var node = new SkillTreeNodeDefinition
                     {
                         SkillId = ask.Id,
@@ -223,16 +243,16 @@ namespace PlanetDiscover.Core.Combat
                         TreeRow = i / 3,
                         TreeCol = i % 3,
                         PrerequisiteSkillIds = prereqs,
-                        RequiredLevel = 1 + (i / 2),
+                        RequiredLevel = reqLv,
                         MaxRank = 5,
-                        JpCostPerRank = 60 + i * 25,
+                        JpCostPerRank = 60 + (reqLv * 2),
                         MpCost = ask.MpCost,
                         RangeMin = 1,
                         RangeMax = Math.Max(1, ask.RangeMax),
                         Element = ask.Element,
                         InflictsStatus = ask.InflictsStatus,
-                        BasePowerMultiplier = 1.25f + i * 0.10f,
-                        ThumbnailResourcePath = ResolveArcanaThumbnailPath(arc.Id)
+                        BasePowerMultiplier = 1.15f + (reqLv / 90f) * 1.15f,
+                        ThumbnailResourcePath = ResolveUniqueSkillThumbnailPath(ask.Id, arc.Id, null)
                     };
                     RegisterNode(node);
                 }
@@ -253,6 +273,7 @@ namespace PlanetDiscover.Core.Combat
                     if (!string.IsNullOrEmpty(prevSkillId))
                         prereqs.Add(prevSkillId);
 
+                    int reqLv = Math.Max(1, lsk.RequiredLevel);
                     var node = new SkillTreeNodeDefinition
                     {
                         SkillId = lsk.Id,
@@ -266,21 +287,129 @@ namespace PlanetDiscover.Core.Combat
                         TreeRow = i / 3,
                         TreeCol = i % 3,
                         PrerequisiteSkillIds = prereqs,
-                        RequiredLevel = 1 + i,
+                        RequiredLevel = reqLv,
                         MaxRank = 5,
-                        JpCostPerRank = 90 + i * 30,
+                        JpCostPerRank = 85 + (reqLv * 2),
                         MpCost = lsk.MpCost,
                         RangeMin = 1,
                         RangeMax = Math.Max(1, lsk.RangeMax),
                         Element = lsk.Element,
                         InflictsStatus = lsk.InflictsStatus,
-                        BasePowerMultiplier = 1.50f + i * 0.15f,
-                        ThumbnailResourcePath = ResolveLegendaryThumbnailPath(leg.Id)
+                        BasePowerMultiplier = 1.35f + (reqLv / 90f) * 1.30f,
+                        ThumbnailResourcePath = ResolveUniqueSkillThumbnailPath(lsk.Id, null, leg.Id)
                     };
                     RegisterNode(node);
                     prevSkillId = lsk.Id;
                 }
             }
+        }
+
+        // Mapa oficial de ícones únicos 256x256 (169 ícones em Resources/Textures/UI/Skills/) para uso múltiplo
+        // (Árvore de Habilidades, HUD de Combate e Badges dos 702 Amuletos/Colares de Skills!)
+        private static readonly Dictionary<string, string> UniqueSkillIconAliasMap =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                // Sucateiro (00)
+                ["suc_stone"] = "suc_shrapnel",
+                ["suc_salve"] = "suc_first_aid",
+                // Bio-Alquimista (01)
+                ["alq_soro"] = "alq_nanosoro",
+                ["alq_eter"] = "alq_eter_cell",
+                ["alq_purif"] = "alq_antitoxin",
+                ["alq_desfib"] = "alq_defib",
+                // Luminar (02)
+                ["lum_cure"] = "lum_restore",
+                ["lum_raise"] = "lum_resurrect",
+                ["lum_reraise"] = "lum_resurrect",
+                ["lum_prot"] = "lum_protect",
+                ["lum_esuna"] = "lum_purify",
+                // Terraformador (03)
+                ["ter_biomas"] = "ter_planet_pulse",
+                // Vanguarda (04)
+                ["van_rend_eq"] = "van_break_weapon",
+                ["van_rend_st"] = "van_kinetic_brake",
+                // Emissário (05)
+                ["emi_rec"] = "emi_inspire",
+                ["emi_freq"] = "emi_verdict_doom",
+                // Sintetizador (06)
+                ["sin_song"] = "sin_cosmic_symphony",
+                // Lançador Orbital (07)
+                ["lan_jump"] = "lan_orbital_drop",
+                // Psiônico (09)
+                ["psi_debuffs"] = "psi_confuse",
+                ["psi_faith"] = "psi_atheist",
+                // Cronomante Estelar (10)
+                ["cro_stop"] = "cro_slow",
+                ["cro_grav_util"] = "cro_float",
+                ["cro_quick"] = "cro_reflect",
+                ["cro_grav"] = "cro_gravity",
+                // Ronin de Cristal (11)
+                ["ron_atk"] = "ron_ashura",
+                ["ron_sup"] = "ron_masamune",
+                // Saqueador (12)
+                ["saq_steal"] = "saq_steal_gear",
+                // Atirador de Fótons (16)
+                ["ati_carga"] = "ati_focused_shot",
+                // Tecelã de Néon (17)
+                ["tec_dance"] = "tec_entropy_dance",
+                // Espectro de Fase (18)
+                ["esp_throw"] = "esp_shuriken",
+                // Invocador Cósmico (19)
+                ["inv_elem"] = "inv_titan_solar",
+                ["inv_sup"] = "inv_aegis_prism",
+                ["inv_ult"] = "inv_bahamut",
+                // Heróis Lendários (L2, L4, L5, L6, L7, L8, L9)
+                ["leg_orl_all"] = "leg_orl_trinity_blade",
+                ["leg_beo_cuts"] = "leg_beo_blind_blade",
+                ["leg_rei_breath"] = "leg_rei_solar_breath",
+                ["leg_rei_bond"] = "leg_rei_cryo_breath",
+                ["leg_mel_crush"] = "leg_mel_system_crash",
+                ["leg_cld_ult"] = "leg_cld_omnislash",
+                ["leg_gem_storm"] = "leg_gem_eclipse",
+                ["leg_bal_snipe"] = "leg_bal_leg_snipe",
+                // Weapon Skills FFXI (10 técnicas de TP 1000–3000)
+                ["ws_savage_blade"] = "leg_orl_solar_cleave",
+                ["ws_blade_shun"] = "ron_kiku",
+                ["ws_solar_cleave"] = "leg_pal_crush",
+                ["ws_torcleaver"] = "cav_rupt",
+                ["ws_void_torcleaver"] = "cav_colap",
+                ["ws_victory_smite"] = "mon_aura",
+                ["ws_leaden_salute"] = "leg_bal_star_salvo",
+                ["ws_photon_apex"] = "ati_photon_rain",
+                ["ws_requiescat"] = "leg_beo_dispel",
+                ["ws_cataclysm"] = "nuc_big_bang",
+                // Ações Táticas & Atalhos do HUD de Combate / Arena 360°
+                ["action_engage"] = "skill_basic_strike",
+                ["action_move"] = "passive_move_plus",
+                ["action_pause"] = "ora_time_dilation",
+                ["action_wait"] = "skill_haste_pulse",
+                ["action_switch_unit"] = "hol_phase_swap",
+                ["action_potion_bag"] = "alq_nanosoro",
+                ["action_sneak_trick"] = "saq_backstab",
+                ["action_utsusemi"] = "esp_utsusemi",
+                ["action_high_jump"] = "lan_low_jump",
+                ["action_super_jump"] = "lan_orbital_drop",
+                ["action_rollback"] = "ora_rollback",
+                ["action_slow_stop"] = "cro_slow",
+                ["action_knockback"] = "mon_shock",
+                ["action_gearswap_tp"] = "suc_focus",
+                ["action_gearswap_dt"] = "skill_aegis_guard",
+                ["action_gearswap_idle"] = "lum_protect",
+                ["action_monk_toggle"] = "arc_08_cibermonge",
+                ["action_admin_panel"] = "ora_accelerate_pulse"
+            };
+
+        public static string ResolveUniqueSkillThumbnailPath(string skillId, string arcanaFallback = null, string legendaryFallback = null)
+        {
+            if (!string.IsNullOrEmpty(skillId))
+            {
+                if (UniqueSkillIconAliasMap.TryGetValue(skillId, out var mappedName))
+                    return $"Textures/UI/Skills/{mappedName}";
+                return $"Textures/UI/Skills/{skillId}";
+            }
+            if (!string.IsNullOrEmpty(arcanaFallback)) return ResolveArcanaThumbnailPath(arcanaFallback);
+            if (!string.IsNullOrEmpty(legendaryFallback)) return ResolveLegendaryThumbnailPath(legendaryFallback);
+            return DefaultWhiteMockPath;
         }
 
         public static string ResolveArcanaThumbnailPath(string arcanaId)
@@ -339,40 +468,41 @@ namespace PlanetDiscover.Core.Combat
             switch (sk.Id)
             {
                 case "skill_basic_strike": return (0, 0, 1, new List<string>(), "");
-                case "skill_first_aid": return (0, 1, 1, new List<string>(), "");
-                case "passive_jp_boost": return (1, 0, 1, new List<string>(), "");
-                case "skill_revive_spark": return (1, 1, 2, new List<string> { "skill_first_aid" }, "");
-                case "skill_grad_tier1": return (2, 0, 1, new List<string>(), "");
-                case "skill_grad_tier2": return (2, 1, 3, new List<string> { "skill_grad_tier1" }, "");
-                case "skill_grad_tier3": return (2, 2, 5, new List<string> { "skill_grad_tier2" }, "");
+                case "skill_first_aid": return (0, 1, 5, new List<string>(), "");
+                case "passive_jp_boost": return (1, 0, 10, new List<string>(), "");
+                case "skill_revive_spark": return (1, 1, 20, new List<string> { "skill_first_aid" }, "");
+                case "skill_grad_tier1": return (2, 0, 15, new List<string>(), "");
+                case "skill_grad_tier2": return (2, 1, 45, new List<string> { "skill_grad_tier1" }, "");
+                case "skill_grad_tier3": return (2, 2, 80, new List<string> { "skill_grad_tier2" }, "");
 
                 case "skill_shield_bash": return (0, 0, 1, new List<string>(), "");
-                case "skill_aegis_guard": return (1, 0, 2, new List<string> { "skill_shield_bash" }, "");
-                case "passive_atk_up": return (1, 1, 1, new List<string>(), "");
+                case "skill_aegis_guard": return (1, 0, 15, new List<string> { "skill_shield_bash" }, "");
+                case "passive_atk_up": return (1, 1, 25, new List<string>(), "");
 
                 case "skill_flare_burst": return (0, 0, 1, new List<string>(), "");
-                case "skill_volt_chain": return (1, 0, 2, new List<string> { "skill_flare_burst" }, "");
-                case "passive_mag_up": return (1, 1, 1, new List<string>(), "");
+                case "skill_volt_chain": return (1, 0, 15, new List<string> { "skill_flare_burst" }, "");
+                case "passive_mag_up": return (1, 1, 25, new List<string>(), "");
 
                 case "skill_sniper_shot": return (0, 0, 1, new List<string>(), "");
-                case "passive_move_plus": return (1, 0, 2, new List<string> { "skill_sniper_shot" }, "");
+                case "passive_move_plus": return (1, 0, 20, new List<string> { "skill_sniper_shot" }, "");
 
                 case "skill_haste_pulse": return (0, 0, 1, new List<string>(), "");
-                case "passive_jump_plus": return (1, 0, 2, new List<string> { "skill_haste_pulse" }, "");
+                case "passive_jump_plus": return (1, 0, 20, new List<string> { "skill_haste_pulse" }, "");
 
-                case "skill_holy_nova": return (0, 0, 1, new List<string>(), "");
-                case "passive_auto_shield": return (0, 1, 1, new List<string>(), "");
+                case "skill_holy_nova": return (0, 0, 35, new List<string>(), "");
+                case "passive_auto_shield": return (0, 1, 50, new List<string>(), "");
 
-                case "skill_meteor_drop": return (0, 0, 1, new List<string>(), "");
-                case "passive_ct_quick": return (0, 1, 1, new List<string>(), "");
+                case "skill_meteor_drop": return (0, 0, 60, new List<string>(), "");
+                case "passive_ct_quick": return (0, 1, 70, new List<string>(), "");
 
+                // Oráculo Quântico: ordem crescente Lv. 1 -> 5 -> 15 -> 25 -> 45 -> 68 -> 90
                 case "ora_chrono_dart": return (1, 0, 1, new List<string>(), "oraculo_quantico");
-                case "ora_echo_cast": return (1, 1, 2, new List<string> { "ora_chrono_dart" }, "oraculo_quantico");
-                case "ora_time_dilation": return (2, 0, 2, new List<string> { "ora_chrono_dart" }, "oraculo_quantico");
-                case "ora_stasis_prison": return (2, 1, 3, new List<string> { "ora_chrono_dart" }, "oraculo_quantico");
-                case "ora_accelerate_pulse": return (2, 2, 3, new List<string> { "ora_echo_cast" }, "oraculo_quantico");
-                case "ora_rollback": return (3, 0, 4, new List<string> { "ora_time_dilation" }, "oraculo_quantico");
-                case "ora_temporal_collapse": return (3, 1, 5, new List<string> { "ora_stasis_prison", "ora_rollback" }, "oraculo_quantico");
+                case "ora_echo_cast": return (1, 1, 5, new List<string> { "ora_chrono_dart" }, "oraculo_quantico");
+                case "ora_time_dilation": return (2, 0, 15, new List<string> { "ora_chrono_dart" }, "oraculo_quantico");
+                case "ora_stasis_prison": return (2, 1, 25, new List<string> { "ora_time_dilation" }, "oraculo_quantico");
+                case "ora_accelerate_pulse": return (2, 2, 45, new List<string> { "ora_echo_cast" }, "oraculo_quantico");
+                case "ora_rollback": return (3, 0, 68, new List<string> { "ora_stasis_prison" }, "oraculo_quantico");
+                case "ora_temporal_collapse": return (3, 1, 90, new List<string> { "ora_stasis_prison", "ora_rollback" }, "oraculo_quantico");
             }
 
             jobCounters.TryGetValue(sk.OwnerJob, out int idx);
@@ -456,7 +586,9 @@ namespace PlanetDiscover.Core.Combat
 
         private static int CompareNodeLayout(SkillTreeNodeDefinition a, SkillTreeNodeDefinition b)
         {
-            int c = a.TreeRow.CompareTo(b.TreeRow);
+            int c = a.RequiredLevel.CompareTo(b.RequiredLevel);
+            if (c != 0) return c;
+            c = a.TreeRow.CompareTo(b.TreeRow);
             if (c != 0) return c;
             c = a.TreeCol.CompareTo(b.TreeCol);
             if (c != 0) return c;

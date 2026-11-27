@@ -19,8 +19,11 @@ namespace PlanetDiscover.Editor
         public const string HeroTPoseAvatarPath = "Assets/Resources/Animations/Hero/Hero_TPose_Avatar.fbx";
         public const string HeroTexturesDir = "Assets/Resources/Models/Characters/Textures";
         public const string HeroPbrDir = "Assets/Resources/Models/Characters/Textures/HeroPBR";
+        public const string HeroPbrV2Dir = "Assets/Resources/Textures/HeroPBR_V2";
         public const string RosterPbrDir = "Assets/Resources/Models/Characters/Textures/RosterPBR";
         public const string HeroMaterialsDir = "Assets/Resources/Models/Characters/Materials";
+        public const string HeroMaleV2MatName = "Mat_Hero_Male_V2";
+        public const string HeroFemaleV2MatName = "Mat_Hero_Female_V2";
         public const string ArcanaClassesDir = "Assets/Resources/Models/Characters/Classes";
         public const string ArcanaClassTexturesDir = "Assets/Resources/Models/Characters/Classes/Textures";
         public const string ArcanaClassMaterialsDir = "Assets/Resources/Models/Characters/Classes/Materials";
@@ -29,12 +32,21 @@ namespace PlanetDiscover.Editor
         public const string LegendaryMaterialsDir = "Assets/Resources/Models/Characters/Legendaries/Materials";
         public const string HeroAnimFolder = "Assets/Resources/Animations/Hero";
 
+        private static bool _syncingHeroV2;
+
         private void OnPreprocessTexture()
         {
             var texImporter = assetImporter as TextureImporter;
             if (texImporter == null) return;
 
             string norm = assetPath.Replace("\\", "/");
+            bool isHeroPbrV2 = norm.StartsWith(HeroPbrV2Dir + "/", StringComparison.OrdinalIgnoreCase);
+            if (isHeroPbrV2)
+            {
+                ConfigureHeroPbrV2TextureImporter(texImporter, norm);
+                return;
+            }
+
             bool isHeroPbr = norm.StartsWith(HeroPbrDir + "/", StringComparison.OrdinalIgnoreCase);
             bool isRosterPbr = norm.StartsWith(RosterPbrDir + "/", StringComparison.OrdinalIgnoreCase);
             bool isClassPbr = norm.StartsWith(ArcanaClassTexturesDir + "/", StringComparison.OrdinalIgnoreCase);
@@ -65,11 +77,152 @@ namespace PlanetDiscover.Editor
             }
         }
 
+        private static bool ConfigureHeroPbrV2TextureImporter(TextureImporter texImporter, string normPath)
+        {
+            bool dirty = false;
+            if (normPath.EndsWith("_normal.png", StringComparison.OrdinalIgnoreCase))
+            {
+                if (texImporter.textureType != TextureImporterType.NormalMap || texImporter.sRGBTexture || texImporter.maxTextureSize != 1024 || texImporter.wrapMode != TextureWrapMode.Repeat)
+                {
+                    texImporter.textureType = TextureImporterType.NormalMap;
+                    texImporter.sRGBTexture = false;
+                    texImporter.maxTextureSize = 1024;
+                    texImporter.wrapMode = TextureWrapMode.Repeat;
+                    dirty = true;
+                }
+            }
+            else if (normPath.EndsWith("_albedo.png", StringComparison.OrdinalIgnoreCase))
+            {
+                if (texImporter.textureType != TextureImporterType.Default || !texImporter.sRGBTexture || texImporter.maxTextureSize != 2048 || texImporter.wrapMode != TextureWrapMode.Repeat)
+                {
+                    texImporter.textureType = TextureImporterType.Default;
+                    texImporter.sRGBTexture = true;
+                    texImporter.maxTextureSize = 2048;
+                    texImporter.wrapMode = TextureWrapMode.Repeat;
+                    dirty = true;
+                }
+            }
+            else if (normPath.EndsWith("_metallic_smoothness.png", StringComparison.OrdinalIgnoreCase))
+            {
+                if (texImporter.textureType != TextureImporterType.Default || texImporter.sRGBTexture || texImporter.maxTextureSize != 1024 || texImporter.alphaSource != TextureImporterAlphaSource.FromInput || texImporter.alphaIsTransparency)
+                {
+                    texImporter.textureType = TextureImporterType.Default;
+                    texImporter.sRGBTexture = false;
+                    texImporter.maxTextureSize = 1024;
+                    texImporter.wrapMode = TextureWrapMode.Repeat;
+                    texImporter.alphaSource = TextureImporterAlphaSource.FromInput;
+                    texImporter.alphaIsTransparency = false;
+                    dirty = true;
+                }
+            }
+            else if (normPath.EndsWith("_roughness.png", StringComparison.OrdinalIgnoreCase)
+                     || normPath.EndsWith("_metallic.png", StringComparison.OrdinalIgnoreCase))
+            {
+                if (texImporter.textureType != TextureImporterType.Default || texImporter.sRGBTexture || texImporter.maxTextureSize != 1024 || texImporter.wrapMode != TextureWrapMode.Repeat)
+                {
+                    texImporter.textureType = TextureImporterType.Default;
+                    texImporter.sRGBTexture = false;
+                    texImporter.maxTextureSize = 1024;
+                    texImporter.wrapMode = TextureWrapMode.Repeat;
+                    dirty = true;
+                }
+            }
+            return dirty;
+        }
+
+        private Material OnAssignMaterialModel(Material material, Renderer renderer)
+        {
+            string norm = assetPath.Replace("\\", "/");
+            bool isMale = norm.Equals(HeroModelPath, StringComparison.OrdinalIgnoreCase);
+            bool isFemale = norm.Equals(HeroFemaleModelPath, StringComparison.OrdinalIgnoreCase);
+            if (!isMale && !isFemale)
+                return null;
+
+            return EnsurePrincipalHeroV2Material(isFemale);
+        }
+
+        private static void OnPostprocessAllAssets(
+            string[] importedAssets,
+            string[] deletedAssets,
+            string[] movedAssets,
+            string[] movedFromAssetPaths)
+        {
+            if (_syncingHeroV2 || importedAssets == null || importedAssets.Length == 0)
+                return;
+
+            bool touchedHeroV2 = false;
+            for (int i = 0; i < importedAssets.Length; i++)
+            {
+                string p = importedAssets[i].Replace("\\", "/");
+                if (p.StartsWith(HeroPbrV2Dir + "/", StringComparison.OrdinalIgnoreCase)
+                    || p.Equals(HeroModelPath, StringComparison.OrdinalIgnoreCase)
+                    || p.Equals(HeroFemaleModelPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    touchedHeroV2 = true;
+                    break;
+                }
+            }
+
+            if (!touchedHeroV2)
+                return;
+
+            try
+            {
+                _syncingHeroV2 = true;
+                EnsurePrincipalHeroV2Material(isFemale: false);
+                EnsurePrincipalHeroV2Material(isFemale: true);
+                AssetDatabase.SaveAssets();
+            }
+            finally
+            {
+                _syncingHeroV2 = false;
+            }
+        }
+
         private static readonly string[] LoopKeywords =
         {
             "running", "parado", "idle", "andar", "walk", "run", "strafe",
             "correndo", "correndodelado", "dança", "danca", "afk", "ginga", "descendo"
         };
+
+        public static readonly string[] KharDunHumanoidFbxPaths =
+        {
+            "Assets/Resources/Models/KharDun/khardun_scout_weak.fbx",
+            "Assets/Resources/Models/KharDun/khardun_scout_strong.fbx",
+            "Assets/Resources/Models/KharDun/monster_colosso_pedra_general.fbx",
+            "Assets/Resources/Models/KharDun/cavern_stone_monster.fbx",
+            "Assets/Resources/Models/KharDun/npc_koor_dwarf_merchant.fbx",
+            "Assets/Resources/Models/KharDun/npc_koor_miner_a.fbx",
+            "Assets/Resources/Models/KharDun/npc_koor_scavenger_b.fbx",
+        };
+
+        private static bool IsKharDunHumanoidFbx(string normPath)
+        {
+            for (int i = 0; i < KharDunHumanoidFbxPaths.Length; i++)
+                if (normPath.Equals(KharDunHumanoidFbxPaths[i], StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
+        }
+
+        public static void ReimportAllCanonicalTPoseHumanoids()
+        {
+            var allPaths = new List<string> { HeroModelPath, HeroFemaleModelPath };
+            allPaths.AddRange(KharDunHumanoidFbxPaths);
+            foreach (string path in allPaths)
+            {
+                var imp = AssetImporter.GetAtPath(path) as ModelImporter;
+                if (imp == null) continue;
+                imp.animationType = ModelImporterAnimationType.Human;
+                imp.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                imp.bakeAxisConversion = false;
+                imp.humanDescription = new HumanDescription(); // Rebuild clean Avatar from new canonical T-Pose FBX!
+                imp.SaveAndReimport();
+            }
+            EnsurePrincipalHeroV2Material(isFemale: false);
+            EnsurePrincipalHeroV2Material(isFemale: true);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[HeroModelAndAnimationImporter] Reimported {allPaths.Count} canonical T-Pose Humanoid rigs cleanly.");
+        }
 
         private void OnPreprocessModel()
         {
@@ -79,6 +232,7 @@ namespace PlanetDiscover.Editor
             string norm = assetPath.Replace("\\", "/");
             if (norm.Equals(HeroModelPath, StringComparison.OrdinalIgnoreCase)
                 || norm.Equals(HeroFemaleModelPath, StringComparison.OrdinalIgnoreCase)
+                || IsKharDunHumanoidFbx(norm)
                 || (norm.StartsWith(ArcanaClassesDir + "/", StringComparison.OrdinalIgnoreCase)
                     && norm.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase))
                 || (norm.StartsWith(LegendariesDir + "/", StringComparison.OrdinalIgnoreCase)
@@ -129,6 +283,7 @@ namespace PlanetDiscover.Editor
                 clips[i].keepOriginalOrientation = true;
                 clips[i].lockRootHeightY = true;
                 clips[i].keepOriginalPositionY = true;
+                clips[i].heightFromFeet = true; // Planta ambos os pés exatamente no solo Y=0 (zero flutuação/afundamento!)
                 clips[i].lockRootPositionXZ = false; // Permite descartar delta horizontal via applyRootMotion=false (In-Place real!)
                 clips[i].keepOriginalPositionXZ = true;
             }
@@ -165,10 +320,153 @@ namespace PlanetDiscover.Editor
         {
             importer.animationType = ModelImporterAnimationType.Human;
             importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+            importer.bakeAxisConversion = false;
             importer.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
             importer.materialLocation = ModelImporterMaterialLocation.InPrefab;
             importer.materialSearch = ModelImporterMaterialSearch.RecursiveUp;
             importer.importAnimation = true;
+        }
+
+        private static Material EnsurePrincipalHeroV2Material(bool isFemale)
+        {
+            Directory.CreateDirectory(HeroMaterialsDir);
+            var urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            if (urpLit == null) return null;
+
+            string matName = isFemale ? HeroFemaleV2MatName : HeroMaleV2MatName;
+            string texPrefix = isFemale ? "hero_female_v2" : "hero_male_v2";
+            string matPath = $"{HeroMaterialsDir}/{matName}.mat";
+
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            if (mat == null)
+            {
+                mat = new Material(urpLit);
+                AssetDatabase.CreateAsset(mat, matPath);
+            }
+            else if (mat.shader != urpLit)
+            {
+                mat.shader = urpLit;
+            }
+
+            var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>($"{HeroPbrV2Dir}/{texPrefix}_albedo.png");
+            var normal = AssetDatabase.LoadAssetAtPath<Texture2D>($"{HeroPbrV2Dir}/{texPrefix}_normal.png");
+            var metallicSmoothness = AssetDatabase.LoadAssetAtPath<Texture2D>($"{HeroPbrV2Dir}/{texPrefix}_metallic_smoothness.png");
+
+            if (albedo != null)
+            {
+                mat.SetTexture("_BaseMap", albedo);
+                mat.SetTextureScale("_BaseMap", Vector2.one);
+                mat.SetTextureOffset("_BaseMap", Vector2.zero);
+            }
+            mat.SetColor("_BaseColor", Color.white);
+
+            if (metallicSmoothness != null)
+            {
+                mat.SetTexture("_MetallicGlossMap", metallicSmoothness);
+                mat.SetTextureScale("_MetallicGlossMap", Vector2.one);
+                mat.SetTextureOffset("_MetallicGlossMap", Vector2.zero);
+                mat.SetFloat("_Metallic", 1.0f);
+                mat.SetFloat("_Smoothness", 0.92f);
+                if (mat.HasProperty("_SmoothnessTextureChannel"))
+                    mat.SetFloat("_SmoothnessTextureChannel", 0f); // Metallic Alpha = Smoothness
+                mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+            }
+            else
+            {
+                mat.DisableKeyword("_METALLICSPECGLOSSMAP");
+                mat.SetTexture("_MetallicGlossMap", null);
+                mat.SetFloat("_Metallic", 0.25f);
+                mat.SetFloat("_Smoothness", 0.45f);
+            }
+
+            if (normal != null)
+            {
+                mat.SetTexture("_BumpMap", normal);
+                mat.SetTextureScale("_BumpMap", Vector2.one);
+                mat.SetTextureOffset("_BumpMap", Vector2.zero);
+                mat.SetFloat("_BumpScale", 0.90f);
+                mat.EnableKeyword("_NORMALMAP");
+            }
+            else
+            {
+                mat.DisableKeyword("_NORMALMAP");
+            }
+
+            mat.DisableKeyword("_EMISSION");
+            mat.SetTexture("_EmissionMap", null);
+            mat.SetColor("_EmissionColor", Color.black);
+
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        [MenuItem("Planet Discover/Sync Principal Heroes V2 (Humanoid + HeroPBR_V2)")]
+        public static void SyncPrincipalHeroesV2Batch()
+        {
+            Directory.CreateDirectory(HeroMaterialsDir);
+            if (Directory.Exists(HeroPbrV2Dir))
+            {
+                foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { HeroPbrV2Dir }))
+                {
+                    string p = AssetDatabase.GUIDToAssetPath(guid).Replace("\\", "/");
+                    var ti = AssetImporter.GetAtPath(p) as TextureImporter;
+                    if (ti != null && ConfigureHeroPbrV2TextureImporter(ti, p))
+                        ti.SaveAndReimport();
+                }
+            }
+
+            var maleMat = EnsurePrincipalHeroV2Material(isFemale: false);
+            var femaleMat = EnsurePrincipalHeroV2Material(isFemale: true);
+            AssetDatabase.SaveAssets();
+
+            var targets = new (string Path, string MatName, Material Mat)[]
+            {
+                (HeroModelPath, HeroMaleV2MatName, maleMat),
+                (HeroFemaleModelPath, HeroFemaleV2MatName, femaleMat)
+            };
+
+            int synced = 0;
+            foreach (var t in targets)
+            {
+                var imp = AssetImporter.GetAtPath(t.Path) as ModelImporter;
+                if (imp == null) continue;
+
+                ConfigureHeroCharacterImporter(imp);
+
+                // Clear stale V1/V5 remaps so zero old textures ever leak onto the new V2 protagonists
+                var existingRemaps = imp.GetExternalObjectMap();
+                foreach (var kv in existingRemaps)
+                {
+                    if (kv.Key.type == typeof(Material) && !string.Equals(kv.Key.name, t.MatName, StringComparison.OrdinalIgnoreCase))
+                        imp.RemoveRemap(kv.Key);
+                }
+
+                if (t.Mat != null)
+                {
+                    imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), t.MatName), t.Mat);
+                    // Also remap any embedded material slots inside the FBX (regardless of Blender slot name)
+                    var subAssets = AssetDatabase.LoadAllAssetsAtPath(t.Path);
+                    if (subAssets != null)
+                    {
+                        foreach (var sub in subAssets)
+                        {
+                            if (sub is Material subMat && !string.IsNullOrEmpty(subMat.name) &&
+                                !string.Equals(subMat.name, t.MatName, StringComparison.OrdinalIgnoreCase))
+                            {
+                                imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), subMat.name), t.Mat);
+                            }
+                        }
+                    }
+                }
+
+                imp.SaveAndReimport();
+                EnsureMixamoHandsMapped(t.Path, imp);
+                synced++;
+            }
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            Debug.Log($"[PlanetDiscover] Principal Heroes V2 sincronizados ({synced}/2 -> Humanoid 78-bone + URP Lit HeroPBR_V2)!");
         }
 
         private static Dictionary<string, Quaternion> LoadHeroTPoseRotations()
@@ -231,22 +529,15 @@ namespace PlanetDiscover.Editor
         private static void ConfigureHeroAnimationImporter(ModelImporter importer, string assetNormPath = null)
         {
             importer.animationType = ModelImporterAnimationType.Human;
-            string fileLower = string.IsNullOrEmpty(assetNormPath) ? "" : Path.GetFileNameWithoutExtension(assetNormPath).ToLowerInvariant();
-            if (fileLower == "running" || fileLower == "masculinocorreepara")
+            // REGRA DE OURO DO MOVIMENTO LIMPO:
+            // TODAS as 188 animações Mixamo em Animations/Hero/ compartilham o MESMO Avatar T-Pose simétrico
+            // (`Hero_TPose_Avatar.fbx`), impedindo que bind-poses tortos de frame 0 (como Running.fbx com pé 135°
+            // torcido ou parado.fbx com braços abaixados) destruam o retargeting Humanoid nos 34 personagens!
+            var tposeAv = LoadTPoseAvatar();
+            if (tposeAv != null)
             {
-                // Running.fbx e masculinocorreepara.fbx usam a Armature pura T-Pose (Hero_TPose_Avatar.fbx)
-                // -> 0.00° de torcao nos pes, zero joelho invertido pra tras e zero T-Pose nos bracos!
-                var tposeAv = LoadTPoseAvatar();
-                if (tposeAv != null)
-                {
-                    importer.avatarSetup = ModelImporterAvatarSetup.CopyFromOther;
-                    importer.sourceAvatar = tposeAv;
-                }
-                else
-                {
-                    importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
-                    importer.sourceAvatar = null;
-                }
+                importer.avatarSetup = ModelImporterAvatarSetup.CopyFromOther;
+                importer.sourceAvatar = tposeAv;
             }
             else
             {
@@ -263,16 +554,8 @@ namespace PlanetDiscover.Editor
             Directory.CreateDirectory(HeroTexturesDir);
             Directory.CreateDirectory(HeroMaterialsDir);
 
-            // 1. Configura Hero_Male_Base.fbx (Humanoid) e garante Materiais URP Lit salvos em disco
-            var heroImporter = AssetImporter.GetAtPath(HeroModelPath) as ModelImporter;
-            if (heroImporter != null)
-            {
-                ConfigureHeroCharacterImporter(heroImporter);
-                heroImporter.ExtractTextures(HeroTexturesDir);
-                EnsureHeroUrpMaterials(heroImporter);
-                AssetDatabase.SaveAssets();
-                heroImporter.SaveAndReimport();
-            }
+            // 1. Configura Hero_Male_Base.fbx e Hero_Female_Base.fbx (Humanoid 78-bone + URP Lit HeroPBR_V2 em disco)
+            SyncPrincipalHeroesV2Batch();
 
             // 1b. Garante Avatar T-Pose puro (Armature sem malhas) antes de reimportar Running.fbx
             var tposeImporter = AssetImporter.GetAtPath(HeroTPoseAvatarPath) as ModelImporter;
@@ -285,27 +568,26 @@ namespace PlanetDiscover.Editor
                 tposeImporter.SaveAndReimport();
             }
 
-            // 2. Configura e reimporta SOMENTE os clips usados pelo HeroAnimationController (+ fallbacks)
-            var targets = new HashSet<string>(HeroAnimationController.ClipResourceNames.Values, StringComparer.OrdinalIgnoreCase);
-            targets.Add("Running");
-            targets.Add("masculinocorrendo");
-            targets.Add("IdleSOLDADOPARADO");
-            targets.Add("parado");
-            targets.Add("ANDARDOHEROI1");
-
+            // 2. Reimporta TODAS as animações em Assets/Resources/Animations/Hero/ com o Avatar T-Pose limpo compartilhado!
             var tposeAvatar = LoadTPoseAvatar();
+            var allAnimFbxFiles = Directory.GetFiles(
+                Path.Combine(Directory.GetCurrentDirectory(), HeroAnimFolder),
+                "*.fbx",
+                SearchOption.TopDirectoryOnly);
+
             int count = 0;
-            foreach (var clipBaseName in targets)
+            foreach (var absPath in allAnimFbxFiles)
             {
-                string path = $"{HeroAnimFolder}/{clipBaseName}.fbx";
-                if (!File.Exists(Path.Combine(Directory.GetCurrentDirectory(), path)))
+                string fileName = Path.GetFileName(absPath);
+                if (string.Equals(fileName, "Hero_TPose_Avatar.fbx", StringComparison.OrdinalIgnoreCase))
                     continue;
 
+                string path = $"{HeroAnimFolder}/{fileName}";
                 var animImporter = AssetImporter.GetAtPath(path) as ModelImporter;
                 if (animImporter == null) continue;
 
                 string fileLower = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
-                bool wantCopyTPose = (fileLower == "running" || fileLower == "masculinocorreepara") && tposeAvatar != null;
+                bool wantCopyTPose = tposeAvatar != null;
                 bool wantLoop = ShouldLoopClip(fileLower);
                 bool hasTrimRange = TryGetTrimmedFrameRange(fileLower, out float wantFirst, out float wantLast);
 
@@ -315,7 +597,7 @@ namespace PlanetDiscover.Editor
                     foreach (var c in animImporter.clipAnimations)
                     {
                         bool frameMismatch = hasTrimRange && (Mathf.Abs(c.firstFrame - wantFirst) > 0.5f || Mathf.Abs(c.lastFrame - wantLast) > 0.5f);
-                        if (c.loopTime != wantLoop || c.lockRootPositionXZ || !c.lockRootHeightY || !c.lockRootRotation || frameMismatch)
+                        if (c.loopTime != wantLoop || c.lockRootPositionXZ || !c.lockRootHeightY || !c.lockRootRotation || !c.heightFromFeet || frameMismatch)
                         {
                             clipsOk = false;
                             break;
@@ -333,6 +615,22 @@ namespace PlanetDiscover.Editor
                 ConfigureHeroAnimationImporter(animImporter, path);
                 animImporter.SaveAndReimport();
                 count++;
+            }
+
+            // 3. Reimporta todos os prédios/props de Stage01Props com bakeAxisConversion=true (100% retos/Y-up!)
+            string stage01Dir = Path.Combine(Directory.GetCurrentDirectory(), "Assets/Resources/Models/Stage01Props");
+            if (Directory.Exists(stage01Dir))
+            {
+                foreach (var absFbx in Directory.GetFiles(stage01Dir, "*.fbx", SearchOption.TopDirectoryOnly))
+                {
+                    string rel = "Assets/Resources/Models/Stage01Props/" + Path.GetFileName(absFbx);
+                    var mi = AssetImporter.GetAtPath(rel) as ModelImporter;
+                    if (mi != null && !mi.bakeAxisConversion)
+                    {
+                        mi.bakeAxisConversion = true;
+                        mi.SaveAndReimport();
+                    }
+                }
             }
 
             AssetDatabase.SaveAssets();
@@ -497,33 +795,10 @@ namespace PlanetDiscover.Editor
 
             AssetDatabase.SaveAssets();
 
-            // 3. Remapeia Hero_Male_Base.fbx e Hero_Female_Base.fbx para os materiais URP configurados e garante Humanoid valido
-            var targets = new (string Path, string Gender)[]
-            {
-                (HeroModelPath, "Male"),
-                (HeroFemaleModelPath, "Female")
-            };
-
-            foreach (var t in targets)
-            {
-                var imp = AssetImporter.GetAtPath(t.Path) as ModelImporter;
-                if (imp == null) continue;
-
-                ConfigureHeroCharacterImporter(imp);
-                imp.materialLocation = ModelImporterMaterialLocation.InPrefab;
-
-                foreach (var kv in matMapByGender[t.Gender])
-                {
-                    imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), kv.Key), kv.Value);
-                }
-
-                imp.SaveAndReimport();
-            }
-
-            AssetDatabase.SaveAssets();
-            AssetDatabase.Refresh();
+            // 3. Sincroniza os Novos Protagonistas Principais V2 (HeroPBR_V2 — zero texturas v1/v5 antigas!)
+            SyncPrincipalHeroesV2Batch();
             SyncArcanaClassRigAndPbrMaterials();
-            Debug.Log("[PlanetDiscover] Hero V5.2 Male & Female PBR Materials + Humanoid Rigs sincronizados com sucesso!");
+            Debug.Log("[PlanetDiscover] Principal Heroes V2 (HeroPBR_V2) + Humanoid Rigs sincronizados com sucesso!");
         }
 
         [MenuItem("Planet Discover/Sync Arcana Classes 3D Rigs & PBR Materials")]
@@ -640,10 +915,10 @@ namespace PlanetDiscover.Editor
             EnsureFolderPbrTextures(LegendaryTexturesDir);
             EnsureFolderPbrTextures(ArcanaClassTexturesDir);
 
-            // 3. Sincroniza Protagonistas (Príncipe e Princesa de ANU — com ossos Zero-G Dreads!)
-            int heroSynced = 0;
-            if (SyncSingleRosterCharacter(HeroModelPath, RosterPbrDir, HeroMaterialsDir, urpLit)) heroSynced++;
-            if (SyncSingleRosterCharacter(HeroFemaleModelPath, RosterPbrDir, HeroMaterialsDir, urpLit)) heroSynced++;
+            // 3. Sincroniza Novos Protagonistas Principais V2 (78-bone Mixamo + HeroPBR_V2 URP Lit!)
+            SyncPrincipalHeroesV2Batch();
+            int heroSynced = (File.Exists(Path.Combine(Directory.GetCurrentDirectory(), HeroModelPath)) ? 1 : 0)
+                           + (File.Exists(Path.Combine(Directory.GetCurrentDirectory(), HeroFemaleModelPath)) ? 1 : 0);
 
             // 4. Sincroniza TODOS os Heróis Lendários
             int legendSynced = 0;

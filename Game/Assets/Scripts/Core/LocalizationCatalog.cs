@@ -210,7 +210,7 @@ namespace PlanetDiscover.Core
             ["modal.tab.classes"] = "Classes",
             ["modal.tab.skills"] = "Habilidades",
             ["inventory.weight"] = "Peso",
-            ["inventory.gold"] = "Ouro",
+            ["inventory.gold"] = "Soberanos",
             ["inventory.defense"] = "Defesa",
             ["inventory.gem_slots"] = "Slots de Gema",
             ["inventory.price"] = "Preço",

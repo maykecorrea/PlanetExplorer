@@ -1,0 +1,1256 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation
+{
+    public enum KharDunSceneKind
+    {
+        CenarioA_CrateraDaNave = 0,
+        CenarioB_CavernaDos4Pilares = 1,
+        CenarioC_CidadeDoKoorEColosso = 2
+    }
+
+    /// <summary>
+    /// Controlador Runtime Jogável Completo embutido nas 3 cenas de Khar-Dûn (A -> B -> C):
+    /// - Movimenta o Herói (WASD) sobre a grade andável real de cada mapa + parceiro Valerius Korr seguindo em B e C!
+    /// - Câmera Tática 3/4 (38°), rotação de 90° em 90° (Q / E) e zoom (Mouse Scroll).
+    /// - HUD de Objetivo + Prompt contextual [E] ao aproximar-se de Checkpoints (abre 4 Slots de Save + cura HP/MP),
+    ///   Baús (abrem 1× com loot real), Valerius Korr (recrutamento), O Anão (abre Loja +50% / recompra 25%),
+    ///   Placa & 4 Pilares do Enigma (materializa Ponte de Cristal ou emboscada de Monstros de Pedra),
+    ///   Cristal Flutuante (acende Portal Oculto com luz forte), Encontros/Mini-Chefes (nunca renascem!) e BOSS Colosso!
+    /// - Clímax Cenário C: Auto-Checkpoint na entrada do Boss -> Derrota Colosso -> Vídeo do Tremor -> Câmera Lenta 7s
+    ///   (Salvar Cidade do Koor com retorno obrigatório pela entrada vs Ir Direto) -> Conclusão da Fase 1!
+    /// </summary>
+    public sealed class KharDunSceneRuntimeController : MonoBehaviour
+    {
+        public const string SceneNameA = "Scene_KharDun_CenarioA";
+        public const string SceneNameB = "Scene_KharDun_CenarioB";
+        public const string SceneNameC = "Scene_KharDun_CenarioC";
+
+        // Sessão compartilhada entre Scene_KharDun_CenarioA -> CenarioB -> CenarioC
+        public static GameSession SharedPhase1Session;
+
+        [Header("Identidade do Mapa")]
+        public KharDunSceneKind SceneKind = KharDunSceneKind.CenarioA_CrateraDaNave;
+        public int MinEnemyLevel = 1;
+        public int MaxEnemyLevel = 3;
+        public bool HasFirstPartnerInParty = false;
+
+        public bool IsDarkCavernScene =>
+            SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares ||
+            SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso;
+
+        private HD2DEnvironmentController _cachedEnvController;
+
+        public void EnsureDarkCavernRuntimeAtmosphere()
+        {
+            if (!IsDarkCavernScene) return;
+            if (_cachedEnvController == null)
+                _cachedEnvController = FindFirstObjectByType<HD2DEnvironmentController>();
+            if (_cachedEnvController == null)
+            {
+                var envGo = new GameObject("KharDun_DarkCavernAtmosphere");
+                _cachedEnvController = envGo.AddComponent<HD2DEnvironmentController>();
+                _cachedEnvController.EnsureSetup();
+            }
+            Vector3 focus = _heroActor != null ? _heroActor.position : CameraFocusPoint;
+            _cachedEnvController.UpdateAtmosphere(0.05f, PlanetDiscover.Core.World.PlanetBiome.Volcanic, false, false, false,
+                isDarkCavern: true, planetId: "planet_khardun", heroFocusWorldPos: focus);
+
+            // Preserva a legibilidade tática AAA das cavernas grandes de Khar-Dûn B/C (câmera a 24–28m):
+            // mantém lanterna do herói + névoa/esporos da Energia Escura ativos, sem esmagar luz/neblina em breu total!
+            bool isCenarioB = SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares;
+            if (_cachedEnvController.SunLight != null)
+            {
+                _cachedEnvController.SunLight.color = isCenarioB
+                    ? new Color(0.70f, 0.84f, 1.0f)
+                    : new Color(0.88f, 0.78f, 0.90f);
+                _cachedEnvController.SunLight.intensity = isCenarioB ? 1.12f : 1.15f;
+                _cachedEnvController.SunLight.shadowStrength = 0.72f;
+            }
+
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = isCenarioB
+                ? new Color(0.22f, 0.28f, 0.42f)
+                : new Color(0.24f, 0.20f, 0.30f);
+            RenderSettings.ambientEquatorColor = isCenarioB
+                ? new Color(0.15f, 0.19f, 0.30f)
+                : new Color(0.18f, 0.14f, 0.21f);
+            RenderSettings.ambientGroundColor = isCenarioB
+                ? new Color(0.08f, 0.10f, 0.16f)
+                : new Color(0.09f, 0.07f, 0.11f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = isCenarioB
+                ? new Color(0.038f, 0.055f, 0.105f)
+                : new Color(0.050f, 0.036f, 0.072f);
+            RenderSettings.fogDensity = isCenarioB ? 0.0036f : 0.0034f;
+
+            var volumes = FindObjectsByType<Volume>(FindObjectsSortMode.None);
+            for (int i = 0; i < volumes.Length; i++)
+            {
+                var vol = volumes[i];
+                if (vol == null) continue;
+                var profile = vol.profile != null ? vol.profile : vol.sharedProfile;
+                if (profile == null) continue;
+
+                if (profile.TryGet(out ColorAdjustments adj))
+                {
+                    adj.postExposure.Override(-0.06f);
+                    adj.saturation.Override(-8f);
+                    adj.contrast.Override(14f);
+                    adj.colorFilter.Override(new Color(0.90f, 0.94f, 1.0f));
+                }
+                if (profile.TryGet(out Vignette vig))
+                {
+                    vig.intensity.Override(0.24f);
+                }
+            }
+        }
+
+        [Header("Câmera Tática 3/4 (Seção 6)")]
+        public Camera TacticalCamera;
+        public Vector3 CameraFocusPoint;
+        public float CameraPitchDegrees = 38f;
+        public float CameraDistance = 24f;
+        public float MinCameraDistance = 12f;
+        public float MaxCameraDistance = 40f;
+        public float HeroMoveSpeed = 9.5f;
+
+        [Header("Referências do Clímax (Cenário B / C)")]
+        public GameObject HiddenPortalStrongLight;
+        public CutsceneVideoOverlayController CutsceneVideoOverlay;
+        public CenarioCSlowMoDilemmaOverlay SlowMoDilemmaOverlay;
+
+        private float _targetYawDegrees = -35f;
+        private float _currentYawDegrees = -35f;
+        private Transform _heroActor;
+        private HeroAnimationController _heroAnim;
+        private CharacterWeaponAttachmentController _heroWeapon;
+        private float _heroFootOffsetY;
+        private float _currentHeroGroundY;
+        private Transform _partnerActor;
+        private HeroAnimationController _partnerAnim;
+        private float _partnerFootOffsetY;
+        private readonly List<HeroAnimationController> _ambientHumanoidAnimators = new List<HeroAnimationController>();
+        private KharDunCenarioAGridData _gridA;
+        private KharDunCenarioBGridData _gridB;
+        private KharDunCenarioCGridData _gridC;
+
+        private KoorDwarfShopPanel _dwarfShopPanel;
+        private SaveSlotsModalPanel _saveSlotsPanel;
+        private TreasureChestWorldController _sceneChestController;
+        private TreasureChestLootModalPanel _chestLootModal;
+        private Text _objectiveText;
+        private Text _promptText;
+        private Text _toastText;
+        private float _toastTimer;
+        private bool _bossEntryTriggered;
+
+        private GameObject _nearestInteractable;
+        private string _nearestInteractableName = "";
+
+        public GameSession Session { get; private set; }
+        public Transform HeroTransform => _heroActor;
+        public HeroAnimationController HeroAnimator => _heroAnim;
+        public Transform PartnerTransform => _partnerActor;
+        public float CurrentHeroGroundY => _currentHeroGroundY;
+        public float CurrentHeroGroundDelta => _heroActor != null
+            ? HeroRuntimeSpawnAndLocomotion.ComputeGroundFootDelta(_heroActor, _currentHeroGroundY)
+            : 0f;
+        public bool IsHiddenPortalActive =>
+            Session != null && Session.Chapter01Trilogy != null && Session.Chapter01Trilogy.CenarioBHiddenPortalActive;
+
+        public void BindSession(GameSession session)
+        {
+            Session = session;
+            SharedPhase1Session = session;
+        }
+
+        private void Start()
+        {
+            InitializeRuntime(session: null, createHudAndModals: true);
+        }
+
+        /// <summary>
+        /// Inicialização completa da cena de Khar-Dûn (chamada por Start() no runtime e reutilizável em batch QA).
+        /// </summary>
+        public void InitializeRuntime(GameSession session = null, bool createHudAndModals = true)
+        {
+            // Garante relógio normal de gameplay ao entrar em qualquer cena de exploração (evita herdar slow-mo/pausa)
+            Time.timeScale = 1f;
+
+            if (TacticalCamera == null)
+                TacticalCamera = Camera.main;
+
+            if (session != null)
+            {
+                Session = session;
+                SharedPhase1Session = session;
+            }
+            else if (Session == null)
+            {
+                if (SharedPhase1Session == null) SharedPhase1Session = new GameSession();
+                Session = SharedPhase1Session;
+            }
+
+            // Garante que todos os Checkpoints & 4 Slots de Save da Fase 1 gravem no BD exclusivo do login autenticado!
+            if (!string.IsNullOrEmpty(LocalAccountDatabaseService.ActiveUserSaveDirectory))
+            {
+                Session.ConfigureSaveRepository(new LocalJsonSaveRepository(LocalAccountDatabaseService.ActiveUserSaveDirectory));
+                if (LocalAccountDatabaseService.ActiveLoggedInAccount != null)
+                    Session.ActiveAccountId = LocalAccountDatabaseService.ActiveLoggedInAccount.AccountId;
+            }
+
+            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave) _gridA = KharDunCenarioAGridData.Build();
+            else if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares) _gridB = KharDunCenarioBGridData.Build();
+            else _gridC = KharDunCenarioCGridData.Build();
+
+            FindSceneActors();
+            HD2DEnvironmentController.HarmonizeActiveSceneVolumes(IsDarkCavernScene);
+            EnsureDarkCavernRuntimeAtmosphere();
+            if (createHudAndModals)
+            {
+                EnsureHudAndModals();
+                EnsureSceneChestsAndLootModal();
+            }
+            RestoreFromParallelCombatIfReturning();
+            SyncSceneVisualsWithProgress();
+            ApplyCameraTransform(immediate: true);
+        }
+
+        /// <summary>
+        /// Re-instancia o protagonista ativo de acordo com `GameSettingsManager.HeroGender` no spawn padrão do mapa.
+        /// </summary>
+        public void RespawnHeroAtDefaultSpawn()
+        {
+            if (_heroActor != null)
+            {
+                _heroAnim?.DisposeGraphForBatch();
+                var oldGo = _heroActor.gameObject;
+                _heroActor = null;
+                _heroAnim = null;
+                _heroWeapon = null;
+                if (Application.isPlaying) Destroy(oldGo);
+                else DestroyImmediate(oldGo);
+            }
+
+            Vector3 defaultSpawn = ResolveDefaultSpawnPoint();
+            var rig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(
+                existingPlaceholder: null,
+                fallbackSpawnPos: defaultSpawn,
+                fallbackYawDegrees: 90f,
+                session: Session,
+                parent: null,
+                combatStance: false,
+                equipWeapon: true);
+
+            _heroActor = rig.Transform;
+            _heroAnim = rig.AnimatorController;
+            _heroWeapon = rig.WeaponController;
+            _heroFootOffsetY = rig.FootOffsetY;
+
+            HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(defaultSpawn, IsWorldPointWalkable, out Vector3 validSpawn, out float gridGroundY);
+            float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(validSpawn, gridGroundY, _heroActor, _partnerActor);
+            _currentHeroGroundY = realGroundY;
+            CameraFocusPoint = new Vector3(validSpawn.x, realGroundY, validSpawn.z);
+            if (_heroActor != null)
+                _heroActor.position = new Vector3(validSpawn.x, realGroundY + _heroFootOffsetY, validSpawn.z);
+
+            ApplyCameraTransform(immediate: true);
+        }
+
+        private void EnsureSceneChestsAndLootModal()
+        {
+            if (_sceneChestController == null)
+            {
+                _sceneChestController = gameObject.GetComponent<TreasureChestWorldController>()
+                    ?? gameObject.AddComponent<TreasureChestWorldController>();
+                _sceneChestController.EnsureRoot(transform);
+            }
+
+            if (_chestLootModal == null)
+            {
+                var existingTheme = FindFirstObjectByType<UIThemeAndPanelManager>();
+                if (existingTheme == null)
+                {
+                    existingTheme = gameObject.AddComponent<UIThemeAndPanelManager>();
+                    existingTheme.EnsureInitialized();
+                }
+                _chestLootModal = FindFirstObjectByType<TreasureChestLootModalPanel>();
+                if (_chestLootModal == null)
+                {
+                    _chestLootModal = gameObject.AddComponent<TreasureChestLootModalPanel>();
+                    _chestLootModal.Initialize(existingTheme);
+                }
+            }
+
+            // Conecta todos os Socket_Chest_* existentes da cena com Collider clicável + animação de balanço e brilho!
+            var socketsRoot = GameObject.Find("06_Gameplay_Sockets_And_Triggers") ?? GameObject.Find("05_Gameplay_Sockets_And_Triggers");
+            if (socketsRoot != null)
+            {
+                foreach (Transform child in socketsRoot.transform)
+                {
+                    if (!child.name.StartsWith("Socket_Chest_", StringComparison.OrdinalIgnoreCase)) continue;
+                    var existingCol = child.GetComponent<BoxCollider>();
+                    if (existingCol == null)
+                    {
+                        existingCol = child.gameObject.AddComponent<BoxCollider>();
+                        existingCol.center = new Vector3(0f, 0.6f, 0f);
+                        existingCol.size = new Vector3(1.6f, 1.3f, 1.4f);
+                    }
+                    var inter = child.GetComponent<TreasureChestInteractable3D>();
+                    if (inter == null)
+                    {
+                        inter = child.gameObject.AddComponent<TreasureChestInteractable3D>();
+                        var light = child.GetComponentInChildren<Light>();
+                        if (light == null)
+                        {
+                            var lg = new GameObject("ChestGlowLight");
+                            lg.transform.SetParent(child, false);
+                            lg.transform.localPosition = new Vector3(0f, 1.3f, 0f);
+                            light = lg.AddComponent<Light>();
+                            light.type = LightType.Point;
+                            light.color = new Color(0.55f, 0.90f, 1.00f);
+                            light.intensity = 3.2f;
+                            light.range = 6.5f;
+                        }
+                        inter.Configure(child.name, TreasureChestKind.Common, $"Baú do Tesouro ({child.name})", child, null, light, null);
+                    }
+                }
+            }
+
+            _sceneChestController?.SyncWithSession(Session, true);
+        }
+
+        private void RestoreFromParallelCombatIfReturning()
+        {
+            if (Session?.ParallelCombat == null) return;
+            var snap = Session.ParallelCombat.ConsumePendingExplorationReturn();
+            if (snap != null)
+            {
+                Vector3 restored = new Vector3(snap.ReturnHeroX, snap.ReturnHeroY, snap.ReturnHeroZ);
+                HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(restored, IsWorldPointWalkable, out Vector3 validPos, out float gridY);
+                float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(validPos, gridY, _heroActor, _partnerActor);
+                _currentHeroGroundY = realGroundY;
+                CameraFocusPoint = new Vector3(validPos.x, realGroundY, validPos.z);
+                if (_heroActor != null)
+                {
+                    _heroActor.position = new Vector3(validPos.x, realGroundY + _heroFootOffsetY, validPos.z);
+                    _heroActor.rotation = Quaternion.Euler(0f, snap.ReturnHeroYawDegrees, 0f);
+                }
+                ShowToast(Session.ParallelCombat.LastBattleWon
+                    ? $"Retornou da Arena Paralela com vitória ({snap.EnemyDisplayName})!"
+                    : "Retornou ao ponto de exploração após recuar da Arena Paralela.");
+            }
+
+            if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso &&
+                Session.ParallelCombat.ConsumePendingPostBossDilemma())
+            {
+                OnCenarioCColossoDefeated();
+            }
+        }
+
+        private void EnterParallelCombatArena(
+            string socketId,
+            string speciesId,
+            string displayName,
+            int enemyLevel,
+            int enemyCount,
+            MonsterCombatRank rank,
+            bool isFinalBoss)
+        {
+            if (Session == null) Session = new GameSession();
+            string currentScene = SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave ? SceneNameA
+                : (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares ? SceneNameB : SceneNameC);
+
+            if (!ParallelCombatDimensionSystem.TryResolveArenaKindForExplorationScene(currentScene, isFinalBoss, out var arenaKind))
+            {
+                ShowToast("O Mapa das Torres (Cenário B) não possui combates!");
+                return;
+            }
+
+            Vector3 heroPos = _heroActor != null ? _heroActor.position : CameraFocusPoint;
+            float heroYaw = _heroActor != null ? _heroActor.eulerAngles.y : 0f;
+
+            var desc = Session.ParallelCombat.BeginParallelEncounter(new ParallelArenaReturnSnapshot
+            {
+                ReturnSceneName = currentScene,
+                ReturnHeroX = heroPos.x,
+                ReturnHeroY = heroPos.y,
+                ReturnHeroZ = heroPos.z,
+                ReturnHeroYawDegrees = heroYaw,
+                EncounterSocketId = socketId,
+                EnemySpeciesId = speciesId,
+                EnemyDisplayName = displayName,
+                EnemyLevel = enemyLevel,
+                EnemyCount = enemyCount,
+                EnemyRank = rank,
+                ArenaKind = arenaKind,
+                IsFinalPhase1Boss = isFinalBoss
+            });
+
+            SharedPhase1Session = Session;
+            SceneManager.LoadScene(desc.SceneName);
+        }
+
+        private Vector3 ResolveDefaultSpawnPoint()
+        {
+            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave && _gridA != null)
+                return new Vector3(KharDunCenarioAGridData.GridToWorldX(11), _gridA.GetWorldYAt(11, 21), KharDunCenarioAGridData.GridToWorldZ(21));
+            if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares && _gridB != null)
+                return new Vector3(KharDunCenarioBGridData.GridToWorldX(40), _gridB.GetWorldYAt(40, 15), KharDunCenarioBGridData.GridToWorldZ(15));
+            if (_gridC != null)
+                return new Vector3(KharDunCenarioCGridData.GridToWorldX(52), _gridC.GetWorldYAt(52, 17), KharDunCenarioCGridData.GridToWorldZ(17));
+            return CameraFocusPoint;
+        }
+
+        private void FindSceneActors()
+        {
+            string heroName = SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave ? "Preview_Hero_Spawn"
+                : (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares ? "Preview_Hero_B" : "Preview_Hero_C");
+            var placeholderGo = GameObject.Find(heroName);
+            Vector3 defaultSpawn = ResolveDefaultSpawnPoint();
+            float defaultYaw = placeholderGo != null ? placeholderGo.transform.eulerAngles.y : 90f;
+
+            var rig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(
+                existingPlaceholder: placeholderGo,
+                fallbackSpawnPos: defaultSpawn,
+                fallbackYawDegrees: defaultYaw,
+                session: Session,
+                parent: placeholderGo != null ? placeholderGo.transform.parent : null,
+                combatStance: false,
+                equipWeapon: true);
+
+            _heroActor = rig.Transform;
+            _heroAnim = rig.AnimatorController;
+            _heroWeapon = rig.WeaponController;
+            _heroFootOffsetY = rig.FootOffsetY;
+
+            // Garante spawn em tile andável real + altura exata do piso 3D (zero afundamento!)
+            Vector3 startPos = _heroActor != null ? _heroActor.position : defaultSpawn;
+            HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(startPos, IsWorldPointWalkable, out Vector3 validSpawn, out float gridGroundY);
+            float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(validSpawn, gridGroundY, _heroActor, _partnerActor);
+            _currentHeroGroundY = realGroundY;
+            CameraFocusPoint = new Vector3(validSpawn.x, realGroundY, validSpawn.z);
+            if (_heroActor != null)
+                _heroActor.position = new Vector3(validSpawn.x, realGroundY + _heroFootOffsetY, validSpawn.z);
+
+            string partnerName = SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares ? "Preview_Korr_Partner_B"
+                : (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso ? "Preview_Korr_C" : null);
+            if (!string.IsNullOrEmpty(partnerName))
+            {
+                var pGo = GameObject.Find(partnerName);
+                if (pGo != null)
+                {
+                    _partnerActor = pGo.transform;
+                    _partnerAnim = HeroRuntimeSpawnAndLocomotion.ConfigureExistingPartnerActor(
+                        _partnerActor,
+                        profileId: "grao_arquiteto_lamina",
+                        fallbackGroundY: realGroundY,
+                        footOffsetY: out _partnerFootOffsetY,
+                        ignoreOther: _heroActor);
+                    _partnerAnim?.EvaluateGraphStepForBatch(0.35f);
+                }
+            }
+
+            // Conecta animações Humanoid vivas em TODOS os inimigos e NPCs da cena (ZERO T-Pose!)
+            AttachAmbientAnimationsToSceneHumanoids();
+        }
+
+        private void AttachAmbientAnimationsToSceneHumanoids()
+        {
+            _ambientHumanoidAnimators.Clear();
+            var allAnimators = FindObjectsByType<Animator>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            int idx = 0;
+            for (int i = 0; i < allAnimators.Length; i++)
+            {
+                var a = allAnimators[i];
+                if (a == null || a.avatar == null || !a.avatar.isHuman) continue;
+                GameObject go = a.gameObject;
+                if (_heroActor != null && (go.transform == _heroActor || go.transform.IsChildOf(_heroActor))) continue;
+                if (_partnerActor != null && (go.transform == _partnerActor || go.transform.IsChildOf(_partnerActor))) continue;
+
+                string n = go.name.ToLowerInvariant();
+                HeroMotionState state;
+                string profileId = null;
+                bool combatStance = false;
+
+                if (n.Contains("valeriuskorr"))
+                {
+                    state = HeroMotionState.SoldierIdle;
+                    profileId = "grao_arquiteto_lamina";
+                    combatStance = true;
+                }
+                else if (n.Contains("dwarf"))
+                {
+                    state = HeroMotionState.Negotiating;
+                }
+                else if (n.Contains("miner") || n.Contains("scavenger"))
+                {
+                    state = (idx % 2 == 0) ? HeroMotionState.IdleOrStop : HeroMotionState.SoldierIdle;
+                }
+                else if (n.Contains("colosso") || n.Contains("stone_monster"))
+                {
+                    state = HeroMotionState.MonsterIdle2;
+                    combatStance = true;
+                }
+                else if (n.Contains("scout"))
+                {
+                    state = (idx % 2 == 0) ? HeroMotionState.MonsterIdle1 : HeroMotionState.SoldierIdle;
+                    combatStance = true;
+                }
+                else
+                {
+                    state = HeroMotionState.IdleOrStop;
+                }
+
+                float phase = 0.25f + (idx % 7) * 0.43f;
+                var ctrl = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(go, state, phase, combatStance, profileId);
+                if (ctrl != null)
+                {
+                    _ambientHumanoidAnimators.Add(ctrl);
+                    idx++;
+                }
+            }
+        }
+
+        private void SyncSceneVisualsWithProgress()
+        {
+            if (Session?.Chapter01Trilogy == null) return;
+            var prog = Session.Chapter01Trilogy;
+            if (HiddenPortalStrongLight != null)
+                HiddenPortalStrongLight.SetActive(prog.CenarioBHiddenPortalActive);
+
+            if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
+            {
+                var bridge = GameObject.Find("cavern_crystal_bridge");
+                if (bridge != null) bridge.SetActive(prog.CenarioBCrystalBridgeMaterialized);
+            }
+
+            if (_objectiveText != null)
+                _objectiveText.text = prog.ActiveObjectiveText;
+
+            _sceneChestController?.SyncWithSession(Session, true);
+        }
+
+        private void Update()
+        {
+            if (_toastTimer > 0f)
+            {
+                _toastTimer -= Time.unscaledDeltaTime;
+                if (_toastTimer <= 0f && _toastText != null) _toastText.text = "";
+            }
+
+            bool slowMoActive = SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.IsActive;
+            bool modalBlocking =
+                (CutsceneVideoOverlay != null && CutsceneVideoOverlay.IsPlaying) ||
+                slowMoActive ||
+                (_dwarfShopPanel != null && _dwarfShopPanel.IsOpen) ||
+                (_saveSlotsPanel != null && _saveSlotsPanel.IsOpen) ||
+                (_chestLootModal != null && _chestLootModal.IsOpen);
+
+            if (modalBlocking)
+            {
+                if (_heroAnim != null)
+                    HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, Vector3.zero, _currentHeroGroundY, Time.unscaledDeltaTime, false, HeroMoveSpeed);
+                return;
+            }
+
+            if (Time.timeScale < 0.99f)
+                Time.timeScale = 1f;
+
+            float dt = Mathf.Clamp(Time.deltaTime, 0f, 0.05f);
+            UpdateHeroAndCamera(dt);
+            ScanNearestInteractable();
+            HandleMouseChestClick();
+
+            if (DesktopInputRouter.WasInteractOrConfirmPressed())
+            {
+                TryInteractNearest();
+            }
+            if (DesktopInputRouter.WasQuickSavePressed())
+            {
+                OpenSaveSlotsPanel($"{SceneKind} · Save Rápido", healParty: false);
+            }
+        }
+
+        /// <summary>
+        /// Executa um passo determinístico de locomoção padrão (útil para testes automatizados e verificação GPU).
+        /// </summary>
+        public bool SimulateMovementStep(Vector2 moveInput, float dt, bool sprint = false)
+        {
+            if (dt <= 0f) return false;
+            bool moved = ApplyMovementStep(moveInput, dt, sprint);
+            if (!Application.isPlaying && _heroAnim != null)
+            {
+                _heroAnim.EvaluateGraphStepForBatch(dt);
+                _heroFootOffsetY = HeroRuntimeSpawnAndLocomotion.RefineFootOffsetForCurrentPose(
+                    _heroActor, _heroAnim, _heroFootOffsetY, _currentHeroGroundY, dt);
+            }
+            ApplyCameraTransform(immediate: false);
+            return moved;
+        }
+
+        private void UpdateHeroAndCamera(float dt)
+        {
+            // Rotação 90° em 90° (Q/E ou LB/RB) + Analógico Direito + Zoom (Scroll ou RightStick Y)
+            if (DesktopInputRouter.WasCameraRotateLeftPressed()) _targetYawDegrees -= 90f;
+            if (DesktopInputRouter.WasCameraRotateRightPressed()) _targetYawDegrees += 90f;
+            Vector2 rStick = DesktopInputRouter.GetRightStickVector();
+            if (Mathf.Abs(rStick.x) > 0.05f) _targetYawDegrees += rStick.x * 110f * dt;
+            _currentYawDegrees = Mathf.LerpAngle(_currentYawDegrees, _targetYawDegrees, Mathf.Clamp01(dt * 10f));
+
+            float zoomDelta = DesktopInputRouter.GetCameraZoomDelta(dt);
+            if (Mathf.Abs(zoomDelta) > 0.001f)
+                CameraDistance = Mathf.Clamp(CameraDistance - zoomDelta * 14f, MinCameraDistance, MaxCameraDistance);
+
+            Vector2 move = DesktopInputRouter.GetMoveVector();
+            bool isSprinting = DesktopInputRouter.IsSprintHeld();
+            ApplyMovementStep(move, dt, isSprinting);
+
+            ApplyCameraTransform(immediate: false);
+        }
+
+        private bool ApplyMovementStep(Vector2 move, float dt, bool isSprinting)
+        {
+            bool moved = false;
+            Vector3 actualVelocity = Vector3.zero;
+
+            // Recuperação automática caso a posição atual esteja fora da malha andável
+            if (!IsWorldPointWalkable(CameraFocusPoint, out _))
+            {
+                if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(CameraFocusPoint, IsWorldPointWalkable, out Vector3 snapped, out float snapGridY))
+                {
+                    float snapRealY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(snapped, snapGridY, _heroActor, _partnerActor);
+                    _currentHeroGroundY = snapRealY;
+                    CameraFocusPoint = new Vector3(snapped.x, snapRealY, snapped.z);
+                    if (_heroActor != null)
+                        _heroActor.position = new Vector3(snapped.x, snapRealY + _heroFootOffsetY, snapped.z);
+                }
+            }
+
+            if (move.sqrMagnitude > 0.001f)
+            {
+                Quaternion flatYaw = Quaternion.Euler(0f, _currentYawDegrees, 0f);
+                Vector3 dir = flatYaw * Vector3.forward * move.y + flatYaw * Vector3.right * move.x;
+                if (dir.sqrMagnitude > 1f) dir.Normalize();
+
+                float spd = isSprinting ? HeroMoveSpeed * 1.38f : HeroMoveSpeed;
+                Vector3 delta = dir * (spd * dt);
+
+                if (HeroRuntimeSpawnAndLocomotion.TryMoveWithSlide(CameraFocusPoint, delta, IsWorldPointWalkable, out Vector3 nextPos, out float gridY))
+                {
+                    float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(nextPos, gridY, _heroActor, _partnerActor);
+                    Vector3 prevFlat = new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z);
+                    Vector3 nextFlat = new Vector3(nextPos.x, 0f, nextPos.z);
+                    Vector3 stepFlat = nextFlat - prevFlat;
+                    if (dt > 0.0001f)
+                        actualVelocity = stepFlat / dt;
+                    moved = stepFlat.sqrMagnitude > 0.000001f;
+
+                    _currentHeroGroundY = realGroundY;
+                    CameraFocusPoint = new Vector3(nextPos.x, realGroundY, nextPos.z);
+
+                    if (_heroActor != null)
+                    {
+                        _heroActor.position = new Vector3(nextPos.x, realGroundY + _heroFootOffsetY, nextPos.z);
+                        Vector3 lookDir = stepFlat.sqrMagnitude > 0.0001f ? stepFlat.normalized : dir.normalized;
+                        if (lookDir.sqrMagnitude > 0.001f)
+                            _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(lookDir, Vector3.up), Mathf.Clamp01(dt * 14f));
+                    }
+                }
+            }
+            else if (_heroActor != null)
+            {
+                // Mantém aterramento exato mesmo parado
+                float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(CameraFocusPoint, _currentHeroGroundY, _heroActor, _partnerActor);
+                _currentHeroGroundY = realGroundY;
+                _heroActor.position = new Vector3(CameraFocusPoint.x, realGroundY + _heroFootOffsetY, CameraFocusPoint.z);
+            }
+
+            // Atualiza animação padrão Mixamo do herói (Idle / Walk / Run / Sprint)
+            HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, actualVelocity, _currentHeroGroundY, dt, isSprinting, HeroMoveSpeed);
+            if (_heroActor != null && Application.isPlaying)
+            {
+                _heroFootOffsetY = HeroRuntimeSpawnAndLocomotion.RefineFootOffsetForCurrentPose(
+                    _heroActor, _heroAnim, _heroFootOffsetY, _currentHeroGroundY, dt);
+            }
+
+            // Parceiro (Valerius Korr em B e C) acompanha suavemente e aterrado no piso 3D
+            if (_partnerActor != null && _heroActor != null)
+            {
+                Vector3 desiredP = new Vector3(
+                    _heroActor.position.x - _heroActor.forward.x * 2.1f,
+                    _currentHeroGroundY,
+                    _heroActor.position.z - _heroActor.forward.z * 2.1f);
+                Vector3 partnerFlat = new Vector3(_partnerActor.position.x, 0f, _partnerActor.position.z);
+                Vector3 desiredFlat = new Vector3(desiredP.x, 0f, desiredP.z);
+                float dist = Vector3.Distance(partnerFlat, desiredFlat);
+                Vector3 partnerVel = Vector3.zero;
+                if (dist > 0.45f)
+                {
+                    Vector3 newFlat = Vector3.Lerp(partnerFlat, desiredFlat, Mathf.Clamp01(dt * 5.2f));
+                    if (dt > 0.0001f) partnerVel = (newFlat - partnerFlat) / dt;
+                    float pGridY = IsWorldPointWalkable(new Vector3(newFlat.x, _currentHeroGroundY, newFlat.z), out float pgY) ? pgY : _currentHeroGroundY;
+                    float pGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(newFlat.x, pGridY, newFlat.z), pGridY, _partnerActor, _heroActor);
+                    _partnerActor.position = new Vector3(newFlat.x, pGroundY + _partnerFootOffsetY, newFlat.z);
+                    Vector3 toHero = new Vector3(_heroActor.position.x - _partnerActor.position.x, 0f, _heroActor.position.z - _partnerActor.position.z);
+                    if (toHero.sqrMagnitude > 0.01f)
+                        _partnerActor.rotation = Quaternion.Slerp(_partnerActor.rotation, Quaternion.LookRotation(toHero.normalized, Vector3.up), Mathf.Clamp01(dt * 10f));
+                }
+                HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_partnerAnim, partnerVel, _currentHeroGroundY, dt, isSprinting, HeroMoveSpeed);
+            }
+
+            return moved;
+        }
+
+        private bool IsWorldPointWalkable(Vector3 worldPos, out float groundY)
+        {
+            groundY = worldPos.y;
+            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave && _gridA != null)
+            {
+                int gx = Mathf.FloorToInt(worldPos.x / KharDunCenarioAGridData.TileSizeMeters);
+                int gy = (KharDunCenarioAGridData.Height - 1) - Mathf.FloorToInt(worldPos.z / KharDunCenarioAGridData.TileSizeMeters);
+                if (gx < 0 || gx >= KharDunCenarioAGridData.Width || gy < 0 || gy >= KharDunCenarioAGridData.Height) return false;
+                if (!_gridA.Walkable[gx, gy]) return false;
+                groundY = _gridA.GetWorldYAt(gx, gy);
+                return true;
+            }
+            if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares && _gridB != null)
+            {
+                int gx = Mathf.FloorToInt(worldPos.x / KharDunCenarioBGridData.TileSizeMeters);
+                int gy = (KharDunCenarioBGridData.Height - 1) - Mathf.FloorToInt(worldPos.z / KharDunCenarioBGridData.TileSizeMeters);
+                bool bridgeUp = Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.CenarioBCrystalBridgeMaterialized;
+                if (!_gridB.IsWalkable(gx, gy, bridgeUp)) return false;
+                groundY = _gridB.GetWorldYAt(gx, gy);
+                return true;
+            }
+            if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso && _gridC != null)
+            {
+                int gx = Mathf.FloorToInt(worldPos.x / KharDunCenarioCGridData.TileSizeMeters);
+                int gy = (KharDunCenarioCGridData.Height - 1) - Mathf.FloorToInt(worldPos.z / KharDunCenarioCGridData.TileSizeMeters);
+                if (gx < 0 || gx >= KharDunCenarioCGridData.Width || gy < 0 || gy >= KharDunCenarioCGridData.Height) return false;
+                if (!_gridC.Walkable[gx, gy]) return false;
+                groundY = _gridC.GetWorldYAt(gx, gy);
+                return true;
+            }
+            return true;
+        }
+
+        private void ScanNearestInteractable()
+        {
+            _nearestInteractable = null;
+            _nearestInteractableName = "";
+            var socketsRoot = GameObject.Find("06_Gameplay_Sockets_And_Triggers") ?? GameObject.Find("05_Gameplay_Sockets_And_Triggers");
+            if (socketsRoot == null) return;
+
+            float bestDist = 4.2f;
+            foreach (Transform child in socketsRoot.transform)
+            {
+                string n = child.name;
+                if (n.Contains("Spawn") || n.Contains("Wreckage") || n.Contains("Camp_")) continue;
+                float d = Vector3.Distance(new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
+                    new Vector3(child.position.x, 0f, child.position.z));
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    _nearestInteractable = child.gameObject;
+                    _nearestInteractableName = n;
+                }
+            }
+
+            // Auto-Checkpoint automático ao cruzar Socket_Checkpoint_BossEntry no Cenário C!
+            if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso && !_bossEntryTriggered &&
+                _nearestInteractableName == "Socket_Checkpoint_BossEntry")
+            {
+                _bossEntryTriggered = true;
+                var res = OnEnterCenarioCBossChamber();
+                ShowToast(res.Message);
+            }
+
+            if (_promptText != null)
+            {
+                string interactGlyph = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.ConfirmOrInteract);
+                string camL = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraLeft);
+                string camR = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraRight);
+                string saveG = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.QuickSaveMenu);
+                _promptText.text = string.IsNullOrEmpty(_nearestInteractableName)
+                    ? (DesktopInputRouter.IsUsingGamepad
+                        ? $"Analógico Esq: Mover  |  {camL}/{camR}: Girar Câmera  |  Analógico Dir: Zoom  |  {saveG}: 4 Slots de Save"
+                        : $"WASD: Mover  |  {camL}/{camR}: Girar Câmera 90°  |  Scroll: Zoom  |  {saveG}: 4 Slots de Save")
+                    : $"{interactGlyph} Interagir com: {FormatSocketLabel(_nearestInteractableName, Session)}";
+            }
+        }
+
+        private void TryInteractNearest()
+        {
+            if (string.IsNullOrEmpty(_nearestInteractableName) || Session == null) return;
+            string n = _nearestInteractableName;
+            var prog = Session.Chapter01Trilogy;
+
+            if (n.StartsWith("Socket_Checkpoint_"))
+            {
+                prog.MarkCheckpointActivated(n);
+                OpenSaveSlotsPanel($"{SceneKind} · {n}", healParty: true);
+                return;
+            }
+            if (n.StartsWith("Socket_Chest_"))
+            {
+                var chestComp = _nearestInteractable != null
+                    ? _nearestInteractable.GetComponent<TreasureChestInteractable3D>()
+                    : null;
+                TriggerKharDunChestInteractiveOpen(n, chestComp);
+                return;
+            }
+            if (n == "Socket_Personagem_Leste")
+            {
+                prog.RecruitValeriusKorrAtEastGate();
+                SyncSceneVisualsWithProgress();
+                ShowToast("Valerius Korr juntou-se ao grupo! Entrada da Caverna (Cenário B) liberada.");
+                return;
+            }
+            if (n == "Trigger_ToCenarioB" || n == "Socket_CaveEntrance_Arch")
+            {
+                if (prog.EnterCenarioB()) TryEnterNextCenario();
+                else ShowToast("Fale com Valerius Korr ao sul da entrada antes de descer à caverna!");
+                return;
+            }
+            if (n == "Socket_FloorInscriptionTablet")
+            {
+                prog.InspectCenarioBTablet();
+                SyncSceneVisualsWithProgress();
+                ShowToast("Placa lida: Alinhe os 4 Pilares na ordem [C] → [◇] → [↑] → [⟁]!");
+                return;
+            }
+            if (n.StartsWith("Socket_Pillar_"))
+            {
+                int idx = n.EndsWith("NE") ? 0 : (n.EndsWith("SE") ? 1 : (n.EndsWith("NW") ? 2 : 3));
+                int face = prog.RotateCenarioBPillar(idx);
+                bool solved = prog.VerifyCenarioBPillars(out bool ambush);
+                SyncSceneVisualsWithProgress();
+                ShowToast(solved
+                    ? "ENIGMA RESOLVIDO! A Ponte de Cristal se materializou sobre o Precipício!"
+                    : $"Pilar {idx + 1} girado para face {(CavernPillarSymbol)face}. {(ambush ? "Ajuste os demais pilares!" : "")}");
+                return;
+            }
+            if (n == "Socket_FloatingCrystal_Pedestal")
+            {
+                if (prog.CollectCenarioBFloatingCrystal())
+                {
+                    ActivateCenarioBHiddenPortalAfterCrystalPickup();
+                    SyncSceneVisualsWithProgress();
+                    ShowToast("CRISTAL COLETADO! O Portal Oculto a Oeste brilha intensamente — siga para o Cenário C!");
+                }
+                else ShowToast("Resolva os 4 Pilares para materializar a Ponte de Cristal primeiro!");
+                return;
+            }
+            if (n == "Trigger_ToCenarioC" || n == "Socket_HiddenPortal_West")
+            {
+                if (prog.EnterCenarioC()) TryEnterNextCenario();
+                else ShowToast("O Portal Oculto só abre depois que você coletar o Cristal Flutuante!");
+                return;
+            }
+            if (n == "Socket_NPC_DwarfMerchant")
+            {
+                OpenDwarfShopPanel();
+                return;
+            }
+            if (n == "Socket_EntryPortal_FromCenarioB")
+            {
+                if (Session.CenarioCBossDilemma != null &&
+                    Session.CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.DecisionResolved)
+                {
+                    if (Session.CenarioCBossDilemma.MustBacktrackThroughEntry)
+                        prog.CompleteBacktrackAndFinishPhase1(Session.CenarioCBossDilemma);
+                    var shipRes = Session.CompleteCenarioCBacktrackEscapeToShip();
+                    SharedPhase1Session = Session;
+                    SyncSceneVisualsWithProgress();
+                    ShowToast(shipRes.Ok
+                        ? shipRes.Message
+                        : "FASE 1 CONCLUÍDA! Embarcando na Nave-Mãe...");
+                    LoadMotherShipScene();
+                }
+                else
+                {
+                    ShowToast("Portal de Entrada (Vindo do Cenário B) — Derrote o Colosso Subterrâneo antes de retornar.");
+                }
+                return;
+            }
+            if (n == "Socket_CollapsingGallery_Korr")
+            {
+                if (Session.CenarioCBossDilemma != null && Session.CenarioCBossDilemma.DirectExitSealed)
+                {
+                    ShowToast("A saída direta desabou! Ajude Korr e volte todo o caminho pelo Portal de Entrada a Leste!");
+                    return;
+                }
+                if (Session.CenarioCBossDilemma != null &&
+                    Session.CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.DecisionResolved)
+                {
+                    var shipRes = Session.CompleteCenarioCBacktrackEscapeToShip();
+                    SharedPhase1Session = Session;
+                    SyncSceneVisualsWithProgress();
+                    ShowToast(shipRes.Ok
+                        ? shipRes.Message
+                        : "Escapou direto! Embarcando na Nave-Mãe...");
+                    LoadMotherShipScene();
+                }
+                else
+                {
+                    ShowToast("Galeria instável ao sul da câmara do Boss.");
+                }
+                return;
+            }
+            if (n.StartsWith("Socket_Encounter_"))
+            {
+                if (!prog.IsEncounterCleared(n))
+                {
+                    string species = SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso
+                        ? "khardun_scout_strong"
+                        : "khardun_scout_weak";
+                    int lv = Mathf.Max(1, MinEnemyLevel);
+                    EnterParallelCombatArena(n, species, $"Patrulha Khar-Dûn ({n})", lv, 3, MonsterCombatRank.Soldier, isFinalBoss: false);
+                }
+                else ShowToast("Área já limpa.");
+                return;
+            }
+            if (n.StartsWith("Socket_MiniBoss_"))
+            {
+                if (!IsMiniBossDefeated(n))
+                {
+                    string species = SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso
+                        ? "monster_colosso_pedra_general"
+                        : "khardun_scout_strong";
+                    string label = SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso
+                        ? "Colosso de Pedra da Crosta (GENERAL)"
+                        : $"General Khar-Dûn ({n})";
+                    EnterParallelCombatArena(n, species, label, Mathf.Max(2, MaxEnemyLevel), 1, MonsterCombatRank.General, isFinalBoss: false);
+                }
+                else ShowToast("General já derrotado permanentemente.");
+                return;
+            }
+            if (n == "Socket_Boss_ColossoSubterraneo")
+            {
+                OnEnterCenarioCBossChamber();
+                EnterParallelCombatArena(
+                    n,
+                    CrabBossCombatBrain.BossSpeciesId,
+                    CrabBossCombatBrain.BossDisplayName,
+                    KharDunCenarioCGridData.BossEnemyLevel,
+                    1,
+                    MonsterCombatRank.UniqueBoss,
+                    isFinalBoss: true);
+                return;
+            }
+        }
+
+        private void HandleMouseChestClick()
+        {
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return;
+            Camera cam = TacticalCamera != null ? TacticalCamera : Camera.main;
+            if (cam == null) return;
+
+            Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
+            if (!Physics.Raycast(ray, out RaycastHit hit, 140f)) return;
+            var chest = hit.collider.GetComponentInParent<TreasureChestInteractable3D>();
+            if (chest == null || chest.IsOpened || chest.IsOpeningAnimationPlaying) return;
+
+            TriggerKharDunChestInteractiveOpen(chest.ChestId, chest);
+        }
+
+        private void TriggerKharDunChestInteractiveOpen(string chestId, TreasureChestInteractable3D interactable)
+        {
+            if (Session == null || string.IsNullOrWhiteSpace(chestId)) return;
+            if (Session.TreasureChests != null && Session.TreasureChests.IsOpened(chestId))
+            {
+                ShowToast("Este baú já foi aberto anteriormente.");
+                return;
+            }
+
+            Action onClimax = () =>
+            {
+                TryOpenChestOnce(chestId);
+                var res = Session.TryOpenTreasureChest(chestId, out var lootResult);
+                if (res.Ok && lootResult != null)
+                {
+                    ShowToast(lootResult.SummaryMessage);
+                    _chestLootModal?.ShowLoot(lootResult);
+                    SyncSceneVisualsWithProgress();
+                }
+            };
+
+            if (interactable != null)
+                interactable.TriggerShakeAndGlowOpen(onClimax);
+            else if (_sceneChestController != null)
+                _sceneChestController.TryStartChestOpenAnimation(chestId, onClimax);
+            else
+                onClimax();
+        }
+
+        private void AwardPartyXp(int xp)
+        {
+            if (Session?.PlayerSquad == null) return;
+            for (int i = 0; i < Session.PlayerSquad.Count; i++)
+            {
+                var u = Session.PlayerSquad[i];
+                if (u == null) continue;
+                u.Experience += xp;
+                int needed = ExperienceSystem.XpForNextLevel(u.Level);
+                while (u.Experience >= needed)
+                {
+                    u.Experience -= needed;
+                    u.Level++;
+                    u.CurrentHp = u.MaxHp;
+                    u.CurrentMp = u.MaxMp;
+                    needed = ExperienceSystem.XpForNextLevel(u.Level);
+                }
+            }
+        }
+
+        private void ApplyCameraTransform(bool immediate)
+        {
+            if (TacticalCamera == null) return;
+            float yaw = immediate ? _targetYawDegrees : _currentYawDegrees;
+            Quaternion rot = Quaternion.Euler(CameraPitchDegrees, yaw, 0f);
+            TacticalCamera.transform.position = CameraFocusPoint - (rot * Vector3.forward) * CameraDistance;
+            TacticalCamera.transform.LookAt(CameraFocusPoint + Vector3.up * 1.1f);
+        }
+
+        // =========================================================================
+        // API PÚBLICA (UI, TRANSIÇÕES, CHECKPOINTS 4 SLOTS, BAÚS, ANÃO & BOSS C)
+        // =========================================================================
+        public void OpenDwarfShopPanel()
+        {
+            EnsureHudAndModals();
+            _dwarfShopPanel.Open(Session);
+        }
+
+        public void OpenSaveSlotsPanel(string checkpointLabel, bool healParty = true)
+        {
+            EnsureHudAndModals();
+            _saveSlotsPanel.Open(Session, checkpointLabel, healParty);
+        }
+
+        public void ActivateCenarioBHiddenPortalAfterCrystalPickup()
+        {
+            if (Session == null) Session = new GameSession();
+            Session.Chapter01Trilogy.CenarioBCrystalBridgeMaterialized = true;
+            Session.Chapter01Trilogy.CollectCenarioBFloatingCrystal();
+            if (HiddenPortalStrongLight != null)
+                HiddenPortalStrongLight.SetActive(true);
+        }
+
+        public bool TryEnterNextCenario()
+        {
+            SharedPhase1Session = Session;
+            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave)
+            {
+                SceneManager.LoadScene(SceneNameB);
+                return true;
+            }
+            if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
+            {
+                if (!IsHiddenPortalActive) return false;
+                SceneManager.LoadScene(SceneNameC);
+                return true;
+            }
+            if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso)
+            {
+                if (Session?.CenarioCBossDilemma == null ||
+                    Session.CenarioCBossDilemma.Phase != CenarioCBossSequencePhase.DecisionResolved)
+                    return false;
+
+                if (Session.CenarioCBossDilemma.MustBacktrackThroughEntry)
+                    Session.Chapter01Trilogy?.CompleteBacktrackAndFinishPhase1(Session.CenarioCBossDilemma);
+                Session.CompleteCenarioCBacktrackEscapeToShip();
+                LoadMotherShipScene();
+                return true;
+            }
+            return false;
+        }
+
+        private void LoadMotherShipScene()
+        {
+            SharedPhase1Session = Session;
+            if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("Scene_MotherShip_Base"))
+            {
+                SceneManager.LoadScene("Scene_MotherShip_Base");
+            }
+        }
+
+        public ActionResult InteractWithCheckpoint(int manualSaveSlot1To4, string checkpointLabel)
+        {
+            if (Session == null) Session = new GameSession();
+            if (Session.PlayerSquad != null)
+            {
+                for (int i = 0; i < Session.PlayerSquad.Count; i++)
+                {
+                    var u = Session.PlayerSquad[i];
+                    if (u == null) continue;
+                    u.IsDowned = false;
+                    u.CurrentHp = u.MaxHp;
+                    u.CurrentMp = u.MaxMp;
+                }
+            }
+            return Session.SaveToManualSlot(manualSaveSlot1To4, checkpointLabel);
+        }
+
+        public bool TryOpenChestOnce(string chestSocketName)
+        {
+            if (Session == null) Session = new GameSession();
+            return Session.Chapter01Trilogy.TryOpenChestOnce(chestSocketName);
+        }
+
+        public bool IsMiniBossDefeated(string miniBossSocketName) =>
+            Session != null && Session.Chapter01Trilogy.IsMiniBossDefeated(miniBossSocketName);
+
+        public void MarkMiniBossDefeatedPermanent(string miniBossSocketName)
+        {
+            if (Session == null) Session = new GameSession();
+            Session.Chapter01Trilogy.MarkMiniBossDefeated(miniBossSocketName);
+        }
+
+        public ActionResult OnEnterCenarioCBossChamber()
+        {
+            if (Session == null) Session = new GameSession();
+            return Session.EnterCenarioCBossArenaWithAutoCheckpoint();
+        }
+
+        public void OnCenarioCColossoDefeated()
+        {
+            if (Session == null) Session = new GameSession();
+            Session.CompleteCenarioCBossAndPlayTremorVideo();
+
+            if (CutsceneVideoOverlay == null)
+                CutsceneVideoOverlay = gameObject.AddComponent<CutsceneVideoOverlayController>();
+            if (SlowMoDilemmaOverlay == null)
+                SlowMoDilemmaOverlay = gameObject.AddComponent<CenarioCSlowMoDilemmaOverlay>();
+
+            CutsceneVideoOverlay.TryPlayCutscene(
+                KharDunCenarioCBossDilemmaState.TremorVideoCueId,
+                onFinished: () =>
+                {
+                    Session.BeginCenarioCSlowMoDecision();
+                    SlowMoDilemmaOverlay.BeginSlowMoDecision(Session);
+                });
+        }
+
+        private void EnsureHudAndModals()
+        {
+            if (_dwarfShopPanel == null)
+                _dwarfShopPanel = gameObject.GetComponent<KoorDwarfShopPanel>() ?? gameObject.AddComponent<KoorDwarfShopPanel>();
+            if (_saveSlotsPanel == null)
+                _saveSlotsPanel = gameObject.GetComponent<SaveSlotsModalPanel>() ?? gameObject.AddComponent<SaveSlotsModalPanel>();
+
+            if (_objectiveText != null) return;
+            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+            var cGo = new GameObject("KharDunPhase1HudCanvas");
+            cGo.transform.SetParent(transform, false);
+            var canvas = cGo.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 100;
+            var scaler = cGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+
+            // Faixa superior de objetivo
+            var topBar = new GameObject("ObjectiveBar");
+            topBar.transform.SetParent(cGo.transform, false);
+            var trt = topBar.AddComponent<RectTransform>();
+            trt.anchorMin = new Vector2(0.5f, 1f); trt.anchorMax = new Vector2(0.5f, 1f);
+            trt.pivot = new Vector2(0.5f, 1f);
+            trt.anchoredPosition = new Vector2(0f, -12f);
+            trt.sizeDelta = new Vector2(1180f, 44f);
+            topBar.AddComponent<Image>().color = new Color(0.04f, 0.05f, 0.09f, 0.80f);
+            _objectiveText = CreateHudText(topBar.transform, "ObjectiveText", "", font, 17, new Color(1f, 0.90f, 0.56f), trt.sizeDelta);
+
+            // Toast central-superior
+            var toastGo = new GameObject("ToastText");
+            toastGo.transform.SetParent(cGo.transform, false);
+            var tort = toastGo.AddComponent<RectTransform>();
+            tort.anchorMin = new Vector2(0.5f, 1f); tort.anchorMax = new Vector2(0.5f, 1f);
+            tort.anchoredPosition = new Vector2(0f, -84f);
+            tort.sizeDelta = new Vector2(1040f, 40f);
+            _toastText = CreateHudText(toastGo.transform, "Toast", "", font, 18, new Color(0.45f, 0.96f, 1f), tort.sizeDelta);
+
+            // Barra inferior de prompt contextual [F]
+            var botBar = new GameObject("PromptBar");
+            botBar.transform.SetParent(cGo.transform, false);
+            var brt = botBar.AddComponent<RectTransform>();
+            brt.anchorMin = new Vector2(0.5f, 0f); brt.anchorMax = new Vector2(0.5f, 0f);
+            brt.pivot = new Vector2(0.5f, 0f);
+            brt.anchoredPosition = new Vector2(0f, 16f);
+            brt.sizeDelta = new Vector2(920f, 38f);
+            botBar.AddComponent<Image>().color = new Color(0.04f, 0.05f, 0.09f, 0.78f);
+            _promptText = CreateHudText(botBar.transform, "PromptText", "", font, 16, Color.white, brt.sizeDelta);
+
+            // HUD Unificado de Vitais (HP/MP/EXP), Classe Ativa, Soberanos e Barra Exclusiva das Skills da Classe
+            var compactHud = gameObject.GetComponent<CompactSceneVitalsAndClassBarHud>()
+                ?? gameObject.AddComponent<CompactSceneVitalsAndClassBarHud>();
+            compactHud.Initialize(cGo.transform, Session, font, showSkillSlots: true);
+        }
+
+        private void ShowToast(string msg)
+        {
+            if (_toastText != null) _toastText.text = msg;
+            _toastTimer = 4.5f;
+        }
+
+        private static Text CreateHudText(Transform parent, string name, string content, Font font, int size, Color col, Vector2 dims)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.sizeDelta = dims;
+            var t = go.AddComponent<Text>();
+            t.text = content;
+            t.font = font;
+            t.fontSize = size;
+            t.fontStyle = FontStyle.Bold;
+            t.alignment = TextAnchor.MiddleCenter;
+            t.color = col;
+            return t;
+        }
+
+        private static string FormatSocketLabel(string socketName, GameSession session = null)
+        {
+            if (socketName == "Socket_NPC_DwarfMerchant") return "O Anão Comerciante (Cidade do Koor)";
+            if (socketName == "Socket_Personagem_Leste") return "Valerius Korr (Recrutar 1º Parceiro)";
+            if (socketName == "Socket_Boss_ColossoSubterraneo") return "BOSS ÚNICO · Colosso Caranguejo Cósmico das Espadas (Lv. 6)";
+            if (socketName == "Socket_FloatingCrystal_Pedestal") return "Cristal Flutuante no Pedestal";
+            if (socketName == "Socket_FloorInscriptionTablet") return "Placa 'SÍMBOLOS DOS PILARES'";
+            if (socketName == "Socket_EntryPortal_FromCenarioB")
+            {
+                bool resolved = session?.CenarioCBossDilemma != null &&
+                                session.CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.DecisionResolved;
+                return resolved
+                    ? "Portal de Retorno — Embarcar na Nave-Mãe"
+                    : "Portal de Entrada (Vindo do Cenário B)";
+            }
+            if (socketName == "Socket_CollapsingGallery_Korr")
+            {
+                if (session?.CenarioCBossDilemma != null && session.CenarioCBossDilemma.DirectExitSealed)
+                    return "Galeria Desabada (Saída Direta Fechada — Volte pelo Portal!)";
+                if (session?.CenarioCBossDilemma != null && session.CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.DecisionResolved)
+                    return "Saída Direta — Embarcar na Nave-Mãe";
+                return "Galeria Lateral";
+            }
+            if (socketName.StartsWith("Socket_Checkpoint_")) return "Checkpoint (4 Slots de Save + Curar HP/MP)";
+            if (socketName.StartsWith("Socket_Chest_")) return "Baú do Tesouro ANU";
+            return socketName;
+        }
+    }
+}

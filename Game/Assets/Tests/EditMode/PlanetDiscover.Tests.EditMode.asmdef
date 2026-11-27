@@ -6,7 +6,9 @@
     "UnityEditor.TestRunner",
     "PlanetDiscover.Core",
     "PlanetDiscover.Backend",
-    "PlanetDiscover.Presentation"
+    "PlanetDiscover.Presentation",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime"
   ],
   "includePlatforms": [
     "Editor"

@@ -4,10 +4,8 @@
 .pd-root {
     width: 100%;
     height: 100%;
-    position: absolute;
-    left: 0;
-    top: 0;
-    pointer-events: none;
+    flex-grow: 1;
+    position: relative;
     -unity-font: resource("Fonts/PlanetDiscoverRunic");
 }
 
@@ -21,7 +19,6 @@
     display: flex;
     justify-content: center;
     align-items: center;
-    pointer-events: all;
 }
 
 .pd-panel {
@@ -219,6 +216,46 @@
     border-color: #D4AF37;
 }
 
+/* ========================================================================= */
+/* Aion 2 AAA HUD — Transições & Efeitos Estilo Tailwind/CSS (Hit Shake/Flash) */
+/* ========================================================================= */
+.pd-hp-bar-smooth {
+    transition-property: width, background-color, border-color;
+    transition-duration: 0.22s, 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.pd-boss-target-frame {
+    background-color: rgba(10, 12, 18, 0.72);
+    border-width: 1px;
+    border-color: rgba(196, 158, 84, 0.88);
+    border-radius: 4px;
+    transition-property: translate, scale, border-color, background-color;
+    transition-duration: 0.06s, 0.12s, 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.pd-boss-hit-shake-left {
+    translate: -6px -2px;
+    scale: 1.025 1.025;
+    border-color: #FFF4B8;
+    background-color: rgba(120, 24, 24, 0.85);
+}
+
+.pd-boss-hit-shake-right {
+    translate: 6px 2px;
+    scale: 1.02 1.02;
+    border-color: #FF5A5A;
+    background-color: rgba(140, 32, 24, 0.82);
+}
+
+.pd-boss-hit-flash {
+    background-color: rgba(255, 246, 200, 0.88);
+    transition-property: opacity, background-color;
+    transition-duration: 0.18s, 0.18s;
+    transition-timing-function: ease-out, ease-out;
+}
+
 .pd-attr-name {
     font-size: 15px;
     color: #F8E7A2;
@@ -254,4 +291,97 @@
     display: flex;
     align-items: center;
     justify-content: center;
+}
+
+/* ========================================================================= */
+/* Tela de Apresentação / Login / Menu Principal / Criação de Herói / Prólogo */
+/* ========================================================================= */
+.pd-fullscreen-bg {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    flex-grow: 1;
+    background-color: #050914;
+    background-size: cover;
+    background-position: center;
+    display: flex;
+}
+
+.pd-frontend-card {
+    background-color: rgba(9, 14, 28, 0.92);
+    border-width: 1.5px;
+    border-color: rgba(214, 178, 84, 0.78);
+    border-top-width: 2px;
+    border-top-color: rgba(96, 214, 245, 0.92);
+    border-radius: 12px;
+    padding: 24px 28px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+}
+
+/* Variantes .pd-btn-gold / .pd-btn-sapphire / .pd-btn-neutral centralizadas em PlanetDiscoverDesignSystem.uss */
+
+.pd-input {
+    margin-bottom: 12px;
+    color: #FFFFFF;
+    flex-direction: column;
+}
+
+.pd-input .unity-base-field__label,
+.pd-input > Label {
+    color: #D2E4FA;
+    font-size: 12px;
+    -unity-font-style: bold;
+    min-width: 0;
+    margin-bottom: 4px;
+    padding-left: 2px;
+}
+
+.pd-input .unity-base-text-field__input,
+.pd-input .unity-text-field__input {
+    background-color: rgba(10, 17, 34, 0.96);
+    color: #FFFFFF;
+    font-size: 14px;
+    border-width: 1px;
+    border-color: rgba(108, 178, 240, 0.62);
+    border-radius: 6px;
+    padding: 8px 12px;
+    min-height: 36px;
+    --unity-cursor-color: #FFE47A;
+    --unity-selection-color: rgba(76, 175, 255, 0.45);
+}
+
+.pd-input .unity-text-element {
+    color: #FFFFFF;
+}
+
+.pd-input .unity-base-text-field__input:focus,
+.pd-input .unity-text-field__input:focus {
+    border-color: #F8D46A;
+    background-color: rgba(14, 24, 48, 0.98);
+}
+
+.pd-card {
+    background-color: rgba(10, 16, 30, 0.90);
+    border-width: 1px;
+    border-color: rgba(120, 176, 236, 0.36);
+    border-radius: 6px;
+    padding: 12px;
+    color: #E6F0FF;
+}
+
+.pd-gold-accent {
+    color: #F8DC78;
+    -unity-font-style: bold;
+}
+
+.pd-cyan-accent {
+    color: #6CE5FF;
+    -unity-font-style: bold;
 }

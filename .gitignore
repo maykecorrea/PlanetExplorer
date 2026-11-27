@@ -49,3 +49,7 @@ desktop.ini
 
 BlenderSource/weapons/UNICAS/ESCUDO/base_basic_pbr.usdz
 BlenderSource/weapons/UNICAS/ESCUDO/base_basic_shaded.usdz
+
+# Pacotes ZIP > 100 MB (limite rigido do GitHub)
+Installer/output/*.zip
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/planet_discover_3d_khardun_cristais.zip

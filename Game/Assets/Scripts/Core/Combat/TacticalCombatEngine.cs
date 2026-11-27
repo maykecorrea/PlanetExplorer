@@ -7,11 +7,36 @@ using PlanetDiscover.Core.World;
 
 namespace PlanetDiscover.Core.Combat
 {
+    /// <summary>
+    /// Evento unificado de número de dano/cura/esquiva flutuante para todos os modos de combate
+    /// (Arena Livre 360°, Combate Tático FFT, PvP e Capítulo I — Khar-Dûn).
+    /// </summary>
+    public sealed class CombatDamagePopupEvent
+    {
+        public string TargetUnitId;
+        public string AttackerUnitId;
+        public int Amount;
+        public ElementType Element = ElementType.Physical;
+        public bool IsCritical;
+        public bool IsHeadshot;
+        public bool IsHeal;
+        public bool IsPoison;
+        public bool IsDodge;
+        public bool IsBlock;
+        public string SkillId;
+        public string CustomLabel;
+        public float WorldX;
+        public float WorldZ;
+    }
+
     public class CombatHitReport
     {
         public string AttackerId;
         public string TargetId;
         public string SkillName;
+        public string SkillId;
+        public ElementType Element;
+        public bool IsHeal;
         public bool Hit;
         public bool IsCritical;
         public bool IsHeadshot;
@@ -78,7 +103,42 @@ namespace PlanetDiscover.Core.Combat
         public List<CombatUnitState> Units { get; } = new List<CombatUnitState>();
         public List<BattlefieldDropObject> FieldDrops { get; } = new List<BattlefieldDropObject>();
         public List<string> CombatEventsLog { get; } = new List<string>();
+        public List<CombatDamagePopupEvent> PendingDamagePopupEvents { get; } = new List<CombatDamagePopupEvent>();
         public bool IsActive { get; private set; }
+
+        private void EmitDamagePopup(
+            CombatUnitState target,
+            CombatUnitState attacker,
+            int amount,
+            ElementType element,
+            bool isCritical = false,
+            bool isHeadshot = false,
+            bool isHeal = false,
+            bool isPoison = false,
+            bool isDodge = false,
+            string skillId = null,
+            string customLabel = null)
+        {
+            if (target == null) return;
+            PendingDamagePopupEvents.Add(new CombatDamagePopupEvent
+            {
+                TargetUnitId = target.UnitId,
+                AttackerUnitId = attacker?.UnitId,
+                Amount = amount,
+                Element = element,
+                IsCritical = isCritical,
+                IsHeadshot = isHeadshot,
+                IsHeal = isHeal,
+                IsPoison = isPoison,
+                IsDodge = isDodge,
+                SkillId = skillId,
+                CustomLabel = customLabel,
+                WorldX = target.Position.X,
+                WorldZ = target.Position.Z
+            });
+            if (PendingDamagePopupEvents.Count > 64)
+                PendingDamagePopupEvents.RemoveAt(0);
+        }
         public bool IsTacticalPaused { get; set; }
         public float EventElementalMultiplier { get; set; } = 1.0f;
 
@@ -109,6 +169,14 @@ namespace PlanetDiscover.Core.Combat
 
                 if (u.EquippedPassiveId == "passive_auto_shield")
                     ApplyStatus(u, StatusEffectType.Shield, 20f);
+
+                // Passivas iniciais das 36 Armaduras (Tier 1..6)
+                var startGear = GearPassiveEffectsEngine.Evaluate(u);
+                if (startGear.StartsWithShield) ApplyStatus(u, StatusEffectType.Shield, 25f);
+                if (startGear.StartsWithProtect) ApplyStatus(u, StatusEffectType.Protect, 30f);
+                if (startGear.StartsWithShell) ApplyStatus(u, StatusEffectType.Shell, 30f);
+                if (startGear.StartsWithReraise) ApplyStatus(u, StatusEffectType.Reraise, 90f);
+                if (startGear.StartsWithHaste) ApplyStatus(u, StatusEffectType.Haste, 30f);
             }
             EventElementalMultiplier = eventElementalMultiplier;
             IsActive = true;
@@ -185,7 +253,8 @@ namespace PlanetDiscover.Core.Combat
                 if (unit.ChargeTime < 100f)
                 {
                     float potionSpeedMult = 1.0f + unit.PotionHasteBonus;
-                    unit.ChargeTime = Math.Min(100f, unit.ChargeTime + unit.EffectiveSpeed * 3.8f * speedMult * potionSpeedMult * deltaSeconds);
+                    float gearAtkSpeedMult = 1.0f + GearPassiveEffectsEngine.Evaluate(unit).BonusAttackSpeedPercent;
+                    unit.ChargeTime = Math.Min(100f, unit.ChargeTime + unit.EffectiveSpeed * 3.8f * speedMult * potionSpeedMult * gearAtkSpeedMult * deltaSeconds);
                 }
 
                 if (unit.ChargeTime >= 100f && AetherStatusRules.CanUnitAct(unit))
@@ -408,6 +477,15 @@ namespace PlanetDiscover.Core.Combat
                     int resistPct = unit.Resistances != null ? unit.Resistances.GetResistanceForStatus(s.Type) : 0;
                     int dotDmg = (int)Math.Round(rawDot * Math.Max(0f, 1f - resistPct / 100f));
                     unit.CurrentHp = Math.Max(0, unit.CurrentHp - dotDmg);
+                    if (dotDmg > 0)
+                    {
+                        EmitDamagePopup(
+                            unit,
+                            null,
+                            dotDmg,
+                            s.Type == StatusEffectType.Burn ? ElementType.Fire : ElementType.Water,
+                            isPoison: s.Type == StatusEffectType.Poison);
+                    }
                     if (unit.CurrentHp <= 0)
                         MarkUnitDowned(unit);
                 }
@@ -418,11 +496,13 @@ namespace PlanetDiscover.Core.Combat
                     if (unit.HasStatus(StatusEffectType.Undead))
                     {
                         unit.CurrentHp = Math.Max(0, unit.CurrentHp - heal);
+                        EmitDamagePopup(unit, null, heal, ElementType.Light);
                         if (unit.CurrentHp <= 0) MarkUnitDowned(unit);
                     }
                     else
                     {
                         unit.CurrentHp = Math.Min(unit.MaxHp, unit.CurrentHp + heal);
+                        EmitDamagePopup(unit, null, heal, ElementType.Light, isHeal: true);
                     }
                 }
 
@@ -616,10 +696,16 @@ namespace PlanetDiscover.Core.Combat
                 bool isOracleClassTimeSkill =
                     string.Equals(attacker.ArcanaClassId, "oraculo_quantico", StringComparison.OrdinalIgnoreCase) &&
                     skill.QuantumTimeEffect != QuantumTimeEffectKind.None;
+                string effClass = ClassSkillBarAndCooldownSystem.ResolveEffectiveClassId(attacker);
+                bool isProtagonistClassSkill =
+                    string.Equals(effClass, ClassSkillBarAndCooldownSystem.ProtagonistClassId, StringComparison.OrdinalIgnoreCase) &&
+                    skill.Id.StartsWith("anu_", StringComparison.OrdinalIgnoreCase);
                 bool allowed = skill.Id == "skill_basic_strike" ||
+                               skill.Id == "anu_corte_soberano" ||
                                skill.Id == "skill_revive_spark" ||
                                isGradSpecial ||
                                isOracleClassTimeSkill ||
+                               isProtagonistClassSkill ||
                                (attacker.UnlockedSkillIds.Contains(skill.Id) &&
                                 (skill.OwnerJob == attacker.ActiveJob || skill.OwnerJob == attacker.SecondaryJob));
                 if (!allowed)
@@ -638,9 +724,10 @@ namespace PlanetDiscover.Core.Combat
                 reason = $"Aguarde o CT encher ({(int)attacker.ChargeTime}%).";
                 return reports;
             }
-            if (attacker.CurrentMp < skill.MpCost)
+            int effectiveMpCost = GearPassiveEffectsEngine.ComputeEffectiveSkillMpCost(attacker, skill.Id, skill.MpCost);
+            if (attacker.CurrentMp < effectiveMpCost)
             {
-                reason = "MP insuficiente.";
+                reason = $"MP insuficiente ({attacker.CurrentMp}/{effectiveMpCost}).";
                 return reports;
             }
 
@@ -652,8 +739,17 @@ namespace PlanetDiscover.Core.Combat
                 return reports;
             }
 
-            attacker.CurrentMp -= skill.MpCost;
+            attacker.CurrentMp -= effectiveMpCost;
             attacker.ChargeTime = 0f;
+
+            // Regeneração por turno de Armaduras Pesadas/Médias (T1..T6) ao agir
+            var casterGearAtCast = GearPassiveEffectsEngine.Evaluate(attacker);
+            int regenHp = casterGearAtCast.FlatHpRegenPerRound + (int)Math.Round(attacker.MaxHp * casterGearAtCast.PercentHpRegenPerRound);
+            if (regenHp > 0 && attacker.CurrentHp < attacker.MaxHp)
+                attacker.CurrentHp = Math.Min(attacker.MaxHp, attacker.CurrentHp + regenHp);
+            int regenMp = (int)Math.Round(attacker.MaxMp * casterGearAtCast.PercentMpRegenPerRound);
+            if (regenMp > 0 && attacker.CurrentMp < attacker.MaxMp)
+                attacker.CurrentMp = Math.Min(attacker.MaxMp, attacker.CurrentMp + regenMp);
             if (skill.CooldownSeconds > 0f)
                 attacker.SetSkillCooldown(skill.Id, skill.CooldownSeconds);
             if (targetCenter != attacker.Position)
@@ -762,7 +858,8 @@ namespace PlanetDiscover.Core.Combat
                 }
 
                 float healRankMult = SkillTreeSystem.GetRankPowerMultiplier(attacker.GetSkillRank(skill.Id));
-                int healAmt = Math.Max(10, (int)Math.Round((attacker.EffectiveMag * 1.4f + 15) * skill.PowerMultiplier * healRankMult));
+                float healNecklaceMult = attacker.GetEquippedSkillPowerMultiplier(skill.Id);
+                int healAmt = Math.Max(10, (int)Math.Round((attacker.EffectiveMag * 1.4f + 15) * skill.PowerMultiplier * healRankMult * healNecklaceMult));
                 if (revivedNow)
                     target.CurrentHp = Math.Max(target.MaxHp / 2, healAmt);
                 else
@@ -776,12 +873,16 @@ namespace PlanetDiscover.Core.Combat
 
                 // Apenas matar bicho sobe nível (XP=0 em cura), mas concede JP de classe
                 GrantCombatJpOnly(attacker, 14);
+                EmitDamagePopup(target, attacker, healAmt, skill.Element, isHeal: true, skillId: skill.Id);
 
                 return new CombatHitReport
                 {
                     AttackerId = attacker.UnitId,
                     TargetId = target.UnitId,
                     SkillName = skill.Name,
+                    SkillId = skill.Id,
+                    Element = skill.Element,
+                    IsHeal = true,
                     Hit = true,
                     Arc = arc,
                     HeightDelta = heightDelta,
@@ -796,11 +897,14 @@ namespace PlanetDiscover.Core.Combat
             if (skill.Element == ElementType.Earth && target.HasStatus(StatusEffectType.Float))
             {
                 CombatEventsLog.Add($"ANTIGRAVIDADE (FLOAT)! {target.DisplayNameWithStars} flutuou 1m acima do piso e anulou {skill.Name}!");
+                EmitDamagePopup(target, attacker, 0, skill.Element, isDodge: true, skillId: skill.Id, customLabel: "IMUNE");
                 return new CombatHitReport
                 {
                     AttackerId = attacker.UnitId,
                     TargetId = target.UnitId,
                     SkillName = skill.Name,
+                    SkillId = skill.Id,
+                    Element = skill.Element,
                     Hit = false,
                     Arc = arc,
                     HeightDelta = heightDelta
@@ -818,21 +922,42 @@ namespace PlanetDiscover.Core.Combat
 
             if (!hit)
             {
+                EmitDamagePopup(target, attacker, 0, skill.Element, isDodge: true, skillId: skill.Id);
                 return new CombatHitReport
                 {
                     AttackerId = attacker.UnitId,
                     TargetId = target.UnitId,
                     SkillName = skill.Name,
+                    SkillId = skill.Id,
+                    Element = skill.Element,
                     Hit = false,
                     Arc = arc,
                     HeightDelta = effectiveHeightDelta
                 };
             }
 
+            var attackerGear = GearPassiveEffectsEngine.Evaluate(attacker);
+            var targetGear = GearPassiveEffectsEngine.Evaluate(target);
+
             float rankMult = SkillTreeSystem.GetRankPowerMultiplier(attacker.GetSkillRank(skill.Id));
-            float rawStat = skill.IsMagical ? attacker.EffectiveMag * 1.45f : attacker.EffectiveAtk * 1.45f;
-            float defenseMitigation = skill.IsMagical ? target.EffectiveDef * 0.45f : target.EffectiveDef * 0.65f;
-            float baseDmg = Math.Max(6f, rawStat - defenseMitigation) * skill.PowerMultiplier * rankMult;
+            float skillNecklaceMult = attacker.GetEquippedSkillPowerMultiplier(skill.Id);
+            float defConversionBonus = attackerGear.ConvertDefToOffense25Pct ? attacker.EffectiveDef * 0.25f : 0f;
+            float rawStat = skill.IsMagical
+                ? (attacker.EffectiveMag + defConversionBonus) * 1.45f
+                : (attacker.EffectiveAtk + defConversionBonus) * 1.45f;
+            float penMult = skill.IsMagical
+                ? Math.Max(0.25f, 1.0f - attackerGear.MDefPenetrationPercent)
+                : Math.Max(0.25f, 1.0f - attackerGear.DefPenetrationPercent);
+            float defenseMitigation = (skill.IsMagical ? target.EffectiveDef * 0.45f : target.EffectiveDef * 0.65f) * penMult;
+            float gearOffenseMult = 1.0f + (skill.IsMagical ? attackerGear.MagicalDamageBonusPercent : attackerGear.PhysicalDamageBonusPercent);
+            if (attackerGear.ExecuteBelow50HpBonusPercent > 0f && target.MaxHp > 0 && ((float)target.CurrentHp / target.MaxHp) < 0.50f)
+                gearOffenseMult += attackerGear.ExecuteBelow50HpBonusPercent;
+
+            float levelGapMult = CombatEarlyGameBalanceSystem.ComputeLevelGapDamageMultiplier(attacker.Level, target.Level);
+            bool useSmallEarlyScale = attacker.Level <= 5 && target.Level <= 5 && attacker.EffectiveAtk <= 30 && skill.Id == "skill_basic_strike";
+            float earlyScale = useSmallEarlyScale ? CombatEarlyGameBalanceSystem.ComputeEarlyGameNumberScale(attacker.Level) : 1.0f;
+            float minBase = useSmallEarlyScale ? 1.0f : 6f;
+            float baseDmg = Math.Max(minBase, rawStat - defenseMitigation) * skill.PowerMultiplier * rankMult * skillNecklaceMult * gearOffenseMult * levelGapMult * earlyScale;
 
             // Regra & Base de Cálculo Randômica Unificada:
             // Frente (90–108%) / Lateral (112–136%) / Costas (130–165%) + Altura + Crítico (135–175%) + Dano na Cabeça (140–185%)!
@@ -851,28 +976,51 @@ namespace PlanetDiscover.Core.Combat
                 AttackerDex = Math.Max(50, attacker.EffectiveSpeed * 6 + attacker.Level * 2),
                 TargetVit = Math.Max(40, target.EffectiveDef * 3 + target.Level * 2),
                 BonusCritChance = attacker.BonusCritChance + (hasHiddenWeapon && arc != RelativeArc.Front ? 0.08f : 0f),
-                BonusCritDamage = attacker.PotionCritDamageBonus,
-                BonusArcMultiplier = (hasHiddenWeapon && arc != RelativeArc.Front) ? 0.15f : 0f,
+                BonusCritDamage = attacker.PotionCritDamageBonus + attackerGear.CritDamageBonusPercent,
+                BonusArcMultiplier = ((hasHiddenWeapon && arc != RelativeArc.Front) ? 0.15f : 0f) + (arc != RelativeArc.Front ? attackerGear.BackFlankDamageBonusPercent : 0f),
                 TargetInWater = targetInWater,
                 IsLightningAttack = skill.Element == ElementType.Lightning,
                 IsMagicalSpell = skill.IsMagical
             }, _rng);
 
-            // Bônus elemental de eclipse + vantagem/desvantagem da espécie + resistências elementais da unidade
+            // Bônus elemental de eclipse + vantagem/desvantagem da espécie + resistências elementais + Anéis de Proteção T1..T6
             float elementMult = skill.Element != ElementType.Physical ? EventElementalMultiplier : 1.0f;
             if (!string.IsNullOrEmpty(target.MonsterSpeciesId))
                 elementMult *= MonsterCatalog.GetElementalMultiplierForSpecies(target.MonsterSpeciesId, skill.Element);
-            if (target.Resistances != null && skill.Element != ElementType.Physical)
-                elementMult *= Math.Max(0f, 1f - target.Resistances.GetResistance(skill.Element) / 100f);
+            if (skill.Element != ElementType.Physical)
+            {
+                float baseElemRes = target.Resistances != null ? target.Resistances.GetResistance(skill.Element) / 100f : 0f;
+                float totalElemRes = Math.Min(0.90f, baseElemRes + targetGear.AllElementalResistPercent);
+                elementMult *= Math.Max(0f, 1f - totalElemRes);
+            }
 
             float shieldMult = target.HasStatus(StatusEffectType.Shield) ? 0.70f : 1.0f;
             float potionDefMult = 1.0f - target.PotionDamageReduction;
+            float armorMitigationMult = targetGear.AllDamageTakenMult * (skill.IsMagical ? 1.0f : targetGear.PhysicalDamageTakenMult);
             bool isCrit = impactRoll.IsCritical;
             bool isHeadshot = impactRoll.IsHeadshot;
 
             int finalDmg = elementMult <= 0.001f
                 ? 0
-                : Math.Max(4, (int)Math.Round(baseDmg * impactRoll.TotalMultiplier * elementMult * shieldMult * potionDefMult));
+                : Math.Max(4, (int)Math.Round(baseDmg * impactRoll.TotalMultiplier * elementMult * shieldMult * potionDefMult * armorMitigationMult));
+
+            // Pulso de Dupla Ação / Duplo Cast das armaduras T5/T6 (Espiral Temporal / Oráculo Supremo)
+            if (finalDmg > 0 && attackerGear.DoubleActionEchoChance > 0f && _rng.NextDouble() < attackerGear.DoubleActionEchoChance)
+            {
+                int bonusEcho = Math.Max(2, (int)Math.Round(finalDmg * 0.65f));
+                finalDmg += bonusEcho;
+                CombatEventsLog.Add($"✦ PULSO DA ARMADURA! {attacker.DisplayNameWithStars} disparou um segundo golpe (+{bonusEcho} dano)!");
+            }
+
+            // Reflexo de dano das Armaduras Pesadas (Basalto T3 10% / Monólito T5 20%)
+            int meleeDist = attacker.Position.ManhattanDistance(target.Position);
+            float reflectPct = targetGear.ReflectAllPercent + (!skill.IsMagical && meleeDist <= 1 ? targetGear.ReflectMeleePercent : 0f);
+            if (reflectPct > 0.001f && finalDmg > 0 && attacker != target)
+            {
+                int reflected = Math.Max(1, (int)Math.Round(finalDmg * reflectPct));
+                attacker.CurrentHp = Math.Max(1, attacker.CurrentHp - reflected);
+                CombatEventsLog.Add($"🛡 REFLEXO DE ARMADURA! {target.DisplayNameWithStars} refletiu {reflected} de dano em {attacker.DisplayNameWithStars}!");
+            }
             if (isHeadshot)
                 CombatEventsLog.Add($"🎯 DANO NA CABEÇA! {attacker.DisplayNameWithStars} acertou {target.DisplayNameWithStars} ({finalDmg} dano · {impactRoll.BreakdownTag})!");
 
@@ -894,11 +1042,11 @@ namespace PlanetDiscover.Core.Combat
 
             target.CurrentHp = Math.Max(0, target.CurrentHp - finalDmg);
 
-            // Regra FFT: Golpe Crítico físico empurra o alvo para trás (1 tile / ~1.5m padrão; 2–3 tiles / ~3.5m+ Monk!)
+            // Regra FFT: Golpe Crítico físico empurra o alvo para trás (respeita Imunidade a Knockback das armaduras T4/T6!)
             int pushedTiles = 0;
-            if (isCrit && !skill.IsMagical && impactRoll.CriticalKnockbackMeters > 0.01f && target.CurrentHp > 0)
+            if (isCrit && !skill.IsMagical && !targetGear.ImmuneKnockback && (impactRoll.CriticalKnockbackMeters + attackerGear.KnockbackBonusMeters) > 0.01f && target.CurrentHp > 0)
             {
-                int pushBonusDmg = ApplyGridCriticalKnockback(attacker, target, impactRoll.CriticalKnockbackMeters, attackerIsMonk, out pushedTiles);
+                int pushBonusDmg = ApplyGridCriticalKnockback(attacker, target, impactRoll.CriticalKnockbackMeters + attackerGear.KnockbackBonusMeters, attackerIsMonk, out pushedTiles);
                 finalDmg += pushBonusDmg;
             }
 
@@ -975,11 +1123,25 @@ namespace PlanetDiscover.Core.Combat
                 }
             }
 
+            bool isPoisonHit = skill.InflictsStatus == StatusEffectType.Poison
+                || (!string.IsNullOrEmpty(skill.Id) && skill.Id.IndexOf("pois", StringComparison.OrdinalIgnoreCase) >= 0);
+            EmitDamagePopup(
+                target,
+                attacker,
+                finalDmg,
+                skill.Element,
+                isCritical: isCrit,
+                isHeadshot: isHeadshot,
+                isPoison: isPoisonHit,
+                skillId: skill.Id);
+
             return new CombatHitReport
             {
                 AttackerId = attacker.UnitId,
                 TargetId = target.UnitId,
                 SkillName = skill.Name,
+                SkillId = skill.Id,
+                Element = skill.Element,
                 Hit = true,
                 IsCritical = isCrit,
                 IsHeadshot = isHeadshot,
@@ -1070,10 +1232,15 @@ namespace PlanetDiscover.Core.Combat
             }
         }
 
-        private static void ApplyStatus(CombatUnitState target, StatusEffectType type, float duration)
+        private void ApplyStatus(CombatUnitState target, StatusEffectType type, float duration)
         {
             if (target.HasDebuffImmunity && PotionBuffSystem.IsDebuff(type))
                 return;
+            if (GearPassiveEffectsEngine.IsStatusBlockedByGear(target, type, _rng))
+            {
+                CombatEventsLog.Add($"🛡 RESISTÊNCIA DE EQUIPAMENTO! {target.DisplayNameWithStars} resistiu a {type}!");
+                return;
+            }
 
             var existing = target.Statuses.Find(s => s.Type == type);
             if (existing != null)

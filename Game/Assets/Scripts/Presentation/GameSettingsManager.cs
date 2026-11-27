@@ -1,5 +1,6 @@
 using System;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -32,6 +33,12 @@ namespace PlanetDiscover.Presentation
         private const string KeyResTier = "PD_Set_ResTier";
         private const string KeyLanguage = "PD_Set_Language";
         private const string KeyHeroGender = "PD_Set_HeroGender";
+        private const string KeyFullscreen = "PD_Set_Fullscreen";
+        private const string KeyVSync = "PD_Set_VSync";
+        private const string KeyTargetFps = "PD_Set_TargetFps";
+        private const string KeyBloomScale = "PD_Set_BloomScale";
+        private const string KeyGamepadRumble = "PD_Set_GamepadRumble";
+        private const string KeyCombatLogicJson = "PD_Set_CombatLogicJson";
 
         private static bool _loaded;
 
@@ -39,6 +46,15 @@ namespace PlanetDiscover.Presentation
         public static float SfxVolume { get; private set; } = 0.90f;
         public static bool ShadowsEnabled { get; private set; } = true;
         public static bool SuperHdEnabled { get; private set; } = true;
+        public static bool FullscreenEnabled { get; private set; } = true;
+        public static bool VSyncEnabled { get; private set; } = true;
+        public static int TargetFrameRate { get; private set; } = 120;
+        /// <summary>
+        /// Escala global harmonizada do Bloom HDR (0.0 = Desligado, 0.35 = Suave, 0.55 = Equilibrado AAA, 0.85 = Vibrante).
+        /// Evita gráficos "estourados" de brilho!
+        /// </summary>
+        public static float BloomIntensityScale { get; private set; } = 0.55f;
+        public static bool GamepadRumbleEnabled { get; private set; } = true;
         public static GraphicsResolutionTier ResolutionTier { get; private set; } = GraphicsResolutionTier.High;
         public static GameLanguage CurrentLanguage { get; private set; } = GameLanguage.BR;
         public static HeroProtagonistGender HeroGender { get; private set; } = HeroProtagonistGender.Male;
@@ -87,10 +103,139 @@ namespace PlanetDiscover.Presentation
             SfxVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(KeySfxVol, 0.90f));
             ShadowsEnabled = PlayerPrefs.GetInt(KeyShadows, 1) != 0;
             SuperHdEnabled = PlayerPrefs.GetInt(KeySuperHd, 1) != 0;
+            FullscreenEnabled = PlayerPrefs.GetInt(KeyFullscreen, 1) != 0;
+            VSyncEnabled = PlayerPrefs.GetInt(KeyVSync, 1) != 0;
+            TargetFrameRate = Mathf.Clamp(PlayerPrefs.GetInt(KeyTargetFps, 120), 30, 240);
+            BloomIntensityScale = Mathf.Clamp(PlayerPrefs.GetFloat(KeyBloomScale, 0.55f), 0f, 1f);
+            GamepadRumbleEnabled = PlayerPrefs.GetInt(KeyGamepadRumble, 1) != 0;
             ResolutionTier = (GraphicsResolutionTier)Mathf.Clamp(PlayerPrefs.GetInt(KeyResTier, (int)GraphicsResolutionTier.High), 0, 2);
             CurrentLanguage = (GameLanguage)Mathf.Clamp(PlayerPrefs.GetInt(KeyLanguage, (int)GameLanguage.BR), 0, 6);
             HeroGender = (HeroProtagonistGender)Mathf.Clamp(PlayerPrefs.GetInt(KeyHeroGender, 0), 0, 1);
+            LoadCombatLogicSettings();
             ApplyAll();
+        }
+
+        private static void LoadCombatLogicSettings()
+        {
+            string raw = PlayerPrefs.GetString(KeyCombatLogicJson, "");
+            if (!string.IsNullOrEmpty(raw))
+            {
+                try
+                {
+                    var loaded = JsonUtility.FromJson<CombatLogicSettings>(raw);
+                    if (loaded != null)
+                    {
+                        CombatLogicSettings.Active.CopyFrom(loaded);
+                        return;
+                    }
+                }
+                catch { }
+            }
+            CombatLogicSettings.Active.ResetToDefaults();
+        }
+
+        public static void SaveCombatLogicSettings()
+        {
+            EnsureLoaded();
+            try
+            {
+                string json = JsonUtility.ToJson(CombatLogicSettings.Active);
+                PlayerPrefs.SetString(KeyCombatLogicJson, json);
+                PlayerPrefs.Save();
+            }
+            catch { }
+            CombatLogicSettings.NotifyChanged();
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static void SetBloomIntensityScale(float scale01)
+        {
+            EnsureLoaded();
+            BloomIntensityScale = Mathf.Clamp01(scale01);
+            PlayerPrefs.SetFloat(KeyBloomScale, BloomIntensityScale);
+            PlayerPrefs.Save();
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static void SetGamepadRumbleEnabled(bool enabled)
+        {
+            EnsureLoaded();
+            GamepadRumbleEnabled = enabled;
+            PlayerPrefs.SetInt(KeyGamepadRumble, enabled ? 1 : 0);
+            PlayerPrefs.Save();
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static void ResetToDefaults()
+        {
+            EnsureLoaded();
+            MusicVolume = 0.80f;
+            SfxVolume = 0.90f;
+            ShadowsEnabled = true;
+            SuperHdEnabled = true;
+            FullscreenEnabled = true;
+            VSyncEnabled = true;
+            TargetFrameRate = 120;
+            BloomIntensityScale = 0.55f;
+            GamepadRumbleEnabled = true;
+            ResolutionTier = GraphicsResolutionTier.High;
+            CurrentLanguage = GameLanguage.BR;
+            PlayerPrefs.SetFloat(KeyMusicVol, MusicVolume);
+            PlayerPrefs.SetFloat(KeySfxVol, SfxVolume);
+            PlayerPrefs.SetInt(KeyShadows, 1);
+            PlayerPrefs.SetInt(KeySuperHd, 1);
+            PlayerPrefs.SetInt(KeyFullscreen, 1);
+            PlayerPrefs.SetInt(KeyVSync, 1);
+            PlayerPrefs.SetInt(KeyTargetFps, TargetFrameRate);
+            PlayerPrefs.SetFloat(KeyBloomScale, BloomIntensityScale);
+            PlayerPrefs.SetInt(KeyGamepadRumble, 1);
+            PlayerPrefs.SetInt(KeyResTier, (int)ResolutionTier);
+            PlayerPrefs.SetInt(KeyLanguage, (int)CurrentLanguage);
+            CombatLogicSettings.Active.ResetToDefaults();
+            PlayerPrefs.DeleteKey(KeyCombatLogicJson);
+            PlayerPrefs.Save();
+            ApplyAll();
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static void SetFullscreenEnabled(bool enabled)
+        {
+            EnsureLoaded();
+            FullscreenEnabled = enabled;
+            PlayerPrefs.SetInt(KeyFullscreen, enabled ? 1 : 0);
+            PlayerPrefs.Save();
+            ApplyDisplayMode();
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static void SetVSyncEnabled(bool enabled)
+        {
+            EnsureLoaded();
+            VSyncEnabled = enabled;
+            PlayerPrefs.SetInt(KeyVSync, enabled ? 1 : 0);
+            PlayerPrefs.Save();
+            ApplyGraphics();
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static void SetTargetFrameRate(int fps)
+        {
+            EnsureLoaded();
+            TargetFrameRate = Mathf.Clamp(fps, 30, 240);
+            PlayerPrefs.SetInt(KeyTargetFps, TargetFrameRate);
+            PlayerPrefs.Save();
+            ApplyGraphics();
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static void QuitGameSafely()
+        {
+            PlayerPrefs.Save();
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
         }
 
         public static void SetHeroGender(HeroProtagonistGender gender)
@@ -199,17 +344,38 @@ namespace PlanetDiscover.Presentation
 
             QualitySettings.lodBias = ResolutionTier switch
             {
-                GraphicsResolutionTier.High => SuperHdEnabled ? 1.5f : 1.2f,
-                GraphicsResolutionTier.Medium => 0.9f,
-                GraphicsResolutionTier.Low => 0.65f,
-                _ => 1.0f
+                GraphicsResolutionTier.High => SuperHdEnabled ? 2.0f : 1.5f,
+                GraphicsResolutionTier.Medium => 1.0f,
+                GraphicsResolutionTier.Low => 0.70f,
+                _ => 1.5f
             };
             QualitySettings.antiAliasing = SuperHdEnabled ? 4 : (ResolutionTier == GraphicsResolutionTier.Low ? 0 : 2);
+            QualitySettings.vSyncCount = VSyncEnabled ? 1 : 0;
+            Application.targetFrameRate = VSyncEnabled ? -1 : TargetFrameRate;
 
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
             {
                 urp.renderScale = finalScale;
                 urp.msaaSampleCount = SuperHdEnabled ? 4 : (ResolutionTier == GraphicsResolutionTier.Low ? 1 : 2);
+                urp.shadowDistance = ShadowsEnabled
+                    ? (ResolutionTier == GraphicsResolutionTier.High ? (SuperHdEnabled ? 120f : 95f) : (ResolutionTier == GraphicsResolutionTier.Medium ? 70f : 45f))
+                    : 0f;
+            }
+        }
+
+        private static void ApplyDisplayMode()
+        {
+            if (Application.isBatchMode || !Application.isPlaying) return;
+            if (FullscreenEnabled)
+            {
+                Resolution nativeRes = Screen.currentResolution;
+                int w = nativeRes.width >= 1280 ? nativeRes.width : 1920;
+                int h = nativeRes.height >= 720 ? nativeRes.height : 1080;
+                Screen.SetResolution(w, h, FullScreenMode.FullScreenWindow);
+            }
+            else
+            {
+                Screen.SetResolution(1280, 720, FullScreenMode.Windowed);
             }
         }
 

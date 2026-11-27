@@ -243,7 +243,7 @@ namespace PlanetDiscover.Presentation
             var mat = new Material(_litTemplate);
             mat.SetColor("_BaseColor", col);
             mat.EnableKeyword("_EMISSION");
-            mat.SetColor("_EmissionColor", col * 2.4f);
+            mat.SetColor("_EmissionColor", col * 1.55f);
             go.GetComponent<MeshRenderer>().sharedMaterial = mat;
 
             _projectiles.Add(new OrbitalProjectileVfx
@@ -267,7 +267,7 @@ namespace PlanetDiscover.Presentation
             var mat = new Material(_transparentTemplate);
             mat.SetColor("_BaseColor", col);
             mat.EnableKeyword("_EMISSION");
-            mat.SetColor("_EmissionColor", col * 2.5f);
+            mat.SetColor("_EmissionColor", col * 1.65f);
             go.GetComponent<MeshRenderer>().sharedMaterial = mat;
 
             _explosions.Add(new OrbitalExplosionVfx { Go = go, Elapsed = 0f, Duration = 0.55f });

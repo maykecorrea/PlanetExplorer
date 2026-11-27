@@ -284,14 +284,15 @@ export function createCompleteGameDatabase(initialVault = null) {
   return {
     rawState: db,
 
-    registerAccount({ username, password, activationKey, displayName, protagonistChoice = 'PRINCE_OF_ANU', preferredLanguage = 'BR' }) {
+    registerAccount({ username, password, activationKey = null, displayName, protagonistChoice = 'PRINCE_OF_ANU', preferredLanguage = 'BR' }) {
       if (!username || String(username).trim().length < 3) {
         return { ok: false, error: 'Nome de usuário inválido (mínimo 3 caracteres).' };
       }
-      if (!password || String(password).length < 6) {
-        return { ok: false, error: 'Senha inválida (mínimo 6 caracteres).' };
+      if (!password || String(password).length < 4) {
+        return { ok: false, error: 'Senha inválida (mínimo 4 caracteres).' };
       }
-      if (!verifyActivationKeySignature(activationKey)) {
+      const hasActivationKey = Boolean(activationKey && String(activationKey).trim().length > 0);
+      if (hasActivationKey && !verifyActivationKeySignature(activationKey)) {
         recordSecurityAudit(null, 'KEY_FORGERY', 'HIGH', `Tentativa de registro com Key falsificada: ${activationKey}`);
         return { ok: false, error: 'Key de Ativação inválida ou assinatura criptográfica falsificada!' };
       }
@@ -302,12 +303,17 @@ export function createCompleteGameDatabase(initialVault = null) {
         return { ok: false, error: 'Usuário já registrado.' };
       }
 
-      const cleanKey = activationKey.trim().toUpperCase();
-      const keyFp = computeHmacHex(cleanKey, 'KEY-FINGERPRINT');
-      const vaultEntry = db.activationKeysVault[keyFp];
-      if (vaultEntry && (vaultEntry.isConsumed || vaultEntry.isRevoked)) {
-        recordSecurityAudit(null, 'KEY_REUSE', 'MEDIUM', `Tentativa de reuso da Key ${keyFp}`);
-        return { ok: false, error: 'Esta Key de Ativação já foi utilizada por outra conta!' };
+      let cleanKey = null;
+      let keyFp = null;
+      let vaultEntry = null;
+      if (hasActivationKey) {
+        cleanKey = activationKey.trim().toUpperCase();
+        keyFp = computeHmacHex(cleanKey, 'KEY-FINGERPRINT');
+        vaultEntry = db.activationKeysVault[keyFp];
+        if (vaultEntry && (vaultEntry.isConsumed || vaultEntry.isRevoked)) {
+          recordSecurityAudit(null, 'KEY_REUSE', 'MEDIUM', `Tentativa de reuso da Key ${keyFp}`);
+          return { ok: false, error: 'Esta Key de Ativação já foi utilizada por outra conta!' };
+        }
       }
 
       const accountId = 'acc_' + computeHmacHex(userLower, 'ACCOUNT-ID').slice(0, 12);
@@ -320,7 +326,7 @@ export function createCompleteGameDatabase(initialVault = null) {
         displayName: displayName || cleanUser,
         passwordSaltHex: saltHex,
         passwordHashHex: hashHex,
-        encryptedActivationKey: encryptAes256Gcm(cleanKey, accountId),
+        encryptedActivationKey: hasActivationKey ? encryptAes256Gcm(cleanKey, accountId) : null,
         activationKeyFingerprint: keyFp,
         protagonistChoice,
         preferredLanguage,
@@ -335,26 +341,28 @@ export function createCompleteGameDatabase(initialVault = null) {
       db.accounts[accountId] = account;
       db.accountsByUsername[userLower] = accountId;
 
-      db.activationKeysVault[keyFp] = {
-        keyFingerprintHash: keyFp,
-        encryptedKeyEnvelope: encryptAes256Gcm(cleanKey, 'VAULT-KEY'),
-        editionCode: cleanKey.split('-')[1],
-        serialNumber: Number(cleanKey.split('-')[2]) || 0,
-        boundAccountId: accountId,
-        isConsumed: true,
-        isRevoked: false,
-        issuedAtUtc: vaultEntry?.issuedAtUtc || now,
-        consumedAtUtc: now,
-      };
+      if (hasActivationKey && keyFp) {
+        db.activationKeysVault[keyFp] = {
+          keyFingerprintHash: keyFp,
+          encryptedKeyEnvelope: encryptAes256Gcm(cleanKey, 'VAULT-KEY'),
+          editionCode: cleanKey.split('-')[1],
+          serialNumber: Number(cleanKey.split('-')[2]) || 0,
+          boundAccountId: accountId,
+          isConsumed: true,
+          isRevoked: false,
+          issuedAtUtc: vaultEntry?.issuedAtUtc || now,
+          consumedAtUtc: now,
+        };
+      }
 
       initializeDefaultTablesForAccount(accountId);
 
-      // Cria Checkpoint Inicial no Disco 01 da Cidadela de Terra Nova
+      // Cria Checkpoint Inicial vinculado ao login do usuário
       this.saveAtCheckpointDisc({
         accountId,
         planetId: 'planet_01_terra_nova',
         playerPos: { x: 0, y: 0, z: 0 },
-        statePayload: { note: 'Initial Sovereign Checkpoint', crystalDust: 50, level: 1 },
+        statePayload: { note: 'Initial Sovereign Account Record', crystalDust: 50, level: 1 },
       });
 
       const sessionToken = encryptAes256Gcm({ accountId, username: cleanUser, issuedAt: Date.now() }, 'SESSION-TOKEN');
@@ -364,11 +372,11 @@ export function createCompleteGameDatabase(initialVault = null) {
         username: cleanUser,
         displayName: account.displayName,
         sessionToken,
-        message: 'Conta registrada, Key criptografada em AES-256-GCM e Checkpoint Inicial criado!',
+        message: 'Conta criada e vinculada ao Banco de Dados com sucesso!',
       };
     },
 
-    loginAccount({ username, password, activationKey }) {
+    loginAccount({ username, password, activationKey = null }) {
       const userLower = String(username || '').trim().toLowerCase();
       const accountId = db.accountsByUsername[userLower];
       const account = accountId ? db.accounts[accountId] : null;
@@ -383,17 +391,19 @@ export function createCompleteGameDatabase(initialVault = null) {
         return { ok: false, error: 'Credenciais inválidas.' };
       }
 
-      const storedKeyRes = decryptAes256Gcm(account.encryptedActivationKey, accountId, false);
-      if (!storedKeyRes.ok) {
-        recordSecurityAudit(accountId, 'KEY_ENVELOPE_TAMPER', 'CRITICAL', storedKeyRes.error);
-        return { ok: false, error: 'Envelope criptográfico da Key corrompido!' };
-      }
+      if (account.encryptedActivationKey) {
+        const storedKeyRes = decryptAes256Gcm(account.encryptedActivationKey, accountId, false);
+        if (!storedKeyRes.ok) {
+          recordSecurityAudit(accountId, 'KEY_ENVELOPE_TAMPER', 'CRITICAL', storedKeyRes.error);
+          return { ok: false, error: 'Envelope criptográfico da Key corrompido!' };
+        }
 
-      if (activationKey) {
-        const cleanKey = String(activationKey).trim().toUpperCase();
-        if (!constantTimeHexEquals(cleanKey, storedKeyRes.data)) {
-          recordSecurityAudit(accountId, 'KEY_MISMATCH', 'HIGH', 'Key informada não pertence à conta');
-          return { ok: false, error: 'A Key de Ativação informada não pertence a esta conta!' };
+        if (activationKey) {
+          const cleanKey = String(activationKey).trim().toUpperCase();
+          if (!constantTimeHexEquals(cleanKey, storedKeyRes.data)) {
+            recordSecurityAudit(accountId, 'KEY_MISMATCH', 'HIGH', 'Key informada não pertence à conta');
+            return { ok: false, error: 'A Key de Ativação informada não pertence a esta conta!' };
+          }
         }
       }
 

@@ -147,12 +147,12 @@ namespace PlanetDiscover.Presentation
                 if (_mapRawImage != null)
                     _mapRawImage.color = new Color(1f, 1f, 1f, 0.65f); // Translúcido clean
             }
-            else // SmallRight (Pequeno na direita)
+            else // SmallRight (Pequeno na direita, logo abaixo da faixa de ícones Aion 2)
             {
                 rootRt.anchorMin = new Vector2(1f, 1f);
                 rootRt.anchorMax = new Vector2(1f, 1f);
                 rootRt.pivot = new Vector2(1f, 1f);
-                rootRt.anchoredPosition = new Vector2(-14f, -82f);
+                rootRt.anchoredPosition = new Vector2(-12f, -48f);
                 rootRt.localScale = Vector3.one;
                 if (_mapRawImage != null)
                     _mapRawImage.color = new Color(1f, 1f, 1f, 1.0f);
@@ -170,14 +170,14 @@ namespace PlanetDiscover.Presentation
 
         private void BuildMinimapUI(Transform canvasRoot)
         {
-            // Container no canto superior direito, logo abaixo do HudHeaderBar (74px)
+            // Container no canto superior direito, logo abaixo da faixa compacta de ícones Aion 2
             _rootObj = new GameObject("AAA_MinimapRoot", typeof(RectTransform));
             _rootObj.transform.SetParent(canvasRoot, false);
             var rootRt = (RectTransform)_rootObj.transform;
             rootRt.anchorMin = new Vector2(1f, 1f);
             rootRt.anchorMax = new Vector2(1f, 1f);
             rootRt.pivot = new Vector2(1f, 1f);
-            rootRt.anchoredPosition = new Vector2(-14f, -82f);
+            rootRt.anchoredPosition = new Vector2(-12f, -48f);
             rootRt.sizeDelta = new Vector2(MapViewSize + 8f, MapViewSize + 68f);
 
             // 1. HEADER PILL (Nome da Zona / Planeta em Ouro Solar — estilo clean)

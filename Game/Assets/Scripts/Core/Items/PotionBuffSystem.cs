@@ -51,6 +51,7 @@ namespace PlanetDiscover.Core.Items
 
         // Efeitos contínuos / especiais
         public float RegenHpPerSecond;
+        public float RegenHpPercentPerSecond; // ex: 0.035f = +3.5% da Vida Máxima por segundo (escala por Tier T1..T6!)
         public bool GrantsDebuffImmunity;
         public float XpMultiplierBonus;          // ex: 0.50f = +50% XP
         public float JpMultiplierBonus;          // ex: 0.50f = +50% JP
@@ -96,6 +97,7 @@ namespace PlanetDiscover.Core.Items
         public float BonusHitChance;
 
         public float RegenHpPerSecond;
+        public float RegenHpPercentPerSecond;
         public float RegenCarryBuffer;
         public bool GrantsDebuffImmunity;
         public float XpMultiplierBonus;
@@ -116,7 +118,9 @@ namespace PlanetDiscover.Core.Items
                 parts.Add($"+{BonusSpeedFlat} SPD{(BonusHastePct > 0f ? $"/+{BonusHastePct * 100f:0}% Haste" : "")}");
             if (BonusCritChance > 0f)
                 parts.Add($"+{BonusCritChance * 100f:0}% Crit");
-            if (RegenHpPerSecond > 0f)
+            if (RegenHpPercentPerSecond > 0f)
+                parts.Add($"+{RegenHpPercentPerSecond * 100f:0.#}% HP/s");
+            else if (RegenHpPerSecond > 0f)
                 parts.Add($"+{RegenHpPerSecond:0.#} HP/s");
             if (GrantsDebuffImmunity)
                 parts.Add("Imune Debuffs");
@@ -372,7 +376,7 @@ namespace PlanetDiscover.Core.Items
                 VfxSkillId = "lum_reraise"
             });
 
-            // 9. Progressão & Loot (XP / JP / Pó de Cristal / Ouro)
+            // 9. Progressão & Loot (XP / JP / Pó de Cristal / Soberanos)
             Add(new PotionBuffDefinition
             {
                 ItemId = "pot_xp_boost",
@@ -390,7 +394,7 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_crystal_luck",
                 DisplayName = "Elixir Ressonância de Cristal",
-                Description = "+40% Pó de Cristal e +35% Ouro obtidos em batalhas e diárias por 10 min (6 combates).",
+                Description = "+40% Pó de Cristal e +35% Soberanos obtidos em batalhas e diárias por 10 min (6 combates).",
                 Category = PotionBuffCategory.ProgressionAndLoot,
                 Tier = 2,
                 CrystalDustMultiplierBonus = 0.40f,
@@ -541,6 +545,7 @@ namespace PlanetDiscover.Core.Items
                 BonusCritDamage = def.BonusCritDamage,
                 BonusHitChance = def.BonusHitChance,
                 RegenHpPerSecond = def.RegenHpPerSecond,
+                RegenHpPercentPerSecond = def.RegenHpPercentPerSecond,
                 GrantsDebuffImmunity = def.GrantsDebuffImmunity,
                 XpMultiplierBonus = def.XpMultiplierBonus,
                 JpMultiplierBonus = def.JpMultiplierBonus,
@@ -592,9 +597,10 @@ namespace PlanetDiscover.Core.Items
                     var b = u.ActivePotionBuffs[i];
                     b.RemainingSeconds -= deltaSeconds;
 
-                    if (b.RegenHpPerSecond > 0f && u.IsAlive && u.CurrentHp < u.MaxHp)
+                    float hpPerSec = b.RegenHpPerSecond + (b.RegenHpPercentPerSecond > 0f ? u.MaxHp * b.RegenHpPercentPerSecond : 0f);
+                    if (hpPerSec > 0f && u.IsAlive && u.CurrentHp < u.MaxHp)
                     {
-                        b.RegenCarryBuffer += b.RegenHpPerSecond * deltaSeconds;
+                        b.RegenCarryBuffer += hpPerSec * deltaSeconds;
                         int healInt = (int)Math.Floor(b.RegenCarryBuffer);
                         if (healInt > 0)
                         {

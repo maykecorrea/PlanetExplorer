@@ -22,7 +22,12 @@ namespace PlanetDiscover.Presentation.UI
         StoryDialogue = 12,
         PvPArena = 13,
         Settings = 14,
-        SplitCharacterModal = 15
+        SplitCharacterModal = 15,
+        BestiaryCodex = 16,
+        DwarfMerchantAndBlacksmith = 17,
+        HeroCreation = 18,
+        PrologueIntro = 19,
+        TreasureChestLootModal = 20
     }
 
     /// <summary>
@@ -36,11 +41,14 @@ namespace PlanetDiscover.Presentation.UI
         public const string PanelsTexturesPath = "Textures/UI/Panels/";
         private static readonly string[] UiSearchFolders =
         {
+            "Textures/UI/Login/",
             "Textures/UI/Panels/",
             "Textures/UI/Portraits/",
             "Textures/UI/Deities/",
             "Textures/UI/Items/",
-            "Textures/UI/StatusEffects/"
+            "Textures/UI/StatusEffects/",
+            "Textures/UI/Bestiary/",
+            "Textures/UI/Loading/"
         };
 
         // Mapa de aliases em memória (0 bytes de duplicata em disco!) para resolver qualquer ID de personagem,
@@ -54,7 +62,11 @@ namespace PlanetDiscover.Presentation.UI
                 { "kael", "hero_male" },
                 { "rei_anu", "hero_male" },
                 { "portrait_02_princess_of_anu", "hero_female" },
+                { "portrait_02_princess_of_anu_serious", "hero_female_serious" },
+                { "portrait_02_princess_of_anu_smiling", "hero_female_smiling" },
                 { "aelira", "hero_female" },
+                { "aelira_serious", "hero_female_serious" },
+                { "aelira_smiling", "hero_female_smiling" },
                 { "portrait_14_arquiteto_malakor", "noxian_vaelor" },
                 { "arquiteto_malakor", "noxian_vaelor" },
                 { "malakor", "noxian_vaelor" },
@@ -177,6 +189,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private UIDocument _uiDocument;
         private VisualElement _root;
+        private StyleSheet _designSystemStyle;
         private StyleSheet _commonStyle;
 
         private readonly Dictionary<ExclusivePanelId, VisualElement> _panels = new Dictionary<ExclusivePanelId, VisualElement>();
@@ -184,6 +197,11 @@ namespace PlanetDiscover.Presentation.UI
 
         public ExclusivePanelId ActivePanel { get; private set; } = ExclusivePanelId.None;
         public VisualElement Root => _root;
+        public bool IsBlockingFrontendScreenOpen =>
+            ActivePanel == ExclusivePanelId.Login ||
+            ActivePanel == ExclusivePanelId.MainMenu ||
+            ActivePanel == ExclusivePanelId.HeroCreation ||
+            ActivePanel == ExclusivePanelId.PrologueIntro;
 
         public void EnsureInitialized()
         {
@@ -196,20 +214,75 @@ namespace PlanetDiscover.Presentation.UI
             if (_uiDocument.panelSettings == null)
             {
                 var ps = ScriptableObject.CreateInstance<PanelSettings>();
+                var defaultTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
+                if (defaultTheme != null)
+                    ps.themeStyleSheet = defaultTheme;
                 ps.scaleMode = PanelScaleMode.ScaleWithScreenSize;
                 ps.referenceResolution = new Vector2Int(1920, 1080);
                 ps.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
                 ps.match = 0.5f;
-                ps.sortingOrder = 50;
+                ps.sortingOrder = 200;
                 _uiDocument.panelSettings = ps;
             }
 
             _root = _uiDocument.rootVisualElement;
             _root.AddToClassList("pd-root");
+            // CRÍTICO Unity 6 UI Toolkit: o rootVisualElement NÃO pode ficar com height:auto nem position:absolute solto;
+            // usar Position.Relative + flexGrow:1 + sync automático com panel.visualTree.layout garante 100% fullscreen
+            // em qualquer resolução (720p, 1080p, 1440p, 4K) sem jamais cortar o fundo!
+            _root.style.position = Position.Relative;
+            _root.style.flexGrow = 1;
+            _root.style.flexShrink = 0;
+            _root.style.width = Length.Percent(100);
+            _root.style.height = Length.Percent(100);
 
+            _root.RegisterCallback<AttachToPanelEvent>(evt =>
+            {
+                if (evt.destinationPanel?.visualTree != null)
+                {
+                    var vt = evt.destinationPanel.visualTree;
+                    vt.RegisterCallback<GeometryChangedEvent>(_ => SyncRootToViewport(vt));
+                    SyncRootToViewport(vt);
+                }
+            });
+
+            // Carrega PRIMEIRO o CommonPanels.uss (base estrutural legada) e POR ÚLTIMO o PlanetDiscoverDesignSystem.uss
+            // para que a paleta oficial harmonizada AAA e as transições Tailwind sempre prevaleçam na cascata CSS!
             _commonStyle = Resources.Load<StyleSheet>("UI/CommonPanels");
             if (_commonStyle != null && !_root.styleSheets.Contains(_commonStyle))
                 _root.styleSheets.Add(_commonStyle);
+
+            _designSystemStyle = Resources.Load<StyleSheet>("UI/PlanetDiscoverDesignSystem");
+            if (_designSystemStyle != null && !_root.styleSheets.Contains(_designSystemStyle))
+                _root.styleSheets.Add(_designSystemStyle);
+        }
+
+        private void SyncRootToViewport(VisualElement visualTree)
+        {
+            if (_root == null || visualTree == null) return;
+            float w = visualTree.layout.width;
+            float h = visualTree.layout.height;
+            if (w > 10f && h > 10f)
+            {
+                _root.style.minWidth = w;
+                _root.style.minHeight = h;
+                _root.style.width = w;
+                _root.style.height = h;
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (_root != null && _root.panel?.visualTree != null)
+            {
+                var vt = _root.panel.visualTree;
+                if (vt.layout.width > 10f && vt.layout.height > 10f &&
+                    (Mathf.Abs(_root.layout.width - vt.layout.width) > 1f ||
+                     Mathf.Abs(_root.layout.height - vt.layout.height) > 1f))
+                {
+                    SyncRootToViewport(vt);
+                }
+            }
         }
 
         public Texture2D LoadPanelArt(string assetName)
@@ -250,6 +323,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             EnsureInitialized();
             if (panelElement == null) return;
+            // Harmoniza automaticamente contraste, inputs e botões em TODOS os modais registrados
+            PDDesignSystem.HarmonizePanelTree(panelElement);
             _panels[id] = panelElement;
             if (panelElement.parent != _root)
                 _root.Add(panelElement);
@@ -263,6 +338,13 @@ namespace PlanetDiscover.Presentation.UI
             {
                 bool show = kv.Key == id;
                 kv.Value.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+                if (show)
+                {
+                    kv.Value.BringToFront();
+                    var activePanelEl = kv.Value;
+                    PDDesignSystem.HarmonizePanelTree(activePanelEl);
+                    activePanelEl.schedule.Execute(() => PDDesignSystem.HarmonizePanelTree(activePanelEl));
+                }
             }
             ActivePanel = _panels.ContainsKey(id) ? id : ExclusivePanelId.None;
         }

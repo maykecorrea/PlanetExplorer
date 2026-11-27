@@ -405,6 +405,21 @@ namespace PlanetDiscover.Core.Combat.FFXI
 
         private static void Register(MonsterBattleProfile profile)
         {
+            if (profile == null || string.IsNullOrEmpty(profile.MonsterId)) return;
+            // Regra universal de Cooldown escalonado pela força (também para TODOS os monstros!)
+            if (profile.Skills != null)
+            {
+                for (int i = 0; i < profile.Skills.Count; i++)
+                {
+                    var sk = profile.Skills[i];
+                    if (sk == null) continue;
+                    bool isUltimate = sk.TriggerBelowHpFraction <= 0.35f || sk.DamageMultiplier >= 2.15f;
+                    bool isHeavy = sk.AoeRadiusMeters >= 5f || sk.DamageMultiplier >= 1.65f || sk.KnockbackMeters >= 2.5f;
+                    float minCd = isUltimate ? 32f : (isHeavy ? 18f : 10f);
+                    if (sk.CooldownSeconds < minCd)
+                        sk.CooldownSeconds = minCd;
+                }
+            }
             _profiles[profile.MonsterId] = profile;
         }
 

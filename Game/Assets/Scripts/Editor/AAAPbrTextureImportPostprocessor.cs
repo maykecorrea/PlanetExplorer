@@ -11,6 +11,22 @@ namespace PlanetDiscover.Editor
     /// </summary>
     public class AAAPbrTextureImportPostprocessor : AssetPostprocessor
     {
+        private void OnPreprocessModel()
+        {
+            if (string.IsNullOrEmpty(assetPath)) return;
+            string normalized = assetPath.Replace('\\', '/');
+            var importer = assetImporter as ModelImporter;
+            if (importer == null) return;
+
+            // Garante que todos os prédios 3D e props de Stage01Props e Props exportados do Blender (Z-up)
+            // tenham a conversão de eixo assada nos vértices (Y-up nativo Unity, rotação raiz 0,0,0 -> NUNCA tombam 90°!)
+            if (normalized.Contains("Resources/Models/Stage01Props/") ||
+                normalized.Contains("Resources/Models/Props/"))
+            {
+                importer.bakeAxisConversion = true;
+            }
+        }
+
         private void OnPreprocessTexture()
         {
             if (string.IsNullOrEmpty(assetPath)) return;
@@ -31,12 +47,43 @@ namespace PlanetDiscover.Editor
                 importer.crunchedCompression = false;
                 importer.compressionQuality = 100;
 
-                if (normalized.Contains("/StatusEffects/") || normalized.Contains("/Items/"))
+                bool isProtagonistPortrait = normalized.Contains("/Portraits/hero_male") ||
+                                             normalized.Contains("/Portraits/hero_female");
+
+                if (normalized.Contains("/StatusEffects/") || normalized.Contains("/Items/") || normalized.Contains("/Bestiary/"))
                     importer.maxTextureSize = 256;
+                else if (isProtagonistPortrait)
+                    importer.maxTextureSize = 1024;
                 else if (normalized.Contains("/Portraits/") || normalized.Contains("/Deities/"))
                     importer.maxTextureSize = 512;
+                else if (normalized.Contains("/Loading/"))
+                    importer.maxTextureSize = 2048;
                 else
                     importer.maxTextureSize = 1024;
+                return;
+            }
+
+            if (normalized.Contains("Resources/Textures/Weapons/"))
+            {
+                bool isWeaponNormal = normalized.EndsWith("_normal.png", System.StringComparison.OrdinalIgnoreCase);
+                importer.mipmapEnabled = true;
+                importer.wrapMode = TextureWrapMode.Repeat;
+                importer.filterMode = FilterMode.Trilinear;
+                importer.anisoLevel = 8;
+                importer.textureCompression = TextureImporterCompression.CompressedHQ;
+                importer.crunchedCompression = false;
+                importer.compressionQuality = 100;
+                importer.maxTextureSize = 1024;
+                if (isWeaponNormal)
+                {
+                    importer.textureType = TextureImporterType.NormalMap;
+                    importer.sRGBTexture = false;
+                }
+                else
+                {
+                    importer.textureType = TextureImporterType.Default;
+                    importer.sRGBTexture = true;
+                }
                 return;
             }
 
@@ -48,19 +95,21 @@ namespace PlanetDiscover.Editor
             importer.mipmapEnabled = !isSky;
             importer.wrapMode = isSky ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
             importer.filterMode = FilterMode.Trilinear;
-            importer.anisoLevel = isSky ? 1 : 8;
+            importer.anisoLevel = isSky ? 1 : 16;
             importer.textureCompression = TextureImporterCompression.CompressedHQ;
+            importer.crunchedCompression = false;
+            importer.compressionQuality = 100;
 
             if (isNormal)
             {
                 importer.textureType = TextureImporterType.NormalMap;
-                importer.maxTextureSize = 512;
+                importer.maxTextureSize = 1024;
                 importer.sRGBTexture = false;
             }
             else
             {
                 importer.textureType = TextureImporterType.Default;
-                importer.maxTextureSize = 1024;
+                importer.maxTextureSize = 2048;
                 importer.sRGBTexture = true;
             }
         }

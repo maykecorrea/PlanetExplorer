@@ -1,0 +1,295 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Combat;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation.UI
+{
+    /// <summary>
+    /// HUD Unificado Compacto para cenas autônomas (Fase 1 Khar-Dûn e Nave-Mãe):
+    /// - Topo-Esquerdo: Nome do Protagonista, Nível, Classe Ativa (`✦ HERDEIRO DE ANU`) e Soberanos.
+    /// - Inferior-Central (acima da faixa de prompt): Barras de HP (Carmesim), MP (Ciano), EXP (Violeta)
+    ///   e os 8 Slots de Habilidades conectados EXCLUSIVAMENTE à classe ativa do personagem principal (com CD e trava de nível).
+    /// </summary>
+    public sealed class CompactSceneVitalsAndClassBarHud : MonoBehaviour
+    {
+        private sealed class MiniSkillSlot
+        {
+            public RawImage Icon;
+            public Image CdFill;
+            public Text CdText;
+            public Text Label;
+            public Text CostText;
+        }
+
+        private GameSession _session;
+        private Font _font;
+        private bool _showSkillSlots = true;
+
+        private Text _headerText;
+        private Text _currencyText;
+        private Text _classBadgeText;
+        private Image _hpFill;
+        private Text _hpText;
+        private Image _mpFill;
+        private Text _mpText;
+        private Image _expFill;
+        private Text _expText;
+        private readonly List<MiniSkillSlot> _slots = new List<MiniSkillSlot>(8);
+
+        public void Initialize(Transform canvasRoot, GameSession session, Font font = null, bool showSkillSlots = true)
+        {
+            _session = session;
+            _font = font ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _showSkillSlots = showSkillSlots;
+
+            BuildTopLeftIdentityCard(canvasRoot);
+            BuildBottomVitalsAndSkillsDock(canvasRoot);
+            Refresh(_session);
+        }
+
+        public void BindSession(GameSession session)
+        {
+            _session = session ?? _session;
+            Refresh(_session);
+        }
+
+        private void Update()
+        {
+            if (_session != null)
+                Refresh(_session);
+        }
+
+        public void Refresh(GameSession session)
+        {
+            if (session == null) return;
+            _session = session;
+
+            var hero = (session.PlayerSquad != null && session.PlayerSquad.Count > 0) ? session.PlayerSquad[0] : null;
+            var slotsData = session.GetActiveHeroSkillBarSlots(hero);
+            string className = (slotsData.Count > 0 && !string.IsNullOrEmpty(slotsData[0].OwnerClassName))
+                ? slotsData[0].OwnerClassName
+                : ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayName;
+
+            if (hero != null)
+            {
+                if (_headerText != null) _headerText.text = $"{hero.Name}  ·  Nv.{hero.Level}";
+                if (_classBadgeText != null) _classBadgeText.text = $"✦ {className.ToUpperInvariant()}";
+
+                float hpPct = hero.MaxHp > 0 ? Mathf.Clamp01((float)hero.CurrentHp / hero.MaxHp) : 0f;
+                float mpPct = hero.MaxMp > 0 ? Mathf.Clamp01((float)hero.CurrentMp / hero.MaxMp) : 0f;
+                int expReq = Math.Max(1, ExperienceSystem.XpForNextLevel(hero.Level));
+                float expPct = Mathf.Clamp01((float)hero.Experience / expReq);
+
+                if (_hpFill != null) _hpFill.fillAmount = hpPct;
+                if (_hpText != null) _hpText.text = $"HP {hero.CurrentHp:N0} / {hero.MaxHp:N0}";
+                if (_mpFill != null) _mpFill.fillAmount = mpPct;
+                if (_mpText != null) _mpText.text = $"MP {hero.CurrentMp:N0} / {hero.MaxMp:N0}";
+                if (_expFill != null) _expFill.fillAmount = expPct;
+                if (_expText != null) _expText.text = $"EXP {hero.Experience:N0} / {expReq:N0} ({Mathf.RoundToInt(expPct * 100f)}%)";
+            }
+
+            if (_currencyText != null && session.Inventory != null)
+            {
+                int met = session.ResourceMine != null ? session.ResourceMine.Metals : 0;
+                int min = session.ResourceMine != null ? session.ResourceMine.Minerals : 0;
+                _currencyText.text = $"Soberanos: {session.Inventory.Gold:N0}   ·   Metais: {met:N0}   ·   Minerais: {min:N0}";
+            }
+
+            if (!_showSkillSlots) return;
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                var ui = _slots[i];
+                var d = i < slotsData.Count ? slotsData[i] : null;
+                if (d == null || !d.HasSkill)
+                {
+                    ui.Icon.texture = null;
+                    ui.Icon.color = new Color(1f, 1f, 1f, 0f);
+                    ui.Label.text = "";
+                    ui.CostText.text = "";
+                    ui.CdFill.fillAmount = 0f;
+                    ui.CdText.text = "";
+                    continue;
+                }
+
+                ui.Icon.texture = CombatSkillIconResolver.Resolve(d.IconKey, d.OwnerClassId);
+                ui.Label.text = d.ShortLabel;
+                if (!d.IsUnlocked)
+                {
+                    ui.Icon.color = new Color(0.35f, 0.38f, 0.44f, 0.65f);
+                    ui.CdFill.fillAmount = 1f;
+                    ui.CdText.text = $"Nv.{d.RequiredLevel}";
+                    ui.CostText.text = "";
+                }
+                else if (d.IsOnCooldown)
+                {
+                    ui.Icon.color = new Color(0.50f, 0.52f, 0.60f, 0.90f);
+                    ui.CdFill.fillAmount = d.CooldownFraction;
+                    ui.CdText.text = d.CooldownRemainingSeconds >= 10f
+                        ? $"{Mathf.CeilToInt(d.CooldownRemainingSeconds)}s"
+                        : $"{d.CooldownRemainingSeconds:0.0}s";
+                    ui.CostText.text = d.MpCost > 0 ? $"{d.MpCost}m" : "";
+                }
+                else
+                {
+                    ui.Icon.color = Color.white;
+                    ui.CdFill.fillAmount = 0f;
+                    ui.CdText.text = "";
+                    ui.CostText.text = d.TpCost > 0 ? $"{d.TpCost / 1000f:0.#}k" : (d.MpCost > 0 ? $"{d.MpCost}m" : "");
+                }
+            }
+        }
+
+        private void BuildTopLeftIdentityCard(Transform root)
+        {
+            var card = CreatePanel(root, "CompactHeroIdentityCard",
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(14f, -14f), new Vector2(360f, 54f), new Color(0.03f, 0.05f, 0.10f, 0.78f));
+            var outl = card.AddComponent<Outline>();
+            outl.effectColor = new Color(0.76f, 0.62f, 0.34f, 0.72f);
+            outl.effectDistance = new Vector2(1.1f, -1.1f);
+
+            _headerText = CreateLabel(card.transform, "HeroHdr", "Kael · Nv.1", 14, FontStyle.Bold,
+                Color.white, TextAnchor.MiddleLeft,
+                new Vector2(0f, 0.48f), new Vector2(0.58f, 1f), new Vector2(10f, 0f), Vector2.zero);
+
+            _classBadgeText = CreateLabel(card.transform, "ClassHdr", "✦ HERDEIRO DE ANU", 11, FontStyle.Bold,
+                new Color(0.98f, 0.85f, 0.40f), TextAnchor.MiddleRight,
+                new Vector2(0.52f, 0.48f), new Vector2(1f, 1f), Vector2.zero, new Vector2(-10f, 0f));
+
+            _currencyText = CreateLabel(card.transform, "CurrHdr", "Soberanos: 0", 11, FontStyle.Bold,
+                new Color(0.78f, 0.90f, 1f), TextAnchor.MiddleLeft,
+                new Vector2(0f, 0f), new Vector2(1f, 0.50f), new Vector2(10f, 2f), new Vector2(-10f, 0f));
+        }
+
+        private void BuildBottomVitalsAndSkillsDock(Transform root)
+        {
+            float dockH = _showSkillSlots ? 98f : 48f;
+            var dock = CreatePanel(root, "CompactVitalsAndClassDock",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 60f), new Vector2(540f, dockH), new Color(0.03f, 0.05f, 0.10f, 0.78f));
+            var outl = dock.AddComponent<Outline>();
+            outl.effectColor = new Color(0.76f, 0.62f, 0.34f, 0.65f);
+            outl.effectDistance = new Vector2(1.1f, -1.1f);
+
+            // Barras de HP (esq.) e MP (dir.) no topo do dock
+            float barTopY = -8f;
+            var hpBg = CreatePanel(dock.transform, "HpBg", new Vector2(0f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, barTopY), new Vector2(-18f, 18f), new Color(0.14f, 0.04f, 0.05f, 0.95f));
+            _hpFill = CreateFill(hpBg.transform, new Color(0.84f, 0.16f, 0.20f, 1f));
+            _hpText = CreateLabel(hpBg.transform, "HpTxt", "HP 130 / 130", 11, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            var mpBg = CreatePanel(dock.transform, "MpBg", new Vector2(0.5f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, barTopY), new Vector2(-18f, 18f), new Color(0.04f, 0.09f, 0.18f, 0.95f));
+            _mpFill = CreateFill(mpBg.transform, new Color(0.14f, 0.60f, 0.96f, 1f));
+            _mpText = CreateLabel(mpBg.transform, "MpTxt", "MP 40 / 40", 11, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            // Barra de EXP logo abaixo de HP/MP
+            var expBg = CreatePanel(dock.transform, "ExpBg", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -30f), new Vector2(-18f, 11f), new Color(0.05f, 0.05f, 0.12f, 0.94f));
+            _expFill = CreateFill(expBg.transform, new Color(0.54f, 0.36f, 0.96f, 0.96f));
+            _expText = CreateLabel(expBg.transform, "ExpTxt", "EXP 0 / 90 (0%)", 9, FontStyle.Bold,
+                new Color(0.94f, 0.92f, 1f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            if (!_showSkillSlots) return;
+
+            // 8 Slots compactos das habilidades EXCLUSIVAS da classe ativa
+            for (int i = 0; i < 8; i++)
+            {
+                float x = -224f + i * 64f;
+                var slotGo = CreatePanel(dock.transform, $"ClassSlot_{i + 1}",
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                    new Vector2(x, 6f), new Vector2(56f, 44f), new Color(0.06f, 0.09f, 0.16f, 0.94f));
+                var so = slotGo.AddComponent<Outline>();
+                so.effectColor = new Color(0.62f, 0.68f, 0.78f, 0.62f);
+                so.effectDistance = new Vector2(1f, -1f);
+
+                var icoGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
+                icoGo.transform.SetParent(slotGo.transform, false);
+                var irt = (RectTransform)icoGo.transform;
+                irt.anchorMin = Vector2.zero; irt.anchorMax = Vector2.one;
+                irt.offsetMin = new Vector2(2f, 2f); irt.offsetMax = new Vector2(-2f, -2f);
+                var ico = icoGo.GetComponent<RawImage>();
+                ico.raycastTarget = false;
+
+                var cdGo = new GameObject("CdFill", typeof(RectTransform), typeof(Image));
+                cdGo.transform.SetParent(slotGo.transform, false);
+                var cdrt = (RectTransform)cdGo.transform;
+                cdrt.anchorMin = Vector2.zero; cdrt.anchorMax = Vector2.one;
+                cdrt.offsetMin = new Vector2(2f, 2f); cdrt.offsetMax = new Vector2(-2f, -2f);
+                var cdImg = cdGo.GetComponent<Image>();
+                cdImg.color = new Color(0.02f, 0.03f, 0.07f, 0.78f);
+                cdImg.type = Image.Type.Filled;
+                cdImg.fillMethod = Image.FillMethod.Vertical;
+                cdImg.fillOrigin = (int)Image.OriginVertical.Bottom;
+                cdImg.fillAmount = 0f;
+                cdImg.raycastTarget = false;
+
+                CreateLabel(slotGo.transform, "Key", (i + 1).ToString(), 9, FontStyle.Bold,
+                    new Color(1f, 0.90f, 0.50f), TextAnchor.UpperLeft, Vector2.zero, Vector2.one, new Vector2(3f, 0f), new Vector2(0f, -1f));
+                var cost = CreateLabel(slotGo.transform, "Cost", "", 8, FontStyle.Bold,
+                    new Color(0.45f, 0.88f, 1f), TextAnchor.UpperRight, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-3f, -1f));
+                var cdTxt = CreateLabel(slotGo.transform, "CdTxt", "", 11, FontStyle.Bold,
+                    new Color(1f, 0.88f, 0.42f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                var lbl = CreateLabel(slotGo.transform, "Lbl", "", 8, FontStyle.Bold,
+                    Color.white, TextAnchor.LowerCenter, Vector2.zero, Vector2.one, new Vector2(1f, 1f), new Vector2(-1f, 0f));
+
+                _slots.Add(new MiniSkillSlot { Icon = ico, CdFill = cdImg, CdText = cdTxt, Label = lbl, CostText = cost });
+            }
+        }
+
+        private GameObject CreatePanel(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,
+            Vector2 anchoredPos, Vector2 sizeDelta, Color col)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = anchorMin; rt.anchorMax = anchorMax; rt.pivot = pivot;
+            rt.anchoredPosition = anchoredPos; rt.sizeDelta = sizeDelta;
+            go.GetComponent<Image>().color = col;
+            go.GetComponent<Image>().raycastTarget = false;
+            return go;
+        }
+
+        private Image CreateFill(Transform parent, Color col)
+        {
+            var go = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+            rt.offsetMin = new Vector2(1f, 1f); rt.offsetMax = new Vector2(-1f, -1f);
+            var img = go.GetComponent<Image>();
+            img.color = col;
+            img.type = Image.Type.Filled;
+            img.fillMethod = Image.FillMethod.Horizontal;
+            img.fillAmount = 1f;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        private Text CreateLabel(Transform parent, string name, string text, int size, FontStyle style, Color col,
+            TextAnchor align, Vector2 aMin, Vector2 aMax, Vector2 oMin, Vector2 oMax)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = aMin; rt.anchorMax = aMax; rt.offsetMin = oMin; rt.offsetMax = oMax;
+            var t = go.AddComponent<Text>();
+            t.font = _font;
+            t.text = text;
+            t.fontSize = size;
+            t.fontStyle = style;
+            t.color = col;
+            t.alignment = align;
+            t.raycastTarget = false;
+            var sh = go.AddComponent<Shadow>();
+            sh.effectColor = new Color(0f, 0f, 0f, 0.90f);
+            sh.effectDistance = new Vector2(1f, -1f);
+            return t;
+        }
+    }
+}

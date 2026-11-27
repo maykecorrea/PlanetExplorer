@@ -56,7 +56,24 @@ namespace PlanetDiscover.Presentation
         VictoryCelebration,
         SwordsmanEndBattle,
         AfkDanceMale,
-        AfkDanceFemale
+        AfkDanceFemale,
+        // Estados Avançados de Movimento AAA (Especialização Completa + 8 Estilos de Arma)
+        SprintForward,
+        StrafeLeft,
+        StrafeRight,
+        TurnInPlaceLeft,
+        TurnInPlaceRight,
+        Jump,
+        RunningJump,
+        CrouchIdle,
+        CrouchWalk,
+        CrouchBlock,
+        EquipWeapon,
+        SheathWeapon,
+        BlockIdle,
+        HitReactLeft,
+        HitReactRight,
+        HitReactGut
     }
 
     /// <summary>
@@ -126,19 +143,52 @@ namespace PlanetDiscover.Presentation
             { HeroMotionState.VictoryCelebration,     "COMEMORACAO" },
             { HeroMotionState.SwordsmanEndBattle,     "ENDBATLEESPADAXIM" },
 
-            // AFK 3 Segundos
-            { HeroMotionState.AfkDanceMale,           "dançaafk3sec" },
-            { HeroMotionState.AfkDanceFemale,         "dancafemininaafk3sec" },
+            // AFK: permanece estritamente em Idle limpo (sem dança dos personagens!)
+            { HeroMotionState.AfkDanceMale,           "parado" },
+            { HeroMotionState.AfkDanceFemale,         "parado" },
+
+            // Locomoção Avançada, Postura de Arma, Agachar, Pulo & Impactos Direcionais
+            { HeroMotionState.SprintForward,          "Running" },
+            { HeroMotionState.StrafeLeft,             "Sword_and_Shield_Pack_sword and shield strafe" },
+            { HeroMotionState.StrafeRight,            "Sword_and_Shield_Pack_sword and shield strafe (2)" },
+            { HeroMotionState.TurnInPlaceLeft,        "Pro_Melee_Axe_Pack_standing turn left 90" },
+            { HeroMotionState.TurnInPlaceRight,       "Pro_Melee_Axe_Pack_standing turn right 90" },
+            { HeroMotionState.Jump,                   "Pro_Melee_Axe_Pack_unarmed jump" },
+            { HeroMotionState.RunningJump,            "Pro_Melee_Axe_Pack_unarmed jump running" },
+            { HeroMotionState.CrouchIdle,             "Pro_Melee_Axe_Pack_crouch idle" },
+            { HeroMotionState.CrouchWalk,             "Sword_and_Shield_Pack_sword and shield crouching" },
+            { HeroMotionState.CrouchBlock,            "Sword_and_Shield_Pack_sword and shield crouch block idle" },
+            { HeroMotionState.EquipWeapon,            "Pro_Melee_Axe_Pack_unarmed equip over shoulder" },
+            { HeroMotionState.SheathWeapon,           "Sword_and_Shield_Pack_sheath sword 1" },
+            { HeroMotionState.BlockIdle,              "Sword_and_Shield_Pack_sword and shield block idle" },
+            { HeroMotionState.HitReactLeft,           "Pro_Melee_Axe_Pack_standing react large from left" },
+            { HeroMotionState.HitReactRight,          "Pro_Melee_Axe_Pack_standing react large from right" },
+            { HeroMotionState.HitReactGut,            "Pro_Melee_Axe_Pack_standing react large gut" },
         };
 
         public HeroMotionState CurrentState { get; private set; } = HeroMotionState.IdleOrStop;
+        public Animator UnityAnimator => _animator != null ? _animator : (_animator = GetComponentInChildren<Animator>(true));
         public string CurrentClipName => !string.IsNullOrEmpty(_activeDynamicClipName)
             ? _activeDynamicClipName
             : (ClipResourceNames.TryGetValue(CurrentState, out var n) ? n : "parado");
         public float IdleElapsedSeconds { get; private set; }
         public bool UseFemaleAfkDance { get; set; }
         public bool IsInCombatStance { get; set; }
+        public bool IsCrouching { get; private set; }
+        public bool IsDead { get; private set; }
+        public int CurrentComboStep => _comboStepIndex;
+        public float CurrentPlaybackSpeed { get; private set; } = 1.0f;
         public CharacterMotionProfile ActiveProfile { get; private set; }
+        public WeaponMotionStyle ActiveWeaponStyle { get; private set; } = WeaponMotionStyle.OneHandBlade;
+        public WeaponMotionPreset ActiveWeaponPreset { get; private set; }
+
+        public const float ComboWindowSeconds = 1.45f;
+        private float _comboWindowTimer;
+        private float _sleeveClampWeight = 1.0f;
+        private float _prevYawDeg;
+        private bool _hasPrevYaw;
+        private float _smoothedTurnBankDeg;
+        private Transform _spineBankBone;
 
         private static readonly Dictionary<string, AnimationClip> _sharedClipCache =
             new Dictionary<string, AnimationClip>(StringComparer.OrdinalIgnoreCase);
@@ -196,6 +246,8 @@ namespace PlanetDiscover.Presentation
                 else if (n.EndsWith("RightForeArm", StringComparison.OrdinalIgnoreCase)) _rightForeArmBone = tr;
                 else if (n.EndsWith("LeftHand", StringComparison.OrdinalIgnoreCase)) _leftHandBone = tr;
                 else if (n.EndsWith("RightHand", StringComparison.OrdinalIgnoreCase)) _rightHandBone = tr;
+                else if (_spineBankBone == null && (n.EndsWith("Spine1", StringComparison.OrdinalIgnoreCase) || n.EndsWith("Spine2", StringComparison.OrdinalIgnoreCase)))
+                    _spineBankBone = tr;
             }
             if (_leftForeArmBone != null) _leftForeArmBindRot = _leftForeArmBone.localRotation;
             if (_rightForeArmBone != null) _rightForeArmBindRot = _rightForeArmBone.localRotation;
@@ -211,6 +263,25 @@ namespace PlanetDiscover.Presentation
                 PlayClipForCurrentState(instant: true);
         }
 
+        /// <summary>
+        /// Permite avaliar o PlayableGraph Humanoid determinísticamente em EditMode / Batch QA GPU
+        /// para posar o esqueleto em Idle ou Running real (sem ficar congelado em T-Pose).
+        /// </summary>
+        public void EvaluateGraphStepForBatch(float dt)
+        {
+            if (!_graphInitialized)
+                InitializePlayableGraph();
+            if (!_slotA.IsValid() && !_slotB.IsValid())
+                PlayClipForCurrentState(instant: true);
+
+            float step = Mathf.Max(0f, dt);
+            UpdateCrossfadeAndLoop(step);
+            if (!Application.isPlaying && _graph.IsValid())
+            {
+                _graph.Evaluate(step);
+            }
+        }
+
         public AnimationClip GetLoadedClip(HeroMotionState state)
         {
             return _loadedClips.TryGetValue(state, out var clip) ? clip : null;
@@ -223,8 +294,322 @@ namespace PlanetDiscover.Presentation
                 return cached;
 
             var clip = LoadFirstClip("Animations/Hero/" + clipResourceName);
+            if (clip == null)
+            {
+                string nfc = clipResourceName.Normalize(System.Text.NormalizationForm.FormC);
+                if (nfc != clipResourceName) clip = LoadFirstClip("Animations/Hero/" + nfc);
+            }
+            if (clip == null && clipResourceName.IndexOf("afk3sec", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                clip = LoadFirstClip("Animations/Hero/parado")
+                       ?? LoadFirstClip("Animations/Hero/IdleSOLDADOPARADO");
+            }
             _sharedClipCache[clipResourceName] = clip;
             return clip;
+        }
+
+        /// <summary>
+        /// Adapta automaticamente toda a biomecânica de movimento (postura de combate, locomoção 8-direções,
+        /// pulo, agachar, sacar/guardar, bloqueio, impactos direcionais e combo 3-hits) à arma 3D equipada!
+        /// </summary>
+        public void ApplyWeaponMotionStyle(WeaponMotionStyle style, bool refreshCurrentClip = false)
+        {
+            ActiveWeaponStyle = style;
+            ActiveWeaponPreset = WeaponMotionStyleCatalog.GetPreset(style);
+            if (ActiveWeaponPreset == null) return;
+
+            var p = ActiveWeaponPreset;
+            OverrideStateClip(HeroMotionState.SoldierIdle, p.CombatIdleClip);
+            OverrideStateClip(HeroMotionState.RunBackward, p.RunBackClip);
+            OverrideStateClip(HeroMotionState.StrafeSide, p.RunLeftClip);
+            OverrideStateClip(HeroMotionState.StrafeLeft, p.RunLeftClip);
+            OverrideStateClip(HeroMotionState.StrafeRight, p.RunRightClip);
+            OverrideStateClip(HeroMotionState.RunStopTransition, p.RunStopClip);
+            OverrideStateClip(HeroMotionState.TurnInPlaceLeft, p.TurnLeftClip);
+            OverrideStateClip(HeroMotionState.TurnInPlaceRight, p.TurnRightClip);
+            OverrideStateClip(HeroMotionState.Jump, p.JumpClip);
+            OverrideStateClip(HeroMotionState.RunningJump, p.RunningJumpClip);
+            OverrideStateClip(HeroMotionState.CrouchIdle, p.CrouchIdleClip);
+            OverrideStateClip(HeroMotionState.CrouchWalk, p.CrouchWalkClip);
+            OverrideStateClip(HeroMotionState.CrouchBlock, p.CrouchBlockClip);
+            OverrideStateClip(HeroMotionState.EquipWeapon, p.EquipClip);
+            OverrideStateClip(HeroMotionState.SheathWeapon, p.SheathClip);
+            OverrideStateClip(HeroMotionState.BlockIdle, p.BlockIdleClip);
+            OverrideStateClip(HeroMotionState.BlockReactLarge, p.BlockReactClip);
+            OverrideStateClip(HeroMotionState.HitReactLeft, p.HitLeftClip);
+            OverrideStateClip(HeroMotionState.HitReactRight, p.HitRightClip);
+            OverrideStateClip(HeroMotionState.HitReactGut, p.HitGutClip);
+            OverrideStateClip(HeroMotionState.ArcherSpecialDodge, p.DodgeClip);
+            OverrideStateClip(HeroMotionState.Dying, p.DeathClip);
+
+            if (ActiveProfile == null)
+            {
+                if (IsInCombatStance)
+                {
+                    OverrideStateClip(HeroMotionState.IdleOrStop, p.CombatIdleClip);
+                    OverrideStateClip(HeroMotionState.HeroWalk1, p.WalkForwardClip);
+                    OverrideStateClip(HeroMotionState.RunForward, p.RunForwardClip);
+                    OverrideStateClip(HeroMotionState.SprintForward, p.RunForwardClip);
+                }
+                else
+                {
+                    OverrideStateClip(HeroMotionState.SprintForward, "Running");
+                }
+
+                OverrideStateClip(HeroMotionState.StrikeObject, p.ComboHit1Clip);
+                OverrideStateClip(HeroMotionState.MeleeDownwardAttack, p.ComboHit2Clip);
+                OverrideStateClip(HeroMotionState.CriticalStepBackAttack, p.ComboHit3Clip);
+            }
+            else
+            {
+                // REGRA ABSOLUTA: cada um dos 34 personagens (Lendários, Arcanos e Protagonistas)
+                // SEMPRE preserva sua própria assinatura exclusiva de golpes, postura e personalidade!
+                OverrideStateClip(HeroMotionState.SprintForward, ActiveProfile.RunClip);
+                OverrideStateClip(HeroMotionState.StrikeObject, ActiveProfile.Attack1Clip);
+                OverrideStateClip(HeroMotionState.MeleeDownwardAttack, ActiveProfile.Attack2Clip);
+                OverrideStateClip(HeroMotionState.CriticalStepBackAttack, ActiveProfile.Attack3Clip);
+                OverrideStateClip(HeroMotionState.ArcherSpecialDodge, ActiveProfile.DodgeClip);
+            }
+
+            if (refreshCurrentClip && _graphInitialized && _actionOverrideTimer <= 0f && !IsDead)
+                PlayClipForCurrentState(instant: false, previousState: CurrentState);
+        }
+
+        /// <summary>
+        /// Alterna entre postura relaxada de exploração e postura de combate com a arma em punho,
+        /// tocando a animação real de sacar ou embainhar a arma!
+        /// </summary>
+        public void SetCombatStance(bool inCombat, bool playTransitionAnim = true)
+        {
+            if (IsInCombatStance == inCombat) return;
+            IsInCombatStance = inCombat;
+
+            if (ActiveWeaponPreset != null)
+            {
+                OverrideStateClip(HeroMotionState.IdleOrStop, inCombat ? ActiveWeaponPreset.CombatIdleClip : (ActiveProfile?.IdleClip ?? "parado"));
+                OverrideStateClip(HeroMotionState.HeroWalk1, inCombat ? ActiveWeaponPreset.WalkForwardClip : (ActiveProfile?.WalkClip ?? "ANDARDOHEROI1"));
+                OverrideStateClip(HeroMotionState.RunForward, inCombat ? ActiveWeaponPreset.RunForwardClip : (ActiveProfile?.RunClip ?? "Running"));
+                OverrideStateClip(HeroMotionState.SprintForward, inCombat ? ActiveWeaponPreset.RunForwardClip : (ActiveProfile?.RunClip ?? "Running"));
+            }
+
+            if (playTransitionAnim && !IsDead)
+                TriggerActionAnimation(inCombat ? HeroMotionState.EquipWeapon : HeroMotionState.SheathWeapon, 0.72f);
+            else if (_graphInitialized && _actionOverrideTimer <= 0f && !IsDead)
+                PlayClipForCurrentState(instant: false, previousState: CurrentState);
+        }
+
+        /// <summary>
+        /// Executa o Combo Encadeado de 3 Golpes (Hit 1 → Hit 2 → Hit 3 Finisher) com a arma equipada,
+        /// respeitando a janela de combo (1.45s) e girando suavemente para o alvo!
+        /// </summary>
+        public int TriggerWeaponComboAttack(Vector3? targetWorldPos = null, float speedMultiplier = 1.0f)
+        {
+            if (IsDead) return 0;
+
+            if (_comboWindowTimer > 0f)
+                _comboStepIndex = (_comboStepIndex + 1) % 3;
+            else
+                _comboStepIndex = 0;
+
+            _comboWindowTimer = ComboWindowSeconds;
+
+            // Prioridade 100% para a assinatura única do personagem (Lendário / Arcano / Protagonista)
+            // — garantindo que NENHUM personagem copie o jeito de bater de outro!
+            string clipName = null;
+            float profileBaseSpeed = _comboStepIndex == 2 ? 1.05f : 1.16f;
+            if (ActiveProfile != null)
+            {
+                clipName = _comboStepIndex == 0 ? ActiveProfile.Attack1Clip
+                    : (_comboStepIndex == 1 ? ActiveProfile.Attack2Clip : ActiveProfile.Attack3Clip);
+                profileBaseSpeed = _comboStepIndex == 0 ? ActiveProfile.Attack1Speed
+                    : (_comboStepIndex == 1 ? ActiveProfile.Attack2Speed : ActiveProfile.Attack3Speed);
+            }
+            else if (ActiveWeaponPreset != null)
+            {
+                clipName = _comboStepIndex == 0 ? ActiveWeaponPreset.ComboHit1Clip
+                    : (_comboStepIndex == 1 ? ActiveWeaponPreset.ComboHit2Clip : ActiveWeaponPreset.ComboHit3Clip);
+            }
+
+            var clip = LoadClipByResourceName(clipName);
+            float combatLogicMult = CombatLogicSettings.Active != null ? CombatLogicSettings.Active.HeroSwingSpeedMultiplier : 1.15f;
+            float spd = Mathf.Clamp(profileBaseSpeed * speedMultiplier * combatLogicMult, 0.75f, 2.35f);
+            float dur = clip != null ? Mathf.Clamp(clip.length / spd, 0.36f, 1.15f) : 0.62f;
+
+            CurrentState = _comboStepIndex == 0 ? HeroMotionState.StrikeObject
+                : (_comboStepIndex == 1 ? HeroMotionState.MeleeDownwardAttack : HeroMotionState.CriticalStepBackAttack);
+            _actionOverrideTimer = dur;
+            IdleElapsedSeconds = 0f;
+            _isPlayingRunStop = false;
+
+            if (targetWorldPos.HasValue)
+            {
+                Vector3 look = targetWorldPos.Value - transform.position;
+                look.y = 0f;
+                if (look.sqrMagnitude > 0.01f)
+                    transform.rotation = Quaternion.LookRotation(look.normalized, Vector3.up);
+            }
+
+            if (clip != null)
+            {
+                _activeDynamicClipName = clipName;
+                PlaySpecificClip(clip, spd, instant: false, loop: false, blendSeconds: 0.08f);
+                BeginRealisticSwingInertiaCurve(spd, dur);
+            }
+            else
+            {
+                PlayClipForCurrentState(instant: false, previousState: HeroMotionState.IdleOrStop);
+            }
+
+            // Eco de movimento da espada/arma durante o golpe normal (mais intenso no 3º golpe finisher!)
+            TriggerSwingEchoTrail(
+                durationSeconds: Mathf.Clamp(dur * 0.72f, 0.24f, 0.65f),
+                tint: _comboStepIndex == 2
+                    ? new Color(1.00f, 0.72f, 0.24f, 0.90f)
+                    : WeaponSwingTrailController.ResolveSwingTint(DamagePopupKind.Physical),
+                intensity: _comboStepIndex == 2 ? 1.24f : 1.02f,
+                trailPersistence: _comboStepIndex == 2 ? 0.27f : 0.22f);
+
+            return _comboStepIndex + 1;
+        }
+
+        private bool _swingInertiaCurveActive;
+        private float _swingInertiaElapsed;
+        private float _swingInertiaDuration = 0.65f;
+        private float _swingInertiaBaseSpeed = 1.0f;
+
+        /// <summary>
+        /// Curva Biomecânica Não-Linear de Realismo de Golpe (ArcheAge Chronicles Feel):
+        /// - 0%..18%  (Windup)          : tensão contida (0.82x)
+        /// - 18%..46% (Snap Strike)     : aceleração explosiva atingindo o alvo (1.92x!)
+        /// - 46%..80% (End Deceleration): desaceleração pesada no extremo final do arco (0.42x..0.56x — sensação de peso/inércia real!)
+        /// - 80%..100%(Counter Return)  : retomada ágil voltando o golpe (1.18x)
+        /// </summary>
+        public static float EvaluateRealisticSwingVelocityCurve(float normalizedTime01)
+        {
+            float t = Mathf.Clamp01(normalizedTime01);
+            if (t < 0.16f)
+                return Mathf.Lerp(0.92f, 1.05f, t / 0.16f);
+            if (t < 0.50f)
+            {
+                float u = (t - 0.16f) / 0.34f;
+                return Mathf.Lerp(1.18f, 1.38f, Mathf.Sin(u * Mathf.PI));
+            }
+            if (t < 0.82f)
+            {
+                float u = (t - 0.50f) / 0.32f;
+                // Peso natural sem travar em câmera lenta (antes caía para 0.42x!)
+                return Mathf.Lerp(1.02f, 0.85f, Mathf.SmoothStep(0f, 1f, u));
+            }
+            float r = (t - 0.82f) / 0.18f;
+            return Mathf.Lerp(0.92f, 1.16f, Mathf.SmoothStep(0f, 1f, r));
+        }
+
+        public void BeginRealisticSwingInertiaCurve(float baseSpeed, float durationSeconds)
+        {
+            _swingInertiaCurveActive = true;
+            _swingInertiaElapsed = 0f;
+            _swingInertiaBaseSpeed = Mathf.Clamp(baseSpeed, 0.55f, 2.0f);
+            _swingInertiaDuration = Mathf.Max(0.24f, durationSeconds);
+        }
+
+        private WeaponSwingTrailController _unarmedSwingTrail;
+
+        public void TriggerSwingEchoTrail(float durationSeconds = 0.36f, Color? tint = null, float intensity = 1.0f, float trailPersistence = 0.21f)
+        {
+            var weaponCtrl = GetComponent<CharacterWeaponAttachmentController>();
+            if (weaponCtrl != null)
+            {
+                weaponCtrl.TriggerWeaponSwingTrail(durationSeconds, tint, intensity, trailPersistence);
+                return;
+            }
+
+            if (_unarmedSwingTrail == null)
+            {
+                Transform limb = _rightHandBone ?? transform;
+                _unarmedSwingTrail = limb.gameObject.GetComponent<WeaponSwingTrailController>()
+                    ?? limb.gameObject.AddComponent<WeaponSwingTrailController>();
+                _unarmedSwingTrail.ConfigureForLimb(limb, 0.48f);
+            }
+            _unarmedSwingTrail.BeginSwing(durationSeconds, tint, intensity, trailPersistence);
+        }
+
+        public void TriggerJump(bool isRunning = false)
+        {
+            if (IsDead) return;
+            IsCrouching = false;
+            var st = isRunning ? HeroMotionState.RunningJump : HeroMotionState.Jump;
+            var clip = GetLoadedClip(st);
+            float dur = clip != null ? Mathf.Clamp(clip.length, 0.55f, 1.05f) : 0.72f;
+            TriggerActionAnimation(st, dur);
+        }
+
+        public void TriggerDodge()
+        {
+            if (IsDead) return;
+            IsCrouching = false;
+            var clip = GetLoadedClip(HeroMotionState.ArcherSpecialDodge);
+            float dur = clip != null ? Mathf.Clamp(clip.length / 1.18f, 0.45f, 0.95f) : 0.62f;
+            TriggerActionAnimation(HeroMotionState.ArcherSpecialDodge, dur);
+        }
+
+        public void SetCrouching(bool crouching)
+        {
+            if (IsDead || IsCrouching == crouching) return;
+            IsCrouching = crouching;
+            IdleElapsedSeconds = 0f;
+        }
+
+        public void TriggerDirectionalHit(Vector3 attackerWorldPos)
+        {
+            if (IsDead) return;
+            Vector3 toAttacker = attackerWorldPos - transform.position;
+            toAttacker.y = 0f;
+            HeroMotionState hitState = HeroMotionState.HitReactGut;
+            if (toAttacker.sqrMagnitude > 0.01f)
+            {
+                float rightDot = Vector3.Dot(transform.right, toAttacker.normalized);
+                if (rightDot < -0.35f) hitState = HeroMotionState.HitReactLeft;
+                else if (rightDot > 0.35f) hitState = HeroMotionState.HitReactRight;
+            }
+            TriggerActionAnimation(hitState, 0.48f);
+        }
+
+        public void TriggerDeath()
+        {
+            if (IsDead) return;
+            IsDead = true;
+            _actionOverrideTimer = 999f;
+            CurrentState = HeroMotionState.Dying;
+            PlayClipForCurrentState(instant: false, previousState: CurrentState);
+        }
+
+        public void TriggerAmbientIdleState(HeroMotionState state, float phaseOffsetSeconds = 0.2f)
+        {
+            if (IsDead) return;
+            if (_loadedClips.Count == 0) LoadAllClipsFromResources();
+            CurrentState = state;
+            _actionOverrideTimer = 0f;
+            if (_loadedClips.TryGetValue(state, out var clip) && clip != null)
+            {
+                PlaySpecificClip(clip, 1.0f, instant: true, loop: true, blendSeconds: 0f);
+                if (phaseOffsetSeconds > 0.001f)
+                    EvaluateGraphStepForBatch(phaseOffsetSeconds);
+            }
+            else
+            {
+                PlayClipForCurrentState(instant: true, previousState: state);
+                if (phaseOffsetSeconds > 0.001f)
+                    EvaluateGraphStepForBatch(phaseOffsetSeconds);
+            }
+        }
+
+        public void ResetAlive()
+        {
+            if (!IsDead) return;
+            IsDead = false;
+            _actionOverrideTimer = 0f;
+            CurrentState = HeroMotionState.IdleOrStop;
+            PlayClipForCurrentState(instant: false, previousState: HeroMotionState.Dying);
         }
 
         /// <summary>
@@ -238,8 +623,9 @@ namespace PlanetDiscover.Presentation
             _armBindResolved = false;
             if (ActiveProfile == null) return;
 
-            UseFemaleAfkDance = string.Equals(ActiveProfile.AfkClip, "dancafemininaafk3sec", StringComparison.OrdinalIgnoreCase);
-            OverrideStateClip(HeroMotionState.IdleOrStop, combatStance ? ActiveProfile.CombatIdleClip : ActiveProfile.IdleClip);
+            UseFemaleAfkDance = false;
+            string idleClipName = combatStance ? ActiveProfile.CombatIdleClip : ActiveProfile.IdleClip;
+            OverrideStateClip(HeroMotionState.IdleOrStop, idleClipName);
             OverrideStateClip(HeroMotionState.SoldierIdle, ActiveProfile.CombatIdleClip);
             OverrideStateClip(HeroMotionState.HeroWalk1, ActiveProfile.WalkClip);
             OverrideStateClip(HeroMotionState.RunForward, ActiveProfile.RunClip);
@@ -252,8 +638,9 @@ namespace PlanetDiscover.Presentation
             OverrideStateClip(HeroMotionState.BlockReactLarge, ActiveProfile.BlockClip);
             OverrideStateClip(HeroMotionState.MagicCast1, ActiveProfile.CastDefaultClip);
             OverrideStateClip(HeroMotionState.VictoryCelebration, ActiveProfile.VictoryClip);
-            OverrideStateClip(HeroMotionState.AfkDanceMale, ActiveProfile.AfkClip);
-            OverrideStateClip(HeroMotionState.AfkDanceFemale, ActiveProfile.AfkClip);
+            // Personagens parados permanecem exclusivamente em Idle (dança removida!)
+            OverrideStateClip(HeroMotionState.AfkDanceMale, idleClipName);
+            OverrideStateClip(HeroMotionState.AfkDanceFemale, idleClipName);
             OverrideStateClip(HeroMotionState.ReceiveDamage, ActiveProfile.HitClip);
             OverrideStateClip(HeroMotionState.Dying, ActiveProfile.DeathClip);
 
@@ -304,6 +691,7 @@ namespace PlanetDiscover.Presentation
             {
                 _activeDynamicClipName = clipName;
                 PlaySpecificClip(clip, spec.AnimSpeed, instant: false, loop: false, blendSeconds: 0.10f);
+                BeginRealisticSwingInertiaCurve(spec.AnimSpeed, dur);
             }
             else
             {
@@ -317,26 +705,48 @@ namespace PlanetDiscover.Presentation
             if (look.sqrMagnitude > 0.01f)
                 transform.rotation = Quaternion.LookRotation(look.normalized, Vector3.up);
 
+            // Eco de movimento da arma tingido sutilmente pelo elemento da habilidade (ou aço branco em golpe físico!)
+            var popupKind = FloatingDamageNumberSystem.ResolveKindFromSkillAndElement(skillId, Core.Combat.ElementType.Physical);
+            Color trailTint = popupKind == DamagePopupKind.Physical
+                ? WeaponSwingTrailController.ResolveSwingTint(DamagePopupKind.Physical)
+                : Color.Lerp(WeaponSwingTrailController.ResolveSwingTint(popupKind), spec.PrimaryColor, 0.35f);
+            trailTint.a = 0.84f;
+            TriggerSwingEchoTrail(Mathf.Clamp(dur * 0.68f, 0.26f, 0.72f), trailTint, intensity: 1.12f, trailPersistence: 0.24f);
+
             // Dispara o Art Effect 3D exclusivo dessa magia no momento exato do impacto!
             AetherMagicArtEffect3DController.PlaySkillEffect(spec, transform.position, targetWorldPos, this);
         }
 
         private void OnDestroy()
         {
+            DisposeGraphForBatch();
+        }
+
+        public void DisposeGraphForBatch()
+        {
             if (_graph.IsValid())
                 _graph.Destroy();
+            _graphInitialized = false;
         }
+
+        private int _lastArenaLocomotionFrame = -10;
+        public float ActionOverrideRemaining => _actionOverrideTimer;
 
         private void Update()
         {
-            UpdateCrossfadeAndLoop(Time.deltaTime);
+            float dt = Time.deltaTime;
+            UpdateCrossfadeAndLoop(dt);
 
-            // Em combate tático, unidades não chamam UpdateLocomotion() todo frame;
-            // devolve suavemente para a postura de combate após finalizar uma magia/habilidade.
-            if (IsInCombatStance && _actionOverrideTimer > 0f)
+            if (_comboWindowTimer > 0f)
+                _comboWindowTimer = Mathf.Max(0f, _comboWindowTimer - dt);
+
+            // Decremento ÚNICO de _actionOverrideTimer por frame (corrige o bug de duplo-decremento 2x dt
+            // que cortava toda animação de ataque pela metade na Arena 360°!).
+            if (!IsDead && IsInCombatStance && _actionOverrideTimer > 0f)
             {
-                _actionOverrideTimer -= Time.deltaTime;
-                if (_actionOverrideTimer <= 0f)
+                _actionOverrideTimer = Mathf.Max(0f, _actionOverrideTimer - dt);
+                bool drivenByArena = _lastArenaLocomotionFrame >= Time.frameCount - 1;
+                if (_actionOverrideTimer <= 0f && !drivenByArena)
                 {
                     _actionOverrideTimer = 0f;
                     CurrentState = HeroMotionState.IdleOrStop;
@@ -347,8 +757,8 @@ namespace PlanetDiscover.Presentation
 
         private void LateUpdate()
         {
-            StabilizeAnkleTwistDuringLocomotion();
-            StabilizeSculptedSleeveForearms();
+            // Mantém 100% a pose limpa do Animator Humanoid Mixamo (via Hero_TPose_Avatar compartilhado),
+            // sem clamps manuais de Euler em tornozelos, antebraços ou coluna que entortavam/quebravam ossos!
         }
 
         private void ResolveArmBindRotationsIfNeeded()
@@ -356,21 +766,10 @@ namespace PlanetDiscover.Presentation
             if (_armBindResolved || _animator == null) return;
             _armBindResolved = true;
 
-            string rootName = gameObject.name.ToLowerInvariant();
-            string profId = ActiveProfile != null && !string.IsNullOrEmpty(ActiveProfile.ProfileId)
-                ? ActiveProfile.ProfileId.ToLowerInvariant()
-                : "";
-            string modelPath = ActiveProfile != null && !string.IsNullOrEmpty(ActiveProfile.ModelResourcePath)
-                ? ActiveProfile.ModelResourcePath.ToLowerInvariant()
-                : "";
-
-            // O modelo 3D do Príncipe de ANU (Hero_Male_Base) possui mangas cerimoniais longas pendentes
-            // com antebraços esculpidos emergindo pela abertura frontal; limitar a deflexão do cotovelo/punho
-            // a partir da pose esculpida impede 100% que clips Mixamo torçam as mãos para dentro das mangas!
-            _hasSculptedSleeveForearms = rootName.Contains("hero_male_base")
-                                      || profId.Contains("prince_anu")
-                                      || modelPath.Contains("hero_male_base")
-                                      || (_leftForeArmBone != null && transform.Find("Armature/mixamorig:Hips/mixamorig:Spine/mixamorig:Spine1/mixamorig:Spine2/mixamorig:Neck/mixamorig:Head/Dread_01_01") != null);
+            // Os protagonistas v2 (Hero_Male_Base / Hero_Female_Base, rig Mixamo 78 ossos limpo) não possuem
+            // mangas pendentes compridas; mantém o clamp apenas se detectar o osso legado v1 `Dread_01_01`.
+            _hasSculptedSleeveForearms = _leftForeArmBone != null
+                && transform.Find("Armature/mixamorig:Hips/mixamorig:Spine/mixamorig:Spine1/mixamorig:Spine2/mixamorig:Neck/mixamorig:Head/Dread_01_01") != null;
 
             CacheBindPoseArmRotations();
         }
@@ -380,14 +779,57 @@ namespace PlanetDiscover.Presentation
             if (!_armBindResolved) ResolveArmBindRotationsIfNeeded();
             if (!_hasSculptedSleeveForearms) return;
 
+            // Durante ataques, combos, magias, pulo, bloqueio ou esquiva, LIBERA totalmente os braços e o punho
+            // para que a espada/arma na mão execute o arco completo de golpe sem ficar travada em 24°!
+            bool isFreeSwingAction = _actionOverrideTimer > 0f || IsDead;
+            float targetClampWeight = isFreeSwingAction ? 0f : 1f;
+            float dt = Application.isPlaying ? Mathf.Clamp(Time.deltaTime, 0.001f, 0.05f) : 1f;
+            _sleeveClampWeight = Mathf.MoveTowards(_sleeveClampWeight, targetClampWeight, dt * 12f);
+
+            if (_sleeveClampWeight <= 0.01f) return;
+
+            float forearmMax = Mathf.Lerp(175f, 24f, _sleeveClampWeight);
+            float handMax = Mathf.Lerp(175f, 16f, _sleeveClampWeight);
+
             if (_leftForeArmBone != null)
-                _leftForeArmBone.localRotation = Quaternion.RotateTowards(_leftForeArmBindRot, _leftForeArmBone.localRotation, 24f);
+                _leftForeArmBone.localRotation = Quaternion.RotateTowards(_leftForeArmBindRot, _leftForeArmBone.localRotation, forearmMax);
             if (_rightForeArmBone != null)
-                _rightForeArmBone.localRotation = Quaternion.RotateTowards(_rightForeArmBindRot, _rightForeArmBone.localRotation, 24f);
+                _rightForeArmBone.localRotation = Quaternion.RotateTowards(_rightForeArmBindRot, _rightForeArmBone.localRotation, forearmMax);
             if (_leftHandBone != null)
-                _leftHandBone.localRotation = Quaternion.RotateTowards(_leftHandBindRot, _leftHandBone.localRotation, 16f);
+                _leftHandBone.localRotation = Quaternion.RotateTowards(_leftHandBindRot, _leftHandBone.localRotation, handMax);
             if (_rightHandBone != null)
-                _rightHandBone.localRotation = Quaternion.RotateTowards(_rightHandBindRot, _rightHandBone.localRotation, 16f);
+                _rightHandBone.localRotation = Quaternion.RotateTowards(_rightHandBindRot, _rightHandBone.localRotation, handMax);
+        }
+
+        /// <summary>
+        /// Aplica a inclinação corporal de curva (Turn Banking) + a postura filosófica exclusiva
+        /// do personagem (`ActiveProfile.SpineLeanDegrees`: ereto radiante em Paladina/Luminar,
+        /// predador baixo em Saqueador/Espectro, peso gravitacional em Cavaleiro do Vazio)!
+        /// </summary>
+        private void ApplyProceduralTurnBanking()
+        {
+            if (_spineBankBone == null || !Application.isPlaying) return;
+            float dt = Mathf.Clamp(Time.deltaTime, 0.001f, 0.05f);
+            float yaw = transform.eulerAngles.y;
+            float targetBank = 0f;
+            if (_hasPrevYaw && (CurrentState == HeroMotionState.RunForward || CurrentState == HeroMotionState.SprintForward))
+            {
+                float yawDelta = Mathf.DeltaAngle(_prevYawDeg, yaw);
+                float yawVel = yawDelta / dt; // graus/seg
+                targetBank = Mathf.Clamp(-yawVel * 0.032f, -7.5f, 7.5f);
+            }
+            _prevYawDeg = yaw;
+            _hasPrevYaw = true;
+
+            _smoothedTurnBankDeg = Mathf.Lerp(_smoothedTurnBankDeg, targetBank, Mathf.Clamp01(dt * 9.5f));
+            float posturePitch = (ActiveProfile != null && !IsDead && _actionOverrideTimer <= 0f)
+                ? Mathf.Clamp(ActiveProfile.SpineLeanDegrees, -8f, 12f)
+                : 0f;
+
+            if (Mathf.Abs(_smoothedTurnBankDeg) > 0.15f || Mathf.Abs(posturePitch) > 0.15f)
+            {
+                _spineBankBone.localRotation *= Quaternion.Euler(posturePitch, 0f, _smoothedTurnBankDeg);
+            }
         }
 
         private void StabilizeAnkleTwistDuringLocomotion()
@@ -507,8 +949,15 @@ namespace PlanetDiscover.Presentation
             return st == HeroMotionState.IdleOrStop ||
                    st == HeroMotionState.HeroWalk1 ||
                    st == HeroMotionState.RunForward ||
+                   st == HeroMotionState.SprintForward ||
                    st == HeroMotionState.RunBackward ||
                    st == HeroMotionState.StrafeSide ||
+                   st == HeroMotionState.StrafeLeft ||
+                   st == HeroMotionState.StrafeRight ||
+                   st == HeroMotionState.CrouchIdle ||
+                   st == HeroMotionState.CrouchWalk ||
+                   st == HeroMotionState.CrouchBlock ||
+                   st == HeroMotionState.BlockIdle ||
                    st == HeroMotionState.AfkDanceMale ||
                    st == HeroMotionState.AfkDanceFemale ||
                    st == HeroMotionState.SoldierIdle;
@@ -538,8 +987,7 @@ namespace PlanetDiscover.Presentation
             float magSq = rawInputX * rawInputX + rawInputZ * rawInputZ;
             if (magSq <= 0.01f)
             {
-                if (idleSeconds >= AfkDanceThresholdSeconds)
-                    return isFemale ? HeroMotionState.AfkDanceFemale : HeroMotionState.AfkDanceMale;
+                // Sem dança AFK: personagens parados ficam exclusivamente em Idle limpo!
                 return HeroMotionState.IdleOrStop;
             }
 
@@ -662,8 +1110,43 @@ namespace PlanetDiscover.Presentation
             TriggerActionAnimation(ResolveActionMotionState(actionOrSkillId), durationSeconds);
         }
 
-        public void UpdateLocomotion(float rawInputX, float rawInputZ, float currentSurfaceY, float dt, bool isWalkMode = false)
+        /// <summary>
+        /// Retorna a posição mundial real da ponta da arma equipada (ou mão direita Mixamo)
+        /// para ancorar Muzzle Charge e Raios Fractais saindo exatamente da arma do personagem (Prints 1–2)!
+        /// </summary>
+        public Vector3 GetSkillMuzzleWorldPosition()
         {
+            var weaponCtrl = GetComponent<CharacterWeaponAttachmentController>() ?? GetComponentInChildren<CharacterWeaponAttachmentController>();
+            if (weaponCtrl != null && weaponCtrl.RightHandWeapon != null)
+            {
+                var rend = weaponCtrl.RightHandWeapon.GetComponentInChildren<Renderer>();
+                if (rend != null)
+                    return rend.bounds.center + weaponCtrl.RightHandWeapon.transform.up * (rend.bounds.extents.magnitude * 0.55f);
+                return weaponCtrl.RightHandWeapon.transform.position;
+            }
+
+            if (_animator != null && _animator.isHuman)
+            {
+                var hand = _animator.GetBoneTransform(HumanBodyBones.RightHand);
+                if (hand != null) return hand.position;
+            }
+
+            return transform.position + Vector3.up * 1.15f + transform.forward * 0.45f;
+        }
+
+        public void UpdateLocomotion(
+            float rawInputX,
+            float rawInputZ,
+            float currentSurfaceY,
+            float dt,
+            bool isWalkMode = false,
+            bool isSprintMode = false,
+            bool isCrouching = false,
+            float strideSpeedMultiplier = 1.0f)
+        {
+            if (IsDead) return;
+            IsCrouching = isCrouching;
+
             float deltaY = 0f;
             if (_hasLastSurfaceY)
                 deltaY = currentSurfaceY - _lastSurfaceY;
@@ -687,11 +1170,21 @@ namespace PlanetDiscover.Presentation
                 _isPlayingRunStop = false;
                 _runStopRemainingSeconds = 0f;
                 IdleElapsedSeconds = 0f;
-                next = EvaluateLocomotionState(rawInputX, rawInputZ, effectiveDeltaY, 0f, UseFemaleAfkDance, isWalkMode, true);
-                if (next == HeroMotionState.RunForward)
-                    _runActiveSeconds += dt;
-                else
+                if (isCrouching)
+                {
+                    next = HeroMotionState.CrouchWalk;
                     _runActiveSeconds = 0f;
+                }
+                else
+                {
+                    next = EvaluateLocomotionState(rawInputX, rawInputZ, effectiveDeltaY, 0f, UseFemaleAfkDance, isWalkMode, true);
+                    if (next == HeroMotionState.RunForward && isSprintMode)
+                        next = HeroMotionState.SprintForward;
+                    if (next == HeroMotionState.RunForward || next == HeroMotionState.SprintForward)
+                        _runActiveSeconds += dt;
+                    else
+                        _runActiveSeconds = 0f;
+                }
             }
             else if (Mathf.Abs(effectiveDeltaY) > 0.15f)
             {
@@ -701,7 +1194,8 @@ namespace PlanetDiscover.Presentation
                 IdleElapsedSeconds = 0f;
                 next = EvaluateLocomotionState(0f, 0f, effectiveDeltaY, 0f, UseFemaleAfkDance, false, true);
             }
-            else if (CurrentState == HeroMotionState.RunForward &&
+            else if ((CurrentState == HeroMotionState.RunForward || CurrentState == HeroMotionState.SprintForward) &&
+                     !isCrouching &&
                      _runActiveSeconds >= MinRunTimeForStopTransition &&
                      _loadedClips.TryGetValue(HeroMotionState.RunStopTransition, out var stopClip) &&
                      stopClip != null)
@@ -726,14 +1220,22 @@ namespace PlanetDiscover.Presentation
                 else
                 {
                     _isPlayingRunStop = false;
-                    next = HeroMotionState.IdleOrStop;
+                    next = isCrouching ? HeroMotionState.CrouchIdle : HeroMotionState.IdleOrStop;
                 }
             }
             else
             {
                 _runActiveSeconds = 0f;
-                IdleElapsedSeconds += dt;
-                next = EvaluateLocomotionState(0f, 0f, 0f, IdleElapsedSeconds, UseFemaleAfkDance, false, true);
+                if (isCrouching)
+                {
+                    IdleElapsedSeconds = 0f;
+                    next = HeroMotionState.CrouchIdle;
+                }
+                else
+                {
+                    IdleElapsedSeconds += dt;
+                    next = EvaluateLocomotionState(0f, 0f, 0f, IdleElapsedSeconds, UseFemaleAfkDance, false, true);
+                }
             }
 
             if (next != CurrentState)
@@ -742,6 +1244,107 @@ namespace PlanetDiscover.Presentation
                 CurrentState = next;
                 PlayClipForCurrentState(instant: false, previousState: prev);
             }
+
+            // Sincronização real da velocidade da passada com a velocidade no chão (ZERO foot-sliding!)
+            float targetAnimSpeed = 1.0f;
+            if (CurrentState == HeroMotionState.SprintForward)
+                targetAnimSpeed = Mathf.Clamp(1.30f * strideSpeedMultiplier, 0.85f, 1.55f);
+            else if (CurrentState == HeroMotionState.RunForward || CurrentState == HeroMotionState.StrafeLeft || CurrentState == HeroMotionState.StrafeRight)
+                targetAnimSpeed = Mathf.Clamp(1.04f * strideSpeedMultiplier, 0.72f, 1.40f);
+            else if (CurrentState == HeroMotionState.HeroWalk1 || CurrentState == HeroMotionState.CrouchWalk)
+                targetAnimSpeed = Mathf.Clamp(0.96f * strideSpeedMultiplier, 0.70f, 1.25f);
+            SetActiveLocomotionPlaybackSpeed(targetAnimSpeed);
+        }
+
+        /// <summary>
+        /// API simples e direta de locomoção em exploração (Khar-Dûn, Nave-Mãe, Superfície Planetária):
+        /// recebe velocidade normalizada [0..1] + sprint e dirige suavemente Idle / Walk / Run / Sprint
+        /// no rig Mixamo padrão sem conflitar com o modo de combate!
+        /// </summary>
+        public void SetExplorationLocomotion(float normalizedSpeed, bool isSprinting, float currentSurfaceY = 0f, float dt = -1f)
+        {
+            if (IsDead) return;
+            if (IsInCombatStance) IsInCombatStance = false;
+
+            float stepDt = dt > 0f ? dt : Mathf.Clamp(Time.deltaTime, 0.001f, 0.1f);
+            float clamped = Mathf.Clamp01(normalizedSpeed);
+            bool moving = clamped > 0.05f;
+            bool walkOnly = moving && clamped < 0.42f && !isSprinting;
+            float strideMult = moving ? Mathf.Lerp(0.85f, 1.18f, clamped) : 1.0f;
+
+            UpdateLocomotion(
+                rawInputX: 0f,
+                rawInputZ: moving ? clamped : 0f,
+                currentSurfaceY: currentSurfaceY,
+                dt: stepDt,
+                isWalkMode: walkOnly,
+                isSprintMode: moving && isSprinting,
+                isCrouching: false,
+                strideSpeedMultiplier: strideMult);
+        }
+
+        /// <summary>
+        /// Locomoção direcional 8-vias para Arena Livre 360° (Líder e todos os 4 Aliados da Party):
+        /// converte a velocidade real do combatente em direção local (Frente, Trás, Strafe Esq/Dir ou CombatIdle)
+        /// com sincronização de passada e transições suaves!
+        /// </summary>
+        public void UpdateArenaCombatLocomotion(Vector3 worldVelocity, float facingYawDeg, float currentSurfaceY, float dt)
+        {
+            if (IsDead) return;
+            IsInCombatStance = true;
+            _lastArenaLocomotionFrame = Time.frameCount;
+
+            // NÃO decrementa _actionOverrideTimer aqui — ele já é decrementado UMA ÚNICA VEZ em Update()!
+            if (_actionOverrideTimer > 0f)
+                return;
+
+            Vector3 flatVel = new Vector3(worldVelocity.x, 0f, worldVelocity.z);
+            float speed = flatVel.magnitude;
+            HeroMotionState next;
+
+            if (speed < 0.22f)
+            {
+                next = HeroMotionState.IdleOrStop;
+            }
+            else
+            {
+                Quaternion facingRot = Quaternion.Euler(0f, facingYawDeg, 0f);
+                Vector3 fwd = facingRot * Vector3.forward;
+                Vector3 right = facingRot * Vector3.right;
+                Vector3 dir = flatVel / speed;
+                float fwdDot = Vector3.Dot(fwd, dir);
+                float rightDot = Vector3.Dot(right, dir);
+
+                if (fwdDot < -0.45f)
+                    next = HeroMotionState.RunBackward;
+                else if (Mathf.Abs(rightDot) > 0.65f && Mathf.Abs(fwdDot) < 0.55f)
+                    next = rightDot < 0f ? HeroMotionState.StrafeLeft : HeroMotionState.StrafeRight;
+                else if (speed < 2.2f)
+                    next = HeroMotionState.HeroWalk1;
+                else if (speed > 4.6f)
+                    next = HeroMotionState.SprintForward;
+                else
+                    next = HeroMotionState.RunForward;
+            }
+
+            if (next != CurrentState)
+            {
+                HeroMotionState prev = CurrentState;
+                CurrentState = next;
+                PlayClipForCurrentState(instant: false, previousState: prev);
+            }
+
+            float speedFactor = speed < 0.22f ? 1.0f : Mathf.Clamp(speed / 3.5f, 0.78f, 1.42f);
+            SetActiveLocomotionPlaybackSpeed(speedFactor);
+        }
+
+        private void SetActiveLocomotionPlaybackSpeed(float targetSpeed)
+        {
+            CurrentPlaybackSpeed = targetSpeed;
+            if (!_graphInitialized || !_mixer.IsValid()) return;
+            var activePlayable = _activeSlot == 0 ? _slotA : _slotB;
+            if (activePlayable.IsValid() && IsLoopingLocomotionState(CurrentState))
+                activePlayable.SetSpeed(Mathf.Clamp(targetSpeed, 0.25f, 2.5f));
         }
 
         private float ResolveBlendDuration(HeroMotionState fromState, HeroMotionState toState)
@@ -788,7 +1391,7 @@ namespace PlanetDiscover.Presentation
                     }
 
                     var newPlayable = AnimationClipPlayable.Create(_graph, clip);
-                    newPlayable.SetApplyFootIK(loop);
+                    newPlayable.SetApplyFootIK(false);
                     newPlayable.SetSpeed(Mathf.Clamp(speed, 0.25f, 2.5f));
                     newPlayable.SetTime(0);
                     _mixer.ConnectInput(nextSlot, newPlayable, 0);
@@ -838,14 +1441,29 @@ namespace PlanetDiscover.Presentation
                 _mixer.SetInputWeight(otherSlot, 1f - smoothWeight);
             }
 
-            // Garante loop continuo em clips de corrida/idle mesmo se nao estiver marcado loopTime no asset
+            // Garante loop continuo em clips de corrida/idle e aplica Curva de Desaceleração Realista em golpes!
             var activePlayable = _activeSlot == 0 ? _slotA : _slotB;
-            if (activePlayable.IsValid() && IsLoopingLocomotionState(CurrentState))
+            if (activePlayable.IsValid())
             {
-                var clip = activePlayable.GetAnimationClip();
-                if (clip != null && !clip.isLooping && clip.length > 0.05f && activePlayable.GetTime() >= clip.length)
+                if (IsLoopingLocomotionState(CurrentState))
                 {
-                    activePlayable.SetTime(0);
+                    _swingInertiaCurveActive = false;
+                    var clip = activePlayable.GetAnimationClip();
+                    if (clip != null && !clip.isLooping && clip.length > 0.05f && activePlayable.GetTime() >= clip.length)
+                    {
+                        activePlayable.SetTime(0);
+                    }
+                }
+                else if (_swingInertiaCurveActive)
+                {
+                    _swingInertiaElapsed += dt;
+                    float t01 = Mathf.Clamp01(_swingInertiaElapsed / Mathf.Max(0.1f, _swingInertiaDuration));
+                    float curveMult = EvaluateRealisticSwingVelocityCurve(t01);
+                    float dynamicSpeed = Mathf.Clamp(_swingInertiaBaseSpeed * curveMult, 0.32f, 2.5f);
+                    activePlayable.SetSpeed(dynamicSpeed);
+                    CurrentPlaybackSpeed = dynamicSpeed;
+                    if (t01 >= 1f)
+                        _swingInertiaCurveActive = false;
                 }
             }
         }

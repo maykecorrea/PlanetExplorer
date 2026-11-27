@@ -333,6 +333,9 @@ namespace PlanetDiscover.Presentation.UI
                     _progression.MainArcanaClassId = cid;
                     _progression.SupremeDeityActive = false;
                     _activeWeapon = WeaponTierAndCrystalLootSystem.CreateStarterWeaponForClass(cid);
+                    var mp = CharacterActionProfileCatalog.GetProfile(cid);
+                    if (_heroStage != null && mp != null)
+                        _heroStage.SpawnOrRefreshHeroModelForProfile(mp.ModelResourcePath, cid);
                     RefreshClassSummary();
                     RefreshWeaponPanel();
                 }) { text = "MAIN" };

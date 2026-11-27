@@ -265,6 +265,52 @@ namespace PlanetDiscover.Core.Monsters
                 }
             };
 
+        static MonsterCatalog()
+        {
+            SyncCodexSpecies();
+        }
+
+        public static void SyncCodexSpecies()
+        {
+            MonsterBestiaryCodex.EnsureInitialized();
+            foreach (var entry in MonsterBestiaryCodex.AllMonsters)
+            {
+                if (Species.ContainsKey(entry.SpeciesId))
+                    continue;
+
+                int tierMult = Math.Max(1, (int)entry.Tier);
+                int bossBoost = entry.IsBoss ? 2 : 1;
+                var loot = new List<LootEntry>();
+                if (entry.Drops != null)
+                {
+                    foreach (var d in entry.Drops)
+                        loot.Add(new LootEntry { ItemId = d.ItemId, Chance = d.DropChance, MinQty = d.MinQty, MaxQty = d.MaxQty });
+                }
+
+                Species[entry.SpeciesId] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = entry.SpeciesId,
+                    Name = entry.Name,
+                    NativeBiome = entry.Biome,
+                    Behavior = entry.Behavior,
+                    BaseHp = (75 + entry.MinLevel * 4 + tierMult * 22) * bossBoost,
+                    BaseAtk = 12 + entry.MinLevel / 2 + tierMult * 5,
+                    BaseMag = 12 + entry.MinLevel / 2 + tierMult * 5,
+                    BaseDef = 7 + entry.MinLevel / 3 + tierMult * 3,
+                    BaseSpeed = 9 + tierMult,
+                    SignatureSkillId = entry.Behavior == MonsterBehaviorType.Artillery ? "skill_flare_burst" :
+                                       (entry.Behavior == MonsterBehaviorType.Support ? "skill_first_aid" : "skill_shield_bash"),
+                    UniqueSpeciesSkillId = "skill_species_void_rift",
+                    RemainsName = $"Ossada de {entry.Name}",
+                    StrongElement = entry.StrongElement,
+                    WeakElement = entry.WeakElement,
+                    AdvantageDescription = $"Habitat {entry.PlanetDisplayName}: resistência elemental a {entry.StrongElement}.",
+                    DisadvantageDescription = $"Vulnerabilidade elemental: recebe +45% de dano de {entry.WeakElement}.",
+                    LootTable = loot
+                };
+            }
+        }
+
         public static CombatUnitState SpawnMonster(
             string unitId,
             string speciesId,
@@ -334,15 +380,25 @@ namespace PlanetDiscover.Core.Monsters
             return 1.0f;
         }
 
-        public static List<(string itemId, int quantity)> RollLoot(string speciesId, Random rng)
+        public static List<(string itemId, int quantity)> RollLoot(string speciesId, Random rng, float luckMultiplier = 1.0f)
         {
             var drops = new List<(string, int)>();
-            if (string.IsNullOrEmpty(speciesId) || !Species.TryGetValue(speciesId, out var def))
+            if (string.IsNullOrEmpty(speciesId)) return drops;
+
+            var codexDrops = MonsterBestiaryCodex.RollMonsterDrops(speciesId, rng, luckMultiplier);
+            if (codexDrops.Count > 0 || MonsterBestiaryCodex.GetMonster(speciesId) != null)
+            {
+                for (int i = 0; i < codexDrops.Count; i++)
+                    drops.Add((codexDrops[i].ItemId, codexDrops[i].Quantity));
+                return drops;
+            }
+
+            if (!Species.TryGetValue(speciesId, out var def) || def.LootTable == null)
                 return drops;
 
             foreach (var entry in def.LootTable)
             {
-                if (rng.NextDouble() <= entry.Chance)
+                if (rng.NextDouble() <= Math.Min(1.0, entry.Chance * luckMultiplier))
                 {
                     int qty = rng.Next(entry.MinQty, entry.MaxQty + 1);
                     drops.Add((entry.ItemId, qty));

@@ -26,6 +26,14 @@ namespace PlanetDiscover.Editor
             defaultSettings.preloadAudioData = true;
             importer.defaultSampleSettings = defaultSettings;
 
+            // Desktop Nativo (Windows / macOS / Linux): Vorbis HQ comprimido em memória (leve na RAM e zero stutter)
+            var standaloneSettings = importer.GetOverrideSampleSettings("Standalone");
+            standaloneSettings.loadType = AudioClipLoadType.CompressedInMemory;
+            standaloneSettings.compressionFormat = AudioCompressionFormat.Vorbis;
+            standaloneSettings.quality = 0.85f;
+            standaloneSettings.preloadAudioData = true;
+            importer.SetOverrideSampleSettings("Standalone", standaloneSettings);
+
             var webglSettings = importer.GetOverrideSampleSettings("WebGL");
             webglSettings.loadType = AudioClipLoadType.DecompressOnLoad;
             webglSettings.compressionFormat = AudioCompressionFormat.AAC;

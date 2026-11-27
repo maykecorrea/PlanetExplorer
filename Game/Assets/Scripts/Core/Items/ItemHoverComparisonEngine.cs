@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
+
+namespace PlanetDiscover.Core.Items
+{
+    public enum ItemStatComparisonDirection
+    {
+        Neutral = 0,
+        Upgrade = 1,   // Verde (▲ +X)
+        Downgrade = 2  // Vermelho (▼ -X)
+    }
+
+    public enum ItemComparisonVerdict
+    {
+        NotEquippable = 0,
+        EmptySlotEquip = 1,
+        Upgrade = 2,
+        Downgrade = 3,
+        Sidegrade = 4
+    }
+
+    public sealed class ItemStatDiffLine
+    {
+        public string StatLabel;
+        public float CandidateValue;
+        public float EquippedValue;
+        public float Delta;
+        public bool IsPercent;
+        public ItemStatComparisonDirection Direction;
+        public string FormattedText;
+    }
+
+    public sealed class ItemHoverComparisonReport
+    {
+        public string CandidateItemId;
+        public string CandidateName;
+        public EquipmentRarityTier CandidateTier;
+        public EquipmentSlot TargetSlot;
+        public string TargetSlotDisplayName;
+        public bool IsEquippable;
+
+        public string EquippedItemId;
+        public string EquippedName;
+        public EquipmentRarityTier EquippedTier;
+        public bool HasEquippedItem;
+
+        public float TotalWeightKg;
+        public int SellPriceSovereigns;
+        public string PassiveOrEffectNote;
+        public float NetScoreDelta;
+        public ItemComparisonVerdict Verdict;
+        public string VerdictLabel;
+
+        public readonly List<ItemStatDiffLine> StatLines = new List<ItemStatDiffLine>();
+    }
+
+    /// <summary>
+    /// Motor puro e determinístico de Comparação de Item no Hover na Grade 10×8 do Inventário:
+    /// compara qualquer equipamento sob o cursor contra o item atualmente equipado no slot do herói,
+    /// retornando deltas exatos (Upgrade verde ▲ / Downgrade vermelho ▼), passivas e valor de venda em Soberanos.
+    /// </summary>
+    public static class ItemHoverComparisonEngine
+    {
+        public static ItemHoverComparisonReport BuildComparison(
+            ItemDefinition candidate,
+            CombatUnitState unit,
+            int stackQuantity = 1)
+        {
+            if (candidate == null) return null;
+            int qty = Math.Max(1, stackQuantity);
+
+            var report = new ItemHoverComparisonReport
+            {
+                CandidateItemId = candidate.Id,
+                CandidateName = string.IsNullOrEmpty(candidate.Name) ? candidate.Id : candidate.Name,
+                CandidateTier = candidate.RarityTier,
+                TargetSlot = candidate.EquipSlot,
+                TargetSlotDisplayName = candidate.EquipSlot != EquipmentSlot.None
+                    ? EquipmentManager.GetSlotDisplayName(candidate.EquipSlot)
+                    : candidate.Category.ToString(),
+                IsEquippable = candidate.EquipSlot != EquipmentSlot.None && candidate.EquipSlot != EquipmentSlot.Backpack,
+                TotalWeightKg = Math.Max(0f, candidate.Weight) * qty,
+                SellPriceSovereigns = Math.Max(1, (int)Math.Round(candidate.BasePrice * 0.25f))
+            };
+
+            // Nota de efeito / passiva
+            if (!string.IsNullOrEmpty(candidate.UniqueArmorAbilityName))
+                report.PassiveOrEffectNote = $"✦ Passiva Única: {candidate.UniqueArmorAbilityName}";
+            else if (!string.IsNullOrEmpty(candidate.BoostedSkillId) && candidate.BoostedSkillPowerBonusPercent > 0f)
+                report.PassiveOrEffectNote = $"✦ Potencializa Skill '{candidate.BoostedSkillId}' (+{(int)Math.Round(candidate.BoostedSkillPowerBonusPercent * 100f)}%)";
+            else if (!string.IsNullOrEmpty(candidate.Description))
+                report.PassiveOrEffectNote = candidate.Description;
+            else if (candidate.HealHp > 0 || candidate.RestoreMp > 0)
+                report.PassiveOrEffectNote = $"Recupera {(candidate.HealHp > 0 ? $"+{candidate.HealHp} HP " : "")}{(candidate.RestoreMp > 0 ? $"+{candidate.RestoreMp} MP" : "")}".Trim();
+
+            if (!report.IsEquippable)
+            {
+                report.Verdict = ItemComparisonVerdict.NotEquippable;
+                report.VerdictLabel = candidate.IsMedicalSupply || PotionBuffSystem.IsBuffPotion(candidate.Id)
+                    ? "CONSUMÍVEL (CLIQUE DUPLO P/ USAR)"
+                    : "ITEM / RECURSO NA BOLSA";
+                return report;
+            }
+
+            // Descobre o item atualmente equipado no slot correspondente
+            EquipmentSlot compareSlot = ResolveBestCompareSlot(candidate.EquipSlot, unit);
+            report.TargetSlot = compareSlot;
+            report.TargetSlotDisplayName = EquipmentManager.GetSlotDisplayName(compareSlot);
+
+            string equippedId = unit != null ? EquipmentManager.GetEquippedItemId(unit, compareSlot) : null;
+            ItemDefinition equippedDef = !string.IsNullOrEmpty(equippedId) ? ItemCatalog.Get(equippedId) : null;
+            report.EquippedItemId = equippedId ?? "";
+            report.HasEquippedItem = equippedDef != null;
+            report.EquippedName = equippedDef != null ? equippedDef.Name : "— Vazio —";
+            report.EquippedTier = equippedDef != null ? equippedDef.RarityTier : EquipmentRarityTier.Normal;
+
+            // Compara todos os atributos relevantes
+            AddIntStat(report, "ATK",   candidate.BonusAtk,   equippedDef?.BonusAtk ?? 0,   weight: 2.2f);
+            AddIntStat(report, "MAG",   candidate.BonusMag,   equippedDef?.BonusMag ?? 0,   weight: 2.2f);
+            AddIntStat(report, "DEF",   candidate.BonusDef,   equippedDef?.BonusDef ?? 0,   weight: 1.8f);
+            AddIntStat(report, "MDEF",  candidate.BonusMDef,  equippedDef?.BonusMDef ?? 0,  weight: 1.6f);
+            AddIntStat(report, "HP",    candidate.BonusMaxHp, equippedDef?.BonusMaxHp ?? 0, weight: 0.4f);
+            AddIntStat(report, "MP",    candidate.BonusMaxMp, equippedDef?.BonusMaxMp ?? 0, weight: 0.5f);
+            AddIntStat(report, "SPD",   candidate.BonusSpeed, equippedDef?.BonusSpeed ?? 0, weight: 2.5f);
+            AddIntStat(report, "FOR",   candidate.BonusStr,   equippedDef?.BonusStr ?? 0,   weight: 1.5f);
+            AddIntStat(report, "INT",   candidate.BonusInt,   equippedDef?.BonusInt ?? 0,   weight: 1.5f);
+            AddIntStat(report, "DES",   candidate.BonusDex,   equippedDef?.BonusDex ?? 0,   weight: 1.5f);
+            AddIntStat(report, "VIT",   candidate.BonusSta,   equippedDef?.BonusSta ?? 0,   weight: 1.5f);
+            AddPctStat(report, "CRIT",      candidate.BonusCritChance,             equippedDef?.BonusCritChance ?? 0f,             weight: 1.8f);
+            AddPctStat(report, "ASPD",      candidate.BonusAttackSpeedPercent,     equippedDef?.BonusAttackSpeedPercent ?? 0f,     weight: 1.8f);
+            AddPctStat(report, "Res.Elem",  candidate.BonusElementalResistPercent, equippedDef?.BonusElementalResistPercent ?? 0f, weight: 1.4f);
+            AddPctStat(report, "Res.Debuff",candidate.BonusDebuffResistPercent,    equippedDef?.BonusDebuffResistPercent ?? 0f,    weight: 1.2f);
+            AddPctStat(report, "Skill+",    candidate.BoostedSkillPowerBonusPercent, equippedDef?.BoostedSkillPowerBonusPercent ?? 0f, weight: 1.6f);
+
+            if (!report.HasEquippedItem)
+            {
+                report.Verdict = ItemComparisonVerdict.EmptySlotEquip;
+                report.VerdictLabel = "✦ SLOT VAZIO — PRONTO PARA EQUIPAR";
+            }
+            else if (report.NetScoreDelta > 0.5f)
+            {
+                report.Verdict = ItemComparisonVerdict.Upgrade;
+                report.VerdictLabel = "▲ MELHORIA EM RELAÇÃO AO EQUIPADO";
+            }
+            else if (report.NetScoreDelta < -0.5f)
+            {
+                report.Verdict = ItemComparisonVerdict.Downgrade;
+                report.VerdictLabel = "▼ INFERIOR AO EQUIPADO ATUAL";
+            }
+            else
+            {
+                report.Verdict = ItemComparisonVerdict.Sidegrade;
+                report.VerdictLabel = "◆ EQUIVALENTE / TROCA TÁTICA";
+            }
+
+            return report;
+        }
+
+        private static EquipmentSlot ResolveBestCompareSlot(EquipmentSlot slot, CombatUnitState unit)
+        {
+            if (unit == null) return slot;
+            if (slot == EquipmentSlot.Ring || slot == EquipmentSlot.Ring2)
+            {
+                string r1 = EquipmentManager.GetEquippedItemId(unit, EquipmentSlot.Ring);
+                string r2 = EquipmentManager.GetEquippedItemId(unit, EquipmentSlot.Ring2);
+                if (string.IsNullOrEmpty(r1)) return EquipmentSlot.Ring;
+                if (string.IsNullOrEmpty(r2)) return EquipmentSlot.Ring2;
+                return EquipmentSlot.Ring;
+            }
+            return slot;
+        }
+
+        private static void AddIntStat(ItemHoverComparisonReport report, string label, int cand, int eq, float weight)
+        {
+            if (cand == 0 && eq == 0) return;
+            int delta = cand - eq;
+            report.NetScoreDelta += delta * weight;
+            var dir = delta > 0 ? ItemStatComparisonDirection.Upgrade
+                    : (delta < 0 ? ItemStatComparisonDirection.Downgrade : ItemStatComparisonDirection.Neutral);
+            string diffTag = delta > 0 ? $"(▲ +{delta})" : (delta < 0 ? $"(▼ {delta})" : "(=)");
+            report.StatLines.Add(new ItemStatDiffLine
+            {
+                StatLabel = label,
+                CandidateValue = cand,
+                EquippedValue = eq,
+                Delta = delta,
+                IsPercent = false,
+                Direction = dir,
+                FormattedText = $"{label}: {(cand >= 0 ? "+" : "")}{cand}  {diffTag}"
+            });
+        }
+
+        private static void AddPctStat(ItemHoverComparisonReport report, string label, float candRatio, float eqRatio, float weight)
+        {
+            int candPct = (int)Math.Round(candRatio * 100f);
+            int eqPct = (int)Math.Round(eqRatio * 100f);
+            if (candPct == 0 && eqPct == 0) return;
+            int delta = candPct - eqPct;
+            report.NetScoreDelta += delta * weight;
+            var dir = delta > 0 ? ItemStatComparisonDirection.Upgrade
+                    : (delta < 0 ? ItemStatComparisonDirection.Downgrade : ItemStatComparisonDirection.Neutral);
+            string diffTag = delta > 0 ? $"(▲ +{delta}%)" : (delta < 0 ? $"(▼ {delta}%)" : "(=)");
+            report.StatLines.Add(new ItemStatDiffLine
+            {
+                StatLabel = label,
+                CandidateValue = candPct,
+                EquippedValue = eqPct,
+                Delta = delta,
+                IsPercent = true,
+                Direction = dir,
+                FormattedText = $"{label}: +{candPct}%  {diffTag}"
+            });
+        }
+    }
+}

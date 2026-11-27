@@ -1,0 +1,66 @@
+using System;
+using System.Collections.Generic;
+
+namespace PlanetDiscover.Core.Story
+{
+    /// <summary>
+    /// Etapas oficiais da jornada limpa do jogador em Planet Discover:
+    /// Título/Login → Criação do Herói → Prólogo → Fase 1 (Khar-Dûn) → Nave-Mãe → Base Planetária (ao conquistar o 1º planeta).
+    /// </summary>
+    public enum PlayerJourneyStage
+    {
+        TitleAndLogin = 0,
+        HeroCreation = 1,
+        Prologue = 2,
+        Chapter01_KharDun = 3,
+        MotherShipHub = 4,
+        ConqueredPlanetBase = 5
+    }
+
+    /// <summary>
+    /// Estado persistente da jornada limpa do jogador e do desbloqueio da Base Planetária.
+    /// A Tela da Base Planetária (colônia e produção em Terra Nova / planetas conquistados)
+    /// fica RESERVADA até o jogador conquistar o 1º planeta!
+    /// </summary>
+    [Serializable]
+    public class PlayerJourneyProgressState
+    {
+        public PlayerJourneyStage CurrentStage = PlayerJourneyStage.TitleAndLogin;
+        public bool HeroCreated;
+        public string HeroName = "Kael";
+        public bool HeroIsFemale;
+        public bool PrologueCompleted;
+        public bool Chapter01Completed;
+        public bool MotherShipUnlocked;
+        public bool FirstPlanetConquered;
+        public List<string> ConqueredPlanetIds = new List<string>();
+
+        public bool IsPlanetaryBaseUnlocked => FirstPlanetConquered || (ConqueredPlanetIds != null && ConqueredPlanetIds.Count > 0);
+
+        public bool RegisterConqueredPlanet(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId))
+                return false;
+            if (ConqueredPlanetIds == null)
+                ConqueredPlanetIds = new List<string>();
+
+            bool added = false;
+            bool exists = false;
+            for (int i = 0; i < ConqueredPlanetIds.Count; i++)
+            {
+                if (string.Equals(ConqueredPlanetIds[i], planetId, StringComparison.OrdinalIgnoreCase))
+                {
+                    exists = true;
+                    break;
+                }
+            }
+            if (!exists)
+            {
+                ConqueredPlanetIds.Add(planetId);
+                added = true;
+            }
+            FirstPlanetConquered = true;
+            return added;
+        }
+    }
+}

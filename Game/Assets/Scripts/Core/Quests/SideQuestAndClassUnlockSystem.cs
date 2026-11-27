@@ -63,6 +63,7 @@ namespace PlanetDiscover.Core.Quests
         public int RewardJp;
         public string RewardItemId;
         public int RewardItemQty = 1;
+        public string BonusEquipmentRewardItemId; // Equipamento 6 Tiers real concedido ao completar o contrato!
     }
 
     [Serializable]
@@ -250,7 +251,8 @@ namespace PlanetDiscover.Core.Quests
                 RewardXp = 140,
                 RewardJp = 100,
                 RewardItemId = "pot_vital_regen",
-                RewardItemQty = 3
+                RewardItemQty = 3,
+                BonusEquipmentRewardItemId = "eq_t1_md_explorador"
             });
 
             Add(new SideQuestDefinition
@@ -271,7 +273,8 @@ namespace PlanetDiscover.Core.Quests
                 RewardXp = 160,
                 RewardJp = 110,
                 RewardItemId = "pot_crystal_luck",
-                RewardItemQty = 2
+                RewardItemQty = 2,
+                BonusEquipmentRewardItemId = "ring_prot_t1"
             });
 
             Add(new SideQuestDefinition
@@ -292,7 +295,8 @@ namespace PlanetDiscover.Core.Quests
                 RewardXp = 150,
                 RewardJp = 130,
                 RewardItemId = "pot_aegis_t2",
-                RewardItemQty = 2
+                RewardItemQty = 2,
+                BonusEquipmentRewardItemId = "eq_t2_lt_plasma"
             });
 
             Add(new SideQuestDefinition
@@ -313,7 +317,8 @@ namespace PlanetDiscover.Core.Quests
                 RewardXp = 220,
                 RewardJp = 180,
                 RewardItemId = "pot_fury_t2",
-                RewardItemQty = 2
+                RewardItemQty = 2,
+                BonusEquipmentRewardItemId = "eq_t2_hv_colosso"
             });
 
             Add(new SideQuestDefinition
@@ -334,7 +339,8 @@ namespace PlanetDiscover.Core.Quests
                 RewardXp = 240,
                 RewardJp = 160,
                 RewardItemId = "eq_backpack_t2",
-                RewardItemQty = 1
+                RewardItemQty = 1,
+                BonusEquipmentRewardItemId = "ring_prot_t3"
             });
 
             Add(new SideQuestDefinition
@@ -355,7 +361,8 @@ namespace PlanetDiscover.Core.Quests
                 RewardXp = 380,
                 RewardJp = 260,
                 RewardItemId = "pot_supreme_anu",
-                RewardItemQty = 2
+                RewardItemQty = 2,
+                BonusEquipmentRewardItemId = "eq_t3_md_arconte"
             });
         }
 

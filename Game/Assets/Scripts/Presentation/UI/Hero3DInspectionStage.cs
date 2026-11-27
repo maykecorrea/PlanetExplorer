@@ -1,11 +1,13 @@
 using System;
+using PlanetDiscover.Core.Combat;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Palco 3D Real com câmera dedicada e RenderTexture transparente para exibir o Personagem 3D em Idle
-    /// (com sua Arma Única acoplada na mão direita) exatamente em cima do pedestal holográfico vazio (bg_equipment_silhouette.png).
+    /// (com sua Arma Única / Escudo / Arma Dupla acoplados nos ossos reais Mixamo via CharacterWeaponAttachmentController)
+    /// exatamente em cima do pedestal holográfico vazio (bg_equipment_silhouette.png).
     /// </summary>
     public sealed class Hero3DInspectionStage : MonoBehaviour
     {
@@ -14,11 +16,13 @@ namespace PlanetDiscover.Presentation.UI
         private GameObject _stageRoot;
         private Camera _stageCam;
         private GameObject _heroInstance;
-        private GameObject _weaponInstance;
+        private CharacterWeaponAttachmentController _weaponController;
         private RenderTexture _renderTex;
         private float _yawDegrees = 165f;
+        private string _activeProfileId = "hero_prince_anu";
 
         public RenderTexture StageTexture => _renderTex;
+        public CharacterWeaponAttachmentController WeaponController => _weaponController;
 
         public void EnsureBuilt()
         {
@@ -60,17 +64,89 @@ namespace PlanetDiscover.Presentation.UI
             kl.intensity = 1.35f;
             kl.color = new Color(0.95f, 0.97f, 1.0f);
 
-            SpawnOrRefreshHeroModel("Characters/Void_Knight_AAA", "Weapons/void_greatsword");
+            SpawnOrRefreshHeroModelForProfile("Models/Characters/Hero_Male_Base", "hero_prince_anu");
+        }
+
+        public void SpawnOrRefreshHeroModelForProfile(string characterResourcePath, string profileOrClassId, CombatUnitState unit = null)
+        {
+            EnsureBuilt();
+            if (!string.IsNullOrEmpty(profileOrClassId))
+                _activeProfileId = profileOrClassId;
+            SpawnHeroInstanceInternal(characterResourcePath);
+
+            if (_weaponController != null)
+            {
+                if (unit != null)
+                    _weaponController.ApplyLoadoutForUnit(unit, _activeProfileId);
+                else
+                    _weaponController.ApplyLoadoutForProfile(_activeProfileId);
+            }
+            var anim = _heroInstance != null ? _heroInstance.GetComponent<HeroAnimationController>() : null;
+            if (anim != null)
+            {
+                anim.ApplyProfile(_activeProfileId, combatStance: true);
+                if (_weaponController != null)
+                {
+                    bool hasShield = !string.IsNullOrEmpty(_weaponController.ActiveLeftModelPath) && _weaponController.ActiveLeftModelPath != _weaponController.ActiveRightModelPath;
+                    anim.ApplyWeaponMotionStyle(WeaponMotionStyleCatalog.ResolveStyleForWeapon(_weaponController.ActiveRightModelPath, hasShield), refreshCurrentClip: true);
+                }
+            }
+            RenderSingleFrame();
+        }
+
+        /// <summary>
+        /// Atualiza ao vivo a Arma / Escudo 3D acoplados nas mãos do herói no pedestal giratório
+        /// imediatamente após equipar ou desequipar no Inventário / Aba de Equipamentos.
+        /// </summary>
+        public void RefreshEquippedLoadout(CombatUnitState unit)
+        {
+            if (_heroInstance == null || unit == null) return;
+            if (_weaponController == null)
+            {
+                _weaponController = _heroInstance.GetComponent<CharacterWeaponAttachmentController>()
+                                    ?? _heroInstance.AddComponent<CharacterWeaponAttachmentController>();
+            }
+
+            _weaponController.ApplyLoadoutForUnit(unit, _activeProfileId);
+
+            var anim = _heroInstance.GetComponent<HeroAnimationController>();
+            if (anim != null)
+            {
+                bool hasShield = !string.IsNullOrEmpty(_weaponController.ActiveLeftModelPath)
+                    && _weaponController.ActiveLeftModelPath != _weaponController.ActiveRightModelPath;
+                anim.ApplyWeaponMotionStyle(
+                    WeaponMotionStyleCatalog.ResolveStyleForWeapon(_weaponController.ActiveRightModelPath, hasShield),
+                    refreshCurrentClip: true);
+            }
+
+            RenderSingleFrame();
+        }
+
+        public int PreviewWeaponComboSwing()
+        {
+            var anim = _heroInstance != null ? _heroInstance.GetComponent<HeroAnimationController>() : null;
+            if (anim == null) return 0;
+            int step = anim.TriggerWeaponComboAttack();
+            RenderSingleFrame();
+            return step;
         }
 
         public void SpawnOrRefreshHeroModel(string characterResourcePath, string weaponResourcePath)
         {
             EnsureBuilt();
+            SpawnHeroInstanceInternal(characterResourcePath);
+            AttachWeaponToRightHand(weaponResourcePath);
+            RenderSingleFrame();
+        }
+
+        private void SpawnHeroInstanceInternal(string characterResourcePath)
+        {
             if (_heroInstance != null) SafeDestroy(_heroInstance);
+            _weaponController = null;
 
             var prefab = Resources.Load<GameObject>(characterResourcePath)
                          ?? Resources.Load<GameObject>("Models/" + characterResourcePath)
-                         ?? Resources.Load<GameObject>("Models/Characters/Void_Knight_AAA");
+                         ?? Resources.Load<GameObject>("Models/Characters/Hero_Male_Base");
 
             if (prefab != null)
             {
@@ -78,6 +154,7 @@ namespace PlanetDiscover.Presentation.UI
                 _heroInstance.name = "StageHero3D";
                 _heroInstance.transform.localPosition = Vector3.zero;
                 _heroInstance.transform.localRotation = Quaternion.Euler(0f, _yawDegrees, 0f);
+                AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(_heroInstance, characterResourcePath);
             }
             else
             {
@@ -88,26 +165,21 @@ namespace PlanetDiscover.Presentation.UI
                 _heroInstance.transform.localPosition = new Vector3(0f, 0.9f, 0f);
             }
 
-            AttachWeaponToRightHand(weaponResourcePath);
-            RenderSingleFrame();
+            _weaponController = _heroInstance.GetComponent<CharacterWeaponAttachmentController>()
+                                ?? _heroInstance.AddComponent<CharacterWeaponAttachmentController>();
+            if (_heroInstance.GetComponent<HeroAnimationController>() == null && _heroInstance.GetComponentInChildren<Animator>() != null)
+                _heroInstance.AddComponent<HeroAnimationController>();
         }
 
-        public void AttachWeaponToRightHand(string weaponResourcePath)
+        public void AttachWeaponToRightHand(string weaponResourcePath, string offHandResourcePath = null, bool isOffhandShield = false)
         {
             if (_heroInstance == null) return;
-            if (_weaponInstance != null) SafeDestroy(_weaponInstance);
-
-            var wpnPrefab = Resources.Load<GameObject>("Models/" + weaponResourcePath)
-                            ?? Resources.Load<GameObject>("Models/Weapons/void_greatsword");
-            if (wpnPrefab == null) return;
-
-            Transform rightHand = FindBoneRecursive(_heroInstance.transform, "mixamorig:RightHand")
-                                  ?? _heroInstance.transform;
-
-            _weaponInstance = Instantiate(wpnPrefab, rightHand);
-            _weaponInstance.name = "StageEquippedWeapon";
-            _weaponInstance.transform.localPosition = new Vector3(0f, 0.05f, 0.02f);
-            _weaponInstance.transform.localRotation = Quaternion.Euler(0f, 0f, 0f);
+            if (_weaponController == null)
+            {
+                _weaponController = _heroInstance.GetComponent<CharacterWeaponAttachmentController>()
+                                    ?? _heroInstance.AddComponent<CharacterWeaponAttachmentController>();
+            }
+            _weaponController.AttachWeapons(weaponResourcePath, offHandResourcePath, isOffhandShield);
         }
 
         public void RotateCharacter(float deltaDegrees)
@@ -122,18 +194,6 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_stageCam != null && _renderTex != null && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
                 _stageCam.Render();
-        }
-
-        private static Transform FindBoneRecursive(Transform parent, string boneName)
-        {
-            if (parent == null) return null;
-            if (parent.name == boneName) return parent;
-            for (int i = 0; i < parent.childCount; i++)
-            {
-                var found = FindBoneRecursive(parent.GetChild(i), boneName);
-                if (found != null) return found;
-            }
-            return null;
         }
 
         private void OnDestroy()

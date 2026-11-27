@@ -96,7 +96,7 @@ Na décima quinta noite, a neblina enferrujada se abriu sem barulho de passos.
 — Excelente. Se confiasse em quem acabou de conhecer, eu me recusaria a viajar com um idiota.
 
 ### ENIGMA INTEGRADO — A ACÚSTICA DO SUBSOLO
-A ponte até o **Fragmento 1 (Cristal da Matéria)** está desfeita sobre um abismo magnético cercado por cinco pilares ressonantes. Bater neles dispara ondas sísmicas que derrubam o grupo. O cristal só solidifica a rocha no **silêncio direcionado**: Valerius crava lâminas-âncora para aterrar o ruído lateral enquanto `[Nome]` usa o Anel Dimensional no compasso da caverna. Sem um único golpe violento, a ponte de basalto cristalino se fecha.
+A ponte até o **Fragmento 1 (Cristal da Matéria)** está desfeita sobre um abismo magnético cercado por **quatro pilares de luz** de quatro faces rúnicas (`C`, `◇`, `↑`, `⟁`). Forçar a sequência errada desperta ondas sísmicas que derrubam Monstros de Pedra do teto da caverna. O cristal só solidifica a rocha quando os **4 pilares** são alinhados na ordem rúnica gravada no chão da clareira (**da direita para a esquerda**) enquanto Valerius ancora o selo e `[Nome]` harmoniza o Anel Dimensional: sem um único golpe violento, a ponte de basalto cristalino se fecha.
 
 — Está vendo, **luminoso**? — murmurou Korr. — Todo guerreiro jovem acha que força é quebrar a pedra. Só depois de quebrar os ossos ele descobre que força é saber onde não bater.
 

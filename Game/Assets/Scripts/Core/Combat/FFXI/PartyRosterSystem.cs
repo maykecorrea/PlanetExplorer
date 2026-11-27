@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.World;
 
 namespace PlanetDiscover.Core.Combat.FFXI
@@ -11,6 +12,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
         public string ArcanaClassId = "vanguarda";
         public string ModelResourcePath = "Models/Characters/Hero_Male_Base";
         public TrustAiRole Role = TrustAiRole.DamageDealer;
+        public int Level = 1; // Ao entrar na Party, sempre sincronizado em MainHeroLevel ± 1!
         public bool IsLeader;
         public bool IsRanged;
         public bool IsMonkOrMartialArtist;
@@ -105,8 +107,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
             {
                 MemberId = "party_rhea",
                 DisplayName = "Rhea Voss (Magic Burster)",
-                ArcanaClassId = "tecela_neon",
-                ModelResourcePath = "Models/Characters/Classes/Class_17_TecelaNeon",
+                ArcanaClassId = "quebradora_sistemas",
+                ModelResourcePath = "Models/Characters/Legendaries/Legendary_06_RheaVoss",
                 Role = TrustAiRole.MagicBurster,
                 IsRanged = true,
                 AttackRange = 12.8f,
@@ -269,6 +271,16 @@ namespace PlanetDiscover.Core.Combat.FFXI
 
         public bool TryAddMember(string memberId, out string message)
         {
+            int heroLv = Leader != null ? Math.Max(1, Leader.Level) : 1;
+            return TryAddMember(memberId, heroLv, out message, null);
+        }
+
+        /// <summary>
+        /// Recruta um membro (Herói Lendário ou Classe) para a Party sincronizando o nível dele
+        /// sempre na média do Personagem Principal (MainHeroLevel - 1, MainHeroLevel ou MainHeroLevel + 1).
+        /// </summary>
+        public bool TryAddMember(string memberId, int mainHeroLevel, out string message, Random rng = null)
+        {
             if (Members.Count >= MaxPartySize)
             {
                 message = $"Party cheia! O limite máximo é de {MaxPartySize} membros no grupo.";
@@ -285,8 +297,10 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 message = $"{tpl.DisplayName} já está no grupo.";
                 return false;
             }
-            Members.Add(tpl.Clone());
-            message = $"{tpl.DisplayName} entrou na Party ({Members.Count}/{MaxPartySize})!";
+            var clone = tpl.Clone();
+            clone.Level = UniqueWeaponScalingSystem.ResolveRecruitedAllyLevel(mainHeroLevel, memberId, rng);
+            Members.Add(clone);
+            message = $"{clone.DisplayName} (Lv. {clone.Level}) entrou na Party ({Members.Count}/{MaxPartySize})!";
             return true;
         }
 

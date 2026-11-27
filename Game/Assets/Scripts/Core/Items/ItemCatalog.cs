@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.World;
 
 namespace PlanetDiscover.Core.Items
@@ -44,7 +46,41 @@ namespace PlanetDiscover.Core.Items
         ShipWeapon = 15,   // Arma Orbital da Nave (Canhão Laser, Torpedo, Míssil Guiado)
         ShipArmor = 16,    // Blindagem/Casco da Nave
         ShipModule = 17,   // Propulsor / Radar de Mira da Nave
-        Pet = 18           // Pet Companheiro (1 equipado por vez: concede status passivos + anda 24h atrás do herói)
+        Pet = 18,          // Pet Companheiro (1 equipado por vez: concede status passivos + anda 24h atrás do herói)
+        Ring2 = 19,        // Anel 2 (segundo slot de anel)
+        Gloves = 20        // Luvas / Manoplas
+    }
+
+    /// <summary>
+    /// Escala oficial de 6 Tiers de Raridade dos Equipamentos de Planet Discover:
+    /// 1 = Normal | 2 = Raro | 3 = Épico | 4 = Lendário | 5 = Ultra Lendário | 6 = Únicas
+    /// </summary>
+    public enum EquipmentRarityTier
+    {
+        Normal = 1,
+        Rare = 2,
+        Epic = 3,
+        Legendary = 4,
+        UltraLegendary = 5,
+        Unique = 6
+    }
+
+    public enum WeaponCombatCategory
+    {
+        None = 0,
+        OneHandMelee = 1,   // Arma de 1 Mão Perto
+        OneHandRanged = 2,  // Arma de 1 Mão Longe
+        TwoHandMelee = 3,   // Arma de 2 Mãos Perto
+        TwoHandRanged = 4,  // Arma de 2 Mãos Longe
+        ShieldOffHand = 5   // Escudo / Mão Secundária
+    }
+
+    public enum ArmorWeightClass
+    {
+        None = 0,
+        Heavy = 1,   // Pesado: +HP, +DEF/MDEF, peso alto
+        Medium = 2,  // Médio: balanceado
+        Light = 3    // Leve: muito dano/crítico/velocidade, pouca defesa
     }
 
     public enum WeaponKind
@@ -55,11 +91,18 @@ namespace PlanetDiscover.Core.Items
         Shield = 3,        // Escudo
         Staff = 4,         // Cajado
         Bow = 5,           // Arco & Flecha
-        Rifle = 6,         // Rifle
+        Rifle = 6,         // Rifle / Canhão
         DualPistols = 7,   // Pistolas Duplas
         Spellbook = 8,     // Livro de Magia
-        AntimatterOrb = 9, // Orbe de Antimatéria
-        HiddenBlade = 10   // Arma Oculta
+        AntimatterOrb = 9, // Orbe de Antimatéria / Astrolábio
+        HiddenBlade = 10,  // Arma Oculta
+        Scythe = 11,       // Foice
+        Whip = 12,         // Chicote
+        Trident = 13,      // Tridente
+        WarFans = 14,      // Leques de Combate
+        Chakram = 15,      // Meia-Lua / Arremesso
+        Rapier = 16,       // Rapieira Neural
+        AnchorBlade = 17   // Âncora Dimensional
     }
 
     public class ItemDefinition
@@ -97,13 +140,31 @@ namespace PlanetDiscover.Core.Items
 
         // Se for equipamento / arma / armadura / acessório / mochila
         public EquipmentSlot EquipSlot = EquipmentSlot.None;
+        public EquipmentRarityTier RarityTier = EquipmentRarityTier.Normal;
+        public ArmorWeightClass WeightClass = ArmorWeightClass.None;
         public WeaponKind WeaponKind = WeaponKind.None;
-        public string VisualAssetId;      // Nome do .fbx/prefab em Resources/Models/Equipment/<VisualAssetId> (default = Id)
-        public bool AttachToBothSides;    // Ex: Pistolas Duplas, Braçadeiras, Caneleiras, Botas
-        public bool IsTwoHanded;          // Armas de 2 mãos (Rifle, Arco)
+        public WeaponCombatCategory WeaponCategory = WeaponCombatCategory.None;
+        public string VisualAssetId;      // Nome do .fbx/prefab em Resources/Models/Weapons/<VisualAssetId> ou Equipment/
+        public string ResourceModelPath;  // Caminho completo em Resources (ex: "Models/Weapons/wpn_leg_paladina_solar")
+        public string OwnerHeroOrClassId; // Preenchido em Armas Únicas (Tier 6) de Heróis Lendários / Classes
+        public string SpecialEffect;      // Passiva / Efeito especial do equipamento
+        public string UniqueArmorAbilityId;   // Habilidade única exclusiva de cada armadura Pesada/Média/Leve (T1..T6)
+        public string UniqueArmorAbilityName; // Nome da habilidade única da armadura
+        public float BonusElementalResistPercent; // Anel de Proteção: resistência a todos elementos (0.05..0.42)
+        public float BonusDebuffResistPercent;    // Anel de Proteção: resistência a debuffs (0.08..0.70)
+        public float BonusAttackSpeedPercent;     // Anéis de Atributo: bônus de Attack Speed (0.04..0.35)
+        public string BoostedSkillId;             // Colar de Habilidade: ID da skill potencializada
+        public float BoostedSkillPowerBonusPercent; // Colar de Habilidade: +8% (T1) .. +70% (T6) na skill alvo
+        public bool AttachToBothSides;    // Ex: Pistolas Duplas, Braçadeiras, Caneleiras, Botas, Leques
+        public bool IsTwoHanded;          // Armas de 2 mãos (Rifle, Arco, Foices, Espadões, Tridente, Âncora)
         public int BonusAtk;
         public int BonusMag; // Poder Mágico / Inteligência
         public int BonusDef;
+        public int BonusMDef;
+        public int BonusStr;
+        public int BonusInt;
+        public int BonusDex;
+        public int BonusSta;
         public int BonusSpeed;
         public int BonusMaxHp;
         public int BonusMaxMp;
@@ -190,28 +251,63 @@ namespace PlanetDiscover.Core.Items
             Add(new ItemDefinition { Id = "item_animal_feed", Name = "Ração Espacial", Category = ItemCategory.Consumable, BasePrice = 12, Weight = 0.25f });
             Add(new ItemDefinition { Id = "item_warp_fuel", Name = "Célula de Dobra", Category = ItemCategory.Consumable, BasePrice = 60, Weight = 0.25f });
 
-            // Cura de HP (Mochila Médica)
+            // Cura de HP em % da Vida Máxima por segundo — 6 Tiers (T1 Inicial 3.5%/s -> T6 Suprema 14.5%/s!)
             Add(new ItemDefinition
             {
                 Id = "pot_heal",
-                Name = "Poção Estelar",
-                Description = "Recupera 65 HP em combate ou exploração.",
+                Name = "Poção de Vida Inicial (T1)",
+                Description = "Recupera +3.5% da Vida Máxima por segundo durante 10s (35% total).",
                 Category = ItemCategory.Consumable,
-                BasePrice = 55,
-                HealHp = 65,
+                RarityTier = EquipmentRarityTier.Normal,
+                BasePrice = 35,
+                HealHp = 12,
                 IsMedicalSupply = true,
                 Weight = 0.20f
             });
+            for (int pt = 1; pt < CombatEarlyGameBalanceSystem.HealingPotionTiers.Length; pt++)
+            {
+                var spec = CombatEarlyGameBalanceSystem.HealingPotionTiers[pt];
+                Add(new ItemDefinition
+                {
+                    Id = spec.ItemId,
+                    Name = spec.DisplayName,
+                    Description = $"Recupera +{spec.HealPercentPerSecond * 100f:0.#}% da Vida Máxima por segundo durante {spec.DurationSeconds:0}s ({spec.TotalPercentRestored * 100f:0.#}% total).",
+                    Category = ItemCategory.Consumable,
+                    RarityTier = (EquipmentRarityTier)spec.Tier,
+                    BasePrice = spec.BasePrice,
+                    HealHp = Math.Max(15, spec.Tier * 25),
+                    IsMedicalSupply = true,
+                    ThumbnailResourcePath = "Textures/UI/Items/pot_heal",
+                    Weight = 0.20f + pt * 0.03f
+                });
+            }
             Add(new ItemDefinition
             {
                 Id = "pot_heal_high",
                 Name = "Mega-Poção Bio-Celular",
-                Description = "Recupera 150 HP imediatamente.",
+                Description = "Recupera +6.5% da Vida Máxima por segundo durante 12s (compatível com legado).",
                 Category = ItemCategory.Consumable,
+                RarityTier = EquipmentRarityTier.Epic,
                 BasePrice = 160,
                 HealHp = 150,
                 IsMedicalSupply = true,
                 Weight = 0.30f
+            });
+
+            // Poção de Mana Inicial (T1 — vendida em estoque limitado pelo Anão na Cidade do Koor!)
+            Add(new ItemDefinition
+            {
+                Id = "pot_mana",
+                Name = "Poção de Mana Inicial (T1)",
+                Description = "Restaura 15 MP em combate ou exploração. Estoque raro nas cavernas de Khar-Dûn.",
+                Category = ItemCategory.Consumable,
+                RarityTier = EquipmentRarityTier.Normal,
+                BasePrice = 45,
+                MaxStack = 20,
+                RestoreMp = 15,
+                IsMedicalSupply = true,
+                ThumbnailResourcePath = "Textures/UI/Items/pot_mana",
+                Weight = 0.22f
             });
 
             // Poção de Mana: EXTREMAMENTE RARA (única forma de recuperar Mana fora do sono na Base Principal!)
@@ -280,7 +376,7 @@ namespace PlanetDiscover.Core.Items
             AddPot("pot_panacea", "Panacéia Estelar", "Purifica todos os debuffs + Imunidade a Debuffs por 2 min (2 combates).", 180, healHp: 35, weight: 0.25f, reqLv: 2);
             AddPot("pot_phoenix_serum", "Soro Fênix de ANU", "Revive aliado caído (50% HP) ou aplica Reraise preventivo + 30 HP Máx.", 320, healHp: 60, weight: 0.30f, reqLv: 3);
             AddPot("pot_xp_boost", "Tônico Neural de Sabedoria", "+50% XP e +50% JP por 10 min (6 combates).", 290, weight: 0.30f, reqLv: 2);
-            AddPot("pot_crystal_luck", "Elixir Ressonância de Cristal", "+40% Pó de Cristal e +35% Ouro por 10 min (6 combates).", 310, weight: 0.30f, reqLv: 2);
+            AddPot("pot_crystal_luck", "Elixir Ressonância de Cristal", "+40% Pó de Cristal e +35% Soberanos por 10 min (6 combates).", 310, weight: 0.30f, reqLv: 2);
             AddPot("pot_supreme_anu", "Elixir Supremo da Borboleta de ANU", "Buff Supremo multi-atributo + Haste + Regen + 25% XP/JP/Cristal por 6 min!", 950, healHp: 100, rare: true, weight: 0.40f, reqLv: 5);
         }
 
@@ -1145,18 +1241,63 @@ namespace PlanetDiscover.Core.Items
                 BonusMaxHp = 50,
                 BonusMaxMp = 30
             });
+
+            // Catálogo Completo Oficial dos 6 Tiers (Normal=1 .. Únicas=6) + 9 Armas Únicas 3D + 6 Ultra Lendárias 3D
+            SixTierEquipmentCatalog.RegisterAll(Add);
+
+            // 36 Armaduras (6 por Tier: 2 Pesadas + 2 Médias + 2 Leves c/ Habilidades Únicas) + 30 Anéis (Proteção + 4 Atributos c/ Attack Speed)
+            TieredGearAndJewelrySystem.RegisterCoreArmorsAndRings(Add);
+
+            // 36 Gemas Oficiais (6 famílias: Rubi, Safira, Esmeralda, Diamante, Ametista, Opala × 6 Tiers T1..T6)
+            GemSocketCatalog.RegisterAll36Gems(Add);
         }
 
         private static void Add(ItemDefinition def)
         {
             if (string.IsNullOrEmpty(def.ThumbnailResourcePath))
                 def.ThumbnailResourcePath = "Textures/UI/Items/" + def.Id;
+
+            // Regra oficial do Inventário 10x8 (estilo Champions of Norrath):
+            // 1º Armas de 1 mão ocupam EXATAMENTE 1x1 (1 quadrado).
+            // 2º Armas de 2 mãos ocupam EXATAMENTE 1x2 (1 largura x 2 altura).
+            if (def.EquipSlot == EquipmentSlot.Weapon)
+            {
+                bool isTwoHandedWeapon = def.IsTwoHanded
+                    || def.WeaponCategory == WeaponCombatCategory.TwoHandMelee
+                    || def.WeaponCategory == WeaponCombatCategory.TwoHandRanged
+                    || def.WeaponKind == WeaponKind.Bow
+                    || def.WeaponKind == WeaponKind.Rifle
+                    || def.WeaponKind == WeaponKind.Staff
+                    || def.WeaponKind == WeaponKind.Scythe
+                    || def.WeaponKind == WeaponKind.Trident
+                    || def.WeaponKind == WeaponKind.AnchorBlade
+                    || def.WeaponKind == WeaponKind.Axe;
+                def.IsTwoHanded = isTwoHandedWeapon;
+                def.GridWidth = 1;
+                def.GridHeight = isTwoHandedWeapon ? 2 : 1;
+            }
+
             Items[def.Id] = def;
         }
 
         public static ItemDefinition Get(string itemId)
         {
-            return itemId != null && Items.TryGetValue(itemId, out var def) ? def : null;
+            if (itemId == null) return null;
+            if (Items.TryGetValue(itemId, out var def)) return def;
+
+            // Resolução sob demanda dos Colares de Habilidade (neck_{skillId}_t1..t6) sem dependência circular!
+            var neck = TieredGearAndJewelrySystem.TryBuildSkillNecklaceOnDemand(itemId);
+            if (neck != null)
+            {
+                Add(neck);
+                return neck;
+            }
+            return null;
+        }
+
+        public static void EnsureAllSkillNecklacesLoaded()
+        {
+            TieredGearAndJewelrySystem.EnsureAllSkillNecklacesRegistered(Add);
         }
 
         public static IEnumerable<ItemDefinition> All => Items.Values;

@@ -37,6 +37,14 @@ namespace PlanetDiscover.Presentation
         public static void PlaySkillEffect(SkillChoreographySpec spec, Vector3 casterPos, Vector3 targetPos, MonoBehaviour coroutineHost = null)
         {
             if (spec == null) return;
+            // Onda de Distorção da Realidade no início (T=0) do cast de TODA magia/habilidade!
+            VisceralCombatImpactController.SpawnRealityDistortionCastStart(
+                casterPos,
+                spec.PrimaryColor,
+                maxRadius: Mathf.Clamp(3.6f * spec.Scale, 2.8f, 6.2f),
+                duration: 0.38f,
+                distortionStrength: 0.068f);
+
             if (coroutineHost != null && coroutineHost.isActiveAndEnabled && spec.ImpactDelay > 0.02f)
             {
                 coroutineHost.StartCoroutine(DelayedSpawn(spec, casterPos, targetPos, spec.ImpactDelay));
@@ -61,6 +69,7 @@ namespace PlanetDiscover.Presentation
             root.transform.position = targetPos;
             var runner = root.AddComponent<MagicArtEffectRunner>();
             runner.BuildAndPlay(spec, casterPos, targetPos);
+            VfxElementalPresetBuilder.ApplyDesktopPresetEnhancement(spec, casterPos + Vector3.up * 1.05f, targetPos);
             return root;
         }
 
@@ -228,7 +237,7 @@ namespace PlanetDiscover.Presentation
         }
     }
 
-    public sealed class MagicArtEffectRunner : MonoBehaviour
+    public sealed partial class MagicArtEffectRunner : MonoBehaviour
     {
         private struct RingAnim
         {
@@ -1132,6 +1141,10 @@ namespace PlanetDiscover.Presentation
                     AddRing(tGround, Quaternion.identity, 5, 0.25f, 2.15f * _scale, 0.12f, 0.12f, 0.18f, 180f, c2, 0.24f, 0.68f);
                     AddRing(tGround, Quaternion.identity, 5, 0.20f, 1.75f * _scale, 0.15f, 0.15f, 0.12f, -180f, c1, 0.28f, 0.65f);
                     AddBurst(_target, c2, 38, 0.20f, 6.2f, 0.7f);
+                    break;
+
+                default:
+                    TryBuildExpandedSkillPattern(spec, cGround, tGround, lookRot, c1, c2);
                     break;
             }
 

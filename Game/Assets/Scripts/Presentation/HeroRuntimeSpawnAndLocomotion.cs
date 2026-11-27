@@ -1,0 +1,511 @@
+using System;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Combat;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Helper unificado, limpo e direto de Spawn Dinâmico (Príncipe/Princesa), Aterramento Real (Raycast + Bounds.min.y)
+    /// e Locomoção Padrão (WASD/Setas/Gamepad + Slide em bordas + HeroAnimationController Mixamo)
+    /// reutilizável nas cenas de Khar-Dûn, Nave-Mãe, Arenas Paralelas e Superfície Planetária.
+    /// </summary>
+    public static class HeroRuntimeSpawnAndLocomotion
+    {
+        public const float DefaultMaleHeightMeters = 1.82f;
+        public const float DefaultFemaleHeightMeters = 1.74f;
+        public const float DefaultPartnerHeightMeters = 2.02f;
+
+        public delegate bool WalkableQuery(Vector3 worldPos, out float gridGroundY);
+
+        public sealed class SpawnedHeroRig
+        {
+            public GameObject RootObject;
+            public Transform Transform;
+            public HeroAnimationController AnimatorController;
+            public CharacterWeaponAttachmentController WeaponController;
+            public float FootOffsetY;
+            public string ProfileId;
+            public string ModelResourcePath;
+            public bool IsFemale;
+        }
+
+        /// <summary>
+        /// Substitui qualquer placeholder estático (`Preview_Hero_*`) pelo protagonista escolhido pelo jogador
+        /// (Masculino ou Feminino em `GameSettingsManager` / `GameSession.Journey`), ajusta altura real (1.82m / 1.74m),
+        /// calcula `footOffsetY` exato dos renderers, aterra no piso 3D real via Raycast e conecta `HeroAnimationController`
+        /// + `CharacterWeaponAttachmentController`.
+        /// </summary>
+        public static SpawnedHeroRig SpawnOrReplaceRuntimeHero(
+            GameObject existingPlaceholder,
+            Vector3 fallbackSpawnPos,
+            float fallbackYawDegrees,
+            GameSession session,
+            Transform parent = null,
+            bool combatStance = false,
+            bool equipWeapon = true)
+        {
+            GameSettingsManager.EnsureLoaded();
+
+            // Sincroniza gênero caso a sessão tenha HeroIsFemale gravado no save/criação de herói
+            bool isFemale = GameSettingsManager.HeroGender == HeroProtagonistGender.Female;
+            if (session != null && session.Journey != null && string.IsNullOrEmpty(GameSettingsManager.ActiveCharacterProfileOverrideId))
+            {
+                if (session.Journey.HeroCreated && session.Journey.HeroIsFemale != isFemale)
+                {
+                    isFemale = session.Journey.HeroIsFemale;
+                    GameSettingsManager.SetHeroGender(isFemale ? HeroProtagonistGender.Female : HeroProtagonistGender.Male);
+                }
+            }
+
+            Vector3 spawnPos = fallbackSpawnPos;
+            float spawnYaw = fallbackYawDegrees;
+            Transform resolvedParent = parent;
+
+            if (existingPlaceholder != null)
+            {
+                spawnPos = existingPlaceholder.transform.position;
+                spawnYaw = existingPlaceholder.transform.eulerAngles.y;
+                if (resolvedParent == null)
+                    resolvedParent = existingPlaceholder.transform.parent;
+            }
+
+            string modelPath = GameSettingsManager.GetHeroModelResourcePath();
+            string profileId = GameSettingsManager.GetActiveHeroProfileId();
+            if (string.IsNullOrWhiteSpace(modelPath))
+                modelPath = isFemale ? "Models/Characters/Hero_Female_Base" : "Models/Characters/Hero_Male_Base";
+            if (string.IsNullOrWhiteSpace(profileId))
+                profileId = isFemale ? "hero_princess_anu" : "hero_prince_anu";
+
+            float targetHeight = isFemale ? DefaultFemaleHeightMeters : DefaultMaleHeightMeters;
+            var prefab = Resources.Load<GameObject>(modelPath);
+            if (prefab == null)
+            {
+                string altPath = isFemale ? "Models/Characters/Hero_Female_Base" : "Models/Characters/Hero_Male_Base";
+                prefab = Resources.Load<GameObject>(altPath);
+                if (prefab != null) modelPath = altPath;
+            }
+
+            GameObject heroGo;
+            if (prefab != null)
+            {
+                heroGo = UnityEngine.Object.Instantiate(prefab, resolvedParent);
+                heroGo.name = isFemale ? "Runtime_Hero_Female" : "Runtime_Hero_Male";
+                if (existingPlaceholder != null)
+                {
+                    existingPlaceholder.SetActive(false);
+                    if (Application.isPlaying) UnityEngine.Object.Destroy(existingPlaceholder);
+                    else UnityEngine.Object.DestroyImmediate(existingPlaceholder);
+                }
+            }
+            else if (existingPlaceholder != null)
+            {
+                heroGo = existingPlaceholder;
+                heroGo.SetActive(true);
+            }
+            else
+            {
+                heroGo = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                heroGo.name = "Runtime_Hero_Fallback";
+                if (resolvedParent != null) heroGo.transform.SetParent(resolvedParent, false);
+                var col = heroGo.GetComponent<Collider>();
+                if (col != null)
+                {
+                    if (Application.isPlaying) UnityEngine.Object.Destroy(col);
+                    else UnityEngine.Object.DestroyImmediate(col);
+                }
+            }
+
+            heroGo.transform.position = spawnPos;
+            heroGo.transform.rotation = Quaternion.Euler(0f, spawnYaw, 0f);
+            heroGo.transform.localScale = Vector3.one;
+
+            PrepareCharacterRenderersAndAnimator(heroGo);
+            ScaleUprightToTargetHeight(heroGo.transform, targetHeight);
+
+            // Conecta animação Mixamo padrão (Idle / Walk / Run / Sprint / Attack)
+            var animCtrl = heroGo.GetComponent<HeroAnimationController>()
+                ?? heroGo.AddComponent<HeroAnimationController>();
+            animCtrl.LoadAllClipsFromResources();
+            animCtrl.ApplyProfile(profileId, combatStance);
+            animCtrl.SetCombatStance(combatStance, playTransitionAnim: false);
+
+            // Conecta arma equipada (ou arma padrão do protagonista)
+            CharacterWeaponAttachmentController weaponCtrl = null;
+            if (equipWeapon)
+            {
+                weaponCtrl = heroGo.GetComponent<CharacterWeaponAttachmentController>()
+                    ?? heroGo.AddComponent<CharacterWeaponAttachmentController>();
+                CombatUnitState leaderUnit = (session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0)
+                    ? session.PlayerSquad[0]
+                    : null;
+                weaponCtrl.ApplyLoadoutForUnit(leaderUnit, profileId, session?.WeaponEnchants);
+            }
+
+            // Recalcula footOffsetY após escala e aterra com precisão sobre o piso 3D real
+            float footOffsetY = ComputeFootOffsetY(heroGo.transform);
+            float groundY = SampleGroundY(spawnPos, fallbackSpawnPos.y, heroGo.transform, null);
+            heroGo.transform.position = new Vector3(spawnPos.x, groundY + footOffsetY, spawnPos.z);
+
+            return new SpawnedHeroRig
+            {
+                RootObject = heroGo,
+                Transform = heroGo.transform,
+                AnimatorController = animCtrl,
+                WeaponController = weaponCtrl,
+                FootOffsetY = footOffsetY,
+                ProfileId = profileId,
+                ModelResourcePath = modelPath,
+                IsFemale = isFemale
+            };
+        }
+
+        /// <summary>
+        /// Inicializa animação padrão e aterramento real em um parceiro já presente na cena (ex: Valerius Korr).
+        /// </summary>
+        public static HeroAnimationController ConfigureExistingPartnerActor(
+            Transform partnerTransform,
+            string profileId,
+            float fallbackGroundY,
+            out float footOffsetY,
+            Transform ignoreOther = null)
+        {
+            footOffsetY = 0f;
+            if (partnerTransform == null) return null;
+
+            PrepareCharacterRenderersAndAnimator(partnerTransform.gameObject);
+
+            var anim = partnerTransform.GetComponent<HeroAnimationController>()
+                ?? partnerTransform.gameObject.AddComponent<HeroAnimationController>();
+            anim.LoadAllClipsFromResources();
+            if (!string.IsNullOrEmpty(profileId))
+                anim.ApplyProfile(profileId, combatStance: false);
+            anim.SetCombatStance(false, playTransitionAnim: false);
+
+            footOffsetY = ComputeFootOffsetY(partnerTransform);
+            float groundY = SampleGroundY(partnerTransform.position, fallbackGroundY, partnerTransform, ignoreOther);
+            partnerTransform.position = new Vector3(partnerTransform.position.x, groundY + footOffsetY, partnerTransform.position.z);
+            return anim;
+        }
+
+        /// <summary>
+        /// Conecta animação Humanoid viva (Idle / Guarda / Monstro / Negociando) em qualquer inimigo ou NPC humanoide
+        /// de Khar-Dûn ou da Nave-Mãe (ex.: batedores, generais, Valerius Korr, O Anão, mineradores), eliminando 100% T-Pose!
+        /// </summary>
+        public static HeroAnimationController AttachAmbientHumanoidAnimation(
+            GameObject go,
+            HeroMotionState initialState,
+            float phaseOffsetSeconds = 0.25f,
+            bool combatStance = false,
+            string optionalProfileId = null)
+        {
+            if (go == null) return null;
+            PrepareCharacterRenderersAndAnimator(go);
+
+            var animator = go.GetComponentInChildren<Animator>(true);
+            if (animator == null || animator.avatar == null || !animator.avatar.isHuman)
+                return null;
+
+            var ctrl = go.GetComponent<HeroAnimationController>() ?? go.AddComponent<HeroAnimationController>();
+            ctrl.LoadAllClipsFromResources();
+            if (!string.IsNullOrEmpty(optionalProfileId))
+                ctrl.ApplyProfile(optionalProfileId, combatStance);
+            else
+                ctrl.SetCombatStance(combatStance, playTransitionAnim: false);
+
+            ctrl.TriggerAmbientIdleState(initialState, phaseOffsetSeconds);
+            return ctrl;
+        }
+
+        /// <summary>
+        /// Garante que SkinnedMeshRenderers atualizem bounds corretamente e Animator não aplique Root Motion indesejado.
+        /// </summary>
+        public static void PrepareCharacterRenderersAndAnimator(GameObject go)
+        {
+            if (go == null) return;
+
+            var skinned = go.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            for (int i = 0; i < skinned.Length; i++)
+            {
+                if (skinned[i] == null) continue;
+                skinned[i].updateWhenOffscreen = true;
+                skinned[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                skinned[i].receiveShadows = true;
+            }
+
+            var animator = go.GetComponentInChildren<Animator>(true);
+            if (animator != null)
+            {
+                animator.applyRootMotion = false;
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            }
+        }
+
+        /// <summary>
+        /// Ajusta uniformemente a escala local para atingir a altura desejada em metros.
+        /// </summary>
+        public static void ScaleUprightToTargetHeight(Transform root, float targetHeightMeters)
+        {
+            if (root == null || targetHeightMeters <= 0.05f) return;
+            if (!TryComputeCharacterBounds(root, out Bounds b)) return;
+            if (b.size.y > 0.05f)
+            {
+                float factor = Mathf.Clamp(targetHeightMeters / b.size.y, 0.01f, 100f);
+                root.localScale *= factor;
+            }
+        }
+
+        /// <summary>
+        /// Calcula o deslocamento vertical exato entre `root.position.y` e a sola dos pés (`combinedBounds.min.y`).
+        /// Posicionar `root.position.y = floorY + footOffsetY` garante `|bounds.min.y - floorY| < 0.01m`.
+        /// </summary>
+        public static float ComputeFootOffsetY(Transform root)
+        {
+            if (root == null) return 0f;
+            if (!TryComputeCharacterBounds(root, out Bounds b)) return 0f;
+            float offset = root.position.y - b.min.y;
+            return Mathf.Clamp(offset, -1.85f, 2.25f);
+        }
+
+        /// <summary>
+        /// Ajusta suavemente `footOffsetY` em tempo real quando animações Mixamo diferentes (ex.: `parado` vs `Running`)
+        /// apresentam diferença de altura-base do esqueleto retargetado, evitando flutuação (+10cm) ou afundamento no piso!
+        /// </summary>
+        public static float RefineFootOffsetForCurrentPose(
+            Transform root,
+            HeroAnimationController anim,
+            float currentFootOffsetY,
+            float groundY,
+            float dt)
+        {
+            if (root == null) return currentFootOffsetY;
+            if (anim != null && (anim.CurrentState == HeroMotionState.Jump || anim.CurrentState == HeroMotionState.RunningJump))
+                return currentFootOffsetY;
+
+            if (!TryComputeCharacterBounds(root, out Bounds b))
+                return currentFootOffsetY;
+
+            float desiredOffset = Mathf.Clamp(root.position.y - b.min.y, -1.85f, 2.25f);
+            float blend = dt > 0f ? Mathf.Clamp01(dt * 18f) : 1f;
+            float nextOffset = Mathf.Lerp(currentFootOffsetY, desiredOffset, blend);
+            Vector3 p = root.position;
+            root.position = new Vector3(p.x, groundY + nextOffset, p.z);
+            return nextOffset;
+        }
+
+        /// <summary>
+        /// Retorna a diferença atual (em metros) entre a base visual do personagem (`bounds.min.y`) e o piso esperado.
+        /// Valor ideal: próximo de `0.00m` (`|delta| < 0.03m`).
+        /// </summary>
+        public static float ComputeGroundFootDelta(Transform root, float expectedGroundY)
+        {
+            if (root == null || !TryComputeCharacterBounds(root, out Bounds b)) return 0f;
+            return b.min.y - expectedGroundY;
+        }
+
+        /// <summary>
+        /// Calcula a caixa envoltória combinada de malhas reais do personagem (ignorando partículas/trilhas).
+        /// </summary>
+        public static bool TryComputeCharacterBounds(Transform root, out Bounds combined)
+        {
+            combined = default;
+            if (root == null) return false;
+
+            bool hasBounds = false;
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null || !r.enabled) continue;
+                if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
+
+                Bounds rb = r.bounds;
+                if (rb.size.sqrMagnitude < 0.00001f) continue;
+
+                if (!hasBounds)
+                {
+                    combined = rb;
+                    hasBounds = true;
+                }
+                else
+                {
+                    combined.Encapsulate(rb);
+                }
+            }
+            return hasBounds;
+        }
+
+        /// <summary>
+        /// Amostra a altura real do piso 3D abaixo de `worldPos` via `Physics.RaycastAll`, ignorando triggers
+        /// e colliders pertencentes ao próprio herói/parceiro, com fallback seguro para a altura lógica da grade.
+        /// </summary>
+        public static float SampleGroundY(
+            Vector3 worldPos,
+            float fallbackY,
+            Transform ignoreRootA = null,
+            Transform ignoreRootB = null)
+        {
+            float rayStartY = Mathf.Max(worldPos.y, fallbackY) + 3.5f;
+            Vector3 origin = new Vector3(worldPos.x, rayStartY, worldPos.z);
+            var hits = Physics.RaycastAll(origin, Vector3.down, 12f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (hits == null || hits.Length == 0)
+                return fallbackY;
+
+            float bestY = float.NegativeInfinity;
+            bool found = false;
+            float minAcceptable = fallbackY - 1.6f;
+            float maxAcceptable = fallbackY + 2.2f;
+
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var col = hits[i].collider;
+                if (col == null || col.isTrigger) continue;
+                Transform tr = col.transform;
+                if (ignoreRootA != null && (tr == ignoreRootA || tr.IsChildOf(ignoreRootA))) continue;
+                if (ignoreRootB != null && (tr == ignoreRootB || tr.IsChildOf(ignoreRootB))) continue;
+
+                // Ignora paredes verticais e prioriza superfícies pisáveis (normal apontando para cima)
+                if (hits[i].normal.y < 0.45f) continue;
+
+                float hy = hits[i].point.y;
+                if (hy < minAcceptable || hy > maxAcceptable) continue;
+
+                if (!found || hy > bestY)
+                {
+                    bestY = hy;
+                    found = true;
+                }
+            }
+
+            return found ? bestY : fallbackY;
+        }
+
+        /// <summary>
+        /// Move com deslizamento independente nos eixos X e Z:
+        /// se o passo diagonal `(dx, dz)` tocar uma parede/penhasco, tenta `(dx, 0)` e `(0, dz)` separadamente
+        /// para o personagem deslizar suavemente sem nunca travar!
+        /// </summary>
+        public static bool TryMoveWithSlide(
+            Vector3 currentPos,
+            Vector3 desiredDelta,
+            WalkableQuery isWalkable,
+            out Vector3 nextPos,
+            out float gridGroundY)
+        {
+            nextPos = currentPos;
+            gridGroundY = currentPos.y;
+
+            if (isWalkable == null)
+            {
+                nextPos = currentPos + desiredDelta;
+                gridGroundY = nextPos.y;
+                return true;
+            }
+
+            // 1. Passo completo (dx, dz)
+            Vector3 full = currentPos + desiredDelta;
+            if (isWalkable(full, out float yFull))
+            {
+                nextPos = full;
+                gridGroundY = yFull;
+                return true;
+            }
+
+            // 2. Slide apenas no eixo X
+            bool tryX = Mathf.Abs(desiredDelta.x) > 0.0001f;
+            bool tryZ = Mathf.Abs(desiredDelta.z) > 0.0001f;
+
+            if (tryX && (!tryZ || Mathf.Abs(desiredDelta.x) >= Mathf.Abs(desiredDelta.z)))
+            {
+                Vector3 slideX = currentPos + new Vector3(desiredDelta.x, 0f, 0f);
+                if (isWalkable(slideX, out float yX))
+                {
+                    nextPos = slideX;
+                    gridGroundY = yX;
+                    return true;
+                }
+            }
+
+            if (tryZ)
+            {
+                Vector3 slideZ = currentPos + new Vector3(0f, 0f, desiredDelta.z);
+                if (isWalkable(slideZ, out float yZ))
+                {
+                    nextPos = slideZ;
+                    gridGroundY = yZ;
+                    return true;
+                }
+            }
+
+            if (tryX)
+            {
+                Vector3 slideX = currentPos + new Vector3(desiredDelta.x, 0f, 0f);
+                if (isWalkable(slideX, out float yX))
+                {
+                    nextPos = slideX;
+                    gridGroundY = yX;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Busca em anéis concêntricos o ponto andável mais próximo caso um spawn/retorno caia numa borda bloqueada.
+        /// </summary>
+        public static bool SnapToNearestWalkable(
+            Vector3 pos,
+            WalkableQuery isWalkable,
+            out Vector3 snappedPos,
+            out float gridGroundY,
+            float maxSearchRadius = 9.6f)
+        {
+            snappedPos = pos;
+            gridGroundY = pos.y;
+            if (isWalkable == null) return true;
+
+            if (isWalkable(pos, out gridGroundY))
+            {
+                snappedPos = new Vector3(pos.x, gridGroundY, pos.z);
+                return true;
+            }
+
+            const float radiusStep = 0.8f;
+            const int angleSteps = 16;
+            for (float r = radiusStep; r <= maxSearchRadius; r += radiusStep)
+            {
+                for (int a = 0; a < angleSteps; a++)
+                {
+                    float rad = (a / (float)angleSteps) * Mathf.PI * 2f;
+                    Vector3 candidate = new Vector3(pos.x + Mathf.Cos(rad) * r, pos.y, pos.z + Mathf.Sin(rad) * r);
+                    if (isWalkable(candidate, out float gy))
+                    {
+                        snappedPos = new Vector3(candidate.x, gy, candidate.z);
+                        gridGroundY = gy;
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Conecta a velocidade real de exploração diretamente ao `HeroAnimationController` padrão (Idle / Walk / Run / Sprint).
+        /// </summary>
+        public static void DriveExplorationAnimation(
+            HeroAnimationController anim,
+            Vector3 worldHorizontalVelocity,
+            float groundY,
+            float dt,
+            bool isSprinting,
+            float maxRunSpeed = 9.5f)
+        {
+            if (anim == null) return;
+            float speed = new Vector2(worldHorizontalVelocity.x, worldHorizontalVelocity.z).magnitude;
+            float normalized = maxRunSpeed > 0.01f ? Mathf.Clamp01(speed / maxRunSpeed) : 0f;
+            anim.SetExplorationLocomotion(normalized, isSprinting, groundY, dt);
+        }
+    }
+}

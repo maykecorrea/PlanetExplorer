@@ -1,0 +1,451 @@
+using System;
+using System.Collections.Generic;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Estilo biomecânico de movimentação e combate baseado na arma equipada na mão do personagem.
+    /// Adapta postura de combate, locomoção 8-direções, pulo, agachar, sacar/guardar arma,
+    /// bloqueio, reações direcionais de impacto e combo 3-hits para bater 100% com a arma 3D!
+    /// </summary>
+    public enum WeaponMotionStyle
+    {
+        UnarmedOrFist = 0,
+        SwordAndShield = 1,
+        OneHandBlade = 2,
+        TwoHandHeavy = 3,
+        RangedRifleOrBow = 4,
+        DualFansOrChakram = 5,
+        ArcaneStaffOrOrb = 6,
+        TridentOrPolearm = 7
+    }
+
+    public sealed class WeaponMotionPreset
+    {
+        public WeaponMotionStyle Style;
+        public string DisplayName;
+
+        // Posturas & Locomoção 8-Direções
+        public string RelaxedIdleClip = "parado";
+        public string CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle";
+        public string WalkForwardClip = "ANDARDOHEROI1";
+        public string WalkBackClip = "Pro_Melee_Axe_Pack_unarmed walk back";
+        public string WalkLeftClip = "Pro_Melee_Axe_Pack_standing walk left";
+        public string WalkRightClip = "Pro_Melee_Axe_Pack_standing walk right";
+        public string RunForwardClip = "Running";
+        public string RunBackClip = "homem Running Backward";
+        public string RunLeftClip = "correndodelado";
+        public string RunRightClip = "correndodelado";
+        public string RunStopClip = "masculinocorreepara";
+
+        // Giros, Pulo, Agachar & Sacar/Guardar
+        public string TurnLeftClip = "Pro_Melee_Axe_Pack_standing turn left 90";
+        public string TurnRightClip = "Pro_Melee_Axe_Pack_standing turn right 90";
+        public string Turn180Clip = "Sword_and_Shield_Pack_sword and shield 180 turn";
+        public string JumpClip = "Pro_Melee_Axe_Pack_unarmed jump";
+        public string RunningJumpClip = "Pro_Melee_Axe_Pack_unarmed jump running";
+        public string CrouchIdleClip = "Pro_Melee_Axe_Pack_crouch idle";
+        public string CrouchWalkClip = "Sword_and_Shield_Pack_sword and shield crouching";
+        public string CrouchBlockClip = "Sword_and_Shield_Pack_sword and shield crouch block idle";
+        public string EquipClip = "Pro_Melee_Axe_Pack_unarmed equip over shoulder";
+        public string SheathClip = "Sword_and_Shield_Pack_sheath sword 1";
+
+        // Combate: Combo 3-Hits + Esquiva + Bloqueio + Impactos Direcionais + Morte/Vitória
+        public string ComboHit1Clip = "Sword_and_Shield_Pack_sword and shield slash";
+        public string ComboHit2Clip = "Sword_and_Shield_Pack_sword and shield slash (3)";
+        public string ComboHit3Clip = "ataquecriticalandaumacasapratras";
+        public string KickOrFinisherClip = "Sword_and_Shield_Pack_sword and shield kick";
+        public string DodgeClip = "Capoeira_Pack_esquiva 1";
+        public string BlockIdleClip = "Sword_and_Shield_Pack_sword and shield block idle";
+        public string BlockReactClip = "Standing Block React Large";
+        public string HitLeftClip = "Pro_Melee_Axe_Pack_standing react large from left";
+        public string HitRightClip = "Pro_Melee_Axe_Pack_standing react large from right";
+        public string HitGutClip = "Pro_Melee_Axe_Pack_standing react large gut";
+        public string DeathClip = "Dying";
+        public string VictoryClip = "COMEMORACAO";
+    }
+
+    /// <summary>
+    /// Catálogo oficial que conecta 100% dos 23 modelos 3D em Resources/Models/Weapons/
+    /// aos 8 conjuntos biomecânicos de animações reais em Resources/Animations/Hero/ (ZERO clipe inexistente!).
+    /// </summary>
+    public static class WeaponMotionStyleCatalog
+    {
+        private static readonly Dictionary<WeaponMotionStyle, WeaponMotionPreset> _presets =
+            new Dictionary<WeaponMotionStyle, WeaponMotionPreset>();
+        private static bool _initialized;
+
+        public static IReadOnlyDictionary<WeaponMotionStyle, WeaponMotionPreset> AllPresets
+        {
+            get { EnsureInitialized(); return _presets; }
+        }
+
+        public static WeaponMotionPreset GetPreset(WeaponMotionStyle style)
+        {
+            EnsureInitialized();
+            return _presets.TryGetValue(style, out var p) ? p : _presets[WeaponMotionStyle.OneHandBlade];
+        }
+
+        /// <summary>
+        /// Determina automaticamente o estilo de movimento exato para qualquer uma das 23 armas 3D equipadas!
+        /// </summary>
+        public static WeaponMotionStyle ResolveStyleForWeapon(string weaponResourcePath, bool hasOffhandShield)
+        {
+            if (string.IsNullOrWhiteSpace(weaponResourcePath))
+                return hasOffhandShield ? WeaponMotionStyle.SwordAndShield : WeaponMotionStyle.UnarmedOrFist;
+
+            string p = weaponResourcePath.ToLowerInvariant();
+
+            if (p.Contains("luva"))
+                return WeaponMotionStyle.UnarmedOrFist;
+
+            if (p.Contains("rifle") || p.Contains("engenheiro"))
+                return WeaponMotionStyle.RangedRifleOrBow;
+
+            if (p.Contains("leques") || p.Contains("meialua") || p.Contains("hibrida"))
+                return WeaponMotionStyle.DualFansOrChakram;
+
+            if (p.Contains("cajado") || p.Contains("gemeos"))
+                return WeaponMotionStyle.ArcaneStaffOrOrb;
+
+            if (p.Contains("corsario") || p.Contains("lanca"))
+                return WeaponMotionStyle.TridentOrPolearm;
+
+            if (p.Contains("foice") || p.Contains("espada_2m") || p.Contains("void_greatsword") ||
+                p.Contains("grao_arquiteto") || p.Contains("quebradora") || p.Contains("mercenario"))
+                return WeaponMotionStyle.TwoHandHeavy;
+
+            if (hasOffhandShield || p.Contains("escudo"))
+                return WeaponMotionStyle.SwordAndShield;
+
+            // Espada 1M, Excalibur Solar (paladina_solar), Rapieira Neural (inquisidor), Espada-Lira
+            return WeaponMotionStyle.OneHandBlade;
+        }
+
+        private static void EnsureInitialized()
+        {
+            if (_initialized) return;
+            _initialized = true;
+
+            // 1. Punhos / Luvas / Cibermonge (Capoeira + Monk + Unarmed)
+            _presets[WeaponMotionStyle.UnarmedOrFist] = new WeaponMotionPreset
+            {
+                Style = WeaponMotionStyle.UnarmedOrFist,
+                DisplayName = "Punhos & Artes Marciais",
+                RelaxedIdleClip = "Pro_Melee_Axe_Pack_unarmed idle",
+                CombatIdleClip = "Capoeira_Pack_ginga variation 1",
+                WalkForwardClip = "Pro_Melee_Axe_Pack_unarmed walk forward",
+                WalkBackClip = "Pro_Melee_Axe_Pack_unarmed walk back",
+                WalkLeftClip = "Capoeira_Pack_ginga sideways 1",
+                WalkRightClip = "Capoeira_Pack_ginga sideways 2",
+                RunForwardClip = "Pro_Melee_Axe_Pack_unarmed run forward",
+                RunBackClip = "Pro_Melee_Axe_Pack_unarmed run back",
+                RunLeftClip = "Capoeira_Pack_ginga sideways to au",
+                RunRightClip = "Capoeira_Pack_ginga sideways 2",
+                RunStopClip = "masculinocorreepara",
+                TurnLeftClip = "Pro_Melee_Axe_Pack_unarmed turn left 90",
+                TurnRightClip = "Pro_Melee_Axe_Pack_unarmed turn right 90",
+                Turn180Clip = "Capoeira_Pack_troca 1",
+                JumpClip = "Pro_Melee_Axe_Pack_unarmed jump",
+                RunningJumpClip = "Pro_Melee_Axe_Pack_unarmed jump running",
+                CrouchIdleClip = "Pro_Melee_Axe_Pack_crouch idle",
+                CrouchWalkClip = "Capoeira_Pack_ginga backward",
+                CrouchBlockClip = "Capoeira_Pack_esquiva 4",
+                EquipClip = "Pro_Melee_Axe_Pack_unarmed equip underarm",
+                SheathClip = "Pro_Melee_Axe_Pack_standing disarm underarm",
+                ComboHit1Clip = "golpedaclassemonk",
+                ComboHit2Clip = "Capoeira_Pack_martelo 2",
+                ComboHit3Clip = "Capoeira_Pack_chapa-giratoria",
+                KickOrFinisherClip = "Capoeira_Pack_queshada 2",
+                DodgeClip = "Capoeira_Pack_au to role",
+                BlockIdleClip = "Capoeira_Pack_esquiva 1",
+                BlockReactClip = "Capoeira_Pack_esquiva 5",
+                HitLeftClip = "Pro_Melee_Axe_Pack_standing react large from left",
+                HitRightClip = "Pro_Melee_Axe_Pack_standing react large from right",
+                HitGutClip = "Pro_Melee_Axe_Pack_standing react large gut",
+                DeathClip = "Dying",
+                VictoryClip = "Capoeira_Pack_capoeira (2)"
+            };
+
+            // 2. Espada 1M + Escudo (Sword & Shield Pack completo!)
+            _presets[WeaponMotionStyle.SwordAndShield] = new WeaponMotionPreset
+            {
+                Style = WeaponMotionStyle.SwordAndShield,
+                DisplayName = "Espada & Escudo",
+                RelaxedIdleClip = "parado",
+                CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
+                WalkForwardClip = "Sword_and_Shield_Pack_sword and shield walk",
+                WalkBackClip = "Sword_and_Shield_Pack_sword and shield walk (2)",
+                WalkLeftClip = "Sword_and_Shield_Pack_sword and shield strafe",
+                WalkRightClip = "Sword_and_Shield_Pack_sword and shield strafe (2)",
+                RunForwardClip = "Sword_and_Shield_Pack_sword and shield run",
+                RunBackClip = "Sword_and_Shield_Pack_sword and shield strafe (3)",
+                RunLeftClip = "Sword_and_Shield_Pack_sword and shield strafe (4)",
+                RunRightClip = "Sword_and_Shield_Pack_sword and shield strafe (2)",
+                RunStopClip = "masculinocorreepara",
+                TurnLeftClip = "Sword_and_Shield_Pack_sword and shield turn",
+                TurnRightClip = "Sword_and_Shield_Pack_sword and shield turn (2)",
+                Turn180Clip = "Sword_and_Shield_Pack_sword and shield 180 turn (2)",
+                JumpClip = "Sword_and_Shield_Pack_sword and shield jump",
+                RunningJumpClip = "Sword_and_Shield_Pack_sword and shield jump (2)",
+                CrouchIdleClip = "Sword_and_Shield_Pack_sword and shield crouch idle",
+                CrouchWalkClip = "Sword_and_Shield_Pack_sword and shield crouching (2)",
+                CrouchBlockClip = "Sword_and_Shield_Pack_sword and shield crouch block idle",
+                EquipClip = "Sword_and_Shield_Pack_sheath sword 2",
+                SheathClip = "Sword_and_Shield_Pack_sheath sword 1",
+                ComboHit1Clip = "Sword_and_Shield_Pack_sword and shield slash",
+                ComboHit2Clip = "Sword_and_Shield_Pack_sword and shield attack (2)",
+                ComboHit3Clip = "Sword_and_Shield_Pack_sword and shield slash (5)",
+                KickOrFinisherClip = "Sword_and_Shield_Pack_sword and shield kick",
+                DodgeClip = "Sword_and_Shield_Pack_sword and shield crouch block",
+                BlockIdleClip = "Sword_and_Shield_Pack_sword and shield block idle",
+                BlockReactClip = "Sword_and_Shield_Pack_sword and shield block (2)",
+                HitLeftClip = "Sword_and_Shield_Pack_sword and shield impact",
+                HitRightClip = "Sword_and_Shield_Pack_sword and shield impact (2)",
+                HitGutClip = "Sword_and_Shield_Pack_sword and shield impact (3)",
+                DeathClip = "Sword_and_Shield_Pack_sword and shield death",
+                VictoryClip = "ENDBATLEESPADAXIM"
+            };
+
+            // 3. Lâmina 1 Mão Ágil (Espada 1M, Rapieira, Espada-Lira, Excalibur Solar)
+            _presets[WeaponMotionStyle.OneHandBlade] = new WeaponMotionPreset
+            {
+                Style = WeaponMotionStyle.OneHandBlade,
+                DisplayName = "Lâmina Ágil 1 Mão",
+                RelaxedIdleClip = "parado",
+                CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle (4)",
+                WalkForwardClip = "ANDARDOHEROI1",
+                WalkBackClip = "Sword_and_Shield_Pack_sword and shield walk (2)",
+                WalkLeftClip = "Sword_and_Shield_Pack_sword and shield strafe",
+                WalkRightClip = "Sword_and_Shield_Pack_sword and shield strafe (2)",
+                RunForwardClip = "Running",
+                RunBackClip = "homem Running Backward",
+                RunLeftClip = "correndodelado",
+                RunRightClip = "Sword_and_Shield_Pack_sword and shield strafe (4)",
+                RunStopClip = "masculinocorreepara",
+                TurnLeftClip = "Sword_and_Shield_Pack_sword and shield turn",
+                TurnRightClip = "Sword_and_Shield_Pack_sword and shield turn (2)",
+                Turn180Clip = "Sword_and_Shield_Pack_sword and shield 180 turn",
+                JumpClip = "Sword_and_Shield_Pack_sword and shield jump",
+                RunningJumpClip = "Sword_and_Shield_Pack_sword and shield jump (2)",
+                CrouchIdleClip = "Sword_and_Shield_Pack_sword and shield crouch idle",
+                CrouchWalkClip = "Sword_and_Shield_Pack_sword and shield crouching",
+                CrouchBlockClip = "Sword_and_Shield_Pack_sword and shield crouch block (2)",
+                EquipClip = "Sword_and_Shield_Pack_sheath sword 2",
+                SheathClip = "Sword_and_Shield_Pack_sheath sword 1",
+                ComboHit1Clip = "Sword_and_Shield_Pack_sword and shield slash (2)",
+                ComboHit2Clip = "Sword_and_Shield_Pack_sword and shield slash (3)",
+                ComboHit3Clip = "ataquecriticalandaumacasapratras",
+                KickOrFinisherClip = "Sword_and_Shield_Pack_sword and shield slash (4)",
+                DodgeClip = "Capoeira_Pack_esquiva 1",
+                BlockIdleClip = "Sword_and_Shield_Pack_sword and shield block idle",
+                BlockReactClip = "Standing Block React Large",
+                HitLeftClip = "Sword_and_Shield_Pack_sword and shield impact",
+                HitRightClip = "Sword_and_Shield_Pack_sword and shield impact (2)",
+                HitGutClip = "Sword_and_Shield_Pack_sword and shield impact (3)",
+                DeathClip = "Sword_and_Shield_Pack_sword and shield death (2)",
+                VictoryClip = "ENDBATLEESPADAXIM"
+            };
+
+            // 4. Arma Pesada 2 Mãos (Espadão 2M, Foice Ampulheta/Abissal, Âncora, Desmontadora, Void Greatsword)
+            _presets[WeaponMotionStyle.TwoHandHeavy] = new WeaponMotionPreset
+            {
+                Style = WeaponMotionStyle.TwoHandHeavy,
+                DisplayName = "Arma Pesada 2 Mãos",
+                RelaxedIdleClip = "Pro_Melee_Axe_Pack_standing idle",
+                CombatIdleClip = "Pro_Melee_Axe_Pack_standing idle looking ver. 1",
+                WalkForwardClip = "Pro_Melee_Axe_Pack_standing walk forward",
+                WalkBackClip = "Pro_Melee_Axe_Pack_standing walk back",
+                WalkLeftClip = "Pro_Melee_Axe_Pack_standing walk left",
+                WalkRightClip = "Pro_Melee_Axe_Pack_standing walk right",
+                RunForwardClip = "Pro_Melee_Axe_Pack_standing run forward",
+                RunBackClip = "Pro_Melee_Axe_Pack_standing run back",
+                RunLeftClip = "correndodelado",
+                RunRightClip = "correndodelado",
+                RunStopClip = "masculinocorreepara",
+                TurnLeftClip = "Pro_Melee_Axe_Pack_standing turn left 90",
+                TurnRightClip = "Pro_Melee_Axe_Pack_standing turn right 90",
+                Turn180Clip = "Sword_and_Shield_Pack_sword and shield 180 turn",
+                JumpClip = "Pro_Melee_Axe_Pack_standing jump",
+                RunningJumpClip = "Pro_Melee_Axe_Pack_standing melee run jump attack",
+                CrouchIdleClip = "Pro_Melee_Axe_Pack_crouch idle",
+                CrouchWalkClip = "Sword_and_Shield_Pack_sword and shield crouching (3)",
+                CrouchBlockClip = "Pro_Melee_Axe_Pack_standing block idle",
+                EquipClip = "Pro_Melee_Axe_Pack_unarmed equip over shoulder",
+                SheathClip = "Pro_Melee_Axe_Pack_standing disarm over shoulder",
+                ComboHit1Clip = "Pro_Melee_Axe_Pack_standing melee attack horizontal",
+                ComboHit2Clip = "Pro_Melee_Axe_Pack_standing melee attack downward",
+                ComboHit3Clip = "Pro_Melee_Axe_Pack_standing melee combo attack ver. 3",
+                KickOrFinisherClip = "Pro_Melee_Axe_Pack_standing melee attack 360 high",
+                DodgeClip = "Pro_Melee_Axe_Pack_standing turn left 90",
+                BlockIdleClip = "Pro_Melee_Axe_Pack_standing block idle",
+                BlockReactClip = "Pro_Melee_Axe_Pack_standing block react large",
+                HitLeftClip = "Pro_Melee_Axe_Pack_standing react large from left",
+                HitRightClip = "Pro_Melee_Axe_Pack_standing react large from right",
+                HitGutClip = "Pro_Melee_Axe_Pack_standing react large gut",
+                DeathClip = "Dying",
+                VictoryClip = "Pro_Melee_Axe_Pack_standing taunt battlecry"
+            };
+
+            // 5. Rifle / Canhão / Arco Longo (Longbow Locomotion 8-Direções completo!)
+            _presets[WeaponMotionStyle.RangedRifleOrBow] = new WeaponMotionPreset
+            {
+                Style = WeaponMotionStyle.RangedRifleOrBow,
+                DisplayName = "Rifle & Atirador Longo Alcance",
+                RelaxedIdleClip = "IdleSOLDADOPARADO",
+                CombatIdleClip = "Longbow_Locomotion_Pack_standing idle 01",
+                WalkForwardClip = "Longbow_Locomotion_Pack_standing walk forward",
+                WalkBackClip = "Longbow_Locomotion_Pack_standing walk back",
+                WalkLeftClip = "Longbow_Locomotion_Pack_standing walk left",
+                WalkRightClip = "Longbow_Locomotion_Pack_standing walk right",
+                RunForwardClip = "Longbow_Locomotion_Pack_standing run forward",
+                RunBackClip = "Longbow_Locomotion_Pack_standing run back",
+                RunLeftClip = "Longbow_Locomotion_Pack_standing run left",
+                RunRightClip = "Longbow_Locomotion_Pack_standing run right",
+                RunStopClip = "Longbow_Locomotion_Pack_standing run forward stop",
+                TurnLeftClip = "Longbow_Locomotion_Pack_standing turn 90 left",
+                TurnRightClip = "Longbow_Locomotion_Pack_standing turn 90 right",
+                Turn180Clip = "Sword_and_Shield_Pack_sword and shield 180 turn",
+                JumpClip = "Pro_Melee_Axe_Pack_unarmed jump",
+                RunningJumpClip = "Pro_Melee_Axe_Pack_unarmed jump running",
+                CrouchIdleClip = "Pro_Melee_Axe_Pack_crouch idle",
+                CrouchWalkClip = "Longbow_Locomotion_Pack_standing walk forward",
+                CrouchBlockClip = "Pro_Melee_Axe_Pack_crouch to standing idle",
+                EquipClip = "Grab And Put Back Rifle",
+                SheathClip = "Grab And Put Back Rifle",
+                ComboHit1Clip = "Shooting Arrow",
+                ComboHit2Clip = "Grab And Put Back Rifle",
+                ComboHit3Clip = "ESQUIVA ESPECIAL - HABILIDADE UNICA DE ARQUEIRO QUE PRECISA SER APRENDIDA",
+                KickOrFinisherClip = "Pro_Melee_Axe_Pack_standing melee attack kick ver. 2",
+                DodgeClip = "ESQUIVA ESPECIAL - HABILIDADE UNICA DE ARQUEIRO QUE PRECISA SER APRENDIDA",
+                BlockIdleClip = "IdleSOLDADOPARADO",
+                BlockReactClip = "Reaction",
+                HitLeftClip = "Pro_Melee_Axe_Pack_standing react large from left",
+                HitRightClip = "Pro_Melee_Axe_Pack_standing react large from right",
+                HitGutClip = "recebendodano",
+                DeathClip = "Dying",
+                VictoryClip = "COMEMORACAO"
+            };
+
+            // 6. Leques Gêmeos / Meia-Lua Rúnica / Chicote Acrobático
+            _presets[WeaponMotionStyle.DualFansOrChakram] = new WeaponMotionPreset
+            {
+                Style = WeaponMotionStyle.DualFansOrChakram,
+                DisplayName = "Leques, Chakram & Chicote Acrobático",
+                RelaxedIdleClip = "Capoeira_Pack_ginga variation 3",
+                CombatIdleClip = "Capoeira_Pack_ginga variation 2",
+                WalkForwardClip = "Capoeira_Pack_ginga forward",
+                WalkBackClip = "Capoeira_Pack_ginga backward",
+                WalkLeftClip = "Capoeira_Pack_ginga sideways 1",
+                WalkRightClip = "Capoeira_Pack_ginga sideways 2",
+                RunForwardClip = "Running",
+                RunBackClip = "homem Running Backward",
+                RunLeftClip = "Capoeira_Pack_ginga sideways to au",
+                RunRightClip = "correndodelado",
+                RunStopClip = "masculinocorreepara",
+                TurnLeftClip = "Pro_Melee_Axe_Pack_unarmed turn left 90",
+                TurnRightClip = "Pro_Melee_Axe_Pack_unarmed turn right 90",
+                Turn180Clip = "Capoeira_Pack_troca 1",
+                JumpClip = "Capoeira_Pack_au",
+                RunningJumpClip = "Capoeira_Pack_macaco side",
+                CrouchIdleClip = "Capoeira_Pack_esquiva 3",
+                CrouchWalkClip = "Capoeira_Pack_ginga backward",
+                CrouchBlockClip = "Capoeira_Pack_esquiva 5",
+                EquipClip = "Pro_Melee_Axe_Pack_unarmed equip underarm",
+                SheathClip = "Pro_Melee_Axe_Pack_standing disarm underarm",
+                ComboHit1Clip = "Capoeira_Pack_meia lua de compasso",
+                ComboHit2Clip = "Capoeira_Pack_armada",
+                ComboHit3Clip = "Capoeira_Pack_chapa giratoria 2",
+                KickOrFinisherClip = "Capoeira_Pack_meia lua de compasso back",
+                DodgeClip = "Capoeira_Pack_armada to esquiva",
+                BlockIdleClip = "Capoeira_Pack_esquiva 2",
+                BlockReactClip = "Capoeira_Pack_esquiva 4",
+                HitLeftClip = "Pro_Melee_Axe_Pack_standing react large from left",
+                HitRightClip = "Pro_Melee_Axe_Pack_standing react large from right",
+                HitGutClip = "recebendodano",
+                DeathClip = "Dying",
+                VictoryClip = "Capoeira_Pack_capoeira (3)"
+            };
+
+            // 7. Cajado Arcano / Orbe Astrolábio / Grimório
+            _presets[WeaponMotionStyle.ArcaneStaffOrOrb] = new WeaponMotionPreset
+            {
+                Style = WeaponMotionStyle.ArcaneStaffOrOrb,
+                DisplayName = "Cajado Arcano & Orbe Cósmico",
+                RelaxedIdleClip = "parado",
+                CombatIdleClip = "IdleSOLDADOPARADO",
+                WalkForwardClip = "ANDARDOHEROI1",
+                WalkBackClip = "Pro_Melee_Axe_Pack_unarmed walk back",
+                WalkLeftClip = "Pro_Melee_Axe_Pack_standing walk left",
+                WalkRightClip = "Pro_Melee_Axe_Pack_standing walk right",
+                RunForwardClip = "Running",
+                RunBackClip = "homem Running Backward",
+                RunLeftClip = "correndodelado",
+                RunRightClip = "correndodelado",
+                RunStopClip = "masculinocorreepara",
+                TurnLeftClip = "Pro_Melee_Axe_Pack_unarmed turn left 90",
+                TurnRightClip = "Pro_Melee_Axe_Pack_unarmed turn right 90",
+                Turn180Clip = "Sword_and_Shield_Pack_sword and shield 180 turn",
+                JumpClip = "Pro_Melee_Axe_Pack_unarmed jump",
+                RunningJumpClip = "Pro_Melee_Axe_Pack_unarmed jump running",
+                CrouchIdleClip = "Pro_Melee_Axe_Pack_crouch idle",
+                CrouchWalkClip = "ANDARDOHEROI1",
+                CrouchBlockClip = "blessing",
+                EquipClip = "blessing",
+                SheathClip = "Sword_and_Shield_Pack_sheath sword 1",
+                ComboHit1Clip = "magic cast 1",
+                ComboHit2Clip = "MAGIADEDEBUFF",
+                ComboHit3Clip = "MAGONEGRO",
+                KickOrFinisherClip = "magiasummoner",
+                DodgeClip = "Capoeira_Pack_esquiva 2",
+                BlockIdleClip = "blessing",
+                BlockReactClip = "Reaction",
+                HitLeftClip = "Pro_Melee_Axe_Pack_standing react large from left",
+                HitRightClip = "Pro_Melee_Axe_Pack_standing react large from right",
+                HitGutClip = "recebendodano",
+                DeathClip = "Dying",
+                VictoryClip = "COMEMORACAO"
+            };
+
+            // 8. Tridente & Lança Orbital
+            _presets[WeaponMotionStyle.TridentOrPolearm] = new WeaponMotionPreset
+            {
+                Style = WeaponMotionStyle.TridentOrPolearm,
+                DisplayName = "Tridente & Lança Orbital",
+                RelaxedIdleClip = "Pro_Melee_Axe_Pack_standing idle looking ver. 2",
+                CombatIdleClip = "Pro_Melee_Axe_Pack_standing idle",
+                WalkForwardClip = "Pro_Melee_Axe_Pack_standing walk forward",
+                WalkBackClip = "Pro_Melee_Axe_Pack_standing walk back",
+                WalkLeftClip = "Pro_Melee_Axe_Pack_standing walk left",
+                WalkRightClip = "Pro_Melee_Axe_Pack_standing walk right",
+                RunForwardClip = "Pro_Melee_Axe_Pack_standing run forward",
+                RunBackClip = "Pro_Melee_Axe_Pack_standing run back",
+                RunLeftClip = "correndodelado",
+                RunRightClip = "correndodelado",
+                RunStopClip = "masculinocorreepara",
+                TurnLeftClip = "Pro_Melee_Axe_Pack_standing turn left 90",
+                TurnRightClip = "Pro_Melee_Axe_Pack_standing turn right 90",
+                Turn180Clip = "Sword_and_Shield_Pack_sword and shield 180 turn",
+                JumpClip = "Pro_Melee_Axe_Pack_standing jump",
+                RunningJumpClip = "Pro_Melee_Axe_Pack_standing melee run jump attack",
+                CrouchIdleClip = "Pro_Melee_Axe_Pack_crouch idle",
+                CrouchWalkClip = "Pro_Melee_Axe_Pack_standing walk forward",
+                CrouchBlockClip = "Pro_Melee_Axe_Pack_standing block idle",
+                EquipClip = "Pro_Melee_Axe_Pack_unarmed equip over shoulder",
+                SheathClip = "Pro_Melee_Axe_Pack_standing disarm over shoulder",
+                ComboHit1Clip = "Pro_Melee_Axe_Pack_standing melee attack backhand",
+                ComboHit2Clip = "Pro_Melee_Axe_Pack_standing melee attack 360 low",
+                ComboHit3Clip = "Pro_Melee_Axe_Pack_standing melee run jump attack",
+                KickOrFinisherClip = "Pro_Melee_Axe_Pack_standing melee attack 360 high",
+                DodgeClip = "Capoeira_Pack_troca 1",
+                BlockIdleClip = "Pro_Melee_Axe_Pack_standing block idle",
+                BlockReactClip = "Pro_Melee_Axe_Pack_standing block react large",
+                HitLeftClip = "Pro_Melee_Axe_Pack_standing react large from left",
+                HitRightClip = "Pro_Melee_Axe_Pack_standing react large from right",
+                HitGutClip = "Pro_Melee_Axe_Pack_standing react large gut",
+                DeathClip = "Dying",
+                VictoryClip = "Pro_Melee_Axe_Pack_standing taunt chest thump"
+            };
+        }
+    }
+}

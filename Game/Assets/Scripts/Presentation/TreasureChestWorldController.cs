@@ -1,0 +1,361 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Items;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Controlador 3D Plug & Play dos Baús do Tesouro no mapa:
+    /// - Baú Comum (fechadinho · 1x): `Resources/Models/Props/treasure_chest_anu.fbx`
+    /// - Super Baú do Tesouro (3x · drop 100% Chefe / 1% General): `Resources/Models/Props/super_treasure_chest_anu.fbx`
+    /// - Cada baú possui BoxCollider clicável + TreasureChestInteractable3D (balanço lateral + brilho + partículas)
+    ///   e dispara automaticamente a abertura da Tela de Loot do Baú no clímax do brilho!
+    /// </summary>
+    public sealed class TreasureChestWorldController : MonoBehaviour
+    {
+        public static readonly string[] CustomChestResourcePaths =
+        {
+            "Models/Props/treasure_chest_anu",
+            "Models/KharDun/treasure_chest_anu",
+            "Models/Stage01Props/treasure_chest_anu",
+            "Models/Chapter01/treasure_chest_anu"
+        };
+
+        public static readonly string[] SuperChestResourcePaths =
+        {
+            "Models/Props/super_treasure_chest_anu",
+            "Models/KharDun/super_treasure_chest_anu"
+        };
+
+        private Transform _root;
+        private string _activePlanetId = "";
+        private readonly Dictionary<string, GameObject> _chestObjects = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, TreasureChestInteractable3D> _interactables = new Dictionary<string, TreasureChestInteractable3D>(StringComparer.OrdinalIgnoreCase);
+
+        public void EnsureRoot(Transform parent)
+        {
+            if (_root == null)
+            {
+                var existing = parent != null ? parent.Find("TreasureChestsRoot") : null;
+                _root = existing != null ? existing : new GameObject("TreasureChestsRoot").transform;
+                if (parent != null && _root.parent != parent)
+                    _root.SetParent(parent, false);
+            }
+        }
+
+        public TreasureChestInteractable3D GetInteractable(string chestId)
+        {
+            if (string.IsNullOrWhiteSpace(chestId)) return null;
+            return _interactables.TryGetValue(chestId, out var it) ? it : null;
+        }
+
+        /// <summary>
+        /// Inicia a animação de balançar para os lados + explodir brilho no baú 3D indicado;
+        /// se o baú não existir em cena, invoca onClimax imediatamente como fallback seguro.
+        /// </summary>
+        public bool TryStartChestOpenAnimation(string chestId, Action onClimax)
+        {
+            if (_interactables.TryGetValue(chestId, out var interactable) && interactable != null)
+            {
+                return interactable.TriggerShakeAndGlowOpen(onClimax);
+            }
+            onClimax?.Invoke();
+            return true;
+        }
+
+        public void SyncWithSession(GameSession session, bool visible)
+        {
+            EnsureRoot(transform);
+            if (!visible || session == null)
+            {
+                if (_root != null) _root.gameObject.SetActive(false);
+                return;
+            }
+
+            _root.gameObject.SetActive(true);
+            string planetId = session.IsInChapter01KharDun
+                ? "planet_khardun"
+                : (session.ActivePlanet != null ? session.ActivePlanet.PlanetId : "planet_terra_verde");
+
+            if (!string.Equals(_activePlanetId, planetId, StringComparison.OrdinalIgnoreCase))
+            {
+                RebuildStaticChestsForPlanet(planetId);
+                _activePlanetId = planetId;
+            }
+
+            // 1) Atualiza estado Aberto / Fechado dos baús fixos do planeta
+            var staticChests = TreasureChestCatalog.GetChestsForPlanet(planetId);
+            for (int i = 0; i < staticChests.Count; i++)
+            {
+                var c = staticChests[i];
+                bool opened = session.TreasureChests != null && session.TreasureChests.IsOpened(c.ChestId);
+                if (_interactables.TryGetValue(c.ChestId, out var inter) && inter != null)
+                    inter.SetOpenedVisual(opened);
+            }
+
+            // 2) Sincroniza Super Baús dinâmicos dropados por Chefes (100%) e Generais (1%)!
+            var dynamicChests = session.TreasureChests != null
+                ? session.TreasureChests.GetPendingDynamicChestsForPlanet(planetId)
+                : null;
+
+            var activeDynamicIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (dynamicChests != null)
+            {
+                GameObject superPrefab = LoadSuperChestPrefab();
+                GameObject commonPrefab = LoadCustomChestPrefab();
+                for (int i = 0; i < dynamicChests.Count; i++)
+                {
+                    var node = dynamicChests[i];
+                    if (node == null || string.IsNullOrWhiteSpace(node.ChestId)) continue;
+                    activeDynamicIds.Add(node.ChestId);
+                    if (!_chestObjects.ContainsKey(node.ChestId))
+                    {
+                        SpawnChestInstance(node, node.Kind == TreasureChestKind.Super ? superPrefab : commonPrefab, i);
+                    }
+                }
+            }
+
+            // Remove baús dinâmicos já coletados (após terminarem a animação de abertura)
+            var toRemove = new List<string>();
+            foreach (var kv in _interactables)
+            {
+                var inter = kv.Value;
+                if (inter == null) { toRemove.Add(kv.Key); continue; }
+                bool isStatic = false;
+                for (int s = 0; s < staticChests.Count; s++)
+                {
+                    if (string.Equals(staticChests[s].ChestId, kv.Key, StringComparison.OrdinalIgnoreCase))
+                    {
+                        isStatic = true;
+                        break;
+                    }
+                }
+                if (!isStatic && !activeDynamicIds.Contains(kv.Key) && !inter.IsOpeningAnimationPlaying)
+                {
+                    toRemove.Add(kv.Key);
+                }
+            }
+            for (int i = 0; i < toRemove.Count; i++)
+            {
+                string id = toRemove[i];
+                if (_chestObjects.TryGetValue(id, out var go) && go != null)
+                {
+                    if (Application.isPlaying) Destroy(go);
+                    else DestroyImmediate(go);
+                }
+                _chestObjects.Remove(id);
+                _interactables.Remove(id);
+            }
+        }
+
+        private void RebuildStaticChestsForPlanet(string planetId)
+        {
+            foreach (var kv in _chestObjects)
+            {
+                if (kv.Value != null)
+                {
+                    if (Application.isPlaying) Destroy(kv.Value);
+                    else DestroyImmediate(kv.Value);
+                }
+            }
+            _chestObjects.Clear();
+            _interactables.Clear();
+
+            GameObject commonPrefab = LoadCustomChestPrefab();
+            GameObject superPrefab = LoadSuperChestPrefab();
+            var chests = TreasureChestCatalog.GetChestsForPlanet(planetId);
+
+            for (int i = 0; i < chests.Count; i++)
+            {
+                var node = chests[i];
+                var prefab = node.Kind == TreasureChestKind.Super ? superPrefab : commonPrefab;
+                SpawnChestInstance(node, prefab, i);
+            }
+        }
+
+        private void SpawnChestInstance(TreasureChestWorldNode node, GameObject prefab, int index)
+        {
+            bool isSuper = node.Kind == TreasureChestKind.Super;
+            var go = new GameObject(isSuper ? $"SuperTreasureChest_{node.ChestId}" : $"TreasureChest_{node.ChestId}");
+            go.transform.SetParent(_root, false);
+            go.transform.localPosition = new Vector3(node.WorldX, node.WorldY, node.WorldZ);
+            go.transform.localRotation = Quaternion.Euler(0f, (index * 55f) % 360f, 0f);
+
+            // Pivot filho exclusivo para o balanço lateral (esquerda ↔ direita) não interferir na posição base
+            var visualPivot = new GameObject("ChestVisualPivot").transform;
+            visualPivot.SetParent(go.transform, false);
+            visualPivot.localPosition = Vector3.zero;
+            visualPivot.localRotation = Quaternion.identity;
+
+            Transform proceduralLid = null;
+            if (prefab != null)
+            {
+                var inst = Instantiate(prefab, visualPivot);
+                inst.name = isSuper ? "SuperChestMesh" : "CommonChestMesh";
+                inst.transform.localPosition = Vector3.zero;
+                inst.transform.localRotation = Quaternion.identity;
+                inst.transform.localScale = Vector3.one * (isSuper ? 1.18f : 1.15f);
+                AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(
+                    inst,
+                    isSuper ? "super_treasure_chest_anu" : "treasure_chest_anu");
+            }
+            else
+            {
+                proceduralLid = BuildProceduralFallbackChest(visualPivot, isSuper);
+            }
+
+            // Collider clicável generoso para o jogador clicar com o mouse facilmente!
+            var col = go.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, isSuper ? 0.72f : 0.56f, 0f);
+            col.size = isSuper ? new Vector3(1.65f, 1.55f, 1.40f) : new Vector3(1.35f, 1.18f, 1.05f);
+
+            // Luz convidativa (dourado-ciano no Comum; brilho solar intenso no Super Baú!)
+            var lightGo = new GameObject("ChestGlowLight");
+            lightGo.transform.SetParent(go.transform, false);
+            lightGo.transform.localPosition = new Vector3(0f, isSuper ? 1.65f : 1.35f, 0f);
+            var light = lightGo.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = isSuper ? new Color(1.00f, 0.82f, 0.24f) : new Color(0.55f, 0.90f, 1.00f);
+            light.intensity = isSuper ? 5.6f : 3.2f;
+            light.range = isSuper ? 8.5f : 6.5f;
+
+            // Sistema de partículas de brilho no clímax do balanço
+            var ps = CreateChestGlowBurstParticles(go.transform, isSuper);
+
+            var interactable = go.AddComponent<TreasureChestInteractable3D>();
+            interactable.Configure(node.ChestId, node.Kind, node.DisplayName, visualPivot, proceduralLid, light, ps);
+
+            _chestObjects[node.ChestId] = go;
+            _interactables[node.ChestId] = interactable;
+        }
+
+        private static ParticleSystem CreateChestGlowBurstParticles(Transform parent, bool isSuper)
+        {
+            var psGo = new GameObject("ChestGlowBurstVFX");
+            psGo.transform.SetParent(parent, false);
+            psGo.transform.localPosition = new Vector3(0f, 0.75f, 0f);
+            var ps = psGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.duration = 0.85f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.95f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.8f, isSuper ? 4.8f : 3.2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, isSuper ? 0.24f : 0.16f);
+            main.startColor = isSuper
+                ? new ParticleSystem.MinMaxGradient(new Color(1.00f, 0.88f, 0.30f), new Color(0.42f, 0.94f, 1.00f))
+                : new ParticleSystem.MinMaxGradient(new Color(0.40f, 0.92f, 1.00f), new Color(1.00f, 0.86f, 0.42f));
+            main.gravityModifier = -0.35f;
+            main.maxParticles = isSuper ? 70 : 40;
+
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[]
+            {
+                new ParticleSystem.Burst(0.05f, isSuper ? (short)24 : (short)14),
+                new ParticleSystem.Burst(0.42f, isSuper ? (short)36 : (short)20)
+            });
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = isSuper ? 0.55f : 0.40f;
+
+            var renderer = psGo.GetComponent<ParticleSystemRenderer>();
+            if (renderer != null)
+            {
+                var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
+                if (shader != null)
+                {
+                    var mat = new Material(shader);
+                    mat.color = isSuper ? new Color(1.0f, 0.86f, 0.32f, 0.95f) : new Color(0.45f, 0.92f, 1.0f, 0.92f);
+                    renderer.sharedMaterial = mat;
+                }
+            }
+            return ps;
+        }
+
+        private static Transform BuildProceduralFallbackChest(Transform parent, bool isSuper)
+        {
+            var baseBox = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            baseBox.name = "ChestBase";
+            baseBox.transform.SetParent(parent, false);
+            baseBox.transform.localPosition = new Vector3(0f, 0.36f, 0f);
+            baseBox.transform.localScale = isSuper ? new Vector3(1.35f, 0.82f, 0.92f) : new Vector3(1.15f, 0.72f, 0.78f);
+            RemoveCollider(baseBox);
+            ApplyChestColor(baseBox,
+                isSuper ? new Color(0.88f, 0.90f, 0.94f) : new Color(0.14f, 0.16f, 0.24f),
+                isSuper ? new Color(0.28f, 0.22f, 0.05f) : new Color(0.05f, 0.08f, 0.14f));
+
+            var lidPivot = new GameObject("ChestLidPivot").transform;
+            lidPivot.SetParent(parent, false);
+            lidPivot.localPosition = new Vector3(0f, isSuper ? 0.77f : 0.72f, isSuper ? 0.46f : 0.39f);
+
+            var lidBox = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            lidBox.name = "ChestLid";
+            lidBox.transform.SetParent(lidPivot, false);
+            lidBox.transform.localPosition = new Vector3(0f, 0.15f, isSuper ? -0.46f : -0.39f);
+            lidBox.transform.localScale = isSuper ? new Vector3(1.40f, 0.34f, 0.96f) : new Vector3(1.20f, 0.30f, 0.82f);
+            RemoveCollider(lidBox);
+            ApplyChestColor(lidBox, new Color(0.95f, 0.76f, 0.24f), new Color(0.35f, 0.24f, 0.04f));
+
+            var lockGem = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            lockGem.name = "ChestLockGem";
+            lockGem.transform.SetParent(parent, false);
+            lockGem.transform.localPosition = new Vector3(0f, 0.62f, isSuper ? -0.48f : -0.41f);
+            lockGem.transform.localScale = new Vector3(0.24f, 0.26f, 0.08f);
+            RemoveCollider(lockGem);
+            Color gemCol = isSuper ? new Color(1.00f, 0.84f, 0.26f) : new Color(0.24f, 0.90f, 1.00f);
+            ApplyChestColor(lockGem, gemCol, gemCol * 1.6f);
+
+            return lidPivot;
+        }
+
+        public static GameObject LoadCustomChestPrefab()
+        {
+            for (int i = 0; i < CustomChestResourcePaths.Length; i++)
+            {
+                var prefab = Resources.Load<GameObject>(CustomChestResourcePaths[i]);
+                if (prefab != null) return prefab;
+            }
+            return null;
+        }
+
+        public static GameObject LoadSuperChestPrefab()
+        {
+            for (int i = 0; i < SuperChestResourcePaths.Length; i++)
+            {
+                var prefab = Resources.Load<GameObject>(SuperChestResourcePaths[i]);
+                if (prefab != null) return prefab;
+            }
+            return null;
+        }
+
+        private static void RemoveCollider(GameObject go)
+        {
+            var col = go.GetComponent<Collider>();
+            if (col == null) return;
+            if (Application.isPlaying) Destroy(col);
+            else DestroyImmediate(col);
+        }
+
+        private static void ApplyChestColor(GameObject go, Color baseCol, Color emissionCol)
+        {
+            var r = go.GetComponent<Renderer>();
+            if (r == null) return;
+            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var mat = new Material(shader);
+            mat.color = baseCol;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseCol);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.65f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.68f);
+            if (mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", emissionCol);
+            }
+            r.sharedMaterial = mat;
+        }
+    }
+}

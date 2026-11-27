@@ -380,10 +380,13 @@ namespace PlanetDiscover.Core.Combat
         public string EquippedLegShinKneeId;     // Perna / Caneleira / Joelho
         public string EquippedFeetId;            // Pés / Botas
         public string EquippedHeadpieceId;       // Adereço de Cabeça (ex: Cocar Cósmico)
-        public string EquippedNecklaceId;        // Colar
-        public string EquippedRingId;            // Anel
+        public string EquippedNecklaceId;        // Colar 1
+        public string EquippedRingId;            // Anel 1
+        public string EquippedRing2Id;           // Anel 2
+        public string EquippedGlovesId;          // Luvas / Manoplas
         public string EquippedHiddenWeaponId;    // Arma Oculta
         public string EquippedPetId;             // Pet Companheiro (1 por vez: status passivos + segue no mapa)
+        public List<EquippedGemSocketEntry> SocketedGems = new List<EquippedGemSocketEntry>(); // Gemas engastadas (0..5 por slot)
 
         public List<string> UnlockedSkillIds = new List<string>();
         public List<SkillRankEntry> SkillRanks = new List<SkillRankEntry>();
@@ -485,8 +488,23 @@ namespace PlanetDiscover.Core.Combat
             if (!string.IsNullOrEmpty(EquippedHeadpieceId)) yield return EquippedHeadpieceId;
             if (!string.IsNullOrEmpty(EquippedNecklaceId)) yield return EquippedNecklaceId;
             if (!string.IsNullOrEmpty(EquippedRingId)) yield return EquippedRingId;
+            if (!string.IsNullOrEmpty(EquippedRing2Id)) yield return EquippedRing2Id;
+            if (!string.IsNullOrEmpty(EquippedGlovesId)) yield return EquippedGlovesId;
             if (!string.IsNullOrEmpty(EquippedHiddenWeaponId)) yield return EquippedHiddenWeaponId;
             if (!string.IsNullOrEmpty(EquippedPetId)) yield return EquippedPetId;
+
+            if (SocketedGems != null)
+            {
+                for (int i = 0; i < SocketedGems.Count; i++)
+                {
+                    var gemEntry = SocketedGems[i];
+                    if (gemEntry == null || string.IsNullOrEmpty(gemEntry.GemItemId)) continue;
+                    if (!GemSocketManager.IsGem(gemEntry.GemItemId)) continue;
+                    int unlocked = GemSocketManager.GetUnlockedSlotCount(this, gemEntry.Slot);
+                    if (gemEntry.SocketIndex >= 0 && gemEntry.SocketIndex < unlocked)
+                        yield return gemEntry.GemItemId;
+                }
+            }
         }
 
         private int SumEquipAndFood(Func<ItemDefinition, int> eqSelector, Func<ActiveFoodBuff, int> foodSelector)
@@ -495,7 +513,12 @@ namespace PlanetDiscover.Core.Combat
             foreach (var id in EnumerateEquippedItemIds())
             {
                 var def = ItemCatalog.Get(id);
-                if (def != null) total += eqSelector(def);
+                if (def != null)
+                {
+                    int raw = eqSelector(def);
+                    // Exclusivo de Armas Únicas (Tier 6): status escalonam dinamicamente pelo nível atual do portador!
+                    total += UniqueWeaponScalingSystem.ScaleIntBonus(def, raw, Level);
+                }
             }
             if (ActiveFoodBuffs != null)
             {
@@ -511,7 +534,11 @@ namespace PlanetDiscover.Core.Combat
             foreach (var id in EnumerateEquippedItemIds())
             {
                 var def = ItemCatalog.Get(id);
-                if (def != null) total += eqSelector(def);
+                if (def != null)
+                {
+                    float raw = eqSelector(def);
+                    total += UniqueWeaponScalingSystem.ScaleFloatBonus(def, raw, Level);
+                }
             }
             if (ActiveFoodBuffs != null)
             {
@@ -615,6 +642,40 @@ namespace PlanetDiscover.Core.Combat
         public bool HasDebuffImmunity => ActivePotionBuffs != null && ActivePotionBuffs.Exists(p => p.GrantsDebuffImmunity && p.RemainingSeconds > 0f);
         public int EquippedWeaponBonusRange => ItemCatalog.Get(EquippedWeaponId)?.BonusRange ?? 0;
         public WeaponKind EquippedWeaponKind => ItemCatalog.Get(EquippedWeaponId)?.WeaponKind ?? WeaponKind.None;
+
+        /// <summary>
+        /// Soma do bônus percentual de Attack Speed (Anéis de Atributo T1..T6 e equipamentos).
+        /// </summary>
+        public float EquippedAttackSpeedBonusPercent => SumEquipAndFoodFloat(e => e.BonusAttackSpeedPercent, _ => 0f);
+
+        /// <summary>
+        /// Resistência total a Debuffs fornecida pelos Anéis de Proteção (T1..T6) e equipamentos.
+        /// </summary>
+        public float EquippedDebuffResistPercent => Math.Min(0.95f, SumEquipAndFoodFloat(e => e.BonusDebuffResistPercent, _ => 0f));
+
+        /// <summary>
+        /// Resistência elemental global fornecida pelos Anéis de Proteção (T1..T6) e equipamentos.
+        /// </summary>
+        public float EquippedAllElementalResistBonusPercent => Math.Min(0.85f, SumEquipAndFoodFloat(e => e.BonusElementalResistPercent, _ => 0f));
+
+        /// <summary>
+        /// Multiplicador de potência de habilidade fornecido pelo Colar de Habilidade equipado (T1 +8% .. T6 +70%).
+        /// </summary>
+        public float GetEquippedSkillPowerMultiplier(string skillId)
+        {
+            if (string.IsNullOrEmpty(skillId)) return 1.0f;
+            float bonus = 0f;
+            foreach (var id in EnumerateEquippedItemIds())
+            {
+                var def = ItemCatalog.Get(id);
+                if (def != null && !string.IsNullOrEmpty(def.BoostedSkillId)
+                    && string.Equals(def.BoostedSkillId, skillId, StringComparison.OrdinalIgnoreCase))
+                {
+                    bonus += def.BoostedSkillPowerBonusPercent;
+                }
+            }
+            return 1.0f + bonus;
+        }
 
         public bool HasStatus(StatusEffectType type)
         {
@@ -1279,8 +1340,110 @@ namespace PlanetDiscover.Core.Combat
                 PowerMultiplier = 1.90f,
                 InflictsStatus = StatusEffectType.Stun,
                 StatusDuration = 4f
+            },
+
+            // ==================== PROTAGONISTA: HERDEIRO DE ANU (8 HABILIDADES OFICIAIS · CD ESCALONADO) ====================
+            new SkillDefinition
+            {
+                Id = "anu_corte_soberano",
+                Name = "Corte Soberano",
+                Description = "Golpe básico da Esgrima Real de ANU (CD 0s). Gera bônus de TP e inicia combos.",
+                OwnerJob = JobType.Colonist,
+                JpCost = 0, MpCost = 0, RangeMin = 1, RangeMax = 2,
+                Element = ElementType.Physical, PowerMultiplier = 1.05f, CooldownSeconds = 0f
+            },
+            new SkillDefinition
+            {
+                Id = "anu_lamina_astral",
+                Name = "Lâmina do Destino",
+                Description = "Arco cortante ciano-dourado da Espada do Destino à média distância. (CD 5s)",
+                OwnerJob = JobType.Colonist,
+                JpCost = 0, MpCost = 8, RangeMin = 1, RangeMax = 4,
+                IsMagical = false, Element = ElementType.Cosmic, PowerMultiplier = 1.32f, CooldownSeconds = 5f
+            },
+            new SkillDefinition
+            {
+                Id = "anu_passo_dimensional",
+                Name = "Passo Dimensional",
+                Description = "Avanço relâmpago com o Anel Dimensional causando dano rápido + Haste. (CD 10s)",
+                OwnerJob = JobType.Colonist,
+                JpCost = 60, MpCost = 10, RangeMin = 1, RangeMax = 3,
+                Element = ElementType.Cosmic, PowerMultiplier = 1.28f,
+                InflictsStatus = StatusEffectType.Haste, StatusDuration = 6f, CooldownSeconds = 10f
+            },
+            new SkillDefinition
+            {
+                Id = "anu_terceiro_olho",
+                Name = "Despertar do 3º Olho",
+                Description = "Ativa visão cristalina de ANU: Campo Físico (Protect) e foco crítico elevado. (CD 16s)",
+                OwnerJob = JobType.Colonist,
+                JpCost = 90, MpCost = 12, RangeMin = 0, RangeMax = 1,
+                IsHeal = true, IsMagical = true, Element = ElementType.Light, PowerMultiplier = 0.75f,
+                InflictsStatus = StatusEffectType.Protect, StatusDuration = 12f, CooldownSeconds = 16f
+            },
+            new SkillDefinition
+            {
+                Id = "anu_quebra_casulo",
+                Name = "Quebra do Casulo",
+                Description = "Corte ascendente em cruz que empurra inimigos e aplica Slow. (CD 20s)",
+                OwnerJob = JobType.Colonist,
+                JpCost = 120, MpCost = 16, RangeMin = 1, RangeMax = 3, Shape = TargetShape.Cross, AoeRadius = 1,
+                Element = ElementType.Light, PowerMultiplier = 1.55f,
+                InflictsStatus = StatusEffectType.Slow, StatusDuration = 8f, CooldownSeconds = 20f
+            },
+            new SkillDefinition
+            {
+                Id = "anu_ressonancia_cristal",
+                Name = "Ressonância do Gene Divino",
+                Description = "Pulso curativo em cruz que restaura HP da equipe e aplica Regen. (CD 25s)",
+                OwnerJob = JobType.Colonist,
+                JpCost = 150, MpCost = 18, RangeMin = 0, RangeMax = 4, Shape = TargetShape.Cross, AoeRadius = 1,
+                IsHeal = true, IsMagical = true, Element = ElementType.Light, PowerMultiplier = 1.45f,
+                InflictsStatus = StatusEffectType.Regen, StatusDuration = 10f, CooldownSeconds = 25f
+            },
+            new SkillDefinition
+            {
+                Id = "anu_julgamento_anu",
+                Name = "Julgamento de ANU",
+                Description = "Weapon Skill assinatura: 3 cortes estelares velozes com Stun. (CD 40s)",
+                OwnerJob = JobType.Colonist,
+                JpCost = 200, MpCost = 26, RangeMin = 1, RangeMax = 3,
+                Element = ElementType.Cosmic, PowerMultiplier = 2.05f,
+                InflictsStatus = StatusEffectType.Stun, StatusDuration = 4f, CooldownSeconds = 40f
+            },
+            new SkillDefinition
+            {
+                Id = "anu_espiral_borboleta",
+                Name = "Espiral da Borboleta Cósmica",
+                Description = "Ultimate de ANU: asas prismáticas em diamante causando dano cósmico massivo + Haste. (CD 75s)",
+                OwnerJob = JobType.Colonist,
+                JpCost = 280, MpCost = 38, RangeMin = 1, RangeMax = 5, Shape = TargetShape.Diamond, AoeRadius = 2,
+                IsMagical = true, Element = ElementType.Cosmic, PowerMultiplier = 2.55f,
+                InflictsStatus = StatusEffectType.Haste, StatusDuration = 12f, CooldownSeconds = 75f
             }
         };
+
+        static JobCatalog()
+        {
+            // Regra universal: TODA habilidade ativa não-básica (heróis e monstros!) possui Cooldown escalonado pela força.
+            for (int i = 0; i < Skills.Count; i++)
+            {
+                var sk = Skills[i];
+                if (sk == null || sk.Kind != SkillKind.Active) continue;
+                if (ClassSkillBarAndCooldownSystem.IsBasicFreeSkill(sk.Id, -1, sk.MpCost))
+                {
+                    sk.CooldownSeconds = 0f;
+                    continue;
+                }
+                if (sk.CooldownSeconds <= 0.01f)
+                {
+                    bool isAoe = sk.Shape != TargetShape.Single || sk.AoeRadius > 0;
+                    int approxLv = sk.JpCost >= 220 ? 75 : (sk.JpCost >= 150 ? 45 : (sk.JpCost >= 100 ? 20 : (sk.MpCost >= 10 ? 8 : 2)));
+                    sk.CooldownSeconds = ClassSkillBarAndCooldownSystem.ComputeScaledCooldownSeconds(
+                        sk.Id, approxLv, sk.MpCost, sk.PowerMultiplier, isAoe);
+                }
+            }
+        }
 
         public static JobDefinition Get(JobType type) => Jobs[type];
         public static SkillDefinition GetSkill(string skillId) => Skills.Find(s => s.Id == skillId);
@@ -1300,7 +1463,12 @@ namespace PlanetDiscover.Core.Combat
 
         public static int XpForNextLevel(int currentLevel)
         {
-            return (int)Math.Round(100 * Math.Pow(currentLevel, 1.45));
+            // Curva oficial unificada Lv. 1 → 100 em 4 faixas de dificuldade justa:
+            // - Lv.1 -> Lv.2: 90 XP (1ª batalha com 3 inimigos Lv.1 = 96 XP -> sobe direto pro Lv.2!)
+            // - Lv.2 -> Lv.3: 310 XP (~3–4 batalhas)
+            // - Lv.3 -> Lv.4: 680 XP
+            // - Lv.1–15 (Fácil) → Lv.16–35 (Difícil) → Lv.36–75 (Bem Difícil) → Lv.76–100 (Extremamente Difícil, cap <= 45 lutas!)
+            return ProgressionBalanceCurve.XpRequiredForLevel(currentLevel);
         }
 
         public static int CalculateJobLevel(int totalJpEarned)
@@ -1372,7 +1540,7 @@ namespace PlanetDiscover.Core.Combat
             }
 
             int levelsGained = 0;
-            while (unit.Experience >= XpForNextLevel(unit.Level))
+            while (unit.Level < ProgressionBalanceCurve.MaxHeroLevel && unit.Experience >= XpForNextLevel(unit.Level))
             {
                 unit.Experience -= XpForNextLevel(unit.Level);
                 unit.Level++;
@@ -1576,13 +1744,25 @@ namespace PlanetDiscover.Core.Combat
             var list = new List<SkillDefinition>();
             if (unit == null) return list;
 
+            // 1. Prioriza EXCLUSIVAMENTE as skills desbloqueadas da classe ativa do personagem (sem misturar outras classes!)
+            var classSlots = ClassSkillBarAndCooldownSystem.ResolveSkillBarSlots(unit);
+            var addedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < classSlots.Count; i++)
+            {
+                var sl = classSlots[i];
+                if (sl == null || !sl.HasSkill || !sl.IsUnlocked) continue;
+                var sk = JobCatalog.GetSkill(sl.SkillId);
+                if (sk != null && sk.Kind == SkillKind.Active && addedIds.Add(sk.Id))
+                    list.Add(sk);
+            }
+
+            // 2. Fallback para skills desbloqueadas do ActiveJob/SecondaryJob (ex.: testes ou unidades sem ArcanaClassId)
             foreach (var sid in unit.UnlockedSkillIds)
             {
                 var sk = JobCatalog.GetSkill(sid);
-                if (sk == null || sk.Kind != SkillKind.Active) continue;
+                if (sk == null || sk.Kind != SkillKind.Active || !addedIds.Add(sk.Id)) continue;
                 bool isGradSpecial = unit.GraduatedSpecialSkillIds != null && unit.GraduatedSpecialSkillIds.Contains(sid);
                 if (!unit.IsPlayerTeam ||
-                    sk.Id == "skill_basic_strike" ||
                     sk.Id == "skill_revive_spark" ||
                     isGradSpecial ||
                     sk.OwnerJob == unit.ActiveJob ||

@@ -1,5 +1,6 @@
 using System;
 using System.Text;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Combat.FFXI;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -18,6 +19,11 @@ namespace PlanetDiscover.Presentation.UI
         private RealTimeTacticalCombatEngine _engine;
 
         private Label _targetInfoLabel;
+        private VisualElement _topBossFrame;
+        private VisualElement _topBossHpFill;
+        private VisualElement _topBossFlashOverlay;
+        private Label _topBossTitleLabel;
+        private int _lastBossHp = -1;
         private Label _mbCountdownLabel;
         private Label _partyTpLabel;
         private Label _admEnmityLabel;
@@ -25,6 +31,8 @@ namespace PlanetDiscover.Presentation.UI
         private Label _victorySummaryLabel;
         private VisualElement _victoryOverlay;
         private VisualElement _victoryPillarsContainer;
+        private Button _adminPanelDevBtn;
+        private Action _onVictoryContinueCallback;
 
         public void Initialize(UIThemeAndPanelManager uiManager, RealTimeTacticalCombatEngine engine)
         {
@@ -35,6 +43,20 @@ namespace PlanetDiscover.Presentation.UI
             BuildCombatHudPanel();
             BuildCombatAdminPanel();
             BuildVictoryRewardsPanel();
+
+            DevModeController.OnDevModeChanged -= HandleDevModeChanged;
+            DevModeController.OnDevModeChanged += HandleDevModeChanged;
+            DevModeController.ApplyDevVisibility(_adminPanelDevBtn);
+        }
+
+        private void OnDestroy()
+        {
+            DevModeController.OnDevModeChanged -= HandleDevModeChanged;
+        }
+
+        private void HandleDevModeChanged(bool _)
+        {
+            DevModeController.ApplyDevVisibility(_adminPanelDevBtn);
         }
 
         private void BuildCombatHudPanel()
@@ -43,12 +65,67 @@ namespace PlanetDiscover.Presentation.UI
             root.style.position = Position.Absolute;
             root.style.left = 0;
             root.style.right = 0;
-            root.style.bottom = 14;
+            root.style.top = 0;
+            root.style.bottom = 0;
+            root.style.justifyContent = Justify.SpaceBetween;
             root.style.alignItems = Align.Center;
+            root.pickingMode = PickingMode.Ignore;
+
+            // Barra de Vida do Monstro no TOPO com classes USS/CSS estilo Tailwind (.pd-boss-hit-shake / .pd-boss-hit-flash)
+            _topBossFrame = new VisualElement();
+            _topBossFrame.AddToClassList("pd-boss-target-frame");
+            _topBossFrame.style.width = 560;
+            _topBossFrame.style.marginTop = 10;
+            _topBossFrame.style.paddingLeft = 14;
+            _topBossFrame.style.paddingRight = 14;
+            _topBossFrame.style.paddingTop = 6;
+            _topBossFrame.style.paddingBottom = 8;
+            var headerBossTex = Resources.Load<Texture2D>("Textures/UI/hud_header/hud_boss_hp_frame");
+            if (headerBossTex != null) _topBossFrame.style.backgroundImage = new StyleBackground(headerBossTex);
+            else _ui.ApplyArtIfPresent(_topBossFrame, "hud_boss_hp_frame");
+
+            _topBossTitleLabel = new Label("Alvo: Aguardando inimigo...");
+            _topBossTitleLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _topBossTitleLabel.style.fontSize = 15;
+            _topBossTitleLabel.style.color = new Color(1.0f, 0.85f, 0.42f);
+            _topBossTitleLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _topBossTitleLabel.style.marginBottom = 4;
+            _topBossFrame.Add(_topBossTitleLabel);
+
+            var hpTrack = new VisualElement();
+            hpTrack.style.height = 16;
+            hpTrack.style.backgroundColor = new Color(0.10f, 0.03f, 0.04f, 0.94f);
+            hpTrack.style.borderTopLeftRadius = 3;
+            hpTrack.style.borderTopRightRadius = 3;
+            hpTrack.style.borderBottomLeftRadius = 3;
+            hpTrack.style.borderBottomRightRadius = 3;
+            hpTrack.style.overflow = Overflow.Hidden;
+            hpTrack.style.position = Position.Relative;
+
+            _topBossHpFill = new VisualElement();
+            _topBossHpFill.AddToClassList("pd-hp-bar-smooth");
+            _topBossHpFill.style.height = Length.Percent(100);
+            _topBossHpFill.style.width = Length.Percent(100);
+            _topBossHpFill.style.backgroundColor = new Color(0.84f, 0.16f, 0.20f, 1f);
+            hpTrack.Add(_topBossHpFill);
+
+            _topBossFlashOverlay = new VisualElement();
+            _topBossFlashOverlay.AddToClassList("pd-boss-hit-flash");
+            _topBossFlashOverlay.style.position = Position.Absolute;
+            _topBossFlashOverlay.style.left = 0;
+            _topBossFlashOverlay.style.right = 0;
+            _topBossFlashOverlay.style.top = 0;
+            _topBossFlashOverlay.style.bottom = 0;
+            _topBossFlashOverlay.style.opacity = 0;
+            hpTrack.Add(_topBossFlashOverlay);
+
+            _topBossFrame.Add(hpTrack);
+            root.Add(_topBossFrame);
 
             var bar = new VisualElement();
             bar.AddToClassList("pd-panel");
             bar.style.width = 1280;
+            bar.style.marginBottom = 14;
             bar.style.paddingTop = 12;
             bar.style.paddingBottom = 12;
             _ui.ApplyArtIfPresent(bar, "bg_combat_hud_bar");
@@ -74,24 +151,51 @@ namespace PlanetDiscover.Presentation.UI
             bar.Add(_partyTpLabel);
 
             var actions = new VisualElement();
+            actions.name = "ffxi_combat_actions_bar";
             actions.style.flexDirection = FlexDirection.Row;
+            actions.style.flexWrap = Wrap.Wrap;
+            actions.style.alignItems = Align.Center;
 
             AddActionBtn(actions, "ENGAGE", () =>
             {
                 var enemy = _engine?.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
                 if (enemy != null) _engine.Engage("hero", enemy.UnitId);
-            });
-            AddActionBtn(actions, "WS: SAVAGE BLADE (FRAG)", () =>
+            }, "action_engage");
+            AddActionBtn(actions, "SAVAGE BLADE", () =>
             {
                 var enemy = _engine?.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
                 if (enemy != null) _engine.ExecuteWeaponSkill("hero", enemy.UnitId, "ws_savage_blade");
-            });
-            AddActionBtn(actions, "WS: BLADE SHUN (FUSION)", () =>
+            }, "ws_savage_blade");
+            AddActionBtn(actions, "BLADE SHUN", () =>
             {
                 var enemy = _engine?.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
                 if (enemy != null) _engine.ExecuteWeaponSkill("hero", enemy.UnitId, "ws_blade_shun");
-            });
-            AddActionBtn(actions, "PAINEL ADM", () => _ui.ToggleExclusive(ExclusivePanelId.CombatAdmin));
+            }, "ws_blade_shun");
+            AddActionBtn(actions, "FOGO (MB)", () =>
+            {
+                var enemy = _engine?.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
+                if (enemy != null) _engine.CastElementalMagic("hero", enemy.UnitId, ElementType.Fire, 220, 24);
+            }, "arc_fire");
+            AddActionBtn(actions, "GELO (MB)", () =>
+            {
+                var enemy = _engine?.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
+                if (enemy != null) _engine.CastElementalMagic("hero", enemy.UnitId, ElementType.Ice, 220, 24);
+            }, "arc_bliz");
+            AddActionBtn(actions, "RAIO (MB)", () =>
+            {
+                var enemy = _engine?.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
+                if (enemy != null) _engine.CastElementalMagic("hero", enemy.UnitId, ElementType.Lightning, 220, 24);
+            }, "arc_thun");
+            AddActionBtn(actions, "UTSUSEMI", () =>
+            {
+                _engine?.CastUtsusemiShadows("hero", 4);
+            }, "action_utsusemi");
+            AddActionBtn(actions, "ROLLBACK", () =>
+            {
+                _engine?.CastQuantumRollback("hero", "hero", 45f);
+            }, "action_rollback");
+            _adminPanelDevBtn = AddActionBtn(actions, "[DEV] PAINEL ADM", () => _ui.ToggleExclusive(ExclusivePanelId.CombatAdmin), "action_admin_panel");
+            DevModeController.ApplyDevVisibility(_adminPanelDevBtn);
 
             bar.Add(actions);
             root.Add(bar);
@@ -186,7 +290,7 @@ namespace PlanetDiscover.Presentation.UI
             card.style.paddingRight = 22;
             _ui.ApplyArtIfPresent(card, "frame_panel_main");
 
-            // Brasão Superior da Borboleta de ANU
+            // Brasão Superior Orbital Cósmico de ANU
             var crestHeader = new VisualElement();
             crestHeader.style.height = 68;
             crestHeader.style.marginBottom = 6;
@@ -211,7 +315,13 @@ namespace PlanetDiscover.Presentation.UI
             _victorySummaryLabel.style.marginBottom = 10;
             card.Add(_victorySummaryLabel);
 
-            var okBtn = new Button(() => _victoryOverlay.style.display = DisplayStyle.None)
+            var okBtn = new Button(() =>
+            {
+                _victoryOverlay.style.display = DisplayStyle.None;
+                var cb = _onVictoryContinueCallback;
+                _onVictoryContinueCallback = null;
+                cb?.Invoke();
+            })
             {
                 text = "✦ COLETAR DESPOJOS & CONTINUAR JORNADA"
             };
@@ -223,9 +333,10 @@ namespace PlanetDiscover.Presentation.UI
             _victoryOverlay.style.display = DisplayStyle.None;
         }
 
-        public void ShowVictoryRewards(BattleEndRewards rewards)
+        public void ShowVictoryRewards(BattleEndRewards rewards, Action onContinue = null)
         {
             if (rewards == null || _victorySummaryLabel == null) return;
+            _onVictoryContinueCallback = onContinue;
 
             if (_victoryPillarsContainer != null)
             {
@@ -243,8 +354,8 @@ namespace PlanetDiscover.Presentation.UI
                 _victoryPillarsContainer.Add(BuildLootPillarRow(
                     "loot_slot_tier1_common",
                     "loot_screen_04_icon_sovereign_coins",
-                    "2º PILAR — MOEDAS SOBERANAS & RECURSOS DO SETOR",
-                    $"+{rewards.GoldEarned} Créditos de ANU   |   +{rewards.MetalsEarned} Metais   |   +{rewards.OrganicEarned} Biomassa   |   +{rewards.MineralsEarned} Minerais",
+                    "2º PILAR — SOBERANOS & RECURSOS DO SETOR",
+                    $"+{rewards.GoldEarned:N0} Soberanos   |   +{rewards.MetalsEarned} Metais   |   +{rewards.OrganicEarned} Biomassa   |   +{rewards.MineralsEarned} Minerais",
                     new Color(0.45f, 0.96f, 0.65f)));
 
                 // 3º Pilar: Loots de Batalha dos Cristais Coletados (Poções & Relíquias)
@@ -273,7 +384,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             var sb = new StringBuilder();
-            sb.Append($"Resumo: +{rewards.CrystalDustEarned} Pó de Cristal | +{rewards.GoldEarned}G | {rewards.CollectedLootItems.Count} Loots | {rewards.InheritedLegendaryWeapons.Count} Herança(s) Lendária(s).");
+            sb.Append($"Resumo: +{rewards.CrystalDustEarned} Pó de Cristal | +{rewards.GoldEarned:N0} Soberanos | {rewards.CollectedLootItems.Count} Loots | {rewards.InheritedLegendaryWeapons.Count} Herança(s) Lendária(s).");
             _victorySummaryLabel.text = sb.ToString();
             _victoryOverlay.style.display = DisplayStyle.Flex;
         }
@@ -330,10 +441,23 @@ namespace PlanetDiscover.Presentation.UI
             var enemy = _engine.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
             if (enemy != null && _targetInfoLabel != null)
             {
-                _targetInfoLabel.text = $"Alvo: {enemy.Name} · HP {enemy.CurrentHp}/{enemy.MaxHp} · Aggro: {enemy.Enmity.GetTopHateUnitId() ?? "—"}";
+                string aggroHolder = enemy.Enmity.GetTopHateUnitId() ?? "—";
+                _targetInfoLabel.text = $"Alvo: {enemy.Name} · HP {enemy.CurrentHp:N0}/{enemy.MaxHp:N0} · Aggro: {aggroHolder}";
                 _mbCountdownLabel.text = enemy.SkillchainState.IsMagicBurstOpen
                     ? $"MAGIC BURST [{enemy.SkillchainState.LastFormedSkillchain}] — {enemy.SkillchainState.MagicBurstWindowRemaining:0.0}s!"
                     : "Magic Burst: Inativo";
+
+                if (_topBossTitleLabel != null && _topBossHpFill != null)
+                {
+                    float pct = enemy.MaxHp > 0 ? Mathf.Clamp01((float)enemy.CurrentHp / enemy.MaxHp) * 100f : 0f;
+                    _topBossTitleLabel.text = $"Nv.{enemy.Level}  {enemy.Name}  ·  {enemy.CurrentHp:N0} / {enemy.MaxHp:N0} ({pct:0}%)  [Aggro: {aggroHolder}]";
+                    _topBossHpFill.style.width = Length.Percent(pct);
+
+                    // Efeito CSS/Tailwind USS: tremidinha + flash branco-dourado quando o monstro toma dano!
+                    if (_lastBossHp > enemy.CurrentHp && _lastBossHp > 0)
+                        TriggerUssBossHitShakeAndFlash();
+                    _lastBossHp = enemy.CurrentHp;
+                }
             }
 
             var sbTp = new StringBuilder("Grupo TP: ");
@@ -357,13 +481,81 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        private void AddActionBtn(VisualElement parent, string text, Action onClick)
+        private void TriggerUssBossHitShakeAndFlash()
         {
-            var btn = new Button(onClick) { text = text };
+            if (_topBossFrame == null) return;
+            _topBossFrame.RemoveFromClassList("pd-boss-hit-shake-right");
+            _topBossFrame.AddToClassList("pd-boss-hit-shake-left");
+            if (_topBossFlashOverlay != null) _topBossFlashOverlay.style.opacity = 0.90f;
+
+            _topBossFrame.schedule.Execute(() =>
+            {
+                _topBossFrame.RemoveFromClassList("pd-boss-hit-shake-left");
+                _topBossFrame.AddToClassList("pd-boss-hit-shake-right");
+                if (_topBossFlashOverlay != null) _topBossFlashOverlay.style.opacity = 0.40f;
+            }).StartingIn(65);
+
+            _topBossFrame.schedule.Execute(() =>
+            {
+                _topBossFrame.RemoveFromClassList("pd-boss-hit-shake-right");
+                if (_topBossFlashOverlay != null) _topBossFlashOverlay.style.opacity = 0f;
+            }).StartingIn(145);
+        }
+
+        private Button AddActionBtn(VisualElement parent, string text, Action onClick, string skillIconId = null)
+        {
+            var btn = new Button(onClick);
             btn.AddToClassList("pd-btn-primary");
-            btn.style.marginRight = 8;
+            btn.style.marginRight = 6;
+            btn.style.marginBottom = 4;
+            btn.style.flexDirection = FlexDirection.Row;
+            btn.style.alignItems = Align.Center;
+            btn.style.paddingLeft = 6;
+            btn.style.paddingRight = 10;
+            btn.style.paddingTop = 4;
+            btn.style.paddingBottom = 4;
             _ui.ApplyArtIfPresent(btn, "btn_primary_9slice");
+
+            if (!string.IsNullOrEmpty(skillIconId))
+            {
+                Texture2D iconTex = CombatSkillIconResolver.Resolve(skillIconId);
+                if (iconTex != null)
+                {
+                    var iconBox = new VisualElement();
+                    iconBox.name = "skill_icon_" + skillIconId;
+                    iconBox.style.width = 32;
+                    iconBox.style.height = 32;
+                    iconBox.style.marginRight = 7;
+                    iconBox.style.backgroundColor = new Color(0.05f, 0.08f, 0.14f, 0.90f);
+                    iconBox.style.borderTopWidth = 1;
+                    iconBox.style.borderBottomWidth = 1;
+                    iconBox.style.borderLeftWidth = 1;
+                    iconBox.style.borderRightWidth = 1;
+                    iconBox.style.borderTopColor = new Color(0.28f, 0.78f, 0.98f, 0.75f);
+                    iconBox.style.borderBottomColor = new Color(0.28f, 0.78f, 0.98f, 0.75f);
+                    iconBox.style.borderLeftColor = new Color(0.28f, 0.78f, 0.98f, 0.75f);
+                    iconBox.style.borderRightColor = new Color(0.28f, 0.78f, 0.98f, 0.75f);
+                    iconBox.style.borderTopLeftRadius = 4;
+                    iconBox.style.borderTopRightRadius = 4;
+                    iconBox.style.borderBottomLeftRadius = 4;
+                    iconBox.style.borderBottomRightRadius = 4;
+
+                    var img = new Image { image = iconTex, scaleMode = ScaleMode.ScaleToFit };
+                    img.style.width = Length.Percent(100);
+                    img.style.height = Length.Percent(100);
+                    iconBox.Add(img);
+                    btn.Add(iconBox);
+                }
+            }
+
+            var lbl = new Label(text);
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lbl.style.fontSize = 12;
+            lbl.style.color = new Color(0.96f, 0.98f, 1.0f);
+            btn.Add(lbl);
+
             parent.Add(btn);
+            return btn;
         }
     }
 }

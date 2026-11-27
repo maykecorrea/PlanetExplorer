@@ -119,7 +119,7 @@ namespace PlanetDiscover.Core.Story
                     new StoryChoiceOption
                     {
                         ChoiceId = "ch2_pact_trade",
-                        Label = "Firmar Tratado Comercial (+200G e +15 Rep)",
+                        Label = "Firmar Tratado Comercial (+200 Soberanos e +15 Rep)",
                         BonusGold = 200,
                         BonusReputation = 15,
                         ResultNarrative = "AquaGuild abriu rotas prioritárias para sua colônia!"
@@ -177,7 +177,7 @@ namespace PlanetDiscover.Core.Story
                     new StoryChoiceOption
                     {
                         ChoiceId = "ch4_sovereignty",
-                        Label = "Reivindicar Tesouro do Núcleo (+600G)",
+                        Label = "Reivindicar Tesouro do Núcleo (+600 Soberanos)",
                         BonusGold = 600,
                         ResultNarrative = "Você reivindicou os cofres vulcânicos para expandir seu império!"
                     }

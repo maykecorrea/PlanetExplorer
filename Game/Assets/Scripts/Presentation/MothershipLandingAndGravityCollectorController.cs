@@ -385,14 +385,13 @@ namespace PlanetDiscover.Presentation
 
             if (_landedHQInstance == null)
             {
-                var hqPrefab = Resources.Load<GameObject>("Models/Buildings/mothership_hq_landed")
-                            ?? Resources.Load<GameObject>("Models/Buildings/base_hub");
+                var hqPrefab = Resources.Load<GameObject>("Models/Stage01Props/base_sovereign_citadel");
                 if (hqPrefab != null)
                 {
                     _landedHQInstance = Instantiate(hqPrefab, TargetLandingWorldPos, Quaternion.identity, _controllerRoot);
                     _landedHQInstance.name = "Blender_MothershipLandedHQ";
-                    _landedHQInstance.transform.localScale = Vector3.one * 1.72f;
-                    AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(_landedHQInstance, "base_hub");
+                    _landedHQInstance.transform.localScale = Vector3.one * 1.08f;
+                    AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(_landedHQInstance, "base_sovereign_citadel");
                     _hqRenderers.Clear();
                     _hqRenderers.AddRange(_landedHQInstance.GetComponentsInChildren<Renderer>(true));
                     _landedHQInstance.SetActive(false);

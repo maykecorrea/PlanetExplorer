@@ -10,7 +10,12 @@ namespace PlanetDiscover.Presentation
         ErosionSlash = 0,
         EnergyFresnel = 1,
         GroundRuneDecal = 2,
-        ShockwaveRing = 3
+        ShockwaveRing = 3,
+        TacticalGroundField = 4,
+        RefractionOrb = 5,
+        FractalLightningArc = 6,
+        StatusOverheadSigil = 7,
+        RealityDistortionWave = 8
     }
 
     public enum VfxMeshKind
@@ -99,7 +104,12 @@ namespace PlanetDiscover.Presentation
             "VFX/Materials/Mat_VFX_ErosionSlash_Template",
             "VFX/Materials/Mat_VFX_EnergyFresnel_Template",
             "VFX/Materials/Mat_VFX_GroundRuneDecal_Template",
-            "VFX/Materials/Mat_VFX_ShockwaveRing_Template"
+            "VFX/Materials/Mat_VFX_ShockwaveRing_Template",
+            "VFX/Materials/Mat_VFX_TacticalGroundField_Template",
+            "VFX/Materials/Mat_VFX_RefractionOrb_Template",
+            "VFX/Materials/Mat_VFX_FractalLightningArc_Template",
+            "VFX/Materials/Mat_VFX_StatusOverheadSigil_Template",
+            "VFX/Materials/Mat_VFX_RealityDistortionWave_Template"
         };
 
         public static readonly string[] ShaderNames =
@@ -107,12 +117,17 @@ namespace PlanetDiscover.Presentation
             "PlanetDiscover/VFX/ErosionSlash",
             "PlanetDiscover/VFX/EnergyFresnel",
             "PlanetDiscover/VFX/GroundRuneDecal",
-            "PlanetDiscover/VFX/ShockwaveRing"
+            "PlanetDiscover/VFX/ShockwaveRing",
+            "PlanetDiscover/VFX/TacticalGroundField",
+            "PlanetDiscover/VFX/RefractionOrb",
+            "PlanetDiscover/VFX/FractalLightningArc",
+            "PlanetDiscover/VFX/StatusOverheadSigil",
+            "PlanetDiscover/VFX/RealityDistortionWave"
         };
 
         private static readonly Texture2D[] _textures = new Texture2D[14];
         private static readonly Mesh[] _meshes = new Mesh[10];
-        private static readonly Material[] _templates = new Material[4];
+        private static readonly Material[] _templates = new Material[9];
         private static readonly Stack<PooledVfxNode> _pool = new Stack<PooledVfxNode>(64);
         private static Transform _poolRoot;
 

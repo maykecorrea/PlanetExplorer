@@ -186,8 +186,10 @@ namespace PlanetDiscover.Core.Items
                 case EquipmentSlot.LegShinKnee: return "Armadura (Perna/Caneleira/Joelho)";
                 case EquipmentSlot.Feet: return "Armadura (Pés)";
                 case EquipmentSlot.Headpiece: return "Acessório (Cabeça)";
-                case EquipmentSlot.Necklace: return "Acessório (Colar)";
-                case EquipmentSlot.Ring: return "Acessório (Anel)";
+                case EquipmentSlot.Necklace: return "Acessório (Colar 1)";
+                case EquipmentSlot.Ring: return "Acessório (Anel 1)";
+                case EquipmentSlot.Ring2: return "Acessório (Anel 2)";
+                case EquipmentSlot.Gloves: return "Armadura (Luvas / Manoplas)";
                 case EquipmentSlot.HiddenWeapon: return "Acessório (Arma Oculta)";
                 case EquipmentSlot.Pet: return "Pet Companheiro";
                 case EquipmentSlot.Backpack: return "Mochila de Cura";
@@ -213,6 +215,8 @@ namespace PlanetDiscover.Core.Items
                 case EquipmentSlot.Ring:
                 case EquipmentSlot.Accessory:
                     return unit.EquippedRingId;
+                case EquipmentSlot.Ring2: return unit.EquippedRing2Id;
+                case EquipmentSlot.Gloves: return unit.EquippedGlovesId;
                 case EquipmentSlot.HiddenWeapon: return unit.EquippedHiddenWeaponId;
                 case EquipmentSlot.Pet: return unit.EquippedPetId;
                 default: return null;
@@ -238,6 +242,8 @@ namespace PlanetDiscover.Core.Items
                 case EquipmentSlot.Accessory:
                     unit.EquippedRingId = itemId;
                     break;
+                case EquipmentSlot.Ring2: unit.EquippedRing2Id = itemId; break;
+                case EquipmentSlot.Gloves: unit.EquippedGlovesId = itemId; break;
                 case EquipmentSlot.HiddenWeapon: unit.EquippedHiddenWeaponId = itemId; break;
                 case EquipmentSlot.Pet: unit.EquippedPetId = itemId; break;
             }
@@ -271,6 +277,11 @@ namespace PlanetDiscover.Core.Items
             }
 
             EquipmentSlot targetSlot = def.EquipSlot == EquipmentSlot.Accessory ? EquipmentSlot.Ring : def.EquipSlot;
+            // Se equipar um Anel e o Anel 1 já estiver ocupado (com Anel 2 vazio), preenche automaticamente o Anel 2!
+            if (targetSlot == EquipmentSlot.Ring && !string.IsNullOrEmpty(unit.EquippedRingId) && string.IsNullOrEmpty(unit.EquippedRing2Id))
+            {
+                targetSlot = EquipmentSlot.Ring2;
+            }
             string oldItemId = GetEquippedItemId(unit, targetSlot);
 
             if (!inv.RemoveItem(itemId, 1))
@@ -359,10 +370,12 @@ namespace PlanetDiscover.Core.Items
             }
 
             SetEquippedItemId(unit, slot, null);
+            int returnedGems = inv != null ? GemSocketManager.UnsocketAllFromSlot(unit, slot, inv) : 0;
             unit.CurrentHp = Math.Min(unit.CurrentHp, unit.MaxHp);
             unit.CurrentMp = Math.Min(unit.CurrentMp, unit.MaxMp);
             var def = ItemCatalog.Get(oldItemId);
-            reason = $"{unit.DisplayNameWithStars} desequipou {def?.Name ?? oldItemId}.";
+            string gemSuffix = returnedGems > 0 ? $" (+{returnedGems} gema(s) devolvida(s) à bolsa)" : "";
+            reason = $"{unit.DisplayNameWithStars} desequipou {def?.Name ?? oldItemId}{gemSuffix}.";
             return true;
         }
     }
@@ -422,6 +435,7 @@ namespace PlanetDiscover.Core.Items
             int hpBefore = target.CurrentHp;
             int mpBefore = target.CurrentMp;
 
+            var tieredHealSpec = CombatEarlyGameBalanceSystem.GetHealingPotionSpec(itemId);
             if (def.HealHp > 0)
             {
                 if (target.CanBeRevived)
@@ -429,6 +443,26 @@ namespace PlanetDiscover.Core.Items
                     target.IsDowned = false;
                     target.DownedRoundsRemaining = 0;
                     target.CurrentHp = Math.Min(target.MaxHp, Math.Max(def.HealHp, target.MaxHp / 3));
+                }
+                else if (tieredHealSpec != null)
+                {
+                    // Poção de Vida em % da Vida Máxima por segundo (T1=3.5%/s .. T6=14.5%/s) + 1º tick imediato!
+                    int firstTick = Math.Max(1, (int)Math.Round(target.MaxHp * tieredHealSpec.HealPercentPerSecond));
+                    target.CurrentHp = Math.Min(target.MaxHp, target.CurrentHp + firstTick);
+                    if (target.ActivePotionBuffs == null)
+                        target.ActivePotionBuffs = new List<ActivePotionBuff>();
+                    target.ActivePotionBuffs.RemoveAll(b => b.Category == PotionBuffCategory.VitalityRegen && b.Tier <= tieredHealSpec.Tier);
+                    target.ActivePotionBuffs.Add(new ActivePotionBuff
+                    {
+                        PotionId = tieredHealSpec.ItemId,
+                        Name = tieredHealSpec.DisplayName,
+                        Category = PotionBuffCategory.VitalityRegen,
+                        Tier = tieredHealSpec.Tier,
+                        RemainingSeconds = Math.Max(1f, tieredHealSpec.DurationSeconds - 1f),
+                        TotalSeconds = tieredHealSpec.DurationSeconds,
+                        RemainingCombats = 1,
+                        RegenHpPercentPerSecond = tieredHealSpec.HealPercentPerSecond
+                    });
                 }
                 else
                 {

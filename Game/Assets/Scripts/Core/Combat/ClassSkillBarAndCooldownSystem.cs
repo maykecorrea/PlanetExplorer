@@ -1,0 +1,476 @@
+using System;
+using System.Collections.Generic;
+
+namespace PlanetDiscover.Core.Combat
+{
+    /// <summary>
+    /// Dados resolvidos de um slot (0..7) da Barra de Habilidades da Classe Ativa no HUD.
+    /// Garante a regra absoluta: SOMENTE habilidades conectadas à classe do personagem aparecem na barra,
+    /// com Cooldown (CD) escalonado pela força (somente a habilidade básica tem CD = 0s).
+    /// </summary>
+    public sealed class ClassSkillBarSlotData
+    {
+        public int SlotIndex;
+        public bool HasSkill;
+        public string SkillId = "";
+        public string ShortLabel = "";
+        public string DisplayName = "";
+        public string Description = "";
+        public string OwnerClassId = "";
+        public string OwnerClassName = "";
+        public string IconKey = "";
+        public int RequiredLevel = 1;
+        public bool IsUnlocked;
+        public bool IsBasicFreeSkill;
+        public int MpCost;
+        public int TpCost;
+        public float CooldownTotalSeconds;
+        public float CooldownRemainingSeconds;
+        public float PowerMultiplier = 1.0f;
+        public int RangeMax = 1;
+        public bool IsHeal;
+        public bool IsSelfOrPartyBuff;
+        public bool IsAreaOfEffect;
+        public bool AppliesKnockback;
+        public ElementType Element = ElementType.Physical;
+        public StatusEffectType InflictsStatus = StatusEffectType.None;
+
+        public bool IsOnCooldown => CooldownRemainingSeconds > 0.05f;
+        public float CooldownFraction => (CooldownTotalSeconds > 0.01f && CooldownRemainingSeconds > 0f)
+            ? Math.Max(0f, Math.Min(1f, CooldownRemainingSeconds / CooldownTotalSeconds))
+            : 0f;
+    }
+
+    /// <summary>
+    /// Núcleo oficial da Classe Base do Protagonista (`herdeiro_anu` — Príncipe/Princesa de ANU),
+    /// da Política Global de Cooldown Escalonado por Força e do Resolvedor Estrito da Barra de 8 Skills.
+    /// </summary>
+    public static class ClassSkillBarAndCooldownSystem
+    {
+        public const string ProtagonistClassId = "herdeiro_anu";
+        public const string ProtagonistClassDisplayName = "Herdeiro de ANU";
+        public const int MaxBarSlots = 8;
+
+        private static readonly HashSet<string> BasicZeroCooldownIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "anu_corte_soberano",
+            "skill_basic_strike",
+            "suc_rush"
+        };
+
+        /// <summary>
+        /// Mapeamento garantido das 8 skills do Herdeiro de ANU para ícones 256×256 já existentes em Resources/Textures/UI/Skills/.
+        /// </summary>
+        public static readonly Dictionary<string, string> ProtagonistSkillIconAliases =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["anu_corte_soberano"]      = "skill_basic_strike",
+                ["anu_lamina_astral"]       = "leg_orl_solar_cleave",
+                ["anu_passo_dimensional"]   = "esp_shadow_step",
+                ["anu_terceiro_olho"]       = "lum_shell",
+                ["anu_quebra_casulo"]       = "van_titan_slam",
+                ["anu_ressonancia_cristal"] = "lum_restore",
+                ["anu_julgamento_anu"]      = "leg_orl_trinity_blade",
+                ["anu_espiral_borboleta"]   = "ora_temporal_collapse"
+            };
+
+        /// <summary>
+        /// Retorna true se a habilidade for o golpe básico livre (CD = 0s).
+        /// Regra do jogo: somente a habilidade básica pode ser usada livremente; todas as outras têm Cooldown!
+        /// </summary>
+        public static bool IsBasicFreeSkill(string skillId, int slotIndex = -1, int mpCost = 0)
+        {
+            if (!string.IsNullOrEmpty(skillId) && BasicZeroCooldownIds.Contains(skillId))
+                return true;
+            if (slotIndex == 0 && mpCost <= 0)
+                return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Calcula o Cooldown oficial (em segundos) escalonado pela força/nível/custo da habilidade.
+        /// Quanto mais forte a habilidade, maior o Cooldown:
+        /// - Básica: 0s
+        /// - Tier I (Lv.1-5 / leve): 5s - 8s
+        /// - Tier II (Lv.6-15 / tática): 10s - 16s
+        /// - Tier III (Lv.16-30 / forte/AoE/cura): 20s - 28s
+        /// - Tier IV (Lv.35-65 / assinatura/WS): 35s - 48s
+        /// - Tier V (Lv.70+ / Ultimate): 60s - 85s
+        /// </summary>
+        public static float ComputeScaledCooldownSeconds(
+            string skillId,
+            int requiredLevel,
+            int mpCost,
+            float powerMultiplier = 1.0f,
+            bool isUltimateOrAoe = false,
+            int slotIndex = -1)
+        {
+            if (IsBasicFreeSkill(skillId, slotIndex, mpCost))
+                return 0f;
+
+            // Cooldowns calibrados manualmente das 8 skills do Herdeiro de ANU
+            if (!string.IsNullOrEmpty(skillId))
+            {
+                switch (skillId.ToLowerInvariant())
+                {
+                    case "anu_corte_soberano":      return 0f;
+                    case "anu_lamina_astral":       return 5f;
+                    case "anu_passo_dimensional":   return 10f;
+                    case "anu_terceiro_olho":       return 16f;
+                    case "anu_quebra_casulo":       return 20f;
+                    case "anu_ressonancia_cristal": return 25f;
+                    case "anu_julgamento_anu":      return 40f;
+                    case "anu_espiral_borboleta":   return 75f;
+                    case "skill_first_aid":         return 8f;
+                    case "skill_revive_spark":      return 35f;
+                }
+            }
+
+            // Fórmula contínua escalonada por força (nível requerido + custo MP + multiplicador + AoE/Ultimate)
+            float cd = 5f;
+            if (requiredLevel >= 80 || mpCost >= 34 || powerMultiplier >= 2.15f)
+                cd = 70f + Math.Min(20f, Math.Max(0, mpCost - 32) * 2f);
+            else if (requiredLevel >= 45 || mpCost >= 24 || powerMultiplier >= 1.75f)
+                cd = 36f + Math.Min(16f, (requiredLevel - 30) * 0.45f);
+            else if (requiredLevel >= 20 || mpCost >= 16 || powerMultiplier >= 1.45f)
+                cd = 20f + Math.Min(10f, (mpCost - 12) * 0.9f);
+            else if (requiredLevel >= 5 || mpCost >= 10 || powerMultiplier >= 1.20f)
+                cd = 10f + Math.Min(8f, (mpCost - 6) * 0.85f);
+            else
+                cd = 5f + Math.Min(4f, mpCost * 0.45f);
+
+            if (isUltimateOrAoe && cd < 24f)
+                cd += 5f;
+
+            return (float)Math.Round(Math.Max(5f, Math.Min(90f, cd)));
+        }
+
+        /// <summary>
+        /// Cria a definição canônica da Classe Base Exclusiva do Protagonista (`herdeiro_anu` — Herdeiro de ANU)
+        /// com suas 8 habilidades conectadas à Espada do Destino, 3º Olho, Anel Dimensional e Borboleta Cósmica.
+        /// </summary>
+        public static ArcanaClassDefinition BuildProtagonistClassDefinition()
+        {
+            return new ArcanaClassDefinition
+            {
+                Id = ProtagonistClassId,
+                Name = ProtagonistClassDisplayName,
+                BaseJobName = "Anu Sovereign",
+                ArcanaNumber = -1,
+                ArcanaTitle = "Portador da Espada do Destino",
+                MappedCoreJob = JobType.Colonist,
+                CosmicOrigin = "Herdeiro(a) direto da linhagem real de ANU — empunha a Espada do Destino, o 3º Olho Cristalino e o Anel Dimensional.",
+                AllowedEquipment = new[] { "Espada do Destino", "Espada Energética", "Espada 2M", "Escudo Defletor", "Capuz", "Armadura", "Acessório" },
+                VisualStyle3D = "Esgrima real cósmica ciano-dourada com Dreads Zero-G e rastro prismático da Borboleta de ANU.",
+                CommandSetName = "Artes de ANU",
+                BaseMove = 5,
+                BaseJump = 2,
+                ReactionSkills = new[] { "Instinto do 3º Olho" },
+                SupportSkills = new[] { "Afinidade com a Espada do Destino", "Ressonância de Fragmentos" },
+                MovementSkills = new[] { "Passo Estelar" },
+                ActiveSkills = new List<ArcanaSkillEntry>
+                {
+                    new ArcanaSkillEntry
+                    {
+                        Id = "anu_corte_soberano", Name = "Corte Soberano",
+                        Mechanics = "Golpe básico da Esgrima Real de ANU (CD 0s). Gera bônus de TP e abre combos/Skillchains.",
+                        Vfx3D = "Arco cortante ciano-dourado limpo da Espada do Destino.",
+                        MpCost = 0, RangeMax = 2, Element = ElementType.Physical, InflictsStatus = StatusEffectType.None,
+                        RequiredLevel = 1, CooldownSeconds = 0f
+                    },
+                    new ArcanaSkillEntry
+                    {
+                        Id = "anu_lamina_astral", Name = "Lâmina do Destino",
+                        Mechanics = "Projeta uma onda cortante ciano-dourada da Espada do Destino até 4m de distância. (CD 5s)",
+                        Vfx3D = "Meia-lua luminosa de energia cósmica rasgando o ar até o alvo.",
+                        MpCost = 8, RangeMax = 4, Element = ElementType.Cosmic, InflictsStatus = StatusEffectType.None,
+                        RequiredLevel = 1, CooldownSeconds = 5f
+                    },
+                    new ArcanaSkillEntry
+                    {
+                        Id = "anu_passo_dimensional", Name = "Passo Dimensional",
+                        Mechanics = "Avanço relâmpago com o Anel Dimensional: ataca rápido e concede Aceleração (Haste). (CD 10s)",
+                        Vfx3D = "Fenda estelar breve com rastro prismático ao redor das botas.",
+                        MpCost = 10, RangeMax = 3, Element = ElementType.Cosmic, InflictsStatus = StatusEffectType.Haste,
+                        RequiredLevel = 3, CooldownSeconds = 10f
+                    },
+                    new ArcanaSkillEntry
+                    {
+                        Id = "anu_terceiro_olho", Name = "Despertar do 3º Olho",
+                        Mechanics = "Ativa a visão cristalina de ANU: aplica Campo Físico (Protect) e amplia precisão e crítico. (CD 16s)",
+                        Vfx3D = "O 3º Olho irradia anel ciano-dourado revelando pontos vitais.",
+                        MpCost = 12, RangeMax = 1, Element = ElementType.Light, InflictsStatus = StatusEffectType.Protect,
+                        RequiredLevel = 6, CooldownSeconds = 16f
+                    },
+                    new ArcanaSkillEntry
+                    {
+                        Id = "anu_quebra_casulo", Name = "Quebra do Casulo",
+                        Mechanics = "Corte ascendente explosivo em leque frontal causando dano alto, empurrão (Knockback) e Slow. (CD 20s)",
+                        Vfx3D = "Onda dourada quebrando em lascas de luz que arremessa inimigos.",
+                        MpCost = 16, RangeMax = 3, Element = ElementType.Light, InflictsStatus = StatusEffectType.Slow,
+                        RequiredLevel = 10, CooldownSeconds = 20f
+                    },
+                    new ArcanaSkillEntry
+                    {
+                        Id = "anu_ressonancia_cristal", Name = "Ressonância do Gene Divino",
+                        Mechanics = "Pulso curativo ciano-esmeralda que restaura HP do protagonista e aliados próximos, limpando debuff. (CD 25s)",
+                        Vfx3D = "Anel de pó estelar esmeralda-ciano envolvendo a equipe.",
+                        MpCost = 18, RangeMax = 4, Element = ElementType.Light, InflictsStatus = StatusEffectType.Regen,
+                        RequiredLevel = 16, CooldownSeconds = 25f
+                    },
+                    new ArcanaSkillEntry
+                    {
+                        Id = "anu_julgamento_anu", Name = "Julgamento de ANU",
+                        Mechanics = "Weapon Skill assinatura (1000 TP): 3 cortes estelares velozes amplificados pelos Fragmentos do Destino. (CD 40s)",
+                        Vfx3D = "Três arcos celestes cruzados culminando em explosão solar-ciano.",
+                        MpCost = 26, RangeMax = 3, Element = ElementType.Cosmic, InflictsStatus = StatusEffectType.Stun,
+                        RequiredLevel = 24, CooldownSeconds = 40f
+                    },
+                    new ArcanaSkillEntry
+                    {
+                        Id = "anu_espiral_borboleta", Name = "Espiral da Borboleta Cósmica",
+                        Mechanics = "Ultimate de ANU (2000 TP): abre asas prismáticas em área devastando inimigos e concedendo Haste + Regen à Party. (CD 75s)",
+                        Vfx3D = "Asas colossais de poeira estelar em espiral iluminando toda a arena.",
+                        MpCost = 38, RangeMax = 5, Element = ElementType.Cosmic, InflictsStatus = StatusEffectType.Haste,
+                        RequiredLevel = 35, CooldownSeconds = 75f
+                    }
+                }
+            };
+        }
+
+        /// <summary>
+        /// Resolve o ID da classe ativa de um herói (se for o protagonista sem classe Arcana escolhida, usa `herdeiro_anu`).
+        /// </summary>
+        public static string ResolveEffectiveClassId(CombatUnitState unit, string overrideArcanaClassId = null)
+        {
+            if (!string.IsNullOrWhiteSpace(overrideArcanaClassId))
+                return overrideArcanaClassId.Trim();
+
+            if (unit != null && !string.IsNullOrWhiteSpace(unit.ArcanaClassId))
+                return unit.ArcanaClassId.Trim();
+
+            if (unit != null && string.Equals(unit.UnitId, "hero_captain", StringComparison.OrdinalIgnoreCase))
+                return ProtagonistClassId;
+
+            if (unit != null)
+            {
+                switch (unit.ActiveJob)
+                {
+                    case JobType.Vanguard: return "vanguarda";
+                    case JobType.BioMage: return "bio_alquimista";
+                    case JobType.StarRanger: return "atirador_fotons";
+                    case JobType.Engineer: return "engenheiro_balistico";
+                    case JobType.StarPaladin: return "luminar";
+                    case JobType.VoidChronomancer: return "oraculo_quantico";
+                }
+            }
+
+            return ProtagonistClassId;
+        }
+
+        /// <summary>
+        /// Resolve os EXATOS 8 slots da barra de skills conectados EXCLUSIVAMENTE à classe ativa do personagem.
+        /// Nunca mistura skills de outras classes nem duplica golpe básico em slots vazios!
+        /// </summary>
+        public static List<ClassSkillBarSlotData> ResolveSkillBarSlots(
+            CombatUnitState unit,
+            string overrideClassId = null,
+            Func<string, float> cooldownRemainingProvider = null,
+            int? levelOverride = null)
+        {
+            AetherChroniclesCatalog.EnsureInitialized();
+
+            string classId = ResolveEffectiveClassId(unit, overrideClassId);
+            int unitLevel = Math.Max(1, levelOverride ?? (unit != null ? unit.Level : 1));
+            var slots = new List<ClassSkillBarSlotData>(MaxBarSlots);
+
+            // 1. Verifica se é um Arquétipo Lendário (para quando controlar um Herói Lendário)
+            var leg = AetherChroniclesCatalog.GetLegendary(classId);
+            if (leg != null && leg.UniqueSkills != null)
+            {
+                // Slot 0 sempre inclui golpe básico livre da classe/lendário se a 1ª skill tiver custo MP > 0
+                var entries = new List<ArcanaSkillEntry>();
+                if (leg.UniqueSkills.Count == 0 || leg.UniqueSkills[0].MpCost > 0)
+                {
+                    entries.Add(new ArcanaSkillEntry
+                    {
+                        Id = "skill_basic_strike",
+                        Name = "Golpe Tático",
+                        Mechanics = $"Ataque básico de {leg.Name} (CD 0s). Gera TP e mantém pressão constante.",
+                        MpCost = 0,
+                        RangeMax = 2,
+                        Element = ElementType.Physical,
+                        RequiredLevel = 1,
+                        CooldownSeconds = 0f
+                    });
+                }
+                entries.AddRange(leg.UniqueSkills);
+                FillSlotsFromEntries(slots, entries, leg.Id, leg.Name, unit, unitLevel, cooldownRemainingProvider);
+                return slots;
+            }
+
+            // 2. Classe do Protagonista (`herdeiro_anu`) ou uma das 22 Classes Arcanas
+            var arc = AetherChroniclesCatalog.GetClass(classId) ?? AetherChroniclesCatalog.ProtagonistClass;
+            if (arc != null && arc.ActiveSkills != null)
+            {
+                var entries = new List<ArcanaSkillEntry>();
+                // Se a 1ª habilidade da classe Arcana tiver MP > 0 (ex.: classes mágicas), coloca Golpe Básico Livre no Slot 1
+                // para que o jogador sempre tenha 1 habilidade básica sem CD (regra oficial) + todas as skills daquela classe!
+                if (!string.Equals(arc.Id, ProtagonistClassId, StringComparison.OrdinalIgnoreCase) &&
+                    (arc.ActiveSkills.Count == 0 || arc.ActiveSkills[0].MpCost > 0))
+                {
+                    entries.Add(new ArcanaSkillEntry
+                    {
+                        Id = "skill_basic_strike",
+                        Name = "Golpe Básico",
+                        Mechanics = $"Ataque básico de {arc.Name} (CD 0s). Gera TP sem tempo de recarga.",
+                        MpCost = 0,
+                        RangeMax = arc.MappedCoreJob == JobType.StarRanger || arc.MappedCoreJob == JobType.BioMage ? 5 : 2,
+                        Element = ElementType.Physical,
+                        RequiredLevel = 1,
+                        CooldownSeconds = 0f
+                    });
+                }
+                entries.AddRange(arc.ActiveSkills);
+                FillSlotsFromEntries(slots, entries, arc.Id, arc.Name, unit, unitLevel, cooldownRemainingProvider);
+                return slots;
+            }
+
+            // Fallback seguro (nunca deveria ocorrer)
+            for (int i = 0; i < MaxBarSlots; i++)
+                slots.Add(new ClassSkillBarSlotData { SlotIndex = i, HasSkill = false });
+            return slots;
+        }
+
+        private static void FillSlotsFromEntries(
+            List<ClassSkillBarSlotData> slots,
+            List<ArcanaSkillEntry> entries,
+            string classId,
+            string className,
+            CombatUnitState unit,
+            int unitLevel,
+            Func<string, float> cooldownRemainingProvider)
+        {
+            for (int i = 0; i < MaxBarSlots; i++)
+            {
+                if (i >= entries.Count || entries[i] == null)
+                {
+                    slots.Add(new ClassSkillBarSlotData
+                    {
+                        SlotIndex = i,
+                        HasSkill = false,
+                        OwnerClassId = classId,
+                        OwnerClassName = className
+                    });
+                    continue;
+                }
+
+                var sk = entries[i];
+                bool isBasic = IsBasicFreeSkill(sk.Id, i, sk.MpCost);
+                bool isAoeOrUlt = sk.RequiredLevel >= 45 || sk.MpCost >= 24 ||
+                    (sk.Mechanics != null && (sk.Mechanics.IndexOf("área", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                              sk.Mechanics.IndexOf("Ultimate", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                              sk.Mechanics.IndexOf("cruz", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                              sk.Mechanics.IndexOf("cone", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                              sk.Mechanics.IndexOf("leque", StringComparison.OrdinalIgnoreCase) >= 0));
+                float power = ComputeSkillPowerMultiplier(sk, isBasic);
+                float totalCd = isBasic
+                    ? 0f
+                    : (sk.CooldownSeconds > 0.01f
+                        ? sk.CooldownSeconds
+                        : ComputeScaledCooldownSeconds(sk.Id, sk.RequiredLevel, sk.MpCost, power, isAoeOrUlt, i));
+
+                int tpCost = ComputeTpCost(sk);
+                bool explicitlyUnlocked = unit != null && unit.UnlockedSkillIds != null && unit.UnlockedSkillIds.Contains(sk.Id);
+                bool unlocked = isBasic || unitLevel >= sk.RequiredLevel || explicitlyUnlocked;
+
+                float remCd = 0f;
+                if (cooldownRemainingProvider != null)
+                    remCd = Math.Max(0f, cooldownRemainingProvider(sk.Id));
+                else if (unit != null)
+                    remCd = Math.Max(0f, unit.GetSkillCooldown(sk.Id));
+
+                string descLower = (sk.Mechanics ?? "").ToLowerInvariant();
+                bool isHeal = descLower.Contains("restaura hp") || descLower.Contains("cura") || descLower.Contains("curativ") || descLower.Contains("revive");
+                bool isBuff = !isHeal && (descLower.Contains("concede") || descLower.Contains("ativa ") || descLower.Contains("eleva o poder") ||
+                                          descLower.Contains("foto temporal") || descLower.Contains("rollback") ||
+                                          (sk.Id.Equals("anu_terceiro_olho", StringComparison.OrdinalIgnoreCase)));
+                bool knockback = descLower.Contains("empurr") || descLower.Contains("knockback") || descLower.Contains("arremess");
+
+                slots.Add(new ClassSkillBarSlotData
+                {
+                    SlotIndex = i,
+                    HasSkill = true,
+                    SkillId = sk.Id,
+                    ShortLabel = MakeShortLabel(sk.Name),
+                    DisplayName = sk.Name,
+                    Description = sk.Mechanics ?? "",
+                    OwnerClassId = classId,
+                    OwnerClassName = className,
+                    IconKey = ResolveIconKey(sk.Id),
+                    RequiredLevel = Math.Max(1, sk.RequiredLevel),
+                    IsUnlocked = unlocked,
+                    IsBasicFreeSkill = isBasic,
+                    MpCost = Math.Max(0, sk.MpCost),
+                    TpCost = tpCost,
+                    CooldownTotalSeconds = totalCd,
+                    CooldownRemainingSeconds = remCd,
+                    PowerMultiplier = power,
+                    RangeMax = Math.Max(1, sk.RangeMax),
+                    IsHeal = isHeal,
+                    IsSelfOrPartyBuff = isBuff,
+                    IsAreaOfEffect = isAoeOrUlt,
+                    AppliesKnockback = knockback,
+                    Element = sk.Element,
+                    InflictsStatus = sk.InflictsStatus
+                });
+            }
+        }
+
+        public static string ResolveIconKey(string skillId)
+        {
+            if (string.IsNullOrEmpty(skillId)) return "skill_basic_strike";
+            if (ProtagonistSkillIconAliases.TryGetValue(skillId, out string alias))
+                return alias;
+            return skillId;
+        }
+
+        private static float ComputeSkillPowerMultiplier(ArcanaSkillEntry sk, bool isBasic)
+        {
+            if (isBasic) return 1.0f;
+            if (sk.RequiredLevel >= 70 || sk.MpCost >= 34) return 2.45f;
+            if (sk.RequiredLevel >= 35 || sk.MpCost >= 24) return 1.95f;
+            if (sk.RequiredLevel >= 16 || sk.MpCost >= 16) return 1.58f;
+            if (sk.RequiredLevel >= 5 || sk.MpCost >= 10) return 1.32f;
+            return 1.18f;
+        }
+
+        private static int ComputeTpCost(ArcanaSkillEntry sk)
+        {
+            if (sk == null || string.IsNullOrEmpty(sk.Id)) return 0;
+            if (sk.Id.Equals("anu_espiral_borboleta", StringComparison.OrdinalIgnoreCase)) return 2000;
+            if (sk.Id.Equals("anu_julgamento_anu", StringComparison.OrdinalIgnoreCase)) return 1000;
+            if (sk.RequiredLevel >= 80 && sk.MpCost >= 32) return 1500;
+            return 0;
+        }
+
+        private static string MakeShortLabel(string fullName)
+        {
+            if (string.IsNullOrWhiteSpace(fullName)) return "SKILL";
+            string cleaned = fullName
+                .Replace("Despertar do ", "")
+                .Replace("Ressonância do ", "")
+                .Replace("Espiral da ", "")
+                .Replace("Lâmina do ", "")
+                .Replace("Quebra do ", "")
+                .Replace("Julgamento de ", "Julg. ")
+                .Replace("Corte ", "")
+                .Replace("Passo ", "")
+                .Trim();
+            if (cleaned.Length <= 7) return cleaned.ToUpperInvariant();
+            int sp = cleaned.IndexOf(' ');
+            if (sp >= 3 && sp <= 7) return cleaned.Substring(0, sp).ToUpperInvariant();
+            return cleaned.Substring(0, 7).ToUpperInvariant();
+        }
+    }
+}

@@ -247,116 +247,26 @@ def make_pbr_material(name, albedo_file, normal_file=None, tint=(1, 1, 1, 1),
     return mat
 
 
-def make_blended_terrain_material(name):
+def make_unified_ground_material(name):
     """
-    Material PBR com Splat-Blending suave por Vertex Color (R=Rock, G=Sand, B=SovereignPlaza)
-    combinando as 4 novas texturas PBR de terreno do Grupo F sem emendas:
-      - Base: ground_pbr_02_bioluminescent_meadow.jpg (Musgo Esmeralda & Trevo Bioluminescente)
-      - G:    ground_pbr_04_quartz_singing_sand.jpg (Areia de Quartzo Cantante)
-      - B:    ground_pbr_01_sovereign_plaza.jpg (Pavimento Soberano da Cidadela de ANU)
-      - R:    ground_pbr_03_crystal_vein_bedrock.jpg (Rocha Basáltica com Veios de Cristal Ciano-Ouro)
+    Textura ÚNICA unificada em 100% do chão do Mapa Base (ZERO grama, ZERO remendos):
+    Basalto Tectônico Escuro com Veios de Cristal Ciano & Pó de Ouro Solar
+    (`ground_pbr_03_crystal_vein_bedrock.jpg` + `_normal.png`).
     """
-    if name in bpy.data.materials:
-        return bpy.data.materials[name]
-    mat = bpy.data.materials.new(name=name)
-    mat.use_nodes = True
-    nt = mat.node_tree
-    nodes = nt.nodes
-    links = nt.links
-    nodes.clear()
-
-    out = nodes.new("ShaderNodeOutputMaterial")
-    out.location = (1150, 0)
-    bsdf = nodes.new("ShaderNodeBsdfPrincipled")
-    bsdf.location = (840, 0)
-    bsdf.inputs["Metallic"].default_value = 0.08
-    bsdf.inputs["Roughness"].default_value = 0.68
-    links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
-
-    tc = nodes.new("ShaderNodeTexCoord")
-    tc.location = (-1150, 0)
-    mp = nodes.new("ShaderNodeMapping")
-    mp.location = (-940, 0)
-    mp.inputs["Scale"].default_value = (1.0, 1.0, 1.0)
-    links.new(tc.outputs["UV"], mp.inputs["Vector"])
-
-    vcol = nodes.new("ShaderNodeVertexColor")
-    vcol.layer_name = "SplatMask"
-    vcol.location = (-740, 460)
-    sep = nodes.new("ShaderNodeSeparateRGB")
-    sep.location = (-500, 460)
-    links.new(vcol.outputs["Color"], sep.inputs["Image"])
-
-    def load_tex(fname, loc, non_color=False):
-        n = nodes.new("ShaderNodeTexImage")
-        n.location = loc
-        p = os.path.join(PBR_DIR, fname)
-        if os.path.exists(p):
-            n.image = bpy.data.images.load(p, check_existing=True)
-            if non_color:
-                n.image.colorspace_settings.name = "Non-Color"
-        links.new(mp.outputs["Vector"], n.inputs["Vector"])
-        return n
-
-    tex_grass = load_tex("ground_pbr_02_bioluminescent_meadow.jpg", (-660, 240))
-    tex_sand = load_tex("ground_pbr_04_quartz_singing_sand.jpg", (-660, 0))
-    tex_plaza = load_tex("ground_pbr_01_sovereign_plaza.jpg", (-660, -240))
-    tex_rock = load_tex("ground_pbr_03_crystal_vein_bedrock.jpg", (-660, -480))
-
-    # Mistura suave de Albedo: Meadow -> Sand (G) -> Sovereign Plaza (B) -> Crystal Bedrock (R)
-    mix_gs = nodes.new("ShaderNodeMixRGB")
-    mix_gs.location = (-120, 180)
-    links.new(sep.outputs["G"], mix_gs.inputs["Fac"])
-    links.new(tex_grass.outputs["Color"], mix_gs.inputs["Color1"])
-    links.new(tex_sand.outputs["Color"], mix_gs.inputs["Color2"])
-
-    mix_gsp = nodes.new("ShaderNodeMixRGB")
-    mix_gsp.location = (160, 140)
-    links.new(sep.outputs["B"], mix_gsp.inputs["Fac"])
-    links.new(mix_gs.outputs["Color"], mix_gsp.inputs["Color1"])
-    links.new(tex_plaza.outputs["Color"], mix_gsp.inputs["Color2"])
-
-    mix_gspr = nodes.new("ShaderNodeMixRGB")
-    mix_gspr.location = (440, 120)
-    links.new(sep.outputs["R"], mix_gspr.inputs["Fac"])
-    links.new(mix_gsp.outputs["Color"], mix_gspr.inputs["Color1"])
-    links.new(tex_rock.outputs["Color"], mix_gspr.inputs["Color2"])
-    links.new(mix_gspr.outputs["Color"], bsdf.inputs["Base Color"])
-
-    # Normal Map Blend (Meadow -> Plaza (B) -> Bedrock (R))
-    n_grass = load_tex("ground_pbr_02_bioluminescent_meadow_normal.png", (-660, -740), True)
-    n_plaza = load_tex("ground_pbr_01_sovereign_plaza_normal.png", (-660, -980), True)
-    n_rock = load_tex("ground_pbr_03_crystal_vein_bedrock_normal.png", (-660, -1220), True)
-
-    mix_np = nodes.new("ShaderNodeMixRGB")
-    mix_np.location = (-80, -820)
-    links.new(sep.outputs["B"], mix_np.inputs["Fac"])
-    links.new(n_grass.outputs["Color"], mix_np.inputs["Color1"])
-    links.new(n_plaza.outputs["Color"], mix_np.inputs["Color2"])
-
-    mix_npr = nodes.new("ShaderNodeMixRGB")
-    mix_npr.location = (180, -820)
-    links.new(sep.outputs["R"], mix_npr.inputs["Fac"])
-    links.new(mix_np.outputs["Color"], mix_npr.inputs["Color1"])
-    links.new(n_rock.outputs["Color"], mix_npr.inputs["Color2"])
-
-    nmap = nodes.new("ShaderNodeNormalMap")
-    nmap.location = (460, -820)
-    nmap.inputs["Strength"].default_value = 0.90
-    links.new(mix_npr.outputs["Color"], nmap.inputs["Color"])
-    links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
-
-    return mat
+    return make_pbr_material(
+        name,
+        "ground_pbr_03_crystal_vein_bedrock.jpg",
+        "ground_pbr_03_crystal_vein_bedrock_normal.png",
+        tint=(0.94, 0.97, 1.00, 1.0),
+        metallic=0.14,
+        roughness=0.62,
+    )
 
 
 def create_all_materials():
     mats = {}
-    # Os 4 slots de bioma do terreno usam o shader Splat-Blend 4 camadas no Blender (0 costuras quadradas)
-    # e exportam slots nomeados distintos no FBX para o AAAVisualMaterialUpgrader da Unity!
-    mats["terrain_blend"] = make_blended_terrain_material("Stage01_Terrain_Grass")
-    mats["terrain_rock_slot"] = make_blended_terrain_material("Stage01_Terrain_RockBasalt")
-    mats["terrain_sand_slot"] = make_blended_terrain_material("Stage01_Terrain_QuartzSand")
-    mats["terrain_plaza_slot"] = make_blended_terrain_material("Stage01_Sovereign_Plaza")
+    # TEXTURA ÚNICA EM TODO O CHÃO DA BASE (sem grama!)
+    mats["terrain_unified"] = make_unified_ground_material("Stage01_Terrain_UnifiedGround")
 
     mats["farm_soil"] = make_pbr_material(
         "Stage01_Terrain_FarmSoil", "ground_irrigated.jpg", "ground_irrigated_normal.png",
@@ -364,7 +274,7 @@ def create_all_materials():
     )
     mats["rock"] = make_pbr_material(
         "Stage01_Rock_Bedrock", "ground_pbr_03_crystal_vein_bedrock.jpg", "ground_pbr_03_crystal_vein_bedrock_normal.png",
-        tint=(0.98, 0.99, 1.00, 1.0), metallic=0.16, roughness=0.64
+        tint=(0.94, 0.97, 1.00, 1.0), metallic=0.16, roughness=0.62
     )
     mats["crystal_vein"] = make_pbr_material(
         "Stage01_Crystal_Vein", "mat_crystal_energy.jpg", "mat_crystal_energy_normal.png",
@@ -416,7 +326,7 @@ def create_all_materials():
 
 
 # ==============================================================================
-# 1. MALHA PRINCIPAL DE TERRENO CONTÍNUO ESCULPIDO (144×144 quads, BLEND SUAVE)
+# 1. MALHA PRINCIPAL DE TERRENO CONTÍNUO ESCULPIDO (144×144 quads, TEXTURA ÚNICA)
 # ==============================================================================
 
 def build_terrain_mesh(col, mats):
@@ -426,61 +336,20 @@ def build_terrain_mesh(col, mats):
 
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
-    col_layer = bm.loops.layers.color.new("SplatMask")
 
     grid_verts = [[None] * (N + 1) for _ in range(N + 1)]
-    grid_heights = [[0.0] * (N + 1) for _ in range(N + 1)]
     for iz in range(N + 1):
         uz = -half_size + iz * step
         for ix in range(N + 1):
             ux = -half_size + ix * step
             uy = sample_stage01_height(ux, uz)
-            grid_heights[iz][ix] = uy
             grid_verts[iz][ix] = bm.verts.new(u2b(ux, uy, uz))
 
     bm.verts.ensure_lookup_table()
-    # 0 = Grass (Bioluminescent Meadow), 1 = FarmSoil, 2 = RockBasalt (Crystal Vein Bedrock),
-    # 3 = QuartzSand, 4 = Sovereign Plaza
-    mat_list = [
-        mats["terrain_blend"],
-        mats["farm_soil"],
-        mats["terrain_rock_slot"],
-        mats["terrain_sand_slot"],
-        mats["terrain_plaza_slot"],
-    ]
+    # 0 = Textura Única em todo o chão (Crystal Vein Bedrock), 1 = Terra arada da Fazenda Cósmica
+    mat_list = [mats["terrain_unified"], mats["farm_soil"]]
 
-    def vertex_splat(ix, iz):
-        ux = -half_size + ix * step
-        uz = -half_size + iz * step
-        uy = grid_heights[iz][ix]
-        # Gradiente suave de inclinação
-        ix0, ix1 = max(0, ix - 1), min(N, ix + 1)
-        iz0, iz1 = max(0, iz - 1), min(N, iz + 1)
-        gx = (grid_heights[iz][ix1] - grid_heights[iz][ix0]) / (step * max(1, ix1 - ix0))
-        gz = (grid_heights[iz1][ix] - grid_heights[iz0][ix]) / (step * max(1, iz1 - iz0))
-        slope = math.hypot(gx, gz)
-
-        rock_w = max(smoothstep(0.18, 0.45, slope), smoothstep(1.30, 3.2, uy))
-        rcx = river_center_x(uz)
-        rdist = abs(ux - rcx)
-        sand_w = (1.0 - smoothstep(3.4, 7.6, rdist)) * (1.0 - smoothstep(42.0, 56.0, abs(uz))) * (1.0 - smoothstep(0.32, 0.56, uy))
-
-        # Praça Soberana (canal B) ao redor dos sockets arquitetônicos da Cidadela e eixo imperial Leste
-        plaza_w = 0.0
-        for _, sx, sz, _, rx, rz, kind in BUILDING_SOCKETS:
-            if kind in ("farm", "pasture"):
-                continue
-            nd = math.hypot((ux - sx) / (rx + 2.8), (uz - sz) / (rz + 2.8))
-            plaza_w = max(plaza_w, (1.0 - smoothstep(0.82, 1.38, nd)) * 0.92)
-        # Pátio Imperial no entorno do Checkpoint, QG e Hangar
-        d_citadel_axis = max(abs(ux - 10.4) - 4.4, max(0.0, abs(uz - 1.0) - 20.5))
-        plaza_w = max(plaza_w, (1.0 - smoothstep(0.0, 2.8, max(0.0, d_citadel_axis))) * 0.78)
-        plaza_w *= (1.0 - min(1.0, rock_w * 1.5))
-
-        return (min(1.0, rock_w), min(1.0, sand_w), min(1.0, plaza_w), 1.0)
-
-    splat_cache = [[vertex_splat(ix, iz) for ix in range(N + 1)] for iz in range(N + 1)]
-
+    uv_scale = 1.0 / 6.0
     for iz in range(N):
         for ix in range(N):
             v00 = grid_verts[iz][ix]
@@ -492,32 +361,14 @@ def build_terrain_mesh(col, mats):
 
             cx = -half_size + (ix + 0.5) * step
             cz = -half_size + (iz + 0.5) * step
-            corner_splats = [
-                splat_cache[iz][ix],
-                splat_cache[iz + 1][ix],
-                splat_cache[iz + 1][ix + 1],
-                splat_cache[iz][ix + 1],
-            ]
-            avg_r = sum(c[0] for c in corner_splats) * 0.25
-            avg_g = sum(c[1] for c in corner_splats) * 0.25
-            avg_b = sum(c[2] for c in corner_splats) * 0.25
-
             if -9.6 <= cx <= 6.4 and -8.0 <= cz <= 8.0:
                 f.material_index = 1  # FarmSoil
-            elif avg_r >= 0.48:
-                f.material_index = 2  # RockBasalt (Crystal Vein Bedrock)
-            elif avg_g >= 0.42:
-                f.material_index = 3  # QuartzSand
-            elif avg_b >= 0.46:
-                f.material_index = 4  # Sovereign Plaza
             else:
-                f.material_index = 0  # Bioluminescent Meadow
+                f.material_index = 0  # Textura Única Unificada em 100% do Chão (ZERO grama!)
 
-            uv_scale = 1.0 / 5.2
-            for li, loop in enumerate(f.loops):
+            for loop in f.loops:
                 v = loop.vert.co
                 loop[uv_layer].uv = (v.x * uv_scale, v.y * uv_scale)
-                loop[col_layer] = corner_splats[li]
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     mesh = bpy.data.meshes.new("Terrain_Stage01_TerraNova_Mesh")

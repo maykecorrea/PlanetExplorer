@@ -1,0 +1,178 @@
+using System;
+using System.Collections.Generic;
+
+namespace PlanetDiscover.Core.Story
+{
+    /// <summary>
+    /// Estado unificado e serializável da Trilogia Completa da 1ª Fase (Khar-Dûn: Cenário A -> B -> C),
+    /// substituindo o antigo layout de apenas Socket_Battle1 / Socket_Battle2 (Seção 9):
+    /// - Cenário A: 7 encontros (C1, M1..M3, B1..B3), 3 mini-chefes (C, M, B), 2 baús (C, M), recrutamento de Valerius Korr.
+    /// - Cenário B: Placa dos Símbolos, 4 Pilares do Enigma (NE/SE/NW/SW), Ponte de Cristal, Cristal Flutuante, Portal Oculto.
+    /// - Cenário C: 5 encontros (E1..E5), 2 baús (Norte/Sul), Mini-Chefe Portão Oeste, BOSS Colosso Subterrâneo,
+    ///              Dilema 7s (Salvar Cidade do Koor com retorno pela entrada vs Ir Direto) e conclusão da Fase 1!
+    /// Persistido em todos os 4 slots independentes de Save via SaveRepository.
+    /// </summary>
+    [Serializable]
+    public sealed class Chapter01TrilogyProgressState
+    {
+        public Chapter01MapId ActiveMap = Chapter01MapId.Map1_KharDunSurface;
+        public bool ValeriusKorrRecruited;
+        public bool CenarioBCaveUnlocked;
+
+        // Cenário B — Enigma dos 4 Pilares, Ponte de Cristal e Portal Oculto
+        public bool CenarioBTabletRead;
+        public int[] CenarioBPillarFaces = { 2, 0, 3, 1 }; // Ordem correta: { 0, 1, 2, 3 } = ArcC, DiamondPrism, DestinyArrow, JaggedC
+        public bool CenarioBCrystalBridgeMaterialized;
+        public bool CenarioBFloatingCrystalCollected;
+        public bool CenarioBHiddenPortalActive;
+        public int CenarioBStoneAmbushCount;
+
+        // Encontros comuns derrotados, Mini-Chefes derrotados (NÃO renascem!) e Baús abertos (abrem 1×!)
+        public List<string> ClearedEncounterIds = new List<string>();
+        public List<string> DefeatedMiniBossIds = new List<string>();
+        public List<string> OpenedChestSocketIds = new List<string>();
+        public List<string> ActivatedCheckpointIds = new List<string>();
+
+        // Conclusão da 1ª Fase (Cenário C)
+        public bool Phase1Completed;
+        public string ActiveObjectiveText = "Explore a Cratera da Nave, fortaleça-se nos 3 caminhos (Lv. 1–3) e encontre Valerius Korr na Entrada da Caverna a Leste.";
+
+        public bool IsEncounterCleared(string encounterId) =>
+            !string.IsNullOrEmpty(encounterId) && ClearedEncounterIds.Contains(encounterId);
+
+        public bool IsMiniBossDefeated(string miniBossId) =>
+            !string.IsNullOrEmpty(miniBossId) && DefeatedMiniBossIds.Contains(miniBossId);
+
+        public bool IsChestOpened(string chestSocketId) =>
+            !string.IsNullOrEmpty(chestSocketId) && OpenedChestSocketIds.Contains(chestSocketId);
+
+        public bool MarkEncounterCleared(string encounterId)
+        {
+            if (string.IsNullOrEmpty(encounterId) || ClearedEncounterIds.Contains(encounterId)) return false;
+            ClearedEncounterIds.Add(encounterId);
+            return true;
+        }
+
+        public bool MarkMiniBossDefeated(string miniBossId)
+        {
+            if (string.IsNullOrEmpty(miniBossId) || DefeatedMiniBossIds.Contains(miniBossId)) return false;
+            DefeatedMiniBossIds.Add(miniBossId);
+            return true;
+        }
+
+        public bool TryOpenChestOnce(string chestSocketId)
+        {
+            if (string.IsNullOrEmpty(chestSocketId) || OpenedChestSocketIds.Contains(chestSocketId)) return false;
+            OpenedChestSocketIds.Add(chestSocketId);
+            return true;
+        }
+
+        public void MarkCheckpointActivated(string checkpointId)
+        {
+            if (!string.IsNullOrEmpty(checkpointId) && !ActivatedCheckpointIds.Contains(checkpointId))
+                ActivatedCheckpointIds.Add(checkpointId);
+        }
+
+        public void RecruitValeriusKorrAtEastGate()
+        {
+            ValeriusKorrRecruited = true;
+            CenarioBCaveUnlocked = true;
+            ActiveObjectiveText = "Valerius Korr entrou no grupo (1º Parceiro)! Atravesse a Entrada da Caverna para o Cenário B (Lv. 3–5).";
+        }
+
+        public bool EnterCenarioB()
+        {
+            if (!CenarioBCaveUnlocked) return false;
+            ActiveMap = Chapter01MapId.Map2_KharDunCavern;
+            ActiveObjectiveText = "Cenário B: Leia a Placa 'SÍMBOLOS DOS PILARES', alinhe os 4 Pilares do Enigma e atravesse a Ponte de Cristal.";
+            return true;
+        }
+
+        public void InspectCenarioBTablet()
+        {
+            CenarioBTabletRead = true;
+            ActiveObjectiveText = "Ordem dos 4 Pilares gravada no chão (NE → SE → NW → SW): [C] → [◇] → [↑] → [⟁].";
+        }
+
+        public int RotateCenarioBPillar(int pillarIndex0To3)
+        {
+            EnsurePillarArray();
+            if (pillarIndex0To3 < 0 || pillarIndex0To3 > 3) return 0;
+            CenarioBPillarFaces[pillarIndex0To3] = (CenarioBPillarFaces[pillarIndex0To3] + 1) % 4;
+            return CenarioBPillarFaces[pillarIndex0To3];
+        }
+
+        /// <summary>
+        /// Verifica se os 4 Pilares estão alinhados na sequência exata (0=C, 1=◇, 2=↑, 3=⟁).
+        /// Se sim, materializa a Ponte de Cristal; se errado, dispara emboscada de Monstros de Pedra do teto!
+        /// </summary>
+        public bool VerifyCenarioBPillars(out bool triggeredStoneAmbush)
+        {
+            EnsurePillarArray();
+            bool solved =
+                CenarioBPillarFaces[0] == (int)CavernPillarSymbol.ArcC &&
+                CenarioBPillarFaces[1] == (int)CavernPillarSymbol.DiamondPrism &&
+                CenarioBPillarFaces[2] == (int)CavernPillarSymbol.DestinyArrow &&
+                CenarioBPillarFaces[3] == (int)CavernPillarSymbol.JaggedC;
+
+            if (solved)
+            {
+                triggeredStoneAmbush = false;
+                CenarioBCrystalBridgeMaterialized = true;
+                ActiveObjectiveText = "Ponte de Cristal materializada sobre o Precipício! Atravesse até a Ilha Central e pegue o Cristal Flutuante.";
+                return true;
+            }
+
+            triggeredStoneAmbush = true;
+            CenarioBStoneAmbushCount++;
+            ActiveObjectiveText = "Sequência incorreta! Monstros de Pedra caíram do teto — derrote-os e ajuste os 4 Pilares (C, ◇, ↑, ⟁).";
+            return false;
+        }
+
+        public bool CollectCenarioBFloatingCrystal()
+        {
+            if (!CenarioBCrystalBridgeMaterialized) return false;
+            CenarioBFloatingCrystalCollected = true;
+            CenarioBHiddenPortalActive = true;
+            ActiveObjectiveText = "Cristal coletado! O Portal Oculto a Oeste abriu com luz intensa — atravesse para o Cenário C (Cidade do Koor)!";
+            return true;
+        }
+
+        public bool EnterCenarioC()
+        {
+            if (!CenarioBHiddenPortalActive) return false;
+            ActiveMap = Chapter01MapId.Map3_KharDunCenarioC;
+            ActiveObjectiveText = "Cenário C: Visite O Anão na Cidade do Koor, atravesse as cavernas (Lv. 4–5) e enfrente o Colosso Subterrâneo (BOSS Lv. 6) a Oeste!";
+            return true;
+        }
+
+        public void UpdateObjectiveAfterCenarioCDilemma(KharDunCenarioCBossDilemmaState dilemma)
+        {
+            if (dilemma == null) return;
+            if (dilemma.ChosenOption == CenarioCDilemmaChoice.SaveCidadeDoKoor && dilemma.MustBacktrackThroughEntry && !dilemma.BacktrackEscapeCompleted)
+            {
+                ActiveObjectiveText = "A SAÍDA DIRETA DESABOU! Ajude Korr a evacuar a Cidade do Koor e volte TODO o caminho até o Portal de Entrada a Leste!";
+            }
+            else if (dilemma.ChosenOption == CenarioCDilemmaChoice.AbandonCityGoDirect)
+            {
+                Phase1Completed = true;
+                ActiveObjectiveText = "FASE 1 CONCLUÍDA! Você escapou direto com o cristal (cicatriz permanente com Korr gravada no Save).";
+            }
+        }
+
+        public bool CompleteBacktrackAndFinishPhase1(KharDunCenarioCBossDilemmaState dilemma)
+        {
+            if (dilemma == null || !dilemma.MustBacktrackThroughEntry) return false;
+            dilemma.OnCompletedBacktrackToEntry();
+            Phase1Completed = true;
+            ActiveObjectiveText = "FASE 1 CONCLUÍDA! Cidade do Koor salva e retorno concluído — LEALDADE DE VALERIUS KORR CONQUISTADA!";
+            return true;
+        }
+
+        private void EnsurePillarArray()
+        {
+            if (CenarioBPillarFaces == null || CenarioBPillarFaces.Length != 4)
+                CenarioBPillarFaces = new[] { 2, 0, 3, 1 };
+        }
+    }
+}

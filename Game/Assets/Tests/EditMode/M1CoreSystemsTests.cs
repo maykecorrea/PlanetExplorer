@@ -283,8 +283,12 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotEmpty(nodes);
             foreach (var n in nodes)
             {
-                Assert.AreEqual(SkillTreeSystem.DefaultWhiteMockPath, SkillTreeSystem.ResolveThumbnailResourcePath(n.SkillId));
+                string resolvedPath = SkillTreeSystem.ResolveThumbnailResourcePath(n.SkillId);
+                Assert.IsFalse(string.IsNullOrEmpty(resolvedPath));
             }
+            // Fallback seguro para white mock quando o recurso não existe no predicado
+            Assert.AreEqual(SkillTreeSystem.DefaultWhiteMockPath,
+                SkillTreeSystem.ResolveThumbnailResourcePath("ora_chrono_dart", _ => false));
 
             // CanUnlockOrUpgrade e GetTooltipData são somente leitura e NÃO mutam unit.JobProgress
             var readOnlyUnit = new CombatUnitState
@@ -312,12 +316,12 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(1, SkillTreeSystem.GetRank(unit, "ora_chrono_dart"));
             Assert.IsTrue(unit.UnlockedSkillIds.Contains("ora_chrono_dart"));
 
-            // Ainda bloqueado por RequiredLevel = 2
+            // Ainda bloqueado por RequiredLevel = 15 (curva progressiva Lv. 1 -> 5 -> 15 -> 25 -> 45 -> 68 -> 90)
             Assert.IsFalse(SkillTreeSystem.TryUnlockOrUpgrade(unit, "ora_time_dilation", GameLanguage.EN, out string lvReason));
-            Assert.IsTrue(lvReason.Contains("2"));
+            Assert.IsTrue(lvReason.Contains("15"));
 
-            // Sobe para Level 2 e desbloqueia ora_time_dilation
-            unit.Level = 2;
+            // Sobe para Level 15 e desbloqueia ora_time_dilation
+            unit.Level = 15;
             Assert.IsTrue(SkillTreeSystem.TryUnlockOrUpgrade(unit, "ora_time_dilation", GameLanguage.EN, out _));
             Assert.AreEqual(1, SkillTreeSystem.GetRank(unit, "ora_time_dilation"));
 
@@ -330,11 +334,12 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(SkillTreeSystem.TryUnlockOrUpgrade(unit, "ora_chrono_dart", GameLanguage.BR, out _));
             Assert.Greater(SkillTreeSystem.GetRankPowerMultiplier(5), SkillTreeSystem.GetRankPowerMultiplier(1));
 
-            // Tooltip bilíngue e white mock
+            // Tooltip bilíngue e fallback para white mock quando o predicado retornar false
             var tipPt = SkillTreeSystem.GetTooltipData(unit, "ora_chrono_dart", GameLanguage.BR);
             var tipEn = SkillTreeSystem.GetTooltipData(unit, "ora_chrono_dart", GameLanguage.EN);
-            Assert.IsTrue(tipPt.IsUsingWhiteMock);
-            Assert.AreEqual(SkillTreeSystem.DefaultWhiteMockPath, tipPt.ThumbnailResourcePath);
+            var tipMock = SkillTreeSystem.GetTooltipData(unit, "ora_chrono_dart", GameLanguage.BR, _ => false);
+            Assert.IsTrue(tipMock.IsUsingWhiteMock);
+            Assert.AreEqual(SkillTreeSystem.DefaultWhiteMockPath, tipMock.ThumbnailResourcePath);
             Assert.AreNotEqual(tipPt.Title, tipEn.Title);
 
             // Rank scaling real em exploração (CastExplorationHealSkill)

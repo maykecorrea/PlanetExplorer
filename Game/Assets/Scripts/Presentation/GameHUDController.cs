@@ -10,6 +10,7 @@ using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.PvP;
 using PlanetDiscover.Core.Quests;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -45,6 +46,7 @@ namespace PlanetDiscover.Presentation
         private Text _logText;
         private Text _tileInspectText;
 
+        private GameObject _hudCanvasObj;
         private GameObject _combatBar;
         private GameObject _starMapPanel;
         private GameObject _orbitalPanel;
@@ -56,12 +58,20 @@ namespace PlanetDiscover.Presentation
         private Text _orbitalDetailText;
         private Text _pauseBtnText;
         private Text _sigSkillBtnText;
+        private RawImage _sigSkillBtnIcon;
+        private Transform _combatSkillSlotsRow;
+        private string _lastSkillSlotsSignature;
+        private RawImage _arenaWsBtnIcon;
         private GameObject _forfeitPvpBtn;
         private GameObject _interactPromptPanel;
         private Text _interactPromptText;
         private GameObject _freeRoamArenaPanel;
+        private GameObject _arenaRow3SandboxDev;
+        private GameObject _orbitalSkipDevBtn;
         private Text _freeRoamArenaStatusText;
         private Text _freeRoamPauseText;
+        private Text _stormArcBtnText;
+        private Text _stormJudgmentBtnText;
 
         private HudTab _openTab = HudTab.None;
         private int _missionSubTab; // 0 = História Principal, 1 = Secundárias & Classes, 2 = Diárias, 3 = Conversas da Tripulação
@@ -69,6 +79,8 @@ namespace PlanetDiscover.Presentation
         public CharacterSheetModal CharacterModal { get; private set; }
         public HudHeaderBar HeaderBar { get; private set; }
         public HudMinimapController Minimap { get; private set; }
+        public CombatTargetHeaderHud TargetHeaderHud { get; private set; }
+        public AionStyleGameHudOverlay AionHud { get; private set; }
 
         public void Initialize(GameBootstrapController controller)
         {
@@ -95,9 +107,18 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        public void SetGameplayHudVisible(bool visible)
+        {
+            if (_hudCanvasObj != null && _hudCanvasObj.activeSelf != visible)
+                _hudCanvasObj.SetActive(visible);
+        }
+
+        public bool IsGameplayHudVisible => _hudCanvasObj != null && _hudCanvasObj.activeSelf;
+
         private void BuildCanvasHierarchy()
         {
             var canvasGo = new GameObject("HD2D_HUD_Canvas");
+            _hudCanvasObj = canvasGo;
             canvasGo.transform.SetParent(transform, false);
             var canvas = canvasGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -124,6 +145,12 @@ namespace PlanetDiscover.Presentation
 
             BuildTopBar(canvasGo.transform);
 
+            TargetHeaderHud = gameObject.AddComponent<CombatTargetHeaderHud>();
+            TargetHeaderHud.Initialize(canvasGo.transform, _font);
+
+            AionHud = gameObject.AddComponent<AionStyleGameHudOverlay>();
+            AionHud.Initialize(_ctrl, this, canvasGo.transform, _font);
+
             CharacterModal = gameObject.AddComponent<CharacterSheetModal>();
             CharacterModal.Initialize(_ctrl, canvasGo.transform, _font);
         }
@@ -137,7 +164,7 @@ namespace PlanetDiscover.Presentation
         private void BuildEventBanner(Transform root)
         {
             var banner = CreatePanel(root, "EventBanner", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0.5f, 1f), new Vector2(0f, -82f), new Vector2(760f, 36f), new Color(0.18f, 0.12f, 0.32f, 0.9f));
+                new Vector2(0.5f, 1f), new Vector2(0f, -82f), new Vector2(760f, 36f), new Color(0.035f, 0.055f, 0.110f, 0.92f));
             _eventBannerText = CreateText(banner.transform, "BannerTxt", "", 17, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         }
@@ -145,32 +172,46 @@ namespace PlanetDiscover.Presentation
         private void BuildBottomCombatBar(Transform root)
         {
             _combatBar = CreatePanel(root, "CombatBar", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(1140f, 112f), new Color(0.10f, 0.06f, 0.12f, 0.94f));
+                new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(1240f, 162f), new Color(0.032f, 0.050f, 0.102f, 0.95f));
 
-            _combatOrderText = CreateText(_combatBar.transform, "CTOrder", "Barra CT...", 17, TextAnchor.MiddleLeft,
-                new Vector2(0f, 0.55f), new Vector2(1f, 1f), new Vector2(14f, 0f), new Vector2(-14f, -4f));
+            _combatOrderText = CreateText(_combatBar.transform, "CTOrder", "Barra CT...", 16, TextAnchor.MiddleLeft,
+                new Vector2(0f, 0.76f), new Vector2(1f, 1f), new Vector2(14f, 0f), new Vector2(-14f, -4f));
+
+            // Linha Dinâmica de Skills da Unidade Ativa (Ícones 256×256 únicos clicáveis diretamente na barra de combate!)
+            var skillRow = new GameObject("CombatSkillSlotsRow", typeof(RectTransform), typeof(HorizontalLayoutGroup));
+            skillRow.transform.SetParent(_combatBar.transform, false);
+            var srt = (RectTransform)skillRow.transform;
+            srt.anchorMin = new Vector2(0f, 0.36f);
+            srt.anchorMax = new Vector2(1f, 0.76f);
+            srt.offsetMin = new Vector2(12f, 3f);
+            srt.offsetMax = new Vector2(-12f, -3f);
+            var shl = skillRow.GetComponent<HorizontalLayoutGroup>();
+            shl.spacing = 6f;
+            shl.childForceExpandWidth = true;
+            shl.childForceExpandHeight = true;
+            _combatSkillSlotsRow = skillRow.transform;
 
             var actions = new GameObject("CombatActions", typeof(RectTransform), typeof(HorizontalLayoutGroup));
             actions.transform.SetParent(_combatBar.transform, false);
             var rt = (RectTransform)actions.transform;
             rt.anchorMin = new Vector2(0f, 0f);
-            rt.anchorMax = new Vector2(1f, 0.55f);
-            rt.offsetMin = new Vector2(12f, 8f);
-            rt.offsetMax = new Vector2(-12f, -4f);
+            rt.anchorMax = new Vector2(1f, 0.36f);
+            rt.offsetMin = new Vector2(12f, 6f);
+            rt.offsetMax = new Vector2(-12f, -2f);
             var hl = actions.GetComponent<HorizontalLayoutGroup>();
             hl.spacing = 8f;
             hl.childForceExpandWidth = true;
             hl.childForceExpandHeight = true;
 
-            var pauseBtn = CreateButton(actions.transform, "Pausa Tática (Espaço)", new Color(0.45f, 0.32f, 0.12f), () => _ctrl.ToggleTacticalPause());
+            var pauseBtn = CreateSkillIconButton(actions.transform, "Pausa Tática (Espaço)", "action_pause", new Color(0.45f, 0.32f, 0.12f), () => _ctrl.ToggleTacticalPause());
             _pauseBtnText = pauseBtn.GetComponentInChildren<Text>();
-            CreateButton(actions.transform, "Modo: Mover", new Color(0.18f, 0.38f, 0.62f), () => _ctrl.SetCombatActionMode("move", null));
-            CreateButton(actions.transform, "Golpe Tático", new Color(0.58f, 0.22f, 0.18f), () => _ctrl.SetCombatActionMode("skill", "skill_basic_strike"));
-            var sigBtn = CreateButton(actions.transform, "Skill Classe/Sub", new Color(0.45f, 0.20f, 0.58f), () => _ctrl.SelectUnitSignatureSkill());
+            CreateSkillIconButton(actions.transform, "Modo: Mover", "action_move", new Color(0.18f, 0.38f, 0.62f), () => _ctrl.SetCombatActionMode("move", null));
+            CreateSkillIconButton(actions.transform, "Golpe Tático", "skill_basic_strike", new Color(0.58f, 0.22f, 0.18f), () => _ctrl.SetCombatActionMode("skill", "skill_basic_strike"));
+            var sigBtn = CreateSkillIconButton(actions.transform, "Skill Classe/Sub", "skill_basic_strike", new Color(0.45f, 0.20f, 0.58f), () => _ctrl.SelectUnitSignatureSkill(), out _sigSkillBtnIcon);
             _sigSkillBtnText = sigBtn.GetComponentInChildren<Text>();
-            CreateButton(actions.transform, "Mochila / Poção", new Color(0.18f, 0.48f, 0.34f), () => _ctrl.OpenCharacterModal(_ctrl.ActiveCombatUnitId));
-            CreateButton(actions.transform, "Trocar Unidade (Tab)", new Color(0.24f, 0.28f, 0.36f), () => _ctrl.CycleActiveCombatUnit());
-            CreateButton(actions.transform, "Esperar (CT=40)", new Color(0.24f, 0.24f, 0.28f), () => _ctrl.WaitActiveUnit());
+            CreateSkillIconButton(actions.transform, "Mochila / Poção", "action_potion_bag", new Color(0.18f, 0.48f, 0.34f), () => _ctrl.OpenCharacterModal(_ctrl.ActiveCombatUnitId));
+            CreateSkillIconButton(actions.transform, "Trocar Unidade (Tab)", "action_switch_unit", new Color(0.24f, 0.28f, 0.36f), () => _ctrl.CycleActiveCombatUnit());
+            CreateSkillIconButton(actions.transform, "Esperar (CT=40)", "action_wait", new Color(0.24f, 0.24f, 0.28f), () => _ctrl.WaitActiveUnit());
             _forfeitPvpBtn = CreateButton(actions.transform, "Sair PvP", new Color(0.44f, 0.12f, 0.18f), () => _ctrl.ForfeitPvP()).gameObject;
 
             _combatBar.SetActive(false);
@@ -179,51 +220,56 @@ namespace PlanetDiscover.Presentation
         private void BuildFreeRoamArenaPanel(Transform root)
         {
             _freeRoamArenaPanel = CreatePanel(root, "FreeRoamArenaFFXIBar", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f), new Vector2(0f, 12f), new Vector2(1240f, 224f), new Color(0.05f, 0.08f, 0.14f, 0.94f));
+                new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(1280f, 246f), new Color(0.05f, 0.08f, 0.14f, 0.94f));
 
             _freeRoamArenaStatusText = CreateText(_freeRoamArenaPanel.transform, "ArenaStatusTxt", "Arena Livre 360° (FFXI + FFT)", 14, TextAnchor.UpperLeft,
-                new Vector2(0f, 0.60f), new Vector2(1f, 1f), new Vector2(14f, 4f), new Vector2(-14f, -6f));
+                new Vector2(0f, 0.64f), new Vector2(1f, 1f), new Vector2(14f, 4f), new Vector2(-14f, -6f));
             _freeRoamArenaStatusText.color = new Color(0.92f, 0.96f, 1.0f);
 
             var row1 = new GameObject("ArenaRow1", typeof(RectTransform), typeof(HorizontalLayoutGroup));
             row1.transform.SetParent(_freeRoamArenaPanel.transform, false);
             var r1 = (RectTransform)row1.transform;
-            r1.anchorMin = new Vector2(0f, 0.40f);
-            r1.anchorMax = new Vector2(1f, 0.60f);
+            r1.anchorMin = new Vector2(0f, 0.42f);
+            r1.anchorMax = new Vector2(1f, 0.64f);
             r1.offsetMin = new Vector2(10f, 2f);
             r1.offsetMax = new Vector2(-10f, -2f);
             var hl1 = row1.GetComponent<HorizontalLayoutGroup>();
             hl1.spacing = 6f; hl1.childForceExpandWidth = true; hl1.childForceExpandHeight = true;
 
-            var pBtn = CreateButton(row1.transform, "Pausa (Espaço)", new Color(0.46f, 0.32f, 0.12f), () => _ctrl.ToggleFreeRoamArenaPause());
+            var pBtn = CreateSkillIconButton(row1.transform, "Pausa (Espaço)", "action_pause", new Color(0.46f, 0.32f, 0.12f), () => _ctrl.ToggleFreeRoamArenaPause());
             _freeRoamPauseText = pBtn.GetComponentInChildren<Text>();
-            CreateButton(row1.transform, "[1] Weapon Skill (1000 TP)", new Color(0.62f, 0.22f, 0.16f), () => _ctrl.TriggerArenaWeaponSkill("ws_savage_blade"));
-            CreateButton(row1.transform, "[2] Magia Fogo (MB)", new Color(0.54f, 0.20f, 0.42f), () => _ctrl.TriggerArenaMagic(ElementType.Fire));
-            CreateButton(row1.transform, "[4] Sneak+Trick", new Color(0.24f, 0.40f, 0.56f), () => _ctrl.TriggerArenaSneakTrick());
-            CreateButton(row1.transform, "[5] Utsusemi (4x)", new Color(0.22f, 0.34f, 0.54f), () => _ctrl.TriggerArenaUtsusemi());
-            CreateButton(row1.transform, "High Jump (-50% Ódio)", new Color(0.32f, 0.36f, 0.22f), () => _ctrl.TriggerArenaJump(false));
-            CreateButton(row1.transform, "[6] Rollback Quântico", new Color(0.18f, 0.48f, 0.46f), () => _ctrl.TriggerArenaRollback());
-            CreateButton(row1.transform, "Tempo: Slow→Stop", new Color(0.36f, 0.24f, 0.56f), () => _ctrl.TriggerArenaSlowStop());
+            CreateSkillIconButton(row1.transform, "[1] Weapon Skill", "ws_savage_blade", new Color(0.62f, 0.22f, 0.16f), () => _ctrl.TriggerArenaWeaponSkill("ws_savage_blade"), out _arenaWsBtnIcon);
+            CreateSkillIconButton(row1.transform, "[2] Magia Fogo", "arc_fire", new Color(0.54f, 0.20f, 0.42f), () => _ctrl.TriggerArenaMagic(ElementType.Fire));
+            CreateSkillIconButton(row1.transform, "[4] Sneak+Trick", "action_sneak_trick", new Color(0.24f, 0.40f, 0.56f), () => _ctrl.TriggerArenaSneakTrick());
+            CreateSkillIconButton(row1.transform, "[5] Utsusemi (4x)", "action_utsusemi", new Color(0.22f, 0.34f, 0.54f), () => _ctrl.TriggerArenaUtsusemi());
+            CreateSkillIconButton(row1.transform, "High Jump", "action_high_jump", new Color(0.32f, 0.36f, 0.22f), () => _ctrl.TriggerArenaJump(false));
+            CreateSkillIconButton(row1.transform, "[6] Rollback", "action_rollback", new Color(0.18f, 0.48f, 0.46f), () => _ctrl.TriggerArenaRollback());
+            CreateSkillIconButton(row1.transform, "Slow→Stop", "action_slow_stop", new Color(0.36f, 0.24f, 0.56f), () => _ctrl.TriggerArenaSlowStop());
 
             var row2 = new GameObject("ArenaRow2", typeof(RectTransform), typeof(HorizontalLayoutGroup));
             row2.transform.SetParent(_freeRoamArenaPanel.transform, false);
             var r2 = (RectTransform)row2.transform;
             r2.anchorMin = new Vector2(0f, 0.20f);
-            r2.anchorMax = new Vector2(1f, 0.40f);
+            r2.anchorMax = new Vector2(1f, 0.42f);
             r2.offsetMin = new Vector2(10f, 2f);
             r2.offsetMax = new Vector2(-10f, -2f);
             var hl2 = row2.GetComponent<HorizontalLayoutGroup>();
             hl2.spacing = 6f; hl2.childForceExpandWidth = true; hl2.childForceExpandHeight = true;
 
-            CreateButton(row2.transform, "GearSwap: TP Set", new Color(0.24f, 0.38f, 0.24f), () => _ctrl.SwapArenaGearSet(EquipsetContext.TpEngaged));
-            CreateButton(row2.transform, "[3] GearSwap: DT (-50% Dano!)", new Color(0.58f, 0.36f, 0.10f), () => _ctrl.SwapArenaGearSet(EquipsetContext.DamageTaken));
-            CreateButton(row2.transform, "GearSwap: Idle Set", new Color(0.22f, 0.28f, 0.36f), () => _ctrl.SwapArenaGearSet(EquipsetContext.Idle));
-            CreateButton(row2.transform, "[7] Empurrão / Queda", new Color(0.54f, 0.30f, 0.14f), () => _ctrl.TriggerArenaKnockback());
-            CreateButton(row2.transform, "Super Jump (Zera Ódio)", new Color(0.38f, 0.30f, 0.18f), () => _ctrl.TriggerArenaJump(true));
+            CreateSkillIconButton(row2.transform, "GearSwap: TP Set", "action_gearswap_tp", new Color(0.24f, 0.38f, 0.24f), () => _ctrl.SwapArenaGearSet(EquipsetContext.TpEngaged));
+            CreateSkillIconButton(row2.transform, "[3] DT (-50% Dano)", "action_gearswap_dt", new Color(0.58f, 0.36f, 0.10f), () => _ctrl.SwapArenaGearSet(EquipsetContext.DamageTaken));
+            CreateSkillIconButton(row2.transform, "[7] Empurrão/Queda", "action_knockback", new Color(0.54f, 0.30f, 0.14f), () => _ctrl.TriggerArenaKnockback());
+            var arcBtn = CreateSkillIconButton(row2.transform, "⚡ Arco Fractal", "arc_thun", new Color(0.16f, 0.34f, 0.62f), () => _ctrl.TriggerArenaStormSkill("storm_fractal_arc"));
+            _stormArcBtnText = arcBtn.GetComponentInChildren<Text>();
+            CreateSkillIconButton(row2.transform, "🌀 Orbe Vórtice", "arc_bliz", new Color(0.20f, 0.38f, 0.68f), () => _ctrl.TriggerArenaStormSkill("storm_vortex_orb"));
+            var judgBtn = CreateSkillIconButton(row2.transform, "⛈ Juízo Celestial", "arc_thun", new Color(0.26f, 0.24f, 0.68f), () => _ctrl.TriggerArenaStormSkill("storm_sky_judgment"));
+            _stormJudgmentBtnText = judgBtn.GetComponentInChildren<Text>();
+            CreateSkillIconButton(row2.transform, "⚡ Campo Tempestade", "arc_thun", new Color(0.34f, 0.18f, 0.62f), () => _ctrl.TriggerArenaStormSkill("storm_sovereign_field"));
             CreateButton(row2.transform, "Recuar da Arena", new Color(0.46f, 0.14f, 0.18f), () => _ctrl.RetreatFromFreeRoamArena());
 
-            // 3ª Barra: Gerenciador de Party (1–5 Membros) + Atalhos do Cenário Branco de Testes (Altura / Queda / Monk)!
+            // 3ª Barra: Gerenciador de Party (1–5 Membros) + Atalhos do Cenário Branco de Testes (DEV-only)!
             var row3 = new GameObject("ArenaRow3_PartyAndSandbox", typeof(RectTransform), typeof(HorizontalLayoutGroup));
+            _arenaRow3SandboxDev = row3;
             row3.transform.SetParent(_freeRoamArenaPanel.transform, false);
             var r3 = (RectTransform)row3.transform;
             r3.anchorMin = new Vector2(0f, 0f);
@@ -238,7 +284,7 @@ namespace PlanetDiscover.Presentation
             CreateButton(row3.transform, "Montar Party (1–5)", new Color(0.22f, 0.36f, 0.52f), () => _ctrl.OpenPartyManagementPanel());
             CreateButton(row3.transform, "Subir Cubo +3.0m (Queda)", new Color(0.42f, 0.34f, 0.14f), () => _ctrl.TeleportLeaderToWhiteboxCubeHill(6.8f, 2.5f, "Colina Cubo Leste (+3.0m)"));
             CreateButton(row3.transform, "Subir Torre +4.5m", new Color(0.52f, 0.26f, 0.14f), () => _ctrl.TeleportLeaderToWhiteboxCubeHill(-7.5f, 6.5f, "Torre Cubo Alta (+4.5m)"));
-            CreateButton(row3.transform, "Alternar Monk (3.5m+) / Espada", new Color(0.44f, 0.24f, 0.46f), () => _ctrl.ToggleArenaLeaderMonkMode());
+            CreateSkillIconButton(row3.transform, "Monk (3.5m+) / Espada", "action_monk_toggle", new Color(0.44f, 0.24f, 0.46f), () => _ctrl.ToggleArenaLeaderMonkMode());
             CreateButton(row3.transform, "Resetar 3 Monstros", new Color(0.16f, 0.44f, 0.34f), () => _ctrl.EnterWhiteboxCombatTestArena());
 
             _freeRoamArenaPanel.SetActive(false);
@@ -297,7 +343,8 @@ namespace PlanetDiscover.Presentation
 
             CreateButton(row.transform, "Configurar Frota (Hangar)", new Color(0.22f, 0.32f, 0.50f), () => ToggleTab(HudTab.Hangar));
             CreateButton(row.transform, "Assistir Batalha 3D (Autônoma)", new Color(0.20f, 0.50f, 0.36f), () => _ctrl.StartOrbitalSimulation3D());
-            CreateButton(row.transform, "Pular Direto p/ Resultado", new Color(0.56f, 0.32f, 0.16f), () => _ctrl.SkipOrbitalToResult());
+            _orbitalSkipDevBtn = CreateButton(row.transform, "[DEV] Pular Direto p/ Resultado", new Color(0.56f, 0.32f, 0.16f), () => _ctrl.SkipOrbitalToResult()).gameObject;
+            _orbitalSkipDevBtn.SetActive(DevModeController.IsDevModeEnabled);
             CreateButton(row.transform, "Pousar no Planeta / Concluir", new Color(0.28f, 0.44f, 0.64f), () => _ctrl.ConfirmOrbitalLandingOrRetreat());
 
             _orbitalPanel.SetActive(false);
@@ -349,15 +396,19 @@ namespace PlanetDiscover.Presentation
 
         private void BuildLogAndInspector(Transform root)
         {
+            // Substituídos pelo layout limpo Aion 2 (AionStyleGameHudOverlay: Chat translúcido na inferior-esquerda + Quest Tracker sob o Minimapa).
+            // Mantidos ocultos para preservar compatibilidade de referências internas.
             var insp = CreatePanel(root, "TileInspector", new Vector2(1f, 1f), new Vector2(1f, 1f),
                 new Vector2(1f, 1f), new Vector2(-14f, -362f), new Vector2(212f, 96f), new Color(0.05f, 0.08f, 0.14f, 0.84f));
-            _tileInspectText = CreateText(insp.transform, "InspectTxt", "Passe o mouse no grid 3D...", 13, TextAnchor.UpperLeft,
+            _tileInspectText = CreateText(insp.transform, "InspectTxt", "", 13, TextAnchor.UpperLeft,
                 Vector2.zero, Vector2.one, new Vector2(10f, 6f), new Vector2(-10f, -6f));
+            insp.SetActive(false);
 
             var logBox = CreatePanel(root, "EventLog", new Vector2(1f, 0f), new Vector2(1f, 0f),
                 new Vector2(1f, 0f), new Vector2(-14f, 16f), new Vector2(360f, 150f), new Color(0.05f, 0.08f, 0.14f, 0.84f));
             _logText = CreateText(logBox.transform, "LogTxt", "", 14, TextAnchor.LowerLeft,
                 Vector2.zero, Vector2.one, new Vector2(10f, 6f), new Vector2(-10f, -6f));
+            logBox.SetActive(false);
         }
 
         private void BuildInteractPrompt(Transform root)
@@ -383,9 +434,30 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private bool IsPlanetaryBaseTabBlocked(HudTab tab)
+        {
+            if (tab != HudTab.BaseUpgrades && tab != HudTab.Animals)
+                return false;
+            if (_ctrl?.Session == null)
+                return false;
+            return !_ctrl.Session.CanAccessPlanetaryBase(DevModeController.IsDevModeEnabled);
+        }
+
+        private void NotifyPlanetaryBaseLocked()
+        {
+            const string msg = "🌍 Tela da Base Planetária reservada! Conquiste seu 1º planeta na galáxia para desbloquear Colônia & Produção.";
+            _ctrl?.Session?.Log(msg);
+            _ctrl?.ExclusiveUI?.Feedback?.ShowToast(msg, PlanetDiscover.Presentation.UI.CombatFeedbackStyle.AchievementToast, 3.2f);
+        }
+
         public void OpenTabIfClosed(HudTab tab)
         {
             if (tab == HudTab.None) return;
+            if (IsPlanetaryBaseTabBlocked(tab))
+            {
+                NotifyPlanetaryBaseLocked();
+                return;
+            }
             if (_openTab != tab)
             {
                 _openTab = tab;
@@ -396,6 +468,11 @@ namespace PlanetDiscover.Presentation
 
         public void ToggleTab(HudTab tab)
         {
+            if (tab != HudTab.None && _openTab != tab && IsPlanetaryBaseTabBlocked(tab))
+            {
+                NotifyPlanetaryBaseLocked();
+                return;
+            }
             _openTab = (_openTab == tab || tab == HudTab.None) ? HudTab.None : tab;
             _drawerPanel.SetActive(_openTab != HudTab.None);
             RefreshDrawerContent();
@@ -415,7 +492,7 @@ namespace PlanetDiscover.Presentation
             {
                 string phaseTag = PlanetDiscover.Core.TimeEvents.GalacticClock.GetPhaseDisplayName(s.Clock.CurrentPhase);
                 string realTag = s.Clock.SyncWithRealWorldClock ? "24h Real" : "Sim";
-                _topStatusText.text = $"{p.Name} [{ResourceMineSystem.GetRarityDisplayName(p.Rarity)}] · Dia {s.Clock.Day} · {s.Clock.Hour:00}:{s.Clock.Minute:00}:{s.Clock.Second:00} ({realTag} · {phaseTag}) · {s.Inventory.Gold}G · Metais:{s.ResourceMine.Metals} Org:{s.ResourceMine.OrganicMatter} Min:{s.ResourceMine.Minerals}";
+                _topStatusText.text = $"{p.Name} [{ResourceMineSystem.GetRarityDisplayName(p.Rarity)}] · Dia {s.Clock.Day} · {s.Clock.Hour:00}:{s.Clock.Minute:00}:{s.Clock.Second:00} ({realTag} · {phaseTag}) · {s.Inventory.Gold:N0} Soberanos · Metais:{s.ResourceMine.Metals} Org:{s.ResourceMine.OrganicMatter} Min:{s.ResourceMine.Minerals}";
             }
 
             var ev = s.Events.CurrentEvent;
@@ -427,12 +504,18 @@ namespace PlanetDiscover.Presentation
 
             bool isBattleMode = s.CurrentMode == GameModeState.TacticalCombat || s.CurrentMode == GameModeState.PvPArena;
             bool isFreeArena = s.CurrentMode == GameModeState.FreeRoamArenaCombat && s.ArenaCombat != null;
-            _combatBar.SetActive(isBattleMode);
-            if (_freeRoamArenaPanel != null) _freeRoamArenaPanel.SetActive(isFreeArena);
+            // O Dock Simétrico Aion 2 substitui visualmente as antigas caixas retangulares _combatBar e _freeRoamArenaPanel!
+            _combatBar.SetActive(false);
+            if (_freeRoamArenaPanel != null) _freeRoamArenaPanel.SetActive(false);
+            if (_arenaRow3SandboxDev != null) _arenaRow3SandboxDev.SetActive(s.IsWhiteboxSandboxArena && DevModeController.IsDevModeEnabled);
+            if (_orbitalSkipDevBtn != null) _orbitalSkipDevBtn.SetActive(DevModeController.IsDevModeEnabled);
             if (_forfeitPvpBtn != null) _forfeitPvpBtn.SetActive(s.CurrentMode == GameModeState.PvPArena);
             _starMapPanel.SetActive(s.CurrentMode == GameModeState.StarMap);
             if (_orbitalPanel != null) _orbitalPanel.SetActive(s.CurrentMode == GameModeState.OrbitalCombat);
             RefreshInteractPrompt();
+
+            if (AionHud != null)
+                AionHud.Refresh(s);
 
             if (isFreeArena)
             {
@@ -441,6 +524,11 @@ namespace PlanetDiscover.Presentation
                 var target = arena.Get(s.ArenaSelectedTargetId) ?? arena.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
                 if (_freeRoamPauseText != null)
                     _freeRoamPauseText.text = arena.IsTacticalPaused ? "PAUSADO (Espaço)" : "Tempo Real (Espaço)";
+                if (_arenaWsBtnIcon != null && hero != null)
+                {
+                    string wsKey = hero.EffectiveIsMonk ? "ws_victory_smite" : (!string.IsNullOrEmpty(hero.PreferredWeaponSkillId) ? hero.PreferredWeaponSkillId : "ws_savage_blade");
+                    _arenaWsBtnIcon.texture = CombatSkillIconResolver.Resolve(wsKey, hero.ArcanaClassId);
+                }
 
                 string heroLine = hero != null
                     ? $"{hero.Name} · HP {hero.CurrentHp}/{hero.MaxHp} · MP {hero.CurrentMp}/{hero.MaxMp} · TP {hero.Tp}/3000 · MovePts {hero.MovePoints:0.0}/{hero.MaxMovePoints:0.0} · Set: {hero.GearSwap.ActiveContext}" +
@@ -462,6 +550,25 @@ namespace PlanetDiscover.Presentation
                 string modeTag = s.IsWhiteboxSandboxArena ? "🧪 CENÁRIO BRANCO (COLINAS CUBO)" : "ARENA LIVRE 360°";
                 if (_freeRoamArenaStatusText != null)
                     _freeRoamArenaStatusText.text = $"{modeTag} (WASD = Mover) · {posLine}{partyTag}\n{heroLine}\n{enemyLine}";
+
+                if (TargetHeaderHud != null)
+                    TargetHeaderHud.RefreshForArena(arena, s.ArenaLeaderUnitId, s.ArenaSelectedTargetId);
+
+                // Destaque visual de COMBO! nos botões quando Campo Amplificador ou Orbe Detonável está ativo!
+                bool hasFieldBuff = hero != null && arena.FieldEntities.IsUnitEmpoweredByField(hero, out _);
+                bool hasDetonatableOrb = arena.FieldEntities.HasDetonatableOrbForTeam(true, out _);
+                if (_stormArcBtnText != null)
+                    _stormArcBtnText.text = hasFieldBuff ? "⚡ Arco [COMBO +35%!]" : "⚡ Arco Fractal";
+                if (_stormJudgmentBtnText != null)
+                    _stormJudgmentBtnText.text = hasDetonatableOrb ? "⛈ Juízo [DETONAR ORBE!]" : "⛈ Juízo Celestial";
+            }
+            else if (isBattleMode && TargetHeaderHud != null)
+            {
+                TargetHeaderHud.RefreshForTacticalCombat(s.Combat, null, _ctrl.ActiveCombatUnitId);
+            }
+            else if (TargetHeaderHud != null)
+            {
+                TargetHeaderHud.Hide();
             }
 
             if (isBattleMode)
@@ -472,9 +579,17 @@ namespace PlanetDiscover.Presentation
                 {
                     var selSk = JobCatalog.GetSkill(_ctrl.SelectedCombatSkillId);
                     _sigSkillBtnText.text = _ctrl.CombatActionMode == "skill" && selSk != null
-                        ? $"Skill: {selSk.Name} (MP {selSk.MpCost})"
-                        : "Ciclar Skill (Classe/Sub)";
+                        ? $"{selSk.Name} (MP {selSk.MpCost})"
+                        : "Ciclar Skill";
+                    if (_sigSkillBtnIcon != null)
+                    {
+                        var activeU = s.Combat.Units.Find(u => u.UnitId == _ctrl.ActiveCombatUnitId && u.IsAlive);
+                        _sigSkillBtnIcon.texture = CombatSkillIconResolver.Resolve(
+                            selSk != null ? selSk.Id : "skill_basic_strike",
+                            activeU?.ArcanaClassId);
+                    }
                 }
+                RefreshTacticalSkillSlotsRow(s);
 
                 var parts = new List<string>();
                 foreach (var u in s.Combat.Units)
@@ -735,11 +850,11 @@ namespace PlanetDiscover.Presentation
                     AddDrawerLabel($"Estoque Global: Metais {s.ResourceMine.Metals} | Mat. Orgânica {s.ResourceMine.OrganicMatter} | Minerais {s.ResourceMine.Minerals}");
                     AddDrawerLabel($"Mineradores Ativos no Planeta: {workers.Count}/{maxWorkers}");
 
-                    CreateButton(_drawerContent, $"Contratar Robô Minerador ({s.ResourceMine.GetRecruitCostGold(MinerKind.Robot)}G) — Bônus Metais/Minerais",
+                    CreateButton(_drawerContent, $"Contratar Robô Minerador ({s.ResourceMine.GetRecruitCostGold(MinerKind.Robot):N0} Sob.) — Bônus Metais/Minerais",
                         new Color(0.20f, 0.42f, 0.54f), () => _ctrl.RecruitMiner(MinerKind.Robot));
-                    CreateButton(_drawerContent, $"Contratar Ser Bio-Minerador ({s.ResourceMine.GetRecruitCostGold(MinerKind.Being)}G) — Bônus Mat. Orgânica/Minerais",
+                    CreateButton(_drawerContent, $"Contratar Ser Bio-Minerador ({s.ResourceMine.GetRecruitCostGold(MinerKind.Being):N0} Sob.) — Bônus Mat. Orgânica/Minerais",
                         new Color(0.20f, 0.48f, 0.32f), () => _ctrl.RecruitMiner(MinerKind.Being));
-                    CreateButton(_drawerContent, $"Evoluir Mina de {activePlanet.Name} [Nv.{mine.MineLevel}/5] → {200 * mine.MineLevel}G",
+                    CreateButton(_drawerContent, $"Evoluir Mina de {activePlanet.Name} [Nv.{mine.MineLevel}/5] → {200 * mine.MineLevel:N0} Sob.",
                         new Color(0.44f, 0.34f, 0.18f), () => _ctrl.UpgradePlanetMine());
                     CreateButton(_drawerContent, "Minerar Manualmente na Mina Agora (-2 Energia)",
                         new Color(0.36f, 0.28f, 0.46f), () => _ctrl.MineDirectlyNow());
@@ -756,7 +871,7 @@ namespace PlanetDiscover.Presentation
                         var def = kv.Value;
                         int lv = s.Upgrades.GetLevel(mod);
                         var (gold, met, org, min) = s.Upgrades.GetNextUpgradeCost(mod);
-                        CreateButton(_drawerContent, $"{def.Name} [Nv.{lv}/{def.MaxLevel}] → {gold}G + {met}M/{org}O/{min}Min",
+                        CreateButton(_drawerContent, $"{def.Name} [Nv.{lv}/{def.MaxLevel}] → {gold:N0} Sob. + {met}M/{org}O/{min}Min",
                             new Color(0.24f, 0.34f, 0.44f), () => _ctrl.UpgradeBase(mod));
                     }
                     break;
@@ -764,9 +879,17 @@ namespace PlanetDiscover.Presentation
                 case HudTab.TradeAndDiplomacy:
                     var planet = s.ActivePlanet;
                     bool discount = s.Events.IsNomadMerchantActive;
-                    _drawerTitle.text = $"Mercado: {planet.Name} (Rep {s.Trade.GetReputation(planet.ControllingFaction)})";
-                    CreateButton(_drawerContent, $"Presente Diplomático (50G → +2 Rep {planet.ControllingFaction})",
+                    var standing = s.Trade.GetStanding(planet.ControllingFaction);
+                    string facLabel = TradeDiplomacyEngine.GetFactionDisplayName(planet.ControllingFaction);
+                    string dipLabel = TradeDiplomacyEngine.GetDiplomaticTierLabel(s.Trade.GetDiplomaticTier(planet.ControllingFaction));
+                    _drawerTitle.text = $"Mercado: {planet.Name} · {facLabel} (Rep {standing.Reputation} · {dipLabel})";
+                    CreateButton(_drawerContent, $"Presente Diplomático (50 Sob. → +2 Rep {facLabel})",
                         new Color(0.32f, 0.24f, 0.44f), () => _ctrl.SendDiplomaticGift());
+                    if (!standing.HasTradePact)
+                    {
+                        CreateButton(_drawerContent, $"Assinar Pacto Comercial ({TradeDiplomacyEngine.TradePactSignCostSovereigns} Sob. · Req. Rep {TradeDiplomacyEngine.MinReputationForTradePact}+)",
+                            new Color(0.48f, 0.36f, 0.14f), () => _ctrl.SignFactionTradePact(planet.ControllingFaction));
+                    }
 
                     AddDrawerLabel("─── Comprar Sementes, Poções de Buff & Suprimentos ───");
                     string[] shopIds =
@@ -780,7 +903,7 @@ namespace PlanetDiscover.Presentation
                     {
                         int price = s.Trade.GetBuyPrice(sid, planet, discount);
                         string itemId = sid;
-                        CreateButton(_drawerContent, $"Comprar {ItemCatalog.Get(sid)?.Name} — {price}G",
+                        CreateButton(_drawerContent, $"Comprar {ItemCatalog.Get(sid)?.Name} — {price:N0} Soberanos",
                             new Color(0.18f, 0.38f, 0.28f), () => _ctrl.BuyMarketItem(itemId));
                     }
 
@@ -792,26 +915,26 @@ namespace PlanetDiscover.Presentation
                         int sell = s.Trade.GetSellPrice(st.ItemId, st.Quality, planet);
                         string sid = st.ItemId;
                         var qual = st.Quality;
-                        CreateButton(_drawerContent, $"Vender 1x {def.Name} [{qual}] — +{sell}G",
+                        CreateButton(_drawerContent, $"Vender 1x {def.Name} [{qual}] — +{sell:N0} Soberanos",
                             new Color(0.46f, 0.34f, 0.16f), () => _ctrl.SellMarketItem(sid, qual));
                     }
 
-                    AddDrawerLabel("─── Contratos Comerciais ───");
+                    AddDrawerLabel("─── Contratos Comerciais Interplanetários ───");
                     foreach (var c in s.Trade.ActiveContracts)
                     {
                         if (c.Completed) continue;
                         string cid = c.ContractId;
                         var reqDef = ItemCatalog.Get(c.RequiredItemId);
-                        CreateButton(_drawerContent, $"Entregar {c.RequiredQuantity}x {reqDef?.Name} em {c.TargetPlanetId} (+{c.RewardGold}G)",
+                        CreateButton(_drawerContent, $"Entregar {c.RequiredQuantity}x {reqDef?.Name} em {c.TargetPlanetId} (+{c.RewardSovereigns:N0} Sob. · +{c.RewardCrystalDust} Pó)",
                             new Color(0.22f, 0.40f, 0.50f), () => _ctrl.CompleteTradeContract(cid));
                     }
                     break;
 
                 case HudTab.Animals:
                     _drawerTitle.text = $"Celeiro ({s.Livestock.Animals.Count}/{s.Livestock.MaxCapacity(s.Upgrades.BarnLevel)})";
-                    CreateButton(_drawerContent, "Comprar Moowarp (220G)", new Color(0.22f, 0.40f, 0.28f), () => _ctrl.BuyAnimal(AnimalSpecies.Moowarp));
-                    CreateButton(_drawerContent, "Comprar Galinha-Cristal (130G)", new Color(0.22f, 0.40f, 0.28f), () => _ctrl.BuyAnimal(AnimalSpecies.CrystalHen));
-                    CreateButton(_drawerContent, "Comprar Ovelha Nebulosa (280G)", new Color(0.22f, 0.40f, 0.28f), () => _ctrl.BuyAnimal(AnimalSpecies.NebulaSheep));
+                    CreateButton(_drawerContent, "Comprar Moowarp (220 Soberanos)", new Color(0.22f, 0.40f, 0.28f), () => _ctrl.BuyAnimal(AnimalSpecies.Moowarp));
+                    CreateButton(_drawerContent, "Comprar Galinha-Cristal (130 Soberanos)", new Color(0.22f, 0.40f, 0.28f), () => _ctrl.BuyAnimal(AnimalSpecies.CrystalHen));
+                    CreateButton(_drawerContent, "Comprar Ovelha Nebulosa (280 Soberanos)", new Color(0.22f, 0.40f, 0.28f), () => _ctrl.BuyAnimal(AnimalSpecies.NebulaSheep));
 
                     foreach (var a in s.Livestock.Animals)
                     {
@@ -867,7 +990,7 @@ namespace PlanetDiscover.Presentation
                                 AddDrawerLabel($"Espelho da Consciência — {ch.LifeLessonTitle}: \"{ch.LifeLessonTeaching}\"");
 
                             AddDrawerLabel($"Objetivo Linear: {ch.ObjectiveSummary} ({cCurr}/{cReq})");
-                            AddDrawerLabel($"Recompensa Base: +{ch.RewardCrystalDust} Pó Cristal · +{ch.RewardGold}G · +{ch.RewardXp} XP/JP");
+                            AddDrawerLabel($"Recompensa Base: +{ch.RewardCrystalDust} Pó Cristal · +{ch.RewardGold:N0} Soberanos · +{ch.RewardXp} XP/JP");
 
                             // Enigma Integrado do Capítulo (desbloqueia Terceira Via!)
                             if (!string.IsNullOrEmpty(ch.PuzzleTitle))
@@ -989,7 +1112,7 @@ namespace PlanetDiscover.Presentation
                             int prog = activeEntry != null ? activeEntry.Progress : 0;
                             string unlockTag = !string.IsNullOrEmpty(sq.UnlocksClassDisplayName) ? $" ★ LIBERA {sq.UnlocksClassDisplayName}" : "";
                             AddDrawerLabel($"• {sq.Title}{unlockTag}");
-                            AddDrawerLabel($"  {sq.ObjectiveSummary} ({prog}/{sq.RequiredCount}) · +{sq.RewardCrystalDust} Pó Cristal · +{sq.RewardGold}G");
+                            AddDrawerLabel($"  {sq.ObjectiveSummary} ({prog}/{sq.RequiredCount}) · +{sq.RewardCrystalDust} Pó Cristal · +{sq.RewardGold:N0} Soberanos");
 
                             if (st == SideQuestStatus.Available)
                             {
@@ -1023,7 +1146,7 @@ namespace PlanetDiscover.Presentation
                             string tId = dm.TemplateId;
                             string statusTag = dm.Claimed ? "[RESGATADA]" : (dm.IsReadyToClaim ? "[PRONTA!]" : $"[{dm.CurrentCount}/{dm.TargetCount}]");
                             AddDrawerLabel($"• {dm.Title} {statusTag} — {dm.Description}");
-                            AddDrawerLabel($"  Recompensa: +{dm.RewardCrystalDust} Pó Cristal · +{dm.RewardGold}G · +{dm.RewardJp} JP");
+                            AddDrawerLabel($"  Recompensa: +{dm.RewardCrystalDust} Pó Cristal · +{dm.RewardGold:N0} Soberanos · +{dm.RewardJp} JP");
                             if (dm.IsReadyToClaim)
                             {
                                 CreateButton(_drawerContent, $"  ★ Resgatar {dm.Title} (+{dm.RewardCrystalDust} Pó Cristal)",
@@ -1037,7 +1160,7 @@ namespace PlanetDiscover.Presentation
                         }
                         else if (s.DailyMissions.IsFullChestReady)
                         {
-                            CreateButton(_drawerContent, "★ ABRIR BAÚ CÓSMICO DIÁRIO 5/5 (+150 Pó Cristal + 500G + Elixir Supremo!)",
+                            CreateButton(_drawerContent, "★ ABRIR BAÚ CÓSMICO DIÁRIO 5/5 (+150 Pó Cristal + 500 Soberanos + Elixir Supremo!)",
                                 new Color(0.58f, 0.42f, 0.12f), () => _ctrl.ClaimDailyCompletionChest());
                         }
                         else
@@ -1122,7 +1245,7 @@ namespace PlanetDiscover.Presentation
                     if (s.Hangar.HangarLevel < 3)
                     {
                         int hLv = s.Hangar.HangarLevel;
-                        CreateButton(_drawerContent, $"Subir p/ {hLv + 1}º Andar do Hangar ({450 * hLv}G + {18 * hLv}M/{8 * hLv}O/{14 * hLv}Min)",
+                        CreateButton(_drawerContent, $"Subir p/ {hLv + 1}º Andar do Hangar ({450 * hLv:N0} Sob. + {18 * hLv}M/{8 * hLv}O/{14 * hLv}Min)",
                             new Color(0.46f, 0.24f, 0.56f), () => _ctrl.UpgradeHangarFloor());
                     }
 
@@ -1131,7 +1254,7 @@ namespace PlanetDiscover.Presentation
                     {
                         var (met, org, min, g, secs, lbl) = HangarFleetManager.GetCombatShipBuildCost(role);
                         CombatShipRole capturedRole = role;
-                        CreateButton(_drawerContent, $"Construir {lbl} ({g}G + {met}M/{org}O/{min}Min · {secs:0}s)",
+                        CreateButton(_drawerContent, $"Construir {lbl} ({g:N0} Sob. + {met}M/{org}O/{min}Min · {secs:0}s)",
                             new Color(0.18f, 0.42f, 0.56f), () => _ctrl.BuildCombatShipInHangar(capturedRole));
                     }
 
@@ -1162,7 +1285,7 @@ namespace PlanetDiscover.Presentation
                         if (ship.UpgradeTier < 3)
                         {
                             var (um, uo, umin, ug) = HangarFleetManager.GetShipUpgradeCost(ship.UpgradeTier);
-                            CreateButton(_drawerContent, $"  Upgrade Tier {ship.UpgradeTier + 1} ({ug}G + {um}M/{uo}O/{umin}Min)",
+                            CreateButton(_drawerContent, $"  Upgrade Tier {ship.UpgradeTier + 1} ({ug:N0} Sob. + {um}M/{uo}O/{umin}Min)",
                                 new Color(0.46f, 0.34f, 0.16f), () => _ctrl.UpgradeShipInHangar(sid));
                         }
 
@@ -1254,6 +1377,123 @@ namespace PlanetDiscover.Presentation
             CreateText(go.transform, "Label", label, 15, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one,
                 new Vector2(6f, 2f), new Vector2(-6f, -2f));
             return btn;
+        }
+
+        private Button CreateSkillIconButton(Transform parent, string label, string skillIdOrActionKey, Color bgColor, Action onClick)
+        {
+            return CreateSkillIconButton(parent, label, skillIdOrActionKey, bgColor, onClick, out _);
+        }
+
+        private Button CreateSkillIconButton(Transform parent, string label, string skillIdOrActionKey, Color bgColor, Action onClick, out RawImage iconImage, string arcanaFallback = null)
+        {
+            var go = new GameObject("SkillBtn_" + skillIdOrActionKey, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            go.transform.SetParent(parent, false);
+            go.GetComponent<LayoutElement>().preferredHeight = 42f;
+            go.GetComponent<Image>().color = bgColor;
+
+            var btn = go.GetComponent<Button>();
+            btn.onClick.AddListener(() => onClick?.Invoke());
+
+            // Moldura esquerda com o ícone único 256×256 da habilidade
+            var iconFrame = new GameObject("IconFrame", typeof(RectTransform), typeof(Image));
+            iconFrame.transform.SetParent(go.transform, false);
+            var frt = (RectTransform)iconFrame.transform;
+            frt.anchorMin = new Vector2(0f, 0.5f);
+            frt.anchorMax = new Vector2(0f, 0.5f);
+            frt.pivot = new Vector2(0f, 0.5f);
+            frt.anchoredPosition = new Vector2(5f, 0f);
+            frt.sizeDelta = new Vector2(34f, 34f);
+            iconFrame.GetComponent<Image>().color = new Color(0.05f, 0.08f, 0.15f, 0.92f);
+
+            var iconGo = new GameObject("SkillIcon", typeof(RectTransform), typeof(RawImage));
+            iconGo.transform.SetParent(iconFrame.transform, false);
+            var irt = (RectTransform)iconGo.transform;
+            irt.anchorMin = Vector2.zero;
+            irt.anchorMax = Vector2.one;
+            irt.offsetMin = new Vector2(2f, 2f);
+            irt.offsetMax = new Vector2(-2f, -2f);
+            iconImage = iconGo.GetComponent<RawImage>();
+            iconImage.texture = CombatSkillIconResolver.Resolve(skillIdOrActionKey, arcanaFallback);
+            iconImage.color = Color.white;
+
+            var txt = CreateText(go.transform, "Label", label, 13, TextAnchor.MiddleLeft,
+                Vector2.zero, Vector2.one, new Vector2(44f, 2f), new Vector2(-6f, -2f));
+            txt.resizeTextForBestFit = true;
+            txt.resizeTextMinSize = 10;
+            txt.resizeTextMaxSize = 14;
+            return btn;
+        }
+
+        private void RefreshTacticalSkillSlotsRow(GameSession s)
+        {
+            if (_combatSkillSlotsRow == null || s == null || s.Combat == null) return;
+            var activeUnit = s.Combat.Units.Find(u => u.UnitId == _ctrl.ActiveCombatUnitId && u.IsAlive)
+                          ?? s.Combat.Units.Find(u => u.IsPlayerTeam && u.IsAlive);
+            if (activeUnit == null) return;
+
+            var usable = new List<SkillDefinition>();
+            if (activeUnit.UnlockedSkillIds != null)
+            {
+                foreach (var sid in activeUnit.UnlockedSkillIds)
+                {
+                    var sk = JobCatalog.GetSkill(sid);
+                    if (sk == null || sk.Kind != SkillKind.Active) continue;
+                    bool allowed = sk.Id == "skill_basic_strike" || sk.Id == "skill_revive_spark"
+                        || sk.OwnerJob == activeUnit.ActiveJob || sk.OwnerJob == activeUnit.SecondaryJob
+                        || (activeUnit.GraduatedSpecialSkillIds != null && activeUnit.GraduatedSpecialSkillIds.Contains(sk.Id));
+                    if (allowed && !usable.Exists(x => x.Id == sk.Id))
+                        usable.Add(sk);
+                }
+            }
+
+            // Inclui também skills exclusivas da Classe Arcana / Lendária do personagem
+            if (!string.IsNullOrEmpty(activeUnit.ArcanaClassId))
+            {
+                var arc = AetherChroniclesCatalog.GetClass(activeUnit.ArcanaClassId);
+                if (arc != null && arc.ActiveSkills != null)
+                {
+                    foreach (var ask in arc.ActiveSkills)
+                    {
+                        var sk = JobCatalog.GetSkill(ask.Id);
+                        if (sk != null && !usable.Exists(x => x.Id == sk.Id))
+                            usable.Add(sk);
+                    }
+                }
+            }
+
+            if (usable.Count > 8) usable.RemoveRange(8, usable.Count - 8);
+
+            string sig = $"{activeUnit.UnitId}|{_ctrl.CombatActionMode}|{_ctrl.SelectedCombatSkillId}|{activeUnit.CurrentMp}|{usable.Count}";
+            if (string.Equals(_lastSkillSlotsSignature, sig, StringComparison.Ordinal))
+                return;
+            _lastSkillSlotsSignature = sig;
+
+            for (int i = _combatSkillSlotsRow.childCount - 1; i >= 0; i--)
+            {
+                var child = _combatSkillSlotsRow.GetChild(i).gameObject;
+                if (Application.isPlaying) Destroy(child);
+                else DestroyImmediate(child);
+            }
+
+            foreach (var sk in usable)
+            {
+                string capturedId = sk.Id;
+                bool isSel = _ctrl.CombatActionMode == "skill" && string.Equals(_ctrl.SelectedCombatSkillId, capturedId, StringComparison.OrdinalIgnoreCase);
+                bool canAfford = activeUnit.CurrentMp >= sk.MpCost && !activeUnit.IsSkillOnCooldown(capturedId);
+                Color btnColor = isSel
+                    ? new Color(0.64f, 0.42f, 0.12f, 0.98f)
+                    : (canAfford ? new Color(0.14f, 0.22f, 0.36f, 0.94f) : new Color(0.16f, 0.14f, 0.18f, 0.78f));
+
+                string label = sk.MpCost > 0 ? $"{sk.Name}\nMP {sk.MpCost}" : sk.Name;
+                CreateSkillIconButton(
+                    _combatSkillSlotsRow,
+                    label,
+                    capturedId,
+                    btnColor,
+                    () => _ctrl.SetCombatActionMode("skill", capturedId),
+                    out _,
+                    activeUnit.ArcanaClassId);
+            }
         }
 
         private static string BuildArenaPositioningLine(RealTimeTacticalCombatEngine arena, FFXICombatant hero, FFXICombatant target)

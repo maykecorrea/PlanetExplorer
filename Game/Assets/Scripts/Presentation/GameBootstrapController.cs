@@ -13,10 +13,12 @@ using PlanetDiscover.Core.Quests;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.TimeEvents;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 
 namespace PlanetDiscover.Presentation
 {
@@ -48,6 +50,7 @@ namespace PlanetDiscover.Presentation
         public string NearbyBuildingDisplayName => GetBuildingDisplayName(NearbyBuildingId);
         public PvPOnlineClient OnlineClient { get; private set; }
         public ExclusiveUISuiteController ExclusiveUI { get; private set; }
+        public GameAudioManager AudioManager { get; private set; }
         public List<(string name, int elo, int wins, int losses)> CachedLeaderboard { get; } = new List<(string, int, int, int)>();
 
         private PixelArtGenerator _art;
@@ -64,13 +67,34 @@ namespace PlanetDiscover.Presentation
         private float _lastRawInputX;
         private float _lastRawInputZ;
         private Vector3 _heroMoveVelocity;
+        private bool _isHeroCrouching;
+        private float _heroJumpOffsetY;
+        private float _heroJumpVelocityY;
+        private float _heroDodgeTimer;
+        private Vector3 _heroDodgeDir;
+        private float _lastStrideSpeedMult = 1.0f;
 
         private static readonly string[] SeedCycle = { "seed_turnip", "seed_moonwheat", "seed_solarpepper", "seed_crystalberry" };
 
+        /// <summary>
+        /// Sinaliza que `PlanetDiscover.unity` está sendo recarregada após saída de outra cena
+        /// (ex.: viagem planetária a partir de `Scene_MotherShip_Base`), preservando `SharedPhase1Session`.
+        /// </summary>
+        public static bool PendingCrossScenePlanetResume;
+
         private void Start()
         {
-            Session = new GameSession(7742);
-            SaveRepo = new LocalJsonSaveRepository();
+            bool resumingFromOtherScene = PendingCrossScenePlanetResume && KharDunSceneRuntimeController.SharedPhase1Session != null;
+            PendingCrossScenePlanetResume = false;
+
+            Session = resumingFromOtherScene
+                ? KharDunSceneRuntimeController.SharedPhase1Session
+                : new GameSession(7742);
+            KharDunSceneRuntimeController.SharedPhase1Session = Session;
+
+            SaveRepo = !string.IsNullOrEmpty(LocalAccountDatabaseService.ActiveUserSaveDirectory)
+                ? new LocalJsonSaveRepository(LocalAccountDatabaseService.ActiveUserSaveDirectory)
+                : new LocalJsonSaveRepository();
             _art = new PixelArtGenerator();
 
             OnlineClient = gameObject.AddComponent<PvPOnlineClient>();
@@ -99,6 +123,10 @@ namespace PlanetDiscover.Presentation
             _env = gameObject.AddComponent<HD2DEnvironmentController>();
             _env.EnsureSetup();
 
+            AudioManager = gameObject.AddComponent<GameAudioManager>();
+            AudioManager.EnsureInitialized();
+            AudioManager.PlayBgm(GameBgmTrack.MainMenu, immediate: true);
+
             _surfaceRenderer = gameObject.AddComponent<PlanetSurfaceRenderer>();
             _surfaceRenderer.Initialize(_art);
 
@@ -124,19 +152,139 @@ namespace PlanetDiscover.Presentation
             Session.OnLogAdded += _ => _hud.RefreshAll();
             Session.OnPotionBuffApplied += (unitId, vfxSkillId) =>
             {
+                AudioManager?.PlaySfx(GameSfxKind.PotionDrink);
                 if (_surfaceRenderer == null) return;
                 float hy = _surfaceRenderer.GetWorldSurfaceY(Session.ActiveCombatOrSurfaceGrid, Session.HeroMapTile.X, Session.HeroMapTile.Z);
                 Vector3 pos = PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, hy);
                 _surfaceRenderer.PlayUnitSkillChoreography(unitId, vfxSkillId, pos);
             };
+            Session.OnUnitLeveledUp += (_, __) => AudioManager?.PlaySfx(GameSfxKind.LevelUp);
+            Session.OnSuperChestDropped += HandleSuperChestDropped;
+            Session.OnArenaVictoryReady += HandleArenaVictoryReady;
 
             _cameraRig.SnapToFocus(new Vector3(Session.HeroMapTile.X, 0.6f, Session.HeroMapTile.Z));
-            RefreshVisualsNow();
+
+            // Fluxo limpo de apresentação & produto final:
+            // Em PlayMode, NUNCA cai direto na Base Terra Nova nem exibe a HUD de gameplay!
+            // 1º: Apresentação do Jogo + Tela de Login/Cadastro (Login + Senha vinculados ao BD da conta)
+            // 2º: Menu Principal → Criação do Herói → Prólogo → Fase 1 (Scene_KharDun_CenarioA) → Nave-Mãe!
+            if (Application.isPlaying && ExclusiveUI?.ThemeManager != null && !resumingFromOtherScene)
+            {
+                _hud?.SetGameplayHudVisible(false);
+                // CRÍTICO: NUNCA chamar _surfaceRenderer.gameObject.SetActive(false) — _surfaceRenderer está no GameRoot!
+                _surfaceRenderer?.SetWorldVisible(false);
+                var mainCam = Camera.main;
+                if (mainCam != null)
+                {
+                    mainCam.clearFlags = CameraClearFlags.SolidColor;
+                    mainCam.backgroundColor = new Color(0.016f, 0.026f, 0.068f, 1f);
+                }
+                AudioManager?.PlayBgm(GameBgmTrack.MainMenu);
+                ExclusiveUI.LoginAndMenu?.RefreshContinueButtonAvailability(false);
+                ExclusiveUI.ThemeManager.OpenExclusive(ExclusivePanelId.Login);
+            }
+            else
+            {
+                if (resumingFromOtherScene && Application.isPlaying)
+                {
+                    _hud?.SetGameplayHudVisible(true);
+                    _surfaceRenderer?.SetWorldVisible(true);
+                }
+                RefreshVisualsNow();
+                _hud?.RefreshAll();
+                ExclusiveUI?.LoginAndMenu?.RefreshContinueButtonAvailability(Session.HasAnySavedGame());
+            }
+        }
+
+        private void HandleSuperChestDropped(TreasureChestWorldNode droppedChest)
+        {
+            if (droppedChest == null) return;
+            ExclusiveUI?.Feedback?.ShowToast(
+                $"👑 SUPER BAÚ DO TESOURO DROPADO ({droppedChest.SourceEnemyName})! Clique no baú brilhante para abrir (3× raridade)!",
+                CombatFeedbackStyle.AchievementToast,
+                4.2f);
+            _dirtyVisual = true;
+        }
+
+        private void HandleArenaVictoryReady(BattleEndRewards rewards, bool superChestDropped)
+        {
+            if (rewards == null)
+            {
+                Session?.ConfirmArenaVictoryAndReturn();
+                _dirtyVisual = true;
+                RefreshVisualsNow();
+                _hud?.RefreshAll();
+                return;
+            }
+
+            if (ExclusiveUI?.CombatPanels != null)
+            {
+                ExclusiveUI.CombatPanels.ShowVictoryRewards(rewards, onContinue: () =>
+                {
+                    Session?.ConfirmArenaVictoryAndReturn();
+                    _dirtyVisual = true;
+                    RefreshVisualsNow();
+                    _hud?.RefreshAll();
+                });
+                if (superChestDropped)
+                {
+                    ExclusiveUI.Feedback?.ShowToast(
+                        "👑 VITÓRIA + SUPER BAÚ DO TESOURO (3× CHANCE DE DROPS RAROS)!",
+                        CombatFeedbackStyle.AchievementToast,
+                        4.0f);
+                }
+            }
+            else
+            {
+                Session?.ConfirmArenaVictoryAndReturn();
+                _dirtyVisual = true;
+                RefreshVisualsNow();
+                _hud?.RefreshAll();
+            }
+        }
+
+        public void OpenCombatLogicSettings()
+        {
+            ExclusiveUI?.SettingsModal?.OpenCombatLogic(returnToMainMenu: false);
+        }
+
+        public bool ClickArenaMonsterById(string enemyUnitId)
+        {
+            if (Session == null || Session.CurrentMode != GameModeState.FreeRoamArenaCombat || Session.ArenaCombat == null)
+                return false;
+            var res = Session.EngageArenaTarget(enemyUnitId);
+            if (!res.Ok) return false;
+            _hud?.RefreshAll();
+            return true;
         }
 
         private void Update()
         {
             if (Session == null) return;
+
+            // Durante Apresentação/Login, Menu Principal, Criação do Herói e Prólogo:
+            // mantém a HUD de gameplay 100% oculta e bloqueia movimentação/cliques no mundo 3D!
+            bool inFrontend = ExclusiveUI?.ThemeManager != null &&
+                              (ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.Login ||
+                               ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.MainMenu ||
+                               ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.HeroCreation ||
+                               ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.PrologueIntro ||
+                               (ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.Settings &&
+                                _surfaceRenderer != null && !_surfaceRenderer.IsWorldVisible));
+            if (inFrontend)
+            {
+                _hud?.SetGameplayHudVisible(false);
+                if (_surfaceRenderer != null && _surfaceRenderer.IsWorldVisible)
+                    _surfaceRenderer.SetWorldVisible(false);
+                return;
+            }
+            if (Application.isPlaying && _surfaceRenderer != null && !_surfaceRenderer.IsWorldVisible)
+            {
+                _surfaceRenderer.SetWorldVisible(true);
+                _dirtyVisual = true;
+            }
+            if (Application.isPlaying && _hud != null && !_hud.IsGameplayHudVisible)
+                _hud.SetGameplayHudVisible(true);
 
             HandleKeyboardShortcuts();
             HandleHeroMovement(Time.deltaTime);
@@ -152,12 +300,90 @@ namespace PlanetDiscover.Presentation
             }
 
             bool eclipse = Session.Events.CurrentEvent?.EventType == SpecialEventType.SolarEclipse;
+            bool inDarkCavern = Session.IsInChapter01KharDun && Session.Chapter01 != null &&
+                                Session.Chapter01.CurrentMap == PlanetDiscover.Core.Story.Chapter01MapId.Map2_KharDunCavern;
+            Vector3 heroLightFocus;
+            if (Session.CurrentMode == GameModeState.FreeRoamArenaCombat && Session.ArenaCombat != null)
+            {
+                var arenaLeader = Session.ArenaCombat.Get(Session.ArenaLeaderUnitId);
+                if (arenaLeader != null)
+                {
+                    float baseY = Session.IsWhiteboxSandboxArena
+                        ? 0f
+                        : _surfaceRenderer.GetWorldSurfaceY(Session.ActiveGrid, Mathf.RoundToInt(arenaLeader.PositionX), Mathf.RoundToInt(arenaLeader.PositionZ));
+                    heroLightFocus = PlanetSurfaceRenderer.TileToWorldPos(arenaLeader.PositionX, arenaLeader.PositionZ, baseY + arenaLeader.ElevationY * 0.65f);
+                }
+                else
+                {
+                    heroLightFocus = PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, 0f);
+                }
+            }
+            else if (Session.CurrentMode == GameModeState.TacticalCombat || Session.CurrentMode == GameModeState.PvPArena)
+            {
+                var activeUnit = Session.Combat.Units.Find(u => u.UnitId == ActiveCombatUnitId && u.IsAlive)
+                                 ?? Session.Combat.Units.Find(u => u.IsAlive);
+                if (activeUnit != null)
+                {
+                    float fy = _surfaceRenderer.GetWorldSurfaceY(Session.ActiveCombatOrSurfaceGrid, activeUnit.Position.X, activeUnit.Position.Z);
+                    heroLightFocus = PlanetSurfaceRenderer.TileToWorldPos(activeUnit.Position.X, activeUnit.Position.Z, fy);
+                }
+                else
+                {
+                    heroLightFocus = PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, 0f);
+                }
+            }
+            else
+            {
+                float hy = (Session.IsInChapter01KharDun && Session.Chapter01 != null)
+                    ? Session.Chapter01.SampleFloorY(Session.HeroWorldX * PlanetSurfaceRenderer.TileScale, Session.HeroWorldZ * PlanetSurfaceRenderer.TileScale)
+                    : _surfaceRenderer.GetWorldSurfaceY(Session.ActiveGrid, Session.HeroMapTile.X, Session.HeroMapTile.Z);
+                heroLightFocus = PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, hy);
+            }
+
             _env.UpdateAtmosphere(
                 Session.Clock.NormalizedTimeOfDay,
                 Session.ActivePlanet.Biome,
                 Session.CurrentMode == GameModeState.StarMap,
                 eclipse,
-                Session.IsWhiteboxSandboxArena);
+                Session.IsWhiteboxSandboxArena,
+                isDarkCavern: inDarkCavern,
+                planetId: Session.ActivePlanet?.PlanetId,
+                heroFocusWorldPos: heroLightFocus);
+
+            // Crossfade automático de BGM conforme a zona/estado (Menu, Base, Caverna/Escuridão Eterna, Combate, Chefe, Mapa Estelar)
+            if (AudioManager != null)
+            {
+                GameBgmTrack targetTrack;
+                if (ExclusiveUI?.ThemeManager != null &&
+                    (ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.Login ||
+                     ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.MainMenu ||
+                     ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.HeroCreation))
+                {
+                    targetTrack = GameBgmTrack.MainMenu;
+                }
+                else if (Session.CurrentMode == GameModeState.StarMap || Session.CurrentMode == GameModeState.OrbitalCombat)
+                {
+                    targetTrack = GameBgmTrack.CosmicStarMap;
+                }
+                else if (Session.CurrentMode == GameModeState.FreeRoamArenaCombat && Session.ArenaCombat != null)
+                {
+                    bool hasBoss = Session.ArenaCombat.Combatants.Exists(c => !c.IsPlayerTeam && c.IsAlive && (c.MaxHp >= 10000 || c.HasTailSpikeFlail));
+                    targetTrack = hasBoss ? GameBgmTrack.BossBattle : GameBgmTrack.TacticalCombat;
+                }
+                else if (Session.CurrentMode == GameModeState.TacticalCombat || Session.CurrentMode == GameModeState.PvPArena)
+                {
+                    targetTrack = GameBgmTrack.TacticalCombat;
+                }
+                else if (_env.IsDarkAtmosphereActive)
+                {
+                    targetTrack = GameBgmTrack.DarkCavernAbyss;
+                }
+                else
+                {
+                    targetTrack = GameBgmTrack.TerraNovaBase;
+                }
+                AudioManager.PlayBgm(targetTrack);
+            }
 
             if (Session.CurrentMode == GameModeState.FreeRoamArenaCombat && Session.ArenaCombat != null)
             {
@@ -183,15 +409,29 @@ namespace PlanetDiscover.Presentation
                     float fy = _surfaceRenderer.GetWorldSurfaceY(Session.ActiveCombatOrSurfaceGrid, active.Position.X, active.Position.Z);
                     _cameraRig.SetFocus(PlanetSurfaceRenderer.TileToWorldPos(active.Position.X, active.Position.Z, fy));
                 }
+                _surfaceRenderer.DrainTacticalCombatDamagePopups(Session);
                 _hud.RefreshAll();
             }
             else if (Session.CurrentMode == GameModeState.FarmAndExplore)
             {
                 bool isHeroWalking = Keyboard.current != null &&
                     (Keyboard.current.leftAltKey.isPressed || Keyboard.current.rightAltKey.isPressed || Keyboard.current.leftCtrlKey.isPressed);
-                float hy = _surfaceRenderer.GetWorldSurfaceY(Session.ActiveGrid, Session.HeroMapTile.X, Session.HeroMapTile.Z);
+                bool isHeroSprinting = !_isHeroCrouching && !isHeroWalking && Keyboard.current != null &&
+                    (Keyboard.current.leftShiftKey.isPressed || Keyboard.current.rightShiftKey.isPressed);
+                float hy = (Session.IsInChapter01KharDun && Session.Chapter01 != null)
+                    ? Session.Chapter01.SampleFloorY(Session.HeroWorldX * PlanetSurfaceRenderer.TileScale, Session.HeroWorldZ * PlanetSurfaceRenderer.TileScale)
+                    : _surfaceRenderer.GetWorldSurfaceY(Session.ActiveGrid, Session.HeroMapTile.X, Session.HeroMapTile.Z);
                 _cameraRig.SetFocus(PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, hy));
-                _surfaceRenderer.UpdateFreeHeroTransform(Session, _lastRawInputX, _lastRawInputZ, Time.deltaTime, isHeroWalking);
+                _surfaceRenderer.UpdateFreeHeroTransform(
+                    Session,
+                    _lastRawInputX,
+                    _lastRawInputZ,
+                    Time.deltaTime,
+                    isHeroWalking,
+                    isHeroSprinting,
+                    _isHeroCrouching,
+                    _heroJumpOffsetY,
+                    _lastStrideSpeedMult);
                 _surfaceRenderer.UpdateLiveWorldAnimations(Session, Time.deltaTime);
                 UpdateNearbyBuildingDetection();
             }
@@ -226,13 +466,92 @@ namespace PlanetDiscover.Presentation
 
             if (Session.CurrentMode == GameModeState.FarmAndExplore)
             {
-                if (kb.digit1Key.wasPressedThisFrame) SelectFarmTool("till");
-                if (kb.digit2Key.wasPressedThisFrame) SelectFarmTool("plant");
-                if (kb.digit3Key.wasPressedThisFrame) SelectFarmTool("water");
-                if (kb.digit4Key.wasPressedThisFrame) SelectFarmTool("fertilize");
-                if (kb.digit5Key.wasPressedThisFrame) SelectFarmTool("harvest");
-                if (kb.digit6Key.wasPressedThisFrame) SelectFarmTool("mine");
+                if (Session.IsInChapter01KharDun && Session.Chapter01 != null)
+                {
+                    if (Session.Chapter01.HasActiveDialogue && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame))
+                    {
+                        AdvanceChapter01DialogueUI();
+                        return;
+                    }
+
+                    if (!Session.Chapter01.HasActiveDialogue && Session.Chapter01.CurrentMap == Chapter01MapId.Map2_KharDunCavern)
+                    {
+                        float wx = Session.HeroWorldX * PlanetSurfaceRenderer.TileScale;
+                        float wz = Session.HeroWorldZ * PlanetSurfaceRenderer.TileScale;
+                        if (kb.eKey.wasPressedThisFrame)
+                        {
+                            int nearPillar = Session.Chapter01.FindNearestPillarIndex(wx, wz, 3.6f);
+                            if (nearPillar >= 0)
+                            {
+                                var res = Session.RotateChapter01CavernPillar(nearPillar);
+                                ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.AchievementToast);
+                                _dirtyVisual = true;
+                                return;
+                            }
+                        }
+                        if (kb.fKey.wasPressedThisFrame)
+                        {
+                            if (Session.Chapter01.IsNearPuzzleConfirmPedestal(wx, wz, 3.6f))
+                            {
+                                var res = Session.ActivateChapter01CavernPillarSeal();
+                                ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.AchievementToast);
+                                _dirtyVisual = true;
+                                return;
+                            }
+                            int nearPillar = Session.Chapter01.FindNearestPillarIndex(wx, wz, 3.6f);
+                            if (nearPillar >= 0)
+                            {
+                                var res = Session.RotateChapter01CavernPillar(nearPillar);
+                                ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.AchievementToast);
+                                _dirtyVisual = true;
+                                return;
+                            }
+                        }
+                    }
+                }
+
+                // Exploração MMORPG limpa (sem ferramentas de blocos/quadrados estilo Minecraft nas teclas 1-6!)
+                if (kb.eKey.wasPressedThisFrame) TryOpenNearbyTreasureChest();
                 if (kb.fKey.wasPressedThisFrame) InteractWithNearbyBuilding();
+
+                // Controles AAA de Movimento Avançado do Personagem (Exploração 360°):
+                // [Espaço] Pulo físico + animação | [V] Esquiva/Dash | [X] Agachar | [R] Sacar/Guardar Arma | [G] Combo 3-Hits!
+                if (kb.spaceKey.wasPressedThisFrame && _heroJumpOffsetY <= 0.01f && _heroJumpVelocityY <= 0f)
+                {
+                    _isHeroCrouching = false;
+                    _heroJumpVelocityY = 6.8f;
+                    bool running = _heroMoveVelocity.sqrMagnitude > 1.2f;
+                    _surfaceRenderer?.LiveHeroAnimator?.TriggerJump(running);
+                }
+                if (kb.vKey.wasPressedThisFrame && _heroDodgeTimer <= 0f)
+                {
+                    _isHeroCrouching = false;
+                    _heroDodgeTimer = 0.28f;
+                    _heroDodgeDir = _heroMoveVelocity.sqrMagnitude > 0.1f
+                        ? _heroMoveVelocity.normalized
+                        : (Quaternion.Euler(0f, Session.HeroYawDegrees, 0f) * Vector3.forward);
+                    _surfaceRenderer?.LiveHeroAnimator?.TriggerDodge();
+                }
+                if (kb.xKey.wasPressedThisFrame)
+                {
+                    _isHeroCrouching = !_isHeroCrouching;
+                    _surfaceRenderer?.LiveHeroAnimator?.SetCrouching(_isHeroCrouching);
+                }
+                if (kb.rKey.wasPressedThisFrame && _surfaceRenderer?.LiveHeroAnimator != null)
+                {
+                    bool nextCombat = !_surfaceRenderer.LiveHeroAnimator.IsInCombatStance;
+                    _surfaceRenderer.LiveHeroAnimator.SetCombatStance(nextCombat, playTransitionAnim: true);
+                    ExclusiveUI?.Feedback?.ShowToast(
+                        nextCombat ? "⚔️ POSTURA DE COMBATE: Arma em punho!" : "🧭 POSTURA DE EXPLORAÇÃO: Arma guardada.",
+                        CombatFeedbackStyle.AchievementToast);
+                }
+                if (kb.gKey.wasPressedThisFrame && _surfaceRenderer?.LiveHeroAnimator != null)
+                {
+                    _isHeroCrouching = false;
+                    int hitStep = _surfaceRenderer.LiveHeroAnimator.TriggerWeaponComboAttack();
+                    if (hitStep > 0)
+                        ExclusiveUI?.Feedback?.ShowToast($"⚔️ COMBO {hitStep}/3 ({_surfaceRenderer.LiveHeroAnimator.ActiveWeaponStyle})", CombatFeedbackStyle.AchievementToast);
+                }
                 if (kb.lKey.wasPressedThisFrame && _surfaceRenderer != null && _surfaceRenderer.MothershipController != null)
                 {
                     var ms = _surfaceRenderer.MothershipController;
@@ -261,19 +580,31 @@ namespace PlanetDiscover.Presentation
             else if (Session.CurrentMode == GameModeState.FreeRoamArenaCombat)
             {
                 if (kb.spaceKey.wasPressedThisFrame) ToggleFreeRoamArenaPause();
-                if (kb.digit1Key.wasPressedThisFrame) TriggerArenaWeaponSkill("ws_savage_blade");
-                if (kb.digit2Key.wasPressedThisFrame) TriggerArenaMagic(ElementType.Fire);
-                if (kb.digit3Key.wasPressedThisFrame) SwapArenaGearSet(EquipsetContext.DamageTaken);
-                if (kb.digit4Key.wasPressedThisFrame) TriggerArenaSneakTrick();
-                if (kb.digit5Key.wasPressedThisFrame) TriggerArenaUtsusemi();
-                if (kb.digit6Key.wasPressedThisFrame) TriggerArenaRollback();
-                if (kb.digit7Key.wasPressedThisFrame) TriggerArenaKnockback();
+                if (kb.digit1Key.wasPressedThisFrame) TriggerActiveClassBarSlot(0);
+                if (kb.digit2Key.wasPressedThisFrame) TriggerActiveClassBarSlot(1);
+                if (kb.digit3Key.wasPressedThisFrame) TriggerActiveClassBarSlot(2);
+                if (kb.digit4Key.wasPressedThisFrame) TriggerActiveClassBarSlot(3);
+                if (kb.digit5Key.wasPressedThisFrame) TriggerActiveClassBarSlot(4);
+                if (kb.digit6Key.wasPressedThisFrame) TriggerActiveClassBarSlot(5);
+                if (kb.digit7Key.wasPressedThisFrame) TriggerActiveClassBarSlot(6);
+                if (kb.digit8Key.wasPressedThisFrame) TriggerActiveClassBarSlot(7);
             }
             else if (Session.CurrentMode == GameModeState.TacticalCombat || Session.CurrentMode == GameModeState.PvPArena)
             {
                 if (kb.spaceKey.wasPressedThisFrame) ToggleTacticalPause();
                 if (kb.tabKey.wasPressedThisFrame) CycleActiveCombatUnit();
+                if (kb.digit1Key.wasPressedThisFrame) TriggerActiveClassBarSlot(0);
+                if (kb.digit2Key.wasPressedThisFrame) TriggerActiveClassBarSlot(1);
+                if (kb.digit3Key.wasPressedThisFrame) TriggerActiveClassBarSlot(2);
+                if (kb.digit4Key.wasPressedThisFrame) TriggerActiveClassBarSlot(3);
+                if (kb.digit5Key.wasPressedThisFrame) TriggerActiveClassBarSlot(4);
+                if (kb.digit6Key.wasPressedThisFrame) TriggerActiveClassBarSlot(5);
+                if (kb.digit7Key.wasPressedThisFrame) TriggerActiveClassBarSlot(6);
+                if (kb.digit8Key.wasPressedThisFrame) TriggerActiveClassBarSlot(7);
             }
+
+            if (kb.bKey.wasPressedThisFrame)
+                ExclusiveUI?.ToggleBestiaryCodex();
 
             if (kb.mKey.wasPressedThisFrame)
                 SwitchMode(Session.CurrentMode == GameModeState.StarMap ? GameModeState.FarmAndExplore : GameModeState.StarMap);
@@ -319,37 +650,52 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         private void HandleHeroMovement(float dt)
         {
-            if (Session.CurrentMode != GameModeState.FarmAndExplore)
+            if (Session.CurrentMode != GameModeState.FarmAndExplore || (Session.IsInChapter01KharDun && Session.Chapter01.HasActiveDialogue))
             {
                 _heroMoveVelocity = Vector3.zero;
                 return;
             }
             var kb = Keyboard.current;
-            if (kb == null) return;
-
-            float inputX = 0f, inputZ = 0f;
-            if (kb.wKey.isPressed || kb.upArrowKey.isPressed) inputZ += 1f;
-            if (kb.sKey.isPressed || kb.downArrowKey.isPressed) inputZ -= 1f;
-            if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) inputX -= 1f;
-            if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) inputX += 1f;
+            Vector2 unifiedMove = DesktopInputRouter.GetMoveVector();
+            float inputX = unifiedMove.x;
+            float inputZ = unifiedMove.y;
 
             _lastRawInputX = inputX;
             _lastRawInputZ = inputZ;
 
+            // Física vertical de pulo parabólico suave
+            if (_heroJumpOffsetY > 0f || _heroJumpVelocityY > 0f)
+            {
+                _heroJumpOffsetY += _heroJumpVelocityY * dt;
+                _heroJumpVelocityY -= 18.0f * dt;
+                if (_heroJumpOffsetY <= 0f)
+                {
+                    _heroJumpOffsetY = 0f;
+                    _heroJumpVelocityY = 0f;
+                }
+            }
+
             const float walkSpeed = 1.5f;
+            const float crouchSpeed = 1.15f;
             const float runSpeed = 3.5f;
             const float sprintSpeed = 5.5f;
-            bool isWalking = kb.leftAltKey.isPressed || kb.rightAltKey.isPressed || kb.leftCtrlKey.isPressed;
-            bool isSprinting = !isWalking && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
+            bool isWalking = kb != null && (kb.leftAltKey.isPressed || kb.rightAltKey.isPressed || kb.leftCtrlKey.isPressed);
+            bool isSprinting = !_isHeroCrouching && !isWalking && DesktopInputRouter.IsSprintHeld();
             float waterMult = _surfaceRenderer != null && _surfaceRenderer.WaterController != null
                 ? _surfaceRenderer.WaterController.WaterMovementSpeedMultiplier
                 : 1.0f;
-            float moveSpeed = (isWalking ? walkSpeed : (isSprinting ? sprintSpeed : runSpeed)) * waterMult;
+            float moveSpeed = (_isHeroCrouching ? crouchSpeed : (isWalking ? walkSpeed : (isSprinting ? sprintSpeed : runSpeed))) * waterMult;
+            _lastStrideSpeedMult = waterMult * (_isHeroCrouching ? 0.85f : 1.0f);
             const float accelRate = 28.0f;
             const float brakeDecelRate = 11.0f; // Desaceleracao fisica (~0.42s) sincronizada com masculinocorreepara!
 
             Vector2 rawInput = new Vector2(inputX, inputZ);
-            if (rawInput.sqrMagnitude >= 0.001f)
+            if (_heroDodgeTimer > 0f)
+            {
+                _heroDodgeTimer = Mathf.Max(0f, _heroDodgeTimer - dt);
+                _heroMoveVelocity = _heroDodgeDir * (7.2f * waterMult);
+            }
+            else if (rawInput.sqrMagnitude >= 0.001f)
             {
                 rawInput.Normalize();
 
@@ -381,6 +727,43 @@ namespace PlanetDiscover.Presentation
 
             float nextX = Session.HeroWorldX + _heroMoveVelocity.x * dt;
             float nextZ = Session.HeroWorldZ + _heroMoveVelocity.z * dt;
+
+            if (Session.IsInChapter01KharDun && Session.Chapter01 != null)
+            {
+                float wx = nextX * PlanetSurfaceRenderer.TileScale;
+                float wz = nextZ * PlanetSurfaceRenderer.TileScale;
+                Session.Chapter01.ClampPositionForActiveMap(ref wx, ref wz);
+                Session.HeroWorldX = wx / PlanetSurfaceRenderer.TileScale;
+                Session.HeroWorldZ = wz / PlanetSurfaceRenderer.TileScale;
+                Session.HeroMapTile = new TileCoord(Mathf.RoundToInt(Session.HeroWorldX), Mathf.RoundToInt(Session.HeroWorldZ));
+
+                var fired = Session.CheckChapter01WorldTriggers();
+                if (fired != Chapter01TriggerKind.None)
+                {
+                    if (fired == Chapter01TriggerKind.TriggerValeriusKorrEncounter)
+                        ShowCurrentChapter01DialogueUI();
+                    else if (fired == Chapter01TriggerKind.EnterCavernMap2)
+                    {
+                        Action enterCavernVisual = () =>
+                        {
+                            _dirtyVisual = true;
+                            RefreshVisualsNow();
+                            _cameraRig?.SnapToFocus(PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, 2.8f));
+                            ExclusiveUI?.Feedback?.ShowToast("🕳️ MAPA 2: CAVERNA SUBTERRÂNEA DE KHAR-DÛN!", CombatFeedbackStyle.AchievementToast);
+                        };
+                        if (ExclusiveUI?.MapLoading != null)
+                            ExclusiveUI.MapLoading.TransitionToMap(Session, "chapter01_khardun_cavern", enterCavernVisual);
+                        else
+                            enterCavernVisual();
+                    }
+                    else if (fired == Chapter01TriggerKind.CollectFragment1Crystal)
+                    {
+                        ExclusiveUI?.Feedback?.ShowToast("💎 FRAGMENTO 1 (CRISTAL DA MATÉRIA) COLETADO!", CombatFeedbackStyle.AchievementToast);
+                    }
+                    _dirtyVisual = true;
+                }
+                return;
+            }
 
             // Deslizamento suave por eixo respeitando obstáculos e água do grid
             int candTileX = Mathf.RoundToInt(nextX);
@@ -418,6 +801,34 @@ namespace PlanetDiscover.Presentation
                 return;
 
             Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
+
+            // ARENA LIVRE 360°: clicar no monstro trava alvo, exibe anel 3D, move o herói até o bicho e inicia normal hit automático!
+            if (Session.CurrentMode == GameModeState.FreeRoamArenaCombat && Session.ArenaCombat != null && !Session.IsArenaVictoryBeatActive)
+            {
+                if (mouse.leftButton.wasPressedThisFrame)
+                {
+                    ArenaCombatantClickTag arenaTag = null;
+                    if (Physics.Raycast(ray, out RaycastHit directHit, 140f))
+                        arenaTag = directHit.collider.GetComponentInParent<ArenaCombatantClickTag>();
+                    if (arenaTag == null && Physics.SphereCast(ray, 0.45f, out RaycastHit wideHit, 140f))
+                        arenaTag = wideHit.collider.GetComponentInParent<ArenaCombatantClickTag>();
+
+                    if (arenaTag != null && !string.IsNullOrEmpty(arenaTag.UnitId))
+                    {
+                        if (!arenaTag.IsPlayerTeam)
+                        {
+                            ClickArenaMonsterById(arenaTag.UnitId);
+                        }
+                        else
+                        {
+                            _hud?.TargetHeaderHud?.SetFocusedAlly(arenaTag.UnitId);
+                            _hud?.RefreshAll();
+                        }
+                    }
+                }
+                return;
+            }
+
             if (!Physics.Raycast(ray, out RaycastHit hit, 120f))
                 return;
 
@@ -429,6 +840,17 @@ namespace PlanetDiscover.Presentation
                     SelectPlanetOnMap(pTag.PlanetId);
                 }
                 return;
+            }
+
+            // Clique esquerdo em qualquer Baú do Tesouro 3D (Comum ou Super Baú): balança pros lados + brilha -> abre Tela de Loot!
+            if (Session.CurrentMode == GameModeState.FarmAndExplore && mouse.leftButton.wasPressedThisFrame)
+            {
+                var chestClick = hit.collider.GetComponentInParent<TreasureChestInteractable3D>();
+                if (chestClick != null && !chestClick.IsOpened)
+                {
+                    BeginInteractiveChestOpen(chestClick.ChestId);
+                    return;
+                }
             }
 
             var charTag = hit.collider.GetComponent<CharacterClickTag>();
@@ -447,20 +869,26 @@ namespace PlanetDiscover.Presentation
             var tag = hit.collider.GetComponent<TileColliderTag>();
             if (tag == null) return;
 
+            bool isLandingSelection = _surfaceRenderer != null && _surfaceRenderer.MothershipController != null && _surfaceRenderer.MothershipController.IsSelectingLandingZone;
+            bool isTacticalGrid = Session.CurrentMode == GameModeState.TacticalCombat || Session.CurrentMode == GameModeState.PvPArena;
+
             var tile = new TileCoord(tag.Tx, tag.Tz);
             if (tile != HoverTile)
             {
                 HoverTile = tile;
-                if (_surfaceRenderer != null && _surfaceRenderer.MothershipController != null && _surfaceRenderer.MothershipController.IsSelectingLandingZone)
+                if (isLandingSelection)
                 {
                     float ty = _surfaceRenderer.GetWorldSurfaceY(Session.ActiveGrid, tile.X, tile.Z);
                     _surfaceRenderer.MothershipController.UpdateHoverTargetTile(PlanetSurfaceRenderer.TileToWorldPos(tile.X, tile.Z, ty));
                 }
-                _hud.RefreshTileInspector();
-                _dirtyVisual = true;
+                if (isTacticalGrid)
+                {
+                    _hud.RefreshTileInspector();
+                    _dirtyVisual = true;
+                }
             }
 
-            if (mouse.leftButton.wasPressedThisFrame)
+            if (mouse.leftButton.wasPressedThisFrame && (isTacticalGrid || isLandingSelection))
             {
                 OnTileClicked(tile);
             }
@@ -476,13 +904,9 @@ namespace PlanetDiscover.Presentation
                     _surfaceRenderer.MothershipController.ConfirmLandingAtSelectedLocation(PlanetSurfaceRenderer.TileToWorldPos(tile.X, tile.Z, ty));
                     Session.Log("[Conquista] Pouso confirmado! Transformando Nave-Mãe em Quartel General Central...");
                     _hud.RefreshAll();
-                    return;
                 }
-                _surfaceRenderer.LiveHeroAnimator?.TriggerActionById(SelectedFarmTool);
-                var res = Session.PerformFarmTool(SelectedFarmTool, tile.X, tile.Z, SelectedSeedId);
-                if (!res.Ok) Session.Log(res.Message);
-                _dirtyVisual = true;
-                _hud.RefreshAll();
+                // Exploração MMORPG limpa: clicar no chão NÃO cria mais quadrados/blocos de terra estilo Minecraft!
+                return;
             }
             else if (Session.CurrentMode == GameModeState.TacticalCombat || Session.CurrentMode == GameModeState.PvPArena)
             {
@@ -726,11 +1150,100 @@ namespace PlanetDiscover.Presentation
                 Session.Log("Termine ou abandone o combate antes de sair da arena.");
                 return;
             }
-            Session.CurrentMode = mode;
-            if (mode == GameModeState.StarMap)
-                SelectedStarMapPlanetId = Session.ActivePlanet.PlanetId;
-            _dirtyVisual = true;
-            _hud.RefreshAll();
+
+            // A Tela da Base Planetária (Terra Nova / Produção) fica reservada até conquistar o 1º planeta!
+            if (mode == GameModeState.FarmAndExplore &&
+                !Session.IsInChapter01KharDun &&
+                !Session.IsInsideMotherShip &&
+                !Session.CanAccessPlanetaryBase(DevModeController.IsDevModeEnabled))
+            {
+                ExclusiveUI?.Feedback?.ShowToast(
+                    "🌍 Base Planetária bloqueada! Conquiste seu 1º planeta na galáxia para fundar sua Base.",
+                    CombatFeedbackStyle.AchievementToast,
+                    3.0f);
+                if (Session.Journey != null && Session.Journey.MotherShipUnlocked)
+                {
+                    EnterMotherShipHub();
+                }
+                return;
+            }
+
+            bool isMapTransition = Session.CurrentMode != mode
+                && (mode == GameModeState.StarMap || mode == GameModeState.FarmAndExplore);
+
+            Action applySwitch = () =>
+            {
+                Session.CurrentMode = mode;
+                if (mode == GameModeState.StarMap)
+                    SelectedStarMapPlanetId = Session.ActivePlanet.PlanetId;
+                _dirtyVisual = true;
+                RefreshVisualsNow();
+                _hud.RefreshAll();
+            };
+
+            if (isMapTransition && ExclusiveUI?.MapLoading != null && Application.isPlaying)
+            {
+                string loadingMapId = mode == GameModeState.StarMap
+                    ? "cosmic_universe_map"
+                    : (Session.ActivePlanet != null ? Session.ActivePlanet.PlanetId : "planet_terra_verde");
+                ExclusiveUI.MapLoading.TransitionToMap(Session, loadingMapId, applySwitch);
+            }
+            else
+            {
+                applySwitch();
+            }
+        }
+
+        public void TryOpenNearbyTreasureChest()
+        {
+            if (Session == null) return;
+            string planetId = Session.IsInChapter01KharDun
+                ? "planet_khardun"
+                : (Session.ActivePlanet != null ? Session.ActivePlanet.PlanetId : "planet_terra_verde");
+
+            float wx = Session.HeroWorldX * PlanetSurfaceRenderer.TileScale;
+            float wz = Session.HeroWorldZ * PlanetSurfaceRenderer.TileScale;
+            var nearChest = TreasureChestCatalog.FindNearestUnopenedChest(planetId, Session.TreasureChests, wx, wz, 3.6f);
+            if (nearChest == null) return;
+
+            BeginInteractiveChestOpen(nearChest.ChestId);
+        }
+
+        /// <summary>
+        /// Sequência oficial de abertura interativa de Baú (Clique do Mouse ou Tecla E):
+        /// 1) Balança o baú 3D para um lado e para o outro + intensifica o brilho e partículas.
+        /// 2) No clímax do brilho, rola o loot (1x Comum / 3x Super Baú) e abre a Tela do Loot do Baú!
+        /// </summary>
+        public void BeginInteractiveChestOpen(string chestId)
+        {
+            if (Session == null || string.IsNullOrWhiteSpace(chestId)) return;
+            if (Session.TreasureChests != null && Session.TreasureChests.IsOpened(chestId))
+                return;
+
+            Action onFlashClimax = () =>
+            {
+                var res = Session.TryOpenTreasureChest(chestId, out var chestResult);
+                if (res.Ok && chestResult != null)
+                {
+                    if (ExclusiveUI?.ChestLootModal != null)
+                        ExclusiveUI.ChestLootModal.ShowLoot(chestResult);
+                    else
+                        ExclusiveUI?.Feedback?.ShowToast(chestResult.SummaryMessage, CombatFeedbackStyle.AchievementToast, chestResult.IsJackpot ? 4.0f : 2.8f);
+
+                    _dirtyVisual = true;
+                    RefreshVisualsNow();
+                    _hud?.RefreshAll();
+                }
+            };
+
+            if (_surfaceRenderer != null && _surfaceRenderer.TreasureChestController != null)
+            {
+                _surfaceRenderer.TreasureChestController.TryStartChestOpenAnimation(chestId, onFlashClimax);
+            }
+            else
+            {
+                onFlashClimax();
+            }
         }
 
         public void SelectFarmTool(string tool)
@@ -846,22 +1359,44 @@ namespace PlanetDiscover.Presentation
 
         public void TravelToSelectedPlanet()
         {
-            var res = Session.TravelToPlanet(SelectedStarMapPlanetId);
-            Session.Log(res.Message);
-            _dirtyVisual = true;
-            _hud.RefreshAll();
+            string targetId = string.IsNullOrEmpty(SelectedStarMapPlanetId) ? "planet_terra_verde" : SelectedStarMapPlanetId;
+            Action performTravel = () =>
+            {
+                var res = Session.TravelToPlanet(targetId);
+                Session.Log(res.Message);
+                _dirtyVisual = true;
+                RefreshVisualsNow();
+                _hud?.RefreshAll();
+            };
+
+            if (ExclusiveUI?.MapLoading != null)
+                ExclusiveUI.MapLoading.TransitionToMap(Session, targetId, performTravel);
+            else
+                performTravel();
         }
 
         public void OpenCharacterModal(string unitId = null)
         {
-            if (_hud?.CharacterModal == null) return;
             if (!string.IsNullOrEmpty(unitId))
                 SelectedJobsUnitId = unitId;
-            _hud.CharacterModal.OpenForUnit(unitId ?? SelectedJobsUnitId);
+
+            // Redireciona sempre para o novo Modal AAA UI Toolkit (10x8 Drag-and-Drop + Herói 3D),
+            // aposentando o modal UGUI legado!
+            if (ExclusiveUI?.SplitCharacterModal != null)
+            {
+                ExclusiveUI.SplitCharacterModal.Open(PlanetDiscover.Presentation.UI.CharacterModalTab.Inventory);
+                return;
+            }
+            _hud?.CharacterModal?.OpenForUnit(unitId ?? SelectedJobsUnitId);
         }
 
         public void ToggleCharacterModal()
         {
+            if (ExclusiveUI?.SplitCharacterModal != null)
+            {
+                ExclusiveUI.SplitCharacterModal.Toggle(PlanetDiscover.Presentation.UI.CharacterModalTab.Inventory);
+                return;
+            }
             _hud?.CharacterModal?.Toggle(SelectedJobsUnitId);
         }
 
@@ -1044,9 +1579,14 @@ namespace PlanetDiscover.Presentation
         public void CompleteTradeContract(string contractId)
         {
             _surfaceRenderer.LiveHeroAnimator?.TriggerActionById("negociando");
-            bool ok = Session.Trade.CompleteContract(contractId, Session.ActivePlanet, Session.Inventory, out string msg);
-            if (ok) Session.NotifyTradeCompleted(1);
-            Session.Log(msg);
+            Session.TryCompleteInterplanetaryContract(contractId);
+            _hud.RefreshAll();
+        }
+
+        public void SignFactionTradePact(FactionId faction)
+        {
+            _surfaceRenderer.LiveHeroAnimator?.TriggerActionById("negociando");
+            Session.TrySignFactionTradePact(faction);
             _hud.RefreshAll();
         }
 
@@ -1074,7 +1614,9 @@ namespace PlanetDiscover.Presentation
             if (Session != null)
             {
                 Session.OnInventoryOverloaded -= HandleInventoryOverloaded;
-                Session.Dispose();
+                // Preserva a sessão ativa quando ela está sendo transferida para outra cena (Khar-Dûn / Nave-Mãe)!
+                if (!ReferenceEquals(KharDunSceneRuntimeController.SharedPhase1Session, Session))
+                    Session.Dispose();
             }
         }
 
@@ -1214,17 +1756,14 @@ namespace PlanetDiscover.Presentation
             _hud.RefreshAll();
         }
 
-        // --- Arena Fechada Livre 360° (Combate Híbrido FFXI + Leis do FFT) ---
+        // --- Arena Fechada Livre 360° (Combate Híbrido FFXI + Leis do FFT — Teclado + Gamepad!) ---
         private void HandleFreeRoamArenaInput(float dt)
         {
-            var kb = Keyboard.current;
-            if (kb == null || Session.ArenaCombat == null || Session.ArenaCombat.IsTacticalPaused) return;
+            if (Session.ArenaCombat == null || Session.ArenaCombat.IsTacticalPaused) return;
 
-            float inputX = 0f, inputZ = 0f;
-            if (kb.wKey.isPressed || kb.upArrowKey.isPressed) inputZ += 1f;
-            if (kb.sKey.isPressed || kb.downArrowKey.isPressed) inputZ -= 1f;
-            if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) inputX -= 1f;
-            if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) inputX += 1f;
+            Vector2 move = DesktopInputRouter.GetMoveVector();
+            float inputX = move.x;
+            float inputZ = move.y;
             if (Mathf.Abs(inputX) < 0.01f && Mathf.Abs(inputZ) < 0.01f) return;
 
             Vector3 fwd = Camera.main != null ? Camera.main.transform.forward : Vector3.forward;
@@ -1249,17 +1788,278 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public void EnterWhiteboxCombatTestArena()
         {
-            var res = Session.StartWhiteboxCombatSandbox();
-            if (!res.Ok) Session.Log(res.Message);
+            Action enterArena = () =>
+            {
+                var res = Session.StartWhiteboxCombatSandbox();
+                if (!res.Ok) Session.Log(res.Message);
+                _dirtyVisual = true;
+                RefreshVisualsNow();
+                _cameraRig?.SnapToFocus(PlanetSurfaceRenderer.TileToWorldPos(0f, -1.5f, 1.2f));
+                _hud?.RefreshAll();
+                ExclusiveUI?.Feedback?.ShowToast("🧪 CENÁRIO BRANCO: Colinas Cubo + 3 Monstros + Party (1–5)!", CombatFeedbackStyle.AchievementToast);
+            };
+
+            if (ExclusiveUI?.MapLoading != null)
+                ExclusiveUI.MapLoading.TransitionToMap(Session, "arena_whitebox_combat", enterArena);
+            else
+                enterArena();
+        }
+
+        /// <summary>
+        /// Vincula a sessão e o repositório de saves ao Banco de Dados exclusivo do Login autenticado.
+        /// Tudo que o usuário fizer ficará salvo dentro da pasta do BD desse login!
+        /// </summary>
+        public void OnUserAccountAuthenticated(LocalAccountRecord account, LocalJsonSaveRepository userRepo)
+        {
+            if (account == null || Session == null) return;
+
+            SaveRepo = userRepo ?? new LocalJsonSaveRepository();
+            Session.ConfigureSaveRepository(SaveRepo);
+            Session.ActiveAccountId = account.AccountId;
+            if (Session.PvPProfile != null)
+            {
+                Session.PvPProfile.PlayerId = account.AccountId;
+                Session.PvPProfile.DisplayName = account.Username;
+            }
+
+            bool hasSave = Session.HasAnySavedGame();
+            ExclusiveUI?.LoginAndMenu?.RefreshContinueButtonAvailability(hasSave);
+            ExclusiveUI?.Feedback?.ShowToast(
+                $"✦ Conta '{account.Username}' conectada ao BD exclusivo!",
+                CombatFeedbackStyle.AchievementToast,
+                2.5f);
+        }
+
+        /// <summary>
+        /// Etapa 2 da Jornada Limpa: confirma a Criação do Herói (Príncipe / Princesa + Nome)
+        /// e limpa qualquer override DEV antes de iniciar o Prólogo.
+        /// </summary>
+        public void ConfirmNewGameHeroCreation(string heroName, bool isFemale)
+        {
+            GameSettingsManager.SetActiveCharacterProfileOverride(string.Empty);
+            GameSettingsManager.SetHeroGender(isFemale ? HeroProtagonistGender.Female : HeroProtagonistGender.Male);
+            Session.ConfigureNewGameHero(heroName, isFemale);
+            _dirtyVisual = true;
+            _hud?.RefreshAll();
+        }
+
+        /// <summary>
+        /// Etapa 3 → 4 da Jornada Limpa: conclui o Prólogo, grava o progresso inicial no BD do usuário
+        /// e carrega DIRETAMENTE a cena oficial da Fase 1 (`Scene_KharDun_CenarioA`), nunca caindo na Base Nova!
+        /// </summary>
+        public void CompletePrologueAndStartChapter01()
+        {
+            Action launchCh01 = () =>
+            {
+                var res = Session.CompletePrologueAndLaunchChapter01();
+                if (!res.Ok) Session.Log(res.Message);
+
+                // Persiste imediatamente o início da Fase 1 no BD vinculado ao login do jogador
+                if (SaveRepo != null)
+                    SaveRepo.SaveToSlot(Session, 1, "Fase 1 — Khar-Dûn (Cratera da Nave)");
+
+                // Compartilha a sessão com a cena oficial AAA da Fase 1 e carrega Scene_KharDun_CenarioA!
+                KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                if (Application.isPlaying && Application.CanStreamedLevelBeLoaded(KharDunSceneRuntimeController.SceneNameA))
+                {
+                    SceneManager.LoadScene(KharDunSceneRuntimeController.SceneNameA);
+                    return;
+                }
+
+                // Fallback EditMode / cena única
+                _hud?.SetGameplayHudVisible(true);
+                _dirtyVisual = true;
+                RefreshVisualsNow();
+                _cameraRig?.SnapToFocus(PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, Chapter01KharDunState.BaseFloorY));
+                ShowCurrentChapter01DialogueUI();
+                _hud?.RefreshAll();
+                ExclusiveUI?.Feedback?.ShowToast("🚀 FASE 1 — KHAR-DÛN: Sobreviva à queda e recupere o Cristal da Matéria!", CombatFeedbackStyle.AchievementToast, 3.2f);
+            };
+
+            if (ExclusiveUI?.MapLoading != null && Application.isPlaying)
+                ExclusiveUI.MapLoading.TransitionToMap(Session, "chapter01_khardun_surface", launchCh01);
+            else
+                launchCh01();
+        }
+
+        /// <summary>
+        /// Continua a última jornada salva no BD exclusivo do login atual (ou abre Criação de Herói caso não exista save).
+        /// Roteia exatamente para a etapa salva: Fase 1 (Khar-Dûn A/B/C), Nave-Mãe ou Base Planetária (somente se conquistada!).
+        /// </summary>
+        public void ContinueSavedJourney()
+        {
+            bool loaded = false;
+            var slots = Session.ListManualSaveSlots();
+            if (slots != null)
+            {
+                int bestSlot = -1;
+                string bestIso = "";
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    if (slots[i] != null && slots[i].Exists &&
+                        string.CompareOrdinal(slots[i].SavedAtIso ?? "", bestIso) >= 0)
+                    {
+                        bestIso = slots[i].SavedAtIso ?? "";
+                        bestSlot = slots[i].SlotIndex;
+                    }
+                }
+                if (bestSlot > 0)
+                    loaded = Session.LoadFromManualSlot(bestSlot).Ok;
+            }
+            if (!loaded && SaveRepo != null && SaveRepo.Exists("save_slot_1"))
+                loaded = SaveRepo.Load(Session, "save_slot_1");
+
+            if (!loaded)
+            {
+                ExclusiveUI?.Feedback?.ShowToast("Nenhum save encontrado neste login — crie seu Herói para iniciar a Fase 1!", CombatFeedbackStyle.AchievementToast, 2.8f);
+                ExclusiveUI?.ThemeManager?.OpenExclusive(ExclusivePanelId.HeroCreation);
+                return;
+            }
+
+            GameSettingsManager.SetActiveCharacterProfileOverride(string.Empty);
+            if (Session.Journey != null)
+                GameSettingsManager.SetHeroGender(Session.Journey.HeroIsFemale ? HeroProtagonistGender.Female : HeroProtagonistGender.Male);
+
+            // Roteamento exato conforme a linha do tempo salva no BD da conta!
+            bool savedInPhase1 = (Session.Journey != null && Session.Journey.CurrentStage == PlayerJourneyStage.Chapter01_KharDun)
+                                 || Session.IsInChapter01KharDun;
+            if (savedInPhase1)
+            {
+                KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                string targetScene = KharDunSceneRuntimeController.SceneNameA;
+                if (Session.Chapter01Trilogy != null)
+                {
+                    if (Session.Chapter01Trilogy.CenarioBHiddenPortalActive) targetScene = KharDunSceneRuntimeController.SceneNameC;
+                    else if (Session.Chapter01Trilogy.CenarioBCaveUnlocked) targetScene = KharDunSceneRuntimeController.SceneNameB;
+                }
+                if (Application.isPlaying && Application.CanStreamedLevelBeLoaded(targetScene))
+                {
+                    SceneManager.LoadScene(targetScene);
+                    return;
+                }
+            }
+
+            bool savedInMotherShip = (Session.Journey != null && Session.Journey.CurrentStage == PlayerJourneyStage.MotherShipHub)
+                                     || Session.IsInsideMotherShip
+                                     || !Session.CanAccessPlanetaryBase(DevModeController.IsDevModeEnabled);
+            if (savedInMotherShip && Application.isPlaying && Application.CanStreamedLevelBeLoaded("Scene_MotherShip_Base"))
+            {
+                KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                SceneManager.LoadScene("Scene_MotherShip_Base");
+                return;
+            }
+
+            _hud?.SetGameplayHudVisible(true);
             _dirtyVisual = true;
             RefreshVisualsNow();
-            _cameraRig?.SnapToFocus(PlanetSurfaceRenderer.TileToWorldPos(0f, -1.5f, 1.2f));
             _hud?.RefreshAll();
-            ExclusiveUI?.Feedback?.ShowToast("🧪 CENÁRIO BRANCO: Colinas Cubo + 3 Monstros + Party (1–5)!", CombatFeedbackStyle.AchievementToast);
+            ExclusiveUI?.Feedback?.ShowToast($"✦ Jornada retomada: {Session.CurrentSaveLocationLabel}", CombatFeedbackStyle.AchievementToast, 2.6f);
+        }
+
+        /// <summary>
+        /// Etapa 4 → 5 da Jornada Limpa: embarca o jogador na Nave-Mãe (Hub principal de 3 Níveis).
+        /// A Base Planetária continua reservada até a conquista do 1º planeta.
+        /// </summary>
+        public void EnterMotherShipHub(MotherShipDeckLevel deck = MotherShipDeckLevel.Level1_Cockpit)
+        {
+            Action enterShip = () =>
+            {
+                var res = Session.CompleteChapter01AndBoardMotherShip(deck);
+                if (!res.Ok) Session.Log(res.Message);
+
+                KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("Scene_MotherShip_Base"))
+                {
+                    SceneManager.LoadScene("Scene_MotherShip_Base");
+                    return;
+                }
+
+                _dirtyVisual = true;
+                RefreshVisualsNow();
+                _hud?.RefreshAll();
+                ExclusiveUI?.Feedback?.ShowToast(
+                    Session.IsPlanetaryBaseUnlocked
+                        ? $"🚀 {Session.CurrentSaveLocationLabel} — Base Planetária também disponível!"
+                        : $"🚀 {Session.CurrentSaveLocationLabel} — Conquiste seu 1º planeta para liberar a Base Planetária!",
+                    CombatFeedbackStyle.AchievementToast,
+                    3.2f);
+            };
+
+            if (ExclusiveUI?.MapLoading != null && Application.isPlaying)
+                ExclusiveUI.MapLoading.TransitionToMap(Session, "mothership_hub", enterShip);
+            else
+                enterShip();
+        }
+
+        public void OpenSettingsFromMenu()
+        {
+            if (ExclusiveUI?.SettingsModal != null)
+            {
+                bool inMenu = ExclusiveUI.ThemeManager != null && ExclusiveUI.ThemeManager.IsBlockingFrontendScreenOpen;
+                ExclusiveUI.SettingsModal.Open(returnToMainMenu: inMenu);
+                return;
+            }
+            _hud?.HeaderBar?.ToggleOptionsModal();
+        }
+
+        /// <summary>
+        /// Inicia a Campanha Jogável do Capítulo I — Khar-Dûn (Mapa 1 Superfície + Mapa 2 Caverna Subterrânea).
+        /// </summary>
+        public void EnterChapter01KharDunCampaign()
+        {
+            Action enterCh01 = () =>
+            {
+                var res = Session.StartChapter01KharDunCampaign();
+                if (!res.Ok) Session.Log(res.Message);
+                _dirtyVisual = true;
+                RefreshVisualsNow();
+                _cameraRig?.SnapToFocus(PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, Chapter01KharDunState.BaseFloorY));
+                ShowCurrentChapter01DialogueUI();
+                _hud?.RefreshAll();
+                ExclusiveUI?.Feedback?.ShowToast("🚀 CAPÍTULO I — KHAR-DÛN (MAPA 1): Saia da nave acidentada!", CombatFeedbackStyle.AchievementToast);
+            };
+
+            if (ExclusiveUI?.MapLoading != null)
+                ExclusiveUI.MapLoading.TransitionToMap(Session, "chapter01_khardun_surface", enterCh01);
+            else
+                enterCh01();
+        }
+
+        public void ShowCurrentChapter01DialogueUI()
+        {
+            if (Session == null || !Session.IsInChapter01KharDun || !Session.Chapter01.HasActiveDialogue)
+                return;
+            var line = Session.Chapter01.CurrentDialogueLine;
+            ExclusiveUI?.GalacticPanels?.ShowDialogueWithVoice(line.PortraitKey, line.Speaker, line.Text, line.VideoCueId);
+        }
+
+        public void AdvanceChapter01DialogueUI()
+        {
+            if (Session == null || !Session.IsInChapter01KharDun) return;
+            Session.AdvanceChapter01Dialogue();
+            if (Session.Chapter01.HasActiveDialogue)
+            {
+                ShowCurrentChapter01DialogueUI();
+            }
+            else
+            {
+                ExclusiveUI?.ThemeManager?.CloseAll();
+                ExclusiveUI?.Feedback?.ShowToast(Session.Chapter01.GetCurrentObjectiveBanner(), CombatFeedbackStyle.AchievementToast);
+            }
+            _dirtyVisual = true;
+            _hud?.RefreshAll();
         }
 
         public void OnPartyCompositionChanged()
         {
+            if (ExclusiveUI?.PartyPreloader != null && Session != null)
+            {
+                string curMap = Session.IsInChapter01KharDun
+                    ? (Session.Chapter01.CurrentMap == Chapter01MapId.Map2_KharDunCavern ? "chapter01_khardun_cavern" : "chapter01_khardun_surface")
+                    : (Session.IsWhiteboxSandboxArena ? "arena_whitebox_combat" : (Session.ActivePlanet?.PlanetId ?? "planet_terra_verde"));
+                ExclusiveUI.PartyPreloader.PreloadPartySyncImmediate(Session, curMap);
+            }
+
             if (Session != null && Session.IsWhiteboxSandboxArena)
             {
                 Session.StartWhiteboxCombatSandbox();
@@ -1312,6 +2112,62 @@ namespace PlanetDiscover.Presentation
             return Vector3.zero;
         }
 
+        /// <summary>
+        /// Executa exatamente o slot `0..7` conectado à classe ativa do personagem principal (teclas 1..8 ou clique no Dock),
+        /// respeitando nível, custo MP/TP e Cooldown escalonado pela força!
+        /// </summary>
+        public void TriggerActiveClassBarSlot(int slotIndex)
+        {
+            if (Session == null) return;
+
+            if (Session.CurrentMode == GameModeState.FreeRoamArenaCombat && Session.ArenaCombat != null)
+            {
+                var arena = Session.ArenaCombat;
+                var leader = arena.Get(Session.ArenaLeaderUnitId);
+                var target = arena.Get(Session.ArenaSelectedTargetId) ?? arena.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
+                Vector3 leaderPos = ResolveArenaCombatantWorldPos(leader?.UnitId);
+                Vector3 targetPos = ResolveArenaCombatantWorldPos(target?.UnitId);
+
+                var res = Session.TryExecuteClassBarSlotInArena(slotIndex, out var slot);
+                if (!res.Ok)
+                {
+                    Session.Log(res.Message);
+                    ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.NormalDamage, 1.8f);
+                }
+                else if (slot != null)
+                {
+                    Vector3 vfxDest = (slot.IsHeal || slot.IsSelfOrPartyBuff) ? leaderPos : targetPos;
+                    AetherMagicArtEffect3DController.PlaySkillEffect(slot.SkillId, leaderPos, vfxDest, this);
+                }
+                _hud?.RefreshAll();
+                return;
+            }
+
+            if (Session.CurrentMode == GameModeState.TacticalCombat || Session.CurrentMode == GameModeState.PvPArena)
+            {
+                var active = Session.Combat.Units.Find(u => u.UnitId == ActiveCombatUnitId && u.IsAlive)
+                    ?? (Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0] : null);
+                var slots = Session.GetActiveHeroSkillBarSlots(active);
+                if (slotIndex >= 0 && slotIndex < slots.Count)
+                {
+                    var sl = slots[slotIndex];
+                    if (sl.HasSkill && sl.IsUnlocked)
+                    {
+                        if (!sl.IsBasicFreeSkill && sl.IsOnCooldown)
+                            ExclusiveUI?.Feedback?.ShowToast($"{sl.DisplayName} em recarga ({sl.CooldownRemainingSeconds:0.0}s)", CombatFeedbackStyle.NormalDamage, 1.6f);
+                        else
+                            SetCombatActionMode("skill", sl.SkillId);
+                    }
+                    else if (sl.HasSkill)
+                    {
+                        ExclusiveUI?.Feedback?.ShowToast($"{sl.DisplayName} desbloqueia no Nível {sl.RequiredLevel}.", CombatFeedbackStyle.NormalDamage, 1.8f);
+                    }
+                }
+                _hud?.RefreshAll();
+                return;
+            }
+        }
+
         public void TriggerArenaWeaponSkill(string wsId = "ws_savage_blade")
         {
             var arena = Session.ArenaCombat;
@@ -1359,6 +2215,20 @@ namespace PlanetDiscover.Presentation
             if (!res.Ok) Session.Log(res.Message);
             else if (target != null)
                 AetherMagicArtEffect3DController.PlayMagicBurstEffect(targetPos, element, element == ElementType.Lightning && target.InWater);
+            _hud.RefreshAll();
+        }
+
+        /// <summary>
+        /// Dispara uma das 4 habilidades sinérgicas do Kit Piloto Tempestade Cósmica na Arena Livre 360°.
+        /// </summary>
+        public void TriggerArenaStormSkill(string stormSkillId)
+        {
+            var arena = Session.ArenaCombat;
+            if (arena == null) return;
+            var target = arena.Get(Session.ArenaSelectedTargetId) ?? arena.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
+            int dmg = arena.CastStormPilotSkill(Session.ArenaLeaderUnitId, target?.UnitId, stormSkillId);
+            if (dmg <= 0)
+                Session.Log("MP insuficiente ou nenhum alvo válido para a habilidade de Tempestade.");
             _hud.RefreshAll();
         }
 

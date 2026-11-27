@@ -453,6 +453,19 @@ namespace PlanetDiscover.Core.Story
                     T("[Portador]", "sorrindo enquanto uma borboleta de poeira estelar pousa na bainha da Espada", "Valeu cada passo. E o melhor... a gente nem começou a explorar de verdade.")
                 }
             });
+
+            // 15. Sala de Máquinas — Gratidão do Anão da Cidade do Koor (1ª Conversa na Nave após o resgate)
+            _scenes.Add(new CrewDialogueScene
+            {
+                SceneId = KoorDwarfMerchantSystem.ShipGratitudeSceneId,
+                Title = "Sem Juros na Sala de Máquinas (Gratidão do Anão)",
+                Category = CrewSceneCategory.ConsequenceReaction,
+                UnlockAtChapterIndex = 1,
+                RequiresSavedAnchor = true,
+                LocationLabel = "Sala de Máquinas da Nave-Mãe",
+                Participants = new[] { "O Anão", "[Portador]" },
+                Turns = KoorDwarfMerchantSystem.BuildShipEngineRoomGratitudeDialogue("[Portador]")
+            });
         }
 
         private static void RegisterLiveBanters()

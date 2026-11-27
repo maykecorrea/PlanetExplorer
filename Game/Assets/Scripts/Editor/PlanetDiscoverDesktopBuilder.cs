@@ -1,0 +1,215 @@
+using System;
+using System.IO;
+using PlanetDiscover.Backend;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PlanetDiscover.Editor
+{
+    /// <summary>
+    /// Pipeline oficial de compilação Desktop AAA Instalável / Steam do Planet Discover:
+    /// - Windows x64 (DirectX 11 / DirectX 12, LZ4HC fast load, FullScreenWindow nativo)
+    /// - Linux x64 / Steam Deck (Vulkan / OpenGLCore, LZ4HC)
+    /// Mantém 100% da qualidade gráfica URP HDR FP16, Sombras 4K, SSAO DepthNormals e Skybox 360°.
+    /// </summary>
+    public static class PlanetDiscoverDesktopBuilder
+    {
+        private const string ScenePath = "Assets/Scenes/PlanetDiscover.unity";
+        private const string AppIconAssetPath = "Assets/Resources/Textures/UI/app_icon.png";
+
+        [MenuItem("Planet Discover/Build Desktop/Windows x64 (Steam & Instalador AAA)")]
+        public static void BuildWindows64Menu()
+        {
+            BuildWindows64Batch();
+        }
+
+        [MenuItem("Planet Discover/Build Desktop/Linux x64 (Steam Deck & PC)")]
+        public static void BuildLinux64Menu()
+        {
+            BuildLinux64Batch();
+        }
+
+        public static void BuildWindows64Batch()
+        {
+            PrepareDesktopProjectSettings(BuildTarget.StandaloneWindows64);
+
+            string projectRoot = Directory.GetParent(Application.dataPath).FullName;
+            string outDir = Path.Combine(projectRoot, "Builds", "Windows64");
+            Directory.CreateDirectory(outDir);
+            string exePath = Path.Combine(outDir, "Planet Discover.exe");
+
+            string[] buildScenes = CollectAllPlayableBuildScenes();
+
+            var options = new BuildPlayerOptions
+            {
+                scenes = buildScenes,
+                locationPathName = exePath,
+                target = BuildTarget.StandaloneWindows64,
+                options = BuildOptions.CompressWithLz4HC
+            };
+
+            BuildReport report = BuildPipeline.BuildPlayer(options);
+            if (report.summary.result != BuildResult.Succeeded)
+            {
+                throw new Exception($"Windows x64 build failed: {report.summary.result} ({report.summary.totalErrors} errors)");
+            }
+
+            WriteDesktopCompanionFiles(outDir, "steam-win64");
+            Debug.Log($"[PlanetDiscoverDesktopBuilder] Build Windows x64 concluído com sucesso em: {exePath} ({report.summary.totalSize / (1024f * 1024f):0.1f} MB)");
+        }
+
+        public static void BuildLinux64Batch()
+        {
+            if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone, BuildTarget.StandaloneLinux64))
+            {
+                throw new Exception("Módulo 'Linux Build Support (Mono)' não está instalado na Unity 6000.3.28f1. Instale pelo Unity Hub -> Add Modules -> Linux Build Support e execute novamente.");
+            }
+
+            PrepareDesktopProjectSettings(BuildTarget.StandaloneLinux64);
+
+            string projectRoot = Directory.GetParent(Application.dataPath).FullName;
+            string outDir = Path.Combine(projectRoot, "Builds", "Linux64");
+            Directory.CreateDirectory(outDir);
+            string binPath = Path.Combine(outDir, "PlanetDiscover.x86_64");
+
+            string[] buildScenes = CollectAllPlayableBuildScenes();
+
+            var options = new BuildPlayerOptions
+            {
+                scenes = buildScenes,
+                locationPathName = binPath,
+                target = BuildTarget.StandaloneLinux64,
+                options = BuildOptions.CompressWithLz4HC
+            };
+
+            BuildReport report = BuildPipeline.BuildPlayer(options);
+            if (report.summary.result != BuildResult.Succeeded)
+            {
+                throw new Exception($"Linux x64 build failed: {report.summary.result} ({report.summary.totalErrors} errors)");
+            }
+
+            WriteDesktopCompanionFiles(outDir, "steam-linux64");
+            Debug.Log($"[PlanetDiscoverDesktopBuilder] Build Linux x64 concluído com sucesso em: {binPath} ({report.summary.totalSize / (1024f * 1024f):0.1f} MB)");
+        }
+
+        private static void PrepareDesktopProjectSettings(BuildTarget target)
+        {
+            HeroModelAndAnimationImporter.SyncHeroV5RigAndPbrMaterials();
+            PlanetDiscoverSceneBuilder.BuildSceneCore();
+
+            PlayerSettings.productName = "Planet Discover";
+            PlayerSettings.companyName = "PlanetDiscoverStudio";
+            PlayerSettings.bundleVersion = BackendEndpointConfig.CurrentClientVersion;
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, "com.planetdiscoverstudio.planetdiscover");
+
+            PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+            PlayerSettings.defaultIsNativeResolution = true;
+            PlayerSettings.defaultScreenWidth = 1920;
+            PlayerSettings.defaultScreenHeight = 1080;
+            PlayerSettings.resizableWindow = true;
+            PlayerSettings.allowFullscreenSwitch = true;
+            PlayerSettings.runInBackground = true;
+            PlayerSettings.visibleInBackground = true;
+            PlayerSettings.useFlipModelSwapchain = true;
+            PlayerSettings.gpuSkinning = true;
+            PlayerSettings.SplashScreen.show = false;
+            PlayerSettings.SplashScreen.showUnityLogo = false;
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
+
+            // Configura APIs gráficas nativas AAA por plataforma
+            PlayerSettings.SetUseDefaultGraphicsAPIs(target, false);
+            if (target == BuildTarget.StandaloneWindows64)
+            {
+                PlayerSettings.SetGraphicsAPIs(target, new[]
+                {
+                    GraphicsDeviceType.Direct3D11,
+                    GraphicsDeviceType.Direct3D12
+                });
+            }
+            else if (target == BuildTarget.StandaloneLinux64)
+            {
+                PlayerSettings.SetGraphicsAPIs(target, new[]
+                {
+                    GraphicsDeviceType.Vulkan,
+                    GraphicsDeviceType.OpenGLCore
+                });
+            }
+
+            // Aplica o ícone oficial do jogo no executável
+            var appIcon = AssetDatabase.LoadAssetAtPath<Texture2D>(AppIconAssetPath);
+            if (appIcon != null)
+            {
+                PlayerSettings.SetIcons(NamedBuildTarget.Standalone, new[] { appIcon }, IconKind.Any);
+            }
+
+            // Garante qualidade PC (index 1) ativa como padrão Standalone
+            QualitySettings.SetQualityLevel(1, true);
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+        }
+
+        public static readonly string[] OfficialPlayableScenePaths =
+        {
+            ScenePath,
+            "Assets/Scenes/Scene_KharDun_CenarioA.unity",
+            "Assets/Scenes/Scene_KharDun_CenarioB.unity",
+            "Assets/Scenes/Scene_KharDun_CenarioC.unity",
+            "Assets/Scenes/Scene_Arena_KharDun_CenarioA.unity",
+            "Assets/Scenes/Scene_Arena_KharDun_CenarioC.unity",
+            "Assets/Scenes/Scene_Arena_KharDun_Boss.unity",
+            "Assets/Scenes/Scene_MotherShip_Base.unity"
+        };
+
+        public static string[] EnsureAllPlayableScenesInBuildSettings()
+        {
+            return CollectAllPlayableBuildScenes();
+        }
+
+        private static string[] CollectAllPlayableBuildScenes()
+        {
+            string projectRoot = Directory.GetParent(Application.dataPath).FullName;
+
+            // Garante que as 3 arenas paralelas de Khar-Dûn existam em disco antes de empacotar o Build Desktop
+            bool anyArenaMissing =
+                !File.Exists(Path.Combine(projectRoot, "Assets/Scenes/Scene_Arena_KharDun_CenarioA.unity")) ||
+                !File.Exists(Path.Combine(projectRoot, "Assets/Scenes/Scene_Arena_KharDun_CenarioC.unity")) ||
+                !File.Exists(Path.Combine(projectRoot, "Assets/Scenes/Scene_Arena_KharDun_Boss.unity"));
+            if (anyArenaMissing)
+            {
+                PlanetDiscover.EditorTools.KharDunParallelArenaSceneBuilder.BuildAllThreeParallelArenasInternal();
+            }
+
+            var scenes = new System.Collections.Generic.List<string>(OfficialPlayableScenePaths.Length);
+            for (int i = 0; i < OfficialPlayableScenePaths.Length; i++)
+            {
+                string candidate = OfficialPlayableScenePaths[i];
+                if (File.Exists(Path.Combine(projectRoot, candidate)))
+                    scenes.Add(candidate);
+                else
+                    Debug.LogWarning($"[PlanetDiscoverDesktopBuilder] Cena oficial ausente em disco: {candidate}");
+            }
+
+            var editorList = new EditorBuildSettingsScene[scenes.Count];
+            for (int i = 0; i < scenes.Count; i++)
+                editorList[i] = new EditorBuildSettingsScene(scenes[i], true);
+            EditorBuildSettings.scenes = editorList;
+            Debug.Log($"[PlanetDiscoverDesktopBuilder] {scenes.Count}/{OfficialPlayableScenePaths.Length} cenas incluídas no Build Desktop AAA: {string.Join(", ", scenes)}");
+            return scenes.ToArray();
+        }
+
+        private static void WriteDesktopCompanionFiles(string outDir, string channel)
+        {
+            string cfgPath = Path.Combine(outDir, "server_config.json");
+            string json = "{\n"
+                + $"  \"apiBaseUrl\": \"{BackendEndpointConfig.DefaultProductionApiUrl}\",\n"
+                + $"  \"distributionChannel\": \"{channel}\",\n"
+                + $"  \"clientVersion\": \"{BackendEndpointConfig.CurrentClientVersion}\"\n"
+                + "}\n";
+            File.WriteAllText(cfgPath, json);
+        }
+    }
+}

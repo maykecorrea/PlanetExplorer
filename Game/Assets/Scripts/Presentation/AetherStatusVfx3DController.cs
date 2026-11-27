@@ -17,13 +17,26 @@ namespace PlanetDiscover.Presentation
         private CombatUnitState _boundUnit;
         private Transform _vfxRoot;
         private readonly Dictionary<StatusEffectType, GameObject> _activeRigs = new Dictionary<StatusEffectType, GameObject>();
+        private readonly Dictionary<StatusEffectType, GameObject> _overheadDebuffSigils = new Dictionary<StatusEffectType, GameObject>();
         private readonly List<StatusEffectType> _toRemoveCache = new List<StatusEffectType>(8);
         private float _animClock;
 
         private static Texture2D _softGlowTex;
         private static Shader _cachedParticleShader;
+        private static Mesh _cachedQuadMesh;
+        private static readonly Dictionary<StatusEffectType, Texture2D> _customSigilTexCache = new Dictionary<StatusEffectType, Texture2D>();
 
         public int ActiveVfxCount => _activeRigs.Count;
+        public int ActiveOverheadDebuffSigilCount => _overheadDebuffSigils.Count;
+
+        public static readonly StatusEffectType[] All18DebuffTypes =
+        {
+            StatusEffectType.Poison, StatusEffectType.Burn, StatusEffectType.Blind, StatusEffectType.Silence,
+            StatusEffectType.Sleep, StatusEffectType.Immobilize, StatusEffectType.Disable, StatusEffectType.Slow,
+            StatusEffectType.Stop, StatusEffectType.Stun, StatusEffectType.Petrify, StatusEffectType.Confuse,
+            StatusEffectType.Berserk, StatusEffectType.Charm, StatusEffectType.Doom, StatusEffectType.Toad,
+            StatusEffectType.Undead, StatusEffectType.Atheist
+        };
 
         public void BindUnit(CombatUnitState unit)
         {
@@ -47,6 +60,7 @@ namespace PlanetDiscover.Presentation
             _animClock += Time.deltaTime;
             SyncActiveStatuses();
             AnimateActiveRigs(Time.deltaTime);
+            LayoutOverheadDebuffSigils();
         }
 
         public void SyncActiveStatuses()
@@ -67,23 +81,160 @@ namespace PlanetDiscover.Presentation
                 if (_activeRigs.TryGetValue(st, out var rigObj) && rigObj != null)
                     SafeDestroy(rigObj);
                 _activeRigs.Remove(st);
+                if (_overheadDebuffSigils.TryGetValue(st, out var sigObj) && sigObj != null)
+                    SafeDestroy(sigObj);
+                _overheadDebuffSigils.Remove(st);
             }
 
-            // 2. Spawna VFX 3D para novos status ativos
+            // 2. Spawna VFX 3D + Sigilo Espectral Acima da Cabeça (para todos os 18 Debuffs!)
             if (_boundUnit.Statuses == null) return;
             for (int i = 0; i < _boundUnit.Statuses.Count; i++)
             {
                 var s = _boundUnit.Statuses[i];
                 if (s.RemainingSeconds <= 0f || s.Type == StatusEffectType.None) continue;
-                if (_activeRigs.ContainsKey(s.Type)) continue;
-
-                var rig = BuildStatusVfxRig(s.Type);
-                if (rig != null)
+                if (!_activeRigs.ContainsKey(s.Type))
                 {
-                    rig.transform.SetParent(_vfxRoot, false);
-                    _activeRigs[s.Type] = rig;
+                    var rig = BuildStatusVfxRig(s.Type);
+                    if (rig != null)
+                    {
+                        rig.transform.SetParent(_vfxRoot, false);
+                        _activeRigs[s.Type] = rig;
+                    }
+                }
+
+                if (IsOverheadDebuffType(s.Type) && !_overheadDebuffSigils.ContainsKey(s.Type))
+                {
+                    var sigil = BuildOverheadDebuffSigil(s.Type);
+                    if (sigil != null)
+                    {
+                        sigil.transform.SetParent(_vfxRoot, false);
+                        _overheadDebuffSigils[s.Type] = sigil;
+                    }
                 }
             }
+
+            LayoutOverheadDebuffSigils();
+        }
+
+        private float ResolveOverheadAnchorY()
+        {
+            var rend = GetComponentInChildren<Renderer>();
+            if (rend != null && rend.bounds.size.y > 0.35f)
+            {
+                float localTop = rend.bounds.max.y - transform.position.y;
+                if (localTop > 0.8f && localTop < 6.5f)
+                    return localTop + 0.58f;
+            }
+            return 2.38f;
+        }
+
+        private void LayoutOverheadDebuffSigils()
+        {
+            if (_overheadDebuffSigils.Count == 0) return;
+            float baseY = ResolveOverheadAnchorY();
+            int count = _overheadDebuffSigils.Count;
+            int idx = 0;
+            float spacing = 0.72f;
+            float startX = -((count - 1) * spacing * 0.5f);
+            Camera cam = Camera.main;
+
+            foreach (var kv in _overheadDebuffSigils)
+            {
+                var go = kv.Value;
+                if (go == null) continue;
+                float bob = Mathf.Sin(_animClock * 3.1f + idx * 1.1f) * 0.06f;
+                float arcY = count > 1 ? Mathf.Cos(((idx / (float)Mathf.Max(1, count - 1)) - 0.5f) * Mathf.PI * 0.6f) * 0.12f : 0f;
+                go.transform.localPosition = new Vector3(startX + idx * spacing, baseY + arcY + bob, 0f);
+
+                if (cam != null)
+                {
+                    Vector3 toCam = cam.transform.position - go.transform.position;
+                    if (toCam.sqrMagnitude > 0.001f)
+                        go.transform.rotation = Quaternion.LookRotation(-toCam.normalized, Vector3.up);
+                }
+                idx++;
+            }
+        }
+
+        public static bool IsOverheadDebuffType(StatusEffectType type)
+        {
+            for (int i = 0; i < All18DebuffTypes.Length; i++)
+                if (All18DebuffTypes[i] == type) return true;
+            return false;
+        }
+
+        public static Color GetDebuffOverheadColor(StatusEffectType type)
+        {
+            switch (type)
+            {
+                case StatusEffectType.Poison: return new Color(0.49f, 1.00f, 0.23f, 1f);
+                case StatusEffectType.Burn: return new Color(1.00f, 0.38f, 0.10f, 1f);
+                case StatusEffectType.Blind: return new Color(0.56f, 0.49f, 1.00f, 1f);
+                case StatusEffectType.Silence: return new Color(1.00f, 0.22f, 0.32f, 1f);
+                case StatusEffectType.Sleep: return new Color(0.36f, 0.52f, 1.00f, 1f);
+                case StatusEffectType.Immobilize: return new Color(0.54f, 0.31f, 1.00f, 1f);
+                case StatusEffectType.Disable: return new Color(1.00f, 0.54f, 0.17f, 1f);
+                case StatusEffectType.Slow: return new Color(0.23f, 0.49f, 1.00f, 1f);
+                case StatusEffectType.Stop: return new Color(0.50f, 0.94f, 1.00f, 1f);
+                case StatusEffectType.Stun: return new Color(1.00f, 0.89f, 0.30f, 1f);
+                case StatusEffectType.Petrify: return new Color(0.72f, 0.80f, 0.88f, 1f);
+                case StatusEffectType.Confuse: return new Color(1.00f, 0.85f, 0.24f, 1f);
+                case StatusEffectType.Berserk: return new Color(1.00f, 0.14f, 0.14f, 1f);
+                case StatusEffectType.Charm: return new Color(1.00f, 0.43f, 0.71f, 1f);
+                case StatusEffectType.Doom: return new Color(0.69f, 0.22f, 1.00f, 1f);
+                case StatusEffectType.Toad: return new Color(0.32f, 0.91f, 0.44f, 1f);
+                case StatusEffectType.Undead: return new Color(0.65f, 0.55f, 0.88f, 1f);
+                case StatusEffectType.Atheist: return new Color(0.78f, 0.82f, 0.86f, 1f);
+                default: return new Color(1.00f, 0.88f, 0.45f, 1f);
+            }
+        }
+
+        private GameObject BuildOverheadDebuffSigil(StatusEffectType type)
+        {
+            if (_cachedQuadMesh == null)
+            {
+                var tmp = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                _cachedQuadMesh = tmp.GetComponent<MeshFilter>().sharedMesh;
+                SafeDestroy(tmp);
+            }
+
+            var go = new GameObject($"OverheadDebuffSigil_{type}");
+            go.transform.localScale = Vector3.one * 0.82f;
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = _cachedQuadMesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = VfxObjectPoolAndLibrary.GetTemplateMaterial(VfxShaderKind.StatusOverheadSigil);
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+
+            // Plug-and-play: se existir 'Resources/Textures/VFX/Debuffs/sigil_<type>.png', usa automaticamente; senão usa máscara limpa!
+            if (!_customSigilTexCache.TryGetValue(type, out var sigilTex))
+            {
+                sigilTex = Resources.Load<Texture2D>($"Textures/VFX/Debuffs/sigil_{type.ToString().ToLowerInvariant()}");
+                _customSigilTexCache[type] = sigilTex;
+            }
+            if (sigilTex == null)
+            {
+                sigilTex = (type == StatusEffectType.Slow || type == StatusEffectType.Stop || type == StatusEffectType.Doom)
+                    ? VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.QuantumClock)
+                    : (type == StatusEffectType.Silence || type == StatusEffectType.Disable || type == StatusEffectType.Berserk)
+                        ? VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.ImpactStar)
+                        : VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.AnuCircle);
+            }
+
+            var noiseTex = VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.SmokeDissolve);
+            Color col = GetDebuffOverheadColor(type);
+            var mpb = new MaterialPropertyBlock();
+            if (sigilTex != null) mpb.SetTexture("_MainTex", sigilTex);
+            if (noiseTex != null) mpb.SetTexture("_NoiseTex", noiseTex);
+            mpb.SetColor("_Color", col);
+            mpb.SetColor("_CoreColor", new Color(col.r * 2.2f + 0.7f, col.g * 2.2f + 0.7f, col.b * 2.2f + 0.7f, 1f));
+            mpb.SetFloat("_EmissionPower", 2.75f);
+            mpb.SetFloat("_PulseSpeed", 3.4f);
+            mpb.SetFloat("_HaloStrength", 0.72f);
+            mpb.SetFloat("_Alpha", 0.96f);
+            mr.SetPropertyBlock(mpb);
+            return go;
         }
 
         private void AnimateActiveRigs(float dt)

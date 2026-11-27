@@ -78,7 +78,7 @@ namespace PlanetDiscover.Editor
                 File.Copy(bgSrc, Path.Combine(outTemplateData, "loading_bg.png"), true);
         }
 
-        private static void BuildSceneCore()
+        internal static void BuildSceneCore()
         {
             if (!Directory.Exists(ResourcesDir))
                 Directory.CreateDirectory(ResourcesDir);
@@ -157,21 +157,22 @@ namespace PlanetDiscover.Editor
 
             if (!volProfile.TryGet(out Bloom bloom)) bloom = volProfile.Add<Bloom>(true);
             bloom.active = true;
-            bloom.threshold.Override(1.12f);
-            bloom.intensity.Override(0.28f);
-            bloom.scatter.Override(0.45f);
+            bloom.threshold.Override(1.42f);
+            bloom.intensity.Override(0.24f);
+            bloom.scatter.Override(0.44f);
+            bloom.highQualityFiltering.Override(true);
 
             if (!volProfile.TryGet(out DepthOfField dof)) dof = volProfile.Add<DepthOfField>(true);
             dof.active = false;
 
             EditorUtility.SetDirty(volProfile);
 
-            // Garante qualidade AAA no URP Pipeline Asset (RenderScale 1.0, MSAA 4x, Sombras 2048px)
+            // Garante qualidade AAA Desktop no URP Pipeline Asset (RenderScale 1.0, MSAA 4x, Sombras 120m)
             if (GraphicsSettings.defaultRenderPipeline is UniversalRenderPipelineAsset urpAsset)
             {
                 urpAsset.renderScale = 1.0f;
                 urpAsset.msaaSampleCount = 4;
-                urpAsset.shadowDistance = 75f;
+                urpAsset.shadowDistance = 120f;
                 EditorUtility.SetDirty(urpAsset);
             }
 
@@ -194,7 +195,7 @@ namespace PlanetDiscover.Editor
             var light = lightGo.AddComponent<Light>();
             light.type = LightType.Directional;
             light.shadows = LightShadows.Soft;
-            light.intensity = 1.35f;
+            light.intensity = 1.18f;
             lightGo.transform.rotation = Quaternion.Euler(50f, 42f, 0f);
 
             // Volume global de pós-processamento

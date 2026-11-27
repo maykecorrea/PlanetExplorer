@@ -58,6 +58,7 @@ namespace PlanetDiscover.Presentation
         private readonly Dictionary<string, HeroAnimationController> _combatUnitAnimators = new Dictionary<string, HeroAnimationController>();
         private readonly Dictionary<string, MonsterAnimationController> _arenaMonsterAnimators = new Dictionary<string, MonsterAnimationController>();
         private readonly Dictionary<string, Vector3> _combatUnitPositions = new Dictionary<string, Vector3>();
+        private readonly Dictionary<string, Vector3> _arenaPrevPositions = new Dictionary<string, Vector3>();
         private readonly Dictionary<string, GameObject> _arenaCombatantObjects = new Dictionary<string, GameObject>();
         private bool _isWhiteboxSandboxMode;
         private Material _whiteboxFloorMat;
@@ -101,9 +102,44 @@ namespace PlanetDiscover.Presentation
         public PetCompanionController PetController => _petController;
         private Stage01TerraNovaMapController _stage01MapController;
         public Stage01TerraNovaMapController Stage01MapController => _stage01MapController;
+        private Chapter01KharDunSceneController _chapter01Controller;
+        public Chapter01KharDunSceneController Chapter01Controller => _chapter01Controller;
+        private TreasureChestWorldController _treasureChestController;
+        public TreasureChestWorldController TreasureChestController => _treasureChestController;
         private RealisticWaterInteractionController _waterController;
         public RealisticWaterInteractionController WaterController => _waterController;
+        private CombatFieldEntity3DController _fieldEntityController;
+        public CombatFieldEntity3DController FieldEntityController => _fieldEntityController;
         public ScenarioMonumentalBoundaryBuilder.BoundaryBuildReport LastBoundaryReport { get; private set; }
+        public bool IsWorldVisible { get; private set; } = true;
+
+        /// <summary>
+        /// Oculta/exibe APENAS os containers filhos do mundo 3D (NUNCA desativa this.gameObject / GameRoot,
+        /// que também hospeda GameBootstrapController, UIDocument, ExclusiveUI e GameAudioManager!).
+        /// </summary>
+        public void SetWorldVisible(bool visible)
+        {
+            IsWorldVisible = visible;
+            if (_worldRoot != null) _worldRoot.gameObject.SetActive(visible);
+            if (_entitiesRoot != null) _entitiesRoot.gameObject.SetActive(visible);
+            if (_highlightsRoot != null) _highlightsRoot.gameObject.SetActive(visible);
+            if (!visible)
+            {
+                _hangarController?.SetVisible(false);
+                _mothershipController?.SetVisible(false);
+                _petController?.SetVisible(false);
+            }
+            if (_stage01MapController != null)
+            {
+                var stRoot = transform.Find("Stage01TerraNovaMapRoot");
+                if (stRoot != null) stRoot.gameObject.SetActive(visible);
+            }
+            if (_chapter01Controller != null)
+            {
+                var chRoot = transform.Find("Chapter01KharDunRoot");
+                if (chRoot != null) chRoot.gameObject.SetActive(visible);
+            }
+        }
 
         public void Initialize(PixelArtGenerator art)
         {
@@ -144,8 +180,19 @@ namespace PlanetDiscover.Presentation
                                     ?? gameObject.AddComponent<Stage01TerraNovaMapController>();
             _stage01MapController.EnsureRoot(transform);
 
+            _chapter01Controller = gameObject.GetComponent<Chapter01KharDunSceneController>()
+                                   ?? gameObject.AddComponent<Chapter01KharDunSceneController>();
+            _chapter01Controller.EnsureRoot(transform);
+
+            _treasureChestController = gameObject.GetComponent<TreasureChestWorldController>()
+                                       ?? gameObject.AddComponent<TreasureChestWorldController>();
+            _treasureChestController.EnsureRoot(transform);
+
             _waterController = gameObject.GetComponent<RealisticWaterInteractionController>()
                                ?? gameObject.AddComponent<RealisticWaterInteractionController>();
+            _fieldEntityController = gameObject.GetComponent<CombatFieldEntity3DController>()
+                                     ?? gameObject.AddComponent<CombatFieldEntity3DController>();
+            _fieldEntityController.EnsureRoot(transform);
 
             CreateHoverCursor();
         }
@@ -159,10 +206,18 @@ namespace PlanetDiscover.Presentation
             if (_mothershipController != null) _mothershipController.SetVisible(visible);
             if (_petController != null) _petController.SetVisible(visible);
             if (_stage01MapController != null) _stage01MapController.SetVisible(visible);
+            if (_chapter01Controller != null && !visible) _chapter01Controller.SyncWithState(null, false);
+            if (_treasureChestController != null && !visible) _treasureChestController.SyncWithSession(null, false);
         }
 
         public void UpdateLiveWorldAnimations(GameSession session, float dt)
         {
+            if (session != null && session.IsInChapter01KharDun && _chapter01Controller != null)
+            {
+                _chapter01Controller.UpdateAnimations(session.Chapter01, dt);
+                if (_petController != null) _petController.UpdateLive(session, this, dt);
+                return;
+            }
             if (_hangarController != null)
                 _hangarController.UpdateLive(session, this, dt);
             if (_mothershipController != null)
@@ -186,9 +241,26 @@ namespace PlanetDiscover.Presentation
             var hero = session.PlayerSquad[0];
             var eqCtrl = _liveHeroObject.GetComponent<CharacterVisualEquipmentController>() ?? _liveHeroObject.AddComponent<CharacterVisualEquipmentController>();
             eqCtrl.ApplyVisualLoadout(hero, session.MedicalBackpack);
+            if (_liveHeroIs3D)
+            {
+                string activeProfile = !string.IsNullOrEmpty(_liveHeroProfileId)
+                    ? _liveHeroProfileId
+                    : GameSettingsManager.GetActiveHeroProfileId();
+                var wpnCtrl = _liveHeroObject.GetComponent<CharacterWeaponAttachmentController>() ?? _liveHeroObject.AddComponent<CharacterWeaponAttachmentController>();
+                wpnCtrl.ApplyLoadoutForUnit(hero, activeProfile, session.WeaponEnchants);
+            }
         }
 
-        public void UpdateFreeHeroTransform(GameSession session, float rawInputX = 0f, float rawInputZ = 0f, float dt = 0f, bool isWalkMode = false)
+        public void UpdateFreeHeroTransform(
+            GameSession session,
+            float rawInputX = 0f,
+            float rawInputZ = 0f,
+            float dt = 0f,
+            bool isWalkMode = false,
+            bool isSprintMode = false,
+            bool isCrouching = false,
+            float jumpOffsetY = 0f,
+            float strideSpeedMultiplier = 1.0f)
         {
             if (session == null || session.CurrentMode != GameModeState.FarmAndExplore) return;
             string desiredProfile = GameSettingsManager.GetActiveHeroProfileId();
@@ -197,7 +269,9 @@ namespace PlanetDiscover.Presentation
                 EnsureOrSwapLiveHeroModel(session, session.ActiveGrid);
             }
             if (_liveHeroObject == null) return;
-            float hy = GetWorldSurfaceY(session.ActiveGrid, session.HeroMapTile.X, session.HeroMapTile.Z);
+            float hy = (session.IsInChapter01KharDun && session.Chapter01 != null)
+                ? session.Chapter01.SampleFloorY(session.HeroWorldX * TileScale, session.HeroWorldZ * TileScale)
+                : GetWorldSurfaceY(session.ActiveGrid, session.HeroMapTile.X, session.HeroMapTile.Z);
             float targetY = _liveHeroIs3D ? hy : (hy + 0.575f);
             if (!_hasLiveHeroSmoothedY || dt <= 0f || Mathf.Abs(targetY - _liveHeroSmoothedY) > 2.0f)
                 _liveHeroSmoothedY = targetY;
@@ -205,10 +279,10 @@ namespace PlanetDiscover.Presentation
                 _liveHeroSmoothedY = Mathf.MoveTowards(_liveHeroSmoothedY, targetY, 6.5f * dt);
             _hasLiveHeroSmoothedY = true;
 
-            _liveHeroObject.transform.position = TileToWorldPos(session.HeroWorldX, session.HeroWorldZ, _liveHeroSmoothedY);
+            _liveHeroObject.transform.position = TileToWorldPos(session.HeroWorldX, session.HeroWorldZ, _liveHeroSmoothedY + Mathf.Max(0f, jumpOffsetY));
             _liveHeroObject.transform.rotation = Quaternion.Euler(0f, session.HeroYawDegrees, 0f);
             if (LiveHeroAnimator != null && dt > 0f)
-                LiveHeroAnimator.UpdateLocomotion(rawInputX, rawInputZ, hy, dt, isWalkMode);
+                LiveHeroAnimator.UpdateLocomotion(rawInputX, rawInputZ, hy, dt, isWalkMode, isSprintMode, isCrouching, strideSpeedMultiplier);
         }
 
         public void Rebuild(
@@ -230,7 +304,27 @@ namespace PlanetDiscover.Presentation
                 Camera.main.backgroundColor = new Color(0.92f, 0.94f, 0.97f);
             }
 
+            bool isChapter01Explore = !isWhitebox
+                                      && session != null
+                                      && session.IsInChapter01KharDun
+                                      && session.CurrentMode == GameModeState.FarmAndExplore;
+
+            if (Camera.main != null && isChapter01Explore)
+            {
+                bool isCavern = session.Chapter01.CurrentMap == PlanetDiscover.Core.Story.Chapter01MapId.Map2_KharDunCavern;
+                Camera.main.clearFlags = CameraClearFlags.SolidColor;
+                Camera.main.backgroundColor = isCavern
+                    ? new Color(0.02f, 0.03f, 0.06f)
+                    : new Color(0.28f, 0.16f, 0.12f);
+            }
+
+            if (_chapter01Controller != null)
+                _chapter01Controller.SyncWithState(session?.Chapter01, isChapter01Explore);
+            if (_treasureChestController != null)
+                _treasureChestController.SyncWithSession(session, !isWhitebox && session != null && session.CurrentMode == GameModeState.FarmAndExplore);
+
             bool useStage01BaseMap = !isWhitebox
+                                     && !isChapter01Explore
                                      && session != null
                                      && session.CurrentMode != GameModeState.PvPArena
                                      && session.ActivePlanet != null
@@ -238,13 +332,13 @@ namespace PlanetDiscover.Presentation
             if (_stage01MapController != null)
                 _stage01MapController.SetActiveForStage01(useStage01BaseMap);
 
-            if (isWhitebox)
+            if (isWhitebox || isChapter01Explore)
             {
                 foreach (var kv in _tileBlocks)
                     kv.Value.SetActive(false);
                 if (_hangarController != null) _hangarController.SetVisible(false);
                 if (_mothershipController != null) _mothershipController.SetVisible(false);
-                if (_petController != null) _petController.SetVisible(false);
+                if (isWhitebox && _petController != null) _petController.SetVisible(false);
                 ClearDynamicObjects();
             }
             else
@@ -310,20 +404,20 @@ namespace PlanetDiscover.Presentation
                                 }
                                 else
                                 {
-                                    var modelId = cell.Structure.BuildingId;
-                                    if (modelId == "hangar_building" && session != null && session.Hangar != null)
-                                    {
-                                        if (session.Hangar.HangarLevel >= 3)
-                                            modelId = "hangar_building_lv3";
-                                        else if (session.Hangar.HangarLevel == 2)
-                                            modelId = "hangar_building_lv2";
-                                    }
+                                    string modelResourcePath = ResolveNewBaseBuildingResourcePath(cell.Structure.BuildingId, out float customScale);
                                     var tex = _art.GetStructureOrResourceTexture(cell.Structure.BuildingId);
-                                    float scale = Mathf.Max(cell.Structure.Width, cell.Structure.Height) * 1.45f;
-                                    // Quando o Mapa Base 3D da 1ª Fase está ativo, os prédios pousam exatamente sobre a laje Titânio-Pérola (+0.078f)
+                                    float scale = customScale > 0f
+                                        ? customScale
+                                        : Mathf.Max(cell.Structure.Width, cell.Structure.Height) * 1.45f;
+                                    // Quando o Mapa Base 3D da 1ª Fase está ativo, faz snap exato no Socket arquitetônico do prédio!
                                     float padOffsetY = (_stage01MapController != null && _stage01MapController.IsActiveForCurrentPlanet) ? 0.078f : 0.015f;
                                     Vector3 structWorldPos = TileToWorldPos(cx, cz, originY + padOffsetY);
-                                    var spawned = SpawnModelOrBillboard($"Struct_{cell.Structure.BuildingId}", $"Models/{modelId}", tex, structWorldPos, scale);
+                                    if (_stage01MapController != null && _stage01MapController.IsActiveForCurrentPlanet &&
+                                        TryResolveStage01BuildingSocket(cell.Structure.BuildingId, out var bSocket))
+                                    {
+                                        structWorldPos = bSocket.position;
+                                    }
+                                    var spawned = SpawnModelOrBillboard($"Struct_{cell.Structure.BuildingId}", modelResourcePath, tex, structWorldPos, scale);
                                     if (cell.Structure.BuildingId == "hangar_building" && spawned != null && _hangarController != null)
                                     {
                                         _hangarController.BindHangarInstance(spawned, structWorldPos);
@@ -405,25 +499,38 @@ namespace PlanetDiscover.Presentation
                     float visualScale = mobProf != null ? mobProf.VisualScale : (c.HasTailSpikeFlail ? 1.55f : 1.15f);
                     var tex = _art.GetUnitTexture(c.IsPlayerTeam, c.IsRangedArchetype ? JobType.BioMage : JobType.Vanguard, c.IsPlayerTeam ? null : "void_beetle");
                     var go = SpawnModelOrBillboard($"Arena_{c.UnitId}", resPath, tex, worldPos, visualScale);
+                    GroundCombatantModelToSurface(go, worldPos.y, isMonster: !c.IsPlayerTeam);
                     go.transform.rotation = Quaternion.Euler(0f, c.FacingYawDeg, 0f);
+                    AttachArenaClickCollider(go, c.UnitId, c.IsPlayerTeam);
                     _arenaCombatantObjects[c.UnitId] = go;
-                    _combatUnitPositions[c.UnitId] = worldPos;
+                    _combatUnitPositions[c.UnitId] = go.transform.position;
 
                     if (c.IsPlayerTeam && go.name.StartsWith("Blender_", StringComparison.Ordinal))
                     {
+                        string arenaProfileId = ResolveFreeRoamArenaProfileId(c, session.ArenaLeaderUnitId);
                         var anim = go.GetComponent<HeroAnimationController>() ?? go.AddComponent<HeroAnimationController>();
-                        anim.ApplyProfile(c.UnitId == session.ArenaLeaderUnitId ? "hero_prince_anu" : "grao_arconte_lamina", combatStance: true);
+                        anim.ApplyProfile(arenaProfileId, combatStance: true);
                         _combatUnitAnimators[c.UnitId] = anim;
                         if (go.GetComponent<ZeroGDreadlockPhysics>() == null)
                             go.AddComponent<ZeroGDreadlockPhysics>();
+
+                        var matchedUnit = FindSquadUnitById(session, c.UnitId, c.UnitId == session.ArenaLeaderUnitId);
+                        var wpnCtrl = go.GetComponent<CharacterWeaponAttachmentController>() ?? go.AddComponent<CharacterWeaponAttachmentController>();
+                        wpnCtrl.ApplyLoadoutForUnit(matchedUnit, arenaProfileId, session.WeaponEnchants);
                     }
-                    else if (!c.IsPlayerTeam && go.name.StartsWith("Blender_", StringComparison.Ordinal))
+                    else if (!c.IsPlayerTeam)
                     {
-                        var mobAnim = go.GetComponent<MonsterAnimationController>() ?? go.AddComponent<MonsterAnimationController>();
-                        mobAnim.Initialize();
-                        _arenaMonsterAnimators[c.UnitId] = mobAnim;
+                        MonsterAnimationController.EnforceAlwaysVisible(go);
+                        if (go.name.StartsWith("Blender_", StringComparison.Ordinal))
+                        {
+                            var mobAnim = go.GetComponent<MonsterAnimationController>() ?? go.AddComponent<MonsterAnimationController>();
+                            mobAnim.Initialize();
+                            _arenaMonsterAnimators[c.UnitId] = mobAnim;
+                        }
                     }
                 }
+                EnsureArenaTargetSelectionRing();
+                UpdateArenaTargetSelectionRing(session, 0f);
             }
             else if (session.CurrentMode == GameModeState.TacticalCombat || session.CurrentMode == GameModeState.PvPArena)
             {
@@ -486,6 +593,9 @@ namespace PlanetDiscover.Presentation
 
                             if (go.GetComponent<ZeroGDreadlockPhysics>() == null)
                                 go.AddComponent<ZeroGDreadlockPhysics>();
+
+                            var wpnCtrl = go.GetComponent<CharacterWeaponAttachmentController>() ?? go.AddComponent<CharacterWeaponAttachmentController>();
+                            wpnCtrl.ApplyLoadoutForUnit(unit, profileId, session.WeaponEnchants);
                         }
                     }
                     AttachUnitBars(go.transform, unit);
@@ -502,14 +612,20 @@ namespace PlanetDiscover.Presentation
             if (_petController != null)
                 _petController.UpdateLive(session, this, 0f);
 
-            RebuildHighlights(grid, hoverTile, moveTiles, attackTiles, aoeTiles);
+            // Cursor quadrado amarelo fica OCULTO na exploração MMORPG (aparece apenas se houver tiles táticos ativos!)
+            bool showTacticalGridCursor = (moveTiles != null && moveTiles.Count > 0)
+                                       || (attackTiles != null && attackTiles.Count > 0)
+                                       || (aoeTiles != null && aoeTiles.Count > 0);
+            RebuildHighlights(grid, hoverTile, moveTiles, attackTiles, aoeTiles, showTacticalGridCursor);
         }
 
         public void EnsureOrSwapLiveHeroModel(GameSession session, WorldGrid3D grid)
         {
             if (session == null || session.PlayerSquad.Count == 0 || grid == null) return;
             var hero = session.PlayerSquad[0];
-            float hy = GetWorldSurfaceY(grid, session.HeroMapTile.X, session.HeroMapTile.Z);
+            float hy = (session.IsInChapter01KharDun && session.Chapter01 != null)
+                ? session.Chapter01.SampleFloorY(session.HeroWorldX * TileScale, session.HeroWorldZ * TileScale)
+                : GetWorldSurfaceY(grid, session.HeroMapTile.X, session.HeroMapTile.Z);
             GameSettingsManager.EnsureLoaded();
             string desiredProfileId = GameSettingsManager.GetActiveHeroProfileId();
 
@@ -536,6 +652,11 @@ namespace PlanetDiscover.Presentation
             }
             var eqCtrl = _liveHeroObject.GetComponent<CharacterVisualEquipmentController>() ?? _liveHeroObject.AddComponent<CharacterVisualEquipmentController>();
             eqCtrl.ApplyVisualLoadout(hero, session.MedicalBackpack);
+            if (_liveHeroIs3D)
+            {
+                var wpnCtrl = _liveHeroObject.GetComponent<CharacterWeaponAttachmentController>() ?? _liveHeroObject.AddComponent<CharacterWeaponAttachmentController>();
+                wpnCtrl.ApplyLoadoutForUnit(hero, desiredProfileId, session.WeaponEnchants);
+            }
         }
 
         private static void AttachClickCollider(GameObject go, string unitId)
@@ -551,6 +672,65 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private static string ResolveNewBaseBuildingResourcePath(string buildingId, out float customScale)
+        {
+            customScale = 1.0f;
+            switch ((buildingId ?? "").ToLowerInvariant())
+            {
+                case "base_hub":
+                case "mothership_hq_landed":
+                    customScale = 1.08f;
+                    return "Models/Stage01Props/base_sovereign_citadel";
+                case "hangar_building":
+                case "hangar_building_lv2":
+                case "hangar_building_lv3":
+                    customScale = 1.08f;
+                    return "Models/Stage01Props/base_hangar_crown";
+                case "starship_pad":
+                    customScale = 1.05f;
+                    return "Models/Stage01Props/base_singularity_pad";
+                case "planetary_mine":
+                    customScale = 1.05f;
+                    return "Models/Stage01Props/base_singularity_mine";
+                case "barn_building":
+                    customScale = 1.05f;
+                    return "Models/Stage01Props/base_cosmic_bonsai";
+                case "embassy_comms":
+                    customScale = 1.0f;
+                    return "Models/Stage01Props/base_warp_crucible";
+                case "barracks_factory":
+                case "starship_factory":
+                    customScale = 1.25f;
+                    return "Models/Stage01Props/prop_cyberpunk_platform";
+                default:
+                    customScale = 0f;
+                    return $"Models/{buildingId}";
+            }
+        }
+
+        private bool TryResolveStage01BuildingSocket(string buildingId, out Transform socket)
+        {
+            socket = null;
+            if (_stage01MapController == null) return false;
+            string socketName;
+            switch ((buildingId ?? "").ToLowerInvariant())
+            {
+                case "base_hub":
+                case "mothership_hq_landed": socketName = "Socket_BaseHub_HQ"; break;
+                case "hangar_building":
+                case "hangar_building_lv2":
+                case "hangar_building_lv3":  socketName = "Socket_Hangar_Orbital"; break;
+                case "starship_pad":         socketName = "Socket_StarshipPad"; break;
+                case "planetary_mine":       socketName = "Socket_PlanetaryMine"; break;
+                case "barn_building":        socketName = "Socket_Biodome_Barn"; break;
+                case "embassy_comms":        socketName = "Socket_Embassy_Comms"; break;
+                case "barracks_factory":
+                case "starship_factory":     socketName = "Socket_ArcanaBastion_Barracks"; break;
+                default: return false;
+            }
+            return _stage01MapController.TryGetSocket(socketName, out socket);
+        }
+
         private GameObject SpawnModelOrBillboard(string objName, string resourceModelPath, Texture2D fallbackTex, Vector3 groundPos, float scale)
         {
             var blenderPrefab = Resources.Load<GameObject>(resourceModelPath)
@@ -558,16 +738,29 @@ namespace PlanetDiscover.Presentation
                                 ?? Resources.Load<GameObject>(resourceModelPath.Replace("Models/", "Models/Props/"));
             if (blenderPrefab != null)
             {
-                var inst = Instantiate(blenderPrefab, groundPos, Quaternion.identity, _entitiesRoot);
+                // Preserva a rotação nativa do Prefab FBX (evita derrubar modelos 1-mesh do Blender a 90° no chão!)
+                Quaternion nativeRot = blenderPrefab.transform.localRotation;
+                var inst = Instantiate(blenderPrefab, groundPos, nativeRot, _entitiesRoot);
                 inst.name = "Blender_" + objName;
                 float worldScale = AAAVisualMaterialUpgrader.GetRecommendedWorldScale(objName, resourceModelPath);
                 if (!Mathf.Approximately(worldScale, 1.0f))
-                    inst.transform.localScale = Vector3.one * worldScale;
+                    inst.transform.localScale = Vector3.Scale(blenderPrefab.transform.localScale, Vector3.one * worldScale);
 
                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, resourceModelPath);
 
+                // Alinha automaticamente a base da malha (Bounds.min.y) exatamente no piso da laje para prédios e recursos!
                 if (objName.StartsWith("Struct_") || objName.StartsWith("Res_"))
                 {
+                    var rends = inst.GetComponentsInChildren<Renderer>(true);
+                    if (rends.Length > 0)
+                    {
+                        Bounds b = rends[0].bounds;
+                        for (int r = 1; r < rends.Length; r++) b.Encapsulate(rends[r].bounds);
+                        float dy = groundPos.y - b.min.y;
+                        if (Mathf.Abs(dy) > 0.005f && Mathf.Abs(dy) < 12f)
+                            inst.transform.position += new Vector3(0f, dy, 0f);
+                    }
+
                     var motion = inst.GetComponent<BaseBuildingMotionAndPileController>() ?? inst.AddComponent<BaseBuildingMotionAndPileController>();
                     motion.BuildingId = objName.Replace("Struct_", "").Replace("Res_", "");
                     motion.BindSubMeshes();
@@ -601,12 +794,12 @@ namespace PlanetDiscover.Presentation
             // 1.004f elimina 100% as frestas pretas entre tiles, criando terreno AAA contínuo e sem emendas!
             block.transform.localScale = new Vector3(1.004f * TileScale, h, 1.004f * TileScale);
 
+            // Mantém o terreno 3D contínuo (Stage01) 100% limpo — NUNCA mostra cubos/quadrados de terra estilo Minecraft!
             var mr = block.GetComponent<MeshRenderer>();
             bool hideCubeUnderStage01 = _stage01MapController != null
                                         && _stage01MapController.IsActiveForCurrentPlanet
-                                        && Mathf.Abs(coord.X) <= 18
-                                        && Mathf.Abs(coord.Z) <= 18
-                                        && (cell.Crop == null || !cell.Crop.IsTilled);
+                                        && Mathf.Abs(coord.X) <= 24
+                                        && Mathf.Abs(coord.Z) <= 24;
             mr.enabled = !hideCubeUnderStage01;
             mr.sharedMaterial = GetGroundMaterial(cell.Ground);
             mr.receiveShadows = true;
@@ -730,6 +923,7 @@ namespace PlanetDiscover.Presentation
             _hoverCursor.transform.localScale = new Vector3(0.96f * TileScale, 0.96f * TileScale, 1f);
             _hoverCursor.GetComponent<MeshRenderer>().sharedMaterial =
                 GetHighlightMaterial("cursor", new Color(1f, 0.95f, 0.4f, 0.45f));
+            _hoverCursor.SetActive(false);
         }
 
         private void RebuildHighlights(
@@ -737,15 +931,20 @@ namespace PlanetDiscover.Presentation
             TileCoord hoverTile,
             List<TileCoord> moveTiles,
             List<TileCoord> attackTiles,
-            List<TileCoord> aoeTiles)
+            List<TileCoord> aoeTiles,
+            bool showHoverCursor = false)
         {
             foreach (var hq in _highlightQuads) SafeDestroy(hq);
             _highlightQuads.Clear();
 
             if (_hoverCursor != null)
             {
-                float hy = GetWorldSurfaceY(grid, hoverTile.X, hoverTile.Z);
-                _hoverCursor.transform.position = TileToWorldPos(hoverTile.X, hoverTile.Z, hy + 0.03f);
+                _hoverCursor.SetActive(showHoverCursor);
+                if (showHoverCursor)
+                {
+                    float hy = GetWorldSurfaceY(grid, hoverTile.X, hoverTile.Z);
+                    _hoverCursor.transform.position = TileToWorldPos(hoverTile.X, hoverTile.Z, hy + 0.03f);
+                }
             }
 
             SpawnHighlightSet(grid, moveTiles, "move", new Color(0.20f, 0.65f, 1.0f, 0.42f), 0.02f);
@@ -804,6 +1003,44 @@ namespace PlanetDiscover.Presentation
             if (c.UnitId.Contains("healer")) return "Models/Characters/Legendaries/Legendary_01_AngelicaSolis";
             if (c.UnitId.Contains("burster")) return "Models/Characters/Classes/Class_17_TecelaNeon";
             return "Models/Characters/Hero_Male_Base";
+        }
+
+        private static string ResolveFreeRoamArenaProfileId(FFXICombatant c, string leaderId)
+        {
+            if (c == null) return "hero_prince_anu";
+            if (c.UnitId == leaderId) return GameSettingsManager.GetActiveHeroProfileId();
+            string uid = (c.UnitId ?? "").ToLowerInvariant();
+            if (uid.Contains("tank")) return "grao_arquiteto_lamina";
+            if (uid.Contains("dd")) return "mercenario_dimensional";
+            if (uid.Contains("healer")) return "paladina_solar";
+            if (uid.Contains("burster")) return "tecela_neon";
+            if (!string.IsNullOrEmpty(c.VisualModelResourcePath))
+            {
+                string vp = c.VisualModelResourcePath.ToLowerInvariant();
+                if (vp.Contains("angelica")) return "paladina_solar";
+                if (vp.Contains("valerius")) return "grao_arquiteto_lamina";
+                if (vp.Contains("dante")) return "engenheiro_balistico";
+                if (vp.Contains("lucien")) return "inquisidor_psionico";
+                if (vp.Contains("nyra")) return "hibrida_draconica";
+                if (vp.Contains("rhea")) return "quebradora_sistemas";
+                if (vp.Contains("kieran")) return "mercenario_dimensional";
+                if (vp.Contains("selene") || vp.Contains("noxian")) return "gemeos_anomalia";
+                if (vp.Contains("darian")) return "corsario_estelar";
+                if (vp.Contains("tecela")) return "tecela_neon";
+            }
+            return uid;
+        }
+
+        private static CombatUnitState FindSquadUnitById(GameSession session, string unitId, bool fallbackLeader)
+        {
+            if (session?.PlayerSquad == null || session.PlayerSquad.Count == 0) return null;
+            for (int i = 0; i < session.PlayerSquad.Count; i++)
+            {
+                var u = session.PlayerSquad[i];
+                if (u != null && string.Equals(u.UnitId, unitId, StringComparison.OrdinalIgnoreCase))
+                    return u;
+            }
+            return fallbackLeader ? session.PlayerSquad[0] : null;
         }
 
         private const float ArenaElevationVisualScale = 0.65f;
@@ -938,15 +1175,14 @@ namespace PlanetDiscover.Presentation
 
             var plateauMat = terrainMap.IsWhiteboxSandbox
                 ? _whiteboxCubeMat
-                : GetHighlightMaterial("arena_plateau", new Color(0.26f, 0.74f, 0.64f, 0.88f));
-            var plateauRimMat = GetHighlightMaterial("arena_plateau_rim", new Color(0.95f, 0.84f, 0.36f, 0.78f));
+                : CreateTacticalObsidianMat("arena_plateau_obsidian", new Color(0.08f, 0.11f, 0.16f, 0.96f), 0.55f, 0.45f);
             var rampMat = terrainMap.IsWhiteboxSandbox
                 ? _whiteboxRampMat
-                : GetHighlightMaterial("arena_ramp", new Color(0.76f, 0.66f, 0.36f, 0.86f));
+                : CreateTacticalObsidianMat("arena_ramp_obsidian", new Color(0.12f, 0.17f, 0.24f, 0.94f), 0.50f, 0.42f);
             var waterMat = GetHighlightMaterial("arena_water", new Color(0.10f, 0.68f, 0.98f, 0.58f));
             var pitMat = GetHighlightMaterial("arena_pit", terrainMap.IsWhiteboxSandbox
                 ? new Color(0.45f, 0.48f, 0.56f, 0.88f)
-                : new Color(0.18f, 0.14f, 0.28f, 0.78f));
+                : new Color(0.10f, 0.12f, 0.20f, 0.85f));
 
             foreach (var zne in terrainMap.Zones)
             {
@@ -993,17 +1229,21 @@ namespace PlanetDiscover.Presentation
                         cyl.transform.SetParent(_worldRoot, false);
                         cyl.transform.position = TileToWorldPos(zne.CenterX, zne.CenterZ, baseY + visH * 0.5f);
                         cyl.transform.localScale = new Vector3(diam, visH * 0.5f, diam);
-                        cyl.GetComponent<MeshRenderer>().sharedMaterial = plateauMat;
+                        var cmr = cyl.GetComponent<MeshRenderer>();
+                        cmr.sharedMaterial = plateauMat;
+                        cmr.receiveShadows = true;
                         _dynamicObjects.Add(cyl);
 
-                        var rim = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                        SafeDestroy(rim.GetComponent<Collider>());
-                        rim.name = $"Bridge_PlateauRim_{zne.ZoneId}";
-                        rim.transform.SetParent(_worldRoot, false);
-                        rim.transform.position = TileToWorldPos(zne.CenterX, zne.CenterZ, baseY + visH + 0.02f);
-                        rim.transform.localScale = new Vector3(diam * 1.02f, 0.03f, diam * 1.02f);
-                        rim.GetComponent<MeshRenderer>().sharedMaterial = plateauRimMat;
-                        _dynamicObjects.Add(rim);
+                        // Borda holográfica VAZADA ciano ao redor do topo do platô (elimina o tampão amarelo chapado!)
+                        var rimGo = CreateHollowRingObject(
+                            $"Bridge_PlateauRim_{zne.ZoneId}",
+                            zne.Radius * TileScale * 0.98f,
+                            0.10f,
+                            new Color(0.18f, 0.88f, 1.0f, 0.88f),
+                            48);
+                        rimGo.transform.SetParent(_worldRoot, false);
+                        rimGo.transform.position = TileToWorldPos(zne.CenterX, zne.CenterZ, baseY + visH + 0.05f);
+                        _dynamicObjects.Add(rimGo);
                     }
                 }
                 else if (zne.Kind == ArenaTerrainZoneKind.AccessRamp)
@@ -1099,6 +1339,64 @@ namespace PlanetDiscover.Presentation
             }
             evList.Clear();
 
+            // Drena eventos de movimento & combate do Líder e de TODOS os Aliados da Party (1–5) na Arena 360°!
+            var charEvents = session.ArenaCombat.PendingCharacterMotionEvents;
+            for (int i = 0; i < charEvents.Count; i++)
+            {
+                var ce = charEvents[i];
+                if (!_combatUnitAnimators.TryGetValue(ce.UnitId, out var uAnim) || uAnim == null) continue;
+                Vector3 targetPos = (!string.IsNullOrEmpty(ce.TargetUnitId) && _combatUnitPositions.TryGetValue(ce.TargetUnitId, out var tp))
+                    ? tp
+                    : TileToWorldPos(ce.SourceX, ce.SourceZ, 0f);
+
+                switch (ce.Kind)
+                {
+                    case CharacterMotionEventKind.AutoAttack:
+                        uAnim.TriggerWeaponComboAttack(targetPos);
+                        break;
+                    case CharacterMotionEventKind.WeaponSkill:
+                        uAnim.PlaySkillChoreography(!string.IsNullOrEmpty(ce.SkillOrActionId) ? ce.SkillOrActionId : "skill_basic_strike", targetPos);
+                        break;
+                    case CharacterMotionEventKind.MagicCast:
+                        uAnim.PlaySkillChoreography(!string.IsNullOrEmpty(ce.SkillOrActionId) ? ce.SkillOrActionId : "arc_fire", targetPos);
+                        break;
+                    case CharacterMotionEventKind.Jump:
+                        uAnim.TriggerJump(isRunning: true);
+                        break;
+                    case CharacterMotionEventKind.HitReceived:
+                        uAnim.TriggerDirectionalHit(targetPos);
+                        break;
+                    case CharacterMotionEventKind.Dodge:
+                        uAnim.TriggerDodge();
+                        break;
+                    case CharacterMotionEventKind.Block:
+                        uAnim.TriggerActionAnimation(HeroMotionState.BlockReactLarge, 0.55f);
+                        break;
+                    case CharacterMotionEventKind.Death:
+                        uAnim.TriggerDeath();
+                        break;
+                }
+            }
+            charEvents.Clear();
+
+            // Drena e exibe todos os números de dano/cura/esquiva coloridos por tipo de dano subindo na Arena 360°!
+            DrainArenaDamagePopups(session);
+
+            // Sincroniza Entidades Persistentes de Campo (GroundField, FloatingOrb), Raios Fractais e Luzes Dinâmicas!
+            if (_fieldEntityController != null)
+            {
+                _fieldEntityController.SyncWithEngine(
+                    session.ArenaCombat,
+                    (ax, az, ay) => TileToWorldPos(ax, az, ComputeArenaWorldY(grid, ax, az, ay)),
+                    uid =>
+                    {
+                        if (!string.IsNullOrEmpty(uid) && _combatUnitAnimators.TryGetValue(uid, out var anim) && anim != null)
+                            return anim.GetSkillMuzzleWorldPosition();
+                        return _combatUnitPositions.TryGetValue(uid ?? "", out var upos) ? upos + Vector3.up * 1.1f : (Vector3?)null;
+                    },
+                    dt);
+            }
+
             foreach (var c in session.ArenaCombat.Combatants)
             {
                 if (!_arenaCombatantObjects.TryGetValue(c.UnitId, out var go) || go == null) continue;
@@ -1106,6 +1404,8 @@ namespace PlanetDiscover.Presentation
                 {
                     if (_arenaMonsterAnimators.TryGetValue(c.UnitId, out var deadAnim) && deadAnim != null)
                         deadAnim.TriggerAction("Death");
+                    else if (c.IsPlayerTeam && _combatUnitAnimators.TryGetValue(c.UnitId, out var deadHeroAnim) && deadHeroAnim != null)
+                        deadHeroAnim.TriggerDeath();
                     else if (go.activeSelf)
                         go.SetActive(false);
                     continue;
@@ -1114,13 +1414,21 @@ namespace PlanetDiscover.Presentation
                 float floatHover = c.HasStatus(StatusEffectType.Float) ? 1.0f : 0f;
                 float cy = ComputeArenaWorldY(grid, c.PositionX, c.PositionZ, c.ElevationY + floatHover);
                 Vector3 targetPos = TileToWorldPos(c.PositionX, c.PositionZ, cy);
+                Vector3 prevPos = _arenaPrevPositions.TryGetValue(c.UnitId, out var pp) ? pp : go.transform.position;
                 go.transform.position = Vector3.Lerp(go.transform.position, targetPos, Mathf.Clamp01(dt * 14f));
+                Vector3 frameVel = dt > 0.0001f ? (go.transform.position - prevPos) / dt : Vector3.zero;
+                _arenaPrevPositions[c.UnitId] = go.transform.position;
+
                 if (go.name.StartsWith("Blender_", StringComparison.Ordinal))
                 {
                     Quaternion desiredRot = Quaternion.Euler(0f, c.FacingYawDeg, 0f);
                     go.transform.rotation = Quaternion.Slerp(go.transform.rotation, desiredRot, Mathf.Clamp01(dt * 12f));
                 }
-                if (!c.IsPlayerTeam && _arenaMonsterAnimators.TryGetValue(c.UnitId, out var mobAnim) && mobAnim != null)
+                if (c.IsPlayerTeam && _combatUnitAnimators.TryGetValue(c.UnitId, out var heroAnim) && heroAnim != null)
+                {
+                    heroAnim.UpdateArenaCombatLocomotion(frameVel, c.FacingYawDeg, cy, dt);
+                }
+                else if (!c.IsPlayerTeam && _arenaMonsterAnimators.TryGetValue(c.UnitId, out var mobAnim) && mobAnim != null)
                 {
                     mobAnim.SetMoving(c.MovedThisTick);
                 }
@@ -1130,6 +1438,176 @@ namespace PlanetDiscover.Presentation
                     _waterController.TickWaterInteraction(go.transform.position, dt);
                 }
             }
+
+            UpdateArenaTargetSelectionRing(session, dt);
+        }
+
+        private GameObject _arenaTargetRing;
+        private float _arenaTargetRingPulseClock;
+
+        public GameObject GetArenaCombatantObject(string unitId)
+        {
+            if (string.IsNullOrEmpty(unitId)) return null;
+            return _arenaCombatantObjects.TryGetValue(unitId, out var go) ? go : null;
+        }
+
+        public GameObject GetArenaTargetRing() => _arenaTargetRing;
+
+        private static void GroundCombatantModelToSurface(GameObject go, float surfaceY, bool isMonster)
+        {
+            if (go == null) return;
+            var renderers = go.GetComponentsInChildren<Renderer>(true);
+            if (renderers == null || renderers.Length == 0) return;
+
+            bool hasBounds = false;
+            Bounds total = default;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                if (!hasBounds) { total = r.bounds; hasBounds = true; }
+                else total.Encapsulate(r.bounds);
+            }
+            if (!hasBounds) return;
+
+            float deltaY = surfaceY - total.min.y;
+            // Ajusta apenas desvios razoáveis de pivô (evita deslocar monstros voadores intencionais)
+            if (Mathf.Abs(deltaY) > 0.02f && Mathf.Abs(deltaY) < (isMonster ? 2.8f : 1.5f))
+            {
+                Vector3 p = go.transform.position;
+                p.y += deltaY;
+                go.transform.position = p;
+            }
+        }
+
+        private static void AttachArenaClickCollider(GameObject go, string unitId, bool isPlayerTeam)
+        {
+            if (go == null || string.IsNullOrEmpty(unitId)) return;
+            var clickTag = go.GetComponent<ArenaCombatantClickTag>() ?? go.AddComponent<ArenaCombatantClickTag>();
+            clickTag.UnitId = unitId;
+            clickTag.IsPlayerTeam = isPlayerTeam;
+
+            var col = go.GetComponent<CapsuleCollider>();
+            if (col == null) col = go.AddComponent<CapsuleCollider>();
+
+            float height = isPlayerTeam ? 2.1f : 2.8f;
+            float radius = isPlayerTeam ? 0.65f : 1.15f;
+            var renderers = go.GetComponentsInChildren<Renderer>(true);
+            bool hasBounds = false;
+            Bounds total = default;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                if (!hasBounds) { total = r.bounds; hasBounds = true; }
+                else total.Encapsulate(r.bounds);
+            }
+            if (hasBounds)
+            {
+                float invScale = Mathf.Max(0.15f, go.transform.lossyScale.y);
+                height = Mathf.Clamp(total.size.y / invScale, 1.8f, 4.6f);
+                radius = Mathf.Clamp(Mathf.Max(total.size.x, total.size.z) * 0.55f / invScale, isPlayerTeam ? 0.55f : 0.95f, 2.2f);
+            }
+
+            col.center = new Vector3(0f, height * 0.5f, 0f);
+            col.height = height;
+            col.radius = radius;
+            col.isTrigger = false;
+        }
+
+        private readonly Dictionary<string, Material> _tacticalObsidianMats = new Dictionary<string, Material>();
+
+        private Material CreateTacticalObsidianMat(string cacheKey, Color baseColor, float metallic, float smoothness)
+        {
+            if (_tacticalObsidianMats.TryGetValue(cacheKey, out var cached) && cached != null)
+                return cached;
+            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            var mat = new Material(shader);
+            mat.color = baseColor;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
+            _tacticalObsidianMats[cacheKey] = mat;
+            return mat;
+        }
+
+        private static GameObject CreateHollowRingObject(string name, float radius, float lineWidth, Color color, int segments = 48)
+        {
+            var go = new GameObject(name);
+            var lr = go.AddComponent<LineRenderer>();
+            lr.useWorldSpace = false;
+            lr.loop = true;
+            lr.positionCount = segments;
+            lr.startWidth = lineWidth;
+            lr.endWidth = lineWidth;
+            lr.alignment = LineAlignment.TransformZ;
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+            go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+
+            var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color");
+            var mat = new Material(shader);
+            mat.color = color;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            lr.sharedMaterial = mat;
+            lr.startColor = color;
+            lr.endColor = color;
+
+            for (int i = 0; i < segments; i++)
+            {
+                float a = (i / (float)segments) * Mathf.PI * 2f;
+                lr.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, Mathf.Sin(a) * radius, 0f));
+            }
+            return go;
+        }
+
+        private void EnsureArenaTargetSelectionRing()
+        {
+            if (_arenaTargetRing != null) return;
+            var root = new GameObject("Arena_TargetSelectionRing3D");
+            root.transform.SetParent(_worldRoot, false);
+
+            // Anel externo holográfico carmesim-dourado VAZADO (zero disco chapado!)
+            var outer = CreateHollowRingObject("Arena_TargetRingOuter", 1.15f, 0.11f, new Color(1.0f, 0.30f, 0.16f, 0.96f), 48);
+            outer.transform.SetParent(root.transform, false);
+
+            // Anel interno fino dourado sci-fi
+            var inner = CreateHollowRingObject("Arena_TargetRingInner", 0.92f, 0.055f, new Color(1.0f, 0.80f, 0.28f, 0.92f), 48);
+            inner.transform.SetParent(root.transform, false);
+
+            root.SetActive(false);
+            _arenaTargetRing = root;
+            _dynamicObjects.Add(root);
+        }
+
+        private void UpdateArenaTargetSelectionRing(GameSession session, float dt)
+        {
+            if (_arenaTargetRing == null) return;
+            bool showRing = session != null &&
+                            session.CurrentMode == GameModeState.FreeRoamArenaCombat &&
+                            session.ArenaCombat != null &&
+                            (CombatLogicSettings.Active == null || CombatLogicSettings.Active.ShowTargetGroundRing);
+            if (!showRing)
+            {
+                if (_arenaTargetRing.activeSelf) _arenaTargetRing.SetActive(false);
+                return;
+            }
+
+            string tid = session.ArenaSelectedTargetId;
+            var target = !string.IsNullOrEmpty(tid) ? session.ArenaCombat.Get(tid) : null;
+            if (target == null || !target.IsAlive || !_arenaCombatantObjects.TryGetValue(target.UnitId, out var tGo) || tGo == null)
+            {
+                if (_arenaTargetRing.activeSelf) _arenaTargetRing.SetActive(false);
+                return;
+            }
+
+            if (!_arenaTargetRing.activeSelf) _arenaTargetRing.SetActive(true);
+            _arenaTargetRingPulseClock += Mathf.Max(0.016f, dt);
+            float pulse = 1.0f + Mathf.Sin(_arenaTargetRingPulseClock * 4.8f) * 0.07f;
+            float baseScale = target.HasTailSpikeFlail ? 1.55f : 1.08f;
+            _arenaTargetRing.transform.position = new Vector3(tGo.transform.position.x, tGo.transform.position.y + 0.08f, tGo.transform.position.z);
+            _arenaTargetRing.transform.localScale = new Vector3(baseScale * pulse, 1f, baseScale * pulse);
+            _arenaTargetRing.transform.rotation = Quaternion.Euler(0f, _arenaTargetRingPulseClock * 38f, 0f);
         }
 
         private static void SafeDestroy(UnityEngine.Object obj)
@@ -1143,6 +1621,89 @@ namespace PlanetDiscover.Presentation
         {
             foreach (var go in _dynamicObjects) SafeDestroy(go);
             _dynamicObjects.Clear();
+        }
+
+        /// <summary>
+        /// Drena eventos de dano/cura/esquiva da Arena Livre 360° e cria os números flutuantes coloridos por elemento!
+        /// </summary>
+        public int DrainArenaDamagePopups(GameSession session)
+        {
+            if (session == null || session.ArenaCombat == null) return 0;
+            var popups = session.ArenaCombat.PendingDamagePopupEvents;
+            if (CombatLogicSettings.Active != null && !CombatLogicSettings.Active.ShowDamagePopups)
+            {
+                popups.Clear();
+                return 0;
+            }
+            int spawned = 0;
+            for (int i = 0; i < popups.Count; i++)
+            {
+                var ev = popups[i];
+                Vector3 pos;
+                if (!string.IsNullOrEmpty(ev.TargetUnitId) && _combatUnitPositions.TryGetValue(ev.TargetUnitId, out var trackedPos))
+                {
+                    pos = trackedPos;
+                }
+                else
+                {
+                    float y = ComputeArenaWorldY(session.ActiveGrid, ev.WorldX, ev.WorldZ, 0f);
+                    pos = TileToWorldPos(ev.WorldX, ev.WorldZ, y);
+                }
+                FloatingDamageNumberSystem.SpawnFromCombatEvent(pos, ev);
+                if (!ev.IsHeal && !ev.IsDodge && !ev.IsBlock && !ev.IsPoison && ev.Amount > 0)
+                {
+                    Vector3 attackerPos = (!string.IsNullOrEmpty(ev.AttackerUnitId) && _combatUnitPositions.TryGetValue(ev.AttackerUnitId, out var aPos))
+                        ? aPos
+                        : pos - Vector3.forward * 1.5f;
+                    VisceralCombatImpactController.PlayStaggeredHitSequence(
+                        pos, attackerPos, ev.Element,
+                        isCritical: ev.IsCritical || ev.IsHeadshot,
+                        spawnBlood: true,
+                        intensity: (ev.IsCritical || ev.IsHeadshot) ? 1.25f : 0.95f);
+                }
+                spawned++;
+            }
+            popups.Clear();
+            return spawned;
+        }
+
+        /// <summary>
+        /// Drena eventos de dano/cura/esquiva do Combate Tático FFT / PvP e cria os números flutuantes coloridos por elemento!
+        /// </summary>
+        public int DrainTacticalCombatDamagePopups(GameSession session)
+        {
+            if (session == null || session.Combat == null) return 0;
+            var popups = session.Combat.PendingDamagePopupEvents;
+            int spawned = 0;
+            for (int i = 0; i < popups.Count; i++)
+            {
+                var ev = popups[i];
+                Vector3 pos;
+                if (!string.IsNullOrEmpty(ev.TargetUnitId) && _combatUnitPositions.TryGetValue(ev.TargetUnitId, out var trackedPos))
+                {
+                    pos = trackedPos;
+                }
+                else
+                {
+                    float y = GetWorldSurfaceY(session.ActiveCombatOrSurfaceGrid, Mathf.RoundToInt(ev.WorldX), Mathf.RoundToInt(ev.WorldZ));
+                    pos = TileToWorldPos(ev.WorldX, ev.WorldZ, y);
+                }
+                FloatingDamageNumberSystem.SpawnFromCombatEvent(pos, ev);
+                if (!ev.IsHeal && !ev.IsDodge && !ev.IsBlock && !ev.IsPoison && ev.Amount > 0)
+                {
+                    Vector3 attackerPos = (!string.IsNullOrEmpty(ev.AttackerUnitId) && _combatUnitPositions.TryGetValue(ev.AttackerUnitId, out var aPos))
+                        ? aPos
+                        : pos - Vector3.forward * 1.5f;
+                    VisceralCombatImpactController.PlayStaggeredHitSequence(
+                        pos, attackerPos, ev.Element,
+                        isCritical: ev.IsCritical || ev.IsHeadshot,
+                        spawnBlood: true,
+                        intensity: (ev.IsCritical || ev.IsHeadshot) ? 1.25f : 0.95f);
+                }
+                spawned++;
+            }
+            popups.Clear();
+            return spawned;
         }
 
         private void LateUpdate()
@@ -1160,11 +1721,18 @@ namespace PlanetDiscover.Presentation
                     && !go.name.StartsWith("Bridge_")
                     && !go.name.StartsWith("Blender_")
                     && !go.name.StartsWith("Scenario_")
+                    && !go.name.StartsWith("Arena_")
                     && !go.name.StartsWith("RealisticWater_"))
                 {
                     go.transform.rotation = faceCam;
                 }
             }
         }
+    }
+
+    public sealed class ArenaCombatantClickTag : MonoBehaviour
+    {
+        public string UnitId;
+        public bool IsPlayerTeam;
     }
 }

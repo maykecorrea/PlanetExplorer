@@ -23,7 +23,7 @@ namespace PlanetDiscover.Backend
     /// </summary>
     public class VoiceLineService : MonoBehaviour
     {
-        public string ServerBaseUrl = "http://127.0.0.1:4180";
+        public string ServerBaseUrl = BackendEndpointConfig.DefaultProductionApiUrl;
 
         private float _sfxVolumeOverride = 0.90f;
         private bool _hasSfxVolumeOverride;
@@ -48,6 +48,8 @@ namespace PlanetDiscover.Backend
 
         private void Awake()
         {
+            if (string.IsNullOrWhiteSpace(ServerBaseUrl) || ServerBaseUrl == BackendEndpointConfig.DefaultProductionApiUrl)
+                ServerBaseUrl = BackendEndpointConfig.ResolveApiBaseUrl();
             EnsureAudioSource();
         }
 

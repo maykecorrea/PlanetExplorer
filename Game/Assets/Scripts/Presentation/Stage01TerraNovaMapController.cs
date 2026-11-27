@@ -136,14 +136,26 @@ namespace PlanetDiscover.Presentation
             var inst = Instantiate(assetPrefab, socket);
             inst.name = $"{assetPrefab.name}_At_{socketName}";
             inst.transform.localPosition = Vector3.zero;
-            inst.transform.localRotation = Quaternion.identity;
-            inst.transform.localScale = Vector3.one * uniformScale;
+            // Preserva a rotação nativa do Prefab FBX (evita derrubar árvores, cristais, cogumelos e checkpoint 90° de lado!)
+            inst.transform.localRotation = assetPrefab.transform.localRotation;
+            inst.transform.localScale = Vector3.Scale(assetPrefab.transform.localScale, Vector3.one * uniformScale);
 
             foreach (var col in inst.GetComponentsInChildren<Collider>(true))
                 SafeDestroy(col);
 
             if (applyAAAMaterials)
                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, assetPrefab.name);
+
+            // Alinha a base do prop exatamente sobre a superfície do socket (zero flutuando/enterrado!)
+            var rends = inst.GetComponentsInChildren<Renderer>(true);
+            if (rends.Length > 0)
+            {
+                Bounds b = rends[0].bounds;
+                for (int r = 1; r < rends.Length; r++) b.Encapsulate(rends[r].bounds);
+                float dy = socket.position.y - b.min.y;
+                if (Mathf.Abs(dy) > 0.005f && Mathf.Abs(dy) < 10f)
+                    inst.transform.position += new Vector3(0f, dy, 0f);
+            }
 
             return inst;
         }

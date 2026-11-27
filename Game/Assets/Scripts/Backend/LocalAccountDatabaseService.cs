@@ -1,0 +1,324 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using UnityEngine;
+
+namespace PlanetDiscover.Backend
+{
+    [Serializable]
+    public class LocalAccountRecord
+    {
+        public string AccountId;
+        public string Username;
+        public string NormalizedUsername;
+        public string DisplayName;
+        public string PasswordSaltHex;
+        public string PasswordHashHex;
+        public string UserSaveFolderName;
+        public string CreatedAtIso;
+        public string LastLoginIso;
+    }
+
+    [Serializable]
+    public class LocalAccountsDatabaseFile
+    {
+        public int SchemaVersion = 1;
+        public List<LocalAccountRecord> Accounts = new List<LocalAccountRecord>();
+    }
+
+    /// <summary>
+    /// Banco de Dados Local de Contas Vinculadas ao Login & Senha (SEM exigência de Key por enquanto):
+    /// - Armazena contas em `<baseDir>/PlanetDiscoverDB/accounts_db.json` com senha hasheada em PBKDF2-SHA256 com salt único.
+    /// - Isola 100% dos saves, checkpoints, inventário, heróis, cristais e progresso dentro da pasta dedicada da conta:
+    ///   `<baseDir>/PlanetDiscoverDB/users/<login>/save_slot_1..4.json` + `boss_autocheckpoint.json`.
+    /// - Compartilha o usuário autenticado entre cenas (`PlanetDiscover` → `Scene_KharDun_CenarioA/B/C` → `Scene_MotherShip_Base`).
+    /// </summary>
+    public sealed class LocalAccountDatabaseService
+    {
+        public const string DbRootFolderName = "PlanetDiscoverDB";
+        public const string AccountsDbFileName = "accounts_db.json";
+        public const string UsersSubfolderName = "users";
+
+        private readonly string _dbRootDir;
+        private readonly string _accountsFilePath;
+        private readonly string _usersRootDir;
+        private LocalAccountsDatabaseFile _cache;
+
+        public static LocalAccountRecord ActiveLoggedInAccount { get; private set; }
+        public static string ActiveUserSaveDirectory { get; private set; }
+
+        public string DatabaseRootDirectory => _dbRootDir;
+
+        public LocalAccountDatabaseService(string customBaseDirectory = null)
+        {
+            string baseDir = string.IsNullOrEmpty(customBaseDirectory)
+                ? Application.persistentDataPath
+                : customBaseDirectory;
+            _dbRootDir = Path.Combine(baseDir, DbRootFolderName);
+            _accountsFilePath = Path.Combine(_dbRootDir, AccountsDbFileName);
+            _usersRootDir = Path.Combine(_dbRootDir, UsersSubfolderName);
+        }
+
+        public static void ClearActiveSessionForTests()
+        {
+            ActiveLoggedInAccount = null;
+            ActiveUserSaveDirectory = null;
+        }
+
+        public static string NormalizeUsername(string raw)
+        {
+            return string.IsNullOrWhiteSpace(raw) ? string.Empty : raw.Trim().ToLowerInvariant();
+        }
+
+        public static string BuildSafeFolderSlug(string normalizedUsername)
+        {
+            if (string.IsNullOrEmpty(normalizedUsername))
+                return "guest";
+
+            var sb = new StringBuilder(normalizedUsername.Length);
+            for (int i = 0; i < normalizedUsername.Length; i++)
+            {
+                char c = normalizedUsername[i];
+                if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-')
+                    sb.Append(c);
+                else
+                    sb.Append('_');
+            }
+            string slug = sb.ToString().Trim('_');
+            return string.IsNullOrEmpty(slug) ? "player" : slug;
+        }
+
+        public string GetUserSaveDirectory(LocalAccountRecord account)
+        {
+            if (account == null) return _usersRootDir;
+            string folder = string.IsNullOrEmpty(account.UserSaveFolderName)
+                ? BuildSafeFolderSlug(account.NormalizedUsername)
+                : account.UserSaveFolderName;
+            return Path.Combine(_usersRootDir, folder);
+        }
+
+        public bool AccountExists(string username)
+        {
+            string norm = NormalizeUsername(username);
+            if (string.IsNullOrEmpty(norm)) return false;
+            var db = LoadDb();
+            for (int i = 0; i < db.Accounts.Count; i++)
+            {
+                if (string.Equals(db.Accounts[i].NormalizedUsername, norm, StringComparison.Ordinal))
+                    return true;
+            }
+            return false;
+        }
+
+        public bool RegisterAccount(
+            string username,
+            string password,
+            string confirmPassword,
+            out LocalAccountRecord createdAccount,
+            out string statusMessage)
+        {
+            createdAccount = null;
+            string cleanUser = (username ?? string.Empty).Trim();
+            string norm = NormalizeUsername(cleanUser);
+
+            if (cleanUser.Length < 3 || cleanUser.Length > 24)
+            {
+                statusMessage = "Login inválido: use entre 3 e 24 caracteres.";
+                return false;
+            }
+            if (string.IsNullOrEmpty(password) || password.Length < 4)
+            {
+                statusMessage = "Senha muito curta: digite pelo menos 4 caracteres.";
+                return false;
+            }
+            if (confirmPassword != null && !string.Equals(password, confirmPassword, StringComparison.Ordinal))
+            {
+                statusMessage = "As senhas não conferem. Verifique a confirmação de senha.";
+                return false;
+            }
+
+            var db = LoadDb();
+            for (int i = 0; i < db.Accounts.Count; i++)
+            {
+                if (string.Equals(db.Accounts[i].NormalizedUsername, norm, StringComparison.Ordinal))
+                {
+                    statusMessage = $"O login '{cleanUser}' já existe no banco! Use a aba ENTRAR.";
+                    return false;
+                }
+            }
+
+            string saltHex = GenerateSaltHex();
+            string hashHex = ComputePasswordHashHex(password, saltHex);
+            string slug = BuildSafeFolderSlug(norm);
+            string accountId = "acc_" + ComputeShortSha256Hex(norm).Substring(0, 12);
+            string nowIso = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+
+            createdAccount = new LocalAccountRecord
+            {
+                AccountId = accountId,
+                Username = cleanUser,
+                NormalizedUsername = norm,
+                DisplayName = cleanUser,
+                PasswordSaltHex = saltHex,
+                PasswordHashHex = hashHex,
+                UserSaveFolderName = slug,
+                CreatedAtIso = nowIso,
+                LastLoginIso = nowIso
+            };
+
+            db.Accounts.Add(createdAccount);
+            SaveDb(db);
+
+            string userDir = GetUserSaveDirectory(createdAccount);
+            Directory.CreateDirectory(userDir);
+            SetActiveLoggedInAccount(createdAccount, userDir);
+
+            statusMessage = $"Conta '{cleanUser}' criada com sucesso! BD exclusivo vinculado ao seu login.";
+            return true;
+        }
+
+        public bool LoginAccount(
+            string username,
+            string password,
+            out LocalAccountRecord loggedAccount,
+            out string statusMessage)
+        {
+            loggedAccount = null;
+            string cleanUser = (username ?? string.Empty).Trim();
+            string norm = NormalizeUsername(cleanUser);
+
+            if (string.IsNullOrEmpty(norm) || string.IsNullOrEmpty(password))
+            {
+                statusMessage = "Informe seu Login e Senha para entrar.";
+                return false;
+            }
+
+            var db = LoadDb();
+            LocalAccountRecord found = null;
+            for (int i = 0; i < db.Accounts.Count; i++)
+            {
+                if (string.Equals(db.Accounts[i].NormalizedUsername, norm, StringComparison.Ordinal))
+                {
+                    found = db.Accounts[i];
+                    break;
+                }
+            }
+
+            if (found == null)
+            {
+                statusMessage = $"Conta '{cleanUser}' não encontrada. Clique em CRIAR CONTA para se cadastrar.";
+                return false;
+            }
+
+            string attemptHash = ComputePasswordHashHex(password, found.PasswordSaltHex);
+            if (!ConstantTimeEquals(attemptHash, found.PasswordHashHex))
+            {
+                statusMessage = "Senha incorreta. Tente novamente.";
+                return false;
+            }
+
+            found.LastLoginIso = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+            SaveDb(db);
+
+            string userDir = GetUserSaveDirectory(found);
+            Directory.CreateDirectory(userDir);
+            SetActiveLoggedInAccount(found, userDir);
+
+            loggedAccount = found;
+            statusMessage = $"Bem-vindo de volta, {found.Username}! Banco de dados carregado.";
+            return true;
+        }
+
+        public LocalJsonSaveRepository CreateSaveRepositoryForAccount(LocalAccountRecord account)
+        {
+            string dir = GetUserSaveDirectory(account);
+            Directory.CreateDirectory(dir);
+            return new LocalJsonSaveRepository(dir);
+        }
+
+        private static void SetActiveLoggedInAccount(LocalAccountRecord account, string userDir)
+        {
+            ActiveLoggedInAccount = account;
+            ActiveUserSaveDirectory = userDir;
+        }
+
+        private LocalAccountsDatabaseFile LoadDb()
+        {
+            if (_cache != null) return _cache;
+            if (File.Exists(_accountsFilePath))
+            {
+                try
+                {
+                    string json = File.ReadAllText(_accountsFilePath, Encoding.UTF8);
+                    var loaded = JsonUtility.FromJson<LocalAccountsDatabaseFile>(json);
+                    if (loaded != null)
+                    {
+                        if (loaded.Accounts == null) loaded.Accounts = new List<LocalAccountRecord>();
+                        _cache = loaded;
+                        return _cache;
+                    }
+                }
+                catch
+                {
+                    // Se o arquivo estiver corrompido, inicia estrutura limpa
+                }
+            }
+            _cache = new LocalAccountsDatabaseFile();
+            return _cache;
+        }
+
+        private void SaveDb(LocalAccountsDatabaseFile db)
+        {
+            Directory.CreateDirectory(_dbRootDir);
+            Directory.CreateDirectory(_usersRootDir);
+            string json = JsonUtility.ToJson(db, true);
+            File.WriteAllText(_accountsFilePath, json, Encoding.UTF8);
+            _cache = db;
+        }
+
+        private static string GenerateSaltHex()
+        {
+            var bytes = new byte[16];
+            using (var rng = RandomNumberGenerator.Create())
+                rng.GetBytes(bytes);
+            return BytesToHex(bytes);
+        }
+
+        private static string ComputePasswordHashHex(string password, string saltHex)
+        {
+            byte[] saltBytes = Encoding.UTF8.GetBytes((saltHex ?? string.Empty) + "|PLANET_DISCOVER_AUTH_V1");
+            using (var pbkdf2 = new Rfc2898DeriveBytes(password ?? string.Empty, saltBytes, 10000, HashAlgorithmName.SHA256))
+            {
+                return BytesToHex(pbkdf2.GetBytes(32));
+            }
+        }
+
+        private static string ComputeShortSha256Hex(string input)
+        {
+            using (var sha = SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(input ?? string.Empty));
+                return BytesToHex(hash);
+            }
+        }
+
+        private static string BytesToHex(byte[] bytes)
+        {
+            var sb = new StringBuilder(bytes.Length * 2);
+            for (int i = 0; i < bytes.Length; i++)
+                sb.Append(bytes[i].ToString("x2"));
+            return sb.ToString();
+        }
+
+        private static bool ConstantTimeEquals(string a, string b)
+        {
+            if (a == null || b == null || a.Length != b.Length) return false;
+            int diff = 0;
+            for (int i = 0; i < a.Length; i++)
+                diff |= a[i] ^ b[i];
+            return diff == 0;
+        }
+    }
+}

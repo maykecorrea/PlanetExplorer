@@ -97,6 +97,28 @@ export function createMatchApp(state, persistFn = async () => {}) {
         });
       }
 
+      if (req.method === 'GET' && pathname === '/api/client/version') {
+        return sendJson(res, 200, {
+          ok: true,
+          latestVersion: '1.0.0',
+          distribution: 'steam-and-desktop',
+          platforms: {
+            windows_x64: {
+              supported: true,
+              graphicsApi: 'DirectX 11 / DirectX 12',
+              installerFile: 'PlanetDiscover_Setup_1.0.0_Win64.exe',
+              portableZip: 'PlanetDiscover_1.0.0_Win64_Portable.zip',
+            },
+            linux_x64: {
+              supported: true,
+              graphicsApi: 'Vulkan / Steam Deck Proton',
+              packageFile: 'PlanetDiscover_1.0.0_Linux64.tar.gz',
+            },
+          },
+          releaseNotes: 'Planet Discover v1.0.0 Desktop Nativo AAA (URP HDR FP16, Sombras 4K, SSAO DepthNormals, Skybox 360°, Mapa Base renovado e Capítulo I Khar-Dûn).',
+        });
+      }
+
       // ===== BANCO DE DADOS CRIPTOGRAFADO: LOGIN, SENHA, KEY DE ATIVAÇÃO (AES-256-GCM + HMAC) & CHECKPOINT DISCS =====
       if (req.method === 'GET' && pathname === '/api/auth/sample-keys') {
         return sendJson(res, 200, {

@@ -8,6 +8,27 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/PlanetDiscover.unity
     guid: d89d3283ca29e4a46ac6ac68988e2614
+  - enabled: 1
+    path: Assets/Scenes/Scene_KharDun_CenarioA.unity
+    guid: da9b5889038707b4ebe6f072fa7550e0
+  - enabled: 1
+    path: Assets/Scenes/Scene_KharDun_CenarioB.unity
+    guid: c8cf0e1f0d07c604eba1ed5f5380ba04
+  - enabled: 1
+    path: Assets/Scenes/Scene_KharDun_CenarioC.unity
+    guid: 872b9c64b3f9d6e4ea300ec42d6916e6
+  - enabled: 1
+    path: Assets/Scenes/Scene_Arena_KharDun_CenarioA.unity
+    guid: 935060e463bae8e48a934599a3b82baf
+  - enabled: 1
+    path: Assets/Scenes/Scene_Arena_KharDun_CenarioC.unity
+    guid: b40865e50c6d183478d5ecdd36fc9e11
+  - enabled: 1
+    path: Assets/Scenes/Scene_Arena_KharDun_Boss.unity
+    guid: 0cc7122b5fc46ef4ebc9872e4fc6ce4f
+  - enabled: 1
+    path: Assets/Scenes/Scene_MotherShip_Base.unity
+    guid: 580ec6a272242ec4390c27c985e535e8
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

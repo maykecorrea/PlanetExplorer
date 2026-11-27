@@ -202,6 +202,127 @@ namespace PlanetDiscover.Core.Items
             return true;
         }
 
+        /// <summary>
+        /// Verifica em tempo real (durante o Drag-and-Drop na grade 10×8) se soltar o item em (newX, newY)
+        /// resulta em movimento livre, troca 1-para-1 (Swap) com outro item, ou bloqueio.
+        /// </summary>
+        public bool CanMoveOrSwapPreview(string placementId, int newX, int newY, out bool willSwap)
+        {
+            willSwap = false;
+            EnsureGridSynchronized();
+            if (string.IsNullOrEmpty(placementId)) return false;
+            var p = GridPlacements.Find(x => x.PlacementId == placementId);
+            if (p == null) return false;
+
+            int pw = Math.Max(1, p.Width);
+            int ph = Math.Max(1, p.Height);
+            if (newX < 0 || newY < 0 || newX + pw > GridColumns || newY + ph > GridRows)
+                return false;
+
+            var overlapping = FindOverlappingPlacements(pw, ph, newX, newY, placementId);
+            if (overlapping.Count == 0)
+                return true;
+
+            if (overlapping.Count == 1)
+            {
+                var other = overlapping[0];
+                int ow = Math.Max(1, other.Width);
+                int oh = Math.Max(1, other.Height);
+                bool otherFitsOldPos = CanPlaceAtIgnoringTwo(ow, oh, p.GridX, p.GridY, placementId, other.PlacementId);
+                bool pFitsNewPos = CanPlaceAtIgnoringTwo(pw, ph, newX, newY, placementId, other.PlacementId);
+                if (otherFitsOldPos && pFitsNewPos)
+                {
+                    willSwap = true;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Executa Drag-and-Drop atômico na grade 10×8:
+        /// - Se o destino estiver livre, move o item diretamente.
+        /// - Se sobrepor exatamente 1 item que caiba na posição antiga, executa troca 1-para-1 (Swap)!
+        /// </summary>
+        public bool TryMoveOrSwapPlacement(string placementId, int newX, int newY, out string swappedPlacementId)
+        {
+            swappedPlacementId = null;
+            EnsureGridSynchronized();
+            if (string.IsNullOrEmpty(placementId)) return false;
+            var p = GridPlacements.Find(x => x.PlacementId == placementId);
+            if (p == null) return false;
+
+            int pw = Math.Max(1, p.Width);
+            int ph = Math.Max(1, p.Height);
+            if (newX < 0 || newY < 0 || newX + pw > GridColumns || newY + ph > GridRows)
+                return false;
+
+            var overlapping = FindOverlappingPlacements(pw, ph, newX, newY, placementId);
+            if (overlapping.Count == 0)
+            {
+                p.GridX = newX;
+                p.GridY = newY;
+                return true;
+            }
+
+            if (overlapping.Count == 1)
+            {
+                var other = overlapping[0];
+                int ow = Math.Max(1, other.Width);
+                int oh = Math.Max(1, other.Height);
+                if (CanPlaceAtIgnoringTwo(ow, oh, p.GridX, p.GridY, placementId, other.PlacementId) &&
+                    CanPlaceAtIgnoringTwo(pw, ph, newX, newY, placementId, other.PlacementId))
+                {
+                    int oldX = p.GridX;
+                    int oldY = p.GridY;
+                    p.GridX = newX;
+                    p.GridY = newY;
+                    other.GridX = oldX;
+                    other.GridY = oldY;
+                    swappedPlacementId = other.PlacementId;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private List<InventoryGridPlacement> FindOverlappingPlacements(int width, int height, int x, int y, string ignorePlacementId)
+        {
+            var result = new List<InventoryGridPlacement>();
+            for (int i = 0; i < GridPlacements.Count; i++)
+            {
+                var other = GridPlacements[i];
+                if (other == null || other.PlacementId == ignorePlacementId) continue;
+                int ow = Math.Max(1, other.Width);
+                int oh = Math.Max(1, other.Height);
+                bool overlapX = x < other.GridX + ow && x + width > other.GridX;
+                bool overlapY = y < other.GridY + oh && y + height > other.GridY;
+                if (overlapX && overlapY)
+                    result.Add(other);
+            }
+            return result;
+        }
+
+        private bool CanPlaceAtIgnoringTwo(int width, int height, int x, int y, string ignoreIdA, string ignoreIdB)
+        {
+            if (x < 0 || y < 0 || x + width > GridColumns || y + height > GridRows)
+                return false;
+            for (int i = 0; i < GridPlacements.Count; i++)
+            {
+                var p = GridPlacements[i];
+                if (p == null || p.PlacementId == ignoreIdA || p.PlacementId == ignoreIdB) continue;
+                int pw = Math.Max(1, p.Width);
+                int ph = Math.Max(1, p.Height);
+                bool overlapX = x < p.GridX + pw && x + width > p.GridX;
+                bool overlapY = y < p.GridY + ph && y + height > p.GridY;
+                if (overlapX && overlapY)
+                    return false;
+            }
+            return true;
+        }
+
         public bool RemovePlacement(string placementId, int quantity = -1)
         {
             EnsureGridSynchronized();
