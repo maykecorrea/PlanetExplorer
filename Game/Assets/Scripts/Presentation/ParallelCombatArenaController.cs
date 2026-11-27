@@ -640,10 +640,13 @@ namespace PlanetDiscover.Presentation
                     return;
                 }
                 float bossY = _bossGroundY;
+                bool bossCrit = UnityEngine.Random.value < 0.25f;
                 int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(
                     attacker.Level, brain.Level, attacker.BaseAtk, brain.DefensePower,
-                    isCritical: UnityEngine.Random.value < 0.25f, flankOrBackMult: 1.0f, skillMultiplier: skillMultiplier);
+                    isCritical: bossCrit, flankOrBackMult: 1.0f, skillMultiplier: skillMultiplier);
                 int dealt = brain.TakeDamage(raw, leader.GroundY, bossY);
+                if (_crabBossController != null)
+                    FloatingDamageNumberSystem.Spawn(_crabBossController.transform.position + Vector3.up * 1.2f, dealt, DamagePopupKind.Physical, bossCrit);
                 float hMult = ParallelCombatDimensionSystem.ComputeHeightAdvantageMultiplier(leader.GroundY, bossY);
                 string hTag = hMult > 1.05f ? $" [ALTURA +{Mathf.RoundToInt((hMult - 1f) * 100f)}%]" : "";
                 SetStatusLog($"{attacker.Name} usou {label} no Colosso: -{dealt} HP{hTag}!");
@@ -662,10 +665,13 @@ namespace PlanetDiscover.Presentation
                 return;
             }
             float hMultStd = ParallelCombatDimensionSystem.ComputeHeightAdvantageMultiplier(leader.GroundY, target.GroundY);
+            bool stdCrit = UnityEngine.Random.value < 0.22f;
             int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(
                 attacker.Level, target.Level, attacker.BaseAtk, target.Def,
-                isCritical: UnityEngine.Random.value < 0.22f, flankOrBackMult: hMultStd, skillMultiplier: skillMultiplier);
+                isCritical: stdCrit, flankOrBackMult: hMultStd, skillMultiplier: skillMultiplier);
             target.CurrentHp = Mathf.Max(0, target.CurrentHp - dmg);
+            if (target.Transform != null)
+                FloatingDamageNumberSystem.Spawn(target.Transform.position, dmg, DamagePopupKind.Physical, stdCrit);
             string tag = hMultStd > 1.05f ? $" [ALTURA +{Mathf.RoundToInt((hMultStd - 1f) * 100f)}%]" : "";
             SetStatusLog($"{attacker.Name} acertou {target.Name} com {label}: -{dmg} HP{tag}!");
             if (target.CurrentHp <= 0 && target.Transform != null)
@@ -793,6 +799,8 @@ namespace PlanetDiscover.Presentation
                         float hMult = ParallelCombatDimensionSystem.ComputeHeightAdvantageMultiplier(e.GroundY, leader.GroundY);
                         int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, leaderUnit.Level, e.Atk, leaderUnit.BaseDef, false, hMult);
                         leaderUnit.CurrentHp = Mathf.Max(0, leaderUnit.CurrentHp - dmg);
+                        if (leader.Transform != null)
+                            FloatingDamageNumberSystem.Spawn(leader.Transform.position, dmg, DamagePopupKind.Physical);
                         leader.Animator?.TriggerActionAnimation(HeroMotionState.ReceiveDamage, 0.32f);
                         SetStatusLog($"{e.Name} acertou {leaderUnit.Name}: -{dmg} HP!");
                         if (leaderUnit.CurrentHp <= 0) { FinishBattle(false); return; }
