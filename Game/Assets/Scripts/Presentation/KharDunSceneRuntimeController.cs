@@ -516,6 +516,12 @@ namespace PlanetDiscover.Presentation
                     state = HeroMotionState.IdleOrStop;
                 }
 
+                // Os FBX de Khar-Dûn referenciam "<asset>_albedo.png" sem caminho; a busca do importador (RecursiveUp a partir de
+                // Models/KharDun) não acha Resources/Textures/KharDun/, então o material embutido do FBX fica branco.
+                // Se o override da cena não vingou, aplica a textura real (mesmo helper da Arena Paralela).
+                if (n.Contains("scout") || n.Contains("colosso") || n.Contains("monster") || n.Contains("dwarf"))
+                    ParallelCombatArenaController.ApplyKharDunMonsterTexturesIfUntextured(go, $"Models/KharDun/{go.name}");
+
                 float phase = 0.25f + (idx % 7) * 0.43f;
                 var ctrl = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(go, state, phase, combatStance, profileId);
                 if (ctrl != null)
