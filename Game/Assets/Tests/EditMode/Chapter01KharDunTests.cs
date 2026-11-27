@@ -8,6 +8,14 @@ namespace PlanetDiscover.Tests
 {
     public class Chapter01KharDunTests
     {
+        // Desde o Victory Beat (1.2s + modal "Coletar Despojos"), a vitória não volta ao mapa no mesmo Tick.
+        // Simula o fim do beat / clique do jogador para retornar a FarmAndExplore (27/11/2026).
+        private static void FinishArenaVictoryBeat(GameSession session)
+        {
+            if (session.IsArenaVictoryBeatActive)
+                session.ConfirmArenaVictoryAndReturn();
+        }
+
         [Test]
         public void Chapter01_Map1_FullFlow_CrashDialogue_Battle1Lv2_Battle2Lv3_ValeriusRecruitAndCaveUnlock()
         {
@@ -36,6 +44,7 @@ namespace PlanetDiscover.Tests
             foreach (var enemy in session.ArenaCombat.Combatants.FindAll(c => !c.IsPlayerTeam))
                 enemy.CurrentHp = 0;
             session.Tick(0.1f);
+            FinishArenaVictoryBeat(session);
 
             Assert.AreEqual(GameModeState.FarmAndExplore, session.CurrentMode);
             Assert.IsTrue(session.Chapter01.Battle1Won);
@@ -52,6 +61,7 @@ namespace PlanetDiscover.Tests
             foreach (var enemy in session.ArenaCombat.Combatants.FindAll(c => !c.IsPlayerTeam))
                 enemy.CurrentHp = 0;
             session.Tick(0.1f);
+            FinishArenaVictoryBeat(session);
 
             Assert.IsTrue(session.Chapter01.Battle2Won);
             Assert.AreEqual(7, session.Chapter01.TotalHordeScoutsDefeated);
@@ -112,6 +122,7 @@ namespace PlanetDiscover.Tests
             foreach (var enemy in session.ArenaCombat.Combatants.FindAll(c => !c.IsPlayerTeam))
                 enemy.CurrentHp = 0;
             session.Tick(0.1f);
+            FinishArenaVictoryBeat(session);
             Assert.AreEqual(GameModeState.FarmAndExplore, session.CurrentMode);
             Assert.AreEqual(1, session.Chapter01.StoneAmbushesCleared);
             Assert.AreEqual(Chapter01StoryBeat.Map2_CavernExploreAndPuzzle, session.Chapter01.Beat);
