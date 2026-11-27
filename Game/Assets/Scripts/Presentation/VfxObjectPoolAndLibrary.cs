@@ -382,6 +382,8 @@ namespace PlanetDiscover.Presentation
             main.gravityModifier = 0.65f;
             main.maxParticles = Math.Max(24, count);
             main.playOnAwake = true;
+            // Corrige vazamento: o burst não-loop agora se destrói sozinho ao terminar (antes ficava na cena para sempre).
+            main.stopAction = ParticleSystemStopAction.Destroy;
 
             var emission = ps.emission;
             emission.enabled = true;
@@ -411,6 +413,8 @@ namespace PlanetDiscover.Presentation
             rend.receiveShadows = false;
 
             ps.Play();
+            // Rede de segurança (ex.: sistema pausado por hit-stop/timeScale): destrói após duração + vida máx.
+            if (Application.isPlaying) UnityEngine.Object.Destroy(go, 0.75f + 0.62f + 0.6f);
             return ps;
         }
     }

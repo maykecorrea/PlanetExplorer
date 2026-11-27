@@ -297,6 +297,20 @@ namespace PlanetDiscover.Presentation
                 SpawnRealityDistortionCastStart(hitCenter - Vector3.up * 1.05f, flashCol, maxRadius: 3.4f, duration: 0.26f, distortionStrength: 0.055f);
         }
 
+        // Um único material compartilhado para faíscas/sangue (antes era 1 Material novo por golpe = vazamento de memória).
+        private static Material _sharedSparkMaterial;
+        private static Material GetSharedSparkMaterial()
+        {
+            if (_sharedSparkMaterial != null) return _sharedSparkMaterial;
+            _sharedSparkMaterial = new Material(GetSafeParticleShader())
+            {
+                name = "VisceralSparkShared",
+                mainTexture = GetSoftDropTexture(),
+                color = Color.white
+            };
+            return _sharedSparkMaterial;
+        }
+
         private void SpawnStage3DirectionalSparks(Vector3 pos, Vector3 dir, Color sparkCol, float intensity)
         {
             var go = new GameObject("VisceralHitSparks");
@@ -332,10 +346,7 @@ namespace PlanetDiscover.Presentation
             psr.lengthScale = 2.6f;
             psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             psr.receiveShadows = false;
-            var mat = new Material(GetSafeParticleShader());
-            mat.mainTexture = GetSoftDropTexture();
-            mat.color = Color.white;
-            psr.sharedMaterial = mat;
+            psr.sharedMaterial = GetSharedSparkMaterial();
 
             if (!Application.isPlaying) SafeDestroy(go);
             else Destroy(go, 0.9f);
@@ -385,10 +396,7 @@ namespace PlanetDiscover.Presentation
             psr.lengthScale = 1.9f;
             psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             psr.receiveShadows = false;
-            var mat = new Material(GetSafeParticleShader());
-            mat.mainTexture = GetSoftDropTexture();
-            mat.color = Color.white;
-            psr.sharedMaterial = mat;
+            psr.sharedMaterial = GetSharedSparkMaterial();
 
             if (!Application.isPlaying) SafeDestroy(go);
             else Destroy(go, 1.1f);
