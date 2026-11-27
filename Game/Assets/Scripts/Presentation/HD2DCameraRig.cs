@@ -40,6 +40,30 @@ namespace PlanetDiscover.Presentation
         private float _shakeRemaining;
         private float _shakeDuration;
         private float _hitStopRemaining;
+        // Escala de tempo de antes do hit-stop (1× no gameplay, 0,25× no dilema do Cenário C) e se o hit-stop
+        // realmente mexeu no Time.timeScale. Assim o fim do hit-stop devolve o valor anterior em vez de forçar 1×.
+        private float _timeScaleBeforeHitStop = 1f;
+        private bool _hitStopOwnsTimeScale;
+
+        /// <summary>True enquanto um hit-stop está congelando o Time.timeScale (os controladores de cena não devem forçar 1×).</summary>
+        public static bool IsGlobalHitStopActive => _activeInstance != null && _activeInstance._hitStopOwnsTimeScale;
+
+        /// <summary>Encerra o hit-stop na hora, devolvendo o Time.timeScale de antes dele.</summary>
+        public static void CancelGlobalHitStop()
+        {
+            if (_activeInstance != null)
+                _activeInstance.EndHitStop();
+        }
+
+        private void EndHitStop()
+        {
+            _hitStopRemaining = 0f;
+            if (_hitStopOwnsTimeScale)
+            {
+                _hitStopOwnsTimeScale = false;
+                Time.timeScale = _timeScaleBeforeHitStop;
+            }
+        }
 
         public bool IsStarMapView { get; set; }
         public float StarMapZoomDistance => _targetStarMapDistance;
@@ -95,11 +119,8 @@ namespace PlanetDiscover.Presentation
         private void OnEnable() => _activeInstance = this;
         private void OnDisable()
         {
-            if (_hitStopRemaining > 0f)
-            {
-                _hitStopRemaining = 0f;
-                Time.timeScale = 1f;
-            }
+            if (_hitStopRemaining > 0f || _hitStopOwnsTimeScale)
+                EndHitStop();
             if (_activeInstance == this) _activeInstance = null;
         }
 
@@ -126,8 +147,14 @@ namespace PlanetDiscover.Presentation
         {
             if (!Application.isPlaying) return;
             float clamped = Mathf.Clamp(seconds, 0.015f, 0.075f);
-            if (_hitStopRemaining <= 0f && Time.timeScale > 0.05f)
+            if (!_hitStopOwnsTimeScale)
+            {
+                // Jogo pausado (timeScale ~0): não aplica hit-stop, para não "despausar" ao terminar.
+                if (Time.timeScale <= 0.05f) return;
+                _timeScaleBeforeHitStop = Time.timeScale;
+                _hitStopOwnsTimeScale = true;
                 Time.timeScale = 0.04f;
+            }
             _hitStopRemaining = Mathf.Max(_hitStopRemaining, clamped);
         }
 
@@ -187,10 +214,7 @@ namespace PlanetDiscover.Presentation
             {
                 _hitStopRemaining -= Time.unscaledDeltaTime;
                 if (_hitStopRemaining <= 0f)
-                {
-                    _hitStopRemaining = 0f;
-                    Time.timeScale = 1f;
-                }
+                    EndHitStop();
             }
 
             UpdateTransform(Mathf.Clamp01(Time.unscaledDeltaTime * SmoothSpeed));

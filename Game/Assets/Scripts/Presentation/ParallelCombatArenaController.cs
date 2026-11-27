@@ -434,7 +434,8 @@ namespace PlanetDiscover.Presentation
         {
             if (!_initialized) return;
 
-            if (Time.timeScale < 0.99f)
+            // Não anula o hit-stop do HD2DCameraRig (ele mesmo devolve a escala ao terminar).
+            if (Time.timeScale < 0.99f && !HD2DCameraRig.IsGlobalHitStopActive)
                 Time.timeScale = 1f;
 
             float dt = Mathf.Clamp(Time.deltaTime, 0f, 0.05f);

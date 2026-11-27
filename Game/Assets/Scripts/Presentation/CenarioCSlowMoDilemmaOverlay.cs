@@ -31,7 +31,10 @@ namespace PlanetDiscover.Presentation
             _session = session;
             EnsureUi();
 
-            _savedTimeScale = Time.timeScale > 0.01f ? Time.timeScale : 1f;
+            // Se o dilema abrir no meio de um hit-stop (0,04×), encerra o hit-stop antes de salvar a escala;
+            // senão o jogo voltava em 0,04× (quase congelado) ao fechar o dilema.
+            HD2DCameraRig.CancelGlobalHitStop();
+            _savedTimeScale = Time.timeScale > 0.05f ? Time.timeScale : 1f;
             Time.timeScale = KharDunCenarioCBossDilemmaState.SlowMotionTimeScale; // 0.25× câmera lenta!
             _active = true;
             _canvas.gameObject.SetActive(true);
@@ -78,6 +81,7 @@ namespace PlanetDiscover.Presentation
         private void CloseOverlay()
         {
             _active = false;
+            HD2DCameraRig.CancelGlobalHitStop();
             Time.timeScale = _savedTimeScale;
             if (_canvas != null) _canvas.gameObject.SetActive(false);
         }
@@ -85,7 +89,10 @@ namespace PlanetDiscover.Presentation
         private void OnDestroy()
         {
             if (_active)
+            {
+                HD2DCameraRig.CancelGlobalHitStop();
                 Time.timeScale = _savedTimeScale;
+            }
         }
 
         private void UpdateTimerVisuals(float remainingSeconds)
