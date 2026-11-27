@@ -1,0 +1,744 @@
+{
+  "chapter": "Chapter 01 — Khar-Dun (Terra de Valerius Korr)",
+  "coordinate_system": "Unity World Meters (Y-Up, TileScale=1.60m, BaseY=0.45m)",
+  "map1_surface": {
+    "fbx": "Resources/Models/Environment/chapter01_map1_khardun_surface.fbx",
+    "blend": "BlenderSource/Assets/chapter01_map1_khardun_surface.blend",
+    "sockets": [
+      {
+        "name": "Socket_CrashedShip",
+        "x": 0.0,
+        "y": 0.45,
+        "z": -24.0,
+        "yaw": 22.0
+      },
+      {
+        "name": "Socket_HeroSpawn_CrashExit",
+        "x": 0.0,
+        "y": 0.45,
+        "z": -18.5,
+        "yaw": 0.0
+      },
+      {
+        "name": "Socket_Checkpoint_Crash",
+        "x": 4.4,
+        "y": 0.45,
+        "z": -20.5,
+        "yaw": 0.0
+      },
+      {
+        "name": "Socket_Wreckage_01",
+        "x": -4.5,
+        "y": 0.45,
+        "z": -16.8,
+        "yaw": 35.0
+      },
+      {
+        "name": "Socket_Wreckage_02",
+        "x": 3.8,
+        "y": 0.45,
+        "z": -14.5,
+        "yaw": -48.0
+      },
+      {
+        "name": "Socket_Wreckage_03",
+        "x": -3.2,
+        "y": 0.45,
+        "z": -10.2,
+        "yaw": 18.0
+      },
+      {
+        "name": "Socket_Wreckage_04",
+        "x": 3.6,
+        "y": 0.45,
+        "z": -8.4,
+        "yaw": 112.0
+      },
+      {
+        "name": "Socket_Wreckage_05",
+        "x": -1.2,
+        "y": 0.45,
+        "z": -6.4,
+        "yaw": 65.0
+      },
+      {
+        "name": "Socket_Wreckage_06",
+        "x": -4.8,
+        "y": 0.45,
+        "z": 1.5,
+        "yaw": -24.0
+      },
+      {
+        "name": "Socket_Wreckage_07",
+        "x": 4.2,
+        "y": 0.45,
+        "z": 4.2,
+        "yaw": 82.0
+      },
+      {
+        "name": "Socket_Wreckage_08",
+        "x": -3.5,
+        "y": 0.45,
+        "z": 15.8,
+        "yaw": -60.0
+      },
+      {
+        "name": "Socket_Battle1_Trigger",
+        "x": -1.5,
+        "y": 0.45,
+        "z": -6.5,
+        "yaw": 0.0
+      },
+      {
+        "name": "Socket_Battle1_Enemy_01",
+        "x": -4.2,
+        "y": 0.45,
+        "z": -5.2,
+        "yaw": 165.0
+      },
+      {
+        "name": "Socket_Battle1_Enemy_02",
+        "x": -1.2,
+        "y": 0.45,
+        "z": -4.4,
+        "yaw": 180.0
+      },
+      {
+        "name": "Socket_Battle1_Enemy_03",
+        "x": 1.8,
+        "y": 0.45,
+        "z": -5.6,
+        "yaw": -160.0
+      },
+      {
+        "name": "Socket_Battle2_Trigger",
+        "x": 2.0,
+        "y": 0.45,
+        "z": 9.5,
+        "yaw": 0.0
+      },
+      {
+        "name": "Socket_Battle2_Enemy_01",
+        "x": -1.8,
+        "y": 0.45,
+        "z": 10.5,
+        "yaw": 155.0
+      },
+      {
+        "name": "Socket_Battle2_Enemy_02",
+        "x": 1.2,
+        "y": 0.45,
+        "z": 12.2,
+        "yaw": 180.0
+      },
+      {
+        "name": "Socket_Battle2_Enemy_03",
+        "x": 4.6,
+        "y": 0.45,
+        "z": 11.4,
+        "yaw": -155.0
+      },
+      {
+        "name": "Socket_Battle2_Enemy_04",
+        "x": 5.5,
+        "y": 0.45,
+        "z": 8.8,
+        "yaw": -125.0
+      },
+      {
+        "name": "Socket_ValeriusKorr_Gate",
+        "x": 0.0,
+        "y": 0.45,
+        "z": 22.8,
+        "yaw": 180.0
+      },
+      {
+        "name": "Socket_CaveEntrance_Arch",
+        "x": 0.0,
+        "y": 0.45,
+        "z": 26.8,
+        "yaw": 180.0
+      },
+      {
+        "name": "Socket_CaveEntrance_Portal",
+        "x": 0.0,
+        "y": 0.45,
+        "z": 25.8,
+        "yaw": 180.0
+      },
+      {
+        "name": "Anchor_CENARIO_Rock_01",
+        "x": -9.5,
+        "y": 0.489,
+        "z": -23.0,
+        "yaw": 47
+      },
+      {
+        "name": "Anchor_CENARIO_Rock_02",
+        "x": 9.5,
+        "y": 0.472,
+        "z": -22.5,
+        "yaw": 94
+      },
+      {
+        "name": "Anchor_CENARIO_Rock_03",
+        "x": -8.8,
+        "y": 2.506,
+        "z": -14.5,
+        "yaw": 141
+      },
+      {
+        "name": "Anchor_CENARIO_Rock_04",
+        "x": 8.2,
+        "y": 4.167,
+        "z": -13.0,
+        "yaw": 188
+      },
+      {
+        "name": "Anchor_CENARIO_Rock_05",
+        "x": -9.6,
+        "y": 0.483,
+        "z": -5.5,
+        "yaw": 235
+      },
+      {
+        "name": "Anchor_CENARIO_Rock_06",
+        "x": 7.8,
+        "y": 1.217,
+        "z": -4.8,
+        "yaw": 282
+      },
+      {
+        "name": "Anchor_CENARIO_Rock_07",
+        "x": -7.2,
+        "y": 1.466,
+        "z": 2.0,
+        "yaw": 329
+      },
+      {
+        "name": "Anchor_CENARIO_Rock_08",
+        "x": 8.4,
+        "y": 2.34,
+        "z": 3.0,
+        "yaw": 16
+      },
+      {
+        "name": "Anchor_CENARIO_Rock_09",
+        "x": -8.6,
+        "y": 1.801,
+        "z": 10.2,
+        "yaw": 63
+      },
+      {
+        "name": "Anchor_CENARIO_Rock_10",
+        "x": 10.4,
+        "y": 0.474,
+        "z": 11.0,
+        "yaw": 110
+      },
+      {
+        "name": "Anchor_CENARIO_Rock_11",
+        "x": -7.8,
+        "y": 0.421,
+        "z": 19.0,
+        "yaw": 157
+      },
+      {
+        "name": "Anchor_CENARIO_Rock_12",
+        "x": 8.2,
+        "y": 0.464,
+        "z": 19.5,
+        "yaw": 204
+      },
+      {
+        "name": "Anchor_CENARIO_Rock_13",
+        "x": -7.4,
+        "y": 0.45,
+        "z": 25.5,
+        "yaw": 251
+      },
+      {
+        "name": "Anchor_CENARIO_Rock_14",
+        "x": 7.4,
+        "y": 0.45,
+        "z": 25.5,
+        "yaw": 298
+      },
+      {
+        "name": "Anchor_CENARIO_OrangeCrystal_01",
+        "x": -7.4,
+        "y": 0.45,
+        "z": -20.0,
+        "yaw": 63
+      },
+      {
+        "name": "Anchor_CENARIO_OrangeCrystal_02",
+        "x": 7.6,
+        "y": 0.45,
+        "z": -18.5,
+        "yaw": 126
+      },
+      {
+        "name": "Anchor_CENARIO_OrangeCrystal_03",
+        "x": -6.8,
+        "y": 0.45,
+        "z": -9.8,
+        "yaw": 189
+      },
+      {
+        "name": "Anchor_CENARIO_OrangeCrystal_04",
+        "x": 6.5,
+        "y": 0.496,
+        "z": -9.0,
+        "yaw": 252
+      },
+      {
+        "name": "Anchor_CENARIO_OrangeCrystal_05",
+        "x": -7.8,
+        "y": 0.45,
+        "z": -1.8,
+        "yaw": 315
+      },
+      {
+        "name": "Anchor_CENARIO_OrangeCrystal_06",
+        "x": 6.8,
+        "y": 1.721,
+        "z": 0.5,
+        "yaw": 18
+      },
+      {
+        "name": "Anchor_CENARIO_OrangeCrystal_07",
+        "x": -6.2,
+        "y": 0.459,
+        "z": 7.2,
+        "yaw": 81
+      },
+      {
+        "name": "Anchor_CENARIO_OrangeCrystal_08",
+        "x": 8.2,
+        "y": 0.45,
+        "z": 7.6,
+        "yaw": 144
+      },
+      {
+        "name": "Anchor_CENARIO_OrangeCrystal_09",
+        "x": -6.8,
+        "y": 2.676,
+        "z": 15.2,
+        "yaw": 207
+      },
+      {
+        "name": "Anchor_CENARIO_OrangeCrystal_10",
+        "x": 7.2,
+        "y": 0.446,
+        "z": 15.8,
+        "yaw": 270
+      },
+      {
+        "name": "Anchor_CENARIO_OrangeCrystal_11",
+        "x": -5.8,
+        "y": 0.45,
+        "z": 22.6,
+        "yaw": 333
+      },
+      {
+        "name": "Anchor_CENARIO_OrangeCrystal_12",
+        "x": 5.8,
+        "y": 0.45,
+        "z": 22.6,
+        "yaw": 36
+      },
+      {
+        "name": "Anchor_CENARIO_DeadTree_01",
+        "x": -8.2,
+        "y": 0.452,
+        "z": -17.2,
+        "yaw": 71
+      },
+      {
+        "name": "Anchor_CENARIO_DeadTree_02",
+        "x": 8.6,
+        "y": 3.499,
+        "z": -15.5,
+        "yaw": 142
+      },
+      {
+        "name": "Anchor_CENARIO_DeadTree_03",
+        "x": -8.4,
+        "y": 0.45,
+        "z": -2.5,
+        "yaw": 213
+      },
+      {
+        "name": "Anchor_CENARIO_DeadTree_04",
+        "x": 7.9,
+        "y": 0.45,
+        "z": 5.5,
+        "yaw": 284
+      },
+      {
+        "name": "Anchor_CENARIO_DeadTree_05",
+        "x": -7.5,
+        "y": 3.033,
+        "z": 16.8,
+        "yaw": 355
+      },
+      {
+        "name": "Anchor_CENARIO_DeadTree_06",
+        "x": 7.8,
+        "y": 0.464,
+        "z": 21.0,
+        "yaw": 66
+      },
+      {
+        "name": "Anchor_CENARIO_Platform_01",
+        "x": 4.4,
+        "y": 0.45,
+        "z": -20.5,
+        "yaw": 0.0
+      }
+    ]
+  },
+  "map2_cavern": {
+    "fbx": "Resources/Models/Environment/chapter01_map2_khardun_cavern.fbx",
+    "blend": "BlenderSource/Assets/chapter01_map2_khardun_cavern.blend",
+    "sockets": [
+      {
+        "name": "Socket_Map2_HeroSpawn",
+        "x": 0.0,
+        "y": 2.8,
+        "z": -21.5,
+        "yaw": 0.0
+      },
+      {
+        "name": "Socket_Map2_ExitPortal",
+        "x": 0.0,
+        "y": 2.85,
+        "z": -23.4,
+        "yaw": 180.0
+      },
+      {
+        "name": "Socket_StairLight_01",
+        "x": -2.8,
+        "y": 3.4,
+        "z": -20.5,
+        "yaw": 0.0
+      },
+      {
+        "name": "Socket_StairLight_02",
+        "x": 2.8,
+        "y": 2.8,
+        "z": -17.5,
+        "yaw": 0.0
+      },
+      {
+        "name": "Socket_StairLight_03",
+        "x": -2.8,
+        "y": 2.2,
+        "z": -14.5,
+        "yaw": 0.0
+      },
+      {
+        "name": "Socket_StairLight_04",
+        "x": 2.8,
+        "y": 1.7,
+        "z": -11.5,
+        "yaw": 0.0
+      },
+      {
+        "name": "Socket_FloorInscription_Clue",
+        "x": 0.0,
+        "y": 0.57,
+        "z": -3.5,
+        "yaw": 0.0
+      },
+      {
+        "name": "Socket_PuzzleConfirm_Pedestal",
+        "x": 0.0,
+        "y": 1.0,
+        "z": 1.2,
+        "yaw": 0.0
+      },
+      {
+        "name": "Socket_Pillar_01_Right",
+        "x": 6.2,
+        "y": 0.75,
+        "z": 3.2,
+        "yaw": 180.0
+      },
+      {
+        "name": "Socket_Pillar_02_MidRight",
+        "x": 2.1,
+        "y": 0.75,
+        "z": 4.8,
+        "yaw": 180.0
+      },
+      {
+        "name": "Socket_Pillar_03_MidLeft",
+        "x": -2.1,
+        "y": 0.75,
+        "z": 4.8,
+        "yaw": 180.0
+      },
+      {
+        "name": "Socket_Pillar_04_Left",
+        "x": -6.2,
+        "y": 0.75,
+        "z": 3.2,
+        "yaw": 180.0
+      },
+      {
+        "name": "Socket_LightBridge",
+        "x": 0.0,
+        "y": 0.45,
+        "z": 13.5,
+        "yaw": 0.0
+      },
+      {
+        "name": "Socket_Fragment1_Altar",
+        "x": 0.0,
+        "y": 0.7,
+        "z": 23.0,
+        "yaw": 180.0
+      },
+      {
+        "name": "Socket_StoneMonster_Drop_01",
+        "x": -4.0,
+        "y": 8.5,
+        "z": -1.0,
+        "yaw": 180.0
+      },
+      {
+        "name": "Socket_StoneMonster_Drop_02",
+        "x": 0.0,
+        "y": 9.0,
+        "z": 0.5,
+        "yaw": 180.0
+      },
+      {
+        "name": "Socket_StoneMonster_Drop_03",
+        "x": 4.0,
+        "y": 8.5,
+        "z": -1.0,
+        "yaw": 180.0
+      },
+      {
+        "name": "Anchor_CENARIO_CaveRock_01",
+        "x": -9.8,
+        "y": 1.732,
+        "z": -6.5,
+        "yaw": 53
+      },
+      {
+        "name": "Anchor_CENARIO_CaveRock_02",
+        "x": 9.8,
+        "y": 1.922,
+        "z": -6.5,
+        "yaw": 106
+      },
+      {
+        "name": "Anchor_CENARIO_CaveRock_03",
+        "x": -10.8,
+        "y": 0.674,
+        "z": 0.0,
+        "yaw": 159
+      },
+      {
+        "name": "Anchor_CENARIO_CaveRock_04",
+        "x": 10.8,
+        "y": 0.693,
+        "z": 0.0,
+        "yaw": 212
+      },
+      {
+        "name": "Anchor_CENARIO_CaveRock_05",
+        "x": -9.6,
+        "y": 1.224,
+        "z": 6.2,
+        "yaw": 265
+      },
+      {
+        "name": "Anchor_CENARIO_CaveRock_06",
+        "x": 9.6,
+        "y": 1.415,
+        "z": 6.2,
+        "yaw": 318
+      },
+      {
+        "name": "Anchor_CENARIO_CaveRock_07",
+        "x": -6.8,
+        "y": 2.411,
+        "z": 20.5,
+        "yaw": 11
+      },
+      {
+        "name": "Anchor_CENARIO_CaveRock_08",
+        "x": 6.8,
+        "y": 2.163,
+        "z": 20.5,
+        "yaw": 64
+      },
+      {
+        "name": "Anchor_CENARIO_CaveRock_09",
+        "x": -6.2,
+        "y": 1.682,
+        "z": 26.2,
+        "yaw": 117
+      },
+      {
+        "name": "Anchor_CENARIO_CaveRock_10",
+        "x": 6.2,
+        "y": 1.823,
+        "z": 26.2,
+        "yaw": 170
+      },
+      {
+        "name": "Anchor_CENARIO_CaveRock_11",
+        "x": -5.5,
+        "y": 3.95,
+        "z": -13.5,
+        "yaw": 223
+      },
+      {
+        "name": "Anchor_CENARIO_CaveRock_12",
+        "x": 5.5,
+        "y": 3.95,
+        "z": -13.5,
+        "yaw": 276
+      },
+      {
+        "name": "Anchor_CENARIO_CaveCrystal_01",
+        "x": -8.6,
+        "y": 0.45,
+        "z": -4.2,
+        "yaw": 67
+      },
+      {
+        "name": "Anchor_CENARIO_CaveCrystal_02",
+        "x": 8.6,
+        "y": 0.45,
+        "z": -4.2,
+        "yaw": 134
+      },
+      {
+        "name": "Anchor_CENARIO_CaveCrystal_03",
+        "x": -9.2,
+        "y": 0.45,
+        "z": 2.5,
+        "yaw": 201
+      },
+      {
+        "name": "Anchor_CENARIO_CaveCrystal_04",
+        "x": 9.2,
+        "y": 0.45,
+        "z": 2.5,
+        "yaw": 268
+      },
+      {
+        "name": "Anchor_CENARIO_CaveCrystal_05",
+        "x": -7.6,
+        "y": 0.45,
+        "z": 7.2,
+        "yaw": 335
+      },
+      {
+        "name": "Anchor_CENARIO_CaveCrystal_06",
+        "x": 7.6,
+        "y": 0.45,
+        "z": 7.2,
+        "yaw": 42
+      },
+      {
+        "name": "Anchor_CENARIO_CaveCrystal_07",
+        "x": -4.8,
+        "y": 0.45,
+        "z": 21.5,
+        "yaw": 109
+      },
+      {
+        "name": "Anchor_CENARIO_CaveCrystal_08",
+        "x": 4.8,
+        "y": 0.45,
+        "z": 21.5,
+        "yaw": 176
+      },
+      {
+        "name": "Anchor_CENARIO_CaveCrystal_09",
+        "x": -3.8,
+        "y": 0.45,
+        "z": 25.8,
+        "yaw": 243
+      },
+      {
+        "name": "Anchor_CENARIO_CaveCrystal_10",
+        "x": 3.8,
+        "y": 0.45,
+        "z": 25.8,
+        "yaw": 310
+      },
+      {
+        "name": "Anchor_CENARIO_CaveMushroom_01",
+        "x": -4.2,
+        "y": 0.45,
+        "z": -11.2,
+        "yaw": 41
+      },
+      {
+        "name": "Anchor_CENARIO_CaveMushroom_02",
+        "x": 4.2,
+        "y": 0.45,
+        "z": -11.2,
+        "yaw": 82
+      },
+      {
+        "name": "Anchor_CENARIO_CaveMushroom_03",
+        "x": -8.2,
+        "y": 0.45,
+        "z": -2.0,
+        "yaw": 123
+      },
+      {
+        "name": "Anchor_CENARIO_CaveMushroom_04",
+        "x": 8.2,
+        "y": 0.45,
+        "z": -2.0,
+        "yaw": 164
+      },
+      {
+        "name": "Anchor_CENARIO_CaveMushroom_05",
+        "x": -7.4,
+        "y": 0.45,
+        "z": 5.2,
+        "yaw": 205
+      },
+      {
+        "name": "Anchor_CENARIO_CaveMushroom_06",
+        "x": 7.4,
+        "y": 0.45,
+        "z": 5.2,
+        "yaw": 246
+      },
+      {
+        "name": "Anchor_CENARIO_CaveMushroom_07",
+        "x": -4.2,
+        "y": 0.45,
+        "z": 23.8,
+        "yaw": 287
+      },
+      {
+        "name": "Anchor_CENARIO_CaveMushroom_08",
+        "x": 4.2,
+        "y": 0.45,
+        "z": 23.8,
+        "yaw": 328
+      },
+      {
+        "name": "Anchor_CENARIO_AltarPlatform",
+        "x": 0.0,
+        "y": 0.57,
+        "z": 23.0,
+        "yaw": 0.0
+      }
+    ]
+  }
+}

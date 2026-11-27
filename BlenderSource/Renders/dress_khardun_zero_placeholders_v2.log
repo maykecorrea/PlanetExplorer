@@ -1,0 +1,751 @@
+VBCSCompilerServerWatchdog: watching VBCSCompiler (PID 11596)
+[Licensing::Module] Trying to connect to existing licensing client channel...
+[Licensing::IpcConnector] Channel LicenseClient-mayke doesn't exist
+Built from '6000.3/respin/6000.3.28f1-21f78c3e21d1' branch; Version is '6000.3.28f1 (8f082d2fe476) revision 9373741'; Using compiler version '194234433'; Build Type 'Release'
+OS: 'Windows 10  (10.0.19045) 64bit Professional' Language: 'pt' Physical Memory: 8191 MB
+BatchMode: 1, IsHumanControllingUs: 0, StartBugReporterOnCrash: 0, Is64bit: 1
+System  architecture: x64
+Process architecture: x64
+Date: 2026-11-24T17:51:13Z
+[Licensing::Module] Successfully launched the LicensingClient (PId: 4848)
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-mayke" at "2026-11-24T17:51:14.4226827Z"
+
+COMMAND LINE ARGUMENTS:
+D:\Planet Discover\6000.3.28f1\Editor\Unity.exe
+-batchmode
+-projectPath
+D:\Planet Discover\Game
+-executeMethod
+PlanetDiscover.EditorTools.KharDunFullSceneDresser.DressAllThreeKharDunScenesBatch
+-logFile
+D:\Planet Discover\BlenderSource\Renders\dress_khardun_zero_placeholders_v2.log
+-quit
+Successfully changed project path to: D:\Planet Discover\Game
+D:/Planet Discover/Game
+[UnityMemory] Configuration Parameters - Can be set up in boot.config
+    "memorysetup-temp-allocator-size-nav-mesh-worker=65536"
+    "memorysetup-temp-allocator-size-audio-worker=65536"
+    "memorysetup-temp-allocator-size-gfx=262144"
+    "memorysetup-allocator-temp-initial-block-size-main=262144"
+    "memorysetup-allocator-temp-initial-block-size-worker=262144"
+    "memorysetup-temp-allocator-size-background-worker=32768"
+    "memorysetup-temp-allocator-size-job-worker=262144"
+    "memorysetup-temp-allocator-size-preload-manager=33554432"
+    "memorysetup-remapper-allocator-initial-capacity=32768"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-bucket-allocator-granularity=16"
+    "memorysetup-bucket-allocator-bucket-count=8"
+    "memorysetup-bucket-allocator-block-size=33554432"
+    "memorysetup-bucket-allocator-block-count=8"
+    "memorysetup-main-allocator-block-size=16777216"
+    "memorysetup-thread-allocator-block-size=16777216"
+    "memorysetup-gfx-main-allocator-block-size=16777216"
+    "memorysetup-gfx-thread-allocator-block-size=16777216"
+    "memorysetup-cache-allocator-block-size=4194304"
+    "memorysetup-typetree-allocator-block-size=2097152"
+    "memorysetup-profiler-bucket-allocator-granularity=16"
+    "memorysetup-profiler-bucket-allocator-bucket-count=8"
+    "memorysetup-profiler-bucket-allocator-block-size=33554432"
+    "memorysetup-profiler-bucket-allocator-block-count=8"
+    "memorysetup-profiler-allocator-block-size=16777216"
+    "memorysetup-profiler-editor-allocator-block-size=1048576"
+    "memorysetup-temp-allocator-size-main=16777216"
+    "memorysetup-job-temp-allocator-block-size=2097152"
+    "memorysetup-job-temp-allocator-block-size-background=1048576"
+    "memorysetup-job-temp-allocator-reduction-small-platforms=262144"
+    "memorysetup-temp-allocator-size-cloud-worker=32768"
+Player connection [5680]  Target information:
+
+Player connection [5680]  * "[IP] 192.168.0.4 [Port] 55504 [Flags] 2 [Guid] 3100532536 [EditorId] 3100532536 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-GAO71PN) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [5680] Host joined multi-casting on [225.0.0.222:54997]...
+Player connection [5680] Host joined alternative multi-casting on [225.0.0.222:34997]...
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+[Licensing::Client] Code 10 while verifying Licensing Client signature (process Id: 4848, path: "D:/Planet Discover/6000.3.28f1/Editor/Data/Resources/Licensing/Client/Unity.Licensing.Client.exe")
+[Licensing::Module] LicensingClient has failed validation; ignoring
+[Licensing::Client] Handshaking with LicensingClient:
+  Version:                 1.19.0+4cc3dda
+  Session Id:              9ccf844bf72d4fd39605482326df77c6
+  Correlation Id:          e3608103844a8eada82ce57b91a31de2
+  External correlation Id: 1327156208224800971
+  Machine Id:              lfJhV1AlPn12nXQeU0daJATjHJo=
+[Licensing::Module] Successfully connected to LicensingClient on channel: "LicenseClient-mayke" (connect: 0.94s, validation: 0.18s, handshake: 0.44s)
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-mayke-notifications" at "2026-11-24T17:51:15.0403928Z"
+[Licensing::Module] Connected to LicensingClient (PId: 4848, launch time: 0.01, total connection time: 1.56s)
+[Licensing::Module] Error: Access token is unavailable; failed to update
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] License group:
+  Id: 4673086194805-UnityPersXXXX
+  Product: Unity Personal
+  Type: Assigned
+  Expiration: Unlimited
+[Licensing::Client] Successfully updated license, isAsync: True, time: 0.06
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] Licensing Background thread has ended after 1.73s
+[Package Manager] Connected to IPC stream "Upm-12328" after 1.0 seconds.
+[Licensing::Client] Successfully resolved entitlement details
+Library Redirect Path: Library/
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+Refreshing native plugins compatible for Editor in 0.94 ms, found 0 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Initialize engine version: 6000.3.28f1 (8f082d2fe476)
+[Subsystems] Discovering subsystems at path D:/Planet Discover/6000.3.28f1/Editor/Data/Resources/UnitySubsystems
+[Subsystems] Discovering subsystems at path D:/Planet Discover/Game/Assets
+GfxDevice: creating device client; kGfxThreadingModeNonThreaded
+Direct3D:
+    Version:  Direct3D 11.0 [level 11.1]
+    Renderer: Radeon RX550/550 Series (ID=0x699f)
+    Vendor:   ATI
+    VRAM:     4040 MB
+    Driver:   31.0.21925.1001
+Initialize mono
+Mono path[0] = 'D:/Planet Discover/6000.3.28f1/Editor/Data/Managed'
+Mono path[1] = 'D:/Planet Discover/6000.3.28f1/Editor/Data/MonoBleedingEdge/lib/mono/unityjit-win32'
+Mono config path = 'D:/Planet Discover/6000.3.28f1/Editor/Data/MonoBleedingEdge/etc'
+Using monoOptions --debugger-agent=transport=dt_socket,embedding=1,server=y,suspend=n,address=127.0.0.1:56328
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+ImportWorker Server TCP listen port: 0
+AcceleratorClientConnectionCallback - disconnected - :0
+Begin MonoManager ReloadAssembly
+Registering precompiled unity dll's ...
+Register platform support module: D:/Planet Discover/6000.3.28f1/Editor/Data/PlaybackEngines/WebGLSupport/UnityEditor.WebGL.Extensions.dll
+Register platform support module: D:/Planet Discover/6000.3.28f1/Editor/Data/PlaybackEngines/WindowsStandaloneSupport/UnityEditor.WindowsStandalone.Extensions.dll
+Registered in 0.003626 seconds.
+- Loaded All Assemblies, in  1.833 seconds
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Package Manager log level set to [2]
+ScheduleIndexationOnStartup MainProcess:False IndexOnStartup:False
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in  2.012 seconds
+Domain Reload Profiling: 3844ms
+	BeginReloadAssembly (711ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (0ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (24ms)
+	RebuildCommonClasses (169ms)
+	RebuildNativeTypeToScriptingClass (55ms)
+	initialDomainReloadingComplete (176ms)
+	LoadAllAssembliesAndSetupDomain (720ms)
+		LoadAssemblies (702ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (696ms)
+			TypeCache.Refresh (691ms)
+				TypeCache.ScanAssembly (650ms)
+			BuildScriptInfoCaches (0ms)
+			ResolveRequiredComponents (1ms)
+	FinalizeReload (2013ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (1891ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (136ms)
+			SetLoadedEditorAssemblies (9ms)
+			BeforeProcessingInitializeOnLoad (275ms)
+			ProcessInitializeOnLoadAttributes (684ms)
+			ProcessInitializeOnLoadMethodAttributes (786ms)
+			AfterProcessingInitializeOnLoad (0ms)
+			EditorAssembliesLoaded (0ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (0ms)
+[Licensing::Client] Successfully resolved entitlement details
+Application.AssetDatabase Initial Refresh Start
+[Package Manager] Restoring resolved packages state from cache
+[Licensing::Client] Successfully resolved entitlement details
+[Package Manager] Registered 62 packages:
+  Packages from [https://packages.unity.com]:
+    com.unity.ai.navigation@2.0.16 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ai.navigation@d0cf77b009bb)
+    com.unity.collab-proxy@2.14.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.collab-proxy@ac5a9def1e96)
+    com.unity.ide.rider@3.1.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ide.rider@570989d4a882)
+    com.unity.ide.visualstudio@2.0.26 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ide.visualstudio@a99d56dec63f)
+    com.unity.inputsystem@1.20.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.inputsystem@2436e68c60c4)
+    com.unity.timeline@1.8.13 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.timeline@3a22918286f5)
+    com.unity.visualscripting@1.9.12 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.visualscripting@4edfcc09512f)
+    com.unity.pipeline@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.pipeline@178b93997022)
+    com.unity.cinemachine@3.1.7 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.cinemachine@f3f96bcb59af)
+    com.unity.splines@2.9.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.splines@edbe9aefec91)
+    com.unity.nuget.mono-cecil@1.11.6 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.nuget.mono-cecil@ecb9724e46ff)
+    com.unity.nuget.newtonsoft-json@3.2.2 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.nuget.newtonsoft-json@4dfd81071c64)
+    com.unity.mathematics@1.3.3 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.mathematics@19a9377c4ffa)
+    com.unity.settings-manager@2.1.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.settings-manager@0b8638c5ce86)
+    com.unity.searcher@4.9.5 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.searcher@a463122f2c00)
+    com.unity.burst@1.8.31 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.burst@bfa84123c21a)
+    com.unity.collections@2.7.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.collections@88d5bf65ce66)
+    com.unity.test-framework.performance@3.5.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.test-framework.performance@8b56083ec0f0)
+  Built-in packages:
+    com.unity.multiplayer.center@1.0.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.multiplayer.center@f01f4ba8d00a)
+    com.unity.render-pipelines.universal@17.3.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.render-pipelines.universal@029be7ffa662)
+    com.unity.test-framework@1.6.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.test-framework@bd7f943e9647)
+    com.unity.ugui@2.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ugui@44a561608371)
+    com.unity.modules.accessibility@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.accessibility)
+    com.unity.modules.adaptiveperformance@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.adaptiveperformance)
+    com.unity.modules.ai@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.ai)
+    com.unity.modules.androidjni@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.androidjni)
+    com.unity.modules.animation@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.animation)
+    com.unity.modules.assetbundle@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.assetbundle)
+    com.unity.modules.audio@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.audio)
+    com.unity.modules.cloth@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.cloth)
+    com.unity.modules.director@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.director)
+    com.unity.modules.imageconversion@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.imageconversion)
+    com.unity.modules.imgui@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.imgui)
+    com.unity.modules.jsonserialize@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.jsonserialize)
+    com.unity.modules.particlesystem@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.particlesystem)
+    com.unity.modules.physics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.physics)
+    com.unity.modules.physics2d@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.physics2d)
+    com.unity.modules.screencapture@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.screencapture)
+    com.unity.modules.terrain@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.terrain)
+    com.unity.modules.terrainphysics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.terrainphysics)
+    com.unity.modules.tilemap@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.tilemap)
+    com.unity.modules.ui@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.ui)
+    com.unity.modules.uielements@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.uielements)
+    com.unity.modules.umbra@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.umbra)
+    com.unity.modules.unityanalytics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unityanalytics)
+    com.unity.modules.unitywebrequest@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequest)
+    com.unity.modules.unitywebrequestassetbundle@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequestassetbundle)
+    com.unity.modules.unitywebrequestaudio@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequestaudio)
+    com.unity.modules.unitywebrequesttexture@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequesttexture)
+    com.unity.modules.unitywebrequestwww@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequestwww)
+    com.unity.modules.vectorgraphics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.vectorgraphics)
+    com.unity.modules.vehicles@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.vehicles)
+    com.unity.modules.video@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.video)
+    com.unity.modules.vr@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.vr)
+    com.unity.modules.wind@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.wind)
+    com.unity.modules.xr@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.xr)
+    com.unity.modules.subsystems@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.subsystems)
+    com.unity.modules.hierarchycore@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.hierarchycore)
+    com.unity.ext.nunit@2.0.5 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ext.nunit@d8c07649098d)
+    com.unity.render-pipelines.core@17.3.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.render-pipelines.core@3424017a4ec3)
+    com.unity.shadergraph@17.3.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.shadergraph@d526115bb944)
+    com.unity.render-pipelines.universal-config@17.0.3 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.render-pipelines.universal-config@8dc1aab4af1d)
+[Subsystems] No new subsystems found in resolved package list.
+[Package Manager] Done registering packages in 0.06 seconds
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+Starting: D:\Planet Discover\6000.3.28f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/1900b0aE.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssemblies
+WorkingDir: D:/Planet Discover/Game
+DisplayProgressbar: Compiling Scripts
+ExitCode: 0 Duration: 2s135ms
+[ 820/1052  0s] ILPP-Configuration Library/ilpp-configuration.nevergeneratedoutput
+*** Tundra build success (1.94 seconds), 1 items updated, 1052 evaluated
+AssetDatabase: script compilation time: 3.827992s
+Begin MonoManager ReloadAssembly
+- Loaded All Assemblies, in  3.204 seconds
+'Assets/Scripts/Presentation/AetherMagicArtEffect3DController.ExpandedSkills.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+'Packages/com.unity.cinemachine/Editor/Editors/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+'Packages/com.unity.cinemachine/Editor/Obsolete/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+'Assets/Scripts/Presentation/AetherMagicArtEffect3DController.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+Refreshing native plugins compatible for Editor in 3.19 ms, found 4 plugins.
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+Refreshing native plugins compatible for Editor in 3.53 ms, found 4 plugins.
+Start HTTP server: port:7800
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnEndpointsChanged () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:174)
+Unity.Pipeline.LiveDescriptorFile:.ctor (string,Newtonsoft.Json.Linq.JObject,Unity.Pipeline.IEndpointRegistrationService,System.Func`1<string>,System.TimeSpan,System.Func`2<int, bool>) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:97)
+Unity.Pipeline.LiveDescriptorFile:.ctor (string,Newtonsoft.Json.Linq.JObject,Unity.Pipeline.IEndpointRegistrationService,System.Func`1<string>,System.TimeSpan) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:68)
+Unity.Pipeline.PipelineDescriptorPublisher:Start () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/PipelineDescriptorPublisher.cs:81)
+Unity.Pipeline.PipelineDescriptorPublisher:OnEditorLoaded () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/PipelineDescriptorPublisher.cs:43)
+System.Reflection.RuntimeMethodInfo:Invoke (object,System.Reflection.BindingFlags,System.Reflection.Binder,object[],System.Globalization.CultureInfo)
+System.Reflection.MethodBase:Invoke (object,object[])
+UnityEditor.EditorAssemblies:ProcessInitializeOnLoadMethodAttributes ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+ScheduleIndexationOnStartup MainProcess:True IndexOnStartup:True
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in 10.026 seconds
+Domain Reload Profiling: 13226ms
+	BeginReloadAssembly (659ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (46ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (203ms)
+	RebuildCommonClasses (108ms)
+	RebuildNativeTypeToScriptingClass (36ms)
+	initialDomainReloadingComplete (129ms)
+	LoadAllAssembliesAndSetupDomain (2266ms)
+		LoadAssemblies (1262ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (1330ms)
+			TypeCache.Refresh (1055ms)
+				TypeCache.ScanAssembly (1000ms)
+			BuildScriptInfoCaches (222ms)
+			ResolveRequiredComponents (40ms)
+	FinalizeReload (10027ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (9234ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (74ms)
+			SetLoadedEditorAssemblies (128ms)
+			BeforeProcessingInitializeOnLoad (484ms)
+			ProcessInitializeOnLoadAttributes (7933ms)
+			ProcessInitializeOnLoadMethodAttributes (604ms)
+			AfterProcessingInitializeOnLoad (9ms)
+			EditorAssembliesLoaded (2ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (42ms)
+[ScriptCompilation] Requested script compilation because: Assetdatabase observed changes in script compilation related files
+AssetDatabase: script compilation time: 0.001332s
+Starting: D:\Planet Discover\6000.3.28f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/1900b0aE.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssemblies
+WorkingDir: D:/Planet Discover/Game
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+ExitCode: 0 Duration: 14s
+[ 815/1052  0s] ILPP-Configuration Library/ilpp-configuration.nevergeneratedoutput
+[BUSY       6s] Csc Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Presentation.dll (+2 others)
+[1032/1052  7s] Csc Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Presentation.dll (+2 others)
+[1033/1052  0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/PlanetDiscover.Presentation.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Presentation.dll, with 139 defines and 285 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1034/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Presentation.pdb
+[1035/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Presentation.dll
+[1036/1052  3s] Csc Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Editor.dll (+2 others)
+[             ] Modification date of `Assets\Scripts\Editor\AAAVfxAssetSetupEditor.cs` changed while running `Csc Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Editor.dll (+2 others)`. Old timestamp: 134397778091054017, new timestamp: 134400163748302583
+[1037/1052  4s] Csc Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Tests.EditMode.dll (+2 others)
+[1038/1052  0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/PlanetDiscover.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Editor.dll, with 137 defines and 294 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1039/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Editor.pdb
+[1040/1052  1s] Csc Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp.dll (+2 others)
+[1041/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Editor.dll
+[1042/1052  0s] Csc Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp-Editor.dll (+2 others)
+[1043/1052  0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Assembly-CSharp.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp.dll, with 139 defines and 332 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1044/1052  0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/PlanetDiscover.Tests.EditMode.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Tests.EditMode.dll, with 137 defines and 272 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1045/1052  0s] CopyFiles Library/ScriptAssemblies/Assembly-CSharp.dll
+[1046/1052  0s] CopyFiles Library/ScriptAssemblies/Assembly-CSharp.pdb
+[1047/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Tests.EditMode.pdb
+[1048/1052  0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Assembly-CSharp-Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp-Editor.dll, with 137 defines and 355 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1049/1052  0s] CopyFiles Library/ScriptAssemblies/Assembly-CSharp-Editor.pdb
+[1050/1052  0s] CopyFiles Library/ScriptAssemblies/Assembly-CSharp-Editor.dll
+[1051/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Tests.EditMode.dll
+*** Tundra build success (14.91 seconds), 21 items updated, 1052 evaluated
+Total cache size 125058147
+Total cache size after purge 125058147, took 00:00:00.2338345
+[ScriptCompilation] Requested script compilation because: Assetdatabase observed changes in script compilation related files
+AssetDatabase: script compilation time: 0.000137s
+Starting: D:\Planet Discover\6000.3.28f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/1900b0aE.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssemblies
+WorkingDir: D:/Planet Discover/Game
+ExitCode: 0 Duration: 1s921ms
+[ 817/1052  0s] ILPP-Configuration Library/ilpp-configuration.nevergeneratedoutput
+[1040/1052  0s] Csc Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Editor.dll (+2 others)
+*** Tundra build success (1.80 seconds), 2 items updated, 1052 evaluated
+Reloading assemblies after forced synchronous recompile.
+Begin MonoManager ReloadAssembly
+Total cache size 125058147
+Total cache size after purge 125058147, took 00:00:00.2644737
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnEndpointsChanged () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:174)
+Unity.Pipeline.EndpointsRegistry:RaiseOnChange () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/EndpointsRegistry/EndpointsRegistry.cs:75)
+Unity.Pipeline.EndpointsRegistry:UnregisterEndpoint (Unity.Pipeline.PipelineServiceEndpoint) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/EndpointsRegistry/EndpointsRegistry.cs:50)
+Unity.Pipeline.PipelineProtocolTransport:Stop (System.Net.Sockets.Socket) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineProtocolTransport/PipelineProtocolTransport.cs:189)
+Unity.Pipeline.PipelineProtocolTransport:Stop () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineProtocolTransport/PipelineProtocolTransport.cs:165)
+Unity.Pipeline.Editor.PipelineServerStartup:StopProtocolTransport () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Editor/EditorPipelineStartup.cs:391)
+Unity.Pipeline.Editor.PipelineServerStartup:StopServer () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Editor/EditorPipelineStartup.cs:342)
+Unity.Pipeline.Editor.PipelineServerStartup:OnBeforeAssemblyReload () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Editor/EditorPipelineStartup.cs:860)
+UnityEditor.AssemblyReloadEvents:OnBeforeAssemblyReload ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Pipeline Server stopped
+- Loaded All Assemblies, in  2.428 seconds
+Refreshing native plugins compatible for Editor in 2.58 ms, found 4 plugins.
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+Start HTTP server: port:7800
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnEndpointsChanged () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:174)
+Unity.Pipeline.LiveDescriptorFile:.ctor (string,Newtonsoft.Json.Linq.JObject,Unity.Pipeline.IEndpointRegistrationService,System.Func`1<string>,System.TimeSpan,System.Func`2<int, bool>) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:97)
+Unity.Pipeline.LiveDescriptorFile:.ctor (string,Newtonsoft.Json.Linq.JObject,Unity.Pipeline.IEndpointRegistrationService,System.Func`1<string>,System.TimeSpan) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:68)
+Unity.Pipeline.PipelineDescriptorPublisher:Start () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/PipelineDescriptorPublisher.cs:81)
+Unity.Pipeline.PipelineDescriptorPublisher:OnEditorLoaded () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/PipelineDescriptorPublisher.cs:43)
+System.Reflection.RuntimeMethodInfo:Invoke (object,System.Reflection.BindingFlags,System.Reflection.Binder,object[],System.Globalization.CultureInfo)
+System.Reflection.MethodBase:Invoke (object,object[])
+UnityEditor.EditorAssemblies:ProcessInitializeOnLoadMethodAttributes ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+ScheduleIndexationOnStartup MainProcess:True IndexOnStartup:True
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in  3.405 seconds
+Domain Reload Profiling: 5838ms
+	BeginReloadAssembly (1127ms)
+		ExecutionOrderSort (24ms)
+		DisableScriptedObjects (32ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (1ms)
+		CreateAndSetChildDomain (534ms)
+	RebuildCommonClasses (101ms)
+	RebuildNativeTypeToScriptingClass (38ms)
+	initialDomainReloadingComplete (125ms)
+	LoadAllAssembliesAndSetupDomain (1041ms)
+		LoadAssemblies (479ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (824ms)
+			TypeCache.Refresh (33ms)
+				TypeCache.ScanAssembly (7ms)
+			BuildScriptInfoCaches (741ms)
+			ResolveRequiredComponents (39ms)
+	FinalizeReload (3406ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (2841ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (175ms)
+			SetLoadedEditorAssemblies (13ms)
+			BeforeProcessingInitializeOnLoad (416ms)
+			ProcessInitializeOnLoadAttributes (1834ms)
+			ProcessInitializeOnLoadMethodAttributes (395ms)
+			AfterProcessingInitializeOnLoad (7ms)
+			EditorAssembliesLoaded (2ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (78ms)
+Start importing Assets/Resources/Shaders/VFX/VFX_StatusOverheadSigil.shader using Guid(85505ed3863a0e044b80466897a3ce59) (ShaderImporter)Launched and connected shader compiler UnityShaderCompiler.exe after 0.42 seconds
+ -> (artifact id: '3a0bead2a5c9d164beaf9028cfc601c7') in 1.3693397 seconds
+Start importing Assets/Resources/Shaders/VFX/VFX_RefractionOrb.shader using Guid(2c9ef91ffec164041b5c5e2a6480bbb1) (ShaderImporter) -> (artifact id: '38864e6245ef062ebfd944cd43b9374a') in 0.1826632 seconds
+Start importing Assets/Resources/Shaders/VFX/VFX_FractalLightningArc.shader using Guid(ffaded6be4da0934c94a23f4a33f3e77) (ShaderImporter) -> (artifact id: '25da4468b98a2e93e09bf3e30b259a7b') in 0.0359172 seconds
+Start importing Assets/Resources/Shaders/VFX/VFX_TacticalGroundField.shader using Guid(ffee8e55e36627449a7235997888ded3) (ShaderImporter) -> (artifact id: '8816c9b4833bddc1c5d5944cfaae969a') in 0.0518963 seconds
+Start importing Packages/com.unity.render-pipelines.core/Tests/Editor/UnifiedRayTracing/TraceRays.urtshader using Guid(1142bbad8b9e8c44c83a9775ff120d37) (ScriptedImporter)
+Compiling Ray Tracing Shader "TraceRays.urtshader", keywords = <no keywords>
+    finished in 0.75 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '69fa499af1af39f144647efda4826e43') in 67.3385476 seconds
+Start importing Packages/com.unity.render-pipelines.universal/Runtime/RendererFeatures/SurfaceCacheGI/SurfaceCacheCore/RisEstimation.urtshader using Guid(713f6141bd66a134383b787f2eaa7c11) (ScriptedImporter)
+Compiling Ray Tracing Shader "RisEstimation.urtshader", keywords = <no keywords>
+    finished in 0.01 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '456588b7923615879fa60f5a63866ed0') in 0.1573992 seconds
+Start importing Packages/com.unity.render-pipelines.core/Editor/Lighting/ProbeVolume/RenderingLayerMask/TraceRenderingLayerMask.urtshader using Guid(94a070d33e408384bafc1dea4a565df9) (ScriptedImporter)
+Compiling Ray Tracing Shader "TraceRenderingLayerMask.urtshader", keywords = <no keywords>
+    finished in 0.57 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '98e6f1daf13e6330066c9100ccd7445c') in 0.8292691 seconds
+Start importing Packages/com.unity.render-pipelines.universal/Runtime/RendererFeatures/SurfaceCacheGI/SurfaceCacheCore/UniformEstimation.urtshader using Guid(94a39d12848d8d64ca962a72b74e7c50) (ScriptedImporter)
+Compiling Ray Tracing Shader "UniformEstimation.urtshader", keywords = <no keywords>
+    finished in 0.00 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '3f0f3c6ceb02fbc4cc4dd17ace51f78e') in 0.0953921 seconds
+Start importing Packages/com.unity.render-pipelines.core/Tests/Editor/UnifiedRayTracing/TraceTransparentRays.urtshader using Guid(6513c3b892e933c4f8d00c19d5c47532) (ScriptedImporter)Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+
+Compiling Ray Tracing Shader "TraceTransparentRays.urtshader", keywords = <no keywords>
+    finished in 0.01 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '5ec5a681b1e39585da36d4c1bad22b5b') in 0.0370486 seconds
+Crash!!!
+SymInit: Symbol-SearchPath: 'D:/Planet Discover/6000.3.28f1/Editor/Data/Mono;.;D:\Planet Discover\Game;D:\Planet Discover\Game\Library\BurstCache\JIT;D:\Planet Discover\6000.3.28f1\Editor;C:\Windows;C:\Windows\system32;', symOptions: 534, UserName: 'mayke'
+OS-Version: 10.0.0
+D:\Planet Discover\6000.3.28f1\Editor\Unity.exe:Unity.exe (00007FF67E140000), size: 290816 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 6000.3.28.2093
+C:\Windows\SYSTEM32\ntdll.dll:ntdll.dll (00007FFE9CC10000), size: 2064384 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\System32\KERNEL32.DLL:KERNEL32.DLL (00007FFE9C8A0000), size: 794624 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5915
+C:\Windows\System32\KERNELBASE.dll:KERNELBASE.dll (00007FFE9A430000), size: 3104768 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6280
+C:\Windows\System32\USER32.dll:USER32.dll (00007FFE9C3A0000), size: 1708032 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\System32\win32u.dll:win32u.dll (00007FFE9A2A0000), size: 139264 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\System32\GDI32.dll:GDI32.dll (00007FFE9CBA0000), size: 176128 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6157
+C:\Windows\System32\gdi32full.dll:gdi32full.dll (00007FFE9A780000), size: 1150976 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6157
+C:\Windows\System32\msvcp_win.dll:msvcp_win.dll (00007FFE9AB90000), size: 643072 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\System32\ucrtbase.dll:ucrtbase.dll (00007FFE9A930000), size: 1048576 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\System32\IMM32.DLL:IMM32.DLL (00007FFE9C680000), size: 192512 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6157
+D:\Planet Discover\6000.3.28f1\Editor\Unity.dll:Unity.dll (00007FFDF9D20000), size: 92499968 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 6000.3.28.2093
+C:\Windows\System32\CRYPT32.dll:CRYPT32.dll (00007FFE9A2D0000), size: 1429504 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6157
+C:\Windows\System32\ADVAPI32.dll:ADVAPI32.dll (00007FFE9BB40000), size: 724992 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6328
+C:\Windows\System32\msvcrt.dll:msvcrt.dll (00007FFE9AC30000), size: 647168 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 7.0.19041.3636
+C:\Windows\System32\sechost.dll:sechost.dll (00007FFE9B4C0000), size: 651264 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6328
+C:\Windows\System32\RPCRT4.dll:RPCRT4.dll (00007FFE9B3A0000), size: 1179648 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6280
+D:\Planet Discover\6000.3.28f1\Editor\libfbxsdk.dll:libfbxsdk.dll (00007FFE2C360000), size: 8069120 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 2020.3.11.0
+C:\Windows\System32\bcrypt.dll:bcrypt.dll (00007FFE9AAE0000), size: 159744 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5369
+C:\Windows\System32\ole32.dll:ole32.dll (00007FFE9C550000), size: 1224704 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5915
+C:\Windows\System32\combase.dll:combase.dll (00007FFE9B7E0000), size: 3489792 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+D:\Planet Discover\6000.3.28f1\Editor\s3tcompress.dll:s3tcompress.dll (00007FFE8D5D0000), size: 180224 (result: 0), SymType: '-deferred-', PDB: ''
+C:\Windows\System32\SETUPAPI.dll:SETUPAPI.dll (00007FFE9ADF0000), size: 4653056 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\System32\cfgmgr32.dll:cfgmgr32.dll (00007FFE9A730000), size: 319488 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3996
+C:\Windows\System32\SHELL32.dll:SHELL32.dll (00007FFE9BC00000), size: 7798784 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\System32\SHLWAPI.dll:SHLWAPI.dll (00007FFE9C980000), size: 372736 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6392
+D:\Planet Discover\6000.3.28f1\Editor\etccompress.dll:etccompress.dll (00007FFE617D0000), size: 5070848 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\6000.3.28f1\Editor\ispc_texcomp.dll:ispc_texcomp.dll (00007FFE67B40000), size: 1826816 (result: 0), SymType: '-deferred-', PDB: ''
+C:\Windows\System32\WS2_32.dll:WS2_32.dll (00007FFE9B330000), size: 438272 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+D:\Planet Discover\6000.3.28f1\Editor\compress_bc7e.dll:compress_bc7e.dll (00007FFE679E0000), size: 1433600 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\6000.3.28f1\Editor\FreeImage.dll:FreeImage.dll (0000000180000000), size: 5332992 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 3.18.0.0
+C:\Windows\System32\OLEAUT32.dll:OLEAUT32.dll (00007FFE9B260000), size: 839680 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+D:\Planet Discover\6000.3.28f1\Editor\WinPixEventRuntime.dll:WinPixEventRuntime.dll (00007FFE97160000), size: 57344 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 1.0.2403.8001
+D:\Planet Discover\6000.3.28f1\Editor\umbraoptimizer64.dll:umbraoptimizer64.dll (00007FFE69470000), size: 1187840 (result: 0), SymType: '-deferred-', PDB: ''
+C:\Windows\System32\WINTRUST.dll:WINTRUST.dll (00007FFE9AB10000), size: 471040 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\SYSTEM32\MSVCP140.dll:MSVCP140.dll (00007FFE67290000), size: 655360 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 14.52.37029.0
+C:\Windows\SYSTEM32\VCRUNTIME140.dll:VCRUNTIME140.dll (00007FFE7B080000), size: 176128 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 14.52.37029.0
+C:\Windows\SYSTEM32\VCRUNTIME140_1.dll:VCRUNTIME140_1.dll (00007FFE97150000), size: 53248 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 14.52.37029.0
+C:\Windows\WinSxS\amd64_microsoft.windows.common-controls_6595b64144ccf1df_6.0.19041.6456_none_60b8a6cb71f64256\COMCTL32.dll:COMCTL32.dll (00007FFE83720000), size: 2732032 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 6.10.19041.6456
+C:\Windows\SYSTEM32\d3d11.dll:d3d11.dll (00007FFE95440000), size: 2506752 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\d3d12.dll:d3d12.dll (00007FFE75860000), size: 151552 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\dwmapi.dll:dwmapi.dll (00007FFE97E30000), size: 188416 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6157
+C:\Windows\SYSTEM32\dxgi.dll:dxgi.dll (00007FFE98B20000), size: 1007616 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\HID.DLL:HID.DLL (00007FFE98AE0000), size: 53248 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\IPHLPAPI.DLL:IPHLPAPI.DLL (00007FFE996C0000), size: 241664 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\OPENGL32.dll:OPENGL32.dll (00007FFE6B930000), size: 1212416 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\GLU32.dll:GLU32.dll (00007FFE73510000), size: 180224 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\WINMM.dll:WINMM.dll (00007FFE91E50000), size: 159744 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\WINHTTP.dll:WINHTTP.dll (00007FFE93DB0000), size: 1089536 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+D:\Planet Discover\6000.3.28f1\Editor\SketchUpAPI.dll:SketchUpAPI.dll (00007FFE2AE70000), size: 8990720 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 23.0.0.0
+C:\Windows\SYSTEM32\Secur32.dll:Secur32.dll (00007FFE86100000), size: 49152 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+D:\Planet Discover\6000.3.28f1\Editor\NativeProxyHelper.dll:NativeProxyHelper.dll (00007FFE66910000), size: 1789952 (result: 0), SymType: '-deferred-', PDB: ''
+C:\Windows\SYSTEM32\VERSION.dll:VERSION.dll (00007FFE91E80000), size: 40960 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\WSOCK32.dll:WSOCK32.dll (00007FFE8F100000), size: 36864 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.1
+C:\Windows\SYSTEM32\kernel.appcore.dll:kernel.appcore.dll (00007FFE98130000), size: 73728 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3758
+D:\Planet Discover\6000.3.28f1\Editor\SketchUpCommonPreferences.dll:SketchUpCommonPreferences.dll (00007FFE7ADD0000), size: 499712 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 23.0.0.0
+C:\Windows\SYSTEM32\SSPICLI.DLL:SSPICLI.DLL (00007FFE9A150000), size: 204800 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6328
+C:\Windows\SYSTEM32\MSWSOCK.DLL:MSWSOCK.DLL (00007FFE99A30000), size: 434176 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5915
+C:\Windows\SYSTEM32\MSASN1.dll:MSASN1.dll (00007FFE99E60000), size: 73728 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\System32\bcryptprimitives.dll:bcryptprimitives.dll (00007FFE9A8A0000), size: 532480 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5007
+C:\Windows\system32\uxtheme.dll:uxtheme.dll (00007FFE97BA0000), size: 647168 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\windows.storage.dll:windows.storage.dll (00007FFE98330000), size: 8015872 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\SYSTEM32\Wldp.dll:Wldp.dll (00007FFE99CD0000), size: 176128 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\System32\SHCORE.dll:SHCORE.dll (00007FFE9B730000), size: 708608 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\profapi.dll:profapi.dll (00007FFE9A1D0000), size: 147456 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6033
+C:\Windows\System32\clbcatq.dll:clbcatq.dll (00007FFE9C6B0000), size: 692224 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 2001.12.10941.16384
+C:\Windows\system32\wbem\wbemprox.dll:wbemprox.dll (00007FFE7D9C0000), size: 69632 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.4474
+C:\Windows\SYSTEM32\wbemcomn.dll:wbemcomn.dll (00007FFE88FB0000), size: 589824 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\system32\IconCodecService.dll:IconCodecService.dll (00007FFE8D140000), size: 36864 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.1
+C:\Windows\SYSTEM32\WindowsCodecs.dll:WindowsCodecs.dll (00007FFE97950000), size: 1794048 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\System32\netprofm.dll:netprofm.dll (00007FFE97840000), size: 258048 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.4355
+C:\Windows\System32\npmproxy.dll:npmproxy.dll (00007FFE93D20000), size: 65536 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.4239
+C:\Windows\system32\wbem\wbemsvc.dll:wbemsvc.dll (00007FFE85EF0000), size: 81920 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.4474
+C:\Windows\system32\wbem\fastprox.dll:fastprox.dll (00007FFE85A00000), size: 1097728 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\amsi.dll:amsi.dll (00007FFE83E20000), size: 126976 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.4355
+C:\Windows\SYSTEM32\USERENV.dll:USERENV.dll (00007FFE9A190000), size: 188416 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\ProgramData\Microsoft\Windows Defender\platform\4.18.26100.4-0\MpOav.dll:MpOav.dll (00007FFE83D70000), size: 675840 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 4.18.26100.4
+C:\Windows\SYSTEM32\CRYPTSP.dll:CRYPTSP.dll (00007FFE99C20000), size: 98304 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5856
+C:\Windows\system32\rsaenh.dll:rsaenh.dll (00007FFE992E0000), size: 229376 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6093
+C:\Windows\SYSTEM32\CRYPTBASE.dll:CRYPTBASE.dll (00007FFE99C40000), size: 49152 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\System32\imagehlp.dll:imagehlp.dll (00007FFE9C380000), size: 118784 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\System32\NSI.dll:NSI.dll (00007FFE9C370000), size: 32768 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\dhcpcsvc6.DLL:dhcpcsvc6.DLL (00007FFE94380000), size: 94208 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\dhcpcsvc.DLL:dhcpcsvc.DLL (00007FFE94760000), size: 118784 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\DNSAPI.dll:DNSAPI.dll (00007FFE99710000), size: 827392 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5369
+C:\Windows\SYSTEM32\gpapi.dll:gpapi.dll (00007FFE98AF0000), size: 143360 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.4355
+C:\Windows\system32\napinsp.dll:napinsp.dll (00007FFE7CDB0000), size: 94208 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\system32\pnrpnsp.dll:pnrpnsp.dll (00007FFE7CD90000), size: 110592 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\system32\wshbth.dll:wshbth.dll (00007FFE7E5B0000), size: 118784 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5848
+C:\Windows\system32\NLAapi.dll:NLAapi.dll (00007FFE96FC0000), size: 118784 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\System32\winrnr.dll:winrnr.dll (00007FFE7CD70000), size: 73728 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\System32\fwpuclnt.dll:fwpuclnt.dll (00007FFE8DDD0000), size: 524288 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6328
+C:\Windows\System32\rasadhlp.dll:rasadhlp.dll (00007FFE8C3B0000), size: 40960 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6328
+C:\Windows\System32\cryptnet.dll:cryptnet.dll (00007FFE86150000), size: 200704 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\WINNSI.DLL:WINNSI.DLL (00007FFE961A0000), size: 45056 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+D:\Planet Discover\6000.3.28f1\Editor\AMDUnityPlugin.DLL:AMDUnityPlugin.DLL (00007FFE62AC0000), size: 9895936 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\6000.3.28f1\Editor\NVUnityPlugin.DLL:NVUnityPlugin.DLL (00007FFE67510000), size: 1646592 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\6000.3.28f1\Editor\Data\Tools\astcenc-sse2.dll:astcenc-sse2.dll (00007FFE82F90000), size: 364544 (result: 0), SymType: '-deferred-', PDB: ''
+C:\Windows\SYSTEM32\mfplat.dll:mfplat.dll (00007FFE7E7E0000), size: 1818624 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6280
+C:\Windows\SYSTEM32\RTWorkQ.DLL:RTWorkQ.DLL (00007FFE82460000), size: 212992 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.4842
+C:\Windows\SYSTEM32\mfreadwrite.dll:mfreadwrite.dll (00007FFE74420000), size: 1085440 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6033
+C:\Windows\SYSTEM32\Mf.dll:Mf.dll (00007FFE75890000), size: 544768 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6033
+C:\Windows\SYSTEM32\MFCORE.DLL:MFCORE.DLL (00007FFE63960000), size: 4775936 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\SYSTEM32\ksuser.dll:ksuser.dll (00007FFE87F40000), size: 36864 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.1
+C:\Windows\SYSTEM32\powrprof.dll:powrprof.dll (00007FFE997E0000), size: 307200 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\UMPDC.dll:UMPDC.dll (00007FFE996A0000), size: 73728 (result: 0), SymType: '-deferred-', PDB: ''
+C:\Windows\SYSTEM32\CompPkgSup.DLL:CompPkgSup.DLL (00007FFE8E130000), size: 225280 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.4355
+C:\Windows\System32\Windows.Media.dll:Windows.Media.dll (00007FFE6E730000), size: 7495680 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\System32\Windows.ApplicationModel.dll:Windows.ApplicationModel.dll (00007FFE87510000), size: 954368 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6216
+C:\Windows\System32\twinapi.appcore.dll:twinapi.appcore.dll (00007FFE93410000), size: 2109440 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5848
+C:\Windows\System32\Windows.StateRepositoryPS.dll:Windows.StateRepositoryPS.dll (00007FFE872A0000), size: 1335296 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\System32\AppXDeploymentClient.dll:AppXDeploymentClient.dll (00007FFE936D0000), size: 1073152 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\System32\WinTypes.dll:WinTypes.dll (00007FFE962D0000), size: 1404928 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\System32\MMDevApi.dll:MMDevApi.dll (00007FFE8F780000), size: 544768 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5915
+C:\Windows\System32\DEVOBJ.dll:DEVOBJ.dll (00007FFE9A030000), size: 208896 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\AUDIOSES.DLL:AUDIOSES.DLL (00007FFE80620000), size: 1576960 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\resourcepolicyclient.dll:resourcepolicyclient.dll (00007FFE97D30000), size: 81920 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.4355
+C:\Windows\System32\DriverStore\FileRepository\u0201039.inf_amd64_89c3272f19eab06b\B025980\aticfx64.dll:aticfx64.dll (00007FFE91E90000), size: 1814528 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 31.0.21925.1001
+C:\Windows\System32\DriverStore\FileRepository\u0201039.inf_amd64_89c3272f19eab06b\B025980\atiuxp64.dll:atiuxp64.dll (00007FFE91E10000), size: 233472 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 31.0.21925.1001
+C:\Windows\System32\DriverStore\FileRepository\u0201039.inf_amd64_89c3272f19eab06b\B025980\atidxx64.dll:atidxx64.dll (00007FFE8FE90000), size: 32972800 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 31.0.21925.1001
+C:\Windows\SYSTEM32\apphelp.dll:apphelp.dll (00007FFE973C0000), size: 606208 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6157
+C:\Windows\SYSTEM32\amdihk64.dll:amdihk64.dll (00007FFE8FE30000), size: 217088 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 2.0.0.1788
+C:\Windows\SYSTEM32\dxcore.dll:dxcore.dll (00007FFE92050000), size: 241664 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\opencl.dll:opencl.dll (00007FFE7AF30000), size: 516096 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 3.0.1.0
+D:\Planet Discover\6000.3.28f1\Editor\radeonrays.dll:radeonrays.dll (00007FFE82FF0000), size: 344064 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\6000.3.28f1\Editor\Data\MonoBleedingEdge\EmbedRuntime\mono-2.0-bdwgc.dll:mono-2.0-bdwgc.dll (00007FFE2EC00000), size: 10756096 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\Game\Library\PackageCache\com.unity.burst@bfa84123c21a\.Runtime\MonoDebuggerHandling.dll:MonoDebuggerHandling.dll (00007FFE67980000), size: 368640 (result: 0), SymType: '-deferred-', PDB: ''
+C:\Windows\SYSTEM32\dbghelp.dll:dbghelp.dll (00007FFE94780000), size: 2101248 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5848
+
+========== OUTPUTTING STACK TRACE ==================
+
+0x00007FFE9CC42C91 (ntdll) RtlLookupFunctionEntry
+0x00007FFE9CC6246C (ntdll) RtlRaiseException
+0x00007FFE9CCB147E (ntdll) KiUserExceptionDispatcher
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Failed to find entry-points:
+Burst.Backend.UnmanagedLibraryLoadException: Unable to load the unmanaged library `D:\Planet Discover\Game\Library\PackageCache\com.unity.burst@bfa84123c21a\.Runtime\burst-llvm-23.dll`, error code 1114
+  at Burst.Backend.UnmanagedLibrary+WindowsUnmanagedLibrary.LoadLibrary (System.String name, System.Boolean addPlatformPrefix, System.Boolean addPlatformFileExtension, System.Boolean addArchitecturePostfix) [0x00046] in <42c020c2c32e4c34a869afaeae5210d5>:0 
+  at Burst.Backend.UnmanagedLibrary.LoadLibrary (System.String name, System.Boolean addPlatformPrefix, System.Boolean addPlatformFileExtension, System.Boolean addArchitecturePostfix) [0x00020] in <42c020c2c32e4c34a869afaeae5210d5>:0 
+  at Burst.Backend.StandardCompilerBackend..ctor (System.String nativeSharedLibraryName) [0x0000d] in <42c020c2c32e4c34a869afaeae5210d5>:0 
+  at Burst.Backend.StandardCompilerBackend.GetSingleton (System.String backendName) [0x0001f] in <42c020c2c32e4c34a869afaeae5210d5>:0 
+  at Burst.Compiler.IL.Server.LibraryCompiler..ctor (Burst.Compiler.IL.Server.GlobalContext globalContext, System.String backendName) [0x00026] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Server.CompilerServer.CompileLibrary (Burst.Compiler.IL.Server.CompileLibraryJob request, Burst.Compiler.IL.Server.CompilationMessageStreamer streamer, Burst.Compiler.IL.Server.ProgressMessageHelper progressHelper, System.Threading.CancellationToken cancellationToken) [0x000bd] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Server.CompilerServer+<>c__DisplayClass25_0.<RunTask>b__0 () [0x00138] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Server.CompilerServer.RunTask (Burst.Compiler.IL.Server.TargetKey target, System.String taskName, System.String[] assemblyFolders, System.Threading.CancellationToken cancellationToken, System.Func`2[T,TResult] function) [0x0012e] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Server.CompilerServer.Compile (Burst.Compiler.IL.Server.CompilerServerOptions options, Burst.Compiler.IL.Server.CompilationMessageStreamer streamer, System.Threading.CancellationToken cancellationToken) [0x003d5] in <a13f4eeb04d44778893f7970092c33c6>:0 
+
+While compiling job:
+0x00007FFDFBABAE87 (Unity) mdb_page_search_root
+0x00007FFDFBABABB4 (Unity) mdb_page_search
+0x00007FFDFBAB444C (Unity) mdb_cursor_set
+0x00007FFDFBAB5282 (Unity) mdb_del
+0x00007FFDFCCF0AC7 (Unity) LMDB_Map::Remove
+0x00007FFDFCC69AC2 (Unity) PropertyMapWriter<AssetDatabase::ArtifactID>::ClearProperties
+0x00007FFDFCCE1DAB (Unity) ArtifactDBWriteTxn::AddArtifactMetaData
+0x00007FFDFCCE1947 (Unity) ArtifactDBWriteTxn::AddArtifactMetaData
+0x00007FFDFCC5ECD8 (Unity) <lambda_a80c2cacc20fad33c242d1c34de78f14>::<lambda_invoker_cdecl>
+0x00007FFDFCCF218F (Unity) LMDB_Transaction::Run
+0x00007FFDFCCF1EF2 (Unity) ArtifactDBWriteTxn::Run
+0x00007FFDFCC722B8 (Unity) AssetImportWorker::Import
+0x00007FFDFCCA4D77 (Unity) AssetImportManager::ImportInProcess
+0x00007FFDFCCA3961 (Unity) AssetImportManager::Import
+0x00007FFDFCCA5822 (Unity) ImportOutOfDateAssets
+0x00007FFDFCCAE6BA (Unity) RefreshInternalV2
+0x00007FFDFCCB71F7 (Unity) StopAssetImportingV2Internal
+0x00007FFDFCCA5D6F (Unity) InitialRefreshV2
+0x00007FFDFCC1B842 (Unity) AssetDatabase::InitialRefresh
+0x00007FFDFB5461D0 (Unity) Application::InitializeProject
+0x00007FFDFB338F1A (Unity) UnityMain
+0x00007FF67E142F2A (Unity) __scrt_common_main_seh
+0x00007FFE9C8B7374 (KERNEL32) BaseThreadInitThunk
+0x00007FFE9CC5CC91 (ntdll) RtlUserThreadStart
+
+========== END OF STACKTRACE ===========
+
+A crash has been intercepted by the crash handler. For call stack and other details, see the latest crash report generated in:
+ * C:/Users/mayke/AppData/Local/Temp/Unity/Editor/Crashes

@@ -1,0 +1,2145 @@
+VBCSCompilerServerWatchdog: watching VBCSCompiler (PID 9500)
+[Licensing::Module] Trying to connect to existing licensing client channel...
+[Licensing::IpcConnector] Channel LicenseClient-mayke doesn't exist
+Built from '6000.3/respin/6000.3.28f1-21f78c3e21d1' branch; Version is '6000.3.28f1 (8f082d2fe476) revision 9373741'; Using compiler version '194234433'; Build Type 'Release'
+OS: 'Windows 10  (10.0.19045) 64bit Professional' Language: 'pt' Physical Memory: 8191 MB
+BatchMode: 1, IsHumanControllingUs: 0, StartBugReporterOnCrash: 0, Is64bit: 1
+System  architecture: x64
+Process architecture: x64
+Date: 2026-11-23T23:19:35Z
+[Licensing::Module] Successfully launched the LicensingClient (PId: 8972)
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-mayke" at "2026-11-23T23:19:35.2488065Z"
+
+COMMAND LINE ARGUMENTS:
+D:\Planet Discover\6000.3.28f1\Editor\Unity.exe
+-batchmode
+-projectPath
+D:\Planet Discover\Game
+-executeMethod
+PlanetDiscover.EditorTools.KharDunFullSceneDresser.DressAllThreeKharDunScenesBatch
+-logFile
+D:\Planet Discover\BlenderSource\Renders\dress_khardun_all3.log
+-quit
+Successfully changed project path to: D:\Planet Discover\Game
+D:/Planet Discover/Game
+[UnityMemory] Configuration Parameters - Can be set up in boot.config
+    "memorysetup-temp-allocator-size-nav-mesh-worker=65536"
+    "memorysetup-temp-allocator-size-audio-worker=65536"
+    "memorysetup-temp-allocator-size-gfx=262144"
+    "memorysetup-allocator-temp-initial-block-size-main=262144"
+    "memorysetup-allocator-temp-initial-block-size-worker=262144"
+    "memorysetup-temp-allocator-size-background-worker=32768"
+    "memorysetup-temp-allocator-size-job-worker=262144"
+    "memorysetup-temp-allocator-size-preload-manager=33554432"
+    "memorysetup-remapper-allocator-initial-capacity=32768"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-bucket-allocator-granularity=16"
+    "memorysetup-bucket-allocator-bucket-count=8"
+    "memorysetup-bucket-allocator-block-size=33554432"
+    "memorysetup-bucket-allocator-block-count=8"
+    "memorysetup-main-allocator-block-size=16777216"
+    "memorysetup-thread-allocator-block-size=16777216"
+    "memorysetup-gfx-main-allocator-block-size=16777216"
+    "memorysetup-gfx-thread-allocator-block-size=16777216"
+    "memorysetup-cache-allocator-block-size=4194304"
+    "memorysetup-typetree-allocator-block-size=2097152"
+    "memorysetup-profiler-bucket-allocator-granularity=16"
+    "memorysetup-profiler-bucket-allocator-bucket-count=8"
+    "memorysetup-profiler-bucket-allocator-block-size=33554432"
+    "memorysetup-profiler-bucket-allocator-block-count=8"
+    "memorysetup-profiler-allocator-block-size=16777216"
+    "memorysetup-profiler-editor-allocator-block-size=1048576"
+    "memorysetup-temp-allocator-size-main=16777216"
+    "memorysetup-job-temp-allocator-block-size=2097152"
+    "memorysetup-job-temp-allocator-block-size-background=1048576"
+    "memorysetup-job-temp-allocator-reduction-small-platforms=262144"
+    "memorysetup-temp-allocator-size-cloud-worker=32768"
+Player connection [8004]  Target information:
+
+Player connection [8004]  * "[IP] 192.168.0.4 [Port] 55504 [Flags] 2 [Guid] 1242373768 [EditorId] 1242373768 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-GAO71PN) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [8004] Host joined multi-casting on [225.0.0.222:54997]...
+Player connection [8004] Host joined alternative multi-casting on [225.0.0.222:34997]...
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+[Licensing::Client] Code 10 while verifying Licensing Client signature (process Id: 8972, path: "D:/Planet Discover/6000.3.28f1/Editor/Data/Resources/Licensing/Client/Unity.Licensing.Client.exe")
+[Licensing::Module] LicensingClient has failed validation; ignoring
+[Licensing::Client] Handshaking with LicensingClient:
+  Version:                 1.19.0+4cc3dda
+  Session Id:              de9fe24641584df3a12a32b580db9d15
+  Correlation Id:          04897ebe5206f635562eb4e54601718d
+  External correlation Id: 2599391029498260807
+  Machine Id:              lfJhV1AlPn12nXQeU0daJATjHJo=
+[Licensing::Module] Successfully connected to LicensingClient on channel: "LicenseClient-mayke" (connect: 0.18s, validation: 0.16s, handshake: 0.30s)
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-mayke-notifications" at "2026-11-23T23:19:35.7079654Z"
+[Licensing::Module] Connected to LicensingClient (PId: 8972, launch time: 0.02, total connection time: 0.64s)
+[Licensing::Module] Error: Access token is unavailable; failed to update
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] License group:
+  Id: 4673086194805-UnityPersXXXX
+  Product: Unity Personal
+  Type: Assigned
+  Expiration: Unlimited
+[Licensing::Client] Successfully updated license, isAsync: True, time: 0.02
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] Licensing Background thread has ended after 0.73s
+[Package Manager] Connected to IPC stream "Upm-5540" after 0.8 seconds.
+[Licensing::Client] Successfully resolved entitlement details
+Library Redirect Path: Library/
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+Refreshing native plugins compatible for Editor in 0.69 ms, found 0 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Initialize engine version: 6000.3.28f1 (8f082d2fe476)
+[Subsystems] Discovering subsystems at path D:/Planet Discover/6000.3.28f1/Editor/Data/Resources/UnitySubsystems
+[Subsystems] Discovering subsystems at path D:/Planet Discover/Game/Assets
+GfxDevice: creating device client; kGfxThreadingModeNonThreaded
+Direct3D:
+    Version:  Direct3D 11.0 [level 11.1]
+    Renderer: Radeon RX550/550 Series (ID=0x699f)
+    Vendor:   ATI
+    VRAM:     4040 MB
+    Driver:   31.0.21925.1001
+Initialize mono
+Mono path[0] = 'D:/Planet Discover/6000.3.28f1/Editor/Data/Managed'
+Mono path[1] = 'D:/Planet Discover/6000.3.28f1/Editor/Data/MonoBleedingEdge/lib/mono/unityjit-win32'
+Mono config path = 'D:/Planet Discover/6000.3.28f1/Editor/Data/MonoBleedingEdge/etc'
+Using monoOptions --debugger-agent=transport=dt_socket,embedding=1,server=y,suspend=n,address=127.0.0.1:56540
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+ImportWorker Server TCP listen port: 0
+AcceleratorClientConnectionCallback - disconnected - :0
+Begin MonoManager ReloadAssembly
+Registering precompiled unity dll's ...
+Register platform support module: D:/Planet Discover/6000.3.28f1/Editor/Data/PlaybackEngines/WebGLSupport/UnityEditor.WebGL.Extensions.dll
+Register platform support module: D:/Planet Discover/6000.3.28f1/Editor/Data/PlaybackEngines/WindowsStandaloneSupport/UnityEditor.WindowsStandalone.Extensions.dll
+Registered in 0.007583 seconds.
+- Loaded All Assemblies, in  1.337 seconds
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Package Manager log level set to [2]
+ScheduleIndexationOnStartup MainProcess:False IndexOnStartup:False
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in  1.507 seconds
+Domain Reload Profiling: 2843ms
+	BeginReloadAssembly (426ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (0ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (6ms)
+	RebuildCommonClasses (123ms)
+	RebuildNativeTypeToScriptingClass (44ms)
+	initialDomainReloadingComplete (141ms)
+	LoadAllAssembliesAndSetupDomain (601ms)
+		LoadAssemblies (425ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (587ms)
+			TypeCache.Refresh (583ms)
+				TypeCache.ScanAssembly (542ms)
+			BuildScriptInfoCaches (0ms)
+			ResolveRequiredComponents (1ms)
+	FinalizeReload (1508ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (1379ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (162ms)
+			SetLoadedEditorAssemblies (12ms)
+			BeforeProcessingInitializeOnLoad (325ms)
+			ProcessInitializeOnLoadAttributes (494ms)
+			ProcessInitializeOnLoadMethodAttributes (384ms)
+			AfterProcessingInitializeOnLoad (0ms)
+			EditorAssembliesLoaded (0ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (0ms)
+[Licensing::Client] Successfully resolved entitlement details
+Application.AssetDatabase Initial Refresh Start
+[Package Manager] Restoring resolved packages state from cache
+[Licensing::Client] Successfully resolved entitlement details
+[Package Manager] Registered 62 packages:
+  Packages from [https://packages.unity.com]:
+    com.unity.ai.navigation@2.0.16 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ai.navigation@d0cf77b009bb)
+    com.unity.collab-proxy@2.14.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.collab-proxy@ac5a9def1e96)
+    com.unity.ide.rider@3.1.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ide.rider@570989d4a882)
+    com.unity.ide.visualstudio@2.0.26 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ide.visualstudio@a99d56dec63f)
+    com.unity.inputsystem@1.20.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.inputsystem@2436e68c60c4)
+    com.unity.timeline@1.8.13 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.timeline@3a22918286f5)
+    com.unity.visualscripting@1.9.12 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.visualscripting@4edfcc09512f)
+    com.unity.pipeline@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.pipeline@178b93997022)
+    com.unity.cinemachine@3.1.7 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.cinemachine@f3f96bcb59af)
+    com.unity.splines@2.9.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.splines@edbe9aefec91)
+    com.unity.nuget.mono-cecil@1.11.6 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.nuget.mono-cecil@ecb9724e46ff)
+    com.unity.nuget.newtonsoft-json@3.2.2 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.nuget.newtonsoft-json@4dfd81071c64)
+    com.unity.mathematics@1.3.3 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.mathematics@19a9377c4ffa)
+    com.unity.settings-manager@2.1.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.settings-manager@0b8638c5ce86)
+    com.unity.searcher@4.9.5 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.searcher@a463122f2c00)
+    com.unity.burst@1.8.31 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.burst@bfa84123c21a)
+    com.unity.collections@2.7.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.collections@88d5bf65ce66)
+    com.unity.test-framework.performance@3.5.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.test-framework.performance@8b56083ec0f0)
+  Built-in packages:
+    com.unity.multiplayer.center@1.0.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.multiplayer.center@f01f4ba8d00a)
+    com.unity.render-pipelines.universal@17.3.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.render-pipelines.universal@029be7ffa662)
+    com.unity.test-framework@1.6.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.test-framework@bd7f943e9647)
+    com.unity.ugui@2.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ugui@44a561608371)
+    com.unity.modules.accessibility@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.accessibility)
+    com.unity.modules.adaptiveperformance@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.adaptiveperformance)
+    com.unity.modules.ai@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.ai)
+    com.unity.modules.androidjni@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.androidjni)
+    com.unity.modules.animation@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.animation)
+    com.unity.modules.assetbundle@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.assetbundle)
+    com.unity.modules.audio@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.audio)
+    com.unity.modules.cloth@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.cloth)
+    com.unity.modules.director@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.director)
+    com.unity.modules.imageconversion@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.imageconversion)
+    com.unity.modules.imgui@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.imgui)
+    com.unity.modules.jsonserialize@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.jsonserialize)
+    com.unity.modules.particlesystem@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.particlesystem)
+    com.unity.modules.physics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.physics)
+    com.unity.modules.physics2d@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.physics2d)
+    com.unity.modules.screencapture@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.screencapture)
+    com.unity.modules.terrain@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.terrain)
+    com.unity.modules.terrainphysics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.terrainphysics)
+    com.unity.modules.tilemap@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.tilemap)
+    com.unity.modules.ui@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.ui)
+    com.unity.modules.uielements@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.uielements)
+    com.unity.modules.umbra@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.umbra)
+    com.unity.modules.unityanalytics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unityanalytics)
+    com.unity.modules.unitywebrequest@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequest)
+    com.unity.modules.unitywebrequestassetbundle@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequestassetbundle)
+    com.unity.modules.unitywebrequestaudio@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequestaudio)
+    com.unity.modules.unitywebrequesttexture@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequesttexture)
+    com.unity.modules.unitywebrequestwww@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequestwww)
+    com.unity.modules.vectorgraphics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.vectorgraphics)
+    com.unity.modules.vehicles@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.vehicles)
+    com.unity.modules.video@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.video)
+    com.unity.modules.vr@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.vr)
+    com.unity.modules.wind@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.wind)
+    com.unity.modules.xr@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.xr)
+    com.unity.modules.subsystems@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.subsystems)
+    com.unity.modules.hierarchycore@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.hierarchycore)
+    com.unity.ext.nunit@2.0.5 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ext.nunit@d8c07649098d)
+    com.unity.render-pipelines.core@17.3.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.render-pipelines.core@3424017a4ec3)
+    com.unity.shadergraph@17.3.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.shadergraph@d526115bb944)
+    com.unity.render-pipelines.universal-config@17.0.3 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.render-pipelines.universal-config@8dc1aab4af1d)
+[Subsystems] No new subsystems found in resolved package list.
+[Package Manager] Done registering packages in 0.07 seconds
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+[ScriptCompilation] Requested script compilation because: Assetdatabase observed changes in script compilation related files
+Starting: D:\Planet Discover\6000.3.28f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/1900b0aE.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssemblies
+WorkingDir: D:/Planet Discover/Game
+DisplayProgressbar: Compiling Scripts
+ExitCode: 0 Duration: 16s
+[ 817/1052  0s] ILPP-Configuration Library/ilpp-configuration.nevergeneratedoutput
+[1040/1052  4s] Csc Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Editor.dll (+2 others)
+[1041/1052  0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/PlanetDiscover.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Editor.dll, with 137 defines and 294 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1042/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Editor.pdb
+[1043/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Editor.dll
+[1044/1052  2s] Csc Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp.dll (+2 others)
+[1045/1052  0s] Csc Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp-Editor.dll (+2 others)
+[BUSY       6s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Assembly-CSharp-Editor.dll (+pdb)
+[1046/1052  8s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Assembly-CSharp.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp.dll, with 139 defines and 332 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1047/1052  0s] CopyFiles Library/ScriptAssemblies/Assembly-CSharp.dll
+[1048/1052  0s] CopyFiles Library/ScriptAssemblies/Assembly-CSharp.pdb
+[1049/1052  7s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Assembly-CSharp-Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp-Editor.dll, with 137 defines and 355 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1050/1052  0s] CopyFiles Library/ScriptAssemblies/Assembly-CSharp-Editor.pdb
+[1051/1052  0s] CopyFiles Library/ScriptAssemblies/Assembly-CSharp-Editor.dll
+*** Tundra build success (16.17 seconds), 13 items updated, 1052 evaluated
+AssetDatabase: script compilation time: 17.694614s
+Begin MonoManager ReloadAssembly
+Total cache size 125058147
+- Loaded All Assemblies, in 12.390 seconds
+'Packages/com.unity.cinemachine/Editor/Editors/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+'Packages/com.unity.cinemachine/Editor/Obsolete/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+Start importing Assets/Resources/Models/KharDun using Guid(2336a1b132c916042b61e1a3e782fbc3) (DefaultImporter) -> (artifact id: '6dc7dee2ff9c1e65d97a1ab7d48a1902') in 0.4195887 seconds
+Start importing Assets/Resources/Textures/KharDun using Guid(a816a8e003547864981950a51569d383) (DefaultImporter) -> (artifact id: '80e15499775060817d33cfd5576e729f') in 0.2241474 seconds
+Refreshing native plugins compatible for Editor in 83.08 ms, found 4 plugins.
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+Refreshing native plugins compatible for Editor in 4.11 ms, found 4 plugins.
+[Licensing::Client] Successfully resolved entitlement details
+Start HTTP server: port:7800
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnEndpointsChanged () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:174)
+Unity.Pipeline.LiveDescriptorFile:.ctor (string,Newtonsoft.Json.Linq.JObject,Unity.Pipeline.IEndpointRegistrationService,System.Func`1<string>,System.TimeSpan,System.Func`2<int, bool>) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:97)
+Unity.Pipeline.LiveDescriptorFile:.ctor (string,Newtonsoft.Json.Linq.JObject,Unity.Pipeline.IEndpointRegistrationService,System.Func`1<string>,System.TimeSpan) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:68)
+Unity.Pipeline.PipelineDescriptorPublisher:Start () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/PipelineDescriptorPublisher.cs:81)
+Unity.Pipeline.PipelineDescriptorPublisher:OnEditorLoaded () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/PipelineDescriptorPublisher.cs:43)
+System.Reflection.RuntimeMethodInfo:Invoke (object,System.Reflection.BindingFlags,System.Reflection.Binder,object[],System.Globalization.CultureInfo)
+System.Reflection.MethodBase:Invoke (object,object[])
+UnityEditor.EditorAssemblies:ProcessInitializeOnLoadMethodAttributes ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+ScheduleIndexationOnStartup MainProcess:True IndexOnStartup:True
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in 31.751 seconds
+Domain Reload Profiling: 44138ms
+	BeginReloadAssembly (1904ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (281ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (457ms)
+	RebuildCommonClasses (163ms)
+	RebuildNativeTypeToScriptingClass (69ms)
+	initialDomainReloadingComplete (221ms)
+	LoadAllAssembliesAndSetupDomain (10025ms)
+		LoadAssemblies (6778ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (3928ms)
+			TypeCache.Refresh (2869ms)
+				TypeCache.ScanAssembly (2719ms)
+			BuildScriptInfoCaches (961ms)
+			ResolveRequiredComponents (70ms)
+	FinalizeReload (31756ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (24702ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (210ms)
+			SetLoadedEditorAssemblies (10ms)
+			BeforeProcessingInitializeOnLoad (2448ms)
+			ProcessInitializeOnLoadAttributes (20474ms)
+			ProcessInitializeOnLoadMethodAttributes (1437ms)
+			AfterProcessingInitializeOnLoad (24ms)
+			EditorAssembliesLoaded (100ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (121ms)
+Start importing Assets/Resources/Textures/KharDun/cristal_destino_01_normal.png using Guid(00f2f79c564f8c3448af1eb69584ab39) (TextureImporter) -> (artifact id: 'c980f9303e9e664ec2ef6f150dca9baf') in 2.3347502 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_rock_cluster_normal.png using Guid(6057f7ffe27c0154ba4ebe3a07d4de3b) (TextureImporter) -> (artifact id: '261c3c314a84445c3b4cbebd91098b5d') in 0.6427987 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_crystal_lantern_albedo.png using Guid(b0d67c0885bb21145a49457d2eb39704) (TextureImporter) -> (artifact id: 'b866a87dda4a7f9d56d88d250893f627') in 0.5840869 seconds
+Start importing Assets/Resources/Textures/KharDun/cavern_light_pillar_4sides_albedo.png using Guid(f003190eadc3dc54b8e8e19b6ddc9314) (TextureImporter) -> (artifact id: '6ad5ffd51407fd7db50460db0a4278dd') in 0.4640278 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_fissured_cliff_block_albedo.png using Guid(116920e87ccc3f743b4ba7a5dae9b885) (TextureImporter) -> (artifact id: '0bcb38e3c3d86e4d75f848483faaaf08') in 1.005193 seconds
+Start importing Assets/Resources/Textures/KharDun/khardun_scout_weak_albedo.png using Guid(317745b899a9af04c852dfb2a28e8242) (TextureImporter) -> (artifact id: 'd35ccd01fdbcea9fba24dd03de0c3d10') in 1.0054836 seconds
+Start importing Assets/Resources/Textures/KharDun/cave_wall_corner_01_normal.png using Guid(6109bb38ac751b4479a368067bfefb4e) (TextureImporter) -> (artifact id: 'e37efb97f2fef2ee75c8a040cb0dc2b5') in 1.0974492 seconds
+Start importing Assets/Resources/Textures/KharDun/cave_wall_straight_01_normal.png using Guid(71ffce31b3fe87548b511f4032d193c6) (TextureImporter) -> (artifact id: '1c4e3bcb2805a70103f92572fbd1bb78') in 0.6817174 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_stalagmite_b_normal.png using Guid(b1af57b877f35a34fb4e7373bde75c39) (TextureImporter) -> (artifact id: 'a8933abcff67558b87952d51a33d6b52') in 0.5777386 seconds
+Start importing Assets/Resources/Textures/KharDun/floor_inscription_tablet_albedo.png using Guid(f1957bcee6c6eff45871080c030e842d) (TextureImporter) -> (artifact id: 'f58993d796e09d3acb184ce0a6ef010c') in 0.2245461 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_crystal_pedestal_normal.png using Guid(12f5cd051ce1c8a48984fa9385ba0d57) (TextureImporter) -> (artifact id: 'acfd9fd9d0a1590b071cfbaa4b21c895') in 0.4116216 seconds
+Start importing Assets/Resources/Textures/KharDun/npc_koor_miner_a_normal.png using Guid(e24dc746a675aa540a050a836e8ace72) (TextureImporter) -> (artifact id: '5fdc9dacb6f11e8ef54d4e4b51cc383b') in 0.4351752 seconds
+Start importing Assets/Resources/Textures/KharDun/cave_entrance_arch_khardun_normal.png using Guid(3393e5a75276c60488ec3c1743490437) (TextureImporter) -> (artifact id: '6029a05ab3afba3a942b98ea4ae2e5d8') in 0.6300473 seconds
+Start importing Assets/Resources/Textures/KharDun/khardun_stone_floor_albedo.png using Guid(2486434959342ae46b196099d0dbbb09) (TextureImporter) -> (artifact id: 'b8c0fb5daa3c5f70cf61e22ed0faab0c') in 0.8166913 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_stalagmite_a_albedo.png using Guid(44efd066d2a073047bfdcca403dc1908) (TextureImporter) -> (artifact id: 'c80c56e64d0326819f200012227ea41f') in 0.5771134 seconds
+Start importing Assets/Resources/Textures/KharDun/floor_inscription_tablet_normal.png using Guid(843cff65149d92c488bbfe6196347259) (TextureImporter) -> (artifact id: '20617172fdcc61a1071ffefb0014caed') in 0.3424538 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_cliff_ledge_block_albedo.png using Guid(d4c73c39070b5de4d9f7a5df0a901e27) (TextureImporter)Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+ -> (artifact id: 'f6b5d11c0c5caecf3515e4800314d76f') in 0.8463837 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_crystal_cluster_normal.png using Guid(f4d61154030cbd749a55dbe577c46f39) (TextureImporter) -> (artifact id: 'c4a9299adcd791a488168ee46fd3eadb') in 0.7427847 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_cliff_ledge_block_normal.png using Guid(c563fe78a7aca9c48a8e465700ee6ef3) (TextureImporter) -> (artifact id: '400d89172c5f08422bbf881fbbdfc3d8') in 0.7507096 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_stalagmite_b_albedo.png using Guid(1677702ddc935b54db82c3f34360db54) (TextureImporter) -> (artifact id: 'a2c921f7b27947c3658ff303c1f5a880') in 0.7580417 seconds
+Start importing Assets/Resources/Textures/KharDun/crashed_ship_anu_albedo.png using Guid(36e52f1fa703122428f40301a1dd9ffa) (TextureImporter) -> (artifact id: 'e0e202ce176219ba5bd84ca803051c5a') in 0.9541914 seconds
+Start importing Assets/Resources/Textures/KharDun/monster_devorador_crosta_normal.png using Guid(763ffa22ade773146a07704501c4edff) (TextureImporter) -> (artifact id: '61ba585e885270a984efd3e71c35a6f4') in 1.0111706 seconds
+Start importing Assets/Resources/Textures/KharDun/npc_koor_scavenger_b_normal.png using Guid(a6a713549d83db54dbd3540d5d6f813f) (TextureImporter) -> (artifact id: '877e9e0d8017d1d4502f796a4365e943') in 1.0011634 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_sword_rock_a_normal.png using Guid(c668645096292fc4e9ee45bbd15befa6) (TextureImporter) -> (artifact id: '3519fede470332357484bde16f03c105') in 0.5101057 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_cave_mushrooms_albedo.png using Guid(d653c2a25d493ec448d4adf99db92f87) (TextureImporter) -> (artifact id: '2b6ba7920db9f0ff0f9a6ba43dcb7e4b') in 1.5756496 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_stone_stairs_normal.png using Guid(b70ee7194f6dcb84f94656f0c4ed36e5) (TextureImporter) -> (artifact id: 'e9c1dafce490b86da35c84d9103af74a') in 0.835399 seconds
+Start importing Assets/Resources/Textures/KharDun/npc_koor_dwarf_merchant_normal.png using Guid(b7fea840bf605e545a933c95bf924208) (TextureImporter) -> (artifact id: '0f927e7b414e232380dc2f8e7cbe26e9') in 0.9990039 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_stalagmite_a_normal.png using Guid(c71815e918ee27645a0a1eafc2d62a1f) (TextureImporter) -> (artifact id: '31c34dafd526cec22e5e13f584d2254d') in 0.4182057 seconds
+Start importing Assets/Resources/Textures/KharDun/npc_koor_scavenger_b_albedo.png using Guid(78d967cb367fee84f84e9b3622dfb512) (TextureImporter) -> (artifact id: '3c2454e75642edb613d81a703f769f3d') in 0.594885 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_mine_support_arch_normal.png using Guid(e8e5818f0ecb6594599ef6bbb9eadff3) (TextureImporter) -> (artifact id: '8bdb2eca719f15919c1893da0b005c32') in 0.5018119 seconds
+Start importing Assets/Resources/Textures/KharDun/cavern_crystal_bridge_normal.png using Guid(f8a72e7eda3d49f4bbcbf8e7d1811e57) (TextureImporter) -> (artifact id: '9cb445d2b5f49b9a06dc46ebd1346998') in 0.2327699 seconds
+Start importing Assets/Resources/Textures/KharDun/monster_besta_crosta_albedo.png using Guid(597e4d4e01f8d564ba5584035d74c5df) (TextureImporter) -> (artifact id: 'fe0d026ad35ac0987274fa47cc4c5b53') in 0.9110919 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_sword_rock_b_albedo.png using Guid(69472efb3f2db1343b346b08f2e27447) (TextureImporter) -> (artifact id: '4169f6e4d2c6aaaf90db1df4d5268ece') in 0.4275608 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_cave_mushrooms_normal.png using Guid(79e9546ced92eac4580175aaed451db4) (TextureImporter) -> (artifact id: '71dff01d03596ce92bace029e3b5dbe3') in 0.8946665 seconds
+Start importing Assets/Resources/Textures/KharDun/cave_wall_passage_01_albedo.png using Guid(89c4f539055f9ba4fa20d4ad6890b2ee) (TextureImporter)Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+ -> (artifact id: '0a94f0717f1cdf69f44e592b184b88c1') in 1.20665 seconds
+Start importing Assets/Resources/Textures/KharDun/cavern_crystal_bridge_albedo.png using Guid(99272f394654c424a9277f634e715021) (TextureImporter) -> (artifact id: '175b3535ffb63921b9f4829755db4122') in 0.3919284 seconds
+Start importing Assets/Resources/Textures/KharDun/cristal_destino_01_albedo.png using Guid(a9020bdeffea3cd4a8f0da25f06f6a32) (TextureImporter) -> (artifact id: '68c0d6897843e10f3d6888e51676b297') in 0.9954766 seconds
+Start importing Assets/Resources/Textures/KharDun/khardun_scout_weak_normal.png using Guid(b9a293a532526f241a566125ba47dc3a) (TextureImporter) -> (artifact id: '80c003dfcbf44f1f60b698091e875954') in 1.0196981 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_sword_rock_b_normal.png using Guid(c93eda36ec286304881cf34c231499e5) (TextureImporter) -> (artifact id: '77da96e163646acf9709dd0439744afb') in 0.6082494 seconds
+Start importing Assets/Resources/Textures/KharDun/cave_wall_passage_01_normal.png using Guid(d9ccbd56829eca64c8f05ac9138d0735) (TextureImporter) -> (artifact id: 'd46d2aed5f2ed47a7ca24bc6fd6fc7a6') in 0.8840515 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_cave_flora_albedo.png using Guid(f9ad99d7df554fb4d980dd8885b42ac2) (TextureImporter) -> (artifact id: '60d731f86e5ed01903715ecd7f765c70') in 0.6410619 seconds
+Start importing Assets/Resources/Textures/KharDun/khardun_scout_strong_albedo.png using Guid(0ab2b9532434cfe478d51e50ec793805) (TextureImporter) -> (artifact id: '9fb59dff698e702122d86756e4f2ae6f') in 0.9739233 seconds
+Start importing Assets/Resources/Textures/KharDun/khardun_scout_strong_normal.png using Guid(3a546eefd847fd449bd9ed391f3187d7) (TextureImporter) -> (artifact id: 'cb7dec54e8d2507a238c749597229cab') in 1.0360768 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_sword_rock_a_albedo.png using Guid(7aec90f090031d64d87b8eab101e5602) (TextureImporter) -> (artifact id: 'dc56ee42903262bb7c28d279628ba43c') in 0.7221003 seconds
+Start importing Assets/Resources/Textures/KharDun/npc_koor_miner_a_albedo.png using Guid(fa320340683467c40b59c00fc260210a) (TextureImporter) -> (artifact id: 'cdad62a09ea7850aea8688560eab833a') in 0.7607637 seconds
+Start importing Assets/Resources/Textures/KharDun/monster_devorador_crosta_albedo.png using Guid(2b437bc14b8ea404ba8a24b9815b3a46) (TextureImporter) -> (artifact id: 'bc49f7d3d076bfb456231805a50f4f06') in 1.1346527 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_water_basin_albedo.png using Guid(4b8b8df82dd18ce478ea82d2c8a365d5) (TextureImporter) -> (artifact id: '439c99c8f997a7038aca6b988ecba9f4') in 0.8677463 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_fissured_cliff_block_normal.png using Guid(db53cbc3036e25d40a2d70ddc6d893f5) (TextureImporter) -> (artifact id: '5039c470f1b018525722849596e52231') in 0.8007709 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_cave_flora_normal.png using Guid(3c2f51a23b09fe84b8964a5eb4a4472a) (TextureImporter) -> (artifact id: 'badb8ed47147b4501dfbaac7c1995367') in 0.6328492 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_basalt_columns_normal.png using Guid(4cb865965f727d94aa5fa51606976d35) (TextureImporter) -> (artifact id: '1afbf4c8d09536bf74cdad4bc60d99fc') in 0.464612 seconds
+Start importing Assets/Resources/Textures/KharDun/monster_besta_crosta_normal.png using Guid(acb3c5ff51cc3db4994580aa628b0af2) (TextureImporter) -> (artifact id: 'aa6df045ddbc79279f0b91ce2e7e0e0e') in 0.4360819 seconds
+Start importing Assets/Resources/Textures/KharDun/cavern_light_pillar_4sides_normal.png using Guid(ec4d3a0ba98fa1b4f94e4fd547cd61ad) (TextureImporter) -> (artifact id: '982eaeb017154cad31113743ec182c46') in 0.2822677 seconds
+Start importing Assets/Resources/Textures/KharDun/crashed_ship_anu_normal.png using Guid(1d01b554328d5dc4b9ed3e8a6178015f) (TextureImporter)Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+ -> (artifact id: 'df456743b9c1babecccb57b38bdeb60d') in 0.8056866 seconds
+Start importing Assets/Resources/Textures/KharDun/cave_wall_straight_01_albedo.png using Guid(4d8cc69b2d4b13748a733db87967e913) (TextureImporter) -> (artifact id: '7ce29c01a6545e75e35ce88b92d40493') in 0.5965931 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_crystal_lantern_normal.png using Guid(7df16fe0e0618b84291869bc9140d7cd) (TextureImporter) -> (artifact id: '0d4398d16c8ca737d38b344b4032de23') in 0.5025515 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_crystal_cluster_albedo.png using Guid(7dace4f5ed0f4c943bffbb255bd8a0c3) (TextureImporter) -> (artifact id: '2c69f46518021bd5149346e0e5ae8982') in 0.719809 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_rock_cluster_albedo.png using Guid(cdbde88ecba35bf48b7bd2f5e9865f13) (TextureImporter) -> (artifact id: '801274d887a1df95428cd448f86f0c4c') in 0.6519694 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_water_basin_normal.png using Guid(4ea6d588c8da3d54cb65510ab7c63aca) (TextureImporter) -> (artifact id: 'bf9552a3cbf5c746d0af41cacded5af8') in 0.5566 seconds
+Start importing Assets/Resources/Textures/KharDun/cave_wall_corner_01_albedo.png using Guid(4eed01682981a844aa42d98d66310f03) (TextureImporter) -> (artifact id: '303bb5904370ac28d347a51421301e53') in 0.9120537 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_basalt_columns_albedo.png using Guid(7e6a03b455e630c45bf3b0ca6f4fec74) (TextureImporter) -> (artifact id: 'd32e78faea3169ddb597f688ad7dd402') in 0.4704523 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_mine_support_arch_albedo.png using Guid(9e29c7a3a0af92a4ba634547a0b25550) (TextureImporter) -> (artifact id: '08f70c2fbe0ebc4462f923b5ae7c8722') in 0.4949074 seconds
+Start importing Assets/Resources/Textures/KharDun/npc_koor_dwarf_merchant_albedo.png using Guid(1f52f168c50ef7b4eaa441fc40a31f28) (TextureImporter)Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+ -> (artifact id: '13aa10ef04a1dc3aecc953e4fb23eb64') in 1.6714239 seconds
+Start importing Assets/Resources/Textures/KharDun/khardun_stone_floor_normal.png using Guid(2f0c7dfa63cb0c149b4a6647f675d9b2) (TextureImporter)Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+ -> (artifact id: '251fd0eb9ddace826e25c0e1090a80c3') in 0.7012176 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_crystal_pedestal_albedo.png using Guid(8fa54086f59e28e46a74e10ed7c7509e) (TextureImporter) -> (artifact id: '69935080963b46260ffb182ccbf17747') in 0.8363646 seconds
+Start importing Assets/Resources/Textures/KharDun/prop_stone_stairs_albedo.png using Guid(8fffc07f86db8ea4da56441025b57e71) (TextureImporter) -> (artifact id: 'ac6c7baf246c24ffa2d4ec6c5313161a') in 0.7296743 seconds
+Start importing Assets/Resources/Textures/KharDun/cave_entrance_arch_khardun_albedo.png using Guid(af7f85723a09da24a8eea15e71f57a80) (TextureImporter) -> (artifact id: 'b132335495245a78e33cc6b72a16a48c') in 0.5864418 seconds
+Start importing Assets/Resources/Models/KharDun/cave_entrance_arch_khardun.fbx using Guid(802db0d39b2604d41879cf7045695343) (FBXImporter)Launched and connected shader compiler UnityShaderCompiler.exe after 1.06 seconds
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+ -> (artifact id: '6e34c0a89f8edf34eacd1e8f7e828f4c') in 12.3962656 seconds
+Start importing Assets/Resources/Models/KharDun/cavern_crystal_bridge.fbx using Guid(6147a4ff2180ac846a25f8c014155289) (FBXImporter) -> (artifact id: 'c865614ecdd40bbd8038532d9e929171') in 1.7741456 seconds
+Start importing Assets/Resources/Models/KharDun/khardun_scout_weak.fbx using Guid(91efb8980b3d4d44f99a4aa446e199a8) (FBXImporter) -> (artifact id: 'a7dfec09db1e561a0ee782483fed202a') in 1.8502909 seconds
+Start importing Assets/Resources/Models/KharDun/cavern_light_pillar_4sides.fbx using Guid(52db6e69f60e0be43bb88f71bcc535db) (FBXImporter) -> (artifact id: 'f47d562122b6810bb6739438b207ea08') in 1.403406 seconds
+Start importing Assets/Resources/Models/KharDun/cristal_destino_01.fbx using Guid(62819d168026b32438c958dd80987a86) (FBXImporter) -> (artifact id: '04a0ad46f6c0e3c30cc1915ca378cf20') in 0.6049463 seconds
+Start importing Assets/Resources/Models/KharDun/npc_koor_dwarf_merchant.fbx using Guid(03450ace39a3f954a9fb7a4fc8857e7d) (FBXImporter) -> (artifact id: 'bb3b454c2454ad17bb81474ad4fe826f') in 0.3685618 seconds
+Start importing Assets/Resources/Models/KharDun/cristal_destino_02.fbx using Guid(13f2e435a103b11458bd6df22f43b193) (FBXImporter) -> (artifact id: 'f0ac8b0c9490b80b32519e11f3a5d635') in 0.3387844 seconds
+Start importing Assets/Resources/Models/KharDun/prop_water_basin.fbx using Guid(23a2828b182be0b44b27c5782558587a) (FBXImporter) -> (artifact id: '6a924de31e47b2b55524ba1fe04b34e7') in 0.0851012 seconds
+Start importing Assets/Resources/Models/KharDun/prop_cave_mushrooms.fbx using Guid(438913c4c0140fe4ba5f4e0d739c4058) (FBXImporter) -> (artifact id: '5a222646ea86a4202d838eb267575b8a') in 0.0981159 seconds
+Start importing Assets/Resources/Models/KharDun/cave_wall_passage_01.fbx using Guid(d3d2fee629a82e846abccfef8543343d) (FBXImporter) -> (artifact id: 'f3747645600bd81234f9e2e7ae6d4056') in 0.1928092 seconds
+Start importing Assets/Resources/Models/KharDun/prop_crystal_lantern.fbx using Guid(4494f2ac6af734544910f5e1c5e47842) (FBXImporter) -> (artifact id: 'eb74e1b8e0e07f93fa95c51500fa7d72') in 0.1061158 seconds
+Start importing Assets/Resources/Models/KharDun/prop_sword_rock_b.fbx using Guid(25511c042963570439abc7d83f7842b7) (FBXImporter) -> (artifact id: 'fbea988071f2df8bf92e2d3d25f298b0') in 0.1323873 seconds
+Start importing Assets/Resources/Models/KharDun/prop_cave_flora.fbx using Guid(56a2ab991a0b8424d8e3f51b1dd5a28c) (FBXImporter) -> (artifact id: '4d60c5282c6fa470b01a37be8fc41ddd') in 0.122951 seconds
+Start importing Assets/Resources/Models/KharDun/prop_basalt_columns.fbx using Guid(e65483143484b114db6d48cb20eb7bcf) (FBXImporter) -> (artifact id: 'abeb5e625082bf810660f21655e2c7d7') in 0.1672308 seconds
+Start importing Assets/Resources/Models/KharDun/prop_stalagmite_a.fbx using Guid(578744e98b41e004392e1ee8eb5bc6d6) (FBXImporter) -> (artifact id: 'f7c20445c0816b0268a00620d74d3eca') in 0.1760246 seconds
+Start importing Assets/Resources/Models/KharDun/khardun_scout_strong.fbx using Guid(d7e6d78d466d37043bad06f40fa48a9b) (FBXImporter) -> (artifact id: 'a4e81859e655628f8543d18bda2ddd5b') in 0.6271673 seconds
+Start importing Assets/Resources/Models/KharDun/floor_inscription_tablet.fbx using Guid(08e49943340003c42b906bcfef8190a0) (FBXImporter) -> (artifact id: '074af8ecb05c1708a8b9ce3a8a116fc2') in 0.6861339 seconds
+Start importing Assets/Resources/Models/KharDun/npc_koor_miner_a.fbx using Guid(38c3ff9a3f2d15f40b7546e8156ae324) (FBXImporter) -> (artifact id: '2c7bf6fdda413303239786e71c84373e') in 0.4090458 seconds
+Start importing Assets/Resources/Models/KharDun/prop_fissured_cliff_block.fbx using Guid(58acdb0f9de51ad46a61b450da330aa6) (FBXImporter) -> (artifact id: '8675723d365492af67d4abb930f2604b') in 0.5814182 seconds
+Start importing Assets/Resources/Models/KharDun/cave_wall_corner_01.fbx using Guid(7839ebf2ff0515248b55b8a86c89047c) (FBXImporter) -> (artifact id: '32be17227429026a6109f88e6edb2d32') in 0.549792 seconds
+Start importing Assets/Resources/Models/KharDun/npc_koor_scavenger_b.fbx using Guid(b872bf6571c4031449ff0539dd8bbfe9) (FBXImporter) -> (artifact id: '9d367b7f47cd04867d35b43966d437be') in 0.5302739 seconds
+Start importing Assets/Resources/Models/KharDun/prop_rock_cluster.fbx using Guid(599bdf509c18ace4a91cc3602435d15e) (FBXImporter) -> (artifact id: '7844e917c1cd35f2a4ad68e1ef4e9fd4') in 0.1746172 seconds
+Start importing Assets/Resources/Models/KharDun/cave_wall_straight_01.fbx using Guid(bafe782c024f574469c29101486fb76c) (FBXImporter) -> (artifact id: 'cb72643e9851c43790f54d1abf21e32e') in 0.306025 seconds
+Start importing Assets/Resources/Models/KharDun/crashed_ship_anu.fbx using Guid(6b209ff6522e3924ca89d0fdde384e75) (FBXImporter) -> (artifact id: '57ce16964c2cfa69013bba5155ad5c62') in 0.2267005 seconds
+Start importing Assets/Resources/Models/KharDun/prop_mine_support_arch.fbx using Guid(6b79733b85fa7c143a66e1311cf90046) (FBXImporter) -> (artifact id: 'df64a5155e16f716129fa080c37346df') in 0.0900106 seconds
+Start importing Assets/Resources/Models/KharDun/prop_crystal_pedestal.fbx using Guid(cb68c04791019304f860524f9e649b05) (FBXImporter) -> (artifact id: 'cb2d0934004d24f4125a2446659676c4') in 0.1123153 seconds
+Start importing Assets/Resources/Models/KharDun/prop_crystal_cluster.fbx using Guid(ac149877d5152864a988e0050d47b13d) (FBXImporter) -> (artifact id: '5f248e509ab10c8b4215c6f197615117') in 0.1292424 seconds
+Start importing Assets/Resources/Models/KharDun/monster_besta_crosta.fbx using Guid(fd898b6ebb974d74d84ebfb9a797b985) (FBXImporter) -> (artifact id: '8c23f558190855e4608eb58db185a330') in 0.3968575 seconds
+Start importing Assets/Resources/Models/KharDun/prop_cliff_ledge_block.fbx using Guid(0ed6e9429785775428f412d7f120953c) (FBXImporter) -> (artifact id: '0f876ad83230e7a2eb786a3bba8330d0') in 0.6576947 seconds
+Start importing Assets/Resources/Models/KharDun/prop_stalagmite_b.fbx using Guid(2e27f3b92cb821a449b1d9558737437f) (FBXImporter)Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+ -> (artifact id: '59e64352f6d0b1f29e8cf9422ddfc931') in 0.6139988 seconds
+Start importing Assets/Resources/Models/KharDun/monster_devorador_crosta.fbx using Guid(1f14c96016f9c4b4093d148aceb5c648) (FBXImporter) -> (artifact id: 'b9bde31d0dc63ee487da2e1085bc5a46') in 0.3236065 seconds
+Start importing Assets/Resources/Models/KharDun/prop_sword_rock_a.fbx using Guid(5f3ff935044fe4642906f37607999ada) (FBXImporter) -> (artifact id: '891618f7ddfbabc37f526188e49ec0eb') in 0.1281143 seconds
+Start importing Assets/Resources/Models/KharDun/prop_stone_stairs.fbx using Guid(ef92ffc5fd8fc3742b0efbe3168c6c91) (FBXImporter) -> (artifact id: '57f27364879f5e5f307280f406476458') in 0.5784171 seconds
+Refreshing native plugins compatible for Editor in 129.53 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=2634c2ce613b6e547b268dc531ac7c40): Total: 227.608 seconds - Initiated by InitialRefreshV2(ForceSynchronousImport)
+	Summary:
+		Imports: total=101 (actual=101, local cache=0, cache server=0)
+		Asset DB Process Time: managed=1423 ms, native=189740 ms
+		Asset DB Callback time: managed=5391 ms, native=756 ms
+		Scripting: domain reloads=1, domain reload time=12392 ms, compile time=17730 ms, other=173 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 0
+	InvokeCustomDependenciesCallbacks: 0.004ms
+	InvokePackagesCallback: 107.864ms
+	ApplyChangesToAssetFolders: 2.206ms
+	Scan: 705.395ms
+	OnSourceAssetsModified: 1.498ms
+	CategorizeAssetsWithTransientArtifact: 184.454ms
+	ProcessAssetsWithTransientArtifactChanges: 941.826ms
+	CategorizeAssets: 1905.427ms
+	ImportOutOfDateAssets: 185887.014ms (14167.275ms without children)
+		ImportManagerImport: 153953.127ms (91.842ms without children)
+			ImportInProcess: 153734.595ms
+			UpdateCategorizedAssets: 126.690ms
+		CompileScripts: 17729.547ms
+		ReloadNativeAssets: 0.060ms
+		UnloadImportedAssets: 13.109ms
+		ReloadImportedAssets: 0.047ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 11.934ms
+		InitializingProgressBar: 0.015ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 11.899ms
+	PostProcessAllAssets: 5750.645ms
+	Hotreload: 311.034ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.005ms
+	UnloadStreamsBegin: 9.967ms
+	PersistCurrentRevisions: 5.420ms
+	UnloadStreamsEnd: 0.004ms
+	GenerateScriptTypeHashes: 17.085ms
+	Untracked: 31794.899ms
+
+Application.AssetDatabase Initial Refresh End
+Scanning for USB devices : 25.446ms
+Initializing Unity extensions:
+[Licensing::Client] Successfully resolved entitlement details
+[MODES] ModeService[none].Initialize
+[MODES] ModeService[none].LoadModes
+[MODES] Loading mode Default (0) for mode-current-id-Planet Discover
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Unloading 53 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 7582 unused Assets / (2.7 MB). Loaded Objects now: 8393.
+Memory consumption went from 249.7 MB to 247.0 MB.
+Total: 74.285600 ms (FindLiveObjects: 2.303500 ms CreateObjectMapping: 4.797600 ms MarkObjects: 59.340600 ms  DeleteObjects: 7.840900 ms)
+
+Start importing Assets/Resources/Textures/KharDun/cavern_crystal_bridge_normal.png using Guid(f8a72e7eda3d49f4bbcbf8e7d1811e57) (TextureImporter) -> (artifact id: '4d11c1fe31f04ad6bde51f9d8115834e') in 0.1389613 seconds
+Refreshing native plugins compatible for Editor in 2.69 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=ac9cf4a268259e54eb88ba780baaf042): Total: 0.673 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=640 ms
+		Asset DB Callback time: managed=10 ms, native=20 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.002ms
+	InvokePackagesCallback: 0.002ms
+	ApplyChangesToAssetFolders: 0.452ms
+	Scan: 275.583ms
+	OnSourceAssetsModified: 1.215ms
+	CategorizeAssetsWithTransientArtifact: 0.056ms
+	ProcessAssetsWithTransientArtifactChanges: 0.891ms
+	CategorizeAssets: 158.263ms
+	ImportOutOfDateAssets: 154.049ms (-8.437ms without children)
+		ImportManagerImport: 149.965ms (10.258ms without children)
+			ImportInProcess: 139.667ms
+			UpdateCategorizedAssets: 0.039ms
+		ReloadNativeAssets: 0.045ms
+		UnloadImportedAssets: 0.426ms
+		ReloadImportedAssets: 9.247ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.647ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.145ms
+	PostProcessAllAssets: 24.808ms
+	Hotreload: 5.732ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.678ms
+	UnloadStreamsBegin: 0.092ms
+	PersistCurrentRevisions: 0.687ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 50.716ms
+
+Start importing Assets/Resources/Textures/KharDun/cavern_light_pillar_4sides_normal.png using Guid(ec4d3a0ba98fa1b4f94e4fd547cd61ad) (TextureImporter) -> (artifact id: '26d15849db25efbdb9d546b11b1127f2') in 0.0885186 seconds
+Refreshing native plugins compatible for Editor in 2.49 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=e46a551792571a649be18857f6d3c9e4): Total: 0.207 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+Start importing Assets/Resources/Textures/KharDun/cave_entrance_arch_khardun_normal.png using Guid(3393e5a75276c60488ec3c1743490437) (TextureImporter) -> (artifact id: '258917abe1b94e378dc36bcc819c0cef') in 0.3506921 seconds
+Refreshing native plugins compatible for Editor in 2.40 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=9afdb67b21ce5a141955bfc01853c75f): Total: 0.473 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=466 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.298ms
+	Scan: 30.534ms
+	OnSourceAssetsModified: 0.077ms
+	CategorizeAssetsWithTransientArtifact: 0.031ms
+	ProcessAssetsWithTransientArtifactChanges: 0.737ms
+	CategorizeAssets: 46.020ms
+	ImportOutOfDateAssets: 368.559ms (-10.655ms without children)
+		ImportManagerImport: 364.192ms (12.723ms without children)
+			ImportInProcess: 351.432ms
+			UpdateCategorizedAssets: 0.036ms
+		ReloadNativeAssets: 0.055ms
+		UnloadImportedAssets: 0.520ms
+		ReloadImportedAssets: 11.761ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.598ms
+		InitializingProgressBar: 0.011ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.076ms
+	PostProcessAllAssets: 2.634ms
+	Hotreload: 3.338ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.713ms
+	UnloadStreamsBegin: 0.050ms
+	PersistCurrentRevisions: 0.480ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 19.908ms
+
+Start importing Assets/Resources/Textures/KharDun/cave_wall_corner_01_normal.png using Guid(6109bb38ac751b4479a368067bfefb4e) (TextureImporter) -> (artifact id: 'd497af47ec659173148102373c3e1d57') in 0.4337574 seconds
+Refreshing native plugins compatible for Editor in 2.43 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=b7a5bf74ae08d4c4f89006653278e687): Total: 0.555 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=548 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.286ms
+	Scan: 31.654ms
+	OnSourceAssetsModified: 0.062ms
+	CategorizeAssetsWithTransientArtifact: 0.031ms
+	ProcessAssetsWithTransientArtifactChanges: 0.777ms
+	CategorizeAssets: 43.301ms
+	ImportOutOfDateAssets: 450.036ms (-7.298ms without children)
+		ImportManagerImport: 443.847ms (9.283ms without children)
+			ImportInProcess: 434.535ms
+			UpdateCategorizedAssets: 0.029ms
+		ReloadNativeAssets: 0.052ms
+		UnloadImportedAssets: 1.927ms
+		ReloadImportedAssets: 8.337ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.940ms
+		InitializingProgressBar: 0.013ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.216ms
+	PostProcessAllAssets: 2.583ms
+	Hotreload: 3.384ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.693ms
+	UnloadStreamsBegin: 0.051ms
+	PersistCurrentRevisions: 0.923ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 20.954ms
+
+Start importing Assets/Resources/Textures/KharDun/cave_wall_passage_01_normal.png using Guid(d9ccbd56829eca64c8f05ac9138d0735) (TextureImporter) -> (artifact id: 'c49e24e625991a2a7148f8be2e03e46e') in 0.4131125 seconds
+Refreshing native plugins compatible for Editor in 2.45 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=e873d7600bce01b46a88138b8dfb4a86): Total: 0.535 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=528 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.340ms
+	Scan: 34.047ms
+	OnSourceAssetsModified: 0.061ms
+	CategorizeAssetsWithTransientArtifact: 0.031ms
+	ProcessAssetsWithTransientArtifactChanges: 0.729ms
+	CategorizeAssets: 44.312ms
+	ImportOutOfDateAssets: 431.125ms (-5.232ms without children)
+		ImportManagerImport: 424.001ms (9.976ms without children)
+			ImportInProcess: 413.988ms
+			UpdateCategorizedAssets: 0.037ms
+		ReloadNativeAssets: 0.039ms
+		UnloadImportedAssets: 0.552ms
+		ReloadImportedAssets: 9.011ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.414ms
+		InitializingProgressBar: 0.011ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.003ms
+		OnDemandSchedulerStart: 1.328ms
+	PostProcessAllAssets: 2.632ms
+	Hotreload: 3.382ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.735ms
+	UnloadStreamsBegin: 0.046ms
+	PersistCurrentRevisions: 0.503ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 16.631ms
+
+Start importing Assets/Resources/Textures/KharDun/cave_wall_straight_01_normal.png using Guid(71ffce31b3fe87548b511f4032d193c6) (TextureImporter) -> (artifact id: '72ec7291d0bb963bf35277f494d1bdc1') in 0.4236375 seconds
+Refreshing native plugins compatible for Editor in 4.94 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=b7163a6e7e14147458339f19d151b171): Total: 0.550 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=540 ms
+		Asset DB Callback time: managed=2 ms, native=6 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.328ms
+	Scan: 31.432ms
+	OnSourceAssetsModified: 0.064ms
+	CategorizeAssetsWithTransientArtifact: 0.031ms
+	ProcessAssetsWithTransientArtifactChanges: 0.730ms
+	CategorizeAssets: 45.197ms
+	ImportOutOfDateAssets: 440.143ms (0.478ms without children)
+		ImportManagerImport: 436.370ms (1.289ms without children)
+			ImportInProcess: 435.053ms
+			UpdateCategorizedAssets: 0.027ms
+		ReloadNativeAssets: 0.039ms
+		UnloadImportedAssets: 0.518ms
+		ReloadImportedAssets: 0.403ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.435ms
+		InitializingProgressBar: 0.013ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 0.886ms
+	PostProcessAllAssets: 2.652ms
+	Hotreload: 6.304ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.685ms
+	UnloadStreamsBegin: 0.050ms
+	PersistCurrentRevisions: 0.479ms
+	UnloadStreamsEnd: 0.002ms
+	Untracked: 22.116ms
+
+Start importing Assets/Resources/Textures/KharDun/crashed_ship_anu_normal.png using Guid(1d01b554328d5dc4b9ed3e8a6178015f) (TextureImporter) -> (artifact id: '2cb456f015fc063f85beb47b7fb77a57') in 0.3472877 seconds
+Refreshing native plugins compatible for Editor in 2.45 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=8bad815d72c901445b2430ab414fa500): Total: 0.470 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=460 ms
+		Asset DB Callback time: managed=2 ms, native=7 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.344ms
+	Scan: 36.837ms
+	OnSourceAssetsModified: 0.063ms
+	CategorizeAssetsWithTransientArtifact: 0.031ms
+	ProcessAssetsWithTransientArtifactChanges: 0.739ms
+	CategorizeAssets: 45.027ms
+	ImportOutOfDateAssets: 360.612ms (-5.941ms without children)
+		ImportManagerImport: 355.966ms (7.896ms without children)
+			ImportInProcess: 348.040ms
+			UpdateCategorizedAssets: 0.029ms
+		ReloadNativeAssets: 0.043ms
+		UnloadImportedAssets: 0.859ms
+		ReloadImportedAssets: 6.895ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.678ms
+		InitializingProgressBar: 0.011ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.099ms
+	PostProcessAllAssets: 5.999ms
+	Hotreload: 3.384ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.675ms
+	UnloadStreamsBegin: 0.043ms
+	PersistCurrentRevisions: 0.574ms
+	UnloadStreamsEnd: 0.002ms
+	Untracked: 15.664ms
+
+Start importing Assets/Resources/Textures/KharDun/cristal_destino_01_normal.png using Guid(00f2f79c564f8c3448af1eb69584ab39) (TextureImporter) -> (artifact id: '4dd0d4f31298f007bc6e5333ce3793db') in 0.5438723 seconds
+Refreshing native plugins compatible for Editor in 2.48 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=c6b921a8918157c41a5e76780a24af4f): Total: 0.658 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=651 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.002ms
+	ApplyChangesToAssetFolders: 0.344ms
+	Scan: 31.677ms
+	OnSourceAssetsModified: 0.074ms
+	CategorizeAssetsWithTransientArtifact: 0.036ms
+	ProcessAssetsWithTransientArtifactChanges: 1.163ms
+	CategorizeAssets: 45.140ms
+	ImportOutOfDateAssets: 551.195ms (0.389ms without children)
+		ImportManagerImport: 547.089ms (1.301ms without children)
+			ImportInProcess: 545.761ms
+			UpdateCategorizedAssets: 0.027ms
+		ReloadNativeAssets: 0.038ms
+		UnloadImportedAssets: 0.517ms
+		ReloadImportedAssets: 0.359ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.889ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 0.905ms
+	PostProcessAllAssets: 2.963ms
+	Hotreload: 3.469ms
+	GatherAllCurrentPrimaryArtifactRevisions: 1.030ms
+	UnloadStreamsBegin: 0.080ms
+	PersistCurrentRevisions: 3.487ms
+	UnloadStreamsEnd: 0.004ms
+	Untracked: 17.575ms
+
+Start importing Assets/Resources/Textures/KharDun/floor_inscription_tablet_normal.png using Guid(843cff65149d92c488bbfe6196347259) (TextureImporter) -> (artifact id: 'b08b2e55857d5dcd7edbd2a29295d91e') in 0.2014498 seconds
+Refreshing native plugins compatible for Editor in 2.38 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=6e1350a0e5656404797543061de75058): Total: 0.357 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=350 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.002ms
+	ApplyChangesToAssetFolders: 0.348ms
+	Scan: 34.924ms
+	OnSourceAssetsModified: 0.065ms
+	CategorizeAssetsWithTransientArtifact: 0.031ms
+	ProcessAssetsWithTransientArtifactChanges: 0.701ms
+	CategorizeAssets: 49.620ms
+	ImportOutOfDateAssets: 217.306ms (-6.304ms without children)
+		ImportManagerImport: 210.643ms (8.311ms without children)
+			ImportInProcess: 202.301ms
+			UpdateCategorizedAssets: 0.031ms
+		ReloadNativeAssets: 0.040ms
+		UnloadImportedAssets: 0.477ms
+		ReloadImportedAssets: 7.347ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.319ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 3.773ms
+	PostProcessAllAssets: 2.622ms
+	Hotreload: 3.309ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.658ms
+	UnloadStreamsBegin: 24.077ms
+	PersistCurrentRevisions: 0.581ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 22.798ms
+
+Start importing Assets/Resources/Textures/KharDun/khardun_scout_strong_normal.png using Guid(3a546eefd847fd449bd9ed391f3187d7) (TextureImporter) -> (artifact id: 'a41a07e4df4f1a363ef7c763765b3cbc') in 0.4056223 seconds
+Refreshing native plugins compatible for Editor in 2.46 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=95fd7c97d2a65934fb4ba4b902f209a3): Total: 0.519 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=512 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.002ms
+	ApplyChangesToAssetFolders: 0.293ms
+	Scan: 30.157ms
+	OnSourceAssetsModified: 0.070ms
+	CategorizeAssetsWithTransientArtifact: 0.031ms
+	ProcessAssetsWithTransientArtifactChanges: 0.729ms
+	CategorizeAssets: 42.747ms
+	ImportOutOfDateAssets: 421.213ms (-8.771ms without children)
+		ImportManagerImport: 417.002ms (10.526ms without children)
+			ImportInProcess: 406.439ms
+			UpdateCategorizedAssets: 0.037ms
+		ReloadNativeAssets: 0.043ms
+		UnloadImportedAssets: 0.567ms
+		ReloadImportedAssets: 9.553ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.727ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 1.081ms
+	PostProcessAllAssets: 2.628ms
+	Hotreload: 3.412ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.670ms
+	UnloadStreamsBegin: 0.043ms
+	PersistCurrentRevisions: 0.503ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 16.885ms
+
+Start importing Assets/Resources/Textures/KharDun/khardun_scout_weak_normal.png using Guid(b9a293a532526f241a566125ba47dc3a) (TextureImporter) -> (artifact id: '0f9880988c360ed841089ecd2c7970df') in 0.5119387 seconds
+Refreshing native plugins compatible for Editor in 3.45 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=30b011cf01a18444689ff72c8f8d270c): Total: 0.627 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=615 ms
+		Asset DB Callback time: managed=5 ms, native=5 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.372ms
+	Scan: 30.019ms
+	OnSourceAssetsModified: 0.064ms
+	CategorizeAssetsWithTransientArtifact: 0.028ms
+	ProcessAssetsWithTransientArtifactChanges: 0.659ms
+	CategorizeAssets: 47.969ms
+	ImportOutOfDateAssets: 518.651ms (0.394ms without children)
+		ImportManagerImport: 514.484ms (1.735ms without children)
+			ImportInProcess: 512.712ms
+			UpdateCategorizedAssets: 0.037ms
+		ReloadNativeAssets: 0.038ms
+		UnloadImportedAssets: 0.534ms
+		ReloadImportedAssets: 0.472ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.450ms
+		InitializingProgressBar: 0.008ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.269ms
+	PostProcessAllAssets: 6.559ms
+	Hotreload: 4.795ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.685ms
+	UnloadStreamsBegin: 0.045ms
+	PersistCurrentRevisions: 0.848ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 16.524ms
+
+Start importing Assets/Resources/Textures/KharDun/khardun_stone_floor_normal.png using Guid(2f0c7dfa63cb0c149b4a6647f675d9b2) (TextureImporter) -> (artifact id: '630872f0818b0dd4c0b2425645cafe47') in 0.3584928 seconds
+Refreshing native plugins compatible for Editor in 2.49 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=b14698d6f1ff88b42b278b776f390f69): Total: 0.483 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=473 ms
+		Asset DB Callback time: managed=2 ms, native=7 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.002ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.406ms
+	Scan: 34.269ms
+	OnSourceAssetsModified: 0.068ms
+	CategorizeAssetsWithTransientArtifact: 0.047ms
+	ProcessAssetsWithTransientArtifactChanges: 1.204ms
+	CategorizeAssets: 51.031ms
+	ImportOutOfDateAssets: 371.993ms (-6.689ms without children)
+		ImportManagerImport: 368.331ms (8.383ms without children)
+			ImportInProcess: 359.919ms
+			UpdateCategorizedAssets: 0.030ms
+		ReloadNativeAssets: 0.038ms
+		UnloadImportedAssets: 0.458ms
+		ReloadImportedAssets: 7.423ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.308ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 1.114ms
+	PostProcessAllAssets: 6.306ms
+	Hotreload: 3.456ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.819ms
+	UnloadStreamsBegin: 0.065ms
+	PersistCurrentRevisions: 0.478ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 13.304ms
+
+Start importing Assets/Resources/Textures/KharDun/monster_besta_crosta_normal.png using Guid(acb3c5ff51cc3db4994580aa628b0af2) (TextureImporter) -> (artifact id: '2a8328a350a94986485e8c2bad13c347') in 0.2520711 seconds
+Refreshing native plugins compatible for Editor in 2.37 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=353a112dec918ef499db6790fb3a6cb7): Total: 0.356 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=349 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.313ms
+	Scan: 30.734ms
+	OnSourceAssetsModified: 0.062ms
+	CategorizeAssetsWithTransientArtifact: 0.031ms
+	ProcessAssetsWithTransientArtifactChanges: 0.744ms
+	CategorizeAssets: 43.200ms
+	ImportOutOfDateAssets: 259.578ms (0.354ms without children)
+		ImportManagerImport: 254.085ms (1.305ms without children)
+			ImportInProcess: 252.753ms
+			UpdateCategorizedAssets: 0.027ms
+		ReloadNativeAssets: 0.038ms
+		UnloadImportedAssets: 0.515ms
+		ReloadImportedAssets: 0.383ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 3.329ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 0.863ms
+	PostProcessAllAssets: 2.640ms
+	Hotreload: 3.300ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.694ms
+	UnloadStreamsBegin: 0.047ms
+	PersistCurrentRevisions: 0.488ms
+	UnloadStreamsEnd: 0.002ms
+	Untracked: 13.855ms
+
+Start importing Assets/Resources/Textures/KharDun/monster_devorador_crosta_normal.png using Guid(763ffa22ade773146a07704501c4edff) (TextureImporter) -> (artifact id: '52a0ecceff70ca55ae690707ba9befc9') in 0.2535014 seconds
+Refreshing native plugins compatible for Editor in 4.70 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=97fb7516b4a243e438e2daeec94c4c11): Total: 0.378 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=369 ms
+		Asset DB Callback time: managed=2 ms, native=5 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.295ms
+	Scan: 29.038ms
+	OnSourceAssetsModified: 0.069ms
+	CategorizeAssetsWithTransientArtifact: 0.031ms
+	ProcessAssetsWithTransientArtifactChanges: 0.740ms
+	CategorizeAssets: 45.769ms
+	ImportOutOfDateAssets: 272.490ms (-12.269ms without children)
+		ImportManagerImport: 268.436ms (14.168ms without children)
+			ImportInProcess: 254.230ms
+			UpdateCategorizedAssets: 0.038ms
+		ReloadNativeAssets: 0.039ms
+		UnloadImportedAssets: 0.513ms
+		ReloadImportedAssets: 13.154ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.496ms
+		InitializingProgressBar: 0.010ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.111ms
+	PostProcessAllAssets: 2.650ms
+	Hotreload: 5.905ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.679ms
+	UnloadStreamsBegin: 0.050ms
+	PersistCurrentRevisions: 0.512ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 19.929ms
+
+Start importing Assets/Resources/Textures/KharDun/npc_koor_dwarf_merchant_normal.png using Guid(b7fea840bf605e545a933c95bf924208) (TextureImporter) -> (artifact id: 'cd877609fdd28498a100659725c4df15') in 0.2693851 seconds
+Refreshing native plugins compatible for Editor in 4.42 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=9f66f91343dc63b43920755ed120f724): Total: 0.409 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=399 ms
+		Asset DB Callback time: managed=2 ms, native=5 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.325ms
+	Scan: 27.793ms
+	OnSourceAssetsModified: 0.063ms
+	CategorizeAssetsWithTransientArtifact: 0.041ms
+	ProcessAssetsWithTransientArtifactChanges: 0.742ms
+	CategorizeAssets: 48.264ms
+	ImportOutOfDateAssets: 286.326ms (-10.620ms without children)
+		ImportManagerImport: 282.710ms (12.363ms without children)
+			ImportInProcess: 270.312ms
+			UpdateCategorizedAssets: 0.036ms
+		ReloadNativeAssets: 0.039ms
+		UnloadImportedAssets: 0.463ms
+		ReloadImportedAssets: 11.353ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.317ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 1.055ms
+	PostProcessAllAssets: 2.642ms
+	Hotreload: 5.571ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.689ms
+	UnloadStreamsBegin: 7.319ms
+	PersistCurrentRevisions: 0.524ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 28.280ms
+
+Start importing Assets/Resources/Textures/KharDun/npc_koor_miner_a_normal.png using Guid(e24dc746a675aa540a050a836e8ace72) (TextureImporter) -> (artifact id: 'a6bff13326115babf852b6bd1b208fc1') in 0.2502386 seconds
+Refreshing native plugins compatible for Editor in 2.49 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=3c0e6e47e9ca348458f05be22d8cf81f): Total: 0.380 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=369 ms
+		Asset DB Callback time: managed=6 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.320ms
+	Scan: 31.122ms
+	OnSourceAssetsModified: 0.062ms
+	CategorizeAssetsWithTransientArtifact: 0.031ms
+	ProcessAssetsWithTransientArtifactChanges: 0.733ms
+	CategorizeAssets: 51.942ms
+	ImportOutOfDateAssets: 267.661ms (-2.622ms without children)
+		ImportManagerImport: 264.067ms (4.489ms without children)
+			ImportInProcess: 259.539ms
+			UpdateCategorizedAssets: 0.039ms
+		ReloadNativeAssets: 0.038ms
+		UnloadImportedAssets: 0.525ms
+		ReloadImportedAssets: 3.368ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.345ms
+		InitializingProgressBar: 0.008ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 0.931ms
+	PostProcessAllAssets: 6.217ms
+	Hotreload: 3.416ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.702ms
+	UnloadStreamsBegin: 0.049ms
+	PersistCurrentRevisions: 0.511ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 16.777ms
+
+Start importing Assets/Resources/Textures/KharDun/npc_koor_scavenger_b_normal.png using Guid(a6a713549d83db54dbd3540d5d6f813f) (TextureImporter) -> (artifact id: '87e00acf1aaaefe0759ac7a6cf1bfea8') in 0.2518592 seconds
+Refreshing native plugins compatible for Editor in 2.50 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=10723af03db190d46af1246312422683): Total: 0.374 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=367 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.002ms
+	ApplyChangesToAssetFolders: 0.347ms
+	Scan: 32.444ms
+	OnSourceAssetsModified: 0.069ms
+	CategorizeAssetsWithTransientArtifact: 0.044ms
+	ProcessAssetsWithTransientArtifactChanges: 0.912ms
+	CategorizeAssets: 43.773ms
+	ImportOutOfDateAssets: 266.906ms (-5.537ms without children)
+		ImportManagerImport: 260.586ms (7.920ms without children)
+			ImportInProcess: 252.637ms
+			UpdateCategorizedAssets: 0.030ms
+		ReloadNativeAssets: 0.061ms
+		UnloadImportedAssets: 0.767ms
+		ReloadImportedAssets: 6.918ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 2.914ms
+		InitializingProgressBar: 0.013ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.183ms
+	PostProcessAllAssets: 2.684ms
+	Hotreload: 3.430ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.658ms
+	UnloadStreamsBegin: 0.072ms
+	PersistCurrentRevisions: 0.880ms
+	UnloadStreamsEnd: 0.002ms
+	Untracked: 22.010ms
+
+Start importing Assets/Resources/Textures/KharDun/prop_basalt_columns_normal.png using Guid(4cb865965f727d94aa5fa51606976d35) (TextureImporter) -> (artifact id: '0fe1d2bf1cccde66e61ab3d334fa1dad') in 0.233789 seconds
+Refreshing native plugins compatible for Editor in 2.86 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=16e7ab993f6b4ce43b742aa2d77dea9e): Total: 0.352 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=345 ms
+		Asset DB Callback time: managed=2 ms, native=4 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.321ms
+	Scan: 33.069ms
+	OnSourceAssetsModified: 0.064ms
+	CategorizeAssetsWithTransientArtifact: 0.027ms
+	ProcessAssetsWithTransientArtifactChanges: 1.014ms
+	CategorizeAssets: 45.301ms
+	ImportOutOfDateAssets: 250.849ms (-4.689ms without children)
+		ImportManagerImport: 243.921ms (9.337ms without children)
+			ImportInProcess: 234.545ms
+			UpdateCategorizedAssets: 0.039ms
+		ReloadNativeAssets: 0.040ms
+		UnloadImportedAssets: 0.569ms
+		ReloadImportedAssets: 8.359ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.490ms
+		InitializingProgressBar: 0.012ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.146ms
+	PostProcessAllAssets: 2.634ms
+	Hotreload: 3.853ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.680ms
+	UnloadStreamsBegin: 0.041ms
+	PersistCurrentRevisions: 0.518ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 13.773ms
+
+Start importing Assets/Resources/Textures/KharDun/prop_cave_flora_normal.png using Guid(3c2f51a23b09fe84b8964a5eb4a4472a) (TextureImporter) -> (artifact id: '7fc620fc6933e66476745f8d1bd042f0') in 0.2362578 seconds
+Refreshing native plugins compatible for Editor in 5.84 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=4d5b865bfb3a9fe4886ca4198c00367d): Total: 0.360 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=350 ms
+		Asset DB Callback time: managed=2 ms, native=7 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.325ms
+	Scan: 32.236ms
+	OnSourceAssetsModified: 0.063ms
+	CategorizeAssetsWithTransientArtifact: 0.043ms
+	ProcessAssetsWithTransientArtifactChanges: 4.498ms
+	CategorizeAssets: 48.093ms
+	ImportOutOfDateAssets: 251.459ms (-8.555ms without children)
+		ImportManagerImport: 247.492ms (10.451ms without children)
+			ImportInProcess: 237.003ms
+			UpdateCategorizedAssets: 0.039ms
+		ReloadNativeAssets: 0.038ms
+		UnloadImportedAssets: 0.490ms
+		ReloadImportedAssets: 9.469ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.422ms
+		InitializingProgressBar: 0.012ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 1.089ms
+	PostProcessAllAssets: 2.610ms
+	Hotreload: 6.822ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.643ms
+	UnloadStreamsBegin: 0.043ms
+	PersistCurrentRevisions: 0.503ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 12.645ms
+
+Start importing Assets/Resources/Textures/KharDun/prop_cave_mushrooms_normal.png using Guid(79e9546ced92eac4580175aaed451db4) (TextureImporter) -> (artifact id: 'fdbcff469df016a0a6aeb517e9dbba22') in 0.3138815 seconds
+Refreshing native plugins compatible for Editor in 3.42 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=aa2db2fbb1fa3e24e97b66a2f33c7e02): Total: 0.422 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=412 ms
+		Asset DB Callback time: managed=3 ms, native=5 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.315ms
+	Scan: 31.394ms
+	OnSourceAssetsModified: 0.137ms
+	CategorizeAssetsWithTransientArtifact: 0.027ms
+	ProcessAssetsWithTransientArtifactChanges: 0.668ms
+	CategorizeAssets: 42.832ms
+	ImportOutOfDateAssets: 320.616ms (0.617ms without children)
+		ImportManagerImport: 316.372ms (1.585ms without children)
+			ImportInProcess: 314.752ms
+			UpdateCategorizedAssets: 0.035ms
+		ReloadNativeAssets: 0.045ms
+		UnloadImportedAssets: 0.513ms
+		ReloadImportedAssets: 0.481ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.469ms
+		InitializingProgressBar: 0.008ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.108ms
+	PostProcessAllAssets: 3.681ms
+	Hotreload: 4.975ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.670ms
+	UnloadStreamsBegin: 0.051ms
+	PersistCurrentRevisions: 2.978ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 13.595ms
+
+Start importing Assets/Resources/Textures/KharDun/prop_cliff_ledge_block_normal.png using Guid(c563fe78a7aca9c48a8e465700ee6ef3) (TextureImporter) -> (artifact id: '1d51044640f08f1e9fdf9f1047f8c266') in 0.4457835 seconds
+Refreshing native plugins compatible for Editor in 2.49 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=9af0c795967b2e0438f9cd34e44628f4): Total: 0.580 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=573 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.002ms
+	ApplyChangesToAssetFolders: 1.111ms
+	Scan: 39.252ms
+	OnSourceAssetsModified: 0.063ms
+	CategorizeAssetsWithTransientArtifact: 0.042ms
+	ProcessAssetsWithTransientArtifactChanges: 1.398ms
+	CategorizeAssets: 43.550ms
+	ImportOutOfDateAssets: 460.464ms (-4.157ms without children)
+		ImportManagerImport: 454.344ms (7.786ms without children)
+			ImportInProcess: 446.529ms
+			UpdateCategorizedAssets: 0.030ms
+		ReloadNativeAssets: 0.037ms
+		UnloadImportedAssets: 0.537ms
+		ReloadImportedAssets: 6.857ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.361ms
+		InitializingProgressBar: 0.008ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.003ms
+		OnDemandSchedulerStart: 1.471ms
+	PostProcessAllAssets: 2.596ms
+	Hotreload: 3.421ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.773ms
+	UnloadStreamsBegin: 0.146ms
+	PersistCurrentRevisions: 0.555ms
+	UnloadStreamsEnd: 0.002ms
+	Untracked: 26.591ms
+
+Start importing Assets/Resources/Textures/KharDun/prop_crystal_cluster_normal.png using Guid(f4d61154030cbd749a55dbe577c46f39) (TextureImporter) -> (artifact id: 'ac7c8fa11ef7f1d9a2fc3b145410f4d2') in 0.2651082 seconds
+Refreshing native plugins compatible for Editor in 2.45 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=61f6b7c6abb906344b1a50062e1c8332): Total: 0.388 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=381 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.336ms
+	Scan: 31.484ms
+	OnSourceAssetsModified: 0.063ms
+	CategorizeAssetsWithTransientArtifact: 0.028ms
+	ProcessAssetsWithTransientArtifactChanges: 0.629ms
+	CategorizeAssets: 45.139ms
+	ImportOutOfDateAssets: 280.877ms (-6.603ms without children)
+		ImportManagerImport: 274.382ms (8.485ms without children)
+			ImportInProcess: 265.867ms
+			UpdateCategorizedAssets: 0.030ms
+		ReloadNativeAssets: 0.039ms
+		UnloadImportedAssets: 0.472ms
+		ReloadImportedAssets: 7.514ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.460ms
+		InitializingProgressBar: 0.011ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 3.603ms
+	PostProcessAllAssets: 2.652ms
+	Hotreload: 3.387ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.695ms
+	UnloadStreamsBegin: 0.052ms
+	PersistCurrentRevisions: 0.534ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 22.337ms
+
+Start importing Assets/Resources/Textures/KharDun/prop_crystal_lantern_normal.png using Guid(7df16fe0e0618b84291869bc9140d7cd) (TextureImporter) -> (artifact id: '78a7e647fe77cd02ad9cabda489cf13b') in 0.2369171 seconds
+Refreshing native plugins compatible for Editor in 2.48 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=905efc5146ff5e646b3fb90f72cf5489): Total: 0.354 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=347 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.002ms
+	ApplyChangesToAssetFolders: 0.325ms
+	Scan: 32.178ms
+	OnSourceAssetsModified: 0.062ms
+	CategorizeAssetsWithTransientArtifact: 0.032ms
+	ProcessAssetsWithTransientArtifactChanges: 0.731ms
+	CategorizeAssets: 48.496ms
+	ImportOutOfDateAssets: 252.961ms (-9.733ms without children)
+		ImportManagerImport: 249.199ms (11.510ms without children)
+			ImportInProcess: 237.654ms
+			UpdateCategorizedAssets: 0.036ms
+		ReloadNativeAssets: 0.038ms
+		UnloadImportedAssets: 0.518ms
+		ReloadImportedAssets: 10.529ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.344ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 1.056ms
+	PostProcessAllAssets: 2.616ms
+	Hotreload: 3.414ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.688ms
+	UnloadStreamsBegin: 0.047ms
+	PersistCurrentRevisions: 0.488ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 11.540ms
+
+Start importing Assets/Resources/Textures/KharDun/prop_crystal_pedestal_normal.png using Guid(12f5cd051ce1c8a48984fa9385ba0d57) (TextureImporter) -> (artifact id: '1014070fa257e5947a19e4d76ce8b6de') in 0.2449437 seconds
+Refreshing native plugins compatible for Editor in 2.47 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=47b09a1addf88f44a95000db3054b37d): Total: 0.374 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=367 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.002ms
+	ApplyChangesToAssetFolders: 0.308ms
+	Scan: 34.775ms
+	OnSourceAssetsModified: 0.102ms
+	CategorizeAssetsWithTransientArtifact: 0.034ms
+	ProcessAssetsWithTransientArtifactChanges: 0.802ms
+	CategorizeAssets: 51.431ms
+	ImportOutOfDateAssets: 260.173ms (-8.742ms without children)
+		ImportManagerImport: 256.300ms (10.622ms without children)
+			ImportInProcess: 245.644ms
+			UpdateCategorizedAssets: 0.034ms
+		ReloadNativeAssets: 0.048ms
+		UnloadImportedAssets: 0.512ms
+		ReloadImportedAssets: 9.634ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.323ms
+		InitializingProgressBar: 0.008ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 1.088ms
+	PostProcessAllAssets: 2.604ms
+	Hotreload: 3.418ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.686ms
+	UnloadStreamsBegin: 0.049ms
+	PersistCurrentRevisions: 0.494ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 19.026ms
+
+Start importing Assets/Resources/Textures/KharDun/prop_fissured_cliff_block_normal.png using Guid(db53cbc3036e25d40a2d70ddc6d893f5) (TextureImporter)Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+ -> (artifact id: '633834585096ba0e39b10bde3b0215b1') in 0.3729887 seconds
+Refreshing native plugins compatible for Editor in 2.44 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=a53102b1b0e79194cbec13521f1449c8): Total: 0.500 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=493 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.397ms
+	Scan: 29.930ms
+	OnSourceAssetsModified: 0.063ms
+	CategorizeAssetsWithTransientArtifact: 0.032ms
+	ProcessAssetsWithTransientArtifactChanges: 0.739ms
+	CategorizeAssets: 54.819ms
+	ImportOutOfDateAssets: 393.357ms (-10.138ms without children)
+		ImportManagerImport: 386.197ms (12.205ms without children)
+			ImportInProcess: 373.867ms
+			UpdateCategorizedAssets: 0.125ms
+		ReloadNativeAssets: 0.042ms
+		UnloadImportedAssets: 0.474ms
+		ReloadImportedAssets: 11.051ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 4.640ms
+		InitializingProgressBar: 0.010ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 1.079ms
+	PostProcessAllAssets: 2.635ms
+	Hotreload: 3.392ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.683ms
+	UnloadStreamsBegin: 0.049ms
+	PersistCurrentRevisions: 0.523ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 13.520ms
+
+Start importing Assets/Resources/Textures/KharDun/prop_mine_support_arch_normal.png using Guid(e8e5818f0ecb6594599ef6bbb9eadff3) (TextureImporter) -> (artifact id: 'ac89a6b3a5c0dbc21d2890328ebb8ed4') in 0.2570218 seconds
+Refreshing native plugins compatible for Editor in 2.44 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=13c566bbde74f044e83578ee0f8bc19c): Total: 0.392 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=385 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.002ms
+	ApplyChangesToAssetFolders: 0.350ms
+	Scan: 31.292ms
+	OnSourceAssetsModified: 0.062ms
+	CategorizeAssetsWithTransientArtifact: 0.030ms
+	ProcessAssetsWithTransientArtifactChanges: 0.755ms
+	CategorizeAssets: 49.892ms
+	ImportOutOfDateAssets: 271.669ms (-8.499ms without children)
+		ImportManagerImport: 267.933ms (10.214ms without children)
+			ImportInProcess: 257.682ms
+			UpdateCategorizedAssets: 0.036ms
+		ReloadNativeAssets: 0.039ms
+		UnloadImportedAssets: 0.517ms
+		ReloadImportedAssets: 9.222ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.353ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 1.094ms
+	PostProcessAllAssets: 2.651ms
+	Hotreload: 3.374ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.666ms
+	UnloadStreamsBegin: 7.338ms
+	PersistCurrentRevisions: 0.485ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 23.929ms
+
+Start importing Assets/Resources/Textures/KharDun/prop_rock_cluster_normal.png using Guid(6057f7ffe27c0154ba4ebe3a07d4de3b) (TextureImporter) -> (artifact id: 'd66d40bc9334f8ab802d22e179428443') in 0.2794971 seconds
+Refreshing native plugins compatible for Editor in 5.81 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=9516c0fb9ec80914da67925c3ca247bf): Total: 0.394 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=383 ms
+		Asset DB Callback time: managed=2 ms, native=7 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.002ms
+	ApplyChangesToAssetFolders: 0.321ms
+	Scan: 31.932ms
+	OnSourceAssetsModified: 0.066ms
+	CategorizeAssetsWithTransientArtifact: 0.040ms
+	ProcessAssetsWithTransientArtifactChanges: 0.731ms
+	CategorizeAssets: 46.751ms
+	ImportOutOfDateAssets: 285.247ms (0.472ms without children)
+		ImportManagerImport: 281.471ms (1.284ms without children)
+			ImportInProcess: 280.161ms
+			UpdateCategorizedAssets: 0.027ms
+		ReloadNativeAssets: 0.038ms
+		UnloadImportedAssets: 0.541ms
+		ReloadImportedAssets: 0.409ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.409ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 0.895ms
+	PostProcessAllAssets: 2.642ms
+	Hotreload: 6.870ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.751ms
+	UnloadStreamsBegin: 0.050ms
+	PersistCurrentRevisions: 0.495ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 18.141ms
+
+Start importing Assets/Resources/Textures/KharDun/prop_stalagmite_a_normal.png using Guid(c71815e918ee27645a0a1eafc2d62a1f) (TextureImporter) -> (artifact id: '80fb3fe51015a4a483be34650770eac6') in 0.3049712 seconds
+Refreshing native plugins compatible for Editor in 2.46 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=42010f0c195018440ad0a42a66dbaa06): Total: 0.451 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=444 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.002ms
+	ApplyChangesToAssetFolders: 0.340ms
+	Scan: 30.665ms
+	OnSourceAssetsModified: 0.064ms
+	CategorizeAssetsWithTransientArtifact: 0.033ms
+	ProcessAssetsWithTransientArtifactChanges: 0.647ms
+	CategorizeAssets: 46.513ms
+	ImportOutOfDateAssets: 321.354ms (-9.300ms without children)
+		ImportManagerImport: 317.150ms (11.181ms without children)
+			ImportInProcess: 305.931ms
+			UpdateCategorizedAssets: 0.037ms
+		ReloadNativeAssets: 0.040ms
+		UnloadImportedAssets: 0.583ms
+		ReloadImportedAssets: 10.194ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.554ms
+		InitializingProgressBar: 0.013ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.119ms
+	PostProcessAllAssets: 2.748ms
+	Hotreload: 3.388ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.679ms
+	UnloadStreamsBegin: 0.048ms
+	PersistCurrentRevisions: 0.507ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 44.422ms
+
+Start importing Assets/Resources/Textures/KharDun/prop_stalagmite_b_normal.png using Guid(b1af57b877f35a34fb4e7373bde75c39) (TextureImporter) -> (artifact id: 'e8628d1d44bfa1a189237bd6dcae99d0') in 0.6591654 seconds
+Refreshing native plugins compatible for Editor in 2.46 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=1dcfe65582662ee49895a016b775cce9): Total: 0.782 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=775 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.002ms
+	InvokePackagesCallback: 0.002ms
+	ApplyChangesToAssetFolders: 0.403ms
+	Scan: 28.790ms
+	OnSourceAssetsModified: 0.070ms
+	CategorizeAssetsWithTransientArtifact: 0.030ms
+	ProcessAssetsWithTransientArtifactChanges: 0.608ms
+	CategorizeAssets: 42.610ms
+	ImportOutOfDateAssets: 674.412ms (-7.054ms without children)
+		ImportManagerImport: 668.801ms (8.881ms without children)
+			ImportInProcess: 659.878ms
+			UpdateCategorizedAssets: 0.042ms
+		ReloadNativeAssets: 0.037ms
+		UnloadImportedAssets: 0.526ms
+		ReloadImportedAssets: 7.835ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.328ms
+		InitializingProgressBar: 0.008ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 2.929ms
+	PostProcessAllAssets: 2.929ms
+	Hotreload: 3.409ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.767ms
+	UnloadStreamsBegin: 7.508ms
+	PersistCurrentRevisions: 0.571ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 20.175ms
+
+Start importing Assets/Resources/Textures/KharDun/prop_stone_stairs_normal.png using Guid(b70ee7194f6dcb84f94656f0c4ed36e5) (TextureImporter) -> (artifact id: '96f22c6db9a3f493a07fcffc79790800') in 0.4142431 seconds
+Refreshing native plugins compatible for Editor in 2.45 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=6bb8817cb4c39494daed7bac93b9bace): Total: 0.548 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=541 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.319ms
+	Scan: 32.513ms
+	OnSourceAssetsModified: 0.063ms
+	CategorizeAssetsWithTransientArtifact: 0.029ms
+	ProcessAssetsWithTransientArtifactChanges: 0.738ms
+	CategorizeAssets: 49.236ms
+	ImportOutOfDateAssets: 428.637ms (-7.677ms without children)
+		ImportManagerImport: 424.583ms (9.544ms without children)
+			ImportInProcess: 415.002ms
+			UpdateCategorizedAssets: 0.037ms
+		ReloadNativeAssets: 0.041ms
+		UnloadImportedAssets: 0.546ms
+		ReloadImportedAssets: 8.561ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.494ms
+		InitializingProgressBar: 0.013ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 1.075ms
+	PostProcessAllAssets: 2.603ms
+	Hotreload: 3.385ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.685ms
+	UnloadStreamsBegin: 0.045ms
+	PersistCurrentRevisions: 0.676ms
+	UnloadStreamsEnd: 0.002ms
+	Untracked: 28.572ms
+
+Start importing Assets/Resources/Textures/KharDun/prop_sword_rock_a_normal.png using Guid(c668645096292fc4e9ee45bbd15befa6) (TextureImporter) -> (artifact id: '1cb448f13abe889a20785218a1dfc186') in 0.2500393 seconds
+Refreshing native plugins compatible for Editor in 2.42 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=5bfaaa3de0c7ee44db68fbbb7473627b): Total: 0.382 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=375 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.323ms
+	Scan: 30.909ms
+	OnSourceAssetsModified: 0.062ms
+	CategorizeAssetsWithTransientArtifact: 0.031ms
+	ProcessAssetsWithTransientArtifactChanges: 0.741ms
+	CategorizeAssets: 51.773ms
+	ImportOutOfDateAssets: 266.556ms (-7.647ms without children)
+		ImportManagerImport: 262.587ms (11.736ms without children)
+			ImportInProcess: 250.814ms
+			UpdateCategorizedAssets: 0.038ms
+		ReloadNativeAssets: 0.038ms
+		UnloadImportedAssets: 0.476ms
+		ReloadImportedAssets: 8.622ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.548ms
+		InitializingProgressBar: 0.013ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 0.917ms
+	PostProcessAllAssets: 2.616ms
+	Hotreload: 3.357ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.613ms
+	UnloadStreamsBegin: 0.052ms
+	PersistCurrentRevisions: 0.555ms
+	UnloadStreamsEnd: 0.002ms
+	Untracked: 24.193ms
+
+Start importing Assets/Resources/Textures/KharDun/prop_sword_rock_b_normal.png using Guid(c93eda36ec286304881cf34c231499e5) (TextureImporter) -> (artifact id: 'bbf96a0a697b32f1efc760906f37ac62') in 0.2477798 seconds
+Refreshing native plugins compatible for Editor in 2.39 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=e678873c8036da840a066657b2a7c511): Total: 0.364 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=357 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.323ms
+	Scan: 32.179ms
+	OnSourceAssetsModified: 0.063ms
+	CategorizeAssetsWithTransientArtifact: 0.030ms
+	ProcessAssetsWithTransientArtifactChanges: 0.779ms
+	CategorizeAssets: 47.521ms
+	ImportOutOfDateAssets: 261.798ms (-8.075ms without children)
+		ImportManagerImport: 258.244ms (9.739ms without children)
+			ImportInProcess: 248.475ms
+			UpdateCategorizedAssets: 0.030ms
+		ReloadNativeAssets: 0.039ms
+		UnloadImportedAssets: 0.534ms
+		ReloadImportedAssets: 8.792ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.353ms
+		InitializingProgressBar: 0.008ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 0.901ms
+	PostProcessAllAssets: 2.589ms
+	Hotreload: 3.316ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.680ms
+	UnloadStreamsBegin: 0.044ms
+	PersistCurrentRevisions: 1.471ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 13.360ms
+
+Start importing Assets/Resources/Textures/KharDun/prop_water_basin_normal.png using Guid(4ea6d588c8da3d54cb65510ab7c63aca) (TextureImporter) -> (artifact id: '6b3d3ed1ccd1c50b73945750c1a987b8') in 0.2415489 seconds
+Refreshing native plugins compatible for Editor in 5.82 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=0ed1b3372efb1934b9272d59e8c90ded): Total: 0.363 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=352 ms
+		Asset DB Callback time: managed=2 ms, native=7 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.345ms
+	Scan: 32.577ms
+	OnSourceAssetsModified: 0.064ms
+	CategorizeAssetsWithTransientArtifact: 0.031ms
+	ProcessAssetsWithTransientArtifactChanges: 0.744ms
+	CategorizeAssets: 47.982ms
+	ImportOutOfDateAssets: 256.333ms (-8.566ms without children)
+		ImportManagerImport: 252.600ms (10.238ms without children)
+			ImportInProcess: 242.325ms
+			UpdateCategorizedAssets: 0.038ms
+		ReloadNativeAssets: 0.038ms
+		UnloadImportedAssets: 0.531ms
+		ReloadImportedAssets: 9.279ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.324ms
+		InitializingProgressBar: 0.008ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.116ms
+	PostProcessAllAssets: 2.706ms
+	Hotreload: 6.857ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.651ms
+	UnloadStreamsBegin: 0.041ms
+	PersistCurrentRevisions: 0.510ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 13.914ms
+
+Asset Pipeline Refresh (id=66f3a819a8c8214409957672273d93da): Total: 0.067 seconds - Initiated by RefreshV2(NoUpdateAssetOptions)
+[Licensing::Client] Successfully resolved entitlement details
+Unloading 2 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 47 unused Assets / (24.0 KB). Loaded Objects now: 8393.
+Memory consumption went from 214.1 MB to 214.1 MB.
+Total: 22.930400 ms (FindLiveObjects: 1.337400 ms CreateObjectMapping: 0.506400 ms MarkObjects: 20.865900 ms  DeleteObjects: 0.218500 ms)
+
+Start importing Assets/Scenes/Scene_KharDun_CenarioA.unity using Guid(da9b5889038707b4ebe6f072fa7550e0) (DefaultImporter) -> (artifact id: 'a0e7b90a6e1efeb45589cb6e4aa3ddd7') in 0.364987 seconds
+Refreshing native plugins compatible for Editor in 5.98 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=6f5a48a54fcad6e4ea61719b7d20aa62): Total: 0.493 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=478 ms
+		Asset DB Callback time: managed=2 ms, native=12 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1583, non-scripts=4053
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 3
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.202ms
+	Scan: 19.784ms
+	OnSourceAssetsModified: 0.093ms
+	CategorizeAssetsWithTransientArtifact: 0.015ms
+	ProcessAssetsWithTransientArtifactChanges: 0.393ms
+	CategorizeAssets: 42.612ms
+	ImportOutOfDateAssets: 396.905ms (0.901ms without children)
+		ImportManagerImport: 391.991ms (1.042ms without children)
+			ImportInProcess: 390.913ms
+			UpdateCategorizedAssets: 0.036ms
+		ReloadNativeAssets: 0.056ms
+		UnloadImportedAssets: 0.694ms
+		ReloadImportedAssets: 0.000ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 2.139ms
+		InitializingProgressBar: 0.010ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.112ms
+	PostProcessAllAssets: 7.836ms
+	Hotreload: 7.056ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.775ms
+	UnloadStreamsBegin: 0.993ms
+	PersistCurrentRevisions: 1.700ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 14.938ms
+
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+[KharDunFullSceneDresser] Cenário A 3D AAA salvo + 4 prints capturados!
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressCenarioA (PlanetDiscover.EditorTools.KharDunFullSceneDresser/AssetLib) (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:335)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesInternal () (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:59)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesBatch () (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:47)
+
+(Filename: Assets/Scripts/Editor/KharDunFullSceneDresser.cs Line: 335)
+
+Unloading 33 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 685 unused Assets / (87.0 MB). Loaded Objects now: 8501.
+Memory consumption went from 402.4 MB to 315.4 MB.
+Total: 32.572600 ms (FindLiveObjects: 0.981200 ms CreateObjectMapping: 0.420300 ms MarkObjects: 21.907300 ms  DeleteObjects: 9.260900 ms)
+
+Start importing Assets/Scenes/Scene_KharDun_CenarioB.unity using Guid(c8cf0e1f0d07c604eba1ed5f5380ba04) (DefaultImporter) -> (artifact id: '630ca727b48ee5949439f068c9f665cd') in 0.010121 seconds
+Refreshing native plugins compatible for Editor in 3.34 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=00586124799d2b044b7d7d4db9bd32da): Total: 0.118 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+[KharDunFullSceneDresser] Cenário B 3D AAA salvo + 2 prints capturados!
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressCenarioB (PlanetDiscover.EditorTools.KharDunFullSceneDresser/AssetLib) (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:511)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesInternal () (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:60)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesBatch () (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:47)
+
+(Filename: Assets/Scripts/Editor/KharDunFullSceneDresser.cs Line: 511)
+
+Unloading 29 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 708 unused Assets / (66.3 MB). Loaded Objects now: 8501.
+Memory consumption went from 372.9 MB to 306.6 MB.
+Total: 25.779100 ms (FindLiveObjects: 0.872100 ms CreateObjectMapping: 0.389800 ms MarkObjects: 22.756900 ms  DeleteObjects: 1.758400 ms)
+
+Start importing Assets/Scenes/Scene_KharDun_CenarioC.unity using Guid(872b9c64b3f9d6e4ea300ec42d6916e6) (DefaultImporter) -> (artifact id: 'a8462f2aff8d88bd4673a28095f33ad2') in 0.0077775 seconds
+Refreshing native plugins compatible for Editor in 2.44 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=8a71af46c2278554f82a09175a0d4288): Total: 0.118 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+[KharDunFullSceneDresser] Cenário C 3D AAA salvo + 3 prints capturados!
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressCenarioC (PlanetDiscover.EditorTools.KharDunFullSceneDresser/AssetLib) (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:702)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesInternal () (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:61)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesBatch () (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:47)
+
+(Filename: Assets/Scripts/Editor/KharDunFullSceneDresser.cs Line: 702)
+
+[KharDunFullSceneDresser] Todas as 3 cenas AAA (A, B e C) montadas e prints capturados com sucesso!
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesInternal () (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:64)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesBatch () (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:47)
+
+(Filename: Assets/Scripts/Editor/KharDunFullSceneDresser.cs Line: 64)
+
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnEndpointsChanged () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:174)
+Unity.Pipeline.EndpointsRegistry:RaiseOnChange () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/EndpointsRegistry/EndpointsRegistry.cs:75)
+Unity.Pipeline.EndpointsRegistry:UnregisterEndpoint (Unity.Pipeline.PipelineServiceEndpoint) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/EndpointsRegistry/EndpointsRegistry.cs:50)
+Unity.Pipeline.PipelineProtocolTransport:Stop (System.Net.Sockets.Socket) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineProtocolTransport/PipelineProtocolTransport.cs:189)
+Unity.Pipeline.PipelineProtocolTransport:Stop () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineProtocolTransport/PipelineProtocolTransport.cs:165)
+Unity.Pipeline.Editor.PipelineServerStartup:StopProtocolTransport () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Editor/EditorPipelineStartup.cs:391)
+Unity.Pipeline.Editor.PipelineServerStartup:StopServer () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Editor/EditorPipelineStartup.cs:342)
+Unity.Pipeline.Editor.PipelineServerStartup:OnEditorQuitting () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Editor/EditorPipelineStartup.cs:838)
+UnityEditor.EditorApplication:Internal_EditorApplicationQuit ()
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesBatch () (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:49)
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Pipeline Server stopped
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input System polling thread exited.
+Input System module state changed to: Shutdown.
+[Licensing::IpcConnector] LicenseClient-mayke-notifications channel disconnected successfully.
+[Licensing::IpcConnector] LicenseClient-mayke channel disconnected successfully.
+AcceleratorClientConnectionCallback - disconnected - :0
+Cleanup mono
+Checking for leaked weakptr:
+  Found no leaked weakptrs.
+[Package Manager] Server process was shutdown
+##utp:{"type":"MemoryLeaks","version":2,"phase":"Immediate","time":1795476285547,"processId":5540,"allocatedMemory":19796209,"memoryLabels":[{"Default":29313},{"Permanent":15236},{"NewDelete":68251},{"Thread":4230344},{"Manager":805469},{"VertexData":872},{"Geometry":816},{"Texture":160},{"Shader":80503},{"Material":24},{"GfxDevice":56312},{"Animation":392},{"Audio":3040},{"FreeType":8},{"FontEngine":736},{"Physics":1970},{"Physics2D":16},{"Serialization":488},{"Input":14984},{"JobScheduler":33024},{"TextLib":280},{"Mono":32},{"MonoCode":64},{"ScriptingNativeRuntime":155060},{"BaseObject":1620272},{"Resource":1336},{"Renderer":3000},{"Transform":4685},{"File":9779},{"WebCam":616},{"Culling":32},{"Terrain":11394},{"Wind":24},{"STL":40},{"String":172847},{"DynamicArray":129595},{"HashMap":84235},{"Utility":2659190},{"Curl":2696},{"PoolAlloc":2248},{"AI":80},{"TypeTree":13637},{"ScriptManager":512},{"RuntimeInitializeOnLoadManager":64},{"SpriteAtlas":112},{"GI":7792},{"Director":8240},{"CloudService":64504},{"WebRequest":552},{"VR":48034},{"SceneManager":504},{"Video":64},{"LazyScriptCache":32},{"Camera":17},{"Secure":2377},{"SerializationCache":1576},{"APIUpdating":10320},{"Subsystems":336},{"VirtualTexturing":57888},{"StaticSafetyDebugInfo":278528},{"Analytics":464},{"Hierarchy":608},{"CoreStats":13112},{"Identifiers":6480},{"Gui":96},{"EditorUtility":109673},{"VersionControl":4},{"Undo":947},{"AssetDatabase":8923922},{"EditorGi":328},{"UnityConnect":29208},{"Upm":1896},{"AssetCompliance":64},{"DrivenProperties":72},{"LocalIPC":211},{"ProfilerEditor":9746},{"CoreBusinessMetrics":3498},{"Licensing":1264},{"AssetReference":32},{"IPCStream":32}]}

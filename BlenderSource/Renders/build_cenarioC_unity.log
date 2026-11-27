@@ -1,0 +1,683 @@
+VBCSCompilerServerWatchdog: watching VBCSCompiler (PID 12108)
+[Licensing::Module] Trying to connect to existing licensing client channel...
+[Licensing::IpcConnector] Channel LicenseClient-mayke doesn't exist
+Built from '6000.3/respin/6000.3.28f1-21f78c3e21d1' branch; Version is '6000.3.28f1 (8f082d2fe476) revision 9373741'; Using compiler version '194234433'; Build Type 'Release'
+OS: 'Windows 10  (10.0.19045) 64bit Professional' Language: 'pt' Physical Memory: 8191 MB
+BatchMode: 1, IsHumanControllingUs: 0, StartBugReporterOnCrash: 0, Is64bit: 1
+System  architecture: x64
+Process architecture: x64
+Date: 2026-11-23T21:31:40Z
+[Licensing::Module] Successfully launched the LicensingClient (PId: 5284)
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-mayke" at "2026-11-23T21:31:40.4363815Z"
+
+COMMAND LINE ARGUMENTS:
+D:\Planet Discover\6000.3.28f1\Editor\Unity.exe
+-batchmode
+-projectPath
+D:\Planet Discover\Game
+-executeMethod
+PlanetDiscover.EditorTools.KharDunCenarioCBuilder.BuildCenarioCBlockoutSceneBatch
+-logFile
+D:\Planet Discover\BlenderSource\Renders\build_cenarioC_unity.log
+-quit
+Successfully changed project path to: D:\Planet Discover\Game
+D:/Planet Discover/Game
+[UnityMemory] Configuration Parameters - Can be set up in boot.config
+    "memorysetup-temp-allocator-size-nav-mesh-worker=65536"
+    "memorysetup-temp-allocator-size-audio-worker=65536"
+    "memorysetup-temp-allocator-size-gfx=262144"
+    "memorysetup-allocator-temp-initial-block-size-main=262144"
+    "memorysetup-allocator-temp-initial-block-size-worker=262144"
+    "memorysetup-temp-allocator-size-background-worker=32768"
+    "memorysetup-temp-allocator-size-job-worker=262144"
+    "memorysetup-temp-allocator-size-preload-manager=33554432"
+    "memorysetup-remapper-allocator-initial-capacity=32768"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-bucket-allocator-granularity=16"
+    "memorysetup-bucket-allocator-bucket-count=8"
+    "memorysetup-bucket-allocator-block-size=33554432"
+    "memorysetup-bucket-allocator-block-count=8"
+    "memorysetup-main-allocator-block-size=16777216"
+    "memorysetup-thread-allocator-block-size=16777216"
+    "memorysetup-gfx-main-allocator-block-size=16777216"
+    "memorysetup-gfx-thread-allocator-block-size=16777216"
+    "memorysetup-cache-allocator-block-size=4194304"
+    "memorysetup-typetree-allocator-block-size=2097152"
+    "memorysetup-profiler-bucket-allocator-granularity=16"
+    "memorysetup-profiler-bucket-allocator-bucket-count=8"
+    "memorysetup-profiler-bucket-allocator-block-size=33554432"
+    "memorysetup-profiler-bucket-allocator-block-count=8"
+    "memorysetup-profiler-allocator-block-size=16777216"
+    "memorysetup-profiler-editor-allocator-block-size=1048576"
+    "memorysetup-temp-allocator-size-main=16777216"
+    "memorysetup-job-temp-allocator-block-size=2097152"
+    "memorysetup-job-temp-allocator-block-size-background=1048576"
+    "memorysetup-job-temp-allocator-reduction-small-platforms=262144"
+    "memorysetup-temp-allocator-size-cloud-worker=32768"
+Player connection [13780]  Target information:
+
+Player connection [13780]  * "[IP] 192.168.0.4 [Port] 55504 [Flags] 2 [Guid] 870068019 [EditorId] 870068019 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-GAO71PN) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [13780] Host joined multi-casting on [225.0.0.222:54997]...
+Player connection [13780] Host joined alternative multi-casting on [225.0.0.222:34997]...
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+[Licensing::Client] Code 10 while verifying Licensing Client signature (process Id: 5284, path: "D:/Planet Discover/6000.3.28f1/Editor/Data/Resources/Licensing/Client/Unity.Licensing.Client.exe")
+[Licensing::Module] LicensingClient has failed validation; ignoring
+[Licensing::Client] Handshaking with LicensingClient:
+  Version:                 1.19.0+4cc3dda
+  Session Id:              6763b1d18e3c40a4ac3f4bca49458c74
+  Correlation Id:          80073a6252a72f5a8775f1e86fb4114d
+  External correlation Id: 4159849362472896763
+  Machine Id:              lfJhV1AlPn12nXQeU0daJATjHJo=
+[Licensing::Module] Successfully connected to LicensingClient on channel: "LicenseClient-mayke" (connect: 0.17s, validation: 0.05s, handshake: 0.47s)
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-mayke-notifications" at "2026-11-23T21:31:40.9540715Z"
+[Licensing::Module] Connected to LicensingClient (PId: 5284, launch time: 0.01, total connection time: 0.69s)
+[Licensing::Module] Error: Access token is unavailable; failed to update
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] License group:
+  Id: 4673086194805-UnityPersXXXX
+  Product: Unity Personal
+  Type: Assigned
+  Expiration: Unlimited
+[Licensing::Client] Successfully updated license, isAsync: True, time: 0.02
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] Licensing Background thread has ended after 0.84s
+[Package Manager] Connected to IPC stream "Upm-7696" after 1.2 seconds.
+[Licensing::Client] Successfully resolved entitlement details
+Library Redirect Path: Library/
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+Refreshing native plugins compatible for Editor in 0.68 ms, found 0 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Initialize engine version: 6000.3.28f1 (8f082d2fe476)
+[Subsystems] Discovering subsystems at path D:/Planet Discover/6000.3.28f1/Editor/Data/Resources/UnitySubsystems
+[Subsystems] Discovering subsystems at path D:/Planet Discover/Game/Assets
+GfxDevice: creating device client; kGfxThreadingModeNonThreaded
+Direct3D:
+    Version:  Direct3D 11.0 [level 11.1]
+    Renderer: Radeon RX550/550 Series (ID=0x699f)
+    Vendor:   ATI
+    VRAM:     4040 MB
+    Driver:   31.0.21925.1001
+Initialize mono
+Mono path[0] = 'D:/Planet Discover/6000.3.28f1/Editor/Data/Managed'
+Mono path[1] = 'D:/Planet Discover/6000.3.28f1/Editor/Data/MonoBleedingEdge/lib/mono/unityjit-win32'
+Mono config path = 'D:/Planet Discover/6000.3.28f1/Editor/Data/MonoBleedingEdge/etc'
+Using monoOptions --debugger-agent=transport=dt_socket,embedding=1,server=y,suspend=n,address=127.0.0.1:56696
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+ImportWorker Server TCP listen port: 0
+AcceleratorClientConnectionCallback - disconnected - :0
+Begin MonoManager ReloadAssembly
+Registering precompiled unity dll's ...
+Register platform support module: D:/Planet Discover/6000.3.28f1/Editor/Data/PlaybackEngines/WebGLSupport/UnityEditor.WebGL.Extensions.dll
+Register platform support module: D:/Planet Discover/6000.3.28f1/Editor/Data/PlaybackEngines/WindowsStandaloneSupport/UnityEditor.WindowsStandalone.Extensions.dll
+Registered in 0.003107 seconds.
+- Loaded All Assemblies, in  1.486 seconds
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Package Manager log level set to [2]
+ScheduleIndexationOnStartup MainProcess:False IndexOnStartup:False
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in  1.581 seconds
+Domain Reload Profiling: 3065ms
+	BeginReloadAssembly (457ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (0ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (12ms)
+	RebuildCommonClasses (150ms)
+	RebuildNativeTypeToScriptingClass (62ms)
+	initialDomainReloadingComplete (151ms)
+	LoadAllAssembliesAndSetupDomain (663ms)
+		LoadAssemblies (450ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (651ms)
+			TypeCache.Refresh (647ms)
+				TypeCache.ScanAssembly (605ms)
+			BuildScriptInfoCaches (0ms)
+			ResolveRequiredComponents (1ms)
+	FinalizeReload (1582ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (1431ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (185ms)
+			SetLoadedEditorAssemblies (16ms)
+			BeforeProcessingInitializeOnLoad (314ms)
+			ProcessInitializeOnLoadAttributes (502ms)
+			ProcessInitializeOnLoadMethodAttributes (414ms)
+			AfterProcessingInitializeOnLoad (0ms)
+			EditorAssembliesLoaded (0ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (0ms)
+[Licensing::Client] Successfully resolved entitlement details
+Application.AssetDatabase Initial Refresh Start
+[Package Manager] Restoring resolved packages state from cache
+[Licensing::Client] Successfully resolved entitlement details
+[Package Manager] Registered 62 packages:
+  Packages from [https://packages.unity.com]:
+    com.unity.ai.navigation@2.0.16 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ai.navigation@d0cf77b009bb)
+    com.unity.collab-proxy@2.14.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.collab-proxy@ac5a9def1e96)
+    com.unity.ide.rider@3.1.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ide.rider@570989d4a882)
+    com.unity.ide.visualstudio@2.0.26 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ide.visualstudio@a99d56dec63f)
+    com.unity.inputsystem@1.20.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.inputsystem@2436e68c60c4)
+    com.unity.timeline@1.8.13 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.timeline@3a22918286f5)
+    com.unity.visualscripting@1.9.12 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.visualscripting@4edfcc09512f)
+    com.unity.pipeline@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.pipeline@178b93997022)
+    com.unity.cinemachine@3.1.7 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.cinemachine@f3f96bcb59af)
+    com.unity.splines@2.9.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.splines@edbe9aefec91)
+    com.unity.nuget.mono-cecil@1.11.6 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.nuget.mono-cecil@ecb9724e46ff)
+    com.unity.nuget.newtonsoft-json@3.2.2 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.nuget.newtonsoft-json@4dfd81071c64)
+    com.unity.mathematics@1.3.3 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.mathematics@19a9377c4ffa)
+    com.unity.settings-manager@2.1.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.settings-manager@0b8638c5ce86)
+    com.unity.searcher@4.9.5 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.searcher@a463122f2c00)
+    com.unity.burst@1.8.31 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.burst@bfa84123c21a)
+    com.unity.collections@2.7.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.collections@88d5bf65ce66)
+    com.unity.test-framework.performance@3.5.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.test-framework.performance@8b56083ec0f0)
+  Built-in packages:
+    com.unity.multiplayer.center@1.0.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.multiplayer.center@f01f4ba8d00a)
+    com.unity.render-pipelines.universal@17.3.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.render-pipelines.universal@029be7ffa662)
+    com.unity.test-framework@1.6.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.test-framework@bd7f943e9647)
+    com.unity.ugui@2.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ugui@44a561608371)
+    com.unity.modules.accessibility@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.accessibility)
+    com.unity.modules.adaptiveperformance@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.adaptiveperformance)
+    com.unity.modules.ai@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.ai)
+    com.unity.modules.androidjni@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.androidjni)
+    com.unity.modules.animation@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.animation)
+    com.unity.modules.assetbundle@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.assetbundle)
+    com.unity.modules.audio@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.audio)
+    com.unity.modules.cloth@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.cloth)
+    com.unity.modules.director@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.director)
+    com.unity.modules.imageconversion@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.imageconversion)
+    com.unity.modules.imgui@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.imgui)
+    com.unity.modules.jsonserialize@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.jsonserialize)
+    com.unity.modules.particlesystem@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.particlesystem)
+    com.unity.modules.physics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.physics)
+    com.unity.modules.physics2d@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.physics2d)
+    com.unity.modules.screencapture@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.screencapture)
+    com.unity.modules.terrain@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.terrain)
+    com.unity.modules.terrainphysics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.terrainphysics)
+    com.unity.modules.tilemap@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.tilemap)
+    com.unity.modules.ui@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.ui)
+    com.unity.modules.uielements@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.uielements)
+    com.unity.modules.umbra@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.umbra)
+    com.unity.modules.unityanalytics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unityanalytics)
+    com.unity.modules.unitywebrequest@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequest)
+    com.unity.modules.unitywebrequestassetbundle@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequestassetbundle)
+    com.unity.modules.unitywebrequestaudio@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequestaudio)
+    com.unity.modules.unitywebrequesttexture@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequesttexture)
+    com.unity.modules.unitywebrequestwww@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequestwww)
+    com.unity.modules.vectorgraphics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.vectorgraphics)
+    com.unity.modules.vehicles@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.vehicles)
+    com.unity.modules.video@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.video)
+    com.unity.modules.vr@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.vr)
+    com.unity.modules.wind@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.wind)
+    com.unity.modules.xr@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.xr)
+    com.unity.modules.subsystems@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.subsystems)
+    com.unity.modules.hierarchycore@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.hierarchycore)
+    com.unity.ext.nunit@2.0.5 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ext.nunit@d8c07649098d)
+    com.unity.render-pipelines.core@17.3.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.render-pipelines.core@3424017a4ec3)
+    com.unity.shadergraph@17.3.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.shadergraph@d526115bb944)
+    com.unity.render-pipelines.universal-config@17.0.3 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.render-pipelines.universal-config@8dc1aab4af1d)
+[Subsystems] No new subsystems found in resolved package list.
+[Package Manager] Done registering packages in 0.13 seconds
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+[ScriptCompilation] Requested script compilation because: Assetdatabase observed changes in script compilation related files
+Starting: D:\Planet Discover\6000.3.28f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/1900b0aE.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssemblies
+WorkingDir: D:/Planet Discover/Game
+DisplayProgressbar: Compiling Scripts
+ExitCode: 0 Duration: 25s
+[ 813/1052  0s] ILPP-Configuration Library/ilpp-configuration.nevergeneratedoutput
+[BUSY       6s] Csc Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Core.dll (+2 others)
+[1024/1052  7s] Csc Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Core.dll (+2 others)
+[1025/1052  0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/PlanetDiscover.Core.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Core.dll, with 139 defines and 142 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1026/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Core.pdb
+[1027/1052  4s] Csc Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Backend.dll (+2 others)
+[1028/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Core.dll
+[1029/1052  0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/PlanetDiscover.Backend.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Backend.dll, with 139 defines and 281 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1030/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Backend.pdb
+[1031/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Backend.dll
+[1032/1052  4s] Csc Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Presentation.dll (+2 others)
+[1033/1052  0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/PlanetDiscover.Presentation.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Presentation.dll, with 139 defines and 285 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1034/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Presentation.pdb
+[1035/1052  3s] Csc Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Editor.dll (+2 others)
+[1036/1052  3s] Csc Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Tests.EditMode.dll (+2 others)
+[1037/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Presentation.dll
+[1038/1052  0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/PlanetDiscover.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Editor.dll, with 137 defines and 294 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1039/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Editor.pdb
+[1040/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Editor.dll
+[1041/1052  2s] Csc Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp.dll (+2 others)
+[1042/1052  0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/PlanetDiscover.Tests.EditMode.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Tests.EditMode.dll, with 137 defines and 272 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1043/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Tests.EditMode.pdb
+[1044/1052  0s] Csc Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp-Editor.dll (+2 others)
+[1045/1052  2s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Assembly-CSharp.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp.dll, with 139 defines and 332 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1046/1052  0s] CopyFiles Library/ScriptAssemblies/Assembly-CSharp.dll
+[1047/1052  0s] CopyFiles Library/ScriptAssemblies/Assembly-CSharp.pdb
+[1048/1052  1s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Assembly-CSharp-Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp-Editor.dll, with 137 defines and 355 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1049/1052  0s] CopyFiles Library/ScriptAssemblies/Assembly-CSharp-Editor.pdb
+[1050/1052  0s] CopyFiles Library/ScriptAssemblies/Assembly-CSharp-Editor.dll
+[1051/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Tests.EditMode.dll
+*** Tundra build success (25.63 seconds), 29 items updated, 1052 evaluated
+AssetDatabase: script compilation time: 29.183222s
+Begin MonoManager ReloadAssembly
+Total cache size 125058147
+Total cache size after purge 125058147, took 00:00:00.3857488
+- Loaded All Assemblies, in 15.843 seconds
+'Packages/com.unity.cinemachine/Editor/Editors/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+'Packages/com.unity.cinemachine/Editor/Obsolete/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+Refreshing native plugins compatible for Editor in 63.98 ms, found 4 plugins.
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+Refreshing native plugins compatible for Editor in 4.94 ms, found 4 plugins.
+[Licensing::Client] Successfully resolved entitlement details
+Start HTTP server: port:7800
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnEndpointsChanged () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:174)
+Unity.Pipeline.LiveDescriptorFile:.ctor (string,Newtonsoft.Json.Linq.JObject,Unity.Pipeline.IEndpointRegistrationService,System.Func`1<string>,System.TimeSpan,System.Func`2<int, bool>) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:97)
+Unity.Pipeline.LiveDescriptorFile:.ctor (string,Newtonsoft.Json.Linq.JObject,Unity.Pipeline.IEndpointRegistrationService,System.Func`1<string>,System.TimeSpan) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:68)
+Unity.Pipeline.PipelineDescriptorPublisher:Start () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/PipelineDescriptorPublisher.cs:81)
+Unity.Pipeline.PipelineDescriptorPublisher:OnEditorLoaded () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/PipelineDescriptorPublisher.cs:43)
+System.Reflection.RuntimeMethodInfo:Invoke (object,System.Reflection.BindingFlags,System.Reflection.Binder,object[],System.Globalization.CultureInfo)
+System.Reflection.MethodBase:Invoke (object,object[])
+UnityEditor.EditorAssemblies:ProcessInitializeOnLoadMethodAttributes ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+ScheduleIndexationOnStartup MainProcess:True IndexOnStartup:True
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in 14.071 seconds
+Domain Reload Profiling: 29906ms
+	BeginReloadAssembly (1154ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (184ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (266ms)
+	RebuildCommonClasses (146ms)
+	RebuildNativeTypeToScriptingClass (60ms)
+	initialDomainReloadingComplete (210ms)
+	LoadAllAssembliesAndSetupDomain (14263ms)
+		LoadAssemblies (12726ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (2046ms)
+			TypeCache.Refresh (1680ms)
+				TypeCache.ScanAssembly (1557ms)
+			BuildScriptInfoCaches (287ms)
+			ResolveRequiredComponents (62ms)
+	FinalizeReload (14073ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (12067ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (88ms)
+			SetLoadedEditorAssemblies (17ms)
+			BeforeProcessingInitializeOnLoad (836ms)
+			ProcessInitializeOnLoadAttributes (10051ms)
+			ProcessInitializeOnLoadMethodAttributes (1057ms)
+			AfterProcessingInitializeOnLoad (13ms)
+			EditorAssembliesLoaded (6ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (67ms)
+Start importing Packages/com.unity.render-pipelines.core/Tests/Editor/UnifiedRayTracing/TraceRays.urtshader using Guid(1142bbad8b9e8c44c83a9775ff120d37) (ScriptedImporter)Launched and connected shader compiler UnityShaderCompiler.exe after 0.72 seconds
+
+Compiling Ray Tracing Shader "TraceRays.urtshader", keywords = <no keywords>
+    finished in 0.47 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '69fa499af1af39f144647efda4826e43') in 2.0703604 seconds
+Start importing Packages/com.unity.render-pipelines.universal/Runtime/RendererFeatures/SurfaceCacheGI/SurfaceCacheCore/RisEstimation.urtshader using Guid(713f6141bd66a134383b787f2eaa7c11) (ScriptedImporter)
+Compiling Ray Tracing Shader "RisEstimation.urtshader", keywords = <no keywords>
+    finished in 0.01 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '456588b7923615879fa60f5a63866ed0') in 0.1611954 seconds
+Start importing Packages/com.unity.render-pipelines.core/Editor/Lighting/ProbeVolume/RenderingLayerMask/TraceRenderingLayerMask.urtshader using Guid(94a070d33e408384bafc1dea4a565df9) (ScriptedImporter)
+Compiling Ray Tracing Shader "TraceRenderingLayerMask.urtshader", keywords = <no keywords>
+    finished in 0.02 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '98e6f1daf13e6330066c9100ccd7445c') in 0.0713749 seconds
+Start importing Packages/com.unity.render-pipelines.universal/Runtime/RendererFeatures/SurfaceCacheGI/SurfaceCacheCore/UniformEstimation.urtshader using Guid(94a39d12848d8d64ca962a72b74e7c50) (ScriptedImporter)
+Compiling Ray Tracing Shader "UniformEstimation.urtshader", keywords = <no keywords>
+    finished in 0.00 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '3f0f3c6ceb02fbc4cc4dd17ace51f78e') in 0.0240423 seconds
+Start importing Packages/com.unity.render-pipelines.core/Tests/Editor/UnifiedRayTracing/TraceTransparentRays.urtshader using Guid(6513c3b892e933c4f8d00c19d5c47532) (ScriptedImporter)
+Compiling Ray Tracing Shader "TraceTransparentRays.urtshader", keywords = <no keywords>
+    finished in 0.01 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '5ec5a681b1e39585da36d4c1bad22b5b') in 0.0352347 seconds
+Start importing Packages/com.unity.render-pipelines.core/Editor/Lighting/ProbeVolume/DynamicGI/DynamicGISkyOcclusion.urtshader using Guid(5a2a534753fbdb44e96c3c78b5a6999d) (ScriptedImporter)
+Compiling Ray Tracing Shader "DynamicGISkyOcclusion.urtshader", keywords = <no keywords>
+    finished in 0.01 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '530a05d9a88729b0b84bcf748db97c68') in 0.0434199 seconds
+Start importing Packages/com.unity.render-pipelines.core/Tests/Editor/UnifiedRayTracing/TraceRaysAndFetchAttributes.urtshader using Guid(fbc59f55df2416344b008dc23753cae2) (ScriptedImporter)
+Compiling Ray Tracing Shader "TraceRaysAndFetchAttributes.urtshader", keywords = <no keywords>
+    finished in 0.01 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '466a4267df1c5b8d849c39cc8efdc717') in 0.0738217 seconds
+Start importing Packages/com.unity.render-pipelines.universal/Runtime/RendererFeatures/SurfaceCacheGI/SurfaceCacheCore/RestirCandidateTemporal.urtshader using Guid(ad3a9f9982f8c4f4a839a78955e78458) (ScriptedImporter)
+Compiling Ray Tracing Shader "RestirCandidateTemporal.urtshader", keywords = <no keywords>
+    finished in 0.04 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '07160afc47632ee96dde055e78a22ff4') in 0.1379585 seconds
+Start importing Packages/com.unity.render-pipelines.core/Editor/Lighting/ProbeVolume/VirtualOffset/TraceVirtualOffset.urtshader using Guid(ff2cbab5da58bf04d82c5f34037ed123) (ScriptedImporter)
+Compiling Ray Tracing Shader "TraceVirtualOffset.urtshader", keywords = <no keywords>
+    finished in 0.00 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: 'bab5df788f83d1c6b472df30a67dceb2') in 0.0896511 seconds
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+[Licensing::Client] Successfully resolved entitlement details
+Refreshing native plugins compatible for Editor in 2315.98 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=86350c53bbd6e1f46a0fd6ac5128e996): Total: 150.621 seconds - Initiated by InitialRefreshV2(ForceSynchronousImport)
+	Summary:
+		Imports: total=9 (actual=9, local cache=0, cache server=0)
+		Asset DB Process Time: managed=44 ms, native=21570 ms
+		Asset DB Callback time: managed=78391 ms, native=5353 ms
+		Scripting: domain reloads=1, domain reload time=15845 ms, compile time=29188 ms, other=227 ms
+		Project Asset Count: scripts=1581, non-scripts=3953
+		Asset File Changes: new=1, changed=3, moved=0, deleted=0
+		Scan Filter Count: 0
+	InvokeCustomDependenciesCallbacks: 0.003ms
+	InvokePackagesCallback: 137.691ms
+	ApplyChangesToAssetFolders: 1.397ms
+	Scan: 614.003ms
+	OnSourceAssetsModified: 3.928ms
+	CategorizeAssetsWithTransientArtifact: 256.841ms
+	ProcessAssetsWithTransientArtifactChanges: 459.062ms
+	CategorizeAssets: 1866.555ms
+	ImportOutOfDateAssets: 17304.592ms (-15002.462ms without children)
+		ImportManagerImport: 3058.407ms (60.946ms without children)
+			ImportInProcess: 2996.439ms
+			UpdateCategorizedAssets: 1.022ms
+		CompileScripts: 29188.000ms
+		ReloadNativeAssets: 0.132ms
+		UnloadImportedAssets: 13.108ms
+		ReloadImportedAssets: 30.000ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 2.207ms
+		InitializingProgressBar: 0.018ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 15.180ms
+	PostProcessAllAssets: 78748.834ms
+	Hotreload: 4847.846ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.005ms
+	UnloadStreamsBegin: 11.308ms
+	PersistCurrentRevisions: 0.829ms
+	UnloadStreamsEnd: 0.003ms
+	GenerateScriptTypeHashes: 11.017ms
+	Untracked: 46368.221ms
+
+Application.AssetDatabase Initial Refresh End
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Failed to find entry-points:
+System.Exception: Error while loading assembly references for Unity.Cinemachine.Editor ---> System.IO.IOException: Win32 IO returned 1167. Path: D:\Planet Discover\Game\Library\BurstCache\JIT\Hashes\190f80c5bbde043d1330fbb3d0c22fa9.bhc
+  at System.IO.FileStream.ReadData (System.Runtime.InteropServices.SafeHandle safeHandle, System.Byte[] buf, System.Int32 offset, System.Int32 count) [0x0002d] in <b2ed3aa968d84284a17b07ec9195055c>:0 
+  at System.IO.FileStream.RefillBuffer () [0x00006] in <b2ed3aa968d84284a17b07ec9195055c>:0 
+  at System.IO.FileStream.ReadInternal (System.Byte[] dest, System.Int32 offset, System.Int32 count) [0x00049] in <b2ed3aa968d84284a17b07ec9195055c>:0 
+  at System.IO.FileStream.Read (System.Byte[] array, System.Int32 offset, System.Int32 count) [0x000a1] in <b2ed3aa968d84284a17b07ec9195055c>:0 
+  at System.IO.BinaryReader.FillBuffer (System.Int32 numBytes) [0x00061] in <b2ed3aa968d84284a17b07ec9195055c>:0 
+  at System.IO.BinaryReader.ReadInt32 () [0x00026] in <b2ed3aa968d84284a17b07ec9195055c>:0 
+  at Burst.Compiler.IL.Hashing.Storage.ILHashingResultRuntime.GetHeader (System.String hashCachePath) [0x00014] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Hashing.CacheRuntime.HashCacheLoader.CreateHashingResult (Mono.Cecil.AssemblyNameReference assemblyNameReference, Burst.Compiler.IL.AssemblyLoader assemblyLoader, Burst.Compiler.IL.Helpers.DebugLogWriter debugLogWriter) [0x00046] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Hashing.CacheRuntime.HashCacheAssemblyStore.GetAssemblyState (System.String assemblyName, Burst.Compiler.IL.AssemblyLoader assemblyLoader) [0x000a0] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Server.EntryPointMethodFinder.LoadAllAssemblyReferences (Mono.Cecil.AssemblyDefinition asmDef, System.Collections.Generic.Dictionary`2[TKey,TValue] visited, System.Collections.Generic.Dictionary`2[TKey,TValue] jobProducers, Burst.Compiler.IL.Hashing.CacheRuntime.HashCacheAssemblyStore assemblyStore, Burst.Compiler.IL.AssemblyLoader assemblyLoader) [0x00025] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Server.EntryPointMethodFinder.LoadAllAssemblyReferences (Mono.Cecil.AssemblyDefinition asmDef, System.Collections.Generic.Dictionary`2[TKey,TValue] visited, System.Collections.Generic.Dictionary`2[TKey,TValue] jobProducers, Burst.Compiler.IL.Hashing.CacheRuntime.HashCacheAssemblyStore assemblyStore, Burst.Compiler.IL.AssemblyLoader assemblyLoader) [0x0018a] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Server.EntryPointMethodFinder.LoadAllAssemblyReferences (Mono.Cecil.AssemblyDefinition asmDef, System.Collections.Generic.Dictionary`2[TKey,TValue] visited, System.Collections.Generic.Dictionary`2[TKey,TValue] jobProducers, Burst.Compiler.IL.Hashing.CacheRuntime.HashCacheAssemblyStore assemblyStore, Burst.Compiler.IL.AssemblyLoader assemblyLoader) [0x0018a] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Server.EntryPointMethodFinder.LoadAllAssemblyReferences (Mono.Cecil.AssemblyDefinition asmDef, System.Collections.Generic.Dictionary`2[TKey,TValue] visited, System.Collections.Generic.Dictionary`2[TKey,TValue] jobProducers, Burst.Compiler.IL.Hashing.CacheRuntime.HashCacheAssemblyStore assemblyStore, Burst.Compiler.IL.AssemblyLoader assemblyLoader) [0x0018a] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Server.EntryPointMethodFinder.LoadAllAssemblyReferences (Mono.Cecil.AssemblyDefinition asmDef, System.Collections.Generic.Dictionary`2[TKey,TValue] visited, System.Collections.Generic.Dictionary`2[TKey,TValue] jobProducers, Burst.Compiler.IL.Hashing.CacheRuntime.HashCacheAssemblyStore assemblyStore, Burst.Compiler.IL.AssemblyLoader assemblyLoader) [0x0018a] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Server.EntryPointMethodFinder.LoadAllAssemblyReferences (Mono.Cecil.AssemblyDefinition asmDef, System.Collections.Generic.Dictionary`2[TKey,TValue] visited, System.Collections.Generic.Dictionary`2[TKey,TValue] jobProducers, Burst.Compiler.IL.Hashing.CacheRuntime.HashCacheAssemblyStore assemblyStore, Burst.Compiler.IL.AssemblyLoader assemblyLoader) [0x0018a] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Server.EntryPointMethodFinder.FindEntryPoints (System.String[] rootAssemblyNames, Burst.Compiler.IL.Hashing.CacheRuntime.HashCacheAssemblyStore assemblyStore, Burst.Compiler.IL.AssemblyLoader assemblyLoader, Burst.Compiler.IL.NativeCompilerOptions options, Burst.Compiler.IL.Server.ProfileDelegate profileCallback, System.Boolean includeRootAssemblyReferences, System.Boolean splitTargets) [0x00062] in <a13f4eeb04d44778893f7970092c33c6>:0 
+   --- End of inner exception stack trace ---
+  at Burst.Compiler.IL.Server.EntryPointMethodFinder.FindEntryPoints (System.String[] rootAssemblyNames, Burst.Compiler.IL.Hashing.CacheRuntime.HashCacheAssemblyStore assemblyStore, Burst.Compiler.IL.AssemblyLoader assemblyLoader, Burst.Compiler.IL.NativeCompilerOptions options, Burst.Compiler.IL.Server.ProfileDelegate profileCallback, System.Boolean includeRootAssemblyReferences, System.Boolean splitTargets) [0x000c3] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Server.CompilerServer+<>c__DisplayClass18_1.<FindMethods>b__0 (Burst.Compiler.IL.Server.Caching.CacheManager cacheManager) [0x0005e] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Server.CompilerServer+<>c__DisplayClass26_0`1[TResult].<RunTask>b__0 () [0x00145] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Server.CompilerServer.RunTask[TResult] (Burst.Compiler.IL.Server.TargetKey target, System.String taskName, System.String[] assemblyFolders, System.Threading.CancellationToken cancellationToken, System.Func`2[T,TResult] function) [0x00131] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Server.CompilerServer.FindMethods (Burst.Compiler.IL.Server.CompilerServerOptions options, Burst.Compiler.IL.Aot.AotCompilerOptions aotOptions, Burst.Compiler.IL.AssemblyDefinesDict assemblyDefines, Burst.Compiler.IL.Server.TargetKey target, Burst.Compiler.IL.Server.Caching.CacheManager cacheManager, Burst.Compiler.IL.CompilerStatistics stats, System.Threading.CancellationToken cancellationToken) [0x00299] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Server.CompilerServer+<>c__DisplayClass26_0`1[TResult].<RunTask>b__0 () [0x00145] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Server.CompilerServer.RunTask[TResult] (Burst.Compiler.IL.Server.TargetKey target, System.String taskName, System.String[] assemblyFolders, System.Threading.CancellationToken cancellationToken, System.Func`2[T,TResult] function) [0x00131] in <a13f4eeb04d44778893f7970092c33c6>:0 
+  at Burst.Compiler.IL.Server.CompilerServer.Compile (Burst.Compiler.IL.Server.CompilerServerOptions options, Burst.Compiler.IL.Server.CompilationMessageStreamer streamer, System.Threading.CancellationToken cancellationToken) [0x001ca] in <a13f4eeb04d44778893f7970092c33c6>:0 
+
+While compiling job:
+Scanning for USB devices : 62.120ms
+Initializing Unity extensions:
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+[MODES] ModeService[none].Initialize
+[MODES] ModeService[none].LoadModes
+[MODES] Loading mode Default (0) for mode-current-id-Planet Discover
+Unloading 26 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 7555 unused Assets / (2.8 MB). Loaded Objects now: 8388.
+Memory consumption went from 226.8 MB to 223.9 MB.
+Total: 191.208400 ms (FindLiveObjects: 3.558700 ms CreateObjectMapping: 2.953800 ms MarkObjects: 163.128300 ms  DeleteObjects: 21.563000 ms)
+
+Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 1 unused Assets / (110.1 KB). Loaded Objects now: 8388.
+Memory consumption went from 219.9 MB to 219.8 MB.
+Total: 43.679300 ms (FindLiveObjects: 1.575000 ms CreateObjectMapping: 0.576400 ms MarkObjects: 41.377800 ms  DeleteObjects: 0.147700 ms)
+
+Start importing Assets/Scenes/Scene_KharDun_CenarioC.unity using Guid(872b9c64b3f9d6e4ea300ec42d6916e6) (DefaultImporter) -> (artifact id: 'f29554ba4bd5bbe07da2a1b14d3b9881') in 0.1673216 seconds
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Refreshing native plugins compatible for Editor in 5.19 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=9a6740ea9b8fc9748b4dc9d394a292f6): Total: 3.339 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=25 ms, native=3141 ms
+		Asset DB Callback time: managed=18 ms, native=152 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1581, non-scripts=3954
+		Asset File Changes: new=1, changed=1, moved=0, deleted=0
+		Scan Filter Count: 3
+	InvokeCustomDependenciesCallbacks: 0.037ms
+	InvokePackagesCallback: 0.006ms
+	ApplyChangesToAssetFolders: 0.778ms
+	Scan: 576.506ms
+	OnSourceAssetsModified: 1.577ms
+	CategorizeAssetsWithTransientArtifact: 0.023ms
+	ProcessAssetsWithTransientArtifactChanges: 3.678ms
+	CategorizeAssets: 1484.823ms
+	ImportOutOfDateAssets: 327.119ms (66.474ms without children)
+		ImportManagerImport: 216.945ms (27.643ms without children)
+			ImportInProcess: 189.249ms
+			UpdateCategorizedAssets: 0.053ms
+		ReloadNativeAssets: 0.043ms
+		UnloadImportedAssets: 0.590ms
+		ReloadImportedAssets: 0.002ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 2.292ms
+		InitializingProgressBar: 0.024ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 40.746ms
+	PostProcessAllAssets: 163.036ms
+	Hotreload: 6.833ms
+	GatherAllCurrentPrimaryArtifactRevisions: 32.815ms
+	UnloadStreamsBegin: 0.084ms
+	PersistCurrentRevisions: 1.259ms
+	UnloadStreamsEnd: 0.220ms
+	Untracked: 739.831ms
+
+Asset Pipeline Refresh (id=ba1412713efb376498e63719480142e7): Total: 0.071 seconds - Initiated by RefreshV2(NoUpdateAssetOptions)
+[KharDunCenarioCBuilder] Cena salva em Assets/Scenes/Scene_KharDun_CenarioC.unity | Sockets: 27 | Print: D:/Planet Discover/BlenderSource/Renders/khardun_cenarioC_blockout_topdown.png
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+PlanetDiscover.EditorTools.KharDunCenarioCBuilder:BuildCenarioCBlockoutSceneInternal () (at Assets/Scripts/Editor/KharDunCenarioCBuilder.cs:161)
+PlanetDiscover.EditorTools.KharDunCenarioCBuilder:BuildCenarioCBlockoutSceneBatch () (at Assets/Scripts/Editor/KharDunCenarioCBuilder.cs:36)
+
+(Filename: Assets/Scripts/Editor/KharDunCenarioCBuilder.cs Line: 161)
+
+[Licensing::Client] Successfully resolved entitlement details
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnEndpointsChanged () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:174)
+Unity.Pipeline.EndpointsRegistry:RaiseOnChange () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/EndpointsRegistry/EndpointsRegistry.cs:75)
+Unity.Pipeline.EndpointsRegistry:UnregisterEndpoint (Unity.Pipeline.PipelineServiceEndpoint) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/EndpointsRegistry/EndpointsRegistry.cs:50)
+Unity.Pipeline.PipelineProtocolTransport:Stop (System.Net.Sockets.Socket) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineProtocolTransport/PipelineProtocolTransport.cs:189)
+Unity.Pipeline.PipelineProtocolTransport:Stop () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineProtocolTransport/PipelineProtocolTransport.cs:165)
+Unity.Pipeline.Editor.PipelineServerStartup:StopProtocolTransport () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Editor/EditorPipelineStartup.cs:391)
+Unity.Pipeline.Editor.PipelineServerStartup:StopServer () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Editor/EditorPipelineStartup.cs:342)
+Unity.Pipeline.Editor.PipelineServerStartup:OnEditorQuitting () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Editor/EditorPipelineStartup.cs:838)
+UnityEditor.EditorApplication:Internal_EditorApplicationQuit ()
+PlanetDiscover.EditorTools.KharDunCenarioCBuilder:BuildCenarioCBlockoutSceneBatch () (at Assets/Scripts/Editor/KharDunCenarioCBuilder.cs:38)
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Pipeline Server stopped
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input System polling thread exited.
+Input System module state changed to: Shutdown.
+[Licensing::IpcConnector] LicenseClient-mayke-notifications channel disconnected successfully.
+[Licensing::IpcConnector] LicenseClient-mayke channel disconnected successfully.
+AcceleratorClientConnectionCallback - disconnected - :0
+Cleanup mono
+Checking for leaked weakptr:
+  Found no leaked weakptrs.
+[Package Manager] Server process was shutdown
+##utp:{"type":"MemoryLeaks","version":2,"phase":"Immediate","time":1795469704040,"processId":7696,"allocatedMemory":19577521,"memoryLabels":[{"Default":29313},{"Permanent":15236},{"NewDelete":68203},{"Thread":4230384},{"Manager":805469},{"VertexData":488},{"Geometry":816},{"Texture":160},{"Shader":82551},{"Material":24},{"GfxDevice":56168},{"Animation":392},{"Audio":3040},{"FreeType":8},{"FontEngine":736},{"Physics":1970},{"Physics2D":16},{"Serialization":488},{"Input":14984},{"JobScheduler":33024},{"TextLib":280},{"Mono":32},{"MonoCode":64},{"ScriptingNativeRuntime":155060},{"BaseObject":1620272},{"Resource":1336},{"Renderer":3000},{"Transform":4685},{"File":9779},{"WebCam":616},{"Culling":32},{"Terrain":11394},{"Wind":24},{"STL":40},{"String":18495},{"DynamicArray":128539},{"HashMap":75963},{"Utility":2659190},{"Curl":2579},{"PoolAlloc":2248},{"AI":80},{"TypeTree":13637},{"ScriptManager":512},{"RuntimeInitializeOnLoadManager":64},{"SpriteAtlas":112},{"GI":7792},{"Director":8240},{"CloudService":9208},{"WebRequest":589},{"VR":48034},{"SceneManager":504},{"Video":64},{"LazyScriptCache":32},{"Camera":17},{"Secure":2377},{"SerializationCache":1576},{"APIUpdating":10320},{"Subsystems":336},{"VirtualTexturing":57888},{"StaticSafetyDebugInfo":278528},{"Analytics":464},{"Hierarchy":608},{"CoreStats":13112},{"Identifiers":6480},{"Gui":96},{"EditorUtility":108649},{"VersionControl":4},{"Undo":947},{"AssetDatabase":8923802},{"EditorGi":328},{"UnityConnect":29208},{"Upm":1896},{"AssetCompliance":64},{"DrivenProperties":72},{"LocalIPC":211},{"ProfilerEditor":9746},{"CoreBusinessMetrics":3498},{"Licensing":1264},{"AssetReference":32},{"IPCStream":32}]}

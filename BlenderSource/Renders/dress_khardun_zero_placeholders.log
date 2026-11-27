@@ -1,0 +1,1421 @@
+VBCSCompilerServerWatchdog: watching VBCSCompiler (PID 12300)
+[Licensing::Module] Trying to connect to existing licensing client channel...
+Built from '6000.3/respin/6000.3.28f1-21f78c3e21d1' branch; Version is '6000.3.28f1 (8f082d2fe476) revision 9373741'; Using compiler version '194234433'; Build Type 'Release'
+[Licensing::IpcConnector] Channel LicenseClient-mayke doesn't exist
+OS: 'Windows 10  (10.0.19045) 64bit Professional' Language: 'pt' Physical Memory: 8191 MB
+BatchMode: 1, IsHumanControllingUs: 0, StartBugReporterOnCrash: 0, Is64bit: 1
+System  architecture: x64
+Process architecture: x64
+Date: 2026-11-24T17:41:11Z
+[Licensing::Module] Successfully launched the LicensingClient (PId: 12144)
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-mayke" at "2026-11-24T17:41:11.6166904Z"
+
+COMMAND LINE ARGUMENTS:
+D:\Planet Discover\6000.3.28f1\Editor\Unity.exe
+-batchmode
+-projectPath
+D:\Planet Discover\Game
+-executeMethod
+PlanetDiscover.EditorTools.KharDunFullSceneDresser.DressAllThreeKharDunScenesBatch
+-logFile
+D:\Planet Discover\BlenderSource\Renders\dress_khardun_zero_placeholders.log
+-quit
+Successfully changed project path to: D:\Planet Discover\Game
+D:/Planet Discover/Game
+[UnityMemory] Configuration Parameters - Can be set up in boot.config
+    "memorysetup-temp-allocator-size-nav-mesh-worker=65536"
+    "memorysetup-temp-allocator-size-audio-worker=65536"
+    "memorysetup-temp-allocator-size-gfx=262144"
+    "memorysetup-allocator-temp-initial-block-size-main=262144"
+    "memorysetup-allocator-temp-initial-block-size-worker=262144"
+    "memorysetup-temp-allocator-size-background-worker=32768"
+    "memorysetup-temp-allocator-size-job-worker=262144"
+    "memorysetup-temp-allocator-size-preload-manager=33554432"
+    "memorysetup-remapper-allocator-initial-capacity=32768"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-bucket-allocator-granularity=16"
+    "memorysetup-bucket-allocator-bucket-count=8"
+    "memorysetup-bucket-allocator-block-size=33554432"
+    "memorysetup-bucket-allocator-block-count=8"
+    "memorysetup-main-allocator-block-size=16777216"
+    "memorysetup-thread-allocator-block-size=16777216"
+    "memorysetup-gfx-main-allocator-block-size=16777216"
+    "memorysetup-gfx-thread-allocator-block-size=16777216"
+    "memorysetup-cache-allocator-block-size=4194304"
+    "memorysetup-typetree-allocator-block-size=2097152"
+    "memorysetup-profiler-bucket-allocator-granularity=16"
+    "memorysetup-profiler-bucket-allocator-bucket-count=8"
+    "memorysetup-profiler-bucket-allocator-block-size=33554432"
+    "memorysetup-profiler-bucket-allocator-block-count=8"
+    "memorysetup-profiler-allocator-block-size=16777216"
+    "memorysetup-profiler-editor-allocator-block-size=1048576"
+    "memorysetup-temp-allocator-size-main=16777216"
+    "memorysetup-job-temp-allocator-block-size=2097152"
+    "memorysetup-job-temp-allocator-block-size-background=1048576"
+    "memorysetup-job-temp-allocator-reduction-small-platforms=262144"
+    "memorysetup-temp-allocator-size-cloud-worker=32768"
+Player connection [12524]  Target information:
+
+Player connection [12524]  * "[IP] 192.168.0.4 [Port] 55504 [Flags] 2 [Guid] 1907789923 [EditorId] 1907789923 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-GAO71PN) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [12524] Host joined multi-casting on [225.0.0.222:54997]...
+Player connection [12524] Host joined alternative multi-casting on [225.0.0.222:34997]...
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+[Licensing::Client] Code 10 while verifying Licensing Client signature (process Id: 12144, path: "D:/Planet Discover/6000.3.28f1/Editor/Data/Resources/Licensing/Client/Unity.Licensing.Client.exe")
+[Licensing::Module] LicensingClient has failed validation; ignoring
+[Licensing::Client] Handshaking with LicensingClient:
+  Version:                 1.19.0+4cc3dda
+  Session Id:              02da0cb2e6824a46b2ef613c1c6e623d
+  Correlation Id:          b3a430ae6343f97e8b0fa1a6aea71541
+  External correlation Id: 4562397505726660681
+  Machine Id:              lfJhV1AlPn12nXQeU0daJATjHJo=
+[Licensing::Module] Successfully connected to LicensingClient on channel: "LicenseClient-mayke" (connect: 0.16s, validation: 0.10s, handshake: 0.31s)
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-mayke-notifications" at "2026-11-24T17:41:12.0363979Z"
+[Licensing::Module] Connected to LicensingClient (PId: 12144, launch time: 0.01, total connection time: 0.58s)
+[Licensing::Module] Error: Access token is unavailable; failed to update
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] License group:
+  Id: 4673086194805-UnityPersXXXX
+  Product: Unity Personal
+  Type: Assigned
+  Expiration: Unlimited
+[Licensing::Client] Successfully updated license, isAsync: True, time: 0.05
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] Licensing Background thread has ended after 0.70s
+[Package Manager] Connected to IPC stream "Upm-13900" after 1.1 seconds.
+[Licensing::Client] Successfully resolved entitlement details
+Library Redirect Path: Library/
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+Refreshing native plugins compatible for Editor in 0.69 ms, found 0 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Initialize engine version: 6000.3.28f1 (8f082d2fe476)
+[Subsystems] Discovering subsystems at path D:/Planet Discover/6000.3.28f1/Editor/Data/Resources/UnitySubsystems
+[Subsystems] Discovering subsystems at path D:/Planet Discover/Game/Assets
+GfxDevice: creating device client; kGfxThreadingModeNonThreaded
+Direct3D:
+    Version:  Direct3D 11.0 [level 11.1]
+    Renderer: Radeon RX550/550 Series (ID=0x699f)
+    Vendor:   ATI
+    VRAM:     4040 MB
+    Driver:   31.0.21925.1001
+Initialize mono
+Mono path[0] = 'D:/Planet Discover/6000.3.28f1/Editor/Data/Managed'
+Mono path[1] = 'D:/Planet Discover/6000.3.28f1/Editor/Data/MonoBleedingEdge/lib/mono/unityjit-win32'
+Mono config path = 'D:/Planet Discover/6000.3.28f1/Editor/Data/MonoBleedingEdge/etc'
+Using monoOptions --debugger-agent=transport=dt_socket,embedding=1,server=y,suspend=n,address=127.0.0.1:56900
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+ImportWorker Server TCP listen port: 0
+AcceleratorClientConnectionCallback - disconnected - :0
+Begin MonoManager ReloadAssembly
+Registering precompiled unity dll's ...
+Register platform support module: D:/Planet Discover/6000.3.28f1/Editor/Data/PlaybackEngines/WebGLSupport/UnityEditor.WebGL.Extensions.dll
+Register platform support module: D:/Planet Discover/6000.3.28f1/Editor/Data/PlaybackEngines/WindowsStandaloneSupport/UnityEditor.WindowsStandalone.Extensions.dll
+Registered in 0.003247 seconds.
+- Loaded All Assemblies, in  2.105 seconds
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Package Manager log level set to [2]
+ScheduleIndexationOnStartup MainProcess:False IndexOnStartup:False
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in  2.069 seconds
+Domain Reload Profiling: 4173ms
+	BeginReloadAssembly (1077ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (0ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (10ms)
+	RebuildCommonClasses (106ms)
+	RebuildNativeTypeToScriptingClass (44ms)
+	initialDomainReloadingComplete (117ms)
+	LoadAllAssembliesAndSetupDomain (759ms)
+		LoadAssemblies (1099ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (719ms)
+			TypeCache.Refresh (714ms)
+				TypeCache.ScanAssembly (649ms)
+			BuildScriptInfoCaches (0ms)
+			ResolveRequiredComponents (1ms)
+	FinalizeReload (2070ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (1899ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (175ms)
+			SetLoadedEditorAssemblies (12ms)
+			BeforeProcessingInitializeOnLoad (304ms)
+			ProcessInitializeOnLoadAttributes (525ms)
+			ProcessInitializeOnLoadMethodAttributes (882ms)
+			AfterProcessingInitializeOnLoad (0ms)
+			EditorAssembliesLoaded (0ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (0ms)
+[Licensing::Client] Successfully resolved entitlement details
+Application.AssetDatabase Initial Refresh Start
+[Package Manager] Restoring resolved packages state from cache
+[Licensing::Client] Successfully resolved entitlement details
+[Package Manager] Registered 62 packages:
+  Packages from [https://packages.unity.com]:
+    com.unity.ai.navigation@2.0.16 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ai.navigation@d0cf77b009bb)
+    com.unity.collab-proxy@2.14.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.collab-proxy@ac5a9def1e96)
+    com.unity.ide.rider@3.1.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ide.rider@570989d4a882)
+    com.unity.ide.visualstudio@2.0.26 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ide.visualstudio@a99d56dec63f)
+    com.unity.inputsystem@1.20.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.inputsystem@2436e68c60c4)
+    com.unity.timeline@1.8.13 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.timeline@3a22918286f5)
+    com.unity.visualscripting@1.9.12 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.visualscripting@4edfcc09512f)
+    com.unity.pipeline@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.pipeline@178b93997022)
+    com.unity.cinemachine@3.1.7 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.cinemachine@f3f96bcb59af)
+    com.unity.splines@2.9.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.splines@edbe9aefec91)
+    com.unity.nuget.mono-cecil@1.11.6 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.nuget.mono-cecil@ecb9724e46ff)
+    com.unity.nuget.newtonsoft-json@3.2.2 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.nuget.newtonsoft-json@4dfd81071c64)
+    com.unity.mathematics@1.3.3 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.mathematics@19a9377c4ffa)
+    com.unity.settings-manager@2.1.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.settings-manager@0b8638c5ce86)
+    com.unity.searcher@4.9.5 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.searcher@a463122f2c00)
+    com.unity.burst@1.8.31 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.burst@bfa84123c21a)
+    com.unity.collections@2.7.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.collections@88d5bf65ce66)
+    com.unity.test-framework.performance@3.5.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.test-framework.performance@8b56083ec0f0)
+  Built-in packages:
+    com.unity.multiplayer.center@1.0.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.multiplayer.center@f01f4ba8d00a)
+    com.unity.render-pipelines.universal@17.3.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.render-pipelines.universal@029be7ffa662)
+    com.unity.test-framework@1.6.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.test-framework@bd7f943e9647)
+    com.unity.ugui@2.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ugui@44a561608371)
+    com.unity.modules.accessibility@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.accessibility)
+    com.unity.modules.adaptiveperformance@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.adaptiveperformance)
+    com.unity.modules.ai@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.ai)
+    com.unity.modules.androidjni@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.androidjni)
+    com.unity.modules.animation@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.animation)
+    com.unity.modules.assetbundle@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.assetbundle)
+    com.unity.modules.audio@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.audio)
+    com.unity.modules.cloth@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.cloth)
+    com.unity.modules.director@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.director)
+    com.unity.modules.imageconversion@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.imageconversion)
+    com.unity.modules.imgui@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.imgui)
+    com.unity.modules.jsonserialize@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.jsonserialize)
+    com.unity.modules.particlesystem@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.particlesystem)
+    com.unity.modules.physics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.physics)
+    com.unity.modules.physics2d@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.physics2d)
+    com.unity.modules.screencapture@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.screencapture)
+    com.unity.modules.terrain@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.terrain)
+    com.unity.modules.terrainphysics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.terrainphysics)
+    com.unity.modules.tilemap@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.tilemap)
+    com.unity.modules.ui@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.ui)
+    com.unity.modules.uielements@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.uielements)
+    com.unity.modules.umbra@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.umbra)
+    com.unity.modules.unityanalytics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unityanalytics)
+    com.unity.modules.unitywebrequest@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequest)
+    com.unity.modules.unitywebrequestassetbundle@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequestassetbundle)
+    com.unity.modules.unitywebrequestaudio@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequestaudio)
+    com.unity.modules.unitywebrequesttexture@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequesttexture)
+    com.unity.modules.unitywebrequestwww@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequestwww)
+    com.unity.modules.vectorgraphics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.vectorgraphics)
+    com.unity.modules.vehicles@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.vehicles)
+    com.unity.modules.video@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.video)
+    com.unity.modules.vr@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.vr)
+    com.unity.modules.wind@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.wind)
+    com.unity.modules.xr@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.xr)
+    com.unity.modules.subsystems@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.subsystems)
+    com.unity.modules.hierarchycore@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.hierarchycore)
+    com.unity.ext.nunit@2.0.5 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ext.nunit@d8c07649098d)
+    com.unity.render-pipelines.core@17.3.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.render-pipelines.core@3424017a4ec3)
+    com.unity.shadergraph@17.3.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.shadergraph@d526115bb944)
+    com.unity.render-pipelines.universal-config@17.0.3 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.render-pipelines.universal-config@8dc1aab4af1d)
+[Subsystems] No new subsystems found in resolved package list.
+[Package Manager] Done registering packages in 0.09 seconds
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+[ScriptCompilation] Requested script compilation because: Assembly Definition File(s) changed
+[ScriptCompilation] Requested script compilation because: Assetdatabase observed changes in script compilation related files
+[Licensing::Client] Successfully resolved entitlement details
+Starting: D:\Planet Discover\6000.3.28f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/1900b0aE.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssemblies
+WorkingDir: D:/Planet Discover/Game
+DisplayProgressbar: Compiling Scripts
+Starting: D:\Planet Discover\6000.3.28f1\Editor\Data\netcorerun\netcorerun.exe "D:\Planet Discover\6000.3.28f1\Editor\Data\Tools\BuildPipeline\ScriptCompilationBuildProgram.exe" "Library/Bee/1900b0aE.dag.json" "Library/Bee/1900b0aE-inputdata.json" "Library\Bee\buildprogram0.traceevents"
+WorkingDir: D:/Planet Discover/Game
+ExitCode: 4 Duration: 0s989ms
+Rebuilding DAG because FileSignature timestamp changed: Library/Bee/1900b0aE-inputdata.json
+*** Tundra requires additional run (0.59 seconds), 0 items updated, 230 evaluated
+ExitCode: 0 Duration: 3s915ms
+Starting: D:\Planet Discover\6000.3.28f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/1900b0aE.dag" --continue-on-failure --dagfilejson="Library\Bee\1900b0aE.dag.json" --profile="Library/Bee/backend2.traceevents" ScriptAssemblies
+WorkingDir: D:/Planet Discover/Game
+ExitCode: 0 Duration: 23s
+Finished compiling graph: 1056 nodes, 20259 flattened edges (16625 ToBuild, 168 ToUse), maximum node priority 1127
+[ 439/1052  0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.Universal.Editor.rsp
+[ 459/1052  0s] WriteText Library/Bee/artifacts/1900b0aE.dag/PPv2URPConverters.rsp2
+[ 461/1052  0s] WriteText Library/Bee/artifacts/1900b0aE.dag/PPv2URPConverters.dll.mvfrm.rsp
+[ 463/1052  0s] WriteText Library/Bee/artifacts/1900b0aE.dag/PPv2URPConverters.UnityAdditionalFile.txt
+[ 508/1052  0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp-Editor.rsp
+[ 511/1052  0s] WriteText Library/Bee/artifacts/1900b0aE.dag/PPv2URPConverters.rsp
+[ 513/1052  0s] WriteText Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp.rsp
+[ 714/1052  0s] WriteResponseFile Library/Bee/artifacts/rsp/10678863128556690338.rsp
+[ 768/1052  0s] WriteResponseFile Library/Bee/artifacts/rsp/6947401630772442630.rsp
+[ 773/1052  0s] WriteResponseFile Library/Bee/artifacts/rsp/2781082588993088484.rsp
+[ 807/1052  0s] Csc Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.Universal.Editor.dll (+2 others) [CacheHit 96c74713c28239721d9fc77847c2e60400000000000000000000000000000005]
+[ 808/1052 1795542171s] Csc Library/Bee/artifacts/1900b0aE.dag/Unity.RenderPipelines.Universal.Editor.dll (+2 others)
+[ 810/1052  3s] ILPP-Configuration Library/ilpp-configuration.nevergeneratedoutput
+[1036/1052  2s] MovedFromExtractor-Combine Library/Bee/artifacts/1900b0aE.dag/PPv2URPConverters.dll.mvfrm
+[1035/1052  0s] Csc Library/Bee/artifacts/1900b0aE.dag/PPv2URPConverters.dll (+2 others) [CacheHit e1780985d5fa41e079a5e807d2ca933a00000000000000000000000000000005]
+[1037/1052 1795542178s] Csc Library/Bee/artifacts/1900b0aE.dag/PPv2URPConverters.dll (+2 others)
+[1039/1052  0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/PPv2URPConverters.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/PPv2URPConverters.dll, with 137 defines and 293 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1040/1052  0s] CopyFiles Library/ScriptAssemblies/PPv2URPConverters.pdb
+[1041/1052  0s] CopyFiles Library/ScriptAssemblies/PPv2URPConverters.dll
+[BUSY      13s] Csc Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Tests.EditMode.dll (+2 others)
+[1042/1052 17s] Csc Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Tests.EditMode.dll (+2 others)
+[1043/1052 10s] Csc Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp.dll (+2 others)
+[1044/1052  0s] Csc Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp-Editor.dll (+2 others)
+[1045/1052  3s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/PlanetDiscover.Tests.EditMode.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/PlanetDiscover.Tests.EditMode.dll, with 137 defines and 272 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1046/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Tests.EditMode.pdb
+[1047/1052  0s] CopyFiles Library/ScriptAssemblies/PlanetDiscover.Tests.EditMode.dll
+[1048/1052  5s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Assembly-CSharp.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp.dll, with 139 defines and 332 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1049/1052  4s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Assembly-CSharp-Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Assembly-CSharp-Editor.dll, with 137 defines and 355 references
+
+processors: Unity.Jobs.CodeGen.JobsILPostProcessor, Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor, zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+running Unity.Jobs.CodeGen.JobsILPostProcessor
+
+running Unity.Pipeline.CodeGen.MethodReloadInPlaceILPostProcessor
+
+running zzzUnity.Burst.CodeGen.BurstILPostProcessor
+[1050/1052  0s] CopyFiles Library/ScriptAssemblies/Assembly-CSharp.pdb
+[1051/1052  0s] CopyFiles Library/ScriptAssemblies/Assembly-CSharp.dll
+[1052/1052  0s] CopyFiles Library/ScriptAssemblies/Assembly-CSharp-Editor.pdb
+[1053/1052  0s] CopyFiles Library/ScriptAssemblies/Assembly-CSharp-Editor.dll
+*** Tundra build success (23.67 seconds), 27 items updated, 1052 evaluated
+AssetDatabase: script compilation time: 31.663522s
+Begin MonoManager ReloadAssembly
+Total cache size 125058147
+Total cache size after purge 125058147, took 00:00:00.5817616
+- Loaded All Assemblies, in 14.981 seconds
+'Assets/Scripts/Presentation/AetherMagicArtEffect3DController.ExpandedSkills.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+'Packages/com.unity.cinemachine/Editor/Editors/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+'Packages/com.unity.cinemachine/Editor/Obsolete/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+'Assets/Scripts/Presentation/AetherMagicArtEffect3DController.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+Refreshing native plugins compatible for Editor in 329.44 ms, found 4 plugins.
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+Refreshing native plugins compatible for Editor in 4.43 ms, found 4 plugins.
+[Licensing::Client] Successfully resolved entitlement details
+Start HTTP server: port:7800
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnEndpointsChanged () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:174)
+Unity.Pipeline.LiveDescriptorFile:.ctor (string,Newtonsoft.Json.Linq.JObject,Unity.Pipeline.IEndpointRegistrationService,System.Func`1<string>,System.TimeSpan,System.Func`2<int, bool>) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:97)
+Unity.Pipeline.LiveDescriptorFile:.ctor (string,Newtonsoft.Json.Linq.JObject,Unity.Pipeline.IEndpointRegistrationService,System.Func`1<string>,System.TimeSpan) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:68)
+Unity.Pipeline.PipelineDescriptorPublisher:Start () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/PipelineDescriptorPublisher.cs:81)
+Unity.Pipeline.PipelineDescriptorPublisher:OnEditorLoaded () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/PipelineDescriptorPublisher.cs:43)
+System.Reflection.RuntimeMethodInfo:Invoke (object,System.Reflection.BindingFlags,System.Reflection.Binder,object[],System.Globalization.CultureInfo)
+System.Reflection.MethodBase:Invoke (object,object[])
+UnityEditor.EditorAssemblies:ProcessInitializeOnLoadMethodAttributes ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+ScheduleIndexationOnStartup MainProcess:True IndexOnStartup:True
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in 22.469 seconds
+Domain Reload Profiling: 37446ms
+	BeginReloadAssembly (1261ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (175ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (218ms)
+	RebuildCommonClasses (127ms)
+	RebuildNativeTypeToScriptingClass (40ms)
+	initialDomainReloadingComplete (171ms)
+	LoadAllAssembliesAndSetupDomain (13377ms)
+		LoadAssemblies (11822ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (2099ms)
+			TypeCache.Refresh (1738ms)
+				TypeCache.ScanAssembly (1664ms)
+			BuildScriptInfoCaches (305ms)
+			ResolveRequiredComponents (42ms)
+	FinalizeReload (22471ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (15079ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (88ms)
+			SetLoadedEditorAssemblies (14ms)
+			BeforeProcessingInitializeOnLoad (1962ms)
+			ProcessInitializeOnLoadAttributes (11660ms)
+			ProcessInitializeOnLoadMethodAttributes (1307ms)
+			AfterProcessingInitializeOnLoad (15ms)
+			EditorAssembliesLoaded (33ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (120ms)
+Start importing Assets/Resources/Textures/KharDun/treasure_chest_anu_albedo.png using Guid(71abacaedd9d8414eb35598c14b38e1e) (TextureImporter) -> (artifact id: '0889597b03f545b08a0bb490dc735624') in 2.7613598 seconds
+Start importing Assets/Resources/Textures/KharDun/wreckage_debris_04_normal.png using Guid(e152ad1f4caf9ea498901221c6dfe797) (TextureImporter) -> (artifact id: '2d436b39ed694429e1cd79dad2469b25') in 0.7427506 seconds
+Start importing Assets/Resources/Textures/KharDun/boss_colosso_subterraneo_normal.png using Guid(32d2dcf4ad13f2c499c4bc09fd1b289c) (TextureImporter) -> (artifact id: 'f206463893587830ffefb83be344a7da') in 0.5514319 seconds
+Start importing Assets/Resources/Textures/KharDun/treasure_chest_anu_normal.png using Guid(8364706d961c3ec469804ed32b6374ed) (TextureImporter) -> (artifact id: 'ddc6d090e95d1829c258da65a30ead9e') in 0.3722429 seconds
+Start importing Assets/Resources/Textures/KharDun/camp_shelter_khardun_normal.png using Guid(c37b2c02210b31f48b79e3e0d16dbfc5) (TextureImporter) -> (artifact id: '8e6e477bb46ab93ed4aeb8c19fea612c') in 0.3613131 seconds
+Start importing Assets/Resources/Textures/KharDun/wreckage_debris_04_albedo.png using Guid(d40bf25c7135d6d4db4f72d3fdcc3682) (TextureImporter) -> (artifact id: '1d500271759e9a512e63ffa9387922fe') in 0.3737146 seconds
+Start importing Assets/Resources/Textures/KharDun/camp_supplies_khardun_albedo.png using Guid(155166f4b2530364fad06ff489f9fcbe) (TextureImporter) -> (artifact id: 'bc2d165be4e31ee63bc49a49c53374aa') in 0.3893451 seconds
+Start importing Assets/Resources/Textures/KharDun/wreckage_debris_03_albedo.png using Guid(b53a9772b9b519e4981fd07ff6088df5) (TextureImporter) -> (artifact id: '6047847bb380b9d09242b478dfa0d826') in 0.4990015 seconds
+Start importing Assets/Resources/Textures/KharDun/camp_shelter_khardun_albedo.png using Guid(76978424cab3a0243a6356a5f14189fb) (TextureImporter) -> (artifact id: '194614d4ede7363e03cb188450b9a0c7') in 0.3718874 seconds
+Start importing Assets/Resources/Textures/KharDun/boss_colosso_subterraneo_albedo.png using Guid(a66ef55c93b3936408574e3f4ee9d320) (TextureImporter) -> (artifact id: '40115b742b641281a7e00cd7a58ba4cf') in 0.458742 seconds
+Start importing Assets/Resources/Textures/KharDun/wreckage_debris_03_normal.png using Guid(b62abb80c95cc5c418112b3a4f07f3b9) (TextureImporter) -> (artifact id: '0141580bcc1bd4707ee4709f0a51aa31') in 0.484628 seconds
+Start importing Assets/Resources/Textures/KharDun/cavern_stone_monster_normal.png using Guid(09a51696fd615fe4c99f3c9d22af9297) (TextureImporter) -> (artifact id: '2c70674ddd9d23d543167f9a9232265a') in 0.5759369 seconds
+Start importing Assets/Resources/Textures/KharDun/camp_supplies_khardun_normal.png using Guid(9d94db3558a366340b2c7724a2d82582) (TextureImporter) -> (artifact id: '73b9f050c274fa91944dcbb3c3993f17') in 0.5480737 seconds
+Start importing Assets/Resources/Textures/KharDun/cavern_stone_monster_albedo.png using Guid(0f50b6e816a689741b2578aa3f28c7ac) (TextureImporter) -> (artifact id: '8ebcb39ea906e5fb7ea9179930a3b95d') in 0.4107173 seconds
+Start importing Assets/Resources/Models/KharDun/wreckage_debris_03.fbx using Guid(71d3349d2316ce94785608762f6d851a) (FBXImporter)Launched and connected shader compiler UnityShaderCompiler.exe after 0.72 seconds
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+ -> (artifact id: 'd0f7b487fc15d9db73336799291c5baf') in 3.7807834 seconds
+Start importing Assets/Resources/Models/Props/treasure_chest_anu.fbx using Guid(d3b7fcd9b4512464983d2d272ffbbd2c) (FBXImporter) -> (artifact id: '11aebaad8acffe30a21af9f577fa52b8') in 0.2330531 seconds
+Start importing Assets/Resources/Models/KharDun/wreckage_debris_04.fbx using Guid(75147a2b66fbfde44a334a9be12f9c40) (FBXImporter) -> (artifact id: '6afee130861fbd42a4e53dbc4f4a8f3a') in 0.5871906 seconds
+Start importing Assets/Resources/Models/KharDun/cavern_stone_monster.fbx using Guid(58c458fe43d5b97429129da2f39fe941) (FBXImporter) -> (artifact id: '97ae1e7378c451784eaf56f88064336d') in 0.24888 seconds
+Start importing Assets/Resources/Models/KharDun/camp_supplies_khardun.fbx using Guid(887f7e8e12baf924095533c1c86d5d31) (FBXImporter) -> (artifact id: 'ebea6dbedea5d3303a412779c081206e') in 0.1440483 seconds
+Start importing Assets/Resources/Models/KharDun/treasure_chest_anu.fbx using Guid(eb1f42b6c772cf444a177bf2b70fecca) (FBXImporter) -> (artifact id: '529f1b9d379c93c388d978dea2782685') in 0.217574 seconds
+Start importing Assets/Resources/Models/KharDun/camp_shelter_khardun.fbx using Guid(2f8e0005536e932439a493dd3c09f407) (FBXImporter) -> (artifact id: '4efed3708028bd89516f65200c38f85e') in 0.2011731 seconds
+Start importing Assets/Resources/Models/KharDun/boss_colosso_subterraneo.fbx using Guid(ef85eb73f2d00ea49adcf4bdfcfdebd0) (FBXImporter) -> (artifact id: 'a75bc46e62a56e631b6e5ccac554b622') in 0.4011568 seconds
+Start importing Packages/com.unity.render-pipelines.core/Tests/Editor/UnifiedRayTracing/TraceRays.urtshader using Guid(1142bbad8b9e8c44c83a9775ff120d37) (ScriptedImporter)
+Compiling Ray Tracing Shader "TraceRays.urtshader", keywords = <no keywords>
+    finished in 0.05 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '69fa499af1af39f144647efda4826e43') in 0.8091665 seconds
+Start importing Packages/com.unity.render-pipelines.universal/Runtime/RendererFeatures/SurfaceCacheGI/SurfaceCacheCore/RisEstimation.urtshader using Guid(713f6141bd66a134383b787f2eaa7c11) (ScriptedImporter)
+Compiling Ray Tracing Shader "RisEstimation.urtshader", keywords = <no keywords>
+    finished in 0.01 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '456588b7923615879fa60f5a63866ed0') in 0.2549637 seconds
+Start importing Packages/com.unity.render-pipelines.core/Editor/Lighting/ProbeVolume/RenderingLayerMask/TraceRenderingLayerMask.urtshader using Guid(94a070d33e408384bafc1dea4a565df9) (ScriptedImporter)
+Compiling Ray Tracing Shader "TraceRenderingLayerMask.urtshader", keywords = <no keywords>
+    finished in 0.01 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '98e6f1daf13e6330066c9100ccd7445c') in 0.1037475 seconds
+Start importing Packages/com.unity.render-pipelines.universal/Runtime/RendererFeatures/SurfaceCacheGI/SurfaceCacheCore/UniformEstimation.urtshader using Guid(94a39d12848d8d64ca962a72b74e7c50) (ScriptedImporter)
+Compiling Ray Tracing Shader "UniformEstimation.urtshader", keywords = <no keywords>
+    finished in 0.00 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '3f0f3c6ceb02fbc4cc4dd17ace51f78e') in 0.0343851 seconds
+Start importing Packages/com.unity.render-pipelines.core/Tests/Editor/UnifiedRayTracing/TraceTransparentRays.urtshader using Guid(6513c3b892e933c4f8d00c19d5c47532) (ScriptedImporter)
+Compiling Ray Tracing Shader "TraceTransparentRays.urtshader", keywords = <no keywords>
+    finished in 0.00 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '5ec5a681b1e39585da36d4c1bad22b5b') in 0.0586814 seconds
+Start importing Packages/com.unity.render-pipelines.core/Editor/Lighting/ProbeVolume/DynamicGI/DynamicGISkyOcclusion.urtshader using Guid(5a2a534753fbdb44e96c3c78b5a6999d) (ScriptedImporter)
+Compiling Ray Tracing Shader "DynamicGISkyOcclusion.urtshader", keywords = <no keywords>
+    finished in 0.00 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '530a05d9a88729b0b84bcf748db97c68') in 0.0562143 seconds
+Start importing Packages/com.unity.render-pipelines.core/Tests/Editor/UnifiedRayTracing/TraceRaysAndFetchAttributes.urtshader using Guid(fbc59f55df2416344b008dc23753cae2) (ScriptedImporter)
+Compiling Ray Tracing Shader "TraceRaysAndFetchAttributes.urtshader", keywords = <no keywords>
+    finished in 0.01 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '466a4267df1c5b8d849c39cc8efdc717') in 0.0342508 seconds
+Start importing Packages/com.unity.render-pipelines.universal/Runtime/RendererFeatures/SurfaceCacheGI/SurfaceCacheCore/RestirCandidateTemporal.urtshader using Guid(ad3a9f9982f8c4f4a839a78955e78458) (ScriptedImporter)
+Compiling Ray Tracing Shader "RestirCandidateTemporal.urtshader", keywords = <no keywords>
+    finished in 0.01 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '07160afc47632ee96dde055e78a22ff4') in 0.0339074 seconds
+Start importing Packages/com.unity.render-pipelines.core/Editor/Lighting/ProbeVolume/VirtualOffset/TraceVirtualOffset.urtshader using Guid(ff2cbab5da58bf04d82c5f34037ed123) (ScriptedImporter)
+Compiling Ray Tracing Shader "TraceVirtualOffset.urtshader", keywords = <no keywords>
+    finished in 0.01 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: 'bab5df788f83d1c6b472df30a67dceb2') in 0.1563449 seconds
+The following asset(s) located in immutable packages were unexpectedly altered. Making changes to immutable packages isn't recommended because the changes can be lost without any warning during Package Manager operations.
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/BuiltInToURPConverterContainer.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/PPv2/EffectConverters/MotionBlurConverter.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/PPv2/EffectConverters/PostProcessEffectSettingsConverter.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Camera/UniversalRenderPipelineCameraUI.Rendering.Skin.cs
+  Packages/com.unity.render-pipelines.universal/Editor/BuildProcessors/URPPreprocessBuild.cs
+  Packages/com.unity.render-pipelines.universal/Editor/BuildProcessors/URPBuildDataValidator.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Camera/UniversalRenderPipelineCameraUI.PresetInspector.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/RunItemContext.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/AnimationClipConverter.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/RenderPipelineConverterItemVisualElement.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/ConverterItemInfo.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/PPv2
+  Packages/com.unity.render-pipelines.universal/Editor/BuildProcessors/GraphicsSettingsStrippers/SurfaceCacheGlobalIlluminationStripper.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/converter_editor.uss
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/PPv2/EffectConverters/ColorGradingConverter.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Camera/UniversalRenderPipelineCameraUI.Environment.Skin.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/RenderPipelineConverter.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/PPv2/PPv2ToURPConvertersDefinition.asmdef
+  Packages/com.unity.render-pipelines.universal/Editor/Camera/UniversalRenderPipelineCameraUI.Output.Skin.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Camera/UniversalRenderPipelineCameraUI.Rendering.Drawers.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/PPv2/EffectConverters/DepthOfFieldConverter.cs
+  Packages/com.unity.render-pipelines.universal/Editor/BuildProcessors/GraphicsSettingsStrippers/ScreenSpaceAmbientOcclusionStripper.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/PPv2/PPv2Converter.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/ConverterItemDescriptor.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/RenderPipelineConverterVisualElement.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/PPv2/EffectConverters/GrainConverter.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/converter_widget_main.uxml
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/PPv2/EffectConverters/LensDistortionConverter.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/RenderPipelineConverterManager.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/RenderPipelineConvertersEditor.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/InitializeConverterContext.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/RenderPipelineConverterContainer.cs
+  Packages/com.unity.render-pipelines.universal/Editor/BuildProcessors/GraphicsSettingsStrippers/RendererStripper.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/converter_widget_item.uxml
+  Packages/com.unity.render-pipelines.universal/Editor/Camera/UniversalRenderPipelineCameraUI.PhysicalCamera.Drawers.cs
+  Packages/com.unity.render-pipelines.universal/Editor/BuildProcessors/URPBuildData.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/PPv2/EffectConverters
+  Packages/com.unity.render-pipelines.universal/Editor/Camera/UniversalRenderPipelineCameraUI.Drawers.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/converter_editor.uxml
+  Packages/com.unity.render-pipelines.universal/Editor/BuildProcessors/GraphicsSettingsStrippers/OnTilePostProcessStripper.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/PPv2/EffectConverters/PropertyConversions.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/converter_widget_main.uss
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/PPv2/EffectConverters/BloomConverter.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/SearchServiceUtils.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/converter_widget.uss
+  Packages/com.unity.render-pipelines.universal/Editor/Camera/UniversalRenderPipelineCameraUI.Output.Drawers.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/Converters.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Camera/UniversalRenderPipelineCameraUI.Environment.Drawers.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/converter_widget.uxml
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/PPv2/EffectConverters/VignetteConverter.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Camera/UniversalRenderPipelineCameraUI.Skin.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Camera/UniversalRenderPipelineCameraEditor.cs
+  Packages/com.unity.render-pipelines.universal/Editor/BuildProcessors/GraphicsSettingsStrippers
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/PPv2/EffectConverters/ChromaticAberrationConverter.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Camera/UniversalRenderPipelineSerializedCamera.cs
+  Packages/com.unity.render-pipelines.universal/Editor/Converter/PPv2/PPv2ConversionIndexers.cs
+  Packages/com.unity.render-pipelines.universal/Editor/BuildProcessors/URPProcessScene.cs
+Refreshing native plugins compatible for Editor in 174.09 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=5f23dab08b1e29f4ab3967720a59a5dc): Total: 249.778 seconds - Initiated by InitialRefreshV2(ForceSynchronousImport)
+	Summary:
+		Imports: total=31 (actual=31, local cache=0, cache server=0)
+		Asset DB Process Time: managed=468 ms, native=194527 ms
+		Asset DB Callback time: managed=6747 ms, native=1192 ms
+		Scripting: domain reloads=1, domain reload time=14983 ms, compile time=31699 ms, other=154 ms
+		Project Asset Count: scripts=1592, non-scripts=4338
+		Asset File Changes: new=57, changed=58, moved=0, deleted=0
+		Scan Filter Count: 0
+	InvokeCustomDependenciesCallbacks: 0.004ms
+	InvokePackagesCallback: 176.982ms
+	ApplyChangesToAssetFolders: 1.760ms
+	Scan: 75528.495ms
+	OnSourceAssetsModified: 26.498ms
+	CategorizeAssetsWithTransientArtifact: 2156.205ms
+	ProcessAssetsWithTransientArtifactChanges: 67313.853ms
+	CategorizeAssets: 6578.593ms
+	ImportOutOfDateAssets: 40843.440ms (-8770.340ms without children)
+		ImportManagerImport: 17773.187ms (88.850ms without children)
+			ImportInProcess: 17674.203ms
+			UpdateCategorizedAssets: 10.134ms
+		CompileScripts: 31698.897ms
+		ReloadNativeAssets: 0.087ms
+		UnloadImportedAssets: 33.973ms
+		ReloadImportedAssets: 58.496ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 3.302ms
+		InitializingProgressBar: 0.016ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 45.819ms
+	PostProcessAllAssets: 7237.631ms
+	Hotreload: 546.262ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.004ms
+	UnloadStreamsBegin: 5.923ms
+	PersistCurrentRevisions: 0.943ms
+	UnloadStreamsEnd: 0.003ms
+	GenerateScriptTypeHashes: 29.377ms
+	Untracked: 49361.790ms
+
+Application.AssetDatabase Initial Refresh End
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Scanning for USB devices : 33.859ms
+Initializing Unity extensions:
+[MODES] ModeService[none].Initialize
+[MODES] ModeService[none].LoadModes
+[MODES] Loading mode Default (0) for mode-current-id-Planet Discover
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Unloading 40 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 7591 unused Assets / (3.6 MB). Loaded Objects now: 8405.
+Memory consumption went from 241.2 MB to 237.6 MB.
+Total: 378.343100 ms (FindLiveObjects: 2.465200 ms CreateObjectMapping: 1.877200 ms MarkObjects: 356.628100 ms  DeleteObjects: 17.368300 ms)
+
+Start importing Assets/Resources/Textures/KharDun/boss_colosso_subterraneo_normal.png using Guid(32d2dcf4ad13f2c499c4bc09fd1b289c) (TextureImporter) -> (artifact id: '7e5c3e563c2f3637b7fe02bc4b3b8ad4') in 0.4081004 seconds
+Refreshing native plugins compatible for Editor in 2.59 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=f86cc77a03cd6c64db141b5a3e77c61a): Total: 1.405 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=11 ms, native=1370 ms
+		Asset DB Callback time: managed=12 ms, native=9 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1592, non-scripts=4338
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.002ms
+	InvokePackagesCallback: 0.003ms
+	ApplyChangesToAssetFolders: 0.516ms
+	Scan: 562.170ms
+	OnSourceAssetsModified: 1.957ms
+	CategorizeAssetsWithTransientArtifact: 0.101ms
+	ProcessAssetsWithTransientArtifactChanges: 1.362ms
+	CategorizeAssets: 247.135ms
+	ImportOutOfDateAssets: 436.782ms (1.217ms without children)
+		ImportManagerImport: 430.774ms (1.834ms without children)
+			ImportInProcess: 428.908ms
+			UpdateCategorizedAssets: 0.032ms
+		ReloadNativeAssets: 0.054ms
+		UnloadImportedAssets: 0.443ms
+		ReloadImportedAssets: 0.521ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 2.338ms
+		InitializingProgressBar: 0.016ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.417ms
+	PostProcessAllAssets: 16.740ms
+	Hotreload: 3.591ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.872ms
+	UnloadStreamsBegin: 0.163ms
+	PersistCurrentRevisions: 0.773ms
+	UnloadStreamsEnd: 0.020ms
+	Untracked: 132.939ms
+
+Start importing Assets/Resources/Textures/KharDun/camp_shelter_khardun_normal.png using Guid(c37b2c02210b31f48b79e3e0d16dbfc5) (TextureImporter) -> (artifact id: 'ac8c30ff6fc5185c69aa6ae83ece7b5d') in 0.3173182 seconds
+Refreshing native plugins compatible for Editor in 2.49 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=d52a4b36ec0d5384c89442026eaa9304): Total: 0.445 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=436 ms
+		Asset DB Callback time: managed=4 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1592, non-scripts=4338
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.002ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.324ms
+	Scan: 31.425ms
+	OnSourceAssetsModified: 0.111ms
+	CategorizeAssetsWithTransientArtifact: 0.029ms
+	ProcessAssetsWithTransientArtifactChanges: 0.763ms
+	CategorizeAssets: 41.328ms
+	ImportOutOfDateAssets: 339.073ms (0.491ms without children)
+		ImportManagerImport: 334.804ms (2.087ms without children)
+			ImportInProcess: 332.688ms
+			UpdateCategorizedAssets: 0.029ms
+		ReloadNativeAssets: 0.038ms
+		UnloadImportedAssets: 0.537ms
+		ReloadImportedAssets: 0.527ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.765ms
+		InitializingProgressBar: 0.013ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 0.895ms
+	PostProcessAllAssets: 4.152ms
+	Hotreload: 3.730ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.708ms
+	UnloadStreamsBegin: 0.052ms
+	PersistCurrentRevisions: 0.534ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 23.227ms
+
+Start importing Assets/Resources/Textures/KharDun/camp_supplies_khardun_normal.png using Guid(9d94db3558a366340b2c7724a2d82582) (TextureImporter) -> (artifact id: '2f5d2712fc8ecb755bc17e0a080b58b6') in 0.3170868 seconds
+Refreshing native plugins compatible for Editor in 2.58 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=437e8e4ebff80c24aa2c7913864c4f21): Total: 0.457 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=448 ms
+		Asset DB Callback time: managed=2 ms, native=4 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1592, non-scripts=4338
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.293ms
+	Scan: 31.462ms
+	OnSourceAssetsModified: 0.079ms
+	CategorizeAssetsWithTransientArtifact: 0.036ms
+	ProcessAssetsWithTransientArtifactChanges: 0.702ms
+	CategorizeAssets: 65.021ms
+	ImportOutOfDateAssets: 333.378ms (1.239ms without children)
+		ImportManagerImport: 328.071ms (1.482ms without children)
+			ImportInProcess: 326.552ms
+			UpdateCategorizedAssets: 0.037ms
+		ReloadNativeAssets: 0.048ms
+		UnloadImportedAssets: 0.625ms
+		ReloadImportedAssets: 0.471ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.742ms
+		InitializingProgressBar: 0.015ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.167ms
+	PostProcessAllAssets: 3.675ms
+	Hotreload: 3.592ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.748ms
+	UnloadStreamsBegin: 0.045ms
+	PersistCurrentRevisions: 1.202ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 16.936ms
+
+Start importing Assets/Resources/Textures/KharDun/cavern_stone_monster_normal.png using Guid(09a51696fd615fe4c99f3c9d22af9297) (TextureImporter) -> (artifact id: '8554db82fec5c065851ed1268c1b27b8') in 0.2644284 seconds
+Refreshing native plugins compatible for Editor in 2.49 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=375bbfde103f2be40a701638d2b85bf5): Total: 0.367 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=360 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1592, non-scripts=4338
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.324ms
+	Scan: 27.567ms
+	OnSourceAssetsModified: 0.095ms
+	CategorizeAssetsWithTransientArtifact: 0.039ms
+	ProcessAssetsWithTransientArtifactChanges: 0.845ms
+	CategorizeAssets: 44.540ms
+	ImportOutOfDateAssets: 270.592ms (0.414ms without children)
+		ImportManagerImport: 266.983ms (1.259ms without children)
+			ImportInProcess: 265.683ms
+			UpdateCategorizedAssets: 0.041ms
+		ReloadNativeAssets: 0.039ms
+		UnloadImportedAssets: 0.479ms
+		ReloadImportedAssets: 0.349ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.425ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 0.893ms
+	PostProcessAllAssets: 2.619ms
+	Hotreload: 3.548ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.925ms
+	UnloadStreamsBegin: 0.246ms
+	PersistCurrentRevisions: 0.544ms
+	UnloadStreamsEnd: 0.002ms
+	Untracked: 15.392ms
+
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Start importing Assets/Resources/Textures/KharDun/treasure_chest_anu_normal.png using Guid(8364706d961c3ec469804ed32b6374ed) (TextureImporter) -> (artifact id: '9b2bb71efcdb21b33abbbf2dc02824b1') in 0.277471 seconds
+Refreshing native plugins compatible for Editor in 2.53 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=6b6b1f57b3d4b494ebf1fef7f31b1cc9): Total: 0.484 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=476 ms
+		Asset DB Callback time: managed=3 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1592, non-scripts=4338
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.002ms
+	InvokePackagesCallback: 0.002ms
+	ApplyChangesToAssetFolders: 0.469ms
+	Scan: 30.858ms
+	OnSourceAssetsModified: 0.120ms
+	CategorizeAssetsWithTransientArtifact: 0.048ms
+	ProcessAssetsWithTransientArtifactChanges: 1.112ms
+	CategorizeAssets: 58.394ms
+	ImportOutOfDateAssets: 347.665ms (0.191ms without children)
+		ImportManagerImport: 340.430ms (2.555ms without children)
+			ImportInProcess: 337.839ms
+			UpdateCategorizedAssets: 0.036ms
+		ReloadNativeAssets: 0.043ms
+		UnloadImportedAssets: 0.492ms
+		ReloadImportedAssets: 0.895ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 2.042ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 3.559ms
+	PostProcessAllAssets: 3.283ms
+	Hotreload: 3.556ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.916ms
+	UnloadStreamsBegin: 16.203ms
+	PersistCurrentRevisions: 0.944ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 20.764ms
+
+Start importing Assets/Resources/Textures/KharDun/wreckage_debris_03_normal.png using Guid(b62abb80c95cc5c418112b3a4f07f3b9) (TextureImporter) -> (artifact id: '426a2ea4c1a4d6653b4c12d7d13708c9') in 0.280991 seconds
+Refreshing native plugins compatible for Editor in 2.47 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=fa9d30f890f886543b02211239f6f34c): Total: 0.425 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=418 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1592, non-scripts=4338
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.002ms
+	InvokePackagesCallback: 0.002ms
+	ApplyChangesToAssetFolders: 0.332ms
+	Scan: 31.796ms
+	OnSourceAssetsModified: 0.078ms
+	CategorizeAssetsWithTransientArtifact: 0.044ms
+	ProcessAssetsWithTransientArtifactChanges: 0.994ms
+	CategorizeAssets: 45.919ms
+	ImportOutOfDateAssets: 312.276ms (0.622ms without children)
+		ImportManagerImport: 307.149ms (1.407ms without children)
+			ImportInProcess: 305.713ms
+			UpdateCategorizedAssets: 0.029ms
+		ReloadNativeAssets: 0.041ms
+		UnloadImportedAssets: 0.664ms
+		ReloadImportedAssets: 0.436ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 2.290ms
+		InitializingProgressBar: 0.011ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.061ms
+	PostProcessAllAssets: 2.640ms
+	Hotreload: 3.766ms
+	GatherAllCurrentPrimaryArtifactRevisions: 1.210ms
+	UnloadStreamsBegin: 0.063ms
+	PersistCurrentRevisions: 0.561ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 25.612ms
+
+Start importing Assets/Resources/Textures/KharDun/wreckage_debris_04_normal.png using Guid(e152ad1f4caf9ea498901221c6dfe797) (TextureImporter) -> (artifact id: '4b0d8d8dc8befebfa38bd7e37283c305') in 0.2425189 seconds
+Refreshing native plugins compatible for Editor in 2.44 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=2d7b2f49a7475604aa0fb5e780939740): Total: 0.380 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=373 ms
+		Asset DB Callback time: managed=2 ms, native=3 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1592, non-scripts=4338
+		Asset File Changes: new=0, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.382ms
+	Scan: 28.342ms
+	OnSourceAssetsModified: 0.069ms
+	CategorizeAssetsWithTransientArtifact: 0.038ms
+	ProcessAssetsWithTransientArtifactChanges: 1.360ms
+	CategorizeAssets: 48.773ms
+	ImportOutOfDateAssets: 272.029ms (0.463ms without children)
+		ImportManagerImport: 267.493ms (1.416ms without children)
+			ImportInProcess: 266.048ms
+			UpdateCategorizedAssets: 0.029ms
+		ReloadNativeAssets: 0.040ms
+		UnloadImportedAssets: 0.540ms
+		ReloadImportedAssets: 0.443ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.863ms
+		InitializingProgressBar: 0.008ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.002ms
+		OnDemandSchedulerStart: 1.176ms
+	PostProcessAllAssets: 2.630ms
+	Hotreload: 3.406ms
+	GatherAllCurrentPrimaryArtifactRevisions: 1.386ms
+	UnloadStreamsBegin: 0.069ms
+	PersistCurrentRevisions: 1.136ms
+	UnloadStreamsEnd: 0.003ms
+	Untracked: 20.546ms
+
+Asset Pipeline Refresh (id=26597c7b03eebce4f91e1e458fb51469): Total: 0.016 seconds - Initiated by RefreshV2(NoUpdateAssetOptions)
+[Licensing::Client] Successfully resolved entitlement details
+Unloading 2 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 54 unused Assets / (27.4 KB). Loaded Objects now: 8405.
+Memory consumption went from 208.0 MB to 208.0 MB.
+Total: 18.841900 ms (FindLiveObjects: 1.644700 ms CreateObjectMapping: 0.478000 ms MarkObjects: 16.503100 ms  DeleteObjects: 0.212800 ms)
+
+Start importing Assets/Resources/Materials/KharDun/Prop_camp_shelter_khardun.mat using Guid(63b56b5f554d39640ad7861c55fb8ed4) (NativeFormatImporter) -> (artifact id: '95eccca22082552cb273844ba9530fa9') in 0.0720767 seconds
+Refreshing native plugins compatible for Editor in 3.43 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=27f6934894a13674e84f170abb77a517): Total: 0.423 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=1 (actual=1, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=319 ms
+		Asset DB Callback time: managed=27 ms, native=75 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1592, non-scripts=4339
+		Asset File Changes: new=1, changed=1, moved=0, deleted=0
+		Scan Filter Count: 5
+	InvokeCustomDependenciesCallbacks: 0.002ms
+	InvokePackagesCallback: 0.002ms
+	ApplyChangesToAssetFolders: 0.440ms
+	Scan: 121.222ms
+	OnSourceAssetsModified: 0.079ms
+	CategorizeAssetsWithTransientArtifact: 0.015ms
+	ProcessAssetsWithTransientArtifactChanges: 0.705ms
+	CategorizeAssets: 47.498ms
+	ImportOutOfDateAssets: 133.453ms (1.170ms without children)
+		ImportManagerImport: 129.066ms (1.726ms without children)
+			ImportInProcess: 127.303ms
+			UpdateCategorizedAssets: 0.037ms
+		ReloadNativeAssets: 0.146ms
+		UnloadImportedAssets: 0.286ms
+		ReloadImportedAssets: 0.000ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.482ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 1.292ms
+	PostProcessAllAssets: 31.896ms
+	Hotreload: 71.366ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.996ms
+	UnloadStreamsBegin: 1.335ms
+	PersistCurrentRevisions: 0.737ms
+	UnloadStreamsEnd: 0.083ms
+	Untracked: 13.396ms
+
+Start importing Assets/Resources/Materials/KharDun/Prop_camp_supplies_khardun.mat using Guid(749faf271c410124b8de931f0ac999a5) (NativeFormatImporter) -> (artifact id: '290009cb0c9f4fcd1dd850b4d595c236') in 0.0026065 seconds
+Refreshing native plugins compatible for Editor in 2.44 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=a51103700f5211840aca923c37e23bc0): Total: 0.112 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+Start importing Assets/Resources/Materials/KharDun/Prop_wreckage_debris_03.mat using Guid(47e9d02c8b75efd42bed13e0928bde75) (NativeFormatImporter) -> (artifact id: 'd5cdcd285a12c1f2613cde254e29279b') in 0.0025671 seconds
+Refreshing native plugins compatible for Editor in 2.47 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=7844fb5b0536ece48acba8300869cfc2): Total: 0.092 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+Start importing Assets/Resources/Materials/KharDun/Prop_treasure_chest_anu.mat using Guid(1b471fbf7d15919498a66d2d1033f374) (NativeFormatImporter) -> (artifact id: '481223ddbfe8831b59380c9c9301e9f8') in 0.0026933 seconds
+Refreshing native plugins compatible for Editor in 2.46 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=b55c3f8b14afbe949a260ab34de33f27): Total: 0.117 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_cluster_em_9386.mat using Guid(209f599c282ea4d43ababb1955395027) (NativeFormatImporter) -> (artifact id: '033658d69cec9990bdb707b3428b4745') in 0.0140132 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_crashed_ship_anu.mat using Guid(d1eaf9a0c8d349d47942833171c16c15) (NativeFormatImporter) -> (artifact id: '6e303f45fc6630a1d355f338f5520c24') in 0.0148222 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ArenaEncounter_2.mat using Guid(82e894485f0958946aaa98d6a8d91f72) (NativeFormatImporter) -> (artifact id: 'f5bdaaf85e83537dfd4545a9a4e83916') in 0.0047277 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_PathMid_1.mat using Guid(13b6198beffae9b45aa55dcce231ea03) (NativeFormatImporter) -> (artifact id: 'e18c7617aed9ca444efa83f92c2c4113') in 0.0210679 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_lantern_em_9386.mat using Guid(335d170751e10c54a9a8f58632e927ed) (NativeFormatImporter) -> (artifact id: 'ad011437b719568ebe50d78595661877') in 0.0243299 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_camp_shelter_khardun.mat using Guid(63b56b5f554d39640ad7861c55fb8ed4) (NativeFormatImporter) -> (artifact id: '7edad19d225035a33c1cdad1d0b76552') in 0.0024256 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_WestCamp_1.mat using Guid(a3707210a9eb29349bedf6430dec784d) (NativeFormatImporter) -> (artifact id: '5ab35dfb4bc3ee3b0affa61ed2658e6f') in 0.0144246 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_cluster_em_3714.mat using Guid(c3e82487dcf120d4dac5ec4edd097752) (NativeFormatImporter) -> (artifact id: '0b4554fdcf78387e39c2e501ed634699') in 0.0041257 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_khardun_scout_strong_em_2177.mat using Guid(d3432755ccdeeb54a9637c7f5536bbb2) (NativeFormatImporter) -> (artifact id: '24c880ec151187b9b8e9cea9ea118a60') in 0.0048025 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_sword_rock_b.mat using Guid(440e6549d8f1cb745a1d1f5f81be884d) (NativeFormatImporter) -> (artifact id: '33b1a9e17801a28d29947228e1343ffb') in 0.0044006 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_cluster_em_3020.mat using Guid(548d5e6461978654ab2eed3cd1188b48) (NativeFormatImporter) -> (artifact id: '7bd8223ded61349ea110fbddff02979e') in 0.0040169 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_cluster_em_543.mat using Guid(645fe9ba13555ee4f9be63c501ab96ed) (NativeFormatImporter) -> (artifact id: '12b9ba948bc2f7b36ad2a929d28c8744') in 0.0122217 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_camp_supplies_khardun.mat using Guid(749faf271c410124b8de931f0ac999a5) (NativeFormatImporter) -> (artifact id: '1871a9240c68e2184d82630bbdc7b799') in 0.0026256 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_basalt_columns.mat using Guid(84327cd2d266f1a40889052335f445aa) (NativeFormatImporter) -> (artifact id: 'ea9984e766678ac7f7d6298e4d1ca29c') in 0.0045379 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_CliffRock_4.mat using Guid(c44d31d788d2c8e4dacd65bba7a4114d) (NativeFormatImporter) -> (artifact id: 'acb0eb964f81bbe72aa2800b02419715') in 0.0146385 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ArenaEncounter_1.mat using Guid(058f5a0cf40af2f4780a5ca06b71b924) (NativeFormatImporter) -> (artifact id: '94f3ee7851f451c2a281b3b5b6b65e88') in 0.0140458 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_lantern_em_5737.mat using Guid(45d5e1d60b554b64fa0b69ee26d64139) (NativeFormatImporter) -> (artifact id: 'b76b511c986c799c4b79596f93203b67') in 0.0043346 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_EastCaveArea_3.mat using Guid(45f5cdbe3e830be479d7b74084548779) (NativeFormatImporter) -> (artifact id: '9daebaf91a4d1897096c0eb9d115c590') in 0.0159329 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ChestPocket_1.mat using Guid(9555e63252740af4eaa6905824a75444) (NativeFormatImporter) -> (artifact id: '92665637ff4253913fe40762a650b97a') in 0.013357 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_EastPersonagem_1.mat using Guid(a5a73b758a77ac9438af925402b6a3d1) (NativeFormatImporter) -> (artifact id: '3c54ee96a53149c49ee9d5aba605a879') in 0.0046868 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ArenaMiniBoss_3.mat using Guid(d5c554dc0035f4d4c905368b96c8bfa3) (NativeFormatImporter) -> (artifact id: '0dc543a62bc32dc13e87b2527551c381') in 0.0316533 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ArenaEncounter_0.mat using Guid(06882912994fd2e4d8a49472b6d1adda) (NativeFormatImporter) -> (artifact id: '8e5c1cb6b52823a9b041164ee899bcb8') in 0.0040063 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ChestPocket_2.mat using Guid(26d20d5c209e8664fbbc426693ea0a23) (NativeFormatImporter) -> (artifact id: 'cf7bdc51453783d86692081b361522ae') in 0.0135481 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_cave_entrance_arch_khardun.mat using Guid(66711dc019ce2614aba3bd920cf7ae0a) (NativeFormatImporter) -> (artifact id: '9ddba42446fa34c5c3c8a25c8e0265bf') in 0.0127453 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_CliffRock_5.mat using Guid(e66b3dee5435e2a47865b714694cc208) (NativeFormatImporter) -> (artifact id: '757400a74d05600bc8c2bc4318788af6') in 0.0043716 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_wreckage_debris_03.mat using Guid(47e9d02c8b75efd42bed13e0928bde75) (NativeFormatImporter) -> (artifact id: '9e09ec158ece7b0f1e89a86f54d9c0f3') in 0.0022573 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_WestCrater_0.mat using Guid(6724f1cb3fb3cd64587f7176cbc566e2) (NativeFormatImporter) -> (artifact id: '427f20894c2f9856ffbb09d30e658707') in 0.0155107 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_PathNorth_1.mat using Guid(8786df7db5363014bb3552a0712da7d9) (NativeFormatImporter) -> (artifact id: '8a0ed8d4396ac847ea16481cdeb50b47') in 0.011517 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_khardun_scout_weak.mat using Guid(a71fffa2515b8444090629d18e370b3b) (NativeFormatImporter) -> (artifact id: 'd4510bf851f99891ac304fda8d5d6314') in 0.0136899 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_khardun_scout_strong.mat using Guid(080dcd7fea0f87441937ff3908b79fd0) (NativeFormatImporter) -> (artifact id: '28cc0e458d483fbd097ba2bb378c892e') in 0.048198 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_PathSouth_2.mat using Guid(386ce40b66536694383188afbbaef62c) (NativeFormatImporter) -> (artifact id: '36b45a0fe8382c390ae85adc7d1c5629') in 0.0271594 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_PathSouth_1.mat using Guid(380edcd6b7505be499d6a48d785ba5dc) (NativeFormatImporter) -> (artifact id: '681de518a68756529f2fc2d427902ff8') in 0.0062565 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_stalagmite_a.mat using Guid(2936116bf0683644e9167bfe03b0c3f4) (NativeFormatImporter) -> (artifact id: '4f0ecdb9866e9d240206b0084593329f') in 0.0045209 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_sword_rock_a.mat using Guid(e959d27395ccb3c4b807d8319b04ad7e) (NativeFormatImporter) -> (artifact id: '009e5ef35c54b2e2078e7f432456b5b2') in 0.0061264 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_EastPersonagem_2.mat using Guid(1ac39060eb0af0540b604e9582cb87a0) (NativeFormatImporter) -> (artifact id: 'fde5bd6297e17b212d092983e4b4e587') in 0.0041179 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_monster_devorador_crosta_em_2177.mat using Guid(3a20dbee933ce0643b86a1034be82fb7) (NativeFormatImporter) -> (artifact id: 'b7fd0198c996d36d25d5ee70013e3645') in 0.0147921 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_cluster_em_5544.mat using Guid(9a5c128e0ec044b4eb1914e58a6156f0) (NativeFormatImporter) -> (artifact id: '14af899c52abfbf478e49c9900f10c29') in 0.0057336 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_treasure_chest_anu.mat using Guid(1b471fbf7d15919498a66d2d1033f374) (NativeFormatImporter) -> (artifact id: '435fca52f76f000305073176e9b369de') in 0.002436 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_WestCrater_1.mat using Guid(5b9a1a07e38cb3e41a7bfecaf7f48297) (NativeFormatImporter) -> (artifact id: 'ee7e18c26d6f45345c047a2897b6380a') in 0.0275387 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_EastJunction_2.mat using Guid(8b810ab3f0fa55b4d8541e082f36c7a5) (NativeFormatImporter) -> (artifact id: 'ff804e2895986af871640808da85dfda') in 0.0170743 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_rock_cluster.mat using Guid(9b170f30ad5332443965d19aa0d6cd53) (NativeFormatImporter) -> (artifact id: 'ed0f1d5487f862edbcdffadd79121f90') in 0.0334463 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_monster_devorador_crosta.mat using Guid(1cb04b2600ae0d943b354573b850512b) (NativeFormatImporter) -> (artifact id: '6a0788dafed2ba6b68f36e71ceee1bfe') in 0.0051637 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_monster_besta_crosta_em_2177.mat using Guid(5c85e97cb279d594e8ffa35d7b8b49b8) (NativeFormatImporter) -> (artifact id: '8101381d5a3da5044257f1be6bc0844d') in 0.0187116 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_cliff_ledge_block.mat using Guid(6c1c430b589ff5d49835b7b0b099dcd4) (NativeFormatImporter) -> (artifact id: 'e16f4e12925a041f4f5bdd3da1318456') in 0.0056576 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_PathNorth_2.mat using Guid(7cd91efc545885f4d82f4a3c66cdda40) (NativeFormatImporter) -> (artifact id: '624b55facaa9e88c1f9beed5fc830402') in 0.0287348 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ArenaMiniBoss_1.mat using Guid(5dfd4246c1fa7ff479c266863a5bfbc8) (NativeFormatImporter) -> (artifact id: 'e9d11cadfc3b8b23ec72a26f03c5b1c6') in 0.0064247 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_CliffRock_3.mat using Guid(bd11e15a81278094d9ce9fc15878c2ce) (NativeFormatImporter) -> (artifact id: 'fb62af9c31c6375c226e2f3ba5d5e8e5') in 0.0168362 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_pedestal_em_703.mat using Guid(ed828878d78dbae4aa65b987802f32c7) (NativeFormatImporter) -> (artifact id: 'd6414d0665d23577b9cc99e652ec73e4') in 0.0167092 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Flat_IronDustCrack.mat using Guid(4e4ccee2b92fb084eb97c57dcf735ea3) (NativeFormatImporter) -> (artifact id: '4c606476329fa8d4bd50741ddc998354') in 0.0167451 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_PathMid_2.mat using Guid(7e1f7c90c4b084d4493ec4d2f58b4a41) (NativeFormatImporter) -> (artifact id: 'c67484ff4d700c45f3964b551eb5a282') in 0.0189997 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_EastCaveArea_2.mat using Guid(9e3f5a2932583d04088ad70debf73e36) (NativeFormatImporter) -> (artifact id: '24e6f3932a8fc5a32929d0d7fd8c108a') in 0.0152177 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_Bifurcation_1.mat using Guid(ae27b16870dbe90489bf7ef6fb241b5c) (NativeFormatImporter) -> (artifact id: 'b328d4bc22bc0afb84e2a2886b07748f') in 0.0179149 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_lantern_em_543.mat using Guid(ae3a9131d166ce044821807e2530bd53) (NativeFormatImporter) -> (artifact id: '6c62705ab08f4f610eb453c77ad90927') in 0.0135518 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_lantern_em_7765.mat using Guid(af52678e75b197b46bb530f2ba498bd9) (NativeFormatImporter) -> (artifact id: '85a24697ab09efa6eca19bf0654a7e74') in 0.0119273 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ArenaMiniBoss_2.mat using Guid(af6337330d1f0e144be6d064d618dd0f) (NativeFormatImporter) -> (artifact id: 'e9b64ef936ecdd0fec328dc3f6e5c14c') in 0.0139122 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_CliffRock_6.mat using Guid(cf6fb838b59515143a8ba3279ebc5b84) (NativeFormatImporter) -> (artifact id: '65b4359507ee9b642087ec8383d80f4f') in 0.0121824 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_ChestPocket_Lv1_Mesh.asset using Guid(800446bb931a97346a3197b6e1f17a88) (NativeFormatImporter) -> (artifact id: '63265cbfeaa2c8ace04f3407f38d317d') in 0.0179454 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_ArenaEncounter_Lv2_Mesh.asset using Guid(90b3088e9d3f3004a827a089094bfe69) (NativeFormatImporter) -> (artifact id: 'bb6e87fb079054c34451d660708ac4e6') in 0.0143068 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_EastPersonagem_Lv2_Mesh.asset using Guid(a0496b967ffec584fa10ba5dde0e4063) (NativeFormatImporter) -> (artifact id: '9d67fc088921f99fdd775440b42f9e2d') in 0.0130175 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_PathNorth_Lv2_Mesh.asset using Guid(d045124c679f5a346a0bc04fac8ddd10) (NativeFormatImporter) -> (artifact id: '1df4eb50485c9f19bd54096e7ba43c45') in 0.0141843 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_ArenaEncounter_Lv0_Mesh.asset using Guid(525084917447b0c44adc99a055a29c68) (NativeFormatImporter) -> (artifact id: 'b39ab896f348b0e2b4dad8f4ded1547f') in 0.0128253 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_CliffRock_Lv3_Mesh.asset using Guid(726f23ff43f37974da6a3431ff824779) (NativeFormatImporter) -> (artifact id: '00631d7e7df446b18e9c65738cd3a188') in 0.0168093 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_WestCrater_Lv0_Mesh.asset using Guid(0493d39edb12b184f89f91ee6c0c2113) (NativeFormatImporter) -> (artifact id: '421abd1e4e6a63383a255bb5b8ad7bfb') in 0.0122469 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_WestCamp_Lv1_Mesh.asset using Guid(140d4d4bb1aeff64aa49ebece018a6bf) (NativeFormatImporter) -> (artifact id: '6346d16d1ae939451ccf6665fa9356db') in 0.0160379 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_CliffRock_Lv6_Mesh.asset using Guid(c4693b0c06c2d4d42ab2656224c3044e) (NativeFormatImporter) -> (artifact id: 'd9480153bc082e01850c4fa305d1befe') in 0.0101904 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_ArenaMiniBoss_Lv2_Mesh.asset using Guid(d49812be20f73134fa2a5c1452c2a7eb) (NativeFormatImporter) -> (artifact id: '2a133b487db0cf503024bf1f4fd63ffb') in 0.0053188 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_ArenaMiniBoss_Lv1_Mesh.asset using Guid(966b87383d9ce034ba0b7e2ce853c2e7) (NativeFormatImporter) -> (artifact id: '70287657ca732979fc83d8b981ef83d1') in 0.0049655 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_PathNorth_Lv1_Mesh.asset using Guid(67929cbb5d56a9e47a59289d5404b9d3) (NativeFormatImporter) -> (artifact id: '886d410ed7ef27ebbf3ca47f9cf56f3d') in 0.0124696 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_PathMid_Lv2_Mesh.asset using Guid(77f6771e77e05384aa5a1fdcdc2ce187) (NativeFormatImporter) -> (artifact id: '474a3a0c336843f125a7f2f180574dca') in 0.0032029 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_PathMid_Lv1_Mesh.asset using Guid(2846078bc04f6e6408282babd1f39327) (NativeFormatImporter) -> (artifact id: 'bbc9da5983e97d7667debcc1dea7e88b') in 0.0130099 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_CliffRock_Lv4_Mesh.asset using Guid(6876581cf0d357b4abf1254c3a778953) (NativeFormatImporter) -> (artifact id: '9971fbcd2b743d7db262a3540511dc43') in 0.0134965 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_EastCaveArea_Lv3_Mesh.asset using Guid(790e60cda9b5b6d4c8c5d19b033c672f) (NativeFormatImporter) -> (artifact id: 'a2e0df3ed5247ccaf311b0b1375e61e6') in 0.0136279 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_WestCrater_Lv1_Mesh.asset using Guid(1af3dfbb6ed7ef14d87d33108a0a370f) (NativeFormatImporter) -> (artifact id: 'a80d8e505205201ca0fde46fd8019c00') in 0.0034588 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_CliffRock_Lv5_Mesh.asset using Guid(9a142a390908add4492ff2c70ea23da1) (NativeFormatImporter) -> (artifact id: '1413e47def5e9499b6319b7d624ab785') in 0.0133834 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_EastCaveArea_Lv2_Mesh.asset using Guid(2cda42dd535657f46a252643311d242f) (NativeFormatImporter) -> (artifact id: 'e3686e3a233222e0a0c011cf0a78037c') in 0.0147196 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_PathSouth_Lv1_Mesh.asset using Guid(7c17dbc5e809d6f409d5e429f36a821e) (NativeFormatImporter) -> (artifact id: '98c80083bc2eeb08bf329bb51ecf76b7') in 0.005785 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_ArenaEncounter_Lv1_Mesh.asset using Guid(dcc2b0f24994dfa4ba09a948a16f66af) (NativeFormatImporter) -> (artifact id: '6a12e5f0fa73d5df0fa75b953e42834a') in 0.0281987 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_ArenaMiniBoss_Lv3_Mesh.asset using Guid(3dc8b7198c2ca0f41b31812948621f87) (NativeFormatImporter) -> (artifact id: 'd59b1e7ad495beb974b737a429121adb') in 0.0222499 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_EastPersonagem_Lv1_Mesh.asset using Guid(4ea01c0bfe90c2d4c9d0cbc969b51ae3) (NativeFormatImporter) -> (artifact id: '0f38faae7c83a620a5bb2d14a3c55540') in 0.0146485 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_PathSouth_Lv2_Mesh.asset using Guid(8e7e6b94ef2d2fe4caa5353eb7ffae92) (NativeFormatImporter) -> (artifact id: '039934c59d6e6727dd0813d04a80d264') in 0.0158385 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_Bifurcation_Lv1_Mesh.asset using Guid(8efe57bbb0ac07f4ebf4e77c8c40bcfe) (NativeFormatImporter) -> (artifact id: 'e3e25bd740da2cb20d48ec89f84d8a10') in 0.0136681 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_EastJunction_Lv2_Mesh.asset using Guid(1f826fa44264f274f8d0430b2fb6acea) (NativeFormatImporter) -> (artifact id: 'e4b92734bdb7c45791cc2095bffceb51') in 0.0126674 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_ChestPocket_Lv2_Mesh.asset using Guid(af90e95c2eaf1b048ae70ba1d3669d6e) (NativeFormatImporter) -> (artifact id: 'fe03600bb28acddc56b026fce7e8764b') in 0.0131855 seconds
+Refreshing native plugins compatible for Editor in 2.42 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=c33541ab2ffd3e44ca271db493700494): Total: 2.073 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=83 (actual=83, local cache=0, cache server=0)
+		Asset DB Process Time: managed=11 ms, native=1909 ms
+		Asset DB Callback time: managed=53 ms, native=98 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1592, non-scripts=4342
+		Asset File Changes: new=0, changed=40, moved=0, deleted=0
+		Scan Filter Count: 89
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.200ms
+	Scan: 95.606ms
+	OnSourceAssetsModified: 0.249ms
+	CategorizeAssetsWithTransientArtifact: 0.132ms
+	ProcessAssetsWithTransientArtifactChanges: 0.352ms
+	CategorizeAssets: 43.354ms
+	ImportOutOfDateAssets: 1767.148ms (0.968ms without children)
+		ImportManagerImport: 1760.628ms (29.983ms without children)
+			ImportInProcess: 1729.779ms
+			UpdateCategorizedAssets: 0.867ms
+		ReloadNativeAssets: 0.237ms
+		UnloadImportedAssets: 0.626ms
+		ReloadImportedAssets: 1.361ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 2.210ms
+		InitializingProgressBar: 0.021ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.004ms
+		OnDemandSchedulerStart: 1.092ms
+	PostProcessAllAssets: 57.138ms
+	Hotreload: 94.800ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.824ms
+	UnloadStreamsBegin: 0.478ms
+	PersistCurrentRevisions: 1.230ms
+	UnloadStreamsEnd: 0.757ms
+	Untracked: 10.937ms
+
+Start importing Assets/Scenes/Scene_KharDun_CenarioA.unity using Guid(da9b5889038707b4ebe6f072fa7550e0) (DefaultImporter) -> (artifact id: '4f84745b16e678cdd84cbbdf280abab0') in 0.0825185 seconds
+Refreshing native plugins compatible for Editor in 3.56 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=9f9d9124a30d7e84487147b2b3125ce4): Total: 0.182 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+Crash!!!
+SymInit: Symbol-SearchPath: 'D:/Planet Discover/6000.3.28f1/Editor/Data/Mono;.;D:\Planet Discover\Game;D:\Planet Discover\Game\Library\BurstCache\JIT;D:\Planet Discover\6000.3.28f1\Editor;C:\Windows;C:\Windows\system32;', symOptions: 534, UserName: 'mayke'
+OS-Version: 10.0.0
+D:\Planet Discover\6000.3.28f1\Editor\Unity.exe:Unity.exe (00007FF67E140000), size: 290816 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 6000.3.28.2093
+C:\Windows\SYSTEM32\ntdll.dll:ntdll.dll (00007FFE9CC10000), size: 2064384 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\System32\KERNEL32.DLL:KERNEL32.DLL (00007FFE9C8A0000), size: 794624 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5915
+C:\Windows\System32\KERNELBASE.dll:KERNELBASE.dll (00007FFE9A430000), size: 3104768 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6280
+C:\Windows\System32\USER32.dll:USER32.dll (00007FFE9C3A0000), size: 1708032 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\System32\win32u.dll:win32u.dll (00007FFE9A2A0000), size: 139264 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\System32\GDI32.dll:GDI32.dll (00007FFE9CBA0000), size: 176128 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6157
+C:\Windows\System32\gdi32full.dll:gdi32full.dll (00007FFE9A780000), size: 1150976 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6157
+C:\Windows\System32\msvcp_win.dll:msvcp_win.dll (00007FFE9AB90000), size: 643072 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\System32\ucrtbase.dll:ucrtbase.dll (00007FFE9A930000), size: 1048576 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\System32\IMM32.DLL:IMM32.DLL (00007FFE9C680000), size: 192512 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6157
+D:\Planet Discover\6000.3.28f1\Editor\Unity.dll:Unity.dll (00007FFDF5840000), size: 92499968 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 6000.3.28.2093
+C:\Windows\System32\CRYPT32.dll:CRYPT32.dll (00007FFE9A2D0000), size: 1429504 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6157
+C:\Windows\System32\ADVAPI32.dll:ADVAPI32.dll (00007FFE9BB40000), size: 724992 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6328
+C:\Windows\System32\msvcrt.dll:msvcrt.dll (00007FFE9AC30000), size: 647168 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 7.0.19041.3636
+D:\Planet Discover\6000.3.28f1\Editor\s3tcompress.dll:s3tcompress.dll (00007FFE7ACD0000), size: 180224 (result: 0), SymType: '-deferred-', PDB: ''
+C:\Windows\System32\sechost.dll:sechost.dll (00007FFE9B4C0000), size: 651264 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6328
+D:\Planet Discover\6000.3.28f1\Editor\etccompress.dll:etccompress.dll (00007FFE32110000), size: 5070848 (result: 0), SymType: '-deferred-', PDB: ''
+C:\Windows\System32\RPCRT4.dll:RPCRT4.dll (00007FFE9B3A0000), size: 1179648 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6280
+C:\Windows\System32\bcrypt.dll:bcrypt.dll (00007FFE9AAE0000), size: 159744 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5369
+D:\Planet Discover\6000.3.28f1\Editor\ispc_texcomp.dll:ispc_texcomp.dll (00007FFE4C4B0000), size: 1826816 (result: 0), SymType: '-deferred-', PDB: ''
+C:\Windows\System32\ole32.dll:ole32.dll (00007FFE9C550000), size: 1224704 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5915
+D:\Planet Discover\6000.3.28f1\Editor\compress_bc7e.dll:compress_bc7e.dll (00007FFE4BD90000), size: 1433600 (result: 0), SymType: '-deferred-', PDB: ''
+C:\Windows\System32\combase.dll:combase.dll (00007FFE9B7E0000), size: 3489792 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+D:\Planet Discover\6000.3.28f1\Editor\FreeImage.dll:FreeImage.dll (0000000180000000), size: 5332992 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 3.18.0.0
+D:\Planet Discover\6000.3.28f1\Editor\libfbxsdk.dll:libfbxsdk.dll (00007FFE19E60000), size: 8069120 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 2020.3.11.0
+C:\Windows\System32\SETUPAPI.dll:SETUPAPI.dll (00007FFE9ADF0000), size: 4653056 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\System32\WS2_32.dll:WS2_32.dll (00007FFE9B330000), size: 438272 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\System32\cfgmgr32.dll:cfgmgr32.dll (00007FFE9A730000), size: 319488 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3996
+D:\Planet Discover\6000.3.28f1\Editor\WinPixEventRuntime.dll:WinPixEventRuntime.dll (00007FFE8E730000), size: 57344 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 1.0.2403.8001
+D:\Planet Discover\6000.3.28f1\Editor\umbraoptimizer64.dll:umbraoptimizer64.dll (00007FFE31FE0000), size: 1187840 (result: 0), SymType: '-deferred-', PDB: ''
+C:\Windows\System32\SHELL32.dll:SHELL32.dll (00007FFE9BC00000), size: 7798784 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\System32\SHLWAPI.dll:SHLWAPI.dll (00007FFE9C980000), size: 372736 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6392
+C:\Windows\System32\OLEAUT32.dll:OLEAUT32.dll (00007FFE9B260000), size: 839680 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\System32\WINTRUST.dll:WINTRUST.dll (00007FFE9AB10000), size: 471040 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\WinSxS\amd64_microsoft.windows.common-controls_6595b64144ccf1df_6.0.19041.6456_none_60b8a6cb71f64256\COMCTL32.dll:COMCTL32.dll (00007FFE83720000), size: 2732032 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 6.10.19041.6456
+C:\Windows\SYSTEM32\d3d11.dll:d3d11.dll (00007FFE95440000), size: 2506752 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\dwmapi.dll:dwmapi.dll (00007FFE97E30000), size: 188416 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6157
+C:\Windows\SYSTEM32\dxgi.dll:dxgi.dll (00007FFE98B20000), size: 1007616 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\HID.DLL:HID.DLL (00007FFE98AE0000), size: 53248 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\IPHLPAPI.DLL:IPHLPAPI.DLL (00007FFE996C0000), size: 241664 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\d3d12.dll:d3d12.dll (00007FFE75860000), size: 151552 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\OPENGL32.dll:OPENGL32.dll (00007FFE6B930000), size: 1212416 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\MSVCP140.dll:MSVCP140.dll (00007FFE67290000), size: 655360 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 14.52.37029.0
+C:\Windows\SYSTEM32\VCRUNTIME140.dll:VCRUNTIME140.dll (00007FFE7B080000), size: 176128 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 14.52.37029.0
+C:\Windows\SYSTEM32\VCRUNTIME140_1.dll:VCRUNTIME140_1.dll (00007FFE97150000), size: 53248 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 14.52.37029.0
+C:\Windows\SYSTEM32\WINMM.dll:WINMM.dll (00007FFE91E50000), size: 159744 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\WINHTTP.dll:WINHTTP.dll (00007FFE93DB0000), size: 1089536 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\GLU32.dll:GLU32.dll (00007FFE73510000), size: 180224 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+D:\Planet Discover\6000.3.28f1\Editor\SketchUpAPI.dll:SketchUpAPI.dll (00007FFE195C0000), size: 8990720 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 23.0.0.0
+D:\Planet Discover\6000.3.28f1\Editor\NativeProxyHelper.dll:NativeProxyHelper.dll (00007FFE31CB0000), size: 1789952 (result: 0), SymType: '-deferred-', PDB: ''
+C:\Windows\SYSTEM32\Secur32.dll:Secur32.dll (00007FFE86100000), size: 49152 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\VERSION.dll:VERSION.dll (00007FFE91E80000), size: 40960 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\WSOCK32.dll:WSOCK32.dll (00007FFE8D020000), size: 36864 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.1
+C:\Windows\SYSTEM32\kernel.appcore.dll:kernel.appcore.dll (00007FFE98130000), size: 73728 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3758
+D:\Planet Discover\6000.3.28f1\Editor\SketchUpCommonPreferences.dll:SketchUpCommonPreferences.dll (00007FFE67210000), size: 499712 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 23.0.0.0
+C:\Windows\SYSTEM32\SSPICLI.DLL:SSPICLI.DLL (00007FFE9A150000), size: 204800 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6328
+C:\Windows\SYSTEM32\MSWSOCK.DLL:MSWSOCK.DLL (00007FFE99A30000), size: 434176 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5915
+C:\Windows\SYSTEM32\MSASN1.dll:MSASN1.dll (00007FFE99E60000), size: 73728 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\System32\bcryptprimitives.dll:bcryptprimitives.dll (00007FFE9A8A0000), size: 532480 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5007
+C:\Windows\system32\uxtheme.dll:uxtheme.dll (00007FFE97BA0000), size: 647168 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\windows.storage.dll:windows.storage.dll (00007FFE98330000), size: 8015872 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\SYSTEM32\Wldp.dll:Wldp.dll (00007FFE99CD0000), size: 176128 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\System32\SHCORE.dll:SHCORE.dll (00007FFE9B730000), size: 708608 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\profapi.dll:profapi.dll (00007FFE9A1D0000), size: 147456 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6033
+C:\Windows\System32\clbcatq.dll:clbcatq.dll (00007FFE9C6B0000), size: 692224 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 2001.12.10941.16384
+C:\Windows\system32\IconCodecService.dll:IconCodecService.dll (00007FFE8D140000), size: 36864 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.1
+C:\Windows\SYSTEM32\WindowsCodecs.dll:WindowsCodecs.dll (00007FFE97950000), size: 1794048 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\system32\wbem\wbemprox.dll:wbemprox.dll (00007FFE7D9C0000), size: 69632 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.4474
+C:\Windows\SYSTEM32\wbemcomn.dll:wbemcomn.dll (00007FFE88FB0000), size: 589824 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\System32\netprofm.dll:netprofm.dll (00007FFE97840000), size: 258048 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.4355
+C:\Windows\system32\wbem\wbemsvc.dll:wbemsvc.dll (00007FFE85EF0000), size: 81920 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.4474
+C:\Windows\System32\npmproxy.dll:npmproxy.dll (00007FFE93D20000), size: 65536 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.4239
+C:\Windows\system32\wbem\fastprox.dll:fastprox.dll (00007FFE85A00000), size: 1097728 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\amsi.dll:amsi.dll (00007FFE83E20000), size: 126976 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.4355
+C:\Windows\SYSTEM32\USERENV.dll:USERENV.dll (00007FFE9A190000), size: 188416 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\ProgramData\Microsoft\Windows Defender\platform\4.18.26100.4-0\MpOav.dll:MpOav.dll (00007FFE83D70000), size: 675840 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 4.18.26100.4
+C:\Windows\SYSTEM32\CRYPTSP.dll:CRYPTSP.dll (00007FFE99C20000), size: 98304 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5856
+C:\Windows\system32\rsaenh.dll:rsaenh.dll (00007FFE992E0000), size: 229376 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6093
+C:\Windows\SYSTEM32\CRYPTBASE.dll:CRYPTBASE.dll (00007FFE99C40000), size: 49152 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\System32\imagehlp.dll:imagehlp.dll (00007FFE9C380000), size: 118784 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\System32\NSI.dll:NSI.dll (00007FFE9C370000), size: 32768 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\dhcpcsvc6.DLL:dhcpcsvc6.DLL (00007FFE94380000), size: 94208 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\dhcpcsvc.DLL:dhcpcsvc.DLL (00007FFE94760000), size: 118784 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\DNSAPI.dll:DNSAPI.dll (00007FFE99710000), size: 827392 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5369
+C:\Windows\system32\napinsp.dll:napinsp.dll (00007FFE7CDB0000), size: 94208 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\system32\pnrpnsp.dll:pnrpnsp.dll (00007FFE7CD90000), size: 110592 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\system32\wshbth.dll:wshbth.dll (00007FFE7E5B0000), size: 118784 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5848
+C:\Windows\system32\NLAapi.dll:NLAapi.dll (00007FFE96FC0000), size: 118784 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\System32\winrnr.dll:winrnr.dll (00007FFE7CD70000), size: 73728 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\System32\fwpuclnt.dll:fwpuclnt.dll (00007FFE8DDD0000), size: 524288 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6328
+C:\Windows\System32\rasadhlp.dll:rasadhlp.dll (00007FFE8C3B0000), size: 40960 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6328
+D:\Planet Discover\6000.3.28f1\Editor\AMDUnityPlugin.DLL:AMDUnityPlugin.DLL (00007FFE18220000), size: 9895936 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\6000.3.28f1\Editor\NVUnityPlugin.DLL:NVUnityPlugin.DLL (00007FFE29AF0000), size: 1646592 (result: 0), SymType: '-deferred-', PDB: ''
+C:\Windows\SYSTEM32\gpapi.dll:gpapi.dll (00007FFE98AF0000), size: 143360 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.4355
+C:\Windows\System32\cryptnet.dll:cryptnet.dll (00007FFE86150000), size: 200704 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\WINNSI.DLL:WINNSI.DLL (00007FFE961A0000), size: 45056 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+D:\Planet Discover\6000.3.28f1\Editor\Data\Tools\astcenc-sse2.dll:astcenc-sse2.dll (00007FFE66350000), size: 364544 (result: 0), SymType: '-deferred-', PDB: ''
+C:\Windows\SYSTEM32\mfplat.dll:mfplat.dll (00007FFE7E7E0000), size: 1818624 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6280
+C:\Windows\SYSTEM32\RTWorkQ.DLL:RTWorkQ.DLL (00007FFE82460000), size: 212992 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.4842
+C:\Windows\SYSTEM32\mfreadwrite.dll:mfreadwrite.dll (00007FFE74420000), size: 1085440 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6033
+C:\Windows\SYSTEM32\Mf.dll:Mf.dll (00007FFE75890000), size: 544768 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6033
+C:\Windows\SYSTEM32\MFCORE.DLL:MFCORE.DLL (00007FFE63960000), size: 4775936 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\SYSTEM32\powrprof.dll:powrprof.dll (00007FFE997E0000), size: 307200 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.3636
+C:\Windows\SYSTEM32\ksuser.dll:ksuser.dll (00007FFE87F40000), size: 36864 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.1
+C:\Windows\SYSTEM32\UMPDC.dll:UMPDC.dll (00007FFE996A0000), size: 73728 (result: 0), SymType: '-deferred-', PDB: ''
+C:\Windows\SYSTEM32\CompPkgSup.DLL:CompPkgSup.DLL (00007FFE8E130000), size: 225280 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.4355
+C:\Windows\System32\Windows.Media.dll:Windows.Media.dll (00007FFE6E730000), size: 7495680 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\System32\Windows.ApplicationModel.dll:Windows.ApplicationModel.dll (00007FFE87510000), size: 954368 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6216
+C:\Windows\System32\twinapi.appcore.dll:twinapi.appcore.dll (00007FFE93410000), size: 2109440 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5848
+C:\Windows\System32\Windows.StateRepositoryPS.dll:Windows.StateRepositoryPS.dll (00007FFE872A0000), size: 1335296 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\System32\AppXDeploymentClient.dll:AppXDeploymentClient.dll (00007FFE936D0000), size: 1073152 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\System32\WinTypes.dll:WinTypes.dll (00007FFE962D0000), size: 1404928 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6456
+C:\Windows\System32\MMDevApi.dll:MMDevApi.dll (00007FFE8F780000), size: 544768 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5915
+C:\Windows\System32\DEVOBJ.dll:DEVOBJ.dll (00007FFE9A030000), size: 208896 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\AUDIOSES.DLL:AUDIOSES.DLL (00007FFE80620000), size: 1576960 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\resourcepolicyclient.dll:resourcepolicyclient.dll (00007FFE97D30000), size: 81920 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.4355
+C:\Windows\System32\DriverStore\FileRepository\u0201039.inf_amd64_89c3272f19eab06b\B025980\aticfx64.dll:aticfx64.dll (00007FFE91E90000), size: 1814528 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 31.0.21925.1001
+C:\Windows\System32\DriverStore\FileRepository\u0201039.inf_amd64_89c3272f19eab06b\B025980\atiuxp64.dll:atiuxp64.dll (00007FFE91E10000), size: 233472 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 31.0.21925.1001
+C:\Windows\System32\DriverStore\FileRepository\u0201039.inf_amd64_89c3272f19eab06b\B025980\atidxx64.dll:atidxx64.dll (00007FFE8FE90000), size: 32972800 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 31.0.21925.1001
+C:\Windows\SYSTEM32\apphelp.dll:apphelp.dll (00007FFE973C0000), size: 606208 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.6157
+C:\Windows\SYSTEM32\amdihk64.dll:amdihk64.dll (00007FFE8FE30000), size: 217088 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 2.0.0.1788
+C:\Windows\SYSTEM32\dxcore.dll:dxcore.dll (00007FFE92050000), size: 241664 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5794
+C:\Windows\SYSTEM32\opencl.dll:opencl.dll (00007FFE6A080000), size: 516096 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 3.0.1.0
+D:\Planet Discover\6000.3.28f1\Editor\radeonrays.dll:radeonrays.dll (00007FFE4C100000), size: 344064 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\6000.3.28f1\Editor\Data\MonoBleedingEdge\EmbedRuntime\mono-2.0-bdwgc.dll:mono-2.0-bdwgc.dll (00007FFE170A0000), size: 10756096 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\Game\Library\PackageCache\com.unity.burst@bfa84123c21a\.Runtime\MonoDebuggerHandling.dll:MonoDebuggerHandling.dll (00007FFE67E30000), size: 368640 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\Game\Library\PackageCache\com.unity.burst@bfa84123c21a\.Runtime\burst-llvm-23.dll:burst-llvm-23.dll (00007FFDFB2F0000), size: 69603328 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\Game\Library\BurstCache\JIT\90472e24bf4e34e576d939e636ab1990.dll:90472e24bf4e34e576d939e636ab1990.dll (00007FFE74190000), size: 167936 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\Game\Library\BurstCache\JIT\66734ca76d7b62828cafb1acdb51014f.dll:66734ca76d7b62828cafb1acdb51014f.dll (00007FFE8F0F0000), size: 114688 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\Game\Library\BurstCache\JIT\55f698a9e8b6a94a51da29c9a066d020.dll:55f698a9e8b6a94a51da29c9a066d020.dll (00007FFE97160000), size: 49152 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\Game\Library\BurstCache\JIT\2da490366bb6b8e56e55c193692f8a27.dll:2da490366bb6b8e56e55c193692f8a27.dll (00007FFE7F4F0000), size: 32768 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\Game\Library\BurstCache\JIT\49e544b5a588715de681523f00f14158.dll:49e544b5a588715de681523f00f14158.dll (00007FFE7CDF0000), size: 20480 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\Game\Library\BurstCache\JIT\b1683544d682589a457d3520e58733b3.dll:b1683544d682589a457d3520e58733b3.dll (00007FFE7CDE0000), size: 49152 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\Game\Library\BurstCache\JIT\ba5da26582b66751157140208426e653.dll:ba5da26582b66751157140208426e653.dll (00007FFE74180000), size: 20480 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\Game\Library\BurstCache\JIT\3a675b8ea68be548ea01301616e784a7.dll:3a675b8ea68be548ea01301616e784a7.dll (00007FFE74170000), size: 53248 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\Game\Library\BurstCache\JIT\d14445eafa3a1c9db6a24fc7bc2cb229.dll:d14445eafa3a1c9db6a24fc7bc2cb229.dll (00007FFE74160000), size: 57344 (result: 0), SymType: '-deferred-', PDB: ''
+D:\Planet Discover\Game\Library\BurstCache\JIT\73ddaf2151060e2e1da749b4304b9ba1.dll:73ddaf2151060e2e1da749b4304b9ba1.dll (00007FFE74150000), size: 32768 (result: 0), SymType: '-deferred-', PDB: ''
+C:\Windows\SYSTEM32\dbghelp.dll:dbghelp.dll (00007FFE94780000), size: 2101248 (result: 0), SymType: '-deferred-', PDB: '', fileVersion: 10.0.19041.5848
+
+========== OUTPUTTING STACK TRACE ==================
+
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+0x00007FFDF87D8D40 (Unity) AssetResolver::UpdateAssetCachedInfo
+0x00007FFDF87BA5A6 (Unity) GetAssetCachedInfoV2
+0x00007FFDF8759507 (Unity) AssetDatabasePropertyV2::FetchAssetMetaInfo
+0x00007FFDF8758CB7 (Unity) AssetDatabasePropertyV2::DoNext_Internal
+0x00007FFDF875DD50 (Unity) AssetDatabasePropertyV2::Next
+0x00007FFDF6B643A5 (Unity) HierarchyIterator_CUSTOM_Next_internal
+0x0000018151B22C98 (Mono JIT Code) (wrapper managed-to-native) UnityEditor.HierarchyIterator:Next_internal_Injected (intptr,UnityEngine.Bindings.ManagedSpanWrapper&,bool)
+0x0000018151B22B3B (Mono JIT Code) UnityEditor.HierarchyIterator:Next_internal (UnityEngine.EntityId[],bool)
+0x0000018151B229C3 (Mono JIT Code) UnityEditor.HierarchyIterator:Next (UnityEngine.EntityId[])
+0x0000018151A4FBCB (Mono JIT Code) UnityEditor.AssetDatabase/<FindEverywhere>d__43`1<T_REF>:MoveNext ()
+0x00000181548B4836 (Mono JIT Code) UnityEditor.SceneTemplate.SceneTemplateUtils/<GetSceneTemplates>d__19:MoveNext ()
+0x0000018151A4EC2D (Mono JIT Code) System.Linq.Enumerable/SelectEnumerableIterator`2<TSource_REF, TResult_REF>:MoveNext ()
+0x00000181548B4402 (Mono JIT Code) System.Linq.Enumerable/WhereSelectEnumerableIterator`2<TSource_REF, TResult_REF>:ToList ()
+0x0000018369DA5FA7 (Mono JIT Code) System.Linq.Enumerable:ToList<TSource_REF> (System.Collections.Generic.IEnumerable`1<TSource_REF>)
+0x00000181548B1223 (Mono JIT Code) UnityEditor.SceneTemplate.SceneTemplateUtils:GetSceneTemplateInfos ()
+0x000001815489F02B (Mono JIT Code) UnityEditor.SceneTemplate.SceneTemplateService:UpdateSceneTemplatesOnSceneSave (UnityEngine.SceneManagement.Scene)
+0x000001815489EC93 (Mono JIT Code) UnityEditor.SceneTemplate.SceneTemplateService:OnSceneSaved (UnityEngine.SceneManagement.Scene)
+0x000001815489EF0D (Mono JIT Code) (wrapper delegate-invoke) <Module>:invoke_void_Scene (UnityEngine.SceneManagement.Scene)
+0x000001815489EB7C (Mono JIT Code) UnityEditor.SceneManagement.EditorSceneManager:Internal_SceneSaved (UnityEngine.SceneManagement.Scene)
+0x00000181547DCF52 (Mono JIT Code) (wrapper runtime-invoke) <Module>:runtime_invoke_void_Scene (object,intptr,intptr,intptr)
+0x00007FFE1732712E (mono-2.0-bdwgc) [C:\build\output\Unity-Technologies\mono\mono\mini\mini-runtime.c:3445] mono_jit_runtime_invoke 
+0x00007FFE172689F4 (mono-2.0-bdwgc) [C:\build\output\Unity-Technologies\mono\mono\metadata\object.c:3068] do_runtime_invoke 
+0x00007FFE17268AE0 (mono-2.0-bdwgc) [C:\build\output\Unity-Technologies\mono\mono\metadata\object.c:3115] mono_runtime_invoke 
+0x00007FFDF6835894 (Unity) scripting_method_invoke
+0x00007FFDF683C753 (Unity) ScriptingInvocation::Invoke
+0x00007FFDF6837CF5 (Unity) ScriptingInvocation::Invoke<void>
+0x00007FFDF6E24723 (Unity) Scripting::UnityEditor::SceneManagement::EditorSceneManagerProxy::Internal_SceneSaved
+0x00007FFDF7451607 (Unity) EditorSceneManager::SaveSceneAsAnAssetAtPath
+0x00007FFDF745282C (Unity) EditorSceneManager::SaveSceneFromScript
+0x00007FFDF6E3AA24 (Unity) EditorSceneManagerBindings::SaveSceneInternal
+0x00007FFDF6B39A12 (Unity) EditorSceneManager_CUSTOM_SaveSceneInternal
+0x000001815489DC58 (Mono JIT Code) (wrapper managed-to-native) UnityEditor.SceneManagement.EditorSceneManager:SaveSceneInternal_Injected (UnityEngine.SceneManagement.Scene&,UnityEngine.Bindings.ManagedSpanWrapper&,bool)
+0x000001815489DB23 (Mono JIT Code) UnityEditor.SceneManagement.EditorSceneManager:SaveSceneInternal (UnityEngine.SceneManagement.Scene,string,bool)
+0x000001815489CDFB (Mono JIT Code) UnityEditor.SceneManagement.EditorSceneManager:SaveScene (UnityEngine.SceneManagement.Scene,string,bool)
+0x000001815489CD1B (Mono JIT Code) UnityEditor.SceneManagement.EditorSceneManager:SaveScene (UnityEngine.SceneManagement.Scene,string)
+0x000001815489CB5B (Mono JIT Code) [D:\Planet Discover\Game\Assets\Scripts\Editor\KharDunFullSceneDresser.cs:1034] PlanetDiscover.EditorTools.KharDunFullSceneDresser:SaveSceneSafe (UnityEngine.SceneManagement.Scene,string) 
+0x0000018154879C0B (Mono JIT Code) [D:\Planet Discover\Game\Assets\Scripts\Editor\KharDunFullSceneDresser.cs:379] PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressCenarioA (PlanetDiscover.EditorTools.KharDunFullSceneDresser/AssetLib) 
+0x00000181547F45D3 (Mono JIT Code) [D:\Planet Discover\Game\Assets\Scripts\Editor\KharDunFullSceneDresser.cs:64] PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesInternal () 
+0x00000181547F43CB (Mono JIT Code) [D:\Planet Discover\Game\Assets\Scripts\Editor\KharDunFullSceneDresser.cs:51] PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesBatch () 
+0x0000018369DAB265 (Mono JIT Code) (wrapper runtime-invoke) object:runtime_invoke_void (object,intptr,intptr,intptr)
+0x00007FFE1732712E (mono-2.0-bdwgc) [C:\build\output\Unity-Technologies\mono\mono\mini\mini-runtime.c:3445] mono_jit_runtime_invoke 
+0x00007FFE172689F4 (mono-2.0-bdwgc) [C:\build\output\Unity-Technologies\mono\mono\metadata\object.c:3068] do_runtime_invoke 
+0x00007FFE17268AE0 (mono-2.0-bdwgc) [C:\build\output\Unity-Technologies\mono\mono\metadata\object.c:3115] mono_runtime_invoke 
+0x00007FFDF6835894 (Unity) scripting_method_invoke
+0x00007FFDF683C753 (Unity) ScriptingInvocation::Invoke
+0x00007FFDF7069F3A (Unity) Application::ParseARGVCommands
+0x00007FFDF705FEEE (Unity) Application::FinishLoadingProject
+0x00007FFDF6E58F53 (Unity) UnityMain
+0x00007FF67E142F2A (Unity) __scrt_common_main_seh
+0x00007FFE9C8B7374 (KERNEL32) BaseThreadInitThunk
+0x00007FFE9CC5CC91 (ntdll) RtlUserThreadStart
+
+========== END OF STACKTRACE ===========
+
+A crash has been intercepted by the crash handler. For call stack and other details, see the latest crash report generated in:
+ * C:/Users/mayke/AppData/Local/Temp/Unity/Editor/Crashes
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+

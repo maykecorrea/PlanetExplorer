@@ -1,0 +1,232 @@
+PLANET DISCOVER - HABILIDADES ÚNICAS (169 ícones, 256x256 PNG)
+Gerado no Google Flow. Cada pasta é uma classe ou lendário.
+
+
+== 00. Sobrevivente / Survivor (`sucateiro` — 6 habilidades) ==
+suc_focus.png  -  Sobrecarga de Núcleo
+suc_rush.png  -  Investida Cinética
+suc_shrapnel.png  -  Disparo de Estilhaço
+suc_first_aid.png  -  Sutura de Campo
+suc_adapt_armor.png  -  Adaptação de Campo
+suc_last_stand.png  -  Instinto do Ponto Zero
+
+== 01. Bio-Alquimista (`bio_alquimista` — 6 habilidades) ==
+alq_nanosoro.png  -  Cápsula de Nano-Soro
+alq_eter_cell.png  -  Injeção de Célula de Éter
+alq_antitoxin.png  -  Soro Purificador
+alq_acid_flask.png  -  Ampola Corrosiva
+alq_defib.png  -  Desfibrilador Quântico
+alq_panacea_nova.png  -  Elixir da Convergência
+
+== 02. Luminar (`luminar` — 7 habilidades) ==
+lum_restore.png  -  Luz Restauradora
+lum_regen.png  -  Campo de Nanoregeneração
+lum_protect.png  -  Égide Física
+lum_shell.png  -  Domo Arcano
+lum_purify.png  -  Purgação Estelar
+lum_resurrect.png  -  Despertar Solar
+lum_holy.png  -  Feixe Solar — Holy
+
+== 03. Terraformador (`terraformador` — 6 habilidades) ==
+ter_tectonic.png  -  Fratura Tectônica
+ter_tidal.png  -  Maremoto Local
+ter_solar_wind.png  -  Vento Solar
+ter_cryo_bloom.png  -  Cristalização Glacial
+ter_spore_mist.png  -  Névoa de Esporos
+ter_planet_pulse.png  -  Ressonância Planetária
+
+== 04. Vanguarda (`vanguarda` — 6 habilidades) ==
+van_break_weapon.png  -  Quebra de Armamento
+van_break_armor.png  -  Ruptura de Couraça
+van_kinetic_brake.png  -  Freio Cinético
+van_ether_drain.png  -  Corte de Interferência
+van_bastion_taunt.png  -  Chamado do Bastião
+van_titan_slam.png  -  Esmagamento Titânico
+
+== 05. Emissário (`emissario` — 6 habilidades) ==
+emi_inspire.png  -  Frequência de Coragem
+emi_intimidate.png  -  Pulso de Pavor
+emi_attune.png  -  Super-Sintonia
+emi_alpha_sleep.png  -  Onda Alfa — Hibernação
+emi_provoke_fury.png  -  Provocação Neural
+emi_verdict_doom.png  -  Sentença da Frequência
+
+== 06. Sintetizador (`sintetizador` — 6 habilidades) ==
+sin_vital_pulse.png  -  Pulso Vital Harmônico
+sin_ether_wave.png  -  Onda de Éter
+sin_tempo_rhythm.png  -  Ritmo Relativístico
+sin_resonance_atk.png  -  Ressonância de Poder
+sin_barrier_chord.png  -  Acorde de Escudo
+sin_cosmic_symphony.png  -  Sinfonia Cósmica
+
+== 07. Lançador Orbital (`lancador_orbital` — 6 habilidades) ==
+lan_thrust.png  -  Estocada Perfurante
+lan_low_jump.png  -  Salto Tático
+lan_sky_pierce.png  -  Lança Antiaérea
+lan_orbital_drop.png  -  Salto Orbital
+lan_mach_sweep.png  -  Varredura Supersônica
+lan_meteor_lance.png  -  Lança do Cometa
+
+== 08. Cibermonge (`cibermonge` — 8 habilidades) ==
+mon_spin.png  -  Impacto Giratório
+mon_rep.png  -  Sequência Hidráulica
+mon_aura.png  -  Pulso de Éter
+mon_chakra.png  -  Fluxo Interno — Chakra
+mon_purif.png  -  Descontaminar
+mon_shock.png  -  Onda de Choque
+mon_rev.png  -  Reanimar
+mon_doom.png  -  Golpe de Colapso
+
+== 09. Psiônico (`psionico` — 6 habilidades) ==
+psi_blind.png  -  Blefe Óptico
+psi_silence.png  -  Corte Vocal
+psi_drain.png  -  Sifão Vital & de Éter
+psi_confuse.png  -  Curto-Circuito Neural
+psi_atheist.png  -  Corte de Sinal
+psi_petrify.png  -  Cristalização
+
+== 10. Cronomante Estelar (`cronomante_estelar` — 6 habilidades) ==
+cro_haste.png  -  Aceleração Temporal
+cro_slow.png  -  Dilatação Negativa
+cro_float.png  -  Campo Antigravidade
+cro_reflect.png  -  Espelho de Fase
+cro_gravity.png  -  Poço Gravitacional
+cro_meteor.png  -  Chuva de Meteoros
+
+== 11. Ronin de Cristal (`ronin_cristal` — 6 habilidades) ==
+ron_ashura.png  -  Corte Ashura
+ron_murasame.png  -  Lâmina Murasame
+ron_kiyomori.png  -  Postura Kiyomori
+ron_kiku.png  -  Fenda Kiku-Ichimonji
+ron_muramasa.png  -  Sussurro de Muramasa
+ron_masamune.png  -  Ascensão Masamune
+
+== 12. Saqueador (`saqueador` — 6 habilidades) ==
+saq_backstab.png  -  Corte nas Costas
+saq_steal_gold.png  -  Sifão de Créditos & EXP
+saq_steal_gear.png  -  Extração de Equipamento
+saq_smoke_dash.png  -  Passo de Fumaça
+saq_charm.png  -  Sedução Neural
+saq_phantom_heist.png  -  Roubo Quântico
+
+== 13. Cavaleiro do Vazio (`cavaleiro_vazio` — 6 habilidades) ==
+cav_sang.png  -  Lâmina Sanguínea
+cav_abis.png  -  Corte Abissal
+cav_rupt.png  -  Ruptura do Vazio
+cav_armor_pact.png  -  Pacto de Obsidiana
+cav_onda.png  -  Onda de Matéria Escura
+cav_colap.png  -  Colapso Gravitacional
+
+== 15. Arcanista de Plasma (`arcanista_plasma` — 7 habilidades) ==
+arc_fire.png  -  Explosão de Plasma Solar
+arc_bliz.png  -  Lança Crio-Zero
+arc_thun.png  -  Arco Voltaico
+arc_pois.png  -  Nuvem de Radiação
+arc_toad.png  -  Transmutação Quântica
+arc_death.png  -  Desintegração Molecular
+arc_flare.png  -  Fulgor Estelar — Flare
+
+== 16. Atirador de Fótons (`atirador_fotons` — 6 habilidades) ==
+ati_focused_shot.png  -  Tiro Concentrado
+ati_knee_shot.png  -  Tiro no Joelho
+ati_headshot_aim.png  -  Mira Craniana — Headshot
+ati_armor_pierce.png  -  Disparo Perfurante de Fótons
+ati_recoil_vault.png  -  Salto de Recuo
+ati_photon_rain.png  -  Chuva de Fótons Orbitais
+
+== 17. Tecelã de Néon (`tecela_neon` — 6 habilidades) ==
+tec_siphon_dance.png  -  Dança do Sifão
+tec_slow_waltz.png  -  Valsa da Distorção
+tec_weaken_step.png  -  Passo do Enfraquecimento
+tec_chaos_ribbon.png  -  Fitas da Interferência
+tec_entropy_dance.png  -  Dança da Entropia
+tec_cycle_reset.png  -  Reset de Ciclo
+
+== 18. Espectro de Fase (`espectro_fase` — 6 habilidades) ==
+esp_shuriken.png  -  Disco de Fase
+esp_grenade.png  -  Granada de Fótons
+esp_utsusemi.png  -  Clone de Fase — Utsusemi
+esp_shadow_step.png  -  Salto de Sombra
+esp_venom_blade.png  -  Lâmina Neurotóxica
+esp_phase_barrage.png  -  Tempestade de Lâminas Quânticas
+
+== 19. Invocador Cósmico (`invocador_cosmico` — 8 habilidades — **1 por Invocação!**) ==
+inv_valkyrie_cryo.png  -  Invocar: Valkíria Crio
+inv_archon_volt.png  -  Invocar: Arquiteto Voltaico
+inv_titan_solar.png  -  Invocar: Titã Solar
+inv_colossus_earth.png  -  Invocar: Colosso Tectônico
+inv_leviathan.png  -  Invocar: Leviatã Abissal
+inv_phoenix.png  -  Invocar: Fênix Estelar
+inv_aegis_prism.png  -  Invocar: Égide Prismática
+inv_bahamut.png  -  Invocar: Dragão de Nébulas — Bahamut
+
+== 20. Holográfico (`holografico` — 6 habilidades) ==
+hol_mimic.png  -  Espelhamento Quântico
+hol_decoy.png  -  Isca Holográfica
+hol_prism_beam.png  -  Feixe Refratado
+hol_phase_swap.png  -  Troca de Posição
+hol_mirror_shield.png  -  Camada Especular
+hol_singularity_clone.png  -  Sobreposição Quântica
+
+== 21. Núcleo Primordial (`nucleo_primordial` — 6 habilidades) ==
+nuc_omni_strike.png  -  Golpe da Origem
+nuc_stellar_pulse.png  -  Pulso Primordial
+nuc_equinox.png  -  Equinócio Perfeito
+nuc_zero_armor.png  -  Manto do Ponto Zero
+nuc_star_forge.png  -  Forja Estelar
+nuc_big_bang.png  -  Plenitude Cósmica — Genesis
+
+== L1. Paladina Solar — Angelica Solis (5 habilidades) ==
+leg_pal_stasis.png  -  Julgamento de Estase
+leg_pal_split.png  -  Fenda Sísmica
+leg_pal_crush.png  -  Corte Aniquilador
+leg_pal_light.png  -  Estocada do Relâmpago
+leg_pal_nova.png  -  Supernova Sagrada
+
+== L2. Grão-Arquiteto da Lâmina — Valerius Korr (4 habilidades) ==
+leg_orl_solar_cleave.png  -  Corte Solar Supremo
+leg_orl_void_siphon.png  -  Dreno do Arquiteto
+leg_orl_armor_shatter.png  -  Ruptura de Arquitetura
+leg_orl_trinity_blade.png  -  Trindade da Lâmina
+
+== L3. Engenheiro Balístico — Dante Ferros (4 habilidades) ==
+leg_mus_leg.png  -  Disparo nos Propulsores
+leg_mus_arm.png  -  Disparo nos Atuadores
+leg_mus_head.png  -  Calibração Balística — Headshot
+leg_mus_seal.png  -  Selo Purificador
+
+== L4. Inquisidor Psiônico — Lucien Vey (4 habilidades) ==
+leg_beo_blind_blade.png  -  Lâmina do Eclipse
+leg_beo_petrify_blade.png  -  Sentença de Quartzo
+leg_beo_shock.png  -  Impacto de Choque
+leg_beo_dispel.png  -  Purificação Total
+
+== L5. Híbrida Dracônica — Nyra Astria (4 habilidades) ==
+leg_rei_cryo_breath.png  -  Sopro Glacial Dracônico
+leg_rei_solar_breath.png  -  Sopro Solar Dracônico
+leg_rei_volt_breath.png  -  Sopro Voltaico Dracônico
+leg_rei_holy.png  -  Julgamento Estelar
+
+== L6. Quebradora de Sistemas — Rhea Voss (4 habilidades) ==
+leg_mel_break_helm.png  -  Demolir Visor
+leg_mel_break_armor.png  -  Demolir Carapaça
+leg_mel_break_weapon.png  -  Demolir Armamento
+leg_mel_system_crash.png  -  Colapso de Sistema
+
+== L7. Mercenário Dimensional — Kieran Ashvale (4 habilidades) ==
+leg_cld_braver.png  -  Corte Valente
+leg_cld_cross.png  -  Corte Cruzado
+leg_cld_meteorain.png  -  Chuva de Cometas
+leg_cld_omnislash.png  -  Onicorte — Omnislash
+
+== L8. Gêmeos da Anomalia — Selene & Noxian Vaelor (4 habilidades) ==
+leg_gem_celeste.png  -  Tempestade Celeste — Selene
+leg_gem_abissal.png  -  Vórtice Abissal — Noxian
+leg_gem_asura.png  -  Ressonância Asura
+leg_gem_eclipse.png  -  Convergência Yin-Yang
+
+== L9. Corsário Estelar — Darian Locke (4 habilidades) ==
+leg_bal_plunder.png  -  Pilhagem Completa
+leg_bal_leg_snipe.png  -  Tiro de Contenção
+leg_bal_barrage.png  -  Rajada Orbital — Barrage
+leg_bal_star_salvo.png  -  Salva da Fragata

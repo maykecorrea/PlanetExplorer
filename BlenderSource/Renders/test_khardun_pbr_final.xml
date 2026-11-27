@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="11" result="Passed" total="11" passed="11" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-11-24 18:49:21Z" end-time="2026-11-24 18:49:27Z" duration="5,6421361">
+  <test-suite type="TestSuite" id="1000" name="Planet Discover" fullname="Planet Discover" runstate="Runnable" testcasecount="127" result="Passed" start-time="2026-11-24 18:49:21Z" end-time="2026-11-24 18:49:27Z" duration="5.642136" total="11" passed="11" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="1148" name="PlanetDiscover.Tests.EditMode.dll" fullname="D:/Planet Discover/Game/Library/ScriptAssemblies/PlanetDiscover.Tests.EditMode.dll" runstate="Runnable" testcasecount="127" result="Passed" start-time="2026-11-24 18:49:21Z" end-time="2026-11-24 18:49:27Z" duration="5.596491" total="11" passed="11" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="8908" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="1149" name="PlanetDiscover" fullname="PlanetDiscover" runstate="Runnable" testcasecount="127" result="Passed" start-time="2026-11-24 18:49:21Z" end-time="2026-11-24 18:49:27Z" duration="5.591032" total="11" passed="11" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1150" name="Tests" fullname="PlanetDiscover.Tests" runstate="Runnable" testcasecount="127" result="Passed" start-time="2026-11-24 18:49:21Z" end-time="2026-11-24 18:49:27Z" duration="5.584807" total="11" passed="11" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestSuite" id="1151" name="EditMode" fullname="PlanetDiscover.Tests.EditMode" runstate="Runnable" testcasecount="80" result="Passed" start-time="2026-11-24 18:49:21Z" end-time="2026-11-24 18:49:27Z" duration="5.562242" total="11" passed="11" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-suite type="TestFixture" id="1089" name="KharDunCenarioABlockoutTests" fullname="PlanetDiscover.Tests.EditMode.KharDunCenarioABlockoutTests" classname="PlanetDiscover.Tests.EditMode.KharDunCenarioABlockoutTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-11-24 18:49:21Z" end-time="2026-11-24 18:49:21Z" duration="0.125709" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1090" name="Grid72x44_AllThreePaths_AllArenas_AndAllRequiredSockets_AreValidAndReachable" fullname="PlanetDiscover.Tests.EditMode.KharDunCenarioABlockoutTests.Grid72x44_AllThreePaths_AllArenas_AndAllRequiredSockets_AreValidAndReachable" methodname="Grid72x44_AllThreePaths_AllArenas_AndAllRequiredSockets_AreValidAndReachable" classname="PlanetDiscover.Tests.EditMode.KharDunCenarioABlockoutTests" runstate="Runnable" seed="1498553324" result="Passed" start-time="2026-11-24 18:49:21Z" end-time="2026-11-24 18:49:21Z" duration="0.083536" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1091" name="Scene_KharDun_CenarioA_ExistsOnDisk" fullname="PlanetDiscover.Tests.EditMode.KharDunCenarioABlockoutTests.Scene_KharDun_CenarioA_ExistsOnDisk" methodname="Scene_KharDun_CenarioA_ExistsOnDisk" classname="PlanetDiscover.Tests.EditMode.KharDunCenarioABlockoutTests" runstate="Runnable" seed="1025766357" result="Passed" start-time="2026-11-24 18:49:21Z" end-time="2026-11-24 18:49:21Z" duration="0.001030" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="1092" name="KharDunCenarioBAndBalanceTests" fullname="PlanetDiscover.Tests.EditMode.KharDunCenarioBAndBalanceTests" classname="PlanetDiscover.Tests.EditMode.KharDunCenarioBAndBalanceTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-11-24 18:49:21Z" end-time="2026-11-24 18:49:22Z" duration="0.106805" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1093" name="CenarioB_48x32_FourPillars_AbyssBlocksIsland_CrystalBridgeUnlocksPedestalAndHiddenPortal" fullname="PlanetDiscover.Tests.EditMode.KharDunCenarioBAndBalanceTests.CenarioB_48x32_FourPillars_AbyssBlocksIsland_CrystalBridgeUnlocksPedestalAndHiddenPortal" methodname="CenarioB_48x32_FourPillars_AbyssBlocksIsland_CrystalBridgeUnlocksPedestalAndHiddenPortal" classname="PlanetDiscover.Tests.EditMode.KharDunCenarioBAndBalanceTests" runstate="Runnable" seed="45604390" result="Passed" start-time="2026-11-24 18:49:21Z" end-time="2026-11-24 18:49:21Z" duration="0.015120" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1095" name="EarlyGameBalance_SmallDamageNumbers_Lv1VsLv3IsDeath_Lv1VsLv2WinnableWithCritsAndPotion_AndXpCurve" fullname="PlanetDiscover.Tests.EditMode.KharDunCenarioBAndBalanceTests.EarlyGameBalance_SmallDamageNumbers_Lv1VsLv3IsDeath_Lv1VsLv2WinnableWithCritsAndPotion_AndXpCurve" methodname="EarlyGameBalance_SmallDamageNumbers_Lv1VsLv3IsDeath_Lv1VsLv2WinnableWithCritsAndPotion_AndXpCurve" classname="PlanetDiscover.Tests.EditMode.KharDunCenarioBAndBalanceTests" runstate="Runnable" seed="334966795" result="Passed" start-time="2026-11-24 18:49:21Z" end-time="2026-11-24 18:49:22Z" duration="0.087247" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1094" name="Scene_KharDun_CenarioB_ExistsOnDisk" fullname="PlanetDiscover.Tests.EditMode.KharDunCenarioBAndBalanceTests.Scene_KharDun_CenarioB_ExistsOnDisk" methodname="Scene_KharDun_CenarioB_ExistsOnDisk" classname="PlanetDiscover.Tests.EditMode.KharDunCenarioBAndBalanceTests" runstate="Runnable" seed="1740182138" result="Passed" start-time="2026-11-24 18:49:22Z" end-time="2026-11-24 18:49:22Z" duration="0.000676" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="1096" name="KharDunCenarioCAndMerchantTests" fullname="PlanetDiscover.Tests.EditMode.KharDunCenarioCAndMerchantTests" classname="PlanetDiscover.Tests.EditMode.KharDunCenarioCAndMerchantTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-11-24 18:49:22Z" end-time="2026-11-24 18:49:27Z" duration="5.305891" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1097" name="CenarioC_60x44_CidadeDoKoor_Loops_Chests_MiniBoss_AndBossArena_AreAllReachable" fullname="PlanetDiscover.Tests.EditMode.KharDunCenarioCAndMerchantTests.CenarioC_60x44_CidadeDoKoor_Loops_Chests_MiniBoss_AndBossArena_AreAllReachable" methodname="CenarioC_60x44_CidadeDoKoor_Loops_Chests_MiniBoss_AndBossArena_AreAllReachable" classname="PlanetDiscover.Tests.EditMode.KharDunCenarioCAndMerchantTests" runstate="Runnable" seed="1476403675" result="Passed" start-time="2026-11-24 18:49:22Z" end-time="2026-11-24 18:49:22Z" duration="0.008623" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1102" name="DwarfMerchant_RescuedToShipEngineRoom_RemovesMarkup_RemovesCap_PlaysFirstGratitudeDialogue_AndPersistsInSave" fullname="PlanetDiscover.Tests.EditMode.KharDunCenarioCAndMerchantTests.DwarfMerchant_RescuedToShipEngineRoom_RemovesMarkup_RemovesCap_PlaysFirstGratitudeDialogue_AndPersistsInSave" methodname="DwarfMerchant_RescuedToShipEngineRoom_RemovesMarkup_RemovesCap_PlaysFirstGratitudeDialogue_AndPersistsInSave" classname="PlanetDiscover.Tests.EditMode.KharDunCenarioCAndMerchantTests" runstate="Runnable" seed="1380343395" result="Passed" start-time="2026-11-24 18:49:22Z" end-time="2026-11-24 18:49:23Z" duration="1.340501" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1099" name="FourSaveSlots_BossAutoCheckpoint_7sSlowMoDecision_TimeoutDeath_AndKorrLoyaltyConsequences" fullname="PlanetDiscover.Tests.EditMode.KharDunCenarioCAndMerchantTests.FourSaveSlots_BossAutoCheckpoint_7sSlowMoDecision_TimeoutDeath_AndKorrLoyaltyConsequences" methodname="FourSaveSlots_BossAutoCheckpoint_7sSlowMoDecision_TimeoutDeath_AndKorrLoyaltyConsequences" classname="PlanetDiscover.Tests.EditMode.KharDunCenarioCAndMerchantTests" runstate="Runnable" seed="1556988933" result="Passed" start-time="2026-11-24 18:49:23Z" end-time="2026-11-24 18:49:26Z" duration="3.517443" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1098" name="KoorDwarfMerchant_Enforces50PercentMarkup_5Heal5ManaCap_25PercentSellBack_SavePersistence_AndBossVideoHook" fullname="PlanetDiscover.Tests.EditMode.KharDunCenarioCAndMerchantTests.KoorDwarfMerchant_Enforces50PercentMarkup_5Heal5ManaCap_25PercentSellBack_SavePersistence_AndBossVideoHook" methodname="KoorDwarfMerchant_Enforces50PercentMarkup_5Heal5ManaCap_25PercentSellBack_SavePersistence_AndBossVideoHook" classname="PlanetDiscover.Tests.EditMode.KharDunCenarioCAndMerchantTests" runstate="Runnable" seed="2139378525" result="Passed" start-time="2026-11-24 18:49:26Z" end-time="2026-11-24 18:49:27Z" duration="0.375507" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1100" name="PlugAndPlayBase_BuildSettingsRegistered_AssetSlotHotSwap_AndRuntimeControllerRules" fullname="PlanetDiscover.Tests.EditMode.KharDunCenarioCAndMerchantTests.PlugAndPlayBase_BuildSettingsRegistered_AssetSlotHotSwap_AndRuntimeControllerRules" methodname="PlugAndPlayBase_BuildSettingsRegistered_AssetSlotHotSwap_AndRuntimeControllerRules" classname="PlanetDiscover.Tests.EditMode.KharDunCenarioCAndMerchantTests" runstate="Runnable" seed="1329798882" result="Passed" start-time="2026-11-24 18:49:27Z" end-time="2026-11-24 18:49:27Z" duration="0.048115" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1101" name="Scene_KharDun_CenarioC_ExistsOnDisk" fullname="PlanetDiscover.Tests.EditMode.KharDunCenarioCAndMerchantTests.Scene_KharDun_CenarioC_ExistsOnDisk" methodname="Scene_KharDun_CenarioC_ExistsOnDisk" classname="PlanetDiscover.Tests.EditMode.KharDunCenarioCAndMerchantTests" runstate="Runnable" seed="1580873360" result="Passed" start-time="2026-11-24 18:49:27Z" end-time="2026-11-24 18:49:27Z" duration="0.000448" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Saving results to: C:/Users/mayke/AppData/LocalLow/PlanetDiscoverStudio/Planet Discover\TestResults.xml
+]]></output>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

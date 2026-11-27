@@ -1,0 +1,947 @@
+VBCSCompilerServerWatchdog: watching VBCSCompiler (PID 5436)
+[Licensing::Module] Trying to connect to existing licensing client channel...
+[Licensing::IpcConnector] Channel LicenseClient-mayke doesn't exist
+Built from '6000.3/respin/6000.3.28f1-21f78c3e21d1' branch; Version is '6000.3.28f1 (8f082d2fe476) revision 9373741'; Using compiler version '194234433'; Build Type 'Release'
+OS: 'Windows 10  (10.0.19045) 64bit Professional' Language: 'pt' Physical Memory: 8191 MB
+BatchMode: 1, IsHumanControllingUs: 0, StartBugReporterOnCrash: 0, Is64bit: 1
+System  architecture: x64
+Process architecture: x64
+Date: 2026-11-24T18:47:04Z
+[Licensing::Module] Successfully launched the LicensingClient (PId: 4772)
+
+COMMAND LINE ARGUMENTS:
+D:\Planet Discover\6000.3.28f1\Editor\Unity.exe
+-batchmode
+-projectPath
+D:\Planet Discover\Game
+-executeMethod
+PlanetDiscover.EditorTools.KharDunFullSceneDresser.DressAllThreeKharDunScenesBatch
+-logFile
+D:\Planet Discover\BlenderSource\Renders\dress_khardun_pbr_final.log
+-quit
+Successfully changed project path to: D:\Planet Discover\Game
+D:/Planet Discover/Game
+[UnityMemory] Configuration Parameters - Can be set up in boot.config
+    "memorysetup-temp-allocator-size-nav-mesh-worker=65536"
+    "memorysetup-temp-allocator-size-audio-worker=65536"
+    "memorysetup-temp-allocator-size-gfx=262144"
+    "memorysetup-allocator-temp-initial-block-size-main=262144"
+    "memorysetup-allocator-temp-initial-block-size-worker=262144"
+    "memorysetup-temp-allocator-size-background-worker=32768"
+    "memorysetup-temp-allocator-size-job-worker=262144"
+    "memorysetup-temp-allocator-size-preload-manager=33554432"
+    "memorysetup-remapper-allocator-initial-capacity=32768"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-bucket-allocator-granularity=16"
+    "memorysetup-bucket-allocator-bucket-count=8"
+    "memorysetup-bucket-allocator-block-size=33554432"
+    "memorysetup-bucket-allocator-block-count=8"
+    "memorysetup-main-allocator-block-size=16777216"
+    "memorysetup-thread-allocator-block-size=16777216"
+    "memorysetup-gfx-main-allocator-block-size=16777216"
+    "memorysetup-gfx-thread-allocator-block-size=16777216"
+    "memorysetup-cache-allocator-block-size=4194304"
+    "memorysetup-typetree-allocator-block-size=2097152"
+    "memorysetup-profiler-bucket-allocator-granularity=16"
+    "memorysetup-profiler-bucket-allocator-bucket-count=8"
+    "memorysetup-profiler-bucket-allocator-block-size=33554432"
+    "memorysetup-profiler-bucket-allocator-block-count=8"
+    "memorysetup-profiler-allocator-block-size=16777216"
+    "memorysetup-profiler-editor-allocator-block-size=1048576"
+    "memorysetup-temp-allocator-size-main=16777216"
+    "memorysetup-job-temp-allocator-block-size=2097152"
+    "memorysetup-job-temp-allocator-block-size-background=1048576"
+    "memorysetup-job-temp-allocator-reduction-small-platforms=262144"
+    "memorysetup-temp-allocator-size-cloud-worker=32768"
+Player connection [11068]  Target information:
+
+Player connection [11068]  * "[IP] 192.168.0.4 [Port] 55504 [Flags] 2 [Guid] 3232264943 [EditorId] 3232264943 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-GAO71PN) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-mayke" at "2026-11-24T18:47:04.9158144Z"
+Player connection [11068] Host joined multi-casting on [225.0.0.222:54997]...
+Player connection [11068] Host joined alternative multi-casting on [225.0.0.222:34997]...
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+[Licensing::Client] Code 10 while verifying Licensing Client signature (process Id: 4772, path: "D:/Planet Discover/6000.3.28f1/Editor/Data/Resources/Licensing/Client/Unity.Licensing.Client.exe")
+[Licensing::Module] LicensingClient has failed validation; ignoring
+[Licensing::Client] Handshaking with LicensingClient:
+  Version:                 1.19.0+4cc3dda
+  Session Id:              bcbf757ede0244f182016107ac36624c
+  Correlation Id:          4dc044c9d94e9f45d000be8273c197af
+  External correlation Id: 7619322774942178054
+  Machine Id:              lfJhV1AlPn12nXQeU0daJATjHJo=
+[Licensing::Module] Successfully connected to LicensingClient on channel: "LicenseClient-mayke" (connect: 0.18s, validation: 0.22s, handshake: 0.29s)
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-mayke-notifications" at "2026-11-24T18:47:05.4287779Z"
+[Licensing::Module] Connected to LicensingClient (PId: 4772, launch time: 0.01, total connection time: 0.69s)
+[Licensing::Module] Error: Access token is unavailable; failed to update
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] License group:
+  Id: 4673086194805-UnityPersXXXX
+  Product: Unity Personal
+  Type: Assigned
+  Expiration: Unlimited
+[Licensing::Client] Successfully updated license, isAsync: True, time: 0.04
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] Licensing Background thread has ended after 0.78s
+[Package Manager] Connected to IPC stream "Upm-10828" after 0.9 seconds.
+[Licensing::Client] Successfully resolved entitlement details
+Library Redirect Path: Library/
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+Refreshing native plugins compatible for Editor in 5.37 ms, found 0 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Initialize engine version: 6000.3.28f1 (8f082d2fe476)
+[Subsystems] Discovering subsystems at path D:/Planet Discover/6000.3.28f1/Editor/Data/Resources/UnitySubsystems
+[Subsystems] Discovering subsystems at path D:/Planet Discover/Game/Assets
+GfxDevice: creating device client; kGfxThreadingModeNonThreaded
+Direct3D:
+    Version:  Direct3D 11.0 [level 11.1]
+    Renderer: Radeon RX550/550 Series (ID=0x699f)
+    Vendor:   ATI
+    VRAM:     4040 MB
+    Driver:   31.0.21925.1001
+Initialize mono
+Mono path[0] = 'D:/Planet Discover/6000.3.28f1/Editor/Data/Managed'
+Mono path[1] = 'D:/Planet Discover/6000.3.28f1/Editor/Data/MonoBleedingEdge/lib/mono/unityjit-win32'
+Mono config path = 'D:/Planet Discover/6000.3.28f1/Editor/Data/MonoBleedingEdge/etc'
+Using monoOptions --debugger-agent=transport=dt_socket,embedding=1,server=y,suspend=n,address=127.0.0.1:56828
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+Using cacheserver namespaces - metadata:defaultmetadata, artifacts:defaultartifacts
+ImportWorker Server TCP listen port: 0
+AcceleratorClientConnectionCallback - disconnected - :0
+Begin MonoManager ReloadAssembly
+Registering precompiled unity dll's ...
+Register platform support module: D:/Planet Discover/6000.3.28f1/Editor/Data/PlaybackEngines/WebGLSupport/UnityEditor.WebGL.Extensions.dll
+Register platform support module: D:/Planet Discover/6000.3.28f1/Editor/Data/PlaybackEngines/WindowsStandaloneSupport/UnityEditor.WindowsStandalone.Extensions.dll
+Registered in 0.052733 seconds.
+- Loaded All Assemblies, in  1.780 seconds
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Package Manager log level set to [2]
+ScheduleIndexationOnStartup MainProcess:False IndexOnStartup:False
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in  1.752 seconds
+Domain Reload Profiling: 3529ms
+	BeginReloadAssembly (845ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (0ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (8ms)
+	RebuildCommonClasses (114ms)
+	RebuildNativeTypeToScriptingClass (37ms)
+	initialDomainReloadingComplete (174ms)
+	LoadAllAssembliesAndSetupDomain (607ms)
+		LoadAssemblies (850ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (586ms)
+			TypeCache.Refresh (582ms)
+				TypeCache.ScanAssembly (544ms)
+			BuildScriptInfoCaches (1ms)
+			ResolveRequiredComponents (1ms)
+	FinalizeReload (1753ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (1654ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (132ms)
+			SetLoadedEditorAssemblies (11ms)
+			BeforeProcessingInitializeOnLoad (223ms)
+			ProcessInitializeOnLoadAttributes (385ms)
+			ProcessInitializeOnLoadMethodAttributes (903ms)
+			AfterProcessingInitializeOnLoad (0ms)
+			EditorAssembliesLoaded (0ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (0ms)
+[Licensing::Client] Successfully resolved entitlement details
+Application.AssetDatabase Initial Refresh Start
+[Package Manager] Restoring resolved packages state from cache
+[Licensing::Client] Successfully resolved entitlement details
+[Package Manager] Registered 62 packages:
+  Packages from [https://packages.unity.com]:
+    com.unity.ai.navigation@2.0.16 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ai.navigation@d0cf77b009bb)
+    com.unity.collab-proxy@2.14.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.collab-proxy@ac5a9def1e96)
+    com.unity.ide.rider@3.1.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ide.rider@570989d4a882)
+    com.unity.ide.visualstudio@2.0.26 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ide.visualstudio@a99d56dec63f)
+    com.unity.inputsystem@1.20.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.inputsystem@2436e68c60c4)
+    com.unity.timeline@1.8.13 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.timeline@3a22918286f5)
+    com.unity.visualscripting@1.9.12 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.visualscripting@4edfcc09512f)
+    com.unity.pipeline@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.pipeline@178b93997022)
+    com.unity.cinemachine@3.1.7 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.cinemachine@f3f96bcb59af)
+    com.unity.splines@2.9.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.splines@edbe9aefec91)
+    com.unity.nuget.mono-cecil@1.11.6 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.nuget.mono-cecil@ecb9724e46ff)
+    com.unity.nuget.newtonsoft-json@3.2.2 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.nuget.newtonsoft-json@4dfd81071c64)
+    com.unity.mathematics@1.3.3 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.mathematics@19a9377c4ffa)
+    com.unity.settings-manager@2.1.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.settings-manager@0b8638c5ce86)
+    com.unity.searcher@4.9.5 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.searcher@a463122f2c00)
+    com.unity.burst@1.8.31 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.burst@bfa84123c21a)
+    com.unity.collections@2.7.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.collections@88d5bf65ce66)
+    com.unity.test-framework.performance@3.5.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.test-framework.performance@8b56083ec0f0)
+  Built-in packages:
+    com.unity.multiplayer.center@1.0.1 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.multiplayer.center@f01f4ba8d00a)
+    com.unity.render-pipelines.universal@17.3.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.render-pipelines.universal@029be7ffa662)
+    com.unity.test-framework@1.6.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.test-framework@bd7f943e9647)
+    com.unity.ugui@2.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ugui@44a561608371)
+    com.unity.modules.accessibility@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.accessibility)
+    com.unity.modules.adaptiveperformance@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.adaptiveperformance)
+    com.unity.modules.ai@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.ai)
+    com.unity.modules.androidjni@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.androidjni)
+    com.unity.modules.animation@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.animation)
+    com.unity.modules.assetbundle@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.assetbundle)
+    com.unity.modules.audio@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.audio)
+    com.unity.modules.cloth@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.cloth)
+    com.unity.modules.director@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.director)
+    com.unity.modules.imageconversion@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.imageconversion)
+    com.unity.modules.imgui@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.imgui)
+    com.unity.modules.jsonserialize@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.jsonserialize)
+    com.unity.modules.particlesystem@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.particlesystem)
+    com.unity.modules.physics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.physics)
+    com.unity.modules.physics2d@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.physics2d)
+    com.unity.modules.screencapture@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.screencapture)
+    com.unity.modules.terrain@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.terrain)
+    com.unity.modules.terrainphysics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.terrainphysics)
+    com.unity.modules.tilemap@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.tilemap)
+    com.unity.modules.ui@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.ui)
+    com.unity.modules.uielements@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.uielements)
+    com.unity.modules.umbra@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.umbra)
+    com.unity.modules.unityanalytics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unityanalytics)
+    com.unity.modules.unitywebrequest@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequest)
+    com.unity.modules.unitywebrequestassetbundle@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequestassetbundle)
+    com.unity.modules.unitywebrequestaudio@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequestaudio)
+    com.unity.modules.unitywebrequesttexture@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequesttexture)
+    com.unity.modules.unitywebrequestwww@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.unitywebrequestwww)
+    com.unity.modules.vectorgraphics@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.vectorgraphics)
+    com.unity.modules.vehicles@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.vehicles)
+    com.unity.modules.video@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.video)
+    com.unity.modules.vr@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.vr)
+    com.unity.modules.wind@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.wind)
+    com.unity.modules.xr@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.xr)
+    com.unity.modules.subsystems@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.subsystems)
+    com.unity.modules.hierarchycore@1.0.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.modules.hierarchycore)
+    com.unity.ext.nunit@2.0.5 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.ext.nunit@d8c07649098d)
+    com.unity.render-pipelines.core@17.3.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.render-pipelines.core@3424017a4ec3)
+    com.unity.shadergraph@17.3.0 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.shadergraph@d526115bb944)
+    com.unity.render-pipelines.universal-config@17.0.3 (location: D:\Planet Discover\Game\Library\PackageCache\com.unity.render-pipelines.universal-config@8dc1aab4af1d)
+[Subsystems] No new subsystems found in resolved package list.
+[Package Manager] Done registering packages in 0.03 seconds
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+Starting: D:\Planet Discover\6000.3.28f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/1900b0aE.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssemblies
+WorkingDir: D:/Planet Discover/Game
+DisplayProgressbar: Compiling Scripts
+ExitCode: 0 Duration: 2s370ms
+[ 776/1052  0s] ILPP-Configuration Library/ilpp-configuration.nevergeneratedoutput
+*** Tundra build success (1.55 seconds), 1 items updated, 1052 evaluated
+AssetDatabase: script compilation time: 4.032445s
+Begin MonoManager ReloadAssembly
+- Loaded All Assemblies, in  4.292 seconds
+'Assets/Scripts/Presentation/AetherMagicArtEffect3DController.ExpandedSkills.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+'Packages/com.unity.cinemachine/Editor/Editors/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+'Packages/com.unity.cinemachine/Editor/Obsolete/CinemachineVirtualCameraBaseEditor.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+'Assets/Scripts/Presentation/AetherMagicArtEffect3DController.cs' contains partial class of Unity.Object, exactly 1 of the partial classes needs to be in a file with the same filename. This is to know the one that can be referenced from ie. GameObjects
+Refreshing native plugins compatible for Editor in 58.62 ms, found 4 plugins.
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Assembly reference Packages/com.unity.cinemachine/Editor/Samples/ExposeHDRPInternals/HDRP-Editor-ref.asmref has no target assembly definition
+Refreshing native plugins compatible for Editor in 3.64 ms, found 4 plugins.
+Start HTTP server: port:7800
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnEndpointsChanged () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:174)
+Unity.Pipeline.LiveDescriptorFile:.ctor (string,Newtonsoft.Json.Linq.JObject,Unity.Pipeline.IEndpointRegistrationService,System.Func`1<string>,System.TimeSpan,System.Func`2<int, bool>) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:97)
+Unity.Pipeline.LiveDescriptorFile:.ctor (string,Newtonsoft.Json.Linq.JObject,Unity.Pipeline.IEndpointRegistrationService,System.Func`1<string>,System.TimeSpan) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:68)
+Unity.Pipeline.PipelineDescriptorPublisher:Start () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/PipelineDescriptorPublisher.cs:81)
+Unity.Pipeline.PipelineDescriptorPublisher:OnEditorLoaded () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/PipelineDescriptorPublisher.cs:43)
+System.Reflection.RuntimeMethodInfo:Invoke (object,System.Reflection.BindingFlags,System.Reflection.Binder,object[],System.Globalization.CultureInfo)
+System.Reflection.MethodBase:Invoke (object,object[])
+UnityEditor.EditorAssemblies:ProcessInitializeOnLoadMethodAttributes ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+ScheduleIndexationOnStartup MainProcess:True IndexOnStartup:True
+Mono: successfully reloaded assembly
+- Finished resetting the current domain, in  9.048 seconds
+Domain Reload Profiling: 13337ms
+	BeginReloadAssembly (578ms)
+		ExecutionOrderSort (0ms)
+		DisableScriptedObjects (53ms)
+		BackupInstance (0ms)
+		ReleaseScriptingObjects (0ms)
+		CreateAndSetChildDomain (196ms)
+	RebuildCommonClasses (94ms)
+	RebuildNativeTypeToScriptingClass (36ms)
+	initialDomainReloadingComplete (125ms)
+	LoadAllAssembliesAndSetupDomain (3456ms)
+		LoadAssemblies (2709ms)
+		RebuildTransferFunctionScriptingTraits (0ms)
+		AnalyzeDomain (1001ms)
+			TypeCache.Refresh (765ms)
+				TypeCache.ScanAssembly (721ms)
+			BuildScriptInfoCaches (190ms)
+			ResolveRequiredComponents (36ms)
+	FinalizeReload (9049ms)
+		ReleaseScriptCaches (0ms)
+		RebuildScriptCaches (0ms)
+		SetupLoadedEditorAssemblies (7229ms)
+			LogAssemblyErrors (0ms)
+			InitializePlatformSupportModulesInManaged (50ms)
+			SetLoadedEditorAssemblies (14ms)
+			BeforeProcessingInitializeOnLoad (424ms)
+			ProcessInitializeOnLoadAttributes (5923ms)
+			ProcessInitializeOnLoadMethodAttributes (810ms)
+			AfterProcessingInitializeOnLoad (6ms)
+			EditorAssembliesLoaded (1ms)
+		ExecutionOrderSort2 (0ms)
+		AwakeInstancesAfterBackupRestoration (42ms)
+Start importing Packages/com.unity.render-pipelines.core/Tests/Editor/UnifiedRayTracing/TraceRays.urtshader using Guid(1142bbad8b9e8c44c83a9775ff120d37) (ScriptedImporter)Launched and connected shader compiler UnityShaderCompiler.exe after 0.11 seconds
+
+Compiling Ray Tracing Shader "TraceRays.urtshader", keywords = <no keywords>
+    finished in 1.06 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '69fa499af1af39f144647efda4826e43') in 1.8245962 seconds
+Start importing Packages/com.unity.render-pipelines.universal/Runtime/RendererFeatures/SurfaceCacheGI/SurfaceCacheCore/RisEstimation.urtshader using Guid(713f6141bd66a134383b787f2eaa7c11) (ScriptedImporter)
+Compiling Ray Tracing Shader "RisEstimation.urtshader", keywords = <no keywords>
+    finished in 0.01 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '456588b7923615879fa60f5a63866ed0') in 0.2409013 seconds
+Start importing Packages/com.unity.render-pipelines.core/Editor/Lighting/ProbeVolume/RenderingLayerMask/TraceRenderingLayerMask.urtshader using Guid(94a070d33e408384bafc1dea4a565df9) (ScriptedImporter)
+Compiling Ray Tracing Shader "TraceRenderingLayerMask.urtshader", keywords = <no keywords>
+    finished in 0.01 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '98e6f1daf13e6330066c9100ccd7445c') in 0.1096427 seconds
+Start importing Packages/com.unity.render-pipelines.universal/Runtime/RendererFeatures/SurfaceCacheGI/SurfaceCacheCore/UniformEstimation.urtshader using Guid(94a39d12848d8d64ca962a72b74e7c50) (ScriptedImporter)
+Compiling Ray Tracing Shader "UniformEstimation.urtshader", keywords = <no keywords>
+    finished in 0.01 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '3f0f3c6ceb02fbc4cc4dd17ace51f78e') in 0.0439724 seconds
+Start importing Packages/com.unity.render-pipelines.core/Tests/Editor/UnifiedRayTracing/TraceTransparentRays.urtshader using Guid(6513c3b892e933c4f8d00c19d5c47532) (ScriptedImporter)
+Compiling Ray Tracing Shader "TraceTransparentRays.urtshader", keywords = <no keywords>
+    finished in 0.01 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '5ec5a681b1e39585da36d4c1bad22b5b') in 0.0262498 seconds
+Start importing Packages/com.unity.render-pipelines.core/Editor/Lighting/ProbeVolume/DynamicGI/DynamicGISkyOcclusion.urtshader using Guid(5a2a534753fbdb44e96c3c78b5a6999d) (ScriptedImporter)
+Compiling Ray Tracing Shader "DynamicGISkyOcclusion.urtshader", keywords = <no keywords>
+    finished in 0.01 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '530a05d9a88729b0b84bcf748db97c68') in 0.0428106 seconds
+Start importing Packages/com.unity.render-pipelines.core/Tests/Editor/UnifiedRayTracing/TraceRaysAndFetchAttributes.urtshader using Guid(fbc59f55df2416344b008dc23753cae2) (ScriptedImporter)
+Compiling Ray Tracing Shader "TraceRaysAndFetchAttributes.urtshader", keywords = <no keywords>
+    finished in 0.01 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '466a4267df1c5b8d849c39cc8efdc717') in 0.0365364 seconds
+Start importing Packages/com.unity.render-pipelines.universal/Runtime/RendererFeatures/SurfaceCacheGI/SurfaceCacheCore/RestirCandidateTemporal.urtshader using Guid(ad3a9f9982f8c4f4a839a78955e78458) (ScriptedImporter)
+Compiling Ray Tracing Shader "RestirCandidateTemporal.urtshader", keywords = <no keywords>
+    finished in 0.01 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: '07160afc47632ee96dde055e78a22ff4') in 0.0334817 seconds
+Start importing Packages/com.unity.render-pipelines.core/Editor/Lighting/ProbeVolume/VirtualOffset/TraceVirtualOffset.urtshader using Guid(ff2cbab5da58bf04d82c5f34037ed123) (ScriptedImporter)
+Compiling Ray Tracing Shader "TraceVirtualOffset.urtshader", keywords = <no keywords>
+    finished in 0.00 seconds. Local cache hits 1, remote cache hits 0, compiled 0 platform variants
+ -> (artifact id: 'bab5df788f83d1c6b472df30a67dceb2') in 0.0596486 seconds
+Refreshing native plugins compatible for Editor in 4.14 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=38f4d7b1d1c20624ba52de5f6b1c5054): Total: 29.075 seconds - Initiated by InitialRefreshV2(ForceSynchronousImport)
+	Summary:
+		Imports: total=9 (actual=9, local cache=0, cache server=0)
+		Asset DB Process Time: managed=57 ms, native=18583 ms
+		Asset DB Callback time: managed=1753 ms, native=212 ms
+		Scripting: domain reloads=1, domain reload time=4293 ms, compile time=4036 ms, other=137 ms
+		Project Asset Count: scripts=1592, non-scripts=4355
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 0
+	InvokeCustomDependenciesCallbacks: 0.003ms
+	InvokePackagesCallback: 51.141ms
+	ApplyChangesToAssetFolders: 1.322ms
+	Scan: 2346.446ms
+	OnSourceAssetsModified: 0.005ms
+	CategorizeAssetsWithTransientArtifact: 2902.884ms
+	ProcessAssetsWithTransientArtifactChanges: 251.475ms
+	CategorizeAssets: 163.331ms
+	ImportOutOfDateAssets: 11636.518ms (5051.175ms without children)
+		ImportManagerImport: 2485.845ms (58.897ms without children)
+			ImportInProcess: 2425.773ms
+			UpdateCategorizedAssets: 1.175ms
+		CompileScripts: 4035.932ms
+		ReloadNativeAssets: 0.064ms
+		UnloadImportedAssets: 20.468ms
+		ReloadImportedAssets: 34.807ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 2.263ms
+		InitializingProgressBar: 0.012ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.001ms
+		OnDemandSchedulerStart: 5.950ms
+	PostProcessAllAssets: 1904.420ms
+	Hotreload: 13.189ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.005ms
+	UnloadStreamsBegin: 8.397ms
+	PersistCurrentRevisions: 0.941ms
+	UnloadStreamsEnd: 0.002ms
+	GenerateScriptTypeHashes: 6.255ms
+	Untracked: 9794.584ms
+
+Application.AssetDatabase Initial Refresh End
+Scanning for USB devices : 30.250ms
+Initializing Unity extensions:
+[MODES] ModeService[none].Initialize
+[MODES] ModeService[none].LoadModes
+[MODES] Loading mode Default (0) for mode-current-id-Planet Discover
+Unloading 26 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 7579 unused Assets / (5.5 MB). Loaded Objects now: 8416.
+Memory consumption went from 227.4 MB to 221.9 MB.
+Total: 38.756500 ms (FindLiveObjects: 6.926000 ms CreateObjectMapping: 2.058900 ms MarkObjects: 23.739900 ms  DeleteObjects: 6.027900 ms)
+
+Unloading 42 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 43 unused Assets / (43.6 KB). Loaded Objects now: 8416.
+Memory consumption went from 225.6 MB to 225.5 MB.
+Total: 21.690200 ms (FindLiveObjects: 2.129800 ms CreateObjectMapping: 0.490200 ms MarkObjects: 18.820300 ms  DeleteObjects: 0.247100 ms)
+
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_cluster_em_9386.mat using Guid(209f599c282ea4d43ababb1955395027) (NativeFormatImporter) -> (artifact id: '033658d69cec9990bdb707b3428b4745') in 0.0420266 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_crashed_ship_anu.mat using Guid(d1eaf9a0c8d349d47942833171c16c15) (NativeFormatImporter) -> (artifact id: '6e303f45fc6630a1d355f338f5520c24') in 0.0023132 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ArenaEncounter_2.mat using Guid(82e894485f0958946aaa98d6a8d91f72) (NativeFormatImporter) -> (artifact id: 'f5bdaaf85e83537dfd4545a9a4e83916') in 0.0020905 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_PathMid_1.mat using Guid(13b6198beffae9b45aa55dcce231ea03) (NativeFormatImporter) -> (artifact id: 'e18c7617aed9ca444efa83f92c2c4113') in 0.0020994 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_lantern_em_9386.mat using Guid(335d170751e10c54a9a8f58632e927ed) (NativeFormatImporter) -> (artifact id: 'ad011437b719568ebe50d78595661877') in 0.003332 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_camp_shelter_khardun.mat using Guid(63b56b5f554d39640ad7861c55fb8ed4) (NativeFormatImporter) -> (artifact id: '7edad19d225035a33c1cdad1d0b76552') in 0.0040363 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_WestCamp_1.mat using Guid(a3707210a9eb29349bedf6430dec784d) (NativeFormatImporter) -> (artifact id: '5ab35dfb4bc3ee3b0affa61ed2658e6f') in 0.0022799 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_cluster_em_3714.mat using Guid(c3e82487dcf120d4dac5ec4edd097752) (NativeFormatImporter) -> (artifact id: '0b4554fdcf78387e39c2e501ed634699') in 0.0020057 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_khardun_scout_strong_em_2177.mat using Guid(d3432755ccdeeb54a9637c7f5536bbb2) (NativeFormatImporter) -> (artifact id: '24c880ec151187b9b8e9cea9ea118a60') in 0.0022318 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_sword_rock_b.mat using Guid(440e6549d8f1cb745a1d1f5f81be884d) (NativeFormatImporter) -> (artifact id: '33b1a9e17801a28d29947228e1343ffb') in 0.0046331 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_cluster_em_3020.mat using Guid(548d5e6461978654ab2eed3cd1188b48) (NativeFormatImporter) -> (artifact id: '7bd8223ded61349ea110fbddff02979e') in 0.0023839 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_cluster_em_543.mat using Guid(645fe9ba13555ee4f9be63c501ab96ed) (NativeFormatImporter) -> (artifact id: '12b9ba948bc2f7b36ad2a929d28c8744') in 0.0021811 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_camp_supplies_khardun.mat using Guid(749faf271c410124b8de931f0ac999a5) (NativeFormatImporter) -> (artifact id: '1871a9240c68e2184d82630bbdc7b799') in 0.0019658 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_basalt_columns.mat using Guid(84327cd2d266f1a40889052335f445aa) (NativeFormatImporter) -> (artifact id: 'ea9984e766678ac7f7d6298e4d1ca29c') in 0.0019887 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_CliffRock_4.mat using Guid(c44d31d788d2c8e4dacd65bba7a4114d) (NativeFormatImporter) -> (artifact id: 'acb0eb964f81bbe72aa2800b02419715') in 0.0034093 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ArenaEncounter_1.mat using Guid(058f5a0cf40af2f4780a5ca06b71b924) (NativeFormatImporter) -> (artifact id: '94f3ee7851f451c2a281b3b5b6b65e88') in 0.0024764 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_lantern_em_5737.mat using Guid(45d5e1d60b554b64fa0b69ee26d64139) (NativeFormatImporter) -> (artifact id: 'b76b511c986c799c4b79596f93203b67') in 0.0021246 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_EastCaveArea_3.mat using Guid(45f5cdbe3e830be479d7b74084548779) (NativeFormatImporter) -> (artifact id: '9daebaf91a4d1897096c0eb9d115c590') in 0.0020462 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ChestPocket_1.mat using Guid(9555e63252740af4eaa6905824a75444) (NativeFormatImporter) -> (artifact id: '92665637ff4253913fe40762a650b97a') in 0.002014 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_EastPersonagem_1.mat using Guid(a5a73b758a77ac9438af925402b6a3d1) (NativeFormatImporter) -> (artifact id: '3c54ee96a53149c49ee9d5aba605a879') in 0.009002 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ArenaMiniBoss_3.mat using Guid(d5c554dc0035f4d4c905368b96c8bfa3) (NativeFormatImporter) -> (artifact id: '0dc543a62bc32dc13e87b2527551c381') in 0.0023365 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ArenaEncounter_0.mat using Guid(06882912994fd2e4d8a49472b6d1adda) (NativeFormatImporter) -> (artifact id: '8e5c1cb6b52823a9b041164ee899bcb8') in 0.0020693 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ChestPocket_2.mat using Guid(26d20d5c209e8664fbbc426693ea0a23) (NativeFormatImporter) -> (artifact id: 'cf7bdc51453783d86692081b361522ae') in 0.0031759 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_cave_entrance_arch_khardun.mat using Guid(66711dc019ce2614aba3bd920cf7ae0a) (NativeFormatImporter) -> (artifact id: '9ddba42446fa34c5c3c8a25c8e0265bf') in 0.0044105 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_CliffRock_5.mat using Guid(e66b3dee5435e2a47865b714694cc208) (NativeFormatImporter) -> (artifact id: '757400a74d05600bc8c2bc4318788af6') in 0.0026332 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_wreckage_debris_03.mat using Guid(47e9d02c8b75efd42bed13e0928bde75) (NativeFormatImporter) -> (artifact id: '9e09ec158ece7b0f1e89a86f54d9c0f3') in 0.0024668 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_WestCrater_0.mat using Guid(6724f1cb3fb3cd64587f7176cbc566e2) (NativeFormatImporter) -> (artifact id: '427f20894c2f9856ffbb09d30e658707') in 0.0019834 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_PathNorth_1.mat using Guid(8786df7db5363014bb3552a0712da7d9) (NativeFormatImporter) -> (artifact id: '8a0ed8d4396ac847ea16481cdeb50b47') in 0.0057517 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_khardun_scout_weak.mat using Guid(a71fffa2515b8444090629d18e370b3b) (NativeFormatImporter) -> (artifact id: 'd4510bf851f99891ac304fda8d5d6314') in 0.0023587 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_khardun_scout_strong.mat using Guid(080dcd7fea0f87441937ff3908b79fd0) (NativeFormatImporter) -> (artifact id: '28cc0e458d483fbd097ba2bb378c892e') in 0.0021356 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_PathSouth_2.mat using Guid(386ce40b66536694383188afbbaef62c) (NativeFormatImporter) -> (artifact id: '36b45a0fe8382c390ae85adc7d1c5629') in 0.0020755 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_PathSouth_1.mat using Guid(380edcd6b7505be499d6a48d785ba5dc) (NativeFormatImporter) -> (artifact id: '681de518a68756529f2fc2d427902ff8') in 0.0030949 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_stalagmite_a.mat using Guid(2936116bf0683644e9167bfe03b0c3f4) (NativeFormatImporter) -> (artifact id: '4f0ecdb9866e9d240206b0084593329f') in 0.0042825 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_sword_rock_a.mat using Guid(e959d27395ccb3c4b807d8319b04ad7e) (NativeFormatImporter) -> (artifact id: '009e5ef35c54b2e2078e7f432456b5b2') in 0.002389 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_EastPersonagem_2.mat using Guid(1ac39060eb0af0540b604e9582cb87a0) (NativeFormatImporter) -> (artifact id: 'fde5bd6297e17b212d092983e4b4e587') in 0.0023017 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_monster_devorador_crosta_em_2177.mat using Guid(3a20dbee933ce0643b86a1034be82fb7) (NativeFormatImporter) -> (artifact id: 'b7fd0198c996d36d25d5ee70013e3645') in 0.0019701 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_cluster_em_5544.mat using Guid(9a5c128e0ec044b4eb1914e58a6156f0) (NativeFormatImporter) -> (artifact id: '14af899c52abfbf478e49c9900f10c29') in 0.0045417 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_treasure_chest_anu.mat using Guid(1b471fbf7d15919498a66d2d1033f374) (NativeFormatImporter) -> (artifact id: '435fca52f76f000305073176e9b369de') in 0.0029526 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_WestCrater_1.mat using Guid(5b9a1a07e38cb3e41a7bfecaf7f48297) (NativeFormatImporter) -> (artifact id: 'ee7e18c26d6f45345c047a2897b6380a') in 0.0024117 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_EastJunction_2.mat using Guid(8b810ab3f0fa55b4d8541e082f36c7a5) (NativeFormatImporter) -> (artifact id: 'ff804e2895986af871640808da85dfda') in 0.002071 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_rock_cluster.mat using Guid(9b170f30ad5332443965d19aa0d6cd53) (NativeFormatImporter) -> (artifact id: 'ed0f1d5487f862edbcdffadd79121f90') in 0.0020256 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_monster_devorador_crosta.mat using Guid(1cb04b2600ae0d943b354573b850512b) (NativeFormatImporter) -> (artifact id: '6a0788dafed2ba6b68f36e71ceee1bfe') in 0.0041877 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_monster_besta_crosta_em_2177.mat using Guid(5c85e97cb279d594e8ffa35d7b8b49b8) (NativeFormatImporter) -> (artifact id: '8101381d5a3da5044257f1be6bc0844d') in 0.003238 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_cliff_ledge_block.mat using Guid(6c1c430b589ff5d49835b7b0b099dcd4) (NativeFormatImporter) -> (artifact id: 'e16f4e12925a041f4f5bdd3da1318456') in 0.0020911 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_PathNorth_2.mat using Guid(7cd91efc545885f4d82f4a3c66cdda40) (NativeFormatImporter) -> (artifact id: '624b55facaa9e88c1f9beed5fc830402') in 0.0019858 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ArenaMiniBoss_1.mat using Guid(5dfd4246c1fa7ff479c266863a5bfbc8) (NativeFormatImporter) -> (artifact id: 'e9d11cadfc3b8b23ec72a26f03c5b1c6') in 0.0051679 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_CliffRock_3.mat using Guid(bd11e15a81278094d9ce9fc15878c2ce) (NativeFormatImporter) -> (artifact id: 'fb62af9c31c6375c226e2f3ba5d5e8e5') in 0.0038637 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_pedestal_em_703.mat using Guid(ed828878d78dbae4aa65b987802f32c7) (NativeFormatImporter) -> (artifact id: 'd6414d0665d23577b9cc99e652ec73e4') in 0.0022978 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Flat_IronDustCrack.mat using Guid(4e4ccee2b92fb084eb97c57dcf735ea3) (NativeFormatImporter) -> (artifact id: '4c606476329fa8d4bd50741ddc998354') in 0.0018866 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_PathMid_2.mat using Guid(7e1f7c90c4b084d4493ec4d2f58b4a41) (NativeFormatImporter) -> (artifact id: 'c67484ff4d700c45f3964b551eb5a282') in 0.0025368 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_EastCaveArea_2.mat using Guid(9e3f5a2932583d04088ad70debf73e36) (NativeFormatImporter) -> (artifact id: '24e6f3932a8fc5a32929d0d7fd8c108a') in 0.0042309 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_Bifurcation_1.mat using Guid(ae27b16870dbe90489bf7ef6fb241b5c) (NativeFormatImporter) -> (artifact id: 'b328d4bc22bc0afb84e2a2886b07748f') in 0.0023959 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_lantern_em_543.mat using Guid(ae3a9131d166ce044821807e2530bd53) (NativeFormatImporter) -> (artifact id: '6c62705ab08f4f610eb453c77ad90927') in 0.0022265 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_lantern_em_7765.mat using Guid(af52678e75b197b46bb530f2ba498bd9) (NativeFormatImporter) -> (artifact id: '85a24697ab09efa6eca19bf0654a7e74') in 0.0020778 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ArenaMiniBoss_2.mat using Guid(af6337330d1f0e144be6d064d618dd0f) (NativeFormatImporter) -> (artifact id: 'e9b64ef936ecdd0fec328dc3f6e5c14c') in 0.0029537 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_CliffRock_6.mat using Guid(cf6fb838b59515143a8ba3279ebc5b84) (NativeFormatImporter) -> (artifact id: '65b4359507ee9b642087ec8383d80f4f') in 0.0024986 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_ChestPocket_Lv1_Mesh.asset using Guid(800446bb931a97346a3197b6e1f17a88) (NativeFormatImporter) -> (artifact id: '63265cbfeaa2c8ace04f3407f38d317d') in 0.0023881 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_ArenaEncounter_Lv2_Mesh.asset using Guid(90b3088e9d3f3004a827a089094bfe69) (NativeFormatImporter) -> (artifact id: 'bb6e87fb079054c34451d660708ac4e6') in 0.0046149 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_EastPersonagem_Lv2_Mesh.asset using Guid(a0496b967ffec584fa10ba5dde0e4063) (NativeFormatImporter) -> (artifact id: '9d67fc088921f99fdd775440b42f9e2d') in 0.0040659 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_PathNorth_Lv2_Mesh.asset using Guid(d045124c679f5a346a0bc04fac8ddd10) (NativeFormatImporter) -> (artifact id: '1df4eb50485c9f19bd54096e7ba43c45') in 0.0191098 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_ArenaEncounter_Lv0_Mesh.asset using Guid(525084917447b0c44adc99a055a29c68) (NativeFormatImporter) -> (artifact id: 'b39ab896f348b0e2b4dad8f4ded1547f') in 0.0025807 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_CliffRock_Lv3_Mesh.asset using Guid(726f23ff43f37974da6a3431ff824779) (NativeFormatImporter) -> (artifact id: '00631d7e7df446b18e9c65738cd3a188') in 0.0055305 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_WestCrater_Lv0_Mesh.asset using Guid(0493d39edb12b184f89f91ee6c0c2113) (NativeFormatImporter) -> (artifact id: '421abd1e4e6a63383a255bb5b8ad7bfb') in 0.0050444 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_WestCamp_Lv1_Mesh.asset using Guid(140d4d4bb1aeff64aa49ebece018a6bf) (NativeFormatImporter) -> (artifact id: '6346d16d1ae939451ccf6665fa9356db') in 0.0047226 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_CliffRock_Lv6_Mesh.asset using Guid(c4693b0c06c2d4d42ab2656224c3044e) (NativeFormatImporter) -> (artifact id: 'd9480153bc082e01850c4fa305d1befe') in 0.0134482 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_ArenaMiniBoss_Lv2_Mesh.asset using Guid(d49812be20f73134fa2a5c1452c2a7eb) (NativeFormatImporter) -> (artifact id: '2a133b487db0cf503024bf1f4fd63ffb') in 0.0032923 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_ArenaMiniBoss_Lv1_Mesh.asset using Guid(966b87383d9ce034ba0b7e2ce853c2e7) (NativeFormatImporter) -> (artifact id: '70287657ca732979fc83d8b981ef83d1') in 0.0030746 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_PathNorth_Lv1_Mesh.asset using Guid(67929cbb5d56a9e47a59289d5404b9d3) (NativeFormatImporter) -> (artifact id: '886d410ed7ef27ebbf3ca47f9cf56f3d') in 0.0041117 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_PathMid_Lv2_Mesh.asset using Guid(77f6771e77e05384aa5a1fdcdc2ce187) (NativeFormatImporter) -> (artifact id: '474a3a0c336843f125a7f2f180574dca') in 0.0058489 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_PathMid_Lv1_Mesh.asset using Guid(2846078bc04f6e6408282babd1f39327) (NativeFormatImporter) -> (artifact id: 'bbc9da5983e97d7667debcc1dea7e88b') in 0.0027141 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_CliffRock_Lv4_Mesh.asset using Guid(6876581cf0d357b4abf1254c3a778953) (NativeFormatImporter) -> (artifact id: '9971fbcd2b743d7db262a3540511dc43') in 0.0037053 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_EastCaveArea_Lv3_Mesh.asset using Guid(790e60cda9b5b6d4c8c5d19b033c672f) (NativeFormatImporter) -> (artifact id: 'a2e0df3ed5247ccaf311b0b1375e61e6') in 0.0045376 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_WestCrater_Lv1_Mesh.asset using Guid(1af3dfbb6ed7ef14d87d33108a0a370f) (NativeFormatImporter) -> (artifact id: 'a80d8e505205201ca0fde46fd8019c00') in 0.0028854 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_CliffRock_Lv5_Mesh.asset using Guid(9a142a390908add4492ff2c70ea23da1) (NativeFormatImporter) -> (artifact id: '1413e47def5e9499b6319b7d624ab785') in 0.003909 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_EastCaveArea_Lv2_Mesh.asset using Guid(2cda42dd535657f46a252643311d242f) (NativeFormatImporter) -> (artifact id: 'e3686e3a233222e0a0c011cf0a78037c') in 0.0027597 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_PathSouth_Lv1_Mesh.asset using Guid(7c17dbc5e809d6f409d5e429f36a821e) (NativeFormatImporter) -> (artifact id: '98c80083bc2eeb08bf329bb51ecf76b7') in 0.0050286 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_ArenaEncounter_Lv1_Mesh.asset using Guid(dcc2b0f24994dfa4ba09a948a16f66af) (NativeFormatImporter) -> (artifact id: '6a12e5f0fa73d5df0fa75b953e42834a') in 0.0061194 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_ArenaMiniBoss_Lv3_Mesh.asset using Guid(3dc8b7198c2ca0f41b31812948621f87) (NativeFormatImporter) -> (artifact id: 'd59b1e7ad495beb974b737a429121adb') in 0.0026337 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_EastPersonagem_Lv1_Mesh.asset using Guid(4ea01c0bfe90c2d4c9d0cbc969b51ae3) (NativeFormatImporter) -> (artifact id: '0f38faae7c83a620a5bb2d14a3c55540') in 0.0046622 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_PathSouth_Lv2_Mesh.asset using Guid(8e7e6b94ef2d2fe4caa5353eb7ffae92) (NativeFormatImporter) -> (artifact id: '039934c59d6e6727dd0813d04a80d264') in 0.0032765 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_Bifurcation_Lv1_Mesh.asset using Guid(8efe57bbb0ac07f4ebf4e77c8c40bcfe) (NativeFormatImporter) -> (artifact id: 'e3e25bd740da2cb20d48ec89f84d8a10') in 0.002214 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_EastJunction_Lv2_Mesh.asset using Guid(1f826fa44264f274f8d0430b2fb6acea) (NativeFormatImporter) -> (artifact id: 'e4b92734bdb7c45791cc2095bffceb51') in 0.0023095 seconds
+Start importing Assets/Resources/Meshes/KharDun/TerrainA_ChestPocket_Lv2_Mesh.asset using Guid(af90e95c2eaf1b048ae70ba1d3669d6e) (NativeFormatImporter) -> (artifact id: 'fe03600bb28acddc56b026fce7e8764b') in 0.0032836 seconds
+Refreshing native plugins compatible for Editor in 2.38 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=88e9932defc9a394e9dcb3397e011ace): Total: 0.788 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=83 (actual=83, local cache=0, cache server=0)
+		Asset DB Process Time: managed=9 ms, native=643 ms
+		Asset DB Callback time: managed=71 ms, native=63 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1592, non-scripts=4355
+		Asset File Changes: new=0, changed=36, moved=0, deleted=0
+		Scan Filter Count: 89
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.205ms
+	Scan: 92.874ms
+	OnSourceAssetsModified: 2.188ms
+	CategorizeAssetsWithTransientArtifact: 0.149ms
+	ProcessAssetsWithTransientArtifactChanges: 0.422ms
+	CategorizeAssets: 116.859ms
+	ImportOutOfDateAssets: 417.053ms (0.941ms without children)
+		ImportManagerImport: 412.727ms (27.332ms without children)
+			ImportInProcess: 384.055ms
+			UpdateCategorizedAssets: 1.339ms
+		ReloadNativeAssets: 0.178ms
+		UnloadImportedAssets: 0.447ms
+		ReloadImportedAssets: 0.026ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.794ms
+		InitializingProgressBar: 0.011ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.003ms
+		OnDemandSchedulerStart: 0.926ms
+	PostProcessAllAssets: 78.710ms
+	Hotreload: 54.522ms
+	GatherAllCurrentPrimaryArtifactRevisions: 1.284ms
+	UnloadStreamsBegin: 1.278ms
+	PersistCurrentRevisions: 1.058ms
+	UnloadStreamsEnd: 0.732ms
+	Untracked: 20.340ms
+
+Start importing Assets/Scenes/Scene_KharDun_CenarioA.unity using Guid(da9b5889038707b4ebe6f072fa7550e0) (DefaultImporter) -> (artifact id: '8a78ff7ee67b3a5e8f536b5a83935b11') in 0.0122967 seconds
+Refreshing native plugins compatible for Editor in 2.45 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=de968970ca50ca64abf4491321542a48): Total: 0.108 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+[KharDunFullSceneDresser] Cenário A 3D AAA salvo + 4 prints capturados!
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressCenarioA (PlanetDiscover.EditorTools.KharDunFullSceneDresser/AssetLib) (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:383)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesInternal () (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:63)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesBatch () (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:50)
+
+(Filename: Assets/Scripts/Editor/KharDunFullSceneDresser.cs Line: 383)
+
+Unloading 32 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 872 unused Assets / (352.1 KB). Loaded Objects now: 8573.
+Memory consumption went from 422.5 MB to 422.1 MB.
+Total: 45.267200 ms (FindLiveObjects: 1.628200 ms CreateObjectMapping: 0.575700 ms MarkObjects: 39.784400 ms  DeleteObjects: 3.274700 ms)
+
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnHeartbeat () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:184)
+Unity.Pipeline.LiveDescriptorFile:<.ctor>b__2_0 (object) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:99)
+System.Threading.Timer/Scheduler:TimerCB (object)
+System.Threading.QueueUserWorkItemCallback:System.Threading.IThreadPoolWorkItem.ExecuteWorkItem ()
+System.Threading.ThreadPoolWorkQueue:Dispatch ()
+System.Threading._ThreadPoolWaitCallback:PerformWaitCallback ()
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_cluster_em_9386.mat using Guid(209f599c282ea4d43ababb1955395027) (NativeFormatImporter) -> (artifact id: '4b179587962c6d78e923938a77172f68') in 0.0077137 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_cave_mushrooms_em_5660.mat using Guid(a023838e0ebf0c3459b247f9f4bc0ecb) (NativeFormatImporter) -> (artifact id: '0ecee5c6c69dd291542b7cf2594cc060') in 0.0037151 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_CavernWall_7.mat using Guid(12c35726df0731d419c07885fad66954) (NativeFormatImporter) -> (artifact id: '12f5f6d275bcd2436f29bfbb7e693206') in 0.0024652 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_pedestal_em_9371.mat using Guid(42b9888d05b95414c8ed38a68cceebdc) (NativeFormatImporter) -> (artifact id: '7759c3712633a0277c6a14d97aea31b4') in 0.0031946 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_PathMid_1.mat using Guid(13b6198beffae9b45aa55dcce231ea03) (NativeFormatImporter) -> (artifact id: '7412aab897e8353b2cd459dadb29cb7c') in 0.0021536 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_lantern_em_9386.mat using Guid(335d170751e10c54a9a8f58632e927ed) (NativeFormatImporter) -> (artifact id: '278600d7914482df90327947aa373453') in 0.0021122 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_WestCamp_1.mat using Guid(a3707210a9eb29349bedf6430dec784d) (NativeFormatImporter) -> (artifact id: 'ab4c37b3be3ff8bbcdb26dfa74b9d5ed') in 0.0024428 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_PortalAlcove_1.mat using Guid(a38386c20ca59574cab675a61f59c451) (NativeFormatImporter) -> (artifact id: '6c870a15b8ea8bc76ad1af9d513b3dec') in 0.0024024 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_TabletPlaza_1.mat using Guid(a3c8ddde59817b84881c62efbcbde3c5) (NativeFormatImporter) -> (artifact id: '2d8c2d1b6c8ba73319280aa777b32ad3') in 0.0020232 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_cluster_em_3714.mat using Guid(c3e82487dcf120d4dac5ec4edd097752) (NativeFormatImporter) -> (artifact id: 'd4559ff1d2e04609bcbdee0578d61fb6') in 0.0021833 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_CentralIsland_1.mat using Guid(c38c7804ce54d37448744410259f24dc) (NativeFormatImporter) -> (artifact id: '0f3118145ee097f868c7339a36de5aa0') in 0.0029902 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_khardun_scout_strong_em_2177.mat using Guid(d3432755ccdeeb54a9637c7f5536bbb2) (NativeFormatImporter) -> (artifact id: '2675680298d17cdf24f3ce6163824cf1') in 0.0025687 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_cluster_em_3020.mat using Guid(548d5e6461978654ab2eed3cd1188b48) (NativeFormatImporter) -> (artifact id: '0604531fbe7dec211a38b853fb87783f') in 0.0033748 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_cluster_em_543.mat using Guid(645fe9ba13555ee4f9be63c501ab96ed) (NativeFormatImporter) -> (artifact id: '003f5a9a7776dd62072cce7a44c677c0') in 0.0021332 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_CliffRock_4.mat using Guid(c44d31d788d2c8e4dacd65bba7a4114d) (NativeFormatImporter) -> (artifact id: 'a9284ecd67f23773f2321376a648d3e2') in 0.0023161 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ArenaEncounter_1.mat using Guid(058f5a0cf40af2f4780a5ca06b71b924) (NativeFormatImporter) -> (artifact id: '86e5c75e4d9e214b7a0a79722d27714e') in 0.0025693 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_lantern_em_5737.mat using Guid(45d5e1d60b554b64fa0b69ee26d64139) (NativeFormatImporter) -> (artifact id: '732e98232bc8b4cb8536418be5d04ec9') in 0.0023489 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_EastCaveArea_3.mat using Guid(45f5cdbe3e830be479d7b74084548779) (NativeFormatImporter) -> (artifact id: '8dff6a97382ffc0fcd31eb29b6fa1012') in 0.0023359 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_OuterRing_1.mat using Guid(557bca7cb5faadc4fadf2a490a25eb3a) (NativeFormatImporter) -> (artifact id: 'ddc7130ebf4cb10a5d5adda0f8812482') in 0.0020216 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ChestPocket_1.mat using Guid(9555e63252740af4eaa6905824a75444) (NativeFormatImporter) -> (artifact id: '7fea550c299aec8331dcf6f6886f8b6a') in 0.0019566 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_EastPersonagem_1.mat using Guid(a5a73b758a77ac9438af925402b6a3d1) (NativeFormatImporter) -> (artifact id: '9168f1f8ed32eb6624a2ad0f5297c40d') in 0.0023232 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ArenaEncounter_0.mat using Guid(06882912994fd2e4d8a49472b6d1adda) (NativeFormatImporter) -> (artifact id: '43135222f8f753a17eb328530e670d4a') in 0.0028947 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ChestPocket_2.mat using Guid(26d20d5c209e8664fbbc426693ea0a23) (NativeFormatImporter) -> (artifact id: '94465a909929ef6fa62e5ff51101e670') in 0.002132 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_CliffRock_5.mat using Guid(e66b3dee5435e2a47865b714694cc208) (NativeFormatImporter) -> (artifact id: '472f5f21b8bdd1e5c97a591576980f30') in 0.0022983 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_EntryStairs_2.mat using Guid(176105793b2e91b4ab0128abe137afc8) (NativeFormatImporter) -> (artifact id: 'cdabce60bd7a57af97c80dc80d8e60f7') in 0.0020266 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_monster_besta_crosta.mat using Guid(27258638626f45c498c69e14342df75e) (NativeFormatImporter) -> (artifact id: 'f60fb7cdf112276951b00804094c5af9') in 0.0026951 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_AbyssPrecipice_-7.mat using Guid(27491f1f53de7254aab0805ce68b7fdb) (NativeFormatImporter) -> (artifact id: '5a7e41908d70b33edb718ebdf5d4511a') in 0.0022796 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_WestCrater_0.mat using Guid(6724f1cb3fb3cd64587f7176cbc566e2) (NativeFormatImporter) -> (artifact id: '2106e51eb2549e8ba9c8a1a92c919831') in 0.0018586 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_PathNorth_1.mat using Guid(8786df7db5363014bb3552a0712da7d9) (NativeFormatImporter) -> (artifact id: 'cd6c303663e16e4c2ef1c66cbff4d316') in 0.0018839 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_cavern_stone_monster.mat using Guid(97f728c5ca271d348afedc54a071def8) (NativeFormatImporter) -> (artifact id: '8089455accf225f1adbd942eb0ef0de2') in 0.003776 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_EntryStairs_4.mat using Guid(a7c780f783b7d504ea2158ccb84530af) (NativeFormatImporter) -> (artifact id: 'fe0189d8fdf6eec246a56d86e926c89d') in 0.0023455 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_stone_stairs.mat using Guid(d771090cb7f84af4ba2ad945391010e7) (NativeFormatImporter) -> (artifact id: '20864ff088bfc7d73de3a4993ce08bbf') in 0.0019986 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_cave_entrance_arch_khardun_em_3200.mat using Guid(3823b34b2209dfb419171e73946528ed) (NativeFormatImporter) -> (artifact id: '115e57b08b9f64f71689800f3e5ab5c8') in 0.0020988 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_PathSouth_2.mat using Guid(386ce40b66536694383188afbbaef62c) (NativeFormatImporter) -> (artifact id: '94c26de5ceec0e9cdc3426dc5484aab1') in 0.0030718 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_PathSouth_1.mat using Guid(380edcd6b7505be499d6a48d785ba5dc) (NativeFormatImporter) -> (artifact id: '189b60771341d463fddbdb2e9df201f4') in 0.0021029 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_floor_inscription_tablet_em_2242.mat using Guid(383eb511b68c79f4ba34130c29f1f0b6) (NativeFormatImporter) -> (artifact id: '5a261585baec6d9dedd75e3a39c6f58a') in 0.0024829 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_EntryStairs_1.mat using Guid(786bbb2b83869714e8162112f304e9ea) (NativeFormatImporter) -> (artifact id: 'c680499a5815cd1ae4094220e6523396') in 0.0032518 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_CavernWall_6.mat using Guid(88081ac7b8bde564480fc968a3996491) (NativeFormatImporter) -> (artifact id: 'c360df8ee8efedc310de03948df7c4bf') in 0.0027156 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_stalagmite_b.mat using Guid(e821c934d5cd0e942b6c730d6325a71f) (NativeFormatImporter) -> (artifact id: 'eda26f9e3f18abb70a5ebfc6d9c179de') in 0.0022288 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_EntryStairs_3.mat using Guid(e84be6439f5834048aecba32d38f1b5e) (NativeFormatImporter) -> (artifact id: '50587b98656a890afd90aeba72f96691') in 0.0026324 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_pedestal_em_5181.mat using Guid(d9d1b451990b93e4692b6d5ade4d6207) (NativeFormatImporter) -> (artifact id: 'ee2a278b0f79bb7d44aeca1896e136f2') in 0.0032911 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_cavern_light_pillar_4sides_em_9543.mat using Guid(0a3aee8a4d1fdeb42b01b673205e1697) (NativeFormatImporter) -> (artifact id: '31f73f3625b0f1b13c4fb426b2f1fe12') in 0.0035057 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_EastPersonagem_2.mat using Guid(1ac39060eb0af0540b604e9582cb87a0) (NativeFormatImporter) -> (artifact id: 'e199e02400932d37f3c312e6107e3e80') in 0.0022667 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_monster_devorador_crosta_em_2177.mat using Guid(3a20dbee933ce0643b86a1034be82fb7) (NativeFormatImporter) -> (artifact id: '8d67f9a1d23d855d4e36e46e503ec9ce') in 0.0030163 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_cluster_em_5544.mat using Guid(9a5c128e0ec044b4eb1914e58a6156f0) (NativeFormatImporter) -> (artifact id: 'e846969740d04e55cc189482361a3d77') in 0.0026358 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_cristal_destino_01_em_1598.mat using Guid(ca21a441df8a03040909c557b6076c17) (NativeFormatImporter) -> (artifact id: '0aef1f15d5d5b08c1612278b0ae9f16c') in 0.0035586 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_CentralIsland_2.mat using Guid(faeb4a7bb0a6bc44a83e222f52654735) (NativeFormatImporter) -> (artifact id: '24774a3a9c6fec10f30a3a2566c1a2e4') in 0.0025742 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_cave_flora_em_5693.mat using Guid(5b57de09135fb0141b57a2602d2ad13c) (NativeFormatImporter) -> (artifact id: 'df5d06329fefa42978e31cb876efcda7') in 0.0026118 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_CavernWall_5.mat using Guid(6bdda3b681e58ba40a9f657fd7587db8) (NativeFormatImporter) -> (artifact id: '42b936cfc787f06e4cff527ae04cbe2d') in 0.0023845 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_EastJunction_2.mat using Guid(8b810ab3f0fa55b4d8541e082f36c7a5) (NativeFormatImporter) -> (artifact id: '17ffc89fd67e20bf270b2e7fe35dab5d') in 0.0032822 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_mine_support_arch.mat using Guid(3c4f7e5be2b523043b92b1630c564037) (NativeFormatImporter) -> (artifact id: '3765f7fd634d0f500fe5400698c0fb1e') in 0.0025528 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_monster_besta_crosta_em_2177.mat using Guid(5c85e97cb279d594e8ffa35d7b8b49b8) (NativeFormatImporter) -> (artifact id: '0cda8227b89e31e8b6e2c8da4654a355') in 0.0019984 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ArenaMiniBoss_1.mat using Guid(5dfd4246c1fa7ff479c266863a5bfbc8) (NativeFormatImporter) -> (artifact id: '4b814a79965a91a3958a13e5106c80eb') in 0.0023231 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_PortalAlcove_2.mat using Guid(9dd206c71579d0045ae50f0bc5946c4f) (NativeFormatImporter) -> (artifact id: 'bc7aad68a3f833cdfe9a39b596fdf7c8') in 0.0020268 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_cavern_crystal_bridge_em_3351.mat using Guid(9dffb1a163a2ebe4d9afa435f2f941c1) (NativeFormatImporter) -> (artifact id: '8033e5985dea6862ab6d2b888f1605e7') in 0.0024221 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_PillarPad_2.mat using Guid(ada57e39b8762bb44aea793e0bcef16a) (NativeFormatImporter) -> (artifact id: '92ebb4706bb2cdb907e5f78e28d03df7') in 0.0024288 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_CliffRock_3.mat using Guid(bd11e15a81278094d9ce9fc15878c2ce) (NativeFormatImporter) -> (artifact id: 'a8def165fb0b4494104589578cc399a9') in 0.0023751 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_pedestal_em_703.mat using Guid(ed828878d78dbae4aa65b987802f32c7) (NativeFormatImporter) -> (artifact id: 'db6f5c5a7db1926de4c17fd81a70d799') in 0.0018053 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Flat_IronDustCrack.mat using Guid(4e4ccee2b92fb084eb97c57dcf735ea3) (NativeFormatImporter) -> (artifact id: '69881a6f22144e5bfd0f5bc6cf86a45c') in 0.0026282 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_EastCaveArea_2.mat using Guid(9e3f5a2932583d04088ad70debf73e36) (NativeFormatImporter) -> (artifact id: 'cb2bb54df27131fde7fd9d78488fa810') in 0.0021333 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_Bifurcation_1.mat using Guid(ae27b16870dbe90489bf7ef6fb241b5c) (NativeFormatImporter) -> (artifact id: '0adc55e63acd3a30e311501eefc2f304') in 0.0018299 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_lantern_em_543.mat using Guid(ae3a9131d166ce044821807e2530bd53) (NativeFormatImporter) -> (artifact id: '35f7e829ed2f78710a98ba5bfc0d7a9c') in 0.0027311 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_lantern_em_7765.mat using Guid(af52678e75b197b46bb530f2ba498bd9) (NativeFormatImporter) -> (artifact id: 'b045f6135a517a712f9a0365c008e104') in 0.0025741 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_ArenaMiniBoss_2.mat using Guid(af6337330d1f0e144be6d064d618dd0f) (NativeFormatImporter) -> (artifact id: '6192a0c1d19eed5ba462d08dd6d78acd') in 0.0026948 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenA_CliffRock_6.mat using Guid(cf6fb838b59515143a8ba3279ebc5b84) (NativeFormatImporter) -> (artifact id: '6536724b78a998f81a0204957b546b1f') in 0.0024799 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavB_CavernWall_Lv7_Mesh.asset using Guid(f075c134f3a3678439171ceefaac5e9d) (NativeFormatImporter) -> (artifact id: 'f8bdd9f61aa603bc20371455f42d5f9c') in 0.0061008 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavB_PortalAlcove_Lv1_Mesh.asset using Guid(b1d7546da8fc7aa46b52bed99ff5792a) (NativeFormatImporter) -> (artifact id: 'c4950fcd7c072485a29b9649d55a1d48') in 0.0024387 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavB_EntryStairs_Lv4_Mesh.asset using Guid(12c9ffc4e4d9d9b4fb9925d78f50a894) (NativeFormatImporter) -> (artifact id: 'cf4e4fe9626873621bea9ba81582c37f') in 0.0021652 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavB_CavernWall_Lv5_Mesh.asset using Guid(f22bf70fb0a48254aa5ec6a5b167d27e) (NativeFormatImporter) -> (artifact id: 'a7ae1d7bd3259accc4b12b6e9b810eb7') in 0.0044021 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavB_EntryStairs_Lv1_Mesh.asset using Guid(13ec96d362aec554597a0b3486524844) (NativeFormatImporter) -> (artifact id: '5f30f88a4f7ebad79cf864ff2a36652e') in 0.003553 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavB_CentralIsland_Lv2_Mesh.asset using Guid(4409967e7b202ec4ea80d336a3486990) (NativeFormatImporter) -> (artifact id: 'f4195d68e2a91ef5f43739b9bb8cae9d') in 0.0026847 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavB_AbyssPrecipice_Lv-7_Mesh.asset using Guid(f5e94cee5a0be234f94e828b7ee562c8) (NativeFormatImporter) -> (artifact id: '284b344476a155e1bb921564f1165026') in 0.0035351 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavB_PillarPad_Lv2_Mesh.asset using Guid(e67cf7f33a79cc549879dcb915c18449) (NativeFormatImporter) -> (artifact id: 'a73e9aba681c617cf2a2ce0df8585900') in 0.0031344 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavB_CentralIsland_Lv1_Mesh.asset using Guid(071931f3f93ec2742937dabe176fee78) (NativeFormatImporter) -> (artifact id: 'ffbcc1fe054f9c1ce31d751cc2998e82') in 0.0032384 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavB_OuterRing_Lv1_Mesh.asset using Guid(0817fc850e21f3241b6cdf226b60d968) (NativeFormatImporter) -> (artifact id: '29820d0fd578c8ddc6fa35991ad057db') in 0.0047043 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavB_PortalAlcove_Lv2_Mesh.asset using Guid(58c4582bf506a354aac4c6237226d74e) (NativeFormatImporter) -> (artifact id: '772b82c66a319b4170ba809b8bd3e1cf') in 0.0038264 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavB_CavernWall_Lv6_Mesh.asset using Guid(b840336b773e30f4d8178695cf11315f) (NativeFormatImporter) -> (artifact id: 'f9119e4cc5b2a0e85501f6a3db70b0ff') in 0.0045964 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavB_EntryStairs_Lv3_Mesh.asset using Guid(99fb582090da9194796aabb759902961) (NativeFormatImporter) -> (artifact id: 'e5faab3833f979e438a979b49890d086') in 0.0024174 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavB_TabletPlaza_Lv1_Mesh.asset using Guid(dee510b0d18abbb489592b6d6b80c081) (NativeFormatImporter) -> (artifact id: '630bfc8c99ca7872f175724ad6643dc7') in 0.0024415 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavB_EntryStairs_Lv2_Mesh.asset using Guid(8f699895621072743a052309b9c73cfa) (NativeFormatImporter) -> (artifact id: '7fdc696159bc778e49f9c8e22a4b20b5') in 0.0025028 seconds
+Refreshing native plugins compatible for Editor in 2.41 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=3a41c8f5bee92a34088479bd74ba92c6): Total: 0.733 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=80 (actual=80, local cache=0, cache server=0)
+		Asset DB Process Time: managed=9 ms, native=655 ms
+		Asset DB Callback time: managed=52 ms, native=16 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1592, non-scripts=4355
+		Asset File Changes: new=0, changed=56, moved=0, deleted=0
+		Scan Filter Count: 86
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.241ms
+	Scan: 76.156ms
+	OnSourceAssetsModified: 0.301ms
+	CategorizeAssetsWithTransientArtifact: 0.157ms
+	ProcessAssetsWithTransientArtifactChanges: 0.416ms
+	CategorizeAssets: 60.495ms
+	ImportOutOfDateAssets: 503.759ms (0.881ms without children)
+		ImportManagerImport: 499.103ms (30.052ms without children)
+			ImportInProcess: 468.493ms
+			UpdateCategorizedAssets: 0.558ms
+		ReloadNativeAssets: 0.175ms
+		UnloadImportedAssets: 0.425ms
+		ReloadImportedAssets: 0.028ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.711ms
+		InitializingProgressBar: 0.008ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.004ms
+		OnDemandSchedulerStart: 1.425ms
+	PostProcessAllAssets: 58.400ms
+	Hotreload: 9.924ms
+	GatherAllCurrentPrimaryArtifactRevisions: 2.565ms
+	UnloadStreamsBegin: 1.392ms
+	PersistCurrentRevisions: 1.872ms
+	UnloadStreamsEnd: 0.768ms
+	Untracked: 16.466ms
+
+Start importing Assets/Scenes/Scene_KharDun_CenarioB.unity using Guid(c8cf0e1f0d07c604eba1ed5f5380ba04) (DefaultImporter) -> (artifact id: '4dfb141c9ecb04a42959186a7d4a43d1') in 0.0016584 seconds
+Refreshing native plugins compatible for Editor in 2.45 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=506902d60ee6a394daa1a23a26388b48): Total: 0.087 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+[KharDunFullSceneDresser] Cenário B 3D AAA salvo + 2 prints capturados!
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressCenarioB (PlanetDiscover.EditorTools.KharDunFullSceneDresser/AssetLib) (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:571)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesInternal () (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:64)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesBatch () (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:50)
+
+(Filename: Assets/Scripts/Editor/KharDunFullSceneDresser.cs Line: 571)
+
+Unloading 32 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 905 unused Assets / (43.6 MB). Loaded Objects now: 8561.
+Memory consumption went from 415.3 MB to 371.7 MB.
+Total: 30.956200 ms (FindLiveObjects: 1.028300 ms CreateObjectMapping: 0.483600 ms MarkObjects: 26.512800 ms  DeleteObjects: 2.929700 ms)
+
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_cave_mushrooms_em_5660.mat using Guid(a023838e0ebf0c3459b247f9f4bc0ecb) (NativeFormatImporter) -> (artifact id: '0e078ddcdde1af0e636c48e90077e21a') in 0.016531 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_CavernRock_7.mat using Guid(e0bb9c032fa662843a163619ba0afe5b) (NativeFormatImporter) -> (artifact id: '64c9f7c665d9433d91dd3f24d77d865d') in 0.0025092 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_CavernWall_7.mat using Guid(12c35726df0731d419c07885fad66954) (NativeFormatImporter) -> (artifact id: 'da1038c53cc6c27c4277f560ef5dea24') in 0.0036751 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_monster_besta_crosta_em_6498.mat using Guid(1234be6ad02341647b0eb15f11f82bb9) (NativeFormatImporter) -> (artifact id: '0bcc3ba5305a4bc8ed69e522387ebb9b') in 0.0022042 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_pedestal_em_9371.mat using Guid(42b9888d05b95414c8ed38a68cceebdc) (NativeFormatImporter) -> (artifact id: 'abf044d09538d35eb9139e5a32ab368a') in 0.0028606 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_MiniBossArena_1.mat using Guid(622e39c97736aff4898dab8b254d1ee2) (NativeFormatImporter) -> (artifact id: '8bd152ec85ecb1f72f76b88037ef9e81') in 0.0052966 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_fissured_cliff_block.mat using Guid(a286142149aa3a84ab096d926dfc6b6e) (NativeFormatImporter) -> (artifact id: 'f561cfb7908e86f2d4fe2fca7e1c74e0') in 0.0023146 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_npc_koor_miner_a.mat using Guid(c2efdc552f09eb74e897be13d0ba1622) (NativeFormatImporter) -> (artifact id: '78b498977316894cb3b42a29df924339') in 0.0042603 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_CavernRock_6.mat using Guid(c376b6545ad29494b81698abc355b72e) (NativeFormatImporter) -> (artifact id: '454e9639ba2d575680521a39a7d3eed5') in 0.006014 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_CentralIsland_1.mat using Guid(c38c7804ce54d37448744410259f24dc) (NativeFormatImporter) -> (artifact id: '3a28271ecdf9bfd015e5092c80565de1') in 0.0026935 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_pedestal_em_4964.mat using Guid(04926d7619b70414c89013be9677e110) (NativeFormatImporter) -> (artifact id: 'be6a801bbb298f7c09fb779b6ae1ac7c') in 0.0069896 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_BossArena_2.mat using Guid(247cd63c377b09a47b5f0d79d6288c67) (NativeFormatImporter) -> (artifact id: 'da6769260fb87d084b74c596cc6d966f') in 0.0022948 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Em_MagmaRiftLava.mat using Guid(4581b6a8b0b7f7741bbc0dd763f35a5c) (NativeFormatImporter) -> (artifact id: 'd1557f17bfd1197c549e44509239f581') in 0.0020983 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_OuterRing_1.mat using Guid(557bca7cb5faadc4fadf2a490a25eb3a) (NativeFormatImporter) -> (artifact id: '00f3a59ab555c2282ff64d2c8c6ab660') in 0.0029018 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_CidadeDoKoor_1.mat using Guid(f503aafd495b1a049bc3a555ec377b37) (NativeFormatImporter) -> (artifact id: '782eb236a0af661d6d3879b65b6728f4') in 0.0024336 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_MiniBossArena_2.mat using Guid(860800e1ab990954496ee03389375518) (NativeFormatImporter) -> (artifact id: 'fce1eeee6995b4761df38942c2711761') in 0.0029557 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_ChestPocket_2.mat using Guid(0797846933a20b248b8f9297776b0b11) (NativeFormatImporter) -> (artifact id: '78a67b3dee2fd4c0e94e9cb1e02d2ebc') in 0.003209 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_EntryStairs_2.mat using Guid(176105793b2e91b4ab0128abe137afc8) (NativeFormatImporter) -> (artifact id: 'f8a07eae96696e4a4d854629b4f5a4fd') in 0.0030413 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_AbyssPrecipice_-7.mat using Guid(27491f1f53de7254aab0805ce68b7fdb) (NativeFormatImporter) -> (artifact id: '5eea739b3bb5d090752dd4768d6858ae') in 0.0027094 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_EntryPortal_1.mat using Guid(a78b6fb2a3f3ae24fb75fed49db86d22) (NativeFormatImporter) -> (artifact id: '48e556585496554bf202cf6d9db48ed3') in 0.0025057 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_cave_entrance_arch_khardun_em_3200.mat using Guid(3823b34b2209dfb419171e73946528ed) (NativeFormatImporter) -> (artifact id: 'ba6f243a5d8ec70595d751f5f4abed1f') in 0.0030817 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_floor_inscription_tablet_em_2242.mat using Guid(383eb511b68c79f4ba34130c29f1f0b6) (NativeFormatImporter) -> (artifact id: '1300760fd1796299f0b32e200cb183db') in 0.0019515 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_EntryStairs_1.mat using Guid(786bbb2b83869714e8162112f304e9ea) (NativeFormatImporter) -> (artifact id: 'e3b6b896222c3fbf76718592adcbaf12') in 0.0028685 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_lantern_em_1912.mat using Guid(88f2b2a83d09f16418f8c30a7bb6ca4d) (NativeFormatImporter) -> (artifact id: 'da53e58fe5642b0f7135c8acf98648b8') in 0.0025137 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_CavernWall_6.mat using Guid(88081ac7b8bde564480fc968a3996491) (NativeFormatImporter) -> (artifact id: 'd8d110742f2e6ecbe75a86e1d2c5723e') in 0.0031244 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_npc_koor_dwarf_merchant.mat using Guid(884f1e460c84e954588bb8e2d3df90e2) (NativeFormatImporter) -> (artifact id: '9c30fd3a80ec417add9ca373d87453fe') in 0.0042038 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_BossArena_1.mat using Guid(b87801c83f4553048ab71ea8bfbf1d60) (NativeFormatImporter) -> (artifact id: 'ff9fc134d0c202f863feecbb11564f40') in 0.0028225 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_CidadeDoKoor_2.mat using Guid(d8bf8f4fc5abe0e46a598bee328ab126) (NativeFormatImporter) -> (artifact id: 'da3e5cbcfd36561a5095453bdce6780b') in 0.0026056 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_EntryStairs_3.mat using Guid(e84be6439f5834048aecba32d38f1b5e) (NativeFormatImporter) -> (artifact id: 'd92f7ca4b8529aea014749610e0d3773') in 0.0020252 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_water_basin.mat using Guid(397a8d2fe14f3f64ca9d87f74abf7758) (NativeFormatImporter) -> (artifact id: 'a2f7e9e6031d698f0242b37656d1ffdb') in 0.003293 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_pedestal_em_5181.mat using Guid(d9d1b451990b93e4692b6d5ade4d6207) (NativeFormatImporter) -> (artifact id: '626e5122e6bcc9e4c191a077528c794b') in 0.0033132 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_cavern_light_pillar_4sides_em_9543.mat using Guid(0a3aee8a4d1fdeb42b01b673205e1697) (NativeFormatImporter) -> (artifact id: '3582b8c7a789800b1493db82d3f04c1d') in 0.002384 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_cave_entrance_arch_khardun_em_1801.mat using Guid(9af841ed41c03ad4cb184f5ba60bec90) (NativeFormatImporter) -> (artifact id: '5608e5cb7da60621fe83e6b4d885f210') in 0.0022955 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_boss_colosso_subterraneo.mat using Guid(ba848e7859ccfa244a10cef0230fd085) (NativeFormatImporter) -> (artifact id: 'fdff43ea7edc57edf94b1d140089e4e9') in 0.0039834 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_cristal_destino_01_em_1598.mat using Guid(ca21a441df8a03040909c557b6076c17) (NativeFormatImporter) -> (artifact id: '24510b9b103254f81513bc5a7c8e0d65') in 0.0022983 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_cave_flora_em_5693.mat using Guid(5b57de09135fb0141b57a2602d2ad13c) (NativeFormatImporter) -> (artifact id: '0023ccf7e83f83c58059fc810fc74e9d') in 0.0019775 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_CavernWall_5.mat using Guid(6bdda3b681e58ba40a9f657fd7587db8) (NativeFormatImporter) -> (artifact id: '4abeed4a898bfb4ec8a75adbf7fe9aa7') in 0.0018633 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_EncounterArena_2.mat using Guid(cb877045272a126489f1eda19959f8ee) (NativeFormatImporter) -> (artifact id: '1e7c6e4f061508aed1ecdec28df16965') in 0.0027165 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_cristal_destino_02_em_6540.mat using Guid(4d9613f55fcb15c4a811024d42dde2be) (NativeFormatImporter) -> (artifact id: '652d182166440d60f7b61ed7b8c462be') in 0.0028107 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_Corridor_1.mat using Guid(8d678e9371069034681d0c680226cb66) (NativeFormatImporter) -> (artifact id: '419d2f83346a410adf5dbbd8f9b94813') in 0.0026222 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_PortalAlcove_2.mat using Guid(9dd206c71579d0045ae50f0bc5946c4f) (NativeFormatImporter) -> (artifact id: 'fa251acb50a618d7d279d8ee9c8f36d6') in 0.0021699 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_cavern_crystal_bridge_em_3351.mat using Guid(9dffb1a163a2ebe4d9afa435f2f941c1) (NativeFormatImporter) -> (artifact id: '24f2fbbcbb0b2261ebf5fd2ff086915a') in 0.0047952 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_npc_koor_scavenger_b.mat using Guid(adc4264122a793340bcbfc028f7b9de1) (NativeFormatImporter) -> (artifact id: 'f7711ff33ddfe26e6dcfc6949030e1c3') in 0.0025712 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenB_PillarPad_2.mat using Guid(ada57e39b8762bb44aea793e0bcef16a) (NativeFormatImporter) -> (artifact id: 'a524eca02de3d0e58570c6b7fdf8ed84') in 0.0027061 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_BossArena_0.mat using Guid(bd9cbcdd9a549e244bec063e40727b64) (NativeFormatImporter) -> (artifact id: '75b578c479bea0159b920c1507cd7db2') in 0.0020994 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_CavernRock_5.mat using Guid(1e47cf2306b9ccf429fe196c34e86cff) (NativeFormatImporter) -> (artifact id: 'b6850e4c3ec7c29e67dfe789cd72a94f') in 0.0020086 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_EncounterArena_1.mat using Guid(3ede99057391e3241bc7e7b815a9c936) (NativeFormatImporter) -> (artifact id: 'fdbd51b043928ca026899a10ddc6e2f4') in 0.0019192 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_CollapsingGallery_1.mat using Guid(4e2c8d5bac0a9804dbb00600e7a85824) (NativeFormatImporter) -> (artifact id: '1a1f576eb7a988f1e8109f7583c7eecd') in 0.0027761 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_cluster_em_9787.mat using Guid(2f11c61ebd25ae34182fbf673f350d93) (NativeFormatImporter) -> (artifact id: '9c3c9ef5306ae41f40af728515fa0cd8') in 0.0039097 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavC_CidadeDoKoor_Lv2_Mesh.asset using Guid(32bb9a855cdf2b846a277f01652c6f07) (NativeFormatImporter) -> (artifact id: '37f1cf45670d057e1d6df72caf28c690') in 0.0034396 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavC_BossArena_Lv2_Mesh.asset using Guid(4201e2ba3d28cfb42af54bd594112745) (NativeFormatImporter) -> (artifact id: 'f25be6a349041f3ea097bab6b685ef5d') in 0.0024107 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavC_EntryPortal_Lv1_Mesh.asset using Guid(a2af3860effd53b46aca6ae14037d1b0) (NativeFormatImporter) -> (artifact id: '6155c165620ceffd573056ebfeacdc41') in 0.0048078 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavC_CavernRock_Lv5_Mesh.asset using Guid(b21e48e887088dd41bb64ec7c7f7c43c) (NativeFormatImporter) -> (artifact id: '529f7e78fd5df9b0e17a2e07c1c1319b') in 0.0082606 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavC_MiniBossArena_Lv2_Mesh.asset using Guid(e44a8ecbdd561784aaedb25a9dcc2ae7) (NativeFormatImporter) -> (artifact id: 'e931be1105c3307af684839e6b7fedb0') in 0.0048996 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavC_EncounterArena_Lv1_Mesh.asset using Guid(655176d561c7e304e95aa47f4d5ee28e) (NativeFormatImporter) -> (artifact id: 'f67a50f09d084a15105a95fa2d004d40') in 0.003433 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavC_MiniBossArena_Lv1_Mesh.asset using Guid(b5ed8182c5de46f42a48c1122c26f399) (NativeFormatImporter) -> (artifact id: 'f98b78e1dab27bc196573592e98ed462') in 0.0022356 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavC_Corridor_Lv1_Mesh.asset using Guid(0670633360b13084abf7428001dc539a) (NativeFormatImporter) -> (artifact id: 'f956c2af8c136bbb0a9d43aaba81daca') in 0.0073308 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavC_MagmaRift_Lv-3_Mesh.asset using Guid(26ce21ce454b56c49b454d83be120843) (NativeFormatImporter) -> (artifact id: '32da4991b5fc9cb5b3a4628b21a286ed') in 0.003122 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavC_ChestPocket_Lv2_Mesh.asset using Guid(b82b4cc94da7e4341a50decee3f599b6) (NativeFormatImporter) -> (artifact id: 'be4341649d6818e86314363914c8de57') in 0.0038109 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavC_CavernRock_Lv6_Mesh.asset using Guid(1900ae9bd6acce440bec805f6765ea93) (NativeFormatImporter) -> (artifact id: '81b36326fa5a55b352fb0cdf47bfc0a9') in 0.0101247 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavC_CidadeDoKoor_Lv1_Mesh.asset using Guid(1950e4981ad96f64f970ab9a702ad486) (NativeFormatImporter) -> (artifact id: 'd317d0f13160993e5b00deef6494d503') in 0.0064963 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavC_CollapsingGallery_Lv1_Mesh.asset using Guid(6c0ff1fee7fd87a4aa5bd633001b4c9b) (NativeFormatImporter) -> (artifact id: 'f330cc10c68893cd4b91453dec20c59f') in 0.0066278 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavC_BossArena_Lv1_Mesh.asset using Guid(ac1e23e0726b0a345945895ebc0af46e) (NativeFormatImporter) -> (artifact id: 'b0d3053025cb62ff138943174d6771b5') in 0.0043706 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavC_EncounterArena_Lv2_Mesh.asset using Guid(5df46683e64a44043ad46f3902d65f4a) (NativeFormatImporter) -> (artifact id: '5d3640c046984fc1150b03c5217911b8') in 0.0027512 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavC_CavernRock_Lv7_Mesh.asset using Guid(6dc5617b8df43704ab08dbda8777bba3) (NativeFormatImporter) -> (artifact id: 'd8246209648e5396994d5cac65c03947') in 0.0087904 seconds
+Start importing Assets/Resources/Meshes/KharDun/CavC_BossArena_Lv0_Mesh.asset using Guid(9fdab2a5ccc1c1846b2eda2c08e4affb) (NativeFormatImporter) -> (artifact id: 'a592ae127bf10a8064686158ad3069d7') in 0.0025507 seconds
+Refreshing native plugins compatible for Editor in 2.85 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=0665cc0102e236e4cbb0211ddb794d67): Total: 0.935 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=66 (actual=66, local cache=0, cache server=0)
+		Asset DB Process Time: managed=7 ms, native=850 ms
+		Asset DB Callback time: managed=50 ms, native=26 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1592, non-scripts=4355
+		Asset File Changes: new=0, changed=40, moved=0, deleted=0
+		Scan Filter Count: 72
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 0.209ms
+	Scan: 28.055ms
+	OnSourceAssetsModified: 0.238ms
+	CategorizeAssetsWithTransientArtifact: 0.108ms
+	ProcessAssetsWithTransientArtifactChanges: 0.359ms
+	CategorizeAssets: 50.620ms
+	ImportOutOfDateAssets: 764.649ms (0.808ms without children)
+		ImportManagerImport: 760.321ms (29.459ms without children)
+			ImportInProcess: 729.451ms
+			UpdateCategorizedAssets: 1.411ms
+		ReloadNativeAssets: 0.166ms
+		UnloadImportedAssets: 0.440ms
+		ReloadImportedAssets: 0.025ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 1.724ms
+		InitializingProgressBar: 0.009ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.003ms
+		OnDemandSchedulerStart: 1.153ms
+	PostProcessAllAssets: 58.743ms
+	Hotreload: 18.075ms
+	GatherAllCurrentPrimaryArtifactRevisions: 0.789ms
+	UnloadStreamsBegin: 1.042ms
+	PersistCurrentRevisions: 1.184ms
+	UnloadStreamsEnd: 0.748ms
+	Untracked: 10.600ms
+
+Start importing Assets/Scenes/Scene_KharDun_CenarioC.unity using Guid(872b9c64b3f9d6e4ea300ec42d6916e6) (DefaultImporter) -> (artifact id: 'ad36bf68b81e0b8c18fd75f27da059b8') in 0.002743 seconds
+Refreshing native plugins compatible for Editor in 3.15 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=42032bf4bdc1c70468d9d452856c7ad8): Total: 0.163 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+[KharDunFullSceneDresser] Cenário C 3D AAA salvo + 3 prints capturados!
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressCenarioC (PlanetDiscover.EditorTools.KharDunFullSceneDresser/AssetLib) (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:778)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesInternal () (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:65)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesBatch () (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:50)
+
+(Filename: Assets/Scripts/Editor/KharDunFullSceneDresser.cs Line: 778)
+
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_CavernRock_7.mat using Guid(e0bb9c032fa662843a163619ba0afe5b) (NativeFormatImporter) -> (artifact id: 'a8b5158e85097016397a648c979423b7') in 0.0029878 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_monster_besta_crosta_em_6498.mat using Guid(1234be6ad02341647b0eb15f11f82bb9) (NativeFormatImporter) -> (artifact id: '0893316cba193d51742157c2ee4c844d') in 0.0022368 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_MiniBossArena_1.mat using Guid(622e39c97736aff4898dab8b254d1ee2) (NativeFormatImporter) -> (artifact id: '66a3caf06b6a66255bd1603269b0be5c') in 0.0038191 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_CavernRock_6.mat using Guid(c376b6545ad29494b81698abc355b72e) (NativeFormatImporter) -> (artifact id: 'af8ae96d55b0254de34e40d707b8aaaf') in 0.0022706 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_pedestal_em_4964.mat using Guid(04926d7619b70414c89013be9677e110) (NativeFormatImporter) -> (artifact id: '46c3f8b3dd7ebbd8f890f51e297dcb51') in 0.0037562 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_BossArena_2.mat using Guid(247cd63c377b09a47b5f0d79d6288c67) (NativeFormatImporter) -> (artifact id: 'c830cd1253f5d2c6ea5ab2e6cd522f7f') in 0.0024584 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Em_MagmaRiftLava.mat using Guid(4581b6a8b0b7f7741bbc0dd763f35a5c) (NativeFormatImporter) -> (artifact id: '7b667d01957858473a615749ebcc7f07') in 0.0024087 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_MiniBossArena_2.mat using Guid(860800e1ab990954496ee03389375518) (NativeFormatImporter) -> (artifact id: '5dc58bc9a5316d7f91141f60645f78b2') in 0.004025 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_EntryPortal_1.mat using Guid(a78b6fb2a3f3ae24fb75fed49db86d22) (NativeFormatImporter) -> (artifact id: 'd3793f84fbee6c5cfee887765c695388') in 0.0091399 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_lantern_em_1912.mat using Guid(88f2b2a83d09f16418f8c30a7bb6ca4d) (NativeFormatImporter) -> (artifact id: '55982d9b538980198520f251d163ad31') in 0.0030052 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_BossArena_1.mat using Guid(b87801c83f4553048ab71ea8bfbf1d60) (NativeFormatImporter) -> (artifact id: '132243257e071afa02a9b0c649f7792d') in 0.0031098 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_CidadeDoKoor_2.mat using Guid(d8bf8f4fc5abe0e46a598bee328ab126) (NativeFormatImporter) -> (artifact id: '1dcb1d2a3698977f9e08bf07e389bf32') in 0.0020261 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_cave_entrance_arch_khardun_em_1801.mat using Guid(9af841ed41c03ad4cb184f5ba60bec90) (NativeFormatImporter) -> (artifact id: '4a886c902cdefcc95b6abe0282764894') in 0.0027004 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_cristal_destino_02_em_6540.mat using Guid(4d9613f55fcb15c4a811024d42dde2be) (NativeFormatImporter) -> (artifact id: '8910e772d2bbb8f81cec91bbc99840a5') in 0.0039861 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_Corridor_1.mat using Guid(8d678e9371069034681d0c680226cb66) (NativeFormatImporter) -> (artifact id: '60776bd4aa18f4dc44b696911bfd13d0') in 0.0027189 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_BossArena_0.mat using Guid(bd9cbcdd9a549e244bec063e40727b64) (NativeFormatImporter) -> (artifact id: 'ac841adc766358b945230a28a7380a88') in 0.0027832 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_CavernRock_5.mat using Guid(1e47cf2306b9ccf429fe196c34e86cff) (NativeFormatImporter) -> (artifact id: 'ebbaada4efd1dac12cd7ae811b501985') in 0.0038155 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_EncounterArena_1.mat using Guid(3ede99057391e3241bc7e7b815a9c936) (NativeFormatImporter) -> (artifact id: 'd31406caa6b6bd2ae92a72db2ea479e5') in 0.002414 seconds
+Start importing Assets/Resources/Materials/KharDun/Mat_Floor_CenC_CollapsingGallery_1.mat using Guid(4e2c8d5bac0a9804dbb00600e7a85824) (NativeFormatImporter) -> (artifact id: '4ca26186f6171d930078e0fbde7f35f3') in 0.0020877 seconds
+Start importing Assets/Resources/Materials/KharDun/Prop_prop_crystal_cluster_em_9787.mat using Guid(2f11c61ebd25ae34182fbf673f350d93) (NativeFormatImporter) -> (artifact id: '3d9c7d244a226a562297fe2a940ffec8') in 0.0031515 seconds
+Refreshing native plugins compatible for Editor in 3.81 ms, found 4 plugins.
+Preloading 0 native plugins for Editor in 0.00 ms.
+Asset Pipeline Refresh (id=934332bd0da18c14681046674bebc253): Total: 0.396 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+	Summary:
+		Imports: total=20 (actual=20, local cache=0, cache server=0)
+		Asset DB Process Time: managed=3 ms, native=366 ms
+		Asset DB Callback time: managed=19 ms, native=7 ms
+		Scripting: domain reloads=0, domain reload time=0 ms, compile time=0 ms, other=0 ms
+		Project Asset Count: scripts=1592, non-scripts=4355
+		Asset File Changes: new=0, changed=20, moved=0, deleted=0
+		Scan Filter Count: 24
+	InvokeCustomDependenciesCallbacks: 0.001ms
+	InvokePackagesCallback: 0.001ms
+	ApplyChangesToAssetFolders: 1.757ms
+	Scan: 19.468ms
+	OnSourceAssetsModified: 0.176ms
+	CategorizeAssetsWithTransientArtifact: 0.081ms
+	ProcessAssetsWithTransientArtifactChanges: 2.258ms
+	CategorizeAssets: 59.065ms
+	ImportOutOfDateAssets: 263.270ms (-7.836ms without children)
+		ImportManagerImport: 194.935ms (20.943ms without children)
+			ImportInProcess: 173.780ms
+			UpdateCategorizedAssets: 0.212ms
+		ReloadNativeAssets: 0.253ms
+		UnloadImportedAssets: 0.742ms
+		ReloadImportedAssets: 9.817ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 6.245ms
+		InitializingProgressBar: 0.012ms
+		PostProcessAllAssetNotificationsAddChangedAssets: 0.005ms
+		OnDemandSchedulerStart: 59.096ms
+	PostProcessAllAssets: 21.761ms
+	Hotreload: 5.234ms
+	GatherAllCurrentPrimaryArtifactRevisions: 1.201ms
+	UnloadStreamsBegin: 0.717ms
+	PersistCurrentRevisions: 2.061ms
+	UnloadStreamsEnd: 0.667ms
+	Untracked: 18.620ms
+
+Asset Pipeline Refresh (id=d998693cd20fe774db33b4c4dfe0e94d): Total: 0.097 seconds - Initiated by RefreshV2(NoUpdateAssetOptions)
+[KharDunFullSceneDresser] Todas as 3 cenas AAA (A, B e C) montadas com Base Plug & Play, BuildSettings e prints capturados!
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesInternal () (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:70)
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesBatch () (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:50)
+
+(Filename: Assets/Scripts/Editor/KharDunFullSceneDresser.cs Line: 70)
+
+Pipeline: Failed to refresh descriptor 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port': Could not replace 'D:\Planet Discover\Game\Library\Pipeline\.unity-pipeline-port' (error 5).
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:LogWarning (object)
+Unity.Pipeline.LiveDescriptorFile:WriteFile () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:204)
+Unity.Pipeline.LiveDescriptorFile:OnEndpointsChanged () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs:174)
+Unity.Pipeline.EndpointsRegistry:RaiseOnChange () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/EndpointsRegistry/EndpointsRegistry.cs:75)
+Unity.Pipeline.EndpointsRegistry:UnregisterEndpoint (Unity.Pipeline.PipelineServiceEndpoint) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/EndpointsRegistry/EndpointsRegistry.cs:50)
+Unity.Pipeline.PipelineProtocolTransport:Stop (System.Net.Sockets.Socket) (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineProtocolTransport/PipelineProtocolTransport.cs:189)
+Unity.Pipeline.PipelineProtocolTransport:Stop () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineProtocolTransport/PipelineProtocolTransport.cs:165)
+Unity.Pipeline.Editor.PipelineServerStartup:StopProtocolTransport () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Editor/EditorPipelineStartup.cs:391)
+Unity.Pipeline.Editor.PipelineServerStartup:StopServer () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Editor/EditorPipelineStartup.cs:342)
+Unity.Pipeline.Editor.PipelineServerStartup:OnEditorQuitting () (at ./Library/PackageCache/com.unity.pipeline@178b93997022/Editor/EditorPipelineStartup.cs:838)
+UnityEditor.EditorApplication:Internal_EditorApplicationQuit ()
+PlanetDiscover.EditorTools.KharDunFullSceneDresser:DressAllThreeKharDunScenesBatch () (at Assets/Scripts/Editor/KharDunFullSceneDresser.cs:52)
+
+(Filename: ./Library/PackageCache/com.unity.pipeline@178b93997022/Runtime/PipelineService/PipelineServiceDescriptor/LiveDescriptorFile.cs Line: 204)
+
+Pipeline Server stopped
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input System polling thread exited.
+Input System module state changed to: Shutdown.
+[Licensing::IpcConnector] LicenseClient-mayke-notifications channel disconnected successfully.
+[Licensing::IpcConnector] LicenseClient-mayke channel disconnected successfully.
+AcceleratorClientConnectionCallback - disconnected - :0
+Cleanup mono
+Checking for leaked weakptr:
+  Found no leaked weakptrs.
+[Package Manager] Server process was shutdown
+##utp:{"type":"MemoryLeaks","version":2,"phase":"Immediate","time":1795546103581,"processId":10828,"allocatedMemory":19571175,"memoryLabels":[{"Default":29313},{"Permanent":15236},{"NewDelete":68203},{"Thread":4230344},{"Manager":805469},{"VertexData":536},{"Geometry":816},{"Texture":160},{"Shader":82551},{"Material":24},{"GfxDevice":56168},{"Animation":392},{"Audio":3040},{"FreeType":8},{"FontEngine":736},{"Physics":1970},{"Physics2D":16},{"Serialization":488},{"Input":14984},{"JobScheduler":33024},{"TextLib":280},{"Mono":32},{"MonoCode":64},{"ScriptingNativeRuntime":155060},{"BaseObject":1620272},{"Resource":1336},{"Renderer":3000},{"Transform":4685},{"File":9779},{"WebCam":616},{"Culling":32},{"Terrain":11394},{"Wind":24},{"STL":40},{"String":18506},{"DynamicArray":129251},{"HashMap":76155},{"Utility":2659190},{"Curl":2579},{"PoolAlloc":2248},{"AI":80},{"TypeTree":5341},{"ScriptManager":512},{"RuntimeInitializeOnLoadManager":64},{"SpriteAtlas":112},{"GI":7792},{"Director":8240},{"CloudService":9208},{"WebRequest":552},{"VR":48034},{"SceneManager":504},{"Video":64},{"LazyScriptCache":32},{"Camera":17},{"Secure":2377},{"SerializationCache":1576},{"APIUpdating":10320},{"Subsystems":336},{"VirtualTexturing":57888},{"StaticSafetyDebugInfo":278528},{"Analytics":464},{"Hierarchy":608},{"CoreStats":13112},{"Identifiers":6480},{"Gui":96},{"EditorUtility":109673},{"VersionControl":4},{"Undo":947},{"AssetDatabase":8923842},{"EditorGi":328},{"UnityConnect":29208},{"Upm":1896},{"AssetCompliance":64},{"DrivenProperties":72},{"LocalIPC":211},{"ProfilerEditor":9746},{"CoreBusinessMetrics":3498},{"Licensing":1264},{"AssetReference":32},{"IPCStream":32}]}

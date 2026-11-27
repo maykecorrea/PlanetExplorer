@@ -1,0 +1,8 @@
+Planet Discover - 72 equipamentos (Tarefa 3)
+Gerado no Google Flow (Nano Banana 2.1), fundo preto puro, nomes exatos do pedido.
+Armaduras: 36 (T1-T6, 6 por tier: 2 pesadas hv, 2 medias md, 2 leves lt), 896x1200 (3:4, o Flow nao tem 2:3; corte pra 2:3 na edicao se precisar).
+Aneis: 30 (protecao, forca, inteligencia, destreza, vigor; T1-T6), 1024x1024.
+Colares: 6 (neck_skill_t1..t6), 1024x1024.
+Destino nas notas de dev: BlenderSource\ULTIMOS 2D\
+Refeitos por parecerem com outros: eq_t1_hv_titaneo, eq_t2_md_vanguarda, eq_t5_lt_vazio_puro, ring_dex_t3, ring_str_t5, ring_sta_t5, neck_skill_t6 (este tinha runas parecendo texto).
+Arquivos em JPG q92 na resolucao original pra caber no chat (25MB); os PNG originais ficam guardados comigo.
