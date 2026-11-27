@@ -1,0 +1,17 @@
+"DepotBuild"
+{
+	// Substitua 481 pelo seu Depot ID oficial de Windows x64 na Steamworks
+	"DepotID" "481"
+
+	"FileMapping"
+	{
+		"LocalPath" "Windows64\*"
+		"DepotPath" "."
+		"recursive" "1"
+	}
+
+	// Exclui símbolos pesados de debug que não precisam ir para o jogador final
+	"FileExclusion" "*_BurstDebugInformation_DoNotShip\*"
+	"FileExclusion" "*_BackUpThisFolder_ButDontShipItWithYourGame\*"
+	"FileExclusion" "*.pdb"
+}

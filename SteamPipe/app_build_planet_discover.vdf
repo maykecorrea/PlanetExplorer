@@ -1,0 +1,18 @@
+"AppBuild"
+{
+	// Substitua 480 pelo seu AppID oficial da Steamworks assim que registrar o jogo na Steam
+	"AppID" "480"
+	"Desc" "Planet Discover v1.0.0 - Desktop AAA (Windows x64 + Linux / Steam Deck)"
+	"BuildOutput" ".\output\"
+	"ContentRoot" "..\Game\Builds\"
+	"SetLive" "default"
+
+	"Depots"
+	{
+		// Depot Windows x64 (Substitua 481 pelo seu Depot ID Windows na Steamworks)
+		"481" "depot_win64.vdf"
+
+		// Depot Linux x64 / Steam Deck (Substitua 482 pelo seu Depot ID Linux na Steamworks; comente se subir apenas Windows inicialmente)
+		// "482" "depot_linux64.vdf"
+	}
+}

@@ -1,0 +1,16 @@
+"DepotBuild"
+{
+	// Substitua 482 pelo seu Depot ID oficial de Linux x64 / Steam Deck na Steamworks
+	"DepotID" "482"
+
+	"FileMapping"
+	{
+		"LocalPath" "Linux64\*"
+		"DepotPath" "."
+		"recursive" "1"
+	}
+
+	"FileExclusion" "*_BurstDebugInformation_DoNotShip\*"
+	"FileExclusion" "*_BackUpThisFolder_ButDontShipItWithYourGame\*"
+	"FileExclusion" "*.debug"
+}

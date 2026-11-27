@@ -1,9 +1,9 @@
 ﻿<Solution>
   <Project Path="PlanetDiscover.Presentation.csproj" />
   <Project Path="PlanetDiscover.Core.csproj" />
+  <Project Path="PlanetDiscover.Tests.EditMode.csproj" />
+  <Project Path="PlanetDiscover.Editor.csproj" />
   <Project Path="PlanetDiscover.Backend.csproj" />
   <Project Path="Assembly-CSharp-Editor.csproj" />
-  <Project Path="PlanetDiscover.Editor.csproj" />
-  <Project Path="PlanetDiscover.Tests.EditMode.csproj" />
   <Project Path="Assembly-CSharp.csproj" />
 </Solution>
