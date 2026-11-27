@@ -1,0 +1,2593 @@
+{
+  "roomKey": "mothership_deck3_quarters",
+  "materialCount": 95,
+  "camera_fov_horizontal_deg": 58.0,
+  "camera_fov_vertical_deg_16_9": 34.635,
+  "bounds_blender_min": [
+    -5.6775,
+    -12.5,
+    -0.0
+  ],
+  "bounds_blender_max": [
+    5.6775,
+    12.5,
+    8.1794
+  ],
+  "bounds_unity_min": [
+    -5.6775,
+    -0.0,
+    -12.5
+  ],
+  "bounds_unity_max": [
+    5.6775,
+    8.1794,
+    12.5
+  ],
+  "floor_z_blender": 0.25,
+  "floor_y_unity": 0.25,
+  "anchors": {
+    "Anchor_FixedCamera": {
+      "blender": [
+        0.516,
+        -11.69,
+        2.088
+      ],
+      "unityLocal": [
+        -0.516,
+        2.088,
+        11.69
+      ],
+      "rotZ_deg": 0.0
+    },
+    "Anchor_FixedCameraTarget": {
+      "blender": [
+        0.5601,
+        -6.2271,
+        2.039
+      ],
+      "unityLocal": [
+        -0.5601,
+        2.039,
+        6.2271
+      ],
+      "rotZ_deg": 0.0
+    },
+    "Anchor_HeroSpawn": {
+      "blender": [
+        0.0,
+        -5.5,
+        0.25
+      ],
+      "unityLocal": [
+        -0.0,
+        0.25,
+        5.5
+      ],
+      "rotZ_deg": 0.0
+    },
+    "Anchor_Elevator": {
+      "blender": [
+        2.42,
+        11.4,
+        0.25
+      ],
+      "unityLocal": [
+        -2.42,
+        0.25,
+        -11.4
+      ],
+      "rotZ_deg": 180.0
+    },
+    "Anchor_KitchenCounter": {
+      "blender": [
+        -2.5,
+        -6.0,
+        0.25
+      ],
+      "unityLocal": [
+        2.5,
+        0.25,
+        6.0
+      ],
+      "rotZ_deg": 90.0
+    },
+    "Anchor_DiningTable": {
+      "blender": [
+        -2.0,
+        -3.5,
+        0.25
+      ],
+      "unityLocal": [
+        2.0,
+        0.25,
+        3.5
+      ],
+      "rotZ_deg": 0.0
+    },
+    "Anchor_Cabins": {
+      "blender": [
+        3.8,
+        -3.0,
+        0.25
+      ],
+      "unityLocal": [
+        -3.8,
+        0.25,
+        3.0
+      ],
+      "rotZ_deg": -90.0
+    }
+  },
+  "items": [
+    {
+      "index": 0,
+      "name": "mothership_deck3_quarters_mat_00",
+      "materialName": "mothership_deck3_quarters_mat_00",
+      "originalName": "Material_0",
+      "albedo": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_00_albedo",
+      "normal": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_00_normal",
+      "emissive": "",
+      "metallicMap": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_00_metallic",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.5,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 1,
+      "name": "mothership_deck3_quarters_mat_01",
+      "materialName": "mothership_deck3_quarters_mat_01",
+      "originalName": "Material_0.001",
+      "albedo": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_01_albedo",
+      "normal": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_01_normal",
+      "emissive": "",
+      "metallicMap": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_01_metallic",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.5,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 2,
+      "name": "mothership_deck3_quarters_mat_02",
+      "materialName": "mothership_deck3_quarters_mat_02",
+      "originalName": "Material_0.002",
+      "albedo": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_02_albedo",
+      "normal": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_02_normal",
+      "emissive": "",
+      "metallicMap": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_02_metallic",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.5,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 3,
+      "name": "mothership_deck3_quarters_mat_03",
+      "materialName": "mothership_deck3_quarters_mat_03",
+      "originalName": "Material_0.003",
+      "albedo": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_03_albedo",
+      "normal": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_03_normal",
+      "emissive": "",
+      "metallicMap": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_03_metallic",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.5,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 4,
+      "name": "mothership_deck3_quarters_mat_04",
+      "materialName": "mothership_deck3_quarters_mat_04",
+      "originalName": "Material_0.004",
+      "albedo": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_04_albedo",
+      "normal": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_04_normal",
+      "emissive": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_04_emissive",
+      "metallicMap": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_04_metallic",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.5,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 5,
+      "name": "mothership_deck3_quarters_mat_05",
+      "materialName": "mothership_deck3_quarters_mat_05",
+      "originalName": "Counter base satin enamel",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.17,
+        0.155,
+        0.138,
+        1.0
+      ],
+      "metallic": 0.29,
+      "smoothness": 0.61,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 6,
+      "name": "mothership_deck3_quarters_mat_06",
+      "materialName": "mothership_deck3_quarters_mat_06",
+      "originalName": "Counter recessed graphite toe kick",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.037,
+        0.032,
+        0.028,
+        1.0
+      ],
+      "metallic": 0.45,
+      "smoothness": 0.63,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 7,
+      "name": "mothership_deck3_quarters_mat_07",
+      "materialName": "mothership_deck3_quarters_mat_07",
+      "originalName": "Material_0.005",
+      "albedo": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_07_albedo",
+      "normal": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_07_normal",
+      "emissive": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_07_emissive",
+      "metallicMap": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_07_metallic",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.5,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 8,
+      "name": "mothership_deck3_quarters_mat_08",
+      "materialName": "mothership_deck3_quarters_mat_08",
+      "originalName": "Bar pedestal brushed champagne",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.25,
+        0.168,
+        0.089,
+        1.0
+      ],
+      "metallic": 0.68,
+      "smoothness": 0.69,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 9,
+      "name": "mothership_deck3_quarters_mat_09",
+      "materialName": "mothership_deck3_quarters_mat_09",
+      "originalName": "Bar pedestal graphite insert",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.084,
+        0.07,
+        0.055,
+        1.0
+      ],
+      "metallic": 0.35,
+      "smoothness": 0.59,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 10,
+      "name": "mothership_deck3_quarters_mat_10",
+      "materialName": "mothership_deck3_quarters_mat_10",
+      "originalName": "Material_0.006",
+      "albedo": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_10_albedo",
+      "normal": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_10_normal",
+      "emissive": "",
+      "metallicMap": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_10_metallic",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.5,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 11,
+      "name": "mothership_deck3_quarters_mat_11",
+      "materialName": "mothership_deck3_quarters_mat_11",
+      "originalName": "Warm enamel hull",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.53,
+        0.462,
+        0.391,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.63,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 12,
+      "name": "mothership_deck3_quarters_mat_12",
+      "materialName": "mothership_deck3_quarters_mat_12",
+      "originalName": "Champagne rib inlays",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.48,
+        0.225,
+        0.073,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.74,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 13,
+      "name": "mothership_deck3_quarters_mat_13",
+      "materialName": "mothership_deck3_quarters_mat_13",
+      "originalName": "Warm recessed lamps",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        1.0,
+        0.52,
+        0.17,
+        1.0
+      ],
+      "metallic": 1.0,
+      "smoothness": 0.67,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 14,
+      "name": "mothership_deck3_quarters_mat_14",
+      "materialName": "mothership_deck3_quarters_mat_14",
+      "originalName": "Pearl ceramic ribs",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.62,
+        0.55,
+        0.47,
+        1.0
+      ],
+      "metallic": 0.07,
+      "smoothness": 0.69,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 15,
+      "name": "mothership_deck3_quarters_mat_15",
+      "materialName": "mothership_deck3_quarters_mat_15",
+      "originalName": "Window graphite gasket",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.039,
+        0.031,
+        0.026,
+        1.0
+      ],
+      "metallic": 0.2,
+      "smoothness": 0.66,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 16,
+      "name": "mothership_deck3_quarters_mat_16",
+      "materialName": "mothership_deck3_quarters_mat_16",
+      "originalName": "Distant star field points",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.12,
+        0.25,
+        0.43,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.5,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.096,
+        0.2,
+        0.344
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 17,
+      "name": "mothership_deck3_quarters_mat_17",
+      "materialName": "mothership_deck3_quarters_mat_17",
+      "originalName": "Cool star field points",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.29,
+        0.51,
+        0.85,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.5,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.3412,
+        0.6,
+        1.0
+      ],
+      "emissionStrength": 1.53
+    },
+    {
+      "index": 18,
+      "name": "mothership_deck3_quarters_mat_18",
+      "materialName": "mothership_deck3_quarters_mat_18",
+      "originalName": "Turquoise beam indicators",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.013,
+        0.31,
+        0.64,
+        1.0
+      ],
+      "metallic": 1.0,
+      "smoothness": 0.71,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 19,
+      "name": "mothership_deck3_quarters_mat_19",
+      "materialName": "mothership_deck3_quarters_mat_19",
+      "originalName": "Gathered walnut band_GLB",
+      "albedo": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_19_albedo",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.6,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 20,
+      "name": "mothership_deck3_quarters_mat_20",
+      "materialName": "mothership_deck3_quarters_mat_20",
+      "originalName": "Blue black observation field_GLB",
+      "albedo": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_20_albedo",
+      "normal": "",
+      "emissive": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_20_emissive",
+      "metallicMap": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.5,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.52
+    },
+    {
+      "index": 21,
+      "name": "mothership_deck3_quarters_mat_21",
+      "materialName": "mothership_deck3_quarters_mat_21",
+      "originalName": "Rear wall warm composite",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.43,
+        0.382,
+        0.342,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.53,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 22,
+      "name": "mothership_deck3_quarters_mat_22",
+      "materialName": "mothership_deck3_quarters_mat_22",
+      "originalName": "Recessed dark tile joints",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.016,
+        0.014,
+        0.012,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.21,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 23,
+      "name": "mothership_deck3_quarters_mat_23",
+      "materialName": "mothership_deck3_quarters_mat_23",
+      "originalName": "Graphite slate 00_GLB",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.0276,
+        0.0242,
+        0.0204,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.0,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 24,
+      "name": "mothership_deck3_quarters_mat_24",
+      "materialName": "mothership_deck3_quarters_mat_24",
+      "originalName": "Oiled teak plank 03_GLB",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.1805,
+        0.072,
+        0.0235,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.64,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 25,
+      "name": "mothership_deck3_quarters_mat_25",
+      "materialName": "mothership_deck3_quarters_mat_25",
+      "originalName": "Oiled teak plank 04_GLB",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.2022,
+        0.0806,
+        0.0263,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.64,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 26,
+      "name": "mothership_deck3_quarters_mat_26",
+      "materialName": "mothership_deck3_quarters_mat_26",
+      "originalName": "Oiled teak plank 05_GLB",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.2238,
+        0.0893,
+        0.0291,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.64,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 27,
+      "name": "mothership_deck3_quarters_mat_27",
+      "materialName": "mothership_deck3_quarters_mat_27",
+      "originalName": "Brushed brass floor inlay",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.42,
+        0.24,
+        0.081,
+        1.0
+      ],
+      "metallic": 0.67,
+      "smoothness": 0.67,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 28,
+      "name": "mothership_deck3_quarters_mat_28",
+      "materialName": "mothership_deck3_quarters_mat_28",
+      "originalName": "Charcoal border runner_GLB",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.065,
+        0.085,
+        0.078,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.0,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 29,
+      "name": "mothership_deck3_quarters_mat_29",
+      "materialName": "mothership_deck3_quarters_mat_29",
+      "originalName": "Graphite slate 01_GLB",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.0296,
+        0.0259,
+        0.0218,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.0,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 30,
+      "name": "mothership_deck3_quarters_mat_30",
+      "materialName": "mothership_deck3_quarters_mat_30",
+      "originalName": "Graphite slate 02_GLB",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.0315,
+        0.0276,
+        0.0233,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.0,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 31,
+      "name": "mothership_deck3_quarters_mat_31",
+      "materialName": "mothership_deck3_quarters_mat_31",
+      "originalName": "Graphite slate 03_GLB",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.0325,
+        0.0285,
+        0.024,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.0,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 32,
+      "name": "mothership_deck3_quarters_mat_32",
+      "materialName": "mothership_deck3_quarters_mat_32",
+      "originalName": "Graphite slate 04_GLB",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.0341,
+        0.0299,
+        0.0252,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.0,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 33,
+      "name": "mothership_deck3_quarters_mat_33",
+      "materialName": "mothership_deck3_quarters_mat_33",
+      "originalName": "Graphite slate 05_GLB",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.0361,
+        0.0316,
+        0.0266,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.0,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 34,
+      "name": "mothership_deck3_quarters_mat_34",
+      "materialName": "mothership_deck3_quarters_mat_34",
+      "originalName": "Oiled teak plank 00_GLB",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.1282,
+        0.0511,
+        0.0167,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.64,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 35,
+      "name": "mothership_deck3_quarters_mat_35",
+      "materialName": "mothership_deck3_quarters_mat_35",
+      "originalName": "Oiled teak plank 01_GLB",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.1498,
+        0.0598,
+        0.0195,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.64,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 36,
+      "name": "mothership_deck3_quarters_mat_36",
+      "materialName": "mothership_deck3_quarters_mat_36",
+      "originalName": "Oiled teak plank 02_GLB",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.1715,
+        0.0684,
+        0.0223,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.64,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 37,
+      "name": "mothership_deck3_quarters_mat_37",
+      "materialName": "mothership_deck3_quarters_mat_37",
+      "originalName": "Gallery walnut veneer_GLB",
+      "albedo": "Textures/Ship/Rooms/mothership_deck3_quarters_mat_37_albedo",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.69,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 38,
+      "name": "mothership_deck3_quarters_mat_38",
+      "materialName": "mothership_deck3_quarters_mat_38",
+      "originalName": "Cream gallery underside_GLB.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.32,
+        0.26,
+        0.203,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.61,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 39,
+      "name": "mothership_deck3_quarters_mat_39",
+      "materialName": "mothership_deck3_quarters_mat_39",
+      "originalName": "Recessed dark bronze",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.128,
+        0.054,
+        0.023,
+        1.0
+      ],
+      "metallic": 0.52,
+      "smoothness": 0.66,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 40,
+      "name": "mothership_deck3_quarters_mat_40",
+      "materialName": "mothership_deck3_quarters_mat_40",
+      "originalName": "Brushed architectural bronze",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.38,
+        0.187,
+        0.057,
+        1.0
+      ],
+      "metallic": 0.68,
+      "smoothness": 0.72,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 41,
+      "name": "mothership_deck3_quarters_mat_41",
+      "materialName": "mothership_deck3_quarters_mat_41",
+      "originalName": "Warm overhead practicals",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        1.0,
+        0.69,
+        0.37,
+        1.0
+      ],
+      "metallic": 1.0,
+      "smoothness": 0.71,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 42,
+      "name": "mothership_deck3_quarters_mat_42",
+      "materialName": "mothership_deck3_quarters_mat_42",
+      "originalName": "Smoked clear balustrade",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.51,
+        0.6,
+        0.64,
+        0.16
+      ],
+      "metallic": 0.08,
+      "smoothness": 0.84,
+      "alpha": 0.16,
+      "blendMode": "BLEND",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 43,
+      "name": "mothership_deck3_quarters_mat_43",
+      "materialName": "mothership_deck3_quarters_mat_43",
+      "originalName": "Warm cabin wall liner",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.47,
+        0.403,
+        0.348,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.59,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 44,
+      "name": "mothership_deck3_quarters_mat_44",
+      "materialName": "mothership_deck3_quarters_mat_44",
+      "originalName": "Private cabin shadow gaps",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.055,
+        0.037,
+        0.027,
+        1.0
+      ],
+      "metallic": 0.16,
+      "smoothness": 0.48,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 45,
+      "name": "mothership_deck3_quarters_mat_45",
+      "materialName": "mothership_deck3_quarters_mat_45",
+      "originalName": "Private cabin walnut surround",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.22,
+        0.091,
+        0.031,
+        1.0
+      ],
+      "metallic": 0.2,
+      "smoothness": 0.64,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 46,
+      "name": "mothership_deck3_quarters_mat_46",
+      "materialName": "mothership_deck3_quarters_mat_46",
+      "originalName": "Private cabin inset cream",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.67,
+        0.582,
+        0.465,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.54,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 47,
+      "name": "mothership_deck3_quarters_mat_47",
+      "materialName": "mothership_deck3_quarters_mat_47",
+      "originalName": "Private cabin reflective copper",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.48,
+        0.235,
+        0.083,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.77,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 48,
+      "name": "mothership_deck3_quarters_mat_48",
+      "materialName": "mothership_deck3_quarters_mat_48",
+      "originalName": "Private cabin brushed bronze",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.43,
+        0.207,
+        0.072,
+        1.0
+      ],
+      "metallic": 0.67,
+      "smoothness": 0.72,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 49,
+      "name": "mothership_deck3_quarters_mat_49",
+      "materialName": "mothership_deck3_quarters_mat_49",
+      "originalName": "Private cabin amber diffuser",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        1.0,
+        0.55,
+        0.18,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.69,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        0.55,
+        0.18
+      ],
+      "emissionStrength": 5.4
+    },
+    {
+      "index": 50,
+      "name": "mothership_deck3_quarters_mat_50",
+      "materialName": "mothership_deck3_quarters_mat_50",
+      "originalName": "Private cabin warm enamel",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.6,
+        0.515,
+        0.414,
+        1.0
+      ],
+      "metallic": 0.08,
+      "smoothness": 0.63,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 51,
+      "name": "mothership_deck3_quarters_mat_51",
+      "materialName": "mothership_deck3_quarters_mat_51",
+      "originalName": "Private cabin shadow gaps.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.055,
+        0.037,
+        0.027,
+        1.0
+      ],
+      "metallic": 0.16,
+      "smoothness": 0.48,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 52,
+      "name": "mothership_deck3_quarters_mat_52",
+      "materialName": "mothership_deck3_quarters_mat_52",
+      "originalName": "Private cabin walnut surround.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.22,
+        0.091,
+        0.031,
+        1.0
+      ],
+      "metallic": 0.2,
+      "smoothness": 0.64,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 53,
+      "name": "mothership_deck3_quarters_mat_53",
+      "materialName": "mothership_deck3_quarters_mat_53",
+      "originalName": "Private cabin inset cream.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.67,
+        0.582,
+        0.465,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.54,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 54,
+      "name": "mothership_deck3_quarters_mat_54",
+      "materialName": "mothership_deck3_quarters_mat_54",
+      "originalName": "Private cabin reflective copper.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.48,
+        0.235,
+        0.083,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.77,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 55,
+      "name": "mothership_deck3_quarters_mat_55",
+      "materialName": "mothership_deck3_quarters_mat_55",
+      "originalName": "Private cabin brushed bronze.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.43,
+        0.207,
+        0.072,
+        1.0
+      ],
+      "metallic": 0.67,
+      "smoothness": 0.72,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 56,
+      "name": "mothership_deck3_quarters_mat_56",
+      "materialName": "mothership_deck3_quarters_mat_56",
+      "originalName": "Private cabin amber diffuser.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        1.0,
+        0.55,
+        0.18,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.69,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        0.55,
+        0.18
+      ],
+      "emissionStrength": 5.4
+    },
+    {
+      "index": 57,
+      "name": "mothership_deck3_quarters_mat_57",
+      "materialName": "mothership_deck3_quarters_mat_57",
+      "originalName": "Private cabin warm enamel.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.6,
+        0.515,
+        0.414,
+        1.0
+      ],
+      "metallic": 0.08,
+      "smoothness": 0.63,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 58,
+      "name": "mothership_deck3_quarters_mat_58",
+      "materialName": "mothership_deck3_quarters_mat_58",
+      "originalName": "Private cabin shadow gaps.002",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.055,
+        0.037,
+        0.027,
+        1.0
+      ],
+      "metallic": 0.16,
+      "smoothness": 0.48,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 59,
+      "name": "mothership_deck3_quarters_mat_59",
+      "materialName": "mothership_deck3_quarters_mat_59",
+      "originalName": "Private cabin walnut surround.002",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.22,
+        0.091,
+        0.031,
+        1.0
+      ],
+      "metallic": 0.2,
+      "smoothness": 0.64,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 60,
+      "name": "mothership_deck3_quarters_mat_60",
+      "materialName": "mothership_deck3_quarters_mat_60",
+      "originalName": "Private cabin inset cream.002",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.67,
+        0.582,
+        0.465,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.54,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 61,
+      "name": "mothership_deck3_quarters_mat_61",
+      "materialName": "mothership_deck3_quarters_mat_61",
+      "originalName": "Private cabin reflective copper.002",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.48,
+        0.235,
+        0.083,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.77,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 62,
+      "name": "mothership_deck3_quarters_mat_62",
+      "materialName": "mothership_deck3_quarters_mat_62",
+      "originalName": "Private cabin brushed bronze.002",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.43,
+        0.207,
+        0.072,
+        1.0
+      ],
+      "metallic": 0.67,
+      "smoothness": 0.72,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 63,
+      "name": "mothership_deck3_quarters_mat_63",
+      "materialName": "mothership_deck3_quarters_mat_63",
+      "originalName": "Private cabin amber diffuser.002",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        1.0,
+        0.55,
+        0.18,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.69,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        0.55,
+        0.18
+      ],
+      "emissionStrength": 5.4
+    },
+    {
+      "index": 64,
+      "name": "mothership_deck3_quarters_mat_64",
+      "materialName": "mothership_deck3_quarters_mat_64",
+      "originalName": "Private cabin warm enamel.002",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.6,
+        0.515,
+        0.414,
+        1.0
+      ],
+      "metallic": 0.08,
+      "smoothness": 0.63,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 65,
+      "name": "mothership_deck3_quarters_mat_65",
+      "materialName": "mothership_deck3_quarters_mat_65",
+      "originalName": "Private cabin shadow gaps.003",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.055,
+        0.037,
+        0.027,
+        1.0
+      ],
+      "metallic": 0.16,
+      "smoothness": 0.48,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 66,
+      "name": "mothership_deck3_quarters_mat_66",
+      "materialName": "mothership_deck3_quarters_mat_66",
+      "originalName": "Private cabin walnut surround.003",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.22,
+        0.091,
+        0.031,
+        1.0
+      ],
+      "metallic": 0.2,
+      "smoothness": 0.64,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 67,
+      "name": "mothership_deck3_quarters_mat_67",
+      "materialName": "mothership_deck3_quarters_mat_67",
+      "originalName": "Private cabin inset cream.003",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.67,
+        0.582,
+        0.465,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.54,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 68,
+      "name": "mothership_deck3_quarters_mat_68",
+      "materialName": "mothership_deck3_quarters_mat_68",
+      "originalName": "Private cabin reflective copper.003",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.48,
+        0.235,
+        0.083,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.77,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 69,
+      "name": "mothership_deck3_quarters_mat_69",
+      "materialName": "mothership_deck3_quarters_mat_69",
+      "originalName": "Private cabin brushed bronze.003",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.43,
+        0.207,
+        0.072,
+        1.0
+      ],
+      "metallic": 0.67,
+      "smoothness": 0.72,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 70,
+      "name": "mothership_deck3_quarters_mat_70",
+      "materialName": "mothership_deck3_quarters_mat_70",
+      "originalName": "Private cabin amber diffuser.003",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        1.0,
+        0.55,
+        0.18,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.69,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        0.55,
+        0.18
+      ],
+      "emissionStrength": 5.4
+    },
+    {
+      "index": 71,
+      "name": "mothership_deck3_quarters_mat_71",
+      "materialName": "mothership_deck3_quarters_mat_71",
+      "originalName": "Private cabin warm enamel.003",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.6,
+        0.515,
+        0.414,
+        1.0
+      ],
+      "metallic": 0.08,
+      "smoothness": 0.63,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 72,
+      "name": "mothership_deck3_quarters_mat_72",
+      "materialName": "mothership_deck3_quarters_mat_72",
+      "originalName": "Private cabin shadow gaps.004",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.055,
+        0.037,
+        0.027,
+        1.0
+      ],
+      "metallic": 0.16,
+      "smoothness": 0.48,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 73,
+      "name": "mothership_deck3_quarters_mat_73",
+      "materialName": "mothership_deck3_quarters_mat_73",
+      "originalName": "Private cabin walnut surround.004",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.22,
+        0.091,
+        0.031,
+        1.0
+      ],
+      "metallic": 0.2,
+      "smoothness": 0.64,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 74,
+      "name": "mothership_deck3_quarters_mat_74",
+      "materialName": "mothership_deck3_quarters_mat_74",
+      "originalName": "Private cabin inset cream.004",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.67,
+        0.582,
+        0.465,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.54,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 75,
+      "name": "mothership_deck3_quarters_mat_75",
+      "materialName": "mothership_deck3_quarters_mat_75",
+      "originalName": "Private cabin reflective copper.004",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.48,
+        0.235,
+        0.083,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.77,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 76,
+      "name": "mothership_deck3_quarters_mat_76",
+      "materialName": "mothership_deck3_quarters_mat_76",
+      "originalName": "Private cabin brushed bronze.004",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.43,
+        0.207,
+        0.072,
+        1.0
+      ],
+      "metallic": 0.67,
+      "smoothness": 0.72,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 77,
+      "name": "mothership_deck3_quarters_mat_77",
+      "materialName": "mothership_deck3_quarters_mat_77",
+      "originalName": "Private cabin amber diffuser.004",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        1.0,
+        0.55,
+        0.18,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.69,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        0.55,
+        0.18
+      ],
+      "emissionStrength": 5.4
+    },
+    {
+      "index": 78,
+      "name": "mothership_deck3_quarters_mat_78",
+      "materialName": "mothership_deck3_quarters_mat_78",
+      "originalName": "Private cabin warm enamel.004",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.6,
+        0.515,
+        0.414,
+        1.0
+      ],
+      "metallic": 0.08,
+      "smoothness": 0.63,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 79,
+      "name": "mothership_deck3_quarters_mat_79",
+      "materialName": "mothership_deck3_quarters_mat_79",
+      "originalName": "Private cabin shadow gaps.005",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.055,
+        0.037,
+        0.027,
+        1.0
+      ],
+      "metallic": 0.16,
+      "smoothness": 0.48,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 80,
+      "name": "mothership_deck3_quarters_mat_80",
+      "materialName": "mothership_deck3_quarters_mat_80",
+      "originalName": "Private cabin walnut surround.005",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.22,
+        0.091,
+        0.031,
+        1.0
+      ],
+      "metallic": 0.2,
+      "smoothness": 0.64,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 81,
+      "name": "mothership_deck3_quarters_mat_81",
+      "materialName": "mothership_deck3_quarters_mat_81",
+      "originalName": "Private cabin inset cream.005",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.67,
+        0.582,
+        0.465,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.54,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 82,
+      "name": "mothership_deck3_quarters_mat_82",
+      "materialName": "mothership_deck3_quarters_mat_82",
+      "originalName": "Private cabin reflective copper.005",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.48,
+        0.235,
+        0.083,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.77,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 83,
+      "name": "mothership_deck3_quarters_mat_83",
+      "materialName": "mothership_deck3_quarters_mat_83",
+      "originalName": "Private cabin brushed bronze.005",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.43,
+        0.207,
+        0.072,
+        1.0
+      ],
+      "metallic": 0.67,
+      "smoothness": 0.72,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 84,
+      "name": "mothership_deck3_quarters_mat_84",
+      "materialName": "mothership_deck3_quarters_mat_84",
+      "originalName": "Private cabin amber diffuser.005",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        1.0,
+        0.55,
+        0.18,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.69,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        0.55,
+        0.18
+      ],
+      "emissionStrength": 5.4
+    },
+    {
+      "index": 85,
+      "name": "mothership_deck3_quarters_mat_85",
+      "materialName": "mothership_deck3_quarters_mat_85",
+      "originalName": "Private cabin warm enamel.005",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.6,
+        0.515,
+        0.414,
+        1.0
+      ],
+      "metallic": 0.08,
+      "smoothness": 0.63,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 86,
+      "name": "mothership_deck3_quarters_mat_86",
+      "materialName": "mothership_deck3_quarters_mat_86",
+      "originalName": "Aft seating dark foot and seam",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.071,
+        0.061,
+        0.054,
+        1.0
+      ],
+      "metallic": 0.1,
+      "smoothness": 0.47,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 87,
+      "name": "mothership_deck3_quarters_mat_87",
+      "materialName": "mothership_deck3_quarters_mat_87",
+      "originalName": "Settee champagne foot rail",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.35,
+        0.214,
+        0.1,
+        1.0
+      ],
+      "metallic": 0.67,
+      "smoothness": 0.72,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 88,
+      "name": "mothership_deck3_quarters_mat_88",
+      "materialName": "mothership_deck3_quarters_mat_88",
+      "originalName": "Deep cyan decorative glass",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.014,
+        0.2,
+        0.25,
+        1.0
+      ],
+      "metallic": 0.33,
+      "smoothness": 0.81,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 89,
+      "name": "mothership_deck3_quarters_mat_89",
+      "materialName": "mothership_deck3_quarters_mat_89",
+      "originalName": "Aft seating pearl composite",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.47,
+        0.431,
+        0.384,
+        1.0
+      ],
+      "metallic": 0.16,
+      "smoothness": 0.64,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 90,
+      "name": "mothership_deck3_quarters_mat_90",
+      "materialName": "mothership_deck3_quarters_mat_90",
+      "originalName": "Aft seating ivory upholstery",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.49,
+        0.445,
+        0.389,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.43,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 91,
+      "name": "mothership_deck3_quarters_mat_91",
+      "materialName": "mothership_deck3_quarters_mat_91",
+      "originalName": "Aft seating dark foot and seam.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.071,
+        0.061,
+        0.054,
+        1.0
+      ],
+      "metallic": 0.1,
+      "smoothness": 0.47,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 92,
+      "name": "mothership_deck3_quarters_mat_92",
+      "materialName": "mothership_deck3_quarters_mat_92",
+      "originalName": "Settee champagne foot rail.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.35,
+        0.214,
+        0.1,
+        1.0
+      ],
+      "metallic": 0.67,
+      "smoothness": 0.72,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 93,
+      "name": "mothership_deck3_quarters_mat_93",
+      "materialName": "mothership_deck3_quarters_mat_93",
+      "originalName": "Aft seating pearl composite.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.47,
+        0.431,
+        0.384,
+        1.0
+      ],
+      "metallic": 0.16,
+      "smoothness": 0.64,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 94,
+      "name": "mothership_deck3_quarters_mat_94",
+      "materialName": "mothership_deck3_quarters_mat_94",
+      "originalName": "Aft seating ivory upholstery.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.49,
+        0.445,
+        0.389,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.43,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    }
+  ]
+}

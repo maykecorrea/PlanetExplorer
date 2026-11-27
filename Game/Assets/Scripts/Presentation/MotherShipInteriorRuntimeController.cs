@@ -231,6 +231,8 @@ namespace PlanetDiscover.Presentation
         {
             var dwarfGo = GameObject.Find("Socket_L2_DwarfNpc3D_Model3D");
             if (dwarfGo == null) return;
+            // Reaplica PBR oficial do Anão no novo SkinnedMeshRenderer após o rigging Humanoid
+            ApplyRuntimePropPbr(dwarfGo, "Textures/KharDun/npc_koor_dwarf_merchant");
             HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(
                 dwarfGo, HeroMotionState.Negotiating, phaseOffsetSeconds: 0.45f, combatStance: false);
         }

@@ -1,0 +1,1696 @@
+{
+  "roomKey": "mothership_deck2_engineroom",
+  "materialCount": 59,
+  "camera_fov_horizontal_deg": 68.0,
+  "camera_fov_vertical_deg_16_9": 41.555,
+  "bounds_blender_min": [
+    -5.4295,
+    -16.25,
+    0.0
+  ],
+  "bounds_blender_max": [
+    5.4295,
+    16.25,
+    8.7769
+  ],
+  "bounds_unity_min": [
+    -5.4295,
+    0.0,
+    -16.25
+  ],
+  "bounds_unity_max": [
+    5.4295,
+    8.7769,
+    16.25
+  ],
+  "floor_z_blender": 0.232,
+  "floor_y_unity": 0.232,
+  "anchors": {
+    "Anchor_FixedCamera": {
+      "blender": [
+        -0.82,
+        -16.0,
+        2.05
+      ],
+      "unityLocal": [
+        0.82,
+        2.05,
+        16.0
+      ],
+      "rotZ_deg": 0.0
+    },
+    "Anchor_FixedCameraTarget": {
+      "blender": [
+        0.88,
+        -4.0,
+        1.55
+      ],
+      "unityLocal": [
+        -0.88,
+        1.55,
+        4.0
+      ],
+      "rotZ_deg": 0.0
+    },
+    "Anchor_DwarfCounter": {
+      "blender": [
+        4.42,
+        -8.55,
+        0.3644
+      ],
+      "unityLocal": [
+        -4.42,
+        0.3644,
+        8.55
+      ],
+      "rotZ_deg": 0.0
+    },
+    "Anchor_DwarfNpc": {
+      "blender": [
+        4.98,
+        -8.55,
+        0.3644
+      ],
+      "unityLocal": [
+        -4.98,
+        0.3644,
+        8.55
+      ],
+      "rotZ_deg": -90.0
+    },
+    "Anchor_DwarfAnvil": {
+      "blender": [
+        4.58,
+        -6.15,
+        0.3644
+      ],
+      "unityLocal": [
+        -4.58,
+        0.3644,
+        6.15
+      ],
+      "rotZ_deg": -110.0
+    },
+    "Anchor_DwarfTrigger": {
+      "blender": [
+        2.85,
+        -7.45,
+        0.232
+      ],
+      "unityLocal": [
+        -2.85,
+        0.232,
+        7.45
+      ],
+      "rotZ_deg": 90.0
+    },
+    "Anchor_Elevator": {
+      "blender": [
+        -4.0,
+        -8.54,
+        0.232
+      ],
+      "unityLocal": [
+        4.0,
+        0.232,
+        8.54
+      ],
+      "rotZ_deg": 90.0
+    },
+    "Anchor_HeroSpawn": {
+      "blender": [
+        -2.2,
+        -8.6,
+        0.232
+      ],
+      "unityLocal": [
+        2.2,
+        0.232,
+        8.6
+      ],
+      "rotZ_deg": 90.0
+    },
+    "Anchor_ReactorCore": {
+      "blender": [
+        -0.22,
+        -1.37,
+        0.232
+      ],
+      "unityLocal": [
+        0.22,
+        0.232,
+        1.37
+      ],
+      "rotZ_deg": 180.0
+    },
+    "Anchor_ShipCheckpoint": {
+      "blender": [
+        0.0,
+        -12.5,
+        0.232
+      ],
+      "unityLocal": [
+        -0.0,
+        0.232,
+        12.5
+      ],
+      "rotZ_deg": 0.0
+    }
+  },
+  "items": [
+    {
+      "index": 0,
+      "name": "mothership_deck2_engineroom_mat_00",
+      "materialName": "mothership_deck2_engineroom_mat_00",
+      "originalName": "Material_0",
+      "albedo": "Textures/Ship/Rooms/mothership_deck2_engineroom_mat_00_albedo",
+      "normal": "Textures/Ship/Rooms/mothership_deck2_engineroom_mat_00_normal",
+      "emissive": "",
+      "metallicMap": "Textures/Ship/Rooms/mothership_deck2_engineroom_mat_00_metallic",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.5,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 1,
+      "name": "mothership_deck2_engineroom_mat_01",
+      "materialName": "mothership_deck2_engineroom_mat_01",
+      "originalName": "Niche | turned charcoal bezel",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.064,
+        0.063,
+        0.057,
+        1.0
+      ],
+      "metallic": 0.66,
+      "smoothness": 0.68,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 2,
+      "name": "mothership_deck2_engineroom_mat_02",
+      "materialName": "mothership_deck2_engineroom_mat_02",
+      "originalName": "Niche | rolled inner polished edge",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.091,
+        0.085,
+        0.071,
+        1.0
+      ],
+      "metallic": 0.74,
+      "smoothness": 0.75,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 3,
+      "name": "mothership_deck2_engineroom_mat_03",
+      "materialName": "mothership_deck2_engineroom_mat_03",
+      "originalName": "Niche | glowing amber strip glass",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.68,
+        0.37,
+        0.13,
+        1.0
+      ],
+      "metallic": 0.08,
+      "smoothness": 0.76,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        0.57,
+        0.23
+      ],
+      "emissionStrength": 6.8
+    },
+    {
+      "index": 4,
+      "name": "mothership_deck2_engineroom_mat_04",
+      "materialName": "mothership_deck2_engineroom_mat_04",
+      "originalName": "Niche | antique bronze fixture channels",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.173,
+        0.084,
+        0.026,
+        1.0
+      ],
+      "metallic": 0.65,
+      "smoothness": 0.71,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 5,
+      "name": "mothership_deck2_engineroom_mat_05",
+      "materialName": "mothership_deck2_engineroom_mat_05",
+      "originalName": "Niche | satin gunmetal liner",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.038,
+        0.031,
+        0.024,
+        1.0
+      ],
+      "metallic": 0.68,
+      "smoothness": 0.71,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 6,
+      "name": "mothership_deck2_engineroom_mat_06",
+      "materialName": "mothership_deck2_engineroom_mat_06",
+      "originalName": "Niche | recessed seams",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.01,
+        0.01,
+        0.01,
+        1.0
+      ],
+      "metallic": 0.35,
+      "smoothness": 0.58,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 7,
+      "name": "mothership_deck2_engineroom_mat_07",
+      "materialName": "mothership_deck2_engineroom_mat_07",
+      "originalName": "Niche | warm black rear panels",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.04,
+        0.036,
+        0.03,
+        1.0
+      ],
+      "metallic": 0.53,
+      "smoothness": 0.64,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 8,
+      "name": "mothership_deck2_engineroom_mat_08",
+      "materialName": "mothership_deck2_engineroom_mat_08",
+      "originalName": "Material_0.001",
+      "albedo": "Textures/Ship/Rooms/mothership_deck2_engineroom_mat_08_albedo",
+      "normal": "Textures/Ship/Rooms/mothership_deck2_engineroom_mat_08_normal",
+      "emissive": "",
+      "metallicMap": "Textures/Ship/Rooms/mothership_deck2_engineroom_mat_08_metallic",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.5,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 9,
+      "name": "mothership_deck2_engineroom_mat_09",
+      "materialName": "mothership_deck2_engineroom_mat_09",
+      "originalName": "Turbine | brushed black nickel",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.114,
+        0.108,
+        0.099,
+        1.0
+      ],
+      "metallic": 0.73,
+      "smoothness": 0.73,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 10,
+      "name": "mothership_deck2_engineroom_mat_10",
+      "materialName": "mothership_deck2_engineroom_mat_10",
+      "originalName": "Turbine | polished rolled rim",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.31,
+        0.298,
+        0.284,
+        1.0
+      ],
+      "metallic": 0.75,
+      "smoothness": 0.76,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 11,
+      "name": "mothership_deck2_engineroom_mat_11",
+      "materialName": "mothership_deck2_engineroom_mat_11",
+      "originalName": "Turbine | cast support foot",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.05,
+        0.046,
+        0.04,
+        1.0
+      ],
+      "metallic": 0.57,
+      "smoothness": 0.61,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 12,
+      "name": "mothership_deck2_engineroom_mat_12",
+      "materialName": "mothership_deck2_engineroom_mat_12",
+      "originalName": "Turbine | black rotor recess",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.012,
+        0.012,
+        0.012,
+        1.0
+      ],
+      "metallic": 0.53,
+      "smoothness": 0.63,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 13,
+      "name": "mothership_deck2_engineroom_mat_13",
+      "materialName": "mothership_deck2_engineroom_mat_13",
+      "originalName": "Turbine | radial compressor blades",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.204,
+        0.197,
+        0.183,
+        1.0
+      ],
+      "metallic": 0.69,
+      "smoothness": 0.71,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 14,
+      "name": "mothership_deck2_engineroom_mat_14",
+      "materialName": "mothership_deck2_engineroom_mat_14",
+      "originalName": "Turbine | blade trailing edges",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.088,
+        0.087,
+        0.081,
+        1.0
+      ],
+      "metallic": 0.83,
+      "smoothness": 0.76,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 15,
+      "name": "mothership_deck2_engineroom_mat_15",
+      "materialName": "mothership_deck2_engineroom_mat_15",
+      "originalName": "Material_0.004",
+      "albedo": "Textures/Ship/Rooms/mothership_deck2_engineroom_mat_15_albedo",
+      "normal": "Textures/Ship/Rooms/mothership_deck2_engineroom_mat_15_normal",
+      "emissive": "",
+      "metallicMap": "Textures/Ship/Rooms/mothership_deck2_engineroom_mat_15_metallic",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.5,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 16,
+      "name": "mothership_deck2_engineroom_mat_16",
+      "materialName": "mothership_deck2_engineroom_mat_16",
+      "originalName": "Core | smoked cyan optical casing",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.014,
+        0.22,
+        0.26,
+        0.165
+      ],
+      "metallic": 0.39,
+      "smoothness": 0.907,
+      "alpha": 0.165,
+      "blendMode": "BLEND",
+      "emissionColor": [
+        0.0005,
+        0.0475,
+        0.0562
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 17,
+      "name": "mothership_deck2_engineroom_mat_17",
+      "materialName": "mothership_deck2_engineroom_mat_17",
+      "originalName": "Core | optical sealing rings",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.026,
+        0.083,
+        0.094,
+        1.0
+      ],
+      "metallic": 0.73,
+      "smoothness": 0.76,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 18,
+      "name": "mothership_deck2_engineroom_mat_18",
+      "materialName": "mothership_deck2_engineroom_mat_18",
+      "originalName": "Core | cyan ion seal",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.026,
+        0.29,
+        0.34,
+        1.0
+      ],
+      "metallic": 0.41,
+      "smoothness": 0.78,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0162,
+        0.5184,
+        0.6966
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 19,
+      "name": "mothership_deck2_engineroom_mat_19",
+      "materialName": "mothership_deck2_engineroom_mat_19",
+      "originalName": "Core | dark titanium crystal seats",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.017,
+        0.029,
+        0.035,
+        1.0
+      ],
+      "metallic": 0.71,
+      "smoothness": 0.68,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 20,
+      "name": "mothership_deck2_engineroom_mat_20",
+      "materialName": "mothership_deck2_engineroom_mat_20",
+      "originalName": "Core | optical glint -0.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.02,
+        0.26,
+        0.31,
+        0.24
+      ],
+      "metallic": 0.45,
+      "smoothness": 0.87,
+      "alpha": 0.24,
+      "blendMode": "BLEND",
+      "emissionColor": [
+        0.0065,
+        0.2808,
+        0.3564
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 21,
+      "name": "mothership_deck2_engineroom_mat_21",
+      "materialName": "mothership_deck2_engineroom_mat_21",
+      "originalName": "Core | optical glint -0.002",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.02,
+        0.26,
+        0.31,
+        0.24
+      ],
+      "metallic": 0.45,
+      "smoothness": 0.87,
+      "alpha": 0.24,
+      "blendMode": "BLEND",
+      "emissionColor": [
+        0.002,
+        0.0884,
+        0.1122
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 22,
+      "name": "mothership_deck2_engineroom_mat_22",
+      "materialName": "mothership_deck2_engineroom_mat_22",
+      "originalName": "Core | optical glint -2.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.02,
+        0.26,
+        0.31,
+        0.24
+      ],
+      "metallic": 0.45,
+      "smoothness": 0.87,
+      "alpha": 0.24,
+      "blendMode": "BLEND",
+      "emissionColor": [
+        0.0044,
+        0.1924,
+        0.2442
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 23,
+      "name": "mothership_deck2_engineroom_mat_23",
+      "materialName": "mothership_deck2_engineroom_mat_23",
+      "originalName": "Core | optical glint -2.002",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.02,
+        0.26,
+        0.31,
+        0.24
+      ],
+      "metallic": 0.45,
+      "smoothness": 0.87,
+      "alpha": 0.24,
+      "blendMode": "BLEND",
+      "emissionColor": [
+        0.0037,
+        0.1612,
+        0.2046
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 24,
+      "name": "mothership_deck2_engineroom_mat_24",
+      "materialName": "mothership_deck2_engineroom_mat_24",
+      "originalName": "Core | optical glint 0.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.02,
+        0.26,
+        0.31,
+        0.24
+      ],
+      "metallic": 0.45,
+      "smoothness": 0.87,
+      "alpha": 0.24,
+      "blendMode": "BLEND",
+      "emissionColor": [
+        0.0026,
+        0.1144,
+        0.1452
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 25,
+      "name": "mothership_deck2_engineroom_mat_25",
+      "materialName": "mothership_deck2_engineroom_mat_25",
+      "originalName": "Core | optical glint -0.49",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.02,
+        0.26,
+        0.31,
+        0.24
+      ],
+      "metallic": 0.45,
+      "smoothness": 0.87,
+      "alpha": 0.24,
+      "blendMode": "BLEND",
+      "emissionColor": [
+        0.0065,
+        0.2808,
+        0.3564
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 26,
+      "name": "mothership_deck2_engineroom_mat_26",
+      "materialName": "mothership_deck2_engineroom_mat_26",
+      "originalName": "Core | optical glint 2.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.02,
+        0.26,
+        0.31,
+        0.24
+      ],
+      "metallic": 0.45,
+      "smoothness": 0.87,
+      "alpha": 0.24,
+      "blendMode": "BLEND",
+      "emissionColor": [
+        0.0019,
+        0.0832,
+        0.1056
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 27,
+      "name": "mothership_deck2_engineroom_mat_27",
+      "materialName": "mothership_deck2_engineroom_mat_27",
+      "originalName": "Core | incandescent brass micro-ring",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.72,
+        0.32,
+        0.036,
+        1.0
+      ],
+      "metallic": 0.3,
+      "smoothness": 0.73,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        1.0,
+        0.42,
+        0.079
+      ],
+      "emissionStrength": 2.85
+    },
+    {
+      "index": 28,
+      "name": "mothership_deck2_engineroom_mat_28",
+      "materialName": "mothership_deck2_engineroom_mat_28",
+      "originalName": "Core | optical glint -0.78",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.02,
+        0.26,
+        0.31,
+        0.24
+      ],
+      "metallic": 0.45,
+      "smoothness": 0.87,
+      "alpha": 0.24,
+      "blendMode": "BLEND",
+      "emissionColor": [
+        0.002,
+        0.0884,
+        0.1122
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 29,
+      "name": "mothership_deck2_engineroom_mat_29",
+      "materialName": "mothership_deck2_engineroom_mat_29",
+      "originalName": "Crystal | deep turquoise",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.004,
+        0.18,
+        0.2,
+        1.0
+      ],
+      "metallic": 0.27,
+      "smoothness": 0.81,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0007,
+        0.245,
+        0.308
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 30,
+      "name": "mothership_deck2_engineroom_mat_30",
+      "materialName": "mothership_deck2_engineroom_mat_30",
+      "originalName": "Crystal | blue cyan",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.003,
+        0.42,
+        0.53,
+        1.0
+      ],
+      "metallic": 0.27,
+      "smoothness": 0.81,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.001,
+        0.82,
+        1.0
+      ],
+      "emissionStrength": 1.12
+    },
+    {
+      "index": 31,
+      "name": "mothership_deck2_engineroom_mat_31",
+      "materialName": "mothership_deck2_engineroom_mat_31",
+      "originalName": "Crystal | glacial teal",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.009,
+        0.32,
+        0.4,
+        1.0
+      ],
+      "metallic": 0.27,
+      "smoothness": 0.81,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0018,
+        0.657,
+        0.765
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 32,
+      "name": "mothership_deck2_engineroom_mat_32",
+      "materialName": "mothership_deck2_engineroom_mat_32",
+      "originalName": "Crystal | luminous cyan",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.042,
+        0.6,
+        0.71,
+        1.0
+      ],
+      "metallic": 0.27,
+      "smoothness": 0.81,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.014,
+        0.9,
+        1.0
+      ],
+      "emissionStrength": 1.37
+    },
+    {
+      "index": 33,
+      "name": "mothership_deck2_engineroom_mat_33",
+      "materialName": "mothership_deck2_engineroom_mat_33",
+      "originalName": "Crystal | lit arris",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.13,
+        0.73,
+        0.84,
+        1.0
+      ],
+      "metallic": 0.27,
+      "smoothness": 0.81,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.05,
+        0.95,
+        1.0
+      ],
+      "emissionStrength": 1.95
+    },
+    {
+      "index": 34,
+      "name": "mothership_deck2_engineroom_mat_34",
+      "materialName": "mothership_deck2_engineroom_mat_34",
+      "originalName": "Core | optical glint -2.66",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.02,
+        0.26,
+        0.31,
+        0.24
+      ],
+      "metallic": 0.45,
+      "smoothness": 0.87,
+      "alpha": 0.24,
+      "blendMode": "BLEND",
+      "emissionColor": [
+        0.0044,
+        0.1924,
+        0.2442
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 35,
+      "name": "mothership_deck2_engineroom_mat_35",
+      "materialName": "mothership_deck2_engineroom_mat_35",
+      "originalName": "Core | optical glint -2.94",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.02,
+        0.26,
+        0.31,
+        0.24
+      ],
+      "metallic": 0.45,
+      "smoothness": 0.87,
+      "alpha": 0.24,
+      "blendMode": "BLEND",
+      "emissionColor": [
+        0.0037,
+        0.1612,
+        0.2046
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 36,
+      "name": "mothership_deck2_engineroom_mat_36",
+      "materialName": "mothership_deck2_engineroom_mat_36",
+      "originalName": "Core | ground contact plinth",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.039,
+        0.031,
+        0.022,
+        1.0
+      ],
+      "metallic": 0.62,
+      "smoothness": 0.69,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 37,
+      "name": "mothership_deck2_engineroom_mat_37",
+      "materialName": "mothership_deck2_engineroom_mat_37",
+      "originalName": "Core | optical glint 0.31",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.02,
+        0.26,
+        0.31,
+        0.24
+      ],
+      "metallic": 0.45,
+      "smoothness": 0.87,
+      "alpha": 0.24,
+      "blendMode": "BLEND",
+      "emissionColor": [
+        0.0026,
+        0.1144,
+        0.1452
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 38,
+      "name": "mothership_deck2_engineroom_mat_38",
+      "materialName": "mothership_deck2_engineroom_mat_38",
+      "originalName": "Core | optical glint 2.38",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.02,
+        0.26,
+        0.31,
+        0.24
+      ],
+      "metallic": 0.45,
+      "smoothness": 0.87,
+      "alpha": 0.24,
+      "blendMode": "BLEND",
+      "emissionColor": [
+        0.0019,
+        0.0832,
+        0.1056
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 39,
+      "name": "mothership_deck2_engineroom_mat_39",
+      "materialName": "mothership_deck2_engineroom_mat_39",
+      "originalName": "Deck | seam recess",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.014,
+        0.012,
+        0.01,
+        1.0
+      ],
+      "metallic": 0.5,
+      "smoothness": 0.58,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 40,
+      "name": "mothership_deck2_engineroom_mat_40",
+      "materialName": "mothership_deck2_engineroom_mat_40",
+      "originalName": "Deck | brushed graphite 0",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.025,
+        0.0225,
+        0.019,
+        1.0
+      ],
+      "metallic": 0.61,
+      "smoothness": 0.752,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 41,
+      "name": "mothership_deck2_engineroom_mat_41",
+      "materialName": "mothership_deck2_engineroom_mat_41",
+      "originalName": "Deck | fine bright brass",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.66,
+        0.39,
+        0.105,
+        1.0
+      ],
+      "metallic": 0.75,
+      "smoothness": 0.75,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.1728,
+        0.0936,
+        0.0185
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 42,
+      "name": "mothership_deck2_engineroom_mat_42",
+      "materialName": "mothership_deck2_engineroom_mat_42",
+      "originalName": "Deck | patinated brass tracing",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.51,
+        0.28,
+        0.071,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.69,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0576,
+        0.0312,
+        0.0062
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 43,
+      "name": "mothership_deck2_engineroom_mat_43",
+      "materialName": "mothership_deck2_engineroom_mat_43",
+      "originalName": "Deck | brushed graphite 1",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.028,
+        0.0252,
+        0.0213,
+        1.0
+      ],
+      "metallic": 0.61,
+      "smoothness": 0.74,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 44,
+      "name": "mothership_deck2_engineroom_mat_44",
+      "materialName": "mothership_deck2_engineroom_mat_44",
+      "originalName": "Deck | brushed graphite 2",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.032,
+        0.0288,
+        0.0243,
+        1.0
+      ],
+      "metallic": 0.61,
+      "smoothness": 0.728,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 45,
+      "name": "mothership_deck2_engineroom_mat_45",
+      "materialName": "mothership_deck2_engineroom_mat_45",
+      "originalName": "Deck | brushed graphite 3",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.03,
+        0.027,
+        0.0228,
+        1.0
+      ],
+      "metallic": 0.61,
+      "smoothness": 0.716,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 46,
+      "name": "mothership_deck2_engineroom_mat_46",
+      "materialName": "mothership_deck2_engineroom_mat_46",
+      "originalName": "Hall | deep wall joints",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.009,
+        0.009,
+        0.009,
+        1.0
+      ],
+      "metallic": 0.4,
+      "smoothness": 0.63,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 47,
+      "name": "mothership_deck2_engineroom_mat_47",
+      "materialName": "mothership_deck2_engineroom_mat_47",
+      "originalName": "Hall | anodized wall 0",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.031,
+        0.0291,
+        0.026,
+        1.0
+      ],
+      "metallic": 0.59,
+      "smoothness": 0.0,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 48,
+      "name": "mothership_deck2_engineroom_mat_48",
+      "materialName": "mothership_deck2_engineroom_mat_48",
+      "originalName": "Hall | anodized wall 1",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.024,
+        0.0226,
+        0.0202,
+        1.0
+      ],
+      "metallic": 0.59,
+      "smoothness": 0.0,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 49,
+      "name": "mothership_deck2_engineroom_mat_49",
+      "materialName": "mothership_deck2_engineroom_mat_49",
+      "originalName": "Hall | anodized wall 2",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.038,
+        0.0357,
+        0.0319,
+        1.0
+      ],
+      "metallic": 0.59,
+      "smoothness": 0.0,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 50,
+      "name": "mothership_deck2_engineroom_mat_50",
+      "materialName": "mothership_deck2_engineroom_mat_50",
+      "originalName": "Hall | anodized wall 3",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.028,
+        0.0263,
+        0.0235,
+        1.0
+      ],
+      "metallic": 0.59,
+      "smoothness": 0.0,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 51,
+      "name": "mothership_deck2_engineroom_mat_51",
+      "materialName": "mothership_deck2_engineroom_mat_51",
+      "originalName": "Hall | dark gunmetal socle",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.028,
+        0.023,
+        0.016,
+        1.0
+      ],
+      "metallic": 0.7,
+      "smoothness": 0.71,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 52,
+      "name": "mothership_deck2_engineroom_mat_52",
+      "materialName": "mothership_deck2_engineroom_mat_52",
+      "originalName": "Hall | gilded ribs",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.65,
+        0.386,
+        0.111,
+        1.0
+      ],
+      "metallic": 0.7,
+      "smoothness": 0.73,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 53,
+      "name": "mothership_deck2_engineroom_mat_53",
+      "materialName": "mothership_deck2_engineroom_mat_53",
+      "originalName": "Hall | warm pearl shafts",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.58,
+        0.555,
+        0.51,
+        1.0
+      ],
+      "metallic": 0.22,
+      "smoothness": 0.0,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 54,
+      "name": "mothership_deck2_engineroom_mat_54",
+      "materialName": "mothership_deck2_engineroom_mat_54",
+      "originalName": "Hall | bright ivory moldings",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.7,
+        0.658,
+        0.57,
+        1.0
+      ],
+      "metallic": 0.27,
+      "smoothness": 0.73,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 55,
+      "name": "mothership_deck2_engineroom_mat_55",
+      "materialName": "mothership_deck2_engineroom_mat_55",
+      "originalName": "Hall | polished gilded edges",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.82,
+        0.483,
+        0.134,
+        1.0
+      ],
+      "metallic": 0.68,
+      "smoothness": 0.77,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.135,
+        0.0747,
+        0.0184
+      ],
+      "emissionStrength": 1.0
+    },
+    {
+      "index": 56,
+      "name": "mothership_deck2_engineroom_mat_56",
+      "materialName": "mothership_deck2_engineroom_mat_56",
+      "originalName": "Hall | brown brass rib shadows",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.26,
+        0.121,
+        0.031,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.69,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 57,
+      "name": "mothership_deck2_engineroom_mat_57",
+      "materialName": "mothership_deck2_engineroom_mat_57",
+      "originalName": "Hall | ivory vaulted panels",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.42,
+        0.381,
+        0.337,
+        1.0
+      ],
+      "metallic": 0.3,
+      "smoothness": 0.0,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    },
+    {
+      "index": 58,
+      "name": "mothership_deck2_engineroom_mat_58",
+      "materialName": "mothership_deck2_engineroom_mat_58",
+      "originalName": "Hall | alternate silvered vault",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "metallicMap": "",
+      "baseColor": [
+        0.37,
+        0.351,
+        0.329,
+        1.0
+      ],
+      "metallic": 0.31,
+      "smoothness": 0.0,
+      "alpha": 1.0,
+      "blendMode": "OPAQUE",
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0
+    }
+  ]
+}

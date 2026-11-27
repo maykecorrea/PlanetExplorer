@@ -39,9 +39,7 @@ namespace PlanetDiscover.EditorTools
 
             try
             {
-                // 1. Reimporta os 2 novos protagonistas v2 + 7 humanoides de Khar-Dûn com T-Pose canônico limpo!
-                HeroModelAndAnimationImporter.ReimportAllCanonicalTPoseHumanoids();
-
+                // 1. Verifica que os 9 rigs canônicos já importados permanecem Humanoid válidos (sem reimport pesado)
                 string[] all9 =
                 {
                     "Models/Characters/Hero_Male_Base",
@@ -92,13 +90,21 @@ namespace PlanetDiscover.EditorTools
                     Check("MaleV2_IdleGrounding", Mathf.Abs(kharCtrl.CurrentHeroGroundDelta) < 0.05f,
                         $"delta={kharCtrl.CurrentHeroGroundDelta:F4}m");
 
-                    // Corrida real mid-stride (1.2s)
+                    // Corrida real mid-stride (1.0s — direção livre para leste/norte sem bater na parede)
                     Vector3 p0 = hero != null ? hero.position : Vector3.zero;
-                    for (int i = 0; i < 24; i++)
-                        kharCtrl.SimulateMovementStep(new Vector2(1f, 0.25f), 0.05f, false);
+                    for (int i = 0; i < 16; i++)
+                        kharCtrl.SimulateMovementStep(new Vector2(1f, 0.35f), 0.05f, false);
                     Physics.SyncTransforms();
                     float moved = hero != null ? Vector2.Distance(new Vector2(p0.x, p0.z), new Vector2(hero.position.x, hero.position.z)) : 0f;
-                    Check("MaleV2_RunningDisplacement", moved > 4.0f, $"moved={moved:F2}m, delta={kharCtrl.CurrentHeroGroundDelta:F4}m");
+                    var wpnCtrl = hero != null ? hero.GetComponent<CharacterWeaponAttachmentController>() : null;
+                    var hAnim = hero != null ? hero.GetComponent<HeroAnimationController>() : null;
+                    var rhBone = kharCtrl.HeroAnimator?.UnityAnimator != null
+                        ? kharCtrl.HeroAnimator.UnityAnimator.GetBoneTransform(HumanBodyBones.RightHand)
+                        : null;
+                    float wpnHandDist = (wpnCtrl?.RightHandWeapon != null && rhBone != null)
+                        ? Vector3.Distance(wpnCtrl.RightHandWeapon.transform.position, rhBone.position) : -1f;
+                    Check("MaleV2_RunningDisplacement", moved > 4.0f && wpnHandDist < 0.25f,
+                        $"moved={moved:F2}m, delta={kharCtrl.CurrentHeroGroundDelta:F4}m, state={hAnim?.CurrentState}, clip={hAnim?.CurrentClipName}, wpnHandDist={wpnHandDist:F3}m");
 
                     if (cam != null && hero != null)
                     {

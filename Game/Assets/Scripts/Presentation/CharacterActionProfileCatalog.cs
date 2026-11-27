@@ -505,14 +505,14 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "hero_prince_anu", DisplayName = "Príncipe de ANU",
                 ModelResourcePath = "Models/Characters/Hero_Male_Base", HasZeroGDreads = true,
-                IdleClip = "parado", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
-                WalkClip = "ANDARDOHEROI1", RunClip = "Running", RunStopClip = "masculinocorreepara",
+                IdleClip = "Sword_and_Shield_Pack_sword and shield idle (3)", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
+                WalkClip = "Sword_and_Shield_Pack_sword and shield walk", RunClip = "Sword_and_Shield_Pack_sword and shield run", RunStopClip = "Sword_and_Shield_Pack_sword and shield run",
                 Attack1Clip = "Sword_and_Shield_Pack_sword and shield slash",
                 Attack2Clip = "Sword_and_Shield_Pack_sword and shield slash (3)",
                 Attack3Clip = "ataquecriticalandaumacasapratras",
                 DodgeClip = "Capoeira_Pack_esquiva 1", BlockClip = "Sword_and_Shield_Pack_sword and shield block",
                 CastDefaultClip = "Sword_and_Shield_Pack_sword and shield power up",
-                VictoryClip = "ENDBATLEESPADAXIM", AfkClip = "parado",
+                VictoryClip = "ENDBATLEESPADAXIM", AfkClip = "Sword_and_Shield_Pack_sword and shield idle (3)",
                 Attack1Speed = 1.12f, Attack2Speed = 1.18f, Attack3Speed = 1.06f, SpineLeanDegrees = -2f, StrikeLungeMeters = 0.28f,
                 PhilosophySignature = "Soberania em Despertar — esgrima real fluida e determinada com Dreads Zero-G."
             });
@@ -521,14 +521,14 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "hero_princess_anu", DisplayName = "Princesa de ANU",
                 ModelResourcePath = "Models/Characters/Hero_Female_Base", HasZeroGDreads = true,
-                IdleClip = "parado", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle (2)",
-                WalkClip = "ANDARDOHEROI1", RunClip = "Running", RunStopClip = "masculinocorreepara",
+                IdleClip = "Sword_and_Shield_Pack_sword and shield idle (2)", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
+                WalkClip = "Sword_and_Shield_Pack_sword and shield walk", RunClip = "Sword_and_Shield_Pack_sword and shield run", RunStopClip = "Sword_and_Shield_Pack_sword and shield run",
                 Attack1Clip = "Sword_and_Shield_Pack_sword and shield slash (2)",
                 Attack2Clip = "Capoeira_Pack_meia lua de frente",
                 Attack3Clip = "Sword_and_Shield_Pack_sword and shield slash (5)",
                 DodgeClip = "Capoeira_Pack_esquiva 2", BlockClip = "Sword_and_Shield_Pack_sword and shield block (2)",
                 CastDefaultClip = "Sword_and_Shield_Pack_sword and shield casting",
-                VictoryClip = "COMEMORACAO", AfkClip = "parado",
+                VictoryClip = "COMEMORACAO", AfkClip = "Sword_and_Shield_Pack_sword and shield idle (2)",
                 Attack1Speed = 1.18f, Attack2Speed = 1.24f, Attack3Speed = 1.14f, SpineLeanDegrees = -3f, StrikeLungeMeters = 0.32f,
                 PhilosophySignature = "Graça Estelar — cortes ascendentes ágeis combinados com giros harmônicos."
             });
