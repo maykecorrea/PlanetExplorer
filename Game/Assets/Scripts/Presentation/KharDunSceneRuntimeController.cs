@@ -705,9 +705,9 @@ namespace PlanetDiscover.Presentation
                 float spd = isSprinting ? HeroMoveSpeed * 1.38f : HeroMoveSpeed;
                 Vector3 delta = dir * (spd * dt);
 
-                if (HeroRuntimeSpawnAndLocomotion.TryMoveWithSlide(CameraFocusPoint, delta, IsWorldPointWalkable, out Vector3 nextPos, out float gridY))
+                if (HeroRuntimeSpawnAndLocomotion.TryMoveWithSlide(CameraFocusPoint, delta, IsWorldPointWalkableForMove, out Vector3 nextPos, out float gridY))
                 {
-                    float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(nextPos, gridY, _heroActor, _partnerActor);
+                    float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(nextPos, gridY, _heroActor, _partnerActor, ExplorationMaxStepUpMeters);
                     Vector3 prevFlat = new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z);
                     Vector3 nextFlat = new Vector3(nextPos.x, 0f, nextPos.z);
                     Vector3 stepFlat = nextFlat - prevFlat;
@@ -730,7 +730,7 @@ namespace PlanetDiscover.Presentation
             else if (_heroActor != null)
             {
                 // Mantém aterramento exato mesmo parado
-                float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(CameraFocusPoint, _currentHeroGroundY, _heroActor, _partnerActor);
+                float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(CameraFocusPoint, _currentHeroGroundY, _heroActor, _partnerActor, ExplorationMaxStepUpMeters);
                 _currentHeroGroundY = realGroundY;
                 _heroActor.position = new Vector3(CameraFocusPoint.x, realGroundY + _heroFootOffsetY, CameraFocusPoint.z);
             }
@@ -769,6 +769,35 @@ namespace PlanetDiscover.Presentation
             }
 
             return moved;
+        }
+
+        // Degrau máximo que o herói sobe andando: 1 degrau do grid (0,45 m) + folga. Blocos/rochas mais altos que isso
+        // são obstáculos (antes o raycast aceitava até +2,2 m e o herói "escalava" os blocos de parede).
+        private const float ExplorationMaxStepUpMeters = 0.6f;
+        private const float ExplorationObstacleTopMeters = 2.6f;
+
+        private bool IsWorldPointWalkableForMove(Vector3 worldPos, out float groundY)
+        {
+            if (!IsWorldPointWalkable(worldPos, out groundY)) return false;
+            return !HasBlockingObstacleAt(worldPos, groundY);
+        }
+
+        private bool HasBlockingObstacleAt(Vector3 worldPos, float gridGroundY)
+        {
+            float baseY = Mathf.Max(gridGroundY, _currentHeroGroundY);
+            Vector3 origin = new Vector3(worldPos.x, baseY + ExplorationObstacleTopMeters, worldPos.z);
+            var hits = Physics.RaycastAll(origin, Vector3.down, ExplorationObstacleTopMeters, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (hits == null) return false;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var col = hits[i].collider;
+                if (col == null || col.isTrigger) continue;
+                Transform tr = col.transform;
+                if (_heroActor != null && (tr == _heroActor || tr.IsChildOf(_heroActor))) continue;
+                if (_partnerActor != null && (tr == _partnerActor || tr.IsChildOf(_partnerActor))) continue;
+                if (hits[i].point.y > baseY + ExplorationMaxStepUpMeters) return true;
+            }
+            return false;
         }
 
         private bool IsWorldPointWalkable(Vector3 worldPos, out float groundY)

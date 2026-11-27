@@ -343,7 +343,8 @@ namespace PlanetDiscover.Presentation
             Vector3 worldPos,
             float fallbackY,
             Transform ignoreRootA = null,
-            Transform ignoreRootB = null)
+            Transform ignoreRootB = null,
+            float maxStepUp = 2.2f)
         {
             float rayStartY = Mathf.Max(worldPos.y, fallbackY) + 3.5f;
             Vector3 origin = new Vector3(worldPos.x, rayStartY, worldPos.z);
@@ -354,7 +355,7 @@ namespace PlanetDiscover.Presentation
             float bestY = float.NegativeInfinity;
             bool found = false;
             float minAcceptable = fallbackY - 1.6f;
-            float maxAcceptable = fallbackY + 2.2f;
+            float maxAcceptable = fallbackY + maxStepUp;
 
             for (int i = 0; i < hits.Length; i++)
             {
