@@ -28,10 +28,15 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_renderTex == null)
             {
+                // MSAA 2x só quando a GPU suporta para este formato. Em GPUs/drivers sem 2x (ex.: Mesa llvmpipe,
+                // alguns contextos WebGL) a Unity criava o RT com 1 amostra, mas a câmera URP pedia 2 a cada frame:
+                // "RenderPass: Attachment 0 was created with 1 samples but 2 samples were requested".
+                var stageDesc = new RenderTextureDescriptor(512, 640, RenderTextureFormat.ARGB32, 16) { msaaSamples = 2 };
+                int stageMsaa = SystemInfo.GetRenderTextureSupportedMSAASampleCount(stageDesc) >= 2 ? 2 : 1;
                 _renderTex = new RenderTexture(512, 640, 16, RenderTextureFormat.ARGB32)
                 {
                     name = "Hero3DStageRT",
-                    antiAliasing = 2
+                    antiAliasing = stageMsaa
                 };
                 _renderTex.Create();
             }
