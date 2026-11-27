@@ -1,0 +1,30 @@
+=============================================================================
+PLANET DISCOVER · KHAR-DUN · PASTA PLUG & PLAY (ENTREGAS_NOVAS)
+=============================================================================
+Solte aqui os novos arquivos conforme for gerando (pode enviar aos poucos!):
+
+[1] MODELOS 3D (.glb SEM "_shaded") -> encaixam automaticamente nos cubos!
+  - boss_colosso_subterraneo.glb      (BOSS do Cenario C)
+  - treasure_chest_anu.glb            (Baus do Cenario A, Cenario C e 11 planetas)
+  - cavern_stone_monster.glb          (Emboscada do teto no Cenario B)
+  - camp_shelter_khardun.glb          (Abrigo 14 dias no Cenario A)
+  - camp_supplies_khardun.glb         (Suprimentos do acampamento no Cenario A)
+  - korr_shelter_crias_feridos.glb    (Abrigo das crias/feridos na Cidade do Koor)
+  - wreckage_debris_01.glb            (Asa quebrada)
+  - wreckage_debris_02.glb            (Capsula do reator partida)
+  - wreckage_debris_03.glb            (Porta de embarque arrancada)
+  - wreckage_debris_04.glb            (Mastro de sensor torto)
+  - wreckage_debris_05.glb            (Fragmento de cabine / casco)
+
+[2] IMAGENS 2D (.png ou .jpg)
+  - pot_mana.png                      (Pocao de Mana T1 vendida pelo Anao)
+  - portrait_npc_anao_koor.png        (Retrato de dialogo/loja do Anao)
+  - portrait_boss_colosso_subterraneo.png (Retrato do Colosso Subterraneo)
+  - icon_dilemma_korr_loyalty.png     (Emblema opcional de Lealdade de Korr)
+
+[3] VIDEO POS-BOSS (.mp4 16:9)
+  - khardun_cenarioC_ending.mp4       (Tremor e desabamento apos matar o Colosso)
+
+Depois basta me avisar ou clicar na Unity em:
+  Planet Discover -> Khar-Dun -> Sincronizar Novos Assets 3D, 2D e Video (ENTREGAS_NOVAS)
+=============================================================================

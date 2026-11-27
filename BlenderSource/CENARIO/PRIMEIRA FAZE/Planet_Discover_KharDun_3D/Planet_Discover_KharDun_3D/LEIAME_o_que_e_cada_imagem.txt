@@ -1,0 +1,16 @@
+PLANET DISCOVER - CAPÍTULO I: KHAR-DÛN - REFERÊNCIAS MULTI-ÂNGULO PARA 3D
+Cada pasta tem a folha completa (_sheet.jpg) e as vistas recortadas prontas pro modo Multi-View (Tripo/Meshy/Hunyuan3D/Rodin).
+Prédios e props: grade 2x2 (frente, direita, costas, esquerda). Inimigos: 3 vistas em A-pose (frente, lado, costas).
+
+01_crashed_ship_anu  -  Nave acidentada de ANU (Socket_CrashedShip, Mapa 1). Vistas: front, right, back, left. Exportar como crashed_ship_anu.fbx
+02_wreckage_debris  -  Destroços da nave (Socket_Wreckage_01..08, Mapa 1). Vistas: front, right, back, left. Exportar como wreckage_debris.fbx
+03_cave_entrance_arch_khardun  -  Arco da entrada da caverna de Valerius Korr (Socket_CaveEntrance_Arch, Mapa 1). Vistas: front, right, back, left. Exportar como cave_entrance_arch_khardun.fbx
+04_cavern_light_pillar_4sides  -  Pilar de luz de 4 lados do puzzle (Socket_Pillar_01..04, Mapa 2). Vistas: face1_norte, face2_leste, face3_sul, face4_oeste. Exportar como cavern_light_pillar_4sides.fbx
+05_cavern_crystal_bridge  -  Ponte de basalto cristalino (Socket_LightBridge, Mapa 2). Vistas: front_end, side, iso_3-4, top. Exportar como cavern_crystal_bridge.fbx
+06_fragment01_matter_crystal  -  Fragmento 1, Cristal da Matéria (Socket_Fragment1_Altar, Mapa 2). Vistas: front, right, back, left. Exportar como fragment01_matter_crystal.fbx
+07_floor_inscription_tablet  -  Placa de inscrição rúnica do chão (Socket_FloorInscription_Clue, Mapa 2). Vistas: top, iso_3-4. Exportar como floor_inscription_tablet.fbx
+08_khardun_scout_weak  -  Batedor fraco da horda (Socket_Battle1_Enemy_01..03, Mapa 1). Vistas: front, side, back. Exportar como khardun_scout_weak.fbx
+09_khardun_scout_strong  -  Batedor veterano forte (Socket_Battle2_Enemy_01..04, Mapa 1). Vistas: front, side, back. Exportar como khardun_scout_strong.fbx
+10_cavern_stone_monster  -  Monstro de pedra do teto (Socket_StoneMonster_Drop_01..03, Mapa 2). Vistas: front, side, back. Exportar como cavern_stone_monster.fbx
+
+Obs: imagens em JPG qualidade 92 para caber no envio; os PNG 2K originais ficam guardados comigo.

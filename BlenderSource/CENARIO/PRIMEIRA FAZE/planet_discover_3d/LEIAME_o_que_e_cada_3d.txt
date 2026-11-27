@@ -1,0 +1,25 @@
+PLANET DISCOVER - MODELOS 3D (Hyper3D Rodin, formato .glb)
+19 modelos, 33 arquivos. Sem _shaded = textura PBR (reage à luz da Unity). Com _shaded = mesma peça com a luz já pintada na textura.
+
+KHARDUN_FASE1 (Capítulo I, Khar-Dûn)
+cave_entrance_arch_khardun - Entrada natural da caverna pro submundo, com cristais e vegetação (Mapa 1)
+crashed_ship_anu - Nave acidentada de ANU (Mapa 1)
+khardun_scout_weak - Batedor fraco da horda, inimigo (Mapa 1)
+khardun_scout_strong - Batedor veterano forte, inimigo elite (Mapa 1)
+cave_wall_straight_01 - Parede reta de caverna, 1 tile (kit modular)
+cave_wall_corner_01 - Canto curvo de parede, 90 graus (kit modular)
+cave_wall_passage_01 - Parede com abertura pra passar (kit modular)
+cave_floor_tile_flat_01 - Piso plano de caverna, 1 tile (kit modular)
+cavern_crystal_bridge - Ponte de basalto cristalino sobre o abismo (Mapa 2)
+cavern_light_pillar_4sides - Pilar de luz de 4 lados do puzzle (Mapa 2)
+floor_inscription_tablet - Placa de inscrição rúnica do chão, pista do puzzle (Mapa 2)
+
+CRISTAIS_DESTINO (os 7 Cristais do Destino)
+cristal_destino_01 - Cristal fumê-dourado com raio, em suporte rúnico de ouro
+cristal_destino_01_alt - Segunda versão do cristal 01
+cristal_destino_02 - Gema vermelha com núcleo de átomo em mostrador octogonal de ouro (só cor chapada)
+cristal_destino_03 - Cristal verde-água em forma de harpa/diapasão sobre base de lótus
+cristal_destino_04 - Cristal transparente com estrela no núcleo e anéis orbitais de ouro
+cristal_destino_05 - Lasca violeta com constelação e emblema de olho dourado
+cristal_destino_06 - Cristal verde-água com a árvore da vida dourada
+cristal_destino_07 - Luas crescentes gêmeas, clara e escura, com anel de ouro e núcleo de eclipse (só cor chapada)
