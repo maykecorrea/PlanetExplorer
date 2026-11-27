@@ -242,7 +242,7 @@ namespace PlanetDiscover.Presentation
         public static bool WasUsePotionPressed()
         {
             var kb = Keyboard.current;
-            if (kb != null && (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame)) return true;
+            if (kb != null && kb.rKey.wasPressedThisFrame) return true; // R (1–4 agora são a barra de habilidades no mapa)
             var gp = Gamepad.current;
             return gp != null && (gp.dpad.down.wasPressedThisFrame || gp.leftTrigger.wasPressedThisFrame);
         }

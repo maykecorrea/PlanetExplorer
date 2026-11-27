@@ -915,7 +915,7 @@ namespace PlanetDiscover.Presentation
             {
                 go = Instantiate(prefab, pos, Quaternion.Euler(0f, yaw, 0f));
                 go.name = name;
-                ApplyKharDunMonsterTexturesIfUntextured(go, resourcePath);
+                KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(go, resourcePath);
                 HeroRuntimeSpawnAndLocomotion.PrepareCharacterRenderersAndAnimator(go);
                 HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(go.transform, targetHeight);
                 return go;
@@ -938,60 +938,6 @@ namespace PlanetDiscover.Presentation
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", fallbackColor);
             mr.sharedMaterial = m;
             return go;
-        }
-
-        internal static void ApplyKharDunMonsterTexturesIfUntextured(GameObject go, string resourcePath)
-        {
-            if (go == null || string.IsNullOrEmpty(resourcePath)) return;
-            if (resourcePath.IndexOf("Models/KharDun/", StringComparison.OrdinalIgnoreCase) < 0) return;
-
-            int slash = resourcePath.LastIndexOf('/');
-            string assetKey = slash >= 0 ? resourcePath.Substring(slash + 1) : resourcePath;
-            if (string.IsNullOrEmpty(assetKey)) return;
-
-            var alb = Resources.Load<Texture2D>($"Textures/KharDun/{assetKey}_albedo");
-            var nrm = Resources.Load<Texture2D>($"Textures/KharDun/{assetKey}_normal");
-            if (alb == null && nrm == null) return;
-
-            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            if (urpLit == null) return;
-
-            bool isStoneGeneral = assetKey.IndexOf("colosso_pedra", StringComparison.OrdinalIgnoreCase) >= 0;
-            var mat = new Material(urpLit) { name = $"Mat_ArenaEnemy_{assetKey}" };
-            mat.enableInstancing = true;
-            if (alb != null && mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", alb);
-            if (nrm != null && mat.HasProperty("_BumpMap"))
-            {
-                mat.SetTexture("_BumpMap", nrm);
-                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.05f);
-                mat.EnableKeyword("_NORMALMAP");
-            }
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
-            if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
-            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", isStoneGeneral ? 0.14f : 0.28f);
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", isStoneGeneral ? 0.36f : 0.48f);
-
-            if (isStoneGeneral && mat.HasProperty("_EmissionColor"))
-            {
-                mat.EnableKeyword("_EMISSION");
-                if (alb != null && mat.HasProperty("_EmissionMap")) mat.SetTexture("_EmissionMap", alb);
-                mat.SetColor("_EmissionColor", new Color(1.0f, 0.28f, 0.22f) * 0.65f);
-            }
-
-            var renderers = go.GetComponentsInChildren<Renderer>(true);
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                var r = renderers[i];
-                if (r == null) continue;
-                var shared = r.sharedMaterial;
-                bool hasTex = shared != null &&
-                    ((shared.HasProperty("_BaseMap") && shared.GetTexture("_BaseMap") != null) ||
-                     (shared.HasProperty("_MainTex") && shared.GetTexture("_MainTex") != null));
-                if (!hasTex)
-                    r.sharedMaterial = mat;
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-                r.receiveShadows = true;
-            }
         }
 
         private void BuildArenaHud()

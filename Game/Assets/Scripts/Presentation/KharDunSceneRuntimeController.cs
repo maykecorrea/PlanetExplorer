@@ -4,6 +4,7 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -161,6 +162,24 @@ namespace PlanetDiscover.Presentation
         private GameObject _nearestInteractable;
         private string _nearestInteractableName = "";
 
+        // Combate em tempo real no mapa + malha de navegação só de dados (grid 1 = anda / 0 = bloqueado, degrau ≤ 1)
+        private WalkGridNavGraph _nav;
+        private KharDunWorldCombatController _worldCombat;
+        private readonly List<NavPoint> _clickPath = new List<NavPoint>();
+        private int _clickPathIdx;
+        private Vector3 _clickGoal;
+        private float _clickStopDist;
+        private string _lastSafeSocketName;
+        private float _clickStuckTimer;
+
+        public WalkGridNavGraph NavGraph => _nav;
+        public KharDunWorldCombatController WorldCombat => _worldCombat;
+        public HeroAnimationController PartnerAnimator => _partnerAnim;
+        public CharacterWeaponAttachmentController HeroWeapon => _heroWeapon;
+        public bool IsClickMoving => _clickPathIdx < _clickPath.Count;
+        /// <summary>Atordoamento/derrota: bloqueia movimento e ações do herói por N segundos.</summary>
+        public float HeroInputLockSeconds { get; set; }
+
         public GameSession Session { get; private set; }
         public Transform HeroTransform => _heroActor;
         public HeroAnimationController HeroAnimator => _heroAnim;
@@ -216,6 +235,7 @@ namespace PlanetDiscover.Presentation
             if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave) _gridA = KharDunCenarioAGridData.Build();
             else if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares) _gridB = KharDunCenarioBGridData.Build();
             else _gridC = KharDunCenarioCGridData.Build();
+            BuildNavGraph();
 
             FindSceneActors();
             HD2DEnvironmentController.HarmonizeActiveSceneVolumes(IsDarkCavernScene);
@@ -228,6 +248,31 @@ namespace PlanetDiscover.Presentation
             RestoreFromParallelCombatIfReturning();
             SyncSceneVisualsWithProgress();
             ApplyCameraTransform(immediate: true);
+
+            // Combate em tempo real no próprio mapa (Cenário B é puro puzzle: sem monstros, mas o componente fica inerte)
+            _worldCombat = GetComponent<KharDunWorldCombatController>() ?? gameObject.AddComponent<KharDunWorldCombatController>();
+            _worldCombat.Bind(this);
+        }
+
+        /// <summary>
+        /// Malha de navegação = matemática pura sobre o grid do cenário: Walkable (1/0) + ElevationSteps.
+        /// Nada é pintado nem alterado na cena. Herói (clique/WASD), IA e Boss usam o mesmo grafo.
+        /// </summary>
+        private void BuildNavGraph()
+        {
+            if (_gridA != null)
+                _nav = new WalkGridNavGraph(KharDunCenarioAGridData.Width, KharDunCenarioAGridData.Height,
+                    KharDunCenarioAGridData.TileSizeMeters, KharDunCenarioAGridData.HeightStepMeters,
+                    (x, y) => _gridA.Walkable[x, y], (x, y) => _gridA.ElevationSteps[x, y]);
+            else if (_gridB != null)
+                _nav = new WalkGridNavGraph(KharDunCenarioBGridData.Width, KharDunCenarioBGridData.Height,
+                    KharDunCenarioBGridData.TileSizeMeters, KharDunCenarioBGridData.HeightStepMeters,
+                    (x, y) => _gridB.IsWalkable(x, y, Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.CenarioBCrystalBridgeMaterialized),
+                    (x, y) => _gridB.ElevationSteps[x, y]);
+            else if (_gridC != null)
+                _nav = new WalkGridNavGraph(KharDunCenarioCGridData.Width, KharDunCenarioCGridData.Height,
+                    KharDunCenarioCGridData.TileSizeMeters, KharDunCenarioCGridData.HeightStepMeters,
+                    (x, y) => _gridC.Walkable[x, y], (x, y) => _gridC.ElevationSteps[x, y]);
         }
 
         /// <summary>
@@ -568,7 +613,7 @@ namespace PlanetDiscover.Presentation
                 // Models/KharDun) não acha Resources/Textures/KharDun/, então o material embutido do FBX fica branco.
                 // Se o override da cena não vingou, aplica a textura real (mesmo helper da Arena Paralela).
                 if (n.Contains("scout") || n.Contains("colosso") || n.Contains("monster") || n.Contains("dwarf"))
-                    ParallelCombatArenaController.ApplyKharDunMonsterTexturesIfUntextured(go, $"Models/KharDun/{go.name}");
+                    KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(go, $"Models/KharDun/{go.name}");
 
                 float phase = 0.25f + (idx % 7) * 0.43f;
                 var ctrl = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(go, state, phase, combatStance, profileId);
@@ -627,9 +672,12 @@ namespace PlanetDiscover.Presentation
                 Time.timeScale = 1f;
 
             float dt = Mathf.Clamp(Time.deltaTime, 0f, 0.05f);
+            if (HeroInputLockSeconds > 0f) HeroInputLockSeconds = Mathf.Max(0f, HeroInputLockSeconds - dt);
+            bool chestClicked = HandleMouseChestClick();
+            _worldCombat?.HandlePointer(chestClicked);
             UpdateHeroAndCamera(dt);
             ScanNearestInteractable();
-            HandleMouseChestClick();
+            _worldCombat?.Tick(dt);
 
             if (DesktopInputRouter.WasInteractOrConfirmPressed())
             {
@@ -673,7 +721,27 @@ namespace PlanetDiscover.Presentation
 
             Vector2 move = DesktopInputRouter.GetMoveVector();
             bool isSprinting = DesktopInputRouter.IsSprintHeld();
-            ApplyMovementStep(move, dt, isSprinting);
+            if (HeroInputLockSeconds > 0f)
+            {
+                move = Vector2.zero;
+                isSprinting = false;
+            }
+            else if (move.sqrMagnitude > 0.001f)
+            {
+                ClearClickMove(); // WASD cancela o caminho do clique
+            }
+            else if (IsClickMoving)
+            {
+                move = ComputeClickMoveInput();
+            }
+            bool clickMoving = IsClickMoving;
+            bool movedStep = ApplyMovementStep(move, dt, isSprinting);
+            // Caminho do clique travado por um obstáculo físico (prop): desiste em vez de "patinar" no lugar
+            if (clickMoving && IsClickMoving)
+            {
+                _clickStuckTimer = movedStep ? 0f : _clickStuckTimer + dt;
+                if (_clickStuckTimer > 0.6f) { ClearClickMove(); _clickStuckTimer = 0f; }
+            }
 
             ApplyCameraTransform(immediate: false);
         }
@@ -779,7 +847,61 @@ namespace PlanetDiscover.Presentation
         private bool IsWorldPointWalkableForMove(Vector3 worldPos, out float groundY)
         {
             if (!IsWorldPointWalkable(worldPos, out groundY)) return false;
+            // Sem pulo de penhasco: só passa para a célula vizinha se o desnível for ≤ 1 degrau (rampa/escada)
+            if (_nav != null && !_nav.CanMoveWorld(CameraFocusPoint.x, CameraFocusPoint.z, worldPos.x, worldPos.z)) return false;
             return !HasBlockingObstacleAt(worldPos, groundY);
+        }
+
+        // ===================== Clique-para-mover (A* no grid andável) =====================
+        public bool SetClickMoveDestination(Vector3 worldGoal, float stopDistance)
+        {
+            if (_nav == null) return false;
+            var path = new List<NavPoint>();
+            if (!_nav.FindPathWorld(CameraFocusPoint.x, CameraFocusPoint.z, worldGoal.x, worldGoal.z, path)) return false;
+            _clickPath.Clear();
+            _clickPath.AddRange(path);
+            _clickPathIdx = _clickPath.Count > 1 ? 1 : 0;
+            // Se o clique caiu numa célula andável, vai até o ponto exato; senão para no centro da célula andável mais próxima
+            bool goalCellOk = _nav.WorldToCell(worldGoal.x, worldGoal.z, out int gx, out int gy) && _nav.IsWalkable(gx, gy);
+            var last = _clickPath[_clickPath.Count - 1];
+            _clickGoal = goalCellOk ? new Vector3(worldGoal.x, 0f, worldGoal.z) : new Vector3(last.X, 0f, last.Z);
+            _clickStopDist = Mathf.Max(0.15f, stopDistance);
+            return true;
+        }
+
+        public void ClearClickMove()
+        {
+            _clickPath.Clear();
+            _clickPathIdx = 0;
+        }
+
+        private Vector2 ComputeClickMoveInput()
+        {
+            Vector3 flat = new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z);
+            if (Vector3.Distance(flat, _clickGoal) <= _clickStopDist) { ClearClickMove(); return Vector2.zero; }
+            Vector3 wp;
+            while (true)
+            {
+                bool last = _clickPathIdx >= _clickPath.Count - 1;
+                var p = _clickPath[Mathf.Min(_clickPathIdx, _clickPath.Count - 1)];
+                wp = last ? _clickGoal : new Vector3(p.X, 0f, p.Z);
+                if (!last && Vector3.Distance(flat, wp) < 0.35f) { _clickPathIdx++; continue; }
+                break;
+            }
+            Vector3 dir = wp - flat;
+            if (dir.sqrMagnitude < 0.0001f) { ClearClickMove(); return Vector2.zero; }
+            dir.Normalize();
+            // Converte direção do mundo para o espaço da câmera (o passo de movimento usa entrada relativa à câmera)
+            Quaternion flatYaw = Quaternion.Euler(0f, _currentYawDegrees, 0f);
+            Vector3 fwd = flatYaw * Vector3.forward, right = flatYaw * Vector3.right;
+            return new Vector2(Vector3.Dot(dir, right), Vector3.Dot(dir, fwd));
+        }
+
+        public void FaceHeroTowards(Vector3 worldPos)
+        {
+            if (_heroActor == null) return;
+            Vector3 d = new Vector3(worldPos.x - _heroActor.position.x, 0f, worldPos.z - _heroActor.position.z);
+            if (d.sqrMagnitude > 0.0001f) _heroActor.rotation = Quaternion.LookRotation(d.normalized, Vector3.up);
         }
 
         private bool HasBlockingObstacleAt(Vector3 worldPos, float gridGroundY)
@@ -845,7 +967,7 @@ namespace PlanetDiscover.Presentation
             {
                 string n = child.name;
                 if (n.Contains("Spawn") || n.Contains("Wreckage") || n.Contains("Camp_")) continue;
-                if (IsSocketDefeated(n)) continue; // encontro já vencido: sem prompt "Interagir"
+                if (IsCombatSocket(n)) continue; // inimigos: combate em tempo real (clique), não há mais "F para lutar"
                 float d = Vector3.Distance(new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
                     new Vector3(child.position.x, 0f, child.position.z));
                 if (d < bestDist)
@@ -860,9 +982,7 @@ namespace PlanetDiscover.Presentation
             if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso && !_bossEntryTriggered &&
                 _nearestInteractableName == "Socket_Checkpoint_BossEntry")
             {
-                _bossEntryTriggered = true;
-                var res = OnEnterCenarioCBossChamber();
-                ShowToast(res.Message);
+                NotifyBossEngaged();
             }
 
             if (_promptText != null)
@@ -874,7 +994,7 @@ namespace PlanetDiscover.Presentation
                 _promptText.text = string.IsNullOrEmpty(_nearestInteractableName)
                     ? (DesktopInputRouter.IsUsingGamepad
                         ? $"Analógico Esq: Mover  |  {camL}/{camR}: Girar Câmera  |  Analógico Dir: Zoom  |  {saveG}: 4 Slots de Save"
-                        : $"WASD: Mover  |  {camL}/{camR}: Girar Câmera 90°  |  Scroll: Zoom  |  {saveG}: 4 Slots de Save")
+                        : $"Clique: Mover/Atacar  |  1–4 / Botão Dir.: Habilidades  |  R: Poção  |  WASD  |  {camL}/{camR}: Câmera  |  {saveG}: Save")
                     : $"{interactGlyph} Interagir com: {FormatInteractLabel(_nearestInteractableName)}";
             }
         }
@@ -888,6 +1008,8 @@ namespace PlanetDiscover.Presentation
             if (n.StartsWith("Socket_Checkpoint_"))
             {
                 prog.MarkCheckpointActivated(n);
+                _lastSafeSocketName = n;
+                _worldCombat?.ReviveDownedPartyAtCheckpoint();
                 OpenSaveSlotsPanel($"{SceneKind} · {n}", healParty: true);
                 return;
             }
@@ -997,59 +1119,140 @@ namespace PlanetDiscover.Presentation
                 }
                 return;
             }
-            if (n.StartsWith("Socket_Encounter_"))
-            {
-                if (!prog.IsEncounterCleared(n))
-                {
-                    string species = ResolveEncounterSpecies();
-                    int lv = Mathf.Max(1, MinEnemyLevel);
-                    EnterParallelCombatArena(n, species, ResolveEncounterDisplayName(species), lv, 3, MonsterCombatRank.Soldier, isFinalBoss: false);
-                }
-                else ShowToast("Área já limpa.");
-                return;
-            }
-            if (n.StartsWith("Socket_MiniBoss_"))
-            {
-                if (!IsMiniBossDefeated(n))
-                {
-                    string species = SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso
-                        ? "monster_colosso_pedra_general"
-                        : "khardun_scout_strong";
-                    string label = ResolveMiniBossDisplayName();
-                    EnterParallelCombatArena(n, species, label, Mathf.Max(2, MaxEnemyLevel), 1, MonsterCombatRank.General, isFinalBoss: false);
-                }
-                else ShowToast("General já derrotado permanentemente.");
-                return;
-            }
-            if (n == "Socket_Boss_ColossoSubterraneo")
-            {
-                OnEnterCenarioCBossChamber();
-                EnterParallelCombatArena(
-                    n,
-                    CrabBossCombatBrain.BossSpeciesId,
-                    CrabBossCombatBrain.BossDisplayName,
-                    KharDunCenarioCGridData.BossEnemyLevel,
-                    1,
-                    MonsterCombatRank.UniqueBoss,
-                    isFinalBoss: true);
-                return;
-            }
+            // Encontros, Generais e o Boss agora são combatidos em TEMPO REAL no mapa (KharDunWorldCombatController).
         }
 
-        private void HandleMouseChestClick()
+        private bool HandleMouseChestClick()
         {
             var mouse = UnityEngine.InputSystem.Mouse.current;
-            if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return;
+            if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return false;
             Camera cam = TacticalCamera != null ? TacticalCamera : Camera.main;
-            if (cam == null) return;
+            if (cam == null) return false;
 
             Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
-            if (!Physics.Raycast(ray, out RaycastHit hit, 140f)) return;
+            if (!Physics.Raycast(ray, out RaycastHit hit, 140f)) return false;
             var chest = hit.collider.GetComponentInParent<TreasureChestInteractable3D>();
-            if (chest == null || chest.IsOpened || chest.IsOpeningAnimationPlaying) return;
+            if (chest == null || chest.IsOpened || chest.IsOpeningAnimationPlaying) return false;
 
             TriggerKharDunChestInteractiveOpen(chest.ChestId, chest);
+            return true;
         }
+
+        // ===================== API usada pelo KharDunWorldCombatController =====================
+        public GameObject GetSocketsRoot() =>
+            GameObject.Find("06_Gameplay_Sockets_And_Triggers") ?? GameObject.Find("05_Gameplay_Sockets_And_Triggers");
+
+        public Transform FindSocket(string socketName)
+        {
+            var root = GetSocketsRoot();
+            if (root != null)
+            {
+                var t = root.transform.Find(socketName);
+                if (t != null) return t;
+            }
+            var go = GameObject.Find(socketName);
+            return go != null ? go.transform : null;
+        }
+
+        public bool IsEnemySocketDefeated(string socketName) => IsSocketDefeated(socketName);
+
+        public bool IsHeroOrPartner(Transform t) =>
+            t != null && ((_heroActor != null && (t == _heroActor || t.IsChildOf(_heroActor))) ||
+                          (_partnerActor != null && (t == _partnerActor || t.IsChildOf(_partnerActor))));
+
+        public bool IsColossoAlreadyDefeated
+        {
+            get
+            {
+                var d = Session?.CenarioCBossDilemma;
+                if (d == null) return false;
+                return d.Phase == CenarioCBossSequencePhase.PlayingTremorVideo ||
+                       d.Phase == CenarioCBossSequencePhase.SlowMoDecisionActive ||
+                       d.Phase == CenarioCBossSequencePhase.DecisionResolved;
+            }
+        }
+
+        /// <summary>Espécie, nome, nível e rank do inimigo de um socket (nível sugerido no grid do cenário quando existir).</summary>
+        public void ResolveSocketEnemy(string socketName, out string speciesId, out string displayName, out int level, out MonsterCombatRank rank)
+        {
+            bool isMini = socketName.StartsWith("Socket_MiniBoss_");
+            int gridLevel = 0;
+            if (_gridA != null) { var d = _gridA.Sockets.Find(x => x.Name == socketName); if (d != null) gridLevel = d.SuggestedEnemyLevel; }
+            if (_gridC != null) { var d = _gridC.Sockets.Find(x => x.Name == socketName); if (d != null) gridLevel = d.SuggestedEnemyLevel; }
+            if (isMini)
+            {
+                speciesId = SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso ? "monster_colosso_pedra_general" : "khardun_scout_strong";
+                displayName = ResolveMiniBossDisplayName();
+                level = gridLevel > 0 ? gridLevel : Mathf.Max(2, MaxEnemyLevel);
+                rank = MonsterCombatRank.General;
+            }
+            else
+            {
+                speciesId = ResolveEncounterSpecies();
+                displayName = ResolveEncounterDisplayName(speciesId);
+                level = gridLevel > 0 ? gridLevel : Mathf.Max(1, MinEnemyLevel);
+                rank = MonsterCombatRank.Soldier;
+            }
+        }
+
+        public void Toast(string msg) => ShowToast(msg);
+
+        public void NotifyBossEngaged()
+        {
+            if (_bossEntryTriggered) return;
+            _bossEntryTriggered = true;
+            _lastSafeSocketName = "Socket_Checkpoint_BossEntry";
+            var res = OnEnterCenarioCBossChamber();
+            ShowToast(res.Message);
+        }
+
+        public void NotifyEnemySocketCleared(string socketName)
+        {
+            var light = GameObject.Find($"Light_{socketName}");
+            if (light != null) light.SetActive(false);
+            if (_objectiveText != null && Session?.Chapter01Trilogy != null)
+                _objectiveText.text = Session.Chapter01Trilogy.ActiveObjectiveText;
+        }
+
+        /// <summary>Derrota no mapa: volta ao último Checkpoint usado (ou ao spawn do cenário).</summary>
+        public void RespawnHeroAtLastSafePoint()
+        {
+            ClearClickMove();
+            HeroInputLockSeconds = 0f;
+            Vector3 dest = ResolveDefaultSpawnPoint();
+            if (!string.IsNullOrEmpty(_lastSafeSocketName))
+            {
+                var s = FindSocket(_lastSafeSocketName);
+                if (s != null) dest = s.position;
+            }
+            HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(dest, IsWorldPointWalkable, out Vector3 valid, out float gridY);
+            float realY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(valid, gridY, _heroActor, _partnerActor);
+            _currentHeroGroundY = realY;
+            CameraFocusPoint = new Vector3(valid.x, realY, valid.z);
+            if (_heroActor != null) _heroActor.position = new Vector3(valid.x, realY + _heroFootOffsetY, valid.z);
+            if (_partnerActor != null) _partnerActor.position = new Vector3(valid.x - 1.4f, realY + _partnerFootOffsetY, valid.z - 1.4f);
+            ApplyCameraTransform(immediate: true);
+        }
+
+        /// <summary>Mouse sobre um interagível (checkpoint, baú, NPC, portal...) — usado pelo cursor contextual.</summary>
+        public bool IsPointerOverInteractable(Vector2 screenPos, Camera cam)
+        {
+            var root = GetSocketsRoot();
+            if (root == null || cam == null) return false;
+            foreach (Transform child in root.transform)
+            {
+                string n = child.name;
+                if (n.Contains("Spawn") || n.Contains("Wreckage") || n.Contains("Camp_")) continue;
+                if (IsCombatSocket(n)) continue;
+                Vector3 sp = cam.WorldToScreenPoint(child.position + Vector3.up * 1.0f);
+                if (sp.z <= 0f) continue;
+                if ((new Vector2(sp.x, sp.y) - screenPos).sqrMagnitude < 40f * 40f) return true;
+            }
+            return false;
+        }
+
+        private static bool IsCombatSocket(string n) =>
+            n.StartsWith("Socket_Encounter_") || n.StartsWith("Socket_MiniBoss_") || n == "Socket_Boss_ColossoSubterraneo";
 
         private void TriggerKharDunChestInteractiveOpen(string chestId, TreasureChestInteractable3D interactable)
         {

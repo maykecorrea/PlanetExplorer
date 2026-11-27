@@ -1,0 +1,1311 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Combat.FFXI;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Navigation;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Core.World;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Combate em TEMPO REAL no próprio mapa de Khar-Dûn (Opção A — 27/11/2026, substitui a Arena Paralela):
+    /// - Clique no inimigo: herói anda até ele (A* no grid andável) e ataca; segurar o clique continua atacando.
+    /// - Clique no chão: anda até o ponto (marcador); WASD cancela o caminho. Segurar no chão = segue o cursor.
+    /// - Habilidades 1–4 (slots 1–4 da barra da classe) + botão direito (slot 2). R = Poção.
+    /// - Inimigos: aggro pelos sentidos FFXI (Visão/Som) ou ao tomar dano → perseguem por rampas → atacam → voltam (leash).
+    ///   Alvo = maior inimizade (EnmityTable) entre herói e parceiro.
+    /// - Dano = curva documentada (CombatEarlyGameBalanceSystem) × altura (TacticalTerrainRules) × arco Frente/Flanco/Costas.
+    /// - Barras de HP aparecem ao tomar dano ou com o mouse em cima; números de dano + impacto visceral.
+    /// - Boss Caranguejo Cósmico no próprio Cenário C (câmara do Colosso).
+    /// - F9 (só Editor/Development Build): mostra a malha andável — azul = 1 (anda), vermelho = 0 (bloqueado).
+    /// Nada aqui altera materiais/texturas da cena.
+    /// </summary>
+    public sealed class KharDunWorldCombatController : MonoBehaviour
+    {
+        private enum EnemyState { Idle, Chase, Attack, Return, Dying, Dead }
+
+        private sealed class WorldEnemy
+        {
+            public string Id;
+            public string SocketName;
+            public string SpeciesId;
+            public string Name;
+            public MonsterCombatRank Rank;
+            public int Level;
+            public int MaxHp;
+            public int Hp;
+            public int Atk;
+            public int Def;
+            public Transform T;
+            public HeroAnimationController Anim;
+            public float FootOffsetY;
+            public float GroundY;
+            public float Height = 2f;
+            public Vector3 Home;
+            public EnemyState State;
+            public float AttackCd;
+            public float AttackRange = 2.2f;
+            public float MoveSpeed = 4.8f;
+            public float RepathTimer;
+            public float SenseTimer;
+            public float DyingTimer;
+            public float ShowBarTimer;
+            public readonly List<NavPoint> Path = new List<NavPoint>();
+            public int PathIdx;
+            public readonly EnmityTable Enmity = new EnmityTable();
+            public bool IsBoss;
+            public KharDunCrabBossController Boss;
+        }
+
+        // Regras portadas da Arena (mesmos números): golpe básico 0,55 s; inimigo ataca a cada 2,1 s; aliado a cada 2,2 s.
+        private const float BasicAttackInterval = 0.55f;
+        private const float EnemyAttackInterval = 2.1f;
+        private const float PartnerAttackInterval = 2.2f;
+        private const float LeashMeters = 22f;
+        private const float BossEngageMeters = 16f;
+        private const string HeroUnitId = "hero";
+        private const string PartnerUnitId = "partner";
+
+        private KharDunSceneRuntimeController _scene;
+        private readonly List<WorldEnemy> _enemies = new List<WorldEnemy>();
+        private WorldEnemy _boss;
+        private bool _bossEngaged;
+        private float _bossGroundY;
+
+        private WorldEnemy _target;
+        private WorldEnemy _hovered;
+        private bool _hoverInteractable;
+        private int _queuedSlot = -1;
+        private float _basicCd;
+        private float _partnerAttackTimer;
+        private float _repathHeroTimer;
+        private float _heroDeathTimer;
+        private int _appliedCurveLevel = -1;
+        private int _appliedPartnerCurveLevel = -1;
+
+        // UI
+        private Canvas _canvas;
+        private readonly List<GameObject> _barPool = new List<GameObject>();
+        private Image _bossBarFill;
+        private Text _bossBarText;
+        private GameObject _bossBarRoot;
+        private RectTransform _cursorRt;
+        private RawImage _cursorRaw;
+        private bool _cursorHidden;
+        private LineRenderer _hoverRing;
+        private LineRenderer _targetRing;
+        private LineRenderer _clickMarker;
+        private float _clickMarkerTimer;
+        private Vector3 _clickMarkerPos;
+        private static Material _lineMat;
+        private static Sprite _whiteSprite;
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private GameObject _navOverlay;
+#endif
+
+        public int AliveEnemyCount { get { int n = 0; foreach (var e in _enemies) if (IsAlive(e)) n++; return n; } }
+        public bool IsBossActive => _boss != null && IsAlive(_boss);
+
+        private GameSession Session => _scene != null ? _scene.Session : null;
+        private WalkGridNavGraph Nav => _scene != null ? _scene.NavGraph : null;
+        private CombatUnitState Hero => Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0] : null;
+        private CombatUnitState PartnerUnit => _scene != null && _scene.PartnerTransform != null && Session?.PlayerSquad != null && Session.PlayerSquad.Count > 1 ? Session.PlayerSquad[1] : null;
+
+        public void Bind(KharDunSceneRuntimeController scene)
+        {
+            _scene = scene;
+            ApplyDocumentedBalanceCurve(force: true);
+            BuildEnemiesFromSockets();
+            SpawnCrabBossIfNeeded();
+            if (Application.isPlaying) EnsureUi();
+        }
+
+        private void OnDisable()
+        {
+            if (_cursorHidden) { Cursor.visible = true; _cursorHidden = false; }
+        }
+
+        // ===== Balanceamento (curva documentada: Lv.1 = 32 HP, ~2–3 de dano por golpe em inimigo Lv.1) =====
+        private void ApplyDocumentedBalanceCurve(bool force)
+        {
+            var hero = Hero;
+            if (hero != null && (force || hero.Level != _appliedCurveLevel))
+            {
+                ApplyCurveTo(hero);
+                _appliedCurveLevel = hero.Level;
+            }
+            var partner = Session?.PlayerSquad != null && Session.PlayerSquad.Count > 1 ? Session.PlayerSquad[1] : null;
+            if (partner != null && (force || partner.Level != _appliedPartnerCurveLevel))
+            {
+                ApplyCurveTo(partner);
+                _appliedPartnerCurveLevel = partner.Level;
+            }
+        }
+
+        internal static void ApplyCurveTo(CombatUnitState u)
+        {
+            var curve = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(u.Level);
+            // MaxHp/MaxMp somam job, maestria, STA/INT, equipamento e comida: ajusta a base para o TOTAL bater na curva.
+            u.BaseMaxHp += curve.BaseMaxHp - u.MaxHp;
+            u.BaseMaxMp += curve.BaseMaxMp - u.MaxMp;
+            u.BaseAtk = curve.BaseAtk;
+            u.BaseDef = curve.BaseDef;
+            u.CurrentHp = Mathf.Clamp(u.CurrentHp, 0, u.MaxHp);
+            u.CurrentMp = Mathf.Clamp(u.CurrentMp, 0, u.MaxMp);
+        }
+
+        // ===== Registro de inimigos a partir dos sockets do mapa =====
+        private void BuildEnemiesFromSockets()
+        {
+            _enemies.Clear();
+            var socketsRoot = _scene.GetSocketsRoot();
+            if (socketsRoot == null) return;
+
+            Animator[] animators = FindObjectsByType<Animator>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            var used = new HashSet<Transform>();
+            foreach (Transform socket in socketsRoot.transform)
+            {
+                string n = socket.name;
+                bool isEncounter = n.StartsWith("Socket_Encounter_");
+                bool isMini = n.StartsWith("Socket_MiniBoss_");
+                if (!isEncounter && !isMini) continue;
+                if (_scene.IsEnemySocketDefeated(n)) continue;
+
+                Transform visual = FindNearestEnemyVisual(socket.position, animators, used);
+                if (visual == null) continue;
+                used.Add(visual);
+
+                _scene.ResolveSocketEnemy(n, out string species, out string display, out int level, out MonsterCombatRank rank);
+                var baseEnemy = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(level, false, display);
+                var prof = CombatEarlyGameBalanceSystem.GetRankCombatProfile(rank);
+
+                var e = new WorldEnemy
+                {
+                    Id = "enemy_" + n,
+                    SocketName = n,
+                    SpeciesId = species,
+                    Name = display,
+                    Rank = rank,
+                    Level = level,
+                    MaxHp = Mathf.Max(1, Mathf.RoundToInt(baseEnemy.BaseMaxHp * prof.HpMultiplier)),
+                    Atk = Mathf.Max(1, Mathf.RoundToInt(baseEnemy.BaseAtk * prof.AtkMultiplier)),
+                    Def = Mathf.Max(0, Mathf.RoundToInt(baseEnemy.BaseDef * prof.DefMultiplier)),
+                    T = visual,
+                    Anim = visual.GetComponent<HeroAnimationController>() ?? visual.GetComponentInParent<HeroAnimationController>(),
+                    Home = visual.position,
+                    State = EnemyState.Idle,
+                    AttackRange = rank == MonsterCombatRank.General ? 2.8f : 2.2f,
+                    MoveSpeed = rank == MonsterCombatRank.General ? 4.2f : 4.8f,
+                    AttackCd = 0.8f
+                };
+                e.Hp = e.MaxHp;
+                if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(visual, out Bounds b))
+                {
+                    e.Height = Mathf.Max(1.2f, b.size.y);
+                    e.FootOffsetY = visual.position.y - b.min.y;
+                }
+                e.GroundY = visual.position.y - e.FootOffsetY;
+                _enemies.Add(e);
+            }
+        }
+
+        private Transform FindNearestEnemyVisual(Vector3 socketPos, Animator[] animators, HashSet<Transform> used)
+        {
+            Transform best = null;
+            float bestDist = 2.5f;
+            for (int i = 0; i < animators.Length; i++)
+            {
+                var a = animators[i];
+                if (a == null || !a.gameObject.activeInHierarchy) continue;
+                Transform t = a.transform;
+                if (_scene.IsHeroOrPartner(t)) continue;
+                string n = a.gameObject.name.ToLowerInvariant();
+                if (!(n.Contains("scout") || n.Contains("monster") || n.Contains("colosso") || n.Contains("crosta"))) continue;
+                if (used.Contains(t)) continue;
+                float d = Vector2.Distance(new Vector2(t.position.x, t.position.z), new Vector2(socketPos.x, socketPos.z));
+                if (d < bestDist) { bestDist = d; best = t; }
+            }
+            return best;
+        }
+
+        // ===== Boss Caranguejo no mapa (Cenário C) =====
+        private void SpawnCrabBossIfNeeded()
+        {
+            if (_scene.SceneKind != KharDunSceneKind.CenarioC_CidadeDoKoorEColosso) return;
+            if (_scene.IsColossoAlreadyDefeated) return;
+            var socket = _scene.FindSocket("Socket_Boss_ColossoSubterraneo");
+            var nav = Nav;
+            if (socket == null || nav == null) return;
+
+            Vector3 sp = socket.position;
+            if (nav.WorldToCell(sp.x, sp.z, out int gx, out int gy) && nav.FindNearestWalkable(gx, gy, 4, out int nx, out int ny))
+                sp = new Vector3(nav.CellCenterX(nx), nav.CellWorldY(nx, ny), nav.CellCenterZ(ny));
+
+            GameObject bossGo = GameObject.Find("Boss_Colosso_Caranguejo_Cosmico");
+            if (bossGo == null)
+            {
+                const string path = "Models/KharDun/boss_colosso_caranguejo_cosmico";
+                var prefab = Resources.Load<GameObject>(path);
+                if (prefab == null) return; // sem modelo → não inventa placeholder
+                bossGo = Instantiate(prefab, sp, Quaternion.Euler(0f, socket.eulerAngles.y, 0f));
+                bossGo.name = "Boss_Colosso_Caranguejo_Cosmico";
+                KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(bossGo, path);
+                HeroRuntimeSpawnAndLocomotion.PrepareCharacterRenderersAndAnimator(bossGo);
+                HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(bossGo.transform, 5.8f);
+            }
+
+            var brain = CreateBossBrain(sp);
+            var ctrl = bossGo.GetComponent<KharDunCrabBossController>() ?? bossGo.AddComponent<KharDunCrabBossController>();
+            ctrl.Initialize(brain);
+            var legacy = bossGo.GetComponentInChildren<Animation>(true);
+            if (legacy != null) legacy.Sample();
+            Physics.SyncTransforms();
+            ctrl.FootOffsetY = HeroRuntimeSpawnAndLocomotion.ComputeFootOffsetY(bossGo.transform);
+            _bossGroundY = brain.SampleElevation(sp.x, sp.z);
+            bossGo.transform.position = new Vector3(sp.x, _bossGroundY + ctrl.FootOffsetY, sp.z);
+
+            _boss = new WorldEnemy
+            {
+                Id = "boss_colosso",
+                SocketName = "Socket_Boss_ColossoSubterraneo",
+                SpeciesId = CrabBossCombatBrain.BossSpeciesId,
+                Name = CrabBossCombatBrain.BossDisplayName,
+                Rank = MonsterCombatRank.UniqueBoss,
+                Level = brain.Level,
+                MaxHp = brain.MaxHp,
+                Hp = brain.CurrentHp,
+                Def = brain.DefensePower,
+                T = bossGo.transform,
+                Home = sp,
+                Height = 5.8f,
+                IsBoss = true,
+                Boss = ctrl,
+                State = EnemyState.Idle
+            };
+        }
+
+        private CrabBossCombatBrain CreateBossBrain(Vector3 home)
+        {
+            var nav = Nav;
+            return new CrabBossCombatBrain(KharDunCenarioCGridData.BossEnemyLevel, home.x, home.z)
+            {
+                ElevationSampler = (x, z) => nav.WorldToCell(x, z, out int cx, out int cy) ? nav.CellWorldY(cx, cy) : 0f,
+                CanMoveCheck = (fx, fz, tx, tz) => nav.CanMoveWorld(fx, fz, tx, tz),
+                BoundsCenterX = home.x,
+                BoundsCenterZ = home.z,
+                BoundsHalfExtent = 14f
+            };
+        }
+
+        // ===== Loop (chamado pelo KharDunSceneRuntimeController quando nenhum modal está aberto) =====
+        public void Tick(float dt)
+        {
+            if (_scene == null || Session == null || Hero == null) return;
+            ApplyDocumentedBalanceCurve(force: false);
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            var kbDev = UnityEngine.InputSystem.Keyboard.current;
+            if (kbDev != null && kbDev.f9Key.wasPressedThisFrame) ToggleNavOverlay();
+#endif
+
+            TickHeroCooldownsAndBuffs(dt);
+
+            if (_heroDeathTimer > 0f)
+            {
+                _heroDeathTimer -= dt;
+                if (_heroDeathTimer <= 0f) RespawnAfterDefeat();
+                TickEnemies(dt);
+                UpdateUi(dt);
+                return;
+            }
+
+            UpdateHover();
+            HandleCombatInput();
+            TickHeroEngage(dt);
+            TickPartner(dt);
+            TickEnemies(dt);
+            TickBoss(dt);
+            UpdateUi(dt);
+        }
+
+        private void TickHeroCooldownsAndBuffs(float dt)
+        {
+            _basicCd = Mathf.Max(0f, _basicCd - dt);
+            var squad = Session.PlayerSquad;
+            for (int s = 0; s < squad.Count; s++)
+            {
+                var u = squad[s];
+                if (u?.SkillCooldowns == null) continue;
+                for (int i = u.SkillCooldowns.Count - 1; i >= 0; i--)
+                {
+                    u.SkillCooldowns[i].RemainingSeconds -= dt;
+                    if (u.SkillCooldowns[i].RemainingSeconds <= 0f) u.SkillCooldowns.RemoveAt(i);
+                }
+            }
+            PotionBuffSystem.TickPotionBuffs(squad, dt);
+        }
+
+        // ===== Entrada do jogador =====
+        /// <summary>Clique esquerdo no mundo (inimigo = atacar, chão = andar). Chamado antes do passo de movimento.</summary>
+        public void HandlePointer(bool chestConsumedClick)
+        {
+            if (_scene == null || Hero == null || _heroDeathTimer > 0f || _scene.HeroInputLockSeconds > 0f) return;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse == null || chestConsumedClick) return;
+
+            bool pressed = mouse.leftButton.wasPressedThisFrame;
+            bool held = mouse.leftButton.isPressed;
+            if (!pressed && !held) return;
+
+            UpdateHover();
+            if (pressed && _hovered != null)
+            {
+                _target = _hovered;
+                _queuedSlot = -1;
+                return;
+            }
+            if (!pressed && _target != null && IsAlive(_target)) return; // segurando = continua atacando
+            if (!TryGetGroundPoint(mouse.position.ReadValue(), out Vector3 ground)) return;
+
+            if (pressed)
+            {
+                _target = null;
+                _queuedSlot = -1;
+                if (_scene.SetClickMoveDestination(ground, 0.2f)) ShowClickMarker(ground);
+                _repathHeroTimer = 0.25f;
+            }
+            else
+            {
+                _repathHeroTimer -= Time.deltaTime;
+                if (_repathHeroTimer <= 0f)
+                {
+                    _repathHeroTimer = 0.25f;
+                    _scene.SetClickMoveDestination(ground, 0.2f);
+                }
+            }
+        }
+
+        private void HandleCombatInput()
+        {
+            if (_scene.HeroInputLockSeconds > 0f) return;
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+
+            if (DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f) { _target = null; _queuedSlot = -1; } // WASD cancela
+
+            int slot = -1;
+            if (kb != null)
+            {
+                if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) slot = 0;
+                else if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) slot = 1;
+                else if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) slot = 2;
+                else if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) slot = 3;
+            }
+            if (slot < 0 && mouse != null && mouse.rightButton.wasPressedThisFrame) slot = 1;
+            if (slot >= 0) TryUseSlot(slot);
+
+            // Espaço / botão do controle: ataca o alvo atual ou o inimigo mais próximo (até 4 m)
+            if (DesktopInputRouter.WasPrimaryAttackPressed() && (mouse == null || !mouse.leftButton.wasPressedThisFrame))
+                if (_target == null || !IsAlive(_target)) _target = FindNearestAlive(HeroPos, 4f);
+
+            if (DesktopInputRouter.WasUsePotionPressed())
+            {
+                bool ok = ConsumableAndFoodRules.UseMedicalItem("pot_heal", Hero, Session.MedicalBackpack, Session.Inventory, false, out string msg);
+                _scene.Toast(ok ? msg : "Sem Poção de Vida no inventário!");
+            }
+        }
+
+        private void TryUseSlot(int slotIndex)
+        {
+            var slots = Session.GetActiveHeroSkillBarSlots(Hero);
+            if (slotIndex < 0 || slotIndex >= slots.Count) return;
+            var s = slots[slotIndex];
+            if (!s.HasSkill) { _scene.Toast($"Slot {slotIndex + 1} vazio para a classe atual."); return; }
+            if (!s.IsUnlocked) { _scene.Toast($"{s.DisplayName} libera no Nv.{s.RequiredLevel}."); return; }
+            if (Hero.GetSkillCooldown(s.SkillId) > 0.01f) return;
+            if (Hero.CurrentMp < s.MpCost) { _scene.Toast($"MP insuficiente para {s.DisplayName}!"); return; }
+
+            if (s.IsHeal || s.IsSelfOrPartyBuff) { ExecuteSupportSkill(s); return; }
+            var tgt = _hovered ?? _target;
+            if (tgt == null || !IsAlive(tgt)) tgt = FindNearestAlive(HeroPos, Mathf.Max(6f, SlotRangeMeters(s) + 2f));
+            if (tgt == null) { _scene.Toast($"Sem alvo para {s.DisplayName}."); return; }
+            _target = tgt;
+            _queuedSlot = slotIndex;
+        }
+
+        private void ExecuteSupportSkill(ClassSkillBarSlotData s)
+        {
+            var hero = Hero;
+            hero.CurrentMp -= s.MpCost;
+            if (s.CooldownTotalSeconds > 0.01f) hero.SetSkillCooldown(s.SkillId, s.CooldownTotalSeconds);
+            _scene.HeroAnimator?.TriggerActionAnimation(HeroMotionState.MagicHeal, 0.85f);
+            if (!s.IsHeal) { _scene.Toast($"{s.DisplayName} ativado."); return; }
+
+            // Mesma fórmula da Arena 360° (24% do HP máx. × poder), sem o piso de 180 HP do late game.
+            int heal = Mathf.Max(1, Mathf.RoundToInt(hero.MaxHp * 0.24f * s.PowerMultiplier));
+            HealUnit(hero, heal, _scene.HeroTransform);
+            var p = PartnerUnit;
+            if (p != null && !p.IsDowned && Vector3.Distance(_scene.PartnerTransform.position, HeroPos) < 10f)
+                HealUnit(p, heal, _scene.PartnerTransform);
+            _scene.Toast($"{s.DisplayName}: +{heal} HP");
+        }
+
+        private static void HealUnit(CombatUnitState u, int amount, Transform t)
+        {
+            u.CurrentHp = Mathf.Min(u.MaxHp, u.CurrentHp + amount);
+            if (t != null) FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.4f, amount, DamagePopupKind.Heal);
+        }
+
+        private static float SlotRangeMeters(ClassSkillBarSlotData s)
+        {
+            if (s == null || s.RangeMax <= 2) return 2.4f;
+            return s.RangeMax * KharDunCenarioAGridData.TileSizeMeters;
+        }
+
+        // ===== Herói: andar até o alvo e atacar =====
+        private void TickHeroEngage(float dt)
+        {
+            if (_target == null) return;
+            if (!IsAlive(_target)) { _target = null; _queuedSlot = -1; return; }
+            if (_scene.HeroInputLockSeconds > 0f) return;
+
+            var slots = _queuedSlot >= 0 ? Session.GetActiveHeroSkillBarSlots(Hero) : null;
+            ClassSkillBarSlotData slot = slots != null && _queuedSlot < slots.Count ? slots[_queuedSlot] : null;
+            float range = SlotRangeMeters(slot);
+            if (_target.IsBoss) range += 2.2f; // corpo enorme do Colosso
+
+            Vector3 tp = EnemyPos(_target);
+            if (FlatDist(HeroPos, tp) > range)
+            {
+                _repathHeroTimer -= dt;
+                if (!_scene.IsClickMoving || _repathHeroTimer <= 0f)
+                {
+                    _repathHeroTimer = 0.3f;
+                    if (!_scene.SetClickMoveDestination(tp, range * 0.85f))
+                    {
+                        _scene.Toast("Sem caminho andável até o alvo.");
+                        _target = null;
+                        _queuedSlot = -1;
+                    }
+                }
+                return;
+            }
+
+            _scene.ClearClickMove();
+            _scene.FaceHeroTowards(tp);
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            bool holding = mouse != null && mouse.leftButton.isPressed;
+
+            if (slot != null)
+            {
+                if (Hero.GetSkillCooldown(slot.SkillId) > 0.01f || Hero.CurrentMp < slot.MpCost) { _queuedSlot = -1; return; }
+                Hero.CurrentMp -= slot.MpCost;
+                if (slot.CooldownTotalSeconds > 0.01f) Hero.SetSkillCooldown(slot.SkillId, slot.CooldownTotalSeconds);
+                PerformHeroStrike(_target, slot.PowerMultiplier, !slot.IsBasicFreeSkill, slot.Element);
+                _basicCd = BasicAttackInterval;
+                _queuedSlot = -1;
+                return;
+            }
+
+            if (_basicCd <= 0f)
+            {
+                _basicCd = BasicAttackInterval;
+                var tgt = _target;
+                PerformHeroStrike(tgt, 1.0f, false, ElementType.Physical);
+                // Clique simples = 1 golpe em alvo parado; segurar o clique ou alvo já agressivo mantém o ataque
+                if (!holding && _target == tgt && tgt.State == EnemyState.Idle) _target = null;
+            }
+        }
+
+        private void PerformHeroStrike(WorldEnemy e, float power, bool isSkill, ElementType element)
+        {
+            var hero = Hero;
+            _scene.HeroAnimator?.TriggerActionAnimation(isSkill ? HeroMotionState.MagicCast1 : HeroMotionState.MeleeDownwardAttack, isSkill ? 0.85f : 0.52f);
+            _scene.HeroWeapon?.TriggerWeaponSwingTrail(isSkill ? 0.48f : 0.34f, isSkill ? new Color(0.35f, 0.92f, 1.0f) : (Color?)null, isSkill ? 1.35f : 1.0f);
+
+            Vector3 hp = HeroPos;
+            Vector3 ep = EnemyPos(e);
+            float heroY = _scene.CurrentHeroGroundY;
+            float eY = e.IsBoss ? _bossGroundY : e.GroundY;
+            float heightMult = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(heroY, eY);
+            var arc = TacticalTerrainRules.ComputeArc(hp.x, hp.z, ep.x, ep.z, e.T != null ? e.T.eulerAngles.y : 0f);
+            float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, 0, Session.Rng);
+            bool crit = UnityEngine.Random.value < (arc == RelativeArc.Back ? 0.32f : 0.22f);
+
+            int dealt;
+            if (e.IsBoss)
+            {
+                var brain = e.Boss.Brain;
+                if (brain.IsVanishedInSpecial) { _scene.Toast("O Colosso sumiu para lançar o Bolão de Luz! CORRA PARA FORA DO CÍRCULO!"); return; }
+                int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, brain.Level, hero.BaseAtk, brain.DefensePower, crit, arcMult, power);
+                dealt = brain.TakeDamage(raw, heroY, eY); // altura aplicada dentro do Brain
+                e.Hp = brain.CurrentHp;
+                _bossEngaged = true;
+            }
+            else
+            {
+                dealt = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, e.Level, hero.BaseAtk, e.Def, crit, heightMult * arcMult, power);
+                e.Hp = Mathf.Max(0, e.Hp - dealt);
+                e.Anim?.TriggerActionAnimation(HeroMotionState.ReactionHit, 0.3f);
+            }
+
+            e.ShowBarTimer = 4f;
+            e.Enmity.AddEnmity(HeroUnitId, dealt * 0.45f, dealt * 1.10f);
+            if (!e.IsBoss && e.State == EnemyState.Idle) { e.State = EnemyState.Chase; e.RepathTimer = 0f; }
+
+            Vector3 popAt = ep + Vector3.up * Mathf.Min(e.Height, 3.2f);
+            FloatingDamageNumberSystem.Spawn(popAt, dealt, ElementToPopup(element), crit);
+            string arcTag = TacticalTerrainRules.ArcLabel(arc);
+            if (!string.IsNullOrEmpty(arcTag))
+                FloatingDamageNumberSystem.Spawn(popAt + Vector3.up * 0.6f, 0, DamagePopupKind.Status, false, false, arcTag);
+            VisceralCombatImpactController.PlayStaggeredHitSequence(ep, hp, element, crit, spawnBlood: !e.IsBoss, intensity: isSkill ? 1.25f : 1f);
+
+            if (e.Hp <= 0) OnEnemyKilled(e);
+        }
+
+        private static DamagePopupKind ElementToPopup(ElementType el)
+        {
+            switch (el)
+            {
+                case ElementType.Fire: return DamagePopupKind.Fire;
+                case ElementType.Ice: return DamagePopupKind.Ice;
+                case ElementType.Lightning: return DamagePopupKind.Lightning;
+                case ElementType.Water: return DamagePopupKind.Water;
+                case ElementType.Earth: return DamagePopupKind.Earth;
+                case ElementType.Wind: return DamagePopupKind.Wind;
+                case ElementType.Light: return DamagePopupKind.Light;
+                case ElementType.Dark: return DamagePopupKind.Dark;
+                case ElementType.Cosmic: return DamagePopupKind.Cosmic;
+                default: return DamagePopupKind.Physical;
+            }
+        }
+
+        // ===== Parceiro (Valerius Korr): golpe de suporte a cada 2,2 s como na Arena =====
+        private void TickPartner(float dt)
+        {
+            var p = PartnerUnit;
+            var pt = _scene.PartnerTransform;
+            if (p == null || pt == null || p.IsDowned || p.CurrentHp <= 0) return;
+            _partnerAttackTimer += dt;
+            if (_partnerAttackTimer < PartnerAttackInterval) return;
+            var e = _target != null && IsAlive(_target) ? _target : FindNearestEngaged(pt.position, 3.5f);
+            if (e == null || FlatDist(pt.position, EnemyPos(e)) > (e.IsBoss ? 5.5f : 3.5f)) return;
+            _partnerAttackTimer = 0f;
+
+            float pY = pt.position.y;
+            float eY = e.IsBoss ? _bossGroundY : e.GroundY;
+            int dmg;
+            if (e.IsBoss)
+            {
+                if (e.Boss.Brain.IsVanishedInSpecial) return;
+                int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(p.Level, e.Boss.Brain.Level, p.BaseAtk, e.Boss.Brain.DefensePower);
+                dmg = e.Boss.Brain.TakeDamage(raw, pY, eY);
+                e.Hp = e.Boss.Brain.CurrentHp;
+            }
+            else
+            {
+                float h = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(pY, eY);
+                dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(p.Level, e.Level, p.BaseAtk, e.Def, false, h);
+                e.Hp = Mathf.Max(0, e.Hp - dmg);
+            }
+            _scene.PartnerAnimator?.TriggerActionAnimation(HeroMotionState.MeleeDownwardAttack, 0.45f);
+            e.Enmity.AddEnmity(PartnerUnitId, dmg * 0.45f, dmg * 1.10f);
+            e.ShowBarTimer = 4f;
+            FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dmg, DamagePopupKind.Physical);
+            if (e.Hp <= 0) OnEnemyKilled(e);
+        }
+
+        // ===== IA dos inimigos comuns / Generais =====
+        private void TickEnemies(float dt)
+        {
+            Vector3 heroPos = HeroPos;
+            var hero = Hero;
+            bool heroDead = _heroDeathTimer > 0f;
+            float heroHpFrac = hero.MaxHp > 0 ? (float)hero.CurrentHp / hero.MaxHp : 1f;
+
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e.T == null || e.State == EnemyState.Dead) continue;
+                e.ShowBarTimer = Mathf.Max(0f, e.ShowBarTimer - dt);
+                e.Enmity.Tick(dt);
+
+                if (e.State == EnemyState.Dying)
+                {
+                    e.DyingTimer -= dt;
+                    if (e.DyingTimer <= 0f) { e.State = EnemyState.Dead; e.T.gameObject.SetActive(false); }
+                    continue;
+                }
+                if (heroDead && (e.State == EnemyState.Chase || e.State == EnemyState.Attack)) BeginReturn(e);
+
+                switch (e.State)
+                {
+                    case EnemyState.Idle:
+                    {
+                        e.SenseTimer -= dt;
+                        if (e.SenseTimer > 0f || heroDead) break;
+                        e.SenseTimer = 0.2f;
+                        Vector3 p = e.T.position;
+                        var (detected, _) = FFXIEnvironmentAndPhysicsSystem.CheckMonsterAggroDetection(
+                            MonsterSenseFlags.Sight | MonsterSenseFlags.Sound,
+                            p.x, p.z, e.T.eulerAngles.y, heroPos.x, heroPos.z, heroHpFrac,
+                            heroIsSneaking: false, heroJustCastMagic: false, heroInWater: false,
+                            senseRadius: e.Rank == MonsterCombatRank.General ? 10f : 8f);
+                        // Só entra em perseguição se existir rota andável (não "enxerga" através de penhasco sem rampa)
+                        if (detected && Nav != null && Nav.FindPathWorld(p.x, p.z, heroPos.x, heroPos.z, null))
+                        {
+                            e.Enmity.AddEnmity(HeroUnitId, 300f, 500f);
+                            e.State = EnemyState.Chase;
+                            e.RepathTimer = 0f;
+                            e.ShowBarTimer = 3f;
+                            FloatingDamageNumberSystem.Spawn(p + Vector3.up * (e.Height + 0.3f), 0, DamagePopupKind.Status, false, false, "!");
+                        }
+                        break;
+                    }
+                    case EnemyState.Chase:
+                    case EnemyState.Attack:
+                        TickEnemyCombat(e, dt);
+                        break;
+                    case EnemyState.Return:
+                        if (FollowPath(e, e.Home, 6.0f, 0.6f, dt))
+                        {
+                            e.State = EnemyState.Idle;
+                            e.Hp = e.MaxHp;
+                            e.Enmity.ResetEnmity(HeroUnitId);
+                            e.Enmity.ResetEnmity(PartnerUnitId);
+                        }
+                        break;
+                }
+            }
+        }
+
+        private void TickEnemyCombat(WorldEnemy e, float dt)
+        {
+            Vector3 p = e.T.position;
+            if (FlatDist(p, e.Home) > LeashMeters) { BeginReturn(e); return; }
+
+            var partner = PartnerUnit;
+            bool partnerOk = partner != null && !partner.IsDowned && partner.CurrentHp > 0;
+            string top = e.Enmity.GetTopHateUnitId(id => id == HeroUnitId || (id == PartnerUnitId && partnerOk));
+            bool targetPartner = top == PartnerUnitId && partnerOk;
+            Transform tt = targetPartner ? _scene.PartnerTransform : _scene.HeroTransform;
+            Vector3 tp = targetPartner && tt != null ? tt.position : HeroPos;
+
+            if (FlatDist(p, tp) > e.AttackRange)
+            {
+                e.State = EnemyState.Chase;
+                FollowPath(e, tp, e.MoveSpeed, e.AttackRange * 0.8f, dt);
+                return;
+            }
+
+            e.State = EnemyState.Attack;
+            DriveEnemyAnim(e, Vector3.zero, dt);
+            Vector3 look = new Vector3(tp.x - p.x, 0f, tp.z - p.z);
+            if (look.sqrMagnitude > 0.001f)
+                e.T.rotation = Quaternion.Slerp(e.T.rotation, Quaternion.LookRotation(look.normalized, Vector3.up), Mathf.Clamp01(dt * 8f));
+
+            e.AttackCd -= dt;
+            if (e.AttackCd > 0f) return;
+            e.AttackCd = EnemyAttackInterval;
+
+            var unit = targetPartner ? partner : Hero;
+            float tY = targetPartner && tt != null ? tt.position.y : _scene.CurrentHeroGroundY;
+            float h = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(e.GroundY, tY);
+            var arc = TacticalTerrainRules.ComputeArc(p.x, p.z, tp.x, tp.z, tt != null ? tt.eulerAngles.y : 0f);
+            float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, 0, Session.Rng);
+            int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, unit.Level, e.Atk, unit.BaseDef, false, h * arcMult);
+            e.Anim?.TriggerActionAnimation(HeroMotionState.MeleeDownwardAttack, 0.5f);
+            ApplyDamageToParty(unit, targetPartner, dmg, p);
+        }
+
+        private void ApplyDamageToParty(CombatUnitState unit, bool isPartner, int dmg, Vector3 fromPos)
+        {
+            if (unit == null || dmg <= 0) return;
+            unit.CurrentHp = Mathf.Max(0, unit.CurrentHp - dmg);
+            Transform t = isPartner ? _scene.PartnerTransform : _scene.HeroTransform;
+            if (t != null)
+            {
+                FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.6f, dmg, DamagePopupKind.Physical);
+                VisceralCombatImpactController.PlayStaggeredHitSequence(t.position, fromPos, ElementType.Physical, false, spawnBlood: true, intensity: 0.8f);
+            }
+            if (isPartner)
+            {
+                _scene.PartnerAnimator?.TriggerActionAnimation(HeroMotionState.ReceiveDamage, 0.32f);
+                if (unit.CurrentHp <= 0)
+                {
+                    unit.IsDowned = true;
+                    _scene.PartnerAnimator?.TriggerActionAnimation(HeroMotionState.Dying, 1.6f);
+                    _scene.Toast($"{unit.Name} caiu! Ele volta ao descansar num Checkpoint.");
+                }
+                return;
+            }
+            _scene.HeroAnimator?.TriggerActionAnimation(HeroMotionState.ReceiveDamage, 0.32f);
+            DesktopInputRouter.TriggerRumble(0.45f, 0.25f, 0.16f);
+            if (unit.CurrentHp <= 0) OnHeroDefeated();
+        }
+
+        private void BeginReturn(WorldEnemy e)
+        {
+            e.State = EnemyState.Return;
+            e.Path.Clear();
+            e.RepathTimer = 0f;
+            if (_target == e) _target = null;
+        }
+
+        /// <summary>Segue o A* do grid andável até `goal`. Retorna true ao chegar (dentro de stopDist).</summary>
+        private bool FollowPath(WorldEnemy e, Vector3 goal, float speed, float stopDist, float dt)
+        {
+            var nav = Nav;
+            Vector3 p = e.T.position;
+            if (nav == null || FlatDist(p, goal) <= stopDist) { DriveEnemyAnim(e, Vector3.zero, dt); return true; }
+
+            e.RepathTimer -= dt;
+            if (e.RepathTimer <= 0f || e.PathIdx >= e.Path.Count)
+            {
+                e.RepathTimer = 0.5f;
+                e.PathIdx = 1;
+                if (!nav.FindPathWorld(p.x, p.z, goal.x, goal.z, e.Path))
+                {
+                    e.Path.Clear();
+                    DriveEnemyAnim(e, Vector3.zero, dt);
+                    if (e.State == EnemyState.Chase) BeginReturn(e);
+                    return e.State == EnemyState.Return && FlatDist(p, goal) < 3f;
+                }
+            }
+            if (e.PathIdx >= e.Path.Count) { DriveEnemyAnim(e, Vector3.zero, dt); return FlatDist(p, goal) <= stopDist + 0.8f; }
+
+            var wp = e.Path[e.PathIdx];
+            bool last = e.PathIdx == e.Path.Count - 1;
+            Vector3 wpPos = last ? new Vector3(goal.x, 0f, goal.z) : new Vector3(wp.X, 0f, wp.Z);
+            Vector3 flat = new Vector3(p.x, 0f, p.z);
+            Vector3 to = wpPos - flat;
+            float len = to.magnitude;
+            if (len < 0.25f) { e.PathIdx++; return false; }
+
+            Vector3 step = to / len * Mathf.Min(len, speed * dt);
+            Vector3 next = flat + step;
+            if (!nav.CanMoveWorld(flat.x, flat.z, next.x, next.z))
+            {
+                if (last) { e.PathIdx++; return false; } // objetivo exato fora da célula: para na última célula válida
+                e.RepathTimer = 0f; // nunca atravessa célula 0 nem desce penhasco: recalcula
+                DriveEnemyAnim(e, Vector3.zero, dt);
+                return false;
+            }
+
+            float gridY = nav.WorldToCell(next.x, next.z, out int gx, out int gy) ? nav.CellWorldY(gx, gy) : e.GroundY;
+            float groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(next.x, gridY, next.z), gridY, e.T, _scene.HeroTransform, 0.6f);
+            e.GroundY = groundY;
+            e.T.position = new Vector3(next.x, groundY + e.FootOffsetY, next.z);
+            if (step.sqrMagnitude > 0.000001f)
+                e.T.rotation = Quaternion.Slerp(e.T.rotation, Quaternion.LookRotation(step.normalized, Vector3.up), Mathf.Clamp01(dt * 10f));
+            DriveEnemyAnim(e, dt > 0f ? step / dt : Vector3.zero, dt);
+            return false;
+        }
+
+        private static void DriveEnemyAnim(WorldEnemy e, Vector3 vel, float dt)
+        {
+            if (e.Anim == null) return;
+            HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(e.Anim, vel, e.GroundY, dt, false, 6f);
+        }
+
+        // ===== Boss Caranguejo (tempo real no mapa) =====
+        private void TickBoss(float dt)
+        {
+            if (_boss == null || _boss.State == EnemyState.Dead) return;
+            var brain = _boss.Boss != null ? _boss.Boss.Brain : null;
+            if (brain == null) return;
+            Vector3 heroPos = HeroPos;
+
+            if (_boss.State == EnemyState.Dying)
+            {
+                _boss.Boss.TickVisuals(dt, heroPos);
+                _boss.DyingTimer -= dt;
+                if (_boss.DyingTimer <= 0f)
+                {
+                    _boss.State = EnemyState.Dead;
+                    _scene.OnCenarioCColossoDefeated();
+                }
+                return;
+            }
+
+            if (!_bossEngaged)
+            {
+                if (FlatDist(heroPos, _boss.Home) > BossEngageMeters) return;
+                _bossEngaged = true;
+            }
+            if (!_bossAnnounced)
+            {
+                _bossAnnounced = true;
+                _scene.NotifyBossEngaged();
+                _scene.Toast($"{_boss.Name} desperta!");
+            }
+
+            var hero = Hero;
+            brain.Tick(dt, heroPos.x, heroPos.z, _scene.CurrentHeroGroundY, hero.BaseDef, hero.Level, out var outcome);
+            _boss.Boss.TickVisuals(dt, heroPos);
+            _bossGroundY = brain.SampleElevation(brain.PosX, brain.PosZ);
+            _boss.Hp = brain.CurrentHp;
+
+            if (outcome != null)
+            {
+                if (outcome.IsMassiveSpecialHit)
+                {
+                    _boss.Boss.TriggerReturnImpactFlash(new Vector3(brain.PosX, _scene.CurrentHeroGroundY, brain.PosZ));
+                    DesktopInputRouter.TriggerRumble(0.95f, 0.85f, 0.42f);
+                }
+                if (outcome.DamageDealt > 0)
+                {
+                    if (outcome.AppliedStatus == StatusEffectType.Stun)
+                    {
+                        _scene.HeroInputLockSeconds = outcome.StunDurationSeconds;
+                        _scene.ClearClickMove();
+                        DesktopInputRouter.TriggerRumble(0.80f, 0.45f, 0.32f);
+                    }
+                    ApplyDamageToParty(hero, false, outcome.DamageDealt, new Vector3(brain.PosX, _bossGroundY, brain.PosZ));
+                }
+                if (!string.IsNullOrEmpty(outcome.Summary)) _scene.Toast(outcome.Summary);
+            }
+            if (brain.IsDead) OnEnemyKilled(_boss);
+        }
+
+        private bool _bossAnnounced;
+
+        // ===== Morte do inimigo / recompensas (portado de ParallelCombatArenaController.FinishBattle, por inimigo) =====
+        private void OnEnemyKilled(WorldEnemy e)
+        {
+            if (e.State == EnemyState.Dying || e.State == EnemyState.Dead) return;
+            e.State = EnemyState.Dying;
+            e.DyingTimer = e.IsBoss ? 2.4f : 1.6f;
+            if (_target == e) { _target = null; _queuedSlot = -1; }
+            if (!e.IsBoss) e.Anim?.TriggerActionAnimation(HeroMotionState.Dying, 1.6f);
+
+            var prog = Session.Chapter01Trilogy;
+            if (!e.IsBoss && prog != null)
+            {
+                if (e.Rank == MonsterCombatRank.General) prog.MarkMiniBossDefeated(e.SocketName);
+                else prog.MarkEncounterCleared(e.SocketName);
+            }
+
+            int xp = CombatEarlyGameBalanceSystem.ComputeRankedEnemyKillXp(e.Level, e.Rank);
+            var squad = Session.PlayerSquad;
+            for (int i = 0; i < squad.Count; i++)
+                if (squad[i] != null) ExperienceSystem.AwardExperience(squad[i], xp, 15);
+
+            var prof = CombatEarlyGameBalanceSystem.GetRankCombatProfile(e.Rank);
+            int gold = Mathf.RoundToInt(28 * e.Level * prof.GoldMultiplier);
+            Session.Inventory.Gold += gold;
+            Session.Bestiary.RecordKill(e.SpeciesId, 1);
+            var drops = MonsterBestiaryCodex.RollMonsterDrops(e.SpeciesId, Session.Rng);
+            for (int i = 0; i < drops.Count; i++) Session.Inventory.AddItem(drops[i].ItemId, drops[i].Quantity);
+
+            Vector3 ep = EnemyPos(e);
+            bool superChest = Session.TryRollAndSpawnSuperChestFromKill(e.Rank, e.Name, ep.x, ep.z, out _, "planet_khardun");
+            _scene.Toast($"{e.Name} derrotado! +{xp} XP · +{gold:N0} Soberanos · {drops.Count} drop(s){(superChest ? " · SUPER BAÚ DO TESOURO!" : "")}");
+            _scene.NotifyEnemySocketCleared(e.SocketName);
+
+            if (e.IsBoss) _scene.HeroAnimator?.TriggerActionAnimation(HeroMotionState.VictoryCelebration, 2.0f);
+            ApplyDocumentedBalanceCurve(force: false);
+        }
+
+        // ===== Derrota do herói: cura total e volta ao último ponto seguro =====
+        private void OnHeroDefeated()
+        {
+            if (_heroDeathTimer > 0f) return;
+            _heroDeathTimer = 2.2f;
+            _target = null;
+            _queuedSlot = -1;
+            _scene.ClearClickMove();
+            _scene.HeroInputLockSeconds = 2.2f;
+            _scene.HeroAnimator?.TriggerActionAnimation(HeroMotionState.Dying, 2.0f);
+            _scene.Toast("DERROTA! Voltando ao último ponto seguro...");
+        }
+
+        private void RespawnAfterDefeat()
+        {
+            var squad = Session.PlayerSquad;
+            for (int i = 0; i < squad.Count; i++)
+            {
+                var u = squad[i];
+                if (u != null) { u.IsDowned = false; u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp; }
+            }
+            foreach (var e in _enemies)
+                if (e.State == EnemyState.Chase || e.State == EnemyState.Attack) BeginReturn(e);
+            if (_boss != null && IsAlive(_boss))
+            {
+                // Nova tentativa: Boss volta com vida cheia ao centro da câmara
+                var brain = CreateBossBrain(_boss.Home);
+                _boss.Boss.Initialize(brain);
+                _boss.Hp = brain.CurrentHp;
+                _bossEngaged = false;
+            }
+            _scene.RespawnHeroAtLastSafePoint();
+        }
+
+        /// <summary>Checkpoint: parceiro caído levanta (a cura de HP/MP já é feita pelo painel de save).</summary>
+        public void ReviveDownedPartyAtCheckpoint()
+        {
+            if (Session?.PlayerSquad == null) return;
+            foreach (var u in Session.PlayerSquad) if (u != null) u.IsDowned = false;
+        }
+
+        // ===== Hover / seleção (sem colliders: elipse projetada em tela sobre o corpo do inimigo) =====
+        private void UpdateHover()
+        {
+            _hovered = null;
+            _hoverInteractable = false;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            Camera cam = ActiveCamera;
+            if (mouse == null || cam == null) return;
+            Vector2 mp = mouse.position.ReadValue();
+
+            float best = float.MaxValue;
+            for (int i = -1; i < _enemies.Count; i++)
+            {
+                var e = i < 0 ? _boss : _enemies[i];
+                if (!IsAlive(e) || e.T == null) continue;
+                if (e.IsBoss && e.Boss.Brain.IsVanishedInSpecial) continue;
+                Vector3 basePos = GroundAt(e);
+                Vector3 mid = basePos + Vector3.up * (e.Height * 0.5f);
+                Vector3 s = cam.WorldToScreenPoint(mid);
+                if (s.z <= 0f) continue;
+                Vector3 sEdge = cam.WorldToScreenPoint(mid + cam.transform.right * (e.IsBoss ? 2.6f : 0.75f));
+                Vector3 sTop = cam.WorldToScreenPoint(basePos + Vector3.up * e.Height);
+                float rx = Mathf.Max(28f, Mathf.Abs(sEdge.x - s.x));
+                float ry = Mathf.Max(36f, Mathf.Abs(sTop.y - s.y) * 1.1f);
+                float nx = (mp.x - s.x) / rx, ny = (mp.y - s.y) / ry;
+                float d = nx * nx + ny * ny;
+                if (d <= 1f && d < best) { best = d; _hovered = e; }
+            }
+            if (_hovered == null) _hoverInteractable = _scene.IsPointerOverInteractable(mp, cam);
+        }
+
+        private Camera ActiveCamera => _scene.TacticalCamera != null ? _scene.TacticalCamera : Camera.main;
+
+        private bool TryGetGroundPoint(Vector2 screen, out Vector3 point)
+        {
+            point = default;
+            Camera cam = ActiveCamera;
+            if (cam == null) return false;
+            Ray ray = cam.ScreenPointToRay(screen);
+            var hits = Physics.RaycastAll(ray, 200f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float bestD = float.MaxValue;
+            bool found = false;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                if (_scene.IsHeroOrPartner(hits[i].collider.transform)) continue;
+                if (hits[i].distance < bestD) { bestD = hits[i].distance; point = hits[i].point; found = true; }
+            }
+            if (found) return true;
+            var plane = new Plane(Vector3.up, new Vector3(0f, _scene.CurrentHeroGroundY, 0f));
+            if (plane.Raycast(ray, out float enter)) { point = ray.GetPoint(enter); return true; }
+            return false;
+        }
+
+        // ===== UI: barras de HP, barra do Boss, cursor, anéis (geometria de linha — nenhuma textura nova) =====
+        private void EnsureUi()
+        {
+            if (_canvas != null) return;
+            var go = new GameObject("KharDun_WorldCombatOverlay");
+            go.transform.SetParent(transform, false);
+            _canvas = go.AddComponent<Canvas>();
+            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _canvas.sortingOrder = 45;
+            go.AddComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+
+            _bossBarRoot = MakeRect("BossBar", go.transform, new Vector2(560f, 26f), new Color(0f, 0f, 0f, 0.72f));
+            var brt = (RectTransform)_bossBarRoot.transform;
+            brt.anchorMin = brt.anchorMax = new Vector2(0.5f, 1f);
+            brt.pivot = new Vector2(0.5f, 1f);
+            brt.anchoredPosition = new Vector2(0f, -64f);
+            _bossBarFill = MakeRect("Fill", _bossBarRoot.transform, new Vector2(552f, 18f), new Color(0.78f, 0.12f, 0.16f, 0.95f)).GetComponent<Image>();
+            SetupFill(_bossBarFill);
+            _bossBarText = MakeText("Label", _bossBarRoot.transform, 14, new Vector2(560f, 26f));
+            _bossBarRoot.SetActive(false);
+
+            // Cursor de jogo: reaproveita o ícone existente Resources/Textures/UI/panels/icon_cursor_arrow, com cor por contexto.
+            var cursorTex = Resources.Load<Texture2D>("Textures/UI/panels/icon_cursor_arrow");
+            if (cursorTex != null)
+            {
+                var cGo = new GameObject("GameCursor", typeof(RectTransform));
+                cGo.transform.SetParent(go.transform, false);
+                _cursorRt = (RectTransform)cGo.transform;
+                _cursorRt.sizeDelta = new Vector2(34f, 34f);
+                _cursorRt.pivot = new Vector2(0.12f, 0.88f);
+                _cursorRaw = cGo.AddComponent<RawImage>();
+                _cursorRaw.texture = cursorTex;
+                _cursorRaw.raycastTarget = false;
+                Cursor.visible = false;
+                _cursorHidden = true;
+            }
+
+            _hoverRing = MakeRing("HoverRing", new Color(1f, 0.25f, 0.2f, 0.9f));
+            _targetRing = MakeRing("TargetRing", new Color(1f, 0.62f, 0.15f, 0.95f));
+            _clickMarker = MakeRing("ClickMarker", new Color(0.35f, 0.9f, 1f, 0.95f));
+        }
+
+        private static void SetupFill(Image img)
+        {
+            if (_whiteSprite == null)
+                _whiteSprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height), new Vector2(0.5f, 0.5f));
+            img.sprite = _whiteSprite; // Image Filled precisa de sprite: usa a textura branca embutida (nenhuma arte nova)
+            img.type = Image.Type.Filled;
+            img.fillMethod = Image.FillMethod.Horizontal;
+            img.fillOrigin = 0;
+        }
+
+        private static GameObject MakeRect(string name, Transform parent, Vector2 size, Color col)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            ((RectTransform)go.transform).sizeDelta = size;
+            var img = go.AddComponent<Image>();
+            img.color = col;
+            img.raycastTarget = false;
+            return go;
+        }
+
+        private static Text MakeText(string name, Transform parent, int size, Vector2 dims)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            ((RectTransform)go.transform).sizeDelta = dims;
+            var t = go.AddComponent<Text>();
+            t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            t.fontSize = size;
+            t.alignment = TextAnchor.MiddleCenter;
+            t.color = Color.white;
+            t.raycastTarget = false;
+            go.AddComponent<Shadow>().effectDistance = new Vector2(1f, -1f);
+            return t;
+        }
+
+        private static Material LineMaterial()
+        {
+            if (_lineMat == null)
+            {
+                var sh = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+                if (sh != null) _lineMat = new Material(sh) { name = "WorldCombatDebugAndRings" };
+            }
+            return _lineMat;
+        }
+
+        private LineRenderer MakeRing(string name, Color col)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            var lr = go.AddComponent<LineRenderer>();
+            lr.sharedMaterial = LineMaterial();
+            lr.loop = true;
+            lr.useWorldSpace = true;
+            lr.positionCount = 40;
+            lr.widthMultiplier = 0.07f;
+            lr.startColor = lr.endColor = col;
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+            go.SetActive(false);
+            return lr;
+        }
+
+        private static void PlaceRing(LineRenderer lr, Vector3 center, float radius)
+        {
+            for (int i = 0; i < lr.positionCount; i++)
+            {
+                float a = i / (float)lr.positionCount * Mathf.PI * 2f;
+                lr.SetPosition(i, center + new Vector3(Mathf.Cos(a) * radius, 0.08f, Mathf.Sin(a) * radius));
+            }
+        }
+
+        private void ShowClickMarker(Vector3 p)
+        {
+            if (_clickMarker == null) return;
+            _clickMarkerTimer = 0.6f;
+            _clickMarkerPos = p;
+            _clickMarker.gameObject.SetActive(true);
+        }
+
+        private void UpdateUi(float dt)
+        {
+            if (_canvas == null) return;
+            Camera cam = ActiveCamera;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+
+            // Cursor contextual: vermelho = inimigo, dourado = interagível, branco = chão
+            if (_cursorRt != null && mouse != null)
+            {
+                Vector2 mp = mouse.position.ReadValue();
+                _cursorRt.position = new Vector3(mp.x, mp.y, 0f);
+                _cursorRaw.color = _hovered != null ? new Color(1f, 0.35f, 0.3f) : (_hoverInteractable ? new Color(1f, 0.85f, 0.35f) : Color.white);
+                _cursorRt.SetAsLastSibling();
+            }
+
+            if (_hoverRing != null)
+            {
+                bool showHover = _hovered != null && _hovered != _target;
+                _hoverRing.gameObject.SetActive(showHover);
+                if (showHover) PlaceRing(_hoverRing, GroundAt(_hovered), _hovered.IsBoss ? 3.2f : 0.9f);
+                bool showTarget = IsAlive(_target);
+                _targetRing.gameObject.SetActive(showTarget);
+                if (showTarget) PlaceRing(_targetRing, GroundAt(_target), _target.IsBoss ? 3.4f : 1.0f);
+            }
+            if (_clickMarker != null && _clickMarkerTimer > 0f)
+            {
+                _clickMarkerTimer -= dt;
+                PlaceRing(_clickMarker, _clickMarkerPos, Mathf.Lerp(0.15f, 0.7f, _clickMarkerTimer / 0.6f));
+                if (_clickMarkerTimer <= 0f) _clickMarker.gameObject.SetActive(false);
+            }
+
+            int used = 0;
+            if (cam != null)
+            {
+                for (int i = 0; i < _enemies.Count; i++)
+                {
+                    var e = _enemies[i];
+                    if (!IsAlive(e) || e.T == null) continue;
+                    if (e.ShowBarTimer <= 0f && e != _hovered && e != _target) continue;
+                    Vector3 s = cam.WorldToScreenPoint(GroundAt(e) + Vector3.up * (e.Height + 0.35f));
+                    if (s.z <= 0f) continue;
+                    var bar = GetBar(used++);
+                    bar.transform.position = new Vector3(s.x, s.y, 0f);
+                    bar.transform.GetChild(0).GetComponent<Image>().fillAmount = e.MaxHp > 0 ? (float)e.Hp / e.MaxHp : 0f;
+                    bar.transform.GetChild(1).GetComponent<Text>().text = e == _hovered || e == _target ? $"{e.Name} · Nv.{e.Level}" : "";
+                }
+            }
+            for (int i = used; i < _barPool.Count; i++) _barPool[i].SetActive(false);
+
+            bool bossBar = _boss != null && _bossEngaged && IsAlive(_boss);
+            if (_bossBarRoot != null)
+            {
+                _bossBarRoot.SetActive(bossBar);
+                if (bossBar)
+                {
+                    _bossBarFill.fillAmount = _boss.MaxHp > 0 ? (float)_boss.Hp / _boss.MaxHp : 0f;
+                    _bossBarText.text = $"{_boss.Name} · Nv.{_boss.Level} · {_boss.Hp}/{_boss.MaxHp}";
+                }
+            }
+        }
+
+        private GameObject GetBar(int index)
+        {
+            while (_barPool.Count <= index)
+            {
+                var root = MakeRect("EnemyHpBar", _canvas.transform, new Vector2(74f, 9f), new Color(0f, 0f, 0f, 0.75f));
+                var fill = MakeRect("Fill", root.transform, new Vector2(70f, 5f), new Color(0.86f, 0.14f, 0.14f, 0.95f)).GetComponent<Image>();
+                SetupFill(fill);
+                var label = MakeText("Name", root.transform, 12, new Vector2(220f, 18f));
+                ((RectTransform)label.transform).anchoredPosition = new Vector2(0f, 14f);
+                _barPool.Add(root);
+            }
+            var b = _barPool[index];
+            b.SetActive(true);
+            return b;
+        }
+
+        // ===== F9 — malha andável (debug, SÓ Editor/Development Build, desligada por padrão) =====
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private void ToggleNavOverlay()
+        {
+            bool show = _navOverlay == null || !_navOverlay.activeSelf;
+            if (_navOverlay != null) Destroy(_navOverlay);
+            _navOverlay = show ? BuildNavOverlay() : null;
+            _scene.Toast(show ? "DEBUG F9: malha andável (azul = 1 anda · vermelho = 0 bloqueado)" : "DEBUG F9: malha oculta");
+        }
+
+        private GameObject BuildNavOverlay()
+        {
+            var nav = Nav;
+            if (nav == null) return null;
+            int cells = nav.Width * nav.Height;
+            var verts = new List<Vector3>(cells * 4);
+            var cols = new List<Color>(cells * 4);
+            var tris = new List<int>(cells * 6);
+            var blue = new Color(0.15f, 0.45f, 1f, 0.38f);
+            var red = new Color(1f, 0.15f, 0.12f, 0.38f);
+            float h = nav.TileSize * 0.44f;
+            for (int gx = 0; gx < nav.Width; gx++)
+            for (int gy = 0; gy < nav.Height; gy++)
+            {
+                float cx = nav.CellCenterX(gx), cz = nav.CellCenterZ(gy);
+                float y = nav.CellWorldY(gx, gy) + 0.06f;
+                int b = verts.Count;
+                verts.Add(new Vector3(cx - h, y, cz - h));
+                verts.Add(new Vector3(cx - h, y, cz + h));
+                verts.Add(new Vector3(cx + h, y, cz + h));
+                verts.Add(new Vector3(cx + h, y, cz - h));
+                var c = nav.IsWalkable(gx, gy) ? blue : red;
+                cols.Add(c); cols.Add(c); cols.Add(c); cols.Add(c);
+                tris.Add(b); tris.Add(b + 1); tris.Add(b + 2);
+                tris.Add(b); tris.Add(b + 2); tris.Add(b + 3);
+            }
+            var mesh = new Mesh { name = "KharDunNavDebug", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.SetVertices(verts);
+            mesh.SetColors(cols);
+            mesh.SetTriangles(tris, 0);
+            var go = new GameObject("DEBUG_F9_NavGrid");
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = LineMaterial(); // Sprites/Default usa cor de vértice + alpha (overlay separado, não toca no chão)
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            return go;
+        }
+#endif
+
+        // ===== Utilidades =====
+        private Vector3 HeroPos => _scene.HeroTransform != null ? _scene.HeroTransform.position : _scene.CameraFocusPoint;
+
+        private Vector3 EnemyPos(WorldEnemy e)
+        {
+            if (e.IsBoss && e.Boss != null && e.Boss.Brain != null)
+                return new Vector3(e.Boss.Brain.PosX, _bossGroundY, e.Boss.Brain.PosZ);
+            return e.T != null ? e.T.position : e.Home;
+        }
+
+        private Vector3 GroundAt(WorldEnemy e)
+        {
+            Vector3 p = EnemyPos(e);
+            return new Vector3(p.x, e.IsBoss ? _bossGroundY : e.GroundY, p.z);
+        }
+
+        private static bool IsAlive(WorldEnemy e) =>
+            e != null && e.State != EnemyState.Dead && e.State != EnemyState.Dying && e.Hp > 0;
+
+        private WorldEnemy FindNearestAlive(Vector3 from, float maxDist)
+        {
+            WorldEnemy best = null;
+            float bd = maxDist;
+            for (int i = -1; i < _enemies.Count; i++)
+            {
+                var e = i < 0 ? _boss : _enemies[i];
+                if (!IsAlive(e) || (e.IsBoss && !_bossEngaged)) continue;
+                float d = FlatDist(from, EnemyPos(e));
+                if (d < bd) { bd = d; best = e; }
+            }
+            return best;
+        }
+
+        private WorldEnemy FindNearestEngaged(Vector3 from, float maxDist)
+        {
+            WorldEnemy best = null;
+            float bd = maxDist;
+            for (int i = -1; i < _enemies.Count; i++)
+            {
+                var e = i < 0 ? _boss : _enemies[i];
+                if (!IsAlive(e)) continue;
+                bool engaged = e.IsBoss ? _bossEngaged : (e.State == EnemyState.Chase || e.State == EnemyState.Attack);
+                if (!engaged) continue;
+                float d = FlatDist(from, EnemyPos(e));
+                if (d < bd) { bd = d; best = e; }
+            }
+            return best;
+        }
+
+        private static float FlatDist(Vector3 a, Vector3 b) => Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z));
+    }
+}
