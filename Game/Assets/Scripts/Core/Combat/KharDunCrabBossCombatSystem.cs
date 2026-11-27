@@ -90,6 +90,18 @@ namespace PlanetDiscover.Core.Combat
 
         public CrabBossEnergyOrbZone ActiveLightOrb { get; } = new CrabBossEnergyOrbZone();
 
+        // Ambiente do Boss no MAPA (Khar-Dûn Cenário C, tempo real). Sem Arena Paralela:
+        // - ElevationSampler: altura do piso andável (grid de dados) em (x,z).
+        // - WalkableCheck: só anda/corre/investe por células andáveis (sem atravessar rocha nem cair de penhasco).
+        // - Bounds: área da câmara do Boss (centro + meia-extensão em metros).
+        public Func<float, float, float> ElevationSampler;
+        public Func<float, float, float, float, bool> CanMoveCheck;
+        public float BoundsCenterX;
+        public float BoundsCenterZ;
+        public float BoundsHalfExtent = 25.8f;
+
+        public float SampleElevation(float x, float z) => ElevationSampler != null ? ElevationSampler(x, z) : 0f;
+
         private int _meleeCycleIndex;
         private bool _pendingMeleeStrikeFired;
 
@@ -106,6 +118,8 @@ namespace PlanetDiscover.Core.Combat
 
             PosX = startX;
             PosZ = startZ;
+            BoundsCenterX = startX;
+            BoundsCenterZ = startZ;
         }
 
         /// <summary>
@@ -137,7 +151,7 @@ namespace PlanetDiscover.Core.Combat
         {
             if (IsDead || IsVanishedInSpecial) return 0;
 
-            float heightMult = ParallelCombatDimensionSystem.ComputeHeightAdvantageMultiplier(attackerY, bossY);
+            float heightMult = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(attackerY, bossY);
             int finalDmg = Math.Max(1, (int)Math.Round(rawDamage * heightMult));
             CurrentHp = Math.Max(0, CurrentHp - finalDmg);
 
@@ -191,8 +205,22 @@ namespace PlanetDiscover.Core.Combat
             float dz = PosZ - targetZ;
             float len = (float)Math.Sqrt(dx * dx + dz * dz);
             if (len < 0.01f) { dx = 0f; dz = 1f; len = 1f; }
-            PosX = targetX + (dx / len) * 24.0f;
-            PosZ = targetZ + (dz / len) * 24.0f;
+            float rx = targetX + (dx / len) * 24.0f;
+            float rz = targetZ + (dz / len) * 24.0f;
+            ClampToBounds(ref rx, ref rz);
+            // Só "some lá pra trás" se o ponto for andável; senão fica sumido no próprio lugar (nunca dentro de rocha).
+            if (CanMoveCheck == null || CanMoveCheck(rx, rz, rx, rz))
+            {
+                PosX = rx;
+                PosZ = rz;
+            }
+        }
+
+        private void ClampToBounds(ref float x, ref float z)
+        {
+            float b = BoundsHalfExtent;
+            x = Math.Max(BoundsCenterX - b, Math.Min(BoundsCenterX + b, x));
+            z = Math.Max(BoundsCenterZ - b, Math.Min(BoundsCenterZ + b, z));
         }
 
         /// <summary>
@@ -235,8 +263,8 @@ namespace PlanetDiscover.Core.Combat
                     float distToOrb = Dist2D(targetX, targetZ, ActiveLightOrb.CenterX, ActiveLightOrb.CenterZ);
                     if (distToOrb <= ActiveLightOrb.RadiusMeters)
                     {
-                        float bossY = ParallelCombatDimensionSystem.SampleArenaElevationMeters(ParallelCombatArenaKind.KharDun_Boss, PosX, PosZ);
-                        float hMult = ParallelCombatDimensionSystem.ComputeHeightAdvantageMultiplier(bossY, targetY);
+                        float bossY = SampleElevation(PosX, PosZ);
+                        float hMult = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(bossY, targetY);
                         int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(
                             Level, targetLevel, AttackPower, targetDef,
                             isCritical: true, flankOrBackMult: hMult, skillMultiplier: SpecialMassiveDamageMultiplier);
@@ -285,7 +313,7 @@ namespace PlanetDiscover.Core.Combat
                 {
                     _pendingMeleeStrikeFired = true;
                     float dist = Dist2D(PosX, PosZ, targetX, targetZ);
-                    float bossY = ParallelCombatDimensionSystem.SampleArenaElevationMeters(ParallelCombatArenaKind.KharDun_Boss, PosX, PosZ);
+                    float bossY = SampleElevation(PosX, PosZ);
                     hitOutcome = ResolveMeleeMoveImpact(CurrentMove, dist, bossY, targetY, targetDef, targetLevel);
                 }
 
@@ -389,7 +417,7 @@ namespace PlanetDiscover.Core.Combat
                     break;
             }
 
-            float hMult = ParallelCombatDimensionSystem.ComputeHeightAdvantageMultiplier(bossY, targetY);
+            float hMult = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(bossY, targetY);
             int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(
                 Level, targetLevel, AttackPower, targetDef,
                 isCritical: false, flankOrBackMult: hMult, skillMultiplier: skillMult);
@@ -421,13 +449,14 @@ namespace PlanetDiscover.Core.Combat
             float d = (float)Math.Sqrt(dx * dx + dz * dz);
             if (d <= 0.001f) return;
             float step = Math.Min(d, maxStep);
-            PosX += (dx / d) * step;
-            PosZ += (dz / d) * step;
+            float nx = PosX + (dx / d) * step;
+            float nz = PosZ + (dz / d) * step;
+            ClampToBounds(ref nx, ref nz);
 
-            // Clampa dentro da área jogável da Arena do Boss (60×60m -> +-25.8m)
-            float bound = ParallelCombatDimensionSystem.GetDescriptor(ParallelCombatArenaKind.KharDun_Boss).PlayableHalfExtent;
-            PosX = Math.Max(-bound, Math.Min(bound, PosX));
-            PosZ = Math.Max(-bound, Math.Min(bound, PosZ));
+            if (CanMoveCheck == null || CanMoveCheck(PosX, PosZ, nx, nz)) { PosX = nx; PosZ = nz; return; }
+            // Desliza por eixo (X ou Z) como o herói; se nenhum passar, fica parado na borda andável.
+            if (CanMoveCheck(PosX, PosZ, nx, PosZ)) { PosX = nx; return; }
+            if (CanMoveCheck(PosX, PosZ, PosX, nz)) { PosZ = nz; }
         }
 
         private static float Dist2D(float ax, float az, float bx, float bz)

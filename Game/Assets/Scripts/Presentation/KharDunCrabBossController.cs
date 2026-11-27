@@ -48,8 +48,7 @@ namespace PlanetDiscover.Presentation
             PlayAnimationForMove(Brain.CurrentMove, force: false);
 
             // 2) Visibilidade e posição do Boss (some lá pra trás durante o Especial do Bolão de Luz!)
-            float groundY = ParallelCombatDimensionSystem.SampleArenaElevationMeters(
-                ParallelCombatArenaKind.KharDun_Boss, Brain.PosX, Brain.PosZ);
+            float groundY = Brain.SampleElevation(Brain.PosX, Brain.PosZ);
             Vector3 desiredPos = new Vector3(Brain.PosX, groundY + FootOffsetY, Brain.PosZ);
 
             if (Brain.IsVanishedInSpecial)
@@ -96,8 +95,7 @@ namespace PlanetDiscover.Presentation
 
         private void SyncWorldPositionImmediate()
         {
-            float groundY = ParallelCombatDimensionSystem.SampleArenaElevationMeters(
-                ParallelCombatArenaKind.KharDun_Boss, Brain.PosX, Brain.PosZ);
+            float groundY = Brain.SampleElevation(Brain.PosX, Brain.PosZ);
             transform.position = new Vector3(Brain.PosX, groundY + FootOffsetY, Brain.PosZ);
         }
 
@@ -256,8 +254,7 @@ namespace PlanetDiscover.Presentation
             }
 
             if (!_energyOrbRoot.activeSelf) _energyOrbRoot.SetActive(true);
-            float gy = ParallelCombatDimensionSystem.SampleArenaElevationMeters(
-                ParallelCombatArenaKind.KharDun_Boss, orb.CenterX, orb.CenterZ);
+            float gy = Brain.SampleElevation(orb.CenterX, orb.CenterZ);
             _energyOrbRoot.transform.position = new Vector3(orb.CenterX, gy, orb.CenterZ);
 
             // Pulsa freneticamente à medida que os 2,0s chegam perto do impacto!
