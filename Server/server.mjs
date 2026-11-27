@@ -121,6 +121,11 @@ export function createMatchApp(state, persistFn = async () => {}) {
 
       // ===== BANCO DE DADOS CRIPTOGRAFADO: LOGIN, SENHA, KEY DE ATIVAÇÃO (AES-256-GCM + HMAC) & CHECKPOINT DISCS =====
       if (req.method === 'GET' && pathname === '/api/auth/sample-keys') {
+        // Rota de desenvolvimento: devolvia publicamente as keys oficiais ainda não usadas (+ uma key gerada).
+        // Nenhum cliente usa. Só responde com PD_ENABLE_DEV_ROUTES=1 (nunca na VPS pública).
+        if (process.env.PD_ENABLE_DEV_ROUTES !== '1') {
+          return sendJson(res, 404, { ok: false, error: 'not_found' });
+        }
         return sendJson(res, 200, {
           ok: true,
           availableKeys: state.gameDb.getAvailableOfficialKeys(),
