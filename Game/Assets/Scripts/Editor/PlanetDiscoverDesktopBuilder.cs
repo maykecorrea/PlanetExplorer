@@ -99,6 +99,7 @@ namespace PlanetDiscover.Editor
         {
             HeroModelAndAnimationImporter.SyncHeroV5RigAndPbrMaterials();
             PlanetDiscoverSceneBuilder.BuildSceneCore();
+            AssetDatabase.SaveAssets(); // grava o HD2DVolumeProfile (sub-assets Tonemapping/Bloom/DoF) antes do build
 
             PlayerSettings.productName = "Planet Discover";
             PlayerSettings.companyName = "PlanetDiscoverStudio";

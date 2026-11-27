@@ -165,6 +165,19 @@ namespace PlanetDiscover.Editor
             if (!volProfile.TryGet(out DepthOfField dof)) dof = volProfile.Add<DepthOfField>(true);
             dof.active = false;
 
+            // VolumeProfile.Add<T>() só cria o componente em memória: sem AddObjectToAsset ele era salvo como
+            // "- {fileID: 0}" no HD2DVolumeProfile.asset (3 componentes nulos). No build o perfil chegava sem
+            // Tonemapping/Bloom e o VolumeProfileOverridesAnalytic do URP dava NullReferenceException no pós-build.
+            foreach (var comp in volProfile.components)
+            {
+                if (comp != null && !AssetDatabase.Contains(comp))
+                {
+                    comp.name = comp.GetType().Name;
+                    comp.hideFlags = HideFlags.HideInInspector | HideFlags.HideInHierarchy;
+                    AssetDatabase.AddObjectToAsset(comp, volProfile);
+                }
+            }
+
             EditorUtility.SetDirty(volProfile);
 
             // Garante qualidade AAA Desktop no URP Pipeline Asset (RenderScale 1.0, MSAA 4x, Sombras 120m)
