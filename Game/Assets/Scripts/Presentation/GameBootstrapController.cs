@@ -2381,12 +2381,6 @@ namespace PlanetDiscover.Presentation
             _hud.RefreshAll();
         }
 
-        public void StartPvPOnline(string roomCode = "")
-        {
-            OnlineClient.JoinMatchmaking(roomCode, PvPBalancedLevel10);
-            _hud.RefreshAll();
-        }
-
         public void ForfeitPvP()
         {
             Session.ForfeitPvP();

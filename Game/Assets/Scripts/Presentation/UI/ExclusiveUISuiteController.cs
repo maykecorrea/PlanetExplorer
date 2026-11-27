@@ -181,7 +181,6 @@ namespace PlanetDiscover.Presentation.UI
             AddDockButton(dock, "⚒ ANÃO: LOJA & FERREIRO", ExclusivePanelId.DwarfMerchantAndBlacksmith);
             AddDockButton(dock, "MAPA ESTELAR", ExclusivePanelId.StarMapTrade);
             AddDockButton(dock, "HANGAR", ExclusivePanelId.HangarFleet);
-            AddDockButton(dock, "PVP ONLINE", ExclusivePanelId.PvPArena);
             var combatLogicDockBtn = new Button(() =>
             {
                 bool fromMenu = ThemeManager != null && ThemeManager.IsBlockingFrontendScreenOpen;
@@ -537,7 +536,6 @@ namespace PlanetDiscover.Presentation.UI
                 ThemeManager.CloseAll();
                 _bootstrap?.EnterWhiteboxCombatTestArena();
             };
-            LoginAndMenu.OnOpenPvPClicked += () => ThemeManager.OpenExclusive(ExclusivePanelId.PvPArena);
             GalacticPanels.OnTravelPlanetRequested += pid =>
             {
                 ThemeManager.CloseAll();
@@ -547,7 +545,6 @@ namespace PlanetDiscover.Presentation.UI
                     _bootstrap.TravelToSelectedPlanet();
                 }
             };
-            GalacticPanels.OnPvPMatchmakeRequested += code => _bootstrap?.StartPvPOnline(code);
             GalacticPanels.OnDialogueContinueClicked += () =>
             {
                 if (_bootstrap?.Session != null && _bootstrap.Session.IsInChapter01KharDun && _bootstrap.Session.Chapter01.HasActiveDialogue)

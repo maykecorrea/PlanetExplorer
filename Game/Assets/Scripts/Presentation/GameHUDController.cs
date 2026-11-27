@@ -1218,11 +1218,7 @@ namespace PlanetDiscover.Presentation
                     CreateButton(_drawerContent, "PvP Local 2 Jogadores (Hotseat Mesmo PC)",
                         new Color(0.26f, 0.34f, 0.58f), () => _ctrl.StartPvPHotseat());
 
-                    AddDrawerLabel("─── PvP Online & Cloud (Servidor :4180) ───");
-                    CreateButton(_drawerContent, "Entrar na Fila PvP Online (Matchmaking)",
-                        new Color(0.18f, 0.46f, 0.36f), () => _ctrl.StartPvPOnline(""));
-                    CreateButton(_drawerContent, "Criar / Entrar Sala Privada (Código: ARENA1)",
-                        new Color(0.20f, 0.38f, 0.50f), () => _ctrl.StartPvPOnline("ARENA1"));
+                    AddDrawerLabel("─── Nuvem & Ranking (Servidor :4180) ───");
                     CreateButton(_drawerContent, "Salvar Progresso na Nuvem",
                         new Color(0.32f, 0.28f, 0.16f), () => _ctrl.OnlineClient.SaveToCloud());
                     CreateButton(_drawerContent, "Carregar Progresso da Nuvem",

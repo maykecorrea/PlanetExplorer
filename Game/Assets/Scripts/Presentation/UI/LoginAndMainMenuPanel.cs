@@ -12,7 +12,7 @@ namespace PlanetDiscover.Presentation.UI
     /// <summary>
     /// Fluxo Limpo & AAA de Apresentação do Planet Discover (Unity 6 UI Toolkit):
     /// 1. Tela de Apresentação + Login / Criar Conta (Login + Senha SEM Key, salvando no BD exclusivo do login)
-    /// 2. Menu Principal Limpo (Continuar Jornada / Novo Jogo / Arena PvP / Configurações / Trocar Conta / Sair)
+    /// 2. Menu Principal Limpo (Continuar Jornada / Novo Jogo / Configurações / Trocar Conta / Sair)
     /// 3. Criação do Herói (Príncipe ou Princesa de ANU + Nome personalizado)
     /// 4. Prólogo Cinematográfico (Queda de ANU → 7 Cristais do Destino → Fase 1 Khar-Dûn)
     ///
@@ -144,7 +144,6 @@ namespace PlanetDiscover.Presentation.UI
         public event Action<string, bool> OnHeroCreationConfirmed;
         public event Action OnPrologueFinishedStartChapter01;
         public event Action OnEnterWhiteboxTestArenaClicked;
-        public event Action OnOpenPvPClicked;
         public event Action OnOpenSettingsClicked;
 
         public void Initialize(UIThemeAndPanelManager uiManager, string customAccountDbBaseDirectory = null)
@@ -1078,7 +1077,6 @@ namespace PlanetDiscover.Presentation.UI
             DevModeController.ApplyDevVisibility(_menuWhiteboxBtn);
             card.Add(_menuWhiteboxBtn);
 
-            card.Add(CreateStyledButton("ARENA PVP ONLINE", ButtonVariant.SapphireAction, () => OnOpenPvPClicked?.Invoke(), height: 35f));
             card.Add(CreateStyledButton("CONFIGURAÇÕES", ButtonVariant.DarkNeutral, () => OnOpenSettingsClicked?.Invoke(), height: 32f));
             card.Add(CreateStyledButton("TROCAR CONTA / LOGOUT", ButtonVariant.DarkNeutral, () => _ui.OpenExclusive(ExclusivePanelId.Login), height: 32f));
 

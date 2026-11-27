@@ -269,8 +269,8 @@ namespace PlanetDiscover.Tests.EditMode
                     ExclusivePanelId.CombatAdmin,
                     ExclusivePanelId.HangarFleet,
                     ExclusivePanelId.StarMapTrade,
-                    ExclusivePanelId.StoryDialogue,
-                    ExclusivePanelId.PvPArena
+                    ExclusivePanelId.StoryDialogue
+                    // ExclusivePanelId.PvPArena: painel "ARENA PVP ONLINE" removido em 27/11/2026 (pedido do Mayke)
                 };
 
                 foreach (var id in allIds)

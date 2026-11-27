@@ -14,7 +14,6 @@ namespace PlanetDiscover.Presentation.UI
     /// - Painel 10: Hangar &amp; Frota Orbital (bg_hangar_panel.png)
     /// - Painel 11: Mapa Estelar, Comércio &amp; Diplomacia (bg_starmap_trade.png)
     /// - Painel 12: História &amp; Caixa de Diálogo com Voz ElevenLabs (bg_dialogue_box.png + frame_portrait_circle.png)
-    /// - Painel 13: Arena PvP Online &amp; Ranking ELO (bg_pvp_arena.png)
     /// </summary>
     public sealed class GalacticAndOnlinePanels : MonoBehaviour
     {
@@ -36,8 +35,6 @@ namespace PlanetDiscover.Presentation.UI
         private int _starMapSubTab; // 0 = Exploração & Drops, 1 = Rotas & Mercado (11 Planetas), 2 = Contratos & Diplomacia
         private BestiaryDiscoveryState _bestiaryState;
         private GameSession _session;
-        private Label _pvpStatusLabel;
-        private TextField _pvpRoomCodeField;
 
         public void BindBestiaryState(BestiaryDiscoveryState bestiaryState)
         {
@@ -55,7 +52,6 @@ namespace PlanetDiscover.Presentation.UI
 
         public event Action<string> OnHangarBuildShipRequested;
         public event Action<string> OnTravelPlanetRequested;
-        public event Action<string> OnPvPMatchmakeRequested;
         public event Action OnDialogueContinueClicked;
 
         public void Initialize(UIThemeAndPanelManager uiManager, VoiceLineService voiceService = null)
@@ -67,7 +63,6 @@ namespace PlanetDiscover.Presentation.UI
             BuildHangarFleetPanel();
             BuildStarMapTradePanel();
             BuildStoryDialogueOverlay();
-            BuildPvPArenaPanel();
         }
 
         private void BuildHangarFleetPanel()
@@ -835,40 +830,6 @@ namespace PlanetDiscover.Presentation.UI
                         _dialogueVoiceStatusLabel.text = ok ? $"Voz ativa ({src})" : $"Voz indisponível ({src})";
                 });
             }
-        }
-
-        private void BuildPvPArenaPanel()
-        {
-            var overlay = CreateShell("ARENA PVP ONLINE & RANKING ELO", "bg_pvp_arena", 1040, 660, out var body);
-
-            _pvpStatusLabel = new Label("Servidor PvP VPS: http://167.172.205.195:4180 · ELO Inicial: 1000");
-            _pvpStatusLabel.AddToClassList("pd-status-pill");
-            _pvpStatusLabel.style.marginBottom = 14;
-            body.Add(_pvpStatusLabel);
-
-            _pvpRoomCodeField = new TextField("Código de Sala Privada (opcional)") { value = "" };
-            _pvpRoomCodeField.AddToClassList("pd-input");
-            body.Add(_pvpRoomCodeField);
-
-            var row = new VisualElement();
-            row.style.flexDirection = FlexDirection.Row;
-
-            var btnQueue = new Button(() =>
-            {
-                string code = _pvpRoomCodeField.value?.Trim() ?? "";
-                _pvpStatusLabel.text = string.IsNullOrEmpty(code)
-                    ? "Buscando oponente na fila ranqueada ELO..."
-                    : $"Entrando na sala privada [{code}]...";
-                OnPvPMatchmakeRequested?.Invoke(code);
-            }) { text = "BUSCAR PARTIDA RANQUEADA / SALA" };
-            btnQueue.AddToClassList("pd-btn-primary");
-            btnQueue.style.marginRight = 10;
-            _ui.ApplyArtIfPresent(btnQueue, "btn_primary_9slice");
-
-            row.Add(btnQueue);
-            body.Add(row);
-
-            _ui.RegisterPanel(ExclusivePanelId.PvPArena, overlay);
         }
 
         private VisualElement CreateShell(string titleText, string bgAsset, float width, float height, out VisualElement body)
