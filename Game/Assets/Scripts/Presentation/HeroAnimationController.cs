@@ -479,10 +479,10 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// Curva Biomecânica Não-Linear de Realismo de Golpe (ArcheAge Chronicles Feel):
-        /// - 0%..18%  (Windup)          : tensão contida (0.82x)
-        /// - 18%..46% (Snap Strike)     : aceleração explosiva atingindo o alvo (1.92x!)
-        /// - 46%..80% (End Deceleration): desaceleração pesada no extremo final do arco (0.42x..0.56x — sensação de peso/inércia real!)
-        /// - 80%..100%(Counter Return)  : retomada ágil voltando o golpe (1.18x)
+        /// - 0%..16%  (Windup)          : tensão contida (0.92x..1.05x)
+        /// - 16%..50% (Snap Strike)     : aceleração atingindo o alvo (pico 1.38x)
+        /// - 50%..82% (End Deceleration): desaceleração no extremo final do arco (1.02x..0.85x, sem câmera lenta)
+        /// - 82%..100%(Counter Return)  : retomada ágil voltando o golpe (0.92x..1.16x)
         /// </summary>
         public static float EvaluateRealisticSwingVelocityCurve(float normalizedTime01)
         {

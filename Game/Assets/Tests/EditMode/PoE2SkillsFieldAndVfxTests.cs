@@ -213,12 +213,14 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void VisceralCombatFeel_Staggered4StageImpact_SwingDecelerationCurve_RealityDistortion_AndSwordBladeAura()
         {
-            // 1. Curva Biomecânica de Golpe Realista: rápido ao atingir (~1.8x-1.95x) e desacelera forte no fim (~0.42x)!
+            // 1. Curva Biomecânica de Golpe Realista (versão atual suavizada, sem câmera lenta):
+            //    snap ~1.38x ao atingir, desacelera para ~0.85x no fim do arco e retoma ~1.16x no retorno.
             float strikePeak = HeroAnimationController.EvaluateRealisticSwingVelocityCurve(0.32f);
             float endApexDecel = HeroAnimationController.EvaluateRealisticSwingVelocityCurve(0.76f);
             float returnSpeed = HeroAnimationController.EvaluateRealisticSwingVelocityCurve(0.98f);
-            Assert.Greater(strikePeak, 1.70f, "Golpe deve acelerar explosivamente ao atingir o alvo!");
-            Assert.Less(endApexDecel, 0.50f, "Extremo final do golpe deve desacelerar para dar peso/realismo!");
+            Assert.Greater(strikePeak, 1.30f, "Golpe deve acelerar explosivamente ao atingir o alvo!");
+            Assert.Less(endApexDecel, 0.90f, "Extremo final do golpe deve desacelerar para dar peso/realismo!");
+            Assert.Greater(strikePeak - endApexDecel, 0.40f, "Contraste snap → desaceleração deve ser perceptível!");
             Assert.Greater(returnSpeed, 1.00f, "Retorno do golpe deve retomar fluidez para o contra-ataque!");
 
             // 2. Distorção da Realidade no início de cast + Impacto Visceral em 4 estágios (Flash -> Recoil -> Sparks -> Blood)
