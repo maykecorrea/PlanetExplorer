@@ -86,7 +86,12 @@ namespace PlanetDiscover.Tests.EditMode
 
                 HD2DEnvironmentController.HarmonizeActiveSceneVolumes(forceDarkCavern: false);
 
-                Assert.IsTrue(profile.TryGet(out UnityEngine.Rendering.Universal.Tonemapping tm));
+                // Volume.profile instancia uma cópia do sharedProfile (o asset da cena não é sujado);
+                // a harmonização é aplicada nessa cópia viva, então é ela que o teste verifica.
+                var live = vol.HasInstantiatedProfile() ? vol.profile : profile;
+                Assert.IsTrue(live.TryGet(out UnityEngine.Rendering.Universal.Bloom liveBloom));
+                bloom = liveBloom;
+                Assert.IsTrue(live.TryGet(out UnityEngine.Rendering.Universal.Tonemapping tm));
                 Assert.AreEqual(UnityEngine.Rendering.Universal.TonemappingMode.ACES, tm.mode.value);
                 Assert.GreaterOrEqual(bloom.threshold.value, 1.40f);
                 Assert.LessOrEqual(bloom.intensity.value, 0.20f);
