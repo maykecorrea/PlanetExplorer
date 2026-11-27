@@ -218,6 +218,11 @@ namespace PlanetDiscover.Presentation
         {
             int count = Mathf.Clamp(_session.PlayerSquad != null ? _session.PlayerSquad.Count : 1,
                 1, ParallelCombatDimensionSystem.MaxSupportedPartyHeroes);
+            // Cenário A: o herói chega sozinho; Valerius Korr (1º parceiro) só entra após o recrutamento no Portão Leste.
+            // O PlayerSquad legado traz um 2º slot semeado (Aria) que não existe na história do Capítulo 1.
+            if (ArenaKind == ParallelCombatArenaKind.KharDun_CenarioA &&
+                !(_session.Chapter01Trilogy != null && _session.Chapter01Trilogy.ValeriusKorrRecruited))
+                count = 1;
             var spawns = ParallelCombatDimensionSystem.GetPartySpawnPositions(ArenaKind, count);
 
             for (int i = 0; i < count; i++)
