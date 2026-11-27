@@ -332,6 +332,54 @@ namespace PlanetDiscover.Presentation
             }
 
             _sceneChestController?.SyncWithSession(Session, true);
+            HideDefeatedEncounterVisuals();
+        }
+
+        private bool IsSocketDefeated(string socketName)
+        {
+            var prog = Session?.Chapter01Trilogy;
+            if (prog == null || string.IsNullOrEmpty(socketName)) return false;
+            if (socketName.StartsWith("Socket_Encounter_")) return prog.IsEncounterCleared(socketName);
+            if (socketName.StartsWith("Socket_MiniBoss_")) return prog.IsMiniBossDefeated(socketName);
+            return false;
+        }
+
+        /// <summary>
+        /// Encontros já vencidos (Chapter01TrilogyProgressState) não podem continuar parados no mapa:
+        /// esconde o inimigo visual mais próximo de cada socket derrotado (os visuais são instanciados no ponto do socket
+        /// pelo KharDunFullSceneDresser, sem vínculo de hierarquia com o socket).
+        /// </summary>
+        private void HideDefeatedEncounterVisuals()
+        {
+            var socketsRoot = GameObject.Find("06_Gameplay_Sockets_And_Triggers") ?? GameObject.Find("05_Gameplay_Sockets_And_Triggers");
+            if (socketsRoot == null) return;
+
+            Animator[] animators = null;
+            foreach (Transform socket in socketsRoot.transform)
+            {
+                if (!IsSocketDefeated(socket.name)) continue;
+                if (animators == null)
+                    animators = FindObjectsByType<Animator>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+
+                GameObject best = null;
+                float bestDist = 2.5f;
+                Vector3 sp = socket.position;
+                for (int i = 0; i < animators.Length; i++)
+                {
+                    var a = animators[i];
+                    if (a == null || !a.gameObject.activeInHierarchy) continue;
+                    var t = a.transform;
+                    if (_heroActor != null && (t == _heroActor || t.IsChildOf(_heroActor))) continue;
+                    if (_partnerActor != null && (t == _partnerActor || t.IsChildOf(_partnerActor))) continue;
+                    string n = a.gameObject.name.ToLowerInvariant();
+                    if (!(n.Contains("scout") || n.Contains("monster") || n.Contains("colosso") || n.Contains("crosta"))) continue;
+                    float d = Vector2.Distance(new Vector2(t.position.x, t.position.z), new Vector2(sp.x, sp.z));
+                    if (d < bestDist) { bestDist = d; best = a.gameObject; }
+                }
+                if (best != null) best.SetActive(false);
+                var light = GameObject.Find($"Light_{socket.name}");
+                if (light != null) light.SetActive(false);
+            }
         }
 
         private void RestoreFromParallelCombatIfReturning()
@@ -768,6 +816,7 @@ namespace PlanetDiscover.Presentation
             {
                 string n = child.name;
                 if (n.Contains("Spawn") || n.Contains("Wreckage") || n.Contains("Camp_")) continue;
+                if (IsSocketDefeated(n)) continue; // encontro já vencido: sem prompt "Interagir"
                 float d = Vector3.Distance(new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
                     new Vector3(child.position.x, 0f, child.position.z));
                 if (d < bestDist)
