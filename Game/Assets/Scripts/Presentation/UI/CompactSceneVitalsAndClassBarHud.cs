@@ -32,9 +32,19 @@ namespace PlanetDiscover.Presentation.UI
         private Text _currencyText;
         private Text _classBadgeText;
         private Image _hpFill;
+        private Image _hpGhost;
         private Text _hpText;
         private Image _mpFill;
+        private Image _mpGhost;
         private Text _mpText;
+        private readonly DelayedVitalBarModel _hpBar = new DelayedVitalBarModel(1f);
+        private readonly DelayedVitalBarModel _mpBar = new DelayedVitalBarModel(1f);
+        private object _barsHeroRef;
+
+        // Cores do rastro: perda = âmbar quente (lê bem sobre carmesim e ciano); cura = branco-esverdeado.
+        private static readonly Color HpLossGhost = new Color(1.00f, 0.80f, 0.46f, 0.95f);
+        private static readonly Color MpLossGhost = new Color(0.78f, 0.93f, 1.00f, 0.90f);
+        private static readonly Color HealGhost = new Color(0.62f, 1.00f, 0.74f, 0.80f);
         private Image _expFill;
         private Text _expText;
         private readonly List<MiniSkillSlot> _slots = new List<MiniSkillSlot>(8);
@@ -60,6 +70,28 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_session != null)
                 Refresh(_session);
+            StepVitalBars(Time.unscaledDeltaTime);
+        }
+
+        private void StepVitalBars(float dt)
+        {
+            bool cheap = HudUiKit.CheapMotion;
+            _hpBar.Cheap = cheap;
+            _mpBar.Cheap = cheap;
+            _hpBar.Step(dt);
+            _mpBar.Step(dt);
+            ApplyBar(_hpBar, _hpFill, _hpGhost, HpLossGhost);
+            ApplyBar(_mpBar, _mpFill, _mpGhost, MpLossGhost);
+        }
+
+        private static void ApplyBar(DelayedVitalBarModel bar, Image fill, Image ghost, Color lossColor)
+        {
+            if (fill != null) fill.fillAmount = bar.Front;
+            if (ghost != null)
+            {
+                ghost.fillAmount = bar.Ghost;
+                ghost.color = bar.HealPreviewActive ? HealGhost : lossColor;
+            }
         }
 
         public void Refresh(GameSession session)
@@ -83,9 +115,21 @@ namespace PlanetDiscover.Presentation.UI
                 int expReq = Math.Max(1, ExperienceSystem.XpForNextLevel(hero.Level));
                 float expPct = Mathf.Clamp01((float)hero.Experience / expReq);
 
-                if (_hpFill != null) _hpFill.fillAmount = hpPct;
+                // Troca de herói (ou 1ª leitura): sem animação. Depois, a barra principal suaviza e o rastro escorre atrasado.
+                if (!ReferenceEquals(_barsHeroRef, hero))
+                {
+                    _barsHeroRef = hero;
+                    _hpBar.Snap(hpPct);
+                    _mpBar.Snap(mpPct);
+                    ApplyBar(_hpBar, _hpFill, _hpGhost, HpLossGhost);
+                    ApplyBar(_mpBar, _mpFill, _mpGhost, MpLossGhost);
+                }
+                else
+                {
+                    _hpBar.SetTarget(hpPct);
+                    _mpBar.SetTarget(mpPct);
+                }
                 if (_hpText != null) _hpText.text = $"HP {hero.CurrentHp:N0} / {hero.MaxHp:N0}";
-                if (_mpFill != null) _mpFill.fillAmount = mpPct;
                 if (_mpText != null) _mpText.text = $"MP {hero.CurrentMp:N0} / {hero.MaxMp:N0}";
                 if (_expFill != null) _expFill.fillAmount = expPct;
                 if (_expText != null) _expText.text = $"EXP {hero.Experience:N0} / {expReq:N0} ({Mathf.RoundToInt(expPct * 100f)}%)";
@@ -178,12 +222,16 @@ namespace PlanetDiscover.Presentation.UI
             float barTopY = -8f;
             var hpBg = CreatePanel(dock.transform, "HpBg", new Vector2(0f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, barTopY), new Vector2(-18f, 18f), new Color(0.14f, 0.04f, 0.05f, 0.95f));
+            _hpGhost = CreateFill(hpBg.transform, HpLossGhost); // atrás da principal (criado antes = desenhado antes)
+            _hpGhost.gameObject.name = "Ghost";
             _hpFill = CreateFill(hpBg.transform, new Color(0.84f, 0.16f, 0.20f, 1f));
             _hpText = CreateLabel(hpBg.transform, "HpTxt", "HP 130 / 130", 11, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
             var mpBg = CreatePanel(dock.transform, "MpBg", new Vector2(0.5f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, barTopY), new Vector2(-18f, 18f), new Color(0.04f, 0.09f, 0.18f, 0.95f));
+            _mpGhost = CreateFill(mpBg.transform, MpLossGhost);
+            _mpGhost.gameObject.name = "Ghost";
             _mpFill = CreateFill(mpBg.transform, new Color(0.14f, 0.60f, 0.96f, 1f));
             _mpText = CreateLabel(mpBg.transform, "MpTxt", "MP 40 / 40", 11, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
@@ -264,6 +312,7 @@ namespace PlanetDiscover.Presentation.UI
             rt.offsetMin = new Vector2(1f, 1f); rt.offsetMax = new Vector2(-1f, -1f);
             var img = go.GetComponent<Image>();
             img.color = col;
+            img.sprite = HudUiKit.WhiteSprite; // sem sprite o Filled ignora fillAmount e a barra fica sempre cheia
             img.type = Image.Type.Filled;
             img.fillMethod = Image.FillMethod.Horizontal;
             img.fillAmount = 1f;
