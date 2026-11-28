@@ -243,9 +243,14 @@ namespace PlanetDiscover.Tests.EditMode
             if (!GameCursorTheme.HasSwordArt)
                 Assert.AreEqual(GameCursorTheme.ArrowSoftwarePivot, GameCursorTheme.SoftwarePivotFor(tex));
 
+            Assert.AreEqual("Textures/UI/panels/icon_cursor_sword", GameCursorTheme.SwordCursorPath);
+            Assert.IsFalse(GameCursorTheme.SwordCursorPath.EndsWith(".png"));
+
+            Assert.AreEqual(new Vector2(4f, 4f), GameCursorTheme.SwordHotspot);
+            Assert.AreEqual(new Vector2(4f, 4f), GameCursorTheme.HotspotPixels(128, 128, GameCursorTheme.SwordTipUv));
+
             Assert.AreEqual(new Vector2(0f, 0f), GameCursorTheme.HotspotPixels(64, 64, Vector2.zero));
             Assert.AreEqual(new Vector2(63f, 63f), GameCursorTheme.HotspotPixels(64, 64, Vector2.one));
-            Assert.AreEqual(new Vector2(4f, 4f), GameCursorTheme.HotspotPixels(64, 64, new Vector2(0.06f, 0.06f)));
             Assert.AreEqual(new Vector2(0f, 0f), GameCursorTheme.HotspotPixels(64, 64, new Vector2(-1f, -5f)));
         }
     }
