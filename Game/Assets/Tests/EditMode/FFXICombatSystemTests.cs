@@ -513,7 +513,7 @@ namespace PlanetDiscover.Tests.EditMode
             // 4. Utsusemi Blink, DT -50%, Trick Attack, Subtle Blow e Dragon Spike Flail na Arena
             var arena = new RealTimeTacticalCombatEngine(new System.Random(101));
             var tank = new FFXICombatant { UnitId = "tank", Name = "Korr", IsPlayerTeam = true, PositionX = 0f, PositionZ = 0f, MaxHp = 3000, CurrentHp = 3000 };
-            var rogue = new FFXICombatant { UnitId = "rogue", Name = "Kieran", IsPlayerTeam = true, PositionX = 0f, PositionZ = -1.5f, SubtleBlowPercent = 75f, Tp = 1500, AttackRange = 3.5f };
+            var rogue = new FFXICombatant { UnitId = "rogue", Name = "Kieran", Role = TrustAiRole.DamageDealer, IsPlayerTeam = true, PositionX = 0f, PositionZ = -1.5f, SubtleBlowPercent = 75f, Tp = 1500, AttackRange = 3.5f };
             var wyrm = new FFXICombatant
             {
                 UnitId = "wyrm", Name = "Wyrm Abissal", IsPlayerTeam = false, PositionX = 0f, PositionZ = 2.0f, FacingYawDeg = 180f,
@@ -554,6 +554,10 @@ namespace PlanetDiscover.Tests.EditMode
             foreach (var c in session.ArenaCombat.Combatants)
                 if (!c.IsPlayerTeam) c.CurrentHp = 0;
             session.Tick(0.1f);
+            // Vitória agora tem um "beat" de celebração antes de voltar ao mapa (sem modal assinado → volta sozinho).
+            Assert.IsTrue(session.IsArenaVictoryBeatActive, "Vitória deve abrir o beat de celebração.");
+            for (int i = 0; i < 200 && session.CurrentMode == PlanetDiscover.Backend.GameModeState.FreeRoamArenaCombat; i++)
+                session.Tick(0.1f);
             Assert.AreEqual(PlanetDiscover.Backend.GameModeState.FarmAndExplore, session.CurrentMode);
             Assert.Greater(session.CrystalDust, dustBefore, "Vitória na Arena Livre 360° deve premiar Pó de Cristal!");
         }
@@ -1218,7 +1222,11 @@ namespace PlanetDiscover.Tests.EditMode
             eye.PositionX = 0f; eye.PositionZ = 2.0f; eye.ElevationY = 0f;
             eye.Enmity.AddEnmity("e_hero_away", 900f, 900f);
             eye.MonsterSkillCooldowns.Clear();
-            arenaE.Tick(0.1f);
+            // O modo padrão agora é dash visível (AllowMonsterInstantTeleport=false); aqui valida o blink instantâneo.
+            bool prevTeleport = CombatLogicSettings.Active.AllowMonsterInstantTeleport;
+            CombatLogicSettings.Active.AllowMonsterInstantTeleport = true;
+            try { arenaE.Tick(0.1f); }
+            finally { CombatLogicSettings.Active.AllowMonsterInstantTeleport = prevTeleport; }
             Assert.GreaterOrEqual(eye.ElevationY, 2.0f, "Olho Abissal deve usar Piscar Dimensional (Void Blink) para Platô Elevado quando Melee cola < 3.2m!");
 
             // 5. GameSession: StartFreeRoamArenaEncounter(3, true) spawna os 3 Monstros de Teste com seus perfis corretos!
