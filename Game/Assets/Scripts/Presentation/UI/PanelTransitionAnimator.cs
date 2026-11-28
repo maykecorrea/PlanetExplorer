@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -26,20 +25,65 @@ namespace PlanetDiscover.Presentation.UI
         public const string OpeningClass = "pd-panel-opening";
         public const string ClosingClass = "pd-panel-closing";
         public const string ClosingBlockerName = "pd-closing-input-blocker";
+        /// <summary>Marca o filho que recebe zoom/subida (config guardada no próprio elemento, sobrevive à limpeza do estado).</summary>
+        public const string ZoomTargetClass = "pd-zoom-target";
+        /// <summary>Marca um elemento que faz zoom/subida nele mesmo (gavetas e cartões soltos, sem janela interna).</summary>
+        public const string ZoomSelfClass = "pd-zoom-self";
+        private const int PruneThreshold = 32;
 
         private sealed class PanelAnimState
         {
             public readonly PanelVisibilityState Visibility = new PanelVisibilityState();
-            public VisualElement ZoomTarget;     // definido por CreateModalShell (ou nulo = descobrir)
             public VisualElement AppliedTarget;  // quem recebeu estilos inline (para limpar depois)
             public VisualElement Blocker;
         }
 
-        // Weak: não prende painéis destruídos (o projeto roda com domain reload desligado).
-        private static readonly ConditionalWeakTable<VisualElement, PanelAnimState> States =
-            new ConditionalWeakTable<VisualElement, PanelAnimState>();
+        // Dicionário comum (sem ConditionalWeakTable). Limpeza: o estado sai quando o elemento sai do painel já escondido
+        // (OnDetach) e, ao crescer, PruneDetached() remove entradas de elementos soltos que não estão abertos.
+        // Toda a configuração (alvo de zoom) vive em classes USS no elemento, então recriar o estado não perde nada.
+        private static readonly Dictionary<VisualElement, PanelAnimState> States = new Dictionary<VisualElement, PanelAnimState>();
 
-        private static PanelAnimState GetState(VisualElement el) => States.GetValue(el, _ => new PanelAnimState());
+        /// <summary>Quantos painéis têm estado rastreado (para testes e diagnóstico).</summary>
+        public static int TrackedCount => States.Count;
+
+        private static PanelAnimState GetState(VisualElement el)
+        {
+            if (States.TryGetValue(el, out var st)) return st;
+            if (States.Count >= PruneThreshold) PruneDetached();
+            st = new PanelAnimState();
+            States[el] = st;
+            el.RegisterCallback<DetachFromPanelEvent>(OnDetach);
+            return st;
+        }
+
+        private static void OnDetach(DetachFromPanelEvent evt)
+        {
+            var el = evt.target as VisualElement;
+            if (el == null) return;
+            if (States.TryGetValue(el, out var st) && st.Visibility.Phase == PanelPhase.Hidden)
+            {
+                States.Remove(el);
+                el.UnregisterCallback<DetachFromPanelEvent>(OnDetach);
+            }
+        }
+
+        /// <summary>Remove estados de elementos fora de qualquer painel que não estão abertos. Devolve quantos saíram.</summary>
+        public static int PruneDetached()
+        {
+            List<VisualElement> dead = null;
+            foreach (var kv in States)
+            {
+                if (kv.Key == null || (kv.Key.panel == null && kv.Value.Visibility.Phase != PanelPhase.Open))
+                    (dead ?? (dead = new List<VisualElement>())).Add(kv.Key);
+            }
+            if (dead == null) return 0;
+            for (int i = 0; i < dead.Count; i++)
+            {
+                if (dead[i] != null) dead[i].UnregisterCallback<DetachFromPanelEvent>(OnDetach);
+                States.Remove(dead[i]);
+            }
+            return dead.Count;
+        }
 
         /// <summary>Regra pura (testável): anima só em Play, fora do modo leve e quando o painel estava escondido.</summary>
         public static bool ShouldAnimate(bool isPlaying, bool lowSpec, bool wasHidden)
@@ -57,33 +101,46 @@ namespace PlanetDiscover.Presentation.UI
         public static PanelPhase GetPhase(VisualElement el)
         {
             if (el == null) return PanelPhase.Hidden;
-            return GetState(el).Visibility.Phase;
+            return States.TryGetValue(el, out var st) ? st.Visibility.Phase : PanelPhase.Hidden;
         }
 
-        /// <summary>Define qual elemento recebe zoom/subida (usado por PDDesignSystem.CreateModalShell: a janela dentro do backdrop).</summary>
+        /// <summary>Aberto logicamente (fechando já não conta).</summary>
+        public static bool IsLogicalOpen(VisualElement el) => GetPhase(el) == PanelPhase.Open;
+
+        /// <summary>Na tela: aberto OU ainda fazendo a animação de saída. Use para liberar input de jogo só depois que sumiu.</summary>
+        public static bool IsVisibleOrClosing(VisualElement el) => GetPhase(el) != PanelPhase.Hidden;
+
+        /// <summary>Define qual filho recebe zoom/subida (usado por PDDesignSystem.CreateModalShell: a janela dentro do backdrop).</summary>
         public static void SetZoomTarget(VisualElement panelRoot, VisualElement target)
         {
-            if (panelRoot == null) return;
-            GetState(panelRoot).ZoomTarget = target;
+            if (panelRoot == null || target == null) return;
+            if (target == panelRoot) { SetSelfZoom(panelRoot); return; }
+            target.AddToClassList(ZoomTargetClass);
         }
 
-        /// <summary>Zoom/subida: alvo explícito, senão o 1º filho com classe pd-glass/pd-panel, senão nulo (só fade).</summary>
+        /// <summary>O próprio elemento faz zoom/subida (gavetas e cartões soltos).</summary>
+        public static void SetSelfZoom(VisualElement el)
+        {
+            if (el != null) el.AddToClassList(ZoomSelfClass);
+        }
+
+        /// <summary>Zoom/subida: o próprio elemento (pd-zoom-self), o filho pd-zoom-target, o 1º filho pd-glass/pd-panel, senão nulo (só fade).</summary>
         public static VisualElement ResolveZoomTarget(VisualElement panelRoot)
         {
             if (panelRoot == null) return null;
-            return ResolveZoomTarget(panelRoot, GetState(panelRoot));
-        }
-
-        private static VisualElement ResolveZoomTarget(VisualElement root, PanelAnimState st)
-        {
-            if (st.ZoomTarget != null && st.ZoomTarget != root) return st.ZoomTarget;
-            foreach (var child in root.Children())
+            if (panelRoot.ClassListContains(ZoomSelfClass)) return panelRoot;
+            VisualElement fallback = null;
+            foreach (var child in panelRoot.Children())
             {
                 if (child.name == ClosingBlockerName) continue;
-                if (child.ClassListContains("pd-glass") || child.ClassListContains("pd-panel")) return child;
+                if (child.ClassListContains(ZoomTargetClass)) return child;
+                if (fallback == null && (child.ClassListContains("pd-glass") || child.ClassListContains("pd-panel")))
+                    fallback = child;
             }
-            return null;
+            return fallback;
         }
+
+        private static VisualElement ResolveZoomTarget(VisualElement root, PanelAnimState st) => ResolveZoomTarget(root);
 
         // ------------------------------------------------------------------ ABRIR
 
@@ -272,12 +329,26 @@ namespace PlanetDiscover.Presentation.UI
 
         private static void SetTransitions(VisualElement root, VisualElement target, float seconds, bool closing)
         {
-            root.style.transitionProperty = new List<StylePropertyName> { new StylePropertyName("opacity") };
-            root.style.transitionDuration = new List<TimeValue> { new TimeValue(closing ? seconds : seconds * 0.8f, TimeUnit.Second) };
-            root.style.transitionTimingFunction = new List<EasingFunction>
+            var fadeEase = new EasingFunction(closing ? EasingMode.Linear : EasingMode.EaseOut);
+            var fadeTime = new TimeValue(closing ? seconds : seconds * 0.8f, TimeUnit.Second);
+            var zoomEase = new EasingFunction(closing ? EasingMode.EaseIn : EasingMode.EaseOutCubic);
+            var zoomTime = new TimeValue(seconds, TimeUnit.Second);
+
+            if (target == root)
             {
-                new EasingFunction(closing ? EasingMode.Linear : EasingMode.EaseOut)
-            };
+                // Zoom no próprio elemento: uma única lista com opacity + scale + translate (inline sobrescreve, não soma)
+                root.style.transitionProperty = new List<StylePropertyName>
+                {
+                    new StylePropertyName("opacity"), new StylePropertyName("scale"), new StylePropertyName("translate")
+                };
+                root.style.transitionDuration = new List<TimeValue> { fadeTime, zoomTime, zoomTime };
+                root.style.transitionTimingFunction = new List<EasingFunction> { fadeEase, zoomEase, zoomEase };
+                return;
+            }
+
+            root.style.transitionProperty = new List<StylePropertyName> { new StylePropertyName("opacity") };
+            root.style.transitionDuration = new List<TimeValue> { fadeTime };
+            root.style.transitionTimingFunction = new List<EasingFunction> { fadeEase };
 
             if (target == null) return;
             target.style.transitionProperty = new List<StylePropertyName>

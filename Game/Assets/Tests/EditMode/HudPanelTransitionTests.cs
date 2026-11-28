@@ -228,5 +228,61 @@ namespace PlanetDiscover.Tests.EditMode
             _ui.CloseAll();
             Assert.IsFalse(modal.IsOpen);
         }
+
+        // ------------------------------------------------------------ estado em Dictionary + limpeza (round 3)
+
+        [Test]
+        public void StateTable_GetPhaseDoesNotCreateEntries_AndPruneKeepsOpenPanels()
+        {
+            int c0 = PanelTransitionAnimator.TrackedCount;
+            Assert.AreEqual(PanelPhase.Hidden, PanelTransitionAnimator.GetPhase(new VisualElement()));
+            Assert.AreEqual(c0, PanelTransitionAnimator.TrackedCount, "Só ler a fase não cria estado.");
+
+            var hidden = new VisualElement[5];
+            for (int i = 0; i < hidden.Length; i++)
+            {
+                hidden[i] = new VisualElement();
+                PanelTransitionAnimator.ForceHidden(hidden[i]);
+            }
+            var open = new VisualElement();
+            PanelTransitionAnimator.Show(open); // EditMode: abre na hora
+            Assert.GreaterOrEqual(PanelTransitionAnimator.TrackedCount, c0 + 6);
+
+            PanelTransitionAnimator.PruneDetached();
+            Assert.AreEqual(PanelPhase.Open, PanelTransitionAnimator.GetPhase(open), "Painel aberto nunca perde o estado na limpeza.");
+            Assert.IsTrue(PanelTransitionAnimator.IsLogicalOpen(open));
+            Assert.IsTrue(PanelTransitionAnimator.IsVisibleOrClosing(open));
+
+            PanelTransitionAnimator.Hide(open); // EditMode: fecha na hora
+            Assert.IsFalse(PanelTransitionAnimator.IsLogicalOpen(open));
+            Assert.IsFalse(PanelTransitionAnimator.IsVisibleOrClosing(open));
+            PanelTransitionAnimator.PruneDetached();
+            for (int i = 0; i < hidden.Length; i++)
+                Assert.AreEqual(PanelPhase.Hidden, PanelTransitionAnimator.GetPhase(hidden[i]));
+        }
+
+        [Test]
+        public void ZoomConfig_LivesInClasses_SelfZoomAndExplicitTargetWin()
+        {
+            var drawer = new VisualElement();
+            drawer.AddToClassList("pd-panel");
+            Assert.IsNull(PanelTransitionAnimator.ResolveZoomTarget(drawer), "Sem filho e sem marca: só fade.");
+            PanelTransitionAnimator.SetSelfZoom(drawer);
+            Assert.AreSame(drawer, PanelTransitionAnimator.ResolveZoomTarget(drawer));
+
+            var root = new VisualElement();
+            var panelChild = new VisualElement();
+            panelChild.AddToClassList("pd-panel");
+            var marked = new VisualElement();
+            root.Add(panelChild);
+            root.Add(marked);
+            Assert.AreSame(panelChild, PanelTransitionAnimator.ResolveZoomTarget(root));
+            PanelTransitionAnimator.SetZoomTarget(root, marked);
+            Assert.AreSame(marked, PanelTransitionAnimator.ResolveZoomTarget(root), "Alvo explícito vence o fallback por classe.");
+
+            var self = new VisualElement();
+            PanelTransitionAnimator.SetZoomTarget(self, self);
+            Assert.AreSame(self, PanelTransitionAnimator.ResolveZoomTarget(self));
+        }
     }
 }
