@@ -112,6 +112,8 @@ namespace PlanetDiscover.Backend
             return false;
         }
 
+        public const string PasswordMismatchMessage = "As senhas não conferem. Verifique a confirmação de senha.";
+
         public bool RegisterAccount(
             string username,
             string password,
@@ -135,7 +137,7 @@ namespace PlanetDiscover.Backend
             }
             if (confirmPassword != null && !string.Equals(password, confirmPassword, StringComparison.Ordinal))
             {
-                statusMessage = "As senhas não conferem. Verifique a confirmação de senha.";
+                statusMessage = PasswordMismatchMessage;
                 return false;
             }
 

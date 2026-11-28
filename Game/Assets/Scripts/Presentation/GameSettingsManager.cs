@@ -322,7 +322,8 @@ namespace PlanetDiscover.Presentation
 
         private static void ApplyGraphics()
         {
-            QualitySettings.shadows = ShadowsEnabled ? UnityEngine.ShadowQuality.All : UnityEngine.ShadowQuality.Disable;
+            bool shadowsOn = ShadowsEnabled && !PerformanceProfile.IsLowSpec;
+            QualitySettings.shadows = shadowsOn ? UnityEngine.ShadowQuality.All : UnityEngine.ShadowQuality.Disable;
 
             var lights = UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
             for (int i = 0; i < lights.Length; i++)
@@ -330,7 +331,7 @@ namespace PlanetDiscover.Presentation
                 var l = lights[i];
                 if (l == null) continue;
                 if (l.type == LightType.Directional)
-                    l.shadows = ShadowsEnabled ? LightShadows.Soft : LightShadows.None;
+                    l.shadows = shadowsOn ? LightShadows.Soft : LightShadows.None;
             }
 
             float baseScale = ResolutionTier switch
@@ -353,8 +354,7 @@ namespace PlanetDiscover.Presentation
             // ("BlitFinalToBackBuffer: Attachment 0 was created with 4 samples but 2...") e suja o asset URP do projeto.
             bool applyMsaa = Application.isPlaying;
             if (applyMsaa) QualitySettings.antiAliasing = SuperHdEnabled ? 4 : (ResolutionTier == GraphicsResolutionTier.Low ? 0 : 2);
-            QualitySettings.vSyncCount = VSyncEnabled ? 1 : 0;
-            Application.targetFrameRate = VSyncEnabled ? -1 : TargetFrameRate;
+            PerformanceProfile.ApplyFrameRate(VSyncEnabled, TargetFrameRate);
 
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
             {
@@ -363,6 +363,7 @@ namespace PlanetDiscover.Presentation
                 urp.shadowDistance = ShadowsEnabled
                     ? (ResolutionTier == GraphicsResolutionTier.High ? (SuperHdEnabled ? 120f : 95f) : (ResolutionTier == GraphicsResolutionTier.Medium ? 70f : 45f))
                     : 0f;
+                PerformanceProfile.ApplyLowSpecUrp(urp);
             }
         }
 

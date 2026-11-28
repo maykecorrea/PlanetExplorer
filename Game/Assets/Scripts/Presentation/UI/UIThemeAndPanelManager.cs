@@ -347,6 +347,14 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
             ActivePanel = _panels.ContainsKey(id) ? id : ExclusivePanelId.None;
+            PerformanceProfile.SetMenuCapActive(IsMenuFrontendPanel(ActivePanel));
+        }
+
+        /// <summary>Telas de frontend (sem gameplay atrás): têm teto de fps para não gastar CPU/GPU à toa.</summary>
+        public static bool IsMenuFrontendPanel(ExclusivePanelId id)
+        {
+            return id == ExclusivePanelId.Login || id == ExclusivePanelId.MainMenu
+                   || id == ExclusivePanelId.HeroCreation || id == ExclusivePanelId.PrologueIntro;
         }
 
         public void ToggleExclusive(ExclusivePanelId id)
@@ -362,6 +370,7 @@ namespace PlanetDiscover.Presentation.UI
             foreach (var kv in _panels)
                 kv.Value.style.display = DisplayStyle.None;
             ActivePanel = ExclusivePanelId.None;
+            PerformanceProfile.SetMenuCapActive(false);
         }
     }
 }

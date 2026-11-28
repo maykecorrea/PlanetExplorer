@@ -163,8 +163,15 @@ namespace PlanetDiscover.Presentation.UI
             RefreshDevOnlyButtons();
         }
 
+        private bool _testAutoLoginTried;
+
         private void Update()
         {
+            if (!_testAutoLoginTried && _ui != null && _ui.ActivePanel == ExclusivePanelId.Login)
+            {
+                _testAutoLoginTried = true;
+                TryRunTestAutoLogin();
+            }
             if (_loginBgVideoPlayer == null || _ui == null) return;
             bool showVideo = _ui.ActivePanel == ExclusivePanelId.Login || _ui.ActivePanel == ExclusivePanelId.MainMenu;
             if (showVideo)
@@ -178,9 +185,29 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        /// <summary>Playtest automatizado local (ver TestAutoLogin): entra, ou cria a conta se ela não existir.</summary>
+        private void TryRunTestAutoLogin()
+        {
+            if (!TestAutoLogin.TryGetCredentials(out string user, out string pass, out string reason))
+            {
+                if (reason != "disabled") Debug.LogWarning("[TestAutoLogin] " + reason);
+                return;
+            }
+            bool ok = SubmitLogin(user, pass, out string msg);
+            bool created = false;
+            if (!ok && AccountDb != null && !AccountDb.AccountExists(user))
+            {
+                ok = SubmitRegister(user, pass, pass, out msg);
+                created = ok;
+            }
+            Debug.Log($"[TestAutoLogin] usuario='{user}' ok={ok} contaCriada={created}" + (ok ? string.Empty : " motivo='" + msg + "'"));
+        }
+
         private void EnsureLoginBackgroundVideoPlayer()
         {
             if (!Application.isPlaying) return;
+            // Modo leve (render por software): o vídeo 1080p decodificado + blit fullscreen custa caro; fica o key art estático.
+            if (PerformanceProfile.IsLowSpec) return;
             string videoPath = Path.Combine(Application.streamingAssetsPath, "Videos", "login_background_loop.mp4");
             if (!File.Exists(videoPath)) return;
 
@@ -677,6 +704,30 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        public const string PasswordMismatchMessage = LocalAccountDatabaseService.PasswordMismatchMessage;
+
+        /// <summary>
+        /// Aviso ao vivo no cadastro: mostra "não conferem" enquanto a confirmação difere e LIMPA o aviso
+        /// (volta ao texto neutro) assim que as senhas batem — antes o erro de um envio anterior ficava preso.
+        /// </summary>
+        private void RefreshPasswordMatchHint()
+        {
+            if (!_isRegisterTabActive || _statusLabel == null || _passwordField == null || _confirmPasswordField == null) return;
+            string pass = _passwordField.value ?? string.Empty;
+            string confirm = _confirmPasswordField.value ?? string.Empty;
+            bool showingMismatch = _statusLabel.text == PasswordMismatchMessage;
+            if (confirm.Length > 0 && !string.Equals(pass, confirm, StringComparison.Ordinal))
+            {
+                _statusLabel.text = PasswordMismatchMessage;
+                _statusLabel.style.color = new Color(1.0f, 0.56f, 0.48f, 1f);
+            }
+            else if (showingMismatch || (_statusLabel.text != null && _statusLabel.text.StartsWith("Senha muito curta", StringComparison.Ordinal) && pass.Length >= 4))
+            {
+                _statusLabel.style.color = ColTextMuted;
+                _statusLabel.text = "Crie seu Login e Senha — todo progresso ficará salvo no BD exclusivo desta conta.";
+            }
+        }
+
         private void TriggerAuthSubmit()
         {
             if (!TryValidateAndAuthenticate(out string msg))
@@ -972,6 +1023,8 @@ namespace PlanetDiscover.Presentation.UI
 
             _statusLabel = CreateStatusBanner("Crie seu Login e Senha — todo progresso ficará salvo no BD exclusivo desta conta.");
             card.Add(_statusLabel);
+            _passwordField.RegisterValueChangedCallback(_ => RefreshPasswordMatchHint());
+            _confirmPasswordField.RegisterValueChangedCallback(_ => RefreshPasswordMatchHint());
 
             _submitAuthBtn = CreateStyledButton("ENTRAR NO JOGO  ▸", ButtonVariant.GoldPrimary, TriggerAuthSubmit, height: 48f);
             ApplyGoldPrimaryButtonArt(_submitAuthBtn);
