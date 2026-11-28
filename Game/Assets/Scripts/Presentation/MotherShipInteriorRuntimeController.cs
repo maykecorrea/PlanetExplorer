@@ -686,6 +686,7 @@ namespace PlanetDiscover.Presentation
             // Checkpoint não cura (HP/MP só descansando nas cabines/quarto, com cura ou poção). Caído levanta com 1 HP (disco de checkpoint),
             // o descanso de verdade é no Quarto do Capitão / Cabines.
             PlanetDiscover.Core.Items.ConsumableAndFoodRules.ReviveDownedAtRestPoint(_session.PlayerSquad, isCampOrShip: false);
+            _session.RememberCheckpointSnapshot(); // disco de checkpoint da nave grava o ponto de rewind
             EnsureUiHostAndModals();
             _checkpointBanner?.ShowBanner("Check Point — Nave-Mãe");
             _saveSlotsPanel.Open(_session, _session.CurrentSaveLocationLabel, onClosed: () =>
@@ -718,6 +719,7 @@ namespace PlanetDiscover.Presentation
         {
             if (_session == null) return;
             int healedCount = heals ? HealEntireSquadFull() : 0;
+            if (heals) _session.RememberCheckpointSnapshot(); // descansar na cabine grava o ponto de rewind
             string restoredTxt = heals ? "HP/MP 100% restaurados" : "sem cura aqui — descanse no Quarto do Capitão ou nas Cabines";
 
             if (playSceneFirst && _session.MainStory != null)

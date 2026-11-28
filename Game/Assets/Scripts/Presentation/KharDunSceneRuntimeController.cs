@@ -925,7 +925,8 @@ namespace PlanetDiscover.Presentation
             if (IsCampRestSocket(n))
             {
                 _worldCombat?.ReviveDownedPartyAtCheckpoint(isCampOrShip: true);    // parceiro caído levanta (cheio)
-                var rest = Session.RestAtCampOrShip("Acampamento de Khar-Dûn");
+                _lastSafeSocketName = n; // dormir grava o ponto de rewind: a morte volta para este acampamento
+                var rest = Session.RestAtCampOrShip("Acampamento de Khar-Dûn", n);
                 ShowToast(rest.Ok ? rest.Message : "Não foi possível descansar no acampamento.");
                 return;
             }
@@ -934,9 +935,9 @@ namespace PlanetDiscover.Presentation
             {
                 prog.MarkCheckpointActivated(n);
                 _lastSafeSocketName = n;
-                if (Session != null)
-                    Session.LastCheckpointSocketName = n;
                 _worldCombat?.ReviveDownedPartyAtCheckpoint(isCampOrShip: false);   // caído levanta com 1 HP; ninguém é curado
+                if (Session != null)
+                    Session.RememberCheckpointSnapshot(n);   // só o disco de checkpoint (e dormir) grava o ponto de rewind
                 OpenSaveSlotsPanel($"{SceneKind} · {n}");
                 return;
             }

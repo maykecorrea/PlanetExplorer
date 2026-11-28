@@ -65,9 +65,7 @@ namespace PlanetDiscover.Tests.EditMode
                 int gold = session.Inventory.Gold;
                 int xp = hero.Experience;
                 int potsAtSave = session.Inventory.GetCount("pot_heal");
-                session.LastCheckpointSocketName = "Socket_Checkpoint_C";
-                var save = session.SaveToManualSlot(1, "Khar-Dûn · Checkpoint C", dir);
-                Assert.IsTrue(save.Ok, save.Message);
+                session.RememberCheckpointSnapshot("Socket_Checkpoint_C"); // disco de checkpoint (save manual NÃO grava mais o snapshot)
 
                 hero.CurrentHp = 0;
                 hero.IsDowned = true;
@@ -112,6 +110,80 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(hero.MaxHp, session.PlayerSquad[0].CurrentHp);
             Assert.AreEqual(hero.MaxMp, session.PlayerSquad[0].CurrentMp);
             Assert.AreEqual(gold + 40, session.Inventory.Gold, "Sem snapshot, inventário não é rebobinado.");
+        }
+
+        [Test]
+        public void ManualAndQuickSave_DoNotRecordRewindSnapshot_DeathFallsBackToFullVitals()
+        {
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pd_rewind_qs_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var session = new GameSession();
+                session.Clock.SyncWithRealWorldClock = false;
+                var hero = session.PlayerSquad[0];
+                hero.CurrentHp = Math.Max(1, hero.MaxHp / 2);
+                int gold = session.Inventory.Gold;
+                Assert.IsTrue(session.SaveToManualSlot(2, "Save Rápido", dir).Ok);
+                Assert.IsFalse(session.HasCheckpointRewindSnapshot, "Save manual/rápido não grava snapshot de rewind.");
+
+                session.Inventory.Gold = gold + 500;
+                hero.CurrentHp = 0; hero.IsDowned = true;
+                Assert.IsTrue(session.TryRewindToLastCheckpoint(out _));
+                Assert.AreEqual(gold + 500, session.Inventory.Gold, "Sem snapshot o inventário não é rebobinado (salvar e morrer não volta no tempo).");
+                Assert.AreEqual(hero.MaxHp, session.PlayerSquad[0].CurrentHp, "Sem snapshot: HP/MP cheios.");
+                Assert.AreEqual(hero.MaxMp, session.PlayerSquad[0].CurrentMp);
+
+                // carregar um slot também descarta snapshot antigo
+                session.RememberCheckpointSnapshot("Socket_Checkpoint_A");
+                Assert.IsTrue(session.HasCheckpointRewindSnapshot);
+                Assert.IsTrue(session.LoadFromManualSlot(2, dir).Ok);
+                Assert.IsFalse(session.HasCheckpointRewindSnapshot, "Carregar slot descarta o snapshot de outra partida.");
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, true);
+            }
+        }
+
+        [Test]
+        public void CampRestAndSleep_RecordRewindSnapshot()
+        {
+            var session = new GameSession();
+            session.Clock.SyncWithRealWorldClock = false;
+            Assert.IsFalse(session.HasCheckpointRewindSnapshot);
+            Assert.IsTrue(session.RestAtCampOrShip("Acampamento de Khar-Dûn", "Socket_Camp_Shelter").Ok);
+            Assert.IsTrue(session.HasCheckpointRewindSnapshot);
+            Assert.AreEqual("Socket_Camp_Shelter", session.LastCheckpointSocketName);
+
+            var s2 = new GameSession();
+            s2.Clock.SyncWithRealWorldClock = false;
+            Assert.IsTrue(s2.SleepAndAdvanceDay().Ok);
+            Assert.IsTrue(s2.HasCheckpointRewindSnapshot);
+        }
+
+        [Test]
+        public void AfterRewind_LeaderBelow25Percent_ReturnsWith25_AllyKeepsSnapshotHp_AboveFloorUntouched()
+        {
+            var session = new GameSession();
+            session.Clock.SyncWithRealWorldClock = false;
+            var hero = session.PlayerSquad[0];
+            hero.CurrentHp = 3; // checkpoint gravado quase morto
+            session.RememberCheckpointSnapshot("Socket_Checkpoint_A");
+            int floor = (int)Math.Ceiling(hero.MaxHp * 0.25);
+            hero.CurrentHp = 0; hero.IsDowned = true;
+            Assert.IsTrue(session.TryRewindToLastCheckpoint(out _));
+            Assert.AreEqual(floor, session.PlayerSquad[0].CurrentHp, "Líder volta com no mínimo 25% do HP máximo.");
+
+            // puro: acima do piso não muda; aliado não é afetado
+            var leader = Make("leader", 80, 5, 100, 20);
+            var ally = Make("ally", 1, 1, 100, 20);
+            ConsumableAndFoodRules.EnsureLeaderMinHpAfterRewind(new System.Collections.Generic.List<CombatUnitState> { leader, ally });
+            Assert.AreEqual(80, leader.CurrentHp);
+            Assert.AreEqual(1, ally.CurrentHp);
+            leader.CurrentHp = 24;
+            ConsumableAndFoodRules.EnsureLeaderMinHpAfterRewind(new System.Collections.Generic.List<CombatUnitState> { leader, ally });
+            Assert.AreEqual(25, leader.CurrentHp);
+            Assert.AreEqual(1, ally.CurrentHp, "Só o líder tem piso.");
         }
 
         [Test]

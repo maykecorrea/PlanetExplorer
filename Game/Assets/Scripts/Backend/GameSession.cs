@@ -526,6 +526,13 @@ namespace PlanetDiscover.Backend
             return true;
         }
 
+        /// <summary>Esquece o snapshot de rewind (após carregar um save): a morte cai no recuo sem snapshot (HP/MP cheios).</summary>
+        public void ClearCheckpointSnapshot()
+        {
+            _lastCheckpointPlainJson = null;
+            LastCheckpointSaveSlot = 0;
+        }
+
         /// <summary>
         /// Grava o snapshot completo do checkpoint atual (HP/MP, inventário, progresso...) para o rewind de morte.
         /// </summary>
@@ -631,6 +638,7 @@ namespace PlanetDiscover.Backend
 
             CurrentMode = GameModeState.FarmAndExplore;
             ConsumableAndFoodRules.ApplyRewoundPartyVitals(PlayerSquad, LastLoadedPartyVitals, restored);
+            if (restored) ConsumableAndFoodRules.EnsureLeaderMinHpAfterRewind(PlayerSquad); // líder volta com no mínimo 25% do HP máx
 
             status = restored
                 ? LocalizationCatalog.Format("checkpoint.rewind", ActiveLanguage, label)
@@ -1064,8 +1072,8 @@ namespace PlanetDiscover.Backend
 
             var repo = EnsureSaveRepository(customDirectory);
             repo.SaveToSlot(this, slotIndex, locationLabel);
-            LastCheckpointSaveSlot = slotIndex;
-            RememberCheckpointSnapshot();
+            // Save manual/rápido NÃO grava o snapshot de rewind (senão salvar e morrer seria "voltar no tempo" grátis):
+            // só o disco de checkpoint (RememberCheckpointSnapshot na interação) e o acampamento/dormir gravam.
             return ActionResult.Success($"Jogo salvo no Slot {slotIndex} ({CurrentSaveLocationLabel}).");
         }
 
@@ -1077,8 +1085,8 @@ namespace PlanetDiscover.Backend
             var repo = EnsureSaveRepository(customDirectory);
             if (!repo.LoadFromSlot(this, slotIndex))
                 return ActionResult.Fail($"Slot {slotIndex} está vazio.");
-            LastCheckpointSaveSlot = slotIndex;
-            RememberCheckpointSnapshot();
+            // Carregou outro estado: o snapshot de rewind anterior não pertence mais a esta partida
+            ClearCheckpointSnapshot();
             return ActionResult.Success($"Slot {slotIndex} carregado ({CurrentSaveLocationLabel}).");
         }
 
@@ -1915,18 +1923,20 @@ namespace PlanetDiscover.Backend
             Clock.SleepToNextMorning();
             string place = ActivePlanet != null ? ActivePlanet.PlanetId : "";
             ConsumableAndFoodRules.ApplySleepRecovery(PlayerSquad, place, out _, out string sleepLog);
+            RememberCheckpointSnapshot(); // dormir também grava o ponto de rewind
             Log(sleepLog);
             OnStateChanged?.Invoke();
             return ActionResult.Success(sleepLog);
         }
 
         /// <summary>
-        /// Descansa no acampamento ou na nave sem avançar o dia: restaura HP e MP do grupo.
+        /// Descansa no acampamento ou na nave sem avançar o dia: restaura HP e MP do grupo e grava o ponto de rewind.
         /// </summary>
-        public ActionResult RestAtCampOrShip(string placeLabel)
+        public ActionResult RestAtCampOrShip(string placeLabel, string socketName = null)
         {
             string place = string.IsNullOrWhiteSpace(placeLabel) ? "camp" : placeLabel;
             ConsumableAndFoodRules.ApplySleepRecovery(PlayerSquad, place, out _, out string sleepLog);
+            RememberCheckpointSnapshot(socketName);
             Log(sleepLog);
             OnStateChanged?.Invoke();
             return ActionResult.Success(sleepLog);

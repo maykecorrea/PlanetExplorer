@@ -627,6 +627,18 @@ namespace PlanetDiscover.Core.Items
             else u.IsDowned = false;
         }
 
+        /// <summary>Após o rewind, o líder nunca volta com menos de 25% do HP máximo (anti-loop de morte).</summary>
+        public const float RewindLeaderMinHpFraction = 0.25f;
+
+        public static void EnsureLeaderMinHpAfterRewind(IList<CombatUnitState> squad)
+        {
+            if (squad == null || squad.Count == 0) return;
+            var leader = squad[0];
+            if (leader == null || leader.IsPermanentlyDead || leader.MaxHp <= 0) return;
+            int floor = Math.Max(1, (int)Math.Ceiling(leader.MaxHp * (double)RewindLeaderMinHpFraction));
+            if (leader.CurrentHp < floor) leader.CurrentHp = Math.Min(leader.MaxHp, floor);
+        }
+
         public static List<PartyVitalSnapshot> CapturePartyVitals(IEnumerable<CombatUnitState> squad)
         {
             var list = new List<PartyVitalSnapshot>();
