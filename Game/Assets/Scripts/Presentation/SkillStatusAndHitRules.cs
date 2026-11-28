@@ -34,6 +34,8 @@ namespace PlanetDiscover.Presentation
         public const float ReraiseHpFraction = 0.25f;             // Reraise: revive uma vez com 25% do HP (3d Specialist)
         public const int StopExtensionTurns = 2;
         public const float StopExtensionSeconds = StopExtensionTurns * StatusTickSeconds; // CODEX ora_temporal_collapse: "+2 turnos extras (+8s)" = 8 s com turno de 4 s
+        public const int DefaultStatusDurationTurns = 2;
+        public const float DefaultStatusDurationSeconds = DefaultStatusDurationTurns * StatusTickSeconds; // sem valor no doc: 2 turnos (8 s)
         public const int DefaultEscalatedStopTurns = 2;
         public const float DefaultEscalatedStopSeconds = DefaultEscalatedStopTurns * StatusTickSeconds; // Slow→Stop sem valor no doc: 2 turnos (8 s)
 
@@ -54,12 +56,15 @@ namespace PlanetDiscover.Presentation
 
         public static bool IsPositive(StatusEffectType t) => ClassSkillBarAndCooldownSystem.IsPositiveStatus(t);
 
-        /// <summary>Duração: Doom = 3 ticks (doc); senão StatusDuration do JobCatalog (já bate com o CODEX: 14 s, 20 s…); senão o padrão do SkillDefinition.</summary>
+        /// <summary>
+        /// Duração: Doom = 3 turnos (doc); senão StatusDuration do JobCatalog (já bate com o CODEX: 14 s, 20 s…);
+        /// senão 2 turnos (8 s). Não usa o padrão 6 s do SkillDefinition (esse valor vale no combate tático).
+        /// </summary>
         public static float ResolveDurationSeconds(string skillId, StatusEffectType t)
         {
             if (t == StatusEffectType.Doom) return DoomTicks * StatusTickSeconds;
             var def = string.IsNullOrEmpty(skillId) ? null : JobCatalog.GetSkill(skillId);
-            return def != null && def.StatusDuration > 0f ? def.StatusDuration : new SkillDefinition().StatusDuration;
+            return def != null && def.StatusDuration > 0f ? def.StatusDuration : DefaultStatusDurationSeconds;
         }
 
         /// <summary>
@@ -190,6 +195,17 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>Invisible: o primeiro ataque depois de sair da invisibilidade dá dano dobrado (CODEX). 2 enquanto Invisible; 1 sem.</summary>
         public static float OpenerDamageMultiplier(List<ActiveStatusEffect> list) => Has(list, StatusEffectType.Invisible) ? InvisibleOpenerDamageMultiplier : 1f;
+
+        /// <summary>
+        /// Dobra só o primeiro acerto de uma resolução (pending passa a false). Partes seguintes, alvos do ricochete
+        /// e ticks do canal ficam com o dano normal. amount ≤ 0 não consome o bônus.
+        /// </summary>
+        public static int ApplyOpenerToHit(int amount, ref bool openerPending)
+        {
+            if (!openerPending || amount <= 0) return amount;
+            openerPending = false;
+            return Math.Max(1, (int)Math.Round(amount * (double)InvisibleOpenerDamageMultiplier));
+        }
 
         public static float AttackMultiplier(List<ActiveStatusEffect> list) => Has(list, StatusEffectType.Berserk) ? BerserkAtkMultiplier : 1f;
         public static float DefenseMultiplier(List<ActiveStatusEffect> list) => Has(list, StatusEffectType.Berserk) ? BerserkDefMultiplier : 1f;

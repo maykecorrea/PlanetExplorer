@@ -47,7 +47,7 @@ namespace PlanetDiscover.Presentation
         {
             public ClassSkillBarSlotData Slot;
             public int PartCount;
-            public bool Opener; // lançada com o herói Invisible: dano dobrado em todos os alvos desta resolução (CODEX)
+            public bool OpenerPending; // lançada com o herói Invisible: só o 1º acerto desta resolução dá dano dobrado (CODEX)
             public readonly Dictionary<WorldEnemy, DamageSplit> Splits = new Dictionary<WorldEnemy, DamageSplit>();
         }
 
@@ -228,7 +228,7 @@ namespace PlanetDiscover.Presentation
             OnSingleTargetSkillLanded(tag, ep);
         }
 
-        /// <summary>Invisible acaba ao atacar (o primeiro ataque já saiu com dano dobrado: PerformHeroStrike / NewLedger).</summary>
+        /// <summary>Invisible acaba ao atacar (o 1º acerto já saiu com dano dobrado: PerformHeroStrike / ApplyOpenerToHit no ledger).</summary>
         private void BreakHeroInvisible()
         {
             var h = Hero;
@@ -560,7 +560,7 @@ namespace PlanetDiscover.Presentation
 
         // ===================== Dano repartido (multi-golpe / canalização / cometas / multi-disparo) =====================
         private CastLedger NewLedger(ClassSkillBarSlotData s, int parts)
-            => new CastLedger { Slot = s, PartCount = Math.Max(1, parts), Opener = Hero != null && MapStatusRules.OpenerDamageMultiplier(Hero.Statuses) > 1f };
+            => new CastLedger { Slot = s, PartCount = Math.Max(1, parts), OpenerPending = Hero != null && MapStatusRules.OpenerDamageMultiplier(Hero.Statuses) > 1f };
 
         /// <summary>Roda uma resolução (área/cone/linha) aplicando só a parte k do total de cada alvo.</summary>
         private void WithPart(CastLedger ledger, int k, Action resolve)
@@ -600,13 +600,14 @@ namespace PlanetDiscover.Presentation
             if (e.IsBoss && (e.Boss == null || e.Boss.Brain == null || e.Boss.Brain.IsVanishedInSpecial)) return;
             if (!L.Splits.TryGetValue(e, out var sp))
             {
-                int total = ComputeSkillTotalDamage(e, SkillPowerAgainst(L.Slot, e) * (L.Opener ? MapStatusRules.InvisibleOpenerDamageMultiplier : 1f), out bool crit, out RelativeArc arc);
+                int total = ComputeSkillTotalDamage(e, SkillPowerAgainst(L.Slot, e), out bool crit, out RelativeArc arc);
                 sp = new DamageSplit { Parts = SkillHitRules.SplitTotal(total, L.PartCount), Crit = crit, Arc = arc };
                 L.Splits[e] = sp;
                 WakeOnPhysicalHit(e, L.Slot.Element);
                 ApplyOffensiveStatus(L.Slot.SkillId, e);
             }
-            ApplyHeroDamagePart(e, sp.Parts[k], sp.Crit, sp.Arc, L.Slot.Element, k == L.PartCount - 1, L.Slot.SkillId, k);
+            int amount = MapStatusRules.ApplyOpenerToHit(sp.Parts[k], ref L.OpenerPending); // só o 1º acerto da resolução
+            ApplyHeroDamagePart(e, amount, sp.Crit, sp.Arc, L.Slot.Element, k == L.PartCount - 1, L.Slot.SkillId, k);
         }
 
         /// <summary>Aplica uma parte já calculada (sem novo sorteio). Chefe: TakeDamage(parte, 0, 0) = parte exata.</summary>
