@@ -192,6 +192,17 @@ namespace PlanetDiscover.Presentation
 
         private static readonly Dictionary<string, AnimationClip> _sharedClipCache =
             new Dictionary<string, AnimationClip>(StringComparer.OrdinalIgnoreCase);
+        // O AnimationClip.name do FBX Mixamo costuma ser "mixamo.com"/"Scene"; guarda o nome do recurso para achar as medidas.
+        private static readonly Dictionary<AnimationClip, string> _clipResourceNameByClip = new Dictionary<AnimationClip, string>();
+
+        // ===== Locomoção sem foot sliding (velocidade da passada medida no Blender, ClipMotionTable) =====
+        public const float MinGaitPlayback = 0.60f;
+        public const float MaxGaitPlayback = 1.75f;
+        public const float WalkRunHysteresis = 0.10f;
+        public const float GaitSyncBlendSeconds = 0.22f;
+        private float _hipsHeightMeters = -1f;
+        private float _hipsHeightScaleY = -1f;
+        public float LastGroundSpeed { get; private set; }
 
         private readonly Dictionary<HeroMotionState, AnimationClip> _loadedClips = new Dictionary<HeroMotionState, AnimationClip>();
         private string _activeDynamicClipName;
@@ -313,6 +324,8 @@ namespace PlanetDiscover.Presentation
                 string nfc = clipResourceName.Normalize(System.Text.NormalizationForm.FormC);
                 if (nfc != clipResourceName) clip = LoadFirstClip("Animations/Hero/" + nfc);
             }
+            if (clip != null && !_clipResourceNameByClip.ContainsKey(clip))
+                _clipResourceNameByClip[clip] = clipResourceName;
             if (clip == null && clipResourceName.IndexOf("afk3sec", StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 clip = LoadFirstClip("Animations/Hero/parado")
@@ -385,8 +398,29 @@ namespace PlanetDiscover.Presentation
                 OverrideStateClip(HeroMotionState.ArcherSpecialDodge, ActiveProfile.DodgeClip);
             }
 
+            EnsureFastGaitClip();
             if (refreshCurrentClip && _graphInitialized && _actionOverrideTimer <= 0f && !IsDead)
                 PlayClipForCurrentState(instant: false, previousState: CurrentState);
+        }
+
+        /// <summary>
+        /// O estado de sprint usa o clip de corrida MAIS RÁPIDO medido entre a corrida do perfil e "Running",
+        /// para o sprint nunca precisar de playback acima de MaxGaitPlayback (pés patinando).
+        /// </summary>
+        private void EnsureFastGaitClip()
+        {
+            AnimationClip best = null;
+            float bestNorm = -1f;
+            void Consider(string name)
+            {
+                var c = LoadClipByResourceName(name);
+                if (c != null && TryGetClipMotion(c, out var d) && d.StrideSpeedNorm > bestNorm) { best = c; bestNorm = d.StrideSpeedNorm; }
+            }
+            if (_loadedClips.TryGetValue(HeroMotionState.RunForward, out var run) && run != null && TryGetClipMotion(run, out var rd))
+            { best = run; bestNorm = rd.StrideSpeedNorm; }
+            Consider(ActiveProfile?.RunClip);
+            Consider("Running");
+            if (best != null) _loadedClips[HeroMotionState.SprintForward] = best;
         }
 
         /// <summary>
@@ -405,6 +439,7 @@ namespace PlanetDiscover.Presentation
                 OverrideStateClip(HeroMotionState.RunForward, inCombat ? ActiveWeaponPreset.RunForwardClip : (ActiveProfile?.RunClip ?? "Running"));
                 OverrideStateClip(HeroMotionState.SprintForward, inCombat ? ActiveWeaponPreset.RunForwardClip : (ActiveProfile?.RunClip ?? "Running"));
             }
+            EnsureFastGaitClip();
 
             if (playTransitionAnim && !IsDead)
                 TriggerActionAnimation(inCombat ? HeroMotionState.EquipWeapon : HeroMotionState.SheathWeapon, 0.72f);
@@ -657,6 +692,7 @@ namespace PlanetDiscover.Presentation
             OverrideStateClip(HeroMotionState.AfkDanceFemale, idleClipName);
             OverrideStateClip(HeroMotionState.ReceiveDamage, ActiveProfile.HitClip);
             OverrideStateClip(HeroMotionState.Dying, ActiveProfile.DeathClip);
+            EnsureFastGaitClip();
 
             if (_graphInitialized)
                 PlayClipForCurrentState(instant: true);
@@ -915,7 +951,10 @@ namespace PlanetDiscover.Presentation
                     clip = LoadFirstClip("Animations/Hero/IdleSOLDADOPARADO");
 
                 if (clip != null)
+                {
                     _loadedClips[kv.Key] = clip;
+                    if (!_clipResourceNameByClip.ContainsKey(clip)) _clipResourceNameByClip[clip] = kv.Value;
+                }
             }
         }
 
@@ -1156,10 +1195,12 @@ namespace PlanetDiscover.Presentation
             bool isWalkMode = false,
             bool isSprintMode = false,
             bool isCrouching = false,
-            float strideSpeedMultiplier = 1.0f)
+            float strideSpeedMultiplier = 1.0f,
+            float groundSpeedMetersPerSec = -1f)
         {
             if (IsDead) return;
             IsCrouching = isCrouching;
+            LastGroundSpeed = groundSpeedMetersPerSec;
 
             float deltaY = 0f;
             if (_hasLastSurfaceY)
@@ -1192,7 +1233,9 @@ namespace PlanetDiscover.Presentation
                 else
                 {
                     next = EvaluateLocomotionState(rawInputX, rawInputZ, effectiveDeltaY, 0f, UseFemaleAfkDance, isWalkMode, true);
-                    if (next == HeroMotionState.RunForward && isSprintMode)
+                    if (groundSpeedMetersPerSec > 0.05f && (next == HeroMotionState.HeroWalk1 || next == HeroMotionState.RunForward))
+                        next = SelectGaitBySpeed(groundSpeedMetersPerSec, isSprintMode);
+                    else if (next == HeroMotionState.RunForward && isSprintMode)
                         next = HeroMotionState.SprintForward;
                     if (next == HeroMotionState.RunForward || next == HeroMotionState.SprintForward)
                         _runActiveSeconds += dt;
@@ -1212,7 +1255,7 @@ namespace PlanetDiscover.Presentation
                      !isCrouching &&
                      _runActiveSeconds >= MinRunTimeForStopTransition &&
                      _loadedClips.TryGetValue(HeroMotionState.RunStopTransition, out var stopClip) &&
-                     stopClip != null)
+                     stopClip != null && IsRealStopClip(stopClip))
             {
                 // Aciona masculinocorreepara imediatamente ao terminar a corrida!
                 _isPlayingRunStop = true;
@@ -1256,10 +1299,17 @@ namespace PlanetDiscover.Presentation
             {
                 HeroMotionState prev = CurrentState;
                 CurrentState = next;
-                PlayClipForCurrentState(instant: false, previousState: prev);
+                PlayClipForCurrentState(instant: false, previousState: prev, startNormalizedTime: ComputeGaitSyncStartTime(prev, next));
             }
 
-            // Sincronização real da velocidade da passada com a velocidade no chão (ZERO foot-sliding!)
+            // Velocidade da passada = velocidade real no chão / velocidade medida do clip (sem foot sliding)
+            if (groundSpeedMetersPerSec > 0.05f && IsCyclicGaitState(CurrentState) &&
+                TryGetStrideMatchedPlayback(ActivePlayable.IsValid() ? ActivePlayable.GetAnimationClip() : null, groundSpeedMetersPerSec, out float matched))
+            {
+                SetActiveLocomotionPlaybackSpeed(matched);
+                return;
+            }
+
             float targetAnimSpeed = 1.0f;
             if (CurrentState == HeroMotionState.SprintForward)
                 targetAnimSpeed = Mathf.Clamp(1.30f * strideSpeedMultiplier, 0.85f, 1.55f);
@@ -1275,7 +1325,7 @@ namespace PlanetDiscover.Presentation
         /// recebe velocidade normalizada [0..1] + sprint e dirige suavemente Idle / Walk / Run / Sprint
         /// no rig Mixamo padrão sem conflitar com o modo de combate!
         /// </summary>
-        public void SetExplorationLocomotion(float normalizedSpeed, bool isSprinting, float currentSurfaceY = 0f, float dt = -1f)
+        public void SetExplorationLocomotion(float normalizedSpeed, bool isSprinting, float currentSurfaceY = 0f, float dt = -1f, float actualSpeedMetersPerSec = -1f)
         {
             if (IsDead) return;
             if (IsInCombatStance) IsInCombatStance = false;
@@ -1294,7 +1344,8 @@ namespace PlanetDiscover.Presentation
                 isWalkMode: walkOnly,
                 isSprintMode: moving && isSprinting,
                 isCrouching: false,
-                strideSpeedMultiplier: strideMult);
+                strideSpeedMultiplier: strideMult,
+                groundSpeedMetersPerSec: moving ? actualSpeedMetersPerSec : -1f);
         }
 
         /// <summary>
@@ -1367,19 +1418,168 @@ namespace PlanetDiscover.Presentation
                 return RunStopBlendInSeconds;
             if (fromState == HeroMotionState.RunStopTransition && toState == HeroMotionState.IdleOrStop)
                 return RunStopBlendOutSeconds;
+            if (IsCyclicGaitState(fromState) && IsCyclicGaitState(toState))
+                return GaitSyncBlendSeconds; // fase sincronizada: pode ser mais longo sem cruzar pernas
             if (toState == HeroMotionState.RunForward)
                 return RunResumeBlendSeconds;
+            if (IsCyclicGaitState(fromState) && toState == HeroMotionState.IdleOrStop)
+                return 0.18f;
             return 0.14f;
         }
 
-        private void PlayClipForCurrentState(bool instant = false, HeroMotionState previousState = HeroMotionState.IdleOrStop)
+        private void PlayClipForCurrentState(bool instant = false, HeroMotionState previousState = HeroMotionState.IdleOrStop, float startNormalizedTime = 0f)
         {
             _activeDynamicClipName = null;
             if (!_loadedClips.TryGetValue(CurrentState, out var clip) || clip == null)
                 return;
 
             float blend = instant ? 0f : ResolveBlendDuration(previousState, CurrentState);
-            PlaySpecificClip(clip, 1.0f, instant, IsLoopingLocomotionState(CurrentState), blend);
+            PlaySpecificClip(clip, 1.0f, instant, IsLoopingLocomotionState(CurrentState), blend, startNormalizedTime);
+        }
+
+        // ===================== Locomoção medida (sem foot sliding) =====================
+
+        public static string GetResourceNameOfClip(AnimationClip clip)
+        {
+            if (clip == null) return null;
+            return _clipResourceNameByClip.TryGetValue(clip, out var n) ? n : clip.name;
+        }
+
+        public static bool TryGetClipMotion(AnimationClip clip, out ClipMotionData data)
+        {
+            data = default;
+            if (clip == null) return false;
+            if (_clipResourceNameByClip.TryGetValue(clip, out var n) && ClipMotionTable.TryGet(n, out data)) return true;
+            return ClipMotionTable.TryGet(clip.name, out data);
+        }
+
+        public static bool IsCyclicGaitState(HeroMotionState st)
+        {
+            return st == HeroMotionState.HeroWalk1 || st == HeroMotionState.RunForward || st == HeroMotionState.SprintForward ||
+                   st == HeroMotionState.RunBackward || st == HeroMotionState.StrafeSide || st == HeroMotionState.StrafeLeft ||
+                   st == HeroMotionState.StrafeRight || st == HeroMotionState.CrouchWalk || st == HeroMotionState.MutantWalk;
+        }
+
+        /// <summary>
+        /// Altura do quadril do personagem (m) lida da pose de bind da malha — a mesma referência usada
+        /// na medição dos clips no Blender e no retarget Humanoid. Recalcula se a escala mudar.
+        /// </summary>
+        public float CharacterHipsHeightMeters
+        {
+            get
+            {
+                float sy = transform.lossyScale.y;
+                if (_hipsHeightMeters > 0f && Mathf.Abs(sy - _hipsHeightScaleY) < 0.0001f) return _hipsHeightMeters;
+                _hipsHeightScaleY = sy;
+                _hipsHeightMeters = MeasureBindPoseHipsHeight();
+                return _hipsHeightMeters;
+            }
+        }
+
+        private float MeasureBindPoseHipsHeight()
+        {
+            foreach (var smr in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var mesh = smr.sharedMesh;
+                var bones = smr.bones;
+                if (mesh == null || bones == null) continue;
+                var bind = mesh.bindposes;
+                if (bind == null || bind.Length != bones.Length) continue;
+                int hips = -1, lf = -1, rf = -1;
+                for (int i = 0; i < bones.Length; i++)
+                {
+                    if (bones[i] == null) continue;
+                    string n = bones[i].name;
+                    int c = n.LastIndexOf(':');
+                    if (c >= 0) n = n.Substring(c + 1);
+                    if (n == "Hips") hips = i;
+                    else if (n == "LeftFoot") lf = i;
+                    else if (n == "RightFoot") rf = i;
+                }
+                if (hips < 0 || lf < 0 || rf < 0) continue;
+                Vector3 P(int i) => smr.transform.TransformPoint(bind[i].inverse.GetColumn(3));
+                float h = P(hips).y - Mathf.Min(P(lf).y, P(rf).y);
+                if (h > 0.15f) return h;
+            }
+            // Sem malha com pose de bind: proporção humana média (quadril ≈ 0,53 da altura de 1,8 m) na escala atual
+            return 0.53f * 1.8f * Mathf.Max(0.01f, transform.lossyScale.y);
+        }
+
+        /// <summary>Velocidade (m/s) em que o clip do estado não escorrega a 1,0x; -1 se não medido.</summary>
+        public float GetStateGroundSpeedAtUnitPlayback(HeroMotionState st)
+        {
+            if (!_loadedClips.TryGetValue(st, out var clip) || clip == null) return -1f;
+            if (!TryGetClipMotion(clip, out var d) || d.StrideSpeedNorm < 0.5f) return -1f;
+            return d.StrideSpeedNorm * CharacterHipsHeightMeters;
+        }
+
+        public bool TryGetStrideMatchedPlayback(AnimationClip clip, float groundSpeed, out float playback)
+        {
+            playback = 1f;
+            if (clip == null || groundSpeed <= 0.05f) return false;
+            if (!TryGetClipMotion(clip, out var d) || d.StrideSpeedNorm < 0.5f) return false;
+            float clipSpeed = d.StrideSpeedNorm * CharacterHipsHeightMeters;
+            if (clipSpeed < 0.05f) return false;
+            playback = Mathf.Clamp(groundSpeed / clipSpeed, MinGaitPlayback, MaxGaitPlayback);
+            return true;
+        }
+
+        /// <summary>
+        /// Escolhe a marcha pela velocidade real: andar ↔ correr no ponto em que os dois clips esticam igual
+        /// (média geométrica das velocidades medidas, com histerese), e "sprint" quando a corrida da classe
+        /// precisaria passar de MaxGaitPlayback e o clip de sprint é mais rápido.
+        /// </summary>
+        public HeroMotionState SelectGaitBySpeed(float groundSpeed, bool sprintHeld)
+        {
+            float wV = GetStateGroundSpeedAtUnitPlayback(HeroMotionState.HeroWalk1);
+            float rV = GetStateGroundSpeedAtUnitPlayback(HeroMotionState.RunForward);
+            float sV = GetStateGroundSpeedAtUnitPlayback(HeroMotionState.SprintForward);
+            if (rV <= 0f) return sprintHeld ? HeroMotionState.SprintForward : HeroMotionState.RunForward;
+
+            if (wV > 0f && wV < rV)
+            {
+                float threshold = Mathf.Sqrt(wV * rV);
+                bool wasWalking = CurrentState == HeroMotionState.HeroWalk1;
+                float t = wasWalking ? threshold * (1f + WalkRunHysteresis) : threshold * (1f - WalkRunHysteresis);
+                if (groundSpeed < t) return HeroMotionState.HeroWalk1;
+            }
+
+            bool sprintFaster = sV > rV * 1.15f;
+            if (sprintFaster && (sprintHeld || groundSpeed / rV > MaxGaitPlayback))
+                return HeroMotionState.SprintForward;
+            return HeroMotionState.RunForward;
+        }
+
+        /// <summary>
+        /// Ao trocar entre dois ciclos de passo (andar/correr/sprint), começa o novo clip na mesma fase do pé
+        /// (contato do pé esquerdo medido no Blender), para a troca não cruzar as pernas.
+        /// </summary>
+        private float ComputeGaitSyncStartTime(HeroMotionState prev, HeroMotionState next)
+        {
+            if (!IsCyclicGaitState(prev) || !IsCyclicGaitState(next)) return 0f;
+            var ap = ActivePlayable;
+            if (!ap.IsValid()) return 0f;
+            var pc = ap.GetAnimationClip();
+            if (pc == null || pc.length < 0.05f) return 0f;
+            if (!_loadedClips.TryGetValue(next, out var nc) || nc == null) return 0f;
+            if (!TryGetClipMotion(pc, out var a) || !TryGetClipMotion(nc, out var b)) return 0f;
+            if (a.LeftContactT < 0f || b.LeftContactT < 0f) return 0f;
+            float pt = (float)(ap.GetTime() / pc.length);
+            pt -= Mathf.Floor(pt);
+            float t = pt - a.LeftContactT + b.LeftContactT;
+            return t - Mathf.Floor(t);
+        }
+
+        /// <summary>
+        /// Só usa o clip de parada se ele for uma parada de verdade (pés quase parados, medido) e não a própria
+        /// corrida (ex.: o perfil do Príncipe apontava RunStopClip para o clip de corrida → patinava parado).
+        /// </summary>
+        private bool IsRealStopClip(AnimationClip stopClip)
+        {
+            if (stopClip == null) return false;
+            if (_loadedClips.TryGetValue(HeroMotionState.RunForward, out var run) && run == stopClip) return false;
+            if (TryGetClipMotion(stopClip, out var d) && d.StrideSpeedNorm >= 0.6f) return false;
+            return true;
         }
 
         public void PlaySpecificClip(AnimationClip clip, float speed = 1.0f, bool instant = false, bool loop = false, float blendSeconds = 0.14f, float startNormalizedTime = 0f)

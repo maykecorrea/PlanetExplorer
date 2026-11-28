@@ -506,7 +506,8 @@ namespace PlanetDiscover.Presentation
             if (anim == null) return;
             float speed = new Vector2(worldHorizontalVelocity.x, worldHorizontalVelocity.z).magnitude;
             float normalized = maxRunSpeed > 0.01f ? Mathf.Clamp01(speed / maxRunSpeed) : 0f;
-            anim.SetExplorationLocomotion(normalized, isSprinting, groundY, dt);
+            // Passa também a velocidade real (m/s): a passada do clip é casada com ela (sem foot sliding)
+            anim.SetExplorationLocomotion(normalized, isSprinting, groundY, dt, speed);
         }
     }
 }

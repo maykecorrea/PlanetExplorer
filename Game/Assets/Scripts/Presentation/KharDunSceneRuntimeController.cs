@@ -127,7 +127,9 @@ namespace PlanetDiscover.Presentation
         public float CameraDistance = 24f;
         public float MinCameraDistance = 12f;
         public float MaxCameraDistance = 40f;
-        public float HeroMoveSpeed = 9.5f;
+        // 7,0 m/s: a corrida de espada e escudo do Príncipe/Princesa casa com o chão a ~1,5x (medido no Blender);
+        // a 9,5 m/s o pé patinava ~40% (precisaria 2,1x). Sprint (×1,38 = 9,7 m/s) usa o clip "Running" a ~1,3x.
+        public float HeroMoveSpeed = 7.0f;
 
         [Header("Referências do Clímax (Cenário B / C)")]
         public GameObject HiddenPortalStrongLight;
