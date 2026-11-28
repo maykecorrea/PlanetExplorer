@@ -308,6 +308,7 @@ namespace PlanetDiscover.Presentation
 
             float step = Mathf.Max(0f, dt);
             UpdateCrossfadeAndLoop(step);
+            if (!Application.isPlaying) TickTimedAction(step);
             if (!Application.isPlaying && _graph.IsValid())
             {
                 _graph.Evaluate(step);
@@ -634,6 +635,7 @@ namespace PlanetDiscover.Presentation
         {
             if (IsDead) return;
             IsDead = true;
+            if (_timedActive) { _timedActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
             _actionOverrideTimer = 999f;
             CurrentState = HeroMotionState.Dying;
             PlayClipForCurrentState(instant: false, previousState: CurrentState);
@@ -774,6 +776,176 @@ namespace PlanetDiscover.Presentation
             AetherMagicArtEffect3DController.PlaySkillEffect(spec, transform.position, targetWorldPos, this);
         }
 
+        // ===================== Ações com tempo (golpes / habilidades) =====================
+        // Antecipação → impacto → recuperação vêm da medição do clip (ClipMotionTable). O playback é escolhido para
+        // o impacto cair no tempo pedido (ex.: 0,22 s no golpe básico) e a ação termina pouco depois do início da
+        // recuperação (janela de cancelamento). Os eventos são por TEMPO (não dependem de AnimationEvent no FBX).
+
+        public enum ActionEventKind { WindupStart, Impact, RecoveryStart, End }
+
+        /// <summary>Gancho para VFX/som/câmera: (tipo do evento, etiqueta da ação, ex. id da skill).</summary>
+        public event Action<ActionEventKind, string> ActionEvent;
+
+        public struct TimedActionInfo
+        {
+            public string ClipName;
+            public float Playback;
+            public float ImpactSeconds;     // do início da ação até o impacto
+            public float RecoverySeconds;   // do início até a janela de cancelamento
+            public float DurationSeconds;   // fim da ação (volta para locomoção)
+            public float StartNormalized;   // onde o clip começa (pula a entrada parada do FBX)
+            public bool Valid;
+        }
+
+        public const float RecoveryTailSeconds = 0.16f;
+        public const float AnticipationLeadClipSeconds = 0.10f;
+
+        private bool _timedActive;
+        private float _timedElapsed;
+        private TimedActionInfo _timed;
+        private string _timedTag;
+        private bool _timedImpactFired, _timedRecoveryFired;
+
+        public bool IsTimedActionActive => _timedActive;
+        /// <summary>Antes do início da recuperação: o golpe está comprometido (não anda, não troca de golpe).</summary>
+        public bool IsActionCommitted => _timedActive && _timedElapsed < _timed.RecoverySeconds;
+        /// <summary>Recuperação: pode cancelar andando ou encadear o próximo golpe.</summary>
+        public bool IsInCancelWindow => _timedActive && _timedElapsed >= _timed.RecoverySeconds;
+        public float TimedActionElapsed => _timedElapsed;
+        public TimedActionInfo CurrentTimedAction => _timed;
+
+        /// <summary>Calcula o tempo de um clip para que o impacto caia em <paramref name="desiredImpactSeconds"/>.</summary>
+        public static TimedActionInfo ComputeTimedAction(string clipName, AnimationClip clip, float desiredImpactSeconds,
+            float minPlayback = 0.8f, float maxPlayback = 2.2f, float maxTotalSeconds = 1.4f)
+        {
+            var info = new TimedActionInfo { ClipName = clipName, Playback = 1f, Valid = clip != null };
+            if (clip == null) return info;
+            float len = clip.length;
+            if (!ClipMotionTable.TryGet(clipName, out var d) || d.ImpactT <= 0.01f)
+            {
+                // Sem medida: impacto em 40% (meio típico de um golpe Mixamo), recuperação em 60%
+                d = new ClipMotionData(len, 0f, -1f, 0.25f, 0.40f, 0.60f, "");
+            }
+            float start = StartNormalizedFor(d, len);
+            float toImpactClip = Mathf.Max(0.02f, (d.ImpactT - start) * len);
+            float pb = Mathf.Clamp(toImpactClip / Mathf.Max(0.05f, desiredImpactSeconds), minPlayback, maxPlayback);
+            float impact = toImpactClip / pb;
+            float recovery = Mathf.Max(impact + 0.05f, (Mathf.Max(d.RecoveryStartT, d.ImpactT) - start) * len / pb);
+            float endClip = (1f - start) * len / pb;
+            float duration = Mathf.Min(maxTotalSeconds, Mathf.Min(endClip, recovery + RecoveryTailSeconds));
+            recovery = Mathf.Min(recovery, duration);
+            info.Playback = pb;
+            info.StartNormalized = start;
+            info.ImpactSeconds = impact;
+            info.RecoverySeconds = recovery;
+            info.DurationSeconds = Mathf.Max(duration, impact + 0.05f);
+            return info;
+        }
+
+        private static float StartNormalizedFor(in ClipMotionData d, float len)
+        {
+            // Pula a "entrada parada" do FBX: começa ~0,1 s de clip antes da aceleração (mantém a antecipação)
+            if (len <= 0.05f) return 0f;
+            float lead = AnticipationLeadClipSeconds / len;
+            return Mathf.Clamp(d.WindupEndT - lead, 0f, Mathf.Max(0f, d.ImpactT - 0.02f));
+        }
+
+        /// <summary>
+        /// Toca um golpe/habilidade com tempo medido. Retorna os tempos para o combate aplicar o dano no impacto.
+        /// </summary>
+        public TimedActionInfo PlayTimedAction(string clipName, HeroMotionState state, float desiredImpactSeconds, string tag,
+            Vector3? faceTarget = null, float blendSeconds = 0.07f, float minPlayback = 0.8f, float maxPlayback = 2.2f, float maxTotalSeconds = 1.4f)
+        {
+            if (IsDead) return default;
+            var clip = LoadClipByResourceName(clipName);
+            if (clip == null && _loadedClips.TryGetValue(state, out var stClip) && stClip != null)
+            {
+                clip = stClip;
+                clipName = GetResourceNameOfClip(stClip);
+            }
+            var info = ComputeTimedAction(clipName, clip, desiredImpactSeconds, minPlayback, maxPlayback, maxTotalSeconds);
+            if (!info.Valid) return info;
+
+            if (_timedActive && !_timedImpactFired) RaiseActionEvent(ActionEventKind.End, _timedTag);
+            float start = info.StartNormalized;
+
+            CurrentState = state;
+            IdleElapsedSeconds = 0f;
+            _isPlayingRunStop = false;
+            _swingInertiaCurveActive = false; // a curva antiga mudaria a velocidade e quebraria o tempo do impacto
+            _actionOverrideTimer = info.DurationSeconds;
+            _activeDynamicClipName = clipName;
+            _timed = info;
+            _timedTag = tag;
+            _timedElapsed = 0f;
+            _timedActive = true;
+            _timedImpactFired = false;
+            _timedRecoveryFired = false;
+
+            if (faceTarget.HasValue)
+            {
+                Vector3 look = faceTarget.Value - transform.position;
+                look.y = 0f;
+                if (look.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(look.normalized, Vector3.up);
+            }
+
+            PlaySpecificClip(clip, info.Playback, instant: false, loop: false, blendSeconds: blendSeconds, startNormalizedTime: start);
+            CurrentPlaybackSpeed = info.Playback;
+            RaiseActionEvent(ActionEventKind.WindupStart, tag);
+            return info;
+        }
+
+        /// <summary>Cancela a ação (ex.: o jogador andou na janela de recuperação) e volta para a locomoção.</summary>
+        public void CancelTimedAction(bool blendToIdle = true)
+        {
+            if (!_timedActive) return;
+            _timedActive = false;
+            _actionOverrideTimer = 0f;
+            RaiseActionEvent(ActionEventKind.End, _timedTag);
+            if (blendToIdle && !IsDead)
+            {
+                var prev = CurrentState;
+                CurrentState = HeroMotionState.IdleOrStop;
+                PlayClipForCurrentState(instant: false, previousState: prev);
+            }
+        }
+
+        /// <summary>Avança os eventos da ação. Chamado no Update (e pelos testes/lote com dt fixo).</summary>
+        public void TickTimedAction(float dt)
+        {
+            if (!_timedActive || dt <= 0f) return;
+            _timedElapsed += dt;
+            if (!_timedImpactFired && _timedElapsed >= _timed.ImpactSeconds)
+            {
+                _timedImpactFired = true;
+                RaiseActionEvent(ActionEventKind.Impact, _timedTag);
+            }
+            if (!_timedRecoveryFired && _timedElapsed >= _timed.RecoverySeconds)
+            {
+                _timedRecoveryFired = true;
+                RaiseActionEvent(ActionEventKind.RecoveryStart, _timedTag);
+            }
+            if (_timedElapsed >= _timed.DurationSeconds)
+            {
+                _timedActive = false;
+                RaiseActionEvent(ActionEventKind.End, _timedTag);
+                if (!IsDead && _actionOverrideTimer <= 0.0001f && CurrentState != HeroMotionState.Dying &&
+                    !IsLoopingLocomotionState(CurrentState) && !IsCyclicGaitState(CurrentState))
+                {
+                    // Fora de UpdateLocomotion (ex.: inimigo parado), volta sozinho para o idle
+                    var prev = CurrentState;
+                    CurrentState = HeroMotionState.IdleOrStop;
+                    PlayClipForCurrentState(instant: false, previousState: prev);
+                }
+            }
+        }
+
+        private void RaiseActionEvent(ActionEventKind kind, string tag)
+        {
+            try { ActionEvent?.Invoke(kind, tag); }
+            catch (Exception ex) { Debug.LogException(ex); }
+        }
+
         private void OnDestroy()
         {
             DisposeGraphForBatch();
@@ -793,6 +965,7 @@ namespace PlanetDiscover.Presentation
         {
             float dt = Time.deltaTime;
             UpdateCrossfadeAndLoop(dt);
+            TickTimedAction(dt);
 
             if (_comboWindowTimer > 0f)
                 _comboWindowTimer = Mathf.Max(0f, _comboWindowTimer - dt);
@@ -1143,6 +1316,7 @@ namespace PlanetDiscover.Presentation
 
         public void TriggerActionAnimation(HeroMotionState actionState, float durationSeconds = 1.15f)
         {
+            if (_timedActive) { _timedActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
             _activeDynamicClipName = null;
             CurrentState = actionState;
             _actionOverrideTimer = Mathf.Max(0.25f, durationSeconds);
