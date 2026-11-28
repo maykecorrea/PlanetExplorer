@@ -411,10 +411,11 @@ namespace PlanetDiscover.Presentation
 
         private void RestoreEnemyBase(WorldEnemy e)
         {
+            // Descongela SEMPRE (morte, respawn, fim do status), mesmo sem entrada em _enemyBase
+            if (_frozenAnim.Remove(e)) e.Anim?.SetPlaybackFrozen(false);
             if (!_enemyBase.TryGetValue(e, out var b)) return;
             e.MoveSpeed = b.Speed; e.Atk = b.Atk; e.Def = b.Def;
             _enemyBase.Remove(e);
-            if (_frozenAnim.Remove(e)) e.Anim?.SetPlaybackFrozen(false);
         }
 
         // ===================== Confuse / Charm (monstros comuns; Confuse também General) =====================
