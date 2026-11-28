@@ -374,7 +374,7 @@ namespace PlanetDiscover.Tests.EditMode
             var swordDef = ItemCatalog.Get("eq_sword_iron");
             Assert.Greater(swordDef.Weight, 0f);
             Assert.AreEqual(1, swordDef.GridWidth);
-            Assert.AreEqual(3, swordDef.GridHeight);
+            Assert.AreEqual(1, swordDef.GridHeight); // Regra oficial 10x8: arma de 1 mão = 1x1 (ItemCatalog.Add)
             Assert.GreaterOrEqual(swordDef.GemSlots, 1);
             Assert.AreEqual(ItemDefinition.DefaultWhiteMockPath, swordDef.GetThumbnailResourcePath());
 
