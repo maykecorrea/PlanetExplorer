@@ -20,9 +20,37 @@ namespace PlanetDiscover.Presentation.Audio
         /// <summary>Banner de checkpoint apareceu (ativação do disco, save no disco, nave-mãe): texto do banner.</summary>
         public static event Action<string> CheckpointBanner;
 
+        /// <summary>Inimigo imune ao status (popup "Imune"): posição do popup.</summary>
+        public static event Action<Vector3> Immune;
+
+        /// <summary>Nome-dica do painel que vai abrir NESTE frame (o overlay do UI Toolkit não tem nome).</summary>
+        public const string InventoryPanelHint = "inventory";
+
+        private static string _panelHint;
+        private static int _panelHintFrame = -1;
+
+        /// <summary>Quem sabe qual painel vai abrir (ex.: ficha na aba Inventário) avisa 1 linha ANTES de abrir.</summary>
+        public static void HintNextPanel(string hint)
+        {
+            _panelHint = hint;
+            _panelHintFrame = Time.frameCount;
+        }
+
+        /// <summary>Nome entregue aos ouvintes: a dica vale só para uma abertura no mesmo frame em que foi dada.</summary>
+        public static string ResolvePanelName(string name, bool open, string hint, int hintFrame, int frame) =>
+            open && !string.IsNullOrEmpty(hint) && hintFrame == frame ? hint : (name ?? string.Empty);
+
         public static void RaisePanel(string panelName, bool open)
         {
-            try { PanelChanged?.Invoke(panelName ?? string.Empty, open); }
+            string resolved = ResolvePanelName(panelName, open, _panelHint, _panelHintFrame, Time.frameCount);
+            if (open) _panelHint = null; // dica consumida
+            try { PanelChanged?.Invoke(resolved, open); }
+            catch (Exception ex) { Debug.LogException(ex); }
+        }
+
+        public static void RaiseImmune(Vector3 position)
+        {
+            try { Immune?.Invoke(position); }
             catch (Exception ex) { Debug.LogException(ex); }
         }
 
