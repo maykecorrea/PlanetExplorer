@@ -1,0 +1,577 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Habilidades por tipo (área no alvo, área em volta, projétil, investida, cone, feixe em linha, mira no chão),
+    /// telegraph no chão, feedback do spec (CameraPunch/Scale/cores), gestos de suporte e esquiva com i-frames.
+    /// O tipo vem do registro da skill (SkillDeliveryRules.ForSlot). Cada alvo atingido passa pelo PerformHeroStrike
+    /// (mesma fórmula documentada, altura, arco, crítico, empurrão só em chão andável, hit-stop).
+    /// </summary>
+    public sealed partial class KharDunWorldCombatController
+    {
+        // ===== Ganchos de VFX =====
+        /// <summary>Início do gesto da skill: (id, tipo, origem, ponto mirado).</summary>
+        public event Action<string, SkillDeliveryType, Vector3, Vector3> SkillCastStart;
+        /// <summary>Impacto da skill: (id, tipo, posição, raio em m; 0 = alvo único).</summary>
+        public event Action<string, SkillDeliveryType, Vector3, float> SkillImpact;
+        /// <summary>Projétil saiu: (id, posição, direção, velocidade m/s).</summary>
+        public event Action<string, Vector3, Vector3, float> ProjectileSpawn;
+        /// <summary>Projétil terminou: (id, posição, acertou inimigo).</summary>
+        public event Action<string, Vector3, bool> ProjectileHit;
+        /// <summary>Esquiva: (de, para).</summary>
+        public event Action<Vector3, Vector3> HeroDodge;
+
+        private sealed class SkillProjectile
+        {
+            public ClassSkillBarSlotData Slot;
+            public SkillDeliverySpec Spec;
+            public Vector3 Pos;
+            public Vector3 Dir;
+            public float Left;
+            public LineRenderer Lr;
+        }
+
+        private sealed class HeroDrive
+        {
+            public Vector3 From, To, Look;
+            public float Elapsed, Duration;
+        }
+
+        private sealed class Telegraph
+        {
+            public LineRenderer Lr;
+            public float Left;
+        }
+
+        private readonly List<SkillProjectile> _projectiles = new List<SkillProjectile>();
+        private readonly List<Telegraph> _telegraphs = new List<Telegraph>();
+        private readonly Stack<LineRenderer> _linePool = new Stack<LineRenderer>();
+        private readonly DodgeRollState _dodge = new DodgeRollState();
+        private HeroDrive _heroDrive;
+        private bool _dodgeBuffered;
+        private ClassSkillBarSlotData _queuedFreeCast;
+        private bool _suppressSkillFeedback;
+
+        private readonly List<WorldEnemy> _skillCands = new List<WorldEnemy>();
+        private readonly List<Vector3> _skillPos = new List<Vector3>();
+        private readonly List<float> _skillBody = new List<float>();
+        private readonly List<int> _skillHits = new List<int>();
+
+        /// <summary>i-frames da esquiva ativos: o herói não recebe dano.</summary>
+        public bool IsHeroInvulnerable => _dodge.IsInvulnerable;
+
+        private bool IsSupportSlot(ClassSkillBarSlotData s)
+            => s.IsHeal || (s.IsSelfOrPartyBuff && !SkillDeliveryRules.IsOffensiveDespiteBuffFlag(s.IsHeal, s.IsSelfOrPartyBuff, s.Description));
+
+        private bool GridLineClear(Vector3 a, Vector3 b)
+        {
+            var nav = Nav;
+            return nav == null || nav.CanMoveWorld(a.x, a.z, b.x, b.z);
+        }
+
+        private bool GridCanMove(float fx, float fz, float tx, float tz)
+        {
+            var nav = Nav;
+            return nav == null || nav.CanMoveWorld(fx, fz, tx, tz);
+        }
+
+        // ===== Tick (chamado pelo Tick principal antes da entrada de combate) =====
+        private void TickSkillRuntime(float dt)
+        {
+            _dodge.Tick(dt);
+            TickHeroDrive(dt);
+            TickProjectiles(dt);
+            TickTelegraphs(dt);
+
+            var ha = _scene.HeroAnimator;
+            bool committed = ha != null && ha.IsActionCommitted;
+            if (_queuedFreeCast != null && !committed)
+            {
+                var q = _queuedFreeCast;
+                _queuedFreeCast = null;
+                if (Hero.GetSkillCooldown(q.SkillId) <= 0.01f && Hero.CurrentMp >= q.MpCost) ExecuteFreeCast(q);
+            }
+            HandleDodgeInput(committed);
+        }
+
+        // ===== Gestos de suporte: cura / buff / invocação (cai no MagicHeal se o perfil não tiver o clip) =====
+        private HeroMotionState ResolveSupportGestureState(HeroAnimationController ha, ClassSkillBarSlotData s)
+        {
+            var g = SkillDeliveryRules.ClassifySupportGesture(s.IsHeal, s.Description, s.SkillId);
+            HeroMotionState st = g == SupportGesture.Summon ? HeroMotionState.MagicSummoner
+                : g == SupportGesture.Buff ? HeroMotionState.Blessing : HeroMotionState.MagicHeal;
+            if (ha == null || ha.GetLoadedClip(st) == null) st = HeroMotionState.MagicHeal;
+            return st;
+        }
+
+        // ===== Skills sem alvo (área em volta de si, mira no chão): saem na hora =====
+        private bool TryFreeCastSlot(ClassSkillBarSlotData s)
+        {
+            if (s.IsBasicFreeSkill) return false;
+            var d = SkillDeliveryRules.ForSlot(s);
+            if (d.Type != SkillDeliveryType.AreaAroundSelf && d.Type != SkillDeliveryType.GroundTarget) return false;
+            var ha = _scene.HeroAnimator;
+            if (ha != null && ha.IsActionCommitted) { _queuedFreeCast = s; return true; }
+            ExecuteFreeCast(s);
+            return true;
+        }
+
+        private void ExecuteFreeCast(ClassSkillBarSlotData s)
+        {
+            if (_heroDeathTimer > 0f) return;
+            var d = SkillDeliveryRules.ForSlot(s);
+            Vector3 hp = HeroPos;
+            Vector3 center = new Vector3(hp.x, _scene.CurrentHeroGroundY, hp.z);
+            if (d.Type == SkillDeliveryType.GroundTarget)
+            {
+                Vector3 aim;
+                var mouse = UnityEngine.InputSystem.Mouse.current;
+                if (mouse != null && TryGetGroundPoint(mouse.position.ReadValue(), out Vector3 g)) aim = g;
+                else if (_target != null && IsAlive(_target)) aim = GroundAt(_target);
+                else aim = hp + (_scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward) * d.RangeMeters;
+                Vector3 dir = aim - hp; dir.y = 0f;
+                float want = Mathf.Min(d.RangeMeters, dir.magnitude);
+                // Centro só em chão andável alcançável em linha reta pelo grid (não atravessa célula 0 nem penhasco)
+                center = SkillDeliveryRules.ResolveLineEnd(new Vector3(hp.x, aim.y, hp.z), dir, want, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
+                center.y = aim.y;
+            }
+
+            Hero.CurrentMp -= s.MpCost;
+            if (s.CooldownTotalSeconds > 0.01f) Hero.SetSkillCooldown(s.SkillId, s.CooldownTotalSeconds);
+            _basicCd = BasicAttackInterval;
+            _scene.ClearClickMove();
+            if (d.Type == SkillDeliveryType.GroundTarget) _scene.FaceHeroTowards(center);
+
+            float impact = PlaySkillGesture(s.SkillId, d.Type == SkillDeliveryType.GroundTarget ? center : (Vector3?)null);
+            SkillCastStart?.Invoke(s.SkillId, d.Type, hp, center);
+            ShowRingTelegraph(s.SkillId, center, d.RadiusMeters, impact);
+            var slot = s;
+            var c = center;
+            _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyAreaSkill(slot, d, c) });
+        }
+
+        // ===== Skills com alvo: chamado no lugar do StartHeroStrike quando o herói já está no alcance =====
+        /// <summary>Retorna false para alvo único/blink (seguem o StartHeroStrike atual).</summary>
+        private bool TryStartTypedSkill(ClassSkillBarSlotData s, WorldEnemy e, float range)
+        {
+            var d = SkillDeliveryRules.ForSlot(s);
+            Vector3 hp = HeroPos;
+            Vector3 tp = EnemyPos(e);
+            if (d.Type == SkillDeliveryType.Single || d.Type == SkillDeliveryType.BlinkStrike)
+            {
+                SkillCastStart?.Invoke(s.SkillId, d.Type, hp, tp);
+                return false;
+            }
+            if (d.Type == SkillDeliveryType.AreaAroundSelf || d.Type == SkillDeliveryType.GroundTarget)
+            {
+                ExecuteFreeCastAlreadyPaid(s, d, e);
+                return true;
+            }
+
+            Vector3 dir = tp - hp; dir.y = 0f;
+            if (dir.sqrMagnitude < 0.0001f) dir = _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward;
+            dir.y = 0f; dir.Normalize();
+
+            float impact = PlaySkillGesture(s.SkillId, tp);
+            var spec = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
+            _scene.HeroWeapon?.TriggerWeaponSwingTrail(impact + 0.22f, spec != null ? spec.PrimaryColor : new Color(0.35f, 0.92f, 1.0f), 1.35f);
+            SkillCastStart?.Invoke(s.SkillId, d.Type, hp, tp);
+            float groundY = _scene.CurrentHeroGroundY;
+            var slot = s;
+            var target = e;
+
+            switch (d.Type)
+            {
+                case SkillDeliveryType.AreaAtTarget:
+                {
+                    // Cai onde foi mirado no início do gesto: dá para sair da área (Diablo)
+                    Vector3 center = GroundAt(e);
+                    ShowRingTelegraph(s.SkillId, center, d.RadiusMeters, impact);
+                    _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyAreaSkill(slot, d, center) });
+                    break;
+                }
+                case SkillDeliveryType.Cone:
+                {
+                    ShowConeTelegraph(s.SkillId, new Vector3(hp.x, groundY, hp.z), dir, d.RangeMeters, d.ConeCosHalfAngle, impact);
+                    _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyConeSkill(slot, d, dir) });
+                    break;
+                }
+                case SkillDeliveryType.LineBeam:
+                {
+                    Vector3 o = new Vector3(hp.x, groundY, hp.z);
+                    Vector3 end = SkillDeliveryRules.ResolveLineEnd(o, dir, d.RangeMeters, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
+                    ShowLineTelegraph(s.SkillId, o, end, d.HalfWidthMeters, impact);
+                    _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyLineSkill(slot, d, dir) });
+                    break;
+                }
+                case SkillDeliveryType.Projectile:
+                {
+                    Vector3 o = new Vector3(hp.x, groundY, hp.z);
+                    Vector3 end = SkillDeliveryRules.ResolveLineEnd(o, dir, d.RangeMeters + WhiffExtraMeters, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
+                    ShowLineTelegraph(s.SkillId, o, end, 0.12f, impact);
+                    _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => SpawnSkillProjectile(slot, d, target) });
+                    break;
+                }
+                case SkillDeliveryType.Dash:
+                {
+                    float stop = 1.1f + (e.IsBoss ? 1.2f : 0f); // mesma distância de contato do Passo Dimensional
+                    float want = Mathf.Clamp(FlatDist(hp, tp) - stop, 0f, d.RangeMeters);
+                    Vector3 end = SkillDeliveryRules.ResolveLineEnd(hp, dir, want, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
+                    ShowLineTelegraph(s.SkillId, new Vector3(hp.x, groundY, hp.z), new Vector3(end.x, groundY, end.z), 0.35f, impact * 0.6f);
+                    float startAt = impact * 0.1f, dur = Mathf.Max(0.08f, impact * 0.8f);
+                    _scene.HeroInputLockSeconds = Mathf.Max(_scene.HeroInputLockSeconds, startAt + dur);
+                    _pendingHits.Add(new PendingHit
+                    {
+                        Timer = startAt,
+                        Apply = () =>
+                        {
+                            if (_heroDeathTimer > 0f) return;
+                            _heroDrive = new HeroDrive { From = HeroPos, To = end, Look = EnemyPos(target), Duration = dur };
+                        }
+                    });
+                    float reach = 2.4f + (e.IsBoss ? BossBodyExtra : 0f) + WhiffExtraMeters;
+                    _pendingHits.Add(new PendingHit
+                    {
+                        Timer = impact,
+                        Apply = () =>
+                        {
+                            if (!IsAlive(target) || _heroDeathTimer > 0f) return;
+                            if (FlatDist(HeroPos, EnemyPos(target)) > reach) return; // parou num bloqueio longe do alvo
+                            _suppressSkillFeedback = true;
+                            try { PerformHeroStrike(target, slot.PowerMultiplier, true, slot.Element, false, slot.SkillId); }
+                            finally { _suppressSkillFeedback = false; }
+                            OnSkillImpactFeedback(slot.SkillId, SkillDeliveryType.Dash, EnemyPos(target), 0f);
+                        }
+                    });
+                    break;
+                }
+            }
+            return true;
+        }
+
+        private const float BossBodyExtra = SkillDeliveryRules.BossBodyRadiusMeters;
+
+        /// <summary>Área em volta/mira no chão vinda da fila com alvo (MP/CD já cobrados pelo TickHeroEngage).</summary>
+        private void ExecuteFreeCastAlreadyPaid(ClassSkillBarSlotData s, SkillDeliverySpec d, WorldEnemy e)
+        {
+            Vector3 hp = HeroPos;
+            Vector3 center = d.Type == SkillDeliveryType.GroundTarget && e != null ? GroundAt(e) : new Vector3(hp.x, _scene.CurrentHeroGroundY, hp.z);
+            float impact = PlaySkillGesture(s.SkillId, center);
+            SkillCastStart?.Invoke(s.SkillId, d.Type, hp, center);
+            ShowRingTelegraph(s.SkillId, center, d.RadiusMeters, impact);
+            var slot = s;
+            _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyAreaSkill(slot, d, center) });
+        }
+
+        /// <summary>Mesmo clip das skills no StartHeroStrike (spec → CastDefaultClip → power up). Retorna o impacto.</summary>
+        private float PlaySkillGesture(string skillId, Vector3? face)
+        {
+            var anim = _scene.HeroAnimator;
+            if (anim == null) return 0f;
+            var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
+            string clip = spec != null && IsUsableStrikeClip(spec.AnimationClip) ? spec.AnimationClip : anim.ActiveProfile?.CastDefaultClip;
+            if (!IsUsableStrikeClip(clip)) clip = "Sword_and_Shield_Pack_sword and shield power up";
+            var info = anim.PlayTimedAction(clip, HeroMotionState.MagicCast1, SkillImpactSeconds, skillId, face,
+                HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 1.0f);
+            return info.Valid ? info.ImpactSeconds : 0f;
+        }
+
+        // ===== Resolução de acerto =====
+        private void CollectSkillCandidates()
+        {
+            _skillCands.Clear(); _skillPos.Clear(); _skillBody.Clear();
+            for (int i = -1; i < _enemies.Count; i++)
+            {
+                var e = i < 0 ? _boss : _enemies[i];
+                if (!IsAlive(e)) continue;
+                if (e.IsBoss && (!_bossEngaged || (e.Boss != null && e.Boss.Brain != null && e.Boss.Brain.IsVanishedInSpecial))) continue;
+                _skillCands.Add(e);
+                _skillPos.Add(GroundAt(e));
+                _skillBody.Add(e.IsBoss ? BossBodyExtra : 0f);
+            }
+        }
+
+        private void ApplySkillHits(ClassSkillBarSlotData s)
+        {
+            if (_skillHits.Count == 0) return;
+            var hit = new List<WorldEnemy>(_skillHits.Count);
+            foreach (int i in _skillHits) hit.Add(_skillCands[i]);
+            _suppressSkillFeedback = true;
+            try
+            {
+                foreach (var e in hit)
+                    if (IsAlive(e)) PerformHeroStrike(e, s.PowerMultiplier, true, s.Element, false, s.SkillId);
+            }
+            finally { _suppressSkillFeedback = false; }
+        }
+
+        private void ApplyAreaSkill(ClassSkillBarSlotData s, SkillDeliverySpec d, Vector3 center)
+        {
+            if (_heroDeathTimer > 0f) return;
+            CollectSkillCandidates();
+            SkillDeliveryRules.ResolveAreaHits(center, d.RadiusMeters, _skillPos, _skillBody, GridLineClear, _skillHits);
+            ApplySkillHits(s);
+            OnSkillImpactFeedback(s.SkillId, d.Type, center, d.RadiusMeters);
+        }
+
+        private void ApplyConeSkill(ClassSkillBarSlotData s, SkillDeliverySpec d, Vector3 dir)
+        {
+            if (_heroDeathTimer > 0f) return;
+            Vector3 hp = HeroPos;
+            Vector3 o = new Vector3(hp.x, _scene.CurrentHeroGroundY, hp.z);
+            CollectSkillCandidates();
+            SkillDeliveryRules.ResolveConeHits(o, dir, d.RangeMeters, d.ConeCosHalfAngle, _skillPos, _skillBody, GridLineClear, _skillHits);
+            ApplySkillHits(s);
+            OnSkillImpactFeedback(s.SkillId, d.Type, o + dir * (d.RangeMeters * 0.5f), d.RangeMeters);
+        }
+
+        private void ApplyLineSkill(ClassSkillBarSlotData s, SkillDeliverySpec d, Vector3 dir)
+        {
+            if (_heroDeathTimer > 0f) return;
+            Vector3 hp = HeroPos;
+            Vector3 o = new Vector3(hp.x, _scene.CurrentHeroGroundY, hp.z);
+            // O feixe para na primeira célula 0/penhasco: quem está atrás do bloqueio não é atingido
+            Vector3 end = SkillDeliveryRules.ResolveLineEnd(o, dir, d.RangeMeters, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
+            float len = SkillDeliveryRules.FlatDistance(o, end);
+            CollectSkillCandidates();
+            SkillDeliveryRules.ResolveLineHits(o, dir, len, d.HalfWidthMeters, _skillPos, _skillBody, GridLineClear, _skillHits);
+            ApplySkillHits(s);
+            ShowLineTelegraph(s.SkillId, o, end, d.HalfWidthMeters, 0.18f, true);
+            OnSkillImpactFeedback(s.SkillId, d.Type, (o + end) * 0.5f, len * 0.5f);
+        }
+
+        // ===== Projétil: voo real, acerta o primeiro inimigo no caminho, para em célula 0/penhasco =====
+        private void SpawnSkillProjectile(ClassSkillBarSlotData s, SkillDeliverySpec d, WorldEnemy e)
+        {
+            if (_heroDeathTimer > 0f) return;
+            Vector3 hp = HeroPos;
+            Vector3 aim = e != null && IsAlive(e) ? EnemyPos(e) : hp + (_scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward);
+            Vector3 dir = aim - hp; dir.y = 0f;
+            if (dir.sqrMagnitude < 0.0001f) dir = Vector3.forward;
+            dir.Normalize();
+            Vector3 o = new Vector3(hp.x, _scene.CurrentHeroGroundY, hp.z);
+            Vector3 end = SkillDeliveryRules.ResolveLineEnd(o, dir, d.RangeMeters + WhiffExtraMeters, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
+            var p = new SkillProjectile
+            {
+                Slot = s, Spec = d, Pos = o, Dir = dir,
+                Left = SkillDeliveryRules.FlatDistance(o, end),
+                Lr = TakeLine(s.SkillId, false)
+            };
+            if (p.Lr != null) { p.Lr.positionCount = 2; p.Lr.loop = false; }
+            _projectiles.Add(p);
+            ProjectileSpawn?.Invoke(s.SkillId, o + Vector3.up * 1.2f, dir, SkillDeliveryRules.ProjectileSpeedMetersPerSecond);
+        }
+
+        private void TickProjectiles(float dt)
+        {
+            for (int i = _projectiles.Count - 1; i >= 0; i--)
+            {
+                var p = _projectiles[i];
+                float step = Mathf.Min(p.Left, SkillDeliveryRules.ProjectileSpeedMetersPerSecond * dt);
+                Vector3 next = p.Pos + p.Dir * step;
+                CollectSkillCandidates();
+                int hit = SkillDeliveryRules.FirstHitAlongSegment(p.Pos, next, p.Spec.HalfWidthMeters, _skillPos, _skillBody);
+                if (hit >= 0)
+                {
+                    var e = _skillCands[hit];
+                    Vector3 at = _skillPos[hit];
+                    EndProjectile(i, p, at, true);
+                    if (p.Spec.RadiusMeters > 0f) ApplyAreaSkill(p.Slot, p.Spec, at);
+                    else if (_heroDeathTimer <= 0f)
+                    {
+                        _suppressSkillFeedback = true;
+                        try { PerformHeroStrike(e, p.Slot.PowerMultiplier, true, p.Slot.Element, false, p.Slot.SkillId); }
+                        finally { _suppressSkillFeedback = false; }
+                        OnSkillImpactFeedback(p.Slot.SkillId, SkillDeliveryType.Projectile, at, 0f);
+                    }
+                    continue;
+                }
+                p.Pos = next;
+                p.Left -= step;
+                if (p.Lr != null)
+                {
+                    float trail = 0.9f * Mathf.Max(0.5f, SpecScale(p.Slot.SkillId));
+                    Vector3 up = Vector3.up * 1.1f;
+                    p.Lr.SetPosition(0, p.Pos + up - p.Dir * trail);
+                    p.Lr.SetPosition(1, p.Pos + up);
+                }
+                if (p.Left <= 0.001f)
+                {
+                    EndProjectile(i, p, p.Pos, false);
+                    if (p.Spec.RadiusMeters > 0f) ApplyAreaSkill(p.Slot, p.Spec, p.Pos); // explode no fim do voo
+                }
+            }
+        }
+
+        private void EndProjectile(int index, SkillProjectile p, Vector3 at, bool hitEnemy)
+        {
+            _projectiles.RemoveAt(index);
+            ReturnLine(p.Lr);
+            ProjectileHit?.Invoke(p.Slot.SkillId, at, hitEnemy);
+        }
+
+        // ===== Feedback do spec no impacto: CameraPunch (shake), Scale e cores (anel de impacto) =====
+        /// <summary>Chamado pelo PerformHeroStrike nas skills de alvo único e pelas resoluções de área/cone/linha.</summary>
+        private void OnSkillImpactFeedback(string skillId, SkillDeliveryType type, Vector3 pos, float radius)
+        {
+            if (_suppressSkillFeedback || string.IsNullOrEmpty(skillId)) return;
+            var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
+            if (spec != null && spec.CameraPunch > 0f) HD2DCameraRig.TriggerGlobalMicroShake(spec.CameraPunch);
+            float flashR = radius > 0f ? radius : 0.6f * Mathf.Max(0.5f, spec != null ? spec.Scale : 1f);
+            var lr = TakeLine(skillId, true, true);
+            if (lr != null)
+            {
+                PlaceRing(lr, pos, flashR);
+                _telegraphs.Add(new Telegraph { Lr = lr, Left = 0.18f });
+            }
+            SkillImpact?.Invoke(skillId, type, pos, radius);
+        }
+
+        private void OnSingleTargetSkillLanded(string skillId, Vector3 pos)
+            => OnSkillImpactFeedback(skillId, SkillDeliveryType.Single, pos, 0f);
+
+        private static float SpecScale(string skillId)
+        {
+            var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
+            return spec != null ? spec.Scale : 1f;
+        }
+
+        // ===== Telegraph no chão (linhas, sem textura nova) =====
+        private LineRenderer TakeLine(string skillId, bool loop, bool secondaryColor = false)
+        {
+            if (!Application.isPlaying) return null;
+            LineRenderer lr = null;
+            while (_linePool.Count > 0 && lr == null) lr = _linePool.Pop();
+            if (lr == null) lr = MakeRing("SkillTelegraph", Color.white);
+            var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
+            Color c = spec != null ? (secondaryColor ? spec.SecondaryColor : spec.PrimaryColor) : new Color(0.35f, 0.92f, 1f);
+            c.a = 0.9f;
+            lr.startColor = lr.endColor = c;
+            lr.widthMultiplier = 0.07f * Mathf.Clamp(spec != null ? spec.Scale : 1f, 0.6f, 1.6f);
+            lr.loop = loop;
+            lr.positionCount = 40;
+            lr.gameObject.SetActive(true);
+            return lr;
+        }
+
+        private void ReturnLine(LineRenderer lr)
+        {
+            if (lr == null) return;
+            lr.gameObject.SetActive(false);
+            _linePool.Push(lr);
+        }
+
+        private void ShowRingTelegraph(string skillId, Vector3 center, float radius, float seconds)
+        {
+            var lr = TakeLine(skillId, true);
+            if (lr == null) return;
+            PlaceRing(lr, center, radius);
+            _telegraphs.Add(new Telegraph { Lr = lr, Left = Mathf.Max(0.12f, seconds) });
+        }
+
+        private void ShowConeTelegraph(string skillId, Vector3 origin, Vector3 dir, float length, float cosHalf, float seconds)
+        {
+            var lr = TakeLine(skillId, true);
+            if (lr == null) return;
+            float half = Mathf.Acos(Mathf.Clamp(cosHalf, -1f, 1f));
+            float baseYaw = Mathf.Atan2(dir.x, dir.z);
+            int arcPts = lr.positionCount - 1;
+            lr.SetPosition(0, origin + Vector3.up * 0.08f);
+            for (int i = 0; i < arcPts; i++)
+            {
+                float a = baseYaw - half + (2f * half) * i / Mathf.Max(1, arcPts - 1);
+                lr.SetPosition(i + 1, origin + new Vector3(Mathf.Sin(a) * length, 0.08f, Mathf.Cos(a) * length));
+            }
+            _telegraphs.Add(new Telegraph { Lr = lr, Left = Mathf.Max(0.12f, seconds) });
+        }
+
+        private void ShowLineTelegraph(string skillId, Vector3 from, Vector3 to, float halfWidth, float seconds, bool secondary = false)
+        {
+            var lr = TakeLine(skillId, true, secondary);
+            if (lr == null) return;
+            Vector3 d = to - from; d.y = 0f;
+            Vector3 side = d.sqrMagnitude > 0.0001f ? new Vector3(-d.z, 0f, d.x).normalized * halfWidth : Vector3.right * halfWidth;
+            Vector3 up = Vector3.up * 0.08f;
+            lr.positionCount = 4;
+            lr.SetPosition(0, from + side + up);
+            lr.SetPosition(1, new Vector3(to.x, from.y, to.z) + side + up);
+            lr.SetPosition(2, new Vector3(to.x, from.y, to.z) - side + up);
+            lr.SetPosition(3, from - side + up);
+            _telegraphs.Add(new Telegraph { Lr = lr, Left = Mathf.Max(0.12f, seconds) });
+        }
+
+        private void TickTelegraphs(float dt)
+        {
+            for (int i = _telegraphs.Count - 1; i >= 0; i--)
+            {
+                var t = _telegraphs[i];
+                t.Left -= dt;
+                if (t.Left > 0f) continue;
+                _telegraphs.RemoveAt(i);
+                ReturnLine(t.Lr);
+            }
+        }
+
+        // ===== Movimento guiado do herói (investida / esquiva), passo a passo validado no grid =====
+        private void TickHeroDrive(float dt)
+        {
+            var dr = _heroDrive;
+            if (dr == null) return;
+            if (_heroDeathTimer > 0f) { _heroDrive = null; return; }
+            dr.Elapsed += dt;
+            float k = Mathf.Clamp01(dr.Elapsed / Mathf.Max(0.01f, dr.Duration));
+            float eased = 1f - (1f - k) * (1f - k); // sai rápido e freia no fim
+            Vector3 p = Vector3.Lerp(dr.From, dr.To, eased);
+            Vector3 cur = HeroPos;
+            if (!GridCanMove(cur.x, cur.z, p.x, p.z) || !_scene.TryBlinkHeroTo(p, dr.Look)) { _heroDrive = null; return; }
+            if (k >= 1f) _heroDrive = null;
+        }
+
+        // ===== Esquiva (Shift em combate): rolamento curto com i-frames, distância validada no grid =====
+        private void HandleDodgeInput(bool committed)
+        {
+            if (_heroDeathTimer > 0f) { _dodgeBuffered = false; return; }
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            bool pressed = kb != null && (kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame);
+            if (pressed && IsInCombatForDodge()) _dodgeBuffered = true; // Shift fora de combate = correr (como antes)
+            if (!_dodgeBuffered || committed || _heroDrive != null) return;
+            if (!_dodge.CanStart) { if (pressed) _dodgeBuffered = false; return; }
+            _dodgeBuffered = false;
+            StartDodge();
+        }
+
+        private bool IsInCombatForDodge()
+            => (_target != null && IsAlive(_target)) || FindNearestEngaged(HeroPos, LeashMeters) != null;
+
+        private void StartDodge()
+        {
+            Vector3 hp = HeroPos;
+            Vector3 dir = Vector3.zero;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse != null && TryGetGroundPoint(mouse.position.ReadValue(), out Vector3 g)) { dir = g - hp; dir.y = 0f; }
+            if (dir.sqrMagnitude < 0.04f) dir = _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward;
+            dir.y = 0f; dir.Normalize();
+            if (!_dodge.TryStart()) return;
+            Vector3 end = SkillDeliveryRules.ResolveLineEnd(hp, dir, DodgeRollState.DistanceMeters, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
+            _scene.ClearClickMove();
+            _scene.HeroAnimator?.TriggerDodge();
+            _scene.HeroInputLockSeconds = Mathf.Max(_scene.HeroInputLockSeconds, DodgeRollState.MoveSeconds);
+            if (SkillDeliveryRules.FlatDistance(hp, end) > 0.05f)
+                _heroDrive = new HeroDrive { From = hp, To = end, Look = end + dir, Duration = DodgeRollState.MoveSeconds };
+            HeroDodge?.Invoke(hp, end);
+        }
+
+        /// <summary>i-frames: chamado no início do ApplyDamageToParty. true = dano ignorado.</summary>
+        private bool TryEvadeWithIFrames(bool isPartner)
+        {
+            if (isPartner || !_dodge.IsInvulnerable) return false;
+            var t = _scene.HeroTransform;
+            if (t != null) FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.6f, 0, DamagePopupKind.Status, false, false, "ESQUIVA");
+            return true;
+        }
+    }
+}
