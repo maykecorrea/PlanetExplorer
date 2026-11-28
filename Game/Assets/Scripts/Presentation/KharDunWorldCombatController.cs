@@ -867,7 +867,8 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];
-                if (e.T == null || e.State == EnemyState.Dead) continue;
+                if (e.T == null) continue;
+                if (TickEnemyRespawn(e, dt)) continue; // Dead (ou acabou de renascer): relógio de renascimento
                 e.ShowBarTimer = Mathf.Max(0f, e.ShowBarTimer - dt);
                 e.Enmity.Tick(dt);
 
@@ -1137,6 +1138,7 @@ namespace PlanetDiscover.Presentation
             if (e.State == EnemyState.Dying || e.State == EnemyState.Dead) return;
             e.State = EnemyState.Dying;
             e.DyingTimer = e.IsBoss ? 2.4f : 1.6f;
+            BeginEnemyRespawn(e); // monstros comuns/Generais voltam depois (60 s / 300 s); o Boss não
             if (_target == e) { _target = null; _queuedSlot = -1; }
             e.AttackImpactTimer = -1f;
             e.Knockback = Vector3.zero;
