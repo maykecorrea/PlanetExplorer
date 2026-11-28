@@ -28,6 +28,7 @@ namespace PlanetDiscover.Presentation.Audio
 
         // ---- tempos
         private const float UiScanSeconds = 1.0f;
+        private const float UitkLateRescanSeconds = 3f;
         private const float SocketRescanSeconds = 5f; // sockets que nascem depois do 1º scan da cena
         private const float HearingRadius = 26f;       // passos/idle de inimigo só perto do herói
         private const float SkillImpactDedupSeconds = 0.35f;
@@ -120,6 +121,8 @@ namespace PlanetDiscover.Presentation.Audio
         private object _lastHover;
         private float _bannerCd;
         private UnityEngine.UI.Selectable[] _selectables = new UnityEngine.UI.Selectable[64];
+        private bool _uitkRescanPending = true;
+        private float _uitkLateRescanAt = -1f;
         private readonly SfxClickGate _clickGate = new SfxClickGate();
         private float _lastImmuneAt = -10f;
 
@@ -144,6 +147,7 @@ namespace PlanetDiscover.Presentation.Audio
             // O Find fica para o 1º Update, depois de todos os Start; se falhar, retry 1×/s por até 10 s.
             _bindRetry.NoteSceneEvent(Now);
             _socketScanPending = true;
+            NoteUitkRescan();
         }
 
         private void OnDestroy()
@@ -169,6 +173,13 @@ namespace PlanetDiscover.Presentation.Audio
             TickSceneBindRetry();
             _uiScan -= Time.unscaledDeltaTime;
             if (_uiScan <= 0f) { _uiScan = UiScanSeconds; ScanUi(); }
+            if (_uitkRescanPending || (_uitkLateRescanAt > 0f && Now >= _uitkLateRescanAt))
+            {
+                if (_uitkRescanPending) _uitkLateRescanAt = Now + UitkLateRescanSeconds; // reabre a janela de 1 retry tardio
+                else _uitkLateRescanAt = -1f;
+                _uitkRescanPending = false;
+                RegisterUitkRoots();
+            }
             _bannerCd -= Time.unscaledDeltaTime;
 
             if (_scene != null && _combat != null)
@@ -218,6 +229,7 @@ namespace PlanetDiscover.Presentation.Audio
         {
             _bindRetry.NoteSceneEvent(Now);
             _socketScanPending = true; // um scan desta cena no próximo Update (depois dos Start)
+            NoteUitkRescan();
         }
 
         private void OnUnityActiveSceneChanged(Scene previous, Scene current)
@@ -225,6 +237,7 @@ namespace PlanetDiscover.Presentation.Audio
             CleanupDestroyedBindings();
             _bindRetry.NoteSceneEvent(Now);
             _socketScanPending = true;
+            NoteUitkRescan();
         }
 
         private void OnUnitySceneUnloaded(Scene scene)
@@ -1065,7 +1078,15 @@ namespace PlanetDiscover.Presentation.Audio
                 if (go.GetComponent<SfxUiButtonHook>() != null || go.GetComponent<UnityEngine.EventSystems.EventTrigger>() != null) continue;
                 go.AddComponent<SfxUiButtonHook>();
             }
+        }
 
+        /// <summary>
+        /// UI Toolkit: registra hover/clique nas raízes dos UIDocument. SEM varredura periódica: roda quando a cena muda
+        /// (próximo Update, depois dos Start; e mais uma vez UitkLateRescanSeconds depois, para UIDocument criado por script
+        /// no 1º segundo) e na hora em que um painel abre pelo SfxBus (o painel que abre já pertence a um UIDocument vivo).
+        /// </summary>
+        private void RegisterUitkRoots()
+        {
             _uitkRoots.RemoveWhere(r => r == null || r.panel == null);
             var docs = FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None);
             for (int i = 0; i < docs.Length; i++)
@@ -1111,9 +1132,11 @@ namespace PlanetDiscover.Presentation.Audio
             PlayUiClick(UitkLooksLikeTab(b));
         }
 
+        private void NoteUitkRescan() => _uitkRescanPending = true;
+
         private void OnPanelChanged(string panelName, bool open)
         {
-            if (open) _clickGate.NoteOpen(Now);
+            if (open) { _clickGate.NoteOpen(Now); RegisterUitkRoots(); } // UIDocument novo/recriado: painel que abre já tem raiz viva
             if (_mx == null) return;
             string n = panelName ?? string.Empty;
             if (open && (n.IndexOf("invent", System.StringComparison.OrdinalIgnoreCase) >= 0
