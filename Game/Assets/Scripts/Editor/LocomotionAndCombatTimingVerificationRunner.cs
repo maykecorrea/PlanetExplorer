@@ -103,9 +103,36 @@ namespace PlanetDiscover.EditorTools
                 try
                 {
                     float maxJump = MeasureSequencePops(go, anim, out string worst);
-                    sb.AppendLine($"Sequência idle→corre→para→corre→golpe→corre: maior salto de osso num quadro = {maxJump * 100f:F1} cm ({worst})");
+                    sb.AppendLine($"Sequência idle→corre→para→corre→andar→correr→combo 1-2-3→anda na recuperação→para→reação: maior salto de osso num quadro = {maxJump * 100f:F1} cm ({worst})");
                     foreach (var kv in PhaseMax) sb.AppendLine($"    fase '{kv.Key}': {kv.Value * 100f:F1} cm");
-                    if (maxJump > 0.06f) { fails++; sb.AppendLine("  FALHA: salto do tronco/cabeça acima de 6 cm num quadro (pop)"); }
+                    // Golpes: compara com o passo natural do próprio clip; pop = salto 25% acima do natural (e > 6 cm)
+                    float worstExcess = 0f; string worstPhase = "";
+                    foreach (var kv in PhaseMax)
+                    {
+                        float allowed = 0.06f;
+                        if (NaturalPhase.TryGetValue(kv.Key, out var np))
+                        {
+                            var go2 = SpawnHero(profile, out _);
+                            try { float nat = NaturalMaxStep(go2, np.clip, np.startN, np.pb, np.seconds); allowed = Mathf.Max(allowed, nat * 1.25f); sb.AppendLine($"    natural '{kv.Key}': {nat * 100f:F1} cm/quadro (limite {allowed * 100f:F1})"); }
+                            finally { UnityEngine.Object.DestroyImmediate(go2); }
+                        }
+                        if (kv.Value - allowed > worstExcess) { worstExcess = kv.Value - allowed; worstPhase = kv.Key; }
+                    }
+                    NaturalPhase.Clear();
+                    if (worstExcess > 0f) { fails++; sb.AppendLine($"  FALHA: pop em '{worstPhase}' ({worstExcess * 100f:F1} cm acima do limite)"); }
+                    sb.Append(Trace); Trace.Clear();
+                    sb.AppendLine($"Combo com tempo medido (blend de entrada {HeroAnimationController.StrikeBlendSeconds:F2} s; evento de impacto x tempo calculado):");
+                    sb.Append(ComboReport); ComboReport.Clear();
+                    if (ComboFails > 0) { fails++; sb.AppendLine($"  FALHA: {ComboFails} golpe(s) sem impacto no tempo"); ComboFails = 0; }
+                }
+                finally { UnityEngine.Object.DestroyImmediate(go); }
+            }
+            {
+                var go = SpawnHero(profile, out var anim);
+                try
+                {
+                    sb.AppendLine(MeasureDeath(go, anim, out bool ok));
+                    if (!ok) { fails++; sb.AppendLine("  FALHA: a morte não chegou ao chão / não ficou deitada"); }
                 }
                 finally { UnityEngine.Object.DestroyImmediate(go); }
             }
@@ -323,6 +350,7 @@ namespace PlanetDiscover.EditorTools
                     {
                         float j = (local - prev[b]).magnitude;
                         if (j > max) { max = j; worstLocal = $"{bones[b]} em '{phase}'"; }
+                        if (j > 0.05f) Trace.AppendLine($"    salto {j * 100f:F1} cm {bones[b]} em '{phase}': estado={anim.CurrentState} clip={anim.ActiveClipResourceName} slot={anim.ActiveSlotIndex} t={anim.ActivePlayableTime:F3} pb={anim.ActivePlayableSpeed:F2}");
                         if (!PhaseMax.TryGetValue(phase, out float pm) || j > pm) PhaseMax[phase] = j;
                     }
                     prev[b] = local;
@@ -345,11 +373,91 @@ namespace PlanetDiscover.EditorTools
             Run("retoma no meio da parada", 0.5f, 7f);
             Run("andar", 0.6f, 1.5f);
             Run("correr", 0.6f, 7f);
-            Run("golpe", 0.6f, 0f, () => anim.TriggerWeaponComboAttack(go.transform.position + go.transform.forward * 2f));
-            Run("golpe 2 (interrompe o 1)", 0.3f, 0f, () => anim.TriggerWeaponComboAttack(go.transform.position + go.transform.forward * 2f));
-            Run("volta a correr", 0.8f, 7f);
+            // Combo de Khar-Dûn: cada golpe só começa na janela de recuperação do anterior (como no jogo)
+            Vector3 alvo = go.transform.position + go.transform.forward * 2f;
+            float[] desired = { 0.20f, 0.20f, 0.26f };
+            HeroAnimationController.TimedActionInfo info = default;
+            for (int k = 0; k < 3; k++)
+            {
+                string clip = PlanetDiscover.Presentation.KharDunWorldCombatController.ResolveComboClip(anim, k);
+                var st = k == 0 ? HeroMotionState.StrikeObject : k == 1 ? HeroMotionState.MeleeDownwardAttack : HeroMotionState.CriticalStepBackAttack;
+                float impactAt = -1f, t0 = 0f;
+                void OnEv(HeroAnimationController.ActionEventKind kind, string tag) { if (kind == HeroAnimationController.ActionEventKind.Impact && impactAt < 0f) impactAt = anim.TimedActionElapsed; }
+                anim.ActionEvent += OnEv;
+                if (float.TryParse(Environment.GetEnvironmentVariable("PD_VERIFY_STRIKE_BLEND") ?? "", System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float bl)) HeroAnimationController.StrikeBlendSeconds = bl;
+                info = anim.PlayTimedAction(clip, st, desired[k], "basic_" + (k + 1), alvo, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 0.70f);
+                int guard = 0;
+                while (anim.IsActionCommitted && guard++ < 200)
+                {
+                    anim.SetExplorationLocomotion(0f, false, 0f, Dt, 0f); anim.EvaluateGraphStepForBatch(Dt); t0 += Dt;
+                    Sample($"golpe {k + 1} ({clip})", false);
+                    if (k < 2 && guard <= 12) Trace.AppendLine($"    golpe{k + 1} q{guard}: slot={anim.ActiveSlotIndex} t={anim.ActivePlayableTime:F3} maxFase={(PhaseMax.TryGetValue($"golpe {k + 1} ({clip})", out var pmx) ? pmx * 100f : 0f):F1} cm");
+                }
+                anim.ActionEvent -= OnEv;
+                NaturalPhase[$"golpe {k + 1} ({clip})"] = (clip, info.StartNormalized, info.Playback, t0);
+                ComboReport.AppendLine($"  golpe {k + 1}: clip '{clip}' playback {info.Playback:F2}x | impacto pedido {desired[k]:F2} s, calculado {info.ImpactSeconds:F2} s, evento em {impactAt:F2} s | recuperação {info.RecoverySeconds:F2} s | fim {info.DurationSeconds:F2} s");
+                if (!info.Valid || impactAt < 0f || Mathf.Abs(impactAt - info.ImpactSeconds) > Dt * 1.5f) ComboFails++;
+            }
+            // anda na recuperação do golpe 3: cancela e volta à corrida
+            Run("anda na recuperação (cancela o golpe 3)", 0.8f, 7f, () => anim.CancelTimedAction(blendToIdle: false));
+            Run("para", 0.5f, 0f);
+            Run("reação ao golpe", 0.6f, 0f, () => anim.TriggerTimedHitReact(go.transform.position + go.transform.right * 2f));
             worst = worstLocal;
             return max;
+        }
+
+        public static Dictionary<string, (string clip, float startN, float pb, float seconds)> NaturalPhase = new Dictionary<string, (string, float, float, float)>();
+
+        /// <summary>Maior passo por quadro do tronco/cabeça do PRÓPRIO clip (sem blend), no mesmo trecho e playback:
+        /// separa movimento natural rápido (golpe) de pop de transição.</summary>
+        private static float NaturalMaxStep(GameObject go, string clipName, float startN, float pb, float seconds)
+        {
+            var clip = HeroAnimationController.LoadClipByResourceName(clipName);
+            if (clip == null) return 0f;
+            var animator = go.GetComponentInChildren<Animator>();
+            var bones = new[] { HumanBodyBones.Hips, HumanBodyBones.Spine, HumanBodyBones.Chest, HumanBodyBones.Neck, HumanBodyBones.Head };
+            var prev = new Vector3[bones.Length];
+            float max = 0f;
+            int n = Mathf.RoundToInt(seconds / Dt);
+            for (int i = 0; i <= n; i++)
+            {
+                float t = Mathf.Min(clip.length, startN * clip.length + i * Dt * pb);
+                clip.SampleAnimation(go, t);
+                for (int b = 0; b < bones.Length; b++)
+                {
+                    var tr = animator.GetBoneTransform(bones[b]); if (tr == null) continue;
+                    Vector3 local = go.transform.InverseTransformPoint(tr.position) * go.transform.lossyScale.y;
+                    if (i > 0) max = Mathf.Max(max, (local - prev[b]).magnitude);
+                    prev[b] = local;
+                }
+            }
+            return max;
+        }
+
+        public static StringBuilder ComboReport = new StringBuilder();
+        public static int ComboFails;
+
+        /// <summary>Morte: a queda tem que chegar ao chão e o corpo ficar deitado (sem voltar ao idle).</summary>
+        private static string MeasureDeath(GameObject go, HeroAnimationController anim, out bool ok)
+        {
+            var animator = go.GetComponentInChildren<Animator>();
+            var hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            float h0 = go.transform.InverseTransformPoint(hips.position).y * go.transform.lossyScale.y;
+            var dc = anim.GetLoadedClip(HeroMotionState.Dying);
+            string dn = dc != null ? HeroAnimationController.GetResourceNameOfClip(dc) : "";
+            float fall = HeroAnimationController.GetDeathFallClipSeconds(dn);
+            float speed = Mathf.Clamp(fall / 1.2f, 1f, 2.4f);
+            anim.TriggerDeath(speed);
+            float tGround = -1f, hEnd = 0f;
+            for (int i = 0; i < Mathf.RoundToInt(3.0f / Dt); i++)
+            {
+                anim.SetExplorationLocomotion(0f, false, 0f, Dt, 0f); anim.EvaluateGraphStepForBatch(Dt);
+                float h = go.transform.InverseTransformPoint(hips.position).y * go.transform.lossyScale.y;
+                if (tGround < 0f && h < h0 * 0.45f) tGround = i * Dt;
+                hEnd = h;
+            }
+            ok = tGround > 0f && tGround < 1.8f && hEnd < h0 * 0.45f && anim.CurrentState == HeroMotionState.Dying;
+            return $"Morte: clip '{dn}' playback {speed:F2}x | quadril {h0:F2} m → chão em {tGround:F2} s | após 3 s quadril {hEnd:F2} m, estado {anim.CurrentState}";
         }
     }
 }

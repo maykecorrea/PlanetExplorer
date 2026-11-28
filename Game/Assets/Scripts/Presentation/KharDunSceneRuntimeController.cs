@@ -664,10 +664,19 @@ namespace PlanetDiscover.Presentation
             {
                 move = ComputeClickMoveInput();
             }
+            // Golpe com tempo medido: até o início da recuperação o herói fica plantado (o caminho do clique
+            // continua guardado); na recuperação, andar cancela o resto do golpe (Diablo IV).
+            bool actionHold = false;
+            var ha = HeroAnimator;
+            if (ha != null && ha.IsTimedActionActive && move.sqrMagnitude > 0.001f)
+            {
+                if (ha.IsActionCommitted) { move = Vector2.zero; isSprinting = false; actionHold = true; }
+                else ha.CancelTimedAction(blendToIdle: false);
+            }
             bool clickMoving = IsClickMoving;
             bool movedStep = ApplyMovementStep(move, dt, isSprinting);
             // Caminho do clique travado por um obstáculo físico (prop): desiste em vez de "patinar" no lugar
-            if (clickMoving && IsClickMoving)
+            if (clickMoving && IsClickMoving && !actionHold)
             {
                 _clickStuckTimer = movedStep ? 0f : _clickStuckTimer + dt;
                 if (_clickStuckTimer > 0.6f) { ClearClickMove(); _clickStuckTimer = 0f; }

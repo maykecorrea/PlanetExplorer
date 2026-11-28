@@ -61,7 +61,31 @@ namespace PlanetDiscover.Presentation
             public readonly EnmityTable Enmity = new EnmityTable();
             public bool IsBoss;
             public KharDunCrabBossController Boss;
+            // Golpe sofrido: empurrão restante (m, no chão) e ataque telegrafado em andamento
+            public Vector3 Knockback;
+            public float AttackImpactTimer = -1f;
+            public bool AttackOnPartner;
         }
+
+        // ===== Tempo dos golpes (Diablo IV: antecipação curta → impacto → recuperação cancelável) =====
+        // O dano sai NO IMPACTO medido do clip (ClipMotionTable), não no clique.
+        private const float BasicImpactSeconds = 0.20f;     // golpes 1 e 2 do combo
+        private const float FinisherImpactSeconds = 0.26f;  // golpe 3 (mais peso)
+        private const float SkillImpactSeconds = 0.34f;     // habilidades (próximo do ImpactDelay 0,35 do catálogo)
+        private const float EnemyImpactSeconds = 0.45f;     // telegrafado: dá para sair do alcance
+        private const float ComboResetSeconds = 0.60f;      // pausa maior que isso recomeça no golpe 1
+        private const float HitStopNormal = 0.045f, HitStopFinisher = 0.065f, HitStopCrit = 0.075f;
+        private const float WhiffExtraMeters = 1.0f;        // alvo que saiu do alcance antes do impacto = golpe no ar
+        private const float EnemyDodgeExtraMeters = 0.6f;
+
+        private sealed class PendingHit { public float Timer; public Action Apply; }
+        private readonly List<PendingHit> _pendingHits = new List<PendingHit>();
+        private int _comboStep;
+        private float _sinceLastBasic = 99f;
+        private bool _bufferedAttack;
+
+        /// <summary>Gancho para VFX/som no instante do impacto do herói: (id da skill ou "basic_N", posição do alvo, crítico).</summary>
+        public event Action<string, Vector3, bool> HeroStrikeImpact;
 
         // Regras portadas da Arena (mesmos números): golpe básico 0,55 s; inimigo ataca a cada 2,1 s; aliado a cada 2,2 s.
         private const float BasicAttackInterval = 0.55f;
@@ -328,6 +352,7 @@ namespace PlanetDiscover.Presentation
 
             UpdateHover();
             HandleCombatInput();
+            TickPendingHits(dt);
             TickHeroEngage(dt);
             TickPartner(dt);
             TickEnemies(dt);
@@ -499,16 +524,25 @@ namespace PlanetDiscover.Presentation
             }
 
             _scene.ClearClickMove();
-            _scene.FaceHeroTowards(tp);
             var mouse = UnityEngine.InputSystem.Mouse.current;
             bool holding = mouse != null && mouse.leftButton.isPressed;
+            bool pressedAgain = (mouse != null && mouse.leftButton.wasPressedThisFrame) || DesktopInputRouter.WasPrimaryAttackPressed();
+
+            // Golpe comprometido (antes da recuperação): não gira, não troca de golpe; guarda o próximo comando
+            var anim = _scene.HeroAnimator;
+            if (anim != null && anim.IsActionCommitted)
+            {
+                if (pressedAgain) _bufferedAttack = true;
+                return;
+            }
+            _scene.FaceHeroTowards(tp);
 
             if (slot != null)
             {
                 if (Hero.GetSkillCooldown(slot.SkillId) > 0.01f || Hero.CurrentMp < slot.MpCost) { _queuedSlot = -1; return; }
                 Hero.CurrentMp -= slot.MpCost;
                 if (slot.CooldownTotalSeconds > 0.01f) Hero.SetSkillCooldown(slot.SkillId, slot.CooldownTotalSeconds);
-                PerformHeroStrike(_target, slot.PowerMultiplier, !slot.IsBasicFreeSkill, slot.Element);
+                StartHeroStrike(_target, slot.PowerMultiplier, !slot.IsBasicFreeSkill, slot.Element, slot.SkillId, range);
                 _basicCd = BasicAttackInterval;
                 _queuedSlot = -1;
                 return;
@@ -518,17 +552,107 @@ namespace PlanetDiscover.Presentation
             {
                 _basicCd = BasicAttackInterval;
                 var tgt = _target;
-                PerformHeroStrike(tgt, 1.0f, false, ElementType.Physical);
-                // Clique simples = 1 golpe em alvo parado; segurar o clique ou alvo já agressivo mantém o ataque
-                if (!holding && _target == tgt && tgt.State == EnemyState.Idle) _target = null;
+                bool chained = _bufferedAttack || holding || tgt.State != EnemyState.Idle;
+                _bufferedAttack = false;
+                StartHeroStrike(tgt, 1.0f, false, ElementType.Physical, null, range);
+                // Clique simples = 1 golpe em alvo parado; segurar o clique, clicar de novo durante o golpe
+                // (buffer) ou alvo já agressivo mantém o ataque
+                if (!chained && _target == tgt && tgt.State == EnemyState.Idle) _target = null;
             }
         }
 
-        private void PerformHeroStrike(WorldEnemy e, float power, bool isSkill, ElementType element)
+        /// <summary>Clip do golpe N do combo pelo perfil do herói. Clip sem antecipação medida (impacto já no
+        /// começo, ex. "ataquecritical...") não serve de golpe: cai no golpe para baixo, que tem impacto claro.</summary>
+        public static string ResolveComboClip(HeroAnimationController anim, int step)
+        {
+            var prof = anim.ActiveProfile;
+            string clip = prof == null ? null : (step == 0 ? prof.Attack1Clip : step == 1 ? prof.Attack2Clip : prof.Attack3Clip);
+            if (string.IsNullOrEmpty(clip))
+            {
+                var c = anim.GetLoadedClip(step == 0 ? HeroMotionState.StrikeObject : step == 1 ? HeroMotionState.MeleeDownwardAttack : HeroMotionState.CriticalStepBackAttack);
+                clip = c != null ? HeroAnimationController.GetResourceNameOfClip(c) : null;
+            }
+            if (!IsUsableStrikeClip(clip)) clip = "Standing Melee Attack Downward";
+            return clip;
+        }
+
+        public static bool IsUsableStrikeClip(string clip)
+        {
+            if (string.IsNullOrEmpty(clip)) return false;
+            if (!ClipMotionTable.TryGet(clip, out var d)) return true; // sem medida: usa o padrão 40%/60%
+            float len = Mathf.Max(0.05f, d.LengthSeconds);
+            // precisa de ≥0,12 s de antecipação antes do impacto (clips de 8,3 s com cauda parada servem:
+            // a ação termina logo depois da recuperação)
+            return d.ImpactT * len >= 0.12f;
+        }
+
+        /// <summary>Começa o golpe: anima com tempo medido e agenda o dano para o impacto.</summary>
+        private void StartHeroStrike(WorldEnemy e, float power, bool isSkill, ElementType element, string skillId, float range)
+        {
+            var anim = _scene.HeroAnimator;
+            Vector3 tp = EnemyPos(e);
+            if (!isSkill)
+            {
+                _comboStep = _sinceLastBasic <= ComboResetSeconds + BasicAttackInterval ? (_comboStep + 1) % 3 : 0;
+                _sinceLastBasic = 0f;
+            }
+            int step = isSkill ? -1 : _comboStep;
+            bool finisher = step == 2;
+            string tag = isSkill ? (skillId ?? "skill") : "basic_" + (step + 1);
+
+            float impactDelay = 0f;
+            if (anim != null)
+            {
+                string clip; HeroMotionState st; float desired; float maxTotal;
+                if (isSkill)
+                {
+                    var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
+                    clip = spec != null && IsUsableStrikeClip(spec.AnimationClip) ? spec.AnimationClip : anim.ActiveProfile?.CastDefaultClip;
+                    if (!IsUsableStrikeClip(clip)) clip = "Sword_and_Shield_Pack_sword and shield power up";
+                    st = HeroMotionState.MagicCast1; desired = SkillImpactSeconds; maxTotal = 1.0f;
+                }
+                else
+                {
+                    clip = ResolveComboClip(anim, step);
+                    st = step == 0 ? HeroMotionState.StrikeObject : step == 1 ? HeroMotionState.MeleeDownwardAttack : HeroMotionState.CriticalStepBackAttack;
+                    desired = finisher ? FinisherImpactSeconds : BasicImpactSeconds; maxTotal = 0.70f;
+                }
+                var info = anim.PlayTimedAction(clip, st, desired, tag, tp, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, maxTotal);
+                if (info.Valid) impactDelay = info.ImpactSeconds;
+            }
+            _scene.HeroWeapon?.TriggerWeaponSwingTrail(impactDelay + (isSkill ? 0.22f : 0.14f),
+                isSkill ? new Color(0.35f, 0.92f, 1.0f) : (Color?)null, isSkill ? 1.35f : (finisher ? 1.15f : 1.0f));
+
+            float reach = range + (e.IsBoss ? 2.2f : 0f) + WhiffExtraMeters;
+            _pendingHits.Add(new PendingHit
+            {
+                Timer = impactDelay,
+                Apply = () =>
+                {
+                    if (!IsAlive(e) || _heroDeathTimer > 0f) return;
+                    if (FlatDist(HeroPos, EnemyPos(e)) > reach) return; // saiu do alcance: golpe no ar
+                    PerformHeroStrike(e, power, isSkill, element, finisher, tag);
+                }
+            });
+        }
+
+        private void TickPendingHits(float dt)
+        {
+            _sinceLastBasic += dt;
+            for (int i = _pendingHits.Count - 1; i >= 0; i--)
+            {
+                var h = _pendingHits[i];
+                h.Timer -= dt;
+                if (h.Timer > 0f) continue;
+                _pendingHits.RemoveAt(i);
+                h.Apply?.Invoke();
+            }
+        }
+
+        /// <summary>Impacto do golpe do herói (chamado no tempo do impacto do clip): dano, reação, empurrão, hit-stop.</summary>
+        private void PerformHeroStrike(WorldEnemy e, float power, bool isSkill, ElementType element, bool finisher = false, string tag = null)
         {
             var hero = Hero;
-            _scene.HeroAnimator?.TriggerActionAnimation(isSkill ? HeroMotionState.MagicCast1 : HeroMotionState.MeleeDownwardAttack, isSkill ? 0.85f : 0.52f);
-            _scene.HeroWeapon?.TriggerWeaponSwingTrail(isSkill ? 0.48f : 0.34f, isSkill ? new Color(0.35f, 0.92f, 1.0f) : (Color?)null, isSkill ? 1.35f : 1.0f);
 
             Vector3 hp = HeroPos;
             Vector3 ep = EnemyPos(e);
@@ -553,8 +677,20 @@ namespace PlanetDiscover.Presentation
             {
                 dealt = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, e.Level, hero.BaseAtk, e.Def, crit, heightMult * arcMult, power);
                 e.Hp = Mathf.Max(0, e.Hp - dealt);
-                e.Anim?.TriggerActionAnimation(HeroMotionState.ReactionHit, 0.3f);
+                if (e.Hp > 0)
+                {
+                    // Reação direcional curta; não cancela um ataque que o inimigo já telegrafou
+                    if (e.AttackImpactTimer < 0f) e.Anim?.TriggerTimedHitReact(hp);
+                    float push = (finisher ? 0.55f : 0.22f) + (crit ? 0.15f : 0f) + (isSkill ? 0.2f : 0f);
+                    if (e.Rank == MonsterCombatRank.General) push *= 0.5f;
+                    Vector3 away = new Vector3(ep.x - hp.x, 0f, ep.z - hp.z);
+                    if (away.sqrMagnitude > 0.0001f) e.Knockback += away.normalized * push;
+                }
             }
+            // Hit-stop junto do estágio de recuo do VisceralCombatImpactController (+0,032 s): os dois viram UMA parada
+            // (o rig usa o maior valor), em vez de duas travadas seguidas.
+            float stop = crit ? HitStopCrit : (finisher || isSkill ? HitStopFinisher : HitStopNormal);
+            _pendingHits.Add(new PendingHit { Timer = 0.032f, Apply = () => HD2DCameraRig.TriggerGlobalHitStop(stop) });
 
             e.ShowBarTimer = 4f;
             e.Enmity.AddEnmity(HeroUnitId, dealt * 0.45f, dealt * 1.10f);
@@ -565,7 +701,8 @@ namespace PlanetDiscover.Presentation
             string arcTag = TacticalTerrainRules.ArcLabel(arc);
             if (!string.IsNullOrEmpty(arcTag))
                 FloatingDamageNumberSystem.Spawn(popAt + Vector3.up * 0.6f, 0, DamagePopupKind.Status, false, false, arcTag);
-            VisceralCombatImpactController.PlayStaggeredHitSequence(ep, hp, element, crit, spawnBlood: !e.IsBoss, intensity: isSkill ? 1.25f : 1f);
+            VisceralCombatImpactController.PlayStaggeredHitSequence(ep, hp, element, crit, spawnBlood: !e.IsBoss, intensity: isSkill ? 1.25f : (finisher ? 1.12f : 1f));
+            HeroStrikeImpact?.Invoke(tag ?? (isSkill ? "skill" : "basic"), ep, crit);
 
             if (e.Hp <= 0) OnEnemyKilled(e);
         }
@@ -599,6 +736,26 @@ namespace PlanetDiscover.Presentation
             if (e == null || FlatDist(pt.position, EnemyPos(e)) > (e.IsBoss ? 5.5f : 3.5f)) return;
             _partnerAttackTimer = 0f;
 
+            // Golpe do parceiro com tempo medido: o dano sai no impacto (~0,28 s), como o do herói
+            float impact = 0f;
+            var pa = _scene.PartnerAnimator;
+            if (pa != null)
+            {
+                var c = pa.GetLoadedClip(HeroMotionState.MeleeDownwardAttack);
+                var info = c != null ? pa.PlayTimedAction(HeroAnimationController.GetResourceNameOfClip(c), HeroMotionState.MeleeDownwardAttack,
+                    0.28f, "partner_attack", EnemyPos(e), 0.07f, 0.8f, 2.2f, 0.8f) : default;
+                if (info.Valid) impact = info.ImpactSeconds;
+            }
+            var target = e;
+            _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyPartnerHit(target) });
+        }
+
+        private void ApplyPartnerHit(WorldEnemy e)
+        {
+            var p = PartnerUnit;
+            var pt = _scene.PartnerTransform;
+            if (p == null || pt == null || p.IsDowned || p.CurrentHp <= 0 || !IsAlive(e)) return;
+            if (FlatDist(pt.position, EnemyPos(e)) > (e.IsBoss ? 5.5f : 3.5f) + WhiffExtraMeters) return;
             float pY = pt.position.y;
             float eY = e.IsBoss ? _bossGroundY : e.GroundY;
             int dmg;
@@ -615,7 +772,6 @@ namespace PlanetDiscover.Presentation
                 dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(p.Level, e.Level, p.BaseAtk, e.Def, false, h);
                 e.Hp = Mathf.Max(0, e.Hp - dmg);
             }
-            _scene.PartnerAnimator?.TriggerActionAnimation(HeroMotionState.MeleeDownwardAttack, 0.45f);
             e.Enmity.AddEnmity(PartnerUnitId, dmg * 0.45f, dmg * 1.10f);
             e.ShowBarTimer = 4f;
             FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dmg, DamagePopupKind.Physical);
@@ -643,7 +799,8 @@ namespace PlanetDiscover.Presentation
                     if (e.DyingTimer <= 0f) { e.State = EnemyState.Dead; e.T.gameObject.SetActive(false); }
                     continue;
                 }
-                if (heroDead && (e.State == EnemyState.Chase || e.State == EnemyState.Attack)) BeginReturn(e);
+                if (e.Knockback.sqrMagnitude > 0.0004f) ApplyKnockback(e, dt);
+                if (heroDead && (e.State == EnemyState.Chase || e.State == EnemyState.Attack)) { e.AttackImpactTimer = -1f; BeginReturn(e); }
 
                 switch (e.State)
                 {
@@ -686,10 +843,35 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        /// <summary>Empurrão do golpe: ~0,12 s, só por chão andável (nunca atravessa parede/penhasco).</summary>
+        private void ApplyKnockback(WorldEnemy e, float dt)
+        {
+            var nav = Nav;
+            Vector3 p = e.T.position;
+            Vector3 step = e.Knockback * Mathf.Clamp01(dt / 0.12f * 1.6f);
+            if (step.magnitude > e.Knockback.magnitude) step = e.Knockback;
+            e.Knockback -= step;
+            if (e.Knockback.sqrMagnitude < 0.0004f) e.Knockback = Vector3.zero;
+            float nx = p.x + step.x, nz = p.z + step.z;
+            if (nav != null && !nav.CanMoveWorld(p.x, p.z, nx, nz)) { e.Knockback = Vector3.zero; return; }
+            float gridY = nav != null && nav.WorldToCell(nx, nz, out int gx, out int gy) ? nav.CellWorldY(gx, gy) : e.GroundY;
+            float groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(nx, gridY, nz), gridY, e.T, _scene.HeroTransform, 0.6f);
+            e.GroundY = groundY;
+            e.T.position = new Vector3(nx, groundY + e.FootOffsetY, nz);
+        }
+
         private void TickEnemyCombat(WorldEnemy e, float dt)
         {
             Vector3 p = e.T.position;
-            if (FlatDist(p, e.Home) > LeashMeters) { BeginReturn(e); return; }
+            if (FlatDist(p, e.Home) > LeashMeters) { e.AttackImpactTimer = -1f; BeginReturn(e); return; }
+
+            // Ataque telegrafado em andamento: o inimigo termina o golpe; o dano sai no impacto se o alvo ainda estiver perto
+            if (e.AttackImpactTimer >= 0f)
+            {
+                e.AttackImpactTimer -= dt;
+                if (e.AttackImpactTimer < 0f) ResolveEnemyAttack(e);
+                return;
+            }
 
             var partner = PartnerUnit;
             bool partnerOk = partner != null && !partner.IsDowned && partner.CurrentHp > 0;
@@ -715,13 +897,38 @@ namespace PlanetDiscover.Presentation
             if (e.AttackCd > 0f) return;
             e.AttackCd = EnemyAttackInterval;
 
+            // Telegrafa: anima com o impacto em ~0,45 s; o dano é resolvido no impacto (ResolveEnemyAttack)
+            e.AttackOnPartner = targetPartner;
+            float impact = EnemyImpactSeconds;
+            if (e.Anim != null)
+            {
+                var c = e.Anim.GetLoadedClip(HeroMotionState.MeleeDownwardAttack);
+                var info = c != null
+                    ? e.Anim.PlayTimedAction(HeroAnimationController.GetResourceNameOfClip(c), HeroMotionState.MeleeDownwardAttack,
+                        EnemyImpactSeconds, "enemy_attack", tp, 0.08f, 0.7f, 2.0f, 1.0f)
+                    : default;
+                if (info.Valid) impact = info.ImpactSeconds;
+            }
+            e.AttackImpactTimer = impact;
+        }
+
+        private void ResolveEnemyAttack(WorldEnemy e)
+        {
+            e.AttackImpactTimer = -1f;
+            if (e.T == null || e.State == EnemyState.Dying || e.State == EnemyState.Dead || _heroDeathTimer > 0f) return;
+            var partner = PartnerUnit;
+            bool targetPartner = e.AttackOnPartner && partner != null && !partner.IsDowned && partner.CurrentHp > 0;
+            Transform tt = targetPartner ? _scene.PartnerTransform : _scene.HeroTransform;
+            Vector3 tp = targetPartner && tt != null ? tt.position : HeroPos;
+            Vector3 p = e.T.position;
+            if (FlatDist(p, tp) > e.AttackRange + EnemyDodgeExtraMeters) return; // esquivou saindo do alcance
+
             var unit = targetPartner ? partner : Hero;
             float tY = targetPartner && tt != null ? tt.position.y : _scene.CurrentHeroGroundY;
             float h = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(e.GroundY, tY);
             var arc = TacticalTerrainRules.ComputeArc(p.x, p.z, tp.x, tp.z, tt != null ? tt.eulerAngles.y : 0f);
             float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, 0, Session.Rng);
             int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, unit.Level, e.Atk, unit.BaseDef, false, h * arcMult);
-            e.Anim?.TriggerActionAnimation(HeroMotionState.MeleeDownwardAttack, 0.5f);
             ApplyDamageToParty(unit, targetPartner, dmg, p);
         }
 
@@ -737,7 +944,8 @@ namespace PlanetDiscover.Presentation
             }
             if (isPartner)
             {
-                _scene.PartnerAnimator?.TriggerActionAnimation(HeroMotionState.ReceiveDamage, 0.32f);
+                var pa = _scene.PartnerAnimator;
+                if (pa != null && !pa.IsTimedActionActive) pa.TriggerTimedHitReact(fromPos, 0.36f);
                 if (unit.CurrentHp <= 0)
                 {
                     unit.IsDowned = true;
@@ -746,7 +954,10 @@ namespace PlanetDiscover.Presentation
                 }
                 return;
             }
-            _scene.HeroAnimator?.TriggerActionAnimation(HeroMotionState.ReceiveDamage, 0.32f);
+            // O herói só reage parado e fora de golpe (Diablo IV: golpe comum não interrompe o jogador)
+            var ha = _scene.HeroAnimator;
+            if (ha != null && !ha.IsTimedActionActive && !_scene.IsClickMoving && DesktopInputRouter.GetMoveVector().sqrMagnitude < 0.01f)
+                ha.TriggerTimedHitReact(fromPos, 0.36f);
             DesktopInputRouter.TriggerRumble(0.45f, 0.25f, 0.16f);
             if (unit.CurrentHp <= 0) OnHeroDefeated();
         }
@@ -884,7 +1095,17 @@ namespace PlanetDiscover.Presentation
             e.State = EnemyState.Dying;
             e.DyingTimer = e.IsBoss ? 2.4f : 1.6f;
             if (_target == e) { _target = null; _queuedSlot = -1; }
-            if (!e.IsBoss) e.Anim?.TriggerActionAnimation(HeroMotionState.Dying, 1.6f);
+            e.AttackImpactTimer = -1f;
+            e.Knockback = Vector3.zero;
+            if (!e.IsBoss && e.Anim != null)
+            {
+                // Queda até o chão em ~1,2 s e o corpo fica 0,8 s deitado (antes sumia no meio da queda do "Dying", 3,3 s)
+                var dc = e.Anim.GetLoadedClip(HeroMotionState.Dying);
+                float fall = HeroAnimationController.GetDeathFallClipSeconds(dc != null ? HeroAnimationController.GetResourceNameOfClip(dc) : "");
+                float speed = Mathf.Clamp(fall / 1.2f, 1f, 2.4f);
+                e.Anim.TriggerDeath(speed);
+                e.DyingTimer = fall / speed + 0.8f;
+            }
 
             var prog = Session.Chapter01Trilogy;
             if (!e.IsBoss && prog != null)
@@ -923,7 +1144,16 @@ namespace PlanetDiscover.Presentation
             _queuedSlot = -1;
             _scene.ClearClickMove();
             _scene.HeroInputLockSeconds = 2.2f;
-            _scene.HeroAnimator?.TriggerActionAnimation(HeroMotionState.Dying, 2.0f);
+            _pendingHits.Clear();
+            _bufferedAttack = false;
+            var ha = _scene.HeroAnimator;
+            if (ha != null)
+            {
+                // Cai até o chão em ~1,3 s e fica deitado até o respawn (antes levantava no meio da queda)
+                var dc = ha.GetLoadedClip(HeroMotionState.Dying);
+                float fall = HeroAnimationController.GetDeathFallClipSeconds(dc != null ? HeroAnimationController.GetResourceNameOfClip(dc) : "");
+                ha.TriggerDeath(Mathf.Clamp(fall / 1.3f, 1f, 2.4f));
+            }
             _scene.Toast("DERROTA! Voltando ao último ponto seguro...");
         }
 
@@ -945,6 +1175,7 @@ namespace PlanetDiscover.Presentation
                 _boss.Hp = brain.CurrentHp;
                 _bossEngaged = false;
             }
+            _scene.HeroAnimator?.ResetAlive();
             _scene.RespawnHeroAtLastSafePoint();
         }
 
