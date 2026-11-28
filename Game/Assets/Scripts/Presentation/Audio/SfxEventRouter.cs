@@ -117,6 +117,7 @@ namespace PlanetDiscover.Presentation.Audio
         private readonly HashSet<UnityEngine.UIElements.VisualElement> _uitkRoots = new HashSet<UnityEngine.UIElements.VisualElement>();
         private object _lastHover;
         private float _bannerCd;
+        private UnityEngine.UI.Selectable[] _selectables = new UnityEngine.UI.Selectable[64];
         private readonly SfxClickGate _clickGate = new SfxClickGate();
         private float _lastImmuneAt = -10f;
 
@@ -911,10 +912,15 @@ namespace PlanetDiscover.Presentation.Audio
         /// <summary>uGUI: põe SfxUiButtonHook nos Buttons novos (os que já têm EventTrigger próprio, como a barra de skills, já tocam som).</summary>
         private void ScanUi()
         {
-            var buttons = FindObjectsByType<UnityEngine.UI.Button>(FindObjectsSortMode.None);
-            for (int i = 0; i < buttons.Length; i++)
+            // Registro que o próprio uGUI mantém (Selectable.OnEnable/OnDisable): sem varrer a cena inteira por segundo.
+            // Mesmo conjunto do antigo FindObjectsByType<Button>: só botões ativos e habilitados.
+            int count = UnityEngine.UI.Selectable.allSelectableCount;
+            if (_selectables.Length < count) _selectables = new UnityEngine.UI.Selectable[count + 16];
+            count = UnityEngine.UI.Selectable.AllSelectablesNoAlloc(_selectables);
+            for (int i = 0; i < count; i++)
             {
-                var b = buttons[i];
+                var b = _selectables[i] as UnityEngine.UI.Button;
+                _selectables[i] = null; // não segura referência entre varreduras
                 if (b == null) continue;
                 var go = b.gameObject;
                 if (go.GetComponent<SfxUiButtonHook>() != null || go.GetComponent<UnityEngine.EventSystems.EventTrigger>() != null) continue;
