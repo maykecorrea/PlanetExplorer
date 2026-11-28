@@ -626,8 +626,9 @@ namespace PlanetDiscover.Presentation
             _queuedFreeCast = null;
             _dodgeBuffered = false;
             _dodge.Reset();
-            for (int i = _projectiles.Count - 1; i >= 0; i--) ReturnLine(_projectiles[i].Lr);
+            for (int i = _projectiles.Count - 1; i >= 0; i--) { ReturnLine(_projectiles[i].Lr); SkillWorldVfx.EndProjectile(_projectiles[i].Vfx); }
             _projectiles.Clear();
+            ResetSkillEffectsOnHeroDeath();
         }
 
         /// <summary>i-frames: chamado no início do ApplyDamageToParty. true = dano ignorado.</summary>

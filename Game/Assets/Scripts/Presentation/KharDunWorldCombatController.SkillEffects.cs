@@ -130,6 +130,16 @@ namespace PlanetDiscover.Presentation
         private static void StatusPopup(Vector3 at, StatusEffectType t, float height)
             => FloatingDamageNumberSystem.Spawn(at + Vector3.up * height, 0, DamagePopupKind.Status, false, false, t.ToString());
 
+        /// <summary>Morte do herói: status do grupo não atravessam o respawn; contexto de partes zerado.</summary>
+        private void ResetSkillEffectsOnHeroDeath()
+        {
+            Hero?.Statuses?.Clear();
+            PartnerUnit?.Statuses?.Clear();
+            _partLedger = null;
+            _partIndex = -1;
+            _dodgeFromPad = false;
+        }
+
         // ===================== Status nos inimigos =====================
         private CombatUnitState EnemyStatus(WorldEnemy e, bool create)
         {
@@ -437,6 +447,7 @@ namespace PlanetDiscover.Presentation
             var spec = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
             Color c1 = spec != null ? spec.PrimaryColor : new Color(0.35f, 0.92f, 1f);
             var beam = SkillWorldVfx.ChannelBeam(o + Vector3.up * 1.1f, end + Vector3.up * 1.1f, c1, Mathf.Max(0.25f, d.HalfWidthMeters * 1.2f));
+            if (beam != null) beam.Lifetime = ChannelTicks * ChannelTickSeconds + 0.6f; // rede de segurança (morte/fila limpa)
             _scene.HeroInputLockSeconds = Mathf.Max(_scene.HeroInputLockSeconds, ChannelTicks * ChannelTickSeconds);
             var L = NewLedger(s, ChannelTicks);
             for (int k = 0; k < ChannelTicks; k++)
