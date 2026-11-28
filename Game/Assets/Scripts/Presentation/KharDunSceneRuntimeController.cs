@@ -750,8 +750,8 @@ namespace PlanetDiscover.Presentation
                     _heroActor, _heroAnim, _heroFootOffsetY, _currentHeroGroundY, dt);
             }
 
-            // Parceiro (Valerius Korr em B e C) acompanha suavemente e aterrado no piso 3D
-            if (_partnerActor != null && _heroActor != null)
+            // Parceiro (Valerius Korr em B e C) acompanha suavemente e aterrado no piso 3D (caído fica onde caiu)
+            if (_partnerActor != null && _heroActor != null && (_partnerAnim == null || !_partnerAnim.IsDead))
             {
                 Vector3 desiredP = new Vector3(
                     _heroActor.position.x - _heroActor.forward.x * 2.1f,
@@ -1154,6 +1154,16 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>Derrota no mapa: volta ao último Checkpoint usado (ou ao spawn do cenário).</summary>
+        /// <summary>Parceiro levantado (checkpoint): reaparece ao lado do herói em vez de deslizar pelo mapa.</summary>
+        public void SnapPartnerNearHero()
+        {
+            if (_partnerActor == null || _heroActor == null) return;
+            Vector3 p = _heroActor.position - _heroActor.forward * 1.6f;
+            HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(new Vector3(p.x, _currentHeroGroundY, p.z), IsWorldPointWalkable, out Vector3 valid, out float gridY);
+            float y = HeroRuntimeSpawnAndLocomotion.SampleGroundY(valid, gridY, _partnerActor, _heroActor);
+            _partnerActor.position = new Vector3(valid.x, y + _partnerFootOffsetY, valid.z);
+        }
+
         public void RespawnHeroAtLastSafePoint()
         {
             ClearClickMove();

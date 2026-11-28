@@ -949,7 +949,13 @@ namespace PlanetDiscover.Presentation
                 if (unit.CurrentHp <= 0)
                 {
                     unit.IsDowned = true;
-                    _scene.PartnerAnimator?.TriggerActionAnimation(HeroMotionState.Dying, 1.6f);
+                    // Fica caído até o checkpoint (antes levantava sozinho em 1,6 s e seguia o herói "caído")
+                    if (pa != null)
+                    {
+                        var dc = pa.GetLoadedClip(HeroMotionState.Dying);
+                        float fall = HeroAnimationController.GetDeathFallClipSeconds(dc != null ? HeroAnimationController.GetResourceNameOfClip(dc) : "");
+                        pa.TriggerDeath(Mathf.Clamp(fall / 1.3f, 1f, 2.4f));
+                    }
                     _scene.Toast($"{unit.Name} caiu! Ele volta ao descansar num Checkpoint.");
                 }
                 return;
@@ -1176,6 +1182,7 @@ namespace PlanetDiscover.Presentation
                 _bossEngaged = false;
             }
             _scene.HeroAnimator?.ResetAlive();
+            _scene.PartnerAnimator?.ResetAlive();
             _scene.RespawnHeroAtLastSafePoint();
         }
 
@@ -1184,6 +1191,8 @@ namespace PlanetDiscover.Presentation
         {
             if (Session?.PlayerSquad == null) return;
             foreach (var u in Session.PlayerSquad) if (u != null) u.IsDowned = false;
+            var pa = _scene != null ? _scene.PartnerAnimator : null;
+            if (pa != null && pa.IsDead) { pa.ResetAlive(); _scene.SnapPartnerNearHero(); }
         }
 
         // ===== Hover / seleção (sem colliders: elipse projetada em tela sobre o corpo do inimigo) =====
