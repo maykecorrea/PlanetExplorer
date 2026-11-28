@@ -35,6 +35,20 @@ namespace PlanetDiscover.Presentation.Audio
         }
     }
 
+    /// <summary>Sons de mundo: qual clipe de descanso toca, pelo rótulo da área (cabines = cabin_heal; cama/acampamento = bed_rest).</summary>
+    public static class SfxWorldRules
+    {
+        public const string BedRestRef = "world/bed_rest";
+        public const string CabinHealRef = "world/cabin_heal";
+
+        public static string RestRef(string areaLabel)
+        {
+            if (!string.IsNullOrEmpty(areaLabel) && areaLabel.IndexOf("cabine", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                return CabinHealRef;
+            return BedRestRef;
+        }
+    }
+
     /// <summary>Boss: volume do impacto da investida (acertou = cheio; errou = impacto fraco no chão).</summary>
     public static class SfxBossRules
     {

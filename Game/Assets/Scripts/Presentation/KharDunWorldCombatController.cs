@@ -1198,6 +1198,7 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < drops.Count; i++) Session.Inventory.AddItem(drops[i].ItemId, drops[i].Quantity);
 
             Vector3 ep = EnemyPos(e);
+            if (drops.Count > 0) PlanetDiscover.Presentation.Audio.SfxBus.RaiseLootDrop(ep); // SFX
             bool superChest = firstKillOfSocket && Session.TryRollAndSpawnSuperChestFromKill(e.Rank, e.Name, ep.x, ep.z, out _, "planet_khardun");
             _scene.Toast($"{e.Name} derrotado! +{xp} XP · +{gold:N0} Soberanos · {drops.Count} drop(s){(superChest ? " · SUPER BAÚ DO TESOURO!" : "")}");
             _scene.NotifyEnemySocketCleared(e.SocketName);

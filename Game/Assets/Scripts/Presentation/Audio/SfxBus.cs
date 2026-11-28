@@ -23,6 +23,13 @@ namespace PlanetDiscover.Presentation.Audio
         /// <summary>Inimigo imune ao status (popup "Imune"): posição do popup.</summary>
         public static event Action<Vector3> Immune;
 
+        /// <summary>Monstro morto largou item(ns) (vão direto ao inventário): posição do cadáver.</summary>
+        public static event Action<Vector3> LootDrop;
+        /// <summary>Item(ns) de baú entregue(s) ao inventário (junto do modal de loot).</summary>
+        public static event Action Pickup;
+        /// <summary>Descanso que curou (cama / cabine / acampamento): rótulo da área (decide bed_rest x cabin_heal).</summary>
+        public static event Action<string> Rest;
+
         /// <summary>Nome-dica do painel que vai abrir NESTE frame (o overlay do UI Toolkit não tem nome).</summary>
         public const string InventoryPanelHint = "inventory";
 
@@ -69,6 +76,24 @@ namespace PlanetDiscover.Presentation.Audio
         public static void RaiseCheckpointBanner(string text)
         {
             try { CheckpointBanner?.Invoke(text ?? string.Empty); }
+            catch (Exception ex) { Debug.LogException(ex); }
+        }
+
+        public static void RaiseLootDrop(Vector3 position)
+        {
+            try { LootDrop?.Invoke(position); }
+            catch (Exception ex) { Debug.LogException(ex); }
+        }
+
+        public static void RaisePickup()
+        {
+            try { Pickup?.Invoke(); }
+            catch (Exception ex) { Debug.LogException(ex); }
+        }
+
+        public static void RaiseRest(string areaLabel)
+        {
+            try { Rest?.Invoke(areaLabel ?? string.Empty); }
             catch (Exception ex) { Debug.LogException(ex); }
         }
 

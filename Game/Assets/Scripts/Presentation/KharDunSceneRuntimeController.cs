@@ -932,6 +932,7 @@ namespace PlanetDiscover.Presentation
                 _lastSafeSocketName = n; // dormir grava o ponto de rewind: a morte volta para este acampamento
                 var rest = Session.RestAtCampOrShip("Acampamento de Khar-Dûn", n);
                 ShowToast(rest.Ok ? rest.Message : "Não foi possível descansar no acampamento.");
+                if (rest.Ok) PlanetDiscover.Presentation.Audio.SfxBus.RaiseRest("Acampamento de Khar-Dûn"); // SFX
                 return;
             }
 
@@ -1276,6 +1277,7 @@ namespace PlanetDiscover.Presentation
                 {
                     ShowToast(lootResult.SummaryMessage);
                     _chestLootModal?.ShowLoot(lootResult);
+                    PlanetDiscover.Presentation.Audio.SfxBus.RaisePickup(); // SFX
                     SyncSceneVisualsWithProgress();
                 }
             };

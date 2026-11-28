@@ -156,6 +156,9 @@ namespace PlanetDiscover.Core.Items
 
     public static class EquipmentManager
     {
+        /// <summary>Levantado quando um item foi equipado com sucesso (o SFX de equipar assina; Core não conhece a Presentation).</summary>
+        public static event Action ItemEquipped;
+
         public static readonly EquipmentSlot[] CharacterArmorAndAccessorySlots =
         {
             EquipmentSlot.Weapon,
@@ -345,6 +348,7 @@ namespace PlanetDiscover.Core.Items
             unit.CurrentMp = Math.Min(unit.CurrentMp, unit.MaxMp);
 
             reason = $"{unit.DisplayNameWithStars} equipou {def.Name} em [{GetSlotDisplayName(targetSlot)}]{extraUnequippedMsg}!";
+            ItemEquipped?.Invoke();
             return true;
         }
 

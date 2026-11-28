@@ -718,6 +718,7 @@ namespace PlanetDiscover.Presentation
             if (_session == null) return;
             int healedCount = heals ? HealEntireSquadFull() : 0;
             if (heals) _session.RememberCheckpointSnapshot(); // descansar na cabine grava o ponto de rewind
+            if (heals) PlanetDiscover.Presentation.Audio.SfxBus.RaiseRest(areaLabel); // SFX
             string restoredTxt = heals ? "HP/MP 100% restaurados" : "sem cura aqui — descanse no Quarto do Capitão ou nas Cabines";
 
             if (playSceneFirst && _session.MainStory != null)

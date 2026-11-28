@@ -122,6 +122,8 @@ namespace PlanetDiscover.Presentation.Audio
         private float _bannerCd;
         private UnityEngine.UI.Selectable[] _selectables = new UnityEngine.UI.Selectable[64];
         private bool _uitkRescanPending = true;
+        private PlanetSurfaceRenderer _surface;
+        private float _lastLootDropAt = -10f;
         private float _uitkLateRescanAt = -1f;
         private readonly SfxClickGate _clickGate = new SfxClickGate();
         private float _lastImmuneAt = -10f;
@@ -139,6 +141,10 @@ namespace PlanetDiscover.Presentation.Audio
             SfxBus.PanelChanged += OnPanelChanged;
             SfxBus.Toast += OnToast;
             SfxBus.Saved += OnSaved;
+            SfxBus.LootDrop += OnLootDrop;
+            SfxBus.Pickup += OnPickup;
+            SfxBus.Rest += OnRest;
+            PlanetDiscover.Core.Items.EquipmentManager.ItemEquipped += OnItemEquipped;
             SfxBus.ChestOpened += OnChestOpened;
             SfxBus.CheckpointBanner += OnCheckpointBanner;
             SfxBus.Immune += OnImmune;
@@ -155,6 +161,10 @@ namespace PlanetDiscover.Presentation.Audio
             SfxBus.PanelChanged -= OnPanelChanged;
             SfxBus.Toast -= OnToast;
             SfxBus.Saved -= OnSaved;
+            SfxBus.LootDrop -= OnLootDrop;
+            SfxBus.Pickup -= OnPickup;
+            SfxBus.Rest -= OnRest;
+            PlanetDiscover.Core.Items.EquipmentManager.ItemEquipped -= OnItemEquipped;
             SfxBus.ChestOpened -= OnChestOpened;
             SfxBus.CheckpointBanner -= OnCheckpointBanner;
             SfxBus.Immune -= OnImmune;
@@ -190,6 +200,7 @@ namespace PlanetDiscover.Presentation.Audio
                 TickBoss(dt);
             }
             else if (_motherBound && _mother != null) TickMotherShipFootsteps();
+            else if (_surface != null) TickWaterFootsteps();
 
             TickSocketCache(); // tira sockets destruídos antes do rescan comparar com o cache
             FlushPendingSocketScan();
@@ -261,7 +272,7 @@ namespace PlanetDiscover.Presentation.Audio
         {
             if (!_bindRetry.ShouldTry(Now)) return;
             ScanScenes();
-            if ((_scene != null && _combat != null) || _motherBound) _bindRetry.NoteBound();
+            if ((_scene != null && _combat != null) || _motherBound || _surface != null) _bindRetry.NoteBound();
             else _bindRetry.NoteMiss(Now);
         }
 
@@ -284,6 +295,8 @@ namespace PlanetDiscover.Presentation.Audio
                     StartAmbience("amb_mothership_loop");
                 }
             }
+            if (_surface == null && _scene == null && _mother == null)
+                _surface = FindFirstObjectByType<PlanetSurfaceRenderer>(); // superfície do planeta: único lugar com água registrada
             SyncMotherHero();
         }
 
@@ -745,6 +758,20 @@ namespace PlanetDiscover.Presentation.Audio
                     _scene.SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso ? "hero/footstep_pedra" : "hero/footstep_terra", 0.55f);
         }
 
+        /// <summary>
+        /// Passos na água: só com o marcador real do jogo (RealisticWaterInteractionController.IsHeroInWater, calculado das zonas de água
+        /// registradas). Sem o marcador (sem controller/herói) nada toca: nada de adivinhar por altura ou nome de objeto.
+        /// </summary>
+        private void TickWaterFootsteps()
+        {
+            var wc = _surface.WaterController;
+            var hero = _surface.LiveHeroObject;
+            if (wc == null || hero == null) return;
+            Vector3 p = hero.transform.position;
+            if (!wc.IsHeroInWater) { _heroLastPos = p; _heroStepDist = 0f; return; }
+            Footstep(ref _heroLastPos, ref _heroStepDist, p, 1.3f, "hero/footstep_agua", 0.6f);
+        }
+
         private void TickMotherShipFootsteps()
         {
             SyncMotherHero();
@@ -1166,6 +1193,27 @@ namespace PlanetDiscover.Presentation.Audio
             _lastImmuneAt = Now;
             PlayRef("status/immune", pos);
         }
+
+        /// <summary>Monstro largou item: world/loot_drop no cadáver (vários mortos no mesmo frame = 1 som).</summary>
+        private void OnLootDrop(Vector3 pos)
+        {
+            if (_mx == null || Now - _lastLootDropAt < 0.15f) return;
+            _lastLootDropAt = Now;
+            PlayRef("world/loot_drop", pos);
+        }
+
+        /// <summary>Loot de baú entregue ao inventário: world/item_pickup 2D.</summary>
+        private void OnPickup() => _mx?.Play(SfxCategory.Ui, "world", "item_pickup", Vector3.zero);
+
+        /// <summary>Descanso que curou: bed_rest (quarto/acampamento) ou cabin_heal (cabines), 2D.</summary>
+        private void OnRest(string areaLabel)
+        {
+            if (_mx == null || !SfxRef.TrySplit(SfxWorldRules.RestRef(areaLabel), out var f, out var n)) return;
+            _mx.Play(SfxCategory.Ui, f, n, Vector3.zero);
+        }
+
+        /// <summary>Item equipado com sucesso (evento do Core): ui/equip 2D.</summary>
+        private void OnItemEquipped() => _mx?.Play(SfxCategory.Ui, "ui", "equip", Vector3.zero);
 
         private void OnChestOpened(Vector3 pos, bool super) =>
             _mx?.Play(SfxCategory.World, "world", super ? "chest_super_open" : "chest_open", pos);
