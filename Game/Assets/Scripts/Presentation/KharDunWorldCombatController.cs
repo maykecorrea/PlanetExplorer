@@ -1386,14 +1386,14 @@ namespace PlanetDiscover.Presentation
             _bossBarRoot.SetActive(false);
 
             // Cursor de jogo: reaproveita o ícone existente Resources/Textures/UI/panels/icon_cursor_arrow, com cor por contexto.
-            var cursorTex = Resources.Load<Texture2D>("Textures/UI/panels/icon_cursor_arrow");
+            var cursorTex = GameCursorTheme.LoadSoftwareCursorTexture(); // espada quando a arte do Flow chegar; senão a seta de sempre
             if (cursorTex != null)
             {
                 var cGo = new GameObject("GameCursor", typeof(RectTransform));
                 cGo.transform.SetParent(go.transform, false);
                 _cursorRt = (RectTransform)cGo.transform;
                 _cursorRt.sizeDelta = new Vector2(34f, 34f);
-                _cursorRt.pivot = new Vector2(0.12f, 0.88f);
+                _cursorRt.pivot = GameCursorTheme.SoftwarePivotFor(cursorTex);
                 _cursorRaw = cGo.AddComponent<RawImage>();
                 _cursorRaw.texture = cursorTex;
                 _cursorRaw.raycastTarget = false;

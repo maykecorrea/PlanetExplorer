@@ -234,5 +234,19 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(PanelTransitionAnimator.ShouldAnimate(isPlaying: true, lowSpec: true, wasHidden: true), "Modo leve: instantâneo.");
             Assert.IsFalse(PanelTransitionAnimator.ShouldAnimate(isPlaying: true, lowSpec: false, wasHidden: false), "Já aberto: não pisca.");
         }
+
+        [Test]
+        public void SwordCursor_FallsBackToArrowUntilFlowArtExists_AndHotspotMath()
+        {
+            var tex = GameCursorTheme.LoadSoftwareCursorTexture();
+            Assert.IsNotNull(tex, "Deve achar a espada ou, sem ela, a seta icon_cursor_arrow que já existe.");
+            if (!GameCursorTheme.HasSwordArt)
+                Assert.AreEqual(GameCursorTheme.ArrowSoftwarePivot, GameCursorTheme.SoftwarePivotFor(tex));
+
+            Assert.AreEqual(new Vector2(0f, 0f), GameCursorTheme.HotspotPixels(64, 64, Vector2.zero));
+            Assert.AreEqual(new Vector2(63f, 63f), GameCursorTheme.HotspotPixels(64, 64, Vector2.one));
+            Assert.AreEqual(new Vector2(4f, 4f), GameCursorTheme.HotspotPixels(64, 64, new Vector2(0.06f, 0.06f)));
+            Assert.AreEqual(new Vector2(0f, 0f), GameCursorTheme.HotspotPixels(64, 64, new Vector2(-1f, -5f)));
+        }
     }
 }
