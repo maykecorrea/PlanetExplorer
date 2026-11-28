@@ -14,8 +14,8 @@ namespace PlanetDiscover.Presentation.UI
         private UIThemeAndPanelManager _ui;
         private VisualElement _bannerRoot;
         private Label _bannerLabel;
-        private float _displayTimer;
-        private const float DisplayDuration = 3.5f;
+        private float _elapsed;
+        private bool _showing;
 
         public bool IsVisible => _bannerRoot != null && _bannerRoot.style.display == DisplayStyle.Flex;
 
@@ -53,27 +53,34 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_bannerRoot == null) return;
             _bannerLabel.text = text;
+            // Já aparecendo: reinicia a permanência sem repetir a entrada; escondido: começa a entrada do zero.
+            _elapsed = _showing ? CheckpointBannerTimeline.Retrigger(_elapsed) : 0f;
+            _showing = true;
             _bannerRoot.style.display = DisplayStyle.Flex;
-            _bannerRoot.style.opacity = 1f;
-            _displayTimer = DisplayDuration;
+            ApplyFrame(CheckpointBannerTimeline.Evaluate(_elapsed, Animate()));
+        }
+
+        private static bool Animate() => !PerformanceProfile.IsLowSpec && Application.isPlaying;
+
+        private void ApplyFrame(CheckpointBannerFrame f)
+        {
+            if (_bannerRoot == null) return;
+            _bannerRoot.style.opacity = f.Alpha;
+            _bannerRoot.style.translate = new StyleTranslate(new Translate(new Length(0f), new Length(f.OffsetY)));
         }
 
         private void Update()
         {
-            if (_displayTimer > 0f)
+            if (!_showing || _bannerRoot == null) return;
+            _elapsed += Time.unscaledDeltaTime; // não congela com o jogo pausado
+            var f = CheckpointBannerTimeline.Evaluate(_elapsed, Animate());
+            if (f.Finished)
             {
-                _displayTimer -= Time.deltaTime;
-                if (_displayTimer <= 1.0f)
-                {
-                    float alpha = Mathf.Clamp01(_displayTimer);
-                    if (_bannerRoot != null)
-                        _bannerRoot.style.opacity = alpha;
-                }
-                if (_displayTimer <= 0f && _bannerRoot != null)
-                {
-                    _bannerRoot.style.display = DisplayStyle.None;
-                }
+                _showing = false;
+                _bannerRoot.style.display = DisplayStyle.None;
+                return;
             }
+            ApplyFrame(f);
         }
     }
 }
