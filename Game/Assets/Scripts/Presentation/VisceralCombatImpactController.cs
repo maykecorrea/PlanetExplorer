@@ -313,9 +313,13 @@ namespace PlanetDiscover.Presentation
 
         private void SpawnStage3DirectionalSparks(Vector3 pos, Vector3 dir, Color sparkCol, float intensity)
         {
-            var go = new GameObject("VisceralHitSparks");
+            // VfxPool: sem Instantiate/Destroy por golpe; volta ao pool quando o sistema para.
+            var pooled = VfxPool.Acquire("visceral_sparks", () => new GameObject("VisceralHitSparks", typeof(ParticleSystem)));
+            pooled.SetSafetyLifetime(0.9f);
+            var go = pooled.gameObject;
             go.transform.position = pos;
-            var ps = go.AddComponent<ParticleSystem>();
+            var ps = go.GetComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = ps.main;
             main.loop = false;
             main.playOnAwake = true;
@@ -328,11 +332,12 @@ namespace PlanetDiscover.Presentation
                 new Color(1.0f, 0.94f, 0.70f, 1f),
                 sparkCol);
             main.maxParticles = 36;
-            main.stopAction = ParticleSystemStopAction.Destroy;
+            main.stopAction = ParticleSystemStopAction.Callback;
 
             var em = ps.emission;
             em.rateOverTime = 0f;
-            em.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.RoundToInt(18 * intensity)) });
+            em.burstCount = 1;
+            em.SetBurst(0, new ParticleSystem.Burst(0f, (short)VfxQuality.Count(Mathf.RoundToInt(18 * intensity))));
 
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;
@@ -348,16 +353,20 @@ namespace PlanetDiscover.Presentation
             psr.receiveShadows = false;
             psr.sharedMaterial = GetSharedSparkMaterial();
 
-            if (!Application.isPlaying) SafeDestroy(go);
-            else Destroy(go, 0.9f);
+            ps.Play();
+            if (!Application.isPlaying) VfxPool.Release(pooled);
         }
 
         private void SpawnStage4CrimsonBloodBurst(Vector3 pos, Vector3 dir, Color bloodCol, float intensity)
         {
             TotalBloodBurstsSpawned++;
-            var go = new GameObject("VisceralBloodBurst");
+            // VfxPool: sem Instantiate/Destroy por golpe; volta ao pool quando o sistema para.
+            var pooled = VfxPool.Acquire("visceral_blood", () => new GameObject("VisceralBloodBurst", typeof(ParticleSystem)));
+            pooled.SetSafetyLifetime(1.1f);
+            var go = pooled.gameObject;
             go.transform.position = pos;
-            var ps = go.AddComponent<ParticleSystem>();
+            var ps = go.GetComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = ps.main;
             main.loop = false;
             main.playOnAwake = true;
@@ -370,11 +379,12 @@ namespace PlanetDiscover.Presentation
                 new Color(0.72f, 0.04f, 0.06f, 0.96f),
                 new Color(0.28f, 0.01f, 0.02f, 0.92f));
             main.maxParticles = 42;
-            main.stopAction = ParticleSystemStopAction.Destroy;
+            main.stopAction = ParticleSystemStopAction.Callback;
 
             var em = ps.emission;
             em.rateOverTime = 0f;
-            em.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.RoundToInt(22 * intensity)) });
+            em.burstCount = 1;
+            em.SetBurst(0, new ParticleSystem.Burst(0f, (short)VfxQuality.Count(Mathf.RoundToInt(22 * intensity))));
 
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;
@@ -398,8 +408,8 @@ namespace PlanetDiscover.Presentation
             psr.receiveShadows = false;
             psr.sharedMaterial = GetSharedSparkMaterial();
 
-            if (!Application.isPlaying) SafeDestroy(go);
-            else Destroy(go, 1.1f);
+            ps.Play();
+            if (!Application.isPlaying) VfxPool.Release(pooled);
         }
 
         private static Color ResolveContactFlashColor(ElementType elem, bool isCritical)

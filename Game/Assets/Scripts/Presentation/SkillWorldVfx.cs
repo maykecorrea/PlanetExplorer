@@ -119,6 +119,10 @@ namespace PlanetDiscover.Presentation
 
         public static Color Hdr(Color c, float k) => new Color(c.r * k, c.g * k, c.b * k, c.a);
 
+        /// <summary>Os testes EditMode ligam isto para exercitar pool/ganchos sem Play Mode.</summary>
+        public static bool AllowEditModeForTests;
+        public static bool CanSpawn => Application.isPlaying || AllowEditModeForTests;
+
         private static Shader ParticleShader()
         {
             if (_shader == null)
@@ -216,22 +220,71 @@ namespace PlanetDiscover.Presentation
         public const int MaxProjectileLights = 3;
         public static int ActiveProjectileLights => SkillVfxLightBudget.Active;
 
-        /// <summary>Sistema de partículas genérico; com flipbook válido toca os quadros no FPS da tabela.</summary>
+        private static readonly Dictionary<int, AnimationCurve> _growCurves = new Dictionary<int, AnimationCurve>();
+        private static AnimationCurve GrowCurve(float growTo)
+        {
+            int k = Mathf.RoundToInt(growTo * 100f);
+            if (!_growCurves.TryGetValue(k, out var c)) { c = AnimationCurve.EaseInOut(0f, 1f, 1f, growTo); _growCurves[k] = c; }
+            return c;
+        }
+        private static readonly Dictionary<int, AnimationCurve> _sheetCurves = new Dictionary<int, AnimationCurve>();
+        private static AnimationCurve SheetCurve(float used)
+        {
+            int k = Mathf.RoundToInt(used * 10000f);
+            if (!_sheetCurves.TryGetValue(k, out var c)) { c = AnimationCurve.Linear(0f, 0f, 1f, used); _sheetCurves[k] = c; }
+            return c;
+        }
+
+        /// <summary>Chave do pool para one-shots soltos no mundo (o nome identifica a camada).</summary>
+        public static string PoolKeyFor(string name) => "ps:" + name;
+
+        /// <summary>
+        /// Sistema de partículas genérico; com flipbook válido toca os quadros no FPS da tabela.
+        /// One-shot solto no mundo (sem pai, sem loop) vem do <see cref="VfxPool"/> e volta sozinho quando acaba;
+        /// os filhos de um objeto (ex.: projétil) são do dono, que também é do pool.
+        /// A contagem (rate/burst) passa pelo <see cref="VfxQuality"/> (modo leve reduz).
+        /// </summary>
         public static ParticleSystem MakeParticles(Transform parent, string name, Texture tex, SkillFlipbookDef fb, Color color,
             float size, float lifeMin, float lifeMax, float speed, bool loop, float rate, int burst, bool worldSpace,
             float gravity = 0f, ParticleSystemRenderMode mode = ParticleSystemRenderMode.Billboard, bool randomFrame = false, float growTo = 1f)
         {
-            var go = new GameObject(name);
-            if (parent != null) go.transform.SetParent(parent, false);
-            var ps = go.AddComponent<ParticleSystem>();
+            bool usePool = !loop && parent == null;
+            PooledVfx pooled = null;
+            GameObject go;
+            if (usePool)
+            {
+                pooled = VfxPool.Acquire(PoolKeyFor(name), () => { var g = new GameObject(name); g.AddComponent<ParticleSystem>(); return g; });
+                go = pooled.gameObject;
+            }
+            else
+            {
+                go = new GameObject(name);
+                if (parent != null) go.transform.SetParent(parent, false);
+                go.AddComponent<ParticleSystem>();
+            }
+            var ps = go.GetComponent<ParticleSystem>();
+            ConfigureParticles(ps, tex, fb, color, size, lifeMin, lifeMax, speed, loop, rate, burst, worldSpace, gravity, mode, randomFrame, growTo, usePool);
+            if (usePool) pooled.SetSafetyLifetime(Mathf.Max(lifeMax, 0.1f) + 1.5f);
+            ps.Play();
+            if (!usePool && !loop && Application.isPlaying) UnityEngine.Object.Destroy(go, lifeMax + 1.5f);
+            return ps;
+        }
+
+        /// <summary>(Re)configura todos os módulos usados (o objeto do pool chega com o estado do uso anterior).</summary>
+        public static void ConfigureParticles(ParticleSystem ps, Texture tex, SkillFlipbookDef fb, Color color,
+            float size, float lifeMin, float lifeMax, float speed, bool loop, float rate, int burst, bool worldSpace,
+            float gravity, ParticleSystemRenderMode mode, bool randomFrame, float growTo, bool pooled)
+        {
+            var main = ps.main;
+            main.stopAction = ParticleSystemStopAction.None; // não dispara a devolução ao pool no Stop abaixo
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             bool flip = tex != null && SkillVfxFlipbooks.IsValid(fb) && fb.Frames > 1;
             if (flip && !randomFrame) { lifeMin = lifeMax = Mathf.Max(lifeMax, fb.DurationSeconds); }
             // Flipbook em loop: uma partícula por ciclo (a animação inteira), sem empilhar cópias no mesmo ponto
             bool loopSheet = flip && loop && !randomFrame;
             if (loopSheet) { rate = 0f; burst = 1; lifeMin = lifeMax = fb.DurationSeconds; }
+            else { rate = VfxQuality.Rate(rate); burst = VfxQuality.Count(burst); }
 
-            var main = ps.main;
             main.loop = loop;
             main.duration = loopSheet ? fb.DurationSeconds : (loop ? 1f : 0.05f);
             main.startLifetime = new ParticleSystem.MinMaxCurve(lifeMin, lifeMax);
@@ -243,12 +296,12 @@ namespace PlanetDiscover.Presentation
             main.simulationSpace = worldSpace ? ParticleSystemSimulationSpace.World : ParticleSystemSimulationSpace.Local;
             main.maxParticles = Mathf.Max(16, burst + Mathf.CeilToInt(rate * lifeMax) + 4);
             main.playOnAwake = false;
-            if (!loop) main.stopAction = ParticleSystemStopAction.Destroy;
 
             var em = ps.emission;
             em.enabled = true;
             em.rateOverTime = rate;
-            if (burst > 0) em.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.Min(burst, short.MaxValue)) });
+            if (burst > 0) { em.burstCount = 1; em.SetBurst(0, new ParticleSystem.Burst(0f, (short)Mathf.Min(burst, short.MaxValue))); }
+            else em.burstCount = 0;
 
             var shape = ps.shape;
             shape.enabled = speed > 0.01f;
@@ -259,17 +312,17 @@ namespace PlanetDiscover.Presentation
             col.enabled = true;
             col.color = new ParticleSystem.MinMaxGradient(FadeGradient());
 
-            if (Mathf.Abs(growTo - 1f) > 0.01f)
-            {
-                var sol = ps.sizeOverLifetime;
-                sol.enabled = true;
-                sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, growTo));
-            }
+            var sol = ps.sizeOverLifetime;
+            sol.enabled = Mathf.Abs(growTo - 1f) > 0.01f;
+            if (sol.enabled) sol.size = new ParticleSystem.MinMaxCurve(1f, GrowCurve(growTo));
 
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = false;
+
+            var tsa = ps.textureSheetAnimation;
+            tsa.enabled = flip;
             if (flip)
             {
-                var tsa = ps.textureSheetAnimation;
-                tsa.enabled = true;
                 tsa.mode = ParticleSystemAnimationMode.Grid;
                 tsa.numTilesX = fb.Columns;
                 tsa.numTilesY = fb.Rows;
@@ -281,72 +334,111 @@ namespace PlanetDiscover.Presentation
                 }
                 else
                 {
-                    tsa.frameOverTime = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0f, 1f, used));
+                    tsa.frameOverTime = new ParticleSystem.MinMaxCurve(1f, SheetCurve(used));
                     tsa.cycleCount = 1;
                 }
             }
 
-            var r = go.GetComponent<ParticleSystemRenderer>();
+            var r = ps.GetComponent<ParticleSystemRenderer>();
             r.renderMode = mode;
             if (mode == ParticleSystemRenderMode.Stretch) { r.velocityScale = 0.06f; r.lengthScale = 2.2f; }
             r.sharedMaterial = MaterialFor(tex, SkillVfxFlipbooks.IsValid(fb));
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             r.receiveShadows = false;
-            ps.Play();
-            if (!loop && Application.isPlaying) UnityEngine.Object.Destroy(go, lifeMax + 1.5f);
-            return ps;
+            if (!loop) main.stopAction = pooled ? ParticleSystemStopAction.Callback : ParticleSystemStopAction.Destroy;
         }
 
         // ===================== Projétil =====================
-        /// <summary>Visual do projétil: núcleo (flipbook ou estrela) + halo + rastro texturizado + brasas. Retorna a raiz.</summary>
-        public static GameObject SpawnProjectile(Vector3 pos, Vector3 dir, Color primary, Color secondary, float scale)
-        {
-            if (!Application.isPlaying) return null;
-            scale = Mathf.Clamp(scale, 0.6f, 1.8f);
-            var root = new GameObject("SkillProjectileVfx");
-            root.transform.position = pos;
-            if (dir.sqrMagnitude > 0.0001f) root.transform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+        public const string ProjectilePoolKey = "skill_projectile";
+        private static AnimationCurve _trailWidth;
+        private static Gradient _trailGradient;
 
-            // 1) Núcleo
-            var coreTex = SkillVfxFlipbooks.TryLoad("skill_projectile_core", out var coreFb);
-            MakeParticles(root.transform, "Core", coreTex != null ? coreTex : VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.ImpactStar),
-                coreTex != null ? coreFb : null, Hdr(Color.Lerp(primary, Color.white, 0.35f), 2.4f), 0.55f * scale, 0.10f, 0.14f, 0f, true, 40f, 0, false);
-            // 2) Halo largo e suave na cor secundária
-            MakeParticles(root.transform, "Glow", null, null, new Color(secondary.r, secondary.g, secondary.b, 0.35f), 1.25f * scale, 0.12f, 0.16f, 0f, true, 18f, 0, false);
-            // 3) Rastro texturizado
+        /// <summary>Monta a casca do projétil uma vez (o pool reaproveita; cor/tamanho entram no SpawnProjectile).</summary>
+        private static GameObject BuildProjectileShell()
+        {
+            var root = new GameObject("SkillProjectileVfx");
+            foreach (var n in new[] { "Core", "Glow", "Embers" })
+            {
+                var c = new GameObject(n);
+                c.transform.SetParent(root.transform, false);
+                c.AddComponent<ParticleSystem>();
+            }
             var trailGo = new GameObject("Trail");
             trailGo.transform.SetParent(root.transform, false);
             var tr = trailGo.AddComponent<TrailRenderer>();
-            var trailTex = SkillVfxFlipbooks.TryLoad("skill_projectile_trail", out _);
-            tr.sharedMaterial = MaterialFor(trailTex != null ? trailTex : VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.PierceStreak), trailTex != null);
             tr.textureMode = LineTextureMode.Stretch;
-            tr.time = 0.22f * scale;
             tr.minVertexDistance = 0.08f;
-            tr.widthCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 0f));
-            tr.widthMultiplier = 0.42f * scale;
-            var tg = new Gradient();
-            tg.SetKeys(new[] { new GradientColorKey(Hdr(Color.Lerp(primary, Color.white, 0.4f), 2f), 0f), new GradientColorKey(Hdr(primary, 1.6f), 0.35f), new GradientColorKey(secondary, 1f) },
-                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.7f, 0.4f), new GradientAlphaKey(0f, 1f) });
-            tr.colorGradient = tg;
             tr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             tr.receiveShadows = false;
+            tr.emitting = false;
+            var lightGo = new GameObject("Light");
+            lightGo.transform.SetParent(root.transform, false);
+            var l = lightGo.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.shadows = LightShadows.None;
+            lightGo.AddComponent<SkillVfxLightBudget>();
+            lightGo.SetActive(false); // só ocupa vaga do teto quando ligada
+            return root;
+        }
+
+        /// <summary>Visual do projétil (do pool): núcleo (flipbook ou estrela) + halo + rastro texturizado + brasas + luz. Retorna a raiz.</summary>
+        public static GameObject SpawnProjectile(Vector3 pos, Vector3 dir, Color primary, Color secondary, float scale)
+        {
+            if (!CanSpawn) return null;
+            scale = Mathf.Clamp(scale, 0.6f, 1.8f);
+            var pooled = VfxPool.Acquire(ProjectilePoolKey, BuildProjectileShell);
+            pooled.SetSafetyLifetime(30f); // rede de segurança; o EndProjectile devolve
+            var root = pooled.gameObject;
+            var t = root.transform;
+            t.position = pos;
+            t.rotation = dir.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(dir.normalized, Vector3.up) : Quaternion.identity;
+
+            // 1) Núcleo
+            var coreTex = SkillVfxFlipbooks.TryLoad("skill_projectile_core", out var coreFb);
+            var core = t.Find("Core").GetComponent<ParticleSystem>();
+            ConfigureParticles(core, coreTex != null ? coreTex : VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.ImpactStar),
+                coreTex != null ? coreFb : null, Hdr(Color.Lerp(primary, Color.white, 0.35f), 2.4f), 0.55f * scale, 0.10f, 0.14f, 0f, true, 40f, 0, false,
+                0f, ParticleSystemRenderMode.Billboard, false, 1f, false);
+            // 2) Halo largo e suave na cor secundária
+            var glow = t.Find("Glow").GetComponent<ParticleSystem>();
+            ConfigureParticles(glow, null, null, new Color(secondary.r, secondary.g, secondary.b, 0.35f), 1.25f * scale, 0.12f, 0.16f, 0f, true, 18f, 0, false,
+                0f, ParticleSystemRenderMode.Billboard, false, 1f, false);
+            // 3) Rastro texturizado (o pool chega com o rastro limpo)
+            var tr = t.Find("Trail").GetComponent<TrailRenderer>();
+            var trailTex = SkillVfxFlipbooks.TryLoad("skill_projectile_trail", out _);
+            tr.sharedMaterial = MaterialFor(trailTex != null ? trailTex : VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.PierceStreak), trailTex != null);
+            tr.time = 0.22f * scale;
+            if (_trailWidth == null) _trailWidth = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 0f));
+            tr.widthCurve = _trailWidth;
+            tr.widthMultiplier = 0.42f * scale;
+            if (_trailGradient == null) _trailGradient = new Gradient();
+            _trailGradient.SetKeys(new[] { new GradientColorKey(Hdr(Color.Lerp(primary, Color.white, 0.4f), 2f), 0f), new GradientColorKey(Hdr(primary, 1.6f), 0.35f), new GradientColorKey(secondary, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.7f, 0.4f), new GradientAlphaKey(0f, 1f) });
+            tr.colorGradient = _trailGradient; // o TrailRenderer copia o gradiente
+            tr.Clear();
+            tr.emitting = true;
             // 4) Brasas soltas no caminho (espaço do mundo, ficam para trás)
             var sparkTex = SkillVfxFlipbooks.TryLoad("skill_hit_sparks", out var sparkFb);
-            MakeParticles(root.transform, "Embers", sparkTex, sparkTex != null ? sparkFb : null, Hdr(primary, 2f), 0.09f * scale, 0.25f, 0.45f, 0.8f, true, 55f, 0, true, 0.35f,
-                sparkTex != null ? ParticleSystemRenderMode.Billboard : ParticleSystemRenderMode.Stretch, true);
-            // 5) Luz pequena colorindo o chão (com teto global de luzes vivas)
-            if (SkillVfxLightBudget.Active < MaxProjectileLights)
+            var embers = t.Find("Embers").GetComponent<ParticleSystem>();
+            ConfigureParticles(embers, sparkTex, sparkTex != null ? sparkFb : null, Hdr(primary, 2f), 0.09f * scale, 0.25f, 0.45f, 0.8f, true, 55f, 0, true, 0.35f,
+                sparkTex != null ? ParticleSystemRenderMode.Billboard : ParticleSystemRenderMode.Stretch, true, 1f, false);
+            core.Play(); glow.Play(); embers.Play();
+            // 5) Luz pequena colorindo o chão (com teto global de luzes vivas; modo leve = 1)
+            var lightGo = t.Find("Light").gameObject;
+            lightGo.SetActive(false);
+            if (SkillVfxLightBudget.Active < Mathf.Min(MaxProjectileLights, VfxQuality.MaxTransientLights))
             {
-                var lightGo = new GameObject("Light");
-                lightGo.transform.SetParent(root.transform, false);
-                var l = lightGo.AddComponent<Light>();
-                l.type = LightType.Point;
+                var l = lightGo.GetComponent<Light>();
                 l.color = primary;
                 l.range = 3.2f * scale;
                 l.intensity = 1.6f;
-                l.shadows = LightShadows.None;
-                lightGo.AddComponent<SkillVfxLightBudget>();
+                lightGo.SetActive(true);
             }
+            pooled.OnReleased = () =>
+            {
+                if (lightGo != null) lightGo.SetActive(false);
+                if (tr != null) { tr.emitting = false; tr.Clear(); }
+            };
 
             CastFlash(pos, primary, scale * 0.8f);
             return root;
@@ -354,12 +446,12 @@ namespace PlanetDiscover.Presentation
 
         public static void MoveProjectile(GameObject root, Vector3 pos, Vector3 dir)
         {
-            if (root == null) return;
+            if (root == null || !root.activeSelf) return;
             root.transform.position = pos;
             if (dir.sqrMagnitude > 0.0001f) root.transform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
         }
 
-        /// <summary>Encerra o projétil: para de emitir e deixa o rastro sumir sozinho.</summary>
+        /// <summary>Encerra o projétil: para de emitir, apaga a luz na hora e devolve ao pool quando o rastro some.</summary>
         public static void EndProjectile(GameObject root)
         {
             if (root == null) return;
@@ -368,13 +460,15 @@ namespace PlanetDiscover.Presentation
             if (l != null) l.gameObject.SetActive(false); // devolve a vaga do teto de luzes na hora
             var tr = root.GetComponentInChildren<TrailRenderer>();
             if (tr != null) tr.emitting = false;
-            if (Application.isPlaying) UnityEngine.Object.Destroy(root, 0.6f);
+            var pooled = root.GetComponent<PooledVfx>();
+            if (pooled != null) { if (!pooled.InPool) pooled.ReleaseAfter(0.6f); }
+            else if (Application.isPlaying) UnityEngine.Object.Destroy(root, 0.6f);
         }
 
         // ===================== Clarão / impacto =====================
         public static void CastFlash(Vector3 pos, Color primary, float scale)
         {
-            if (!Application.isPlaying) return;
+            if (!CanSpawn) return;
             var tex = SkillVfxFlipbooks.TryLoad("skill_cast_flash", out var fb);
             var ps = MakeParticles(null, "SkillCastFlash", tex != null ? tex : VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.ImpactStar), tex != null ? fb : null,
                 Hdr(Color.Lerp(primary, Color.white, 0.5f), 2.2f), 0.9f * scale, 0.14f, 0.18f, 0f, false, 0f, 1, true, 0f, ParticleSystemRenderMode.Billboard, false, tex != null ? 1f : 1.8f);
@@ -387,7 +481,7 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public static void Impact(Vector3 pos, float groundY, Color primary, Color secondary, float scale, float radius, float intensity = 1f)
         {
-            if (!Application.isPlaying) return;
+            if (!CanSpawn) return;
             scale = Mathf.Clamp(scale, 0.6f, 2f);
             float k = Mathf.Clamp(intensity, 0.3f, 1.6f);
             var burstTex = SkillVfxFlipbooks.TryLoad("skill_impact_burst", out var burstFb);
@@ -409,7 +503,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Anel de choque no chão: flipbook (se houver) ou disco com o shader ShockwaveRing e a textura vfx_07b.</summary>
         public static void GroundShockwave(Vector3 pos, float radius, Color primary, Color secondary, float seconds)
         {
-            if (!Application.isPlaying) return;
+            if (!CanSpawn) return;
             var tex = SkillVfxFlipbooks.TryLoad("skill_impact_shockwave", out var fb);
             if (tex != null)
             {
@@ -418,21 +512,30 @@ namespace PlanetDiscover.Presentation
                 ps.transform.position = pos;
                 return;
             }
-            var host = new GameObject("SkillShockwave");
-            host.transform.position = pos;
-            var drv = host.AddComponent<SkillVfxGroundDecal>();
+            var drv = AcquireGroundDecal(pos);
             drv.Begin(VfxShaderKind.ShockwaveRing, VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.ShockwaveRing), primary, secondary, radius, seconds, true);
+        }
+
+        public const string GroundDecalPoolKey = "skill_ground_decal";
+        public const string ChainArcPoolKey = "skill_chain_arc";
+
+        /// <summary>Disco no chão do pool (onda de choque / telegraph / marca residual).</summary>
+        public static SkillVfxGroundDecal AcquireGroundDecal(Vector3 pos)
+        {
+            var pooled = VfxPool.Acquire(GroundDecalPoolKey, () => new GameObject("SkillGroundDecal", typeof(SkillVfxGroundDecal)));
+            pooled.transform.position = pos;
+            pooled.transform.rotation = Quaternion.identity;
+            pooled.SetSafetyLifetime(30f);
+            return pooled.GetComponent<SkillVfxGroundDecal>();
         }
 
         // ===================== Telegraph =====================
         /// <summary>Decal de área no chão (TacticalGroundField + vfx_tactical_field_ring) que se completa até o impacto; + runa em flipbook se existir.</summary>
         public static void GroundTelegraph(Vector3 center, float radius, Color primary, Color secondary, float seconds)
         {
-            if (!Application.isPlaying || radius <= 0.05f) return;
+            if (!CanSpawn || radius <= 0.05f) return;
             seconds = Mathf.Max(0.15f, seconds);
-            var host = new GameObject("SkillTelegraphDecal");
-            host.transform.position = center + Vector3.up * 0.05f;
-            host.AddComponent<SkillVfxGroundDecal>().Begin(VfxShaderKind.TacticalGroundField, FieldRingTexture(), primary, secondary, radius, seconds, false);
+            AcquireGroundDecal(center + Vector3.up * 0.05f).Begin(VfxShaderKind.TacticalGroundField, FieldRingTexture(), primary, secondary, radius, seconds, false);
             var tex = SkillVfxFlipbooks.TryLoad("skill_ground_rune_loop", out var fb);
             if (tex != null)
             {
@@ -446,9 +549,10 @@ namespace PlanetDiscover.Presentation
         /// <summary>Raio entre dois alvos (flipbook de raio ou vfx_04_lightning_arc com zigue-zague procedural).</summary>
         public static void ChainArc(Vector3 a, Vector3 b, Color primary, float seconds = 0.22f)
         {
-            if (!Application.isPlaying) return;
-            var go = new GameObject("SkillChainArc");
-            var beam = go.AddComponent<SkillVfxBeam>();
+            if (!CanSpawn) return;
+            // Ricochete é "dispara e esquece" (ninguém guarda a referência): vem do pool.
+            var pooled = VfxPool.Acquire(ChainArcPoolKey, () => new GameObject("SkillChainArc", typeof(SkillVfxBeam)));
+            var beam = pooled.GetComponent<SkillVfxBeam>();
             beam.Begin("skill_chain_lightning", VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.LightningArc), primary, 0.32f, true);
             beam.SetEnds(a, b);
             beam.Lifetime = seconds;
@@ -458,7 +562,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Feixe canalizado; o controlador move as pontas e chama Stop.</summary>
         public static SkillVfxBeam ChannelBeam(Vector3 a, Vector3 b, Color primary, float width)
         {
-            if (!Application.isPlaying) return null;
+            if (!CanSpawn) return null;
             var go = new GameObject("SkillChannelBeam");
             var beam = go.AddComponent<SkillVfxBeam>();
             beam.Begin("skill_channel_beam", VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.LightningHeavy), primary, width, false);
@@ -472,11 +576,13 @@ namespace PlanetDiscover.Presentation
     {
         private VfxObjectPoolAndLibrary.PooledVfxNode _node;
         private float _t, _dur, _radius;
-        private bool _shock;
+        private bool _shock, _residue;
         private Color _primary, _secondary;
+        public bool IsRunning => _node != null;
 
         public void Begin(VfxShaderKind shader, Texture tex, Color primary, Color secondary, float radius, float seconds, bool shockwave)
         {
+            _t = 0f; _residue = false;
             _dur = Mathf.Max(0.05f, seconds); _radius = radius; _shock = shockwave;
             _primary = primary; _secondary = secondary;
             _node = VfxObjectPoolAndLibrary.AcquireMeshNode(VfxMeshKind.GroundDisc, shader, transform);
@@ -519,17 +625,22 @@ namespace PlanetDiscover.Presentation
             _node.Mr.SetPropertyBlock(mpb);
         }
 
-        private void Update()
+        public void Tick(float dt)
         {
-            _t += Time.deltaTime;
+            if (_node == null) return;
+            _t += dt;
             Apply(Mathf.Clamp01(_t / _dur));
             if (_t >= _dur) Finish();
         }
 
+        private void Update() => Tick(Time.deltaTime);
+
         private void Finish()
         {
             if (_node != null) { VfxObjectPoolAndLibrary.ReleaseMeshNode(_node); _node = null; }
-            if (Application.isPlaying) Destroy(gameObject); else DestroyImmediate(gameObject);
+            var pooled = GetComponent<PooledVfx>();
+            if (pooled != null) VfxPool.Release(pooled);
+            else if (Application.isPlaying) Destroy(gameObject); else DestroyImmediate(gameObject);
         }
     }
 
@@ -543,6 +654,7 @@ namespace PlanetDiscover.Presentation
         private bool _flip, _jagged;
         private Vector3 _a, _b;
         private float _t, _width;
+        private Material _ownMat;
         private const int Points = 12;
 
         public void Begin(string flipKey, Texture fallback, Color primary, float width, bool jagged)
@@ -551,24 +663,34 @@ namespace PlanetDiscover.Presentation
             _flip = tex != null;
             _jagged = jagged && !_flip;
             _width = width;
-            _lr = gameObject.AddComponent<LineRenderer>();
+            _t = 0f; Lifetime = -1f;
+            _lr = GetComponent<LineRenderer>();
+            if (_lr == null) _lr = gameObject.AddComponent<LineRenderer>();
             _lr.useWorldSpace = true;
             _lr.positionCount = Points;
             _lr.textureMode = LineTextureMode.Stretch;
             // material próprio: o offset/escala da textura anima o flipbook
             var baseMat = SkillWorldVfx.MaterialFor(_flip ? tex : fallback, _flip);
-            _lr.material = baseMat != null ? new Material(baseMat) : null;
+            // material próprio do objeto (criado 1 vez; no reuso do pool só copia as propriedades da base)
+            if (baseMat == null) _lr.sharedMaterial = null;
+            else if (_ownMat == null) { _ownMat = new Material(baseMat); _lr.sharedMaterial = _ownMat; }
+            else { _ownMat.shader = baseMat.shader; _ownMat.CopyPropertiesFromMaterial(baseMat); _ownMat.renderQueue = baseMat.renderQueue; _ownMat.mainTextureOffset = Vector2.zero; _ownMat.mainTextureScale = Vector2.one; _lr.sharedMaterial = _ownMat; }
             _lr.widthMultiplier = width;
             _lr.startColor = SkillWorldVfx.Hdr(Color.Lerp(primary, Color.white, 0.35f), 2.4f);
             _lr.endColor = SkillWorldVfx.Hdr(primary, 1.8f);
             _lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             _lr.receiveShadows = false;
-            if (_flip && _lr.material != null) _lr.material.mainTextureScale = new Vector2(1f / _fb.Columns, 1f / _fb.Rows);
+            if (_flip && _ownMat != null) _ownMat.mainTextureScale = new Vector2(1f / _fb.Columns, 1f / _fb.Rows);
         }
 
         public void SetEnds(Vector3 a, Vector3 b) { _a = a; _b = b; Layout(); }
 
-        public void Stop() { if (Application.isPlaying) Destroy(gameObject); }
+        public void Stop()
+        {
+            var pooled = GetComponent<PooledVfx>();
+            if (pooled != null) { VfxPool.Release(pooled); return; }
+            if (Application.isPlaying) Destroy(gameObject);
+        }
 
         private void Layout()
         {
@@ -589,14 +711,14 @@ namespace PlanetDiscover.Presentation
         private void Update()
         {
             _t += Time.deltaTime;
-            if (_flip && _lr != null && _lr.material != null)
+            if (_flip && _ownMat != null)
             {
                 int f = SkillVfxFlipbooks.FrameAt(_fb, _t);
                 int col = f % _fb.Columns, row = f / _fb.Columns;
-                _lr.material.mainTextureOffset = new Vector2(col / (float)_fb.Columns, 1f - (row + 1f) / _fb.Rows);
+                _ownMat.mainTextureOffset = new Vector2(col / (float)_fb.Columns, 1f - (row + 1f) / _fb.Rows);
             }
-            else if (_lr != null && _lr.material != null)
-                _lr.material.mainTextureOffset = new Vector2(-_t * 3f, 0f);
+            else if (_ownMat != null)
+                _ownMat.mainTextureOffset = new Vector2(-_t * 3f, 0f);
             if (_jagged && Time.frameCount % 2 == 0) Layout();
             if (_lr != null) _lr.widthMultiplier = _width * (0.85f + 0.15f * Mathf.Sin(_t * 40f));
             if (Lifetime > 0f && _t >= Lifetime) Stop();
@@ -604,7 +726,7 @@ namespace PlanetDiscover.Presentation
 
         private void OnDestroy()
         {
-            if (_lr != null && _lr.material != null) Destroy(_lr.material);
+            if (_ownMat != null) Destroy(_ownMat);
         }
     }
 
