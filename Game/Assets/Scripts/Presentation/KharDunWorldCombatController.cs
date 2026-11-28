@@ -1174,10 +1174,13 @@ namespace PlanetDiscover.Presentation
             }
 
             var prog = Session.Chapter01Trilogy;
+            // 1ª morte deste socket no save: só nela rola o super baú (renascido dá XP/ouro/drop normais, sem nova rolagem do baú)
+            bool firstKillOfSocket = true;
             if (!e.IsBoss && prog != null)
             {
-                if (e.Rank == MonsterCombatRank.General) prog.MarkMiniBossDefeated(e.SocketName);
-                else prog.MarkEncounterCleared(e.SocketName);
+                firstKillOfSocket = e.Rank == MonsterCombatRank.General
+                    ? prog.MarkMiniBossDefeated(e.SocketName)
+                    : prog.MarkEncounterCleared(e.SocketName);
             }
 
             int xp = CombatEarlyGameBalanceSystem.ComputeRankedEnemyKillXp(e.Level, e.Rank);
@@ -1193,7 +1196,7 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < drops.Count; i++) Session.Inventory.AddItem(drops[i].ItemId, drops[i].Quantity);
 
             Vector3 ep = EnemyPos(e);
-            bool superChest = Session.TryRollAndSpawnSuperChestFromKill(e.Rank, e.Name, ep.x, ep.z, out _, "planet_khardun");
+            bool superChest = firstKillOfSocket && Session.TryRollAndSpawnSuperChestFromKill(e.Rank, e.Name, ep.x, ep.z, out _, "planet_khardun");
             _scene.Toast($"{e.Name} derrotado! +{xp} XP · +{gold:N0} Soberanos · {drops.Count} drop(s){(superChest ? " · SUPER BAÚ DO TESOURO!" : "")}");
             _scene.NotifyEnemySocketCleared(e.SocketName);
 
