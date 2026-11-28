@@ -202,9 +202,23 @@ namespace PlanetDiscover.Presentation
         // PlayableGraph para reproduzir clips Humanoid Mixamo com CrossFade suave (Editor + WebGL!)
         private PlayableGraph _graph;
         private AnimationMixerPlayable _mixer;
-        private AnimationClipPlayable _slotA;
-        private AnimationClipPlayable _slotB;
+        // Camada de animação com N entradas: cada clip entra com fade-in e TODOS os anteriores saem
+        // a partir do peso em que estavam (interromper uma transição no meio não dá "pop").
+        public const int MixerSlotCount = 4;
+        private readonly AnimationClipPlayable[] _pool = new AnimationClipPlayable[MixerSlotCount];
+        private readonly float[] _poolFadeStartWeight = new float[MixerSlotCount];
+        private float _activeFadeStartWeight;
         private int _activeSlot;
+        private AnimationClipPlayable ActivePlayable => _pool[_activeSlot];
+        private bool HasAnyPlayable
+        {
+            get
+            {
+                for (int i = 0; i < MixerSlotCount; i++)
+                    if (_pool[i].IsValid()) return true;
+                return false;
+            }
+        }
         private float _blendProgress = 1f;
         private float _blendDuration = 0.14f;
         private bool _graphInitialized;
@@ -259,7 +273,7 @@ namespace PlanetDiscover.Presentation
         {
             if (!_graphInitialized)
                 InitializePlayableGraph();
-            if (!_slotA.IsValid() && !_slotB.IsValid())
+            if (!HasAnyPlayable)
                 PlayClipForCurrentState(instant: true);
         }
 
@@ -271,7 +285,7 @@ namespace PlanetDiscover.Presentation
         {
             if (!_graphInitialized)
                 InitializePlayableGraph();
-            if (!_slotA.IsValid() && !_slotB.IsValid())
+            if (!HasAnyPlayable)
                 PlayClipForCurrentState(instant: true);
 
             float step = Mathf.Max(0f, dt);
@@ -936,7 +950,7 @@ namespace PlanetDiscover.Presentation
 
             _graph = PlayableGraph.Create("HeroAnim_" + GetInstanceID());
             _graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
-            _mixer = AnimationMixerPlayable.Create(_graph, 2);
+            _mixer = AnimationMixerPlayable.Create(_graph, MixerSlotCount);
 
             var output = AnimationPlayableOutput.Create(_graph, "HeroAnimOut", _animator);
             output.SetSourcePlayable(_mixer);
@@ -1342,7 +1356,7 @@ namespace PlanetDiscover.Presentation
         {
             CurrentPlaybackSpeed = targetSpeed;
             if (!_graphInitialized || !_mixer.IsValid()) return;
-            var activePlayable = _activeSlot == 0 ? _slotA : _slotB;
+            var activePlayable = ActivePlayable;
             if (activePlayable.IsValid() && IsLoopingLocomotionState(CurrentState))
                 activePlayable.SetSpeed(Mathf.Clamp(targetSpeed, 0.25f, 2.5f));
         }
@@ -1368,7 +1382,7 @@ namespace PlanetDiscover.Presentation
             PlaySpecificClip(clip, 1.0f, instant, IsLoopingLocomotionState(CurrentState), blend);
         }
 
-        public void PlaySpecificClip(AnimationClip clip, float speed = 1.0f, bool instant = false, bool loop = false, float blendSeconds = 0.14f)
+        public void PlaySpecificClip(AnimationClip clip, float speed = 1.0f, bool instant = false, bool loop = false, float blendSeconds = 0.14f, float startNormalizedTime = 0f)
         {
             if (clip == null) return;
 
@@ -1377,45 +1391,7 @@ namespace PlanetDiscover.Presentation
                 if (!_graphInitialized) InitializePlayableGraph();
                 if (_graphInitialized && _mixer.IsValid())
                 {
-                    int prevSlot = _activeSlot;
-                    int nextSlot = _activeSlot == 0 ? 1 : 0;
-                    if (nextSlot == 0 && _slotA.IsValid())
-                    {
-                        _mixer.DisconnectInput(0);
-                        _slotA.Destroy();
-                    }
-                    else if (nextSlot == 1 && _slotB.IsValid())
-                    {
-                        _mixer.DisconnectInput(1);
-                        _slotB.Destroy();
-                    }
-
-                    var newPlayable = AnimationClipPlayable.Create(_graph, clip);
-                    newPlayable.SetApplyFootIK(false);
-                    newPlayable.SetSpeed(Mathf.Clamp(speed, 0.25f, 2.5f));
-                    newPlayable.SetTime(0);
-                    _mixer.ConnectInput(nextSlot, newPlayable, 0);
-
-                    if (nextSlot == 0) _slotA = newPlayable;
-                    else _slotB = newPlayable;
-
-                    _activeSlot = nextSlot;
-                    bool hasPrevPlayable = prevSlot == 0 ? _slotA.IsValid() : _slotB.IsValid();
-                    bool doInstant = instant || !hasPrevPlayable;
-                    _blendDuration = doInstant ? 0f : Mathf.Max(0.02f, blendSeconds);
-                    _blendProgress = doInstant ? 1f : 0f;
-
-                    if (doInstant)
-                    {
-                        _mixer.SetInputWeight(_activeSlot, 1f);
-                        _mixer.SetInputWeight(prevSlot, 0f);
-                    }
-                    else
-                    {
-                        // Define peso inicial imediatamente no mesmo frame (evita 1 frame de pop!)
-                        _mixer.SetInputWeight(_activeSlot, 0f);
-                        _mixer.SetInputWeight(prevSlot, 1f);
-                    }
+                    PlayOnPool(clip, speed, instant, blendSeconds, startNormalizedTime);
                     return;
                 }
             }
@@ -1428,6 +1404,83 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        /// <summary>
+        /// Toca um clip numa entrada livre do mixer. Se todas estiverem ocupadas, recicla a de menor peso.
+        /// Os clips anteriores saem a partir do peso atual (soma dos pesos sempre = 1).
+        /// </summary>
+        private void PlayOnPool(AnimationClip clip, float speed, bool instant, float blendSeconds, float startNormalizedTime)
+        {
+            int nextSlot = -1;
+            for (int i = 0; i < MixerSlotCount; i++)
+                if (!_pool[i].IsValid()) { nextSlot = i; break; }
+            if (nextSlot < 0)
+            {
+                float best = float.MaxValue;
+                for (int i = 0; i < MixerSlotCount; i++)
+                {
+                    if (i == _activeSlot) continue;
+                    float w = _mixer.GetInputWeight(i);
+                    if (w < best) { best = w; nextSlot = i; }
+                }
+                ReleasePoolSlot(nextSlot);
+            }
+
+            bool hasPrev = false;
+            float sum = 0f;
+            for (int i = 0; i < MixerSlotCount; i++)
+            {
+                float w = _pool[i].IsValid() ? Mathf.Max(0f, _mixer.GetInputWeight(i)) : 0f;
+                _poolFadeStartWeight[i] = w;
+                sum += w;
+                if (w > 0.0001f) hasPrev = true;
+            }
+            if (sum > 0.0001f)
+                for (int i = 0; i < MixerSlotCount; i++) _poolFadeStartWeight[i] /= sum;
+
+            var newPlayable = AnimationClipPlayable.Create(_graph, clip);
+            newPlayable.SetApplyFootIK(false);
+            newPlayable.SetSpeed(Mathf.Clamp(speed, 0.25f, 2.5f));
+            float startNorm = startNormalizedTime - Mathf.Floor(startNormalizedTime);
+            newPlayable.SetTime(clip.length > 0.0001f ? startNorm * clip.length : 0f);
+            _mixer.ConnectInput(nextSlot, newPlayable, 0);
+            _pool[nextSlot] = newPlayable;
+            _poolFadeStartWeight[nextSlot] = 0f;
+            _activeFadeStartWeight = 0f;
+            _activeSlot = nextSlot;
+
+            bool doInstant = instant || !hasPrev;
+            _blendDuration = doInstant ? 0f : Mathf.Max(0.02f, blendSeconds);
+            _blendProgress = doInstant ? 1f : 0f;
+            // Define o peso inicial já neste frame (evita 1 frame de pose errada)
+            ApplyPoolWeights(doInstant ? 1f : 0f);
+        }
+
+        private void ApplyPoolWeights(float activeBlend01)
+        {
+            float a = Mathf.Lerp(_activeFadeStartWeight, 1f, activeBlend01);
+            for (int i = 0; i < MixerSlotCount; i++)
+            {
+                if (!_pool[i].IsValid()) continue;
+                if (i == _activeSlot) _mixer.SetInputWeight(i, a);
+                else _mixer.SetInputWeight(i, _poolFadeStartWeight[i] * (1f - activeBlend01));
+            }
+            if (activeBlend01 >= 1f)
+            {
+                for (int i = 0; i < MixerSlotCount; i++)
+                    if (i != _activeSlot && _pool[i].IsValid()) ReleasePoolSlot(i);
+            }
+        }
+
+        private void ReleasePoolSlot(int i)
+        {
+            if (i < 0 || i >= MixerSlotCount || !_pool[i].IsValid()) return;
+            _mixer.DisconnectInput(i);
+            _pool[i].Destroy();
+            _pool[i] = default;
+            _poolFadeStartWeight[i] = 0f;
+            if (_mixer.IsValid()) _mixer.SetInputWeight(i, 0f);
+        }
+
         private void UpdateCrossfadeAndLoop(float dt)
         {
             if (!_graphInitialized || !_mixer.IsValid()) return;
@@ -1435,14 +1488,11 @@ namespace PlanetDiscover.Presentation
             if (_blendProgress < 1f)
             {
                 _blendProgress = _blendDuration > 0.001f ? Mathf.Min(1f, _blendProgress + dt / _blendDuration) : 1f;
-                float smoothWeight = Mathf.SmoothStep(0f, 1f, _blendProgress);
-                int otherSlot = _activeSlot == 0 ? 1 : 0;
-                _mixer.SetInputWeight(_activeSlot, smoothWeight);
-                _mixer.SetInputWeight(otherSlot, 1f - smoothWeight);
+                ApplyPoolWeights(Mathf.SmoothStep(0f, 1f, _blendProgress));
             }
 
             // Garante loop continuo em clips de corrida/idle e aplica Curva de Desaceleração Realista em golpes!
-            var activePlayable = _activeSlot == 0 ? _slotA : _slotB;
+            var activePlayable = ActivePlayable;
             if (activePlayable.IsValid())
             {
                 if (IsLoopingLocomotionState(CurrentState))
