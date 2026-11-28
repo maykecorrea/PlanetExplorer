@@ -1554,8 +1554,9 @@ namespace PlanetDiscover.Core.Combat
                 unit.BaseDef += job.DefGrowth;
                 unit.BaseSpeed += job.SpeedGrowth;
                 unit.UnspentAttributePoints += AttributePointsPerLevel;
-                unit.CurrentHp = unit.MaxHp;
-                unit.CurrentMp = unit.MaxMp;
+                // HP/MP do grupo não enchem no level up — só ao dormir, com poção ou cura.
+                unit.CurrentHp = Math.Min(unit.CurrentHp, unit.MaxHp);
+                unit.CurrentMp = Math.Min(unit.CurrentMp, unit.MaxMp);
             }
 
             if (levelsGained > 0)
@@ -1592,7 +1593,7 @@ namespace PlanetDiscover.Core.Combat
                     break;
                 case CoreAttributeType.Intelligence:
                     unit.Intelligence++;
-                    unit.CurrentMp = Math.Min(unit.MaxMp, unit.CurrentMp + 4);
+                    unit.CurrentMp = Math.Min(unit.CurrentMp, unit.MaxMp);
                     attrKey = "attr.intelligence";
                     break;
                 case CoreAttributeType.Dexterity:
@@ -1601,7 +1602,7 @@ namespace PlanetDiscover.Core.Combat
                     break;
                 case CoreAttributeType.Stamina:
                     unit.Stamina++;
-                    unit.CurrentHp = Math.Min(unit.MaxHp, unit.CurrentHp + 8);
+                    unit.CurrentHp = Math.Min(unit.CurrentHp, unit.MaxHp);
                     attrKey = "attr.stamina";
                     break;
                 default:
