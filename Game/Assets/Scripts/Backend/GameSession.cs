@@ -123,6 +123,8 @@ namespace PlanetDiscover.Backend
         /// <summary>Vitals explícitos do último JSON carregado (Version 4+). Pode ser nulo em saves antigos.</summary>
         public List<PartyVitalSnapshot> LastLoadedPartyVitals { get; set; }
         private string _lastCheckpointPlainJson;
+        // Posição de mundo exata do instante do checkpoint (o JSON só guarda o tile inteiro HeroMapTile)
+        private float _lastCheckpointWorldX, _lastCheckpointWorldZ;
         public bool HasCheckpointRewindSnapshot => !string.IsNullOrEmpty(_lastCheckpointPlainJson);
         public PvPRankingProfile PvPProfile { get; private set; }
         public int CrystalDust { get; set; } = 50;
@@ -533,6 +535,8 @@ namespace PlanetDiscover.Backend
                 LastCheckpointSocketName = socketName;
             var repo = _saveRepository ?? new LocalJsonSaveRepository("__memory__");
             _lastCheckpointPlainJson = repo.SerializeToJson(this);
+            _lastCheckpointWorldX = HeroWorldX;
+            _lastCheckpointWorldZ = HeroWorldZ;
         }
 
         /// <summary>
@@ -558,6 +562,9 @@ namespace PlanetDiscover.Backend
             {
                 serializer.DeserializeFromJson(this, _lastCheckpointPlainJson);
                 restored = true;
+                HeroWorldX = _lastCheckpointWorldX;   // volta ao ponto exato do checkpoint (não ao tile arredondado/0,0)
+                HeroWorldZ = _lastCheckpointWorldZ;
+                HeroMapTile = new TileCoord((int)Math.Round(HeroWorldX), (int)Math.Round(HeroWorldZ));
                 label = string.IsNullOrWhiteSpace(CurrentSaveLocationLabel) ? "Checkpoint" : CurrentSaveLocationLabel;
             }
             else
