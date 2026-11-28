@@ -26,7 +26,7 @@ namespace PlanetDiscover.Presentation
     /// - F9 (só Editor/Development Build): mostra a malha andável — azul = 1 (anda), vermelho = 0 (bloqueado).
     /// Nada aqui altera materiais/texturas da cena.
     /// </summary>
-    public sealed class KharDunWorldCombatController : MonoBehaviour
+    public sealed partial class KharDunWorldCombatController : MonoBehaviour
     {
         private enum EnemyState { Idle, Chase, Attack, Return, Dying, Dead }
 
@@ -353,6 +353,7 @@ namespace PlanetDiscover.Presentation
             }
 
             UpdateHover();
+            TickSkillRuntime(dt);
             HandleCombatInput();
             TickPendingHits(dt);
             TickHeroEngage(dt);
@@ -459,7 +460,7 @@ namespace PlanetDiscover.Presentation
             if (Hero.GetSkillCooldown(s.SkillId) > 0.01f) return;
             if (Hero.CurrentMp < s.MpCost) { _scene.Toast($"MP insuficiente para {s.DisplayName}!"); return; }
 
-            if (s.IsHeal || s.IsSelfOrPartyBuff)
+            if (IsSupportSlot(s))
             {
                 // Durante um golpe comprometido a cura fica guardada e sai na recuperação (não corta o golpe)
                 var ha = _scene.HeroAnimator;
@@ -467,6 +468,7 @@ namespace PlanetDiscover.Presentation
                 ExecuteSupportSkill(s);
                 return;
             }
+            if (TryFreeCastSlot(s)) return; // área em volta de si / mira no chão: sem alvo
             var tgt = _hovered ?? _target;
             if (tgt == null || !IsAlive(tgt)) tgt = FindNearestAlive(HeroPos, Mathf.Max(6f, SlotRangeMeters(s) + 2f));
             if (tgt == null) { _scene.Toast($"Sem alvo para {s.DisplayName}."); return; }
@@ -484,8 +486,9 @@ namespace PlanetDiscover.Presentation
             var ha = _scene.HeroAnimator;
             if (ha != null)
             {
-                var c = ha.GetLoadedClip(HeroMotionState.MagicHeal);
-                var info = c != null ? ha.PlayTimedAction(HeroAnimationController.GetResourceNameOfClip(c), HeroMotionState.MagicHeal,
+                var gesture = ResolveSupportGestureState(ha, s); // cura / buff / invocação; senão MagicHeal
+                var c = ha.GetLoadedClip(gesture);
+                var info = c != null ? ha.PlayTimedAction(HeroAnimationController.GetResourceNameOfClip(c), gesture,
                     SkillImpactSeconds, s.SkillId, null, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 1.0f) : default;
                 if (info.Valid) impact = info.ImpactSeconds;
             }
@@ -568,7 +571,8 @@ namespace PlanetDiscover.Presentation
                 if (Hero.GetSkillCooldown(slot.SkillId) > 0.01f || Hero.CurrentMp < slot.MpCost) { _queuedSlot = -1; return; }
                 Hero.CurrentMp -= slot.MpCost;
                 if (slot.CooldownTotalSeconds > 0.01f) Hero.SetSkillCooldown(slot.SkillId, slot.CooldownTotalSeconds);
-                StartHeroStrike(_target, slot.PowerMultiplier, !slot.IsBasicFreeSkill, slot.Element, slot.SkillId, range);
+                if (slot.IsBasicFreeSkill || !TryStartTypedSkill(slot, _target, range))
+                    StartHeroStrike(_target, slot.PowerMultiplier, !slot.IsBasicFreeSkill, slot.Element, slot.SkillId, range);
                 _basicCd = BasicAttackInterval;
                 _queuedSlot = -1;
                 return;
@@ -775,6 +779,7 @@ namespace PlanetDiscover.Presentation
                 FloatingDamageNumberSystem.Spawn(popAt + Vector3.up * 0.6f, 0, DamagePopupKind.Status, false, false, arcTag);
             VisceralCombatImpactController.PlayStaggeredHitSequence(ep, hp, element, crit, spawnBlood: !e.IsBoss, intensity: isSkill ? 1.25f : (finisher ? 1.12f : 1f));
             HeroStrikeImpact?.Invoke(tag ?? (isSkill ? "skill" : "basic"), ep, crit);
+            if (isSkill) OnSingleTargetSkillLanded(tag, ep);
 
             if (e.Hp <= 0) OnEnemyKilled(e);
         }
@@ -1007,6 +1012,7 @@ namespace PlanetDiscover.Presentation
         private void ApplyDamageToParty(CombatUnitState unit, bool isPartner, int dmg, Vector3 fromPos)
         {
             if (unit == null || dmg <= 0) return;
+            if (TryEvadeWithIFrames(isPartner)) return; // i-frames da esquiva
             unit.CurrentHp = Mathf.Max(0, unit.CurrentHp - dmg);
             Transform t = isPartner ? _scene.PartnerTransform : _scene.HeroTransform;
             if (t != null)
