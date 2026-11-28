@@ -1260,12 +1260,22 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public void RebuildAfterDeathRewind()
         {
-            for (int i = 0; i < _enemies.Count; i++)
+            _target = null; _queuedSlot = -1; _bufferedAttack = false; _hovered = null;
+            if (_enemies.Count == 0) BuildEnemiesFromSockets();
+            else
             {
-                var e = _enemies[i];
-                if (e?.T != null) e.T.gameObject.SetActive(true);
+                // NÃO reconstruir pelos visuais: Home viraria a posição atual (monstro no meio de uma perseguição), o
+                // relógio de renascimento e a direção original se perderiam e status/congelamento do objeto antigo
+                // ficariam presos na animação reaproveitada. Cada inimigo volta pelo mesmo caminho do renascimento
+                // (casa, HP cheio, Idle, ResetAlive, sem status/Stop congelado).
+                for (int i = 0; i < _enemies.Count; i++)
+                {
+                    var e = _enemies[i];
+                    if (e == null || e.T == null) continue;
+                    e.Respawn.Cancel();
+                    RespawnEnemy(e);
+                }
             }
-            BuildEnemiesFromSockets();
 
             bool bossDefeated = _scene != null && _scene.IsColossoAlreadyDefeated;
             if (_boss != null && _boss.T != null)
