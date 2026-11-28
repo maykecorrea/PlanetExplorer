@@ -457,7 +457,14 @@ namespace PlanetDiscover.Presentation
             if (Hero.GetSkillCooldown(s.SkillId) > 0.01f) return;
             if (Hero.CurrentMp < s.MpCost) { _scene.Toast($"MP insuficiente para {s.DisplayName}!"); return; }
 
-            if (s.IsHeal || s.IsSelfOrPartyBuff) { ExecuteSupportSkill(s); return; }
+            if (s.IsHeal || s.IsSelfOrPartyBuff)
+            {
+                // Durante um golpe comprometido a cura fica guardada e sai na recuperação (não corta o golpe)
+                var ha = _scene.HeroAnimator;
+                if (ha != null && ha.IsActionCommitted) { _queuedSupport = s; return; }
+                ExecuteSupportSkill(s);
+                return;
+            }
             var tgt = _hovered ?? _target;
             if (tgt == null || !IsAlive(tgt)) tgt = FindNearestAlive(HeroPos, Mathf.Max(6f, SlotRangeMeters(s) + 2f));
             if (tgt == null) { _scene.Toast($"Sem alvo para {s.DisplayName}."); return; }
@@ -470,7 +477,24 @@ namespace PlanetDiscover.Presentation
             var hero = Hero;
             hero.CurrentMp -= s.MpCost;
             if (s.CooldownTotalSeconds > 0.01f) hero.SetSkillCooldown(s.SkillId, s.CooldownTotalSeconds);
-            _scene.HeroAnimator?.TriggerActionAnimation(HeroMotionState.MagicHeal, 0.85f);
+            // Cura/buff com tempo medido: o efeito sai no ápice do gesto (~0,35 s), não no clique
+            float impact = 0f;
+            var ha = _scene.HeroAnimator;
+            if (ha != null)
+            {
+                var c = ha.GetLoadedClip(HeroMotionState.MagicHeal);
+                var info = c != null ? ha.PlayTimedAction(HeroAnimationController.GetResourceNameOfClip(c), HeroMotionState.MagicHeal,
+                    SkillImpactSeconds, s.SkillId, null, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 1.0f) : default;
+                if (info.Valid) impact = info.ImpactSeconds;
+            }
+            _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplySupportSkill(s) });
+        }
+
+        private void ApplySupportSkill(ClassSkillBarSlotData s)
+        {
+            var hero = Hero;
+            if (_heroDeathTimer > 0f) return;
+            HeroStrikeImpact?.Invoke(s.SkillId, HeroPos, false);
             if (!s.IsHeal) { _scene.Toast($"{s.DisplayName} ativado."); return; }
 
             // Mesma fórmula da Arena 360° (24% do HP máx. × poder), sem o piso de 180 HP do late game.
@@ -636,9 +660,17 @@ namespace PlanetDiscover.Presentation
             });
         }
 
+        private ClassSkillBarSlotData _queuedSupport;
+
         private void TickPendingHits(float dt)
         {
             _sinceLastBasic += dt;
+            if (_queuedSupport != null && (_scene.HeroAnimator == null || !_scene.HeroAnimator.IsActionCommitted))
+            {
+                var q = _queuedSupport;
+                _queuedSupport = null;
+                if (_heroDeathTimer <= 0f && Hero.GetSkillCooldown(q.SkillId) <= 0.01f && Hero.CurrentMp >= q.MpCost) ExecuteSupportSkill(q);
+            }
             for (int i = _pendingHits.Count - 1; i >= 0; i--)
             {
                 var h = _pendingHits[i];
@@ -1152,6 +1184,7 @@ namespace PlanetDiscover.Presentation
             _scene.HeroInputLockSeconds = 2.2f;
             _pendingHits.Clear();
             _bufferedAttack = false;
+            _queuedSupport = null;
             var ha = _scene.HeroAnimator;
             if (ha != null)
             {
