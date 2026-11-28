@@ -26,6 +26,10 @@ namespace PlanetDiscover.Presentation
 
         public static bool IsPlaying { get; private set; }
 
+        // Entrar em Play com "Domain Reload" desligado não pode herdar IsPlaying/instância destruída da sessão anterior
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() { IsPlaying = false; _instance = null; }
+
         private static TimeLoopRewindOverlay _instance;
 
         private Action _midRestore;
@@ -45,6 +49,7 @@ namespace PlanetDiscover.Presentation
         private struct ColorAdjSnapshot
         {
             public ColorAdjustments Adj;
+            public bool WasActive;
             public bool HadFilter;
             public Color Filter;
             public bool HadSat;
@@ -206,6 +211,7 @@ namespace PlanetDiscover.Presentation
                 var snap = new ColorAdjSnapshot
                 {
                     Adj = adj,
+                    WasActive = adj.active,
                     HadFilter = adj.colorFilter.overrideState,
                     Filter = adj.colorFilter.value,
                     HadSat = adj.saturation.overrideState,
@@ -231,6 +237,7 @@ namespace PlanetDiscover.Presentation
             {
                 var s = _adjSnapshots[i];
                 if (s.Adj == null) continue;
+                s.Adj.active = s.WasActive;
                 if (s.HadFilter) s.Adj.colorFilter.Override(s.Filter);
                 else s.Adj.colorFilter.overrideState = false;
                 if (s.HadSat) s.Adj.saturation.Override(s.Saturation);
