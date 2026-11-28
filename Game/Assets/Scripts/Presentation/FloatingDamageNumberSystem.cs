@@ -56,11 +56,14 @@ namespace PlanetDiscover.Presentation
         private TextMesh _mainText;
         private TextMesh[] _outlineTexts;
         private DamagePopupKind _kind;
+        private DamagePopupStyle _style;
+        private Vector3 _basePos;
 
         public DamagePopupKind Kind => _kind;
         public Color MainColor => _mainColor;
         public string DisplayedText => _mainText != null ? _mainText.text : string.Empty;
         public float Elapsed => _elapsed;
+        public DamagePopupCategory Category => _style.Category;
 
         private static int _scatterCounter;
         private static readonly Vector2[] OutlineOffsets =
@@ -180,7 +183,8 @@ namespace PlanetDiscover.Presentation
             string customLabel)
         {
             _kind = kind;
-            _mainColor = ResolveColor(kind);
+            _style = DamagePopupStyleCatalog.Resolve(kind, isCritical, isHeadshot, PerformanceProfile.IsLowSpec);
+            _mainColor = DamagePopupStyleCatalog.ApplyTint(ResolveColor(kind), _style);
 
             // Pequena dispersão lateral alternada para múltiplos hits simultâneos nunca ficarem empilhados
             int slot = _scatterCounter++;
@@ -188,11 +192,13 @@ namespace PlanetDiscover.Presentation
             float spreadZ = (((slot / 5) % 3) - 1) * 0.14f;
             _startWorldPos = worldPos + new Vector3(spreadX, 1.48f + (slot % 3) * 0.12f, spreadZ);
             transform.position = _startWorldPos;
+            _basePos = _startWorldPos;
 
+            // Movimento/escala por tipo (normal, crítico, cura, status, defensivo) — ver DamagePopupStyleCatalog
             float sideDrift = (slot % 2 == 0 ? 1f : -1f) * 0.22f;
-            _velocity = new Vector3(sideDrift, isCritical || isHeadshot ? 2.05f : 1.68f, 0f);
-            _duration = isCritical || isHeadshot ? 1.25f : 1.00f;
-            _baseScale = isHeadshot ? 1.42f : (isCritical ? 1.30f : (kind == DamagePopupKind.Dodge || kind == DamagePopupKind.Block ? 0.92f : 1.05f));
+            _velocity = new Vector3(sideDrift, _style.RiseSpeed, 0f);
+            _duration = _style.Duration;
+            _baseScale = _style.Scale;
 
             string display;
             if (!string.IsNullOrEmpty(customLabel))
@@ -222,9 +228,11 @@ namespace PlanetDiscover.Presentation
             // Cria texto principal em alta definição + contorno preto nítido em 8 direções (igual à referência!)
             _mainText = CreateTextLayer("Main", display, _mainColor, Vector3.zero, sortingOrder: 320);
 
-            _outlineTexts = new TextMesh[OutlineOffsets.Length];
+            // Modo leve: só as 4 camadas cardeais (as 4 primeiras do array)
+            int layers = Mathf.Clamp(_style.OutlineLayers, 0, OutlineOffsets.Length);
+            _outlineTexts = new TextMesh[layers];
             Color outlineCol = new Color(0.03f, 0.03f, 0.05f, 0.96f);
-            for (int i = 0; i < OutlineOffsets.Length; i++)
+            for (int i = 0; i < layers; i++)
             {
                 Vector3 off = new Vector3(OutlineOffsets[i].x, OutlineOffsets[i].y, 0.012f);
                 _outlineTexts[i] = CreateTextLayer($"Outline_{i}", display, outlineCol, off, sortingOrder: 319);
@@ -270,19 +278,27 @@ namespace PlanetDiscover.Presentation
 
             // Movimento parabólico suave subindo e desacelerando no topo (como dano clássico de RPG!)
             _velocity.y = Mathf.Max(0.32f, _velocity.y - dt * 1.45f);
-            transform.position += _velocity * dt;
+            _basePos += _velocity * dt;
+            Vector3 shake = Vector3.zero;
+            if (_style.ShakeAmplitude > 0f && _elapsed < _style.ShakeSeconds)
+            {
+                // Tremor curto do crítico, lateral à câmera e amortecido
+                float damp = 1f - _elapsed / Mathf.Max(0.01f, _style.ShakeSeconds);
+                shake = transform.right * (Mathf.Sin(_elapsed * 95f) * _style.ShakeAmplitude * damp);
+            }
+            transform.position = _basePos + shake;
 
             // Pop elástico no primeiro 0.18s -> estabiliza -> leve encolhimento suave no final
             float popScale;
             if (t < 0.16f)
             {
                 float p = t / 0.16f;
-                popScale = Mathf.Lerp(0.55f, 1.24f, 1f - Mathf.Pow(1f - p, 3f));
+                popScale = Mathf.Lerp(0.55f, _style.PopPeak, 1f - Mathf.Pow(1f - p, 3f));
             }
             else if (t < 0.32f)
             {
                 float p = (t - 0.16f) / 0.16f;
-                popScale = Mathf.Lerp(1.24f, 1.0f, p);
+                popScale = Mathf.Lerp(_style.PopPeak, 1.0f, p);
             }
             else
             {

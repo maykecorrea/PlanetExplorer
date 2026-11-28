@@ -317,7 +317,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var okBtn = new Button(() =>
             {
-                _victoryOverlay.style.display = DisplayStyle.None;
+                PanelTransitionAnimator.Hide(_victoryOverlay); // fade + zoom 1→0,975 (instantâneo no modo leve)
                 var cb = _onVictoryContinueCallback;
                 _onVictoryContinueCallback = null;
                 cb?.Invoke();
@@ -330,7 +330,8 @@ namespace PlanetDiscover.Presentation.UI
 
             _victoryOverlay.Add(card);
             _ui.Root.Add(_victoryOverlay);
-            _victoryOverlay.style.display = DisplayStyle.None;
+            PanelTransitionAnimator.SetZoomTarget(_victoryOverlay, card); // fundo só faz fade; o cartão faz zoom/subida
+            PanelTransitionAnimator.ForceHidden(_victoryOverlay);
         }
 
         public void ShowVictoryRewards(BattleEndRewards rewards, Action onContinue = null)
@@ -386,7 +387,7 @@ namespace PlanetDiscover.Presentation.UI
             var sb = new StringBuilder();
             sb.Append($"Resumo: +{rewards.CrystalDustEarned} Pó de Cristal | +{rewards.GoldEarned:N0} Soberanos | {rewards.CollectedLootItems.Count} Loots | {rewards.InheritedLegendaryWeapons.Count} Herança(s) Lendária(s).");
             _victorySummaryLabel.text = sb.ToString();
-            _victoryOverlay.style.display = DisplayStyle.Flex;
+            PanelTransitionAnimator.Show(_victoryOverlay);
         }
 
         private VisualElement BuildLootPillarRow(string slotFrameArt, string iconArt, string titleText, string detailText, Color accentColor)

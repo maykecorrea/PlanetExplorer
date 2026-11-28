@@ -159,11 +159,13 @@ namespace PlanetDiscover.Presentation.UI
             dock.style.paddingRight = 6;
             dock.style.backgroundColor = new Color(0.03f, 0.05f, 0.09f, 0.90f);
             dock.style.display = DisplayStyle.None;
+            PanelTransitionAnimator.SetSelfZoom(dock); // o próprio dock faz fade + zoom + subida
 
             _quickDockToggleBtn = new Button(() =>
             {
-                bool open = dock.style.display == DisplayStyle.None;
-                dock.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
+                // estado lógico (não lê style.display: durante o fechamento animado o display ainda é Flex)
+                if (PanelTransitionAnimator.IsLogicalOpen(dock)) PanelTransitionAnimator.Hide(dock);
+                else PanelTransitionAnimator.Show(dock);
             })
             {
                 text = "≡ PAINÉIS"
@@ -315,7 +317,7 @@ namespace PlanetDiscover.Presentation.UI
             if (!enabled)
             {
                 if (_class3DSwitcherDrawer != null)
-                    _class3DSwitcherDrawer.style.display = DisplayStyle.None;
+                    PanelTransitionAnimator.Hide(_class3DSwitcherDrawer);
                 if (ThemeManager != null && ThemeManager.ActivePanel == ExclusivePanelId.CombatAdmin)
                     ThemeManager.CloseAll();
             }
@@ -335,12 +337,13 @@ namespace PlanetDiscover.Presentation.UI
             if (_class3DSwitcherDrawer == null) return;
             if (!DevModeController.IsDevModeEnabled)
             {
-                _class3DSwitcherDrawer.style.display = DisplayStyle.None;
+                PanelTransitionAnimator.Hide(_class3DSwitcherDrawer);
                 Feedback?.ShowToast($"🔒 Seletor DEV de 34 Classes oculto. Pressione {DevModeController.DevShortcutLabel} para Modo DEV.", CombatFeedbackStyle.CriticalDamage);
                 return;
             }
-            bool isHidden = _class3DSwitcherDrawer.style.display == DisplayStyle.None;
-            _class3DSwitcherDrawer.style.display = isHidden ? DisplayStyle.Flex : DisplayStyle.None;
+            // estado lógico (não lê style.display: durante o fechamento animado o display ainda é Flex)
+            if (PanelTransitionAnimator.IsLogicalOpen(_class3DSwitcherDrawer)) PanelTransitionAnimator.Hide(_class3DSwitcherDrawer);
+            else PanelTransitionAnimator.Show(_class3DSwitcherDrawer);
         }
 
         private void BuildLive3DCharacterClassSwitcherDrawer()
@@ -357,6 +360,7 @@ namespace PlanetDiscover.Presentation.UI
             _class3DSwitcherDrawer.style.paddingLeft = 12;
             _class3DSwitcherDrawer.style.paddingRight = 12;
             _class3DSwitcherDrawer.style.display = DisplayStyle.None;
+            PanelTransitionAnimator.SetSelfZoom(_class3DSwitcherDrawer); // gaveta inteira faz fade + zoom + subida
             ThemeManager.ApplyArtIfPresent(_class3DSwitcherDrawer, "frame_panel_main");
 
             var headerRow = new VisualElement();
@@ -370,7 +374,7 @@ namespace PlanetDiscover.Presentation.UI
             title.style.color = new Color(1.0f, 0.86f, 0.36f);
             headerRow.Add(title);
 
-            var closeBtn = new Button(() => _class3DSwitcherDrawer.style.display = DisplayStyle.None) { text = "✕" };
+            var closeBtn = new Button(() => PanelTransitionAnimator.Hide(_class3DSwitcherDrawer)) { text = "✕" };
             closeBtn.AddToClassList("pd-btn-secondary");
             closeBtn.style.width = 28;
             closeBtn.style.height = 24;

@@ -1,0 +1,252 @@
+using NUnit.Framework;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Presentation;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    /// <summary>Lógica pura do polimento de HUD (feat/uiux-hud): barra com perda atrasada, cooldown radial e afins.</summary>
+    public class HudUiUxPolishTests
+    {
+        private static void Run(DelayedVitalBarModel bar, float seconds, float dt = 1f / 60f)
+        {
+            for (float t = 0f; t < seconds; t += dt) bar.Step(dt);
+        }
+
+        [Test]
+        public void DelayedBar_Loss_GhostHoldsThenDrainsToFront()
+        {
+            var bar = new DelayedVitalBarModel(1f);
+            bar.SetTarget(0.6f);
+
+            Run(bar, 0.30f); // dentro da espera (0,45 s)
+            Assert.AreEqual(1f, bar.Ghost, 0.0001f, "Rastro deve ficar parado durante a espera.");
+            Assert.Less(bar.Front, 0.62f, "Barra principal deve chegar perto do valor real rápido.");
+
+            Run(bar, 2.0f);
+            Assert.AreEqual(0.6f, bar.Front, 0.001f);
+            Assert.AreEqual(0.6f, bar.Ghost, 0.001f, "Rastro deve escorrer até a barra principal.");
+            Assert.IsFalse(bar.IsAnimating);
+        }
+
+        [Test]
+        public void DelayedBar_ConsecutiveHits_RestartHold_AndGhostKeepsHighestPoint()
+        {
+            var bar = new DelayedVitalBarModel(1f);
+            bar.SetTarget(0.8f);
+            Run(bar, 0.30f);
+            bar.SetTarget(0.5f); // 2º golpe ainda na espera
+            Run(bar, 0.30f);     // 0,60 s desde o 1º golpe, mas só 0,30 s desde o 2º
+            Assert.AreEqual(1f, bar.Ghost, 0.0001f, "Golpes seguidos somam o rastro e reiniciam a espera.");
+        }
+
+        [Test]
+        public void DelayedBar_GhostNeverBelowFront_AndValuesClamped()
+        {
+            var bar = new DelayedVitalBarModel(1f);
+            bar.SetTarget(-3f);
+            Assert.AreEqual(0f, bar.Target, 0.0001f);
+            for (int i = 0; i < 240; i++)
+            {
+                bar.Step(1f / 60f);
+                Assert.GreaterOrEqual(bar.Ghost + 0.00001f, bar.Front);
+            }
+            bar.SetTarget(float.NaN);
+            Assert.AreEqual(0f, bar.Target, 0.0001f);
+            bar.SetTarget(7f);
+            Assert.AreEqual(1f, bar.Target, 0.0001f);
+        }
+
+        [Test]
+        public void DelayedBar_Heal_ShowsPreviewThenFrontFills()
+        {
+            var bar = new DelayedVitalBarModel(0.3f);
+            bar.SetTarget(0.9f);
+            bar.Step(1f / 60f);
+            Assert.AreEqual(0.9f, bar.Ghost, 0.0001f, "Na cura o rastro marca o novo valor (prévia).");
+            Assert.IsTrue(bar.HealPreviewActive);
+            Assert.Less(bar.Front, 0.9f);
+            Run(bar, 1.5f);
+            Assert.AreEqual(0.9f, bar.Front, 0.001f);
+            Assert.IsFalse(bar.HealPreviewActive);
+        }
+
+        [Test]
+        public void DelayedBar_CheapMode_FrontSnaps_GhostStillDelayed()
+        {
+            var bar = new DelayedVitalBarModel(1f) { Cheap = true };
+            bar.SetTarget(0.4f);
+            bar.Step(1f / 30f);
+            Assert.AreEqual(0.4f, bar.Front, 0.0001f, "Modo leve: principal salta direto.");
+            Assert.AreEqual(1f, bar.Ghost, 0.0001f, "Modo leve mantém o rastro atrasado (custo de 1 fillAmount).");
+        }
+
+        [Test]
+        public void DelayedBar_Snap_ResetsEverything_AndZeroOrNegativeDtIsIgnored()
+        {
+            var bar = new DelayedVitalBarModel(1f);
+            bar.SetTarget(0.2f);
+            bar.Step(0f);
+            bar.Step(-1f);
+            Assert.AreEqual(1f, bar.Front, 0.0001f);
+            bar.Snap(0.5f);
+            Assert.AreEqual(0.5f, bar.Front, 0.0001f);
+            Assert.AreEqual(0.5f, bar.Ghost, 0.0001f);
+            Assert.AreEqual(0f, bar.HoldRemaining, 0.0001f);
+        }
+
+        [Test]
+        public void Cooldown_FillIsRemainingFraction_AndFlashesOnceWhenReady()
+        {
+            var cd = new SkillCooldownRadialModel();
+            cd.Update(6f, 8f, 0.016f, cheap: false);
+            Assert.IsTrue(cd.IsOnCooldown);
+            Assert.AreEqual(0.75f, cd.Fill, 0.0001f);
+            Assert.AreEqual(0f, cd.ReadyFlash, 0.0001f);
+
+            cd.Update(0f, 8f, 0.016f, cheap: false); // acabou a recarga
+            Assert.IsFalse(cd.IsOnCooldown);
+            Assert.AreEqual(0f, cd.Fill, 0.0001f);
+            Assert.Greater(cd.ReadyFlash, 0.9f, "Deve piscar no quadro em que fica pronto.");
+
+            for (int i = 0; i < 60; i++) cd.Update(0f, 8f, 0.016f, cheap: false);
+            Assert.AreEqual(0f, cd.ReadyFlash, 0.0001f, "O brilho apaga sozinho e não repete.");
+        }
+
+        [Test]
+        public void Cooldown_NoFlash_InCheapMode_OnLockedSlot_OrAfterReset()
+        {
+            var cheap = new SkillCooldownRadialModel();
+            cheap.Update(3f, 5f, 0.033f, cheap: true);
+            cheap.Update(0f, 5f, 0.033f, cheap: true);
+            Assert.AreEqual(0f, cheap.ReadyFlash, 0.0001f);
+
+            var locked = new SkillCooldownRadialModel();
+            locked.Update(3f, 5f, 0.016f, cheap: false, available: false);
+            Assert.IsFalse(locked.IsOnCooldown);
+            Assert.AreEqual(0f, locked.Fill, 0.0001f);
+
+            var swapped = new SkillCooldownRadialModel();
+            swapped.Update(3f, 5f, 0.016f, cheap: false);
+            swapped.Reset(); // troca de classe
+            swapped.Update(0f, 5f, 0.016f, cheap: false);
+            Assert.AreEqual(0f, swapped.ReadyFlash, 0.0001f);
+        }
+
+        [Test]
+        public void Cooldown_ThresholdMatchesSlotData_AndFormatting()
+        {
+            var cd = new SkillCooldownRadialModel();
+            cd.Update(0.04f, 5f, 0.016f, cheap: false);
+            var data = new ClassSkillBarSlotData { HasSkill = true, CooldownTotalSeconds = 5f, CooldownRemainingSeconds = 0.04f };
+            Assert.AreEqual(data.IsOnCooldown, cd.IsOnCooldown, "Mesmo limiar do ClassSkillBarSlotData.IsOnCooldown.");
+
+            Assert.AreEqual("12s", SkillCooldownRadialModel.FormatRemaining(11.2f));
+            Assert.AreEqual("", SkillCooldownRadialModel.FormatRemaining(0f));
+            string small = SkillCooldownRadialModel.FormatRemaining(3.4f);
+            Assert.IsTrue(small.StartsWith("3") && small.EndsWith("s") && small.Length == 4, small);
+        }
+
+        [Test]
+        public void Tooltip_ShowsNameCostsRulesAndState()
+        {
+            var d = new ClassSkillBarSlotData
+            {
+                HasSkill = true, DisplayName = "Corte Soberano", ShortLabel = "Corte",
+                MpCost = 12, CooldownTotalSeconds = 8f, RangeMax = 3, Element = ElementType.Fire,
+                IsAreaOfEffect = true, IsUnlocked = false, RequiredLevel = 7
+            };
+            Assert.AreEqual("Corte Soberano", SkillTooltipFormatter.Title(d));
+            string meta = SkillTooltipFormatter.MetaLine(d);
+            StringAssert.Contains("12 MP", meta);
+            StringAssert.Contains("Recarga 8s", meta);
+            StringAssert.Contains("Alcance 3", meta);
+            StringAssert.Contains("Fogo", meta);
+            StringAssert.Contains("Área", meta);
+            Assert.AreEqual("Libera no Nv.7", SkillTooltipFormatter.StateLine(d));
+
+            d.IsUnlocked = true;
+            Assert.AreEqual("", SkillTooltipFormatter.StateLine(d));
+            var empty = new ClassSkillBarSlotData { HasSkill = false };
+            Assert.AreEqual("", SkillTooltipFormatter.Title(empty));
+            Assert.AreEqual("", SkillTooltipFormatter.MetaLine(empty));
+        }
+
+        [Test]
+        public void DamagePopupStyle_ClassifiesByType_AndKeepsLegacyNormalValues()
+        {
+            Assert.AreEqual(DamagePopupCategory.Normal, DamagePopupStyleCatalog.Classify(DamagePopupKind.Fire, false, false));
+            Assert.AreEqual(DamagePopupCategory.Critical, DamagePopupStyleCatalog.Classify(DamagePopupKind.Fire, true, false));
+            Assert.AreEqual(DamagePopupCategory.Critical, DamagePopupStyleCatalog.Classify(DamagePopupKind.Physical, false, true));
+            Assert.AreEqual(DamagePopupCategory.Heal, DamagePopupStyleCatalog.Classify(DamagePopupKind.Heal, true, false));
+            Assert.AreEqual(DamagePopupCategory.Status, DamagePopupStyleCatalog.Classify(DamagePopupKind.Status, false, false));
+            Assert.AreEqual(DamagePopupCategory.Defensive, DamagePopupStyleCatalog.Classify(DamagePopupKind.Dodge, true, false));
+
+            var normal = DamagePopupStyleCatalog.Resolve(DamagePopupKind.Physical, false, false, cheap: false);
+            Assert.AreEqual(1.05f, normal.Scale, 0.0001f);
+            Assert.AreEqual(1.68f, normal.RiseSpeed, 0.0001f);
+            Assert.AreEqual(1.24f, normal.PopPeak, 0.0001f);
+            Assert.AreEqual(8, normal.OutlineLayers);
+
+            var crit = DamagePopupStyleCatalog.Resolve(DamagePopupKind.Physical, true, false, cheap: false);
+            var heal = DamagePopupStyleCatalog.Resolve(DamagePopupKind.Heal, false, false, cheap: false);
+            var status = DamagePopupStyleCatalog.Resolve(DamagePopupKind.Status, false, false, cheap: false);
+            Assert.Greater(crit.Scale, normal.Scale);
+            Assert.Greater(crit.PopPeak, normal.PopPeak);
+            Assert.Greater(crit.ShakeAmplitude, 0f);
+            Assert.Less(heal.RiseSpeed, normal.RiseSpeed, "Cura sobe mais devagar.");
+            Assert.Less(status.Scale, normal.Scale, "Status é texto menor.");
+        }
+
+        [Test]
+        public void DamagePopupStyle_CheapMode_HalvesOutlines_AndRemovesShake()
+        {
+            var crit = DamagePopupStyleCatalog.Resolve(DamagePopupKind.Ice, true, false, cheap: true);
+            Assert.AreEqual(4, crit.OutlineLayers);
+            Assert.AreEqual(0f, crit.ShakeAmplitude, 0.0001f);
+        }
+
+        [Test]
+        public void DamagePopup_Critical_PullsElementColorTowardGold_ButNormalKeepsPalette()
+        {
+            var crit = FloatingDamageNumberSystem.Spawn(Vector3.zero, 99, DamagePopupKind.Physical, isCritical: true);
+            var norm = FloatingDamageNumberSystem.Spawn(Vector3.zero, 99, DamagePopupKind.Physical);
+            try
+            {
+                Assert.AreEqual(DamagePopupCategory.Critical, crit.Category);
+                Assert.Less(crit.MainColor.b, 0.80f, "Crítico físico deve ficar dourado, não branco puro.");
+                Assert.AreEqual(FloatingDamageNumberSystem.ResolveColor(DamagePopupKind.Physical), norm.MainColor);
+                Assert.AreEqual("99!", crit.DisplayedText);
+            }
+            finally
+            {
+                Object.DestroyImmediate(crit.gameObject);
+                Object.DestroyImmediate(norm.gameObject);
+            }
+        }
+
+        [Test]
+        public void PanelOpenTransition_OnlyInPlay_OutsideLowSpec_AndFromHidden()
+        {
+            Assert.IsTrue(PanelTransitionAnimator.ShouldAnimate(isPlaying: true, lowSpec: false, wasHidden: true));
+            Assert.IsFalse(PanelTransitionAnimator.ShouldAnimate(isPlaying: false, lowSpec: false, wasHidden: true), "EditMode: instantâneo.");
+            Assert.IsFalse(PanelTransitionAnimator.ShouldAnimate(isPlaying: true, lowSpec: true, wasHidden: true), "Modo leve: instantâneo.");
+            Assert.IsFalse(PanelTransitionAnimator.ShouldAnimate(isPlaying: true, lowSpec: false, wasHidden: false), "Já aberto: não pisca.");
+        }
+
+        [Test]
+        public void SwordCursor_FallsBackToArrowUntilFlowArtExists_AndHotspotMath()
+        {
+            var tex = GameCursorTheme.LoadSoftwareCursorTexture();
+            Assert.IsNotNull(tex, "Deve achar a espada ou, sem ela, a seta icon_cursor_arrow que já existe.");
+            if (!GameCursorTheme.HasSwordArt)
+                Assert.AreEqual(GameCursorTheme.ArrowSoftwarePivot, GameCursorTheme.SoftwarePivotFor(tex));
+
+            Assert.AreEqual(new Vector2(0f, 0f), GameCursorTheme.HotspotPixels(64, 64, Vector2.zero));
+            Assert.AreEqual(new Vector2(63f, 63f), GameCursorTheme.HotspotPixels(64, 64, Vector2.one));
+            Assert.AreEqual(new Vector2(4f, 4f), GameCursorTheme.HotspotPixels(64, 64, new Vector2(0.06f, 0.06f)));
+            Assert.AreEqual(new Vector2(0f, 0f), GameCursorTheme.HotspotPixels(64, 64, new Vector2(-1f, -5f)));
+        }
+    }
+}

@@ -63,7 +63,9 @@ namespace PlanetDiscover.Presentation.UI
         public const string EnchantGlowGuideTextureResourcePath = "Textures/UI/panels/guide_blacksmith_enchant_glow";
 
         public DwarfModalView CurrentView => _view;
-        public bool IsOpen => _overlay != null && _overlay.style.display == DisplayStyle.Flex;
+        public bool IsOpen => _ui != null && _ui.IsPanelOpen(ExclusivePanelId.DwarfMerchantAndBlacksmith); // estado lógico (não lê style.display)
+        /// <summary>Aberto ou ainda fazendo a animação de saída: use para liberar input de jogo.</summary>
+        public bool IsVisibleOrClosing => _ui != null && _ui.IsPanelVisibleOrClosing(ExclusivePanelId.DwarfMerchantAndBlacksmith);
         public bool IsEnchantGlowGuideOpen => _showEnchantGlowGuidePopup;
         public event Action<GameSession> OnWeaponEnhanced;
 

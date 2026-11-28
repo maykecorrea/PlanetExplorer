@@ -60,7 +60,9 @@ namespace PlanetDiscover.Presentation.UI
         private readonly Dictionary<CharacterModalTab, Button> _tabButtons = new Dictionary<CharacterModalTab, Button>();
 
         public CharacterModalTab ActiveTab => _activeTab;
-        public bool IsOpen => _overlay != null && _overlay.style.display == DisplayStyle.Flex;
+        public bool IsOpen => _ui != null && _ui.IsPanelOpen(ExclusivePanelId.SplitCharacterModal); // estado lógico (não lê style.display)
+        /// <summary>Aberto ou ainda fazendo a animação de saída: use para liberar input de jogo.</summary>
+        public bool IsVisibleOrClosing => _ui != null && _ui.IsPanelVisibleOrClosing(ExclusivePanelId.SplitCharacterModal);
         public CombatUnitState CurrentUnit => _unit;
 
         public void Initialize(

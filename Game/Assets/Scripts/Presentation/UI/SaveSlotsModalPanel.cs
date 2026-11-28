@@ -19,8 +19,12 @@ namespace PlanetDiscover.Presentation.UI
         private Transform _slotsContainer;
         private Text _statusText;
         private Action _onClosed;
+        private UguiPanelTransition _anim;
 
-        public bool IsOpen => _canvas != null && _canvas.gameObject.activeSelf;
+        /// <summary>Estado lógico: fechando já é falso (a animação de saída não conta).</summary>
+        public bool IsOpen => _anim != null && _anim.IsOpen;
+        /// <summary>Aberto ou ainda fazendo a animação de saída (0,14 s): use para liberar input de jogo.</summary>
+        public bool IsVisibleOrClosing => _anim != null && _anim.IsVisibleOrClosing;
 
         public void Open(GameSession session, string locationLabel, Action onClosed = null)
         {
@@ -30,14 +34,14 @@ namespace PlanetDiscover.Presentation.UI
             _onClosed = onClosed;
 
             EnsureUi();
-            _canvas.gameObject.SetActive(true);
+            _anim.Show(); // fade + zoom 0,965→1 + subida (instantâneo no EditMode e modo leve)
             _statusText.text = $"Checkpoint ativo ({_checkpointLocationLabel}) — Escolha 1 dos 4 slots independentes para Salvar ou Carregar.";
             RefreshSlots();
         }
 
         public void Close()
         {
-            if (_canvas != null) _canvas.gameObject.SetActive(false);
+            if (_anim != null) _anim.Hide(); // fade + zoom 1→0,975 em 0,14 s, input bloqueado até sumir
             var cb = _onClosed;
             _onClosed = null;
             cb?.Invoke();
@@ -76,6 +80,7 @@ namespace PlanetDiscover.Presentation.UI
             panel.transform.SetParent(cGo.transform, false);
             panel.AddComponent<RectTransform>().sizeDelta = new Vector2(960f, 610f);
             panel.AddComponent<Image>().color = new Color(0.06f, 0.08f, 0.12f, 0.96f);
+            _anim = UguiPanelTransition.Attach(cGo, panel.GetComponent<RectTransform>());
 
             CreateLabel(panel.transform, "Title", "CHECKPOINT · 4 SLOTS INDEPENDENTES DE SAVE",
                 font, 24, new Color(0.36f, 0.92f, 1f), new Vector2(-70f, 255f), new Vector2(720f, 40f));

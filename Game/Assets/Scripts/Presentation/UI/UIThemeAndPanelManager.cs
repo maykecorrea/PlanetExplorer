@@ -197,6 +197,21 @@ namespace PlanetDiscover.Presentation.UI
 
         public ExclusivePanelId ActivePanel { get; private set; } = ExclusivePanelId.None;
         public VisualElement Root => _root;
+
+        /// <summary>
+        /// Estado LÓGICO do painel: true de OpenExclusive até o instante em que o fechamento começa (a animação de saída não conta).
+        /// Use no lugar de ler style.display == Flex (que só vira None 0,14 s depois).
+        /// </summary>
+        public bool IsPanelOpen(ExclusivePanelId id) => id != ExclusivePanelId.None && ActivePanel == id;
+
+        /// <summary>
+        /// Na tela: aberto OU ainda na animação de saída (0,14 s). Use para liberar input de jogo/câmera só depois que o painel sumiu;
+        /// para tudo o mais (estado, hotkeys, refresh) use <see cref="IsPanelOpen"/>.
+        /// </summary>
+        public bool IsPanelVisibleOrClosing(ExclusivePanelId id)
+        {
+            return _panels.TryGetValue(id, out var el) && PanelTransitionAnimator.IsVisibleOrClosing(el);
+        }
         public bool IsBlockingFrontendScreenOpen =>
             ActivePanel == ExclusivePanelId.Login ||
             ActivePanel == ExclusivePanelId.MainMenu ||
@@ -227,6 +242,8 @@ namespace PlanetDiscover.Presentation.UI
 
             _root = _uiDocument.rootVisualElement;
             _root.AddToClassList("pd-root");
+            if (PerformanceProfile.IsLowSpec) _root.AddToClassList("pd-lowspec"); // USS: botões sem transição/brilho
+            GameCursorTheme.ApplyHardwareCursor(); // cursor de espada no SO (no-op até a arte icon_cursor_sword existir)
             // CRÍTICO Unity 6 UI Toolkit: o rootVisualElement NÃO pode ficar com height:auto nem position:absolute solto;
             // usar Position.Relative + flexGrow:1 + sync automático com panel.visualTree.layout garante 100% fullscreen
             // em qualquer resolução (720p, 1080p, 1440p, 4K) sem jamais cortar o fundo!
@@ -328,7 +345,7 @@ namespace PlanetDiscover.Presentation.UI
             _panels[id] = panelElement;
             if (panelElement.parent != _root)
                 _root.Add(panelElement);
-            panelElement.style.display = DisplayStyle.None;
+            PanelTransitionAnimator.ForceHidden(panelElement); // display None + estado lógico Hidden
         }
 
         public void OpenExclusive(ExclusivePanelId id)
@@ -337,13 +354,18 @@ namespace PlanetDiscover.Presentation.UI
             foreach (var kv in _panels)
             {
                 bool show = kv.Key == id;
-                kv.Value.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
                 if (show)
                 {
+                    PanelTransitionAnimator.Show(kv.Value); // display Flex + fade/zoom de abertura (instantâneo no modo leve); reabrir no meio do fechamento volta suave
                     kv.Value.BringToFront();
                     var activePanelEl = kv.Value;
                     PDDesignSystem.HarmonizePanelTree(activePanelEl);
                     activePanelEl.schedule.Execute(() => PDDesignSystem.HarmonizePanelTree(activePanelEl));
+                }
+                else
+                {
+                    // Troca direta de painel: o anterior some na hora (sem cross-fade entre telas cheias)
+                    PanelTransitionAnimator.Hide(kv.Value, animate: false);
                 }
             }
             ActivePanel = _panels.ContainsKey(id) ? id : ExclusivePanelId.None;
@@ -367,8 +389,9 @@ namespace PlanetDiscover.Presentation.UI
 
         public void CloseAll()
         {
+            // ActivePanel (estado lógico) muda já; cada painel aberto faz fade + zoom 1→0,975 em 0,14 s e só então some
             foreach (var kv in _panels)
-                kv.Value.style.display = DisplayStyle.None;
+                PanelTransitionAnimator.Hide(kv.Value, animate: true);
             ActivePanel = ExclusivePanelId.None;
             PerformanceProfile.SetMenuCapActive(false);
         }
