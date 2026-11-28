@@ -743,6 +743,7 @@ namespace PlanetDiscover.Presentation
         private void PerformHeroStrike(WorldEnemy e, float power, bool isSkill, ElementType element, bool finisher = false, string tag = null)
         {
             var hero = Hero;
+            if (hero != null) power *= MapStatusRules.OpenerDamageMultiplier(hero.Statuses); // Invisible: o 1º ataque dá dano dobrado (CODEX)
 
             Vector3 hp = HeroPos;
             Vector3 ep = EnemyPos(e);

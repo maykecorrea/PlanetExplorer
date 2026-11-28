@@ -15,8 +15,8 @@ namespace PlanetDiscover.Presentation
 
     public static class MapStatusRules
     {
-        /// <summary>1 tick de status = 3 s (padrão FFXI, decisão do 3d Specialist). Regen/Poison/Burn em % do HP máx por tick.</summary>
-        public const float StatusTickSeconds = 3f;
+        /// <summary>1 turno = 1 tick de status = 4 s (decisão do 3d Specialist). Durações em turnos (Doom 3, Stop +2…) usam 4 s. Regen/Poison/Burn em % do HP máx por tick.</summary>
+        public const float StatusTickSeconds = 4f;
         public const float HasteActionMultiplier = 1.5f;          // Haste: +50% (CODEX §4.3 buff 3)
         public const float SlowActionMultiplier = 0.5f;           // Slow: -50% (CODEX §4.3 debuff 7)
         public const float ProtectShellDamageMultiplier = 0.67f;  // Protect/Shell: -33% (buffs 1 e 2)
@@ -25,11 +25,17 @@ namespace PlanetDiscover.Presentation
         public const float BurnMaxHpFractionPerTick = 0.125f;     // Burn: DoT igual ao Poison, elemento Fogo (3d Specialist)
         public const int DoomTicks = 3;                           // Doom: 3 turnos até o nocaute (debuff 13)
         public const float BlindPhysicalMissChance = 0.5f;        // Blind: -50% precisão física (debuff 2)
-        public const float BerserkAtkMultiplier = 1.25f;          // Berserk: +25% ATK (3d Specialist; o CODEX diz +50% PA)
-        public const float BerserkDefMultiplier = 0.75f;          // Berserk: -25% DEF (3d Specialist)
+        public const float BurnGeneralMaxHpFractionPerTick = 0.03f;   // General: teto de Poison/Burn por tick (3d Specialist)
+        public const float BurnBossMaxHpFractionPerTick = 0.015f;     // Boss: teto de Poison/Burn por tick (3d Specialist)
+        public const float BerserkAtkMultiplier = 1.5f;           // Berserk: +50% PA (CODEX §4.3 debuff 11)
+        public const float BerserkDefMultiplier = 0.75f;          // Berserk: -25% DEF (o doc não cita DEF; 3d Specialist)
+        public const float InvisibleOpenerDamageMultiplier = 2f;  // Invisible: o próximo ataque dá dano dobrado (CODEX §4.3 buff 8)
         public const float FaithMagicMultiplier = 1.2f;           // Faith: +20% poder mágico (3d Specialist)
         public const float ReraiseHpFraction = 0.25f;             // Reraise: revive uma vez com 25% do HP (3d Specialist)
-        public const float StopExtensionSeconds = 8f;             // CODEX ora_temporal_collapse: "+2 turnos extras (+8s)" (o doc dá o valor)
+        public const int StopExtensionTurns = 2;
+        public const float StopExtensionSeconds = StopExtensionTurns * StatusTickSeconds; // CODEX ora_temporal_collapse: "+2 turnos extras (+8s)" = 8 s com turno de 4 s
+        public const int DefaultEscalatedStopTurns = 2;
+        public const float DefaultEscalatedStopSeconds = DefaultEscalatedStopTurns * StatusTickSeconds; // Slow→Stop sem valor no doc: 2 turnos (8 s)
 
         /// <summary>Status resolvidos no mapa. Toad (fora por decisão) e Atheist (sem regra de mapa) não entram.</summary>
         public static bool IsSupportedOnMap(StatusEffectType t)
@@ -58,8 +64,8 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// Multiplicador de duração pelo patamar: 0 = imune, 0,5 = meia duração.
-        /// Boss: imune a Doom/Stop/Sleep/Petrify/Charm/Confuse/Toad; Poison/Burn/Slow/Blind/Silence pela metade; o resto não foi
-        /// decidido → imune (conservador). General: imune a Doom/Charm; CC pesado (Stop/Sleep/Stun/Petrify) pela metade.
+        /// Boss: imune a Doom/Stop/Sleep/Petrify/Charm/Confuse/Toad/Stun/Immobilize/Disable/Berserk/Undead (e a todo status
+        /// fora da lista); Poison/Burn/Slow/Blind/Silence pela metade. General: imune a Doom/Charm; CC pesado (Stop/Sleep/Stun/Petrify) pela metade.
         /// </summary>
         public static float RankDurationScale(StatusTargetRank rank, StatusEffectType t)
         {
@@ -71,7 +77,7 @@ namespace PlanetDiscover.Presentation
                     case StatusEffectType.Blind: case StatusEffectType.Silence:
                         return 0.5f;
                     default:
-                        return 0f;
+                        return 0f; // Doom/Stop/Sleep/Petrify/Charm/Confuse/Toad/Stun/Immobilize/Disable/Berserk/Undead…
                 }
             }
             if (rank == StatusTargetRank.General)
@@ -173,6 +179,18 @@ namespace PlanetDiscover.Presentation
         public static bool StrikeMisses(List<ActiveStatusEffect> list, bool physical, double roll01)
             => physical && Has(list, StatusEffectType.Blind) && roll01 < BlindPhysicalMissChance;
 
+        /// <summary>Fração do HP máx por tick de Poison/Burn: comum = doc (12,5%); General limitado a 3%; Boss a 1,5%.</summary>
+        public static float DotFractionPerTick(StatusTargetRank rank, StatusEffectType t)
+        {
+            float basePct = t == StatusEffectType.Burn ? BurnMaxHpFractionPerTick : PoisonMaxHpFractionPerTick;
+            if (rank == StatusTargetRank.Boss) return Math.Min(basePct, BurnBossMaxHpFractionPerTick);
+            if (rank == StatusTargetRank.General) return Math.Min(basePct, BurnGeneralMaxHpFractionPerTick);
+            return basePct;
+        }
+
+        /// <summary>Invisible: o primeiro ataque depois de sair da invisibilidade dá dano dobrado (CODEX). 2 enquanto Invisible; 1 sem.</summary>
+        public static float OpenerDamageMultiplier(List<ActiveStatusEffect> list) => Has(list, StatusEffectType.Invisible) ? InvisibleOpenerDamageMultiplier : 1f;
+
         public static float AttackMultiplier(List<ActiveStatusEffect> list) => Has(list, StatusEffectType.Berserk) ? BerserkAtkMultiplier : 1f;
         public static float DefenseMultiplier(List<ActiveStatusEffect> list) => Has(list, StatusEffectType.Berserk) ? BerserkDefMultiplier : 1f;
         public static float MagicPowerMultiplier(List<ActiveStatusEffect> list) => Has(list, StatusEffectType.Faith) ? FaithMagicMultiplier : 1f;
@@ -211,8 +229,8 @@ namespace PlanetDiscover.Presentation
             public bool DoomKnockout;
         }
 
-        /// <summary>Avança os status: Regen/Poison/Burn a cada tick (3 s) em % do HP máx; Doom ao expirar = nocaute.</summary>
-        public static TickResult Tick(List<ActiveStatusEffect> list, float dt, int maxHp)
+        /// <summary>Avança os status: Regen/Poison/Burn a cada tick (4 s) em % do HP máx (Poison/Burn com teto por patamar); Doom ao expirar = nocaute.</summary>
+        public static TickResult Tick(List<ActiveStatusEffect> list, float dt, int maxHp, StatusTargetRank rank = StatusTargetRank.Common)
         {
             var r = new TickResult();
             if (list == null || dt <= 0f) return r;
@@ -226,8 +244,8 @@ namespace PlanetDiscover.Presentation
                 {
                     s.TickTimer -= StatusTickSeconds;
                     if (s.Type == StatusEffectType.Regen) r.Heal += Math.Max(1, (int)Math.Round(maxHp * RegenMaxHpFractionPerTick));
-                    else if (s.Type == StatusEffectType.Poison) r.Damage += Math.Max(1, (int)Math.Round(maxHp * PoisonMaxHpFractionPerTick));
-                    else if (s.Type == StatusEffectType.Burn) r.BurnDamage += Math.Max(1, (int)Math.Round(maxHp * BurnMaxHpFractionPerTick));
+                    else if (s.Type == StatusEffectType.Poison) r.Damage += Math.Max(1, (int)Math.Round(maxHp * DotFractionPerTick(rank, StatusEffectType.Poison)));
+                    else if (s.Type == StatusEffectType.Burn) r.BurnDamage += Math.Max(1, (int)Math.Round(maxHp * DotFractionPerTick(rank, StatusEffectType.Burn)));
                 }
                 if (s.RemainingSeconds <= 0f)
                 {
@@ -247,13 +265,13 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// CODEX: ora_chrono_dart — quem já estava em Slow vai direto para Stop (16 s); ora_time_dilation — idem
-        /// (o doc não dá os segundos → duração base do Stop).
+        /// (o doc não dá os segundos → 2 turnos = 8 s).
         /// </summary>
         public static bool TryEscalateSlowToStop(string skillId, out float stopSeconds)
         {
             stopSeconds = 0f;
             if (skillId == "ora_chrono_dart") { stopSeconds = 16f; return true; }
-            if (skillId == "ora_time_dilation") { stopSeconds = new SkillDefinition().StatusDuration; return true; }
+            if (skillId == "ora_time_dilation") { stopSeconds = MapStatusRules.DefaultEscalatedStopSeconds; return true; }
             return false;
         }
     }

@@ -47,6 +47,7 @@ namespace PlanetDiscover.Presentation
         {
             public ClassSkillBarSlotData Slot;
             public int PartCount;
+            public bool Opener; // lançada com o herói Invisible: dano dobrado em todos os alvos desta resolução (CODEX)
             public readonly Dictionary<WorldEnemy, DamageSplit> Splits = new Dictionary<WorldEnemy, DamageSplit>();
         }
 
@@ -227,11 +228,12 @@ namespace PlanetDiscover.Presentation
             OnSingleTargetSkillLanded(tag, ep);
         }
 
-        /// <summary>Invisible acaba ao atacar.</summary>
+        /// <summary>Invisible acaba ao atacar (o primeiro ataque já saiu com dano dobrado: PerformHeroStrike / NewLedger).</summary>
         private void BreakHeroInvisible()
         {
             var h = Hero;
-            if (h != null) MapStatusRules.BreakInvisibleOnAttack(h.Statuses);
+            if (h != null && MapStatusRules.BreakInvisibleOnAttack(h.Statuses))
+                FloatingDamageNumberSystem.Spawn(HeroPos + Vector3.up * 2.2f, 0, DamagePopupKind.Status, false, false, "Golpe furtivo ×2");
         }
 
         /// <summary>Gancho do ApplyDamageToParty: Protect -33% (ataques dos monstros do mapa são físicos).</summary>
@@ -305,7 +307,7 @@ namespace PlanetDiscover.Presentation
         private int HeroHitCount(ClassSkillBarSlotData s)
             => SkillHitRules.HitCountForRank(s.Description, Hero != null ? Hero.GetSkillRank(s.SkillId) : 1);
 
-        /// <summary>Tick dos status (antes do TickEnemies): DoT/regen por tick (3 s), Doom, CC nos inimigos, Haste no herói.</summary>
+        /// <summary>Tick dos status (antes do TickEnemies): DoT/regen por tick (4 s = 1 turno), Doom, CC nos inimigos, Haste no herói.</summary>
         private void TickMapStatuses(float dt)
         {
             var hero = Hero;
@@ -323,7 +325,7 @@ namespace PlanetDiscover.Presentation
             {
                 var u = _enemyStatus[e];
                 if (!IsAlive(e)) { DropEnemyStatus(e, u); continue; }
-                var r = MapStatusRules.Tick(u.Statuses, dt, e.MaxHp);
+                var r = MapStatusRules.Tick(u.Statuses, dt, e.MaxHp, RankOf(e)); // Poison/Burn: teto 3% General, 1,5% Boss
                 if (r.Damage > 0 && ApplyStatusDamage(e, u, r.Damage, DamagePopupKind.Poison)) continue;
                 if (r.BurnDamage > 0 && ApplyStatusDamage(e, u, r.BurnDamage, DamagePopupKind.Fire)) continue;
                 if (r.DoomKnockout && !e.IsBoss)
@@ -381,7 +383,7 @@ namespace PlanetDiscover.Presentation
         {
             if (!_enemyBase.TryGetValue(e, out var b)) { b = new EnemyBaseStats { Speed = e.MoveSpeed, Atk = e.Atk, Def = e.Def }; _enemyBase[e] = b; }
             e.MoveSpeed = b.Speed * MapStatusRules.MoveSpeedMultiplier(u.Statuses);
-            e.Atk = Mathf.Max(1, Mathf.RoundToInt(b.Atk * MapStatusRules.AttackMultiplier(u.Statuses)));   // Berserk +25% ATK
+            e.Atk = Mathf.Max(1, Mathf.RoundToInt(b.Atk * MapStatusRules.AttackMultiplier(u.Statuses)));   // Berserk +50% PA (CODEX)
             e.Def = Mathf.Max(0, Mathf.RoundToInt(b.Def * MapStatusRules.DefenseMultiplier(u.Statuses)));  // Berserk -25% DEF
             // Stop/Petrify: a pose congela (estátua não respira); volta na velocidade normal ao sair
             bool freeze = MapStatusRules.Has(u.Statuses, StatusEffectType.Stop) || MapStatusRules.Has(u.Statuses, StatusEffectType.Petrify);
@@ -557,8 +559,8 @@ namespace PlanetDiscover.Presentation
         }
 
         // ===================== Dano repartido (multi-golpe / canalização / cometas / multi-disparo) =====================
-        private static CastLedger NewLedger(ClassSkillBarSlotData s, int parts)
-            => new CastLedger { Slot = s, PartCount = Math.Max(1, parts) };
+        private CastLedger NewLedger(ClassSkillBarSlotData s, int parts)
+            => new CastLedger { Slot = s, PartCount = Math.Max(1, parts), Opener = Hero != null && MapStatusRules.OpenerDamageMultiplier(Hero.Statuses) > 1f };
 
         /// <summary>Roda uma resolução (área/cone/linha) aplicando só a parte k do total de cada alvo.</summary>
         private void WithPart(CastLedger ledger, int k, Action resolve)
@@ -598,7 +600,7 @@ namespace PlanetDiscover.Presentation
             if (e.IsBoss && (e.Boss == null || e.Boss.Brain == null || e.Boss.Brain.IsVanishedInSpecial)) return;
             if (!L.Splits.TryGetValue(e, out var sp))
             {
-                int total = ComputeSkillTotalDamage(e, SkillPowerAgainst(L.Slot, e), out bool crit, out RelativeArc arc);
+                int total = ComputeSkillTotalDamage(e, SkillPowerAgainst(L.Slot, e) * (L.Opener ? MapStatusRules.InvisibleOpenerDamageMultiplier : 1f), out bool crit, out RelativeArc arc);
                 sp = new DamageSplit { Parts = SkillHitRules.SplitTotal(total, L.PartCount), Crit = crit, Arc = arc };
                 L.Splits[e] = sp;
                 WakeOnPhysicalHit(e, L.Slot.Element);
