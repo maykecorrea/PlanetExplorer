@@ -203,6 +203,15 @@ namespace PlanetDiscover.Presentation.UI
         /// Use no lugar de ler style.display == Flex (que só vira None 0,14 s depois).
         /// </summary>
         public bool IsPanelOpen(ExclusivePanelId id) => id != ExclusivePanelId.None && ActivePanel == id;
+
+        /// <summary>
+        /// Na tela: aberto OU ainda na animação de saída (0,14 s). Use para liberar input de jogo/câmera só depois que o painel sumiu;
+        /// para tudo o mais (estado, hotkeys, refresh) use <see cref="IsPanelOpen"/>.
+        /// </summary>
+        public bool IsPanelVisibleOrClosing(ExclusivePanelId id)
+        {
+            return _panels.TryGetValue(id, out var el) && PanelTransitionAnimator.IsVisibleOrClosing(el);
+        }
         public bool IsBlockingFrontendScreenOpen =>
             ActivePanel == ExclusivePanelId.Login ||
             ActivePanel == ExclusivePanelId.MainMenu ||

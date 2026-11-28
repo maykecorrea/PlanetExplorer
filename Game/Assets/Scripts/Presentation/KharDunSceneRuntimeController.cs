@@ -560,7 +560,7 @@ namespace PlanetDiscover.Presentation
                 slowMoActive ||
                 (_dwarfShopPanel != null && _dwarfShopPanel.IsOpen) ||
                 (_saveSlotsPanel != null && _saveSlotsPanel.IsOpen) ||
-                (_chestLootModal != null && _chestLootModal.IsOpen);
+                (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing); // fechando ainda segura o input
 
             if (modalBlocking)
             {

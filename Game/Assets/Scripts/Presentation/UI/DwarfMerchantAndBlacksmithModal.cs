@@ -64,6 +64,8 @@ namespace PlanetDiscover.Presentation.UI
 
         public DwarfModalView CurrentView => _view;
         public bool IsOpen => _ui != null && _ui.IsPanelOpen(ExclusivePanelId.DwarfMerchantAndBlacksmith); // estado lógico (não lê style.display)
+        /// <summary>Aberto ou ainda fazendo a animação de saída: use para liberar input de jogo.</summary>
+        public bool IsVisibleOrClosing => _ui != null && _ui.IsPanelVisibleOrClosing(ExclusivePanelId.DwarfMerchantAndBlacksmith);
         public bool IsEnchantGlowGuideOpen => _showEnchantGlowGuidePopup;
         public event Action<GameSession> OnWeaponEnhanced;
 

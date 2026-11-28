@@ -30,6 +30,8 @@ namespace PlanetDiscover.Presentation.UI
 
         public TreasureChestOpenResult LastShownResult { get; private set; }
         public bool IsOpen => _theme != null && _theme.ActivePanel == ExclusivePanelId.TreasureChestLootModal;
+        /// <summary>Aberto ou ainda fazendo a animação de saída: use para liberar input de jogo.</summary>
+        public bool IsVisibleOrClosing => _theme != null && _theme.IsPanelVisibleOrClosing(ExclusivePanelId.TreasureChestLootModal);
 
         public void Initialize(UIThemeAndPanelManager theme)
         {

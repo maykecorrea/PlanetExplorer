@@ -284,5 +284,40 @@ namespace PlanetDiscover.Tests.EditMode
             PanelTransitionAnimator.SetZoomTarget(self, self);
             Assert.AreSame(self, PanelTransitionAnimator.ResolveZoomTarget(self));
         }
+
+        [Test]
+        public void Manager_VisibleOrClosing_FollowsPhase_AndModalsExposeIt()
+        {
+            var el = new VisualElement();
+            _ui.RegisterPanel(ExclusivePanelId.Settings, el);
+            Assert.IsFalse(_ui.IsPanelVisibleOrClosing(ExclusivePanelId.Settings));
+            Assert.IsFalse(_ui.IsPanelVisibleOrClosing(ExclusivePanelId.BestiaryCodex), "Painel não registrado: falso.");
+
+            _ui.OpenExclusive(ExclusivePanelId.Settings);
+            Assert.IsTrue(_ui.IsPanelVisibleOrClosing(ExclusivePanelId.Settings));
+            _ui.CloseAll(); // EditMode: sem animação, some na hora
+            Assert.IsFalse(_ui.IsPanelVisibleOrClosing(ExclusivePanelId.Settings));
+
+            var modal = _holder.AddComponent<DwarfMerchantAndBlacksmithModal>();
+            modal.Initialize(_ui, new GameSession(9001));
+            Assert.IsFalse(modal.IsVisibleOrClosing);
+            modal.Open();
+            Assert.IsTrue(modal.IsOpen);
+            Assert.IsTrue(modal.IsVisibleOrClosing);
+            modal.Close();
+            Assert.IsFalse(modal.IsOpen);
+            Assert.IsFalse(modal.IsVisibleOrClosing);
+        }
+
+        [Test]
+        public void VisibleOrClosing_IsTrueWhileClosing_ButOpenIsNot()
+        {
+            // Mesma regra usada pelo gerenciador: durante Closing o painel segue na tela, mas já não está aberto.
+            var s = new PanelVisibilityState();
+            s.BeginOpen();
+            s.BeginClose(animate: true);
+            Assert.IsTrue(s.Displayed, "VisibleOrClosing");
+            Assert.IsFalse(s.LogicalOpen, "IsOpen");
+        }
     }
 }
