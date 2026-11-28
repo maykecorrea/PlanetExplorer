@@ -191,6 +191,7 @@ namespace PlanetDiscover.Tests.EditMode
             int end = i;
             int cutFrom = start;
             if (cutFrom > 0 && json[cutFrom - 1] == ',') cutFrom--;
+            else if (end < json.Length && json[end] == ',') end++; // era o 1º campo do objeto: leva a vírgula seguinte
             return json.Remove(cutFrom, end - cutFrom);
         }
 
