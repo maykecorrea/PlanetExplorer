@@ -582,7 +582,8 @@ namespace PlanetDiscover.Presentation
             {
                 _basicCd = BasicAttackInterval;
                 var tgt = _target;
-                bool chained = _bufferedAttack || holding || tgt.State != EnemyState.Idle;
+                // Buffer só vale para o golpe seguinte (≤ janela do combo); um clique guardado antigo não prende o ataque
+                bool chained = (_bufferedAttack && _sinceLastBasic <= ComboResetSeconds + BasicAttackInterval) || holding || tgt.State != EnemyState.Idle;
                 _bufferedAttack = false;
                 StartHeroStrike(tgt, 1.0f, false, ElementType.Physical, null, range);
                 // Clique simples = 1 golpe em alvo parado; segurar o clique, clicar de novo durante o golpe
@@ -1139,7 +1140,7 @@ namespace PlanetDiscover.Presentation
             e.State = EnemyState.Dying;
             e.DyingTimer = e.IsBoss ? 2.4f : 1.6f;
             BeginEnemyRespawn(e); // monstros comuns/Generais voltam depois (60 s / 300 s); o Boss não
-            if (_target == e) { _target = null; _queuedSlot = -1; }
+            if (_target == e) { _target = null; _queuedSlot = -1; _bufferedAttack = false; }
             e.AttackImpactTimer = -1f;
             e.Knockback = Vector3.zero;
             if (!e.IsBoss && e.Anim != null)
