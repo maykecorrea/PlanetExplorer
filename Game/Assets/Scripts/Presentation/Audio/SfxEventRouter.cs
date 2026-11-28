@@ -49,9 +49,10 @@ namespace PlanetDiscover.Presentation.Audio
         private bool _motherBound;
         private Transform _motherHero;
         private AudioSource _ambience;
-        private readonly HashSet<Transform> _socketLoops = new HashSet<Transform>();
-        private float _socketRescanAt = -1f;
-        private int _socketScans;
+        private sealed class SocketLoopEntry { public Transform T; public AudioSource Loop; public int SceneHandle; }
+        private readonly List<SocketLoopEntry> _socketLoops = new List<SocketLoopEntry>();
+        private readonly HashSet<int> _scannedSocketScenes = new HashSet<int>();
+        private bool _socketScanPending;
 
         // ---- inimigos / Boss / herói
         private sealed class EnemyTrack
@@ -142,6 +143,7 @@ namespace PlanetDiscover.Presentation.Audio
             // AfterSceneLoad: a 1ª cena já está carregada, mas o Start dela (onde nasce o WorldCombat) ainda não rodou.
             // O Find fica para o 1º Update, depois de todos os Start.
             _sceneResyncPending = true;
+            _socketScanPending = true;
         }
 
         private void OnDestroy()
@@ -179,9 +181,11 @@ namespace PlanetDiscover.Presentation.Audio
                 TickHero(dt);
                 TickEnemies(dt);
                 TickBoss(dt);
-                if (_socketRescanAt > 0f && Now >= _socketRescanAt) ScanWorldSockets();
             }
             else if (_motherBound && _mother != null) TickMotherShipFootsteps();
+
+            FlushPendingSocketScan();
+            TickSocketCache();
 
             TickCarriers(dt);
             TickTimedLoops();
@@ -213,17 +217,23 @@ namespace PlanetDiscover.Presentation.Audio
         /// sceneLoaded dispara DEPOIS dos Awake/OnEnable e ANTES dos Start. O WorldCombat só existe após
         /// KharDunSceneRuntimeController.Start → InitializeRuntime, por isso aqui só marcamos pendência.
         /// </summary>
-        private void OnUnitySceneLoaded(Scene scene, LoadSceneMode mode) => _sceneResyncPending = true;
+        private void OnUnitySceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            _sceneResyncPending = true;
+            _socketScanPending = true; // um scan desta cena no próximo Update (depois dos Start)
+        }
 
         private void OnUnityActiveSceneChanged(Scene previous, Scene current)
         {
             CleanupDestroyedBindings();
             _sceneResyncPending = true;
+            _socketScanPending = true;
         }
 
         private void OnUnitySceneUnloaded(Scene scene)
         {
             CleanupDestroyedBindings();
+            InvalidateSocketCache(scene);
         }
 
         /// <summary>Detecta Destroy/unload sem Find: a Unity torna a referência falsa-nula.</summary>
@@ -296,9 +306,7 @@ namespace PlanetDiscover.Presentation.Audio
             ResetBoss();
 
             StartAmbience(s.SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso ? "amb_cavern_loop" : "amb_khardun_crater_loop");
-            _socketLoops.Clear();
-            _socketScans = 0;
-            _socketRescanAt = Now + 0.5f; // os sockets nascem no Start da cena
+            _socketScanPending = true; // Start da cena já rodou quando BindScene vem do Update
         }
 
         private void UnbindScene()
@@ -329,8 +337,7 @@ namespace PlanetDiscover.Presentation.Audio
             if (_channelLoop != null) { _mx?.StopLoop(_channelLoop); _channelLoop = null; }
             _delayed.Clear();
             _pendingTelegraphs.Clear();
-            _socketLoops.Clear();
-            _socketRescanAt = -1f;
+            ClearSocketCache();
             StopAmbience();
         }
 
@@ -353,23 +360,72 @@ namespace PlanetDiscover.Presentation.Audio
             _ambience = null;
         }
 
-        /// <summary>Fogueira (Socket_Camp_*) e disco de checkpoint (Socket_Checkpoint_*): loop 3D preso ao socket.</summary>
-        private void ScanWorldSockets()
+        /// <summary>
+        /// Um scan por cena carregada (raízes daquela cena, depois cache). Sem as 3 varreduras globais de Transform.
+        /// Sockets criados no Start já existem: este flush roda no Update, depois de todos os Start.
+        /// </summary>
+        private void FlushPendingSocketScan()
         {
-            _socketScans++;
-            _socketRescanAt = _socketScans < 3 ? Now + (_socketScans == 1 ? 3f : 10f) : -1f;
-            var all = FindObjectsByType<Transform>(FindObjectsSortMode.None);
-            for (int i = 0; i < all.Length; i++)
+            if (!_socketScanPending) return;
+            _socketScanPending = false;
+            if (_mx == null) return;
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+                ScanSocketsInScene(SceneManager.GetSceneAt(i));
+        }
+
+        private void ScanSocketsInScene(Scene scene)
+        {
+            if (!scene.IsValid() || !scene.isLoaded) return;
+            if (!_scannedSocketScenes.Add(scene.handle)) return; // já cacheada
+            var roots = scene.GetRootGameObjects();
+            for (int r = 0; r < roots.Length; r++)
             {
-                var t = all[i];
-                if (t == null || _socketLoops.Contains(t)) continue;
-                string n = t.name;
-                if (!n.StartsWith("Socket_", System.StringComparison.Ordinal)) continue;
-                string loop = n.StartsWith("Socket_Camp_", System.StringComparison.Ordinal) ? "campfire_loop"
-                    : n.StartsWith("Socket_Checkpoint_", System.StringComparison.Ordinal) ? "checkpoint_hum_loop" : null;
-                if (loop == null) continue;
-                if (_mx.StartLoop("world", loop, t, t.position, 0.7f) != null) _socketLoops.Add(t);
+                if (roots[r] == null) continue;
+                var all = roots[r].GetComponentsInChildren<Transform>(false);
+                for (int i = 0; i < all.Length; i++)
+                {
+                    var t = all[i];
+                    if (t == null) continue;
+                    string loop = SfxWorldSocketRules.LoopName(t.name);
+                    if (loop == null) continue;
+                    var src = _mx.StartLoop("world", loop, t, t.position, 0.7f);
+                    if (src != null) _socketLoops.Add(new SocketLoopEntry { T = t, Loop = src, SceneHandle = scene.handle });
+                }
             }
+        }
+
+        /// <summary>Socket destruído (troca de cena ou Destroy): para o loop se ainda existir e tira do cache.</summary>
+        private void TickSocketCache()
+        {
+            for (int i = _socketLoops.Count - 1; i >= 0; i--)
+            {
+                var e = _socketLoops[i];
+                if (e.T != null && e.Loop != null) continue;
+                if (e.Loop != null) _mx?.StopLoop(e.Loop);
+                _socketLoops.RemoveAt(i);
+            }
+        }
+
+        private void InvalidateSocketCache(Scene scene)
+        {
+            int h = scene.handle;
+            _scannedSocketScenes.Remove(h);
+            for (int i = _socketLoops.Count - 1; i >= 0; i--)
+            {
+                var e = _socketLoops[i];
+                if (e.SceneHandle != h && e.T != null) continue;
+                if (e.Loop != null) _mx?.StopLoop(e.Loop);
+                _socketLoops.RemoveAt(i);
+            }
+        }
+
+        private void ClearSocketCache()
+        {
+            for (int i = 0; i < _socketLoops.Count; i++)
+                if (_socketLoops[i].Loop != null) _mx?.StopLoop(_socketLoops[i].Loop);
+            _socketLoops.Clear();
+            _scannedSocketScenes.Clear();
+            // não zera _socketScanPending: um sceneLoaded no mesmo ciclo (troca Single) ainda precisa do scan da cena nova
         }
 
         // ================================================================ helpers

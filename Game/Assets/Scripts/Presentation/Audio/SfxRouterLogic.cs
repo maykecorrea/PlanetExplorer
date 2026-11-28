@@ -95,4 +95,17 @@ namespace PlanetDiscover.Presentation.Audio
         /// </summary>
         public static float DelayFromCast(float impactIn) => impactIn > LeadSeconds ? impactIn - LeadSeconds : 0f;
     }
+
+    /// <summary>Fogueira (Socket_Camp_*) e disco de checkpoint (Socket_Checkpoint_*): qual loop 3D prender ao socket.</summary>
+    public static class SfxWorldSocketRules
+    {
+        public static string LoopName(string objectName)
+        {
+            if (string.IsNullOrEmpty(objectName) || !objectName.StartsWith("Socket_", System.StringComparison.Ordinal))
+                return null;
+            if (objectName.StartsWith("Socket_Camp_", System.StringComparison.Ordinal)) return "campfire_loop";
+            if (objectName.StartsWith("Socket_Checkpoint_", System.StringComparison.Ordinal)) return "checkpoint_hum_loop";
+            return null;
+        }
+    }
 }
