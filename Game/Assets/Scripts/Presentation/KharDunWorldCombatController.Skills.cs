@@ -573,7 +573,7 @@ namespace PlanetDiscover.Presentation
             var kb = UnityEngine.InputSystem.Keyboard.current;
             bool padPressed = PadDodgePressed(); // RT: mesmo botão de correr do controle (glifo SprintOrDodge = Shift / RT)
             bool pressed = padPressed || (kb != null && (kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame));
-            if (pressed && IsInCombatForDodge()) { _dodgeBuffered = true; _dodgeFromPad = padPressed; } // fora de combate = correr (como antes)
+            if (pressed && IsInCombatForDodge()) { _dodgeBuffered = true; _dodgeFromPad = padPressed; _scene.SuppressSprintUntilRelease(); } // fora de combate = correr (como antes)
             if (!_dodgeBuffered || committed || _heroDrive != null) return;
             if (!_dodge.CanStart) { if (pressed) _dodgeBuffered = false; return; }
             _dodgeBuffered = false;

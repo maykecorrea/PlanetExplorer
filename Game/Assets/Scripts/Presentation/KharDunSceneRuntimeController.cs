@@ -623,6 +623,12 @@ namespace PlanetDiscover.Presentation
 
             Vector2 move = DesktopInputRouter.GetMoveVector();
             bool isSprinting = DesktopInputRouter.IsSprintHeld();
+            // Shift/RT apertado em combate foi esquiva: segurar não vira corrida; só corre de novo soltando e apertando
+            if (_sprintNeedsRelease)
+            {
+                if (!isSprinting) _sprintNeedsRelease = false;
+                else isSprinting = false;
+            }
             if (HeroInputLockSeconds > 0f)
             {
                 move = Vector2.zero;
@@ -1148,6 +1154,10 @@ namespace PlanetDiscover.Presentation
             float y = HeroRuntimeSpawnAndLocomotion.SampleGroundY(valid, gridY, _partnerActor, _heroActor);
             _partnerActor.position = new Vector3(valid.x, y + _partnerFootOffsetY, valid.z);
         }
+
+        private bool _sprintNeedsRelease;
+        /// <summary>Esquiva em combate consumiu o aperto de Shift/RT: a corrida só volta depois de soltar.</summary>
+        public void SuppressSprintUntilRelease() { _sprintNeedsRelease = true; }
 
         /// <summary>
         /// Teleporte curto do herói (skills de "passo"/blink): só para chão andável, sem obstáculo e no mesmo
