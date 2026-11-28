@@ -149,6 +149,22 @@ namespace PlanetDiscover.Presentation
             return _fieldRing != null ? _fieldRing : VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.AnuCircle);
         }
 
+        private static Gradient _fadeGradient;
+        /// <summary>Gradiente de fade compartilhado (é igual para todos os sistemas; não aloca um por efeito).</summary>
+        private static Gradient FadeGradient()
+        {
+            if (_fadeGradient != null) return _fadeGradient;
+            _fadeGradient = new Gradient();
+            _fadeGradient.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.85f, 0.5f), new GradientAlphaKey(0f, 1f) });
+            return _fadeGradient;
+        }
+
+        /// <summary>Teto de luzes pontuais de projétil vivas ao mesmo tempo (rajada de 4 + ricochete não viram 8+ luzes
+        /// por pixel no URP). Acima disso o projétil vai sem luz — o núcleo HDR e o rastro já brilham no bloom.</summary>
+        public const int MaxProjectileLights = 3;
+        public static int ActiveProjectileLights => SkillVfxLightBudget.Active;
+
         /// <summary>Sistema de partículas genérico; com flipbook válido toca os quadros no FPS da tabela.</summary>
         public static ParticleSystem MakeParticles(Transform parent, string name, Texture tex, SkillFlipbookDef fb, Color color,
             float size, float lifeMin, float lifeMax, float speed, bool loop, float rate, int burst, bool worldSpace,
@@ -190,10 +206,7 @@ namespace PlanetDiscover.Presentation
 
             var col = ps.colorOverLifetime;
             col.enabled = true;
-            var g = new Gradient();
-            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.85f, 0.5f), new GradientAlphaKey(0f, 1f) });
-            col.color = new ParticleSystem.MinMaxGradient(g);
+            col.color = new ParticleSystem.MinMaxGradient(FadeGradient());
 
             if (Mathf.Abs(growTo - 1f) > 0.01f)
             {
@@ -270,15 +283,19 @@ namespace PlanetDiscover.Presentation
             var sparkTex = SkillVfxFlipbooks.TryLoad("skill_hit_sparks", out var sparkFb);
             MakeParticles(root.transform, "Embers", sparkTex, sparkTex != null ? sparkFb : null, Hdr(primary, 2f), 0.09f * scale, 0.25f, 0.45f, 0.8f, true, 55f, 0, true, 0.35f,
                 sparkTex != null ? ParticleSystemRenderMode.Billboard : ParticleSystemRenderMode.Stretch, true);
-            // 5) Luz pequena colorindo o chão
-            var lightGo = new GameObject("Light");
-            lightGo.transform.SetParent(root.transform, false);
-            var l = lightGo.AddComponent<Light>();
-            l.type = LightType.Point;
-            l.color = primary;
-            l.range = 3.2f * scale;
-            l.intensity = 1.6f;
-            l.shadows = LightShadows.None;
+            // 5) Luz pequena colorindo o chão (com teto global de luzes vivas)
+            if (SkillVfxLightBudget.Active < MaxProjectileLights)
+            {
+                var lightGo = new GameObject("Light");
+                lightGo.transform.SetParent(root.transform, false);
+                var l = lightGo.AddComponent<Light>();
+                l.type = LightType.Point;
+                l.color = primary;
+                l.range = 3.2f * scale;
+                l.intensity = 1.6f;
+                l.shadows = LightShadows.None;
+                lightGo.AddComponent<SkillVfxLightBudget>();
+            }
 
             CastFlash(pos, primary, scale * 0.8f);
             return root;
@@ -297,7 +314,7 @@ namespace PlanetDiscover.Presentation
             if (root == null) return;
             foreach (var ps in root.GetComponentsInChildren<ParticleSystem>()) ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             var l = root.GetComponentInChildren<Light>();
-            if (l != null) l.enabled = false;
+            if (l != null) l.gameObject.SetActive(false); // devolve a vaga do teto de luzes na hora
             var tr = root.GetComponentInChildren<TrailRenderer>();
             if (tr != null) tr.emitting = false;
             if (Application.isPlaying) UnityEngine.Object.Destroy(root, 0.6f);
@@ -538,5 +555,13 @@ namespace PlanetDiscover.Presentation
         {
             if (_lr != null && _lr.material != null) Destroy(_lr.material);
         }
+    }
+
+    /// <summary>Conta as luzes de projétil vivas (ativa = ocupa vaga; desativada/destruída = libera).</summary>
+    public sealed class SkillVfxLightBudget : MonoBehaviour
+    {
+        public static int Active { get; private set; }
+        private void OnEnable() { Active++; }
+        private void OnDisable() { Active = Mathf.Max(0, Active - 1); }
     }
 }
