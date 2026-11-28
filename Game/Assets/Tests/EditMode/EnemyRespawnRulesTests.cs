@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Navigation;
+using PlanetDiscover.Core.Story;
 
 namespace PlanetDiscover.Tests.EditMode
 {
@@ -189,6 +190,37 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(EnemyRespawnRules.TryResolveSpawnPoint(g, -50f, -50f, out _, out _));
             Assert.IsTrue(EnemyRespawnRules.TryResolveSpawnPoint(null, 3f, 4f, out float x, out float z));
             Assert.AreEqual(3f, x); Assert.AreEqual(4f, z);
+        }
+
+        // ===== Carregamento do mapa =====
+
+        [Test]
+        public void Comuns_e_generais_sempre_nascem_no_load_o_boss_nao()
+        {
+            Assert.IsTrue(EnemyRespawnRules.AlwaysSpawnOnMapLoad("Socket_Encounter_M1"));
+            Assert.IsTrue(EnemyRespawnRules.AlwaysSpawnOnMapLoad("Socket_Encounter_C1"));
+            Assert.IsTrue(EnemyRespawnRules.AlwaysSpawnOnMapLoad("Socket_MiniBoss_C_Gate"));
+            Assert.IsTrue(EnemyRespawnRules.AlwaysSpawnOnMapLoad("Socket_MiniBoss_M"));
+            Assert.IsFalse(EnemyRespawnRules.AlwaysSpawnOnMapLoad("Socket_Boss_ColossoSubterraneo"), "Boss fica de fora");
+            Assert.IsFalse(EnemyRespawnRules.AlwaysSpawnOnMapLoad("Socket_Chest_C_North"));
+            Assert.IsFalse(EnemyRespawnRules.AlwaysSpawnOnMapLoad("Socket_Checkpoint_CidadeKoor"));
+            Assert.IsFalse(EnemyRespawnRules.AlwaysSpawnOnMapLoad(null));
+            Assert.IsFalse(EnemyRespawnRules.AlwaysSpawnOnMapLoad(""));
+        }
+
+        [Test]
+        public void Primeira_derrota_grava_progresso_uma_vez_e_nao_impede_o_spawn_no_load()
+        {
+            var p = new Chapter01TrilogyProgressState();
+            Assert.IsTrue(p.MarkEncounterCleared("Socket_Encounter_M1"));
+            Assert.IsFalse(p.MarkEncounterCleared("Socket_Encounter_M1"), "recompensa/objetivo só na 1ª vez");
+            Assert.IsTrue(p.IsEncounterCleared("Socket_Encounter_M1"));
+            Assert.IsTrue(EnemyRespawnRules.AlwaysSpawnOnMapLoad("Socket_Encounter_M1"));
+
+            Assert.IsTrue(p.MarkMiniBossDefeated("Socket_MiniBoss_C_Gate"));
+            Assert.IsFalse(p.MarkMiniBossDefeated("Socket_MiniBoss_C_Gate"), "recompensa/objetivo só na 1ª vez");
+            Assert.IsTrue(p.IsMiniBossDefeated("Socket_MiniBoss_C_Gate"));
+            Assert.IsTrue(EnemyRespawnRules.AlwaysSpawnOnMapLoad("Socket_MiniBoss_C_Gate"), "General derrotado ainda nasce no load");
         }
     }
 }
