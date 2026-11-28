@@ -88,6 +88,7 @@ namespace PlanetDiscover.Presentation
                 e.ListIndex = i;
                 if (e.MoveInit) continue;
                 e.MoveInit = true;
+                if (e.T != null) { e.HomeYaw = e.T.eulerAngles.y; e.HomeYawSet = true; } // direção original no mapa (renascimento)
                 e.Radius = e.Rank == MonsterCombatRank.General ? 0.7f : 0.45f;
                 int seed = EnemyCrowdSteering.StableHash(e.Id);
                 e.Rng = new System.Random(seed);
