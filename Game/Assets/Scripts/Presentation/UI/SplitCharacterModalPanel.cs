@@ -108,6 +108,7 @@ namespace PlanetDiscover.Presentation.UI
         public void Open(CharacterModalTab tab = CharacterModalTab.Attributes)
         {
             _activeTab = tab;
+            if (tab == CharacterModalTab.Inventory) PlanetDiscover.Presentation.Audio.SfxBus.HintNextPanel(PlanetDiscover.Presentation.Audio.SfxBus.InventoryPanelHint); // abre na aba Inventário: ui/inventory_open (SfxEventRouter)
             _ui.OpenExclusive(ExclusivePanelId.SplitCharacterModal);
             RefreshActiveTabContent();
             if (_heroStage != null)

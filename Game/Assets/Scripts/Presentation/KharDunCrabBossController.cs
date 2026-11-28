@@ -17,6 +17,10 @@ namespace PlanetDiscover.Presentation
         public CrabBossCombatBrain Brain { get; private set; }
         public float FootOffsetY { get; set; }
 
+        /// <summary>Resultado real da investida (true = acertou o herói), levantado onde o combate decide o dano (SFX).</summary>
+        public event Action<bool> OnChargeImpact;
+        public void RaiseChargeImpact(bool hit) => OnChargeImpact?.Invoke(hit);
+
         private Animation _legacyAnim;
         private Renderer[] _bossRenderers;
         private CrabBossMoveKind _lastPlayedMove = (CrabBossMoveKind)(-1);

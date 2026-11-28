@@ -91,6 +91,7 @@ namespace PlanetDiscover.Presentation.UI
             if (row >= 0) _selection.Select(row);
             RefreshSlots(pickDefaultSelection: false);
             SetStatus(res.Message);
+            PlanetDiscover.Presentation.Audio.SfxBus.RaiseSaved(res != null && res.Ok); // quick_save / erro (SfxEventRouter)
         }
 
         private void ConfirmOverwrite()

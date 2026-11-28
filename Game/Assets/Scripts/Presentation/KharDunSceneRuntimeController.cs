@@ -932,6 +932,7 @@ namespace PlanetDiscover.Presentation
                 _lastSafeSocketName = n; // dormir grava o ponto de rewind: a morte volta para este acampamento
                 var rest = Session.RestAtCampOrShip("Acampamento de Khar-Dûn", n);
                 ShowToast(rest.Ok ? rest.Message : "Não foi possível descansar no acampamento.");
+                if (rest.Ok) PlanetDiscover.Presentation.Audio.SfxBus.RaiseRest("Acampamento de Khar-Dûn"); // SFX
                 return;
             }
 
@@ -1276,6 +1277,7 @@ namespace PlanetDiscover.Presentation
                 {
                     ShowToast(lootResult.SummaryMessage);
                     _chestLootModal?.ShowLoot(lootResult);
+                    PlanetDiscover.Presentation.Audio.SfxBus.RaisePickup(); // SFX
                     SyncSceneVisualsWithProgress();
                 }
             };
@@ -1351,7 +1353,7 @@ namespace PlanetDiscover.Presentation
                 if (audio == null) audio = gameObject.AddComponent<GameAudioManager>();
                 audio.EnsureInitialized();
             }
-            audio.PlaySfx(GameSfxKind.CheckpointSave, 0.9f);
+            audio.EnsureInitialized(); // GameSfxKind.CheckpointSave toca pelo banner (ShowBanner → SfxBus → SfxEventRouter), não 2x
         }
 
         /// <summary>Painel de save: só salva/carrega (não cura mais — HP/MP só dormindo, com cura ou poção).</summary>
@@ -1523,6 +1525,7 @@ namespace PlanetDiscover.Presentation
         {
             if (_toastText != null) _toastText.text = msg;
             _toastTimer = 4.5f;
+            PlanetDiscover.Presentation.Audio.SfxBus.RaiseToast(msg); // ui/error · notification · quest_complete (SfxEventRouter)
         }
 
         private static Text CreateHudText(Transform parent, string name, string content, Font font, int size, Color col, Vector2 dims)

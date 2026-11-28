@@ -718,6 +718,7 @@ namespace PlanetDiscover.Presentation
             if (_session == null) return;
             int healedCount = heals ? HealEntireSquadFull() : 0;
             if (heals) _session.RememberCheckpointSnapshot(); // descansar na cabine grava o ponto de rewind
+            if (heals) PlanetDiscover.Presentation.Audio.SfxBus.RaiseRest(areaLabel); // SFX
             string restoredTxt = heals ? "HP/MP 100% restaurados" : "sem cura aqui — descanse no Quarto do Capitão ou nas Cabines";
 
             if (playSceneFirst && _session.MainStory != null)
@@ -1383,6 +1384,7 @@ namespace PlanetDiscover.Presentation
         {
             if (_toastText != null) _toastText.text = msg;
             _toastTimer = 4.2f;
+            PlanetDiscover.Presentation.Audio.SfxBus.RaiseToast(msg); // ui/error · notification · quest_complete (SfxEventRouter)
         }
 
         private static Text MakeBar(Transform parent, string name, Vector2 anchor, Vector2 offset, Vector2 size, Font font, int fontSize, Color textCol, Color bgCol)

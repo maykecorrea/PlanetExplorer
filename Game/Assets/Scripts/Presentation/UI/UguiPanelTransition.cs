@@ -39,12 +39,14 @@ namespace PlanetDiscover.Presentation.UI
         public void Show()
         {
             gameObject.SetActive(true);
+            if (!_model.Visibility.LogicalOpen) PlanetDiscover.Presentation.Audio.SfxBus.RaisePanel(gameObject.name, true);
             _model.Show(Animate());
             Apply();
         }
 
         public void Hide()
         {
+            if (_model.Visibility.LogicalOpen) PlanetDiscover.Presentation.Audio.SfxBus.RaisePanel(gameObject.name, false);
             bool hiddenNow = _model.Hide(Animate() && gameObject.activeInHierarchy);
             Apply();
             if (hiddenNow) gameObject.SetActive(false);

@@ -1140,7 +1140,9 @@ namespace PlanetDiscover.Presentation
                     _boss.Boss.TriggerReturnImpactFlash(new Vector3(brain.PosX, _scene.CurrentHeroGroundY, brain.PosZ));
                     DesktopInputRouter.TriggerRumble(0.95f, 0.85f, 0.42f);
                 }
-                if (outcome.DamageDealt > 0 && !BossStrikeMissedByBlind(outcome.IsMassiveSpecialHit))
+                bool strikeLanded = outcome.DamageDealt > 0 && !BossStrikeMissedByBlind(outcome.IsMassiveSpecialHit);
+                if (outcome.Move == CrabBossMoveKind.Charge) _boss.Boss.RaiseChargeImpact(strikeLanded && !_dodge.IsInvulnerable); // SFX: investida acertou/errou
+                if (strikeLanded)
                 {
                     if (outcome.AppliedStatus == StatusEffectType.Stun)
                     {
@@ -1200,6 +1202,7 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < drops.Count; i++) Session.Inventory.AddItem(drops[i].ItemId, drops[i].Quantity);
 
             Vector3 ep = EnemyPos(e);
+            if (drops.Count > 0) PlanetDiscover.Presentation.Audio.SfxBus.RaiseLootDrop(ep); // SFX
             bool superChest = firstKillOfSocket && Session.TryRollAndSpawnSuperChestFromKill(e.Rank, e.Name, ep.x, ep.z, out _, "planet_khardun");
             _scene.Toast($"{e.Name} derrotado! +{xp} XP · +{gold:N0} Soberanos · {drops.Count} drop(s){(superChest ? " · SUPER BAÚ DO TESOURO!" : "")}");
             _scene.NotifyEnemySocketCleared(e.SocketName);
