@@ -38,7 +38,7 @@ namespace PlanetDiscover.Presentation.Audio
         private SfxMixer _mx;
         private float _uiScan;
         private bool _sceneEventsHooked;
-        private bool _sceneResyncPending;
+        private readonly SfxSceneBindRetry _bindRetry = new SfxSceneBindRetry();
 
         // ---- cena
         private KharDunSceneRuntimeController _scene;
@@ -141,8 +141,8 @@ namespace PlanetDiscover.Presentation.Audio
             SfxBus.Immune += OnImmune;
             HookSceneEvents();
             // AfterSceneLoad: a 1ª cena já está carregada, mas o Start dela (onde nasce o WorldCombat) ainda não rodou.
-            // O Find fica para o 1º Update, depois de todos os Start.
-            _sceneResyncPending = true;
+            // O Find fica para o 1º Update, depois de todos os Start; se falhar, retry 1×/s por até 10 s.
+            _bindRetry.NoteSceneEvent(Now);
             _socketScanPending = true;
         }
 
@@ -166,11 +166,7 @@ namespace PlanetDiscover.Presentation.Audio
             float dt = Time.deltaTime;
 
             CleanupDestroyedBindings();
-            if (_sceneResyncPending)
-            {
-                _sceneResyncPending = false;
-                ScanScenes();
-            }
+            TickSceneBindRetry();
             _uiScan -= Time.unscaledDeltaTime;
             if (_uiScan <= 0f) { _uiScan = UiScanSeconds; ScanUi(); }
             _bannerCd -= Time.unscaledDeltaTime;
@@ -219,14 +215,14 @@ namespace PlanetDiscover.Presentation.Audio
         /// </summary>
         private void OnUnitySceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            _sceneResyncPending = true;
+            _bindRetry.NoteSceneEvent(Now);
             _socketScanPending = true; // um scan desta cena no próximo Update (depois dos Start)
         }
 
         private void OnUnityActiveSceneChanged(Scene previous, Scene current)
         {
             CleanupDestroyedBindings();
-            _sceneResyncPending = true;
+            _bindRetry.NoteSceneEvent(Now);
             _socketScanPending = true;
         }
 
@@ -243,7 +239,18 @@ namespace PlanetDiscover.Presentation.Audio
             if (_motherBound && _mother == null) { _motherBound = false; _motherHero = null; StopAmbience(); }
         }
 
-        /// <summary>Um Find por troca de cena (e um no 1º Update, para as cenas já carregadas). Sem poll de 0,5 s.</summary>
+        /// <summary>
+        /// Find depois do evento de cena: se não ligou (Find vazio ou WorldCombat ainda nulo), não baixa a pendência;
+        /// tenta de 1 em 1 s até 10 s após o evento. Um evento novo reabre a janela.
+        /// </summary>
+        private void TickSceneBindRetry()
+        {
+            if (!_bindRetry.ShouldTry(Now)) return;
+            ScanScenes();
+            if ((_scene != null && _combat != null) || _motherBound) _bindRetry.NoteBound();
+            else _bindRetry.NoteMiss(Now);
+        }
+
         private void ScanScenes()
         {
             CleanupDestroyedBindings();

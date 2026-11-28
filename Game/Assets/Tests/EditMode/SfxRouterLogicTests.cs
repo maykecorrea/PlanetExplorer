@@ -238,5 +238,99 @@ namespace PlanetDiscover.Tests.EditMode
         {
             Assert.IsNull(SfxWorldSocketRules.LoopName(name));
         }
+
+        // ---------------- janela de retry do Find da cena (InitializeRuntime)
+
+        [Test]
+        public void BindRetry_TriesImmediatelyAfterSceneEvent()
+        {
+            var r = new SfxSceneBindRetry();
+            Assert.IsFalse(r.ShouldTry(0f));
+            r.NoteSceneEvent(5f);
+            Assert.IsTrue(r.IsPending);
+            Assert.IsTrue(r.ShouldTry(5f));
+        }
+
+        [Test]
+        public void BindRetry_Miss_DoesNotClearPending_RetriesOncePerSecond()
+        {
+            var r = new SfxSceneBindRetry();
+            r.NoteSceneEvent(0f);
+            Assert.IsTrue(r.ShouldTry(0f));
+            r.NoteMiss(0f);
+            Assert.IsTrue(r.IsPending, "Find vazio não baixa a pendência");
+            Assert.IsFalse(r.ShouldTry(0.99f), "não tenta de novo no mesmo segundo");
+            Assert.IsTrue(r.ShouldTry(1f));
+            r.NoteMiss(1f);
+            Assert.IsFalse(r.ShouldTry(1.5f));
+            Assert.IsTrue(r.ShouldTry(2f));
+        }
+
+        [Test]
+        public void BindRetry_Bound_StopsUntilNextEvent()
+        {
+            var r = new SfxSceneBindRetry();
+            r.NoteSceneEvent(0f);
+            Assert.IsTrue(r.ShouldTry(0f));
+            r.NoteBound();
+            Assert.IsFalse(r.IsPending);
+            Assert.IsFalse(r.ShouldTry(1f));
+            Assert.IsFalse(r.ShouldTry(11f));
+        }
+
+        [Test]
+        public void BindRetry_GivesUpAfterTenSeconds_LastTryAtTheWindowEdge()
+        {
+            var r = new SfxSceneBindRetry();
+            r.NoteSceneEvent(0f);
+            r.NoteMiss(0f);
+            Assert.IsTrue(r.ShouldTry(SfxSceneBindRetry.WindowSeconds), "ainda tenta no marco de 10 s");
+            r.NoteMiss(SfxSceneBindRetry.WindowSeconds);
+            Assert.IsFalse(r.IsPending);
+            Assert.IsFalse(r.ShouldTry(SfxSceneBindRetry.WindowSeconds + 0.01f));
+            Assert.IsFalse(r.ShouldTry(20f));
+        }
+
+        [Test]
+        public void BindRetry_ExpiresIfNobodyTriesPastTheWindow()
+        {
+            var r = new SfxSceneBindRetry();
+            r.NoteSceneEvent(0f);
+            Assert.IsFalse(r.ShouldTry(SfxSceneBindRetry.WindowSeconds + 0.01f));
+            Assert.IsFalse(r.IsPending);
+        }
+
+        [Test]
+        public void BindRetry_NewSceneEvent_ResetsTheWindow()
+        {
+            var r = new SfxSceneBindRetry();
+            r.NoteSceneEvent(0f);
+            r.NoteMiss(0f);
+            r.NoteMiss(SfxSceneBindRetry.WindowSeconds); // desistiu
+            Assert.IsFalse(r.IsPending);
+            r.NoteSceneEvent(20f); // evento novo reabre
+            Assert.IsTrue(r.ShouldTry(20f));
+            r.NoteMiss(20f);
+            Assert.IsTrue(r.IsPending);
+            Assert.IsTrue(r.ShouldTry(21f));
+            Assert.IsTrue(r.ShouldTry(20f + SfxSceneBindRetry.WindowSeconds));
+            r.NoteMiss(20f + SfxSceneBindRetry.WindowSeconds);
+            Assert.IsFalse(r.IsPending);
+        }
+
+        [Test]
+        public void BindRetry_EventMidWindow_RestartsFromNow()
+        {
+            var r = new SfxSceneBindRetry();
+            r.NoteSceneEvent(0f);
+            r.NoteMiss(0f);
+            r.NoteSceneEvent(3f); // reabre no meio
+            Assert.IsTrue(r.ShouldTry(3f), "Find imediato de novo");
+            r.NoteMiss(3f);
+            Assert.IsFalse(r.ShouldTry(3.5f));
+            Assert.IsTrue(r.ShouldTry(4f));
+            // a janela nova vai até 13 s, não até 10
+            Assert.IsTrue(r.ShouldTry(3f + SfxSceneBindRetry.WindowSeconds));
+        }
     }
 }

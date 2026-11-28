@@ -96,6 +96,58 @@ namespace PlanetDiscover.Presentation.Audio
         public static float DelayFromCast(float impactIn) => impactIn > LeadSeconds ? impactIn - LeadSeconds : 0f;
     }
 
+    /// <summary>
+    /// Janela de retry do Find da cena: depois de um evento de cena, tenta na hora e, se não ligou
+    /// (InitializeRuntime ainda não rodou / WorldCombat nulo), de 1 em 1 s até no máximo 10 s. Aí desiste
+    /// até o próximo evento, que reabre a janela.
+    /// </summary>
+    public sealed class SfxSceneBindRetry
+    {
+        public const float IntervalSeconds = 1f;
+        public const float WindowSeconds = 10f;
+
+        private bool _pending;
+        private float _windowStart = float.NegativeInfinity;
+        private float _nextTryAt = float.NegativeInfinity;
+
+        public bool IsPending => _pending;
+
+        /// <summary>Novo evento de cena (ou o nascimento do router): reabre a janela e libera um Find imediato.</summary>
+        public void NoteSceneEvent(float now)
+        {
+            _pending = true;
+            _windowStart = now;
+            _nextTryAt = now;
+        }
+
+        /// <summary>Este frame deve fazer o Find? No máximo 1× por segundo, só dentro dos 10 s.</summary>
+        public bool ShouldTry(float now)
+        {
+            if (!_pending) return false;
+            if (now - _windowStart > WindowSeconds)
+            {
+                _pending = false;
+                return false;
+            }
+            return now >= _nextTryAt;
+        }
+
+        /// <summary>Ligou a cena de combate ou a Nave-Mãe: para até o próximo evento.</summary>
+        public void NoteBound() => _pending = false;
+
+        /// <summary>Não ligou (Find vazio ou WorldCombat ainda nulo): espera 1 s. No fim da janela, desiste.</summary>
+        public void NoteMiss(float now)
+        {
+            if (!_pending) return;
+            if (now - _windowStart >= WindowSeconds)
+            {
+                _pending = false;
+                return;
+            }
+            _nextTryAt = now + IntervalSeconds;
+        }
+    }
+
     /// <summary>Fogueira (Socket_Camp_*) e disco de checkpoint (Socket_Checkpoint_*): qual loop 3D prender ao socket.</summary>
     public static class SfxWorldSocketRules
     {
