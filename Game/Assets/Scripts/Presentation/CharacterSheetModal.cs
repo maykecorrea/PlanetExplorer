@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
-using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using UnityEngine;
@@ -207,7 +206,6 @@ namespace PlanetDiscover.Presentation
 
         private void RefreshStatsColumn(GameSession s, CombatUnitState unit)
         {
-            bool atMainBase = s.ActivePlanet.PlanetId == BarracksAndFleetSystem.MainBasePlanetId;
             string passiveName = string.IsNullOrEmpty(unit.EquippedPassiveId)
                 ? "Nenhuma"
                 : (JobCatalog.GetSkill(unit.EquippedPassiveId)?.Name ?? unit.EquippedPassiveId);
@@ -233,7 +231,7 @@ namespace PlanetDiscover.Presentation
                 $"═══ STATUS DO PERSONAGEM ═══\n" +
                 $"HP: {unit.CurrentHp} / {unit.MaxHp}\n" +
                 $"Mana (MP): {unit.CurrentMp} / {unit.MaxMp}\n" +
-                $"  ({(atMainBase ? "Base: recupera ao dormir" : "Fora da Base: só Poção Rara")})\n" +
+                $"  (HP/MP só ao dormir no acampamento ou na nave, ou com poção/cura)\n" +
                 $"EXP: {unit.Experience} / {ExperienceSystem.XpForNextLevel(unit.Level)}\n" +
                 $"Mestrados: {unit.MasteredJobCount} ★ Formatura: {unit.GraduationStars}\n\n" +
                 $"── Atributos Efetivos ──\n" +

@@ -69,9 +69,9 @@ namespace PlanetDiscover.Core.Combat.FFXI
 
             Level = Math.Max(15, src.Level * 8);
             MaxHp = Math.Max(1400, src.MaxHp * 12);
-            CurrentHp = MaxHp;
+            CurrentHp = ScaleVitalToNewMax(src.CurrentHp, src.MaxHp, MaxHp);
             MaxMp = Math.Max(420, src.MaxMp * 9);
-            CurrentMp = MaxMp;
+            CurrentMp = ScaleVitalToNewMax(src.CurrentMp, src.MaxMp, MaxMp);
             Str = 95 + src.EffectiveAtk;
             Dex = 95 + dexD * 2;
             Vit = 90 + staD * 2;
@@ -89,6 +89,15 @@ namespace PlanetDiscover.Core.Combat.FFXI
             EquippedAttackSpeedBonusPercent = src.EquippedAttackSpeedBonusPercent;
             EquippedAllElementalResistBonusPercent = src.EquippedAllElementalResistBonusPercent;
             EquippedDebuffResistPercent = src.EquippedDebuffResistPercent;
+        }
+
+        /// <summary>Preserva a fração atual de HP/MP ao reescalar o máximo (não enche automaticamente).</summary>
+        public static int ScaleVitalToNewMax(int current, int sourceMax, int destMax)
+        {
+            if (destMax <= 0) return 0;
+            if (current <= 0) return 0;
+            if (sourceMax <= 0) return destMax;
+            return Math.Max(0, Math.Min(destMax, (int)Math.Round(current * (double)destMax / sourceMax)));
         }
         public int WeaponDamage = 180;
         public int WeaponDelay = 240;
@@ -818,6 +827,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
         private void TickGearPassiveRegen(FFXICombatant u, float dt)
         {
             if (u == null || !u.IsAlive) return;
+            // Regen passiva de equipamento não se aplica ao grupo do jogador (HP/MP nunca enchem sozinhos).
+            if (u.IsPlayerTeam) return;
             var gear = EvaluateCombatantGear(u);
             if (gear.FlatHpRegenPerRound <= 0 && gear.PercentHpRegenPerRound <= 0f && gear.PercentMpRegenPerRound <= 0f)
                 return;

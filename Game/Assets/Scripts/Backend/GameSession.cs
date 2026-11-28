@@ -1609,7 +1609,6 @@ namespace PlanetDiscover.Backend
                 var u = PlayerSquad[i];
                 u.BonusFlatAtk = armoryBonus;
                 u.BonusFlatMag = armoryBonus;
-                u.CurrentHp = Math.Max(1, u.MaxHp);
                 u.Statuses.Clear();
                 u.Position = new TileCoord(0 + i, 2);
                 u.Facing = Facing4.North;
@@ -1840,7 +1839,23 @@ namespace PlanetDiscover.Backend
         public ActionResult SleepAndAdvanceDay()
         {
             Clock.SleepToNextMorning();
-            return ActionResult.Success("Novo dia iniciado!");
+            string place = ActivePlanet != null ? ActivePlanet.PlanetId : "";
+            ConsumableAndFoodRules.ApplySleepRecovery(PlayerSquad, place, out _, out string sleepLog);
+            Log(sleepLog);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(sleepLog);
+        }
+
+        /// <summary>
+        /// Descansa no acampamento ou na nave sem avançar o dia: restaura HP e MP do grupo.
+        /// </summary>
+        public ActionResult RestAtCampOrShip(string placeLabel)
+        {
+            string place = string.IsNullOrWhiteSpace(placeLabel) ? "camp" : placeLabel;
+            ConsumableAndFoodRules.ApplySleepRecovery(PlayerSquad, place, out _, out string sleepLog);
+            Log(sleepLog);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(sleepLog);
         }
 
         private void HandleNewDay()
@@ -1884,10 +1899,8 @@ namespace PlanetDiscover.Backend
                 Trade.ModifyReputation(ActivePlanet.ControllingFaction, Upgrades.PlanetaryShieldLevel);
             }
 
-            // 5. Buffs de Comida por Dia + Regra de Sono: HP recupera, Mana SÓ recupera dormindo na Base Principal!
+            // 5. Buffs de Comida por Dia. HP/MP NÃO recuperam na virada automática do dia — só ao dormir no acampamento ou na nave.
             ConsumableAndFoodRules.AdvanceDayBuffs(PlayerSquad);
-            ConsumableAndFoodRules.ApplySleepRecovery(PlayerSquad, ActivePlanet.PlanetId, out _, out string sleepLog);
-            Log(sleepLog);
 
             Trade.AdvanceDay();
             Trade.RefreshContractBoard(Galaxy, Rng, maxActiveContracts: 5);
@@ -1959,7 +1972,6 @@ namespace PlanetDiscover.Backend
                 var u = PlayerSquad[i];
                 u.BonusFlatAtk = armoryBonus;
                 u.BonusFlatMag = armoryBonus;
-                u.CurrentHp = Math.Max(1, u.MaxHp);
                 u.Statuses.Clear();
                 u.Position = FindOpenCombatTile(grid, HeroMapTile.X + i, HeroMapTile.Z, new List<CombatUnitState>());
                 u.Facing = Facing4.North;
@@ -2658,7 +2670,7 @@ namespace PlanetDiscover.Backend
                 return ActionResult.Fail($"{caster.DisplayNameWithStars} ainda não aprendeu {sk.Name}.");
 
             if (caster.CurrentMp < sk.MpCost)
-                return ActionResult.Fail("Mana (MP) insuficiente! Recupere dormindo na Base Principal ou com uma rara Poção de Mana.");
+                return ActionResult.Fail("Mana (MP) insuficiente! Recupere dormindo no acampamento ou na nave, ou com uma Poção de Mana.");
 
             if (target.CurrentHp >= target.MaxHp)
                 return ActionResult.Fail($"{target.DisplayNameWithStars} já está com HP completo.");
@@ -2805,7 +2817,6 @@ namespace PlanetDiscover.Backend
                 var u = PlayerSquad[i];
                 u.BonusFlatAtk = armoryBonus;
                 u.BonusFlatMag = armoryBonus;
-                u.CurrentHp = Math.Max(1, u.MaxHp);
                 u.Statuses.Clear();
                 u.Position = new TileCoord(-1 + i, 2);
                 u.Facing = Facing4.North;
@@ -4200,8 +4211,6 @@ namespace PlanetDiscover.Backend
                 ExperienceSystem.AwardExperience(hero, needed, bonusJp, PlayerSquad);
                 bonusJp = 0;
             }
-            hero.CurrentHp = hero.MaxHp;
-            hero.CurrentMp = hero.MaxMp;
         }
 
         // =========================================================================

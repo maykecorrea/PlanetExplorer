@@ -777,7 +777,7 @@ namespace PlanetDiscover.Tests
             Assert.IsTrue(session.StoreMedicalItemInBackpack("pot_heal", 100).Ok);
             Assert.IsFalse(session.StoreMedicalItemInBackpack("pot_heal", 1).Ok); // Bloqueado no limite 150!
 
-            // 3. Cura (Magia gasta Mana | Poção cura HP) & Regra de Mana ao Dormir (só recupera na Base Principal ou com rara Poção de Mana!)
+            // 3. Cura (Magia gasta Mana | Poção cura HP) & Sono no acampamento ou na nave restaura HP e MP.
             hero.CurrentHp = 40;
             Assert.IsTrue(session.UseMedicalItem(hero.UnitId, "pot_heal").Ok);
             Assert.Greater(hero.CurrentHp, 40);
@@ -787,21 +787,24 @@ namespace PlanetDiscover.Tests
             Assert.IsTrue(session.CastExplorationHealSkill(hero.UnitId, hero.UnitId, "skill_first_aid").Ok);
             Assert.Less(hero.CurrentMp, mpBeforeHeal);
 
-            // Viaja para Oceania e dorme lá: Mana NÃO pode recuperar!
+            // Viaja para Oceania e dorme no acampamento: HP e MP enchem por completo.
             session.Upgrades.WarpDockLevel = 4;
             session.Galaxy.Ship.Fuel = 20;
             session.Galaxy.GetPlanet("planet_oceania").OrbitalDefenseCleared = true;
             Assert.IsTrue(session.TravelToPlanet("planet_oceania").Ok);
-            int mpOffBaseBeforeSleep = hero.CurrentMp;
+            hero.CurrentHp = 20;
+            hero.CurrentMp = 4;
             Assert.IsTrue(session.SleepAndAdvanceDay().Ok);
-            Assert.AreEqual(mpOffBaseBeforeSleep, hero.CurrentMp);
+            Assert.AreEqual(hero.MaxHp, hero.CurrentHp);
+            Assert.AreEqual(hero.MaxMp, hero.CurrentMp);
 
-            // Poção de Mana extremamente rara recupera MP fora da base
+            // Poção de Mana também recupera MP
             Assert.IsTrue(ItemCatalog.Get("pot_mana_rare").IsExtremelyRare);
+            hero.CurrentMp = 4;
             session.Inventory.AddItem("pot_mana_rare", 1);
             Assert.IsTrue(session.StoreMedicalItemInBackpack("pot_mana_rare", 1).Ok);
             Assert.IsTrue(session.UseMedicalItem(hero.UnitId, "pot_mana_rare").Ok);
-            Assert.Greater(hero.CurrentMp, mpOffBaseBeforeSleep);
+            Assert.Greater(hero.CurrentMp, 4);
 
             // Volta para Base Principal (Terra Nova), gasta mana e dorme lá -> 100% MP restaurado!
             hero.CurrentMp = 5;
