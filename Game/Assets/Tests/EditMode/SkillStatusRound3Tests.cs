@@ -8,7 +8,8 @@ namespace PlanetDiscover.Tests.EditMode
 {
     /// <summary>
     /// Rodada 3 das skills (decisões do 3d Specialist): acertos por nível, imunidades/meia duração de Boss e General,
-    /// Burn, Blind, Silence, Petrify × Stop, Undead, Reraise, Reflect, Float, Invisible, StatusTickSeconds e extensão de Stop.
+    /// Burn, Blind, Silence, Petrify × Stop, Undead, Reraise, Reflect, Float, Invisible. Rodada 4: turno de 4 s (Doom 12 s),
+    /// tetos de Poison/Burn no Boss/General, Berserk +50%, dano dobrado ao sair do Invisible, Stop do time_dilation, congelar pelo PlayableGraph.
     /// </summary>
     public class SkillStatusRound3Tests
     {
@@ -61,6 +62,11 @@ namespace PlanetDiscover.Tests.EditMode
         [TestCase(StatusEffectType.Charm)]
         [TestCase(StatusEffectType.Confuse)]
         [TestCase(StatusEffectType.Toad)]
+        [TestCase(StatusEffectType.Stun)]
+        [TestCase(StatusEffectType.Immobilize)]
+        [TestCase(StatusEffectType.Disable)]
+        [TestCase(StatusEffectType.Berserk)]
+        [TestCase(StatusEffectType.Undead)]
         public void Boss_ImmuneTo(StatusEffectType t)
         {
             Assert.AreEqual(0f, MapStatusRules.RankDurationScale(StatusTargetRank.Boss, t));
@@ -220,25 +226,68 @@ namespace PlanetDiscover.Tests.EditMode
         public void Berserk_And_Faith_Multipliers()
         {
             var b = With(StatusEffectType.Berserk);
-            Assert.AreEqual(1.25f, MapStatusRules.AttackMultiplier(b), 1e-4f);
+            Assert.AreEqual(1.5f, MapStatusRules.AttackMultiplier(b), 1e-4f); // CODEX: +50% PA
             Assert.AreEqual(0.75f, MapStatusRules.DefenseMultiplier(b), 1e-4f);
             Assert.AreEqual(1.2f, MapStatusRules.MagicPowerMultiplier(With(StatusEffectType.Faith)), 1e-4f);
         }
 
-        // ===== StatusTickSeconds =====
+        // ===== StatusTickSeconds (1 turno = 4 s) =====
         [Test]
-        public void StatusTick_IsThreeSeconds_TicksCountedExactly()
+        public void StatusTick_IsFourSeconds_TicksCountedExactly()
         {
-            Assert.AreEqual(3f, MapStatusRules.StatusTickSeconds);
+            Assert.AreEqual(4f, MapStatusRules.StatusTickSeconds);
             var l = With(StatusEffectType.Poison, 30f);
             Assert.AreEqual(0, MapStatusRules.Tick(l, MapStatusRules.StatusTickSeconds - 0.01f, 100).Damage); // ainda não fechou o tick
             l = With(StatusEffectType.Poison, 30f);
             int dmg = MapStatusRules.Tick(l, 3f * MapStatusRules.StatusTickSeconds, 160).Damage;           // 3 ticks
-            Assert.AreEqual(3 * 20, dmg); // 12,5% de 160 = 20 por tick
+            Assert.AreEqual(3 * 20, dmg); // 12,5% de 160 = 20 por tick (comum = valor do doc)
             l = With(StatusEffectType.Regen, 30f);
             int heal = 0;
-            for (int i = 0; i < 60; i++) heal += MapStatusRules.Tick(l, 0.1f, 100).Heal; // 6 s em frames
+            for (int i = 0; i < 80; i++) heal += MapStatusRules.Tick(l, 0.1f, 100).Heal; // 8 s em frames
             Assert.AreEqual(2 * 10, heal);
+        }
+
+        [Test]
+        public void Doom_ThreeTurnsOfFourSeconds_Is12Seconds()
+        {
+            Assert.AreEqual(12f, MapStatusRules.ResolveDurationFor("qualquer", StatusEffectType.Doom, StatusTargetRank.Common), 1e-4f);
+            var l = With(StatusEffectType.Doom, 12f);
+            Assert.IsFalse(MapStatusRules.Tick(l, 11.9f, 100).DoomKnockout);
+            Assert.IsTrue(MapStatusRules.Tick(l, 0.2f, 100).DoomKnockout);
+        }
+
+        // ===== Teto de Poison/Burn por patamar =====
+        [Test]
+        public void DotCap_Common12_5_General3_Boss1_5_PercentPerTick()
+        {
+            foreach (var t in new[] { StatusEffectType.Poison, StatusEffectType.Burn })
+            {
+                Assert.AreEqual(0.125f, MapStatusRules.DotFractionPerTick(StatusTargetRank.Common, t), 1e-5f);
+                Assert.AreEqual(0.03f, MapStatusRules.DotFractionPerTick(StatusTargetRank.General, t), 1e-5f);
+                Assert.AreEqual(0.015f, MapStatusRules.DotFractionPerTick(StatusTargetRank.Boss, t), 1e-5f);
+            }
+            float tick = MapStatusRules.StatusTickSeconds;
+            Assert.AreEqual(20, MapStatusRules.Tick(With(StatusEffectType.Poison, 30f), tick, 160, StatusTargetRank.Common).Damage);
+            Assert.AreEqual(30, MapStatusRules.Tick(With(StatusEffectType.Poison, 30f), tick, 1000, StatusTargetRank.General).Damage);   // 3% de 1000
+            Assert.AreEqual(150, MapStatusRules.Tick(With(StatusEffectType.Poison, 30f), tick, 10000, StatusTargetRank.Boss).Damage);    // 1,5% de 10000
+            Assert.AreEqual(30, MapStatusRules.Tick(With(StatusEffectType.Burn, 30f), tick, 1000, StatusTargetRank.General).BurnDamage);
+            Assert.AreEqual(150, MapStatusRules.Tick(With(StatusEffectType.Burn, 30f), tick, 10000, StatusTargetRank.Boss).BurnDamage);
+            Assert.AreEqual(25, MapStatusRules.Tick(With(StatusEffectType.Burn, 30f), tick, 200).BurnDamage); // comum sem teto
+        }
+
+        // ===== Invisible: 1º ataque após sair dá dano dobrado =====
+        [Test]
+        public void Invisible_OpenerDoublesDamage_OnlyWhileInvisible_ThenBreaksOnAttack()
+        {
+            Assert.AreEqual(2f, MapStatusRules.InvisibleOpenerDamageMultiplier);
+            var l = With(StatusEffectType.Invisible);
+            Assert.AreEqual(2f, MapStatusRules.OpenerDamageMultiplier(l), 1e-5f);   // o ataque que sai agora vale o dobro
+            Assert.IsTrue(MapStatusRules.BreakInvisibleOnAttack(l));                // e a invisibilidade acaba nele
+            Assert.AreEqual(1f, MapStatusRules.OpenerDamageMultiplier(l), 1e-5f);   // o seguinte é normal
+            Assert.AreEqual(1f, MapStatusRules.OpenerDamageMultiplier(new List<ActiveStatusEffect>()), 1e-5f);
+            int single = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(10, 10, 45, 20, false, 1f, 1f);
+            int doubled = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(10, 10, 45, 20, false, 1f, 1f * MapStatusRules.InvisibleOpenerDamageMultiplier);
+            Assert.Greater(doubled, single);
         }
 
         // ===== Extensão de Stop (ora_temporal_collapse) =====
@@ -256,11 +305,54 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void TimeDilation_EscalatesSlowToStop_DefaultTwoTurns8s_StopExtensionIsTwoTurns()
+        {
+            Assert.IsTrue(SkillStatusSpecials.TryEscalateSlowToStop("ora_time_dilation", out float sec));
+            Assert.AreEqual(8f, sec, 1e-4f);                                         // o doc não dá segundos: 2 turnos × 4 s
+            Assert.AreEqual(2 * MapStatusRules.StatusTickSeconds, sec, 1e-4f);
+            Assert.AreEqual(2 * MapStatusRules.StatusTickSeconds, MapStatusRules.StopExtensionSeconds, 1e-4f); // "+2 turnos extras (+8s)"
+            Assert.AreEqual(4f, sec * MapStatusRules.RankDurationScale(StatusTargetRank.General, StatusEffectType.Stop), 1e-4f); // General: metade
+            Assert.AreEqual(0f, sec * MapStatusRules.RankDurationScale(StatusTargetRank.Boss, StatusEffectType.Stop));      // Boss imune
+        }
+
+        [Test]
         public void ChronoDart_EscalatesSlowToStop16s()
         {
             Assert.IsTrue(SkillStatusSpecials.TryEscalateSlowToStop("ora_chrono_dart", out float sec));
             Assert.AreEqual(16f, sec);
             Assert.IsFalse(SkillStatusSpecials.TryEscalateSlowToStop("leg_cld_cross", out _));
+        }
+
+        // ===== Congelar a animação (Stop/Petrify) pelo PlayableGraph da instância =====
+        [Test]
+        public void PlaybackFreeze_MixerSpeedZero_PoseHolds_ThenRestoresPreviousSpeed()
+        {
+            var prefab = UnityEngine.Resources.Load<UnityEngine.GameObject>("Models/Characters/Hero_Male_Base");
+            Assert.IsNotNull(prefab, "Hero_Male_Base precisa existir em Resources/Models/Characters/");
+            var go = UnityEngine.Object.Instantiate(prefab);
+            try
+            {
+                var anim = go.AddComponent<HeroAnimationController>();
+                anim.ApplyProfile("hero_prince_anu", combatStance: false);
+                anim.EvaluateGraphStepForBatch(0.1f);
+                Assert.AreEqual(1.0, anim.MixerSpeed, 1e-6);
+                Assert.IsFalse(anim.PlaybackFrozen);
+
+                anim.SetPlaybackFrozen(true);
+                Assert.IsTrue(anim.PlaybackFrozen);
+                Assert.AreEqual(0.0, anim.MixerSpeed, 1e-6);
+                double held = anim.ActivePlayableTime;
+                for (int i = 0; i < 5; i++) anim.EvaluateGraphStepForBatch(0.1f);
+                Assert.AreEqual(held, anim.ActivePlayableTime, 1e-4, "pose parada enquanto congelado");
+
+                anim.SetPlaybackFrozen(true); // idempotente: não sobrescreve a velocidade guardada com 0
+                anim.SetPlaybackFrozen(false);
+                Assert.IsFalse(anim.PlaybackFrozen);
+                Assert.AreEqual(1.0, anim.MixerSpeed, 1e-6, "volta à velocidade de antes");
+                anim.EvaluateGraphStepForBatch(0.1f);
+                Assert.AreNotEqual(held, anim.ActivePlayableTime, "volta a andar");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(go); }
         }
     }
 }

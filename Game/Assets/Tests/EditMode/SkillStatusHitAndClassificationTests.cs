@@ -106,7 +106,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(SkillHitRules.DoublesVsSlowOrStop(Registry("leg_cld_meteorain").Mechanics));
         }
 
-        // ===== Status (CODEX §4.3; tick = 3 s) =====
+        // ===== Status (CODEX §4.3; turno/tick = 4 s) =====
         [Test]
         public void Regen_Heals10PercentMaxHpPerTick_ThenExpires()
         {
@@ -125,7 +125,7 @@ namespace PlanetDiscover.Tests.EditMode
             var list = new List<ActiveStatusEffect>();
             MapStatusRules.ApplyOrRefresh(list, StatusEffectType.Poison, 20f);
             int dmg = 0;
-            for (int i = 0; i < 30; i++) dmg += MapStatusRules.Tick(list, 0.1f, 160).Damage; // 3 s em frames de 0,1 s
+            for (int i = 0; i < 40; i++) dmg += MapStatusRules.Tick(list, 0.1f, 160).Damage; // 4 s (1 turno) em frames de 0,1 s
             Assert.AreEqual(20, dmg);
         }
 
@@ -153,12 +153,12 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void Doom_ThreeTurns_DoesNotRestart_ThenKnockout()
         {
-            Assert.AreEqual(9f, MapStatusRules.ResolveDurationSeconds("qualquer", StatusEffectType.Doom), 1e-4f); // 3 ticks × 3 s
+            Assert.AreEqual(12f, MapStatusRules.ResolveDurationSeconds("qualquer", StatusEffectType.Doom), 1e-4f); // 3 turnos × 4 s
             var list = new List<ActiveStatusEffect>();
-            MapStatusRules.ApplyOrRefresh(list, StatusEffectType.Doom, 9f);
-            Assert.IsFalse(MapStatusRules.Tick(list, 4.5f, 100).DoomKnockout);
-            MapStatusRules.ApplyOrRefresh(list, StatusEffectType.Doom, 9f); // reaplicar não reinicia
-            Assert.IsTrue(MapStatusRules.Tick(list, 4.5f, 100).DoomKnockout);
+            MapStatusRules.ApplyOrRefresh(list, StatusEffectType.Doom, 12f);
+            Assert.IsFalse(MapStatusRules.Tick(list, 6f, 100).DoomKnockout);
+            MapStatusRules.ApplyOrRefresh(list, StatusEffectType.Doom, 12f); // reaplicar não reinicia
+            Assert.IsTrue(MapStatusRules.Tick(list, 6f, 100).DoomKnockout);
         }
 
         [Test]
