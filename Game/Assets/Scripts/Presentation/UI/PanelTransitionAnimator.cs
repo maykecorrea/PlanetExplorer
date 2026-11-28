@@ -152,6 +152,7 @@ namespace PlanetDiscover.Presentation.UI
             var prev = st.Visibility.BeginOpen();
             el.style.display = DisplayStyle.Flex;
             if (prev == PanelPhase.Open) return; // já aberto (ex.: Open(tab) de novo): não pisca nem reinicia
+            PlanetDiscover.Presentation.Audio.SfxBus.RaisePanel(el.name, true); // som de abrir (SfxEventRouter)
 
             bool animate = ShouldAnimate(Application.isPlaying, PerformanceProfile.IsLowSpec, true);
             if (prev == PanelPhase.Closing)
@@ -232,6 +233,7 @@ namespace PlanetDiscover.Presentation.UI
             if (el == null) return;
             var st = GetState(el);
             var before = st.Visibility.Phase;
+            if (animate && before == PanelPhase.Open) PlanetDiscover.Presentation.Audio.SfxBus.RaisePanel(el.name, false); // som de fechar (troca instantânea não toca)
             if (before == PanelPhase.Hidden)
             {
                 el.style.display = DisplayStyle.None;

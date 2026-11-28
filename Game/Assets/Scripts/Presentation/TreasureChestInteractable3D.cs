@@ -112,6 +112,7 @@ namespace PlanetDiscover.Presentation
             GameAudioManager.Instance?.PlaySfx(
                 ChestKind == TreasureChestKind.Super ? GameSfxKind.LevelUp : GameSfxKind.UiSovereignsCoin,
                 0.85f);
+            SfxBus.RaiseChestOpened(transform.position, ChestKind == TreasureChestKind.Super); // world/chest_open · chest_super_open
 
             return true;
         }

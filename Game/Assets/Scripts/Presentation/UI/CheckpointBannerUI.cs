@@ -41,6 +41,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void ShowBanner(string text = "Check Point Saved")
         {
+            PlanetDiscover.Presentation.Audio.SfxBus.RaiseCheckpointBanner(text); // GameSfxKind.CheckpointSave na mixagem UI (SfxEventRouter)
             EnsureOverlay();
             if (_bannerLabel != null) _bannerLabel.text = text;
             _elapsed = _showing ? CheckpointBannerTimeline.Retrigger(_elapsed) : 0f;

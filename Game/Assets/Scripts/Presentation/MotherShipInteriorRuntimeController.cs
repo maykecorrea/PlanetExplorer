@@ -1383,6 +1383,7 @@ namespace PlanetDiscover.Presentation
         {
             if (_toastText != null) _toastText.text = msg;
             _toastTimer = 4.2f;
+            PlanetDiscover.Presentation.Audio.SfxBus.RaiseToast(msg); // ui/error · notification · quest_complete (SfxEventRouter)
         }
 
         private static Text MakeBar(Transform parent, string name, Vector2 anchor, Vector2 offset, Vector2 size, Font font, int fontSize, Color textCol, Color bgCol)
