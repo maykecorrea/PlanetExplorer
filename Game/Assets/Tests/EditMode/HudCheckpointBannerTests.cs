@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using PlanetDiscover.Presentation.UI;
+using UnityEngine;
 
 namespace PlanetDiscover.Tests.EditMode
 {
@@ -91,6 +92,45 @@ namespace PlanetDiscover.Tests.EditMode
             var f = CheckpointBannerTimeline.Evaluate(-5f, true);
             Assert.AreEqual(0f, f.Alpha, 0.0001f);
             Assert.AreEqual(0f, CheckpointBannerTimeline.Retrigger(-1f), 0.0001f);
+        }
+
+        [Test]
+        public void Sorting_RisesAboveSavePanelOnlyWhileVisible()
+        {
+            Assert.AreEqual(200, CheckpointBannerUI.RestingSortingOrder);
+            Assert.AreEqual(9970, CheckpointBannerUI.OverlaySortingOrder);
+            Assert.Greater(CheckpointBannerUI.OverlaySortingOrder, 9960, "Tem que ficar acima do Canvas do SaveSlotsModalPanel.");
+            Assert.AreEqual(9970, CheckpointBannerUI.SortingOrderFor(true));
+            Assert.AreEqual(200, CheckpointBannerUI.SortingOrderFor(false));
+        }
+
+        [Test]
+        public void OverlayCanvas_RaisesSortingOnShow_HasNoGraphicRaycaster()
+        {
+            var go = new GameObject("BannerSortingHost");
+            try
+            {
+                var banner = go.AddComponent<CheckpointBannerUI>();
+                banner.Initialize(null);
+                Assert.AreEqual(CheckpointBannerUI.RestingSortingOrder, banner.CurrentSortingOrder);
+                Assert.IsFalse(banner.IsVisible);
+
+                banner.ShowBanner("Checkpoint ativado");
+                Assert.IsTrue(banner.IsVisible);
+                Assert.AreEqual(CheckpointBannerUI.OverlaySortingOrder, banner.CurrentSortingOrder);
+
+                var canvasGo = go.transform.Find("CheckpointBannerCanvas");
+                Assert.IsNotNull(canvasGo);
+                Assert.IsNull(canvasGo.GetComponent("GraphicRaycaster"), "Sem GraphicRaycaster: o banner não rouba clique do painel de saves.");
+                var group = canvasGo.GetComponent<CanvasGroup>();
+                Assert.IsNotNull(group);
+                Assert.IsFalse(group.blocksRaycasts);
+                Assert.IsFalse(group.interactable);
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
         }
     }
 }

@@ -1,86 +1,161 @@
-using System;
 using UnityEngine;
-using UnityEngine.UIElements;
+using UnityEngine.UI;
 
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Banner dourado de Checkpoint Salvo (exatamente como no Print 9 de Champions of Norrath):
-    /// Exibe no topo da tela o aviso "Check Point Saved" / "Ponto de Controle Salvo"
-    /// com cor dourada e brilho rúnico suave ao registrar o progresso no disco de checkpoint.
+    /// Banner dourado de Checkpoint (como no Print 9 de Champions of Norrath):
+    /// "Check Point Saved" / "Checkpoint ativado" no topo da tela, com entrada deslizando e saída só com fade.
+    /// Vive num Canvas uGUI próprio (sem GraphicRaycaster): o sorting sobe para
+    /// <see cref="OverlaySortingOrder"/> (acima do painel de saves, 9960) só enquanto está visível,
+    /// e volta a <see cref="RestingSortingOrder"/> ao sumir. Sem raycast, nunca rouba clique do painel.
+    /// Não usa o PanelSettings compartilhado do HUD UI Toolkit (subir aquele sorting colocaria o HUD
+    /// inteiro por cima do painel de saves e roubaria os cliques).
     /// </summary>
     public sealed class CheckpointBannerUI : MonoBehaviour
     {
-        private UIThemeAndPanelManager _ui;
-        private VisualElement _bannerRoot;
-        private Label _bannerLabel;
+        /// <summary>Igual ao PanelSettings padrão do <see cref="UIThemeAndPanelManager"/> (HUD UI Toolkit).</summary>
+        public const int RestingSortingOrder = 200;
+        /// <summary>Acima do Canvas do SaveSlotsModalPanel (9960) e da loja do Anão (9950).</summary>
+        public const int OverlaySortingOrder = 9970;
+
+        public static int SortingOrderFor(bool visible) => visible ? OverlaySortingOrder : RestingSortingOrder;
+
+        private Canvas _canvas;
+        private CanvasGroup _group;
+        private RectTransform _bannerRt;
+        private Vector2 _restPos;
+        private Text _bannerLabel;
+        private Sprite _runtimeSprite;
         private float _elapsed;
         private bool _showing;
 
-        public bool IsVisible => _bannerRoot != null && _bannerRoot.style.display == DisplayStyle.Flex;
+        public bool IsVisible => _showing && _canvas != null && _canvas.gameObject.activeSelf;
+        public int CurrentSortingOrder => _canvas != null ? _canvas.sortingOrder : RestingSortingOrder;
 
+        /// <summary><paramref name="ui"/> é opcional (compatibilidade com os call sites); o banner não mora mais na árvore UI Toolkit compartilhada.</summary>
         public void Initialize(UIThemeAndPanelManager ui)
         {
-            _ui = ui;
-            _ui.EnsureInitialized();
-
-            _bannerRoot = new VisualElement();
-            _bannerRoot.AddToClassList("pd-checkpoint-banner");
-            _bannerRoot.style.display = DisplayStyle.None;
-            _bannerRoot.style.minWidth = 520;
-            _bannerRoot.style.minHeight = 96;
-            _bannerRoot.style.justifyContent = Justify.Center;
-            _bannerRoot.style.alignItems = Align.Center;
-
-            var bannerTex = Resources.Load<Texture2D>("Textures/UI/panels/banner_checkpoint_saved");
-            if (bannerTex != null)
-            {
-                _bannerRoot.style.backgroundImage = new StyleBackground(bannerTex);
-                _bannerRoot.style.backgroundColor = Color.clear;
-            }
-
-            _bannerLabel = new Label("Check Point Saved");
-            _bannerLabel.AddToClassList("pd-title");
-            _bannerLabel.style.fontSize = 24;
-            _bannerLabel.style.color = new Color(0.98f, 0.85f, 0.36f);
-            _bannerLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-
-            _bannerRoot.Add(_bannerLabel);
-            _ui.Root.Add(_bannerRoot);
+            ui?.EnsureInitialized();
+            EnsureOverlay();
         }
 
         public void ShowBanner(string text = "Check Point Saved")
         {
-            if (_bannerRoot == null) return;
-            _bannerLabel.text = text;
-            // Já aparecendo: reinicia a permanência sem repetir a entrada; escondido: começa a entrada do zero.
+            EnsureOverlay();
+            if (_bannerLabel != null) _bannerLabel.text = text;
             _elapsed = _showing ? CheckpointBannerTimeline.Retrigger(_elapsed) : 0f;
             _showing = true;
-            _bannerRoot.style.display = DisplayStyle.Flex;
+            _canvas.gameObject.SetActive(true);
+            ApplySorting(true);
             ApplyFrame(CheckpointBannerTimeline.Evaluate(_elapsed, Animate()));
         }
 
         private static bool Animate() => !PerformanceProfile.IsLowSpec && Application.isPlaying;
 
+        private void ApplySorting(bool visible)
+        {
+            if (_canvas != null) _canvas.sortingOrder = SortingOrderFor(visible);
+        }
+
         private void ApplyFrame(CheckpointBannerFrame f)
         {
-            if (_bannerRoot == null) return;
-            _bannerRoot.style.opacity = f.Alpha;
-            _bannerRoot.style.translate = new StyleTranslate(new Translate(new Length(0f), new Length(f.OffsetY)));
+            if (_group != null) _group.alpha = f.Alpha;
+            if (_bannerRt != null) _bannerRt.anchoredPosition = _restPos + new Vector2(0f, f.OffsetY);
         }
 
         private void Update()
         {
-            if (!_showing || _bannerRoot == null) return;
-            _elapsed += Time.unscaledDeltaTime; // não congela com o jogo pausado
+            if (!_showing || _canvas == null) return;
+            _elapsed += Time.unscaledDeltaTime;
             var f = CheckpointBannerTimeline.Evaluate(_elapsed, Animate());
             if (f.Finished)
             {
                 _showing = false;
-                _bannerRoot.style.display = DisplayStyle.None;
+                ApplySorting(false);
+                _canvas.gameObject.SetActive(false);
                 return;
             }
             ApplyFrame(f);
+        }
+
+        private void OnDestroy()
+        {
+            if (_runtimeSprite != null)
+            {
+                Destroy(_runtimeSprite);
+                _runtimeSprite = null;
+            }
+        }
+
+        private void EnsureOverlay()
+        {
+            if (_canvas != null) return;
+
+            var go = new GameObject("CheckpointBannerCanvas");
+            go.transform.SetParent(transform, false);
+            _canvas = go.AddComponent<Canvas>();
+            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _canvas.sortingOrder = RestingSortingOrder;
+            var scaler = go.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+            // Sem GraphicRaycaster: este Canvas nunca participa de clique/hover (o painel de saves em 9960 continua clicável).
+            _group = go.AddComponent<CanvasGroup>();
+            _group.blocksRaycasts = false;
+            _group.interactable = false;
+            _group.ignoreParentGroups = true;
+
+            var banner = new GameObject("Banner");
+            banner.transform.SetParent(go.transform, false);
+            _bannerRt = banner.AddComponent<RectTransform>();
+            _bannerRt.anchorMin = new Vector2(0.5f, 1f);
+            _bannerRt.anchorMax = new Vector2(0.5f, 1f);
+            _bannerRt.pivot = new Vector2(0.5f, 1f);
+            _bannerRt.anchoredPosition = new Vector2(0f, -64f); // equivalente ao top: 64px do USS .pd-checkpoint-banner
+            _bannerRt.sizeDelta = new Vector2(560f, 96f);
+            _restPos = _bannerRt.anchoredPosition;
+
+            var img = banner.AddComponent<Image>();
+            img.raycastTarget = false;
+            var tex = Resources.Load<Texture2D>("Textures/UI/panels/banner_checkpoint_saved");
+            if (tex != null)
+            {
+                _runtimeSprite = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+                img.sprite = _runtimeSprite;
+                img.color = Color.white;
+                img.type = Image.Type.Sliced;
+            }
+            else
+            {
+                img.color = new Color(8f / 255f, 12f / 255f, 20f / 255f, 0.90f);
+            }
+
+            var outline = banner.AddComponent<Outline>();
+            outline.effectColor = new Color(0xD4 / 255f, 0xAF / 255f, 0x37 / 255f, 1f);
+            outline.effectDistance = new Vector2(1.2f, -1.2f);
+            outline.useGraphicAlpha = true;
+
+            var labelGo = new GameObject("Label");
+            labelGo.transform.SetParent(banner.transform, false);
+            var lrt = labelGo.AddComponent<RectTransform>();
+            lrt.anchorMin = Vector2.zero;
+            lrt.anchorMax = Vector2.one;
+            lrt.offsetMin = new Vector2(32f, 8f);
+            lrt.offsetMax = new Vector2(-32f, -8f);
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _bannerLabel = labelGo.AddComponent<Text>();
+            _bannerLabel.font = font;
+            _bannerLabel.fontSize = 24;
+            _bannerLabel.fontStyle = FontStyle.Bold;
+            _bannerLabel.alignment = TextAnchor.MiddleCenter;
+            _bannerLabel.color = new Color(0.98f, 0.85f, 0.36f);
+            _bannerLabel.raycastTarget = false;
+            _bannerLabel.text = "Check Point Saved";
+
+            go.SetActive(false);
         }
     }
 }
