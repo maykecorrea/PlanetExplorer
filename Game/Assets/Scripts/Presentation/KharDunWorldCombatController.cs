@@ -1221,8 +1221,8 @@ namespace PlanetDiscover.Presentation
                 _boss.Hp = brain.CurrentHp;
                 _bossEngaged = false;
             }
-            _scene.HeroAnimator?.ResetAlive();
-            _scene.PartnerAnimator?.ResetAlive();
+            _scene.HeroAnimator?.ResetAlive(true);   // teleportados para o ponto seguro: sem blend do corpo deitado
+            _scene.PartnerAnimator?.ResetAlive(true);
             _scene.RespawnHeroAtLastSafePoint();
         }
 
@@ -1232,7 +1232,7 @@ namespace PlanetDiscover.Presentation
             if (Session?.PlayerSquad == null) return;
             foreach (var u in Session.PlayerSquad) if (u != null) u.IsDowned = false;
             var pa = _scene != null ? _scene.PartnerAnimator : null;
-            if (pa != null && pa.IsDead) { pa.ResetAlive(); _scene.SnapPartnerNearHero(); }
+            if (pa != null && pa.IsDead) { pa.ResetAlive(true); _scene.SnapPartnerNearHero(); }
         }
 
         // ===== Hover / seleção (sem colliders: elipse projetada em tela sobre o corpo do inimigo) =====

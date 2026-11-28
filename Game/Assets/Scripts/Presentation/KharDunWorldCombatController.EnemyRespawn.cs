@@ -110,7 +110,7 @@ namespace PlanetDiscover.Presentation
             e.Enmity.ResetEnmity(HeroUnitId);
             e.Enmity.ResetEnmity(PartnerUnitId);
             if (_target == e) { _target = null; _queuedSlot = -1; }
-            e.Anim?.ResetAlive();
+            e.Anim?.ResetAlive(true); // aparece já de pé (sem "levantar" do corpo deitado)
             if (e.SocketLight != null) e.SocketLight.SetActive(true);
         }
     }
