@@ -172,6 +172,8 @@ namespace PlanetDiscover.Presentation.UI
             window.Add(body);
 
             backdrop.Add(window);
+            // Abrir/fechar com o mesmo fade + zoom dos painéis exclusivos: o fade vai no backdrop, o zoom na janela
+            PanelTransitionAnimator.SetZoomTarget(backdrop, window);
             return (backdrop, window, body);
         }
 

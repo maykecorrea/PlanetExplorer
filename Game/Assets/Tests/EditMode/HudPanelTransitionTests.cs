@@ -155,6 +155,37 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(_ui.IsPanelOpen(ExclusivePanelId.None), "None nunca conta como aberto.");
         }
 
+        // ------------------------------------------------------------ CreateModalShell
+
+        [Test]
+        public void ModalShell_ZoomsTheWindow_AndRegistersLikeAnyPanel()
+        {
+            var (backdrop, window, body) = PDDesignSystem.CreateModalShell("K", "Titulo", "sub", 800f, () => _ui.CloseAll());
+            Assert.IsNotNull(body);
+            Assert.AreSame(window, PanelTransitionAnimator.ResolveZoomTarget(backdrop), "Fade no backdrop, zoom na janela.");
+
+            _ui.RegisterPanel(ExclusivePanelId.Settings, backdrop);
+            _ui.OpenExclusive(ExclusivePanelId.Settings);
+            Assert.IsTrue(_ui.IsPanelOpen(ExclusivePanelId.Settings));
+            Assert.AreEqual(DisplayStyle.Flex, backdrop.style.display.value);
+            _ui.CloseAll();
+            Assert.IsFalse(_ui.IsPanelOpen(ExclusivePanelId.Settings));
+            Assert.AreEqual(DisplayStyle.None, backdrop.style.display.value);
+        }
+
+        [Test]
+        public void ZoomTarget_FallsBackToFirstGlassOrPanelChild_ElseFadeOnly()
+        {
+            var root = new VisualElement();
+            Assert.IsNull(PanelTransitionAnimator.ResolveZoomTarget(root), "Sem janela identificável: só fade.");
+            var plain = new VisualElement();
+            var panel = new VisualElement();
+            panel.AddToClassList("pd-panel");
+            root.Add(plain);
+            root.Add(panel);
+            Assert.AreSame(panel, PanelTransitionAnimator.ResolveZoomTarget(root));
+        }
+
         // ------------------------------------------------------------ IsOpen lógico dos dois modais
 
         [Test]
