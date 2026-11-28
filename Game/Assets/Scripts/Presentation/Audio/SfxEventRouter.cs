@@ -33,6 +33,7 @@ namespace PlanetDiscover.Presentation.Audio
         private const float ProjectileMaxSeconds = 4f;
         private const float TelegraphMaxSeconds = 2.5f;
         private const float ChannelSilenceSeconds = 0.9f;
+        private const float ChargeMissVolume = 0.35f;   // investida que erra: impacto no chão mais fraco
 
         private SfxMixer _mx;
         private float _sceneScan;
@@ -79,9 +80,8 @@ namespace PlanetDiscover.Presentation.Audio
 
         private KharDunCrabBossController _boss;
         private CrabBossMoveKind _bossMove = CrabBossMoveKind.Idle;
-        private int _bossHp = -1;
+        private readonly SfxChargeTracker _bossCharge = new SfxChargeTracker();
         private float _bossStep;
-        private float _bossHitCd;
         private bool _bossOrb;
         private bool _bossOrbBoom;
         private bool _bossEngaged;
@@ -736,7 +736,7 @@ namespace PlanetDiscover.Presentation.Audio
             _bossOrbLoop = null;
             _boss = null;
             _bossMove = CrabBossMoveKind.Idle;
-            _bossHp = -1;
+            _bossCharge.Tick(false, 0f, 0, 0f); // zera a investida em curso
             _bossOrb = false;
             _bossOrbBoom = false;
             _bossEngaged = false;
@@ -754,7 +754,6 @@ namespace PlanetDiscover.Presentation.Audio
                 if (boss != null && boss.Brain != null)
                 {
                     _bossMove = boss.Brain.CurrentMove;
-                    _bossHp = boss.Brain.CurrentHp;
                     _bossDead = boss.Brain.IsDead;
                     _bossEngaged = _combat.SfxBossEngaged;
                 }
@@ -769,24 +768,24 @@ namespace PlanetDiscover.Presentation.Audio
             var move = brain.CurrentMove;
             if (move != _bossMove)
             {
-                if (_bossMove == CrabBossMoveKind.Charge) PlayRef("boss/crab_charge_impact", p);
                 if (!(move == CrabBossMoveKind.Death && _bossDead))
                 {
                     string r = SfxSkillResolver.BossMoveRef(move);
                     if (r != null) PlayRef(r, p);
                 }
-                if (move == CrabBossMoveKind.HitReact) _bossHitCd = 0.3f;
                 _bossMove = move;
                 _bossStep = 0f;
             }
 
-            _bossHitCd -= dt;
-            if (_bossHp >= 0 && brain.CurrentHp < _bossHp && !brain.IsDead && _bossHitCd <= 0f)
+            // crab_hit: SÓ pelo HitReact (BossMoveRef(HitReact) acima, na troca de movimento); queda de HP sozinha não toca.
+            // Investida: crab_charge_impact só quando ACERTA o herói; errou = o mesmo impacto bem mais fraco no chão
+            // (não há whoosh nem outro impacto de chão em Resources/Audio/SFX/boss).
+            var hero = _combat.SfxHero;
+            switch (_bossCharge.Tick(move == CrabBossMoveKind.Charge, brain.MoveStateTimer, hero != null ? hero.CurrentHp : 0, Now))
             {
-                _bossHitCd = 0.3f;
-                PlayRef("boss/crab_hit", p, 0.85f);
+                case SfxChargeTracker.Result.Hit: PlayRef("boss/crab_charge_impact", p); break;
+                case SfxChargeTracker.Result.Miss: PlayRef("boss/crab_charge_impact", p, ChargeMissVolume); break;
             }
-            _bossHp = brain.CurrentHp;
 
             if (!_bossDead && brain.IsDead)
             {
