@@ -233,8 +233,8 @@ namespace PlanetDiscover.Tests.EditMode
             var l = With(StatusEffectType.Poison, 30f);
             Assert.AreEqual(0, MapStatusRules.Tick(l, MapStatusRules.StatusTickSeconds - 0.01f, 100).Damage); // ainda não fechou o tick
             l = With(StatusEffectType.Poison, 30f);
-            int dmg = MapStatusRules.Tick(l, 3f * MapStatusRules.StatusTickSeconds, 100).Damage;           // 3 ticks
-            Assert.AreEqual(3 * 13, dmg); // 12,5% de 100 = 12,5 → 13 por tick
+            int dmg = MapStatusRules.Tick(l, 3f * MapStatusRules.StatusTickSeconds, 160).Damage;           // 3 ticks
+            Assert.AreEqual(3 * 20, dmg); // 12,5% de 160 = 20 por tick
             l = With(StatusEffectType.Regen, 30f);
             int heal = 0;
             for (int i = 0; i < 60; i++) heal += MapStatusRules.Tick(l, 0.1f, 100).Heal; // 6 s em frames
