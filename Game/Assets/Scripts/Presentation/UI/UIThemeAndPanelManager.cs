@@ -227,6 +227,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _root = _uiDocument.rootVisualElement;
             _root.AddToClassList("pd-root");
+            GameCursorTheme.ApplyHardwareCursor(); // cursor de espada no SO (no-op sem a arte importada como Cursor)
             // CRÍTICO Unity 6 UI Toolkit: o rootVisualElement NÃO pode ficar com height:auto nem position:absolute solto;
             // usar Position.Relative + flexGrow:1 + sync automático com panel.visualTree.layout garante 100% fullscreen
             // em qualquer resolução (720p, 1080p, 1440p, 4K) sem jamais cortar o fundo!
