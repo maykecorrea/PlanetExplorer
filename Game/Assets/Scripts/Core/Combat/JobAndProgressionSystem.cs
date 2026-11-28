@@ -1860,6 +1860,9 @@ namespace PlanetDiscover.Core.Combat
             foreach (var sk in jobSkills)
             {
                 if (sk.JpCost <= 0) continue; // Habilidades gratuitas/formatura não bloqueiam Maestria
+                // As 8 skills assinatura do Herdeiro de ANU (anu_*) estão no Colonist só como "dono" técnico;
+                // são exclusivas do protagonista e não podem travar a Maestria do Colonist das outras unidades.
+                if (ClassSkillBarAndCooldownSystem.ProtagonistSkillIconAliases.ContainsKey(sk.Id)) continue;
                 if (!unit.UnlockedSkillIds.Contains(sk.Id))
                 {
                     allLearned = false;
