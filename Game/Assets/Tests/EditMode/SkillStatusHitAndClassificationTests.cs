@@ -37,6 +37,7 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.AreEqual(parts, p.Length);
                     Assert.AreEqual(total, p.Sum(), $"total {total} em {parts}");
                     Assert.LessOrEqual(p.Max() - p.Min(), 1);
+                    Assert.AreEqual(p.Max(), p[parts - 1], "o resto fica no último golpe/tick");
                 }
         }
 
@@ -78,7 +79,7 @@ namespace PlanetDiscover.Tests.EditMode
         public void Chain_ParsedFromRegistry_AndResolvesNearestUnhitWithinRadius()
         {
             Assert.AreEqual(3, SkillHitRules.ParseChainTargets(Registry("hol_prism_beam").Mechanics)); // "ricocheteia em até 3 alvos"
-            Assert.AreEqual(1, SkillHitRules.ParseChainTargets("Disparo simples.")); // sem ricochete = só o alvo
+            Assert.AreEqual(1, SkillHitRules.ParseChainTargets("Disparo simples.")); // sem ricochete = só o alvo (o chamador usa chain > 1)
 
             float r = SkillHitRules.ChainJumpRadiusMeters;
             var pos = new List<Vector3>
