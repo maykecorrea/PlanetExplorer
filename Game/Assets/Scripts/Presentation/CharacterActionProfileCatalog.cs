@@ -506,7 +506,7 @@ namespace PlanetDiscover.Presentation
                 ProfileId = "hero_prince_anu", DisplayName = "Príncipe de ANU",
                 ModelResourcePath = "Models/Characters/Hero_Male_Base", HasZeroGDreads = true,
                 IdleClip = "Sword_and_Shield_Pack_sword and shield idle (3)", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
-                WalkClip = "Sword_and_Shield_Pack_sword and shield walk", RunClip = "Sword_and_Shield_Pack_sword and shield run", RunStopClip = "Sword_and_Shield_Pack_sword and shield run",
+                WalkClip = "Sword_and_Shield_Pack_sword and shield walk", RunClip = "Sword_and_Shield_Pack_sword and shield run", RunStopClip = "masculinocorreepara", // parada real (passada 0,25; antes era a própria corrida → patinava parado)
                 Attack1Clip = "Sword_and_Shield_Pack_sword and shield slash",
                 Attack2Clip = "Sword_and_Shield_Pack_sword and shield slash (3)",
                 Attack3Clip = "ataquecriticalandaumacasapratras",
@@ -522,7 +522,7 @@ namespace PlanetDiscover.Presentation
                 ProfileId = "hero_princess_anu", DisplayName = "Princesa de ANU",
                 ModelResourcePath = "Models/Characters/Hero_Female_Base", HasZeroGDreads = true,
                 IdleClip = "Sword_and_Shield_Pack_sword and shield idle (2)", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
-                WalkClip = "Sword_and_Shield_Pack_sword and shield walk", RunClip = "Sword_and_Shield_Pack_sword and shield run", RunStopClip = "Sword_and_Shield_Pack_sword and shield run",
+                WalkClip = "Sword_and_Shield_Pack_sword and shield walk", RunClip = "Sword_and_Shield_Pack_sword and shield run", RunStopClip = "masculinocorreepara", // parada real (passada 0,25; antes era a própria corrida → patinava parado)
                 Attack1Clip = "Sword_and_Shield_Pack_sword and shield slash (2)",
                 Attack2Clip = "Capoeira_Pack_meia lua de frente",
                 Attack3Clip = "Sword_and_Shield_Pack_sword and shield slash (5)",

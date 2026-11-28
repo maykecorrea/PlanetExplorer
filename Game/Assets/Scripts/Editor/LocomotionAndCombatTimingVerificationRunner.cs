@@ -401,7 +401,13 @@ namespace PlanetDiscover.EditorTools
             // anda na recuperação do golpe 3: cancela e volta à corrida
             Run("anda na recuperação (cancela o golpe 3)", 0.8f, 7f, () => anim.CancelTimedAction(blendToIdle: false));
             Run("para", 0.5f, 0f);
-            Run("reação ao golpe", 0.6f, 0f, () => anim.TriggerTimedHitReact(go.transform.position + go.transform.right * 2f));
+            Run("reação ao golpe", 0.6f, 0f, () =>
+            {
+                anim.TriggerTimedHitReact(go.transform.position + go.transform.right * 2f);
+                var ci = anim.CurrentTimedAction;
+                NaturalPhase["reação ao golpe"] = (ci.ClipName, ci.StartNormalized, ci.Playback, ci.DurationSeconds);
+                ComboReport.AppendLine($"  reação: clip '{ci.ClipName}' playback {ci.Playback:F2}x | pico {ci.ImpactSeconds:F2} s | fim {ci.DurationSeconds:F2} s");
+            });
             worst = worstLocal;
             return max;
         }
@@ -432,6 +438,38 @@ namespace PlanetDiscover.EditorTools
                 }
             }
             return max;
+        }
+
+        /// <summary>Pose das mãos no personagem (Unity, com o avatar) para clips listados em PD_PROBE_CLIPS (separados por |):
+        /// mão em altura de ombro e longe do corpo = braço em T (clip sem braço retargetado).</summary>
+        public static void ProbeClipPoseBatch()
+        {
+            string outDir = Environment.GetEnvironmentVariable("PD_VERIFY_OUT") ?? ".";
+            string list = Environment.GetEnvironmentVariable("PD_PROBE_CLIPS") ?? "masculinocorreepara|Sword_and_Shield_Pack_sword and shield idle";
+            var sb = new StringBuilder();
+            var go = SpawnHero("hero_prince_anu", out var anim);
+            try
+            {
+                var an = go.GetComponentInChildren<Animator>();
+                Transform hips = an.GetBoneTransform(HumanBodyBones.Hips), lh = an.GetBoneTransform(HumanBodyBones.LeftHand),
+                          rh = an.GetBoneTransform(HumanBodyBones.RightHand), ls = an.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+                foreach (var name in list.Split('|'))
+                {
+                    var clip = HeroAnimationController.LoadClipByResourceName(name);
+                    if (clip == null) { sb.AppendLine($"{name}: não carregou"); continue; }
+                    foreach (float n in new[] { 0f, 0.25f, 0.5f, 0.75f, 1f })
+                    {
+                        clip.SampleAnimation(go, n * clip.length);
+                        Vector3 L(Transform t) => go.transform.InverseTransformPoint(t.position) * go.transform.lossyScale.y;
+                        Vector3 h = L(hips), a = L(lh), b = L(rh), sh = L(ls);
+                        sb.AppendLine($"{name} t={n:F2}: mãoE altura-ombro={(a.y - sh.y):F2} m lateral={Mathf.Abs(a.x):F2} m | mãoD lateral={Mathf.Abs(b.x):F2} m | quadril y={h.y:F2}");
+                    }
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(go); }
+            File.WriteAllText(Path.Combine(outDir, "pose_maos.txt"), sb.ToString());
+            Debug.Log("[ProbePose]\n" + sb);
+            if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
         public static StringBuilder ComboReport = new StringBuilder();

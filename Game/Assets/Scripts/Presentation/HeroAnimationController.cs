@@ -663,7 +663,7 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        /// <summary>Reação curta e direcional ao golpe (tempo medido: pico em ~0,1 s, some em ~0,4 s).
+        /// <summary>Reação curta e direcional ao golpe (tempo medido: pico em ~0,14 s, some em ~0,4 s).
         /// Não interrompe um golpe já comprometido (o inimigo termina o ataque que telegrafou).</summary>
         public bool TriggerTimedHitReact(Vector3 attackerWorldPos, float maxSeconds = 0.42f)
         {
@@ -683,7 +683,8 @@ namespace PlanetDiscover.Presentation
                 hitState = HeroMotionState.ReactionHit;
                 if (!_loadedClips.TryGetValue(hitState, out clip) || clip == null) return false;
             }
-            var info = PlayTimedAction(GetResourceNameOfClip(clip), hitState, 0.10f, "hit", null, 0.05f, 0.8f, 2.2f, maxSeconds);
+            // pico em ~0,14 s, playback ≤1,6x (2,2x dava 8 cm/quadro na cabeça) e blend de 0,08 s
+            var info = PlayTimedAction(GetResourceNameOfClip(clip), hitState, 0.14f, "hit", null, 0.08f, 0.8f, 1.6f, maxSeconds);
             return info.Valid;
         }
 
