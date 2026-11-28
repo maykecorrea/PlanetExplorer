@@ -349,14 +349,17 @@ namespace PlanetDiscover.Presentation
                 GraphicsResolutionTier.Low => 0.70f,
                 _ => 1.5f
             };
-            QualitySettings.antiAliasing = SuperHdEnabled ? 4 : (ResolutionTier == GraphicsResolutionTier.Low ? 0 : 2);
+            // MSAA só em Play/Player: no Editor parado (testes EditMode/UI) trocar o MSAA invalida o backbuffer já criado
+            // ("BlitFinalToBackBuffer: Attachment 0 was created with 4 samples but 2...") e suja o asset URP do projeto.
+            bool applyMsaa = Application.isPlaying;
+            if (applyMsaa) QualitySettings.antiAliasing = SuperHdEnabled ? 4 : (ResolutionTier == GraphicsResolutionTier.Low ? 0 : 2);
             QualitySettings.vSyncCount = VSyncEnabled ? 1 : 0;
             Application.targetFrameRate = VSyncEnabled ? -1 : TargetFrameRate;
 
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
             {
                 urp.renderScale = finalScale;
-                urp.msaaSampleCount = SuperHdEnabled ? 4 : (ResolutionTier == GraphicsResolutionTier.Low ? 1 : 2);
+                if (applyMsaa) urp.msaaSampleCount = SuperHdEnabled ? 4 : (ResolutionTier == GraphicsResolutionTier.Low ? 1 : 2);
                 urp.shadowDistance = ShadowsEnabled
                     ? (ResolutionTier == GraphicsResolutionTier.High ? (SuperHdEnabled ? 120f : 95f) : (ResolutionTier == GraphicsResolutionTier.Medium ? 70f : 45f))
                     : 0f;

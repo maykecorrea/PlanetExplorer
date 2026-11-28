@@ -32,7 +32,9 @@ namespace PlanetDiscover.Presentation.UI
                 // alguns contextos WebGL) a Unity criava o RT com 1 amostra, mas a câmera URP pedia 2 a cada frame:
                 // "RenderPass: Attachment 0 was created with 1 samples but 2 samples were requested".
                 var stageDesc = new RenderTextureDescriptor(512, 640, RenderTextureFormat.ARGB32, 16) { msaaSamples = 2 };
-                int stageMsaa = SystemInfo.GetRenderTextureSupportedMSAASampleCount(stageDesc) >= 2 ? 2 : 1;
+                // A Unity devolve a contagem que vai REALMENTE usar (llvmpipe: 4 quando se pede 2). Se não for
+                // exatamente 2, sem MSAA — senão o RT nasce com 4 e a URP pede 2 ("created with 4 samples but 2").
+                int stageMsaa = SystemInfo.GetRenderTextureSupportedMSAASampleCount(stageDesc) == 2 ? 2 : 1;
                 _renderTex = new RenderTexture(512, 640, 16, RenderTextureFormat.ARGB32)
                 {
                     name = "Hero3DStageRT",
