@@ -130,6 +130,10 @@ namespace PlanetDiscover.Presentation
             animCtrl.ApplyProfile(profileId, combatStance);
             animCtrl.SetCombatStance(combatStance, playTransitionAnim: false);
 
+            // Movimento secundário das dreads (andar/correr, golpe e dano) — inerte em modelos sem cadeias Dread_/Hair_.
+            if (heroGo.GetComponent<ZeroGDreadlockPhysics>() == null)
+                heroGo.AddComponent<ZeroGDreadlockPhysics>();
+
             // Conecta arma equipada (ou arma padrão do protagonista)
             CharacterWeaponAttachmentController weaponCtrl = null;
             if (equipWeapon)
