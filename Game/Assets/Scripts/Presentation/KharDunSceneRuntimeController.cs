@@ -1164,6 +1164,26 @@ namespace PlanetDiscover.Presentation
             _partnerActor.position = new Vector3(valid.x, y + _partnerFootOffsetY, valid.z);
         }
 
+        /// <summary>
+        /// Teleporte curto do herói (skills de "passo"/blink): só para chão andável, sem obstáculo e no mesmo
+        /// nível (desnível ≤ 1 m — nunca sobe/desce penhasco). Câmera segue suave. Retorna false se o destino não serve.
+        /// </summary>
+        public bool TryBlinkHeroTo(Vector3 dest, Vector3 lookAt)
+        {
+            if (_heroActor == null) return false;
+            if (!IsWorldPointWalkable(dest, out float gridY)) return false;
+            if (Mathf.Abs(gridY - _currentHeroGroundY) > 1.0f) return false;
+            if (HasBlockingObstacleAt(dest, gridY)) return false;
+            ClearClickMove();
+            float realY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(dest.x, gridY, dest.z), gridY, _heroActor, _partnerActor, ExplorationMaxStepUpMeters);
+            _currentHeroGroundY = realY;
+            CameraFocusPoint = new Vector3(dest.x, realY, dest.z);
+            _heroActor.position = new Vector3(dest.x, realY + _heroFootOffsetY, dest.z);
+            Vector3 look = lookAt - dest; look.y = 0f;
+            if (look.sqrMagnitude > 0.0001f) _heroActor.rotation = Quaternion.LookRotation(look.normalized, Vector3.up);
+            return true;
+        }
+
         public void RespawnHeroAtLastSafePoint()
         {
             ClearClickMove();

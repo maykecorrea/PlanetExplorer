@@ -86,6 +86,8 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>Gancho para VFX/som no instante do impacto do herói: (id da skill ou "basic_N", posição do alvo, crítico).</summary>
         public event Action<string, Vector3, bool> HeroStrikeImpact;
+        /// <summary>Hook de VFX: skill de passo teleportou o herói (tag, de, para).</summary>
+        public event Action<string, Vector3, Vector3> HeroBlink;
 
         // Regras portadas da Arena (mesmos números): golpe básico 0,55 s; inimigo ataca a cada 2,1 s; aliado a cada 2,2 s.
         private const float BasicAttackInterval = 0.55f;
@@ -647,6 +649,21 @@ namespace PlanetDiscover.Presentation
             _scene.HeroWeapon?.TriggerWeaponSwingTrail(impactDelay + (isSkill ? 0.22f : 0.14f),
                 isSkill ? new Color(0.35f, 0.92f, 1.0f) : (Color?)null, isSkill ? 1.35f : (finisher ? 1.15f : 1.0f));
 
+            // Passo Dimensional / Salto de Sombra: "teleporta para as costas do alvo" — some no fim da preparação
+            // e reaparece atrás do inimigo antes do impacto (só em chão andável no mesmo nível; senão golpeia de onde está).
+            if (isSkill && IsBlinkBehindSkill(skillId))
+            {
+                _pendingHits.Add(new PendingHit
+                {
+                    Timer = Mathf.Max(0f, impactDelay * 0.55f),
+                    Apply = () =>
+                    {
+                        if (!IsAlive(e) || _heroDeathTimer > 0f) return;
+                        TryBlinkBehind(e, tag);
+                    }
+                });
+            }
+
             float reach = range + (e.IsBoss ? 2.2f : 0f) + WhiffExtraMeters;
             _pendingHits.Add(new PendingHit
             {
@@ -658,6 +675,29 @@ namespace PlanetDiscover.Presentation
                     PerformHeroStrike(e, power, isSkill, element, finisher, tag);
                 }
             });
+        }
+
+        public static bool IsBlinkBehindSkill(string skillId)
+            => skillId == "anu_passo_dimensional" || skillId == "esp_shadow_step";
+
+        private void TryBlinkBehind(WorldEnemy e, string tag)
+        {
+            Vector3 from = HeroPos, ep = EnemyPos(e);
+            Vector3 dir = ep - from; dir.y = 0f;
+            if (dir.sqrMagnitude < 0.0001f) dir = _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward;
+            dir.y = 0f; dir.Normalize();
+            float behind = 1.1f + (e.IsBoss ? 1.2f : 0f);
+            Vector3 side = new Vector3(-dir.z, 0f, dir.x);
+            // Costas primeiro; se não der (parede/borda), flancos diagonais.
+            Vector3[] cands = { ep + dir * behind, ep + (dir + side).normalized * behind, ep + (dir - side).normalized * behind };
+            foreach (var c in cands)
+            {
+                if (_scene.TryBlinkHeroTo(c, ep))
+                {
+                    HeroBlink?.Invoke(tag, from, HeroPos);
+                    return;
+                }
+            }
         }
 
         private ClassSkillBarSlotData _queuedSupport;
