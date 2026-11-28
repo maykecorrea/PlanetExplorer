@@ -445,6 +445,8 @@ namespace PlanetDiscover.Core.Combat
         public static bool IsAllySupportText(string descLower, StatusEffectType inflicts)
         {
             if (string.IsNullOrEmpty(descLower)) return false;
+            // "Aplica <status positivo>" é buff mesmo citando a redução de dano ("Protect -33% dano físico")
+            if (IsPositiveStatus(inflicts) && descLower.StartsWith("aplica")) return true;
             if (descLower.Contains("dano") || descLower.Contains("inimigo") || descLower.Contains("ataca") || descLower.Contains("atira") ||
                 descLower.Contains("corte") || descLower.Contains("golpe") || descLower.Contains("dispar") || descLower.Contains("explos"))
                 return false;
