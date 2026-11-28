@@ -383,4 +383,25 @@ namespace PlanetDiscover.Tests
             Assert.AreEqual(1, f.SlotCount, "o renderer com bloco de outro sistema fica de fora");
         }
     }
+
+    /// <summary>Build: o shader aditivo dos flipbooks tem de estar referenciado por um asset (senão vira quadrado preto no player).</summary>
+    public sealed class SkillVfxAdditiveShaderTests
+    {
+        [Test]
+        public void AdditiveTemplate_InResources_UsesUrpParticlesUnlitTransparent()
+        {
+            var m = Resources.Load<Material>(SkillWorldVfx.AdditiveTemplateResource);
+            Assert.IsNotNull(m, "Resources/VFX/SkillVfxAdditive.mat precisa existir para o shader entrar no build");
+            Assert.AreEqual("Universal Render Pipeline/Particles/Unlit", m.shader.name);
+            Assert.IsTrue(m.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT"), "a variante transparente tem de ir para o build");
+        }
+
+        [Test]
+        public void AdditiveShader_ComesFromTemplate_NotSpritesDefault()
+        {
+            var sh = SkillWorldVfx.AdditiveParticleShader();
+            Assert.IsNotNull(sh);
+            Assert.AreNotEqual("Sprites/Default", sh.name, "Sprites/Default tem blend alfa fixo: fundo preto dos JPG apareceria");
+        }
+    }
 }

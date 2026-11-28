@@ -132,9 +132,21 @@ namespace PlanetDiscover.Presentation
             return _shader;
         }
 
-        /// <summary>URP Particles/Unlit primeiro: o Sprites/Default tem o blend fixo em alfa e não some o fundo preto dos JPG.</summary>
-        private static Shader AdditiveParticleShader()
+        /// <summary>Material em Resources que leva o URP Particles/Unlit (variante transparente) para dentro do build.</summary>
+        public const string AdditiveTemplateResource = "VFX/SkillVfxAdditive";
+
+        /// <summary>
+        /// URP Particles/Unlit primeiro: o Sprites/Default tem o blend fixo em alfa e não some o fundo preto dos JPG.
+        /// No player só existe shader referenciado por algum asset: sem o material-modelo em Resources o Shader.Find
+        /// voltava null, caía no Sprites/Default e cada flipbook do Flow virava um quadrado preto no build.
+        /// </summary>
+        public static Shader AdditiveParticleShader()
         {
+            if (_additiveShader == null)
+            {
+                var template = Resources.Load<Material>(AdditiveTemplateResource);
+                if (template != null && template.shader != null && template.shader.isSupported) _additiveShader = template.shader;
+            }
             if (_additiveShader == null)
                 _additiveShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
                     ?? Shader.Find("Particles/Standard Unlit")
