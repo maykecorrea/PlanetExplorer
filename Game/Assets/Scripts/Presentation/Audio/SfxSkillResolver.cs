@@ -1,0 +1,121 @@
+using System;
+using PlanetDiscover.Core.Combat;
+
+namespace PlanetDiscover.Presentation.Audio
+{
+    /// <summary>
+    /// Skill → referências "pasta/nome" (puro; testado em EditMode): usa o SKILL_SFX_MAP.csv (SkillSfxCatalog)
+    /// e, para skill fora da tabela, cai no padrão do SfxLibrary (elemento + tipo de entrega).
+    /// </summary>
+    public static class SfxSkillResolver
+    {
+        public static ElementType ElementOf(string skillId)
+        {
+            if (SkillSfxCatalog.TryGet(skillId, out var e) && !string.IsNullOrEmpty(e.Element)
+                && Enum.TryParse(e.Element, true, out ElementType el))
+                return el;
+            return ElementType.Physical;
+        }
+
+        /// <summary>Som do início do gesto; null = suporte (o som sai no efeito).</summary>
+        public static string CastRef(string skillId)
+        {
+            if (SkillSfxCatalog.TryGet(skillId, out var e)) return string.IsNullOrEmpty(e.Cast) ? null : e.Cast;
+            return "skills/" + SfxLibrary.CastName(ElementType.Physical);
+        }
+
+        /// <summary>Impacto: o do CSV; fora dele, candidatos por tipo (area_/line_/cone_ → impact_).</summary>
+        public static string[] ImpactRefs(string skillId, SkillDeliveryType type)
+        {
+            if (SkillSfxCatalog.TryGet(skillId, out var e) && !string.IsNullOrEmpty(e.Impact))
+                return new[] { e.Impact };
+            var names = SfxLibrary.ImpactNames(type, ElementOf(skillId));
+            var refs = new string[names.Length + 1];
+            for (int i = 0; i < names.Length; i++) refs[i] = "skills/" + names[i];
+            refs[names.Length] = "skills/impact_physical";
+            return refs;
+        }
+
+        /// <summary>Loop do projétil em voo: CSV; senão o do elemento; senão o físico.</summary>
+        public static string[] FlightLoopRefs(string skillId)
+        {
+            if (SkillSfxCatalog.TryGet(skillId, out var e) && !string.IsNullOrEmpty(e.FlightLoop))
+                return new[] { e.FlightLoop, "skills/projectile_loop_physical" };
+            return new[] { "skills/" + SfxLibrary.ProjectileLoopName(ElementOf(skillId)), "skills/projectile_loop_physical" };
+        }
+
+        public static bool HasExtra(string skillId, string reference) =>
+            SkillSfxCatalog.TryGet(skillId, out var e) && e.HasExtra(reference);
+
+        /// <summary>Som do status aplicado: status/{tipo}_apply; senão o status_sfx do CSV.</summary>
+        public static string[] StatusApplyRefs(string skillId, StatusEffectType st)
+        {
+            string a = "status/" + SfxLibrary.StatusApplyName(st);
+            if (SkillSfxCatalog.TryGet(skillId, out var e) && !string.IsNullOrEmpty(e.StatusSfx) && e.StatusSfx != a)
+                return new[] { a, e.StatusSfx };
+            return new[] { a };
+        }
+
+        /// <summary>Tick de 4 s com som próprio (Poison/Burn/Regen/Doom); null = sem som.</summary>
+        public static string StatusTickRef(StatusEffectType t)
+        {
+            switch (t)
+            {
+                case StatusEffectType.Poison: return "status/poison_tick";
+                case StatusEffectType.Burn: return "status/burn_tick";
+                case StatusEffectType.Regen: return "status/regen_tick";
+                case StatusEffectType.Doom: return "status/doom_tick";
+                default: return null;
+            }
+        }
+
+        /// <summary>Fim do status: específico (Doom/Stop/Petrify) ou buff_end / debuff_end.</summary>
+        public static string StatusEndRef(StatusEffectType t, bool positive)
+        {
+            switch (t)
+            {
+                case StatusEffectType.Doom: return "status/doom_end";
+                case StatusEffectType.Stop: return "status/stop_end";
+                case StatusEffectType.Petrify: return "status/petrify_break";
+                default: return positive ? "status/buff_end" : "status/debuff_end";
+            }
+        }
+
+        /// <summary>Golpe do Boss pelo movimento; null = sem som de entrada.</summary>
+        public static string BossMoveRef(CrabBossMoveKind m)
+        {
+            switch (m)
+            {
+                case CrabBossMoveKind.Attack1_ClawSmash: return "boss/crab_claw";
+                case CrabBossMoveKind.Attack2_PincerStun: return "boss/crab_pincer";
+                case CrabBossMoveKind.Attack3_SwordCleave: return "boss/crab_cleave";
+                case CrabBossMoveKind.Charge: return "boss/crab_charge";
+                case CrabBossMoveKind.HitReact: return "boss/crab_hit";
+                case CrabBossMoveKind.Death: return "boss/crab_death";
+                default: return null;
+            }
+        }
+
+        /// <summary>Prefixo do monstro; espécie sem som próprio usa o do batedor fraco (nunca fica mudo).</summary>
+        public static string MonsterKeyOrFallback(string speciesId) => SfxLibrary.MonsterKey(speciesId) ?? "scout_weak";
+
+        /// <summary>Herói: dano &lt; 15 % do HP máx. = hurt_light; senão hurt_heavy.</summary>
+        public static string HeroHurtRef(int damage, int maxHp) =>
+            maxHp > 0 && damage < 0.15f * maxHp ? "hero/hurt_light" : "hero/hurt_heavy";
+
+        /// <summary>Toast: erro (sem MP, sem alvo, bloqueado, recarga), missão concluída ou aviso comum.</summary>
+        public static string ToastSfxName(string message)
+        {
+            if (string.IsNullOrEmpty(message)) return null;
+            string m = message.ToLowerInvariant();
+            if (m.Contains("insuficiente") || m.Contains("sem alvo") || m.Contains("vazio") || m.Contains("libera no")
+                || m.Contains("bloque") || m.Contains("não pode") || m.Contains("nao pode") || m.Contains("recarga")
+                || m.Contains("silenc") || m.Contains("falh") || m.Contains("erro"))
+                return "error";
+            if ((m.Contains("missão") || m.Contains("missao") || m.Contains("quest")) && m.Contains("conclu"))
+                return "quest_complete";
+            if (m.EndsWith(" ativado.") || m.EndsWith(" ativado")) return null; // buff ligado: o som já veio da skill
+            return "notification";
+        }
+    }
+}
