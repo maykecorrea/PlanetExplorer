@@ -153,6 +153,7 @@ namespace PlanetDiscover.Presentation
             BuildEnemiesFromSockets();
             SpawnCrabBossIfNeeded();
             if (Application.isPlaying) EnsureUi();
+            if (Application.isPlaying) SkillWorldVfx.PrewarmCombatPools(); // DS-11: VFX do combate sem Instantiate no 1º golpe
         }
 
         private void OnDisable()
@@ -648,6 +649,7 @@ namespace PlanetDiscover.Presentation
                 string clip; HeroMotionState st; float desired; float maxTotal;
                 if (isSkill)
                 {
+                    SkillVfxLayers.NoteSkillElement(skillId, element); // a carga/resíduo da skill seguem o elemento
                     var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
                     clip = spec != null && IsUsableStrikeClip(spec.AnimationClip) ? spec.AnimationClip : anim.ActiveProfile?.CastDefaultClip;
                     if (!IsUsableStrikeClip(clip)) clip = "Sword_and_Shield_Pack_sword and shield power up";

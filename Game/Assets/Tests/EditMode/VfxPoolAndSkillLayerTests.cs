@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Presentation;
 using UnityEngine;
 
@@ -144,6 +145,156 @@ namespace PlanetDiscover.Tests
             var ps = VfxObjectPoolAndLibrary.SpawnHdrSparkBurst(null, Vector3.zero, Color.white, 20);
             Assert.IsNotNull(ps.GetComponent<PooledVfx>(), "sem pai = do pool");
             Assert.AreEqual(9f, ps.emission.GetBurst(0).count.constant);
+        }
+    }
+
+    /// <summary>DS-11 etapa b: camadas presas aos eventos de animação + hit-stop/tremor sem o rig (Khar-Dûn).</summary>
+    public sealed class SkillVfxEventHookTests
+    {
+        private GameObject _hero;
+        private SkillVfxLayers _layers;
+        private float _ts;
+
+        [SetUp]
+        public void SetUp()
+        {
+            VfxPool.Clear();
+            SkillWorldVfx.AllowEditModeForTests = true;
+            CombatCameraFeel.AllowEditModeForTests = true;
+            VfxQuality.ForceLowSpec = false;
+            _ts = Time.timeScale;
+            _hero = new GameObject("pool_test_hero");
+            _layers = _hero.AddComponent<SkillVfxLayers>();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            CombatCameraFeel.ResetAll();
+            Time.timeScale = _ts;
+            if (_hero != null) Object.DestroyImmediate(_hero);
+            VfxPool.Clear();
+            SkillWorldVfx.AllowEditModeForTests = false;
+            CombatCameraFeel.AllowEditModeForTests = false;
+            VfxQuality.ForceLowSpec = null;
+            foreach (var go in Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (go != null && go.transform.parent == null && (go.name.StartsWith("Skill") || go.name.StartsWith("AAA_")))
+                    Object.DestroyImmediate(go);
+        }
+
+        [Test]
+        public void WindupStart_OnSkill_CreatesCharge_End_ReleasesIt()
+        {
+            _layers.Handle(HeroAnimationController.ActionEventKind.WindupStart, "fire_bolt");
+            Assert.IsTrue(_layers.HasCharge, "carga na mão no início da preparação");
+            Assert.AreEqual("fire_bolt", _layers.ChargeTag);
+            Assert.AreEqual(2, VfxPool.Active, "partículas de carga + luz de carga");
+            _layers.Handle(HeroAnimationController.ActionEventKind.End, "fire_bolt");
+            Assert.IsFalse(_layers.HasCharge);
+            Assert.AreEqual(1, VfxPool.FreeCount(SkillVfxLayers.ChargePoolKey), "carga volta ao pool");
+            Assert.AreEqual(1, VfxPool.FreeCount(SkillVfxLayers.LightPoolKey), "luz de carga devolvida");
+            Assert.AreEqual(0, VfxPool.Active);
+        }
+
+        [Test]
+        public void WindupStart_OnBasicOrDodge_DoesNothing()
+        {
+            _layers.Handle(HeroAnimationController.ActionEventKind.WindupStart, "basic_1");
+            Assert.IsFalse(_layers.HasCharge);
+            _layers.Handle(HeroAnimationController.ActionEventKind.WindupStart, "dodge");
+            Assert.IsFalse(_layers.HasCharge);
+            Assert.AreEqual(0, VfxPool.Created);
+        }
+
+        [Test]
+        public void Impact_ReleasesCharge_WithCastFlash()
+        {
+            _layers.Handle(HeroAnimationController.ActionEventKind.WindupStart, "fire_bolt");
+            _layers.Handle(HeroAnimationController.ActionEventKind.Impact, "fire_bolt");
+            Assert.IsFalse(_layers.HasCharge, "a carga é solta no impacto");
+            Assert.Greater(VfxPool.FreeCount(SkillVfxLayers.ChargePoolKey) + VfxPool.Active, 0);
+        }
+
+        [Test]
+        public void NewWindup_ReplacesPreviousCharge_NoLeak()
+        {
+            _layers.Handle(HeroAnimationController.ActionEventKind.WindupStart, "a_skill");
+            _layers.Handle(HeroAnimationController.ActionEventKind.WindupStart, "b_skill");
+            Assert.AreEqual("b_skill", _layers.ChargeTag);
+            _layers.Handle(HeroAnimationController.ActionEventKind.End, "b_skill");
+            Assert.AreEqual(2, VfxPool.Created, "a segunda carga reusou partículas e luz da primeira");
+        }
+
+        [Test]
+        public void LowSpec_SkipsCharge_And_GroundMark()
+        {
+            VfxQuality.ForceLowSpec = true;
+            _layers.Handle(HeroAnimationController.ActionEventKind.WindupStart, "fire_bolt");
+            Assert.IsFalse(_layers.HasCharge, "modo leve: sem carga");
+            SkillVfxLayers.NoteSkillElement("earth_slam", ElementType.Earth);
+            SkillVfxLayers.PlayResidue("earth_slam", Vector3.zero, 0f, 3f, 1f);
+            Assert.AreEqual(0, VfxPool.FreeCount(SkillWorldVfx.PoolKeyFor("SkillResidueMark")) + CountActive("SkillResidueMark"), "modo leve: sem marca no chão");
+            Assert.AreEqual(1, CountActive("SkillResidueEmbers"), "brasas continuam (contagem reduzida)");
+        }
+
+        [Test]
+        public void Residue_Earth_HasGroundMark_Wind_DoesNot()
+        {
+            SkillVfxLayers.NoteSkillElement("earth_slam", ElementType.Earth);
+            SkillVfxLayers.NoteSkillElement("gust", ElementType.Wind);
+            SkillVfxLayers.PlayResidue("earth_slam", Vector3.zero, 0f, 3f, 1f);
+            Assert.AreEqual(1, CountActive("SkillResidueMark"));
+            SkillVfxLayers.PlayResidue("gust", Vector3.one, 0f, 0f, 1f);
+            Assert.AreEqual(1, CountActive("SkillResidueMark"), "vento não deixa marca");
+            Assert.AreEqual(2, CountActive("SkillResidueEmbers"));
+        }
+
+        [Test]
+        public void ElementStyles_FireRises_EarthFalls_EarthShakesMore()
+        {
+            Assert.Less(SkillVfxElementStyle.For(ElementType.Fire).EmberGravity, 0f);
+            Assert.Greater(SkillVfxElementStyle.For(ElementType.Earth).EmberGravity, 0f);
+            Assert.Greater(SkillVfxElementStyle.For(ElementType.Earth).ShakeScale, SkillVfxElementStyle.For(ElementType.Wind).ShakeScale);
+        }
+
+        [Test]
+        public void HitStop_WithoutRig_FreezesThenRestoresTimeScale()
+        {
+            Time.timeScale = 1f;
+            HD2DCameraRig.TriggerGlobalHitStop(0.04f);
+            Assert.IsTrue(HD2DCameraRig.IsGlobalHitStopActive, "o fallback conta como hit-stop ativo (a cena não força 1x)");
+            Assert.Less(Time.timeScale, 0.1f);
+            CombatCameraFeel.Tick(0.05f);
+            Assert.IsFalse(HD2DCameraRig.IsGlobalHitStopActive);
+            Assert.AreEqual(1f, Time.timeScale, 1e-4);
+        }
+
+        [Test]
+        public void HitStop_RestoresPreviousSlowMo_NotOne()
+        {
+            Time.timeScale = 0.25f;
+            CombatCameraFeel.TriggerHitStop(0.03f);
+            CombatCameraFeel.Tick(0.1f);
+            Assert.AreEqual(0.25f, Time.timeScale, 1e-4);
+        }
+
+        [Test]
+        public void Shake_WithoutRig_DecaysToZero()
+        {
+            HD2DCameraRig.TriggerGlobalMicroShake(0.3f, 0.2f);
+            Assert.IsTrue(CombatCameraFeel.IsShaking);
+            Assert.LessOrEqual(CombatCameraFeel.CurrentShakeOffset(1.234f).magnitude, 0.3f * 1.8f);
+            CombatCameraFeel.Tick(0.25f);
+            Assert.IsFalse(CombatCameraFeel.IsShaking);
+            Assert.AreEqual(Vector3.zero, CombatCameraFeel.CurrentShakeOffset(2f));
+        }
+
+        private static int CountActive(string name)
+        {
+            int n = 0;
+            foreach (var p in Object.FindObjectsByType<PooledVfx>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                if (p.Key == SkillWorldVfx.PoolKeyFor(name)) n++;
+            return n;
         }
     }
 }

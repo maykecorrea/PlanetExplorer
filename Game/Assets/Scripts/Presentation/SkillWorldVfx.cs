@@ -235,6 +235,28 @@ namespace PlanetDiscover.Presentation
             return c;
         }
 
+        /// <summary>
+        /// Pré-aquece os pools do combate (chamado no Bind da cena), para o primeiro golpe/skill não criar objetos.
+        /// Modo leve: metade.
+        /// </summary>
+        public static void PrewarmCombatPools()
+        {
+            if (!CanSpawn) return;
+            int k = VfxQuality.LowSpec ? 1 : 2;
+            System.Func<string, System.Func<GameObject>> ps = n => () => new GameObject(n, typeof(ParticleSystem));
+            VfxPool.Prewarm(PoolKeyFor("SkillCastFlash"), 2 * k, ps("SkillCastFlash"));
+            VfxPool.Prewarm(PoolKeyFor("SkillImpactBurst"), 3 * k, ps("SkillImpactBurst"));
+            VfxPool.Prewarm(PoolKeyFor("SkillShockwaveFlip"), 2 * k, ps("SkillShockwaveFlip"));
+            VfxPool.Prewarm(PoolKeyFor("SkillResidueEmbers"), 2 * k, ps("SkillResidueEmbers"));
+            VfxPool.Prewarm(PoolKeyFor("SkillResidueMark"), 1 * k, ps("SkillResidueMark"));
+            VfxPool.Prewarm("hdr_sparks", 3 * k, ps("AAA_HdrSparks"));
+            VfxPool.Prewarm("visceral_sparks", 3 * k, ps("VisceralHitSparks"));
+            VfxPool.Prewarm("visceral_blood", 2 * k, ps("VisceralBloodBurst"));
+            VfxPool.Prewarm(ProjectilePoolKey, 2 * k, BuildProjectileShell);
+            VfxPool.Prewarm(GroundDecalPoolKey, 2 * k, () => new GameObject("SkillGroundDecal", typeof(SkillVfxGroundDecal)));
+            VfxPool.Prewarm(ChainArcPoolKey, 1 * k, () => new GameObject("SkillChainArc", typeof(SkillVfxBeam)));
+        }
+
         /// <summary>Chave do pool para one-shots soltos no mundo (o nome identifica a camada).</summary>
         public static string PoolKeyFor(string name) => "ps:" + name;
 

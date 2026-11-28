@@ -151,7 +151,7 @@ namespace PlanetDiscover.Presentation
             _scene.ClearClickMove();
             if (d.Type == SkillDeliveryType.GroundTarget) _scene.FaceHeroTowards(center);
 
-            float impact = PlaySkillGesture(s.SkillId, d.Type == SkillDeliveryType.GroundTarget ? center : (Vector3?)null);
+            float impact = PlaySkillGesture(s.SkillId, d.Type == SkillDeliveryType.GroundTarget ? center : (Vector3?)null, s.Element);
             SkillCastStart?.Invoke(s.SkillId, d.Type, hp, center);
             ShowRingTelegraph(s.SkillId, center, d.RadiusMeters, impact);
             var slot = s;
@@ -185,7 +185,7 @@ namespace PlanetDiscover.Presentation
             if (dir.sqrMagnitude < 0.0001f) dir = _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward;
             dir.y = 0f; dir.Normalize();
 
-            float impact = PlaySkillGesture(s.SkillId, tp);
+            float impact = PlaySkillGesture(s.SkillId, tp, s.Element);
             var spec = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
             _scene.HeroWeapon?.TriggerWeaponSwingTrail(impact + 0.22f, spec != null ? spec.PrimaryColor : new Color(0.35f, 0.92f, 1.0f), 1.35f);
             SkillCastStart?.Invoke(s.SkillId, d.Type, hp, tp);
@@ -283,7 +283,7 @@ namespace PlanetDiscover.Presentation
         {
             Vector3 hp = HeroPos;
             Vector3 center = d.Type == SkillDeliveryType.GroundTarget && e != null ? GroundAt(e) : new Vector3(hp.x, _scene.CurrentHeroGroundY, hp.z);
-            float impact = PlaySkillGesture(s.SkillId, center);
+            float impact = PlaySkillGesture(s.SkillId, center, s.Element);
             SkillCastStart?.Invoke(s.SkillId, d.Type, hp, center);
             ShowRingTelegraph(s.SkillId, center, d.RadiusMeters, impact);
             var slot = s;
@@ -291,8 +291,9 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>Mesmo clip das skills no StartHeroStrike (spec → CastDefaultClip → power up). Retorna o impacto.</summary>
-        private float PlaySkillGesture(string skillId, Vector3? face)
+        private float PlaySkillGesture(string skillId, Vector3? face, ElementType element = ElementType.Physical)
         {
+            SkillVfxLayers.NoteSkillElement(skillId, element); // antes do WindupStart (a carga na mão usa o elemento)
             var anim = _scene.HeroAnimator;
             if (anim == null) return 0f;
             var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
@@ -453,7 +454,13 @@ namespace PlanetDiscover.Presentation
             if (_suppressSkillFeedback || string.IsNullOrEmpty(skillId)) return;
             var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
             float intensity = IsNonFinalPart ? 0.6f : 1f; // ondas/ticks intermediários: efeito menor e sem tremer a câmera
-            if (intensity >= 1f && spec != null && spec.CameraPunch > 0f) HD2DCameraRig.TriggerGlobalMicroShake(spec.CameraPunch);
+            if (intensity >= 1f && spec != null && spec.CameraPunch > 0f)
+            {
+                // tremor no peso do elemento (terra pesa mais, vento menos) + hit-stop leve no golpe final
+                float shake = spec.CameraPunch * SkillVfxElementStyle.For(SkillVfxLayers.ElementOf(skillId)).ShakeScale;
+                HD2DCameraRig.TriggerGlobalMicroShake(shake);
+                HD2DCameraRig.TriggerGlobalHitStop(0.035f);
+            }
             float flashR = radius > 0f ? radius : 0.6f * Mathf.Max(0.5f, spec != null ? spec.Scale : 1f);
             var lr = TakeLine(skillId, true, true);
             if (lr != null)

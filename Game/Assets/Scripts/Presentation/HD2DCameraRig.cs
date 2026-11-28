@@ -46,13 +46,14 @@ namespace PlanetDiscover.Presentation
         private bool _hitStopOwnsTimeScale;
 
         /// <summary>True enquanto um hit-stop está congelando o Time.timeScale (os controladores de cena não devem forçar 1×).</summary>
-        public static bool IsGlobalHitStopActive => _activeInstance != null && _activeInstance._hitStopOwnsTimeScale;
+        public static bool IsGlobalHitStopActive => (_activeInstance != null && _activeInstance._hitStopOwnsTimeScale) || CombatCameraFeel.HitStopActive;
 
         /// <summary>Encerra o hit-stop na hora, devolvendo o Time.timeScale de antes dele.</summary>
         public static void CancelGlobalHitStop()
         {
             if (_activeInstance != null)
                 _activeInstance.EndHitStop();
+            CombatCameraFeel.CancelHitStop();
         }
 
         private void EndHitStop()
@@ -128,12 +129,16 @@ namespace PlanetDiscover.Presentation
         {
             if (_activeInstance != null)
                 _activeInstance.TriggerMicroShake(amplitude, duration);
+            else
+                CombatCameraFeel.TriggerShake(amplitude, duration); // cenas sem o rig (Khar-Dûn)
         }
 
         public static void TriggerGlobalHitStop(float seconds = 0.04f)
         {
             if (_activeInstance != null)
                 _activeInstance.TriggerHitStop(seconds);
+            else
+                CombatCameraFeel.TriggerHitStop(seconds); // cenas sem o rig (Khar-Dûn)
         }
 
         public void TriggerMicroShake(float amplitude = 0.28f, float duration = 0.18f)

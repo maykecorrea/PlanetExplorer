@@ -1,0 +1,298 @@
+using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Como cada elemento "assenta" depois do impacto (DS-11 etapa b): direção das brasas, duração, marca no chão,
+    /// força da luz curta e do tremor. As cores continuam vindo do spec da skill (PrimaryColor/SecondaryColor).
+    /// </summary>
+    public struct SkillVfxElementStyle
+    {
+        public float EmberGravity;   // negativo = sobe (fogo/luz), positivo = cai (terra/físico)
+        public float EmberSpeed;
+        public float EmberLifeMin, EmberLifeMax;
+        public int EmberCount;
+        public VfxTextureKind? GroundMark; // marca residual no chão (null = sem marca)
+        public float LightIntensity;
+        public float ShakeScale;
+
+        public static SkillVfxElementStyle For(ElementType e)
+        {
+            switch (e)
+            {
+                case ElementType.Fire: return Make(-0.35f, 0.9f, 0.9f, 1.5f, 12, VfxTextureKind.GroundCrack, 3.0f, 1.0f);
+                case ElementType.Water: return Make(0.8f, 1.6f, 0.5f, 0.8f, 10, null, 1.6f, 0.9f);
+                case ElementType.Lightning: return Make(0f, 3.5f, 0.15f, 0.3f, 14, VfxTextureKind.GroundCrack, 3.4f, 1.1f);
+                case ElementType.Cosmic: return Make(-0.1f, 0.7f, 0.9f, 1.4f, 10, null, 2.4f, 1.0f);
+                case ElementType.Ice: return Make(0.35f, 1.0f, 0.6f, 1.0f, 9, VfxTextureKind.ShatterRing, 2.0f, 1.0f);
+                case ElementType.Earth: return Make(1.4f, 2.6f, 0.5f, 0.9f, 12, VfxTextureKind.GroundCrack, 1.8f, 1.3f);
+                case ElementType.Wind: return Make(-0.05f, 1.8f, 0.4f, 0.7f, 8, null, 1.4f, 0.8f);
+                case ElementType.Light: return Make(-0.2f, 0.6f, 1.0f, 1.6f, 10, null, 3.0f, 0.9f);
+                case ElementType.Dark: return Make(0.15f, 0.5f, 0.9f, 1.3f, 9, VfxTextureKind.GroundCrack, 1.6f, 1.0f);
+                default: return Make(0.9f, 2.2f, 0.35f, 0.6f, 8, VfxTextureKind.GroundCrack, 2.2f, 1.0f);
+            }
+        }
+
+        private static SkillVfxElementStyle Make(float g, float sp, float lmin, float lmax, int n, VfxTextureKind? mark, float light, float shake)
+            => new SkillVfxElementStyle { EmberGravity = g, EmberSpeed = sp, EmberLifeMin = lmin, EmberLifeMax = lmax, EmberCount = n, GroundMark = mark, LightIntensity = light, ShakeScale = shake };
+    }
+
+    /// <summary>
+    /// Camadas AAA presas aos eventos de animação do herói (<see cref="HeroAnimationController.ActionEvent"/>):
+    /// WindupStart (skill) = carga na mão (partículas convergindo + luz subindo); Impact = solta a carga (clarão na mão);
+    /// End/RecoveryStart = limpa. O resíduo no alvo (brasas + marca + luz curta) sai do <see cref="PlayResidue"/>,
+    /// chamado pelo impacto da skill. Tudo do <see cref="VfxPool"/>; o modo leve corta a carga e a marca e
+    /// limita a 1 luz transitória.
+    /// </summary>
+    public sealed class SkillVfxLayers : MonoBehaviour
+    {
+        public const string ChargePoolKey = "skill_charge";
+        public const string LightPoolKey = "skill_flash_light";
+
+        private static readonly Dictionary<string, ElementType> _elementBySkill = new Dictionary<string, ElementType>();
+
+        /// <summary>O controle de combate avisa o elemento da skill antes de tocar o gesto (o evento só traz o id).</summary>
+        public static void NoteSkillElement(string skillId, ElementType element)
+        {
+            if (!string.IsNullOrEmpty(skillId)) _elementBySkill[skillId] = element;
+        }
+
+        public static ElementType ElementOf(string skillId)
+            => !string.IsNullOrEmpty(skillId) && _elementBySkill.TryGetValue(skillId, out var e) ? e : ElementType.Physical;
+
+        /// <summary>Etiqueta de skill (os golpes básicos são basic_1..3; a esquiva é "dodge").</summary>
+        public static bool IsSkillTag(string tag)
+            => !string.IsNullOrEmpty(tag) && !tag.StartsWith("basic_") && tag != "dodge" && tag != "skill";
+
+        private HeroAnimationController _anim;
+        private Animator _animator;
+        private PooledVfx _charge;
+        private SkillVfxFlashLight _chargeLight;
+        private string _chargeTag;
+        private float _chargeT, _chargeDur;
+
+        public bool HasCharge => _charge != null && !_charge.InPool;
+        public string ChargeTag => _chargeTag;
+
+        private void OnEnable()
+        {
+            _anim = GetComponent<HeroAnimationController>();
+            if (_anim != null) _anim.ActionEvent += Handle;
+        }
+
+        private void OnDisable()
+        {
+            if (_anim != null) _anim.ActionEvent -= Handle;
+            ClearCharge();
+        }
+
+        public void Handle(HeroAnimationController.ActionEventKind kind, string tag)
+        {
+            switch (kind)
+            {
+                case HeroAnimationController.ActionEventKind.WindupStart:
+                    ClearCharge();
+                    if (IsSkillTag(tag)) BeginCharge(tag);
+                    break;
+                case HeroAnimationController.ActionEventKind.Impact:
+                    if (HasCharge && tag == _chargeTag) ReleaseCharge();
+                    break;
+                case HeroAnimationController.ActionEventKind.RecoveryStart:
+                case HeroAnimationController.ActionEventKind.End:
+                    ClearCharge();
+                    break;
+            }
+        }
+
+        private Vector3 HandPosition()
+        {
+            if (_animator == null) _animator = GetComponentInChildren<Animator>();
+            if (_animator != null && _animator.isHuman)
+            {
+                var hand = _animator.GetBoneTransform(HumanBodyBones.RightHand);
+                if (hand != null) return hand.position;
+            }
+            return transform.position + Vector3.up * 1.25f + transform.forward * 0.45f;
+        }
+
+        private static void SkillColors(string skillId, out Color primary, out Color secondary, out float scale)
+        {
+            var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
+            primary = spec != null ? spec.PrimaryColor : new Color(0.35f, 0.92f, 1f);
+            secondary = spec != null ? spec.SecondaryColor : Color.white;
+            scale = Mathf.Clamp(spec != null ? spec.Scale : 1f, 0.6f, 1.8f);
+        }
+
+        private void BeginCharge(string tag)
+        {
+            if (!SkillWorldVfx.CanSpawn || !VfxQuality.ExtraLayers) return; // modo leve: sem carga
+            SkillColors(tag, out var c1, out var c2, out float scale);
+            _chargeTag = tag;
+            _chargeT = 0f;
+            _chargeDur = _anim != null && _anim.IsTimedActionActive ? Mathf.Max(0.12f, _anim.CurrentTimedAction.ImpactSeconds) : 0.35f;
+
+            // Partículas nascendo numa casca e correndo para a mão (velocidade negativa na esfera = convergem)
+            var sparkTex = SkillVfxFlipbooks.TryLoad("skill_hit_sparks", out var sparkFb);
+            _charge = VfxPool.Acquire(ChargePoolKey, () => new GameObject("SkillChargeVfx", typeof(ParticleSystem)));
+            _charge.SetSafetyLifetime(2.5f);
+            _charge.transform.position = HandPosition();
+            var ps = _charge.GetComponent<ParticleSystem>();
+            float shell = 0.75f * scale;
+            SkillWorldVfx.ConfigureParticles(ps, sparkTex != null ? sparkTex : VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.ImpactStar), sparkTex != null ? sparkFb : null,
+                SkillWorldVfx.Hdr(Color.Lerp(c1, c2, 0.25f), 2.2f), 0.10f * scale, 0.38f, 0.46f, 1f, true, 46f, 0, false, 0f,
+                ParticleSystemRenderMode.Stretch, true, 0.35f, false);
+            var main = ps.main;
+            main.startSpeed = new ParticleSystem.MinMaxCurve(-shell / 0.42f * 1.05f, -shell / 0.42f * 0.9f);
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = shell;
+            shape.radiusThickness = 0f;
+            ps.Play();
+
+            // Luz que sobe até o impacto (respeita o teto de luzes)
+            _chargeLight = SkillVfxFlashLight.Spawn(_charge.transform.position, c1, 2.6f * scale, 0f, -1f);
+        }
+
+        private void ReleaseCharge()
+        {
+            SkillColors(_chargeTag, out var c1, out _, out float scale);
+            Vector3 at = _charge.transform.position;
+            SkillWorldVfx.CastFlash(at, c1, scale * 0.7f);
+            if (_chargeLight != null) { _chargeLight.Punch(SkillVfxElementStyle.For(ElementOf(_chargeTag)).LightIntensity, 0.14f); _chargeLight = null; }
+            ClearCharge();
+        }
+
+        private void ClearCharge()
+        {
+            if (_charge != null && !_charge.InPool)
+            {
+                var ps = _charge.GetComponent<ParticleSystem>();
+                if (ps != null) ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                VfxPool.Release(_charge);
+            }
+            _charge = null;
+            if (_chargeLight != null) { _chargeLight.Release(); _chargeLight = null; }
+            _chargeTag = null;
+        }
+
+        public void Tick(float dt)
+        {
+            if (!HasCharge) return;
+            _chargeT += dt;
+            float k = Mathf.Clamp01(_chargeT / _chargeDur);
+            _charge.transform.position = HandPosition();
+            if (_chargeLight != null)
+            {
+                _chargeLight.transform.position = _charge.transform.position;
+                _chargeLight.SetIntensity(Mathf.Lerp(0.2f, 2.4f, k * k));
+            }
+        }
+
+        private void LateUpdate() => Tick(Time.deltaTime);
+
+        /// <summary>
+        /// Resíduo no ponto do impacto: brasas no comportamento do elemento + marca no chão (vfx_08 / 08b) + luz curta.
+        /// radius &gt; 0 = área (mais brasas, marca do tamanho da área).
+        /// </summary>
+        public static void PlayResidue(string skillId, Vector3 pos, float groundY, float radius, float intensity)
+        {
+            if (!SkillWorldVfx.CanSpawn || string.IsNullOrEmpty(skillId)) return;
+            SkillColors(skillId, out var c1, out var c2, out float scale);
+            var st = SkillVfxElementStyle.For(ElementOf(skillId));
+            float k = Mathf.Clamp(intensity, 0.3f, 1.4f);
+            bool area = radius > 0.05f;
+
+            var sparkTex = SkillVfxFlipbooks.TryLoad("skill_hit_sparks", out var sparkFb);
+            int n = Mathf.RoundToInt(st.EmberCount * k * (area ? 1.6f : 1f));
+            var embers = SkillWorldVfx.MakeParticles(null, "SkillResidueEmbers", sparkTex != null ? sparkTex : VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.ImpactStar),
+                sparkTex != null ? sparkFb : null, SkillWorldVfx.Hdr(Color.Lerp(c1, c2, 0.3f), 1.8f), 0.07f * scale, st.EmberLifeMin, st.EmberLifeMax, st.EmberSpeed,
+                false, 0f, n, true, st.EmberGravity, ParticleSystemRenderMode.Billboard, true, 0.4f);
+            embers.transform.position = new Vector3(pos.x, groundY + 0.25f, pos.z);
+            var shape = embers.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Hemisphere;
+            shape.radius = area ? Mathf.Max(0.4f, radius * 0.55f) : 0.35f * scale;
+            embers.transform.rotation = Quaternion.Euler(-90f, 0f, 0f); // hemisfério para cima
+
+            if (VfxQuality.ExtraLayers && st.GroundMark.HasValue && k >= 0.99f)
+            {
+                var markTex = VfxObjectPoolAndLibrary.GetTexture(st.GroundMark.Value);
+                if (markTex != null)
+                {
+                    float size = area ? Mathf.Max(1.4f, radius * 1.4f) : 1.5f * scale;
+                    var mark = SkillWorldVfx.MakeParticles(null, "SkillResidueMark", markTex, null, new Color(c1.r * 1.3f, c1.g * 1.3f, c1.b * 1.3f, 0.85f),
+                        size, 1.3f, 1.3f, 0f, false, 0f, 1, true, 0f, ParticleSystemRenderMode.HorizontalBillboard, false, 1.06f);
+                    mark.transform.position = new Vector3(pos.x, groundY + 0.04f, pos.z);
+                }
+            }
+
+            SkillVfxFlashLight.Spawn(pos + Vector3.up * 0.8f, c1, (area ? 4.5f : 3.2f) * scale, st.LightIntensity * k, 0.18f);
+        }
+    }
+
+    /// <summary>Luz pontual curta do pool (carga da skill e clarão do impacto), contada no teto de luzes vivas.</summary>
+    public sealed class SkillVfxFlashLight : MonoBehaviour
+    {
+        private Light _l;
+        private float _t, _dur = -1f, _peak;
+        private PooledVfx _pooled;
+
+        public Light Light => _l;
+
+        /// <summary>duration &lt; 0 = fica até o dono soltar (carga). Retorna null sem vaga no teto.</summary>
+        public static SkillVfxFlashLight Spawn(Vector3 pos, Color color, float range, float intensity, float duration)
+        {
+            if (!SkillWorldVfx.CanSpawn) return null;
+            int cap = Mathf.Min(SkillWorldVfx.MaxProjectileLights, VfxQuality.MaxTransientLights);
+            if (SkillVfxLightBudget.Active >= cap) return null;
+            var pooled = VfxPool.Acquire(SkillVfxLayers.LightPoolKey, () =>
+            {
+                var go = new GameObject("SkillFlashLight");
+                var l = go.AddComponent<Light>();
+                l.type = LightType.Point;
+                l.shadows = LightShadows.None;
+                go.AddComponent<SkillVfxLightBudget>();
+                go.AddComponent<SkillVfxFlashLight>();
+                return go;
+            });
+            pooled.SetSafetyLifetime(duration > 0f ? duration + 0.5f : 3f);
+            var f = pooled.GetComponent<SkillVfxFlashLight>();
+            f._pooled = pooled;
+            f._l = pooled.GetComponent<Light>();
+            f.transform.position = pos;
+            f._l.color = color;
+            f._l.range = range;
+            f._l.intensity = intensity;
+            f._peak = intensity;
+            f._t = 0f;
+            f._dur = duration;
+            return f;
+        }
+
+        public void SetIntensity(float v) { if (_l != null) _l.intensity = v; }
+
+        /// <summary>Pico curto e apaga (a carga vira o clarão de soltura).</summary>
+        public void Punch(float peak, float duration)
+        {
+            _peak = peak; _t = 0f; _dur = Mathf.Max(0.04f, duration);
+            if (_l != null) _l.intensity = peak;
+            if (_pooled != null) _pooled.SetSafetyLifetime(_dur + 0.5f);
+        }
+
+        public void Release() { if (_pooled != null && !_pooled.InPool) VfxPool.Release(_pooled); }
+
+        public void Tick(float dt)
+        {
+            if (_dur <= 0f || _pooled == null || _pooled.InPool) return;
+            _t += dt;
+            float k = Mathf.Clamp01(_t / _dur);
+            if (_l != null) _l.intensity = _peak * (1f - k) * (1f - k);
+            if (k >= 1f) Release();
+        }
+
+        private void Update() => Tick(Time.deltaTime);
+    }
+}
