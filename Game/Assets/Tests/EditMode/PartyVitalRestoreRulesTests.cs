@@ -200,6 +200,68 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Less(hero.CurrentMp, mpBeforeCure);
         }
 
+        [Test]
+        public void TacticalVictory_DoesNotHealFallen_ButLeaderNeverStaysAtZero()
+        {
+            var leader = MakeInjuredHero(hp: 0, mp: 3);
+            var ally = MakeInjuredHero(hp: 0, mp: 7); ally.UnitId = "ally";
+            var hurt = MakeInjuredHero(hp: 25, mp: 9); hurt.UnitId = "hurt";
+            ConsumableAndFoodRules.SettleVitalsAfterTacticalVictory(leader, isLeader: true);
+            ConsumableAndFoodRules.SettleVitalsAfterTacticalVictory(ally, isLeader: false);
+            ConsumableAndFoodRules.SettleVitalsAfterTacticalVictory(hurt, isLeader: false);
+            Assert.AreEqual(1, leader.CurrentHp, "Líder sai com 1 HP (sem o antigo 1/3), nunca 0.");
+            Assert.IsFalse(leader.IsDowned);
+            Assert.AreEqual(0, ally.CurrentHp, "Aliado caído não recupera HP na vitória.");
+            Assert.IsTrue(ally.IsDowned, "Aliado caído fica caído até checkpoint/acampamento.");
+            Assert.AreEqual(25, hurt.CurrentHp, "Ferido continua ferido.");
+            Assert.AreEqual(9, hurt.CurrentMp);
+        }
+
+        [Test]
+        public void CheckpointRevivesFallenWithOneHp_CampRevivesFull_StandingUntouched()
+        {
+            var fallen = MakeInjuredHero(hp: 0, mp: 6); fallen.IsDowned = true;
+            var standing = MakeInjuredHero(hp: 40, mp: 5);
+            int n = ConsumableAndFoodRules.ReviveDownedAtRestPoint(new[] { fallen, standing }, isCampOrShip: false);
+            Assert.AreEqual(1, n);
+            Assert.IsFalse(fallen.IsDowned);
+            Assert.AreEqual(1, fallen.CurrentHp, "Checkpoint comum: levanta com 1 HP.");
+            Assert.AreEqual(6, fallen.CurrentMp, "Checkpoint não restaura MP.");
+            Assert.AreEqual(40, standing.CurrentHp, "Checkpoint não cura quem está de pé.");
+            Assert.AreEqual(5, standing.CurrentMp);
+
+            fallen.CurrentHp = 0; fallen.IsDowned = true;
+            ConsumableAndFoodRules.ReviveDownedAtRestPoint(new[] { fallen }, isCampOrShip: true);
+            Assert.AreEqual(fallen.MaxHp, fallen.CurrentHp, "Acampamento/nave: levanta cheio.");
+            Assert.AreEqual(fallen.MaxMp, fallen.CurrentMp);
+        }
+
+        [Test]
+        public void SaveAndLoad_PreserveCurrentHpAndMp()
+        {
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pd_vitals_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var repo = new LocalJsonSaveRepository(dir);
+                var session = new GameSession();
+                session.Clock.SyncWithRealWorldClock = false;
+                var hero = session.PlayerSquad[0];
+                int hp = Math.Max(1, hero.MaxHp / 3), mp = Math.Max(1, hero.MaxMp / 4);
+                hero.CurrentHp = hp; hero.CurrentMp = mp;
+                Assert.IsTrue(repo.Save(session, "save_slot_1"));
+
+                var loaded = new GameSession();
+                loaded.Clock.SyncWithRealWorldClock = false;
+                Assert.IsTrue(repo.Load(loaded, "save_slot_1"));
+                Assert.AreEqual(hp, loaded.PlayerSquad[0].CurrentHp, "Load não pode encher HP.");
+                Assert.AreEqual(mp, loaded.PlayerSquad[0].CurrentMp, "Load não pode encher MP.");
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, true);
+            }
+        }
+
         private static CombatUnitState MakeInjuredHero(int hp, int mp)
         {
             return new CombatUnitState

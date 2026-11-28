@@ -578,6 +578,45 @@ namespace PlanetDiscover.Core.Items
         }
 
         /// <summary>
+        /// Checkpoint/acampamento: quem está caído (ou com HP 0) levanta. Num checkpoint comum volta com 1 HP e o MP
+        /// que tinha (checkpoint não cura); se o ponto é acampamento/nave, volta cheio. Quem está de pé não muda.
+        /// Retorna quantos levantaram.
+        /// </summary>
+        public static int ReviveDownedAtRestPoint(IEnumerable<CombatUnitState> squad, bool isCampOrShip)
+        {
+            int revived = 0;
+            if (squad == null) return 0;
+            foreach (var u in squad)
+            {
+                if (u == null || u.IsPermanentlyDead) continue;
+                if (!u.IsDowned && u.CurrentHp > 0) continue;
+                u.IsDowned = false;
+                u.DownedRoundsRemaining = 0;
+                if (isCampOrShip) { u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp; }
+                else u.CurrentHp = 1;
+                revived++;
+            }
+            return revived;
+        }
+
+        /// <summary>
+        /// Fim de combate tático vencido: ninguém recupera HP (sem o antigo 1/3). Quem terminou com HP 0 fica caído até
+        /// um checkpoint/acampamento ou cura. Exceção anti-softlock: o líder controlado nunca sai com 0 HP (fica com 1).
+        /// </summary>
+        public static void SettleVitalsAfterTacticalVictory(CombatUnitState u, bool isLeader)
+        {
+            if (u == null) return;
+            u.IsPermanentlyDead = false;
+            u.DownedRoundsRemaining = 0;
+            if (u.CurrentHp <= 0)
+            {
+                if (isLeader) { u.CurrentHp = 1; u.IsDowned = false; }
+                else { u.CurrentHp = 0; u.IsDowned = true; }
+            }
+            else u.IsDowned = false;
+        }
+
+        /// <summary>
         /// Recupera HP e MP ao dormir no acampamento ou na nave (ou na Base Principal).
         /// O grupo nunca regenera HP/MP sozinho: esta rotina só deve ser chamada quando o jogador dorme.
         /// </summary>

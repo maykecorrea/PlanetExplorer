@@ -1489,14 +1489,10 @@ namespace PlanetDiscover.Backend
                 {
                     PlayerSquad.RemoveAt(i);
                 }
-                else
-                {
-                    u.IsPermanentlyDead = false;
-                    u.IsDowned = false;
-                    u.DownedRoundsRemaining = 0;
-                    if (u.CurrentHp <= 0) u.CurrentHp = Math.Max(1, u.MaxHp / 3);
-                }
             }
+            // Vitória não cura mais (antes quem caiu voltava com 1/3 do HP): caído fica caído até checkpoint/acampamento
+            for (int i = 0; i < PlayerSquad.Count; i++)
+                ConsumableAndFoodRules.SettleVitalsAfterTacticalVictory(PlayerSquad[i], isLeader: i == 0);
         }
 
         private void CheckPvPEndConditions()
