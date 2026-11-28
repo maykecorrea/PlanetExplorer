@@ -115,6 +115,7 @@ namespace PlanetDiscover.Presentation.Audio
         private readonly HashSet<UnityEngine.UIElements.VisualElement> _uitkRoots = new HashSet<UnityEngine.UIElements.VisualElement>();
         private object _lastHover;
         private float _bannerCd;
+        private float _lastImmuneAt = -10f;
 
         private static float Now => Time.unscaledTime;
 
@@ -131,6 +132,7 @@ namespace PlanetDiscover.Presentation.Audio
             SfxBus.Saved += OnSaved;
             SfxBus.ChestOpened += OnChestOpened;
             SfxBus.CheckpointBanner += OnCheckpointBanner;
+            SfxBus.Immune += OnImmune;
         }
 
         private void OnDestroy()
@@ -140,6 +142,7 @@ namespace PlanetDiscover.Presentation.Audio
             SfxBus.Saved -= OnSaved;
             SfxBus.ChestOpened -= OnChestOpened;
             SfxBus.CheckpointBanner -= OnCheckpointBanner;
+            SfxBus.Immune -= OnImmune;
             UnbindScene();
             if (Instance == this) Instance = null;
         }
@@ -928,6 +931,14 @@ namespace PlanetDiscover.Presentation.Audio
         {
             if (ok) _mx?.Play(SfxCategory.Ui, "world", "quick_save", Vector3.zero);
             else PlayUi("ui", "error");
+        }
+
+        /// <summary>Popup "Imune" do combate (SkillEffects, via SfxBus): status/immune; vários alvos imunes no mesmo golpe = 1 som.</summary>
+        private void OnImmune(Vector3 pos)
+        {
+            if (_mx == null || Now - _lastImmuneAt < 0.25f) return;
+            _lastImmuneAt = Now;
+            PlayRef("status/immune", pos);
         }
 
         private void OnChestOpened(Vector3 pos, bool super) =>

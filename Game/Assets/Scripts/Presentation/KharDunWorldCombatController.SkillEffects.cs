@@ -174,7 +174,7 @@ namespace PlanetDiscover.Presentation
             if (SkillStatusSpecials.ExtendsStop(skillId))
             {
                 float scale = MapStatusRules.RankDurationScale(rank, StatusEffectType.Stop);
-                if (scale <= 0f) { StatusPopupText(EnemyPos(e), "Imune", popH); return; }
+                if (scale <= 0f) { StatusPopupText(EnemyPos(e), "Imune", popH); PlanetDiscover.Presentation.Audio.SfxBus.RaiseImmune(EnemyPos(e)); return; }
                 var hs = EnemyStatus(e, true);
                 MapStatusRules.ExtendOrApplyStop(hs.Statuses, MapStatusRules.ResolveDurationSeconds(skillId, StatusEffectType.Stop) * scale,
                     MapStatusRules.StopExtensionSeconds * scale);
@@ -193,7 +193,7 @@ namespace PlanetDiscover.Presentation
                 t = StatusEffectType.Stop;
                 seconds = stopSec * MapStatusRules.RankDurationScale(rank, StatusEffectType.Stop);
             }
-            if (seconds <= 0f) { StatusPopupText(EnemyPos(e), "Imune", popH); return; }
+            if (seconds <= 0f) { StatusPopupText(EnemyPos(e), "Imune", popH); PlanetDiscover.Presentation.Audio.SfxBus.RaiseImmune(EnemyPos(e)); return; }
             var u = EnemyStatus(e, true);
             MapStatusRules.ApplyOrRefresh(u.Statuses, t, seconds);
             AfterEnemyStatus(e, u, t, skillId, popH);
