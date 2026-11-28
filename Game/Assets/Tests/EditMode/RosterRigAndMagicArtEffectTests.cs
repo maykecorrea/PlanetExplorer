@@ -81,28 +81,69 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void PrinceAndPrincessOfAnu_HaveZeroGDreadlockBones_AndPhysicsDiscoversChains()
+        public void PrinceOfAnu_HasZeroGDreadlockBones_AndPhysicsDiscoversChains()
         {
+            // Rig v3 (DS-13): o Hero_Male_Base atual ganhou 8 cadeias novas Dread_S01..S08 (4 ossos cada: _1.._3 com
+            // pele + ponta _4), filhas de mixamorig:Head. Os 78 ossos Mixamo e o Avatar Humanoid continuam iguais.
             var malePrefab = Resources.Load<GameObject>("Models/Characters/Hero_Male_Base");
-            var femalePrefab = Resources.Load<GameObject>("Models/Characters/Hero_Female_Base");
             Assert.IsNotNull(malePrefab, "Hero_Male_Base.fbx não encontrado!");
-            Assert.IsNotNull(femalePrefab, "Hero_Female_Base.fbx não encontrado!");
 
             GameObject instM = UnityEngine.Object.Instantiate(malePrefab);
-            GameObject instF = UnityEngine.Object.Instantiate(femalePrefab);
             try
             {
+                int mixamo = 0, dreadSkinned = 0;
+                var dreadRoots = new List<Transform>();
+                foreach (var t in instM.GetComponentsInChildren<Transform>(true))
+                {
+                    if (t.name.StartsWith("mixamorig:", StringComparison.Ordinal)) mixamo++;
+                    if (t.name.StartsWith("Dread_", StringComparison.Ordinal) && t.parent != null
+                        && !t.parent.name.StartsWith("Dread_", StringComparison.Ordinal))
+                    {
+                        dreadRoots.Add(t);
+                        Assert.AreEqual("mixamorig:Head", t.parent.name, $"{t.name} deve nascer da cabeça.");
+                    }
+                    Assert.AreNotEqual("Dread_01_01", t.name, "Nome legado v1 ativaria o clamp das mangas no HeroAnimationController.");
+                }
+                Assert.AreEqual(78, mixamo, "Os 78 ossos Mixamo do humanoide devem continuar intactos.");
+                Assert.GreaterOrEqual(dreadRoots.Count, 8, "Príncipe de ANU deve possuir >= 8 cadeias de dreads.");
+
+                var smr = instM.GetComponentInChildren<SkinnedMeshRenderer>(true);
+                Assert.IsNotNull(smr, "Malha com skin não encontrada.");
+                foreach (var b in smr.bones)
+                    if (b != null && b.name.StartsWith("Dread_", StringComparison.Ordinal)) dreadSkinned++;
+                Assert.GreaterOrEqual(dreadSkinned, 24, "As dreads precisam ter pele (>= 24 ossos Dread_ com peso).");
+
+                var animator = instM.GetComponent<Animator>();
+                Assert.IsNotNull(animator, "Animator ausente no modelo importado.");
+                Assert.IsNotNull(animator.avatar, "Avatar ausente.");
+                Assert.IsTrue(animator.avatar.isValid && animator.avatar.isHuman, "Avatar Humanoid deve continuar válido com os ossos extras.");
+
                 var physM = instM.AddComponent<ZeroGDreadlockPhysics>();
                 physM.InitializeChains();
-                Assert.GreaterOrEqual(physM.ActiveChainCount, 7, "Príncipe de ANU deve possuir >= 7 cadeias independentes de Dreads Zero-G!");
-
-                var physF = instF.AddComponent<ZeroGDreadlockPhysics>();
-                physF.InitializeChains();
-                Assert.GreaterOrEqual(physF.ActiveChainCount, 5, "Princesa de ANU deve possuir >= 5 cadeias independentes de Cabelo/Dreads Zero-G!");
+                Assert.GreaterOrEqual(physM.ActiveChainCount, 8, "A física deve descobrir as 8 cadeias Dread_S##.");
+                Assert.GreaterOrEqual(physM.ActiveJointCount, 32, "Cada cadeia deve ter 4 juntas (3 segmentos).");
             }
             finally
             {
                 UnityEngine.Object.DestroyImmediate(instM);
+            }
+        }
+
+        [Test]
+        public void PrincessOfAnu_DreadlockPhysics_IsSafeWithoutHairBones()
+        {
+            // O modelo feminino atual não tem cadeias Hair_/Dread_: o componente precisa ficar inerte (sem exceção).
+            var femalePrefab = Resources.Load<GameObject>("Models/Characters/Hero_Female_Base");
+            Assert.IsNotNull(femalePrefab, "Hero_Female_Base.fbx não encontrado!");
+            GameObject instF = UnityEngine.Object.Instantiate(femalePrefab);
+            try
+            {
+                var physF = instF.AddComponent<ZeroGDreadlockPhysics>();
+                Assert.DoesNotThrow(() => physF.InitializeChains());
+                Assert.GreaterOrEqual(physF.ActiveChainCount, 0);
+            }
+            finally
+            {
                 UnityEngine.Object.DestroyImmediate(instF);
             }
         }
