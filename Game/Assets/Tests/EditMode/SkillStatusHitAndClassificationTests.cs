@@ -245,8 +245,52 @@ namespace PlanetDiscover.Tests.EditMode
             }
             var burst = SkillVfxFlipbooks.Get("skill_impact_burst");
             Assert.AreEqual(burst.Frames - 1, SkillVfxFlipbooks.FrameAt(burst, 10f)); // uma vez: trava no último
+            Assert.AreEqual(5, burst.Columns);
+            Assert.AreEqual(5, burst.Rows);
+            Assert.AreEqual(25, burst.Frames);
+            Assert.AreEqual(204, burst.CellWidth); // 1024/5 (4 px sobram na folha; a grade UV é 5×5)
             var core = SkillVfxFlipbooks.Get("skill_projectile_core");
             Assert.AreEqual(1, SkillVfxFlipbooks.FrameAt(core, (core.Frames + 1) / core.Fps + 0.001f)); // loop: volta ao início
+            Assert.AreEqual(16, core.Frames);
+            Assert.AreEqual(1024, core.SheetWidth);
+
+            var trail = SkillVfxFlipbooks.Get("skill_projectile_trail");
+            Assert.AreEqual(1, trail.Columns);
+            Assert.AreEqual(1, trail.Rows);
+            Assert.AreEqual(1, trail.Frames);
+            Assert.AreEqual(1376, trail.SheetWidth);
+            Assert.AreEqual(768, trail.SheetHeight);
+            Assert.AreEqual(16f / 9f, trail.SheetWidth / (float)trail.SheetHeight, 0.02f); // 16:9 (não 4:1)
+
+            var flash = SkillVfxFlipbooks.Get("skill_cast_flash");
+            Assert.AreEqual(4, flash.Columns);
+            Assert.AreEqual(2, flash.Rows);
+            Assert.AreEqual(8, flash.Frames);
+            Assert.AreEqual(344, flash.CellWidth);
+            Assert.AreEqual(384, flash.CellHeight);
+            Assert.AreEqual(1376, flash.SheetWidth);
+            Assert.AreEqual(768, flash.SheetHeight);
+            Assert.AreEqual(16f / 9f, flash.SheetWidth / (float)flash.SheetHeight, 0.02f); // 16:9 (não 2:1)
+
+            var shock = SkillVfxFlipbooks.Get("skill_impact_shockwave");
+            Assert.AreEqual(4, shock.Columns);
+            Assert.AreEqual(16, shock.Frames);
+            Assert.AreEqual(1024, shock.SheetWidth);
+            var rune = SkillVfxFlipbooks.Get("skill_ground_rune_loop");
+            Assert.AreEqual(16, rune.Frames);
+            Assert.AreEqual(1024, rune.SheetWidth);
+            var chain = SkillVfxFlipbooks.Get("skill_chain_lightning");
+            Assert.AreEqual(1, chain.Columns);
+            Assert.AreEqual(8, chain.Rows);
+            Assert.AreEqual(8, chain.Frames);
+            Assert.AreEqual(1024, chain.CellWidth);
+            Assert.AreEqual(128, chain.CellHeight);
+            var beam = SkillVfxFlipbooks.Get("skill_channel_beam");
+            Assert.AreEqual(8, beam.Rows);
+            Assert.AreEqual(1024, beam.SheetWidth);
+            var sparks = SkillVfxFlipbooks.Get("skill_hit_sparks");
+            Assert.AreEqual(16, sparks.Frames);
+            Assert.AreEqual(1024, sparks.SheetWidth);
         }
     }
 }

@@ -6,10 +6,9 @@ namespace PlanetDiscover.Presentation
 {
     /// <summary>
     /// Flipbook data-driven: cada efeito tem a sua grade (colunas × linhas), número de quadros e FPS próprios.
-    /// As imagens ainda NÃO existem no projeto: quando forem geradas e salvas em Resources/Textures/VFX/Flipbooks/
-    /// com o nome da chave, entram sozinhas; enquanto faltarem, cada camada cai nas texturas que já existem
-    /// (vfx_01b_pierce_streak, vfx_07_impact_star, vfx_07b_shockwave_ring, vfx_04_lightning_arc, vfx_tactical_field_ring…)
-    /// + partículas procedurais nas cores do spec. As imagens devem ser brancas/cinza em fundo transparente (a cor vem do spec).
+    /// As imagens (Google Flow, só .jpg) estão em Resources/Textures/VFX/Flipbooks/ com o nome da chave.
+    /// São energia branca/cinza em fundo PRETO puro, sem alfa: o material é aditivo (luminância some o preto; a cor vem do spec).
+    /// Se um arquivo faltar, a camada cai nas texturas que já existem no projeto + partículas procedurais.
     /// </summary>
     public sealed class SkillFlipbookDef
     {
@@ -40,28 +39,28 @@ namespace PlanetDiscover.Presentation
             new SkillFlipbookDef { Key = "skill_projectile_core", Columns = 4, Rows = 4, Frames = 16, Fps = 24f, Loop = true, CellWidth = 256, CellHeight = 256,
                 Use = "núcleo do projétil (loop enquanto voa)",
                 Look = "esfera de energia pulsante vista de frente: centro branco puro, halo cinza claro que respira e solta filetes; quadros em loop sem salto" },
-            new SkillFlipbookDef { Key = "skill_projectile_trail", Columns = 1, Rows = 1, Frames = 1, Fps = 1f, Loop = true, CellWidth = 1024, CellHeight = 256,
+            new SkillFlipbookDef { Key = "skill_projectile_trail", Columns = 1, Rows = 1, Frames = 1, Fps = 1f, Loop = true, CellWidth = 1376, CellHeight = 768,
                 Use = "textura do rastro (TrailRenderer, esticada no comprimento)",
-                Look = "faixa horizontal de energia: forte e branca na esquerda, afinando e se desfazendo em fiapos à direita; bordas suaves em cima e embaixo" },
-            new SkillFlipbookDef { Key = "skill_cast_flash", Columns = 4, Rows = 2, Frames = 8, Fps = 30f, Loop = false, CellWidth = 256, CellHeight = 256,
+                Look = "faixa horizontal de energia 16:9: forte e branca na esquerda, afinando e se desfazendo em fiapos à direita; bordas suaves em cima e embaixo" },
+            new SkillFlipbookDef { Key = "skill_cast_flash", Columns = 4, Rows = 2, Frames = 8, Fps = 30f, Loop = false, CellWidth = 344, CellHeight = 384,
                 Use = "clarão na mão/arma no início do gesto e na saída do projétil",
-                Look = "estouro radial curto: abre de um ponto em estrela de 6-8 raios finos e some em 8 quadros" },
-            new SkillFlipbookDef { Key = "skill_impact_burst", Columns = 5, Rows = 5, Frames = 25, Fps = 30f, Loop = false, CellWidth = 256, CellHeight = 256,
+                Look = "estouro radial curto em folha 16:9 (4×2): abre de um ponto em estrela de 6-8 raios finos e some em 8 quadros" },
+            new SkillFlipbookDef { Key = "skill_impact_burst", Columns = 5, Rows = 5, Frames = 25, Fps = 30f, Loop = false, CellWidth = 204, CellHeight = 204,
                 Use = "explosão de impacto (alvo único, projétil, cada golpe de combo)",
-                Look = "explosão de energia vista de frente: flash branco, nuvem que se expande com faíscas e fumaça fina que dissolve até sumir" },
-            new SkillFlipbookDef { Key = "skill_impact_shockwave", Columns = 4, Rows = 4, Frames = 16, Fps = 30f, Loop = false, CellWidth = 512, CellHeight = 512,
+                Look = "explosão de energia vista de frente: flash branco, nuvem que se expande com faíscas e fumaça fina que dissolve até sumir (linha 5 = fumaça, últimos quadros quase pretos)" },
+            new SkillFlipbookDef { Key = "skill_impact_shockwave", Columns = 4, Rows = 4, Frames = 16, Fps = 30f, Loop = false, CellWidth = 256, CellHeight = 256,
                 Use = "anel de choque no chão (impactos de área, cometas)",
                 Look = "anel visto de cima que cresce do centro até a borda, fino e brilhante, com poeira se abrindo e sumindo; centro transparente" },
-            new SkillFlipbookDef { Key = "skill_ground_rune_loop", Columns = 4, Rows = 4, Frames = 16, Fps = 12f, Loop = true, CellWidth = 512, CellHeight = 512,
+            new SkillFlipbookDef { Key = "skill_ground_rune_loop", Columns = 4, Rows = 4, Frames = 16, Fps = 12f, Loop = true, CellWidth = 256, CellHeight = 256,
                 Use = "telegraph de área no chão (loop durante o preparo)",
                 Look = "círculo rúnico visto de cima: anel duplo com glifos girando devagar e pulso de luz da borda para dentro; loop sem salto" },
-            new SkillFlipbookDef { Key = "skill_chain_lightning", Columns = 1, Rows = 8, Frames = 8, Fps = 30f, Loop = true, CellWidth = 512, CellHeight = 64,
+            new SkillFlipbookDef { Key = "skill_chain_lightning", Columns = 1, Rows = 8, Frames = 8, Fps = 30f, Loop = true, CellWidth = 1024, CellHeight = 128,
                 Use = "raio do ricochete entre alvos (LineRenderer, um quadro por linha)",
                 Look = "raio horizontal ponta a ponta, zigue-zague diferente em cada quadro, núcleo branco e ramificações finas" },
-            new SkillFlipbookDef { Key = "skill_channel_beam", Columns = 1, Rows = 8, Frames = 8, Fps = 24f, Loop = true, CellWidth = 512, CellHeight = 64,
+            new SkillFlipbookDef { Key = "skill_channel_beam", Columns = 1, Rows = 8, Frames = 8, Fps = 24f, Loop = true, CellWidth = 1024, CellHeight = 128,
                 Use = "feixe contínuo canalizado (LineRenderer, loop)",
                 Look = "feixe horizontal reto e denso com ondas de energia correndo da esquerda para a direita; emenda perfeita nas pontas" },
-            new SkillFlipbookDef { Key = "skill_hit_sparks", Columns = 4, Rows = 4, Frames = 16, Fps = 30f, Loop = false, CellWidth = 128, CellHeight = 128,
+            new SkillFlipbookDef { Key = "skill_hit_sparks", Columns = 4, Rows = 4, Frames = 16, Fps = 30f, Loop = false, CellWidth = 256, CellHeight = 256,
                 Use = "faíscas soltas (cada partícula sorteia um quadro)",
                 Look = "16 faíscas/estilhaços de luz diferentes, cada um centralizado no seu quadro" },
         };
@@ -111,8 +110,10 @@ namespace PlanetDiscover.Presentation
     public static class SkillWorldVfx
     {
         private static readonly Dictionary<int, Material> _matByTex = new Dictionary<int, Material>();
+        private static readonly Dictionary<int, Material> _addMatByTex = new Dictionary<int, Material>();
         private static Material _plainMat;
         private static Shader _shader;
+        private static Shader _additiveShader;
         private static Texture2D _fieldRing;
         private static bool _fieldRingTried;
 
@@ -127,19 +128,69 @@ namespace PlanetDiscover.Presentation
             return _shader;
         }
 
-        public static Material MaterialFor(Texture tex)
+        /// <summary>URP Particles/Unlit primeiro: o Sprites/Default tem o blend fixo em alfa e não some o fundo preto dos JPG.</summary>
+        private static Shader AdditiveParticleShader()
         {
-            var sh = ParticleShader();
-            if (sh == null) return null;
+            if (_additiveShader == null)
+                _additiveShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                    ?? Shader.Find("Particles/Standard Unlit")
+                    ?? ParticleShader();
+            return _additiveShader;
+        }
+
+        /// <summary>
+        /// Flipbooks do Flow: Blend One One, para a luminância da arte somar (preto some) e a cor do spec tingir.
+        /// Texturas com alfa do projeto (fallback) continuam no blend padrão.
+        /// </summary>
+        private static void ConfigureAdditive(Material m, Texture tex)
+        {
+            if (tex != null)
+            {
+                m.mainTexture = tex;
+                if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+                if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
+            }
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", Color.white);
+            if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 1f);
+            if (m.HasProperty("_Blend")) m.SetFloat("_Blend", 2f); // Additive no URP Particles/Unlit
+            if (m.HasProperty("_SrcBlend")) m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            if (m.HasProperty("_DstBlend")) m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            if (m.HasProperty("_ZWrite")) m.SetInt("_ZWrite", 0);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.EnableKeyword("_BLENDMODE_ADD");
+            m.EnableKeyword("_BLENDMODE_ADDITIVE");
+            m.DisableKeyword("_ALPHATEST_ON");
+            m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            m.renderQueue = 3000;
+        }
+
+        public static Material MaterialFor(Texture tex, bool additive = false)
+        {
+            if (additive)
+            {
+                var sh = AdditiveParticleShader();
+                if (sh == null) return null;
+                if (tex == null) return MaterialFor(null, false);
+                int id = tex.GetInstanceID();
+                if (_addMatByTex.TryGetValue(id, out var am) && am != null) return am;
+                am = new Material(sh) { name = "SkillVfxAdd_" + tex.name };
+                ConfigureAdditive(am, tex);
+                _addMatByTex[id] = am;
+                return am;
+            }
+            var shDef = ParticleShader();
+            if (shDef == null) return null;
             if (tex == null)
             {
-                if (_plainMat == null) _plainMat = new Material(sh) { name = "SkillVfx_Plain" };
+                if (_plainMat == null) _plainMat = new Material(shDef) { name = "SkillVfx_Plain" };
                 return _plainMat;
             }
-            int id = tex.GetInstanceID();
-            if (_matByTex.TryGetValue(id, out var m) && m != null) return m;
-            m = new Material(sh) { name = "SkillVfx_" + tex.name, mainTexture = tex };
-            _matByTex[id] = m;
+            int tid = tex.GetInstanceID();
+            if (_matByTex.TryGetValue(tid, out var m) && m != null) return m;
+            m = new Material(shDef) { name = "SkillVfx_" + tex.name, mainTexture = tex };
+            _matByTex[tid] = m;
             return m;
         }
 
@@ -238,7 +289,7 @@ namespace PlanetDiscover.Presentation
             var r = go.GetComponent<ParticleSystemRenderer>();
             r.renderMode = mode;
             if (mode == ParticleSystemRenderMode.Stretch) { r.velocityScale = 0.06f; r.lengthScale = 2.2f; }
-            r.sharedMaterial = MaterialFor(tex);
+            r.sharedMaterial = MaterialFor(tex, SkillVfxFlipbooks.IsValid(fb));
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             r.receiveShadows = false;
             ps.Play();
@@ -267,7 +318,7 @@ namespace PlanetDiscover.Presentation
             trailGo.transform.SetParent(root.transform, false);
             var tr = trailGo.AddComponent<TrailRenderer>();
             var trailTex = SkillVfxFlipbooks.TryLoad("skill_projectile_trail", out _);
-            tr.sharedMaterial = MaterialFor(trailTex != null ? trailTex : VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.PierceStreak));
+            tr.sharedMaterial = MaterialFor(trailTex != null ? trailTex : VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.PierceStreak), trailTex != null);
             tr.textureMode = LineTextureMode.Stretch;
             tr.time = 0.22f * scale;
             tr.minVertexDistance = 0.08f;
@@ -505,7 +556,7 @@ namespace PlanetDiscover.Presentation
             _lr.positionCount = Points;
             _lr.textureMode = LineTextureMode.Stretch;
             // material próprio: o offset/escala da textura anima o flipbook
-            var baseMat = SkillWorldVfx.MaterialFor(_flip ? tex : fallback);
+            var baseMat = SkillWorldVfx.MaterialFor(_flip ? tex : fallback, _flip);
             _lr.material = baseMat != null ? new Material(baseMat) : null;
             _lr.widthMultiplier = width;
             _lr.startColor = SkillWorldVfx.Hdr(Color.Lerp(primary, Color.white, 0.35f), 2.4f);
