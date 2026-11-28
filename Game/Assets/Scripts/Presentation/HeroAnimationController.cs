@@ -178,6 +178,33 @@ namespace PlanetDiscover.Presentation
         public int ActiveSlotIndex => _activeSlot;
         /// <summary>Só para verificação em lote: força o playback do clip ativo.</summary>
         public void DebugForceActivePlaybackSpeed(float speed) { if (ActivePlayable.IsValid()) ActivePlayable.SetSpeed(speed); }
+        private bool _playbackFrozen;
+        private double _playbackSpeedBeforeFreeze = 1.0;
+        /// <summary>Stop/Petrify no mapa: a pose desta instância está congelada (mixer do PlayableGraph em velocidade 0).</summary>
+        public bool PlaybackFrozen => _playbackFrozen;
+        /// <summary>Velocidade do mixer da instância (1 = normal, 0 = congelado). -1 sem grafo.</summary>
+        public double MixerSpeed => _graphInitialized && _mixer.IsValid() ? _mixer.GetSpeed() : -1.0;
+        /// <summary>
+        /// Congela/solta a animação só desta instância via mixer do PlayableGraph (playable.SetSpeed(0)); os clips filhos
+        /// não são tocados, então trocas de clip/crossfade seguem normais por baixo e a pose volta exatamente de onde parou.
+        /// Ao soltar, restaura a velocidade que o mixer tinha antes.
+        /// </summary>
+        public void SetPlaybackFrozen(bool frozen)
+        {
+            if (frozen == _playbackFrozen) return;
+            if (!_graphInitialized || !_mixer.IsValid()) { _playbackFrozen = false; return; }
+            if (frozen)
+            {
+                _playbackSpeedBeforeFreeze = _mixer.GetSpeed();
+                _mixer.SetSpeed(0.0);
+                _playbackFrozen = true;
+            }
+            else
+            {
+                _mixer.SetSpeed(_playbackSpeedBeforeFreeze > 0.0 ? _playbackSpeedBeforeFreeze : 1.0);
+                _playbackFrozen = false;
+            }
+        }
         public string ActiveClipResourceName => ActivePlayable.IsValid() ? GetResourceNameOfClip(ActivePlayable.GetAnimationClip()) : CurrentClipName;
         public float IdleElapsedSeconds { get; private set; }
         public bool UseFemaleAfkDance { get; set; }
@@ -1010,6 +1037,7 @@ namespace PlanetDiscover.Presentation
             if (_graph.IsValid())
                 _graph.Destroy();
             _graphInitialized = false;
+            _playbackFrozen = false;
         }
 
         private int _lastArenaLocomotionFrame = -10;

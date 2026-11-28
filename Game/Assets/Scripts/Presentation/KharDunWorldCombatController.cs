@@ -458,6 +458,7 @@ namespace PlanetDiscover.Presentation
             if (!s.HasSkill) { _scene.Toast($"Slot {slotIndex + 1} vazio para a classe atual."); return; }
             if (!s.IsUnlocked) { _scene.Toast($"{s.DisplayName} libera no Nv.{s.RequiredLevel}."); return; }
             if (Hero.GetSkillCooldown(s.SkillId) > 0.01f) return;
+            if (HeroSkillBlockedByStatus(s)) return; // Silence: só o básico
             if (Hero.CurrentMp < s.MpCost) { _scene.Toast($"MP insuficiente para {s.DisplayName}!"); return; }
 
             if (IsSupportSlot(s))
@@ -504,7 +505,7 @@ namespace PlanetDiscover.Presentation
             if (!s.IsHeal) { _scene.Toast($"{s.DisplayName} ativado."); return; }
 
             // Mesma fórmula da Arena 360° (24% do HP máx. × poder), sem o piso de 180 HP do late game.
-            int heal = Mathf.Max(1, Mathf.RoundToInt(hero.MaxHp * 0.24f * s.PowerMultiplier));
+            int heal = Mathf.Max(1, Mathf.RoundToInt(hero.MaxHp * 0.24f * HeroHealPower(s)));
             HealUnit(hero, heal, _scene.HeroTransform);
             var p = PartnerUnit;
             if (p != null && !p.IsDowned && Vector3.Distance(_scene.PartnerTransform.position, HeroPos) < 10f)
@@ -514,6 +515,13 @@ namespace PlanetDiscover.Presentation
 
         private static void HealUnit(CombatUnitState u, int amount, Transform t)
         {
+            amount = MapStatusRules.ResolveHealAmount(u.Statuses, amount); // Undead: cura vira dano (não derruba: mín. 1 HP)
+            if (amount < 0)
+            {
+                u.CurrentHp = Mathf.Max(1, u.CurrentHp + amount);
+                if (t != null) FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.4f, -amount, DamagePopupKind.Dark);
+                return;
+            }
             u.CurrentHp = Mathf.Min(u.MaxHp, u.CurrentHp + amount);
             if (t != null) FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.4f, amount, DamagePopupKind.Heal);
         }
@@ -573,7 +581,7 @@ namespace PlanetDiscover.Presentation
                 Hero.CurrentMp -= slot.MpCost;
                 if (slot.CooldownTotalSeconds > 0.01f) Hero.SetSkillCooldown(slot.SkillId, slot.CooldownTotalSeconds);
                 if (slot.IsBasicFreeSkill || !TryStartTypedSkill(slot, _target, range))
-                    StartHeroStrike(_target, slot.PowerMultiplier, !slot.IsBasicFreeSkill, slot.Element, slot.SkillId, range);
+                    StartHeroStrike(_target, slot.IsBasicFreeSkill ? slot.PowerMultiplier : SkillPowerAgainst(slot, _target), !slot.IsBasicFreeSkill, slot.Element, slot.SkillId, range);
                 _basicCd = BasicAttackInterval;
                 _queuedSlot = -1;
                 return;
@@ -735,6 +743,7 @@ namespace PlanetDiscover.Presentation
         private void PerformHeroStrike(WorldEnemy e, float power, bool isSkill, ElementType element, bool finisher = false, string tag = null)
         {
             var hero = Hero;
+            if (hero != null) power *= MapStatusRules.OpenerDamageMultiplier(hero.Statuses); // Invisible: só este acerto (o 1º) dá dano dobrado; o ricochete já sai depois, sem Invisible
 
             Vector3 hp = HeroPos;
             Vector3 ep = EnemyPos(e);
@@ -886,6 +895,7 @@ namespace PlanetDiscover.Presentation
                 }
                 if (e.Knockback.sqrMagnitude > 0.0004f) ApplyKnockback(e, dt);
                 if (heroDead && (e.State == EnemyState.Chase || e.State == EnemyState.Attack)) { e.AttackImpactTimer = -1f; BeginReturn(e); }
+                if (TickMindControlledEnemy(e, dt)) continue; // Confuse/Charm
 
                 switch (e.State)
                 {
@@ -897,7 +907,7 @@ namespace PlanetDiscover.Presentation
                         e.SenseTimer = 0.2f;
                         Vector3 p = e.T.position;
                         var (detected, _) = FFXIEnvironmentAndPhysicsSystem.CheckMonsterAggroDetection(
-                            MonsterSenseFlags.Sight | MonsterSenseFlags.Sound,
+                            HeroDetectableSenses(), // Invisible: sem visão, só som
                             p.x, p.z, e.T.eulerAngles.y, heroPos.x, heroPos.z, heroHpFrac,
                             heroIsSneaking: false, heroJustCastMagic: false, heroInWater: false,
                             senseRadius: e.Rank == MonsterCombatRank.General ? 10f : 8f);
@@ -1010,6 +1020,7 @@ namespace PlanetDiscover.Presentation
             Vector3 tp = targetPartner && tt != null ? tt.position : HeroPos;
             Vector3 p = e.T.position;
             if (FlatDist(p, tp) > e.AttackRange + EnemyDodgeExtraMeters) return; // esquivou saindo do alcance
+            if (EnemyStrikeMissedByBlind(e)) return; // Blind: 50% de erro no golpe físico
 
             var unit = targetPartner ? partner : Hero;
             float tY = targetPartner && tt != null ? tt.position.y : _scene.CurrentHeroGroundY;
@@ -1026,6 +1037,7 @@ namespace PlanetDiscover.Presentation
             if (TryEvadeWithIFrames(isPartner)) return; // i-frames da esquiva
             dmg = ModifyIncomingPartyDamage(unit, dmg);  // Protect -33% (CODEX §4.3)
             unit.CurrentHp = Mathf.Max(0, unit.CurrentHp - dmg);
+            TryReraise(unit, isPartner); // Reraise: revive uma vez com 25% do HP
             Transform t = isPartner ? _scene.PartnerTransform : _scene.HeroTransform;
             if (t != null)
             {
@@ -1122,7 +1134,7 @@ namespace PlanetDiscover.Presentation
                     _boss.Boss.TriggerReturnImpactFlash(new Vector3(brain.PosX, _scene.CurrentHeroGroundY, brain.PosZ));
                     DesktopInputRouter.TriggerRumble(0.95f, 0.85f, 0.42f);
                 }
-                if (outcome.DamageDealt > 0)
+                if (outcome.DamageDealt > 0 && !BossStrikeMissedByBlind(outcome.IsMassiveSpecialHit))
                 {
                     if (outcome.AppliedStatus == StatusEffectType.Stun)
                     {

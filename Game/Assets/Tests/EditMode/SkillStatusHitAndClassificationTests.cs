@@ -65,13 +65,13 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void HitCountRanges_StayOnSingleHit_UntilDesignDecides()
+        public void HitCountRanges_AreNotExactCounts()
         {
             string rep = Registry("mon_rep").Mechanics;      // "(3 a 9 impactos)"
             string asura = Registry("leg_gem_asura").Mechanics; // "3 a 6 impactos"
             Assert.IsTrue(SkillHitRules.HasHitCountRange(rep));
             Assert.IsTrue(SkillHitRules.HasHitCountRange(asura));
-            Assert.AreEqual(1, SkillHitRules.ParseExactHitCount(rep));
+            Assert.AreEqual(1, SkillHitRules.ParseExactHitCount(rep)); // a faixa é resolvida pelo nível (HitCountForRank)
             Assert.AreEqual(1, SkillHitRules.ParseExactHitCount(asura));
         }
 
@@ -106,26 +106,26 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(SkillHitRules.DoublesVsSlowOrStop(Registry("leg_cld_meteorain").Mechanics));
         }
 
-        // ===== Status (CODEX §4.3; turno = 4 s) =====
+        // ===== Status (CODEX §4.3; turno/tick = 4 s) =====
         [Test]
-        public void Regen_Heals10PercentMaxHpPerTurn_ThenExpires()
+        public void Regen_Heals10PercentMaxHpPerTick_ThenExpires()
         {
             var list = new List<ActiveStatusEffect>();
-            MapStatusRules.ApplyOrRefresh(list, StatusEffectType.Regen, 8f);
-            var r1 = MapStatusRules.Tick(list, 4f, 200);
+            MapStatusRules.ApplyOrRefresh(list, StatusEffectType.Regen, 2f * MapStatusRules.StatusTickSeconds);
+            var r1 = MapStatusRules.Tick(list, MapStatusRules.StatusTickSeconds, 200);
             Assert.AreEqual(20, r1.Heal);
-            var r2 = MapStatusRules.Tick(list, 4f, 200);
+            var r2 = MapStatusRules.Tick(list, MapStatusRules.StatusTickSeconds, 200);
             Assert.AreEqual(20, r2.Heal);
             Assert.IsFalse(MapStatusRules.Has(list, StatusEffectType.Regen));
         }
 
         [Test]
-        public void Poison_Deals12_5PercentPerTurn_AccumulatesSmallFrames()
+        public void Poison_Deals12_5PercentPerTick_AccumulatesSmallFrames()
         {
             var list = new List<ActiveStatusEffect>();
             MapStatusRules.ApplyOrRefresh(list, StatusEffectType.Poison, 20f);
             int dmg = 0;
-            for (int i = 0; i < 40; i++) dmg += MapStatusRules.Tick(list, 0.1f, 160).Damage; // 4 s em frames de 0,1 s
+            for (int i = 0; i < 40; i++) dmg += MapStatusRules.Tick(list, 0.1f, 160).Damage; // 4 s (1 turno) em frames de 0,1 s
             Assert.AreEqual(20, dmg);
         }
 
@@ -153,7 +153,7 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void Doom_ThreeTurns_DoesNotRestart_ThenKnockout()
         {
-            Assert.AreEqual(12f, MapStatusRules.ResolveDurationSeconds("qualquer", StatusEffectType.Doom), 1e-4f);
+            Assert.AreEqual(12f, MapStatusRules.ResolveDurationSeconds("qualquer", StatusEffectType.Doom), 1e-4f); // 3 turnos × 4 s
             var list = new List<ActiveStatusEffect>();
             MapStatusRules.ApplyOrRefresh(list, StatusEffectType.Doom, 12f);
             Assert.IsFalse(MapStatusRules.Tick(list, 6f, 100).DoomKnockout);
@@ -167,7 +167,7 @@ namespace PlanetDiscover.Tests.EditMode
             var sleep = new List<ActiveStatusEffect>();
             MapStatusRules.ApplyOrRefresh(sleep, StatusEffectType.Sleep, 6f);
             Assert.IsFalse(MapStatusRules.CanAct(sleep));
-            Assert.IsTrue(MapStatusRules.BreakSleepOnPhysicalHit(sleep));
+            Assert.IsTrue(MapStatusRules.BreakOnPhysicalHit(sleep));
             Assert.IsTrue(MapStatusRules.CanAct(sleep));
 
             var stop = new List<ActiveStatusEffect>();
@@ -192,8 +192,10 @@ namespace PlanetDiscover.Tests.EditMode
         {
             Assert.IsTrue(MapStatusRules.IsSupportedOnMap(StatusEffectType.Haste));
             Assert.IsTrue(MapStatusRules.IsSupportedOnMap(StatusEffectType.Poison));
-            Assert.IsFalse(MapStatusRules.IsSupportedOnMap(StatusEffectType.Burn));     // sem regra no doc: pergunta ao Mayke
-            Assert.IsFalse(MapStatusRules.IsSupportedOnMap(StatusEffectType.Reraise));
+            Assert.IsTrue(MapStatusRules.IsSupportedOnMap(StatusEffectType.Burn));
+            Assert.IsTrue(MapStatusRules.IsSupportedOnMap(StatusEffectType.Reraise));
+            Assert.IsFalse(MapStatusRules.IsSupportedOnMap(StatusEffectType.Toad));     // fora por decisão
+            Assert.IsFalse(MapStatusRules.IsSupportedOnMap(StatusEffectType.Atheist));  // sem regra de mapa
         }
 
         // ===== Classificação cura/suporte (Core) =====
@@ -243,8 +245,52 @@ namespace PlanetDiscover.Tests.EditMode
             }
             var burst = SkillVfxFlipbooks.Get("skill_impact_burst");
             Assert.AreEqual(burst.Frames - 1, SkillVfxFlipbooks.FrameAt(burst, 10f)); // uma vez: trava no último
+            Assert.AreEqual(5, burst.Columns);
+            Assert.AreEqual(5, burst.Rows);
+            Assert.AreEqual(25, burst.Frames);
+            Assert.AreEqual(204, burst.CellWidth); // 1024/5 (4 px sobram na folha; a grade UV é 5×5)
             var core = SkillVfxFlipbooks.Get("skill_projectile_core");
             Assert.AreEqual(1, SkillVfxFlipbooks.FrameAt(core, (core.Frames + 1) / core.Fps + 0.001f)); // loop: volta ao início
+            Assert.AreEqual(16, core.Frames);
+            Assert.AreEqual(1024, core.SheetWidth);
+
+            var trail = SkillVfxFlipbooks.Get("skill_projectile_trail");
+            Assert.AreEqual(1, trail.Columns);
+            Assert.AreEqual(1, trail.Rows);
+            Assert.AreEqual(1, trail.Frames);
+            Assert.AreEqual(1376, trail.SheetWidth);
+            Assert.AreEqual(768, trail.SheetHeight);
+            Assert.AreEqual(16f / 9f, trail.SheetWidth / (float)trail.SheetHeight, 0.02f); // 16:9 (não 4:1)
+
+            var flash = SkillVfxFlipbooks.Get("skill_cast_flash");
+            Assert.AreEqual(4, flash.Columns);
+            Assert.AreEqual(2, flash.Rows);
+            Assert.AreEqual(8, flash.Frames);
+            Assert.AreEqual(344, flash.CellWidth);
+            Assert.AreEqual(384, flash.CellHeight);
+            Assert.AreEqual(1376, flash.SheetWidth);
+            Assert.AreEqual(768, flash.SheetHeight);
+            Assert.AreEqual(16f / 9f, flash.SheetWidth / (float)flash.SheetHeight, 0.02f); // 16:9 (não 2:1)
+
+            var shock = SkillVfxFlipbooks.Get("skill_impact_shockwave");
+            Assert.AreEqual(4, shock.Columns);
+            Assert.AreEqual(16, shock.Frames);
+            Assert.AreEqual(1024, shock.SheetWidth);
+            var rune = SkillVfxFlipbooks.Get("skill_ground_rune_loop");
+            Assert.AreEqual(16, rune.Frames);
+            Assert.AreEqual(1024, rune.SheetWidth);
+            var chain = SkillVfxFlipbooks.Get("skill_chain_lightning");
+            Assert.AreEqual(1, chain.Columns);
+            Assert.AreEqual(8, chain.Rows);
+            Assert.AreEqual(8, chain.Frames);
+            Assert.AreEqual(1024, chain.CellWidth);
+            Assert.AreEqual(128, chain.CellHeight);
+            var beam = SkillVfxFlipbooks.Get("skill_channel_beam");
+            Assert.AreEqual(8, beam.Rows);
+            Assert.AreEqual(1024, beam.SheetWidth);
+            var sparks = SkillVfxFlipbooks.Get("skill_hit_sparks");
+            Assert.AreEqual(16, sparks.Frames);
+            Assert.AreEqual(1024, sparks.SheetWidth);
         }
     }
 }

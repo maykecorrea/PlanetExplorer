@@ -10,40 +10,96 @@ namespace PlanetDiscover.Presentation
     /// Status em tempo real no mapa (valores do CODEX §4.3) e regras de multi-hit/canal/ricochete.
     /// Puro e determinístico (só dt): testável em EditMode.
     /// </summary>
+    /// <summary>Patamar do alvo para imunidades/meia duração (Boss = WorldEnemy.IsBoss; General = MonsterCombatRank.General).</summary>
+    public enum StatusTargetRank { Common, General, Boss }
+
     public static class MapStatusRules
     {
-        /// <summary>1 turno = 4 s: CODEX "+2 turnos extras (+8s)" (ora_temporal_collapse) e "3+ turnos (20s)".</summary>
-        public const float TurnSeconds = 4f;
-        public const float HasteActionMultiplier = 1.5f;     // Haste: +50% velocidade (CODEX §4.3 buff 3)
-        public const float SlowActionMultiplier = 0.5f;      // Slow: -50% velocidade (CODEX §4.3 debuff 7)
-        public const float ProtectShellDamageMultiplier = 0.67f; // Protect/Shell: -33% dano recebido (buffs 1 e 2)
-        public const float RegenMaxHpFractionPerTurn = 0.10f;    // Regen: 10% do HP máx por turno (buff 4)
-        public const float PoisonMaxHpFractionPerTurn = 0.125f;  // Poison: 12,5% do HP máx por turno (debuff 1)
-        public const int DoomTurns = 3;                          // Doom: 3 turnos até o nocaute (debuff 13)
+        /// <summary>1 turno = 1 tick de status = 4 s (decisão do 3d Specialist). Durações em turnos (Doom 3, Stop +2…) usam 4 s. Regen/Poison/Burn em % do HP máx por tick.</summary>
+        public const float StatusTickSeconds = 4f;
+        public const float HasteActionMultiplier = 1.5f;          // Haste: +50% (CODEX §4.3 buff 3)
+        public const float SlowActionMultiplier = 0.5f;           // Slow: -50% (CODEX §4.3 debuff 7)
+        public const float ProtectShellDamageMultiplier = 0.67f;  // Protect/Shell: -33% (buffs 1 e 2)
+        public const float RegenMaxHpFractionPerTick = 0.10f;     // Regen: 10% do HP máx por tick (buff 4)
+        public const float PoisonMaxHpFractionPerTick = 0.125f;   // Poison: 12,5% do HP máx por tick (debuff 1)
+        public const float BurnMaxHpFractionPerTick = 0.125f;     // Burn: DoT igual ao Poison, elemento Fogo (3d Specialist)
+        public const int DoomTicks = 3;                           // Doom: 3 turnos até o nocaute (debuff 13)
+        public const float BlindPhysicalMissChance = 0.5f;        // Blind: -50% precisão física (debuff 2)
+        public const float BurnGeneralMaxHpFractionPerTick = 0.03f;   // General: teto de Poison/Burn por tick (3d Specialist)
+        public const float BurnBossMaxHpFractionPerTick = 0.015f;     // Boss: teto de Poison/Burn por tick (3d Specialist)
+        public const float BerserkAtkMultiplier = 1.5f;           // Berserk: +50% PA (CODEX §4.3 debuff 11)
+        public const float BerserkDefMultiplier = 0.75f;          // Berserk: -25% DEF (o doc não cita DEF; 3d Specialist)
+        public const float InvisibleOpenerDamageMultiplier = 2f;  // Invisible: o próximo ataque dá dano dobrado (CODEX §4.3 buff 8)
+        public const float FaithMagicMultiplier = 1.2f;           // Faith: +20% poder mágico (3d Specialist)
+        public const float ReraiseHpFraction = 0.25f;             // Reraise: revive uma vez com 25% do HP (3d Specialist)
+        public const int StopExtensionTurns = 2;
+        public const float StopExtensionSeconds = StopExtensionTurns * StatusTickSeconds; // CODEX ora_temporal_collapse: "+2 turnos extras (+8s)" = 8 s com turno de 4 s
+        public const int DefaultStatusDurationTurns = 2;
+        public const float DefaultStatusDurationSeconds = DefaultStatusDurationTurns * StatusTickSeconds; // sem valor no doc: 2 turnos (8 s)
+        public const int DefaultEscalatedStopTurns = 2;
+        public const float DefaultEscalatedStopSeconds = DefaultEscalatedStopTurns * StatusTickSeconds; // Slow→Stop sem valor no doc: 2 turnos (8 s)
 
-        /// <summary>Status que o mapa em tempo real resolve hoje. Os demais ficam de fora (ver relatório).</summary>
+        /// <summary>Status resolvidos no mapa. Toad (fora por decisão) e Atheist (sem regra de mapa) não entram.</summary>
         public static bool IsSupportedOnMap(StatusEffectType t)
         {
             switch (t)
             {
-                case StatusEffectType.Haste: case StatusEffectType.Slow: case StatusEffectType.Regen: case StatusEffectType.Poison:
-                case StatusEffectType.Protect: case StatusEffectType.Shell: case StatusEffectType.Stun: case StatusEffectType.Stop:
-                case StatusEffectType.Sleep: case StatusEffectType.Immobilize: case StatusEffectType.Disable: case StatusEffectType.Doom:
-                    return true;
-                default:
+                case StatusEffectType.None:
+                case StatusEffectType.Toad:
+                case StatusEffectType.Atheist:
+                case StatusEffectType.Shield:
                     return false;
+                default:
+                    return true;
             }
         }
 
         public static bool IsPositive(StatusEffectType t) => ClassSkillBarAndCooldownSystem.IsPositiveStatus(t);
 
-        /// <summary>Duração: Doom = 3 turnos (doc); senão StatusDuration do JobCatalog; sem registro, o padrão do próprio SkillDefinition.</summary>
+        /// <summary>
+        /// Duração: Doom = 3 turnos (doc); senão StatusDuration do JobCatalog (já bate com o CODEX: 14 s, 20 s…);
+        /// senão 2 turnos (8 s). Não usa o padrão 6 s do SkillDefinition (esse valor vale no combate tático).
+        /// </summary>
         public static float ResolveDurationSeconds(string skillId, StatusEffectType t)
         {
-            if (t == StatusEffectType.Doom) return DoomTurns * TurnSeconds;
+            if (t == StatusEffectType.Doom) return DoomTicks * StatusTickSeconds;
             var def = string.IsNullOrEmpty(skillId) ? null : JobCatalog.GetSkill(skillId);
-            return def != null && def.StatusDuration > 0f ? def.StatusDuration : new SkillDefinition().StatusDuration;
+            return def != null && def.StatusDuration > 0f ? def.StatusDuration : DefaultStatusDurationSeconds;
         }
+
+        /// <summary>
+        /// Multiplicador de duração pelo patamar: 0 = imune, 0,5 = meia duração.
+        /// Boss: imune a Doom/Stop/Sleep/Petrify/Charm/Confuse/Toad/Stun/Immobilize/Disable/Berserk/Undead (e a todo status
+        /// fora da lista); Poison/Burn/Slow/Blind/Silence pela metade. General: imune a Doom/Charm; CC pesado (Stop/Sleep/Stun/Petrify) pela metade.
+        /// </summary>
+        public static float RankDurationScale(StatusTargetRank rank, StatusEffectType t)
+        {
+            if (rank == StatusTargetRank.Boss)
+            {
+                switch (t)
+                {
+                    case StatusEffectType.Poison: case StatusEffectType.Burn: case StatusEffectType.Slow:
+                    case StatusEffectType.Blind: case StatusEffectType.Silence:
+                        return 0.5f;
+                    default:
+                        return 0f; // Doom/Stop/Sleep/Petrify/Charm/Confuse/Toad/Stun/Immobilize/Disable/Berserk/Undead…
+                }
+            }
+            if (rank == StatusTargetRank.General)
+            {
+                switch (t)
+                {
+                    case StatusEffectType.Doom: case StatusEffectType.Charm: return 0f;
+                    case StatusEffectType.Stop: case StatusEffectType.Sleep: case StatusEffectType.Stun: case StatusEffectType.Petrify: return 0.5f;
+                    default: return 1f;
+                }
+            }
+            return 1f;
+        }
+
+        /// <summary>Duração final no alvo (0 = não aplica).</summary>
+        public static float ResolveDurationFor(string skillId, StatusEffectType t, StatusTargetRank rank)
+            => IsSupportedOnMap(t) ? ResolveDurationSeconds(skillId, t) * RankDurationScale(rank, t) : 0f;
 
         public static void ApplyOrRefresh(List<ActiveStatusEffect> list, StatusEffectType t, float seconds)
         {
@@ -51,10 +107,24 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < list.Count; i++)
             {
                 if (list[i].Type != t) continue;
-                if (t != StatusEffectType.Doom) list[i].RemainingSeconds = Math.Max(list[i].RemainingSeconds, seconds); // Doom não reinicia a contagem
+                if (t != StatusEffectType.Doom) list[i].RemainingSeconds = Math.Max(list[i].RemainingSeconds, seconds); // Doom não reinicia
                 return;
             }
             list.Add(new ActiveStatusEffect { Type = t, RemainingSeconds = seconds, TickTimer = 0f });
+        }
+
+        /// <summary>ora_temporal_collapse: quem já está em Stop ganha +extensão; senão recebe Stop com a duração base. true = estendeu.</summary>
+        public static bool ExtendOrApplyStop(List<ActiveStatusEffect> list, float baseSeconds, float extensionSeconds)
+        {
+            if (list == null) return false;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].Type != StatusEffectType.Stop || list[i].RemainingSeconds <= 0f) continue;
+                list[i].RemainingSeconds += extensionSeconds;
+                return true;
+            }
+            ApplyOrRefresh(list, StatusEffectType.Stop, baseSeconds);
+            return false;
         }
 
         public static bool Has(List<ActiveStatusEffect> list, StatusEffectType t)
@@ -64,7 +134,15 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
-        /// <summary>Velocidade de ação (ataque/cadência). Slow tem prioridade sobre Haste (mesma ordem do RealTimeTacticalCombatEngine).</summary>
+        public static bool Remove(List<ActiveStatusEffect> list, StatusEffectType t)
+        {
+            if (list == null) return false;
+            for (int i = list.Count - 1; i >= 0; i--)
+                if (list[i].Type == t) { list.RemoveAt(i); return true; }
+            return false;
+        }
+
+        /// <summary>Velocidade de ação. Slow tem prioridade sobre Haste (mesma ordem do RealTimeTacticalCombatEngine).</summary>
         public static float ActionSpeedMultiplier(List<ActiveStatusEffect> list)
         {
             if (Has(list, StatusEffectType.Slow)) return SlowActionMultiplier;
@@ -72,13 +150,17 @@ namespace PlanetDiscover.Presentation
             return 1f;
         }
 
-        /// <summary>Stop congela movimento; Stun/Sleep param a unidade; Immobilize zera movimento (CODEX §4.3).</summary>
-        public static bool CanMove(List<ActiveStatusEffect> list)
-            => !(Has(list, StatusEffectType.Stop) || Has(list, StatusEffectType.Stun) || Has(list, StatusEffectType.Sleep) || Has(list, StatusEffectType.Immobilize));
+        private static bool Frozen(List<ActiveStatusEffect> list)
+            => Has(list, StatusEffectType.Stop) || Has(list, StatusEffectType.Petrify) || Has(list, StatusEffectType.Stun) || Has(list, StatusEffectType.Sleep);
 
-        /// <summary>Disable impede ataques (anda); Stop/Stun/Sleep impedem tudo.</summary>
-        public static bool CanAct(List<ActiveStatusEffect> list)
-            => !(Has(list, StatusEffectType.Stop) || Has(list, StatusEffectType.Stun) || Has(list, StatusEffectType.Sleep) || Has(list, StatusEffectType.Disable));
+        /// <summary>Stop/Petrify congelam; Stun/Sleep param; Immobilize zera movimento.</summary>
+        public static bool CanMove(List<ActiveStatusEffect> list) => !(Frozen(list) || Has(list, StatusEffectType.Immobilize));
+
+        /// <summary>Disable impede ataques (anda); Stop/Petrify/Stun/Sleep impedem tudo.</summary>
+        public static bool CanAct(List<ActiveStatusEffect> list) => !(Frozen(list) || Has(list, StatusEffectType.Disable));
+
+        /// <summary>Silence: só o ataque básico (sem skills).</summary>
+        public static bool CanUseSkills(List<ActiveStatusEffect> list) => CanAct(list) && !Has(list, StatusEffectType.Silence);
 
         public static float MoveSpeedMultiplier(List<ActiveStatusEffect> list)
             => !CanMove(list) ? 0f : (Has(list, StatusEffectType.Slow) ? SlowActionMultiplier : 1f);
@@ -86,24 +168,85 @@ namespace PlanetDiscover.Presentation
         public static float IncomingDamageMultiplier(List<ActiveStatusEffect> list, bool physical)
             => Has(list, physical ? StatusEffectType.Protect : StatusEffectType.Shell) ? ProtectShellDamageMultiplier : 1f;
 
-        /// <summary>Sleep: acorda ao sofrer dano físico (CODEX §4.3 debuff 4).</summary>
-        public static bool BreakSleepOnPhysicalHit(List<ActiveStatusEffect> list)
+        /// <summary>
+        /// Dano físico recebido: acorda do Sleep (CODEX) e cura Confuse/Charm (registro: "cura com dano físico").
+        /// Stop e Petrify NÃO quebram com golpe. Retorna true se removeu algo.
+        /// </summary>
+        public static bool BreakOnPhysicalHit(List<ActiveStatusEffect> list)
         {
-            if (list == null) return false;
-            for (int i = list.Count - 1; i >= 0; i--)
-                if (list[i].Type == StatusEffectType.Sleep) { list.RemoveAt(i); return true; }
-            return false;
+            bool any = Remove(list, StatusEffectType.Sleep);
+            any |= Remove(list, StatusEffectType.Confuse);
+            any |= Remove(list, StatusEffectType.Charm);
+            return any;
         }
+
+        /// <summary>Blind: golpe físico erra com 50% (roll01 vem do RNG semeado da sessão).</summary>
+        public static bool StrikeMisses(List<ActiveStatusEffect> list, bool physical, double roll01)
+            => physical && Has(list, StatusEffectType.Blind) && roll01 < BlindPhysicalMissChance;
+
+        /// <summary>Fração do HP máx por tick de Poison/Burn: comum = doc (12,5%); General limitado a 3%; Boss a 1,5%.</summary>
+        public static float DotFractionPerTick(StatusTargetRank rank, StatusEffectType t)
+        {
+            float basePct = t == StatusEffectType.Burn ? BurnMaxHpFractionPerTick : PoisonMaxHpFractionPerTick;
+            if (rank == StatusTargetRank.Boss) return Math.Min(basePct, BurnBossMaxHpFractionPerTick);
+            if (rank == StatusTargetRank.General) return Math.Min(basePct, BurnGeneralMaxHpFractionPerTick);
+            return basePct;
+        }
+
+        /// <summary>Invisible: o primeiro ataque depois de sair da invisibilidade dá dano dobrado (CODEX). 2 enquanto Invisible; 1 sem.</summary>
+        public static float OpenerDamageMultiplier(List<ActiveStatusEffect> list) => Has(list, StatusEffectType.Invisible) ? InvisibleOpenerDamageMultiplier : 1f;
+
+        /// <summary>
+        /// Dobra só o primeiro acerto de uma resolução (pending passa a false). Partes seguintes, alvos do ricochete
+        /// e ticks do canal ficam com o dano normal. amount ≤ 0 não consome o bônus.
+        /// </summary>
+        public static int ApplyOpenerToHit(int amount, ref bool openerPending)
+        {
+            if (!openerPending || amount <= 0) return amount;
+            openerPending = false;
+            return Math.Max(1, (int)Math.Round(amount * (double)InvisibleOpenerDamageMultiplier));
+        }
+
+        public static float AttackMultiplier(List<ActiveStatusEffect> list) => Has(list, StatusEffectType.Berserk) ? BerserkAtkMultiplier : 1f;
+        public static float DefenseMultiplier(List<ActiveStatusEffect> list) => Has(list, StatusEffectType.Berserk) ? BerserkDefMultiplier : 1f;
+        public static float MagicPowerMultiplier(List<ActiveStatusEffect> list) => Has(list, StatusEffectType.Faith) ? FaithMagicMultiplier : 1f;
+
+        /// <summary>Undead: cura vira dano (valor negativo = dano).</summary>
+        public static int ResolveHealAmount(List<ActiveStatusEffect> list, int amount) => Has(list, StatusEffectType.Undead) ? -amount : amount;
+
+        /// <summary>Reraise: ao chegar a 0 HP revive uma vez com 25% do HP máx (consome o status).</summary>
+        public static bool TryConsumeReraise(List<ActiveStatusEffect> list, int maxHp, ref int hp)
+        {
+            if (hp > 0 || !Has(list, StatusEffectType.Reraise)) return false;
+            Remove(list, StatusEffectType.Reraise);
+            hp = Math.Max(1, (int)Math.Round(maxHp * ReraiseHpFraction));
+            return true;
+        }
+
+        /// <summary>Reflect: rebate a próxima magia de alvo único (consome o status).</summary>
+        public static bool TryReflect(List<ActiveStatusEffect> list, bool isMagic, bool singleTarget)
+            => isMagic && singleTarget && Has(list, StatusEffectType.Reflect) && Remove(list, StatusEffectType.Reflect);
+
+        /// <summary>Float: imune a área no chão e ao elemento Terra.</summary>
+        public static bool IsImmuneToHit(List<ActiveStatusEffect> list, bool groundAoe, ElementType element)
+            => Has(list, StatusEffectType.Float) && (groundAoe || element == ElementType.Earth);
+
+        /// <summary>Invisible: sem aggro por visão (som continua).</summary>
+        public static bool BlocksSightAggro(List<ActiveStatusEffect> list) => Has(list, StatusEffectType.Invisible);
+
+        /// <summary>Invisible acaba ao atacar.</summary>
+        public static bool BreakInvisibleOnAttack(List<ActiveStatusEffect> list) => Remove(list, StatusEffectType.Invisible);
 
         public struct TickResult
         {
             public int Heal;
-            public int Damage;
+            public int Damage;      // Poison
+            public int BurnDamage;  // Burn (Fogo)
             public bool DoomKnockout;
         }
 
-        /// <summary>Avança os status: Regen/Poison a cada turno (4 s) em % do HP máx; Doom ao expirar = nocaute.</summary>
-        public static TickResult Tick(List<ActiveStatusEffect> list, float dt, int maxHp)
+        /// <summary>Avança os status: Regen/Poison/Burn a cada tick (4 s) em % do HP máx (Poison/Burn com teto por patamar); Doom ao expirar = nocaute.</summary>
+        public static TickResult Tick(List<ActiveStatusEffect> list, float dt, int maxHp, StatusTargetRank rank = StatusTargetRank.Common)
         {
             var r = new TickResult();
             if (list == null || dt <= 0f) return r;
@@ -113,11 +256,12 @@ namespace PlanetDiscover.Presentation
                 float before = s.RemainingSeconds;
                 s.RemainingSeconds -= dt;
                 s.TickTimer += Math.Min(dt, Math.Max(0f, before));
-                while (s.TickTimer >= TurnSeconds - 1e-4f)
+                while (s.TickTimer >= StatusTickSeconds - 1e-4f)
                 {
-                    s.TickTimer -= TurnSeconds;
-                    if (s.Type == StatusEffectType.Regen) r.Heal += Math.Max(1, (int)Math.Round(maxHp * RegenMaxHpFractionPerTurn));
-                    else if (s.Type == StatusEffectType.Poison) r.Damage += Math.Max(1, (int)Math.Round(maxHp * PoisonMaxHpFractionPerTurn));
+                    s.TickTimer -= StatusTickSeconds;
+                    if (s.Type == StatusEffectType.Regen) r.Heal += Math.Max(1, (int)Math.Round(maxHp * RegenMaxHpFractionPerTick));
+                    else if (s.Type == StatusEffectType.Poison) r.Damage += Math.Max(1, (int)Math.Round(maxHp * DotFractionPerTick(rank, StatusEffectType.Poison)));
+                    else if (s.Type == StatusEffectType.Burn) r.BurnDamage += Math.Max(1, (int)Math.Round(maxHp * DotFractionPerTick(rank, StatusEffectType.Burn)));
                 }
                 if (s.RemainingSeconds <= 0f)
                 {
@@ -126,6 +270,25 @@ namespace PlanetDiscover.Presentation
                 }
             }
             return r;
+        }
+    }
+
+    /// <summary>Regras de status específicas de skill que o CODEX descreve (Oráculo Quântico).</summary>
+    public static class SkillStatusSpecials
+    {
+        /// <summary>ora_temporal_collapse: estende Stop em +2 turnos (+8 s) em quem já está em Stop; senão aplica Stop base.</summary>
+        public static bool ExtendsStop(string skillId) => skillId == "ora_temporal_collapse";
+
+        /// <summary>
+        /// CODEX: ora_chrono_dart — quem já estava em Slow vai direto para Stop (16 s); ora_time_dilation — idem
+        /// (o doc não dá os segundos → 2 turnos = 8 s).
+        /// </summary>
+        public static bool TryEscalateSlowToStop(string skillId, out float stopSeconds)
+        {
+            stopSeconds = 0f;
+            if (skillId == "ora_chrono_dart") { stopSeconds = 16f; return true; }
+            if (skillId == "ora_time_dilation") { stopSeconds = MapStatusRules.DefaultEscalatedStopSeconds; return true; }
+            return false;
         }
     }
 
@@ -159,8 +322,36 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        /// <summary>Faixa "3 a 6 impactos": a doc não diz como escolher dentro da faixa → pergunta pendente ao Mayke (fica 1 acerto).</summary>
+        /// <summary>Faixa "3 a 9 impactos" no texto do registro.</summary>
         public static bool HasHitCountRange(string mechanics) => !string.IsNullOrEmpty(mechanics) && RangeCount.IsMatch(mechanics);
+
+        /// <summary>Rank máximo das skills ativas na árvore (SkillTreeSystem: ativas MaxRank 5).</summary>
+        public const int ActiveSkillMaxRank = 5;
+
+        public static bool TryParseHitCountRange(string mechanics, out int min, out int max)
+        {
+            min = max = 1;
+            if (string.IsNullOrEmpty(mechanics)) return false;
+            var m = RangeCount.Match(mechanics);
+            if (!m.Success) return false;
+            int a = int.Parse(m.Groups[1].Value), b = int.Parse(m.Groups[2].Value);
+            min = Mathf.Clamp(Math.Min(a, b), 1, 12);
+            max = Mathf.Clamp(Math.Max(a, b), 1, 12);
+            return true;
+        }
+
+        /// <summary>
+        /// Número de acertos pelo nível da skill: faixa "3 a 9" é determinística e linear (mínimo no Lv1, máximo no rank máximo;
+        /// decisão do 3d Specialist). Rank 0 (skill na barra sem rank na árvore) conta como Lv1. Sem faixa = contagem exata do texto.
+        /// A soma das partes continua igual ao dano de 1 golpe (SplitTotal).
+        /// </summary>
+        public static int HitCountForRank(string mechanics, int rank, int maxRank = ActiveSkillMaxRank)
+        {
+            if (!TryParseHitCountRange(mechanics, out int min, out int max)) return ParseExactHitCount(mechanics);
+            if (maxRank <= 1) return max;
+            int r = Mathf.Clamp(rank, 1, maxRank);
+            return min + (int)Math.Round((r - 1) * (max - min) / (double)(maxRank - 1), MidpointRounding.AwayFromZero);
+        }
 
         /// <summary>Contagem exata do texto ("3 cortes", "Três cortes", "4 disparos", "6 cometas"); 1 se não houver.</summary>
         public static int ParseExactHitCount(string mechanics)
