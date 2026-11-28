@@ -171,6 +171,13 @@ namespace PlanetDiscover.Presentation
         public string CurrentClipName => !string.IsNullOrEmpty(_activeDynamicClipName)
             ? _activeDynamicClipName
             : (ClipResourceNames.TryGetValue(CurrentState, out var n) ? n : "parado");
+        /// <summary>Nome do recurso do clip que está tocando de fato (já com os overrides de perfil/arma).</summary>
+        public double ActivePlayableTime => ActivePlayable.IsValid() ? ActivePlayable.GetTime() : -1.0;
+        public double ActivePlayableSpeed => ActivePlayable.IsValid() ? ActivePlayable.GetSpeed() : -1.0;
+        public int ActiveSlotIndex => _activeSlot;
+        /// <summary>Só para verificação em lote: força o playback do clip ativo.</summary>
+        public void DebugForceActivePlaybackSpeed(float speed) { if (ActivePlayable.IsValid()) ActivePlayable.SetSpeed(speed); }
+        public string ActiveClipResourceName => ActivePlayable.IsValid() ? GetResourceNameOfClip(ActivePlayable.GetAnimationClip()) : CurrentClipName;
         public float IdleElapsedSeconds { get; private set; }
         public bool UseFemaleAfkDance { get; set; }
         public bool IsInCombatStance { get; set; }
@@ -1692,17 +1699,28 @@ namespace PlanetDiscover.Presentation
             }
 
             // Garante loop continuo em clips de corrida/idle e aplica Curva de Desaceleração Realista em golpes!
+            // Loop explícito: a medição na Unity mostrou que "Running" (loopTime=1) CONGELAVA no último quadro dentro
+            // do PlayableGraph depois do 1º ciclo (pé parado = 93% de escorregamento). Embrulha o tempo de todo clip cíclico.
+            for (int i = 0; i < MixerSlotCount; i++)
+            {
+                var pl = _pool[i];
+                if (!pl.IsValid()) continue;
+                var c = pl.GetAnimationClip();
+                if (c == null || c.length <= 0.05f) continue;
+                bool cyclic = c.isLooping || (i == _activeSlot && IsLoopingLocomotionState(CurrentState));
+                if (!cyclic) continue;
+                // Embrulha ANTES de passar do fim: SetTime segura o quadro em que é chamado (medido: 1 quadro parado
+                // por ciclo se embrulhar depois), então já posiciona no tempo que este quadro mostraria.
+                double next = pl.GetTime() + pl.GetSpeed() * dt;
+                if (next >= c.length) pl.SetTime(next % c.length);
+            }
+
             var activePlayable = ActivePlayable;
             if (activePlayable.IsValid())
             {
                 if (IsLoopingLocomotionState(CurrentState))
                 {
                     _swingInertiaCurveActive = false;
-                    var clip = activePlayable.GetAnimationClip();
-                    if (clip != null && !clip.isLooping && clip.length > 0.05f && activePlayable.GetTime() >= clip.length)
-                    {
-                        activePlayable.SetTime(0);
-                    }
                 }
                 else if (_swingInertiaCurveActive)
                 {
