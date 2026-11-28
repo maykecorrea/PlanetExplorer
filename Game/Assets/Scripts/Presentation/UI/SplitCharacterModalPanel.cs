@@ -60,7 +60,7 @@ namespace PlanetDiscover.Presentation.UI
         private readonly Dictionary<CharacterModalTab, Button> _tabButtons = new Dictionary<CharacterModalTab, Button>();
 
         public CharacterModalTab ActiveTab => _activeTab;
-        public bool IsOpen => _overlay != null && _overlay.style.display == DisplayStyle.Flex;
+        public bool IsOpen => _ui != null && _ui.IsPanelOpen(ExclusivePanelId.SplitCharacterModal); // estado lógico (não lê style.display)
         public CombatUnitState CurrentUnit => _unit;
 
         public void Initialize(

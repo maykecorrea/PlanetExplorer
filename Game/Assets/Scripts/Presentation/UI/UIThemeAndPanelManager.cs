@@ -197,6 +197,12 @@ namespace PlanetDiscover.Presentation.UI
 
         public ExclusivePanelId ActivePanel { get; private set; } = ExclusivePanelId.None;
         public VisualElement Root => _root;
+
+        /// <summary>
+        /// Estado LÓGICO do painel: true de OpenExclusive até o instante em que o fechamento começa (a animação de saída não conta).
+        /// Use no lugar de ler style.display == Flex (que só vira None 0,14 s depois).
+        /// </summary>
+        public bool IsPanelOpen(ExclusivePanelId id) => id != ExclusivePanelId.None && ActivePanel == id;
         public bool IsBlockingFrontendScreenOpen =>
             ActivePanel == ExclusivePanelId.Login ||
             ActivePanel == ExclusivePanelId.MainMenu ||
@@ -330,7 +336,7 @@ namespace PlanetDiscover.Presentation.UI
             _panels[id] = panelElement;
             if (panelElement.parent != _root)
                 _root.Add(panelElement);
-            panelElement.style.display = DisplayStyle.None;
+            PanelTransitionAnimator.ForceHidden(panelElement); // display None + estado lógico Hidden
         }
 
         public void OpenExclusive(ExclusivePanelId id)
@@ -339,15 +345,18 @@ namespace PlanetDiscover.Presentation.UI
             foreach (var kv in _panels)
             {
                 bool show = kv.Key == id;
-                bool wasHidden = kv.Value.style.display == DisplayStyle.None;
-                kv.Value.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
                 if (show)
                 {
+                    PanelTransitionAnimator.Show(kv.Value); // display Flex + fade/zoom de abertura (instantâneo no modo leve); reabrir no meio do fechamento volta suave
                     kv.Value.BringToFront();
-                    PanelTransitionAnimator.PlayOpen(kv.Value, wasHidden); // fade + zoom de abertura (instantâneo no modo leve)
                     var activePanelEl = kv.Value;
                     PDDesignSystem.HarmonizePanelTree(activePanelEl);
                     activePanelEl.schedule.Execute(() => PDDesignSystem.HarmonizePanelTree(activePanelEl));
+                }
+                else
+                {
+                    // Troca direta de painel: o anterior some na hora (sem cross-fade entre telas cheias)
+                    PanelTransitionAnimator.Hide(kv.Value, animate: false);
                 }
             }
             ActivePanel = _panels.ContainsKey(id) ? id : ExclusivePanelId.None;
@@ -371,8 +380,9 @@ namespace PlanetDiscover.Presentation.UI
 
         public void CloseAll()
         {
+            // ActivePanel (estado lógico) muda já; cada painel aberto faz fade + zoom 1→0,975 em 0,14 s e só então some
             foreach (var kv in _panels)
-                kv.Value.style.display = DisplayStyle.None;
+                PanelTransitionAnimator.Hide(kv.Value, animate: true);
             ActivePanel = ExclusivePanelId.None;
             PerformanceProfile.SetMenuCapActive(false);
         }
