@@ -385,8 +385,8 @@ namespace PlanetDiscover.Presentation
             e.Def = Mathf.Max(0, Mathf.RoundToInt(b.Def * MapStatusRules.DefenseMultiplier(u.Statuses)));  // Berserk -25% DEF
             // Stop/Petrify: a pose congela (estátua não respira); volta na velocidade normal ao sair
             bool freeze = MapStatusRules.Has(u.Statuses, StatusEffectType.Stop) || MapStatusRules.Has(u.Statuses, StatusEffectType.Petrify);
-            if (freeze) { e.Anim?.DebugForceActivePlaybackSpeed(0f); _frozenAnim.Add(e); }
-            else if (_frozenAnim.Remove(e)) e.Anim?.DebugForceActivePlaybackSpeed(Mathf.Max(0.1f, e.Anim.CurrentPlaybackSpeed));
+            if (freeze) { if (e.Anim != null) { e.Anim.SetPlaybackFrozen(true); _frozenAnim.Add(e); } }
+            else if (_frozenAnim.Remove(e)) e.Anim?.SetPlaybackFrozen(false);
             if (!MapStatusRules.CanAct(u.Statuses))
             {
                 e.AttackCd = Mathf.Max(e.AttackCd, dt * 2f + 0.01f); // não inicia golpe
@@ -412,7 +412,7 @@ namespace PlanetDiscover.Presentation
             if (!_enemyBase.TryGetValue(e, out var b)) return;
             e.MoveSpeed = b.Speed; e.Atk = b.Atk; e.Def = b.Def;
             _enemyBase.Remove(e);
-            if (_frozenAnim.Remove(e) && e.Anim != null) e.Anim.DebugForceActivePlaybackSpeed(Mathf.Max(0.1f, e.Anim.CurrentPlaybackSpeed));
+            if (_frozenAnim.Remove(e)) e.Anim?.SetPlaybackFrozen(false);
         }
 
         // ===================== Confuse / Charm (monstros comuns; Confuse também General) =====================
