@@ -70,6 +70,8 @@ namespace PlanetDiscover.Presentation
         private readonly List<SteerAgent> _steerAgents = new List<SteerAgent>(32);
         private float[] _overlapDx = new float[32], _overlapDz = new float[32];
         private readonly List<WorldEnemy> _slotGroup = new List<WorldEnemy>(16);
+        private int[] _slotPrev = new int[16], _slotIdxBuf = new int[16];   // sem alocação a cada 0,2 s
+        private float[] _slotAngBuf = new float[16];
         private readonly List<float> _slotAx = new List<float>(16), _slotAz = new List<float>(16);
         private readonly List<SocialAggroCandidate> _socialCandidates = new List<SocialAggroCandidate>(32);
         private readonly List<int> _socialJoiners = new List<int>(8);
@@ -204,15 +206,16 @@ namespace PlanetDiscover.Presentation
                 _slotBase[g] = EnemyCrowdSteering.ClosestBearing(tp.x, tp.z, _slotAx, _slotAz, count);
                 _slotBaseCount[g] = count;
             }
-            var prev = new int[count];
+            if (_slotPrev.Length < count) { _slotPrev = new int[count * 2]; _slotIdxBuf = new int[count * 2]; _slotAngBuf = new float[count * 2]; }
+            var prev = _slotPrev;
             int prevCount = _slotGroup[0].SlotCount;
             for (int i = 0; i < count; i++)
             {
                 prev[i] = _slotGroup[i].HasSlot ? _slotGroup[i].SlotIdx : -1;
                 if (_slotGroup[i].SlotCount != prevCount) prevCount = -1; // grupo mudou: sem preferência
             }
-            var idx = new int[count];
-            var ang = new float[count];
+            var idx = _slotIdxBuf;
+            var ang = _slotAngBuf;
             int n = EnemyCrowdSteering.AssignSurroundSlots(tp.x, tp.z, _slotAx, _slotAz, count, _slotBase[g], prev, prevCount, idx, ang);
             for (int i = 0; i < count; i++)
             {
