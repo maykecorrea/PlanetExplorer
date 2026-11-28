@@ -56,6 +56,11 @@ namespace PlanetDiscover.Presentation
 
         public static bool IsPositive(StatusEffectType t) => ClassSkillBarAndCooldownSystem.IsPositiveStatus(t);
 
+        private static readonly float SkillDefinitionDefaultStatusSeconds = new SkillDefinition().StatusDuration;
+        /// <summary>Skills do JobCatalog que escrevem StatusDuration = 6 s de propósito (as demais com 6 s só herdaram o padrão).</summary>
+        private static readonly HashSet<string> ExplicitSixSecondSkills = new HashSet<string>
+            { "skill_flare_burst", "skill_grad_tier1", "skill_grad_tier2", "anu_passo_dimensional" };
+
         /// <summary>
         /// Duração: Doom = 3 turnos (doc); senão StatusDuration do JobCatalog (já bate com o CODEX: 14 s, 20 s…);
         /// senão 2 turnos (8 s). Não usa o padrão 6 s do SkillDefinition (esse valor vale no combate tático).
@@ -64,7 +69,12 @@ namespace PlanetDiscover.Presentation
         {
             if (t == StatusEffectType.Doom) return DoomTicks * StatusTickSeconds;
             var def = string.IsNullOrEmpty(skillId) ? null : JobCatalog.GetSkill(skillId);
-            return def != null && def.StatusDuration > 0f ? def.StatusDuration : DefaultStatusDurationSeconds;
+            if (def == null || def.StatusDuration <= 0f) return DefaultStatusDurationSeconds;
+            // SkillDefinition.StatusDuration nasce em 6 s (valor do combate tático) em TODA skill; 6 s só vale quando o
+            // catálogo o escreve de propósito. Sem valor no doc/catálogo = 2 turnos (8 s).
+            if (Mathf.Approximately(def.StatusDuration, SkillDefinitionDefaultStatusSeconds) && !ExplicitSixSecondSkills.Contains(skillId))
+                return DefaultStatusDurationSeconds;
+            return def.StatusDuration;
         }
 
         /// <summary>
