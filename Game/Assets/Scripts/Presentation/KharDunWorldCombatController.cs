@@ -1044,7 +1044,7 @@ namespace PlanetDiscover.Presentation
                         float fall = HeroAnimationController.GetDeathFallClipSeconds(dc != null ? HeroAnimationController.GetResourceNameOfClip(dc) : "");
                         pa.TriggerDeath(Mathf.Clamp(fall / 1.3f, 1f, 2.4f));
                     }
-                    _scene.Toast($"{unit.Name} caiu! Ele volta ao descansar num Checkpoint.");
+                    _scene.Toast($"{unit.Name} caiu! Ele levanta num Checkpoint (com 1 HP) ou dormindo no acampamento.");
                 }
                 return;
             }
@@ -1232,11 +1232,12 @@ namespace PlanetDiscover.Presentation
             _scene.RespawnHeroAtLastSafePoint();
         }
 
-        /// <summary>Checkpoint: parceiro caído levanta (a cura de HP/MP já é feita pelo painel de save).</summary>
-        public void ReviveDownedPartyAtCheckpoint()
+        /// <summary>Checkpoint/acampamento: parceiro caído levanta — com 1 HP num checkpoint comum (checkpoint não cura),
+        /// cheio se o ponto é acampamento/nave. Quem está de pé não é curado.</summary>
+        public void ReviveDownedPartyAtCheckpoint(bool isCampOrShip = false)
         {
             if (Session?.PlayerSquad == null) return;
-            foreach (var u in Session.PlayerSquad) if (u != null) u.IsDowned = false;
+            PlanetDiscover.Core.Items.ConsumableAndFoodRules.ReviveDownedAtRestPoint(Session.PlayerSquad, isCampOrShip);
             var pa = _scene != null ? _scene.PartnerAnimator : null;
             if (pa != null && pa.IsDead) { pa.ResetAlive(true); _scene.SnapPartnerNearHero(); }
         }

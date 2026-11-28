@@ -587,7 +587,7 @@ namespace PlanetDiscover.Presentation
             }
             if (DesktopInputRouter.WasQuickSavePressed())
             {
-                OpenSaveSlotsPanel($"{SceneKind} · Save Rápido", healParty: false);
+                OpenSaveSlotsPanel($"{SceneKind} · Save Rápido");
             }
         }
 
@@ -918,6 +918,7 @@ namespace PlanetDiscover.Presentation
 
             if (IsCampRestSocket(n))
             {
+                _worldCombat?.ReviveDownedPartyAtCheckpoint(isCampOrShip: true);    // parceiro caído levanta (cheio)
                 var rest = Session.RestAtCampOrShip("Acampamento de Khar-Dûn");
                 ShowToast(rest.Ok ? rest.Message : "Não foi possível descansar no acampamento.");
                 return;
@@ -927,8 +928,8 @@ namespace PlanetDiscover.Presentation
             {
                 prog.MarkCheckpointActivated(n);
                 _lastSafeSocketName = n;
-                _worldCombat?.ReviveDownedPartyAtCheckpoint();
-                OpenSaveSlotsPanel($"{SceneKind} · {n}", healParty: true);
+                _worldCombat?.ReviveDownedPartyAtCheckpoint(isCampOrShip: false);   // caído levanta com 1 HP; ninguém é curado
+                OpenSaveSlotsPanel($"{SceneKind} · {n}");
                 return;
             }
             if (n.StartsWith("Socket_Chest_"))
@@ -1284,10 +1285,11 @@ namespace PlanetDiscover.Presentation
             _dwarfShopPanel.Open(Session);
         }
 
-        public void OpenSaveSlotsPanel(string checkpointLabel, bool healParty = true)
+        /// <summary>Painel de save: só salva/carrega (não cura mais — HP/MP só dormindo, com cura ou poção).</summary>
+        public void OpenSaveSlotsPanel(string checkpointLabel)
         {
             EnsureHudAndModals();
-            _saveSlotsPanel.Open(Session, checkpointLabel, healParty);
+            _saveSlotsPanel.Open(Session, checkpointLabel);
         }
 
         public void ActivateCenarioBHiddenPortalAfterCrystalPickup()
@@ -1346,9 +1348,7 @@ namespace PlanetDiscover.Presentation
                 {
                     var u = Session.PlayerSquad[i];
                     if (u == null) continue;
-                    u.IsDowned = false;
-                    u.CurrentHp = u.MaxHp;
-                    u.CurrentMp = u.MaxMp;
+                    if (u.IsDowned || u.CurrentHp <= 0) { u.IsDowned = false; u.CurrentHp = 1; }   // checkpoint não cura
                 }
             }
             return Session.SaveToManualSlot(manualSaveSlot1To4, checkpointLabel);
@@ -1527,7 +1527,7 @@ namespace PlanetDiscover.Presentation
                 return "Galeria Lateral";
             }
             if (IsCampRestSocket(socketName)) return "Acampamento (dormir: restaurar HP e MP)";
-            if (socketName.StartsWith("Socket_Checkpoint_")) return "Checkpoint (4 Slots de Save + Curar HP/MP)";
+            if (socketName.StartsWith("Socket_Checkpoint_")) return "Checkpoint (4 slots de save · caídos levantam com 1 HP)";
             if (socketName.StartsWith("Socket_Chest_")) return "Baú do Tesouro ANU";
             if (socketName == "Socket_FloorInscription_Tablet") return "Placa 'SÍMBOLOS DOS PILARES'";
             if (socketName == "Socket_CrystalPedestal") return "Cristal Flutuante no Pedestal";

@@ -25,7 +25,7 @@ namespace PlanetDiscover.Presentation
     /// - Interações reais por proximidade (`<= 2.8m`) em todos os 3 cômodos:
     ///     * Deck 1: Mapa Estelar Holográfico / Console -> Modal de Viagem Planetária (limpa BuyBack e carrega `PlanetDiscover`); Elevador.
     ///     * Deck 2: Oficina do Anão -> `DwarfMerchantAndBlacksmithModal` real (condicional a `!KorrCityAbandoned`);
-    ///               Checkpoint -> `SaveSlotsModalPanel` + `CheckpointBannerUI` + cura 100%; Núcleo Quântico; Elevador.
+    ///               Checkpoint -> `SaveSlotsModalPanel` + `CheckpointBannerUI` (sem cura; descanso nas cabines cura); Núcleo Quântico; Elevador.
     ///     * Deck 3: Cozinha / Mesa de Banters / Cabines -> cura real 100% HP/MP da equipe + cenas/banters de `CrewDialogueAndBanterCatalog`.
     /// </summary>
     public sealed class MotherShipInteriorRuntimeController : MonoBehaviour
@@ -683,10 +683,12 @@ namespace PlanetDiscover.Presentation
         private void OpenShipCheckpointModal()
         {
             if (_session == null) return;
-            HealEntireSquadFull();
+            // Checkpoint não cura (HP/MP só descansando nas cabines/quarto, com cura ou poção). Caído levanta — cheio,
+            // porque a nave é ponto de descanso.
+            PlanetDiscover.Core.Items.ConsumableAndFoodRules.ReviveDownedAtRestPoint(_session.PlayerSquad, isCampOrShip: true);
             EnsureUiHostAndModals();
-            _checkpointBanner?.ShowBanner("Check Point — Nave-Mãe (HP/MP 100%)");
-            _saveSlotsPanel.Open(_session, _session.CurrentSaveLocationLabel, healPartyOnSave: true, onClosed: () =>
+            _checkpointBanner?.ShowBanner("Check Point — Nave-Mãe");
+            _saveSlotsPanel.Open(_session, _session.CurrentSaveLocationLabel, onClosed: () =>
             {
                 ShowToast("Checkpoint da Nave-Mãe pronto.");
             });

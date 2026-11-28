@@ -15,7 +15,6 @@ namespace PlanetDiscover.Presentation.UI
     {
         private GameSession _session;
         private string _checkpointLocationLabel = "Khar-Dûn · Checkpoint";
-        private bool _healPartyOnSave = true;
         private Canvas _canvas;
         private Transform _slotsContainer;
         private Text _statusText;
@@ -23,12 +22,11 @@ namespace PlanetDiscover.Presentation.UI
 
         public bool IsOpen => _canvas != null && _canvas.gameObject.activeSelf;
 
-        public void Open(GameSession session, string locationLabel, bool healPartyOnSave = true, Action onClosed = null)
+        public void Open(GameSession session, string locationLabel, Action onClosed = null)
         {
             if (session == null) return;
             _session = session;
             _checkpointLocationLabel = string.IsNullOrWhiteSpace(locationLabel) ? "Khar-Dûn · Checkpoint" : locationLabel;
-            _healPartyOnSave = healPartyOnSave;
             _onClosed = onClosed;
 
             EnsureUi();
@@ -136,19 +134,9 @@ namespace PlanetDiscover.Presentation.UI
                 CreateButton(row.transform, "BtnSave", "SALVAR AQUI", new Color(0.16f, 0.44f, 0.30f),
                     new Vector2(205f, 0f), new Vector2(150f, 44f), font, () =>
                     {
-                        if (_healPartyOnSave && _session.PlayerSquad != null)
-                        {
-                            for (int u = 0; u < _session.PlayerSquad.Count; u++)
-                            {
-                                var unit = _session.PlayerSquad[u];
-                                if (unit == null) continue;
-                                unit.IsDowned = false;
-                                unit.CurrentHp = unit.MaxHp;
-                                unit.CurrentMp = unit.MaxMp;
-                            }
-                        }
+                        // Salvar não cura (HP/MP só dormindo no acampamento/nave/Base, com cura ou poção)
                         var res = _session.SaveToManualSlot(slotIdx, _checkpointLocationLabel);
-                        _statusText.text = res.Message + (_healPartyOnSave ? " (HP e MP do grupo restaurados 100%!)" : "");
+                        _statusText.text = res.Message;
                         RefreshSlots();
                     });
 
