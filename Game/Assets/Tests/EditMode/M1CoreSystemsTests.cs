@@ -348,6 +348,7 @@ namespace PlanetDiscover.Tests.EditMode
             caster.CurrentHp = 10;
             caster.CurrentMp = 200;
             ExperienceSystem.GrantJobPoints(caster, JobType.Colonist, 500);
+            caster.Level = Math.Max(caster.Level, 5); // Bio-Heal exige Nível 5 na árvore (SkillTreeSystem)
             Assert.IsTrue(healSession.UnlockOrUpgradeUnitSkill(caster.UnitId, "skill_first_aid").Ok); // Rank 1
             int beforeRank1 = caster.CurrentHp;
             Assert.IsTrue(healSession.CastExplorationHealSkill(caster.UnitId, caster.UnitId, "skill_first_aid").Ok);
@@ -376,10 +377,13 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(1, swordDef.GridWidth);
             Assert.AreEqual(1, swordDef.GridHeight); // Regra oficial 10x8: arma de 1 mão = 1x1 (ItemCatalog.Add)
             Assert.GreaterOrEqual(swordDef.GemSlots, 1);
-            Assert.AreEqual(ItemDefinition.DefaultWhiteMockPath, swordDef.GetThumbnailResourcePath());
+            // A espada ganhou ícone real (2ca04e7): o caminho aponta para ele e a textura existe.
+            Assert.AreEqual("Textures/UI/Items/eq_sword_iron", swordDef.GetThumbnailResourcePath());
+            Assert.IsNotNull(Resources.Load<Texture2D>(swordDef.GetThumbnailResourcePath()));
 
             var potFury = ItemCatalog.Get("pot_fury_t1");
-            Assert.AreEqual("Textures/UI/panels/pot_fury_t1", potFury.GetThumbnailResourcePath());
+            Assert.AreEqual("Textures/UI/Items/pot_fury_t1", potFury.GetThumbnailResourcePath()); // ícone real em Items/
+            Assert.IsNotNull(Resources.Load<Texture2D>(potFury.GetThumbnailResourcePath()));
 
             var inv = new InventorySystem { PreferredLanguage = GameLanguage.BR };
             Assert.IsTrue(inv.TryAddItemWithReason("eq_exoarmor", 1, out var r1)); // 2x3, weight 10
