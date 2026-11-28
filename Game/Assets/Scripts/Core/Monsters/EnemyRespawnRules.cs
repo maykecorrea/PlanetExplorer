@@ -36,6 +36,14 @@ namespace PlanetDiscover.Core.Monsters
         public static bool CanRespawn(MonsterCombatRank rank) => RespawnSeconds(rank) > 0f;
 
         /// <summary>
+        /// Encontros comuns e Generais (Socket_Encounter_ / Socket_MiniBoss_) sempre nascem no carregamento do mapa,
+        /// mesmo com a 1ª derrota já gravada no save (recompensa/objetivo). O Boss (Socket_Boss_) não entra nesta regra.
+        /// </summary>
+        public static bool AlwaysSpawnOnMapLoad(string socketName) =>
+            !string.IsNullOrEmpty(socketName) &&
+            (socketName.StartsWith("Socket_Encounter_") || socketName.StartsWith("Socket_MiniBoss_"));
+
+        /// <summary>
         /// Adia? Só quando `enabled`. Herói/parceiro (se válidos) a menos de `radius` da casa, ou a casa à vista
         /// (na tela) com alguém a menos de `viewRadius`.
         /// </summary>

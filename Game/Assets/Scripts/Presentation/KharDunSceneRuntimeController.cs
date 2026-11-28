@@ -391,41 +391,13 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Encontros já vencidos (Chapter01TrilogyProgressState) não podem continuar parados no mapa:
-        /// esconde o inimigo visual mais próximo de cada socket derrotado (os visuais são instanciados no ponto do socket
-        /// pelo KharDunFullSceneDresser, sem vínculo de hierarquia com o socket).
+        /// Antes escondia o visual (e a luz) de encontros/Generais já gravados no save. Agora comuns e Generais
+        /// sempre voltam a nascer no carregamento (EnemyRespawnRules.AlwaysSpawnOnMapLoad): o método não esconde mais
+        /// esses sockets. O Boss não passa por aqui (SpawnCrabBossIfNeeded / IsColossoAlreadyDefeated).
         /// </summary>
         private void HideDefeatedEncounterVisuals()
         {
-            var socketsRoot = GameObject.Find("06_Gameplay_Sockets_And_Triggers") ?? GameObject.Find("05_Gameplay_Sockets_And_Triggers");
-            if (socketsRoot == null) return;
-
-            Animator[] animators = null;
-            foreach (Transform socket in socketsRoot.transform)
-            {
-                if (!IsSocketDefeated(socket.name)) continue;
-                if (animators == null)
-                    animators = FindObjectsByType<Animator>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-
-                GameObject best = null;
-                float bestDist = 2.5f;
-                Vector3 sp = socket.position;
-                for (int i = 0; i < animators.Length; i++)
-                {
-                    var a = animators[i];
-                    if (a == null || !a.gameObject.activeInHierarchy) continue;
-                    var t = a.transform;
-                    if (_heroActor != null && (t == _heroActor || t.IsChildOf(_heroActor))) continue;
-                    if (_partnerActor != null && (t == _partnerActor || t.IsChildOf(_partnerActor))) continue;
-                    string n = a.gameObject.name.ToLowerInvariant();
-                    if (!(n.Contains("scout") || n.Contains("monster") || n.Contains("colosso") || n.Contains("crosta"))) continue;
-                    float d = Vector2.Distance(new Vector2(t.position.x, t.position.z), new Vector2(sp.x, sp.z));
-                    if (d < bestDist) { bestDist = d; best = a.gameObject; }
-                }
-                if (best != null) best.SetActive(false);
-                var light = GameObject.Find($"Light_{socket.name}");
-                if (light != null) light.SetActive(false);
-            }
+            // Sem efeito de propósito: o progresso de 1ª derrota não pode suprimir o spawn nem apagar a luz do socket.
         }
 
         private Vector3 ResolveDefaultSpawnPoint()
@@ -1101,6 +1073,9 @@ namespace PlanetDiscover.Presentation
         }
 
         public bool IsEnemySocketDefeated(string socketName) => IsSocketDefeated(socketName);
+
+        /// <summary>Comuns e Generais sempre nascem no load, mesmo com a 1ª derrota gravada em IsEnemySocketDefeated.</summary>
+        public bool ShouldSpawnEnemyOnMapLoad(string socketName) => EnemyRespawnRules.AlwaysSpawnOnMapLoad(socketName);
 
         public bool IsHeroOrPartner(Transform t) =>
             t != null && ((_heroActor != null && (t == _heroActor || t.IsChildOf(_heroActor))) ||

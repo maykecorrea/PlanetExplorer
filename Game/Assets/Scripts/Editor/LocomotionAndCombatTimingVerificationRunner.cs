@@ -133,6 +133,8 @@ namespace PlanetDiscover.EditorTools
                 {
                     sb.AppendLine(MeasureDeath(go, anim, out bool ok));
                     if (!ok) { fails++; sb.AppendLine("  FALHA: a morte não chegou ao chão / não ficou deitada"); }
+                    sb.AppendLine(MeasureRespawn(go, anim, out bool okR));
+                    if (!okR) { fails++; sb.AppendLine("  FALHA: renascimento não voltou de pé (T-pose ou deitado)"); }
                 }
                 finally { UnityEngine.Object.DestroyImmediate(go); }
             }
@@ -481,6 +483,7 @@ namespace PlanetDiscover.EditorTools
             var animator = go.GetComponentInChildren<Animator>();
             var hips = animator.GetBoneTransform(HumanBodyBones.Hips);
             float h0 = go.transform.InverseTransformPoint(hips.position).y * go.transform.lossyScale.y;
+            _idleHandBelowShoulder = HandBelowShoulder(go, animator);
             var dc = anim.GetLoadedClip(HeroMotionState.Dying);
             string dn = dc != null ? HeroAnimationController.GetResourceNameOfClip(dc) : "";
             float fall = HeroAnimationController.GetDeathFallClipSeconds(dn);
@@ -496,6 +499,41 @@ namespace PlanetDiscover.EditorTools
             }
             ok = tGround > 0f && tGround < 1.8f && hEnd < h0 * 0.45f && anim.CurrentState == HeroMotionState.Dying;
             return $"Morte: clip '{dn}' playback {speed:F2}x | quadril {h0:F2} m → chão em {tGround:F2} s | após 3 s quadril {hEnd:F2} m, estado {anim.CurrentState}";
+        }
+
+        /// <summary>
+        /// Renascimento do monstro: corpo deitado → SetActive(false) → SetActive(true) + ResetAlive(true), como no
+        /// RespawnEnemy. Tem que estar de pé já no 1º quadro (sem "levantar") e sem T-pose (mãos longe da altura do ombro
+        /// com braços abertos: no idle as mãos ficam bem abaixo dos ombros).
+        /// </summary>
+        private static string MeasureRespawn(GameObject go, HeroAnimationController anim, out bool ok)
+        {
+            var animator = go.GetComponentInChildren<Animator>();
+            var hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            float Local(Transform t) => go.transform.InverseTransformPoint(t.position).y * go.transform.lossyScale.y;
+            float hDead = Local(hips);
+            go.SetActive(false);
+            go.SetActive(true);
+            anim.ResetAlive(true);
+            anim.SetExplorationLocomotion(0f, false, 0f, Dt, 0f); anim.EvaluateGraphStepForBatch(Dt);
+            float hFirst = Local(hips);
+            float handBelowShoulder = HandBelowShoulder(go, animator);
+            for (int i = 0; i < 30; i++) { anim.SetExplorationLocomotion(0f, false, 0f, Dt, 0f); anim.EvaluateGraphStepForBatch(Dt); }
+            float hLater = Local(hips);
+            // T-pose: mão na altura do ombro (≈0). Comparado com o idle do mesmo herói antes de morrer.
+            ok = !anim.IsDead && hFirst > 0.7f && Mathf.Abs(hLater - hFirst) < 0.08f
+                 && handBelowShoulder > 0.08f && Mathf.Abs(handBelowShoulder - _idleHandBelowShoulder) < 0.12f;
+            return $"Renascimento: quadril deitado {hDead:F2} m → 1º quadro {hFirst:F2} m → 0,5 s {hLater:F2} m | mão {handBelowShoulder:F2} m abaixo do ombro (idle antes da morte {_idleHandBelowShoulder:F2}) | estado {anim.CurrentState}";
+        }
+
+        private static float _idleHandBelowShoulder;
+
+        private static float HandBelowShoulder(GameObject go, Animator animator)
+        {
+            var lh = animator.GetBoneTransform(HumanBodyBones.LeftHand);
+            var ls = animator.GetBoneTransform(HumanBodyBones.LeftShoulder) ?? animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            if (lh == null || ls == null) return 1f;
+            return (go.transform.InverseTransformPoint(ls.position).y - go.transform.InverseTransformPoint(lh.position).y) * go.transform.lossyScale.y;
         }
     }
 }

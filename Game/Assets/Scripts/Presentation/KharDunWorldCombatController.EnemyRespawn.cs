@@ -11,8 +11,8 @@ namespace PlanetDiscover.Presentation
     ///   animação viva, olhando para onde nasceu no mapa. Aparece direto (sem fade/escala: o material é opaco e a
     ///   escala moveria o pé do chão — ficaria feio).
     /// - Adiar enquanto o grupo está perto/à vista existe mas fica DESLIGADO por padrão (EnemyRespawnRules.PostponeNearHeroDefault).
-    /// - XP/drops/bestiário: a morte segue o mesmo OnEnemyKilled de sempre (o progresso permanente "encontro limpo"
-    ///   só é marcado na 1ª vez; MarkEncounterCleared/MarkMiniBossDefeated ignoram repetição).
+    /// - XP/drops/bestiário: a morte segue o mesmo OnEnemyKilled de sempre. O progresso "1ª derrota" (encontro limpo /
+    ///   General derrotado) é gravado só na 1ª vez e NÃO impede o nascimento no carregamento do mapa.
     /// </summary>
     public sealed partial class KharDunWorldCombatController
     {
@@ -110,7 +110,7 @@ namespace PlanetDiscover.Presentation
             e.Enmity.ResetEnmity(HeroUnitId);
             e.Enmity.ResetEnmity(PartnerUnitId);
             if (_target == e) { _target = null; _queuedSlot = -1; }
-            e.Anim?.ResetAlive();
+            e.Anim?.ResetAlive(true); // aparece já de pé (sem "levantar" do corpo deitado)
             if (e.SocketLight != null) e.SocketLight.SetActive(true);
         }
     }
