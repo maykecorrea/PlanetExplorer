@@ -697,6 +697,10 @@ namespace PlanetDiscover.Presentation
             Vector3[] cands = { ep + dir * behind, ep + (dir + side).normalized * behind, ep + (dir - side).normalized * behind };
             foreach (var c in cands)
             {
+                // O trecho inimigo→destino tem que ser andável no grid (não atravessa célula 0 nem desce penhasco
+                // para "aparecer atrás" de quem está na borda)
+                var nav = Nav;
+                if (nav != null && !nav.CanMoveWorld(ep.x, ep.z, c.x, c.z)) continue;
                 if (_scene.TryBlinkHeroTo(c, ep))
                 {
                     HeroBlink?.Invoke(tag, from, HeroPos);
