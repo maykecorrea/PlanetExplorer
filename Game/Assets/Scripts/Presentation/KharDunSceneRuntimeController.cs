@@ -905,7 +905,7 @@ namespace PlanetDiscover.Presentation
             foreach (Transform child in socketsRoot.transform)
             {
                 string n = child.name;
-                if (n.Contains("Spawn") || n.Contains("Wreckage") || n.Contains("Camp_")) continue;
+                if (IsNonInteractivePropSocket(n)) continue;
                 if (IsCombatSocket(n)) continue; // inimigos: combate em tempo real (clique), não há mais "F para lutar"
                 float d = Vector3.Distance(new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
                     new Vector3(child.position.x, 0f, child.position.z));
@@ -943,6 +943,13 @@ namespace PlanetDiscover.Presentation
             if (string.IsNullOrEmpty(_nearestInteractableName) || Session == null) return;
             string n = _nearestInteractableName;
             var prog = Session.Chapter01Trilogy;
+
+            if (IsCampRestSocket(n))
+            {
+                var rest = Session.RestAtCampOrShip("Acampamento de Khar-Dûn");
+                ShowToast(rest.Ok ? rest.Message : "Não foi possível descansar no acampamento.");
+                return;
+            }
 
             if (n.StartsWith("Socket_Checkpoint_"))
             {
@@ -1211,7 +1218,7 @@ namespace PlanetDiscover.Presentation
             foreach (Transform child in root.transform)
             {
                 string n = child.name;
-                if (n.Contains("Spawn") || n.Contains("Wreckage") || n.Contains("Camp_")) continue;
+                if (IsNonInteractivePropSocket(n)) continue;
                 if (IsCombatSocket(n)) continue;
                 Vector3 sp = cam.WorldToScreenPoint(child.position + Vector3.up * 1.0f);
                 if (sp.z <= 0f) continue;
@@ -1222,6 +1229,18 @@ namespace PlanetDiscover.Presentation
 
         private static bool IsCombatSocket(string n) =>
             n.StartsWith("Socket_Encounter_") || n.StartsWith("Socket_MiniBoss_") || n == "Socket_Boss_ColossoSubterraneo";
+
+        private static bool IsCampRestSocket(string n) =>
+            !string.IsNullOrEmpty(n) && (n == "Socket_Camp_Shelter" || n == "Socket_Camp_Hearth" ||
+                                         n.StartsWith("Socket_Camp_Shelter") || n.StartsWith("Socket_Camp_Hearth"));
+
+        private static bool IsNonInteractivePropSocket(string n)
+        {
+            if (string.IsNullOrEmpty(n)) return true;
+            if (n.Contains("Spawn") || n.Contains("Wreckage")) return true;
+            if (n.Contains("Camp_") && !IsCampRestSocket(n)) return true;
+            return false;
+        }
 
         private void TriggerKharDunChestInteractiveOpen(string chestId, TreasureChestInteractable3D interactable)
         {
@@ -1265,8 +1284,8 @@ namespace PlanetDiscover.Presentation
                 {
                     u.Experience -= needed;
                     u.Level++;
-                    u.CurrentHp = u.MaxHp;
-                    u.CurrentMp = u.MaxMp;
+                    u.CurrentHp = Math.Min(u.CurrentHp, u.MaxHp);
+                    u.CurrentMp = Math.Min(u.CurrentMp, u.MaxMp);
                     needed = ExperienceSystem.XpForNextLevel(u.Level);
                 }
             }
@@ -1532,6 +1551,7 @@ namespace PlanetDiscover.Presentation
                     return "Saída Direta — Embarcar na Nave-Mãe";
                 return "Galeria Lateral";
             }
+            if (IsCampRestSocket(socketName)) return "Acampamento (dormir: restaurar HP e MP)";
             if (socketName.StartsWith("Socket_Checkpoint_")) return "Checkpoint (4 Slots de Save + Curar HP/MP)";
             if (socketName.StartsWith("Socket_Chest_")) return "Baú do Tesouro ANU";
             if (socketName == "Socket_FloorInscription_Tablet") return "Placa 'SÍMBOLOS DOS PILARES'";

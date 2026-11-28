@@ -488,7 +488,7 @@ namespace PlanetDiscover.Core.Items
 
         /// <summary>
         /// Consome comida de Buff (1 por status) ou Comida Especial, concedendo os bônus de atributo.
-        /// Nunca restaura Mana gasta (respeitando a regra de que Mana só recupera dormindo na Base ou Poção de Mana).
+        /// Nunca restaura Mana gasta (Mana só volta ao dormir no acampamento ou na nave, ou com Poção de Mana).
         /// </summary>
         public static bool EatBuffFood(CombatUnitState unit, string foodItemId, InventorySystem inv, out string reason)
         {
@@ -537,7 +537,7 @@ namespace PlanetDiscover.Core.Items
             if (def.HealHp > 0)
                 unit.CurrentHp = Math.Min(unit.MaxHp, unit.CurrentHp + def.HealHp);
 
-            // Não altera CurrentMp (Mana só recupera na Base dormindo ou com Poção de Mana rara!)
+            // Não altera CurrentMp (Mana só recupera ao dormir no acampamento/nave ou com Poção de Mana).
             reason = $"{unit.DisplayNameWithStars} comeu {def.Name}! {def.Description}";
             return true;
         }
@@ -578,9 +578,8 @@ namespace PlanetDiscover.Core.Items
         }
 
         /// <summary>
-        /// Regra crítica de recuperação ao dormir:
-        /// - HP recupera normalmente;
-        /// - MANA (MP) SÓ recupera quando dorme na Base Principal (planet_terra_verde)!
+        /// Recupera HP e MP ao dormir no acampamento ou na nave (ou na Base Principal).
+        /// O grupo nunca regenera HP/MP sozinho: esta rotina só deve ser chamada quando o jogador dorme.
         /// </summary>
         public static void ApplySleepRecovery(
             IEnumerable<CombatUnitState> squad,
@@ -588,8 +587,7 @@ namespace PlanetDiscover.Core.Items
             out bool manaRecovered,
             out string logMessage)
         {
-            bool atMainBase = currentPlanetId == BarracksAndFleetSystem.MainBasePlanetId;
-            manaRecovered = atMainBase;
+            manaRecovered = true;
 
             if (squad != null)
             {
@@ -600,24 +598,22 @@ namespace PlanetDiscover.Core.Items
                     u.DownedRoundsRemaining = 0;
                     u.Statuses.Clear();
                     u.ChargeTime = 0f;
-
-                    if (atMainBase)
-                    {
-                        u.CurrentHp = u.MaxHp;
-                        u.CurrentMp = u.MaxMp;
-                    }
-                    else
-                    {
-                        // Descansando fora da Base Principal recupera parte do HP, mas NUNCA recupera Mana!
-                        int campHeal = Math.Max(15, (int)Math.Round(u.MaxHp * 0.50f));
-                        u.CurrentHp = Math.Min(u.MaxHp, Math.Max(u.CurrentHp, u.CurrentHp + campHeal));
-                    }
+                    u.CurrentHp = u.MaxHp;
+                    u.CurrentMp = u.MaxMp;
                 }
             }
 
-            logMessage = atMainBase
-                ? "Descanso na Base Principal (Terra Nova): HP e Mana (MP) 100% restaurados!"
-                : "Acampamento fora da Base Principal: HP parcialmente recuperado, mas a Mana NÃO regenera fora da Base (use uma rara Poção de Mana ou volte para Terra Nova).";
+            bool atMainBase = currentPlanetId == BarracksAndFleetSystem.MainBasePlanetId;
+            bool atShip = !string.IsNullOrEmpty(currentPlanetId) &&
+                          (currentPlanetId.IndexOf("nave", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                           currentPlanetId.IndexOf("ship", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                           currentPlanetId.IndexOf("mothership", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (atMainBase)
+                logMessage = "Descanso na Base Principal (Terra Nova): HP e Mana (MP) 100% restaurados!";
+            else if (atShip)
+                logMessage = "Descanso na nave: HP e Mana (MP) 100% restaurados!";
+            else
+                logMessage = "Descanso no acampamento: HP e Mana (MP) 100% restaurados!";
         }
     }
 
