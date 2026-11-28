@@ -26,7 +26,6 @@ namespace PlanetDiscover.Presentation.UI
         private RectTransform _bannerRt;
         private Vector2 _restPos;
         private Text _bannerLabel;
-        private Sprite _runtimeSprite;
         private float _elapsed;
         private bool _showing;
 
@@ -79,15 +78,6 @@ namespace PlanetDiscover.Presentation.UI
             ApplyFrame(f);
         }
 
-        private void OnDestroy()
-        {
-            if (_runtimeSprite != null)
-            {
-                Destroy(_runtimeSprite);
-                _runtimeSprite = null;
-            }
-        }
-
         private void EnsureOverlay()
         {
             if (_canvas != null) return;
@@ -118,19 +108,21 @@ namespace PlanetDiscover.Presentation.UI
             _bannerRt.sizeDelta = new Vector2(560f, 96f);
             _restPos = _bannerRt.anchoredPosition;
 
-            var img = banner.AddComponent<Image>();
-            img.raycastTarget = false;
+            // A arte banner_checkpoint_saved é Texture Type=Default e isReadable=0: Sprite.Create quebraria.
+            // RawImage aceita Texture2D não-readable; sem arte, cai no retângulo escuro com borda dourada.
             var tex = Resources.Load<Texture2D>("Textures/UI/panels/banner_checkpoint_saved");
             if (tex != null)
             {
-                _runtimeSprite = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
-                img.sprite = _runtimeSprite;
-                img.color = Color.white;
-                img.type = Image.Type.Sliced;
+                var raw = banner.AddComponent<RawImage>();
+                raw.texture = tex;
+                raw.color = Color.white;
+                raw.raycastTarget = false;
             }
             else
             {
+                var img = banner.AddComponent<Image>();
                 img.color = new Color(8f / 255f, 12f / 255f, 20f / 255f, 0.90f);
+                img.raycastTarget = false;
             }
 
             var outline = banner.AddComponent<Outline>();
