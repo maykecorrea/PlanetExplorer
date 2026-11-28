@@ -227,6 +227,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _root = _uiDocument.rootVisualElement;
             _root.AddToClassList("pd-root");
+            if (PerformanceProfile.IsLowSpec) _root.AddToClassList("pd-lowspec"); // USS: botões sem transição/brilho
             // CRÍTICO Unity 6 UI Toolkit: o rootVisualElement NÃO pode ficar com height:auto nem position:absolute solto;
             // usar Position.Relative + flexGrow:1 + sync automático com panel.visualTree.layout garante 100% fullscreen
             // em qualquer resolução (720p, 1080p, 1440p, 4K) sem jamais cortar o fundo!
@@ -337,10 +338,12 @@ namespace PlanetDiscover.Presentation.UI
             foreach (var kv in _panels)
             {
                 bool show = kv.Key == id;
+                bool wasHidden = kv.Value.style.display == DisplayStyle.None;
                 kv.Value.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
                 if (show)
                 {
                     kv.Value.BringToFront();
+                    PanelTransitionAnimator.PlayOpen(kv.Value, wasHidden); // fade + zoom de abertura (instantâneo no modo leve)
                     var activePanelEl = kv.Value;
                     PDDesignSystem.HarmonizePanelTree(activePanelEl);
                     activePanelEl.schedule.Execute(() => PDDesignSystem.HarmonizePanelTree(activePanelEl));

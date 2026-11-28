@@ -225,5 +225,14 @@ namespace PlanetDiscover.Tests.EditMode
                 Object.DestroyImmediate(norm.gameObject);
             }
         }
+
+        [Test]
+        public void PanelOpenTransition_OnlyInPlay_OutsideLowSpec_AndFromHidden()
+        {
+            Assert.IsTrue(PanelTransitionAnimator.ShouldAnimate(isPlaying: true, lowSpec: false, wasHidden: true));
+            Assert.IsFalse(PanelTransitionAnimator.ShouldAnimate(isPlaying: false, lowSpec: false, wasHidden: true), "EditMode: instantâneo.");
+            Assert.IsFalse(PanelTransitionAnimator.ShouldAnimate(isPlaying: true, lowSpec: true, wasHidden: true), "Modo leve: instantâneo.");
+            Assert.IsFalse(PanelTransitionAnimator.ShouldAnimate(isPlaying: true, lowSpec: false, wasHidden: false), "Já aberto: não pisca.");
+        }
     }
 }
