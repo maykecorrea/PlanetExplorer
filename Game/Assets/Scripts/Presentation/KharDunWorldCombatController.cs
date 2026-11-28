@@ -1193,6 +1193,7 @@ namespace PlanetDiscover.Presentation
             _pendingHits.Clear();
             _bufferedAttack = false;
             _queuedSupport = null;
+            ResetSkillRuntimeOnHeroDeath();
             var ha = _scene.HeroAnimator;
             if (ha != null)
             {
