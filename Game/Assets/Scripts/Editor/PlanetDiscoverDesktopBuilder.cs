@@ -71,18 +71,24 @@ namespace PlanetDiscover.Editor
             PrepareDesktopProjectSettings(BuildTarget.StandaloneLinux64);
 
             string projectRoot = Directory.GetParent(Application.dataPath).FullName;
-            string outDir = Path.Combine(projectRoot, "Builds", "Linux64");
+            // PD_BUILD_OUT: pasta de saída opcional (QA builda numa cópia e entrega em outro lugar).
+            // PD_BUILD_DEV=1: Development Build (habilita o overlay de navegação F9 e logs de dev).
+            string envOut = Environment.GetEnvironmentVariable("PD_BUILD_OUT");
+            bool devBuild = Environment.GetEnvironmentVariable("PD_BUILD_DEV") == "1";
+            string outDir = string.IsNullOrWhiteSpace(envOut) ? Path.Combine(projectRoot, "Builds", "Linux64") : Path.GetFullPath(envOut);
             Directory.CreateDirectory(outDir);
             string binPath = Path.Combine(outDir, "PlanetDiscover.x86_64");
 
             string[] buildScenes = CollectAllPlayableBuildScenes();
 
+            var buildOpts = BuildOptions.CompressWithLz4HC;
+            if (devBuild) buildOpts |= BuildOptions.Development;
             var options = new BuildPlayerOptions
             {
                 scenes = buildScenes,
                 locationPathName = binPath,
                 target = BuildTarget.StandaloneLinux64,
-                options = BuildOptions.CompressWithLz4HC
+                options = buildOpts
             };
 
             BuildReport report = BuildPipeline.BuildPlayer(options);
