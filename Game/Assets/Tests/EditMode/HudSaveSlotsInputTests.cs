@@ -61,7 +61,33 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreSame(a, b, "Chamar de novo não cria outro EventSystem.");
                 Assert.IsNotNull(a.GetComponent("EventSystem"));
                 Assert.IsNotNull(a.GetComponent("InputSystemUIInputModule"), "Módulo do Input System (o projeto só usa o Input System novo).");
+                int countAfterFirst = UguiEventSystemBootstrap.CountAll();
+                Assert.GreaterOrEqual(countAfterFirst, 1);
+                UguiEventSystemBootstrap.Ensure();
+                Assert.AreEqual(countAfterFirst, UguiEventSystemBootstrap.CountAll(), "Chamar de novo não aumenta o número de EventSystems.");
                 if (!existedBefore) created = a;
+            }
+            finally
+            {
+                if (created != null) Object.DestroyImmediate(created);
+            }
+        }
+
+        [Test]
+        public void EnsureEventSystem_ReusesInactiveExisting_AndDoesNotCreateASecond()
+        {
+            bool existedBefore = UguiEventSystemBootstrap.CountAll() > 0;
+            GameObject created = null;
+            try
+            {
+                var a = UguiEventSystemBootstrap.Ensure();
+                if (!existedBefore) created = a;
+                int count = UguiEventSystemBootstrap.CountAll();
+                a.SetActive(false); // simula um EventSystem desligado na cena
+                var b = UguiEventSystemBootstrap.Ensure();
+                Assert.AreSame(a, b, "Reaproveita o EventSystem inativo em vez de criar outro.");
+                Assert.IsTrue(a.activeSelf, "O EventSystem reaproveitado é religado.");
+                Assert.AreEqual(count, UguiEventSystemBootstrap.CountAll(), "Continua havendo um só.");
             }
             finally
             {

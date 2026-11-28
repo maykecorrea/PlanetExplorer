@@ -7,8 +7,6 @@ using PlanetDiscover.Presentation.UI;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.InputSystem.UI;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
@@ -116,10 +114,8 @@ namespace PlanetDiscover.Editor
             camGo.transform.position = new Vector3(0.82f, 2.05f, 16.0f);
             camGo.transform.LookAt(new Vector3(-0.88f, 1.55f, 4.0f), Vector3.up);
 
-            // EventSystem 100% Input System (activeInputHandler = 1)
-            var eventSystemGo = new GameObject("EventSystem");
-            eventSystemGo.AddComponent<EventSystem>();
-            eventSystemGo.AddComponent<InputSystemUIInputModule>();
+            // EventSystem 100% Input System (activeInputHandler = 1). NewScene é vazia, então o Ensure cria o único.
+            UguiEventSystemBootstrap.Ensure();
 
             var dirLightGo = new GameObject("ShipDirectionalFill");
             var dl = dirLightGo.AddComponent<Light>();
