@@ -1136,7 +1136,9 @@ namespace PlanetDiscover.Presentation
                     _boss.Boss.TriggerReturnImpactFlash(new Vector3(brain.PosX, _scene.CurrentHeroGroundY, brain.PosZ));
                     DesktopInputRouter.TriggerRumble(0.95f, 0.85f, 0.42f);
                 }
-                if (outcome.DamageDealt > 0 && !BossStrikeMissedByBlind(outcome.IsMassiveSpecialHit))
+                bool strikeLanded = outcome.DamageDealt > 0 && !BossStrikeMissedByBlind(outcome.IsMassiveSpecialHit);
+                if (outcome.Move == CrabBossMoveKind.Charge) _boss.Boss.RaiseChargeImpact(strikeLanded && !_dodge.IsInvulnerable); // SFX: investida acertou/errou
+                if (strikeLanded)
                 {
                     if (outcome.AppliedStatus == StatusEffectType.Stun)
                     {

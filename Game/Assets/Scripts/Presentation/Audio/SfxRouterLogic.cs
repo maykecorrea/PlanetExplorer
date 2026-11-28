@@ -35,52 +35,11 @@ namespace PlanetDiscover.Presentation.Audio
         }
     }
 
-    /// <summary>
-    /// Investida do Boss: diz se ela ACERTOU o herói. O cérebro do Boss decide o golpe quando MoveStateTimer ≤ 0,35 s
-    /// e aplica o dano no mesmo frame; sem evento público, o acerto é lido pela queda de HP do herói na janela do golpe
-    /// (MoveStateTimer ≤ 0,4 s). Resolve ~0,1 s depois de a janela abrir (cobre a ordem Update do som × combate).
-    /// </summary>
-    public sealed class SfxChargeTracker
+    /// <summary>Boss: volume do impacto da investida (acertou = cheio; errou = impacto fraco no chão).</summary>
+    public static class SfxBossRules
     {
-        public enum Result { None, Hit, Miss }
-
-        public const float StrikeWindowTimer = 0.4f;
-        public const float ResolveAfterSeconds = 0.1f;
-
-        private bool _active;
-        private bool _resolved;
-        private bool _hit;
-        private int _lastHp;
-        private float _windowAt;
-
-        public Result Tick(bool charging, float moveTimer, int heroHp, float now)
-        {
-            if (!charging) { _active = false; return Result.None; }
-            if (!_active)
-            {
-                _active = true;
-                _resolved = false;
-                _hit = false;
-                _lastHp = heroHp;
-                _windowAt = -1f;
-            }
-            if (_resolved) { _lastHp = heroHp; return Result.None; }
-
-            bool inWindow = moveTimer <= StrikeWindowTimer;
-            if (inWindow)
-            {
-                if (_windowAt < 0f) _windowAt = now;
-                if (heroHp < _lastHp) _hit = true;
-            }
-            _lastHp = heroHp;
-
-            if (inWindow && now - _windowAt >= ResolveAfterSeconds)
-            {
-                _resolved = true;
-                return _hit ? Result.Hit : Result.Miss;
-            }
-            return Result.None;
-        }
+        public const float ChargeMissVolume = 0.35f;
+        public static float ChargeImpactVolume(bool hit) => hit ? 1f : ChargeMissVolume;
     }
 
     /// <summary>Quando tocar ground_incoming / telegraph_loop de uma skill de chão.</summary>

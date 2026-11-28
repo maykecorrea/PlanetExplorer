@@ -34,7 +34,6 @@ namespace PlanetDiscover.Presentation.Audio
         private const float ProjectileMaxSeconds = 4f;
         private const float TelegraphMaxSeconds = 2.5f;
         private const float ChannelSilenceSeconds = 0.9f;
-        private const float ChargeMissVolume = 0.35f;   // investida que erra: impacto no chão mais fraco
 
         private SfxMixer _mx;
         private float _uiScan;
@@ -84,7 +83,6 @@ namespace PlanetDiscover.Presentation.Audio
 
         private KharDunCrabBossController _boss;
         private CrabBossMoveKind _bossMove = CrabBossMoveKind.Idle;
-        private readonly SfxChargeTracker _bossCharge = new SfxChargeTracker();
         private float _bossStep;
         private bool _bossOrb;
         private bool _bossOrbBoom;
@@ -918,9 +916,9 @@ namespace PlanetDiscover.Presentation.Audio
             if (_bossOrbLoop != null) _mx?.StopLoop(_bossOrbLoop);
             _bossIdleLoop = null;
             _bossOrbLoop = null;
+            if (!ReferenceEquals(_boss, null)) _boss.OnChargeImpact -= OnBossChargeImpact;
             _boss = null;
             _bossMove = CrabBossMoveKind.Idle;
-            _bossCharge.Tick(false, 0f, 0, 0f); // zera a investida em curso
             _bossOrb = false;
             _bossOrbBoom = false;
             _bossEngaged = false;
@@ -935,6 +933,7 @@ namespace PlanetDiscover.Presentation.Audio
             {
                 ResetBoss();
                 _boss = boss;
+                if (boss != null) boss.OnChargeImpact += OnBossChargeImpact;
                 if (boss != null && boss.Brain != null)
                 {
                     _bossMove = boss.Brain.CurrentMove;
@@ -961,15 +960,8 @@ namespace PlanetDiscover.Presentation.Audio
                 _bossStep = 0f;
             }
 
-            // crab_hit: SÓ pelo HitReact (BossMoveRef(HitReact) acima, na troca de movimento); queda de HP sozinha não toca.
-            // Investida: crab_charge_impact só quando ACERTA o herói; errou = o mesmo impacto bem mais fraco no chão
-            // (não há whoosh nem outro impacto de chão em Resources/Audio/SFX/boss).
-            var hero = _combat.SfxHero;
-            switch (_bossCharge.Tick(move == CrabBossMoveKind.Charge, brain.MoveStateTimer, hero != null ? hero.CurrentHp : 0, Now))
-            {
-                case SfxChargeTracker.Result.Hit: PlayRef("boss/crab_charge_impact", p); break;
-                case SfxChargeTracker.Result.Miss: PlayRef("boss/crab_charge_impact", p, ChargeMissVolume); break;
-            }
+            // crab_hit: SÓ pelo HitReact (BossMoveRef(HitReact) acima, na troca de movimento).
+            // Investida: crab_charge_impact vem do evento real OnChargeImpact(hit) (OnBossChargeImpact).
 
             if (!_bossDead && brain.IsDead)
             {
@@ -1013,6 +1005,16 @@ namespace PlanetDiscover.Presentation.Audio
                 _bossOrb = orb.IsActive;
             }
             TickStatuses(_bossStatus, _combat.SfxBossStatuses, p + Vector3.up * 3f);
+        }
+
+        /// <summary>
+        /// Resultado real da investida, vindo do ponto em que o combate decide o dano (KharDunWorldCombatController.TickBoss):
+        /// acertou = crab_charge_impact cheio; errou (fora do alcance, Cego, esquiva com i-frames) = o mesmo impacto fraco no chão.
+        /// </summary>
+        private void OnBossChargeImpact(bool hit)
+        {
+            if (_mx == null || _boss == null) return;
+            PlayRef("boss/crab_charge_impact", _boss.transform.position, SfxBossRules.ChargeImpactVolume(hit));
         }
 
         // ================================================================ UI

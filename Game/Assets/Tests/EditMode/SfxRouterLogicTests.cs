@@ -75,70 +75,13 @@ namespace PlanetDiscover.Tests.EditMode
 
         // ---------------- investida do Boss (item 2)
 
-        private static SfxChargeTracker.Result Run(SfxChargeTracker t, float timer, int hp, float now) =>
-            t.Tick(true, timer, hp, now);
-
         [Test]
-        public void Charge_HeroLosesHpInStrikeWindow_IsHit()
+        public void ChargeImpact_Hit_IsFullVolume_Miss_IsWeaker()
         {
-            var t = new SfxChargeTracker();
-            Assert.AreEqual(SfxChargeTracker.Result.None, Run(t, 1.0f, 100, 0.00f));
-            Assert.AreEqual(SfxChargeTracker.Result.None, Run(t, 0.5f, 100, 0.50f));
-            Assert.AreEqual(SfxChargeTracker.Result.None, Run(t, 0.39f, 100, 0.61f)); // abre a janela
-            Assert.AreEqual(SfxChargeTracker.Result.None, Run(t, 0.34f, 80, 0.66f));  // golpe: HP cai
-            Assert.AreEqual(SfxChargeTracker.Result.Hit, Run(t, 0.29f, 80, 0.72f));   // ≥ 0,1 s depois da janela
-        }
-
-        [Test]
-        public void Charge_NoHpLoss_IsMiss()
-        {
-            var t = new SfxChargeTracker();
-            Run(t, 1.0f, 100, 0f);
-            Run(t, 0.39f, 100, 0.61f);
-            Assert.AreEqual(SfxChargeTracker.Result.Miss, Run(t, 0.28f, 100, 0.72f));
-        }
-
-        [Test]
-        public void Charge_HpLossBeforeWindow_DoesNotCountAsHit()
-        {
-            var t = new SfxChargeTracker();
-            Run(t, 1.0f, 100, 0f);
-            Run(t, 0.8f, 70, 0.2f); // outro monstro bateu antes do golpe do Boss
-            Run(t, 0.39f, 70, 0.61f);
-            Assert.AreEqual(SfxChargeTracker.Result.Miss, Run(t, 0.28f, 70, 0.72f));
-        }
-
-        [Test]
-        public void Charge_HpDropsInSameFrameAsWindowOpens_IsHit()
-        {
-            var t = new SfxChargeTracker();
-            Run(t, 1.0f, 100, 0f);
-            Run(t, 0.45f, 100, 0.55f);
-            Run(t, 0.38f, 60, 0.62f); // a queda chega junto com a abertura da janela
-            Assert.AreEqual(SfxChargeTracker.Result.Hit, Run(t, 0.27f, 60, 0.73f));
-        }
-
-        [Test]
-        public void Charge_ResolvesOnlyOncePerCharge_AndResetsForTheNext()
-        {
-            var t = new SfxChargeTracker();
-            Run(t, 1.0f, 100, 0f);
-            Run(t, 0.39f, 100, 0.61f);
-            Assert.AreEqual(SfxChargeTracker.Result.Miss, Run(t, 0.28f, 100, 0.72f));
-            Assert.AreEqual(SfxChargeTracker.Result.None, Run(t, 0.1f, 100, 0.9f));
-            Assert.AreEqual(SfxChargeTracker.Result.None, t.Tick(false, 0f, 100, 1.0f));
-            Run(t, 1.0f, 100, 5f);
-            Run(t, 0.39f, 100, 5.61f);
-            Run(t, 0.34f, 50, 5.66f);
-            Assert.AreEqual(SfxChargeTracker.Result.Hit, Run(t, 0.29f, 50, 5.72f));
-        }
-
-        [Test]
-        public void Charge_InterruptedBeforeWindow_NeverResolves()
-        {
-            var t = new SfxChargeTracker();
-            Run(t, 1.0f, 100, 0f);
-            Assert.AreEqual(SfxChargeTracker.Result.None, t.Tick(false, 0f, 100, 0.3f)); // Boss morreu / outro movimento
+            Assert.AreEqual(1f, SfxBossRules.ChargeImpactVolume(true), 1e-5f);
+            Assert.AreEqual(SfxBossRules.ChargeMissVolume, SfxBossRules.ChargeImpactVolume(false), 1e-5f);
+            Assert.Less(SfxBossRules.ChargeMissVolume, 0.5f, "impacto no chão tem que ser bem mais fraco que o acerto");
+            Assert.Greater(SfxBossRules.ChargeMissVolume, 0f, "errou ainda faz barulho");
         }
 
         [Test]
