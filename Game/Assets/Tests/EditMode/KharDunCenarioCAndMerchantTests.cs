@@ -329,7 +329,10 @@ namespace PlanetDiscover.Tests.EditMode
 
                     Assert.IsFalse(ctrl.IsMiniBossDefeated("Socket_MiniBoss_C_Gate"));
                     ctrl.MarkMiniBossDefeatedPermanent("Socket_MiniBoss_C_Gate");
-                    Assert.IsTrue(ctrl.IsMiniBossDefeated("Socket_MiniBoss_C_Gate"), "Mini-chefe derrotado não pode renascer!");
+                    Assert.IsTrue(ctrl.IsMiniBossDefeated("Socket_MiniBoss_C_Gate"), "A 1ª derrota do General fica gravada no save (recompensa/objetivo).");
+                    Assert.IsTrue(ctrl.ShouldSpawnEnemyOnMapLoad("Socket_MiniBoss_C_Gate"), "Generais sempre voltam a nascer no carregamento do mapa.");
+                    Assert.IsTrue(ctrl.ShouldSpawnEnemyOnMapLoad("Socket_Encounter_M1"), "Encontros comuns sempre voltam a nascer no carregamento do mapa.");
+                    Assert.IsFalse(ctrl.ShouldSpawnEnemyOnMapLoad("Socket_Boss_ColossoSubterraneo"), "O Boss não entra nesta regra.");
                 }
                 finally
                 {

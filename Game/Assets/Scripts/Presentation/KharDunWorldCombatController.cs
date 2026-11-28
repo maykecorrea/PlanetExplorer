@@ -202,7 +202,7 @@ namespace PlanetDiscover.Presentation
                 bool isEncounter = n.StartsWith("Socket_Encounter_");
                 bool isMini = n.StartsWith("Socket_MiniBoss_");
                 if (!isEncounter && !isMini) continue;
-                if (_scene.IsEnemySocketDefeated(n)) continue;
+                // Comuns e Generais sempre nascem no load, mesmo com a 1ª derrota gravada (EnemyRespawnRules.AlwaysSpawnOnMapLoad).
 
                 Transform visual = FindNearestEnemyVisual(socket.position, animators, used);
                 if (visual == null) continue;
