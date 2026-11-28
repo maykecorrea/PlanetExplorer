@@ -68,5 +68,51 @@ namespace PlanetDiscover.Tests.EditMode
                 if (created != null) Object.DestroyImmediate(created);
             }
         }
+
+        [Test]
+        public void Overwrite_OnlyOccupiedSlotsNeedConfirmation()
+        {
+            Assert.IsFalse(SaveOverwritePrompt.RequiresConfirmation(false), "Slot vazio grava direto.");
+            Assert.IsTrue(SaveOverwritePrompt.RequiresConfirmation(true), "Slot ocupado pede confirmação.");
+        }
+
+        [Test]
+        public void Overwrite_ConfirmCommitsOnce_CancelDoesNot()
+        {
+            var p = new SaveOverwritePrompt();
+            Assert.IsFalse(p.IsOpen);
+            Assert.IsFalse(p.TryConfirm(out int none));
+            Assert.AreEqual(0, none);
+
+            p.Ask(2);
+            Assert.IsTrue(p.IsOpen);
+            Assert.AreEqual(2, p.SlotIndex);
+            Assert.IsTrue(p.TryConfirm(out int slot));
+            Assert.AreEqual(2, slot);
+            Assert.IsFalse(p.IsOpen, "Depois de confirmar o diálogo fecha.");
+            Assert.IsFalse(p.TryConfirm(out _), "Confirmar de novo não grava outra vez.");
+        }
+
+        [Test]
+        public void Overwrite_CancelClosesPrompt_WithoutConfirming_AndPanelWouldStayOpen()
+        {
+            var p = new SaveOverwritePrompt();
+            p.Ask(3);
+            p.Cancel();
+            Assert.IsFalse(p.IsOpen);
+            Assert.IsFalse(p.TryConfirm(out int slot), "ESC cancela só a confirmação, não grava.");
+            Assert.AreEqual(3, slot, "O índice permanece no último slot perguntado (o painel não é este objeto).");
+        }
+
+        [Test]
+        public void Overwrite_AskReplacesPreviousPendingSlot()
+        {
+            var p = new SaveOverwritePrompt();
+            p.Ask(1);
+            p.Ask(4);
+            Assert.AreEqual(4, p.SlotIndex);
+            Assert.IsTrue(p.TryConfirm(out int slot));
+            Assert.AreEqual(4, slot);
+        }
     }
 }

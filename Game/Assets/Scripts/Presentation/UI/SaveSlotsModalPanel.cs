@@ -26,6 +26,10 @@ namespace PlanetDiscover.Presentation.UI
         private readonly List<int> _slotIndexByRow = new List<int>();
         private readonly List<Outline> _rowOutlines = new List<Outline>();
         private int _openedFrame = -1;
+        private readonly SaveOverwritePrompt _overwrite = new SaveOverwritePrompt();
+        private readonly List<bool> _slotExistsByRow = new List<bool>();
+        private GameObject _confirmRoot;
+        private Text _confirmLabel;
 
         /// <summary>Estado lógico: fechando já é falso (a animação de saída não conta).</summary>
         public bool IsOpen => _anim != null && _anim.IsOpen;
@@ -40,6 +44,7 @@ namespace PlanetDiscover.Presentation.UI
             _onClosed = onClosed;
 
             EnsureUi();
+            if (_overwrite.IsOpen) { _overwrite.Cancel(); HideConfirmDialog(); }
             _openedFrame = Time.frameCount; // Enter/F que abriu o painel (interagir com o disco) não pode salvar no mesmo quadro
             _anim.Show(); // fade + zoom 0,965→1 + subida (instantâneo no EditMode e modo leve)
             RefreshSlots(pickDefaultSelection: true);
@@ -53,10 +58,33 @@ namespace PlanetDiscover.Presentation.UI
             _statusText.text = $"{message}\n[SETAS] escolher slot  ·  [ENTER / F] salvar no slot {slot}  ·  [ESC] fechar";
         }
 
-        /// <summary>Grava no slot (botão SALVAR AQUI e Enter/F usam o mesmo caminho).</summary>
-        private void SaveToSlot(int slotIdx)
+        /// <summary>Caminho único do SALVAR AQUI e do Enter/F: slot vazio grava direto; ocupado pede "Sobrescrever Slot N?".</summary>
+        private void RequestSave(int slotIdx)
+        {
+            int row = _slotIndexByRow.IndexOf(slotIdx);
+            bool exists = row >= 0 ? (row < _slotExistsByRow.Count && _slotExistsByRow[row]) : SlotExistsInSession(slotIdx);
+            if (SaveOverwritePrompt.RequiresConfirmation(exists))
+            {
+                _overwrite.Ask(slotIdx);
+                ShowConfirmDialog(slotIdx);
+                return;
+            }
+            CommitSave(slotIdx);
+        }
+
+        private bool SlotExistsInSession(int slotIdx)
+        {
+            if (_session == null) return false;
+            var summaries = _session.ListManualSaveSlots();
+            for (int i = 0; i < summaries.Length; i++)
+                if (summaries[i].SlotIndex == slotIdx) return summaries[i].Exists;
+            return false;
+        }
+
+        private void CommitSave(int slotIdx)
         {
             if (_session == null) return;
+            HideConfirmDialog();
             // Salvar não cura (HP/MP só dormindo no acampamento/nave/Base, com cura ou poção)
             var res = _session.SaveToManualSlot(slotIdx, _checkpointLocationLabel);
             int row = _slotIndexByRow.IndexOf(slotIdx);
@@ -65,8 +93,24 @@ namespace PlanetDiscover.Presentation.UI
             SetStatus(res.Message);
         }
 
+        private void ConfirmOverwrite()
+        {
+            if (!_overwrite.TryConfirm(out int slotIdx)) return;
+            CommitSave(slotIdx);
+        }
+
+        private void CancelOverwrite()
+        {
+            if (!_overwrite.IsOpen) return;
+            int slot = _overwrite.SlotIndex;
+            _overwrite.Cancel();
+            HideConfirmDialog();
+            SetStatus($"Sobrescrita do Slot {slot} cancelada");
+        }
+
         public void Close()
         {
+            if (_overwrite.IsOpen) { _overwrite.Cancel(); HideConfirmDialog(); }
             if (_anim != null) _anim.Hide(); // fade + zoom 1→0,975 em 0,14 s, input bloqueado até sumir
             var cb = _onClosed;
             _onClosed = null;
@@ -78,13 +122,21 @@ namespace PlanetDiscover.Presentation.UI
             if (!IsOpen) return;
             DesktopInputRouter.PollActiveDeviceAndRumble();
 
+            if (Time.frameCount <= _openedFrame) return; // ignora o quadro em que o painel abriu (e o Enter/F que o abriu)
+
+            // Confirmação de sobrescrita: ESC cancela SÓ o diálogo (o painel continua aberto); Enter/F confirma.
+            if (_overwrite.IsOpen)
+            {
+                if (DesktopInputRouter.WasCloseModalPressed()) { CancelOverwrite(); return; }
+                if (DesktopInputRouter.WasInteractOrConfirmPressed()) { ConfirmOverwrite(); return; }
+                return;
+            }
+
             if (DesktopInputRouter.WasCloseModalPressed())
             {
                 Close();
                 return;
             }
-
-            if (Time.frameCount <= _openedFrame) return; // ignora o quadro em que o painel abriu
 
             var kb = Keyboard.current;
             var gp = Gamepad.current;
@@ -99,7 +151,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             if (DesktopInputRouter.WasInteractOrConfirmPressed() && _selection.Index < _slotIndexByRow.Count)
-                SaveToSlot(_slotIndexByRow[_selection.Index]);
+                RequestSave(_slotIndexByRow[_selection.Index]);
         }
 
         private void ApplySelectionVisual()
@@ -155,6 +207,53 @@ namespace PlanetDiscover.Presentation.UI
 
             _statusText = CreateLabel(panel.transform, "StatusText", "",
                 font, 16, new Color(0.95f, 0.88f, 0.56f), new Vector2(0f, -258f), new Vector2(880f, 44f));
+
+            BuildConfirmDialog(cGo.transform, font);
+        }
+
+        private void BuildConfirmDialog(Transform canvas, Font font)
+        {
+            _confirmRoot = new GameObject("OverwriteConfirm");
+            _confirmRoot.transform.SetParent(canvas, false);
+            var rootRt = _confirmRoot.AddComponent<RectTransform>();
+            Stretch(rootRt);
+            var dim = _confirmRoot.AddComponent<Image>();
+            dim.color = new Color(0.02f, 0.03f, 0.06f, 0.72f); // engole cliques no painel atrás
+
+            var box = new GameObject("ConfirmBox");
+            box.transform.SetParent(_confirmRoot.transform, false);
+            var brt = box.AddComponent<RectTransform>();
+            brt.sizeDelta = new Vector2(560f, 200f);
+            box.AddComponent<Image>().color = new Color(0.07f, 0.09f, 0.13f, 0.98f);
+            var boxOutline = box.AddComponent<Outline>();
+            boxOutline.effectColor = new Color(0.98f, 0.82f, 0.30f, 0.95f);
+            boxOutline.effectDistance = new Vector2(2f, -2f);
+
+            _confirmLabel = CreateLabel(box.transform, "Question", "Sobrescrever Slot 1?",
+                font, 24, new Color(0.98f, 0.88f, 0.45f), new Vector2(0f, 44f), new Vector2(500f, 56f));
+
+            CreateLabel(box.transform, "Hint", "[ENTER] sim    ·    [ESC] não",
+                font, 14, new Color(0.70f, 0.74f, 0.80f), new Vector2(0f, 6f), new Vector2(500f, 28f));
+
+            CreateButton(box.transform, "BtnYes", "SIM", new Color(0.16f, 0.44f, 0.30f),
+                new Vector2(-90f, -52f), new Vector2(160f, 44f), font, ConfirmOverwrite);
+            CreateButton(box.transform, "BtnNo", "NÃO", new Color(0.45f, 0.16f, 0.16f),
+                new Vector2(90f, -52f), new Vector2(160f, 44f), font, CancelOverwrite);
+
+            _confirmRoot.SetActive(false);
+        }
+
+        private void ShowConfirmDialog(int slotIdx)
+        {
+            if (_confirmRoot == null) return;
+            if (_confirmLabel != null) _confirmLabel.text = $"Sobrescrever Slot {slotIdx}?";
+            _confirmRoot.SetActive(true);
+            _confirmRoot.transform.SetAsLastSibling();
+        }
+
+        private void HideConfirmDialog()
+        {
+            if (_confirmRoot != null) _confirmRoot.SetActive(false);
         }
 
         private void RefreshSlots(bool pickDefaultSelection = false)
@@ -170,6 +269,7 @@ namespace PlanetDiscover.Presentation.UI
                 Destroy(old);
             }
             _slotIndexByRow.Clear();
+            _slotExistsByRow.Clear();
             _rowOutlines.Clear();
 
             var summaries = _session.ListManualSaveSlots();
@@ -191,6 +291,7 @@ namespace PlanetDiscover.Presentation.UI
                 outline.effectDistance = new Vector2(2f, -2f);
                 outline.enabled = false;
                 _slotIndexByRow.Add(slotIdx);
+                _slotExistsByRow.Add(s.Exists);
                 _rowOutlines.Add(outline);
 
                 string korrTag = s.KorrLoyaltyEarned
@@ -207,7 +308,7 @@ namespace PlanetDiscover.Presentation.UI
                 lbl.alignment = TextAnchor.MiddleLeft;
 
                 CreateButton(row.transform, "BtnSave", "SALVAR AQUI", new Color(0.16f, 0.44f, 0.30f),
-                    new Vector2(205f, 0f), new Vector2(150f, 44f), font, () => SaveToSlot(slotIdx));
+                    new Vector2(205f, 0f), new Vector2(150f, 44f), font, () => RequestSave(slotIdx));
 
                 CreateButton(row.transform, "BtnLoad", "CARREGAR",
                     s.Exists ? new Color(0.20f, 0.34f, 0.56f) : new Color(0.22f, 0.22f, 0.25f),
