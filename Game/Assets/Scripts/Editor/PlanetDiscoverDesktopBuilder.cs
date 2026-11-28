@@ -37,7 +37,9 @@ namespace PlanetDiscover.Editor
             PrepareDesktopProjectSettings(BuildTarget.StandaloneWindows64);
 
             string projectRoot = Directory.GetParent(Application.dataPath).FullName;
-            string outDir = Path.Combine(projectRoot, "Builds", "Windows64");
+            // PD_BUILD_OUT: pasta de saída opcional (igual ao Linux; QA builda numa cópia e entrega em outro lugar).
+            string envOutWin = Environment.GetEnvironmentVariable("PD_BUILD_OUT");
+            string outDir = string.IsNullOrWhiteSpace(envOutWin) ? Path.Combine(projectRoot, "Builds", "Windows64") : Path.GetFullPath(envOutWin);
             Directory.CreateDirectory(outDir);
             string exePath = Path.Combine(outDir, "Planet Discover.exe");
 
