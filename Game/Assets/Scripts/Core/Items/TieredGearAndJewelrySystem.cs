@@ -465,9 +465,13 @@ namespace PlanetDiscover.Core.Items
             if (string.IsNullOrWhiteSpace(skillId))
                 return "Textures/UI/Items/neck_skill_t6";
 
-            string stem = SkillToAmuletStemAliases.TryGetValue(skillId, out string alias)
-                ? alias
+            // Herdeiro de ANU (anu_*): usa a mesma skill que o jogo já associa ao ícone, depois o alias de amuleto dela
+            string id = PlanetDiscover.Core.Combat.ClassSkillBarAndCooldownSystem.ProtagonistSkillIconAliases.TryGetValue(skillId, out string iconAlias)
+                ? iconAlias
                 : skillId;
+            string stem = SkillToAmuletStemAliases.TryGetValue(id, out string alias)
+                ? alias
+                : id;
             return $"Textures/UI/Items/Amulets/neck_{stem}_t6";
         }
 
