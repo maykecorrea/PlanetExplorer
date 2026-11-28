@@ -1,6 +1,8 @@
 using NUnit.Framework;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.UI;
+using UnityEngine;
 
 namespace PlanetDiscover.Tests.EditMode
 {
@@ -169,6 +171,59 @@ namespace PlanetDiscover.Tests.EditMode
             var empty = new ClassSkillBarSlotData { HasSkill = false };
             Assert.AreEqual("", SkillTooltipFormatter.Title(empty));
             Assert.AreEqual("", SkillTooltipFormatter.MetaLine(empty));
+        }
+
+        [Test]
+        public void DamagePopupStyle_ClassifiesByType_AndKeepsLegacyNormalValues()
+        {
+            Assert.AreEqual(DamagePopupCategory.Normal, DamagePopupStyleCatalog.Classify(DamagePopupKind.Fire, false, false));
+            Assert.AreEqual(DamagePopupCategory.Critical, DamagePopupStyleCatalog.Classify(DamagePopupKind.Fire, true, false));
+            Assert.AreEqual(DamagePopupCategory.Critical, DamagePopupStyleCatalog.Classify(DamagePopupKind.Physical, false, true));
+            Assert.AreEqual(DamagePopupCategory.Heal, DamagePopupStyleCatalog.Classify(DamagePopupKind.Heal, true, false));
+            Assert.AreEqual(DamagePopupCategory.Status, DamagePopupStyleCatalog.Classify(DamagePopupKind.Status, false, false));
+            Assert.AreEqual(DamagePopupCategory.Defensive, DamagePopupStyleCatalog.Classify(DamagePopupKind.Dodge, true, false));
+
+            var normal = DamagePopupStyleCatalog.Resolve(DamagePopupKind.Physical, false, false, cheap: false);
+            Assert.AreEqual(1.05f, normal.Scale, 0.0001f);
+            Assert.AreEqual(1.68f, normal.RiseSpeed, 0.0001f);
+            Assert.AreEqual(1.24f, normal.PopPeak, 0.0001f);
+            Assert.AreEqual(8, normal.OutlineLayers);
+
+            var crit = DamagePopupStyleCatalog.Resolve(DamagePopupKind.Physical, true, false, cheap: false);
+            var heal = DamagePopupStyleCatalog.Resolve(DamagePopupKind.Heal, false, false, cheap: false);
+            var status = DamagePopupStyleCatalog.Resolve(DamagePopupKind.Status, false, false, cheap: false);
+            Assert.Greater(crit.Scale, normal.Scale);
+            Assert.Greater(crit.PopPeak, normal.PopPeak);
+            Assert.Greater(crit.ShakeAmplitude, 0f);
+            Assert.Less(heal.RiseSpeed, normal.RiseSpeed, "Cura sobe mais devagar.");
+            Assert.Less(status.Scale, normal.Scale, "Status é texto menor.");
+        }
+
+        [Test]
+        public void DamagePopupStyle_CheapMode_HalvesOutlines_AndRemovesShake()
+        {
+            var crit = DamagePopupStyleCatalog.Resolve(DamagePopupKind.Ice, true, false, cheap: true);
+            Assert.AreEqual(4, crit.OutlineLayers);
+            Assert.AreEqual(0f, crit.ShakeAmplitude, 0.0001f);
+        }
+
+        [Test]
+        public void DamagePopup_Critical_PullsElementColorTowardGold_ButNormalKeepsPalette()
+        {
+            var crit = FloatingDamageNumberSystem.Spawn(Vector3.zero, 99, DamagePopupKind.Physical, isCritical: true);
+            var norm = FloatingDamageNumberSystem.Spawn(Vector3.zero, 99, DamagePopupKind.Physical);
+            try
+            {
+                Assert.AreEqual(DamagePopupCategory.Critical, crit.Category);
+                Assert.Less(crit.MainColor.b, 0.80f, "Crítico físico deve ficar dourado, não branco puro.");
+                Assert.AreEqual(FloatingDamageNumberSystem.ResolveColor(DamagePopupKind.Physical), norm.MainColor);
+                Assert.AreEqual("99!", crit.DisplayedText);
+            }
+            finally
+            {
+                Object.DestroyImmediate(crit.gameObject);
+                Object.DestroyImmediate(norm.gameObject);
+            }
         }
     }
 }
