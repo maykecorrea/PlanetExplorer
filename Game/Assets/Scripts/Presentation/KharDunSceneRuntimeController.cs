@@ -1170,6 +1170,15 @@ namespace PlanetDiscover.Presentation
         /// Teleporte curto do herói (skills de "passo"/blink): só para chão andável, sem obstáculo e no mesmo
         /// nível (desnível ≤ 1 m — nunca sobe/desce penhasco). Câmera segue suave. Retorna false se o destino não serve.
         /// </summary>
+        /// <summary>O herói pode ficar em <paramref name="dest"/>? (grid andável, degrau ≤ 1 m, sem prop bloqueando). Mesmas regras do TryBlinkHeroTo, sem mover.</summary>
+        public bool CanHeroStandAt(Vector3 dest)
+        {
+            if (_heroActor == null) return false;
+            if (!IsWorldPointWalkable(dest, out float gridY)) return false;
+            if (Mathf.Abs(gridY - _currentHeroGroundY) > 1.0f) return false;
+            return !HasBlockingObstacleAt(dest, gridY);
+        }
+
         public bool TryBlinkHeroTo(Vector3 dest, Vector3 lookAt)
         {
             if (_heroActor == null) return false;

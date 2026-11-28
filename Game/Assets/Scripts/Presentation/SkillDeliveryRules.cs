@@ -262,6 +262,45 @@ namespace PlanetDiscover.Presentation
             return cur;
         }
 
+        /// <summary>Abaixo disto a esquiva "não saiu do lugar": tenta outras direções (ver <see cref="ResolveDodgeEnd"/>).</summary>
+        public const float DodgeMinUsefulMeters = 1.0f;
+
+        private static readonly float[] DodgeFallbackAngles = { 45f, -45f, 90f, -90f, 135f, -135f, 180f };
+
+        /// <summary>
+        /// Destino da esquiva: segue a direção pedida (mouse/analógico) pelo grid; se ela está bloqueada (parede/prop logo à frente) e o
+        /// deslocamento sairia menor que <see cref="DodgeMinUsefulMeters"/>, testa 45°, 90°, 135° e 180° para cada lado (do mais perto da
+        /// direção pedida ao mais longe) e usa a 1ª que dá deslocamento útil; se nenhuma der, a que andar mais. Encurralado = não sai do lugar.
+        /// Sempre validada por <paramref name="canMove"/> (grid + props), então nunca atravessa parede.
+        /// </summary>
+        public static Vector3 ResolveDodgeEnd(Vector3 from, Vector3 preferredDir, float maxDistance, float step,
+            Func<float, float, float, float, bool> canMove, out Vector3 usedDir)
+        {
+            Vector3 d = new Vector3(preferredDir.x, 0f, preferredDir.z);
+            usedDir = Vector3.zero;
+            if (d.sqrMagnitude < 1e-6f || maxDistance <= 0f) return from;
+            d.Normalize();
+            usedDir = d;
+
+            Vector3 best = ResolveLineEnd(from, d, maxDistance, step, canMove);
+            float bestDist = FlatDistance(from, best);
+            float minUseful = Mathf.Min(DodgeMinUsefulMeters, maxDistance);
+            if (bestDist >= minUseful) return best;
+
+            for (int i = 0; i < DodgeFallbackAngles.Length; i++)
+            {
+                Vector3 cd = Quaternion.AngleAxis(DodgeFallbackAngles[i], Vector3.up) * d;
+                Vector3 e = ResolveLineEnd(from, cd, maxDistance, step, canMove);
+                float dist = FlatDistance(from, e);
+                if (dist > bestDist + 0.05f)
+                {
+                    best = e; bestDist = dist; usedDir = cd;
+                    if (bestDist >= minUseful) break;
+                }
+            }
+            return best;
+        }
+
         public static float FlatDistance(Vector3 a, Vector3 b)
         {
             float dx = a.x - b.x, dz = a.z - b.z;
