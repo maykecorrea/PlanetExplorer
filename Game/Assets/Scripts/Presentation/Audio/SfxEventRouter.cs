@@ -197,11 +197,20 @@ namespace PlanetDiscover.Presentation.Audio
                     StartAmbience("amb_mothership_loop");
                 }
             }
-            if (_mother != null && _motherHero == null)
-            {
-                var ha = FindFirstObjectByType<HeroAnimationController>();
-                if (ha != null) { _motherHero = ha.transform; _heroLastPos = _motherHero.position; _heroStepDist = 0f; }
-            }
+            SyncMotherHero();
+        }
+
+        /// <summary>
+        /// Herói da Nave-Mãe = o ator do próprio MotherShipInteriorRuntimeController (HeroTransform, o mesmo dono do rig
+        /// e do HeroAnimationController do herói). Nunca "o 1º HeroAnimationController da cena" (poderia ser NPC/inimigo).
+        /// Relê a cada chamada porque o ator some e volta no respawn/troca de deck.
+        /// </summary>
+        private void SyncMotherHero()
+        {
+            var ht = _mother != null ? _mother.HeroTransform : null;
+            if (ht == _motherHero) return;
+            _motherHero = ht;
+            if (ht != null) { _heroLastPos = ht.position; _heroStepDist = 0f; }
         }
 
         private void BindScene(KharDunSceneRuntimeController s)
@@ -554,6 +563,7 @@ namespace PlanetDiscover.Presentation.Audio
 
         private void TickMotherShipFootsteps()
         {
+            SyncMotherHero();
             if (_motherHero == null) return;
             Footstep(ref _heroLastPos, ref _heroStepDist, _motherHero.position, 1.55f, "hero/footstep_metal", 0.55f);
         }
