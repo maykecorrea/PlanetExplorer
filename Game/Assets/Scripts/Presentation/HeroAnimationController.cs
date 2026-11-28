@@ -91,6 +91,7 @@ namespace PlanetDiscover.Presentation
         public const float RunStopBlendInSeconds = 0.10f;
         public const float RunStopBlendOutSeconds = 0.22f;
         public const float RunResumeBlendSeconds = 0.10f;
+        public const float IdleToRunBlendSeconds = 0.18f;
 
         public static readonly Dictionary<HeroMotionState, string> ClipResourceNames = new Dictionary<HeroMotionState, string>
         {
@@ -631,7 +632,11 @@ namespace PlanetDiscover.Presentation
             TriggerActionAnimation(hitState, 0.48f);
         }
 
-        public void TriggerDeath()
+        public void TriggerDeath() => TriggerDeath(1f);
+
+        /// <summary>Morte que fica no chão (não volta ao idle). <paramref name="playbackSpeed"/> acelera a queda
+        /// (ex.: "Dying" só chega ao chão em 3,3 s de clip).</summary>
+        public void TriggerDeath(float playbackSpeed)
         {
             if (IsDead) return;
             IsDead = true;
@@ -639,6 +644,47 @@ namespace PlanetDiscover.Presentation
             _actionOverrideTimer = 999f;
             CurrentState = HeroMotionState.Dying;
             PlayClipForCurrentState(instant: false, previousState: CurrentState);
+            if (playbackSpeed > 0.01f && Mathf.Abs(playbackSpeed - 1f) > 0.01f && ActivePlayable.IsValid())
+            {
+                ActivePlayable.SetSpeed(playbackSpeed);
+                CurrentPlaybackSpeed = playbackSpeed;
+            }
+        }
+
+        /// <summary>Segundos de clip até o quadril chegar ao chão (medido no Blender, 90% da queda).</summary>
+        public static float GetDeathFallClipSeconds(string clipResourceName)
+        {
+            switch (clipResourceName)
+            {
+                case "Dying": return 3.27f;
+                case "Sword_and_Shield_Pack_sword and shield death": return 1.60f;
+                case "Sword_and_Shield_Pack_sword and shield death (2)": return 3.17f;
+                default: return 1.6f;
+            }
+        }
+
+        /// <summary>Reação curta e direcional ao golpe (tempo medido: pico em ~0,1 s, some em ~0,4 s).
+        /// Não interrompe um golpe já comprometido (o inimigo termina o ataque que telegrafou).</summary>
+        public bool TriggerTimedHitReact(Vector3 attackerWorldPos, float maxSeconds = 0.42f)
+        {
+            if (IsDead || IsActionCommitted) return false;
+            if (_loadedClips.Count == 0) LoadAllClipsFromResources();
+            Vector3 toAttacker = attackerWorldPos - transform.position;
+            toAttacker.y = 0f;
+            HeroMotionState hitState = HeroMotionState.HitReactGut;
+            if (toAttacker.sqrMagnitude > 0.01f)
+            {
+                float rightDot = Vector3.Dot(transform.right, toAttacker.normalized);
+                if (rightDot < -0.35f) hitState = HeroMotionState.HitReactLeft;
+                else if (rightDot > 0.35f) hitState = HeroMotionState.HitReactRight;
+            }
+            if (!_loadedClips.TryGetValue(hitState, out var clip) || clip == null)
+            {
+                hitState = HeroMotionState.ReactionHit;
+                if (!_loadedClips.TryGetValue(hitState, out clip) || clip == null) return false;
+            }
+            var info = PlayTimedAction(GetResourceNameOfClip(clip), hitState, 0.10f, "hit", null, 0.05f, 0.8f, 2.2f, maxSeconds);
+            return info.Valid;
         }
 
         public void TriggerAmbientIdleState(HeroMotionState state, float phaseOffsetSeconds = 0.2f)
@@ -798,6 +844,9 @@ namespace PlanetDiscover.Presentation
         }
 
         public const float RecoveryTailSeconds = 0.16f;
+        /// <summary>Blend de entrada do golpe: cabe na antecipação (impacto ≥ 0,20 s) e evita pop do tronco
+        /// vindo da corrida ou do golpe anterior (0,06 s dava 11 cm/quadro na cabeça).</summary>
+        public static float StrikeBlendSeconds = 0.12f;
         public const float AnticipationLeadClipSeconds = 0.10f;
 
         private bool _timedActive;
@@ -1602,7 +1651,13 @@ namespace PlanetDiscover.Presentation
             if (IsCyclicGaitState(fromState) && IsCyclicGaitState(toState))
                 return GaitSyncBlendSeconds; // fase sincronizada: pode ser mais longo sem cruzar pernas
             if (toState == HeroMotionState.RunForward)
-                return RunResumeBlendSeconds;
+            {
+                // Retomada no meio da parada: rápida. Parado → correr: o tronco inclina ~30 cm para frente;
+                // em 0,10 s isso dava 7 cm/quadro na cabeça (pop). Saindo de golpe/reação: meio-termo.
+                if (fromState == HeroMotionState.RunStopTransition) return RunResumeBlendSeconds;
+                if (fromState == HeroMotionState.IdleOrStop) return IdleToRunBlendSeconds;
+                return 0.14f;
+            }
             if (IsCyclicGaitState(fromState) && toState == HeroMotionState.IdleOrStop)
                 return 0.18f;
             return 0.14f;
