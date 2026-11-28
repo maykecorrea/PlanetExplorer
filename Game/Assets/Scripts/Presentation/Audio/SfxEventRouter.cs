@@ -115,6 +115,7 @@ namespace PlanetDiscover.Presentation.Audio
         private readonly HashSet<UnityEngine.UIElements.VisualElement> _uitkRoots = new HashSet<UnityEngine.UIElements.VisualElement>();
         private object _lastHover;
         private float _bannerCd;
+        private readonly SfxClickGate _clickGate = new SfxClickGate();
         private float _lastImmuneAt = -10f;
 
         private static float Now => Time.unscaledTime;
@@ -843,7 +844,19 @@ namespace PlanetDiscover.Presentation.Audio
             PlayUi("ui", "hover", 0.6f);
         }
 
-        public void PlayUiClick(bool tab)
+        /// <summary>
+        /// Clique de botão: NÃO toca na hora. Fica pendente até o LateUpdate e só toca se nenhum painel abriu
+        /// (antes ou depois, no mesmo frame, ou há ≤ 0,1 s): botão que abre painel toca só o som de abrir.
+        /// </summary>
+        public void PlayUiClick(bool tab) => _clickGate.NoteClick(tab);
+
+        private void LateUpdate()
+        {
+            if (_mx == null || !_clickGate.HasPending) return;
+            if (_clickGate.TryFlush(Now, out bool tab)) PlayUiClickNow(tab);
+        }
+
+        private void PlayUiClickNow(bool tab)
         {
             if (_mx == null) return;
             if (tab) PlayUi("ui", "tab");
@@ -910,6 +923,7 @@ namespace PlanetDiscover.Presentation.Audio
 
         private void OnPanelChanged(string panelName, bool open)
         {
+            if (open) _clickGate.NoteOpen(Now);
             if (_mx == null) return;
             string n = panelName ?? string.Empty;
             if (open && (n.IndexOf("invent", System.StringComparison.OrdinalIgnoreCase) >= 0
