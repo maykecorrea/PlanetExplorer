@@ -916,7 +916,7 @@ namespace PlanetDiscover.Presentation
             var info = ComputeTimedAction(clipName, clip, desiredImpactSeconds, minPlayback, maxPlayback, maxTotalSeconds);
             if (!info.Valid) return info;
 
-            if (_timedActive && !_timedImpactFired) RaiseActionEvent(ActionEventKind.End, _timedTag);
+            if (_timedActive) RaiseActionEvent(ActionEventKind.End, _timedTag); // toda ação interrompida fecha com End (VFX/som não ficam pendurados)
             float start = info.StartNormalized;
 
             CurrentState = state;
