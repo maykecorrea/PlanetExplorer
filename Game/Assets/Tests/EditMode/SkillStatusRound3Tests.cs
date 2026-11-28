@@ -10,6 +10,7 @@ namespace PlanetDiscover.Tests.EditMode
     /// Rodada 3 das skills (decisões do 3d Specialist): acertos por nível, imunidades/meia duração de Boss e General,
     /// Burn, Blind, Silence, Petrify × Stop, Undead, Reraise, Reflect, Float, Invisible. Rodada 4: turno de 4 s (Doom 12 s),
     /// tetos de Poison/Burn no Boss/General, Berserk +50%, dano dobrado ao sair do Invisible, Stop do time_dilation, congelar pelo PlayableGraph.
+    /// Rodada 5: duração padrão 2 turnos (8 s); Invisible dobra só o 1º acerto da resolução.
     /// </summary>
     public class SkillStatusRound3Tests
     {
@@ -288,6 +289,46 @@ namespace PlanetDiscover.Tests.EditMode
             int single = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(10, 10, 45, 20, false, 1f, 1f);
             int doubled = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(10, 10, 45, 20, false, 1f, 1f * MapStatusRules.InvisibleOpenerDamageMultiplier);
             Assert.Greater(doubled, single);
+        }
+
+        [Test]
+        public void Invisible_OpenerDoublesOnlyTheFirstHit_RestOfResolutionStaysNormal()
+        {
+            int[] parts = SkillHitRules.SplitTotal(100, 4); // ex.: 4 golpes / ticks do canal
+            bool pending = true;
+            int first = MapStatusRules.ApplyOpenerToHit(parts[0], ref pending);
+            Assert.AreEqual(parts[0] * 2, first);
+            Assert.IsFalse(pending, "o bônus se consome no 1º acerto");
+            for (int i = 1; i < parts.Length; i++)
+                Assert.AreEqual(parts[i], MapStatusRules.ApplyOpenerToHit(parts[i], ref pending), "partes seguintes, ricochete e ticks ficam normais");
+            Assert.AreEqual(100 + parts[0], first + parts[1] + parts[2] + parts[3]); // soma = fórmula + o bônus só do 1º
+
+            pending = true;
+            Assert.AreEqual(0, MapStatusRules.ApplyOpenerToHit(0, ref pending), "acerto vazio não consome o bônus");
+            Assert.IsTrue(pending);
+            Assert.AreEqual(20, MapStatusRules.ApplyOpenerToHit(10, ref pending));
+            Assert.IsFalse(pending);
+
+            // ricochete: 1º alvo dobrado, os seguintes normais (mesma resolução)
+            pending = true;
+            Assert.AreEqual(40, MapStatusRules.ApplyOpenerToHit(20, ref pending));
+            Assert.AreEqual(20, MapStatusRules.ApplyOpenerToHit(20, ref pending));
+            Assert.AreEqual(20, MapStatusRules.ApplyOpenerToHit(20, ref pending));
+        }
+
+        [Test]
+        public void DefaultStatusDuration_IsTwoTurnsWhenDocHasNoValue_CatalogValuesKept()
+        {
+            Assert.AreEqual(8f, MapStatusRules.DefaultStatusDurationSeconds);
+            Assert.AreEqual(2 * MapStatusRules.StatusTickSeconds, MapStatusRules.DefaultStatusDurationSeconds, 1e-4f);
+            Assert.AreEqual(8f, MapStatusRules.ResolveDurationSeconds("qualquer", StatusEffectType.Stop), 1e-4f);
+            Assert.AreEqual(8f, MapStatusRules.ResolveDurationSeconds("", StatusEffectType.Poison), 1e-4f);
+            // Colapso não tem StatusDuration no catálogo: ao aplicar Stop (sem já estar em Stop) usa 2 turnos
+            Assert.AreEqual(8f, MapStatusRules.ResolveDurationSeconds("ora_temporal_collapse", StatusEffectType.Stop), 1e-4f);
+            // valores do doc/catálogo permanecem
+            Assert.AreEqual(14f, MapStatusRules.ResolveDurationSeconds("ora_chrono_dart", StatusEffectType.Slow), 1e-4f);
+            Assert.AreEqual(20f, MapStatusRules.ResolveDurationSeconds("ora_stasis_prison", StatusEffectType.Stop), 1e-4f);
+            Assert.AreEqual(6f, MapStatusRules.ResolveDurationSeconds("anu_passo_dimensional", StatusEffectType.Haste), 1e-4f);
         }
 
         // ===== Extensão de Stop (ora_temporal_collapse) =====
