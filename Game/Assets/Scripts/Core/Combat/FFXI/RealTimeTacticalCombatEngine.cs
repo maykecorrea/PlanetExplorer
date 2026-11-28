@@ -1218,7 +1218,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 if (TerrainMap != null) monster.InWater = TerrainMap.IsInWater(destX, destZ);
                 if (primaryTarget != null)
                     monster.FacingYawDeg = ComputeYawTowards(monster.PositionX, monster.PositionZ, primaryTarget.PositionX, primaryTarget.PositionZ, monster.FacingYawDeg);
-                Log($"✨ [{skill.DisplayName}] {monster.Name} piscou dimensionalmente para ({destX:0.1}, {destZ:0.1} · Alt +{monster.ElevationY:0.1}m)!");
+                Log($"✨ [{skill.DisplayName}] {monster.Name} piscou dimensionalmente para ({destX:0.0}, {destZ:0.0} · Alt +{monster.ElevationY:0.0}m)!");
                 return;
             }
 
@@ -1521,12 +1521,12 @@ namespace PlanetDiscover.Core.Combat.FFXI
             float dist = Distance2D(attacker, target);
             if (dist > effRange + 1.2f)
             {
-                Log($"{attacker.Name} está fora do alcance ({dist:0.1}m > {effRange:0.1}m) para usar {ws.Name}!");
+                Log($"{attacker.Name} está fora do alcance ({dist:0.0}m > {effRange:0.0}m) para usar {ws.Name}!");
                 return default;
             }
             if (!attacker.IsRangedArchetype && ws.DamageType != WeaponSkillDamageType.Magical && !adv.CanMeleeReachVertically)
             {
-                Log($"⚠ BLOQUEIO VERTICAL! {attacker.Name} (Alt {attacker.ElevationY:0.1}m) não alcança {target.Name} (Alt {target.ElevationY:0.1}m) em melee — suba pela rampa ou use ataque à distância!");
+                Log($"⚠ BLOQUEIO VERTICAL! {attacker.Name} (Alt {attacker.ElevationY:0.0}m) não alcança {target.Name} (Alt {target.ElevationY:0.0}m) em melee — suba pela rampa ou use ataque à distância!");
                 return default;
             }
 
@@ -1695,7 +1695,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             float dist = Distance2D(caster, target);
             if (dist > spellRange + 0.5f)
             {
-                Log($"{caster.Name} está fora do alcance mágico ({dist:0.1}m > {spellRange:0.1}m — suba um platô para ganhar +alcance!).");
+                Log($"{caster.Name} está fora do alcance mágico ({dist:0.0}m > {spellRange:0.0}m — suba um platô para ganhar +alcance!).");
                 return 0;
             }
 
@@ -1795,7 +1795,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             else
                 EmitDamagePopup(target, caster, 0, element, isDodge: true, customLabel: "IMUNE");
             string reactionTag = reaction.TriggeredReactions.Count > 0 ? $" · COMBO [{reaction.SummaryLog}]!" : "";
-            string extraTag = waterLightningSynergy ? " · CONDUTIVIDADE ÁGUA+RAIO (+30%)!" : (adv.IsHighGround ? $" · TERRENO ALTO (+{adv.HeightDelta:0.1}m)" : "");
+            string extraTag = waterLightningSynergy ? " · CONDUTIVIDADE ÁGUA+RAIO (+30%)!" : (adv.IsHighGround ? $" · TERRENO ALTO (+{adv.HeightDelta:0.0}m)" : "");
             Log(isMb
                 ? $"MAGIC BURST! {caster.Name} lançou {element} em {target.Name} ({dmg} dano · Clima/Dia {dayWeatherBonus * 100f:+0;-0;0}%{extraTag}{reactionTag})!"
                 : $"{caster.Name} lançou magia {element} em {target.Name} ({dmg} dano{extraTag}{reactionTag}).");
@@ -1845,7 +1845,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                             burstTotal += dmg;
                         }
                     }
-                    Log($"⚡ TEMPESTADE SOBERANA! {caster.Name} expandiu Campo Elétrico de {field.Radius:0.1}m por {field.DurationSeconds:0}s (+35% dano e +2 Chains dentro da zona)!");
+                    Log($"⚡ TEMPESTADE SOBERANA! {caster.Name} expandiu Campo Elétrico de {field.Radius:0.0}m por {field.DurationSeconds:0}s (+35% dano e +2 Chains dentro da zona)!");
                     return Math.Max(1, burstTotal);
                 }
 
@@ -1979,7 +1979,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             var adv = EvaluateTacticalAdvantage(attacker, target);
             if (dist > attacker.AttackRange + 1.5f)
             {
-                Log($"{attacker.Name} precisa se aproximar para empurrar {target.Name} ({dist:0.1}m).");
+                Log($"{attacker.Name} precisa se aproximar para empurrar {target.Name} ({dist:0.0}m).");
                 return 0;
             }
             if (!attacker.IsRangedArchetype && !adv.CanMeleeReachVertically)
@@ -1994,7 +1994,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 ? ApplyPushDisplacementWithPhysics(attacker, target, pushMeters, isCriticalPush: false)
                 : 0;
             if (extraPhysDmg == 0)
-                Log($"💥 EMPURRÃO TÁTICO! {attacker.Name} empurrou {target.Name} {pushMeters:0.1}m ({impactDmg} dano).");
+                Log($"💥 EMPURRÃO TÁTICO! {attacker.Name} empurrou {target.Name} {pushMeters:0.0}m ({impactDmg} dano).");
 
             return impactDmg + extraPhysDmg;
         }
@@ -2012,7 +2012,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             var targetGear = EvaluateCombatantGear(target);
             if (targetGear.ImmuneKnockback)
             {
-                Log($"🛡 IMUNE A KNOCKBACK! A armadura de {target.Name} absorveu o arremesso de {pushMeters:0.1}m!");
+                Log($"🛡 IMUNE A KNOCKBACK! A armadura de {target.Name} absorveu o arremesso de {pushMeters:0.0}m!");
                 return 0;
             }
 
@@ -2063,7 +2063,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 EmitDamagePopup(target, attacker, fallDmg, ElementType.Earth, isCritical: true);
                 bonusDmg += fallDmg;
                 string src = isCriticalPush ? (attacker.EffectiveIsMonk ? "CRÍTICO DE MONK" : "GOLPE CRÍTICO") : "EMPURRÃO";
-                Log($"⬇ QUEDA DE PLATÔ ({src})! {attacker.Name} arremessou {target.Name} {pushMeters:0.1}m — queda de {drop:0.1}m (-{fallDmg} HP · -250 TP)!");
+                Log($"⬇ QUEDA DE PLATÔ ({src})! {attacker.Name} arremessou {target.Name} {pushMeters:0.0}m — queda de {drop:0.0}m (-{fallDmg} HP · -250 TP)!");
                 if (target.CurrentHp <= 0) HandleCombatantZeroHp(target);
             }
 
