@@ -1,6 +1,8 @@
 using System;
 using PlanetDiscover.Backend;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace PlanetDiscover.Presentation.UI
@@ -20,6 +22,10 @@ namespace PlanetDiscover.Presentation.UI
         private Text _statusText;
         private Action _onClosed;
         private UguiPanelTransition _anim;
+        private readonly SaveSlotSelection _selection = new SaveSlotSelection(4);
+        private readonly List<int> _slotIndexByRow = new List<int>();
+        private readonly List<Outline> _rowOutlines = new List<Outline>();
+        private int _openedFrame = -1;
 
         /// <summary>Estado lógico: fechando já é falso (a animação de saída não conta).</summary>
         public bool IsOpen => _anim != null && _anim.IsOpen;
@@ -34,9 +40,29 @@ namespace PlanetDiscover.Presentation.UI
             _onClosed = onClosed;
 
             EnsureUi();
+            _openedFrame = Time.frameCount; // Enter/F que abriu o painel (interagir com o disco) não pode salvar no mesmo quadro
             _anim.Show(); // fade + zoom 0,965→1 + subida (instantâneo no EditMode e modo leve)
-            _statusText.text = $"Checkpoint ativo ({_checkpointLocationLabel}) — Escolha 1 dos 4 slots independentes para Salvar ou Carregar.";
-            RefreshSlots();
+            RefreshSlots(pickDefaultSelection: true);
+            SetStatus($"Checkpoint ativo ({_checkpointLocationLabel})");
+        }
+
+        private void SetStatus(string message)
+        {
+            if (_statusText == null) return;
+            int slot = _selection.Index < _slotIndexByRow.Count ? _slotIndexByRow[_selection.Index] : _selection.Index + 1;
+            _statusText.text = $"{message}\n[SETAS] escolher slot  ·  [ENTER / F] salvar no slot {slot}  ·  [ESC] fechar";
+        }
+
+        /// <summary>Grava no slot (botão SALVAR AQUI e Enter/F usam o mesmo caminho).</summary>
+        private void SaveToSlot(int slotIdx)
+        {
+            if (_session == null) return;
+            // Salvar não cura (HP/MP só dormindo no acampamento/nave/Base, com cura ou poção)
+            var res = _session.SaveToManualSlot(slotIdx, _checkpointLocationLabel);
+            int row = _slotIndexByRow.IndexOf(slotIdx);
+            if (row >= 0) _selection.Select(row);
+            RefreshSlots(pickDefaultSelection: false);
+            SetStatus(res.Message);
         }
 
         public void Close()
@@ -53,7 +79,33 @@ namespace PlanetDiscover.Presentation.UI
             DesktopInputRouter.PollActiveDeviceAndRumble();
 
             if (DesktopInputRouter.WasCloseModalPressed())
+            {
                 Close();
+                return;
+            }
+
+            if (Time.frameCount <= _openedFrame) return; // ignora o quadro em que o painel abriu
+
+            var kb = Keyboard.current;
+            var gp = Gamepad.current;
+            int delta = 0;
+            if ((kb != null && kb.upArrowKey.wasPressedThisFrame) || (gp != null && gp.dpad.up.wasPressedThisFrame)) delta = -1;
+            else if ((kb != null && kb.downArrowKey.wasPressedThisFrame) || (gp != null && gp.dpad.down.wasPressedThisFrame)) delta = 1;
+            if (delta != 0)
+            {
+                _selection.Move(delta);
+                ApplySelectionVisual();
+                SetStatus("Slot selecionado");
+            }
+
+            if (DesktopInputRouter.WasInteractOrConfirmPressed() && _selection.Index < _slotIndexByRow.Count)
+                SaveToSlot(_slotIndexByRow[_selection.Index]);
+        }
+
+        private void ApplySelectionVisual()
+        {
+            for (int i = 0; i < _rowOutlines.Count; i++)
+                if (_rowOutlines[i] != null) _rowOutlines[i].enabled = i == _selection.Index;
         }
 
         private void EnsureUi()
@@ -70,6 +122,7 @@ namespace PlanetDiscover.Presentation.UI
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             cGo.AddComponent<GraphicRaycaster>();
+            UguiEventSystemBootstrap.Ensure(); // sem EventSystem nenhum clique chega aos botões (as cenas Khar-Dûn não têm um)
 
             var dim = new GameObject("DimBg");
             dim.transform.SetParent(cGo.transform, false);
@@ -104,15 +157,26 @@ namespace PlanetDiscover.Presentation.UI
                 font, 16, new Color(0.95f, 0.88f, 0.56f), new Vector2(0f, -258f), new Vector2(880f, 44f));
         }
 
-        private void RefreshSlots()
+        private void RefreshSlots(bool pickDefaultSelection = false)
         {
             if (_session == null || _slotsContainer == null) return;
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
             for (int i = _slotsContainer.childCount - 1; i >= 0; i--)
-                Destroy(_slotsContainer.GetChild(i).gameObject);
+            {
+                // Desliga já: Destroy só remove no fim do quadro e as linhas velhas não podem contar como slots.
+                var old = _slotsContainer.GetChild(i).gameObject;
+                old.SetActive(false);
+                Destroy(old);
+            }
+            _slotIndexByRow.Clear();
+            _rowOutlines.Clear();
 
             var summaries = _session.ListManualSaveSlots();
+            var exists = new bool[summaries.Length];
+            for (int k = 0; k < summaries.Length; k++) exists[k] = summaries[k].Exists;
+            if (pickDefaultSelection) _selection.PickDefault(exists);
+
             foreach (var s in summaries)
             {
                 int slotIdx = s.SlotIndex;
@@ -122,6 +186,12 @@ namespace PlanetDiscover.Presentation.UI
                 row.AddComponent<Image>().color = s.Exists
                     ? new Color(0.10f, 0.14f, 0.20f, 0.94f)
                     : new Color(0.08f, 0.09f, 0.12f, 0.84f);
+                var outline = row.AddComponent<Outline>(); // contorno dourado na linha selecionada
+                outline.effectColor = new Color(0.98f, 0.82f, 0.30f, 0.95f);
+                outline.effectDistance = new Vector2(2f, -2f);
+                outline.enabled = false;
+                _slotIndexByRow.Add(slotIdx);
+                _rowOutlines.Add(outline);
 
                 string korrTag = s.KorrLoyaltyEarned
                     ? "  [★ LEALDADE KORR]"
@@ -137,23 +207,20 @@ namespace PlanetDiscover.Presentation.UI
                 lbl.alignment = TextAnchor.MiddleLeft;
 
                 CreateButton(row.transform, "BtnSave", "SALVAR AQUI", new Color(0.16f, 0.44f, 0.30f),
-                    new Vector2(205f, 0f), new Vector2(150f, 44f), font, () =>
-                    {
-                        // Salvar não cura (HP/MP só dormindo no acampamento/nave/Base, com cura ou poção)
-                        var res = _session.SaveToManualSlot(slotIdx, _checkpointLocationLabel);
-                        _statusText.text = res.Message;
-                        RefreshSlots();
-                    });
+                    new Vector2(205f, 0f), new Vector2(150f, 44f), font, () => SaveToSlot(slotIdx));
 
                 CreateButton(row.transform, "BtnLoad", "CARREGAR",
                     s.Exists ? new Color(0.20f, 0.34f, 0.56f) : new Color(0.22f, 0.22f, 0.25f),
                     new Vector2(355f, 0f), new Vector2(130f, 44f), font, () =>
                     {
                         var res = _session.LoadFromManualSlot(slotIdx);
-                        _statusText.text = res.Message;
-                        RefreshSlots();
+                        int row = _slotIndexByRow.IndexOf(slotIdx);
+                        if (row >= 0) _selection.Select(row);
+                        RefreshSlots(pickDefaultSelection: false);
+                        SetStatus(res.Message);
                     });
             }
+            ApplySelectionVisual();
         }
 
         private static Text CreateLabel(Transform parent, string name, string content, Font font, int size, Color col, Vector2 pos, Vector2 dims)

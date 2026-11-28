@@ -81,6 +81,7 @@ namespace PlanetDiscover.Presentation.UI
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             cGo.AddComponent<GraphicRaycaster>();
+            UguiEventSystemBootstrap.Ensure(); // sem EventSystem nenhum clique chega aos botões (as cenas Khar-Dûn não têm um)
 
             var dim = new GameObject("DimBg");
             dim.transform.SetParent(cGo.transform, false);

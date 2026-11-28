@@ -1,0 +1,72 @@
+using NUnit.Framework;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    /// <summary>Painel de 4 slots: seleção por teclado e EventSystem garantido (sem ele nenhum botão uGUI recebe clique).</summary>
+    public class HudSaveSlotsInputTests
+    {
+        [Test]
+        public void Selection_DefaultsToFirstEmptySlot_OrFirstWhenAllFull()
+        {
+            var sel = new SaveSlotSelection(4);
+            sel.PickDefault(new[] { true, false, false, true });
+            Assert.AreEqual(1, sel.Index, "1º vazio: não sobrescreve nada por engano.");
+            sel.PickDefault(new[] { true, true, true, true });
+            Assert.AreEqual(0, sel.Index);
+            sel.PickDefault(new[] { false, false, false, false });
+            Assert.AreEqual(0, sel.Index);
+            sel.PickDefault(null);
+            Assert.AreEqual(0, sel.Index);
+        }
+
+        [Test]
+        public void Selection_MovesAndClampsAtTheEdges_NoWrap()
+        {
+            var sel = new SaveSlotSelection(4);
+            sel.Move(-1);
+            Assert.AreEqual(0, sel.Index);
+            sel.Move(1); sel.Move(1); sel.Move(1);
+            Assert.AreEqual(3, sel.Index);
+            sel.Move(1);
+            Assert.AreEqual(3, sel.Index, "Sem dar a volta.");
+            sel.Select(2);
+            Assert.AreEqual(2, sel.Index);
+            sel.Select(99);
+            Assert.AreEqual(3, sel.Index);
+            sel.Select(-5);
+            Assert.AreEqual(0, sel.Index);
+        }
+
+        [Test]
+        public void Selection_CountIsNeverZero()
+        {
+            var sel = new SaveSlotSelection(0);
+            Assert.AreEqual(1, sel.Count);
+            sel.Move(5);
+            Assert.AreEqual(0, sel.Index);
+        }
+
+        [Test]
+        public void EnsureEventSystem_CreatesOneWithInputSystemModule_AndIsIdempotent()
+        {
+            bool existedBefore = GameObject.Find("EventSystem") != null;
+            GameObject created = null;
+            try
+            {
+                var a = UguiEventSystemBootstrap.Ensure();
+                var b = UguiEventSystemBootstrap.Ensure();
+                Assert.IsNotNull(a);
+                Assert.AreSame(a, b, "Chamar de novo não cria outro EventSystem.");
+                Assert.IsNotNull(a.GetComponent("EventSystem"));
+                Assert.IsNotNull(a.GetComponent("InputSystemUIInputModule"), "Módulo do Input System (o projeto só usa o Input System novo).");
+                if (!existedBefore) created = a;
+            }
+            finally
+            {
+                if (created != null) Object.DestroyImmediate(created);
+            }
+        }
+    }
+}
