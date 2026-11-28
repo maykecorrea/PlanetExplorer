@@ -367,11 +367,27 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public static ParticleSystem SpawnHdrSparkBurst(Transform parent, Vector3 localPos, Color hdrColor, int count = 18, float speed = 5.5f, float size = 0.22f)
         {
-            var go = new GameObject("AAA_HdrSparks");
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = localPos;
-
-            var ps = go.AddComponent<ParticleSystem>();
+            // Sem pai (impactos no mundo): vem do VfxPool e volta sozinho ao terminar (sem Instantiate/Destroy no combate).
+            bool pooledSpawn = parent == null;
+            GameObject go;
+            ParticleSystem ps;
+            if (pooledSpawn)
+            {
+                var pooled = VfxPool.Acquire("hdr_sparks", () => new GameObject("AAA_HdrSparks", typeof(ParticleSystem)));
+                pooled.SetSafetyLifetime(0.75f + 0.62f + 0.6f);
+                go = pooled.gameObject;
+                go.transform.position = localPos;
+                ps = go.GetComponent<ParticleSystem>();
+                ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                count = VfxQuality.Count(count);
+            }
+            else
+            {
+                go = new GameObject("AAA_HdrSparks");
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = localPos;
+                ps = go.AddComponent<ParticleSystem>();
+            }
             var main = ps.main;
             main.loop = false;
             main.duration = 0.75f;
@@ -383,12 +399,13 @@ namespace PlanetDiscover.Presentation
             main.maxParticles = Math.Max(24, count);
             main.playOnAwake = true;
             // Corrige vazamento: o burst não-loop agora se destrói sozinho ao terminar (antes ficava na cena para sempre).
-            main.stopAction = ParticleSystemStopAction.Destroy;
+            main.stopAction = pooledSpawn ? ParticleSystemStopAction.Callback : ParticleSystemStopAction.Destroy;
 
             var emission = ps.emission;
             emission.enabled = true;
             emission.rateOverTime = 0f;
-            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)count) });
+            emission.burstCount = 1;
+            emission.SetBurst(0, new ParticleSystem.Burst(0f, (short)count));
 
             var shape = ps.shape;
             shape.enabled = true;
@@ -414,7 +431,7 @@ namespace PlanetDiscover.Presentation
 
             ps.Play();
             // Rede de segurança (ex.: sistema pausado por hit-stop/timeScale): destrói após duração + vida máx.
-            if (Application.isPlaying) UnityEngine.Object.Destroy(go, 0.75f + 0.62f + 0.6f);
+            if (!pooledSpawn && Application.isPlaying) UnityEngine.Object.Destroy(go, 0.75f + 0.62f + 0.6f);
             return ps;
         }
     }

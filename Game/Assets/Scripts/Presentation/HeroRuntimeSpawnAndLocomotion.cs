@@ -134,6 +134,10 @@ namespace PlanetDiscover.Presentation
             if (heroGo.GetComponent<ZeroGDreadlockPhysics>() == null)
                 heroGo.AddComponent<ZeroGDreadlockPhysics>();
 
+            // Camadas de VFX das skills presas aos eventos de animação (carga na mão no WindupStart, soltura no Impact)
+            if (heroGo.GetComponent<SkillVfxLayers>() == null)
+                heroGo.AddComponent<SkillVfxLayers>();
+
             // Conecta arma equipada (ou arma padrão do protagonista)
             CharacterWeaponAttachmentController weaponCtrl = null;
             if (equipWeapon)

@@ -543,6 +543,7 @@ namespace PlanetDiscover.Presentation
             Vector3 tp = EnemyPos(t);
             FloatingDamageNumberSystem.Spawn(tp + Vector3.up * Mathf.Min(t.Height, 3.2f), dmg, DamagePopupKind.Physical, false);
             VisceralCombatImpactController.PlayStaggeredHitSequence(tp, e.T.position, ElementType.Physical, false, spawnBlood: true, intensity: 0.8f);
+            if (t.T != null) TargetHitFlash.Flash(t.T, TargetHitFlash.EnemyHitColor, 0.09f);
             var tu = EnemyStatus(t, false);
             if (tu != null) MapStatusRules.BreakOnPhysicalHit(tu.Statuses);
             if (t.Hp <= 0) { OnEnemyKilled(t); return; }
@@ -658,6 +659,7 @@ namespace PlanetDiscover.Presentation
                     FloatingDamageNumberSystem.Spawn(popAt + Vector3.up * 0.6f, 0, DamagePopupKind.Status, false, false, arcTag);
             }
             VisceralCombatImpactController.PlayStaggeredHitSequence(ep, hp, element, crit, spawnBlood: !e.IsBoss, intensity: last ? 1.25f : 0.85f);
+            if (e.T != null) TargetHitFlash.Flash(e.T, crit ? TargetHitFlash.EnemyCritColor : TargetHitFlash.EnemyHitColor, last ? 0.11f : 0.07f, last ? 1.6f : 1.1f);
             HeroStrikeImpact?.Invoke(tag ?? "skill", ep, crit);
             if (e.Hp <= 0) OnEnemyKilled(e);
         }
@@ -666,7 +668,7 @@ namespace PlanetDiscover.Presentation
         private void StartMultiHitSingle(ClassSkillBarSlotData s, WorldEnemy e, int parts, float range)
         {
             Vector3 tp = EnemyPos(e);
-            float impact = PlaySkillGesture(s.SkillId, tp);
+            float impact = PlaySkillGesture(s.SkillId, tp, s.Element);
             var spec = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
             _scene.HeroWeapon?.TriggerWeaponSwingTrail(impact + parts * MultiHitSpacingSeconds + 0.2f, spec != null ? spec.PrimaryColor : new Color(0.35f, 0.92f, 1.0f), 1.35f);
             var L = NewLedger(s, parts);
@@ -823,6 +825,7 @@ namespace PlanetDiscover.Presentation
             float groundY = pos.y;
             Vector3 at = pos + Vector3.up * (radius > 0f ? 0.3f : 1.0f);
             SkillWorldVfx.Impact(at, groundY, c1, c2, scale, radius, intensity);
+            SkillVfxLayers.PlayResidue(skillId, at, groundY, radius, intensity); // brasas + marca no chão + luz curta (DS-11 b)
             if (intensity >= 1f && type != SkillDeliveryType.Projectile)
             {
                 var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);

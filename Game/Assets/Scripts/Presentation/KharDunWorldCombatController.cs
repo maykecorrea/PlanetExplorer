@@ -153,6 +153,7 @@ namespace PlanetDiscover.Presentation
             BuildEnemiesFromSockets();
             SpawnCrabBossIfNeeded();
             if (Application.isPlaying) EnsureUi();
+            if (Application.isPlaying) SkillWorldVfx.PrewarmCombatPools(); // DS-11: VFX do combate sem Instantiate no 1º golpe
         }
 
         private void OnDisable()
@@ -648,6 +649,7 @@ namespace PlanetDiscover.Presentation
                 string clip; HeroMotionState st; float desired; float maxTotal;
                 if (isSkill)
                 {
+                    SkillVfxLayers.NoteSkillElement(skillId, element); // a carga/resíduo da skill seguem o elemento
                     var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
                     clip = spec != null && IsUsableStrikeClip(spec.AnimationClip) ? spec.AnimationClip : anim.ActiveProfile?.CastDefaultClip;
                     if (!IsUsableStrikeClip(clip)) clip = "Sword_and_Shield_Pack_sword and shield power up";
@@ -795,6 +797,7 @@ namespace PlanetDiscover.Presentation
             if (!string.IsNullOrEmpty(arcTag))
                 FloatingDamageNumberSystem.Spawn(popAt + Vector3.up * 0.6f, 0, DamagePopupKind.Status, false, false, arcTag);
             VisceralCombatImpactController.PlayStaggeredHitSequence(ep, hp, element, crit, spawnBlood: !e.IsBoss, intensity: isSkill ? 1.25f : (finisher ? 1.12f : 1f));
+            if (e.T != null) TargetHitFlash.Flash(e.T, crit ? TargetHitFlash.EnemyCritColor : TargetHitFlash.EnemyHitColor, crit || finisher ? 0.12f : 0.09f);
             HeroStrikeImpact?.Invoke(tag ?? (isSkill ? "skill" : "basic"), ep, crit);
             OnHeroStrikeLanded(e, isSkill, element, tag, ep); // status da skill, Sleep acorda com físico, feedback
 
@@ -1045,6 +1048,7 @@ namespace PlanetDiscover.Presentation
             {
                 FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.6f, dmg, DamagePopupKind.Physical);
                 VisceralCombatImpactController.PlayStaggeredHitSequence(t.position, fromPos, ElementType.Physical, false, spawnBlood: true, intensity: 0.8f);
+                TargetHitFlash.Flash(t, TargetHitFlash.HeroHurtColor, 0.14f, 1.1f);
             }
             if (isPartner)
             {
