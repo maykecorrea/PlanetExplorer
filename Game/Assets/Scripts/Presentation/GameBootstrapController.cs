@@ -161,6 +161,7 @@ namespace PlanetDiscover.Presentation
             Session.OnUnitLeveledUp += (_, __) => AudioManager?.PlaySfx(GameSfxKind.LevelUp);
             Session.OnSuperChestDropped += HandleSuperChestDropped;
             Session.OnArenaVictoryReady += HandleArenaVictoryReady;
+            Session.OnPlayerRespawnedFromDeath += HandlePlayerRespawnedFromDeath;
 
             _cameraRig.SnapToFocus(new Vector3(Session.HeroMapTile.X, 0.6f, Session.HeroMapTile.Z));
 
@@ -204,6 +205,16 @@ namespace PlanetDiscover.Presentation
                 CombatFeedbackStyle.AchievementToast,
                 4.2f);
             _dirtyVisual = true;
+        }
+
+        void HandlePlayerRespawnedFromDeath(string status)
+        {
+            // Khar-Dûn já dispara o overlay em OnHeroDefeated (antes do restore). Aqui cobre morte tática / exploração.
+            if (TimeLoopRewindOverlay.IsPlaying) return;
+            string lore = Session != null
+                ? LocalizationCatalog.Get("checkpoint.rewind.line", Session.ActiveLanguage)
+                : LocalizationCatalog.Get("checkpoint.rewind.line");
+            TimeLoopRewindOverlay.Play(lore);
         }
 
         private void HandleArenaVictoryReady(BattleEndRewards rewards, bool superChestDropped)

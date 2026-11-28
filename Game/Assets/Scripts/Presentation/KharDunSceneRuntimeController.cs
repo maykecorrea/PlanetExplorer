@@ -928,6 +928,8 @@ namespace PlanetDiscover.Presentation
             {
                 prog.MarkCheckpointActivated(n);
                 _lastSafeSocketName = n;
+                if (Session != null)
+                    Session.LastCheckpointSocketName = n;
                 _worldCombat?.ReviveDownedPartyAtCheckpoint(isCampOrShip: false);   // caído levanta com 1 HP; ninguém é curado
                 OpenSaveSlotsPanel($"{SceneKind} · {n}");
                 return;
@@ -1167,10 +1169,23 @@ namespace PlanetDiscover.Presentation
             return true;
         }
 
-        public void RespawnHeroAtLastSafePoint()
+        /// <summary>
+        /// Após o rewind de morte: sincroniza baús/progresso da cena e devolve o herói ao socket gravado no snapshot.
+        /// </summary>
+        public void ApplyDeathRewindToWorld()
+        {
+            if (Session != null && !string.IsNullOrEmpty(Session.LastCheckpointSocketName))
+                _lastSafeSocketName = Session.LastCheckpointSocketName;
+            SyncSceneVisualsWithProgress();
+            RespawnHeroAtLastSafePoint(releaseInputLock: false);
+            HeroInputLockSeconds = Mathf.Max(HeroInputLockSeconds,
+                TimeLoopRewindOverlay.DurationSeconds - TimeLoopRewindOverlay.MidRestoreAtSeconds);
+        }
+
+        public void RespawnHeroAtLastSafePoint(bool releaseInputLock = true)
         {
             ClearClickMove();
-            HeroInputLockSeconds = 0f;
+            if (releaseInputLock) HeroInputLockSeconds = 0f;
             Vector3 dest = ResolveDefaultSpawnPoint();
             if (!string.IsNullOrEmpty(_lastSafeSocketName))
             {
