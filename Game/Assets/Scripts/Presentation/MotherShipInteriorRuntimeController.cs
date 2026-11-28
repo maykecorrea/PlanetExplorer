@@ -601,8 +601,8 @@ namespace PlanetDiscover.Presentation
                             Id = s.SocketId,
                             Deck = MotherShipDeckLevel.Level3_CrewQuarters,
                             WorldPos = pos,
-                            Label = "Cozinha & Cafeteira (Restaurar 100% HP/MP + Banter)",
-                            OnInteract = () => RestAndTriggerCrewInteraction("Cozinha da Tripulação", playSceneFirst: false)
+                            Label = "Cozinha & Cafeteira (Conversas da Tripulação)",
+                            OnInteract = () => RestAndTriggerCrewInteraction("Cozinha da Tripulação", playSceneFirst: false, heals: false)
                         });
                         break;
 
@@ -613,7 +613,7 @@ namespace PlanetDiscover.Presentation
                             Deck = MotherShipDeckLevel.Level3_CrewQuarters,
                             WorldPos = pos,
                             Label = "Mesa de Refeições (Conversas & Banters da Tripulação)",
-                            OnInteract = () => RestAndTriggerCrewInteraction("Refeitório da Nave-Mãe", playSceneFirst: true)
+                            OnInteract = () => RestAndTriggerCrewInteraction("Refeitório da Nave-Mãe", playSceneFirst: true, heals: false)
                         });
                         break;
 
@@ -683,9 +683,9 @@ namespace PlanetDiscover.Presentation
         private void OpenShipCheckpointModal()
         {
             if (_session == null) return;
-            // Checkpoint não cura (HP/MP só descansando nas cabines/quarto, com cura ou poção). Caído levanta — cheio,
-            // porque a nave é ponto de descanso.
-            PlanetDiscover.Core.Items.ConsumableAndFoodRules.ReviveDownedAtRestPoint(_session.PlayerSquad, isCampOrShip: true);
+            // Checkpoint não cura (HP/MP só descansando nas cabines/quarto, com cura ou poção). Caído levanta com 1 HP (disco de checkpoint),
+            // o descanso de verdade é no Quarto do Capitão / Cabines.
+            PlanetDiscover.Core.Items.ConsumableAndFoodRules.ReviveDownedAtRestPoint(_session.PlayerSquad, isCampOrShip: false);
             EnsureUiHostAndModals();
             _checkpointBanner?.ShowBanner("Check Point — Nave-Mãe");
             _saveSlotsPanel.Open(_session, _session.CurrentSaveLocationLabel, onClosed: () =>
@@ -713,10 +713,12 @@ namespace PlanetDiscover.Presentation
                 $"Órbita Atual: {planetName}   ·   Soberanos: {_session.Inventory.Gold:N0}");
         }
 
-        private void RestAndTriggerCrewInteraction(string areaLabel, bool playSceneFirst)
+        /// <summary>Só o Quarto do Capitão e as Cabines curam (100% HP/MP); Cozinha e Refeitório só têm as conversas.</summary>
+        private void RestAndTriggerCrewInteraction(string areaLabel, bool playSceneFirst, bool heals = true)
         {
             if (_session == null) return;
-            int healedCount = HealEntireSquadFull();
+            int healedCount = heals ? HealEntireSquadFull() : 0;
+            string restoredTxt = heals ? "HP/MP 100% restaurados" : "sem cura aqui — descanse no Quarto do Capitão ou nas Cabines";
 
             if (playSceneFirst && _session.MainStory != null)
             {
@@ -738,7 +740,7 @@ namespace PlanetDiscover.Presentation
                     var res = _session.PlayCrewDialogueScene(chosen.SceneId);
                     string bearer = _session.MainStory.GetBearerShortName();
                     var sb = new System.Text.StringBuilder();
-                    sb.AppendLine($"[{areaLabel} · {healedCount} aliado(s) com HP/MP 100% restaurados]\n");
+                    sb.AppendLine($"[{areaLabel} · {(heals ? healedCount + " aliado(s) com " : "")}{restoredTxt}]\n");
                     int maxTurns = Mathf.Min(6, chosen.Turns.Count);
                     for (int i = 0; i < maxTurns; i++)
                     {
@@ -760,7 +762,7 @@ namespace PlanetDiscover.Presentation
             {
                 string bearer = _session.MainStory != null ? _session.MainStory.GetBearerShortName() : "Portador";
                 var sb = new System.Text.StringBuilder();
-                sb.AppendLine($"[{areaLabel} · HP e MP 100% restaurados para {healedCount} membro(s)]\n");
+                sb.AppendLine($"[{areaLabel} · {(heals ? "HP e MP 100% restaurados para " + healedCount + " membro(s)" : restoredTxt)}]\n");
                 for (int i = 0; i < banter.Lines.Count; i++)
                 {
                     var line = banter.Lines[i];
@@ -768,7 +770,7 @@ namespace PlanetDiscover.Presentation
                 }
                 ShowDialogueCard($"TRIPULAÇÃO · {banter.TopicTag.ToUpperInvariant()}", sb.ToString().TrimEnd());
             }
-            ShowToast($"{areaLabel}: HP e MP de todo o esquadrão restaurados em 100%!");
+            ShowToast(heals ? $"{areaLabel}: HP e MP de todo o esquadrão restaurados em 100%!" : $"{areaLabel}: conversa da tripulação (sem cura).");
         }
 
         private int HealEntireSquadFull()
