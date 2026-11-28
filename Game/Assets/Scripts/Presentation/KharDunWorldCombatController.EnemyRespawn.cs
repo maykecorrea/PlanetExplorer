@@ -76,6 +76,54 @@ namespace PlanetDiscover.Presentation
             return EnemyRespawnRules.ShouldPostpone(true, e.Home.x, e.Home.z, ht != null, h.x, h.z, partnerValid, p.x, p.z, onScreen);
         }
 
+        private const float SpawnClearanceMeters = 1.1f;
+
+        private bool SpawnSpotOccupied(WorldEnemy self, float x, float z)
+        {
+            float r2 = SpawnClearanceMeters * SpawnClearanceMeters;
+            var hp = HeroPos;
+            if ((hp.x - x) * (hp.x - x) + (hp.z - z) * (hp.z - z) < r2) return true;
+            var pt = _scene.PartnerTransform;
+            if (pt != null && (pt.position.x - x) * (pt.position.x - x) + (pt.position.z - z) * (pt.position.z - z) < r2) return true;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var o = _enemies[i];
+                if (o == null || o == self || o.T == null || !o.T.gameObject.activeInHierarchy) continue;
+                if (o.State == EnemyState.Dead) continue;
+                Vector3 p = o.T.position;
+                if ((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < r2) return true;
+            }
+            if (_boss != null && _boss.T != null && _boss.T.gameObject.activeInHierarchy && !_scene.IsColossoAlreadyDefeated)
+            {
+                Vector3 b = _boss.T.position;
+                float br = SpawnClearanceMeters + 2.2f;
+                if ((b.x - x) * (b.x - x) + (b.z - z) * (b.z - z) < br * br) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Se a casa está ocupada (herói, parceiro, outro monstro ou Boss), procura em anéis ao redor uma
+        /// posição livre e ANDÁVEL a partir da casa (sem cruzar célula 0/penhasco). Sem achar, fica na casa
+        /// (a correção de sobreposição empurra para fora). Sem alocação: sem lista, só 3 anéis × 8 ângulos.</summary>
+        private void FindFreeSpawnSpot(WorldEnemy e, PlanetDiscover.Core.Navigation.WalkGridNavGraph nav, ref float x, ref float z)
+        {
+            if (!SpawnSpotOccupied(e, x, z)) return;
+            float hx = x, hz = z;
+            for (int ring = 1; ring <= 3; ring++)
+            {
+                float rad = 0.9f + ring * 0.8f;
+                for (int k = 0; k < 8; k++)
+                {
+                    float a = (k + ring * 0.5f) * (Mathf.PI * 2f / 8f);
+                    float cx = hx + Mathf.Cos(a) * rad, cz = hz + Mathf.Sin(a) * rad;
+                    if (nav != null && !nav.CanMoveWorld(hx, hz, cx, cz)) continue;
+                    if (SpawnSpotOccupied(e, cx, cz)) continue;
+                    x = cx; z = cz;
+                    return;
+                }
+            }
+        }
+
         /// <summary>Volta ao mundo na casa, HP cheio e com o estado totalmente limpo.</summary>
         private void RespawnEnemy(WorldEnemy e)
         {
@@ -83,6 +131,7 @@ namespace PlanetDiscover.Presentation
             var nav = Nav;
             float x = e.Home.x, z = e.Home.z;
             if (!EnemyRespawnRules.TryResolveSpawnPoint(nav, e.Home.x, e.Home.z, out x, out z)) { x = e.Home.x; z = e.Home.z; }
+            FindFreeSpawnSpot(e, nav, ref x, ref z);
 
             e.T.gameObject.SetActive(true);
             if (e.HomeYawSet) e.T.rotation = Quaternion.Euler(0f, e.HomeYaw, 0f);
