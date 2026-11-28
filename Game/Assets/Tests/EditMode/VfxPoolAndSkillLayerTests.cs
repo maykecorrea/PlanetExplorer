@@ -297,4 +297,89 @@ namespace PlanetDiscover.Tests
             return n;
         }
     }
+
+    /// <summary>DS-11 etapa c: flash no material do alvo, sem mexer no material compartilhado.</summary>
+    public sealed class TargetHitFlashTests
+    {
+        private GameObject _go;
+        private Material _mat;
+        private MeshRenderer _r;
+
+        [SetUp]
+        public void SetUp()
+        {
+            var sh = Shader.Find("Universal Render Pipeline/Lit");
+            if (sh == null) Assert.Ignore("URP Lit indisponível neste editor");
+            _mat = new Material(sh);
+            _mat.SetColor("_BaseColor", new Color(0.4f, 0.3f, 0.2f, 1f));
+            _go = new GameObject("pool_test_target");
+            var child = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            child.transform.SetParent(_go.transform, false);
+            _r = child.GetComponent<MeshRenderer>();
+            _r.sharedMaterial = _mat;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (_go != null) Object.DestroyImmediate(_go);
+            if (_mat != null) Object.DestroyImmediate(_mat);
+        }
+
+        [Test]
+        public void Flash_BrightensViaPropertyBlock_ThenClears()
+        {
+            var f = TargetHitFlash.Flash(_go.transform, TargetHitFlash.EnemyHitColor, 0.1f);
+            Assert.AreEqual(1, f.SlotCount);
+            Assert.IsTrue(f.IsFlashing);
+            Assert.IsTrue(_r.HasPropertyBlock());
+            var mpb = new MaterialPropertyBlock();
+            _r.GetPropertyBlock(mpb, 0);
+            Color c = mpb.GetColor("_BaseColor");
+            Assert.Greater(c.r, 0.4f * 1.5f, "brilho acima da cor base");
+            f.Tick(0.05f);
+            Assert.IsTrue(f.IsFlashing);
+            f.Tick(0.06f);
+            Assert.IsFalse(f.IsFlashing);
+            Assert.IsFalse(_r.HasPropertyBlock(), "bloco esvaziado no fim (volta ao SRP Batcher)");
+        }
+
+        [Test]
+        public void Flash_DoesNotTouchSharedMaterial_NorEnableEmission()
+        {
+            bool emBefore = _mat.IsKeywordEnabled("_EMISSION");
+            var f = TargetHitFlash.Flash(_go.transform, TargetHitFlash.HeroHurtColor, 0.14f);
+            f.Tick(0.05f);
+            Assert.AreEqual(new Color(0.4f, 0.3f, 0.2f, 1f), _mat.GetColor("_BaseColor"));
+            Assert.AreEqual(emBefore, _mat.IsKeywordEnabled("_EMISSION"));
+            Assert.AreSame(_mat, _r.sharedMaterial, "sem instanciar material");
+        }
+
+        [Test]
+        public void Flash_UsesExistingEmission_WhenMaterialHasIt()
+        {
+            _mat.EnableKeyword("_EMISSION");
+            _mat.SetColor("_EmissionColor", new Color(0.1f, 0f, 0f));
+            var f = TargetHitFlash.Flash(_go.transform, TargetHitFlash.EnemyHitColor, 0.1f);
+            var mpb = new MaterialPropertyBlock();
+            _r.GetPropertyBlock(mpb, 0);
+            Assert.Greater(mpb.GetColor("_EmissionColor").g, 0.5f, "emissão somada ao flash");
+            f.Tick(1f);
+            Assert.IsFalse(_r.HasPropertyBlock());
+        }
+
+        [Test]
+        public void Flash_SkipsRenderersOwnedByOtherPropertyBlocks()
+        {
+            var other = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            other.transform.SetParent(_go.transform, false);
+            var orr = other.GetComponent<MeshRenderer>();
+            orr.sharedMaterial = _mat;
+            var mine = new MaterialPropertyBlock();
+            mine.SetFloat("_Smoothness", 0.2f);
+            orr.SetPropertyBlock(mine);
+            var f = TargetHitFlash.Flash(_go.transform, Color.white, 0.1f);
+            Assert.AreEqual(1, f.SlotCount, "o renderer com bloco de outro sistema fica de fora");
+        }
+    }
 }
