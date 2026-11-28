@@ -380,6 +380,17 @@ namespace PlanetDiscover.Core.Items
         }
     }
 
+    /// <summary>
+    /// Instantâneo de HP/MP de um membro, gravado no momento do save do checkpoint.
+    /// </summary>
+    [Serializable]
+    public class PartyVitalSnapshot
+    {
+        public string UnitId;
+        public int CurrentHp;
+        public int CurrentMp;
+    }
+
     public static class ConsumableAndFoodRules
     {
         /// <summary>
@@ -614,6 +625,69 @@ namespace PlanetDiscover.Core.Items
                 else { u.CurrentHp = 0; u.IsDowned = true; }
             }
             else u.IsDowned = false;
+        }
+
+        public static List<PartyVitalSnapshot> CapturePartyVitals(IEnumerable<CombatUnitState> squad)
+        {
+            var list = new List<PartyVitalSnapshot>();
+            if (squad == null) return list;
+            foreach (var u in squad)
+            {
+                if (u == null) continue;
+                list.Add(new PartyVitalSnapshot
+                {
+                    UnitId = u.UnitId ?? "",
+                    CurrentHp = u.CurrentHp,
+                    CurrentMp = u.CurrentMp
+                });
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// Após recarregar o snapshot do checkpoint (morte): cada membro volta com o HP/MP gravados.
+        /// Caído ou com 0 HP levanta com pelo menos 1 HP. Sem snapshot, recua para o comportamento antigo (HP/MP cheios).
+        /// </summary>
+        public static void ApplyRewoundPartyVitals(
+            IEnumerable<CombatUnitState> squad,
+            IList<PartyVitalSnapshot> snapshots,
+            bool hasCheckpointSnapshot)
+        {
+            if (squad == null) return;
+            foreach (var u in squad)
+            {
+                if (u == null || u.IsPermanentlyDead) continue;
+                u.IsDowned = false;
+                u.IsPermanentlyDead = false;
+                u.DownedRoundsRemaining = 0;
+                u.Statuses?.Clear();
+                u.ChargeTime = 0f;
+
+                if (!hasCheckpointSnapshot)
+                {
+                    u.CurrentHp = Math.Max(1, u.MaxHp);
+                    u.CurrentMp = Math.Max(0, u.MaxMp);
+                    continue;
+                }
+
+                PartyVitalSnapshot snap = null;
+                if (snapshots != null && !string.IsNullOrEmpty(u.UnitId))
+                {
+                    for (int i = 0; i < snapshots.Count; i++)
+                    {
+                        if (snapshots[i] != null && string.Equals(snapshots[i].UnitId, u.UnitId, StringComparison.Ordinal))
+                        {
+                            snap = snapshots[i];
+                            break;
+                        }
+                    }
+                }
+
+                int hp = snap != null ? snap.CurrentHp : u.CurrentHp;
+                int mp = snap != null ? snap.CurrentMp : u.CurrentMp;
+                u.CurrentHp = Math.Max(1, Math.Min(u.MaxHp, hp));
+                u.CurrentMp = Math.Max(0, Math.Min(u.MaxMp, mp));
+            }
         }
 
         /// <summary>

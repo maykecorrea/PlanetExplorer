@@ -166,6 +166,9 @@ namespace PlanetDiscover.Core
             ["checkpoint.refused.outside"] = "BLOQUEADO: Pise em um Disco de Checkpoint para salvar o progresso!",
             ["checkpoint.refused.combat"] = "BLOQUEADO: Não é possível salvar durante combate ou fora da exploração!",
             ["checkpoint.respawn"] = "Você morreu! Progresso restaurado no último Checkpoint: {0}.",
+            ["checkpoint.rewind"] = "O Éter reconstituiu o instante do Checkpoint: {0}.",
+            ["checkpoint.rewind.nosave"] = "Sem instante gravado no Disco, o Éter te devolve ao último ponto seguro.",
+            ["checkpoint.rewind.line"] = "A Espiral se desfaz... o Éter devolve o instante gravado no Disco.",
 
             // Level Up & Atributos (R1)
             ["levelup.title"] = "SUBIU DE NÍVEL!",
@@ -237,6 +240,9 @@ namespace PlanetDiscover.Core
             ["checkpoint.refused.outside"] = "BLOCKED: Stand on a Checkpoint Disc to save your progress!",
             ["checkpoint.refused.combat"] = "BLOCKED: You cannot save during combat or outside exploration!",
             ["checkpoint.respawn"] = "You died! Restored progress at last Checkpoint: {0}.",
+            ["checkpoint.rewind"] = "The Aether reconstituted the Checkpoint instant: {0}.",
+            ["checkpoint.rewind.nosave"] = "With no instant etched in the Disc, the Aether returns you to the last safe point.",
+            ["checkpoint.rewind.line"] = "The Spiral unravels... the Aether returns the instant etched in the Disc.",
 
             // Level Up & Attributes (R1)
             ["levelup.title"] = "LEVEL UP!",

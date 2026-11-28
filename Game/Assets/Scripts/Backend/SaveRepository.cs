@@ -55,7 +55,7 @@ namespace PlanetDiscover.Backend
     [Serializable]
     public class GameSaveSnapshot
     {
-        public int Version = 3;
+        public int Version = 4;
         public string SavedAtIso;
         public string LocationLabel;
         public int Stamina;
@@ -83,6 +83,8 @@ namespace PlanetDiscover.Backend
         public int CrystalDust;
         public PvPRankingProfile PvPProfile;
         public List<CombatUnitState> Squad = new List<CombatUnitState>();
+        public List<PartyVitalSnapshot> PartyVitalsAtSave = new List<PartyVitalSnapshot>();
+        public string LastCheckpointSocketName;
         public ActiveSpecialEvent ActiveEvent;
         public bool HasActiveEvent;
         public List<SerializedPlanetGridDto> PlanetGrids = new List<SerializedPlanetGridDto>();
@@ -242,6 +244,8 @@ namespace PlanetDiscover.Backend
                 CrystalDust = session.CrystalDust,
                 PvPProfile = session.PvPProfile,
                 Squad = new List<CombatUnitState>(session.PlayerSquad),
+                PartyVitalsAtSave = ConsumableAndFoodRules.CapturePartyVitals(session.PlayerSquad),
+                LastCheckpointSocketName = session.LastCheckpointSocketName,
                 ActiveEvent = session.Events.CurrentEvent,
                 HasActiveEvent = session.Events.CurrentEvent != null
             };
@@ -315,6 +319,9 @@ namespace PlanetDiscover.Backend
             session.HeroMapTile = snap.HeroMapTile;
             session.HeroWorldX = snap.HeroMapTile.X;
             session.HeroWorldZ = snap.HeroMapTile.Z;
+            if (!string.IsNullOrWhiteSpace(snap.LastCheckpointSocketName))
+                session.LastCheckpointSocketName = snap.LastCheckpointSocketName;
+            session.LastLoadedPartyVitals = snap.PartyVitalsAtSave;
         }
 
         public bool Save(GameSession session, string slotName = "save_slot_1")
@@ -457,17 +464,10 @@ namespace PlanetDiscover.Backend
             {
                 DeserializeFromJson(session, restoredJson);
             }
-            if (session != null && session.PlayerSquad != null)
+            if (session != null)
             {
-                for (int i = 0; i < session.PlayerSquad.Count; i++)
-                {
-                    var u = session.PlayerSquad[i];
-                    if (u == null) continue;
-                    u.IsDowned = false;
-                    u.IsPermanentlyDead = false;
-                    u.DownedRoundsRemaining = 0;
-                    u.CurrentHp = Math.Max(1, u.CurrentHp);
-                }
+                bool hasSnap = !string.IsNullOrEmpty(restoredJson);
+                ConsumableAndFoodRules.ApplyRewoundPartyVitals(session.PlayerSquad, session.LastLoadedPartyVitals, hasSnap);
             }
             if (session != null)
             {

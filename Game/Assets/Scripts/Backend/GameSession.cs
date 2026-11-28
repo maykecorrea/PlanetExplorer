@@ -118,6 +118,12 @@ namespace PlanetDiscover.Backend
         public event Action<CenarioCDilemmaChoice, string> OnCenarioCDilemmaResolved;
         public event Action<string> OnCenarioCDilemmaTimedOutDeath;
         public string CurrentSaveLocationLabel { get; set; } = "Khar-Dûn";
+        public string LastCheckpointSocketName { get; set; }
+        public int LastCheckpointSaveSlot { get; private set; }
+        /// <summary>Vitals explícitos do último JSON carregado (Version 4+). Pode ser nulo em saves antigos.</summary>
+        public List<PartyVitalSnapshot> LastLoadedPartyVitals { get; set; }
+        private string _lastCheckpointPlainJson;
+        public bool HasCheckpointRewindSnapshot => !string.IsNullOrEmpty(_lastCheckpointPlainJson);
         public PvPRankingProfile PvPProfile { get; private set; }
         public int CrystalDust { get; set; } = 50;
         public CheckpointDiscSaveSystem CheckpointVault { get; private set; } = new CheckpointDiscSaveSystem();
@@ -510,6 +516,7 @@ namespace PlanetDiscover.Backend
             if (_saveRepository != null)
                 _saveRepository.WriteCheckpointEnvelope(ActiveCheckpointSlot, encryptedEnvelope);
 
+            RememberCheckpointSnapshot();
             saved = true;
             bannerOrError = LocalizationCatalog.Format("checkpoint.saved.detail", ActiveLanguage, activatedDisc.DiscName, CheckpointVault.MonotonicSaveVersion);
             Log(bannerOrError);
@@ -517,7 +524,23 @@ namespace PlanetDiscover.Backend
             return true;
         }
 
-        public bool HandlePlayerDefeatAndRespawnAtCheckpoint(out string status)
+        /// <summary>
+        /// Grava o snapshot completo do checkpoint atual (HP/MP, inventário, progresso...) para o rewind de morte.
+        /// </summary>
+        public void RememberCheckpointSnapshot(string socketName = null)
+        {
+            if (!string.IsNullOrWhiteSpace(socketName))
+                LastCheckpointSocketName = socketName;
+            var repo = _saveRepository ?? new LocalJsonSaveRepository("__memory__");
+            _lastCheckpointPlainJson = repo.SerializeToJson(this);
+        }
+
+        /// <summary>
+        /// Morte: rebobina tudo o que aconteceu depois do último checkpoint (estilo Areias do Tempo).
+        /// Recarrega o snapshot salvo (grupo, inventário, ouro, XP, missões, baús, encontros, posição).
+        /// Sem snapshot, recua para HP/MP cheios no ponto seguro (comportamento antigo).
+        /// </summary>
+        public bool TryRewindToLastCheckpoint(out string status)
         {
             Combat?.EndEncounter();
             ArenaCombat = null;
@@ -525,52 +548,95 @@ namespace PlanetDiscover.Backend
             _isStoryBossEncounter = false;
             _activeStoryEncounterStance = ChapterConsequenceStance.None;
 
-            string planetId = ActivePlanet?.PlanetId ?? "planet_terra_verde";
-            if (!CheckpointVault.RespawnAtLastCheckpointOnDeath(
+            var serializer = _saveRepository ?? new LocalJsonSaveRepository("__memory__");
+            bool restored = false;
+            string label = CurrentSaveLocationLabel;
+            CheckpointDiscNode respawnDisc = null;
+            CosmicVec3? vaultPos = null;
+
+            if (!string.IsNullOrEmpty(_lastCheckpointPlainJson))
+            {
+                serializer.DeserializeFromJson(this, _lastCheckpointPlainJson);
+                restored = true;
+                label = string.IsNullOrWhiteSpace(CurrentSaveLocationLabel) ? "Checkpoint" : CurrentSaveLocationLabel;
+            }
+            else
+            {
+                string planetId = ActivePlanet?.PlanetId ?? "planet_terra_verde";
+                bool vaultOk = CheckpointVault.RespawnAtLastCheckpointOnDeath(
                     ActiveAccountId,
                     planetId,
-                    out var respawnDisc,
+                    out respawnDisc,
                     out var respawnPos,
                     out string restoredJson,
-                    out string vaultStatus))
-            {
-                status = vaultStatus;
-                return false;
-            }
+                    out string vaultStatus);
+                bool vaultTampered = !vaultOk && !string.IsNullOrEmpty(CheckpointVault.LastEncryptedCheckpointEnvelope);
 
-            if (!string.IsNullOrEmpty(restoredJson))
-            {
-                var serializer = _saveRepository ?? new LocalJsonSaveRepository("__memory__");
-                serializer.DeserializeFromJson(this, restoredJson);
-            }
-
-            HeroWorldX = respawnPos.X;
-            HeroWorldZ = respawnPos.Z;
-            HeroMapTile = new TileCoord((int)Math.Round(respawnPos.X), (int)Math.Round(respawnPos.Z));
-            CurrentMode = GameModeState.FarmAndExplore;
-
-            if (PlayerSquad != null)
-            {
-                for (int i = 0; i < PlayerSquad.Count; i++)
+                if (vaultOk && !string.IsNullOrEmpty(restoredJson))
                 {
-                    var u = PlayerSquad[i];
-                    if (u == null) continue;
-                    u.IsDowned = false;
-                    u.IsPermanentlyDead = false;
-                    u.DownedRoundsRemaining = 0;
-                    u.Statuses?.Clear();
-                    u.ChargeTime = 0f;
-                    u.CurrentHp = Math.Max(1, u.CurrentHp > 0 ? u.CurrentHp : u.MaxHp / 2);
+                    serializer.DeserializeFromJson(this, restoredJson);
+                    restored = true;
+                    vaultPos = respawnPos;
+                    label = respawnDisc != null ? respawnDisc.DiscName : "Checkpoint";
+                }
+                else if (LastCheckpointSaveSlot >= 1 && serializer.LoadFromSlot(this, LastCheckpointSaveSlot))
+                {
+                    restored = true;
+                    RememberCheckpointSnapshot();
+                    label = string.IsNullOrWhiteSpace(CurrentSaveLocationLabel)
+                        ? $"Slot {LastCheckpointSaveSlot}"
+                        : CurrentSaveLocationLabel;
+                }
+                else if (serializer.HasBossEntryAutoCheckpoint() && serializer.LoadBossEntryAutoCheckpoint(this))
+                {
+                    restored = true;
+                    if (string.IsNullOrWhiteSpace(LastCheckpointSocketName))
+                        LastCheckpointSocketName = "Socket_Checkpoint_BossEntry";
+                    RememberCheckpointSnapshot();
+                    label = string.IsNullOrWhiteSpace(CurrentSaveLocationLabel)
+                        ? "Entrada do Boss"
+                        : CurrentSaveLocationLabel;
+                }
+                else if (vaultOk)
+                {
+                    vaultPos = respawnPos;
+                }
+                else if (vaultTampered)
+                {
+                    status = vaultStatus;
+                    return false;
+                }
+
+                if (!restored && vaultPos != null)
+                {
+                    HeroWorldX = vaultPos.Value.X;
+                    HeroWorldZ = vaultPos.Value.Z;
+                    HeroMapTile = new TileCoord((int)Math.Round(vaultPos.Value.X), (int)Math.Round(vaultPos.Value.Z));
                 }
             }
 
-            status = respawnDisc != null
-                ? LocalizationCatalog.Format("checkpoint.respawn", ActiveLanguage, respawnDisc.DiscName)
-                : vaultStatus;
+            if (restored && vaultPos != null && HeroMapTile.X == 0 && HeroMapTile.Z == 0)
+            {
+                HeroWorldX = vaultPos.Value.X;
+                HeroWorldZ = vaultPos.Value.Z;
+                HeroMapTile = new TileCoord((int)Math.Round(vaultPos.Value.X), (int)Math.Round(vaultPos.Value.Z));
+            }
+
+            CurrentMode = GameModeState.FarmAndExplore;
+            ConsumableAndFoodRules.ApplyRewoundPartyVitals(PlayerSquad, LastLoadedPartyVitals, restored);
+
+            status = restored
+                ? LocalizationCatalog.Format("checkpoint.rewind", ActiveLanguage, label)
+                : LocalizationCatalog.Get("checkpoint.rewind.nosave", ActiveLanguage);
             Log(status);
             OnPlayerRespawnedFromDeath?.Invoke(status);
             OnStateChanged?.Invoke();
             return true;
+        }
+
+        public bool HandlePlayerDefeatAndRespawnAtCheckpoint(out string status)
+        {
+            return TryRewindToLastCheckpoint(out status);
         }
 
         public WorldGrid3D GetOrCreateGrid(PlanetNode planet)
@@ -991,6 +1057,8 @@ namespace PlanetDiscover.Backend
 
             var repo = EnsureSaveRepository(customDirectory);
             repo.SaveToSlot(this, slotIndex, locationLabel);
+            LastCheckpointSaveSlot = slotIndex;
+            RememberCheckpointSnapshot();
             return ActionResult.Success($"Jogo salvo no Slot {slotIndex} ({CurrentSaveLocationLabel}).");
         }
 
@@ -1002,6 +1070,8 @@ namespace PlanetDiscover.Backend
             var repo = EnsureSaveRepository(customDirectory);
             if (!repo.LoadFromSlot(this, slotIndex))
                 return ActionResult.Fail($"Slot {slotIndex} está vazio.");
+            LastCheckpointSaveSlot = slotIndex;
+            RememberCheckpointSnapshot();
             return ActionResult.Success($"Slot {slotIndex} carregado ({CurrentSaveLocationLabel}).");
         }
 
@@ -1020,6 +1090,7 @@ namespace PlanetDiscover.Backend
             CenarioCBossDilemma.OnEnterBossArena();
             var repo = EnsureSaveRepository(customDirectory);
             repo.SaveBossEntryAutoCheckpoint(this, "Khar-Dûn · Entrada do BOSS (Colosso Subterrâneo)");
+            RememberCheckpointSnapshot("Socket_Checkpoint_BossEntry");
             return ActionResult.Success("Checkpoint automático salvo na entrada do Colosso Subterrâneo!");
         }
 

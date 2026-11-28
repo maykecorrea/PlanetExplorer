@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.Items;
@@ -112,6 +113,7 @@ namespace PlanetDiscover.Presentation
         private float _partnerAttackTimer;
         private float _repathHeroTimer;
         private float _heroDeathTimer;
+        private bool _deathRewindApplied;
         private int _appliedCurveLevel = -1;
         private int _appliedPartnerCurveLevel = -1;
 
@@ -1199,15 +1201,16 @@ namespace PlanetDiscover.Presentation
             ApplyDocumentedBalanceCurve(force: false);
         }
 
-        // ===== Derrota do herói: cura total e volta ao último ponto seguro =====
+        // ===== Derrota do herói: laço temporal rebobina o snapshot do último checkpoint =====
         private void OnHeroDefeated()
         {
             if (_heroDeathTimer > 0f) return;
-            _heroDeathTimer = 2.2f;
+            _deathRewindApplied = false;
+            _heroDeathTimer = TimeLoopRewindOverlay.DurationSeconds;
             _target = null;
             _queuedSlot = -1;
             _scene.ClearClickMove();
-            _scene.HeroInputLockSeconds = 2.2f;
+            _scene.HeroInputLockSeconds = TimeLoopRewindOverlay.DurationSeconds;
             _pendingHits.Clear();
             _bufferedAttack = false;
             _queuedSupport = null;
@@ -1220,30 +1223,69 @@ namespace PlanetDiscover.Presentation
                 float fall = HeroAnimationController.GetDeathFallClipSeconds(dc != null ? HeroAnimationController.GetResourceNameOfClip(dc) : "");
                 ha.TriggerDeath(Mathf.Clamp(fall / 1.3f, 1f, 2.4f));
             }
-            _scene.Toast("DERROTA! Voltando ao último ponto seguro...");
+
+            string lore = LocalizationCatalog.Get("checkpoint.rewind.line", Session != null ? Session.ActiveLanguage : GameLanguage.BR);
+            TimeLoopRewindOverlay.Play(lore, midRestore: ApplyDeathRewindIfNeeded);
+            _scene.Toast(lore);
+        }
+
+        private void ApplyDeathRewindIfNeeded()
+        {
+            if (!_deathRewindApplied)
+                RespawnAfterDefeat();
         }
 
         private void RespawnAfterDefeat()
         {
-            var squad = Session.PlayerSquad;
-            for (int i = 0; i < squad.Count; i++)
+            if (_deathRewindApplied) return;
+            _deathRewindApplied = true;
+
+            if (Session != null)
             {
-                var u = squad[i];
-                if (u != null) { u.IsDowned = false; u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp; }
+                Session.TryRewindToLastCheckpoint(out string status);
+                if (!string.IsNullOrEmpty(status))
+                    _scene.Toast(status);
             }
-            foreach (var e in _enemies)
-                if (e.State == EnemyState.Chase || e.State == EnemyState.Attack) BeginReturn(e);
-            if (_boss != null && IsAlive(_boss))
+
+            _scene.ApplyDeathRewindToWorld();
+            RebuildAfterDeathRewind();
+
+            _scene.HeroAnimator?.ResetAlive(true);   // teleportados para o ponto seguro: sem blend do corpo deitado
+            _scene.PartnerAnimator?.ResetAlive(true);
+        }
+
+        /// <summary>
+        /// Após o rewind: reativa visuais mortos, reconstrói os inimigos no estado do mapa
+        /// e recoloca o chefe se o snapshot ainda não registra a derrota.
+        /// </summary>
+        public void RebuildAfterDeathRewind()
+        {
+            for (int i = 0; i < _enemies.Count; i++)
             {
-                // Nova tentativa: Boss volta com vida cheia ao centro da câmara
+                var e = _enemies[i];
+                if (e?.T != null) e.T.gameObject.SetActive(true);
+            }
+            BuildEnemiesFromSockets();
+
+            bool bossDefeated = _scene != null && _scene.IsColossoAlreadyDefeated;
+            if (_boss != null && _boss.T != null)
+                _boss.T.gameObject.SetActive(!bossDefeated);
+
+            if (bossDefeated)
+            {
+                _bossEngaged = false;
+                return;
+            }
+
+            if (_boss == null || _boss.T == null)
+                SpawnCrabBossIfNeeded();
+            else if (_boss.Boss != null)
+            {
                 var brain = CreateBossBrain(_boss.Home);
                 _boss.Boss.Initialize(brain);
                 _boss.Hp = brain.CurrentHp;
                 _bossEngaged = false;
             }
-            _scene.HeroAnimator?.ResetAlive(true);   // teleportados para o ponto seguro: sem blend do corpo deitado
-            _scene.PartnerAnimator?.ResetAlive(true);
-            _scene.RespawnHeroAtLastSafePoint();
         }
 
         /// <summary>Checkpoint/acampamento: parceiro caído levanta — com 1 HP num checkpoint comum (checkpoint não cura),

@@ -30,7 +30,8 @@ namespace PlanetDiscover.Presentation.Audio
         PotionDrink = 10,
         LevelUp = 11,
         CheckpointSave = 12,
-        TargetLock = 13
+        TargetLock = 13,
+        TimeLoopRewind = 14
     }
 
     /// <summary>
@@ -302,6 +303,9 @@ namespace PlanetDiscover.Presentation.Audio
             float duration;
             switch (kind)
             {
+                case GameSfxKind.TimeLoopRewind:
+                    duration = 0.85f;
+                    break;
                 case GameSfxKind.LevelUp:
                 case GameSfxKind.CheckpointSave:
                 case GameSfxKind.SkillchainBurst:
@@ -366,6 +370,16 @@ namespace PlanetDiscover.Presentation.Audio
                     case GameSfxKind.PotionDrink:
                         s = Mathf.Sin(2f * Mathf.PI * (520f + 220f * Mathf.Sin(26f * t)) * t) * 0.40f;
                         break;
+                    case GameSfxKind.TimeLoopRewind:
+                    {
+                        // Whoosh descendente (Éter/Rollback): ouro agudo no ataque, ciano grave na queda.
+                        float whoosh = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(1480f, 180f, u * u) * t);
+                        float cyan = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(740f, 110f, u) * t);
+                        float goldChime = u < 0.22f ? Mathf.Sin(2f * Mathf.PI * 523.25f * t) * (1f - u / 0.22f) : 0f;
+                        float grit = (float)(rng.NextDouble() * 2.0 - 1.0) * (1f - u) * 0.18f;
+                        s = (whoosh * 0.38f + cyan * 0.28f + goldChime * 0.22f + grit) * 0.72f;
+                        break;
+                    }
                     case GameSfxKind.LevelUp:
                     case GameSfxKind.CheckpointSave:
                         float noteHz = u < 0.33f ? 523.25f : (u < 0.66f ? 659.25f : 1046.50f);
