@@ -601,7 +601,13 @@ namespace PlanetDiscover.Presentation
             if (dir.sqrMagnitude < 0.04f) dir = _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward;
             dir.y = 0f; dir.Normalize();
             if (!_dodge.TryStart()) return;
-            Vector3 end = SkillDeliveryRules.ResolveLineEnd(hp, dir, DodgeRollState.DistanceMeters, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
+            // Grid + props (a mesma regra do TryBlinkHeroTo que move o herói): antes só valia o grid e um prop à frente travava o passo
+            // inteiro, e uma direção bloqueada (mouse atrás de uma parede) virava esquiva parada. Agora tenta outras direções.
+            float standY = hp.y;
+            Vector3 end = SkillDeliveryRules.ResolveDodgeEnd(hp, dir, DodgeRollState.DistanceMeters, SkillDeliveryRules.GridProbeStepMeters,
+                (fx, fz, tx, tz) => GridCanMove(fx, fz, tx, tz) && _scene.CanHeroStandAt(new Vector3(tx, standY, tz)),
+                out Vector3 usedDir);
+            if (usedDir.sqrMagnitude > 0.01f) dir = usedDir;
             _scene.ClearClickMove();
             PlayDodgeGesture(end);
             _scene.HeroInputLockSeconds = Mathf.Max(_scene.HeroInputLockSeconds, DodgeRollState.MoveSeconds);

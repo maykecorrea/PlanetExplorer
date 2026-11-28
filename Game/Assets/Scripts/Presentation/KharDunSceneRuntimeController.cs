@@ -6,6 +6,7 @@ using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -26,7 +27,7 @@ namespace PlanetDiscover.Presentation
     /// Controlador Runtime Jogável Completo embutido nas 3 cenas de Khar-Dûn (A -> B -> C):
     /// - Movimenta o Herói (WASD) sobre a grade andável real de cada mapa + parceiro Valerius Korr seguindo em B e C!
     /// - Câmera Tática 3/4 (38°), rotação de 90° em 90° (Q / E) e zoom (Mouse Scroll).
-    /// - HUD de Objetivo + Prompt contextual [E] ao aproximar-se de Checkpoints (abre 4 Slots de Save + cura HP/MP),
+    /// - HUD de Objetivo + Prompt contextual [F / ENTER] (o E gira a câmera) ao aproximar-se de Checkpoints (abre 4 Slots de Save + cura HP/MP),
     ///   Baús (abrem 1× com loot real), Valerius Korr (recrutamento), O Anão (abre Loja +50% / recompra 25%),
     ///   Placa & 4 Pilares do Enigma (materializa Ponte de Cristal ou emboscada de Monstros de Pedra),
     ///   Cristal Flutuante (acende Portal Oculto com luz forte), Encontros/Mini-Chefes (nunca renascem!) e BOSS Colosso!
@@ -153,6 +154,9 @@ namespace PlanetDiscover.Presentation
 
         private KoorDwarfShopPanel _dwarfShopPanel;
         private SaveSlotsModalPanel _saveSlotsPanel;
+        private CheckpointBannerUI _checkpointBanner;
+        // Compartilhado entre as cenas A -> B -> C (a GameSession é a mesma): o aviso do disco toca só na 1ª ativação de cada um
+        private static readonly CheckpointFeedbackTracker CheckpointFeedback = new CheckpointFeedbackTracker();
         private TreasureChestWorldController _sceneChestController;
         private TreasureChestLootModalPanel _chestLootModal;
         private Text _objectiveText;
@@ -933,11 +937,13 @@ namespace PlanetDiscover.Presentation
 
             if (n.StartsWith("Socket_Checkpoint_"))
             {
+                bool firstActivation = CheckpointFeedback.TryMarkFirst(Session, n);
                 prog.MarkCheckpointActivated(n);
                 _lastSafeSocketName = n;
                 _worldCombat?.ReviveDownedPartyAtCheckpoint(isCampOrShip: false);   // caído levanta com 1 HP; ninguém é curado
                 if (Session != null)
                     Session.RememberCheckpointSnapshot(n);   // só o disco de checkpoint (e dormir) grava o ponto de rewind
+                if (firstActivation) ShowCheckpointActivatedFeedback();
                 OpenSaveSlotsPanel($"{SceneKind} · {n}");
                 return;
             }
@@ -1164,6 +1170,15 @@ namespace PlanetDiscover.Presentation
         /// Teleporte curto do herói (skills de "passo"/blink): só para chão andável, sem obstáculo e no mesmo
         /// nível (desnível ≤ 1 m — nunca sobe/desce penhasco). Câmera segue suave. Retorna false se o destino não serve.
         /// </summary>
+        /// <summary>O herói pode ficar em <paramref name="dest"/>? (grid andável, degrau ≤ 1 m, sem prop bloqueando). Mesmas regras do TryBlinkHeroTo, sem mover.</summary>
+        public bool CanHeroStandAt(Vector3 dest)
+        {
+            if (_heroActor == null) return false;
+            if (!IsWorldPointWalkable(dest, out float gridY)) return false;
+            if (Mathf.Abs(gridY - _currentHeroGroundY) > 1.0f) return false;
+            return !HasBlockingObstacleAt(dest, gridY);
+        }
+
         public bool TryBlinkHeroTo(Vector3 dest, Vector3 lookAt)
         {
             if (_heroActor == null) return false;
@@ -1309,6 +1324,34 @@ namespace PlanetDiscover.Presentation
         {
             EnsureHudAndModals();
             _dwarfShopPanel.Open(Session);
+        }
+
+        /// <summary>1ª ativação de um disco de checkpoint: banner "Checkpoint ativado" + som que já existe no projeto (GameSfxKind.CheckpointSave).</summary>
+        private void ShowCheckpointActivatedFeedback()
+        {
+            if (_checkpointBanner == null)
+            {
+                _checkpointBanner = FindFirstObjectByType<CheckpointBannerUI>();
+                if (_checkpointBanner == null)
+                {
+                    var theme = FindFirstObjectByType<UIThemeAndPanelManager>();
+                    if (theme == null) theme = gameObject.AddComponent<UIThemeAndPanelManager>();
+                    theme.EnsureInitialized();
+                    _checkpointBanner = gameObject.AddComponent<CheckpointBannerUI>();
+                    _checkpointBanner.Initialize(theme);
+                }
+            }
+            _checkpointBanner.ShowBanner("Checkpoint ativado");
+
+            // Estas cenas não herdam o GameAudioManager (ele nasce na cena PlanetDiscover e morre no LoadScene): cria um se faltar.
+            var audio = GameAudioManager.Instance;
+            if (audio == null)
+            {
+                audio = FindFirstObjectByType<GameAudioManager>();
+                if (audio == null) audio = gameObject.AddComponent<GameAudioManager>();
+                audio.EnsureInitialized();
+            }
+            audio.PlaySfx(GameSfxKind.CheckpointSave, 0.9f);
         }
 
         /// <summary>Painel de save: só salva/carrega (não cura mais — HP/MP só dormindo, com cura ou poção).</summary>

@@ -6,8 +6,6 @@ using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.InputSystem.UI;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -866,10 +864,8 @@ namespace PlanetDiscover.Presentation
         // =========================================================================
         private void EnsureEventSystem()
         {
-            if (FindFirstObjectByType<EventSystem>() != null) return;
-            var es = new GameObject("EventSystem");
-            es.AddComponent<EventSystem>();
-            es.AddComponent<InputSystemUIInputModule>();
+            // Reaproveita o EventSystem já gravado em Scene_MotherShip_Base.unity (não cria o segundo).
+            UguiEventSystemBootstrap.Ensure();
         }
 
         private void EnsureUiHostAndModals()

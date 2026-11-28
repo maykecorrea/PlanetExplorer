@@ -12,8 +12,6 @@ using PlanetDiscover.Core.Quests;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 namespace PlanetDiscover.Presentation
@@ -95,16 +93,8 @@ namespace PlanetDiscover.Presentation
 
         private static void EnsureEventSystem()
         {
-            var es = FindFirstObjectByType<EventSystem>();
-            if (es == null)
-            {
-                var go = new GameObject("EventSystem");
-                es = go.AddComponent<EventSystem>();
-            }
-            if (es.GetComponent<InputSystemUIInputModule>() == null)
-            {
-                es.gameObject.AddComponent<InputSystemUIInputModule>();
-            }
+            // Um único caminho: reaproveita o EventSystem que já existir (o da cena ou o que o painel de saves criou).
+            UguiEventSystemBootstrap.Ensure();
         }
 
         public void SetGameplayHudVisible(bool visible)
