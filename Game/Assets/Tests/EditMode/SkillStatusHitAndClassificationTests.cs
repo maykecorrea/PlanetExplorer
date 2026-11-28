@@ -37,6 +37,7 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.AreEqual(parts, p.Length);
                     Assert.AreEqual(total, p.Sum(), $"total {total} em {parts}");
                     Assert.LessOrEqual(p.Max() - p.Min(), 1);
+                    Assert.AreEqual(p.Max(), p[parts - 1], "o resto fica no último golpe/tick");
                 }
         }
 

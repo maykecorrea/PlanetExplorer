@@ -194,14 +194,15 @@ namespace PlanetDiscover.Presentation
             return t.Contains("dobra o dano") && t.Contains("slow") && t.Contains("stop");
         }
 
-        /// <summary>Reparte o total em partes inteiras cuja soma é exatamente o total (resto nas primeiras).</summary>
+        /// <summary>Reparte o total em partes inteiras cuja soma é exatamente o total. O resto da divisão vai para as
+        /// ÚLTIMAS partes (o golpe/tick final nunca é menor que os anteriores); partes diferem no máximo em 1.</summary>
         public static int[] SplitTotal(int total, int parts)
         {
             parts = Math.Max(1, parts);
             total = Math.Max(0, total);
             var r = new int[parts];
             int baseV = total / parts, rem = total % parts;
-            for (int i = 0; i < parts; i++) r[i] = baseV + (i < rem ? 1 : 0);
+            for (int i = 0; i < parts; i++) r[i] = baseV + (i >= parts - rem ? 1 : 0);
             return r;
         }
 
