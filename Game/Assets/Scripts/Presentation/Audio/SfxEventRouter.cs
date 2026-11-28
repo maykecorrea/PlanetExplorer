@@ -106,6 +106,8 @@ namespace PlanetDiscover.Presentation.Audio
         private readonly List<Carrier> _carriers = new List<Carrier>();
         private sealed class TimedLoop { public string Id; public AudioSource Src; public float Expire; }
         private readonly List<TimedLoop> _telegraphs = new List<TimedLoop>();
+        private sealed class PendingTelegraph { public float At; public string Id; public Vector3 Pos; }
+        private readonly List<PendingTelegraph> _pendingTelegraphs = new List<PendingTelegraph>();
         private AudioSource _channelLoop;
         private float _channelLastTick;
         private sealed class Delayed { public float At; public string Ref; public Vector3 Pos; public float Vol; }
@@ -173,6 +175,7 @@ namespace PlanetDiscover.Presentation.Audio
             TickCarriers(dt);
             TickTimedLoops();
             TickDelayed();
+            TickPendingTelegraphs();
         }
 
         // ================================================================ cena
@@ -272,6 +275,7 @@ namespace PlanetDiscover.Presentation.Audio
             _telegraphs.Clear();
             if (_channelLoop != null) { _mx?.StopLoop(_channelLoop); _channelLoop = null; }
             _delayed.Clear();
+            _pendingTelegraphs.Clear();
             _socketLoops.Clear();
             _socketRescanAt = -1f;
             StopAmbience();
@@ -371,15 +375,46 @@ namespace PlanetDiscover.Presentation.Audio
             bool ground = type == SkillDeliveryType.GroundTarget || SfxSkillResolver.HasExtra(id, "skills/ground_incoming");
             if (ground)
             {
-                PlayRef("skills/ground_incoming", target, 0.9f);
-                var loop = _mx.StartLoop("skills", "telegraph_loop", null, target, 0.6f);
-                if (loop != null) _telegraphs.Add(new TimedLoop { Id = id, Src = loop, Expire = Now + TelegraphMaxSeconds });
+                // Tempo do impacto: o gesto já foi iniciado (PlayTimedAction) antes do evento; ImpactSeconds − decorrido.
+                // As skills do herói têm ~0,34 s até o impacto → atraso 0 (toca no cast); só um gesto com impacto > 1 s adia.
+                float delay = SfxTelegraphRules.DelayFromCast(ImpactInSeconds());
+                if (delay <= 0.001f) StartTelegraph(id, target);
+                else _pendingTelegraphs.Add(new PendingTelegraph { At = Now + delay, Id = id, Pos = target });
+            }
+        }
+
+        /// <summary>Segundos até o impacto da ação cronometrada do herói; 0 = desconhecido.</summary>
+        private float ImpactInSeconds()
+        {
+            if (_heroAnim == null || !_heroAnim.IsTimedActionActive) return 0f;
+            var info = _heroAnim.CurrentTimedAction;
+            return info.Valid ? Mathf.Max(0f, info.ImpactSeconds - _heroAnim.TimedActionElapsed) : 0f;
+        }
+
+        private void StartTelegraph(string id, Vector3 target)
+        {
+            PlayRef("skills/ground_incoming", target, 0.9f);
+            var loop = _mx.StartLoop("skills", "telegraph_loop", null, target, 0.6f);
+            if (loop != null) _telegraphs.Add(new TimedLoop { Id = id, Src = loop, Expire = Now + TelegraphMaxSeconds });
+        }
+
+        private void TickPendingTelegraphs()
+        {
+            float now = Now;
+            for (int i = _pendingTelegraphs.Count - 1; i >= 0; i--)
+            {
+                if (_pendingTelegraphs[i].At > now) continue;
+                var p = _pendingTelegraphs[i];
+                _pendingTelegraphs.RemoveAt(i);
+                StartTelegraph(p.Id, p.Pos);
             }
         }
 
         private void OnSkillImpact(string id, SkillDeliveryType type, Vector3 pos, float radius)
         {
             _lastSkillImpact[id ?? string.Empty] = Now;
+            for (int i = _pendingTelegraphs.Count - 1; i >= 0; i--)
+                if (_pendingTelegraphs[i].Id == id) _pendingTelegraphs.RemoveAt(i); // impacto chegou antes do aviso: sem aviso tardio
             StopTelegraph(id);
             PlayFirstRef(SfxSkillResolver.ImpactRefs(id, type), pos, radius > 0.01f ? 1f : 0.9f);
         }
