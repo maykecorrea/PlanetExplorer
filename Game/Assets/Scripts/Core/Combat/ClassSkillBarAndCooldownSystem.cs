@@ -391,12 +391,7 @@ namespace PlanetDiscover.Core.Combat
                     remCd = Math.Max(0f, unit.GetSkillCooldown(sk.Id));
 
                 string descLower = (sk.Mechanics ?? "").ToLowerInvariant();
-                bool isHeal = descLower.Contains("restaura hp") || descLower.Contains("cura") || descLower.Contains("curativ") || descLower.Contains("revive") ||
-                              IsHpRestoreText(descLower);
-                bool isBuff = !isHeal && (descLower.Contains("concede") || descLower.Contains("ativa ") || descLower.Contains("eleva o poder") ||
-                                          descLower.Contains("foto temporal") || descLower.Contains("rollback") ||
-                                          (sk.Id.Equals("anu_terceiro_olho", StringComparison.OrdinalIgnoreCase)) ||
-                                          IsAllySupportText(descLower, sk.InflictsStatus));
+                ClassifyHealOrBuff(sk.Id, sk.Mechanics, sk.InflictsStatus, out bool isHeal, out bool isBuff);
                 bool knockback = descLower.Contains("empurr") || descLower.Contains("knockback") || descLower.Contains("arremess");
 
                 slots.Add(new ClassSkillBarSlotData
@@ -430,6 +425,18 @@ namespace PlanetDiscover.Core.Combat
         }
 
         /// <summary>"restaura 100% HP/MP", "restaurando HP" etc. (cura imediata). "recuperando HP a cada turno" é Regen (buff), não cura.</summary>
+        /// <summary>Cura / suporte de aliado a partir do texto do registro (mesma regra da barra; público para os testes).</summary>
+        public static void ClassifyHealOrBuff(string skillId, string mechanics, StatusEffectType inflicts, out bool isHeal, out bool isBuff)
+        {
+            string descLower = (mechanics ?? "").ToLowerInvariant();
+            isHeal = descLower.Contains("restaura hp") || descLower.Contains("cura") || descLower.Contains("curativ") || descLower.Contains("revive") ||
+                     IsHpRestoreText(descLower);
+            isBuff = !isHeal && (descLower.Contains("concede") || descLower.Contains("ativa ") || descLower.Contains("eleva o poder") ||
+                                 descLower.Contains("foto temporal") || descLower.Contains("rollback") ||
+                                 string.Equals(skillId, "anu_terceiro_olho", StringComparison.OrdinalIgnoreCase) ||
+                                 IsAllySupportText(descLower, inflicts));
+        }
+
         public static bool IsHpRestoreText(string descLower)
         {
             if (string.IsNullOrEmpty(descLower)) return false;
