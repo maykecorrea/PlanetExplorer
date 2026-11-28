@@ -500,6 +500,7 @@ namespace PlanetDiscover.Presentation
             var hero = Hero;
             if (_heroDeathTimer > 0f) return;
             HeroStrikeImpact?.Invoke(s.SkillId, HeroPos, false);
+            ApplySupportSkillStatuses(s); // Haste/Regen/Protect/Shell do registro e remove debuffs
             if (!s.IsHeal) { _scene.Toast($"{s.DisplayName} ativado."); return; }
 
             // Mesma fórmula da Arena 360° (24% do HP máx. × poder), sem o piso de 180 HP do late game.
@@ -784,7 +785,7 @@ namespace PlanetDiscover.Presentation
                 FloatingDamageNumberSystem.Spawn(popAt + Vector3.up * 0.6f, 0, DamagePopupKind.Status, false, false, arcTag);
             VisceralCombatImpactController.PlayStaggeredHitSequence(ep, hp, element, crit, spawnBlood: !e.IsBoss, intensity: isSkill ? 1.25f : (finisher ? 1.12f : 1f));
             HeroStrikeImpact?.Invoke(tag ?? (isSkill ? "skill" : "basic"), ep, crit);
-            if (isSkill) OnSingleTargetSkillLanded(tag, ep);
+            OnHeroStrikeLanded(e, isSkill, element, tag, ep); // status da skill, Sleep acorda com físico, feedback
 
             if (e.Hp <= 0) OnEnemyKilled(e);
         }
@@ -1023,6 +1024,7 @@ namespace PlanetDiscover.Presentation
         {
             if (unit == null || dmg <= 0) return;
             if (TryEvadeWithIFrames(isPartner)) return; // i-frames da esquiva
+            dmg = ModifyIncomingPartyDamage(unit, dmg);  // Protect -33% (CODEX §4.3)
             unit.CurrentHp = Mathf.Max(0, unit.CurrentHp - dmg);
             Transform t = isPartner ? _scene.PartnerTransform : _scene.HeroTransform;
             if (t != null)

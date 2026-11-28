@@ -33,6 +33,9 @@ namespace PlanetDiscover.Presentation
             public Vector3 Dir;
             public float Left;
             public LineRenderer Lr;
+            public GameObject Vfx;        // camadas visuais (núcleo, halo, rastro, brasas, luz)
+            public CastLedger Ledger;     // rajada: parte do total de cada alvo
+            public int Part = -1;
         }
 
         private sealed class HeroDrive
@@ -86,6 +89,7 @@ namespace PlanetDiscover.Presentation
             TickHeroDrive(dt);
             TickProjectiles(dt);
             TickTelegraphs(dt);
+            TickMapStatuses(dt);
 
             var ha = _scene.HeroAnimator;
             bool committed = ha != null && ha.IsActionCommitted;
@@ -143,6 +147,7 @@ namespace PlanetDiscover.Presentation
             Hero.CurrentMp -= s.MpCost;
             if (s.CooldownTotalSeconds > 0.01f) Hero.SetSkillCooldown(s.SkillId, s.CooldownTotalSeconds);
             _basicCd = BasicAttackInterval;
+            RegisterCast(s);
             _scene.ClearClickMove();
             if (d.Type == SkillDeliveryType.GroundTarget) _scene.FaceHeroTowards(center);
 
@@ -151,7 +156,7 @@ namespace PlanetDiscover.Presentation
             ShowRingTelegraph(s.SkillId, center, d.RadiusMeters, impact);
             var slot = s;
             var c = center;
-            _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyAreaSkill(slot, d, c) });
+            _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyAreaSkillWaves(slot, d, c) });
         }
 
         // ===== Skills com alvo: chamado no lugar do StartHeroStrike quando o herói já está no alcance =====
@@ -161,9 +166,13 @@ namespace PlanetDiscover.Presentation
             var d = SkillDeliveryRules.ForSlot(s);
             Vector3 hp = HeroPos;
             Vector3 tp = EnemyPos(e);
+            RegisterCast(s);
             if (d.Type == SkillDeliveryType.Single || d.Type == SkillDeliveryType.BlinkStrike)
             {
                 SkillCastStart?.Invoke(s.SkillId, d.Type, hp, tp);
+                // "3 cortes", "4 golpes"...: N golpes cuja soma = fórmula de um golpe (faixas "3 a 6" ficam no golpe atual)
+                int hits = SkillHitRules.ParseExactHitCount(s.Description);
+                if (d.Type == SkillDeliveryType.Single && hits > 1) { StartMultiHitSingle(s, e, hits, range); return true; }
                 return false;
             }
             if (d.Type == SkillDeliveryType.AreaAroundSelf || d.Type == SkillDeliveryType.GroundTarget)
@@ -191,7 +200,7 @@ namespace PlanetDiscover.Presentation
                     // Cai onde foi mirado no início do gesto: dá para sair da área (Diablo)
                     Vector3 center = GroundAt(e);
                     ShowRingTelegraph(s.SkillId, center, d.RadiusMeters, impact);
-                    _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyAreaSkill(slot, d, center) });
+                    _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyAreaSkillWaves(slot, d, center) });
                     break;
                 }
                 case SkillDeliveryType.Cone:
@@ -205,7 +214,10 @@ namespace PlanetDiscover.Presentation
                     Vector3 o = new Vector3(hp.x, groundY, hp.z);
                     Vector3 end = SkillDeliveryRules.ResolveLineEnd(o, dir, d.RangeMeters, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
                     ShowLineTelegraph(s.SkillId, o, end, d.HalfWidthMeters, impact);
-                    _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyLineSkill(slot, d, dir) });
+                    if (SkillHitRules.IsChanneled(s.Description)) // "feixe contínuo": ticks reais, soma = fórmula
+                        _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => StartChannelBeam(slot, d, dir) });
+                    else
+                        _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyLineSkill(slot, d, dir) });
                     break;
                 }
                 case SkillDeliveryType.Projectile:
@@ -213,7 +225,18 @@ namespace PlanetDiscover.Presentation
                     Vector3 o = new Vector3(hp.x, groundY, hp.z);
                     Vector3 end = SkillDeliveryRules.ResolveLineEnd(o, dir, d.RangeMeters + WhiffExtraMeters, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
                     ShowLineTelegraph(s.SkillId, o, end, 0.12f, impact);
-                    _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => SpawnSkillProjectile(slot, d, target) });
+                    int shots = SkillHitRules.ParseExactHitCount(s.Description); // "4 disparos": rajada, soma = fórmula
+                    if (shots > 1)
+                    {
+                        var ledger = NewLedger(s, shots);
+                        for (int k = 0; k < shots; k++)
+                        {
+                            int kk = k;
+                            _pendingHits.Add(new PendingHit { Timer = impact + k * MultiShotSpacingSeconds, Apply = () => SpawnSkillProjectile(slot, d, target, ledger, kk) });
+                        }
+                    }
+                    else
+                        _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => SpawnSkillProjectile(slot, d, target) });
                     break;
                 }
                 case SkillDeliveryType.Dash:
@@ -264,7 +287,7 @@ namespace PlanetDiscover.Presentation
             SkillCastStart?.Invoke(s.SkillId, d.Type, hp, center);
             ShowRingTelegraph(s.SkillId, center, d.RadiusMeters, impact);
             var slot = s;
-            _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyAreaSkill(slot, d, center) });
+            _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyAreaSkillWaves(slot, d, center) });
         }
 
         /// <summary>Mesmo clip das skills no StartHeroStrike (spec → CastDefaultClip → power up). Retorna o impacto.</summary>
@@ -304,7 +327,11 @@ namespace PlanetDiscover.Presentation
             try
             {
                 foreach (var e in hit)
-                    if (IsAlive(e)) PerformHeroStrike(e, s.PowerMultiplier, true, s.Element, false, s.SkillId);
+                {
+                    if (!IsAlive(e)) continue;
+                    if (_partLedger != null) ApplyLedgerPart(_partLedger, e, _partIndex); // onda/tick: só a parte k do total
+                    else PerformHeroStrike(e, SkillPowerAgainst(s, e), true, s.Element, false, s.SkillId);
+                }
             }
             finally { _suppressSkillFeedback = false; }
         }
@@ -345,7 +372,7 @@ namespace PlanetDiscover.Presentation
         }
 
         // ===== Projétil: voo real, acerta o primeiro inimigo no caminho, para em célula 0/penhasco =====
-        private void SpawnSkillProjectile(ClassSkillBarSlotData s, SkillDeliverySpec d, WorldEnemy e)
+        private void SpawnSkillProjectile(ClassSkillBarSlotData s, SkillDeliverySpec d, WorldEnemy e, CastLedger ledger = null, int part = -1)
         {
             if (_heroDeathTimer > 0f) return;
             Vector3 hp = HeroPos;
@@ -359,7 +386,9 @@ namespace PlanetDiscover.Presentation
             {
                 Slot = s, Spec = d, Pos = o, Dir = dir,
                 Left = SkillDeliveryRules.FlatDistance(o, end),
-                Lr = TakeLine(s.SkillId, false)
+                Lr = TakeLine(s.SkillId, false),
+                Ledger = ledger, Part = part,
+                Vfx = SpawnProjectileVfx(s.SkillId, o + Vector3.up * 1.1f, dir)
             };
             if (p.Lr != null) { p.Lr.positionCount = 2; p.Lr.loop = false; }
             _projectiles.Add(p);
@@ -380,14 +409,8 @@ namespace PlanetDiscover.Presentation
                     var e = _skillCands[hit];
                     Vector3 at = _skillPos[hit];
                     EndProjectile(i, p, at, true);
-                    if (p.Spec.RadiusMeters > 0f) ApplyAreaSkill(p.Slot, p.Spec, at);
-                    else if (_heroDeathTimer <= 0f)
-                    {
-                        _suppressSkillFeedback = true;
-                        try { PerformHeroStrike(e, p.Slot.PowerMultiplier, true, p.Slot.Element, false, p.Slot.SkillId); }
-                        finally { _suppressSkillFeedback = false; }
-                        OnSkillImpactFeedback(p.Slot.SkillId, SkillDeliveryType.Projectile, at, 0f);
-                    }
+                    if (p.Spec.RadiusMeters > 0f) ApplyProjectileArea(p, at);
+                    else ResolveProjectileHitSingle(p, e, hit, at); // ricochete / parte da rajada
                     continue;
                 }
                 p.Pos = next;
@@ -399,10 +422,11 @@ namespace PlanetDiscover.Presentation
                     p.Lr.SetPosition(0, p.Pos + up - p.Dir * trail);
                     p.Lr.SetPosition(1, p.Pos + up);
                 }
+                SkillWorldVfx.MoveProjectile(p.Vfx, p.Pos + Vector3.up * 1.1f, p.Dir);
                 if (p.Left <= 0.001f)
                 {
                     EndProjectile(i, p, p.Pos, false);
-                    if (p.Spec.RadiusMeters > 0f) ApplyAreaSkill(p.Slot, p.Spec, p.Pos); // explode no fim do voo
+                    if (p.Spec.RadiusMeters > 0f) ApplyProjectileArea(p, p.Pos); // explode no fim do voo
                 }
             }
         }
@@ -411,7 +435,15 @@ namespace PlanetDiscover.Presentation
         {
             _projectiles.RemoveAt(index);
             ReturnLine(p.Lr);
+            SkillWorldVfx.EndProjectile(p.Vfx);
+            p.Vfx = null;
             ProjectileHit?.Invoke(p.Slot.SkillId, at, hitEnemy);
+        }
+
+        private void ApplyProjectileArea(SkillProjectile p, Vector3 at)
+        {
+            if (p.Ledger != null) WithPart(p.Ledger, p.Part, () => ApplyAreaSkill(p.Slot, p.Spec, at));
+            else ApplyAreaSkill(p.Slot, p.Spec, at);
         }
 
         // ===== Feedback do spec no impacto: CameraPunch (shake), Scale e cores (anel de impacto) =====
@@ -420,7 +452,8 @@ namespace PlanetDiscover.Presentation
         {
             if (_suppressSkillFeedback || string.IsNullOrEmpty(skillId)) return;
             var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
-            if (spec != null && spec.CameraPunch > 0f) HD2DCameraRig.TriggerGlobalMicroShake(spec.CameraPunch);
+            float intensity = IsNonFinalPart ? 0.6f : 1f; // ondas/ticks intermediários: efeito menor e sem tremer a câmera
+            if (intensity >= 1f && spec != null && spec.CameraPunch > 0f) HD2DCameraRig.TriggerGlobalMicroShake(spec.CameraPunch);
             float flashR = radius > 0f ? radius : 0.6f * Mathf.Max(0.5f, spec != null ? spec.Scale : 1f);
             var lr = TakeLine(skillId, true, true);
             if (lr != null)
@@ -428,6 +461,7 @@ namespace PlanetDiscover.Presentation
                 PlaceRing(lr, pos, flashR);
                 _telegraphs.Add(new Telegraph { Lr = lr, Left = 0.18f });
             }
+            PlaySkillImpactVfx(skillId, type, pos, radius, intensity);
             SkillImpact?.Invoke(skillId, type, pos, radius);
         }
 
@@ -471,6 +505,7 @@ namespace PlanetDiscover.Presentation
             if (lr == null) return;
             PlaceRing(lr, center, radius);
             _telegraphs.Add(new Telegraph { Lr = lr, Left = Mathf.Max(0.12f, seconds) });
+            PlayGroundTelegraphVfx(skillId, center, radius, seconds); // decal com textura por baixo do contorno
         }
 
         private void ShowConeTelegraph(string skillId, Vector3 origin, Vector3 dir, float length, float cosHalf, float seconds)
@@ -536,8 +571,9 @@ namespace PlanetDiscover.Presentation
         {
             if (_heroDeathTimer > 0f) { _dodgeBuffered = false; return; }
             var kb = UnityEngine.InputSystem.Keyboard.current;
-            bool pressed = kb != null && (kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame);
-            if (pressed && IsInCombatForDodge()) _dodgeBuffered = true; // Shift fora de combate = correr (como antes)
+            bool padPressed = PadDodgePressed(); // RT: mesmo botão de correr do controle (glifo SprintOrDodge = Shift / RT)
+            bool pressed = padPressed || (kb != null && (kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame));
+            if (pressed && IsInCombatForDodge()) { _dodgeBuffered = true; _dodgeFromPad = padPressed; } // fora de combate = correr (como antes)
             if (!_dodgeBuffered || committed || _heroDrive != null) return;
             if (!_dodge.CanStart) { if (pressed) _dodgeBuffered = false; return; }
             _dodgeBuffered = false;
@@ -552,7 +588,9 @@ namespace PlanetDiscover.Presentation
             Vector3 hp = HeroPos;
             Vector3 dir = Vector3.zero;
             var mouse = UnityEngine.InputSystem.Mouse.current;
-            if (mouse != null && TryGetGroundPoint(mouse.position.ReadValue(), out Vector3 g)) { dir = g - hp; dir.y = 0f; }
+            if (_dodgeFromPad) { if (!TryPadDodgeDirection(out dir)) dir = Vector3.zero; } // controle: analógico (sem analógico = para frente)
+            else if (mouse != null && TryGetGroundPoint(mouse.position.ReadValue(), out Vector3 g)) { dir = g - hp; dir.y = 0f; }
+            _dodgeFromPad = false;
             if (dir.sqrMagnitude < 0.04f) dir = _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward;
             dir.y = 0f; dir.Normalize();
             if (!_dodge.TryStart()) return;
@@ -588,8 +626,9 @@ namespace PlanetDiscover.Presentation
             _queuedFreeCast = null;
             _dodgeBuffered = false;
             _dodge.Reset();
-            for (int i = _projectiles.Count - 1; i >= 0; i--) ReturnLine(_projectiles[i].Lr);
+            for (int i = _projectiles.Count - 1; i >= 0; i--) { ReturnLine(_projectiles[i].Lr); SkillWorldVfx.EndProjectile(_projectiles[i].Vfx); }
             _projectiles.Clear();
+            ResetSkillEffectsOnHeroDeath();
         }
 
         /// <summary>i-frames: chamado no início do ApplyDamageToParty. true = dano ignorado.</summary>

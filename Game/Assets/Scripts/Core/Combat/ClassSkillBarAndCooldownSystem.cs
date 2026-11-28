@@ -391,10 +391,7 @@ namespace PlanetDiscover.Core.Combat
                     remCd = Math.Max(0f, unit.GetSkillCooldown(sk.Id));
 
                 string descLower = (sk.Mechanics ?? "").ToLowerInvariant();
-                bool isHeal = descLower.Contains("restaura hp") || descLower.Contains("cura") || descLower.Contains("curativ") || descLower.Contains("revive");
-                bool isBuff = !isHeal && (descLower.Contains("concede") || descLower.Contains("ativa ") || descLower.Contains("eleva o poder") ||
-                                          descLower.Contains("foto temporal") || descLower.Contains("rollback") ||
-                                          (sk.Id.Equals("anu_terceiro_olho", StringComparison.OrdinalIgnoreCase)));
+                ClassifyHealOrBuff(sk.Id, sk.Mechanics, sk.InflictsStatus, out bool isHeal, out bool isBuff);
                 bool knockback = descLower.Contains("empurr") || descLower.Contains("knockback") || descLower.Contains("arremess");
 
                 slots.Add(new ClassSkillBarSlotData
@@ -424,6 +421,56 @@ namespace PlanetDiscover.Core.Combat
                     Element = sk.Element,
                     InflictsStatus = sk.InflictsStatus
                 });
+            }
+        }
+
+        /// <summary>"restaura 100% HP/MP", "restaurando HP" etc. (cura imediata). "recuperando HP a cada turno" é Regen (buff), não cura.</summary>
+        /// <summary>Cura / suporte de aliado a partir do texto do registro (mesma regra da barra; público para os testes).</summary>
+        public static void ClassifyHealOrBuff(string skillId, string mechanics, StatusEffectType inflicts, out bool isHeal, out bool isBuff)
+        {
+            string descLower = (mechanics ?? "").ToLowerInvariant();
+            isHeal = descLower.Contains("restaura hp") || descLower.Contains("cura") || descLower.Contains("curativ") || descLower.Contains("revive") ||
+                     IsHpRestoreText(descLower);
+            isBuff = !isHeal && (descLower.Contains("concede") || descLower.Contains("ativa ") || descLower.Contains("eleva o poder") ||
+                                 descLower.Contains("foto temporal") || descLower.Contains("rollback") ||
+                                 string.Equals(skillId, "anu_terceiro_olho", StringComparison.OrdinalIgnoreCase) ||
+                                 IsAllySupportText(descLower, inflicts));
+        }
+
+        public static bool IsHpRestoreText(string descLower)
+        {
+            if (string.IsNullOrEmpty(descLower)) return false;
+            if (descLower.Contains("a cada turno")) return false;
+            bool restore = descLower.Contains("restaur") || descLower.Contains("recuper");
+            return restore && (descLower.Contains(" hp") || descLower.StartsWith("hp"));
+        }
+
+        /// <summary>
+        /// Suporte sem dano: aplica um status positivo do registro (Haste/Regen/Protect/Shell/Reraise/Reflect/Float/Invisible/Faith),
+        /// mira aliados ("aliado") ou limpa debuffs ("remove ... debuff"). Texto com dano/ataque continua ofensivo.
+        /// </summary>
+        public static bool IsAllySupportText(string descLower, StatusEffectType inflicts)
+        {
+            if (string.IsNullOrEmpty(descLower)) return false;
+            // "Aplica <status positivo>" é buff mesmo citando a redução de dano ("Protect -33% dano físico")
+            if (IsPositiveStatus(inflicts) && descLower.StartsWith("aplica")) return true;
+            if (descLower.Contains("dano") || descLower.Contains("inimigo") || descLower.Contains("ataca") || descLower.Contains("atira") ||
+                descLower.Contains("corte") || descLower.Contains("golpe") || descLower.Contains("dispar") || descLower.Contains("explos"))
+                return false;
+            return IsPositiveStatus(inflicts) || descLower.Contains("aliado") ||
+                   (descLower.Contains("remove") && descLower.Contains("debuff"));
+        }
+
+        public static bool IsPositiveStatus(StatusEffectType t)
+        {
+            switch (t)
+            {
+                case StatusEffectType.Haste: case StatusEffectType.Regen: case StatusEffectType.Protect: case StatusEffectType.Shell:
+                case StatusEffectType.Reraise: case StatusEffectType.Reflect: case StatusEffectType.Float: case StatusEffectType.Invisible:
+                case StatusEffectType.Faith:
+                    return true;
+                default:
+                    return false;
             }
         }
 
