@@ -22,8 +22,12 @@ namespace PlanetDiscover.Presentation.UI
         private Transform _listContainer;
         private bool _isSellTab;
         private Action _onClosed;
+        private UguiPanelTransition _anim;
 
-        public bool IsOpen => _canvas != null && _canvas.gameObject.activeSelf;
+        /// <summary>Estado lógico: fechando já é falso (a animação de saída não conta).</summary>
+        public bool IsOpen => _anim != null && _anim.IsOpen;
+        /// <summary>Aberto ou ainda fazendo a animação de saída (0,14 s): use para liberar input de jogo.</summary>
+        public bool IsVisibleOrClosing => _anim != null && _anim.IsVisibleOrClosing;
 
         public void Open(GameSession session, Action onClosed = null)
         {
@@ -32,14 +36,14 @@ namespace PlanetDiscover.Presentation.UI
             _onClosed = onClosed;
             _isSellTab = false;
             EnsureUi();
-            _canvas.gameObject.SetActive(true);
+            _anim.Show(); // fade + zoom 0,965→1 + subida (instantâneo no EditMode e modo leve)
             _toastText.text = "O Anão: \"Subterrâneo é caro, viajante... +50% nas poções e pago 25% no que você trouxer!\"";
             RebuildRows();
         }
 
         public void Close()
         {
-            if (_canvas != null) _canvas.gameObject.SetActive(false);
+            if (_anim != null) _anim.Hide(); // fade + zoom 1→0,975 em 0,14 s, input bloqueado até sumir
             var cb = _onClosed;
             _onClosed = null;
             cb?.Invoke();
@@ -88,6 +92,7 @@ namespace PlanetDiscover.Presentation.UI
             var prt = panel.AddComponent<RectTransform>();
             prt.sizeDelta = new Vector2(920f, 640f);
             panel.AddComponent<Image>().color = new Color(0.08f, 0.06f, 0.09f, 0.96f);
+            _anim = UguiPanelTransition.Attach(cGo, prt);
 
             // Retrato do Anão (se existir em Resources/Textures/UI/Portraits/portrait_npc_anao_koor)
             var portraitTex = Resources.Load<Texture2D>("Textures/UI/Portraits/portrait_npc_anao_koor");

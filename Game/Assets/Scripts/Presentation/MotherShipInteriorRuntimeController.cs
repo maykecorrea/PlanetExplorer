@@ -136,7 +136,7 @@ namespace PlanetDiscover.Presentation
 
         private bool IsAnyModalOpen =>
             (_dwarfModal != null && _dwarfModal.IsVisibleOrClosing) || // fechando ainda segura o input
-            (_saveSlotsPanel != null && _saveSlotsPanel.IsOpen) ||
+            (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
             (_starMapOverlay != null && _starMapOverlay.activeSelf) ||
             (_dialogueOverlay != null && _dialogueOverlay.activeSelf);
 

@@ -558,8 +558,8 @@ namespace PlanetDiscover.Presentation
             bool modalBlocking =
                 (CutsceneVideoOverlay != null && CutsceneVideoOverlay.IsPlaying) ||
                 slowMoActive ||
-                (_dwarfShopPanel != null && _dwarfShopPanel.IsOpen) ||
-                (_saveSlotsPanel != null && _saveSlotsPanel.IsOpen) ||
+                (_dwarfShopPanel != null && _dwarfShopPanel.IsVisibleOrClosing) ||
+                (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
                 (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing); // fechando ainda segura o input
 
             if (modalBlocking)
