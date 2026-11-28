@@ -991,6 +991,33 @@ namespace PlanetDiscover.Presentation
 
             // 143 Skills Desmembradas, Núcleo Primordial, Lendários, Graduação & Espécies (100% exclusivas, ZERO fallback!)
             SplitSkillChoreographyCatalog.RegisterAllExpandedSkillChoreographies(AddSkill);
+            RegisterProtagonistSkillsFromAliases();
+        }
+
+        /// <summary>
+        /// As 8 skills do Herdeiro de ANU (anu_*) não tinham coreografia e caíam no clip padrão. Usam a coreografia da
+        /// skill que o próprio jogo já associa a elas (ClassSkillBarAndCooldownSystem.ProtagonistSkillIconAliases:
+        /// mesma arte de ícone) — clip, padrão de VFX e cores; só o id muda.
+        /// </summary>
+        private static void RegisterProtagonistSkillsFromAliases()
+        {
+            foreach (var kv in PlanetDiscover.Core.Combat.ClassSkillBarAndCooldownSystem.ProtagonistSkillIconAliases)
+            {
+                if (_skills.ContainsKey(kv.Key) || !_skills.TryGetValue(kv.Value, out var src)) continue;
+                _skills[kv.Key] = new SkillChoreographySpec
+                {
+                    SkillId = kv.Key,
+                    AnimationClip = src.AnimationClip,
+                    SecondaryClip = src.SecondaryClip,
+                    VfxPattern = src.VfxPattern,
+                    PrimaryColor = src.PrimaryColor,
+                    SecondaryColor = src.SecondaryColor,
+                    AnimSpeed = src.AnimSpeed,
+                    ImpactDelay = src.ImpactDelay,
+                    Scale = src.Scale,
+                    CameraPunch = src.CameraPunch
+                };
+            }
         }
     }
 }
