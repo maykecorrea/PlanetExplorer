@@ -64,13 +64,13 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void HitCountRanges_StayOnSingleHit_UntilDesignDecides()
+        public void HitCountRanges_AreNotExactCounts()
         {
             string rep = Registry("mon_rep").Mechanics;      // "(3 a 9 impactos)"
             string asura = Registry("leg_gem_asura").Mechanics; // "3 a 6 impactos"
             Assert.IsTrue(SkillHitRules.HasHitCountRange(rep));
             Assert.IsTrue(SkillHitRules.HasHitCountRange(asura));
-            Assert.AreEqual(1, SkillHitRules.ParseExactHitCount(rep));
+            Assert.AreEqual(1, SkillHitRules.ParseExactHitCount(rep)); // a faixa é resolvida pelo nível (HitCountForRank)
             Assert.AreEqual(1, SkillHitRules.ParseExactHitCount(asura));
         }
 
@@ -78,7 +78,7 @@ namespace PlanetDiscover.Tests.EditMode
         public void Chain_ParsedFromRegistry_AndResolvesNearestUnhitWithinRadius()
         {
             Assert.AreEqual(3, SkillHitRules.ParseChainTargets(Registry("hol_prism_beam").Mechanics)); // "ricocheteia em até 3 alvos"
-            Assert.AreEqual(0, SkillHitRules.ParseChainTargets("Disparo simples."));
+            Assert.AreEqual(1, SkillHitRules.ParseChainTargets("Disparo simples.")); // sem ricochete = só o alvo
 
             float r = SkillHitRules.ChainJumpRadiusMeters;
             var pos = new List<Vector3>
@@ -105,26 +105,26 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(SkillHitRules.DoublesVsSlowOrStop(Registry("leg_cld_meteorain").Mechanics));
         }
 
-        // ===== Status (CODEX §4.3; turno = 4 s) =====
+        // ===== Status (CODEX §4.3; tick = 3 s) =====
         [Test]
-        public void Regen_Heals10PercentMaxHpPerTurn_ThenExpires()
+        public void Regen_Heals10PercentMaxHpPerTick_ThenExpires()
         {
             var list = new List<ActiveStatusEffect>();
-            MapStatusRules.ApplyOrRefresh(list, StatusEffectType.Regen, 8f);
-            var r1 = MapStatusRules.Tick(list, 4f, 200);
+            MapStatusRules.ApplyOrRefresh(list, StatusEffectType.Regen, 2f * MapStatusRules.StatusTickSeconds);
+            var r1 = MapStatusRules.Tick(list, MapStatusRules.StatusTickSeconds, 200);
             Assert.AreEqual(20, r1.Heal);
-            var r2 = MapStatusRules.Tick(list, 4f, 200);
+            var r2 = MapStatusRules.Tick(list, MapStatusRules.StatusTickSeconds, 200);
             Assert.AreEqual(20, r2.Heal);
             Assert.IsFalse(MapStatusRules.Has(list, StatusEffectType.Regen));
         }
 
         [Test]
-        public void Poison_Deals12_5PercentPerTurn_AccumulatesSmallFrames()
+        public void Poison_Deals12_5PercentPerTick_AccumulatesSmallFrames()
         {
             var list = new List<ActiveStatusEffect>();
             MapStatusRules.ApplyOrRefresh(list, StatusEffectType.Poison, 20f);
             int dmg = 0;
-            for (int i = 0; i < 40; i++) dmg += MapStatusRules.Tick(list, 0.1f, 160).Damage; // 4 s em frames de 0,1 s
+            for (int i = 0; i < 30; i++) dmg += MapStatusRules.Tick(list, 0.1f, 160).Damage; // 3 s em frames de 0,1 s
             Assert.AreEqual(20, dmg);
         }
 
@@ -152,12 +152,12 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void Doom_ThreeTurns_DoesNotRestart_ThenKnockout()
         {
-            Assert.AreEqual(12f, MapStatusRules.ResolveDurationSeconds("qualquer", StatusEffectType.Doom), 1e-4f);
+            Assert.AreEqual(9f, MapStatusRules.ResolveDurationSeconds("qualquer", StatusEffectType.Doom), 1e-4f); // 3 ticks × 3 s
             var list = new List<ActiveStatusEffect>();
-            MapStatusRules.ApplyOrRefresh(list, StatusEffectType.Doom, 12f);
-            Assert.IsFalse(MapStatusRules.Tick(list, 6f, 100).DoomKnockout);
-            MapStatusRules.ApplyOrRefresh(list, StatusEffectType.Doom, 12f); // reaplicar não reinicia
-            Assert.IsTrue(MapStatusRules.Tick(list, 6f, 100).DoomKnockout);
+            MapStatusRules.ApplyOrRefresh(list, StatusEffectType.Doom, 9f);
+            Assert.IsFalse(MapStatusRules.Tick(list, 4.5f, 100).DoomKnockout);
+            MapStatusRules.ApplyOrRefresh(list, StatusEffectType.Doom, 9f); // reaplicar não reinicia
+            Assert.IsTrue(MapStatusRules.Tick(list, 4.5f, 100).DoomKnockout);
         }
 
         [Test]
@@ -166,7 +166,7 @@ namespace PlanetDiscover.Tests.EditMode
             var sleep = new List<ActiveStatusEffect>();
             MapStatusRules.ApplyOrRefresh(sleep, StatusEffectType.Sleep, 6f);
             Assert.IsFalse(MapStatusRules.CanAct(sleep));
-            Assert.IsTrue(MapStatusRules.BreakSleepOnPhysicalHit(sleep));
+            Assert.IsTrue(MapStatusRules.BreakOnPhysicalHit(sleep));
             Assert.IsTrue(MapStatusRules.CanAct(sleep));
 
             var stop = new List<ActiveStatusEffect>();
@@ -191,8 +191,10 @@ namespace PlanetDiscover.Tests.EditMode
         {
             Assert.IsTrue(MapStatusRules.IsSupportedOnMap(StatusEffectType.Haste));
             Assert.IsTrue(MapStatusRules.IsSupportedOnMap(StatusEffectType.Poison));
-            Assert.IsFalse(MapStatusRules.IsSupportedOnMap(StatusEffectType.Burn));     // sem regra no doc: pergunta ao Mayke
-            Assert.IsFalse(MapStatusRules.IsSupportedOnMap(StatusEffectType.Reraise));
+            Assert.IsTrue(MapStatusRules.IsSupportedOnMap(StatusEffectType.Burn));
+            Assert.IsTrue(MapStatusRules.IsSupportedOnMap(StatusEffectType.Reraise));
+            Assert.IsFalse(MapStatusRules.IsSupportedOnMap(StatusEffectType.Toad));     // fora por decisão
+            Assert.IsFalse(MapStatusRules.IsSupportedOnMap(StatusEffectType.Atheist));  // sem regra de mapa
         }
 
         // ===== Classificação cura/suporte (Core) =====
