@@ -1,0 +1,554 @@
+using System.Collections.Generic;
+using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Navigation;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Movimento dos inimigos comuns/Generais no mapa de Khar-Dûn (arquivo separado só para o movimento, para não
+    /// conflitar com o combate/movimento do herói no arquivo principal). Lógica pura em Core: EnemyCrowdSteering.
+    /// - Cerco sem empilhar: separação macia + correção dura de sobreposição + slots em anel ao redor do alvo
+    ///   (validados no grid: nunca célula 0, nunca do outro lado de penhasco).
+    /// - Rota suave: A* + string-pulling no mundo (pula para o waypoint mais distante visível), aceleração e
+    ///   desaceleração; a animação recebe a velocidade REAL (deslocamento/dt).
+    /// - Bando: quem dá aggro puxa os Idle a até 7 m com caminho andável até o herói (sem cascata).
+    /// - Idle vivo: passeio curto em volta de casa (≤ 2,5 m, dentro do leash), pausa e olha em volta.
+    /// - Performance: repath escalonado por inimigo, orçamento de A* por frame, reuso da rota e atalho por linha de visada.
+    /// </summary>
+    public sealed partial class KharDunWorldCombatController
+    {
+        private sealed partial class WorldEnemy
+        {
+            public bool MoveInit;
+            public int ListIndex = -1;
+            public Vector3 Velocity;
+            public int LastMoveFrame = -10;
+            public float Radius = 0.45f;
+            public bool HasPathGoal;
+            public float PathGoalX, PathGoalZ;
+            public bool HasSlot;
+            public int SlotIdx = -1;
+            public int SlotCount;
+            public float SlotAngle;
+            public bool WasEngaged;
+            public System.Random Rng;
+            public float IdleTimer;
+            public bool Wandering;
+            public Vector3 WanderTarget;
+            public float LookYaw;
+            public bool Looking;
+        }
+
+        // ===== Afinação do movimento (m, s) =====
+        private const float EnemyAccel = 16f;            // 0 → 4,8 m/s em ~0,3 s
+        private const float EnemyDecel = 22f;            // 4,8 → 0 em ~0,22 s (~0,5 m de frenagem)
+        private const float EnemySeparationMargin = 0.4f;
+        private const float EnemySeparationWeight = 0.6f;
+        private const float RepathInterval = 0.5f;
+        private const float RepathJitter = 0.15f;
+        private const float RepathReuseMeters = 0.8f;
+        private const int MaxRepathsPerFrame = 2;
+        private const int PathLookahead = 3;
+        private const float SlotRingFactor = 0.7f;       // slot a 70% do alcance de ataque (entra no alcance antes de chegar)
+        private const float SlotStopMeters = 0.3f;
+        private const float SlotReassignSeconds = 0.2f;
+        private const float ReslotSpeedFactor = 0.55f;
+        private const float SocialAggroMeters = 7f;      // brief: 6–8 m
+        private const int MaxSocialJoiners = 4;
+        private const float WanderRadius = 2.5f;
+        private const float WanderSpeed = 1.4f;
+        private const float PartyBodyRadius = 0.45f;
+        private const float BossBodyRadius = 2.2f;
+
+        private int _repathBudget;
+        private int _moveFrame;
+        private float _slotTimer;
+        // Âncora do anel por alvo (0 = herói, 1 = parceiro): fixa enquanto o grupo não muda, para o anel não girar
+        private readonly float[] _slotBase = new float[2];
+        private readonly int[] _slotBaseCount = { -1, -1 };
+        private readonly List<SteerAgent> _steerAgents = new List<SteerAgent>(32);
+        private float[] _overlapDx = new float[32], _overlapDz = new float[32];
+        private readonly List<WorldEnemy> _slotGroup = new List<WorldEnemy>(16);
+        private readonly List<float> _slotAx = new List<float>(16), _slotAz = new List<float>(16);
+        private readonly List<SocialAggroCandidate> _socialCandidates = new List<SocialAggroCandidate>(32);
+        private readonly List<int> _socialJoiners = new List<int>(8);
+
+        // ===== Início/fim do tick dos inimigos =====
+
+        /// <summary>Chamado no começo de TickEnemies: orçamento de A*, inicialização escalonada, agentes e slots.</summary>
+        private void BeginEnemyMovementTick(float dt)
+        {
+            _moveFrame++;
+            _repathBudget = MaxRepathsPerFrame;
+            int n = _enemies.Count;
+            for (int i = 0; i < n; i++)
+            {
+                var e = _enemies[i];
+                e.ListIndex = i;
+                if (e.MoveInit) continue;
+                e.MoveInit = true;
+                e.Radius = e.Rank == MonsterCombatRank.General ? 0.7f : 0.45f;
+                int seed = EnemyCrowdSteering.StableHash(e.Id);
+                e.Rng = new System.Random(seed);
+                // Escalona repath e sentidos: nunca todos no mesmo frame
+                e.RepathTimer = EnemyCrowdSteering.StaggerOffset(i, n, RepathInterval);
+                e.SenseTimer = EnemyCrowdSteering.StaggerOffset(i, n, 0.2f);
+                e.IdleTimer = 1.5f + (float)e.Rng.NextDouble() * 3.5f;
+                e.WasEngaged = IsEngagedState(e);
+            }
+            RebuildSteerAgents();
+
+            _slotTimer -= dt;
+            if (_slotTimer <= 0f)
+            {
+                _slotTimer = SlotReassignSeconds;
+                AssignSlotsForTarget(false);
+                AssignSlotsForTarget(true);
+            }
+        }
+
+        /// <summary>Chamado no fim de TickEnemies: bando (aggro social) e correção dura de sobreposição.</summary>
+        private void EndEnemyMovementTick(float dt)
+        {
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                bool engaged = IsEngagedState(e) && IsAlive(e);
+                if (engaged && !e.WasEngaged)
+                {
+                    e.WasEngaged = true;
+                    e.Wandering = false; e.Looking = false;
+                    TriggerSocialAggro(e);
+                }
+                else e.WasEngaged = engaged;
+            }
+            ResolveEnemyOverlaps(dt);
+        }
+
+        private static bool IsEngagedState(WorldEnemy e) => e.State == EnemyState.Chase || e.State == EnemyState.Attack;
+
+        private static bool IsMovableEnemy(WorldEnemy e) =>
+            e != null && e.T != null && !e.IsBoss && e.State != EnemyState.Dead && e.State != EnemyState.Dying;
+
+        /// <summary>Agentes [0..n) = inimigos (mesma ordem de _enemies); depois herói, parceiro e Boss (fixos).</summary>
+        private void RebuildSteerAgents()
+        {
+            _steerAgents.Clear();
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (IsMovableEnemy(e)) { Vector3 p = e.T.position; _steerAgents.Add(new SteerAgent(p.x, p.z, e.Radius, true)); }
+                else _steerAgents.Add(new SteerAgent(1e6f + i * 10f, 1e6f, 0f, false)); // fora do mapa: ignorado
+            }
+            if (_scene.HeroTransform != null && _heroDeathTimer <= 0f)
+            {
+                Vector3 h = _scene.HeroTransform.position;
+                _steerAgents.Add(new SteerAgent(h.x, h.z, PartyBodyRadius, false));
+            }
+            var pu = PartnerUnit;
+            if (pu != null && !pu.IsDowned && _scene.PartnerTransform != null)
+            {
+                Vector3 pp = _scene.PartnerTransform.position;
+                _steerAgents.Add(new SteerAgent(pp.x, pp.z, PartyBodyRadius, false));
+            }
+            if (_boss != null && _boss.T != null && IsAlive(_boss))
+            {
+                Vector3 bp = _boss.T.position;
+                _steerAgents.Add(new SteerAgent(bp.x, bp.z, BossBodyRadius, false));
+            }
+        }
+
+        private void SyncSteerAgent(WorldEnemy e)
+        {
+            int i = e.ListIndex;
+            if (i < 0 || i >= _steerAgents.Count) return;
+            Vector3 p = e.T.position;
+            var a = _steerAgents[i];
+            a.X = p.x; a.Z = p.z;
+            _steerAgents[i] = a;
+        }
+
+        /// <summary>Alvo atual do inimigo (maior inimizade entre herói e parceiro) — mesma regra do TickEnemyCombat.</summary>
+        private Vector3 EnemyTargetPos(WorldEnemy e, out bool onPartner)
+        {
+            var partner = PartnerUnit;
+            bool partnerOk = partner != null && !partner.IsDowned && partner.CurrentHp > 0;
+            string top = e.Enmity.GetTopHateUnitId(id => id == HeroUnitId || (id == PartnerUnitId && partnerOk));
+            onPartner = top == PartnerUnitId && partnerOk && _scene.PartnerTransform != null;
+            return onPartner ? _scene.PartnerTransform.position : HeroPos;
+        }
+
+        // ===== Cerco =====
+
+        private void AssignSlotsForTarget(bool partnerTarget)
+        {
+            _slotGroup.Clear(); _slotAx.Clear(); _slotAz.Clear();
+            Vector3 tp = default;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (!IsMovableEnemy(e) || !IsEngagedState(e)) { if (e != null && !IsEngagedState(e)) e.HasSlot = false; continue; }
+                Vector3 t = EnemyTargetPos(e, out bool onPartner);
+                if (onPartner != partnerTarget) continue;
+                tp = t;
+                Vector3 p = e.T.position;
+                _slotGroup.Add(e); _slotAx.Add(p.x); _slotAz.Add(p.z);
+            }
+            int count = _slotGroup.Count;
+            int g = partnerTarget ? 1 : 0;
+            if (count == 0) { _slotBaseCount[g] = -1; return; }
+            if (_slotBaseCount[g] != count)
+            {
+                _slotBase[g] = EnemyCrowdSteering.ClosestBearing(tp.x, tp.z, _slotAx, _slotAz, count);
+                _slotBaseCount[g] = count;
+            }
+            var prev = new int[count];
+            int prevCount = _slotGroup[0].SlotCount;
+            for (int i = 0; i < count; i++)
+            {
+                prev[i] = _slotGroup[i].HasSlot ? _slotGroup[i].SlotIdx : -1;
+                if (_slotGroup[i].SlotCount != prevCount) prevCount = -1; // grupo mudou: sem preferência
+            }
+            var idx = new int[count];
+            var ang = new float[count];
+            int n = EnemyCrowdSteering.AssignSurroundSlots(tp.x, tp.z, _slotAx, _slotAz, count, _slotBase[g], prev, prevCount, idx, ang);
+            for (int i = 0; i < count; i++)
+            {
+                var e = _slotGroup[i];
+                e.SlotCount = n;
+                e.SlotIdx = idx[i];
+                e.SlotAngle = ang[i];
+                e.HasSlot = idx[i] >= 0 && count > 1; // sozinho não precisa de slot: vai direto no alvo
+            }
+        }
+
+        /// <summary>Posição viva do slot (anel acompanha o alvo), validada no grid. False = vai direto no alvo.</summary>
+        private bool TryLiveSlot(WorldEnemy e, Vector3 tp, out Vector3 slot)
+        {
+            slot = tp;
+            var nav = Nav;
+            if (!e.HasSlot || nav == null) return false;
+            float ring = e.AttackRange * SlotRingFactor;
+            if (!EnemyCrowdSteering.TryResolveSlot(nav, tp.x, tp.z, e.SlotAngle, ring, e.Radius * 0.5f, out float sx, out float sz))
+                return false;
+            slot = new Vector3(sx, tp.y, sz);
+            return true;
+        }
+
+        /// <summary>Objetivo da perseguição: o slot (se houver e for válido) ou o próprio alvo.</summary>
+        private Vector3 ChaseGoal(WorldEnemy e, Vector3 tp, out float stopDist)
+        {
+            if (TryLiveSlot(e, tp, out Vector3 slot)) { stopDist = SlotStopMeters; return slot; }
+            stopDist = e.AttackRange * 0.8f;
+            return tp;
+        }
+
+        /// <summary>
+        /// Já no alcance: entre um golpe e outro, dá a volta pelo anel até o slot (não corta por cima do alvo) olhando
+        /// para o alvo; senão freia suave e só se ajeita pela separação. Nunca durante o telegrafado.
+        /// </summary>
+        private void AttackShuffleOrBrake(WorldEnemy e, Vector3 tp, float dt)
+        {
+            Vector3 p = e.T.position;
+            EnemySeparation(e, out float sepX, out float sepZ);
+            if (e.AttackCd > 0.35f && TryLiveSlot(e, tp, out Vector3 slot))
+            {
+                float d = FlatDist(p, slot);
+                if (d > 0.45f)
+                {
+                    float ring = e.AttackRange * SlotRingFactor;
+                    EnemyCrowdSteering.RingStrafeDirection(tp.x, tp.z, p.x, p.z, slot.x, slot.z, ring, out float dx, out float dz);
+                    float spd = e.MoveSpeed * ReslotSpeedFactor;
+                    spd = EnemyCrowdSteering.ArrivalSpeed(spd, d, EnemyDecel);
+                    Vector3 desired = new Vector3(dx, 0f, dz) * spd + new Vector3(sepX, 0f, sepZ) * (spd * EnemySeparationWeight);
+                    MoveEnemyWithVelocity(e, Vector3.ClampMagnitude(desired, e.MoveSpeed * ReslotSpeedFactor), dt, false);
+                    return;
+                }
+            }
+            MoveEnemyWithVelocity(e, new Vector3(sepX, 0f, sepZ) * (e.MoveSpeed * 0.3f), dt, false);
+        }
+
+        // ===== Bando =====
+
+        private void TriggerSocialAggro(WorldEnemy caller)
+        {
+            var nav = Nav;
+            if (nav == null || caller.T == null || _heroDeathTimer > 0f) return;
+            _socialCandidates.Clear();
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                bool idle = IsMovableEnemy(e) && e.State == EnemyState.Idle && IsAlive(e);
+                Vector3 p = e.T != null ? e.T.position : new Vector3(1e6f, 0f, 1e6f);
+                _socialCandidates.Add(new SocialAggroCandidate(p.x, p.z, idle));
+            }
+            int callerIdx = caller.ListIndex;
+            if (callerIdx < 0 || callerIdx >= _enemies.Count || _enemies[callerIdx] != caller) callerIdx = _enemies.IndexOf(caller);
+            if (callerIdx < 0) return;
+            Vector3 heroPos = HeroPos;
+            EnemyCrowdSteering.SelectSocialAggroJoiners(callerIdx, _socialCandidates, SocialAggroMeters, idx =>
+            {
+                Vector3 q = _enemies[idx].T.position;
+                return nav.FindPathWorld(q.x, q.z, heroPos.x, heroPos.z, null); // mesma regra do aggro: só com rota andável
+            }, _socialJoiners, MaxSocialJoiners);
+
+            for (int k = 0; k < _socialJoiners.Count; k++)
+            {
+                var j = _enemies[_socialJoiners[k]];
+                j.Enmity.AddEnmity(HeroUnitId, 300f, 500f);
+                j.State = EnemyState.Chase;
+                j.WasEngaged = true; // entrou pelo bando: não puxa outros
+                j.Wandering = false; j.Looking = false;
+                j.Path.Clear(); j.HasPathGoal = false;
+                j.RepathTimer = EnemyCrowdSteering.StaggerOffset(k, _socialJoiners.Count, 0.25f);
+                j.ShowBarTimer = 3f;
+                Vector3 p = j.T.position;
+                FloatingDamageNumberSystem.Spawn(p + Vector3.up * (j.Height + 0.3f), 0, DamagePopupKind.Status, false, false, "!");
+            }
+        }
+
+        // ===== Idle vivo =====
+
+        /// <summary>Passeio curto em volta de casa com pausas e olhadas. Só no Idle; os sentidos continuam no switch.</summary>
+        private void TickIdleWander(WorldEnemy e, float dt)
+        {
+            var nav = Nav;
+            if (nav == null || e.T == null || e.Rng == null) return;
+            if (e.Path.Count > 0) { e.Path.Clear(); e.HasPathGoal = false; } // rota velha (volta p/ casa) não vaza para o próximo aggro
+            if (e.Wandering)
+            {
+                Vector3 p = e.T.position;
+                float d = FlatDist(p, e.WanderTarget);
+                if (d <= 0.2f || FlatDist(p, e.Home) > LeashMeters * 0.5f)
+                {
+                    e.Wandering = false;
+                    e.IdleTimer = 2.5f + (float)e.Rng.NextDouble() * 3.5f;
+                    BrakeEnemy(e, dt);
+                    return;
+                }
+                Vector3 dir = new Vector3(e.WanderTarget.x - p.x, 0f, e.WanderTarget.z - p.z) / d;
+                float spd = EnemyCrowdSteering.ArrivalSpeed(WanderSpeed, d - 0.1f, EnemyDecel * 0.5f);
+                EnemySeparation(e, out float sx, out float sz);
+                Vector3 desired = Vector3.ClampMagnitude(dir * spd + new Vector3(sx, 0f, sz) * (WanderSpeed * EnemySeparationWeight), WanderSpeed);
+                Vector3 moved = MoveEnemyWithVelocity(e, desired, dt, true);
+                if (moved.sqrMagnitude < 1e-8f && desired.sqrMagnitude > 0.01f && e.Velocity.sqrMagnitude < 1e-6f)
+                {
+                    e.Wandering = false; // bloqueado: desiste e pausa
+                    e.IdleTimer = 1.5f + (float)e.Rng.NextDouble() * 2f;
+                }
+                return;
+            }
+
+            BrakeEnemy(e, dt);
+            if (e.Looking)
+            {
+                Quaternion want = Quaternion.Euler(0f, e.LookYaw, 0f);
+                e.T.rotation = Quaternion.Slerp(e.T.rotation, want, Mathf.Clamp01(dt * 2.5f));
+                if (Quaternion.Angle(e.T.rotation, want) < 2f) e.Looking = false;
+            }
+            e.IdleTimer -= dt;
+            if (e.IdleTimer > 0f) return;
+
+            // 35%: só olha em volta; 65%: passeia (se achar ponto andável em linha reta)
+            if (e.Rng.NextDouble() < 0.35)
+            {
+                e.Looking = true;
+                float turn = (float)(30.0 + e.Rng.NextDouble() * 50.0) * (e.Rng.NextDouble() < 0.5 ? -1f : 1f);
+                e.LookYaw = e.T.eulerAngles.y + turn;
+                e.IdleTimer = 1.8f + (float)e.Rng.NextDouble() * 2.5f;
+                return;
+            }
+            Vector3 cur = e.T.position;
+            if (EnemyCrowdSteering.PickWanderPoint(nav, e.Home.x, e.Home.z, cur.x, cur.z, WanderRadius, LeashMeters, e.Rng,
+                    e.Radius * 0.5f, out float wx, out float wz))
+            {
+                e.Wandering = true;
+                e.Looking = false;
+                e.WanderTarget = new Vector3(wx, cur.y, wz);
+            }
+            else e.IdleTimer = 2f + (float)e.Rng.NextDouble() * 2f;
+        }
+
+        // ===== Movimento base =====
+
+        private void EnemySeparation(WorldEnemy e, out float sx, out float sz)
+        {
+            sx = 0f; sz = 0f;
+            if (e.ListIndex < 0 || e.ListIndex >= _steerAgents.Count) return;
+            EnemyCrowdSteering.SeparationPush(e.ListIndex, _steerAgents, EnemySeparationMargin, out sx, out sz);
+        }
+
+        private void BrakeEnemy(WorldEnemy e, float dt) => MoveEnemyWithVelocity(e, Vector3.zero, dt, true);
+
+        /// <summary>
+        /// Acelera/desacelera até `desiredVel` e anda só por chão andável (desliza na parede, nunca célula 0/penhasco).
+        /// A animação recebe a velocidade REAL. Retorna o deslocamento feito neste frame.
+        /// </summary>
+        private Vector3 MoveEnemyWithVelocity(WorldEnemy e, Vector3 desiredVel, float dt, bool faceMove)
+        {
+            if (_moveFrame - e.LastMoveFrame > 1) e.Velocity = Vector3.zero; // ficou parado (telegrafado/knockback): parte do zero
+            e.LastMoveFrame = _moveFrame;
+            if (dt <= 0f) { DriveEnemyAnim(e, e.Velocity, dt); return Vector3.zero; }
+
+            float vx = e.Velocity.x, vz = e.Velocity.z;
+            EnemyCrowdSteering.Accelerate(ref vx, ref vz, desiredVel.x, desiredVel.z, EnemyAccel, EnemyDecel, dt);
+            Vector3 p = e.T.position;
+            float dx = vx * dt, dz = vz * dt;
+            var nav = Nav;
+            float nx = p.x, nz = p.z;
+            if (dx * dx + dz * dz < 1e-10f)
+            {
+                // Passo minúsculo (hit-stop / dt pequeno): não anda, mas não perde a velocidade
+                e.Velocity = new Vector3(vx, 0f, vz);
+                DriveEnemyAnim(e, e.Velocity, dt);
+                return Vector3.zero;
+            }
+            if (nav == null) { nx = p.x + dx; nz = p.z + dz; }
+            else if (!EnemyCrowdSteering.TryMoveOnGrid(nav, p.x, p.z, dx, dz, out nx, out nz)) { nx = p.x; nz = p.z; }
+
+            Vector3 moved = new Vector3(nx - p.x, 0f, nz - p.z);
+            e.Velocity = moved / dt; // deslizou/travou: a velocidade segue o movimento real
+            if (moved.sqrMagnitude > 1e-10f)
+            {
+                SetEnemyGroundPos(e, nx, nz);
+                if (faceMove && moved.sqrMagnitude > 1e-6f)
+                    e.T.rotation = Quaternion.Slerp(e.T.rotation, Quaternion.LookRotation(moved.normalized, Vector3.up), Mathf.Clamp01(dt * 10f));
+            }
+            DriveEnemyAnim(e, e.Velocity, dt);
+            return moved;
+        }
+
+        private void SetEnemyGroundPos(WorldEnemy e, float nx, float nz)
+        {
+            var nav = Nav;
+            float gridY = nav != null && nav.WorldToCell(nx, nz, out int gx, out int gy) ? nav.CellWorldY(gx, gy) : e.GroundY;
+            float groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(nx, gridY, nz), gridY, e.T, _scene.HeroTransform, 0.6f);
+            e.GroundY = groundY;
+            e.T.position = new Vector3(nx, groundY + e.FootOffsetY, nz);
+            SyncSteerAgent(e);
+        }
+
+        private void SetDirectPath(WorldEnemy e, Vector3 from, Vector3 goal)
+        {
+            var nav = Nav;
+            e.Path.Clear();
+            nav.WorldToCell(from.x, from.z, out int ax, out int ay);
+            nav.WorldToCell(goal.x, goal.z, out int bx, out int by);
+            e.Path.Add(new NavPoint(from.x, 0f, from.z, ax, ay));
+            e.Path.Add(new NavPoint(goal.x, 0f, goal.z, bx, by));
+            e.PathIdx = 1;
+        }
+
+        /// <summary>
+        /// Segue até `goal` (A* + string-pulling, aceleração/chegada suave, separação). Retorna true ao chegar (stopDist).
+        /// Mesma semântica do FollowPath antigo: sem rota → Chase vira Return; Return sem rota "chega" a &lt; 3 m de casa.
+        /// </summary>
+        private bool FollowPathSmooth(WorldEnemy e, Vector3 goal, float speed, float stopDist, float dt)
+        {
+            var nav = Nav;
+            Vector3 p = e.T.position;
+            float distGoal = FlatDist(p, goal);
+            if (nav == null || distGoal <= stopDist) { BrakeEnemy(e, dt); return true; }
+
+            e.RepathTimer -= dt;
+            bool noPath = e.Path.Count == 0 || e.PathIdx >= e.Path.Count;
+            if (noPath || e.RepathTimer <= 0f)
+            {
+                float clearance = e.Radius * 0.6f;
+                if (!noPath && e.HasPathGoal && EnemyCrowdSteering.CanReusePath(e.PathGoalX, e.PathGoalZ, goal.x, goal.z, RepathReuseMeters))
+                {
+                    // Alvo mexeu pouco: reaproveita a rota (o último ponto já segue o objetivo vivo)
+                    e.RepathTimer = RepathInterval + (float)(e.Rng != null ? e.Rng.NextDouble() : 0.5) * RepathJitter;
+                }
+                else if (EnemyCrowdSteering.HasWorldLineOfSight(nav, p.x, p.z, goal.x, goal.z, clearance))
+                {
+                    // Linha reta andável até o objetivo: sem A*
+                    SetDirectPath(e, p, goal);
+                    e.HasPathGoal = true; e.PathGoalX = goal.x; e.PathGoalZ = goal.z;
+                    e.RepathTimer = RepathInterval + (float)(e.Rng != null ? e.Rng.NextDouble() : 0.5) * RepathJitter;
+                }
+                else if (_repathBudget > 0)
+                {
+                    _repathBudget--;
+                    e.RepathTimer = RepathInterval + (float)(e.Rng != null ? e.Rng.NextDouble() : 0.5) * RepathJitter;
+                    e.PathIdx = 1;
+                    if (!nav.FindPathWorld(p.x, p.z, goal.x, goal.z, e.Path))
+                    {
+                        e.Path.Clear();
+                        e.HasPathGoal = false;
+                        BrakeEnemy(e, dt);
+                        if (e.State == EnemyState.Chase) BeginReturn(e);
+                        return e.State == EnemyState.Return && FlatDist(p, goal) < 3f;
+                    }
+                    e.HasPathGoal = true; e.PathGoalX = goal.x; e.PathGoalZ = goal.z;
+                }
+                else
+                {
+                    // Orçamento de A* do frame esgotado: tenta no próximo frame (segue a rota antiga, se houver)
+                    e.RepathTimer = 0.02f;
+                    if (noPath) { BrakeEnemy(e, dt); return false; }
+                }
+            }
+            if (e.PathIdx >= e.Path.Count) { BrakeEnemy(e, dt); return distGoal <= stopDist + 0.8f; }
+
+            // String-pulling: mira no waypoint mais distante que dá para ver em linha reta (sem zigue-zague).
+            // Reavaliado a cada 3 frames, escalonado por inimigo (custo baixo com o bando inteiro correndo).
+            if ((_moveFrame + e.ListIndex) % 3 == 0)
+                e.PathIdx = EnemyCrowdSteering.FurthestVisibleIndex(nav, p.x, p.z, e.Path, e.PathIdx, PathLookahead, e.Radius * 0.6f,
+                    true, goal.x, goal.z);
+            bool last;
+            Vector3 to;
+            float len;
+            while (true)
+            {
+                last = e.PathIdx == e.Path.Count - 1;
+                var wp = e.Path[e.PathIdx];
+                Vector3 wpPos = last ? new Vector3(goal.x, 0f, goal.z) : new Vector3(wp.X, 0f, wp.Z);
+                to = wpPos - new Vector3(p.x, 0f, p.z);
+                len = to.magnitude;
+                if (len >= 0.25f) break;
+                e.PathIdx++; // passou do waypoint: segue para o próximo no mesmo frame (sem frear à toa)
+                if (last) { BrakeEnemy(e, dt); return false; }
+            }
+
+            float spd = speed;
+            if (last) spd = EnemyCrowdSteering.ArrivalSpeed(speed, distGoal - stopDist + 0.05f, EnemyDecel * 0.8f);
+            EnemySeparation(e, out float sx, out float sz);
+            Vector3 desired = to / len * spd + new Vector3(sx, 0f, sz) * (speed * EnemySeparationWeight);
+            desired = Vector3.ClampMagnitude(desired, speed);
+            Vector3 moved = MoveEnemyWithVelocity(e, desired, dt, true);
+            if (moved.sqrMagnitude < 1e-8f && desired.sqrMagnitude > 0.01f && _moveFrame > 1 && e.Velocity.sqrMagnitude < 1e-6f)
+            {
+                // Travou no grid: objetivo exato fora da célula → para na última válida; senão recalcula
+                if (last) e.PathIdx++;
+                else e.RepathTimer = 0f;
+            }
+            return false;
+        }
+
+        /// <summary>Correção dura: nenhum inimigo fica dentro de outro (nem do herói/parceiro/Boss), sempre por chão andável.</summary>
+        private void ResolveEnemyOverlaps(float dt)
+        {
+            if (dt <= 0f) return;
+            RebuildSteerAgents();
+            int n = _steerAgents.Count;
+            if (_overlapDx.Length < n) { _overlapDx = new float[n * 2]; _overlapDz = new float[n * 2]; }
+            float cap = Mathf.Max(0.05f, 4f * dt);
+            EnemyCrowdSteering.ComputeOverlapCorrections(_steerAgents, _overlapDx, _overlapDz, cap);
+            var nav = Nav;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                float dx = _overlapDx[i], dz = _overlapDz[i];
+                if (dx * dx + dz * dz < 1e-8f) continue;
+                var e = _enemies[i];
+                if (!IsMovableEnemy(e)) continue;
+                Vector3 p = e.T.position;
+                float nx, nz;
+                if (nav == null) { nx = p.x + dx; nz = p.z + dz; }
+                else if (!EnemyCrowdSteering.TryMoveOnGrid(nav, p.x, p.z, dx, dz, out nx, out nz)) continue;
+                SetEnemyGroundPos(e, nx, nz);
+            }
+        }
+    }
+}

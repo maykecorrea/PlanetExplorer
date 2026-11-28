@@ -26,11 +26,11 @@ namespace PlanetDiscover.Presentation
     /// - F9 (só Editor/Development Build): mostra a malha andável — azul = 1 (anda), vermelho = 0 (bloqueado).
     /// Nada aqui altera materiais/texturas da cena.
     /// </summary>
-    public sealed class KharDunWorldCombatController : MonoBehaviour
+    public sealed partial class KharDunWorldCombatController : MonoBehaviour
     {
         private enum EnemyState { Idle, Chase, Attack, Return, Dying, Dead }
 
-        private sealed class WorldEnemy
+        private sealed partial class WorldEnemy
         {
             public string Id;
             public string SocketName;
@@ -857,6 +857,7 @@ namespace PlanetDiscover.Presentation
             var hero = Hero;
             bool heroDead = _heroDeathTimer > 0f;
             float heroHpFrac = hero.MaxHp > 0 ? (float)hero.CurrentHp / hero.MaxHp : 1f;
+            BeginEnemyMovementTick(dt); // escalonamento do repath, agentes de separação e slots do cerco
 
             for (int i = 0; i < _enemies.Count; i++)
             {
@@ -878,6 +879,7 @@ namespace PlanetDiscover.Presentation
                 {
                     case EnemyState.Idle:
                     {
+                        TickIdleWander(e, dt); // passeio curto em volta de casa; os sentidos seguem abaixo
                         e.SenseTimer -= dt;
                         if (e.SenseTimer > 0f || heroDead) break;
                         e.SenseTimer = 0.2f;
@@ -913,6 +915,7 @@ namespace PlanetDiscover.Presentation
                         break;
                 }
             }
+            EndEnemyMovementTick(dt); // bando (aggro social) + ninguém dentro de ninguém
         }
 
         /// <summary>Empurrão do golpe: ~0,12 s, só por chão andável (nunca atravessa parede/penhasco).</summary>
@@ -955,12 +958,13 @@ namespace PlanetDiscover.Presentation
             if (FlatDist(p, tp) > e.AttackRange)
             {
                 e.State = EnemyState.Chase;
-                FollowPath(e, tp, e.MoveSpeed, e.AttackRange * 0.8f, dt);
+                Vector3 chaseGoal = ChaseGoal(e, tp, out float chaseStop); // slot do cerco (ou o alvo)
+                FollowPath(e, chaseGoal, e.MoveSpeed, chaseStop, dt);
                 return;
             }
 
             e.State = EnemyState.Attack;
-            DriveEnemyAnim(e, Vector3.zero, dt);
+            AttackShuffleOrBrake(e, tp, dt); // freia suave / dá a volta até o slot entre golpes
             Vector3 look = new Vector3(tp.x - p.x, 0f, tp.z - p.z);
             if (look.sqrMagnitude > 0.001f)
                 e.T.rotation = Quaternion.Slerp(e.T.rotation, Quaternion.LookRotation(look.normalized, Vector3.up), Mathf.Clamp01(dt * 8f));
@@ -1048,55 +1052,10 @@ namespace PlanetDiscover.Presentation
             if (_target == e) _target = null;
         }
 
-        /// <summary>Segue o A* do grid andável até `goal`. Retorna true ao chegar (dentro de stopDist).</summary>
-        private bool FollowPath(WorldEnemy e, Vector3 goal, float speed, float stopDist, float dt)
-        {
-            var nav = Nav;
-            Vector3 p = e.T.position;
-            if (nav == null || FlatDist(p, goal) <= stopDist) { DriveEnemyAnim(e, Vector3.zero, dt); return true; }
-
-            e.RepathTimer -= dt;
-            if (e.RepathTimer <= 0f || e.PathIdx >= e.Path.Count)
-            {
-                e.RepathTimer = 0.5f;
-                e.PathIdx = 1;
-                if (!nav.FindPathWorld(p.x, p.z, goal.x, goal.z, e.Path))
-                {
-                    e.Path.Clear();
-                    DriveEnemyAnim(e, Vector3.zero, dt);
-                    if (e.State == EnemyState.Chase) BeginReturn(e);
-                    return e.State == EnemyState.Return && FlatDist(p, goal) < 3f;
-                }
-            }
-            if (e.PathIdx >= e.Path.Count) { DriveEnemyAnim(e, Vector3.zero, dt); return FlatDist(p, goal) <= stopDist + 0.8f; }
-
-            var wp = e.Path[e.PathIdx];
-            bool last = e.PathIdx == e.Path.Count - 1;
-            Vector3 wpPos = last ? new Vector3(goal.x, 0f, goal.z) : new Vector3(wp.X, 0f, wp.Z);
-            Vector3 flat = new Vector3(p.x, 0f, p.z);
-            Vector3 to = wpPos - flat;
-            float len = to.magnitude;
-            if (len < 0.25f) { e.PathIdx++; return false; }
-
-            Vector3 step = to / len * Mathf.Min(len, speed * dt);
-            Vector3 next = flat + step;
-            if (!nav.CanMoveWorld(flat.x, flat.z, next.x, next.z))
-            {
-                if (last) { e.PathIdx++; return false; } // objetivo exato fora da célula: para na última célula válida
-                e.RepathTimer = 0f; // nunca atravessa célula 0 nem desce penhasco: recalcula
-                DriveEnemyAnim(e, Vector3.zero, dt);
-                return false;
-            }
-
-            float gridY = nav.WorldToCell(next.x, next.z, out int gx, out int gy) ? nav.CellWorldY(gx, gy) : e.GroundY;
-            float groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(next.x, gridY, next.z), gridY, e.T, _scene.HeroTransform, 0.6f);
-            e.GroundY = groundY;
-            e.T.position = new Vector3(next.x, groundY + e.FootOffsetY, next.z);
-            if (step.sqrMagnitude > 0.000001f)
-                e.T.rotation = Quaternion.Slerp(e.T.rotation, Quaternion.LookRotation(step.normalized, Vector3.up), Mathf.Clamp01(dt * 10f));
-            DriveEnemyAnim(e, dt > 0f ? step / dt : Vector3.zero, dt);
-            return false;
-        }
+        /// <summary>Segue o A* do grid andável até `goal`. Retorna true ao chegar (dentro de stopDist).
+        /// Implementação suave (string-pulling, aceleração, separação, repath escalonado) em FollowPathSmooth.</summary>
+        private bool FollowPath(WorldEnemy e, Vector3 goal, float speed, float stopDist, float dt) =>
+            FollowPathSmooth(e, goal, speed, stopDist, dt);
 
         private static void DriveEnemyAnim(WorldEnemy e, Vector3 vel, float dt)
         {
