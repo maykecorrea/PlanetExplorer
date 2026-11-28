@@ -558,11 +558,26 @@ namespace PlanetDiscover.Presentation
             if (!_dodge.TryStart()) return;
             Vector3 end = SkillDeliveryRules.ResolveLineEnd(hp, dir, DodgeRollState.DistanceMeters, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
             _scene.ClearClickMove();
-            _scene.HeroAnimator?.TriggerDodge();
+            PlayDodgeGesture(end);
             _scene.HeroInputLockSeconds = Mathf.Max(_scene.HeroInputLockSeconds, DodgeRollState.MoveSeconds);
             if (SkillDeliveryRules.FlatDistance(hp, end) > 0.05f)
                 _heroDrive = new HeroDrive { From = hp, To = end, Look = end + dir, Duration = DodgeRollState.MoveSeconds };
             HeroDodge?.Invoke(hp, end);
+        }
+
+        /// <summary>
+        /// Gesto da esquiva com tempo medido: o salto lateral da "Esquiva Especial" (1,63 s; impacto = fim do impulso)
+        /// é tocado de forma que o impulso termine junto do deslocamento (0,30 s) e a recuperação feche em ≤ 0,55 s.
+        /// A esquiva 1 do perfil (mergulho no chão de 4,6 s) tocada a 4,8x ficava atropelada — só como fallback.
+        /// </summary>
+        private const string DodgeTimedClip = "ESQUIVA ESPECIAL - HABILIDADE UNICA DE ARQUEIRO QUE PRECISA SER APRENDIDA";
+        private void PlayDodgeGesture(Vector3 lookEnd)
+        {
+            var ha = _scene.HeroAnimator;
+            if (ha == null) return;
+            var info = ha.PlayTimedAction(DodgeTimedClip, HeroMotionState.ArcherSpecialDodge, DodgeRollState.MoveSeconds, "dodge",
+                null, 0.06f, 0.8f, 2.4f, 0.55f);
+            if (!info.Valid) ha.TriggerDodge();
         }
 
         /// <summary>i-frames: chamado no início do ApplyDamageToParty. true = dano ignorado.</summary>
