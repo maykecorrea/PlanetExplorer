@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Presentation.UI;
 
 namespace PlanetDiscover.Tests.EditMode
@@ -91,6 +92,83 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(0.5f, bar.Front, 0.0001f);
             Assert.AreEqual(0.5f, bar.Ghost, 0.0001f);
             Assert.AreEqual(0f, bar.HoldRemaining, 0.0001f);
+        }
+
+        [Test]
+        public void Cooldown_FillIsRemainingFraction_AndFlashesOnceWhenReady()
+        {
+            var cd = new SkillCooldownRadialModel();
+            cd.Update(6f, 8f, 0.016f, cheap: false);
+            Assert.IsTrue(cd.IsOnCooldown);
+            Assert.AreEqual(0.75f, cd.Fill, 0.0001f);
+            Assert.AreEqual(0f, cd.ReadyFlash, 0.0001f);
+
+            cd.Update(0f, 8f, 0.016f, cheap: false); // acabou a recarga
+            Assert.IsFalse(cd.IsOnCooldown);
+            Assert.AreEqual(0f, cd.Fill, 0.0001f);
+            Assert.Greater(cd.ReadyFlash, 0.9f, "Deve piscar no quadro em que fica pronto.");
+
+            for (int i = 0; i < 60; i++) cd.Update(0f, 8f, 0.016f, cheap: false);
+            Assert.AreEqual(0f, cd.ReadyFlash, 0.0001f, "O brilho apaga sozinho e não repete.");
+        }
+
+        [Test]
+        public void Cooldown_NoFlash_InCheapMode_OnLockedSlot_OrAfterReset()
+        {
+            var cheap = new SkillCooldownRadialModel();
+            cheap.Update(3f, 5f, 0.033f, cheap: true);
+            cheap.Update(0f, 5f, 0.033f, cheap: true);
+            Assert.AreEqual(0f, cheap.ReadyFlash, 0.0001f);
+
+            var locked = new SkillCooldownRadialModel();
+            locked.Update(3f, 5f, 0.016f, cheap: false, available: false);
+            Assert.IsFalse(locked.IsOnCooldown);
+            Assert.AreEqual(0f, locked.Fill, 0.0001f);
+
+            var swapped = new SkillCooldownRadialModel();
+            swapped.Update(3f, 5f, 0.016f, cheap: false);
+            swapped.Reset(); // troca de classe
+            swapped.Update(0f, 5f, 0.016f, cheap: false);
+            Assert.AreEqual(0f, swapped.ReadyFlash, 0.0001f);
+        }
+
+        [Test]
+        public void Cooldown_ThresholdMatchesSlotData_AndFormatting()
+        {
+            var cd = new SkillCooldownRadialModel();
+            cd.Update(0.04f, 5f, 0.016f, cheap: false);
+            var data = new ClassSkillBarSlotData { HasSkill = true, CooldownTotalSeconds = 5f, CooldownRemainingSeconds = 0.04f };
+            Assert.AreEqual(data.IsOnCooldown, cd.IsOnCooldown, "Mesmo limiar do ClassSkillBarSlotData.IsOnCooldown.");
+
+            Assert.AreEqual("12s", SkillCooldownRadialModel.FormatRemaining(11.2f));
+            Assert.AreEqual("", SkillCooldownRadialModel.FormatRemaining(0f));
+            string small = SkillCooldownRadialModel.FormatRemaining(3.4f);
+            Assert.IsTrue(small.StartsWith("3") && small.EndsWith("s") && small.Length == 4, small);
+        }
+
+        [Test]
+        public void Tooltip_ShowsNameCostsRulesAndState()
+        {
+            var d = new ClassSkillBarSlotData
+            {
+                HasSkill = true, DisplayName = "Corte Soberano", ShortLabel = "Corte",
+                MpCost = 12, CooldownTotalSeconds = 8f, RangeMax = 3, Element = ElementType.Fire,
+                IsAreaOfEffect = true, IsUnlocked = false, RequiredLevel = 7
+            };
+            Assert.AreEqual("Corte Soberano", SkillTooltipFormatter.Title(d));
+            string meta = SkillTooltipFormatter.MetaLine(d);
+            StringAssert.Contains("12 MP", meta);
+            StringAssert.Contains("Recarga 8s", meta);
+            StringAssert.Contains("Alcance 3", meta);
+            StringAssert.Contains("Fogo", meta);
+            StringAssert.Contains("Área", meta);
+            Assert.AreEqual("Libera no Nv.7", SkillTooltipFormatter.StateLine(d));
+
+            d.IsUnlocked = true;
+            Assert.AreEqual("", SkillTooltipFormatter.StateLine(d));
+            var empty = new ClassSkillBarSlotData { HasSkill = false };
+            Assert.AreEqual("", SkillTooltipFormatter.Title(empty));
+            Assert.AreEqual("", SkillTooltipFormatter.MetaLine(empty));
         }
     }
 }

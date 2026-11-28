@@ -22,6 +22,11 @@ namespace PlanetDiscover.Presentation.UI
             public Text CdText;
             public Text Label;
             public Text CostText;
+            public RectTransform Root;
+            public Image Flash;
+            public ClassSkillBarSlotData Data;
+            public string LastSkillId = "";
+            public readonly SkillCooldownRadialModel Cd = new SkillCooldownRadialModel();
         }
 
         private GameSession _session;
@@ -48,12 +53,26 @@ namespace PlanetDiscover.Presentation.UI
         private Image _expFill;
         private Text _expText;
         private readonly List<MiniSkillSlot> _slots = new List<MiniSkillSlot>(8);
+        private float _frameDt;
+
+        // Tooltip das skills (hover do mouse sobre o slot; nenhum raycast: o HUD continua sem bloquear cliques)
+        private Canvas _canvas;
+        private RectTransform _tooltipRt;
+        private CanvasGroup _tooltipGroup;
+        private Text _ttTitle;
+        private Text _ttMeta;
+        private Text _ttDesc;
+        private Text _ttState;
+        private int _tooltipSlot = -1;
+        private float _tooltipAlpha;
+        private static readonly Color ReadyFlashColor = new Color(1f, 0.86f, 0.46f, 1f);
 
         public void Initialize(Transform canvasRoot, GameSession session, Font font = null, bool showSkillSlots = true)
         {
             _session = session;
             _font = font ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             _showSkillSlots = showSkillSlots;
+            _canvas = canvasRoot != null ? canvasRoot.GetComponentInParent<Canvas>() : null;
 
             BuildTopLeftIdentityCard(canvasRoot);
             BuildBottomVitalsAndSkillsDock(canvasRoot);
@@ -68,9 +87,12 @@ namespace PlanetDiscover.Presentation.UI
 
         private void Update()
         {
+            _frameDt = Time.unscaledDeltaTime;
             if (_session != null)
                 Refresh(_session);
+            _frameDt = 0f;
             StepVitalBars(Time.unscaledDeltaTime);
+            UpdateSkillTooltip(Time.unscaledDeltaTime);
         }
 
         private void StepVitalBars(float dt)
@@ -143,10 +165,24 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             if (!_showSkillSlots) return;
+            bool cheap = HudUiKit.CheapMotion;
             for (int i = 0; i < _slots.Count; i++)
             {
                 var ui = _slots[i];
                 var d = i < slotsData.Count ? slotsData[i] : null;
+                ui.Data = d;
+                string sid = d != null && d.HasSkill ? (d.SkillId ?? "") : "";
+                if (sid != ui.LastSkillId)
+                {
+                    ui.LastSkillId = sid;
+                    ui.Cd.Reset(); // troca de classe/skill não pisca "pronto"
+                }
+                if (d == null || !d.HasSkill)
+                    ui.Cd.Reset();
+                else
+                    ui.Cd.Update(d.CooldownRemainingSeconds, d.CooldownTotalSeconds, _frameDt, cheap, d.IsUnlocked);
+                ApplyReadyFlash(ui);
+
                 if (d == null || !d.HasSkill)
                 {
                     ui.Icon.texture = null;
@@ -170,10 +206,8 @@ namespace PlanetDiscover.Presentation.UI
                 else if (d.IsOnCooldown)
                 {
                     ui.Icon.color = new Color(0.50f, 0.52f, 0.60f, 0.90f);
-                    ui.CdFill.fillAmount = d.CooldownFraction;
-                    ui.CdText.text = d.CooldownRemainingSeconds >= 10f
-                        ? $"{Mathf.CeilToInt(d.CooldownRemainingSeconds)}s"
-                        : $"{d.CooldownRemainingSeconds:0.0}s";
+                    ui.CdFill.fillAmount = ui.Cd.Fill; // véu radial: some no sentido horário a partir do topo
+                    ui.CdText.text = SkillCooldownRadialModel.FormatRemaining(d.CooldownRemainingSeconds);
                     ui.CostText.text = d.MpCost > 0 ? $"{d.MpCost}m" : "";
                 }
                 else
@@ -184,6 +218,123 @@ namespace PlanetDiscover.Presentation.UI
                     ui.CostText.text = d.TpCost > 0 ? $"{d.TpCost / 1000f:0.#}k" : (d.MpCost > 0 ? $"{d.MpCost}m" : "");
                 }
             }
+        }
+
+        private static void ApplyReadyFlash(MiniSkillSlot ui)
+        {
+            float f = ui.Cd.ReadyFlash;
+            if (ui.Flash != null)
+            {
+                var c = ReadyFlashColor;
+                c.a = 0.55f * f * f; // queda quadrática: acende forte e apaga macio
+                ui.Flash.color = c;
+            }
+            if (ui.Root != null)
+            {
+                float s = 1f + 0.08f * f;
+                ui.Root.localScale = new Vector3(s, s, 1f);
+            }
+        }
+
+        private void UpdateSkillTooltip(float dt)
+        {
+            if (_tooltipRt == null) return;
+
+            int hovered = -1;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse != null && _showSkillSlots)
+            {
+                Vector2 mp = mouse.position.ReadValue();
+                Camera cam = (_canvas == null || _canvas.renderMode == RenderMode.ScreenSpaceOverlay) ? null : _canvas.worldCamera;
+                for (int i = 0; i < _slots.Count; i++)
+                {
+                    var ui = _slots[i];
+                    if (ui.Root == null || ui.Data == null || !ui.Data.HasSkill) continue;
+                    if (RectTransformUtility.RectangleContainsScreenPoint(ui.Root, mp, cam)) { hovered = i; break; }
+                }
+            }
+
+            if (hovered >= 0)
+            {
+                var ui = _slots[hovered];
+                var d = ui.Data;
+                _ttTitle.text = SkillTooltipFormatter.Title(d);
+                _ttMeta.text = SkillTooltipFormatter.MetaLine(d);
+                string desc = d.Description ?? "";
+                _ttDesc.text = desc;
+                _ttDesc.gameObject.SetActive(desc.Length > 0);
+                string state = SkillTooltipFormatter.StateLine(d);
+                _ttState.text = state;
+                _ttState.gameObject.SetActive(state.Length > 0);
+                if (hovered != _tooltipSlot)
+                {
+                    _tooltipSlot = hovered;
+                    _tooltipRt.anchoredPosition = new Vector2(ui.Root.anchoredPosition.x, 10f);
+                }
+            }
+            else
+            {
+                _tooltipSlot = -1;
+            }
+
+            float target = hovered >= 0 ? 1f : 0f;
+            _tooltipAlpha = HudUiKit.CheapMotion ? target : Mathf.MoveTowards(_tooltipAlpha, target, dt * 9f);
+            bool visible = _tooltipAlpha > 0.001f;
+            if (_tooltipRt.gameObject.activeSelf != visible) _tooltipRt.gameObject.SetActive(visible);
+            if (visible)
+            {
+                _tooltipGroup.alpha = _tooltipAlpha;
+                float s = 0.96f + 0.04f * _tooltipAlpha; // leve "pop" ao abrir
+                _tooltipRt.localScale = new Vector3(s, s, 1f);
+            }
+        }
+
+        private void BuildSkillTooltip(Transform dock)
+        {
+            var go = new GameObject("SkillTooltip", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+            go.transform.SetParent(dock, false);
+            _tooltipRt = (RectTransform)go.transform;
+            _tooltipRt.anchorMin = _tooltipRt.anchorMax = new Vector2(0.5f, 1f);
+            _tooltipRt.pivot = new Vector2(0.5f, 0f);
+            _tooltipRt.sizeDelta = new Vector2(300f, 60f);
+            var bg = go.GetComponent<Image>();
+            bg.color = new Color(0.02f, 0.03f, 0.07f, 0.94f);
+            bg.raycastTarget = false;
+            var outl = go.AddComponent<Outline>();
+            outl.effectColor = new Color(0.86f, 0.70f, 0.38f, 0.85f);
+            outl.effectDistance = new Vector2(1.2f, -1.2f);
+            _tooltipGroup = go.GetComponent<CanvasGroup>();
+            _tooltipGroup.alpha = 0f;
+            _tooltipGroup.interactable = false;
+            _tooltipGroup.blocksRaycasts = false;
+
+            var vlg = go.AddComponent<VerticalLayoutGroup>();
+            vlg.padding = new RectOffset(12, 12, 9, 10);
+            vlg.spacing = 4f;
+            vlg.childAlignment = TextAnchor.UpperLeft;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+            var fit = go.AddComponent<ContentSizeFitter>();
+            fit.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            _ttTitle = CreateTooltipLine(go.transform, "Title", 15, new Color(1f, 0.86f, 0.46f));
+            _ttMeta = CreateTooltipLine(go.transform, "Meta", 11, new Color(0.55f, 0.88f, 1f));
+            _ttDesc = CreateTooltipLine(go.transform, "Desc", 12, new Color(0.90f, 0.92f, 0.96f));
+            _ttDesc.fontStyle = FontStyle.Normal;
+            _ttState = CreateTooltipLine(go.transform, "State", 11, new Color(1f, 0.52f, 0.42f));
+            go.SetActive(false);
+        }
+
+        private Text CreateTooltipLine(Transform parent, string name, int size, Color col)
+        {
+            var t = CreateLabel(parent, name, "", size, FontStyle.Bold, col, TextAnchor.UpperLeft,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            return t;
         }
 
         private void BuildTopLeftIdentityCard(Transform root)
@@ -271,11 +422,23 @@ namespace PlanetDiscover.Presentation.UI
                 cdrt.offsetMin = new Vector2(2f, 2f); cdrt.offsetMax = new Vector2(-2f, -2f);
                 var cdImg = cdGo.GetComponent<Image>();
                 cdImg.color = new Color(0.02f, 0.03f, 0.07f, 0.78f);
+                cdImg.sprite = HudUiKit.WhiteSprite; // Filled exige sprite
                 cdImg.type = Image.Type.Filled;
-                cdImg.fillMethod = Image.FillMethod.Vertical;
-                cdImg.fillOrigin = (int)Image.OriginVertical.Bottom;
+                cdImg.fillMethod = Image.FillMethod.Radial360;
+                cdImg.fillOrigin = (int)Image.Origin360.Top;
+                cdImg.fillClockwise = false; // a parte já recarregada cresce no sentido horário (padrão de ARPG)
                 cdImg.fillAmount = 0f;
                 cdImg.raycastTarget = false;
+
+                // Brilho de "pronto" (pisca uma vez quando a recarga termina; desligado no modo leve)
+                var flGo = new GameObject("ReadyFlash", typeof(RectTransform), typeof(Image));
+                flGo.transform.SetParent(slotGo.transform, false);
+                var flrt = (RectTransform)flGo.transform;
+                flrt.anchorMin = Vector2.zero; flrt.anchorMax = Vector2.one;
+                flrt.offsetMin = new Vector2(1f, 1f); flrt.offsetMax = new Vector2(-1f, -1f);
+                var flImg = flGo.GetComponent<Image>();
+                flImg.color = new Color(ReadyFlashColor.r, ReadyFlashColor.g, ReadyFlashColor.b, 0f);
+                flImg.raycastTarget = false;
 
                 CreateLabel(slotGo.transform, "Key", (i + 1).ToString(), 9, FontStyle.Bold,
                     new Color(1f, 0.90f, 0.50f), TextAnchor.UpperLeft, Vector2.zero, Vector2.one, new Vector2(3f, 0f), new Vector2(0f, -1f));
@@ -286,8 +449,14 @@ namespace PlanetDiscover.Presentation.UI
                 var lbl = CreateLabel(slotGo.transform, "Lbl", "", 8, FontStyle.Bold,
                     Color.white, TextAnchor.LowerCenter, Vector2.zero, Vector2.one, new Vector2(1f, 1f), new Vector2(-1f, 0f));
 
-                _slots.Add(new MiniSkillSlot { Icon = ico, CdFill = cdImg, CdText = cdTxt, Label = lbl, CostText = cost });
+                _slots.Add(new MiniSkillSlot
+                {
+                    Icon = ico, CdFill = cdImg, CdText = cdTxt, Label = lbl, CostText = cost,
+                    Root = (RectTransform)slotGo.transform, Flash = flImg
+                });
             }
+
+            BuildSkillTooltip(dock.transform);
         }
 
         private GameObject CreatePanel(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,
