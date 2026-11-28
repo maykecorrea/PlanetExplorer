@@ -1069,7 +1069,7 @@ namespace PlanetDiscover.Presentation.UI
                 _ui.OpenExclusive(ExclusivePanelId.HeroCreation);
             }, height: 35f));
 
-            _menuWhiteboxBtn = CreateStyledButton("🧪 [DEV] ARENA DE TESTES", ButtonVariant.SapphireAction, () =>
+            _menuWhiteboxBtn = CreateStyledButton("🧪 [DEV] ARENA DE TESTES (CENÁRIO BRANCO)", ButtonVariant.SapphireAction, () =>
             {
                 _ui.CloseAll();
                 OnEnterWhiteboxTestArenaClicked?.Invoke();
