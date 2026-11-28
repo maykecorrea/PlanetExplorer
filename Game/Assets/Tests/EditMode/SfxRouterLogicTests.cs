@@ -275,5 +275,42 @@ namespace PlanetDiscover.Tests.EditMode
             // a janela nova vai até 13 s, não até 10
             Assert.IsTrue(r.ShouldTry(3f + SfxSceneBindRetry.WindowSeconds));
         }
+
+        // ---------------- descanso, clipes novos
+
+        [Test]
+        public void RestRef_Cabins_PlayCabinHeal_OtherAreasBedRest()
+        {
+            Assert.AreEqual(SfxWorldRules.CabinHealRef, SfxWorldRules.RestRef("Cabines da Tripulação"));
+            Assert.AreEqual(SfxWorldRules.CabinHealRef, SfxWorldRules.RestRef("cabines"));
+            Assert.AreEqual(SfxWorldRules.BedRestRef, SfxWorldRules.RestRef("Quarto do Capitão"));
+            Assert.AreEqual(SfxWorldRules.BedRestRef, SfxWorldRules.RestRef("Acampamento de Khar-Dûn"));
+        }
+
+        [Test]
+        public void RestRef_NullOrEmpty_FallsBackToBedRest_AndRefsSplit()
+        {
+            Assert.AreEqual(SfxWorldRules.BedRestRef, SfxWorldRules.RestRef(null));
+            Assert.AreEqual(SfxWorldRules.BedRestRef, SfxWorldRules.RestRef(string.Empty));
+            Assert.IsTrue(SfxRef.TrySplit(SfxWorldRules.BedRestRef, out var f, out var n));
+            Assert.AreEqual("world", f);
+            Assert.AreEqual("bed_rest", n);
+            Assert.IsTrue(SfxRef.TrySplit(SfxWorldRules.CabinHealRef, out f, out n));
+            Assert.AreEqual("cabin_heal", n);
+        }
+
+        [TestCase("world", "loot_drop")]
+        [TestCase("world", "item_pickup")]
+        [TestCase("world", "bed_rest")]
+        [TestCase("world", "cabin_heal")]
+        [TestCase("ui", "equip")]
+        [TestCase("hero", "footstep_agua")]
+        [TestCase("boss", "crab_charge_impact")]
+        public void NewSfxClips_ExistUnderResources(string folder, string name)
+        {
+            string dir = System.IO.Path.Combine(UnityEngine.Application.dataPath, "Resources", "Audio", "SFX", folder);
+            string first = System.IO.Path.Combine(dir, "sfx_" + folder + "_" + name + "_01.wav");
+            Assert.IsTrue(System.IO.File.Exists(first), "faltou o clipe: " + first);
+        }
     }
 }
