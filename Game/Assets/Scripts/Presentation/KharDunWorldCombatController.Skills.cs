@@ -618,6 +618,18 @@ namespace PlanetDiscover.Presentation
             if (!info.Valid) ha.TriggerDodge();
         }
 
+        /// <summary>Morte do herói: nada de skill/esquiva guardada vazando para depois do respawn (cobrava MP e
+        /// soltava a área no ponto seguro), sem investida/esquiva em andamento e sem projétil voando.</summary>
+        private void ResetSkillRuntimeOnHeroDeath()
+        {
+            _heroDrive = null;
+            _queuedFreeCast = null;
+            _dodgeBuffered = false;
+            _dodge.Reset();
+            for (int i = _projectiles.Count - 1; i >= 0; i--) ReturnLine(_projectiles[i].Lr);
+            _projectiles.Clear();
+        }
+
         /// <summary>i-frames: chamado no início do ApplyDamageToParty. true = dano ignorado.</summary>
         private bool TryEvadeWithIFrames(bool isPartner)
         {

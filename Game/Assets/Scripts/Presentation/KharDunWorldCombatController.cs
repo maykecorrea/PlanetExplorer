@@ -202,7 +202,7 @@ namespace PlanetDiscover.Presentation
                 bool isEncounter = n.StartsWith("Socket_Encounter_");
                 bool isMini = n.StartsWith("Socket_MiniBoss_");
                 if (!isEncounter && !isMini) continue;
-                if (_scene.IsEnemySocketDefeated(n)) continue;
+                // Comuns e Generais sempre nascem no load, mesmo com a 1ª derrota gravada (EnemyRespawnRules.AlwaysSpawnOnMapLoad).
 
                 Transform visual = FindNearestEnemyVisual(socket.position, animators, used);
                 if (visual == null) continue;
@@ -583,7 +583,8 @@ namespace PlanetDiscover.Presentation
             {
                 _basicCd = BasicAttackInterval;
                 var tgt = _target;
-                bool chained = _bufferedAttack || holding || tgt.State != EnemyState.Idle;
+                // Buffer só vale para o golpe seguinte (≤ janela do combo); um clique guardado antigo não prende o ataque
+                bool chained = (_bufferedAttack && _sinceLastBasic <= ComboResetSeconds + BasicAttackInterval) || holding || tgt.State != EnemyState.Idle;
                 _bufferedAttack = false;
                 StartHeroStrike(tgt, 1.0f, false, ElementType.Physical, null, range);
                 // Clique simples = 1 golpe em alvo parado; segurar o clique, clicar de novo durante o golpe
@@ -697,6 +698,10 @@ namespace PlanetDiscover.Presentation
             Vector3[] cands = { ep + dir * behind, ep + (dir + side).normalized * behind, ep + (dir - side).normalized * behind };
             foreach (var c in cands)
             {
+                // O trecho inimigo→destino tem que ser andável no grid (não atravessa célula 0 nem desce penhasco
+                // para "aparecer atrás" de quem está na borda)
+                var nav = Nav;
+                if (nav != null && !nav.CanMoveWorld(ep.x, ep.z, c.x, c.z)) continue;
                 if (_scene.TryBlinkHeroTo(c, ep))
                 {
                     HeroBlink?.Invoke(tag, from, HeroPos);
@@ -868,7 +873,8 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];
-                if (e.T == null || e.State == EnemyState.Dead) continue;
+                if (e.T == null) continue;
+                if (TickEnemyRespawn(e, dt)) continue; // Dead (ou acabou de renascer): relógio de renascimento
                 e.ShowBarTimer = Mathf.Max(0f, e.ShowBarTimer - dt);
                 e.Enmity.Tick(dt);
 
@@ -1139,7 +1145,8 @@ namespace PlanetDiscover.Presentation
             if (e.State == EnemyState.Dying || e.State == EnemyState.Dead) return;
             e.State = EnemyState.Dying;
             e.DyingTimer = e.IsBoss ? 2.4f : 1.6f;
-            if (_target == e) { _target = null; _queuedSlot = -1; }
+            BeginEnemyRespawn(e); // monstros comuns/Generais voltam depois (60 s / 300 s); o Boss não
+            if (_target == e) { _target = null; _queuedSlot = -1; _bufferedAttack = false; }
             e.AttackImpactTimer = -1f;
             e.Knockback = Vector3.zero;
             if (!e.IsBoss && e.Anim != null)
@@ -1192,6 +1199,7 @@ namespace PlanetDiscover.Presentation
             _pendingHits.Clear();
             _bufferedAttack = false;
             _queuedSupport = null;
+            ResetSkillRuntimeOnHeroDeath();
             var ha = _scene.HeroAnimator;
             if (ha != null)
             {
@@ -1221,8 +1229,8 @@ namespace PlanetDiscover.Presentation
                 _boss.Hp = brain.CurrentHp;
                 _bossEngaged = false;
             }
-            _scene.HeroAnimator?.ResetAlive();
-            _scene.PartnerAnimator?.ResetAlive();
+            _scene.HeroAnimator?.ResetAlive(true);   // teleportados para o ponto seguro: sem blend do corpo deitado
+            _scene.PartnerAnimator?.ResetAlive(true);
             _scene.RespawnHeroAtLastSafePoint();
         }
 
@@ -1232,7 +1240,7 @@ namespace PlanetDiscover.Presentation
             if (Session?.PlayerSquad == null) return;
             foreach (var u in Session.PlayerSquad) if (u != null) u.IsDowned = false;
             var pa = _scene != null ? _scene.PartnerAnimator : null;
-            if (pa != null && pa.IsDead) { pa.ResetAlive(); _scene.SnapPartnerNearHero(); }
+            if (pa != null && pa.IsDead) { pa.ResetAlive(true); _scene.SnapPartnerNearHero(); }
         }
 
         // ===== Hover / seleção (sem colliders: elipse projetada em tela sobre o corpo do inimigo) =====

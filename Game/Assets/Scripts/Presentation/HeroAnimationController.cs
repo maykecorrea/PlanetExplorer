@@ -708,13 +708,17 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        public void ResetAlive()
+        public void ResetAlive() => ResetAlive(false);
+
+        /// <summary>Volta a viver. <paramref name="instant"/>: sem blend (personagem teleportado/renascido — senão
+        /// o corpo deitado "levanta" em 0,14 s na frente do jogador).</summary>
+        public void ResetAlive(bool instant)
         {
             if (!IsDead) return;
             IsDead = false;
             _actionOverrideTimer = 0f;
             CurrentState = HeroMotionState.IdleOrStop;
-            PlayClipForCurrentState(instant: false, previousState: HeroMotionState.Dying);
+            PlayClipForCurrentState(instant: instant, previousState: HeroMotionState.Dying);
         }
 
         /// <summary>
@@ -916,7 +920,7 @@ namespace PlanetDiscover.Presentation
             var info = ComputeTimedAction(clipName, clip, desiredImpactSeconds, minPlayback, maxPlayback, maxTotalSeconds);
             if (!info.Valid) return info;
 
-            if (_timedActive && !_timedImpactFired) RaiseActionEvent(ActionEventKind.End, _timedTag);
+            if (_timedActive) RaiseActionEvent(ActionEventKind.End, _timedTag); // toda ação interrompida fecha com End (VFX/som não ficam pendurados)
             float start = info.StartNormalized;
 
             CurrentState = state;

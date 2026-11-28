@@ -27,7 +27,7 @@ namespace PlanetDiscover.Core.Story
         public bool CenarioBHiddenPortalActive;
         public int CenarioBStoneAmbushCount;
 
-        // Encontros comuns derrotados, Mini-Chefes derrotados (NÃO renascem!) e Baús abertos (abrem 1×!)
+        // 1ª derrota de encontros comuns e Generais (recompensa/objetivo, gravada 1×; os monstros renascem no mapa) e Baús abertos (abrem 1×!)
         public List<string> ClearedEncounterIds = new List<string>();
         public List<string> DefeatedMiniBossIds = new List<string>();
         public List<string> OpenedChestSocketIds = new List<string>();

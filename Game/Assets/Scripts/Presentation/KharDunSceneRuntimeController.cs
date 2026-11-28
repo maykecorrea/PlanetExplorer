@@ -391,41 +391,13 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Encontros já vencidos (Chapter01TrilogyProgressState) não podem continuar parados no mapa:
-        /// esconde o inimigo visual mais próximo de cada socket derrotado (os visuais são instanciados no ponto do socket
-        /// pelo KharDunFullSceneDresser, sem vínculo de hierarquia com o socket).
+        /// Antes escondia o visual (e a luz) de encontros/Generais já gravados no save. Agora comuns e Generais
+        /// sempre voltam a nascer no carregamento (EnemyRespawnRules.AlwaysSpawnOnMapLoad): o método não esconde mais
+        /// esses sockets. O Boss não passa por aqui (SpawnCrabBossIfNeeded / IsColossoAlreadyDefeated).
         /// </summary>
         private void HideDefeatedEncounterVisuals()
         {
-            var socketsRoot = GameObject.Find("06_Gameplay_Sockets_And_Triggers") ?? GameObject.Find("05_Gameplay_Sockets_And_Triggers");
-            if (socketsRoot == null) return;
-
-            Animator[] animators = null;
-            foreach (Transform socket in socketsRoot.transform)
-            {
-                if (!IsSocketDefeated(socket.name)) continue;
-                if (animators == null)
-                    animators = FindObjectsByType<Animator>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-
-                GameObject best = null;
-                float bestDist = 2.5f;
-                Vector3 sp = socket.position;
-                for (int i = 0; i < animators.Length; i++)
-                {
-                    var a = animators[i];
-                    if (a == null || !a.gameObject.activeInHierarchy) continue;
-                    var t = a.transform;
-                    if (_heroActor != null && (t == _heroActor || t.IsChildOf(_heroActor))) continue;
-                    if (_partnerActor != null && (t == _partnerActor || t.IsChildOf(_partnerActor))) continue;
-                    string n = a.gameObject.name.ToLowerInvariant();
-                    if (!(n.Contains("scout") || n.Contains("monster") || n.Contains("colosso") || n.Contains("crosta"))) continue;
-                    float d = Vector2.Distance(new Vector2(t.position.x, t.position.z), new Vector2(sp.x, sp.z));
-                    if (d < bestDist) { bestDist = d; best = a.gameObject; }
-                }
-                if (best != null) best.SetActive(false);
-                var light = GameObject.Find($"Light_{socket.name}");
-                if (light != null) light.SetActive(false);
-            }
+            // Sem efeito de propósito: o progresso de 1ª derrota não pode suprimir o spawn nem apagar a luz do socket.
         }
 
         private Vector3 ResolveDefaultSpawnPoint()
@@ -905,7 +877,7 @@ namespace PlanetDiscover.Presentation
             foreach (Transform child in socketsRoot.transform)
             {
                 string n = child.name;
-                if (n.Contains("Spawn") || n.Contains("Wreckage") || n.Contains("Camp_")) continue;
+                if (IsNonInteractivePropSocket(n)) continue;
                 if (IsCombatSocket(n)) continue; // inimigos: combate em tempo real (clique), não há mais "F para lutar"
                 float d = Vector3.Distance(new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
                     new Vector3(child.position.x, 0f, child.position.z));
@@ -943,6 +915,13 @@ namespace PlanetDiscover.Presentation
             if (string.IsNullOrEmpty(_nearestInteractableName) || Session == null) return;
             string n = _nearestInteractableName;
             var prog = Session.Chapter01Trilogy;
+
+            if (IsCampRestSocket(n))
+            {
+                var rest = Session.RestAtCampOrShip("Acampamento de Khar-Dûn");
+                ShowToast(rest.Ok ? rest.Message : "Não foi possível descansar no acampamento.");
+                return;
+            }
 
             if (n.StartsWith("Socket_Checkpoint_"))
             {
@@ -1095,6 +1074,9 @@ namespace PlanetDiscover.Presentation
 
         public bool IsEnemySocketDefeated(string socketName) => IsSocketDefeated(socketName);
 
+        /// <summary>Comuns e Generais sempre nascem no load, mesmo com a 1ª derrota gravada em IsEnemySocketDefeated.</summary>
+        public bool ShouldSpawnEnemyOnMapLoad(string socketName) => EnemyRespawnRules.AlwaysSpawnOnMapLoad(socketName);
+
         public bool IsHeroOrPartner(Transform t) =>
             t != null && ((_heroActor != null && (t == _heroActor || t.IsChildOf(_heroActor))) ||
                           (_partnerActor != null && (t == _partnerActor || t.IsChildOf(_partnerActor))));
@@ -1211,7 +1193,7 @@ namespace PlanetDiscover.Presentation
             foreach (Transform child in root.transform)
             {
                 string n = child.name;
-                if (n.Contains("Spawn") || n.Contains("Wreckage") || n.Contains("Camp_")) continue;
+                if (IsNonInteractivePropSocket(n)) continue;
                 if (IsCombatSocket(n)) continue;
                 Vector3 sp = cam.WorldToScreenPoint(child.position + Vector3.up * 1.0f);
                 if (sp.z <= 0f) continue;
@@ -1222,6 +1204,18 @@ namespace PlanetDiscover.Presentation
 
         private static bool IsCombatSocket(string n) =>
             n.StartsWith("Socket_Encounter_") || n.StartsWith("Socket_MiniBoss_") || n == "Socket_Boss_ColossoSubterraneo";
+
+        private static bool IsCampRestSocket(string n) =>
+            !string.IsNullOrEmpty(n) && (n == "Socket_Camp_Shelter" || n == "Socket_Camp_Hearth" ||
+                                         n.StartsWith("Socket_Camp_Shelter") || n.StartsWith("Socket_Camp_Hearth"));
+
+        private static bool IsNonInteractivePropSocket(string n)
+        {
+            if (string.IsNullOrEmpty(n)) return true;
+            if (n.Contains("Spawn") || n.Contains("Wreckage")) return true;
+            if (n.Contains("Camp_") && !IsCampRestSocket(n)) return true;
+            return false;
+        }
 
         private void TriggerKharDunChestInteractiveOpen(string chestId, TreasureChestInteractable3D interactable)
         {
@@ -1265,8 +1259,8 @@ namespace PlanetDiscover.Presentation
                 {
                     u.Experience -= needed;
                     u.Level++;
-                    u.CurrentHp = u.MaxHp;
-                    u.CurrentMp = u.MaxMp;
+                    u.CurrentHp = Math.Min(u.CurrentHp, u.MaxHp);
+                    u.CurrentMp = Math.Min(u.CurrentMp, u.MaxMp);
                     needed = ExperienceSystem.XpForNextLevel(u.Level);
                 }
             }
@@ -1532,6 +1526,7 @@ namespace PlanetDiscover.Presentation
                     return "Saída Direta — Embarcar na Nave-Mãe";
                 return "Galeria Lateral";
             }
+            if (IsCampRestSocket(socketName)) return "Acampamento (dormir: restaurar HP e MP)";
             if (socketName.StartsWith("Socket_Checkpoint_")) return "Checkpoint (4 Slots de Save + Curar HP/MP)";
             if (socketName.StartsWith("Socket_Chest_")) return "Baú do Tesouro ANU";
             if (socketName == "Socket_FloorInscription_Tablet") return "Placa 'SÍMBOLOS DOS PILARES'";

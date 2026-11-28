@@ -742,14 +742,17 @@ namespace PlanetDiscover.Core.Combat
             attacker.CurrentMp -= effectiveMpCost;
             attacker.ChargeTime = 0f;
 
-            // Regeneração por turno de Armaduras Pesadas/Médias (T1..T6) ao agir
-            var casterGearAtCast = GearPassiveEffectsEngine.Evaluate(attacker);
-            int regenHp = casterGearAtCast.FlatHpRegenPerRound + (int)Math.Round(attacker.MaxHp * casterGearAtCast.PercentHpRegenPerRound);
-            if (regenHp > 0 && attacker.CurrentHp < attacker.MaxHp)
-                attacker.CurrentHp = Math.Min(attacker.MaxHp, attacker.CurrentHp + regenHp);
-            int regenMp = (int)Math.Round(attacker.MaxMp * casterGearAtCast.PercentMpRegenPerRound);
-            if (regenMp > 0 && attacker.CurrentMp < attacker.MaxMp)
-                attacker.CurrentMp = Math.Min(attacker.MaxMp, attacker.CurrentMp + regenMp);
+            // Regeneração por turno de armadura: só para inimigos. O grupo do jogador nunca regenera HP/MP sozinho.
+            if (!attacker.IsPlayerTeam)
+            {
+                var casterGearAtCast = GearPassiveEffectsEngine.Evaluate(attacker);
+                int regenHp = casterGearAtCast.FlatHpRegenPerRound + (int)Math.Round(attacker.MaxHp * casterGearAtCast.PercentHpRegenPerRound);
+                if (regenHp > 0 && attacker.CurrentHp < attacker.MaxHp)
+                    attacker.CurrentHp = Math.Min(attacker.MaxHp, attacker.CurrentHp + regenHp);
+                int regenMp = (int)Math.Round(attacker.MaxMp * casterGearAtCast.PercentMpRegenPerRound);
+                if (regenMp > 0 && attacker.CurrentMp < attacker.MaxMp)
+                    attacker.CurrentMp = Math.Min(attacker.MaxMp, attacker.CurrentMp + regenMp);
+            }
             if (skill.CooldownSeconds > 0f)
                 attacker.SetSkillCooldown(skill.Id, skill.CooldownSeconds);
             if (targetCenter != attacker.Position)
