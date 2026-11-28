@@ -88,6 +88,7 @@ namespace PlanetDiscover.Presentation
             if (e.HomeYawSet) e.T.rotation = Quaternion.Euler(0f, e.HomeYaw, 0f);
             SetEnemyGroundPos(e, x, z);
 
+            ClearEnemyMapStatus(e);   // antes de tudo: devolve a velocidade-base se morreu com Slow/Stop
             e.Hp = e.MaxHp;
             e.State = EnemyState.Idle;
             e.AttackCd = 0.8f;
@@ -109,7 +110,7 @@ namespace PlanetDiscover.Presentation
             e.IdleTimer = 1.5f + (float)(e.Rng != null ? e.Rng.NextDouble() : 0.5) * 3.5f;
             e.Enmity.ResetEnmity(HeroUnitId);
             e.Enmity.ResetEnmity(PartnerUnitId);
-            if (_target == e) { _target = null; _queuedSlot = -1; }
+            if (_target == e) { _target = null; _queuedSlot = -1; _bufferedAttack = false; }
             e.Anim?.ResetAlive(true); // aparece já de pé (sem "levantar" do corpo deitado)
             if (e.SocketLight != null) e.SocketLight.SetActive(true);
         }

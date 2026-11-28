@@ -272,6 +272,14 @@ namespace PlanetDiscover.Presentation
                 e.AttackCd += dt * (1f - am); // Slow: recarga do golpe anda na metade da velocidade
         }
 
+        /// <summary>Respawn: nasce sem status antigo (Slow/Doom/Poison) e com a velocidade-base.</summary>
+        private void ClearEnemyMapStatus(WorldEnemy e)
+        {
+            if (e == null) return;
+            if (_enemyStatus.TryGetValue(e, out var u)) { u.Statuses.Clear(); _enemyStatus.Remove(e); }
+            RestoreEnemySpeed(e);
+        }
+
         private void RestoreEnemySpeed(WorldEnemy e)
         {
             if (_enemyBaseSpeed.TryGetValue(e, out float s)) { e.MoveSpeed = s; _enemyBaseSpeed.Remove(e); }
