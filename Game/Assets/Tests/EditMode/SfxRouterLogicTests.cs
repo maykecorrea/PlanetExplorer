@@ -210,9 +210,33 @@ namespace PlanetDiscover.Tests.EditMode
         [TestCase("skills/ground_incoming")]
         [TestCase("skills/telegraph_loop")]
         [TestCase("hero/footstep_metal")]
+        [TestCase("world/campfire_loop")]
+        [TestCase("world/checkpoint_hum_loop")]
         public void ClipsUsedByTheFinalRound_Exist(string reference)
         {
             Assert.IsTrue(SfxRef.TrySplit(reference, out var f, out var n) && SfxLibrary.Exists(f, n), reference);
+        }
+
+        // ---------------- sockets do mundo (camp/checkpoint)
+
+        [TestCase("Socket_Camp_Hearth", "campfire_loop")]
+        [TestCase("Socket_Camp_Shelter", "campfire_loop")]
+        [TestCase("Socket_Checkpoint_B", "checkpoint_hum_loop")]
+        [TestCase("Socket_Checkpoint_BossEntry", "checkpoint_hum_loop")]
+        public void WorldSocket_KnownPrefixes_MapToLoop(string name, string loop)
+        {
+            Assert.AreEqual(loop, SfxWorldSocketRules.LoopName(name));
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("Camp_Hearth")]
+        [TestCase("Socket_Camp")] // sem o "_" depois de Camp
+        [TestCase("Socket_Chest_01")]
+        [TestCase("Socket_Encounter_A")]
+        public void WorldSocket_OtherNames_HaveNoLoop(string name)
+        {
+            Assert.IsNull(SfxWorldSocketRules.LoopName(name));
         }
     }
 }
