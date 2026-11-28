@@ -79,7 +79,7 @@ namespace PlanetDiscover.Tests.EditMode
         public void Chain_ParsedFromRegistry_AndResolvesNearestUnhitWithinRadius()
         {
             Assert.AreEqual(3, SkillHitRules.ParseChainTargets(Registry("hol_prism_beam").Mechanics)); // "ricocheteia em até 3 alvos"
-            Assert.AreEqual(0, SkillHitRules.ParseChainTargets("Disparo simples."));
+            Assert.AreEqual(1, SkillHitRules.ParseChainTargets("Disparo simples.")); // sem ricochete = só o alvo (o chamador usa chain > 1)
 
             float r = SkillHitRules.ChainJumpRadiusMeters;
             var pos = new List<Vector3>
