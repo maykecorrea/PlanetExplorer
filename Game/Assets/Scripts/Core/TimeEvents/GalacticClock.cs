@@ -113,8 +113,10 @@ namespace PlanetDiscover.Core.TimeEvents
             int newSecond = planetTime.Second;
 
             long currentRealDayNum = realLocalTime.Ticks / TimeSpan.TicksPerDay;
-            if (LastSyncedRealDayNumber == 0)
+            if (LastSyncedRealDayNumber == 0 || currentRealDayNum < LastSyncedRealDayNumber)
             {
+                // 1ª sincronização, ou o relógio real voltou (data do PC alterada): reancora sem avançar dias,
+                // senão o dia agrícola ficaria congelado até o calendário real alcançar a data antiga.
                 LastSyncedRealDayNumber = currentRealDayNum;
             }
             else if (currentRealDayNum > LastSyncedRealDayNumber)
@@ -144,7 +146,11 @@ namespace PlanetDiscover.Core.TimeEvents
             PlanetaryTimezoneOffsetHours = offsetHours;
             if (SyncWithRealWorldClock)
             {
+                // Trocar de fuso (viagem) só reposiciona a hora; não "consome" a virada de dia real — antes a viagem
+                // marcava o dia como já sincronizado sem avançar o dia agrícola (a virada era perdida).
+                long keepDay = LastSyncedRealDayNumber;
                 SyncFromRealWorldTime(referenceRealTime ?? DateTime.Now, triggerEvents: false);
+                if (keepDay != 0) LastSyncedRealDayNumber = keepDay;
             }
         }
 
