@@ -28,6 +28,7 @@ namespace PlanetDiscover.Presentation.Audio
 
         // ---- tempos
         private const float UiScanSeconds = 1.0f;
+        private const float SocketRescanSeconds = 5f; // sockets que nascem depois do 1º scan da cena
         private const float HearingRadius = 26f;       // passos/idle de inimigo só perto do herói
         private const float SkillImpactDedupSeconds = 0.35f;
         private const float ProjectileMaxSeconds = 4f;
@@ -53,6 +54,7 @@ namespace PlanetDiscover.Presentation.Audio
         private readonly List<SocketLoopEntry> _socketLoops = new List<SocketLoopEntry>();
         private readonly HashSet<int> _scannedSocketScenes = new HashSet<int>();
         private bool _socketScanPending;
+        private float _socketRescanIn = SocketRescanSeconds;
 
         // ---- inimigos / Boss / herói
         private sealed class EnemyTrack
@@ -180,8 +182,9 @@ namespace PlanetDiscover.Presentation.Audio
             }
             else if (_motherBound && _mother != null) TickMotherShipFootsteps();
 
+            TickSocketCache(); // tira sockets destruídos antes do rescan comparar com o cache
             FlushPendingSocketScan();
-            TickSocketCache();
+            TickLateSocketRescan();
 
             TickCarriers(dt);
             TickTimedLoops();
@@ -377,13 +380,24 @@ namespace PlanetDiscover.Presentation.Audio
             _socketScanPending = false;
             if (_mx == null) return;
             for (int i = 0; i < SceneManager.sceneCount; i++)
-                ScanSocketsInScene(SceneManager.GetSceneAt(i));
+                ScanSocketsInScene(SceneManager.GetSceneAt(i), onlyNew: false);
         }
 
-        private void ScanSocketsInScene(Scene scene)
+        /// <summary>A cada 5 s, só a cena ativa, pelas raízes: cria loop só para socket que ainda não está no cache.</summary>
+        private void TickLateSocketRescan()
+        {
+            _socketRescanIn -= Time.unscaledDeltaTime;
+            if (_socketRescanIn > 0f) return;
+            _socketRescanIn = SocketRescanSeconds;
+            if (_mx == null) return;
+            ScanSocketsInScene(SceneManager.GetActiveScene(), onlyNew: true);
+        }
+
+        private void ScanSocketsInScene(Scene scene, bool onlyNew)
         {
             if (!scene.IsValid() || !scene.isLoaded) return;
-            if (!_scannedSocketScenes.Add(scene.handle)) return; // já cacheada
+            if (!onlyNew && !_scannedSocketScenes.Add(scene.handle)) return; // 1º scan desta cena já feito
+            _scannedSocketScenes.Add(scene.handle);
             var roots = scene.GetRootGameObjects();
             for (int r = 0; r < roots.Length; r++)
             {
@@ -395,10 +409,18 @@ namespace PlanetDiscover.Presentation.Audio
                     if (t == null) continue;
                     string loop = SfxWorldSocketRules.LoopName(t.name);
                     if (loop == null) continue;
+                    if (HasSocketLoop(t)) continue; // já no cache (rescan de 5 s ou 1º scan parcial)
                     var src = _mx.StartLoop("world", loop, t, t.position, 0.7f);
                     if (src != null) _socketLoops.Add(new SocketLoopEntry { T = t, Loop = src, SceneHandle = scene.handle });
                 }
             }
+        }
+
+        private bool HasSocketLoop(Transform t)
+        {
+            for (int i = 0; i < _socketLoops.Count; i++)
+                if (_socketLoops[i].T == t) return true;
+            return false;
         }
 
         /// <summary>Socket destruído (troca de cena ou Destroy): para o loop se ainda existir e tira do cache.</summary>
