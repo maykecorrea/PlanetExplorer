@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.World;
 using UnityEngine;
@@ -53,7 +54,6 @@ namespace PlanetDiscover.Presentation
         private int _partIndex = -1;
         private readonly Dictionary<string, ClassSkillBarSlotData> _castSlots = new Dictionary<string, ClassSkillBarSlotData>();
         private readonly Dictionary<WorldEnemy, CombatUnitState> _enemyStatus = new Dictionary<WorldEnemy, CombatUnitState>();
-        private readonly Dictionary<WorldEnemy, float> _enemyBaseSpeed = new Dictionary<WorldEnemy, float>();
         private readonly List<WorldEnemy> _statusKeys = new List<WorldEnemy>();
         private readonly List<int> _chainOrder = new List<int>();
         private bool _dodgeFromPad;
@@ -141,6 +141,14 @@ namespace PlanetDiscover.Presentation
         }
 
         // ===================== Status nos inimigos =====================
+        private struct EnemyBaseStats { public float Speed; public int Atk; public int Def; }
+        private readonly Dictionary<WorldEnemy, EnemyBaseStats> _enemyBase = new Dictionary<WorldEnemy, EnemyBaseStats>();
+        private readonly HashSet<WorldEnemy> _frozenAnim = new HashSet<WorldEnemy>();
+
+        /// <summary>Boss = WorldEnemy.IsBoss; General = MonsterCombatRank.General (mesmos campos que o resto do combate usa).</summary>
+        private static StatusTargetRank RankOf(WorldEnemy e)
+            => e.IsBoss ? StatusTargetRank.Boss : (e.Rank == MonsterCombatRank.General ? StatusTargetRank.General : StatusTargetRank.Common);
+
         private CombatUnitState EnemyStatus(WorldEnemy e, bool create)
         {
             if (e == null) return null;
@@ -148,40 +156,82 @@ namespace PlanetDiscover.Presentation
             if (!create) return null;
             u = new CombatUnitState { UnitId = e.Id, Name = e.Name };
             _enemyStatus[e] = u;
-            if (!_enemyBaseSpeed.ContainsKey(e)) _enemyBaseSpeed[e] = e.MoveSpeed;
+            if (!_enemyBase.ContainsKey(e)) _enemyBase[e] = new EnemyBaseStats { Speed = e.MoveSpeed, Atk = e.Atk, Def = e.Def };
             BindStatusVfx(e.T, u);
             return u;
         }
 
-        /// <summary>Status negativo do registro da skill no inimigo atingido (uma vez por cast e por alvo).</summary>
+        /// <summary>Status negativo do registro da skill no inimigo atingido (uma vez por cast e por alvo), com imunidades/meia duração por patamar.</summary>
         private void ApplyOffensiveStatus(string skillId, WorldEnemy e)
         {
-            if (string.IsNullOrEmpty(skillId) || e == null || e.IsBoss || !IsAlive(e)) return; // chefe: pergunta pendente ao Mayke
+            if (string.IsNullOrEmpty(skillId) || e == null || !IsAlive(e)) return;
             if (!_castSlots.TryGetValue(skillId, out var s)) return;
+            var rank = RankOf(e);
+            float popH = Mathf.Min(e.Height, 3.2f) + 0.9f;
+
+            // CODEX ora_temporal_collapse: em Stop → +2 turnos (+8 s); senão Stop com a duração base
+            if (SkillStatusSpecials.ExtendsStop(skillId))
+            {
+                float scale = MapStatusRules.RankDurationScale(rank, StatusEffectType.Stop);
+                if (scale <= 0f) { StatusPopupText(EnemyPos(e), "Imune", popH); return; }
+                var hs = EnemyStatus(e, true);
+                MapStatusRules.ExtendOrApplyStop(hs.Statuses, MapStatusRules.ResolveDurationSeconds(skillId, StatusEffectType.Stop) * scale,
+                    MapStatusRules.StopExtensionSeconds * scale);
+                AfterEnemyStatus(e, hs, StatusEffectType.Stop, skillId, popH);
+                return;
+            }
+
             var t = s.InflictsStatus;
             if (t == StatusEffectType.None || MapStatusRules.IsPositive(t) || !MapStatusRules.IsSupportedOnMap(t)) return;
+            float seconds = MapStatusRules.ResolveDurationFor(skillId, t, rank);
+            var cur = EnemyStatus(e, false);
+            // CODEX ora_chrono_dart / ora_time_dilation: quem já estava em Slow vai para Stop
+            if (t == StatusEffectType.Slow && cur != null && MapStatusRules.Has(cur.Statuses, StatusEffectType.Slow)
+                && SkillStatusSpecials.TryEscalateSlowToStop(skillId, out float stopSec))
+            {
+                t = StatusEffectType.Stop;
+                seconds = stopSec * MapStatusRules.RankDurationScale(rank, StatusEffectType.Stop);
+            }
+            if (seconds <= 0f) { StatusPopupText(EnemyPos(e), "Imune", popH); return; }
             var u = EnemyStatus(e, true);
-            MapStatusRules.ApplyOrRefresh(u.Statuses, t, MapStatusRules.ResolveDurationSeconds(skillId, t));
-            if (!MapStatusRules.CanAct(u.Statuses)) e.AttackImpactTimer = -1f; // golpe telegrafado é cancelado
-            StatusPopup(EnemyPos(e), t, Mathf.Min(e.Height, 3.2f) + 0.9f);
+            MapStatusRules.ApplyOrRefresh(u.Statuses, t, seconds);
+            AfterEnemyStatus(e, u, t, skillId, popH);
+        }
+
+        private void AfterEnemyStatus(WorldEnemy e, CombatUnitState u, StatusEffectType t, string skillId, float popH)
+        {
+            if (!MapStatusRules.CanAct(u.Statuses) || t == StatusEffectType.Charm || t == StatusEffectType.Confuse)
+                e.AttackImpactTimer = -1f; // golpe telegrafado é cancelado
+            StatusPopup(EnemyPos(e), t, popH);
             SkillStatusApplied?.Invoke(skillId, t, EnemyPos(e));
         }
 
-        /// <summary>Sleep acorda com dano físico (CODEX §4.3).</summary>
+        private static void StatusPopupText(Vector3 at, string text, float height)
+            => FloatingDamageNumberSystem.Spawn(at + Vector3.up * height, 0, DamagePopupKind.Status, false, false, text);
+
+        /// <summary>Dano físico: Sleep acorda e Confuse/Charm passam (Stop/Petrify não quebram).</summary>
         private void WakeOnPhysicalHit(WorldEnemy e, ElementType element)
         {
             if (element != ElementType.Physical) return;
             var u = EnemyStatus(e, false);
-            if (u != null) MapStatusRules.BreakSleepOnPhysicalHit(u.Statuses);
+            if (u != null) MapStatusRules.BreakOnPhysicalHit(u.Statuses);
         }
 
         /// <summary>Gancho do PerformHeroStrike (todo acerto do herói).</summary>
         private void OnHeroStrikeLanded(WorldEnemy e, bool isSkill, ElementType element, string tag, Vector3 ep)
         {
+            BreakHeroInvisible();
             WakeOnPhysicalHit(e, isSkill ? element : ElementType.Physical);
             if (!isSkill) return;
             ApplyOffensiveStatus(tag, e);
             OnSingleTargetSkillLanded(tag, ep);
+        }
+
+        /// <summary>Invisible acaba ao atacar.</summary>
+        private void BreakHeroInvisible()
+        {
+            var h = Hero;
+            if (h != null) MapStatusRules.BreakInvisibleOnAttack(h.Statuses);
         }
 
         /// <summary>Gancho do ApplyDamageToParty: Protect -33% (ataques dos monstros do mapa são físicos).</summary>
@@ -192,9 +242,54 @@ namespace PlanetDiscover.Presentation
             return m < 0.999f ? Mathf.Max(1, Mathf.RoundToInt(dmg * m)) : dmg;
         }
 
+        /// <summary>Gancho do ApplyDamageToParty: Reraise revive uma vez com 25% do HP.</summary>
+        private void TryReraise(CombatUnitState unit, bool isPartner)
+        {
+            if (unit == null || unit.CurrentHp > 0) return;
+            int hp = unit.CurrentHp;
+            if (!MapStatusRules.TryConsumeReraise(unit.Statuses, unit.MaxHp, ref hp)) return;
+            unit.CurrentHp = hp;
+            Transform t = isPartner ? _scene.PartnerTransform : _scene.HeroTransform;
+            if (t != null)
+            {
+                FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.4f, hp, DamagePopupKind.Heal);
+                StatusPopup(t.position, StatusEffectType.Reraise, 2.2f);
+                SkillWorldVfx.Impact(t.position + Vector3.up * 1.0f, t.position.y, new Color(1f, 0.96f, 0.85f), new Color(1f, 0.75f, 0.35f), 1.2f, 1.6f, 1f);
+            }
+        }
+
+        /// <summary>Gancho do TryUseSlot: Silence/Stop/Petrify/Stun/Sleep/Disable no herói bloqueiam skills (o básico segue).</summary>
+        private bool HeroSkillBlockedByStatus(ClassSkillBarSlotData s)
+        {
+            var h = Hero;
+            if (s == null || s.IsBasicFreeSkill || h == null || MapStatusRules.CanUseSkills(h.Statuses)) return false;
+            _scene.Toast(MapStatusRules.Has(h.Statuses, StatusEffectType.Silence) ? "Silenciado: só o ataque básico." : "Sem ação agora.");
+            return true;
+        }
+
+        /// <summary>Gancho do sentido dos monstros: Invisible tira a visão (o som continua).</summary>
+        private MonsterSenseFlags HeroDetectableSenses()
+        {
+            var h = Hero;
+            return h != null && MapStatusRules.BlocksSightAggro(h.Statuses) ? MonsterSenseFlags.Sound : (MonsterSenseFlags.Sight | MonsterSenseFlags.Sound);
+        }
+
+        /// <summary>Gancho do ResolveEnemyAttack: Blind → golpe físico erra 50% (RNG semeado da sessão).</summary>
+        private bool EnemyStrikeMissedByBlind(WorldEnemy e)
+        {
+            var u = EnemyStatus(e, false);
+            if (u == null || !MapStatusRules.StrikeMisses(u.Statuses, true, Session.Rng.NextDouble())) return false;
+            StatusPopupText(e.T != null ? e.T.position : EnemyPos(e), "Errou", Mathf.Min(e.Height, 3.2f) + 0.6f);
+            return true;
+        }
+
+        /// <summary>Gancho do TickBoss: Blind no Boss faz o golpe corpo a corpo errar 50% (o especial de área não é golpe físico).</summary>
+        private bool BossStrikeMissedByBlind(bool isSpecial) => !isSpecial && _boss != null && EnemyStrikeMissedByBlind(_boss);
+
         private float SkillPowerAgainst(ClassSkillBarSlotData s, WorldEnemy e)
         {
             float power = s.PowerMultiplier;
+            if (s.Element != ElementType.Physical && Hero != null) power *= MapStatusRules.MagicPowerMultiplier(Hero.Statuses); // Faith +20%
             if (!SkillHitRules.DoublesVsSlowOrStop(s.Description)) return power;
             var u = EnemyStatus(e, false);
             if (u != null && (MapStatusRules.Has(u.Statuses, StatusEffectType.Slow) || MapStatusRules.Has(u.Statuses, StatusEffectType.Stop)))
@@ -202,7 +297,15 @@ namespace PlanetDiscover.Presentation
             return power;
         }
 
-        /// <summary>Tick dos status (antes do TickEnemies): DoT/regen por turno, Doom, CC nos inimigos, Haste no herói.</summary>
+        /// <summary>Poder da cura (Faith +20% no poder mágico).</summary>
+        private float HeroHealPower(ClassSkillBarSlotData s)
+            => s.PowerMultiplier * (Hero != null ? MapStatusRules.MagicPowerMultiplier(Hero.Statuses) : 1f);
+
+        /// <summary>Acertos da skill pelo nível dela na árvore (faixa "3 a 9" linear; texto exato sem faixa).</summary>
+        private int HeroHitCount(ClassSkillBarSlotData s)
+            => SkillHitRules.HitCountForRank(s.Description, Hero != null ? Hero.GetSkillRank(s.SkillId) : 1);
+
+        /// <summary>Tick dos status (antes do TickEnemies): DoT/regen por tick (3 s), Doom, CC nos inimigos, Haste no herói.</summary>
         private void TickMapStatuses(float dt)
         {
             var hero = Hero;
@@ -219,34 +322,51 @@ namespace PlanetDiscover.Presentation
             foreach (var e in _statusKeys)
             {
                 var u = _enemyStatus[e];
-                if (!IsAlive(e))
-                {
-                    u.Statuses.Clear();
-                    RestoreEnemySpeed(e);
-                    _enemyStatus.Remove(e);
-                    continue;
-                }
+                if (!IsAlive(e)) { DropEnemyStatus(e, u); continue; }
                 var r = MapStatusRules.Tick(u.Statuses, dt, e.MaxHp);
-                if (r.Damage > 0)
-                {
-                    int d = Mathf.Min(e.Hp, r.Damage);
-                    e.Hp = Mathf.Max(0, e.Hp - r.Damage);
-                    e.ShowBarTimer = 4f;
-                    e.Enmity.AddEnmity(HeroUnitId, d * 0.45f, d * 1.10f);
-                    FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), r.Damage, DamagePopupKind.Poison, false);
-                    if (e.Hp <= 0) { u.Statuses.Clear(); RestoreEnemySpeed(e); _enemyStatus.Remove(e); OnEnemyKilled(e); continue; }
-                }
-                if (r.DoomKnockout)
+                if (r.Damage > 0 && ApplyStatusDamage(e, u, r.Damage, DamagePopupKind.Poison)) continue;
+                if (r.BurnDamage > 0 && ApplyStatusDamage(e, u, r.BurnDamage, DamagePopupKind.Fire)) continue;
+                if (r.DoomKnockout && !e.IsBoss)
                 {
                     StatusPopup(EnemyPos(e), StatusEffectType.Doom, Mathf.Min(e.Height, 3.2f) + 0.9f);
                     e.Hp = 0;
-                    u.Statuses.Clear(); RestoreEnemySpeed(e); _enemyStatus.Remove(e);
+                    DropEnemyStatus(e, u);
                     OnEnemyKilled(e);
                     continue;
                 }
-                ApplyEnemyCrowdControl(e, u, dt);
-                if (u.Statuses.Count == 0) { RestoreEnemySpeed(e); _enemyStatus.Remove(e); }
+                if (!e.IsBoss) ApplyEnemyCrowdControl(e, u, dt);
+                if (u.Statuses.Count == 0) DropEnemyStatus(e, u);
             }
+        }
+
+        /// <summary>DoT: Boss pelo Brain (parte exata, altura neutra). true = morreu.</summary>
+        private bool ApplyStatusDamage(WorldEnemy e, CombatUnitState u, int amount, DamagePopupKind kind)
+        {
+            int before = e.Hp;
+            if (e.IsBoss)
+            {
+                var brain = e.Boss != null ? e.Boss.Brain : null;
+                if (brain == null || brain.IsVanishedInSpecial) return false;
+                brain.TakeDamage(amount, 0f, 0f);
+                e.Hp = brain.CurrentHp;
+            }
+            else e.Hp = Mathf.Max(0, e.Hp - amount);
+            int dealt = before - e.Hp;
+            e.ShowBarTimer = 4f;
+            e.Enmity.AddEnmity(HeroUnitId, dealt * 0.45f, dealt * 1.10f);
+            FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dealt, kind, false);
+            if (e.Hp > 0) return false;
+            DropEnemyStatus(e, u);
+            OnEnemyKilled(e);
+            return true;
+        }
+
+        private void DropEnemyStatus(WorldEnemy e, CombatUnitState u)
+        {
+            u?.Statuses.Clear();
+            RestoreEnemyBase(e);
+            _enemyStatus.Remove(e);
+            if (_mind.Remove(e)) EndMindControl(e);
         }
 
         private void TickPartyStatus(CombatUnitState u, Transform t, float dt)
@@ -259,8 +379,14 @@ namespace PlanetDiscover.Presentation
 
         private void ApplyEnemyCrowdControl(WorldEnemy e, CombatUnitState u, float dt)
         {
-            if (!_enemyBaseSpeed.TryGetValue(e, out float baseSpeed)) { baseSpeed = e.MoveSpeed; _enemyBaseSpeed[e] = baseSpeed; }
-            e.MoveSpeed = baseSpeed * MapStatusRules.MoveSpeedMultiplier(u.Statuses);
+            if (!_enemyBase.TryGetValue(e, out var b)) { b = new EnemyBaseStats { Speed = e.MoveSpeed, Atk = e.Atk, Def = e.Def }; _enemyBase[e] = b; }
+            e.MoveSpeed = b.Speed * MapStatusRules.MoveSpeedMultiplier(u.Statuses);
+            e.Atk = Mathf.Max(1, Mathf.RoundToInt(b.Atk * MapStatusRules.AttackMultiplier(u.Statuses)));   // Berserk +25% ATK
+            e.Def = Mathf.Max(0, Mathf.RoundToInt(b.Def * MapStatusRules.DefenseMultiplier(u.Statuses)));  // Berserk -25% DEF
+            // Stop/Petrify: a pose congela (estátua não respira); volta na velocidade normal ao sair
+            bool freeze = MapStatusRules.Has(u.Statuses, StatusEffectType.Stop) || MapStatusRules.Has(u.Statuses, StatusEffectType.Petrify);
+            if (freeze) { e.Anim?.DebugForceActivePlaybackSpeed(0f); _frozenAnim.Add(e); }
+            else if (_frozenAnim.Remove(e)) e.Anim?.DebugForceActivePlaybackSpeed(Mathf.Max(0.1f, e.Anim.CurrentPlaybackSpeed));
             if (!MapStatusRules.CanAct(u.Statuses))
             {
                 e.AttackCd = Mathf.Max(e.AttackCd, dt * 2f + 0.01f); // não inicia golpe
@@ -272,9 +398,153 @@ namespace PlanetDiscover.Presentation
                 e.AttackCd += dt * (1f - am); // Slow: recarga do golpe anda na metade da velocidade
         }
 
-        private void RestoreEnemySpeed(WorldEnemy e)
+        private void RestoreEnemyBase(WorldEnemy e)
         {
-            if (_enemyBaseSpeed.TryGetValue(e, out float s)) { e.MoveSpeed = s; _enemyBaseSpeed.Remove(e); }
+            if (!_enemyBase.TryGetValue(e, out var b)) return;
+            e.MoveSpeed = b.Speed; e.Atk = b.Atk; e.Def = b.Def;
+            _enemyBase.Remove(e);
+            if (_frozenAnim.Remove(e) && e.Anim != null) e.Anim.DebugForceActivePlaybackSpeed(Mathf.Max(0.1f, e.Anim.CurrentPlaybackSpeed));
+        }
+
+        // ===================== Confuse / Charm (monstros comuns; Confuse também General) =====================
+        private sealed class MindControl
+        {
+            public WorldEnemy Target;
+            public float ImpactTimer = -1f;
+            public float Cd = 0.4f;
+            public float Retarget;
+        }
+
+        private readonly Dictionary<WorldEnemy, MindControl> _mind = new Dictionary<WorldEnemy, MindControl>();
+        private const float CharmSearchMeters = 12f;
+        private const float CharmFollowStopMeters = 2.6f;
+
+        private bool IsCharmedEnemy(WorldEnemy e)
+        {
+            var u = e != null ? EnemyStatus(e, false) : null;
+            return u != null && MapStatusRules.Has(u.Statuses, StatusEffectType.Charm);
+        }
+
+        /// <summary>
+        /// Gancho do TickEnemies. Charm: luta do lado do herói (ataca o monstro hostil mais próximo; sem alvo, segue o herói).
+        /// Confuse: anda até o inimigo mais próximo e bate, outros monstros incluídos (se o mais próximo for do grupo, segue a IA normal).
+        /// true = este monstro foi conduzido aqui neste frame.
+        /// </summary>
+        private bool TickMindControlledEnemy(WorldEnemy e, float dt)
+        {
+            if (e == null || e.IsBoss || e.T == null || _heroDeathTimer > 0f) return false;
+            if (e.State == EnemyState.Dying || e.State == EnemyState.Dead) return false;
+            var u = EnemyStatus(e, false);
+            bool charm = u != null && MapStatusRules.Has(u.Statuses, StatusEffectType.Charm);
+            bool confuse = !charm && u != null && MapStatusRules.Has(u.Statuses, StatusEffectType.Confuse);
+            if (!charm && !confuse) { if (_mind.Remove(e)) EndMindControl(e); return false; }
+            if (!MapStatusRules.CanAct(u.Statuses) && !MapStatusRules.CanMove(u.Statuses)) return true; // congelado: fica parado
+
+            if (!_mind.TryGetValue(e, out var mc)) { mc = new MindControl(); _mind[e] = mc; e.AttackImpactTimer = -1f; e.Path.Clear(); }
+            if (mc.ImpactTimer >= 0f)
+            {
+                mc.ImpactTimer -= dt;
+                if (mc.ImpactTimer < 0f) ResolveMindControlledStrike(e, mc);
+                return true;
+            }
+
+            mc.Retarget -= dt;
+            if (mc.Target == null || !IsAlive(mc.Target) || mc.Retarget <= 0f)
+            {
+                mc.Target = NearestOtherMonster(e, charm);
+                mc.Retarget = 0.5f;
+            }
+            Vector3 p = e.T.position;
+            if (confuse)
+            {
+                float monsterD = mc.Target != null ? FlatDist(p, EnemyPos(mc.Target)) : float.MaxValue;
+                float partyD = FlatDist(p, HeroPos);
+                var pt = _scene.PartnerTransform;
+                var partner = PartnerUnit;
+                if (pt != null && partner != null && !partner.IsDowned && partner.CurrentHp > 0) partyD = Mathf.Min(partyD, FlatDist(p, pt.position));
+                if (partyD <= monsterD) return false; // o mais próximo é do grupo: IA normal ataca
+            }
+            if (mc.Target == null)
+            {
+                if (confuse) return false;
+                e.State = EnemyState.Chase; // charmado sem alvo: acompanha o herói
+                if (FlatDist(p, HeroPos) > CharmFollowStopMeters) FollowPath(e, HeroPos, e.MoveSpeed, CharmFollowStopMeters, dt);
+                return true;
+            }
+
+            Vector3 tp = EnemyPos(mc.Target);
+            if (FlatDist(p, tp) > e.AttackRange)
+            {
+                e.State = EnemyState.Chase;
+                FollowPath(e, tp, e.MoveSpeed, e.AttackRange * 0.85f, dt);
+                return true;
+            }
+            e.State = EnemyState.Attack;
+            Vector3 look = new Vector3(tp.x - p.x, 0f, tp.z - p.z);
+            if (look.sqrMagnitude > 0.001f)
+                e.T.rotation = Quaternion.Slerp(e.T.rotation, Quaternion.LookRotation(look.normalized, Vector3.up), Mathf.Clamp01(dt * 8f));
+            if (!MapStatusRules.CanAct(u.Statuses)) return true;
+            mc.Cd -= dt * MapStatusRules.ActionSpeedMultiplier(u.Statuses);
+            if (mc.Cd > 0f) return true;
+            mc.Cd = EnemyAttackInterval;
+            float impact = EnemyImpactSeconds;
+            if (e.Anim != null)
+            {
+                var c = e.Anim.GetLoadedClip(HeroMotionState.MeleeDownwardAttack);
+                var info = c != null
+                    ? e.Anim.PlayTimedAction(HeroAnimationController.GetResourceNameOfClip(c), HeroMotionState.MeleeDownwardAttack,
+                        EnemyImpactSeconds, "enemy_attack", tp, 0.08f, 0.7f, 2.0f, 1.0f)
+                    : default;
+                if (info.Valid) impact = info.ImpactSeconds;
+            }
+            mc.ImpactTimer = impact;
+            return true;
+        }
+
+        /// <summary>Monstro comum/General mais próximo (sem o Boss); charmado só mira hostis (não outro charmado).</summary>
+        private WorldEnemy NearestOtherMonster(WorldEnemy self, bool hostileOnly)
+        {
+            WorldEnemy best = null;
+            float bd = CharmSearchMeters;
+            Vector3 p = self.T.position;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var o = _enemies[i];
+                if (o == self || o.IsBoss || !IsAlive(o)) continue;
+                if (hostileOnly && IsCharmedEnemy(o)) continue;
+                float d = FlatDist(p, EnemyPos(o));
+                if (d < bd) { bd = d; best = o; }
+            }
+            return best;
+        }
+
+        private void ResolveMindControlledStrike(WorldEnemy e, MindControl mc)
+        {
+            mc.ImpactTimer = -1f;
+            var t = mc.Target;
+            if (t == null || !IsAlive(t) || e.T == null || !IsAlive(e)) return;
+            if (FlatDist(e.T.position, EnemyPos(t)) > e.AttackRange + EnemyDodgeExtraMeters) return;
+            if (EnemyStrikeMissedByBlind(e)) return;
+            int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, t.Level, e.Atk, t.Def, false, 1f);
+            t.Hp = Mathf.Max(0, t.Hp - dmg);
+            t.ShowBarTimer = 4f;
+            Vector3 tp = EnemyPos(t);
+            FloatingDamageNumberSystem.Spawn(tp + Vector3.up * Mathf.Min(t.Height, 3.2f), dmg, DamagePopupKind.Physical, false);
+            VisceralCombatImpactController.PlayStaggeredHitSequence(tp, e.T.position, ElementType.Physical, false, spawnBlood: true, intensity: 0.8f);
+            var tu = EnemyStatus(t, false);
+            if (tu != null) MapStatusRules.BreakOnPhysicalHit(tu.Statuses);
+            if (t.Hp <= 0) { OnEnemyKilled(t); return; }
+            if (t.AttackImpactTimer < 0f) t.Anim?.TriggerTimedHitReact(e.T.position);
+            if (t.State == EnemyState.Idle) { t.Enmity.AddEnmity(HeroUnitId, 300f, 500f); t.State = EnemyState.Chase; t.RepathTimer = 0f; } // a briga acorda o vizinho
+        }
+
+        private void EndMindControl(WorldEnemy e)
+        {
+            if (e == null || !IsAlive(e)) return;
+            e.AttackImpactTimer = -1f;
+            e.Path.Clear();
+            e.RepathTimer = 0f;
+            if (e.State == EnemyState.Attack || e.State == EnemyState.Chase) e.State = EnemyState.Chase; // volta a ser hostil
         }
 
         // ===================== Dano repartido (multi-golpe / canalização / cometas / multi-disparo) =====================
@@ -332,6 +602,7 @@ namespace PlanetDiscover.Presentation
         private void ApplyHeroDamagePart(WorldEnemy e, int amount, bool crit, RelativeArc arc, ElementType element, bool last, string tag, int k)
         {
             if (amount <= 0 || !IsAlive(e)) return;
+            BreakHeroInvisible();
             Vector3 hp = HeroPos;
             Vector3 ep = EnemyPos(e);
             int dealt;
@@ -412,7 +683,7 @@ namespace PlanetDiscover.Presentation
         // ===================== Área com N impactos ("6 cometas") =====================
         private void ApplyAreaSkillWaves(ClassSkillBarSlotData s, SkillDeliverySpec d, Vector3 center)
         {
-            int n = SkillHitRules.ParseExactHitCount(s.Description);
+            int n = HeroHitCount(s);
             if (n <= 1) { ApplyAreaSkill(s, d, center); return; }
             var L = NewLedger(s, n);
             var spec = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);

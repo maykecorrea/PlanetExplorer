@@ -171,7 +171,7 @@ namespace PlanetDiscover.Presentation
             {
                 SkillCastStart?.Invoke(s.SkillId, d.Type, hp, tp);
                 // "3 cortes", "4 golpes"...: N golpes cuja soma = fórmula de um golpe (faixas "3 a 6" ficam no golpe atual)
-                int hits = SkillHitRules.ParseExactHitCount(s.Description);
+                int hits = HeroHitCount(s); // faixa "3 a 9": pelo nível da skill
                 if (d.Type == SkillDeliveryType.Single && hits > 1) { StartMultiHitSingle(s, e, hits, range); return true; }
                 return false;
             }
@@ -225,7 +225,7 @@ namespace PlanetDiscover.Presentation
                     Vector3 o = new Vector3(hp.x, groundY, hp.z);
                     Vector3 end = SkillDeliveryRules.ResolveLineEnd(o, dir, d.RangeMeters + WhiffExtraMeters, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
                     ShowLineTelegraph(s.SkillId, o, end, 0.12f, impact);
-                    int shots = SkillHitRules.ParseExactHitCount(s.Description); // "4 disparos": rajada, soma = fórmula
+                    int shots = HeroHitCount(s); // "4 disparos": rajada, soma = fórmula
                     if (shots > 1)
                     {
                         var ledger = NewLedger(s, shots);
@@ -310,7 +310,7 @@ namespace PlanetDiscover.Presentation
             for (int i = -1; i < _enemies.Count; i++)
             {
                 var e = i < 0 ? _boss : _enemies[i];
-                if (!IsAlive(e)) continue;
+                if (!IsAlive(e) || IsCharmedEnemy(e)) continue; // charmado luta do nosso lado: área não pega
                 if (e.IsBoss && (!_bossEngaged || (e.Boss != null && e.Boss.Brain != null && e.Boss.Brain.IsVanishedInSpecial))) continue;
                 _skillCands.Add(e);
                 _skillPos.Add(GroundAt(e));
