@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace PlanetDiscover.Presentation.Audio
 {
@@ -26,7 +27,6 @@ namespace PlanetDiscover.Presentation.Audio
         }
 
         // ---- tempos
-        private const float SceneScanSeconds = 0.5f;
         private const float UiScanSeconds = 1.0f;
         private const float HearingRadius = 26f;       // passos/idle de inimigo só perto do herói
         private const float SkillImpactDedupSeconds = 0.35f;
@@ -36,8 +36,9 @@ namespace PlanetDiscover.Presentation.Audio
         private const float ChargeMissVolume = 0.35f;   // investida que erra: impacto no chão mais fraco
 
         private SfxMixer _mx;
-        private float _sceneScan;
         private float _uiScan;
+        private bool _sceneEventsHooked;
+        private bool _sceneResyncPending;
 
         // ---- cena
         private KharDunSceneRuntimeController _scene;
@@ -137,6 +138,10 @@ namespace PlanetDiscover.Presentation.Audio
             SfxBus.ChestOpened += OnChestOpened;
             SfxBus.CheckpointBanner += OnCheckpointBanner;
             SfxBus.Immune += OnImmune;
+            HookSceneEvents();
+            // AfterSceneLoad: a 1ª cena já está carregada, mas o Start dela (onde nasce o WorldCombat) ainda não rodou.
+            // O Find fica para o 1º Update, depois de todos os Start.
+            _sceneResyncPending = true;
         }
 
         private void OnDestroy()
@@ -147,6 +152,7 @@ namespace PlanetDiscover.Presentation.Audio
             SfxBus.ChestOpened -= OnChestOpened;
             SfxBus.CheckpointBanner -= OnCheckpointBanner;
             SfxBus.Immune -= OnImmune;
+            UnhookSceneEvents();
             UnbindScene();
             if (Instance == this) Instance = null;
         }
@@ -157,8 +163,12 @@ namespace PlanetDiscover.Presentation.Audio
             if (_mx == null) return;
             float dt = Time.deltaTime;
 
-            _sceneScan -= Time.unscaledDeltaTime;
-            if (_sceneScan <= 0f) { _sceneScan = SceneScanSeconds; ScanScenes(); }
+            CleanupDestroyedBindings();
+            if (_sceneResyncPending)
+            {
+                _sceneResyncPending = false;
+                ScanScenes();
+            }
             _uiScan -= Time.unscaledDeltaTime;
             if (_uiScan <= 0f) { _uiScan = UiScanSeconds; ScanUi(); }
             _bannerCd -= Time.unscaledDeltaTime;
@@ -181,10 +191,52 @@ namespace PlanetDiscover.Presentation.Audio
 
         // ================================================================ cena
 
+        private void HookSceneEvents()
+        {
+            if (_sceneEventsHooked) return;
+            SceneManager.sceneLoaded += OnUnitySceneLoaded;
+            SceneManager.activeSceneChanged += OnUnityActiveSceneChanged;
+            SceneManager.sceneUnloaded += OnUnitySceneUnloaded;
+            _sceneEventsHooked = true;
+        }
+
+        private void UnhookSceneEvents()
+        {
+            if (!_sceneEventsHooked) return;
+            SceneManager.sceneLoaded -= OnUnitySceneLoaded;
+            SceneManager.activeSceneChanged -= OnUnityActiveSceneChanged;
+            SceneManager.sceneUnloaded -= OnUnitySceneUnloaded;
+            _sceneEventsHooked = false;
+        }
+
+        /// <summary>
+        /// sceneLoaded dispara DEPOIS dos Awake/OnEnable e ANTES dos Start. O WorldCombat só existe após
+        /// KharDunSceneRuntimeController.Start → InitializeRuntime, por isso aqui só marcamos pendência.
+        /// </summary>
+        private void OnUnitySceneLoaded(Scene scene, LoadSceneMode mode) => _sceneResyncPending = true;
+
+        private void OnUnityActiveSceneChanged(Scene previous, Scene current)
+        {
+            CleanupDestroyedBindings();
+            _sceneResyncPending = true;
+        }
+
+        private void OnUnitySceneUnloaded(Scene scene)
+        {
+            CleanupDestroyedBindings();
+        }
+
+        /// <summary>Detecta Destroy/unload sem Find: a Unity torna a referência falsa-nula.</summary>
+        private void CleanupDestroyedBindings()
+        {
+            if (_sceneBound && (_scene == null || _combat == null)) UnbindScene();
+            if (_motherBound && _mother == null) { _motherBound = false; _motherHero = null; StopAmbience(); }
+        }
+
+        /// <summary>Um Find por troca de cena (e um no 1º Update, para as cenas já carregadas). Sem poll de 0,5 s.</summary>
         private void ScanScenes()
         {
-            if (_sceneBound && (_scene == null || _combat == null)) UnbindScene(); // cena destruída
-            if (_motherBound && _mother == null) { _motherBound = false; _motherHero = null; StopAmbience(); }
+            CleanupDestroyedBindings();
 
             if (_scene == null)
             {
