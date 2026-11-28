@@ -320,7 +320,7 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void CrewDialoguesAndLiveBanter_UnlockWithProgress_SubstituteBearer_GrantBondBonus_AndPersist()
         {
-            Assert.AreEqual(14, CrewDialogueAndBanterCatalog.AllScenes.Count, "Esperadas todas as 14 cenas naturais de diálogo da tripulação.");
+            Assert.AreEqual(15, CrewDialogueAndBanterCatalog.AllScenes.Count, "Esperadas todas as 15 cenas naturais de diálogo da tripulação (a 15ª é a Gratidão do Anão na Sala de Máquinas).");
             Assert.AreEqual(47, CrewDialogueAndBanterCatalog.AllBanters.Count, "Esperados todos os 47 banters vivos cotidianos (combate, horda, poções, crítico, HP baixo, vitória e exploração).");
 
             var session = new GameSession(9912);
