@@ -114,10 +114,15 @@ namespace PlanetDiscover.Presentation
 
         private void Clear()
         {
-            if (_mpb == null) _mpb = new MaterialPropertyBlock();
-            _mpb.Clear();
+            // null remove o bloco (um bloco vazio ainda conta como "tem bloco" e tira o renderer do SRP Batcher).
+            // Seguro: só entram no cache renderers que não tinham bloco de outro sistema.
             for (int i = 0; i < _slots.Count; i++)
-                if (_slots[i].R != null) _slots[i].R.SetPropertyBlock(_mpb, _slots[i].Index); // bloco vazio = sem override
+            {
+                var r = _slots[i].R;
+                if (r == null) continue;
+                r.SetPropertyBlock(null, _slots[i].Index);
+                r.SetPropertyBlock(null);
+            }
             _active = false;
         }
 

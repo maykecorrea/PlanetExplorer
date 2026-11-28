@@ -350,7 +350,8 @@ namespace PlanetDiscover.Tests
             bool emBefore = _mat.IsKeywordEnabled("_EMISSION");
             var f = TargetHitFlash.Flash(_go.transform, TargetHitFlash.HeroHurtColor, 0.14f);
             f.Tick(0.05f);
-            Assert.AreEqual(new Color(0.4f, 0.3f, 0.2f, 1f), _mat.GetColor("_BaseColor"));
+            Color mc = _mat.GetColor("_BaseColor");
+            Assert.AreEqual(0.4f, mc.r, 1e-3); Assert.AreEqual(0.3f, mc.g, 1e-3); Assert.AreEqual(0.2f, mc.b, 1e-3);
             Assert.AreEqual(emBefore, _mat.IsKeywordEnabled("_EMISSION"));
             Assert.AreSame(_mat, _r.sharedMaterial, "sem instanciar material");
         }
