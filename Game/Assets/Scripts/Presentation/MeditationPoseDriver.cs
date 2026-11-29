@@ -34,9 +34,11 @@ namespace PlanetDiscover.Presentation
             ("Spine Front-Back", 0.04f), ("Chest Front-Back", 0.03f), ("UpperChest Front-Back", 0.02f),
             ("Neck Nod Down-Up", 0.12f), ("Head Nod Down-Up", 0.22f),
 
-            ("Left Upper Leg Front-Back", -0.435f), ("Right Upper Leg Front-Back", -0.535f),
-            ("Left Upper Leg In-Out", 0.925f), ("Right Upper Leg In-Out", 0.825f),
-            ("Left Upper Leg Twist In-Out", 1f), ("Right Upper Leg Twist In-Out", 1f),
+            // Quadril/coxa revistos (captura comparativa pose_p1): menos abertura e menos torção da coxa, mais flexão —
+            // tira o "esticão" da virilha (o vão branco entre as coxas) mantendo os joelhos baixos e abertos.
+            ("Left Upper Leg Front-Back", -0.66f), ("Right Upper Leg Front-Back", -0.72f),
+            ("Left Upper Leg In-Out", 0.62f), ("Right Upper Leg In-Out", 0.58f),
+            ("Left Upper Leg Twist In-Out", 0.55f), ("Right Upper Leg Twist In-Out", 0.55f),
             ("Left Lower Leg Stretch", -1f), ("Right Lower Leg Stretch", -1f),
             ("Left Lower Leg Twist In-Out", 0.225f), ("Right Lower Leg Twist In-Out", 1f),
             ("Left Foot Up-Down", 1f), ("Right Foot Up-Down", 1f),

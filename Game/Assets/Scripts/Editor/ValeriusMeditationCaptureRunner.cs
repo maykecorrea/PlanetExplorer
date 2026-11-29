@@ -197,9 +197,8 @@ namespace PlanetDiscover.Editor
                 // Variantes de quadril/coxa (virilha menos esticada) — só captura, a pose do jogo não muda aqui
                 var variants = new[]
                 {
-                    ("p1", new Dictionary<string, float> { ["Left Upper Leg In-Out"] = 0.62f, ["Right Upper Leg In-Out"] = 0.58f, ["Left Upper Leg Twist In-Out"] = 0.55f, ["Right Upper Leg Twist In-Out"] = 0.55f, ["Left Upper Leg Front-Back"] = -0.66f, ["Right Upper Leg Front-Back"] = -0.72f }),
-                    ("p2", new Dictionary<string, float> { ["Left Upper Leg In-Out"] = 0.75f, ["Right Upper Leg In-Out"] = 0.70f, ["Left Upper Leg Twist In-Out"] = 0.75f, ["Right Upper Leg Twist In-Out"] = 0.75f, ["Left Upper Leg Front-Back"] = -0.55f, ["Right Upper Leg Front-Back"] = -0.62f }),
-                    ("p3", new Dictionary<string, float> { ["Left Upper Leg In-Out"] = 0.55f, ["Right Upper Leg In-Out"] = 0.52f, ["Left Upper Leg Twist In-Out"] = 1f, ["Right Upper Leg Twist In-Out"] = 1f, ["Left Upper Leg Front-Back"] = -0.78f, ["Right Upper Leg Front-Back"] = -0.82f }),
+                    ("old", new Dictionary<string, float> { ["Left Upper Leg In-Out"] = 0.925f, ["Right Upper Leg In-Out"] = 0.825f, ["Left Upper Leg Twist In-Out"] = 1f, ["Right Upper Leg Twist In-Out"] = 1f, ["Left Upper Leg Front-Back"] = -0.435f, ["Right Upper Leg Front-Back"] = -0.535f }),
+                    ("p4", new Dictionary<string, float> { ["Left Upper Leg In-Out"] = 0.66f, ["Right Upper Leg In-Out"] = 0.62f, ["Left Upper Leg Twist In-Out"] = 0.45f, ["Right Upper Leg Twist In-Out"] = 0.45f, ["Left Upper Leg Front-Back"] = -0.70f, ["Right Upper Leg Front-Back"] = -0.75f, ["Spine Front-Back"] = 0.08f }),
                 };
                 foreach (var (tag, ov) in variants)
                 {
