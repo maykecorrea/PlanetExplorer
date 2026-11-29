@@ -305,6 +305,49 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(-8679921383154817045L, trId, "Transform raiz");
         }
 
+        [Test]
+        public void Cenas_A_e_C_so_referenciam_objetos_que_existem_no_FBX_rigado()
+        {
+            // Toda referência das cenas ao FBX (overrides m_Modifications, objetos "stripped", LODGroup) tem que apontar para
+            // um objeto que existe no FBX rigado e com o tipo certo. O MeshRenderer da raiz virou SkinnedMeshRenderer no filho:
+            // as cenas precisam apontar para o fileID do SkinnedMeshRenderer, senão o override de material se perde.
+            const string guid = "1f14c96016f9c4b4093d148aceb5c648";
+            var ids = new Dictionary<long, string>();
+            foreach (var o in AssetDatabase.LoadAllAssetsAtPath(FbxPath))
+                if (o != null && AssetDatabase.TryGetGUIDAndLocalFileIdentifier(o, out _, out long id)) ids[id] = o.GetType().Name + ":" + o.name;
+            var smr = AssetDatabase.LoadAssetAtPath<GameObject>(FbxPath).GetComponentInChildren<SkinnedMeshRenderer>(true);
+            Assert.IsTrue(AssetDatabase.TryGetGUIDAndLocalFileIdentifier(smr, out _, out long smrId));
+            string table = "SkinnedMeshRenderer fileID=" + smrId + " | " + string.Join(" ; ", ids.Select(kv => kv.Key + "=" + kv.Value));
+            Debug.Log("CRABRIG_FILEIDS " + table);
+
+            var refRx = new System.Text.RegularExpressions.Regex(@"\{fileID: (-?\d+), guid: " + guid + @", type: 3\}");
+            var strippedRx = new System.Text.RegularExpressions.Regex(@"--- !u!(\d+) &\d+ stripped\n(\w+):\n  m_CorrespondingSourceObject: \{fileID: (-?\d+), guid: " + guid);
+            foreach (var scene in new[] { "Scene_KharDun_CenarioA", "Scene_KharDun_CenarioC" })
+            {
+                string text = System.IO.File.ReadAllText(System.IO.Path.Combine(Application.dataPath, "Scenes", scene + ".unity"));
+                int n = 0;
+                foreach (System.Text.RegularExpressions.Match m in refRx.Matches(text))
+                {
+                    long id = long.Parse(m.Groups[1].Value);
+                    if (id == 100100000) continue; // a própria instância de prefab do modelo
+                    n++;
+                    Assert.IsTrue(ids.ContainsKey(id), scene + ": referência a fileID " + id + " que não existe no FBX. " + table);
+                }
+                Assert.Greater(n, 0, scene + " usa o caranguejo");
+                foreach (System.Text.RegularExpressions.Match m in strippedRx.Matches(text))
+                {
+                    long id = long.Parse(m.Groups[3].Value);
+                    Assert.IsTrue(ids.TryGetValue(id, out string what), scene + ": stripped " + m.Groups[2].Value + " -> " + id);
+                    Assert.IsTrue(what.StartsWith(m.Groups[2].Value + ":"), scene + ": objeto stripped " + m.Groups[2].Value + " aponta para " + what);
+                }
+                Assert.IsFalse(text.Contains("fileID: -7511558181221131132, guid: " + guid), scene + ": ainda aponta para o MeshRenderer do FBX estático");
+            }
+            // o material especial de uma das instâncias da cena A continua lá (override no SkinnedMeshRenderer)
+            string a = System.IO.File.ReadAllText(System.IO.Path.Combine(Application.dataPath, "Scenes", "Scene_KharDun_CenarioA.unity"));
+            Assert.IsTrue(a.Contains("{fileID: " + smrId + ", guid: " + guid + ", type: 3}\n      propertyPath: 'm_Materials.Array.data[0]'\n      value: \n      objectReference: {fileID: 2100000, guid: c29983be54a301246bc3a038be90d17f"),
+                "override do material especial (Prop_monster_devorador_crosta_em_5861) agora no SkinnedMeshRenderer");
+        }
+
         // ===== util =====
 
         private T Track<T>(T o) where T : Object { _spawned.Add(o); return o; }
