@@ -166,7 +166,7 @@ namespace PlanetDiscover.EditorTools
         /// <summary>Flipbook 4×4 de chama (512²): língua de fogo distorcida por fbm subindo, quebrando no topo ao longo dos quadros.</summary>
         private static Texture2D FlameFlipbook()
         {
-            const string file = "fx_ls_flame_flipbook_4x4_v2.png";
+            const string file = "fx_ls_flame_flipbook_4x4_v3.png";
             var have = AssetDatabase.LoadAssetAtPath<Texture2D>($"{LightsTexDir}/{file}");
             if (have != null) return have;
             const int tile = 128, n = 4, size = tile * n;
@@ -187,8 +187,8 @@ namespace PlanetDiscover.EditorTools
                     // largura: base arredondada, afina para a ponta; a chama "encolhe" no fim da vida
                     float top = Mathf.Lerp(0.92f, 0.55f, t);
                     float vv = v / top;
-                    float width = 0.30f * Mathf.Pow(Mathf.Clamp01(1f - vv), 0.75f) * Mathf.Sqrt(Mathf.Clamp01(vv / 0.12f) * 0.85f + 0.15f);
-                    float body = 1f - Sstep(width * 0.35f, width, dx);
+                    float width = 0.25f * Mathf.Pow(Mathf.Clamp01(1f - vv), 0.85f) * Mathf.Sqrt(Mathf.Clamp01(vv / 0.12f) * 0.85f + 0.15f);
+                    float body = 1f - Sstep(width * 0.55f, width, dx);
                     // quebra em línguas perto da ponta
                     float tongues = Sstep(0.30f, 0.62f, dn2 + (1f - vv) * 0.55f);
                     float fadeTop = 1f - Sstep(0.70f, 1.0f, vv + (dn - 0.5f) * 0.35f);
@@ -386,6 +386,7 @@ namespace PlanetDiscover.EditorTools
             {
                 float scale = EstimateFireScale(root);
                 bool campfire = root.name.Contains("Fogueira") || root.name.Contains("Braseiro");
+                if (campfire) scale = Mathf.Max(scale, 0.8f); // braseiro do Koor era minúsculo (raio 0,1) — lenha e chama sumiam
                 bool important = FireImportance(root) >= 2 && shadowed < 2;
                 UpgradeFire(ctx, root, scale, campfire, lx);
                 if (FireLight(ctx, root, scale, campfire, important)) shadowed++;
@@ -460,7 +461,8 @@ namespace PlanetDiscover.EditorTools
         private static void UpgradeFire(SceneCtx ctx, Transform root, float s, bool campfire, LightFx lx)
         {
             if (root.name == "EnvF1_Braseiro_CidadeDoKoor" && ctx.HasBrazier)
-                root.position = ctx.BrazierPos + new Vector3(0.9f, 0f, -0.9f); // estava meio dentro da tenda do abrigo
+                root.position = FindFreeFireSpot(ctx.BrazierPos, root); // estava meio dentro da tenda do abrigo
+            if (ctx.Kind != Cenario.A) root.position = SnapFireToGround(root); // piso da caverna tem altura própria (lenha enterrada)
             Vector3 basePos = root.position; // CreateFire: raiz no chão, no centro do fogo
 
             // 1) Chama principal: flipbook alpha (cobre o chão mesmo sob sol), cor quente HDR
@@ -650,6 +652,55 @@ namespace PlanetDiscover.EditorTools
             }
         }
 
+        private static Vector3 SnapFireToGround(Transform root)
+        {
+            Physics.SyncTransforms();
+            Vector3 p = root.position;
+            float best = float.NegativeInfinity;
+            foreach (var h in Physics.RaycastAll(p + Vector3.up * 2.5f, Vector3.down, 6f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (h.collider.transform.IsChildOf(root)) continue;
+                if (Mathf.Abs(h.point.y - p.y) > 1.2f) continue; // viga/teto acima não conta
+                if (float.IsNegativeInfinity(best) || Mathf.Abs(h.point.y - p.y) < Mathf.Abs(best - p.y)) best = h.point.y;
+            }
+            if (float.IsNegativeInfinity(best)) return p;
+            Debug.Log($"[Luzes] {root.name}: chão em y={best:0.00} (raiz estava em {p.y:0.00})");
+            return new Vector3(p.x, best, p.z);
+        }
+
+        /// <summary>Ponto livre perto do original (sem props/colisores num raio de ~0,7 m), o mais perto possível.</summary>
+        private static Vector3 FindFreeFireSpot(Vector3 origin, Transform self)
+        {
+            Physics.SyncTransforms();
+            var rends = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            int Hits(Vector3 p)
+            {
+                int h = 0;
+                var box = new Bounds(p + Vector3.up * 0.6f, new Vector3(1.5f, 1.1f, 1.5f));
+                foreach (var r in rends)
+                {
+                    if (r == null || r.transform.IsChildOf(self) || r is ParticleSystemRenderer) continue;
+                    if (IsUnder(r.transform, EnvRootName)) continue;
+                    var b = r.bounds;
+                    if (b.size.x > 7f || b.size.z > 7f) continue; // piso/paredão
+                    if (b.max.y < p.y + 0.12f) continue;           // coisa rente ao chão
+                    if (b.Intersects(box)) h++;
+                }
+                return h;
+            }
+            Vector3 best = origin; int bestH = Hits(origin);
+            if (bestH == 0) return origin;
+            for (float rad = 0.6f; rad <= 2.41f && bestH > 0; rad += 0.6f)
+            for (int k = 0; k < 12; k++)
+            {
+                float a = k / 12f * Mathf.PI * 2f;
+                Vector3 p = origin + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * rad;
+                int h = Hits(p);
+                if (h < bestH) { bestH = h; best = p; if (h == 0) break; }
+            }
+            return best;
+        }
+
         /// <summary>Luz do fogo (≈2000K, queda suave, flicker). Retorna true se ficou com sombra.</summary>
         private static bool FireLight(SceneCtx ctx, Transform root, float s, bool campfire, bool important)
         {
@@ -676,8 +727,8 @@ namespace PlanetDiscover.EditorTools
             best.color = FireLightColor();
             bool day = ctx.Kind == Cenario.A;
             // sob o sol da Zona A precisa de mais energia para o chão em volta acender; na caverna menos (sem estourar)
-            best.intensity = (campfire ? (day ? 6.0f : 4.2f) : (day ? 4.0f : 3.2f)) * Mathf.Lerp(0.8f, 1.1f, Mathf.InverseLerp(0.5f, 1f, s));
-            best.range = (campfire ? 8.5f : 6.5f) * Mathf.Lerp(0.85f, 1.1f, Mathf.InverseLerp(0.5f, 1f, s));
+            best.intensity = (campfire ? (day ? 6.0f : 6.5f) : (day ? 4.0f : 3.6f)) * Mathf.Lerp(0.8f, 1.1f, Mathf.InverseLerp(0.5f, 1f, s));
+            best.range = (campfire ? (day ? 8.5f : 10f) : 6.5f) * Mathf.Lerp(0.85f, 1.1f, Mathf.InverseLerp(0.5f, 1f, s));
             best.shadows = important ? LightShadows.Soft : LightShadows.None;
             best.shadowStrength = 0.75f;
             best.shadowNearPlane = 0.3f;
@@ -876,7 +927,7 @@ namespace PlanetDiscover.EditorTools
             { "Light_Boss_Colosso_VioletRim", new Vector2(4.2f, 13f) },
             { "Light_Boss_Colosso_Key", new Vector2(6.0f, 15f) },
             // C — Cidade do Koor: o braseiro vira a luz quente principal; o resto recua
-            { "Light_KorrShelter", new Vector2(3.0f, 11f) },
+            { "Light_KorrShelter", new Vector2(3.5f, 11f) },
             { "Light_CidadeDoKoor_CyanRim", new Vector2(3.0f, 10f) },
             { "Light_CidadeDoKoor_Warm", new Vector2(4.2f, 13f) },
         };
