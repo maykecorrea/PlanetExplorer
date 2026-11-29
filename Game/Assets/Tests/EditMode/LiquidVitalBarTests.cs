@@ -99,6 +99,7 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var bar = new DelayedVitalBarModel(1f);
             var fx = new LiquidVitalFxModel();
+            fx.Snap(1f);
             bar.SetTarget(0.2f);
             fx.Step(bar, 1f / 60f, cheap: false);
             Assert.Greater(fx.Flash, 0.5f);

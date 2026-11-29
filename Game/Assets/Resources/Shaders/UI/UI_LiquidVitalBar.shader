@@ -164,10 +164,13 @@ Shader "UI/LiquidVitalBar"
                 float cavity = 1.0 - smoothstep(-0.02, 0.01, sdf);
 
                 float slosh = _Slosh * (1.0 - cheap);
+                float idle = 0.22 * (1.0 - cheap);
                 float mid = saturate(1.35 - abs(uv.y - 0.5) * 2.6);
                 float n1 = VNoise(float2(uv.x * 8.0 + _SloshPhase * 0.15, uv.y * 4.0 + t * 0.4));
-                float wave = slosh * 0.048 * mid * sin(_SloshPhase + uv.y * 7.2 + n1 * 1.8);
-                wave += slosh * 0.018 * mid * sin(_SloshPhase * 1.73 + uv.y * 13.0 + t);
+                float wave = (idle * 0.012 + slosh * 0.050) * mid * sin(_SloshPhase + uv.y * 7.2 + n1 * 1.8 + t * 1.4);
+                wave += (idle * 0.006 + slosh * 0.020) * mid * sin(_SloshPhase * 1.73 + uv.y * 13.0 + t * 2.1);
+                // Barra cheia não "morde" a tampa direita com a onda negativa.
+                wave *= lerp(1.0, 0.12, smoothstep(0.92, 1.0, _Fill));
                 float soft = max(_SurfaceSoft, 0.004);
                 float surface = saturate(_Fill + wave);
                 float ghostSurf = saturate(max(_GhostFill, _Fill));
