@@ -275,6 +275,11 @@ namespace PlanetDiscover.Presentation.UI
             _designSystemStyle = Resources.Load<StyleSheet>("UI/PlanetDiscoverDesignSystem");
             if (_designSystemStyle != null && !_root.styleSheets.Contains(_designSystemStyle))
                 _root.styleSheets.Add(_designSystemStyle);
+
+            // Tema cósmico por último (tokens, vidro, neon, energia): Game/Docs/UI_STYLE_PLAN.md.
+            var cosmic = Resources.Load<StyleSheet>(CosmicTheme.UssResource);
+            if (cosmic != null && !_root.styleSheets.Contains(cosmic))
+                _root.styleSheets.Add(cosmic);
         }
 
         private void SyncRootToViewport(VisualElement visualTree)
@@ -354,6 +359,7 @@ namespace PlanetDiscover.Presentation.UI
             // Harmoniza automaticamente contraste, inputs e botões em TODOS os modais registrados
             PDDesignSystem.HarmonizePanelTree(panelElement);
             _panels[id] = panelElement;
+            CosmicThemeApplier.ApplyToPanel(id, panelElement);
             if (panelElement.parent != _root)
                 _root.Add(panelElement);
             PanelTransitionAnimator.ForceHidden(panelElement); // display None + estado lógico Hidden
@@ -370,8 +376,13 @@ namespace PlanetDiscover.Presentation.UI
                     PanelTransitionAnimator.Show(kv.Value); // display Flex + fade/zoom de abertura (instantâneo no modo leve); reabrir no meio do fechamento volta suave
                     kv.Value.BringToFront();
                     var activePanelEl = kv.Value;
+                    var activeId = kv.Key;
                     PDDesignSystem.HarmonizePanelTree(activePanelEl);
-                    activePanelEl.schedule.Execute(() => PDDesignSystem.HarmonizePanelTree(activePanelEl));
+                    activePanelEl.schedule.Execute(() =>
+                    {
+                        PDDesignSystem.HarmonizePanelTree(activePanelEl);
+                        CosmicThemeApplier.ApplyToPanel(activeId, activePanelEl);
+                    });
                 }
                 else
                 {

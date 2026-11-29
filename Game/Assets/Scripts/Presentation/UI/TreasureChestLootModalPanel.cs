@@ -19,14 +19,26 @@ namespace PlanetDiscover.Presentation.UI
     {
         private UIThemeAndPanelManager _theme;
         private VisualElement _panelRoot;
+        private VisualElement _superBadge;
         private Label _superBadgeLabel;
         private Label _titleLabel;
+        private VisualElement _bracketBadge;
         private Label _bracketBadgeLabel;
         private Label _subtitleLabel;
-        private VisualElement _itemsContainer;
+        private ScrollView _itemsContainer;
         private Label _sovereignsLabel;
         private Label _dustLabel;
         private VisualElement _modalCard;
+        private Button _collectButton;
+
+        /// <summary>Painel compacto no TOPO: o jogador vê o baú 3D abrindo no mundo (sem escurecer o centro).</summary>
+        public const float TopOffset = 16f;
+        public const float CardWidth = 600f;
+        public const float ItemIconSize = 100f;
+        public const float ResourceIconSize = 36f;
+        public const int MaxVisibleRows = 3;
+        public VisualElement ModalCard => _modalCard;
+        public VisualElement PanelRoot => _panelRoot;
 
         public TreasureChestOpenResult LastShownResult { get; private set; }
         public bool IsOpen => _theme != null && _theme.ActivePanel == ExclusivePanelId.TreasureChestLootModal;
@@ -49,61 +61,54 @@ namespace PlanetDiscover.Presentation.UI
             if (_panelRoot == null) return;
 
             bool isSuper = result.IsSuperChest;
+            Color bracketCol = GetBracketColor(result.RolledBracket);
 
-            // Estilização dinâmica: Super Baú recebe borda ouro solar radiante + destaque 3x
-            if (_modalCard != null)
+            // Super Baú: aura ouro solar; comum: ciano cósmico com destaque da faixa sorteada.
+            var cardSkin = CosmicSkin.Get(_modalCard);
+            if (cardSkin != null)
             {
-                Color borderCol = isSuper
-                    ? new Color(1.00f, 0.82f, 0.24f, 0.98f)
-                    : new Color(0.28f, 0.84f, 0.98f, 0.92f);
-                _modalCard.style.borderTopColor = borderCol;
-                _modalCard.style.borderBottomColor = borderCol;
-                _modalCard.style.borderLeftColor = borderCol;
-                _modalCard.style.borderRightColor = borderCol;
+                cardSkin.Accent = isSuper ? CosmicTheme.Gold : CosmicTheme.Cyan;
+                cardSkin.Accent2 = isSuper ? CosmicTheme.Ember : Color.Lerp(CosmicTheme.Violet, bracketCol, 0.35f);
             }
 
-            if (_superBadgeLabel != null)
+            if (_superBadge != null)
             {
-                _superBadgeLabel.style.display = isSuper ? DisplayStyle.Flex : DisplayStyle.None;
-                _superBadgeLabel.text = "👑 SUPER BAÚ DO TESOURO · PROBABILIDADE DE DROP 3×!";
+                _superBadge.style.display = isSuper ? DisplayStyle.Flex : DisplayStyle.None;
+                if (_superBadgeLabel != null) _superBadgeLabel.text = "★ SUPER BAÚ DO TESOURO · DROP 3×";
             }
 
             if (_titleLabel != null)
             {
                 _titleLabel.text = string.IsNullOrWhiteSpace(result.ChestDisplayName)
-                    ? (isSuper ? "SUPER BAÚ DO TESOURO ABERTO!" : "BAÚ DO TESOURO ABERTO!")
+                    ? (isSuper ? "SUPER BAÚ DO TESOURO" : "BAÚ DO TESOURO")
                     : result.ChestDisplayName.ToUpperInvariant();
-                _titleLabel.style.color = isSuper
-                    ? new Color(1.00f, 0.88f, 0.36f)
-                    : new Color(0.84f, 0.96f, 1.00f);
+                Color tc = isSuper ? CosmicTheme.Gold : CosmicTheme.TextTitle;
+                _titleLabel.style.color = tc;
+                _titleLabel.style.textShadow = CosmicUi.Glow(isSuper ? CosmicTheme.Gold : CosmicTheme.Cyan, 10f, 0.7f);
             }
 
             if (_bracketBadgeLabel != null)
             {
                 _bracketBadgeLabel.text = FormatBracketBadge(result.RolledBracket, isSuper);
-                Color bCol = GetBracketColor(result.RolledBracket);
-                _bracketBadgeLabel.style.color = bCol;
-                _bracketBadgeLabel.style.borderTopColor = bCol;
-                _bracketBadgeLabel.style.borderBottomColor = bCol;
-                _bracketBadgeLabel.style.borderLeftColor = bCol;
-                _bracketBadgeLabel.style.borderRightColor = bCol;
+                CosmicUi.RecolorBadge(_bracketBadge, bracketCol);
             }
 
             if (_subtitleLabel != null)
             {
                 _subtitleLabel.text = isSuper
-                    ? "Relíquia de Chefe/General · Triplo de chance de itens Lendários, Épicos, Raros e Normais + 2,5× Soberanos e Pó!"
-                    : "Todos os tesouros abaixo foram enviados diretamente para a sua Mochila.";
+                    ? "Relíquia de Chefe/General · 3× chance de Lendário, Épico, Raro e Normal + 2,5× Soberanos e Pó."
+                    : "Tudo foi enviado direto para a sua Mochila.";
             }
 
             if (_sovereignsLabel != null)
-                _sovereignsLabel.text = $"🪙 +{result.GoldEarned:N0} Soberanos";
+                _sovereignsLabel.text = $"+{result.GoldEarned:N0} Soberanos";
             if (_dustLabel != null)
-                _dustLabel.text = $"✦ +{result.CrystalDustEarned:N0} Pó de Cristal";
+                _dustLabel.text = $"+{result.CrystalDustEarned:N0} Pó de Cristal";
 
             RebuildItemCards(result.DroppedItems);
 
             _theme?.OpenExclusive(ExclusivePanelId.TreasureChestLootModal);
+            CosmicUi.EnterAnimation(_modalCard, 0f, -28f);
             GameAudioManager.Instance?.PlaySfx(isSuper ? GameSfxKind.LevelUp : GameSfxKind.UiOpenModal, 0.8f);
         }
 
@@ -115,125 +120,94 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildModal()
         {
+            // Raiz em tela cheia SÓ para posicionar: transparente e sem pegar clique (não escurece nem cobre o centro;
+            // o baú 3D abrindo no mundo continua visível). O cartão fica ancorado no topo, compacto.
             _panelRoot = new VisualElement { name = "TreasureChestLootModal" };
             _theme.RegisterPanel(ExclusivePanelId.TreasureChestLootModal, _panelRoot);
+            _panelRoot.pickingMode = PickingMode.Ignore;
             _panelRoot.style.position = Position.Absolute;
             _panelRoot.style.left = 0;
             _panelRoot.style.right = 0;
             _panelRoot.style.top = 0;
             _panelRoot.style.bottom = 0;
-            _panelRoot.style.justifyContent = Justify.Center;
+            _panelRoot.style.justifyContent = Justify.FlexStart;
             _panelRoot.style.alignItems = Align.Center;
-            _panelRoot.style.backgroundColor = new Color(0.01f, 0.02f, 0.05f, 0.78f);
+            _panelRoot.style.paddingTop = TopOffset;
+            _panelRoot.style.backgroundColor = new Color(0f, 0f, 0f, 0f);
 
-            _modalCard = new VisualElement();
-            _modalCard.style.width = 640;
+            _modalCard = new VisualElement { name = "TreasureChestCard" };
+            _modalCard.style.width = CardWidth;
             _modalCard.style.maxWidth = Length.Percent(92);
-            _modalCard.style.paddingTop = 22;
-            _modalCard.style.paddingBottom = 20;
-            _modalCard.style.paddingLeft = 24;
-            _modalCard.style.paddingRight = 24;
-            _modalCard.style.backgroundColor = new Color(0.04f, 0.06f, 0.11f, 0.97f);
-            _modalCard.style.borderTopWidth = 2;
-            _modalCard.style.borderBottomWidth = 2;
-            _modalCard.style.borderLeftWidth = 2;
-            _modalCard.style.borderRightWidth = 2;
-            _modalCard.style.borderTopLeftRadius = 10;
-            _modalCard.style.borderTopRightRadius = 10;
-            _modalCard.style.borderBottomLeftRadius = 10;
-            _modalCard.style.borderBottomRightRadius = 10;
-            _modalCard.style.alignItems = Align.Center;
+            _modalCard.style.paddingTop = CosmicTheme.Space16;
+            _modalCard.style.paddingBottom = CosmicTheme.Space16;
+            _modalCard.style.paddingLeft = CosmicTheme.Space16;
+            _modalCard.style.paddingRight = CosmicTheme.Space16;
+            _modalCard.style.alignItems = Align.Stretch;
+            CosmicSkin.Attach(_modalCard, CosmicSurface.Panel, CosmicTheme.Cyan);
 
-            _superBadgeLabel = new Label("👑 SUPER BAÚ DO TESOURO · PROBABILIDADE 3×!");
-            _superBadgeLabel.style.fontSize = 12;
-            _superBadgeLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _superBadgeLabel.style.color = new Color(0.06f, 0.04f, 0.02f);
-            _superBadgeLabel.style.backgroundColor = new Color(1.00f, 0.80f, 0.24f, 0.98f);
-            _superBadgeLabel.style.paddingTop = 4;
-            _superBadgeLabel.style.paddingBottom = 4;
-            _superBadgeLabel.style.paddingLeft = 14;
-            _superBadgeLabel.style.paddingRight = 14;
-            _superBadgeLabel.style.borderTopLeftRadius = 12;
-            _superBadgeLabel.style.borderTopRightRadius = 12;
-            _superBadgeLabel.style.borderBottomLeftRadius = 12;
-            _superBadgeLabel.style.borderBottomRightRadius = 12;
-            _superBadgeLabel.style.marginBottom = 8;
-            _modalCard.Add(_superBadgeLabel);
+            // Selo do Super Baú (só aparece no Super).
+            _superBadge = CosmicUi.Badge("★ SUPER BAÚ DO TESOURO · DROP 3×", CosmicTheme.Gold, out _superBadgeLabel, 11);
+            _superBadge.style.alignSelf = Align.Center;
+            _superBadge.style.marginBottom = CosmicTheme.Space8;
+            _superBadge.style.display = DisplayStyle.None;
+            _modalCard.Add(_superBadge);
 
-            _titleLabel = new Label("BAÚ DO TESOURO ABERTO!");
-            _titleLabel.style.fontSize = 22;
-            _titleLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _titleLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
-            _titleLabel.style.marginBottom = 8;
-            _modalCard.Add(_titleLabel);
+            // Título + selo da faixa sorteada LADO A LADO.
+            var header = new VisualElement { name = "ChestHeader" };
+            header.style.flexDirection = FlexDirection.Row;
+            header.style.alignItems = Align.Center;
+            header.style.justifyContent = Justify.Center;
+            header.style.flexWrap = Wrap.Wrap;
+            _titleLabel = CosmicUi.Title("BAÚ DO TESOURO", CosmicTheme.TextTitle, CosmicTheme.FontTitle);
+            _titleLabel.style.marginRight = CosmicTheme.Space12;
+            header.Add(_titleLabel);
+            _bracketBadge = CosmicUi.Badge("○ LOOT COMUM", GetBracketColor(TreasureChestRewardTier.Normal), out _bracketBadgeLabel, 12);
+            header.Add(_bracketBadge);
+            _modalCard.Add(header);
 
-            _bracketBadgeLabel = new Label("◆ TESOURO RARO");
-            _bracketBadgeLabel.style.fontSize = 13;
-            _bracketBadgeLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _bracketBadgeLabel.style.paddingTop = 4;
-            _bracketBadgeLabel.style.paddingBottom = 4;
-            _bracketBadgeLabel.style.paddingLeft = 14;
-            _bracketBadgeLabel.style.paddingRight = 14;
-            _bracketBadgeLabel.style.borderTopWidth = 1;
-            _bracketBadgeLabel.style.borderBottomWidth = 1;
-            _bracketBadgeLabel.style.borderLeftWidth = 1;
-            _bracketBadgeLabel.style.borderRightWidth = 1;
-            _bracketBadgeLabel.style.borderTopLeftRadius = 6;
-            _bracketBadgeLabel.style.borderTopRightRadius = 6;
-            _bracketBadgeLabel.style.borderBottomLeftRadius = 6;
-            _bracketBadgeLabel.style.borderBottomRightRadius = 6;
-            _bracketBadgeLabel.style.backgroundColor = new Color(0.08f, 0.11f, 0.18f, 0.92f);
-            _bracketBadgeLabel.style.marginBottom = 8;
-            _modalCard.Add(_bracketBadgeLabel);
-
-            _subtitleLabel = new Label();
+            _subtitleLabel = new Label { name = "ChestSubtitle" };
             _subtitleLabel.style.fontSize = 12;
-            _subtitleLabel.style.color = new Color(0.72f, 0.80f, 0.90f);
+            _subtitleLabel.style.color = CosmicTheme.TextMuted;
             _subtitleLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
             _subtitleLabel.style.whiteSpace = WhiteSpace.Normal;
-            _subtitleLabel.style.marginBottom = 14;
+            _subtitleLabel.style.marginTop = CosmicTheme.Space8;
+            _subtitleLabel.style.marginBottom = 0;
             _modalCard.Add(_subtitleLabel);
 
-            // Faixa de Moedas (Soberanos + Pó de Cristal)
-            var currencyRow = new VisualElement();
+            // Recursos em linha, com as imagens reais (moedas de Soberano / frasco de Pó de Cristal).
+            var currencyRow = new VisualElement { name = "ChestCurrencies" };
             currencyRow.style.flexDirection = FlexDirection.Row;
             currencyRow.style.justifyContent = Justify.Center;
-            currencyRow.style.width = Length.Percent(100);
-            currencyRow.style.marginBottom = 14;
-
-            _sovereignsLabel = MakeCurrencyPill(new Color(1.00f, 0.84f, 0.34f));
-            _dustLabel = MakeCurrencyPill(new Color(0.45f, 0.88f, 1.00f));
-            currencyRow.Add(_sovereignsLabel);
-            currencyRow.Add(_dustLabel);
+            currencyRow.style.alignItems = Align.Center;
+            currencyRow.style.marginTop = CosmicTheme.Space12;
+            var sov = CosmicUi.ResourceChip(CosmicTheme.IconSovereigns, "+0 Soberanos", "Soberanos", CosmicTheme.Gold, out _sovereignsLabel, ResourceIconSize);
+            sov.style.marginRight = CosmicTheme.Space12;
+            currencyRow.Add(sov);
+            currencyRow.Add(CosmicUi.ResourceChip(CosmicTheme.IconCrystalDust, "+0 Pó de Cristal", "Pó de Cristal", CosmicTheme.Cyan, out _dustLabel, ResourceIconSize));
             _modalCard.Add(currencyRow);
 
-            // Lista de itens dropados
-            _itemsContainer = new VisualElement();
-            _itemsContainer.style.width = Length.Percent(100);
-            _itemsContainer.style.flexDirection = FlexDirection.Column;
-            _itemsContainer.style.marginBottom = 18;
+            // Itens: até 3 linhas visíveis; acima disso rola (o painel não cresce para o centro da tela).
+            _itemsContainer = new ScrollView(ScrollViewMode.Vertical) { name = "ChestItems" };
+            _itemsContainer.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            _itemsContainer.style.marginTop = CosmicTheme.Space12;
+            _itemsContainer.style.maxHeight = MaxVisibleRows * (ItemIconSize + 2f * CosmicTheme.Space8 + CosmicTheme.Space8);
+            _itemsContainer.contentContainer.style.paddingLeft = 10;
+            _itemsContainer.contentContainer.style.paddingRight = 10;
+            _itemsContainer.contentContainer.style.paddingTop = 8;
+            _itemsContainer.contentContainer.style.paddingBottom = 2;
+            _itemsContainer.contentViewport.style.overflow = Overflow.Visible;
             _modalCard.Add(_itemsContainer);
 
-            // Botão Coletar e Fechar
-            var closeBtn = new Button(() =>
+            _collectButton = CosmicUi.EnergyButton("✓ COLETAR LOOT E CONTINUAR", CosmicTheme.Gold, () =>
             {
                 GameAudioManager.Instance?.PlaySfx(GameSfxKind.UiCloseModal, 0.7f);
                 Close();
-            })
-            {
-                text = "✓ COLETAR LOOT E CONTINUAR"
-            };
-            closeBtn.style.height = 42;
-            closeBtn.style.minWidth = 260;
-            closeBtn.style.fontSize = 14;
-            closeBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
-            closeBtn.style.color = new Color(0.05f, 0.06f, 0.10f);
-            closeBtn.style.backgroundColor = new Color(0.96f, 0.78f, 0.28f, 0.98f);
-            closeBtn.style.borderTopLeftRadius = 8;
-            closeBtn.style.borderTopRightRadius = 8;
-            closeBtn.style.borderBottomLeftRadius = 8;
-            closeBtn.style.borderBottomRightRadius = 8;
-            _modalCard.Add(closeBtn);
+            }, 42f);
+            _collectButton.name = "ChestCollect";
+            _collectButton.style.alignSelf = Align.Center;
+            _collectButton.style.minWidth = 280;
+            _collectButton.style.marginTop = CosmicTheme.Space12;
+            _modalCard.Add(_collectButton);
 
             _panelRoot.Add(_modalCard);
         }
@@ -242,8 +216,10 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_itemsContainer == null) return;
             _itemsContainer.Clear();
-            if (drops == null || drops.Count == 0) return;
+            if (drops == null || drops.Count == 0) { _itemsContainer.style.display = DisplayStyle.None; return; }
+            _itemsContainer.style.display = DisplayStyle.Flex;
 
+            int row = 0;
             for (int i = 0; i < drops.Count; i++)
             {
                 var d = drops[i];
@@ -253,110 +229,66 @@ namespace PlanetDiscover.Presentation.UI
                 string itemDesc = def != null && !string.IsNullOrWhiteSpace(def.SpecialEffect)
                     ? def.SpecialEffect
                     : (def?.Description ?? "Item obtido do Baú do Tesouro.");
+                Color rarityCol = CosmicTheme.RarityColor(d.RarityTier);
 
-                Color rarityCol = GetRarityColor(d.RarityTier);
+                var card = new VisualElement { name = "ChestItemRow" };
+                card.style.flexDirection = FlexDirection.Row;
+                card.style.alignItems = Align.Center;
+                card.style.paddingTop = CosmicTheme.Space8;
+                card.style.paddingBottom = CosmicTheme.Space8;
+                card.style.paddingLeft = CosmicTheme.Space8;
+                card.style.paddingRight = CosmicTheme.Space12;
+                card.style.marginBottom = CosmicTheme.Space8;
+                var rowSkin = CosmicSkin.Attach(card, CosmicSurface.Badge, rarityCol);
+                rowSkin.Chamfer = 12f;
+                rowSkin.GlowPad = 8f;
 
-                var row = new VisualElement();
-                row.style.flexDirection = FlexDirection.Row;
-                row.style.alignItems = Align.Center;
-                row.style.paddingTop = 8;
-                row.style.paddingBottom = 8;
-                row.style.paddingLeft = 10;
-                row.style.paddingRight = 12;
-                row.style.marginBottom = 8;
-                row.style.backgroundColor = new Color(0.07f, 0.10f, 0.17f, 0.94f);
-                row.style.borderLeftWidth = 4;
-                row.style.borderLeftColor = rarityCol;
-                row.style.borderTopWidth = 1;
-                row.style.borderBottomWidth = 1;
-                row.style.borderRightWidth = 1;
-                row.style.borderTopColor = new Color(rarityCol.r, rarityCol.g, rarityCol.b, 0.35f);
-                row.style.borderBottomColor = new Color(rarityCol.r, rarityCol.g, rarityCol.b, 0.35f);
-                row.style.borderRightColor = new Color(rarityCol.r, rarityCol.g, rarityCol.b, 0.35f);
-                row.style.borderTopLeftRadius = 6;
-                row.style.borderTopRightRadius = 6;
-                row.style.borderBottomLeftRadius = 6;
-                row.style.borderBottomRightRadius = 6;
+                // Miniatura 2D real do item, grande, num slot mágico com o brilho da raridade.
+                var slot = CosmicUi.ItemSlot(LoadItemThumbnail(def, d.ItemId), d.RarityTier, ItemIconSize);
+                slot.style.marginRight = CosmicTheme.Space12;
+                card.Add(slot);
 
-                // Miniatura 2D real do item
-                var iconBox = new VisualElement();
-                iconBox.style.width = 52;
-                iconBox.style.height = 52;
-                iconBox.style.marginRight = 12;
-                iconBox.style.backgroundColor = new Color(0.03f, 0.04f, 0.08f, 0.96f);
-                iconBox.style.borderTopWidth = 1;
-                iconBox.style.borderBottomWidth = 1;
-                iconBox.style.borderLeftWidth = 1;
-                iconBox.style.borderRightWidth = 1;
-                iconBox.style.borderTopColor = rarityCol;
-                iconBox.style.borderBottomColor = rarityCol;
-                iconBox.style.borderLeftColor = rarityCol;
-                iconBox.style.borderRightColor = rarityCol;
-                iconBox.style.borderTopLeftRadius = 6;
-                iconBox.style.borderTopRightRadius = 6;
-                iconBox.style.borderBottomLeftRadius = 6;
-                iconBox.style.borderBottomRightRadius = 6;
-                iconBox.style.justifyContent = Justify.Center;
-                iconBox.style.alignItems = Align.Center;
-
-                var tex = LoadItemThumbnail(def, d.ItemId);
-                if (tex != null)
-                {
-                    iconBox.style.backgroundImage = new StyleBackground(tex);
-                    iconBox.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
-                }
-                else
-                {
-                    var fallback = new Label("✦");
-                    fallback.style.fontSize = 22;
-                    fallback.style.color = rarityCol;
-                    iconBox.Add(fallback);
-                }
-                row.Add(iconBox);
-
-                // Textos
                 var infoCol = new VisualElement();
                 infoCol.style.flexGrow = 1;
+                infoCol.style.flexShrink = 1;
                 infoCol.style.flexDirection = FlexDirection.Column;
 
                 var topLine = new VisualElement();
                 topLine.style.flexDirection = FlexDirection.Row;
                 topLine.style.alignItems = Align.Center;
+                topLine.style.flexWrap = Wrap.Wrap;
 
                 var nameLbl = new Label(d.Quantity > 1 ? $"{d.Quantity}× {itemName}" : itemName);
-                nameLbl.style.fontSize = 14;
+                nameLbl.style.fontSize = 16;
                 nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                nameLbl.style.color = rarityCol;
-                nameLbl.style.marginRight = 8;
+                nameLbl.style.color = Color.Lerp(rarityCol, Color.white, 0.25f);
+                nameLbl.style.textShadow = CosmicUi.Glow(rarityCol, 7f, 0.6f);
+                nameLbl.style.marginRight = CosmicTheme.Space8;
+                nameLbl.style.marginTop = nameLbl.style.marginBottom = 0;
                 topLine.Add(nameLbl);
 
-                var tierLbl = new Label(MonsterBestiaryCodex.GetRarityTierLabel(d.RarityTier));
-                tierLbl.style.fontSize = 10;
-                tierLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                tierLbl.style.color = new Color(0.88f, 0.92f, 0.98f);
-                tierLbl.style.backgroundColor = new Color(rarityCol.r * 0.35f, rarityCol.g * 0.35f, rarityCol.b * 0.35f, 0.85f);
-                tierLbl.style.paddingLeft = 6;
-                tierLbl.style.paddingRight = 6;
-                tierLbl.style.paddingTop = 2;
-                tierLbl.style.paddingBottom = 2;
-                tierLbl.style.borderTopLeftRadius = 4;
-                tierLbl.style.borderTopRightRadius = 4;
-                tierLbl.style.borderBottomLeftRadius = 4;
-                tierLbl.style.borderBottomRightRadius = 4;
-                topLine.Add(tierLbl);
-
+                var tier = CosmicUi.Badge(MonsterBestiaryCodex.GetRarityTierLabel(d.RarityTier), rarityCol, out _, 10);
+                tier.style.paddingTop = tier.style.paddingBottom = 2;
+                tier.style.paddingLeft = tier.style.paddingRight = 8;
+                topLine.Add(tier);
                 infoCol.Add(topLine);
 
                 var descLbl = new Label(itemDesc);
-                descLbl.style.fontSize = 11;
-                descLbl.style.color = new Color(0.76f, 0.82f, 0.90f);
+                descLbl.style.fontSize = 12;
+                descLbl.style.color = CosmicTheme.TextBody;
                 descLbl.style.whiteSpace = WhiteSpace.Normal;
-                descLbl.style.marginTop = 3;
+                descLbl.style.marginTop = CosmicTheme.Space4;
                 infoCol.Add(descLbl);
 
-                row.Add(infoCol);
-                _itemsContainer.Add(row);
+                card.Add(infoCol);
+                _itemsContainer.Add(card);
+                CosmicUi.EnterAnimation(card, 120f + row * CosmicTheme.StaggerMs, -10f);
+                row++;
             }
+            // Até 3 linhas a aura das linhas pode vazar; acima disso o viewport recorta para rolar.
+            var ov = row <= MaxVisibleRows ? Overflow.Visible : Overflow.Hidden;
+            _itemsContainer.style.overflow = ov;
+            _itemsContainer.contentViewport.style.overflow = ov;
         }
 
         private static Texture2D LoadItemThumbnail(ItemDefinition def, string itemId)
@@ -372,34 +304,6 @@ namespace PlanetDiscover.Presentation.UI
                 if (thumb != null) return thumb;
             }
             return null;
-        }
-
-        private static Label MakeCurrencyPill(Color textColor)
-        {
-            var lbl = new Label();
-            lbl.style.fontSize = 14;
-            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            lbl.style.color = textColor;
-            lbl.style.backgroundColor = new Color(0.08f, 0.11f, 0.18f, 0.95f);
-            lbl.style.paddingTop = 6;
-            lbl.style.paddingBottom = 6;
-            lbl.style.paddingLeft = 14;
-            lbl.style.paddingRight = 14;
-            lbl.style.marginLeft = 6;
-            lbl.style.marginRight = 6;
-            lbl.style.borderTopLeftRadius = 8;
-            lbl.style.borderTopRightRadius = 8;
-            lbl.style.borderBottomLeftRadius = 8;
-            lbl.style.borderBottomRightRadius = 8;
-            lbl.style.borderTopWidth = 1;
-            lbl.style.borderBottomWidth = 1;
-            lbl.style.borderLeftWidth = 1;
-            lbl.style.borderRightWidth = 1;
-            lbl.style.borderTopColor = new Color(textColor.r, textColor.g, textColor.b, 0.45f);
-            lbl.style.borderBottomColor = new Color(textColor.r, textColor.g, textColor.b, 0.45f);
-            lbl.style.borderLeftColor = new Color(textColor.r, textColor.g, textColor.b, 0.45f);
-            lbl.style.borderRightColor = new Color(textColor.r, textColor.g, textColor.b, 0.45f);
-            return lbl;
         }
 
         public static string FormatBracketBadge(TreasureChestRewardTier bracket, bool isSuper)
