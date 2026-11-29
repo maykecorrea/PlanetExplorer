@@ -9,8 +9,7 @@ namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Modal emoldurado do Pilar do Enigma: mostra os 4 símbolos e pergunta "Qual você quer ativar?".
-    /// Molduras do Mayke já no projeto (as mesmas do login/HUD; quando a fix/login-text-center entrar, troque o LoadArt
-    /// por OrnateUiFrames.Load com os mesmos caminhos): frame_login_glass_card, frame_card_slot, btn_login_gold_primary,
+    /// Molduras do Mayke já no projeto, carregadas por OrnateUiFrames.Load (as mesmas do login/HUD): frame_login_glass_card, frame_card_slot, btn_login_gold_primary,
     /// btn_primary_9slice e bg_dialogue_box. Ícones: icon_pillar_* (feat/hud-art) ou glifo desenhado por código.
     /// uGUI próprio (não usa ExclusivePanelId). Teclas: 1–4 escolhe, Esc/Botão Dir. fecha, clique nos cartões.
     /// Também mostra a fala curta do parceiro ("Deixa que eu resolvo.").
@@ -60,7 +59,7 @@ namespace PlanetDiscover.Presentation.UI
             _dialogueRoot.SetActive(false);
         }
 
-        private static Texture2D LoadArt(string path) => Resources.Load<Texture2D>(path);
+        private static Texture2D LoadArt(string path) => OrnateUiFrames.Load(path);
 
         private void BuildModal(Transform parent)
         {
