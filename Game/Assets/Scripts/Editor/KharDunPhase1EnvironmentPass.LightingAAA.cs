@@ -249,9 +249,18 @@ namespace PlanetDiscover.EditorTools
             var sh = AssetDatabase.LoadAssetAtPath<Shader>(path);
             if (sh == null) sh = Shader.Find(name);
             if (sh == null) { Debug.LogError("[LuzAAA] shader não encontrado: " + path); return null; }
-            if (ShaderUtil.ShaderHasError(sh) || !sh.isSupported)
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            sh = AssetDatabase.LoadAssetAtPath<Shader>(path) ?? Shader.Find(name);
+            if (sh == null) { Debug.LogError("[LuzAAA] shader não encontrado após reimport: " + path); return null; }
+            if (ShaderUtil.ShaderHasError(sh))
             {
-                Debug.LogError("[LuzAAA] shader com erro ou sem suporte neste renderer (mantém o material antigo): " + path);
+                Debug.LogError("[LuzAAA] shader com erro de compilação (mantém o material antigo): " + path);
+                return null;
+            }
+            // isSupported fica true se só o Fallback Lit sobreviveu — isso pintou a placa amarela na fenda.
+            if (sh.FindPass("ForwardLit") < 0)
+            {
+                Debug.LogError("[LuzAAA] shader sem passe ForwardLit neste renderer (mantém o material antigo): " + path + " passes=" + sh.passCount);
                 return null;
             }
             return sh;
@@ -403,9 +412,18 @@ namespace PlanetDiscover.EditorTools
             var sh = AssetDatabase.LoadAssetAtPath<Shader>(path);
             if (sh == null) sh = Shader.Find(name);
             if (sh == null) { Debug.LogError("[LuzAAA] shader não encontrado: " + path); return null; }
-            if (ShaderUtil.ShaderHasError(sh) || !sh.isSupported)
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            sh = AssetDatabase.LoadAssetAtPath<Shader>(path) ?? Shader.Find(name);
+            if (sh == null) { Debug.LogError("[LuzAAA] shader não encontrado após reimport: " + path); return null; }
+            if (ShaderUtil.ShaderHasError(sh))
             {
-                Debug.LogError("[LuzAAA] shader com erro ou sem suporte neste renderer (mantém o material antigo): " + path);
+                Debug.LogError("[LuzAAA] shader com erro de compilação (mantém o material antigo): " + path);
+                return null;
+            }
+            // isSupported fica true se só o Fallback Lit sobreviveu — isso pintou a placa amarela na fenda.
+            if (sh.FindPass("ForwardLit") < 0)
+            {
+                Debug.LogError("[LuzAAA] shader sem passe ForwardLit neste renderer (mantém o material antigo): " + path + " passes=" + sh.passCount);
                 return null;
             }
             return sh;
