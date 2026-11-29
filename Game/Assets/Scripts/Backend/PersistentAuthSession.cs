@@ -4,27 +4,27 @@ namespace PlanetDiscover.Backend
 {
     /// <summary>
     /// Orquestra emissão, validação, expiração e limpeza da sessão de 30 dias.
-    /// A UI só fala com esta fachada — <see cref="IAuthSessionStore"/> e
-    /// <see cref="IAccountAuthProvider"/> podem ser trocados (ex.: refresh
-    /// token do Supabase) sem alterar o fluxo de login, o checkbox ou o logout.
+    /// A UI só fala com esta fachada — <see cref="ISessionStore"/> e
+    /// <see cref="IAccountBackend"/> podem ser trocados (ex.: refresh
+    /// token da API da VPS) sem alterar o fluxo de login, o checkbox ou o logout.
     /// </summary>
     public sealed class PersistentAuthSession
     {
         public const int DurationDays = 30;
 
-        private readonly IAuthSessionStore _store;
-        private readonly IAccountAuthProvider _auth;
+        private readonly ISessionStore _store;
+        private readonly IAccountBackend _auth;
         private readonly Func<DateTime> _utcNow;
 
-        public PersistentAuthSession(IAuthSessionStore store, IAccountAuthProvider auth, Func<DateTime> utcNow = null)
+        public PersistentAuthSession(ISessionStore store, IAccountBackend auth, Func<DateTime> utcNow = null)
         {
             _store = store ?? throw new ArgumentNullException(nameof(store));
             _auth = auth ?? throw new ArgumentNullException(nameof(auth));
             _utcNow = utcNow ?? (() => DateTime.UtcNow);
         }
 
-        public IAuthSessionStore Store => _store;
-        public IAccountAuthProvider Auth => _auth;
+        public ISessionStore Store => _store;
+        public IAccountBackend Auth => _auth;
 
         public void Remember(LocalAccountRecord account)
         {

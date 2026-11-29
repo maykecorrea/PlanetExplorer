@@ -3,10 +3,10 @@ using System;
 namespace PlanetDiscover.Backend
 {
     /// <summary>
-    /// Adaptador do banco local de contas para <see cref="IAccountAuthProvider"/>.
-    /// Trocar por um provedor Supabase no futuro não altera a tela de login.
+    /// Adaptador do banco local de contas para <see cref="IAccountBackend"/>.
+    /// Trocar por um provedor da API da VPS no futuro não altera a tela de login.
     /// </summary>
-    public sealed class LocalAccountAuthProvider : IAccountAuthProvider
+    public sealed class LocalAccountAuthProvider : IAccountBackend
     {
         private readonly LocalAccountDatabaseService _db;
 

@@ -6,7 +6,7 @@ namespace PlanetDiscover.Backend
     /// <summary>
     /// Credencial de sessão persistente no dispositivo. Nunca contém a senha.
     /// Hoje o Token é um valor aleatório de 32 bytes; o mesmo campo poderá
-    /// carregar o refresh token do Supabase sem mudar a UI de login.
+    /// carregar o token de sessão da API da VPS sem mudar a UI de login.
     /// </summary>
     [Serializable]
     public sealed class AuthSessionCredential
@@ -36,9 +36,9 @@ namespace PlanetDiscover.Backend
     /// <summary>
     /// Persistência da credencial de sessão no dispositivo, sempre criptografada.
     /// A implementação local usa CryptoVault; um cofre ou keychain futuro
-    /// (incluindo o refresh token do Supabase) pluga neste contrato.
+    /// (incluindo o token de sessão da API da VPS) pluga neste contrato.
     /// </summary>
-    public interface IAuthSessionStore
+    public interface ISessionStore
     {
         void Save(AuthSessionCredential credential);
         bool TryLoad(out AuthSessionCredential credential);
@@ -47,9 +47,9 @@ namespace PlanetDiscover.Backend
 
     /// <summary>
     /// Autenticação de contas. A implementação local usa o banco em disco;
-    /// a futura implementação Supabase entra no mesmo contrato, sem tocar na UI.
+    /// a futura implementação da API da VPS entra no mesmo contrato, sem tocar na UI.
     /// </summary>
-    public interface IAccountAuthProvider
+    public interface IAccountBackend
     {
         bool Login(string username, string password, out LocalAccountRecord account, out string message);
 

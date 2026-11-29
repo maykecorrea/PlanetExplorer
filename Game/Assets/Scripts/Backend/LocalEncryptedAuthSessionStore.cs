@@ -10,7 +10,7 @@ namespace PlanetDiscover.Backend
     /// Store local: envelope AES-256-CBC + HMAC-SHA256 (CryptoVault) em
     /// <c>&lt;baseDir&gt;/PlanetDiscoverDB/auto_login_session.enc</c>.
     /// </summary>
-    public sealed class LocalEncryptedAuthSessionStore : IAuthSessionStore
+    public sealed class LocalEncryptedAuthSessionStore : ISessionStore
     {
         public const string SessionFileName = "auto_login_session.enc";
         public const string VaultContext = "AUTO-LOGIN-SESSION-V1";

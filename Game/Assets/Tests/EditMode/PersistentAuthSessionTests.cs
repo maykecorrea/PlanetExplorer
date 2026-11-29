@@ -57,8 +57,8 @@ namespace PlanetDiscover.Tests.EditMode
         public void Interfaces_AreImplementedByLocalTypes()
         {
             var db = new LocalAccountDatabaseService(_dir);
-            IAuthSessionStore store = new LocalEncryptedAuthSessionStore(_dir);
-            IAccountAuthProvider auth = new LocalAccountAuthProvider(db);
+            ISessionStore store = new LocalEncryptedAuthSessionStore(_dir);
+            IAccountBackend auth = new LocalAccountAuthProvider(db);
             Assert.IsNotNull(store);
             Assert.IsNotNull(auth);
         }
