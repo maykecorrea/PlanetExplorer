@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -31,6 +33,24 @@ namespace PlanetDiscover.Presentation.Party
     public sealed class PartnerAiControlPanel : MonoBehaviour
     {
         public const int SortingOrder = 275;
+        public const float Space8 = 8f;
+        public const float Space12 = 12f;
+        public const float Space16 = 16f;
+        public const float MemberRowHeight = 108f;
+        public const float MemberRowGap = 8f;
+        public const float ChipHeight = 44f;
+        public const float ChipSpacing = 8f;
+        public const float GroupTitleHeight = 20f;
+        public const float ModeCellWidth = 280f;
+        public const float ModeCellHeight = 88f;
+        public const float WellLeft = 128f;
+        public const float WellRight = 128f;
+        public const float WellTop = 120f;
+        public const float WellBottom = 118f;
+        public const float FooterHeight = 48f;
+        public const float ResetHeight = 48f;
+        public const float PortraitSize = 88f;
+
         public Canvas Canvas { get; private set; }
         public bool IsOpen { get; private set; }
         public event Action Closed;
@@ -46,6 +66,12 @@ namespace PlanetDiscover.Presentation.Party
         private RectTransform _memberList;
         private readonly List<MemberRow> _rows = new List<MemberRow>();
         private RectTransform _card;
+        private RectTransform _leftCol;
+        private RectTransform _rightCol;
+        private RectTransform _resetRt;
+        private RectTransform _closeRt;
+        private RectTransform _hintsRt;
+        private float _optionsContentH;
         private CanvasGroup _group;
         private float _anim;
 
@@ -82,10 +108,9 @@ namespace PlanetDiscover.Presentation.Party
             var dim = PartyUiKit.Solid(root, "Backdrop", new Color(0.01f, 0.015f, 0.03f, 0.62f));
             dim.raycastTarget = true;
 
-            // 1306×980: a arte nativa é 1306×694; a altura extra estica só o poço de metal (9-slice),
-            // a placa do título no topo não deforma. Título é texto na placa em branco.
+            // Moldura 9-slice (arte nativa 1306×694). A altura acompanha o conteúdo, não fica presa em 1020.
             _card = PartyUiKit.Place(PartyUiKit.Rect(root, "AiCard"), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 0f), new Vector2(PartyUiKit.AiPanelNativeWidth, 1020f));
+                new Vector2(0f, 0f), new Vector2(PartyUiKit.AiPanelNativeWidth, PartyUiKit.AiPanelNativeHeight));
             PartyUiKit.Frame(_card, PartyUiKit.TexAiPanel, PartyUiKit.BorderAiPanel, 1f);
 
             var titleRt = PartyUiKit.Place(PartyUiKit.Rect(_card, "TitlePlate"), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
@@ -100,18 +125,18 @@ namespace PlanetDiscover.Presentation.Party
             title.resizeTextMaxSize = 22;
             title.alignByGeometry = true;
 
-            // ---------- Coluna do grupo (dentro do poço, longe das gemas e da linha ciano) ----------
-            var left = PartyUiKit.Place(PartyUiKit.Rect(_card, "Members"), new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 1f), Vector2.zero, Vector2.zero);
-            left.offsetMin = new Vector2(128f, 150f);
-            left.offsetMax = new Vector2(128f + 380f, -130f);
-            _memberList = left;
-            var lh = PartyUiKit.Label(left, "Hdr", "GRUPO", PartyUiKit.BodyFont, 16, PartyUiKit.GoldDim, TextAnchor.UpperLeft, FontStyle.Bold);
+            // ---------- Coluna do grupo (altura no conteúdo; Restaurar padrão logo abaixo da lista) ----------
+            _leftCol = PartyUiKit.Place(PartyUiKit.Rect(_card, "Members"), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(WellLeft, -WellTop), new Vector2(380f, 200f));
+            _memberList = _leftCol;
+            var lh = PartyUiKit.Label(_leftCol, "Hdr", "GRUPO", PartyUiKit.BodyFont, 16, PartyUiKit.GoldDim, TextAnchor.UpperLeft, FontStyle.Bold);
             Row((RectTransform)lh.transform, 0, 24);
 
             // ---------- Opções ----------
-            var right = PartyUiKit.Place(PartyUiKit.Rect(_card, "Options"), new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f), Vector2.zero, Vector2.zero);
-            right.offsetMin = new Vector2(528f, 150f);
-            right.offsetMax = new Vector2(-128f, -130f);
+            float rightW = PartyUiKit.AiPanelNativeWidth - 528f - WellRight;
+            _rightCol = PartyUiKit.Place(PartyUiKit.Rect(_card, "Options"), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(528f, -WellTop), new Vector2(rightW, 200f));
+            var right = _rightCol;
 
             float y = 0f;
             ModeGroupRect = Group(right, "MODO DE COMPORTAMENTO", ref y, 4, _modeChips,
@@ -119,7 +144,7 @@ namespace PlanetDiscover.Presentation.Party
                         PartnerAiLabels.Mode(PartnerAiMode.Passive), PartnerAiLabels.Mode(PartnerAiMode.Follow) },
                 new[] { "1", "2", "3", "4" }, v => Mutate(s => s.Mode = (PartnerAiMode)v), modeGrid: true);
             _modeDesc = PartyUiKit.Label(right, "ModeDesc", "", PartyUiKit.BodyFont, 17, PartyUiKit.TextSoft, TextAnchor.UpperLeft, FontStyle.Italic);
-            Row((RectTransform)_modeDesc.transform, y, 26); y += 38f;
+            Row((RectTransform)_modeDesc.transform, y, 24); y += 24f + Space12;
 
             float optTop = y;
             Group(right, "ALVO", ref y, 3, _targetChips,
@@ -138,29 +163,83 @@ namespace PlanetDiscover.Presentation.Party
             OptionsGroupRect = PartyUiKit.Rect(right, "OptionsArea");
             Row(OptionsGroupRect, optTop, y - optTop);
 
-            // ---------- Rodapé ----------
-            var reset = PartyUiKit.Button(_card, "BtnReset", "Restaurar padrão", PartyUiKit.ButtonStyle.Ghost, () => Mutate(s =>
+            // ---------- Restaurar padrão (vai para logo abaixo da lista no FitLayout) ----------
+            var reset = PartyUiKit.Button(_leftCol, "BtnReset", "Restaurar padrão", PartyUiKit.ButtonStyle.Ghost, () => Mutate(s =>
             {
                 var d = new PartnerAiSettings { MemberId = s.MemberId };
                 s.Mode = d.Mode; s.Target = d.Target; s.Skill = d.Skill; s.PotionThresholdPercent = d.PotionThresholdPercent; s.KeepDistance = d.KeepDistance;
             }), out _);
-            PartyUiKit.Place((RectTransform)reset.transform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(132f, 140f), new Vector2(300f, 58f));
-            var close = PartyUiKit.Button(_card, "BtnClose", "Fechar", PartyUiKit.ButtonStyle.Gold, Close, out _);
-            PartyUiKit.Place((RectTransform)close.transform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-132f, 136f), new Vector2(260f, 62f));
+            _resetRt = (RectTransform)reset.transform;
+            PartyUiKit.Place(_resetRt, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(0f, -200f), new Vector2(300f, ResetHeight));
 
-            var hints = PartyUiKit.Place(PartyUiKit.Rect(_card, "Hints"), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(30f, 148f), new Vector2(520f, 34f));
-            var hl = hints.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hl.spacing = 8; hl.childAlignment = TextAnchor.MiddleCenter; hl.childControlWidth = false; hl.childControlHeight = false;
-            hl.childForceExpandWidth = false; hl.childForceExpandHeight = false;
-            PartyUiKit.AiPanelKeycap(hints, 32f);
-            Hint(hints, "/");
-            PartyUiKit.Keycap(hints, "Esc", 32f);
-            Hint(hints, "Fechar");
-            PartyUiKit.Keycap(hints, "1-4", 32f);
-            Hint(hints, "Modo");
+            var close = PartyUiKit.Button(_card, "BtnClose", "Fechar", PartyUiKit.ButtonStyle.Gold, Close, out _);
+            _closeRt = (RectTransform)close.transform;
+            PartyUiKit.Place(_closeRt, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-WellRight, WellBottom), new Vector2(220f, FooterHeight));
+
+            _hintsRt = PartyUiKit.Place(PartyUiKit.Rect(_card, "Hints"), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(-40f, WellBottom), new Vector2(560f, FooterHeight));
+            var hl = _hintsRt.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hl.spacing = Space8;
+            hl.padding = new RectOffset(0, 0, 8, 8);
+            hl.childAlignment = TextAnchor.MiddleCenter;
+            hl.childControlWidth = false;
+            hl.childControlHeight = true;
+            hl.childForceExpandWidth = false;
+            hl.childForceExpandHeight = false;
+            string closeKey = GameInputBindings.KeycapOf(GameInputAction.Cancel);
+            if (string.IsNullOrWhiteSpace(closeKey)) closeKey = "Esc";
+            PartyUiKit.MenuKeycap(_hintsRt, closeKey, 26f);
+            Hint(_hintsRt, "Fechar");
+            var spacer = PartyUiKit.Rect(_hintsRt, "HintSpacer");
+            spacer.sizeDelta = new Vector2(Space16, 26f);
+            var spLe = spacer.gameObject.AddComponent<LayoutElement>();
+            spLe.preferredWidth = Space16;
+            spLe.minWidth = Space16;
+            PartyUiKit.MenuKeycap(_hintsRt, "1-4", 26f);
+            Hint(_hintsRt, "Modo");
+
+            _optionsContentH = y;
+            FitLayout(_rows.Count);
 
             Canvas.gameObject.SetActive(false);
+        }
+
+
+        public const float GroupHeaderHeight = 24f;
+
+        private void FitLayout(int memberCount)
+        {
+            if (_card == null) return;
+            int n = Mathf.Max(0, memberCount);
+            // BuildRow começa os membros em y=32 (cabeçalho GRUPO + folga de 8).
+            float listH = 32f + n * MemberRowHeight + Mathf.Max(0, n - 1) * MemberRowGap;
+            float leftH = listH + Space12 + ResetHeight;
+            if (_resetRt != null)
+            {
+                _resetRt.anchorMin = _resetRt.anchorMax = _resetRt.pivot = new Vector2(0f, 1f);
+                _resetRt.anchoredPosition = new Vector2(0f, -(listH + Space12));
+                _resetRt.sizeDelta = new Vector2(300f, ResetHeight);
+            }
+            if (_leftCol != null)
+                _leftCol.sizeDelta = new Vector2(380f, leftH);
+
+            float rightH = Mathf.Max(120f, _optionsContentH);
+            if (_rightCol != null)
+                _rightCol.sizeDelta = new Vector2(_rightCol.sizeDelta.x, rightH);
+
+            float wellH = Mathf.Max(leftH, rightH) + Space16;
+            float cardH = WellTop + wellH + Space12 + FooterHeight + WellBottom;
+            cardH = Mathf.Clamp(cardH, 640f, 960f);
+            _card.sizeDelta = new Vector2(PartyUiKit.AiPanelNativeWidth, cardH);
+
+            if (_closeRt != null)
+                PartyUiKit.Place(_closeRt, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                    new Vector2(-WellRight, WellBottom), new Vector2(220f, FooterHeight));
+            if (_hintsRt != null)
+                PartyUiKit.Place(_hintsRt, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                    new Vector2(-80f, WellBottom), new Vector2(620f, FooterHeight));
         }
 
         private static void Hint(Transform p, string s)
@@ -181,7 +260,7 @@ namespace PlanetDiscover.Presentation.Party
         private RectTransform Group(RectTransform parent, string header, ref float y, int count, List<Chip> chips, string[] labels, string[] keys, Action<int> onPick, bool modeGrid = false)
         {
             var g = PartyUiKit.Rect(parent, "Grp_" + header);
-            float groupH = modeGrid ? 300f : 84f;
+            float groupH = modeGrid ? (GroupTitleHeight + Space8 + ModeCellHeight * 2f + ChipSpacing) : (GroupTitleHeight + Space8 + ChipHeight);
             Row(g, y, groupH);
             var h = PartyUiKit.Label(g, "Hdr", header, PartyUiKit.BodyFont, 15, PartyUiKit.GoldDim, TextAnchor.UpperLeft, FontStyle.Bold);
             Row((RectTransform)h.transform, 0f, 22f);
@@ -190,10 +269,10 @@ namespace PlanetDiscover.Presentation.Party
             {
                 // 2×2 para os botões quase quadrados do Flow (normal / selecionado com brilho ciano).
                 var grid = PartyUiKit.Rect(g, "Chips");
-                Row(grid, 26f, 268f);
+                Row(grid, GroupTitleHeight + Space8, ModeCellHeight * 2f + ChipSpacing);
                 var gl = grid.gameObject.AddComponent<GridLayoutGroup>();
-                gl.cellSize = new Vector2(280f, 126f);
-                gl.spacing = new Vector2(12f, 10f);
+                gl.cellSize = new Vector2(ModeCellWidth, ModeCellHeight);
+                gl.spacing = new Vector2(ChipSpacing, ChipSpacing);
                 gl.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
                 gl.constraintCount = 2;
                 gl.childAlignment = TextAnchor.UpperLeft;
@@ -241,19 +320,23 @@ namespace PlanetDiscover.Presentation.Party
                     }
                     chips.Add(chip);
                 }
-                y += 312f;
+                y += groupH + Space12;
                 return g;
             }
 
             var rowRt = PartyUiKit.Rect(g, "Chips");
-            Row(rowRt, 26f, 54f);
+            Row(rowRt, GroupTitleHeight + Space8, ChipHeight);
             var hl = rowRt.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hl.spacing = 10; hl.childControlWidth = true; hl.childControlHeight = true; hl.childForceExpandWidth = true; hl.childForceExpandHeight = true;
+            hl.spacing = ChipSpacing; hl.childControlWidth = true; hl.childControlHeight = true; hl.childForceExpandWidth = true; hl.childForceExpandHeight = true;
             for (int i = 0; i < count; i++)
             {
                 int v = i;
                 string label = keys != null ? $"{labels[i]}" : labels[i];
                 var btn = PartyUiKit.Button(rowRt, "Chip" + i, label, PartyUiKit.ButtonStyle.Ghost, () => onPick(v), out var txt);
+                var le = btn.gameObject.GetComponent<LayoutElement>() ?? btn.gameObject.AddComponent<LayoutElement>();
+                le.minHeight = ChipHeight;
+                le.preferredHeight = ChipHeight;
+                le.flexibleHeight = 0f;
                 var chip = new Chip { Button = btn, Frame = (Image)btn.targetGraphic, Label = txt, Value = v };
                 if (keys != null)
                 {
@@ -264,7 +347,7 @@ namespace PlanetDiscover.Presentation.Party
                 }
                 chips.Add(chip);
             }
-            y += 92f;
+            y += groupH + Space12;
             return g;
         }
 
@@ -319,6 +402,7 @@ namespace PlanetDiscover.Presentation.Party
                 FillRow(r, members[i]);
                 _rows.Add(r);
             }
+            FitLayout(_rows.Count);
         }
 
         private static void DestroyNow(GameObject go)
@@ -330,17 +414,15 @@ namespace PlanetDiscover.Presentation.Party
         {
             var r = new MemberRow();
             r.Root = PartyUiKit.Rect(parent, "Member" + index);
-            Row(r.Root, 32f + index * 132f, 122f);
+            Row(r.Root, 32f + index * (MemberRowHeight + MemberRowGap), MemberRowHeight);
             PartyUiKit.Frame(r.Root, PartyUiKit.TexDeityGold, PartyUiKit.BorderDeity, 1.4f);
-            var slot = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "Slot"), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(100f, 100f));
-            var inner = PartyUiKit.Stretch(PartyUiKit.Rect(slot, "Inner"), 9, 9, 9, 9);
-            r.Portrait = inner.gameObject.AddComponent<RawImage>();
+            // Retrato limpo (recorte com alpha), sem caixa nem moldura em volta do rosto.
+            var slot = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "Slot"), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(12f + PortraitSize * 0.5f, 0f), new Vector2(PortraitSize, PortraitSize));
+            r.Portrait = slot.gameObject.AddComponent<RawImage>();
             r.Portrait.raycastTarget = false;
-            r.Initial = PartyUiKit.Label(inner, "I", "", PartyUiKit.TitleFont, 40, PartyUiKit.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
+            r.Portrait.color = Color.clear;
+            r.Initial = PartyUiKit.Label(slot, "I", "", PartyUiKit.TitleFont, 40, PartyUiKit.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
             PartyUiKit.Stretch((RectTransform)r.Initial.transform);
-            var sf = PartyUiKit.Stretch(PartyUiKit.Rect(slot, "F"));
-            PartyUiKit.Frame(sf, PartyUiKit.TexCardSlot, PartyUiKit.BorderSlot, 3.2f).fillCenter = false;
-            sf.SetAsLastSibling();
 
             r.Name = PartyUiKit.Label(r.Root, "Name", "", PartyUiKit.TitleFont, 20, PartyUiKit.Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
             PartyUiKit.Place((RectTransform)r.Name.transform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(124, -12), new Vector2(-212, 30));
@@ -365,28 +447,50 @@ namespace PlanetDiscover.Presentation.Party
         }
 
         /// <summary>
-        /// Retrato 2D do catálogo (feat/char-portraits). Kael = bb900844, Valerius = ae48e026.
-        /// Se o membro já trouxer uma textura (rig 3D, etc.), ela prevalece.
+        /// Recorte 2D (*_cut) do catálogo. O líder usa <see cref="PartyMemberView.PortraitKey"/>
+        /// (Journey.HeroPortraitId). O rig 3D não substitui o retrato escolhido.
         /// </summary>
         public static Texture2D LoadCatalogPortrait(PartyMemberView m)
         {
+            if (!string.IsNullOrWhiteSpace(m.PortraitKey))
+            {
+                var byKey = CharacterPortraitView.LoadPreferred(m.PortraitKey)
+                            ?? CharacterPortraitView.LoadPreferredPlayer(m.PortraitKey, false);
+                if (byKey != null) return byKey;
+            }
+            if (m.IsLeader)
+            {
+                var hero = CharacterPortraitView.LoadPreferred("hero")
+                           ?? CharacterPortraitView.LoadPreferredPlayer(
+                               CharacterPortraitCatalog.ActivePlayerPortraitId,
+                               CharacterPortraitCatalog.ActiveHeroIsFemale);
+                if (hero != null) return hero;
+            }
+            if (!string.IsNullOrWhiteSpace(m.MemberId))
+            {
+                var byId = CharacterPortraitView.LoadPreferred(m.MemberId);
+                if (byId != null) return byId;
+            }
             string asset = CharacterPortraitCatalog.ResolveForPartyMember(
                 m.IsLeader, m.MemberId, null, m.Name, null);
             if (string.IsNullOrEmpty(asset)) return null;
-            return Resources.Load<Texture2D>(CharacterPortraitCatalog.ResourceFolder + asset)
+            return CharacterPortraitView.LoadPreferred(asset)
+                   ?? Resources.Load<Texture2D>(CharacterPortraitCatalog.ResourceFolder + asset)
                    ?? Resources.Load<Texture2D>("Textures/UI/Portraits/" + asset);
         }
 
         private static Texture ResolvePortrait(PartyMemberView m)
         {
-            return m.Portrait != null ? m.Portrait : LoadCatalogPortrait(m);
+            var cut = LoadCatalogPortrait(m);
+            return cut != null ? cut : m.Portrait;
         }
 
         private void FillRow(MemberRow r, PartyMemberView m)
         {
             var portrait = ResolvePortrait(m);
             r.Portrait.texture = portrait;
-            r.Portrait.color = portrait != null ? Color.white : new Color(0.06f, 0.09f, 0.14f, 1f);
+            r.Portrait.color = portrait != null ? Color.white : Color.clear;
+            r.Portrait.uvRect = new Rect(0f, 0f, 1f, 1f);
             r.Initial.text = portrait != null ? "" : (string.IsNullOrEmpty(m.Name) ? "?" : m.Name.Substring(0, 1));
             r.Name.text = m.Name;
             r.Role.text = m.IsDowned ? "CAÍDO — levanta no checkpoint" : m.Role;

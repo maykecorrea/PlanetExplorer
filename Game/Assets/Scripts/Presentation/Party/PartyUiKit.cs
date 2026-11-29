@@ -203,10 +203,38 @@ namespace PlanetDiscover.Presentation.Party
             return rt;
         }
 
+        /// <summary>
+        /// Keycap no estilo do menu Atalhos: moldura de slot, fundo escuro e texto legível
+        /// (ex.: "Esc", "Y", "1-4"), com largura sob medida.
+        /// </summary>
+        public static RectTransform MenuKeycap(Transform parent, string key, float height = 26f)
+        {
+            if (string.IsNullOrEmpty(key)) key = "?";
+            float w = Mathf.Max(44f, 18f + key.Length * 8.5f);
+            var rt = Rect(parent, "Key_" + key);
+            rt.sizeDelta = new Vector2(w, height);
+            Frame(rt, TexCardSlot, BorderSlot, 2.6f);
+            var fill = Solid(rt, "Fill", new Color(0.08f, 0.07f, 0.05f, 0.92f));
+            fill.raycastTarget = false;
+            Stretch((RectTransform)fill.transform, 5, 5, 5, 5);
+            var t = Label(rt, "K", key, BodyFont, 12, new Color(1f, 0.93f, 0.72f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.resizeTextForBestFit = false;
+            Stretch((RectTransform)t.transform, 6, 2, 6, 2);
+            var le = rt.gameObject.AddComponent<LayoutElement>();
+            le.preferredWidth = w;
+            le.preferredHeight = height;
+            le.minWidth = w;
+            le.minHeight = height;
+            le.flexibleWidth = 0f;
+            return rt;
+        }
+
         /// <summary>Keycap da tecla do Controle da IA que acompanha o rebind (menu Atalhos / aba Controles).</summary>
         public static RectTransform AiPanelKeycap(Transform parent, float size)
         {
-            var rt = Keycap(parent, PartyCompanionDirector.AiPanelKeyLabel, size);
+            var rt = MenuKeycap(parent, PartyCompanionDirector.AiPanelKeyLabel, size);
             rt.gameObject.AddComponent<PartyAiKeycapLive>();
             return rt;
         }
