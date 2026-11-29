@@ -1,0 +1,183 @@
+/* Planet Discover — estilo cósmico neon (UI Toolkit). Aditivo: só afeta elementos com classes pd-neon-*.
+   Paleta: vidro #0A0F24 · ciano #36E0FF · violeta #8A5CFF. Escala 8/12/16. */
+
+.pd-neon-window {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    padding: 16px;
+    overflow: visible;
+}
+
+.pd-neon-title {
+    font-size: 20px;
+    -unity-font-style: bold;
+    color: rgb(230, 247, 255);
+    letter-spacing: 3px;
+    -unity-text-align: middle-left;
+    text-shadow: 0 0 8px rgba(54, 224, 255, 0.55);
+}
+
+.pd-neon-subtitle {
+    font-size: 12px;
+    color: rgb(140, 162, 206);
+    letter-spacing: 0.5px;
+    -unity-text-align: middle-left;
+}
+
+.pd-neon-section {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(140, 234, 255);
+    letter-spacing: 2px;
+}
+
+/* --- abas --- */
+.pd-neon-tab {
+    height: 30px;
+    padding: 0 12px;
+    margin: 0 6px 0 0;
+    background-color: rgba(14, 22, 52, 0.55);
+    border-width: 1px;
+    border-color: rgba(54, 224, 255, 0.18);
+    border-radius: 4px;
+    color: rgb(168, 188, 226);
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    flex-shrink: 0;
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.12s;
+}
+
+.pd-neon-tab:hover {
+    background-color: rgba(22, 40, 88, 0.72);
+    border-color: rgba(54, 224, 255, 0.60);
+    color: rgb(236, 248, 255);
+}
+
+.pd-neon-tab--selected {
+    background-color: rgba(28, 58, 122, 0.80);
+    border-color: rgb(54, 224, 255);
+    color: rgb(255, 255, 255);
+    text-shadow: 0 0 6px rgba(54, 224, 255, 0.8);
+}
+
+.pd-neon-arrow {
+    width: 28px;
+    height: 30px;
+    padding: 0;
+    margin: 0;
+    background-color: rgba(10, 16, 40, 0.85);
+    border-width: 1px;
+    border-color: rgba(54, 224, 255, 0.45);
+    border-radius: 4px;
+    color: rgb(140, 234, 255);
+    font-size: 14px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    flex-shrink: 0;
+}
+
+.pd-neon-arrow:hover {
+    border-color: rgb(54, 224, 255);
+    background-color: rgba(22, 44, 96, 0.9);
+    color: rgb(255, 255, 255);
+}
+
+/* --- botões --- */
+.pd-neon-btn {
+    height: 30px;
+    padding: 0 14px;
+    margin: 0;
+    background-color: rgba(12, 20, 48, 0.85);
+    border-width: 1px;
+    border-color: rgba(138, 92, 255, 0.70);
+    border-radius: 4px;
+    color: rgb(226, 236, 255);
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+}
+
+.pd-neon-btn:hover {
+    border-color: rgb(54, 224, 255);
+    background-color: rgba(24, 46, 100, 0.92);
+    color: rgb(255, 255, 255);
+}
+
+.pd-neon-btn--on {
+    border-color: rgb(54, 224, 255);
+    background-color: rgba(28, 58, 122, 0.85);
+    color: rgb(255, 255, 255);
+}
+
+/* --- cartões da grade --- */
+.pd-neon-cell {
+    background-color: rgba(9, 15, 38, 0.80);
+    border-width: 1px;
+    border-color: rgba(54, 224, 255, 0.16);
+    border-radius: 6px;
+    padding: 8px;
+    margin: 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    transition-property: background-color, border-color, translate;
+    transition-duration: 0.12s;
+}
+
+.pd-neon-cell:hover {
+    background-color: rgba(16, 28, 66, 0.88);
+    border-color: rgba(54, 224, 255, 0.60);
+    translate: 0 -2px;
+}
+
+.pd-neon-cell--selected {
+    background-color: rgba(20, 42, 96, 0.92);
+    border-color: rgb(54, 224, 255);
+}
+
+.pd-neon-chip {
+    background-color: rgba(8, 14, 34, 0.80);
+    border-width: 1px;
+    border-color: rgba(54, 224, 255, 0.22);
+    border-radius: 4px;
+    padding: 4px 8px;
+}
+
+/* --- rolagem fina neon --- */
+.pd-neon-window .unity-scroller--vertical {
+    width: 6px;
+    min-width: 6px;
+    margin-left: 6px;
+    background-color: rgba(3, 7, 20, 0.70);
+    border-radius: 3px;
+    border-width: 0;
+}
+
+.pd-neon-window .unity-scroller--vertical .unity-base-slider__tracker {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+}
+
+.pd-neon-window .unity-scroller--vertical .unity-base-slider__dragger {
+    background-color: rgb(84, 170, 255);
+    border-color: rgba(54, 224, 255, 0.9);
+    border-width: 1px;
+    border-radius: 3px;
+    width: 6px;
+    left: 0;
+}
+
+.pd-neon-window .unity-scroller--vertical .unity-base-slider__dragger:hover {
+    background-color: rgb(140, 210, 255);
+}
+
+.pd-neon-window .unity-scroller__low-button,
+.pd-neon-window .unity-scroller__high-button {
+    display: none;
+}
+
+.pd-neon-window .unity-scroller--horizontal {
+    display: none;
+}

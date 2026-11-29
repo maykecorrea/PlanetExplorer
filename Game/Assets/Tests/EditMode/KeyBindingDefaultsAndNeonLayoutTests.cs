@@ -1,0 +1,96 @@
+using System.Collections.Generic;
+using System.Text;
+using NUnit.Framework;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine.InputSystem;
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    public class KeyBindingDefaultsAndNeonLayoutTests
+    {
+        [Test]
+        public void DefaultBindings_HaveNoDuplicateKeyWithinTheSameContext()
+        {
+            var catalog = InputBindingMap.Catalog;
+            var sb = new StringBuilder();
+            for (int i = 0; i < catalog.Length; i++)
+            for (int j = i + 1; j < catalog.Length; j++)
+            {
+                if (catalog[i].DefaultKey != catalog[j].DefaultKey) continue;
+                if (!InputBindingMap.ContextsOverlap(catalog[i].Action, catalog[j].Action)) continue;
+                sb.Append(catalog[i].Action).Append(" × ").Append(catalog[j].Action)
+                  .Append(" = ").Append(catalog[i].DefaultKey).Append('\n');
+            }
+            Assert.IsEmpty(sb.ToString(), "teclas padrão duplicadas no mesmo contexto:\n" + sb);
+        }
+
+        [Test]
+        public void Potion_KeepsR_AndWeaponStance_MovesToFreeZ()
+        {
+            var map = new InputBindingMap();
+            Assert.AreEqual(Key.R, map.GetKey(GameInputAction.Potion));
+            Assert.AreEqual(Key.Z, map.GetKey(GameInputAction.WeaponStance));
+            foreach (var info in InputBindingMap.Catalog)
+            {
+                if (info.Action != GameInputAction.Potion) Assert.AreNotEqual(Key.R, info.DefaultKey, "R é só da Poção: " + info.Action);
+                if (info.Action != GameInputAction.WeaponStance) Assert.AreNotEqual(Key.Z, info.DefaultKey, "Z é só de sacar/guardar arma: " + info.Action);
+            }
+            Assert.AreEqual("Z", TutorialKeyLabels.GetDefault(TutorialKeyAction.WeaponStance));
+        }
+
+        [Test]
+        public void LegacySave_WithWeaponStanceOnR_MigratesToZ_ButCustomKeysStay()
+        {
+            var map = new InputBindingMap();
+            map.LoadJson("{\"accountId\":\"t\",\"keys\":{\"WeaponStance\":\"R\",\"Potion\":\"R\"}}");
+            Assert.AreEqual(Key.Z, map.GetKey(GameInputAction.WeaponStance));
+            Assert.AreEqual(Key.R, map.GetKey(GameInputAction.Potion));
+
+            map.LoadJson("{\"accountId\":\"t\",\"keys\":{\"WeaponStance\":\"G\"}}");
+            Assert.AreEqual(Key.G, map.GetKey(GameInputAction.WeaponStance), "tecla escolhida pelo jogador fica");
+        }
+
+        [Test]
+        public void ShortcutTiles_CoverEveryAction_AndPackIntoTwoLines()
+        {
+            var tiles = HudShortcutsMenuModel.BuildTiles();
+            Assert.IsTrue(HudShortcutsMenuModel.TilesCoverEveryAction(tiles));
+            foreach (var t in tiles)
+            {
+                Assert.IsFalse(string.IsNullOrEmpty(t.IconId), "ícone para " + t.Label);
+                Assert.IsFalse(string.IsNullOrEmpty(t.Keycap), "tecla para " + t.Label);
+            }
+
+            var counts = new List<int>();
+            var groups = new List<string>();
+            foreach (var t in tiles)
+            {
+                int g = groups.IndexOf(t.Group);
+                if (g < 0) { groups.Add(t.Group); counts.Add(0); g = groups.Count - 1; }
+                counts[g]++;
+            }
+            var lineOf = new List<int>();
+            int lines = HudShortcutsMenuModel.PackSections(counts, HudShortcutsMenu.MaxColumns, lineOf);
+            Assert.LessOrEqual(lines, 2, "atalhos cabem em até 2 linhas → sem rolagem em 1080p");
+            Assert.AreEqual(counts.Count, lineOf.Count);
+        }
+
+        [Test]
+        public void Bestiary_ShowsOnlyWholeRows_AndFitsTheScreen()
+        {
+            foreach (float h in new[] { 1080f, 768f, 1440f, 900f })
+            {
+                int rows = BestiaryCodexPanel.RowsThatFit(h);
+                Assert.GreaterOrEqual(rows, BestiaryCodexPanel.MinRows);
+                if (rows > BestiaryCodexPanel.MinRows)
+                    Assert.LessOrEqual(BestiaryCodexPanel.WindowHeight(rows), h * BestiaryCodexPanel.MaxScreenHeightFraction + 0.01f);
+                float grid = BestiaryCodexPanel.GridViewHeight(rows);
+                Assert.AreEqual(rows * BestiaryCodexPanel.CardHeight + (rows - 1) * BestiaryCodexPanel.CardGap, grid, 0.01f);
+            }
+            Assert.AreEqual(4, BestiaryCodexPanel.RowsThatFit(1080f));
+            Assert.LessOrEqual(BestiaryCodexPanel.WindowWidth, 1920f * 0.85f);
+        }
+    }
+}

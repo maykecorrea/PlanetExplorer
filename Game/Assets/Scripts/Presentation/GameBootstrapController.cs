@@ -518,7 +518,7 @@ namespace PlanetDiscover.Presentation
                 }
 
                 // Controles AAA de Movimento Avançado do Personagem (Exploração 360°):
-                // [Espaço] Pulo físico + animação | [V] Esquiva/Dash | [X] Agachar | [R] Sacar/Guardar Arma | [G] Combo 3-Hits!
+                // [Espaço] Pulo físico + animação | [V] Esquiva/Dash | [X] Agachar | [Z] Sacar/Guardar Arma | [G] Combo 3-Hits!
                 if (GameInputBindings.WasPressed(GameInputAction.Jump) && _heroJumpOffsetY <= 0.01f && _heroJumpVelocityY <= 0f)
                 {
                     _isHeroCrouching = false;

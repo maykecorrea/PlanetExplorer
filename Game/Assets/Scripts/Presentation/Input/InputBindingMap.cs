@@ -129,7 +129,7 @@ namespace PlanetDiscover.Presentation.Input
             new GameInputActionInfo(GameInputAction.Jump, "Pular", "Superfície", Key.Space, GameInputContext.PlanetSurface, "Mesma tecla padrão do ataque; só vale na exploração de superfície, não em Khar-Dûn.", "Pula na exploração da superfície (fora de Khar-Dûn)."),
             new GameInputActionInfo(GameInputAction.SurfaceDodge, "Esquiva (superfície)", "Superfície", Key.V, GameInputContext.PlanetSurface, "", "Esquiva ou avanço rápido na superfície."),
             new GameInputActionInfo(GameInputAction.Crouch, "Agachar", "Superfície", Key.X, GameInputContext.PlanetSurface, "", "Agacha o herói na exploração da superfície."),
-            new GameInputActionInfo(GameInputAction.WeaponStance, "Sacar / guardar arma", "Superfície", Key.R, GameInputContext.PlanetSurface, "", "Saca ou guarda a arma na superfície."),
+            new GameInputActionInfo(GameInputAction.WeaponStance, "Sacar / guardar arma", "Superfície", Key.Z, GameInputContext.PlanetSurface, "", "Saca ou guarda a arma na superfície."),
             new GameInputActionInfo(GameInputAction.WeaponCombo, "Combo da arma", "Superfície", Key.G, GameInputContext.PlanetSurface, "", "Desfere um golpe em sequência com a arma na superfície."),
             new GameInputActionInfo(GameInputAction.ShipLanding, "Pousar Nave-Mãe", "Superfície", Key.L, GameInputContext.PlanetSurface, "", "Manda a Nave-Mãe pousar na superfície."),
             new GameInputActionInfo(GameInputAction.Inventory, "Inventário", "Interface", Key.I, GameInputContext.Always, "", "Abre o inventário (grade 10×8). Aperte de novo para fechar."),
@@ -160,7 +160,7 @@ namespace PlanetDiscover.Presentation.Input
 
         /// <summary>
         /// Conflitos no mapa padrão: duas ações com a mesma tecla e contexto que pode ocorrer ao mesmo tempo.
-        /// Espaço (ataque vs pulo) e R (poção vs sacar arma) não entram — os contextos não se cruzam.
+        /// Espaço (ataque vs pulo) não entra — os contextos não se cruzam. R é só da Poção; sacar/guardar arma usa Z.
         /// </summary>
         public static int CountDefaultContextConflicts()
         {
@@ -323,6 +323,20 @@ namespace PlanetDiscover.Presentation.Input
                 if (Enum.TryParse(an, out GameInputAction action) && Enum.TryParse(kn, out Key key))
                     _keys[action] = key;
             }
+            MigrateLegacyDefaults();
+        }
+
+        /// <summary>
+        /// Contas salvas antes da troca guardavam "Sacar / guardar arma" no R antigo (mesma tecla da Poção).
+        /// Se ainda estiver no R padrão junto com a Poção, passa para o novo padrão (Z) — só se o Z estiver livre.
+        /// </summary>
+        void MigrateLegacyDefaults()
+        {
+            if (GetKey(GameInputAction.WeaponStance) != Key.R || GetKey(GameInputAction.Potion) != Key.R) return;
+            Key target = InfoOf(GameInputAction.WeaponStance).DefaultKey;
+            foreach (var kv in _keys)
+                if (kv.Key != GameInputAction.WeaponStance && kv.Value == target) return;
+            _keys[GameInputAction.WeaponStance] = target;
         }
 
         private static string Escape(string s) => (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
