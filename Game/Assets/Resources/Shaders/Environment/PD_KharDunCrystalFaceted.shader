@@ -144,10 +144,10 @@ Shader "PlanetDiscover/KharDun/CrystalFaceted"
                 sd.smoothness = _Smoothness;
                 sd.normalTS = half3(0, 0, 1);
                 sd.occlusion = 1.0h;
-                half3 core = _CoreColor.rgb * (0.18h + tip * _TipBoost) * facetK;
+                half3 core = _CoreColor.rgb * (0.06h + tip * _TipBoost) * facetK;
                 // "luz por dentro": faces vistas de frente mostram o núcleo, as de lado mostram o rim
                 core *= lerp(0.55h, 1.0h, NdotV);
-                sd.emission = (core * _EmissionStrength + _RimColor.rgb * fres * _RimStrength * (0.35h + 0.65h * h)) * pulseK;
+                sd.emission = (core * _EmissionStrength + _RimColor.rgb * fres * _RimStrength * (0.2h + 0.8h * h)) * pulseK;
                 sd.alpha = 1.0h;
 
                 InputData id = (InputData)0;

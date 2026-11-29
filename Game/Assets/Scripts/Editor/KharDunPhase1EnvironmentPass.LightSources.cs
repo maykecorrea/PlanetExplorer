@@ -90,10 +90,11 @@ namespace PlanetDiscover.EditorTools
         // =====================================================================================
         private sealed class LightFx
         {
-            private Material _flame, _core, _ember, _smoke, _coal, _logs;
+            private Material _flame, _core, _ember, _smoke, _coal, _logs, _pool;
             private Mesh _logMesh;
 
-            public Material Flame => _flame ??= ParticleMatLS("Mat_LS_FireFlipbook", FlameFlipbook(), new Color(2.6f, 1.25f, 0.42f, 1f), false);
+            public Material Flame => _flame ??= ParticleMatLS("Mat_LS_FireFlipbook", FlameFlipbook(), new Color(3.0f, 1.25f, 0.32f, 1f), false);
+            public Material Pool => _pool ??= ParticleMatLS("Mat_LS_FirePool", EmberDot(), new Color(1.3f, 0.55f, 0.16f, 1f), true);
             public Material Core => _core ??= ParticleMatLS("Mat_LS_FireCore", FlameFlipbook(), new Color(3.2f, 2.0f, 0.9f, 1f), true);
             public Material Ember => _ember ??= ParticleMatLS("Mat_LS_Ember", EmberDot(), new Color(4.0f, 1.7f, 0.45f, 1f), true);
             public Material Smoke => _smoke ??= ParticleMatLS("Mat_LS_Smoke", SmokePuff(), new Color(0.17f, 0.15f, 0.14f, 1f), false);
@@ -268,7 +269,7 @@ namespace PlanetDiscover.EditorTools
         private static Material LogMaterial()
         {
             const int w = 128, h = 256;
-            string fa = "fx_ls_log_albedo_v2.png", fe = "fx_ls_log_emission_v2.png";
+            string fa = "fx_ls_log_albedo_v3.png", fe = "fx_ls_log_emission_v3.png";
             var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>($"{LightsTexDir}/{fa}");
             var emis = AssetDatabase.LoadAssetAtPath<Texture2D>($"{LightsTexDir}/{fe}");
             if (albedo == null || emis == null)
@@ -281,9 +282,9 @@ namespace PlanetDiscover.EditorTools
                     float u = (x + 0.5f) / w, v = (y + 0.5f) / h; // u = volta, v = comprimento (1 = ponta no fogo)
                     float fib = Fbm(u * 22f, v * 2.5f, 4);
                     float cracks = 1f - Mathf.Abs(Fbm(u * 10f + 3f, v * 6f + 1f, 4) * 2f - 1f);
-                    float charK = Sstep(0.25f, 0.85f, v);
-                    Color bark = Color.Lerp(new Color(0.20f, 0.13f, 0.08f), new Color(0.11f, 0.075f, 0.05f), fib);
-                    Color charC = Color.Lerp(new Color(0.05f, 0.045f, 0.04f), new Color(0.09f, 0.08f, 0.075f), fib);
+                    float charK = Sstep(0.10f, 0.70f, v);
+                    Color bark = Color.Lerp(new Color(0.11f, 0.075f, 0.05f), new Color(0.06f, 0.045f, 0.035f), fib);
+                    Color charC = Color.Lerp(new Color(0.035f, 0.032f, 0.03f), new Color(0.13f, 0.12f, 0.115f), fib * fib);
                     Color c = Color.Lerp(bark, charC, charK) * Mathf.Lerp(1f, 0.55f, Mathf.Pow(cracks, 6f));
                     c.a = 1f;
                     pa[y * w + x] = c;
@@ -302,7 +303,7 @@ namespace PlanetDiscover.EditorTools
             m.enableInstancing = true;
             m.SetTexture("_BaseMap", albedo);
             m.SetColor("_BaseColor", Color.white);
-            m.SetFloat("_Smoothness", 0.12f);
+            m.SetFloat("_Smoothness", 0.05f);
             m.SetFloat("_Metallic", 0f);
             m.SetTexture("_EmissionMap", emis);
             m.SetColor("_EmissionColor", new Color(1.8f, 1.8f, 1.8f));
@@ -315,7 +316,7 @@ namespace PlanetDiscover.EditorTools
         /// <summary>Tora de 1 m (eixo +Y, base em 0, ponta no fogo em 1) com casca irregular; UV v = comprimento.</summary>
         private static Mesh BuildLogMesh()
         {
-            string path = $"{LightsMeshDir}/LS_CharredLog.asset";
+            string path = $"{LightsMeshDir}/LS_CharredLog_v3.asset";
             var have = AssetDatabase.LoadAssetAtPath<Mesh>(path);
             if (have != null && have.vertexCount > 0) return have;
             const int seg = 10, rings = 6;
@@ -326,7 +327,7 @@ namespace PlanetDiscover.EditorTools
                 for (int s = 0; s <= seg; s++)
                 {
                     float u = s / (float)seg, a = u * Mathf.PI * 2f;
-                    float rad = 0.5f * (0.88f + 0.24f * Mathf.PerlinNoise(u * 4f + 1.7f, v * 3f + 0.3f)) * Mathf.Lerp(1f, 0.82f, v);
+                    float rad = 0.5f * (0.78f + 0.44f * Mathf.PerlinNoise(u * 3f + 1.7f, v * 4f + 0.3f)) * Mathf.Lerp(1f, 0.72f, v * v);
                     verts.Add(new Vector3(Mathf.Cos(a) * rad, v, Mathf.Sin(a) * rad));
                     uvs.Add(new Vector2(u, v));
                 }
@@ -458,31 +459,33 @@ namespace PlanetDiscover.EditorTools
 
         private static void UpgradeFire(SceneCtx ctx, Transform root, float s, bool campfire, LightFx lx)
         {
+            if (root.name == "EnvF1_Braseiro_CidadeDoKoor" && ctx.HasBrazier)
+                root.position = ctx.BrazierPos + new Vector3(0.9f, 0f, -0.9f); // estava meio dentro da tenda do abrigo
             Vector3 basePos = root.position; // CreateFire: raiz no chão, no centro do fogo
 
             // 1) Chama principal: flipbook alpha (cobre o chão mesmo sob sol), cor quente HDR
-            var flames = ChildPS(root, "Chamas", basePos + Vector3.up * 0.08f * s, lx.Flame);
+            var flames = ChildPS(root, "Chamas", basePos + Vector3.up * 0.30f * s, lx.Flame);
             {
                 var main = flames.main;
                 main.loop = true; main.duration = 1f; main.prewarm = true; main.playOnAwake = true;
-                main.startLifetime = new ParticleSystem.MinMaxCurve(0.65f, 1.0f);
-                main.startSpeed = new ParticleSystem.MinMaxCurve(0.35f * s, 0.75f * s);
-                main.startSize = new ParticleSystem.MinMaxCurve(0.75f * s, 1.15f * s);
+                main.startLifetime = new ParticleSystem.MinMaxCurve(0.7f, 1.1f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(0.30f * s, 0.65f * s);
+                main.startSize = new ParticleSystem.MinMaxCurve(1.3f * s, 1.8f * s);
                 main.startRotation = new ParticleSystem.MinMaxCurve(-0.18f, 0.18f);
                 main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.95f, 0.85f, 1f), new Color(1f, 0.80f, 0.60f, 1f));
                 main.gravityModifier = -0.08f;
                 main.maxParticles = 40;
                 main.simulationSpace = ParticleSystemSimulationSpace.World;
                 main.scalingMode = ParticleSystemScalingMode.Shape;
-                var em = flames.emission; em.enabled = true; em.rateOverTime = 22f;
+                var em = flames.emission; em.enabled = true; em.rateOverTime = 26f;
                 var sh = flames.shape;
                 sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 6f; sh.radius = 0.20f * s;
                 sh.rotation = new Vector3(-90f, 0f, 0f);
                 var col = flames.colorOverLifetime; col.enabled = true;
                 col.color = new ParticleSystem.MinMaxGradient(Grad(
-                    new[] { new Color(1f, 0.92f, 0.62f), new Color(1f, 0.62f, 0.20f), new Color(0.92f, 0.30f, 0.07f), new Color(0.35f, 0.08f, 0.02f) },
-                    new[] { 0f, 0.25f, 0.62f, 1f },
-                    new[] { 0f, 0.95f, 0.75f, 0f }, new[] { 0f, 0.10f, 0.55f, 1f }));
+                    new[] { new Color(1f, 0.85f, 0.50f), new Color(1f, 0.55f, 0.16f), new Color(0.90f, 0.26f, 0.05f), new Color(0.30f, 0.06f, 0.02f) },
+                    new[] { 0f, 0.22f, 0.60f, 1f },
+                    new[] { 0f, 1f, 0.85f, 0f }, new[] { 0f, 0.08f, 0.55f, 1f }));
                 var sol = flames.sizeOverLifetime; sol.enabled = true;
                 var curve = new AnimationCurve(new Keyframe(0f, 0.55f), new Keyframe(0.25f, 1f), new Keyframe(1f, 0.55f));
                 sol.size = new ParticleSystem.MinMaxCurve(1f, curve);
@@ -494,13 +497,13 @@ namespace PlanetDiscover.EditorTools
             }
 
             // 2) Núcleo aditivo amarelo-branco (é ele que passa do bloom)
-            var core = ChildPS(root, "Nucleo", basePos + Vector3.up * 0.05f * s, lx.Core);
+            var core = ChildPS(root, "Nucleo", basePos + Vector3.up * 0.18f * s, lx.Core);
             {
                 var main = core.main;
                 main.loop = true; main.duration = 1f; main.prewarm = true; main.playOnAwake = true;
                 main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.55f);
                 main.startSpeed = new ParticleSystem.MinMaxCurve(0.25f * s, 0.5f * s);
-                main.startSize = new ParticleSystem.MinMaxCurve(0.38f * s, 0.6f * s);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.55f * s, 0.8f * s);
                 main.startRotation = new ParticleSystem.MinMaxCurve(-0.12f, 0.12f);
                 main.maxParticles = 24;
                 main.simulationSpace = ParticleSystemSimulationSpace.World;
@@ -588,6 +591,23 @@ namespace PlanetDiscover.EditorTools
             bed.rotation = Quaternion.Euler(90f, 0f, 0f);
             bed.localScale = Vector3.one * (campfire ? 1.0f : 1.3f) * s;
             bed.GetComponent<MeshRenderer>().sharedMaterial = lx.Coal;
+
+            // 5b) Poça de luz quente no chão (aditiva, gaussiana): o chão em volta "acende" mesmo sob o sol da Zona A
+            var pool = root.Find("LS_PocaDeLuz");
+            if (pool == null)
+            {
+                var go = new GameObject("LS_PocaDeLuz");
+                go.transform.SetParent(root, false);
+                go.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                pool = go.transform;
+            }
+            pool.position = basePos + Vector3.up * 0.03f;
+            pool.rotation = Quaternion.Euler(90f, 0f, 0f);
+            pool.localScale = Vector3.one * (campfire ? 4.2f : 3.4f) * s;
+            pool.GetComponent<MeshRenderer>().sharedMaterial = lx.Pool;
 
             // 6) Lenha carbonizada em "tenda" (só fogueira/braseiro; o fogo da nave queima destroço)
             var logs = root.Find("LS_Lenha");
@@ -683,11 +703,10 @@ namespace PlanetDiscover.EditorTools
             string n = m.name;
             if (n.StartsWith("Mat_LS_Crystal_", StringComparison.Ordinal)) return true;
             if (n.Contains("CrystalBlue")) return true;
-            if (n.Contains("Chalcedony") || n.Contains("crystal_facets")) return true;
+            if (n.Contains("Chalcedony")) return true;
             if (propKey == "prop_crystal_cluster" || propKey == "ZA_prop_crystal_cluster")
                 return n.Contains("crystal_cluster");
-            if (propKey == "cristal_destino") return n.Contains("cristal_destino");
-            return false;
+            return false; // cristal_destino/pedestal/lanterna: arte própria (só a emissão é contida, ver TameHeroCrystal)
         }
 
         /// <summary>Metais do cristal do destino/lanterna não brilham (a variação Glow do passe antigo acendia tudo).</summary>
@@ -712,19 +731,19 @@ namespace PlanetDiscover.EditorTools
             else if (m.shader != sh) m.shader = sh;
             m.enableInstancing = true;
             Color h = hue; h.a = 1f;
-            m.SetColor("_BaseColor", new Color(h.r * 0.16f + 0.02f, h.g * 0.16f + 0.02f, h.b * 0.16f + 0.03f, 1f));
-            m.SetColor("_DeepColor", new Color(h.r * 0.04f, h.g * 0.04f, h.b * 0.06f + 0.01f, 1f));
-            m.SetColor("_CoreColor", h * 1.25f);
-            Color rim = Color.Lerp(h, Color.white, 0.35f);
+            m.SetColor("_BaseColor", new Color(h.r * 0.10f + 0.02f, h.g * 0.10f + 0.025f, h.b * 0.10f + 0.03f, 1f));
+            m.SetColor("_DeepColor", new Color(h.r * 0.025f + 0.005f, h.g * 0.025f + 0.008f, h.b * 0.04f + 0.012f, 1f));
+            m.SetColor("_CoreColor", Color.Lerp(h, Color.white, 0.2f) * 1.4f);
+            Color rim = Color.Lerp(h, Color.white, 0.45f);
             m.SetColor("_RimColor", rim * 1.6f);
-            float strength = sunny ? 1.25f : (tier >= 2 ? 1.0f : 0.85f);
+            float strength = sunny ? 1.25f : 0.8f;
             m.SetFloat("_EmissionStrength", strength);
             m.SetFloat("_RimStrength", sunny ? 0.9f : 1.0f);
             m.SetFloat("_RimPower", 3.0f);
             m.SetFloat("_Facet", 0.85f);
             m.SetFloat("_FacetVariation", 0.6f);
             m.SetFloat("_HeightRange", 1.4f);
-            m.SetFloat("_TipBoost", 1.5f);
+            m.SetFloat("_TipBoost", sunny ? 2.2f : 1.4f);
             m.SetFloat("_Smoothness", 0.92f);
             m.SetFloat("_PulseAmount", 0.22f);
             m.SetFloat("_PulseSpeed", KharDunEnvLight.CrystalPulseSpeed);
@@ -756,6 +775,14 @@ namespace PlanetDiscover.EditorTools
                         m.SetColor("_EmissionColor", Color.black);
                         m.DisableKeyword("_EMISSION");
                         EditorUtility.SetDirty(m);
+                        continue;
+                    }
+                    if (key == "cristal_destino" && m.name.StartsWith("Mat_EnvF1_Glow_", StringComparison.Ordinal) && m.HasProperty("_EmissionColor"))
+                    {
+                        // cristal do destino: emissão 2,8 estourava em branco chapado (luz poluída) -> 1,5
+                        Color e = m.GetColor("_EmissionColor");
+                        float mx = Mathf.Max(e.r, Mathf.Max(e.g, e.b));
+                        if (mx > 1.5f) { m.SetColor("_EmissionColor", e * (1.5f / mx)); EditorUtility.SetDirty(m); }
                         continue;
                     }
                     if (key == null && !m.name.Contains("CrystalBlue")) continue;
