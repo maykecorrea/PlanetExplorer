@@ -34,7 +34,9 @@ namespace PlanetDiscover.Presentation.UI
 
     /// <summary>
     /// Feed vertical de loot (estilo Ravendawn) em UI Toolkit, com pool de linhas e tempo unscaled.
-    /// Cada linha usa a moldura <c>input_login_field_bar</c>; cada miniatura, um <c>loot_slot_tier*</c> com glow de raridade.
+    /// Trilho direito, abaixo do minimapa, com a aba neon « / » (recolhe/expande; recolhido mostra +N novos).
+    /// Linhas de vidro cósmico com faixa de raridade; miniatura em <c>loot_slot_tier*</c> com glow de raridade.
+    /// Mouse em cima de uma linha segura o feed (LootFeedModel.SetHoverHold).
     /// </summary>
     public sealed class LootFeedOverlay : MonoBehaviour
     {
@@ -51,6 +53,34 @@ namespace PlanetDiscover.Presentation.UI
         private readonly LootFeedModel _model = new LootFeedModel();
         private readonly RowView[] _pool = new RowView[PoolSize];
         private bool _built;
+        private VisualElement _tab;
+        private Label _tabLabel;
+        private Label _tabGlyph;
+        private Label _badge;
+        private bool _collapsed;
+        private int _unseen;
+        private int _hoverCount;
+        private int _rowsVisible = (int)LootFeedLayout.MaxRows;
+        private float _tabPulse;
+
+        /// <summary>Topo do feed (px lógicos a partir do topo). Khar-Dûn: abaixo do minimapa do trilho direito.</summary>
+        public static float RightColumnTop { get; private set; } = LootFeedLayout.Top;
+        /// <summary>Espaço reservado embaixo (dock de itens / coluna de consumíveis).</summary>
+        public static float RightColumnBottomReserve { get; private set; } = LootFeedLayout.DefaultBottomReserve;
+        public const string PrefKeyCollapsed = "pd.hud.lootFeed.collapsed";
+
+        public bool IsCollapsed => _collapsed;
+        public int UnseenCount => _unseen;
+        public int RowsVisible => _rowsVisible;
+        public string TabText => _tabGlyph != null ? _tabGlyph.text : "";
+
+        /// <summary>Cada cena diz onde o trilho direito começa e quanto reservar embaixo.</summary>
+        public static void ConfigureRightColumn(float top, float bottomReserve)
+        {
+            RightColumnTop = top;
+            RightColumnBottomReserve = bottomReserve;
+            if (_instance != null && _instance._built) _instance.ApplyStackLayout();
+        }
 
         public LootFeedModel Model => _model;
         public static LootFeedOverlay Instance => _instance;
@@ -97,14 +127,34 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_instance == null) return;
             _instance._model.Clear();
-            if (_instance._built) _instance.RecycleAllRows();
+            _instance._unseen = 0;
+            _instance._hoverCount = 0;
+            if (_instance._built) { _instance.RecycleAllRows(); _instance.RefreshTab(); }
         }
+
+        public void SetCollapsed(bool collapsed)
+        {
+            _collapsed = collapsed;
+            PlayerPrefs.SetInt(PrefKeyCollapsed, collapsed ? 1 : 0);
+            if (!collapsed) _unseen = 0;
+            if (collapsed && _hoverCount > 0) { _hoverCount = 0; _model.SetHoverHold(false); }
+            RefreshTab();
+            ApplyPositions(0f, true);
+        }
+
+        public void ToggleCollapsed() => SetCollapsed(!_collapsed);
 
         public static void Present(IList<LootFeedEntry> entries)
         {
             var ov = Ensure();
             bool wasEmpty = ov._model.Count == 0;
             ov._model.Push(entries);
+            if (ov._collapsed && entries != null)
+            {
+                ov._unseen += entries.Count;
+                ov._tabPulse = 1f;
+                ov.RefreshTab();
+            }
             ov.ReconcileRows(snap: wasEmpty);
         }
 
@@ -138,17 +188,32 @@ namespace PlanetDiscover.Presentation.UI
         private void OnDestroy()
         {
             if (_instance == this) _instance = null;
+            HudSafeArea.Changed -= ApplyStackLayout;
         }
 
         private void Update()
         {
             if (!_built) return;
+            if (_yielding) return; // inventário aberto: o feed pausa (as linhas aparecem ao fechar)
             int before = _model.Count;
             _model.Tick(Time.unscaledDeltaTime);
             if (_model.Count != before)
                 ReconcileRows(snap: false);
             ApplyPositions(Time.unscaledDeltaTime, snap: false);
+            if (_tabPulse > 0f && _tab != null)
+            {
+                _tabPulse = Mathf.Max(0f, _tabPulse - Time.unscaledDeltaTime / 0.9f);
+                float k = Mathf.Sin(_tabPulse * Mathf.PI);
+                _tab.style.borderTopColor = _tab.style.borderBottomColor = _tab.style.borderLeftColor = _tab.style.borderRightColor =
+                    Color.Lerp(TabRim, Color.white, k * 0.6f);
+            }
         }
+
+        private bool _yielding;
+        public bool IsYieldingToSidebar => _yielding;
+
+        private static readonly Color TabRim = new Color(0.36f, 0.90f, 1f, 0.85f);
+        private static readonly Color GlassBg = new Color(0.020f, 0.032f, 0.075f, 0.84f);
 
         private void EnsureBuilt()
         {
@@ -184,32 +249,129 @@ namespace PlanetDiscover.Presentation.UI
             if (design != null && !_root.styleSheets.Contains(design))
                 _root.styleSheets.Add(design);
 
-            var place = LootFeedLayout.Compute(1920f, 1080f);
             _stack = new VisualElement { name = "loot_feed_stack", pickingMode = PickingMode.Ignore };
             _stack.style.position = Position.Absolute;
-            _stack.style.left = place.Left;
-            _stack.style.bottom = place.Bottom;
-            _stack.style.width = place.Width;
-            _stack.style.height = place.Height;
+            _stack.style.width = LootFeedLayout.Width;
             _stack.style.overflow = Overflow.Visible;
             _root.Add(_stack);
+            BuildTab();
+            _collapsed = PlayerPrefs.GetInt(PrefKeyCollapsed, 0) == 1;
+            ApplyStackLayout();
+            HudSafeArea.Changed -= ApplyStackLayout;
+            HudSafeArea.Changed += ApplyStackLayout;
 
             for (int i = 0; i < PoolSize; i++)
                 _pool[i] = CreateRow(i);
 
             _built = true;
+            RefreshTab();
+        }
+
+        private void ApplyStackLayout()
+        {
+            if (this == null) { HudSafeArea.Changed -= ApplyStackLayout; return; }
+            if (_stack == null) return;
+            _rowsVisible = LootFeedLayout.RowsThatFit(LootFeedLayout.ReferenceHeight, RightColumnTop, RightColumnBottomReserve);
+            _yielding = HudRightRailStyle.YieldsToSidebar(HudSafeArea.RightInset);
+            _stack.style.display = _yielding ? DisplayStyle.None : DisplayStyle.Flex;
+            _stack.style.right = LootFeedLayout.RightMargin + HudSafeArea.RightInset;
+            _stack.style.top = RightColumnTop;
+            _stack.style.height = LootFeedLayout.StackHeight(_rowsVisible);
+            if (_built) ReconcileRows(snap: false);
+        }
+
+        private void BuildTab()
+        {
+            _tab = new VisualElement { name = "loot_feed_tab", pickingMode = PickingMode.Position };
+            _tab.style.position = Position.Absolute;
+            _tab.style.right = 0;
+            _tab.style.top = 0;
+            _tab.style.height = LootFeedLayout.TabHeight;
+            _tab.style.flexDirection = FlexDirection.Row;
+            _tab.style.alignItems = Align.Center;
+            _tab.style.paddingLeft = 12;
+            _tab.style.paddingRight = 12;
+            _tab.style.backgroundColor = GlassBg;
+            SetBorder(_tab, 1f, TabRim, 8f);
+            _tab.RegisterCallback<ClickEvent>(_ => ToggleCollapsed());
+            _tab.RegisterCallback<PointerEnterEvent>(_ => _tab.style.backgroundColor = new Color(0.05f, 0.10f, 0.18f, 0.92f));
+            _tab.RegisterCallback<PointerLeaveEvent>(_ => _tab.style.backgroundColor = GlassBg);
+            _stack.Add(_tab);
+
+            _tabGlyph = new Label("»") { name = "glyph", pickingMode = PickingMode.Ignore };
+            _tabGlyph.style.fontSize = 18;
+            _tabGlyph.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _tabGlyph.style.color = new Color(0.55f, 0.94f, 1f, 1f);
+            _tabGlyph.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _tabGlyph.style.marginRight = 6;
+            _tabGlyph.style.paddingLeft = 0; _tabGlyph.style.paddingRight = 0;
+            _tab.Add(_tabGlyph);
+
+            _tabLabel = new Label("SAQUE") { name = "label", pickingMode = PickingMode.Ignore };
+            _tabLabel.style.fontSize = 12;
+            _tabLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _tabLabel.style.color = new Color(0.86f, 0.94f, 1f, 0.95f);
+            _tabLabel.style.letterSpacing = 1.5f;
+            _tabLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _tabLabel.style.paddingLeft = 0; _tabLabel.style.paddingRight = 0;
+            _tab.Add(_tabLabel);
+
+            _badge = new Label("") { name = "badge", pickingMode = PickingMode.Ignore };
+            _badge.style.fontSize = 11;
+            _badge.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _badge.style.color = new Color(0.02f, 0.05f, 0.10f, 1f);
+            _badge.style.backgroundColor = new Color(0.45f, 0.94f, 1f, 1f);
+            _badge.style.marginLeft = 8;
+            _badge.style.paddingLeft = 6; _badge.style.paddingRight = 6;
+            _badge.style.height = 16;
+            _badge.style.unityTextAlign = TextAnchor.MiddleCenter;
+            SetBorder(_badge, 0f, Color.clear, 8f);
+            _badge.style.display = DisplayStyle.None;
+            _tab.Add(_badge);
+        }
+
+        private void RefreshTab()
+        {
+            if (_tab == null) return;
+            // Recolhido: « puxa o feed de volta. Aberto: » empurra para a borda.
+            _tabGlyph.text = _collapsed ? "«" : "»";
+            bool showBadge = _collapsed && _unseen > 0;
+            _badge.text = showBadge ? "+" + Mathf.Min(_unseen, 99) : "";
+            _badge.style.display = showBadge ? DisplayStyle.Flex : DisplayStyle.None;
+            _tab.style.opacity = (!_collapsed && _model.Count == 0) ? 0.72f : 1f;
+        }
+
+        private static void SetBorder(VisualElement e, float w, Color c, float radius)
+        {
+            e.style.borderTopWidth = w; e.style.borderBottomWidth = w; e.style.borderLeftWidth = w; e.style.borderRightWidth = w;
+            e.style.borderTopColor = c; e.style.borderBottomColor = c; e.style.borderLeftColor = c; e.style.borderRightColor = c;
+            e.style.borderTopLeftRadius = radius; e.style.borderTopRightRadius = radius;
+            e.style.borderBottomLeftRadius = radius; e.style.borderBottomRightRadius = radius;
+        }
+
+        private void OnRowHover(bool enter)
+        {
+            _hoverCount = Mathf.Max(0, _hoverCount + (enter ? 1 : -1));
+            _model.SetHoverHold(_hoverCount > 0);
         }
 
         private RowView CreateRow(int index)
         {
-            var root = new VisualElement { name = "loot_feed_row_" + index, pickingMode = PickingMode.Ignore };
+            var root = new VisualElement { name = "loot_feed_row_" + index, pickingMode = PickingMode.Position };
             root.style.position = Position.Absolute;
             root.style.left = 0;
             root.style.right = 0;
+            root.style.height = LootFeedLayout.RowHeight;
             root.style.flexDirection = FlexDirection.Row;
             root.style.alignItems = Align.Center;
             root.style.display = DisplayStyle.None;
-            OrnateUiFrames.ApplySlimRowFrame(root);
+            root.style.backgroundColor = GlassBg;
+            SetBorder(root, 1f, new Color(0.36f, 0.90f, 1f, 0.30f), 6f);
+            root.style.borderLeftWidth = 3f;
+            root.style.paddingLeft = 8;
+            root.style.paddingRight = 12;
+            root.RegisterCallback<PointerEnterEvent>(_ => OnRowHover(true));
+            root.RegisterCallback<PointerLeaveEvent>(_ => OnRowHover(false));
             _stack.Add(root);
 
             var slot = new VisualElement { name = "slot", pickingMode = PickingMode.Ignore };
@@ -307,7 +469,8 @@ namespace PlanetDiscover.Presentation.UI
                     RecycleView(view);
             }
 
-            for (int i = 0; i < n; i++)
+            int shown = Mathf.Min(n, _rowsVisible);
+            for (int i = 0; i < shown; i++)
             {
                 var entry = _model[i];
                 var view = FindBound(entry);
@@ -316,8 +479,8 @@ namespace PlanetDiscover.Presentation.UI
                     view = Rent();
                     if (view == null) continue;
                     Bind(view, entry);
-                    view.DisplayY = TargetY(i, n, step);
-                    if (!snap) view.DisplayY -= step * 0.35f;
+                    view.DisplayY = LootFeedLayout.RowTop(i);
+                    if (!snap) view.DisplayY += step * 0.35f;
                 }
                 else if (entry.WantsPulse)
                 {
@@ -327,7 +490,23 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
+            // linhas além do que cabe voltam ao pool (reaparecem quando as de cima saírem)
+            for (int p = 0; p < PoolSize; p++)
+            {
+                var view = _pool[p];
+                if (!view.InUse) continue;
+                int idx = IndexOfModel(view.Bound);
+                if (idx < 0 || idx >= _rowsVisible) RecycleView(view);
+            }
+            RefreshTab();
             if (snap) ApplyPositions(0f, true);
+        }
+
+        private int IndexOfModel(LootFeedEntry entry)
+        {
+            for (int i = 0; i < _model.Count; i++)
+                if (ReferenceEquals(_model[i], entry)) return i;
+            return -1;
         }
 
         private bool ContainsModel(LootFeedEntry entry)
@@ -360,8 +539,9 @@ namespace PlanetDiscover.Presentation.UI
                 var entry = _model[i];
                 var view = FindBound(entry);
                 if (view == null) continue;
+                if (_collapsed) { view.Root.style.display = DisplayStyle.None; continue; }
 
-                float target = TargetY(i, n, step);
+                float target = LootFeedLayout.RowTop(i);
                 view.DisplayY = snap ? target : Mathf.Lerp(view.DisplayY, target, t);
 
                 float alpha = entry.IsFading ? Mathf.Clamp01(1f - entry.Fade01) : 1f;
@@ -380,17 +560,11 @@ namespace PlanetDiscover.Presentation.UI
 
                 var root = view.Root;
                 root.style.display = DisplayStyle.Flex;
-                root.style.bottom = view.DisplayY;
-                root.style.left = slide;
+                root.style.top = view.DisplayY;
+                root.style.translate = new Translate(slide, 0f);
                 root.style.opacity = alpha;
                 root.style.scale = new Scale(new Vector3(scale, scale, 1f));
             }
-        }
-
-        private static float TargetY(int indexFromTop, int count, float step)
-        {
-            int fromBottom = count - 1 - indexFromTop;
-            return fromBottom * step;
         }
 
         private void Bind(RowView view, LootFeedEntry entry)
@@ -400,10 +574,13 @@ namespace PlanetDiscover.Presentation.UI
             view.PulseT = 0f;
             view.Root.style.display = DisplayStyle.Flex;
             view.Root.style.opacity = 1f;
-            view.Root.style.left = 0;
+            view.Root.style.translate = new Translate(0f, 0f);
             view.Root.style.scale = new Scale(Vector3.one);
 
             Color accent = AccentOf(entry);
+            view.Root.style.borderLeftColor = accent;
+            var rimC = new Color(accent.r, accent.g, accent.b, 0.34f);
+            view.Root.style.borderTopColor = rimC; view.Root.style.borderBottomColor = rimC; view.Root.style.borderRightColor = rimC;
             EquipmentRarityTier slotTier = entry.Kind == LootFeedEntryKind.Item
                 ? entry.Rarity
                 : EquipmentRarityTier.Normal;
@@ -478,7 +655,7 @@ namespace PlanetDiscover.Presentation.UI
             view.PulseT = 0f;
             view.Root.style.display = DisplayStyle.None;
             view.Root.style.opacity = 1f;
-            view.Root.style.left = 0;
+            view.Root.style.translate = new Translate(0f, 0f);
             view.Root.style.scale = new Scale(Vector3.one);
             view.Name.style.display = DisplayStyle.Flex;
             view.Amount.style.flexGrow = 0;

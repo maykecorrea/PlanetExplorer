@@ -121,8 +121,13 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Timing_HoldHalfSecond_ThenStaggerTwoTenthsFromTheTop()
+        public void Timing_LongHold_ThenSlowCascadeFromTheTop()
         {
+            // Mayke: "os itens do loot tão sumindo muito rápido" — antes 0,5 s visível + 0,2 s de fade.
+            Assert.That(LootFeedModel.HoldSeconds, Is.InRange(12f, 15f), "fica ~12-15 s na tela");
+            Assert.GreaterOrEqual(LootFeedModel.FadeSeconds, 1.2f, "fade lento");
+            Assert.GreaterOrEqual(LootFeedModel.StaggerSeconds, 0.4f);
+
             _batch.Add(Item("A", EquipmentRarityTier.Epic));
             _batch.Add(Item("B", EquipmentRarityTier.Rare));
             _batch.Add(Item("C", EquipmentRarityTier.Normal));
@@ -138,37 +143,45 @@ namespace PlanetDiscover.Tests.EditMode
 
             _feed.Tick(0.05f);
             Assert.AreEqual(LootFeedModel.Phase.Dismissing, _feed.CurrentPhase);
-            Assert.IsTrue(_feed[0].IsFading, "No 0,5 s a linha do topo começa o fade.");
+            Assert.IsTrue(_feed[0].IsFading, "No fim do hold a linha do topo começa o fade.");
             Assert.AreEqual(0f, _feed[0].Fade01, 0.001f, "O frame em que o fade começa ainda está opaco.");
             Assert.IsFalse(_feed[1].IsFading);
-            Assert.AreEqual(5, _feed.Count);
 
             _feed.Tick(LootFeedModel.StaggerSeconds);
-            Assert.AreEqual(4, _feed.Count, "A cada 0,2 s a linha do topo termina o fade e sai; a lista sobe.");
-            Assert.AreEqual("B", _feed[0].DisplayName);
-            Assert.IsTrue(_feed[0].IsFading, "A próxima linha do topo entra em fade no mesmo compasso de 0,2 s.");
-            Assert.AreEqual(0f, _feed[0].Fade01, 0.001f);
-            Assert.AreEqual("C", _feed[1].DisplayName);
-            Assert.IsFalse(_feed[1].IsFading);
+            Assert.AreEqual(5, _feed.Count, "Fade lento: a do topo ainda está saindo quando a próxima começa.");
+            Assert.IsTrue(_feed[1].IsFading, "A próxima entra em fade no compasso do stagger.");
+            Assert.Greater(_feed[0].Fade01, 0.2f);
+            Assert.Less(_feed[0].Fade01, 1f);
+            Assert.IsFalse(_feed[2].IsFading);
 
-            _feed.Tick(LootFeedModel.StaggerSeconds);
-            Assert.AreEqual(3, _feed.Count);
-            Assert.AreEqual("C", _feed[0].DisplayName);
-            Assert.IsTrue(_feed[0].IsFading);
-
-            _feed.Tick(LootFeedModel.StaggerSeconds);
-            Assert.AreEqual(2, _feed.Count);
-            Assert.AreEqual(LootFeedKeys.Experience, _feed[0].Key);
-            Assert.IsTrue(_feed[0].IsFading);
-
-            _feed.Tick(LootFeedModel.StaggerSeconds);
-            Assert.AreEqual(1, _feed.Count);
-            Assert.AreEqual(LootFeedKeys.Sovereigns, _feed[0].Key);
-            Assert.IsTrue(_feed[0].IsFading);
-
-            _feed.Tick(LootFeedModel.FadeSeconds);
+            // Some tudo depois de stagger×(n-1) + fade
+            float rest = LootFeedModel.StaggerSeconds * 3f + LootFeedModel.FadeSeconds + 0.05f;
+            for (float t = 0f; t < rest; t += 0.05f) _feed.Tick(0.05f);
             Assert.AreEqual(0, _feed.Count);
             Assert.AreEqual(LootFeedModel.Phase.Idle, _feed.CurrentPhase);
+        }
+
+        [Test]
+        public void Timing_HoverHoldFreezesAndRestoresOpacity_ThenResumesWithGrace()
+        {
+            _batch.Add(Item("A", EquipmentRarityTier.Rare));
+            _batch.Add(Item("B", EquipmentRarityTier.Normal));
+            _feed.Push(_batch);
+            _feed.Tick(LootFeedModel.HoldSeconds + LootFeedModel.StaggerSeconds * 0.5f);
+            Assert.AreEqual(LootFeedModel.Phase.Dismissing, _feed.CurrentPhase);
+            Assert.IsTrue(_feed[0].IsFading);
+
+            _feed.SetHoverHold(true);
+            Assert.IsFalse(_feed[0].IsFading, "Mouse em cima: quem estava saindo volta opaco.");
+            Assert.AreEqual(0f, _feed[0].Fade01, 0.001f);
+            _feed.Tick(120f);
+            Assert.AreEqual(2, _feed.Count, "Com o mouse em cima nada sai, nem depois de 2 min.");
+
+            _feed.SetHoverHold(false);
+            Assert.AreEqual(LootFeedModel.Phase.Holding, _feed.CurrentPhase);
+            Assert.GreaterOrEqual(_feed.HoldLeft, LootFeedModel.ResumeHoldSeconds - 0.001f);
+            _feed.Tick(LootFeedModel.ResumeHoldSeconds - 0.1f);
+            Assert.IsFalse(_feed[0].IsFading, "Ainda segura alguns segundos depois de tirar o mouse.");
         }
 
         [Test]
@@ -182,7 +195,7 @@ namespace PlanetDiscover.Tests.EditMode
 
             _feed.Push(new List<LootFeedEntry> { Item("B", EquipmentRarityTier.Rare) });
             _feed.Tick(LootFeedModel.HoldSeconds - 0.05f);
-            Assert.AreEqual(LootFeedModel.Phase.Holding, _feed.CurrentPhase, "Chegada no hold recomeça os 0,5 s.");
+            Assert.AreEqual(LootFeedModel.Phase.Holding, _feed.CurrentPhase, "Chegada no hold recomeça o hold inteiro.");
             Assert.IsFalse(_feed[0].IsFading);
 
             _feed.Tick(0.05f);
@@ -244,9 +257,10 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Layout_DoesNotOverlapHudAt1080pAnd1440p()
+        public void Layout_RightRail_DoesNotOverlapHudAt1080p768pAnd1440p()
         {
             AssertLayoutFree(1920f, 1080f, inventoryOpen: false);
+            AssertLayoutFree(1366f, 768f, inventoryOpen: false);
             AssertLayoutFree(2560f, 1440f, inventoryOpen: false);
             AssertLayoutFree(1920f, 1080f, inventoryOpen: true);
             AssertLayoutFree(2560f, 1440f, inventoryOpen: true);
@@ -255,32 +269,43 @@ namespace PlanetDiscover.Tests.EditMode
 
         private static void AssertLayoutFree(float screenW, float screenH, bool inventoryOpen)
         {
-            var place = LootFeedLayout.Compute(screenW, screenH);
+            var probe = LootFeedLayout.Compute(screenW, screenH);
+            float inset = inventoryOpen ? InventorySidebarLayout.Compute(probe.LogicalWidth, probe.LogicalHeight).RightInset : 0f;
+            var place = LootFeedLayout.Compute(screenW, screenH, inset);
             var feed = LootFeedLayout.ToRect(place);
-            float inset = 0f;
+            float lw = place.LogicalWidth, lh = place.LogicalHeight;
+            string at = $" em {screenW}x{screenH} (inventário {(inventoryOpen ? "aberto" : "fechado")})";
+
+            if (inventoryOpen)
+                Assert.IsFalse(LootFeedLayout.Intersects(feed, LootFeedLayout.InventorySidebarRect(lw, lh)), "Feed encosta na sidebar" + at);
+            Assert.IsFalse(LootFeedLayout.Intersects(feed, LootFeedLayout.SkillBarRect(lw)), "Feed encosta na skill bar" + at);
+            Assert.IsFalse(LootFeedLayout.Intersects(feed, LootFeedLayout.RailMinimapRect(lw, lh, inset)), "Feed encosta no minimapa" + at);
+            Assert.IsFalse(LootFeedLayout.Intersects(feed, LootFeedLayout.RailDockRect(lw, lh, inset)), "Feed encosta no dock de itens" + at);
+            Assert.IsFalse(LootFeedLayout.Intersects(feed, LootFeedLayout.RailTopToggleRect(lw, lh, inset)), "Feed encosta no toggle de Atalhos" + at);
+            Assert.IsFalse(LootFeedLayout.Intersects(feed, LootFeedLayout.PartyRect(lh)), "Feed encosta na party" + at);
+            Assert.IsFalse(LootFeedLayout.Intersects(feed, LootFeedLayout.ChestModalRect(lw, lh)), "Feed encosta no modal do baú" + at);
             if (inventoryOpen)
             {
-                var side = LootFeedLayout.InventorySidebarRect(place.LogicalWidth, place.LogicalHeight);
-                inset = InventorySidebarLayout.Compute(place.LogicalWidth, place.LogicalHeight).RightInset;
-                Assert.IsFalse(LootFeedLayout.Intersects(feed, side),
-                    $"Feed encosta na sidebar em {screenW}x{screenH}");
+                // Inventário aberto: o feed pausa e some (não invade o modal do baú nem a skill bar).
+                Assert.AreEqual(0, place.Rows, "Feed pausado com o inventário aberto" + at);
+                Assert.AreEqual(0f, feed.Width, 0.01f);
+                return;
             }
-
-            Assert.IsFalse(LootFeedLayout.Intersects(feed, LootFeedLayout.ChatRect()),
-                $"Feed encosta no chat em {screenW}x{screenH}");
-            Assert.IsFalse(LootFeedLayout.Intersects(feed, LootFeedLayout.SkillBarRect(place.LogicalWidth)),
-                $"Feed encosta na skill bar em {screenW}x{screenH}");
-            Assert.IsFalse(LootFeedLayout.Intersects(feed, LootFeedLayout.MinimapRect(place.LogicalWidth, place.LogicalHeight, inset)),
-                $"Feed encosta no minimapa em {screenW}x{screenH}");
-            Assert.IsFalse(LootFeedLayout.Intersects(feed, LootFeedLayout.QuestTrackerRect(place.LogicalWidth, place.LogicalHeight, inset)),
-                $"Feed encosta no rastreador em {screenW}x{screenH}");
-            Assert.IsFalse(LootFeedLayout.Intersects(feed, LootFeedLayout.PartyRect(place.LogicalHeight)),
-                $"Feed encosta na party em {screenW}x{screenH}");
-            Assert.IsFalse(LootFeedLayout.Intersects(feed, LootFeedLayout.ChestModalRect(place.LogicalWidth, place.LogicalHeight)),
-                $"Feed encosta no modal do baú em {screenW}x{screenH}");
-            Assert.GreaterOrEqual(feed.Bottom, 164f, "O feed fica acima do chat / da barra.");
             Assert.AreEqual(LootFeedLayout.Width, feed.Width, 0.01f);
-            Assert.Less(feed.Right, place.LogicalWidth * 0.45f, "O feed fica no lado esquerdo, fora do centro.");
+            Assert.Greater(feed.Left, lw * 0.6f, "O feed fica no trilho direito" + at);
+            Assert.AreEqual(lw - LootFeedLayout.RightMargin - inset, feed.Right, 0.01f, "Encostado na margem direita (16 px)" + at);
+            Assert.That(place.Rows, Is.InRange(3, (int)LootFeedLayout.MaxRows));
+        }
+
+        [Test]
+        public void Layout_AionScene_FeedStartsUnderQuestTracker()
+        {
+            float top = 480f, reserve = HudConsumableQuickBar.BottomMargin + HudConsumableQuickBar.ColumnHeight + 16f;
+            var place = LootFeedLayout.Compute(1920f, 1080f, 0f, top, reserve);
+            var feed = LootFeedLayout.ToRect(place);
+            Assert.IsFalse(LootFeedLayout.Intersects(feed, LootFeedLayout.QuestTrackerRect(place.LogicalWidth, place.LogicalHeight, 0f)));
+            Assert.IsFalse(LootFeedLayout.Intersects(feed, LootFeedLayout.MinimapRect(place.LogicalWidth, place.LogicalHeight, 0f)));
+            Assert.GreaterOrEqual(feed.Bottom, reserve - 0.01f, "Acima da coluna de consumíveis");
         }
 
         [Test]

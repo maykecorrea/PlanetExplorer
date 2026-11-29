@@ -324,6 +324,7 @@ namespace PlanetDiscover.Presentation.UI
             _questBodyText = null;
 
             _consumableBar = HudConsumableQuickBar.Build(root, _font);
+            LootFeedOverlay.ConfigureRightColumn(480f, HudConsumableQuickBar.BottomMargin + HudConsumableQuickBar.ColumnHeight + 16f); // feed sob o rastreador
         }
 
         // =========================================================================

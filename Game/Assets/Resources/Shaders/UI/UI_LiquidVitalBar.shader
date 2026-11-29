@@ -137,6 +137,48 @@ Shader "UI/LiquidVitalBar"
                 return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
             }
 
+            float2 Hash22(float2 p)
+            {
+                float3 p3 = frac(float3(p.xyx) * float3(0.1031, 0.1030, 0.0973));
+                p3 += dot(p3, p3.yzx + 33.33);
+                return frac((p3.xx + p3.yz) * p3.zy);
+            }
+
+            float Fbm(float2 p)
+            {
+                float v = 0.0, a = 0.5;
+                [unroll] for (int k = 0; k < 4; k++) { v += a * VNoise(p); p = p * 2.03 + float2(17.1, 9.2); a *= 0.5; }
+                return v;
+            }
+
+            // Camada de partículas de cristal: um cristal (losango facetado + brilho em cruz) por célula,
+            // à deriva no fluxo, balançando e cintilando. q em unidades da altura da barra.
+            float3 CrystalLayer(float2 q, float cells, float flow, float t, float seed, float3 tint)
+            {
+                float2 g = q * cells;
+                g.x -= t * flow;
+                g.y += sin(t * 0.55 + g.x * 0.45 + seed) * 0.20;
+                float2 cell = floor(g);
+                float2 f = frac(g) - 0.5;
+                float2 r = Hash22(cell + seed * 13.7);
+                float present = step(0.58, Hash21(cell + seed * 5.1));
+                float2 pos = (r - 0.5) * 0.56;
+                pos.y += sin(t * (0.9 + r.x) + r.y * 6.2831) * 0.16;
+                pos.x += cos(t * (0.7 + r.y) + r.x * 6.2831) * 0.10;
+                float2 d = f - pos;
+                float tw = 0.45 + 0.55 * pow(0.5 + 0.5 * sin(t * (1.6 + r.x * 2.4) + r.y * 40.0), 2.0);
+                float size = 0.10 + r.y * 0.08;
+                float dia = abs(d.x) * 1.25 + abs(d.y);
+                float body = smoothstep(size, size * 0.55, dia);
+                float facet = body * (0.55 + 0.45 * step(0.0, d.x * d.y));          // faces claras/escuras
+                float core = exp(-dot(d, d) / (size * size * 0.10));
+                float spark = pow(saturate(sin(t * (0.8 + r.x * 1.3) + r.y * 31.0)), 12.0);            // brilho raro, um a um
+                float glint = (exp(-abs(d.y) * 80.0) * exp(-abs(d.x) * 12.0) + exp(-abs(d.x) * 80.0) * exp(-abs(d.y) * 12.0)) * spark;
+                float halo = exp(-dot(d, d) / (size * size * 2.2)) * 0.35;
+                float3 c = tint * (facet * 0.95 + halo) + float3(1.0, 1.0, 1.0) * (core * 0.55 + glint * 1.1);
+                return c * present * tw;
+            }
+
             v2f vert(appdata_t v)
             {
                 v2f o;
@@ -164,77 +206,70 @@ Shader "UI/LiquidVitalBar"
                 float cavity = 1.0 - smoothstep(-0.02, 0.01, sdf);
 
                 float slosh = _Slosh * (1.0 - cheap);
-                // Menisco côncavo visível (sobe no vidro em cima e embaixo) + onda que viaja.
-                // Amplitude grande o bastante para ler como líquido também em meia/baixa vida.
+                // ===== Superfície / menisco ondulando na ponta =====
                 float yC = uv.y * 2.0 - 1.0;
-                float meniscusAmp = (0.040 + slosh * 0.050) * lerp(1.0, 0.7, cheap);
-                float meniscus = (yC * yC - 0.20) * meniscusAmp;
-                float mid = saturate(1.2 - abs(yC) * 0.7);
-                float n1 = VNoise(float2(uv.x * 5.0 + _SloshPhase * 0.12, uv.y * 3.0 + t * 0.35));
-                float wave = 0.0;
-                if (cheap < 0.5)
-                {
-                    wave  = (0.018 + slosh * 0.060) * mid * sin(_SloshPhase + yC * 3.1 + n1 * 0.9 + t * 1.55);
-                    wave += (0.008 + slosh * 0.028) * mid * sin(_SloshPhase * 1.73 + yC * 5.6 + t * 2.05);
-                }
-                float edgeDisp = meniscus + wave;
-                // Barra cheia não "morde" a tampa direita com o menisco negativo.
-                edgeDisp *= lerp(1.0, 0.10, smoothstep(0.93, 1.0, _Fill));
+                // frente arredondada (o centro avança, as bordas ficam presas ao vidro) + ondas lentas
+                float meniscusAmp = (0.022 + slosh * 0.030) * lerp(1.0, 0.7, cheap);
+                float meniscus = -(yC * yC) * meniscusAmp;
+                float mid = saturate(1.15 - abs(yC) * 0.5);
+                float wave = (0.009 + slosh * 0.040) * mid * sin(yC * 2.6 - t * 1.9 + _SloshPhase);
+                wave += 0.004 * mid * sin(yC * 5.1 + t * 2.7 + 1.7);
+                wave += 0.005 * sin(t * 1.1);                                         // respiração lenta do nível
+                float edgeDisp = (meniscus + wave) / max(aspect * 0.11, 0.35);       // ~igual em px em qualquer largura
+                edgeDisp *= lerp(1.0, 0.12, smoothstep(0.94, 1.0, _Fill));
+                edgeDisp *= smoothstep(0.0, 0.04, _Fill);                             // 0%: nada aparece
                 float soft = max(_SurfaceSoft, 0.007);
                 float surface = saturate(_Fill + edgeDisp);
-                // A ponta do rastro segue uma curva bem mais calma; a costura com o líquido usa o menisco do fill.
                 float ghostSurf = saturate(max(_GhostFill, _Fill) + meniscus * 0.25);
 
-                float fillMask = 1.0 - smoothstep(surface - soft, surface + soft * 0.45, uv.x);
+                float fillMask = (1.0 - smoothstep(surface - soft, surface + soft * 0.45, uv.x)) * step(0.002, _Fill);
                 float ghostRaw = 1.0 - smoothstep(ghostSurf - soft * 2.2, ghostSurf + soft * 1.1, uv.x);
                 float ghostOnly = saturate(ghostRaw - fillMask);
                 float ghostSpan = max(ghostSurf - surface, 1e-4);
-                float ghostT = saturate((uv.x - surface) / ghostSpan); // 0 na costura, 1 na ponta
-                // Erosão com ease-out: a ponta some em alfa, não como bloco recortado.
+                float ghostT = saturate((uv.x - surface) / ghostSpan);
                 float ghostBody = ghostOnly * (1.0 - smoothstep(0.52, 1.0, ghostT));
 
-                // Cylindrical volume: darker floor, specular band near the glass ceiling.
+                // ===== Poeira líquida cósmica =====
                 float y = uv.y;
-                float shade = lerp(0.52, 1.0, smoothstep(0.0, 0.48, y));
-                float specBand = smoothstep(0.58, 0.76, y) * smoothstep(0.96, 0.82, y);
-                float waist = 0.86 + 0.14 * (1.0 - abs(y * 2.0 - 1.0));
-
+                float2 q = float2(uv.x * aspect, y);                 // unidades = altura da barra
+                float shade = lerp(0.55, 1.0, smoothstep(0.0, 0.55, y));
                 float3 col = lerp(_LiquidDeep.rgb, _LiquidColor.rgb, shade);
-                col += _LiquidHi.rgb * specBand * 0.55;
-                col *= waist;
 
+                // nebulosa rolando: fbm com domínio torcido, fluxo lento porém sempre visível
+                float2 w = float2(Fbm(q * 0.9 + float2(-t * 0.26, t * 0.10)), Fbm(q * 0.9 + float2(5.2 + t * 0.08, 1.3 - t * 0.16)));
+                float neb = Fbm(q * float2(1.15, 1.9) + w * 1.7 + float2(-t * 0.55, 0.0));
+                float veins = smoothstep(0.50, 0.78, neb);
+                float dark = smoothstep(0.42, 0.20, neb);
+                col *= 0.70 + 0.62 * neb;
+                col = lerp(col, _LiquidDeep.rgb * 0.45, dark * 0.62);
+                col += _LiquidHi.rgb * veins * 0.30;
+                // correntes: faixas suaves que viajam ao longo da barra
+                float current = sin(q.x * 1.7 - t * 1.9 + neb * 4.0 + y * 2.0);
+                col += _LiquidHi.rgb * smoothstep(0.55, 1.0, current) * 0.16;
+
+                // partículas de cristal flutuando dentro do líquido
+                float3 crystals = CrystalLayer(q + float2(0.0, 0.0), 2.2, 0.85, t, 1.0, _LiquidHi.rgb);
                 if (cheap < 0.5)
                 {
-                    float n = VNoise(float2(uv.x * 6.5 - t * 0.38, y * 3.2 + t * 0.09));
-                    n += 0.5 * VNoise(float2(uv.x * 13.0 + t * 0.24, y * 8.0 - t * 0.16));
-                    col += (n - 0.75) * 0.16 * _LiquidHi.rgb;
-
-                    [unroll]
-                    for (int i = 0; i < 6; i++)
-                    {
-                        float fi = (float)i;
-                        float seed = fi * 1.748 + 0.13;
-                        float speed = 0.10 + frac(seed * 3.2) * 0.16;
-                        float bx = frac(seed * 1.17 + 0.07 * sin(t * 0.65 + seed));
-                        // Keep bubbles inside the filled column (and a little away from the surface).
-                        bx = bx * max(surface - 0.04, 0.0);
-                        float by = frac(seed * 0.91 + t * speed);
-                        float radb = 0.016 + frac(seed * 5.3) * 0.02;
-                        float2 dlt = float2((uv.x - bx) * aspect, uv.y - by);
-                        float d = length(dlt);
-                        float bub = smoothstep(radb, radb * 0.35, d);
-                        float hl = smoothstep(radb * 0.95, 0.0, length(dlt - float2(-radb, radb) * 0.32));
-                        float vis = fillMask * smoothstep(0.0, 0.03, surface - uv.x) * (0.55 + 0.45 * (1.0 - by));
-                        col += bub * vis * (0.45 * _LiquidHi.rgb + 0.55 * hl);
-                    }
+                    crystals += CrystalLayer(q + float2(3.1, 0.37), 3.6, 1.30, t, 2.0, lerp(_LiquidHi.rgb, 1.0, 0.3)) * 0.75;
+                    crystals += CrystalLayer(q + float2(7.7, 0.61), 5.5, 1.70, t, 3.0, _LiquidHi.rgb) * 0.30;
                 }
+                float depthFade = 0.65 + 0.35 * smoothstep(0.05, 0.6, y);
+                col += crystals * depthFade;
 
-                // Borda brilhante do menisco (faixa curvada, mais viva no slosh).
+                // vidro: faixa especular no topo e vinheta no fundo do tubo
+                float specBand = smoothstep(0.62, 0.78, y) * smoothstep(0.97, 0.84, y);
+                col += lerp(_LiquidHi.rgb, 1.0, 0.35) * specBand * 0.30;
+                col *= 0.84 + 0.16 * (1.0 - abs(y * 2.0 - 1.0));
+
+                // borda viva do menisco: lábio brilhante + espuma de cristal na ponta
                 float distSurf = surface - uv.x;
-                float surfGlow = fillMask * smoothstep(0.055, 0.0, distSurf) * (0.55 + 0.55 * slosh);
-                col += _LiquidHi.rgb * surfGlow * 1.15;
-                float lip = fillMask * smoothstep(0.012, 0.0, abs(distSurf));
-                col += lip * lerp(_LiquidHi.rgb, 1.0, 0.4) * 0.85;
+                float surfGlow = fillMask * smoothstep(0.028, 0.0, distSurf) * (0.55 + 0.50 * slosh);
+                col += _LiquidHi.rgb * surfGlow * 0.95;
+                float lip = fillMask * smoothstep(0.010, 0.0, abs(distSurf));
+                col += lip * lerp(_LiquidHi.rgb, 1.0, 0.5) * 0.95;
+                float foam = fillMask * smoothstep(0.020, 0.0, distSurf) * (0.5 + 0.5 * sin(y * 31.0 - t * 5.0)) * 0.35;
+                col += foam * lerp(_LiquidHi.rgb, 1.0, 0.6);
 
                 // Heal: upward shimmer bands.
                 float band = frac(uv.y * 0.55 + t * 0.58);
