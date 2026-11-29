@@ -299,6 +299,9 @@ namespace PlanetDiscover.Presentation
             if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave)
                 _meditationHill = ValeriusMeditationHill.Ensure();
 
+            // Props 3D (FBX sem collider de importação): precisa existir antes do spawn do herói.
+            SolidWorldPropColliders.EnsureOnActiveScene();
+            RefreshPropNavigationBlocks();
             FindSceneActors();
             HD2DEnvironmentController.HarmonizeActiveSceneVolumes(IsDarkCavernScene);
             EnsureDarkCavernRuntimeAtmosphere();
@@ -366,6 +369,13 @@ namespace PlanetDiscover.Presentation
         /// Malha de navegação = matemática pura sobre o grid do cenário: Walkable (1/0) + ElevationSteps.
         /// Nada é pintado nem alterado na cena. Herói (clique/WASD), IA e Boss usam o mesmo grafo.
         /// </summary>
+        /// <summary>Bloqueia no A* as células cujo centro está ocupado por um prop (cápsula do herói).</summary>
+        public void RefreshPropNavigationBlocks()
+        {
+            if (_nav == null) return;
+            WalkGridPropOccupancy.Refresh(_nav, _heroActor, _partnerActor);
+        }
+
         private void BuildNavGraph()
         {
             if (_gridA != null)
@@ -414,7 +424,7 @@ namespace PlanetDiscover.Presentation
             _heroWeapon = rig.WeaponController;
             _heroFootOffsetY = rig.FootOffsetY;
 
-            HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(defaultSpawn, IsWorldPointWalkable, out Vector3 validSpawn, out float gridGroundY);
+            HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(defaultSpawn, IsWorldPointStandable, out Vector3 validSpawn, out float gridGroundY);
             float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(validSpawn, gridGroundY, _heroActor, _partnerActor);
             _currentHeroGroundY = realGroundY;
             CameraFocusPoint = new Vector3(validSpawn.x, realGroundY, validSpawn.z);
@@ -542,7 +552,7 @@ namespace PlanetDiscover.Presentation
 
             // Garante spawn em tile andável real + altura exata do piso 3D (zero afundamento!)
             Vector3 startPos = _heroActor != null ? _heroActor.position : defaultSpawn;
-            HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(startPos, IsWorldPointWalkable, out Vector3 validSpawn, out float gridGroundY);
+            HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(startPos, IsWorldPointStandable, out Vector3 validSpawn, out float gridGroundY);
             float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(validSpawn, gridGroundY, _heroActor, _partnerActor);
             _currentHeroGroundY = realGroundY;
             CameraFocusPoint = new Vector3(validSpawn.x, realGroundY, validSpawn.z);
@@ -849,9 +859,9 @@ namespace PlanetDiscover.Presentation
             Vector3 actualVelocity = Vector3.zero;
 
             // Recuperação automática caso a posição atual esteja fora da malha andável
-            if (!IsWorldPointWalkable(CameraFocusPoint, out _))
+            if (!IsWorldPointStandable(CameraFocusPoint, out _))
             {
-                if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(CameraFocusPoint, IsWorldPointWalkable, out Vector3 snapped, out float snapGridY))
+                if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(CameraFocusPoint, IsWorldPointStandable, out Vector3 snapped, out float snapGridY))
                 {
                     float snapRealY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(snapped, snapGridY, _heroActor, _partnerActor);
                     _currentHeroGroundY = snapRealY;
@@ -924,8 +934,15 @@ namespace PlanetDiscover.Presentation
                 if (dist > 0.45f)
                 {
                     Vector3 newFlat = Vector3.Lerp(partnerFlat, desiredFlat, Mathf.Clamp01(dt * 5.2f));
-                    if (dt > 0.0001f) partnerVel = (newFlat - partnerFlat) / dt;
                     float pGridY = IsWorldPointWalkable(new Vector3(newFlat.x, _currentHeroGroundY, newFlat.z), out float pgY) ? pgY : _currentHeroGroundY;
+                    CharacterCollisionSweep.TrySweep(
+                        partnerFlat, newFlat, pGridY, out Vector3 stopped,
+                        CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
+                        ExplorationMaxStepUpMeters, CharacterCollisionSweep.DefaultSkinMeters,
+                        _partnerActor, _heroActor);
+                    newFlat = new Vector3(stopped.x, 0f, stopped.z);
+                    if (dt > 0.0001f) partnerVel = (newFlat - partnerFlat) / dt;
+                    pGridY = IsWorldPointWalkable(new Vector3(newFlat.x, _currentHeroGroundY, newFlat.z), out pgY) ? pgY : _currentHeroGroundY;
                     float pGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(newFlat.x, pGridY, newFlat.z), pGridY, _partnerActor, _heroActor);
                     _partnerActor.position = new Vector3(newFlat.x, pGroundY + _partnerFootOffsetY, newFlat.z);
                     Vector3 toHero = new Vector3(_heroActor.position.x - _partnerActor.position.x, 0f, _heroActor.position.z - _partnerActor.position.z);
@@ -941,7 +958,6 @@ namespace PlanetDiscover.Presentation
         // Degrau máximo que o herói sobe andando: 1 degrau do grid (0,45 m) + folga. Blocos/rochas mais altos que isso
         // são obstáculos (antes o raycast aceitava até +2,2 m e o herói "escalava" os blocos de parede).
         private const float ExplorationMaxStepUpMeters = 0.6f;
-        private const float ExplorationObstacleTopMeters = 2.6f;
 
         private bool IsWorldPointWalkableForMove(Vector3 worldPos, out float groundY)
         {
@@ -1007,20 +1023,20 @@ namespace PlanetDiscover.Presentation
 
         private bool HasBlockingObstacleAt(Vector3 worldPos, float gridGroundY)
         {
-            float baseY = Mathf.Max(gridGroundY, _currentHeroGroundY);
-            Vector3 origin = new Vector3(worldPos.x, baseY + ExplorationObstacleTopMeters, worldPos.z);
-            var hits = Physics.RaycastAll(origin, Vector3.down, ExplorationObstacleTopMeters, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            if (hits == null) return false;
-            for (int i = 0; i < hits.Length; i++)
-            {
-                var col = hits[i].collider;
-                if (col == null || col.isTrigger) continue;
-                Transform tr = col.transform;
-                if (_heroActor != null && (tr == _heroActor || tr.IsChildOf(_heroActor))) continue;
-                if (_partnerActor != null && (tr == _partnerActor || tr.IsChildOf(_partnerActor))) continue;
-                if (hits[i].point.y > baseY + ExplorationMaxStepUpMeters) return true;
-            }
-            return false;
+            float groundY = Mathf.Max(gridGroundY, _currentHeroGroundY);
+            // Cápsula do corpo (não um raio no centro do pé): o herói não entra no meio de uma coluna
+            // só porque o eixo XZ não acertou a malha.
+            return CharacterCollisionSweep.IsBlockedAt(
+                worldPos, groundY,
+                CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
+                ExplorationMaxStepUpMeters, _heroActor, _partnerActor);
+        }
+
+        /// <summary>Célula andável e a cápsula do corpo não penetra um prop (usado no spawn/snap).</summary>
+        private bool IsWorldPointStandable(Vector3 worldPos, out float groundY)
+        {
+            if (!IsWorldPointWalkable(worldPos, out groundY)) return false;
+            return !HasBlockingObstacleAt(worldPos, groundY);
         }
 
         private bool IsWorldPointWalkable(Vector3 worldPos, out float groundY)
@@ -1427,7 +1443,7 @@ namespace PlanetDiscover.Presentation
             if (cam == null) return false;
 
             Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
-            if (!Physics.Raycast(ray, out RaycastHit hit, 140f)) return false;
+            if (!Physics.Raycast(ray, out RaycastHit hit, 140f, SolidWorldPropColliders.GroundPickLayerMask, QueryTriggerInteraction.Ignore)) return false;
             var chest = hit.collider.GetComponentInParent<TreasureChestInteractable3D>();
             if (chest == null || chest.IsOpened || chest.IsOpeningAnimationPlaying) return false;
 
@@ -1584,7 +1600,7 @@ namespace PlanetDiscover.Presentation
         {
             if (_partnerActor == null || _heroActor == null) return;
             Vector3 p = _heroActor.position - _heroActor.forward * 1.6f;
-            HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(new Vector3(p.x, _currentHeroGroundY, p.z), IsWorldPointWalkable, out Vector3 valid, out float gridY);
+            HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(new Vector3(p.x, _currentHeroGroundY, p.z), IsWorldPointStandable, out Vector3 valid, out float gridY);
             float y = HeroRuntimeSpawnAndLocomotion.SampleGroundY(valid, gridY, _partnerActor, _heroActor);
             _partnerActor.position = new Vector3(valid.x, y + _partnerFootOffsetY, valid.z);
         }
@@ -1645,7 +1661,7 @@ namespace PlanetDiscover.Presentation
                 var s = FindSocket(_lastSafeSocketName);
                 if (s != null) dest = s.position;
             }
-            HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(dest, IsWorldPointWalkable, out Vector3 valid, out float gridY);
+            HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(dest, IsWorldPointStandable, out Vector3 valid, out float gridY);
             float realY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(valid, gridY, _heroActor, _partnerActor);
             _currentHeroGroundY = realY;
             CameraFocusPoint = new Vector3(valid.x, realY, valid.z);

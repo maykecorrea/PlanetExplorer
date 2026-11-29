@@ -1071,6 +1071,12 @@ namespace PlanetDiscover.Presentation
             if (e.Knockback.sqrMagnitude < 0.0004f) e.Knockback = Vector3.zero;
             float nx = p.x + step.x, nz = p.z + step.z;
             if (nav != null && !nav.CanMoveWorld(p.x, p.z, nx, nz)) { e.Knockback = Vector3.zero; return; }
+            if (CharacterCollisionSweep.IsBlockedAt(
+                    new Vector3(nx, e.GroundY, nz), e.GroundY,
+                    CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
+                    CharacterCollisionSweep.DefaultMaxStepUpMeters,
+                    e.T, _scene != null ? _scene.HeroTransform : null, _scene != null ? _scene.PartnerTransform : null))
+            { e.Knockback = Vector3.zero; return; }
             float gridY = nav != null && nav.WorldToCell(nx, nz, out int gx, out int gy) ? nav.CellWorldY(gx, gy) : e.GroundY;
             float groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(nx, gridY, nz), gridY, e.T, _scene.HeroTransform, 0.6f);
             e.GroundY = groundY;
@@ -1494,7 +1500,7 @@ namespace PlanetDiscover.Presentation
             Camera cam = ActiveCamera;
             if (cam == null) return false;
             Ray ray = cam.ScreenPointToRay(screen);
-            var hits = Physics.RaycastAll(ray, 200f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            var hits = Physics.RaycastAll(ray, 200f, SolidWorldPropColliders.GroundPickLayerMask, QueryTriggerInteraction.Ignore);
             float bestD = float.MaxValue;
             bool found = false;
             for (int i = 0; i < hits.Length; i++)

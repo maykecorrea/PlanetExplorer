@@ -605,7 +605,13 @@ namespace PlanetDiscover.Presentation
             // inteiro, e uma direção bloqueada (mouse atrás de uma parede) virava esquiva parada. Agora tenta outras direções.
             float standY = hp.y;
             Vector3 end = SkillDeliveryRules.ResolveDodgeEnd(hp, dir, DodgeRollState.DistanceMeters, SkillDeliveryRules.GridProbeStepMeters,
-                (fx, fz, tx, tz) => GridCanMove(fx, fz, tx, tz) && _scene.CanHeroStandAt(new Vector3(tx, standY, tz)),
+                (fx, fz, tx, tz) => GridCanMove(fx, fz, tx, tz)
+                    && _scene.CanHeroStandAt(new Vector3(tx, standY, tz))
+                    && CharacterCollisionSweep.CanTraverseForDodge(
+                        fx, fz, tx, tz, standY, null,
+                        CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
+                        CharacterCollisionSweep.DefaultMaxStepUpMeters,
+                        _scene.HeroTransform, _scene.PartnerTransform),
                 out Vector3 usedDir);
             if (usedDir.sqrMagnitude > 0.01f) dir = usedDir;
             _scene.ClearClickMove();

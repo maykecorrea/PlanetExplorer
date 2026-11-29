@@ -58,6 +58,9 @@ namespace PlanetDiscover.Presentation
 
             ScaleAndGroundToHeight(inst, transform.position.y, TargetHeightMeters);
             MountedRealModel = inst;
+            SolidWorldPropColliders.EnsureOnProp(inst);
+            var khar = FindFirstObjectByType<KharDunSceneRuntimeController>();
+            khar?.RefreshPropNavigationBlocks();
 
             if (PlaceholderVisual != null)
                 PlaceholderVisual.SetActive(false);

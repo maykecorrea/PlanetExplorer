@@ -522,6 +522,7 @@ namespace PlanetDiscover.Presentation
             inst.transform.localRotation = Quaternion.identity;
             inst.transform.localScale = Vector3.one * scale;
             StripColliders(inst);
+            SolidWorldPropColliders.EnsureOnProp(inst);
             if (upgradeMaterials)
                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, prefab.name);
             return inst;

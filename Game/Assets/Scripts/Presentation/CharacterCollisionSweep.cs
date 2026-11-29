@@ -1,0 +1,163 @@
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Teste de ocupação e varredura em cápsula para o herói, o parceiro, inimigos e NPCs.
+    /// O movimento do jogo é por <c>transform.position</c> + malha 1/0: sem isto, um prop com
+    /// collider ainda seria atravessado se só o centro do pé fosse testado com um raio fino.
+    /// Funções puras e usáveis em EditMode com <see cref="Physics.SyncTransforms"/>.
+    /// </summary>
+    public static class CharacterCollisionSweep
+    {
+        public const float DefaultRadius = 0.34f;
+        public const float DefaultHeight = 1.82f;
+        public const float DefaultSkinMeters = 0.05f;
+        public const float DefaultMaxStepUpMeters = 0.6f;
+
+        private const int OverlapCapacity = 32;
+        private const int CastCapacity = 16;
+        private static readonly Collider[] OverlapBuffer = new Collider[OverlapCapacity];
+        private static readonly RaycastHit[] CastBuffer = new RaycastHit[CastCapacity];
+
+        /// <summary>
+        /// Camadas usadas na varredura: tudo menos Ignore Raycast. Inclui Default e
+        /// <see cref="SolidWorldPropColliders.ObstacleLayerName"/> quando ela existe.
+        /// A matriz de física do projeto está totalmente habilitada.
+        /// </summary>
+        public static int ObstacleLayerMask => Physics.DefaultRaycastLayers;
+
+        public static void GetCapsulePoints(
+            Vector3 position, float groundY, float radius, float height, float skin,
+            out Vector3 bottom, out Vector3 top)
+        {
+            float r = Mathf.Max(0.05f, radius);
+            float h = Mathf.Max(r * 2f + 0.02f, height);
+            float y0 = groundY + r + Mathf.Max(0f, skin);
+            float y1 = groundY + h - r;
+            if (y1 < y0) y1 = y0;
+            bottom = new Vector3(position.x, y0, position.z);
+            top = new Vector3(position.x, y1, position.z);
+        }
+
+        public static bool ShouldIgnore(Transform tr, Transform[] ignore)
+        {
+            if (tr == null) return true;
+            if (ignore == null) return false;
+            for (int i = 0; i < ignore.Length; i++)
+            {
+                Transform ig = ignore[i];
+                if (ig == null) continue;
+                if (tr == ig || tr.IsChildOf(ig)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Um collider bloqueia o corpo se não for trigger, não estiver na lista de ignore
+        /// e ultrapassar a altura de degrau (chão, rampas baixas e pedrinhas ficam de fora).
+        /// </summary>
+        public static bool ColliderBlocksStanding(Collider col, float groundY, float maxStepUp, params Transform[] ignore)
+        {
+            if (col == null || !col.enabled || col.isTrigger) return false;
+            if (ShouldIgnore(col.transform, ignore)) return false;
+            if (col.bounds.max.y <= groundY + maxStepUp + 0.02f) return false;
+            return true;
+        }
+
+        public static bool IsBlockedAt(
+            Vector3 position, float groundY,
+            float radius = DefaultRadius, float height = DefaultHeight,
+            float maxStepUp = DefaultMaxStepUpMeters, params Transform[] ignore)
+        {
+            GetCapsulePoints(position, groundY, radius, height, DefaultSkinMeters, out Vector3 bottom, out Vector3 top);
+            int n = Physics.OverlapCapsuleNonAlloc(
+                bottom, top, Mathf.Max(0.05f, radius), OverlapBuffer, ObstacleLayerMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                if (ColliderBlocksStanding(OverlapBuffer[i], groundY, maxStepUp, ignore))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Varre a cápsula de <paramref name="from"/> até <paramref name="to"/> (só XZ).
+        /// <paramref name="stoppedAt"/> é o último ponto livre (igual a <paramref name="to"/> se o caminho inteiro cabe).
+        /// Retorna true se o destino final está livre.
+        /// </summary>
+        public static bool TrySweep(
+            Vector3 from, Vector3 to, float groundY,
+            out Vector3 stoppedAt,
+            float radius = DefaultRadius, float height = DefaultHeight,
+            float maxStepUp = DefaultMaxStepUpMeters, float skin = DefaultSkinMeters,
+            params Transform[] ignore)
+        {
+            stoppedAt = new Vector3(to.x, from.y, to.z);
+            Vector3 delta = new Vector3(to.x - from.x, 0f, to.z - from.z);
+            float dist = delta.magnitude;
+            if (dist <= 1e-5f)
+            {
+                bool free = !IsBlockedAt(from, groundY, radius, height, maxStepUp, ignore);
+                stoppedAt = from;
+                return free;
+            }
+
+            if (IsBlockedAt(from, groundY, radius, height, maxStepUp, ignore))
+            {
+                stoppedAt = from;
+                return false;
+            }
+
+            Vector3 dir = delta / dist;
+            GetCapsulePoints(from, groundY, radius, height, skin, out Vector3 bottom, out Vector3 top);
+            int n = Physics.CapsuleCastNonAlloc(
+                bottom, top, Mathf.Max(0.05f, radius), dir, CastBuffer, dist, ObstacleLayerMask, QueryTriggerInteraction.Ignore);
+
+            float best = dist + 1f;
+            bool hitBlock = false;
+            for (int i = 0; i < n; i++)
+            {
+                RaycastHit hit = CastBuffer[i];
+                if (!ColliderBlocksStanding(hit.collider, groundY, maxStepUp, ignore)) continue;
+                if (hit.distance < best)
+                {
+                    best = hit.distance;
+                    hitBlock = true;
+                }
+            }
+
+            if (!hitBlock)
+            {
+                if (IsBlockedAt(to, groundY, radius, height, maxStepUp, ignore))
+                {
+                    stoppedAt = from;
+                    return false;
+                }
+                stoppedAt = new Vector3(to.x, from.y, to.z);
+                return true;
+            }
+
+            float keep = Mathf.Max(0f, best - Mathf.Max(0.01f, skin));
+            Vector3 p = from + dir * keep;
+            stoppedAt = new Vector3(p.x, from.y, p.z);
+            return false;
+        }
+
+        /// <summary>
+        /// Predicado no formato de <see cref="SkillDeliveryRules.ResolveDodgeEnd"/> / <see cref="SkillDeliveryRules.ResolveLineEnd"/>:
+        /// além do <paramref name="gridCanMove"/>, a cápsula não pode atravessar um collider sólido.
+        /// </summary>
+        public static bool CanTraverseForDodge(
+            float fromX, float fromZ, float toX, float toZ, float groundY,
+            System.Func<float, float, float, float, bool> gridCanMove,
+            float radius = DefaultRadius, float height = DefaultHeight,
+            float maxStepUp = DefaultMaxStepUpMeters, params Transform[] ignore)
+        {
+            if (gridCanMove != null && !gridCanMove(fromX, fromZ, toX, toZ)) return false;
+            Vector3 from = new Vector3(fromX, groundY, fromZ);
+            Vector3 to = new Vector3(toX, groundY, toZ);
+            return TrySweep(from, to, groundY, out _, radius, height, maxStepUp, DefaultSkinMeters, ignore);
+        }
+    }
+}

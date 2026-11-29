@@ -142,6 +142,7 @@ namespace PlanetDiscover.Presentation
 
             foreach (var col in inst.GetComponentsInChildren<Collider>(true))
                 SafeDestroy(col);
+            SolidWorldPropColliders.EnsureOnProp(inst);
 
             if (applyAAAMaterials)
                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, assetPrefab.name);

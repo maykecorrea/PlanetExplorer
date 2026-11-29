@@ -410,6 +410,7 @@ namespace PlanetDiscover.Presentation
             }
             if (nav == null) { nx = p.x + dx; nz = p.z + dz; }
             else if (!EnemyCrowdSteering.TryMoveOnGrid(nav, p.x, p.z, dx, dz, out nx, out nz)) { nx = p.x; nz = p.z; }
+            ApplyPropCollisionSlide(e, p.x, p.z, ref nx, ref nz);
 
             Vector3 moved = new Vector3(nx - p.x, 0f, nz - p.z);
             e.Velocity = moved / dt; // deslizou/travou: a velocidade segue o movimento real
@@ -421,6 +422,30 @@ namespace PlanetDiscover.Presentation
             }
             DriveEnemyAnim(e, e.Velocity, dt);
             return moved;
+        }
+
+
+        /// <summary>Desliza no eixo se o passo no grid cair dentro de um prop sólido.</summary>
+        private void ApplyPropCollisionSlide(WorldEnemy e, float fromX, float fromZ, ref float nx, ref float nz)
+        {
+            if (Mathf.Abs(nx - fromX) < 1e-6f && Mathf.Abs(nz - fromZ) < 1e-6f) return;
+            float gy = e.GroundY;
+            Transform hero = _scene != null ? _scene.HeroTransform : null;
+            Transform partner = _scene != null ? _scene.PartnerTransform : null;
+            if (!CharacterCollisionSweep.IsBlockedAt(new Vector3(nx, gy, nz), gy,
+                    CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
+                    CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner))
+                return;
+            if (!CharacterCollisionSweep.IsBlockedAt(new Vector3(nx, gy, fromZ), gy,
+                    CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
+                    CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner))
+            { nz = fromZ; return; }
+            if (!CharacterCollisionSweep.IsBlockedAt(new Vector3(fromX, gy, nz), gy,
+                    CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
+                    CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner))
+            { nx = fromX; return; }
+            nx = fromX;
+            nz = fromZ;
         }
 
         private void SetEnemyGroundPos(WorldEnemy e, float nx, float nz)
@@ -551,7 +576,10 @@ namespace PlanetDiscover.Presentation
                 float nx, nz;
                 if (nav == null) { nx = p.x + dx; nz = p.z + dz; }
                 else if (!EnemyCrowdSteering.TryMoveOnGrid(nav, p.x, p.z, dx, dz, out nx, out nz)) continue;
-                SetEnemyGroundPos(e, nx, nz);
+                float ox = nx, oz = nz;
+                ApplyPropCollisionSlide(e, p.x, p.z, ref ox, ref oz);
+                if (Mathf.Abs(ox - p.x) < 1e-6f && Mathf.Abs(oz - p.z) < 1e-6f) continue;
+                SetEnemyGroundPos(e, ox, oz);
             }
         }
     }

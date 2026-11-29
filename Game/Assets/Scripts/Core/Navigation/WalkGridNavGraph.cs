@@ -28,6 +28,7 @@ namespace PlanetDiscover.Core.Navigation
 
         private readonly Func<int, int, bool> _walkable;
         private readonly Func<int, int, int> _elevation;
+        private bool[] _propBlocked;
 
         private static readonly int[] DX = { 1, -1, 0, 0, 1, 1, -1, -1 };
         private static readonly int[] DY = { 0, 0, 1, -1, 1, -1, 1, -1 };
@@ -44,7 +45,23 @@ namespace PlanetDiscover.Core.Navigation
         }
 
         public bool InBounds(int gx, int gy) => gx >= 0 && gy >= 0 && gx < Width && gy < Height;
-        public bool IsWalkable(int gx, int gy) => InBounds(gx, gy) && _walkable(gx, gy);
+        public bool IsTerrainWalkable(int gx, int gy) => InBounds(gx, gy) && _walkable(gx, gy);
+        public bool IsPropBlocked(int gx, int gy) =>
+            _propBlocked != null && InBounds(gx, gy) && _propBlocked[gy * Width + gx];
+        public bool IsWalkable(int gx, int gy) => IsTerrainWalkable(gx, gy) && !IsPropBlocked(gx, gy);
+
+        public void ClearPropBlocks()
+        {
+            if (_propBlocked == null) _propBlocked = new bool[Width * Height];
+            else Array.Clear(_propBlocked, 0, _propBlocked.Length);
+        }
+
+        public void SetPropBlocked(int gx, int gy, bool blocked)
+        {
+            if (!InBounds(gx, gy)) return;
+            if (_propBlocked == null) _propBlocked = new bool[Width * Height];
+            _propBlocked[gy * Width + gx] = blocked;
+        }
         public int Elevation(int gx, int gy) => InBounds(gx, gy) ? _elevation(gx, gy) : 0;
 
         public float CellCenterX(int gx) => (gx + 0.5f) * TileSize;
