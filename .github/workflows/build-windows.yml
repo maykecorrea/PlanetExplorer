@@ -1,0 +1,43 @@
+name: Build Windows
+
+on:
+  push:
+    branches:
+      - main
+      - fix/qa-build-2711
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    name: Build StandaloneWindows64
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache Library
+        uses: actions/cache@v4
+        with:
+          path: Game/Library
+          key: Library-Game-StandaloneWindows64-${{ hashFiles('Game/Assets/**', 'Game/Packages/**', 'Game/ProjectSettings/**') }}
+          restore-keys: |
+            Library-Game-StandaloneWindows64-
+            Library-Game-
+            Library-
+
+      - name: Build
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: StandaloneWindows64
+          projectPath: Game
+          unityVersion: 6000.3.28f1
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-StandaloneWindows64
+          path: build
