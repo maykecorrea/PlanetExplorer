@@ -146,8 +146,8 @@ namespace PlanetDiscover.Presentation.UI
         public const float TooltipMinWidth = 400f;
         public const float TooltipPad = 14f;
 
-        const float ButtonW = 168f;
-        const float ButtonH = 56f;
+        const float ButtonW = 132f;
+        const float ButtonH = 44f;
         const float RowH = 30f;
         const float HeaderH = 22f;
         const float ScrollTrackW = 16f;
@@ -302,7 +302,7 @@ namespace PlanetDiscover.Presentation.UI
                 new Vector2(-16f, -16f), new Vector2(ButtonW, ButtonH), HudUiKit.TexDeityGold);
             AddFill(btn.transform, new Color(0.10f, 0.08f, 0.05f, 0.72f));
             var btnHost = HudUiKit.CreateInsetHost(btn.transform, "LabelHost", HudUiKit.InsetDeity);
-            CreateText(btnHost, "Label", "ATALHOS", 18, FontStyle.Bold,
+            CreateText(btnHost, "Label", "ATALHOS", 16, FontStyle.Bold,
                 new Color(1f, 0.93f, 0.72f), TextAnchor.MiddleCenter);
             var btnImg = btn.AddComponent<Image>();
             btnImg.sprite = HudUiKit.WhiteSprite;

@@ -11,7 +11,7 @@ namespace PlanetDiscover.Presentation.UI
     /// <summary>
     /// HUD Unificado Compacto para cenas autônomas (Fase 1 Khar-Dûn e Nave-Mãe), com as molduras 2D
     /// já importadas em Resources/Textures/UI (sem caixas planas e sem arte gerada):
-    /// - Topo-Esquerdo: cartão ornamentado (frame_deity_gold) com retrato do herói, brasão de nível,
+    /// - Topo-Esquerdo: cartão ornamentado (frame_deity_gold) com retrato do herói,
     ///   nome, classe ativa (`✦ HERDEIRO DE ANU`) e Soberanos / Metais / Minerais.
     /// - Inferior-Central: card 760×168 (Asas + barras líquidas oficiais de HP/MP + trilha de EXP + 8 slots em frame_card_slot).
     ///   A faixa solta de prompt [F] foi removida (o prompt flutuante no mundo cuida da interação).
@@ -41,6 +41,7 @@ namespace PlanetDiscover.Presentation.UI
         private Text _classBadgeText;
         private Text _levelBadgeText;
         private GameObject _portraitFrame;
+        private RectTransform _identityCardRt;
         private LiquidVitalBarView _hpView;
         private LiquidVitalBarView _mpView;
         private readonly DelayedVitalBarModel _hpBar = new DelayedVitalBarModel(1f);
@@ -160,14 +161,16 @@ namespace PlanetDiscover.Presentation.UI
             {
                 int met = session.ResourceMine != null ? session.ResourceMine.Metals : 0;
                 int min = session.ResourceMine != null ? session.ResourceMine.Minerals : 0;
-                _currencyText.text = $"Soberanos: {session.Inventory.Gold:N0}   ·   Metais: {met:N0}   ·   Minerais: {min:N0}";
+                _currencyText.text = $"Soberanos: {session.Inventory.Gold:N0} · Metais: {met:N0} · Minerais: {min:N0}";
             }
 
             if (_portraitFrame != null)
             {
                 session.BindActiveHeroPortrait();
-                CharacterPortraitView.SetUguiPhoto(_portraitFrame, CharacterPortraitView.LoadForCharacter("hero"));
+                CharacterPortraitView.SetUguiPhoto(_portraitFrame, CharacterPortraitView.LoadPreferred("hero"));
             }
+
+            FitIdentityCard();
 
             if (!_showSkillSlots) return;
             bool cheap = HudUiKit.CheapMotion;
@@ -344,30 +347,75 @@ namespace PlanetDiscover.Presentation.UI
         {
             var card = HudUiKit.CreateFramedRect(root, "CompactHeroIdentityCard",
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(16f, -16f), new Vector2(440f, 112f), HudUiKit.TexDeityGold);
+                new Vector2(HudTopLeftLayout.Margin, -HudTopLeftLayout.Margin),
+                new Vector2(HudTopLeftLayout.CurrentCardWidth, HudTopLeftLayout.CardHeight),
+                HudUiKit.TexDeityGold);
+            _identityCardRt = (RectTransform)card.transform;
 
             // Retrato limpo (recorte com alpha), sem anel nem losango, à esquerda do cartão.
             _portraitFrame = CharacterPortraitView.CreateFramedUgui(
                 card.transform, "HeroPortraitFrame",
-                new Vector2(6f, -6f), new Vector2(100f, 100f),
+                new Vector2(HudTopLeftLayout.Pad, -HudTopLeftLayout.Pad),
+                new Vector2(HudTopLeftLayout.PortraitSize, HudTopLeftLayout.PortraitSize),
                 CharacterPortraitView.LoadPreferred("hero"),
                 () => CharacterPortraitView.RaisePickerRequest());
 
-            _headerText = CreateLabel(card.transform, "HeroHdr", "Kael", 16, FontStyle.Bold,
-                Color.white, TextAnchor.MiddleLeft,
-                new Vector2(0f, 0.62f), new Vector2(0.78f, 1f), new Vector2(114f, 0f), new Vector2(-8f, -4f));
+            _headerText = CreateLeftLabel(card.transform, "HeroHdr", "Kael", 16, FontStyle.Bold, Color.white);
+            _levelBadgeText = CreateLeftLabel(card.transform, "LvTxt", "Nv. 1", 12, FontStyle.Bold,
+                new Color(1f, 0.92f, 0.62f));
+            _classBadgeText = CreateLeftLabel(card.transform, "ClassHdr", "✦ HERDEIRO DE ANU", 12, FontStyle.Bold,
+                new Color(0.98f, 0.85f, 0.40f));
+            _currencyText = CreateLeftLabel(card.transform, "CurrHdr", "Soberanos: 0 · Metais: 0 · Minerais: 0", 11, FontStyle.Bold,
+                new Color(0.78f, 0.90f, 1f));
+            FitIdentityCard();
+        }
 
-            _levelBadgeText = CreateLabel(card.transform, "LvTxt", "Nv. 1", 12, FontStyle.Bold,
-                new Color(1f, 0.92f, 0.62f), TextAnchor.MiddleRight,
-                new Vector2(0.78f, 0.62f), new Vector2(1f, 1f), new Vector2(0f, 0f), new Vector2(-16f, -4f));
+        /// <summary>
+        /// Largura = conteúdo + padding. "Nv. N" vai logo após o nome, na mesma linha —
+        /// sem área vazia à direita dos minerais / debaixo do nível.
+        /// </summary>
+        private void FitIdentityCard()
+        {
+            if (_identityCardRt == null) return;
+            float nameW = HudTopLeftLayout.Preferred(_headerText);
+            float lvW = HudTopLeftLayout.Preferred(_levelBadgeText);
+            float classW = HudTopLeftLayout.Preferred(_classBadgeText);
+            float curW = HudTopLeftLayout.Preferred(_currencyText);
+            float line1 = nameW + HudTopLeftLayout.NameLevelGap + lvW;
+            float textW = Mathf.Max(line1, classW, curW);
+            float width = HudTopLeftLayout.WidthForTextColumn(textW);
+            _identityCardRt.sizeDelta = new Vector2(width, HudTopLeftLayout.CardHeight);
+            HudTopLeftLayout.SetCurrentCardWidth(width);
 
-            _classBadgeText = CreateLabel(card.transform, "ClassHdr", "✦ HERDEIRO DE ANU", 12, FontStyle.Bold,
-                new Color(0.98f, 0.85f, 0.40f), TextAnchor.MiddleLeft,
-                new Vector2(0f, 0.36f), new Vector2(1f, 0.68f), new Vector2(118f, 0f), new Vector2(-16f, 0f));
+            float x = HudTopLeftLayout.TextLeft;
+            float y = -HudTopLeftLayout.Pad;
+            PlaceLeft(_headerText, x, y, nameW + 2f, HudTopLeftLayout.NameLineH);
+            PlaceLeft(_levelBadgeText, x + nameW + HudTopLeftLayout.NameLevelGap, y - 2f, lvW + 2f, HudTopLeftLayout.NameLineH);
+            y -= HudTopLeftLayout.NameLineH + HudTopLeftLayout.LineGap;
+            PlaceLeft(_classBadgeText, x, y, classW + 2f, HudTopLeftLayout.ClassLineH);
+            y -= HudTopLeftLayout.ClassLineH + HudTopLeftLayout.LineGap;
+            PlaceLeft(_currencyText, x, y, curW + 2f, HudTopLeftLayout.CurrencyLineH);
+        }
 
-            _currencyText = CreateLabel(card.transform, "CurrHdr", "Soberanos: 0", 11, FontStyle.Bold,
-                new Color(0.78f, 0.90f, 1f), TextAnchor.MiddleLeft,
-                new Vector2(0f, 0.08f), new Vector2(1f, 0.40f), new Vector2(118f, 4f), new Vector2(-16f, 4f));
+        private Text CreateLeftLabel(Transform parent, string name, string text, int size, FontStyle style, Color col)
+        {
+            var t = CreateLabel(parent, name, text, size, style, col, TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), Vector2.zero, Vector2.zero);
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            var rt = t.rectTransform;
+            rt.pivot = new Vector2(0f, 1f);
+            return t;
+        }
+
+        private static void PlaceLeft(Text t, float x, float y, float w, float h)
+        {
+            if (t == null) return;
+            var rt = t.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = new Vector2(x, y);
+            rt.sizeDelta = new Vector2(Mathf.Max(8f, w), h);
         }
 
         private void BuildBottomVitalsAndSkillsDock(Transform root)

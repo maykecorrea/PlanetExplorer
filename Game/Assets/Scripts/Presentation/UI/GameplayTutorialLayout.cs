@@ -21,15 +21,15 @@ namespace PlanetDiscover.Presentation.UI
 
         public const float Margin = 24f;
 
-        // HUD compacto da Fase 1 (Khar-Dûn) — cartão de identidade ornamentado (440×112 com retrato) e o dock
+        // HUD compacto da Fase 1 (Khar-Dûn) — cartão de identidade (cabe no conteúdo, teto MaxCardWidth) e o dock
         // 760×168 (barras líquidas + EXP + 8 slots) com as asas por cima (+24).
         public const float ObjectiveWidth = 1180f;
         public const float ObjectiveHeight = 44f;
         public const float ObjectiveTop = 12f;
-        public const float IdentityLeft = 16f;
-        public const float IdentityTop = 16f;
-        public const float IdentityWidth = 440f;
-        public const float IdentityHeight = 112f;
+        public const float IdentityLeft = HudTopLeftLayout.Margin;
+        public const float IdentityTop = HudTopLeftLayout.Margin;
+        public const float IdentityWidth = HudTopLeftLayout.MaxCardWidth;
+        public const float IdentityHeight = HudTopLeftLayout.CardHeight;
         public const float PromptWidth = 920f;
         public const float PromptHeight = 38f;
         public const float PromptBottom = 16f;

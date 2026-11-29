@@ -8,16 +8,16 @@ using UnityEngine.UI;
 namespace PlanetDiscover.Presentation.Party
 {
     /// <summary>
-    /// Barra lateral da party no HUD (canto superior esquerdo, logo abaixo do cartão de identidade 440×112 em (16,-16)).
+    /// Barra lateral da party no HUD (canto superior esquerdo, logo abaixo do cartão de identidade, mesma largura).
     /// Linhas limpas, sem moldura: busto recortado (alpha, sem fundo) com o ícone de papel no canto, nome em branco,
     /// HP vermelho e MP azul em paralelogramo com acento dourado no fim inclinado e um fio dourado separando as linhas.
     /// Clique em qualquer linha abre o Controle da IA (o atalho continua sendo o da ação PartyAI).
     /// </summary>
     public sealed class HudPartyFrame
     {
-        public const float Left = 16f;
-        public const float Top = 136f;   // 16 + 112 do cartão de identidade + 8 de folga
-        public const float Width = 330f;
+        public static float Left => HudTopLeftLayout.Margin;
+        public static float Top => HudTopLeftLayout.PartyTop;
+        public static float Width => HudTopLeftLayout.PartyWidth;
         public const float RowHeight = 62f;
         public const float RowGap = 4f;
         public const int MaxRows = 4;
@@ -194,7 +194,35 @@ namespace PlanetDiscover.Presentation.Party
             VisibleRows = n;
             for (int i = 0; i < _rows.Count; i++)
                 if (_rows[i].Root.gameObject.activeSelf != (i < n)) _rows[i].Root.gameObject.SetActive(i < n);
-            Root.sizeDelta = new Vector2(Width, Mathf.Max(1, n) * RowHeight + Mathf.Max(0, n - 1) * RowGap);
+            ApplyWidth(Width);
+        }
+
+        private void ApplyWidth(float width)
+        {
+            if (Root == null) return;
+            float h = Mathf.Max(1, VisibleRows) * RowHeight + Mathf.Max(0, VisibleRows - 1) * RowGap;
+            Root.anchoredPosition = new Vector2(Left, -Top);
+            Root.sizeDelta = new Vector2(width, h);
+            float barW = Mathf.Max(80f, width - BarLeft - HudTopLeftLayout.Space8);
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                var r = _rows[i];
+                r.Root.sizeDelta = new Vector2(width, RowHeight);
+                if (r.Name != null)
+                    PartyUiKit.Place((RectTransform)r.Name.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                        new Vector2(BarLeft, -6f), new Vector2(barW - 26f, 20f));
+                if (r.Mode != null)
+                    PartyUiKit.Place((RectTransform)r.Mode.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                        new Vector2(BarLeft + barW - 22f, -6f), new Vector2(18f, 18f));
+                var hpTrack = r.HpFill != null ? (RectTransform)r.HpFill.parent : null;
+                if (hpTrack != null) hpTrack.sizeDelta = new Vector2(barW, HpBarHeight);
+                if (r.HpText != null)
+                    PartyUiKit.Place((RectTransform)r.HpText.transform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                        new Vector2(BarLeft, 19f), new Vector2(barW - 18f, HpBarHeight + 2f));
+                if (r.MpTrack != null) r.MpTrack.sizeDelta = new Vector2(Mathf.Max(40f, barW - 8f), MpBarHeight);
+                var sep = r.Root.Find("Separator") as RectTransform;
+                if (sep != null) sep.sizeDelta = new Vector2(Mathf.Max(40f, width - 20f), 2f);
+            }
         }
 
         private static void Paint(Row r, PartyMemberView m, Sprite modeSprite, PartnerAiMode mode)
