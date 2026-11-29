@@ -155,6 +155,9 @@ namespace PlanetDiscover.Presentation
             if (ShipCamera == null) ShipCamera = Camera.main;
             _session = session ?? KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession();
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
+            if (LocalAccountDatabaseService.ActiveLoggedInAccount != null)
+                _session.ActiveAccountId = LocalAccountDatabaseService.ActiveLoggedInAccount.AccountId;
+            GameInputBindings.LoadForAccount(_session.ActiveAccountId);
 
             // Garante consistência do estado do Anão na Nave-Mãe (salvou Korr -> IsRescuedToShipEngineRoom = true)
             _session.ReconcileDwarfRescueStateForMotherShip();

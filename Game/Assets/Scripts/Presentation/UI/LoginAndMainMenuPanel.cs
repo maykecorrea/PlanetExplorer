@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Core.Security;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -144,6 +145,7 @@ namespace PlanetDiscover.Presentation.UI
         public event Action OnPrologueFinishedStartChapter01;
         public event Action OnEnterWhiteboxTestArenaClicked;
         public event Action OnOpenSettingsClicked;
+        public event Action OnLogoutRequested;
 
         public void Initialize(UIThemeAndPanelManager uiManager, string customAccountDbBaseDirectory = null)
         {
@@ -371,6 +373,15 @@ namespace PlanetDiscover.Presentation.UI
             OnAccountAuthenticated?.Invoke(account, userRepo);
             OnLoginConfirmed?.Invoke(account.AccountId, account.Username, false);
             _ui.OpenExclusive(ExclusivePanelId.MainMenu);
+        }
+
+
+        private void RequestLogout()
+        {
+            LocalAccountDatabaseService.LogoutActiveSession();
+            GameInputBindings.LoadForAccount(InputBindingMap.DefaultAccountId);
+            OnLogoutRequested?.Invoke();
+            _ui.OpenExclusive(ExclusivePanelId.Login);
         }
 
         public bool TryValidateAndAuthenticate(out string statusMessage)
@@ -1175,7 +1186,7 @@ namespace PlanetDiscover.Presentation.UI
             card.Add(_menuWhiteboxBtn);
 
             card.Add(CreateStyledButton("CONFIGURAÇÕES", ButtonVariant.DarkNeutral, () => OnOpenSettingsClicked?.Invoke(), height: 32f));
-            card.Add(CreateStyledButton("TROCAR CONTA / LOGOUT", ButtonVariant.DarkNeutral, () => _ui.OpenExclusive(ExclusivePanelId.Login), height: 32f));
+            card.Add(CreateStyledButton("TROCAR CONTA / LOGOUT", ButtonVariant.DarkNeutral, RequestLogout, height: 32f));
 
             var exitBtn = CreateStyledButton("SAIR DO JOGO", ButtonVariant.DarkNeutral, GameSettingsManager.QuitGameSafely, height: 32f);
             exitBtn.style.marginBottom = 0;

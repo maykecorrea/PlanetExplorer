@@ -1921,6 +1921,7 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
+            PlanetDiscover.Presentation.Input.GameInputBindings.LoadForAccount(Session.ActiveAccountId);
             GameSettingsManager.SetActiveCharacterProfileOverride(string.Empty);
             if (Session.Journey != null)
                 GameSettingsManager.SetHeroGender(Session.Journey.HeroIsFemale ? HeroProtagonistGender.Female : HeroProtagonistGender.Male);
