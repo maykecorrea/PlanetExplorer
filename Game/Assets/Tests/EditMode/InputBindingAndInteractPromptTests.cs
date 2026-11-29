@@ -167,13 +167,14 @@ namespace PlanetDiscover.Tests.EditMode
             session.ActiveAccountId = "acc_slot";
             var store = new MemoryInputBindingStore();
             GameInputBindings.UseStore(store, session.ActiveAccountId);
-            Assert.IsTrue(GameInputBindings.TryRebind(GameInputAction.Interact, Key.Y, out _));
+            // (U, não Y: Y agora é o padrão de PartyAI no mesmo contexto — feat/party-join)
+            Assert.IsTrue(GameInputBindings.TryRebind(GameInputAction.Interact, Key.U, out _));
 
             string accountBefore = session.ActiveAccountId;
             GameInputBindings.LoadForAccount(session.ActiveAccountId);
             Assert.AreEqual(accountBefore, session.ActiveAccountId);
             Assert.AreEqual("acc_slot", GameInputBindings.AccountId);
-            Assert.AreEqual(Key.Y, GameInputBindings.GetKey(GameInputAction.Interact));
+            Assert.AreEqual(Key.U, GameInputBindings.GetKey(GameInputAction.Interact));
         }
     }
 }
