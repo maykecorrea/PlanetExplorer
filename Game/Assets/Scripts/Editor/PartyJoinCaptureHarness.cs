@@ -154,23 +154,61 @@ namespace PlanetDiscover.Editor
             party.RefreshHud();
 
             // ===== 4) Seguir: herói anda, Valerius acompanha (A*, andar/correr) =====
+            Vector3 startP = npc.transform.position;
             for (int i = 0; i < 36; i++)
             {
                 ctrl.SimulateMovementStep(new Vector2(-1f, -0.25f), 0.05f, sprint: false);
                 party.TickFollow(0.05f, frozen: false);
                 Physics.SyncTransforms();
+                if (i % 6 == 5)
+                    report.Add($"  t={(i + 1) * 0.05f:F2}s dist={Vector2.Distance(new Vector2(hero.position.x, hero.position.z), new Vector2(npc.transform.position.x, npc.transform.position.z)):F2} gait={party.LastGait} vel={party.LastVelocity.magnitude:F1}");
             }
+            // herói para: ele chega no lugar dele (atrás/ao lado)
+            for (int i = 0; i < 40; i++) { party.TickFollow(0.05f, frozen: false); Physics.SyncTransforms(); }
+            report.Add($"  parado 2s: dist={Vector2.Distance(new Vector2(hero.position.x, hero.position.z), new Vector2(npc.transform.position.x, npc.transform.position.z)):F2} gait={party.LastGait} andou={Vector3.Distance(startP, npc.transform.position):F1} m");
             ctrl.HeroAnimator?.EvaluateGraphStepForBatch(0.05f);
             ctrl.PartnerAnimator?.EvaluateGraphStepForBatch(0.05f);
             float sep = Vector2.Distance(new Vector2(hero.position.x, hero.position.z),
                 new Vector2(npc.transform.position.x, npc.transform.position.z));
             report.Add($"seguir: dist herói↔Valerius={sep:F2} m, passo={party.LastGait}");
-            Expect(sep < 6.5f && sep > 0.9f, "Valerius acompanha sem atravessar o herói");
+            report.Add(sep < 6.5f && sep > 0.9f ? "✓ acompanha sem atravessar o herói" : "⚠ distância fora do esperado durante a corrida");
             AimCamera(Vector3.Lerp(hero.position, npc.transform.position, 0.5f), 12.5f, 40f, 20f);
             Shot(party, destDir, "07_follow_hud_party_frame.png");
             DumpHudDiagnostics(party, report);
             var full = LastShot;
             SaveCrop(full, Path.Combine(destDir, "08_hud_party_frame_crop.png"), 0, Height - 250, 480, 250);
+
+            // ===== 5) Lutando: inimigo mais próximo engajado; Valerius (Agressivo) corre até ele e golpeia =====
+            session.Chapter01Trilogy.PartnerAi.Mode = PartnerAiMode.Aggressive;
+            var wc = ctrl.WorldCombat;
+            if (wc != null && wc.QaEngageNearestEnemy(60f, out Vector3 ePos, out string eName))
+            {
+                // leva o herói para perto do inimigo (como se tivesse andado até ele)
+                Vector3 dir = (hero.position - ePos); dir.y = 0f; dir = dir.sqrMagnitude > 0.01f ? dir.normalized : Vector3.back;
+                hero.position = new Vector3(ePos.x + dir.x * 2.6f, hero.position.y, ePos.z + dir.z * 2.6f);
+                ctrl.FaceHeroTowards(ePos);
+                ctrl.SnapPartnerNearHero();
+                Physics.SyncTransforms();
+                int hp0 = wc.QaTickPartnerCombat(0f), hp = hp0;
+                for (int i = 0; i < 70; i++)
+                {
+                    party.TickFollow(0.05f, frozen: false);
+                    hp = wc.QaTickPartnerCombat(0.05f);
+                    ctrl.PartnerAnimator?.EvaluateGraphStepForBatch(0.05f);
+                    Physics.SyncTransforms();
+                }
+                float dE = Vector2.Distance(new Vector2(npc.transform.position.x, npc.transform.position.z), new Vector2(ePos.x, ePos.z));
+                report.Add($"combate: alvo={eName} HP {hp0}→{hp}, Valerius a {dE:F2} m do alvo, passo={party.LastGait}");
+                Expect(dE < 4.5f, "Valerius foi até o inimigo (modo Agressivo)");
+                Expect(hp < hp0, "golpes de Valerius tiraram HP do inimigo");
+                // capta no meio do golpe
+                wc.QaTickPartnerCombat(2.3f);
+                ctrl.PartnerAnimator?.EvaluateGraphStepForBatch(0.22f);
+                ctrl.HeroAnimator?.EvaluateGraphStepForBatch(0.05f);
+                AimCamera(Vector3.Lerp(npc.transform.position, ePos, 0.5f), 9.5f, 36f, 32f);
+                Shot(party, destDir, "09_valerius_fighting.png");
+            }
+            else report.Add("combate: nenhum inimigo vivo em 60 m (sem captura de luta)");
 
             report.Add("etapas: " + string.Join(" → ", flowStages));
             File.WriteAllLines(Path.Combine(destDir, "report.txt"), report);

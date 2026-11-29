@@ -124,5 +124,37 @@ namespace PlanetDiscover.Presentation
             _partnerSkillCd = Mathf.Max(PartnerAiRules.SkillCooldownSeconds, def != null ? def.CooldownSeconds : 0f);
             return true;
         }
+
+        // ===== QA / capturas em EditMode (sem Update): engaja um inimigo e roda o golpe do parceiro =====
+        /// <summary>Marca o inimigo vivo mais perto do herói como alvo do herói (em perseguição). Devolve a posição dele.</summary>
+        public bool QaEngageNearestEnemy(float maxMeters, out Vector3 enemyPos, out string enemyName)
+        {
+            enemyPos = Vector3.zero; enemyName = null;
+            var e = FindNearestAlive(HeroPos, maxMeters);
+            if (e == null) return false;
+            e.State = EnemyState.Chase;
+            e.Enmity.AddEnmity(HeroUnitId, 5f, 5f);
+            _target = e;
+            enemyPos = EnemyPos(e);
+            enemyName = e.Name;
+            return true;
+        }
+
+        /// <summary>Um passo do combate do parceiro (IA + golpes pendentes). Devolve o HP do alvo do herói.</summary>
+        public int QaTickPartnerCombat(float dt)
+        {
+            TickPartner(dt);
+            for (int i = _pendingHits.Count - 1; i >= 0; i--)
+            {
+                var h = _pendingHits[i];
+                h.Timer -= dt;
+                if (h.Timer > 0f) continue;
+                _pendingHits.RemoveAt(i);
+                h.Apply?.Invoke();
+            }
+            return _target != null ? _target.Hp : -1;
+        }
+
+        public Vector3 QaHeroTargetPos => _target != null ? EnemyPos(_target) : Vector3.zero;
     }
 }
