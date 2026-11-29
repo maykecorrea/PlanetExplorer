@@ -253,5 +253,45 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(new Vector2(63f, 63f), GameCursorTheme.HotspotPixels(64, 64, Vector2.one));
             Assert.AreEqual(new Vector2(0f, 0f), GameCursorTheme.HotspotPixels(64, 64, new Vector2(-1f, -5f)));
         }
+
+        [Test]
+        public void ClickableModals_RequireUnlockedSystemCursor_AndRestorePreviousState()
+        {
+            GameCursorTheme.ResetUiPointerForTests();
+            try
+            {
+                Assert.IsTrue(UIThemeAndPanelManager.RequiresClickCursor(ExclusivePanelId.TreasureChestLootModal));
+                Assert.IsTrue(UIThemeAndPanelManager.RequiresClickCursor(ExclusivePanelId.SplitCharacterModal));
+                Assert.IsTrue(UIThemeAndPanelManager.RequiresClickCursor(ExclusivePanelId.DwarfMerchantAndBlacksmith));
+                Assert.IsTrue(UIThemeAndPanelManager.RequiresClickCursor(ExclusivePanelId.Settings));
+                Assert.IsTrue(UIThemeAndPanelManager.RequiresClickCursor(ExclusivePanelId.StoryDialogue));
+                Assert.IsTrue(UIThemeAndPanelManager.RequiresClickCursor(ExclusivePanelId.BestiaryCodex));
+                Assert.IsTrue(UIThemeAndPanelManager.RequiresClickCursor(ExclusivePanelId.Login));
+                Assert.IsFalse(UIThemeAndPanelManager.RequiresClickCursor(ExclusivePanelId.None));
+                Assert.IsFalse(UIThemeAndPanelManager.RequiresClickCursor(ExclusivePanelId.FFXICombatHUD));
+
+                Cursor.visible = false;
+                Cursor.lockState = CursorLockMode.Locked;
+                GameCursorTheme.SetUiPointerRequired("treasure-chest", true);
+                Assert.IsTrue(GameCursorTheme.IsUiPointerRequired);
+                Assert.IsTrue(Cursor.visible, "O cursor do sistema deve aparecer no baú / modal clicável.");
+                Assert.AreEqual(CursorLockMode.None, Cursor.lockState, "O cursor deve estar destrancado para clicar.");
+
+                GameCursorTheme.SetUiPointerRequired("settings", true);
+                GameCursorTheme.SetUiPointerRequired("treasure-chest", false);
+                Assert.IsTrue(GameCursorTheme.IsUiPointerRequired, "Outro modal ainda aberto mantém o cursor.");
+
+                GameCursorTheme.SetUiPointerRequired("settings", false);
+                Assert.IsFalse(GameCursorTheme.IsUiPointerRequired);
+                Assert.IsFalse(Cursor.visible, "Fecha o último modal: volta o estado anterior (combate esconde o cursor do SO).");
+                Assert.AreEqual(CursorLockMode.Locked, Cursor.lockState);
+            }
+            finally
+            {
+                GameCursorTheme.ResetUiPointerForTests();
+                Cursor.visible = true;
+                Cursor.lockState = CursorLockMode.None;
+            }
+        }
     }
 }

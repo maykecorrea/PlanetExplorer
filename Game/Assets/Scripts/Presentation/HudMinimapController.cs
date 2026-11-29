@@ -95,6 +95,8 @@ namespace PlanetDiscover.Presentation
             _diamondSprite = CreateDiamondSprite(18);
 
             BuildMinimapUI(canvasRoot);
+            HudSafeArea.Changed -= ApplyRightInset;
+            HudSafeArea.Changed += ApplyRightInset;
         }
 
         public void SetCustomMarkers(IEnumerable<MinimapMarkerData> markers)
@@ -152,11 +154,22 @@ namespace PlanetDiscover.Presentation
                 rootRt.anchorMin = new Vector2(1f, 1f);
                 rootRt.anchorMax = new Vector2(1f, 1f);
                 rootRt.pivot = new Vector2(1f, 1f);
-                rootRt.anchoredPosition = new Vector2(-12f, -48f);
+                rootRt.anchoredPosition = new Vector2(-12f - HudSafeArea.RightInset, -48f);
                 rootRt.localScale = Vector3.one;
                 if (_mapRawImage != null)
                     _mapRawImage.color = new Color(1f, 1f, 1f, 1.0f);
             }
+        }
+
+        private void ApplyRightInset()
+        {
+            if (_displayMode == MinimapDisplayMode.SmallRight)
+                SetDisplayMode(MinimapDisplayMode.SmallRight);
+        }
+
+        private void OnDisable()
+        {
+            HudSafeArea.Changed -= ApplyRightInset;
         }
 
         private void OnDestroy()
@@ -177,7 +190,7 @@ namespace PlanetDiscover.Presentation
             rootRt.anchorMin = new Vector2(1f, 1f);
             rootRt.anchorMax = new Vector2(1f, 1f);
             rootRt.pivot = new Vector2(1f, 1f);
-            rootRt.anchoredPosition = new Vector2(-12f, -48f);
+            rootRt.anchoredPosition = new Vector2(-12f - HudSafeArea.RightInset, -48f);
             rootRt.sizeDelta = new Vector2(MapViewSize + 8f, MapViewSize + 68f);
 
             // 1. HEADER PILL (Nome da Zona / Planeta em Ouro Solar — estilo clean)

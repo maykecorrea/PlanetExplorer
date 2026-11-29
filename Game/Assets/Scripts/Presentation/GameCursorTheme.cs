@@ -24,8 +24,15 @@ namespace PlanetDiscover.Presentation
 
         private static bool _hardwareApplied;
         private static bool _warnedNotReadable;
+        private static readonly System.Collections.Generic.HashSet<string> _uiPointerSources = new System.Collections.Generic.HashSet<string>();
+        private static bool _hasSavedPointer;
+        private static bool _savedVisible;
+        private static CursorLockMode _savedLock;
 
         public static bool HasSwordArt => Resources.Load<Texture2D>(SwordCursorPath) != null;
+
+        /// <summary>Algum modal clicável pediu o cursor do sistema visível e destrancado.</summary>
+        public static bool IsUiPointerRequired => _uiPointerSources.Count > 0;
 
         /// <summary>Espada se a arte existir, senão a seta atual (mesmo comportamento de antes).</summary>
         public static Texture2D LoadSoftwareCursorTexture()
@@ -67,6 +74,45 @@ namespace PlanetDiscover.Presentation
             }
             Cursor.SetCursor(sword, SwordHotspot, CursorMode.Auto);
             _hardwareApplied = true;
+        }
+
+        /// <summary>
+        /// Liga ou desliga o cursor de UI para um dono (painel exclusivo, baú, save, ficha, loja…).
+        /// Na primeira liga, guarda o estado atual (visível/lock) e mostra o cursor da espada destrancado.
+        /// Quando o último dono sai, restaura o estado anterior (no combate, some de novo e volta o cursor por software).
+        /// </summary>
+        public static void SetUiPointerRequired(string source, bool required)
+        {
+            if (string.IsNullOrEmpty(source)) return;
+            bool wasRequired = _uiPointerSources.Count > 0;
+            if (required) _uiPointerSources.Add(source);
+            else _uiPointerSources.Remove(source);
+            bool nowRequired = _uiPointerSources.Count > 0;
+            if (nowRequired == wasRequired) return;
+
+            if (nowRequired)
+            {
+                _savedVisible = Cursor.visible;
+                _savedLock = Cursor.lockState;
+                _hasSavedPointer = true;
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                ApplyHardwareCursor();
+            }
+            else if (_hasSavedPointer)
+            {
+                Cursor.visible = _savedVisible;
+                Cursor.lockState = _savedLock;
+                _hasSavedPointer = false;
+            }
+        }
+
+        public static void ResetUiPointerForTests()
+        {
+            _uiPointerSources.Clear();
+            _hasSavedPointer = false;
+            _savedVisible = true;
+            _savedLock = CursorLockMode.None;
         }
     }
 }

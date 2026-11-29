@@ -1,5 +1,6 @@
 using System;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Presentation;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -49,6 +50,7 @@ namespace PlanetDiscover.Presentation.UI
             _anim.Show(); // fade + zoom 0,965→1 + subida (instantâneo no EditMode e modo leve)
             RefreshSlots(pickDefaultSelection: true);
             SetStatus($"Checkpoint ativo ({_checkpointLocationLabel})");
+            GameCursorTheme.SetUiPointerRequired("save-slots", true);
         }
 
         private void SetStatus(string message)
@@ -113,6 +115,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_overwrite.IsOpen) { _overwrite.Cancel(); HideConfirmDialog(); }
             if (_anim != null) _anim.Hide(); // fade + zoom 1→0,975 em 0,14 s, input bloqueado até sumir
+            GameCursorTheme.SetUiPointerRequired("save-slots", false);
             var cb = _onClosed;
             _onClosed = null;
             cb?.Invoke();

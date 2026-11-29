@@ -93,6 +93,9 @@
     border-radius: 6px;
     padding: 7px 12px;
     min-height: 36px;
+    -unity-text-align: middle-left;
+    align-items: center;
+    justify-content: center;
     --unity-cursor-color: #F6E2A0;
     --unity-selection-color: rgba(90, 216, 245, 0.35);
     transition-property: border-color, background-color;
@@ -105,8 +108,14 @@
     background-color: #0A1224;
 }
 
-.pd-root TextField .unity-text-element {
+.pd-root TextField .unity-text-element,
+.pd-root TextField .unity-base-text-field__placeholder {
     color: #FFFFFF;
+    -unity-text-align: middle-left;
+    margin-top: 0;
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
 }
 
 /* Sliders AAA */

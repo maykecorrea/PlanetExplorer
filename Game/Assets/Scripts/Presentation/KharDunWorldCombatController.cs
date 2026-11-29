@@ -1499,13 +1499,21 @@ namespace PlanetDiscover.Presentation
             Camera cam = ActiveCamera;
             var mouse = UnityEngine.InputSystem.Mouse.current;
 
-            // Cursor contextual: vermelho = inimigo, dourado = interagível, branco = chão
+            // Cursor contextual: vermelho = inimigo, dourado = interagível, branco = chão.
+            // Modal clicável (baú, loja, ficha…): esconde o cursor por software (fica atrás do UITK, sort 45 vs 200)
+            // e deixa o cursor do sistema (espada) com o GameCursorTheme.
             if (_cursorRt != null && mouse != null)
             {
-                Vector2 mp = mouse.position.ReadValue();
-                _cursorRt.position = new Vector3(mp.x, mp.y, 0f);
-                _cursorRaw.color = _hovered != null ? new Color(1f, 0.35f, 0.3f) : (_hoverInteractable ? new Color(1f, 0.85f, 0.35f) : Color.white);
-                _cursorRt.SetAsLastSibling();
+                bool uiPointer = GameCursorTheme.IsUiPointerRequired;
+                if (_cursorRt.gameObject.activeSelf == uiPointer)
+                    _cursorRt.gameObject.SetActive(!uiPointer);
+                if (!uiPointer)
+                {
+                    Vector2 mp = mouse.position.ReadValue();
+                    _cursorRt.position = new Vector3(mp.x, mp.y, 0f);
+                    _cursorRaw.color = _hovered != null ? new Color(1f, 0.35f, 0.3f) : (_hoverInteractable ? new Color(1f, 0.85f, 0.35f) : Color.white);
+                    _cursorRt.SetAsLastSibling();
+                }
             }
 
             if (_hoverRing != null)

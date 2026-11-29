@@ -34,6 +34,8 @@ namespace PlanetDiscover.Tests.EditMode
                 if (Application.isPlaying) UnityEngine.Object.Destroy(_holder);
                 else UnityEngine.Object.DestroyImmediate(_holder);
             }
+            HudSafeArea.ResetForTests();
+            GameCursorTheme.ResetUiPointerForTests();
         }
 
         [Test]

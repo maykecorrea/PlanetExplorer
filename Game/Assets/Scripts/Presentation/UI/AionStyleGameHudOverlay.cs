@@ -159,6 +159,29 @@ namespace PlanetDiscover.Presentation.UI
             BuildBottomCenterAionDock(canvasRoot);
 
             IsInitialized = true;
+            HudSafeArea.Changed -= ApplyRightHudInset;
+            HudSafeArea.Changed += ApplyRightHudInset;
+            ApplyRightHudInset();
+        }
+
+        private void OnDestroy()
+        {
+            HudSafeArea.Changed -= ApplyRightHudInset;
+        }
+
+        private void ApplyRightHudInset()
+        {
+            float inset = HudSafeArea.RightInset;
+            if (_questTrackerPanel != null)
+            {
+                var rt = (RectTransform)_questTrackerPanel.transform;
+                rt.anchoredPosition = new Vector2(-12f - inset, -326f);
+            }
+            if (_dpsPanel != null)
+            {
+                var rt = (RectTransform)_dpsPanel.transform;
+                rt.anchoredPosition = new Vector2(-12f - inset, 12f);
+            }
         }
 
         // =========================================================================
