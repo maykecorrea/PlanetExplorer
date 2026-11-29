@@ -17,12 +17,17 @@ namespace PlanetDiscover.Backend
     /// Desktop Instalável (Windows x64 / Linux / Steam):
     /// 1. Variável de ambiente PLANET_DISCOVER_API_URL
     /// 2. Arquivo opcional server_config.json ao lado do executável (.exe / .x86_64)
-    /// 3. Padrão oficial de produção na VPS: http://167.172.205.195:4180
+    /// 3. Padrão oficial de produção na VPS: https://167-172-205-195.sslip.io (nginx + Let's Encrypt → :4180)
+    /// O acesso direto http://167.172.205.195:4180 continua aberto no servidor como fallback
+    /// (ferramentas, curl, builds antigos); o cliente usa HTTPS — o projeto não permite HTTP
+    /// (PlayerSettings insecureHttpOption = 0). Para usar o fallback, aponte
+    /// PLANET_DISCOVER_API_URL/server_config.json para ele e libere HTTP no projeto.
     /// </summary>
     public static class BackendEndpointConfig
     {
         public const string CurrentClientVersion = "1.0.0";
-        public const string DefaultProductionApiUrl = "http://167.172.205.195:4180";
+        public const string DefaultProductionApiUrl = "https://167-172-205-195.sslip.io";
+        public const string FallbackHttpApiUrl = "http://167.172.205.195:4180";
         public const string DefaultDownloadPortalUrl = "http://167.172.205.195:4174";
 
         private static string _cachedApiUrl;

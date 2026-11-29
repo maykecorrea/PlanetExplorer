@@ -1,0 +1,4 @@
+# Planet Discover: backup diário do SQLite de contas/saves (03:17 BRT)
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+17 6 * * * root /usr/local/bin/pd-db-backup.sh >> /var/log/pd-db-backup.log 2>&1

@@ -100,9 +100,53 @@ namespace PlanetDiscover.Backend
 
         private readonly string _baseDirectory;
 
+        /// <summary>
+        /// Disparado depois que QUALQUER repositório grava um slot (pasta, slot, conteúdo bruto).
+        /// Estático porque cenas diferentes criam instâncias novas para a mesma pasta do jogador.
+        /// </summary>
+        public static event Action<string, string, string> AnySlotWritten;
+        /// <summary>Disparado depois que QUALQUER repositório apaga um slot (pasta, slot).</summary>
+        public static event Action<string, string> AnySlotDeleted;
+
         public LocalJsonSaveRepository(string customDirectory = null)
         {
             _baseDirectory = string.IsNullOrEmpty(customDirectory) ? Application.persistentDataPath : customDirectory;
+        }
+
+        public string BaseDirectory => _baseDirectory;
+
+        public string GetSlotFilePath(string slotName) => GetPath(slotName);
+
+        /// <summary>Conteúdo bruto (ENC1:/CHK1:/JSON) do slot, ou null se não existir.</summary>
+        public string ReadRawSlot(string slotName)
+        {
+            string path = GetPath(slotName);
+            return File.Exists(path) ? File.ReadAllText(path) : null;
+        }
+
+        /// <summary>Grava conteúdo bruto vindo da nuvem SEM disparar SlotWritten (evita eco de upload).</summary>
+        public void WriteRawSlotFromCloud(string slotName, string rawContent)
+        {
+            if (string.IsNullOrEmpty(slotName) || rawContent == null) return;
+            Directory.CreateDirectory(_baseDirectory);
+            string path = GetPath(slotName);
+            string tmp = path + ".tmp";
+            File.WriteAllText(tmp, rawContent);
+            if (File.Exists(path)) File.Delete(path);
+            File.Move(tmp, path);
+        }
+
+        /// <summary>Apaga o slot local SEM disparar SlotDeleted (apagado em outro PC).</summary>
+        public void DeleteRawSlotFromCloud(string slotName)
+        {
+            string path = GetPath(slotName);
+            if (File.Exists(path)) File.Delete(path);
+        }
+
+        private void RaiseSlotWritten(string slotName, string rawContent)
+        {
+            try { AnySlotWritten?.Invoke(_baseDirectory, slotName, rawContent); }
+            catch (Exception ex) { Debug.LogWarning("[SaveSync] " + ex.GetType().Name + ": " + ex.Message); }
         }
 
         public static string GetManualSlotName(int slotIndex)
@@ -130,9 +174,12 @@ namespace PlanetDiscover.Backend
 
         public bool DeleteSlot(int slotIndex)
         {
-            string path = GetPath(GetManualSlotName(slotIndex));
+            string slotName = GetManualSlotName(slotIndex);
+            string path = GetPath(slotName);
             if (!File.Exists(path)) return false;
             File.Delete(path);
+            try { AnySlotDeleted?.Invoke(_baseDirectory, slotName); }
+            catch (Exception ex) { Debug.LogWarning("[SaveSync] " + ex.GetType().Name + ": " + ex.Message); }
             return true;
         }
 
@@ -330,6 +377,7 @@ namespace PlanetDiscover.Backend
             string json = SerializeToJson(session);
             string encrypted = "ENC1:" + CryptoVault.EncryptAndSignPayload(json, slotName);
             File.WriteAllText(GetPath(slotName), encrypted);
+            RaiseSlotWritten(slotName, encrypted);
             return true;
         }
 
@@ -337,7 +385,9 @@ namespace PlanetDiscover.Backend
         {
             if (string.IsNullOrEmpty(slotName) || string.IsNullOrEmpty(encryptedEnvelope)) return;
             Directory.CreateDirectory(_baseDirectory);
-            File.WriteAllText(GetPath(slotName), "CHK1:" + encryptedEnvelope);
+            string rawChk = "CHK1:" + encryptedEnvelope;
+            File.WriteAllText(GetPath(slotName), rawChk);
+            RaiseSlotWritten(slotName, rawChk);
         }
 
         public bool Load(GameSession session, string slotName = "save_slot_1")
@@ -428,7 +478,9 @@ namespace PlanetDiscover.Backend
             }
 
             Directory.CreateDirectory(_baseDirectory);
-            File.WriteAllText(GetPath(slotName), "CHK1:" + encryptedEnvelope);
+            string rawChk = "CHK1:" + encryptedEnvelope;
+            File.WriteAllText(GetPath(slotName), rawChk);
+            RaiseSlotWritten(slotName, rawChk);
             return true;
         }
 

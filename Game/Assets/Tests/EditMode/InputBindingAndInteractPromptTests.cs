@@ -58,8 +58,10 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void Rebind_Interact_ToU_UpdatesKeycap()
         {
+            // G já é "Combo da arma" na superfície (conflito legítimo). H = Itens, Y = PartyAI; U está livre.
             var map = new InputBindingMap();
-            // U está livre. G é o padrão de "Combo da arma"; Y fica reservado para PartyAI (feat/party-join).
+            Assert.IsFalse(map.TryRebind(GameInputAction.Interact, Key.G, out var gConflict));
+            Assert.AreEqual(GameInputAction.WeaponCombo, gConflict);
             Assert.IsTrue(map.TryRebind(GameInputAction.Interact, Key.U, out _));
             Assert.AreEqual(Key.U, map.GetKey(GameInputAction.Interact));
             Assert.AreEqual("U", map.KeycapOf(GameInputAction.Interact));
@@ -115,8 +117,8 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var map = new InputBindingMap();
             Assert.AreEqual("[F] Abrir Baú", WorldInteractPromptLogic.Format(map.KeycapOf(GameInputAction.Interact), WorldInteractPromptLogic.VerbForSocket("Socket_Chest_North")));
-            map.TryRebind(GameInputAction.Interact, Key.H, out _);
-            Assert.AreEqual("[H] Abrir Baú", WorldInteractPromptLogic.Format(map.KeycapOf(GameInputAction.Interact), "Abrir Baú"));
+            map.TryRebind(GameInputAction.Interact, Key.U, out _);
+            Assert.AreEqual("[U] Abrir Baú", WorldInteractPromptLogic.Format(map.KeycapOf(GameInputAction.Interact), "Abrir Baú"));
             Assert.AreEqual("Falar", WorldInteractPromptLogic.VerbForSocket("Socket_NPC_DwarfMerchant"));
             Assert.AreEqual("Ativar Checkpoint", WorldInteractPromptLogic.VerbForSocket("Socket_Checkpoint_Camp"));
             Assert.AreEqual("Descansar", WorldInteractPromptLogic.VerbForSocket("Socket_Camp_Hearth"));

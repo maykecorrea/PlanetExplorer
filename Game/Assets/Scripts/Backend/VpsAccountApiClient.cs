@@ -1,0 +1,165 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PlanetDiscover.Backend
+{
+    [Serializable] public sealed class VpsAccountDto { public string accountId; public string username; public string displayName; public string createdAt; }
+
+    [Serializable]
+    public sealed class VpsAuthResponseDto
+    {
+        public bool ok;
+        public string error;
+        public string code;
+        public int retryAfterSec;
+        public VpsAccountDto account;
+        public string token;
+        public string expiresAt;
+        public bool remember;
+    }
+
+    [Serializable] public sealed class VpsSaveDataDto { public string format; public string content; }
+
+    [Serializable] public sealed class VpsSaveSummaryDto { public string slot; public int version; public int sizeBytes; public string updatedAt; }
+
+    [Serializable]
+    public sealed class VpsSaveResponseDto
+    {
+        public bool ok;
+        public string error;
+        public string code;
+        public string slot;
+        public int version;
+        public string updatedAt;
+        public VpsSaveDataDto data;
+        public int serverVersion;
+        public string serverUpdatedAt;
+        public List<VpsSaveSummaryDto> saves = new List<VpsSaveSummaryDto>();
+    }
+
+    [Serializable] internal sealed class VpsCredentialsBody { public string username; public string password; public string displayName; public bool remember30d; }
+    [Serializable] internal sealed class VpsRememberBody { public bool remember30d; }
+    [Serializable] internal sealed class VpsLogoutBody { public bool all; }
+    [Serializable] internal sealed class VpsChangePasswordBody { public string currentPassword; public string newPassword; public bool remember30d; }
+    [Serializable] internal sealed class VpsPutSaveBody { public VpsSaveDataDto data; public int baseVersion; }
+    [Serializable] internal sealed class VpsDeleteSaveBody { public int baseVersion; }
+
+    /// <summary>Resultado tipado de uma chamada: status HTTP + DTO (nunca expõe o token em log).</summary>
+    public sealed class VpsResult<T> where T : class
+    {
+        public int Status;
+        public T Body;
+        public bool IsNetworkFailure => Status == 0;
+        public bool ShouldFallbackOffline => Status == 0 || Status >= 500;
+        public bool Ok => Status >= 200 && Status < 300 && Body != null;
+    }
+
+    /// <summary>
+    /// Cliente das rotas /api/account/* da VPS (SQLite + argon2id no servidor).
+    /// Base URL vem de BackendEndpointConfig (env PLANET_DISCOVER_API_URL, server_config.json, padrão da VPS).
+    /// </summary>
+    public sealed class VpsAccountApiClient
+    {
+        /// <summary>Timeout de login, cadastro, sessão e logout (segundos).</summary>
+        public const int AuthTimeoutSeconds = 5;
+        public const int SaveTimeoutSeconds = 20;
+        public const string SaveFormat = "pd-raw-v1";
+
+        private readonly string _baseUrl;
+        private readonly IVpsHttpTransport _http;
+
+        public VpsAccountApiClient(string baseUrl, IVpsHttpTransport transport)
+        {
+            _baseUrl = (baseUrl ?? BackendEndpointConfig.DefaultProductionApiUrl).Trim().TrimEnd('/');
+            _http = transport ?? throw new ArgumentNullException(nameof(transport));
+        }
+
+        public string BaseUrl => _baseUrl;
+        public IVpsHttpTransport Transport => _http;
+
+        private VpsHttpRequest Req(string method, string path, string token = null, object body = null)
+        {
+            return new VpsHttpRequest
+            {
+                Method = method,
+                Url = _baseUrl + path,
+                BearerToken = token,
+                JsonBody = body != null ? JsonUtility.ToJson(body) : null
+            };
+        }
+
+        private static VpsResult<T> Parse<T>(VpsHttpResponse r) where T : class
+        {
+            var result = new VpsResult<T> { Status = r != null ? r.Status : 0 };
+            if (r != null && r.Status > 0 && !string.IsNullOrEmpty(r.Body))
+            {
+                try { result.Body = JsonUtility.FromJson<T>(r.Body); }
+                catch { result.Body = null; }
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// Envia uma chamada de autenticação. blocking=true só para testes/compatibilidade
+        /// (API síncrona); o jogo usa blocking=false e recebe o callback na thread principal.
+        /// </summary>
+        private void Auth(VpsHttpRequest req, bool blocking, Action<VpsResult<VpsAuthResponseDto>> cb)
+        {
+            if (blocking)
+            {
+                cb?.Invoke(Parse<VpsAuthResponseDto>(_http.SendBlocking(req, AuthTimeoutSeconds)));
+                return;
+            }
+            _http.SendAsync(req, AuthTimeoutSeconds, r => cb?.Invoke(Parse<VpsAuthResponseDto>(r)));
+        }
+
+        public void Register(string username, string password, bool remember30d, bool blocking, Action<VpsResult<VpsAuthResponseDto>> cb) =>
+            Auth(Req("POST", "/api/account/register", null,
+                new VpsCredentialsBody { username = username, password = password, displayName = username, remember30d = remember30d }), blocking, cb);
+
+        public void Login(string username, string password, bool remember30d, bool blocking, Action<VpsResult<VpsAuthResponseDto>> cb) =>
+            Auth(Req("POST", "/api/account/login", null,
+                new VpsCredentialsBody { username = username, password = password, remember30d = remember30d }), blocking, cb);
+
+        public void ValidateSession(string token, bool blocking, Action<VpsResult<VpsAuthResponseDto>> cb) =>
+            Auth(Req("GET", "/api/account/session", token), blocking, cb);
+
+        public void RefreshSession(string token, bool remember30d, bool blocking, Action<VpsResult<VpsAuthResponseDto>> cb) =>
+            Auth(Req("POST", "/api/account/session/refresh", token, new VpsRememberBody { remember30d = remember30d }), blocking, cb);
+
+        public void ChangePassword(string token, string currentPassword, string newPassword, bool remember30d, bool blocking,
+            Action<VpsResult<VpsAuthResponseDto>> cb) =>
+            Auth(Req("POST", "/api/account/change-password", token,
+                new VpsChangePasswordBody { currentPassword = currentPassword, newPassword = newPassword, remember30d = remember30d }), blocking, cb);
+
+        public void LogoutAsync(string token, Action<VpsResult<VpsAuthResponseDto>> onDone = null) =>
+            Auth(Req("POST", "/api/account/logout", token, new VpsLogoutBody()), false, onDone);
+
+        // ---------------- saves ----------------
+        private static string SlotPath(string slot) => "/api/account/saves/" + Uri.EscapeDataString(slot ?? string.Empty);
+
+        public void ListSavesAsync(string token, Action<VpsResult<VpsSaveResponseDto>> onDone) =>
+            _http.SendAsync(Req("GET", "/api/account/saves", token), SaveTimeoutSeconds, r => onDone?.Invoke(Parse<VpsSaveResponseDto>(r)));
+
+        public void GetSaveAsync(string token, string slot, Action<VpsResult<VpsSaveResponseDto>> onDone) =>
+            _http.SendAsync(Req("GET", SlotPath(slot), token), SaveTimeoutSeconds, r => onDone?.Invoke(Parse<VpsSaveResponseDto>(r)));
+
+        private VpsHttpRequest PutReq(string token, string slot, string rawContent, int baseVersion) =>
+            Req("PUT", SlotPath(slot), token, new VpsPutSaveBody
+            {
+                data = new VpsSaveDataDto { format = SaveFormat, content = rawContent },
+                baseVersion = baseVersion
+            });
+
+        public void PutSaveAsync(string token, string slot, string rawContent, int baseVersion, Action<VpsResult<VpsSaveResponseDto>> onDone) =>
+            _http.SendAsync(PutReq(token, slot, rawContent, baseVersion), SaveTimeoutSeconds, r => onDone?.Invoke(Parse<VpsSaveResponseDto>(r)));
+
+        public VpsResult<VpsSaveResponseDto> PutSaveBlocking(string token, string slot, string rawContent, int baseVersion, int timeoutSeconds) =>
+            Parse<VpsSaveResponseDto>(_http.SendBlocking(PutReq(token, slot, rawContent, baseVersion), timeoutSeconds));
+
+        public void DeleteSaveAsync(string token, string slot, int baseVersion, Action<VpsResult<VpsSaveResponseDto>> onDone) =>
+            _http.SendAsync(Req("DELETE", SlotPath(slot), token, new VpsDeleteSaveBody { baseVersion = baseVersion }), SaveTimeoutSeconds,
+                r => onDone?.Invoke(Parse<VpsSaveResponseDto>(r)));
+    }
+}
