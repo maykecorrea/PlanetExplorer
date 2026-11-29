@@ -506,7 +506,7 @@ namespace PlanetDiscover.Presentation
                 m.startSpeed = new ParticleSystem.MinMaxCurve(0.15f, 0.55f);
                 m.startSize = new ParticleSystem.MinMaxCurve(1.2f, 2.3f);
                 m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-                m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.34f, 0.08f, 0.50f, 0.62f), new Color(0.08f, 0.01f, 0.12f, 0.85f));
+                m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.34f, 0.08f, 0.50f, 0.48f), new Color(0.08f, 0.01f, 0.12f, 0.68f)); // deixa o chão queimado aparecer por baixo
                 m.gravityModifier = 0f;
                 var sh = _lowSmoke.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Circle; sh.radius = 0.75f; sh.rotation = new Vector3(-90f, 0f, 0f);
                 var vel = _lowSmoke.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
