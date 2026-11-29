@@ -150,8 +150,33 @@ namespace PlanetDiscover.Presentation
             }
 
             SortBuffer.Sort((a, b) => a._sortKey.CompareTo(b._sortKey));
+            float lit = 0f;
             for (int i = 0; i < SortBuffer.Count; i++)
-                SortBuffer[i]._allowedByBudget = i < maxActive;
+            {
+                var l = SortBuffer[i];
+                l._allowedByBudget = i < maxActive;
+                if (!l._allowedByBudget || l._light == null) continue;
+                // Contribuição aproximada no herói (queda suave do URP: (1 - (d/r)^2)^2).
+                float r = Mathf.Max(0.1f, l.BaseRange);
+                float x = Mathf.Clamp01((l.transform.position - focus).magnitude / r);
+                float fall = (1f - x * x);
+                lit += l.BaseIntensity * fall * fall;
+            }
+            EnvLightAtFocus = lit;
+        }
+
+        /// <summary>Soma aproximada da luz das pontuais de ambiente no herói (atualizada no orçamento, a cada 0,3 s).</summary>
+        public static float EnvLightAtFocus { get; private set; }
+
+        /// <summary>
+        /// Fator para a lanterna HD2D do herói não empilhar com cristal/fogo/lava (QA 29/11): 1 longe de luzes,
+        /// cai até <paramref name="minScale"/> quando o herói já está dentro de uma mancha forte de luz.
+        /// </summary>
+        public static float LanternScale(float minScale = 0.45f)
+        {
+            if (Registered.Count == 0) return 1f;
+            float t = Mathf.Clamp01((EnvLightAtFocus - 1.2f) / 4.5f);
+            return Mathf.Lerp(1f, minScale, t * t * (3f - 2f * t));
         }
 
         private static Vector3 ResolveFocus()
