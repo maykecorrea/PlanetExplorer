@@ -19,6 +19,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
+using PlanetDiscover.Presentation.Input;
 
 namespace PlanetDiscover.Presentation
 {
@@ -425,10 +426,9 @@ namespace PlanetDiscover.Presentation
             }
             else if (Session.CurrentMode == GameModeState.FarmAndExplore)
             {
-                bool isHeroWalking = Keyboard.current != null &&
-                    (Keyboard.current.leftAltKey.isPressed || Keyboard.current.rightAltKey.isPressed || Keyboard.current.leftCtrlKey.isPressed);
-                bool isHeroSprinting = !_isHeroCrouching && !isHeroWalking && Keyboard.current != null &&
-                    (Keyboard.current.leftShiftKey.isPressed || Keyboard.current.rightShiftKey.isPressed);
+                bool isHeroWalking = GameInputBindings.IsHeld(GameInputAction.Walk)
+                    || (Keyboard.current != null && (Keyboard.current.leftAltKey.isPressed || Keyboard.current.rightAltKey.isPressed));
+                bool isHeroSprinting = !_isHeroCrouching && !isHeroWalking && DesktopInputRouter.IsSprintHeld();
                 float hy = (Session.IsInChapter01KharDun && Session.Chapter01 != null)
                     ? Session.Chapter01.SampleFloorY(Session.HeroWorldX * PlanetSurfaceRenderer.TileScale, Session.HeroWorldZ * PlanetSurfaceRenderer.TileScale)
                     : _surfaceRenderer.GetWorldSurfaceY(Session.ActiveGrid, Session.HeroMapTile.X, Session.HeroMapTile.Z);
@@ -479,7 +479,7 @@ namespace PlanetDiscover.Presentation
             {
                 if (Session.IsInChapter01KharDun && Session.Chapter01 != null)
                 {
-                    if (Session.Chapter01.HasActiveDialogue && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame))
+                    if (Session.Chapter01.HasActiveDialogue && (GameInputBindings.WasPressed(GameInputAction.Attack) || GameInputBindings.WasPressed(GameInputAction.Confirm)))
                     {
                         AdvanceChapter01DialogueUI();
                         return;
@@ -489,7 +489,7 @@ namespace PlanetDiscover.Presentation
                     {
                         float wx = Session.HeroWorldX * PlanetSurfaceRenderer.TileScale;
                         float wz = Session.HeroWorldZ * PlanetSurfaceRenderer.TileScale;
-                        if (kb.eKey.wasPressedThisFrame)
+                        if (GameInputBindings.WasPressed(GameInputAction.Interact))
                         {
                             int nearPillar = Session.Chapter01.FindNearestPillarIndex(wx, wz, 3.6f);
                             if (nearPillar >= 0)
@@ -500,41 +500,33 @@ namespace PlanetDiscover.Presentation
                                 return;
                             }
                         }
-                        if (kb.fKey.wasPressedThisFrame)
+                        else if (Session.Chapter01.IsNearPuzzleConfirmPedestal(wx, wz, 3.6f))
                         {
-                            if (Session.Chapter01.IsNearPuzzleConfirmPedestal(wx, wz, 3.6f))
-                            {
-                                var res = Session.ActivateChapter01CavernPillarSeal();
-                                ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.AchievementToast);
-                                _dirtyVisual = true;
-                                return;
-                            }
-                            int nearPillar = Session.Chapter01.FindNearestPillarIndex(wx, wz, 3.6f);
-                            if (nearPillar >= 0)
-                            {
-                                var res = Session.RotateChapter01CavernPillar(nearPillar);
-                                ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.AchievementToast);
-                                _dirtyVisual = true;
-                                return;
-                            }
+                            var res = Session.ActivateChapter01CavernPillarSeal();
+                            ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.AchievementToast);
+                            _dirtyVisual = true;
+                            return;
                         }
                     }
                 }
 
                 // Exploração MMORPG limpa (sem ferramentas de blocos/quadrados estilo Minecraft nas teclas 1-6!)
-                if (kb.eKey.wasPressedThisFrame) TryOpenNearbyTreasureChest();
-                if (kb.fKey.wasPressedThisFrame) InteractWithNearbyBuilding();
+                if (GameInputBindings.WasPressed(GameInputAction.Interact))
+                {
+                    TryOpenNearbyTreasureChest();
+                    InteractWithNearbyBuilding();
+                }
 
                 // Controles AAA de Movimento Avançado do Personagem (Exploração 360°):
                 // [Espaço] Pulo físico + animação | [V] Esquiva/Dash | [X] Agachar | [R] Sacar/Guardar Arma | [G] Combo 3-Hits!
-                if (kb.spaceKey.wasPressedThisFrame && _heroJumpOffsetY <= 0.01f && _heroJumpVelocityY <= 0f)
+                if (GameInputBindings.WasPressed(GameInputAction.Jump) && _heroJumpOffsetY <= 0.01f && _heroJumpVelocityY <= 0f)
                 {
                     _isHeroCrouching = false;
                     _heroJumpVelocityY = 6.8f;
                     bool running = _heroMoveVelocity.sqrMagnitude > 1.2f;
                     _surfaceRenderer?.LiveHeroAnimator?.TriggerJump(running);
                 }
-                if (kb.vKey.wasPressedThisFrame && _heroDodgeTimer <= 0f)
+                if (GameInputBindings.WasPressed(GameInputAction.SurfaceDodge) && _heroDodgeTimer <= 0f)
                 {
                     _isHeroCrouching = false;
                     _heroDodgeTimer = 0.28f;
@@ -543,12 +535,12 @@ namespace PlanetDiscover.Presentation
                         : (Quaternion.Euler(0f, Session.HeroYawDegrees, 0f) * Vector3.forward);
                     _surfaceRenderer?.LiveHeroAnimator?.TriggerDodge();
                 }
-                if (kb.xKey.wasPressedThisFrame)
+                if (GameInputBindings.WasPressed(GameInputAction.Crouch))
                 {
                     _isHeroCrouching = !_isHeroCrouching;
                     _surfaceRenderer?.LiveHeroAnimator?.SetCrouching(_isHeroCrouching);
                 }
-                if (kb.rKey.wasPressedThisFrame && _surfaceRenderer?.LiveHeroAnimator != null)
+                if (GameInputBindings.WasPressed(GameInputAction.WeaponStance) && _surfaceRenderer?.LiveHeroAnimator != null)
                 {
                     bool nextCombat = !_surfaceRenderer.LiveHeroAnimator.IsInCombatStance;
                     _surfaceRenderer.LiveHeroAnimator.SetCombatStance(nextCombat, playTransitionAnim: true);
@@ -556,14 +548,14 @@ namespace PlanetDiscover.Presentation
                         nextCombat ? "⚔️ POSTURA DE COMBATE: Arma em punho!" : "🧭 POSTURA DE EXPLORAÇÃO: Arma guardada.",
                         CombatFeedbackStyle.AchievementToast);
                 }
-                if (kb.gKey.wasPressedThisFrame && _surfaceRenderer?.LiveHeroAnimator != null)
+                if (GameInputBindings.WasPressed(GameInputAction.WeaponCombo) && _surfaceRenderer?.LiveHeroAnimator != null)
                 {
                     _isHeroCrouching = false;
                     int hitStep = _surfaceRenderer.LiveHeroAnimator.TriggerWeaponComboAttack();
                     if (hitStep > 0)
                         ExclusiveUI?.Feedback?.ShowToast($"⚔️ COMBO {hitStep}/3 ({_surfaceRenderer.LiveHeroAnimator.ActiveWeaponStyle})", CombatFeedbackStyle.AchievementToast);
                 }
-                if (kb.lKey.wasPressedThisFrame && _surfaceRenderer != null && _surfaceRenderer.MothershipController != null)
+                if (GameInputBindings.WasPressed(GameInputAction.ShipLanding) && _surfaceRenderer != null && _surfaceRenderer.MothershipController != null)
                 {
                     var ms = _surfaceRenderer.MothershipController;
                     float hoverY = _surfaceRenderer.GetWorldSurfaceY(Session.ActiveGrid, HoverTile.X, HoverTile.Z);
@@ -582,67 +574,118 @@ namespace PlanetDiscover.Presentation
             }
             else if (Session.CurrentMode == GameModeState.StarMap && _cameraRig != null)
             {
-                if (kb.digit1Key.wasPressedThisFrame) SetCosmicMapPhase(CosmicZoomPhase.Phase1_LocalSolarSystem);
-                if (kb.digit2Key.wasPressedThisFrame) SetCosmicMapPhase(CosmicZoomPhase.Phase2_NeighborSolarSystems);
-                if (kb.digit3Key.wasPressedThisFrame) SetCosmicMapPhase(CosmicZoomPhase.Phase3_GalaxyCluster);
-                if (kb.digit4Key.wasPressedThisFrame) SetCosmicMapPhase(CosmicZoomPhase.Phase4_UniversalQuadrant);
-                if (kb.digit5Key.wasPressedThisFrame) SetCosmicMapPhase(CosmicZoomPhase.Phase5_FullUniverseMystery);
+                if (GameInputBindings.WasPressed(GameInputAction.Skill1)) SetCosmicMapPhase(CosmicZoomPhase.Phase1_LocalSolarSystem);
+                if (GameInputBindings.WasPressed(GameInputAction.Skill2)) SetCosmicMapPhase(CosmicZoomPhase.Phase2_NeighborSolarSystems);
+                if (GameInputBindings.WasPressed(GameInputAction.Skill3)) SetCosmicMapPhase(CosmicZoomPhase.Phase3_GalaxyCluster);
+                if (GameInputBindings.WasPressed(GameInputAction.Skill4)) SetCosmicMapPhase(CosmicZoomPhase.Phase4_UniversalQuadrant);
+                if (GameInputBindings.WasPressed(GameInputAction.Skill5)) SetCosmicMapPhase(CosmicZoomPhase.Phase5_FullUniverseMystery);
             }
             else if (Session.CurrentMode == GameModeState.FreeRoamArenaCombat)
             {
-                if (kb.spaceKey.wasPressedThisFrame) ToggleFreeRoamArenaPause();
-                if (kb.digit1Key.wasPressedThisFrame) TriggerActiveClassBarSlot(0);
-                if (kb.digit2Key.wasPressedThisFrame) TriggerActiveClassBarSlot(1);
-                if (kb.digit3Key.wasPressedThisFrame) TriggerActiveClassBarSlot(2);
-                if (kb.digit4Key.wasPressedThisFrame) TriggerActiveClassBarSlot(3);
-                if (kb.digit5Key.wasPressedThisFrame) TriggerActiveClassBarSlot(4);
-                if (kb.digit6Key.wasPressedThisFrame) TriggerActiveClassBarSlot(5);
-                if (kb.digit7Key.wasPressedThisFrame) TriggerActiveClassBarSlot(6);
-                if (kb.digit8Key.wasPressedThisFrame) TriggerActiveClassBarSlot(7);
+                if (GameInputBindings.WasPressed(GameInputAction.Attack)) ToggleFreeRoamArenaPause();
+                if (GameInputBindings.WasPressed(GameInputAction.Skill1)) TriggerActiveClassBarSlot(0);
+                if (GameInputBindings.WasPressed(GameInputAction.Skill2)) TriggerActiveClassBarSlot(1);
+                if (GameInputBindings.WasPressed(GameInputAction.Skill3)) TriggerActiveClassBarSlot(2);
+                if (GameInputBindings.WasPressed(GameInputAction.Skill4)) TriggerActiveClassBarSlot(3);
+                if (GameInputBindings.WasPressed(GameInputAction.Skill5)) TriggerActiveClassBarSlot(4);
+                if (GameInputBindings.WasPressed(GameInputAction.Skill6)) TriggerActiveClassBarSlot(5);
+                if (GameInputBindings.WasPressed(GameInputAction.Skill7)) TriggerActiveClassBarSlot(6);
+                if (GameInputBindings.WasPressed(GameInputAction.Skill8)) TriggerActiveClassBarSlot(7);
             }
             else if (Session.CurrentMode == GameModeState.TacticalCombat || Session.CurrentMode == GameModeState.PvPArena)
             {
-                if (kb.spaceKey.wasPressedThisFrame) ToggleTacticalPause();
-                if (kb.tabKey.wasPressedThisFrame) CycleActiveCombatUnit();
-                if (kb.digit1Key.wasPressedThisFrame) TriggerActiveClassBarSlot(0);
-                if (kb.digit2Key.wasPressedThisFrame) TriggerActiveClassBarSlot(1);
-                if (kb.digit3Key.wasPressedThisFrame) TriggerActiveClassBarSlot(2);
-                if (kb.digit4Key.wasPressedThisFrame) TriggerActiveClassBarSlot(3);
-                if (kb.digit5Key.wasPressedThisFrame) TriggerActiveClassBarSlot(4);
-                if (kb.digit6Key.wasPressedThisFrame) TriggerActiveClassBarSlot(5);
-                if (kb.digit7Key.wasPressedThisFrame) TriggerActiveClassBarSlot(6);
-                if (kb.digit8Key.wasPressedThisFrame) TriggerActiveClassBarSlot(7);
+                if (GameInputBindings.WasPressed(GameInputAction.Attack)) ToggleTacticalPause();
+                if (GameInputBindings.WasPressed(GameInputAction.CycleUnit)) CycleActiveCombatUnit();
+                if (GameInputBindings.WasPressed(GameInputAction.Skill1)) TriggerActiveClassBarSlot(0);
+                if (GameInputBindings.WasPressed(GameInputAction.Skill2)) TriggerActiveClassBarSlot(1);
+                if (GameInputBindings.WasPressed(GameInputAction.Skill3)) TriggerActiveClassBarSlot(2);
+                if (GameInputBindings.WasPressed(GameInputAction.Skill4)) TriggerActiveClassBarSlot(3);
+                if (GameInputBindings.WasPressed(GameInputAction.Skill5)) TriggerActiveClassBarSlot(4);
+                if (GameInputBindings.WasPressed(GameInputAction.Skill6)) TriggerActiveClassBarSlot(5);
+                if (GameInputBindings.WasPressed(GameInputAction.Skill7)) TriggerActiveClassBarSlot(6);
+                if (GameInputBindings.WasPressed(GameInputAction.Skill8)) TriggerActiveClassBarSlot(7);
             }
 
-            if (kb.bKey.wasPressedThisFrame)
-                ExclusiveUI?.ToggleBestiaryCodex();
+            GameplayShortcutRouter.Poll(BuildShortcutHost());
+        }
 
-            if (kb.mKey.wasPressedThisFrame)
-                SwitchMode(Session.CurrentMode == GameModeState.StarMap ? GameModeState.FarmAndExplore : GameModeState.StarMap);
-            if (kb.cKey.wasPressedThisFrame)
+        private SaveSlotsModalPanel _shortcutSaveSlots;
+
+        /// <summary>Única fonte dos atalhos de interface nesta cena (ficha, missões, mapa, salvar, Esc).</summary>
+        public GameplayShortcutHost BuildShortcutHost()
+        {
+            return new GameplayShortcutHost
             {
-                if (ExclusiveUI != null && ExclusiveUI.SplitCharacterModal != null)
-                    ExclusiveUI.SplitCharacterModal.Toggle(PlanetDiscover.Presentation.UI.CharacterModalTab.Attributes);
-                else
-                    ToggleCharacterModal();
-            }
-            if (kb.nKey.wasPressedThisFrame)
-                _hud?.Minimap?.CycleMapState();
-            if (kb.iKey.wasPressedThisFrame)
-                ExclusiveUI?.SplitCharacterModal?.Toggle(PlanetDiscover.Presentation.UI.CharacterModalTab.Inventory);
-            if (kb.kKey.wasPressedThisFrame)
-                ExclusiveUI?.SplitCharacterModal?.Toggle(PlanetDiscover.Presentation.UI.CharacterModalTab.SkillTree);
-            if (kb.pKey.wasPressedThisFrame)
-                ExclusiveUI?.SplitCharacterModal?.Toggle(PlanetDiscover.Presentation.UI.CharacterModalTab.Attributes);
-            if (kb.escapeKey.wasPressedThisFrame)
+                Theme = ExclusiveUI != null ? ExclusiveUI.ThemeManager : null,
+                Settings = ExclusiveUI != null ? ExclusiveUI.SettingsModal : null,
+                BlocksShortcuts = ExclusiveUI != null && ExclusiveUI.ThemeManager != null
+                    && ExclusiveUI.ThemeManager.IsBlockingFrontendScreenOpen,
+                ToggleCharacterTab = tab =>
+                {
+                    var modal = ExclusiveUI != null ? ExclusiveUI.SplitCharacterModal : null;
+                    if (modal != null)
+                    {
+                        if (Session != null)
+                        {
+                            if (Session.PlayerSquad != null && Session.PlayerSquad.Count > 0)
+                                modal.SetUnit(Session.PlayerSquad[0]);
+                            modal.SetInventory(Session.Inventory);
+                            modal.SetMedicalBackpack(Session.MedicalBackpack);
+                        }
+                        modal.Toggle(tab);
+                    }
+                    else if (tab == PlanetDiscover.Presentation.UI.CharacterModalTab.Attributes || tab == PlanetDiscover.Presentation.UI.CharacterModalTab.Inventory)
+                        ToggleCharacterModal();
+                },
+                ToggleBestiary = () => ExclusiveUI?.ToggleBestiaryCodex(),
+                ToggleJournal = () => _hud?.ToggleTab(HudTab.StoryCampaign),
+                ToggleMap = () =>
+                {
+                    if (Session == null) return;
+                    SwitchMode(Session.CurrentMode == GameModeState.StarMap
+                        ? GameModeState.FarmAndExplore
+                        : GameModeState.StarMap);
+                },
+                CycleMinimap = () => _hud?.Minimap?.CycleMapState(),
+                QuickSave = OpenQuickSaveSlots,
+                TryCloseLegacyMenus = TryCloseLegacyShortcutMenus,
+                OpenSettings = () =>
+                {
+                    if (ExclusiveUI?.SettingsModal != null)
+                        ExclusiveUI.SettingsModal.Open(returnToMainMenu: false);
+                    else
+                        _hud?.HeaderBar?.ToggleOptionsModal();
+                }
+            };
+        }
+
+        private void OpenQuickSaveSlots()
+        {
+            if (Session == null) return;
+            if (_shortcutSaveSlots == null)
+                _shortcutSaveSlots = gameObject.GetComponent<SaveSlotsModalPanel>()
+                    ?? gameObject.AddComponent<SaveSlotsModalPanel>();
+            _shortcutSaveSlots.Open(Session, "Jogo · Save Rápido");
+        }
+
+        private bool TryCloseLegacyShortcutMenus()
+        {
+            if (_shortcutSaveSlots != null && _shortcutSaveSlots.IsVisibleOrClosing)
             {
-                if (_hud.CharacterModal != null && _hud.CharacterModal.IsOpen)
-                    _hud.CharacterModal.Close();
-                else if (_hud.HeaderBar != null && (_hud.HeaderBar.IsOptionsOpen || _hud.HeaderBar.IsSystemsMenuOpen))
-                    _hud.HeaderBar.CloseAllMenus();
-                else
-                    _hud.HeaderBar?.ToggleOptionsModal();
+                _shortcutSaveSlots.Close();
+                return true;
             }
+            if (_hud?.CharacterModal != null && _hud.CharacterModal.IsOpen)
+            {
+                _hud.CharacterModal.Close();
+                return true;
+            }
+            if (_hud?.HeaderBar != null && (_hud.HeaderBar.IsOptionsOpen || _hud.HeaderBar.IsSystemsMenuOpen))
+            {
+                _hud.HeaderBar.CloseAllMenus();
+                return true;
+            }
+            return false;
         }
 
         public void SetCosmicMapPhase(CosmicZoomPhase phase)
@@ -690,7 +733,8 @@ namespace PlanetDiscover.Presentation
             const float crouchSpeed = 1.15f;
             const float runSpeed = 3.5f;
             const float sprintSpeed = 5.5f;
-            bool isWalking = kb != null && (kb.leftAltKey.isPressed || kb.rightAltKey.isPressed || kb.leftCtrlKey.isPressed);
+            bool isWalking = GameInputBindings.IsHeld(GameInputAction.Walk)
+                || (kb != null && (kb.leftAltKey.isPressed || kb.rightAltKey.isPressed));
             bool isSprinting = !_isHeroCrouching && !isWalking && DesktopInputRouter.IsSprintHeld();
             float waterMult = _surfaceRenderer != null && _surfaceRenderer.WaterController != null
                 ? _surfaceRenderer.WaterController.WaterMovementSpeedMultiplier
@@ -1827,6 +1871,7 @@ namespace PlanetDiscover.Presentation
             SaveRepo = userRepo ?? new LocalJsonSaveRepository();
             Session.ConfigureSaveRepository(SaveRepo);
             Session.ActiveAccountId = account.AccountId;
+            PlanetDiscover.Presentation.Input.GameInputBindings.LoadForAccount(account.AccountId);
             if (Session.PvPProfile != null)
             {
                 Session.PvPProfile.PlayerId = account.AccountId;
@@ -1927,6 +1972,7 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
+            PlanetDiscover.Presentation.Input.GameInputBindings.LoadForAccount(Session.ActiveAccountId);
             GameSettingsManager.SetActiveCharacterProfileOverride(string.Empty);
             if (Session.Journey != null)
                 GameSettingsManager.SetHeroGender(Session.Journey.HeroIsFemale ? HeroProtagonistGender.Female : HeroProtagonistGender.Male);

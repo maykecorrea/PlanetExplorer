@@ -1,0 +1,221 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace PlanetDiscover.Presentation.Input
+{
+    /// <summary>
+    /// Um único lugar para atalhos de interface (abas da ficha, bestiário, missões, mapa, salvar, configurações).
+    /// GameBootstrap, Khar-Dûn e a Nave-Mãe chamam <see cref="Poll"/> — nada de tecla hardcoded
+    /// nem dois listeners no mesmo frame (o que abria e fechava o bestiário no mesmo toque).
+    /// </summary>
+    public static class GameplayShortcutRouter
+    {
+        public static readonly GameInputAction[] CharacterTabActions =
+        {
+            GameInputAction.Inventory,
+            GameInputAction.Equipment,
+            GameInputAction.Consumables,
+            GameInputAction.SkillTree,
+            GameInputAction.CharacterSheet,
+            GameInputAction.Attributes
+        };
+
+        /// <summary>Pressionar de novo a tecla da aba já aberta fecha a barra. Trocar de tecla só troca a aba.</summary>
+        public static bool ClosesOnSameTab(bool isOpen, UI.CharacterModalTab active, UI.CharacterModalTab requested)
+        {
+            return isOpen && active == requested;
+        }
+
+        public static bool TryMapToCharacterTab(GameInputAction action, out UI.CharacterModalTab tab)
+        {
+            switch (action)
+            {
+                case GameInputAction.Inventory:
+                    tab = UI.CharacterModalTab.Inventory;
+                    return true;
+                case GameInputAction.Equipment:
+                    tab = UI.CharacterModalTab.Equipment;
+                    return true;
+                case GameInputAction.Consumables:
+                    tab = UI.CharacterModalTab.Consumables;
+                    return true;
+                case GameInputAction.SkillTree:
+                    tab = UI.CharacterModalTab.SkillTree;
+                    return true;
+                case GameInputAction.CharacterSheet:
+                case GameInputAction.Attributes:
+                    tab = UI.CharacterModalTab.Attributes;
+                    return true;
+                default:
+                    tab = default;
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// Ações que o menu Atalhos pode disparar com um clique (abrir painel). O resto só mostra a ajuda,
+        /// para não gastar poção, atacar ou andar sem querer.
+        /// </summary>
+        public static bool IsSafeToInvokeFromMenu(GameInputAction action)
+        {
+            switch (action)
+            {
+                case GameInputAction.Inventory:
+                case GameInputAction.Equipment:
+                case GameInputAction.Consumables:
+                case GameInputAction.SkillTree:
+                case GameInputAction.CharacterSheet:
+                case GameInputAction.Attributes:
+                case GameInputAction.Bestiary:
+                case GameInputAction.Journal:
+                case GameInputAction.Map:
+                case GameInputAction.Minimap:
+                case GameInputAction.QuickSave:
+                case GameInputAction.Cancel:
+                case GameInputAction.PartyAI:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        public static bool TryInvokeSafe(GameplayShortcutHost host, GameInputAction action)
+        {
+            if (host == null || !IsSafeToInvokeFromMenu(action)) return false;
+            if (TryMapToCharacterTab(action, out var tab))
+            {
+                host.ToggleCharacterTab?.Invoke(tab);
+                return true;
+            }
+            switch (action)
+            {
+                case GameInputAction.Bestiary:
+                    host.ToggleBestiary?.Invoke();
+                    return true;
+                case GameInputAction.Journal:
+                    host.ToggleJournal?.Invoke();
+                    return true;
+                case GameInputAction.Map:
+                    host.ToggleMap?.Invoke();
+                    return true;
+                case GameInputAction.Minimap:
+                    host.CycleMinimap?.Invoke();
+                    return true;
+                case GameInputAction.QuickSave:
+                    host.QuickSave?.Invoke();
+                    return true;
+                case GameInputAction.Cancel:
+                    host.OpenSettings?.Invoke();
+                    return true;
+                case GameInputAction.PartyAI:
+                    if (host.TogglePartyAi == null) return false;
+                    host.TogglePartyAi();
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        public static bool Poll(GameplayShortcutHost host)
+        {
+            if (host == null) return false;
+            if (host.BlocksShortcuts) return false;
+            if (UI.HudShortcutsMenu.TryConsumeCancel()) return true;
+
+            for (int i = 0; i < CharacterTabActions.Length; i++)
+            {
+                var action = CharacterTabActions[i];
+                if (!GameInputBindings.WasPressed(action)) continue;
+                if (!TryMapToCharacterTab(action, out var tab)) continue;
+                host.ToggleCharacterTab?.Invoke(tab);
+                return true;
+            }
+
+            var gp = Gamepad.current;
+            if (gp != null && gp.selectButton.wasPressedThisFrame)
+            {
+                host.ToggleCharacterTab?.Invoke(UI.CharacterModalTab.Inventory);
+                return true;
+            }
+
+            if (GameInputBindings.WasPressed(GameInputAction.Bestiary))
+            {
+                host.ToggleBestiary?.Invoke();
+                return true;
+            }
+
+            if (GameInputBindings.WasPressed(GameInputAction.Journal))
+            {
+                host.ToggleJournal?.Invoke();
+                return true;
+            }
+
+            if (GameInputBindings.WasPressed(GameInputAction.Map))
+            {
+                host.ToggleMap?.Invoke();
+                return true;
+            }
+
+            if (GameInputBindings.WasPressed(GameInputAction.Minimap))
+            {
+                host.CycleMinimap?.Invoke();
+                return true;
+            }
+
+            if (GameInputBindings.WasPressed(GameInputAction.QuickSave)
+                || (gp != null && gp.startButton.wasPressedThisFrame))
+            {
+                host.QuickSave?.Invoke();
+                return true;
+            }
+
+            // Controle da IA dos parceiros (Y por padrão). Só cenas com party preenchem TogglePartyAi.
+            if (host.TogglePartyAi != null && GameInputBindings.WasPressed(GameInputAction.PartyAI))
+            {
+                host.TogglePartyAi();
+                return true;
+            }
+
+            if (GameInputBindings.WasPressed(GameInputAction.Cancel))
+            {
+                if (host.Theme != null &&
+                    host.Theme.ActivePanel != UI.ExclusivePanelId.None &&
+                    !host.Theme.IsBlockingFrontendScreenOpen)
+                {
+                    if (host.Theme.IsPanelOpen(UI.ExclusivePanelId.Settings) && host.Settings != null)
+                        host.Settings.CloseSettings();
+                    else
+                        host.Theme.CloseAll();
+                    return true;
+                }
+
+                if (host.TryCloseLegacyMenus != null && host.TryCloseLegacyMenus())
+                    return true;
+
+                host.OpenSettings?.Invoke();
+                return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>Alvos de um Poll: cada cena preenche só o que ela tem.</summary>
+    public sealed class GameplayShortcutHost
+    {
+        public UI.UIThemeAndPanelManager Theme;
+        public UI.SettingsModalPanel Settings;
+        public bool BlocksShortcuts;
+        public Action<UI.CharacterModalTab> ToggleCharacterTab;
+        public Action ToggleBestiary;
+        public Action ToggleJournal;
+        public Action ToggleMap;
+        public Action CycleMinimap;
+        public Action QuickSave;
+        /// <summary>Abre/fecha o Controle da IA dos parceiros (null = cena sem party).</summary>
+        public Action TogglePartyAi;
+        public Func<bool> TryCloseLegacyMenus;
+        public Action OpenSettings;
+    }
+}

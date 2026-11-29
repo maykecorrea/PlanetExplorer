@@ -12,6 +12,7 @@ using PlanetDiscover.Core.World;
 using UnityEngine;
 using UnityEngine.UI;
 
+using PlanetDiscover.Presentation.Input;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
@@ -426,19 +427,15 @@ namespace PlanetDiscover.Presentation
         private void HandleCombatInput()
         {
             if (_scene.HeroInputLockSeconds > 0f) return;
-            var kb = UnityEngine.InputSystem.Keyboard.current;
             var mouse = UnityEngine.InputSystem.Mouse.current;
 
             if (DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f) { _target = null; _queuedSlot = -1; } // WASD cancela
 
             int slot = -1;
-            if (kb != null)
-            {
-                if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) slot = 0;
-                else if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) slot = 1;
-                else if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) slot = 2;
-                else if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) slot = 3;
-            }
+            if (GameInputBindings.WasPressed(GameInputAction.Skill1)) slot = 0;
+            else if (GameInputBindings.WasPressed(GameInputAction.Skill2)) slot = 1;
+            else if (GameInputBindings.WasPressed(GameInputAction.Skill3)) slot = 2;
+            else if (GameInputBindings.WasPressed(GameInputAction.Skill4)) slot = 3;
             if (slot < 0 && mouse != null && mouse.rightButton.wasPressedThisFrame) slot = 1;
             if (slot >= 0) TryUseSlot(slot);
 

@@ -142,7 +142,7 @@ namespace PlanetDiscover.Presentation.Party
             var hl = hints.gameObject.AddComponent<HorizontalLayoutGroup>();
             hl.spacing = 8; hl.childAlignment = TextAnchor.MiddleCenter; hl.childControlWidth = false; hl.childControlHeight = false;
             hl.childForceExpandWidth = false; hl.childForceExpandHeight = false;
-            PartyUiKit.Keycap(hints, PartyCompanionDirector.AiPanelKeyLabel, 32f);
+            PartyUiKit.AiPanelKeycap(hints, 32f);
             Hint(hints, "/");
             PartyUiKit.Keycap(hints, "Esc", 32f);
             Hint(hints, "Fechar");

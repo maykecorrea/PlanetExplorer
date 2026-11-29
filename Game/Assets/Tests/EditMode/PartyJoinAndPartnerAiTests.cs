@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Party;
+using UnityEngine.InputSystem;
 using UnityEngine;
 
 namespace PlanetDiscover.Tests.EditMode
@@ -275,6 +277,31 @@ namespace PlanetDiscover.Tests.EditMode
             prog.AddPartyMember(PartyCompanionIds.ValeriusKorr);
             StringAssert.StartsWith("1º", PartyCompanionLore.SlotLabel(prog, PartyCompanionIds.ValeriusKorr));
             Assert.AreEqual("Y", PartyCompanionDirector.AiPanelKeyLabel);
+        }
+
+        [Test]
+        public void PartyAiHotkey_IsARebindableActionWithoutDefaultConflicts()
+        {
+            var info = InputBindingMap.InfoOf(GameInputAction.PartyAI);
+            Assert.AreEqual(GameInputAction.PartyAI, info.Action, "PartyAI no catálogo (aparece no menu Atalhos)");
+            Assert.AreEqual(Key.Y, info.DefaultKey);
+            Assert.IsFalse(string.IsNullOrEmpty(info.Description));
+            Assert.AreEqual(0, InputBindingMap.CountDefaultContextConflicts());
+            // nenhuma das teclas do feat/tab-hotkeys é Y
+            foreach (var a in new[] { GameInputAction.Inventory, GameInputAction.CharacterSheet, GameInputAction.Attributes,
+                         GameInputAction.Equipment, GameInputAction.Consumables, GameInputAction.SkillTree, GameInputAction.Bestiary,
+                         GameInputAction.Journal, GameInputAction.Map, GameInputAction.Minimap, GameInputAction.QuickSave, GameInputAction.Cancel })
+                Assert.AreNotEqual(Key.Y, InputBindingMap.InfoOf(a).DefaultKey, a.ToString());
+            var map = new InputBindingMap();
+            Assert.IsFalse(map.TryFindConflict(GameInputAction.PartyAI, Key.Y, out _));
+            Assert.AreEqual("Y", InputBindingMap.Keycap(map.GetKey(GameInputAction.PartyAI)));
+
+            // menu Atalhos: clique dispara o painel só onde a cena tem party
+            Assert.IsTrue(GameplayShortcutRouter.IsSafeToInvokeFromMenu(GameInputAction.PartyAI));
+            int calls = 0;
+            Assert.IsTrue(GameplayShortcutRouter.TryInvokeSafe(new GameplayShortcutHost { TogglePartyAi = () => calls++ }, GameInputAction.PartyAI));
+            Assert.AreEqual(1, calls);
+            Assert.IsFalse(GameplayShortcutRouter.TryInvokeSafe(new GameplayShortcutHost(), GameInputAction.PartyAI));
         }
 
         [Test]

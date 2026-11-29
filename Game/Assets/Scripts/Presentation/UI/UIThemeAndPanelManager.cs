@@ -27,7 +27,8 @@ namespace PlanetDiscover.Presentation.UI
         DwarfMerchantAndBlacksmith = 17,
         HeroCreation = 18,
         PrologueIntro = 19,
-        TreasureChestLootModal = 20
+        TreasureChestLootModal = 20,
+        Journal = 21
     }
 
     /// <summary>

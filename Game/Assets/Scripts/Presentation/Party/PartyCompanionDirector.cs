@@ -4,6 +4,7 @@ using System.IO;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -20,15 +21,20 @@ namespace PlanetDiscover.Presentation.Party
     {
         // ---------- Atalho do painel ----------
         /// <summary>Tecla padrão do Controle da IA. Livre no DesktopInputRouter e no InputBindingMap (rebind).</summary>
-        public const Key AiPanelKey = Key.Y;
-        public const string AiPanelKeyLabel = "Y";
+        /// <summary>Tecla padrão do Controle da IA; a de verdade vem de GameInputBindings (PartyAI).</summary>
+        public const Key DefaultAiPanelKey = Key.Y;
+        /// <summary>Tecla atual do Controle da IA (GameInputAction.PartyAI, rebindável no menu Atalhos).</summary>
+        public static string AiPanelKeyLabel => GameInputBindings.KeycapOf(GameInputAction.PartyAI);
 
-        public static bool WasAiPanelKeyPressed()
+        /// <summary>Tecla do Controle da IA (rebindável) ou D-pad ↑. Usado para FECHAR o painel (o roteador fica quieto com ele aberto).</summary>
+        public static bool WasAiPanelKeyPressed() =>
+            GameInputBindings.WasPressed(GameInputAction.PartyAI) || WasAiPanelGamepadPressed();
+
+        /// <summary>D-pad ↑ (livre no mapa). Abrir pelo teclado é do GameplayShortcutRouter (um listener só).</summary>
+        public static bool WasAiPanelGamepadPressed()
         {
-            var kb = Keyboard.current;
-            if (kb != null && kb[AiPanelKey].wasPressedThisFrame) return true;
             var gp = Gamepad.current;
-            return gp != null && gp.dpad.up.wasPressedThisFrame; // D-pad ↑ (livre no mapa)
+            return gp != null && gp.dpad.up.wasPressedThisFrame;
         }
 
         // ---------- Vídeo do encontro ----------
@@ -502,7 +508,7 @@ namespace PlanetDiscover.Presentation.Party
             bool otherModal = Scene != null && Scene.IsAnyNonPartyModalOpen;
             bool canToggle = IsValeriusInParty && !otherModal
                              && (Dialogue == null || !Dialogue.IsOpen) && (JoinModal == null || !JoinModal.IsOpen);
-            if (canToggle && AiPanel != null && !AiPanel.IsOpen && WasAiPanelKeyPressed())
+            if (canToggle && AiPanel != null && !AiPanel.IsOpen && WasAiPanelGamepadPressed())
                 OpenAiPanel();
 
             RefreshHud();

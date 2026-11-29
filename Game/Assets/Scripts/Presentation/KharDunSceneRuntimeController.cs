@@ -7,6 +7,7 @@ using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -162,6 +163,8 @@ namespace PlanetDiscover.Presentation
         private TreasureChestLootModalPanel _chestLootModal;
         private Text _objectiveText;
         private Text _promptText;
+        private Transform _hudCanvasRoot;
+        private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
         private Text _toastText;
         private float _toastTimer;
         private bool _bossEntryTriggered;
@@ -171,7 +174,6 @@ namespace PlanetDiscover.Presentation
 
         // Party (feat/party-join): encontro → diálogo → modal → seguir, Controle da IA e HUD do parceiro
         private PartyCompanionDirector _party;
-        private Transform _hudCanvasRoot;
         public PartyCompanionDirector Party => _party;
 
         // Combate em tempo real no mapa + malha de navegação só de dados (grid 1 = anda / 0 = bloqueado, degrau ≤ 1)
@@ -240,9 +242,10 @@ namespace PlanetDiscover.Presentation
             if (!string.IsNullOrEmpty(LocalAccountDatabaseService.ActiveUserSaveDirectory))
             {
                 Session.ConfigureSaveRepository(new LocalJsonSaveRepository(LocalAccountDatabaseService.ActiveUserSaveDirectory));
-                if (LocalAccountDatabaseService.ActiveLoggedInAccount != null)
-                    Session.ActiveAccountId = LocalAccountDatabaseService.ActiveLoggedInAccount.AccountId;
             }
+            if (LocalAccountDatabaseService.ActiveLoggedInAccount != null)
+                Session.ActiveAccountId = LocalAccountDatabaseService.ActiveLoggedInAccount.AccountId;
+            PlanetDiscover.Presentation.Input.GameInputBindings.LoadForAccount(Session.ActiveAccountId);
 
             if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave) _gridA = KharDunCenarioAGridData.Build();
             else if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares) _gridB = KharDunCenarioBGridData.Build();
@@ -256,6 +259,9 @@ namespace PlanetDiscover.Presentation
             {
                 EnsureHudAndModals();
                 EnsureSceneChestsAndLootModal();
+                GameplayUiRuntime.Ensure(gameObject, Session);
+                var menu = FindFirstObjectByType<HudShortcutsMenu>();
+                menu?.SetHostFactory(BuildShortcutHost);
             }
             SyncSceneVisualsWithProgress();
             ApplyCameraTransform(immediate: true);
@@ -577,7 +583,17 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            bool modalBlocking = IsAnyNonPartyModalOpen || PartyUiInputGate.IsBlocking; // diálogo/modal/painel da party
+            bool cutsceneOrSlowMo =
+                (CutsceneVideoOverlay != null && CutsceneVideoOverlay.IsPlaying) ||
+                (SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.IsActive);
+
+            // Atalhos de interface mesmo com a ficha/diário abertos (não durante cutscene).
+            // Com diálogo/modal/painel/tutorial da party aberto o roteador fica quieto: Esc/Enter/Y são deles
+            // (senão o Esc que fecha o painel da IA também abriria as configurações).
+            if (!cutsceneOrSlowMo && !PartyUiInputGate.IsBlocking)
+                GameplayShortcutRouter.Poll(BuildShortcutHost());
+
+            bool modalBlocking = IsAnyNonPartyModalOpen || PartyUiInputGate.IsBlocking; // + diálogo/modal/painel da party
 
             if (modalBlocking)
             {
@@ -602,19 +618,58 @@ namespace PlanetDiscover.Presentation
             {
                 TryInteractNearest();
             }
-            if (DesktopInputRouter.WasQuickSavePressed())
-            {
-                OpenSaveSlotsPanel($"{SceneKind} · Save Rápido");
-            }
+        }
+
+        public GameplayShortcutHost BuildShortcutHost()
+        {
+            var ui = GameplayUiRuntime.Ensure(gameObject, Session);
+            string objective = _objectiveText != null ? _objectiveText.text : "";
+            var host = ui.BuildHost(
+                Session,
+                objective,
+                toggleMap: () => ShowToast("O mapa cósmico fica disponível depois da Fase 1."),
+                quickSave: () => OpenSaveSlotsPanel($"{SceneKind} · Save Rápido"),
+                cycleMinimap: null,
+                tryCloseLegacy: () =>
+                {
+                    if (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing)
+                    {
+                        _saveSlotsPanel.Close();
+                        return true;
+                    }
+                    if (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing)
+                    {
+                        // O painel do baú já trata Esc; só avisamos o roteador para não abrir as configurações.
+                        return true;
+                    }
+                    if (_dwarfShopPanel != null && _dwarfShopPanel.IsVisibleOrClosing)
+                        return true;
+                    return false;
+                });
+            if (_party != null)
+                host.TogglePartyAi = () =>
+                {
+                    if (_party.IsValeriusInParty) _party.ToggleAiPanel();
+                    else ShowToast("Nenhum parceiro no grupo ainda.");
+                };
+            return host;
         }
 
         /// <summary>Algum modal do mapa (vídeo, dilema, loja, saves, baú) que não é da party está aberto.</summary>
-        public bool IsAnyNonPartyModalOpen =>
-            (CutsceneVideoOverlay != null && CutsceneVideoOverlay.IsPlaying) ||
-            (SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.IsActive) ||
-            (_dwarfShopPanel != null && _dwarfShopPanel.IsVisibleOrClosing) ||
-            (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
-            (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing); // fechando ainda segura o input
+        public bool IsAnyNonPartyModalOpen
+        {
+            get
+            {
+                var gameplayUi = GetComponent<GameplayUiRuntime>();
+                return (CutsceneVideoOverlay != null && CutsceneVideoOverlay.IsPlaying) ||
+                       (SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.IsActive) ||
+                       (_dwarfShopPanel != null && _dwarfShopPanel.IsVisibleOrClosing) ||
+                       (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
+                       (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing) || // fechando ainda segura o input
+                       (gameplayUi != null && gameplayUi.IsBlockingWorld()) ||            // ficha/diário/bestiário (I, C, J, B…)
+                       HudShortcutsMenu.IsAnyBlockingInput;                               // menu Atalhos
+            }
+        }
 
         /// <summary>
         /// Executa um passo determinístico de locomoção padrão (útil para testes automatizados e verificação GPU).
@@ -912,7 +967,14 @@ namespace PlanetDiscover.Presentation
                 string n = child.name;
                 if (IsNonInteractivePropSocket(n)) continue;
                 if (IsCombatSocket(n)) continue; // inimigos: combate em tempo real (clique), não há mais "F para lutar"
-                if (n == PartyCompanionDirector.ValeriusSocketName && IsValeriusJoinDone()) continue; // já está no grupo
+                if (n.StartsWith("Socket_Chest_", StringComparison.OrdinalIgnoreCase)
+                    && IsOpenedChestSocket(child, n))
+                    continue;
+                // party: some só depois de entrar E ver o modal (save antigo recrutado pelo toast ainda mostra o modal 1×)
+                if (n == PartyCompanionDirector.ValeriusSocketName && IsValeriusJoinDone()) continue;
+                if ((n == "Socket_FloatingCrystal_Pedestal" || n == "Socket_CrystalPedestal")
+                    && Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.CenarioBFloatingCrystalCollected)
+                    continue;
                 float d = Vector3.Distance(new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
                     new Vector3(child.position.x, 0f, child.position.z));
                 if (d < bestDist)
@@ -931,17 +993,41 @@ namespace PlanetDiscover.Presentation
             }
 
             if (_promptText != null)
-            {
-                string interactGlyph = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.ConfirmOrInteract);
-                string camL = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraLeft);
-                string camR = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraRight);
-                string saveG = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.QuickSaveMenu);
-                _promptText.text = string.IsNullOrEmpty(_nearestInteractableName)
-                    ? (DesktopInputRouter.IsUsingGamepad
-                        ? $"Analógico Esq: Mover  |  {camL}/{camR}: Girar Câmera  |  Analógico Dir: Zoom  |  {saveG}: 4 Slots de Save"
-                        : $"Clique: Mover/Atacar  |  1–4 / Botão Dir.: Habilidades  |  R: Poção  |  WASD  |  {camL}/{camR}: Câmera  |  {saveG}: Save")
-                    : $"{interactGlyph} Interagir com: {FormatInteractLabel(_nearestInteractableName)}";
-            }
+                _promptText.text = BuildHudTipBarText();
+
+            TickWorldInteractPrompt();
+        }
+
+        private string BuildHudTipBarText()
+        {
+            string camL = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraLeft);
+            string camR = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraRight);
+            string saveG = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.QuickSaveMenu);
+            if (DesktopInputRouter.IsUsingGamepad)
+                return $"Analógico Esq: Mover  |  {camL}/{camR}: Girar Câmera  |  Analógico Dir: Zoom  |  {saveG}: 4 Slots de Save";
+            string skills = GameInputBindings.KeycapOf(GameInputAction.Skill1) + "–" + GameInputBindings.KeycapOf(GameInputAction.Skill4);
+            string potion = GameInputBindings.KeycapOf(GameInputAction.Potion);
+            string move = GameInputBindings.KeycapOf(GameInputAction.MoveForward)
+                + GameInputBindings.KeycapOf(GameInputAction.MoveLeft)
+                + GameInputBindings.KeycapOf(GameInputAction.MoveBack)
+                + GameInputBindings.KeycapOf(GameInputAction.MoveRight);
+            return $"Clique: Mover/Atacar  |  {skills} / Botão Dir.: Habilidades  |  {potion}: Poção  |  {move}  |  {camL}/{camR}: Câmera  |  {saveG}: Save";
+        }
+
+        private void TickWorldInteractPrompt()
+        {
+            _worldPrompt.Ensure(_hudCanvasRoot, _promptText != null ? _promptText.font : null, TryInteractNearest);
+            bool show = WorldInteractPromptLogic.ShouldShow(
+                !string.IsNullOrEmpty(_nearestInteractableName) && _nearestInteractable != null,
+                true);
+            Camera cam = TacticalCamera != null ? TacticalCamera : Camera.main;
+            Vector3 world = _nearestInteractable != null
+                ? _nearestInteractable.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset
+                : Vector3.zero;
+            string text = show
+                ? WorldInteractPromptView.CurrentInteractText(_nearestInteractableName, socketIsName: true)
+                : "";
+            _worldPrompt.Tick(cam, world, text, show, Time.unscaledDeltaTime);
         }
 
         private void TryInteractNearest()
@@ -1345,6 +1431,17 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
+        private bool IsOpenedChestSocket(Transform socket, string socketName)
+        {
+            var chest = socket != null ? socket.GetComponent<TreasureChestInteractable3D>() : null;
+            if (chest != null && !chest.CanShowInteractPrompt) return true;
+            if (Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.IsChestOpened(socketName))
+                return true;
+            if (chest != null && Session?.TreasureChests != null && Session.TreasureChests.IsOpened(chest.ChestId))
+                return true;
+            return false;
+        }
+
         private void TriggerKharDunChestInteractiveOpen(string chestId, TreasureChestInteractable3D interactable)
         {
             if (Session == null || string.IsNullOrWhiteSpace(chestId)) return;
@@ -1562,10 +1659,11 @@ namespace PlanetDiscover.Presentation
 
             var cGo = new GameObject("KharDunPhase1HudCanvas");
             cGo.transform.SetParent(transform, false);
-            _hudCanvasRoot = cGo.transform;
             var canvas = cGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 100;
+            if (cGo.GetComponent<GraphicRaycaster>() == null) cGo.AddComponent<GraphicRaycaster>();
+            _hudCanvasRoot = cGo.transform;
             var scaler = cGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);

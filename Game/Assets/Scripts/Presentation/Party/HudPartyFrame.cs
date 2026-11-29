@@ -66,7 +66,7 @@ namespace PlanetDiscover.Presentation.Party
             PartyUiKit.Stretch((RectTransform)_modeGem.transform, 9, 9, 9, 9);
             _modeText = PartyUiKit.Label(gem, "M", "", PartyUiKit.BodyFont, 13, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
             PartyUiKit.Stretch((RectTransform)_modeText.transform);
-            var key = PartyUiKit.Keycap(gem, PartyCompanionDirector.AiPanelKeyLabel, 22f);
+            var key = PartyUiKit.AiPanelKeycap(gem, 22f);
             PartyUiKit.Place(key, new Vector2(1, 0), new Vector2(1, 0), new Vector2(0.5f, 0.5f), new Vector2(-4, 4), new Vector2(22, 22));
         }
 

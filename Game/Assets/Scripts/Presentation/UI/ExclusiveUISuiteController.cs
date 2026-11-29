@@ -8,6 +8,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
+using PlanetDiscover.Presentation.Input;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
@@ -522,8 +523,14 @@ namespace PlanetDiscover.Presentation.UI
                 if (_bootstrap?.Session != null)
                 {
                     _bootstrap.Session.ActiveAccountId = playerId;
+                    PlanetDiscover.Presentation.Input.GameInputBindings.LoadForAccount(playerId);
                     LoginAndMenu.RefreshContinueButtonAvailability(_bootstrap.Session.HasAnySavedGame());
                 }
+            };
+            LoginAndMenu.OnLogoutRequested += () =>
+            {
+                if (_bootstrap?.Session != null)
+                    _bootstrap.Session.ActiveAccountId = PlanetDiscover.Presentation.Input.InputBindingMap.DefaultAccountId;
             };
             LoginAndMenu.OnContinueGameClicked += () => _bootstrap?.ContinueSavedJourney();
             LoginAndMenu.OnHeroCreationConfirmed += (heroName, isFemale) => _bootstrap?.ConfirmNewGameHeroCreation(heroName, isFemale);
@@ -596,24 +603,9 @@ namespace PlanetDiscover.Presentation.UI
                     2.6f);
             }
 
-            var kb = Keyboard.current;
-            if (kb != null && kb.bKey.wasPressedThisFrame &&
-                ThemeManager.ActivePanel != ExclusivePanelId.Login &&
-                ThemeManager.ActivePanel != ExclusivePanelId.MainMenu &&
-                ThemeManager.ActivePanel != ExclusivePanelId.HeroCreation &&
-                ThemeManager.ActivePanel != ExclusivePanelId.PrologueIntro)
-            {
-                ToggleBestiaryCodex();
-            }
-            if (kb != null && kb.escapeKey.wasPressedThisFrame &&
-                ThemeManager.ActivePanel != ExclusivePanelId.None &&
-                ThemeManager.ActivePanel != ExclusivePanelId.Login &&
-                ThemeManager.ActivePanel != ExclusivePanelId.MainMenu &&
-                ThemeManager.ActivePanel != ExclusivePanelId.HeroCreation &&
-                ThemeManager.ActivePanel != ExclusivePanelId.PrologueIntro)
-            {
-                ThemeManager.CloseAll();
-            }
+            // Bestiário (B) e Esc NÃO são lidos aqui: GameplayShortcutRouter.Poll é a única fonte.
+            // Dois listeners no mesmo frame abriam e fechavam o bestiário, e o Esc fechava um painel
+            // e abria as configurações em seguida.
         }
 
         public void ToggleBestiaryCodex()

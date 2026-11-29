@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Presentation.Input;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Presentation.UI
@@ -37,6 +39,14 @@ namespace PlanetDiscover.Presentation.UI
         private Slider _sfxSlider;
         private Label _sfxValueLbl;
         private Label _gamepadStatusLbl;
+        private readonly Dictionary<GameInputAction, Button> _bindButtons = new Dictionary<GameInputAction, Button>();
+        private Label _bindHintLbl;
+        private VisualElement _bindConflictBox;
+        private Label _bindConflictLbl;
+        private GameInputAction _pendingBindAction;
+        private Key _pendingBindKey;
+        private GameInputAction _pendingConflict;
+        private bool _hasPendingConflict;
 
         // Controles ao vivo da aba "Lógica de Combate"
         private readonly List<(Func<bool> Getter, Button Btn)> _clToggleButtons = new List<(Func<bool>, Button)>();
@@ -76,6 +86,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void CloseSettings()
         {
+            GameInputBindings.CancelListen();
             if (_returnToMainMenuOnClose)
                 _ui.OpenExclusive(ExclusivePanelId.MainMenu);
             else
@@ -87,7 +98,7 @@ namespace PlanetDiscover.Presentation.UI
             var (backdrop, window, body) = PDDesignSystem.CreateModalShell(
                 "✦ CONFIGURAÇÕES DO SISTEMA ✦",
                 "CONFIGURAÇÕES",
-                "Personalize gráficos, equilíbrio de brilho/Bloom, áudio, controle Gamepad e idioma.",
+                "Personalize gráficos, equilíbrio de brilho/Bloom, áudio, atalhos do teclado, controle Gamepad e idioma.",
                 maxWidthPx: 860f,
                 onClose: CloseSettings);
 
@@ -100,7 +111,7 @@ namespace PlanetDiscover.Presentation.UI
             _tabButtons.Clear();
             _tabPages.Clear();
 
-            string[] tabTitles = { "🖥  VÍDEO & BRILHO", "🔊  ÁUDIO", "🎮  CONTROLES & IDIOMA", "⚔  LÓGICA DE COMBATE", "⚙  CONTA & SISTEMA" };
+            string[] tabTitles = { "🖥  VÍDEO & BRILHO", "🔊  ÁUDIO", "🎮  CONTROLES & ATALHOS", "⚔  LÓGICA DE COMBATE", "⚙  CONTA & SISTEMA" };
             for (int i = 0; i < tabTitles.Length; i++)
             {
                 int idx = i;
@@ -367,15 +378,16 @@ namespace PlanetDiscover.Presentation.UI
             padCard.Add(rumbleRow);
 
             var mapLbl = new Label(
-                "• Mover: WASD / Analógico Esquerdo    • Câmera: Botão Direito / Analógico Direito\n" +
-                "• Interagir / Confirmar: E / A (✕)      • Voltar / Fechar: ESC / B (○)\n" +
-                "• Atacar: Clique / X (□)                     • Magia / Skill: 1–6 / Y (△) / LB·RB\n" +
-                "• Correr / Esquivar: Shift / RT (R2)     • Inventário / Ficha: I ou C / Select");
+                "Controle: os glifos do HUD acompanham Xbox e PlayStation automaticamente.\n" +
+                "As teclas abaixo são as usadas de verdade no jogo. Clique numa tecla e aperte a nova. " +
+                "Setas, clique esquerdo (atacar) e clique direito (habilidade 2) continuam como atalhos extras.");
             mapLbl.style.fontSize = 12;
             mapLbl.style.color = PDDesignSystem.TextMuted;
             mapLbl.style.whiteSpace = WhiteSpace.Normal;
             padCard.Add(mapLbl);
             page.Add(padCard);
+
+            page.Add(BuildKeybindCard());
 
             var langCard = PDDesignSystem.CreateSectionCard("Idioma da Interface & Legendas (7 Idiomas)");
             var langRow = new VisualElement { style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap } };
@@ -629,6 +641,290 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             RefreshOptionChips();
+            RefreshBindButtons();
+        }
+
+        private VisualElement BuildKeybindCard()
+        {
+            var card = PDDesignSystem.CreateSectionCard("Atalhos do teclado");
+            _bindButtons.Clear();
+
+            _bindHintLbl = new Label("Clique uma tecla e aperte a nova. Esc cancela a escuta.");
+            _bindHintLbl.style.fontSize = 12;
+            _bindHintLbl.style.color = PDDesignSystem.TextMuted;
+            _bindHintLbl.style.whiteSpace = WhiteSpace.Normal;
+            _bindHintLbl.style.marginBottom = 8;
+            card.Add(_bindHintLbl);
+
+            _bindConflictBox = new VisualElement();
+            _bindConflictBox.style.display = DisplayStyle.None;
+            _bindConflictBox.style.marginBottom = 8;
+            _bindConflictBox.style.minHeight = 220;
+            ApplyGlassCardArt(_bindConflictBox);
+            _bindConflictLbl = new Label();
+            _bindConflictLbl.style.fontSize = 13;
+            _bindConflictLbl.style.color = PDDesignSystem.GoldTitle;
+            _bindConflictLbl.style.whiteSpace = WhiteSpace.Normal;
+            _bindConflictLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _bindConflictBox.Add(_bindConflictLbl);
+            var conflictRow = new VisualElement { style = { flexDirection = FlexDirection.Row, marginTop = 10 } };
+            var swapBtn = CreateFramedButton("TROCAR", "btn_login_gold_primary", ConfirmPendingSwap, 46f, goldText: true);
+            swapBtn.style.marginRight = 8;
+            swapBtn.style.minWidth = 130;
+            var cancelConf = CreateFramedButton("CANCELAR", "btn_primary_9slice", HideBindConflict, 46f, goldText: false);
+            cancelConf.style.minWidth = 130;
+            conflictRow.Add(swapBtn);
+            conflictRow.Add(cancelConf);
+            _bindConflictBox.Add(conflictRow);
+            card.Add(_bindConflictBox);
+
+            string lastGroup = null;
+            for (int i = 0; i < InputBindingMap.Catalog.Length; i++)
+            {
+                var info = InputBindingMap.Catalog[i];
+                if (info.Group != lastGroup)
+                {
+                    lastGroup = info.Group;
+                    var g = new Label(info.Group.ToUpperInvariant());
+                    g.style.fontSize = 11;
+                    g.style.color = PDDesignSystem.CyanAccent;
+                    g.style.marginTop = 8;
+                    g.style.marginBottom = 4;
+                    card.Add(g);
+                }
+
+                var row = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, marginBottom = 6 } };
+                ApplyFieldBarArt(row);
+                row.style.height = 64;
+                row.style.minHeight = 64;
+                var name = new Label(info.Label);
+                name.style.flexGrow = 1;
+                name.style.fontSize = 13;
+                name.style.color = PDDesignSystem.TextPrimary;
+                name.style.unityFontStyleAndWeight = FontStyle.Bold;
+                if (!string.IsNullOrEmpty(info.Notes))
+                    name.tooltip = info.Notes;
+                var action = info.Action;
+                // Mesmo padrão do tutorial (pd-frame-keycap / frame_card_slot, esticado, 58px).
+                var btn = CreateKeycapButton(GameInputBindings.KeycapOf(action), () => BeginRebind(action));
+                _bindButtons[action] = btn;
+                row.Add(name);
+                row.Add(btn);
+                card.Add(row);
+            }
+
+            var restore = CreateFramedButton("RESTAURAR ATALHOS PADRÃO", "btn_login_gold_primary", () =>
+            {
+                GameInputBindings.CancelListen();
+                HideBindConflict();
+                GameInputBindings.RestoreDefaultsAndSave();
+                RefreshBindButtons();
+                if (_bindHintLbl != null) _bindHintLbl.text = "Atalhos restaurados para o padrão desta conta.";
+            }, 46f, goldText: true);
+            restore.style.marginTop = 12;
+            card.Add(restore);
+            return card;
+        }
+
+        private void BeginRebind(GameInputAction action)
+        {
+            HideBindConflict();
+            GameInputBindings.BeginListen(action);
+            if (_bindHintLbl != null)
+                _bindHintLbl.text = "Aperte a nova tecla para “" + InputBindingMap.InfoOf(action).Label + "”…  (Esc cancela)";
+            RefreshBindButtons();
+        }
+
+        private void HideBindConflict()
+        {
+            _hasPendingConflict = false;
+            if (_bindConflictBox != null) _bindConflictBox.style.display = DisplayStyle.None;
+        }
+
+        private void ConfirmPendingSwap()
+        {
+            if (!_hasPendingConflict) return;
+            GameInputBindings.ConfirmSwap(_pendingBindAction, _pendingBindKey, _pendingConflict);
+            HideBindConflict();
+            if (_bindHintLbl != null) _bindHintLbl.text = "Teclas trocadas e salvas nesta conta.";
+            RefreshBindButtons();
+        }
+
+        private void RefreshBindButtons()
+        {
+            foreach (var kv in _bindButtons)
+            {
+                if (kv.Value == null) continue;
+                bool listening = GameInputBindings.IsListening && GameInputBindings.ListeningAction == kv.Key;
+                kv.Value.text = listening ? "…" : GameInputBindings.KeycapOf(kv.Key);
+                if (kv.Value.ClassListContains("pd-frame-keycap"))
+                    ApplyKeycapMetrics(kv.Value);
+            }
+        }
+
+        private void Update()
+        {
+            if (!GameInputBindings.IsListening) return;
+            var action = GameInputBindings.ListeningAction;
+            if (!GameInputBindings.TryCaptureListenKey(out var key, out bool cancelled)) return;
+            if (cancelled)
+            {
+                if (_bindHintLbl != null) _bindHintLbl.text = "Escuta cancelada.";
+                RefreshBindButtons();
+                return;
+            }
+
+            GameInputBindings.CancelListen();
+            if (GameInputBindings.TryRebind(action, key, out var conflict))
+            {
+                if (_bindHintLbl != null)
+                    _bindHintLbl.text = "“" + InputBindingMap.InfoOf(action).Label + "” agora é " + InputBindingMap.Keycap(key) + ". Salvo nesta conta.";
+                RefreshBindButtons();
+                return;
+            }
+
+            _pendingBindAction = action;
+            _pendingBindKey = key;
+            _pendingConflict = conflict;
+            _hasPendingConflict = true;
+            if (_bindConflictLbl != null)
+                _bindConflictLbl.text = "A tecla " + InputBindingMap.Keycap(key) + " já é usada por “" +
+                                        InputBindingMap.InfoOf(conflict).Label + "”. Trocar as duas?";
+            if (_bindConflictBox != null) _bindConflictBox.style.display = DisplayStyle.Flex;
+            if (_bindHintLbl != null) _bindHintLbl.text = "Conflito detectado. Confirme a troca ou cancele.";
+            RefreshBindButtons();
+        }
+
+        private void OnDisable()
+        {
+            GameInputBindings.CancelListen();
+        }
+
+
+        private static readonly Color BindGoldTextDark = new Color(0.035f, 0.055f, 0.100f, 1f);
+
+        /// <summary>
+        /// Mesmo padrão do login: backgroundImage 100%, fundo transparente, bordas CSS zeradas.
+        /// Arte de Resources/Textures/UI — nada gerado, nada Sprite.Create.
+        /// </summary>
+        private void ApplyStretchedArt(VisualElement el, string assetName)
+        {
+            if (el == null || _ui == null) return;
+            var tex = _ui.LoadPanelArt(assetName);
+            if (tex == null) return;
+            el.style.backgroundImage = new StyleBackground(tex);
+            el.style.backgroundColor = Color.clear;
+            el.style.unityBackgroundImageTintColor = Color.white;
+            el.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+            el.style.unitySliceLeft = 0;
+            el.style.unitySliceRight = 0;
+            el.style.unitySliceTop = 0;
+            el.style.unitySliceBottom = 0;
+            el.style.borderTopWidth = 0;
+            el.style.borderBottomWidth = 0;
+            el.style.borderLeftWidth = 0;
+            el.style.borderRightWidth = 0;
+        }
+
+        private void ApplyFieldBarArt(VisualElement bar)
+        {
+            if (bar == null) return;
+            bar.style.height = 44;
+            bar.style.paddingLeft = 22;
+            bar.style.paddingRight = 12;
+            bar.style.paddingTop = 0;
+            bar.style.paddingBottom = 0;
+            ApplyStretchedArt(bar, "input_login_field_bar");
+        }
+
+        private void ApplyGlassCardArt(VisualElement card)
+        {
+            if (card == null) return;
+            ApplyStretchedArt(card, "frame_login_glass_card");
+            // Padding calibrado à área de vidro interna (mesmo do cartão de login).
+            card.style.paddingTop = 42;
+            card.style.paddingBottom = 50;
+            card.style.paddingLeft = 46;
+            card.style.paddingRight = 46;
+        }
+
+        private Button CreateFramedButton(string text, string artKey, Action onClick, float height, bool goldText)
+        {
+            var btn = new Button(onClick) { text = text };
+            btn.AddToClassList("pd-has-art-bg");
+            btn.style.height = height;
+            btn.style.fontSize = height >= 42f ? 12.5f : 12f;
+            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            btn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            btn.style.whiteSpace = WhiteSpace.NoWrap;
+            btn.style.overflow = Overflow.Hidden;
+            btn.style.paddingLeft = 20;
+            btn.style.paddingRight = 20;
+            btn.style.paddingTop = 0;
+            btn.style.paddingBottom = 0;
+            btn.style.marginBottom = 0;
+            btn.style.color = goldText ? BindGoldTextDark : PDDesignSystem.TextPrimary;
+            ApplyStretchedArt(btn, artKey);
+            Color idle = Color.white;
+            Color hover = goldText
+                ? new Color(1.08f, 1.04f, 0.90f, 1f)
+                : new Color(0.92f, 1.05f, 1.10f, 1f);
+            btn.RegisterCallback<MouseEnterEvent>(_ => btn.style.unityBackgroundImageTintColor = hover);
+            btn.RegisterCallback<MouseLeaveEvent>(_ => btn.style.unityBackgroundImageTintColor = idle);
+            return btn;
+        }
+
+
+        // Mesmo tamanho e regra do tutorial (PdOrnateFrameStyle.KeycapSize / ApplyKeycap em 5b6d758):
+        // frame_card_slot é quadrado; 9-slice de 48px esmaga um keycap de ~58px — estica uniforme.
+        private const int BindKeycapSize = 58;
+        private static readonly Color BindKeycapLabel = new Color(0.965f, 0.886f, 0.627f, 1f);
+
+        private Button CreateKeycapButton(string text, Action onClick)
+        {
+            var btn = new Button(onClick) { text = text };
+            btn.AddToClassList("pd-keycap");
+            btn.AddToClassList("pd-frame-keycap");
+            btn.AddToClassList("pd-has-art-bg");
+            ApplyStretchedArt(btn, "frame_card_slot");
+            ApplyKeycapMetrics(btn);
+            Color idle = Color.white;
+            Color hover = new Color(1.06f, 1.06f, 1.08f, 1f);
+            btn.RegisterCallback<MouseEnterEvent>(_ => btn.style.unityBackgroundImageTintColor = hover);
+            btn.RegisterCallback<MouseLeaveEvent>(_ => btn.style.unityBackgroundImageTintColor = idle);
+            return btn;
+        }
+
+        private static void ApplyKeycapMetrics(Button btn)
+        {
+            if (btn == null) return;
+            string labelText = btn.text ?? "";
+            int minW = BindKeycapSize;
+            if (labelText.Length > 2)
+                minW = Mathf.Max(BindKeycapSize, labelText.Length * 11 + 28);
+            btn.style.minWidth = minW;
+            btn.style.width = StyleKeyword.Auto;
+            btn.style.flexShrink = 0;
+            btn.style.height = BindKeycapSize;
+            btn.style.minHeight = BindKeycapSize;
+            btn.style.paddingLeft = 8;
+            btn.style.paddingRight = 8;
+            btn.style.paddingTop = 0;
+            btn.style.paddingBottom = 0;
+            btn.style.marginTop = 0;
+            btn.style.marginBottom = 0;
+            btn.style.marginRight = 0;
+            btn.style.backgroundColor = Color.clear;
+            btn.style.borderTopWidth = 0;
+            btn.style.borderBottomWidth = 0;
+            btn.style.borderLeftWidth = 0;
+            btn.style.borderRightWidth = 0;
+            btn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            btn.style.fontSize = 13;
+            btn.style.whiteSpace = WhiteSpace.NoWrap;
+            btn.style.overflow = Overflow.Visible;
+            btn.style.color = BindKeycapLabel;
         }
 
         private void RefreshOptionChips()

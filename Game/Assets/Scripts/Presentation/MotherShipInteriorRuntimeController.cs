@@ -4,6 +4,7 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -116,6 +117,8 @@ namespace PlanetDiscover.Presentation
         private Text _deckBannerText;
         private Text _promptText;
         private Text _toastText;
+        private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
+        private System.Action _shipPromptClick;
         private float _toastTimer;
 
         private GameObject _starMapOverlay;
@@ -136,7 +139,9 @@ namespace PlanetDiscover.Presentation
             (_dwarfModal != null && _dwarfModal.IsVisibleOrClosing) || // fechando ainda segura o input
             (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
             (_starMapOverlay != null && _starMapOverlay.activeSelf) ||
-            (_dialogueOverlay != null && _dialogueOverlay.activeSelf);
+            (_dialogueOverlay != null && _dialogueOverlay.activeSelf) ||
+            (GetComponent<GameplayUiRuntime>() != null && GetComponent<GameplayUiRuntime>().IsBlockingWorld()) ||
+            HudShortcutsMenu.IsAnyBlockingInput;
 
         private void Start()
         {
@@ -152,6 +157,9 @@ namespace PlanetDiscover.Presentation
             if (ShipCamera == null) ShipCamera = Camera.main;
             _session = session ?? KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession();
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
+            if (LocalAccountDatabaseService.ActiveLoggedInAccount != null)
+                _session.ActiveAccountId = LocalAccountDatabaseService.ActiveLoggedInAccount.AccountId;
+            GameInputBindings.LoadForAccount(_session.ActiveAccountId);
 
             // Garante consistência do estado do Anão na Nave-Mãe (salvou Korr -> IsRescuedToShipEngineRoom = true)
             _session.ReconcileDwarfRescueStateForMotherShip();
@@ -167,7 +175,10 @@ namespace PlanetDiscover.Presentation
                 EnsureEventSystem();
             EnsureRoomsAndPropsBootstrapped();
             if (createHud)
+            {
                 EnsureUiHostAndModals();
+                GameplayUiRuntime.Ensure(gameObject, _session);
+            }
             HD2DEnvironmentController.HarmonizeActiveSceneVolumes(false);
 
             SyncDwarfWorkshopVisibility();
@@ -176,6 +187,11 @@ namespace PlanetDiscover.Presentation
             EnsureAnimatedHeroActor();
             if (createHud && _hudCanvas == null)
                 BuildShipHudAndOverlays();
+            if (createHud)
+            {
+                var menu = FindFirstObjectByType<HudShortcutsMenu>();
+                menu?.SetHostFactory(BuildShortcutHost);
+            }
             SwitchToDeck(ActiveDeck);
         }
 
@@ -323,6 +339,11 @@ namespace PlanetDiscover.Presentation
         private void Update()
         {
             DesktopInputRouter.PollActiveDeviceAndRumble();
+            if ((_dialogueOverlay == null || !_dialogueOverlay.activeSelf)
+                && (_starMapOverlay == null || !_starMapOverlay.activeSelf))
+            {
+                GameplayShortcutRouter.Poll(BuildShortcutHost());
+            }
 
             if (_toastTimer > 0f)
             {
@@ -375,6 +396,53 @@ namespace PlanetDiscover.Presentation
 
             UpdateHeroWalkRelativeToFixedCamera(Time.deltaTime);
             CheckNearestInteraction();
+        }
+
+        public GameplayShortcutHost BuildShortcutHost()
+        {
+            var ui = GameplayUiRuntime.Ensure(gameObject, _session);
+            return ui.BuildHost(
+                _session,
+                "",
+                toggleMap: ToggleStarMapFromShortcut,
+                quickSave: () =>
+                {
+                    if (_session == null) return;
+                    EnsureUiHostAndModals();
+                    _saveSlotsPanel.Open(_session, "Nave-Mãe · Save Rápido");
+                },
+                cycleMinimap: null,
+                tryCloseLegacy: () =>
+                {
+                    if (_starMapOverlay != null && _starMapOverlay.activeSelf)
+                    {
+                        _starMapOverlay.SetActive(false);
+                        return true;
+                    }
+                    if (_dialogueOverlay != null && _dialogueOverlay.activeSelf)
+                    {
+                        _dialogueOverlay.SetActive(false);
+                        return true;
+                    }
+                    if (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing)
+                    {
+                        _saveSlotsPanel.Close();
+                        return true;
+                    }
+                    if (_dwarfModal != null && _dwarfModal.IsVisibleOrClosing)
+                        return true;
+                    return false;
+                });
+        }
+
+        private void ToggleStarMapFromShortcut()
+        {
+            if (_starMapOverlay != null && _starMapOverlay.activeSelf)
+            {
+                _starMapOverlay.SetActive(false);
+                return;
+            }
+            OpenStarMapTravelModal();
         }
 
         private void UpdateHeroWalkRelativeToFixedCamera(float dt)
@@ -472,10 +540,13 @@ namespace PlanetDiscover.Presentation
         {
             if (_promptText == null || _heroActor == null) return;
 
-            string actG = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.ConfirmOrInteract);
+            string move = GameInputBindings.KeycapOf(GameInputAction.MoveForward)
+                + GameInputBindings.KeycapOf(GameInputAction.MoveLeft)
+                + GameInputBindings.KeycapOf(GameInputAction.MoveBack)
+                + GameInputBindings.KeycapOf(GameInputAction.MoveRight);
             string deckHint = DesktopInputRouter.IsUsingGamepad
                 ? $"Analógico Esq: Andar  |  {DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraLeft)}/{DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraRight)}: Andar"
-                : "[WASD]: Andar  |  [1] Comando  [2] Máquinas  [3] Quartos";
+                : $"[{move}]: Andar  |  [1] Comando  [2] Máquinas  [3] Quartos";
 
             bool dwarfPresent = DwarfWorkshopConditionalGroup == null || DwarfWorkshopConditionalGroup.activeSelf;
             InteractableSpot nearest = null;
@@ -496,15 +567,22 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            if (nearest != null)
+            _promptText.text = nearest != null
+                ? deckHint
+                : $"{deckHint}   |   Aproxime-se de um console, porta ou NPC para interagir";
+
+            if (nearest != null && DesktopInputRouter.WasInteractOrConfirmPressed())
+                nearest.OnInteract?.Invoke();
+
+            _shipPromptClick = nearest != null ? nearest.OnInteract : null;
+            if (_hudCanvas != null)
             {
-                _promptText.text = $"{deckHint}   |   {actG}: {nearest.Label}";
-                if (DesktopInputRouter.WasInteractOrConfirmPressed())
-                    nearest.OnInteract?.Invoke();
-            }
-            else
-            {
-                _promptText.text = $"{deckHint}   |   Aproxime-se de um console, porta ou NPC para interagir";
+                Font font = _promptText != null ? _promptText.font : null;
+                _worldPrompt.Ensure(_hudCanvas.transform, font, () => _shipPromptClick?.Invoke());
+                bool show = nearest != null;
+                string text = show ? WorldInteractPromptView.CurrentInteractText(nearest.Label, socketIsName: false) : "";
+                Vector3 world = show ? nearest.WorldPos + Vector3.up * WorldInteractPromptView.WorldHeightOffset : Vector3.zero;
+                _worldPrompt.Tick(ShipCamera != null ? ShipCamera : Camera.main, world, text, show, Time.unscaledDeltaTime);
             }
         }
 

@@ -119,7 +119,7 @@ namespace PlanetDiscover.Presentation.Party
             var hl = hints.gameObject.AddComponent<HorizontalLayoutGroup>();
             hl.spacing = 8; hl.childAlignment = TextAnchor.MiddleRight; hl.childControlWidth = false; hl.childControlHeight = false;
             hl.childForceExpandWidth = false; hl.childForceExpandHeight = false;
-            PartyUiKit.Keycap(hints, PartyCompanionDirector.AiPanelKeyLabel, 30f);
+            PartyUiKit.AiPanelKeycap(hints, 30f);
             HintText(hints, "Controle da IA");
             PartyUiKit.Keycap(hints, "Enter", 30f);
             HintText(hints, "Continuar");

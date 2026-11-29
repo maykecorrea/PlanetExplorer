@@ -194,6 +194,14 @@ namespace PlanetDiscover.Presentation.Party
             return rt;
         }
 
+        /// <summary>Keycap da tecla do Controle da IA que acompanha o rebind (menu Atalhos / aba Controles).</summary>
+        public static RectTransform AiPanelKeycap(Transform parent, float size)
+        {
+            var rt = Keycap(parent, PartyCompanionDirector.AiPanelKeyLabel, size);
+            rt.gameObject.AddComponent<PartyAiKeycapLive>();
+            return rt;
+        }
+
         /// <summary>Canvas próprio (Overlay em jogo; Camera nas capturas em batch).</summary>
         public static Canvas CreateCanvas(Transform host, string name, int sortingOrder)
         {
@@ -286,6 +294,24 @@ namespace PlanetDiscover.Presentation.Party
         {
             foreach (var o in Owners) GameCursorTheme.SetUiPointerRequired("party-" + o, false);
             Owners.Clear();
+        }
+    }
+
+    /// <summary>Atualiza o texto do keycap quando GameInputBindings muda (rebind de PartyAI).</summary>
+    public sealed class PartyAiKeycapLive : MonoBehaviour
+    {
+        private void OnEnable()
+        {
+            PlanetDiscover.Presentation.Input.GameInputBindings.Changed += Refresh;
+            Refresh();
+        }
+
+        private void OnDisable() => PlanetDiscover.Presentation.Input.GameInputBindings.Changed -= Refresh;
+
+        private void Refresh()
+        {
+            var t = GetComponentInChildren<Text>(true);
+            if (t != null) t.text = PartyCompanionDirector.AiPanelKeyLabel;
         }
     }
 }

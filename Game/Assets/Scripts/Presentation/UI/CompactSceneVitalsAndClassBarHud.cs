@@ -80,6 +80,7 @@ namespace PlanetDiscover.Presentation.UI
 
             BuildTopLeftIdentityCard(canvasRoot);
             BuildBottomVitalsAndSkillsDock(canvasRoot);
+            HudShortcutsMenu.Install(canvasRoot, _font);
             Refresh(_session);
         }
 

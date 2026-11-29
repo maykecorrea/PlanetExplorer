@@ -26,6 +26,11 @@ namespace PlanetDiscover.Presentation.UI
         public const string TexCardSlot = "Textures/UI/panels/frame_card_slot";
         public const string TexBanner = "Textures/UI/panels/banner_checkpoint_saved";
         public const string TexRuneSocket = "Textures/UI/panels/icon_rune_socket_slot";
+        // Arte do login (as mesmas do cartão / campos / CTA). Load via OrnateUiFrames.Load.
+        public const string TexLoginFieldBar = "Textures/UI/Login/input_login_field_bar";
+        public const string TexLoginGoldButton = "Textures/UI/Login/btn_login_gold_primary";
+        public const string TexLoginGlassCard = "Textures/UI/Login/frame_login_glass_card";
+        public const string TexPrimary9Slice = "Textures/UI/panels/btn_primary_9slice";
         // Slots de item/skill: mesma arte e path do loot feed (não duplicar o nome do helper).
         public const string TexLootSlotCommon = OrnateUiFrames.ItemSlotCommonPath;
         public const string TexSlimRow = OrnateUiFrames.SlimRowResourcePath;
@@ -34,6 +39,8 @@ namespace PlanetDiscover.Presentation.UI
         public static readonly Vector4 InsetMonsterHp = new Vector4(0.175f, 0.349f, 0.175f, 0.462f);
         public static readonly Vector4 InsetBossHp = new Vector4(0.179f, 0.252f, 0.170f, 0.430f);
         public static readonly Vector4 InsetCardSlot = new Vector4(0.090f, 0.090f, 0.088f, 0.090f);
+        /// <summary>Janela interna da barra de campo do login (1301×200), L,B,R,T em frações.</summary>
+        public static readonly Vector4 InsetLoginFieldBar = new Vector4(0.06f, 0.16f, 0.06f, 0.16f);
         public static readonly Vector4 InsetOrb = new Vector4(0.282f, 0.283f, 0.283f, 0.284f);
         public static readonly Vector4 InsetCrest = new Vector4(0.354f, 0.352f, 0.352f, 0.355f);
         public static readonly Vector4 InsetBanner = new Vector4(0.156f, 0.361f, 0.158f, 0.356f);
