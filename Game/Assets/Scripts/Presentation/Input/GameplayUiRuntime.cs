@@ -71,10 +71,26 @@ namespace PlanetDiscover.Presentation.Input
         public void RefreshCharacter(GameSession session)
         {
             if (CharacterModal == null || session == null) return;
+            SyncHeroStageModel(session);
             if (session.PlayerSquad != null && session.PlayerSquad.Count > 0)
                 CharacterModal.SetUnit(session.PlayerSquad[0]);
             CharacterModal.SetInventory(session.Inventory);
             CharacterModal.SetMedicalBackpack(session.MedicalBackpack);
+        }
+
+        /// <summary>
+        /// O palco 3D da ficha nasce com o modelo masculino padrão; aqui ele passa a mostrar o herói
+        /// escolhido (Kael ou Aelira). Só respawna quando o perfil muda.
+        /// </summary>
+        private void SyncHeroStageModel(GameSession session)
+        {
+            if (HeroStage == null || session == null || session.Journey == null) return;
+            var hero = session.PlayerSquad != null && session.PlayerSquad.Count > 0 ? session.PlayerSquad[0] : null;
+            string profileId = CharacterActionProfileCatalog.ResolveProfileIdForUnit(hero, true, session.Journey.HeroIsFemale);
+            if (string.IsNullOrEmpty(profileId) || profileId == HeroStage.ActiveProfileId) return;
+            var profile = CharacterActionProfileCatalog.GetProfile(profileId);
+            if (profile == null || string.IsNullOrEmpty(profile.ModelResourcePath)) return;
+            HeroStage.SpawnOrRefreshHeroModelForProfile(profile.ModelResourcePath, profileId, hero);
         }
 
         public void ToggleCharacterTab(GameSession session, UI.CharacterModalTab tab)

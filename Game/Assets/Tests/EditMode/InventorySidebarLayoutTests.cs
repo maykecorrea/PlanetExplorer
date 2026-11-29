@@ -99,11 +99,112 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void CellStep_ShrinksToFitNarrowSidebar_AndCapsAt40()
+        public void CellStep_FillsSidebarWidth_ShrinksWhenNarrow_AndIsCapped()
         {
-            Assert.AreEqual(40f, InventorySidebarLayout.CellStepForWidth(560f), 0.01f);
-            Assert.LessOrEqual(InventorySidebarLayout.CellStepForWidth(420f), 40f);
-            Assert.GreaterOrEqual(InventorySidebarLayout.CellStepForWidth(420f), 32f);
+            foreach (float w in new[] { 420f, 483f, 560f })
+            {
+                float step = InventorySidebarLayout.CellStepForWidth(w);
+                float grid = 10f * step + 10f; // padding 4+4 + borda 1+1
+                float inner = w - 2f * InventorySidebarLayout.FramePadding;
+                Assert.LessOrEqual(grid, inner, $"Grade cabe na barra de {w}");
+                Assert.Less(inner - grid, 2f * step, $"Sem faixa vazia larga ao lado da grade em {w}");
+                Assert.GreaterOrEqual(step, InventorySidebarLayout.MinCellStep);
+                Assert.LessOrEqual(step, InventorySidebarLayout.MaxCellStep);
+            }
+            Assert.AreEqual(InventorySidebarLayout.MaxCellStep, InventorySidebarLayout.CellStepForWidth(2000f), 0.01f);
+        }
+
+        [Test]
+        public void SidebarSplit_UssRule_BeatsSplitContainerRow_SoTabContentStacksUnderPreview()
+        {
+            var uss = System.IO.File.ReadAllText(System.IO.Path.Combine(Application.dataPath, "Resources/UI/CommonPanels.uss"));
+            int i = uss.IndexOf(".pd-split-container.pd-sidebar-split", System.StringComparison.Ordinal);
+            Assert.GreaterOrEqual(i, 0, "A regra da coluna precisa de 2 classes para vencer .pd-split-container (row).");
+            int end = uss.IndexOf('}', i);
+            string block = uss.Substring(i, end - i);
+            StringAssert.Contains("flex-direction: column", block);
+            StringAssert.Contains("height: auto", block);
+            Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(uss, @"(^|\n)\.pd-sidebar-split\s*\{"),
+                "Regra de 1 classe perde para .pd-split-container pela ordem do arquivo.");
+        }
+
+        [Test]
+        public void SplitCharacterModal_TabsOneRow_ContentClipped_OrnateFrame_NoStretchedSplitArt()
+        {
+            var holder = new GameObject("InvSidebarHolder2");
+            try
+            {
+                var uiMgr = holder.AddComponent<UIThemeAndPanelManager>();
+                uiMgr.EnsureInitialized();
+                var modal = holder.AddComponent<SplitCharacterModalPanel>();
+                modal.Initialize(uiMgr);
+                modal.Open(CharacterModalTab.SkillTree);
+
+                var panel = uiMgr.Root.Q("character_sidebar_panel");
+                var tabs = panel.Q("character_sidebar_tabs");
+                Assert.IsNotNull(tabs);
+                Assert.AreEqual(5, tabs.childCount);
+                Assert.AreEqual(Wrap.NoWrap, tabs.style.flexWrap.value, "As 5 abas ficam numa linha só.");
+                foreach (var t in tabs.Children())
+                    Assert.AreEqual(1f, t.style.flexGrow.value, 0.01f, "Abas com larguras iguais.");
+
+                var content = panel.Q("character_sidebar_content");
+                Assert.IsNotNull(content);
+                Assert.AreEqual(Overflow.Hidden, content.style.overflow.value, "O conteúdo da aba é recortado dentro do painel.");
+                Assert.IsNotNull(content.Q<ScrollView>("character_tab_scroll"), "Magias rola dentro do painel.");
+
+                var bg = panel.style.backgroundImage.value.texture;
+                Assert.IsNotNull(bg, "Painel com moldura ornamentada.");
+                Assert.AreNotEqual("frame_modal_split", bg.name, "A arte larga do modal dividido não pode ser esticada na barra.");
+                Assert.Greater(panel.style.unitySliceLeft.value, 0, "Moldura em 9-slice.");
+
+                var stage = panel.Q("hero_preview_stage");
+                Assert.IsNotNull(stage);
+                Assert.AreEqual(stage.style.width.value.value, stage.style.height.value.value, 0.01f, "Palco do pedestal quadrado.");
+                Assert.IsNotNull(panel.Q<Image>("hero_preview_rt"));
+                Assert.AreEqual(ScaleMode.ScaleToFit, panel.Q<Image>("hero_preview_rt").scaleMode, "RenderTexture sem esticar.");
+
+                modal.Open(CharacterModalTab.Attributes);
+                Assert.IsNotNull(panel.Q("character_sidebar_content").Q<ScrollView>("character_tab_scroll"));
+                modal.Close();
+            }
+            finally
+            {
+                Object.DestroyImmediate(holder);
+                HudSafeArea.ResetForTests();
+                GameCursorTheme.ResetUiPointerForTests();
+            }
+        }
+
+        [Test]
+        public void HeroStage_FacesCamera_AndStudioLightDoesNotLightTheWorld()
+        {
+            Assert.Less(Mathf.Abs(Mathf.DeltaAngle(0f, Hero3DInspectionStage.DefaultYawDegrees)), 60f,
+                "Câmera em +Z olhando -Z: o herói precisa olhar para a câmera (165° mostrava as costas).");
+            var holder = new GameObject("StageHolder");
+            try
+            {
+                var stage = holder.AddComponent<Hero3DInspectionStage>();
+                stage.EnsureBuilt();
+                var root = GameObject.Find("Hero3DInspectionStageRoot");
+                Assert.IsNotNull(root);
+                var key = root.GetComponentInChildren<Light>(true);
+                Assert.IsNotNull(key);
+                Assert.IsFalse(key.enabled, "A luz direcional do palco só acende no render do palco.");
+                Assert.AreEqual(Hero3DInspectionStage.DefaultYawDegrees, stage.YawDegrees, 0.01f);
+                Object.DestroyImmediate(root);
+            }
+            finally
+            {
+                Object.DestroyImmediate(holder);
+            }
+        }
+
+        [Test]
+        public void HeroPreviewHeight_IsClamped()
+        {
+            Assert.AreEqual(InventorySidebarLayout.HeroPreviewMinHeight, InventorySidebarLayout.HeroPreviewHeight(300f), 0.01f);
+            Assert.AreEqual(InventorySidebarLayout.HeroPreviewMaxHeight, InventorySidebarLayout.HeroPreviewHeight(1400f), 0.01f);
         }
 
         static void AssertAspect(float w, float h, float expectedMaxWidth)

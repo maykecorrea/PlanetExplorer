@@ -16,6 +16,17 @@ namespace PlanetDiscover.Presentation.UI
         public const float WidthFraction = 0.30f; // 1920 já satura em 560 (recuo do HUD = 584)
         public const float HudGap = 8f;
 
+        /// <summary>Padding interno do painel (escala 8/12/16) dentro da moldura ornamentada 9-slice.</summary>
+        public const float FramePadding = 16f;
+        /// <summary>frame_panel_main fatiado em 44 px na textura; 0.6 deixa a borda com ~12 px na tela.</summary>
+        public const float FrameSliceScale = 0.6f;
+        /// <summary>A grade 10x8 ocupa a largura da barra (sob medida, sem faixas vazias nas laterais).</summary>
+        public const float MinCellStep = 32f;
+        public const float MaxCellStep = 48f;
+        public const float HeroPreviewMinHeight = 160f;
+        public const float HeroPreviewMaxHeight = 240f;
+        public const float HeroPreviewHeightFraction = 0.24f;
+
         public const float SkillBarWidth = 760f;
         public const float SkillBarHeight = 168f;
         public const float SkillBarBottom = 10f;
@@ -76,11 +87,33 @@ namespace PlanetDiscover.Presentation.UI
             };
         }
 
-        /// <summary>Passo da célula da grade 10×8 para caber na largura útil da barra, sem encostar no ícone/borda.</summary>
+        /// <summary>Altura do palco do herói (quadrado) para a altura útil da barra.</summary>
+        public static float HeroPreviewHeight(float sidebarHeight)
+        {
+            return Mathf.Round(Mathf.Clamp(sidebarHeight * HeroPreviewHeightFraction, HeroPreviewMinHeight, HeroPreviewMaxHeight));
+        }
+
+        /// <summary>Passo da célula da grade 10×8 para preencher a largura útil da barra, sem encostar na borda.</summary>
         public static float CellStepForWidth(float panelWidth)
         {
-            float inner = Mathf.Max(0f, panelWidth - 36f);
-            return Mathf.Clamp(Mathf.Floor(inner / 10f) - 2f, 32f, 40f);
+            // Largura útil = painel - padding 16+16 - moldura da grade (padding 4+4, borda 1+1) - folga 4.
+            float inner = Mathf.Max(0f, panelWidth - 46f);
+            return Mathf.Clamp(Mathf.Floor(inner / 10f), MinCellStep, MaxCellStep);
+        }
+
+        /// <summary>
+        /// Altura fixa acima/abaixo da grade dentro da barra: padding 16+16, cabeçalho (~62), abas (~85),
+        /// topo do conteúdo (8), pílulas de peso/moedas (~44), margem da grade (4) e folga (12).
+        /// </summary>
+        public const float InventoryChromeHeight = 247f;
+
+        /// <summary>Passo da célula que cabe na largura E na altura livre (as 8 linhas nunca precisam rolar).</summary>
+        public static float CellStepFor(float panelWidth, float sidebarHeight, float heroPreviewHeight)
+        {
+            float byWidth = CellStepForWidth(panelWidth);
+            float gridSpace = sidebarHeight - InventoryChromeHeight - heroPreviewHeight - 10f;
+            float byHeight = Mathf.Floor(gridSpace / 8f);
+            return Mathf.Clamp(Mathf.Min(byWidth, byHeight), MinCellStep, MaxCellStep);
         }
 
         public static bool Intersects(float ax, float ay, float aw, float ah, float bx, float by, float bw, float bh)
