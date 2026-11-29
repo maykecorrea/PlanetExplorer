@@ -82,13 +82,16 @@ namespace PlanetDiscover.Presentation.Party
             PartyUiKit.Frame(_card, PartyUiKit.TexAiPanel, PartyUiKit.BorderAiPanel, 1f);
 
             var titleRt = PartyUiKit.Place(PartyUiKit.Rect(_card, "TitlePlate"), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -65f), new Vector2(350f, 72f));
-            var title = PartyUiKit.Label(titleRt, "Title", "CONTROLE DA IA DOS PARCEIROS", PartyUiKit.TitleFont, 18,
+                new Vector2(0f, -65f), new Vector2(330f, 56f));
+            var title = PartyUiKit.Label(titleRt, "Title", "IA DO GRUPO", PartyUiKit.TitleFont, 22,
                 new Color(0.18f, 0.11f, 0.03f), TextAnchor.MiddleCenter, FontStyle.Bold, shadow: false);
-            PartyUiKit.Stretch((RectTransform)title.transform, 18, 4, 18, 4);
+            PartyUiKit.Stretch((RectTransform)title.transform, 12, 2, 12, 2);
+            title.horizontalOverflow = HorizontalWrapMode.Overflow;
+            title.verticalOverflow = VerticalWrapMode.Overflow;
             title.resizeTextForBestFit = true;
-            title.resizeTextMinSize = 11;
-            title.resizeTextMaxSize = 18;
+            title.resizeTextMinSize = 14;
+            title.resizeTextMaxSize = 22;
+            title.alignByGeometry = true;
 
             // ---------- Coluna do grupo (dentro do poço, longe das gemas e da linha ciano) ----------
             var left = PartyUiKit.Place(PartyUiKit.Rect(_card, "Members"), new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 1f), Vector2.zero, Vector2.zero);

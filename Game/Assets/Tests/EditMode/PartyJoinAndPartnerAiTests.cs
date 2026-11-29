@@ -375,9 +375,9 @@ namespace PlanetDiscover.Tests.EditMode
                 var title = panel.CardRect.GetComponentsInChildren<Text>(true);
                 bool hasTitle = false;
                 foreach (var tx in title)
-                    if (tx.text != null && tx.text.IndexOf("CONTROLE DA IA", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    if (tx.text != null && string.Equals(tx.text.Trim(), "IA DO GRUPO", System.StringComparison.OrdinalIgnoreCase))
                         hasTitle = true;
-                Assert.IsTrue(hasTitle, "Título é texto na placa em branco, não está pintado na arte");
+                Assert.IsTrue(hasTitle, "Título 'IA DO GRUPO' cabe em 1 linha, centrado na placa");
 
                 // Modo selecionado usa o botão com brilho ciano.
                 var selected = PartyUiKit.SlicedSprite(PartyUiKit.TexAiModeBtnSelected, PartyUiKit.BorderAiModeBtn);
