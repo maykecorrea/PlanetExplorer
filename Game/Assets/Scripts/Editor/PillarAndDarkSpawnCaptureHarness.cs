@@ -150,7 +150,14 @@ namespace PlanetDiscover.EditorTools
             string[] species = { "cavern_stone_monster", "monster_besta_crosta", "monster_devorador_crosta" };
             Vector3 basePos = center + toCenter * -0.0f + side * 0f;
             for (int s = 0; s < species.Length; s++)
-                CaptureEmergence(cam, dest, species[s], center + side * ((s - 1) * 0.01f), s);
+            {
+                // chão real (o centro dos sockets pode ficar abaixo do relevo do piso; no jogo o nascimento usa os pés do monstro)
+                Vector3 g = center + side * ((s - 1) * 0.01f);
+                float gy = HeroRuntimeSpawnAndLocomotion.SampleGroundY(g, g.y);
+                Debug.Log($"[PillarCapture] chão do nascimento: socket y={g.y:0.000} raycast y={gy:0.000}");
+                g.y = gy;
+                CaptureEmergence(cam, dest, species[s], g, s);
+            }
         }
 
         private static void CaptureEmergence(Camera cam, string dest, string species, Vector3 ground, int index)

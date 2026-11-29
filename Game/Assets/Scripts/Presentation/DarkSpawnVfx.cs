@@ -428,7 +428,7 @@ namespace PlanetDiscover.Presentation
             HeptagramSigilGeometry.FillStarPolyline(sx, sz);
             for (int i = 0; i < 8; i++) _starPts[i] = new Vector3(sx[i], 0f, sz[i]);
 
-            _scorch = MakeQuad("ScorchVoid", DarkSpawnVfxAssets.ScorchMat, DarkSpawnVfxAssets.GroundQuad, 0.03f); // acima do relevo do piso
+            _scorch = MakeQuad("ScorchVoid", DarkSpawnVfxAssets.ScorchMat, DarkSpawnVfxAssets.GroundQuad, 0.05f); // ~8 cm: acima do relevo das pedras do piso
             _glow = MakeQuad("SigilGlow", DarkSpawnVfxAssets.GlowMat, DarkSpawnVfxAssets.GroundQuad, 0.025f);
             _crack = MakeQuad("Cracks", DarkSpawnVfxAssets.CrackMat, DarkSpawnVfxAssets.GroundQuad, 0.02f);
             _ticks = MakeQuad("RuneTicks", DarkSpawnVfxAssets.LineMat, DarkSpawnVfxAssets.RuneTicksMesh, 0.035f);
