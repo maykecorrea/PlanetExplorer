@@ -5,6 +5,7 @@ using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
 using UnityEditor;
+using UnityEngine.Rendering.Universal;
 using UnityEngine;
 using UnityEngine.UI;
 using UIImage = UnityEngine.UI.Image;
@@ -52,11 +53,16 @@ namespace PlanetDiscover.Editor
 
             var camGo = new GameObject("FlowMaykeCaptureCam", typeof(Camera));
             _cam = camGo.GetComponent<Camera>();
-            _cam.orthographic = true;
-            _cam.orthographicSize = 5f;
+            _cam.tag = "MainCamera";
+            _cam.orthographic = false;
+            _cam.fieldOfView = 38f;
             _cam.clearFlags = CameraClearFlags.SolidColor;
             _cam.backgroundColor = new Color(0.03f, 0.025f, 0.04f, 1f);
             _cam.cullingMask = ~0;
+            _cam.allowHDR = true;
+            _cam.nearClipPlane = 0.05f;
+            _cam.farClipPlane = 250f;
+            _cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
             _rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
             _cam.targetTexture = _rt;
 
