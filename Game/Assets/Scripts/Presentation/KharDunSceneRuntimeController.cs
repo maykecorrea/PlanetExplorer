@@ -236,6 +236,7 @@ namespace PlanetDiscover.Presentation
                 Session.ConfigureSaveRepository(new LocalJsonSaveRepository(LocalAccountDatabaseService.ActiveUserSaveDirectory));
                 if (LocalAccountDatabaseService.ActiveLoggedInAccount != null)
                     Session.ActiveAccountId = LocalAccountDatabaseService.ActiveLoggedInAccount.AccountId;
+                    PlanetDiscover.Presentation.Input.GameInputBindings.LoadForAccount(Session.ActiveAccountId);
             }
 
             if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave) _gridA = KharDunCenarioAGridData.Build();

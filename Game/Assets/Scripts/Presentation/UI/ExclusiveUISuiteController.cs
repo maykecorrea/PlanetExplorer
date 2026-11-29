@@ -8,6 +8,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
+using PlanetDiscover.Presentation.Input;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
@@ -522,6 +523,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (_bootstrap?.Session != null)
                 {
                     _bootstrap.Session.ActiveAccountId = playerId;
+                    PlanetDiscover.Presentation.Input.GameInputBindings.LoadForAccount(playerId);
                     LoginAndMenu.RefreshContinueButtonAvailability(_bootstrap.Session.HasAnySavedGame());
                 }
             };
@@ -597,7 +599,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             var kb = Keyboard.current;
-            if (kb != null && kb.bKey.wasPressedThisFrame &&
+            if (GameInputBindings.WasPressed(GameInputAction.Bestiary) &&
                 ThemeManager.ActivePanel != ExclusivePanelId.Login &&
                 ThemeManager.ActivePanel != ExclusivePanelId.MainMenu &&
                 ThemeManager.ActivePanel != ExclusivePanelId.HeroCreation &&
@@ -605,7 +607,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 ToggleBestiaryCodex();
             }
-            if (kb != null && kb.escapeKey.wasPressedThisFrame &&
+            if (GameInputBindings.WasPressed(GameInputAction.Cancel) &&
                 ThemeManager.ActivePanel != ExclusivePanelId.None &&
                 ThemeManager.ActivePanel != ExclusivePanelId.Login &&
                 ThemeManager.ActivePanel != ExclusivePanelId.MainMenu &&
