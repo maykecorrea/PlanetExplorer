@@ -176,6 +176,15 @@ namespace PlanetDiscover.Core.Items
         public const double SuperChestBossDropChance = 1.00;       // 100% de chance ao matar Chefe (UniqueBoss)
         public const double SuperChestGeneralDropChance = 0.01;    // 1% de chance ao matar General
 
+        // Modelo 3D do baú comum fechado / aberto. O Super Baú NÃO tem modelo aberto — não inventar um.
+        public const string CommonClosedChestModelName = "treasure_chest_anu";
+        public const string CommonOpenChestModelName = "treasure_chest_anu_open";
+
+        public static bool HasDedicatedOpenWorldModel(TreasureChestKind kind)
+        {
+            return kind != TreasureChestKind.Super;
+        }
+
         private static int _dynamicDropSequence;
 
         private static readonly Dictionary<string, PlanetChestLootTable> PlanetTables =

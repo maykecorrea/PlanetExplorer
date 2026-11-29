@@ -26,6 +26,8 @@ namespace PlanetDiscover.Presentation
         public Transform ProceduralLidPivot;
         public Light GlowLight;
         public ParticleSystem BurstParticles;
+        public Transform ClosedModelRoot;
+        public Transform OpenModelRoot;
 
         private Quaternion _restLocalRotation = Quaternion.identity;
         private Vector3 _restLocalScale = Vector3.one;
@@ -35,6 +37,12 @@ namespace PlanetDiscover.Presentation
         private Renderer[] _cachedRenderers;
         private MaterialPropertyBlock _mpb;
         private float _idlePhase;
+        private float _popElapsed = -1f;
+        private const float OpenPopDurationSeconds = 0.18f;
+        private const float OpenPopScalePunch = 0.12f;
+
+        /// <summary>Prompt de interação some no baú já aberto (e durante a animação de abertura).</summary>
+        public bool CanShowInteractPrompt => !IsOpened && !IsOpeningAnimationPlaying;
 
         /// <summary>Prompt de interação some no baú já aberto (e durante a animação de abertura).</summary>
         public bool CanShowInteractPrompt => !IsOpened && !IsOpeningAnimationPlaying;
@@ -67,6 +75,17 @@ namespace PlanetDiscover.Presentation
             _idlePhase = Mathf.Abs((chestId ?? "").GetHashCode() % 100) * 0.06f;
         }
 
+        public void BindModelRoots(Transform closedModelRoot, Transform openModelRoot)
+        {
+            ClosedModelRoot = closedModelRoot;
+            OpenModelRoot = openModelRoot;
+            if (OpenModelRoot != null)
+                OpenModelRoot.gameObject.SetActive(IsOpened && TreasureChestCatalog.HasDedicatedOpenWorldModel(ChestKind));
+            if (ClosedModelRoot != null && TreasureChestCatalog.HasDedicatedOpenWorldModel(ChestKind) && OpenModelRoot != null)
+                ClosedModelRoot.gameObject.SetActive(!IsOpened);
+            RefreshCachedRenderers();
+        }
+
         public void SetOpenedVisual(bool opened)
         {
             IsOpened = opened;
@@ -82,10 +101,50 @@ namespace PlanetDiscover.Presentation
             {
                 ProceduralLidPivot.localRotation = opened ? Quaternion.Euler(-78f, 0f, 0f) : Quaternion.identity;
             }
+            ApplyOpenedModelSwap(opened, playImpactFx: false);
             if (opened)
             {
                 ApplyEmissionBoost(0.25f);
             }
+        }
+
+        /// <summary>
+        /// Troca o modelo fechado pelo aberto (só o baú comum tem malha aberta dedicada).
+        /// O Super Baú mantém o mesh atual + tampa procedimental, sem modelo inventado.
+        /// </summary>
+        public void ApplyOpenedModelSwap(bool opened, bool playImpactFx)
+        {
+            bool useOpenMesh = opened
+                && TreasureChestCatalog.HasDedicatedOpenWorldModel(ChestKind)
+                && OpenModelRoot != null;
+
+            if (ClosedModelRoot != null)
+                ClosedModelRoot.gameObject.SetActive(!useOpenMesh);
+            if (OpenModelRoot != null)
+                OpenModelRoot.gameObject.SetActive(useOpenMesh);
+
+            RefreshCachedRenderers();
+
+            if (useOpenMesh && playImpactFx)
+            {
+                if (BurstParticles != null)
+                    BurstParticles.Play();
+                _popElapsed = 0f;
+            }
+            else
+            {
+                _popElapsed = -1f;
+                if (VisualRoot != null)
+                    VisualRoot.localScale = _restLocalScale;
+            }
+        }
+
+        private void RefreshCachedRenderers()
+        {
+            var root = VisualRoot != null ? VisualRoot : transform;
+            _cachedRenderers = root.GetComponentsInChildren<Renderer>(false);
+            if (_mpb == null)
+                _mpb = new MaterialPropertyBlock();
         }
 
         /// <summary>
@@ -186,6 +245,7 @@ namespace PlanetDiscover.Presentation
                         ProceduralLidPivot.localRotation = Quaternion.Euler(-78f, 0f, 0f);
                     if (GlowLight != null)
                         GlowLight.enabled = false;
+                    ApplyOpenedModelSwap(true, playImpactFx: true);
                     ApplyEmissionBoost(0.35f);
 
                     var cb = _onFlashClimax;
@@ -193,6 +253,19 @@ namespace PlanetDiscover.Presentation
                     cb?.Invoke();
                 }
                 return;
+            }
+
+            if (_popElapsed >= 0f && VisualRoot != null)
+            {
+                _popElapsed += Time.unscaledDeltaTime;
+                float pu = Mathf.Clamp01(_popElapsed / OpenPopDurationSeconds);
+                float punch = Mathf.Sin(pu * Mathf.PI) * OpenPopScalePunch;
+                VisualRoot.localScale = _restLocalScale * (1f + punch);
+                if (pu >= 1f)
+                {
+                    VisualRoot.localScale = _restLocalScale;
+                    _popElapsed = -1f;
+                }
             }
 
             // Brilho idle pulsante enquanto o baú está fechado/aguardando clique

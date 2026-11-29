@@ -491,6 +491,12 @@ namespace PlanetDiscover.Presentation
                         }
                         inter.Configure(child.name, TreasureChestKind.Common, $"Baú do Tesouro ({child.name})", child, null, light, null);
                     }
+
+                    TreasureChestWorldController.TryAttachOpenModel(inter);
+                    bool alreadyOpened =
+                        (Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.IsChestOpened(child.name))
+                        || (Session?.TreasureChests != null && Session.TreasureChests.IsOpened(inter.ChestId));
+                    inter.SetOpenedVisual(alreadyOpened);
                 }
             }
 

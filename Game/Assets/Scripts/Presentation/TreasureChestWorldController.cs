@@ -29,6 +29,12 @@ namespace PlanetDiscover.Presentation
             "Models/KharDun/super_treasure_chest_anu"
         };
 
+        public static readonly string[] OpenChestResourcePaths =
+        {
+            "Models/Props/" + TreasureChestCatalog.CommonOpenChestModelName,
+            "Models/KharDun/" + TreasureChestCatalog.CommonOpenChestModelName
+        };
+
         private Transform _root;
         private string _activePlanetId = "";
         private readonly Dictionary<string, GameObject> _chestObjects = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
@@ -190,6 +196,7 @@ namespace PlanetDiscover.Presentation
             visualPivot.localRotation = Quaternion.identity;
 
             Transform proceduralLid = null;
+            Transform closedMesh = null;
             if (prefab != null)
             {
                 var inst = Instantiate(prefab, visualPivot);
@@ -199,11 +206,18 @@ namespace PlanetDiscover.Presentation
                 inst.transform.localScale = Vector3.one * (isSuper ? 1.18f : 1.15f);
                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(
                     inst,
-                    isSuper ? "super_treasure_chest_anu" : "treasure_chest_anu");
+                    isSuper ? "super_treasure_chest_anu" : TreasureChestCatalog.CommonClosedChestModelName);
+                closedMesh = inst.transform;
             }
             else
             {
                 proceduralLid = BuildProceduralFallbackChest(visualPivot, isSuper);
+            }
+
+            Transform openMesh = null;
+            if (!isSuper && TreasureChestCatalog.HasDedicatedOpenWorldModel(node.Kind))
+            {
+                openMesh = AttachOpenChestModel(visualPivot, closedMesh);
             }
 
             // Collider clicável generoso para o jogador clicar com o mouse facilmente!
@@ -226,6 +240,7 @@ namespace PlanetDiscover.Presentation
 
             var interactable = go.AddComponent<TreasureChestInteractable3D>();
             interactable.Configure(node.ChestId, node.Kind, node.DisplayName, visualPivot, proceduralLid, light, ps);
+            interactable.BindModelRoots(closedMesh, openMesh);
 
             _chestObjects[node.ChestId] = go;
             _interactables[node.ChestId] = interactable;
@@ -330,6 +345,76 @@ namespace PlanetDiscover.Presentation
                 if (prefab != null) return prefab;
             }
             return null;
+        }
+
+        public static GameObject LoadOpenChestPrefab()
+        {
+            for (int i = 0; i < OpenChestResourcePaths.Length; i++)
+            {
+                var prefab = Resources.Load<GameObject>(OpenChestResourcePaths[i]);
+                if (prefab != null) return prefab;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Anexa o modelo aberto (baú comum) como irmão do mesh fechado, na mesma escala/orientação.
+        /// Super Baú: não faz nada (não há modelo aberto).
+        /// </summary>
+        public static Transform AttachOpenChestModel(Transform visualRoot, Transform closedMesh)
+        {
+            if (visualRoot == null) return null;
+            var prefab = LoadOpenChestPrefab();
+            if (prefab == null) return null;
+
+            var inst = UnityEngine.Object.Instantiate(prefab, visualRoot);
+            inst.name = "CommonChestMeshOpen";
+            if (closedMesh != null)
+            {
+                inst.transform.localPosition = closedMesh.localPosition;
+                inst.transform.localRotation = closedMesh.localRotation;
+                inst.transform.localScale = closedMesh.localScale;
+            }
+            else
+            {
+                inst.transform.localPosition = Vector3.zero;
+                inst.transform.localRotation = Quaternion.identity;
+                inst.transform.localScale = Vector3.one * 1.15f;
+            }
+            AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(
+                inst, TreasureChestCatalog.CommonOpenChestModelName);
+            inst.SetActive(false);
+            return inst.transform;
+        }
+
+        public static void TryAttachOpenModel(TreasureChestInteractable3D interactable)
+        {
+            if (interactable == null) return;
+            if (!TreasureChestCatalog.HasDedicatedOpenWorldModel(interactable.ChestKind)) return;
+            if (interactable.OpenModelRoot != null) return;
+
+            var visual = interactable.VisualRoot != null ? interactable.VisualRoot : interactable.transform;
+            Transform closed = interactable.ClosedModelRoot;
+            if (closed == null)
+                closed = FindExistingClosedMesh(visual);
+            var open = AttachOpenChestModel(visual, closed);
+            if (open == null) return;
+            interactable.BindModelRoots(closed, open);
+        }
+
+        private static Transform FindExistingClosedMesh(Transform visual)
+        {
+            if (visual == null) return null;
+            var named = visual.Find("CommonChestMesh");
+            if (named != null) return named;
+            var filters = visual.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < filters.Length; i++)
+            {
+                if (filters[i] == null) continue;
+                if (filters[i].name == "CommonChestMeshOpen") continue;
+                return filters[i].transform;
+            }
+            return visual.GetComponent<MeshFilter>() != null ? visual : null;
         }
 
         private static void RemoveCollider(GameObject go)
