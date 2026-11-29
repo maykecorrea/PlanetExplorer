@@ -1471,11 +1471,20 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
-                speciesId = ResolveEncounterSpecies();
+                // Caranguejo de lava (monster_devorador_crosta) tem espécie, nome e drops próprios (antes virava "Batedor").
+                speciesId = KharDunCrabRules.ResolveEncounterSpecies(ResolveSocketAssetId(socketName), ResolveEncounterSpecies());
                 displayName = ResolveEncounterDisplayName(speciesId);
                 level = gridLevel > 0 ? gridLevel : Mathf.Max(1, MinEnemyLevel);
                 rank = MonsterCombatRank.Soldier;
             }
+        }
+
+        /// <summary>Asset sugerido no grid para o socket (Cenário A/C), ou null.</summary>
+        public string ResolveSocketAssetId(string socketName)
+        {
+            if (_gridC != null) { var d = _gridC.Sockets.Find(x => x.Name == socketName); if (d != null) return d.SuggestedAssetId; }
+            if (_gridA != null) { var d = _gridA.Sockets.Find(x => x.Name == socketName); if (d != null) return d.SuggestedEnemyAssetId; }
+            return null;
         }
 
         public void Toast(string msg) => ShowToast(msg);
@@ -1993,7 +2002,7 @@ namespace PlanetDiscover.Presentation
         {
             if (string.IsNullOrEmpty(socketName)) return "";
             if (socketName.StartsWith("Socket_Encounter_"))
-                return $"{ResolveEncounterDisplayName(ResolveEncounterSpecies())} (Lv.{Mathf.Max(1, MinEnemyLevel)})";
+                return $"{ResolveEncounterDisplayName(KharDunCrabRules.ResolveEncounterSpecies(ResolveSocketAssetId(socketName), ResolveEncounterSpecies()))} (Lv.{Mathf.Max(1, MinEnemyLevel)})";
             if (socketName.StartsWith("Socket_MiniBoss_"))
                 return $"{ResolveMiniBossDisplayName()} (Lv.{Mathf.Max(2, MaxEnemyLevel)})";
             return FormatSocketLabel(socketName, Session);

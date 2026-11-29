@@ -388,6 +388,7 @@ namespace PlanetDiscover.Presentation
             e.Def = Mathf.Max(0, Mathf.RoundToInt(b.Def * MapStatusRules.DefenseMultiplier(u.Statuses)));  // Berserk -25% DEF
             // Stop/Petrify: a pose congela (estátua não respira); volta na velocidade normal ao sair
             bool freeze = MapStatusRules.Has(u.Statuses, StatusEffectType.Stop) || MapStatusRules.Has(u.Statuses, StatusEffectType.Petrify);
+            if (e.Crab != null) e.Crab.Frozen = freeze;
             if (freeze) { if (e.Anim != null) { e.Anim.SetPlaybackFrozen(true); _frozenAnim.Add(e); } }
             else if (_frozenAnim.Remove(e)) e.Anim?.SetPlaybackFrozen(false);
             if (!MapStatusRules.CanAct(u.Statuses))
@@ -414,6 +415,7 @@ namespace PlanetDiscover.Presentation
         {
             // Descongela SEMPRE (morte, respawn, fim do status), mesmo sem entrada em _enemyBase
             if (_frozenAnim.Remove(e)) e.Anim?.SetPlaybackFrozen(false);
+            if (e.Crab != null) e.Crab.Frozen = false;
             if (!_enemyBase.TryGetValue(e, out var b)) return;
             e.MoveSpeed = b.Speed; e.Atk = b.Atk; e.Def = b.Def;
             _enemyBase.Remove(e);
@@ -549,6 +551,7 @@ namespace PlanetDiscover.Presentation
             if (tu != null) MapStatusRules.BreakOnPhysicalHit(tu.Statuses);
             if (t.Hp <= 0) { OnEnemyKilled(t); return; }
             if (t.AttackImpactTimer < 0f) t.Anim?.TriggerTimedHitReact(e.T.position);
+            t.Crab?.PlayHit();
             if (t.State == EnemyState.Idle) { t.Enmity.AddEnmity(HeroUnitId, 300f, 500f); t.State = EnemyState.Chase; t.RepathTimer = 0f; } // a briga acorda o vizinho
         }
 
@@ -635,6 +638,7 @@ namespace PlanetDiscover.Presentation
                 if (e.Hp > 0)
                 {
                     if (e.AttackImpactTimer < 0f) e.Anim?.TriggerTimedHitReact(hp);
+                    e.Crab?.PlayHit();
                     if (last)
                     {
                         float push = 0.42f + (crit ? 0.15f : 0f);

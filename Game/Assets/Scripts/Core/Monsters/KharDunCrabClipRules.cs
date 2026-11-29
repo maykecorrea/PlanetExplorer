@@ -1,0 +1,183 @@
+using System;
+
+namespace PlanetDiscover.Core.Monsters
+{
+    /// <summary>Clipes do FBX rigado do caranguejo comum (monster_devorador_crosta).</summary>
+    public enum CrabClip
+    {
+        Idle = 0,
+        Walk = 1,
+        Attack = 2,
+        Hit = 3,
+        Death = 4
+    }
+
+    /// <summary>Peso de cada clipe num quadro + velocidade do passo e giro de lado do corpo.</summary>
+    public struct CrabClipMix
+    {
+        public float Idle, Walk, Attack, Hit, Death;
+        /// <summary>Velocidade de reprodução do walk (1 = 1,0 m/s de pé de apoio em escala 1).</summary>
+        public float WalkRate;
+        /// <summary>Giro (graus, Y local do visual) que o corpo deve buscar: anda DE LADO (-90) e encara o alvo (0) no bote.</summary>
+        public float SideYawTargetDeg;
+
+        public float Get(CrabClip c)
+        {
+            switch (c)
+            {
+                case CrabClip.Idle: return Idle;
+                case CrabClip.Walk: return Walk;
+                case CrabClip.Attack: return Attack;
+                case CrabClip.Hit: return Hit;
+                default: return Death;
+            }
+        }
+
+        public float Sum => Idle + Walk + Attack + Hit + Death;
+    }
+
+    /// <summary>
+    /// Regras puras (sem Unity) da ligação dos clipes do caranguejo rigado:
+    /// nome do take → estado, duração de cada clipe, impacto do bote em 0,45 s, mistura por velocidade e
+    /// one-shots (ataque, hit, morte), velocidade do passo casada com a velocidade real da IA e o giro de lado.
+    /// Sem clipes, o KharDunCrabCreatureAnimator cai na pose procedural de KharDunCrabRules.
+    /// </summary>
+    public static class KharDunCrabClipRules
+    {
+        public const int ClipCount = 5;
+        public static readonly string[] ClipNames = { "idle", "walk", "attack", "hit", "death" };
+
+        // Duração dos clipes exportados do Blender (60 fps)
+        public const float IdleClipSeconds = 2.0f;
+        public const float WalkClipSeconds = 0.40f;
+        public const float AttackClipSeconds = 0.80f;   // = KharDunCrabRules.AttackTotalSeconds
+        public const float HitClipSeconds = 0.40f;
+        public const float DeathClipSeconds = 1.50f;
+
+        /// <summary>Frame do impacto da pinçada (60 fps): 27 = 0,45 s (= EnemyImpactSeconds do combate).</summary>
+        public const int AttackImpactFrame = 27;
+        public const float ClipFps = 60f;
+        public const float AttackImpactSeconds = AttackImpactFrame / ClipFps;
+        public const string ImpactEventName = "Impact";
+
+        /// <summary>
+        /// Velocidade (unidades do modelo/s) do pé de apoio no clipe walk (in-place) a 1x: medida no Blender,
+        /// todo pé de apoio anda exatamente 1,0 u/s (0,40 s por ciclo, janela de apoio própria de cada perna).
+        /// </summary>
+        public const float WalkStrideUnitsPerSecond = 1.0f;
+        public const float MinWalkRate = 0.35f;
+        /// <summary>Teto do walk: acima disso o passo vira borrão. Na escala das cenas (1,548) cobre até ~4,6 m/s sem patinar.</summary>
+        public const float MaxWalkRate = 3.0f;
+
+        /// <summary>Andando, o corpo gira para que o lado do caranguejo aponte para onde a IA anda.</summary>
+        public const float SideWalkYawDeg = -90f;
+
+        // Transições
+        public const float AttackFadeIn = 0.06f, AttackFadeOut = 0.14f;
+        public const float HitFadeIn = 0.03f, HitFadeOut = 0.12f;
+        public const float DeathFadeIn = 0.08f;
+        public const float WalkStartSpeed = 0.15f, WalkFullSpeed = 0.9f;
+
+        public static float ClipSeconds(CrabClip c)
+        {
+            switch (c)
+            {
+                case CrabClip.Idle: return IdleClipSeconds;
+                case CrabClip.Walk: return WalkClipSeconds;
+                case CrabClip.Attack: return AttackClipSeconds;
+                case CrabClip.Hit: return HitClipSeconds;
+                default: return DeathClipSeconds;
+            }
+        }
+
+        public static bool IsLooping(CrabClip c) => c == CrabClip.Idle || c == CrabClip.Walk;
+
+        public static string ClipName(CrabClip c) => ClipNames[(int)c];
+
+        /// <summary>
+        /// Nome do clipe/take → estado. Aceita "walk", "Walk" e o take do FBX ("monster_devorador_crosta|walk");
+        /// recusa as prévias do Editor ("__preview__…") e nomes desconhecidos.
+        /// </summary>
+        public static bool TryParseClipName(string name, out CrabClip clip)
+        {
+            clip = CrabClip.Idle;
+            if (string.IsNullOrEmpty(name)) return false;
+            if (name.StartsWith("__preview__", StringComparison.Ordinal)) return false;
+            int bar = name.LastIndexOf('|');
+            string n = (bar >= 0 ? name.Substring(bar + 1) : name).Trim();
+            for (int i = 0; i < ClipNames.Length; i++)
+            {
+                if (string.Equals(n, ClipNames[i], StringComparison.OrdinalIgnoreCase)) { clip = (CrabClip)i; return true; }
+            }
+            return false;
+        }
+
+        /// <summary>Velocidade do clipe walk para o pé não escorregar: velocidade real (m/s) ÷ passada × escala do visual.</summary>
+        public static float WalkPlaybackRate(float speedMetersPerSecond, float visualScale)
+        {
+            float s = Math.Max(0.05f, visualScale);
+            float rate = speedMetersPerSecond / (WalkStrideUnitsPerSecond * s);
+            if (rate < MinWalkRate) rate = MinWalkRate;
+            if (rate > MaxWalkRate) rate = MaxWalkRate;
+            return rate;
+        }
+
+        /// <summary>
+        /// Mistura do quadro. speed = m/s real; attackT/hitT/deathT = segundos desde o início do clipe (negativo = inativo).
+        /// Morte domina tudo; hit é reação por cima (metade do peso durante o bote, que não é cancelado);
+        /// o bote fica com peso 1 do fim da entrada até o recuo, cobrindo o impacto em 0,45 s.
+        /// </summary>
+        public static CrabClipMix EvaluateMix(float speed, float attackT, float hitT, float deathT, float visualScale)
+        {
+            var m = new CrabClipMix();
+            float rest = 1f;
+
+            float wd = deathT >= 0f ? Clamp01(deathT / DeathFadeIn) : 0f;
+            m.Death = wd; rest -= wd;
+
+            bool attacking = attackT >= 0f && attackT < AttackClipSeconds;
+            float wa = attacking ? Math.Min(1f, Math.Min(attackT / AttackFadeIn, (AttackClipSeconds - attackT) / AttackFadeOut)) : 0f;
+            float wh = hitT >= 0f && hitT < HitClipSeconds ? Math.Min(1f, Math.Min(hitT / HitFadeIn, (HitClipSeconds - hitT) / HitFadeOut)) : 0f;
+            if (attacking) wh *= 0.5f;
+
+            float h = Clamp01(wh) * rest; m.Hit = h; rest -= h;
+            float a = Clamp01(wa) * rest; m.Attack = a; rest -= a;
+
+            float walkW = SmoothStep(WalkStartSpeed, WalkFullSpeed, speed);
+            m.Walk = walkW * rest;
+            m.Idle = rest - m.Walk;
+            m.WalkRate = WalkPlaybackRate(speed, visualScale);
+
+            bool oneShot = deathT >= 0f || attacking || (hitT >= 0f && hitT < HitClipSeconds);
+            m.SideYawTargetDeg = oneShot ? 0f : SideWalkYawDeg * walkW;
+            return m;
+        }
+
+        /// <summary>Tempo do clipe one-shot (para no último quadro: a morte termina parada).</summary>
+        public static float OneShotTime(CrabClip c, float t)
+        {
+            if (t < 0f) return 0f;
+            float len = ClipSeconds(c);
+            return t > len ? len : t;
+        }
+
+        /// <summary>O impacto do bote cai entre t0 (exclusivo) e t1 (inclusivo)?</summary>
+        public static bool CrossesImpact(float t0, float t1) => t0 < AttackImpactSeconds && t1 >= AttackImpactSeconds;
+
+        /// <summary>Suaviza o giro de lado (exponencial, independe de fps).</summary>
+        public static float SmoothYaw(float current, float target, float dt, float sharpness = 10f)
+        {
+            if (dt <= 0f) return current;
+            float k = 1f - (float)Math.Exp(-sharpness * dt);
+            return current + (target - current) * k;
+        }
+
+        private static float Clamp01(float v) => v < 0f ? 0f : (v > 1f ? 1f : v);
+
+        private static float SmoothStep(float e0, float e1, float x)
+        {
+            float t = Clamp01((x - e0) / (e1 - e0));
+            return t * t * (3f - 2f * t);
+        }
+    }
+}
