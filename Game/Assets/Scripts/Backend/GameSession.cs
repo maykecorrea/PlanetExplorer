@@ -1482,12 +1482,26 @@ namespace PlanetDiscover.Backend
                 float dropBaseZ = HeroWorldZ * 2.0f + 1.2f;
                 CombatUnitState leader = PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
                 float luckMult = (leader != null && leader.PotionCrystalDustMultiplier > 1.05f) ? 1.25f : 1.0f;
+                int playerLevel = LevelGapRewardPolicy.ResolvePlayerLevel(leader);
+                int rewardingEnemies = 0;
                 foreach (var u in Combat.Units)
                 {
                     if (u.IsPlayerTeam) continue;
                     defeatedEnemies++;
-                    totalGold += 35 + u.Level * 12;
                     RegisterBestiaryKill(u.MonsterSpeciesId);
+
+                    var codexEntry = MonsterBestiaryCodex.GetMonster(u.MonsterSpeciesId);
+                    MonsterCombatRank enemyRank = codexEntry != null
+                        ? codexEntry.Rank
+                        : (_isStoryBossEncounter ? MonsterCombatRank.UniqueBoss : MonsterCombatRank.Soldier);
+                    // História/chefe: o encontro inteiro fica de fora do corte de gap.
+                    bool grants = _isStoryBossEncounter
+                        || LevelGapRewardPolicy.GrantsKillRewards(playerLevel, u.Level, enemyRank);
+
+                    if (!grants) continue;
+
+                    rewardingEnemies++;
+                    totalGold += 35 + u.Level * 12;
                     var drops = MonsterCatalog.RollLoot(u.MonsterSpeciesId, Rng, luckMult);
                     foreach (var d in drops)
                     {
@@ -1496,10 +1510,6 @@ namespace PlanetDiscover.Backend
                         Log($"Loot obtido: {d.quantity}x {def?.Name ?? d.itemId}");
                     }
 
-                    var codexEntry = MonsterBestiaryCodex.GetMonster(u.MonsterSpeciesId);
-                    MonsterCombatRank enemyRank = codexEntry != null
-                        ? codexEntry.Rank
-                        : (_isStoryBossEncounter ? MonsterCombatRank.UniqueBoss : MonsterCombatRank.Soldier);
                     if (enemyRank == MonsterCombatRank.UniqueBoss || enemyRank == MonsterCombatRank.General)
                     {
                         if (TryRollAndSpawnSuperChestFromKill(enemyRank, u.Name, dropBaseX, dropBaseZ, out _))
@@ -1515,17 +1525,27 @@ namespace PlanetDiscover.Backend
                 }
                 float goldMult = leader != null ? leader.PotionGoldMultiplier : 1.0f;
                 float dustMult = leader != null ? leader.PotionCrystalDustMultiplier : 1.0f;
-                totalGold = Math.Max(1, (int)Math.Round(totalGold * goldMult));
-                int earnedCrystalDust = Math.Max(10, (int)Math.Round(18 * Math.Max(1, defeatedEnemies) * dustMult));
+                int earnedCrystalDust = 0;
+                if (rewardingEnemies > 0)
+                {
+                    totalGold = Math.Max(1, (int)Math.Round(totalGold * goldMult));
+                    earnedCrystalDust = Math.Max(10, (int)Math.Round(18 * rewardingEnemies * dustMult));
+                }
+                else
+                {
+                    totalGold = 0;
+                }
 
                 // Bônus oficial de Equipamento 6 Tiers na vitória tática (garantido em Chefes da História!)
-                var sixTierBonusDrops = SixTierLootAndShopCatalog.RollBattleSixTierEquipmentDrops(
-                    ActivePlanet?.PlanetId ?? "planet_terra_verde",
-                    ActivePlanet?.DangerLevel ?? 1,
-                    defeatedEnemies,
-                    _isStoryBossEncounter,
-                    Rng,
-                    luckMult);
+                var sixTierBonusDrops = rewardingEnemies > 0
+                    ? SixTierLootAndShopCatalog.RollBattleSixTierEquipmentDrops(
+                        ActivePlanet?.PlanetId ?? "planet_terra_verde",
+                        ActivePlanet?.DangerLevel ?? 1,
+                        rewardingEnemies,
+                        _isStoryBossEncounter,
+                        Rng,
+                        luckMult)
+                    : new System.Collections.Generic.List<string>();
                 foreach (var eqId in sixTierBonusDrops)
                 {
                     Inventory.AddItem(eqId, 1);

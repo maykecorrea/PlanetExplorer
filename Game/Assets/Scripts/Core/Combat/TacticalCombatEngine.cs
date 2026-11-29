@@ -212,6 +212,14 @@ namespace PlanetDiscover.Core.Combat
             return null;
         }
 
+        private static MonsterCombatRank ResolveUnitCombatRank(CombatUnitState unit)
+        {
+            if (unit == null) return MonsterCombatRank.Soldier;
+            var entry = MonsterBestiaryCodex.GetMonster(unit.MonsterSpeciesId);
+            if (entry != null) return entry.Rank;
+            return MonsterCombatRank.Soldier;
+        }
+
         public BattlefieldDropObject GetUncollectedDropAt(TileCoord coord)
         {
             return FieldDrops.Find(d => !d.Collected && d.Position == coord);
@@ -1111,15 +1119,20 @@ namespace PlanetDiscover.Core.Combat
             if (attacker.IsPlayerTeam)
             {
                 // Regra #5: A única forma de subir de nível (EXP) é matando/derrubando bicho!
-                int rawXp = killed ? (int)Math.Round((65 + target.Level * 15) * attacker.PotionXpMultiplier) : 0;
-                int rawJp = (int)Math.Round((killed ? 36 : 16) * attacker.PotionJpMultiplier);
-                if (killed)
+                // t419u/t420u: gap de nível zera XP/JP do kill em comuns/elites; bosses seguem normais.
+                bool killGrants = !killed || LevelGapRewardPolicy.GrantsKillRewards(
+                    LevelGapRewardPolicy.ResolvePlayerLevel(Units),
+                    target.Level,
+                    LevelGapRewardPolicy.IsBossExempt(false, ResolveUnitCombatRank(target)));
+                int rawXp = (killed && killGrants) ? (int)Math.Round((65 + target.Level * 15) * attacker.PotionXpMultiplier) : 0;
+                int rawJp = (int)Math.Round(((killed && killGrants) ? 36 : (killed ? 0 : 16)) * attacker.PotionJpMultiplier);
+                if (killed && killGrants)
                 {
                     var expRes = ExperienceSystem.AwardExperience(attacker, rawXp, rawJp, Units);
                     xpGain = expRes.xpAwarded;
                     jpGain = expRes.jpAwarded;
                 }
-                else
+                else if (!killed)
                 {
                     GrantCombatJpOnly(attacker, rawJp);
                     jpGain = rawJp;

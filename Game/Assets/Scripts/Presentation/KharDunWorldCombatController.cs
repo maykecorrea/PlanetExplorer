@@ -1320,22 +1320,37 @@ namespace PlanetDiscover.Presentation
                     : prog.MarkEncounterCleared(e.SocketName);
             }
 
-            int xp = CombatEarlyGameBalanceSystem.ComputeRankedEnemyKillXp(e.Level, e.Rank);
             var squad = Session.PlayerSquad;
-            for (int i = 0; i < squad.Count; i++)
-                if (squad[i] != null) ExperienceSystem.AwardExperience(squad[i], xp, 15);
+            int playerLevel = LevelGapRewardPolicy.ResolvePlayerLevel(Hero ?? (squad != null && squad.Count > 0 ? squad[0] : null));
+            bool grantsRewards = LevelGapRewardPolicy.GrantsKillRewards(playerLevel, e.Level, e.IsBoss, e.Rank);
 
-            var prof = CombatEarlyGameBalanceSystem.GetRankCombatProfile(e.Rank);
-            int gold = Mathf.RoundToInt(28 * e.Level * prof.GoldMultiplier);
-            Session.Inventory.Gold += gold;
-            Session.Bestiary.RecordKill(e.SpeciesId, 1);
-            var drops = MonsterBestiaryCodex.RollMonsterDrops(e.SpeciesId, Session.Rng);
-            for (int i = 0; i < drops.Count; i++) Session.Inventory.AddItem(drops[i].ItemId, drops[i].Quantity);
-
+            int xp = 0;
+            int gold = 0;
+            var drops = new System.Collections.Generic.List<RolledDropResult>();
             Vector3 ep = EnemyPos(e);
-            if (drops.Count > 0) PlanetDiscover.Presentation.Audio.SfxBus.RaiseLootDrop(ep); // SFX
-            bool superChest = firstKillOfSocket && Session.TryRollAndSpawnSuperChestFromKill(e.Rank, e.Name, ep.x, ep.z, out _, "planet_khardun");
-            LootFeedOverlay.PresentKill(drops, xp, gold);
+            if (grantsRewards)
+            {
+                xp = CombatEarlyGameBalanceSystem.ComputeRankedEnemyKillXp(e.Level, e.Rank);
+                for (int i = 0; i < squad.Count; i++)
+                    if (squad[i] != null) ExperienceSystem.AwardExperience(squad[i], xp, 15);
+
+                var prof = CombatEarlyGameBalanceSystem.GetRankCombatProfile(e.Rank);
+                gold = Mathf.RoundToInt(28 * e.Level * prof.GoldMultiplier);
+                Session.Inventory.Gold += gold;
+                drops = MonsterBestiaryCodex.RollMonsterDrops(e.SpeciesId, Session.Rng);
+                for (int i = 0; i < drops.Count; i++) Session.Inventory.AddItem(drops[i].ItemId, drops[i].Quantity);
+                if (drops.Count > 0) PlanetDiscover.Presentation.Audio.SfxBus.RaiseLootDrop(ep); // SFX
+            }
+            else
+            {
+                FloatingDamageNumberSystem.SpawnDiscreetNotice(
+                    ep + Vector3.up * Mathf.Min(e.Height + 0.35f, 3.4f),
+                    LevelGapRewardPolicy.NoRewardFloatingText);
+            }
+
+            Session.Bestiary.RecordKill(e.SpeciesId, 1);
+            bool superChest = grantsRewards && firstKillOfSocket && Session.TryRollAndSpawnSuperChestFromKill(e.Rank, e.Name, ep.x, ep.z, out _, "planet_khardun");
+            if (grantsRewards) LootFeedOverlay.PresentKill(drops, xp, gold);
             if (superChest) _scene.Toast("SUPER BAÚ DO TESOURO!");
             if (!e.IsPuzzleWave) _scene.NotifyEnemySocketCleared(e.SocketName);
 
@@ -1587,6 +1602,7 @@ namespace PlanetDiscover.Presentation
             t.fontSize = size;
             t.alignment = TextAnchor.MiddleCenter;
             t.color = Color.white;
+            t.supportRichText = true;
             t.raycastTarget = false;
             go.AddComponent<Shadow>().effectDistance = new Vector2(1f, -1f);
             return t;
@@ -1688,7 +1704,18 @@ namespace PlanetDiscover.Presentation
                     var bar = GetBar(used++);
                     bar.transform.position = new Vector3(s.x, s.y, 0f);
                     bar.transform.GetChild(0).GetComponent<Image>().fillAmount = e.MaxHp > 0 ? (float)e.Hp / e.MaxHp : 0f;
-                    bar.transform.GetChild(1).GetComponent<Text>().text = e == _hovered || e == _target ? $"{e.Name} · Nv.{e.Level}" : "";
+                    if (e == _hovered || e == _target)
+                    {
+                        var nameLbl = bar.transform.GetChild(1).GetComponent<Text>();
+                        bool grayLevel = LevelGapRewardPolicy.ShouldGrayOutLevel(
+                            LevelGapRewardPolicy.ResolvePlayerLevel(Hero), e.Level, e.IsBoss, e.Rank);
+                        nameLbl.supportRichText = true;
+                        nameLbl.text = LevelGapRewardPolicy.FormatNameplate(e.Name, e.Level, grayLevel);
+                    }
+                    else
+                    {
+                        bar.transform.GetChild(1).GetComponent<Text>().text = "";
+                    }
                 }
             }
             for (int i = used; i < _barPool.Count; i++) _barPool[i].SetActive(false);
