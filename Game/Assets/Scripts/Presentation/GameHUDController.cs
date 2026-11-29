@@ -140,6 +140,7 @@ namespace PlanetDiscover.Presentation
 
             AionHud = gameObject.AddComponent<AionStyleGameHudOverlay>();
             AionHud.Initialize(_ctrl, this, canvasGo.transform, _font);
+            LootFeedOverlay.Ensure();
 
             CharacterModal = gameObject.AddComponent<CharacterSheetModal>();
             CharacterModal.Initialize(_ctrl, canvasGo.transform, _font);

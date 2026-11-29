@@ -1238,8 +1238,7 @@ namespace PlanetDiscover.Presentation
                 {
                     if (ExclusiveUI?.ChestLootModal != null)
                         ExclusiveUI.ChestLootModal.ShowLoot(chestResult);
-                    else
-                        ExclusiveUI?.Feedback?.ShowToast(chestResult.SummaryMessage, CombatFeedbackStyle.AchievementToast, chestResult.IsJackpot ? 4.0f : 2.8f);
+                    LootFeedOverlay.PresentChest(chestResult);
 
                     _dirtyVisual = true;
                     RefreshVisualsNow();
