@@ -95,10 +95,16 @@ namespace PlanetDiscover.Editor
             var compact = hudHost.AddComponent<CompactSceneVitalsAndClassBarHud>();
             compact.Initialize(canvasGo.transform, session, showSkillSlots: true);
 
-            var aionHost = new GameObject("AionHudHost");
-            var aion = aionHost.AddComponent<AionStyleGameHudOverlay>();
-            aion.Initialize(null, null, canvasGo.transform, null);
-            aion.Refresh(session);
+            // Khar-Dûn usa só o HUD compacto + o quadro do 1º parceiro (HudPartyFrame) logo abaixo do cartão de
+            // identidade — o overlay Aion é do mundo aberto e, empilhado aqui, cobria o retrato e duplicava as barras.
+            GameObject aionHost = null;
+            var partyFrame = PlanetDiscover.Presentation.Party.HudPartyFrame.Build(canvasGo.transform);
+            partyFrame.Refresh(new PlanetDiscover.Presentation.Party.PartyMemberView
+            {
+                MemberId = "valerius", Name = "Valerius Korr", Role = "Companheiro", Hp = 80, MaxHp = 80,
+                Portrait = CharacterPortraitView.LoadForCharacter("valerius")
+            }, PlanetDiscover.Core.Story.PartnerAiMode.Defensive);
+            aionHost = partyFrame.Root.gameObject;
 
             SaveCameraPng(cam, Path.Combine(destDir, "hud_full.png"));
             SaveCrop(cam, Path.Combine(destDir, "hud_identity.png"), 0, Height - 280, 520, 250);

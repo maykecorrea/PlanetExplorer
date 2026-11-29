@@ -161,7 +161,7 @@ namespace PlanetDiscover.Editor
         private static void RunSceneCaptures()
         {
             Step("hud_retrato_barras", () => CharacterPortraitCaptureHarness.CaptureTo(Path.Combine(_out, "05_hud")));
-            Step("hud_barras_liquidas", () => LiquidVitalBarCaptureHarness.CaptureTo(Path.Combine(_out, "06_barras_liquidas")));
+            Step("hud_barras_liquidas", () => { Directory.CreateDirectory(Path.Combine(_out, "06_barras_liquidas")); LiquidVitalBarCaptureHarness.CaptureTo(Path.Combine(_out, "06_barras_liquidas")); });
             Step("ia_do_grupo", () => FlowMaykeArtCapture.CaptureTo(Path.Combine(_out, "07_ia_do_grupo")));
             Step("menu_atalhos", () =>
             {
@@ -179,7 +179,7 @@ namespace PlanetDiscover.Editor
                 try { m.Invoke(null, new object[] { dir, log }); }
                 finally { File.WriteAllText(Path.Combine(dir, "report.txt"), log.ToString()); }
             });
-            Step("pilares", () => PlanetDiscover.EditorTools.PillarAndDarkSpawnCaptureHarness.CaptureTo(Path.Combine(_out, "10_pilares")));
+            Step("pilares", () => { Directory.CreateDirectory(Path.Combine(_out, "10_pilares")); PlanetDiscover.EditorTools.PillarAndDarkSpawnCaptureHarness.CaptureTo(Path.Combine(_out, "10_pilares")); });
         }
 
         private static void Step(string name, Action a)

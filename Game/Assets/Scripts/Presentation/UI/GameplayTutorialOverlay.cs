@@ -415,35 +415,35 @@ namespace PlanetDiscover.Presentation.UI
             _summaryList.Clear();
             if (!summary) return;
             var rows = GameplayTutorialCopy.SummaryGrid;
+
+            // Duas colunas para caber inteiro acima da barra de skills (1920×1080, sem rolagem):
+            // à esquerda Movimento + Combate, à direita Interface (ficha/itens, diário/mapa, salvar, config., IA).
+            var columns = new VisualElement { pickingMode = PickingMode.Ignore };
+            columns.AddToClassList("pd-tut-summary-pair");
+            var leftCol = NewSummaryColumn();
+            var rightCol = NewSummaryColumn();
+            rightCol.style.paddingRight = 0;
+            rightCol.style.paddingLeft = 16;
+            columns.Add(leftCol);
+            columns.Add(rightCol);
+            _summaryList.Add(columns);
+
             int i = 0;
             while (i < rows.Length)
             {
                 var group = rows[i].Group;
+                var col = group == TutorialSummaryGroup.Interface ? rightCol : leftCol;
                 var header = new Label(GameplayTutorialCopy.GroupTitle(group).ToUpperInvariant())
                 {
                     pickingMode = PickingMode.Ignore
                 };
                 header.AddToClassList("pd-tut-section");
-                _summaryList.Add(header);
-
-                if (group == TutorialSummaryGroup.Interface)
-                {
-                    PackInterfaceGroup(rows, ref i);
-                    continue;
-                }
-
+                if (col.childCount == 0) header.style.marginTop = 0;
+                col.Add(header);
                 while (i < rows.Length && rows[i].Group == group)
                 {
-                    var pair = new VisualElement { pickingMode = PickingMode.Ignore };
-                    pair.AddToClassList("pd-tut-summary-pair");
-                    pair.Add(BuildSummaryEntry(rows[i]));
+                    col.Add(BuildSummaryEntry(rows[i], fullWidth: true));
                     i++;
-                    if (i < rows.Length && rows[i].Group == group)
-                    {
-                        pair.Add(BuildSummaryEntry(rows[i]));
-                        i++;
-                    }
-                    _summaryList.Add(pair);
                 }
             }
 
@@ -453,34 +453,35 @@ namespace PlanetDiscover.Presentation.UI
             foot.style.marginBottom = 0;
             foot.style.fontSize = 15;
             _summaryList.Add(foot);
+
+            // Cada linha reserva a própria altura: sem shrink o flex não empilha uma linha sobre a outra.
+            NoShrinkDeep(_summaryList);
         }
 
-        // Interface em duas colunas: as linhas de muitas teclas (ficha/itens, diário/mapa) à esquerda e as de
-        // uma tecla só (Salvar, Configurações, IA do grupo) empilhadas à direita — sem linha extra sob o Fechar.
-        private void PackInterfaceGroup(TutorialSummaryRow[] rows, ref int i)
+        private static VisualElement NewSummaryColumn()
         {
-            var leftRows = new System.Collections.Generic.List<int>();
-            var rightRows = new System.Collections.Generic.List<int>();
-            while (i < rows.Length && rows[i].Group == TutorialSummaryGroup.Interface)
+            var col = new VisualElement { pickingMode = PickingMode.Ignore };
+            col.AddToClassList("pd-tut-summary-stack");
+            return col;
+        }
+
+        private static void NoShrinkDeep(VisualElement root)
+        {
+            // Só nos eixos verticais (lista, colunas e coluna nome/nota): a fileira de teclas continua
+            // podendo encolher e quebrar linha.
+            foreach (var child in root.Children())
             {
-                int caps = rows[i].KeyboardCaps != null ? rows[i].KeyboardCaps.Length : 0;
-                (caps > 1 ? leftRows : rightRows).Add(i);
-                i++;
+                child.style.flexShrink = 0;
+                if (child.ClassListContains("pd-tut-summary-stack") || child.ClassListContains("pd-tut-summary-left"))
+                    NoShrinkDeep(child);
+                else if (child.ClassListContains("pd-tut-summary-pair") || child.ClassListContains("pd-tut-summary-line"))
+                    foreach (var g in child.Children())
+                        if (g.ClassListContains("pd-tut-summary-stack") || g.ClassListContains("pd-tut-summary-left"))
+                        {
+                            g.style.flexShrink = 0;
+                            NoShrinkDeep(g);
+                        }
             }
-
-            var pair = new VisualElement { pickingMode = PickingMode.Ignore };
-            pair.AddToClassList("pd-tut-summary-pair");
-
-            var left = new VisualElement { pickingMode = PickingMode.Ignore };
-            left.AddToClassList("pd-tut-summary-stack");
-            foreach (int r in leftRows) left.Add(BuildSummaryEntry(rows[r], fullWidth: true));
-            pair.Add(left);
-
-            var right = new VisualElement { pickingMode = PickingMode.Ignore };
-            right.AddToClassList("pd-tut-summary-stack");
-            foreach (int r in rightRows) right.Add(BuildSummaryEntry(rows[r], fullWidth: true));
-            pair.Add(right);
-            _summaryList.Add(pair);
         }
 
         private VisualElement BuildSummaryEntry(TutorialSummaryRow data, bool fullWidth = false)
