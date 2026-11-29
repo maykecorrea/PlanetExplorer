@@ -189,6 +189,7 @@ namespace PlanetDiscover.Tests.EditMode
             // parado: idle
             for (int i = 0; i < 10; i++) crab.Step(1f / 60f);
             Assert.AreEqual(1f, crab.ClipRig.LastMix.Idle, 1e-3f);
+            Assert.Greater(crab.ClipRig.ClipTime(CrabClip.Idle), 0.1, "o idle avança com o grafo manual");
             Assert.AreEqual(Vector3.zero, visual.transform.localPosition, "sem pose procedural por cima do clipe");
 
             // andando: walk e corpo de lado
@@ -214,7 +215,9 @@ namespace PlanetDiscover.Tests.EditMode
             }
             Assert.AreEqual(1, impacts, "um impacto por bote");
             var recv = visual.GetComponent<KharDunCrabAnimEventReceiver>();
-            Debug.Log("CRABRIG_ANIMEVENT_IMPACTS " + (recv != null ? recv.ImpactCount : -1)); // informativo: eventos de clipe no EditMode
+            Assert.IsNotNull(recv);
+            Debug.Log("CRABRIG_ANIMEVENT_IMPACTS " + recv.ImpactCount);
+            Assert.LessOrEqual(recv.ImpactCount, 1, "o evento Impact do clipe nunca dispara duas vezes no mesmo bote");
             Assert.AreEqual(0.45f, impactAt, dt + 1e-4f);
             Assert.Greater(crab.SideYawDeg, -10f, "encarou o alvo");
 

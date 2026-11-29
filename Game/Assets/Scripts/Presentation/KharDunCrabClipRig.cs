@@ -138,12 +138,16 @@ namespace PlanetDiscover.Presentation
                 float t = c == CrabClip.Attack ? attackT : (c == CrabClip.Hit ? hitT : deathT);
                 if (t < 0f) { SetTimeNoEvents(p, 0d); p.SetSpeed(0d); continue; }
                 float now = KharDunCrabClipRules.OneShotTime(c, t);
-                float prev = Mathf.Max(0f, Mathf.Min(now, t - dt));
-                // tempo anterior = prev e atual = now: o quadro é amostrado em "now" (sem atraso de 1 quadro) e o
-                // AnimationEvent Impact dispara só se 0,45 s cair em (prev, now]. Depois de SetTime o Unity não avança
-                // o playable nesse Evaluate, então a velocidade fica 0.
-                SetTimeNoEvents(p, prev);
-                p.SetTime(now);
+                // O quadro é amostrado exatamente em "now" (sem atraso de 1 quadro). O AnimationEvent Impact só pode
+                // disparar no quadro em que o relógio cruza 0,45 s (a mesma regra do AttackImpact do código), uma vez:
+                // nesse quadro o tempo anterior fica em prev e o atual um pouco depois de 0,45; nos outros, sem eventos.
+                if (c == CrabClip.Attack && KharDunCrabClipRules.CrossesImpact(t - dt, t))
+                {
+                    float prev = Mathf.Max(0f, Mathf.Min(KharDunCrabClipRules.AttackImpactSeconds - 1e-4f, t - dt));
+                    SetTimeNoEvents(p, prev);
+                    p.SetTime(Mathf.Max(now, KharDunCrabClipRules.AttackImpactSeconds + 1e-4f));
+                }
+                else SetTimeNoEvents(p, now);
                 p.SetSpeed(0d);
             }
             _graph.Evaluate(dt);
