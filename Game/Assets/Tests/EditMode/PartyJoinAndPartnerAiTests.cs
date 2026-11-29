@@ -416,6 +416,55 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void FlowMaykeArt_AiPanel_UsesCharacterPortraitCatalog_NotInitialLetters()
+        {
+            PartyUiKit.ResetCacheForTests();
+            OrnateUiFrames.ResetTextureCacheForTests();
+            var kael = Resources.Load<Texture2D>(CharacterPortraitCatalog.ResourcePathForPortraitId(CharacterPortraitCatalog.DefaultMalePortraitId));
+            var val = Resources.Load<Texture2D>(CharacterPortraitCatalog.ResourcePathForPortraitId(CharacterPortraitCatalog.ValeriusPortraitId));
+            Assert.IsNotNull(kael, "Retrato do Kael (bb900844) vem do CharacterPortraitCatalog / feat/char-portraits");
+            Assert.IsNotNull(val, "Retrato do Valerius (ae48e026) vem do CharacterPortraitCatalog / feat/char-portraits");
+            Assert.AreEqual("char_portrait_bb900844", CharacterPortraitCatalog.ResolveForPartyMember(true, "hero", null, "Kael", null));
+            Assert.AreEqual("char_portrait_ae48e026", CharacterPortraitCatalog.ResolveForPartyMember(false, "valerius", null, "Valerius", null));
+
+            var host = new GameObject("AiPanelPortraits");
+            try
+            {
+                var panel = host.AddComponent<PartnerAiControlPanel>();
+                panel.Build(host.transform);
+                var settings = new PartnerAiSettings { MemberId = "valerius", Mode = PartnerAiMode.Aggressive };
+                panel.Open(settings, new List<PartyMemberView>
+                {
+                    new PartyMemberView { MemberId = "hero", Name = "Kael", Role = "Líder", Hp = 100, MaxHp = 100, IsLeader = true },
+                    new PartyMemberView { MemberId = "valerius", Name = "Valerius", Role = "Companheiro", Hp = 80, MaxHp = 80 }
+                });
+                panel.ApplyAnim(2f);
+
+                bool sawKael = false, sawVal = false;
+                foreach (var raw in panel.CardRect.GetComponentsInChildren<RawImage>(true))
+                {
+                    if (raw.name != "Inner") continue;
+                    if (raw.texture == kael) sawKael = true;
+                    if (raw.texture == val) sawVal = true;
+                }
+                Assert.IsTrue(sawKael, "A linha do Kael usa o retrato bb900844, não a letra K");
+                Assert.IsTrue(sawVal, "A linha do Valerius usa o retrato ae48e026, não a letra V");
+
+                foreach (var tx in panel.CardRect.GetComponentsInChildren<Text>(true))
+                {
+                    if (tx.name != "I") continue;
+                    Assert.AreEqual("", tx.text, "Iniciais K/V não aparecem quando o catálogo resolve o retrato");
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+                PartyUiKit.ResetCacheForTests();
+                OrnateUiFrames.ResetTextureCacheForTests();
+            }
+        }
+
+        [Test]
         public void FlowMaykeArt_HudTargetPortrait_ResolvesLavaCrabWithoutDuplicatingCodexEntry()
         {
             Assert.IsNull(PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.GetMonster("khardun_lava_crab"),

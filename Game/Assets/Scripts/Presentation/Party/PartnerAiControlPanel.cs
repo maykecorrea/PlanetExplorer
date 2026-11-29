@@ -359,11 +359,30 @@ namespace PlanetDiscover.Presentation.Party
             return r;
         }
 
+        /// <summary>
+        /// Retrato 2D do catálogo (feat/char-portraits). Kael = bb900844, Valerius = ae48e026.
+        /// Se o membro já trouxer uma textura (rig 3D, etc.), ela prevalece.
+        /// </summary>
+        public static Texture2D LoadCatalogPortrait(PartyMemberView m)
+        {
+            string asset = CharacterPortraitCatalog.ResolveForPartyMember(
+                m.IsLeader, m.MemberId, null, m.Name, null);
+            if (string.IsNullOrEmpty(asset)) return null;
+            return Resources.Load<Texture2D>(CharacterPortraitCatalog.ResourceFolder + asset)
+                   ?? Resources.Load<Texture2D>("Textures/UI/Portraits/" + asset);
+        }
+
+        private static Texture ResolvePortrait(PartyMemberView m)
+        {
+            return m.Portrait != null ? m.Portrait : LoadCatalogPortrait(m);
+        }
+
         private void FillRow(MemberRow r, PartyMemberView m)
         {
-            r.Portrait.texture = m.Portrait;
-            r.Portrait.color = m.Portrait != null ? Color.white : new Color(0.06f, 0.09f, 0.14f, 1f);
-            r.Initial.text = m.Portrait != null ? "" : (string.IsNullOrEmpty(m.Name) ? "?" : m.Name.Substring(0, 1));
+            var portrait = ResolvePortrait(m);
+            r.Portrait.texture = portrait;
+            r.Portrait.color = portrait != null ? Color.white : new Color(0.06f, 0.09f, 0.14f, 1f);
+            r.Initial.text = portrait != null ? "" : (string.IsNullOrEmpty(m.Name) ? "?" : m.Name.Substring(0, 1));
             r.Name.text = m.Name;
             r.Role.text = m.IsDowned ? "CAÍDO — levanta no checkpoint" : m.Role;
             PartyUiKit.SetHp(r.HpFill, r.HpText, m.Hp, m.MaxHp);
