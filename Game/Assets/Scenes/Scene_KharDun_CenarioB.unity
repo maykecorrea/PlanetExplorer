@@ -422,7 +422,7 @@ ParticleSystem:
       serializedVersion: 2
       minMaxState: 0
       minColor: {r: 1, g: 1, b: 1, a: 1}
-      maxColor: {r: 0.3, g: 0.92, b: 1, a: 0.28}
+      maxColor: {r: 0.3, g: 0.92, b: 1, a: 0.11}
       maxGradient:
         serializedVersion: 2
         key0: {r: 1, g: 1, b: 1, a: 1}
@@ -5261,8 +5261,8 @@ Light:
   serializedVersion: 12
   m_Type: 2
   m_Color: {r: 1, g: 0.72, b: 0.34, a: 1}
-  m_Intensity: 5
-  m_Range: 14
+  m_Intensity: 4.2
+  m_Range: 12
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
@@ -5328,10 +5328,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: PlanetDiscover.Presentation::PlanetDiscover.Presentation.KharDunEnvLight
   LightMode: 2
-  BaseIntensity: 5
-  BaseRange: 14
+  BaseIntensity: 4.2
+  BaseRange: 12
   CullDistance: 34
   Priority: 1
+  PulseAnchor: {fileID: 0}
+  PulseAmount: 0.15
 --- !u!114 &43255056
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5406,8 +5408,8 @@ Light:
   serializedVersion: 12
   m_Type: 2
   m_Color: {r: 0.24, g: 1, b: 0.8, a: 1}
-  m_Intensity: 5
-  m_Range: 14
+  m_Intensity: 4
+  m_Range: 11
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
@@ -5473,10 +5475,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: PlanetDiscover.Presentation::PlanetDiscover.Presentation.KharDunEnvLight
   LightMode: 2
-  BaseIntensity: 5
-  BaseRange: 14
+  BaseIntensity: 4
+  BaseRange: 11
   CullDistance: 34
   Priority: 1
+  PulseAnchor: {fileID: 0}
+  PulseAmount: 0.15
 --- !u!114 &48145543
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5899,8 +5903,8 @@ Light:
   serializedVersion: 12
   m_Type: 2
   m_Color: {r: 0.95, g: 0.82, b: 0.44, a: 1}
-  m_Intensity: 5
-  m_Range: 14
+  m_Intensity: 3.2
+  m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
@@ -5966,10 +5970,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: PlanetDiscover.Presentation::PlanetDiscover.Presentation.KharDunEnvLight
   LightMode: 2
-  BaseIntensity: 5
-  BaseRange: 14
+  BaseIntensity: 3.2
+  BaseRange: 10
   CullDistance: 34
   Priority: 1
+  PulseAnchor: {fileID: 0}
+  PulseAmount: 0.15
 --- !u!114 &90429666
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7408,6 +7414,8 @@ MonoBehaviour:
   BaseRange: 14
   CullDistance: 34
   Priority: 2
+  PulseAnchor: {fileID: 0}
+  PulseAmount: 0.15
 --- !u!114 &259917194
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7827,7 +7835,7 @@ ParticleSystem:
       serializedVersion: 2
       minMaxState: 0
       minColor: {r: 1, g: 1, b: 1, a: 1}
-      maxColor: {r: 0.3, g: 0.92, b: 1, a: 0.28}
+      maxColor: {r: 0.3, g: 0.92, b: 1, a: 0.11}
       maxGradient:
         serializedVersion: 2
         key0: {r: 1, g: 1, b: 1, a: 1}
@@ -12828,8 +12836,8 @@ Light:
   serializedVersion: 12
   m_Type: 2
   m_Color: {r: 1, g: 0.8, b: 0.38, a: 1}
-  m_Intensity: 5
-  m_Range: 14
+  m_Intensity: 4.2
+  m_Range: 13
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
@@ -12895,10 +12903,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: PlanetDiscover.Presentation::PlanetDiscover.Presentation.KharDunEnvLight
   LightMode: 2
-  BaseIntensity: 5
-  BaseRange: 14
+  BaseIntensity: 4.2
+  BaseRange: 13
   CullDistance: 34
   Priority: 1
+  PulseAnchor: {fileID: 0}
+  PulseAmount: 0.15
 --- !u!114 &314130189
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -12974,7 +12984,7 @@ Light:
   m_Type: 2
   m_Color: {r: 0.28, g: 1, b: 0.88, a: 1}
   m_Intensity: 5
-  m_Range: 14
+  m_Range: 13
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
@@ -13041,9 +13051,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PlanetDiscover.Presentation::PlanetDiscover.Presentation.KharDunEnvLight
   LightMode: 2
   BaseIntensity: 5
-  BaseRange: 14
+  BaseRange: 13
   CullDistance: 34
   Priority: 1
+  PulseAnchor: {fileID: 0}
+  PulseAmount: 0.15
 --- !u!114 &331021089
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -13582,7 +13594,7 @@ ParticleSystem:
       serializedVersion: 2
       minMaxState: 0
       minColor: {r: 1, g: 1, b: 1, a: 1}
-      maxColor: {r: 0.23999998, g: 0.8999999, b: 1, a: 0.28}
+      maxColor: {r: 0.23999998, g: 0.8999999, b: 1, a: 0.11}
       maxGradient:
         serializedVersion: 2
         key0: {r: 1, g: 1, b: 1, a: 1}
@@ -13646,7 +13658,7 @@ ParticleSystem:
     startSize:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 2.85
+      scalar: 2.6
       minScalar: 1
       maxCurve:
         serializedVersion: 2
@@ -18418,7 +18430,7 @@ ParticleSystem:
       serializedVersion: 2
       minMaxState: 0
       minColor: {r: 1, g: 1, b: 1, a: 1}
-      maxColor: {r: 0.24, g: 0.94000006, b: 1, a: 0.28}
+      maxColor: {r: 0.24, g: 0.94000006, b: 1, a: 0.11}
       maxGradient:
         serializedVersion: 2
         key0: {r: 1, g: 1, b: 1, a: 1}
@@ -18482,7 +18494,7 @@ ParticleSystem:
     startSize:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 2.775
+      scalar: 2.6
       minScalar: 1
       maxCurve:
         serializedVersion: 2
@@ -23267,6 +23279,8 @@ MonoBehaviour:
   BaseRange: 14
   CullDistance: 34
   Priority: 2
+  PulseAnchor: {fileID: 0}
+  PulseAmount: 0.15
 --- !u!114 &391435478
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -23517,8 +23531,8 @@ Light:
   serializedVersion: 12
   m_Type: 2
   m_Color: {r: 0.32, g: 0.92, b: 1, a: 1}
-  m_Intensity: 5
-  m_Range: 14
+  m_Intensity: 3.4
+  m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
@@ -23584,10 +23598,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: PlanetDiscover.Presentation::PlanetDiscover.Presentation.KharDunEnvLight
   LightMode: 2
-  BaseIntensity: 5
-  BaseRange: 14
+  BaseIntensity: 3.4
+  BaseRange: 10
   CullDistance: 34
   Priority: 1
+  PulseAnchor: {fileID: 0}
+  PulseAmount: 0.15
 --- !u!114 &425732701
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -24241,7 +24257,7 @@ PrefabInstance:
     - target: {fileID: -7511558181221131132, guid: ac149877d5152864a988e0050d47b13d, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: cf10de7c7160187f2b5763937f0995e6, type: 2}
+      objectReference: {fileID: 2100000, guid: f1ccbaa03f30d43c9b699b97b6328569, type: 2}
     - target: {fileID: 919132149155446097, guid: ac149877d5152864a988e0050d47b13d, type: 3}
       propertyPath: m_Name
       value: prop_crystal_cluster
@@ -24419,8 +24435,8 @@ Light:
   serializedVersion: 12
   m_Type: 2
   m_Color: {r: 0.35, g: 0.92, b: 1, a: 1}
-  m_Intensity: 5
-  m_Range: 14
+  m_Intensity: 2.8
+  m_Range: 8
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
@@ -24486,10 +24502,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: PlanetDiscover.Presentation::PlanetDiscover.Presentation.KharDunEnvLight
   LightMode: 2
-  BaseIntensity: 5
-  BaseRange: 14
+  BaseIntensity: 2.8
+  BaseRange: 8
   CullDistance: 34
   Priority: 1
+  PulseAnchor: {fileID: 0}
+  PulseAmount: 0.15
 --- !u!114 &522376225
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -24961,8 +24979,8 @@ Light:
   serializedVersion: 12
   m_Type: 2
   m_Color: {r: 0.64, g: 0.36, b: 1, a: 1}
-  m_Intensity: 5
-  m_Range: 14
+  m_Intensity: 3.2
+  m_Range: 12
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
@@ -25028,10 +25046,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: PlanetDiscover.Presentation::PlanetDiscover.Presentation.KharDunEnvLight
   LightMode: 2
-  BaseIntensity: 5
-  BaseRange: 14
+  BaseIntensity: 3.2
+  BaseRange: 12
   CullDistance: 34
   Priority: 1
+  PulseAnchor: {fileID: 0}
+  PulseAmount: 0.15
 --- !u!114 &575509017
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -26256,6 +26276,8 @@ MonoBehaviour:
   BaseRange: 14
   CullDistance: 34
   Priority: 2
+  PulseAnchor: {fileID: 0}
+  PulseAmount: 0.15
 --- !u!114 &778137971
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -26714,7 +26736,7 @@ PrefabInstance:
     - target: {fileID: -7511558181221131132, guid: ac149877d5152864a988e0050d47b13d, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: 9549933cdb6ae78dc8a0df1540e1cbd9, type: 2}
+      objectReference: {fileID: 2100000, guid: da84b038aa3155c77a3233d337b7a110, type: 2}
     - target: {fileID: 919132149155446097, guid: ac149877d5152864a988e0050d47b13d, type: 3}
       propertyPath: m_Name
       value: prop_crystal_cluster
@@ -28021,7 +28043,7 @@ PrefabInstance:
     - target: {fileID: -7511558181221131132, guid: ac149877d5152864a988e0050d47b13d, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: cf10de7c7160187f2b5763937f0995e6, type: 2}
+      objectReference: {fileID: 2100000, guid: f1ccbaa03f30d43c9b699b97b6328569, type: 2}
     - target: {fileID: 919132149155446097, guid: ac149877d5152864a988e0050d47b13d, type: 3}
       propertyPath: m_Name
       value: prop_crystal_cluster
@@ -28203,8 +28225,8 @@ Light:
   serializedVersion: 12
   m_Type: 2
   m_Color: {r: 0.32, g: 0.88, b: 1, a: 1}
-  m_Intensity: 5
-  m_Range: 14
+  m_Intensity: 4.2
+  m_Range: 13
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
@@ -28270,10 +28292,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: PlanetDiscover.Presentation::PlanetDiscover.Presentation.KharDunEnvLight
   LightMode: 2
-  BaseIntensity: 5
-  BaseRange: 14
+  BaseIntensity: 4.2
+  BaseRange: 13
   CullDistance: 34
   Priority: 1
+  PulseAnchor: {fileID: 0}
+  PulseAmount: 0.15
 --- !u!114 &1014202201
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -28697,7 +28721,7 @@ ParticleSystem:
       serializedVersion: 2
       minMaxState: 0
       minColor: {r: 1, g: 1, b: 1, a: 1}
-      maxColor: {r: 0.28, g: 1, b: 0.88, a: 0.28}
+      maxColor: {r: 0.28, g: 1, b: 0.88, a: 0.11}
       maxGradient:
         serializedVersion: 2
         key0: {r: 1, g: 1, b: 1, a: 1}
@@ -28761,7 +28785,7 @@ ParticleSystem:
     startSize:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 3.6750002
+      scalar: 2.6
       minScalar: 1
       maxCurve:
         serializedVersion: 2
@@ -34117,7 +34141,7 @@ ParticleSystem:
       serializedVersion: 2
       minMaxState: 0
       minColor: {r: 1, g: 1, b: 1, a: 1}
-      maxColor: {r: 0.68, g: 0.34, b: 1, a: 0.28}
+      maxColor: {r: 0.68, g: 0.34, b: 1, a: 0.11}
       maxGradient:
         serializedVersion: 2
         key0: {r: 1, g: 1, b: 1, a: 1}
@@ -34181,7 +34205,7 @@ ParticleSystem:
     startSize:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 3.1499999
+      scalar: 2.6
       minScalar: 1
       maxCurve:
         serializedVersion: 2
@@ -38832,6 +38856,7 @@ MonoBehaviour:
   - {fileID: 1927332181}
   - {fileID: 1022834721}
   IntervalSeconds: 0.1
+  CastRadius: 0.45
   BoundsPadding: 0.6
   HeroAimHeight: 1.2
 --- !u!4 &1148494370
@@ -40117,7 +40142,7 @@ PrefabInstance:
     - target: {fileID: -7511558181221131132, guid: ac149877d5152864a988e0050d47b13d, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: cf10de7c7160187f2b5763937f0995e6, type: 2}
+      objectReference: {fileID: 2100000, guid: f1ccbaa03f30d43c9b699b97b6328569, type: 2}
     - target: {fileID: 919132149155446097, guid: ac149877d5152864a988e0050d47b13d, type: 3}
       propertyPath: m_Name
       value: prop_crystal_cluster
@@ -40290,19 +40315,19 @@ PrefabInstance:
     - target: {fileID: -7511558181221131132, guid: cb68c04791019304f860524f9e649b05, type: 3}
       propertyPath: 'm_Materials.Array.data[1]'
       value: 
-      objectReference: {fileID: 2100000, guid: 34000503fee2b862bb0e28568c20d854, type: 2}
+      objectReference: {fileID: 2100000, guid: 300509d58bb93015c8d68b128b06cf52, type: 2}
     - target: {fileID: -7511558181221131132, guid: cb68c04791019304f860524f9e649b05, type: 3}
       propertyPath: 'm_Materials.Array.data[2]'
       value: 
-      objectReference: {fileID: 2100000, guid: 3c197662aa1c603c3ad256e174ecdf22, type: 2}
+      objectReference: {fileID: 2100000, guid: 300509d58bb93015c8d68b128b06cf52, type: 2}
     - target: {fileID: -7511558181221131132, guid: cb68c04791019304f860524f9e649b05, type: 3}
       propertyPath: 'm_Materials.Array.data[3]'
       value: 
-      objectReference: {fileID: 2100000, guid: c1774664a04461b06ad5dfc9a7ed1fcd, type: 2}
+      objectReference: {fileID: 2100000, guid: 300509d58bb93015c8d68b128b06cf52, type: 2}
     - target: {fileID: -7511558181221131132, guid: cb68c04791019304f860524f9e649b05, type: 3}
       propertyPath: 'm_Materials.Array.data[4]'
       value: 
-      objectReference: {fileID: 2100000, guid: 0daa0484baa858b409a0af9917e1be3d, type: 2}
+      objectReference: {fileID: 2100000, guid: 300509d58bb93015c8d68b128b06cf52, type: 2}
     - target: {fileID: 919132149155446097, guid: cb68c04791019304f860524f9e649b05, type: 3}
       propertyPath: m_Name
       value: prop_crystal_pedestal
@@ -42356,7 +42381,7 @@ PrefabInstance:
     - target: {fileID: -7511558181221131132, guid: ac149877d5152864a988e0050d47b13d, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: 9549933cdb6ae78dc8a0df1540e1cbd9, type: 2}
+      objectReference: {fileID: 2100000, guid: da84b038aa3155c77a3233d337b7a110, type: 2}
     - target: {fileID: 919132149155446097, guid: ac149877d5152864a988e0050d47b13d, type: 3}
       propertyPath: m_Name
       value: prop_crystal_cluster
@@ -42752,8 +42777,8 @@ Light:
   serializedVersion: 12
   m_Type: 2
   m_Color: {r: 0.32, g: 0.88, b: 1, a: 1}
-  m_Intensity: 5
-  m_Range: 14
+  m_Intensity: 4.2
+  m_Range: 13
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
@@ -42819,10 +42844,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: PlanetDiscover.Presentation::PlanetDiscover.Presentation.KharDunEnvLight
   LightMode: 2
-  BaseIntensity: 5
-  BaseRange: 14
+  BaseIntensity: 4.2
+  BaseRange: 13
   CullDistance: 34
   Priority: 1
+  PulseAnchor: {fileID: 0}
+  PulseAmount: 0.15
 --- !u!114 &1461220997
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -42897,8 +42924,8 @@ Light:
   serializedVersion: 12
   m_Type: 2
   m_Color: {r: 0.32, g: 0.92, b: 1, a: 1}
-  m_Intensity: 5
-  m_Range: 14
+  m_Intensity: 3.4
+  m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
@@ -42964,10 +42991,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: PlanetDiscover.Presentation::PlanetDiscover.Presentation.KharDunEnvLight
   LightMode: 2
-  BaseIntensity: 5
-  BaseRange: 14
+  BaseIntensity: 3.4
+  BaseRange: 10
   CullDistance: 34
   Priority: 1
+  PulseAnchor: {fileID: 0}
+  PulseAmount: 0.15
 --- !u!114 &1467209628
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -43960,7 +43989,7 @@ ParticleSystem:
       serializedVersion: 2
       minMaxState: 0
       minColor: {r: 1, g: 1, b: 1, a: 1}
-      maxColor: {r: 0.3, g: 0.92, b: 1, a: 0.28}
+      maxColor: {r: 0.3, g: 0.92, b: 1, a: 0.11}
       maxGradient:
         serializedVersion: 2
         key0: {r: 1, g: 1, b: 1, a: 1}
@@ -48791,6 +48820,8 @@ MonoBehaviour:
   BaseRange: 14
   CullDistance: 34
   Priority: 2
+  PulseAnchor: {fileID: 0}
+  PulseAmount: 0.15
 --- !u!114 &1616482315
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -48936,6 +48967,8 @@ MonoBehaviour:
   BaseRange: 14
   CullDistance: 34
   Priority: 2
+  PulseAnchor: {fileID: 0}
+  PulseAmount: 0.15
 --- !u!114 &1620033475
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -50229,6 +50262,8 @@ MonoBehaviour:
   BaseRange: 18
   CullDistance: 34
   Priority: 3
+  PulseAnchor: {fileID: 0}
+  PulseAmount: 0.15
 --- !u!1001 &1836007823
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -50365,8 +50400,8 @@ Light:
   serializedVersion: 12
   m_Type: 2
   m_Color: {r: 1, g: 0.8, b: 0.38, a: 1}
-  m_Intensity: 5
-  m_Range: 14
+  m_Intensity: 4.2
+  m_Range: 13
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
@@ -50432,10 +50467,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: PlanetDiscover.Presentation::PlanetDiscover.Presentation.KharDunEnvLight
   LightMode: 2
-  BaseIntensity: 5
-  BaseRange: 14
+  BaseIntensity: 4.2
+  BaseRange: 13
   CullDistance: 34
   Priority: 1
+  PulseAnchor: {fileID: 0}
+  PulseAmount: 0.15
 --- !u!114 &1844409351
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -51287,7 +51324,7 @@ ParticleSystem:
       serializedVersion: 2
       minMaxState: 0
       minColor: {r: 1, g: 1, b: 1, a: 1}
-      maxColor: {r: 0.3, g: 0.92, b: 1, a: 0.28}
+      maxColor: {r: 0.3, g: 0.92, b: 1, a: 0.11}
       maxGradient:
         serializedVersion: 2
         key0: {r: 1, g: 1, b: 1, a: 1}
@@ -56193,7 +56230,7 @@ PrefabInstance:
     - target: {fileID: -7511558181221131132, guid: ac149877d5152864a988e0050d47b13d, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: cf10de7c7160187f2b5763937f0995e6, type: 2}
+      objectReference: {fileID: 2100000, guid: f1ccbaa03f30d43c9b699b97b6328569, type: 2}
     - target: {fileID: 919132149155446097, guid: ac149877d5152864a988e0050d47b13d, type: 3}
       propertyPath: m_Name
       value: prop_crystal_cluster
@@ -57047,7 +57084,7 @@ ParticleSystem:
       serializedVersion: 2
       minMaxState: 0
       minColor: {r: 1, g: 1, b: 1, a: 1}
-      maxColor: {r: 0.68, g: 0.34, b: 1, a: 0.28}
+      maxColor: {r: 0.68, g: 0.34, b: 1, a: 0.11}
       maxGradient:
         serializedVersion: 2
         key0: {r: 1, g: 1, b: 1, a: 1}
@@ -57111,7 +57148,7 @@ ParticleSystem:
     startSize:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 3.1499999
+      scalar: 2.6
       minScalar: 1
       maxCurve:
         serializedVersion: 2
@@ -61647,19 +61684,19 @@ PrefabInstance:
     - target: {fileID: -7511558181221131132, guid: cb68c04791019304f860524f9e649b05, type: 3}
       propertyPath: 'm_Materials.Array.data[1]'
       value: 
-      objectReference: {fileID: 2100000, guid: 34000503fee2b862bb0e28568c20d854, type: 2}
+      objectReference: {fileID: 2100000, guid: 300509d58bb93015c8d68b128b06cf52, type: 2}
     - target: {fileID: -7511558181221131132, guid: cb68c04791019304f860524f9e649b05, type: 3}
       propertyPath: 'm_Materials.Array.data[2]'
       value: 
-      objectReference: {fileID: 2100000, guid: 3c197662aa1c603c3ad256e174ecdf22, type: 2}
+      objectReference: {fileID: 2100000, guid: 300509d58bb93015c8d68b128b06cf52, type: 2}
     - target: {fileID: -7511558181221131132, guid: cb68c04791019304f860524f9e649b05, type: 3}
       propertyPath: 'm_Materials.Array.data[3]'
       value: 
-      objectReference: {fileID: 2100000, guid: c1774664a04461b06ad5dfc9a7ed1fcd, type: 2}
+      objectReference: {fileID: 2100000, guid: 300509d58bb93015c8d68b128b06cf52, type: 2}
     - target: {fileID: -7511558181221131132, guid: cb68c04791019304f860524f9e649b05, type: 3}
       propertyPath: 'm_Materials.Array.data[4]'
       value: 
-      objectReference: {fileID: 2100000, guid: 0daa0484baa858b409a0af9917e1be3d, type: 2}
+      objectReference: {fileID: 2100000, guid: 300509d58bb93015c8d68b128b06cf52, type: 2}
     - target: {fileID: 919132149155446097, guid: cb68c04791019304f860524f9e649b05, type: 3}
       propertyPath: m_Name
       value: prop_crystal_pedestal
@@ -61842,8 +61879,8 @@ Light:
   serializedVersion: 12
   m_Type: 2
   m_Color: {r: 0.32, g: 0.88, b: 1, a: 1}
-  m_Intensity: 5
-  m_Range: 14
+  m_Intensity: 4.2
+  m_Range: 13
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
@@ -61909,10 +61946,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: PlanetDiscover.Presentation::PlanetDiscover.Presentation.KharDunEnvLight
   LightMode: 2
-  BaseIntensity: 5
-  BaseRange: 14
+  BaseIntensity: 4.2
+  BaseRange: 13
   CullDistance: 34
   Priority: 1
+  PulseAnchor: {fileID: 0}
+  PulseAmount: 0.15
 --- !u!114 &2035792709
 MonoBehaviour:
   m_ObjectHideFlags: 0
