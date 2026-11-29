@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace PlanetDiscover.Tests.EditMode
 {
-    /// <summary>Zona A v2 (cinza vulcânica): o chão novo tem relevo de verdade sem quebrar o grid lógico/rota.</summary>
+    /// <summary>Zona A v2.1 (terra seca, mapa 4× maior): o chão novo tem relevo de verdade sem quebrar o grid lógico/rota.</summary>
     public class KharDunZoneAHeightFieldTests
     {
         private static KharDunZoneAHeightField _hf;
@@ -54,7 +54,7 @@ namespace PlanetDiscover.Tests.EditMode
             var arch = g.Sockets.Find(s => s.Name == "Socket_CaveEntrance_Arch");
             Assert.IsNotNull(arch);
             Assert.IsTrue(reached[arch.GridX, arch.GridY], "a entrada da caverna continua alcançável a pé");
-            // rampa: entre pontos a 0,4 m no andável, desnível pequeno (sem degrau de bloco)
+            // rampa: entre vértices vizinhos (Cell) no andável, desnível pequeno (sem degrau de bloco)
             float worst = 0f;
             for (int iz = 0; iz < hf.Nz; iz++)
             for (int ix = 0; ix + 1 < hf.Nx; ix++)
@@ -64,7 +64,7 @@ namespace PlanetDiscover.Tests.EditMode
                 if (hf.SignedDistAt(a.x, a.z) > -0.8f) continue; // pé da rocha pode subir um pouco
                 worst = Mathf.Max(worst, Mathf.Abs(a.y - b.y));
             }
-            Assert.Less(worst, 0.32f, $"desnível máximo de {worst:F2} m em 0,4 m no andável");
+            Assert.Less(worst, 0.32f, $"desnível máximo de {worst:F2} m em {KharDunZoneAHeightField.Cell} m no andável");
         }
 
         [Test]
@@ -77,7 +77,7 @@ namespace PlanetDiscover.Tests.EditMode
             for (int ix = 0; ix < hf.Nx; ix += 2)
             {
                 Vector3 p = hf.VertexPos(ix, iz);
-                if (p.x > 40f || !hf.IsWalkableAt(p.x, p.z) || hf.SignedDistAt(p.x, p.z) > -3f) continue;
+                if (p.x > 80f || !hf.IsWalkableAt(p.x, p.z) || hf.SignedDistAt(p.x, p.z) > -3f) continue;
                 dev.Add(p.y - hf.GridYAt(p.x, p.z));
             }
             dev.Sort();
@@ -90,7 +90,7 @@ namespace PlanetDiscover.Tests.EditMode
             for (int iz = 0; iz < hf.Nz; iz++)
             for (int ix = 0; ix < hf.Nx; ix++)
             {
-                if (hf.SignedDistAtVertex(ix, iz) < 2.5f) continue;
+                if (hf.SignedDistAtVertex(ix, iz) < 4.5f) continue; // depois da face de barranco (2–3,8 m) + recuo orgânico
                 Vector3 p = hf.VertexPos(ix, iz);
                 if (p.x < 0 || p.z < 0 || p.x > hf.Wm || p.z > hf.Hm || KharDunZoneAHeightField.InHillRect(p.x, p.z)) continue;
                 Assert.Greater(p.y, 1.6f, $"planalto baixo demais em ({p.x:F1},{p.z:F1})");

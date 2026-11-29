@@ -55,6 +55,7 @@ namespace PlanetDiscover.EditorTools
                     case Cenario.A:
                     {
                         var g = KharDunCenarioAGridData.Build();
+                        ctx.Ts = KharDunCenarioAGridData.TileSizeMeters; // Zona A v2: 3,2 m
                         ctx.Width = KharDunCenarioAGridData.Width;
                         ctx.Height = KharDunCenarioAGridData.Height;
                         ctx.FloorPrefix = "TerrainA_";

@@ -11,7 +11,12 @@ using UnityEngine.Rendering;
 namespace PlanetDiscover.EditorTools
 {
     /// <summary>
-    /// ZONA A v2 — "deserto de cinza vulcânica" (Cenário A inteiro: nave caída -> entrada da caverna).
+    /// ZONA A v2.1 — "terra seca de Khar-Dûn" (direção do Mayke: chão orgânico com capim/arbustos secos, menos pedra,
+    /// mapa bem maior e mais monstros). Histórico: v2 era "deserto de cinza vulcânica" (só a transição da caverna ficou).
+    /// - Mapa 4× maior: tile do grid A = 3,2 m (era 1,6 m); o layout da cena é escalado 2× em XZ uma vez (marcador).
+    /// - Velocidade do herói na cena A: 9,5 -> 6,5 m/s (corrida 13,1 -> 9,0 m/s).
+    /// - Vegetação seca por GPU instancing (KharDunZoneAVegetation) + 41 monstros novos em bandos (grid A).
+    /// (texto abaixo: base v2)
     /// Substitui o visual de tiles/blocos da zona A (o grid lógico e os sockets NÃO mudam):
     /// - Chão: 1 malha contínua (<see cref="KharDunZoneAHeightField"/>) com dunas de verdade e planaltos de basalto
     ///   orgânicos no lugar dos blocos de CliffRock; shader PD_KharDunAshDesert (cinza grafite/marrom + basalto triplanar
@@ -25,8 +30,11 @@ namespace PlanetDiscover.EditorTools
     /// </summary>
     public static partial class KharDunPhase1EnvironmentPass
     {
-        public const string ZoneARootName = "07_ZoneA_AshDesert_v2";
-        public const string ZoneAShaderPath = "Assets/Resources/Shaders/Environment/PD_KharDunAshDesert.shader";
+        public const string ZoneARootName = "07_ZoneA_DryEarth_v2";
+        public const string ZoneAOldRootName = "07_ZoneA_AshDesert_v2";
+        public const string ZoneALayoutScaleMarker = "ZA_LayoutScaleMarker_Tile3_2m";
+        public const float ZoneAHeroMoveSpeed = 6.5f;
+        public const string ZoneAShaderPath = "Assets/Resources/Shaders/Environment/PD_KharDunDryEarth.shader";
         public const string ZoneATexDir = "Assets/Resources/Textures/KharDun/ZoneA";
         public const string ZoneAMeshDir = "Assets/Resources/Meshes/KharDun/ZoneA";
         public const string ZoneAMatDir = "Assets/Resources/Materials/KharDun/ZoneA";
@@ -107,8 +115,14 @@ namespace PlanetDiscover.EditorTools
 
             var oldEnv = GameObject.Find(EnvRootName);
             if (oldEnv != null) UnityEngine.Object.DestroyImmediate(oldEnv);
-            var old = GameObject.Find(ZoneARootName);
-            if (old != null) UnityEngine.Object.DestroyImmediate(old);
+            foreach (var on in new[] { ZoneARootName, ZoneAOldRootName })
+            {
+                var old = GameObject.Find(on);
+                if (old != null) UnityEngine.Object.DestroyImmediate(old);
+            }
+            // 0) mapa 4× maior: o layout da cena (planta 1,6 m) vira 3,2 m por tile (uma vez só) + herói mais lento
+            ScaleZoneALayout();
+            SetZoneAHeroSpeed();
             var root = new GameObject(ZoneARootName);
 
             var grid = KharDunCenarioAGridData.Build();
@@ -135,6 +149,7 @@ namespace PlanetDiscover.EditorTools
 
             // 4) tudo que estava no chão do grid acompanha a altura nova
             int moved = RegroundProps(hf);
+            int monsters = SpawnZoneAMonsterPacks(hf, grid);
 
             // 5) composições
             var fx = new FxMaterials();
@@ -144,6 +159,7 @@ namespace PlanetDiscover.EditorTools
             BuildShipCrashSite(hf, ctx, root.transform, fx, kitMat);
             BuildCaveCrystals(hf, root.transform, fx, kitCaveMat);
             BuildCampFire(hf, ctx, root.transform, fx);
+            BuildZoneAVegetation(hf, root.transform, mat);
 
             // 6) luz / clima / neblina / cinza no ar
             Light sun = ZoneALights();
@@ -161,12 +177,12 @@ namespace PlanetDiscover.EditorTools
             {
                 cam.clearFlags = CameraClearFlags.SolidColor;
                 cam.backgroundColor = atmo.Keys[0].FogColor;
-                cam.farClipPlane = Mathf.Max(cam.farClipPlane, 260f);
+                cam.farClipPlane = Mathf.Max(cam.farClipPlane, 420f);
             }
 
             var active = EditorSceneManager.GetActiveScene();
             if (active.IsValid()) EditorSceneManager.MarkSceneDirty(active);
-            Debug.Log($"[ZonaA] aplicado: {removed} props soltos removidos, {moved} objetos reassentados, {comps} composições de rocha.");
+            Debug.Log($"[ZonaA] aplicado: {removed} props soltos removidos, {moved} objetos reassentados, {comps} composições de rocha, {monsters} monstros novos.");
         }
 
         // =====================================================================================
@@ -191,6 +207,10 @@ namespace PlanetDiscover.EditorTools
             Cfg("zoneA_ash_albedo.png", false, true);
             Cfg("zoneA_ash_normal.png", true, false);
             Cfg("zoneA_macro_noise.png", false, false);
+            Cfg("zoneA_soil_albedo.png", false, true);
+            Cfg("zoneA_soil_normal.png", true, false);
+            Cfg("zoneA_drygrass_albedo.png", false, true);
+            Cfg("zoneA_drygrass_normal.png", true, false);
             // normal do basalto da caverna precisa estar como NormalMap
             var rockN = AssetImporter.GetAtPath(TexBasaltN) as TextureImporter;
             if (rockN != null && rockN.textureType != TextureImporterType.NormalMap)
@@ -208,7 +228,7 @@ namespace PlanetDiscover.EditorTools
                 Debug.LogError("[ZonaA] shader PD_KharDunAshDesert com erro/ausente; usando URP/Lit.");
                 sh = Shader.Find("Universal Render Pipeline/Lit");
             }
-            string name = kit ? (cave > 0.5f ? "Mat_ZoneA_BasaltKit_Cave" : "Mat_ZoneA_BasaltKit") : "Mat_ZoneA_AshDesert";
+            string name = kit ? (cave > 0.5f ? "Mat_ZoneA_BasaltKit_Cave" : "Mat_ZoneA_BasaltKit") : "Mat_ZoneA_DryEarth";
             string path = $"{ZoneAMatDir}/{name}.mat";
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (m == null)
@@ -221,9 +241,13 @@ namespace PlanetDiscover.EditorTools
             m.SetTexture("_AshMap", Tex($"{ZoneATexDir}/zoneA_ash_albedo.png"));
             m.SetTexture("_AshNormal", Tex($"{ZoneATexDir}/zoneA_ash_normal.png"));
             m.SetTexture("_MacroMap", Tex($"{ZoneATexDir}/zoneA_macro_noise.png"));
+            m.SetTexture("_SoilMap", Tex($"{ZoneATexDir}/zoneA_soil_albedo.png"));
+            m.SetTexture("_SoilNormal", Tex($"{ZoneATexDir}/zoneA_soil_normal.png"));
+            m.SetTexture("_GrassMap", Tex($"{ZoneATexDir}/zoneA_drygrass_albedo.png"));
+            m.SetTexture("_GrassNormal", Tex($"{ZoneATexDir}/zoneA_drygrass_normal.png"));
             m.SetTexture("_RockMap", Tex(TexBasalt));
             m.SetTexture("_RockNormal", Tex(TexBasaltN));
-            m.SetTexture("_BaseMap", Tex($"{ZoneATexDir}/zoneA_ash_albedo.png"));
+            m.SetTexture("_BaseMap", Tex($"{ZoneATexDir}/zoneA_soil_albedo.png"));
             m.SetFloat("_KitMode", kit ? 1f : 0f);
             m.SetFloat("_KitCave", cave);
             EditorUtility.SetDirty(m);
@@ -535,15 +559,17 @@ namespace PlanetDiscover.EditorTools
             }
             // embaralha determinístico, prioriza perto da borda (lê melhor da câmera)
             for (int i = cands.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); var tmp = cands[i]; cands[i] = cands[j]; cands[j] = tmp; }
-            cands.Sort((a, b) => (a.sd > 4.5f ? 1 : 0).CompareTo(b.sd > 4.5f ? 1 : 0));
+            // v2.1 (menos pedra): só nas bordas do mapa e em poucas formações; borda externa primeiro
+            float EdgeD(Vector2 p) => Mathf.Min(Mathf.Min(p.x, hf.Wm - p.x), Mathf.Min(p.y, hf.Hm - p.y));
+            cands.Sort((a, b) => (EdgeD(a.p) > 14f ? 1 : 0).CompareTo(EdgeD(b.p) > 14f ? 1 : 0));
 
             var placed = new List<Vector2>();
             int made = 0;
             foreach (var c in cands)
             {
-                if (made >= 34) break;
+                if (made >= 18) break;
                 bool far = true;
-                foreach (var q in placed) if ((q - c.p).sqrMagnitude < 10.5f * 10.5f) { far = false; break; }
+                foreach (var q in placed) if ((q - c.p).sqrMagnitude < 20f * 20f) { far = false; break; }
                 if (!far) continue;
                 placed.Add(c.p);
                 float caveD = Vector2.Distance(c.p, hf.CaveXZ);
@@ -637,8 +663,8 @@ namespace PlanetDiscover.EditorTools
             var l = lg.AddComponent<Light>();
             l.type = LightType.Point;
             l.color = new Color(1.0f, 0.50f, 0.22f);
-            l.intensity = 5.5f;
-            l.range = 17f;
+            l.intensity = 6.5f;
+            l.range = 24f;
             l.shadows = LightShadows.Soft;
             l.shadowStrength = 0.7f;
             var el = lg.AddComponent<KharDunEnvLight>();
@@ -646,7 +672,7 @@ namespace PlanetDiscover.EditorTools
             el.BaseIntensity = l.intensity;
             el.BaseRange = l.range;
             el.Priority = 3f;
-            el.CullDistance = 46f;
+            el.CullDistance = 70f;
             // fumaça densa subindo da nave
             var smoke = NewParticles(root, "ZA_Fumaca_Nave", shipB.center + Vector3.up * 1.5f, fx.SmokeAlpha);
             {
@@ -871,7 +897,7 @@ namespace PlanetDiscover.EditorTools
                 sun.type = LightType.Directional;
             }
             sun.enabled = true;
-            sun.name = "DirectionalLight_ZoneA_SolVermelho";
+            sun.name = "DirectionalLight_ZoneA_LuzFria";
             sun.shadows = LightShadows.Soft;
             sun.shadowBias = 0.04f;
             sun.shadowNormalBias = 0.35f;
@@ -904,17 +930,18 @@ namespace PlanetDiscover.EditorTools
                     SunShadowStrength = 0.88f, AmbientSky = sky, AmbientEquator = eq, AmbientGround = gr, FogColor = fog,
                     FogDensity = fogD, PostExposure = exp, Saturation = sat, Contrast = con, ColorFilter = filter, Vignette = vig
                 };
+            // v2.1: luz fria e fraca de Khar-Dûn (combina com a caverna); o calor vem da nave/fogueiras. Eixo X do mapa 4× maior.
             return new[]
             {
-                K("A1_NaveCaida", 12f, new Color(1.00f, 0.50f, 0.36f), 1.05f,
-                    new Color(0.34f, 0.15f, 0.12f), new Color(0.19f, 0.10f, 0.085f), new Color(0.06f, 0.04f, 0.035f),
-                    new Color(0.13f, 0.065f, 0.055f), 0.0105f, 0.25f, -4f, 16f, new Color(1.00f, 0.93f, 0.88f), 0.30f),
-                K("A2_Trilhas", 55f, new Color(0.98f, 0.52f, 0.40f), 0.98f,
-                    new Color(0.30f, 0.14f, 0.12f), new Color(0.17f, 0.095f, 0.085f), new Color(0.055f, 0.04f, 0.036f),
-                    new Color(0.115f, 0.06f, 0.055f), 0.0110f, 0.20f, -6f, 16f, new Color(1.00f, 0.94f, 0.90f), 0.30f),
-                K("A4_EntradaCaverna", 104f, new Color(0.88f, 0.60f, 0.58f), 0.82f,
-                    new Color(0.20f, 0.15f, 0.20f), new Color(0.12f, 0.10f, 0.13f), new Color(0.04f, 0.04f, 0.05f),
-                    new Color(0.07f, 0.06f, 0.08f), 0.0120f, 0.15f, -8f, 16f, new Color(0.93f, 0.95f, 1.00f), 0.32f)
+                K("A1_NaveCaida", 24f, new Color(0.78f, 0.76f, 0.80f), 0.95f,
+                    new Color(0.17f, 0.17f, 0.21f), new Color(0.11f, 0.10f, 0.105f), new Color(0.05f, 0.045f, 0.04f),
+                    new Color(0.085f, 0.082f, 0.095f), 0.0080f, 0.30f, -6f, 15f, new Color(1.00f, 0.98f, 0.96f), 0.30f),
+                K("A2_Trilhas", 110f, new Color(0.74f, 0.75f, 0.82f), 0.90f,
+                    new Color(0.155f, 0.16f, 0.20f), new Color(0.10f, 0.095f, 0.10f), new Color(0.045f, 0.042f, 0.04f),
+                    new Color(0.078f, 0.078f, 0.092f), 0.0085f, 0.25f, -8f, 15f, new Color(0.98f, 0.98f, 1.00f), 0.30f),
+                K("A4_EntradaCaverna", 208f, new Color(0.64f, 0.70f, 0.86f), 0.80f,
+                    new Color(0.13f, 0.15f, 0.21f), new Color(0.085f, 0.09f, 0.11f), new Color(0.035f, 0.037f, 0.045f),
+                    new Color(0.06f, 0.066f, 0.085f), 0.0095f, 0.20f, -10f, 16f, new Color(0.93f, 0.96f, 1.00f), 0.33f)
             };
         }
 
@@ -925,8 +952,8 @@ namespace PlanetDiscover.EditorTools
             root.SetParent(parent, false);
             var mistMat = MistMaterial(fx);
             int made = 0;
-            for (float z = 8f; z < hf.Hm; z += 16f)
-            for (float x = 8f; x < hf.Wm; x += 18f)
+            for (float z = 8f; z < hf.Hm; z += 22f)
+            for (float x = 8f; x < hf.Wm; x += 26f)
             {
                 // só onde tem andável no bloco
                 int walk = 0;
@@ -942,7 +969,7 @@ namespace PlanetDiscover.EditorTools
                 main.startSpeed = 0f;
                 main.startSize = new ParticleSystem.MinMaxCurve(7f, 12f);
                 main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-                main.startColor = new Color(0.42f, 0.30f, 0.27f, 0.075f);
+                main.startColor = new Color(0.34f, 0.34f, 0.37f, 0.07f);
                 main.maxParticles = 14;
                 main.simulationSpace = ParticleSystemSimulationSpace.World;
                 var em = ps.emission; em.rateOverTime = 0.9f;
@@ -988,11 +1015,11 @@ namespace PlanetDiscover.EditorTools
             main.startLifetime = new ParticleSystem.MinMaxCurve(7f, 11f);
             main.startSpeed = 0f;
             main.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.11f);
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.55f, 0.50f, 0.48f, 0.75f), new Color(0.35f, 0.32f, 0.30f, 0.6f));
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.55f, 0.52f, 0.46f, 0.55f), new Color(0.38f, 0.36f, 0.33f, 0.45f)); // poeira seca
             main.gravityModifier = 0.015f;
-            main.maxParticles = 420;
+            main.maxParticles = 700;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            var em = ps.emission; em.rateOverTime = 40f;
+            var em = ps.emission; em.rateOverTime = 70f;
             var sh = ps.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(hf.Wm + 10f, 6f, hf.Hm + 10f);
             var vel = ps.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
             vel.x = new ParticleSystem.MinMaxCurve(0.3f, 0.7f); vel.y = new ParticleSystem.MinMaxCurve(-0.35f, -0.15f); vel.z = new ParticleSystem.MinMaxCurve(0.1f, 0.3f);
@@ -1014,7 +1041,8 @@ namespace PlanetDiscover.EditorTools
                 new Shot("A_3_rocha", 45, 20, -35f, 24f),
                 new Shot("A_4_entrada_caverna", 63, 13, 45f, 24f),
                 new Shot("A_5_aberta_camera_jogo", 22, 22, -35f, 40f),
-                new Shot("A_6_visao_geral_qa", 36, 22, -35f, 78f) { Pitch = 52f },
+                new Shot("A_6_visao_geral_qa", 36, 22, -35f, 150f) { Pitch = 52f },
+                new Shot("A_7_tamanho_mapa_topo", 36, 22, 0f, 260f) { Pitch = 70f },
             };
             Camera cam = Camera.main ?? UnityEngine.Object.FindFirstObjectByType<Camera>();
             if (cam == null) { Debug.LogError("[ZonaA] sem câmera"); return; }
@@ -1022,6 +1050,8 @@ namespace PlanetDiscover.EditorTools
             Quaternion oldRot = cam.transform.rotation;
             float oldFar = cam.farClipPlane;
             var atmo = UnityEngine.Object.FindFirstObjectByType<KharDunZoneAtmosphere>();
+            bool scaled = IsZoneALayoutScaled();
+            float unscaledK = 1.6f / KharDunCenarioAGridData.TileSizeMeters;
             foreach (var ps in UnityEngine.Object.FindObjectsByType<ParticleSystem>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {
                 if (ps.transform.parent != null && ps.transform.parent.GetComponent<ParticleSystem>() != null) continue;
@@ -1033,11 +1063,13 @@ namespace PlanetDiscover.EditorTools
                 foreach (var shot in shots)
                 {
                     Vector3 focus = ctx.WorldPos(shot.Gx, shot.Gy);
+                    // "antes" = cena ainda na planta de 1,6 m/tile: mesmo enquadramento lógico (mesmo tile)
+                    if (!scaled) { focus.x *= unscaledK; focus.z *= unscaledK; }
                     focus.y = SampleSceneGround(focus);
                     Quaternion rot = Quaternion.Euler(shot.Pitch, shot.Yaw, 0f);
                     cam.transform.rotation = rot;
                     cam.transform.position = focus + Vector3.up * 1.0f - rot * Vector3.forward * shot.Dist;
-                    cam.farClipPlane = Mathf.Max(oldFar, 300f);
+                    cam.farClipPlane = Mathf.Max(oldFar, 600f);
                     if (atmo != null) atmo.ApplyAt(focus);
                     else RenderSettings.fog = RenderSettings.fog;
                     var hidden = EmulateOccluderFader(cam, focus);
