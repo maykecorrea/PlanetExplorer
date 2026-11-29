@@ -17,8 +17,8 @@ namespace PlanetDiscover.Presentation.UI
         public const float DefaultWidth = 300f;
         public const float CollapsedHeight = 56f;
         public const float ExpandedMinHeight = 160f;
-        public const float ExpandedMaxHeight = 360f;
-        public const float TopOffset = 340f;
+        public const float ExpandedMaxHeight = 448f;
+        public const float TopOffset = InventorySidebarLayout.QuestCardTopOffset;
 
         private Font _font;
         private RectTransform _rt;
@@ -215,12 +215,15 @@ namespace PlanetDiscover.Presentation.UI
             Canvas.ForceUpdateCanvases();
             LockListWidth();
             Canvas.ForceUpdateCanvases();
+            FitRowsToFullTitles();
+            Canvas.ForceUpdateCanvases();
             float body = 0f;
             if (any && _listRt != null)
-                body = Mathf.Clamp(_listRt.rect.height > 1f ? _listRt.rect.height : entries.Count * 58f, 80f, ExpandedMaxHeight - 48f);
+                body = Mathf.Clamp(_listRt.rect.height > 1f ? _listRt.rect.height : entries.Count * 72f, 80f, ExpandedMaxHeight - 48f);
             _lastBodyHeight = body;
             ApplyHeight(body);
             LockListWidth();
+            FitRowsToFullTitles();
         }
 
         public void ApplyRightInset()
@@ -271,14 +274,18 @@ namespace PlanetDiscover.Presentation.UI
             iconRt.sizeDelta = new Vector2(18f, 18f);
 
             var title = CreateLabel(go.transform, "Title", "", 12, FontStyle.Bold, HudQuestChrome.MainTitle, TextAnchor.UpperLeft,
-                new Vector2(0f, 0.40f), new Vector2(1f, 1f), new Vector2(28f, -1f), new Vector2(-52f, 0f));
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -40f), new Vector2(-52f, -2f));
             title.horizontalOverflow = HorizontalWrapMode.Wrap;
-            title.verticalOverflow = VerticalWrapMode.Truncate;
+            title.verticalOverflow = VerticalWrapMode.Overflow;
+            var titleRt = (RectTransform)title.transform;
+            titleRt.pivot = new Vector2(0f, 1f);
 
             var obj = CreateLabel(go.transform, "Objective", "", 10, FontStyle.Normal, HudQuestChrome.BodyText, TextAnchor.UpperLeft,
-                new Vector2(0f, 0f), new Vector2(1f, 0.42f), new Vector2(28f, 2f), new Vector2(-4f, 0f));
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(28f, -70f), new Vector2(-4f, -42f));
             obj.horizontalOverflow = HorizontalWrapMode.Wrap;
-            obj.verticalOverflow = VerticalWrapMode.Truncate;
+            obj.verticalOverflow = VerticalWrapMode.Overflow;
+            var objRt = (RectTransform)obj.transform;
+            objRt.pivot = new Vector2(0f, 1f);
 
             var prog = CreateLabel(go.transform, "Progress", "", 11, FontStyle.Bold, HudQuestChrome.MainTitle, TextAnchor.UpperRight,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-50f, -16f), new Vector2(-2f, -1f));
@@ -314,13 +321,7 @@ namespace PlanetDiscover.Presentation.UI
             row.Progress.color = titleCol;
             row.Progress.gameObject.SetActive(entry.HasProgress);
 
-            var le = row.Root.GetComponent<LayoutElement>();
-            bool tall = entry.Kind == HudQuestKind.Main || (entry.Objective != null && entry.Objective.Length > 70);
-            if (le != null)
-            {
-                le.minHeight = tall ? 68f : 60f;
-                le.preferredHeight = tall ? 80f : 68f;
-            }
+            // A altura final é calculada em FitRowsToFullTitles: o título nunca trunca.
         }
 
         private static void ApplySoftGlow(GameObject go, Color glow)
@@ -329,6 +330,45 @@ namespace PlanetDiscover.Presentation.UI
             if (outline == null) outline = go.AddComponent<Outline>();
             outline.effectColor = new Color(glow.r, glow.g, glow.b, Mathf.Min(0.45f, glow.a + 0.08f));
             outline.effectDistance = new Vector2(0.8f, -0.8f);
+        }
+
+        private void FitRowsToFullTitles()
+        {
+            if (_listRt == null) return;
+            float listW = _listRt.rect.width;
+            if (listW < 8f) listW = DefaultWidth - 48f;
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                var row = _rows[i];
+                if (row == null || row.Root == null || !row.Root.activeSelf) continue;
+                var titleRt = (RectTransform)row.Title.transform;
+                var objRt = (RectTransform)row.Objective.transform;
+                // Largura real do título (folha esquerda 28, calha do progresso 52).
+                titleRt.anchorMin = new Vector2(0f, 1f);
+                titleRt.anchorMax = new Vector2(1f, 1f);
+                titleRt.pivot = new Vector2(0f, 1f);
+                titleRt.offsetMin = new Vector2(28f, titleRt.offsetMin.y);
+                titleRt.offsetMax = new Vector2(-52f, -2f);
+                float titleH = Mathf.Max(16f, row.Title.preferredHeight);
+                titleRt.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, titleH);
+
+                objRt.anchorMin = new Vector2(0f, 1f);
+                objRt.anchorMax = new Vector2(1f, 1f);
+                objRt.pivot = new Vector2(0f, 1f);
+                objRt.offsetMin = new Vector2(28f, objRt.offsetMin.y);
+                objRt.offsetMax = new Vector2(-4f, -(2f + titleH + 4f));
+                float objH = string.IsNullOrEmpty(row.Objective.text) ? 0f : Mathf.Max(12f, row.Objective.preferredHeight);
+                objRt.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, objH);
+
+                var le = row.Root.GetComponent<LayoutElement>();
+                if (le != null)
+                {
+                    float h = 2f + titleH + (objH > 0f ? 4f + objH : 0f) + 6f;
+                    le.minHeight = h;
+                    le.preferredHeight = h;
+                    le.flexibleHeight = 0f;
+                }
+            }
         }
 
         private void LockListWidth()

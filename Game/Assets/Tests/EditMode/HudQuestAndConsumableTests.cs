@@ -85,6 +85,35 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void Tracker_KeepsFullCatalogTitles_NoEllipsisOrClippingInModel()
+        {
+            var session = new GameSession(7742);
+            Assert.IsTrue(SideQuestCatalog.AcceptQuest(session.SideQuests, "sq_world_botanical_supply", 99, out _));
+            Assert.IsTrue(SideQuestCatalog.AcceptQuest(session.SideQuests, "sq_world_monster_bounty", 99, out _));
+            var entries = HudQuestTrackerModel.Build(session);
+            for (int i = 0; i < entries.Count; i++)
+            {
+                Assert.IsFalse(string.IsNullOrWhiteSpace(entries[i].Title));
+                Assert.IsFalse(entries[i].Title.Contains("…"));
+                Assert.IsFalse(entries[i].Title.EndsWith("..."));
+            }
+            var botan = entries.Find(e => e.SourceId == "sq_world_botanical_supply");
+            var bounty = entries.Find(e => e.SourceId == "sq_world_monster_bounty");
+            Assert.IsNotNull(botan);
+            Assert.IsNotNull(bounty);
+            StringAssert.Contains("Colônia", botan.Title);
+            StringAssert.Contains("Hostil", bounty.Title);
+            StringAssert.Contains("CAPÍTULO I: O Ferro que Aprendeu a Escutar", entries[0].Title);
+        }
+
+        [Test]
+        public void ConsumableSlots_MatchSkillSlotSize()
+        {
+            Assert.AreEqual(HudUiKit.ActionSlotSize, HudConsumableQuickBar.SlotSize);
+            Assert.AreEqual(58f, HudUiKit.ActionSlotSize);
+        }
+
+        [Test]
         public void ConsumableBar_AutoFillsPotions_HealFirst_AndExposesDefaultKeycaps()
         {
             var session = new GameSession(7742);

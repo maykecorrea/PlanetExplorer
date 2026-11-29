@@ -27,6 +27,9 @@ namespace PlanetDiscover.Presentation.UI
         public const string TexBanner = "Textures/UI/panels/banner_checkpoint_saved";
         public const string TexRuneSocket = "Textures/UI/panels/icon_rune_socket_slot";
         // Slots de item/skill: mesma arte e path do loot feed (não duplicar o nome do helper).
+        /// <summary>Tamanho visual compartilhado dos slots de skill e de consumível (loot_slot).</summary>
+        public const float ActionSlotSize = 58f;
+
         public const string TexLootSlotCommon = OrnateUiFrames.ItemSlotCommonPath;
         public const string TexSlimRow = OrnateUiFrames.SlimRowResourcePath;
 

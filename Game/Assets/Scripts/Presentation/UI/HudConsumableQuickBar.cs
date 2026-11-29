@@ -18,7 +18,7 @@ namespace PlanetDiscover.Presentation.UI
     public sealed class HudConsumableQuickBar : MonoBehaviour
     {
         public const int SlotCount = 4;
-        public const float SlotSize = 58f;
+        public const float SlotSize = HudUiKit.ActionSlotSize;
         public const float SlotGap = 8f;
         public const float RightMargin = 16f;
         public const float BottomMargin = 20f;

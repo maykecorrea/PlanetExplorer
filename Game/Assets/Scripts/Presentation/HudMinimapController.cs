@@ -42,6 +42,12 @@ namespace PlanetDiscover.Presentation
     /// </summary>
     public class HudMinimapController : MonoBehaviour
     {
+        public const float ChromeWidth = 220f;
+        public const float HeaderHeight = 28f;
+        public const float SquareFrameSize = 220f;
+        public const float RootWidth = ChromeWidth;
+        public const float RootHeight = HeaderHeight + SquareFrameSize;
+
         private const float MapViewSize = 204f;
         private const float BorderThickness = 2f;
         private const int WindowRadiusTiles = 24; // Janela 49x49 tiles ao redor do herói
@@ -56,6 +62,7 @@ namespace PlanetDiscover.Presentation
         private Font _font;
 
         private GameObject _rootObj;
+        private Text _minimapChromeTitle;
         private Text _zoneTitleText;
         private Text _clockFooterText;
         private RawImage _mapRawImage;
@@ -182,6 +189,164 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        /// <summary>
+        /// Chrome do minimapa para captura/editor: moldura quadrada frame_card_slot,
+        /// título "MINIMAPA" e uma textura escura de mapa no poço (sem Bootstrap).
+        /// </summary>
+        public static GameObject BuildCapturePreview(Transform canvasRoot, Font font, string zone)
+        {
+            font = font ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var rootGo = new GameObject("MinimapPreview", typeof(RectTransform));
+            rootGo.transform.SetParent(canvasRoot, false);
+            var rootRt = (RectTransform)rootGo.transform;
+            rootRt.anchorMin = rootRt.anchorMax = rootRt.pivot = new Vector2(1f, 1f);
+            rootRt.anchoredPosition = new Vector2(-InventorySidebarLayout.MinimapRightMargin, -InventorySidebarLayout.MinimapTopOffset);
+            rootRt.sizeDelta = new Vector2(RootWidth, RootHeight);
+
+            var header = HudUiKit.CreateFramedRect(rootGo.transform, "MinimapHeader",
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                Vector2.zero, new Vector2(ChromeWidth, HeaderHeight), HudUiKit.TexPanelMain);
+            var titleGo = new GameObject("MinimapTitle", typeof(RectTransform), typeof(Text), typeof(Shadow));
+            titleGo.transform.SetParent(header.transform, false);
+            var trt = (RectTransform)titleGo.transform;
+            trt.anchorMin = Vector2.zero;
+            trt.anchorMax = Vector2.one;
+            trt.offsetMin = new Vector2(8f, 0f);
+            trt.offsetMax = new Vector2(-8f, 0f);
+            var title = titleGo.GetComponent<Text>();
+            title.font = font;
+            title.text = "MINIMAPA";
+            title.fontSize = 13;
+            title.fontStyle = FontStyle.Bold;
+            title.alignment = TextAnchor.MiddleCenter;
+            title.color = GoldTitleColor;
+            title.raycastTarget = false;
+            titleGo.GetComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.85f);
+            titleGo.GetComponent<Shadow>().effectDistance = new Vector2(1f, -1f);
+
+            var mapOuter = HudUiKit.CreateFramedRect(rootGo.transform, "MinimapFrame",
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -HeaderHeight), new Vector2(SquareFrameSize, SquareFrameSize), HudUiKit.TexCardSlot);
+            var inner = HudUiKit.CreateInsetHost(mapOuter.transform, "MapWell", HudUiKit.InsetCardSlot);
+            var mapGo = new GameObject("MapTex", typeof(RectTransform), typeof(RawImage));
+            mapGo.transform.SetParent(inner, false);
+            var mrt = (RectTransform)mapGo.transform;
+            mrt.anchorMin = Vector2.zero;
+            mrt.anchorMax = Vector2.one;
+            mrt.offsetMin = mrt.offsetMax = Vector2.zero;
+            var raw = mapGo.GetComponent<RawImage>();
+            raw.texture = BuildPreviewMapTexture();
+            raw.raycastTarget = false;
+
+            var zoneGo = new GameObject("ZoneTitle", typeof(RectTransform), typeof(Text), typeof(Shadow));
+            zoneGo.transform.SetParent(mapOuter.transform, false);
+            var zrt = (RectTransform)zoneGo.transform;
+            zrt.anchorMin = new Vector2(0f, 1f);
+            zrt.anchorMax = new Vector2(1f, 1f);
+            zrt.pivot = new Vector2(0.5f, 1f);
+            zrt.anchoredPosition = new Vector2(0f, -8f);
+            zrt.sizeDelta = new Vector2(-24f, 18f);
+            var zoneTxt = zoneGo.GetComponent<Text>();
+            zoneTxt.font = font;
+            zoneTxt.text = string.IsNullOrEmpty(zone) ? "Khar-Dûn" : zone;
+            zoneTxt.fontSize = 11;
+            zoneTxt.fontStyle = FontStyle.Bold;
+            zoneTxt.alignment = TextAnchor.MiddleCenter;
+            zoneTxt.color = GoldTitleColor;
+            zoneTxt.raycastTarget = false;
+            zoneGo.GetComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.9f);
+            zoneGo.GetComponent<Shadow>().effectDistance = new Vector2(1f, -1f);
+
+            var north = HudUiKit.CreateFramedRect(mapOuter.transform, "NorthTag",
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-10f, -8f), new Vector2(28f, 20f), HudUiKit.TexPanelMain);
+            var nGo = new GameObject("NTxt", typeof(RectTransform), typeof(Text));
+            nGo.transform.SetParent(north.transform, false);
+            var nrt = (RectTransform)nGo.transform;
+            nrt.anchorMin = Vector2.zero;
+            nrt.anchorMax = Vector2.one;
+            nrt.offsetMin = nrt.offsetMax = Vector2.zero;
+            var nTxt = nGo.GetComponent<Text>();
+            nTxt.font = font;
+            nTxt.text = "N";
+            nTxt.fontSize = 10;
+            nTxt.fontStyle = FontStyle.Bold;
+            nTxt.alignment = TextAnchor.MiddleCenter;
+            nTxt.color = GoldTitleColor;
+            nTxt.raycastTarget = false;
+
+            // Seta do herói no centro do poço
+            var arrow = new GameObject("PlayerArrow", typeof(RectTransform), typeof(Image));
+            arrow.transform.SetParent(inner, false);
+            var art = (RectTransform)arrow.transform;
+            art.anchorMin = art.anchorMax = art.pivot = new Vector2(0.5f, 0.5f);
+            art.anchoredPosition = Vector2.zero;
+            art.sizeDelta = new Vector2(16f, 18f);
+            var aimg = arrow.GetComponent<Image>();
+            aimg.sprite = HudUiKit.WhiteSprite;
+            aimg.color = new Color(0.98f, 0.86f, 0.38f, 1f);
+            aimg.raycastTarget = false;
+
+            return rootGo;
+        }
+
+        internal static Texture2D BuildPreviewMapTexture(int size = 256)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGB24, false)
+            {
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                name = "MinimapPreviewTex"
+            };
+            var pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float u = x / (float)(size - 1);
+                    float v = y / (float)(size - 1);
+                    // Terreno escuro (não é arte de moldura: só o poço do mapa na captura).
+                    float n = Mathf.PerlinNoise(u * 6.4f + 2.1f, v * 6.4f + 0.7f);
+                    float n2 = Mathf.PerlinNoise(u * 14f + 8f, v * 14f + 3f);
+                    float ridge = Mathf.Abs(n - 0.5f) * 2f;
+                    Color land = Color.Lerp(
+                        new Color(0.07f, 0.10f, 0.11f),
+                        new Color(0.16f, 0.22f, 0.18f),
+                        n);
+                    Color rock = new Color(0.18f, 0.17f, 0.14f);
+                    Color water = new Color(0.05f, 0.08f, 0.13f);
+                    Color c = n < 0.32f ? water : Color.Lerp(land, rock, ridge * 0.45f);
+                    c = Color.Lerp(c, new Color(0.10f, 0.14f, 0.10f), n2 * 0.25f);
+                    // Grade sutil
+                    if (x % 32 == 0 || y % 32 == 0)
+                        c = Color.Lerp(c, new Color(0.20f, 0.24f, 0.22f), 0.22f);
+                    // Trilha
+                    float path = 1f - Mathf.Abs((u * 0.7f + 0.15f) - v);
+                    if (path > 0.94f)
+                        c = Color.Lerp(c, new Color(0.28f, 0.24f, 0.16f), (path - 0.94f) / 0.06f);
+                    pixels[y * size + x] = c;
+                }
+            }
+            // Marcador de missão (ponto dourado) e um portal ciano — só para o poço não parecer vazio.
+            StampDot(pixels, size, (int)(size * 0.62f), (int)(size * 0.72f), 3, new Color(0.95f, 0.82f, 0.28f));
+            StampDot(pixels, size, (int)(size * 0.28f), (int)(size * 0.40f), 3, new Color(0.20f, 0.85f, 0.95f));
+            tex.SetPixels(pixels);
+            tex.Apply(false, false);
+            return tex;
+        }
+
+        private static void StampDot(Color[] pixels, int size, int cx, int cy, int r, Color col)
+        {
+            for (int y = cy - r; y <= cy + r; y++)
+            for (int x = cx - r; x <= cx + r; x++)
+            {
+                if ((uint)x >= (uint)size || (uint)y >= (uint)size) continue;
+                float d = Vector2.Distance(new Vector2(x, y), new Vector2(cx, cy));
+                if (d <= r)
+                    pixels[y * size + x] = Color.Lerp(pixels[y * size + x], col, 1f - d / (r + 0.5f));
+            }
+        }
+
         private void BuildMinimapUI(Transform canvasRoot)
         {
             // Container no canto superior direito, logo abaixo da faixa compacta de ícones Aion 2
@@ -192,14 +357,14 @@ namespace PlanetDiscover.Presentation
             rootRt.anchorMax = new Vector2(1f, 1f);
             rootRt.pivot = new Vector2(1f, 1f);
             rootRt.anchoredPosition = new Vector2(-12f - HudSafeArea.RightInset, -48f);
-            rootRt.sizeDelta = new Vector2(MapViewSize + 16f, MapViewSize + 80f);
+            rootRt.sizeDelta = new Vector2(RootWidth, RootHeight);
 
-            // 1. HEADER PILL (Nome da Zona / Planeta em Ouro Solar — estilo clean)
+            // 1. HEADER: título "MINIMAPA" (legível) + zoom. A zona vai para dentro do poço do mapa.
             var headerFrame = CreateFramedBox(_rootObj.transform, "MinimapHeader",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                Vector2.zero, new Vector2(MapViewSize + 4f, 32f), HudUiKit.TexPanelMain);
+                Vector2.zero, new Vector2(ChromeWidth, HeaderHeight), HudUiKit.TexPanelMain);
 
-            _zoneTitleText = CreateLabel(headerFrame.transform, "ZoneTitle", "Terra Nova", 15, FontStyle.Bold,
+            _minimapChromeTitle = CreateLabel(headerFrame.transform, "MinimapTitle", "MINIMAPA", 13, FontStyle.Bold,
                 GoldTitleColor, TextAnchor.MiddleCenter,
                 new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(8f, 0f), new Vector2(-46f, 0f));
 
@@ -207,10 +372,10 @@ namespace PlanetDiscover.Presentation
             CreateTinyButton(headerFrame.transform, "BtnZoomOut", "−", new Vector2(-24f, 0f), ZoomOut);
             CreateTinyButton(headerFrame.transform, "BtnZoomIn", "+", new Vector2(-4f, 0f), ZoomIn);
 
-            // 2. MOLDURA PRINCIPAL QUADRADA CLEAN (204x204)
+            // 2. MOLDURA QUADRADA frame_card_slot — o mapa preenche o poço interno.
             var mapOuter = CreateFramedBox(_rootObj.transform, "MinimapFrame",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -36f), new Vector2(MapViewSize + 8f, MapViewSize + 8f), HudUiKit.TexCardSlot);
+                new Vector2(0f, -HeaderHeight), new Vector2(SquareFrameSize, SquareFrameSize), HudUiKit.TexCardSlot);
 
             // Viewport com máscara (onde o mapa desliza suavemente sob o herói centralizado)
             var maskGo = new GameObject("MinimapMask", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
@@ -220,6 +385,10 @@ namespace PlanetDiscover.Presentation
             maskRt.anchorMax = Vector2.one;
             HudUiKit.PadWithNormalizedInsets(maskRt, HudUiKit.InsetCardSlot);
             maskGo.GetComponent<Image>().color = new Color(0.03f, 0.05f, 0.09f, 1f);
+
+            _zoneTitleText = CreateLabel(mapOuter.transform, "ZoneTitle", "Terra Nova", 11, FontStyle.Bold,
+                GoldTitleColor, TextAnchor.MiddleCenter,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(16f, -22f), new Vector2(-16f, -4f));
 
             // Conteúdo do mapa (RawImage que move conforme a posição do herói + zoom)
             var contentGo = new GameObject("MapContent", typeof(RectTransform), typeof(RawImage));
@@ -243,8 +412,8 @@ namespace PlanetDiscover.Presentation
 
             // Indicador minimalista de Norte ("N") no topo da moldura
             var northPill = CreateFramedBox(mapOuter.transform, "NorthTag",
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -2f), new Vector2(28f, 22f), HudUiKit.TexPanelMain);
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-10f, -8f), new Vector2(28f, 22f), HudUiKit.TexPanelMain);
             CreateLabel(northPill.transform, "NTxt", "N", 10, FontStyle.Bold,
                 GoldTitleColor, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
@@ -261,14 +430,14 @@ namespace PlanetDiscover.Presentation
             arrowImg.sprite = _playerArrowSprite;
             arrowImg.raycastTarget = false;
 
-            // 3. FOOTER PILL COMPACTO (Horário HH:MM — clicável para alternar Coordenadas X,Z)
-            var footerGo = CreateFramedBox(_rootObj.transform, "MinimapFooter",
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -(MapViewSize + 48f)), new Vector2(100f, 28f), HudUiKit.TexPanelMain);
+            // 3. FOOTER PILL sobre a base da moldura quadrada (não alonga o bloco).
+            var footerGo = CreateFramedBox(mapOuter.transform, "MinimapFooter",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 6f), new Vector2(100f, 22f), HudUiKit.TexPanelMain);
             var footerBtn = footerGo.AddComponent<Button>();
             footerBtn.onClick.AddListener(() => _showCoordsInFooter = !_showCoordsInFooter);
 
-            _clockFooterText = CreateLabel(footerGo.transform, "ClockFooterTxt", "12:00", 13, FontStyle.Bold,
+            _clockFooterText = CreateLabel(footerGo.transform, "ClockFooterTxt", "12:00", 12, FontStyle.Bold,
                 new Color(0.94f, 0.96f, 1f, 1f), TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         }

@@ -430,7 +430,7 @@ namespace PlanetDiscover.Presentation.UI
                 float x = -224f + i * 64f;
                 var slotGo = HudUiKit.CreateFramedRect(dock.transform, $"ClassSlot_{i + 1}",
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                    new Vector2(x, 10f), new Vector2(58f, 58f), HudUiKit.TexLootSlotCommon);
+                    new Vector2(x, 16f), new Vector2(HudUiKit.ActionSlotSize, HudUiKit.ActionSlotSize), HudUiKit.TexLootSlotCommon);
 
                 var iconHost = HudUiKit.CreateInsetHost(slotGo.transform, "IconHost", HudUiKit.InsetLootSlot);
                 var icoGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));

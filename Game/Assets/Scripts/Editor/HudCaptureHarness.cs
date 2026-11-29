@@ -95,7 +95,7 @@ namespace PlanetDiscover.Editor
             pots.Bind(session, () => session.PlayerSquad[0]);
             pots.ApplyRightInset(false);
 
-            BuildMinimapPlaceholder(canvasGo.transform, font, "Khar-Dûn");
+            HudMinimapController.BuildCapturePreview(canvasGo.transform, font, "Khar-Dûn");
 
             Canvas.ForceUpdateCanvases();
 
@@ -141,33 +141,6 @@ namespace PlanetDiscover.Editor
             var harvest = session.SideQuests.AcceptedQuests.Find(q => q.QuestId == "sq_world_botanical_supply");
             if (harvest != null) harvest.Progress = 2;
             return session;
-        }
-
-        private static void BuildMinimapPlaceholder(Transform root, Font font, string zone)
-        {
-            var go = HudUiKit.CreateFramedRect(root, "MinimapPlaceholder",
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-12f, -48f), new Vector2(220f, 284f), HudUiKit.TexCardSlot);
-            var inner = HudUiKit.CreateInsetHost(go.transform, "Inner", HudUiKit.InsetCardSlot);
-            var bg = inner.gameObject.AddComponent<Image>();
-            bg.color = new Color(0.10f, 0.14f, 0.16f, 1f);
-            bg.raycastTarget = false;
-            var labelGo = new GameObject("Zone", typeof(RectTransform), typeof(Text), typeof(Shadow));
-            labelGo.transform.SetParent(go.transform, false);
-            var lrt = (RectTransform)labelGo.transform;
-            lrt.anchorMin = new Vector2(0f, 1f);
-            lrt.anchorMax = new Vector2(1f, 1f);
-            lrt.pivot = new Vector2(0.5f, 1f);
-            lrt.anchoredPosition = new Vector2(0f, -6f);
-            lrt.sizeDelta = new Vector2(0f, 24f);
-            var t = labelGo.GetComponent<Text>();
-            t.font = font;
-            t.text = zone;
-            t.fontSize = 13;
-            t.fontStyle = FontStyle.Bold;
-            t.alignment = TextAnchor.MiddleCenter;
-            t.color = new Color(1f, 0.88f, 0.50f);
-            t.raycastTarget = false;
         }
 
         private static Texture2D RenderCanvas(Camera cam, int w, int h)
