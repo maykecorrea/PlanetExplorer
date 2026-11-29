@@ -168,7 +168,7 @@ namespace PlanetDiscover.Presentation
             return ColliderStyle.Box;
         }
 
-        /// <summary>Props cuja malha de runtime recebe MeshCollider não-convexo (precisam de isReadable no FBX).</summary>
+        /// <summary>Props que usam MeshCollider não-convexo com a malha decimada <c>_col</c> (nunca a malha visual).</summary>
         public static bool UsesNonConvexMeshCollider(string name) =>
             IsSolidPropName(name) && StyleFor(name) == ColliderStyle.MeshAccurate;
 
@@ -187,6 +187,67 @@ namespace PlanetDiscover.Presentation
         }
 
         public const string KharDunFbxMetaFolder = "Assets/Resources/Models/KharDun";
+        public const string CollisionResourceFolder = "Models/KharDun/Collision";
+        public const string CollisionAssetFolder = "Assets/Resources/Models/KharDun/Collision";
+
+        /// <summary>Nome canônico do catálogo (sem sufixo <c>(Clone)</c> ou numeração extra).</summary>
+        public static bool TryGetCatalogModelName(string objectName, out string modelName)
+        {
+            modelName = null;
+            if (string.IsNullOrEmpty(objectName)) return false;
+            string n = objectName.ToLowerInvariant();
+            int clone = n.IndexOf("(clone)", StringComparison.Ordinal);
+            if (clone >= 0) n = n.Substring(0, clone);
+            n = n.Trim();
+            string best = null;
+            for (int i = 0; i < SolidNames.Length; i++)
+            {
+                string s = SolidNames[i];
+                if (n == s || n.StartsWith(s, StringComparison.Ordinal))
+                {
+                    if (best == null || s.Length > best.Length)
+                        best = s;
+                }
+            }
+            if (best == null) return false;
+            modelName = best;
+            return true;
+        }
+
+        /// <summary>Carrega a malha decimada <c>{prop}_col</c>. Nunca devolve a malha visual.</summary>
+        public static bool TryLoadCollisionMesh(string propName, out Mesh mesh)
+        {
+            mesh = null;
+            if (string.IsNullOrEmpty(propName)) return false;
+            if (TryGetCatalogModelName(propName, out string catalog))
+                propName = catalog;
+            string path = CollisionResourceFolder + "/" + propName + "_col";
+            var loaded = Resources.LoadAll<Mesh>(path);
+            if (loaded != null)
+            {
+                for (int i = 0; i < loaded.Length; i++)
+                {
+                    if (loaded[i] != null)
+                    {
+                        mesh = loaded[i];
+                        return true;
+                    }
+                }
+            }
+            var go = Resources.Load<GameObject>(path);
+            if (go == null) return false;
+            var filters = go.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < filters.Length; i++)
+            {
+                if (filters[i] != null && filters[i].sharedMesh != null)
+                {
+                    mesh = filters[i].sharedMesh;
+                    return true;
+                }
+            }
+            return false;
+        }
+
 
         public static int ObstacleLayerIndex
         {
@@ -250,8 +311,42 @@ namespace PlanetDiscover.Presentation
             if (!IsSolidPropName(prop.name)) return 0;
 
             var style = StyleFor(prop.name);
-            int added = 0;
             var filters = prop.GetComponentsInChildren<MeshFilter>(true);
+
+            if (style == ColliderStyle.MeshAccurate)
+            {
+                if (TryLoadCollisionMesh(prop.name, out Mesh colMesh))
+                {
+                    Transform host = null;
+                    for (int i = 0; i < filters.Length; i++)
+                    {
+                        if (filters[i] != null && filters[i].sharedMesh != null &&
+                            filters[i].GetComponent<SkinnedMeshRenderer>() == null)
+                        {
+                            host = filters[i].transform;
+                            break;
+                        }
+                    }
+                    if (host == null) host = prop.transform;
+                    var existing = host.GetComponent<MeshCollider>();
+                    if (existing != null)
+                    {
+                        existing.sharedMesh = colMesh;
+                        existing.convex = false;
+                        ApplyObstacleLayer(host.gameObject);
+                        return 0;
+                    }
+                    var meshCol = host.gameObject.AddComponent<MeshCollider>();
+                    meshCol.sharedMesh = colMesh;
+                    meshCol.convex = false;
+                    ApplyObstacleLayer(host.gameObject);
+                    return 1;
+                }
+                // Sem _col: Box/cápsula por submalha, nunca a malha visual cheia.
+                style = ColliderStyle.CompoundPrimitives;
+            }
+
+            int added = 0;
             for (int i = 0; i < filters.Length; i++)
             {
                 var mf = filters[i];
@@ -295,11 +390,8 @@ namespace PlanetDiscover.Presentation
             var go = mf.gameObject;
             if (style == ColliderStyle.MeshAccurate)
             {
-                var meshCol = go.AddComponent<MeshCollider>();
-                meshCol.sharedMesh = mf.sharedMesh;
-                meshCol.convex = false;
-                ApplyObstacleLayer(go);
-                return true;
+                // A malha visual nunca entra no collider; sem _col o chamador cai em CompoundPrimitives.
+                style = ColliderStyle.CompoundPrimitives;
             }
 
             Bounds lb = mf.sharedMesh.bounds;

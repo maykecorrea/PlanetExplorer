@@ -179,7 +179,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void CatalogMeshColliderProps_HaveIsReadableInFbxMeta()
+        public void CollisionColMeshes_ExistReadable_VisualsAreNotReadable_AndStayUnder1500Tris()
         {
             string[] names = SolidWorldPropColliders.CatalogMeshColliderModelNames;
             Assert.Greater(names.Length, 0);
@@ -187,19 +187,119 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.False(System.Array.IndexOf(names, "crashed_ship_anu") >= 0);
             Assert.False(System.Array.IndexOf(names, "wreckage_debris_03") >= 0);
 
-            var missing = new List<string>();
-            var unreadable = new List<string>();
+            var missingVisual = new List<string>();
+            var missingCol = new List<string>();
+            var visualStillReadable = new List<string>();
+            var colUnreadable = new List<string>();
+            var overBudget = new List<string>();
+
             foreach (string name in names)
             {
-                if (!TryReadModelIsReadable(name, out bool readable, out string src))
+                if (!TryReadModelIsReadable(name, out bool visReadable, out string visSrc))
+                    missingVisual.Add(name);
+                else if (visReadable)
+                    visualStillReadable.Add(name + " @ " + visSrc);
+
+                string colName = name + "_col";
+                if (!TryReadModelIsReadable(colName, out bool colReadable, out string colSrc))
+                    missingCol.Add(colName);
+                else if (!colReadable)
+                    colUnreadable.Add(colName + " @ " + colSrc);
+
+                if (!TryFindCollisionFbx(colName, out string fbxPath))
+                    missingCol.Add(colName + ".fbx");
+                else
+                    Assert.IsTrue(File.Exists(fbxPath), fbxPath);
+
+                if (TryReadColTris(name, out int tris))
                 {
-                    missing.Add(name);
-                    continue;
+                    Assert.LessOrEqual(tris, 1500, name + " _col tem " + tris + " tris");
+                    if (tris > 1500) overBudget.Add(name + "=" + tris);
                 }
-                if (!readable) unreadable.Add(name + " @ " + src);
+                else
+                    overBudget.Add(name + " (sem contagem de tris)");
             }
-            Assert.IsEmpty(missing, "Meta/FBX não encontrado: " + string.Join(", ", missing));
-            Assert.IsEmpty(unreadable, "isReadable deve ser true: " + string.Join(", ", unreadable));
+
+            Assert.IsEmpty(missingVisual, "Visual .meta ausente: " + string.Join(", ", missingVisual));
+            Assert.IsEmpty(missingCol, "_col ausente: " + string.Join(", ", missingCol));
+            Assert.IsEmpty(visualStillReadable, "Visual deve ter isReadable 0: " + string.Join(", ", visualStillReadable));
+            Assert.IsEmpty(colUnreadable, "_col deve ter isReadable 1: " + string.Join(", ", colUnreadable));
+            Assert.IsEmpty(overBudget, "_col acima de 1500 tris: " + string.Join(", ", overBudget));
+        }
+
+        [Test]
+        public void MeshCollider_UsesColMesh_NeverTheVisualMesh()
+        {
+            string[] names = SolidWorldPropColliders.CatalogMeshColliderModelNames;
+            Assert.Contains("prop_basalt_columns", names);
+
+#if UNITY_EDITOR
+            int checkedMeshes = 0;
+            foreach (string name in names)
+            {
+                string assetPath = SolidWorldPropColliders.CollisionAssetFolder + "/" + name + "_col.fbx";
+                var assets = AssetDatabase.LoadAllAssetsAtPath(assetPath);
+                Mesh colMesh = null;
+                if (assets != null)
+                {
+                    for (int i = 0; i < assets.Length; i++)
+                    {
+                        colMesh = assets[i] as Mesh;
+                        if (colMesh != null) break;
+                    }
+                }
+                if (colMesh == null)
+                {
+                    var goAsset = AssetDatabase.LoadAssetAtPath<GameObject>(assetPath);
+                    if (goAsset != null)
+                    {
+                        var mfAsset = goAsset.GetComponentInChildren<MeshFilter>();
+                        if (mfAsset != null) colMesh = mfAsset.sharedMesh;
+                    }
+                }
+                if (colMesh == null) continue;
+                checkedMeshes++;
+                Assert.IsTrue(
+                    colMesh.name.IndexOf("_col", System.StringComparison.OrdinalIgnoreCase) >= 0,
+                    "Malha de colisão deve chamar *_col: " + colMesh.name);
+                Assert.LessOrEqual(colMesh.triangles.Length / 3, 1500, name);
+
+                var prop = CreateMeshColumn(null, name, new Vector3(checkedMeshes * 3f, 1f, 0f), new Vector3(0.5f, 2f, 0.5f));
+                Mesh visual = prop.GetComponent<MeshFilter>().sharedMesh;
+                SolidWorldPropColliders.EnsureOn(prop);
+                var mc = prop.GetComponentInChildren<MeshCollider>();
+                if (mc != null)
+                {
+                    Assert.IsNotNull(mc.sharedMesh);
+                    Assert.AreNotSame(visual, mc.sharedMesh, name + " não pode usar a malha visual no collider.");
+                    Assert.IsTrue(
+                        mc.sharedMesh.name.IndexOf("_col", System.StringComparison.OrdinalIgnoreCase) >= 0,
+                        name + " MeshCollider deve usar a malha _col, veio " + mc.sharedMesh.name);
+                    Assert.IsFalse(mc.convex);
+                }
+            }
+            // Se os assets ainda não foram importados neste Editor, o teste de arquivo acima já cobre o disco.
+            if (checkedMeshes == 0)
+                Assert.IsTrue(TryFindCollisionFbx("prop_basalt_columns_col", out _), "O FBX _col precisa existir no disco.");
+#else
+            Assert.IsTrue(TryFindCollisionFbx("prop_basalt_columns_col", out _), "O FBX _col precisa existir no disco.");
+#endif
+        }
+
+        [Test]
+        public void MissingColMesh_FallsBackToBox_NeverAssignsVisualToMeshCollider()
+        {
+            // Nome MeshAccurate (passage/arch) que não tem asset _col.
+            var go = CreateMeshColumn(null, "prop_sword_rock_missing_col_test", new Vector3(0f, 1f, 0f), new Vector3(1.2f, 2f, 0.6f));
+            Mesh visual = go.GetComponent<MeshFilter>().sharedMesh;
+            Assert.IsTrue(SolidWorldPropColliders.UsesNonConvexMeshCollider(go.name));
+            int added = SolidWorldPropColliders.EnsureOn(go);
+            Assert.Greater(added, 0);
+            var meshCols = go.GetComponentsInChildren<MeshCollider>(true);
+            for (int i = 0; i < meshCols.Length; i++)
+                Assert.AreNotSame(visual, meshCols[i].sharedMesh);
+            if (meshCols.Length == 0)
+                Assert.IsNotNull(go.GetComponent<BoxCollider>());
         }
 
         [Test]
@@ -311,16 +411,56 @@ namespace PlanetDiscover.Tests.EditMode
             return false;
         }
 
+        private static IEnumerable<string> EnumerateSearchRoots()
+        {
+            if (!string.IsNullOrEmpty(Application.dataPath))
+                yield return Path.Combine(Application.dataPath, "Resources/Models/KharDun");
+            yield return Path.Combine("Game/Assets/Resources/Models/KharDun");
+            yield return "/var/tmp/PE_propcol_wt/Game/Assets/Resources/Models/KharDun";
+            string env = System.Environment.GetEnvironmentVariable("PE_PROPCOL_WT");
+            if (!string.IsNullOrEmpty(env))
+                yield return Path.Combine(env, "Game/Assets/Resources/Models/KharDun");
+        }
+
         private static IEnumerable<string> EnumerateMetaCandidates(string modelName)
         {
             string file = modelName + ".fbx.meta";
-            if (!string.IsNullOrEmpty(Application.dataPath))
-                yield return Path.Combine(Application.dataPath, "Resources/Models/KharDun", file);
-            yield return Path.Combine("Game/Assets/Resources/Models/KharDun", file);
-            yield return Path.Combine("/var/tmp/PE_propcol_wt/Game/Assets/Resources/Models/KharDun", file);
-            string env = System.Environment.GetEnvironmentVariable("PE_PROPCOL_WT");
-            if (!string.IsNullOrEmpty(env))
-                yield return Path.Combine(env, "Game/Assets/Resources/Models/KharDun", file);
+            foreach (string root in EnumerateSearchRoots())
+            {
+                yield return Path.Combine(root, file);
+                yield return Path.Combine(root, "Collision", file);
+            }
+        }
+
+        private static bool TryFindCollisionFbx(string colModelName, out string path)
+        {
+            path = null;
+            string file = colModelName + ".fbx";
+            foreach (string root in EnumerateSearchRoots())
+            {
+                string candidate = Path.Combine(root, "Collision", file);
+                if (File.Exists(candidate)) { path = candidate; return true; }
+                candidate = Path.Combine(root, file);
+                if (File.Exists(candidate)) { path = candidate; return true; }
+            }
+            return false;
+        }
+
+        private static bool TryReadColTris(string propName, out int tris)
+        {
+            tris = 0;
+            foreach (string root in EnumerateSearchRoots())
+            {
+                string stats = Path.Combine(root, "Collision", "collision_mesh_stats.json");
+                if (!File.Exists(stats)) continue;
+                string json = File.ReadAllText(stats);
+                var m = Regex.Match(json,
+                    "\"name\"\\s*:\\s*\"" + Regex.Escape(propName) + "\"[\\s\\S]*?\"col_tris\"\\s*:\\s*(\\d+)");
+                if (!m.Success) continue;
+                tris = int.Parse(m.Groups[1].Value);
+                return true;
+            }
+            return false;
         }
 
         private static bool TryParseMetaReadable(string metaPath, out bool readable)

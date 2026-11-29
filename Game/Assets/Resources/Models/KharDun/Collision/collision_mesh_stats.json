@@ -1,0 +1,506 @@
+{
+  "props": [
+    {
+      "name": "prop_basalt_columns",
+      "visual_verts": 2728,
+      "visual_tris": 2400,
+      "visual_aabb_min": [
+        -0.9687314033508301,
+        -0.0034836754202842712,
+        -0.8270134329795837
+      ],
+      "visual_aabb_max": [
+        0.9565994143486023,
+        1.8885148763656616,
+        0.8247191309928894
+      ],
+      "col_verts": 1378,
+      "col_tris": 1200,
+      "col_path": "/var/tmp/PE_propcol_wt/Game/Assets/Resources/Models/KharDun/Collision/prop_basalt_columns_col.fbx",
+      "aabb_ok": true,
+      "occ_ok": true,
+      "occ": {
+        "false_fill": 18,
+        "empty": 22948,
+        "ratio": 0.0007843820812271222,
+        "worst_slice": 18
+      },
+      "aabb": {
+        "size_x_rel": 0.00837609373527554,
+        "center_x_rel": 0.004188062346703077,
+        "size_y_rel": 0.0017797607923870319,
+        "center_y_rel": 0.004105698397490706,
+        "size_z_rel": 0.00988103339432612,
+        "center_z_rel": 0.0045053359485677305
+      },
+      "attempt": {
+        "target": 1200,
+        "angle": 15.0,
+        "tris": 1200,
+        "verts": 1378,
+        "aabb_ok": true,
+        "occ_ok": true
+      },
+      "visual_stride_bytes": 48,
+      "col_stride_bytes": 12,
+      "index_bytes": 2,
+      "mb_before_visual_readable": 0.13861083984375,
+      "mb_after_col_readable": 0.02263641357421875,
+      "mb_after_visual_not_readable": 0.0,
+      "mb_after_total": 0.02263641357421875,
+      "mb_saved": 0.11597442626953125
+    },
+    {
+      "name": "prop_rock_cluster",
+      "visual_verts": 2955,
+      "visual_tris": 2000,
+      "visual_aabb_min": [
+        -0.9651994705200195,
+        -0.009376958012580872,
+        -0.5989354252815247
+      ],
+      "visual_aabb_max": [
+        0.9642263054847717,
+        0.9545798301696777,
+        0.5989388227462769
+      ],
+      "col_verts": 1081,
+      "col_tris": 1000,
+      "col_path": "/var/tmp/PE_propcol_wt/Game/Assets/Resources/Models/KharDun/Collision/prop_rock_cluster_col.fbx",
+      "aabb_ok": true,
+      "occ_ok": true,
+      "occ": {
+        "false_fill": 71,
+        "empty": 21356,
+        "ratio": 0.003324592620340888,
+        "worst_slice": 44
+      },
+      "aabb": {
+        "size_x_rel": 0.017456754925921195,
+        "center_x_rel": 0.002403013840549104,
+        "size_y_rel": 0.034891304139474694,
+        "center_y_rel": 0.000468325543262886,
+        "size_z_rel": 0.02677882803977271,
+        "center_z_rel": 0.0065752364184179565
+      },
+      "attempt": {
+        "target": 1000,
+        "angle": 8.0,
+        "tris": 1000,
+        "verts": 1081,
+        "aabb_ok": true,
+        "occ_ok": true
+      },
+      "visual_stride_bytes": 48,
+      "col_stride_bytes": 12,
+      "index_bytes": 2,
+      "mb_before_visual_readable": 0.1467132568359375,
+      "mb_after_col_readable": 0.018093109130859375,
+      "mb_after_visual_not_readable": 0.0,
+      "mb_after_total": 0.018093109130859375,
+      "mb_saved": 0.12862014770507812
+    },
+    {
+      "name": "prop_crystal_cluster",
+      "visual_verts": 2627,
+      "visual_tris": 2199,
+      "visual_aabb_min": [
+        -0.9530913829803467,
+        -0.008956492878496647,
+        -0.9973157644271851
+      ],
+      "visual_aabb_max": [
+        0.95170658826828,
+        1.6399115324020386,
+        0.9987514019012451
+      ],
+      "col_verts": 1394,
+      "col_tris": 1200,
+      "col_path": "/var/tmp/PE_propcol_wt/Game/Assets/Resources/Models/KharDun/Collision/prop_crystal_cluster_col.fbx",
+      "aabb_ok": true,
+      "occ_ok": true,
+      "occ": {
+        "false_fill": 50,
+        "empty": 20581,
+        "ratio": 0.0024294251979981537,
+        "worst_slice": 23
+      },
+      "aabb": {
+        "size_x_rel": 0.007707682097885397,
+        "center_x_rel": 0.0006231145098783348,
+        "size_y_rel": 0.013845217091049059,
+        "center_y_rel": 0.00513439844160967,
+        "size_z_rel": 0.016923028686009655,
+        "center_z_rel": 0.004830023485709252
+      },
+      "attempt": {
+        "target": 1200,
+        "angle": 8.0,
+        "tris": 1200,
+        "verts": 1394,
+        "aabb_ok": true,
+        "occ_ok": true
+      },
+      "visual_stride_bytes": 48,
+      "col_stride_bytes": 12,
+      "index_bytes": 2,
+      "mb_before_visual_readable": 0.13283729553222656,
+      "mb_after_col_readable": 0.02281951904296875,
+      "mb_after_visual_not_readable": 0.0,
+      "mb_after_total": 0.02281951904296875,
+      "mb_saved": 0.11001777648925781
+    },
+    {
+      "name": "prop_mine_support_arch",
+      "visual_verts": 4406,
+      "visual_tris": 1999,
+      "visual_aabb_min": [
+        -1.0026954412460327,
+        -0.006254463456571102,
+        -0.5581085681915283
+      ],
+      "visual_aabb_max": [
+        1.0152450799942017,
+        1.8353376388549805,
+        0.5658822655677795
+      ],
+      "col_verts": 1681,
+      "col_tris": 1200,
+      "col_path": "/var/tmp/PE_propcol_wt/Game/Assets/Resources/Models/KharDun/Collision/prop_mine_support_arch_col.fbx",
+      "aabb_ok": true,
+      "occ_ok": true,
+      "occ": {
+        "false_fill": 55,
+        "empty": 27029,
+        "ratio": 0.0020348514558437233,
+        "worst_slice": 33
+      },
+      "aabb": {
+        "size_x_rel": 0.0025470660181364144,
+        "center_x_rel": 0.008023854611893208,
+        "size_y_rel": 0.006432124918616135,
+        "center_y_rel": 0.0032160624593080677,
+        "size_z_rel": 0.01047926133754345,
+        "center_z_rel": 0.005239630668771725
+      },
+      "attempt": {
+        "target": 1200,
+        "angle": 12.0,
+        "tris": 1200,
+        "verts": 1681,
+        "aabb_ok": true,
+        "occ_ok": true
+      },
+      "visual_stride_bytes": 48,
+      "col_stride_bytes": 12,
+      "index_bytes": 2,
+      "mb_before_visual_readable": 0.21312904357910156,
+      "mb_after_col_readable": 0.026103973388671875,
+      "mb_after_visual_not_readable": 0.0,
+      "mb_after_total": 0.026103973388671875,
+      "mb_saved": 0.1870250701904297
+    },
+    {
+      "name": "prop_stone_stairs",
+      "visual_verts": 1575,
+      "visual_tris": 1799,
+      "visual_aabb_min": [
+        -0.9658030867576599,
+        -0.0004492679436225444,
+        -1.0032254457473755
+      ],
+      "visual_aabb_max": [
+        0.9704723954200745,
+        1.0401554107666016,
+        0.9983950257301331
+      ],
+      "col_verts": 1128,
+      "col_tris": 1200,
+      "col_path": "/var/tmp/PE_propcol_wt/Game/Assets/Resources/Models/KharDun/Collision/prop_stone_stairs_col.fbx",
+      "aabb_ok": true,
+      "occ_ok": true,
+      "occ": {
+        "false_fill": 62,
+        "empty": 24296,
+        "ratio": 0.0025518603885413237,
+        "worst_slice": 52
+      },
+      "aabb": {
+        "size_x_rel": 0.0009207853690923455,
+        "center_x_rel": 0.0004604080761176005,
+        "size_y_rel": 0.010014863862484928,
+        "center_y_rel": 0.0007088830909960506,
+        "size_z_rel": 0.0021763095407547344,
+        "center_z_rel": 0.0010881696594744388
+      },
+      "attempt": {
+        "target": 1200,
+        "angle": 6.0,
+        "tris": 1200,
+        "verts": 1128,
+        "aabb_ok": true,
+        "occ_ok": true
+      },
+      "visual_stride_bytes": 48,
+      "col_stride_bytes": 12,
+      "index_bytes": 2,
+      "mb_before_visual_readable": 0.08239173889160156,
+      "mb_after_col_readable": 0.019775390625,
+      "mb_after_visual_not_readable": 0.0,
+      "mb_after_total": 0.019775390625,
+      "mb_saved": 0.06261634826660156
+    },
+    {
+      "name": "prop_sword_rock_a",
+      "visual_verts": 2932,
+      "visual_tris": 2200,
+      "visual_aabb_min": [
+        -0.7789683938026428,
+        -0.005982374306768179,
+        -0.6676838994026184
+      ],
+      "visual_aabb_max": [
+        0.7752731442451477,
+        1.9203400611877441,
+        0.6688846349716187
+      ],
+      "col_verts": 1497,
+      "col_tris": 1200,
+      "col_path": "/var/tmp/PE_propcol_wt/Game/Assets/Resources/Models/KharDun/Collision/prop_sword_rock_a_col.fbx",
+      "aabb_ok": true,
+      "occ_ok": true,
+      "occ": {
+        "false_fill": 25,
+        "empty": 26558,
+        "ratio": 0.0009413359439716846,
+        "worst_slice": 15
+      },
+      "aabb": {
+        "size_x_rel": 0.001845002459364118,
+        "center_x_rel": 0.003480673263678578,
+        "size_y_rel": 0.011523987255776351,
+        "center_y_rel": 0.0003434583620786323,
+        "size_z_rel": 0.007513233648027328,
+        "center_z_rel": 0.004512328363933125
+      },
+      "attempt": {
+        "target": 1200,
+        "angle": 12.0,
+        "tris": 1200,
+        "verts": 1497,
+        "aabb_ok": true,
+        "occ_ok": true
+      },
+      "visual_stride_bytes": 48,
+      "col_stride_bytes": 12,
+      "index_bytes": 2,
+      "mb_before_visual_readable": 0.1468048095703125,
+      "mb_after_col_readable": 0.023998260498046875,
+      "mb_after_visual_not_readable": 0.0,
+      "mb_after_total": 0.023998260498046875,
+      "mb_saved": 0.12280654907226562
+    },
+    {
+      "name": "prop_sword_rock_b",
+      "visual_verts": 4263,
+      "visual_tris": 2200,
+      "visual_aabb_min": [
+        -0.9771274328231812,
+        -0.008578872308135033,
+        -0.7676260471343994
+      ],
+      "visual_aabb_max": [
+        0.9681605696678162,
+        1.2970387935638428,
+        0.7660583853721619
+      ],
+      "col_verts": 1705,
+      "col_tris": 1200,
+      "col_path": "/var/tmp/PE_propcol_wt/Game/Assets/Resources/Models/KharDun/Collision/prop_sword_rock_b_col.fbx",
+      "aabb_ok": true,
+      "occ_ok": true,
+      "occ": {
+        "false_fill": 31,
+        "empty": 23914,
+        "ratio": 0.0012963117838922806,
+        "worst_slice": 15
+      },
+      "aabb": {
+        "size_x_rel": 0.008725318597119865,
+        "center_x_rel": 0.0043626439782971935,
+        "size_y_rel": 0.021777587660690913,
+        "center_y_rel": 0.010888793830345456,
+        "size_z_rel": 0.013163133153700157,
+        "center_z_rel": 0.004702779018393254
+      },
+      "attempt": {
+        "target": 1200,
+        "angle": 12.0,
+        "tris": 1200,
+        "verts": 1705,
+        "aabb_ok": true,
+        "occ_ok": true
+      },
+      "visual_stride_bytes": 48,
+      "col_stride_bytes": 12,
+      "index_bytes": 2,
+      "mb_before_visual_readable": 0.207733154296875,
+      "mb_after_col_readable": 0.026378631591796875,
+      "mb_after_visual_not_readable": 0.0,
+      "mb_after_total": 0.026378631591796875,
+      "mb_saved": 0.18135452270507812
+    },
+    {
+      "name": "prop_fissured_cliff_block",
+      "visual_verts": 4037,
+      "visual_tris": 2000,
+      "visual_aabb_min": [
+        -0.974022626876831,
+        -0.012500650249421597,
+        -1.024135708808899
+      ],
+      "visual_aabb_max": [
+        0.978276789188385,
+        0.9438300132751465,
+        1.0453729629516602
+      ],
+      "col_verts": 1746,
+      "col_tris": 1400,
+      "col_path": "/var/tmp/PE_propcol_wt/Game/Assets/Resources/Models/KharDun/Collision/prop_fissured_cliff_block_col.fbx",
+      "aabb_ok": true,
+      "occ_ok": true,
+      "occ": {
+        "false_fill": 44,
+        "empty": 22501,
+        "ratio": 0.0019554686458379627,
+        "worst_slice": 42
+      },
+      "aabb": {
+        "size_x_rel": 0.0034558676354518518,
+        "center_x_rel": 0.0017279185524837954,
+        "size_y_rel": 0.04604861234638569,
+        "center_y_rel": 0.0154577256873137,
+        "size_z_rel": 0.013573962102950319,
+        "center_z_rel": 0.0028157353999033194
+      },
+      "attempt": {
+        "target": 1400,
+        "angle": 12.0,
+        "tris": 1400,
+        "verts": 1746,
+        "aabb_ok": true,
+        "occ_ok": true
+      },
+      "visual_stride_bytes": 48,
+      "col_stride_bytes": 12,
+      "index_bytes": 2,
+      "mb_before_visual_readable": 0.1962432861328125,
+      "mb_after_col_readable": 0.02799224853515625,
+      "mb_after_visual_not_readable": 0.0,
+      "mb_after_total": 0.02799224853515625,
+      "mb_saved": 0.16825103759765625
+    },
+    {
+      "name": "cave_wall_passage_01",
+      "visual_verts": 1727,
+      "visual_tris": 2800,
+      "visual_aabb_min": [
+        -0.9494457244873047,
+        0.0024429515469819307,
+        -0.3547379970550537
+      ],
+      "visual_aabb_max": [
+        0.9481876492500305,
+        1.395099401473999,
+        0.3512803912162781
+      ],
+      "col_verts": 848,
+      "col_tris": 1199,
+      "col_path": "/var/tmp/PE_propcol_wt/Game/Assets/Resources/Models/KharDun/Collision/cave_wall_passage_01_col.fbx",
+      "aabb_ok": true,
+      "occ_ok": true,
+      "occ": {
+        "false_fill": 40,
+        "empty": 19213,
+        "ratio": 0.0020819236974964866,
+        "worst_slice": 17
+      },
+      "aabb": {
+        "size_x_rel": 0.0009163550690887874,
+        "center_x_rel": 0.002885651551885975,
+        "size_y_rel": 0.0031068828119857404,
+        "center_y_rel": 0.0015534414059928702,
+        "size_z_rel": 0.003102906596297871,
+        "center_z_rel": 0.0017839982244019282
+      },
+      "attempt": {
+        "target": 1200,
+        "angle": 12.0,
+        "tris": 1199,
+        "verts": 848,
+        "aabb_ok": true,
+        "occ_ok": true
+      },
+      "visual_stride_bytes": 48,
+      "col_stride_bytes": 12,
+      "index_bytes": 2,
+      "mb_before_visual_readable": 0.0950775146484375,
+      "mb_after_col_readable": 0.016565322875976562,
+      "mb_after_visual_not_readable": 0.0,
+      "mb_after_total": 0.016565322875976562,
+      "mb_saved": 0.07851219177246094
+    },
+    {
+      "name": "cave_entrance_arch_khardun",
+      "visual_verts": 7393,
+      "visual_tris": 5972,
+      "visual_aabb_min": [
+        -0.9367519617080688,
+        0.0,
+        -0.9393374919891357
+      ],
+      "visual_aabb_max": [
+        0.9367519617080688,
+        1.688614010810852,
+        0.9393374919891357
+      ],
+      "col_verts": 2305,
+      "col_tris": 1400,
+      "col_path": "/var/tmp/PE_propcol_wt/Game/Assets/Resources/Models/KharDun/Collision/cave_entrance_arch_khardun_col.fbx",
+      "aabb_ok": true,
+      "occ_ok": true,
+      "occ": {
+        "false_fill": 68,
+        "empty": 22563,
+        "ratio": 0.003013783628063644,
+        "worst_slice": 34
+      },
+      "aabb": {
+        "size_x_rel": 0.0,
+        "center_x_rel": 0.0,
+        "size_y_rel": 0.02302684177565444,
+        "center_y_rel": 0.008079069709323344,
+        "size_z_rel": 0.0,
+        "center_z_rel": 0.0
+      },
+      "attempt": {
+        "target": 1400,
+        "angle": 12.0,
+        "tris": 1400,
+        "verts": 2305,
+        "aabb_ok": true,
+        "occ_ok": true
+      },
+      "visual_stride_bytes": 48,
+      "col_stride_bytes": 12,
+      "index_bytes": 2,
+      "mb_before_visual_readable": 0.37259674072265625,
+      "mb_after_col_readable": 0.034389495849609375,
+      "mb_after_visual_not_readable": 0.0,
+      "mb_after_total": 0.034389495849609375,
+      "mb_saved": 0.3382072448730469
+    }
+  ],
+  "visual_stride": 48,
+  "col_stride": 12
+}
