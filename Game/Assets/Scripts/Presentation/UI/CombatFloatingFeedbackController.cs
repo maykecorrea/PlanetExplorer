@@ -59,24 +59,26 @@ namespace PlanetDiscover.Presentation.UI
             badge.AddToClassList("pd-panel");
             badge.style.position = Position.Absolute;
             badge.style.top = 96 + (_activeItems.Count * 48);
-            badge.style.paddingTop = 8;
-            badge.style.paddingBottom = 8;
-            badge.style.paddingLeft = 18;
-            badge.style.paddingRight = 18;
             badge.style.fontSize = style == CombatFeedbackStyle.SkillchainBurst || style == CombatFeedbackStyle.MagicBurst ? 20 : 16;
             badge.style.unityFontStyleAndWeight = FontStyle.Bold;
+            OrnateUiFrames.ApplySlimRowFrame(badge);
+            // pd-loot-feed-row ancora left/right=0 (faixa do feed); o toast do HUD fica centrado e com largura do texto.
+            badge.RemoveFromClassList("pd-loot-feed-row");
+            badge.style.left = StyleKeyword.Auto;
+            badge.style.right = StyleKeyword.Auto;
+            badge.style.width = StyleKeyword.Auto;
+            badge.style.maxWidth = 760;
+            badge.style.alignSelf = Align.Center;
 
             switch (style)
             {
                 case CombatFeedbackStyle.CriticalDamage:
                 case CombatFeedbackStyle.AchievementToast:
                     badge.style.color = new Color(1.0f, 0.86f, 0.36f);
-                    _ui.ApplyArtIfPresent(badge, "frame_deity_gold");
                     break;
                 case CombatFeedbackStyle.SkillchainBurst:
                 case CombatFeedbackStyle.MagicBurst:
                     badge.style.color = new Color(0.32f, 0.92f, 1.0f);
-                    _ui.ApplyArtIfPresent(badge, "frame_panel_main");
                     break;
                 case CombatFeedbackStyle.Heal:
                     badge.style.color = new Color(0.32f, 0.96f, 0.56f);

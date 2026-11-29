@@ -555,7 +555,12 @@ namespace PlanetDiscover.Presentation
             if (_toastTimer > 0f)
             {
                 _toastTimer -= Time.unscaledDeltaTime;
-                if (_toastTimer <= 0f && _toastText != null) _toastText.text = "";
+                if (_toastTimer <= 0f && _toastText != null)
+                {
+                    _toastText.text = "";
+                    if (_toastText.transform.parent != null && _toastText.transform.parent.parent != null)
+                        _toastText.transform.parent.parent.gameObject.SetActive(false);
+                }
             }
 
             bool slowMoActive = SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.IsActive;
@@ -1484,36 +1489,28 @@ namespace PlanetDiscover.Presentation
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
 
-            // Faixa superior de objetivo
-            var topBar = new GameObject("ObjectiveBar");
-            topBar.transform.SetParent(cGo.transform, false);
-            var trt = topBar.AddComponent<RectTransform>();
-            trt.anchorMin = new Vector2(0.5f, 1f); trt.anchorMax = new Vector2(0.5f, 1f);
-            trt.pivot = new Vector2(0.5f, 1f);
-            trt.anchoredPosition = new Vector2(0f, -12f);
-            trt.sizeDelta = new Vector2(1180f, 44f);
-            topBar.AddComponent<Image>().color = new Color(0.04f, 0.05f, 0.09f, 0.80f);
-            _objectiveText = CreateHudText(topBar.transform, "ObjectiveText", "", font, 17, new Color(1f, 0.90f, 0.56f), trt.sizeDelta);
+            // Rastreador de missão no topo (moldura banner_checkpoint_saved — sem faixa plana)
+            var topBar = HudUiKit.CreateFramedRect(cGo.transform, "ObjectiveBar",
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -6f), new Vector2(680f, 140f), HudUiKit.TexBanner);
+            var objHost = HudUiKit.CreateInsetHost(topBar.transform, "ObjectiveInner", HudUiKit.InsetBanner);
+            _objectiveText = CreateHudText(objHost, "ObjectiveText", "", font, 16, new Color(1f, 0.90f, 0.56f), Vector2.zero);
+            StretchHudText(_objectiveText);
+            HudUiKit.ApplyTopCenterSafeArea((RectTransform)topBar.transform, 680f, 140f, -6f);
 
-            // Toast central-superior
-            var toastGo = new GameObject("ToastText");
-            toastGo.transform.SetParent(cGo.transform, false);
-            var tort = toastGo.AddComponent<RectTransform>();
-            tort.anchorMin = new Vector2(0.5f, 1f); tort.anchorMax = new Vector2(0.5f, 1f);
-            tort.anchoredPosition = new Vector2(0f, -84f);
-            tort.sizeDelta = new Vector2(1040f, 40f);
-            _toastText = CreateHudText(toastGo.transform, "Toast", "", font, 18, new Color(0.45f, 0.96f, 1f), tort.sizeDelta);
+            // Toast central-superior na mesma família de moldura
+            var toastGo = HudUiKit.CreateFramedRect(cGo.transform, "ToastText",
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -148f), new Vector2(560f, 100f), HudUiKit.TexBanner);
+            var toastHost = HudUiKit.CreateInsetHost(toastGo.transform, "ToastInner", HudUiKit.InsetBanner);
+            _toastText = CreateHudText(toastHost, "Toast", "", font, 17, new Color(0.45f, 0.96f, 1f), Vector2.zero);
+            StretchHudText(_toastText);
+            HudUiKit.ApplyTopCenterSafeArea((RectTransform)toastGo.transform, 560f, 100f, -148f);
+            toastGo.SetActive(false);
 
-            // Barra inferior de prompt contextual [F]
-            var botBar = new GameObject("PromptBar");
-            botBar.transform.SetParent(cGo.transform, false);
-            var brt = botBar.AddComponent<RectTransform>();
-            brt.anchorMin = new Vector2(0.5f, 0f); brt.anchorMax = new Vector2(0.5f, 0f);
-            brt.pivot = new Vector2(0.5f, 0f);
-            brt.anchoredPosition = new Vector2(0f, 16f);
-            brt.sizeDelta = new Vector2(920f, 38f);
-            botBar.AddComponent<Image>().color = new Color(0.04f, 0.05f, 0.09f, 0.78f);
-            _promptText = CreateHudText(botBar.transform, "PromptText", "", font, 16, Color.white, brt.sizeDelta);
+            // A faixa solta de prompt [F] / dicas de controle foi removida:
+            // a interação passa a ser o prompt flutuante no mundo (feat/interact-prompt-rebind).
+            _promptText = null;
 
             // HUD Unificado de Vitais (HP/MP/EXP), Classe Ativa, Soberanos e Barra Exclusiva das Skills da Classe
             var compactHud = gameObject.GetComponent<CompactSceneVitalsAndClassBarHud>()
@@ -1523,7 +1520,12 @@ namespace PlanetDiscover.Presentation
 
         private void ShowToast(string msg)
         {
-            if (_toastText != null) _toastText.text = msg;
+            if (_toastText != null)
+            {
+                _toastText.text = msg;
+                if (_toastText.transform.parent != null && _toastText.transform.parent.parent != null)
+                    _toastText.transform.parent.parent.gameObject.SetActive(true); // ToastText root (host -> inner -> text)
+            }
             _toastTimer = 4.5f;
             PlanetDiscover.Presentation.Audio.SfxBus.RaiseToast(msg); // ui/error · notification · quest_complete (SfxEventRouter)
         }
@@ -1541,7 +1543,26 @@ namespace PlanetDiscover.Presentation
             t.fontStyle = FontStyle.Bold;
             t.alignment = TextAnchor.MiddleCenter;
             t.color = col;
+            t.raycastTarget = false;
+            var sh = go.AddComponent<Shadow>();
+            sh.effectColor = new Color(0f, 0f, 0f, 0.90f);
+            sh.effectDistance = new Vector2(1f, -1f);
             return t;
+        }
+
+        private static void StretchHudText(Text t)
+        {
+            if (t == null) return;
+            var rt = (RectTransform)t.transform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = 12;
+            t.resizeTextMaxSize = t.fontSize;
         }
 
         // Nomes exibidos ao jogador vêm do Bestiário (MonsterBestiaryCodex.Name) — nunca o id interno do socket.

@@ -191,7 +191,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             _partyPanel = CreatePanel(root, "AionPartyListPanel",
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(12f, -54f), new Vector2(276f, 246f), new Color(0.03f, 0.04f, 0.07f, 0.44f));
+                new Vector2(12f, -54f), new Vector2(276f, 246f), new Color(0f, 0f, 0f, 0f));
+            HudUiKit.AddFrame(_partyPanel.transform, HudUiKit.TexPanelMain);
 
             // Cabeçalho do Grupo + botões compactos [-][+][Grupo]
             var header = CreatePanel(_partyPanel.transform, "PartyHeader",
@@ -304,24 +305,20 @@ namespace PlanetDiscover.Presentation.UI
         {
             _questTrackerPanel = CreatePanel(root, "AionQuestTrackerPanel",
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-12f, -326f), new Vector2(216f, 138f), new Color(0.03f, 0.04f, 0.08f, 0.48f));
+                new Vector2(-12f, -326f), new Vector2(240f, 156f), new Color(0f, 0f, 0f, 0f));
+            HudUiKit.AddFrame(_questTrackerPanel.transform, HudUiKit.TexDeityGold);
             var btn = _questTrackerPanel.AddComponent<Button>();
             btn.targetGraphic = _questTrackerPanel.GetComponent<Image>();
             btn.onClick.AddListener(() => _hud?.ToggleTab(HudTab.StoryCampaign));
 
-            var topBar = CreatePanel(_questTrackerPanel.transform, "QuestAccentLine",
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
-                Vector2.zero, new Vector2(0f, 2f), new Color(0.96f, 0.56f, 0.22f, 0.85f));
-            topBar.GetComponent<Image>().raycastTarget = false;
-
             _questTitleText = CreateLabel(_questTrackerPanel.transform, "QuestTitle", "◆ Crônicas de ANU", 12, FontStyle.Bold,
                 new Color(1.0f, 0.72f, 0.34f), TextAnchor.UpperLeft,
-                new Vector2(0f, 0.74f), new Vector2(1f, 1f), new Vector2(8f, 0f), new Vector2(-8f, -6f));
+                new Vector2(0f, 0.74f), new Vector2(1f, 1f), new Vector2(16f, -10f), new Vector2(-16f, -8f));
             AddShadow(_questTitleText.gameObject);
 
             _questBodyText = CreateLabel(_questTrackerPanel.transform, "QuestBody", "Explore o mundo...", 11, FontStyle.Normal,
                 new Color(0.88f, 0.91f, 0.96f), TextAnchor.UpperLeft,
-                new Vector2(0f, 0f), new Vector2(1f, 0.74f), new Vector2(8f, 6f), new Vector2(-8f, -2f));
+                new Vector2(0f, 0f), new Vector2(1f, 0.74f), new Vector2(16f, 10f), new Vector2(-16f, -8f));
             AddShadow(_questBodyText.gameObject);
         }
 
@@ -332,7 +329,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             _chatPanel = CreatePanel(root, "AionBottomLeftChatLog",
                 new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(12f, 12f), new Vector2(410f, 152f), new Color(0.02f, 0.03f, 0.06f, 0.42f));
+                new Vector2(12f, 12f), new Vector2(410f, 152f), new Color(0f, 0f, 0f, 0f));
+            HudUiKit.AddFrame(_chatPanel.transform, HudUiKit.TexPanelMain);
             _chatPanel.GetComponent<Image>().raycastTarget = false;
 
             _chatLogText = CreateLabel(_chatPanel.transform, "ChatLogTxt", "", 12, FontStyle.Normal,
@@ -348,10 +346,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             _dpsPanel = CreatePanel(root, "AionBottomRightDpsMeter",
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-12f, 12f), new Vector2(286f, 154f), new Color(0.03f, 0.05f, 0.08f, 0.68f));
-            var outl = _dpsPanel.AddComponent<Outline>();
-            outl.effectColor = new Color(0.32f, 0.54f, 0.72f, 0.45f);
-            outl.effectDistance = new Vector2(1f, -1f);
+                new Vector2(-12f, 12f), new Vector2(286f, 154f), new Color(0f, 0f, 0f, 0f));
+            HudUiKit.AddFrame(_dpsPanel.transform, HudUiKit.TexPanelMain);
 
             var hdr = CreatePanel(_dpsPanel.transform, "DpsHeader",
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
@@ -417,21 +413,15 @@ namespace PlanetDiscover.Presentation.UI
             drt.anchoredPosition = new Vector2(0f, 10f);
             drt.sizeDelta = new Vector2(760f, 168f);
 
-            // Arte opcional do Google Flow p/ a moldura das asas
-            var wingArt = LoadHudSprite("Textures/UI/hud_header/hud_action_wing_frame");
-            if (wingArt != null)
-            {
-                var artGo = new GameObject("AionWingArtBg", typeof(RectTransform), typeof(Image));
-                artGo.transform.SetParent(_centerDockRoot.transform, false);
-                var artRt = (RectTransform)artGo.transform;
-                artRt.anchorMin = Vector2.zero;
-                artRt.anchorMax = new Vector2(1f, 0.78f);
-                artRt.offsetMin = new Vector2(-18f, -6f);
-                artRt.offsetMax = new Vector2(18f, 6f);
-                var artImg = artGo.GetComponent<Image>();
-                artImg.sprite = wingArt;
-                artImg.raycastTarget = false;
-            }
+            // Asas 2D já importadas (RawImage — as texturas não são readable para Sprite.Create)
+            var wingGo = new GameObject("AionWingArtBg", typeof(RectTransform));
+            wingGo.transform.SetParent(_centerDockRoot.transform, false);
+            var artRt = (RectTransform)wingGo.transform;
+            artRt.anchorMin = Vector2.zero;
+            artRt.anchorMax = new Vector2(1f, 0.78f);
+            artRt.offsetMin = new Vector2(-18f, -6f);
+            artRt.offsetMax = new Vector2(18f, 6f);
+            HudUiKit.AddFrame(wingGo.transform, HudUiKit.TexWing);
 
             // A. Faixa de 4 Tiles de Buff / Cooldown / Combo no topo central (igual aos 4 ícones 11/16/18/1min do print!)
             for (int i = 0; i < 4; i++)
@@ -439,17 +429,19 @@ namespace PlanetDiscover.Presentation.UI
                 float x = (i - 1.5f) * 44f;
                 var tileGo = CreatePanel(_centerDockRoot.transform, $"BuffTile_{i}",
                     new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                    new Vector2(x, -2f), new Vector2(38f, 38f), new Color(0.08f, 0.14f, 0.24f, 0.88f));
-                var tout = tileGo.AddComponent<Outline>();
-                tout.effectColor = new Color(0.45f, 0.76f, 0.98f, 0.85f);
-                tout.effectDistance = new Vector2(1.1f, -1.1f);
+                    new Vector2(x, -2f), new Vector2(38f, 38f), new Color(0f, 0f, 0f, 0f));
+                HudUiKit.AddFrame(tileGo.transform, HudUiKit.TexLootSlotCommon);
+                var tintHost = HudUiKit.CreateInsetHost(tileGo.transform, "TintBg", HudUiKit.InsetLootSlot);
+                var tintImg = tintHost.gameObject.AddComponent<Image>();
+                tintImg.color = new Color(0.08f, 0.14f, 0.24f, 0.88f);
+                tintImg.raycastTarget = false;
                 var timerTxt = CreateLabel(tileGo.transform, "Timer", "", 13, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter,
                     new Vector2(0f, 0.34f), Vector2.one, Vector2.zero, Vector2.zero);
                 AddShadow(timerTxt.gameObject);
                 var tagTxt = CreateLabel(tileGo.transform, "Tag", "", 8, FontStyle.Bold, new Color(0.86f, 0.94f, 1f), TextAnchor.LowerCenter,
                     Vector2.zero, new Vector2(1f, 0.42f), Vector2.zero, new Vector2(0f, 2f));
                 tileGo.SetActive(false);
-                _buffTiles.Add(new BuffTileUi { Root = tileGo, Bg = tileGo.GetComponent<Image>(), TimerText = timerTxt, TagText = tagTxt });
+                _buffTiles.Add(new BuffTileUi { Root = tileGo, Bg = tintImg, TimerText = timerTxt, TagText = tagTxt });
             }
 
             // B. Asas Simétricas de Vida (Esquerda) e Mana (Direita)
@@ -548,10 +540,8 @@ namespace PlanetDiscover.Presentation.UI
             // H. Tooltip flutuante rico ao passar o mouse nos slots de skills/consumíveis
             _skillTooltipBox = CreatePanel(_centerDockRoot.transform, "DockSkillTooltip",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 36f), new Vector2(360f, 64f), new Color(0.03f, 0.05f, 0.10f, 0.94f));
-            var ttOut = _skillTooltipBox.AddComponent<Outline>();
-            ttOut.effectColor = GoldBorder;
-            ttOut.effectDistance = new Vector2(1.2f, -1.2f);
+                new Vector2(0f, 36f), new Vector2(360f, 80f), new Color(0f, 0f, 0f, 0f));
+            HudUiKit.AddFrame(_skillTooltipBox.transform, HudUiKit.TexDeityGold);
             _skillTooltipBox.GetComponent<Image>().raycastTarget = false;
 
             _skillTooltipTitle = CreateLabel(_skillTooltipBox.transform, "TtTitle", "", 13, FontStyle.Bold,
@@ -574,39 +564,14 @@ namespace PlanetDiscover.Presentation.UI
             hrt.anchoredPosition = new Vector2(0f, 34f);
             hrt.sizeDelta = new Vector2(82f, 82f);
 
-            var flowCrest = LoadHudSprite("Textures/UI/hud_header/hud_center_diamond_crest");
-            if (flowCrest != null)
-            {
-                var artGo = new GameObject("FlowCrestImg", typeof(RectTransform), typeof(Image));
-                artGo.transform.SetParent(holder.transform, false);
-                var artRt = (RectTransform)artGo.transform;
-                artRt.anchorMin = Vector2.zero;
-                artRt.anchorMax = Vector2.one;
-                artRt.offsetMin = new Vector2(-6f, -6f);
-                artRt.offsetMax = new Vector2(6f, 6f);
-                var img = artGo.GetComponent<Image>();
-                img.sprite = flowCrest;
-                img.preserveAspect = true;
-                img.raycastTarget = false;
-            }
-            else
-            {
-                // Losango procedural elegante rotacionado 45° (Obsidiana + Prata/Ouro)
-                var diamond = CreatePanel(holder.transform, "DiamondBg",
-                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                    Vector2.zero, new Vector2(58f, 58f), new Color(0.06f, 0.09f, 0.14f, 0.98f));
-                diamond.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-                var dOut = diamond.AddComponent<Outline>();
-                dOut.effectColor = new Color(0.84f, 0.88f, 0.96f, 0.92f);
-                dOut.effectDistance = new Vector2(2f, -2f);
-
-                var inner = CreatePanel(diamond.transform, "DiamondInner",
-                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                    Vector2.zero, new Vector2(46f, 46f), new Color(0.11f, 0.15f, 0.24f, 0.96f));
-                var iOut = inner.AddComponent<Outline>();
-                iOut.effectColor = GoldBorder;
-                iOut.effectDistance = new Vector2(1.2f, -1.2f);
-            }
+            var crestArt = new GameObject("FlowCrestImg", typeof(RectTransform));
+            crestArt.transform.SetParent(holder.transform, false);
+            var artRt = (RectTransform)crestArt.transform;
+            artRt.anchorMin = Vector2.zero;
+            artRt.anchorMax = Vector2.one;
+            artRt.offsetMin = new Vector2(-6f, -6f);
+            artRt.offsetMax = new Vector2(6f, 6f);
+            HudUiKit.AddFrame(crestArt.transform, HudUiKit.TexCrest);
 
             // Botão clicável no Brasão abre a Ficha do Personagem
             var crestBtn = holder.AddComponent<Button>();
@@ -630,18 +595,8 @@ namespace PlanetDiscover.Presentation.UI
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                 pos, new Vector2(54f, 54f), tint);
 
-            var flowOrb = LoadHudSprite("Textures/UI/hud_header/hud_side_orb_frame");
-            if (flowOrb != null)
-            {
-                orb.GetComponent<Image>().sprite = flowOrb;
-                orb.GetComponent<Image>().color = Color.white;
-            }
-            else
-            {
-                var outl = orb.AddComponent<Outline>();
-                outl.effectColor = GoldBorder;
-                outl.effectDistance = new Vector2(1.6f, -1.6f);
-            }
+            orb.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0f);
+            HudUiKit.AddFrame(orb.transform, HudUiKit.TexOrb);
 
             btn = orb.AddComponent<Button>();
             btn.onClick.AddListener(() => onClick?.Invoke());
@@ -679,18 +634,13 @@ namespace PlanetDiscover.Presentation.UI
         {
             var go = CreatePanel(parent, name,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                anchoredPos, size, new Color(0.06f, 0.09f, 0.15f, 0.92f));
-            var outl = go.AddComponent<Outline>();
-            outl.effectColor = SilverBorder;
-            outl.effectDistance = new Vector2(1.1f, -1.1f);
+                anchoredPos, size, new Color(0f, 0f, 0f, 0f));
+            HudUiKit.AddFrame(go.transform, HudUiKit.TexLootSlotCommon);
 
             var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
             iconGo.transform.SetParent(go.transform, false);
             var irt = (RectTransform)iconGo.transform;
-            irt.anchorMin = Vector2.zero;
-            irt.anchorMax = Vector2.one;
-            irt.offsetMin = new Vector2(2f, 2f);
-            irt.offsetMax = new Vector2(-2f, -2f);
+            HudUiKit.PadWithNormalizedInsets(irt, HudUiKit.InsetLootSlot);
             var rawImg = iconGo.GetComponent<RawImage>();
             rawImg.raycastTarget = false;
 
@@ -1435,15 +1385,6 @@ namespace PlanetDiscover.Presentation.UI
             go.GetComponent<Button>().onClick.AddListener(() => onClick?.Invoke());
             CreateLabel(go.transform, "Txt", label, 10, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-        }
-
-        private static Sprite LoadHudSprite(string resourcePath)
-        {
-            var sp = Resources.Load<Sprite>(resourcePath);
-            if (sp != null) return sp;
-            var tex = Resources.Load<Texture2D>(resourcePath);
-            if (tex == null) return null;
-            return Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
         }
 
         private static void AddShadow(GameObject go)

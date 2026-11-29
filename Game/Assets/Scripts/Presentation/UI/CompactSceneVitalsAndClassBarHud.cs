@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Presentation;
 using PlanetDiscover.Core.Combat;
 using UnityEngine;
 using UnityEngine.UI;
@@ -8,10 +9,12 @@ using UnityEngine.UI;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// HUD Unificado Compacto para cenas autônomas (Fase 1 Khar-Dûn e Nave-Mãe):
-    /// - Topo-Esquerdo: Nome do Protagonista, Nível, Classe Ativa (`✦ HERDEIRO DE ANU`) e Soberanos.
-    /// - Inferior-Central (acima da faixa de prompt): Barras de HP (Carmesim), MP (Ciano), EXP (Violeta)
-    ///   e os 8 Slots de Habilidades conectados EXCLUSIVAMENTE à classe ativa do personagem principal (com CD e trava de nível).
+    /// HUD Unificado Compacto para cenas autônomas (Fase 1 Khar-Dûn e Nave-Mãe), com as molduras 2D
+    /// já importadas em Resources/Textures/UI (sem caixas planas e sem arte gerada):
+    /// - Topo-Esquerdo: cartão ornamentado (frame_deity_gold) com brasão de nível (hud_center_diamond_crest),
+    ///   nome, classe ativa (`✦ HERDEIRO DE ANU`) e Soberanos / Metais / Minerais.
+    /// - Inferior-Central: card 760×168 (Asas + orbes HP/MP + trilha de EXP + 8 slots em frame_card_slot).
+    ///   A faixa solta de prompt [F] foi removida (o prompt flutuante no mundo cuida da interação).
     /// </summary>
     public sealed class CompactSceneVitalsAndClassBarHud : MonoBehaviour
     {
@@ -36,6 +39,7 @@ namespace PlanetDiscover.Presentation.UI
         private Text _headerText;
         private Text _currencyText;
         private Text _classBadgeText;
+        private Text _levelBadgeText;
         private Image _hpFill;
         private Image _hpGhost;
         private Text _hpText;
@@ -129,7 +133,8 @@ namespace PlanetDiscover.Presentation.UI
 
             if (hero != null)
             {
-                if (_headerText != null) _headerText.text = $"{hero.Name}  ·  Nv.{hero.Level}";
+                if (_headerText != null) _headerText.text = hero.Name;
+                if (_levelBadgeText != null) _levelBadgeText.text = hero.Level.ToString();
                 if (_classBadgeText != null) _classBadgeText.text = $"✦ {className.ToUpperInvariant()}";
 
                 float hpPct = hero.MaxHp > 0 ? Mathf.Clamp01((float)hero.CurrentHp / hero.MaxHp) : 0f;
@@ -298,18 +303,16 @@ namespace PlanetDiscover.Presentation.UI
             _tooltipRt.pivot = new Vector2(0.5f, 0f);
             _tooltipRt.sizeDelta = new Vector2(300f, 60f);
             var bg = go.GetComponent<Image>();
-            bg.color = new Color(0.02f, 0.03f, 0.07f, 0.94f);
+            bg.color = new Color(0f, 0f, 0f, 0f);
             bg.raycastTarget = false;
-            var outl = go.AddComponent<Outline>();
-            outl.effectColor = new Color(0.86f, 0.70f, 0.38f, 0.85f);
-            outl.effectDistance = new Vector2(1.2f, -1.2f);
+            HudUiKit.AddFrame(go.transform, HudUiKit.TexDeityGold);
             _tooltipGroup = go.GetComponent<CanvasGroup>();
             _tooltipGroup.alpha = 0f;
             _tooltipGroup.interactable = false;
             _tooltipGroup.blocksRaycasts = false;
 
             var vlg = go.AddComponent<VerticalLayoutGroup>();
-            vlg.padding = new RectOffset(12, 12, 9, 10);
+            vlg.padding = new RectOffset(22, 22, 16, 16);
             vlg.spacing = 4f;
             vlg.childAlignment = TextAnchor.UpperLeft;
             vlg.childControlWidth = true;
@@ -339,115 +342,137 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildTopLeftIdentityCard(Transform root)
         {
-            var card = CreatePanel(root, "CompactHeroIdentityCard",
+            var card = HudUiKit.CreateFramedRect(root, "CompactHeroIdentityCard",
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(14f, -14f), new Vector2(360f, 54f), new Color(0.03f, 0.05f, 0.10f, 0.78f));
-            var outl = card.AddComponent<Outline>();
-            outl.effectColor = new Color(0.76f, 0.62f, 0.34f, 0.72f);
-            outl.effectDistance = new Vector2(1.1f, -1.1f);
+                new Vector2(16f, -16f), new Vector2(440f, 112f), HudUiKit.TexDeityGold);
 
-            _headerText = CreateLabel(card.transform, "HeroHdr", "Kael · Nv.1", 14, FontStyle.Bold,
+            var badge = HudUiKit.CreateFramedRect(card.transform, "LevelBadge",
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(4f, 0f), new Vector2(96f, 96f), HudUiKit.TexCrest);
+            _levelBadgeText = CreateLabel(badge.transform, "LvTxt", "1", 20, FontStyle.Bold,
+                new Color(1f, 0.92f, 0.62f), TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            // o número fica na joia interna do losango
+            var lvRt = (RectTransform)_levelBadgeText.transform;
+            HudUiKit.PadWithNormalizedInsets(lvRt, HudUiKit.InsetCrest);
+
+            _headerText = CreateLabel(card.transform, "HeroHdr", "Kael", 16, FontStyle.Bold,
                 Color.white, TextAnchor.MiddleLeft,
-                new Vector2(0f, 0.48f), new Vector2(0.58f, 1f), new Vector2(10f, 0f), Vector2.zero);
+                new Vector2(0f, 0.62f), new Vector2(1f, 1f), new Vector2(100f, 0f), new Vector2(-16f, -4f));
 
-            _classBadgeText = CreateLabel(card.transform, "ClassHdr", "✦ HERDEIRO DE ANU", 11, FontStyle.Bold,
-                new Color(0.98f, 0.85f, 0.40f), TextAnchor.MiddleRight,
-                new Vector2(0.52f, 0.48f), new Vector2(1f, 1f), Vector2.zero, new Vector2(-10f, 0f));
+            _classBadgeText = CreateLabel(card.transform, "ClassHdr", "✦ HERDEIRO DE ANU", 12, FontStyle.Bold,
+                new Color(0.98f, 0.85f, 0.40f), TextAnchor.MiddleLeft,
+                new Vector2(0f, 0.36f), new Vector2(1f, 0.68f), new Vector2(100f, 0f), new Vector2(-16f, 0f));
 
             _currencyText = CreateLabel(card.transform, "CurrHdr", "Soberanos: 0", 11, FontStyle.Bold,
                 new Color(0.78f, 0.90f, 1f), TextAnchor.MiddleLeft,
-                new Vector2(0f, 0f), new Vector2(1f, 0.50f), new Vector2(10f, 2f), new Vector2(-10f, 0f));
+                new Vector2(0f, 0.08f), new Vector2(1f, 0.40f), new Vector2(100f, 4f), new Vector2(-16f, 4f));
         }
 
         private void BuildBottomVitalsAndSkillsDock(Transform root)
         {
-            float dockH = _showSkillSlots ? 98f : 48f;
-            var dock = CreatePanel(root, "CompactVitalsAndClassDock",
+            float dockW = InventorySidebarLayout.SkillBarWidth;
+            float dockH = _showSkillSlots ? InventorySidebarLayout.SkillBarHeight : 120f;
+            float dockY = InventorySidebarLayout.SkillBarBottom;
+
+            var dock = new GameObject("CompactVitalsAndClassDock", typeof(RectTransform));
+            dock.transform.SetParent(root, false);
+            var dockRt = (RectTransform)dock.transform;
+            dockRt.anchorMin = new Vector2(0.5f, 0f);
+            dockRt.anchorMax = new Vector2(0.5f, 0f);
+            dockRt.pivot = new Vector2(0.5f, 0f);
+            dockRt.anchoredPosition = new Vector2(0f, dockY);
+            dockRt.sizeDelta = new Vector2(dockW, dockH);
+
+            // Asas ornamentadas atrás do card (arte já existente; RawImage, sem Sprite.Create)
+            var wing = HudUiKit.CreateFramedRect(dock.transform, "DockWingArt",
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero, HudUiKit.TexWing);
+            var wingRt = (RectTransform)wing.transform;
+            wingRt.anchorMin = Vector2.zero;
+            wingRt.anchorMax = Vector2.one;
+            wingRt.offsetMin = new Vector2(-80f, -10f);
+            wingRt.offsetMax = new Vector2(80f, 24f);
+
+            // Plinto central sob barras/slots
+            var plinth = HudUiKit.CreateFramedRect(dock.transform, "DockPlinth",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 60f), new Vector2(540f, dockH), new Color(0.03f, 0.05f, 0.10f, 0.78f));
-            var outl = dock.AddComponent<Outline>();
-            outl.effectColor = new Color(0.76f, 0.62f, 0.34f, 0.65f);
-            outl.effectDistance = new Vector2(1.1f, -1.1f);
+                new Vector2(0f, 4f), new Vector2(_showSkillSlots ? 520f : 420f, _showSkillSlots ? 92f : 44f),
+                HudUiKit.TexPanelMain);
 
-            // Barras de HP (esq.) e MP (dir.) no topo do dock
-            float barTopY = -8f;
-            var hpBg = CreatePanel(dock.transform, "HpBg", new Vector2(0f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, barTopY), new Vector2(-18f, 18f), new Color(0.14f, 0.04f, 0.05f, 0.95f));
-            _hpGhost = CreateFill(hpBg.transform, HpLossGhost); // atrás da principal (criado antes = desenhado antes)
-            _hpGhost.gameObject.name = "Ghost";
-            _hpFill = CreateFill(hpBg.transform, new Color(0.84f, 0.16f, 0.20f, 1f));
-            _hpText = CreateLabel(hpBg.transform, "HpTxt", "HP 130 / 130", 11, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            // Orbes de HP (esq.) e MP (dir.)
+            BuildVitalOrb(dock.transform, "HpOrb", new Vector2(-306f, 22f),
+                new Color(0.84f, 0.16f, 0.20f, 1f), HpLossGhost, "HP 130 / 130",
+                out _hpFill, out _hpGhost, out _hpText);
+            BuildVitalOrb(dock.transform, "MpOrb", new Vector2(306f, 22f),
+                new Color(0.14f, 0.60f, 0.96f, 1f), MpLossGhost, "MP 40 / 40",
+                out _mpFill, out _mpGhost, out _mpText);
 
-            var mpBg = CreatePanel(dock.transform, "MpBg", new Vector2(0.5f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, barTopY), new Vector2(-18f, 18f), new Color(0.04f, 0.09f, 0.18f, 0.95f));
-            _mpGhost = CreateFill(mpBg.transform, MpLossGhost);
-            _mpGhost.gameObject.name = "Ghost";
-            _mpFill = CreateFill(mpBg.transform, new Color(0.14f, 0.60f, 0.96f, 1f));
-            _mpText = CreateLabel(mpBg.transform, "MpTxt", "MP 40 / 40", 11, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-
-            // Barra de EXP logo abaixo de HP/MP
-            var expBg = CreatePanel(dock.transform, "ExpBg", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -30f), new Vector2(-18f, 11f), new Color(0.05f, 0.05f, 0.12f, 0.94f));
-            _expFill = CreateFill(expBg.transform, new Color(0.54f, 0.36f, 0.96f, 0.96f));
-            _expText = CreateLabel(expBg.transform, "ExpTxt", "EXP 0 / 90 (0%)", 9, FontStyle.Bold,
+            // Trilha de EXP com a moldura de HP de monstro (trilho estreito ornamentado)
+            float expY = _showSkillSlots ? 96f : 70f;
+            var expGo = HudUiKit.CreateFramedRect(dock.transform, "ExpTrack",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, expY), new Vector2(420f, 44f), HudUiKit.TexSlimRow);
+            var expHost = HudUiKit.CreateInsetHost(expGo.transform, "ExpInner", HudUiKit.InsetSlimRow);
+            _expFill = CreateFill(expHost, new Color(0.54f, 0.36f, 0.96f, 0.96f));
+            _expText = CreateLabel(expHost, "ExpTxt", "EXP 0 / 90 (0%)", 9, FontStyle.Bold,
                 new Color(0.94f, 0.92f, 1f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
-            if (!_showSkillSlots) return;
+            if (!_showSkillSlots)
+            {
+                BuildSkillTooltip(dock.transform);
+                return;
+            }
 
-            // 8 Slots compactos das habilidades EXCLUSIVAS da classe ativa
+            // 8 slots em moldura de carta (ícone, recarga radial, tecla e trava Nv.X)
             for (int i = 0; i < 8; i++)
             {
                 float x = -224f + i * 64f;
-                var slotGo = CreatePanel(dock.transform, $"ClassSlot_{i + 1}",
+                var slotGo = HudUiKit.CreateFramedRect(dock.transform, $"ClassSlot_{i + 1}",
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                    new Vector2(x, 6f), new Vector2(56f, 44f), new Color(0.06f, 0.09f, 0.16f, 0.94f));
-                var so = slotGo.AddComponent<Outline>();
-                so.effectColor = new Color(0.62f, 0.68f, 0.78f, 0.62f);
-                so.effectDistance = new Vector2(1f, -1f);
+                    new Vector2(x, 10f), new Vector2(58f, 58f), HudUiKit.TexLootSlotCommon);
 
+                var iconHost = HudUiKit.CreateInsetHost(slotGo.transform, "IconHost", HudUiKit.InsetLootSlot);
                 var icoGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
-                icoGo.transform.SetParent(slotGo.transform, false);
+                icoGo.transform.SetParent(iconHost, false);
                 var irt = (RectTransform)icoGo.transform;
                 irt.anchorMin = Vector2.zero; irt.anchorMax = Vector2.one;
-                irt.offsetMin = new Vector2(2f, 2f); irt.offsetMax = new Vector2(-2f, -2f);
+                irt.offsetMin = Vector2.zero; irt.offsetMax = Vector2.zero;
                 var ico = icoGo.GetComponent<RawImage>();
                 ico.raycastTarget = false;
 
                 var cdGo = new GameObject("CdFill", typeof(RectTransform), typeof(Image));
-                cdGo.transform.SetParent(slotGo.transform, false);
+                cdGo.transform.SetParent(iconHost, false);
                 var cdrt = (RectTransform)cdGo.transform;
                 cdrt.anchorMin = Vector2.zero; cdrt.anchorMax = Vector2.one;
-                cdrt.offsetMin = new Vector2(2f, 2f); cdrt.offsetMax = new Vector2(-2f, -2f);
+                cdrt.offsetMin = Vector2.zero; cdrt.offsetMax = Vector2.zero;
                 var cdImg = cdGo.GetComponent<Image>();
                 cdImg.color = new Color(0.02f, 0.03f, 0.07f, 0.78f);
-                cdImg.sprite = HudUiKit.WhiteSprite; // Filled exige sprite
+                cdImg.sprite = HudUiKit.WhiteSprite;
                 cdImg.type = Image.Type.Filled;
                 cdImg.fillMethod = Image.FillMethod.Radial360;
                 cdImg.fillOrigin = (int)Image.Origin360.Top;
-                cdImg.fillClockwise = false; // a parte já recarregada cresce no sentido horário (padrão de ARPG)
+                cdImg.fillClockwise = false;
                 cdImg.fillAmount = 0f;
                 cdImg.raycastTarget = false;
 
-                // Brilho de "pronto" (pisca uma vez quando a recarga termina; desligado no modo leve)
                 var flGo = new GameObject("ReadyFlash", typeof(RectTransform), typeof(Image));
-                flGo.transform.SetParent(slotGo.transform, false);
+                flGo.transform.SetParent(iconHost, false);
                 var flrt = (RectTransform)flGo.transform;
                 flrt.anchorMin = Vector2.zero; flrt.anchorMax = Vector2.one;
-                flrt.offsetMin = new Vector2(1f, 1f); flrt.offsetMax = new Vector2(-1f, -1f);
+                flrt.offsetMin = Vector2.zero; flrt.offsetMax = Vector2.zero;
                 var flImg = flGo.GetComponent<Image>();
                 flImg.color = new Color(ReadyFlashColor.r, ReadyFlashColor.g, ReadyFlashColor.b, 0f);
                 flImg.raycastTarget = false;
 
                 CreateLabel(slotGo.transform, "Key", (i + 1).ToString(), 9, FontStyle.Bold,
-                    new Color(1f, 0.90f, 0.50f), TextAnchor.UpperLeft, Vector2.zero, Vector2.one, new Vector2(3f, 0f), new Vector2(0f, -1f));
+                    new Color(1f, 0.90f, 0.50f), TextAnchor.UpperLeft, Vector2.zero, Vector2.one, new Vector2(5f, 0f), new Vector2(0f, -3f));
                 var cost = CreateLabel(slotGo.transform, "Cost", "", 8, FontStyle.Bold,
-                    new Color(0.45f, 0.88f, 1f), TextAnchor.UpperRight, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-3f, -1f));
-                var cdTxt = CreateLabel(slotGo.transform, "CdTxt", "", 11, FontStyle.Bold,
+                    new Color(0.45f, 0.88f, 1f), TextAnchor.UpperRight, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-5f, -3f));
+                var cdTxt = CreateLabel(iconHost, "CdTxt", "", 11, FontStyle.Bold,
                     new Color(1f, 0.88f, 0.42f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
                 var lbl = CreateLabel(slotGo.transform, "Lbl", "", 8, FontStyle.Bold,
-                    Color.white, TextAnchor.LowerCenter, Vector2.zero, Vector2.one, new Vector2(1f, 1f), new Vector2(-1f, 0f));
+                    Color.white, TextAnchor.LowerCenter, Vector2.zero, Vector2.one, new Vector2(3f, 3f), new Vector2(-3f, 0f));
 
                 _slots.Add(new MiniSkillSlot
                 {
@@ -457,6 +482,42 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             BuildSkillTooltip(dock.transform);
+        }
+
+        private void BuildVitalOrb(Transform parent, string name, Vector2 pos, Color fillCol, Color ghostCol, string label,
+            out Image fill, out Image ghost, out Text text)
+        {
+            var orb = HudUiKit.CreateFramedRect(parent, name,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                pos, new Vector2(118f, 118f), HudUiKit.TexOrb);
+            var inner = HudUiKit.CreateInsetHost(orb.transform, "OrbInner", HudUiKit.InsetOrb);
+
+            var bgGo = new GameObject("OrbBg", typeof(RectTransform), typeof(Image));
+            bgGo.transform.SetParent(inner, false);
+            var bgRt = (RectTransform)bgGo.transform;
+            bgRt.anchorMin = Vector2.zero; bgRt.anchorMax = Vector2.one;
+            bgRt.offsetMin = Vector2.zero; bgRt.offsetMax = Vector2.zero;
+            var bgImg = bgGo.GetComponent<Image>();
+            bgImg.color = new Color(fillCol.r * 0.18f, fillCol.g * 0.18f, fillCol.b * 0.18f, 0.95f);
+            bgImg.raycastTarget = false;
+
+            ghost = CreateFill(inner, ghostCol);
+            ghost.gameObject.name = "Ghost";
+            ghost.fillMethod = Image.FillMethod.Radial360;
+            ghost.fillOrigin = (int)Image.Origin360.Bottom;
+            ghost.fillClockwise = false;
+            fill = CreateFill(inner, fillCol);
+            fill.fillMethod = Image.FillMethod.Radial360;
+            fill.fillOrigin = (int)Image.Origin360.Bottom;
+            fill.fillClockwise = false;
+            // o fill do orbe não precisa da folga de 1px das barras
+            var frt = (RectTransform)fill.transform;
+            frt.offsetMin = Vector2.zero; frt.offsetMax = Vector2.zero;
+            var grt = (RectTransform)ghost.transform;
+            grt.offsetMin = Vector2.zero; grt.offsetMax = Vector2.zero;
+
+            text = CreateLabel(inner, "OrbTxt", label, 11, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         }
 
         private GameObject CreatePanel(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,

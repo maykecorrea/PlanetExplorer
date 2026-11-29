@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace PlanetDiscover.Presentation.UI
 {
@@ -7,11 +9,44 @@ namespace PlanetDiscover.Presentation.UI
     /// - <see cref="WhiteSprite"/>: Image do tipo Filled só respeita fillAmount quando tem sprite (sem sprite o uGUI desenha
     ///   o retângulo inteiro). Usa a textura branca embutida do Unity — nenhuma arte nova.
     /// - <see cref="CheapMotion"/>: modo leve (PD_LOWSPEC=1 / -pd-lowspec / render por software) → animações mais baratas.
+    /// - Molduras 2D já importadas em Resources/Textures/UI: sempre via RawImage + Texture2D (as texturas não são
+    ///   readable e não têm spriteBorder; Sprite.Create é inseguro). Nenhuma arte gerada aqui.
+    /// - O carregamento de textura e as molduras de linha/slot (login bar, loot_slot_tier1–4, classes
+    ///   <c>pd-ornate-*</c>) passam por <see cref="OrnateUiFrames"/> — o mesmo helper do loot feed.
     /// </summary>
     public static class HudUiKit
     {
-        private static Sprite _whiteSprite;
+        public const string TexWing = "Textures/UI/hud_header/hud_action_wing_frame";
+        public const string TexOrb = "Textures/UI/hud_header/hud_side_orb_frame";
+        public const string TexCrest = "Textures/UI/hud_header/hud_center_diamond_crest";
+        public const string TexBossHp = "Textures/UI/hud_header/hud_boss_hp_frame";
+        public const string TexMonsterHp = "Textures/UI/hud_header/hud_monster_hp_frame";
+        public const string TexPanelMain = "Textures/UI/panels/frame_panel_main";
+        public const string TexDeityGold = "Textures/UI/panels/frame_deity_gold";
+        public const string TexCardSlot = "Textures/UI/panels/frame_card_slot";
+        public const string TexBanner = "Textures/UI/panels/banner_checkpoint_saved";
+        public const string TexRuneSocket = "Textures/UI/panels/icon_rune_socket_slot";
+        // Slots de item/skill: mesma arte e path do loot feed (não duplicar o nome do helper).
+        public const string TexLootSlotCommon = OrnateUiFrames.ItemSlotCommonPath;
+        public const string TexSlimRow = OrnateUiFrames.SlimRowResourcePath;
 
+        /// <summary>Padding normalizado L, B, R, T da janela interna da moldura (frações do retângulo).</summary>
+        public static readonly Vector4 InsetMonsterHp = new Vector4(0.175f, 0.349f, 0.175f, 0.462f);
+        public static readonly Vector4 InsetBossHp = new Vector4(0.179f, 0.252f, 0.170f, 0.430f);
+        public static readonly Vector4 InsetCardSlot = new Vector4(0.090f, 0.090f, 0.088f, 0.090f);
+        public static readonly Vector4 InsetOrb = new Vector4(0.282f, 0.283f, 0.283f, 0.284f);
+        public static readonly Vector4 InsetCrest = new Vector4(0.354f, 0.352f, 0.352f, 0.355f);
+        public static readonly Vector4 InsetBanner = new Vector4(0.156f, 0.361f, 0.158f, 0.356f);
+        public static readonly Vector4 InsetDeity = new Vector4(0.055f, 0.10f, 0.055f, 0.10f);
+        public static readonly Vector4 InsetPanelMain = new Vector4(0.055f, 0.11f, 0.055f, 0.11f);
+        public static readonly Vector4 InsetSlimRow = new Vector4(0.08f, 0.18f, 0.08f, 0.18f);
+        public static readonly Vector4 InsetLootSlot = new Vector4(
+            OrnateUiFrames.ItemSlotIconInset / OrnateUiFrames.ItemSlotSize,
+            OrnateUiFrames.ItemSlotIconInset / OrnateUiFrames.ItemSlotSize,
+            OrnateUiFrames.ItemSlotIconInset / OrnateUiFrames.ItemSlotSize,
+            OrnateUiFrames.ItemSlotIconInset / OrnateUiFrames.ItemSlotSize);
+
+        private static Sprite _whiteSprite;
         public static Sprite WhiteSprite
         {
             get
@@ -27,5 +62,123 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         public static bool CheapMotion => PerformanceProfile.IsLowSpec;
+
+        public static Texture2D LoadTexture(string resourcePath)
+        {
+            return OrnateUiFrames.Load(resourcePath);
+        }
+
+        public static void ResetTextureCacheForTests()
+        {
+            OrnateUiFrames.ResetTextureCacheForTests();
+        }
+
+        /// <summary>
+        /// Aplica a moldura como RawImage em tela cheia do pai. Não usa Sprite.Create.
+        /// Devolve null se a textura ainda não estiver no projeto.
+        /// </summary>
+        public static RawImage AddFrame(Transform parent, string resourcePath)
+        {
+            if (parent == null) return null;
+            var tex = LoadTexture(resourcePath);
+            var go = new GameObject("FrameArt", typeof(RectTransform), typeof(RawImage));
+            go.transform.SetParent(parent, false);
+            go.transform.SetAsFirstSibling();
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            var raw = go.GetComponent<RawImage>();
+            raw.texture = tex;
+            raw.color = Color.white;
+            raw.raycastTarget = false;
+            return raw;
+        }
+
+        /// <summary>Cria um retângulo só com a moldura 2D — sem caixa plana por baixo.</summary>
+        public static GameObject CreateFramedRect(Transform parent, string name,
+            Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,
+            Vector2 anchoredPos, Vector2 sizeDelta, string framePath)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.pivot = pivot;
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = sizeDelta;
+            AddFrame(go.transform, framePath);
+            return go;
+        }
+
+        /// <summary>
+        /// Ancora o filho na janela interna da moldura (L,B,R,T em frações). Independente do tamanho do pai.
+        /// </summary>
+        public static void PadWithNormalizedInsets(RectTransform rt, Vector4 insetLbrt)
+        {
+            if (rt == null) return;
+            rt.anchorMin = new Vector2(insetLbrt.x, insetLbrt.y);
+            rt.anchorMax = new Vector2(1f - insetLbrt.z, 1f - insetLbrt.w);
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+        }
+
+        public static RectTransform CreateInsetHost(Transform parent, string name, Vector4 insetLbrt)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            PadWithNormalizedInsets(rt, insetLbrt);
+            return rt;
+        }
+
+        /// <summary>
+        /// Largura em pixels do canvas (espaço do CanvasScaler, tipicamente 1920 de referência).
+        /// </summary>
+        public static float CanvasWidth(RectTransform rt)
+        {
+            if (rt == null) return 1920f;
+            var canvas = rt.GetComponentInParent<Canvas>();
+            if (canvas != null && canvas.scaleFactor > 0.01f && canvas.pixelRect.width > 1f)
+                return canvas.pixelRect.width / canvas.scaleFactor;
+            return 1920f;
+        }
+
+        /// <summary>
+        /// Centraliza um card no topo e recua/encolhe para não invadir o cartão de identidade à esquerda
+        /// nem o minimapa (já recuado por <see cref="HudSafeArea.RightInset"/>).
+        /// </summary>
+        public static void ApplyTopCenterSafeArea(RectTransform rt, float preferredWidth, float height, float topOffset,
+            float identityRight = 464f, float minimapWidth = 212f, float minimapRightMargin = 12f)
+        {
+            if (rt == null) return;
+            float inset = HudSafeArea.RightInset;
+            float canvasW = CanvasWidth(rt);
+            float mapLeft = canvasW - minimapRightMargin - minimapWidth - inset;
+            float maxW = Mathf.Max(280f, mapLeft - identityRight - 16f);
+            float width = Mathf.Min(preferredWidth, maxW);
+            float center = canvasW * 0.5f;
+            float right = center + width * 0.5f;
+            float x = 0f;
+            if (right > mapLeft - 8f)
+                x = (mapLeft - 8f) - right;
+            float left = center - width * 0.5f + x;
+            if (left < identityRight)
+                x += identityRight - left;
+            rt.anchoredPosition = new Vector2(x, topOffset);
+            rt.sizeDelta = new Vector2(width, height);
+        }
+
+        public static void HideImageIfPresent(GameObject go)
+        {
+            if (go == null) return;
+            var img = go.GetComponent<Image>();
+            if (img == null) return;
+            img.color = new Color(0f, 0f, 0f, 0f);
+            img.raycastTarget = img.raycastTarget; // mantém o clique se já era alvo
+        }
     }
 }

@@ -327,7 +327,12 @@ namespace PlanetDiscover.Presentation
             if (_toastTimer > 0f)
             {
                 _toastTimer -= Time.deltaTime;
-                if (_toastTimer <= 0f && _toastText != null) _toastText.text = "";
+                if (_toastTimer <= 0f && _toastText != null)
+                {
+                    _toastText.text = "";
+                    if (_toastText.transform.parent != null && _toastText.transform.parent.parent != null)
+                        _toastText.transform.parent.parent.gameObject.SetActive(false);
+                }
             }
 
             // Fechamento dos overlays nativos da Nave via ESC / Botão B
@@ -1317,12 +1322,18 @@ namespace PlanetDiscover.Presentation
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             cGo.AddComponent<GraphicRaycaster>();
 
-            _deckBannerText = MakeBar(cGo.transform, "DeckBanner", new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(1140f, 40f),
-                font, 17, new Color(1f, 0.90f, 0.56f), new Color(0.04f, 0.05f, 0.10f, 0.80f));
-            _toastText = MakeBar(cGo.transform, "ShipToast", new Vector2(0.5f, 1f), new Vector2(0f, -64f), new Vector2(1040f, 36f),
-                font, 15, new Color(0.42f, 0.96f, 1f), new Color(0.03f, 0.05f, 0.09f, 0.74f));
-            _promptText = MakeBar(cGo.transform, "ShipPrompt", new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(1320f, 40f),
-                font, 15, Color.white, new Color(0.04f, 0.05f, 0.10f, 0.84f));
+            _deckBannerText = MakeFramedBanner(cGo.transform, "DeckBanner", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -6f), new Vector2(680f, 140f), font, 16, new Color(1f, 0.90f, 0.56f), HudUiKit.TexBanner);
+            HudUiKit.ApplyTopCenterSafeArea((RectTransform)_deckBannerText.transform.parent.parent, 680f, 140f, -6f);
+
+            _toastText = MakeFramedBanner(cGo.transform, "ShipToast", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -148f), new Vector2(560f, 100f), font, 16, new Color(0.42f, 0.96f, 1f), HudUiKit.TexBanner);
+            HudUiKit.ApplyTopCenterSafeArea((RectTransform)_toastText.transform.parent.parent, 560f, 100f, -148f);
+            _toastText.transform.parent.parent.gameObject.SetActive(false);
+
+            // Prompt solto no rodapé removido — o compact HUD moldurado ocupa essa faixa;
+            // a interação na nave continua por proximidade nos consoles.
+            _promptText = null;
 
             // HUD Unificado de Vitais (HP/MP/EXP), Classe Ativa e Soberanos dentro da Nave-Mãe
             var compactHud = gameObject.GetComponent<CompactSceneVitalsAndClassBarHud>()
@@ -1382,21 +1393,39 @@ namespace PlanetDiscover.Presentation
 
         private void ShowToast(string msg)
         {
-            if (_toastText != null) _toastText.text = msg;
+            if (_toastText != null)
+            {
+                _toastText.text = msg;
+                if (_toastText.transform.parent != null && _toastText.transform.parent.parent != null)
+                    _toastText.transform.parent.parent.gameObject.SetActive(true);
+            }
             _toastTimer = 4.2f;
             PlanetDiscover.Presentation.Audio.SfxBus.RaiseToast(msg); // ui/error · notification · quest_complete (SfxEventRouter)
         }
 
         private static Text MakeBar(Transform parent, string name, Vector2 anchor, Vector2 offset, Vector2 size, Font font, int fontSize, Color textCol, Color bgCol)
         {
-            var bar = new GameObject(name);
-            bar.transform.SetParent(parent, false);
-            var rt = bar.AddComponent<RectTransform>();
-            rt.anchorMin = anchor; rt.anchorMax = anchor; rt.pivot = anchor;
-            rt.anchoredPosition = offset;
-            rt.sizeDelta = size;
-            bar.AddComponent<Image>().color = bgCol;
-            return CreateText(bar.transform, "Text", "", font, fontSize, textCol, Vector2.zero, size);
+            return MakeFramedBanner(parent, name, anchor, anchor, offset, size, font, fontSize, textCol, HudUiKit.TexPanelMain);
+        }
+
+        private static Text MakeFramedBanner(Transform parent, string name, Vector2 anchorMin, Vector2 pivot,
+            Vector2 offset, Vector2 size, Font font, int fontSize, Color textCol, string framePath)
+        {
+            var bar = HudUiKit.CreateFramedRect(parent, name, anchorMin, anchorMin, pivot, offset, size, framePath);
+            var host = HudUiKit.CreateInsetHost(bar.transform, "Inner",
+                framePath == HudUiKit.TexBanner ? HudUiKit.InsetBanner : HudUiKit.InsetPanelMain);
+            var t = CreateText(host, "Text", "", font, fontSize, textCol, Vector2.zero, Vector2.zero);
+            var rt = (RectTransform)t.transform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = 11;
+            t.resizeTextMaxSize = fontSize;
+            return t;
         }
 
         private static Text CreateText(Transform parent, string name, string content, Font font, int fontSize, Color col, Vector2 pos, Vector2 size)

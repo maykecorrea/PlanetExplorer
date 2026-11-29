@@ -21,8 +21,8 @@ namespace PlanetDiscover.Presentation.UI
         public const float SkillBarBottom = 10f;
         public const float SkillBarClearance = 12f;
 
-        public const float MinimapWidth = 212f;
-        public const float MinimapHeight = 272f;
+        public const float MinimapWidth = 220f;
+        public const float MinimapHeight = 284f;
         public const float MinimapRightMargin = 12f;
         public const float MinimapTopOffset = 48f;
 
