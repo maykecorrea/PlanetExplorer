@@ -76,6 +76,36 @@ namespace PlanetDiscover.Backend
             _store.Clear();
         }
 
+        public bool Login(string username, string password, out LocalAccountRecord account, out string message)
+        {
+            return _auth.Login(username, password, out account, out message);
+        }
+
+        public bool Register(
+            string username,
+            string password,
+            string confirmPassword,
+            out LocalAccountRecord account,
+            out string message)
+        {
+            return _auth.Register(username, password, confirmPassword, out account, out message);
+        }
+
+        public LocalJsonSaveRepository CreateSaveRepositoryForAccount(LocalAccountRecord account)
+        {
+            return _auth.CreateSaveRepositoryForAccount(account);
+        }
+
+        /// <summary>
+        /// Logout completo: esquece a sessão de 30 dias e, se o backend tiver sessão
+        /// de jogo (VPS), envia os saves pendentes e encerra a sessão no servidor.
+        /// </summary>
+        public void SignOut(string accountId = null)
+        {
+            Forget(accountId);
+            (_auth as IAccountSessionLifecycle)?.SignOut();
+        }
+
         public bool ChangePassword(
             string username,
             string currentPassword,

@@ -22,6 +22,8 @@ namespace PlanetDiscover.Backend
         public string LastLoginIso;
         /// <summary>HMAC do token de sessão persistente. Nunca o token em claro, nunca a senha.</summary>
         public string PersistentLoginTokenHashHex;
+        /// <summary>Id da conta no banco da VPS (vazio = conta só local, ainda não vinculada).</summary>
+        public string RemoteAccountId;
     }
 
     [Serializable]
@@ -298,6 +300,99 @@ namespace PlanetDiscover.Backend
                     return db.Accounts[i];
             }
             return null;
+        }
+
+        // =====================================================================
+        // ESPELHO LOCAL DA CONTA DA VPS (cache offline + pasta de saves)
+        // =====================================================================
+
+        public LocalAccountRecord FindAccountByUsername(string username)
+        {
+            string norm = NormalizeUsername(username);
+            if (string.IsNullOrEmpty(norm)) return null;
+            var db = LoadDb();
+            for (int i = 0; i < db.Accounts.Count; i++)
+            {
+                if (string.Equals(db.Accounts[i].NormalizedUsername, norm, StringComparison.Ordinal))
+                    return db.Accounts[i];
+            }
+            return null;
+        }
+
+        /// <summary>Confere a senha contra o hash local, sem logar a conta.</summary>
+        public bool VerifyLocalPassword(string username, string password)
+        {
+            var found = FindAccountByUsername(username);
+            if (found == null || string.IsNullOrEmpty(password)) return false;
+            return ConstantTimeEquals(ComputePasswordHashHex(password, found.PasswordSaltHex), found.PasswordHashHex);
+        }
+
+        /// <summary>
+        /// Depois de um login/cadastro aceito pela VPS: cria ou atualiza o espelho local
+        /// (mesmo AccountId determinístico pelo login, hash PBKDF2 da senha para jogar offline)
+        /// e ativa a conta. A senha em claro nunca é gravada.
+        /// </summary>
+        public LocalAccountRecord UpsertRemoteMirrorAccount(string username, string password, string remoteAccountId, string displayName = null)
+        {
+            string cleanUser = (username ?? string.Empty).Trim();
+            string norm = NormalizeUsername(cleanUser);
+            if (string.IsNullOrEmpty(norm))
+                throw new ArgumentException("Login vazio.", nameof(username));
+
+            var db = LoadDb();
+            LocalAccountRecord found = null;
+            for (int i = 0; i < db.Accounts.Count; i++)
+            {
+                if (string.Equals(db.Accounts[i].NormalizedUsername, norm, StringComparison.Ordinal))
+                {
+                    found = db.Accounts[i];
+                    break;
+                }
+            }
+
+            string nowIso = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+            if (found == null)
+            {
+                found = new LocalAccountRecord
+                {
+                    AccountId = "acc_" + ComputeShortSha256Hex(norm).Substring(0, 12),
+                    Username = cleanUser,
+                    NormalizedUsername = norm,
+                    DisplayName = string.IsNullOrWhiteSpace(displayName) ? cleanUser : displayName.Trim(),
+                    UserSaveFolderName = BuildSafeFolderSlug(norm),
+                    CreatedAtIso = nowIso
+                };
+                db.Accounts.Add(found);
+            }
+
+            if (!string.IsNullOrEmpty(password) &&
+                !ConstantTimeEquals(ComputePasswordHashHex(password, found.PasswordSaltHex), found.PasswordHashHex))
+            {
+                string saltHex = GenerateSaltHex();
+                found.PasswordSaltHex = saltHex;
+                found.PasswordHashHex = ComputePasswordHashHex(password, saltHex);
+            }
+            if (!string.IsNullOrEmpty(remoteAccountId))
+                found.RemoteAccountId = remoteAccountId;
+            found.LastLoginIso = nowIso;
+            SaveDb(db);
+
+            string userDir = GetUserSaveDirectory(found);
+            Directory.CreateDirectory(userDir);
+            SetActiveLoggedInAccount(found, userDir);
+            return found;
+        }
+
+        /// <summary>Ativa uma conta já validada (ex.: sessão de 30 dias aceita pela VPS).</summary>
+        public void ActivateAccount(LocalAccountRecord account)
+        {
+            if (account == null) throw new ArgumentNullException(nameof(account));
+            var found = FindAccountById(account.AccountId) ?? account;
+            found.LastLoginIso = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+            SaveDb(LoadDb());
+            string userDir = GetUserSaveDirectory(found);
+            Directory.CreateDirectory(userDir);
+            SetActiveLoggedInAccount(found, userDir);
         }
 
         public const string PersistentTokenHashContext = "AUTO-LOGIN-TOKEN-HASH";

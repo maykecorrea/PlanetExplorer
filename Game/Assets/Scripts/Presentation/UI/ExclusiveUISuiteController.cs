@@ -512,8 +512,16 @@ namespace PlanetDiscover.Presentation.UI
             return btn;
         }
 
+        private void HandleCloudSavesSynced()
+        {
+            if (this == null || LoginAndMenu == null || _bootstrap == null || _bootstrap.Session == null) return;
+            LoginAndMenu.RefreshContinueButtonAvailability(_bootstrap.Session.HasAnySavedGame());
+        }
+
         private void WirePanelCallbacks()
         {
+            PlanetDiscover.Backend.VpsSaveSync.AnySyncCompleted -= HandleCloudSavesSynced;
+            PlanetDiscover.Backend.VpsSaveSync.AnySyncCompleted += HandleCloudSavesSynced;
             LoginAndMenu.OnAccountAuthenticated += (account, userRepo) =>
             {
                 _bootstrap?.OnUserAccountAuthenticated(account, userRepo);
@@ -650,6 +658,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            PlanetDiscover.Backend.VpsSaveSync.AnySyncCompleted -= HandleCloudSavesSynced;
             DevModeController.OnDevModeChanged -= HandleDevModeChanged;
             if (_bootstrap?.Session != null)
             {

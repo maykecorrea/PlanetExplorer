@@ -165,9 +165,10 @@ namespace PlanetDiscover.Presentation.UI
             _ui = uiManager;
             _ui.EnsureInitialized();
             AccountDb = new LocalAccountDatabaseService(customAccountDbBaseDirectory);
+            var sessionStore = new LocalEncryptedAuthSessionStore(customAccountDbBaseDirectory);
             _persistentSession = new PersistentAuthSession(
-                new LocalEncryptedAuthSessionStore(customAccountDbBaseDirectory),
-                new LocalAccountAuthProvider(AccountDb));
+                sessionStore,
+                CreateAccountBackend(new LocalAccountAuthProvider(AccountDb), sessionStore, customAccountDbBaseDirectory));
 
             BuildLoginPanel();
             BuildMainMenuPanel();
@@ -181,6 +182,24 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         private bool _testAutoLoginTried;
+
+        /// <summary>
+        /// Banco de contas da VPS no jogo de verdade; banco local nos testes (pasta customizada),
+        /// fora do Play, no playtest automatizado (TestAutoLogin) ou com PLANET_DISCOVER_OFFLINE=1.
+        /// </summary>
+        private static IAccountBackend CreateAccountBackend(
+            LocalAccountAuthProvider local,
+            ISessionStore store,
+            string customAccountDbBaseDirectory)
+        {
+            bool forceLocal = !string.IsNullOrEmpty(customAccountDbBaseDirectory)
+                              || !Application.isPlaying
+                              || Environment.GetEnvironmentVariable("PLANET_DISCOVER_OFFLINE") == "1"
+                              || TestAutoLogin.TryGetCredentials(out _, out _, out _);
+            if (forceLocal) return local;
+            var api = new VpsAccountApiClient(BackendEndpointConfig.ResolveApiBaseUrl(), new UnityWebRequestVpsTransport());
+            return new VpsAccountBackend(local, store, api);
+        }
 
         private void Update()
         {
@@ -365,7 +384,10 @@ namespace PlanetDiscover.Presentation.UI
         public bool SubmitRegister(string username, string password, string confirmPassword, out string message)
         {
             if (AccountDb == null) AccountDb = new LocalAccountDatabaseService();
-            if (!AccountDb.RegisterAccount(username, password, confirmPassword, out var account, out message))
+            bool registered = _persistentSession != null
+                ? _persistentSession.Register(username, password, confirmPassword, out var account, out message)
+                : AccountDb.RegisterAccount(username, password, confirmPassword, out account, out message);
+            if (!registered)
                 return false;
 
             CompleteAccountSignIn(account, applyRememberPreference: true);
@@ -384,7 +406,10 @@ namespace PlanetDiscover.Presentation.UI
         public bool SubmitLogin(string username, string password, out string message, bool applyRememberPreference)
         {
             if (AccountDb == null) AccountDb = new LocalAccountDatabaseService();
-            if (!AccountDb.LoginAccount(username, password, out var account, out message))
+            bool loggedIn = _persistentSession != null
+                ? _persistentSession.Login(username, password, out var account, out message)
+                : AccountDb.LoginAccount(username, password, out account, out message);
+            if (!loggedIn)
                 return false;
 
             CompleteAccountSignIn(account, applyRememberPreference);
@@ -406,7 +431,9 @@ namespace PlanetDiscover.Presentation.UI
                     _persistentSession.Forget(account.AccountId);
             }
 
-            var userRepo = AccountDb.CreateSaveRepositoryForAccount(account);
+            var userRepo = _persistentSession != null
+                ? _persistentSession.CreateSaveRepositoryForAccount(account)
+                : AccountDb.CreateSaveRepositoryForAccount(account);
             OnAccountAuthenticated?.Invoke(account, userRepo);
             OnLoginConfirmed?.Invoke(account.AccountId, account.Username, false);
             _ui.OpenExclusive(ExclusivePanelId.MainMenu);
@@ -416,7 +443,7 @@ namespace PlanetDiscover.Presentation.UI
         private void RequestLogout()
         {
             CancelPendingPersistentAutoLoginVisual();
-            _persistentSession?.Forget(ActiveAccount != null ? ActiveAccount.AccountId : null);
+            _persistentSession?.SignOut(ActiveAccount != null ? ActiveAccount.AccountId : null);
             LocalAccountDatabaseService.LogoutActiveSession();
             GameInputBindings.LoadForAccount(InputBindingMap.DefaultAccountId);
             OnLogoutRequested?.Invoke();
