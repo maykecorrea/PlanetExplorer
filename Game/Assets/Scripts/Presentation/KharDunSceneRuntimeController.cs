@@ -171,6 +171,8 @@ namespace PlanetDiscover.Presentation
         // Combate em tempo real no mapa + malha de navegação só de dados (grid 1 = anda / 0 = bloqueado, degrau ≤ 1)
         private WalkGridNavGraph _nav;
         private KharDunWorldCombatController _worldCombat;
+        private KharDunPillarPuzzleController _pillarPuzzle; // Cenário B: modal dos 4 símbolos + brilho + guerra
+        public KharDunPillarPuzzleController PillarPuzzle => _pillarPuzzle;
         private readonly List<NavPoint> _clickPath = new List<NavPoint>();
         private int _clickPathIdx;
         private Vector3 _clickGoal;
@@ -257,6 +259,42 @@ namespace PlanetDiscover.Presentation
             // Combate em tempo real no próprio mapa (Cenário B é puro puzzle: sem monstros, mas o componente fica inerte)
             _worldCombat = GetComponent<KharDunWorldCombatController>() ?? gameObject.AddComponent<KharDunWorldCombatController>();
             _worldCombat.Bind(this);
+
+            if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares && Application.isPlaying)
+                BindPillarPuzzle();
+        }
+
+        /// <summary>Liga o Enigma dos 4 Pilares (modal + brilho + guerra). Público para o harness de captura em batchmode.</summary>
+        public KharDunPillarPuzzleController BindPillarPuzzle()
+        {
+            if (_pillarPuzzle == null)
+                _pillarPuzzle = GetComponent<KharDunPillarPuzzleController>() ?? gameObject.AddComponent<KharDunPillarPuzzleController>();
+            _pillarPuzzle.Bind(this);
+            return _pillarPuzzle;
+        }
+
+        /// <summary>Morte do herói: depois do rewind, os pilares resetam e os erros acumulados ficam (para o Valerius ajudar no 3º).</summary>
+        public void NotifyPillarPuzzleAfterDeathRewind(int pillarAttemptsBeforeRewind)
+        {
+            if (_pillarPuzzle == null || Session?.Chapter01Trilogy == null) return;
+            _pillarPuzzle.OnHeroDeathRewind(pillarAttemptsBeforeRewind);
+            RefreshObjectiveText();
+        }
+
+        /// <summary>Enigma resolvido (pelo herói ou pelo Valerius): ponte aparece, objetivo atualiza.</summary>
+        public void OnPillarPuzzleSolved()
+        {
+            SyncSceneVisualsWithProgress();
+            var p = Session?.Chapter01Trilogy;
+            ShowToast(p != null && p.CenarioBPillarSolvedByPartner
+                ? "Valerius resolveu o enigma! Os pilares brilham em roxo e azul — a Ponte de Cristal se materializou."
+                : "ENIGMA RESOLVIDO! Os pilares brilham em roxo e azul — a Ponte de Cristal se materializou sobre o Precipício!");
+        }
+
+        public void RefreshObjectiveText()
+        {
+            if (_objectiveText != null && Session?.Chapter01Trilogy != null)
+                _objectiveText.text = Session.Chapter01Trilogy.ActiveObjectiveText;
         }
 
         /// <summary>
@@ -542,6 +580,7 @@ namespace PlanetDiscover.Presentation
             {
                 var bridge = GameObject.Find("cavern_crystal_bridge");
                 if (bridge != null) bridge.SetActive(prog.CenarioBCrystalBridgeMaterialized);
+                _pillarPuzzle?.SyncFromSaveIfIdle();
             }
 
             if (_objectiveText != null)
@@ -564,7 +603,8 @@ namespace PlanetDiscover.Presentation
                 slowMoActive ||
                 (_dwarfShopPanel != null && _dwarfShopPanel.IsVisibleOrClosing) ||
                 (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
-                (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing); // fechando ainda segura o input
+                (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing) || // fechando ainda segura o input
+                (_pillarPuzzle != null && _pillarPuzzle.IsBlockingInput);
 
             if (modalBlocking)
             {
@@ -974,6 +1014,12 @@ namespace PlanetDiscover.Presentation
                 prog.InspectCenarioBTablet();
                 SyncSceneVisualsWithProgress();
                 ShowToast("Placa lida: Alinhe os 4 Pilares na ordem [C] → [◇] → [↑] → [⟁]!");
+                return;
+            }
+            int pillarIdx = KharDunPillarPuzzleData.PillarIndexOfSocket(n);
+            if (pillarIdx >= 0 && _pillarPuzzle != null)
+            {
+                _pillarPuzzle.Interact(pillarIdx); // modal "Qual você quer ativar?"
                 return;
             }
             if (n.StartsWith("Socket_Pillar_"))

@@ -27,6 +27,14 @@ namespace PlanetDiscover.Core.Story
         public bool CenarioBHiddenPortalActive;
         public int CenarioBStoneAmbushCount;
 
+        // Cenário B — Modal dos 4 símbolos (F no pilar → "Qual você quer ativar?"). Ver KharDunPillarPuzzle.
+        // -1 = pilar apagado; 0..3 = CavernPillarSymbol escolhido (fica aceso no save).
+        public int[] CenarioBPillarChosenSymbols = { -1, -1, -1, -1 };
+        public int CenarioBPillarWrongAttempts;      // erros acumulados (não voltam no rewind da morte)
+        public bool CenarioBPillarPuzzleSolved;      // verde → roxo+azul, ponte liberada
+        public bool CenarioBPillarSolvedByPartner;   // Valerius: "Deixa que eu resolvo." (após 3 erros)
+        public bool CenarioBPillarWarActive;         // combinação errada: 20 monstros das trevas no mapa
+
         // 1ª derrota de encontros comuns e Generais (recompensa/objetivo, gravada 1×; os monstros renascem no mapa) e Baús abertos (abrem 1×!)
         public List<string> ClearedEncounterIds = new List<string>();
         public List<string> DefeatedMiniBossIds = new List<string>();
