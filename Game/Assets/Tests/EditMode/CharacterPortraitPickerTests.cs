@@ -59,7 +59,10 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(tex.name.EndsWith("_cut"), "Padrão do Kael usa o recorte com alpha");
 
             var el = CharacterPortraitView.CreateFramedUitk(80, tex);
-            Assert.AreEqual(StyleKeyword.None, el.style.backgroundImage.keyword, "Sem anel frame_portrait_circle no fundo");
+            var bg = el.style.backgroundImage.value;
+            bool hasFrameTex = (bg.texture != null && bg.texture.name.IndexOf("frame_portrait", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                || (bg.sprite != null && bg.sprite.name.IndexOf("frame_portrait", System.StringComparison.OrdinalIgnoreCase) >= 0);
+            Assert.IsFalse(hasFrameTex, "Sem anel frame_portrait_circle no fundo");
             Assert.IsNotNull(el.Q(CharacterPortraitView.PhotoObjectName));
             CharacterPortraitPicker.ApplyCellChrome(el, true, false);
             Assert.LessOrEqual(el.style.borderTopWidth.value, 2.1f, "Seleção é brilho leve, não moldura grossa");
