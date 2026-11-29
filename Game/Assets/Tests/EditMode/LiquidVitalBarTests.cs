@@ -31,6 +31,19 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void Fx_Flash_IsGoneWithin012Seconds()
+        {
+            var bar = new DelayedVitalBarModel(1f);
+            var fx = new LiquidVitalFxModel();
+            fx.Snap(1f);
+            bar.SetTarget(0.4f);
+            fx.Step(bar, 1f / 60f, cheap: false);
+            Assert.Greater(fx.Flash, 0.7f);
+            Run(fx, bar, LiquidVitalFxModel.FlashDurationSeconds);
+            Assert.Less(fx.Flash, 0.05f, "O flash deve sumir em no máximo 0,12 s e não lavar a barra no quadro seguinte.");
+        }
+
+        [Test]
         public void Fx_FlashAndSlosh_DecayOverTime()
         {
             var bar = new DelayedVitalBarModel(1f);
@@ -179,6 +192,11 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.Greater(view.LiquidMaterial.GetFloat("_Flash"), 0.5f);
                 var liq = view.LiquidMaterial.GetColor("_LiquidColor");
                 Assert.Greater(liq.r, liq.b, "HP usa o líquido carmesim.");
+                var ghost = view.LiquidMaterial.GetColor("_GhostColor");
+                Assert.Less(ghost.maxColorComponent, 0.55f, "O rastro de HP é vinho escuro, não um bloco bege.");
+                Assert.Less(ghost.a, 0.8f, "O rastro é translúcido.");
+                Assert.GreaterOrEqual(LiquidVitalBarView.BarGapPx, 4f);
+                Assert.LessOrEqual(LiquidVitalBarView.BarGapPx, 6f);
             }
             finally
             {
