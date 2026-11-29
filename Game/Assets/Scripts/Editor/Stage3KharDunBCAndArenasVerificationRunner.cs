@@ -369,7 +369,9 @@ namespace PlanetDiscover.EditorTools
             }
             else
             {
-                report.Assert(false, "CenarioC_BossFound", "Boss_Colosso_Caranguejo_Cosmico not found in Scene_KharDun_CenarioC!");
+                // O Boss não é mais assado na cena (nasce em runtime só na arena): basta a arena/socket existir.
+                bool arena = GameObject.Find("BossArena_Colosso_Caranguejo_Cosmico") != null || GameObject.Find("Socket_Boss_ColossoSubterraneo") != null;
+                report.Assert(arena, "CenarioC_BossArenaFound", "Boss arena/socket (Socket_Boss_ColossoSubterraneo) not found in Scene_KharDun_CenarioC!");
             }
 
             Camera cam = ctrl.TacticalCamera != null ? ctrl.TacticalCamera : Camera.main;

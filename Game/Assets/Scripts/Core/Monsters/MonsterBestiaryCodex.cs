@@ -402,6 +402,10 @@ namespace PlanetDiscover.Core.Monsters
             AddWithRank("monster_colosso_pedra_general", "Colosso de Pedra da Crosta", "planet_khardun", "Khar-Dûn", PlanetBiome.Crystalline, 4, 6, MonsterTier.Tier2_Rare, MonsterCombatRank.General, "monster_colosso_pedra_general",
                 MonsterBehaviorType.Aggressive, ElementType.Earth, ElementType.Ice, "GENERAL de pedra vulcânica com núcleo carmesim: luta muito mais difícil e drops superiores nas raízes de Khar-Dûn.",
                 D("ore_crystal", 0.95f, 2, 3, 2), D("pot_heal_t2", 0.65f, 1, 2, 2), D("pot_mana", 0.50f, 1, 2, 2), D("eq_t2_hv_colosso", 0.34f, 1, 1, 2), D("ring_prot_t2", 0.28f, 1, 1, 2), D("neck_van_break_armor_t2", 0.22f, 1, 1, 2));
+            // Caranguejo comum das cavernas (modelo monster_devorador_crosta): espécie e drops próprios no mapa de Khar-Dûn.
+            AddWithRank(KharDunCrabRules.CommonCrabSpeciesId, KharDunCrabRules.CommonCrabDisplayName, "planet_khardun", "Khar-Dûn", PlanetBiome.Arid, 1, 5, MonsterTier.Tier1_Normal, MonsterCombatRank.Soldier, KharDunCrabRules.CommonCrabAssetId,
+                MonsterBehaviorType.Aggressive, ElementType.Fire, ElementType.Water, "Caranguejo de carapaça vulcânica com rachaduras de lava; anda de lado pelas galerias e ataca com as pinças.",
+                D("ore_iron", 0.80f, 1, 2, 1), D("pot_heal", 0.40f, 1, 1, 1), D("ore_crystal", 0.25f, 1, 1, 1), D("eq_t1_md_explorador", 0.08f, 1, 1, 1));
             AddWithRank("khardun_crust_devourer", "Colosso Caranguejo Cósmico das Espadas", "planet_khardun", "Khar-Dûn", PlanetBiome.Arid, 6, 10, MonsterTier.Tier3_Epic, MonsterCombatRank.UniqueBoss, "boss_colosso_caranguejo_cosmico",
                 MonsterBehaviorType.Aggressive, ElementType.Earth, ElementType.Lightning, "BOSS ÚNICO da 1ª Fase: caranguejo cósmico gigante meio biológico, meio cristal, com espadas de guerreiros caídos cravadas nas costas.",
                 D("ore_crystal", 1.00f, 2, 4, 2), D("eq_t3_hv_basalto", 0.38f, 1, 1, 3), D("ring_prot_t3", 0.28f, 1, 1, 3), D("neck_leg_orl_armor_shatter_t3", 0.20f, 1, 1, 3));

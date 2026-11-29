@@ -37,6 +37,12 @@ namespace PlanetDiscover.Presentation
         {
             Brain = brain ?? new CrabBossCombatBrain();
             _legacyAnim = GetComponentInChildren<Animation>(true);
+            if (_legacyAnim != null)
+            {
+                // Visual assado na cena vinha como prop: garante que o Animation legado roda mesmo fora da câmera/LOD.
+                _legacyAnim.enabled = true;
+                _legacyAnim.cullingType = AnimationCullingType.AlwaysAnimate;
+            }
             _bossRenderers = GetComponentsInChildren<Renderer>(true);
             ApplyCosmicCrabMaterialIfUntextured();
             BuildEnergyOrbVfx();
@@ -143,51 +149,14 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        /// <summary>
+        /// Carapaça PBR (URP Lit) SEMPRE — antes só trocava se o renderer estivesse sem textura, e o material do dresser
+        /// já trazia o piso de rocha (ground_pbr_03_crystal_vein_bedrock): o Boss ficava escuro, com cara de pedra do cenário.
+        /// </summary>
         private void ApplyCosmicCrabMaterialIfUntextured()
         {
             if (_bossRenderers == null || _bossRenderers.Length == 0) return;
-            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            if (sh == null) return;
-
-            var albTex = Resources.Load<Texture2D>("Textures/PBR/ground_pbr_03_crystal_vein_bedrock")
-                ?? Resources.Load<Texture2D>("Textures/KharDun/boss_colosso_subterraneo_albedo");
-            var nrmTex = Resources.Load<Texture2D>("Textures/PBR/ground_pbr_03_crystal_vein_bedrock_normal")
-                ?? Resources.Load<Texture2D>("Textures/PBR/ground_rock_normal");
-
-            var mat = new Material(sh) { name = "Mat_Boss_CosmicCrab_Runtime" };
-            if (albTex != null && mat.HasProperty("_BaseMap"))
-            {
-                mat.SetTexture("_BaseMap", albTex);
-                mat.SetTextureScale("_BaseMap", new Vector2(2f, 2f));
-            }
-            if (nrmTex != null && mat.HasProperty("_BumpMap"))
-            {
-                mat.SetTexture("_BumpMap", nrmTex);
-                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 0.95f);
-                mat.EnableKeyword("_NORMALMAP");
-            }
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(0.46f, 0.36f, 0.64f));
-            if (mat.HasProperty("_Color")) mat.SetColor("_Color", new Color(0.46f, 0.36f, 0.64f));
-            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.54f);
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.66f);
-            if (mat.HasProperty("_EmissionColor"))
-            {
-                mat.EnableKeyword("_EMISSION");
-                if (albTex != null && mat.HasProperty("_EmissionMap")) mat.SetTexture("_EmissionMap", albTex);
-                mat.SetColor("_EmissionColor", new Color(0.48f, 0.24f, 0.92f) * 0.34f);
-            }
-
-            for (int i = 0; i < _bossRenderers.Length; i++)
-            {
-                var r = _bossRenderers[i];
-                if (r == null) continue;
-                var shared = r.sharedMaterial;
-                bool hasTex = shared != null &&
-                    ((shared.HasProperty("_BaseMap") && shared.GetTexture("_BaseMap") != null) ||
-                     (shared.HasProperty("_MainTex") && shared.GetTexture("_MainTex") != null));
-                if (!hasTex)
-                    r.sharedMaterial = mat;
-            }
+            KharDunCrabMaterials.ApplyBossMaterial(gameObject);
         }
 
         private void BuildEnergyOrbVfx()
