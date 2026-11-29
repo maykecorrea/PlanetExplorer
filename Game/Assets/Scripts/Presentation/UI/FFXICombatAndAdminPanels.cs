@@ -34,6 +34,12 @@ namespace PlanetDiscover.Presentation.UI
         private Button _adminPanelDevBtn;
         private Action _onVictoryContinueCallback;
 
+        // bg_combat_hud_bar.png é 1024×147. No painel de 1280 px a altura proporcional é 183.75.
+        private const float CombatHudBarWidth = 1280f;
+        private const float CombatHudBarArtWidth = 1024f;
+        private const float CombatHudBarArtHeight = 147f;
+        private const float CombatHudBarHeight = CombatHudBarWidth * CombatHudBarArtHeight / CombatHudBarArtWidth;
+
         public void Initialize(UIThemeAndPanelManager uiManager, RealTimeTacticalCombatEngine engine)
         {
             _ui = uiManager;
@@ -123,12 +129,35 @@ namespace PlanetDiscover.Presentation.UI
             root.Add(_topBossFrame);
 
             var bar = new VisualElement();
+            bar.name = "ffxi_combat_hud_bar";
             bar.AddToClassList("pd-panel");
-            bar.style.width = 1280;
+            bar.style.width = CombatHudBarWidth;
+            bar.style.minHeight = CombatHudBarHeight;
             bar.style.marginBottom = 14;
             bar.style.paddingTop = 12;
             bar.style.paddingBottom = 12;
-            _ui.ApplyArtIfPresent(bar, "bg_combat_hud_bar");
+            bar.style.position = Position.Relative;
+            // A arte 1024×147 fica num elemento de fundo com a proporção certa
+            // (scale-to-fit). Se os rótulos/botões precisarem de mais altura, o painel
+            // cresce e os caps das pontas não esticam.
+            bar.style.backgroundColor = Color.clear;
+            bar.style.backgroundImage = StyleKeyword.None;
+            bar.style.borderTopWidth = 0;
+            bar.style.borderBottomWidth = 0;
+            bar.style.borderLeftWidth = 0;
+            bar.style.borderRightWidth = 0;
+
+            var barArt = new VisualElement();
+            barArt.name = "ffxi_combat_hud_bar_art";
+            barArt.pickingMode = PickingMode.Ignore;
+            barArt.style.position = Position.Absolute;
+            barArt.style.left = 0;
+            barArt.style.right = 0;
+            barArt.style.top = 0;
+            barArt.style.bottom = 0;
+            barArt.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
+            _ui.ApplyArtIfPresent(barArt, "bg_combat_hud_bar");
+            bar.Add(barArt);
 
             var topRow = new VisualElement();
             topRow.style.flexDirection = FlexDirection.Row;
