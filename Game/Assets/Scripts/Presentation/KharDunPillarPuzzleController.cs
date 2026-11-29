@@ -26,7 +26,8 @@ namespace PlanetDiscover.Presentation
 
         public bool IsModalOpen => _modal != null && (_modal.IsOpen || _modal.IsDialogueShowing);
         /// <summary>Segura o input do herói (modal aberto ou a fala do Valerius).</summary>
-        public bool IsBlockingInput => IsModalOpen;
+        public bool IsBlockingInput => IsModalOpen || Time.unscaledTime < _blockUntil; // o clique que fechou não vira "andar"
+        private float _blockUntil;
         public PillarSymbolChoiceModal Modal => _modal;
         public PillarActivationGlow GetGlow(int i) => i >= 0 && i < 4 ? _glows[i] : null;
 
@@ -118,7 +119,7 @@ namespace PlanetDiscover.Presentation
             if (p.CenarioBPillarWarActive) { _scene.Toast("Os pilares estão vermelhos! Derrote os monstros das trevas primeiro."); return; }
             if (_seq != Seq.None) return;
             _openPillar = pillarIndex;
-            _modal.Open(pillarIndex, p.CenarioBPillarChosenSymbols[pillarIndex], p.CenarioBPillarWrongAttempts, OnChosen, () => _openPillar = -1);
+            _modal.Open(pillarIndex, p.CenarioBPillarChosenSymbols[pillarIndex], p.CenarioBPillarWrongAttempts, OnChosen, () => { _openPillar = -1; _blockUntil = Time.unscaledTime + 0.2f; });
         }
 
         private void OnChosen(CavernPillarSymbol sym)
@@ -126,6 +127,7 @@ namespace PlanetDiscover.Presentation
             var p = Prog;
             int idx = _openPillar;
             _openPillar = -1;
+            _blockUntil = Time.unscaledTime + 0.2f;
             if (p == null || idx < 0) return;
             var outcome = KharDunPillarPuzzle.Choose(p, idx, sym);
             switch (outcome)
@@ -173,7 +175,7 @@ namespace PlanetDiscover.Presentation
                 case Seq.PartnerFlash:
                     SetAll(PillarGlowState.Wrong);
                     _seq = Seq.PartnerTalk;
-                    _modal.ShowPartnerLine(KharDunPillarPuzzleData.PartnerLine, 2.6f, OnPartnerLineDone);
+                    _modal.ShowPartnerLine(KharDunPillarPuzzleData.PartnerLine, 2.6f, () => { _blockUntil = Time.unscaledTime + 0.2f; OnPartnerLineDone(); });
                     break;
                 case Seq.PartnerSolveFlash:
                     FinishSolved();
