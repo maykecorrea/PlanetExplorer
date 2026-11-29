@@ -451,6 +451,75 @@ namespace PlanetDiscover.Presentation
             return mat;
         }
 
+        private static Material TryResolveCommonTreasureChestMaterial(string localKey, string rootKey)
+        {
+            string combined = $"{localKey} {rootKey}";
+            bool isOpen = combined.Contains("treasure_chest_anu_open")
+                          || combined.Contains("commonchestmeshopen");
+            bool isClosed = !isOpen && (combined.Contains("treasure_chest_anu")
+                                        || combined.Contains("commonchestmesh"));
+            if (!isOpen && !isClosed) return null;
+
+            string cacheKey = isOpen ? "CommonTreasureChest_ANU_Open_PBR" : "CommonTreasureChest_ANU_PBR";
+            if (MaterialCache.TryGetValue(cacheKey, out var cached) && cached != null)
+                return cached;
+
+            Texture2D albedo = isOpen
+                ? Resources.Load<Texture2D>("Textures/Props/treasure_chest_anu_open_albedo")
+                : (Resources.Load<Texture2D>("Textures/KharDun/treasure_chest_anu_albedo")
+                   ?? Resources.Load<Texture2D>("Textures/Props/treasure_chest_anu_albedo"));
+            if (albedo == null) return null;
+
+            Texture2D normal = isOpen
+                ? Resources.Load<Texture2D>("Textures/Props/treasure_chest_anu_open_normal")
+                : (Resources.Load<Texture2D>("Textures/KharDun/treasure_chest_anu_normal")
+                   ?? Resources.Load<Texture2D>("Textures/Props/treasure_chest_anu_normal"));
+            Texture2D mask = isOpen
+                ? Resources.Load<Texture2D>("Textures/Props/treasure_chest_anu_open_mask")
+                : null;
+            Texture2D emissive = isOpen
+                ? Resources.Load<Texture2D>("Textures/Props/treasure_chest_anu_open_emissive")
+                : null;
+
+            var mat = new Material(GetLitTemplate());
+            mat.name = "AAA_" + cacheKey;
+            mat.SetFloat("_Surface", 0f);
+            mat.SetInt("_ZWrite", 1);
+            mat.renderQueue = (int)RenderQueue.Geometry;
+            mat.SetTexture("_BaseMap", albedo);
+            mat.mainTexture = albedo;
+            mat.SetColor("_BaseColor", Color.white);
+            mat.color = Color.white;
+            mat.SetFloat("_Metallic", isOpen ? 0.22f : 0.35f);
+            mat.SetFloat("_Smoothness", isOpen ? 0.48f : 0.55f);
+
+            if (mask != null && mat.HasProperty("_MetallicGlossMap"))
+            {
+                mat.SetTexture("_MetallicGlossMap", mask);
+                mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 1f);
+            }
+
+            if (normal != null && mat.HasProperty("_BumpMap"))
+            {
+                mat.SetTexture("_BumpMap", normal);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.10f);
+                mat.EnableKeyword("_NORMALMAP");
+            }
+
+            // Emissive dedicado só com o recorte dourado (o atlas src é bake de luz e estouraria o baú).
+            if (emissive != null && mat.HasProperty("_EmissionMap"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetTexture("_EmissionMap", emissive);
+                mat.SetColor("_EmissionColor", new Color(0.55f, 0.38f, 0.12f));
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
+
+            MaterialCache[cacheKey] = mat;
+            return mat;
+        }
+
         private static Material ResolveAAAMaterialForSubmesh(string rootHint, string meshName, string matName)
         {
             // Prioridade 1 e 2 usam APENAS o material e sub-mesh (localKey) para evitar que o nome do prédio
@@ -458,10 +527,14 @@ namespace PlanetDiscover.Presentation
             string localKey = $"{matName} {meshName}".ToLowerInvariant();
             string rootKey = (rootHint ?? "").ToLowerInvariant();
 
-            // --- NÍVEL 0A: OS 7 CRISTAIS DO DESTINO + SUPER BAÚ DO TESOURO (PBR DEDICADO) ---
+            // --- NÍVEL 0A: OS 7 CRISTAIS DO DESTINO + BAÚS DO TESOURO (PBR DEDICADO) ---
             var superChestMat = TryResolveSuperTreasureChestMaterial(localKey, rootKey);
             if (superChestMat != null)
                 return superChestMat;
+
+            var commonChestMat = TryResolveCommonTreasureChestMaterial(localKey, rootKey);
+            if (commonChestMat != null)
+                return commonChestMat;
 
             var destinyCrystalMat = TryResolveDestinyCrystalMaterial(localKey, rootKey);
             if (destinyCrystalMat != null)

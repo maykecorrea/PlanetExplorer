@@ -378,6 +378,12 @@ namespace PlanetDiscover.Presentation
                         }
                         inter.Configure(child.name, TreasureChestKind.Common, $"Baú do Tesouro ({child.name})", child, null, light, null);
                     }
+
+                    TreasureChestWorldController.TryAttachOpenModel(inter);
+                    bool alreadyOpened =
+                        (Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.IsChestOpened(child.name))
+                        || (Session?.TreasureChests != null && Session.TreasureChests.IsOpened(inter.ChestId));
+                    inter.SetOpenedVisual(alreadyOpened);
                 }
             }
 
@@ -889,6 +895,9 @@ namespace PlanetDiscover.Presentation
                 string n = child.name;
                 if (IsNonInteractivePropSocket(n)) continue;
                 if (IsCombatSocket(n)) continue; // inimigos: combate em tempo real (clique), não há mais "F para lutar"
+                if (n.StartsWith("Socket_Chest_", StringComparison.OrdinalIgnoreCase)
+                    && IsOpenedChestSocket(child, n))
+                    continue;
                 float d = Vector3.Distance(new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
                     new Vector3(child.position.x, 0f, child.position.z));
                 if (d < bestDist)
@@ -1257,6 +1266,17 @@ namespace PlanetDiscover.Presentation
             if (string.IsNullOrEmpty(n)) return true;
             if (n.Contains("Spawn") || n.Contains("Wreckage")) return true;
             if (n.Contains("Camp_") && !IsCampRestSocket(n)) return true;
+            return false;
+        }
+
+        private bool IsOpenedChestSocket(Transform socket, string socketName)
+        {
+            var chest = socket != null ? socket.GetComponent<TreasureChestInteractable3D>() : null;
+            if (chest != null && !chest.CanShowInteractPrompt) return true;
+            if (Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.IsChestOpened(socketName))
+                return true;
+            if (chest != null && Session?.TreasureChests != null && Session.TreasureChests.IsOpened(chest.ChestId))
+                return true;
             return false;
         }
 
