@@ -344,6 +344,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>DoT: Boss pelo Brain (parte exata, altura neutra). true = morreu.</summary>
         private bool ApplyStatusDamage(WorldEnemy e, CombatUnitState u, int amount, DamagePopupKind kind)
         {
+            if (IsEmerging(e)) return false; // saindo da terra: invulnerável
             int before = e.Hp;
             if (e.IsBoss)
             {

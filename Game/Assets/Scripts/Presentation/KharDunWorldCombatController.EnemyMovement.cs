@@ -132,7 +132,7 @@ namespace PlanetDiscover.Presentation
         private static bool IsEngagedState(WorldEnemy e) => e.State == EnemyState.Chase || e.State == EnemyState.Attack;
 
         private static bool IsMovableEnemy(WorldEnemy e) =>
-            e != null && e.T != null && !e.IsBoss && e.State != EnemyState.Dead && e.State != EnemyState.Dying;
+            e != null && e.T != null && !e.IsBoss && e.State != EnemyState.Dead && e.State != EnemyState.Dying && e.State != EnemyState.Emerging;
 
         /// <summary>Agentes [0..n) = inimigos (mesma ordem de _enemies); depois herói, parceiro e Boss (fixos).</summary>
         private void RebuildSteerAgents()

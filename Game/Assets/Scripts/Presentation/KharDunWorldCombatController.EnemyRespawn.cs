@@ -32,7 +32,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Chamado na morte de um inimigo comum/General: arma o relógio e guarda a luz do socket.</summary>
         private void BeginEnemyRespawn(WorldEnemy e)
         {
-            if (e == null || e.IsBoss) return;
+            if (e == null || e.IsBoss || e.IsPuzzleWave) return; // onda dos pilares não renasce
             float secs = EnemyRespawnRules.RespawnSeconds(e.Rank);
             if (secs <= 0f) return;
             if (!e.HomeYawSet && e.T != null) { e.HomeYaw = e.T.eulerAngles.y; e.HomeYawSet = true; }
@@ -162,6 +162,8 @@ namespace PlanetDiscover.Presentation
             if (_target == e) { _target = null; _queuedSlot = -1; _bufferedAttack = false; }
             e.Anim?.ResetAlive(true); // aparece já de pé (sem "levantar" do corpo deitado)
             if (e.SocketLight != null) e.SocketLight.SetActive(true);
+            // Nascimento das trevas: sigilo roxo de 7 pontas + sai da terra conforme o corpo (invulnerável e sem IA até sair)
+            if (!_suppressEmergence && Application.isPlaying) BeginEmergence(e);
         }
     }
 }

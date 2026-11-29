@@ -31,7 +31,7 @@ namespace PlanetDiscover.Presentation
     /// </summary>
     public sealed partial class KharDunWorldCombatController : MonoBehaviour
     {
-        private enum EnemyState { Idle, Chase, Attack, Return, Dying, Dead }
+        private enum EnemyState { Idle, Chase, Attack, Return, Dying, Dead, Emerging }
 
         private sealed partial class WorldEnemy
         {
@@ -353,6 +353,7 @@ namespace PlanetDiscover.Presentation
                 _heroDeathTimer -= dt;
                 if (_heroDeathTimer <= 0f) RespawnAfterDefeat();
                 TickEnemies(dt);
+                TickPillarWar(dt);
                 UpdateUi(dt);
                 return;
             }
@@ -364,6 +365,7 @@ namespace PlanetDiscover.Presentation
             TickHeroEngage(dt);
             TickPartner(dt);
             TickEnemies(dt);
+            TickPillarWar(dt);
             TickBoss(dt);
             UpdateUi(dt);
         }
@@ -753,6 +755,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Impacto do golpe do herói (chamado no tempo do impacto do clip): dano, reação, empurrão, hit-stop.</summary>
         private void PerformHeroStrike(WorldEnemy e, float power, bool isSkill, ElementType element, bool finisher = false, string tag = null)
         {
+            if (IsEmerging(e)) return; // ainda saindo da terra: invulnerável
             var hero = Hero;
             if (hero != null) power *= MapStatusRules.OpenerDamageMultiplier(hero.Statuses); // Invisible: só este acerto (o 1º) dá dano dobrado; o ricochete já sai depois, sem Invisible
 
@@ -903,6 +906,7 @@ namespace PlanetDiscover.Presentation
                 var e = _enemies[i];
                 if (e.T == null) continue;
                 if (TickEnemyRespawn(e, dt)) continue; // Dead (ou acabou de renascer): relógio de renascimento
+                if (TickEmergence(e, dt)) continue;    // saindo da terra: sem IA, invulnerável
                 e.ShowBarTimer = Mathf.Max(0f, e.ShowBarTimer - dt);
                 e.Enmity.Tick(dt);
 
@@ -1195,8 +1199,8 @@ namespace PlanetDiscover.Presentation
 
             var prog = Session.Chapter01Trilogy;
             // 1ª morte deste socket no save: só nela rola o super baú (renascido dá XP/ouro/drop normais, sem nova rolagem do baú)
-            bool firstKillOfSocket = true;
-            if (!e.IsBoss && prog != null)
+            bool firstKillOfSocket = !e.IsPuzzleWave; // onda dos pilares: sem super baú nem progresso de socket
+            if (!e.IsBoss && !e.IsPuzzleWave && prog != null)
             {
                 firstKillOfSocket = e.Rank == MonsterCombatRank.General
                     ? prog.MarkMiniBossDefeated(e.SocketName)
@@ -1219,7 +1223,7 @@ namespace PlanetDiscover.Presentation
             if (drops.Count > 0) PlanetDiscover.Presentation.Audio.SfxBus.RaiseLootDrop(ep); // SFX
             bool superChest = firstKillOfSocket && Session.TryRollAndSpawnSuperChestFromKill(e.Rank, e.Name, ep.x, ep.z, out _, "planet_khardun");
             _scene.Toast($"{e.Name} derrotado! +{xp} XP · +{gold:N0} Soberanos · {drops.Count} drop(s){(superChest ? " · SUPER BAÚ DO TESOURO!" : "")}");
-            _scene.NotifyEnemySocketCleared(e.SocketName);
+            if (!e.IsPuzzleWave) _scene.NotifyEnemySocketCleared(e.SocketName);
 
             if (e.IsBoss) _scene.HeroAnimator?.TriggerActionAnimation(HeroMotionState.VictoryCelebration, 2.0f);
             ApplyDocumentedBalanceCurve(force: false);
@@ -1263,6 +1267,9 @@ namespace PlanetDiscover.Presentation
         {
             if (_deathRewindApplied) return;
             _deathRewindApplied = true;
+            // Enigma dos Pilares: guarda os erros ANTES do rewind (o snapshot do checkpoint é anterior a eles) e encerra a guerra
+            int pillarAttemptsBefore = Session?.Chapter01Trilogy != null ? Session.Chapter01Trilogy.CenarioBPillarWrongAttempts : 0;
+            ClearPillarWar(silent: true);
 
             if (Session != null)
             {
@@ -1273,6 +1280,7 @@ namespace PlanetDiscover.Presentation
 
             _scene.ApplyDeathRewindToWorld();
             RebuildAfterDeathRewind();
+            _scene.NotifyPillarPuzzleAfterDeathRewind(pillarAttemptsBefore);
 
             _scene.HeroAnimator?.ResetAlive(true);   // teleportados para o ponto seguro: sem blend do corpo deitado
             _scene.PartnerAnimator?.ResetAlive(true);
@@ -1285,6 +1293,13 @@ namespace PlanetDiscover.Presentation
         public void RebuildAfterDeathRewind()
         {
             _target = null; _queuedSlot = -1; _bufferedAttack = false; _hovered = null;
+            ClearPillarWar(silent: true);
+            _suppressEmergence = true; // o rewind recoloca todos na hora (atrás do overlay), sem sigilo
+            try { RebuildEnemiesAfterRewindCore(); } finally { _suppressEmergence = false; }
+        }
+
+        private void RebuildEnemiesAfterRewindCore()
+        {
             if (_enemies.Count == 0) BuildEnemiesFromSockets();
             else
             {
@@ -1659,7 +1674,7 @@ namespace PlanetDiscover.Presentation
         }
 
         private static bool IsAlive(WorldEnemy e) =>
-            e != null && e.State != EnemyState.Dead && e.State != EnemyState.Dying && e.Hp > 0;
+            e != null && e.State != EnemyState.Dead && e.State != EnemyState.Dying && e.State != EnemyState.Emerging && e.Hp > 0; // saindo da terra = invulnerável
 
         private WorldEnemy FindNearestAlive(Vector3 from, float maxDist)
         {

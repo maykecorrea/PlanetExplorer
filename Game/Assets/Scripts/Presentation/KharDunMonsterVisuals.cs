@@ -10,7 +10,7 @@ namespace PlanetDiscover.Presentation
     /// </summary>
     public static class KharDunMonsterVisuals
     {
-        internal static void ApplyKharDunMonsterTexturesIfUntextured(GameObject go, string resourcePath)
+        public static void ApplyKharDunMonsterTexturesIfUntextured(GameObject go, string resourcePath)
         {
             if (go == null || string.IsNullOrEmpty(resourcePath)) return;
             if (resourcePath.IndexOf("Models/KharDun/", StringComparison.OrdinalIgnoreCase) < 0) return;
