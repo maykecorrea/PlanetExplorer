@@ -145,6 +145,21 @@ test('rate limit de login', async () => {
   } finally { app.close(); }
 });
 
+test('IP real via X-Real-IP do nginx local', async () => {
+  const { app, call } = await startApp();
+  try {
+    // Mesmo IP de loopback, mas X-Real-IP diferente por cliente → buckets separados.
+    const base = `http://127.0.0.1:${app.address().port}`;
+    const tryLogin = (ip) => fetch(base + '/api/account/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Real-IP': ip },
+      body: JSON.stringify({ username: 'ghost2', password: 'nope' }),
+    }).then((r) => r.status);
+    for (let i = 0; i < 8; i++) assert.equal(await tryLogin('203.0.113.1'), 401);
+    assert.equal(await tryLogin('203.0.113.1'), 429);
+    assert.equal(await tryLogin('203.0.113.2'), 401);
+  } finally { app.close(); }
+});
+
 test('rate limiter janela', () => {
   const l = createRateLimiter();
   for (let i = 0; i < 3; i++) assert.equal(l.hit('k', 3, 1000, 0).allowed, true);

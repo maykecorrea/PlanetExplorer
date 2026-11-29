@@ -15,6 +15,7 @@ export const MAX_SLOTS_PER_ACCOUNT = 16;
 const MAX_AUTH_BODY = 16 * 1024;
 const USERNAME_RE = /^[\p{L}\p{N}_.\- ]{3,24}$/u;
 const SLOT_RE = /^[a-z0-9_]{1,40}$/;
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 // OWASP: argon2id m=12 MiB, t=3, p=1 (VPS com pouca RAM).
 const ARGON_OPTS = { type: argon2.argon2id, memoryCost: 12288, timeCost: 3, parallelism: 1 };
@@ -389,11 +390,17 @@ function bearer(req) {
 
 export function createAccountHttpHandler(store, { trustProxy = false, limiter = createRateLimiter() } = {}) {
   function clientIp(req) {
+    const remote = req.socket?.remoteAddress || 'unknown';
+    // O nginx local (HTTPS) repassa o IP real em X-Real-IP; só confia quando a conexão vem do loopback.
+    if (LOOPBACK.has(remote)) {
+      const real = String(req.headers['x-real-ip'] || '').trim();
+      if (real && real.length <= 64) return real;
+    }
     if (trustProxy) {
       const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
       if (xff) return xff;
     }
-    return req.socket?.remoteAddress || 'unknown';
+    return remote;
   }
 
   function send(res, status, body, extra = {}) {
