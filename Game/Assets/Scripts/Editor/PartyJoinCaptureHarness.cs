@@ -155,6 +155,7 @@ namespace PlanetDiscover.Editor
 
             // ===== 4) Seguir: herói anda, Valerius acompanha (A*, andar/correr) =====
             Vector3 startP = npc.transform.position;
+            report.Add($"  início: Valerius {startP} herói {hero.position}");
             for (int i = 0; i < 36; i++)
             {
                 ctrl.SimulateMovementStep(new Vector2(-1f, -0.25f), 0.05f, sprint: false);
@@ -198,6 +199,9 @@ namespace PlanetDiscover.Editor
                     Physics.SyncTransforms();
                 }
                 float dE = Vector2.Distance(new Vector2(npc.transform.position.x, npc.transform.position.z), new Vector2(ePos.x, ePos.z));
+                float dHero = Vector2.Distance(new Vector2(npc.transform.position.x, npc.transform.position.z), new Vector2(hero.position.x, hero.position.z));
+                report.Add($"combate: Valerius↔herói {dHero:F2} m");
+                Expect(dHero > 1.3f, "Valerius não empilha no herói ao lutar");
                 report.Add($"combate: alvo={eName} HP {hp0}→{hp}, Valerius a {dE:F2} m do alvo, passo={party.LastGait}");
                 Expect(dE < 4.5f, "Valerius foi até o inimigo (modo Agressivo)");
                 Expect(hp < hp0, "golpes de Valerius tiraram HP do inimigo");
@@ -205,7 +209,7 @@ namespace PlanetDiscover.Editor
                 wc.QaTickPartnerCombat(2.3f);
                 ctrl.PartnerAnimator?.EvaluateGraphStepForBatch(0.22f);
                 ctrl.HeroAnimator?.EvaluateGraphStepForBatch(0.05f);
-                AimCamera(Vector3.Lerp(npc.transform.position, ePos, 0.5f), 9.5f, 36f, 32f);
+                AimCamera((npc.transform.position + ePos + hero.position) / 3f, 10.5f, 40f, 32f);
                 Shot(party, destDir, "09_valerius_fighting.png");
             }
             else report.Add("combate: nenhum inimigo vivo em 60 m (sem captura de luta)");
