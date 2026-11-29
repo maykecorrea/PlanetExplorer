@@ -216,6 +216,7 @@ namespace PlanetDiscover.Tests.EditMode
         public void MenuPanel_HasTitleAndRoomyTooltip()
         {
             Assert.AreEqual("ATALHOS", HudShortcutsMenu.TitleLabel);
+            Assert.IsFalse(string.IsNullOrEmpty(HudShortcutsMenu.SubtitleLabel));
             Assert.GreaterOrEqual(HudShortcutsMenu.PanelWidth, 700f);
             Assert.GreaterOrEqual(HudShortcutsMenu.PanelHeight, 760f);
             Assert.GreaterOrEqual(HudShortcutsMenu.TooltipMinWidth, 400f);

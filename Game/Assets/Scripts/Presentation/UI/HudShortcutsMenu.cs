@@ -140,6 +140,7 @@ namespace PlanetDiscover.Presentation.UI
         public const string ListName = "AtalhosDropdownList";
         public const string TooltipName = "AtalhosTooltipAlert";
         public const string TitleLabel = "ATALHOS";
+        public const string SubtitleLabel = "Passe o mouse para ver o que cada um faz";
         public const float PanelWidth = 780f;
         public const float PanelHeight = 820f;
         public const float TooltipMinWidth = 400f;
@@ -342,9 +343,19 @@ namespace PlanetDiscover.Presentation.UI
             divImg.color = new Color(1f, 0.84f, 0.42f, 0.90f);
             divImg.raycastTarget = false;
 
+            var subtitle = CreateText(_listRt, "PanelSubtitle", SubtitleLabel, 12, FontStyle.Italic,
+                new Color(0.82f, 0.74f, 0.52f, 0.95f), TextAnchor.MiddleCenter);
+            var subRt = subtitle.rectTransform;
+            subRt.anchorMin = new Vector2(0.10f, 1f);
+            subRt.anchorMax = new Vector2(0.90f, 1f);
+            subRt.pivot = new Vector2(0.5f, 1f);
+            subRt.sizeDelta = new Vector2(0f, 24f);
+            subRt.anchoredPosition = new Vector2(0f, -64f);
+            subtitle.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+            // InsetPanelMain já recua a moldura (11% topo/base). Sem offset extra:
+            // a lista começa logo abaixo do subtítulo e vai até o inset inferior.
             var listHost = HudUiKit.CreateInsetHost(_listGo.transform, "ListInner", HudUiKit.InsetPanelMain);
-            listHost.offsetMin = new Vector2(listHost.offsetMin.x, listHost.offsetMin.y + 4f);
-            listHost.offsetMax = new Vector2(listHost.offsetMax.x, -72f);
 
             var viewportGo = new GameObject("Viewport", typeof(RectTransform), typeof(Image), typeof(Mask));
             viewportGo.transform.SetParent(listHost, false);
@@ -679,6 +690,9 @@ namespace PlanetDiscover.Presentation.UI
                 _scroll.verticalNormalizedPosition = 1f;
                 return;
             }
+            // Começa no topo (o ScrollRect nasce em 0 = base, o que escondia Movimento).
+            if (_scroll.verticalNormalizedPosition <= 0f)
+                _scroll.verticalNormalizedPosition = 1f;
             float range = contentH - viewH;
             float viewTop = (1f - _scroll.verticalNormalizedPosition) * range;
             float rowTop = Mathf.Abs(row.anchoredPosition.y);
