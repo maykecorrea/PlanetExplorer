@@ -193,9 +193,10 @@ namespace PlanetDiscover.Tests.EditMode
             _feed.Push(new List<LootFeedEntry> { Item("C", EquipmentRarityTier.Epic) });
             Assert.AreEqual(LootFeedModel.Phase.Dismissing, _feed.CurrentPhase);
             Assert.AreEqual("A", _feed[0].DisplayName);
-            Assert.AreEqual("C", _feed[1].DisplayName);
-            Assert.AreEqual(LootFeedKeys.Experience, _feed[2].Key);
-            Assert.IsFalse(_feed[1].IsFading);
+            Assert.AreEqual("B", _feed[1].DisplayName);
+            Assert.AreEqual("C", _feed[2].DisplayName, "C entra no fim dos itens, depois de B e antes do XP.");
+            Assert.AreEqual(LootFeedKeys.Experience, _feed[3].Key);
+            Assert.IsFalse(_feed[2].IsFading);
         }
 
         [Test]
