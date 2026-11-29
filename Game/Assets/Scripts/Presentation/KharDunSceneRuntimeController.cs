@@ -185,6 +185,30 @@ namespace PlanetDiscover.Presentation
         private float _clickStopDist;
         private string _lastSafeSocketName;
         private float _clickStuckTimer;
+        private ValeriusMeditationHill.Result _meditationHill;
+
+        private SpeechBalloonDialogueOverlay _balloonDialogue;
+        private StoryCutsceneOutcome _lastValeriusVideoOutcome = StoryCutsceneOutcome.MissingFile;
+
+        /// <summary>
+        /// Pedido de entrada de Valerius Korr na party (DS-28 / feat/party-join): dispara no fim da cena dele
+        /// (vídeo terminado/pulado/ausente → diálogo em balões terminado/pulado). Se ninguém escutar, recruta direto
+        /// com o aviso padrão. Quem escuta deve abrir o modal sem repetir o diálogo (já foi mostrado aqui).
+        /// </summary>
+        public static event Action<KharDunSceneRuntimeController> ValeriusPartyJoinRequested;
+
+        /// <summary>
+        /// Cena completa de Valerius (vídeo + diálogo) terminou: (controller, resultado do vídeo, diálogo pulado?).
+        /// Dispara no mesmo frame, logo antes de <see cref="ValeriusPartyJoinRequested"/>.
+        /// </summary>
+        public static event Action<KharDunSceneRuntimeController, StoryCutsceneOutcome, bool> ValeriusEncounterSceneCompleted;
+
+        /// <summary>Fim só do vídeo de introdução de Valerius (Played/Skipped/MissingFile/PlaybackError).</summary>
+        public event Action<StoryCutsceneOutcome> ValeriusIntroCompleted;
+
+        public SpeechBalloonDialogueOverlay BalloonDialogue => _balloonDialogue;
+
+        public ValeriusMeditationHill.Result MeditationHill => _meditationHill;
 
         public WalkGridNavGraph NavGraph => _nav;
         public KharDunWorldCombatController WorldCombat => _worldCombat;
@@ -251,6 +275,10 @@ namespace PlanetDiscover.Presentation
             else if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares) _gridB = KharDunCenarioBGridData.Build();
             else _gridC = KharDunCenarioCGridData.Build();
             BuildNavGraph();
+
+            // Morro da Meditação de Valerius Korr (antes do herói: o chão da escada/platô precisa existir no spawn/snap)
+            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave)
+                _meditationHill = ValeriusMeditationHill.Ensure();
 
             FindSceneActors();
             HD2DEnvironmentController.HarmonizeActiveSceneVolumes(IsDarkCavernScene);
@@ -498,6 +526,7 @@ namespace PlanetDiscover.Presentation
                 var a = allAnimators[i];
                 if (a == null || a.avatar == null || !a.avatar.isHuman) continue;
                 GameObject go = a.gameObject;
+                if (go.GetComponentInParent<MeditationPoseDriver>() != null) continue; // Valerius meditando: pose própria
                 if (_heroActor != null && (go.transform == _heroActor || go.transform.IsChildOf(_heroActor))) continue;
                 if (_partnerActor != null && (go.transform == _partnerActor || go.transform.IsChildOf(_partnerActor))) continue;
 
@@ -612,6 +641,7 @@ namespace PlanetDiscover.Presentation
             _worldCombat?.HandlePointer(chestClicked);
             UpdateHeroAndCamera(dt);
             ScanNearestInteractable();
+            if (TickValeriusIntroTrigger()) return;
             _worldCombat?.Tick(dt);
 
             if (DesktopInputRouter.WasInteractOrConfirmPressed())
@@ -666,6 +696,7 @@ namespace PlanetDiscover.Presentation
                        (_dwarfShopPanel != null && _dwarfShopPanel.IsVisibleOrClosing) ||
                        (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
                        (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing) || // fechando ainda segura o input
+                       (_balloonDialogue != null && _balloonDialogue.IsActive) ||          // balões (só sem party: ver abaixo)
                        (gameplayUi != null && gameplayUi.IsBlockingWorld()) ||            // ficha/diário/bestiário (I, C, J, B…)
                        HudShortcutsMenu.IsAnyBlockingInput;                               // menu Atalhos
             }
@@ -954,6 +985,143 @@ namespace PlanetDiscover.Presentation
             return true;
         }
 
+        // ===================== Valerius Korr: vídeo de introdução (1×) e entrada na party =====================
+        /// <summary>Herói a ~5 m do mestre no topo do morro: toca o vídeo uma vez por save. True se começou agora.</summary>
+        private bool TickValeriusIntroTrigger()
+        {
+            if (SceneKind != KharDunSceneKind.CenarioA_CrateraDaNave || _meditationHill == null || Session?.Chapter01Trilogy == null)
+                return false;
+            var prog = Session.Chapter01Trilogy;
+            Vector3 seat = _meditationHill.MentorSeatPoint;
+            bool within = MeditatingMentorCutsceneRules.IsWithinTrigger(
+                CameraFocusPoint.x, _currentHeroGroundY, CameraFocusPoint.z, seat.x, seat.y, seat.z);
+            if (!within) { _valeriusIntroArmed = true; return false; }
+            // Já disparou nesta visita ao raio (ex.: modal de entrada recusado): só de novo depois de sair e voltar
+            if (!_valeriusIntroArmed) return false;
+            bool playing = (CutsceneVideoOverlay != null && CutsceneVideoOverlay.IsPlaying) ||
+                           (_balloonDialogue != null && _balloonDialogue.IsActive);
+            if (MeditatingMentorCutsceneRules.ShouldTriggerIntro(within, false,
+                    prog.HasWatchedCutscene(MeditatingMentorCutsceneRules.ValeriusIntroCutsceneId),
+                    prog.ValeriusKorrRecruited, playing))
+            {
+                PlayValeriusIntroCutscene();
+                return true;
+            }
+            // Vídeo já visto num save antigo, mas o diálogo não: retoma pelo diálogo
+            if (!playing && MeditatingMentorCutsceneRules.ShouldPlayEncounterDialogue(prog))
+            {
+                _valeriusIntroArmed = false;
+                StartValeriusEncounterDialogue();
+                return true;
+            }
+            return false;
+        }
+
+        private bool _valeriusIntroArmed = true;
+
+        /// <summary>Vídeo StreamingAssets/Cutscenes/valerius_korr_intro.mp4 em tela cheia; o Completed abre a entrada na party.</summary>
+        public void PlayValeriusIntroCutscene()
+        {
+            if (CutsceneVideoOverlay == null)
+                CutsceneVideoOverlay = GetComponent<CutsceneVideoOverlayController>() ?? gameObject.AddComponent<CutsceneVideoOverlayController>();
+            if (CutsceneVideoOverlay.IsPlaying) return;
+            ClearClickMove();
+            _valeriusIntroArmed = false;
+            if (_promptText != null) _promptText.text = "";
+            _nearestInteractable = null;
+            _nearestInteractableName = "";
+            CutsceneVideoOverlay.TryPlayStoryCutscene(MeditatingMentorCutsceneRules.ValeriusIntroVideoRelativePath, OnValeriusIntroCompleted);
+        }
+
+        private void OnValeriusIntroCompleted(StoryCutsceneOutcome outcome)
+        {
+            var prog = Session?.Chapter01Trilogy;
+            bool join = MeditatingMentorCutsceneRules.ApplyOutcome(prog, outcome);
+            _lastValeriusVideoOutcome = outcome;
+            ClearClickMove();
+            HeroInputLockSeconds = Mathf.Max(HeroInputLockSeconds, 0.15f); // a tecla do pulo não vira ataque/clique no mapa
+            ValeriusIntroCompleted?.Invoke(outcome);
+            if (!join) { SyncSceneVisualsWithProgress(); return; }
+            // Vídeo → diálogo em balões (mesmo frame) → entrada na party
+            if (MeditatingMentorCutsceneRules.ShouldPlayEncounterDialogue(prog)) StartValeriusEncounterDialogue();
+            else FinishValeriusEncounterScene(false);
+        }
+
+        /// <summary>True quando a party (feat/party-join) escuta a entrada: ela é dona do diálogo do encontro.</summary>
+        public bool PartyOwnsEncounterDialogue => _party != null && ValeriusPartyJoinRequested != null;
+
+        /// <summary>Diálogo Herói × Valerius em balões sobre as cabeças (falas canônicas do Cap. I).</summary>
+        public void StartValeriusEncounterDialogue(bool captureCamera = false)
+        {
+            // UM diálogo só (decisão de integração party-join × meditating-npc): com o diretor da party na cena, o
+            // diálogo em balões fica desligado — o fim da cena dispara ValeriusPartyJoinRequested e o diretor mostra a
+            // caixa emoldurada (PartyDialogueBoxPanel) com as mesmas falas canônicas e, em seguida, o modal de entrada.
+            if (PartyOwnsEncounterDialogue)
+            {
+                Session?.Chapter01Trilogy?.MarkCutsceneWatched(ValeriusEncounterDialogue.DialogueSeenId);
+                FinishValeriusEncounterScene(false);
+                return;
+            }
+            if (_balloonDialogue == null) _balloonDialogue = SpeechBalloonDialogueOverlay.Ensure(transform);
+            if (_balloonDialogue.IsActive) return;
+            ClearClickMove();
+            if (_promptText != null) _promptText.text = "";
+            _nearestInteractable = null;
+            _nearestInteractableName = "";
+            FaceHeroTowardValerius();
+            string heroName = Session?.Journey != null ? Session.Journey.HeroName : null;
+            var lines = ValeriusEncounterDialogue.BuildLines(heroName);
+            Camera cam = TacticalCamera != null ? TacticalCamera : Camera.main;
+            _balloonDialogue.Begin(lines, ValeriusDialogueHeadAnchor, cam, OnValeriusEncounterDialogueFinished, captureCamera);
+        }
+
+        private Vector3? ValeriusDialogueHeadAnchor(EncounterSpeakerRole role)
+        {
+            Transform actor = role == EncounterSpeakerRole.Mentor ? _meditationHill?.Mentor : _heroActor;
+            if (actor == null) return null;
+            var anim = actor.GetComponentInChildren<Animator>();
+            var head = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+            if (head != null) return head.position + Vector3.up * (role == EncounterSpeakerRole.Mentor ? 0.42f : 0.38f);
+            return actor.position + Vector3.up * (role == EncounterSpeakerRole.Mentor ? 1.6f : 2.1f);
+        }
+
+        private void FaceHeroTowardValerius()
+        {
+            if (_heroActor == null || _meditationHill?.Mentor == null) return;
+            Vector3 d = _meditationHill.Mentor.position - _heroActor.position;
+            d.y = 0f;
+            if (d.sqrMagnitude > 0.01f) _heroActor.rotation = Quaternion.LookRotation(d.normalized, Vector3.up);
+        }
+
+        private void OnValeriusEncounterDialogueFinished(bool skipped)
+        {
+            Session?.Chapter01Trilogy?.MarkCutsceneWatched(ValeriusEncounterDialogue.DialogueSeenId);
+            ClearClickMove();
+            HeroInputLockSeconds = Mathf.Max(HeroInputLockSeconds, 0.15f);
+            FinishValeriusEncounterScene(skipped);
+        }
+
+        private void FinishValeriusEncounterScene(bool dialogueSkipped)
+        {
+            ValeriusEncounterSceneCompleted?.Invoke(this, _lastValeriusVideoOutcome, dialogueSkipped);
+            BeginValeriusPartyJoin();
+        }
+
+        /// <summary>Abre a entrada de Valerius na party (modal, se houver quem escute; senão recruta direto).</summary>
+        public void BeginValeriusPartyJoin()
+        {
+            var prog = Session?.Chapter01Trilogy;
+            if (prog == null || prog.ValeriusKorrRecruited) return;
+            if (ValeriusPartyJoinRequested != null)
+            {
+                ValeriusPartyJoinRequested.Invoke(this);
+                return;
+            }
+            prog.RecruitValeriusKorrAtEastGate();
+            SyncSceneVisualsWithProgress();
+            ShowToast("Valerius Korr juntou-se ao grupo! Entrada da Caverna (Cenário B) liberada.");
+        }
+
         private void ScanNearestInteractable()
         {
             _nearestInteractable = null;
@@ -1068,15 +1236,16 @@ namespace PlanetDiscover.Presentation
             }
             if (n == "Socket_Personagem_Leste")
             {
-                // Vídeo (se existir) → diálogo Herói × Valerius → modal "entrou no grupo" → ele passa a seguir.
-                if (_party != null)
+                if (prog.ValeriusKorrRecruited)
                 {
-                    _party.BeginValeriusEncounter();
+                    // Save antigo recrutado pelo toast: ainda mostra diálogo (se não visto) + modal 1×.
+                    if (_party != null && _party.ContinueAfterExternalCutscene()) return;
+                    ShowToast("Valerius Korr já está no grupo.");
                     return;
                 }
-                prog.RecruitValeriusKorrAtEastGate();
-                SyncSceneVisualsWithProgress();
-                ShowToast("Valerius Korr juntou-se ao grupo! Entrada da Caverna (Cenário B) liberada.");
+                if (!prog.HasWatchedCutscene(MeditatingMentorCutsceneRules.ValeriusIntroCutsceneId)) PlayValeriusIntroCutscene();
+                else if (MeditatingMentorCutsceneRules.ShouldPlayEncounterDialogue(prog)) StartValeriusEncounterDialogue();
+                else FinishValeriusEncounterScene(false);
                 return;
             }
             if (n == "Trigger_ToCenarioB" || n == "Socket_CaveEntrance_Arch")

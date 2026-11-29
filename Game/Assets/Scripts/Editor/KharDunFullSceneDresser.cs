@@ -266,6 +266,9 @@ namespace PlanetDiscover.EditorTools
             for (int y = 1; y < KharDunCenarioAGridData.Height - 1; y += 2)
             {
                 if (grid.Kinds[x, y] != KharDunTileKind.CliffRock) continue;
+                if (x >= KharDunCenarioAGridData.MeditationHillMinX && x <= KharDunCenarioAGridData.MeditationHillMaxX &&
+                    y >= KharDunCenarioAGridData.MeditationHillMinY && y <= KharDunCenarioAGridData.MeditationHillMaxY)
+                    continue; // Morro da Meditação: rochas próprias em runtime (ValeriusMeditationHill)
                 bool touchesWalkable =
                     grid.Walkable[x - 1, y] || grid.Walkable[x + 1, y] ||
                     grid.Walkable[x, y - 1] || grid.Walkable[x, y + 1];
