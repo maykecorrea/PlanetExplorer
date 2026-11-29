@@ -287,14 +287,18 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(names.Contains("body") && names.Contains("carapace"));
             Assert.IsFalse(names.Any(n => n.EndsWith("_ik") || n.EndsWith("_pole")), "controles de IK não vão para o jogo (IK assado em FK)");
 
-            // bounds iguais aos da malha estática original (Y-up, frente +Z, pés no chão)
-            Bounds b = smr.sharedMesh.bounds;
+            // bounds no espaço da RAIZ iguais aos da malha estática original importada pelo Unity
+            // (medido no Unity: min (-1.0044, -0.0017, -0.7707), max (1.0045, 1.0643, 0.7840); pinças para +Z)
             Assert.Greater(smr.sharedMesh.vertexCount, 3000, "mesma malha (o Unity solda vértices: 5886 no Blender)");
-            Assert.AreEqual(0f, b.min.y, 0.01f, "pés no chão (y=0)");
-            Assert.AreEqual(1.067f, b.max.y, 0.01f, "altura");
-            Assert.AreEqual(2.009f, b.size.x, 0.01f, "largura");
-            Assert.AreEqual(1.555f, b.size.z, 0.01f, "comprimento");
-            Assert.Greater(b.max.z, -b.min.z, "frente (pinças) para +Z");
+            Vector3 mn = Vector3.one * 99f, mx = -Vector3.one * 99f;
+            foreach (var v in smr.sharedMesh.vertices)
+            {
+                Vector3 w = root.transform.InverseTransformPoint(smr.transform.TransformPoint(v));
+                mn = Vector3.Min(mn, w); mx = Vector3.Max(mx, w);
+            }
+            Assert.AreEqual(-1.0044f, mn.x, 0.005f, "x min"); Assert.AreEqual(1.0045f, mx.x, 0.005f, "x max");
+            Assert.AreEqual(0f, mn.y, 0.01f, "pés no chão (y=0)"); Assert.AreEqual(1.064f, mx.y, 0.01f, "altura");
+            Assert.AreEqual(-0.7707f, mn.z, 0.005f, "traseira"); Assert.AreEqual(0.784f, mx.z, 0.005f, "frente (pinças) para +Z, como o estático");
             Assert.AreEqual("Prop_monster_devorador_crosta", smr.sharedMaterial != null ? smr.sharedMaterial.name : "", "material remapeado");
         }
 
