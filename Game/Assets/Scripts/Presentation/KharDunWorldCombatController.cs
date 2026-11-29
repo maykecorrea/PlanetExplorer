@@ -505,6 +505,9 @@ namespace PlanetDiscover.Presentation
             if (_heroDeathTimer > 0f) return;
             HeroStrikeImpact?.Invoke(s.SkillId, HeroPos, false);
             ApplySupportSkillStatuses(s); // Haste/Regen/Protect/Shell do registro e remove debuffs
+            var supportSpec = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
+            if (supportSpec != null)
+                AetherMagicArtEffect3DController.SpawnNow(supportSpec, HeroPos, HeroPos, _scene != null ? _scene.HeroTransform : null);
             if (!s.IsHeal) { _scene.Toast($"{s.DisplayName} ativado."); return; }
 
             // Mesma fórmula da Arena 360° (24% do HP máx. × poder), sem o piso de 180 HP do late game.

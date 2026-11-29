@@ -27,14 +27,14 @@ namespace PlanetDiscover.Presentation
         private static Shader _unlitShader;
         private static Texture2D _softGlowTex;
 
-        public static void PlaySkillEffect(string skillId, Vector3 casterPos, Vector3 targetPos, MonoBehaviour coroutineHost = null)
+        public static void PlaySkillEffect(string skillId, Vector3 casterPos, Vector3 targetPos, MonoBehaviour coroutineHost = null, Transform follow = null)
         {
             var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
             if (spec == null) return;
-            PlaySkillEffect(spec, casterPos, targetPos, coroutineHost);
+            PlaySkillEffect(spec, casterPos, targetPos, coroutineHost, follow);
         }
 
-        public static void PlaySkillEffect(SkillChoreographySpec spec, Vector3 casterPos, Vector3 targetPos, MonoBehaviour coroutineHost = null)
+        public static void PlaySkillEffect(SkillChoreographySpec spec, Vector3 casterPos, Vector3 targetPos, MonoBehaviour coroutineHost = null, Transform follow = null)
         {
             if (spec == null) return;
             // Onda de Distorção da Realidade no início (T=0) do cast de TODA magia/habilidade!
@@ -47,29 +47,34 @@ namespace PlanetDiscover.Presentation
 
             if (coroutineHost != null && coroutineHost.isActiveAndEnabled && spec.ImpactDelay > 0.02f)
             {
-                coroutineHost.StartCoroutine(DelayedSpawn(spec, casterPos, targetPos, spec.ImpactDelay));
+                coroutineHost.StartCoroutine(DelayedSpawn(spec, casterPos, targetPos, spec.ImpactDelay, follow));
             }
             else
             {
-                SpawnNow(spec, casterPos, targetPos);
+                SpawnNow(spec, casterPos, targetPos, follow);
             }
         }
 
-        private static IEnumerator DelayedSpawn(SkillChoreographySpec spec, Vector3 casterPos, Vector3 targetPos, float delay)
+        private static IEnumerator DelayedSpawn(SkillChoreographySpec spec, Vector3 casterPos, Vector3 targetPos, float delay, Transform follow)
         {
             yield return new WaitForSeconds(delay);
-            SpawnNow(spec, casterPos, targetPos);
+            SpawnNow(spec, casterPos, targetPos, follow);
         }
 
-        public static GameObject SpawnNow(SkillChoreographySpec spec, Vector3 casterPos, Vector3 targetPos)
+        public static GameObject SpawnNow(SkillChoreographySpec spec, Vector3 casterPos, Vector3 targetPos, Transform follow = null)
         {
             if (spec == null) return null;
 
+            Vector3 dest = targetPos;
+            if (follow != null) dest = follow.position;
+            else if (VfxMeshBasis.IsCasterAnchoredPattern(spec.VfxPattern)) dest = casterPos;
+
             var root = new GameObject($"ArtEffect_{spec.VfxPattern}");
-            root.transform.position = targetPos;
+            root.transform.position = dest;
             var runner = root.AddComponent<MagicArtEffectRunner>();
-            runner.BuildAndPlay(spec, casterPos, targetPos);
-            VfxElementalPresetBuilder.ApplyDesktopPresetEnhancement(spec, casterPos + Vector3.up * 1.05f, targetPos);
+            runner.BuildAndPlay(spec, casterPos, dest);
+            runner.BindFollow(follow);
+            VfxElementalPresetBuilder.ApplyDesktopPresetEnhancement(spec, casterPos + Vector3.up * 1.05f, dest);
             return root;
         }
 
@@ -368,6 +373,30 @@ namespace PlanetDiscover.Presentation
         private Vector3 _rightFlat;
         private float _scale = 1f;
         private bool _isQuantumSpec;
+        private Transform _follow;
+        private Vector3 _followOrigin;
+
+        public void BindFollow(Transform follow)
+        {
+            _follow = follow;
+            _followOrigin = follow != null ? follow.position : Vector3.zero;
+        }
+
+        private Vector3 Followed(Vector3 world)
+            => _follow == null ? world : world + (_follow.position - _followOrigin);
+
+        /// <summary>Avança o coreógrafo (testes EditMode; no jogo o Update chama isto).</summary>
+        public void TickForTests(float dt)
+        {
+            if (dt < 0f) dt = 0f;
+            _elapsed += dt;
+            UpdateRings();
+            UpdateBeams();
+            UpdateSlashes();
+            UpdateHelices();
+            UpdateProps();
+            UpdatePooledMeshes();
+        }
 
         private static readonly int PropMainTex = Shader.PropertyToID("_MainTex");
         private static readonly int PropNoiseTex = Shader.PropertyToID("_NoiseTex");
@@ -1800,7 +1829,7 @@ namespace PlanetDiscover.Presentation
                 float u = Mathf.Clamp01(t / Mathf.Max(0.01f, pm.Duration));
                 Vector3 pos = Vector3.Lerp(pm.StartPos, pm.EndPos, u);
                 pos.y += Mathf.Sin(u * Mathf.PI) * pm.ArcHeight;
-                pm.Node.Tr.position = pos;
+                pm.Node.Tr.position = Followed(pos);
                 pm.Node.Tr.rotation = pm.BaseRot * Quaternion.Euler(pm.SpinDeg * t);
                 pm.Node.Tr.localScale = u < 0.5f
                     ? Vector3.Lerp(pm.StartScale, pm.MidScale, u * 2f)
@@ -1824,11 +1853,11 @@ namespace PlanetDiscover.Presentation
                 else if (pm.ShaderKind == VfxShaderKind.EnergyFresnel)
                 {
                     mpb.SetColor(PropRimColor, pm.CoreColor);
+                    if (pm.FresnelPower > 0f) mpb.SetFloat(PropFresnelPower, pm.FresnelPower);
                     if (pm.HasUvScroll)
                     {
                         mpb.SetVector(PropScrollSpeed, pm.UvScroll);
                         mpb.SetVector(PropTiling, pm.UvTiling);
-                        mpb.SetFloat(PropFresnelPower, pm.FresnelPower);
                     }
                 }
                 else if (pm.ShaderKind == VfxShaderKind.GroundRuneDecal)
@@ -1851,14 +1880,14 @@ namespace PlanetDiscover.Presentation
             int before = _pooledMeshes.Count;
             Color rim = new Color(c2.r * 2.2f + 0.4f, c2.g * 2.2f + 0.4f, c2.b * 2.2f + 0.4f, 1f);
             AddPooledMeshFx(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, VfxTextureKind.HexShieldMask, VfxTextureKind.HexShieldMask,
-                new Color(c1.r, c1.g, c1.b, 0.9f), rim, 2.2f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 14f, 0f),
-                Vector3.one * (0.5f * _scale), Vector3.one * (1.35f * _scale), Vector3.one * (1.42f * _scale), 0.08f, 1.1f, animateDissolve: false);
+                new Color(c1.r, c1.g, c1.b, 0.28f), rim, 1.5f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 14f, 0f),
+                Vector3.one * (0.55f * _scale), Vector3.one * (1.40f * _scale), Vector3.one * (1.48f * _scale), 0.08f, 1.1f, animateDissolve: false);
             if (_pooledMeshes.Count == before) return; // sem malha/nó no pool
             var pm = _pooledMeshes[before];
             pm.HasUvScroll = true;
             pm.UvScroll = new Vector4(0.015f, 0.035f, -0.012f, 0.025f);
             pm.UvTiling = new Vector4(3f, 2f, 0f, 0f);
-            pm.FresnelPower = 2.8f;
+            pm.FresnelPower = 3.6f;
             _pooledMeshes[before] = pm;
         }
 
@@ -1893,7 +1922,7 @@ namespace PlanetDiscover.Presentation
                 r.Lr.startWidth = r.Width * (1f - u * 0.45f);
                 r.Lr.endWidth = r.Lr.startWidth;
 
-                Vector3 basePos = r.Center + Vector3.up * y;
+                Vector3 basePos = Followed(r.Center + Vector3.up * y);
                 for (int s = 0; s < r.Segments; s++)
                 {
                     float a = spinRad + (s / (float)r.Segments) * Mathf.PI * 2f;
@@ -1937,7 +1966,7 @@ namespace PlanetDiscover.Presentation
                         p.y += Mathf.Cos(seed * 1.3f) * b.Jitter * 0.6f;
                         p.z += Mathf.Sin(seed * 0.7f) * b.Jitter;
                     }
-                    b.Lr.SetPosition(s, p);
+                    b.Lr.SetPosition(s, Followed(p));
                 }
             }
         }
@@ -1970,7 +1999,7 @@ namespace PlanetDiscover.Presentation
                     float deg = sl.StartDeg + sl.SweepDeg * f;
                     float rad = deg * Mathf.Deg2Rad;
                     Vector3 local = new Vector3(Mathf.Cos(rad) * sl.Radius, 0f, Mathf.Sin(rad) * sl.Radius);
-                    sl.Lr.SetPosition(s, sl.Center + sl.Rot * local);
+                    sl.Lr.SetPosition(s, Followed(sl.Center) + sl.Rot * local);
                 }
             }
         }
@@ -2002,7 +2031,7 @@ namespace PlanetDiscover.Presentation
                     float yFrac = h.Descend ? (1f - f) : f;
                     float rad = Mathf.Lerp(h.RadiusBottom, h.RadiusTop, f);
                     float ang = h.PhaseOffset + spin + f * h.Turns * Mathf.PI * 2f;
-                    Vector3 p = h.Center + new Vector3(Mathf.Cos(ang) * rad, yFrac * h.Height * Mathf.Clamp01(u * 2.2f), Mathf.Sin(ang) * rad);
+                    Vector3 p = Followed(h.Center) + new Vector3(Mathf.Cos(ang) * rad, yFrac * h.Height * Mathf.Clamp01(u * 2.2f), Mathf.Sin(ang) * rad);
                     h.Lr.SetPosition(s, p);
                 }
             }
@@ -2025,7 +2054,7 @@ namespace PlanetDiscover.Presentation
                 float u = Mathf.Clamp01(t / Mathf.Max(0.01f, p.Duration));
                 Vector3 pos = Vector3.Lerp(p.StartPos, p.EndPos, u);
                 pos.y += Mathf.Sin(u * Mathf.PI) * p.ArcHeight;
-                p.Tr.position = pos;
+                p.Tr.position = Followed(pos);
 
                 Vector3 sc = u < 0.5f
                     ? Vector3.Lerp(p.StartScale, p.MidScale, u * 2f)
