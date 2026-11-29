@@ -101,20 +101,20 @@ namespace PlanetDiscover.Presentation.Audio
 
         /// <summary>Herói: dano &lt; 15 % do HP máx. = hurt_light; senão hurt_heavy.</summary>
         public static string HeroHurtRef(int damage, int maxHp) =>
-            maxHp > 0 && damage < 0.15f * maxHp ? "hero/hurt_light" : "hero/hurt_heavy";
+            maxHp > 0 && (long)damage * 100 < (long)maxHp * 15 ? "hero/hurt_light" : "hero/hurt_heavy"; // inteiro: 0.15f*100 = 15.000001 punha 15 % como leve
 
         /// <summary>Toast: erro (sem MP, sem alvo, bloqueado, recarga), missão concluída ou aviso comum.</summary>
         public static string ToastSfxName(string message)
         {
             if (string.IsNullOrEmpty(message)) return null;
             string m = message.ToLowerInvariant();
+            if (m.EndsWith(" ativado.") || m.EndsWith(" ativado")) return null; // buff ligado: o som já veio da skill (antes do erro: "sobrecarga" contém "recarga")
             if (m.Contains("insuficiente") || m.Contains("sem alvo") || m.Contains("vazio") || m.Contains("libera no")
                 || m.Contains("bloque") || m.Contains("não pode") || m.Contains("nao pode") || m.Contains("recarga")
-                || m.Contains("silenc") || m.Contains("falh") || m.Contains("erro"))
+                || m.Contains("silenc") || m.Contains("falh") || m.StartsWith("erro") || m.Contains(" erro")) // palavra "erro": "derrotado" contém "erro"
                 return "error";
             if ((m.Contains("missão") || m.Contains("missao") || m.Contains("quest")) && m.Contains("conclu"))
                 return "quest_complete";
-            if (m.EndsWith(" ativado.") || m.EndsWith(" ativado")) return null; // buff ligado: o som já veio da skill
             return "notification";
         }
     }
