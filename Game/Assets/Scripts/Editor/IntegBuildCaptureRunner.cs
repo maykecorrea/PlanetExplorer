@@ -124,7 +124,8 @@ namespace PlanetDiscover.Editor
                     case 3:
                         Capture("04_tutorial_resumo_atalhos");
                         Cleanup();
-                        RunSceneCaptures();
+                        if (Environment.GetEnvironmentVariable("PD_INTEG_UITK_ONLY") != "1")
+                            RunSceneCaptures();
                         Finish();
                         return;
                 }

@@ -416,29 +416,28 @@ namespace PlanetDiscover.Presentation.UI
             if (!summary) return;
             var rows = GameplayTutorialCopy.SummaryGrid;
 
-            // Duas colunas para caber inteiro acima da barra de skills (1920×1080, sem rolagem):
-            // à esquerda Movimento + Combate, à direita Interface (ficha/itens, diário/mapa, salvar, config., IA).
+            // Uma coluna por grupo (Movimento | Combate | Interface) para caber inteiro acima da barra de skills
+            // em 1920×1080, sem rolagem e sem linhas umas sobre as outras.
             var columns = new VisualElement { pickingMode = PickingMode.Ignore };
             columns.AddToClassList("pd-tut-summary-pair");
-            var leftCol = NewSummaryColumn();
-            var rightCol = NewSummaryColumn();
-            rightCol.style.paddingRight = 0;
-            rightCol.style.paddingLeft = 16;
-            columns.Add(leftCol);
-            columns.Add(rightCol);
             _summaryList.Add(columns);
 
             int i = 0;
             while (i < rows.Length)
             {
                 var group = rows[i].Group;
-                var col = group == TutorialSummaryGroup.Interface ? rightCol : leftCol;
+                var col = NewSummaryColumn();
+                col.style.width = Length.Percent(33.333f);
+                col.style.maxWidth = Length.Percent(33.333f);
+                col.style.flexBasis = Length.Percent(33.333f);
+                col.style.paddingRight = 14;
+                columns.Add(col);
                 var header = new Label(GameplayTutorialCopy.GroupTitle(group).ToUpperInvariant())
                 {
                     pickingMode = PickingMode.Ignore
                 };
                 header.AddToClassList("pd-tut-section");
-                if (col.childCount == 0) header.style.marginTop = 0;
+                header.style.marginTop = 0;
                 col.Add(header);
                 while (i < rows.Length && rows[i].Group == group)
                 {
@@ -492,8 +491,11 @@ namespace PlanetDiscover.Presentation.UI
             {
                 line.style.width = Length.Percent(100);
                 line.style.maxWidth = Length.Percent(100);
-                line.style.flexBasis = Length.Percent(100);
+                // Dentro de uma coluna o flex-basis é altura: auto + sem grow, senão cada linha estica até o cartão.
+                line.style.flexBasis = StyleKeyword.Auto;
+                line.style.flexGrow = 0;
                 line.style.paddingRight = 0;
+                line.style.marginBottom = 4;
             }
 
             var left = new VisualElement { pickingMode = PickingMode.Ignore };
