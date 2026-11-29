@@ -257,6 +257,7 @@ namespace PlanetDiscover.Presentation
             if (m != null)
             {
                 m = new Material(m) { name = "ValeriusPeak_Cliff" };
+                BlendWithZoneAGround(m);
                 return m;
             }
             foreach (var r in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
@@ -270,7 +271,38 @@ namespace PlanetDiscover.Presentation
             return fb;
         }
 
+        // Paleta do chão novo da Zona A (terra seca): mesma textura de solo e rocha no marrom-acinzentado do DryEarth
+        private const string ZoneASoilAlbedo = "Textures/KharDun/ZoneA/zoneA_soil_albedo";
+        private static readonly Color ZoneARockTint = new Color(1.32f, 1.06f, 0.78f, 1f);
+        private static readonly Color ZoneAPropTint = new Color(0.95f, 0.80f, 0.62f, 1f);
+        private static readonly Dictionary<string, Material> _propMatCache = new Dictionary<string, Material>();
+
+        /// <summary>Faz o pico conversar com o chão da Zona A: solo rachado como "areia" e rocha mais quente.</summary>
+        private static void BlendWithZoneAGround(Material m)
+        {
+            var soil = Resources.Load<Texture2D>(ZoneASoilAlbedo);
+            if (soil != null && m.HasProperty("_SandMap"))
+            {
+                m.SetTexture("_SandMap", soil);
+                // UV do maciço: 1 unidade = 3,2 m; o solo do DryEarth repete a cada ~6,3 m
+                if (m.HasProperty("_SandTiling")) m.SetFloat("_SandTiling", 0.5f);
+                if (m.HasProperty("_SandTint")) m.SetColor("_SandTint", new Color(1.0f, 0.95f, 0.88f, 1f));
+            }
+            if (m.HasProperty("_RockTint")) m.SetColor("_RockTint", ZoneARockTint);
+        }
+
         private static Material EnvPropMaterial(string assetName)
+        {
+            if (_propMatCache.TryGetValue(assetName, out var cached) && cached != null) return cached;
+            var src = EnvPropMaterialRaw(assetName);
+            if (src == null) return null;
+            var mat = new Material(src) { name = src.name + "_ZoneA" };
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", ZoneAPropTint);
+            _propMatCache[assetName] = mat;
+            return mat;
+        }
+
+        private static Material EnvPropMaterialRaw(string assetName)
         {
             string file = assetName switch
             {
@@ -353,11 +385,11 @@ namespace PlanetDiscover.Presentation
             // relevo: crista "ridged" + estratos leves (só onde já é encosta)
             float steepish = Mathf.Clamp01((h - GroundY) / 2.0f);
             float rid = Ridged(x, z);
-            h += ((rid - 0.45f) * 0.85f + Fbm(x, z, 3, 0.9f) * 0.2f) * steepish;
+            h += ((rid - 0.45f) * 0.55f + Fbm(x, z, 3, 0.9f) * 0.25f) * steepish;
             float strata = 0.7f;
             float hs = Mathf.Floor(h / strata) * strata;
             float fr = (h - hs) / strata;
-            h = Mathf.Lerp(h, hs + strata * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((fr - 0.2f) / 0.6f)), 0.3f * steepish);
+            h = Mathf.Lerp(h, hs + strata * Mathf.SmoothStep(0f, 1f, fr), 0.12f * steepish);
             return h;
         }
 
@@ -375,10 +407,11 @@ namespace PlanetDiscover.Presentation
         {
             float dW = x - MassifX0;
             float dN = MassifZ1 - z;
-            float jitter = (Mathf.PerlinNoise(x * 0.9f + 3.3f, z * 0.9f - 1.1f) - 0.5f) * 0.9f + 0.3f;
+            float jitter = (Mathf.PerlinNoise(x * 0.35f + 3.3f, z * 0.35f - 1.1f) - 0.5f) * 2.2f
+                + (Mathf.PerlinNoise(x * 1.1f - 7.7f, z * 1.1f + 2.9f) - 0.5f) * 0.6f + 0.6f;
             float d = Mathf.Min(dW, dN) - jitter;
             if (d <= 0f) return GroundY - 0.3f;
-            return GroundY - 0.3f + d * 2.6f;
+            return GroundY - 0.3f + d * 1.5f;
         }
 
         /// <summary>Altura final do maciço: rocha natural esculpida pela trilha e pelo platô.</summary>
@@ -407,7 +440,7 @@ namespace PlanetDiscover.Presentation
             if (dp < 1.2f)
             {
                 float w = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((dp - 0.02f) / 0.55f));
-                float side = h > hq ? Mathf.Max(h, hq + 0.25f + dp * 1.6f) : Mathf.Min(h, hq - 0.1f - dp * 1.2f);
+                float side = h > hq ? Mathf.Max(h, hq + dp * 0.9f) : Mathf.Min(h, hq - 0.1f - dp * 1.2f);
                 h = Mathf.Lerp(side, hq, w);
                 flatWeight = Mathf.Max(flatWeight, w * 0.35f);
             }
@@ -434,6 +467,21 @@ namespace PlanetDiscover.Presentation
                 verts[iz * nx + ix] = new Vector3(x, y, z);
                 flat[iz * nx + ix] = fw;
             }
+            // 2 passes de suavização só na rocha (trilha e platô ficam exatos): tira as lascas da grade de 0,2 m
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var ys = new float[verts.Length];
+                for (int iz = 0; iz < nz; iz++)
+                for (int ix = 0; ix < nx; ix++)
+                {
+                    int i = iz * nx + ix;
+                    if (ix == 0 || iz == 0 || ix == nx - 1 || iz == nz - 1) { ys[i] = verts[i].y; continue; }
+                    float avg = (verts[i - 1].y + verts[i + 1].y + verts[i - nx].y + verts[i + nx].y) * 0.25f;
+                    float keep = Mathf.Clamp01(flat[i] * 3f);
+                    ys[i] = Mathf.Lerp(Mathf.Lerp(verts[i].y, avg, 0.6f), verts[i].y, keep);
+                }
+                for (int i = 0; i < verts.Length; i++) verts[i].y = ys[i];
+            }
             var tris = new List<int>((nx - 1) * (nz - 1) * 6);
             for (int iz = 0; iz < nz - 1; iz++)
             for (int ix = 0; ix < nx - 1; ix++)
@@ -459,7 +507,7 @@ namespace PlanetDiscover.Presentation
                 Vector3 v = verts[i], n = normals[i];
                 uv[i] = new Vector2(v.x + 0.85f * v.y, v.z - 0.85f * v.y) / 3.2f;
                 // areia só como poeira no leito da trilha/platô e em bolsões quase planos
-                float sand = Mathf.Clamp01(flat[i] * 0.3f + Mathf.Clamp01((n.y - 0.92f) / 0.08f) * 0.1f);
+                float sand = Mathf.Clamp01(flat[i] * 0.85f + Mathf.Clamp01((n.y - 0.80f) / 0.15f) * 0.45f);
                 sand *= Mathf.Lerp(0.55f, 1f, Mathf.PerlinNoise(v.x * 0.7f, v.z * 0.7f));
                 // oclusão falsa: dobras e pé do morro mais escuros, cume mais claro
                 float ao = Mathf.Clamp01(0.7f + (v.y - GroundY) / (SummitY - GroundY) * 0.3f);
@@ -640,8 +688,14 @@ namespace PlanetDiscover.Presentation
         {
             var group = new GameObject("ValeriusPeak_Rocks").transform;
             group.SetParent(parent, false);
-            foreach (var pl in RockPlacements())
+            foreach (var raw in RockPlacements())
             {
+                // v2.1: sem agulhas/blocos facetados pequenos (liam como lascas angulosas): viram aglomerados e afundam mais
+                if (raw.Asset == "prop_stalagmite_a") continue;
+                var pl = raw;
+                if (pl.Asset == "prop_fissured_cliff_block" && pl.Height < 2.25f) pl.Asset = "prop_rock_cluster";
+                pl.Sink = Mathf.Min(0.7f, pl.Sink + 0.12f);
+                pl.TiltX *= 0.6f; pl.TiltZ *= 0.6f;
                 var go = SpawnProp(pl.Asset, group);
                 if (go == null) continue;
                 var m = EnvPropMaterial(pl.Asset);
