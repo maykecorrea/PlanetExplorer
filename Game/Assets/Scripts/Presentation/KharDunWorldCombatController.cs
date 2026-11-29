@@ -1011,7 +1011,6 @@ namespace PlanetDiscover.Presentation
             var hero = Hero;
             bool heroDead = _heroDeathTimer > 0f;
             bool heroTeleported = DetectHeroTeleport(heroPos);
-            float heroHpFrac = hero.MaxHp > 0 ? (float)hero.CurrentHp / hero.MaxHp : 1f;
             BeginEnemyMovementTick(dt); // escalonamento do repath, agentes de separação e slots do cerco
 
             for (int i = 0; i < _enemies.Count; i++)
@@ -1031,7 +1030,7 @@ namespace PlanetDiscover.Presentation
                 }
                 if (e.Knockback.sqrMagnitude > 0.0004f) ApplyKnockback(e, dt);
                 // Só param se o herói morrer ou se teletransportar/trocar de cena (nunca por distância ou tempo)
-                if ((heroDead || heroTeleported) && (e.State == EnemyState.Chase || e.State == EnemyState.Attack || e.Awareness != MonsterAwareness.Unaware))
+                if (MonsterPerceptionRules.ShouldDropAggro(heroDead, heroTeleported, false) && (e.State == EnemyState.Chase || e.State == EnemyState.Attack || e.Awareness != MonsterAwareness.Unaware))
                 { e.AttackImpactTimer = -1f; if (e.State == EnemyState.Idle) ResetAwareness(e); else BeginReturn(e); }
                 if (TickMindControlledEnemy(e, dt)) continue; // Confuse/Charm
 
