@@ -393,6 +393,16 @@ namespace PlanetDiscover.EditorTools
         // CAVERNAS: luzes coloridas sem fonte (luz poluída) + lanternas
         // =====================================================================================
 #endif
+
+        private static Shader LoadCustomShader(string path, string name)
+        {
+            var sh = AssetDatabase.LoadAssetAtPath<Shader>(path);
+            if (sh == null) sh = Shader.Find(name);
+            if (sh == null) { Debug.LogError("[LuzAAA] shader não encontrado: " + path); return null; }
+            if (ShaderUtil.ShaderHasError(sh)) { Debug.LogError("[LuzAAA] shader com erro de compilação (mantém o material antigo): " + path); return null; }
+            return sh;
+        }
+
         private static bool IsWarm(Color c) => c.r > c.b + 0.15f;
 
         private static Color Desaturate(Color c, float amount)
