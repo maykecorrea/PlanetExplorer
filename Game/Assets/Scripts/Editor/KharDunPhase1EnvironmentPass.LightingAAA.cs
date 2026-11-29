@@ -757,29 +757,11 @@ namespace PlanetDiscover.EditorTools
         // =====================================================================================
         private static void UpgradeMagma(LightingReport rep)
         {
-            var shader = LoadCustomShader(MagmaShaderPath, MagmaShaderName);
-            if (shader != null)
-            {
-                Material magma = null;
-                foreach (var r in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-                {
-                    if (r == null) continue;
-                    var mats = r.sharedMaterials;
-                    bool changed = false;
-                    for (int i = 0; i < mats.Length; i++)
-                    {
-                        var src = mats[i];
-                        if (src == null || src.name != "Mat_Em_MagmaRiftLava") continue;
-                        if (magma == null) magma = MagmaMaterial(src, shader);
-                        mats[i] = magma;
-                        changed = true;
-                    }
-                    if (!changed) continue;
-                    r.sharedMaterials = mats;
-                    EditorUtility.SetDirty(r);
-                    rep.MagmaRenderers++;
-                }
-            }
+            // PD_KharDunMagma ainda cai no Fallback Lit neste box (aviso "All subshaders removed"
+            // no import). Material.FindPass("ForwardLit") fica >= 0 por causa do Fallback, e a
+            // troca pintava uma placa amarela na fenda. Mantém Mat_Em_MagmaRiftLava aprovado
+            // em feat/light-sources-pass; só ajusta rebotes/glow da arena.
+            Debug.Log("[LuzAAA] UpgradeMagma: não troca o material da lava (shader de magma não suportado neste renderer).");
 
             // Rebote: no máximo N luzes (as primeiras pelo nome = as maiores fatias da fenda).
             var bounce = new List<Light>();
