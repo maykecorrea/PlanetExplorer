@@ -1326,7 +1326,8 @@ namespace PlanetDiscover.Presentation
             Vector3 ep = EnemyPos(e);
             if (drops.Count > 0) PlanetDiscover.Presentation.Audio.SfxBus.RaiseLootDrop(ep); // SFX
             bool superChest = firstKillOfSocket && Session.TryRollAndSpawnSuperChestFromKill(e.Rank, e.Name, ep.x, ep.z, out _, "planet_khardun");
-            _scene.Toast($"{e.Name} derrotado! +{xp} XP · +{gold:N0} Soberanos · {drops.Count} drop(s){(superChest ? " · SUPER BAÚ DO TESOURO!" : "")}");
+            LootFeedOverlay.PresentKill(drops, xp, gold);
+            if (superChest) _scene.Toast("SUPER BAÚ DO TESOURO!");
             if (!e.IsPuzzleWave) _scene.NotifyEnemySocketCleared(e.SocketName);
 
             if (e.IsBoss) _scene.HeroAnimator?.TriggerActionAnimation(HeroMotionState.VictoryCelebration, 2.0f);

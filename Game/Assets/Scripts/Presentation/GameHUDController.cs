@@ -141,6 +141,7 @@ namespace PlanetDiscover.Presentation
             AionHud = gameObject.AddComponent<AionStyleGameHudOverlay>();
             AionHud.Initialize(_ctrl, this, canvasGo.transform, _font);
             PlanetDiscover.Presentation.UI.HudShortcutsMenu.Install(canvasGo.transform, _font, () => _ctrl != null ? _ctrl.BuildShortcutHost() : null);
+            LootFeedOverlay.Ensure();
 
             CharacterModal = gameObject.AddComponent<CharacterSheetModal>();
             CharacterModal.Initialize(_ctrl, canvasGo.transform, _font);

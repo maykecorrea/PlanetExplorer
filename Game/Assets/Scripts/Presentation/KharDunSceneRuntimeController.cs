@@ -1712,8 +1712,8 @@ namespace PlanetDiscover.Presentation
                 var res = Session.TryOpenTreasureChest(chestId, out var lootResult);
                 if (res.Ok && lootResult != null)
                 {
-                    ShowToast(lootResult.SummaryMessage);
                     _chestLootModal?.ShowLoot(lootResult);
+                    LootFeedOverlay.PresentChest(lootResult);
                     PlanetDiscover.Presentation.Audio.SfxBus.RaisePickup(); // SFX
                     SyncSceneVisualsWithProgress();
                 }
@@ -1986,6 +1986,7 @@ namespace PlanetDiscover.Presentation
             var compactHud = gameObject.GetComponent<CompactSceneVitalsAndClassBarHud>()
                 ?? gameObject.AddComponent<CompactSceneVitalsAndClassBarHud>();
             compactHud.Initialize(cGo.transform, Session, font, showSkillSlots: true);
+            LootFeedOverlay.Ensure();
         }
 
         private void ShowToast(string msg)
