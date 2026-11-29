@@ -51,20 +51,24 @@ height = 0.55*dome + plate_h + 0.05*grain + 0.07*grain2 + 0.10*mid - 0.9*crack -
 peb_f = band(0.05, 11, 0.35); peb = np.clip((peb_f-2.2)*2.0, 0, 1)
 grav_f = band(0.16, 12, 0.3); grav = np.clip((grav_f-2.4)*2.5, 0, 1)
 height += 0.9*peb + 0.35*grav
-# cor: terra seca fria-escura (Khar-Dûn): marrom-acinzentado; placas variam; rachaduras quase pretas
-c_lo = np.array([84, 72, 60.]); c_hi = np.array([128, 110, 88.])
-m = np.clip(0.5 + 0.28*band(0.008, 13, 0.6) + 0.10*plate_h*4 - 0.12, 0, 1)
-col = c_lo*(1-m[...,None]) + c_hi*m[...,None]
-col *= (1 + 0.08*grain[...,None] + 0.06*grain2[...,None])
-col *= (1 - 0.12*(1-dome)[...,None])            # borda da placa um tico mais escura
-col = col*(1-0.55*crack[...,None]) + np.array([22,18,15.])*(0.55*crack[...,None])
-col = col*(1-0.28*fine[...,None]) + np.array([30,25,21.])*(0.28*fine[...,None])
-# sal/poeira clara nas placas altas (sutil)
+# cor (v2.2): terra seca QUENTE e legível — ocre / marrom claro / avermelhado, com manchas mais escuras
+hue = np.clip(band(0.0018, 13, 0.5)*0.35+0.45, 0, 1)            # manchas grandes: ocre <-> ferrugem
+ochre = np.array([178, 140, 96.]); lbrown = np.array([166, 132, 100.]); rust = np.array([152, 108, 80.])
+h2 = hue[...,None]*2
+base = np.where(hue[...,None] < 0.5, ochre*(1-h2) + lbrown*h2, lbrown*(2-h2) + rust*(h2-1))
+dark = np.clip(band(0.006, 30, 0.5)*0.5+0.5, 0, 1)
+dark = np.clip((dark-0.62)*2.2, 0, 1)                         # manchas escuras (terra úmida/queimada)
+col = base*(1 - 0.26*dark[...,None]) * (0.92 + plate_h[...,None]*0.5)
+col *= (1 + 0.07*grain[...,None] + 0.06*grain2[...,None] + 0.05*mid[...,None])
+col *= (1 - 0.10*(1-dome)[...,None])            # borda da placa um tico mais escura
+col = col*(1-0.62*crack[...,None]) + np.array([58,40,28.])*(0.62*crack[...,None])
+col = col*(1-0.25*fine[...,None]) + np.array([92,66,46.])*(0.25*fine[...,None])
+# poeira clara nas placas altas
 dust = np.clip(band(0.03, 14, 0.5)-0.9, 0, 1)*dome
-col = col*(1-0.25*dust[...,None]) + np.array([120,112,100.])*(0.25*dust[...,None])
-pebc = np.array([70, 68, 66.]) * (1 + 0.25*band(0.2, 15, 0.4))[...,None]
+col = col*(1-0.25*dust[...,None]) + np.array([214,190,150.])*(0.25*dust[...,None])
+pebc = np.array([150, 138, 122.]) * (1 + 0.2*band(0.2, 15, 0.4))[...,None]
 col = col*(1-peb[...,None]) + pebc*peb[...,None]
-col = col*(1-0.7*grav[...,None]) + np.array([92,86,80.])*(0.7*grav[...,None])
+col = col*(1-0.6*grav[...,None]) + np.array([170,152,128.])*(0.6*grav[...,None])
 hn = (height-height.min())/(height.max()-height.min())
 Image.fromarray(np.dstack([np.clip(col,0,255), hn*255]).astype(np.uint8),'RGBA').save(f'{OUT}/zoneA_soil_albedo.png')
 normal_from(height, 2.2, f'{OUT}/zoneA_soil_normal.png')
@@ -75,7 +79,7 @@ img = Image.new('RGB', (S, S), (0,0,0)); hgt = Image.new('L', (S, S), 0)
 d = ImageDraw.Draw(img); dh = ImageDraw.Draw(hgt)
 r = np.random.default_rng(21)
 clump = np.clip(band(0.012, 22, 0.5, n=N)*0.5+0.5, 0, 1)   # tufos: densidade varia
-pal = np.array([[118, 98, 62], [140, 118, 74], [96, 80, 52], [128, 104, 60], [104, 92, 70], [150, 128, 84]], float)
+pal = np.array([[150, 124, 70], [176, 148, 88], [120, 116, 64], [142, 112, 66], [110, 104, 60], [190, 162, 100]], float)
 for i in range(110000):
     x, y = r.random()*S, r.random()*S
     if r.random() > 0.25 + 0.75*clump[int(y/2)%N, int(x/2)%N]: continue
@@ -91,7 +95,7 @@ for i in range(110000):
 gr = np.asarray(img.resize((N, N), Image.LANCZOS)).astype(float)
 gh = np.asarray(hgt.resize((N, N), Image.LANCZOS)).astype(float)/255
 cover = np.clip(gh*1.6, 0, 1)**0.8
-soil_under = np.array([40, 34, 28.]) * (1 + 0.1*band(0.2, 23, 0.4))[...,None]
+soil_under = np.array([96, 74, 50.]) * (1 + 0.1*band(0.2, 23, 0.4))[...,None]
 gcol = gr*cover[...,None] / np.maximum(cover[...,None], 1e-3)
 gcol = np.where(cover[...,None] > 0.02, gcol, soil_under)
 gcol = gcol*cover[...,None] + soil_under*(1-cover[...,None])
