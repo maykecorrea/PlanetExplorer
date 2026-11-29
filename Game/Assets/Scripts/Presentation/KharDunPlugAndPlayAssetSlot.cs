@@ -58,6 +58,7 @@ namespace PlanetDiscover.Presentation
 
             ScaleAndGroundToHeight(inst, transform.position.y, TargetHeightMeters);
             MountedRealModel = inst;
+            SolidWorldPropColliders.EnsureOnProp(inst);
 
             if (PlaceholderVisual != null)
                 PlaceholderVisual.SetActive(false);

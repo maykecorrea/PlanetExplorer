@@ -1603,6 +1603,7 @@ namespace PlanetDiscover.EditorTools
                     lod.RecalculateBounds();
                 }
 
+                SolidWorldPropColliders.EnsureOnProp(inst);
                 return inst;
             }
 
