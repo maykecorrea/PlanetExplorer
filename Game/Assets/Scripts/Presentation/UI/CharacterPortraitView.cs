@@ -74,7 +74,7 @@ namespace PlanetDiscover.Presentation.UI
             VisualElement root;
             if (onClick != null)
             {
-                var btn = new Button(onClick);
+                var btn = new UnityEngine.UIElements.Button(onClick);
                 btn.text = string.Empty;
                 btn.style.backgroundImage = StyleKeyword.None;
                 btn.style.backgroundColor = new Color(0.04f, 0.05f, 0.08f, 1f);
@@ -194,7 +194,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (onClick != null)
             {
-                var btn = root.AddComponent<Button>();
+                var btn = root.AddComponent<UnityEngine.UI.Button>();
                 btn.targetGraphic = frameImg;
                 btn.onClick.AddListener(() => onClick());
             }

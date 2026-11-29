@@ -47,7 +47,7 @@ namespace PlanetDiscover.Presentation.UI
             if (frameTex != null)
             {
                 card.style.backgroundImage = new StyleBackground(frameTex);
-                card.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Stretch);
+                card.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
                 card.style.unityBackgroundImageTintColor = Color.white;
             }
 
