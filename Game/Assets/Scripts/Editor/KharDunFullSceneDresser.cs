@@ -459,6 +459,7 @@ namespace PlanetDiscover.EditorTools
                 }
             }
 
+            ApplyPhase1EnvironmentSafe(KharDunPhase1EnvironmentPass.Cenario.A);
             SaveSceneSafe(scene, KharDunCenarioABuilder.ScenePath);
 
             // Prints solicitados na Seção 8.11: vista de cima, acampamento/nave, arena central, entrada da caverna!
@@ -692,6 +693,7 @@ namespace PlanetDiscover.EditorTools
                 CreateCrystalPointLight(rootPuzzle.transform, $"Light_CavernRing_{i:00}", rp + Vector3.up * 3.4f, c, 20f, 6.2f);
             }
 
+            ApplyPhase1EnvironmentSafe(KharDunPhase1EnvironmentPass.Cenario.B);
             SaveSceneSafe(scene, KharDunCenarioBBuilder.ScenePath);
 
             CaptureTopDown(KharDunCenarioBGridData.Width * 1.6f, KharDunCenarioBGridData.Height * 1.6f, 1920, 1200,
@@ -922,6 +924,7 @@ namespace PlanetDiscover.EditorTools
                 lib.SpawnProp("prop_crystal_cluster", rootActors.transform, cPos, i * 55f, 1.85f, true, true, c * 1.20f);
             }
 
+            ApplyPhase1EnvironmentSafe(KharDunPhase1EnvironmentPass.Cenario.C);
             SaveSceneSafe(scene, KharDunCenarioCBuilder.ScenePath);
 
             CaptureTopDown(KharDunCenarioCGridData.Width * 1.6f, KharDunCenarioCGridData.Height * 1.6f, 1920, 1320,
@@ -1256,6 +1259,19 @@ namespace PlanetDiscover.EditorTools
             go.transform.position = focus - (rot * Vector3.forward) * dist;
             go.transform.LookAt(focus + Vector3.up * 1.2f);
             return cam;
+        }
+
+        /// <summary>Ambiente Fase 1 (bioma do chão, luzes, bordas, fogo, clima por zona) por cima da cena montada.</summary>
+        private static void ApplyPhase1EnvironmentSafe(KharDunPhase1EnvironmentPass.Cenario cenario)
+        {
+            try
+            {
+                KharDunPhase1EnvironmentPass.ApplyToOpenScene(cenario);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"[KharDunFullSceneDresser] Ambiente Fase 1 falhou no Cenário {cenario} (cena salva sem ele): {e}");
+            }
         }
 
         private static void SaveSceneSafe(UnityEngine.SceneManagement.Scene scene, string scenePath)
