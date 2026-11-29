@@ -35,6 +35,45 @@ namespace PlanetDiscover.Presentation
         private readonly List<Material> _instancedMats = new List<Material>();
         private MaterialPropertyBlock _stoneMpb;
         public int EmissiveSlotCount => _slots.Count;
+
+        // Subida do brilho: overlay aditivo (shader VFX_PillarClimbGlow) sobre a malha LOD0 do pilar.
+        public const string ClimbShaderResourcePath = "Shaders/VFX/VFX_PillarClimbGlow";
+        public const float SweepSeconds = 1.3f;
+        private struct ClimbSlot { public Renderer R; public int Slot; public StoneEmissionPart Part; }
+        private readonly List<ClimbSlot> _climb = new List<ClimbSlot>();
+        private readonly List<Renderer> _climbRenderers = new List<Renderer>();
+        private static Material _climbMat;
+        private static bool _climbTried;
+        private static readonly int GlowColorId = Shader.PropertyToID("_GlowColor");
+        private static readonly int GlowHeightId = Shader.PropertyToID("_GlowHeight");
+        private static readonly int IntensityId = Shader.PropertyToID("_Intensity");
+        public int ClimbSlotCount => _climb.Count;
+        public float GlowFrontY { get; private set; }
+
+        /// <summary>Material da subida (Resources → vai no build). null se o shader faltar: cai na emissão do Lit inteira.</summary>
+        public static Material ClimbMaterial
+        {
+            get
+            {
+                if (_climbTried) return _climbMat;
+                _climbTried = true;
+                var sh = Resources.Load<Shader>(ClimbShaderResourcePath);
+                if (sh != null && sh.isSupported) _climbMat = new Material(sh) { name = "pd_pillar_climb_glow" };
+                return _climbMat;
+            }
+        }
+
+        /// <summary>Altura (Y do mundo) da frente da subida: começa abaixo da base e termina acima do topo.</summary>
+        public static float ClimbFrontY(float baseY, float height, float sweep01) =>
+            Mathf.Lerp(baseY - 0.35f, baseY + height + 0.45f, Mathf.Clamp01(sweep01));
+
+        /// <summary>Espelho em CPU do shader (testes): brilho num ponto de altura y.</summary>
+        public static float ClimbGlowAt(float y, float frontY, float softness = 0.18f, float ringWidth = 0.32f, float ringBoost = 2.2f)
+        {
+            float lit = Mathf.Clamp01((frontY - y) / Mathf.Max(softness, 1e-3f) + 0.5f);
+            float d = (y - frontY) / Mathf.Max(ringWidth, 1e-3f);
+            return lit * 0.7f + Mathf.Exp(-d * d * 2f) * ringBoost;
+        }
         private Light _light;
         private Color _lightOrigColor;
         private float _lightOrigIntensity;
@@ -86,6 +125,7 @@ namespace PlanetDiscover.Presentation
                         _slots.Add(new EmissiveSlot { R = r, Slot = j, Part = ClassifyPart(shared[j] != null ? shared[j].name : m.name), Orig = orig });
                     }
                 }
+                BuildClimbOverlays(pillarRoot);
                 if (any)
                 {
                     transform.position = new Vector3(b.center.x, b.min.y, b.center.z);
@@ -115,6 +155,49 @@ namespace PlanetDiscover.Presentation
             }
             BuildOverlays();
             Apply(0f);
+        }
+
+        private void BuildClimbOverlays(Transform pillarRoot)
+        {
+            var mat = ClimbMaterial;
+            if (mat == null) return;
+            // só LOD0 (overlay fora do LODGroup: se duplicasse todos os LODs, somaria brilho)
+            var src = new List<Renderer>();
+            var lod = pillarRoot.GetComponentInChildren<LODGroup>(true);
+            if (lod != null)
+            {
+                var lods = lod.GetLODs();
+                if (lods.Length > 0) foreach (var r in lods[0].renderers) if (r != null) src.Add(r);
+            }
+            if (src.Count == 0) foreach (var r in _pillarRenderers) if (r is MeshRenderer) src.Add(r);
+            foreach (var r in src)
+            {
+                var mf = r.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null) continue;
+                var shared = r.sharedMaterials;
+                bool any = false;
+                for (int j = 0; j < shared.Length; j++)
+                {
+                    var part = ClassifyPart(shared[j] != null ? shared[j].name : "");
+                    if (part == StoneEmissionPart.Trim || part == StoneEmissionPart.Recess) any = true;
+                }
+                if (!any) continue;
+                var go = new GameObject("ClimbGlowOverlay");
+                go.transform.SetParent(r.transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                var arr = new Material[shared.Length];
+                for (int j = 0; j < arr.Length; j++) arr[j] = mat;
+                mr.sharedMaterials = arr;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                mr.lightProbeUsage = LightProbeUsage.Off;
+                mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                mr.enabled = false;
+                _climbRenderers.Add(mr);
+                for (int j = 0; j < shared.Length; j++)
+                    _climb.Add(new ClimbSlot { R = mr, Slot = j, Part = ClassifyPart(shared[j] != null ? shared[j].name : "") });
+            }
         }
 
         /// <summary>Qual parte do pilar é este material (nomes do FBX cavern_light_pillar_4sides).</summary>
@@ -246,7 +329,7 @@ namespace PlanetDiscover.Presentation
         {
             if (_mpb == null) return;
             _time += dt;
-            _sweep = Mathf.MoveTowards(_sweep, 1f, dt / 0.9f);
+            _sweep = Mathf.MoveTowards(_sweep, 1f, dt / SweepSeconds);
             _shaft = Mathf.MoveTowards(_shaft, 0f, dt / 1.1f);
             bool on = State != PillarGlowState.Dormant;
             float pulse = 0.85f + 0.15f * Mathf.Sin(_time * (State == PillarGlowState.Wrong ? 7f : 2.4f));
@@ -261,7 +344,8 @@ namespace PlanetDiscover.Presentation
             Color cs = Saturated(c), alts = Saturated(alt);
             float trimLit = Mathf.Clamp01(sweepEase / 0.45f);
             float recessLit = Mathf.Clamp01((sweepEase - 0.30f) / 0.35f);
-            float crystalLit = Mathf.Clamp01((sweepEase - 0.65f) / 0.35f);
+            float climb01 = Mathf.SmoothStep(0f, 1f, _sweep); // frente sobe em ritmo constante (o cristal acende quando ela chega)
+            float crystalLit = Mathf.Clamp01((climb01 - 0.75f) / 0.25f);
             for (int i = 0; i < _slots.Count; i++)
             {
                 var sl = _slots[i];
@@ -271,15 +355,39 @@ namespace PlanetDiscover.Presentation
                 else switch (sl.Part)
                 {
                     case StoneEmissionPart.Crystal: e = cs * ((0.9f + 2.6f * crystalLit) * pulse); break;
-                    case StoneEmissionPart.Trim: e = ((i & 1) == 0 ? cs : alts) * ((0.12f + 0.85f * trimLit) * pulse); break;
-                    case StoneEmissionPart.Recess: e = cs * ((0.10f + 0.9f * recessLit) * pulse); break;
+                    // com a subida (overlay) ligada, frisos/nicho no Lit ficam só num fundo baixo; quem acende é a frente que sobe
+                    case StoneEmissionPart.Trim: e = ((i & 1) == 0 ? cs : alts) * ((_climb.Count > 0 ? 0.08f : 0.12f + 0.85f * trimLit) * pulse); break;
+                    case StoneEmissionPart.Recess: e = cs * ((_climb.Count > 0 ? 0.06f : 0.10f + 0.9f * recessLit) * pulse); break;
                     default: e = c * (0.06f * trimLit); break; // corpo: só um véu da cor
                 }
                 sl.R.GetPropertyBlock(_stoneMpb, sl.Slot);
                 _stoneMpb.SetColor(EmissionId, e);
                 sl.R.SetPropertyBlock(_stoneMpb, sl.Slot);
             }
-            float emb = on ? Mathf.Clamp01((sweepEase - 0.35f) / 0.25f) : 0.18f;
+            // Subida: frisos (forte) e nicho (médio) acendem de baixo para cima com o anel de luz na frente
+            GlowFrontY = ClimbFrontY(transform.position.y, _height, climb01);
+            for (int i = 0; i < _climbRenderers.Count; i++) _climbRenderers[i].enabled = on;
+            if (on)
+            {
+                for (int i = 0; i < _climb.Count; i++)
+                {
+                    var cl = _climb[i];
+                    float inten;
+                    Color col;
+                    switch (cl.Part)
+                    {
+                        case StoneEmissionPart.Trim: inten = 1.05f * pulse; col = (cl.Slot & 1) == 0 ? cs : alts; break;
+                        case StoneEmissionPart.Recess: inten = 0.75f * pulse; col = cs; break;
+                        default: inten = 0f; col = Color.black; break;
+                    }
+                    cl.R.GetPropertyBlock(_stoneMpb, cl.Slot);
+                    _stoneMpb.SetColor(GlowColorId, col);
+                    _stoneMpb.SetFloat(GlowHeightId, GlowFrontY);
+                    _stoneMpb.SetFloat(IntensityId, inten);
+                    cl.R.SetPropertyBlock(_stoneMpb, cl.Slot);
+                }
+            }
+            float emb = on ? Mathf.Clamp01((climb01 - 0.45f) / 0.15f) : 0.18f;
             SetColor(_emblem, (on ? c : CyanWhite * 0.25f) * (on ? 2.4f * pulse * emb + 0.1f : 1f));
             SetColor(_crystalGlow, c * (on ? (0.35f + 0.75f * crystalLit) * pulse : 0f)); // halo discreto: quem brilha é o cristal
             SetColor(_baseGlow, c * (on ? 0.55f * pulse * sweepEase : 0f));

@@ -103,7 +103,11 @@ namespace PlanetDiscover.EditorTools
             Shot(cam, closePos, closeLook, dest, "01_pillar_before.png", () => Step(glows, 0.2f, 4));
 
             glows[0].SetState(PillarGlowState.Activated, (int)CavernPillarSymbol.ArcC, true);
-            Shot(cam, closePos, closeLook, dest, "02_pillar_activating_sweep.png", () => Step(glows, 0.45f, 9));
+            float sw = PillarActivationGlow.SweepSeconds;
+            Shot(cam, closePos, closeLook, dest, "02a_pillar_climb_30.png", () => Step(glows, sw * 0.30f, 8));
+            Debug.Log($"[PillarCapture] frente da subida 30%: y={glows[0].GlowFrontY:0.00} (base {glows[0].transform.position.y:0.00}, altura {glows[0].Height:0.00}, overlays {glows[0].ClimbSlotCount})");
+            Shot(cam, closePos, closeLook, dest, "02b_pillar_climb_60.png", () => Step(glows, sw * 0.30f, 8));
+            Debug.Log($"[PillarCapture] frente da subida 60%: y={glows[0].GlowFrontY:0.00}");
             Shot(cam, closePos, closeLook, dest, "03_pillar_activated.png", () => Step(glows, 2.6f, 26));
 
             // modal sobre a cena

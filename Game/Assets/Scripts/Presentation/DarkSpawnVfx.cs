@@ -307,10 +307,15 @@ namespace PlanetDiscover.Presentation
                     float r = Mathf.Sqrt(u * u + v * v);
                     float ang = Mathf.Atan2(v, u);
                     // borda irregular (queimado), núcleo quase opaco; ruído em anéis para não ficar um disco liso
-                    float edge = 0.80f + 0.07f * Mathf.Sin(ang * 5f + 0.7f) + 0.05f * Mathf.Sin(ang * 11f + 2.1f) + 0.03f * Mathf.Sin(ang * 23f);
-                    float a = 1f - Mathf.SmoothStep(edge - 0.38f, edge, r);
-                    float grain = 0.86f + 0.14f * Mathf.Sin(u * 37f + Mathf.Sin(v * 23f) * 2f) * Mathf.Sin(v * 41f);
-                    a = Mathf.Clamp01(a * grain);
+                    // borda rasgada: várias frequências + "línguas" de queimado saindo para fora
+                    float tongues = Mathf.Pow(Mathf.Abs(Mathf.Sin(ang * 4.5f + 0.9f)), 6f) * 0.12f + Mathf.Pow(Mathf.Abs(Mathf.Sin(ang * 7f + 2.4f)), 8f) * 0.08f;
+                    float edge = 0.78f + 0.08f * Mathf.Sin(ang * 5f + 0.7f) + 0.06f * Mathf.Sin(ang * 11f + 2.1f) + 0.04f * Mathf.Sin(ang * 23f + 1.1f) + tongues;
+                    edge = Mathf.Min(edge, 0.99f);
+                    float a = 1f - Mathf.SmoothStep(edge - 0.30f, edge, r);
+                    // centro mais escuro (núcleo opaco) e granulado só na borda
+                    float core = 1f - Mathf.SmoothStep(0.0f, 0.55f, r);
+                    float grain = 0.80f + 0.20f * Mathf.Sin(u * 37f + Mathf.Sin(v * 23f) * 2f) * Mathf.Sin(v * 41f);
+                    a = Mathf.Clamp01(Mathf.Lerp(a, a * grain, Mathf.SmoothStep(0.35f, edge, r)) * (0.82f + 0.18f * core) + 0.18f * core);
                     px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255f));
                 }
                 _scorch = MakeTex("pd_dark_scorch", n, n, px, TextureWrapMode.Clamp);
@@ -397,6 +402,10 @@ namespace PlanetDiscover.Presentation
         private bool _playing, _burstDone, _usesDirt, _boss;
         private bool _hasLight;
         public bool IsPlaying => _playing;
+        /// <summary>Brilho aditivo dentro do círculo (era 0,9 → −40%).</summary>
+        public const float GlowInsideCircle = 0.54f;
+        /// <summary>Escala do decalque queimado: borda (~0,8 da textura) passa do anel externo (raio 1).</summary>
+        public const float ScorchScale = 1.8f;
         private bool _lowSmokeOn;
         public float Elapsed => _t;
 
@@ -667,12 +676,12 @@ namespace PlanetDiscover.Presentation
             SetLineColor(_inner, DarkSpawnVfxAssets.SigilViolet * 1.8f, lineA);
             SetLineColor(_star, hot * 2.6f, lineA);
             SetAlpha(_ticks, DarkSpawnVfxAssets.SigilViolet * 1.6f, Mathf.Clamp01((draw01 - 0.6f) / 0.4f) * fade);
-            SetAlpha(_glow, DarkSpawnVfxAssets.SigilViolet * 1.15f, draw01 * fade * pulse * 0.9f);
+            SetAlpha(_glow, DarkSpawnVfxAssets.SigilViolet * 1.15f, draw01 * fade * pulse * GlowInsideCircle); // −40%: o chão queimado precisa ler
 
             // Chão escurece: decalque queimado/vazio cresce com o desenho e fica até o fim
             float scorchGrow = Mathf.Clamp01(_t / (_draw + 0.35f));
-            _scorch.transform.localScale = Vector3.one * Mathf.Lerp(0.55f, _usesDirt ? 1.45f : 1.2f, 1f - (1f - scorchGrow) * (1f - scorchGrow));
-            SetAlpha(_scorch, new Color(0.035f, 0.0f, 0.055f, 1f), Mathf.SmoothStep(0f, 1f, scorchGrow) * fade * (_usesDirt ? 0.92f : 0.7f));
+            _scorch.transform.localScale = Vector3.one * Mathf.Lerp(0.6f, _usesDirt ? ScorchScale : ScorchScale * 0.85f, 1f - (1f - scorchGrow) * (1f - scorchGrow));
+            SetAlpha(_scorch, new Color(0.012f, 0.0f, 0.02f, 1f), Mathf.SmoothStep(0f, 1f, scorchGrow) * fade * (_usesDirt ? 1f : 0.8f));
             if (!_lowSmokeOn && _t >= _draw * 0.5f)
             {
                 _lowSmokeOn = true;

@@ -178,6 +178,37 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(PillarActivationGlow.StoneEmissionPart.Body, PillarActivationGlow.ClassifyPart(null));
         }
 
+        [Test]
+        public void PillarClimbGlow_ShaderInResources_AndFrontClimbsBottomToTop()
+        {
+            var sh = UnityEngine.Resources.Load<UnityEngine.Shader>(PillarActivationGlow.ClimbShaderResourcePath);
+            Assert.IsNotNull(sh, "shader da subida tem que estar em Resources (entra no build)");
+            Assert.GreaterOrEqual(sh.FindPropertyIndex("_GlowHeight"), 0);
+            Assert.GreaterOrEqual(sh.FindPropertyIndex("_GlowColor"), 0);
+
+            const float baseY = 10f, h = 4f;
+            Assert.Less(PillarActivationGlow.ClimbFrontY(baseY, h, 0f), baseY, "começa abaixo da base");
+            Assert.Greater(PillarActivationGlow.ClimbFrontY(baseY, h, 1f), baseY + h, "termina acima do topo (tudo aceso)");
+            float prev = float.MinValue;
+            for (float t = 0f; t <= 1f; t += 0.1f)
+            {
+                float f = PillarActivationGlow.ClimbFrontY(baseY, h, t);
+                Assert.Greater(f, prev); prev = f;
+            }
+            // meio da subida: em baixo aceso, em cima apagado, anel na frente mais forte que o aceso
+            float mid = PillarActivationGlow.ClimbFrontY(baseY, h, 0.5f);
+            Assert.Greater(PillarActivationGlow.ClimbGlowAt(baseY + 0.3f, mid), 0.6f);
+            Assert.Less(PillarActivationGlow.ClimbGlowAt(baseY + h - 0.2f, mid), 0.05f);
+            Assert.Greater(PillarActivationGlow.ClimbGlowAt(mid, mid), PillarActivationGlow.ClimbGlowAt(baseY + 0.3f, mid));
+        }
+
+        [Test]
+        public void DarkSpawn_ScorchReachesPastOuterRing_AndInnerGlowIsDimmed()
+        {
+            Assert.Greater(DarkSpawnSigilFx.ScorchScale * 0.78f, HeptagramSigilGeometry.OuterCircleRadius, "chão queimado passa do anel externo");
+            Assert.AreEqual(0.9f * 0.6f, DarkSpawnSigilFx.GlowInsideCircle, 0.01f, "brilho dentro do círculo −40%");
+        }
+
         // ───────────── Enigma dos 4 Pilares ─────────────
         private static readonly CavernPillarSymbol[] Wrong = { CavernPillarSymbol.JaggedC, CavernPillarSymbol.DestinyArrow, CavernPillarSymbol.DiamondPrism, CavernPillarSymbol.ArcC };
 
