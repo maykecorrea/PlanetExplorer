@@ -20,7 +20,7 @@ namespace PlanetDiscover.Presentation
     /// </summary>
     public sealed class KharDunZoneAHeightField
     {
-        public const float Cell = 0.4f;          // resolução da malha fina (m)
+        public const float Cell = 0.5f;          // resolução da malha fina (m) — mapa v2 é 4× maior
         public const float Margin = 8f;          // malha fina passa 8 m para fora do grid
         public const float MaxWalkDeviation = 0.55f;
 
@@ -183,13 +183,14 @@ namespace PlanetDiscover.Presentation
         /// <summary>Dunas baixas (comprimento de onda 9–20 m), alongadas na direção do vento (de sudoeste).</summary>
         private static float Dune(float x, float z)
         {
+            // v2 (terra seca): ondulação orgânica larga (25–60 m) + montículos médios (6–12 m) + sulcos de erosão
             float u = x * 0.80f + z * 0.60f;
             float v = -x * 0.60f + z * 0.80f;
-            float w = Fbm(x, z, 2, 0.035f, 3.3f) * 3.2f;
-            float ridge = Mathf.Sin(u * 0.42f + w) * 0.5f + 0.5f;
-            ridge = ridge * ridge * (3f - 2f * ridge);
-            float broad = Fbm(u * 0.6f, v * 1.3f, 3, 0.045f, 8.1f);
-            return (ridge - 0.5f) * 0.9f + broad * 0.8f;
+            float broad = Fbm(u * 0.8f, v * 1.15f, 3, 0.022f, 8.1f);
+            float mid = Fbm(x, z, 2, 0.11f, 3.3f);
+            float gully = 1f - Mathf.Abs(Fbm(u * 0.5f, v * 1.6f, 2, 0.05f, 41.7f) * 2f);
+            gully = Mathf.Clamp01(gully); gully = gully * gully * gully * gully;
+            return broad * 1.25f + mid * 0.35f - gully * 0.45f;
         }
 
         // ------------------------------------------------------------------ construção
@@ -211,7 +212,7 @@ namespace PlanetDiscover.Presentation
             }
 
             // 2) distância assinada (m) até a fronteira andável/rocha (busca local, raio 7 m)
-            int R = Mathf.CeilToInt(7f / Cell);
+            int R = Mathf.CeilToInt(10f / Cell);
             var offs = new List<(int dx, int dz, float d)>();
             for (int dz = -R; dz <= R; dz++)
             for (int dx = -R; dx <= R; dx++)
@@ -268,16 +269,16 @@ namespace PlanetDiscover.Presentation
 
                 // dunas: fortes no deserto aberto do oeste, fracas nas trilhas; somem perto de sockets/props e da rocha
                 float calm = CalmFactor(x, z);
-                float zoneAmp = Mathf.Lerp(0.42f, 0.16f, Mathf.InverseLerp(30f, 70f, x));
+                float zoneAmp = Mathf.Lerp(0.42f, 0.24f, Mathf.InverseLerp(0.75f * Wm, Wm, x));
                 float edgeCalm = Mathf.Clamp01((-sd - 0.6f) / 2.5f);
                 float dune = Dune(x, z) * zoneAmp * calm * (walk[k] ? edgeCalm : 1f);
 
                 // borda orgânica: a fronteira (sd = 0) é deformada em ±0,45 m
                 // assimétrica: recua até ~0,9 m para dentro da rocha (bolsões, saliências) e avança no máximo ~0,4 m
-                float warpN = Fbm(x, z, 3, 0.38f, 51.2f) * 0.75f + Fbm(x, z, 2, 0.11f, 12.5f) * 0.55f;
-                float warp = warpN > 0f ? warpN * 0.45f : warpN * 1.0f;
+                float warpN = Fbm(x, z, 3, 0.22f, 51.2f) * 0.55f + Fbm(x, z, 2, 0.055f, 12.5f) * 0.85f;
+                float warp = warpN > 0f ? warpN * 0.6f : warpN * 2.4f; // baías largas recuando na encosta (tile v2 = 3,2 m)
                 float dw = sd + warp;
-                float faceW = 1.05f + 0.55f * (Fbm(x, z, 2, 0.21f, 77.7f) * 0.5f + 0.5f);
+                float faceW = 2.0f + 1.8f * (Fbm(x, z, 2, 0.13f, 77.7f) * 0.5f + 0.5f); // barranco de terra (não paredão)
                 float t = Smooth(0.05f, faceW, dw);
 
                 // topo do planalto: altura do grid da rocha + 0,9..2,6 m, mais alto longe da borda, ridged de basalto
@@ -286,7 +287,8 @@ namespace PlanetDiscover.Presentation
                 float ridged = Ridged(x, z, 4, 0.19f, 5.5f);
                 float broad = Fbm(x, z, 3, 0.05f, 21.9f) * 0.5f + 0.5f;
                 float interior = Mathf.Clamp01((dw - faceW) / 4.5f);
-                float top = cliffY + 0.55f + broad * 1.25f + interior * (0.9f + broad * 1.4f) + (ridged - 0.45f) * 0.95f;
+                float outcrop = Smooth(0.60f, 0.82f, ridged * 0.7f + broad * 0.45f);
+                float top = cliffY + 0.35f + broad * 1.0f + interior * (0.7f + broad * 1.1f) + (ridged - 0.45f) * (0.35f + 1.1f * outcrop);
                 // estratos discretos na face (basalto em camadas, sem degrau de grid)
                 float strata = Mathf.Sin((x * 0.21f - z * 0.17f) * 1.7f + top * 3.1f) * 0.06f * t * (1f - t) * 4f;
 
@@ -303,7 +305,10 @@ namespace PlanetDiscover.Presentation
 
                 _h[k] = h;
                 // rocha: pela subida da face; cinza assentada nos topos planos é decidida no shader pela normal
-                _rock[k] = Smooth(0.0f, 0.55f, t);
+                // v2: rocha só em afloramentos (ridged alto) dos maciços, nas bordas fora do grid e perto da caverna
+                float caveRock = Smooth(0.80f * Wm, 0.93f * Wm, x);
+                _rock[k] = Smooth(0.15f, 0.7f, t) * Mathf.Max(outcrop, caveRock * 0.85f);
+                if (!inGridRect) _rock[k] = Mathf.Max(_rock[k], Smooth(2f, 9f, OutsideDistance(x, z)));
                 // oclusão falsa: pé dos paredões e frestas mais escuros
                 float foot = walk[k] ? Mathf.Clamp01(1f - (-dw) / 1.6f) : 0f;
                 float crev = (1f - ridged) * t;

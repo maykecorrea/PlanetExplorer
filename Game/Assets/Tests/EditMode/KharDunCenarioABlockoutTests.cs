@@ -14,7 +14,8 @@ namespace PlanetDiscover.Tests.EditMode
             var grid = KharDunCenarioAGridData.Build();
             Assert.AreEqual(72, KharDunCenarioAGridData.Width);
             Assert.AreEqual(44, KharDunCenarioAGridData.Height);
-            Assert.AreEqual(1.6f, KharDunCenarioAGridData.TileSizeMeters, 0.001f);
+            Assert.AreEqual(3.2f, KharDunCenarioAGridData.TileSizeMeters, 0.001f); // v2: mapa 4× maior
+            Assert.AreEqual(1.6f, PlanetDiscover.Presentation.SkillDeliveryRules.TileMeters, 0.001f);       // alcance de skill inalterado
             Assert.AreEqual(0.45f, KharDunCenarioAGridData.HeightStepMeters, 0.001f);
 
             // 1. Confirma que TODOS os sockets oficiais da Seção 3 existem e estão em tiles andáveis

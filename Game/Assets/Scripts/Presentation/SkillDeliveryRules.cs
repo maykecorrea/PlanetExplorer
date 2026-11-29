@@ -41,7 +41,9 @@ namespace PlanetDiscover.Presentation
     /// </summary>
     public static class SkillDeliveryRules
     {
-        public const float TileMeters = KharDunCenarioAGridData.TileSizeMeters;
+        /// <summary>Unidade de alcance das skills (1 "tile" de combate). Fixa em 1,6 m: o mapa da Zona A foi ampliado
+        /// (tile do grid A = 3,2 m), mas o alcance das skills continua o mesmo em todos os cenários.</summary>
+        public const float TileMeters = 1.6f;
 
         /// <summary>Meia-abertura do cone = arco "Frente" oficial (FFXIEnvironmentAndPhysicsSystem.ComputeFreeRoamArc: dot ≥ 0,45 ≈ ±63°).</summary>
         public const float ConeCosHalfAngleFront = 0.45f;

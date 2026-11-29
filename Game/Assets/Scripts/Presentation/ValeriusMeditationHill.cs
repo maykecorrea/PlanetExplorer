@@ -27,6 +27,8 @@ namespace PlanetDiscover.Presentation
         public const float MentorYawDegrees = 135f; // de frente para a câmera tática padrão (sudeste) e para quem chega no platô
 
         private const float T = KharDunCenarioAGridData.TileSizeMeters;
+        /// <summary>Escala do mapa A em relação à planta original de 1,6 m/tile (coordenadas fixas abaixo foram autoradas em 1,6 m).</summary>
+        private const float K = T / 1.6f;
         private const float S = KharDunCenarioAGridData.HeightStepMeters;
         private const float GroundY = 2 * S;
 
@@ -47,7 +49,7 @@ namespace PlanetDiscover.Presentation
         private static float MassifZ1 => CellMinZ(KharDunCenarioAGridData.MeditationHillMinY) + T;
 
         // Cume a noroeste do platô (atrás do Valerius, visto da câmera tática sudeste)
-        private static readonly Vector2 Summit = new Vector2(105.4f, 30.4f);
+        private static readonly Vector2 Summit = new Vector2(105.4f * K, 30.4f * K);
         private const float SummitY = 8.2f;
 
         public sealed class Result
@@ -315,7 +317,7 @@ namespace PlanetDiscover.Presentation
             float dx = x - Summit.x, dz = z - Summit.y;
             float ang = Mathf.Atan2(dz, dx);
             float wob = 1f + 0.16f * Mathf.Sin(ang * 3f + 0.7f) + 0.09f * Mathf.Sin(ang * 5f - 1.3f) + (Mathf.PerlinNoise(x * 0.35f, z * 0.35f) - 0.5f) * 0.25f;
-            float rx = (dx < 0f ? 4.6f : 8.4f) * wob, rz = (dz > 0f ? 4.2f : 11.0f) * wob;
+            float rx = (dx < 0f ? 4.6f : 8.4f) * K * wob, rz = (dz > 0f ? 4.2f : 11.0f) * K * wob;
             float rn = Mathf.Sqrt((dx / rx) * (dx / rx) + (dz / rz) * (dz / rz));
             float f = Mathf.Pow(Mathf.Clamp01(1f - rn), 0.8f);
             return GroundY - 0.3f + (SummitY - GroundY + 0.3f) * f;
@@ -632,7 +634,7 @@ namespace PlanetDiscover.Presentation
             yield return new RockPlacement(R, 113.4f, 25.2f, 2.4f, 1.9f, 20f, -13f, 11f, 0.45f);
         }
 
-        private static readonly Vector2 PeakCore = new Vector2(107.0f, 25.6f);
+        private static readonly Vector2 PeakCore = new Vector2(107.0f * K, 25.6f * K);
 
         private static void KitbashRocks(Transform parent, Result res)
         {
@@ -645,7 +647,7 @@ namespace PlanetDiscover.Presentation
                 var m = EnvPropMaterial(pl.Asset);
                 if (m != null) foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = m;
                 // se invadir chão andável, empurra para o miolo do pico (até 5 × 0,4 m); se ainda invadir, descarta
-                var pos = new Vector2(pl.X, pl.Z);
+                var pos = new Vector2(pl.X * K, pl.Z * K); // autorado em 1,6 m/tile
                 bool ok = false;
                 for (int attempt = 0; attempt < 6 && !ok; attempt++)
                 {
@@ -873,10 +875,10 @@ namespace PlanetDiscover.Presentation
             AddPoint(parent, "Light_ValeriusHill_Path2", CellCenter(69, 30, 0f) + new Vector3(0.6f, 5.3f + 0.9f, 0f), new Color(1.0f, 0.72f, 0.42f), 1.6f, 3.6f);
 
             // Luar frio e largo nas faces sul/leste (a cena é escura: sem isso a rocha vira silhueta preta)
-            AddPoint(parent, "Light_ValeriusPeak_MoonS", new Vector3(106.5f, 6.5f, 14.0f), new Color(0.62f, 0.72f, 1.0f), 9f, 13f);
-            AddPoint(parent, "Light_ValeriusPeak_MoonE", new Vector3(117.0f, 8.0f, 22.5f), new Color(0.62f, 0.72f, 1.0f), 8f, 12f);
-            AddPoint(parent, "Light_ValeriusPeak_MoonW", new Vector3(99.8f, 7.5f, 25.0f), new Color(0.60f, 0.70f, 1.0f), 5f, 10f);
-            AddPoint(parent, "Light_ValeriusPeak_Bounce", new Vector3(107.5f, 4.2f, 20.0f), new Color(0.95f, 0.80f, 0.62f), 2.4f, 6.5f);
+            AddPoint(parent, "Light_ValeriusPeak_MoonS", new Vector3(106.5f * K, 6.5f, 14.0f * K), new Color(0.62f, 0.72f, 1.0f), 9f, 13f);
+            AddPoint(parent, "Light_ValeriusPeak_MoonE", new Vector3(117.0f * K, 8.0f, 22.5f * K), new Color(0.62f, 0.72f, 1.0f), 8f, 12f);
+            AddPoint(parent, "Light_ValeriusPeak_MoonW", new Vector3(99.8f * K, 7.5f, 25.0f * K), new Color(0.60f, 0.70f, 1.0f), 5f, 10f);
+            AddPoint(parent, "Light_ValeriusPeak_Bounce", new Vector3(107.5f * K, 4.2f, 20.0f * K), new Color(0.95f, 0.80f, 0.62f), 2.4f, 6.5f);
 
             // Spot quente de cima: "poça" de luz sagrada no platô
             var spot = new GameObject("Light_ValeriusHill_Halo").AddComponent<Light>();

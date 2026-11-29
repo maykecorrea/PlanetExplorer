@@ -58,7 +58,7 @@ namespace PlanetDiscover.Core.Story
 
     /// <summary>
     /// Planta mestre determinística 72×44 do Cenário A de Khar-Dûn ("A Cratera da Nave"):
-    /// - 1 tile = 1,6 m | 1 degrau de altura = 0,45 m | Mapa total = 115,2 m × 70,4 m.
+    /// - 1 tile = 3,2 m (v2 ampliada; era 1,6 m) | 1 degrau de altura = 0,45 m | Mapa total = 230,4 m × 140,8 m.
     /// - Eixo X = oeste -> leste (0..71). Eixo Y = norte -> sul (0..43).
     /// - Faixa de nível vinculada ao cenário: Cenário A = Lv. 1..3 (solo) | Cenário B (Caverna) = Lv. 3..5 (com 1º parceiro!).
     /// - Alturas andáveis: 0..3 (com >= 2 níveis táticos em TODA arena).
@@ -68,7 +68,9 @@ namespace PlanetDiscover.Core.Story
     {
         public const int Width = 72;
         public const int Height = 44;
-        public const float TileSizeMeters = 1.6f;
+        /// <summary>Zona A v2 (deserto seco ampliado): tile de 3,2 m = 4× a área andável da planta 72×44 original (1,6 m).
+        /// O alcance de skills NÃO depende disto (ver SkillDeliveryRules.TileMeters = 1,6 m).</summary>
+        public const float TileSizeMeters = 3.2f;
         public const float HeightStepMeters = 0.45f;
 
         // Faixas oficiais de nível vinculadas por cenário (Regra do Diretor)
