@@ -75,38 +75,39 @@ namespace PlanetDiscover.Presentation.Party
             var dim = PartyUiKit.Solid(root, "Backdrop", new Color(0.01f, 0.015f, 0.03f, 0.62f));
             dim.raycastTarget = true;
 
+            // 1306×980: a arte nativa é 1306×694; a altura extra estica só o poço de metal (9-slice),
+            // a placa do título no topo não deforma. Título é texto na placa em branco.
             _card = PartyUiKit.Place(PartyUiKit.Rect(root, "AiCard"), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 0f), new Vector2(1240f, 700f));
-            var panel = PartyUiKit.Stretch(PartyUiKit.Rect(_card, "PanelMain"), 10, 10, 10, 10);
-            PartyUiKit.Frame(panel, PartyUiKit.TexPanelMain, PartyUiKit.BorderPanel, 0.85f);
-            var gold = PartyUiKit.Stretch(PartyUiKit.Rect(_card, "GoldFrame"));
-            PartyUiKit.Frame(gold, PartyUiKit.TexDeityGold, PartyUiKit.BorderDeity, 0.8f).fillCenter = false;
+                new Vector2(0f, 0f), new Vector2(PartyUiKit.AiPanelNativeWidth, 1020f));
+            PartyUiKit.Frame(_card, PartyUiKit.TexAiPanel, PartyUiKit.BorderAiPanel, 1f);
 
-            var bannerRt = PartyUiKit.Place(PartyUiKit.Rect(_card, "Banner"), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 4f), new Vector2(620f, 64f));
-            PartyUiKit.Frame(bannerRt, PartyUiKit.TexGoldButton, PartyUiKit.BorderGoldBtn, 4.4f);
-            var title = PartyUiKit.Label(bannerRt, "Title", "CONTROLE DA IA DOS PARCEIROS", PartyUiKit.TitleFont, 21,
+            var titleRt = PartyUiKit.Place(PartyUiKit.Rect(_card, "TitlePlate"), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -65f), new Vector2(350f, 72f));
+            var title = PartyUiKit.Label(titleRt, "Title", "CONTROLE DA IA DOS PARCEIROS", PartyUiKit.TitleFont, 18,
                 new Color(0.18f, 0.11f, 0.03f), TextAnchor.MiddleCenter, FontStyle.Bold, shadow: false);
-            PartyUiKit.Stretch((RectTransform)title.transform, 24, 2, 24, 2);
+            PartyUiKit.Stretch((RectTransform)title.transform, 18, 4, 18, 4);
+            title.resizeTextForBestFit = true;
+            title.resizeTextMinSize = 11;
+            title.resizeTextMaxSize = 18;
 
-            // ---------- Coluna do grupo ----------
+            // ---------- Coluna do grupo (dentro do poço, longe das gemas e da linha ciano) ----------
             var left = PartyUiKit.Place(PartyUiKit.Rect(_card, "Members"), new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 1f), Vector2.zero, Vector2.zero);
-            left.offsetMin = new Vector2(46f, 120f);
-            left.offsetMax = new Vector2(46f + 380f, -66f);
+            left.offsetMin = new Vector2(128f, 150f);
+            left.offsetMax = new Vector2(128f + 380f, -130f);
             _memberList = left;
             var lh = PartyUiKit.Label(left, "Hdr", "GRUPO", PartyUiKit.BodyFont, 16, PartyUiKit.GoldDim, TextAnchor.UpperLeft, FontStyle.Bold);
             Row((RectTransform)lh.transform, 0, 24);
 
             // ---------- Opções ----------
             var right = PartyUiKit.Place(PartyUiKit.Rect(_card, "Options"), new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f), Vector2.zero, Vector2.zero);
-            right.offsetMin = new Vector2(470f, 120f);
-            right.offsetMax = new Vector2(-50f, -66f);
+            right.offsetMin = new Vector2(528f, 150f);
+            right.offsetMax = new Vector2(-128f, -130f);
 
             float y = 0f;
             ModeGroupRect = Group(right, "MODO DE COMPORTAMENTO", ref y, 4, _modeChips,
                 new[] { PartnerAiLabels.Mode(PartnerAiMode.Aggressive), PartnerAiLabels.Mode(PartnerAiMode.Defensive),
                         PartnerAiLabels.Mode(PartnerAiMode.Passive), PartnerAiLabels.Mode(PartnerAiMode.Follow) },
-                new[] { "1", "2", "3", "4" }, v => Mutate(s => s.Mode = (PartnerAiMode)v));
+                new[] { "1", "2", "3", "4" }, v => Mutate(s => s.Mode = (PartnerAiMode)v), modeGrid: true);
             _modeDesc = PartyUiKit.Label(right, "ModeDesc", "", PartyUiKit.BodyFont, 17, PartyUiKit.TextSoft, TextAnchor.UpperLeft, FontStyle.Italic);
             Row((RectTransform)_modeDesc.transform, y, 26); y += 38f;
 
@@ -133,12 +134,12 @@ namespace PlanetDiscover.Presentation.Party
                 var d = new PartnerAiSettings { MemberId = s.MemberId };
                 s.Mode = d.Mode; s.Target = d.Target; s.Skill = d.Skill; s.PotionThresholdPercent = d.PotionThresholdPercent; s.KeepDistance = d.KeepDistance;
             }), out _);
-            PartyUiKit.Place((RectTransform)reset.transform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(52f, 40f), new Vector2(300f, 64f));
+            PartyUiKit.Place((RectTransform)reset.transform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(132f, 140f), new Vector2(300f, 58f));
             var close = PartyUiKit.Button(_card, "BtnClose", "Fechar", PartyUiKit.ButtonStyle.Gold, Close, out _);
-            PartyUiKit.Place((RectTransform)close.transform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-52f, 36f), new Vector2(260f, 74f));
+            PartyUiKit.Place((RectTransform)close.transform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-132f, 136f), new Vector2(260f, 62f));
 
             var hints = PartyUiKit.Place(PartyUiKit.Rect(_card, "Hints"), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(30f, 54f), new Vector2(520f, 34f));
+                new Vector2(30f, 148f), new Vector2(520f, 34f));
             var hl = hints.gameObject.AddComponent<HorizontalLayoutGroup>();
             hl.spacing = 8; hl.childAlignment = TextAnchor.MiddleCenter; hl.childControlWidth = false; hl.childControlHeight = false;
             hl.childForceExpandWidth = false; hl.childForceExpandHeight = false;
@@ -167,12 +168,49 @@ namespace PlanetDiscover.Presentation.Party
             rt.sizeDelta = new Vector2(0f, h);
         }
 
-        private RectTransform Group(RectTransform parent, string header, ref float y, int count, List<Chip> chips, string[] labels, string[] keys, Action<int> onPick)
+        private RectTransform Group(RectTransform parent, string header, ref float y, int count, List<Chip> chips, string[] labels, string[] keys, Action<int> onPick, bool modeGrid = false)
         {
             var g = PartyUiKit.Rect(parent, "Grp_" + header);
-            Row(g, y, 84f);
+            float groupH = modeGrid ? 300f : 84f;
+            Row(g, y, groupH);
             var h = PartyUiKit.Label(g, "Hdr", header, PartyUiKit.BodyFont, 15, PartyUiKit.GoldDim, TextAnchor.UpperLeft, FontStyle.Bold);
             Row((RectTransform)h.transform, 0f, 22f);
+
+            if (modeGrid)
+            {
+                // 2×2 para os botões quase quadrados do Flow (normal / selecionado com brilho ciano).
+                var grid = PartyUiKit.Rect(g, "Chips");
+                Row(grid, 26f, 268f);
+                var gl = grid.gameObject.AddComponent<GridLayoutGroup>();
+                gl.cellSize = new Vector2(280f, 126f);
+                gl.spacing = new Vector2(12f, 10f);
+                gl.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+                gl.constraintCount = 2;
+                gl.childAlignment = TextAnchor.UpperLeft;
+                for (int i = 0; i < count; i++)
+                {
+                    int v = i;
+                    var btn = PartyUiKit.Button(grid, "Chip" + i, labels[i], PartyUiKit.ButtonStyle.Ghost, () => onPick(v), out var txt);
+                    var start = PartyUiKit.SlicedSprite(PartyUiKit.TexAiModeBtnNormal, PartyUiKit.BorderAiModeBtn);
+                    if (start != null)
+                    {
+                        var img = (Image)btn.targetGraphic;
+                        img.sprite = start;
+                        img.type = Image.Type.Sliced;
+                        img.pixelsPerUnitMultiplier = 2.4f;
+                    }
+                    var chip = new Chip { Button = btn, Frame = (Image)btn.targetGraphic, Label = txt, Value = v };
+                    if (keys != null)
+                    {
+                        var kc = PartyUiKit.Keycap(btn.transform, keys[i], 26f);
+                        PartyUiKit.Place(kc, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -14f), new Vector2(26f, 26f));
+                    }
+                    chips.Add(chip);
+                }
+                y += 312f;
+                return g;
+            }
+
             var rowRt = PartyUiKit.Rect(g, "Chips");
             Row(rowRt, 26f, 54f);
             var hl = rowRt.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -334,7 +372,7 @@ namespace PlanetDiscover.Presentation.Party
         private void RefreshChips()
         {
             if (_settings == null) return;
-            Style(_modeChips, (int)_settings.Mode);
+            Style(_modeChips, (int)_settings.Mode, modeButtons: true);
             Style(_targetChips, (int)_settings.Target);
             Style(_skillChips, (int)_settings.Skill);
             Style(_potionChips, Array.IndexOf(PartnerAiSettings.PotionThresholdOptions, _settings.PotionThresholdPercent));
@@ -356,8 +394,29 @@ namespace PlanetDiscover.Presentation.Party
             }
         }
 
-        private static void Style(List<Chip> chips, int selected)
+        private static void Style(List<Chip> chips, int selected, bool modeButtons = false)
         {
+            if (modeButtons)
+            {
+                var onSp = PartyUiKit.SlicedSprite(PartyUiKit.TexAiModeBtnSelected, PartyUiKit.BorderAiModeBtn);
+                var offSp = PartyUiKit.SlicedSprite(PartyUiKit.TexAiModeBtnNormal, PartyUiKit.BorderAiModeBtn);
+                foreach (var c in chips)
+                {
+                    bool on = c.Value == selected;
+                    var sp = on ? onSp : offSp;
+                    if (sp != null)
+                    {
+                        c.Frame.sprite = sp;
+                        c.Frame.type = Image.Type.Sliced;
+                        c.Frame.pixelsPerUnitMultiplier = 2.4f;
+                    }
+                    c.Label.color = on ? new Color(0.75f, 0.98f, 1f) : PartyUiKit.Gold;
+                    var sh = c.Label.GetComponent<Shadow>();
+                    if (sh != null) sh.enabled = !on;
+                }
+                return;
+            }
+
             var gold = PartyUiKit.SlicedSprite(PartyUiKit.TexGoldButton, PartyUiKit.BorderGoldBtn);
             var ghost = PartyUiKit.SlicedSprite(PartyUiKit.TexGhostRow, PartyUiKit.BorderGhost);
             foreach (var c in chips)

@@ -22,6 +22,10 @@ namespace PlanetDiscover.Presentation.Party
         public const string TexDialogueBox = "Textures/UI/panels/bg_dialogue_box";       // 1024×216
         public const string TexBanner = HudUiKit.TexBanner;
         public const string TexCrest = HudUiKit.TexCrest;
+        public const string TexAiPanel = "Textures/UI/party/frame_ai_control_panel";           // 1306×694
+        public const string TexAiPanelHeader = "Textures/UI/party/frame_ai_control_panel_header";
+        public const string TexAiModeBtnNormal = "Textures/UI/party/btn_ai_mode_normal";      // 439×443
+        public const string TexAiModeBtnSelected = "Textures/UI/party/btn_ai_mode_selected";
 
         // Bordas 9-slice (px da textura): L, B, R, T
         public static readonly Vector4 BorderDeity = new Vector4(40, 40, 40, 40);
@@ -31,6 +35,11 @@ namespace PlanetDiscover.Presentation.Party
         public static readonly Vector4 BorderGhost = new Vector4(90, 40, 90, 40);
         public static readonly Vector4 BorderSlot = new Vector4(48, 48, 48, 48);    // = PdOrnateFrameStyle.KeycapSlice
         public static readonly Vector4 BorderDialogue = new Vector4(60, 50, 60, 50);
+        // Medidas na arte do Flow (cantos com gemas + placa do título no topo).
+        public static readonly Vector4 BorderAiPanel = new Vector4(112, 120, 112, 118);
+        public static readonly Vector4 BorderAiModeBtn = new Vector4(72, 76, 72, 88);
+        public const float AiPanelNativeWidth = 1306f;
+        public const float AiPanelNativeHeight = 694f;
 
         public static readonly Color Gold = new Color(1f, 0.86f, 0.46f);
         public static readonly Color GoldDim = new Color(0.86f, 0.72f, 0.40f);

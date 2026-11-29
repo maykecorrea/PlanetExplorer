@@ -3,6 +3,8 @@ using NUnit.Framework;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Party;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine.UI;
 using UnityEngine.InputSystem;
 using UnityEngine;
 
@@ -315,6 +317,97 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(PartyUiInputGate.IsBlocking);
             PartyUiInputGate.Set("t-b", false);
             Assert.IsFalse(PartyUiInputGate.IsBlocking);
+        }
+
+        [Test]
+        public void FlowMaykeArt_AllFourAiModeIconsAndPanelChrome_LoadFromResources()
+        {
+            PartyUiKit.ResetCacheForTests();
+            OrnateUiFrames.ResetTextureCacheForTests();
+
+            foreach (PartnerAiMode mode in System.Enum.GetValues(typeof(PartnerAiMode)))
+            {
+                string path = PartyUiKit.ModeIconPath(mode);
+                var tex = OrnateUiFrames.Load(path);
+                Assert.IsNotNull(tex, "Ícone da IA deve existir: " + path);
+                Assert.Greater(tex.width, 64, path);
+                Assert.Greater(tex.height, 64, path);
+            }
+
+            Assert.IsNotNull(OrnateUiFrames.Load(PartyUiKit.TexAiPanel), "Moldura do painel da IA");
+            Assert.IsNotNull(OrnateUiFrames.Load(PartyUiKit.TexAiPanelHeader), "Placa do título do painel (em branco, título é texto)");
+            Assert.IsNotNull(OrnateUiFrames.Load(PartyUiKit.TexAiModeBtnNormal), "Botão de modo (normal)");
+            Assert.IsNotNull(OrnateUiFrames.Load(PartyUiKit.TexAiModeBtnSelected), "Botão de modo (selecionado, brilho ciano)");
+            Assert.IsNotNull(Resources.Load<Texture2D>("Textures/UI/Bestiary/khardun_lava_crab"),
+                "Retrato khardun_lava_crab no bestiário");
+        }
+
+        [Test]
+        public void FlowMaykeArt_AiPanel_UsesFlowFrameAndModeButtons_TitleIsTextOnBlankPlate()
+        {
+            PartyUiKit.ResetCacheForTests();
+            OrnateUiFrames.ResetTextureCacheForTests();
+            var host = new GameObject("AiPanelHost");
+            try
+            {
+                var panel = host.AddComponent<PartnerAiControlPanel>();
+                panel.Build(host.transform);
+                var settings = new PartnerAiSettings { MemberId = "valerius", Mode = PartnerAiMode.Defensive };
+                panel.Open(settings, new List<PartyMemberView>
+                {
+                    new PartyMemberView { MemberId = "hero", Name = "Kael", Role = "Líder", Hp = 100, MaxHp = 100, IsLeader = true }
+                });
+                panel.ApplyAnim(2f);
+
+                Assert.IsTrue(panel.IsOpen);
+                var frame = panel.CardRect.GetComponentInChildren<Image>(true);
+                // O Frame é o primeiro filho e usa a moldura 9-slice do Flow.
+                var flow = PartyUiKit.SlicedSprite(PartyUiKit.TexAiPanel, PartyUiKit.BorderAiPanel);
+                Assert.IsNotNull(flow);
+                bool found = false;
+                foreach (var img in panel.CardRect.GetComponentsInChildren<Image>(true))
+                {
+                    if (img.sprite != null && img.sprite.texture == flow.texture && img.type == Image.Type.Sliced)
+                        found = true;
+                }
+                Assert.IsTrue(found, "Painel deve usar frame_ai_control_panel em 9-slice");
+
+                var title = panel.CardRect.GetComponentsInChildren<Text>(true);
+                bool hasTitle = false;
+                foreach (var tx in title)
+                    if (tx.text != null && tx.text.IndexOf("CONTROLE DA IA", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                        hasTitle = true;
+                Assert.IsTrue(hasTitle, "Título é texto na placa em branco, não está pintado na arte");
+
+                // Modo selecionado usa o botão com brilho ciano.
+                var selected = PartyUiKit.SlicedSprite(PartyUiKit.TexAiModeBtnSelected, PartyUiKit.BorderAiModeBtn);
+                Assert.IsNotNull(selected);
+                bool modeBtn = false;
+                foreach (var img in panel.ModeGroupRect.GetComponentsInChildren<Image>(true))
+                {
+                    if (img.sprite != null && img.sprite.texture == selected.texture)
+                        modeBtn = true;
+                }
+                Assert.IsTrue(modeBtn, "Modo selecionado deve usar btn_ai_mode_selected");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+                PartyUiKit.ResetCacheForTests();
+                OrnateUiFrames.ResetTextureCacheForTests();
+            }
+        }
+
+        [Test]
+        public void FlowMaykeArt_HudTargetPortrait_ResolvesLavaCrabWithoutDuplicatingCodexEntry()
+        {
+            Assert.IsNull(PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.GetMonster("khardun_lava_crab"),
+                "A entrada do códice permanece em fix/crab-alive; este branch só entrega o retrato.");
+            var tex = CombatTargetHeaderHud.ResolveTargetPortrait("khardun_lava_crab", "Caranguejo de Lava da Crosta");
+            Assert.IsNotNull(tex, "Retrato resolve pelo id da espécie mesmo sem a entrada no códice deste branch");
+            Assert.IsTrue(CombatTargetHeaderHud.LooksLikeLavaCrab("monster_devorador_crosta", "x"));
+            Assert.IsFalse(CombatTargetHeaderHud.LooksLikeLavaCrab("khardun_scout_weak", "Batedor Fraco da Horda"));
+            Assert.IsNull(CombatTargetHeaderHud.ResolveTargetPortrait("species_that_does_not_exist_xyz", "Criatura desconhecida xyz"));
         }
     }
 }

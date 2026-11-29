@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Combat.FFXI;
+using PlanetDiscover.Core.Monsters;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -34,6 +35,10 @@ namespace PlanetDiscover.Presentation.UI
         private Text _nameText;
         private Text _distText;
         private Text _bossStarText;
+        private RawImage _targetPortrait;
+        private Image _targetPortraitMask;
+        private RectTransform _targetPortraitRt;
+        private string _portraitBoundId;
 
         private Outline _barFrameOutline;
         private Image _hpFillImage;
@@ -173,6 +178,35 @@ namespace PlanetDiscover.Presentation.UI
             bOut.effectDistance = new Vector2(1.1f, -1.1f);
             _levelBadgeText = CreateLabel(badgeGo.transform, "LvTxt", "1", font, 13, TextAnchor.MiddleCenter, new Color(0.98f, 0.94f, 0.80f));
             _levelBadgeText.fontStyle = FontStyle.Bold;
+
+            var portraitGo = new GameObject("TargetPortrait", typeof(RectTransform), typeof(Image), typeof(Mask));
+            portraitGo.transform.SetParent(_shakeContainerRect, false);
+            _targetPortraitRt = (RectTransform)portraitGo.transform;
+            _targetPortraitRt.anchorMin = new Vector2(0f, 1f);
+            _targetPortraitRt.anchorMax = new Vector2(0f, 1f);
+            _targetPortraitRt.pivot = new Vector2(0f, 1f);
+            _targetPortraitRt.anchoredPosition = new Vector2(10f, -2f);
+            _targetPortraitRt.sizeDelta = new Vector2(56f, 56f);
+            _targetPortraitMask = portraitGo.GetComponent<Image>();
+            _targetPortraitMask.sprite = MakeCircleSprite();
+            _targetPortraitMask.color = Color.white;
+            _targetPortraitMask.raycastTarget = false;
+            var mask = portraitGo.GetComponent<Mask>();
+            mask.showMaskGraphic = false;
+            var pOut = portraitGo.AddComponent<Outline>();
+            pOut.effectColor = BaseGoldOutline;
+            pOut.effectDistance = new Vector2(1.2f, -1.2f);
+            var picGo = new GameObject("Pic", typeof(RectTransform), typeof(RawImage));
+            picGo.transform.SetParent(portraitGo.transform, false);
+            var prt = (RectTransform)picGo.transform;
+            prt.anchorMin = Vector2.zero;
+            prt.anchorMax = Vector2.one;
+            prt.offsetMin = Vector2.zero;
+            prt.offsetMax = Vector2.zero;
+            _targetPortrait = picGo.GetComponent<RawImage>();
+            _targetPortrait.raycastTarget = false;
+            _targetPortrait.color = Color.white;
+            portraitGo.SetActive(false);
 
             var nameGo = new GameObject("TargetName", typeof(RectTransform));
             nameGo.transform.SetParent(_shakeContainerRect, false);
@@ -733,6 +767,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _levelBadgeText.text = level.ToString();
             _nameText.text = targetName;
+            BindTargetPortrait(targetId, targetName);
             // Nome do monstro/chefe em vermelho-carmesim vibrante igual "Ludra da Eternidade" no print!
             _nameText.color = isBoss ? new Color(1.0f, 0.34f, 0.30f) : new Color(0.98f, 0.56f, 0.48f);
 
@@ -908,6 +943,92 @@ namespace PlanetDiscover.Presentation.UI
             if (tex == null) return null;
             return Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
         }
+
+        private void BindTargetPortrait(string targetId, string targetName)
+        {
+            if (_targetPortrait == null || _targetPortraitRt == null) return;
+            string key = (targetId ?? "") + "|" + (targetName ?? "");
+            if (_portraitBoundId != key)
+            {
+                _portraitBoundId = key;
+                _targetPortrait.texture = ResolveTargetPortrait(targetId, targetName);
+            }
+            bool has = _targetPortrait.texture != null;
+            _targetPortraitRt.gameObject.SetActive(has);
+            if (_levelBadgeBg != null)
+            {
+                var brt = (RectTransform)_levelBadgeBg.transform;
+                brt.anchoredPosition = has ? new Vector2(72f, -4f) : new Vector2(28f, -4f);
+            }
+        }
+
+        /// <summary>
+        /// Retrato do monstro no quadro de alvo/chefe: bestiário por id ou nome, ou
+        /// <c>Textures/UI/Bestiary/khardun_lava_crab</c> quando o alvo é o caranguejo de lava
+        /// (a entrada do códice vive em fix/crab-alive e entra no merge).
+        /// </summary>
+        public static Texture2D ResolveTargetPortrait(string targetId, string targetName)
+        {
+            MonsterBestiaryCodex.EnsureInitialized();
+            if (!string.IsNullOrEmpty(targetId))
+            {
+                var entry = MonsterBestiaryCodex.GetMonster(targetId);
+                var tex = LoadBestiaryPortrait(entry);
+                if (tex != null) return tex;
+                tex = Resources.Load<Texture2D>("Textures/UI/Bestiary/" + targetId);
+                if (tex != null) return tex;
+            }
+            if (!string.IsNullOrEmpty(targetName))
+            {
+                var all = MonsterBestiaryCodex.AllMonsters;
+                for (int i = 0; i < all.Count; i++)
+                {
+                    if (!string.Equals(all[i].Name, targetName, StringComparison.OrdinalIgnoreCase)) continue;
+                    var tex = LoadBestiaryPortrait(all[i]);
+                    if (tex != null) return tex;
+                }
+            }
+            if (LooksLikeLavaCrab(targetId, targetName))
+                return Resources.Load<Texture2D>("Textures/UI/Bestiary/khardun_lava_crab");
+            return null;
+        }
+
+        private static Texture2D LoadBestiaryPortrait(BestiaryMonsterEntry entry)
+        {
+            if (entry == null || string.IsNullOrEmpty(entry.PortraitResourcePath)) return null;
+            return Resources.Load<Texture2D>(entry.PortraitResourcePath);
+        }
+
+        public static bool LooksLikeLavaCrab(string targetId, string targetName)
+        {
+            string s = ((targetId ?? "") + " " + (targetName ?? "")).ToLowerInvariant();
+            return s.Contains("khardun_lava_crab")
+                || s.Contains("caranguejo de lava")
+                || s.Contains("monster_devorador_crosta")
+                || s.Contains("devorador_crosta");
+        }
+
+        private static Sprite _circleSprite;
+        private static Sprite MakeCircleSprite()
+        {
+            if (_circleSprite != null) return _circleSprite;
+            const int n = 64;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            var cx = (n - 1) * 0.5f;
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float d = Mathf.Sqrt((x - cx) * (x - cx) + (y - cx) * (y - cx));
+                float a = Mathf.Clamp01((cx - 0.6f - d) + 1f);
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+            }
+            tex.Apply(false, false);
+            _circleSprite = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 64f);
+            return _circleSprite;
+        }
+
 
         private static GameObject CreateWingAccent(Transform parent, string name, bool left)
         {
