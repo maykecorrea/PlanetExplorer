@@ -46,10 +46,9 @@ namespace PlanetDiscover.Presentation
         private static float MassifZ0 => CellMinZ(KharDunCenarioAGridData.MeditationHillMaxY) - 0.9f;
         private static float MassifZ1 => CellMinZ(KharDunCenarioAGridData.MeditationHillMinY) + T;
 
-        // Cume: crista do noroeste (atrás do Valerius) para o sudeste (sobre a face leste da trilha)
-        private static readonly Vector2 RidgeA = new Vector2(106.0f, 30.2f);
-        private static readonly Vector2 RidgeB = new Vector2(108.4f, 26.0f);
-        private const float SummitY = 7.6f;
+        // Cume a noroeste do platô (atrás do Valerius, visto da câmera tática sudeste)
+        private static readonly Vector2 Summit = new Vector2(105.6f, 28.9f);
+        private const float SummitY = 8.0f;
 
         public sealed class Result
         {
@@ -248,36 +247,75 @@ namespace PlanetDiscover.Presentation
             return Vector2.Distance(p, a + ab * t);
         }
 
-        /// <summary>Rocha "natural" antes de esculpir trilha/platô.</summary>
+        /// <summary>Cone do pico: cume a noroeste do platô (atrás do Valerius), raio curto a oeste/norte (onde a clareira
+        /// é andável) e longo a sul/leste (onde a trilha sobe). Perfil côncavo: íngreme no alto, abre na base.</summary>
+        private static float ConeHeight(float x, float z)
+        {
+            float dx = x - Summit.x, dz = z - Summit.y;
+            float ang = Mathf.Atan2(dz, dx);
+            float wob = 1f + 0.16f * Mathf.Sin(ang * 3f + 0.7f) + 0.09f * Mathf.Sin(ang * 5f - 1.3f) + (Mathf.PerlinNoise(x * 0.35f, z * 0.35f) - 0.5f) * 0.25f;
+            float rx = (dx < 0f ? 4.6f : 8.4f) * wob, rz = (dz > 0f ? 5.0f : 9.4f) * wob;
+            float rn = Mathf.Sqrt((dx / rx) * (dx / rx) + (dz / rz) * (dz / rz));
+            float f = Mathf.Pow(Mathf.Clamp01(1f - rn), 1.15f);
+            return GroundY - 0.3f + (SummitY - GroundY + 0.3f) * f;
+        }
+
+        /// <summary>Rocha "natural" antes de esculpir trilha/platô: cone + ombro que sobe da trilha para dentro da espiral.</summary>
         private static float NaturalHeight(float x, float z)
         {
             var p = new Vector2(x, z);
-            float r = DistToSegment(p, RidgeA, RidgeB);
-            // cone largo + um pouco de anisotropia; a crista tem um "dente" mais alto perto de A
-            float tA = Mathf.Clamp01(1f - Vector2.Distance(p, RidgeA) / 4.5f);
-            float g = Mathf.Exp(-(r * r) / (5.6f * 5.6f));
-            float h = GroundY + (SummitY - GroundY) * g + tA * tA * 0.6f;
-            // ruído de penhasco: crista "ridged" + estratos suaves
+            float h = ConeHeight(x, z);
+            // ombro: dentro da espiral a rocha sobe a partir da trilha (a trilha é um corte na encosta, não um aterro)
+            float d = ProjectOnPath(p, out float u, out Vector2 dir);
+            if (u > 0.2f && d < 5.5f)
+            {
+                Vector2 inner = new Vector2(-dir.y, dir.x); // trilha vira sempre à esquerda: o miolo fica à esquerda
+                Vector2 q = PointOnPath(u);
+                float sgn = Vector2.Dot(p - q, inner);
+                float hp = PathHeightAtLength(u);
+                if (sgn > 0.3f)
+                {
+                    float shoulder = hp + 0.3f + Mathf.Max(0f, d - 0.8f) * (0.78f + 0.25f * Mathf.PerlinNoise(x * 0.5f + 9f, z * 0.5f));
+                    shoulder = Mathf.Min(shoulder, PlateauY - 0.35f);
+                    float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((d - 4.2f) / 1.3f));
+                    h = Mathf.Max(h, Mathf.Lerp(h, shoulder, fade));
+                }
+                else if (sgn < -0.3f)
+                {
+                    // lado de fora: barranco íngreme da trilha até o chão
+                    float bank = hp - Mathf.Max(0f, d - 0.8f) * 2.4f;
+                    h = Mathf.Max(h, bank);
+                }
+            }
+            // relevo: crista "ridged" + estratos leves (só onde já é encosta)
+            float steepish = Mathf.Clamp01((h - GroundY) / 2.0f);
             float rid = Ridged(x, z);
-            h += (rid - 0.45f) * 1.15f * Mathf.Clamp01(g * 1.6f) + Fbm(x, z, 3, 0.9f) * 0.22f;
-            float strata = 0.62f;
+            h += ((rid - 0.45f) * 0.85f + Fbm(x, z, 3, 0.9f) * 0.2f) * steepish;
+            float strata = 0.7f;
             float hs = Mathf.Floor(h / strata) * strata;
             float fr = (h - hs) / strata;
-            h = Mathf.Lerp(h, hs + strata * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((fr - 0.25f) / 0.5f)), 0.45f);
+            h = Mathf.Lerp(h, hs + strata * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((fr - 0.2f) / 0.6f)), 0.3f * steepish);
             return h;
+        }
+
+        private static Vector2 PointOnPath(float u)
+        {
+            EnsurePath();
+            for (int i = 1; i < _pathPts.Length; i++)
+                if (u <= _pathLen[i] || i == _pathPts.Length - 1)
+                    return Vector2.Lerp(_pathPts[i - 1], _pathPts[i], Mathf.Clamp01((u - _pathLen[i - 1]) / (_pathLen[i] - _pathLen[i - 1])));
+            return _pathPts[_pathPts.Length - 1];
         }
 
         /// <summary>Quanto a borda oeste/norte (que dá para o chão andável da clareira) deixa a rocha subir.</summary>
         private static float EdgeCap(float x, float z)
         {
-            // distância até a borda que encosta em chão andável (oeste x0 e norte z1); o sul (y 33→34) e o leste (x 71) são parede
             float dW = x - MassifX0;
             float dN = MassifZ1 - z;
-            // linha 33 (z 16..17.6) e a célula (63,32): o chão da clareira continua andável a oeste de x 64 nessas linhas
-            float jitter = (Mathf.PerlinNoise(x * 0.9f + 3.3f, z * 0.9f - 1.1f) - 0.5f) * 0.9f + 0.25f;
+            float jitter = (Mathf.PerlinNoise(x * 0.9f + 3.3f, z * 0.9f - 1.1f) - 0.5f) * 0.9f + 0.3f;
             float d = Mathf.Min(dW, dN) - jitter;
-            if (d <= 0f) return GroundY - 0.25f;
-            return GroundY - 0.25f + d * 4.2f;
+            if (d <= 0f) return GroundY - 0.3f;
+            return GroundY - 0.3f + d * 2.6f;
         }
 
         /// <summary>Altura final do maciço: rocha natural esculpida pela trilha e pelo platô.</summary>
@@ -287,32 +325,29 @@ namespace PlanetDiscover.Presentation
             float h = NaturalHeight(x, z);
             flatWeight = 0f;
 
-            // trilha: leito plano 0,8 m para cada lado da linha central; parede cortada do lado de dentro, aterro do lado de fora
+            // trilha: leito de 1,5 m; borda arredondada para a rocha de cada lado
             float d = ProjectOnPath(p, out float u, out _);
             float hp = PathHeightAtLength(u) - 0.06f;
-            if (d < 2.2f)
+            if (d < 1.6f)
             {
-                float w = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((d - 0.78f) / 1.1f));
-                float side = h > hp ? Mathf.Max(h, hp + 0.15f + (d - 0.78f) * 1.6f) : Mathf.Max(h, hp - Mathf.Max(0f, d - 0.78f) * 1.7f);
-                h = Mathf.Lerp(side, hp, w);
+                float w = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((d - 0.74f) / 0.7f));
+                h = Mathf.Lerp(h, hp, w);
                 flatWeight = Mathf.Max(flatWeight, w);
             }
 
-            // platô: chão quase plano dentro das células, borda viva por fora
+            // platô: chão quase plano dentro das células; atrás sobe o cume, na frente cai a encosta
             float dp = DistToCells(p, true);
             float hq = PlateauY - 0.05f + Fbm(x, z, 2, 1.3f) * 0.015f;
-            if (dp < 2.0f)
+            if (dp < 1.2f)
             {
-                float w = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((dp - 0.05f) / 0.9f));
-                float side = h > hq ? Mathf.Max(h, hq + 0.2f + dp * 1.4f) : Mathf.Max(h, hq - dp * 2.1f);
+                float w = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((dp - 0.02f) / 0.55f));
+                float side = h > hq ? Mathf.Max(h, hq + 0.25f + dp * 1.6f) : Mathf.Min(h, hq - 0.1f - dp * 1.2f);
                 h = Mathf.Lerp(side, hq, w);
                 flatWeight = Mathf.Max(flatWeight, w);
             }
 
             // borda que dá para o chão andável: cai abaixo do piso com contorno irregular (sem quina reta)
-            float cap = EdgeCap(x, z);
-            // a célula de entrada (63,32) fica fora do retângulo; não deixar a saia invadir a linha 32 a oeste
-            h = Mathf.Min(h, cap);
+            h = Mathf.Min(h, EdgeCap(x, z));
             return h;
         }
 
@@ -349,23 +384,19 @@ namespace PlanetDiscover.Presentation
             mesh.RecalculateNormals();
             var normals = mesh.normals;
 
-            // UV (1 unidade = 3,2 m, como o chão da Fase 1): planar no plano nas partes deitadas, "parede" nas faces íngremes
+            // UV (1 unidade = 3,2 m, como o chão da Fase 1): planar com cisalhamento pela altura, para a textura também
+            // correr nas faces íngremes sul/leste/oeste/norte (as que a câmera tática vê) sem esticar
             var uv = new Vector2[verts.Length];
             var col = new Color[verts.Length];
             for (int i = 0; i < verts.Length; i++)
             {
                 Vector3 v = verts[i], n = normals[i];
-                float steep = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((0.78f - n.y) / 0.3f));
-                Vector2 top = new Vector2(v.x, v.z);
-                Vector2 hor = new Vector2(n.z, -n.x);
-                if (hor.sqrMagnitude < 1e-4f) hor = Vector2.right; else hor.Normalize();
-                Vector2 wall = new Vector2(Vector2.Dot(new Vector2(v.x, v.z), hor), v.y * 1.15f);
-                uv[i] = Vector2.Lerp(top, wall, steep) / 3.2f;
-
-                float sand = Mathf.Clamp01(flat[i] * 0.95f + Mathf.Clamp01((n.y - 0.86f) / 0.12f) * 0.45f);
-                sand *= Mathf.Lerp(0.7f, 1f, Mathf.PerlinNoise(v.x * 0.7f, v.z * 0.7f));
-                // oclusão falsa: dobras fundas e pé do morro mais escuros, cume mais claro
-                float ao = Mathf.Clamp01(0.62f + (v.y - GroundY) / (SummitY - GroundY) * 0.35f + n.y * 0.1f);
+                uv[i] = new Vector2(v.x + 0.85f * v.y, v.z - 0.85f * v.y) / 3.2f;
+                // areia só como poeira no leito da trilha/platô e em bolsões quase planos
+                float sand = Mathf.Clamp01(flat[i] * 0.42f + Mathf.Clamp01((n.y - 0.9f) / 0.08f) * 0.18f);
+                sand *= Mathf.Lerp(0.55f, 1f, Mathf.PerlinNoise(v.x * 0.7f, v.z * 0.7f));
+                // oclusão falsa: dobras e pé do morro mais escuros, cume mais claro
+                float ao = Mathf.Clamp01(0.7f + (v.y - GroundY) / (SummitY - GroundY) * 0.3f);
                 float bright = 0.5f + (Ridged(v.x, v.z) - 0.5f) * 0.12f;
                 col[i] = new Color(sand, 0f, bright, ao);
             }
@@ -457,23 +488,6 @@ namespace PlanetDiscover.Presentation
                 SetNoCollision(go);
                 res.PropCount++;
             }
-            // pedras soltas na beira da trilha (lado de fora), pequenas: quebram a linha da borda
-            for (float u = 1.0f; u < _pathTotal - 0.6f; u += 1.3f + (float)rng.NextDouble() * 0.6f)
-            {
-                Vector2 p = PointAtLength(u, out Vector2 dir);
-                Vector2 side = new Vector2(-dir.y, dir.x);
-                float sgn = OutsideSign(p, side);
-                Vector2 q = p + side * sgn * (0.95f + (float)rng.NextDouble() * 0.2f);
-                var go = SpawnProp("prop_rock_cluster", group);
-                if (go == null) break;
-                var m = EnvPropMaterial("prop_rock_cluster");
-                if (m != null) foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = m;
-                float hgt = 0.35f + (float)rng.NextDouble() * 0.3f;
-                FitAndPlace(go, new Vector3(q.x, PathHeightAtLength(u) - 0.15f, q.y), (float)rng.NextDouble() * 360f, hgt, 0.6f + (float)rng.NextDouble() * 0.35f,
-                    ((float)rng.NextDouble() - 0.5f) * 20f, ((float)rng.NextDouble() - 0.5f) * 20f);
-                SetNoCollision(go);
-                res.PropCount++;
-            }
         }
 
         private static Vector2 PointAtLength(float u, out Vector2 dir)
@@ -516,49 +530,46 @@ namespace PlanetDiscover.Presentation
         // ------------------------------------------------------------------ rochas (kitbash da Fase 1)
         private struct RockPlacement
         {
-            public string Asset; public float X, Z, BaseY, Height, Foot, Yaw, TiltX, TiltZ; public bool Collide;
-            public RockPlacement(string a, float x, float z, float baseY, float h, float foot, float yaw, float tx, float tz, bool collide = true)
-            { Asset = a; X = x; Z = z; BaseY = baseY; Height = h; Foot = foot; Yaw = yaw; TiltX = tx; TiltZ = tz; Collide = collide; }
+            public string Asset; public float X, Z, Height, Foot, Yaw, TiltX, TiltZ, Sink; public bool Collide;
+            public RockPlacement(string a, float x, float z, float h, float foot, float yaw, float tx, float tz, float sink, bool collide = true)
+            { Asset = a; X = x; Z = z; Height = h; Foot = foot; Yaw = yaw; TiltX = tx; TiltZ = tz; Sink = sink; Collide = collide; }
         }
 
+        // Base = superfície do maciço no ponto − Sink × altura (as rochas saem de dentro da encosta, nunca pousadas nela)
         private static IEnumerable<RockPlacement> RockPlacements()
         {
             const string F = "prop_fissured_cliff_block", L = "prop_cliff_ledge_block", R = "prop_rock_cluster", St = "prop_stalagmite_a";
-            float P = PlateauY;
-            // Cume (atrás/esquerda do Valerius, sobre a crista): blocos fissurados grandes, inclinados uns contra os outros
-            yield return new RockPlacement(F, 105.3f, 30.6f, 5.0f, 2.9f, 2.6f, 17f, -6f, 9f);
-            yield return new RockPlacement(F, 107.3f, 30.0f, 5.6f, 2.9f, 2.2f, 71f, 8f, -5f);
-            yield return new RockPlacement(F, 106.2f, 31.8f, 4.0f, 2.8f, 2.8f, 133f, -4f, -7f);
-            yield return new RockPlacement(St, 106.6f, 30.9f, 6.8f, 1.6f, 0.9f, 40f, 7f, -4f);
-            yield return new RockPlacement(St, 105.0f, 29.9f, 6.6f, 1.4f, 0.7f, 200f, -9f, 6f);
-            yield return new RockPlacement(F, 109.0f, 28.0f, 5.5f, 2.3f, 1.9f, 248f, 6f, 8f);
-            yield return new RockPlacement(F, 110.6f, 25.8f, 4.9f, 2.4f, 1.7f, 301f, -7f, 5f);
-            yield return new RockPlacement(St, 109.6f, 27.0f, 6.9f, 1.3f, 0.65f, 120f, 10f, 3f);
-            // Ombros do platô (bordas sul/oeste, abaixo do nível do chão do platô: não tapam o Valerius)
-            yield return new RockPlacement(R, 103.9f, 25.2f, 3.6f, 1.8f, 2.0f, 35f, 10f, -6f);
-            yield return new RockPlacement(L, 104.0f, 27.6f, 3.0f, 2.6f, 2.2f, 160f, -8f, 12f);
-            yield return new RockPlacement(R, 105.6f, 23.2f, 2.2f, 2.0f, 2.3f, 260f, 6f, 9f);
-            yield return new RockPlacement(F, 108.6f, 23.4f, 2.4f, 2.4f, 2.0f, 95f, -10f, -6f);
-            // Saia oeste/norte (pé do morro): rochas meio enterradas, sobrepostas, contorno irregular
-            yield return new RockPlacement(F, 103.0f, 31.6f, 0.4f, 3.4f, 2.4f, 12f, 7f, -9f);
-            yield return new RockPlacement(R, 103.2f, 29.4f, 0.5f, 2.6f, 2.4f, 190f, -6f, 8f);
-            yield return new RockPlacement(F, 103.1f, 26.6f, 0.4f, 3.0f, 2.2f, 77f, 9f, 5f);
-            yield return new RockPlacement(R, 103.4f, 23.8f, 0.5f, 2.0f, 2.3f, 300f, -9f, -7f);
-            yield return new RockPlacement(L, 103.6f, 20.9f, 0.5f, 1.3f, 2.2f, 230f, 5f, 8f);
-            yield return new RockPlacement(F, 108.3f, 32.9f, 0.5f, 3.6f, 2.6f, 145f, -5f, 9f);
-            yield return new RockPlacement(R, 111.2f, 32.7f, 0.5f, 2.7f, 2.4f, 58f, 8f, -6f);
-            yield return new RockPlacement(F, 113.4f, 30.8f, 1.2f, 4.2f, 2.4f, 205f, -6f, 4f);
-            // Face sul (abaixo da trilha y 32 → linha 33, encostando na parede y 34)
-            yield return new RockPlacement(R, 104.2f, 16.6f, 0.4f, 1.0f, 1.6f, 15f, 8f, 6f);
-            yield return new RockPlacement(L, 107.4f, 16.4f, 0.5f, 1.4f, 1.9f, 100f, -7f, 9f);
-            yield return new RockPlacement(R, 110.6f, 16.5f, 0.8f, 2.0f, 1.8f, 250f, 9f, -5f);
-            // Face leste (fora da trilha x 69, encostando na parede x 71)
-            yield return new RockPlacement(F, 113.4f, 22.2f, 1.6f, 4.3f, 2.2f, 330f, 6f, -8f);
-            yield return new RockPlacement(F, 113.6f, 26.4f, 2.0f, 4.6f, 2.0f, 20f, -7f, 6f);
-            // Entre a curva da trilha e o platô (o "miolo" sobe por dentro da curva)
-            yield return new RockPlacement(F, 106.5f, 20.9f, 2.0f, 2.4f, 2.4f, 210f, 5f, -8f);
-            yield return new RockPlacement(R, 109.0f, 20.7f, 3.0f, 1.8f, 2.0f, 15f, -9f, 5f);
-            yield return new RockPlacement(F, 104.6f, 21.0f, 1.6f, 1.6f, 2.1f, 290f, 8f, 7f);
+            // Cume (atrás do Valerius): blocos fissurados inclinados uns contra os outros + agulhas
+            yield return new RockPlacement(F, 105.1f, 29.5f, 2.4f, 2.3f, 17f, -16f, 19f, 0.6f);
+            yield return new RockPlacement(F, 106.7f, 29.8f, 2.0f, 2.0f, 71f, 18f, -12f, 0.55f);
+            yield return new RockPlacement(F, 104.3f, 27.6f, 2.0f, 2.2f, 133f, -10f, -21f, 0.6f);
+            yield return new RockPlacement(St, 106.0f, 30.6f, 1.5f, 0.8f, 40f, 9f, -6f, 0.3f);
+            yield return new RockPlacement(St, 104.6f, 29.0f, 1.1f, 0.6f, 200f, -12f, 8f, 0.3f);
+            yield return new RockPlacement(St, 107.9f, 28.6f, 1.0f, 0.55f, 120f, 13f, 4f, 0.3f);
+            yield return new RockPlacement(F, 108.4f, 27.9f, 1.6f, 1.8f, 248f, 14f, 16f, 0.6f);
+            // Ombro dentro da espiral (entre a trilha e o platô): afloramentos baixos
+            yield return new RockPlacement(F, 107.7f, 21.4f, 1.5f, 2.0f, 210f, 12f, -18f, 0.6f);
+            yield return new RockPlacement(R, 105.0f, 21.3f, 1.2f, 1.9f, 15f, -14f, 9f, 0.55f);
+            yield return new RockPlacement(L, 109.4f, 23.8f, 1.2f, 1.7f, 75f, 18f, 11f, 0.6f);
+            // Beiço do platô (frente, abaixo do chão do platô: não tapa o Valerius)
+            yield return new RockPlacement(R, 104.9f, 23.5f, 0.7f, 1.3f, 300f, 10f, -8f, 0.5f);
+            yield return new RockPlacement(R, 107.6f, 23.3f, 0.6f, 1.1f, 160f, -12f, 6f, 0.5f);
+            // Saia oeste/norte (pé do pico): rochas grandes meio enterradas, sobrepostas
+            yield return new RockPlacement(F, 103.4f, 31.4f, 2.4f, 1.8f, 12f, 14f, -18f, 0.45f);
+            yield return new RockPlacement(R, 103.3f, 29.2f, 2.0f, 1.8f, 190f, -12f, 15f, 0.4f);
+            yield return new RockPlacement(F, 103.3f, 26.3f, 2.2f, 1.7f, 77f, 17f, 10f, 0.45f);
+            yield return new RockPlacement(R, 103.4f, 23.4f, 1.5f, 1.8f, 300f, -16f, -12f, 0.4f);
+            yield return new RockPlacement(R, 103.5f, 20.6f, 1.0f, 1.7f, 230f, 9f, 14f, 0.4f);
+            yield return new RockPlacement(F, 107.6f, 32.7f, 2.2f, 1.9f, 145f, -11f, 17f, 0.45f);
+            yield return new RockPlacement(R, 110.4f, 32.6f, 1.8f, 2.0f, 58f, 15f, -10f, 0.4f);
+            yield return new RockPlacement(F, 113.2f, 30.6f, 2.8f, 2.0f, 205f, -12f, 9f, 0.45f);
+            // Barranco sul (fora da trilha y 32, encostando na parede y 34)
+            yield return new RockPlacement(R, 104.4f, 16.7f, 0.8f, 1.5f, 15f, 14f, 10f, 0.4f);
+            yield return new RockPlacement(L, 107.2f, 16.6f, 1.0f, 1.7f, 100f, -12f, 16f, 0.45f);
+            yield return new RockPlacement(R, 110.2f, 16.7f, 1.5f, 1.7f, 250f, 16f, -9f, 0.4f);
+            // Barranco leste (fora da trilha x 69, encostando na parede x 71)
+            yield return new RockPlacement(F, 113.3f, 21.4f, 2.6f, 1.9f, 330f, 11f, -15f, 0.45f);
+            yield return new RockPlacement(R, 113.4f, 25.2f, 2.4f, 1.9f, 20f, -13f, 11f, 0.45f);
         }
 
         private static readonly Vector2 PeakCore = new Vector2(107.0f, 25.6f);
@@ -578,7 +589,8 @@ namespace PlanetDiscover.Presentation
                 bool ok = false;
                 for (int attempt = 0; attempt < 6 && !ok; attempt++)
                 {
-                    FitAndPlace(go, new Vector3(pos.x, pl.BaseY, pos.y), pl.Yaw, pl.Height, pl.Foot, pl.TiltX, pl.TiltZ);
+                    float baseY = MassifHeightAt(pos.x, pos.y, out _) - pl.Sink * pl.Height;
+                    FitAndPlace(go, new Vector3(pos.x, baseY, pos.y), pl.Yaw, pl.Height, pl.Foot, pl.TiltX, pl.TiltZ);
                     ok = !IntrudesWalkable(go);
                     if (!ok) pos = Vector2.MoveTowards(pos, PeakCore, 0.4f);
                 }
@@ -595,17 +607,15 @@ namespace PlanetDiscover.Presentation
             // Espadas partidas cravadas na borda do platô (rocha logo abaixo do chão, fora das células andáveis)
             var swords = new[]
             {
-                ("prop_sword_rock_a", CellCenter(68, 27, PlateauY) + new Vector3(0.1f, -0.15f, 0.2f), 30f, 1.1f),
-                ("prop_sword_rock_b", CellCenter(65, 28, PlateauY) + new Vector3(-0.1f, -0.2f, -0.1f), 205f, 1.0f),
-                ("prop_sword_rock_a", CellCenter(64, 26, PlateauY) + new Vector3(0.35f, -0.5f, 0.1f), 120f, 1.2f),
+                ("prop_sword_rock_a", CellCenter(68, 27, PlateauY) + new Vector3(0.2f, -0.3f, 0.3f), 30f, 0.9f),
+                ("prop_sword_rock_b", CellCenter(65, 28, PlateauY) + new Vector3(-0.2f, -0.35f, -0.2f), 205f, 0.8f),
             };
             foreach (var (asset, pos, yaw, h) in swords)
             {
                 var go = SpawnProp(asset, group);
                 if (go == null) continue;
-                FitAndPlace(go, pos, yaw, h, 0.9f, 4f, -6f);
+                FitAndPlace(go, pos, yaw, h, 0.7f, 6f, -9f);
                 if (IntrudesWalkable(go)) { UnityEngine.Object.DestroyImmediate(go); continue; }
-                ApplyEmission(go, new Color(0.25f, 0.16f, 0.06f));
                 res.PropCount++;
             }
         }
@@ -802,12 +812,17 @@ namespace PlanetDiscover.Presentation
             AddPoint(parent, "Light_ValeriusHill_Path1", CellCenter(66, 32, 0f) + new Vector3(0f, 2.6f + 0.9f, -0.6f), new Color(1.0f, 0.72f, 0.42f), 1.6f, 3.6f);
             AddPoint(parent, "Light_ValeriusHill_Path2", CellCenter(69, 30, 0f) + new Vector3(0.6f, 5.3f + 0.9f, 0f), new Color(1.0f, 0.72f, 0.42f), 1.6f, 3.6f);
 
+            // Luar frio e largo nas faces sul/leste (a cena é escura: sem isso a rocha vira silhueta preta)
+            AddPoint(parent, "Light_ValeriusPeak_MoonSE", new Vector3(113.5f, 9.5f, 16.5f), new Color(0.62f, 0.72f, 1.0f), 5.5f, 17f);
+            AddPoint(parent, "Light_ValeriusPeak_MoonSW", new Vector3(100.5f, 7.5f, 17.0f), new Color(0.60f, 0.70f, 1.0f), 3.2f, 13f);
+            AddPoint(parent, "Light_ValeriusPeak_Bounce", new Vector3(107.5f, 3.2f, 19.5f), new Color(0.95f, 0.78f, 0.6f), 1.6f, 7f);
+
             // Spot quente de cima: "poça" de luz sagrada no platô
             var spot = new GameObject("Light_ValeriusHill_Halo").AddComponent<Light>();
             spot.transform.SetParent(parent, false);
             spot.type = LightType.Spot;
-            spot.color = new Color(1.0f, 0.82f, 0.56f);
-            spot.intensity = 16f;
+            spot.color = new Color(1.0f, 0.88f, 0.70f);
+            spot.intensity = 7f;
             spot.range = 10f;
             spot.spotAngle = 38f;
             spot.innerSpotAngle = 18f;

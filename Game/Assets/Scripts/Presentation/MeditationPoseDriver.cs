@@ -225,6 +225,16 @@ namespace PlanetDiscover.Presentation
         /// <summary>Avalia a pose num instante (batch/captura).</summary>
         public void EvaluateAt(float timeSeconds) => ApplyMuscles(timeSeconds);
 
+        /// <summary>Troca os músculos da pose (lótus + ajustes) sem remedir o rig. Usado por capturas de comparação.</summary>
+        public void SetPoseOverrides(Dictionary<string, float> overrides)
+        {
+            if (!_ready) return;
+            _poseMuscles = new float[HumanTrait.MuscleCount];
+            foreach (var m in LotusPose) SetMuscle(_poseMuscles, m.muscle, m.value);
+            if (overrides != null)
+                foreach (var kv in overrides) SetMuscle(_poseMuscles, kv.Key, kv.Value);
+        }
+
         private void LateUpdate()
         {
             if (!_ready) return;

@@ -192,6 +192,27 @@ namespace PlanetDiscover.Editor
                 CaptureFrom(cam, seat + fwd * 3.4f + right * 1.1f + Vector3.up * 1.5f, seat + Vector3.up * 0.75f, 34f, Path.Combine(outDir, "05_closeup_front.png"));
                 CaptureFrom(cam, seat - fwd * 2.6f + right * 2.2f + Vector3.up * 1.3f, seat + Vector3.up * 0.7f, 38f, Path.Combine(outDir, "06_closeup_back_cape.png"));
                 CaptureFrom(cam, seat + right * 3.2f + Vector3.up * 0.55f, seat + Vector3.up * 0.55f, 34f, Path.Combine(outDir, "07_closeup_side_profile.png"));
+                LogPoseMetrics("base", hill.Pose.TargetAnimator, log);
+
+                // Variantes de quadril/coxa (virilha menos esticada) — só captura, a pose do jogo não muda aqui
+                var variants = new[]
+                {
+                    ("p1", new Dictionary<string, float> { ["Left Upper Leg In-Out"] = 0.62f, ["Right Upper Leg In-Out"] = 0.58f, ["Left Upper Leg Twist In-Out"] = 0.55f, ["Right Upper Leg Twist In-Out"] = 0.55f, ["Left Upper Leg Front-Back"] = -0.66f, ["Right Upper Leg Front-Back"] = -0.72f }),
+                    ("p2", new Dictionary<string, float> { ["Left Upper Leg In-Out"] = 0.75f, ["Right Upper Leg In-Out"] = 0.70f, ["Left Upper Leg Twist In-Out"] = 0.75f, ["Right Upper Leg Twist In-Out"] = 0.75f, ["Left Upper Leg Front-Back"] = -0.55f, ["Right Upper Leg Front-Back"] = -0.62f }),
+                    ("p3", new Dictionary<string, float> { ["Left Upper Leg In-Out"] = 0.55f, ["Right Upper Leg In-Out"] = 0.52f, ["Left Upper Leg Twist In-Out"] = 1f, ["Right Upper Leg Twist In-Out"] = 1f, ["Left Upper Leg Front-Back"] = -0.78f, ["Right Upper Leg Front-Back"] = -0.82f }),
+                };
+                foreach (var (tag, ov) in variants)
+                {
+                    hill.Pose.SetPoseOverrides(ov);
+                    hill.Pose.EvaluateAt(0.4f);
+                    Physics.SyncTransforms();
+                    CaptureFrom(cam, seat + fwd * 3.4f + right * 1.1f + Vector3.up * 1.5f, seat + Vector3.up * 0.75f, 34f, Path.Combine(outDir, $"pose_{tag}_front.png"));
+                    CaptureFrom(cam, seat + fwd * 2.2f + Vector3.up * 0.45f, seat + Vector3.up * 0.4f, 40f, Path.Combine(outDir, $"pose_{tag}_low.png"));
+                    LogPoseMetrics(tag, hill.Pose.TargetAnimator, log);
+                }
+                hill.Pose.SetPoseOverrides(null);
+                hill.Pose.EvaluateAt(0.4f);
+                CaptureFrom(cam, seat + fwd * 2.2f + Vector3.up * 0.45f, seat + Vector3.up * 0.4f, 40f, Path.Combine(outDir, "pose_base_low.png"));
             }
             log.AppendLine("DONE");
         }
@@ -205,6 +226,17 @@ namespace PlanetDiscover.Editor
             ctrl.CameraFocusPoint = new Vector3(x, g, z);
             if (hero != null) hero.position = new Vector3(x, g + 0.0f, z);
             ctrl.SimulateMovementStep(Vector2.zero, 1f / 30f);
+        }
+
+        private static void LogPoseMetrics(string tag, Animator a, StringBuilder log)
+        {
+            if (a == null) return;
+            Vector3 P(HumanBodyBones b) { var t = a.GetBoneTransform(b); return t != null ? t.position : Vector3.zero; }
+            float lh = Vector3.Distance(P(HumanBodyBones.LeftHand), P(HumanBodyBones.LeftLowerLeg));
+            float rh = Vector3.Distance(P(HumanBodyBones.RightHand), P(HumanBodyBones.RightLowerLeg));
+            float knees = Vector3.Distance(P(HumanBodyBones.LeftLowerLeg), P(HumanBodyBones.RightLowerLeg));
+            float hipY = P(HumanBodyBones.Hips).y;
+            log.AppendLine($"pose {tag}: handToKnee L={lh:F2} R={rh:F2} kneeSpan={knees:F2} kneeY L={P(HumanBodyBones.LeftLowerLeg).y - hipY:F2} R={P(HumanBodyBones.RightLowerLeg).y - hipY:F2} footY L={P(HumanBodyBones.LeftFoot).y - hipY:F2} R={P(HumanBodyBones.RightFoot).y - hipY:F2}");
         }
 
         private static void ReportBones(Animator a, StringBuilder log)
