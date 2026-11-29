@@ -917,7 +917,7 @@ namespace PlanetDiscover.Presentation
             Vector3 seat = CellCenter(66, 27, PlateauY);
 
             // Recorte âmbar nas costas (noroeste, a câmera vem do sudeste): contorno quente no capuz e na capa
-            AddPoint(parent, "Light_ValeriusHill_Rim", seat + new Vector3(-1.1f, 2.2f, 1.5f), new Color(1.0f, 0.66f, 0.34f), 9f, 5f);
+            AddPoint(parent, "Light_ValeriusHill_Rim", seat + new Vector3(-1.1f, 2.2f, 1.5f), new Color(1.0f, 0.66f, 0.34f), 5f, 5f);
             // Preenchimento frio e fraco pela frente (lua)
             AddPoint(parent, "Light_ValeriusHill_Fill", seat + new Vector3(2.2f, 2.0f, -2.0f), new Color(0.55f, 0.70f, 1.0f), 1.8f, 6f);
             // Brilho baixo no chão do platô
@@ -928,10 +928,11 @@ namespace PlanetDiscover.Presentation
             AddPoint(parent, "Light_ValeriusHill_Path1", CellCenter(66, 32, 0f) + new Vector3(0f, 2.6f + 0.9f, -0.6f), new Color(1.0f, 0.72f, 0.42f), 1.6f, 3.6f);
             AddPoint(parent, "Light_ValeriusHill_Path2", CellCenter(69, 30, 0f) + new Vector3(0.6f, 5.3f + 0.9f, 0f), new Color(1.0f, 0.72f, 0.42f), 1.6f, 3.6f);
 
-            // Luar frio e largo nas faces sul/leste (a cena é escura: sem isso a rocha vira silhueta preta)
-            AddPoint(parent, "Light_ValeriusPeak_MoonS", new Vector3(106.5f * K, 6.5f, 14.0f * K), new Color(0.62f, 0.72f, 1.0f), 9f, 13f);
-            AddPoint(parent, "Light_ValeriusPeak_MoonE", new Vector3(117.0f * K, 8.0f, 22.5f * K), new Color(0.62f, 0.72f, 1.0f), 8f, 12f);
-            AddPoint(parent, "Light_ValeriusPeak_MoonW", new Vector3(99.8f * K, 7.5f, 25.0f * K), new Color(0.60f, 0.70f, 1.0f), 5f, 10f);
+            // Luar frio nas faces sul/leste. Passe de luzes 29/11: a Zona A v2.2 é de dia; com 9/8/5 o "luar" lavava o pico
+            // de azul por cima do sol (luz poluída). Fica só um preenchimento frio nas faces de sombra.
+            AddPoint(parent, "Light_ValeriusPeak_MoonS", new Vector3(106.5f * K, 6.5f, 14.0f * K), new Color(0.62f, 0.72f, 1.0f), 3.2f, 11f);
+            AddPoint(parent, "Light_ValeriusPeak_MoonE", new Vector3(117.0f * K, 8.0f, 22.5f * K), new Color(0.62f, 0.72f, 1.0f), 2.8f, 10f);
+            AddPoint(parent, "Light_ValeriusPeak_MoonW", new Vector3(99.8f * K, 7.5f, 25.0f * K), new Color(0.60f, 0.70f, 1.0f), 1.8f, 9f);
             AddPoint(parent, "Light_ValeriusPeak_Bounce", new Vector3(107.5f * K, 4.2f, 20.0f * K), new Color(0.95f, 0.80f, 0.62f), 2.4f, 6.5f);
 
             // Spot quente de cima: "poça" de luz sagrada no platô
@@ -939,7 +940,7 @@ namespace PlanetDiscover.Presentation
             spot.transform.SetParent(parent, false);
             spot.type = LightType.Spot;
             spot.color = new Color(1.0f, 0.88f, 0.70f);
-            spot.intensity = 7f;
+            spot.intensity = 5f;
             spot.range = 10f;
             spot.spotAngle = 38f;
             spot.innerSpotAngle = 18f;

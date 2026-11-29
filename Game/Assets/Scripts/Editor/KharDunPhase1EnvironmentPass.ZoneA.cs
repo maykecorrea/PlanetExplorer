@@ -182,6 +182,7 @@ namespace PlanetDiscover.EditorTools
 
             var active = EditorSceneManager.GetActiveScene();
             if (active.IsValid()) EditorSceneManager.MarkSceneDirty(active);
+            ApplyLightSources(Cenario.A); // passe AAA de fogo/cristal/luz poluída (29/11)
             Debug.Log($"[ZonaA] aplicado: {removed} props soltos removidos, {moved} objetos reassentados, {comps} composições de rocha, {monsters} monstros novos.");
         }
 

@@ -27,6 +27,13 @@ namespace PlanetDiscover.Presentation
         public const int MaxActiveDesktop = 12;
         public const int MaxActiveLowSpec = 3;
         public const float BudgetIntervalSeconds = 0.3f;
+        /// <summary>
+        /// Teto de luz somada das pontuais de cenário no foco (herói). Acima disso todas as ativas escalam juntas
+        /// (orçamento por área: fogo + cristal + lava empilhados não estouram o chão nem o bloom).
+        /// </summary>
+        public const float MaxLitAtFocus = 7.5f;
+        /// <summary>Velocidade do pulso do cristal (rad/s). Igual ao _PulseSpeed do shader PD_KharDunCrystalFaceted.</summary>
+        public const float CrystalPulseSpeed = 1.1f;
 
         [Tooltip("Steady = fixa, Fire = fogueira/braseiro, CrystalPulse = brilho lento do cristal, Magma = lava (flicker lento).")]
         public Mode LightMode = Mode.Steady;
@@ -50,6 +57,25 @@ namespace PlanetDiscover.Presentation
         private bool _allowedByBudget = true;
         private float _sortKey;
         private Vector3 _basePos;
+        private Color _baseColor;
+        private static float _areaScale = 1f;
+        private static float _areaScaleTarget = 1f;
+        private static int _areaFrame = -1;
+
+        /// <summary>Fase do pulso do cristal pela posição (mesma conta no shader: fmod(|x*12.9898 + z*78.233|, 97)).</summary>
+        public static float CrystalPhase(Vector3 worldPos) => Mathf.Abs(worldPos.x * 12.9898f + worldPos.z * 78.233f) % 97f;
+
+        /// <summary>Pulso 0..1 do cristal, sincronizado com o material facetado do mesmo grupo.</summary>
+        public static float CrystalPulse01(float time, Vector3 pivotWorldPos) =>
+            0.5f + 0.5f * Mathf.Sin(time * CrystalPulseSpeed + CrystalPhase(pivotWorldPos));
+
+        [Tooltip("CrystalPulse: pivô do cristal que esta luz acompanha (o pulso fica em fase com o material). Vazio = a própria luz.")]
+        public Transform PulseAnchor;
+        [Tooltip("Fração do pulso (0 = fixa). Cristal: 0,15.")]
+        public float PulseAmount = 0.15f;
+
+        /// <summary>Fator do orçamento por área aplicado a todas as luzes de cenário ativas (1 = sem corte).</summary>
+        public static float AreaBudgetScale => _areaScale;
 
         private void Awake()
         {
@@ -62,6 +88,7 @@ namespace PlanetDiscover.Presentation
             Vector3 p = transform.position;
             _seed = Mathf.Abs(p.x * 12.9898f + p.z * 78.233f) % 97f;
             _basePos = transform.localPosition;
+            _baseColor = _light != null ? _light.color : Color.white;
         }
 
         private void OnEnable()
@@ -94,13 +121,17 @@ namespace PlanetDiscover.Presentation
             }
 
             float t = Time.time;
+            float area = UpdateAreaScale();
             switch (LightMode)
             {
                 case Mode.Fire:
                 {
                     float n = Mathf.PerlinNoise(_seed, t * 7.3f) * 0.62f + Mathf.PerlinNoise(_seed + 31.7f, t * 17.9f) * 0.38f;
-                    _light.intensity = BaseIntensity * (0.74f + 0.50f * n);
-                    _light.range = BaseRange * (0.94f + 0.10f * n);
+                    // flicker sutil (±15%): fogo vivo sem "pisca-pisca" de lâmpada
+                    _light.intensity = BaseIntensity * (0.85f + 0.30f * n) * area;
+                    _light.range = BaseRange * (0.96f + 0.06f * n);
+                    // brasa mais fraca = luz um pouco mais vermelha (≈1800K), pico mais amarelo (≈2200K)
+                    _light.color = Color.Lerp(_baseColor * new Color(1f, 0.86f, 0.70f, 1f), _baseColor, 0.35f + 0.65f * n);
                     // Chama "dança": desloca a luz alguns centímetros (as sombras de contato dos props mexem junto).
                     float jx = (Mathf.PerlinNoise(_seed + 7.1f, t * 3.1f) - 0.5f) * 0.12f;
                     float jz = (Mathf.PerlinNoise(_seed + 13.3f, t * 3.4f) - 0.5f) * 0.12f;
@@ -110,15 +141,18 @@ namespace PlanetDiscover.Presentation
                 case Mode.Magma:
                 {
                     float n = Mathf.PerlinNoise(_seed, t * 1.4f);
-                    _light.intensity = BaseIntensity * (0.82f + 0.30f * n);
+                    _light.intensity = BaseIntensity * (0.82f + 0.30f * n) * area;
                     break;
                 }
                 case Mode.CrystalPulse:
                 {
-                    _light.intensity = BaseIntensity * (0.92f + 0.08f * Mathf.Sin(t * 1.25f + _seed));
+                    Vector3 pivot = PulseAnchor != null ? PulseAnchor.position : transform.position;
+                    float k = Mathf.Clamp01(PulseAmount);
+                    _light.intensity = BaseIntensity * (1f - k + k * CrystalPulse01(t, pivot)) * area;
                     break;
                 }
                 default:
+                    // Steady (luz de gameplay: socket/checkpoint/baú) não é tocada: o gameplay controla a intensidade.
                     break;
             }
         }
@@ -163,7 +197,24 @@ namespace PlanetDiscover.Presentation
                 lit += l.BaseIntensity * fall * fall;
             }
             EnvLightAtFocus = lit;
+            // Orçamento por área: se a soma passa do teto, todas as ativas descem juntas (sem mudar a proporção).
+            _areaScaleTarget = lit > MaxLitAtFocus ? Mathf.Clamp(MaxLitAtFocus / lit, 0.45f, 1f) : 1f;
         }
+
+        /// <summary>Fator do orçamento suavizado (1 vez por quadro, ≈0,3 s de transição).</summary>
+        private static float UpdateAreaScale()
+        {
+            if (_areaFrame != Time.frameCount)
+            {
+                _areaFrame = Time.frameCount;
+                _areaScale = Mathf.Lerp(_areaScale, _areaScaleTarget, 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime));
+            }
+            return _areaScale;
+        }
+
+        /// <summary>Soma de luz que entra no orçamento por área (pura, para testes): aproximação da queda do URP.</summary>
+        public static float AreaScaleFor(float litAtFocus) =>
+            litAtFocus > MaxLitAtFocus ? Mathf.Clamp(MaxLitAtFocus / litAtFocus, 0.45f, 1f) : 1f;
 
         /// <summary>Soma aproximada da luz das pontuais de ambiente no herói (atualizada no orçamento, a cada 0,3 s).</summary>
         public static float EnvLightAtFocus { get; private set; }
