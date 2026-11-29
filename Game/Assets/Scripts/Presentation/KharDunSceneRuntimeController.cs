@@ -265,7 +265,12 @@ namespace PlanetDiscover.Presentation
             _worldCombat.Bind(this);
 
             if (createHudAndModals)
+            {
+                // HUD já existente (ex.: criado antes): usa o canvas raiz do texto de objetivo
+                if (_hudCanvasRoot == null && _objectiveText != null && _objectiveText.canvas != null)
+                    _hudCanvasRoot = _objectiveText.canvas.rootCanvas.transform;
                 _party = PartyCompanionDirector.Ensure(this, _hudCanvasRoot);
+            }
         }
 
         /// <summary>

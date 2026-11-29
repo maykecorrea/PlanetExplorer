@@ -154,6 +154,7 @@ namespace PlanetDiscover.Presentation.Party
         // ======================================================================================
         public void EnsureUi(Transform hudCanvasRoot)
         {
+            AttachHud(hudCanvasRoot);
             if (_uiBuilt) return;
             _uiBuilt = true;
             UguiEventSystemBootstrap.Ensure();
@@ -180,12 +181,16 @@ namespace PlanetDiscover.Presentation.Party
             TutorialOverlay.NextClicked += OnTutorialNext;
             TutorialOverlay.SkipClicked += OnTutorialSkip;
 
-            if (hudCanvasRoot != null)
-            {
-                HudFrame = HudPartyFrame.Build(hudCanvasRoot);
-                HudFrame.Clicked += ToggleAiPanel;
-                HudFrame.SetVisible(false);
-            }
+            AttachHud(hudCanvasRoot);
+        }
+
+        /// <summary>Quadro do parceiro no HUD (pode chegar depois do resto da UI).</summary>
+        public void AttachHud(Transform hudCanvasRoot)
+        {
+            if (hudCanvasRoot == null || (HudFrame != null && HudFrame.Root != null)) return;
+            HudFrame = HudPartyFrame.Build(hudCanvasRoot);
+            HudFrame.Clicked += ToggleAiPanel;
+            HudFrame.SetVisible(IsValeriusInParty);
         }
 
         private PartnerPortraitRig EnsureHeroPortrait()

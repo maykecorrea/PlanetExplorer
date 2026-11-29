@@ -68,6 +68,16 @@ namespace PlanetDiscover.Editor
 
             var party = ctrl.Party;
             if (party == null) throw new Exception("PartyCompanionDirector não criado");
+            var hudField = typeof(KharDunSceneRuntimeController).GetField("_hudCanvasRoot",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var hudRoot = hudField?.GetValue(ctrl) as Transform;
+            Debug.Log($"[PartyJoinCaptureHarness] hudCanvasRoot={(hudRoot != null ? hudRoot.name : "NULL")} hudFrame={(party.HudFrame != null)}");
+            if (party.HudFrame == null)
+            {
+                var hc = GameObject.Find("KharDunPhase1HudCanvas");
+                Debug.Log("[PartyJoinCaptureHarness] HUD canvas por nome: " + (hc != null));
+                if (hc != null) party.AttachHud(hc.transform);
+            }
             var npc = GameObject.Find(PartyCompanionDirector.ValeriusSceneNpcName);
             if (npc == null) throw new Exception("NPC de Valerius não está na cena");
 
@@ -155,8 +165,8 @@ namespace PlanetDiscover.Editor
             float sep = Vector2.Distance(new Vector2(hero.position.x, hero.position.z),
                 new Vector2(npc.transform.position.x, npc.transform.position.z));
             report.Add($"seguir: dist herói↔Valerius={sep:F2} m, passo={party.LastGait}");
-            Expect(sep < 9f && sep > 0.9f, "Valerius acompanha sem atravessar o herói");
-            AimCamera(Vector3.Lerp(hero.position, npc.transform.position, 0.35f), 12.5f, 40f, 20f);
+            Expect(sep < 6.5f && sep > 0.9f, "Valerius acompanha sem atravessar o herói");
+            AimCamera(Vector3.Lerp(hero.position, npc.transform.position, 0.5f), 12.5f, 40f, 20f);
             Shot(party, destDir, "07_follow_hud_party_frame.png");
             DumpHudDiagnostics(party, report);
             var full = LastShot;

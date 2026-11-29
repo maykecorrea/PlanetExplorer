@@ -66,6 +66,11 @@ namespace PlanetDiscover.Presentation.Party
             trimImg.fillCenter = false;
 
             _bodyText = PartyUiKit.Label(_box, "Body", "", PartyUiKit.BodyFont, 25, PartyUiKit.TextMain, TextAnchor.UpperLeft);
+            // falas longas (a 1ª de Valerius tem ~230 caracteres) encolhem em vez de cortar; o resto invisível do
+            // typewriter entra na medida, então o tamanho não "pula" enquanto digita
+            _bodyText.resizeTextForBestFit = true;
+            _bodyText.resizeTextMinSize = 17;
+            _bodyText.resizeTextMaxSize = 25;
             PartyUiKit.Stretch((RectTransform)_bodyText.transform, 250, 58, 250, 46);
             _bodyText.lineSpacing = 1.12f;
 

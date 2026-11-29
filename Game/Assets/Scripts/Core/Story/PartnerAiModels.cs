@@ -62,8 +62,11 @@ namespace PlanetDiscover.Core.Story
             if (!Enum.IsDefined(typeof(PartnerTargetPolicy), Target)) Target = PartnerTargetPolicy.AssistHero;
             if (!Enum.IsDefined(typeof(PartnerSkillPolicy), Skill)) Skill = PartnerSkillPolicy.Auto;
             if (!Enum.IsDefined(typeof(PartnerKeepDistance), KeepDistance)) KeepDistance = PartnerKeepDistance.Medium;
-            if (PotionThresholdPercent < 0) PotionThresholdPercent = 0;
-            if (PotionThresholdPercent > 90) PotionThresholdPercent = 90;
+            // o painel só oferece Desligado/25/35/50: valores fora disso (save editado/antigo) vão para a opção mais próxima
+            int best = PotionThresholdOptions[0];
+            foreach (int o in PotionThresholdOptions)
+                if (Math.Abs(o - PotionThresholdPercent) < Math.Abs(best - PotionThresholdPercent)) best = o;
+            PotionThresholdPercent = best;
         }
 
         public void CyclePotionThreshold()
@@ -272,13 +275,15 @@ namespace PlanetDiscover.Core.Story
     public static class PartnerFollowRules
     {
         public const float ArriveMeters = 0.45f;
-        public const float RunBeyondMeters = 4.0f;
+        public const float RunBeyondMeters = 2.5f;
         public const float TeleportBeyondMeters = 25f;
         /// <summary>Raio mínimo entre os centros do herói e do parceiro (sem atravessar o herói).</summary>
         public const float MinHeroSeparationMeters = 1.15f;
         public const float WalkSpeed = 2.9f;
         /// <summary>Corre um pouco mais rápido que o herói (7 m/s) para alcançar; o sprint (9,7) abre distância.</summary>
         public const float RunSpeed = 7.8f;
+        /// <summary>Teto da corrida de alcance (o sprint do herói é ~9,7 m/s).</summary>
+        public const float MaxCatchUpSpeed = 11.5f;
         public const float SideOffsetMeters = 1.2f;
 
         /// <summary>
@@ -307,7 +312,8 @@ namespace PlanetDiscover.Core.Story
         {
             switch (gait)
             {
-                case PartnerFollowGait.Run: return RunSpeed;
+                // corre um pouco mais que o herói e acelera quanto mais longe ficou (alcança sem teleportar)
+                case PartnerFollowGait.Run: return Math.Min(MaxCatchUpSpeed, RunSpeed + Math.Max(0f, distToSlot - RunBeyondMeters) * 0.55f);
                 case PartnerFollowGait.Walk:
                     // desacelera perto do ponto (sem "patinar" no fim)
                     return Math.Max(1.2f, Math.Min(WalkSpeed, distToSlot * 2.4f));

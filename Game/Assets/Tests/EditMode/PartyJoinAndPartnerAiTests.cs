@@ -220,6 +220,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(PartnerFollowGait.Idle, PartnerFollowRules.DecideGait(0.3f, 3f));
             Assert.AreEqual(PartnerFollowGait.Walk, PartnerFollowRules.DecideGait(2f, 4f));
             Assert.AreEqual(PartnerFollowGait.Run, PartnerFollowRules.DecideGait(9f, 10f));
+            Assert.Greater(PartnerFollowRules.SpeedFor(PartnerFollowGait.Run, 9f), PartnerFollowRules.SpeedFor(PartnerFollowGait.Run, 3f), "mais longe = alcança mais rápido");
+            Assert.LessOrEqual(PartnerFollowRules.SpeedFor(PartnerFollowGait.Run, 24f), PartnerFollowRules.MaxCatchUpSpeed);
             Assert.AreEqual(PartnerFollowGait.Teleport, PartnerFollowRules.DecideGait(26f, 26.5f));
             Assert.Greater(PartnerFollowRules.SpeedFor(PartnerFollowGait.Run, 9f), 7f, "corre mais que o herói (7 m/s) para alcançar");
             Assert.LessOrEqual(PartnerFollowRules.SpeedFor(PartnerFollowGait.Walk, 0.6f), PartnerFollowRules.WalkSpeed);
