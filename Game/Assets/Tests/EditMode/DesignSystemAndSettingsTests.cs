@@ -49,21 +49,26 @@ namespace PlanetDiscover.Tests.EditMode
         {
             float origBloom = GameSettingsManager.BloomIntensityScale;
             bool origRumble = GameSettingsManager.GamepadRumbleEnabled;
+            bool origAura = GameSettingsManager.CursorManaAuraEnabled;
             try
             {
                 GameSettingsManager.ResetToDefaults();
                 Assert.AreEqual(0.55f, GameSettingsManager.BloomIntensityScale, 0.001f);
                 Assert.IsTrue(GameSettingsManager.GamepadRumbleEnabled);
+                Assert.IsTrue(GameSettingsManager.CursorManaAuraEnabled);
 
                 GameSettingsManager.SetBloomIntensityScale(0.35f);
                 GameSettingsManager.SetGamepadRumbleEnabled(false);
+                GameSettingsManager.SetCursorManaAuraEnabled(false);
                 Assert.AreEqual(0.35f, GameSettingsManager.BloomIntensityScale, 0.001f);
                 Assert.IsFalse(GameSettingsManager.GamepadRumbleEnabled);
+                Assert.IsFalse(GameSettingsManager.CursorManaAuraEnabled);
             }
             finally
             {
                 GameSettingsManager.SetBloomIntensityScale(origBloom);
                 GameSettingsManager.SetGamepadRumbleEnabled(origRumble);
+                GameSettingsManager.SetCursorManaAuraEnabled(origAura);
             }
         }
 

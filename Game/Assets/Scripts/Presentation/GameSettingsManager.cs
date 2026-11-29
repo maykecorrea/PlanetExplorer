@@ -39,6 +39,7 @@ namespace PlanetDiscover.Presentation
         private const string KeyTargetFps = "PD_Set_TargetFps";
         private const string KeyBloomScale = "PD_Set_BloomScale";
         private const string KeyGamepadRumble = "PD_Set_GamepadRumble";
+        private const string KeyCursorManaAura = "PD_Set_CursorManaAura";
         private const string KeyCombatLogicJson = "PD_Set_CombatLogicJson";
 
         private static bool _loaded;
@@ -56,6 +57,8 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public static float BloomIntensityScale { get; private set; } = 0.55f;
         public static bool GamepadRumbleEnabled { get; private set; } = true;
+        /// <summary>Aura azul de mana celestial no cursor de espada. Ligada por padrão.</summary>
+        public static bool CursorManaAuraEnabled { get; private set; } = true;
         public static GraphicsResolutionTier ResolutionTier { get; private set; } = GraphicsResolutionTier.High;
         public static GameLanguage CurrentLanguage { get; private set; } = GameLanguage.BR;
         public static HeroProtagonistGender HeroGender { get; private set; } = HeroProtagonistGender.Male;
@@ -109,6 +112,7 @@ namespace PlanetDiscover.Presentation
             TargetFrameRate = Mathf.Clamp(PlayerPrefs.GetInt(KeyTargetFps, 120), 30, 240);
             BloomIntensityScale = Mathf.Clamp(PlayerPrefs.GetFloat(KeyBloomScale, 0.55f), 0f, 1f);
             GamepadRumbleEnabled = PlayerPrefs.GetInt(KeyGamepadRumble, 1) != 0;
+            CursorManaAuraEnabled = PlayerPrefs.GetInt(KeyCursorManaAura, 1) != 0;
             ResolutionTier = (GraphicsResolutionTier)Mathf.Clamp(PlayerPrefs.GetInt(KeyResTier, (int)GraphicsResolutionTier.High), 0, 2);
             CurrentLanguage = (GameLanguage)Mathf.Clamp(PlayerPrefs.GetInt(KeyLanguage, (int)GameLanguage.BR), 0, 6);
             HeroGender = (HeroProtagonistGender)Mathf.Clamp(PlayerPrefs.GetInt(KeyHeroGender, 0), 0, 1);
@@ -168,6 +172,15 @@ namespace PlanetDiscover.Presentation
             OnSettingsChanged?.Invoke();
         }
 
+        public static void SetCursorManaAuraEnabled(bool enabled)
+        {
+            EnsureLoaded();
+            CursorManaAuraEnabled = enabled;
+            PlayerPrefs.SetInt(KeyCursorManaAura, enabled ? 1 : 0);
+            PlayerPrefs.Save();
+            OnSettingsChanged?.Invoke();
+        }
+
         public static void ResetToDefaults()
         {
             EnsureLoaded();
@@ -180,6 +193,7 @@ namespace PlanetDiscover.Presentation
             TargetFrameRate = 120;
             BloomIntensityScale = 0.55f;
             GamepadRumbleEnabled = true;
+            CursorManaAuraEnabled = true;
             ResolutionTier = GraphicsResolutionTier.High;
             CurrentLanguage = GameLanguage.BR;
             PlayerPrefs.SetFloat(KeyMusicVol, MusicVolume);
@@ -191,6 +205,7 @@ namespace PlanetDiscover.Presentation
             PlayerPrefs.SetInt(KeyTargetFps, TargetFrameRate);
             PlayerPrefs.SetFloat(KeyBloomScale, BloomIntensityScale);
             PlayerPrefs.SetInt(KeyGamepadRumble, 1);
+            PlayerPrefs.SetInt(KeyCursorManaAura, 1);
             PlayerPrefs.SetInt(KeyResTier, (int)ResolutionTier);
             PlayerPrefs.SetInt(KeyLanguage, (int)CurrentLanguage);
             CombatLogicSettings.Active.ResetToDefaults();

@@ -1,0 +1,353 @@
+using System;
+using System.IO;
+using PlanetDiscover.Presentation;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Editor
+{
+    /// <summary>
+    /// Captura o cursor de espada com e sem aura de mana, sobre deserto, caverna e HUD.
+    /// Batch: -executeMethod PlanetDiscover.Editor.CursorAuraCaptureHarness.CaptureBatch
+    /// Pasta: CURSOR_AURA_OUT ou /workspace/games/PlanetExplorer_CONTEXTO/cursor_aura
+    /// </summary>
+    public static class CursorAuraCaptureHarness
+    {
+        public const int Width = 1920;
+        public const int Height = 1080;
+
+        public static void CaptureBatch()
+        {
+            string dest = Environment.GetEnvironmentVariable("CURSOR_AURA_OUT");
+            if (string.IsNullOrEmpty(dest))
+                dest = "/workspace/games/PlanetExplorer_CONTEXTO/cursor_aura";
+            try
+            {
+                CaptureTo(dest);
+                Debug.Log("[CursorAuraCapture] OK → " + dest);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("[CursorAuraCapture] FALHA: " + ex);
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                return;
+            }
+            finally
+            {
+                CelestialManaCursorOverlay.TearDownForTests();
+                GameCursorTheme.ResetUiPointerForTests();
+            }
+            if (Application.isBatchMode)
+                EditorApplication.Exit(0);
+        }
+
+        [MenuItem("Planet Discover/Captura/Cursor aura de mana (antes + depois)")]
+        public static void CaptureFromMenu()
+        {
+            CaptureTo("/workspace/games/PlanetExplorer_CONTEXTO/cursor_aura");
+            EditorUtility.RevealInFinder("/workspace/games/PlanetExplorer_CONTEXTO/cursor_aura");
+        }
+
+        public static void CaptureTo(string destDir)
+        {
+            string antes = Path.Combine(destDir, "antes");
+            string depois = Path.Combine(destDir, "depois");
+            Directory.CreateDirectory(antes);
+            Directory.CreateDirectory(depois);
+            Directory.CreateDirectory(Path.Combine(depois, "frames"));
+
+            CopyIfExists(Path.Combine(destDir, "mayke_antes.png"), Path.Combine(antes, "mayke_deserto.png"));
+
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            var camGo = new GameObject("CursorAuraCam", typeof(Camera));
+            var cam = camGo.GetComponent<Camera>();
+            cam.orthographic = true;
+            cam.orthographicSize = Height / 200f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.08f, 0.07f, 0.06f, 1f);
+            cam.nearClipPlane = 0.01f;
+            cam.farClipPlane = 50f;
+            cam.transform.position = new Vector3(0f, 0f, -10f);
+            cam.enabled = true;
+            cam.allowHDR = false;
+            cam.allowMSAA = false;
+
+            var bgGo = new GameObject("Background", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(RawImage));
+            var bgCanvas = bgGo.GetComponent<Canvas>();
+            bgCanvas.renderMode = RenderMode.ScreenSpaceCamera;
+            bgCanvas.worldCamera = cam;
+            bgCanvas.planeDistance = 2f;
+            bgCanvas.sortingOrder = 0;
+            bgGo.GetComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+            Stretch((RectTransform)bgGo.transform);
+            var bgImg = bgGo.GetComponent<RawImage>();
+            bgImg.raycastTarget = false;
+            bgImg.color = Color.white;
+
+            var oldGo = new GameObject("OldSword", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(RawImage));
+            var oldCanvas = oldGo.GetComponent<Canvas>();
+            oldCanvas.renderMode = RenderMode.ScreenSpaceCamera;
+            oldCanvas.worldCamera = cam;
+            oldCanvas.planeDistance = 1f;
+            oldCanvas.sortingOrder = 10;
+            oldGo.GetComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+            var oldRt = (RectTransform)oldGo.transform;
+            var oldImg = oldGo.GetComponent<RawImage>();
+            oldImg.raycastTarget = false;
+            var swordTex = GameCursorTheme.LoadSoftwareCursorTexture();
+            oldImg.texture = swordTex;
+            oldRt.sizeDelta = new Vector2(34f, 34f);
+            oldRt.pivot = GameCursorTheme.SoftwarePivotFor(swordTex);
+            oldRt.anchorMin = oldRt.anchorMax = Vector2.zero;
+            oldGo.SetActive(false);
+
+            bool origAura = GameSettingsManager.CursorManaAuraEnabled;
+            GameSettingsManager.SetCursorManaAuraEnabled(true);
+
+            var overlay = CelestialManaCursorOverlay.Ensure();
+            AttachOverlayToCamera(overlay, cam);
+            CelestialManaCursorOverlay.PreviewForceVisible = true;
+
+            var shots = new[]
+            {
+                ("deserto", FirstExisting(
+                    "/workspace/games/PlanetExplorer_CONTEXTO/cursor_aura/mayke_antes.png",
+                    "/workspace/games/PlanetExplorer_CONTEXTO/zoneA_v2/v22/depois/A_5_aberta_camera_jogo.png",
+                    "/workspace/games/PlanetExplorer_CONTEXTO/zoneA_v2/depois/A_2_areia_pedra.png"),
+                    new Vector2(820f, 520f)),
+                ("caverna", FirstExisting(
+                    "/workspace/games/PlanetExplorer_CONTEXTO/lighting_aaa/depois/B_1_tochas_anel.png",
+                    "/workspace/games/PlanetExplorer_CONTEXTO/lights_pass/depois/B1_caverna_pilares.png",
+                    "/workspace/games/PlanetExplorer_CONTEXTO/lighting_aaa/depois/B_5_visao_geral.png"),
+                    new Vector2(960f, 540f)),
+                ("ui_hud", FirstExisting(
+                    "/workspace/games/PlanetExplorer_CONTEXTO/integ_2911b/hud/hud_full.png",
+                    "/workspace/games/PlanetExplorer_CONTEXTO/main_hero_portraits/hud_full.png"),
+                    new Vector2(1100f, 420f))
+            };
+
+            foreach (var s in shots)
+            {
+                if (string.IsNullOrEmpty(s.Item2) || !File.Exists(s.Item2))
+                {
+                    Debug.LogWarning("[CursorAuraCapture] fundo ausente: " + s.Item1 + " " + s.Item2);
+                    continue;
+                }
+                ApplyBackground(bgImg, s.Item2);
+                Vector2 pos = s.Item3;
+                if (s.Item1 == "deserto" && s.Item2.EndsWith("mayke_antes.png"))
+                    pos = DetectSwordTip(s.Item2, pos);
+
+                GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
+                CelestialManaCursorOverlay.PreviewForceVisible = false;
+                overlay.Tick(0f, 0f);
+                bool bgHasSword = s.Item2.EndsWith("mayke_antes.png");
+                if (!bgHasSword)
+                {
+                    oldGo.SetActive(true);
+                    oldRt.position = new Vector3(pos.x, pos.y, 0f);
+                    oldImg.color = Color.white;
+                }
+                Canvas.ForceUpdateCanvases();
+                var before = RenderCam(cam);
+                File.WriteAllBytes(Path.Combine(antes, s.Item1 + ".png"), before.EncodeToPNG());
+                SaveCursorCrop(before, Path.Combine(antes, s.Item1 + "_crop.png"), pos);
+                UnityEngine.Object.DestroyImmediate(before);
+                oldGo.SetActive(false);
+
+                CelestialManaCursorOverlay.PreviewForceVisible = true;
+                CelestialManaCursorOverlay.PreviewPosition = pos;
+                CelestialManaCursorOverlay.PreviewVelocity = Vector2.zero;
+                GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
+                GameSettingsManager.SetCursorManaAuraEnabled(true);
+
+                const int frames = 12;
+                const float cycle = 2.0f;
+                Texture2D mid = null;
+                for (int i = 0; i < frames; i++)
+                {
+                    float t = i * (cycle / frames);
+                    CelestialManaCursorOverlay.PreviewTime = t;
+                    overlay.Tick(cycle / frames, t);
+                    Canvas.ForceUpdateCanvases();
+                    var tex = RenderCam(cam);
+                    File.WriteAllBytes(Path.Combine(depois, "frames", s.Item1 + "_" + i.ToString("00") + ".png"), tex.EncodeToPNG());
+                    if (i == 0)
+                    {
+                        File.WriteAllBytes(Path.Combine(depois, s.Item1 + ".png"), tex.EncodeToPNG());
+                        SaveCursorCrop(tex, Path.Combine(depois, s.Item1 + "_crop.png"), pos);
+                    }
+                    if (i == frames / 2) mid = tex;
+                    else UnityEngine.Object.DestroyImmediate(tex);
+                }
+                if (mid != null)
+                {
+                    File.WriteAllBytes(Path.Combine(depois, s.Item1 + "_t10.png"), mid.EncodeToPNG());
+                    UnityEngine.Object.DestroyImmediate(mid);
+                }
+            }
+
+            string desertBg = FirstExisting(
+                "/workspace/games/PlanetExplorer_CONTEXTO/cursor_aura/mayke_antes.png",
+                "/workspace/games/PlanetExplorer_CONTEXTO/zoneA_v2/depois/A_2_areia_pedra.png");
+            if (!string.IsNullOrEmpty(desertBg) && File.Exists(desertBg))
+            {
+                ApplyBackground(bgImg, desertBg);
+                Vector2 pos = desertBg.EndsWith("mayke_antes.png")
+                    ? DetectSwordTip(desertBg, new Vector2(820f, 520f))
+                    : new Vector2(820f, 520f);
+                CelestialManaCursorOverlay.PreviewForceVisible = true;
+                CelestialManaCursorOverlay.PreviewPosition = pos;
+                CelestialManaCursorOverlay.PreviewTime = 0.85f;
+                CelestialManaCursorOverlay.PreviewVelocity = Vector2.zero;
+
+                GameCursorTheme.SetHoverKind(CursorHoverKind.Attack);
+                overlay.Tick(0.016f, 0.85f);
+                Canvas.ForceUpdateCanvases();
+                var atk = RenderCam(cam);
+                File.WriteAllBytes(Path.Combine(depois, "hover_ataque.png"), atk.EncodeToPNG());
+                SaveCursorCrop(atk, Path.Combine(depois, "hover_ataque_crop.png"), pos);
+                UnityEngine.Object.DestroyImmediate(atk);
+
+                GameCursorTheme.SetHoverKind(CursorHoverKind.Interact);
+                overlay.Tick(0.016f, 0.85f);
+                Canvas.ForceUpdateCanvases();
+                var inter = RenderCam(cam);
+                File.WriteAllBytes(Path.Combine(depois, "hover_interagir.png"), inter.EncodeToPNG());
+                SaveCursorCrop(inter, Path.Combine(depois, "hover_interagir_crop.png"), pos);
+                UnityEngine.Object.DestroyImmediate(inter);
+
+                GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
+                CelestialManaCursorOverlay.PreviewVelocity = new Vector2(1600f, -900f);
+                Vector2 origin = pos - new Vector2(90f, -50f);
+                for (int i = 0; i < 10; i++)
+                {
+                    float u = i / 9f;
+                    CelestialManaCursorOverlay.PreviewPosition = Vector2.Lerp(origin, pos, u);
+                    CelestialManaCursorOverlay.PreviewTime = 1.0f + i * 0.01f;
+                    overlay.Tick(0.01f, 1.0f + i * 0.01f);
+                }
+                CelestialManaCursorOverlay.PreviewPosition = pos;
+                overlay.Tick(0.01f, 1.10f);
+                Canvas.ForceUpdateCanvases();
+                var trail = RenderCam(cam);
+                File.WriteAllBytes(Path.Combine(depois, "rastro.png"), trail.EncodeToPNG());
+                SaveCursorCrop(trail, Path.Combine(depois, "rastro_crop.png"), pos);
+                UnityEngine.Object.DestroyImmediate(trail);
+            }
+
+            GameSettingsManager.SetCursorManaAuraEnabled(origAura);
+            CelestialManaCursorOverlay.TearDownForTests();
+            GameCursorTheme.ResetUiPointerForTests();
+        }
+
+        private static void CopyIfExists(string src, string dst)
+        {
+            if (File.Exists(src)) File.Copy(src, dst, true);
+        }
+
+        private static void AttachOverlayToCamera(CelestialManaCursorOverlay overlay, Camera cam)
+        {
+            var canvases = overlay.GetComponentsInChildren<Canvas>(true);
+            for (int i = 0; i < canvases.Length; i++)
+            {
+                var c = canvases[i];
+                c.renderMode = RenderMode.ScreenSpaceCamera;
+                c.worldCamera = cam;
+                c.planeDistance = 0.5f;
+                c.sortingOrder = GameCursorTheme.SoftwareCursorSortingOrder;
+                c.overrideSorting = true;
+            }
+        }
+
+        private static void Stretch(RectTransform rt)
+        {
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+        }
+
+        private static void ApplyBackground(RawImage img, string path)
+        {
+            var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+            if (!tex.LoadImage(File.ReadAllBytes(path)))
+                throw new InvalidOperationException("Falha ao ler fundo " + path);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            img.texture = tex;
+        }
+
+        public static Vector2 DetectSwordTip(string path, Vector2 fallback)
+        {
+            try
+            {
+                var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+                if (!tex.LoadImage(File.ReadAllBytes(path))) return fallback;
+                int w = tex.width, h = tex.height;
+                var px = tex.GetPixels32();
+                int bestX = -1, bestY = -1, bestScore = int.MaxValue, hits = 0;
+                for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    var c = px[y * w + x];
+                    if (c.r < 150 || c.g < 155 || c.b < 160) continue;
+                    if (c.b < c.r - 8) continue;
+                    int max = Math.Max(c.r, Math.Max(c.g, c.b));
+                    int min = Math.Min(c.r, Math.Min(c.g, c.b));
+                    if (max - min > 55) continue;
+                    if (c.r + c.g + c.b < 480) continue;
+                    hits++;
+                    int score = x + (h - 1 - y);
+                    if (score < bestScore) { bestScore = score; bestX = x; bestY = y; }
+                }
+                UnityEngine.Object.DestroyImmediate(tex);
+                if (hits < 8 || bestX < 0) return fallback;
+                return new Vector2(bestX * (Width / (float)w), bestY * (Height / (float)h));
+            }
+            catch { return fallback; }
+        }
+
+        private static string FirstExisting(params string[] paths)
+        {
+            for (int i = 0; i < paths.Length; i++)
+                if (!string.IsNullOrEmpty(paths[i]) && File.Exists(paths[i])) return paths[i];
+            return paths.Length > 0 ? paths[0] : null;
+        }
+
+        private static Texture2D RenderCam(Camera cam)
+        {
+            var rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            rt.antiAliasing = 1;
+            rt.Create();
+            cam.targetTexture = rt;
+            cam.rect = new Rect(0f, 0f, 1f, 1f);
+            cam.Render();
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(Width, Height, TextureFormat.RGB24, false, false);
+            tex.ReadPixels(new Rect(0, 0, Width, Height), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prev;
+            cam.targetTexture = null;
+            rt.Release();
+            UnityEngine.Object.DestroyImmediate(rt);
+            return tex;
+        }
+
+        private static void SaveCursorCrop(Texture2D full, string path, Vector2 tip)
+        {
+            const int s = 280;
+            int x = Mathf.Clamp(Mathf.RoundToInt(tip.x) - s / 2, 0, full.width - s);
+            int y = Mathf.Clamp(Mathf.RoundToInt(tip.y) - s / 2, 0, full.height - s);
+            var crop = new Texture2D(s, s, TextureFormat.RGB24, false, false);
+            crop.SetPixels(full.GetPixels(x, y, s, s));
+            crop.Apply();
+            File.WriteAllBytes(path, crop.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(crop);
+        }
+    }
+}

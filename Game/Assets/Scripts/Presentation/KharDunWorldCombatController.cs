@@ -129,9 +129,6 @@ namespace PlanetDiscover.Presentation
         private Image _bossBarFill;
         private Text _bossBarText;
         private GameObject _bossBarRoot;
-        private RectTransform _cursorRt;
-        private RawImage _cursorRaw;
-        private bool _cursorHidden;
         private LineRenderer _hoverRing;
         private LineRenderer _targetRing;
         private LineRenderer _clickMarker;
@@ -160,11 +157,17 @@ namespace PlanetDiscover.Presentation
             SpawnCrabBossIfNeeded();
             if (Application.isPlaying) EnsureUi();
             if (Application.isPlaying) SkillWorldVfx.PrewarmCombatPools(); // DS-11: VFX do combate sem Instantiate no 1º golpe
+            if (Application.isPlaying)
+            {
+                GameCursorTheme.SetSoftwareCursorDesired(true);
+                CelestialManaCursorOverlay.Ensure();
+            }
         }
 
         private void OnDisable()
         {
-            if (_cursorHidden) { Cursor.visible = true; _cursorHidden = false; }
+            GameCursorTheme.SetSoftwareCursorDesired(false);
+            GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
         }
 
         // ===== Balanceamento (curva documentada: Lv.1 = 32 HP, ~2–3 de dano por golpe em inimigo Lv.1) =====
@@ -523,8 +526,6 @@ namespace PlanetDiscover.Presentation
         private void HandleCombatInput()
         {
             if (_scene.HeroInputLockSeconds > 0f) return;
-            var mouse = UnityEngine.InputSystem.Mouse.current;
-
             if (DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f) { _target = null; _queuedSlot = -1; } // WASD cancela
 
             int slot = -1;
@@ -1515,6 +1516,10 @@ namespace PlanetDiscover.Presentation
         }
 
         // ===== UI: barras de HP, barra do Boss, cursor, anéis (geometria de linha — nenhuma textura nova) =====
+        /// <summary>Ordem do canvas do cursor por software: acima de qualquer HUD/modal (máx. do Unity: 32767).
+        /// A aura vive em <see cref="CelestialManaCursorOverlay"/> no mesmo valor (não no canvas 45 das barras).</summary>
+        public const int SoftwareCursorSortingOrder = GameCursorTheme.SoftwareCursorSortingOrder;
+
         private void EnsureUi()
         {
             if (_canvas != null) return;
@@ -1535,21 +1540,9 @@ namespace PlanetDiscover.Presentation
             _bossBarText = MakeText("Label", _bossBarRoot.transform, 14, new Vector2(560f, 26f));
             _bossBarRoot.SetActive(false);
 
-            // Cursor de jogo: reaproveita o ícone existente Resources/Textures/UI/panels/icon_cursor_arrow, com cor por contexto.
-            var cursorTex = GameCursorTheme.LoadSoftwareCursorTexture(); // espada quando a arte do Flow chegar; senão a seta de sempre
-            if (cursorTex != null)
-            {
-                var cGo = new GameObject("GameCursor", typeof(RectTransform));
-                cGo.transform.SetParent(go.transform, false);
-                _cursorRt = (RectTransform)cGo.transform;
-                _cursorRt.sizeDelta = new Vector2(34f, 34f);
-                _cursorRt.pivot = GameCursorTheme.SoftwarePivotFor(cursorTex);
-                _cursorRaw = cGo.AddComponent<RawImage>();
-                _cursorRaw.texture = cursorTex;
-                _cursorRaw.raycastTarget = false;
-                Cursor.visible = false;
-                _cursorHidden = true;
-            }
+            // O cursor de espada + aura vive no overlay global (sorting 32000), acima de toda a UI.
+            GameCursorTheme.SetSoftwareCursorDesired(true);
+            CelestialManaCursorOverlay.Ensure();
 
             _hoverRing = MakeRing("HoverRing", new Color(1f, 0.25f, 0.2f, 0.9f));
             _targetRing = MakeRing("TargetRing", new Color(1f, 0.62f, 0.15f, 0.95f));
@@ -1642,21 +1635,16 @@ namespace PlanetDiscover.Presentation
             Camera cam = ActiveCamera;
             var mouse = UnityEngine.InputSystem.Mouse.current;
 
-            // Cursor contextual: vermelho = inimigo, dourado = interagível, branco = chão.
-            // Modal clicável (baú, loja, ficha…): esconde o cursor por software (fica atrás do UITK, sort 45 vs 200)
-            // e deixa o cursor do sistema (espada) com o GameCursorTheme.
-            if (_cursorRt != null && mouse != null)
+            // Cursor contextual no overlay global: vermelho = inimigo, dourado = interagível, branco = chão.
+            if (!GameCursorTheme.IsUiPointerRequired)
             {
-                bool uiPointer = GameCursorTheme.IsUiPointerRequired;
-                if (_cursorRt.gameObject.activeSelf == uiPointer)
-                    _cursorRt.gameObject.SetActive(!uiPointer);
-                if (!uiPointer)
-                {
-                    Vector2 mp = mouse.position.ReadValue();
-                    _cursorRt.position = new Vector3(mp.x, mp.y, 0f);
-                    _cursorRaw.color = _hovered != null ? new Color(1f, 0.35f, 0.3f) : (_hoverInteractable ? new Color(1f, 0.85f, 0.35f) : Color.white);
-                    _cursorRt.SetAsLastSibling();
-                }
+                if (_hovered != null) GameCursorTheme.SetHoverKind(CursorHoverKind.Attack);
+                else if (_hoverInteractable) GameCursorTheme.SetHoverKind(CursorHoverKind.Interact);
+                else GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
+            }
+            else
+            {
+                GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
             }
 
             if (_hoverRing != null)
