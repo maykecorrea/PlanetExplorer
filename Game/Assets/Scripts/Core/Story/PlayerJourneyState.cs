@@ -29,6 +29,8 @@ namespace PlanetDiscover.Core.Story
         public bool HeroCreated;
         public string HeroName = "Kael";
         public bool HeroIsFemale;
+        /// <summary>Id do retrato escolhido (8 hex de ICONES PERSONAGENS). Vazio = padrão da linhagem.</summary>
+        public string HeroPortraitId;
         public bool PrologueCompleted;
         public bool Chapter01Completed;
         public bool MotherShipUnlocked;
