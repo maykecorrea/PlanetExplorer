@@ -46,76 +46,88 @@ namespace PlanetDiscover.Core.Story
         public const string SettingsReviewButton = "REVER TUTORIAL / ATALHOS";
         public const string CursorSourceId = "gameplay-tutorial";
 
-        public static readonly string[] SummaryRows =
-        {
-            "Andar: WASD ou clique no chão  ·  Analógico esquerdo",
-            "Câmera: Q / E  ·  LB / RB (L1 / R1). Roda do mouse ou analógico direito: zoom",
-            "Atacar: clique no inimigo ou Espaço  ·  X / □",
-            "Habilidades: 1 a 4  ·  botão direito = habilidade 2",
-            "Poção: R  ·  LT / ↓  (L2 no PlayStation)",
-            "Interagir (baú e mais): F ou Enter  ·  A / ✕",
-            "Inventário / Ficha: I ou C  ·  Select / View / SHARE",
-            "Correr / Esquivar: Shift  ·  RT / R2  (corre fora de combate, esquiva em combate)",
-            "Salvar: F5  ·  Start / OPTIONS",
-            "Configurações: Esc  ·  B / ○"
-        };
-
         public const string SummaryFooter = "Você pode abrir esta lista de novo em Configurações, no botão Rever tutorial / Atalhos.";
 
-        public static GameplayTutorialStepCopy Get(GameplayTutorialStep step)
+        public static string[] SummaryRows => BuildSummaryRows(TutorialKeyLabels.Get);
+
+        public static string[] BuildSummaryRows(Func<TutorialKeyAction, string> labels)
         {
+            labels = labels ?? TutorialKeyLabels.Get;
+            string L(TutorialKeyAction a) => labels(a);
+            return new[]
+            {
+                $"Andar: {L(TutorialKeyAction.MoveForward)}{L(TutorialKeyAction.MoveLeft)}{L(TutorialKeyAction.MoveBack)}{L(TutorialKeyAction.MoveRight)} ou {L(TutorialKeyAction.ClickMove).ToLowerInvariant()} no chão  ·  {L(TutorialKeyAction.PadMove)}",
+                $"Câmera: {L(TutorialKeyAction.CameraLeft)} / {L(TutorialKeyAction.CameraRight)}  ·  {L(TutorialKeyAction.PadCameraLeft)} / {L(TutorialKeyAction.PadCameraRight)} ({L(TutorialKeyAction.PadCameraLeftPs)} / {L(TutorialKeyAction.PadCameraRightPs)}). Roda do mouse ou analógico direito: zoom",
+                $"Atacar: {L(TutorialKeyAction.AttackClick).ToLowerInvariant()} no inimigo ou {L(TutorialKeyAction.Attack)}  ·  {L(TutorialKeyAction.PadAttack)} / {L(TutorialKeyAction.PadAttackPs)}",
+                $"Habilidades: {L(TutorialKeyAction.Skill1)} a {L(TutorialKeyAction.Skill4)}  ·  {L(TutorialKeyAction.SkillMouse2).ToLowerInvariant()} = habilidade {L(TutorialKeyAction.Skill2)}",
+                $"Poção: {L(TutorialKeyAction.Potion)}  ·  {L(TutorialKeyAction.PadPotion)} / {L(TutorialKeyAction.PadPotionDpad)}  ({L(TutorialKeyAction.PadPotionPs)} no PlayStation)",
+                $"Interagir (baú e mais): {L(TutorialKeyAction.Interact)} ou {L(TutorialKeyAction.Confirm)}  ·  {L(TutorialKeyAction.PadInteract)} / {L(TutorialKeyAction.PadInteractPs)}",
+                $"Inventário / Ficha: {L(TutorialKeyAction.Inventory)} ou {L(TutorialKeyAction.CharacterSheet)}  ·  Select / {L(TutorialKeyAction.PadInventory)} / {L(TutorialKeyAction.PadInventoryPs)}",
+                $"Correr / Esquivar: {L(TutorialKeyAction.SprintDodge)}  ·  {L(TutorialKeyAction.PadSprint)} / {L(TutorialKeyAction.PadSprintPs)}  (corre fora de combate, esquiva em combate)",
+                $"Salvar: {L(TutorialKeyAction.QuickSave)}  ·  {L(TutorialKeyAction.PadSave)} / {L(TutorialKeyAction.PadSavePs)}",
+                $"Configurações: {L(TutorialKeyAction.Cancel)}  ·  {L(TutorialKeyAction.PadCancel)} / {L(TutorialKeyAction.PadCancelPs)}"
+            };
+        }
+
+        public static GameplayTutorialStepCopy Get(GameplayTutorialStep step)
+            => Get(step, TutorialKeyLabels.Get);
+
+        public static GameplayTutorialStepCopy Get(GameplayTutorialStep step, Func<TutorialKeyAction, string> labels)
+        {
+            labels = labels ?? TutorialKeyLabels.Get;
+            string L(TutorialKeyAction a) => labels(a);
             switch (step)
             {
                 case GameplayTutorialStep.Move:
                     return new GameplayTutorialStepCopy(
                         step, "Andar",
-                        "Use WASD ou clique no chão para se mexer.",
-                        new[] { "W", "A", "S", "D", "Clique" },
-                        new[] { "Analógico Esq." });
+                        $"Use {L(TutorialKeyAction.MoveForward)}{L(TutorialKeyAction.MoveLeft)}{L(TutorialKeyAction.MoveBack)}{L(TutorialKeyAction.MoveRight)} ou {L(TutorialKeyAction.ClickMove).ToLowerInvariant()} no chão para se mexer.",
+                        new[] { L(TutorialKeyAction.MoveForward), L(TutorialKeyAction.MoveLeft), L(TutorialKeyAction.MoveBack), L(TutorialKeyAction.MoveRight), L(TutorialKeyAction.ClickMove) },
+                        new[] { L(TutorialKeyAction.PadMove) });
                 case GameplayTutorialStep.Camera:
                     return new GameplayTutorialStepCopy(
                         step, "Câmera",
-                        "Aperte Q ou E para girar a visão. A roda do mouse aproxima ou afasta.",
-                        new[] { "Q", "E" },
-                        new[] { "LB", "RB" },
-                        "No PlayStation: L1 e R1. O analógico direito também gira e dá zoom.");
+                        $"Aperte {L(TutorialKeyAction.CameraLeft)} ou {L(TutorialKeyAction.CameraRight)} para girar a visão. A roda do mouse aproxima ou afasta.",
+                        new[] { L(TutorialKeyAction.CameraLeft), L(TutorialKeyAction.CameraRight) },
+                        new[] { L(TutorialKeyAction.PadCameraLeft), L(TutorialKeyAction.PadCameraRight) },
+                        $"No PlayStation: {L(TutorialKeyAction.PadCameraLeftPs)} e {L(TutorialKeyAction.PadCameraRightPs)}. O analógico direito também gira e dá zoom.");
                 case GameplayTutorialStep.Attack:
                     return new GameplayTutorialStepCopy(
                         step, "Atacar",
-                        "Clique em um inimigo ou aperte Espaço para atacar.",
-                        new[] { "Clique", "Espaço" },
-                        new[] { "X", "□" });
+                        $"Clique em um inimigo ou aperte {L(TutorialKeyAction.Attack)} para atacar.",
+                        new[] { L(TutorialKeyAction.AttackClick), L(TutorialKeyAction.Attack) },
+                        new[] { L(TutorialKeyAction.PadAttack), L(TutorialKeyAction.PadAttackPs) });
                 case GameplayTutorialStep.Skills:
                     return new GameplayTutorialStepCopy(
                         step, "Habilidades",
-                        "Use as teclas 1 a 4 para soltar habilidades. O botão direito do mouse também usa a habilidade 2.",
-                        new[] { "1", "2", "3", "4", "Botão Dir." },
+                        $"Use as teclas {L(TutorialKeyAction.Skill1)} a {L(TutorialKeyAction.Skill4)} para soltar habilidades. O {L(TutorialKeyAction.SkillMouse2).ToLowerInvariant()} do mouse também usa a habilidade {L(TutorialKeyAction.Skill2)}.",
+                        new[] { L(TutorialKeyAction.Skill1), L(TutorialKeyAction.Skill2), L(TutorialKeyAction.Skill3), L(TutorialKeyAction.Skill4), L(TutorialKeyAction.SkillMouse2) },
                         Array.Empty<string>());
                 case GameplayTutorialStep.Potion:
                     return new GameplayTutorialStepCopy(
                         step, "Poção",
-                        "Aperte R para beber uma Poção de Vida.",
-                        new[] { "R" },
-                        new[] { "LT", "↓" },
-                        "No PlayStation: L2 ou para baixo no direcional.");
+                        $"Aperte {L(TutorialKeyAction.Potion)} para beber uma Poção de Vida.",
+                        new[] { L(TutorialKeyAction.Potion) },
+                        new[] { L(TutorialKeyAction.PadPotion), L(TutorialKeyAction.PadPotionDpad) },
+                        $"No PlayStation: {L(TutorialKeyAction.PadPotionPs)} ou para baixo no direcional.");
                 case GameplayTutorialStep.Interact:
                     return new GameplayTutorialStepCopy(
                         step, "Abrir o baú",
-                        "Chegue perto de um baú e aperte F ou Enter para abrir.",
-                        new[] { "F", "Enter" },
-                        new[] { "A", "✕" });
+                        $"Chegue perto de um baú e aperte {L(TutorialKeyAction.Interact)} ou {L(TutorialKeyAction.Confirm)} para abrir.",
+                        new[] { L(TutorialKeyAction.Interact), L(TutorialKeyAction.Confirm) },
+                        new[] { L(TutorialKeyAction.PadInteract), L(TutorialKeyAction.PadInteractPs) });
                 case GameplayTutorialStep.Inventory:
                     return new GameplayTutorialStepCopy(
                         step, "Inventário e ficha",
-                        "Aperte I para abrir o inventário, ou C para ver a ficha do herói.",
-                        new[] { "I", "C" },
-                        new[] { "View", "SHARE" });
+                        $"Aperte {L(TutorialKeyAction.Inventory)} para abrir o inventário, ou {L(TutorialKeyAction.CharacterSheet)} para ver a ficha do herói.",
+                        new[] { L(TutorialKeyAction.Inventory), L(TutorialKeyAction.CharacterSheet) },
+                        new[] { L(TutorialKeyAction.PadInventory), L(TutorialKeyAction.PadInventoryPs) });
                 case GameplayTutorialStep.Save:
                     return new GameplayTutorialStepCopy(
                         step, "Salvar o jogo",
-                        "Aperte F5 para abrir os 4 slots de save.",
-                        new[] { "F5" },
-                        new[] { "Start", "OPTIONS" });
+                        $"Aperte {L(TutorialKeyAction.QuickSave)} para abrir os 4 slots de save.",
+                        new[] { L(TutorialKeyAction.QuickSave) },
+                        new[] { L(TutorialKeyAction.PadSave), L(TutorialKeyAction.PadSavePs) });
                 default:
                     return new GameplayTutorialStepCopy(
                         GameplayTutorialStep.Summary, SummaryTitle, SummaryLead,

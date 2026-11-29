@@ -479,10 +479,11 @@
 
 .pd-tut-kicker {
     color: #5AD8F5;
-    font-size: 11px;
+    font-size: 12px;
     -unity-font-style: bold;
-    letter-spacing: 1.4px;
-    margin-bottom: 2px;
+    letter-spacing: 1.6px;
+    margin-bottom: 4px;
+    margin-top: 0;
 }
 
 .pd-tut-title {
@@ -504,23 +505,32 @@
     color: #B4C6DE;
     font-size: 12px;
     white-space: normal;
-    margin-top: 4px;
-    margin-bottom: 8px;
+    margin-top: 8px;
+    margin-bottom: 10px;
 }
 
 .pd-tut-summary {
     color: #E8F0FA;
+    font-size: 14px;
+    white-space: normal;
+    margin-bottom: 6px;
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+
+.pd-tut-summary-row {
+    color: #E8F0FA;
     font-size: 13px;
     white-space: normal;
-    margin-bottom: 10px;
-    flex-grow: 1;
+    margin-bottom: 4px;
 }
 
 .pd-tut-keys {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    margin-bottom: 10px;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    margin-top: 4px;
+    margin-bottom: 14px;
 }
 
 .pd-keycap {
@@ -555,11 +565,72 @@
 
 .pd-tut-actions {
     flex-direction: row;
-    justify-content: flex-end;
+    justify-content: space-between;
     align-items: stretch;
-    margin-top: 4px;
+    margin-top: 8px;
+    width: 100%;
 }
 
 .pd-tut-confirm {
     background-color: rgba(12, 16, 32, 0.98);
+}
+
+
+/* ===== Molduras oficiais (login + HUD) ===== */
+.pd-frame-card,
+.pd-frame-btn-gold,
+.pd-frame-btn-ghost,
+.pd-frame-keycap,
+.pd-has-art-bg {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 0;
+}
+
+.pd-tut-card.pd-frame-card,
+.pd-tut-confirm.pd-frame-card {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-top-width: 0;
+    /* Área de vidro interna de frame_login_glass_card (9-slice 88/88/96/80). */
+    padding: 92px 72px 88px 72px;
+    overflow: hidden;
+}
+
+.pd-tut-card.pd-frame-card .pd-tut-title,
+.pd-tut-confirm.pd-frame-card .pd-tut-title {
+    font-size: 22px;
+}
+
+.pd-keycap.pd-frame-keycap {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-bottom-width: 0;
+    border-radius: 0;
+    min-width: 58px;
+    height: 58px;
+    padding: 0 8px;
+    margin-right: 8px;
+    margin-bottom: 8px;
+    color: #F6E2A0;
+    font-size: 13px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+.pd-keycap-pad.pd-frame-keycap {
+    color: #C6F3FF;
+}
+
+.pd-frame-btn-gold {
+    color: #080C18;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+.pd-frame-btn-ghost {
+    color: #F6E2A0;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
 }

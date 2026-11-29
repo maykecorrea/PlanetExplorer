@@ -36,10 +36,15 @@ namespace PlanetDiscover.Presentation.UI
         private Label _body;
         private VisualElement _keysRow;
         private Label _footer;
-        private Label _summaryList;
+        private VisualElement _summaryList;
+        private ScrollView _summaryScroll;
         private Button _skipBtn;
         private Button _nextBtn;
         private bool _built;
+        private Texture2D _cardArt;
+        private Texture2D _goldBtnArt;
+        private Texture2D _ghostBtnArt;
+        private Texture2D _keycapArt;
         private GameplayTutorialStep _paintedStep;
         private bool _paintedConfirm;
         private bool _paintedSummaryOnly;
@@ -119,17 +124,20 @@ namespace PlanetDiscover.Presentation.UI
         private void OnEnable()
         {
             HudSafeArea.Changed += Relayout;
+            TutorialKeyLabels.Changed += OnKeyLabelsChanged;
         }
 
         private void OnDisable()
         {
             HudSafeArea.Changed -= Relayout;
+            TutorialKeyLabels.Changed -= OnKeyLabelsChanged;
             GameCursorTheme.SetUiPointerRequired(GameplayTutorialCopy.CursorSourceId, false);
         }
 
         private void OnDestroy()
         {
             HudSafeArea.Changed -= Relayout;
+            TutorialKeyLabels.Changed -= OnKeyLabelsChanged;
             GameCursorTheme.SetUiPointerRequired(GameplayTutorialCopy.CursorSourceId, false);
             if (_layer != null && _layer.parent != null)
                 _layer.RemoveFromHierarchy();
@@ -232,6 +240,7 @@ namespace PlanetDiscover.Presentation.UI
             _card = new VisualElement { name = CardName, pickingMode = PickingMode.Position };
             _card.AddToClassList("pd-tut-card");
             _card.style.position = Position.Absolute;
+            LoadAndApplyFrameArt();
 
             _kicker = new Label("TUTORIAL") { name = "gameplay_tutorial_kicker" };
             _kicker.AddToClassList("pd-tut-kicker");
@@ -252,31 +261,43 @@ namespace PlanetDiscover.Presentation.UI
             _keysRow.AddToClassList("pd-tut-keys");
             _card.Add(_keysRow);
 
+            var summaryScroll = new ScrollView(ScrollViewMode.Vertical)
+            {
+                name = "gameplay_tutorial_summary_list",
+                pickingMode = PickingMode.Ignore
+            };
+            summaryScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            summaryScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            summaryScroll.AddToClassList("pd-tut-summary");
+            summaryScroll.style.flexGrow = 1;
+            summaryScroll.style.flexShrink = 1;
+            summaryScroll.style.minHeight = 0;
+            _summaryList = summaryScroll.contentContainer;
+            _card.Add(summaryScroll);
+            _summaryScroll = summaryScroll;
+
             _footer = new Label { name = "gameplay_tutorial_footer" };
             _footer.AddToClassList("pd-tut-footer");
             _footer.pickingMode = PickingMode.Ignore;
             _card.Add(_footer);
 
-            _summaryList = new Label { name = "gameplay_tutorial_summary_list" };
-            _summaryList.AddToClassList("pd-tut-summary");
-            _summaryList.pickingMode = PickingMode.Ignore;
-            _card.Add(_summaryList);
-
             var actions = new VisualElement { name = "gameplay_tutorial_actions" };
             actions.AddToClassList("pd-tut-actions");
-            _skipBtn = PDDesignSystem.CreateButton(GameplayTutorialCopy.SkipButton, PDButtonStyle.Ghost, RequestSkip, 32f);
+            _skipBtn = PDDesignSystem.CreateButton(GameplayTutorialCopy.SkipButton, PDButtonStyle.Ghost, RequestSkip, PdOrnateFrameStyle.ButtonHeight);
             _skipBtn.name = SkipButtonName;
             _skipBtn.style.flexGrow = 1;
             _skipBtn.style.marginRight = 8;
             _skipBtn.style.marginBottom = 0;
             actions.Add(_skipBtn);
 
-            _nextBtn = PDDesignSystem.CreateButton(GameplayTutorialCopy.NextButton, PDButtonStyle.Gold, () => Notify(GameplayTutorialAction.NextButton), 32f);
+            _nextBtn = PDDesignSystem.CreateButton(GameplayTutorialCopy.NextButton, PDButtonStyle.Gold, () => Notify(GameplayTutorialAction.NextButton), PdOrnateFrameStyle.ButtonHeight);
             _nextBtn.name = NextButtonName;
             _nextBtn.style.flexGrow = 1;
             _nextBtn.style.marginBottom = 0;
             actions.Add(_nextBtn);
             _card.Add(actions);
+            if (_ghostBtnArt != null) PdOrnateFrameStyle.ApplyGhostButton(_skipBtn, _ghostBtnArt);
+            if (_goldBtnArt != null) PdOrnateFrameStyle.ApplyGoldButton(_nextBtn, _goldBtnArt);
 
             _layer.Add(_card);
             BuildConfirm();
@@ -284,6 +305,17 @@ namespace PlanetDiscover.Presentation.UI
             _layer.BringToFront();
             _layer.RegisterCallback<GeometryChangedEvent>(_ => Relayout());
             _built = true;
+        }
+
+        private void LoadAndApplyFrameArt()
+        {
+            if (_ui == null) return;
+            _cardArt = _ui.LoadPanelArt(PdOrnateFrameStyle.CardArt);
+            _goldBtnArt = _ui.LoadPanelArt(PdOrnateFrameStyle.GoldButtonArt);
+            _ghostBtnArt = _ui.LoadPanelArt(PdOrnateFrameStyle.GhostButtonArt);
+            _keycapArt = _ui.LoadPanelArt(PdOrnateFrameStyle.KeycapArt);
+            if (_cardArt != null && _card != null)
+                PdOrnateFrameStyle.ApplyCard(_card, _cardArt);
         }
 
         private void BuildConfirm()
@@ -304,20 +336,28 @@ namespace PlanetDiscover.Presentation.UI
 
             var row = new VisualElement();
             row.AddToClassList("pd-tut-actions");
-            var no = PDDesignSystem.CreateButton(GameplayTutorialCopy.SkipConfirmNo, PDButtonStyle.Sapphire, CancelSkip, 36f);
+            var no = PDDesignSystem.CreateButton(GameplayTutorialCopy.SkipConfirmNo, PDButtonStyle.Sapphire, CancelSkip, PdOrnateFrameStyle.ButtonHeight);
             no.name = "gameplay_tutorial_skip_no";
             no.style.flexGrow = 1;
             no.style.marginRight = 8;
             no.style.marginBottom = 0;
             row.Add(no);
 
-            var yes = PDDesignSystem.CreateButton(GameplayTutorialCopy.SkipConfirmYes, PDButtonStyle.Danger, ConfirmSkip, 36f);
+            var yes = PDDesignSystem.CreateButton(GameplayTutorialCopy.SkipConfirmYes, PDButtonStyle.Danger, ConfirmSkip, PdOrnateFrameStyle.ButtonHeight);
             yes.name = "gameplay_tutorial_skip_yes";
             yes.style.flexGrow = 1;
             yes.style.marginBottom = 0;
             row.Add(yes);
             _confirm.Add(row);
             _layer.Add(_confirm);
+            if (_cardArt != null) PdOrnateFrameStyle.ApplyCard(_confirm, _cardArt);
+            if (_ghostBtnArt != null)
+            {
+                var noBtn = _confirm.Q<Button>("gameplay_tutorial_skip_no");
+                if (noBtn != null) PdOrnateFrameStyle.ApplyGhostButton(noBtn, _ghostBtnArt);
+            }
+            if (_goldBtnArt != null)
+                PdOrnateFrameStyle.ApplyGoldButton(yes, _goldBtnArt);
         }
 
         private void RefreshVisuals()
@@ -339,12 +379,12 @@ namespace PlanetDiscover.Presentation.UI
             _body.text = copy.Body;
             _footer.text = copy.Footer ?? "";
             _footer.style.display = string.IsNullOrEmpty(copy.Footer) ? DisplayStyle.None : DisplayStyle.Flex;
-            _body.style.display = summary ? DisplayStyle.None : DisplayStyle.Flex;
+            _body.style.display = DisplayStyle.Flex;
             _keysRow.style.display = summary ? DisplayStyle.None : DisplayStyle.Flex;
-            _summaryList.style.display = summary ? DisplayStyle.Flex : DisplayStyle.None;
+            if (_summaryScroll != null)
+                _summaryScroll.style.display = summary ? DisplayStyle.Flex : DisplayStyle.None;
             _kicker.text = summary ? "ATALHOS" : "TUTORIAL";
-            if (summary)
-                _summaryList.text = string.Join("\n", GameplayTutorialCopy.SummaryRows);
+            RebuildSummaryRows(summary);
 
             RebuildKeycaps(copy);
             _skipBtn.style.display = Flow.IsSummaryOnly || summary ? DisplayStyle.None : DisplayStyle.Flex;
@@ -359,28 +399,57 @@ namespace PlanetDiscover.Presentation.UI
             Relayout();
         }
 
-        private void RebuildKeycaps(GameplayTutorialStepCopy copy)
+        private void RebuildSummaryRows(bool summary)
         {
-            _keysRow.Clear();
-            AddCaps(copy.Keycaps, "pd-keycap");
-            if (copy.GamepadCaps != null && copy.GamepadCaps.Length > 0)
+            _summaryList.Clear();
+            if (!summary) return;
+            var rows = GameplayTutorialCopy.SummaryRows;
+            for (int i = 0; i < rows.Length; i++)
             {
-                var sep = new Label("·") { pickingMode = PickingMode.Ignore };
-                sep.AddToClassList("pd-tut-key-sep");
-                _keysRow.Add(sep);
-                AddCaps(copy.GamepadCaps, "pd-keycap", "pd-keycap-pad");
+                var row = new Label(rows[i]) { pickingMode = PickingMode.Ignore };
+                row.AddToClassList("pd-tut-summary-row");
+                _summaryList.Add(row);
             }
         }
 
-        private void AddCaps(string[] caps, params string[] classes)
+        private static VisualElement NewKeyRow()
         {
-            if (caps == null) return;
+            var row = new VisualElement { pickingMode = PickingMode.Ignore };
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.flexWrap = Wrap.Wrap;
+            row.style.alignItems = Align.Center;
+            row.style.width = Length.Percent(100);
+            return row;
+        }
+
+        private void RebuildKeycaps(GameplayTutorialStepCopy copy)
+        {
+            _keysRow.Clear();
+            _keysRow.style.flexDirection = FlexDirection.Column;
+            _keysRow.style.alignItems = Align.FlexStart;
+            var kb = NewKeyRow();
+            AddCaps(kb, copy.Keycaps, "pd-keycap");
+            _keysRow.Add(kb);
+            if (copy.GamepadCaps != null && copy.GamepadCaps.Length > 0)
+            {
+                var pad = NewKeyRow();
+                pad.style.marginTop = 4;
+                AddCaps(pad, copy.GamepadCaps, "pd-keycap", "pd-keycap-pad");
+                _keysRow.Add(pad);
+            }
+        }
+
+        private void AddCaps(VisualElement row, string[] caps, params string[] classes)
+        {
+            if (caps == null || row == null) return;
             for (int i = 0; i < caps.Length; i++)
             {
                 var cap = new Label(caps[i]) { pickingMode = PickingMode.Ignore };
                 for (int c = 0; c < classes.Length; c++)
                     cap.AddToClassList(classes[c]);
-                _keysRow.Add(cap);
+                if (_keycapArt != null)
+                    PdOrnateFrameStyle.ApplyKeycap(cap, _keycapArt);
+                row.Add(cap);
             }
         }
 
@@ -389,6 +458,11 @@ namespace PlanetDiscover.Presentation.UI
             if (_layer != null)
                 _layer.style.display = DisplayStyle.None;
             GameCursorTheme.SetUiPointerRequired(GameplayTutorialCopy.CursorSourceId, false);
+        }
+
+        private void OnKeyLabelsChanged()
+        {
+            if (IsVisible) RefreshVisuals();
         }
 
         private void Relayout()

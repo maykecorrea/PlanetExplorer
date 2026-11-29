@@ -16,6 +16,7 @@ namespace PlanetDiscover.Tests.EditMode
         {
             HudSafeArea.ResetForTests();
             GameCursorTheme.ResetUiPointerForTests();
+            TutorialKeyLabels.ResetResolverForTests();
         }
 
         [Test]
@@ -291,6 +292,59 @@ namespace PlanetDiscover.Tests.EditMode
                 HudSafeArea.ResetForTests();
                 GameCursorTheme.ResetUiPointerForTests();
             }
+        }
+
+        [Test]
+        public void TutorialKeyLabels_ExposeRealDefaults_AndResolverOverridesCopy()
+        {
+            Assert.AreEqual("R", TutorialKeyLabels.Get(TutorialKeyAction.Potion));
+            Assert.AreEqual("F", TutorialKeyLabels.Get(TutorialKeyAction.Interact));
+            Assert.AreEqual("Espaço", TutorialKeyLabels.Get(TutorialKeyAction.Attack));
+            Assert.AreEqual("Enter", TutorialKeyLabels.Get(TutorialKeyAction.Confirm));
+            Assert.AreEqual("Esc", TutorialKeyLabels.Get(TutorialKeyAction.Cancel));
+            Assert.AreEqual("Shift", TutorialKeyLabels.Get(TutorialKeyAction.SprintDodge));
+            Assert.AreEqual(4, (int)TutorialKeyAction.Interact, "Valores 0-35 devem coincidir com GameInputAction.");
+            Assert.AreEqual(16, (int)TutorialKeyAction.Potion);
+            Assert.AreEqual(19, (int)TutorialKeyAction.SprintDodge);
+            Assert.AreEqual(23, (int)TutorialKeyAction.QuickSave);
+            Assert.AreEqual(35, (int)TutorialKeyAction.Attributes);
+            Assert.AreEqual("[F] Abrir Baú", TutorialKeyLabels.FormatInteractPrompt("Abrir Baú"));
+            Assert.AreNotEqual("2", TutorialKeyLabels.Get(TutorialKeyAction.Potion));
+            Assert.AreNotEqual("E", TutorialKeyLabels.Get(TutorialKeyAction.Interact));
+
+            TutorialKeyLabels.Resolver = a => a == TutorialKeyAction.Potion ? "P" : null;
+            Assert.AreEqual("P", TutorialKeyLabels.Get(TutorialKeyAction.Potion));
+            Assert.AreEqual("F", TutorialKeyLabels.Get(TutorialKeyAction.Interact), "Ações sem override caem no padrão.");
+            var copy = GameplayTutorialCopy.Get(GameplayTutorialStep.Potion);
+            CollectionAssert.Contains(copy.Keycaps, "P");
+            StringAssert.Contains("P", copy.Body);
+            TutorialKeyLabels.ResetResolverForTests();
+        }
+
+        [Test]
+        public void OrnateFrames_ApplyOfficialArt_WithoutFlatBorders()
+        {
+            var tex = new Texture2D(16, 16, TextureFormat.RGBA32, false);
+            var el = new VisualElement();
+            PdOrnateFrameStyle.ApplyCard(el, tex);
+            Assert.IsTrue(el.ClassListContains("pd-frame-card"));
+            Assert.IsTrue(el.ClassListContains("pd-has-art-bg"));
+            Assert.AreEqual(0f, el.style.borderTopWidth.value, 0.01f);
+            Assert.IsNotNull(el.style.backgroundImage.value.texture);
+
+            var btn = new Button();
+            PdOrnateFrameStyle.ApplyGoldButton(btn, tex);
+            Assert.IsTrue(btn.ClassListContains("pd-frame-btn-gold"));
+            Assert.AreEqual(0f, btn.style.borderLeftWidth.value, 0.01f);
+
+            var ghost = new Button();
+            PdOrnateFrameStyle.ApplyGhostButton(ghost, tex);
+            Assert.IsTrue(ghost.ClassListContains("pd-frame-btn-ghost"));
+
+            var cap = new Label("R");
+            PdOrnateFrameStyle.ApplyKeycap(cap, tex);
+            Assert.IsTrue(cap.ClassListContains("pd-frame-keycap"));
+            Object.DestroyImmediate(tex);
         }
 
         [Test]

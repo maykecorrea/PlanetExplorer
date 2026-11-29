@@ -12,12 +12,12 @@ namespace PlanetDiscover.Presentation.UI
         public const float ReferenceWidth = 1920f;
         public const float ReferenceHeight = 1080f;
 
-        public const float StepCardWidth = 440f;
-        public const float StepCardHeight = 248f;
-        public const float SummaryCardWidth = 520f;
-        public const float SummaryCardHeight = 520f;
-        public const float ConfirmWidth = 420f;
-        public const float ConfirmHeight = 220f;
+        public const float StepCardWidth = 640f;
+        public const float StepCardHeight = 450f;
+        public const float SummaryCardWidth = 720f;
+        public const float SummaryCardHeight = 720f;
+        public const float ConfirmWidth = 560f;
+        public const float ConfirmHeight = 340f;
 
         public const float Margin = 24f;
 
