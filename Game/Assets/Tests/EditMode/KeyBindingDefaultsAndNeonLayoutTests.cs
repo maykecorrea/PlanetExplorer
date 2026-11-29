@@ -48,8 +48,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(Key.Z, map.GetKey(GameInputAction.WeaponStance));
             Assert.AreEqual(Key.R, map.GetKey(GameInputAction.Potion));
 
-            map.LoadJson("{\"accountId\":\"t\",\"keys\":{\"WeaponStance\":\"G\"}}");
-            Assert.AreEqual(Key.G, map.GetKey(GameInputAction.WeaponStance), "tecla escolhida pelo jogador fica");
+            map.LoadJson("{\"accountId\":\"t\",\"keys\":{\"WeaponStance\":\"U\"}}");
+            Assert.AreEqual(Key.U, map.GetKey(GameInputAction.WeaponStance), "tecla escolhida pelo jogador fica");
         }
 
         [Test]
@@ -63,13 +63,13 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsFalse(string.IsNullOrEmpty(t.Keycap), "tecla para " + t.Label);
             }
 
+            // mesma ordem de seções que o painel usa
             var counts = new List<int>();
-            var groups = new List<string>();
-            foreach (var t in tiles)
+            foreach (var g in HudShortcutsMenuModel.SectionOrder)
             {
-                int g = groups.IndexOf(t.Group);
-                if (g < 0) { groups.Add(t.Group); counts.Add(0); g = groups.Count - 1; }
-                counts[g]++;
+                int n = 0;
+                foreach (var t in tiles) if (t.Group == g) n++;
+                if (n > 0) counts.Add(n);
             }
             var lineOf = new List<int>();
             int lines = HudShortcutsMenuModel.PackSections(counts, HudShortcutsMenu.MaxColumns, lineOf);
