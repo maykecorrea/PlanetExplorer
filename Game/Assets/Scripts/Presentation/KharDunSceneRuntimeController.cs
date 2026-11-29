@@ -1580,19 +1580,11 @@ namespace PlanetDiscover.Presentation
             if (!IsWorldPointWalkable(to, out groundY)) return false;
             if (_nav != null && !_nav.CanMoveWorld(from.x, from.z, to.x, to.z)) return false;
             float baseY = Mathf.Max(groundY, from.y - _partnerFootOffsetY);
-            Vector3 origin = new Vector3(to.x, baseY + ExplorationObstacleTopMeters, to.z);
-            var hits = Physics.RaycastAll(origin, Vector3.down, ExplorationObstacleTopMeters, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            if (hits == null) return true;
-            for (int i = 0; i < hits.Length; i++)
-            {
-                var col = hits[i].collider;
-                if (col == null || col.isTrigger) continue;
-                Transform tr = col.transform;
-                if (_heroActor != null && (tr == _heroActor || tr.IsChildOf(_heroActor))) continue;
-                if (_partnerActor != null && (tr == _partnerActor || tr.IsChildOf(_partnerActor))) continue;
-                if (hits[i].point.y > baseY + ExplorationMaxStepUpMeters) return false;
-            }
-            return true;
+            // Mesma cápsula do herói (fix/prop-collision): não entra no meio de colunas/props sólidos.
+            return !CharacterCollisionSweep.IsBlockedAt(
+                to, baseY,
+                CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
+                ExplorationMaxStepUpMeters, _heroActor, _partnerActor);
         }
 
         public void SnapPartnerNearHeroIfFar(float meters)
