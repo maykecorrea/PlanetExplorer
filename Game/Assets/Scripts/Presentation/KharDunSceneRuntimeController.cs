@@ -7,6 +7,7 @@ using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -161,6 +162,8 @@ namespace PlanetDiscover.Presentation
         private TreasureChestLootModalPanel _chestLootModal;
         private Text _objectiveText;
         private Text _promptText;
+        private Transform _hudCanvasRoot;
+        private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
         private Text _toastText;
         private float _toastTimer;
         private bool _bossEntryTriggered;
@@ -895,6 +898,14 @@ namespace PlanetDiscover.Presentation
                 string n = child.name;
                 if (IsNonInteractivePropSocket(n)) continue;
                 if (IsCombatSocket(n)) continue; // inimigos: combate em tempo real (clique), não há mais "F para lutar"
+                if (n.StartsWith("Socket_Chest_", StringComparison.OrdinalIgnoreCase)
+                    && IsOpenedChestSocket(child, n))
+                    continue;
+                if (n == "Socket_Personagem_Leste" && Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.ValeriusKorrRecruited)
+                    continue;
+                if ((n == "Socket_FloatingCrystal_Pedestal" || n == "Socket_CrystalPedestal")
+                    && Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.CenarioBFloatingCrystalCollected)
+                    continue;
                 float d = Vector3.Distance(new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
                     new Vector3(child.position.x, 0f, child.position.z));
                 if (d < bestDist)
@@ -913,17 +924,41 @@ namespace PlanetDiscover.Presentation
             }
 
             if (_promptText != null)
-            {
-                string interactGlyph = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.ConfirmOrInteract);
-                string camL = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraLeft);
-                string camR = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraRight);
-                string saveG = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.QuickSaveMenu);
-                _promptText.text = string.IsNullOrEmpty(_nearestInteractableName)
-                    ? (DesktopInputRouter.IsUsingGamepad
-                        ? $"Analógico Esq: Mover  |  {camL}/{camR}: Girar Câmera  |  Analógico Dir: Zoom  |  {saveG}: 4 Slots de Save"
-                        : $"Clique: Mover/Atacar  |  1–4 / Botão Dir.: Habilidades  |  R: Poção  |  WASD  |  {camL}/{camR}: Câmera  |  {saveG}: Save")
-                    : $"{interactGlyph} Interagir com: {FormatInteractLabel(_nearestInteractableName)}";
-            }
+                _promptText.text = BuildHudTipBarText();
+
+            TickWorldInteractPrompt();
+        }
+
+        private string BuildHudTipBarText()
+        {
+            string camL = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraLeft);
+            string camR = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraRight);
+            string saveG = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.QuickSaveMenu);
+            if (DesktopInputRouter.IsUsingGamepad)
+                return $"Analógico Esq: Mover  |  {camL}/{camR}: Girar Câmera  |  Analógico Dir: Zoom  |  {saveG}: 4 Slots de Save";
+            string skills = GameInputBindings.KeycapOf(GameInputAction.Skill1) + "–" + GameInputBindings.KeycapOf(GameInputAction.Skill4);
+            string potion = GameInputBindings.KeycapOf(GameInputAction.Potion);
+            string move = GameInputBindings.KeycapOf(GameInputAction.MoveForward)
+                + GameInputBindings.KeycapOf(GameInputAction.MoveLeft)
+                + GameInputBindings.KeycapOf(GameInputAction.MoveBack)
+                + GameInputBindings.KeycapOf(GameInputAction.MoveRight);
+            return $"Clique: Mover/Atacar  |  {skills} / Botão Dir.: Habilidades  |  {potion}: Poção  |  {move}  |  {camL}/{camR}: Câmera  |  {saveG}: Save";
+        }
+
+        private void TickWorldInteractPrompt()
+        {
+            _worldPrompt.Ensure(_hudCanvasRoot, _promptText != null ? _promptText.font : null, TryInteractNearest);
+            bool show = WorldInteractPromptLogic.ShouldShow(
+                !string.IsNullOrEmpty(_nearestInteractableName) && _nearestInteractable != null,
+                true);
+            Camera cam = TacticalCamera != null ? TacticalCamera : Camera.main;
+            Vector3 world = _nearestInteractable != null
+                ? _nearestInteractable.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset
+                : Vector3.zero;
+            string text = show
+                ? WorldInteractPromptView.CurrentInteractText(_nearestInteractableName, socketIsName: true)
+                : "";
+            _worldPrompt.Tick(cam, world, text, show, Time.unscaledDeltaTime);
         }
 
         private void TryInteractNearest()
@@ -1266,6 +1301,17 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
+        private bool IsOpenedChestSocket(Transform socket, string socketName)
+        {
+            var chest = socket != null ? socket.GetComponent<TreasureChestInteractable3D>() : null;
+            if (chest != null && !chest.CanShowInteractPrompt) return true;
+            if (Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.IsChestOpened(socketName))
+                return true;
+            if (chest != null && Session?.TreasureChests != null && Session.TreasureChests.IsOpened(chest.ChestId))
+                return true;
+            return false;
+        }
+
         private void TriggerKharDunChestInteractiveOpen(string chestId, TreasureChestInteractable3D interactable)
         {
             if (Session == null || string.IsNullOrWhiteSpace(chestId)) return;
@@ -1486,6 +1532,8 @@ namespace PlanetDiscover.Presentation
             var canvas = cGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 100;
+            if (cGo.GetComponent<GraphicRaycaster>() == null) cGo.AddComponent<GraphicRaycaster>();
+            _hudCanvasRoot = cGo.transform;
             var scaler = cGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);

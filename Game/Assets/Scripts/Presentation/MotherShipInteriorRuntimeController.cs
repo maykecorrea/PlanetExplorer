@@ -4,6 +4,7 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -116,6 +117,8 @@ namespace PlanetDiscover.Presentation
         private Text _deckBannerText;
         private Text _promptText;
         private Text _toastText;
+        private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
+        private System.Action _shipPromptClick;
         private float _toastTimer;
 
         private GameObject _starMapOverlay;
@@ -472,10 +475,13 @@ namespace PlanetDiscover.Presentation
         {
             if (_promptText == null || _heroActor == null) return;
 
-            string actG = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.ConfirmOrInteract);
+            string move = GameInputBindings.KeycapOf(GameInputAction.MoveForward)
+                + GameInputBindings.KeycapOf(GameInputAction.MoveLeft)
+                + GameInputBindings.KeycapOf(GameInputAction.MoveBack)
+                + GameInputBindings.KeycapOf(GameInputAction.MoveRight);
             string deckHint = DesktopInputRouter.IsUsingGamepad
                 ? $"Analógico Esq: Andar  |  {DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraLeft)}/{DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraRight)}: Andar"
-                : "[WASD]: Andar  |  [1] Comando  [2] Máquinas  [3] Quartos";
+                : $"[{move}]: Andar  |  [1] Comando  [2] Máquinas  [3] Quartos";
 
             bool dwarfPresent = DwarfWorkshopConditionalGroup == null || DwarfWorkshopConditionalGroup.activeSelf;
             InteractableSpot nearest = null;
@@ -496,15 +502,22 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            if (nearest != null)
+            _promptText.text = nearest != null
+                ? deckHint
+                : $"{deckHint}   |   Aproxime-se de um console, porta ou NPC para interagir";
+
+            if (nearest != null && DesktopInputRouter.WasInteractOrConfirmPressed())
+                nearest.OnInteract?.Invoke();
+
+            _shipPromptClick = nearest != null ? nearest.OnInteract : null;
+            if (_hudCanvas != null)
             {
-                _promptText.text = $"{deckHint}   |   {actG}: {nearest.Label}";
-                if (DesktopInputRouter.WasInteractOrConfirmPressed())
-                    nearest.OnInteract?.Invoke();
-            }
-            else
-            {
-                _promptText.text = $"{deckHint}   |   Aproxime-se de um console, porta ou NPC para interagir";
+                Font font = _promptText != null ? _promptText.font : null;
+                _worldPrompt.Ensure(_hudCanvas.transform, font, () => _shipPromptClick?.Invoke());
+                bool show = nearest != null;
+                string text = show ? WorldInteractPromptView.CurrentInteractText(nearest.Label, socketIsName: false) : "";
+                Vector3 world = show ? nearest.WorldPos + Vector3.up * WorldInteractPromptView.WorldHeightOffset : Vector3.zero;
+                _worldPrompt.Tick(ShipCamera != null ? ShipCamera : Camera.main, world, text, show, Time.unscaledDeltaTime);
             }
         }
 
