@@ -98,11 +98,13 @@ namespace PlanetDiscover.Presentation.UI
         // 5. Dock Simétrico Inferior Central (Estilo Aion 2)
         private GameObject _centerDockRoot;
         private readonly List<BuffTileUi> _buffTiles = new List<BuffTileUi>(4);
-        private Image _heroHpFill;
-        private Image _heroHpFlashOverlay;
-        private Text _heroHpText;
-        private Image _heroMpFill;
-        private Text _heroMpText;
+        private LiquidVitalBarView _heroHpView;
+        private LiquidVitalBarView _heroMpView;
+        private readonly DelayedVitalBarModel _heroHpBar = new DelayedVitalBarModel(1f);
+        private readonly DelayedVitalBarModel _heroMpBar = new DelayedVitalBarModel(1f);
+        private readonly LiquidVitalFxModel _heroHpFx = new LiquidVitalFxModel();
+        private readonly LiquidVitalFxModel _heroMpFx = new LiquidVitalFxModel();
+        private object _heroBarsUnitRef;
         private Image _heroTpExpFill;
         private Image _heroExpFill;
         private Text _heroExpText;
@@ -133,8 +135,6 @@ namespace PlanetDiscover.Presentation.UI
         private float _heroHpDisplayPct = 1f;
         private float _heroMpTargetPct = 1f;
         private float _heroMpDisplayPct = 1f;
-        private int _lastHeroHp = -1;
-        private float _heroHitFlashTimer;
 
         private static readonly Color ObsidianGlass = new Color(0.03f, 0.05f, 0.08f, 0.68f);
         private static readonly Color GoldBorder = new Color(0.76f, 0.62f, 0.34f, 0.86f);
@@ -451,35 +451,15 @@ namespace PlanetDiscover.Presentation.UI
                 _buffTiles.Add(new BuffTileUi { Root = tileGo, Bg = tintImg, TimerText = timerTxt, TagText = tagTxt });
             }
 
-            // B. Asas Simétricas de Vida (Esquerda) e Mana (Direita)
-            // Asa Esquerda: HP Carmesim
-            var hpFrame = CreatePanel(_centerDockRoot.transform, "HeroHpWingFrame",
+            // B. Asas Simétricas de Vida (Esquerda) e Mana (Direita) — tubo de vidro oficial com líquido.
+            // Folga central: as tampas internas ficam em x=±38, 76 px entre elas (>> BarGapPx).
+            Vector2 heroBarSize = LiquidVitalBarView.SizeForWidth(260f);
+            _heroHpView = LiquidVitalBarView.Build(_centerDockRoot.transform, "HeroHpWingFrame",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(1f, 0f),
-                new Vector2(-38f, 92f), new Vector2(248f, 19f), new Color(0.11f, 0.03f, 0.04f, 0.94f));
-            var hpOut = hpFrame.AddComponent<Outline>();
-            hpOut.effectColor = GoldBorder;
-            hpOut.effectDistance = new Vector2(1.1f, -1.1f);
-            _heroHpFill = CreateFillImage(hpFrame.transform, "HpFill", new Color(0.84f, 0.16f, 0.19f, 1f));
-            // Overlay de flash quando o herói toma dano
-            var hpFlashGo = CreatePanel(hpFrame.transform, "HpHitFlash", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
-                Vector2.zero, Vector2.zero, new Color(1f, 0.92f, 0.82f, 0f));
-            _heroHpFlashOverlay = hpFlashGo.GetComponent<Image>();
-            _heroHpFlashOverlay.raycastTarget = false;
-            _heroHpText = CreateLabel(hpFrame.transform, "HpTxt", "100 / 100", 11, FontStyle.Bold, Color.white, TextAnchor.MiddleRight,
-                Vector2.zero, Vector2.one, new Vector2(6f, 0f), new Vector2(-10f, 0f));
-            AddShadow(_heroHpText.gameObject);
-
-            // Asa Direita: MP Azul-Ciano
-            var mpFrame = CreatePanel(_centerDockRoot.transform, "HeroMpWingFrame",
+                new Vector2(-38f, 91f), heroBarSize, LiquidVitalKind.Health, _font, 11);
+            _heroMpView = LiquidVitalBarView.Build(_centerDockRoot.transform, "HeroMpWingFrame",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 0f),
-                new Vector2(38f, 92f), new Vector2(248f, 19f), new Color(0.03f, 0.08f, 0.16f, 0.94f));
-            var mpOut = mpFrame.AddComponent<Outline>();
-            mpOut.effectColor = new Color(0.32f, 0.68f, 0.94f, 0.86f);
-            mpOut.effectDistance = new Vector2(1.1f, -1.1f);
-            _heroMpFill = CreateFillImage(mpFrame.transform, "MpFill", new Color(0.14f, 0.60f, 0.96f, 1f));
-            _heroMpText = CreateLabel(mpFrame.transform, "MpTxt", "40 / 40", 11, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft,
-                Vector2.zero, Vector2.one, new Vector2(10f, 0f), new Vector2(-6f, 0f));
-            AddShadow(_heroMpText.gameObject);
+                new Vector2(38f, 91f), heroBarSize, LiquidVitalKind.Mana, _font, 11);
 
             // Barra fina Dourada de TP correndo sob as asas
             var tpFrame = CreatePanel(_centerDockRoot.transform, "HeroTpExpStrip",
@@ -490,7 +470,7 @@ namespace PlanetDiscover.Presentation.UI
             // Etiqueta limpa da Classe Ativa do Personagem Principal (logo acima das asas!)
             var classBadge = CreatePanel(_centerDockRoot.transform, "ActiveClassBadge",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 114f), new Vector2(210f, 18f), new Color(0.03f, 0.05f, 0.10f, 0.78f));
+                new Vector2(0f, 128f), new Vector2(210f, 18f), new Color(0.03f, 0.05f, 0.10f, 0.78f));
             classBadge.GetComponent<Image>().raycastTarget = false;
             var cbOut = classBadge.AddComponent<Outline>();
             cbOut.effectColor = new Color(0.76f, 0.62f, 0.34f, 0.65f);
@@ -954,23 +934,29 @@ namespace PlanetDiscover.Presentation.UI
                 if (_heroExpText != null) _heroExpText.text = $"EXP {activeUnit.Experience:N0} / {expNeeded:N0} ({Mathf.RoundToInt(expPct * 100f)}%)";
             }
 
-            // Detecta dano no herói -> flash suave na barra de HP do herói!
-            if (_lastHeroHp > curHp && _lastHeroHp > 0)
-                _heroHitFlashTimer = 0.20f;
-            _lastHeroHp = curHp;
-
             _heroHpTargetPct = Mathf.Clamp01((float)curHp / maxHp);
             _heroMpTargetPct = Mathf.Clamp01((float)curMp / maxMp);
-            if (!Application.isPlaying)
+            object unitRef = activeUnit ?? (object)curHp;
+            if (!Application.isPlaying || !ReferenceEquals(_heroBarsUnitRef, unitRef))
             {
+                _heroBarsUnitRef = unitRef;
+                _heroHpBar.Snap(_heroHpTargetPct);
+                _heroMpBar.Snap(_heroMpTargetPct);
+                _heroHpFx.Snap(_heroHpTargetPct);
+                _heroMpFx.Snap(_heroMpTargetPct);
                 _heroHpDisplayPct = _heroHpTargetPct;
                 _heroMpDisplayPct = _heroMpTargetPct;
-                if (_heroHpFill != null) _heroHpFill.fillAmount = _heroHpDisplayPct;
-                if (_heroMpFill != null) _heroMpFill.fillAmount = _heroMpDisplayPct;
+            }
+            else
+            {
+                _heroHpBar.SetTarget(_heroHpTargetPct);
+                _heroMpBar.SetTarget(_heroMpTargetPct);
             }
 
-            if (_heroHpText != null) _heroHpText.text = $"{curHp:N0} / {maxHp:N0}";
-            if (_heroMpText != null) _heroMpText.text = $"{curMp:N0} / {maxMp:N0}";
+            if (_heroHpView != null && _heroHpView.ValueText != null)
+                _heroHpView.ValueText.text = $"{curHp:N0} / {maxHp:N0}";
+            if (_heroMpView != null && _heroMpView.ValueText != null)
+                _heroMpView.ValueText.text = $"{curMp:N0} / {maxMp:N0}";
             if (_centerLevelText != null) _centerLevelText.text = heroLv.ToString();
             if (_centerTpPowerText != null) _centerTpPowerText.text = isFreeArena ? $"TP {tpValue}" : $"Nv.{heroLv}";
             if (_heroTpExpFill != null) _heroTpExpFill.fillAmount = Mathf.Clamp01(tpValue / 3000f);
@@ -1284,23 +1270,18 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            // Transição suave estilo CSS ease-out nas asas de HP/MP do herói
-            float speed = Mathf.Clamp01(dt * 10f);
-            _heroHpDisplayPct = Mathf.Lerp(_heroHpDisplayPct, _heroHpTargetPct, speed);
-            _heroMpDisplayPct = Mathf.Lerp(_heroMpDisplayPct, _heroMpTargetPct, speed);
-            if (_heroHpFill != null) _heroHpFill.fillAmount = _heroHpDisplayPct;
-            if (_heroMpFill != null) _heroMpFill.fillAmount = _heroMpDisplayPct;
-
-            if (_heroHitFlashTimer > 0f && _heroHpFlashOverlay != null)
-            {
-                _heroHitFlashTimer = Mathf.Max(0f, _heroHitFlashTimer - dt);
-                float a = (_heroHitFlashTimer / 0.20f) * 0.72f;
-                _heroHpFlashOverlay.color = new Color(1f, 0.92f, 0.84f, a);
-            }
-            else if (_heroHpFlashOverlay != null && _heroHpFlashOverlay.color.a > 0f)
-            {
-                _heroHpFlashOverlay.color = new Color(1f, 0.92f, 0.84f, 0f);
-            }
+            // Barra líquida: preenche com suavização, rastro atrasado, onda no dano e pulso com vida baixa.
+            bool cheap = HudUiKit.CheapMotion;
+            _heroHpBar.Cheap = cheap;
+            _heroMpBar.Cheap = cheap;
+            _heroHpBar.Step(dt);
+            _heroMpBar.Step(dt);
+            _heroHpFx.Step(_heroHpBar, dt, cheap);
+            _heroMpFx.Step(_heroMpBar, dt, cheap);
+            _heroHpDisplayPct = _heroHpBar.Front;
+            _heroMpDisplayPct = _heroMpBar.Front;
+            _heroHpView?.Apply(_heroHpBar, _heroHpFx, null, cheap);
+            _heroMpView?.Apply(_heroMpBar, _heroMpFx, null, cheap);
         }
 
         private static string RoleGlyph(TrustAiRole role)

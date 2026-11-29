@@ -11,9 +11,9 @@ namespace PlanetDiscover.Presentation.UI
     /// <summary>
     /// HUD Unificado Compacto para cenas autônomas (Fase 1 Khar-Dûn e Nave-Mãe), com as molduras 2D
     /// já importadas em Resources/Textures/UI (sem caixas planas e sem arte gerada):
-    /// - Topo-Esquerdo: cartão ornamentado (frame_deity_gold) com brasão de nível (hud_center_diamond_crest),
+    /// - Topo-Esquerdo: cartão ornamentado (frame_deity_gold) com retrato do herói, brasão de nível,
     ///   nome, classe ativa (`✦ HERDEIRO DE ANU`) e Soberanos / Metais / Minerais.
-    /// - Inferior-Central: card 760×168 (Asas + orbes HP/MP + trilha de EXP + 8 slots em frame_card_slot).
+    /// - Inferior-Central: card 760×168 (Asas + barras líquidas oficiais de HP/MP + trilha de EXP + 8 slots em frame_card_slot).
     ///   A faixa solta de prompt [F] foi removida (o prompt flutuante no mundo cuida da interação).
     /// </summary>
     public sealed class CompactSceneVitalsAndClassBarHud : MonoBehaviour
@@ -41,20 +41,14 @@ namespace PlanetDiscover.Presentation.UI
         private Text _classBadgeText;
         private Text _levelBadgeText;
         private GameObject _portraitFrame;
-        private Image _hpFill;
-        private Image _hpGhost;
-        private Text _hpText;
-        private Image _mpFill;
-        private Image _mpGhost;
-        private Text _mpText;
+        private LiquidVitalBarView _hpView;
+        private LiquidVitalBarView _mpView;
         private readonly DelayedVitalBarModel _hpBar = new DelayedVitalBarModel(1f);
         private readonly DelayedVitalBarModel _mpBar = new DelayedVitalBarModel(1f);
+        private readonly LiquidVitalFxModel _hpFx = new LiquidVitalFxModel();
+        private readonly LiquidVitalFxModel _mpFx = new LiquidVitalFxModel();
         private object _barsHeroRef;
 
-        // Cores do rastro: perda = âmbar quente (lê bem sobre carmesim e ciano); cura = branco-esverdeado.
-        private static readonly Color HpLossGhost = new Color(1.00f, 0.80f, 0.46f, 0.95f);
-        private static readonly Color MpLossGhost = new Color(0.78f, 0.93f, 1.00f, 0.90f);
-        private static readonly Color HealGhost = new Color(0.62f, 1.00f, 0.74f, 0.80f);
         private Image _expFill;
         private Text _expText;
         private readonly List<MiniSkillSlot> _slots = new List<MiniSkillSlot>(8);
@@ -83,6 +77,9 @@ namespace PlanetDiscover.Presentation.UI
             BuildBottomVitalsAndSkillsDock(canvasRoot);
             HudShortcutsMenu.Install(canvasRoot, _font);
             Refresh(_session);
+            Canvas.ForceUpdateCanvases();
+            _hpView?.RefreshInsets();
+            _mpView?.RefreshInsets();
         }
 
         public void BindSession(GameSession session)
@@ -108,18 +105,10 @@ namespace PlanetDiscover.Presentation.UI
             _mpBar.Cheap = cheap;
             _hpBar.Step(dt);
             _mpBar.Step(dt);
-            ApplyBar(_hpBar, _hpFill, _hpGhost, HpLossGhost);
-            ApplyBar(_mpBar, _mpFill, _mpGhost, MpLossGhost);
-        }
-
-        private static void ApplyBar(DelayedVitalBarModel bar, Image fill, Image ghost, Color lossColor)
-        {
-            if (fill != null) fill.fillAmount = bar.Front;
-            if (ghost != null)
-            {
-                ghost.fillAmount = bar.Ghost;
-                ghost.color = bar.HealPreviewActive ? HealGhost : lossColor;
-            }
+            _hpFx.Step(_hpBar, dt, cheap);
+            _mpFx.Step(_mpBar, dt, cheap);
+            _hpView?.Apply(_hpBar, _hpFx, null, cheap);
+            _mpView?.Apply(_mpBar, _mpFx, null, cheap);
         }
 
         public void Refresh(GameSession session)
@@ -150,16 +139,18 @@ namespace PlanetDiscover.Presentation.UI
                     _barsHeroRef = hero;
                     _hpBar.Snap(hpPct);
                     _mpBar.Snap(mpPct);
-                    ApplyBar(_hpBar, _hpFill, _hpGhost, HpLossGhost);
-                    ApplyBar(_mpBar, _mpFill, _mpGhost, MpLossGhost);
+                    _hpFx.Snap(hpPct);
+                    _mpFx.Snap(mpPct);
                 }
                 else
                 {
                     _hpBar.SetTarget(hpPct);
                     _mpBar.SetTarget(mpPct);
                 }
-                if (_hpText != null) _hpText.text = $"HP {hero.CurrentHp:N0} / {hero.MaxHp:N0}";
-                if (_mpText != null) _mpText.text = $"MP {hero.CurrentMp:N0} / {hero.MaxMp:N0}";
+                string hpLabel = $"{hero.CurrentHp:N0} / {hero.MaxHp:N0}";
+                string mpLabel = $"{hero.CurrentMp:N0} / {hero.MaxMp:N0}";
+                if (_hpView != null && _hpView.ValueText != null) _hpView.ValueText.text = hpLabel;
+                if (_mpView != null && _mpView.ValueText != null) _mpView.ValueText.text = mpLabel;
                 if (_expFill != null) _expFill.fillAmount = expPct;
                 if (_expText != null) _expText.text = $"EXP {hero.Experience:N0} / {expReq:N0} ({Mathf.RoundToInt(expPct * 100f)}%)";
             }
@@ -414,22 +405,27 @@ namespace PlanetDiscover.Presentation.UI
             // Plinto central sob barras/slots
             var plinth = HudUiKit.CreateFramedRect(dock.transform, "DockPlinth",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 4f), new Vector2(_showSkillSlots ? 520f : 420f, _showSkillSlots ? 92f : 44f),
+                new Vector2(0f, 4f), new Vector2(_showSkillSlots ? 520f : 420f, _showSkillSlots ? 102f : 44f),
                 HudUiKit.TexPanelMain);
 
-            // Orbes de HP (esq.) e MP (dir.)
-            BuildVitalOrb(dock.transform, "HpOrb", new Vector2(-306f, 22f),
-                new Color(0.84f, 0.16f, 0.20f, 1f), HpLossGhost, "HP 130 / 130",
-                out _hpFill, out _hpGhost, out _hpText);
-            BuildVitalOrb(dock.transform, "MpOrb", new Vector2(306f, 22f),
-                new Color(0.14f, 0.60f, 0.96f, 1f), MpLossGhost, "MP 40 / 40",
-                out _mpFill, out _mpGhost, out _mpText);
+            // Barras líquidas oficiais de HP (esq.) e MP (dir.) — tubo de vidro com líquido, no topo do card,
+            // entre as asas; EXP logo abaixo e os 8 slots no plinto.
+            float baseY = _showSkillSlots ? 70f : 12f;
+            const float barGap = LiquidVitalBarView.BarGapPx;
+            float barW = (dockW - 20f - barGap) * 0.5f;
+            Vector2 barSize = LiquidVitalBarView.SizeForWidth(barW);
+            float barY = baseY + 36f;
+            _hpView = LiquidVitalBarView.Build(dock.transform, "HpBar",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(1f, 0f),
+                new Vector2(-barGap * 0.5f, barY), barSize, LiquidVitalKind.Health, _font, 11);
+            _mpView = LiquidVitalBarView.Build(dock.transform, "MpBar",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 0f),
+                new Vector2(barGap * 0.5f, barY), barSize, LiquidVitalKind.Mana, _font, 11);
 
             // Trilha de EXP com a moldura de HP de monstro (trilho estreito ornamentado)
-            float expY = _showSkillSlots ? 96f : 70f;
             var expGo = HudUiKit.CreateFramedRect(dock.transform, "ExpTrack",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, expY), new Vector2(420f, 44f), HudUiKit.TexSlimRow);
+                new Vector2(0f, baseY), new Vector2(420f, 34f), HudUiKit.TexSlimRow);
             var expHost = HudUiKit.CreateInsetHost(expGo.transform, "ExpInner", HudUiKit.InsetSlimRow);
             _expFill = CreateFill(expHost, new Color(0.54f, 0.36f, 0.96f, 0.96f));
             _expText = CreateLabel(expHost, "ExpTxt", "EXP 0 / 90 (0%)", 9, FontStyle.Bold,
@@ -499,42 +495,6 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             BuildSkillTooltip(dock.transform);
-        }
-
-        private void BuildVitalOrb(Transform parent, string name, Vector2 pos, Color fillCol, Color ghostCol, string label,
-            out Image fill, out Image ghost, out Text text)
-        {
-            var orb = HudUiKit.CreateFramedRect(parent, name,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                pos, new Vector2(118f, 118f), HudUiKit.TexOrb);
-            var inner = HudUiKit.CreateInsetHost(orb.transform, "OrbInner", HudUiKit.InsetOrb);
-
-            var bgGo = new GameObject("OrbBg", typeof(RectTransform), typeof(Image));
-            bgGo.transform.SetParent(inner, false);
-            var bgRt = (RectTransform)bgGo.transform;
-            bgRt.anchorMin = Vector2.zero; bgRt.anchorMax = Vector2.one;
-            bgRt.offsetMin = Vector2.zero; bgRt.offsetMax = Vector2.zero;
-            var bgImg = bgGo.GetComponent<Image>();
-            bgImg.color = new Color(fillCol.r * 0.18f, fillCol.g * 0.18f, fillCol.b * 0.18f, 0.95f);
-            bgImg.raycastTarget = false;
-
-            ghost = CreateFill(inner, ghostCol);
-            ghost.gameObject.name = "Ghost";
-            ghost.fillMethod = Image.FillMethod.Radial360;
-            ghost.fillOrigin = (int)Image.Origin360.Bottom;
-            ghost.fillClockwise = false;
-            fill = CreateFill(inner, fillCol);
-            fill.fillMethod = Image.FillMethod.Radial360;
-            fill.fillOrigin = (int)Image.Origin360.Bottom;
-            fill.fillClockwise = false;
-            // o fill do orbe não precisa da folga de 1px das barras
-            var frt = (RectTransform)fill.transform;
-            frt.offsetMin = Vector2.zero; frt.offsetMax = Vector2.zero;
-            var grt = (RectTransform)ghost.transform;
-            grt.offsetMin = Vector2.zero; grt.offsetMax = Vector2.zero;
-
-            text = CreateLabel(inner, "OrbTxt", label, 11, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         }
 
         private GameObject CreatePanel(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,
