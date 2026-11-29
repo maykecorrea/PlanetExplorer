@@ -69,6 +69,7 @@ namespace PlanetDiscover.EditorTools
                         if (!hasArch) ctx.ArchPos = ctx.WorldPos(67, 10);
                         ctx.DefaultFocus = ctx.WorldPos(11, 21);
                         ctx.Shots.Add(new Shot("1_deserto_nave", 11, 21, -35f, 24f));
+                        ctx.Shots.Add(new Shot("1b_areia_closeup", 8, 26, -35f, 11f));
                         ctx.Shots.Add(new Shot("2_areia_pedra", 26, 20, -35f, 24f));
                         ctx.Shots.Add(new Shot("3_rocha", 45, 20, -35f, 24f));
                         ctx.Shots.Add(new Shot("4_entrada_caverna", 63, 13, 45f, 24f));
@@ -260,9 +261,10 @@ namespace PlanetDiscover.EditorTools
                     default:
                         return CaveReadable(new[]
                         {
-                            Key("5_BossMagma", 12f, new Color(1.00f, 0.55f, 0.30f), 0.16f, new Vector3(58f, 60f, 0f), 0.90f,
-                                new Color(0.12f, 0.08f, 0.07f), new Color(0.09f, 0.05f, 0.04f), new Color(0.06f, 0.03f, 0.02f),
-                                new Color(0.07f, 0.035f, 0.03f), 0.015f, -0.08f, -6f, 18f, new Color(1.00f, 0.94f, 0.90f), 0.32f),
+                            // QA 29/11: ambiente menos vermelho (cinza-violeta frio) — o quente vem da lava (rebote + brasas), não do ar.
+                            Key("5_BossMagma", 12f, new Color(1.00f, 0.66f, 0.42f), 0.20f, new Vector3(58f, 60f, 0f), 0.90f,
+                                new Color(0.105f, 0.10f, 0.12f), new Color(0.08f, 0.072f, 0.08f), new Color(0.05f, 0.04f, 0.038f),
+                                new Color(0.05f, 0.04f, 0.045f), 0.015f, -0.02f, -10f, 16f, new Color(1.00f, 0.97f, 0.96f), 0.30f),
                             Key("5_CidadeKoor", 62f, new Color(0.80f, 0.74f, 0.90f), 0.20f, new Vector3(60f, -30f, 0f), 0.90f,
                                 new Color(0.13f, 0.12f, 0.15f), new Color(0.09f, 0.08f, 0.09f), new Color(0.04f, 0.035f, 0.035f),
                                 new Color(0.05f, 0.045f, 0.06f), 0.015f, -0.06f, -8f, 16f, new Color(0.97f, 0.96f, 1.00f), 0.30f),

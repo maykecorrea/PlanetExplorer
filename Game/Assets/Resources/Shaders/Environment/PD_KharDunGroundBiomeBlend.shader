@@ -25,6 +25,24 @@ Shader "PlanetDiscover/KharDun/GroundBiomeBlend"
         _RockTiling("Rocha Tiling (por 3,2 m)", Float) = 0.64
         _RockSmoothness("Rocha Smoothness", Range(0,1)) = 0.22
 
+        [Header(Rocha 2 e cavidade)]
+        _Rock2Map("Rocha 2 Albedo (manchas)", 2D) = "white" {}
+        [Normal] _Rock2Normal("Rocha 2 Normal", 2D) = "bump" {}
+        _Rock2Tint("Rocha 2 Tint", Color) = (1,1,1,1)
+        _Rock2Tiling("Rocha 2 Tiling (por 3,2 m)", Float) = 0.9
+        _Rock2Mix("Rocha 2: quanto entra", Range(0,1)) = 0
+        _RockCavity("Rocha: frestas escuras / topos claros", Range(0,1)) = 0
+
+        [Header(Areia anti repeticao)]
+        _SandAntiTile("Areia: mistura da 2a escala", Range(0,1)) = 0
+        _SandDetailScale("Areia: 2a escala (x tiling)", Float) = 0.43
+        _SandDotLift("Areia: clareia os pontinhos pretos", Range(0,1)) = 0
+
+        [Header(Gradiente de altura e borda superior)]
+        _HeightGradY("Altura (Y min, Y max) do gradiente", Vector) = (0,1,0,0)
+        _HeightGradDark("Escurece no pé (0 = desligado)", Range(0,1)) = 0
+        [HDR] _TopRimColor("Borda superior (emissão)", Color) = (0,0,0,0)
+
         [Header(Caverna)]
         _CaveMap("Caverna Albedo", 2D) = "white" {}
         [Normal] _CaveNormal("Caverna Normal", 2D) = "bump" {}
@@ -78,6 +96,8 @@ Shader "PlanetDiscover/KharDun/GroundBiomeBlend"
             TEXTURE2D(_SandNormal);
             TEXTURE2D(_RockMap);
             TEXTURE2D(_RockNormal);
+            TEXTURE2D(_Rock2Map);
+            TEXTURE2D(_Rock2Normal);
             TEXTURE2D(_CaveMap);
             TEXTURE2D(_CaveNormal);
 
@@ -103,6 +123,16 @@ Shader "PlanetDiscover/KharDun/GroundBiomeBlend"
                 half _MacroStrength;
                 half _AOStrength;
                 half _KindBrightness;
+                half4 _Rock2Tint;
+                float _Rock2Tiling;
+                half _Rock2Mix;
+                half _RockCavity;
+                half _SandAntiTile;
+                float _SandDetailScale;
+                half _SandDotLift;
+                float4 _HeightGradY;
+                half _HeightGradDark;
+                half4 _TopRimColor;
             CBUFFER_END
 
             struct Attributes
@@ -169,8 +199,31 @@ Shader "PlanetDiscover/KharDun/GroundBiomeBlend"
                 float2 uvRock = input.uv * _RockTiling;
                 float2 uvCave = input.uv * _CaveTiling;
 
+                // Ruído de baixa frequência (as próprias texturas em escala grande) para as variações abaixo.
+                half lowA = GroundLuma(SAMPLE_TEXTURE2D(_RockMap, sampler_SandMap, input.positionWS.xz * 0.021).rgb);
+                half lowB = GroundLuma(SAMPLE_TEXTURE2D(_SandMap, sampler_SandMap, input.positionWS.zx * 0.013 + 0.37).rgb);
+                // Normalizado pela média/desvio reais das texturas (ardósia 0,29 ± 0,05; areia 0,65 ± 0,13): 0..1 com média ~0,5.
+                half lowN = saturate(0.5h + (lowA - 0.286h) * 7.0h + (lowB - 0.648h) * 2.5h);
+
                 half4 sand = SAMPLE_TEXTURE2D(_SandMap, sampler_SandMap, uvSand);
+                // Areia: 2ª escala girada (quebra a grade dos pontinhos) + clareia os pontos pretos por manchas.
+                float2 uvSand2 = float2(uvSand.y, -uvSand.x) * _SandDetailScale + 0.21;
+                half4 sand2 = SAMPLE_TEXTURE2D(_SandMap, sampler_SandMap, uvSand2);
+                sand = lerp(sand, sand2, _SandAntiTile * smoothstep(0.25h, 0.75h, lowN));
+                half sandL = GroundLuma(sand.rgb);
+                half dot01 = saturate((0.48h - sandL) * 3.0h); // 1 = pontinho escuro
+                sand.rgb = lerp(sand.rgb, sand.rgb * 0.35h + half3(0.62h, 0.54h, 0.42h) * 0.65h, dot01 * _SandDotLift * (0.70h + 0.30h * lowN));
+
                 half4 rock = SAMPLE_TEXTURE2D(_RockMap, sampler_SandMap, uvRock);
+                // Rocha: frestas escuras, topos claros (pela luminância da própria textura) + manchas de uma 2ª rocha.
+                half rockL = GroundLuma(rock.rgb);
+                // Limiares no histograma real da ardósia (p5 0,20 · mediana 0,29 · p95 0,34): frestas de fato escurecem, topos clareiam.
+                half cav = smoothstep(0.20h, 0.32h, rockL);
+                rock.rgb *= lerp(1.0h, lerp(0.50h, 1.40h, cav) * lerp(0.78h, 1.22h, lowN), _RockCavity);
+                float2 uvRock2 = input.uv * _Rock2Tiling;
+                half4 rock2 = SAMPLE_TEXTURE2D(_Rock2Map, sampler_SandMap, uvRock2) * _Rock2Tint;
+                half r2 = _Rock2Mix * smoothstep(0.30h, 0.62h, lowN + (1.0h - cav) * 0.30h);
+                rock.rgb = lerp(rock.rgb, rock2.rgb, r2);
                 half4 cave = SAMPLE_TEXTURE2D(_CaveMap, sampler_SandMap, uvCave);
 
                 // Veios ciano do basalto da caverna: dessatura (pedido da investigação PROPOSTA_MAPA) e devolve um brilho contido.
@@ -204,10 +257,15 @@ Shader "PlanetDiscover/KharDun/GroundBiomeBlend"
                              + rock.rgb * _RockTint.rgb * b.y
                              + caveCol * _CaveTint.rgb * b.z;
                 albedo *= macroMul * kindMul;
+                // Gradiente de altura (paredes: pé escuro, topo claro contra o teto preto).
+                half hg = smoothstep(_HeightGradY.x, _HeightGradY.y, input.positionWS.y);
+                albedo *= lerp(1.0h - _HeightGradDark, 1.0h + _HeightGradDark * 0.35h, hg);
                 albedo = saturate(albedo);
 
                 half3 nSand = UnpackNormalScale(SAMPLE_TEXTURE2D(_SandNormal, sampler_SandMap, uvSand), _NormalStrength);
                 half3 nRock = UnpackNormalScale(SAMPLE_TEXTURE2D(_RockNormal, sampler_SandMap, uvRock), _NormalStrength);
+                half3 nRock2 = UnpackNormalScale(SAMPLE_TEXTURE2D(_Rock2Normal, sampler_SandMap, uvRock2), _NormalStrength);
+                nRock = normalize(lerp(nRock, nRock2, r2));
                 half3 nCave = UnpackNormalScale(SAMPLE_TEXTURE2D(_CaveNormal, sampler_SandMap, uvCave), _NormalStrength);
                 half3 normalTS = normalize(nSand * b.x + nRock * b.y + nCave * b.z + half3(0.0h, 0.0h, 0.001h));
 
@@ -217,7 +275,8 @@ Shader "PlanetDiscover/KharDun/GroundBiomeBlend"
                 surfaceData.metallic = 0.0h;
                 surfaceData.smoothness = dot(b, half3(_SandSmoothness, _RockSmoothness, _CaveSmoothness));
                 surfaceData.normalTS = normalTS;
-                surfaceData.emission = _VeinGlowColor.rgb * (veinMask * b.z);
+                surfaceData.emission = _VeinGlowColor.rgb * (veinMask * b.z)
+                                     + _TopRimColor.rgb * (hg * hg * (0.35h + 0.65h * saturate(input.normalWS.y)));
                 surfaceData.occlusion = lerp(1.0h, saturate(input.color.a), _AOStrength);
                 surfaceData.alpha = 1.0h;
                 surfaceData.clearCoatMask = 0.0h;

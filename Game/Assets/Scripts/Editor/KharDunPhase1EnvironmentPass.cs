@@ -49,6 +49,12 @@ namespace PlanetDiscover.EditorTools
         private const string TexSlateN = "Assets/Resources/Textures/PBR/mat_slate_armor_normal.png";
         private const string TexBasalt = "Assets/Resources/Textures/PBR/ground_rock.jpg";
         private const string TexBasaltN = "Assets/Resources/Textures/PBR/ground_rock_normal.png";
+        private const string TexSoil = "Assets/Resources/Textures/PBR/ground_soil.jpg";
+        private const string TexSoilN = "Assets/Resources/Textures/PBR/ground_soil_normal.png";
+        public const string CaveWallShaderPath = "Assets/Resources/Shaders/Environment/PD_KharDunCaveWallRim.shader";
+        /// <summary>Layer das colisões das bordas (só para o raio câmera->herói do fader). "Ignore Raycast" fica fora
+        /// do Physics.DefaultRaycastLayers, então clique/chão/combate não acertam essas colisões.</summary>
+        public const int EdgeOccluderLayer = 2;
         private const string TexTerracotta = "Assets/Resources/Textures/PBR/ground_terracotta.jpg";
         private const string TexTerracottaN = "Assets/Resources/Textures/PBR/ground_terracotta_normal.png";
 
@@ -178,6 +184,7 @@ namespace PlanetDiscover.EditorTools
             var fx = new FxMaterials();
             ApplyCrystalGlow(ctx, root.transform, fx);
             BuildFires(ctx, root.transform, fx);
+            BuildMagmaBounce(ctx, root.transform, fx);
 
             var atmo = root.AddComponent<KharDunZoneAtmosphere>();
             atmo.Sun = sun;

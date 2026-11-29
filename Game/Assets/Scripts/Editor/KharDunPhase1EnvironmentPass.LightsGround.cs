@@ -234,6 +234,18 @@ namespace PlanetDiscover.EditorTools
                         m.SetFloat("_NormalStrength", 0.55f);
                         m.SetFloat("_KindBrightness", 0.18f);
                         m.SetFloat("_AOStrength", 0.75f);
+                        // QA 29/11 (rocha/areia): frestas escuras + topos claros, manchas de cascalho quente,
+                        // areia com 2ª escala girada e pontinhos pretos clareados por manchas.
+                        m.SetTexture("_Rock2Map", Tex(TexSoil));
+                        m.SetTexture("_Rock2Normal", Tex(TexSoilN));
+                        // Solo tem luma ~0,29 como a ardósia: tint >1 para as manchas quentes clarearem, não escurecerem o chão.
+                        m.SetColor("_Rock2Tint", new Color(1.25f, 1.05f, 0.85f));
+                        m.SetFloat("_Rock2Tiling", 0.9f);
+                        m.SetFloat("_Rock2Mix", 0.45f);
+                        m.SetFloat("_RockCavity", 0.75f);
+                        m.SetFloat("_SandAntiTile", 0.8f);
+                        m.SetFloat("_SandDetailScale", 0.43f);
+                        m.SetFloat("_SandDotLift", 0.85f);
                     }
                     else
                     {
@@ -244,6 +256,8 @@ namespace PlanetDiscover.EditorTools
                         m.SetFloat("_NormalStrength", 0.80f);
                         m.SetFloat("_KindBrightness", 0f);
                         m.SetFloat("_AOStrength", 0.85f);
+                        m.SetFloat("_RockCavity", 0.55f);
+                        m.SetFloat("_SandAntiTile", 0.5f);
                     }
                 }
                 else
@@ -257,6 +271,14 @@ namespace PlanetDiscover.EditorTools
                     m.SetFloat("_NormalStrength", cliff ? 0.8f : 0.6f);
                     m.SetFloat("_KindBrightness", cliff ? 0f : 0.15f);
                     m.SetFloat("_AOStrength", 0.8f);
+                    m.SetFloat("_RockCavity", 0.45f);
+                    if (cliff)
+                    {
+                        // Paredes da caverna: pé escuro, topo mais claro + borda fria sutil contra o teto preto.
+                        m.SetVector("_HeightGradY", new Vector4(-1.5f, 3.5f, 0f, 0f));
+                        m.SetFloat("_HeightGradDark", 0.28f);
+                        m.SetColor("_TopRimColor", new Color(0.010f, 0.015f, 0.022f));
+                    }
                 }
                 m.SetFloat("_VeinDesaturate", ctx.IsCave ? 0.35f : 0.6f);
                 m.SetFloat("_HeightBlend", 1.2f);
