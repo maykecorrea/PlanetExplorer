@@ -1,0 +1,205 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace PlanetDiscover.Editor
+{
+    /// <summary>
+    /// QA em batch do Morro da Meditação de Valerius Korr (Cenário A): monta a cena como no jogo, faz o herói subir a escada
+    /// pelo A*, confere o gatilho de 5 m e a pose (malha assada x platô) e salva capturas antes/depois.
+    /// Linha de comando (um Unity por vez, sem build):
+    ///   xvfb-run -a -s "-screen 0 1920x1080x24" Unity -batchmode -quit -projectPath &lt;copia&gt; \
+    ///     -executeMethod PlanetDiscover.Editor.ValeriusMeditationCaptureRunner.Run -logFile &lt;log&gt;
+    /// Saída: pasta da variável PD_MEDITATE_OUT (padrão /var/tmp/pe_med_out).
+    /// </summary>
+    public static class ValeriusMeditationCaptureRunner
+    {
+        public static void Run()
+        {
+            string outDir = Environment.GetEnvironmentVariable("PD_MEDITATE_OUT");
+            if (string.IsNullOrEmpty(outDir)) outDir = "/var/tmp/pe_med_out";
+            Directory.CreateDirectory(outDir);
+            var log = new StringBuilder();
+            int exit = 0;
+            try
+            {
+                RunInternal(outDir, log);
+            }
+            catch (Exception e)
+            {
+                log.AppendLine("EXCEPTION " + e);
+                exit = 1;
+            }
+            File.WriteAllText(Path.Combine(outDir, "report.txt"), log.ToString());
+            if (Application.isBatchMode) EditorApplication.Exit(exit);
+        }
+
+        private static void RunInternal(string outDir, StringBuilder log)
+        {
+            EditorSceneManager.OpenScene("Assets/Scenes/Scene_KharDun_CenarioA.unity", OpenSceneMode.Single);
+            var ctrl = UnityEngine.Object.FindFirstObjectByType<KharDunSceneRuntimeController>();
+            var cam = ctrl != null && ctrl.TacticalCamera != null ? ctrl.TacticalCamera : Camera.main;
+            Vector3 seat = ValeriusMeditationHill.CellCenter(66, 27, ValeriusMeditationHill.PlateauY);
+
+            // ANTES (cena salva, sem o morro)
+            Physics.SyncTransforms();
+            CaptureTactical(cam, new Vector3(seat.x, 0.9f, seat.z), 24f, 38f, -35f, Path.Combine(outDir, "00_before_game_camera.png"));
+
+            var session = new GameSession();
+            session.Journey.HeroCreated = true;
+            session.Journey.HeroName = "Kael";
+            ctrl.InitializeRuntime(session, createHudAndModals: false);
+            Physics.SyncTransforms();
+
+            var hill = ctrl.MeditationHill;
+            log.AppendLine($"hill={(hill != null && hill.Root != null)} props={hill?.PropCount} colliders={hill?.ColliderCount} mentor={(hill?.Mentor != null)} poseReady={(hill?.Pose != null && hill.Pose.IsReady)}");
+            if (hill?.Pose != null)
+            {
+                hill.Pose.EvaluateAt(1.2f);
+                log.AppendLine($"mentor pos={hill.Mentor.position} standingH={hill.Pose.StandingHeightMeters:F2}");
+                ReportBones(hill.Pose.TargetAnimator, log);
+                ReportClipping(hill.Mentor, ValeriusMeditationHill.PlateauY, log);
+            }
+
+            // Herói sobe do corredor (62,30) até o platô seguindo o A* do jogo
+            var nav = ctrl.NavGraph;
+            var path = new List<PlanetDiscover.Core.Navigation.NavPoint>();
+            bool ok = nav.FindPath(60, 21, 67, 27, path);
+            log.AppendLine($"A* junction->plateau ok={ok} cells={path.Count}");
+            Teleport(ctrl, nav.CellCenterX(60), nav.CellCenterZ(21));
+            float maxY = 0f;
+            int idx = 1, steps = 0;
+            while (ok && idx < path.Count && steps < 4000)
+            {
+                Vector3 p = ctrl.CameraFocusPoint;
+                Vector3 target = new Vector3(path[idx].X, 0f, path[idx].Z);
+                Vector3 d = target - new Vector3(p.x, 0f, p.z);
+                if (d.magnitude < 0.3f) { idx++; continue; }
+                d.Normalize();
+                Quaternion yaw = Quaternion.Euler(0f, -35f, 0f);
+                Vector2 input = new Vector2(Vector3.Dot(d, yaw * Vector3.right), Vector3.Dot(d, yaw * Vector3.forward));
+                ctrl.SimulateMovementStep(input, 1f / 30f);
+                maxY = Mathf.Max(maxY, ctrl.CurrentHeroGroundY);
+                steps++;
+                if (steps % 30 == 0) log.AppendLine($"  step {steps} pos={ctrl.CameraFocusPoint} groundY={ctrl.CurrentHeroGroundY:F2} wp={idx}/{path.Count}");
+            }
+            Vector3 end = ctrl.CameraFocusPoint;
+            log.AppendLine($"climb end={end} groundY={ctrl.CurrentHeroGroundY:F2} maxY={maxY:F2} steps={steps} reachedPlateau={(ctrl.CurrentHeroGroundY > 4.3f)}");
+            bool within = MeditatingMentorCutsceneRules.IsWithinTrigger(end.x, ctrl.CurrentHeroGroundY, end.z, seat.x, seat.y, seat.z);
+            log.AppendLine($"trigger within at end={within} dist={Vector3.Distance(new Vector3(end.x, ctrl.CurrentHeroGroundY, end.z), seat):F2}");
+
+            // Capturas: câmera do jogo (pitch 38, yaw -35, 24 m) com o herói ao pé da escada, mais perto, e close do mestre
+            Teleport(ctrl, nav.CellCenterX(62), nav.CellCenterZ(29));
+            ctrl.HeroAnimator?.EvaluateGraphStepForBatch(0.2f);
+            hill?.Pose?.EvaluateAt(0.4f);
+            Physics.SyncTransforms();
+            CaptureTactical(cam, new Vector3(seat.x - 1.5f, 1.6f, seat.z - 2.2f), 24f, 38f, -35f, Path.Combine(outDir, "01_game_camera_hero_at_stairs.png"));
+            CaptureTactical(cam, new Vector3(seat.x - 0.5f, 2.6f, seat.z - 1.2f), 15f, 38f, -35f, Path.Combine(outDir, "02_game_camera_zoom.png"));
+            CaptureTactical(cam, new Vector3(seat.x, 2.4f, seat.z), 20f, 34f, 55f, Path.Combine(outDir, "03_rotated_camera_Q.png"));
+
+            Teleport(ctrl, nav.CellCenterX(68), nav.CellCenterZ(28));
+            ctrl.FaceHeroTowards(seat);
+            ctrl.HeroAnimator?.EvaluateGraphStepForBatch(0.2f);
+            Physics.SyncTransforms();
+            CaptureTactical(cam, new Vector3(seat.x + 0.8f, seat.y, seat.z - 0.6f), 12f, 36f, -35f, Path.Combine(outDir, "04_hero_on_plateau.png"));
+
+            if (hill?.Mentor != null)
+            {
+                Transform m = hill.Mentor;
+                Vector3 fwd = m.forward; fwd.y = 0f; fwd.Normalize();
+                Vector3 right = Vector3.Cross(Vector3.up, fwd);
+                Teleport(ctrl, nav.CellCenterX(62), nav.CellCenterZ(22)); // tira o herói do close
+                Physics.SyncTransforms();
+                CaptureFrom(cam, seat + fwd * 3.4f + right * 1.1f + Vector3.up * 1.5f, seat + Vector3.up * 0.75f, 34f, Path.Combine(outDir, "05_closeup_front.png"));
+                CaptureFrom(cam, seat - fwd * 2.6f + right * 2.2f + Vector3.up * 1.3f, seat + Vector3.up * 0.7f, 38f, Path.Combine(outDir, "06_closeup_back_cape.png"));
+                CaptureFrom(cam, seat + right * 3.2f + Vector3.up * 0.55f, seat + Vector3.up * 0.55f, 34f, Path.Combine(outDir, "07_closeup_side_profile.png"));
+            }
+            log.AppendLine("DONE");
+        }
+
+        private static void Teleport(KharDunSceneRuntimeController ctrl, float x, float z)
+        {
+            // Usa o próprio passo de movimento (zero input) para reassentar: posiciona o foco e o herói direto
+            ctrl.CameraFocusPoint = new Vector3(x, ctrl.NavGraph.CellWorldY(ctrl.NavGraph.WorldToCell(x, z, out int gx, out int gy) ? gx : 0, gy), z);
+            var hero = ctrl.HeroTransform;
+            float g = HeroRuntimeSpawnAndLocomotion.SampleGroundY(ctrl.CameraFocusPoint, ctrl.CameraFocusPoint.y, hero, ctrl.PartnerTransform);
+            ctrl.CameraFocusPoint = new Vector3(x, g, z);
+            if (hero != null) hero.position = new Vector3(x, g + 0.0f, z);
+            ctrl.SimulateMovementStep(Vector2.zero, 1f / 30f);
+        }
+
+        private static void ReportBones(Animator a, StringBuilder log)
+        {
+            if (a == null) return;
+            foreach (var hb in new[] { HumanBodyBones.Hips, HumanBodyBones.Head, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot,
+                         HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, HumanBodyBones.LeftHand, HumanBodyBones.RightHand })
+            {
+                var t = a.GetBoneTransform(hb);
+                if (t != null) log.AppendLine($"  bone {hb} {t.position}");
+            }
+        }
+
+        private static void ReportClipping(Transform mentor, float groundY, StringBuilder log)
+        {
+            int below = 0, total = 0;
+            float minY = float.PositiveInfinity;
+            foreach (var smr in mentor.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                var baked = new Mesh();
+                smr.BakeMesh(baked, true);
+                var vs = baked.vertices;
+                var m = smr.transform.localToWorldMatrix;
+                for (int i = 0; i < vs.Length; i++)
+                {
+                    var w = m.MultiplyPoint3x4(vs[i]);
+                    total++;
+                    minY = Mathf.Min(minY, w.y);
+                    if (w.y < groundY - 0.03f) below++;
+                }
+                UnityEngine.Object.DestroyImmediate(baked);
+            }
+            log.AppendLine($"clipping: verts={total} belowPlateau(>3cm)={below} ({(total > 0 ? below * 100f / total : 0f):F2}%) minY={minY:F3} plateauY={groundY:F3}");
+        }
+
+        private static void CaptureTactical(Camera cam, Vector3 focus, float dist, float pitch, float yaw, string path)
+        {
+            Quaternion rot = Quaternion.Euler(pitch, yaw, 0f);
+            CaptureFrom(cam, focus - (rot * Vector3.forward) * dist, focus + Vector3.up * 1.1f, 38f, path);
+        }
+
+        private static void CaptureFrom(Camera cam, Vector3 pos, Vector3 look, float fov, string path)
+        {
+            Vector3 oldPos = cam.transform.position;
+            Quaternion oldRot = cam.transform.rotation;
+            float oldFov = cam.fieldOfView;
+            cam.fieldOfView = fov;
+            cam.transform.position = pos;
+            cam.transform.LookAt(look);
+            var rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
+            rt.Create();
+            cam.targetTexture = rt;
+            cam.Render();
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(1920, 1080, TextureFormat.RGB24, false, false);
+            tex.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prev;
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            cam.targetTexture = null;
+            rt.Release();
+            UnityEngine.Object.DestroyImmediate(tex);
+            UnityEngine.Object.DestroyImmediate(rt);
+            cam.fieldOfView = oldFov;
+            cam.transform.position = oldPos;
+            cam.transform.rotation = oldRot;
+        }
+    }
+}

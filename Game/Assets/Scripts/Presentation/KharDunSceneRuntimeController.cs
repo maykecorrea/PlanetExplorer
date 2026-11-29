@@ -177,6 +177,18 @@ namespace PlanetDiscover.Presentation
         private float _clickStopDist;
         private string _lastSafeSocketName;
         private float _clickStuckTimer;
+        private ValeriusMeditationHill.Result _meditationHill;
+
+        /// <summary>
+        /// Pedido de entrada de Valerius Korr na party, disparado no instante em que o vídeo dele termina, é pulado,
+        /// falha ou não existe. Se ninguém escutar (modal de entrada ainda não ligado), recruta direto com o aviso padrão.
+        /// </summary>
+        public static event Action<KharDunSceneRuntimeController> ValeriusPartyJoinRequested;
+
+        /// <summary>Fim do vídeo de introdução de Valerius (Played/Skipped/MissingFile/PlaybackError).</summary>
+        public event Action<StoryCutsceneOutcome> ValeriusIntroCompleted;
+
+        public ValeriusMeditationHill.Result MeditationHill => _meditationHill;
 
         public WalkGridNavGraph NavGraph => _nav;
         public KharDunWorldCombatController WorldCombat => _worldCombat;
@@ -242,6 +254,10 @@ namespace PlanetDiscover.Presentation
             else if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares) _gridB = KharDunCenarioBGridData.Build();
             else _gridC = KharDunCenarioCGridData.Build();
             BuildNavGraph();
+
+            // Morro da Meditação de Valerius Korr (antes do herói: o chão da escada/platô precisa existir no spawn/snap)
+            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave)
+                _meditationHill = ValeriusMeditationHill.Ensure();
 
             FindSceneActors();
             HD2DEnvironmentController.HarmonizeActiveSceneVolumes(IsDarkCavernScene);
@@ -478,6 +494,7 @@ namespace PlanetDiscover.Presentation
                 var a = allAnimators[i];
                 if (a == null || a.avatar == null || !a.avatar.isHuman) continue;
                 GameObject go = a.gameObject;
+                if (go.GetComponentInParent<MeditationPoseDriver>() != null) continue; // Valerius meditando: pose própria
                 if (_heroActor != null && (go.transform == _heroActor || go.transform.IsChildOf(_heroActor))) continue;
                 if (_partnerActor != null && (go.transform == _partnerActor || go.transform.IsChildOf(_partnerActor))) continue;
 
@@ -583,6 +600,7 @@ namespace PlanetDiscover.Presentation
             _worldCombat?.HandlePointer(chestClicked);
             UpdateHeroAndCamera(dt);
             ScanNearestInteractable();
+            if (TickValeriusIntroTrigger()) return;
             _worldCombat?.Tick(dt);
 
             if (DesktopInputRouter.WasInteractOrConfirmPressed())
@@ -876,6 +894,70 @@ namespace PlanetDiscover.Presentation
             return true;
         }
 
+        // ===================== Valerius Korr: vídeo de introdução (1×) e entrada na party =====================
+        /// <summary>Herói a ~5 m do mestre no topo do morro: toca o vídeo uma vez por save. True se começou agora.</summary>
+        private bool TickValeriusIntroTrigger()
+        {
+            if (SceneKind != KharDunSceneKind.CenarioA_CrateraDaNave || _meditationHill == null || Session?.Chapter01Trilogy == null)
+                return false;
+            var prog = Session.Chapter01Trilogy;
+            Vector3 seat = _meditationHill.MentorSeatPoint;
+            bool within = MeditatingMentorCutsceneRules.IsWithinTrigger(
+                CameraFocusPoint.x, _currentHeroGroundY, CameraFocusPoint.z, seat.x, seat.y, seat.z);
+            if (!within) { _valeriusIntroArmed = true; return false; }
+            bool playing = CutsceneVideoOverlay != null && CutsceneVideoOverlay.IsPlaying;
+            if (!MeditatingMentorCutsceneRules.ShouldTriggerIntro(within, false,
+                    prog.HasWatchedCutscene(MeditatingMentorCutsceneRules.ValeriusIntroCutsceneId),
+                    prog.ValeriusKorrRecruited, playing))
+                return false;
+            // Já disparou nesta visita ao raio (ex.: modal de entrada recusado): só de novo depois de sair e voltar
+            if (!_valeriusIntroArmed) return false;
+            PlayValeriusIntroCutscene();
+            return true;
+        }
+
+        private bool _valeriusIntroArmed = true;
+
+        /// <summary>Vídeo StreamingAssets/Cutscenes/valerius_korr_intro.mp4 em tela cheia; o Completed abre a entrada na party.</summary>
+        public void PlayValeriusIntroCutscene()
+        {
+            if (CutsceneVideoOverlay == null)
+                CutsceneVideoOverlay = GetComponent<CutsceneVideoOverlayController>() ?? gameObject.AddComponent<CutsceneVideoOverlayController>();
+            if (CutsceneVideoOverlay.IsPlaying) return;
+            ClearClickMove();
+            _valeriusIntroArmed = false;
+            if (_promptText != null) _promptText.text = "";
+            _nearestInteractable = null;
+            _nearestInteractableName = "";
+            CutsceneVideoOverlay.TryPlayStoryCutscene(MeditatingMentorCutsceneRules.ValeriusIntroVideoRelativePath, OnValeriusIntroCompleted);
+        }
+
+        private void OnValeriusIntroCompleted(StoryCutsceneOutcome outcome)
+        {
+            var prog = Session?.Chapter01Trilogy;
+            bool join = MeditatingMentorCutsceneRules.ApplyOutcome(prog, outcome);
+            ClearClickMove();
+            HeroInputLockSeconds = Mathf.Max(HeroInputLockSeconds, 0.15f); // a tecla do pulo não vira ataque/clique no mapa
+            ValeriusIntroCompleted?.Invoke(outcome);
+            if (join) BeginValeriusPartyJoin();
+            else SyncSceneVisualsWithProgress();
+        }
+
+        /// <summary>Abre a entrada de Valerius na party (modal, se houver quem escute; senão recruta direto).</summary>
+        public void BeginValeriusPartyJoin()
+        {
+            var prog = Session?.Chapter01Trilogy;
+            if (prog == null || prog.ValeriusKorrRecruited) return;
+            if (ValeriusPartyJoinRequested != null)
+            {
+                ValeriusPartyJoinRequested.Invoke(this);
+                return;
+            }
+            prog.RecruitValeriusKorrAtEastGate();
+            SyncSceneVisualsWithProgress();
+            ShowToast("Valerius Korr juntou-se ao grupo! Entrada da Caverna (Cenário B) liberada.");
+        }
+
         private void ScanNearestInteractable()
         {
             _nearestInteractable = null;
@@ -958,9 +1040,9 @@ namespace PlanetDiscover.Presentation
             }
             if (n == "Socket_Personagem_Leste")
             {
-                prog.RecruitValeriusKorrAtEastGate();
-                SyncSceneVisualsWithProgress();
-                ShowToast("Valerius Korr juntou-se ao grupo! Entrada da Caverna (Cenário B) liberada.");
+                if (prog.ValeriusKorrRecruited) { ShowToast("Valerius Korr já está no grupo."); return; }
+                if (!prog.HasWatchedCutscene(MeditatingMentorCutsceneRules.ValeriusIntroCutsceneId)) PlayValeriusIntroCutscene();
+                else BeginValeriusPartyJoin();
                 return;
             }
             if (n == "Trigger_ToCenarioB" || n == "Socket_CaveEntrance_Arch")

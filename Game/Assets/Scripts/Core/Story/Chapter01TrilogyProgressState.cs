@@ -32,6 +32,8 @@ namespace PlanetDiscover.Core.Story
         public List<string> DefeatedMiniBossIds = new List<string>();
         public List<string> OpenedChestSocketIds = new List<string>();
         public List<string> ActivatedCheckpointIds = new List<string>();
+        // Vídeos de história já vistos (ou pulados) neste save — ex.: "valerius_korr_intro" (toca 1× só)
+        public List<string> WatchedCutsceneIds = new List<string>();
 
         // Conclusão da 1ª Fase (Cenário C)
         public bool Phase1Completed;
@@ -71,6 +73,18 @@ namespace PlanetDiscover.Core.Story
         {
             if (!string.IsNullOrEmpty(checkpointId) && !ActivatedCheckpointIds.Contains(checkpointId))
                 ActivatedCheckpointIds.Add(checkpointId);
+        }
+
+        public bool HasWatchedCutscene(string cutsceneId) =>
+            !string.IsNullOrEmpty(cutsceneId) && WatchedCutsceneIds != null && WatchedCutsceneIds.Contains(cutsceneId);
+
+        public bool MarkCutsceneWatched(string cutsceneId)
+        {
+            if (string.IsNullOrEmpty(cutsceneId)) return false;
+            if (WatchedCutsceneIds == null) WatchedCutsceneIds = new List<string>();
+            if (WatchedCutsceneIds.Contains(cutsceneId)) return false;
+            WatchedCutsceneIds.Add(cutsceneId);
+            return true;
         }
 
         public void RecruitValeriusKorrAtEastGate()

@@ -99,6 +99,7 @@ namespace PlanetDiscover.Core.Story
             var g = new KharDunCenarioAGridData();
             g.GenerateLayout();
             g.GenerateRockCliffsAndWalls();
+            g.CarveValeriusMeditationHill();
             g.RegisterAllSockets();
             return g;
         }
@@ -312,6 +313,48 @@ namespace PlanetDiscover.Core.Story
                 if (!isOuterBorder && d >= 2)
                     h = Math.Min(6, Math.Max(4, h + (((x * 7 + y * 13) % 3) == 0 ? 1 : 0)));
                 ElevationSteps[x, y] = h;
+            }
+        }
+
+        // ==================== MONTANHA DA MEDITAÇÃO DE VALERIUS KORR (Personagem Leste) ====================
+        // Morro pequeno no lugar da clareira (x 64..70, y 25..31): platô 4×3 no topo (nível 10 = 4,5 m) com Valerius
+        // meditando em (66, 27) e escadaria em "L" pela face sul (visível na câmera padrão), 1 degrau do grid por tile:
+        // (63,30)=3 → (68,30)=8 → (68,29)=9 → platô (68,28)=10. O resto do retângulo é rocha não-andável.
+        public const int MeditationHillMinX = 64, MeditationHillMaxX = 70, MeditationHillMinY = 25, MeditationHillMaxY = 31;
+        public const int MeditationPlateauMinX = 65, MeditationPlateauMaxX = 68, MeditationPlateauMinY = 26, MeditationPlateauMaxY = 28;
+        public const int MeditationPlateauElevation = 10;
+
+        /// <summary>Células da escadaria em ordem de subida (x, y, degrau). A última encosta no platô.</summary>
+        public static readonly (int x, int y, int elev)[] MeditationStairCells =
+        {
+            (63, 30, 3), (64, 30, 4), (65, 30, 5), (66, 30, 6), (67, 30, 7), (68, 30, 8), (68, 29, 9)
+        };
+
+        public static bool IsMeditationPlateauCell(int x, int y) =>
+            x >= MeditationPlateauMinX && x <= MeditationPlateauMaxX && y >= MeditationPlateauMinY && y <= MeditationPlateauMaxY;
+
+        private void CarveValeriusMeditationHill()
+        {
+            for (int x = MeditationHillMinX; x <= MeditationHillMaxX; x++)
+            for (int y = MeditationHillMinY; y <= MeditationHillMaxY; y++)
+            {
+                Kinds[x, y] = KharDunTileKind.CliffRock;
+                Walkable[x, y] = false;
+                // Bloco do dresser fica SEMPRE abaixo da rocha esculpida em runtime (mureta sul e canto sudeste são baixos)
+                ElevationSteps[x, y] = y == MeditationHillMaxY ? 1 : (x >= 69 && y >= 29 ? 4 : 9);
+            }
+            for (int x = MeditationPlateauMinX; x <= MeditationPlateauMaxX; x++)
+            for (int y = MeditationPlateauMinY; y <= MeditationPlateauMaxY; y++)
+            {
+                Kinds[x, y] = KharDunTileKind.EastPersonagem;
+                Walkable[x, y] = true;
+                ElevationSteps[x, y] = MeditationPlateauElevation;
+            }
+            foreach (var c in MeditationStairCells)
+            {
+                Kinds[c.x, c.y] = KharDunTileKind.EastPersonagem;
+                Walkable[c.x, c.y] = true;
+                ElevationSteps[c.x, c.y] = c.elev;
             }
         }
 

@@ -1,0 +1,6 @@
+Cutscenes de história (tocadas por CutsceneVideoOverlayController.TryPlayStoryCutscene).
+
+valerius_korr_intro.mp4  -> intro do Valerius Korr meditando no topo do morro (Khar-Dûn, Cenário A, porta da caverna).
+  Dispara ao chegar a ~5 m dele (ou ao interagir). Toca 1x por save, Esc/botão pula; ao terminar/pular abre a entrada na party.
+  Recomendado: H.264 + AAC, 1920x1080, 30 fps. O áudio do vídeo fica mudo por regra do jogo (a BGM continua).
+  Sem o arquivo: o jogo pula a cutscene sem erro e segue direto para a entrada na party.
