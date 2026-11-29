@@ -532,3 +532,48 @@
     -unity-background-scale-mode: scale-to-fit;
 }
 
+
+/* ===== Molduras oficiais (login + HUD) ===== */
+.pd-frame-card,
+.pd-frame-btn-gold,
+.pd-frame-btn-ghost,
+.pd-frame-keycap,
+.pd-has-art-bg {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 0;
+}
+
+.pd-keycap {
+    min-width: 28px;
+    height: 26px;
+    padding: 0 8px;
+    margin-right: 6px;
+    margin-bottom: 6px;
+    background-color: rgba(10, 20, 40, 0.96);
+    border-width: 1.5px;
+    border-color: #D6B254;
+    border-radius: 6px;
+    color: #F6E2A0;
+    font-size: 12px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    border-bottom-width: 3px;
+}
+
+.pd-keycap.pd-frame-keycap {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-bottom-width: 0;
+    border-radius: 0;
+    min-width: 58px;
+    height: 58px;
+    padding: 0 8px;
+    margin-right: 8px;
+    margin-bottom: 8px;
+    color: #F6E2A0;
+    font-size: 13px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}

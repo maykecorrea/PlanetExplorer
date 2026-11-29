@@ -695,6 +695,8 @@ namespace PlanetDiscover.Presentation.UI
 
                 var row = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, marginBottom = 6 } };
                 ApplyFieldBarArt(row);
+                row.style.height = 64;
+                row.style.minHeight = 64;
                 var name = new Label(info.Label);
                 name.style.flexGrow = 1;
                 name.style.fontSize = 13;
@@ -703,12 +705,8 @@ namespace PlanetDiscover.Presentation.UI
                 if (!string.IsNullOrEmpty(info.Notes))
                     name.tooltip = info.Notes;
                 var action = info.Action;
-                var btn = CreateFramedButton(GameInputBindings.KeycapOf(action), "btn_login_gold_primary",
-                    () => BeginRebind(action), 36f, goldText: true);
-                btn.style.minWidth = 108;
-                btn.style.marginBottom = 0;
-                btn.style.marginRight = 0;
-                btn.style.flexShrink = 0;
+                // Mesmo padrão do tutorial (pd-frame-keycap / frame_card_slot, esticado, 58px).
+                var btn = CreateKeycapButton(GameInputBindings.KeycapOf(action), () => BeginRebind(action));
                 _bindButtons[action] = btn;
                 row.Add(name);
                 row.Add(btn);
@@ -759,6 +757,8 @@ namespace PlanetDiscover.Presentation.UI
                 if (kv.Value == null) continue;
                 bool listening = GameInputBindings.IsListening && GameInputBindings.ListeningAction == kv.Key;
                 kv.Value.text = listening ? "…" : GameInputBindings.KeycapOf(kv.Key);
+                if (kv.Value.ClassListContains("pd-frame-keycap"))
+                    ApplyKeycapMetrics(kv.Value);
             }
         }
 
@@ -816,6 +816,10 @@ namespace PlanetDiscover.Presentation.UI
             el.style.backgroundColor = Color.clear;
             el.style.unityBackgroundImageTintColor = Color.white;
             el.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+            el.style.unitySliceLeft = 0;
+            el.style.unitySliceRight = 0;
+            el.style.unitySliceTop = 0;
+            el.style.unitySliceBottom = 0;
             el.style.borderTopWidth = 0;
             el.style.borderBottomWidth = 0;
             el.style.borderLeftWidth = 0;
@@ -868,6 +872,59 @@ namespace PlanetDiscover.Presentation.UI
             btn.RegisterCallback<MouseEnterEvent>(_ => btn.style.unityBackgroundImageTintColor = hover);
             btn.RegisterCallback<MouseLeaveEvent>(_ => btn.style.unityBackgroundImageTintColor = idle);
             return btn;
+        }
+
+
+        // Mesmo tamanho e regra do tutorial (PdOrnateFrameStyle.KeycapSize / ApplyKeycap em 5b6d758):
+        // frame_card_slot é quadrado; 9-slice de 48px esmaga um keycap de ~58px — estica uniforme.
+        private const int BindKeycapSize = 58;
+        private static readonly Color BindKeycapLabel = new Color(0.965f, 0.886f, 0.627f, 1f);
+
+        private Button CreateKeycapButton(string text, Action onClick)
+        {
+            var btn = new Button(onClick) { text = text };
+            btn.AddToClassList("pd-keycap");
+            btn.AddToClassList("pd-frame-keycap");
+            btn.AddToClassList("pd-has-art-bg");
+            ApplyStretchedArt(btn, "frame_card_slot");
+            ApplyKeycapMetrics(btn);
+            Color idle = Color.white;
+            Color hover = new Color(1.06f, 1.06f, 1.08f, 1f);
+            btn.RegisterCallback<MouseEnterEvent>(_ => btn.style.unityBackgroundImageTintColor = hover);
+            btn.RegisterCallback<MouseLeaveEvent>(_ => btn.style.unityBackgroundImageTintColor = idle);
+            return btn;
+        }
+
+        private static void ApplyKeycapMetrics(Button btn)
+        {
+            if (btn == null) return;
+            string labelText = btn.text ?? "";
+            int minW = BindKeycapSize;
+            if (labelText.Length > 2)
+                minW = Mathf.Max(BindKeycapSize, labelText.Length * 11 + 28);
+            btn.style.minWidth = minW;
+            btn.style.width = StyleKeyword.Auto;
+            btn.style.flexShrink = 0;
+            btn.style.height = BindKeycapSize;
+            btn.style.minHeight = BindKeycapSize;
+            btn.style.paddingLeft = 8;
+            btn.style.paddingRight = 8;
+            btn.style.paddingTop = 0;
+            btn.style.paddingBottom = 0;
+            btn.style.marginTop = 0;
+            btn.style.marginBottom = 0;
+            btn.style.marginRight = 0;
+            btn.style.backgroundColor = Color.clear;
+            btn.style.borderTopWidth = 0;
+            btn.style.borderBottomWidth = 0;
+            btn.style.borderLeftWidth = 0;
+            btn.style.borderRightWidth = 0;
+            btn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            btn.style.fontSize = 13;
+            btn.style.whiteSpace = WhiteSpace.NoWrap;
+            btn.style.overflow = Overflow.Visible;
+            btn.style.color = BindKeycapLabel;
         }
 
         private void RefreshOptionChips()
