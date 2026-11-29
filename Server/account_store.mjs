@@ -426,8 +426,10 @@ export function createAccountHttpHandler(store, { trustProxy = false, limiter = 
         const userKey = normalizeUsername(body.username).slice(0, 64);
         const rIp = limiter.hit(`login-ip:${ip}`, 30, 15 * 60 * 1000);
         const rUser = limiter.hit(`login-user:${ip}:${userKey}`, 8, 15 * 60 * 1000);
+        const rAll = limiter.hit(`login-user-all:${userKey}`, 40, 15 * 60 * 1000); // contra força bruta distribuída
         if (!rIp.allowed) { limited(res, rIp); return true; }
         if (!rUser.allowed) { limited(res, rUser); return true; }
+        if (!rAll.allowed) { limited(res, rAll); return true; }
         const out = await store.login(body);
         if (out.status === 200) limiter.reset(`login-user:${ip}:${userKey}`);
         send(res, out.status, out.body);
