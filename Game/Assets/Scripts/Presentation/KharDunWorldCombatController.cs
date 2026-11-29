@@ -526,7 +526,7 @@ namespace PlanetDiscover.Presentation
         private void HandleCombatInput()
         {
             if (_scene.HeroInputLockSeconds > 0f) return;
-            if (UIInputBlocker.AreGameplayKeysBlocked) return; // modal aberto / tecla que fechou o modal
+            if (UIInputBlocker.AreGameplayKeysBlocked) return; // modal aberto ou clique recente na UI (não fecha-por-teclado)
             var mouse = UnityEngine.InputSystem.Mouse.current;
 
             if (DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f) { _target = null; _queuedSlot = -1; } // WASD cancela

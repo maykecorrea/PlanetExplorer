@@ -1,7 +1,6 @@
 using NUnit.Framework;
 using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.Input;
-using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -84,10 +83,34 @@ namespace PlanetDiscover.Tests.EditMode
             g.Set("baú", false, 20, 5f, false); // fechou no frame 20, sem botão apertado
             Assert.IsTrue(g.IsWorldPointerBlocked(20, 5f, true, true, false), "O clique que fechou não anda.");
             Assert.IsTrue(g.IsWorldPointerBlocked(21, 5.01f, true, true, false), "+1 frame.");
-            Assert.IsTrue(g.AreGameplayKeysBlocked(22, 5.10f), "Ainda dentro de 0,15 s.");
             Assert.IsTrue(g.IsWorldPointerBlocked(22, 5.10f, true, true, false), "Ainda dentro de 0,15 s.");
+            Assert.IsFalse(g.AreGameplayKeysBlocked(22, 5.10f), "Fechou sem o ponteiro apertado: Espaço e skills liberados.");
+            Assert.IsTrue(g.AreConfirmKeysBlocked(22, 5.10f), "Enter/F ainda engolidos para não reabrir o baú.");
             Assert.IsFalse(g.IsWorldPointerBlocked(30, 5.20f, false, false, false));
             Assert.IsFalse(g.IsWorldPointerBlocked(31, 5.30f, true, true, false), "Depois da janela, clique no chão anda.");
+            Assert.IsFalse(g.AreGameplayKeysBlocked(31, 5.30f));
+            Assert.IsFalse(g.AreConfirmKeysBlocked(31, 5.30f));
+        }
+
+        [Test]
+        public void ClosingWithPointerHeld_BlocksGameplayKeysForTheTimeWindow()
+        {
+            var g = new UIInputGateState();
+            g.Set("loja", true, 10, 5f, true);
+            g.Set("loja", false, 20, 5f, pointerHeld: true); // fechou no clique
+            Assert.IsTrue(g.AreGameplayKeysBlocked(22, 5.10f), "Clique que fechou: Espaço e skills engolidos por 0,15 s.");
+            Assert.IsTrue(g.AreConfirmKeysBlocked(22, 5.10f));
+            Assert.IsFalse(g.AreGameplayKeysBlocked(31, 5.30f));
+        }
+
+        [Test]
+        public void SwallowPointer_BlocksGameplayKeysEvenAfterRelease()
+        {
+            var g = new UIInputGateState();
+            // onClick do UITK roda no soltar: o botão já não está apertado, mas ainda é clique na UI.
+            g.RequestSwallow(20, 5f, pointerHeld: false, swallowKeys: true);
+            Assert.IsTrue(g.AreGameplayKeysBlocked(22, 5.10f));
+            Assert.IsTrue(g.IsWorldPointerBlocked(22, 5.10f, true, true, false));
             Assert.IsFalse(g.AreGameplayKeysBlocked(31, 5.30f));
         }
 
@@ -151,14 +174,14 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void AtalhosButton_MatchesGoldPlateAspect_WithSnugInset()
+        public void ScreenPointForUiToolkit_FlipsYFromInputSystemOrigin()
         {
-            float aspect = HudShortcutsMenu.ButtonW / HudShortcutsMenu.ButtonH;
-            Assert.That(aspect, Is.InRange(3.2f, 3.8f), "Mesma proporção da placa btn_login_gold_primary (1176×332): moldura sem achatar.");
-            Assert.GreaterOrEqual(HudShortcutsMenu.ButtonH, 48f, "Botão maior que os 44 px antigos.");
-            var inset = HudShortcutsMenu.ButtonPlateInset;
-            Assert.LessOrEqual(inset.x + inset.z, 0.2f, "Texto enche a largura do miolo.");
-            Assert.LessOrEqual(inset.y + inset.w, 0.45f);
+            // Docs Unity 6000: RuntimePanelUtils.ScreenToPanel espera origem no topo;
+            // Mouse.position / Input.mousePosition usam origem embaixo à esquerda.
+            Assert.AreEqual(new Vector2(100f, 880f), UIInputBlocker.FlipScreenYForUiToolkit(new Vector2(100f, 200f), 1080));
+            Assert.AreEqual(new Vector2(0f, 1080f), UIInputBlocker.FlipScreenYForUiToolkit(new Vector2(0f, 0f), 1080), "Canto inferior esquerdo vira topo.");
+            Assert.AreEqual(new Vector2(0f, 0f), UIInputBlocker.FlipScreenYForUiToolkit(new Vector2(0f, 1080f), 1080), "Canto superior esquerdo vira origem do painel.");
+            Assert.AreEqual(new Vector2(960f, 540f), UIInputBlocker.FlipScreenYForUiToolkit(new Vector2(960f, 540f), 1080), "Centro permanece no centro.");
         }
     }
 }

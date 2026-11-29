@@ -20,6 +20,8 @@ namespace PlanetDiscover.Presentation.Input
         private readonly Dictionary<string, int> _owners = new Dictionary<string, int>();
         private float _swallowUntilTime = float.NegativeInfinity;
         private int _swallowUntilFrame = int.MinValue;
+        private float _keySwallowUntilTime = float.NegativeInfinity;
+        private int _keySwallowUntilFrame = int.MinValue;
         private bool _swallowUntilRelease;
         private bool _pressOwnedByUi;
         private bool _sawPress; // o frame do aperto foi avaliado (senão, segurar cai no "está em cima da UI?")
@@ -50,7 +52,8 @@ namespace PlanetDiscover.Presentation.Input
             if (string.IsNullOrEmpty(owner) || !_owners.TryGetValue(owner, out int n)) return;
             if (n <= 1) _owners.Remove(owner);
             else _owners[owner] = n - 1;
-            if (_owners.Count == 0) RequestSwallow(frame, now, pointerHeld, DefaultSwallowSeconds);
+            if (_owners.Count == 0)
+                RequestSwallow(frame, now, pointerHeld, DefaultSwallowSeconds, swallowKeys: pointerHeld);
             Invalidate();
         }
 
@@ -63,29 +66,48 @@ namespace PlanetDiscover.Presentation.Input
             else if (!open && has)
             {
                 _owners.Remove(owner);
-                if (_owners.Count == 0) RequestSwallow(frame, now, pointerHeld, DefaultSwallowSeconds);
+                if (_owners.Count == 0)
+                    RequestSwallow(frame, now, pointerHeld, DefaultSwallowSeconds, swallowKeys: pointerHeld);
                 Invalidate();
             }
         }
 
         /// <summary>
-        /// Engole ponteiro e teclas de jogo por <paramref name="seconds"/> e, no mínimo, até o frame seguinte.
+        /// Engole o ponteiro por <paramref name="seconds"/> e, no mínimo, até o frame seguinte.
         /// Se o botão ainda estiver apertado, também espera soltar (+1 frame depois de soltar).
+        /// <paramref name="swallowKeys"/> (clique na UI / SwallowPointer) também engole Espaço e skills;
+        /// fechar o modal pelo teclado não deve travar essas teclas.
         /// </summary>
-        public void RequestSwallow(int frame, float now, bool pointerHeld, float seconds = DefaultSwallowSeconds)
+        public void RequestSwallow(int frame, float now, bool pointerHeld, float seconds = DefaultSwallowSeconds,
+            bool swallowKeys = true)
         {
             _swallowUntilTime = Mathf.Max(_swallowUntilTime, now + Mathf.Max(0f, seconds));
             _swallowUntilFrame = Mathf.Max(_swallowUntilFrame, frame + 1);
             if (pointerHeld) _swallowUntilRelease = true;
+            if (swallowKeys)
+            {
+                _keySwallowUntilTime = Mathf.Max(_keySwallowUntilTime, now + Mathf.Max(0f, seconds));
+                _keySwallowUntilFrame = Mathf.Max(_keySwallowUntilFrame, frame + 1);
+            }
             Invalidate();
         }
 
         public bool IsSwallowing(int frame, float now) =>
             _swallowUntilRelease || now < _swallowUntilTime || frame <= _swallowUntilFrame;
 
-        /// <summary>Teclas de jogo (Espaço, 1–4, poção…) bloqueadas: modal aberto ou janela de engolir ativa.</summary>
+        /// <summary>
+        /// Espaço, skills e poção: bloqueados com modal aberto ou só depois de um clique na UI
+        /// (não depois de fechar o modal pelo teclado).
+        /// </summary>
         public bool AreGameplayKeysBlocked(int frame, float now) =>
-            IsModalOpen || now < _swallowUntilTime || frame <= _swallowUntilFrame;
+            IsModalOpen || now < _keySwallowUntilTime || frame <= _keySwallowUntilFrame;
+
+        /// <summary>
+        /// Enter/F/confirmar: também engolidos na janela de 0,15 s após qualquer fechamento,
+        /// para a tecla que fechou o modal não reabrir baú/NPC.
+        /// </summary>
+        public bool AreConfirmKeysBlocked(int frame, float now) =>
+            IsModalOpen || IsSwallowing(frame, now);
 
         /// <summary>
         /// Avalia uma vez por frame se o ponteiro pode agir no MUNDO (andar, mirar, atacar, abrir baú).
@@ -132,6 +154,8 @@ namespace PlanetDiscover.Presentation.Input
             _owners.Clear();
             _swallowUntilTime = float.NegativeInfinity;
             _swallowUntilFrame = int.MinValue;
+            _keySwallowUntilTime = float.NegativeInfinity;
+            _keySwallowUntilFrame = int.MinValue;
             _swallowUntilRelease = false;
             _pressOwnedByUi = false;
             _sawPress = false;
@@ -153,6 +177,7 @@ namespace PlanetDiscover.Presentation.Input
         private static readonly List<VisualElement> PickAreas = new List<VisualElement>();
         private static readonly List<RaycastResult> RaycastBuffer = new List<RaycastResult>();
         private static PointerEventData _pointerData;
+        private static EventSystem _pointerEventSystem;
 
         private static int _overUiFrame = int.MinValue;
         private static Vector2 _overUiPos;
@@ -169,9 +194,9 @@ namespace PlanetDiscover.Presentation.Input
         public static void CloseModal(string owner) => State.Close(owner, Frame, Now, IsPointerHeld());
         public static void SetModalOpen(string owner, bool open) => State.Set(owner, open, Frame, Now, IsPointerHeld());
 
-        /// <summary>Engole o clique/tecla atual (modal fechou ou trocou de passo pelo botão).</summary>
+        /// <summary>Engole o clique atual e as teclas de jogo (botão da UI acabou de ser usado).</summary>
         public static void SwallowPointer(float seconds = UIInputGateState.DefaultSwallowSeconds) =>
-            State.RequestSwallow(Frame, Now, IsPointerHeld(), seconds);
+            State.RequestSwallow(Frame, Now, IsPointerHeld(), seconds, swallowKeys: true);
 
         // ===== Registro de UI Toolkit =====
         /// <summary>Raiz de um UIDocument: elementos visíveis e "clicáveis" dentro dela contam como UI.</summary>
@@ -253,8 +278,11 @@ namespace PlanetDiscover.Presentation.Input
             }
         }
 
-        /// <summary>Teclas/botões de jogo (Espaço, skills, poção, X do controle) bloqueados agora.</summary>
+        /// <summary>Espaço, skills e poção bloqueados agora (modal ou clique recente na UI).</summary>
         public static bool AreGameplayKeysBlocked => State.AreGameplayKeysBlocked(Frame, Now);
+
+        /// <summary>Enter/F/confirmar bloqueados agora (modal ou janela de 0,15 s após fechar).</summary>
+        public static bool AreConfirmKeysBlocked => State.AreConfirmKeysBlocked(Frame, Now);
 
         /// <summary>Clique esquerdo novo que o mundo pode usar.</summary>
         public static bool WorldLeftPressedThisFrame()
@@ -286,6 +314,7 @@ namespace PlanetDiscover.Presentation.Input
             PickAreas.Clear();
             _overUiFrame = int.MinValue;
             _pointerData = null;
+            _pointerEventSystem = null;
         }
 
         // ===== uGUI =====
@@ -293,7 +322,11 @@ namespace PlanetDiscover.Presentation.Input
         {
             var es = EventSystem.current;
             if (es == null) return false;
-            if (_pointerData == null || _pointerData.eventSystem != es) _pointerData = new PointerEventData(es);
+            if (_pointerData == null || _pointerEventSystem != es)
+            {
+                _pointerData = new PointerEventData(es);
+                _pointerEventSystem = es;
+            }
             _pointerData.Reset();
             _pointerData.position = screenPos;
             RaycastBuffer.Clear();
@@ -358,10 +391,18 @@ namespace PlanetDiscover.Presentation.Input
             return ix * iy >= refArea * 0.9f;
         }
 
+        /// <summary>
+        /// Converte a posição do Input System / <c>Input.mousePosition</c> (origem embaixo à esquerda)
+        /// para o espaço de tela que <see cref="RuntimePanelUtils.ScreenToPanel"/> espera (origem no topo).
+        /// Docs Unity 6000: <c>yTopLeft = screenHeight - yBottomLeft</c>; o ScreenToPanel depois aplica a escala do painel.
+        /// Sem este flip, o Pick cai no lado vertical oposto da tela.
+        /// </summary>
+        public static Vector2 FlipScreenYForUiToolkit(Vector2 screenPos, int screenHeight) =>
+            new Vector2(screenPos.x, screenHeight - screenPos.y);
+
         private static Vector2 ToPanel(IPanel panel, Vector2 screenPos)
         {
-            // UI Toolkit usa origem no topo; o Input System, embaixo.
-            return RuntimePanelUtils.ScreenToPanel(panel, new Vector2(screenPos.x, Screen.height - screenPos.y));
+            return RuntimePanelUtils.ScreenToPanel(panel, FlipScreenYForUiToolkit(screenPos, Screen.height));
         }
 
         private static bool IsEffectivelyVisible(VisualElement e)
