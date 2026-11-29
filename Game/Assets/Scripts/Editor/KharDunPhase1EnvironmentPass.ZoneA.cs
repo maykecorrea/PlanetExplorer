@@ -183,6 +183,7 @@ namespace PlanetDiscover.EditorTools
             var active = EditorSceneManager.GetActiveScene();
             if (active.IsValid()) EditorSceneManager.MarkSceneDirty(active);
             Debug.Log($"[ZonaA] aplicado: {removed} props soltos removidos, {moved} objetos reassentados, {comps} composições de rocha, {monsters} monstros novos.");
+            TryApplyLightingAAA(Cenario.A); // Luz AAA por cima (fogo, cristais do Valerius, pós por zona)
         }
 
         // =====================================================================================

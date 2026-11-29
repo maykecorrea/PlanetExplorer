@@ -201,6 +201,7 @@ namespace PlanetDiscover.EditorTools
             var activeScene = EditorSceneManager.GetActiveScene();
             if (activeScene.IsValid()) EditorSceneManager.MarkSceneDirty(activeScene);
             Debug.Log($"[EnvFase1] Cenário {c}: {edgeRenderers.Count} renderers de borda, sol = {(sun != null ? sun.name : "nenhum")}.");
+            TryApplyLightingAAA(c); // Luz AAA por cima (fogo, cristais, lanternas, lava, pós por zona)
         }
 
         private static float Smooth01(float t)
