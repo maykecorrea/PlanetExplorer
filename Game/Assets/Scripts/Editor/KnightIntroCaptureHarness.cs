@@ -1,0 +1,224 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation;
+using PlanetDiscover.Presentation.Party;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Editor
+{
+    /// <summary>
+    /// Capturas 1920×1080 do 1º encontro com Valerius Korr (cavaleiro da espada de lava) no Cenário A real:
+    /// 01 pose de chegada (ajoelhado no monte de pedras, espada atravessada nas mãos), 02 visão do jogo,
+    /// 03 em pé ao lado do herói com a espada na mão (logo após o vídeo), 04/05 diálogo (falas canônicas).
+    /// Batch: -executeMethod PlanetDiscover.Editor.KnightIntroCaptureHarness.Run (pasta: PD_KNIGHT_OUT).
+    /// </summary>
+    public static class KnightIntroCaptureHarness
+    {
+        private const int W = 1920, H = 1080;
+        private static Camera _cam;
+        private static RenderTexture _rt;
+
+        public static void Run()
+        {
+            string outDir = Environment.GetEnvironmentVariable("PD_KNIGHT_OUT");
+            if (string.IsNullOrEmpty(outDir)) outDir = "/var/tmp/pe_knight_out";
+            Directory.CreateDirectory(outDir);
+            var log = new StringBuilder();
+            int code = 0;
+            try { RunInternal(outDir, log); }
+            catch (Exception e) { log.AppendLine("EXCEPTION " + e); code = 1; }
+            File.WriteAllText(Path.Combine(outDir, "report.txt"), log.ToString());
+            Debug.Log("[KnightIntroCapture]\n" + log);
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        private static void RunInternal(string outDir, StringBuilder log)
+        {
+            EditorSceneManager.OpenScene("Assets/Scenes/Scene_KharDun_CenarioA.unity", OpenSceneMode.Single);
+            var ctrl = UnityEngine.Object.FindFirstObjectByType<KharDunSceneRuntimeController>();
+            GameSettingsManager.SetActiveCharacterProfileOverride(string.Empty);
+            GameSettingsManager.SetHeroGender(HeroProtagonistGender.Male);
+            var session = new GameSession();
+            session.Journey.HeroCreated = true;
+            session.Journey.HeroIsFemale = false;
+            session.Journey.HeroName = "Kael";
+            ctrl.InitializeRuntime(session, createHudAndModals: true);
+            Physics.SyncTransforms();
+
+            var hill = ctrl.MeditationHill;
+            var mentor = hill.Mentor;
+            var kneel = hill.Kneel;
+            var dir = ctrl.KnightIntro;
+            log.AppendLine($"video={File.Exists(Path.Combine(Application.streamingAssetsPath, MeditatingMentorCutsceneRules.ValeriusIntroVideoRelativePath))}");
+            log.AppendLine($"mentor={(mentor != null)} kneelReady={(kneel != null && kneel.IsReady)} blade={(kneel?.Blade != null)} stoneY={hill.KneelStoneY:F2} plateauY={ValeriusMeditationHill.PlateauY:F2} props={hill.PropCount} stage={dir?.Sequence.Stage}");
+            if (kneel != null && kneel.IsReady)
+            {
+                kneel.EvaluateAt(1.1f);
+                var a = kneel.TargetAnimator;
+                foreach (var b in new[] { HumanBodyBones.Hips, HumanBodyBones.Head, HumanBodyBones.LeftLowerLeg, HumanBodyBones.RightLowerLeg,
+                             HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot, HumanBodyBones.LeftHand, HumanBodyBones.RightHand })
+                    log.AppendLine($"  bone {b} {(a.GetBoneTransform(b) != null ? a.GetBoneTransform(b).position.ToString("F2") : "-")}");
+                log.AppendLine($"  blade pos={kneel.Blade.transform.position:F2} up={kneel.Blade.transform.up:F2} standingH={kneel.StandingHeightMeters:F2}");
+            }
+            var socket = GameObject.Find(ValeriusMeditationHill.SocketName);
+            if (socket != null && mentor != null)
+                log.AppendLine($"socket→mentor XZ={Vector2.Distance(new Vector2(socket.transform.position.x, socket.transform.position.z), new Vector2(mentor.position.x, mentor.position.z)):F2} m");
+
+            _cam = ctrl.TacticalCamera != null ? ctrl.TacticalCamera : Camera.main;
+            var urp = _cam.GetComponent<UniversalAdditionalCameraData>() ?? _cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
+            urp.renderPostProcessing = true;
+            urp.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            _rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
+            _rt.Create();
+            _cam.targetTexture = _rt;
+
+            // herói chegando pelo topo da trilha (68,28), olhando para ele
+            var nav = ctrl.NavGraph;
+            Teleport(ctrl, nav.CellCenterX(68), nav.CellCenterZ(28));
+            ctrl.FaceHeroTowards(mentor.position);
+            ctrl.HeroAnimator?.EvaluateGraphStepForBatch(0.2f);
+            Physics.SyncTransforms();
+
+            Vector3 seat = hill.MentorSeatPoint;
+            Vector3 f = mentor.forward; f.y = 0f; f.Normalize();
+            Vector3 r = Vector3.Cross(Vector3.up, f);
+            float sy = hill.KneelStoneY;
+            // 01: como o print do vídeo (de frente, levemente abaixo da linha dos olhos)
+            Shot(outDir, "01_pose_chegada_ajoelhado.png", seat + f * 3.3f + r * 0.35f + Vector3.up * (sy - seat.y + 0.95f), new Vector3(seat.x, sy + 0.78f, seat.z), 36f, hideUi: true,
+                () => kneel?.EvaluateAt(1.1f), mentor, ctrl.HeroTransform);
+            Shot(outDir, "01b_pose_chegada_aberta.png", seat + f * 6.4f - r * 1.6f + Vector3.up * (sy - seat.y + 2.1f), new Vector3(seat.x, sy + 0.55f, seat.z), 40f, hideUi: true,
+                () => kneel?.EvaluateAt(2.3f), mentor, ctrl.HeroTransform);
+            // 02: câmera do jogo (pitch 38, yaw -35) com o herói chegando
+            Quaternion rot = Quaternion.Euler(38f, -35f, 0f);
+            Vector3 focus = new Vector3(seat.x, ValeriusMeditationHill.PlateauY, seat.z) + new Vector3(0.6f, 0f, -0.4f);
+            Shot(outDir, "02_camera_do_jogo_chegando.png", focus - (rot * Vector3.forward) * 15f, focus + Vector3.up * 1.1f, 38f, hideUi: false,
+                () => kneel?.EvaluateAt(0.6f), mentor, ctrl.HeroTransform);
+
+            // ===== fim do vídeo (tocado até o fim) → em pé ao lado do herói → falas =====
+            var flowStages = new List<string>();
+            ctrl.Party.Flow.StageChanged += s => flowStages.Add(s.ToString());
+            dir.NotifyVideoStarted();
+            typeof(KharDunSceneRuntimeController).GetMethod("OnValeriusIntroCompleted", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(ctrl, new object[] { StoryCutsceneOutcome.Played });
+            Physics.SyncTransforms();
+            var hero = ctrl.HeroTransform;
+            var weapons = mentor.GetComponent<CharacterWeaponAttachmentController>();
+            Vector3 d = mentor.position - hero.position; d.y = 0f;
+            log.AppendLine($"after video: stageHistory=[{string.Join(",", dir.Sequence.History)}] party=[{string.Join(",", flowStages)}] kneelReady={(kneel != null && kneel.IsReady)} weapon={(weapons?.RightHandWeapon != null)} lava={(weapons?.RightHandWeapon?.GetComponent<LavaBladeLook>() != null)}");
+            log.AppendLine($"  dist hero↔valerius={d.magnitude:F2} faceVal={Vector3.Dot(mentor.forward, -d.normalized):F2} faceHero={Vector3.Dot(hero.forward, d.normalized):F2} twoShot={dir.TwoShotActive} cam={dir.TwoShotCameraPosition:F2} look={dir.TwoShotLookPoint:F2}");
+            log.AppendLine($"  flags: intro={session.Chapter01Trilogy.HasWatchedCutscene(MeditatingMentorCutsceneRules.ValeriusIntroCutsceneId)} dialogOpen={(ctrl.Party.Dialogue != null && ctrl.Party.Dialogue.IsOpen)} line0={ctrl.Party.Dialogue?.CurrentSpeaker}");
+
+            mentor.GetComponent<HeroAnimationController>()?.EvaluateGraphStepForBatch(0.4f);
+            ctrl.HeroAnimator?.EvaluateGraphStepForBatch(0.2f);
+            Vector3 cpos = dir.TwoShotCameraPosition, clook = dir.TwoShotLookPoint;
+            // 03: logo depois do fade, antes da 1ª fala aparecer (caixa escondida)
+            SetPartyUiVisible(ctrl.Party, false);
+            Shot(outDir, "03_em_pe_ao_lado_do_heroi.png", cpos, clook, 38f, hideUi: true, null, mentor, hero);
+            SetPartyUiVisible(ctrl.Party, true);
+            // 04/05: diálogo
+            ctrl.Party.Dialogue.CompleteTyping();
+            ctrl.Party.Dialogue.SnapVisible();
+            Shot(outDir, "04_dialogo_valerius.png", cpos, clook, 38f, hideUi: false, null, mentor, hero, ctrl.Party);
+            ctrl.Party.OnDialogueAdvance();
+            if (ctrl.Party.Dialogue.IsTyping) ctrl.Party.Dialogue.CompleteTyping();
+            ctrl.Party.Dialogue.SnapVisible();
+            log.AppendLine($"  line1={ctrl.Party.Dialogue.CurrentSpeaker}");
+            Shot(outDir, "05_dialogo_heroi.png", cpos, clook, 38f, hideUi: false, null, mentor, hero, ctrl.Party);
+
+            var lines = Chapter01KharDunState.BuildValeriusEncounterDialogue("Kael");
+            foreach (var l in lines) log.AppendLine($"  FALA [{l.Speaker}] {l.Text}");
+        }
+
+        private static void SetPartyUiVisible(PartyCompanionDirector party, bool on)
+        {
+            foreach (var c in party.GetComponentsInChildren<Canvas>(true)) if (c.isRootCanvas) c.enabled = on;
+        }
+
+        private static void Teleport(KharDunSceneRuntimeController ctrl, float x, float z)
+        {
+            ctrl.CameraFocusPoint = new Vector3(x, ctrl.NavGraph.CellWorldY(ctrl.NavGraph.WorldToCell(x, z, out int gx, out int gy) ? gx : 0, gy), z);
+            var hero = ctrl.HeroTransform;
+            float g = HeroRuntimeSpawnAndLocomotion.SampleGroundY(ctrl.CameraFocusPoint, ctrl.CameraFocusPoint.y, hero, ctrl.PartnerTransform);
+            ctrl.CameraFocusPoint = new Vector3(x, g, z);
+            if (hero != null) hero.position = new Vector3(x, g, z);
+            ctrl.SimulateMovementStep(Vector2.zero, 1f / 30f);
+        }
+
+        private static void PrepareCanvases(bool hideUi)
+        {
+            foreach (var c in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (!c.isRootCanvas) continue;
+                if (c.renderMode == RenderMode.ScreenSpaceOverlay)
+                {
+                    c.renderMode = RenderMode.ScreenSpaceCamera;
+                    c.worldCamera = _cam;
+                    c.planeDistance = Mathf.Max(0.32f, 1f - c.sortingOrder * 0.0002f);
+                }
+                var sc = c.GetComponent<CanvasScaler>();
+                if (sc != null) { sc.enabled = false; sc.enabled = true; }
+            }
+            Canvas.ForceUpdateCanvases();
+        }
+
+        private static readonly List<Canvas> _hidden = new List<Canvas>();
+
+        private static void Shot(string dir, string file, Vector3 pos, Vector3 look, float fov, bool hideUi, Action before,
+            Transform actorA, Transform actorB, PartyCompanionDirector party = null)
+        {
+            _cam.fieldOfView = fov;
+            _cam.transform.position = pos;
+            _cam.transform.LookAt(look);
+            before?.Invoke();
+            if (party != null) { party.ValeriusPortrait?.RenderNow(0.35f); party.HeroPortrait?.RenderNow(0.35f); }
+            PrepareCanvases(hideUi);
+            _hidden.Clear();
+            if (hideUi)
+                foreach (var c in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+                    if (c.isRootCanvas && c.enabled) { c.enabled = false; _hidden.Add(c); }
+            // GPU skinning não roda de novo em batch depois de mexer nos ossos: malha "assada" na pose atual
+            var proxies = new List<GameObject>();
+            var hiddenSmr = new List<SkinnedMeshRenderer>();
+            foreach (var actor in new[] { actorA, actorB })
+            {
+                if (actor == null) continue;
+                foreach (var smr in actor.GetComponentsInChildren<SkinnedMeshRenderer>())
+                {
+                    if (!smr.enabled || smr.sharedMesh == null) continue;
+                    var baked = new Mesh();
+                    smr.BakeMesh(baked, true);
+                    var p = new GameObject("_bake_" + smr.name);
+                    p.transform.SetPositionAndRotation(smr.transform.position, smr.transform.rotation);
+                    p.AddComponent<MeshFilter>().sharedMesh = baked;
+                    p.AddComponent<MeshRenderer>().sharedMaterials = smr.sharedMaterials;
+                    proxies.Add(p);
+                    smr.enabled = false;
+                    hiddenSmr.Add(smr);
+                }
+            }
+            _cam.Render();
+            var prev = RenderTexture.active;
+            RenderTexture.active = _rt;
+            var tex = new Texture2D(W, H, TextureFormat.RGB24, false, false);
+            tex.ReadPixels(new Rect(0, 0, W, H), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prev;
+            File.WriteAllBytes(Path.Combine(dir, file), tex.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(tex);
+            foreach (var p in proxies) { UnityEngine.Object.DestroyImmediate(p.GetComponent<MeshFilter>().sharedMesh); UnityEngine.Object.DestroyImmediate(p); }
+            foreach (var s in hiddenSmr) s.enabled = true;
+            foreach (var c in _hidden) if (c != null) c.enabled = true;
+            Debug.Log("[KnightIntroCapture] " + file);
+        }
+    }
+}

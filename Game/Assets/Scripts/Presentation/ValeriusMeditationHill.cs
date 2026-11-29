@@ -56,7 +56,12 @@ namespace PlanetDiscover.Presentation
         {
             public GameObject Root;
             public Transform Mentor;
+            /// <summary>Legado (lótus). Desde 29/11 ele fica ajoelhado: ver <see cref="Kneel"/>.</summary>
             public MeditationPoseDriver Pose;
+            /// <summary>Pose de chegada: ajoelhado no monte de pedras com a espada de lava nas mãos.</summary>
+            public KneelingBladePoseDriver Kneel;
+            /// <summary>Altura (Y) do topo do monte de pedras onde ele ajoelha.</summary>
+            public float KneelStoneY;
             public Vector3 MentorSeatPoint;
             public int PropCount;
             public int ColliderCount;
@@ -210,6 +215,7 @@ namespace PlanetDiscover.Presentation
                     Root = existing,
                     Mentor = mentorGo != null ? mentorGo.transform : null,
                     Pose = mentorGo != null ? mentorGo.GetComponent<MeditationPoseDriver>() : null,
+                    Kneel = mentorGo != null ? mentorGo.GetComponent<KneelingBladePoseDriver>() : null,
                     MentorSeatPoint = CellCenter(66, 27, PlateauY)
                 };
             }
@@ -240,12 +246,74 @@ namespace PlanetDiscover.Presentation
                 mt.position = new Vector3(seat.x, PlateauY, seat.z);
                 mt.rotation = Quaternion.Euler(0f, MentorYawDegrees, 0f);
                 HeroRuntimeSpawnAndLocomotion.PrepareCharacterRenderersAndAnimator(mentorGo);
-                var pose = mentorGo.GetComponent<MeditationPoseDriver>() ?? mentorGo.AddComponent<MeditationPoseDriver>();
-                pose.Initialize(PlateauY);
+                // Pose de chegada do vídeo de introdução (29/11): ajoelhado no topo do monte de pedras, espada de lava
+                // atravessada nas mãos. A meditação (lótus) antiga sai; o ValeriusKnightIntroDirector o levanta depois.
+                var oldLotus = mentorGo.GetComponent<MeditationPoseDriver>();
+                if (oldLotus != null) { oldLotus.Release(); UnityEngine.Object.DestroyImmediate(oldLotus); }
+                float stoneY = BuildKneelingStoneHeap(root.transform, seat, res);
+                var kneel = mentorGo.GetComponent<KneelingBladePoseDriver>() ?? mentorGo.AddComponent<KneelingBladePoseDriver>();
+                kneel.Initialize(stoneY);
                 res.Mentor = mt;
-                res.Pose = pose;
+                res.Kneel = kneel;
             }
             return res;
+        }
+
+        // ------------------------------------------------------------------ monte de pedras (pose de chegada)
+        public const string StoneHeapName = "ValeriusKneelStoneHeap";
+        /// <summary>Altura máxima do monte acima do platô: abaixo do degrau do herói (0,6 m) — ele sobe, nunca vira parede.</summary>
+        public const float StoneHeapMaxHeight = 0.42f;
+
+        /// <summary>
+        /// Monte de pedras sob os joelhos de Valerius (igual ao vídeo): um aglomerado largo e baixo no centro + pedras
+        /// soltas em volta. O central tem colisor (o herói pisa por cima, como degrau); as soltas são cascalho sem colisor.
+        /// Retorna o Y do topo onde os joelhos apoiam.
+        /// </summary>
+        private static float BuildKneelingStoneHeap(Transform parent, Vector3 seat, Result res)
+        {
+            var group = new GameObject(StoneHeapName).transform;
+            group.SetParent(parent, false);
+            float topY = PlateauY + 0.3f;
+            var main = SpawnProp("prop_rock_cluster", group);
+            if (main != null)
+            {
+                var m = EnvPropMaterial("prop_rock_cluster");
+                if (m != null) foreach (var r in main.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = m;
+                FitAndPlace(main, new Vector3(seat.x, PlateauY - 0.06f, seat.z), 37f, StoneHeapMaxHeight + 0.06f, 1.65f, 0f, 0f);
+                if (AddPropCollider(main, "prop_rock_cluster")) res.ColliderCount++;
+                res.PropCount++;
+                Physics.SyncTransforms();
+                // topo real sob os joelhos: o ponto mais alto da pedra num raio de ~25 cm do centro
+                float best = float.NegativeInfinity;
+                for (int i = 0; i < 9; i++)
+                {
+                    float ox = (i % 3 - 1) * 0.22f, oz = (i / 3 - 1) * 0.22f;
+                    var o = new Vector3(seat.x + ox, PlateauY + 2.5f, seat.z + oz);
+                    foreach (var h in Physics.RaycastAll(o, Vector3.down, 4f, ~0, QueryTriggerInteraction.Ignore))
+                        if (h.collider != null && h.collider.transform.IsChildOf(main.transform)) best = Mathf.Max(best, h.point.y);
+                }
+                Bounds b = RenderBounds(main);
+                topY = float.IsInfinity(best) ? b.max.y - 0.08f : Mathf.Min(best, b.max.y - 0.03f);
+            }
+            // cascalho em volta (baixo, sem colisor)
+            var rubble = new[]
+            {
+                (new Vector2(0.95f, 0.35f), 0.2f, 0.55f, 12f), (new Vector2(-0.85f, 0.55f), 0.16f, 0.5f, 140f),
+                (new Vector2(0.25f, -1.0f), 0.18f, 0.6f, 75f), (new Vector2(-0.6f, -0.8f), 0.14f, 0.45f, 220f),
+                (new Vector2(1.05f, -0.55f), 0.12f, 0.4f, 300f), (new Vector2(-1.1f, -0.1f), 0.13f, 0.42f, 18f),
+            };
+            foreach (var (off, h, foot, yaw) in rubble)
+            {
+                var go = SpawnProp("prop_rock_cluster", group);
+                if (go == null) continue;
+                var m = EnvPropMaterial("prop_rock_cluster");
+                if (m != null) foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = m;
+                FitAndPlace(go, new Vector3(seat.x + off.x, PlateauY - 0.04f, seat.z + off.y), yaw, h, foot, 4f, -3f);
+                SetNoCollision(go);
+                res.PropCount++;
+            }
+            res.KneelStoneY = topY;
+            return topY;
         }
 
         // ------------------------------------------------------------------ materiais
@@ -721,16 +789,25 @@ namespace PlanetDiscover.Presentation
             }
 
             // Espadas partidas cravadas na borda do platô (rocha logo abaixo do chão, fora das células andáveis)
+            // + 4 na borda de rocha em volta do platô (29/11, igual ao vídeo: espadas cravadas ao redor do cavaleiro),
+            // cada uma com inclinação própria; no chão de rocha (fora das células andáveis), sem colisor.
             var swords = new[]
             {
-                ("prop_sword_rock_a", CellCenter(68, 27, PlateauY) + new Vector3(0.2f, -0.3f, 0.3f), 30f, 0.9f),
-                ("prop_sword_rock_b", CellCenter(65, 28, PlateauY) + new Vector3(-0.2f, -0.35f, -0.2f), 205f, 0.8f),
+                ("prop_sword_rock_a", CellCenter(68, 27, PlateauY) + new Vector3(0.2f, -0.3f, 0.3f), 30f, 0.9f, 6f, -9f),
+                ("prop_sword_rock_b", CellCenter(65, 28, PlateauY) + new Vector3(-0.2f, -0.35f, -0.2f), 205f, 0.8f, 6f, -9f),
+                ("prop_sword_rock_a", CellCenter(64, 26, PlateauY) + new Vector3(0.9f, -0.32f, 0.4f), 118f, 0.95f, -8f, 11f),
+                ("prop_sword_rock_b", CellCenter(64, 27, PlateauY) + new Vector3(1.0f, -0.32f, -0.6f), 290f, 0.85f, 10f, 4f),
+                ("prop_sword_rock_a", CellCenter(66, 25, PlateauY) + new Vector3(-0.4f, -0.3f, -0.95f), 62f, 1.0f, -5f, -12f),
+                ("prop_sword_rock_b", CellCenter(68, 26, PlateauY) + new Vector3(-0.85f, -0.3f, 0.2f), 160f, 0.9f, 12f, 7f),
             };
-            foreach (var (asset, pos, yaw, h) in swords)
+            foreach (var (asset, pos, yaw, h, tx, tz) in swords)
             {
                 var go = SpawnProp(asset, group);
                 if (go == null) continue;
-                FitAndPlace(go, pos, yaw, h, 0.7f, 6f, -9f);
+                Vector3 p = pos;
+                float rimY = MassifHeightAt(p.x, p.z, out _);
+                if (!float.IsNaN(rimY) && rimY > p.y + 0.3f) p.y = rimY - 0.3f; // crava na rocha da borda, não flutua
+                FitAndPlace(go, p, yaw, h, 0.7f, tx, tz);
                 if (IntrudesWalkable(go)) { UnityEngine.Object.DestroyImmediate(go); continue; }
                 res.PropCount++;
             }

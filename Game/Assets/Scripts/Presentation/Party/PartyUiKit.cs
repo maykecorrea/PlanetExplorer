@@ -319,6 +319,8 @@ namespace PlanetDiscover.Presentation.Party
     {
         private static readonly HashSet<string> Owners = new HashSet<string>();
         public static bool IsBlocking => Owners.Count > 0;
+        /// <summary>Esse dono (ex.: "dialogue", "join-modal") está segurando o input agora?</summary>
+        public static bool Has(string owner) => !string.IsNullOrEmpty(owner) && Owners.Contains(owner);
 
         public static void Set(string owner, bool blocking)
         {
