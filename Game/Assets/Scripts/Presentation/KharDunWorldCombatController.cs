@@ -1363,7 +1363,7 @@ namespace PlanetDiscover.Presentation
             Camera cam = ActiveCamera;
             if (cam == null) return false;
             Ray ray = cam.ScreenPointToRay(screen);
-            var hits = Physics.RaycastAll(ray, 200f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            var hits = Physics.RaycastAll(ray, 200f, SolidWorldPropColliders.GroundPickLayerMask, QueryTriggerInteraction.Ignore);
             float bestD = float.MaxValue;
             bool found = false;
             for (int i = 0; i < hits.Length; i++)

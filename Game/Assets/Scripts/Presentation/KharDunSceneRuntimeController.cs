@@ -245,6 +245,7 @@ namespace PlanetDiscover.Presentation
 
             // Props 3D (FBX sem collider de importação): precisa existir antes do spawn do herói.
             SolidWorldPropColliders.EnsureOnActiveScene();
+            RefreshPropNavigationBlocks();
             FindSceneActors();
             HD2DEnvironmentController.HarmonizeActiveSceneVolumes(IsDarkCavernScene);
             EnsureDarkCavernRuntimeAtmosphere();
@@ -265,6 +266,13 @@ namespace PlanetDiscover.Presentation
         /// Malha de navegação = matemática pura sobre o grid do cenário: Walkable (1/0) + ElevationSteps.
         /// Nada é pintado nem alterado na cena. Herói (clique/WASD), IA e Boss usam o mesmo grafo.
         /// </summary>
+        /// <summary>Bloqueia no A* as células cujo centro está ocupado por um prop (cápsula do herói).</summary>
+        public void RefreshPropNavigationBlocks()
+        {
+            if (_nav == null) return;
+            WalkGridPropOccupancy.Refresh(_nav, _heroActor, _partnerActor);
+        }
+
         private void BuildNavGraph()
         {
             if (_gridA != null)
@@ -1073,7 +1081,7 @@ namespace PlanetDiscover.Presentation
             if (cam == null) return false;
 
             Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
-            if (!Physics.Raycast(ray, out RaycastHit hit, 140f)) return false;
+            if (!Physics.Raycast(ray, out RaycastHit hit, 140f, SolidWorldPropColliders.GroundPickLayerMask, QueryTriggerInteraction.Ignore)) return false;
             var chest = hit.collider.GetComponentInParent<TreasureChestInteractable3D>();
             if (chest == null || chest.IsOpened || chest.IsOpeningAnimationPlaying) return false;
 

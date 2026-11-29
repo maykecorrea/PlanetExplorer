@@ -819,9 +819,10 @@ namespace PlanetDiscover.Presentation
                 if (mouse.leftButton.wasPressedThisFrame)
                 {
                     ArenaCombatantClickTag arenaTag = null;
-                    if (Physics.Raycast(ray, out RaycastHit directHit, 140f))
+                    int pickMask = SolidWorldPropColliders.GroundPickLayerMask;
+                    if (Physics.Raycast(ray, out RaycastHit directHit, 140f, pickMask, QueryTriggerInteraction.Ignore))
                         arenaTag = directHit.collider.GetComponentInParent<ArenaCombatantClickTag>();
-                    if (arenaTag == null && Physics.SphereCast(ray, 0.45f, out RaycastHit wideHit, 140f))
+                    if (arenaTag == null && Physics.SphereCast(ray, 0.45f, out RaycastHit wideHit, 140f, pickMask, QueryTriggerInteraction.Ignore))
                         arenaTag = wideHit.collider.GetComponentInParent<ArenaCombatantClickTag>();
 
                     if (arenaTag != null && !string.IsNullOrEmpty(arenaTag.UnitId))
@@ -840,7 +841,7 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            if (!Physics.Raycast(ray, out RaycastHit hit, 120f))
+            if (!Physics.Raycast(ray, out RaycastHit hit, 120f, SolidWorldPropColliders.GroundPickLayerMask, QueryTriggerInteraction.Ignore))
                 return;
 
             if (Session.CurrentMode == GameModeState.StarMap)
@@ -878,6 +879,19 @@ namespace PlanetDiscover.Presentation
             }
 
             var tag = hit.collider.GetComponent<TileColliderTag>();
+            if (tag == null)
+            {
+                // Prioriza o tile clicável se outro collider de Default estiver na frente.
+                var tileHits = Physics.RaycastAll(ray, 120f, SolidWorldPropColliders.GroundPickLayerMask, QueryTriggerInteraction.Ignore);
+                float best = float.MaxValue;
+                for (int i = 0; i < tileHits.Length; i++)
+                {
+                    var t = tileHits[i].collider.GetComponent<TileColliderTag>();
+                    if (t == null || tileHits[i].distance >= best) continue;
+                    tag = t;
+                    best = tileHits[i].distance;
+                }
+            }
             if (tag == null) return;
 
             bool isLandingSelection = _surfaceRenderer != null && _surfaceRenderer.MothershipController != null && _surfaceRenderer.MothershipController.IsSelectingLandingZone;

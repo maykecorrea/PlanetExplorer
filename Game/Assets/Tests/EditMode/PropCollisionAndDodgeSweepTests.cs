@@ -1,8 +1,13 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
+using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Presentation;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 #if UNITY_EDITOR
+using UnityEditor;
 using UnityEditor.SceneManagement;
 #endif
 
@@ -153,6 +158,181 @@ namespace PlanetDiscover.Tests.EditMode
                 canMove, out _);
             Assert.AreEqual(DodgeRollState.DistanceMeters, end.x, 0.05f);
             Assert.AreEqual(0f, end.z, 0.05f);
+        }
+
+        [Test]
+        public void ShipAndWreckage_GetCompoundBoxes_NotNonConvexMeshCollider()
+        {
+            Assert.IsFalse(SolidWorldPropColliders.UsesNonConvexMeshCollider("crashed_ship_anu"));
+            Assert.IsFalse(SolidWorldPropColliders.UsesNonConvexMeshCollider("wreckage_debris_03"));
+            Assert.IsFalse(SolidWorldPropColliders.UsesNonConvexMeshCollider("wreckage_debris_04"));
+            Assert.AreEqual(SolidWorldPropColliders.ColliderStyle.CompoundPrimitives, SolidWorldPropColliders.StyleFor("crashed_ship_anu"));
+
+            foreach (string name in new[] { "crashed_ship_anu", "wreckage_debris_03", "wreckage_debris_04" })
+            {
+                var go = CreateMeshColumn(null, name, new Vector3(0f, 1.2f, 0f), new Vector3(3f, 2.4f, 2f));
+                int added = SolidWorldPropColliders.EnsureOn(go);
+                Assert.Greater(added, 0, name);
+                Assert.AreEqual(0, go.GetComponentsInChildren<MeshCollider>(true).Length, name + " não pode ter MeshCollider.");
+                Assert.Greater(go.GetComponentsInChildren<BoxCollider>(true).Length, 0, name);
+            }
+        }
+
+        [Test]
+        public void CatalogMeshColliderProps_HaveIsReadableInFbxMeta()
+        {
+            string[] names = SolidWorldPropColliders.CatalogMeshColliderModelNames;
+            Assert.Greater(names.Length, 0);
+            Assert.Contains("prop_basalt_columns", names);
+            Assert.False(System.Array.IndexOf(names, "crashed_ship_anu") >= 0);
+            Assert.False(System.Array.IndexOf(names, "wreckage_debris_03") >= 0);
+
+            var missing = new List<string>();
+            var unreadable = new List<string>();
+            foreach (string name in names)
+            {
+                if (!TryReadModelIsReadable(name, out bool readable, out string src))
+                {
+                    missing.Add(name);
+                    continue;
+                }
+                if (!readable) unreadable.Add(name + " @ " + src);
+            }
+            Assert.IsEmpty(missing, "Meta/FBX não encontrado: " + string.Join(", ", missing));
+            Assert.IsEmpty(unreadable, "isReadable deve ser true: " + string.Join(", ", unreadable));
+        }
+
+        [Test]
+        public void GroundPickMask_ExcludesWorldObstacleLayer()
+        {
+            int world = SolidWorldPropColliders.ObstacleLayerIndex;
+            if (world > 0)
+                Assert.AreEqual(0, SolidWorldPropColliders.GroundPickLayerMask & (1 << world));
+            Assert.AreNotEqual(0, SolidWorldPropColliders.GroundPickLayerMask);
+        }
+
+        [Test]
+        public void NavGraph_PropBlockedCell_PathGoesAround()
+        {
+            var nav = new WalkGridNavGraph(5, 3, 1.6f, 0.45f, (x, y) => true, (x, y) => 0);
+            nav.SetPropBlocked(2, 1, true);
+            Assert.IsFalse(nav.IsWalkable(2, 1));
+            Assert.IsTrue(nav.IsTerrainWalkable(2, 1));
+            var path = new List<NavPoint>();
+            Assert.IsTrue(nav.FindPath(0, 1, 4, 1, path), "Deve existir rota em volta da célula bloqueada.");
+            foreach (var p in path)
+                Assert.IsFalse(p.GridX == 2 && p.GridY == 1, "O caminho não pode passar pela célula do prop.");
+            Assert.GreaterOrEqual(path.Count, 2);
+        }
+
+        [Test]
+        public void Occupancy_CenterCapsule_BlocksOccupiedCellAndLeavesGapWalkable_PathGoesAround()
+        {
+            const float tile = 1.6f;
+            var nav = new WalkGridNavGraph(5, 3, tile, 0.45f, (x, y) => true, (x, y) => 0);
+
+            // Prop no centro da célula (2,1): a cápsula no centro bloqueia essa célula.
+            Vector3 blockedCenter = new Vector3(nav.CellCenterX(2), 1.0f, nav.CellCenterZ(1));
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.name = "prop_cliff_ledge_block";
+            wall.transform.position = blockedCenter;
+            wall.transform.localScale = new Vector3(0.8f, 2.0f, 0.8f);
+            wall.layer = SolidWorldPropColliders.ObstacleLayerIndex > 0
+                ? SolidWorldPropColliders.ObstacleLayerIndex
+                : wall.layer;
+
+            // Dois pilares nas laterais da célula (2,0), centro livre (vão andável).
+            Vector3 gapCenter = new Vector3(nav.CellCenterX(2), 0f, nav.CellCenterZ(0));
+            var left = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            left.name = "col_left";
+            left.transform.position = gapCenter + new Vector3(-0.65f, 1.0f, 0f);
+            left.transform.localScale = new Vector3(0.25f, 2.0f, 0.25f);
+            var right = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            right.name = "col_right";
+            right.transform.position = gapCenter + new Vector3(0.65f, 1.0f, 0f);
+            right.transform.localScale = new Vector3(0.25f, 2.0f, 0.25f);
+            int obs = SolidWorldPropColliders.ObstacleLayerIndex;
+            if (obs > 0)
+            {
+                left.layer = obs;
+                right.layer = obs;
+            }
+
+            Physics.SyncTransforms();
+            WalkGridPropOccupancy.Refresh(nav);
+
+            Assert.IsTrue(nav.IsPropBlocked(2, 1), "Célula com prop no centro fica bloqueada.");
+            Assert.IsFalse(nav.IsWalkable(2, 1));
+            Assert.IsFalse(nav.IsPropBlocked(2, 0), "Vão no centro da célula permanece andável (não usa o AABB conjunto).");
+            Assert.IsTrue(nav.IsWalkable(2, 0));
+
+            var path = new List<NavPoint>();
+            Assert.IsTrue(nav.FindPath(0, 1, 4, 1, path), "O A* contorna a célula ocupada.");
+            foreach (var p in path)
+                Assert.IsFalse(p.GridX == 2 && p.GridY == 1, "Não atravessa a célula do prop.");
+        }
+
+        private static bool TryReadModelIsReadable(string modelName, out bool readable, out string source)
+        {
+            readable = false;
+            source = null;
+#if UNITY_EDITOR
+            string[] guids = AssetDatabase.FindAssets(modelName);
+            if (guids != null)
+            {
+                for (int i = 0; i < guids.Length; i++)
+                {
+                    string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+                    if (string.IsNullOrEmpty(path) || !path.EndsWith(modelName + ".fbx")) continue;
+                    var importer = AssetImporter.GetAtPath(path) as ModelImporter;
+                    if (importer != null)
+                    {
+                        readable = importer.isReadable;
+                        source = path;
+                        return true;
+                    }
+                    string metaFromAsset = path + ".meta";
+                    if (TryParseMetaReadable(metaFromAsset, out readable))
+                    {
+                        source = metaFromAsset;
+                        return true;
+                    }
+                }
+            }
+#endif
+            foreach (string candidate in EnumerateMetaCandidates(modelName))
+            {
+                if (TryParseMetaReadable(candidate, out readable))
+                {
+                    source = candidate;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static IEnumerable<string> EnumerateMetaCandidates(string modelName)
+        {
+            string file = modelName + ".fbx.meta";
+            if (!string.IsNullOrEmpty(Application.dataPath))
+                yield return Path.Combine(Application.dataPath, "Resources/Models/KharDun", file);
+            yield return Path.Combine("Game/Assets/Resources/Models/KharDun", file);
+            yield return Path.Combine("/var/tmp/PE_propcol_wt/Game/Assets/Resources/Models/KharDun", file);
+            string env = System.Environment.GetEnvironmentVariable("PE_PROPCOL_WT");
+            if (!string.IsNullOrEmpty(env))
+                yield return Path.Combine(env, "Game/Assets/Resources/Models/KharDun", file);
+        }
+
+        private static bool TryParseMetaReadable(string metaPath, out bool readable)
+        {
+            readable = false;
+            if (string.IsNullOrEmpty(metaPath) || !File.Exists(metaPath)) return false;
+            string text = File.ReadAllText(metaPath);
+            var m = Regex.Match(text, @"clipAnimations:\s*\[\]\s*\n\s*isReadable:\s*(\d)");
+            if (!m.Success) m = Regex.Match(text, @"isReadable:\s*(\d)");
+            if (!m.Success) return false;
+            readable = m.Groups[1].Value == "1";
+            return true;
         }
 
         private static GameObject CreateMeshColumn(Transform parent, string name, Vector3 pos, Vector3 scale)

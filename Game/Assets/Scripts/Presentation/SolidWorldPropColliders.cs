@@ -21,7 +21,8 @@ namespace PlanetDiscover.Presentation
         {
             Box,
             Capsule,
-            MeshAccurate
+            MeshAccurate,
+            CompoundPrimitives
         }
 
         private static readonly string[] SolidNames =
@@ -145,14 +146,21 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
+        public static bool IsCompoundHullProp(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            string n = name.ToLowerInvariant();
+            return n.Contains("wreckage") || n.Contains("crashed_ship");
+        }
+
         public static ColliderStyle StyleFor(string name)
         {
             if (string.IsNullOrEmpty(name)) return ColliderStyle.Box;
+            if (IsCompoundHullProp(name)) return ColliderStyle.CompoundPrimitives;
             string n = name.ToLowerInvariant();
             if (n.Contains("column") || n.Contains("cluster") || n.Contains("arch") ||
-                n.Contains("passage") || n.Contains("stairs") || n.Contains("wreckage") ||
-                n.Contains("ship") || n.Contains("sword_rock") || n.Contains("fissured") ||
-                n.Contains("rock_cluster") || n.Contains("entrance"))
+                n.Contains("passage") || n.Contains("stairs") || n.Contains("sword_rock") ||
+                n.Contains("fissured") || n.Contains("rock_cluster") || n.Contains("entrance"))
                 return ColliderStyle.MeshAccurate;
             if (n.Contains("stalagmite") || n.Contains("lantern") || n.Contains("pedestal") ||
                 n.Contains("tree") || n.Contains("pillar") || n.Contains("crystal_0"))
@@ -160,12 +168,47 @@ namespace PlanetDiscover.Presentation
             return ColliderStyle.Box;
         }
 
+        /// <summary>Props cuja malha de runtime recebe MeshCollider não-convexo (precisam de isReadable no FBX).</summary>
+        public static bool UsesNonConvexMeshCollider(string name) =>
+            IsSolidPropName(name) && StyleFor(name) == ColliderStyle.MeshAccurate;
+
+        public static string[] CatalogMeshColliderModelNames
+        {
+            get
+            {
+                var list = new System.Collections.Generic.List<string>(16);
+                for (int i = 0; i < SolidNames.Length; i++)
+                {
+                    if (UsesNonConvexMeshCollider(SolidNames[i]))
+                        list.Add(SolidNames[i]);
+                }
+                return list.ToArray();
+            }
+        }
+
+        public const string KharDunFbxMetaFolder = "Assets/Resources/Models/KharDun";
+
         public static int ObstacleLayerIndex
         {
             get
             {
                 int layer = LayerMask.NameToLayer(ObstacleLayerName);
                 return layer >= 0 ? layer : 0;
+            }
+        }
+
+        /// <summary>
+        /// Clique no chão / pick de tile: ignora <see cref="ObstacleLayerName"/> (bit da layer 6)
+        /// para o raio não bater no prop e sim no piso ou no <c>TileColliderTag</c>.
+        /// </summary>
+        public static int GroundPickLayerMask
+        {
+            get
+            {
+                int mask = Physics.DefaultRaycastLayers;
+                int world = ObstacleLayerIndex;
+                if (world > 0) mask &= ~(1 << world);
+                return mask;
             }
         }
 
@@ -273,6 +316,7 @@ namespace PlanetDiscover.Presentation
                 return true;
             }
 
+            // Box e CompoundPrimitives (nave/destroços): um Box por submalha, nunca MeshCollider não-convexo.
             var box = go.AddComponent<BoxCollider>();
             box.center = lb.center;
             box.size = lb.size;
