@@ -28,6 +28,7 @@ namespace PlanetDiscover.Presentation.UI
         private sealed class PartyRowUi
         {
             public GameObject Root;
+            public GameObject Portrait;
             public Text RoleBadge;
             public Text NameText;
             public Image HpFill;
@@ -201,23 +202,28 @@ namespace PlanetDiscover.Presentation.UI
                 rOut.effectDistance = new Vector2(1f, -1f);
                 var roleTxt = CreateLabel(roleGo.transform, "RoleTxt", "★", 12, FontStyle.Bold,
                     new Color(0.98f, 0.86f, 0.42f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                roleGo.SetActive(false);
+
+                var portrait = CharacterPortraitView.CreateFramedUgui(
+                    rowGo.transform, "PartyPortrait",
+                    new Vector2(2f, -2f), new Vector2(34f, 34f), null);
 
                 // Nome do aliado
                 var nameTxt = CreateLabel(rowGo.transform, "NameTxt", "Herói", 12, FontStyle.Bold,
                     new Color(0.94f, 0.96f, 1f), TextAnchor.MiddleLeft,
-                    new Vector2(0f, 0.52f), new Vector2(0.72f, 1f), new Vector2(38f, 0f), Vector2.zero);
+                    new Vector2(0f, 0.52f), new Vector2(0.72f, 1f), new Vector2(40f, 0f), Vector2.zero);
                 AddShadow(nameTxt.gameObject);
 
                 // Barra HP Esmeralda
                 var hpBg = CreatePanel(rowGo.transform, "HpBg",
                     new Vector2(0f, 0.24f), new Vector2(0.72f, 0.50f), new Vector2(0f, 0.5f),
-                    new Vector2(38f, 0f), new Vector2(-38f, 0f), new Color(0.06f, 0.12f, 0.08f, 0.94f));
+                    new Vector2(40f, 0f), new Vector2(-38f, 0f), new Color(0.06f, 0.12f, 0.08f, 0.94f));
                 var hpFill = CreateFillImage(hpBg.transform, "HpFill", new Color(0.22f, 0.76f, 0.42f, 1f));
 
                 // Barra MP Azul-Ciano
                 var mpBg = CreatePanel(rowGo.transform, "MpBg",
                     new Vector2(0f, 0.08f), new Vector2(0.72f, 0.21f), new Vector2(0f, 0.5f),
-                    new Vector2(38f, 0f), new Vector2(-38f, 0f), new Color(0.04f, 0.09f, 0.18f, 0.94f));
+                    new Vector2(40f, 0f), new Vector2(-38f, 0f), new Color(0.04f, 0.09f, 0.18f, 0.94f));
                 var mpFill = CreateFillImage(mpBg.transform, "MpFill", new Color(0.18f, 0.62f, 0.98f, 1f));
 
                 // Buffs / status resumidos à direita da barra (como os mini-ícones +1/+4 do print)
@@ -231,6 +237,7 @@ namespace PlanetDiscover.Presentation.UI
                 _partyRows.Add(new PartyRowUi
                 {
                     Root = rowGo,
+                    Portrait = portrait,
                     RoleBadge = roleTxt,
                     NameText = nameTxt,
                     HpFill = hpFill,
@@ -809,6 +816,8 @@ namespace PlanetDiscover.Presentation.UI
                     row.MpFill.fillAmount = a.MaxMp > 0 ? Mathf.Clamp01((float)a.CurrentMp / a.MaxMp) : 0f;
                     int statusCount = (a.Statuses != null ? a.Statuses.Count : 0) + (a.UtsusemiShadows > 0 ? 1 : 0) + (a.QuantumRollback.IsActive ? 1 : 0);
                     row.BuffsText.text = statusCount > 0 ? $"+{statusCount}" : $"TP {a.Tp / 100}";
+                    CharacterPortraitView.SetUguiPhoto(row.Portrait, CharacterPortraitView.LoadTexture(
+                        CharacterPortraitCatalog.ResolveForPartyMember(isLeader, null, a.UnitId, a.Name, null)));
                 }
                 return;
             }
@@ -830,6 +839,8 @@ namespace PlanetDiscover.Presentation.UI
                 row.MpFill.fillAmount = u.MaxMp > 0 ? Mathf.Clamp01((float)u.CurrentMp / u.MaxMp) : 0f;
                 int buffs = u.Statuses != null ? u.Statuses.Count : 0;
                 row.BuffsText.text = isTactical ? $"CT {(int)u.ChargeTime}%" : (buffs > 0 ? $"+{buffs}" : $"Nv.{u.Level}");
+                CharacterPortraitView.SetUguiPhoto(row.Portrait, CharacterPortraitView.LoadTexture(
+                    CharacterPortraitCatalog.ResolveForPartyMember(i == 0, null, u.UnitId, u.Name, u.ArcanaClassId)));
             }
         }
 

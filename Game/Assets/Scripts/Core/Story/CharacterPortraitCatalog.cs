@@ -174,6 +174,13 @@ namespace PlanetDiscover.Core.Story
                 || string.Equals(resolved, original.Trim(), StringComparison.OrdinalIgnoreCase);
         }
 
+        public static bool IsHeroDependentKey(string characterOrKey)
+        {
+            if (string.IsNullOrWhiteSpace(characterOrKey)) return true;
+            string key = NormalizeKey(characterOrKey);
+            return IsPlayerKey(key);
+        }
+
         private static bool IsPlayerKey(string key)
         {
             return _playerKeys.Contains(key);
@@ -247,7 +254,7 @@ namespace PlanetDiscover.Core.Story
             "portrait_01_prince_of_anu", "portrait_02_princess_of_anu",
             "portrait_02_princess_of_anu_serious", "portrait_02_princess_of_anu_smiling",
             "party_leader", "prince", "princess", "principe", "princesa",
-            "portador", "portadora", "bearer", "player", "player_hero"
+            "portador", "portadora", "bearer", "player", "player_hero", "hero_captain", "captain"
         };
 
         private static readonly Dictionary<string, string> _fixedAssignments;

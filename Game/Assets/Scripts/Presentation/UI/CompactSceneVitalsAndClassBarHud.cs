@@ -36,6 +36,7 @@ namespace PlanetDiscover.Presentation.UI
         private Text _headerText;
         private Text _currencyText;
         private Text _classBadgeText;
+        private GameObject _portraitFrame;
         private Image _hpFill;
         private Image _hpGhost;
         private Text _hpText;
@@ -162,6 +163,12 @@ namespace PlanetDiscover.Presentation.UI
                 int met = session.ResourceMine != null ? session.ResourceMine.Metals : 0;
                 int min = session.ResourceMine != null ? session.ResourceMine.Minerals : 0;
                 _currencyText.text = $"Soberanos: {session.Inventory.Gold:N0}   ·   Metais: {met:N0}   ·   Minerais: {min:N0}";
+            }
+
+            if (_portraitFrame != null)
+            {
+                session.BindActiveHeroPortrait();
+                CharacterPortraitView.SetUguiPhoto(_portraitFrame, CharacterPortraitView.LoadForCharacter("hero"));
             }
 
             if (!_showSkillSlots) return;
@@ -341,22 +348,28 @@ namespace PlanetDiscover.Presentation.UI
         {
             var card = CreatePanel(root, "CompactHeroIdentityCard",
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(14f, -14f), new Vector2(360f, 54f), new Color(0.03f, 0.05f, 0.10f, 0.78f));
+                new Vector2(14f, -14f), new Vector2(430f, 76f), new Color(0.03f, 0.05f, 0.10f, 0.78f));
             var outl = card.AddComponent<Outline>();
             outl.effectColor = new Color(0.76f, 0.62f, 0.34f, 0.72f);
             outl.effectDistance = new Vector2(1.1f, -1.1f);
 
+            _portraitFrame = CharacterPortraitView.CreateFramedUgui(
+                card.transform, "HeroPortraitFrame",
+                new Vector2(6f, -6f), new Vector2(64f, 64f),
+                CharacterPortraitView.LoadForCharacter("hero"),
+                () => CharacterPortraitView.RaisePickerRequest());
+
             _headerText = CreateLabel(card.transform, "HeroHdr", "Kael · Nv.1", 14, FontStyle.Bold,
                 Color.white, TextAnchor.MiddleLeft,
-                new Vector2(0f, 0.48f), new Vector2(0.58f, 1f), new Vector2(10f, 0f), Vector2.zero);
+                new Vector2(0f, 0.52f), new Vector2(1f, 1f), new Vector2(74f, 0f), new Vector2(-10f, 0f));
 
             _classBadgeText = CreateLabel(card.transform, "ClassHdr", "✦ HERDEIRO DE ANU", 11, FontStyle.Bold,
-                new Color(0.98f, 0.85f, 0.40f), TextAnchor.MiddleRight,
-                new Vector2(0.52f, 0.48f), new Vector2(1f, 1f), Vector2.zero, new Vector2(-10f, 0f));
+                new Color(0.98f, 0.85f, 0.40f), TextAnchor.MiddleLeft,
+                new Vector2(0f, 0.28f), new Vector2(1f, 0.56f), new Vector2(74f, 0f), new Vector2(-10f, 0f));
 
             _currencyText = CreateLabel(card.transform, "CurrHdr", "Soberanos: 0", 11, FontStyle.Bold,
                 new Color(0.78f, 0.90f, 1f), TextAnchor.MiddleLeft,
-                new Vector2(0f, 0f), new Vector2(1f, 0.50f), new Vector2(10f, 2f), new Vector2(-10f, 0f));
+                new Vector2(0f, 0f), new Vector2(1f, 0.32f), new Vector2(74f, 2f), new Vector2(-10f, 0f));
         }
 
         private void BuildBottomVitalsAndSkillsDock(Transform root)

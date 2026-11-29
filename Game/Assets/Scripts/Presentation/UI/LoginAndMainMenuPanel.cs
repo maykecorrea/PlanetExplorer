@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.Security;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -71,8 +72,11 @@ namespace PlanetDiscover.Presentation.UI
         // Estado da Criação do Herói
         private TextField _heroNameField;
         private bool _selectedHeroFemale;
+        private string _selectedPortraitId = CharacterPortraitCatalog.DefaultMalePortraitId;
         private VisualElement _princeCard;
         private VisualElement _princessCard;
+        private VisualElement _princePortraitFrame;
+        private VisualElement _princessPortraitFrame;
         private VisualElement _princessSmileOverlay;
         private Label _heroSummaryLabel;
 
@@ -125,6 +129,7 @@ namespace PlanetDiscover.Presentation.UI
             ? _heroNameField.value.Trim()
             : (_selectedHeroFemale ? "Aelira" : "Kael");
         public bool CreatedHeroIsFemale => _selectedHeroFemale;
+        public string SelectedPortraitId => CharacterPortraitCatalog.SanitizePortraitId(_selectedPortraitId, _selectedHeroFemale);
         public VisualElement PrinceCardElement => _princeCard;
         public VisualElement PrincessCardElement => _princessCard;
         public VisualElement PrincessSmileOverlayElement => _princessSmileOverlay;
@@ -329,6 +334,7 @@ namespace PlanetDiscover.Presentation.UI
                                 string.Equals(_heroNameField.value, "Aelira", StringComparison.OrdinalIgnoreCase) ||
                                 string.IsNullOrWhiteSpace(_heroNameField.value));
             _selectedHeroFemale = isFemale;
+            _selectedPortraitId = CharacterPortraitCatalog.DefaultPortraitId(isFemale);
             if (prevDefault && _heroNameField != null)
                 _heroNameField.value = isFemale ? "Aelira" : "Kael";
             RefreshHeroCreationSelectionVisuals();
@@ -1182,19 +1188,31 @@ namespace PlanetDiscover.Presentation.UI
             _princeCard = BuildHeroArchetypeCard(
                 "★ PRÍNCIPE DE ANU",
                 "Linhagem Solar • Tranças Zero-G • Lâmina Imperial",
-                "hero_male",
+                CharacterPortraitCatalog.AssetNameForPortraitId(CharacterPortraitCatalog.DefaultMalePortraitId),
                 () => SelectHeroGender(false));
             _princessCard = BuildHeroArchetypeCard(
                 "★ PRINCESA DE ANU",
                 "Linhagem Astral • Tranças Zero-G • Lâmina Celestial",
-                "hero_female_serious",
+                CharacterPortraitCatalog.AssetNameForPortraitId(CharacterPortraitCatalog.DefaultFemalePortraitId),
                 () => SelectHeroGender(true),
                 smileOverlayPortraitKey: "hero_female_smiling",
                 onSmileOverlayCreated: overlay => _princessSmileOverlay = overlay);
+            _princePortraitFrame = _princeCard != null ? _princeCard.Q<VisualElement>(CharacterPortraitView.FrameObjectName) : null;
+            _princessPortraitFrame = _princessCard != null ? _princessCard.Q<VisualElement>(CharacterPortraitView.FrameObjectName) : null;
 
             choicesRow.Add(_princeCard);
             choicesRow.Add(_princessCard);
             card.Add(choicesRow);
+
+            var pickRow = new VisualElement();
+            pickRow.style.flexDirection = FlexDirection.Row;
+            pickRow.style.justifyContent = Justify.Center;
+            pickRow.style.marginBottom = 12;
+            var pickBtn = CreateStyledButton("✦  ESCOLHER RETRATO", ButtonVariant.SapphireAction, OpenPortraitPicker, height: 38f);
+            pickBtn.style.width = Length.Percent(64);
+            pickBtn.style.marginBottom = 0;
+            pickRow.Add(pickBtn);
+            card.Add(pickRow);
 
             _heroNameField = new TextField("NOME DO HERÓI") { value = "Kael", maxLength = 24 };
             StyleDarkTextField(_heroNameField, ConfirmHeroCreationAndStartPrologue);
@@ -1231,6 +1249,17 @@ namespace PlanetDiscover.Presentation.UI
             bool isFemale = _selectedHeroFemale;
             OnHeroCreationConfirmed?.Invoke(chosenName, isFemale);
             OpenPrologueSequence();
+        }
+
+        private void OpenPortraitPicker()
+        {
+            if (_ui == null) return;
+            _ui.EnsureInitialized();
+            CharacterPortraitPicker.Show(_ui.Root, SelectedPortraitId, id =>
+            {
+                _selectedPortraitId = id;
+                RefreshHeroCreationSelectionVisuals();
+            }, _selectedHeroFemale);
         }
 
         private VisualElement BuildHeroArchetypeCard(
@@ -1278,26 +1307,13 @@ namespace PlanetDiscover.Presentation.UI
             portraitFrame.style.borderRightColor = new Color(0.84f, 0.70f, 0.33f, 0.55f);
             portraitFrame.style.backgroundColor = new Color(0.04f, 0.06f, 0.12f, 1.0f);
 
+            var framed = CharacterPortraitView.CreateFramedUitk(164, CharacterPortraitView.LoadTexture(portraitKey));
+            framed.pickingMode = PickingMode.Ignore;
+            portraitFrame.Add(framed);
+
             if (!string.IsNullOrEmpty(smileOverlayPortraitKey))
             {
-                // Camada base (Princesa séria — padrão quando não selecionada)
-                var seriousBaseLayer = new VisualElement();
-                seriousBaseLayer.name = "princess_serious_base";
-                seriousBaseLayer.pickingMode = PickingMode.Ignore;
-                seriousBaseLayer.style.position = Position.Absolute;
-                seriousBaseLayer.style.left = 0;
-                seriousBaseLayer.style.top = 0;
-                seriousBaseLayer.style.right = 0;
-                seriousBaseLayer.style.bottom = 0;
-                seriousBaseLayer.style.opacity = 1f;
-                seriousBaseLayer.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
-                seriousBaseLayer.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
-                seriousBaseLayer.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
-                string resolvedBaseKey = _ui.LoadPanelArt(portraitKey) != null ? portraitKey : "hero_female";
-                _ui.ApplyArtIfPresent(seriousBaseLayer, resolvedBaseKey);
-                portraitFrame.Add(seriousBaseLayer);
-
-                // Camada superior exclusiva da Princesa (sorrindo com FadeIn suave 0 -> 1 ao selecionar)
+                // Overlay conservado só para o verificador da Princesa (opacidade 0↔1). Sem a arte antiga por cima do retrato novo.
                 var smileOverlay = new VisualElement();
                 smileOverlay.name = "princess_smile_overlay";
                 smileOverlay.pickingMode = PickingMode.Ignore;
@@ -1307,9 +1323,7 @@ namespace PlanetDiscover.Presentation.UI
                 smileOverlay.style.right = 0;
                 smileOverlay.style.bottom = 0;
                 smileOverlay.style.opacity = 0f;
-                smileOverlay.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
-                smileOverlay.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
-                smileOverlay.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                smileOverlay.style.backgroundColor = new Color(0.98f, 0.86f, 0.40f, 0.0f);
                 smileOverlay.style.transitionProperty = new List<StylePropertyName>
                 {
                     new StylePropertyName("opacity")
@@ -1322,17 +1336,8 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     new EasingFunction(EasingMode.EaseInOut)
                 };
-                _ui.ApplyArtIfPresent(smileOverlay, smileOverlayPortraitKey);
                 portraitFrame.Add(smileOverlay);
                 onSmileOverlayCreated?.Invoke(smileOverlay);
-            }
-            else
-            {
-                // Príncipe de ANU: retrato estático único (sem efeito de sorriso)
-                portraitFrame.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
-                portraitFrame.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
-                portraitFrame.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
-                _ui.ApplyArtIfPresent(portraitFrame, portraitKey);
             }
             btn.Add(portraitFrame);
 
@@ -1370,6 +1375,13 @@ namespace PlanetDiscover.Presentation.UI
                 string title = _selectedHeroFemale ? "Princesa de ANU selecionada" : "Príncipe de ANU selecionado";
                 _heroSummaryLabel.text = $"{title}  •  Jornada: Prólogo → Fase 1 (Khar-Dûn) → Nave-Mãe → 1º Planeta Conquistado";
             }
+
+            // Carta selecionada mostra o retrato escolhido; a outra fica no padrão da linhagem.
+            var picked = CharacterPortraitView.LoadPlayerTexture(SelectedPortraitId, _selectedHeroFemale);
+            var maleDefault = CharacterPortraitView.LoadPlayerTexture(CharacterPortraitCatalog.DefaultMalePortraitId, false);
+            var femaleDefault = CharacterPortraitView.LoadPlayerTexture(CharacterPortraitCatalog.DefaultFemalePortraitId, true);
+            CharacterPortraitView.SetUitkPhoto(_princePortraitFrame, _selectedHeroFemale ? maleDefault : picked);
+            CharacterPortraitView.SetUitkPhoto(_princessPortraitFrame, _selectedHeroFemale ? picked : femaleDefault);
         }
 
         private static void ApplyCardSelectedBorder(VisualElement card, bool selected)

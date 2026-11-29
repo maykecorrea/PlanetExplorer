@@ -6,6 +6,7 @@ using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
 using UnityEngine;
 using UnityEngine.UIElements;
+using PlanetDiscover.Core.Story;
 
 namespace PlanetDiscover.Presentation.UI
 {
@@ -748,22 +749,9 @@ namespace PlanetDiscover.Presentation.UI
             box.style.alignItems = Align.Center;
             _ui.ApplyArtIfPresent(box, "bg_dialogue_box");
 
-            var portrait = new VisualElement();
-            portrait.style.width = 132;
-            portrait.style.height = 132;
+            var portrait = CharacterPortraitView.CreateFramedUitk(132, CharacterPortraitView.LoadForCharacter("hero"));
             portrait.style.marginRight = 20;
-            portrait.style.borderTopLeftRadius = 66;
-            portrait.style.borderTopRightRadius = 66;
-            portrait.style.borderBottomLeftRadius = 66;
-            portrait.style.borderBottomRightRadius = 66;
-            portrait.style.borderTopWidth = 2;
-            portrait.style.borderBottomWidth = 2;
-            portrait.style.borderLeftWidth = 2;
-            portrait.style.borderRightWidth = 2;
-            portrait.style.borderTopColor = new Color(0.91f, 0.76f, 0.40f, 0.9f);
-            portrait.style.borderBottomColor = new Color(0.21f, 0.78f, 0.96f, 0.9f);
             _dialoguePortraitElement = portrait;
-            _ui.ApplyArtIfPresent(portrait, "hero_male");
             box.Add(portrait);
 
             var textCol = new VisualElement();
@@ -813,11 +801,10 @@ namespace PlanetDiscover.Presentation.UI
             if (_dialogueBodyLabel != null) _dialogueBodyLabel.text = text;
             if (_dialoguePortraitElement != null)
             {
-                string key = !string.IsNullOrEmpty(characterId) ? characterId.ToLowerInvariant() : "hero_male";
-                if (_ui.LoadPanelArt(key) != null)
-                    _ui.ApplyArtIfPresent(_dialoguePortraitElement, key);
-                else
-                    _ui.ApplyArtIfPresent(_dialoguePortraitElement, "hero_male");
+                string key = !string.IsNullOrEmpty(characterId) ? characterId : "hero";
+                var tex = CharacterPortraitView.LoadForCharacter(key)
+                          ?? CharacterPortraitView.LoadForCharacter("hero");
+                CharacterPortraitView.SetUitkPhoto(_dialoguePortraitElement, tex);
             }
             _ui.OpenExclusive(ExclusivePanelId.StoryDialogue);
 

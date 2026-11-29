@@ -177,7 +177,7 @@ namespace PlanetDiscover.Core.Story
                 new Chapter01DialogueLine
                 {
                     Speaker = safeHero,
-                    PortraitKey = "hero_male",
+                    PortraitKey = "hero",
                     VideoCueId = "video_intro_crash_khardun",
                     Text = "Foi difícil sobreviver, mas graças ao Senhor do Destino eu consegui. Sou grato pela oportunidade de recuperar o legado de toda uma eternidade."
                 }
@@ -294,38 +294,38 @@ namespace PlanetDiscover.Core.Story
                 new Chapter01DialogueLine
                 {
                     Speaker = "Valerius Korr",
-                    PortraitKey = "grao_arquiteto_lamina",
+                    PortraitKey = "valerius_korr",
                     VideoCueId = "video_valerius_korr_meditation",
                     Text = "Você matou sete batedores da minha horda. Três mereciam porque atacavam sem pensar. Quatro me deram trabalho para treinar. Responda antes que eu abra seu peito: o que um sobrevivente luminoso de ANU está fazendo no meu quintal?"
                 },
                 new Chapter01DialogueLine
                 {
                     Speaker = safeHero,
-                    PortraitKey = "hero_male",
+                    PortraitKey = "hero",
                     Text = "Minha nave caiu com o núcleo partido. Preciso entrar na caverna e alcançar o subterrâneo para conseguir energia e sair daqui."
                 },
                 new Chapter01DialogueLine
                 {
                     Speaker = "Valerius Korr",
-                    PortraitKey = "grao_arquiteto_lamina",
+                    PortraitKey = "valerius_korr",
                     Text = "*Riso curto pelo nariz* 'Sair daqui'... Vocês luminosos sempre têm pressa. Lá nas profundezas existe um grande fragmento de cristal — e eu quero devolver a visita a quem atacou meu clã no céu. Você tem a nave. Eu tenho o caminho."
                 },
                 new Chapter01DialogueLine
                 {
                     Speaker = safeHero,
-                    PortraitKey = "hero_male",
+                    PortraitKey = "hero",
                     Text = "Eu não confio em você. Acabamos de nos conhecer."
                 },
                 new Chapter01DialogueLine
                 {
                     Speaker = "Valerius Korr",
-                    PortraitKey = "grao_arquiteto_lamina",
+                    PortraitKey = "valerius_korr",
                     Text = "Excelente! Se confiasse em quem acabou de conhecer, eu me recusaria a viajar com um idiota."
                 },
                 new Chapter01DialogueLine
                 {
                     Speaker = "Crônicas de ANU",
-                    PortraitKey = "grao_arquiteto_lamina",
+                    PortraitKey = "cronicas_de_anu",
                     VideoCueId = "cutscene_enter_cavern_alliance",
                     Text = "A aliança nasceu fria como ferro na chuva — mas mudou três quilômetros abaixo da terra. A entrada da Caverna Subterrânea está aberta!"
                 }

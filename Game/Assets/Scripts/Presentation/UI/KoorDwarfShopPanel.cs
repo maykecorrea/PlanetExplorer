@@ -95,16 +95,19 @@ namespace PlanetDiscover.Presentation.UI
             panel.AddComponent<Image>().color = new Color(0.08f, 0.06f, 0.09f, 0.96f);
             _anim = UguiPanelTransition.Attach(cGo, prt);
 
-            // Retrato do Anão (se existir em Resources/Textures/UI/Portraits/portrait_npc_anao_koor)
-            var portraitTex = Resources.Load<Texture2D>("Textures/UI/Portraits/portrait_npc_anao_koor");
+            // Retrato oficial do Anão de Koor (não usa ICONES PERSONAGENS).
+            var portraitTex = CharacterPortraitView.LoadForCharacter("koor_dwarf");
             if (portraitTex != null)
             {
-                var pImgGo = new GameObject("DwarfPortrait");
-                pImgGo.transform.SetParent(panel.transform, false);
-                var pRt = pImgGo.AddComponent<RectTransform>();
-                pRt.anchoredPosition = new Vector2(-365f, 240f);
-                pRt.sizeDelta = new Vector2(110f, 110f);
-                pImgGo.AddComponent<RawImage>().texture = portraitTex;
+                var frame = CharacterPortraitView.CreateFramedUgui(
+                    panel.transform, "DwarfPortrait",
+                    new Vector2(-365f, 240f), new Vector2(126f, 126f), portraitTex);
+                var frt = (RectTransform)frame.transform;
+                frt.anchorMin = new Vector2(0.5f, 0.5f);
+                frt.anchorMax = new Vector2(0.5f, 0.5f);
+                frt.pivot = new Vector2(0.5f, 0.5f);
+                frt.anchoredPosition = new Vector2(-365f, 240f);
+                frt.sizeDelta = new Vector2(126f, 126f);
             }
 
             CreateLabel(panel.transform, "Title", "O ANÃO DA CIDADE DO KOOR — 1º COMERCIANTE",

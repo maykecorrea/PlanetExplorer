@@ -526,7 +526,10 @@ namespace PlanetDiscover.Presentation.UI
                 }
             };
             LoginAndMenu.OnContinueGameClicked += () => _bootstrap?.ContinueSavedJourney();
-            LoginAndMenu.OnHeroCreationConfirmed += (heroName, isFemale) => _bootstrap?.ConfirmNewGameHeroCreation(heroName, isFemale);
+            LoginAndMenu.OnHeroCreationConfirmed += (heroName, isFemale) =>
+                _bootstrap?.ConfirmNewGameHeroCreation(heroName, isFemale, LoginAndMenu.SelectedPortraitId);
+            CharacterPortraitView.RequestPlayerPortraitPicker -= OpenPlayerPortraitPicker;
+            CharacterPortraitView.RequestPlayerPortraitPicker += OpenPlayerPortraitPicker;
             LoginAndMenu.OnPrologueFinishedStartChapter01 += () => _bootstrap?.CompletePrologueAndStartChapter01();
             LoginAndMenu.OnOpenSettingsClicked += () =>
             {
@@ -645,12 +648,25 @@ namespace PlanetDiscover.Presentation.UI
         private void OnDestroy()
         {
             DevModeController.OnDevModeChanged -= HandleDevModeChanged;
+            CharacterPortraitView.RequestPlayerPortraitPicker -= OpenPlayerPortraitPicker;
             if (_bootstrap?.Session != null)
             {
                 _bootstrap.Session.OnBestiaryMonsterDiscovered -= HandleBestiaryMonsterDiscovered;
                 if (_bootstrap.Session.CheckpointVault != null)
                     _bootstrap.Session.CheckpointVault.OnCheckpointDiscSaved -= OnCheckpointSavedHandler;
             }
+        }
+
+        private void OpenPlayerPortraitPicker()
+        {
+            if (ThemeManager == null || _bootstrap?.Session == null) return;
+            ThemeManager.EnsureInitialized();
+            var session = _bootstrap.Session;
+            CharacterPortraitPicker.Show(ThemeManager.Root, session.HeroPortraitId, id =>
+            {
+                session.SetHeroPortrait(id);
+                _bootstrap.RequestHudRefresh();
+            }, session.Journey != null && session.Journey.HeroIsFemale);
         }
     }
 }
