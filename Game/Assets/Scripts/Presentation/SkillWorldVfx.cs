@@ -267,6 +267,8 @@ namespace PlanetDiscover.Presentation
             VfxPool.Prewarm(ProjectilePoolKey, 2 * k, BuildProjectileShell);
             VfxPool.Prewarm(GroundDecalPoolKey, 2 * k, () => new GameObject("SkillGroundDecal", typeof(SkillVfxGroundDecal)));
             VfxPool.Prewarm(ChainArcPoolKey, 1 * k, () => new GameObject("SkillChainArc", typeof(SkillVfxBeam)));
+            VfxPool.Prewarm(ChannelBeamPoolKey, 1, BuildChannelBeamShell);
+            SkillVfxResidueSmoke.Prewarm();
         }
 
         /// <summary>Chave do pool para one-shots soltos no mundo (o nome identifica a camada).</summary>
@@ -593,15 +595,54 @@ namespace PlanetDiscover.Presentation
             Impact(b, b.y - 1.1f, primary, primary, 0.7f, 0f, 0.6f);
         }
 
-        /// <summary>Feixe canalizado; o controlador move as pontas e chama Stop.</summary>
-        public static SkillVfxBeam ChannelBeam(Vector3 a, Vector3 b, Color primary, float width)
+        public const string ChannelBeamPoolKey = "skill_channel_beam";
+
+        /// <summary>Monta a casca do feixe canalizado uma vez: LineRenderer + faíscas na ponta + brilho na origem + luz na ponta
+        /// (a luz nasce desligada e só acende com vaga no teto de luzes). O pool reaproveita; cor/largura entram no Begin.</summary>
+        internal static GameObject BuildChannelBeamShell()
         {
-            if (!CanSpawn) return null;
-            var go = new GameObject("SkillChannelBeam");
-            var beam = go.AddComponent<SkillVfxBeam>();
+            var root = new GameObject("SkillChannelBeam");
+            var lr = root.AddComponent<LineRenderer>();
+            lr.enabled = false;
+            lr.positionCount = 0;
+            root.AddComponent<SkillVfxBeam>();
+            foreach (var n in new[] { SkillVfxBeam.EndSparksName, SkillVfxBeam.SourceGlowName })
+            {
+                var c = new GameObject(n);
+                c.transform.SetParent(root.transform, false);
+                var ps = c.AddComponent<ParticleSystem>();
+                var main = ps.main;
+                main.playOnAwake = false;
+                ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
+            var lightGo = new GameObject(SkillVfxBeam.EndLightName);
+            lightGo.transform.SetParent(root.transform, false);
+            lightGo.SetActive(false); // inativa antes do orçamento: não ocupa vaga até o feixe pedir
+            var l = lightGo.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.shadows = LightShadows.None;
+            l.intensity = 0f;
+            l.enabled = false;
+            lightGo.AddComponent<SkillVfxLightBudget>();
+            return root;
+        }
+
+        /// <summary>
+        /// Feixe canalizado (Skill 2) do <see cref="VfxPool"/>: o controlador move as pontas e encerra pelo
+        /// <see cref="SkillVfxBeamRef"/>. A referência carrega o id do uso: um tick atrasado de uma canalização antiga
+        /// não mexe no feixe que o pool já entregou para outra.
+        /// </summary>
+        public static SkillVfxBeamRef ChannelBeam(Vector3 a, Vector3 b, Color primary, float width)
+        {
+            if (!CanSpawn) return default;
+            var pooled = VfxPool.Acquire(ChannelBeamPoolKey, BuildChannelBeamShell);
+            pooled.SetSafetyLifetime(30f); // quem encerra é o Lifetime do feixe; isto é só a rede de segurança
+            pooled.transform.SetPositionAndRotation(a, Quaternion.identity);
+            var beam = pooled.GetComponent<SkillVfxBeam>();
             beam.Begin("skill_channel_beam", VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.LightningHeavy), primary, width, false);
+            beam.BeginChannelLayers(primary, width);
             beam.SetEnds(a, b);
-            return beam;
+            return new SkillVfxBeamRef(beam);
         }
     }
 
@@ -678,17 +719,46 @@ namespace PlanetDiscover.Presentation
         }
     }
 
-    /// <summary>Feixe/raio com LineRenderer: flipbook vertical (um quadro por linha) ou textura existente + zigue-zague procedural.</summary>
+    /// <summary>
+    /// Feixe/raio com LineRenderer: flipbook vertical (um quadro por linha) ou textura existente + zigue-zague procedural.
+    /// Ricochete e feixe canalizado vêm do <see cref="VfxPool"/>. No canalizado, <see cref="BeginChannelLayers"/> liga as
+    /// camadas extras da casca (faíscas na ponta, brilho na origem, luz na ponta) e um envelope de largura/luz (entra em
+    /// 0,08 s, sai nos últimos 0,12 s) para o feixe não estalar. Ao voltar ao pool, <see cref="ResetForPool"/> zera tudo.
+    /// </summary>
     public sealed class SkillVfxBeam : MonoBehaviour
     {
+        public const string EndSparksName = "EndSparks";
+        public const string SourceGlowName = "SourceGlow";
+        public const string EndLightName = "EndLight";
+        /// <summary>Faíscas por segundo na ponta do feixe (antes do <see cref="VfxQuality.Rate"/>).</summary>
+        public const float ChannelSparkRate = 38f;
+        public const float ChannelGlowRate = 22f;
+        public const float ChannelLightPeak = 2.4f;
+        private const float FadeInSeconds = 0.08f;
+        private const float FadeOutSeconds = 0.12f;
+
+        private static int _nextUseId;
+
         public float Lifetime = -1f;
         public float Age => _t;
+        /// <summary>Muda a cada Begin: a <see cref="SkillVfxBeamRef"/> de um uso antigo vira inerte.</summary>
+        public int UseId { get; private set; }
+        public bool IsRunning => _running && (_pooled == null || !_pooled.InPool);
+        public bool HasLight => _hasLight;
+        public LineRenderer Line => _lr;
+        public ParticleSystem EndSparks { get { FindChannelParts(); return _endSparks; } }
+        public ParticleSystem SourceGlow { get { FindChannelParts(); return _sourceGlow; } }
+        public Light EndLight { get { FindChannelParts(); return _light; } }
+
         private LineRenderer _lr;
         private SkillFlipbookDef _fb;
-        private bool _flip, _jagged;
+        private bool _flip, _jagged, _running, _channel, _hasLight, _partsFound;
         private Vector3 _a, _b;
-        private float _t, _width;
+        private float _t, _width, _lightPeak;
         private Material _ownMat;
+        private PooledVfx _pooled;
+        private ParticleSystem _endSparks, _sourceGlow;
+        private Light _light;
         private const int Points = 12;
 
         public void Begin(string flipKey, Texture fallback, Color primary, float width, bool jagged)
@@ -698,8 +768,14 @@ namespace PlanetDiscover.Presentation
             _jagged = jagged && !_flip;
             _width = width;
             _t = 0f; Lifetime = -1f;
+            _channel = false;
+            _running = true;
+            UseId = ++_nextUseId;
+            _pooled = GetComponent<PooledVfx>();
+            if (_pooled != null) _pooled.OnReleased = ResetForPool; // o pool limpa o OnReleased a cada devolução
             _lr = GetComponent<LineRenderer>();
             if (_lr == null) _lr = gameObject.AddComponent<LineRenderer>();
+            _lr.enabled = true;
             _lr.useWorldSpace = true;
             _lr.positionCount = Points;
             _lr.textureMode = LineTextureMode.Stretch;
@@ -717,18 +793,123 @@ namespace PlanetDiscover.Presentation
             if (_flip && _ownMat != null) _ownMat.mainTextureScale = new Vector2(1f / _fb.Columns, 1f / _fb.Rows);
         }
 
-        public void SetEnds(Vector3 a, Vector3 b) { _a = a; _b = b; Layout(); }
+        /// <summary>Camadas do feixe canalizado (só na casca do <see cref="SkillWorldVfx.BuildChannelBeamShell"/>).
+        /// Contagem pelo <see cref="VfxQuality"/>; luz só fora do modo leve e com vaga no teto de luzes.</summary>
+        public void BeginChannelLayers(Color primary, float width)
+        {
+            _channel = true;
+            if (_lr != null) _lr.widthMultiplier = 0f; // nasce fino e abre no envelope (sem estalo no 1º quadro)
+            FindChannelParts();
+            if (_endSparks != null)
+            {
+                var sparkTex = SkillVfxFlipbooks.TryLoad("skill_hit_sparks", out var sparkFb);
+                SkillWorldVfx.ConfigureParticles(_endSparks, sparkTex != null ? sparkTex : VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.ImpactStar),
+                    sparkTex != null ? sparkFb : null, SkillWorldVfx.Hdr(Color.Lerp(primary, Color.white, 0.3f), 2.2f), 0.07f, 0.18f, 0.35f, 2.6f,
+                    true, ChannelSparkRate, 0, true, 0.6f, ParticleSystemRenderMode.Stretch, true, 0.4f, false);
+                var shape = _endSparks.shape;
+                shape.radius = Mathf.Clamp(width * 0.35f, 0.06f, 0.4f);
+                _endSparks.Play();
+            }
+            if (_sourceGlow != null)
+            {
+                SkillWorldVfx.ConfigureParticles(_sourceGlow, VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.ImpactStar), null,
+                    SkillWorldVfx.Hdr(Color.Lerp(primary, Color.white, 0.5f), 1.6f), Mathf.Clamp(width * 2.2f, 0.45f, 1.4f), 0.16f, 0.24f, 0f,
+                    true, ChannelGlowRate, 0, false, 0f, ParticleSystemRenderMode.Billboard, false, 1.35f, false);
+                _sourceGlow.Play();
+            }
+            _hasLight = false;
+            if (_light != null)
+            {
+                int cap = Mathf.Min(SkillWorldVfx.MaxProjectileLights, VfxQuality.MaxTransientLights);
+                if (VfxQuality.ChannelBeamLight && SkillVfxLightBudget.Active < cap)
+                {
+                    _light.gameObject.SetActive(true);
+                    _light.enabled = true;
+                    _light.color = primary;
+                    _light.range = Mathf.Clamp(3f + width * 2f, 3f, 6f);
+                    _light.intensity = 0f; // sobe no envelope
+                    _lightPeak = ChannelLightPeak;
+                    _hasLight = true;
+                }
+                else TurnLightOff();
+            }
+        }
+
+        public void SetEnds(Vector3 a, Vector3 b) { _a = a; _b = b; Layout(); PlaceChannelParts(); }
 
         public void Stop()
         {
-            var pooled = GetComponent<PooledVfx>();
-            if (pooled != null) { VfxPool.Release(pooled); return; }
+            var pooled = _pooled != null ? _pooled : GetComponent<PooledVfx>();
+            if (pooled != null) { VfxPool.Release(pooled); return; } // Release ignora quem já está no pool; o OnReleased zera
+            ResetForPool();
             if (Application.isPlaying) Destroy(gameObject);
+        }
+
+        /// <summary>Estado de "guardado": LineRenderer sem pontos, largura 0 e desligado; partículas paradas e limpas;
+        /// luz em 0, desligada e fora do orçamento.</summary>
+        public void ResetForPool()
+        {
+            _running = false;
+            _channel = false;
+            _hasLight = false;
+            Lifetime = -1f;
+            _t = 0f;
+            if (_lr != null)
+            {
+                _lr.positionCount = 0;
+                _lr.widthMultiplier = 0f;
+                _lr.enabled = false;
+            }
+            if (_ownMat != null) _ownMat.mainTextureOffset = Vector2.zero;
+            FindChannelParts();
+            StopAndClear(_endSparks);
+            StopAndClear(_sourceGlow);
+            TurnLightOff();
+        }
+
+        private static void StopAndClear(ParticleSystem ps)
+        {
+            if (ps == null) return;
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            ps.Clear(true);
+        }
+
+        private void TurnLightOff()
+        {
+            if (_light == null) return;
+            _light.intensity = 0f;
+            _light.enabled = false;
+            if (_light.gameObject.activeSelf) _light.gameObject.SetActive(false);
+        }
+
+        private void FindChannelParts()
+        {
+            if (_partsFound) return;
+            _partsFound = true;
+            var t = transform.Find(EndSparksName);
+            if (t != null) _endSparks = t.GetComponent<ParticleSystem>();
+            t = transform.Find(SourceGlowName);
+            if (t != null) _sourceGlow = t.GetComponent<ParticleSystem>();
+            t = transform.Find(EndLightName);
+            if (t != null) _light = t.GetComponent<Light>();
+        }
+
+        private void PlaceChannelParts()
+        {
+            if (!_channel) return;
+            if (_endSparks != null) _endSparks.transform.position = _b;
+            if (_sourceGlow != null) _sourceGlow.transform.position = _a;
+            if (_light != null)
+            {
+                Vector3 back = _a - _b;
+                _light.transform.position = _b + (back.sqrMagnitude > 0.0001f ? back.normalized * 0.35f : Vector3.zero);
+            }
         }
 
         private void Layout()
         {
             if (_lr == null) return;
+            if (_lr.positionCount != Points) _lr.positionCount = Points;
             Vector3 d = _b - _a;
             Vector3 side = Vector3.Cross(d.normalized, Vector3.up);
             if (side.sqrMagnitude < 0.001f) side = Vector3.right;
@@ -742,9 +923,21 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private void Update()
+        /// <summary>Entrada/saída suave do canalizado (1 no ricochete, que mantém o comportamento antigo).</summary>
+        public float Envelope()
         {
-            _t += Time.deltaTime;
+            if (!_channel) return 1f;
+            float i = Mathf.Clamp01(_t / FadeInSeconds);
+            float fadeIn = 1f - (1f - i) * (1f - i);
+            float fadeOut = Lifetime > 0f ? Mathf.Clamp01((Lifetime - _t) / FadeOutSeconds) : 1f;
+            return Mathf.Min(fadeIn, fadeOut * fadeOut * (3f - 2f * fadeOut));
+        }
+
+        /// <summary>Avança o feixe (Update; os testes chamam direto).</summary>
+        public void Tick(float dt)
+        {
+            if (!IsRunning) return;
+            _t += dt;
             if (_flip && _ownMat != null)
             {
                 int f = SkillVfxFlipbooks.FrameAt(_fb, _t);
@@ -754,14 +947,44 @@ namespace PlanetDiscover.Presentation
             else if (_ownMat != null)
                 _ownMat.mainTextureOffset = new Vector2(-_t * 3f, 0f);
             if (_jagged && Time.frameCount % 2 == 0) Layout();
-            if (_lr != null) _lr.widthMultiplier = _width * (0.85f + 0.15f * Mathf.Sin(_t * 40f));
+            float env = Envelope();
+            if (_lr != null) _lr.widthMultiplier = _width * (0.85f + 0.15f * Mathf.Sin(_t * 40f)) * env;
+            if (_hasLight && _light != null) _light.intensity = _lightPeak * env * (0.82f + 0.18f * Mathf.PerlinNoise(_t * 9f, 0.37f));
+            if (_channel && Lifetime > 0f && Lifetime - _t <= FadeOutSeconds && _endSparks != null && _endSparks.isEmitting)
+                _endSparks.Stop(true, ParticleSystemStopBehavior.StopEmitting); // as últimas faíscas terminam a vida enquanto o feixe some
             if (Lifetime > 0f && _t >= Lifetime) Stop();
         }
+
+        private void Update() => Tick(Time.deltaTime);
 
         private void OnDestroy()
         {
             if (_ownMat != null) Destroy(_ownMat);
         }
+    }
+
+    /// <summary>
+    /// Referência a UM uso do feixe canalizado. O pool reaproveita o objeto; se ele já voltou (ou foi entregue a outra
+    /// canalização), a referência fica inerte: Stop/SetLifetime não fazem nada e Age = 0.
+    /// </summary>
+    public readonly struct SkillVfxBeamRef
+    {
+        private readonly SkillVfxBeam _beam;
+        private readonly int _useId;
+
+        public SkillVfxBeamRef(SkillVfxBeam beam)
+        {
+            _beam = beam;
+            _useId = beam != null ? beam.UseId : 0;
+        }
+
+        public bool IsValid => _beam != null && _useId != 0 && _beam.UseId == _useId && _beam.IsRunning;
+        public SkillVfxBeam Beam => IsValid ? _beam : null;
+        public float Age => IsValid ? _beam.Age : 0f;
+
+        public void SetLifetime(float seconds) { if (IsValid) _beam.Lifetime = seconds; }
+        public void SetEnds(Vector3 a, Vector3 b) { if (IsValid) _beam.SetEnds(a, b); }
+        public void Stop() { if (IsValid) _beam.Stop(); }
     }
 
     /// <summary>Conta as luzes de projétil vivas (ativa = ocupa vaga; desativada/destruída = libera).</summary>

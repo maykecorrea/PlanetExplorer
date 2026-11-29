@@ -43,8 +43,8 @@ namespace PlanetDiscover.Presentation
     /// Camadas AAA presas aos eventos de animação do herói (<see cref="HeroAnimationController.ActionEvent"/>):
     /// WindupStart (skill) = carga na mão (partículas convergindo + luz subindo); Impact = solta a carga (clarão na mão);
     /// End/RecoveryStart = limpa. O resíduo no alvo (brasas + marca + luz curta) sai do <see cref="PlayResidue"/>,
-    /// chamado pelo impacto da skill. Tudo do <see cref="VfxPool"/>; o modo leve corta a carga e a marca e
-    /// limita a 1 luz transitória.
+    /// chamado pelo impacto da skill (+ fumaça residual: <see cref="SkillVfxResidueSmoke"/>). Tudo do <see cref="VfxPool"/>;
+    /// o modo leve corta a carga, a marca e a fumaça e limita a 1 luz transitória.
     /// </summary>
     public sealed class SkillVfxLayers : MonoBehaviour
     {
@@ -230,6 +230,275 @@ namespace PlanetDiscover.Presentation
             }
 
             SkillVfxFlashLight.Spawn(pos + Vector3.up * 0.8f, c1, (area ? 4.5f : 3.2f) * scale, st.LightIntensity * k, 0.18f);
+
+            // Fumaça residual (sheet 4×4 com alfa); desligada no modo leve ou sem a arte
+            SkillVfxResidueSmoke.Spawn(ElementOf(skillId), c1, pos, groundY, radius, scale, k);
+        }
+    }
+
+    /// <summary>Tom da fumaça residual por elemento (cor sem HDR: fumaça não brilha; o tom quente da borda vem da arte).</summary>
+    public struct SkillVfxSmokeStyle
+    {
+        public Color Tint;    // cor base da fumaça
+        public float Alpha;   // opacidade de pico
+        public float Rise;    // subida (m/s no começo; desacelera)
+        public float Grow;    // expansão até o fim da vida (× tamanho inicial)
+        public float Size;    // tamanho inicial (m)
+
+        public static SkillVfxSmokeStyle For(ElementType e)
+        {
+            switch (e)
+            {
+                case ElementType.Fire: return Make(0.30f, 0.24f, 0.20f, 0.60f, 0.60f, 1.80f, 0.90f);      // carvão quente
+                case ElementType.Water: return Make(0.80f, 0.86f, 0.90f, 0.38f, 0.50f, 1.90f, 0.85f);     // vapor
+                case ElementType.Lightning: return Make(0.45f, 0.48f, 0.58f, 0.40f, 0.45f, 1.60f, 0.75f); // ozônio
+                case ElementType.Cosmic: return Make(0.36f, 0.30f, 0.52f, 0.45f, 0.30f, 1.70f, 0.90f);    // névoa violeta
+                case ElementType.Ice: return Make(0.78f, 0.88f, 0.96f, 0.42f, 0.15f, 2.00f, 1.00f);       // bruma fria, rente ao chão
+                case ElementType.Earth: return Make(0.48f, 0.39f, 0.28f, 0.65f, 0.25f, 1.90f, 1.10f);     // poeira de terra
+                case ElementType.Wind: return Make(0.72f, 0.72f, 0.68f, 0.30f, 0.40f, 2.10f, 0.80f);      // poeira clara
+                case ElementType.Light: return Make(0.92f, 0.86f, 0.70f, 0.32f, 0.55f, 1.70f, 0.80f);     // névoa dourada
+                case ElementType.Dark: return Make(0.14f, 0.10f, 0.18f, 0.60f, 0.30f, 1.70f, 0.95f);      // fumaça negra arroxeada
+                default: return Make(0.42f, 0.40f, 0.37f, 0.55f, 0.35f, 1.70f, 0.90f);                   // poeira cinza (físico)
+            }
+        }
+
+        private static SkillVfxSmokeStyle Make(float r, float g, float b, float a, float rise, float grow, float size)
+            => new SkillVfxSmokeStyle { Tint = new Color(r, g, b, 1f), Alpha = a, Rise = rise, Grow = grow, Size = size };
+    }
+
+    /// <summary>
+    /// Fumaça residual depois do golpe (camada do <see cref="SkillVfxLayers.PlayResidue"/>): sheet 4×4 com alfa
+    /// (Resources/Textures/VFX/smoke_4x4), material alpha blend (não aditivo), subida que desacelera, expansão, rotação
+    /// lenta, entrada em 0,1 da vida e saída ease-out (sem estalo). Vida/fade sorteado em [1,5; 2,5] s por instância.
+    /// Do <see cref="VfxPool"/>, no máximo <see cref="VfxQuality.MaxResidueSmoke"/> vivas (recicla a mais antiga, que já
+    /// está quase transparente). Desligada no modo leve (PD_LOWSPEC → <see cref="VfxQuality.LowSpec"/>) e quando a textura
+    /// não existe: sem fallback visual, não spawna nada (um aviso único no log).
+    /// </summary>
+    public static class SkillVfxResidueSmoke
+    {
+        public const string PoolKey = "skill_residue_smoke";
+        public const string ResourcePath = "Textures/VFX/smoke_4x4";
+        public const int SheetColumns = 4;
+        public const int SheetRows = 4;
+        public const float FadeMinSeconds = 1.5f;
+        public const float FadeMaxSeconds = 2.5f;
+        public const int PuffsSingle = 4;
+        public const int PuffsArea = 7;
+
+        /// <summary>Os testes trocam a textura (null = ausente) sem depender do Resources.</summary>
+        public static bool OverrideTextureForTests;
+        public static Texture2D TestTexture;
+
+        private static readonly List<PooledVfx> _live = new List<PooledVfx>(8);
+        private static Texture2D _tex;
+        private static bool _tried;
+        private static bool _warned;
+        private static Gradient _alphaCurve;
+        private static AnimationCurve _growCurve, _riseCurve, _flatCurve, _sheetCurve;
+
+        public static float LastFadeSeconds { get; private set; }
+
+        public static Texture2D SheetTexture
+        {
+            get
+            {
+                if (OverrideTextureForTests) return TestTexture;
+                if (!_tried) { _tried = true; _tex = Resources.Load<Texture2D>(ResourcePath); }
+                return _tex;
+            }
+        }
+
+        /// <summary>Ligada só fora do modo leve e com a arte presente.</summary>
+        public static bool Enabled => VfxQuality.MaxResidueSmoke > 0 && SheetTexture != null;
+
+        public static int ActiveCount { get { Prune(); return _live.Count; } }
+
+        public static float RollFadeSeconds() => UnityEngine.Random.Range(FadeMinSeconds, FadeMaxSeconds);
+
+        /// <summary>Limpa o estado estático (testes / troca de cena).</summary>
+        public static void ResetForTests()
+        {
+            _live.Clear();
+            _tex = null; _tried = false; _warned = false;
+            OverrideTextureForTests = false; TestTexture = null;
+            LastFadeSeconds = 0f;
+        }
+
+        public static void Prewarm()
+        {
+            if (!SkillWorldVfx.CanSpawn || !Enabled) return;
+            VfxPool.Prewarm(PoolKey, Mathf.Min(3, VfxQuality.MaxResidueSmoke), Factory);
+        }
+
+        private static GameObject Factory()
+        {
+            var go = new GameObject("SkillResidueSmoke", typeof(ParticleSystem));
+            var main = go.GetComponent<ParticleSystem>().main;
+            main.playOnAwake = false;
+            return go;
+        }
+
+        /// <summary>Solta a fumaça no ponto do impacto. Retorna null quando a camada está desligada.</summary>
+        public static PooledVfx Spawn(ElementType element, Color skillPrimary, Vector3 pos, float groundY, float radius, float scale, float intensity)
+        {
+            if (!SkillWorldVfx.CanSpawn) return null;
+            int cap = VfxQuality.MaxResidueSmoke;
+            if (cap <= 0) return null; // modo leve
+            var tex = SheetTexture;
+            if (tex == null)
+            {
+                if (!_warned) { _warned = true; Debug.LogWarning("[VFX] Fumaça residual desligada: Resources/" + ResourcePath + " não encontrada."); }
+                return null;
+            }
+
+            Prune();
+            while (_live.Count >= cap)
+            {
+                var oldest = _live[0];
+                _live.RemoveAt(0);
+                RecycleNow(oldest);
+            }
+
+            var st = SkillVfxSmokeStyle.For(element);
+            bool area = radius > 0.05f;
+            float k = Mathf.Clamp(intensity, 0.3f, 1.4f);
+            float fade = RollFadeSeconds();
+            var pooled = VfxPool.Acquire(PoolKey, Factory);
+            var ps = pooled.GetComponent<ParticleSystem>();
+            Configure(ps, tex, st, skillPrimary, fade, area, area ? Mathf.Max(0.45f, radius * 0.5f) : 0.3f * scale, scale, k);
+            pooled.transform.SetPositionAndRotation(new Vector3(pos.x, groundY + 0.12f, pos.z), Quaternion.Euler(-90f, 0f, 0f)); // hemisfério para cima
+            pooled.ReleaseAfter(fade + 0.15f);
+            pooled.SetSafetyLifetime(fade + 1f);
+            pooled.OnReleased = () =>
+            {
+                if (ps != null) ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                _live.Remove(pooled);
+            };
+            _live.Add(pooled);
+            LastFadeSeconds = fade;
+            ps.Play();
+            return pooled;
+        }
+
+        private static void RecycleNow(PooledVfx p)
+        {
+            if (p == null || p.InPool) return;
+            VfxPool.Release(p);
+        }
+
+        private static void Prune()
+        {
+            for (int i = _live.Count - 1; i >= 0; i--)
+                if (_live[i] == null || _live[i].InPool) _live.RemoveAt(i);
+        }
+
+        /// <summary>(Re)configura todos os módulos (o objeto do pool chega com o estado do uso anterior).</summary>
+        private static void Configure(ParticleSystem ps, Texture2D tex, SkillVfxSmokeStyle st, Color skillPrimary, float fade, bool area, float shapeRadius, float scale, float k)
+        {
+            EnsureCurves();
+            var main = ps.main;
+            main.stopAction = ParticleSystemStopAction.None; // quem devolve é o ReleaseAfter
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            int n = VfxQuality.Count(area ? PuffsArea : PuffsSingle);
+            int first = Mathf.Max(1, Mathf.CeilToInt(n * 0.6f));
+            int second = Mathf.Max(0, n - first);
+            Color tint = Color.Lerp(st.Tint, skillPrimary, 0.15f);
+            tint.a = Mathf.Clamp01(st.Alpha * Mathf.Lerp(0.8f, 1.1f, Mathf.InverseLerp(0.3f, 1.4f, k)));
+            float size = st.Size * Mathf.Clamp(scale, 0.6f, 1.8f) * (area ? 1.25f : 1f);
+
+            main.loop = false;
+            main.duration = 0.25f;
+            main.playOnAwake = false;
+            main.startDelay = 0f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(Mathf.Max(FadeMinSeconds, fade * 0.85f), fade);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.08f, 0.28f);
+            main.startSize = new ParticleSystem.MinMaxCurve(size * 0.8f, size * 1.15f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startColor = tint;
+            main.gravityModifier = 0f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = n + 2;
+
+            var em = ps.emission;
+            em.enabled = true;
+            em.rateOverTime = 0f;
+            em.burstCount = second > 0 ? 2 : 1;
+            em.SetBurst(0, new ParticleSystem.Burst(0f, (short)first));
+            if (second > 0) em.SetBurst(1, new ParticleSystem.Burst(0.12f, (short)second)); // nascimento escalonado: não é um bloco só
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Hemisphere;
+            shape.radius = shapeRadius;
+            shape.radiusThickness = 1f;
+
+            // Subida que desacelera (curva ease-out), no espaço do mundo
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.World;
+            vel.x = new ParticleSystem.MinMaxCurve(0f, _flatCurve);
+            vel.y = new ParticleSystem.MinMaxCurve(st.Rise, _riseCurve);
+            vel.z = new ParticleSystem.MinMaxCurve(0f, _flatCurve);
+
+            var noise = ps.noise;
+            noise.enabled = true;
+            noise.separateAxes = false;
+            noise.strength = new ParticleSystem.MinMaxCurve(0.12f);
+            noise.frequency = 0.6f;
+            noise.scrollSpeed = new ParticleSystem.MinMaxCurve(0.15f);
+            noise.damping = true;
+            noise.quality = ParticleSystemNoiseQuality.Low;
+
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            col.color = new ParticleSystem.MinMaxGradient(_alphaCurve);
+
+            var sol = ps.sizeOverLifetime;
+            sol.enabled = true;
+            sol.separateAxes = false;
+            sol.size = new ParticleSystem.MinMaxCurve(st.Grow, _growCurve);
+
+            var rot = ps.rotationOverLifetime;
+            rot.enabled = true;
+            rot.separateAxes = false;
+            rot.z = new ParticleSystem.MinMaxCurve(-0.35f, 0.35f); // rad/s (~20°/s): giro lento, cada puff para um lado
+
+            var tsa = ps.textureSheetAnimation;
+            tsa.enabled = true;
+            tsa.mode = ParticleSystemAnimationMode.Grid;
+            tsa.numTilesX = SheetColumns;
+            tsa.numTilesY = SheetRows;
+            tsa.animation = ParticleSystemAnimationType.WholeSheet;
+            tsa.frameOverTime = new ParticleSystem.MinMaxCurve(1f, _sheetCurve);
+            tsa.startFrame = new ParticleSystem.MinMaxCurve(0f);
+            tsa.cycleCount = 1;
+
+            var r = ps.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.Billboard;
+            r.sortMode = ParticleSystemSortMode.Distance;
+            r.maxParticleSize = 1.5f;
+            r.sharedMaterial = SkillWorldVfx.MaterialFor(tex, false); // alpha blend (Sprites/Default ou URP Particles/Unlit), não aditivo
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+        }
+
+        private static void EnsureCurves()
+        {
+            if (_alphaCurve != null) return;
+            _alphaCurve = new Gradient();
+            _alphaCurve.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[]
+                {
+                    new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.1f),     // entra suave (sem pop)
+                    new GradientAlphaKey(0.72f, 0.35f), new GradientAlphaKey(0.34f, 0.65f), // ease-out
+                    new GradientAlphaKey(0.1f, 0.88f), new GradientAlphaKey(0f, 1f)
+                });
+            _growCurve = new AnimationCurve(new Keyframe(0f, 0.45f, 0f, 1.6f), new Keyframe(0.35f, 0.78f), new Keyframe(1f, 1f, 0.15f, 0f));
+            _riseCurve = new AnimationCurve(new Keyframe(0f, 1f, 0f, -1.4f), new Keyframe(0.5f, 0.5f), new Keyframe(1f, 0.3f, -0.2f, 0f));
+            _flatCurve = AnimationCurve.Constant(0f, 1f, 1f);
+            _sheetCurve = AnimationCurve.Linear(0f, 0f, 1f, (SheetColumns * SheetRows - 0.001f) / (SheetColumns * SheetRows));
         }
     }
 

@@ -47,7 +47,10 @@ namespace PlanetDiscover.Presentation
         ImpactStar = 10,
         ShockwaveRing = 11,
         GroundCrack = 12,
-        ShatterRing = 13
+        ShatterRing = 13,
+        /// <summary>VFX-20: tile hexagonal do escudo (vfx_hex_shield_alpha). Importada como máscara: o importer copia o alfa
+        /// para R/G/B/A (swizzle), porque o EnergyFresnel lê o padrão no canal .r e a cor vem do _Color/_RimColor da skill.</summary>
+        HexShieldMask = 14
     }
 
     public struct ElementVfxPalette
@@ -61,7 +64,7 @@ namespace PlanetDiscover.Presentation
 
     /// <summary>
     /// Biblioteca AAA + Object Pool (Zero-GC em Combates Longos &amp; Hordas Brutais 3.0x):
-    /// - Cache único das 14 Texturas Flow 512x512, 10 Meshes Blender 3.3.21 e 4 Material Templates URP WebGL2-safe.
+    /// - Cache único das 15 Texturas Flow 512x512, 10 Meshes Blender 3.3.21 e 4 Material Templates URP WebGL2-safe.
     /// - Pool de instâncias MeshFilter/MeshRenderer + MaterialPropertyBlock (0 alocações por golpe).
     /// - Paleta oficial HDR dos 8 Elementos + Cósmico + Físico.
     /// </summary>
@@ -82,7 +85,8 @@ namespace PlanetDiscover.Presentation
             "Textures/VFX/vfx_07_impact_star",
             "Textures/VFX/vfx_07b_shockwave_ring",
             "Textures/VFX/vfx_08_ground_crack",
-            "Textures/VFX/vfx_08b_shatter_ring"
+            "Textures/VFX/vfx_08b_shatter_ring",
+            "Textures/VFX/vfx_hex_shield_alpha"
         };
 
         public static readonly string[] MeshResourcePaths =
@@ -125,7 +129,7 @@ namespace PlanetDiscover.Presentation
             "PlanetDiscover/VFX/RealityDistortionWave"
         };
 
-        private static readonly Texture2D[] _textures = new Texture2D[14];
+        private static readonly Texture2D[] _textures = new Texture2D[TextureResourcePaths.Length];
         private static readonly Mesh[] _meshes = new Mesh[10];
         private static readonly Material[] _templates = new Material[9];
         private static readonly Stack<PooledVfxNode> _pool = new Stack<PooledVfxNode>(64);

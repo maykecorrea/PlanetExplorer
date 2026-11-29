@@ -345,6 +345,11 @@ namespace PlanetDiscover.Presentation
             public bool AnimateDissolve;
             public float Delay;
             public float Duration;
+            // Escudo hexagonal (VFX-20): rolagem lenta da trama e fresnel mais fechado (props do EnergyFresnel)
+            public bool HasUvScroll;
+            public Vector4 UvScroll;
+            public Vector4 UvTiling;
+            public float FresnelPower;
         }
 
         private readonly List<RingAnim> _rings = new List<RingAnim>(8);
@@ -374,6 +379,9 @@ namespace PlanetDiscover.Presentation
         private static readonly int PropDissolve = Shader.PropertyToID("_Dissolve");
         private static readonly int PropAlpha = Shader.PropertyToID("_Alpha");
         private static readonly int PropSpinSpeed = Shader.PropertyToID("_SpinSpeed");
+        private static readonly int PropScrollSpeed = Shader.PropertyToID("_ScrollSpeed");
+        private static readonly int PropTiling = Shader.PropertyToID("_Tiling");
+        private static readonly int PropFresnelPower = Shader.PropertyToID("_FresnelPower");
 
         public void BuildAndPlay(SkillChoreographySpec spec, Vector3 casterPos, Vector3 targetPos)
         {
@@ -621,6 +629,7 @@ namespace PlanetDiscover.Presentation
                     AddRing(tGround, Quaternion.identity, 36, 0.4f, 1.45f * _scale, 0.35f, 0.35f, 0.12f, 160f, c1, 0f, 1.0f);
                     AddRing(tGround, Quaternion.Euler(60f, 0f, 0f), 36, 0.4f, 1.30f * _scale, 0.95f, 0.95f, 0.10f, -200f, c2, 0.08f, 0.95f);
                     AddRing(tGround, Quaternion.Euler(-60f, 45f, 0f), 36, 0.4f, 1.30f * _scale, 0.95f, 0.95f, 0.10f, 200f, c1, 0.14f, 0.92f);
+                    AddHexShieldDome(tGround, c1, c2);
                     break;
 
                 case MagicArtEffectPattern.SolarOrbsHolyPillar:
@@ -1815,6 +1824,12 @@ namespace PlanetDiscover.Presentation
                 else if (pm.ShaderKind == VfxShaderKind.EnergyFresnel)
                 {
                     mpb.SetColor(PropRimColor, pm.CoreColor);
+                    if (pm.HasUvScroll)
+                    {
+                        mpb.SetVector(PropScrollSpeed, pm.UvScroll);
+                        mpb.SetVector(PropTiling, pm.UvTiling);
+                        mpb.SetFloat(PropFresnelPower, pm.FresnelPower);
+                    }
                 }
                 else if (pm.ShaderKind == VfxShaderKind.GroundRuneDecal)
                 {
@@ -1824,6 +1839,27 @@ namespace PlanetDiscover.Presentation
                 }
                 pm.Node.Mr.SetPropertyBlock(mpb);
             }
+        }
+
+        /// <summary>
+        /// VFX-20: cúpula com a trama hexagonal (vfx_hex_shield_alpha como máscara no _NoiseTex do EnergyFresnel),
+        /// rolagem lenta de UV e fresnel na borda. Sem a textura, não monta nada (sem fallback).
+        /// </summary>
+        private void AddHexShieldDome(Vector3 ground, Color c1, Color c2)
+        {
+            if (VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.HexShieldMask) == null) return;
+            int before = _pooledMeshes.Count;
+            Color rim = new Color(c2.r * 2.2f + 0.4f, c2.g * 2.2f + 0.4f, c2.b * 2.2f + 0.4f, 1f);
+            AddPooledMeshFx(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, VfxTextureKind.HexShieldMask, VfxTextureKind.HexShieldMask,
+                new Color(c1.r, c1.g, c1.b, 0.9f), rim, 2.2f, ground, ground, 0f, Quaternion.identity, new Vector3(0f, 14f, 0f),
+                Vector3.one * (0.5f * _scale), Vector3.one * (1.35f * _scale), Vector3.one * (1.42f * _scale), 0.08f, 1.1f, animateDissolve: false);
+            if (_pooledMeshes.Count == before) return; // sem malha/nó no pool
+            var pm = _pooledMeshes[before];
+            pm.HasUvScroll = true;
+            pm.UvScroll = new Vector4(0.015f, 0.035f, -0.012f, 0.025f);
+            pm.UvTiling = new Vector4(3f, 2f, 0f, 0f);
+            pm.FresnelPower = 2.8f;
+            _pooledMeshes[before] = pm;
         }
 
         private static float SmoothAlpha(float u)

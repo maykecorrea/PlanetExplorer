@@ -24,6 +24,13 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>Camadas só de acabamento (luz de carga, resíduo, marca no chão) ficam fora no modo leve.</summary>
         public static bool ExtraLayers => !LowSpec;
+
+        /// <summary>Teto de fumaças residuais vivas ao mesmo tempo (a mais antiga é reciclada). Modo leve = 0 (desligada).</summary>
+        public const int ResidueSmokeMaxNormal = 6;
+        public static int MaxResidueSmoke => LowSpec ? 0 : ResidueSmokeMaxNormal;
+
+        /// <summary>Luz do feixe canalizado: só fora do modo leve (e ainda dentro do teto de luzes transitórias).</summary>
+        public static bool ChannelBeamLight => !LowSpec;
     }
 
     /// <summary>

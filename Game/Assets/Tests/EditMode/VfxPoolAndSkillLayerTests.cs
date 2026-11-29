@@ -404,4 +404,262 @@ namespace PlanetDiscover.Tests
             Assert.AreNotEqual("Sprites/Default", sh.name, "Sprites/Default tem blend alfa fixo: fundo preto dos JPG apareceria");
         }
     }
+
+    /// <summary>Pendências DS-11: feixe canalizado no pool (reset completo) + fumaça residual (sheet 4×4) por elemento.</summary>
+    public sealed class ChannelBeamPoolAndResidueSmokeTests
+    {
+        private Texture2D _tex;
+
+        [SetUp]
+        public void SetUp()
+        {
+            VfxPool.Clear();
+            SkillWorldVfx.AllowEditModeForTests = true;
+            VfxQuality.ForceLowSpec = false;
+            SkillVfxResidueSmoke.ResetForTests();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            SkillVfxResidueSmoke.ResetForTests();
+            VfxPool.Clear();
+            SkillWorldVfx.AllowEditModeForTests = false;
+            VfxQuality.ForceLowSpec = null;
+            foreach (var go in Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (go != null && go.transform.parent == null && (go.name.StartsWith("Skill") || go.name.StartsWith("AAA_")))
+                    Object.DestroyImmediate(go);
+            if (_tex != null) Object.DestroyImmediate(_tex);
+            _tex = null;
+        }
+
+        private Texture2D UseTestSheet()
+        {
+            _tex = new Texture2D(64, 64, TextureFormat.RGBA32, false);
+            SkillVfxResidueSmoke.OverrideTextureForTests = true;
+            SkillVfxResidueSmoke.TestTexture = _tex;
+            return _tex;
+        }
+
+        private static void UseMissingSheet()
+        {
+            SkillVfxResidueSmoke.OverrideTextureForTests = true;
+            SkillVfxResidueSmoke.TestTexture = null;
+        }
+
+        private static PooledVfx SpawnSmoke(ElementType e = ElementType.Fire)
+            => SkillVfxResidueSmoke.Spawn(e, Color.white, Vector3.zero, 0f, 0f, 1f, 1f);
+
+        // ---------------- Feixe canalizado ----------------
+
+        [Test]
+        public void ChannelBeam_Stop_ReturnsToPool_WithFullReset()
+        {
+            var r = SkillWorldVfx.ChannelBeam(Vector3.zero, new Vector3(0f, 0f, 6f), Color.cyan, 0.5f);
+            Assert.IsTrue(r.IsValid);
+            var beam = r.Beam;
+            Assert.AreEqual(12, beam.Line.positionCount);
+            Assert.IsTrue(beam.Line.enabled);
+            Assert.IsTrue(beam.HasLight, "qualidade normal: luz na ponta");
+            Assert.IsTrue(beam.EndLight.enabled);
+            beam.Tick(0.2f);
+            Assert.Greater(beam.EndLight.intensity, 0f);
+            Assert.Greater(beam.Line.widthMultiplier, 0f);
+            beam.EndSparks.Emit(5);
+
+            r.Stop();
+            var pooled = beam.GetComponent<PooledVfx>();
+            Assert.IsTrue(pooled.InPool);
+            Assert.IsFalse(beam.gameObject.activeSelf);
+            Assert.AreEqual(1, VfxPool.FreeCount(SkillWorldVfx.ChannelBeamPoolKey));
+            Assert.AreEqual(0, beam.Line.positionCount, "pontos zerados");
+            Assert.AreEqual(0f, beam.Line.widthMultiplier, "largura zerada");
+            Assert.IsFalse(beam.Line.enabled);
+            Assert.IsFalse(beam.EndSparks.isPlaying);
+            Assert.AreEqual(0, beam.EndSparks.particleCount, "faíscas paradas e limpas");
+            Assert.IsFalse(beam.SourceGlow.isPlaying);
+            Assert.AreEqual(0, beam.SourceGlow.particleCount);
+            Assert.AreEqual(0f, beam.EndLight.intensity, "luz zerada");
+            Assert.IsFalse(beam.EndLight.enabled);
+            Assert.IsFalse(beam.EndLight.gameObject.activeSelf, "luz fora do orçamento");
+            Assert.IsFalse(r.IsValid);
+        }
+
+        [Test]
+        public void ChannelBeam_SecondCast_ReusesSameInstance_OldRefIsInert()
+        {
+            var r1 = SkillWorldVfx.ChannelBeam(Vector3.zero, Vector3.forward * 5f, Color.cyan, 0.5f);
+            var b1 = r1.Beam;
+            r1.Stop();
+            var r2 = SkillWorldVfx.ChannelBeam(Vector3.one, Vector3.one + Vector3.right * 4f, Color.red, 0.3f);
+            Assert.AreSame(b1, r2.Beam, "mesma instância do pool");
+            Assert.AreEqual(1, VfxPool.Created);
+            Assert.AreEqual(1, VfxPool.Reused);
+
+            // tick atrasado da canalização antiga não mexe na nova
+            Assert.IsFalse(r1.IsValid);
+            r1.SetLifetime(0.01f);
+            r1.Stop();
+            Assert.IsTrue(r2.IsValid);
+            r2.Beam.Tick(0.05f);
+            Assert.IsTrue(r2.IsValid, "a nova continua viva");
+            Assert.IsTrue(r2.Beam.Line.enabled);
+            Assert.AreEqual(12, r2.Beam.Line.positionCount);
+            Assert.AreEqual(Vector3.one, r2.Beam.Line.GetPosition(0));
+        }
+
+        [Test]
+        public void ChannelBeam_Lifetime_EndsAndReturnsToPool()
+        {
+            var r = SkillWorldVfx.ChannelBeam(Vector3.zero, Vector3.forward * 5f, Color.cyan, 0.5f);
+            var beam = r.Beam;
+            r.SetLifetime(0.3f);
+            beam.Tick(0.2f);
+            Assert.IsTrue(r.IsValid);
+            Assert.Less(beam.Envelope(), 1f, "entra na saída suave antes do fim");
+            beam.Tick(0.15f);
+            Assert.IsTrue(beam.GetComponent<PooledVfx>().InPool);
+            Assert.AreEqual(0, VfxPool.Active);
+        }
+
+        [Test]
+        public void ChannelBeam_LowSpec_NoLight_FewerSparks()
+        {
+            VfxQuality.ForceLowSpec = true;
+            var r = SkillWorldVfx.ChannelBeam(Vector3.zero, Vector3.forward * 5f, Color.cyan, 0.5f);
+            var beam = r.Beam;
+            Assert.IsFalse(beam.HasLight);
+            Assert.IsFalse(beam.EndLight.gameObject.activeSelf);
+            Assert.AreEqual(0f, beam.EndLight.intensity);
+            float rate = beam.EndSparks.emission.rateOverTime.constant;
+            Assert.AreEqual(VfxQuality.Rate(SkillVfxBeam.ChannelSparkRate), rate, 1e-4);
+            Assert.Less(rate, SkillVfxBeam.ChannelSparkRate);
+        }
+
+        // ---------------- Fumaça residual ----------------
+
+        [Test]
+        public void Smoke_MissingTexture_SpawnsNothing()
+        {
+            UseMissingSheet();
+            Assert.IsFalse(SkillVfxResidueSmoke.Enabled);
+            Assert.IsNull(SpawnSmoke());
+            Assert.IsNull(SpawnSmoke(), "segunda tentativa também não spawna (e não repete o aviso)");
+            Assert.AreEqual(0, SkillVfxResidueSmoke.ActiveCount);
+            Assert.AreEqual(0, VfxPool.FreeCount(SkillVfxResidueSmoke.PoolKey));
+            Assert.AreEqual(0, VfxPool.Created, "sem fallback visual: nenhum objeto criado");
+
+            SkillVfxLayers.NoteSkillElement("earth_slam", ElementType.Earth);
+            SkillVfxLayers.PlayResidue("earth_slam", Vector3.zero, 0f, 3f, 1f);
+            Assert.AreEqual(0, SkillVfxResidueSmoke.ActiveCount, "o resíduo segue sem fumaça");
+            Assert.AreEqual(0, VfxPool.FreeCount(SkillVfxResidueSmoke.PoolKey));
+        }
+
+        [Test]
+        public void Smoke_LowSpec_IsOff()
+        {
+            UseTestSheet();
+            VfxQuality.ForceLowSpec = true;
+            Assert.AreEqual(0, VfxQuality.MaxResidueSmoke);
+            Assert.IsFalse(SkillVfxResidueSmoke.Enabled);
+            Assert.IsNull(SpawnSmoke());
+            SkillVfxLayers.NoteSkillElement("earth_slam", ElementType.Earth);
+            SkillVfxLayers.PlayResidue("earth_slam", Vector3.zero, 0f, 3f, 1f);
+            Assert.AreEqual(0, SkillVfxResidueSmoke.ActiveCount);
+        }
+
+        [Test]
+        public void Smoke_CapPerQuality_RecyclesOldest_WithoutCreating()
+        {
+            UseTestSheet();
+            int cap = VfxQuality.MaxResidueSmoke;
+            Assert.AreEqual(VfxQuality.ResidueSmokeMaxNormal, cap);
+            var first = SpawnSmoke();
+            for (int i = 1; i < cap + 3; i++) SpawnSmoke();
+            Assert.AreEqual(cap, SkillVfxResidueSmoke.ActiveCount, "nunca passa do teto");
+            Assert.AreEqual(cap, VfxPool.Created, "acima do teto recicla, não cria");
+            Assert.GreaterOrEqual(VfxPool.Reused, 3);
+            Assert.IsFalse(first.InPool, "a mais antiga foi reciclada e voltou como uma das novas");
+        }
+
+        [Test]
+        public void Smoke_FadeDuration_InRange_ThenReturnsCleared()
+        {
+            for (int i = 0; i < 200; i++)
+            {
+                float f = SkillVfxResidueSmoke.RollFadeSeconds();
+                Assert.GreaterOrEqual(f, 1.5f);
+                Assert.LessOrEqual(f, 2.5f);
+            }
+            UseTestSheet();
+            var p = SpawnSmoke();
+            float fade = SkillVfxResidueSmoke.LastFadeSeconds;
+            Assert.GreaterOrEqual(fade, 1.5f);
+            Assert.LessOrEqual(fade, 2.5f);
+            var ps = p.GetComponent<ParticleSystem>();
+            var life = ps.main.startLifetime;
+            Assert.GreaterOrEqual(life.constantMin, 1.5f - 1e-4f);
+            Assert.LessOrEqual(life.constantMax, 2.5f + 1e-4f);
+            Assert.AreEqual(fade, life.constantMax, 1e-4);
+
+            p.Tick(fade);
+            Assert.IsFalse(p.InPool, "ainda some");
+            p.Tick(0.2f);
+            Assert.IsTrue(p.InPool, "devolvida depois do fade");
+            Assert.AreEqual(0, ps.particleCount);
+            Assert.AreEqual(0, SkillVfxResidueSmoke.ActiveCount);
+        }
+
+        [Test]
+        public void Smoke_UsesSheet4x4_AlphaBlend()
+        {
+            var tex = UseTestSheet();
+            var ps = SpawnSmoke().GetComponent<ParticleSystem>();
+            var tsa = ps.textureSheetAnimation;
+            Assert.IsTrue(tsa.enabled);
+            Assert.AreEqual(4, tsa.numTilesX);
+            Assert.AreEqual(4, tsa.numTilesY);
+            Assert.IsTrue(ps.colorOverLifetime.enabled, "fade por alfa");
+            Assert.IsTrue(ps.sizeOverLifetime.enabled, "expansão");
+            Assert.IsTrue(ps.rotationOverLifetime.enabled, "rotação lenta");
+            var r = ps.GetComponent<ParticleSystemRenderer>();
+            if (r.sharedMaterial != null)
+            {
+                Assert.AreSame(tex, r.sharedMaterial.mainTexture);
+                Assert.IsFalse(r.sharedMaterial.IsKeywordEnabled("_BLENDMODE_ADD"), "fumaça não é aditiva");
+            }
+        }
+
+        [Test]
+        public void Smoke_ElementStyles_AndTintApplied()
+        {
+            Assert.Less(SkillVfxSmokeStyle.For(ElementType.Fire).Tint.grayscale, SkillVfxSmokeStyle.For(ElementType.Water).Tint.grayscale, "fogo = carvão, água = vapor");
+            var ice = SkillVfxSmokeStyle.For(ElementType.Ice);
+            Assert.Greater(ice.Tint.b, ice.Tint.r, "gelo puxa para o azul");
+            Assert.Less(ice.Rise, SkillVfxSmokeStyle.For(ElementType.Fire).Rise, "bruma fria fica rente ao chão");
+            Assert.Greater(SkillVfxSmokeStyle.For(ElementType.Earth).Alpha, SkillVfxSmokeStyle.For(ElementType.Wind).Alpha);
+            float dark = SkillVfxSmokeStyle.For(ElementType.Dark).Tint.grayscale;
+            foreach (ElementType e in System.Enum.GetValues(typeof(ElementType)))
+            {
+                var st = SkillVfxSmokeStyle.For(e);
+                Assert.Greater(st.Grow, 1f, e + ": expande");
+                Assert.Greater(st.Alpha, 0f);
+                Assert.LessOrEqual(st.Alpha, 1f);
+                if (e != ElementType.Dark) Assert.Greater(st.Tint.grayscale, dark, e + ": sombrio é o mais escuro");
+            }
+
+            UseTestSheet();
+            var c = SpawnSmoke(ElementType.Ice).GetComponent<ParticleSystem>().main.startColor.color;
+            Assert.Greater(c.b, c.r, "a cor do elemento chega na partícula");
+        }
+
+        [Test]
+        public void Residue_WithSheet_AddsOneSmoke()
+        {
+            UseTestSheet();
+            SkillVfxLayers.NoteSkillElement("earth_slam", ElementType.Earth);
+            SkillVfxLayers.PlayResidue("earth_slam", Vector3.zero, 0f, 3f, 1f);
+            Assert.AreEqual(1, SkillVfxResidueSmoke.ActiveCount);
+        }
+    }
 }

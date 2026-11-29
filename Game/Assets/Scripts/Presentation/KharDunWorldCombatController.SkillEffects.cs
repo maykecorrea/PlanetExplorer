@@ -733,7 +733,7 @@ namespace PlanetDiscover.Presentation
             var spec = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
             Color c1 = spec != null ? spec.PrimaryColor : new Color(0.35f, 0.92f, 1f);
             var beam = SkillWorldVfx.ChannelBeam(o + Vector3.up * 1.1f, end + Vector3.up * 1.1f, c1, Mathf.Max(0.25f, d.HalfWidthMeters * 1.2f));
-            if (beam != null) beam.Lifetime = ChannelTicks * ChannelTickSeconds + 0.6f; // rede de segurança (morte/fila limpa)
+            beam.SetLifetime(ChannelTicks * ChannelTickSeconds + 0.6f); // rede de segurança (morte/fila limpa); ref inerte se o feixe já voltou ao pool
             _scene.HeroInputLockSeconds = Mathf.Max(_scene.HeroInputLockSeconds, ChannelTicks * ChannelTickSeconds);
             var L = NewLedger(s, ChannelTicks);
             for (int k = 0; k < ChannelTicks; k++)
@@ -745,10 +745,10 @@ namespace PlanetDiscover.Presentation
                     Timer = k * ChannelTickSeconds,
                     Apply = () =>
                     {
-                        if (_heroDeathTimer > 0f) { if (beam != null) beam.Stop(); return; }
+                        if (_heroDeathTimer > 0f) { beam.Stop(); return; }
                         WithPart(L, kk, () => ApplyLineSkill(s, d, dir));
                         SkillChannelTick?.Invoke(s.SkillId, o, end);
-                        if (last && beam != null) beam.Lifetime = beam.Age + 0.12f;
+                        if (last) beam.SetLifetime(beam.Age + 0.12f);
                     }
                 });
             }
