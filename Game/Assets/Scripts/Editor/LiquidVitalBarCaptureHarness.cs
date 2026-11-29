@@ -190,6 +190,14 @@ namespace PlanetDiscover.Editor
             hp.gameObject.SetActive(false);
             mp.gameObject.SetActive(false);
             compactHost.SetActive(false);
+            // O dock/cartão são filhos do canvas, não do compactHost.
+            for (int i = 0; i < canvasGo.transform.childCount; i++)
+            {
+                var child = canvasGo.transform.GetChild(i);
+                if (child == hp.transform || child == mp.transform) continue;
+                if (child.name == "AionDockPreview") continue;
+                child.gameObject.SetActive(false);
+            }
 
             var aionDock = new GameObject("AionDockPreview", typeof(RectTransform), typeof(Image));
             aionDock.transform.SetParent(canvasGo.transform, false);
