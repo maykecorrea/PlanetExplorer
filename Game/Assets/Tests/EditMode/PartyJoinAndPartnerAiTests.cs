@@ -1,0 +1,291 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Party;
+using UnityEngine;
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    /// <summary>
+    /// feat/party-join: encontro com Valerius (vídeo → diálogo → modal → seguir), persistência da party,
+    /// regras da IA do parceiro (modo/alvo/habilidade/poção), seguir (passo/teleporte/sem atravessar) e tutorial.
+    /// </summary>
+    public class PartyJoinAndPartnerAiTests
+    {
+        private static List<Chapter01DialogueLine> RealLines() => Chapter01KharDunState.BuildValeriusEncounterDialogue("Kael");
+
+        [Test]
+        public void Encounter_Dialogue_UsesTheSixOfficialLines_VideoCueOnFirstLine()
+        {
+            var lines = RealLines();
+            Assert.AreEqual(6, lines.Count);
+            Assert.AreEqual("Valerius Korr", lines[0].Speaker);
+            Assert.AreEqual(Chapter01KharDunState.ValeriusEncounterVideoCueId, lines[0].VideoCueId);
+            StringAssert.StartsWith("Você matou sete batedores", lines[0].Text);
+            Assert.AreEqual("Kael", lines[1].Speaker);
+            Assert.AreEqual("Eu não confio em você. Acabamos de nos conhecer.", lines[3].Text);
+            Assert.AreEqual("Crônicas de ANU", lines[5].Speaker);
+
+            // O Chapter01 antigo (Arena) usa a mesma fonte
+            var st = new Chapter01KharDunState();
+            st.TriggerValeriusKorrEncounter("Kael");
+            Assert.AreEqual(lines.Count, st.ActiveDialogueQueue.Count);
+            Assert.AreEqual(lines[2].Text, st.ActiveDialogueQueue[2].Text);
+        }
+
+        [Test]
+        public void JoinFlow_VideoThenDialogueThenModalThenFollow_InThatOrder()
+        {
+            var prog = new Chapter01TrilogyProgressState();
+            var flow = new PartyJoinFlow();
+            var stages = new List<PartyJoinStage>();
+            string joined = null;
+            flow.StageChanged += s => { if (stages.Count == 0 || stages[stages.Count - 1] != s) stages.Add(s); };
+            flow.MemberJoined += id => joined = id;
+
+            Assert.IsTrue(flow.Begin(prog, RealLines(), playCutscene: true));
+            Assert.AreEqual(PartyJoinStage.Cutscene, flow.Stage);
+            Assert.IsFalse(prog.IsPartyMember(PartyCompanionIds.ValeriusKorr), "não entra no grupo antes do diálogo");
+
+            Assert.IsTrue(flow.NotifyCutsceneFinished()); // fim/skip do vídeo: diálogo no mesmo frame
+            Assert.AreEqual(PartyJoinStage.Dialogue, flow.Stage);
+            Assert.AreEqual(0, flow.DialogueIndex);
+            for (int i = 0; i < 5; i++) Assert.IsTrue(flow.AdvanceDialogue());
+            Assert.AreEqual(PartyJoinStage.Dialogue, flow.Stage);
+            Assert.AreEqual(5, flow.DialogueIndex);
+            Assert.IsTrue(flow.AdvanceDialogue()); // última fala → modal
+            Assert.AreEqual(PartyJoinStage.JoinModal, flow.Stage);
+            Assert.AreEqual(PartyCompanionIds.ValeriusKorr, joined);
+            Assert.IsTrue(prog.IsPartyMember(PartyCompanionIds.ValeriusKorr));
+            Assert.IsTrue(prog.ValeriusKorrRecruited);
+            Assert.IsTrue(prog.CenarioBCaveUnlocked);
+            Assert.IsTrue(prog.ValeriusEncounterDialogueSeen);
+            Assert.AreEqual(Chapter01TrilogyProgressState.ValeriusNextObjectiveText, prog.ActiveObjectiveText);
+
+            Assert.IsTrue(flow.CloseJoinModal());
+            Assert.AreEqual(PartyJoinStage.Following, flow.Stage);
+            Assert.IsTrue(prog.ValeriusJoinModalSeen);
+            CollectionAssert.AreEqual(new[] { PartyJoinStage.Cutscene, PartyJoinStage.Dialogue, PartyJoinStage.JoinModal, PartyJoinStage.Following }, stages);
+
+            Assert.IsFalse(new PartyJoinFlow().Begin(prog, RealLines(), true), "já no grupo e modal visto: não repete");
+        }
+
+        [Test]
+        public void JoinFlow_MissingVideo_GoesStraightToDialogue_AndSkipOpensModalImmediately()
+        {
+            var prog = new Chapter01TrilogyProgressState();
+            var flow = new PartyJoinFlow();
+            Assert.IsTrue(flow.Begin(prog, RealLines(), playCutscene: false));
+            Assert.AreEqual(PartyJoinStage.Dialogue, flow.Stage);
+            Assert.IsFalse(flow.NotifyCutsceneFinished(), "sem vídeo não espera callback");
+            Assert.IsTrue(flow.SkipDialogue());
+            Assert.AreEqual(PartyJoinStage.JoinModal, flow.Stage);
+            Assert.IsTrue(prog.ValeriusEncounterDialogueSeen);
+            Assert.IsTrue(prog.IsPartyMember(PartyCompanionIds.ValeriusKorr));
+        }
+
+        [Test]
+        public void JoinFlow_DialogueAlreadySeen_OpensModalRightAfterVideo()
+        {
+            var prog = new Chapter01TrilogyProgressState { ValeriusEncounterDialogueSeen = true };
+            var flow = new PartyJoinFlow();
+            Assert.IsTrue(flow.Begin(prog, RealLines(), playCutscene: true));
+            Assert.IsTrue(flow.NotifyCutsceneFinished());
+            Assert.AreEqual(PartyJoinStage.JoinModal, flow.Stage, "sem lacuna: modal no mesmo passo do fim do vídeo");
+        }
+
+        [Test]
+        public void JoinFlow_RecruitedInOldSaveWithoutModal_StillShowsModalOnce()
+        {
+            var prog = new Chapter01TrilogyProgressState();
+            prog.RecruitValeriusKorrAtEastGate(); // save antigo: recrutado pelo toast
+            Assert.IsTrue(prog.IsPartyMember(PartyCompanionIds.ValeriusKorr), "legado conta como membro");
+            var flow = new PartyJoinFlow();
+            Assert.IsTrue(flow.Begin(prog, RealLines(), false));
+            Assert.IsTrue(flow.IsRunning);
+            Assert.IsFalse(flow.Begin(prog, RealLines(), false), "não reinicia enquanto roda");
+        }
+
+        [Test]
+        public void Persistence_PartyFlagsAndAiSettings_SurviveJsonRoundTrip_AndLegacySaveIsNormalized()
+        {
+            var prog = new Chapter01TrilogyProgressState();
+            prog.AddPartyMember(PartyCompanionIds.ValeriusKorr);
+            prog.ValeriusEncounterDialogueSeen = true;
+            prog.ValeriusJoinModalSeen = true;
+            prog.PartnerAiTutorialSeen = true;
+            prog.PartnerAi.Mode = PartnerAiMode.Defensive;
+            prog.PartnerAi.Target = PartnerTargetPolicy.Weakest;
+            prog.PartnerAi.Skill = PartnerSkillPolicy.SaveForBoss;
+            prog.PartnerAi.PotionThresholdPercent = 50;
+            prog.PartnerAi.KeepDistance = PartnerKeepDistance.Far;
+
+            string json = JsonUtility.ToJson(prog);
+            var back = JsonUtility.FromJson<Chapter01TrilogyProgressState>(json);
+            back.EnsurePartyData();
+            Assert.IsTrue(back.IsPartyMember(PartyCompanionIds.ValeriusKorr));
+            CollectionAssert.AreEqual(new[] { PartyCompanionIds.ValeriusKorr }, back.PartyMemberIds);
+            Assert.IsTrue(back.ValeriusEncounterDialogueSeen && back.ValeriusJoinModalSeen && back.PartnerAiTutorialSeen);
+            Assert.AreEqual(PartnerAiMode.Defensive, back.PartnerAi.Mode);
+            Assert.AreEqual(PartnerTargetPolicy.Weakest, back.PartnerAi.Target);
+            Assert.AreEqual(PartnerSkillPolicy.SaveForBoss, back.PartnerAi.Skill);
+            Assert.AreEqual(50, back.PartnerAi.PotionThresholdPercent);
+            Assert.AreEqual(PartnerKeepDistance.Far, back.PartnerAi.KeepDistance);
+
+            // Save antigo: sem lista/IA, mas já recrutado
+            var legacy = JsonUtility.FromJson<Chapter01TrilogyProgressState>("{\"ValeriusKorrRecruited\":true}");
+            legacy.PartyMemberIds = null;
+            legacy.PartnerAi = null;
+            legacy.EnsurePartyData();
+            CollectionAssert.Contains(legacy.PartyMemberIds, PartyCompanionIds.ValeriusKorr);
+            Assert.IsNotNull(legacy.PartnerAi);
+            Assert.AreEqual(PartnerAiMode.Aggressive, legacy.PartnerAi.Mode);
+
+            // Valor inválido de poção é normalizado
+            legacy.PartnerAi.PotionThresholdPercent = 77;
+            legacy.PartnerAi.Sanitize();
+            CollectionAssert.Contains(PartnerAiSettings.PotionThresholdOptions, legacy.PartnerAi.PotionThresholdPercent);
+            Assert.IsFalse(prog.AddPartyMember(PartyCompanionIds.ValeriusKorr), "idempotente");
+        }
+
+        private static PartnerTargetCandidate C(int i, float dPartner, float dHero, int hp, bool heroTarget = false,
+            bool threat = false, bool onPartner = false, bool boss = false) => new PartnerTargetCandidate
+        {
+            Index = i, Alive = true, IsBoss = boss, IsHeroTarget = heroTarget, ThreatensParty = threat || onPartner,
+            AttackingPartner = onPartner, DistToPartner = dPartner, DistToHero = dHero, Hp = hp, MaxHp = 100
+        };
+
+        [Test]
+        public void Ai_ModeSwitching_ChangesWhoThePartnerFights()
+        {
+            var idle = C(0, 2f, 3f, 80);                         // perto, ninguém ameaçando
+            var heroTarget = C(1, 6f, 4f, 90, heroTarget: true, threat: true);
+            var onPartner = C(2, 2.5f, 5f, 60, onPartner: true);
+            var weak = C(3, 8f, 6f, 10);
+            var all = new List<PartnerTargetCandidate> { idle, heroTarget, onPartner, weak };
+            var s = new PartnerAiSettings();
+
+            s.Mode = PartnerAiMode.Aggressive; s.Target = PartnerTargetPolicy.AssistHero;
+            Assert.AreEqual(1, PartnerAiRules.SelectTarget(all, s), "assiste o alvo do herói");
+            s.Target = PartnerTargetPolicy.Nearest;
+            Assert.AreEqual(0, PartnerAiRules.SelectTarget(all, s));
+            s.Target = PartnerTargetPolicy.Weakest;
+            Assert.AreEqual(3, PartnerAiRules.SelectTarget(all, s));
+
+            s.Mode = PartnerAiMode.Defensive; s.Target = PartnerTargetPolicy.Nearest;
+            Assert.AreEqual(2, PartnerAiRules.SelectTarget(all, s), "defensivo ignora quem não ameaça");
+            Assert.AreEqual(-1, PartnerAiRules.SelectTarget(new List<PartnerTargetCandidate> { idle, weak }, s));
+
+            s.Mode = PartnerAiMode.Passive; s.Target = PartnerTargetPolicy.Weakest;
+            Assert.AreEqual(2, PartnerAiRules.SelectTarget(all, s), "passivo só revida");
+            Assert.AreEqual(-1, PartnerAiRules.SelectTarget(new List<PartnerTargetCandidate> { idle, heroTarget }, s));
+
+            s.Mode = PartnerAiMode.Follow;
+            Assert.AreEqual(-1, PartnerAiRules.SelectTarget(all, s), "seguir nunca ataca");
+
+            // Longe demais do herói: não persegue (a não ser que esteja batendo nele)
+            s.Mode = PartnerAiMode.Aggressive; s.Target = PartnerTargetPolicy.Nearest;
+            Assert.AreEqual(-1, PartnerAiRules.SelectTarget(new List<PartnerTargetCandidate> { C(0, 3f, 20f, 50) }, s));
+        }
+
+        [Test]
+        public void Ai_SkillAndPotionPolicies()
+        {
+            Assert.IsTrue(PartnerAiRules.ShouldUseSkill(PartnerSkillPolicy.Auto, false, 0f, 20, 8));
+            Assert.IsFalse(PartnerAiRules.ShouldUseSkill(PartnerSkillPolicy.SaveForBoss, false, 0f, 20, 8));
+            Assert.IsTrue(PartnerAiRules.ShouldUseSkill(PartnerSkillPolicy.SaveForBoss, true, 0f, 20, 8));
+            Assert.IsFalse(PartnerAiRules.ShouldUseSkill(PartnerSkillPolicy.Auto, true, 3f, 20, 8), "recarga");
+            Assert.IsFalse(PartnerAiRules.ShouldUseSkill(PartnerSkillPolicy.Auto, true, 0f, 5, 8), "sem MP");
+
+            Assert.IsTrue(PartnerAiRules.ShouldDrinkPotion(30, 100, 35, true, 0f));
+            Assert.IsFalse(PartnerAiRules.ShouldDrinkPotion(40, 100, 35, true, 0f));
+            Assert.IsFalse(PartnerAiRules.ShouldDrinkPotion(10, 100, 0, true, 0f), "desligado");
+            Assert.IsFalse(PartnerAiRules.ShouldDrinkPotion(10, 100, 50, true, 4f), "recarga");
+            Assert.IsFalse(PartnerAiRules.ShouldDrinkPotion(0, 100, 50, true, 0f), "caído não bebe");
+
+            Assert.Less(PartnerAiRules.KeepDistanceMeters(PartnerKeepDistance.Close), PartnerAiRules.KeepDistanceMeters(PartnerKeepDistance.Medium));
+            Assert.Less(PartnerAiRules.KeepDistanceMeters(PartnerKeepDistance.Medium), PartnerAiRules.KeepDistanceMeters(PartnerKeepDistance.Far));
+        }
+
+        [Test]
+        public void Follow_SlotGaitTeleportAndNoClippingIntoHero()
+        {
+            // herói em (0,0) olhando +Z: o lugar fica atrás (z<0) e ao lado
+            PartnerFollowRules.ComputeSlot(0f, 0f, 0f, 1f, 2.8f, +1f, out float sx, out float sz);
+            Assert.AreEqual(-2.8f, sz, 1e-3f);
+            Assert.AreEqual(PartnerFollowRules.SideOffsetMeters, sx, 1e-3f);
+            PartnerFollowRules.ComputeSlot(0f, 0f, 0f, 1f, 2.8f, -1f, out float lx, out _);
+            Assert.AreEqual(-PartnerFollowRules.SideOffsetMeters, lx, 1e-3f);
+
+            Assert.AreEqual(PartnerFollowGait.Idle, PartnerFollowRules.DecideGait(0.3f, 3f));
+            Assert.AreEqual(PartnerFollowGait.Walk, PartnerFollowRules.DecideGait(2f, 4f));
+            Assert.AreEqual(PartnerFollowGait.Run, PartnerFollowRules.DecideGait(9f, 10f));
+            Assert.AreEqual(PartnerFollowGait.Teleport, PartnerFollowRules.DecideGait(26f, 26.5f));
+            Assert.Greater(PartnerFollowRules.SpeedFor(PartnerFollowGait.Run, 9f), 7f, "corre mais que o herói (7 m/s) para alcançar");
+            Assert.LessOrEqual(PartnerFollowRules.SpeedFor(PartnerFollowGait.Walk, 0.6f), PartnerFollowRules.WalkSpeed);
+            Assert.AreEqual(0f, PartnerFollowRules.SpeedFor(PartnerFollowGait.Idle, 0.1f));
+
+            float x = 0.3f, z = 0.2f;
+            PartnerFollowRules.ResolveHeroSeparation(0f, 0f, ref x, ref z);
+            Assert.GreaterOrEqual(Mathf.Sqrt(x * x + z * z), PartnerFollowRules.MinHeroSeparationMeters - 1e-3f);
+            x = 0f; z = 0f;
+            PartnerFollowRules.ResolveHeroSeparation(0f, 0f, ref x, ref z);
+            Assert.GreaterOrEqual(Mathf.Sqrt(x * x + z * z), PartnerFollowRules.MinHeroSeparationMeters - 1e-3f);
+        }
+
+        [Test]
+        public void Tutorial_FourSteps_SkipOrFinishSavesFlag_AndOnlyAutoStartsForMembers()
+        {
+            var prog = new Chapter01TrilogyProgressState();
+            var t = new PartnerAiTutorialFlow();
+            Assert.IsFalse(t.Start(prog), "sem parceiro não começa sozinho");
+            prog.AddPartyMember(PartyCompanionIds.ValeriusKorr);
+            Assert.IsTrue(PartnerAiTutorialFlow.ShouldAutoStart(prog));
+            Assert.IsTrue(t.Start(prog));
+            Assert.AreEqual(0, t.Step);
+            Assert.IsFalse(t.Next(prog)); Assert.IsFalse(t.Next(prog)); Assert.IsFalse(t.Next(prog));
+            Assert.AreEqual(3, t.Step);
+            Assert.IsTrue(t.Next(prog), "4º passo conclui");
+            Assert.IsTrue(prog.PartnerAiTutorialSeen);
+            Assert.IsFalse(t.Start(prog), "não repete sozinho");
+            Assert.IsTrue(t.Start(prog, force: true), "pelo botão Ver Controle da IA pode rever");
+
+            var prog2 = new Chapter01TrilogyProgressState();
+            prog2.AddPartyMember(PartyCompanionIds.ValeriusKorr);
+            var t2 = new PartnerAiTutorialFlow();
+            t2.Start(prog2);
+            t2.Skip(prog2);
+            Assert.IsFalse(t2.IsActive);
+            Assert.IsTrue(prog2.PartnerAiTutorialSeen, "pular também grava");
+
+            for (int i = 0; i < PartnerAiTutorialFlow.StepCount; i++)
+                Assert.IsFalse(string.IsNullOrEmpty(PartnerAiTutorialOverlay.GetStep(i).Title));
+        }
+
+        [Test]
+        public void JoinModal_LoreComesFromStoryData_AndHotkeyIsFree()
+        {
+            string lore = PartyCompanionLore.LoreLine(PartyCompanionIds.ValeriusLegendaryId, out bool fromData);
+            Assert.IsTrue(fromData);
+            StringAssert.Contains("Trovão Estelar", lore);
+            Assert.AreEqual("Grão-Arquiteto da Lâmina", PartyCompanionLore.Title(PartyCompanionIds.ValeriusLegendaryId));
+            var prog = new Chapter01TrilogyProgressState();
+            prog.AddPartyMember(PartyCompanionIds.ValeriusKorr);
+            StringAssert.StartsWith("1º", PartyCompanionLore.SlotLabel(prog, PartyCompanionIds.ValeriusKorr));
+            Assert.AreEqual("Y", PartyCompanionDirector.AiPanelKeyLabel);
+        }
+
+        [Test]
+        public void PartyUiInputGate_BlocksUntilEveryOwnerReleases()
+        {
+            PartyUiInputGate.ResetForTests();
+            PartyUiInputGate.Set("t-a", true);
+            PartyUiInputGate.Set("t-b", true);
+            Assert.IsTrue(PartyUiInputGate.IsBlocking);
+            PartyUiInputGate.Set("t-a", false);
+            Assert.IsTrue(PartyUiInputGate.IsBlocking);
+            PartyUiInputGate.Set("t-b", false);
+            Assert.IsFalse(PartyUiInputGate.IsBlocking);
+        }
+    }
+}

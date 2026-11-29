@@ -7,6 +7,7 @@ using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -168,6 +169,11 @@ namespace PlanetDiscover.Presentation
         private GameObject _nearestInteractable;
         private string _nearestInteractableName = "";
 
+        // Party (feat/party-join): encontro → diálogo → modal → seguir, Controle da IA e HUD do parceiro
+        private PartyCompanionDirector _party;
+        private Transform _hudCanvasRoot;
+        public PartyCompanionDirector Party => _party;
+
         // Combate em tempo real no mapa + malha de navegação só de dados (grid 1 = anda / 0 = bloqueado, degrau ≤ 1)
         private WalkGridNavGraph _nav;
         private KharDunWorldCombatController _worldCombat;
@@ -257,6 +263,9 @@ namespace PlanetDiscover.Presentation
             // Combate em tempo real no próprio mapa (Cenário B é puro puzzle: sem monstros, mas o componente fica inerte)
             _worldCombat = GetComponent<KharDunWorldCombatController>() ?? gameObject.AddComponent<KharDunWorldCombatController>();
             _worldCombat.Bind(this);
+
+            if (createHudAndModals)
+                _party = PartyCompanionDirector.Ensure(this, _hudCanvasRoot);
         }
 
         /// <summary>
@@ -563,13 +572,7 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            bool slowMoActive = SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.IsActive;
-            bool modalBlocking =
-                (CutsceneVideoOverlay != null && CutsceneVideoOverlay.IsPlaying) ||
-                slowMoActive ||
-                (_dwarfShopPanel != null && _dwarfShopPanel.IsVisibleOrClosing) ||
-                (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
-                (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing); // fechando ainda segura o input
+            bool modalBlocking = IsAnyNonPartyModalOpen || PartyUiInputGate.IsBlocking; // diálogo/modal/painel da party
 
             if (modalBlocking)
             {
@@ -599,6 +602,14 @@ namespace PlanetDiscover.Presentation
                 OpenSaveSlotsPanel($"{SceneKind} · Save Rápido");
             }
         }
+
+        /// <summary>Algum modal do mapa (vídeo, dilema, loja, saves, baú) que não é da party está aberto.</summary>
+        public bool IsAnyNonPartyModalOpen =>
+            (CutsceneVideoOverlay != null && CutsceneVideoOverlay.IsPlaying) ||
+            (SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.IsActive) ||
+            (_dwarfShopPanel != null && _dwarfShopPanel.IsVisibleOrClosing) ||
+            (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
+            (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing); // fechando ainda segura o input
 
         /// <summary>
         /// Executa um passo determinístico de locomoção padrão (útil para testes automatizados e verificação GPU).
@@ -737,8 +748,10 @@ namespace PlanetDiscover.Presentation
                     _heroActor, _heroAnim, _heroFootOffsetY, _currentHeroGroundY, dt);
             }
 
-            // Parceiro (Valerius Korr em B e C) acompanha suavemente e aterrado no piso 3D (caído fica onde caiu)
-            if (_partnerActor != null && _heroActor != null && (_partnerAnim == null || !_partnerAnim.IsDead))
+            // Parceiro (Valerius Korr em B e C) acompanha suavemente e aterrado no piso 3D (caído fica onde caiu).
+            // Com a party ativa quem move é o PartyCompanionDirector (A*, corrida, teleporte de alcance, IA).
+            bool partyMovesPartner = _party != null && _party.OwnsPartnerMovement;
+            if (!partyMovesPartner && _partnerActor != null && _heroActor != null && (_partnerAnim == null || !_partnerAnim.IsDead))
             {
                 Vector3 desiredP = new Vector3(
                     _heroActor.position.x - _heroActor.forward.x * 2.1f,
@@ -894,6 +907,7 @@ namespace PlanetDiscover.Presentation
                 string n = child.name;
                 if (IsNonInteractivePropSocket(n)) continue;
                 if (IsCombatSocket(n)) continue; // inimigos: combate em tempo real (clique), não há mais "F para lutar"
+                if (n == PartyCompanionDirector.ValeriusSocketName && IsValeriusJoinDone()) continue; // já está no grupo
                 float d = Vector3.Distance(new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
                     new Vector3(child.position.x, 0f, child.position.z));
                 if (d < bestDist)
@@ -963,6 +977,12 @@ namespace PlanetDiscover.Presentation
             }
             if (n == "Socket_Personagem_Leste")
             {
+                // Vídeo (se existir) → diálogo Herói × Valerius → modal "entrou no grupo" → ele passa a seguir.
+                if (_party != null)
+                {
+                    _party.BeginValeriusEncounter();
+                    return;
+                }
                 prog.RecruitValeriusKorrAtEastGate();
                 SyncSceneVisualsWithProgress();
                 ShowToast("Valerius Korr juntou-se ao grupo! Entrada da Caverna (Cenário B) liberada.");
@@ -1159,6 +1179,58 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>Derrota no mapa: volta ao último Checkpoint usado (ou ao spawn do cenário).</summary>
         /// <summary>Parceiro levantado (checkpoint): reaparece ao lado do herói em vez de deslizar pelo mapa.</summary>
+        private bool IsValeriusJoinDone() =>
+            Session?.Chapter01Trilogy != null &&
+            Session.Chapter01Trilogy.IsPartyMember(PartyCompanionIds.ValeriusKorr) &&
+            Session.Chapter01Trilogy.ValeriusJoinModalSeen;
+
+        /// <summary>Altura do pé do parceiro em relação ao pivô (para aterrar no piso).</summary>
+        public float PartnerFootOffsetY => _partnerFootOffsetY;
+
+        /// <summary>
+        /// Torna um ator já presente na cena o parceiro ativo (ex.: NPC_ValeriusKorr_Leste no Cenário A após entrar
+        /// no grupo). Liga animação de locomoção e o combate do parceiro (PartnerTransform deixa de ser nulo).
+        /// </summary>
+        public void AdoptPartnerActor(Transform actor, string profileId)
+        {
+            if (actor == null || _partnerActor == actor) return;
+            _partnerActor = actor;
+            _ambientHumanoidAnimators.RemoveAll(a => a == null || a.transform == actor || a.transform.IsChildOf(actor));
+            _partnerAnim = HeroRuntimeSpawnAndLocomotion.ConfigureExistingPartnerActor(
+                actor, profileId, _currentHeroGroundY, out _partnerFootOffsetY, _heroActor);
+        }
+
+        /// <summary>
+        /// O parceiro pode dar um passo de <paramref name="from"/> até <paramref name="to"/>? Mesma regra do herói:
+        /// célula andável, desnível ≤ 1 degrau e nenhum prop sólido (WorldObstacle) mais alto que um degrau.
+        /// </summary>
+        public bool CanPartnerStep(Vector3 from, Vector3 to, out float groundY)
+        {
+            if (!IsWorldPointWalkable(to, out groundY)) return false;
+            if (_nav != null && !_nav.CanMoveWorld(from.x, from.z, to.x, to.z)) return false;
+            float baseY = Mathf.Max(groundY, from.y - _partnerFootOffsetY);
+            Vector3 origin = new Vector3(to.x, baseY + ExplorationObstacleTopMeters, to.z);
+            var hits = Physics.RaycastAll(origin, Vector3.down, ExplorationObstacleTopMeters, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (hits == null) return true;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var col = hits[i].collider;
+                if (col == null || col.isTrigger) continue;
+                Transform tr = col.transform;
+                if (_heroActor != null && (tr == _heroActor || tr.IsChildOf(_heroActor))) continue;
+                if (_partnerActor != null && (tr == _partnerActor || tr.IsChildOf(_partnerActor))) continue;
+                if (hits[i].point.y > baseY + ExplorationMaxStepUpMeters) return false;
+            }
+            return true;
+        }
+
+        public void SnapPartnerNearHeroIfFar(float meters)
+        {
+            if (_partnerActor == null || _heroActor == null) return;
+            Vector3 a = _partnerActor.position, b = _heroActor.position;
+            if (new Vector2(a.x - b.x, a.z - b.z).magnitude > meters) SnapPartnerNearHero();
+        }
+
         public void SnapPartnerNearHero()
         {
             if (_partnerActor == null || _heroActor == null) return;
@@ -1482,6 +1554,7 @@ namespace PlanetDiscover.Presentation
 
             var cGo = new GameObject("KharDunPhase1HudCanvas");
             cGo.transform.SetParent(transform, false);
+            _hudCanvasRoot = cGo.transform;
             var canvas = cGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 100;

@@ -821,17 +821,21 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        // ===== Parceiro (Valerius Korr): golpe de suporte a cada 2,2 s como na Arena =====
+        // ===== Parceiro (Valerius Korr): golpe a cada 2,2 s como na Arena, comandado pelo Controle da IA =====
         private void TickPartner(float dt)
         {
             var p = PartnerUnit;
             var pt = _scene.PartnerTransform;
             if (p == null || pt == null || p.IsDowned || p.CurrentHp <= 0) return;
+            if (_partnerSkillCd > 0f) _partnerSkillCd -= dt;
+            TickPartnerPotion(dt, p);
             _partnerAttackTimer += dt;
             if (_partnerAttackTimer < PartnerAttackInterval) return;
-            var e = _target != null && IsAlive(_target) ? _target : FindNearestEngaged(pt.position, 3.5f);
+            // modo/alvo do painel (Seguir = nunca ataca; Passivo = só revida; Defensivo = só quem ameaça o grupo)
+            var e = SelectPartnerTarget(pt.position);
             if (e == null || FlatDist(pt.position, EnemyPos(e)) > (e.IsBoss ? 5.5f : 3.5f)) return;
             _partnerAttackTimer = 0f;
+            bool special = TryConsumePartnerSkill(p, e);
 
             // Golpe do parceiro com tempo medido: o dano sai no impacto (~0,28 s), como o do herói
             float impact = 0f;
@@ -840,14 +844,14 @@ namespace PlanetDiscover.Presentation
             {
                 var c = pa.GetLoadedClip(HeroMotionState.MeleeDownwardAttack);
                 var info = c != null ? pa.PlayTimedAction(HeroAnimationController.GetResourceNameOfClip(c), HeroMotionState.MeleeDownwardAttack,
-                    0.28f, "partner_attack", EnemyPos(e), 0.07f, 0.8f, 2.2f, 0.8f) : default;
+                    0.28f, special ? PartnerSkillId : "partner_attack", EnemyPos(e), 0.07f, 0.8f, 2.2f, 0.8f) : default;
                 if (info.Valid) impact = info.ImpactSeconds;
             }
             var target = e;
-            _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyPartnerHit(target) });
+            _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyPartnerHit(target, special) });
         }
 
-        private void ApplyPartnerHit(WorldEnemy e)
+        private void ApplyPartnerHit(WorldEnemy e, bool special = false)
         {
             var p = PartnerUnit;
             var pt = _scene.PartnerTransform;
@@ -860,6 +864,7 @@ namespace PlanetDiscover.Presentation
             {
                 if (e.Boss.Brain.IsVanishedInSpecial) return;
                 int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(p.Level, e.Boss.Brain.Level, p.BaseAtk, e.Boss.Brain.DefensePower);
+                if (special) raw = Mathf.Max(raw + 1, Mathf.RoundToInt(raw * PartnerSkillDamageMult));
                 dmg = e.Boss.Brain.TakeDamage(raw, pY, eY);
                 e.Hp = e.Boss.Brain.CurrentHp;
             }
@@ -867,11 +872,13 @@ namespace PlanetDiscover.Presentation
             {
                 float h = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(pY, eY);
                 dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(p.Level, e.Level, p.BaseAtk, e.Def, false, h);
+                if (special) dmg = Mathf.Max(dmg + 1, Mathf.RoundToInt(dmg * PartnerSkillDamageMult));
                 e.Hp = Mathf.Max(0, e.Hp - dmg);
             }
             e.Enmity.AddEnmity(PartnerUnitId, dmg * 0.45f, dmg * 1.10f);
             e.ShowBarTimer = 4f;
-            FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dmg, DamagePopupKind.Physical);
+            FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dmg,
+                special ? DamagePopupKind.Lightning : DamagePopupKind.Physical);
             if (e.Hp <= 0) OnEnemyKilled(e);
         }
 

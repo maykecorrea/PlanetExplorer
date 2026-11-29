@@ -283,13 +283,25 @@ namespace PlanetDiscover.Core.Story
             Beat = Chapter01StoryBeat.Map1_ApproachCaveGate;
         }
 
+        /// <summary>Cue do vídeo de meditação que abre o encontro (VideoCueId da 1ª fala).</summary>
+        public const string ValeriusEncounterVideoCueId = "video_valerius_korr_meditation";
+
         public void TriggerValeriusKorrEncounter(string heroName = "Kael")
         {
-            string safeHero = string.IsNullOrWhiteSpace(heroName) ? "Kael" : heroName;
             ValeriusVideoPlayed = true;
             Beat = Chapter01StoryBeat.Map1_ValeriusKorrEncounter;
+            ActiveDialogueQueue = BuildValeriusEncounterDialogue(heroName);
+            ActiveDialogueIndex = 0;
+        }
 
-            ActiveDialogueQueue = new List<Chapter01DialogueLine>
+        /// <summary>
+        /// Falas oficiais do encontro Herói × Valerius Korr na Entrada da Caverna (fonte única: Arena antiga
+        /// e o diálogo em tela do mapa 3D de Khar-Dûn usam esta lista).
+        /// </summary>
+        public static List<Chapter01DialogueLine> BuildValeriusEncounterDialogue(string heroName = "Kael")
+        {
+            string safeHero = string.IsNullOrWhiteSpace(heroName) ? "Kael" : heroName;
+            return new List<Chapter01DialogueLine>
             {
                 new Chapter01DialogueLine
                 {
@@ -330,7 +342,6 @@ namespace PlanetDiscover.Core.Story
                     Text = "A aliança nasceu fria como ferro na chuva — mas mudou três quilômetros abaixo da terra. A entrada da Caverna Subterrânea está aberta!"
                 }
             };
-            ActiveDialogueIndex = 0;
         }
 
         public bool EnterCavernMap2()

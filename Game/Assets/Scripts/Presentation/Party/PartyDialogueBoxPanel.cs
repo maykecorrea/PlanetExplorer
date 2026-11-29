@@ -1,0 +1,254 @@
+using System;
+using PlanetDiscover.Core.Story;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation.Party
+{
+    /// <summary>
+    /// Caixa de diálogo cinematográfica (Diablo IV): faixas de cinema, caixa com a moldura bg_dialogue_box,
+    /// retrato 3D vivo de quem fala (Valerius à esquerda, herói à direita, narrador sem retrato), placa com o nome
+    /// e texto em máquina de escrever. Clique/F/Enter completa a fala e depois avança; Esc pula o diálogo.
+    /// O input do herói fica pausado e o cursor aparece (PartyUiInputGate).
+    /// </summary>
+    public sealed class PartyDialogueBoxPanel : MonoBehaviour
+    {
+        public const float CharsPerSecond = 52f;
+        public const int SortingOrder = 270;
+
+        public Canvas Canvas { get; private set; }
+        public bool IsOpen { get; private set; }
+        public bool IsTyping => _visibleChars < _fullText.Length;
+        public string CurrentSpeaker { get; private set; } = "";
+        public string CurrentText => _fullText;
+
+        public event Action AdvanceRequested;
+        public event Action SkipRequested;
+
+        private RectTransform _root, _box, _leftPortrait, _rightPortrait, _namePlate;
+        private RawImage _leftRaw, _rightRaw;
+        private Text _nameText, _bodyText, _counterText, _leftFallback, _rightFallback;
+        private CanvasGroup _group;
+        private string _fullText = "";
+        private float _visibleChars;
+        private float _fade;
+        private string _heroName = "Kael";
+        private Texture _valeriusTex, _heroTex;
+
+        public void Build(Transform host)
+        {
+            if (Canvas != null) return;
+            Canvas = PartyUiKit.CreateCanvas(host, "PartyDialogueCanvas", SortingOrder);
+            _root = PartyUiKit.Stretch(PartyUiKit.Rect(Canvas.transform, "DialogueRoot"));
+            _group = _root.gameObject.AddComponent<CanvasGroup>();
+
+            // Clique em qualquer lugar avança (como nos RPGs de console)
+            var clickCatcher = PartyUiKit.Solid(_root, "ClickCatcher", new Color(0f, 0f, 0f, 0.001f));
+            clickCatcher.raycastTarget = true;
+            var catcherBtn = clickCatcher.gameObject.AddComponent<Button>();
+            catcherBtn.transition = Selectable.Transition.None;
+            catcherBtn.onClick.AddListener(() => AdvanceRequested?.Invoke());
+
+            // Faixas de cinema
+            var top = PartyUiKit.Solid(_root, "LetterboxTop", new Color(0f, 0f, 0f, 0.86f));
+            PartyUiKit.Place((RectTransform)top.transform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, 92));
+            var bottom = PartyUiKit.Solid(_root, "LetterboxBottom", new Color(0f, 0f, 0f, 0.78f));
+            PartyUiKit.Place((RectTransform)bottom.transform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, 330));
+
+            // Caixa
+            _box = PartyUiKit.Place(PartyUiKit.Rect(_root, "DialogueBox"), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 46f), new Vector2(1180f, 236f));
+            PartyUiKit.Frame(_box, PartyUiKit.TexDialogueBox, PartyUiKit.BorderDialogue, 1.2f);
+            // borda dourada fina por cima (a mesma do cartão de identidade) para dar o acabamento AAA
+            var trim = PartyUiKit.Rect(_box, "GoldTrim");
+            PartyUiKit.Stretch(trim, -6, -6, -6, -6);
+            var trimImg = PartyUiKit.Frame(trim, PartyUiKit.TexDeityGold, PartyUiKit.BorderDeity, 1.1f);
+            trimImg.fillCenter = false;
+
+            _bodyText = PartyUiKit.Label(_box, "Body", "", PartyUiKit.BodyFont, 25, PartyUiKit.TextMain, TextAnchor.UpperLeft);
+            PartyUiKit.Stretch((RectTransform)_bodyText.transform, 250, 58, 250, 46);
+            _bodyText.lineSpacing = 1.12f;
+
+            _counterText = PartyUiKit.Label(_box, "Counter", "", PartyUiKit.BodyFont, 15, PartyUiKit.GoldDim, TextAnchor.MiddleRight);
+            PartyUiKit.Place((RectTransform)_counterText.transform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-34, -16), new Vector2(120, 26));
+
+            // Dicas de tecla (pd-frame-keycap)
+            var hints = PartyUiKit.Place(PartyUiKit.Rect(_box, "Hints"), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 12f), new Vector2(560f, 40f));
+            var hl = hints.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hl.spacing = 8; hl.childAlignment = TextAnchor.MiddleCenter; hl.childControlWidth = false; hl.childControlHeight = false;
+            hl.childForceExpandWidth = false; hl.childForceExpandHeight = false;
+            PartyUiKit.Keycap(hints, "F", 34f);
+            HintLabel(hints, "Avançar");
+            PartyUiKit.Keycap(hints, "Clique", 34f);
+            HintLabel(hints, "  ");
+            PartyUiKit.Keycap(hints, "Esc", 34f);
+            HintLabel(hints, "Pular");
+
+            _leftPortrait = BuildPortrait(_box, "PortraitLeft", true, out _leftRaw, out _leftFallback);
+            _rightPortrait = BuildPortrait(_box, "PortraitRight", false, out _rightRaw, out _rightFallback);
+
+            _namePlate = PartyUiKit.Place(PartyUiKit.Rect(_box, "NamePlate"), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+                new Vector2(240f, 0f), new Vector2(380f, 56f));
+            PartyUiKit.Frame(_namePlate, PartyUiKit.TexGhostRow, PartyUiKit.BorderGhost, 2.6f);
+            _nameText = PartyUiKit.Label(_namePlate, "Name", "", PartyUiKit.TitleFont, 22, PartyUiKit.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
+            PartyUiKit.Stretch((RectTransform)_nameText.transform, 30, 2, 30, 2);
+
+            Canvas.gameObject.SetActive(false);
+        }
+
+        private static void HintLabel(Transform parent, string s)
+        {
+            var t = PartyUiKit.Label(parent, "H", s, PartyUiKit.BodyFont, 15, PartyUiKit.TextSoft, TextAnchor.MiddleLeft);
+            ((RectTransform)t.transform).sizeDelta = new Vector2(s.Trim().Length == 0 ? 10 : 12 + s.Length * 9, 34);
+        }
+
+        private static RectTransform BuildPortrait(RectTransform box, string name, bool left, out RawImage raw, out Text fallback)
+        {
+            var rt = PartyUiKit.Place(PartyUiKit.Rect(box, name),
+                new Vector2(left ? 0f : 1f, 0.5f), new Vector2(left ? 0f : 1f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(left ? 120f : -120f, 22f), new Vector2(220f, 220f));
+            var inner = PartyUiKit.Stretch(PartyUiKit.Rect(rt, "Inner"), 20, 20, 20, 20);
+            raw = inner.gameObject.AddComponent<RawImage>();
+            raw.raycastTarget = false;
+            raw.color = Color.white;
+            fallback = PartyUiKit.Label(inner, "Initial", "", PartyUiKit.TitleFont, 72, PartyUiKit.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
+            PartyUiKit.Stretch((RectTransform)fallback.transform);
+            var frame = PartyUiKit.Rect(rt, "SlotFrame");
+            PartyUiKit.Stretch(frame);
+            var fImg = PartyUiKit.Frame(frame, PartyUiKit.TexCardSlot, PartyUiKit.BorderSlot, 1.6f);
+            fImg.fillCenter = false;
+            frame.SetAsLastSibling();
+            return rt;
+        }
+
+        public void SetPortraits(Texture valerius, Texture hero, string heroName)
+        {
+            _valeriusTex = valerius;
+            _heroTex = hero;
+            if (!string.IsNullOrWhiteSpace(heroName)) _heroName = heroName;
+        }
+
+        public void Open()
+        {
+            IsOpen = true;
+            Canvas.gameObject.SetActive(true);
+            _fade = 0f;
+            _group.alpha = 0f;
+            PartyUiInputGate.Set("dialogue", true);
+        }
+
+        public void Close()
+        {
+            if (!IsOpen) return;
+            IsOpen = false;
+            Canvas.gameObject.SetActive(false);
+            PartyUiInputGate.Set("dialogue", false);
+        }
+
+        /// <summary>Mostra uma fala (index/total para o contador).</summary>
+        public void ShowLine(Chapter01DialogueLine line, int index, int total)
+        {
+            if (line == null) return;
+            if (!IsOpen) Open();
+            CurrentSpeaker = line.Speaker ?? "";
+            _fullText = line.Text ?? "";
+            _visibleChars = 0f;
+            _counterText.text = total > 0 ? $"{index + 1}/{total}" : "";
+
+            bool narrator = line.Speaker == "Crônicas de ANU";
+            bool isValerius = !narrator && line.PortraitKey == PartyCompanionIds.ValeriusLegendaryId;
+            bool isHero = !narrator && !isValerius;
+
+            _leftPortrait.gameObject.SetActive(isValerius);
+            _rightPortrait.gameObject.SetActive(isHero);
+            ApplyPortrait(_leftRaw, _leftFallback, _valeriusTex, "V");
+            ApplyPortrait(_rightRaw, _rightFallback, _heroTex, string.IsNullOrEmpty(_heroName) ? "K" : _heroName.Substring(0, 1));
+
+            _namePlate.gameObject.SetActive(true);
+            _nameText.text = narrator ? "Crônicas de ANU" : CurrentSpeaker;
+            _nameText.color = narrator ? new Color(0.98f, 0.80f, 0.42f) : isValerius ? PartyUiKit.Gold : PartyUiKit.Cyan;
+            var npRt = _namePlate;
+            if (isHero)
+            {
+                npRt.anchorMin = npRt.anchorMax = new Vector2(1f, 1f);
+                npRt.pivot = new Vector2(1f, 0.5f);
+                npRt.anchoredPosition = new Vector2(-240f, 0f);
+            }
+            else if (isValerius)
+            {
+                npRt.anchorMin = npRt.anchorMax = new Vector2(0f, 1f);
+                npRt.pivot = new Vector2(0f, 0.5f);
+                npRt.anchoredPosition = new Vector2(240f, 0f);
+            }
+            else
+            {
+                npRt.anchorMin = npRt.anchorMax = new Vector2(0.5f, 1f);
+                npRt.pivot = new Vector2(0.5f, 0.5f);
+                npRt.anchoredPosition = Vector2.zero;
+            }
+
+            var bodyRt = (RectTransform)_bodyText.transform;
+            float l = isValerius ? 250f : 70f, r = isHero ? 250f : 70f;
+            if (narrator) { l = 120f; r = 120f; }
+            bodyRt.offsetMin = new Vector2(l, 58f);
+            bodyRt.offsetMax = new Vector2(-r, -46f);
+            _bodyText.fontStyle = narrator ? FontStyle.Italic : FontStyle.Normal;
+            _bodyText.alignment = narrator ? TextAnchor.UpperCenter : TextAnchor.UpperLeft;
+            _bodyText.color = narrator ? new Color(1f, 0.92f, 0.74f) : PartyUiKit.TextMain;
+            _bodyText.text = "";
+        }
+
+        private static void ApplyPortrait(RawImage raw, Text fallback, Texture tex, string initial)
+        {
+            raw.texture = tex;
+            raw.color = tex != null ? Color.white : new Color(0.06f, 0.09f, 0.14f, 1f);
+            fallback.text = tex != null ? "" : initial;
+        }
+
+        /// <summary>Completa a fala que está sendo digitada (1º clique) — devolve true se havia texto pendente.</summary>
+        public bool CompleteTyping()
+        {
+            if (!IsTyping) return false;
+            _visibleChars = _fullText.Length;
+            _bodyText.text = _fullText;
+            return true;
+        }
+
+        public void TickTypewriter(float dt)
+        {
+            if (!IsOpen) return;
+            if (_fade < 1f)
+            {
+                _fade = Mathf.Min(1f, _fade + dt / 0.18f);
+                _group.alpha = _fade;
+            }
+            if (_visibleChars < _fullText.Length)
+            {
+                _visibleChars = Mathf.Min(_fullText.Length, _visibleChars + dt * CharsPerSecond);
+                int n = Mathf.FloorToInt(_visibleChars);
+                // a parte que ainda não apareceu ocupa espaço invisível: as linhas não pulam durante a digitação
+                _bodyText.text = n >= _fullText.Length ? _fullText
+                    : _fullText.Substring(0, n) + "<color=#00000000>" + _fullText.Substring(n) + "</color>";
+            }
+        }
+
+        private void Update()
+        {
+            if (!IsOpen) return;
+            TickTypewriter(Time.unscaledDeltaTime);
+            if (DesktopInputRouter.WasCloseModalPressed())
+            {
+                SkipRequested?.Invoke();
+                return;
+            }
+            if (DesktopInputRouter.WasInteractOrConfirmPressed())
+                AdvanceRequested?.Invoke();
+        }
+
+        private void OnDisable()
+        {
+            if (IsOpen) PartyUiInputGate.Set("dialogue", false);
+        }
+    }
+}
