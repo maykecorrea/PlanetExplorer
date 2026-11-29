@@ -167,6 +167,27 @@ namespace PlanetDiscover.EditorTools
 
         private static Material EdgeMaterial(string asset, string tintKey, Color tint)
         {
+            bool caveWall = tintKey == "Cave" || tintKey == "CaveDeep";
+            var wallShader = caveWall ? AssetDatabase.LoadAssetAtPath<Shader>(CaveWallShaderPath) : null;
+            if (wallShader != null && !ShaderUtil.ShaderHasError(wallShader))
+            {
+                // Paredão da caverna: gradiente de altura + borda superior sutil (silhueta contra o teto preto).
+                return GetOrCreateMaterial($"Mat_EnvF1_Edge_{asset}_{tintKey}", wallShader, m =>
+                {
+                    var alb = Tex($"{KharDunFullSceneDresser.TexturesRoot}/{asset}_albedo.png");
+                    var nrm = Tex($"{KharDunFullSceneDresser.TexturesRoot}/{asset}_normal.png");
+                    if (alb != null) m.SetTexture("_BaseMap", alb);
+                    if (nrm != null) m.SetTexture("_BumpMap", nrm);
+                    m.SetFloat("_BumpScale", 1f);
+                    m.SetColor("_BaseColor", tint * 1.15f);
+                    m.SetFloat("_Smoothness", 0.16f);
+                    bool deep = tintKey == "CaveDeep";
+                    m.SetVector("_HeightGradY", new Vector4(-0.5f, deep ? 16f : 10.5f, 0f, 0f));
+                    m.SetFloat("_HeightGradDark", 0.5f);
+                    m.SetColor("_TopRimColor", deep ? new Color(0.03f, 0.042f, 0.06f) : new Color(0.05f, 0.07f, 0.10f));
+                    m.SetFloat("_TopRimStart", 0.70f);
+                });
+            }
             var lit = Shader.Find("Universal Render Pipeline/Lit");
             return GetOrCreateMaterial($"Mat_EnvF1_Edge_{asset}_{tintKey}", lit, m =>
             {
@@ -289,8 +310,20 @@ namespace PlanetDiscover.EditorTools
             }
 
             var renderers = inst.GetComponentsInChildren<Renderer>(true);
+            bool occluderCollider = keepOut.HasValue;
             foreach (var r in renderers)
             {
+                if (occluderCollider)
+                {
+                    // Colisão com a malha real: o fader testa câmera->herói com SphereCast nela (não pela caixa).
+                    var mf = r.GetComponent<MeshFilter>();
+                    if (mf != null && mf.sharedMesh != null && r.GetComponent<Collider>() == null)
+                    {
+                        var mc = r.gameObject.AddComponent<MeshCollider>();
+                        mc.sharedMesh = mf.sharedMesh;
+                        r.gameObject.layer = EdgeOccluderLayer;
+                    }
+                }
                 var mats = new Material[Mathf.Max(1, r.sharedMaterials.Length)];
                 for (int i = 0; i < mats.Length; i++) mats[i] = mat;
                 r.sharedMaterials = mats;
