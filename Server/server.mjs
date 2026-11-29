@@ -12,11 +12,13 @@ import {
   loadEncryptedVaultFromDisk,
   verifyActivationKeySignature,
 } from './game_database.mjs';
+import { CORS_HEADERS, createAccountHttpHandler, createAccountStore, openAccountDatabase } from './account_store.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PORT = Number(process.env.PORT || 4180);
 const DB_PATH = path.join(__dirname, 'data', 'db.json');
 const ENCRYPTED_VAULT_PATH = path.join(__dirname, 'data', 'encrypted_game_db.vault');
+const ACCOUNTS_DB_PATH = process.env.PD_ACCOUNTS_DB_PATH || path.join(__dirname, 'data', 'accounts.sqlite');
 
 export function createPvPServerState(initialData = null, initialEncryptedVault = null) {
   return {
@@ -53,13 +55,12 @@ function ensureProfile(state, playerId, displayName) {
   return state.profiles[playerId];
 }
 
-export function createMatchApp(state, persistFn = async () => {}) {
+export function createMatchApp(state, persistFn = async () => {}, options = {}) {
+  const accountHandler = options.accountHandler || null;
   function sendJson(res, statusCode, payload) {
     res.writeHead(statusCode, {
       'Content-Type': 'application/json; charset=utf-8',
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
+      ...CORS_HEADERS,
     });
     res.end(JSON.stringify(payload));
   }
@@ -75,9 +76,7 @@ export function createMatchApp(state, persistFn = async () => {}) {
   return http.createServer(async (req, res) => {
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type',
+        ...CORS_HEADERS,
       });
       res.end();
       return;
@@ -85,6 +84,11 @@ export function createMatchApp(state, persistFn = async () => {}) {
 
     const url = new URL(req.url || '/', 'http://localhost');
     const pathname = url.pathname;
+
+    if (accountHandler && pathname.startsWith('/api/account')) {
+      await accountHandler(req, res, pathname);
+      return;
+    }
 
     try {
       if (req.method === 'GET' && pathname === '/api/health') {
@@ -423,7 +427,12 @@ async function startStandalone() {
     }
   };
 
-  const server = createMatchApp(state, persist);
+  const accountStore = createAccountStore(openAccountDatabase(ACCOUNTS_DB_PATH));
+  accountStore.purgeExpiredSessions();
+  setInterval(() => { try { accountStore.purgeExpiredSessions(); } catch { /* ignore */ } }, 60 * 60 * 1000).unref();
+  const accountHandler = createAccountHttpHandler(accountStore, { trustProxy: process.env.PD_TRUST_PROXY === '1' });
+
+  const server = createMatchApp(state, persist, { accountHandler });
   const host = process.env.HOST || '0.0.0.0';
   server.listen(DEFAULT_PORT, host, () => {
     console.log(`Planet Discover PvP, Codex, Voice & Cloud Server ativo em http://${host}:${DEFAULT_PORT}`);

@@ -1,3 +1,6 @@
 .env
 data/voice_cache/
 node_modules/
+data/*.sqlite
+data/*.sqlite-wal
+data/*.sqlite-shm

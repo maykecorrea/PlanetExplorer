@@ -1,0 +1,482 @@
+// =============================================================================
+// Planet Discover — Contas, Sessões e Saves na VPS (SQLite WAL + argon2id)
+// Rotas em /api/account/*. Nunca loga senhas nem tokens.
+// =============================================================================
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+import argon2 from 'argon2';
+
+export const SESSION_REMEMBER_MS = 30 * 24 * 60 * 60 * 1000; // 30 dias
+export const SESSION_SHORT_MS = 12 * 60 * 60 * 1000;         // 12 horas
+export const MAX_SAVE_BYTES = 8 * 1024 * 1024;
+export const MAX_SLOTS_PER_ACCOUNT = 16;
+const MAX_AUTH_BODY = 16 * 1024;
+const USERNAME_RE = /^[\p{L}\p{N}_.\- ]{3,24}$/u;
+const SLOT_RE = /^[a-z0-9_]{1,40}$/;
+
+// OWASP: argon2id m=12 MiB, t=3, p=1 (VPS com pouca RAM).
+const ARGON_OPTS = { type: argon2.argon2id, memoryCost: 12288, timeCost: 3, parallelism: 1 };
+
+export function normalizeUsername(raw) {
+  return String(raw ?? '').trim().toLowerCase();
+}
+
+function sha256Hex(s) {
+  return crypto.createHash('sha256').update(s, 'utf8').digest('hex');
+}
+
+function newToken() {
+  return crypto.randomBytes(32).toString('base64url');
+}
+
+function newAccountId() {
+  return 'vps_' + crypto.randomBytes(12).toString('hex');
+}
+
+// --- semáforo simples para limitar hashes argon2 simultâneos (RAM) ---
+function createSemaphore(max) {
+  let active = 0;
+  const waiters = [];
+  return async function run(fn) {
+    if (active >= max) await new Promise((r) => waiters.push(r));
+    active++;
+    try { return await fn(); } finally {
+      active--;
+      const next = waiters.shift();
+      if (next) next();
+    }
+  };
+}
+
+// --- rate limiter em memória (janela fixa) ---
+export function createRateLimiter() {
+  const buckets = new Map();
+  function hit(key, limit, windowMs, now = Date.now()) {
+    let b = buckets.get(key);
+    if (!b || b.resetAt <= now) {
+      b = { count: 0, resetAt: now + windowMs };
+      buckets.set(key, b);
+    }
+    b.count++;
+    if (buckets.size > 50000) {
+      for (const [k, v] of buckets) if (v.resetAt <= now) buckets.delete(k);
+    }
+    return { allowed: b.count <= limit, retryAfterSec: Math.max(1, Math.ceil((b.resetAt - now) / 1000)) };
+  }
+  function reset(key) { buckets.delete(key); }
+  return { hit, reset };
+}
+
+export function openAccountDatabase(dbPath) {
+  if (dbPath !== ':memory:') {
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true, mode: 0o700 });
+  }
+  const db = new Database(dbPath);
+  db.pragma('journal_mode = WAL');
+  db.pragma('synchronous = NORMAL');
+  db.pragma('foreign_keys = ON');
+  db.pragma('busy_timeout = 3000');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS accounts (
+      id TEXT PRIMARY KEY,
+      username TEXT NOT NULL,
+      username_norm TEXT NOT NULL UNIQUE,
+      display_name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      last_login_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS sessions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE,
+      remember INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      last_used_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_sessions_account ON sessions(account_id);
+    CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
+    CREATE TABLE IF NOT EXISTS saves (
+      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      slot TEXT NOT NULL,
+      data TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      size_bytes INTEGER NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (account_id, slot)
+    );
+  `);
+  if (dbPath !== ':memory:') {
+    try { fs.chmodSync(dbPath, 0o600); } catch { /* ignore */ }
+  }
+  return db;
+}
+
+export function createAccountStore(db, { now = () => new Date() } = {}) {
+  const hashLimit = createSemaphore(2);
+  let dummyHashPromise = null;
+  const dummyHash = () => (dummyHashPromise ??= argon2.hash('pd-dummy-password-for-timing', ARGON_OPTS));
+
+  const q = {
+    accByNorm: db.prepare('SELECT * FROM accounts WHERE username_norm = ?'),
+    accById: db.prepare('SELECT * FROM accounts WHERE id = ?'),
+    insAcc: db.prepare(`INSERT INTO accounts (id, username, username_norm, display_name, password_hash, created_at, updated_at, last_login_at)
+                        VALUES (@id, @username, @username_norm, @display_name, @password_hash, @now, @now, @now)`),
+    touchLogin: db.prepare('UPDATE accounts SET last_login_at = ? WHERE id = ?'),
+    setPw: db.prepare('UPDATE accounts SET password_hash = ?, updated_at = ? WHERE id = ?'),
+    delAcc: db.prepare('DELETE FROM accounts WHERE id = ?'),
+    insSess: db.prepare(`INSERT INTO sessions (account_id, token_hash, remember, created_at, expires_at, last_used_at)
+                         VALUES (?, ?, ?, ?, ?, ?)`),
+    sessByHash: db.prepare('SELECT * FROM sessions WHERE token_hash = ?'),
+    delSessByHash: db.prepare('DELETE FROM sessions WHERE token_hash = ?'),
+    delSessByAcc: db.prepare('DELETE FROM sessions WHERE account_id = ?'),
+    touchSess: db.prepare('UPDATE sessions SET last_used_at = ? WHERE id = ?'),
+    purgeExpired: db.prepare('DELETE FROM sessions WHERE expires_at <= ?'),
+    listSaves: db.prepare('SELECT slot, version, size_bytes, updated_at FROM saves WHERE account_id = ? ORDER BY slot'),
+    countSaves: db.prepare('SELECT COUNT(*) AS n FROM saves WHERE account_id = ?'),
+    getSave: db.prepare('SELECT * FROM saves WHERE account_id = ? AND slot = ?'),
+    insSave: db.prepare(`INSERT INTO saves (account_id, slot, data, version, size_bytes, updated_at) VALUES (?, ?, ?, 1, ?, ?)`),
+    updSave: db.prepare(`UPDATE saves SET data = ?, version = version + 1, size_bytes = ?, updated_at = ?
+                         WHERE account_id = ? AND slot = ? AND version = ?`),
+    delSave: db.prepare('DELETE FROM saves WHERE account_id = ? AND slot = ? AND version = ?'),
+  };
+
+  const iso = () => now().toISOString();
+
+  function publicAccount(row) {
+    return { accountId: row.id, username: row.username, displayName: row.display_name, createdAt: row.created_at };
+  }
+
+  function issueSession(accountId, remember) {
+    const token = newToken();
+    const created = now();
+    const expires = new Date(created.getTime() + (remember ? SESSION_REMEMBER_MS : SESSION_SHORT_MS));
+    q.insSess.run(accountId, sha256Hex(token), remember ? 1 : 0, created.toISOString(), expires.toISOString(), created.toISOString());
+    return { token, expiresAt: expires.toISOString(), remember: !!remember };
+  }
+
+  function validateUsername(username) {
+    const clean = String(username ?? '').trim();
+    if (!USERNAME_RE.test(clean)) return { error: 'Login inválido: use 3 a 24 letras, números, espaço, _ . -' };
+    return { clean };
+  }
+
+  function validatePassword(pw) {
+    if (typeof pw !== 'string' || pw.length < 6 || pw.length > 128) {
+      return 'Senha inválida: use de 6 a 128 caracteres.';
+    }
+    return null;
+  }
+
+  return {
+    db,
+
+    async register({ username, password, displayName, remember30d }) {
+      const u = validateUsername(username);
+      if (u.error) return { status: 400, body: { ok: false, error: u.error, code: 'invalid_username' } };
+      const pwErr = validatePassword(password);
+      if (pwErr) return { status: 400, body: { ok: false, error: pwErr, code: 'invalid_password' } };
+      const norm = normalizeUsername(u.clean);
+      if (q.accByNorm.get(norm)) {
+        return { status: 409, body: { ok: false, error: `O login '${u.clean}' já existe.`, code: 'username_taken' } };
+      }
+      let dn = String(displayName ?? '').trim() || u.clean;
+      if (dn.length > 32) dn = dn.slice(0, 32);
+      const hash = await hashLimit(() => argon2.hash(password, ARGON_OPTS));
+      const id = newAccountId();
+      try {
+        q.insAcc.run({ id, username: u.clean, username_norm: norm, display_name: dn, password_hash: hash, now: iso() });
+      } catch (e) {
+        if (String(e.code).startsWith('SQLITE_CONSTRAINT')) {
+          return { status: 409, body: { ok: false, error: `O login '${u.clean}' já existe.`, code: 'username_taken' } };
+        }
+        throw e;
+      }
+      const session = issueSession(id, !!remember30d);
+      return { status: 201, body: { ok: true, account: publicAccount(q.accById.get(id)), ...session } };
+    },
+
+    async verifyCredentials(username, password) {
+      const norm = normalizeUsername(username);
+      const row = norm ? q.accByNorm.get(norm) : null;
+      if (!row || typeof password !== 'string' || password.length === 0 || password.length > 128) {
+        // Mesmo custo de tempo para usuário inexistente.
+        await hashLimit(async () => { try { await argon2.verify(await dummyHash(), 'x' + String(password ?? '')); } catch { /* */ } });
+        return null;
+      }
+      const ok = await hashLimit(() => argon2.verify(row.password_hash, password));
+      return ok ? row : null;
+    },
+
+    async login({ username, password, remember30d }) {
+      const row = await this.verifyCredentials(username, password);
+      if (!row) return { status: 401, body: { ok: false, error: 'Login ou senha incorretos.', code: 'invalid_credentials' } };
+      q.touchLogin.run(iso(), row.id);
+      const session = issueSession(row.id, !!remember30d);
+      return { status: 200, body: { ok: true, account: publicAccount(row), ...session } };
+    },
+
+    authenticate(token) {
+      if (typeof token !== 'string' || token.length < 20 || token.length > 200) return null;
+      const s = q.sessByHash.get(sha256Hex(token));
+      if (!s) return null;
+      if (s.expires_at <= iso()) {
+        q.delSessByHash.run(s.token_hash);
+        return null;
+      }
+      const acc = q.accById.get(s.account_id);
+      if (!acc) return null;
+      q.touchSess.run(iso(), s.id);
+      return { session: s, account: acc };
+    },
+
+    validateSession(auth) {
+      return { status: 200, body: { ok: true, account: publicAccount(auth.account), expiresAt: auth.session.expires_at, remember: !!auth.session.remember } };
+    },
+
+    refreshSession(auth, { remember30d } = {}) {
+      const remember = typeof remember30d === 'boolean' ? remember30d : !!auth.session.remember;
+      const tx = db.transaction(() => {
+        q.delSessByHash.run(auth.session.token_hash);
+        return issueSession(auth.account.id, remember);
+      });
+      const session = tx();
+      return { status: 200, body: { ok: true, account: publicAccount(auth.account), ...session } };
+    },
+
+    logout(auth, { all } = {}) {
+      if (all) q.delSessByAcc.run(auth.account.id);
+      else q.delSessByHash.run(auth.session.token_hash);
+      return { status: 200, body: { ok: true } };
+    },
+
+    async changePassword(auth, { currentPassword, newPassword, remember30d }) {
+      const pwErr = validatePassword(newPassword);
+      if (pwErr) return { status: 400, body: { ok: false, error: pwErr, code: 'invalid_password' } };
+      const ok = typeof currentPassword === 'string' && currentPassword.length <= 128 &&
+        await hashLimit(() => argon2.verify(auth.account.password_hash, currentPassword));
+      if (!ok) return { status: 401, body: { ok: false, error: 'Senha atual incorreta.', code: 'invalid_credentials' } };
+      const hash = await hashLimit(() => argon2.hash(newPassword, ARGON_OPTS));
+      const tx = db.transaction(() => {
+        q.setPw.run(hash, iso(), auth.account.id);
+        q.delSessByAcc.run(auth.account.id); // revoga TODAS as sessões
+        return issueSession(auth.account.id, remember30d === undefined ? !!auth.session.remember : !!remember30d);
+      });
+      const session = tx();
+      return { status: 200, body: { ok: true, revokedOtherSessions: true, ...session } };
+    },
+
+    async deleteAccount(auth, { password }) {
+      const ok = typeof password === 'string' && password.length <= 128 &&
+        await hashLimit(() => argon2.verify(auth.account.password_hash, password));
+      if (!ok) return { status: 401, body: { ok: false, error: 'Senha incorreta.', code: 'invalid_credentials' } };
+      q.delAcc.run(auth.account.id); // sessões e saves caem por ON DELETE CASCADE
+      return { status: 200, body: { ok: true, deleted: true } };
+    },
+
+    listSaves(auth) {
+      const saves = q.listSaves.all(auth.account.id).map((r) => ({
+        slot: r.slot, version: r.version, sizeBytes: r.size_bytes, updatedAt: r.updated_at,
+      }));
+      return { status: 200, body: { ok: true, saves } };
+    },
+
+    getSave(auth, slot) {
+      if (!SLOT_RE.test(slot)) return { status: 400, body: { ok: false, error: 'Slot inválido.', code: 'invalid_slot' } };
+      const r = q.getSave.get(auth.account.id, slot);
+      if (!r) return { status: 404, body: { ok: false, error: 'Save não encontrado.', code: 'not_found' } };
+      return { status: 200, body: { ok: true, slot: r.slot, version: r.version, updatedAt: r.updated_at, data: JSON.parse(r.data) } };
+    },
+
+    putSave(auth, slot, { data, baseVersion }) {
+      if (!SLOT_RE.test(slot)) return { status: 400, body: { ok: false, error: 'Slot inválido.', code: 'invalid_slot' } };
+      if (data === undefined || data === null) return { status: 400, body: { ok: false, error: 'Campo data obrigatório.', code: 'invalid_data' } };
+      const base = Number(baseVersion);
+      if (!Number.isInteger(base) || base < 0) {
+        return { status: 400, body: { ok: false, error: 'baseVersion inteiro >= 0 obrigatório.', code: 'invalid_version' } };
+      }
+      const text = JSON.stringify(data);
+      const size = Buffer.byteLength(text, 'utf8');
+      if (size > MAX_SAVE_BYTES) return { status: 413, body: { ok: false, error: 'Save grande demais.', code: 'too_large' } };
+      const t = iso();
+      const tx = db.transaction(() => {
+        const cur = q.getSave.get(auth.account.id, slot);
+        if (!cur) {
+          if (base !== 0) return { conflict: true, cur: null };
+          if (q.countSaves.get(auth.account.id).n >= MAX_SLOTS_PER_ACCOUNT) return { full: true };
+          q.insSave.run(auth.account.id, slot, text, size, t);
+          return { version: 1 };
+        }
+        if (cur.version !== base) return { conflict: true, cur };
+        q.updSave.run(text, size, t, auth.account.id, slot, base);
+        return { version: base + 1 };
+      });
+      const r = tx();
+      if (r.full) return { status: 400, body: { ok: false, error: 'Limite de slots atingido.', code: 'too_many_slots' } };
+      if (r.conflict) {
+        return {
+          status: 409,
+          body: {
+            ok: false, code: 'version_conflict', error: 'Save no servidor mudou (conflito de versão).',
+            serverVersion: r.cur ? r.cur.version : 0, serverUpdatedAt: r.cur ? r.cur.updated_at : null,
+          },
+        };
+      }
+      return { status: 200, body: { ok: true, slot, version: r.version, updatedAt: t } };
+    },
+
+    deleteSave(auth, slot, { baseVersion }) {
+      if (!SLOT_RE.test(slot)) return { status: 400, body: { ok: false, error: 'Slot inválido.', code: 'invalid_slot' } };
+      const base = Number(baseVersion);
+      const cur = q.getSave.get(auth.account.id, slot);
+      if (!cur) return { status: 404, body: { ok: false, error: 'Save não encontrado.', code: 'not_found' } };
+      if (!Number.isInteger(base) || cur.version !== base) {
+        return { status: 409, body: { ok: false, code: 'version_conflict', error: 'Conflito de versão.', serverVersion: cur.version, serverUpdatedAt: cur.updated_at } };
+      }
+      q.delSave.run(auth.account.id, slot, base);
+      return { status: 200, body: { ok: true, deleted: true } };
+    },
+
+    purgeExpiredSessions() {
+      return q.purgeExpired.run(iso()).changes;
+    },
+  };
+}
+
+// =============================================================================
+// HTTP: /api/account/*
+// =============================================================================
+export const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+};
+
+class HttpError extends Error {
+  constructor(status, code, message) { super(message); this.status = status; this.code = code; }
+}
+
+async function readJsonBody(req, limit) {
+  const declared = Number(req.headers['content-length'] || 0);
+  if (declared > limit) throw new HttpError(413, 'too_large', 'Corpo grande demais.');
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > limit) throw new HttpError(413, 'too_large', 'Corpo grande demais.');
+    chunks.push(chunk);
+  }
+  const raw = Buffer.concat(chunks).toString('utf8');
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('x');
+    return parsed;
+  } catch {
+    throw new HttpError(400, 'invalid_json', 'JSON inválido.');
+  }
+}
+
+function bearer(req) {
+  const h = req.headers.authorization || '';
+  const m = /^Bearer\s+([A-Za-z0-9_\-]{20,200})$/.exec(h);
+  return m ? m[1] : null;
+}
+
+export function createAccountHttpHandler(store, { trustProxy = false, limiter = createRateLimiter() } = {}) {
+  function clientIp(req) {
+    if (trustProxy) {
+      const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+      if (xff) return xff;
+    }
+    return req.socket?.remoteAddress || 'unknown';
+  }
+
+  function send(res, status, body, extra = {}) {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS_HEADERS, ...extra });
+    res.end(JSON.stringify(body));
+  }
+
+  function limited(res, r) {
+    send(res, 429, { ok: false, error: 'Muitas tentativas. Aguarde e tente de novo.', code: 'rate_limited', retryAfterSec: r.retryAfterSec },
+      { 'Retry-After': String(r.retryAfterSec) });
+  }
+
+  return async function handle(req, res, pathname) {
+    if (!pathname.startsWith('/api/account')) return false;
+    const ip = clientIp(req);
+    try {
+      const method = req.method;
+
+      if (method === 'POST' && pathname === '/api/account/register') {
+        const r = limiter.hit(`reg:${ip}`, 5, 60 * 60 * 1000);
+        if (!r.allowed) { limited(res, r); return true; }
+        const body = await readJsonBody(req, MAX_AUTH_BODY);
+        const out = await store.register(body);
+        send(res, out.status, out.body);
+        return true;
+      }
+
+      if (method === 'POST' && pathname === '/api/account/login') {
+        const body = await readJsonBody(req, MAX_AUTH_BODY);
+        const userKey = normalizeUsername(body.username).slice(0, 64);
+        const rIp = limiter.hit(`login-ip:${ip}`, 30, 15 * 60 * 1000);
+        const rUser = limiter.hit(`login-user:${ip}:${userKey}`, 8, 15 * 60 * 1000);
+        if (!rIp.allowed) { limited(res, rIp); return true; }
+        if (!rUser.allowed) { limited(res, rUser); return true; }
+        const out = await store.login(body);
+        if (out.status === 200) limiter.reset(`login-user:${ip}:${userKey}`);
+        send(res, out.status, out.body);
+        return true;
+      }
+
+      // ---- rotas autenticadas (Bearer token) ----
+      const token = bearer(req);
+      const rTok = limiter.hit(`auth-ip:${ip}`, 240, 60 * 1000);
+      if (!rTok.allowed) { limited(res, rTok); return true; }
+      const auth = token ? store.authenticate(token) : null;
+      if (!auth) {
+        send(res, 401, { ok: false, error: 'Sessão inválida ou expirada.', code: 'invalid_session' });
+        return true;
+      }
+
+      let out = null;
+      if (method === 'GET' && pathname === '/api/account/session') out = store.validateSession(auth);
+      else if (method === 'POST' && pathname === '/api/account/session/refresh') out = store.refreshSession(auth, await readJsonBody(req, MAX_AUTH_BODY));
+      else if (method === 'POST' && pathname === '/api/account/logout') {
+        const body = await readJsonBody(req, MAX_AUTH_BODY);
+        out = store.logout(auth, { all: body.all === true });
+      } else if (method === 'POST' && pathname === '/api/account/change-password') {
+        const r = limiter.hit(`chpw:${auth.account.id}`, 5, 15 * 60 * 1000);
+        if (!r.allowed) { limited(res, r); return true; }
+        out = await store.changePassword(auth, await readJsonBody(req, MAX_AUTH_BODY));
+      } else if (method === 'DELETE' && pathname === '/api/account') {
+        const r = limiter.hit(`del:${auth.account.id}`, 5, 15 * 60 * 1000);
+        if (!r.allowed) { limited(res, r); return true; }
+        out = await store.deleteAccount(auth, await readJsonBody(req, MAX_AUTH_BODY));
+      } else if (method === 'GET' && pathname === '/api/account/saves') out = store.listSaves(auth);
+      else if (pathname.startsWith('/api/account/saves/')) {
+        const slot = decodeURIComponent(pathname.slice('/api/account/saves/'.length));
+        if (method === 'GET') out = store.getSave(auth, slot);
+        else if (method === 'PUT') out = store.putSave(auth, slot, await readJsonBody(req, MAX_SAVE_BYTES + 64 * 1024));
+        else if (method === 'DELETE') out = store.deleteSave(auth, slot, await readJsonBody(req, MAX_AUTH_BODY));
+      }
+
+      if (!out) out = { status: 404, body: { ok: false, error: 'Rota não encontrada', code: 'not_found' } };
+      send(res, out.status, out.body);
+      return true;
+    } catch (err) {
+      if (err instanceof HttpError) {
+        send(res, err.status, { ok: false, error: err.message, code: err.code });
+      } else {
+        console.error('[account] erro interno:', err && err.name, err && err.code);
+        send(res, 500, { ok: false, error: 'Erro interno.', code: 'internal' });
+      }
+      return true;
+    }
+  };
+}
