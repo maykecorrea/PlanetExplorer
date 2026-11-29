@@ -598,7 +598,6 @@ namespace PlanetDiscover.Presentation.UI
                     2.6f);
             }
 
-            var kb = Keyboard.current;
             if (GameInputBindings.WasPressed(GameInputAction.Bestiary) &&
                 ThemeManager.ActivePanel != ExclusivePanelId.Login &&
                 ThemeManager.ActivePanel != ExclusivePanelId.MainMenu &&
