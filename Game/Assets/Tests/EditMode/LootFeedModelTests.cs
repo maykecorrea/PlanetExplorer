@@ -281,5 +281,34 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(LootFeedLayout.Width, feed.Width, 0.01f);
             Assert.Less(feed.Right, place.LogicalWidth * 0.45f, "O feed fica no lado esquerdo, fora do centro.");
         }
+
+        [Test]
+        public void Frames_ReuseLoginBarAndLootSlotArt_ByRarity()
+        {
+            Assert.AreEqual("input_login_field_bar", OrnateUiFrames.SlimRowArtName);
+            Assert.AreEqual("Textures/UI/Login/input_login_field_bar", OrnateUiFrames.SlimRowResourcePath);
+            Assert.AreEqual("pd-ornate-row", OrnateUiFrames.SlimRowUssClass);
+            Assert.AreEqual("pd-ornate-item-slot", OrnateUiFrames.ItemSlotUssClass);
+            Assert.AreEqual(44f, OrnateUiFrames.SlimRowHeight, 0.01f, "Mesma altura da barra do login.");
+            Assert.AreEqual(OrnateUiFrames.SlimRowHeight, LootFeedLayout.RowHeight, 0.01f);
+
+            Assert.AreEqual(OrnateUiFrames.ItemSlotCommonPath, OrnateUiFrames.ItemSlotResourcePathFor(EquipmentRarityTier.Normal));
+            Assert.AreEqual(OrnateUiFrames.ItemSlotRarePath, OrnateUiFrames.ItemSlotResourcePathFor(EquipmentRarityTier.Rare));
+            Assert.AreEqual(OrnateUiFrames.ItemSlotEpicPath, OrnateUiFrames.ItemSlotResourcePathFor(EquipmentRarityTier.Epic));
+            Assert.AreEqual(OrnateUiFrames.ItemSlotLegendaryPath, OrnateUiFrames.ItemSlotResourcePathFor(EquipmentRarityTier.Legendary));
+            Assert.AreEqual(OrnateUiFrames.ItemSlotLegendaryPath, OrnateUiFrames.ItemSlotResourcePathFor(EquipmentRarityTier.UltraLegendary));
+            Assert.AreEqual(OrnateUiFrames.ItemSlotLegendaryPath, OrnateUiFrames.ItemSlotResourcePathFor(EquipmentRarityTier.Unique));
+            Assert.AreEqual("pd-ornate-item-slot--epic", OrnateUiFrames.ItemSlotRarityUssClass(EquipmentRarityTier.Epic));
+        }
+
+        [Test]
+        public void ExperienceIcon_UsesReservedPath_NotGeneratedBitmap()
+        {
+            Assert.AreEqual("Textures/UI/panels/icon_xp", LootFeedKeys.ExperienceIconPath);
+            Assert.AreEqual(OrnateUiFrames.ExperienceIconResourcePath, LootFeedKeys.ExperienceIconPath);
+            Assert.AreNotEqual("generated:xp", LootFeedKeys.ExperienceIconPath);
+            var xp = LootFeedFactory.Experience(80);
+            Assert.AreEqual(OrnateUiFrames.ExperienceIconResourcePath, xp.IconResourcePath);
+        }
     }
 }

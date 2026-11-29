@@ -18,7 +18,7 @@ namespace PlanetDiscover.Presentation.UI
         public const string Sovereigns = "sovereigns";
         public const string CrystalDust = "crystal_dust";
 
-        public const string ExperienceIconPath = "generated:xp";
+        public const string ExperienceIconPath = OrnateUiFrames.ExperienceIconResourcePath;
         public const string SovereignsIconPath = "Textures/UI/panels/loot_screen_04_icon_sovereign_coins";
         public const string CrystalDustIconPath = "Textures/UI/panels/icon_crystal_dust";
     }

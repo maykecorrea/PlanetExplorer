@@ -459,3 +459,76 @@
 .text-muted { color: #B4C6DE; }
 .text-emerald { color: #6EE7B7; }
 .text-rose { color: #FCA5A5; }
+
+/* ========================================================================
+   Molduras ornamentadas (login / HUD / loot feed)
+   Arte: input_login_field_bar e loot_slot_tier1–4. Reuse no reframing do HUD.
+   ======================================================================== */
+.pd-ornate-row {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 0;
+    height: 44px;
+    padding-left: 22px;
+    padding-right: 20px;
+    padding-top: 0;
+    padding-bottom: 0;
+    flex-direction: row;
+    align-items: center;
+    background-image: resource("Textures/UI/Login/input_login_field_bar");
+    -unity-background-scale-mode: stretch-to-fill;
+}
+
+.pd-ornate-item-slot {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    margin-right: 8px;
+    border-width: 0;
+    border-radius: 0;
+    background-color: rgba(0, 0, 0, 0);
+    overflow: hidden;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-ornate-item-slot--common {
+    background-image: resource("Textures/UI/panels/loot_slot_tier1_common");
+}
+
+.pd-ornate-item-slot--rare {
+    background-image: resource("Textures/UI/panels/loot_slot_tier2_rare");
+}
+
+.pd-ornate-item-slot--epic {
+    background-image: resource("Textures/UI/panels/loot_slot_tier3_epic");
+}
+
+.pd-ornate-item-slot--legendary {
+    background-image: resource("Textures/UI/panels/loot_slot_tier4_legendary");
+}
+
+.pd-ornate-slot-glow {
+    position: absolute;
+    left: 5px;
+    right: 5px;
+    top: 5px;
+    bottom: 5px;
+    border-width: 1px;
+    border-radius: 2px;
+}
+
+.pd-loot-feed-row {
+    position: absolute;
+    left: 0;
+    right: 0;
+}
+
+.pd-loot-feed-icon {
+    position: absolute;
+    left: 7px;
+    right: 7px;
+    top: 7px;
+    bottom: 7px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+

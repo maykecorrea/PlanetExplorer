@@ -34,6 +34,7 @@ namespace PlanetDiscover.Presentation.UI
 
     /// <summary>
     /// Feed vertical de loot (estilo Ravendawn) em UI Toolkit, com pool de linhas e tempo unscaled.
+    /// Cada linha usa a moldura <c>input_login_field_bar</c>; cada miniatura, um <c>loot_slot_tier*</c> com glow de raridade.
     /// </summary>
     public sealed class LootFeedOverlay : MonoBehaviour
     {
@@ -49,7 +50,6 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _stack;
         private readonly LootFeedModel _model = new LootFeedModel();
         private readonly RowView[] _pool = new RowView[PoolSize];
-        private Texture2D _xpIcon;
         private bool _built;
 
         public LootFeedModel Model => _model;
@@ -59,7 +59,10 @@ namespace PlanetDiscover.Presentation.UI
         private sealed class RowView
         {
             public VisualElement Root;
+            public VisualElement Slot;
+            public VisualElement Glow;
             public VisualElement Icon;
+            public Label Fallback;
             public Label Name;
             public Label Amount;
             public LootFeedEntry Bound;
@@ -174,6 +177,12 @@ namespace PlanetDiscover.Presentation.UI
             _root.style.top = 0;
             _root.style.right = 0;
             _root.style.bottom = 0;
+            var common = Resources.Load<StyleSheet>("UI/CommonPanels");
+            if (common != null && !_root.styleSheets.Contains(common))
+                _root.styleSheets.Add(common);
+            var design = Resources.Load<StyleSheet>("UI/PlanetDiscoverDesignSystem");
+            if (design != null && !_root.styleSheets.Contains(design))
+                _root.styleSheets.Add(design);
 
             var place = LootFeedLayout.Compute(1920f, 1080f);
             _stack = new VisualElement { name = "loot_feed_stack", pickingMode = PickingMode.Ignore };
@@ -185,7 +194,6 @@ namespace PlanetDiscover.Presentation.UI
             _stack.style.overflow = Overflow.Visible;
             _root.Add(_stack);
 
-            _xpIcon = BuildXpIcon();
             for (int i = 0; i < PoolSize; i++)
                 _pool[i] = CreateRow(i);
 
@@ -198,39 +206,59 @@ namespace PlanetDiscover.Presentation.UI
             root.style.position = Position.Absolute;
             root.style.left = 0;
             root.style.right = 0;
-            root.style.height = LootFeedLayout.RowHeight;
             root.style.flexDirection = FlexDirection.Row;
             root.style.alignItems = Align.Center;
-            root.style.paddingLeft = 6;
-            root.style.paddingRight = 8;
-            root.style.backgroundColor = LootFeedPalette.RowBackground;
-            root.style.borderTopLeftRadius = 8;
-            root.style.borderTopRightRadius = 8;
-            root.style.borderBottomLeftRadius = 8;
-            root.style.borderBottomRightRadius = 8;
-            root.style.borderLeftWidth = 3;
-            root.style.borderTopWidth = 1;
-            root.style.borderBottomWidth = 1;
-            root.style.borderRightWidth = 1;
             root.style.display = DisplayStyle.None;
+            OrnateUiFrames.ApplySlimRowFrame(root);
             _stack.Add(root);
 
+            var slot = new VisualElement { name = "slot", pickingMode = PickingMode.Ignore };
+            slot.style.position = Position.Relative;
+            slot.style.width = OrnateUiFrames.ItemSlotSize;
+            slot.style.height = OrnateUiFrames.ItemSlotSize;
+            slot.style.flexShrink = 0;
+            slot.style.marginRight = 8;
+            slot.style.overflow = Overflow.Hidden;
+            root.Add(slot);
+
+            var glow = new VisualElement { name = "glow", pickingMode = PickingMode.Ignore };
+            glow.style.position = Position.Absolute;
+            glow.style.left = OrnateUiFrames.ItemSlotGlowInset;
+            glow.style.right = OrnateUiFrames.ItemSlotGlowInset;
+            glow.style.top = OrnateUiFrames.ItemSlotGlowInset;
+            glow.style.bottom = OrnateUiFrames.ItemSlotGlowInset;
+            glow.style.borderTopWidth = 1;
+            glow.style.borderBottomWidth = 1;
+            glow.style.borderLeftWidth = 1;
+            glow.style.borderRightWidth = 1;
+            glow.style.borderTopLeftRadius = 2;
+            glow.style.borderTopRightRadius = 2;
+            glow.style.borderBottomLeftRadius = 2;
+            glow.style.borderBottomRightRadius = 2;
+            slot.Add(glow);
+
             var icon = new VisualElement { name = "icon", pickingMode = PickingMode.Ignore };
-            icon.style.width = 28;
-            icon.style.height = 28;
-            icon.style.flexShrink = 0;
-            icon.style.marginRight = 8;
-            icon.style.backgroundColor = new Color(0.03f, 0.04f, 0.07f, 0.95f);
-            icon.style.borderTopLeftRadius = 5;
-            icon.style.borderTopRightRadius = 5;
-            icon.style.borderBottomLeftRadius = 5;
-            icon.style.borderBottomRightRadius = 5;
-            icon.style.borderTopWidth = 1;
-            icon.style.borderBottomWidth = 1;
-            icon.style.borderLeftWidth = 1;
-            icon.style.borderRightWidth = 1;
+            icon.AddToClassList("pd-loot-feed-icon");
+            icon.style.position = Position.Absolute;
+            icon.style.left = OrnateUiFrames.ItemSlotIconInset;
+            icon.style.right = OrnateUiFrames.ItemSlotIconInset;
+            icon.style.top = OrnateUiFrames.ItemSlotIconInset;
+            icon.style.bottom = OrnateUiFrames.ItemSlotIconInset;
             icon.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
-            root.Add(icon);
+            icon.style.backgroundColor = Color.clear;
+            slot.Add(icon);
+
+            var fallback = new Label { name = "fallback", pickingMode = PickingMode.Ignore, text = "" };
+            fallback.style.position = Position.Absolute;
+            fallback.style.left = 0;
+            fallback.style.right = 0;
+            fallback.style.top = 0;
+            fallback.style.bottom = 0;
+            fallback.style.fontSize = 10;
+            fallback.style.unityFontStyleAndWeight = FontStyle.Bold;
+            fallback.style.unityTextAlign = TextAnchor.MiddleCenter;
+            fallback.style.display = DisplayStyle.None;
+            slot.Add(fallback);
 
             var name = new Label { name = "name", pickingMode = PickingMode.Ignore };
             name.style.flexGrow = 1;
@@ -254,7 +282,10 @@ namespace PlanetDiscover.Presentation.UI
             return new RowView
             {
                 Root = root,
+                Slot = slot,
+                Glow = glow,
                 Icon = icon,
+                Fallback = fallback,
                 Name = name,
                 Amount = amount,
                 DisplayY = 0f,
@@ -373,26 +404,27 @@ namespace PlanetDiscover.Presentation.UI
             view.Root.style.scale = new Scale(Vector3.one);
 
             Color accent = AccentOf(entry);
-            Color border = new Color(accent.r, accent.g, accent.b, entry.Kind == LootFeedEntryKind.Item ? 0.95f : 0.70f);
-            view.Root.style.borderLeftColor = accent;
-            view.Root.style.borderTopColor = new Color(accent.r, accent.g, accent.b, 0.28f);
-            view.Root.style.borderBottomColor = new Color(accent.r, accent.g, accent.b, 0.28f);
-            view.Root.style.borderRightColor = new Color(accent.r, accent.g, accent.b, 0.28f);
-            view.Icon.style.borderTopColor = border;
-            view.Icon.style.borderBottomColor = border;
-            view.Icon.style.borderLeftColor = border;
-            view.Icon.style.borderRightColor = border;
+            EquipmentRarityTier slotTier = entry.Kind == LootFeedEntryKind.Item
+                ? entry.Rarity
+                : EquipmentRarityTier.Normal;
+            OrnateUiFrames.ApplyItemSlotFrame(view.Slot, view.Glow, slotTier, accent);
 
             var tex = LoadIcon(entry);
             if (tex != null)
             {
                 view.Icon.style.backgroundImage = new StyleBackground(tex);
-                view.Icon.style.backgroundColor = new Color(0.03f, 0.04f, 0.07f, 0.95f);
+                view.Icon.style.backgroundColor = Color.clear;
+                view.Fallback.style.display = DisplayStyle.None;
+                view.Fallback.text = "";
             }
             else
             {
                 view.Icon.style.backgroundImage = StyleKeyword.None;
-                view.Icon.style.backgroundColor = new Color(accent.r, accent.g, accent.b, 0.35f);
+                view.Icon.style.backgroundColor = Color.clear;
+                bool placeholder = entry.Kind == LootFeedEntryKind.Experience;
+                view.Fallback.style.display = placeholder ? DisplayStyle.Flex : DisplayStyle.None;
+                view.Fallback.text = placeholder ? "XP" : "";
+                view.Fallback.style.color = accent;
             }
 
             if (entry.Kind == LootFeedEntryKind.Item)
@@ -425,10 +457,11 @@ namespace PlanetDiscover.Presentation.UI
         private Texture2D LoadIcon(LootFeedEntry entry)
         {
             if (entry == null) return null;
-            if (entry.Kind == LootFeedEntryKind.Experience || entry.IconResourcePath == LootFeedKeys.ExperienceIconPath)
-                return _xpIcon;
-            if (string.IsNullOrEmpty(entry.IconResourcePath)) return null;
-            return Resources.Load<Texture2D>(entry.IconResourcePath);
+            string path = entry.IconResourcePath;
+            if (entry.Kind == LootFeedEntryKind.Experience || path == LootFeedKeys.ExperienceIconPath)
+                return OrnateUiFrames.Load(OrnateUiFrames.ExperienceIconResourcePath);
+            if (string.IsNullOrEmpty(path)) return null;
+            return Resources.Load<Texture2D>(path);
         }
 
         private RowView Rent()
@@ -450,6 +483,8 @@ namespace PlanetDiscover.Presentation.UI
             view.Name.style.display = DisplayStyle.Flex;
             view.Amount.style.flexGrow = 0;
             view.Icon.style.backgroundImage = StyleKeyword.None;
+            view.Fallback.style.display = DisplayStyle.None;
+            view.Fallback.text = "";
         }
 
         private void RecycleAllRows()
@@ -458,42 +493,5 @@ namespace PlanetDiscover.Presentation.UI
                 if (_pool[i] != null) RecycleView(_pool[i]);
         }
 
-        private static Texture2D BuildXpIcon()
-        {
-            const int s = 64;
-            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false)
-            {
-                name = "LootFeedXpIcon",
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp,
-                hideFlags = HideFlags.HideAndDontSave
-            };
-            var pixels = new Color32[s * s];
-            var bg = new Color32(18, 14, 8, 0);
-            var gold = new Color32(255, 168, 48, 255);
-            var core = new Color32(255, 214, 110, 255);
-            for (int y = 0; y < s; y++)
-            {
-                for (int x = 0; x < s; x++)
-                {
-                    float cx = (x + 0.5f) / s - 0.5f;
-                    float cy = (y + 0.5f) / s - 0.5f;
-                    float r = Mathf.Sqrt(cx * cx + cy * cy);
-                    if (r > 0.46f)
-                    {
-                        pixels[y * s + x] = bg;
-                        continue;
-                    }
-                    float diamond = Mathf.Abs(cx) + Mathf.Abs(cy);
-                    bool inDiamond = diamond < 0.36f && r < 0.42f;
-                    bool bar = Mathf.Abs(cx) < 0.08f && cy > -0.22f && cy < 0.28f;
-                    bool cross = Mathf.Abs(cy - 0.04f) < 0.07f && Mathf.Abs(cx) < 0.16f;
-                    pixels[y * s + x] = inDiamond && (bar || cross || diamond > 0.26f) ? core : (inDiamond ? gold : bg);
-                }
-            }
-            tex.SetPixels32(pixels);
-            tex.Apply(false, true);
-            return tex;
-        }
     }
 }

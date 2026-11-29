@@ -12,12 +12,12 @@ namespace PlanetDiscover.Presentation.UI
         public const float ReferenceWidth = 1920f;
         public const float ReferenceHeight = 1080f;
 
-        public const float Width = 340f;
+        public const float Width = 380f;
         public const float LeftMargin = 28f;
         public const float Bottom = 188f;
-        public const float RowHeight = 36f;
-        public const float RowGap = 4f;
-        public const float MaxRows = 10f;
+        public const float RowHeight = 44f;
+        public const float RowGap = 6f;
+        public const float MaxRows = 8f;
         public const float SlidePixels = 14f;
 
         public const float ChatLeft = 12f;
