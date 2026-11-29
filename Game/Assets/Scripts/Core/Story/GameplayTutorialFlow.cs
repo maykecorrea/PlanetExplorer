@@ -1,0 +1,320 @@
+using System;
+
+namespace PlanetDiscover.Core.Story
+{
+    public enum GameplayTutorialStep
+    {
+        Move = 0,
+        Camera = 1,
+        Attack = 2,
+        Skills = 3,
+        Potion = 4,
+        Interact = 5,
+        Inventory = 6,
+        Save = 7,
+        Summary = 8
+    }
+
+    public enum GameplayTutorialAction
+    {
+        Move = 0,
+        CameraRotate = 1,
+        Attack = 2,
+        Skill = 3,
+        Potion = 4,
+        Interact = 5,
+        OpenInventoryOrCharacter = 6,
+        QuickSave = 7,
+        NextButton = 8,
+        DismissSummary = 9
+    }
+
+    /// <summary>
+    /// Textos oficiais PT-BR do tutorial introdutório (atalhos reais do DesktopInputRouter / combate de Khar-Dûn).
+    /// </summary>
+    public static class GameplayTutorialCopy
+    {
+        public const string SkipButton = "PULAR TUTORIAL";
+        public const string NextButton = "Próximo";
+        public const string SkipConfirmTitle = "Pular o tutorial?";
+        public const string SkipConfirmBody = "Sem problema! Você pode ver os atalhos depois em Configurações, no botão Rever tutorial / Atalhos.";
+        public const string SkipConfirmYes = "Sim, pular";
+        public const string SkipConfirmNo = "Continuar";
+        public const string SummaryTitle = "Você já sabe o básico!";
+        public const string SummaryLead = "Guarde estes atalhos. Eles valem no teclado e no controle.";
+        public const string SummaryClose = "Fechar";
+        public const string SettingsReviewButton = "REVER TUTORIAL / ATALHOS";
+        public const string CursorSourceId = "gameplay-tutorial";
+
+        public static readonly string[] SummaryRows =
+        {
+            "Andar: WASD ou clique no chão  ·  Analógico esquerdo",
+            "Câmera: Q / E  ·  LB / RB (L1 / R1). Roda do mouse ou analógico direito: zoom",
+            "Atacar: clique no inimigo ou Espaço  ·  X / □",
+            "Habilidades: 1 a 4  ·  botão direito = habilidade 2",
+            "Poção: R  ·  LT / ↓  (L2 no PlayStation)",
+            "Interagir (baú e mais): F ou Enter  ·  A / ✕",
+            "Inventário / Ficha: I ou C  ·  Select / View / SHARE",
+            "Correr / Esquivar: Shift  ·  RT / R2  (corre fora de combate, esquiva em combate)",
+            "Salvar: F5  ·  Start / OPTIONS",
+            "Configurações: Esc  ·  B / ○"
+        };
+
+        public const string SummaryFooter = "Você pode abrir esta lista de novo em Configurações, no botão Rever tutorial / Atalhos.";
+
+        public static GameplayTutorialStepCopy Get(GameplayTutorialStep step)
+        {
+            switch (step)
+            {
+                case GameplayTutorialStep.Move:
+                    return new GameplayTutorialStepCopy(
+                        step, "Andar",
+                        "Use WASD ou clique no chão para se mexer.",
+                        new[] { "W", "A", "S", "D", "Clique" },
+                        new[] { "Analógico Esq." });
+                case GameplayTutorialStep.Camera:
+                    return new GameplayTutorialStepCopy(
+                        step, "Câmera",
+                        "Aperte Q ou E para girar a visão. A roda do mouse aproxima ou afasta.",
+                        new[] { "Q", "E" },
+                        new[] { "LB", "RB" },
+                        "No PlayStation: L1 e R1. O analógico direito também gira e dá zoom.");
+                case GameplayTutorialStep.Attack:
+                    return new GameplayTutorialStepCopy(
+                        step, "Atacar",
+                        "Clique em um inimigo ou aperte Espaço para atacar.",
+                        new[] { "Clique", "Espaço" },
+                        new[] { "X", "□" });
+                case GameplayTutorialStep.Skills:
+                    return new GameplayTutorialStepCopy(
+                        step, "Habilidades",
+                        "Use as teclas 1 a 4 para soltar habilidades. O botão direito do mouse também usa a habilidade 2.",
+                        new[] { "1", "2", "3", "4", "Botão Dir." },
+                        Array.Empty<string>());
+                case GameplayTutorialStep.Potion:
+                    return new GameplayTutorialStepCopy(
+                        step, "Poção",
+                        "Aperte R para beber uma Poção de Vida.",
+                        new[] { "R" },
+                        new[] { "LT", "↓" },
+                        "No PlayStation: L2 ou para baixo no direcional.");
+                case GameplayTutorialStep.Interact:
+                    return new GameplayTutorialStepCopy(
+                        step, "Abrir o baú",
+                        "Chegue perto de um baú e aperte F ou Enter para abrir.",
+                        new[] { "F", "Enter" },
+                        new[] { "A", "✕" });
+                case GameplayTutorialStep.Inventory:
+                    return new GameplayTutorialStepCopy(
+                        step, "Inventário e ficha",
+                        "Aperte I para abrir o inventário, ou C para ver a ficha do herói.",
+                        new[] { "I", "C" },
+                        new[] { "View", "SHARE" });
+                case GameplayTutorialStep.Save:
+                    return new GameplayTutorialStepCopy(
+                        step, "Salvar o jogo",
+                        "Aperte F5 para abrir os 4 slots de save.",
+                        new[] { "F5" },
+                        new[] { "Start", "OPTIONS" });
+                default:
+                    return new GameplayTutorialStepCopy(
+                        GameplayTutorialStep.Summary, SummaryTitle, SummaryLead,
+                        Array.Empty<string>(), Array.Empty<string>(), SummaryFooter);
+            }
+        }
+    }
+
+    public readonly struct GameplayTutorialStepCopy
+    {
+        public readonly GameplayTutorialStep Step;
+        public readonly string Title;
+        public readonly string Body;
+        public readonly string[] Keycaps;
+        public readonly string[] GamepadCaps;
+        public readonly string Footer;
+
+        public GameplayTutorialStepCopy(
+            GameplayTutorialStep step, string title, string body,
+            string[] keycaps, string[] gamepadCaps, string footer = "")
+        {
+            Step = step;
+            Title = title ?? "";
+            Body = body ?? "";
+            Keycaps = keycaps ?? Array.Empty<string>();
+            GamepadCaps = gamepadCaps ?? Array.Empty<string>();
+            Footer = footer ?? "";
+        }
+    }
+
+    /// <summary>
+    /// Máquina de estados pura do tutorial introdutório (testável em EditMode, sem cena).
+    /// Conclusão e pulo ficam em <see cref="PlayerJourneyProgressState"/> e andam com o save da conta.
+    /// </summary>
+    public sealed class GameplayTutorialFlow
+    {
+        public const int StepCount = 9;
+
+        public bool IsActive { get; private set; }
+        public bool IsSummaryOnly { get; private set; }
+        public bool IsAwaitingSkipConfirm { get; private set; }
+        public bool IsFinished { get; private set; }
+        public bool WasSkipped { get; private set; }
+        public GameplayTutorialStep CurrentStep { get; private set; }
+
+        public GameplayTutorialStepCopy CurrentCopy => GameplayTutorialCopy.Get(CurrentStep);
+        public bool IsSummary => CurrentStep == GameplayTutorialStep.Summary;
+        public bool IsVisible => IsActive && !IsFinished;
+
+        /// <summary>
+        /// Oferece o tutorial só na primeira entrada de jogabilidade (cratera / mapa 1),
+        /// depois do diálogo inicial, e nunca de novo se o save/conta já concluiu ou pulou.
+        /// </summary>
+        public static bool ShouldAutoStart(
+            PlayerJourneyProgressState journey,
+            bool isFirstGameplayMap,
+            bool introDialogueOpen,
+            bool alreadyWonEarlyCombat)
+        {
+            if (journey != null && journey.GameplayTutorialFinished) return false;
+            if (!isFirstGameplayMap) return false;
+            if (introDialogueOpen) return false;
+            if (alreadyWonEarlyCombat) return false;
+            return true;
+        }
+
+        public void Start()
+        {
+            IsActive = true;
+            IsSummaryOnly = false;
+            IsAwaitingSkipConfirm = false;
+            IsFinished = false;
+            WasSkipped = false;
+            CurrentStep = GameplayTutorialStep.Move;
+        }
+
+        /// <summary>Reabre só o cartão de atalhos (Configurações: Rever tutorial / Atalhos).</summary>
+        public void OpenSummaryOnly()
+        {
+            IsActive = true;
+            IsSummaryOnly = true;
+            IsAwaitingSkipConfirm = false;
+            IsFinished = false;
+            WasSkipped = false;
+            CurrentStep = GameplayTutorialStep.Summary;
+        }
+
+        public bool Notify(GameplayTutorialAction action)
+        {
+            if (!IsActive || IsFinished) return false;
+            if (IsAwaitingSkipConfirm) return false;
+
+            if (IsSummaryOnly || CurrentStep == GameplayTutorialStep.Summary)
+            {
+                if (action == GameplayTutorialAction.DismissSummary || action == GameplayTutorialAction.NextButton)
+                {
+                    if (IsSummaryOnly)
+                    {
+                        HideSummaryWithoutPersisting();
+                        return true;
+                    }
+                    Complete(skipped: false);
+                    return true;
+                }
+                return false;
+            }
+
+            if (action == GameplayTutorialAction.NextButton || ActionMatchesCurrentStep(action))
+            {
+                Advance();
+                return true;
+            }
+            return false;
+        }
+
+        public void RequestSkip()
+        {
+            if (!IsActive || IsFinished || IsSummaryOnly) return;
+            // No cartão final o tutorial já acabou: fecha sem perguntar de novo.
+            if (CurrentStep == GameplayTutorialStep.Summary)
+            {
+                Complete(skipped: false);
+                return;
+            }
+            IsAwaitingSkipConfirm = true;
+        }
+
+        public void ConfirmSkip()
+        {
+            if (!IsActive || IsFinished || !IsAwaitingSkipConfirm) return;
+            IsAwaitingSkipConfirm = false;
+            Complete(skipped: true);
+        }
+
+        public void CancelSkip()
+        {
+            IsAwaitingSkipConfirm = false;
+        }
+
+        public void ApplyPersistence(PlayerJourneyProgressState journey)
+        {
+            if (journey == null || !IsFinished) return;
+            journey.GameplayTutorialFinished = true;
+            journey.GameplayTutorialSkipped = WasSkipped;
+        }
+
+        public static void ResetForNewGame(PlayerJourneyProgressState journey)
+        {
+            if (journey == null) return;
+            journey.GameplayTutorialFinished = false;
+            journey.GameplayTutorialSkipped = false;
+        }
+
+        private void Advance()
+        {
+            if (CurrentStep == GameplayTutorialStep.Summary)
+            {
+                Complete(skipped: false);
+                return;
+            }
+            CurrentStep = (GameplayTutorialStep)((int)CurrentStep + 1);
+        }
+
+        private void Complete(bool skipped)
+        {
+            IsFinished = true;
+            WasSkipped = skipped;
+            IsActive = false;
+            IsAwaitingSkipConfirm = false;
+            IsSummaryOnly = false;
+            CurrentStep = GameplayTutorialStep.Summary;
+        }
+
+        private void HideSummaryWithoutPersisting()
+        {
+            IsActive = false;
+            IsSummaryOnly = false;
+            IsAwaitingSkipConfirm = false;
+        }
+
+        public static bool ActionMatchesCurrentStep(GameplayTutorialStep step, GameplayTutorialAction action)
+        {
+            if (action == GameplayTutorialAction.NextButton) return step != GameplayTutorialStep.Summary;
+            if (action == GameplayTutorialAction.DismissSummary) return step == GameplayTutorialStep.Summary;
+            switch (step)
+            {
+                case GameplayTutorialStep.Move: return action == GameplayTutorialAction.Move;
+                case GameplayTutorialStep.Camera: return action == GameplayTutorialAction.CameraRotate;
+                case GameplayTutorialStep.Attack: return action == GameplayTutorialAction.Attack;
+                case GameplayTutorialStep.Skills: return action == GameplayTutorialAction.Skill;
+                case GameplayTutorialStep.Potion: return action == GameplayTutorialAction.Potion;
+                case GameplayTutorialStep.Interact: return action == GameplayTutorialAction.Interact;
+                case GameplayTutorialStep.Inventory: return action == GameplayTutorialAction.OpenInventoryOrCharacter;
+                case GameplayTutorialStep.Save: return action == GameplayTutorialAction.QuickSave;
+                default: return false;
+            }
+        }
+
+        private bool ActionMatchesCurrentStep(GameplayTutorialAction action)
+            => ActionMatchesCurrentStep(CurrentStep, action);
+    }
+}

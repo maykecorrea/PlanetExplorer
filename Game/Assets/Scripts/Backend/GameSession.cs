@@ -921,6 +921,13 @@ namespace PlanetDiscover.Backend
             Journey = loaded ?? new PlayerJourneyProgressState();
         }
 
+        public void MarkGameplayTutorialFinished(bool skipped)
+        {
+            if (Journey == null) Journey = new PlayerJourneyProgressState();
+            Journey.GameplayTutorialFinished = true;
+            Journey.GameplayTutorialSkipped = skipped;
+        }
+
         public bool HasAnySavedGame(string customDirectory = null)
         {
             var repo = EnsureSaveRepository(customDirectory);
@@ -955,6 +962,7 @@ namespace PlanetDiscover.Backend
             Journey.MotherShipUnlocked = false;
             Journey.FirstPlanetConquered = false;
             Journey.ConqueredPlanetIds = new List<string>();
+            GameplayTutorialFlow.ResetForNewGame(Journey);
             Journey.CurrentStage = PlayerJourneyStage.Prologue;
             IsInsideMotherShip = false;
 

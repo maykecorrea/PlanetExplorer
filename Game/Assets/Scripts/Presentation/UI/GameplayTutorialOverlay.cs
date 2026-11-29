@@ -1,0 +1,419 @@
+using System;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation;
+using UnityEngine;
+using UnityEngine.UIElements;
+using UnityEngine.InputSystem;
+
+namespace PlanetDiscover.Presentation.UI
+{
+    /// <summary>
+    /// Cartão contextual, não bloqueante, do tutorial introdutório de jogabilidade.
+    /// Vive no root do UI Toolkit (não é painel exclusivo) para o mundo continuar jogável.
+    /// </summary>
+    public sealed class GameplayTutorialOverlay : MonoBehaviour
+    {
+        public const string LayerName = "gameplay_tutorial_layer";
+        public const string CardName = "gameplay_tutorial_card";
+        public const string SkipButtonName = "gameplay_tutorial_skip";
+        public const string NextButtonName = "gameplay_tutorial_next";
+        public const string ConfirmName = "gameplay_tutorial_skip_confirm";
+
+        public GameplayTutorialFlow Flow { get; private set; } = new GameplayTutorialFlow();
+        public bool IsVisible => Flow != null && Flow.IsVisible;
+        public bool ConsumesEscape => IsVisible;
+
+        public event Action Finished;
+
+        private UIThemeAndPanelManager _ui;
+        private GameSession _session;
+        private VisualElement _layer;
+        private VisualElement _card;
+        private VisualElement _confirm;
+        private Label _kicker;
+        private Label _title;
+        private Label _body;
+        private VisualElement _keysRow;
+        private Label _footer;
+        private Label _summaryList;
+        private Button _skipBtn;
+        private Button _nextBtn;
+        private bool _built;
+        private GameplayTutorialStep _paintedStep;
+        private bool _paintedConfirm;
+        private bool _paintedSummaryOnly;
+
+        public void Initialize(UIThemeAndPanelManager ui, GameSession session = null)
+        {
+            _ui = ui;
+            _session = session;
+            _ui?.EnsureInitialized();
+            BuildUi();
+            HideVisuals();
+        }
+
+        public void BindSession(GameSession session)
+        {
+            _session = session ?? _session;
+        }
+
+        public static GameplayTutorialOverlay Ensure(GameObject host, UIThemeAndPanelManager theme, GameSession session)
+        {
+            if (host == null) return null;
+            var overlay = host.GetComponent<GameplayTutorialOverlay>() ?? host.AddComponent<GameplayTutorialOverlay>();
+            if (overlay._ui == null)
+                overlay.Initialize(theme, session);
+            else
+                overlay.BindSession(session);
+            return overlay;
+        }
+
+        public bool TryAutoStart(PlayerJourneyProgressState journey, bool isFirstGameplayMap, bool introDialogueOpen, bool alreadyWonEarlyCombat)
+        {
+            if (Flow.IsVisible || Flow.IsFinished) return false;
+            if (journey != null && journey.GameplayTutorialFinished) return false;
+            if (!GameplayTutorialFlow.ShouldAutoStart(journey, isFirstGameplayMap, introDialogueOpen, alreadyWonEarlyCombat))
+                return false;
+            Flow.Start();
+            RefreshVisuals();
+            return true;
+        }
+
+        public void OpenSummaryOnly()
+        {
+            Flow.OpenSummaryOnly();
+            RefreshVisuals();
+        }
+
+        public bool Notify(GameplayTutorialAction action)
+        {
+            if (!IsVisible) return false;
+            bool changed = Flow.Notify(action);
+            if (changed)
+                OnFlowChanged();
+            return changed;
+        }
+
+        public void RequestSkip()
+        {
+            if (!IsVisible) return;
+            Flow.RequestSkip();
+            OnFlowChanged();
+        }
+
+        public void ConfirmSkip()
+        {
+            if (!IsVisible || !Flow.IsAwaitingSkipConfirm) return;
+            Flow.ConfirmSkip();
+            OnFlowChanged();
+        }
+
+        public void CancelSkip()
+        {
+            if (!Flow.IsAwaitingSkipConfirm) return;
+            Flow.CancelSkip();
+            OnFlowChanged();
+        }
+
+        private void OnEnable()
+        {
+            HudSafeArea.Changed += Relayout;
+        }
+
+        private void OnDisable()
+        {
+            HudSafeArea.Changed -= Relayout;
+            GameCursorTheme.SetUiPointerRequired(GameplayTutorialCopy.CursorSourceId, false);
+        }
+
+        private void OnDestroy()
+        {
+            HudSafeArea.Changed -= Relayout;
+            GameCursorTheme.SetUiPointerRequired(GameplayTutorialCopy.CursorSourceId, false);
+            if (_layer != null && _layer.parent != null)
+                _layer.RemoveFromHierarchy();
+        }
+
+        private void Update()
+        {
+            if (!IsVisible) return;
+            PollSkipAndConfirm();
+            if (!Flow.IsAwaitingSkipConfirm && !Flow.IsSummaryOnly && !Flow.IsSummary)
+                PollGameplayActions();
+            else if (Flow.IsSummary && !Flow.IsAwaitingSkipConfirm)
+                PollSummaryDismiss();
+        }
+
+        private void PollSkipAndConfirm()
+        {
+            var kb = Keyboard.current;
+            bool esc = DesktopInputRouter.WasCloseModalPressed();
+            if (Flow.IsAwaitingSkipConfirm)
+            {
+                if (esc)
+                {
+                    CancelSkip();
+                }
+                return;
+            }
+            if (esc)
+                RequestSkip();
+        }
+
+        private void PollGameplayActions()
+        {
+            if (DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f)
+                Notify(GameplayTutorialAction.Move);
+            if (DesktopInputRouter.WasCameraRotateLeftPressed() || DesktopInputRouter.WasCameraRotateRightPressed())
+                Notify(GameplayTutorialAction.CameraRotate);
+
+            var mouse = Mouse.current;
+            bool leftClick = mouse != null && mouse.leftButton.wasPressedThisFrame;
+            if (DesktopInputRouter.WasPrimaryAttackPressed() && !leftClick)
+                Notify(GameplayTutorialAction.Attack);
+
+            var kb = Keyboard.current;
+            if (kb != null &&
+                (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame ||
+                 kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame ||
+                 kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame ||
+                 kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame))
+                Notify(GameplayTutorialAction.Skill);
+            if (mouse != null && mouse.rightButton.wasPressedThisFrame)
+                Notify(GameplayTutorialAction.Skill);
+
+            if (DesktopInputRouter.WasUsePotionPressed())
+                Notify(GameplayTutorialAction.Potion);
+            if (DesktopInputRouter.WasQuickSavePressed())
+                Notify(GameplayTutorialAction.QuickSave);
+            if (kb != null && (kb.iKey.wasPressedThisFrame || kb.cKey.wasPressedThisFrame))
+                Notify(GameplayTutorialAction.OpenInventoryOrCharacter);
+            var gp = Gamepad.current;
+            if (gp != null && gp.selectButton.wasPressedThisFrame)
+                Notify(GameplayTutorialAction.OpenInventoryOrCharacter);
+        }
+
+        private void PollSummaryDismiss()
+        {
+            if (DesktopInputRouter.WasInteractOrConfirmPressed())
+                Notify(GameplayTutorialAction.DismissSummary);
+        }
+
+        private void OnFlowChanged()
+        {
+            if (Flow.IsFinished)
+                PersistAndHide();
+            else
+                RefreshVisuals();
+        }
+
+        private void PersistAndHide()
+        {
+            if (_session != null)
+                _session.MarkGameplayTutorialFinished(Flow.WasSkipped);
+            else
+                Flow.ApplyPersistence(null);
+            HideVisuals();
+            Finished?.Invoke();
+        }
+
+        private void BuildUi()
+        {
+            if (_built || _ui == null || _ui.Root == null) return;
+            _layer = new VisualElement { name = LayerName, pickingMode = PickingMode.Ignore };
+            _layer.AddToClassList("pd-tut-layer");
+            _layer.style.position = Position.Absolute;
+            _layer.style.left = 0;
+            _layer.style.top = 0;
+            _layer.style.right = 0;
+            _layer.style.bottom = 0;
+
+            _card = new VisualElement { name = CardName, pickingMode = PickingMode.Position };
+            _card.AddToClassList("pd-tut-card");
+            _card.style.position = Position.Absolute;
+
+            _kicker = new Label("TUTORIAL") { name = "gameplay_tutorial_kicker" };
+            _kicker.AddToClassList("pd-tut-kicker");
+            _kicker.pickingMode = PickingMode.Ignore;
+            _card.Add(_kicker);
+
+            _title = new Label { name = "gameplay_tutorial_title" };
+            _title.AddToClassList("pd-tut-title");
+            _title.pickingMode = PickingMode.Ignore;
+            _card.Add(_title);
+
+            _body = new Label { name = "gameplay_tutorial_body" };
+            _body.AddToClassList("pd-tut-body");
+            _body.pickingMode = PickingMode.Ignore;
+            _card.Add(_body);
+
+            _keysRow = new VisualElement { name = "gameplay_tutorial_keys", pickingMode = PickingMode.Ignore };
+            _keysRow.AddToClassList("pd-tut-keys");
+            _card.Add(_keysRow);
+
+            _footer = new Label { name = "gameplay_tutorial_footer" };
+            _footer.AddToClassList("pd-tut-footer");
+            _footer.pickingMode = PickingMode.Ignore;
+            _card.Add(_footer);
+
+            _summaryList = new Label { name = "gameplay_tutorial_summary_list" };
+            _summaryList.AddToClassList("pd-tut-summary");
+            _summaryList.pickingMode = PickingMode.Ignore;
+            _card.Add(_summaryList);
+
+            var actions = new VisualElement { name = "gameplay_tutorial_actions" };
+            actions.AddToClassList("pd-tut-actions");
+            _skipBtn = PDDesignSystem.CreateButton(GameplayTutorialCopy.SkipButton, PDButtonStyle.Ghost, RequestSkip, 32f);
+            _skipBtn.name = SkipButtonName;
+            _skipBtn.style.flexGrow = 1;
+            _skipBtn.style.marginRight = 8;
+            _skipBtn.style.marginBottom = 0;
+            actions.Add(_skipBtn);
+
+            _nextBtn = PDDesignSystem.CreateButton(GameplayTutorialCopy.NextButton, PDButtonStyle.Gold, () => Notify(GameplayTutorialAction.NextButton), 32f);
+            _nextBtn.name = NextButtonName;
+            _nextBtn.style.flexGrow = 1;
+            _nextBtn.style.marginBottom = 0;
+            actions.Add(_nextBtn);
+            _card.Add(actions);
+
+            _layer.Add(_card);
+            BuildConfirm();
+            _ui.Root.Add(_layer);
+            _layer.BringToFront();
+            _layer.RegisterCallback<GeometryChangedEvent>(_ => Relayout());
+            _built = true;
+        }
+
+        private void BuildConfirm()
+        {
+            _confirm = new VisualElement { name = ConfirmName, pickingMode = PickingMode.Position };
+            _confirm.AddToClassList("pd-tut-confirm");
+            _confirm.style.position = Position.Absolute;
+
+            var title = new Label(GameplayTutorialCopy.SkipConfirmTitle);
+            title.AddToClassList("pd-tut-title");
+            title.pickingMode = PickingMode.Ignore;
+            _confirm.Add(title);
+
+            var body = new Label(GameplayTutorialCopy.SkipConfirmBody);
+            body.AddToClassList("pd-tut-body");
+            body.pickingMode = PickingMode.Ignore;
+            _confirm.Add(body);
+
+            var row = new VisualElement();
+            row.AddToClassList("pd-tut-actions");
+            var no = PDDesignSystem.CreateButton(GameplayTutorialCopy.SkipConfirmNo, PDButtonStyle.Sapphire, CancelSkip, 36f);
+            no.name = "gameplay_tutorial_skip_no";
+            no.style.flexGrow = 1;
+            no.style.marginRight = 8;
+            no.style.marginBottom = 0;
+            row.Add(no);
+
+            var yes = PDDesignSystem.CreateButton(GameplayTutorialCopy.SkipConfirmYes, PDButtonStyle.Danger, ConfirmSkip, 36f);
+            yes.name = "gameplay_tutorial_skip_yes";
+            yes.style.flexGrow = 1;
+            yes.style.marginBottom = 0;
+            row.Add(yes);
+            _confirm.Add(row);
+            _layer.Add(_confirm);
+        }
+
+        private void RefreshVisuals()
+        {
+            BuildUi();
+            if (_layer == null) return;
+
+            bool show = IsVisible;
+            _layer.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            GameCursorTheme.SetUiPointerRequired(GameplayTutorialCopy.CursorSourceId, show);
+            if (!show) return;
+
+            _layer.BringToFront();
+            var copy = Flow.CurrentCopy;
+            bool summary = Flow.IsSummary;
+            bool confirm = Flow.IsAwaitingSkipConfirm;
+
+            _title.text = copy.Title;
+            _body.text = copy.Body;
+            _footer.text = copy.Footer ?? "";
+            _footer.style.display = string.IsNullOrEmpty(copy.Footer) ? DisplayStyle.None : DisplayStyle.Flex;
+            _body.style.display = summary ? DisplayStyle.None : DisplayStyle.Flex;
+            _keysRow.style.display = summary ? DisplayStyle.None : DisplayStyle.Flex;
+            _summaryList.style.display = summary ? DisplayStyle.Flex : DisplayStyle.None;
+            _kicker.text = summary ? "ATALHOS" : "TUTORIAL";
+            if (summary)
+                _summaryList.text = string.Join("\n", GameplayTutorialCopy.SummaryRows);
+
+            RebuildKeycaps(copy);
+            _skipBtn.style.display = Flow.IsSummaryOnly || summary ? DisplayStyle.None : DisplayStyle.Flex;
+            _nextBtn.text = summary ? GameplayTutorialCopy.SummaryClose : GameplayTutorialCopy.NextButton;
+            _confirm.style.display = confirm ? DisplayStyle.Flex : DisplayStyle.None;
+            _card.style.opacity = confirm ? 0.35f : 1f;
+            _card.SetEnabled(!confirm);
+
+            _paintedStep = Flow.CurrentStep;
+            _paintedConfirm = confirm;
+            _paintedSummaryOnly = Flow.IsSummaryOnly;
+            Relayout();
+        }
+
+        private void RebuildKeycaps(GameplayTutorialStepCopy copy)
+        {
+            _keysRow.Clear();
+            AddCaps(copy.Keycaps, "pd-keycap");
+            if (copy.GamepadCaps != null && copy.GamepadCaps.Length > 0)
+            {
+                var sep = new Label("·") { pickingMode = PickingMode.Ignore };
+                sep.AddToClassList("pd-tut-key-sep");
+                _keysRow.Add(sep);
+                AddCaps(copy.GamepadCaps, "pd-keycap", "pd-keycap-pad");
+            }
+        }
+
+        private void AddCaps(string[] caps, params string[] classes)
+        {
+            if (caps == null) return;
+            for (int i = 0; i < caps.Length; i++)
+            {
+                var cap = new Label(caps[i]) { pickingMode = PickingMode.Ignore };
+                for (int c = 0; c < classes.Length; c++)
+                    cap.AddToClassList(classes[c]);
+                _keysRow.Add(cap);
+            }
+        }
+
+        private void HideVisuals()
+        {
+            if (_layer != null)
+                _layer.style.display = DisplayStyle.None;
+            GameCursorTheme.SetUiPointerRequired(GameplayTutorialCopy.CursorSourceId, false);
+        }
+
+        private void Relayout()
+        {
+            if (_layer == null || _card == null || !IsVisible) return;
+            float w = _layer.layout.width > 10f ? _layer.layout.width : GameplayTutorialLayout.ReferenceWidth;
+            float h = _layer.layout.height > 10f ? _layer.layout.height : GameplayTutorialLayout.ReferenceHeight;
+            var card = GameplayTutorialLayout.ComputeCard(w, h, HudSafeArea.RightInset, Flow.IsSummary);
+            ApplyRect(_card, card);
+            if (_confirm != null && Flow.IsAwaitingSkipConfirm)
+            {
+                var conf = GameplayTutorialLayout.ComputeConfirm(w, h, HudSafeArea.RightInset);
+                ApplyRect(_confirm, conf);
+                _confirm.BringToFront();
+            }
+        }
+
+        private static void ApplyRect(VisualElement el, GameplayTutorialLayout.Rect rect)
+        {
+            el.style.left = rect.Left;
+            el.style.bottom = rect.Bottom;
+            el.style.top = StyleKeyword.Auto;
+            el.style.right = StyleKeyword.Auto;
+            el.style.width = rect.Width;
+            el.style.height = rect.Height;
+        }
+    }
+}

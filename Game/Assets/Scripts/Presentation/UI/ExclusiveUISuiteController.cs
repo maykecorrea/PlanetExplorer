@@ -101,6 +101,11 @@ namespace PlanetDiscover.Presentation.UI
 
             SettingsModal = gameObject.AddComponent<SettingsModalPanel>();
             SettingsModal.Initialize(ThemeManager);
+            SettingsModal.OnReviewTutorialRequested += () =>
+            {
+                var overlay = GameplayTutorialOverlay.Ensure(gameObject, ThemeManager, _bootstrap?.Session);
+                overlay?.OpenSummaryOnly();
+            };
 
             CheckpointBanner = gameObject.AddComponent<CheckpointBannerUI>();
             CheckpointBanner.Initialize(ThemeManager);

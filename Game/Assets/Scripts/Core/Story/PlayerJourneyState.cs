@@ -34,6 +34,10 @@ namespace PlanetDiscover.Core.Story
         public bool MotherShipUnlocked;
         public bool FirstPlanetConquered;
         public List<string> ConqueredPlanetIds = new List<string>();
+        /// <summary>Tutorial introdutório concluído ou pulado. Anda com o save da conta e não reaparece.</summary>
+        public bool GameplayTutorialFinished;
+        /// <summary>True se o jogador pulou (em vez de concluir os passos). A lista de atalhos continua disponível em Configurações.</summary>
+        public bool GameplayTutorialSkipped;
 
         public bool IsPlanetaryBaseUnlocked => FirstPlanetConquered || (ConqueredPlanetIds != null && ConqueredPlanetIds.Count > 0);
 

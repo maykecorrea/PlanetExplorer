@@ -159,6 +159,10 @@ namespace PlanetDiscover.Presentation
         private static readonly CheckpointFeedbackTracker CheckpointFeedback = new CheckpointFeedbackTracker();
         private TreasureChestWorldController _sceneChestController;
         private TreasureChestLootModalPanel _chestLootModal;
+        private SplitCharacterModalPanel _characterModal;
+        private SettingsModalPanel _settingsModal;
+        private GameplayTutorialOverlay _tutorial;
+        private UIThemeAndPanelManager _theme;
         private Text _objectiveText;
         private Text _promptText;
         private Text _toastText;
@@ -250,6 +254,7 @@ namespace PlanetDiscover.Presentation
             {
                 EnsureHudAndModals();
                 EnsureSceneChestsAndLootModal();
+                EnsureCharacterSettingsAndTutorial();
             }
             SyncSceneVisualsWithProgress();
             ApplyCameraTransform(immediate: true);
@@ -585,7 +590,9 @@ namespace PlanetDiscover.Presentation
             ScanNearestInteractable();
             _worldCombat?.Tick(dt);
 
-            if (DesktopInputRouter.WasInteractOrConfirmPressed())
+            bool hadInteractable = !string.IsNullOrEmpty(_nearestInteractableName);
+            bool interacted = DesktopInputRouter.WasInteractOrConfirmPressed();
+            if (interacted)
             {
                 TryInteractNearest();
             }
@@ -593,6 +600,8 @@ namespace PlanetDiscover.Presentation
             {
                 OpenSaveSlotsPanel($"{SceneKind} · Save Rápido");
             }
+
+            TickTutorialAndHubHotkeys(interacted && hadInteractable);
         }
 
         /// <summary>
@@ -787,6 +796,8 @@ namespace PlanetDiscover.Presentation
             var last = _clickPath[_clickPath.Count - 1];
             _clickGoal = goalCellOk ? new Vector3(worldGoal.x, 0f, worldGoal.z) : new Vector3(last.X, 0f, last.Z);
             _clickStopDist = Mathf.Max(0.15f, stopDistance);
+            if (_tutorial != null && _tutorial.IsVisible)
+                _tutorial.Notify(GameplayTutorialAction.Move);
             return true;
         }
 
@@ -1463,6 +1474,102 @@ namespace PlanetDiscover.Presentation
                     Session.BeginCenarioCSlowMoDecision();
                     SlowMoDilemmaOverlay.BeginSlowMoDecision(Session);
                 });
+        }
+
+        private void EnsureCharacterSettingsAndTutorial()
+        {
+            if (_theme == null)
+            {
+                _theme = GetComponent<UIThemeAndPanelManager>() ?? FindFirstObjectByType<UIThemeAndPanelManager>();
+                if (_theme == null) _theme = gameObject.AddComponent<UIThemeAndPanelManager>();
+                _theme.EnsureInitialized();
+            }
+
+            if (_characterModal == null)
+            {
+                _characterModal = GetComponent<SplitCharacterModalPanel>() ?? gameObject.AddComponent<SplitCharacterModalPanel>();
+                var hero = Session != null && Session.PlayerSquad != null && Session.PlayerSquad.Count > 0
+                    ? Session.PlayerSquad[0] : null;
+                _characterModal.Initialize(_theme, null, null, null, hero, Session?.Inventory, Session?.MedicalBackpack);
+            }
+            else if (Session != null)
+            {
+                if (Session.PlayerSquad != null && Session.PlayerSquad.Count > 0)
+                    _characterModal.SetUnit(Session.PlayerSquad[0]);
+                _characterModal.SetInventory(Session.Inventory);
+                _characterModal.SetMedicalBackpack(Session.MedicalBackpack);
+            }
+
+            if (_settingsModal == null)
+            {
+                _settingsModal = GetComponent<SettingsModalPanel>() ?? gameObject.AddComponent<SettingsModalPanel>();
+                _settingsModal.Initialize(_theme);
+                _settingsModal.OnReviewTutorialRequested += () =>
+                {
+                    _tutorial?.OpenSummaryOnly();
+                };
+            }
+
+            if (_tutorial == null)
+                _tutorial = GameplayTutorialOverlay.Ensure(gameObject, _theme, Session);
+            else
+                _tutorial.BindSession(Session);
+        }
+
+        private void TickTutorialAndHubHotkeys(bool openedInteractable)
+        {
+            EnsureCharacterSettingsAndTutorial();
+
+            bool dialogueOpen = Session != null && Session.Chapter01 != null && Session.Chapter01.HasActiveDialogue
+                && FindFirstObjectByType<ExclusiveUISuiteController>() != null; // só espera o diálogo se a UI dele existir nesta sessão
+            bool firstMap = SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave;
+            bool earlyCombatWon = Session != null && Session.Chapter01 != null && Session.Chapter01.Battle1Won;
+            _tutorial?.TryAutoStart(Session?.Journey, firstMap, dialogueOpen, earlyCombatWon);
+
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            bool leftClick = mouse != null && mouse.leftButton.wasPressedThisFrame;
+            if (_tutorial != null && _tutorial.IsVisible)
+            {
+                if (leftClick && _worldCombat != null && (_worldCombat.HasLiveTarget || _worldCombat.HoveredEnemyThisFrame))
+                    _tutorial.Notify(GameplayTutorialAction.Attack);
+                if (openedInteractable)
+                    _tutorial.Notify(GameplayTutorialAction.Interact);
+            }
+
+            bool confirmOpen = _tutorial != null && _tutorial.Flow != null && _tutorial.Flow.IsAwaitingSkipConfirm;
+            if (!confirmOpen)
+            {
+                var kb = UnityEngine.InputSystem.Keyboard.current;
+                if (kb != null && kb.iKey.wasPressedThisFrame)
+                    ToggleCharacterModal(UI.CharacterModalTab.Inventory);
+                else if (kb != null && kb.cKey.wasPressedThisFrame)
+                    ToggleCharacterModal(UI.CharacterModalTab.Attributes);
+                else if (UnityEngine.InputSystem.Gamepad.current != null &&
+                         UnityEngine.InputSystem.Gamepad.current.selectButton.wasPressedThisFrame)
+                    ToggleCharacterModal(UI.CharacterModalTab.Inventory);
+            }
+
+            if (_tutorial != null && _tutorial.ConsumesEscape)
+                return; // Esc pede/cancela o pulo do tutorial; não abre as configurações
+
+            if (DesktopInputRouter.WasCloseModalPressed())
+            {
+                if (_characterModal != null && _characterModal.IsOpen)
+                    _characterModal.Close();
+                else if (_settingsModal != null && _theme != null && _theme.ActivePanel == ExclusivePanelId.Settings)
+                    _settingsModal.CloseSettings();
+                else
+                    _settingsModal?.Open(returnToMainMenu: false);
+            }
+        }
+
+        private void ToggleCharacterModal(UI.CharacterModalTab tab)
+        {
+            EnsureCharacterSettingsAndTutorial();
+            if (_characterModal == null) return;
+            _characterModal.Toggle(tab);
+            if (_tutorial != null && _tutorial.IsVisible && _characterModal.IsOpen)
+                _tutorial.Notify(GameplayTutorialAction.OpenInventoryOrCharacter);
         }
 
         private void EnsureHudAndModals()
