@@ -1397,7 +1397,7 @@ namespace PlanetDiscover.Presentation
             if (reach > VfxGroundAlign.MeleeSwingMaxReach) return;
             if (!VfxGroundAlign.IsNearHorizontalPlane(rot)) return;
             center = _caster;
-            radius = Mathf.Clamp(reach + 0.3f, radius, radius * 1.8f);
+            radius = Mathf.Max(radius, Mathf.Min(reach + 0.3f, VfxGroundAlign.MeleeSwingMaxReach)); // o arco sempre alcança o alvo
             float fwd = VfxGroundAlign.ArcAngleOf(rot, _dirFlat);
             startDeg = fwd - sweepDeg * 0.5f;
         }

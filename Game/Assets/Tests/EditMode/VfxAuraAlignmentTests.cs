@@ -47,7 +47,8 @@ namespace PlanetDiscover.Tests.EditMode
                 if (!TryCorrectedExtents(kind, out var mn, out var mx, out var mean)) { Assert.Inconclusive($"{kind} não carregou."); return; }
                 Vector3 size = mx - mn;
                 float planar = Mathf.Max(size.x, size.z);
-                Assert.Less(size.y, planar * 0.6f, $"{kind}: depois da correção a meia-lua deve ficar DEITADA no plano do swing (alt {size.y:0.00} vs plano {planar:0.00}).");
+                // o X duplo são dois arcos cruzados inclinados (±~32°): só a meia-lua simples é chapada
+                Assert.Less(size.y, planar * (kind == VfxMeshKind.SlashArc ? 0.35f : 0.7f), $"{kind}: depois da correção a meia-lua deve ficar DEITADA no plano do swing (alt {size.y:0.00} vs plano {planar:0.00}).");
                 Assert.Greater(mean.z, 0.15f, $"{kind}: a barriga do arco deve apontar para +Z (direção do ataque), média z={mean.z:0.00}.");
                 Assert.Less(Mathf.Abs(mean.x), 0.1f, $"{kind}: arco simétrico em X (média x={mean.x:0.00}).");
             }
