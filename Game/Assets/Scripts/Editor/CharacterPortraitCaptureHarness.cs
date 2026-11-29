@@ -217,7 +217,7 @@ namespace PlanetDiscover.Editor
                 Canvas.ForceUpdateCanvases();
                 SaveCameraPng(cam, Path.Combine(destDir, fileName));
                 ai.Close();
-                Object.DestroyImmediate(aiHost);
+                UnityEngine.Object.DestroyImmediate(aiHost);
             }
             catch (Exception ex)
             {
