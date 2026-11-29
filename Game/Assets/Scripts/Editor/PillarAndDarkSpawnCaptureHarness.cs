@@ -82,6 +82,12 @@ namespace PlanetDiscover.EditorTools
                 glows[i] = go.AddComponent<PillarActivationGlow>();
                 glows[i].Bind(best, lg != null ? lg.GetComponent<Light>() : null, center);
                 glows[i].SetCameraForCapture(cam);
+                if (best != null)
+                {
+                    var names = new List<string>();
+                    foreach (var rr in best.GetComponentsInChildren<Renderer>(true)) foreach (var mm in rr.sharedMaterials) if (mm != null) names.Add(rr.name + ":" + mm.name);
+                    Debug.Log($"[PillarCapture] pilar {i} slots emissivos={glows[i].EmissiveSlotCount} materiais=[{string.Join(", ", names)}]");
+                }
                 glows[i].SetState(PillarGlowState.Dormant, -1, false);
             }
 
