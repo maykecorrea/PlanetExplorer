@@ -22,6 +22,14 @@ namespace PlanetDiscover.Editor
         public const int Width = 1920;
         public const int Height = 1080;
 
+        private static string _uitkDest;
+        private static RenderTexture _uitkRt;
+        private static Texture2D _uitkRead;
+        private static GameObject _uitkHost;
+        private static UIDocument _uitkDoc;
+        private static double _uitkReadyAt;
+        private static int _uitkTries;
+
         public static void CaptureBatch()
         {
             string dest = Environment.GetEnvironmentVariable("PORTRAIT_CAPTURE_DIR");
@@ -31,17 +39,25 @@ namespace PlanetDiscover.Editor
             try
             {
                 CaptureTo(dest);
-                Debug.Log("[CharacterPortraitCaptureHarness] OK → " + dest);
+                Debug.Log("[CharacterPortraitCaptureHarness] HUD OK → " + dest);
             }
             catch (Exception ex)
             {
-                Debug.LogError("[CharacterPortraitCaptureHarness] FALHA: " + ex);
+                Debug.LogError("[CharacterPortraitCaptureHarness] FALHA HUD: " + ex);
                 if (Application.isBatchMode)
                     EditorApplication.Exit(1);
                 return;
             }
-            if (Application.isBatchMode)
-                EditorApplication.Exit(0);
+
+            try
+            {
+                BeginUitkPickerCapture(dest);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[CharacterPortraitCaptureHarness] UITK falhou (" + ex.Message + "), usando preview uGUI ornamentado.");
+                FinishWithOrnateUguiPicker(dest);
+            }
         }
 
         public static void CaptureTo(string destDir)
@@ -120,72 +136,301 @@ namespace PlanetDiscover.Editor
             SaveCameraPng(cam, Path.Combine(destDir, "hud_full_heroine.png"));
             SaveCrop(cam, Path.Combine(destDir, "hud_identity_heroine.png"), 0, Height - 280, 520, 250);
 
-            // Seletor: grade UGUI (o picker in-game é UITK; no batch o PanelSettings não pinta nesta câmera).
-            if (hudHost != null) hudHost.SetActive(false);
-            if (aionHost != null) aionHost.SetActive(false);
-            BuildUguiPickerPreview(canvasGo.transform, CharacterPortraitCatalog.DefaultMalePortraitId);
-            Canvas.ForceUpdateCanvases();
-            SaveCameraPng(cam, Path.Combine(destDir, "picker_full.png"));
+            // O seletor in-game é UITK (capturado em CaptureBatch via PanelSettings).
+            // CaptureTo só entrega o HUD; o preview uGUI ornamentado fica como fallback.
 
-            Debug.Log("[CharacterPortraitCaptureHarness] arquivos em " + destDir);
+            Debug.Log("[CharacterPortraitCaptureHarness] HUD em " + destDir);
         }
 
-        private static void BuildUguiPickerPreview(Transform canvas, string selectedId)
+        private static void FinishWithOrnateUguiPicker(string destDir)
         {
-            var card = new GameObject("PortraitPickerCard", typeof(RectTransform), typeof(UnityEngine.UI.Image));
-            card.transform.SetParent(canvas, false);
-            var rt = (RectTransform)card.transform;
-            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = Vector2.zero;
-            rt.sizeDelta = new Vector2(980f, 720f);
-            var img = card.GetComponent<UnityEngine.UI.Image>();
-            img.color = new Color(0.05f, 0.06f, 0.10f, 0.97f);
-            var outl = card.AddComponent<UnityEngine.UI.Outline>();
-            outl.effectColor = new Color(0.98f, 0.85f, 0.40f, 0.85f);
-            outl.effectDistance = new Vector2(2f, -2f);
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var camGo = new GameObject("PickerCaptureCam", typeof(Camera));
+            var cam = camGo.GetComponent<Camera>();
+            cam.orthographic = true;
+            cam.orthographicSize = Height / 200f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.07f, 0.08f, 0.11f, 1f);
+            cam.nearClipPlane = 0.01f;
+            cam.farClipPlane = 50f;
+            cam.transform.position = new Vector3(0f, 0f, -10f);
+            cam.enabled = true;
 
-            var titleGo = new GameObject("Title", typeof(RectTransform), typeof(Text));
+            var canvasGo = new GameObject("PickerCaptureCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = cam;
+            canvas.planeDistance = 1f;
+            var scaler = canvasGo.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(Width, Height);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 1f;
+
+            BuildOrnateUguiPicker(canvasGo.transform, CharacterPortraitCatalog.DefaultMalePortraitId, hoveredId: CharacterPortraitCatalog.DefaultFemalePortraitId);
+            Canvas.ForceUpdateCanvases();
+            SaveCameraPng(cam, Path.Combine(destDir, "picker_full.png"));
+            Debug.Log("[CharacterPortraitCaptureHarness] picker uGUI ornamentado → " + destDir);
+            if (Application.isBatchMode)
+                EditorApplication.Exit(0);
+        }
+
+        private static void BuildOrnateUguiPicker(Transform canvas, string selectedId, string hoveredId)
+        {
+            float cell = CharacterPortraitPicker.CellSize;
+            float gap = CharacterPortraitPicker.CellGap;
+            int cols = CharacterPortraitPicker.Columns;
+            var ids = CharacterPortraitCatalog.AllPortraitIds;
+            int rows = (ids.Length + cols - 1) / cols;
+            float gridW = cols * cell + (cols - 1) * gap;
+            float gridH = rows * cell + (rows - 1) * gap;
+            float padX = CharacterPortraitPicker.FramePadX;
+            float padTop = CharacterPortraitPicker.FramePadTop;
+            float padBot = CharacterPortraitPicker.FramePadBottom;
+            float cardW = gridW + padX * 2f;
+            float cardH = padTop + 36f + 8f + gridH + 8f + 26f + 6f + 56f + padBot;
+
+            var dim = new GameObject("Dim", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            dim.transform.SetParent(canvas, false);
+            var dimRt = (RectTransform)dim.transform;
+            dimRt.anchorMin = Vector2.zero;
+            dimRt.anchorMax = Vector2.one;
+            dimRt.offsetMin = dimRt.offsetMax = Vector2.zero;
+            dim.GetComponent<UnityEngine.UI.Image>().color = new Color(0.02f, 0.03f, 0.06f, 0.72f);
+            dim.GetComponent<UnityEngine.UI.Image>().raycastTarget = false;
+
+            var card = HudUiKit.CreateFramedRect(canvas, "PortraitPickerCard",
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(cardW, cardH), HudUiKit.TexPanelMain);
+            var fillGo = new GameObject("PanelFill", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            fillGo.transform.SetParent(card.transform, false);
+            fillGo.transform.SetAsFirstSibling();
+            var fillRt = (RectTransform)fillGo.transform;
+            fillRt.anchorMin = Vector2.zero;
+            fillRt.anchorMax = Vector2.one;
+            fillRt.offsetMin = new Vector2(28f, 28f);
+            fillRt.offsetMax = new Vector2(-28f, -28f);
+            var fill = fillGo.GetComponent<UnityEngine.UI.Image>();
+            fill.sprite = HudUiKit.WhiteSprite;
+            fill.color = new Color(0.05f, 0.045f, 0.03f, 0.72f);
+            fill.raycastTarget = false;
+
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var titleGo = new GameObject("PickerTitle", typeof(RectTransform), typeof(Text));
             titleGo.transform.SetParent(card.transform, false);
             var trt = (RectTransform)titleGo.transform;
             trt.anchorMin = new Vector2(0f, 1f);
             trt.anchorMax = new Vector2(1f, 1f);
             trt.pivot = new Vector2(0.5f, 1f);
-            trt.anchoredPosition = new Vector2(0f, -24f);
-            trt.sizeDelta = new Vector2(-40f, 40f);
+            trt.anchoredPosition = new Vector2(0f, -padTop);
+            trt.sizeDelta = new Vector2(-padX * 2f, 36f);
             var title = titleGo.GetComponent<Text>();
-            title.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            title.fontSize = 28;
+            title.font = font;
+            title.fontSize = 22;
             title.fontStyle = FontStyle.Bold;
             title.alignment = TextAnchor.MiddleCenter;
-            title.color = new Color(0.98f, 0.85f, 0.40f);
-            title.text = "ESCOLHER RETRATO";
+            title.color = CharacterPortraitPicker.TitleGold;
+            title.text = CharacterPortraitPicker.TitleLabel;
+            title.raycastTarget = false;
 
-            var ids = CharacterPortraitCatalog.AllPortraitIds;
-            const int cols = 8;
-            const float cell = 92f;
-            float gridW = cols * cell;
-            float gridH = 4 * cell;
+            var closeGo = HudUiKit.CreateFramedRect(card.transform, "PickerClose",
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-padX + 8f, -padTop + 4f), new Vector2(32f, 32f), HudUiKit.TexDeityGold);
+            var closeTxtGo = new GameObject("X", typeof(RectTransform), typeof(Text));
+            closeTxtGo.transform.SetParent(closeGo.transform, false);
+            var cx = (RectTransform)closeTxtGo.transform;
+            cx.anchorMin = Vector2.zero;
+            cx.anchorMax = Vector2.one;
+            cx.offsetMin = cx.offsetMax = Vector2.zero;
+            var closeTxt = closeTxtGo.GetComponent<Text>();
+            closeTxt.font = font;
+            closeTxt.fontSize = 18;
+            closeTxt.fontStyle = FontStyle.Bold;
+            closeTxt.alignment = TextAnchor.MiddleCenter;
+            closeTxt.color = CharacterPortraitPicker.TitleGold;
+            closeTxt.text = "X";
+            closeTxt.raycastTarget = false;
+
+            float gridY = -(padTop + 36f + 8f + gridH * 0.5f);
             for (int i = 0; i < ids.Length; i++)
             {
                 int r = i / cols;
                 int c = i % cols;
-                float x = -gridW * 0.5f + c * cell + cell * 0.5f;
-                float y = 110f - r * cell;
+                float x = (c - (cols - 1) * 0.5f) * (cell + gap);
+                float y = gridY + ((rows - 1) * 0.5f - r) * (cell + gap);
                 var tex = CharacterPortraitView.LoadPlayerTexture(ids[i], false);
                 var cellGo = CharacterPortraitView.CreateFramedUgui(
                     card.transform, "PickerCell_" + ids[i],
-                    Vector2.zero, new Vector2(84f, 84f), tex);
+                    Vector2.zero, new Vector2(cell - 8f, cell - 8f), tex);
                 var crt = (RectTransform)cellGo.transform;
                 crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(0.5f, 0.5f);
                 crt.anchoredPosition = new Vector2(x, y);
-                crt.sizeDelta = new Vector2(84f, 84f);
-                if (ids[i] == selectedId)
+                crt.sizeDelta = new Vector2(cell - 8f, cell - 8f);
+
+                bool selected = ids[i] == selectedId;
+                bool hovered = ids[i] == hoveredId && !selected;
+                var chrome = new GameObject("Chrome", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+                chrome.transform.SetParent(cellGo.transform, false);
+                chrome.transform.SetAsFirstSibling();
+                var cht = (RectTransform)chrome.transform;
+                cht.anchorMin = Vector2.zero;
+                cht.anchorMax = Vector2.one;
+                cht.offsetMin = new Vector2(-6f, -6f);
+                cht.offsetMax = new Vector2(6f, 6f);
+                var chImg = chrome.GetComponent<UnityEngine.UI.Image>();
+                chImg.sprite = HudUiKit.WhiteSprite;
+                if (selected)
+                    chImg.color = new Color(0.98f, 0.85f, 0.40f, 0.55f);
+                else if (hovered)
+                    chImg.color = new Color(0.98f, 0.85f, 0.40f, 0.22f);
+                else
+                    chImg.color = new Color(0f, 0f, 0f, 0f);
+                chImg.raycastTarget = false;
+                if (selected || hovered)
                 {
-                    var hi = cellGo.AddComponent<UnityEngine.UI.Outline>();
-                    hi.effectColor = new Color(0.98f, 0.85f, 0.40f, 1f);
-                    hi.effectDistance = new Vector2(3f, -3f);
+                    var ol = chrome.AddComponent<UnityEngine.UI.Outline>();
+                    ol.effectColor = selected ? CharacterPortraitPicker.SelectedGold : CharacterPortraitPicker.HoverGold;
+                    ol.effectDistance = selected ? new Vector2(3f, -3f) : new Vector2(2f, -2f);
                 }
             }
+
+            string nameUnder = CharacterPortraitCatalog.DisplayNameForPortraitId(
+                !string.IsNullOrEmpty(hoveredId) ? hoveredId : selectedId);
+            var nameGo = new GameObject("PickerHoverName", typeof(RectTransform), typeof(Text));
+            nameGo.transform.SetParent(card.transform, false);
+            var nrt = (RectTransform)nameGo.transform;
+            nrt.anchorMin = new Vector2(0f, 0f);
+            nrt.anchorMax = new Vector2(1f, 0f);
+            nrt.pivot = new Vector2(0.5f, 0f);
+            nrt.anchoredPosition = new Vector2(0f, padBot + 56f + 6f);
+            nrt.sizeDelta = new Vector2(-padX * 2f, 26f);
+            var nameTxt = nameGo.GetComponent<Text>();
+            nameTxt.font = font;
+            nameTxt.fontSize = 16;
+            nameTxt.fontStyle = FontStyle.Bold;
+            nameTxt.alignment = TextAnchor.MiddleCenter;
+            nameTxt.color = CharacterPortraitPicker.TitleGold;
+            nameTxt.text = nameUnder;
+            nameTxt.raycastTarget = false;
+
+            var confirm = HudUiKit.CreateFramedRect(card.transform, "PickerConfirm",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, padBot), new Vector2(280f, 52f), HudUiKit.TexPrimary9Slice);
+            var confTxtGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            confTxtGo.transform.SetParent(confirm.transform, false);
+            var crt2 = (RectTransform)confTxtGo.transform;
+            crt2.anchorMin = Vector2.zero;
+            crt2.anchorMax = Vector2.one;
+            crt2.offsetMin = crt2.offsetMax = Vector2.zero;
+            var confTxt = confTxtGo.GetComponent<Text>();
+            confTxt.font = font;
+            confTxt.fontSize = 16;
+            confTxt.fontStyle = FontStyle.Bold;
+            confTxt.alignment = TextAnchor.MiddleCenter;
+            confTxt.color = new Color(0.03f, 0.05f, 0.09f, 1f);
+            confTxt.text = CharacterPortraitPicker.ConfirmLabel;
+            confTxt.raycastTarget = false;
+        }
+
+        private static void BeginUitkPickerCapture(string destDir)
+        {
+            _uitkDest = destDir;
+            EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+            var cam = Camera.main;
+            if (cam != null)
+            {
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = new Color(0.035f, 0.05f, 0.09f, 1f);
+            }
+            _uitkHost = new GameObject("PortraitPickerUitkHost");
+            var ui = _uitkHost.AddComponent<UIThemeAndPanelManager>();
+            ui.EnsureInitialized();
+            _uitkDoc = _uitkHost.GetComponent<UIDocument>();
+            if (_uitkDoc == null || _uitkDoc.panelSettings == null)
+                throw new InvalidOperationException("UIDocument/PanelSettings ausente");
+            _uitkDoc.panelSettings.referenceResolution = new Vector2Int(Width, Height);
+            _uitkDoc.panelSettings.scaleMode = PanelScaleMode.ConstantPixelSize;
+            _uitkDoc.panelSettings.scale = 1f;
+            _uitkRt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32)
+                { name = "PortraitPickerRT", antiAliasing = 1 };
+            _uitkRt.Create();
+            _uitkDoc.panelSettings.targetTexture = _uitkRt;
+            _uitkDoc.panelSettings.clearColor = true;
+            _uitkDoc.panelSettings.colorClearValue = new Color(0.035f, 0.05f, 0.09f, 1f);
+            _uitkRead = new Texture2D(Width, Height, TextureFormat.RGB24, false);
+
+            if (ui.Root == null) throw new InvalidOperationException("Root UITK nulo");
+            CharacterPortraitPicker.Show(ui.Root, CharacterPortraitCatalog.DefaultMalePortraitId, _ => { });
+            var hover = ui.Root.Q<Label>(CharacterPortraitPicker.HoverNameLabelName);
+            if (hover != null) hover.text = "Aelira";
+            var aeliraCell = ui.Root.Q("PickerCell_" + CharacterPortraitCatalog.DefaultFemalePortraitId);
+            if (aeliraCell != null)
+                CharacterPortraitPicker.ApplyCellChrome(aeliraCell, false, true);
+            _uitkReadyAt = EditorApplication.timeSinceStartup + 1.6;
+            _uitkTries = 0;
+            EditorApplication.update += TickUitkPickerCapture;
+        }
+
+        private static void TickUitkPickerCapture()
+        {
+            if (EditorApplication.timeSinceStartup < _uitkReadyAt) return;
+            _uitkTries++;
+            try
+            {
+                _uitkDoc?.rootVisualElement?.MarkDirtyRepaint();
+                UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
+                var prev = RenderTexture.active;
+                RenderTexture.active = _uitkRt;
+                _uitkRead.ReadPixels(new Rect(0, 0, Width, Height), 0, 0);
+                _uitkRead.Apply();
+                RenderTexture.active = prev;
+                byte[] png = _uitkRead.EncodeToPNG();
+                int samples = 0, dark = 0;
+                var pix = _uitkRead.GetPixels32();
+                for (int i = 0; i < pix.Length; i += 173)
+                {
+                    samples++;
+                    var c = pix[i];
+                    if (c.r + c.g + c.b < 30) dark++;
+                }
+                float darkPct = samples > 0 ? 100f * dark / samples : 100f;
+                if (png.Length < 8000 || darkPct > 96f)
+                {
+                    if (_uitkTries < 4)
+                    {
+                        _uitkReadyAt = EditorApplication.timeSinceStartup + 0.6;
+                        return;
+                    }
+                    throw new InvalidOperationException("picker UITK parece vazio (dark=" + darkPct.ToString("0.0") + "%)");
+                }
+                string path = Path.Combine(_uitkDest, "picker_full.png");
+                File.WriteAllBytes(path, png);
+                Debug.Log("[CharacterPortraitCaptureHarness] picker UITK → " + path + " bytes=" + png.Length);
+                EndUitkPickerCapture(0);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[CharacterPortraitCaptureHarness] UITK capture falhou: " + ex.Message);
+                EndUitkPickerCapture(-1);
+                try { FinishWithOrnateUguiPicker(_uitkDest); }
+                catch (Exception ex2)
+                {
+                    Debug.LogError("[CharacterPortraitCaptureHarness] fallback uGUI também falhou: " + ex2);
+                    if (Application.isBatchMode) EditorApplication.Exit(1);
+                }
+            }
+        }
+
+        private static void EndUitkPickerCapture(int _)
+        {
+            EditorApplication.update -= TickUitkPickerCapture;
+            if (_uitkDoc != null && _uitkDoc.panelSettings != null)
+                _uitkDoc.panelSettings.targetTexture = null;
+            if (_uitkRt != null) { _uitkRt.Release(); UnityEngine.Object.DestroyImmediate(_uitkRt); _uitkRt = null; }
+            if (_uitkRead != null) { UnityEngine.Object.DestroyImmediate(_uitkRead); _uitkRead = null; }
+            if (_uitkHost != null) { UnityEngine.Object.DestroyImmediate(_uitkHost); _uitkHost = null; }
+            if (_ == 0 && Application.isBatchMode)
+                EditorApplication.Exit(0);
         }
 
         private static void SaveCameraPng(Camera cam, string path)
