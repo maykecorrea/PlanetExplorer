@@ -50,6 +50,18 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(12 + 6, walk, "só platô 4×3 + 6 degraus dentro do retângulo do morro são andáveis");
         }
 
+        private static bool SegmentTouchesCell(NavPoint a, NavPoint b, int cx, int cy)
+        {
+            for (int k = 0; k <= 40; k++)
+            {
+                float t = k / 40f;
+                int gx = (int)Math.Round(a.GridX + (b.GridX - a.GridX) * t);
+                int gy = (int)Math.Round(a.GridY + (b.GridY - a.GridY) * t);
+                if (gx == cx && gy == cy) return true;
+            }
+            return false;
+        }
+
         [Test]
         public void Hill_ClickToMoveAStar_ClimbsFromJunctionToPlateau()
         {
@@ -59,14 +71,18 @@ namespace PlanetDiscover.Tests.EditMode
                 (x, y) => g.Walkable[x, y], (x, y) => g.ElevationSteps[x, y]);
             var path = new List<NavPoint>();
             Assert.IsTrue(nav.FindPath(60, 21, 67, 27, path), "A* acha caminho da junção até o platô");
-            Assert.Greater(path.Count, 8);
-            bool usedStair = false;
+            // FindPath devolve waypoints já suavizados (string-pulling): cada trecho tem de ser um segmento livre
+            Assert.GreaterOrEqual(path.Count, 3, "sobe em mais de um trecho (escada em L)");
             for (int i = 1; i < path.Count; i++)
-            {
-                Assert.LessOrEqual(Math.Abs(g.ElevationSteps[path[i].GridX, path[i].GridY] - g.ElevationSteps[path[i - 1].GridX, path[i - 1].GridY]), 1);
-                foreach (var c in KharDunCenarioAGridData.MeditationStairCells)
-                    if (c.x == path[i].GridX && c.y == path[i].GridY) usedStair = true;
-            }
+                Assert.IsTrue(nav.HasClearSegment(path[i - 1].GridX, path[i - 1].GridY, path[i].GridX, path[i].GridY),
+                    $"trecho {i - 1}->{i} livre e com degraus ≤ 1");
+            var last = path[path.Count - 1];
+            Assert.AreEqual(KharDunCenarioAGridData.MeditationPlateauElevation, g.ElevationSteps[last.GridX, last.GridY]);
+            // A rocha em volta não é andável: o único acesso é pela escadaria
+            bool usedStair = false;
+            foreach (var c in KharDunCenarioAGridData.MeditationStairCells)
+                for (int i = 1; i < path.Count; i++)
+                    if (SegmentTouchesCell(path[i - 1], path[i], c.x, c.y)) usedStair = true;
             Assert.IsTrue(usedStair, "o caminho sobe pela escadaria");
             var reached = g.ComputeReachableFromSpawn(1);
             Assert.IsTrue(reached[66, 27], "platô alcançável a pé desde o spawn");
