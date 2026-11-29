@@ -29,9 +29,10 @@ namespace PlanetDiscover.Presentation.UI
         public const string ItemSlotLegendaryPath = "Textures/UI/panels/loot_slot_tier4_legendary";
 
         /// <summary>
-        /// Caminho reservado para o ícone de XP. A arte ainda não existe no projeto
-        /// (pot_xp_boost é poção; loot_screen_05 é cristal de alma da tela de vitória).
-        /// Quando Mayke criar o arquivo neste path, o feed passa a usá-lo sozinho.
+        /// Ícone de XP em Resources/Textures/UI/panels/icon_xp.
+        /// <see cref="Load"/> já resolve este path (com cache). Se a textura não
+        /// carregar, o chamador deve usar o placeholder dele; não substituir por
+        /// pot_xp_boost (poção) nem por loot_screen_05 (cristal de alma da vitória).
         /// </summary>
         public const string ExperienceIconResourcePath = "Textures/UI/panels/icon_xp";
 
