@@ -83,8 +83,8 @@ namespace PlanetDiscover.Tests.EditMode
             CharacterPortraitPicker.GetGridMetrics(
                 CharacterPortraitCatalog.AllPortraitIds.Length, out int rows, out float needW, out float needH);
             Assert.AreEqual(4, rows, "32 retratos em 8 colunas são 4 fileiras, não 5");
-            Assert.GreaterOrEqual(grid.style.width.value, needW - 0.01f, "Largura inclui a margem das células");
-            Assert.GreaterOrEqual(grid.style.height.value, needH - 0.01f, "Altura cabe as 4 fileiras");
+            Assert.GreaterOrEqual(grid.style.width.value.value, needW - 0.01f, "Largura inclui a margem das células");
+            Assert.GreaterOrEqual(grid.style.height.value.value, needH - 0.01f, "Altura cabe as 4 fileiras");
 
             var card = overlay.Q(CharacterPortraitPicker.CardName);
             Assert.IsNotNull(card);
