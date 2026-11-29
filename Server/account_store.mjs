@@ -13,6 +13,8 @@ export const SESSION_SHORT_MS = 12 * 60 * 60 * 1000;         // 12 horas
 export const MAX_SAVE_BYTES = 8 * 1024 * 1024;
 export const MAX_SLOTS_PER_ACCOUNT = 16;
 const MAX_AUTH_BODY = 16 * 1024;
+export const REGISTER_OK_PER_HOUR = 5;
+export const REGISTER_FAIL_PER_HOUR = 30;
 const USERNAME_RE = /^[\p{L}\p{N}_.\- ]{3,24}$/u;
 const SLOT_RE = /^[a-z0-9_]{1,40}$/;
 // E-mail é a identidade estável da conta (compras/Steam no futuro). Formato simples e seguro.
@@ -74,7 +76,13 @@ export function createRateLimiter() {
     return { allowed: b.count <= limit, retryAfterSec: Math.max(1, Math.ceil((b.resetAt - now) / 1000)) };
   }
   function reset(key) { buckets.delete(key); }
-  return { hit, reset };
+  /** Consulta sem contar: allowed=false quando o balde já atingiu o limite. */
+  function peek(key, limit, now = Date.now()) {
+    const b = buckets.get(key);
+    if (!b || b.resetAt <= now) return { allowed: true, retryAfterSec: 1 };
+    return { allowed: b.count < limit, retryAfterSec: Math.max(1, Math.ceil((b.resetAt - now) / 1000)) };
+  }
+  return { hit, reset, peek };
 }
 
 export function openAccountDatabase(dbPath) {
@@ -156,6 +164,7 @@ export function createAccountStore(db, { now = () => new Date() } = {}) {
                         VALUES (@id, @username, @username_norm, @display_name, @password_hash, @now, @now, @now, @email)`),
     touchLogin: db.prepare('UPDATE accounts SET last_login_at = ? WHERE id = ?'),
     setPw: db.prepare('UPDATE accounts SET password_hash = ?, updated_at = ? WHERE id = ?'),
+    setEmailOnce: db.prepare('UPDATE accounts SET email = ?, updated_at = ? WHERE id = ? AND email IS NULL'),
     delAcc: db.prepare('DELETE FROM accounts WHERE id = ?'),
     insSess: db.prepare(`INSERT INTO sessions (account_id, token_hash, remember, created_at, expires_at, last_used_at)
                          VALUES (?, ?, ?, ?, ?, ?)`),
@@ -295,6 +304,26 @@ export function createAccountStore(db, { now = () => new Date() } = {}) {
       if (all) q.delSessByAcc.run(auth.account.id);
       else q.delSessByHash.run(auth.session.token_hash);
       return { status: 200, body: { ok: true } };
+    },
+
+    /** Conta antiga sem e-mail: define o e-mail UMA vez (mesmas regras do cadastro). */
+    setEmail(auth, { email } = {}) {
+      if (auth.account.email) {
+        return { status: 409, body: { ok: false, error: 'Esta conta já tem e-mail.', code: 'email_already_set' } };
+      }
+      const em = validateEmail(email);
+      if (em.error) return { status: 400, body: { ok: false, error: em.error, code: em.code } };
+      const other = q.accByEmail.get(em.clean);
+      if (other && other.id !== auth.account.id) return emailTaken();
+      let changed;
+      try {
+        changed = q.setEmailOnce.run(em.clean, iso(), auth.account.id).changes;
+      } catch (e) {
+        if (String(e.code).startsWith('SQLITE_CONSTRAINT')) return emailTaken();
+        throw e;
+      }
+      if (changed !== 1) return { status: 409, body: { ok: false, error: 'Esta conta já tem e-mail.', code: 'email_already_set' } };
+      return { status: 200, body: { ok: true, account: publicAccount(q.accById.get(auth.account.id)) } };
     },
 
     async changePassword(auth, { currentPassword, newPassword, remember30d }) {
@@ -471,10 +500,23 @@ export function createAccountHttpHandler(store, { trustProxy = false, limiter = 
       const method = req.method;
 
       if (method === 'POST' && pathname === '/api/account/register') {
-        const r = limiter.hit(`reg:${ip}`, 5, 60 * 60 * 1000);
-        if (!r.allowed) { limited(res, r); return true; }
-        const body = await readJsonBody(req, MAX_AUTH_BODY);
-        const out = await store.register(body);
+        // Só cadastros bem-sucedidos contam no limite de 5/h por IP; erros de digitação
+        // contam num teto anti-abuso separado e generoso (30/h por IP).
+        const HOUR = 60 * 60 * 1000;
+        const okKey = `reg-ok:${ip}`, failKey = `reg-fail:${ip}`;
+        const rOk = limiter.peek(okKey, REGISTER_OK_PER_HOUR);
+        if (!rOk.allowed) { limited(res, rOk); return true; }
+        const rFail = limiter.peek(failKey, REGISTER_FAIL_PER_HOUR);
+        if (!rFail.allowed) { limited(res, rFail); return true; }
+        let out;
+        try {
+          out = await store.register(await readJsonBody(req, MAX_AUTH_BODY));
+        } catch (e) {
+          if (e instanceof HttpError) limiter.hit(failKey, REGISTER_FAIL_PER_HOUR, HOUR);
+          throw e;
+        }
+        if (out.status === 201) limiter.hit(okKey, REGISTER_OK_PER_HOUR, HOUR);
+        else if (out.status < 500) limiter.hit(failKey, REGISTER_FAIL_PER_HOUR, HOUR);
         send(res, out.status, out.body);
         return true;
       }
@@ -510,6 +552,10 @@ export function createAccountHttpHandler(store, { trustProxy = false, limiter = 
       else if (method === 'POST' && pathname === '/api/account/logout') {
         const body = await readJsonBody(req, MAX_AUTH_BODY);
         out = store.logout(auth, { all: body.all === true });
+      } else if (method === 'POST' && pathname === '/api/account/email') {
+        const r = limiter.hit(`email:${auth.account.id}`, 10, 15 * 60 * 1000);
+        if (!r.allowed) { limited(res, r); return true; }
+        out = store.setEmail(auth, await readJsonBody(req, MAX_AUTH_BODY));
       } else if (method === 'POST' && pathname === '/api/account/change-password') {
         const r = limiter.hit(`chpw:${auth.account.id}`, 5, 15 * 60 * 1000);
         if (!r.allowed) { limited(res, r); return true; }

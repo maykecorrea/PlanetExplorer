@@ -168,7 +168,7 @@ test('rate limiter janela', () => {
 });
 
 test('e-mail obrigatório, único (sem diferenciar maiúsculas) e login por e-mail ou usuário', async () => {
-  const noLimit = { hit: () => ({ allowed: true, retryAfterSec: 1 }), reset() {} };
+  const noLimit = { hit: () => ({ allowed: true, retryAfterSec: 1 }), peek: () => ({ allowed: true, retryAfterSec: 1 }), reset() {} };
   const { app, call, db } = await startApp(undefined, { limiter: noLimit });
   try {
     const noEmail = await call('POST', '/api/account/register', { username: 'semmail', password: 'abcdef12' });
@@ -221,4 +221,58 @@ test('migração aditiva em banco antigo não apaga contas', async () => {
   db.prepare("UPDATE accounts SET steam_id = '76561198000000001' WHERE id = 'a1'").run();
   db.exec("INSERT INTO accounts (id, username, username_norm, display_name, password_hash, created_at, updated_at) VALUES ('a2','b','b','b','h','t','t')");
   assert.throws(() => db.prepare("UPDATE accounts SET steam_id = '76561198000000001' WHERE id = 'a2'").run(), /UNIQUE/);
+});
+
+test('limite de cadastro: só sucessos contam no 5/h; erros têm teto separado de 30/h', async () => {
+  const { app, call } = await startApp();
+  try {
+    for (let i = 0; i < 6; i++) {
+      const typo = await call('POST', '/api/account/register', { email: 'erro@gmail', username: 'typo' + i, password: 'abcdef12' });
+      assert.equal(typo.status, 400);
+    }
+    const ok = await call('POST', '/api/account/register', { email: 'certo@teste.com', username: 'certo', password: 'abcdef12' });
+    assert.equal(ok.status, 201, '6 erros de digitação não bloqueiam o cadastro válido');
+    for (let i = 1; i < 5; i++) {
+      assert.equal((await call('POST', '/api/account/register', { email: `ok${i}@teste.com`, username: `okuser${i}`, password: 'abcdef12' })).status, 201);
+    }
+    const sixth = await call('POST', '/api/account/register', { email: 'ok6@teste.com', username: 'okuser6', password: 'abcdef12' });
+    assert.equal(sixth.status, 429, '5 cadastros com sucesso por hora por IP');
+  } finally { app.close(); }
+});
+
+test('teto anti-abuso: 30 cadastros com erro por hora por IP', async () => {
+  const { app, call } = await startApp();
+  try {
+    for (let i = 0; i < 30; i++) {
+      assert.equal((await call('POST', '/api/account/register', { username: 'semmail' + i, password: 'abcdef12' })).status, 400);
+    }
+    assert.equal((await call('POST', '/api/account/register', { email: 'x@teste.com', username: 'xuser', password: 'abcdef12' })).status, 429);
+  } finally { app.close(); }
+});
+
+test('conta sem e-mail define o e-mail uma vez (POST /api/account/email)', async () => {
+  const noLimit = { hit: () => ({ allowed: true, retryAfterSec: 1 }), peek: () => ({ allowed: true, retryAfterSec: 1 }), reset() {} };
+  const { app, call, db } = await startApp(undefined, { limiter: noLimit });
+  try {
+    await call('POST', '/api/account/register', { email: 'dono@teste.com', username: 'dono', password: 'abcdef12' });
+    db.prepare(`INSERT INTO accounts (id, username, username_norm, display_name, password_hash, created_at, updated_at)
+                SELECT 'vps_old', 'cabelo', 'cabelo', 'cabelo', password_hash, created_at, updated_at FROM accounts WHERE username_norm = 'dono'`).run();
+    const login = await call('POST', '/api/account/login', { username: 'cabelo', password: 'abcdef12' });
+    assert.equal(login.status, 200);
+    assert.equal(login.body.account.email, null, 'cliente sabe que falta e-mail');
+    const t = login.body.token;
+    assert.equal((await call('POST', '/api/account/email', { email: 'x@y.com' })).status, 401, 'exige sessão');
+    const bad = await call('POST', '/api/account/email', { email: 'cabelo2@gmail' }, t);
+    assert.equal(bad.status, 400); assert.equal(bad.body.code, 'invalid_email');
+    const empty = await call('POST', '/api/account/email', {}, t);
+    assert.equal(empty.status, 400); assert.equal(empty.body.code, 'email_required');
+    const taken = await call('POST', '/api/account/email', { email: 'DONO@teste.com' }, t);
+    assert.equal(taken.status, 409); assert.equal(taken.body.code, 'email_taken');
+    const ok = await call('POST', '/api/account/email', { email: ' Cabelo2@Gmail.com ' }, t);
+    assert.equal(ok.status, 200); assert.equal(ok.body.account.email, 'cabelo2@gmail.com');
+    const again = await call('POST', '/api/account/email', { email: 'outro@teste.com' }, t);
+    assert.equal(again.status, 409); assert.equal(again.body.code, 'email_already_set');
+    assert.equal((await call('POST', '/api/account/login', { login: 'cabelo2@gmail.com', password: 'abcdef12' })).status, 200);
+    assert.equal((await call('GET', '/api/account/session', undefined, t)).body.account.email, 'cabelo2@gmail.com');
+  } finally { app.close(); }
 });

@@ -113,6 +113,17 @@ namespace PlanetDiscover.Backend
         void RegisterAsync(string email, string username, string password, string confirmPassword, Action<AuthResult> done);
     }
 
+    /// <summary>
+    /// Conta online sem e-mail (criada antes do e-mail obrigatório): o jogo pede o e-mail
+    /// depois do login até ele ser salvo. O e-mail só pode ser definido uma vez.
+    /// </summary>
+    public interface IAccountEmailLinking
+    {
+        bool NeedsEmail { get; }
+        void SetEmailAsync(string email, Action<AuthResult> done);
+        bool SetEmail(string email, out string message);
+    }
+
     public interface IAsyncAccountBackend
     {
         void LoginAsync(string username, string password, Action<AuthResult> done);

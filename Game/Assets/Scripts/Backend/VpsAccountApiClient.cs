@@ -41,6 +41,7 @@ namespace PlanetDiscover.Backend
     [Serializable] internal sealed class VpsRegisterBody { public string email; public string username; public string password; public string displayName; public bool remember30d; }
     /// <summary>login = e-mail ou usuário; username repete o valor para servidores antigos.</summary>
     [Serializable] internal sealed class VpsLoginBody { public string login; public string username; public string password; public bool remember30d; }
+    [Serializable] internal sealed class VpsSetEmailBody { public string email; }
     [Serializable] internal sealed class VpsRememberBody { public bool remember30d; }
     [Serializable] internal sealed class VpsLogoutBody { public bool all; }
     [Serializable] internal sealed class VpsChangePasswordBody { public string currentPassword; public string newPassword; public bool remember30d; }
@@ -135,6 +136,10 @@ namespace PlanetDiscover.Backend
             Action<VpsResult<VpsAuthResponseDto>> cb) =>
             Auth(Req("POST", "/api/account/change-password", token,
                 new VpsChangePasswordBody { currentPassword = currentPassword, newPassword = newPassword, remember30d = remember30d }), blocking, cb);
+
+        /// <summary>Conta antiga sem e-mail: define o e-mail uma vez (POST /api/account/email).</summary>
+        public void SetEmail(string token, string email, bool blocking, Action<VpsResult<VpsAuthResponseDto>> cb) =>
+            Auth(Req("POST", "/api/account/email", token, new VpsSetEmailBody { email = email }), blocking, cb);
 
         public void LogoutAsync(string token, Action<VpsResult<VpsAuthResponseDto>> onDone = null) =>
             Auth(Req("POST", "/api/account/logout", token, new VpsLogoutBody()), false, onDone);

@@ -22,7 +22,7 @@ namespace PlanetDiscover.Backend
     /// (<see cref="IAsyncAccountBackend"/>, sem congelar a tela); a API síncrona de
     /// <see cref="IAccountBackend"/> roda a mesma lógica com transporte bloqueante (testes).
     /// </summary>
-    public sealed class VpsAccountBackend : IAccountBackend, IAsyncAccountBackend, IEmailAccountBackend, IAccountSessionLifecycle
+    public sealed class VpsAccountBackend : IAccountBackend, IAsyncAccountBackend, IEmailAccountBackend, IAccountEmailLinking, IAccountSessionLifecycle
     {
         public const string TokenPrefix = "vps1:";
         public const int MinPasswordLength = 6;
@@ -34,6 +34,7 @@ namespace PlanetDiscover.Backend
         private readonly VpsSaveSync _sync;
 
         private string _playToken;
+        private string _remoteEmail;
         private string _activeLocalAccountId;
         private bool _quitHooked;
 
@@ -51,6 +52,47 @@ namespace PlanetDiscover.Backend
         /// <summary>True quando a sessão atual está validada pela VPS (saves sincronizam).</summary>
         public bool IsOnline => !string.IsNullOrEmpty(_playToken);
         public string LastModeMessage { get; private set; } = "";
+
+        /// <summary>Sessão validada pela VPS numa conta ainda sem e-mail.</summary>
+        public bool NeedsEmail => IsOnline && LastModeMessage == "online" && string.IsNullOrEmpty(_remoteEmail);
+
+        public const string SetEmailOfflineMessage = "Sem conexão com o servidor. Tente salvar o e-mail de novo em instantes.";
+        public const string EmailSavedMessage = "E-mail salvo! Sua conta está protegida.";
+
+        public bool SetEmail(string email, out string message)
+        {
+            AuthResult result = null;
+            SetEmailCore(email, true, r => result = r);
+            message = result?.Message ?? "Sem resposta do servidor.";
+            return result != null && result.Ok;
+        }
+
+        public void SetEmailAsync(string email, Action<AuthResult> done) => SetEmailCore(email, false, done);
+
+        private void SetEmailCore(string email, bool blocking, Action<AuthResult> done)
+        {
+            string clean = AccountInputRules.NormalizeEmail(email);
+            string invalid = AccountInputRules.ValidateEmail(clean);
+            if (invalid != null) { done(AuthResult.Fail(invalid)); return; }
+            if (!IsOnline || LastModeMessage != "online") { done(AuthResult.Fail(SetEmailOfflineMessage)); return; }
+            string accountId = _activeLocalAccountId;
+            _api.SetEmail(_playToken, clean, blocking, r =>
+            {
+                if (r.Ok && r.Body.ok)
+                {
+                    _remoteEmail = r.Body.account != null && !string.IsNullOrEmpty(r.Body.account.email) ? r.Body.account.email : clean;
+                    var local = Db.FindAccountById(accountId);
+                    if (local != null) Db.UpsertRemoteMirrorAccount(local.Username, null, null, null, _remoteEmail);
+                    done(AuthResult.Success(local, EmailSavedMessage));
+                    return;
+                }
+                if (r.ShouldFallbackOffline) { done(AuthResult.Fail(SetEmailOfflineMessage)); return; }
+                if (r.Status == 401) { HandleUnauthorized(); done(AuthResult.Fail("Sessão expirada. Entre de novo para salvar o e-mail.")); return; }
+                // Outra sessão já salvou um e-mail: não pede mais nesta sessão.
+                if (r.Body?.code == "email_already_set") _remoteEmail = "(já definido)";
+                done(AuthResult.Fail(!string.IsNullOrEmpty(r.Body?.error) ? r.Body.error : $"Não foi possível salvar o e-mail (erro {r.Status})."));
+            });
+        }
 
         private LocalAccountDatabaseService Db => _local.Database;
 
@@ -210,6 +252,7 @@ namespace PlanetDiscover.Backend
                 : typedIdentifier;
             var account = Db.UpsertRemoteMirrorAccount(username, password, remoteId, display, email);
             _playToken = body.token;
+            _remoteEmail = email;
             _activeLocalAccountId = account.AccountId;
             LastModeMessage = "online";
             HookQuit();
@@ -280,6 +323,9 @@ namespace PlanetDiscover.Backend
                 if (r.Ok && r.Body.ok)
                 {
                     var account = ActivateResumed(local, credential.AccountId, token, "online");
+                    _remoteEmail = r.Body.account != null ? r.Body.account.email : null;
+                    if (!string.IsNullOrEmpty(_remoteEmail) && string.IsNullOrEmpty(account.Email))
+                        account = Db.UpsertRemoteMirrorAccount(account.Username, null, null, null, _remoteEmail);
                     MaybeSlideSession(account, credential, r.Body.expiresAt, blocking, () =>
                         done(AuthResult.Success(account, $"Bem-vindo de volta, {account.Username}! Conta e saves carregados da VPS.")));
                     return;
@@ -349,6 +395,7 @@ namespace PlanetDiscover.Backend
         {
             string token = _playToken;
             _playToken = null;
+            _remoteEmail = null;
             _activeLocalAccountId = null;
             if (string.IsNullOrEmpty(token)) { _sync.Detach(); return; }
             _sync.FlushAsync(token, _ => _api.LogoutAsync(token));
@@ -358,6 +405,7 @@ namespace PlanetDiscover.Backend
         {
             _sync.Detach();
             _playToken = null;
+            _remoteEmail = null;
             _activeLocalAccountId = null;
         }
 

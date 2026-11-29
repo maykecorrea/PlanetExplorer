@@ -34,6 +34,8 @@ namespace PlanetDiscover.Tests.EditMode
         public int SessionCount => _sessions.Count;
         public bool IsTokenValid(string t) => t != null && _sessions.ContainsKey(t);
         public bool LastRefreshRemember;
+        public int SetEmailCalls;
+        public string ServerEmail(string user) => _accounts[user.ToLowerInvariant()].Email;
 
         public void SeedAccount(string user, string pass, string email = null) =>
             _accounts[user.ToLowerInvariant()] = new Acc { Id = "vps_" + (++_seq), Username = user, Password = pass, Email = email?.Trim().ToLowerInvariant() };
@@ -141,6 +143,17 @@ namespace PlanetDiscover.Tests.EditMode
                     _sessions.Remove(r.BearerToken);
                     LastRefreshRemember = b.remember30d;
                     return J(200, AuthOk(acc, Issue(acc.Id, b.remember30d), b.remember30d));
+                case "/api/account/email":
+                {
+                    if (!string.IsNullOrEmpty(acc.Email)) return J(409, new VpsAuthResponseDto { ok = false, code = "email_already_set", error = "Esta conta já tem e-mail." });
+                    string em = (b.email ?? "").Trim().ToLowerInvariant();
+                    if (em.Length == 0) return J(400, new VpsAuthResponseDto { ok = false, code = "email_required", error = AccountInputRules.EmailRequiredMessage });
+                    if (_accounts.Values.Any(x => x.Email == em))
+                        return J(409, new VpsAuthResponseDto { ok = false, code = "email_taken", error = "Este e-mail já tem uma conta. Use a aba ENTRAR." });
+                    acc.Email = em;
+                    SetEmailCalls++;
+                    return J(200, AuthOk(acc, null, sess.Remember));
+                }
                 case "/api/account/logout":
                     _sessions.Remove(r.BearerToken);
                     return J(200, new VpsAuthResponseDto { ok = true });
@@ -416,6 +429,68 @@ namespace PlanetDiscover.Tests.EditMode
             _http.Offline = true;
             Assert.IsTrue(_session.Login("Kael@Teste.com", "segredo123", out var acc, out string msg), msg);
             Assert.AreEqual("kael", acc.Username);
+        }
+
+        // ------------------------- conta antiga sem e-mail -------------------------
+
+        [Test]
+        public void LegacyAccount_NeedsEmail_UntilSetOnce()
+        {
+            _http.SeedAccount("cabelo", "segredo123");
+            Assert.IsTrue(_session.Login("cabelo", "segredo123", out _, out string msg), msg);
+            Assert.IsTrue(_backend.NeedsEmail);
+
+            Assert.IsFalse(_backend.SetEmail("cabelo2@gmail", out msg));
+            Assert.AreEqual(AccountInputRules.EmailInvalidMessage, msg);
+            Assert.AreEqual(0, _http.SetEmailCalls, "validação no cliente antes da rede");
+
+            Assert.IsTrue(_backend.SetEmail(" Cabelo2@Gmail.com ", out msg), msg);
+            Assert.AreEqual(VpsAccountBackend.EmailSavedMessage, msg);
+            Assert.IsFalse(_backend.NeedsEmail);
+            Assert.AreEqual("cabelo2@gmail.com", _http.ServerEmail("cabelo"));
+            Assert.AreEqual("cabelo2@gmail.com", _db.FindAccountByUsername("cabelo").Email);
+
+            _backend.SignOut();
+            Assert.IsTrue(_session.Login("cabelo2@gmail.com", "segredo123", out _, out msg), msg);
+            Assert.IsFalse(_backend.NeedsEmail, "não pede mais depois de salvo");
+        }
+
+        [Test]
+        public void NeedsEmail_False_WithEmail_OrOffline()
+        {
+            _http.SeedAccount("kael", "segredo123", "kael@teste.com");
+            Assert.IsTrue(_session.Login("kael", "segredo123", out _, out _));
+            Assert.IsFalse(_backend.NeedsEmail);
+            _http.SeedAccount("velho", "segredo123");
+            Assert.IsTrue(_session.Login("velho", "segredo123", out _, out _));
+            _backend.SignOut();
+            _http.Offline = true;
+            Assert.IsTrue(_session.Login("velho", "segredo123", out _, out _));
+            Assert.IsFalse(_backend.NeedsEmail, "offline não pede (não daria para salvar)");
+            Assert.IsFalse(_backend.SetEmail("velho@teste.com", out string msg));
+            Assert.AreEqual(VpsAccountBackend.SetEmailOfflineMessage, msg);
+        }
+
+        [Test]
+        public void SetEmail_ShowsRealServerError_Taken()
+        {
+            _http.SeedAccount("dono", "segredo123", "dono@teste.com");
+            _http.SeedAccount("cabelo", "segredo123");
+            Assert.IsTrue(_session.Login("cabelo", "segredo123", out _, out _));
+            Assert.IsFalse(_backend.SetEmail("DONO@teste.com", out string msg));
+            Assert.AreEqual("Este e-mail já tem uma conta. Use a aba ENTRAR.", msg);
+            Assert.IsTrue(_backend.NeedsEmail);
+        }
+
+        [Test]
+        public void Resume_LegacyAccount_StillNeedsEmail()
+        {
+            _http.SeedAccount("cabelo", "segredo123");
+            _session.Login("cabelo", "segredo123", out var acc, out _);
+            _session.Remember(acc);
+            Build();
+            Assert.IsTrue(_session.TryResume(out _, out string msg), msg);
+            Assert.IsTrue(_backend.NeedsEmail);
         }
 
         [Test]
@@ -837,6 +912,57 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(PlanetDiscover.Presentation.UI.LoginAndMainMenuPanel.LoginIdentifierLabel, userLabel.text);
             Assert.AreEqual(UnityEngine.UIElements.DisplayStyle.None,
                 UnityEngine.UIElements.UQueryExtensions.Q(mgr.Root, "email_row").style.display.value);
+        }
+
+        private void LoginAndPump(PlanetDiscover.Presentation.UI.LoginAndMainMenuPanel login, string user)
+        {
+            AuthResult result = null;
+            login.SubmitAuthAsync(user, "segredo123", null, register: false, onFinished: r => result = r);
+            _http.Pump();
+            Assert.IsNotNull(result);
+            Assert.IsTrue(result.Ok, result.Message);
+        }
+
+        [Test]
+        public void EmailPrompt_AfterLogin_WithoutEmail_ReappearsUntilSaved()
+        {
+            _http.SeedAccount("cabelo", "segredo123");
+            var (mgr, login) = Build();
+            LoginAndPump(login, "cabelo");
+            Assert.IsTrue(login.IsEmailPromptVisible, "conta sem e-mail: pede o e-mail");
+            var msg = UnityEngine.UIElements.UQueryExtensions.Q<UnityEngine.UIElements.Label>(mgr.Root, "email_prompt_message");
+            Assert.AreEqual(PlanetDiscover.Presentation.UI.LoginAndMainMenuPanel.EmailPromptMessage, msg.text);
+            Assert.IsNotNull(UnityEngine.UIElements.UQueryExtensions.Q(mgr.Root, "email_prompt_save_btn"));
+            Assert.IsNotNull(UnityEngine.UIElements.UQueryExtensions.Q(mgr.Root, "email_prompt_later_btn"));
+
+            login.DismissEmailPrompt(); // DEPOIS
+            Assert.IsFalse(login.IsEmailPromptVisible);
+            LoginAndPump(login, "cabelo");
+            Assert.IsTrue(login.IsEmailPromptVisible, "volta no próximo login até salvar");
+
+            AuthResult saved = null;
+            login.SubmitEmailPrompt("cabelo2@gmail", r => saved = r);
+            Assert.AreEqual(AccountInputRules.EmailInvalidMessage, saved.Message, "erro exato na hora");
+            Assert.AreEqual(0, _http.SetEmailCalls);
+            Assert.IsTrue(login.IsEmailPromptVisible);
+
+            login.SubmitEmailPrompt("cabelo2@gmail.com", r => saved = r);
+            _http.Pump();
+            Assert.IsTrue(saved.Ok, saved.Message);
+            Assert.IsFalse(login.IsEmailPromptVisible);
+            Assert.AreEqual("cabelo2@gmail.com", _http.ServerEmail("cabelo"));
+
+            LoginAndPump(login, "cabelo");
+            Assert.IsFalse(login.IsEmailPromptVisible, "não aparece mais depois de salvo");
+        }
+
+        [Test]
+        public void EmailPrompt_NotShown_ForAccountWithEmail()
+        {
+            _http.SeedAccount("kael", "segredo123", "kael@teste.com");
+            var (mgr, login) = Build();
+            LoginAndPump(login, "kael");
+            Assert.IsFalse(login.IsEmailPromptVisible);
         }
 
         [Test]
