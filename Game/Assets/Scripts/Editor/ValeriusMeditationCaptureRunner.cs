@@ -50,7 +50,7 @@ namespace PlanetDiscover.Editor
 
             // ANTES (cena salva, sem o morro)
             Physics.SyncTransforms();
-            CaptureTactical(cam, new Vector3(seat.x, 0.9f, seat.z), 24f, 38f, -35f, Path.Combine(outDir, "00_before_game_camera.png"));
+            CaptureTactical(cam, new Vector3(107.0f - 1.0f, 2.6f, 25.2f - 1.2f), 24f, 38f, -35f, Path.Combine(outDir, "00_before_game_camera.png"));
 
             var session = new GameSession();
             session.Journey.HeroCreated = true;
@@ -91,24 +91,51 @@ namespace PlanetDiscover.Editor
                 if (steps % 30 == 0) log.AppendLine($"  step {steps} pos={ctrl.CameraFocusPoint} groundY={ctrl.CurrentHeroGroundY:F2} wp={idx}/{path.Count}");
             }
             Vector3 end = ctrl.CameraFocusPoint;
-            log.AppendLine($"climb end={end} groundY={ctrl.CurrentHeroGroundY:F2} maxY={maxY:F2} steps={steps} reachedPlateau={(ctrl.CurrentHeroGroundY > 4.3f)}");
+            log.AppendLine($"climb end={end} groundY={ctrl.CurrentHeroGroundY:F2} maxY={maxY:F2} steps={steps} reachedPlateau={(ctrl.CurrentHeroGroundY > ValeriusMeditationHill.PlateauY - 0.2f)}");
             bool within = MeditatingMentorCutsceneRules.IsWithinTrigger(end.x, ctrl.CurrentHeroGroundY, end.z, seat.x, seat.y, seat.z);
             log.AppendLine($"trigger within at end={within} dist={Vector3.Distance(new Vector3(end.x, ctrl.CurrentHeroGroundY, end.z), seat):F2}");
 
-            // Capturas: câmera do jogo (pitch 38, yaw -35, 24 m) com o herói ao pé da escada, mais perto, e close do mestre
-            Teleport(ctrl, nav.CellCenterX(62), nav.CellCenterZ(29));
+            // Cada célula andável do pico: o 1º collider de cima para baixo tem de ser o piso andável (nenhuma rocha invadindo)
+            int blocked = 0;
+            var walkCells = new List<(int x, int y)>();
+            foreach (var c in KharDunCenarioAGridData.MeditationStairCells) walkCells.Add((c.x, c.y));
+            walkCells.AddRange(KharDunCenarioAGridData.MeditationPlateauCells);
+            foreach (var c in walkCells)
+            {
+                Vector3 cc = ValeriusMeditationHill.CellCenter(c.x, c.y, 0f);
+                float wy = ValeriusMeditationHill.WalkSurfaceY(cc.x, cc.z);
+                if (Physics.Raycast(new Vector3(cc.x, wy + 2.2f, cc.z), Vector3.down, out var hit, 4f, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    bool good = hit.collider.name.Contains("WalkSurface") && Mathf.Abs(hit.point.y - wy) < 0.05f;
+                    if (!good) { blocked++; log.AppendLine($"  cell ({c.x},{c.y}) first hit {hit.collider.name} y={hit.point.y:F2} walk={wy:F2}"); }
+                }
+                else { blocked++; log.AppendLine($"  cell ({c.x},{c.y}) sem piso"); }
+            }
+            log.AppendLine($"walk cells={walkCells.Count} blockedOrWrong={blocked}");
+
+            // Capturas: câmera do jogo (pitch 38, yaw -35, 24 m) com o herói na trilha, mais perto, girada e larga
+            Vector3 peak = new Vector3(107.0f, 0f, 25.2f);
+            Teleport(ctrl, nav.CellCenterX(65), nav.CellCenterZ(32));
+            ctrl.FaceHeroTowards(ValeriusMeditationHill.CellCenter(67, 32, 2.5f));
             ctrl.HeroAnimator?.EvaluateGraphStepForBatch(0.2f);
             hill?.Pose?.EvaluateAt(0.4f);
             Physics.SyncTransforms();
-            CaptureTactical(cam, new Vector3(seat.x - 1.5f, 1.6f, seat.z - 2.2f), 24f, 38f, -35f, Path.Combine(outDir, "01_game_camera_hero_at_stairs.png"));
-            CaptureTactical(cam, new Vector3(seat.x - 0.5f, 2.6f, seat.z - 1.2f), 15f, 38f, -35f, Path.Combine(outDir, "02_game_camera_zoom.png"));
-            CaptureTactical(cam, new Vector3(seat.x, 2.4f, seat.z), 20f, 34f, 55f, Path.Combine(outDir, "03_rotated_camera_Q.png"));
+            CaptureTactical(cam, new Vector3(peak.x - 1.0f, 2.6f, peak.z - 1.2f), 24f, 38f, -35f, Path.Combine(outDir, "01_game_camera_hero_on_trail.png"));
+            CaptureTactical(cam, new Vector3(seat.x - 0.2f, 4.6f, seat.z - 0.8f), 15f, 38f, -35f, Path.Combine(outDir, "02_game_camera_zoom.png"));
+            CaptureTactical(cam, new Vector3(peak.x, 3.4f, peak.z), 21f, 34f, 55f, Path.Combine(outDir, "03_rotated_camera_Q.png"));
 
             Teleport(ctrl, nav.CellCenterX(68), nav.CellCenterZ(28));
             ctrl.FaceHeroTowards(seat);
             ctrl.HeroAnimator?.EvaluateGraphStepForBatch(0.2f);
             Physics.SyncTransforms();
             CaptureTactical(cam, new Vector3(seat.x + 0.8f, seat.y, seat.z - 0.6f), 12f, 36f, -35f, Path.Combine(outDir, "04_hero_on_plateau.png"));
+
+            // Plano geral: o pico no contexto da clareira (arco da caverna ao norte, junção a oeste)
+            Teleport(ctrl, nav.CellCenterX(62), nav.CellCenterZ(28));
+            ctrl.FaceHeroTowards(seat);
+            ctrl.HeroAnimator?.EvaluateGraphStepForBatch(0.2f);
+            Physics.SyncTransforms();
+            CaptureTactical(cam, new Vector3(peak.x - 3.0f, 2.0f, peak.z + 1.5f), 40f, 40f, -35f, Path.Combine(outDir, "04b_wide_game_camera.png"));
 
             // Diálogo em balões logo após o vídeo (aqui: arquivo ausente → pula o vídeo e abre o diálogo no mesmo frame)
             bool sceneDone = false, joinAsked = false, dlgSkipped = false;

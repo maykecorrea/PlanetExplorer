@@ -316,22 +316,36 @@ namespace PlanetDiscover.Core.Story
             }
         }
 
-        // ==================== MONTANHA DA MEDITAÇÃO DE VALERIUS KORR (Personagem Leste) ====================
-        // Morro pequeno no lugar da clareira (x 64..70, y 25..31): platô 4×3 no topo (nível 10 = 4,5 m) com Valerius
-        // meditando em (66, 27) e escadaria em "L" pela face sul (visível na câmera padrão), 1 degrau do grid por tile:
-        // (63,30)=3 → (68,30)=8 → (68,29)=9 → platô (68,28)=10. O resto do retângulo é rocha não-andável.
-        public const int MeditationHillMinX = 64, MeditationHillMaxX = 70, MeditationHillMinY = 25, MeditationHillMaxY = 31;
+        // ==================== PICO DA MEDITAÇÃO DE VALERIUS KORR (Personagem Leste) ====================
+        // Pico rochoso orgânico no canto sudeste da clareira (x 64..70, y 23..33), encostado nas paredes de rocha do leste
+        // (x 71) e do sul (y 34). Platô pequeno e natural no nível 14 (6,3 m) com Valerius meditando em (66, 27); o topo de
+        // rocha atrás dele sobe a ~8,4 m. Acesso por uma trilha sinuosa de lajes, 1 degrau do grid (0,45 m) por tile:
+        // sobe pela face sul (y 32, oeste → leste), vira para o norte pela face leste (x 69) e entra no platô por (68, 28).
+        // O resto do retângulo é rocha não-andável; a coluna x 63 e as linhas 21–22 continuam livres em volta.
+        public const int MeditationHillMinX = 64, MeditationHillMaxX = 70, MeditationHillMinY = 23, MeditationHillMaxY = 33;
         public const int MeditationPlateauMinX = 65, MeditationPlateauMaxX = 68, MeditationPlateauMinY = 26, MeditationPlateauMaxY = 28;
-        public const int MeditationPlateauElevation = 10;
+        public const int MeditationPlateauElevation = 14;
 
-        /// <summary>Células da escadaria em ordem de subida (x, y, degrau). A última encosta no platô.</summary>
-        public static readonly (int x, int y, int elev)[] MeditationStairCells =
+        /// <summary>Células andáveis do platô (forma irregular dentro do retângulo 65..68 × 26..28).</summary>
+        public static readonly (int x, int y)[] MeditationPlateauCells =
         {
-            (63, 30, 3), (64, 30, 4), (65, 30, 5), (66, 30, 6), (67, 30, 7), (68, 30, 8), (68, 29, 9)
+            (65, 26), (66, 26), (67, 26),
+            (65, 27), (66, 27), (67, 27),
+            (66, 28), (67, 28), (68, 28)
         };
 
-        public static bool IsMeditationPlateauCell(int x, int y) =>
-            x >= MeditationPlateauMinX && x <= MeditationPlateauMaxX && y >= MeditationPlateauMinY && y <= MeditationPlateauMaxY;
+        /// <summary>Trilha em ordem de subida (x, y, degrau). A 1ª encosta no chão da clareira; a última encosta no platô.</summary>
+        public static readonly (int x, int y, int elev)[] MeditationStairCells =
+        {
+            (63, 32, 3), (64, 32, 4), (65, 32, 5), (66, 32, 6), (67, 32, 7), (68, 32, 8),
+            (69, 32, 9), (69, 31, 10), (69, 30, 11), (69, 29, 12), (68, 29, 13)
+        };
+
+        public static bool IsMeditationPlateauCell(int x, int y)
+        {
+            foreach (var c in MeditationPlateauCells) if (c.x == x && c.y == y) return true;
+            return false;
+        }
 
         private void CarveValeriusMeditationHill()
         {
@@ -340,15 +354,15 @@ namespace PlanetDiscover.Core.Story
             {
                 Kinds[x, y] = KharDunTileKind.CliffRock;
                 Walkable[x, y] = false;
-                // Bloco do dresser fica SEMPRE abaixo da rocha esculpida em runtime (mureta sul e canto sudeste são baixos)
-                ElevationSteps[x, y] = y == MeditationHillMaxY ? 1 : (x >= 69 && y >= 29 ? 4 : 9);
+                // Bloco de rocha do dresser fica SEMPRE abaixo da superfície esculpida em runtime (saia baixa nas bordas)
+                bool edge = x == MeditationHillMinX || y == MeditationHillMinY || y == MeditationHillMaxY;
+                ElevationSteps[x, y] = edge ? 1 : 3;
             }
-            for (int x = MeditationPlateauMinX; x <= MeditationPlateauMaxX; x++)
-            for (int y = MeditationPlateauMinY; y <= MeditationPlateauMaxY; y++)
+            foreach (var c in MeditationPlateauCells)
             {
-                Kinds[x, y] = KharDunTileKind.EastPersonagem;
-                Walkable[x, y] = true;
-                ElevationSteps[x, y] = MeditationPlateauElevation;
+                Kinds[c.x, c.y] = KharDunTileKind.EastPersonagem;
+                Walkable[c.x, c.y] = true;
+                ElevationSteps[c.x, c.y] = MeditationPlateauElevation;
             }
             foreach (var c in MeditationStairCells)
             {

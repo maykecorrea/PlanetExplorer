@@ -17,16 +17,16 @@ namespace PlanetDiscover.Tests.EditMode
         private static KharDunCenarioAGridData Grid() => KharDunCenarioAGridData.Build();
 
         [Test]
-        public void Hill_PlateauIsWalkableAt4_5m_AndValeriusSocketSitsOnIt()
+        public void Hill_PlateauIsWalkableAt6_3m_AndValeriusSocketSitsOnIt()
         {
             var g = Grid();
             var s = g.Sockets.Find(k => k.Name == "Socket_Personagem_Leste");
             Assert.IsNotNull(s);
             Assert.IsTrue(KharDunCenarioAGridData.IsMeditationPlateauCell(s.GridX, s.GridY), "Valerius continua no mesmo ponto, agora no platô");
             Assert.IsTrue(g.Walkable[s.GridX, s.GridY]);
-            Assert.AreEqual(4.5f, g.GetWorldYAt(s.GridX, s.GridY), 0.001f);
+            Assert.AreEqual(6.3f, g.GetWorldYAt(s.GridX, s.GridY), 0.001f);
             float floorAround = g.GetWorldYAt(62, 27);
-            Assert.That(g.GetWorldYAt(s.GridX, s.GridY) - floorAround, Is.InRange(3.5f, 4.2f), "morro de ~4 m acima do chão vizinho");
+            Assert.That(g.GetWorldYAt(s.GridX, s.GridY) - floorAround, Is.InRange(5.0f, 6.0f), "platô ~5,4 m acima do chão (pico de 6–8 m com o cume)");
         }
 
         [Test]
@@ -34,7 +34,8 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var g = Grid();
             var stairs = KharDunCenarioAGridData.MeditationStairCells;
-            int prev = g.ElevationSteps[62, 30];
+            int prev = g.ElevationSteps[62, 32];
+            Assert.IsTrue(g.Walkable[62, 32], "pé da trilha encosta no chão da clareira");
             foreach (var c in stairs)
             {
                 Assert.IsTrue(g.Walkable[c.x, c.y], $"degrau ({c.x},{c.y}) andável");
@@ -47,7 +48,17 @@ namespace PlanetDiscover.Tests.EditMode
             for (int x = KharDunCenarioAGridData.MeditationHillMinX; x <= KharDunCenarioAGridData.MeditationHillMaxX; x++)
             for (int y = KharDunCenarioAGridData.MeditationHillMinY; y <= KharDunCenarioAGridData.MeditationHillMaxY; y++)
                 if (g.Walkable[x, y]) walk++;
-            Assert.AreEqual(12 + 6, walk, "só platô 4×3 + 6 degraus dentro do retângulo do morro são andáveis");
+            Assert.AreEqual(KharDunCenarioAGridData.MeditationPlateauCells.Length + 10, walk, "só platô (9) + 10 células da trilha dentro do retângulo do pico são andáveis");
+            // trilha sinuosa: muda de direção pelo menos 2 vezes (não é uma escada reta)
+            int turns = 0;
+            for (int i = 2; i < stairs.Length; i++)
+            {
+                int dx0 = stairs[i - 1].x - stairs[i - 2].x, dy0 = stairs[i - 1].y - stairs[i - 2].y;
+                int dx1 = stairs[i].x - stairs[i - 1].x, dy1 = stairs[i].y - stairs[i - 1].y;
+                Assert.AreEqual(1, Math.Abs(dx1) + Math.Abs(dy1), "trilha contínua, 4-vizinhos");
+                if (dx0 != dx1 || dy0 != dy1) turns++;
+            }
+            Assert.GreaterOrEqual(turns, 2);
         }
 
         private static bool SegmentTouchesCell(NavPoint a, NavPoint b, int cx, int cy)
@@ -72,7 +83,7 @@ namespace PlanetDiscover.Tests.EditMode
             var path = new List<NavPoint>();
             Assert.IsTrue(nav.FindPath(60, 21, 67, 27, path), "A* acha caminho da junção até o platô");
             // FindPath devolve waypoints já suavizados (string-pulling): cada trecho tem de ser um segmento livre
-            Assert.GreaterOrEqual(path.Count, 3, "sobe em mais de um trecho (escada em L)");
+            Assert.GreaterOrEqual(path.Count, 3, "sobe em mais de um trecho (trilha sinuosa)");
             for (int i = 1; i < path.Count; i++)
                 Assert.IsTrue(nav.HasClearSegment(path[i - 1].GridX, path[i - 1].GridY, path[i].GridX, path[i].GridY),
                     $"trecho {i - 1}->{i} livre e com degraus ≤ 1");
@@ -100,16 +111,27 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(g.GetWorldYAt(c.x, c.y), y, 0.3f, $"piso real do degrau ({c.x},{c.y}) perto do grid (raycast aceita +0,6/-1,6)");
             }
             Vector3 seat = ValeriusMeditationHill.CellCenter(66, 27, 0f);
-            Assert.AreEqual(4.5f, ValeriusMeditationHill.WalkSurfaceY(seat.x, seat.z), 0.001f);
-            // Subida contínua: nenhum salto > 0,25 m a cada 10 cm do trecho A
-            float last = ValeriusMeditationHill.WalkSurfaceY(ValeriusMeditationHill.CellMinX(63) + 0.01f, ValeriusMeditationHill.CellMinZ(30) + 0.8f);
-            for (float x = ValeriusMeditationHill.CellMinX(63) + 0.1f; x < ValeriusMeditationHill.CellMinX(69); x += 0.1f)
+            Assert.AreEqual(6.3f, ValeriusMeditationHill.WalkSurfaceY(seat.x, seat.z), 0.001f);
+            // Subida contínua: anda pela linha central (célula a célula) a cada 5 cm; nenhum salto > 0,06 m
+            var cells = KharDunCenarioAGridData.MeditationStairCells;
+            var pts = new List<Vector3>();
+            Vector3 c0 = ValeriusMeditationHill.CellCenter(cells[0].x, cells[0].y, 0f);
+            pts.Add(c0 + new Vector3(-0.79f, 0f, 0f));
+            foreach (var c in cells) pts.Add(ValeriusMeditationHill.CellCenter(c.x, c.y, 0f));
+            pts.Add(ValeriusMeditationHill.CellCenter(68, 28, 0f));
+            float last = 0.9f;
+            for (int i = 1; i < pts.Count; i++)
+            for (float t = 0f; t <= 1f; t += 0.05f / Vector3.Distance(pts[i - 1], pts[i]))
             {
-                float y = ValeriusMeditationHill.WalkSurfaceY(x, ValeriusMeditationHill.CellMinZ(30) + 0.8f);
-                Assert.IsFalse(float.IsNaN(y));
-                Assert.Less(Mathf.Abs(y - last), 0.25f);
+                Vector3 q = Vector3.Lerp(pts[i - 1], pts[i], t);
+                float y = ValeriusMeditationHill.WalkSurfaceY(q.x, q.z);
+                Assert.IsFalse(float.IsNaN(y), $"piso em {q}");
+                Assert.Less(Mathf.Abs(y - last), 0.06f, $"sem degrau duro em {q}");
                 last = y;
             }
+            Assert.AreEqual(6.3f, last, 0.001f, "chega no nível do platô");
+            // Fora da trilha/platô (rocha do pico) não há piso andável
+            Assert.IsTrue(float.IsNaN(ValeriusMeditationHill.WalkSurfaceY(ValeriusMeditationHill.CellCenter(66, 30, 0f).x, ValeriusMeditationHill.CellCenter(66, 30, 0f).z)));
         }
 
         [Test]
@@ -123,12 +145,12 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void Rules_TriggerAt5m_OnlyOnTheSameLevel()
         {
-            // Mestre no platô (y 4,5). Herói no último degrau (y 4,05, 3,2 m de distância): dispara
-            Assert.IsTrue(MeditatingMentorCutsceneRules.IsWithinTrigger(109.6f, 4.05f, 23.2f, 106.4f, 4.5f, 26.4f), "último degrau (4,55 m)");
-            Assert.IsTrue(MeditatingMentorCutsceneRules.IsWithinTrigger(108.0f, 4.5f, 26.4f, 106.4f, 4.5f, 26.4f));
-            Assert.IsFalse(MeditatingMentorCutsceneRules.IsWithinTrigger(112.0f, 4.5f, 26.4f, 106.4f, 4.5f, 26.4f), "5,6 m: fora");
-            // Ao pé do morro, 3 m na horizontal mas 3,6 m abaixo: não dispara
-            Assert.IsFalse(MeditatingMentorCutsceneRules.IsWithinTrigger(106.4f, 0.9f, 23.4f, 106.4f, 4.5f, 26.4f));
+            // Mestre no platô (y 6,3). Herói no último trecho da trilha (68,29) (y 6,05, 4,5 m de distância): dispara
+            Assert.IsTrue(MeditatingMentorCutsceneRules.IsWithinTrigger(109.6f, 6.05f, 23.2f, 106.4f, 6.3f, 26.4f), "fim da trilha (4,5 m)");
+            Assert.IsTrue(MeditatingMentorCutsceneRules.IsWithinTrigger(108.0f, 6.3f, 26.4f, 106.4f, 6.3f, 26.4f));
+            Assert.IsFalse(MeditatingMentorCutsceneRules.IsWithinTrigger(111.2f, 5.6f, 21.6f, 106.4f, 6.3f, 26.4f), "trilha (69,30): 6,8 m, fora");
+            // Ao pé do pico, 3 m na horizontal mas 5,4 m abaixo: não dispara
+            Assert.IsFalse(MeditatingMentorCutsceneRules.IsWithinTrigger(106.4f, 0.9f, 23.4f, 106.4f, 6.3f, 26.4f));
         }
 
         [Test]
