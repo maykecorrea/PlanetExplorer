@@ -240,6 +240,8 @@ namespace PlanetDiscover.Presentation
                                ?? Resources.Load<GameObject>("Models/Props/checkpoint_disc_anu");
                 if (cpPrefab != null)
                     AttachPrefab(cpSocket, cpPrefab, 0.95f);
+                else
+                    Debug.LogError($"{InteractableVisualGuard.LogTag} Socket_Checkpoint_Crash sem modelo 3D: nenhum prefab de checkpoint em Resources.");
             }
 
             // 4. Escombros metálicos ao longo da trilha (prontos para swap quando o usuário criar Models/Chapter01/wreckage_debris)

@@ -464,10 +464,25 @@ namespace PlanetDiscover.EditorTools
             }
             var arenas = GameObject.Find("04_Arenas_Crystals_Lanterns_Cover");
             float caveX = KharDunCenarioAGridData.GridToWorldX(57);
+            // TRAVA (29/11): este passe apagava o prop_crystal_pedestal dos Checkpoints B/C (é "crystal" e fica longe da
+            // caverna) e o jogador via só o prompt "[F] Ativar Checkpoint" no chão. Nada que esteja em cima de um socket
+            // com prompt (checkpoint, baú, NPC, portal...) pode ser removido aqui.
+            var promptPoints = new List<Vector3>();
+            var sockRoot = GameObject.Find("06_Gameplay_Sockets_And_Triggers") ?? GameObject.Find("05_Gameplay_Sockets_And_Triggers");
+            if (sockRoot != null)
+                foreach (Transform s in sockRoot.transform)
+                    if (InteractableVisualGuard.IsPromptSocketName(s.name)) promptPoints.Add(s.position);
+            bool NearPrompt(Vector3 p)
+            {
+                foreach (var q in promptPoints)
+                    if (new Vector2(p.x - q.x, p.z - q.z).sqrMagnitude < 3.2f * 3.2f) return true;
+                return false;
+            }
             if (arenas != null)
             {
                 foreach (Transform ch in arenas.transform)
                 {
+                    if (NearPrompt(ch.position)) continue; // visual/luz de interagível: nunca é "confete"
                     IsPropInstance(ch.gameObject, out string asset);
                     string n = (asset ?? ch.name).ToLowerInvariant();
                     bool nearCave = ch.position.x >= caveX;
