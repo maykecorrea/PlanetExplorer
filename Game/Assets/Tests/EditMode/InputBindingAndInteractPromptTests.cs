@@ -50,13 +50,16 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Rebind_Interact_ToG_UpdatesKeycap()
+        public void Rebind_Interact_ToFreeKey_UpdatesKeycap()
         {
+            // G já é "Combo da arma" na superfície (conflito legítimo); H está livre em todos os contextos.
             var map = new InputBindingMap();
-            Assert.IsTrue(map.TryRebind(GameInputAction.Interact, Key.G, out _));
-            Assert.AreEqual(Key.G, map.GetKey(GameInputAction.Interact));
-            Assert.AreEqual("G", map.KeycapOf(GameInputAction.Interact));
-            Assert.AreEqual("[G] Abrir Baú", InputBindingMap.FormatInteractPrompt(map.KeycapOf(GameInputAction.Interact), "Abrir Baú"));
+            Assert.IsFalse(map.TryRebind(GameInputAction.Interact, Key.G, out var gConflict));
+            Assert.AreEqual(GameInputAction.WeaponCombo, gConflict);
+            Assert.IsTrue(map.TryRebind(GameInputAction.Interact, Key.H, out _));
+            Assert.AreEqual(Key.H, map.GetKey(GameInputAction.Interact));
+            Assert.AreEqual("H", map.KeycapOf(GameInputAction.Interact));
+            Assert.AreEqual("[H] Abrir Baú", InputBindingMap.FormatInteractPrompt(map.KeycapOf(GameInputAction.Interact), "Abrir Baú"));
         }
 
         [Test]
