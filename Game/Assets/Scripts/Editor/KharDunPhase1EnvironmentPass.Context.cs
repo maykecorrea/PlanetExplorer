@@ -243,12 +243,12 @@ namespace PlanetDiscover.EditorTools
                             Key("3_Rocha", 77f, new Color(0.98f, 0.84f, 0.70f), 1.30f, new Vector3(44f, -55f, 0f), 0.85f,
                                 new Color(0.34f, 0.34f, 0.36f), new Color(0.27f, 0.24f, 0.21f), new Color(0.14f, 0.12f, 0.10f),
                                 new Color(0.46f, 0.41f, 0.36f), 0.0105f, -0.05f, -4f, 14f, new Color(1.00f, 0.98f, 0.96f), 0.22f),
-                            Key("4_EntradaCaverna", 104f, new Color(0.90f, 0.80f, 0.70f), 0.95f, new Vector3(48f, -50f, 0f), 0.88f,
-                                new Color(0.18f, 0.19f, 0.22f), new Color(0.12f, 0.12f, 0.13f), new Color(0.05f, 0.05f, 0.06f),
-                                new Color(0.16f, 0.16f, 0.18f), 0.0130f, -0.12f, -8f, 16f, new Color(0.95f, 0.97f, 1.00f), 0.28f)
+                            Key("4_EntradaCaverna", 104f, new Color(0.90f, 0.80f, 0.70f), 1.15f, new Vector3(48f, -50f, 0f), 0.88f,
+                                new Color(0.26f, 0.27f, 0.30f), new Color(0.18f, 0.18f, 0.19f), new Color(0.08f, 0.08f, 0.09f),
+                                new Color(0.16f, 0.16f, 0.18f), 0.0130f, -0.02f, -8f, 16f, new Color(0.95f, 0.97f, 1.00f), 0.28f)
                         };
                     case Cenario.B:
-                        return new[]
+                        return CaveReadable(new[]
                         {
                             Key("5_CavernaFunda", 20f, new Color(0.55f, 0.68f, 0.95f), 0.18f, new Vector3(60f, -30f, 0f), 0.90f,
                                 new Color(0.10f, 0.13f, 0.19f), new Color(0.06f, 0.08f, 0.12f), new Color(0.03f, 0.035f, 0.05f),
@@ -256,9 +256,9 @@ namespace PlanetDiscover.EditorTools
                             Key("5_CavernaEntrada", 66f, new Color(0.70f, 0.78f, 0.95f), 0.30f, new Vector3(55f, -40f, 0f), 0.90f,
                                 new Color(0.14f, 0.16f, 0.20f), new Color(0.09f, 0.10f, 0.13f), new Color(0.04f, 0.045f, 0.06f),
                                 new Color(0.06f, 0.065f, 0.08f), 0.014f, -0.06f, -8f, 16f, new Color(0.94f, 0.97f, 1.00f), 0.28f)
-                        };
+                        });
                     default:
-                        return new[]
+                        return CaveReadable(new[]
                         {
                             Key("5_BossMagma", 12f, new Color(1.00f, 0.55f, 0.30f), 0.16f, new Vector3(58f, 60f, 0f), 0.90f,
                                 new Color(0.12f, 0.08f, 0.07f), new Color(0.09f, 0.05f, 0.04f), new Color(0.06f, 0.03f, 0.02f),
@@ -269,8 +269,34 @@ namespace PlanetDiscover.EditorTools
                             Key("5_EntradaPortal", 86f, new Color(0.62f, 0.66f, 0.95f), 0.18f, new Vector3(60f, -30f, 0f), 0.90f,
                                 new Color(0.10f, 0.11f, 0.18f), new Color(0.06f, 0.07f, 0.11f), new Color(0.03f, 0.03f, 0.05f),
                                 new Color(0.04f, 0.04f, 0.07f), 0.016f, -0.08f, -10f, 18f, new Color(0.92f, 0.94f, 1.00f), 0.32f)
-                        };
+                        });
                 }
+            }
+
+            /// <summary>Ganho de legibilidade da caverna (QA 29/11): os valores do plano davam quadro quase preto
+            /// (luminância média 0,4–9 de 255). Estilo Diablo: escuro, mas o chão e as paredes perto do herói ainda leem;
+            /// os cristais/fogo continuam sendo as manchas de luz principais.</summary>
+            private const float CaveSunGain = 3.5f;
+            private const float CaveAmbientGain = 3.4f;
+            private const float CaveExposureAdd = 0.55f;
+            private const float CaveContrastAdd = -6f;
+            private const float CaveFogGain = 0.7f;
+
+            private static KharDunAtmosphereKey[] CaveReadable(KharDunAtmosphereKey[] keys)
+            {
+                for (int i = 0; i < keys.Length; i++)
+                {
+                    var k = keys[i];
+                    k.SunIntensity *= CaveSunGain;
+                    k.AmbientSky *= CaveAmbientGain;
+                    k.AmbientEquator *= CaveAmbientGain;
+                    k.AmbientGround *= CaveAmbientGain;
+                    k.PostExposure += CaveExposureAdd;
+                    k.Contrast += CaveContrastAdd;
+                    k.FogDensity *= CaveFogGain;
+                    keys[i] = k;
+                }
+                return keys;
             }
 
             private static KharDunAtmosphereKey Key(string name, float axis, Color sunCol, float sunI, Vector3 sunEuler, float shadow,

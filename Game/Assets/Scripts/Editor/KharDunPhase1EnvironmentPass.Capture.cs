@@ -51,7 +51,9 @@ namespace PlanetDiscover.EditorTools
                     cam.farClipPlane = Mathf.Max(oldFar, 260f);
                     if (atmo != null) atmo.ApplyAt(focus);
                     string file = Path.Combine(dir, $"{ctx.Kind}_{shot.Name}.png");
-                    RenderToPng(cam, file);
+                    var hidden = EmulateOccluderFader(cam, focus);
+                    try { RenderToPng(cam, file); }
+                    finally { RestoreOccluders(hidden); }
                 }
             }
             finally
@@ -64,6 +66,45 @@ namespace PlanetDiscover.EditorTools
             Debug.Log($"[EnvFase1] Cenário {ctx.Kind}: {ctx.Shots.Count} capturas '{phase}' em {dir}");
         }
 
+        /// <summary>
+        /// Mesmo teste do <see cref="KharDunEdgeOccluderFader"/> (que só roda em Play): as bordas entre a câmera e o foco
+        /// viram "só sombra" na captura, como no jogo. Sem isso a câmera tática fica dentro/atrás dos paredões.
+        /// </summary>
+        private static System.Collections.Generic.List<(Renderer r, UnityEngine.Rendering.ShadowCastingMode mode, bool enabled)>
+            EmulateOccluderFader(Camera cam, Vector3 focus)
+        {
+            var list = new System.Collections.Generic.List<(Renderer, UnityEngine.Rendering.ShadowCastingMode, bool)>();
+            var fader = Object.FindFirstObjectByType<KharDunEdgeOccluderFader>();
+            if (fader == null || fader.EdgeRenderers == null) return list;
+            Vector3 origin = cam.transform.position;
+            Vector3 target = focus + Vector3.up * fader.HeroAimHeight;
+            Vector3 d = target - origin;
+            float dist = d.magnitude;
+            if (dist < 0.01f) return list;
+            var ray = new Ray(origin, d / dist);
+            foreach (var r in fader.EdgeRenderers)
+            {
+                if (r == null) continue;
+                Bounds b = r.bounds;
+                b.Expand(fader.BoundsPadding);
+                if (!(b.IntersectRay(ray, out float hit) && hit < dist - 0.5f)) continue;
+                list.Add((r, r.shadowCastingMode, r.enabled));
+                if (r.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.Off) r.enabled = false;
+                else r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+            }
+            return list;
+        }
+
+        private static void RestoreOccluders(System.Collections.Generic.List<(Renderer r, UnityEngine.Rendering.ShadowCastingMode mode, bool enabled)> list)
+        {
+            foreach (var e in list)
+            {
+                if (e.r == null) continue;
+                e.r.shadowCastingMode = e.mode;
+                e.r.enabled = e.enabled;
+            }
+        }
+
         private static void RenderToPng(Camera cam, string file)
         {
             var rt = RenderTexture.GetTemporary(CaptureWidth, CaptureHeight, 24, RenderTextureFormat.ARGB32);
@@ -74,6 +115,9 @@ namespace PlanetDiscover.EditorTools
             try
             {
                 cam.targetTexture = rt;
+                // Aquecimento: o 1º render depois de abrir a cena sai com o shadow map errado (deserto inteiro em
+                // sombra listrada). Só acontece na captura do editor, não no jogo; renderizar 2x resolve.
+                cam.Render();
                 cam.Render();
                 RenderTexture.active = rt;
                 tex = new Texture2D(CaptureWidth, CaptureHeight, TextureFormat.RGB24, false);

@@ -17,6 +17,11 @@ namespace PlanetDiscover.EditorTools
             public bool Shadows;
             public bool StraightWall;
             public float Advance = 0.78f;
+            /// <summary>Maior largura/profundidade (m) de uma peça. Os modelos de penhasco são achatados: escalar só pela
+            /// altura gerava blocos de 50–75 m que invadiam o mapa e sombreavam o deserto inteiro. Acima disso a peça é
+            /// esticada só em Y (até <see cref="MaxYStretch"/>).</summary>
+            public float MaxFootprint = 12f;
+            public float MaxYStretch = 2.2f;
         }
 
         private struct EdgeSide
@@ -58,14 +63,14 @@ namespace PlanetDiscover.EditorTools
             RingSpec[] rings = ctx.IsCave
                 ? new[]
                 {
-                    new RingSpec { OffsetMin = 1.0f, OffsetMax = 1.6f, HeightMin = 9f, HeightMax = 11f, Shadows = true, StraightWall = true, Advance = 0.92f },
-                    new RingSpec { OffsetMin = 6f, OffsetMax = 10f, HeightMin = 13f, HeightMax = 18f, Shadows = false }
+                    new RingSpec { OffsetMin = 1.0f, OffsetMax = 1.6f, HeightMin = 9f, HeightMax = 11f, Shadows = true, StraightWall = true, Advance = 0.92f, MaxFootprint = 14f },
+                    new RingSpec { OffsetMin = 6f, OffsetMax = 10f, HeightMin = 13f, HeightMax = 18f, Shadows = false, MaxFootprint = 12f }
                 }
                 : new[]
                 {
-                    new RingSpec { OffsetMin = 3f, OffsetMax = 6f, HeightMin = 5f, HeightMax = 8f, Shadows = true },
-                    new RingSpec { OffsetMin = 10f, OffsetMax = 15f, HeightMin = 11f, HeightMax = 17f, Shadows = true },
-                    new RingSpec { OffsetMin = 22f, OffsetMax = 30f, HeightMin = 18f, HeightMax = 28f, Shadows = false, Advance = 0.7f }
+                    new RingSpec { OffsetMin = 3f, OffsetMax = 6f, HeightMin = 5f, HeightMax = 8f, Shadows = true, MaxFootprint = 9f },
+                    new RingSpec { OffsetMin = 10f, OffsetMax = 15f, HeightMin = 11f, HeightMax = 17f, Shadows = true, MaxFootprint = 14f },
+                    new RingSpec { OffsetMin = 22f, OffsetMax = 30f, HeightMin = 18f, HeightMax = 28f, Shadows = false, Advance = 0.7f, MaxFootprint = 22f }
                 };
 
             Vector3 center = new Vector3(ctx.Wm * 0.5f, 0f, ctx.Hm * 0.5f);
@@ -73,6 +78,9 @@ namespace PlanetDiscover.EditorTools
             {
                 RingSpec ring = rings[r];
                 float o = (ring.OffsetMin + ring.OffsetMax) * 0.5f;
+                // Nenhuma peça do anel pode entrar no retângulo do grid + a folga mínima do anel.
+                float inset = ring.StraightWall ? 0.05f : Mathf.Max(0.5f, ring.OffsetMin * 0.6f);
+                Rect keepOut = Rect.MinMaxRect(-inset, -inset, ctx.Wm + inset, ctx.Hm + inset);
                 EdgeSide[] sides =
                 {
                     new EdgeSide(new Vector3(-o, 0f, -o), new Vector3(ctx.Wm + o, 0f, -o), Vector3.back),
@@ -106,7 +114,8 @@ namespace PlanetDiscover.EditorTools
 
                         EdgePick pick = PickEdgeAsset(ctx, p, ring.StraightWall, rng);
                         Material mat = EdgeMaterial(pick.Asset, pick.TintKey, pick.Tint);
-                        float width = SpawnEdgeProp(pick.Asset, root, p, -side.Outward, dir, h, ring.StraightWall, mat, ring.Shadows, rng, outRenderers);
+                        float width = SpawnEdgeProp(pick.Asset, root, p, -side.Outward, dir, h, ring.StraightWall, mat, ring.Shadows, rng, outRenderers,
+                            ring.MaxFootprint, ring.MaxYStretch, keepOut);
                         t += Mathf.Max(ring.StraightWall ? 1.5f : 2.2f, width * ring.Advance);
                     }
                 }
@@ -126,7 +135,8 @@ namespace PlanetDiscover.EditorTools
                     inward.y = 0f;
                     EdgePick pick = PickEdgeAsset(ctx, p, false, rng);
                     SpawnEdgeProp(pick.Asset, root, p, inward.normalized, Vector3.right, h, false,
-                        EdgeMaterial(pick.Asset, pick.TintKey, pick.Tint), ring.Shadows, rng, outRenderers);
+                        EdgeMaterial(pick.Asset, pick.TintKey, pick.Tint), ring.Shadows, rng, outRenderers,
+                        ring.MaxFootprint, ring.MaxYStretch, keepOut);
                 }
             }
         }
@@ -200,7 +210,8 @@ namespace PlanetDiscover.EditorTools
 
         /// <summary>Instancia um prop de borda, escala para a altura, alinha e assenta no chão. Retorna a largura ao longo da borda.</summary>
         private static float SpawnEdgeProp(string asset, Transform parent, Vector3 pos, Vector3 inward, Vector3 edgeDir, float height,
-            bool alignToEdge, Material mat, bool shadows, System.Random rng, List<Renderer> outRenderers)
+            bool alignToEdge, Material mat, bool shadows, System.Random rng, List<Renderer> outRenderers,
+            float maxFootprint = 0f, float maxYStretch = 1f, Rect? keepOut = null)
         {
             var prefab = LoadModel(asset);
             if (prefab == null)
@@ -222,7 +233,18 @@ namespace PlanetDiscover.EditorTools
                 Object.DestroyImmediate(inst);
                 return 4f;
             }
-            if (b0.size.y > 0.001f) inst.transform.localScale *= height / b0.size.y;
+            if (b0.size.y > 0.001f)
+            {
+                float s = height / b0.size.y;
+                float horiz = Mathf.Max(b0.size.x, b0.size.z);
+                float sy = s;
+                if (maxFootprint > 0f && horiz * s > maxFootprint)
+                {
+                    s = maxFootprint / horiz;
+                    sy = Mathf.Min(height / b0.size.y, s * Mathf.Max(1f, maxYStretch));
+                }
+                inst.transform.localScale = Vector3.Scale(inst.transform.localScale, new Vector3(s, sy, s));
+            }
 
             float yaw;
             if (alignToEdge)
@@ -242,6 +264,29 @@ namespace PlanetDiscover.EditorTools
             Physics.SyncTransforms();
             Bounds b = RendererBounds(inst, out _);
             inst.transform.position += new Vector3(0f, pos.y - b.min.y, 0f);
+
+            if (keepOut.HasValue)
+            {
+                // Empurra para fora (pelo eixo do "inward") até a caixa não invadir o mapa.
+                Rect k = keepOut.Value;
+                bool overlap = b.max.x > k.xMin && b.min.x < k.xMax && b.max.z > k.yMin && b.min.z < k.yMax;
+                if (overlap)
+                {
+                    float sx = float.PositiveInfinity, sz = float.PositiveInfinity;
+                    if (inward.x > 0.05f) sx = b.max.x - k.xMin;       // fora = -x
+                    else if (inward.x < -0.05f) sx = k.xMax - b.min.x; // fora = +x
+                    if (inward.z > 0.05f) sz = b.max.z - k.yMin;
+                    else if (inward.z < -0.05f) sz = k.yMax - b.min.z;
+                    Vector3 shift = sx <= sz
+                        ? new Vector3(-Mathf.Sign(inward.x) * sx, 0f, 0f)
+                        : new Vector3(0f, 0f, -Mathf.Sign(inward.z) * sz);
+                    if (!float.IsInfinity(sx) || !float.IsInfinity(sz))
+                    {
+                        inst.transform.position += shift;
+                        b.center += shift;
+                    }
+                }
+            }
 
             var renderers = inst.GetComponentsInChildren<Renderer>(true);
             foreach (var r in renderers)

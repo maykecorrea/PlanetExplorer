@@ -51,6 +51,9 @@ namespace PlanetDiscover.EditorTools
             sun.shadows = LightShadows.Soft;
             sun.shadowBias = 0.04f;
             sun.shadowNormalBias = 0.35f;
+            // QA 29/11: com os paredões grandes do anel, o near plane padrão (0,2) "achatava" (pancaking) os triângulos
+            // enormes fora da cascata e sombreava o deserto inteiro com listras. 10 m resolve sem perder sombra perto.
+            sun.shadowNearPlane = 10f;
 
             int kept = 0, removed = 0;
             foreach (var l in lights)
@@ -247,9 +250,10 @@ namespace PlanetDiscover.EditorTools
                 {
                     float wallDim = cliff ? 0.70f : 1f;
                     SetLayer(m, "Sand", TexSand, TexSandN, new Color(0.70f, 0.64f, 0.56f) * wallDim, 0.80f, 0.10f);
-                    SetLayer(m, "Rock", TexSlate, TexSlateN, new Color(0.62f, 0.66f, 0.74f) * wallDim, 0.60f, 0.26f);
-                    SetLayer(m, "Cave", TexBasalt, TexBasaltN, new Color(0.58f, 0.64f, 0.74f) * wallDim, 0.67f, 0.32f);
-                    m.SetColor("_VeinGlowColor", cliff ? new Color(0.05f, 0.33f, 0.40f) : new Color(0.07f, 0.50f, 0.58f));
+                    // QA 29/11: albedo +35% e veio ciano ~1/3 — antes o chão virava preto com rede neon por cima.
+                    SetLayer(m, "Rock", TexSlate, TexSlateN, new Color(0.84f, 0.89f, 1.00f) * wallDim, 0.60f, 0.26f);
+                    SetLayer(m, "Cave", TexBasalt, TexBasaltN, new Color(0.80f, 0.86f, 1.00f) * wallDim, 0.67f, 0.32f);
+                    m.SetColor("_VeinGlowColor", cliff ? new Color(0.02f, 0.12f, 0.15f) : new Color(0.025f, 0.18f, 0.21f));
                     m.SetFloat("_NormalStrength", cliff ? 0.8f : 0.6f);
                     m.SetFloat("_KindBrightness", cliff ? 0f : 0.15f);
                     m.SetFloat("_AOStrength", 0.8f);
