@@ -142,6 +142,13 @@ namespace PlanetDiscover.EditorTools
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
+        /// <summary>smoothstep do HLSL (o Mathf.SmoothStep do Unity é outra coisa: interpola from→to).</summary>
+        private static float Sstep(float e0, float e1, float x)
+        {
+            float t = Mathf.Clamp01((x - e0) / (e1 - e0));
+            return t * t * (3f - 2f * t);
+        }
+
         private static float Fbm(float x, float y, int oct = 4)
         {
             float a = 0.5f, s = 0f, n = 0f;
@@ -158,7 +165,7 @@ namespace PlanetDiscover.EditorTools
         /// <summary>Flipbook 4×4 de chama (512²): língua de fogo distorcida por fbm subindo, quebrando no topo ao longo dos quadros.</summary>
         private static Texture2D FlameFlipbook()
         {
-            const string file = "fx_ls_flame_flipbook_4x4.png";
+            const string file = "fx_ls_flame_flipbook_4x4_v2.png";
             var have = AssetDatabase.LoadAssetAtPath<Texture2D>($"{LightsTexDir}/{file}");
             if (have != null) return have;
             const int tile = 128, n = 4, size = tile * n;
@@ -180,11 +187,11 @@ namespace PlanetDiscover.EditorTools
                     float top = Mathf.Lerp(0.92f, 0.55f, t);
                     float vv = v / top;
                     float width = 0.30f * Mathf.Pow(Mathf.Clamp01(1f - vv), 0.75f) * Mathf.Sqrt(Mathf.Clamp01(vv / 0.12f) * 0.85f + 0.15f);
-                    float body = 1f - Mathf.SmoothStep(width * 0.35f, width, dx);
+                    float body = 1f - Sstep(width * 0.35f, width, dx);
                     // quebra em línguas perto da ponta
-                    float tongues = Mathf.SmoothStep(0.30f, 0.62f, dn2 + (1f - vv) * 0.55f);
-                    float fadeTop = 1f - Mathf.SmoothStep(0.70f, 1.0f, vv + (dn - 0.5f) * 0.35f);
-                    float fadeBottom = Mathf.SmoothStep(0.0f, 0.10f, v);
+                    float tongues = Sstep(0.30f, 0.62f, dn2 + (1f - vv) * 0.55f);
+                    float fadeTop = 1f - Sstep(0.70f, 1.0f, vv + (dn - 0.5f) * 0.35f);
+                    float fadeBottom = Sstep(0.0f, 0.10f, v);
                     float a = Mathf.Clamp01(body * tongues * fadeTop * fadeBottom * Mathf.Lerp(1f, 0.75f, t));
                     float core = Mathf.Clamp01(a * a * 1.3f * (1f - vv * 0.6f));
                     float lum = Mathf.Lerp(0.55f, 1f, core);
@@ -196,7 +203,7 @@ namespace PlanetDiscover.EditorTools
 
         private static Texture2D EmberDot()
         {
-            const string file = "fx_ls_ember_dot.png";
+            const string file = "fx_ls_ember_dot_v2.png";
             var have = AssetDatabase.LoadAssetAtPath<Texture2D>($"{LightsTexDir}/{file}");
             if (have != null) return have;
             const int s = 32;
@@ -214,7 +221,7 @@ namespace PlanetDiscover.EditorTools
 
         private static Texture2D SmokePuff()
         {
-            const string file = "fx_ls_smoke_puff.png";
+            const string file = "fx_ls_smoke_puff_v2.png";
             var have = AssetDatabase.LoadAssetAtPath<Texture2D>($"{LightsTexDir}/{file}");
             if (have != null) return have;
             const int s = 128;
@@ -226,7 +233,7 @@ namespace PlanetDiscover.EditorTools
                 float dx = u * 2f - 1f, dy = v * 2f - 1f;
                 float r = Mathf.Sqrt(dx * dx + dy * dy);
                 float nz = Fbm(u * 4f + 2.3f, v * 4f + 5.1f, 5);
-                float a = Mathf.Clamp01((1f - Mathf.SmoothStep(0.25f, 1f, r + (nz - 0.5f) * 0.6f)) * Mathf.Lerp(0.55f, 1.15f, nz));
+                float a = Mathf.Clamp01((1f - Sstep(0.25f, 1f, r + (nz - 0.5f) * 0.6f)) * Mathf.Lerp(0.55f, 1.15f, nz));
                 float lum = Mathf.Lerp(0.75f, 1f, nz);
                 px[y * s + x] = new Color(lum, lum, lum, a);
             }
@@ -236,7 +243,7 @@ namespace PlanetDiscover.EditorTools
         /// <summary>Cama de brasas (aditiva): disco com pontos incandescentes e veios, borda escura (não acende nada).</summary>
         private static Texture2D CoalBed()
         {
-            const string file = "fx_ls_coal_bed.png";
+            const string file = "fx_ls_coal_bed_v2.png";
             var have = AssetDatabase.LoadAssetAtPath<Texture2D>($"{LightsTexDir}/{file}");
             if (have != null) return have;
             const int s = 128;
@@ -250,7 +257,7 @@ namespace PlanetDiscover.EditorTools
                 float cells = Fbm(u * 9f + 1.3f, v * 9f + 7.7f, 3);
                 float veins = 1f - Mathf.Abs(Fbm(u * 5f + 4.1f, v * 5f + 2.2f, 4) * 2f - 1f);
                 float glow = Mathf.Pow(Mathf.Clamp01((cells - 0.48f) * 3.2f), 1.6f) * 0.9f + Mathf.Pow(veins, 8f) * 0.7f;
-                float center = 1f - Mathf.SmoothStep(0.15f, 0.95f, r);
+                float center = 1f - Sstep(0.15f, 0.95f, r);
                 float a = Mathf.Clamp01(glow * center * 1.2f);
                 px[y * s + x] = new Color(1f, Mathf.Lerp(0.55f, 1f, glow), Mathf.Lerp(0.35f, 0.9f, glow), a);
             }
@@ -261,7 +268,7 @@ namespace PlanetDiscover.EditorTools
         private static Material LogMaterial()
         {
             const int w = 128, h = 256;
-            string fa = "fx_ls_log_albedo.png", fe = "fx_ls_log_emission.png";
+            string fa = "fx_ls_log_albedo_v2.png", fe = "fx_ls_log_emission_v2.png";
             var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>($"{LightsTexDir}/{fa}");
             var emis = AssetDatabase.LoadAssetAtPath<Texture2D>($"{LightsTexDir}/{fe}");
             if (albedo == null || emis == null)
@@ -274,13 +281,13 @@ namespace PlanetDiscover.EditorTools
                     float u = (x + 0.5f) / w, v = (y + 0.5f) / h; // u = volta, v = comprimento (1 = ponta no fogo)
                     float fib = Fbm(u * 22f, v * 2.5f, 4);
                     float cracks = 1f - Mathf.Abs(Fbm(u * 10f + 3f, v * 6f + 1f, 4) * 2f - 1f);
-                    float charK = Mathf.SmoothStep(0.25f, 0.85f, v);
+                    float charK = Sstep(0.25f, 0.85f, v);
                     Color bark = Color.Lerp(new Color(0.20f, 0.13f, 0.08f), new Color(0.11f, 0.075f, 0.05f), fib);
                     Color charC = Color.Lerp(new Color(0.05f, 0.045f, 0.04f), new Color(0.09f, 0.08f, 0.075f), fib);
                     Color c = Color.Lerp(bark, charC, charK) * Mathf.Lerp(1f, 0.55f, Mathf.Pow(cracks, 6f));
                     c.a = 1f;
                     pa[y * w + x] = c;
-                    float g = Mathf.Pow(cracks, 10f) * Mathf.SmoothStep(0.55f, 0.98f, v) + Mathf.SmoothStep(0.93f, 1f, v) * 0.6f * fib;
+                    float g = Mathf.Pow(cracks, 10f) * Sstep(0.55f, 0.98f, v) + Sstep(0.93f, 1f, v) * 0.6f * fib;
                     pe[y * w + x] = new Color(1f, 0.42f, 0.10f, 1f) * Mathf.Clamp01(g);
                 }
                 albedo = SaveProceduralTex(fa, w, h, pa, true, TextureWrapMode.Repeat);
@@ -298,7 +305,7 @@ namespace PlanetDiscover.EditorTools
             m.SetFloat("_Smoothness", 0.12f);
             m.SetFloat("_Metallic", 0f);
             m.SetTexture("_EmissionMap", emis);
-            m.SetColor("_EmissionColor", new Color(2.4f, 2.4f, 2.4f));
+            m.SetColor("_EmissionColor", new Color(1.8f, 1.8f, 1.8f));
             m.EnableKeyword("_EMISSION");
             m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             if (create) AssetDatabase.CreateAsset(m, path); else EditorUtility.SetDirty(m);
@@ -598,12 +605,12 @@ namespace PlanetDiscover.EditorTools
                     log.transform.SetParent(lroot, false);
                     Quaternion yaw = Quaternion.Euler(0f, a, 0f);
                     Vector3 outward = yaw * Vector3.forward;
-                    Vector3 foot = basePos + outward * 0.40f * s + Vector3.up * 0.03f;
-                    Vector3 tip = basePos + Vector3.up * (0.50f + 0.06f * Mathf.Sin(i * 2.3f)) * s + outward * 0.04f * s;
+                    Vector3 foot = basePos + outward * 0.46f * s + Vector3.up * 0.04f;
+                    Vector3 tip = basePos + Vector3.up * (0.34f + 0.05f * Mathf.Sin(i * 2.3f)) * s + outward * 0.05f * s;
                     Vector3 dir = tip - foot;
                     log.transform.position = foot;
                     log.transform.rotation = Quaternion.FromToRotation(Vector3.up, dir.normalized) * Quaternion.Euler(0f, a * 3f, 0f);
-                    log.transform.localScale = new Vector3(0.10f * s, dir.magnitude * 1.12f, 0.10f * s);
+                    log.transform.localScale = new Vector3(0.15f * s, dir.magnitude * 1.10f, 0.15f * s);
                     log.AddComponent<MeshFilter>().sharedMesh = lx.LogMesh;
                     var mr = log.AddComponent<MeshRenderer>();
                     mr.sharedMaterial = lx.Logs;
@@ -756,6 +763,7 @@ namespace PlanetDiscover.EditorTools
                     Color hue = new Color(0.30f, 0.85f, 1.00f);
                     if (m.HasProperty("_EmissionColor")) hue = NormalizeHue(m.GetColor("_EmissionColor"), hue);
                     else if (m.HasProperty("_CoreColor")) hue = NormalizeHue(m.GetColor("_CoreColor"), hue);
+                    if (hue.b < hue.r) continue; // âmbar/quente: não é o cristal ciano (fica com o material dele)
                     Vector3 p = r.bounds.center;
                     bool sunny = ctx.Kind == Cenario.A && !(ctx.Biome(p.x, p.z).y > 0.6f);
                     int tier = ctx.IsCave ? 2 : 1;
