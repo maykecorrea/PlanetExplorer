@@ -1,0 +1,114 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation;
+using UnityEngine;
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    /// <summary>Zona A v2 (cinza vulcânica): o chão novo tem relevo de verdade sem quebrar o grid lógico/rota.</summary>
+    public class KharDunZoneAHeightFieldTests
+    {
+        private static KharDunZoneAHeightField _hf;
+        private static KharDunZoneAHeightField HF => _hf ?? (_hf = new KharDunZoneAHeightField(KharDunCenarioAGridData.Build()));
+
+        [Test]
+        public void Walkable_StaysCloseToGridHeight_ForSampleGroundY()
+        {
+            var hf = HF;
+            int checkedN = 0;
+            for (int iz = 0; iz < hf.Nz; iz++)
+            for (int ix = 0; ix < hf.Nx; ix++)
+            {
+                Vector3 p = hf.VertexPos(ix, iz);
+                if (!hf.IsWalkableAt(p.x, p.z)) continue;
+                float dev = p.y - hf.GridYAt(p.x, p.z);
+                // SampleGroundY aceita [-1,6 ; +2,2] em volta do grid; aqui bem dentro disso
+                Assert.That(dev, Is.InRange(-KharDunZoneAHeightField.MaxWalkDeviation - 1e-3f, KharDunZoneAHeightField.MaxWalkDeviation + 1e-3f),
+                    $"desvio {dev:F2} m em ({p.x:F1},{p.z:F1})");
+                checkedN++;
+            }
+            Assert.Greater(checkedN, 20000);
+        }
+
+        [Test]
+        public void Sockets_SitOnGround_NearGridHeight()
+        {
+            var hf = HF;
+            foreach (var s in hf.Grid.Sockets)
+            {
+                if (!hf.Grid.Walkable[s.GridX, s.GridY]) continue;
+                float x = KharDunCenarioAGridData.GridToWorldX(s.GridX), z = KharDunCenarioAGridData.GridToWorldZ(s.GridY);
+                if (KharDunZoneAHeightField.InHillRect(x, z)) continue;
+                float dev = hf.HeightAt(x, z) - hf.Grid.GetWorldYAt(s.GridX, s.GridY);
+                Assert.Less(Mathf.Abs(dev), 0.3f, $"{s.Name}: chão {dev:F2} m fora da altura do grid");
+            }
+        }
+
+        [Test]
+        public void Route_ShipToCave_HasNoStepsTallerThanAStride()
+        {
+            var hf = HF;
+            var g = hf.Grid;
+            var reached = g.ComputeReachableFromSpawn();
+            var arch = g.Sockets.Find(s => s.Name == "Socket_CaveEntrance_Arch");
+            Assert.IsNotNull(arch);
+            Assert.IsTrue(reached[arch.GridX, arch.GridY], "a entrada da caverna continua alcançável a pé");
+            // rampa: entre pontos a 0,4 m no andável, desnível pequeno (sem degrau de bloco)
+            float worst = 0f;
+            for (int iz = 0; iz < hf.Nz; iz++)
+            for (int ix = 0; ix + 1 < hf.Nx; ix++)
+            {
+                Vector3 a = hf.VertexPos(ix, iz), b = hf.VertexPos(ix + 1, iz);
+                if (!hf.IsWalkableAt(a.x, a.z) || !hf.IsWalkableAt(b.x, b.z)) continue;
+                if (hf.SignedDistAt(a.x, a.z) > -0.8f) continue; // pé da rocha pode subir um pouco
+                worst = Mathf.Max(worst, Mathf.Abs(a.y - b.y));
+            }
+            Assert.Less(worst, 0.32f, $"desnível máximo de {worst:F2} m em 0,4 m no andável");
+        }
+
+        [Test]
+        public void Terrain_HasRealRelief_DunesAndBasaltPlateaus()
+        {
+            var hf = HF;
+            // dunas no deserto da nave: variação de altura dentro de uma mesma faixa de elevação do grid
+            var dev = new List<float>();
+            for (int iz = 0; iz < hf.Nz; iz += 2)
+            for (int ix = 0; ix < hf.Nx; ix += 2)
+            {
+                Vector3 p = hf.VertexPos(ix, iz);
+                if (p.x > 40f || !hf.IsWalkableAt(p.x, p.z) || hf.SignedDistAt(p.x, p.z) > -3f) continue;
+                dev.Add(p.y - hf.GridYAt(p.x, p.z));
+            }
+            dev.Sort();
+            Assert.Greater(dev.Count, 500);
+            float spread = dev[(int)(dev.Count * 0.95f)] - dev[(int)(dev.Count * 0.05f)];
+            Assert.Greater(spread, 0.25f, "o deserto não pode ser chapado");
+
+            // rocha: o interior dos maciços fica bem acima do andável vizinho
+            int deep = 0;
+            for (int iz = 0; iz < hf.Nz; iz++)
+            for (int ix = 0; ix < hf.Nx; ix++)
+            {
+                if (hf.SignedDistAtVertex(ix, iz) < 2.5f) continue;
+                Vector3 p = hf.VertexPos(ix, iz);
+                if (p.x < 0 || p.z < 0 || p.x > hf.Wm || p.z > hf.Hm || KharDunZoneAHeightField.InHillRect(p.x, p.z)) continue;
+                Assert.Greater(p.y, 1.6f, $"planalto baixo demais em ({p.x:F1},{p.z:F1})");
+                deep++;
+            }
+            Assert.Greater(deep, 1000);
+        }
+
+        [Test]
+        public void Mountains_OnCameraSide_StayBelowTheCameraRay()
+        {
+            var hf = HF;
+            for (float x = 0f; x <= hf.Wm; x += 4f)
+            for (float s = 2f; s <= 30f; s += 4f)
+            {
+                float h = hf.HeightAt(x, -s);
+                Assert.Less(h, 3.6f + 0.42f * s, $"montanha do sul alta demais em x={x}, s={s}");
+            }
+        }
+    }
+}

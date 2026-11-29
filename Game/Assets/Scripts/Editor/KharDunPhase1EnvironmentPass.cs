@@ -161,6 +161,12 @@ namespace PlanetDiscover.EditorTools
         // =====================================================================================
         public static void ApplyToOpenScene(Cenario c)
         {
+            // Zona A v2 (29/11): o deserto da nave usa o passe de cinza vulcânica (o visual de areia laranja/blocos saiu).
+            if (c == Cenario.A)
+            {
+                ApplyZoneAAshDesert();
+                return;
+            }
             EnsureFolder(MatDir);
             EnsureFolder(TexDir);
             EnsureFolder(MeshDir);
