@@ -81,19 +81,19 @@ namespace PlanetDiscover.EditorTools
         {
             var r = new System.Random(seed);
             var mb = new MB();
-            int blades = tall ? 9 : 16;
+            int blades = tall ? 12 : 20;
             for (int i = 0; i < blades; i++)
             {
                 float ang = Rf(r, 0f, 360f);
-                float rad = Rf(r, 0f, tall ? 0.10f : 0.13f);
+                float rad = Rf(r, 0f, tall ? 0.16f : 0.22f);
                 Vector3 root = Quaternion.Euler(0f, ang, 0f) * Vector3.forward * rad;
-                float h = tall ? Rf(r, 0.55f, 0.95f) : Rf(r, 0.18f, 0.42f);
+                float h = tall ? Rf(r, 0.75f, 1.25f) : Rf(r, 0.30f, 0.65f);
                 float lean = Rf(r, 0.25f, tall ? 0.55f : 0.8f);
-                float w = tall ? Rf(r, 0.018f, 0.03f) : Rf(r, 0.02f, 0.04f);
+                float w = tall ? Rf(r, 0.03f, 0.05f) : Rf(r, 0.035f, 0.06f);
                 // palheta Khar-Dûn: palha apagada / marrom / acinzentado (escuro e frio, combina com a caverna)
                 float k = (float)r.NextDouble();
-                Color tip = k < 0.45f ? Lin(0.56f, 0.48f, 0.32f, 1f) : (k < 0.8f ? Lin(0.47f, 0.39f, 0.26f, 1f) : Lin(0.44f, 0.42f, 0.37f, 1f));
-                Color bas = Lin(0.17f, 0.14f, 0.10f, 0f);
+                Color tip = k < 0.45f ? Lin(0.80f, 0.68f, 0.44f, 1f) : (k < 0.8f ? Lin(0.68f, 0.56f, 0.36f, 1f) : Lin(0.62f, 0.59f, 0.52f, 1f));
+                Color bas = Lin(0.26f, 0.21f, 0.15f, 0f);
                 Blade(mb, r, root, ang + Rf(r, -25f, 25f), h, lean, w, bas, tip);
             }
             return mb.Build(tall ? "ZA_Veg_GrassTall" : "ZA_Veg_GrassShort");
@@ -149,7 +149,7 @@ namespace PlanetDiscover.EditorTools
         {
             var r = new System.Random(seed);
             var mb = new MB();
-            Color c0 = Lin(0.13f, 0.11f, 0.09f, 0f), c1 = Lin(0.33f, 0.29f, 0.24f, 0f);
+            Color c0 = Lin(0.20f, 0.17f, 0.14f, 0f), c1 = Lin(0.46f, 0.41f, 0.35f, 0f);
             int stems = r.Next(6, 9);
             for (int i = 0; i < stems; i++)
             {
@@ -308,7 +308,7 @@ namespace PlanetDiscover.EditorTools
             meshes[(int)VegType.Shrub] = PersistMesh(MakeShrub(303), $"{ZoneAMeshDir}/ZA_Veg_DryShrub.asset");
             meshes[(int)VegType.Twig] = PersistMesh(MakeTwig(404), $"{ZoneAMeshDir}/ZA_Veg_Twig.asset");
             meshes[(int)VegType.Pebble] = PersistMesh(MakePebbles(505), $"{ZoneAMeshDir}/ZA_Veg_Pebbles.asset");
-            var mGrass = VegMaterial("Mat_ZoneA_Veg_Grass", 42f, 58f, 0.10f, 0.40f);
+            var mGrass = VegMaterial("Mat_ZoneA_Veg_Grass", 56f, 74f, 0.10f, 0.40f);
             var mShrub = VegMaterial("Mat_ZoneA_Veg_Shrub", 95f, 120f, 0.05f, 0.15f);
             var mGround = VegMaterial("Mat_ZoneA_Veg_Ground", 38f, 50f, 0f, 0f);
 
@@ -354,8 +354,8 @@ namespace PlanetDiscover.EditorTools
                 Mathf.Clamp01((caveD - 10f) / 26f) * Mathf.Clamp01((shipD - 9f) / 10f); // some na boca vulcânica e no chão queimado da nave
 
             // capim curto: denso nas manchas, ralo no resto (escala de tufos ~0,5 m)
-            Place(VegType.GrassShort, 0.85f, (x, z, rock, caveD, e) =>
-                (0.05f + 0.95f * Mathf.Pow(mask.At(x, z), 1.3f)) * Common(caveD, e.x) * (1f - rock * 0.8f), 0.8f, 1.5f, false);
+            Place(VegType.GrassShort, 0.75f, (x, z, rock, caveD, e) =>
+                (0.05f + 0.95f * mask.At(x, z)) * Common(caveD, e.x) * (1f - rock * 0.8f), 0.9f, 1.7f, false);
             // capim alto: só no miolo das manchas e no pé das encostas (umidade)
             Place(VegType.GrassTall, 1.7f, (x, z, rock, caveD, e) =>
             {
@@ -363,7 +363,7 @@ namespace PlanetDiscover.EditorTools
                 return (Mathf.Clamp01(mask.At(x, z) * 1.4f - 0.55f) * 0.8f + foot * 0.35f) * Common(caveD, e.x) * (1f - rock);
             }, 0.8f, 1.35f, false);
             // arbustos secos: poucos no aberto, mais no pé das encostas e no topo dos maciços; alguns queimados perto da nave
-            Place(VegType.Shrub, 4.2f, (x, z, rock, caveD, e) =>
+            Place(VegType.Shrub, 3.6f, (x, z, rock, caveD, e) =>
             {
                 float foot = Mathf.Clamp01(1f - Mathf.Abs(e.y - 1.5f) / 2.5f);
                 float top = e.y > 3f ? 0.35f : 0f;
@@ -389,8 +389,8 @@ namespace PlanetDiscover.EditorTools
             veg.Data = data;
             veg.Types = new[]
             {
-                new KharDunZoneAVegetation.TypeDef { Name = "Capim curto", Mesh = meshes[0], Material = mGrass, DrawDistance = 58f, FullDensityDistance = 26f, CastShadows = false },
-                new KharDunZoneAVegetation.TypeDef { Name = "Capim alto", Mesh = meshes[1], Material = mGrass, DrawDistance = 62f, FullDensityDistance = 30f, CastShadows = false },
+                new KharDunZoneAVegetation.TypeDef { Name = "Capim curto", Mesh = meshes[0], Material = mGrass, DrawDistance = 74f, FullDensityDistance = 36f, CastShadows = false },
+                new KharDunZoneAVegetation.TypeDef { Name = "Capim alto", Mesh = meshes[1], Material = mGrass, DrawDistance = 78f, FullDensityDistance = 40f, CastShadows = false },
                 new KharDunZoneAVegetation.TypeDef { Name = "Arbusto seco", Mesh = meshes[2], Material = mShrub, DrawDistance = 120f, FullDensityDistance = 70f, CastShadows = true },
                 new KharDunZoneAVegetation.TypeDef { Name = "Graveto", Mesh = meshes[3], Material = mGround, DrawDistance = 50f, FullDensityDistance = 30f, CastShadows = false },
                 new KharDunZoneAVegetation.TypeDef { Name = "Pedrinhas", Mesh = meshes[4], Material = mGround, DrawDistance = 50f, FullDensityDistance = 30f, CastShadows = true },

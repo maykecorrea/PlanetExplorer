@@ -17,7 +17,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
         _SoilMap("Solo Albedo (A = altura)", 2D) = "grey" {}
         [Normal] _SoilNormal("Solo Normal", 2D) = "bump" {}
         _SoilTint("Solo Tint", Color) = (0.92,0.90,0.88,1)
-        _SoilScale("Solo: metros por repeticao", Float) = 7.5
+        _SoilScale("Solo: metros por repeticao", Float) = 6.3
         _SoilScale2("Solo: 2a escala (m)", Float) = 17.3
         _SoilNormalStrength("Solo: forca do normal", Range(0,2)) = 1.0
 
@@ -27,7 +27,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
         _GrassTint("Capim Tint (dessatura p/ Khar-Dun)", Color) = (0.80,0.76,0.66,1)
         _GrassScale("Capim: metros por repeticao", Float) = 3.1
         _GrassScale2("Capim: 2a escala (m)", Float) = 7.7
-        _GrassCover("Capim: cobertura (0..1)", Range(0,1)) = 0.5
+        _GrassCover("Capim: cobertura (0..1)", Range(0,1)) = 0.55
         _GrassNormalStrength("Capim: forca do normal", Range(0,2)) = 0.8
 
         [Header(Cinza vulcanica (caverna e nave))]
@@ -42,7 +42,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
         [Header(Basalto)]
         _RockMap("Basalto Albedo", 2D) = "grey" {}
         [Normal] _RockNormal("Basalto Normal", 2D) = "bump" {}
-        _RockTint("Basalto Tint", Color) = (0.62,0.60,0.62,1)
+        _RockTint("Basalto Tint", Color) = (0.66,0.60,0.55,1)
         _RockScale("Basalto: metros por repeticao", Float) = 5.2
         _RockNormalStrength("Basalto: forca do normal", Range(0,2)) = 1.0
         _RockSmoothness("Basalto Smoothness", Range(0,1)) = 0.22

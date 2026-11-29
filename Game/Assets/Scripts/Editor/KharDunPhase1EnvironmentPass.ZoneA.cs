@@ -248,6 +248,9 @@ namespace PlanetDiscover.EditorTools
             m.SetTexture("_RockMap", Tex(TexBasalt));
             m.SetTexture("_RockNormal", Tex(TexBasaltN));
             m.SetTexture("_BaseMap", Tex($"{ZoneATexDir}/zoneA_soil_albedo.png"));
+            foreach (var (prop, val) in new[] { ("_GrassCover", 0.55f), ("_SoilScale", 6.3f), ("_SlopeRock", 0.55f), ("_MacroScale", 64f) })
+                if (m.HasProperty(prop)) m.SetFloat(prop, val);
+            if (m.HasProperty("_RockTint")) m.SetColor("_RockTint", new Color(0.66f, 0.60f, 0.55f, 1f));
             m.SetFloat("_KitMode", kit ? 1f : 0f);
             m.SetFloat("_KitCave", cave);
             EditorUtility.SetDirty(m);
@@ -933,15 +936,15 @@ namespace PlanetDiscover.EditorTools
             // v2.1: luz fria e fraca de Khar-Dûn (combina com a caverna); o calor vem da nave/fogueiras. Eixo X do mapa 4× maior.
             return new[]
             {
-                K("A1_NaveCaida", 24f, new Color(0.78f, 0.76f, 0.80f), 0.95f,
-                    new Color(0.17f, 0.17f, 0.21f), new Color(0.11f, 0.10f, 0.105f), new Color(0.05f, 0.045f, 0.04f),
-                    new Color(0.085f, 0.082f, 0.095f), 0.0080f, 0.30f, -6f, 15f, new Color(1.00f, 0.98f, 0.96f), 0.30f),
-                K("A2_Trilhas", 110f, new Color(0.74f, 0.75f, 0.82f), 0.90f,
-                    new Color(0.155f, 0.16f, 0.20f), new Color(0.10f, 0.095f, 0.10f), new Color(0.045f, 0.042f, 0.04f),
-                    new Color(0.078f, 0.078f, 0.092f), 0.0085f, 0.25f, -8f, 15f, new Color(0.98f, 0.98f, 1.00f), 0.30f),
-                K("A4_EntradaCaverna", 208f, new Color(0.64f, 0.70f, 0.86f), 0.80f,
-                    new Color(0.13f, 0.15f, 0.21f), new Color(0.085f, 0.09f, 0.11f), new Color(0.035f, 0.037f, 0.045f),
-                    new Color(0.06f, 0.066f, 0.085f), 0.0095f, 0.20f, -10f, 16f, new Color(0.93f, 0.96f, 1.00f), 0.33f)
+                K("A1_NaveCaida", 24f, new Color(0.80f, 0.78f, 0.80f), 1.75f,
+                    new Color(0.38f, 0.38f, 0.44f), new Color(0.26f, 0.25f, 0.24f), new Color(0.12f, 0.11f, 0.09f),
+                    new Color(0.13f, 0.13f, 0.15f), 0.0060f, 1.05f, -4f, 14f, new Color(1.00f, 0.98f, 0.96f), 0.28f),
+                K("A2_Trilhas", 110f, new Color(0.76f, 0.77f, 0.84f), 1.65f,
+                    new Color(0.36f, 0.37f, 0.43f), new Color(0.24f, 0.235f, 0.235f), new Color(0.11f, 0.10f, 0.09f),
+                    new Color(0.12f, 0.12f, 0.145f), 0.0065f, 0.98f, -6f, 14f, new Color(0.98f, 0.98f, 1.00f), 0.28f),
+                K("A4_EntradaCaverna", 208f, new Color(0.66f, 0.72f, 0.88f), 1.40f,
+                    new Color(0.30f, 0.33f, 0.42f), new Color(0.19f, 0.20f, 0.23f), new Color(0.08f, 0.08f, 0.095f),
+                    new Color(0.09f, 0.10f, 0.13f), 0.0075f, 0.85f, -8f, 15f, new Color(0.93f, 0.96f, 1.00f), 0.32f)
             };
         }
 
@@ -1041,8 +1044,8 @@ namespace PlanetDiscover.EditorTools
                 new Shot("A_3_rocha", 45, 20, -35f, 24f),
                 new Shot("A_4_entrada_caverna", 63, 13, 45f, 24f),
                 new Shot("A_5_aberta_camera_jogo", 22, 22, -35f, 40f),
-                new Shot("A_6_visao_geral_qa", 36, 22, -35f, 150f) { Pitch = 52f },
-                new Shot("A_7_tamanho_mapa_topo", 36, 22, 0f, 260f) { Pitch = 70f },
+                new Shot("A_6_visao_geral_qa", 36, 22, -35f, 150f) { Pitch = 52f, NoFog = true },
+                new Shot("A_7_tamanho_mapa_topo", 36, 22, 0f, 260f) { Pitch = 70f, NoFog = true },
             };
             Camera cam = Camera.main ?? UnityEngine.Object.FindFirstObjectByType<Camera>();
             if (cam == null) { Debug.LogError("[ZonaA] sem câmera"); return; }
@@ -1071,10 +1074,12 @@ namespace PlanetDiscover.EditorTools
                     cam.transform.position = focus + Vector3.up * 1.0f - rot * Vector3.forward * shot.Dist;
                     cam.farClipPlane = Mathf.Max(oldFar, 600f);
                     if (atmo != null) atmo.ApplyAt(focus);
-                    else RenderSettings.fog = RenderSettings.fog;
+                    bool fogWas = RenderSettings.fog;
+                    if (shot.NoFog) RenderSettings.fog = false;
                     var hidden = EmulateOccluderFader(cam, focus);
+                    foreach (var veg in UnityEngine.Object.FindObjectsByType<KharDunZoneAVegetation>(FindObjectsSortMode.None)) veg.Draw(cam);
                     try { RenderToPng(cam, Path.Combine(dir, shot.Name + ".png")); }
-                    finally { RestoreOccluders(hidden); }
+                    finally { RestoreOccluders(hidden); RenderSettings.fog = fogWas; }
                 }
             }
             finally

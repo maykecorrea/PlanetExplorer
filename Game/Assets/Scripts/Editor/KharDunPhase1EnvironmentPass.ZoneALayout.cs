@@ -19,6 +19,23 @@ namespace PlanetDiscover.EditorTools
     /// </summary>
     public static partial class KharDunPhase1EnvironmentPass
     {
+        /// <summary>Batch: relatório de compilação dos shaders da Zona A (erros/avisos por plataforma).</summary>
+        public static void ZoneAShaderReportBatch()
+        {
+            bool ok = true;
+            foreach (var path in new[] { ZoneAShaderPath, ZoneAVegShaderPath })
+            {
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+                var sh = AssetDatabase.LoadAssetAtPath<Shader>(path);
+                if (sh == null) { Debug.LogError("[ZonaA][shader] ausente " + path); ok = false; continue; }
+                var msgs = ShaderUtil.GetShaderMessages(sh);
+                Debug.Log($"[ZonaA][shader] {sh.name}: supported={sh.isSupported} hasError={ShaderUtil.ShaderHasError(sh)} msgs={msgs.Length}");
+                foreach (var m in msgs) Debug.Log($"[ZonaA][shader] {m.severity} {m.platform} L{m.line}: {m.message} | {m.messageDetails}");
+                ok &= sh.isSupported && !ShaderUtil.ShaderHasError(sh);
+            }
+            ExitBatch(ok);
+        }
+
         private static bool IsZoneALayoutScaled() => GameObject.Find(ZoneALayoutScaleMarker) != null;
 
         private static void ScaleZoneALayout()
