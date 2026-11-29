@@ -116,7 +116,7 @@ namespace PlanetDiscover.Editor
 
         private static void BuildUguiPickerPreview(Transform canvas, string selectedId)
         {
-            var card = new GameObject("PortraitPickerCard", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(Outline));
+            var card = new GameObject("PortraitPickerCard", typeof(RectTransform), typeof(UnityEngine.UI.Image));
             card.transform.SetParent(canvas, false);
             var rt = (RectTransform)card.transform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
@@ -124,16 +124,7 @@ namespace PlanetDiscover.Editor
             rt.sizeDelta = new Vector2(980f, 720f);
             var img = card.GetComponent<UnityEngine.UI.Image>();
             img.color = new Color(0.05f, 0.06f, 0.10f, 0.97f);
-            var frameTex = Resources.Load<Texture2D>("Textures/UI/panels/frame_panel_main")
-                           ?? Resources.Load<Texture2D>("Textures/UI/Panels/frame_panel_main");
-            if (frameTex != null)
-            {
-                var raw = card.AddComponent<RawImage>();
-                raw.texture = frameTex;
-                raw.color = Color.white;
-                img.enabled = false;
-            }
-            var outl = card.GetComponent<Outline>();
+            var outl = card.AddComponent<UnityEngine.UI.Outline>();
             outl.effectColor = new Color(0.98f, 0.85f, 0.40f, 0.85f);
             outl.effectDistance = new Vector2(2f, -2f);
 
@@ -174,7 +165,7 @@ namespace PlanetDiscover.Editor
                 crt.sizeDelta = new Vector2(84f, 84f);
                 if (ids[i] == selectedId)
                 {
-                    var hi = cellGo.AddComponent<Outline>();
+                    var hi = cellGo.AddComponent<UnityEngine.UI.Outline>();
                     hi.effectColor = new Color(0.98f, 0.85f, 0.40f, 1f);
                     hi.effectDistance = new Vector2(3f, -3f);
                 }
