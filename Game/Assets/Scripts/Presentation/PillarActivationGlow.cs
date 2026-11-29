@@ -358,7 +358,14 @@ namespace PlanetDiscover.Presentation
         public static Material GlyphMat(int symbol)
         {
             symbol = Mathf.Clamp(symbol, 0, 3);
-            if (_glyph[symbol] == null) _glyph[symbol] = Add(PillarSymbolArt.Glyph((CavernPillarSymbol)symbol));
+            if (_glyph[symbol] == null)
+            {
+                // Arte do Ajudante3 (*_glyph.png) é branca com o desenho só no alfa: aditivo "SrcAlpha, One"
+                // (mesmo shader/variante; só muda o blend) para não virar um quadrado branco.
+                var m = Add(PillarSymbolArt.Glyph((CavernPillarSymbol)symbol));
+                if (m != null && m.HasProperty("_SrcBlend")) m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                _glyph[symbol] = m;
+            }
             return _glyph[symbol];
         }
 
