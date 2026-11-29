@@ -124,6 +124,15 @@ namespace PlanetDiscover.Editor
             }, PlanetDiscover.Core.Story.PartnerAiMode.Defensive);
             aionHost = partyFrame.Root.gameObject;
 
+            Canvas.ForceUpdateCanvases();
+            partyFrame.Refresh(new System.Collections.Generic.List<PlanetDiscover.Presentation.Party.PartyMemberView>
+            {
+                new PlanetDiscover.Presentation.Party.PartyMemberView { MemberId = "valerius_korr", Name = "Valerius Korr", Hp = 612, MaxHp = 640, Mp = 90, MaxMp = 120, RoleIcon = "tank" },
+                new PlanetDiscover.Presentation.Party.PartyMemberView { MemberId = "koor_dwarf", Name = "Koor", Hp = 388, MaxHp = 520, Mp = 40, MaxMp = 80, RoleIcon = "dps" },
+                new PlanetDiscover.Presentation.Party.PartyMemberView { MemberId = "aria", Name = "Aria", Hp = 96, MaxHp = 410, Mp = 210, MaxMp = 260, RoleIcon = "healer" },
+                new PlanetDiscover.Presentation.Party.PartyMemberView { MemberId = "nyra_astria", Name = "Nyra Astria", Hp = 455, MaxHp = 455, Mp = 300, MaxMp = 300, RoleIcon = "mage" }
+            }, PlanetDiscover.Core.Story.PartnerAiMode.Defensive);
+
             SaveCameraPng(cam, Path.Combine(destDir, "hud_full.png"));
             SaveCrop(cam, Path.Combine(destDir, "hud_identity.png"), 0, Height - 280, 520, 250);
             SaveCrop(cam, Path.Combine(destDir, "hud_identity_hero.png"), 0, Height - 280, 520, 250);
@@ -133,8 +142,51 @@ namespace PlanetDiscover.Editor
             session.ConfigureNewGameHero("Aelira", true, CharacterPortraitCatalog.DefaultFemalePortraitId);
             compact.Refresh(session);
             Canvas.ForceUpdateCanvases();
+            partyFrame.Refresh(new System.Collections.Generic.List<PlanetDiscover.Presentation.Party.PartyMemberView>
+            {
+                new PlanetDiscover.Presentation.Party.PartyMemberView { MemberId = "valerius_korr", Name = "Valerius Korr", Hp = 612, MaxHp = 640, Mp = 90, MaxMp = 120, RoleIcon = "tank" },
+                new PlanetDiscover.Presentation.Party.PartyMemberView { MemberId = "koor_dwarf", Name = "Koor", Hp = 388, MaxHp = 520, Mp = 40, MaxMp = 80, RoleIcon = "dps" },
+                new PlanetDiscover.Presentation.Party.PartyMemberView { MemberId = "aria", Name = "Aria", Hp = 96, MaxHp = 410, Mp = 210, MaxMp = 260, RoleIcon = "healer" },
+                new PlanetDiscover.Presentation.Party.PartyMemberView { MemberId = "nyra_astria", Name = "Nyra Astria", Hp = 455, MaxHp = 455, Mp = 300, MaxMp = 300, RoleIcon = "mage" }
+            }, PlanetDiscover.Core.Story.PartnerAiMode.Defensive);
             SaveCameraPng(cam, Path.Combine(destDir, "hud_full_heroine.png"));
             SaveCrop(cam, Path.Combine(destDir, "hud_identity_heroine.png"), 0, Height - 280, 520, 250);
+
+            if (HudShortcutsMenu.Instance != null)
+            {
+                HudShortcutsMenu.Instance.SetOpen(true);
+                Canvas.ForceUpdateCanvases();
+                SaveCameraPng(cam, Path.Combine(destDir, "atalhos_menu_open.png"));
+                SaveCrop(cam, Path.Combine(destDir, "atalhos_button.png"), Width - 220, Height - 90, 220, 90);
+                HudShortcutsMenu.Instance.SetOpen(false);
+            }
+
+            try
+            {
+                var aiHost = new GameObject("AiPanelCaptureHost");
+                var ai = aiHost.AddComponent<PlanetDiscover.Presentation.Party.PartnerAiControlPanel>();
+                ai.Build(aiHost.transform);
+                if (ai.Canvas != null)
+                {
+                    ai.Canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                    ai.Canvas.worldCamera = cam;
+                    ai.Canvas.planeDistance = 0.8f;
+                }
+                var members = new System.Collections.Generic.List<PlanetDiscover.Presentation.Party.PartyMemberView>
+                {
+                    new PlanetDiscover.Presentation.Party.PartyMemberView { MemberId = "hero", Name = "Kael", Role = "Líder", Hp = 107, MaxHp = 107, IsLeader = true, Mp = 40, MaxMp = 40 },
+                    new PlanetDiscover.Presentation.Party.PartyMemberView { MemberId = "valerius_korr", Name = "Valerius", Role = "Companheiro", Hp = 82, MaxHp = 90, Mp = 40, MaxMp = 80, RoleIcon = "tank" }
+                };
+                ai.Open(new PlanetDiscover.Core.Story.PartnerAiSettings(), members);
+                ai.ApplyAnim(1f);
+                Canvas.ForceUpdateCanvases();
+                SaveCameraPng(cam, Path.Combine(destDir, "ai_panel.png"));
+                ai.Close();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[CharacterPortraitCaptureHarness] painel IA: " + ex.Message);
+            }
 
             // O seletor in-game é UITK (capturado em CaptureBatch via PanelSettings).
             // CaptureTo só entrega o HUD; o preview uGUI ornamentado fica como fallback.
