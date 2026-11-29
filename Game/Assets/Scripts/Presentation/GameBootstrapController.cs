@@ -1890,11 +1890,16 @@ namespace PlanetDiscover.Presentation
         /// Etapa 2 da Jornada Limpa: confirma a Criação do Herói (Príncipe / Princesa + Nome)
         /// e limpa qualquer override DEV antes de iniciar o Prólogo.
         /// </summary>
-        public void ConfirmNewGameHeroCreation(string heroName, bool isFemale)
+        public void ConfirmNewGameHeroCreation(string heroName, bool isFemale, string portraitId = null)
         {
             GameSettingsManager.SetActiveCharacterProfileOverride(string.Empty);
             GameSettingsManager.SetHeroGender(isFemale ? HeroProtagonistGender.Female : HeroProtagonistGender.Male);
-            Session.ConfigureNewGameHero(heroName, isFemale);
+            Session.ConfigureNewGameHero(heroName, isFemale, portraitId);
+            RequestHudRefresh();
+        }
+
+        public void RequestHudRefresh()
+        {
             _dirtyVisual = true;
             _hud?.RefreshAll();
         }

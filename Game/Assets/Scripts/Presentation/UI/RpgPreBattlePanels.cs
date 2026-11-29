@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Core.Combat.FFXI;
 using UnityEngine;
 using UnityEngine.UIElements;
+using PlanetDiscover.Core.Story;
 
 namespace PlanetDiscover.Presentation.UI
 {
@@ -158,18 +159,10 @@ namespace PlanetDiscover.Presentation.UI
                 leftRow.style.flexDirection = FlexDirection.Row;
                 leftRow.style.alignItems = Align.Center;
 
-                var avatar = new VisualElement();
-                avatar.style.width = 40;
-                avatar.style.height = 40;
+                string portraitKey = CharacterPortraitCatalog.ResolveForPartyMember(
+                    m.IsLeader, m.MemberId, null, m.DisplayName, m.ArcanaClassId);
+                var avatar = CharacterPortraitView.CreateFramedUitk(44, CharacterPortraitView.LoadTexture(portraitKey));
                 avatar.style.marginRight = 10;
-                avatar.style.borderTopLeftRadius = 20;
-                avatar.style.borderTopRightRadius = 20;
-                avatar.style.borderBottomLeftRadius = 20;
-                avatar.style.borderBottomRightRadius = 20;
-                string portraitKey = m.IsLeader
-                    ? "hero_male"
-                    : (!string.IsNullOrEmpty(m.ArcanaClassId) ? m.ArcanaClassId : "hero_male");
-                _ui.ApplyArtIfPresent(avatar, portraitKey);
                 leftRow.Add(avatar);
 
                 var left = new Label($"[{badge}] {m.DisplayName}  ·  Papel: [{m.Role}]  ·  Salto: {m.JumpHeight:0.1}m");

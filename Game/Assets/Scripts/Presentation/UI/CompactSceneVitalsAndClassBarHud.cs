@@ -40,6 +40,7 @@ namespace PlanetDiscover.Presentation.UI
         private Text _currencyText;
         private Text _classBadgeText;
         private Text _levelBadgeText;
+        private GameObject _portraitFrame;
         private Image _hpFill;
         private Image _hpGhost;
         private Text _hpText;
@@ -168,6 +169,12 @@ namespace PlanetDiscover.Presentation.UI
                 int met = session.ResourceMine != null ? session.ResourceMine.Metals : 0;
                 int min = session.ResourceMine != null ? session.ResourceMine.Minerals : 0;
                 _currencyText.text = $"Soberanos: {session.Inventory.Gold:N0}   ·   Metais: {met:N0}   ·   Minerais: {min:N0}";
+            }
+
+            if (_portraitFrame != null)
+            {
+                session.BindActiveHeroPortrait();
+                CharacterPortraitView.SetUguiPhoto(_portraitFrame, CharacterPortraitView.LoadForCharacter("hero"));
             }
 
             if (!_showSkillSlots) return;
@@ -347,10 +354,19 @@ namespace PlanetDiscover.Presentation.UI
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(16f, -16f), new Vector2(440f, 112f), HudUiKit.TexDeityGold);
 
+            // Retrato do herói (moldura circular ornamentada) dentro do cartão de identidade, à esquerda.
+            _portraitFrame = CharacterPortraitView.CreateFramedUgui(
+                card.transform, "HeroPortraitFrame",
+                new Vector2(10f, -10f), new Vector2(92f, 92f),
+                CharacterPortraitView.LoadForCharacter("hero"),
+                () => CharacterPortraitView.RaisePickerRequest());
+
+            // Losango de nível sobreposto no canto inferior direito do retrato.
             var badge = HudUiKit.CreateFramedRect(card.transform, "LevelBadge",
-                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(4f, 0f), new Vector2(96f, 96f), HudUiKit.TexCrest);
-            _levelBadgeText = CreateLabel(badge.transform, "LvTxt", "1", 20, FontStyle.Bold,
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0.5f, 0.5f),
+                new Vector2(88f, 24f), new Vector2(46f, 46f), HudUiKit.TexCrest);
+            badge.transform.SetAsLastSibling();
+            _levelBadgeText = CreateLabel(badge.transform, "LvTxt", "1", 13, FontStyle.Bold,
                 new Color(1f, 0.92f, 0.62f), TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             // o número fica na joia interna do losango
@@ -359,15 +375,15 @@ namespace PlanetDiscover.Presentation.UI
 
             _headerText = CreateLabel(card.transform, "HeroHdr", "Kael", 16, FontStyle.Bold,
                 Color.white, TextAnchor.MiddleLeft,
-                new Vector2(0f, 0.62f), new Vector2(1f, 1f), new Vector2(100f, 0f), new Vector2(-16f, -4f));
+                new Vector2(0f, 0.62f), new Vector2(1f, 1f), new Vector2(118f, 0f), new Vector2(-16f, -4f));
 
             _classBadgeText = CreateLabel(card.transform, "ClassHdr", "✦ HERDEIRO DE ANU", 12, FontStyle.Bold,
                 new Color(0.98f, 0.85f, 0.40f), TextAnchor.MiddleLeft,
-                new Vector2(0f, 0.36f), new Vector2(1f, 0.68f), new Vector2(100f, 0f), new Vector2(-16f, 0f));
+                new Vector2(0f, 0.36f), new Vector2(1f, 0.68f), new Vector2(118f, 0f), new Vector2(-16f, 0f));
 
             _currencyText = CreateLabel(card.transform, "CurrHdr", "Soberanos: 0", 11, FontStyle.Bold,
                 new Color(0.78f, 0.90f, 1f), TextAnchor.MiddleLeft,
-                new Vector2(0f, 0.08f), new Vector2(1f, 0.40f), new Vector2(100f, 4f), new Vector2(-16f, 4f));
+                new Vector2(0f, 0.08f), new Vector2(1f, 0.40f), new Vector2(118f, 4f), new Vector2(-16f, 4f));
         }
 
         private void BuildBottomVitalsAndSkillsDock(Transform root)

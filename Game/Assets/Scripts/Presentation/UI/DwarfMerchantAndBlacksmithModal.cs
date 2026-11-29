@@ -253,14 +253,11 @@ namespace PlanetDiscover.Presentation.UI
             introRow.style.marginBottom = 14;
             introRow.AddToClassList("pd-card");
 
-            var portraitTex = Resources.Load<Texture2D>("Textures/UI/panels/npc_dwarf_blacksmith_portrait");
+            var portraitTex = CharacterPortraitView.LoadForCharacter("koor_dwarf");
             if (portraitTex != null)
             {
-                var pImg = new Image { image = portraitTex, scaleMode = ScaleMode.ScaleToFit };
-                pImg.style.width = 88;
-                pImg.style.height = 88;
+                var pImg = CharacterPortraitView.CreateFramedUitk(96, portraitTex);
                 pImg.style.marginRight = 14;
-                pImg.style.flexShrink = 0;
                 introRow.Add(pImg);
             }
 

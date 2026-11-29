@@ -214,6 +214,7 @@ namespace PlanetDiscover.Backend
             RecalculateInventoryMaxWeight();
             RegisterExperienceRelay(this);
             Combat = new TacticalCombatEngine(ActiveGrid, Rng);
+            BindActiveHeroPortrait();
             Log("Bem-vindo ao Planet Discover! Jogue o Modo História ou desafie rivais no Modo PvP.");
         }
 
@@ -919,6 +920,7 @@ namespace PlanetDiscover.Backend
         public void RestoreJourneyState(PlayerJourneyProgressState loaded)
         {
             Journey = loaded ?? new PlayerJourneyProgressState();
+            BindActiveHeroPortrait();
         }
 
         public bool HasAnySavedGame(string customDirectory = null)
@@ -940,7 +942,7 @@ namespace PlanetDiscover.Backend
         /// Etapa 2 da Jornada Limpa (Criação do Herói): define Príncipe/Princesa + Nome do Portador,
         /// mantém a Base Planetária bloqueada até a conquista do 1º planeta e avança para o Prólogo.
         /// </summary>
-        public ActionResult ConfigureNewGameHero(string heroName, bool isFemale)
+        public ActionResult ConfigureNewGameHero(string heroName, bool isFemale, string portraitId = null)
         {
             string fallback = isFemale ? "Aelira" : "Kael";
             string cleanName = string.IsNullOrWhiteSpace(heroName) ? fallback : heroName.Trim();
@@ -950,6 +952,8 @@ namespace PlanetDiscover.Backend
             Journey.HeroCreated = true;
             Journey.HeroName = cleanName;
             Journey.HeroIsFemale = isFemale;
+            Journey.HeroPortraitId = CharacterPortraitCatalog.SanitizePortraitId(portraitId, isFemale);
+            CharacterPortraitCatalog.BindActiveHero(Journey.HeroPortraitId, isFemale);
             Journey.PrologueCompleted = false;
             Journey.Chapter01Completed = false;
             Journey.MotherShipUnlocked = false;
@@ -971,6 +975,26 @@ namespace PlanetDiscover.Backend
             OnStateChanged?.Invoke();
             return ActionResult.Success($"Herói {cleanName} criado! Avançando para o Prólogo.");
         }
+
+        public string HeroPortraitId =>
+            CharacterPortraitCatalog.SanitizePortraitId(Journey != null ? Journey.HeroPortraitId : null, Journey != null && Journey.HeroIsFemale);
+
+        public ActionResult SetHeroPortrait(string portraitId)
+        {
+            if (Journey == null) Journey = new PlayerJourneyProgressState();
+            Journey.HeroPortraitId = CharacterPortraitCatalog.SanitizePortraitId(portraitId, Journey.HeroIsFemale);
+            BindActiveHeroPortrait();
+            OnStateChanged?.Invoke();
+            return ActionResult.Success("Retrato do portador atualizado.");
+        }
+
+        public void BindActiveHeroPortrait()
+        {
+            bool female = Journey != null && Journey.HeroIsFemale;
+            string id = Journey != null ? Journey.HeroPortraitId : null;
+            CharacterPortraitCatalog.BindActiveHero(id, female);
+        }
+
 
         /// <summary>
         /// Etapa 3 → 4 da Jornada Limpa: conclui o Prólogo e lança o jogador diretamente na Fase 1 (Khar-Dûn),

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
+using PlanetDiscover.Core.Story;
 
 namespace PlanetDiscover.Presentation.UI
 {
@@ -45,6 +46,7 @@ namespace PlanetDiscover.Presentation.UI
             "Textures/UI/Login/",
             "Textures/UI/Panels/",
             "Textures/UI/Portraits/",
+            "Textures/UI/Portraits/Characters/",
             "Textures/UI/Deities/",
             "Textures/UI/Items/",
             "Textures/UI/StatusEffects/",
@@ -58,55 +60,55 @@ namespace PlanetDiscover.Presentation.UI
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 // Protagonistas, Rei & Antagonista
-                { "portrait_01_prince_of_anu", "hero_male" },
-                { "portrait_03_first_elder_king_anu", "hero_male" },
-                { "kael", "hero_male" },
-                { "rei_anu", "hero_male" },
-                { "portrait_02_princess_of_anu", "hero_female" },
-                { "portrait_02_princess_of_anu_serious", "hero_female_serious" },
-                { "portrait_02_princess_of_anu_smiling", "hero_female_smiling" },
-                { "aelira", "hero_female" },
-                { "aelira_serious", "hero_female_serious" },
-                { "aelira_smiling", "hero_female_smiling" },
-                { "portrait_14_arquiteto_malakor", "noxian_vaelor" },
-                { "arquiteto_malakor", "noxian_vaelor" },
-                { "malakor", "noxian_vaelor" },
+                { "portrait_01_prince_of_anu", "char_portrait_bb900844" },
+                { "portrait_03_first_elder_king_anu", "char_portrait_1e104ff0" },
+                { "kael", "char_portrait_bb900844" },
+                { "rei_anu", "char_portrait_1e104ff0" },
+                { "portrait_02_princess_of_anu", "char_portrait_e2557c69" },
+                { "portrait_02_princess_of_anu_serious", "char_portrait_e2557c69" },
+                { "portrait_02_princess_of_anu_smiling", "char_portrait_e2557c69" },
+                { "aelira", "char_portrait_e2557c69" },
+                { "aelira_serious", "char_portrait_e2557c69" },
+                { "aelira_smiling", "char_portrait_e2557c69" },
+                { "portrait_14_arquiteto_malakor", "char_portrait_7127419f" },
+                { "arquiteto_malakor", "char_portrait_7127419f" },
+                { "malakor", "char_portrait_7127419f" },
 
                 // 10 Heróis Lendários
-                { "portrait_04_angelica_solis", "paladina_solar" },
-                { "angelica_solis", "paladina_solar" },
+                { "portrait_04_angelica_solis", "char_portrait_8f9d1436" },
+                { "angelica_solis", "char_portrait_8f9d1436" },
                 { "leg_paladina_solar", "paladina_solar" },
-                { "portrait_05_valerius_korr", "grao_arquiteto_lamina" },
-                { "valerius_korr", "grao_arquiteto_lamina" },
-                { "leg_valerius_korr", "grao_arquiteto_lamina" },
-                { "portrait_06_dante_ferros", "cronomante_estelar" },
+                { "portrait_05_valerius_korr", "char_portrait_ae48e026" },
+                { "valerius_korr", "char_portrait_ae48e026" },
+                { "leg_valerius_korr", "char_portrait_ae48e026" },
+                { "portrait_06_dante_ferros", "char_portrait_953ddc38" },
                 { "engenheiro_balistico", "cronomante_estelar" },
-                { "dante_ferros", "cronomante_estelar" },
-                { "leg_dante_ferros", "cronomante_estelar" },
+                { "dante_ferros", "char_portrait_953ddc38" },
+                { "leg_dante_ferros", "char_portrait_953ddc38" },
                 { "engenheiro_balistico_lv100", "cronomante_estelar_lv100" },
-                { "portrait_07_rhea_voss", "quebradora_sistemas" },
-                { "rhea_voss", "quebradora_sistemas" },
-                { "leg_rhea_voss", "quebradora_sistemas" },
-                { "portrait_08_lucien_vey", "cavaleiro_vazio" },
+                { "portrait_07_rhea_voss", "char_portrait_49147482" },
+                { "rhea_voss", "char_portrait_49147482" },
+                { "leg_rhea_voss", "char_portrait_49147482" },
+                { "portrait_08_lucien_vey", "char_portrait_a141f97e" },
                 { "inquisidor_psionico", "cavaleiro_vazio" },
-                { "lucien_vey", "cavaleiro_vazio" },
-                { "leg_lucien_vey", "cavaleiro_vazio" },
+                { "lucien_vey", "char_portrait_a141f97e" },
+                { "leg_lucien_vey", "char_portrait_a141f97e" },
                 { "inquisidor_psionico_lv100", "cavaleiro_vazio_lv100" },
-                { "portrait_09_nyra_astria", "hibrida_draconica" },
-                { "nyra_astria", "hibrida_draconica" },
-                { "leg_nyra_astria", "hibrida_draconica" },
-                { "portrait_10_kieran_ashvale", "mercenario_dimensional" },
-                { "kieran_ashvale", "mercenario_dimensional" },
-                { "leg_kieran_ashvale", "mercenario_dimensional" },
-                { "portrait_11_selene_vaelor", "gemeos_anomalia" },
-                { "selene_vaelor", "gemeos_anomalia" },
-                { "leg_selene_vaelor", "gemeos_anomalia" },
+                { "portrait_09_nyra_astria", "char_portrait_a26a8dc9" },
+                { "nyra_astria", "char_portrait_a26a8dc9" },
+                { "leg_nyra_astria", "char_portrait_a26a8dc9" },
+                { "portrait_10_kieran_ashvale", "char_portrait_57d3329a" },
+                { "kieran_ashvale", "char_portrait_57d3329a" },
+                { "leg_kieran_ashvale", "char_portrait_57d3329a" },
+                { "portrait_11_selene_vaelor", "char_portrait_0ee45017" },
+                { "selene_vaelor", "char_portrait_0ee45017" },
+                { "leg_selene_vaelor", "char_portrait_0ee45017" },
                 { "selene_vaelor_lv100", "gemeos_anomalia_lv100" },
-                { "portrait_12_noxian_vaelor", "noxian_vaelor" },
-                { "leg_noxian_vaelor", "noxian_vaelor" },
-                { "portrait_13_darian_locke", "corsario_estelar" },
-                { "darian_locke", "corsario_estelar" },
-                { "leg_darian_locke", "corsario_estelar" },
+                { "portrait_12_noxian_vaelor", "char_portrait_9523c0b2" },
+                { "leg_noxian_vaelor", "char_portrait_9523c0b2" },
+                { "portrait_13_darian_locke", "char_portrait_5b9c9047" },
+                { "darian_locke", "char_portrait_5b9c9047" },
+                { "leg_darian_locke", "char_portrait_5b9c9047" },
 
                 // 22 Supremas Divindades (deity_XX -> <class>_lv100)
                 { "deity_00_sucateiro", "sucateiro_lv100" },
@@ -306,9 +308,16 @@ namespace PlanetDiscover.Presentation.UI
         public Texture2D LoadPanelArt(string assetName)
         {
             if (string.IsNullOrEmpty(assetName)) return null;
-            if (_textureCache.TryGetValue(assetName, out var cached) && cached != null) return cached;
+            bool heroDependent = CharacterPortraitCatalog.IsHeroDependentKey(assetName);
+            if (!heroDependent && _textureCache.TryGetValue(assetName, out var cached) && cached != null) return cached;
 
-            string lookup = UiAssetAliases.TryGetValue(assetName, out var canonical) ? canonical : assetName;
+            // Retratos de personagem (incluindo a escolha salva do jogador) antes dos aliases de classe.
+            string resolvedCharacter = CharacterPortraitCatalog.ResolveAssetName(assetName);
+            string lookup = resolvedCharacter;
+            if (UiAssetAliases.TryGetValue(lookup, out var canonicalFromResolved))
+                lookup = canonicalFromResolved;
+            else if (UiAssetAliases.TryGetValue(assetName, out var canonical) && string.Equals(resolvedCharacter, assetName, System.StringComparison.OrdinalIgnoreCase))
+                lookup = canonical;
 
             Texture2D tex = null;
             if (lookup.Contains("/"))
@@ -319,7 +328,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 tex = Resources.Load<Texture2D>(UiSearchFolders[i] + lookup);
             }
-            _textureCache[assetName] = tex;
+            if (!heroDependent)
+                _textureCache[assetName] = tex;
             return tex;
         }
 
