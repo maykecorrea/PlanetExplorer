@@ -10,8 +10,8 @@ Shader "PlanetDiscover/VFX/ChestGoldMist"
         _Intensity ("Intensity", Float) = 1.0
         _Kind ("Kind (0 = mist, 1 = spark)", Float) = 0
         _Additive ("Additive amount", Range(0, 1)) = 0.65
-        _NoiseScale ("Wisp noise scale (world)", Float) = 1.35
-        _NoiseSpeed ("Wisp noise speed", Float) = 0.22
+        _NoiseScale ("Wisp noise scale (world)", Float) = 0.85
+        _NoiseSpeed ("Wisp noise speed", Float) = 0.16
         _Softness ("Edge softness", Float) = 1.8
     }
 
@@ -129,10 +129,10 @@ Shader "PlanetDiscover/VFX/ChestGoldMist"
                     disk *= saturate(1.0 - r2);
                     float3 q = i.positionWS * _NoiseScale + float3(0.0, -t * _NoiseSpeed, t * _NoiseSpeed * 0.35);
                     float n = fbm(q);
-                    float wisps = smoothstep(0.28, 0.82, n);
-                    a = disk * lerp(0.25, 1.0, wisps);
+                    float wisps = smoothstep(0.12, 0.92, n);
+                    a = disk * lerp(0.5, 1.0, wisps);
                     // miolo levemente mais quente/claro
-                    col = lerp(float3(1.0, 0.86, 0.55), float3(1.0, 1.0, 1.0), disk * wisps * 0.35);
+                    col = lerp(float3(1.0, 0.92, 0.72), float3(1.0, 1.0, 1.0), disk * wisps * 0.25);
                 }
                 else
                 {

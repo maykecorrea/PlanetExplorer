@@ -132,9 +132,15 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void KharDunScenes_PlaceClosedChestAtCommonWorldScale()
         {
-            string metaPath = Path.Combine(Application.dataPath, "Resources", "Models", "Props", "treasure_chest_anu.fbx.meta");
-            var guid = Regex.Match(File.ReadAllText(metaPath), @"guid: ([0-9a-f]{32})").Groups[1].Value;
-            Assert.IsNotEmpty(guid);
+            // As cenas usam a cópia KharDun do FBX fechado (mesma malha da cópia Props).
+            var guids = new System.Collections.Generic.List<string>();
+            foreach (var folder in new[] { "Props", "KharDun" })
+            {
+                string metaPath = Path.Combine(Application.dataPath, "Resources", "Models", folder, "treasure_chest_anu.fbx.meta");
+                if (!File.Exists(metaPath)) continue;
+                guids.Add(Regex.Match(File.ReadAllText(metaPath), @"guid: ([0-9a-f]{32})").Groups[1].Value);
+            }
+            Assert.IsNotEmpty(guids);
             int found = 0;
             foreach (var scene in new[] { "Scene_KharDun_CenarioA.unity", "Scene_KharDun_CenarioC.unity" })
             {
@@ -142,7 +148,7 @@ namespace PlanetDiscover.Tests.EditMode
                 var docs = Regex.Split(text, @"^--- !u!", RegexOptions.Multiline);
                 foreach (var d in docs)
                 {
-                    if (!d.StartsWith("1001 ") || !d.Contains("m_SourcePrefab: {fileID: 100100000, guid: " + guid)) continue;
+                    if (!d.StartsWith("1001 ") || !guids.Exists(g => d.Contains("m_SourcePrefab: {fileID: 100100000, guid: " + g))) continue;
                     foreach (Match m in Regex.Matches(d, @"propertyPath: m_LocalScale\.[xyz]\s+value: ([-0-9.eE]+)"))
                     {
                         float v = float.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);

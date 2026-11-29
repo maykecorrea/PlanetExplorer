@@ -15,17 +15,17 @@ namespace PlanetDiscover.Presentation
         public const string ShaderName = "PlanetDiscover/VFX/ChestGoldMist";
 
         // Ouro quente (HDR → bloom). A névoa usa intensidade baixa; a fagulha, alta.
-        public static readonly Color MistTint = new Color(1.00f, 0.70f, 0.28f, 1f);
+        public static readonly Color MistTint = new Color(1.00f, 0.80f, 0.46f, 1f);
         public static readonly Color SparkTint = new Color(1.00f, 0.78f, 0.36f, 1f);
-        public static readonly Color LightColor = new Color(1.00f, 0.66f, 0.28f, 1f);
-        public const float MistIntensity = 1.6f;
+        public static readonly Color LightColor = new Color(1.00f, 0.76f, 0.42f, 1f);
+        public const float MistIntensity = 1.15f;
         public const float SparkIntensity = 5.5f;
-        public const float LightBaseIntensity = 2.1f;
-        public const float LightPulseAmplitude = 0.45f;
-        public const float LightFlashIntensity = 9.0f;
+        public const float LightBaseIntensity = 1.5f;
+        public const float LightPulseAmplitude = 0.35f;
+        public const float LightFlashIntensity = 7.0f;
         public const float LightFlashSeconds = 1.4f;
-        public const float LightRange = 4.6f;
-        public const int MistMaxParticles = 36;
+        public const float LightRange = 3.8f;
+        public const int MistMaxParticles = 40;
         public const int SparkMaxParticles = 24;
 
         public ParticleSystem MistLoop { get; private set; }
@@ -165,21 +165,21 @@ namespace PlanetDiscover.Presentation
             main.prewarm = false;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.scalingMode = ParticleSystemScalingMode.Shape;
-            main.startLifetime = burst ? new ParticleSystem.MinMaxCurve(1.8f, 2.8f) : new ParticleSystem.MinMaxCurve(3.4f, 4.8f);
+            main.startLifetime = burst ? new ParticleSystem.MinMaxCurve(2.2f, 3.2f) : new ParticleSystem.MinMaxCurve(4.2f, 5.8f);
             main.startSpeed = burst ? new ParticleSystem.MinMaxCurve(0.25f, 0.55f) : new ParticleSystem.MinMaxCurve(0f, 0.04f);
-            main.startSize = burst ? new ParticleSystem.MinMaxCurve(0.9f, 1.6f) : new ParticleSystem.MinMaxCurve(0.75f, 1.25f);
+            main.startSize = burst ? new ParticleSystem.MinMaxCurve(1.1f, 1.8f) : new ParticleSystem.MinMaxCurve(0.9f, 1.4f);
             main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.92f, 0.70f, 1f), new Color(1f, 0.74f, 0.40f, 1f));
             main.gravityModifier = 0f;
-            main.maxParticles = burst ? 16 : MistMaxParticles;
+            main.maxParticles = burst ? 20 : MistMaxParticles;
 
             var em = ps.emission;
             if (burst)
             {
                 em.rateOverTime = 0f;
-                em.SetBursts(new[] { new ParticleSystem.Burst(0f, 10), new ParticleSystem.Burst(0.18f, 5) });
+                em.SetBursts(new[] { new ParticleSystem.Burst(0f, 12), new ParticleSystem.Burst(0.2f, 6) });
             }
-            else em.rateOverTime = 8f;
+            else em.rateOverTime = 7f;
 
             var shape = ps.shape;
             shape.enabled = true;
@@ -189,9 +189,9 @@ namespace PlanetDiscover.Presentation
             var vel = ps.velocityOverLifetime;
             vel.enabled = true;
             vel.space = ParticleSystemSimulationSpace.World;
-            vel.x = new ParticleSystem.MinMaxCurve(-0.05f, 0.05f);
-            vel.y = burst ? new ParticleSystem.MinMaxCurve(0.45f, 0.85f) : new ParticleSystem.MinMaxCurve(0.30f, 0.50f);
-            vel.z = new ParticleSystem.MinMaxCurve(-0.05f, 0.05f);
+            vel.x = new ParticleSystem.MinMaxCurve(-0.12f, 0.12f);
+            vel.y = burst ? new ParticleSystem.MinMaxCurve(0.35f, 0.65f) : new ParticleSystem.MinMaxCurve(0.14f, 0.30f);
+            vel.z = new ParticleSystem.MinMaxCurve(-0.12f, 0.12f);
 
             var limit = ps.limitVelocityOverLifetime;
             limit.enabled = burst;
@@ -213,7 +213,7 @@ namespace PlanetDiscover.Presentation
             var size = ps.sizeOverLifetime;
             size.enabled = true;
             size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
-                new Keyframe(0f, 0.45f), new Keyframe(0.35f, 0.95f), new Keyframe(1f, 1.55f)));
+                new Keyframe(0f, 0.5f), new Keyframe(0.35f, 1.1f), new Keyframe(1f, 1.9f)));
 
             var col = ps.colorOverLifetime;
             col.enabled = true;
@@ -221,15 +221,15 @@ namespace PlanetDiscover.Presentation
             g.SetKeys(
                 new[]
                 {
-                    new GradientColorKey(new Color(1f, 0.95f, 0.78f), 0f),
-                    new GradientColorKey(new Color(1f, 0.80f, 0.42f), 0.45f),
-                    new GradientColorKey(new Color(1f, 0.60f, 0.24f), 1f)
+                    new GradientColorKey(new Color(1f, 0.97f, 0.85f), 0f),
+                    new GradientColorKey(new Color(1f, 0.88f, 0.60f), 0.45f),
+                    new GradientColorKey(new Color(1f, 0.78f, 0.48f), 1f)
                 },
                 new[]
                 {
                     new GradientAlphaKey(0f, 0f),
-                    new GradientAlphaKey(burst ? 0.75f : 0.60f, 0.18f),
-                    new GradientAlphaKey(burst ? 0.42f : 0.38f, 0.55f),
+                    new GradientAlphaKey(burst ? 0.70f : 0.55f, 0.2f),
+                    new GradientAlphaKey(burst ? 0.40f : 0.34f, 0.6f),
                     new GradientAlphaKey(0f, 1f)
                 });
             col.color = new ParticleSystem.MinMaxGradient(g);
@@ -260,7 +260,7 @@ namespace PlanetDiscover.Presentation
             main.scalingMode = ParticleSystemScalingMode.Shape;
             main.startLifetime = burst ? new ParticleSystem.MinMaxCurve(1.2f, 2.2f) : new ParticleSystem.MinMaxCurve(2.0f, 3.2f);
             main.startSpeed = burst ? new ParticleSystem.MinMaxCurve(0.6f, 1.6f) : new ParticleSystem.MinMaxCurve(0.05f, 0.2f);
-            main.startSize = burst ? new ParticleSystem.MinMaxCurve(0.05f, 0.11f) : new ParticleSystem.MinMaxCurve(0.045f, 0.09f);
+            main.startSize = burst ? new ParticleSystem.MinMaxCurve(0.07f, 0.13f) : new ParticleSystem.MinMaxCurve(0.06f, 0.11f);
             main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.95f, 0.75f, 1f), new Color(1f, 0.72f, 0.32f, 1f));
             main.gravityModifier = burst ? -0.05f : 0f;
             main.maxParticles = burst ? 28 : SparkMaxParticles;
@@ -271,7 +271,7 @@ namespace PlanetDiscover.Presentation
                 em.rateOverTime = 0f;
                 em.SetBursts(new[] { new ParticleSystem.Burst(0f, 22) });
             }
-            else em.rateOverTime = 6f;
+            else em.rateOverTime = 7f;
 
             var shape = ps.shape;
             shape.enabled = true;
@@ -292,7 +292,7 @@ namespace PlanetDiscover.Presentation
             vel.enabled = true;
             vel.space = ParticleSystemSimulationSpace.World;
             vel.x = new ParticleSystem.MinMaxCurve(-0.06f, 0.06f);
-            vel.y = burst ? new ParticleSystem.MinMaxCurve(0.1f, 0.4f) : new ParticleSystem.MinMaxCurve(0.45f, 0.85f);
+            vel.y = burst ? new ParticleSystem.MinMaxCurve(0.1f, 0.4f) : new ParticleSystem.MinMaxCurve(0.30f, 0.65f);
             vel.z = new ParticleSystem.MinMaxCurve(-0.06f, 0.06f);
 
             if (burst)
@@ -348,7 +348,7 @@ namespace PlanetDiscover.Presentation
         public static Material GetMistMaterial()
         {
             if (_mistMat != null) return _mistMat;
-            _mistMat = CreateMaterial("ChestGoldMist_Mist", 0f, MistTint, MistIntensity, additive: 0.55f);
+            _mistMat = CreateMaterial("ChestGoldMist_Mist", 0f, MistTint, MistIntensity, additive: 0.7f);
             return _mistMat;
         }
 
