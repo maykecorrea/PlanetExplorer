@@ -146,8 +146,12 @@ namespace PlanetDiscover.Presentation.UI
         public const float TooltipMinWidth = 400f;
         public const float TooltipPad = 14f;
 
-        const float ButtonW = 132f;
-        const float ButtonH = 44f;
+        // Placa de ouro do login (1176×332, ~3,5:1): no tamanho da proporção da arte a moldura fica grossa
+        // e sem a caixa azul vazia da frame_deity_gold esticada.
+        public const float ButtonW = 172f;
+        public const float ButtonH = 50f;
+        /// <summary>Janela interna da placa (L,B,R,T): o texto ocupa o miolo dourado, quase até a borda.</summary>
+        public static readonly Vector4 ButtonPlateInset = new Vector4(0.075f, 0.20f, 0.075f, 0.20f);
         const float RowH = 30f;
         const float HeaderH = 22f;
         const float ScrollTrackW = 16f;
@@ -297,13 +301,26 @@ namespace PlanetDiscover.Presentation.UI
             if (_font == null) _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             EnsureHighlightSprites();
 
+            bool hasPlate = HudUiKit.LoadTexture(HudUiKit.TexLoginGoldButton) != null;
             var btn = HudUiKit.CreateFramedRect(transform, ButtonName,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-16f, -16f), new Vector2(ButtonW, ButtonH), HudUiKit.TexDeityGold);
-            AddFill(btn.transform, new Color(0.10f, 0.08f, 0.05f, 0.72f));
-            var btnHost = HudUiKit.CreateInsetHost(btn.transform, "LabelHost", HudUiKit.InsetDeity);
-            CreateText(btnHost, "Label", "ATALHOS", 16, FontStyle.Bold,
-                new Color(1f, 0.93f, 0.72f), TextAnchor.MiddleCenter);
+                new Vector2(-16f, -16f), new Vector2(ButtonW, ButtonH),
+                hasPlate ? HudUiKit.TexLoginGoldButton : HudUiKit.TexDeityGold);
+            if (!hasPlate) AddFill(btn.transform, new Color(0.10f, 0.08f, 0.05f, 0.72f));
+            var btnHost = HudUiKit.CreateInsetHost(btn.transform, "LabelHost", hasPlate ? ButtonPlateInset : HudUiKit.InsetDeity);
+            // Texto escuro na placa de ouro (igual ao "Próximo" do tutorial), ajustado para encher o miolo.
+            var btnLabel = CreateText(btnHost, "Label", "ATALHOS", 20, FontStyle.Bold,
+                hasPlate ? PDDesignSystem.GoldTextDark : new Color(1f, 0.93f, 0.72f), TextAnchor.MiddleCenter);
+            btnLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
+            btnLabel.verticalOverflow = VerticalWrapMode.Truncate;
+            btnLabel.resizeTextForBestFit = true;
+            btnLabel.resizeTextMinSize = 14;
+            btnLabel.resizeTextMaxSize = 22;
+            if (hasPlate)
+            {
+                var sh = btnLabel.GetComponent<Shadow>();
+                if (sh != null) sh.effectColor = new Color(1f, 0.92f, 0.65f, 0.45f); // brilho claro, não sombra preta
+            }
             var btnImg = btn.AddComponent<Image>();
             btnImg.sprite = HudUiKit.WhiteSprite;
             btnImg.color = new Color(1f, 1f, 1f, 0.01f);
