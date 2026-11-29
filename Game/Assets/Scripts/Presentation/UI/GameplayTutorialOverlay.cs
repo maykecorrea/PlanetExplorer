@@ -54,6 +54,7 @@ namespace PlanetDiscover.Presentation.UI
             _ui = ui;
             _session = session;
             _ui?.EnsureInitialized();
+            PlanetDiscover.Presentation.Input.TutorialKeyLabelsBridge.Install(); // teclas atuais (rebind), não os padrões
             BuildUi();
             HideVisuals();
         }
@@ -454,23 +455,16 @@ namespace PlanetDiscover.Presentation.UI
             _summaryList.Add(foot);
         }
 
-        // Interface em 2×2: Inventário/Salvar empilhados à esquerda, Configurações à direita.
-        // Economiza a linha extra que ficava clipada sob o botão Fechar.
+        // Interface em duas colunas: as linhas de muitas teclas (ficha/itens, diário/mapa) à esquerda e as de
+        // uma tecla só (Salvar, Configurações, IA do grupo) empilhadas à direita — sem linha extra sob o Fechar.
         private void PackInterfaceGroup(TutorialSummaryRow[] rows, ref int i)
         {
-            int inv = -1, save = -1, cfg = -1;
+            var leftRows = new System.Collections.Generic.List<int>();
+            var rightRows = new System.Collections.Generic.List<int>();
             while (i < rows.Length && rows[i].Group == TutorialSummaryGroup.Interface)
             {
-                if (rows[i].ActionName == "Inventário") inv = i;
-                else if (rows[i].ActionName == "Salvar") save = i;
-                else if (rows[i].ActionName == "Configurações") cfg = i;
-                else
-                {
-                    // Qualquer outra linha de Interface cai no empilhamento esquerdo.
-                    if (inv < 0) inv = i;
-                    else if (save < 0) save = i;
-                    else if (cfg < 0) cfg = i;
-                }
+                int caps = rows[i].KeyboardCaps != null ? rows[i].KeyboardCaps.Length : 0;
+                (caps > 1 ? leftRows : rightRows).Add(i);
                 i++;
             }
 
@@ -479,12 +473,13 @@ namespace PlanetDiscover.Presentation.UI
 
             var left = new VisualElement { pickingMode = PickingMode.Ignore };
             left.AddToClassList("pd-tut-summary-stack");
-            if (inv >= 0) left.Add(BuildSummaryEntry(rows[inv], fullWidth: true));
-            if (save >= 0) left.Add(BuildSummaryEntry(rows[save], fullWidth: true));
+            foreach (int r in leftRows) left.Add(BuildSummaryEntry(rows[r], fullWidth: true));
             pair.Add(left);
 
-            if (cfg >= 0)
-                pair.Add(BuildSummaryEntry(rows[cfg]));
+            var right = new VisualElement { pickingMode = PickingMode.Ignore };
+            right.AddToClassList("pd-tut-summary-stack");
+            foreach (int r in rightRows) right.Add(BuildSummaryEntry(rows[r], fullWidth: true));
+            pair.Add(right);
             _summaryList.Add(pair);
         }
 

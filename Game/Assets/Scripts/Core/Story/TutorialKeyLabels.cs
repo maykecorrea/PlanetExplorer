@@ -4,7 +4,7 @@ namespace PlanetDiscover.Core.Story
 {
     /// <summary>
     /// Ações de input cujos rótulos o tutorial mostra.
-    /// Os valores 0–35 são 1:1 com <c>GameInputAction</c> de feat/interact-prompt-rebind
+    /// Os valores 0–39 são 1:1 com <c>GameInputAction</c> de feat/interact-prompt-rebind
     /// (mesmos nomes e inteiros). Depois do merge, a troca é uma linha:
     /// <c>TutorialKeyLabels.Resolver = a =&gt; GameInputBindings.KeycapOf((GameInputAction)(int)a);</c>
     /// e, no boot, <c>GameInputBindings.Changed += () =&gt; TutorialKeyLabels.RaiseChanged();</c>
@@ -49,6 +49,10 @@ namespace PlanetDiscover.Core.Story
         Minimap = 33,
         SkillTree = 34,
         Attributes = 35,
+        Equipment = 36,
+        Consumables = 37,
+        Journal = 38,
+        PartyAI = 39,
 
         // Somente exibição (não existem em GameInputAction).
         ClickMove = 100,
@@ -101,9 +105,7 @@ namespace PlanetDiscover.Core.Story
 
         public static string Get(TutorialKeyAction action)
         {
-            // Depois do merge com feat/interact-prompt-rebind, troque o corpo desta
-            // função (ações 0–35) por:
-            // return GameInputBindings.KeycapOf((GameInputAction)(int)action);
+            // Resolver = GameInputBindings.KeycapOf (ligado em TutorialKeyLabelsBridge, camada Presentation).
             if (Resolver != null)
             {
                 string resolved = Resolver(action);
@@ -171,6 +173,10 @@ namespace PlanetDiscover.Core.Story
                 case TutorialKeyAction.Minimap: return "N";
                 case TutorialKeyAction.SkillTree: return "K";
                 case TutorialKeyAction.Attributes: return "P";
+                case TutorialKeyAction.Equipment: return "O";
+                case TutorialKeyAction.Consumables: return "H";
+                case TutorialKeyAction.Journal: return "J";
+                case TutorialKeyAction.PartyAI: return "Y";
 
                 case TutorialKeyAction.ClickMove: return "Clique (mover)";
                 case TutorialKeyAction.AttackClick: return "Clique";

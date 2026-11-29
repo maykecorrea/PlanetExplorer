@@ -119,10 +119,15 @@ namespace PlanetDiscover.Core.Story
                     new[] { L(TutorialKeyAction.Interact), L(TutorialKeyAction.Confirm) },
                     new[] { L(TutorialKeyAction.PadInteract), L(TutorialKeyAction.PadInteractPs) },
                     "Baús e objetos"),
-                Row(TutorialSummaryGroup.Interface, "Inventário",
-                    new[] { L(TutorialKeyAction.Inventory), L(TutorialKeyAction.CharacterSheet) },
+                Row(TutorialSummaryGroup.Interface, "Ficha e itens",
+                    new[] { L(TutorialKeyAction.Inventory), L(TutorialKeyAction.CharacterSheet), L(TutorialKeyAction.SkillTree),
+                            L(TutorialKeyAction.Attributes), L(TutorialKeyAction.Equipment), L(TutorialKeyAction.Consumables) },
                     new[] { L(TutorialKeyAction.PadInventory), L(TutorialKeyAction.PadInventoryPs) },
-                    "C abre a ficha"),
+                    "Inventário, ficha, skills, atributos, equipamentos e itens"),
+                Row(TutorialSummaryGroup.Interface, "Diário e mapa",
+                    new[] { L(TutorialKeyAction.Bestiary), L(TutorialKeyAction.Journal), L(TutorialKeyAction.Map), L(TutorialKeyAction.Minimap) },
+                    new string[0],
+                    "Bestiário, missões, mapa e minimapa"),
                 Row(TutorialSummaryGroup.Interface, "Salvar",
                     new[] { L(TutorialKeyAction.QuickSave) },
                     new[] { L(TutorialKeyAction.PadSave), L(TutorialKeyAction.PadSavePs) },
@@ -130,7 +135,11 @@ namespace PlanetDiscover.Core.Story
                 Row(TutorialSummaryGroup.Interface, "Configurações",
                     new[] { L(TutorialKeyAction.Cancel) },
                     new[] { L(TutorialKeyAction.PadCancel), L(TutorialKeyAction.PadCancelPs) },
-                    "")
+                    ""),
+                Row(TutorialSummaryGroup.Interface, "IA do grupo",
+                    new[] { L(TutorialKeyAction.PartyAI) },
+                    new string[0],
+                    "Com um parceiro no grupo")
             };
         }
 

@@ -191,7 +191,12 @@ namespace PlanetDiscover.Tests.EditMode
             }
 
             var grid = GameplayTutorialCopy.SummaryGrid;
-            Assert.AreEqual(10, grid.Length);
+            Assert.AreEqual(12, grid.Length);
+            // Resumo mostra todos os atalhos de interface: I, C, K, P, O, H, B, J, M, N, F5, Esc e Y.
+            var allCaps = new System.Collections.Generic.List<string>();
+            foreach (var r in grid) if (r.Group == TutorialSummaryGroup.Interface) allCaps.AddRange(r.KeyboardCaps);
+            foreach (var k in new[] { "I", "C", "K", "P", "O", "H", "B", "J", "M", "N", "F5", "Esc", "Y" })
+                CollectionAssert.Contains(allCaps, k, "Faltou a tecla " + k + " no resumo.");
             Assert.AreEqual(TutorialSummaryGroup.Movement, grid[0].Group);
             Assert.AreEqual(TutorialSummaryGroup.Combat, System.Array.Find(grid, r => r.ActionName == "Poção").Group);
             Assert.AreEqual(TutorialSummaryGroup.Interface, System.Array.Find(grid, r => r.ActionName == "Salvar").Group);
