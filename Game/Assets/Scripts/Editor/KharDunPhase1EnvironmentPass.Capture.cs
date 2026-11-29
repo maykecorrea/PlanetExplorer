@@ -76,18 +76,13 @@ namespace PlanetDiscover.EditorTools
             var list = new System.Collections.Generic.List<(Renderer, UnityEngine.Rendering.ShadowCastingMode, bool)>();
             var fader = Object.FindFirstObjectByType<KharDunEdgeOccluderFader>();
             if (fader == null || fader.EdgeRenderers == null) return list;
-            Vector3 origin = cam.transform.position;
-            Vector3 target = focus + Vector3.up * fader.HeroAimHeight;
-            Vector3 d = target - origin;
-            float dist = d.magnitude;
-            if (dist < 0.01f) return list;
-            var ray = new Ray(origin, d / dist);
-            foreach (var r in fader.EdgeRenderers)
+            Physics.SyncTransforms();
+            var hit = new bool[fader.EdgeRenderers.Length];
+            fader.CollectOccluders(cam.transform.position, focus + Vector3.up * fader.HeroAimHeight, hit);
+            for (int i = 0; i < hit.Length; i++)
             {
-                if (r == null) continue;
-                Bounds b = r.bounds;
-                b.Expand(fader.BoundsPadding);
-                if (!(b.IntersectRay(ray, out float hit) && hit < dist - 0.5f)) continue;
+                var r = fader.EdgeRenderers[i];
+                if (!hit[i] || r == null) continue;
                 list.Add((r, r.shadowCastingMode, r.enabled));
                 if (r.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.Off) r.enabled = false;
                 else r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
