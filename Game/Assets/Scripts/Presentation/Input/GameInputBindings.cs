@@ -106,9 +106,10 @@ namespace PlanetDiscover.Presentation.Input
 
             foreach (Key key in Enum.GetValues(typeof(Key)))
             {
-                if (key == Key.None || key == Key.IMESelected) continue;
                 if (!IsValidBindKey(key)) continue;
-                var ctrl = kb[key];
+                UnityEngine.InputSystem.Controls.KeyControl ctrl;
+                try { ctrl = kb[key]; }
+                catch (ArgumentOutOfRangeException) { continue; }
                 if (ctrl == null || !ctrl.wasPressedThisFrame) continue;
                 captured = key;
                 return true;
