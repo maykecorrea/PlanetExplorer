@@ -734,36 +734,38 @@ namespace PlanetDiscover.Presentation.UI
             frameH = Mathf.Clamp(frameH, 140f, 420f);
             _tooltipRt.sizeDelta = new Vector2(frameW, frameH);
 
-            Vector2 pos = new Vector2(-16f - PanelWidth - 12f, -16f - ButtonH - 8f);
+            RectTransform rowRt = null;
             if (index < _rowGos.Count && _rowGos[index] != null)
-            {
-                var rowRt = (RectTransform)_rowGos[index].transform;
-                var parentRt = transform as RectTransform;
-                Vector3 world = rowRt.TransformPoint(new Vector3(rowRt.rect.xMin, rowRt.rect.yMax, 0f));
-                Vector3 local = parentRt.InverseTransformPoint(world);
-                pos = new Vector2(-16f - PanelWidth - 12f, local.y);
-            }
-            float parentH = parentRtHeight();
-            float parentW = parentRtWidth();
-            float x = pos.x;
-            float y = pos.y;
-            if (y - frameH < -parentH + 16f) y = -parentH + 16f + frameH;
-            if (y > -16f) y = -16f;
-            if (x - frameW < -parentW + 16f) x = -parentW + 16f + frameW;
-            _tooltipRt.anchoredPosition = new Vector2(x, y);
+                rowRt = (RectTransform)_rowGos[index].transform;
+            _tooltipRt.anchoredPosition = TooltipAnchoredPos(rowRt, frameW, frameH);
             Canvas.ForceUpdateCanvases();
         }
 
-        float parentRtHeight()
+        /// <summary>
+        /// Canto superior direito do tooltip (âncora e pivot 1,1 no root do menu):
+        /// à esquerda do painel, alinhado ao topo da linha, preso na tela.
+        /// </summary>
+        Vector2 TooltipAnchoredPos(RectTransform rowRt, float frameW, float frameH)
         {
-            var rt = transform as RectTransform;
-            return rt != null && rt.rect.height > 1f ? rt.rect.height : 1080f;
-        }
-
-        float parentRtWidth()
-        {
-            var rt = transform as RectTransform;
-            return rt != null && rt.rect.width > 1f ? rt.rect.width : 1920f;
+            var parentRt = transform as RectTransform;
+            float parentH = parentRt != null && parentRt.rect.height > 1f ? parentRt.rect.height : 1080f;
+            float parentW = parentRt != null && parentRt.rect.width > 1f ? parentRt.rect.width : 1920f;
+            const float margin = 12f;
+            float x = -16f - PanelWidth - 10f;
+            float y = -16f - ButtonH - 8f;
+            if (rowRt != null && parentRt != null)
+            {
+                Vector3 world = rowRt.TransformPoint(new Vector3(0f, rowRt.rect.yMax, 0f));
+                Vector3 local = parentRt.InverseTransformPoint(world);
+                // InverseTransformPoint é relativo ao pivot do root (centro);
+                // anchoredPosition (âncora 1,1) é relativo ao canto superior direito.
+                y = local.y - parentRt.rect.yMax;
+            }
+            if (y > -margin) y = -margin;
+            if (y - frameH < -parentH + margin) y = -parentH + margin + frameH;
+            if (x - frameW < -parentW + margin) x = -parentW + margin + frameW;
+            if (x > -margin) x = -margin;
+            return new Vector2(x, y);
         }
 
         void HideTooltip()
