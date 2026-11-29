@@ -361,7 +361,7 @@ namespace PlanetDiscover.Presentation.UI
             outl.effectDistance = new Vector2(1.1f, -1.1f);
 
             // Barras oficiais de HP (esq.) e MP (dir.) — tubo de vidro com líquido.
-            const float barGap = 8f;
+            const float barGap = LiquidVitalBarView.BarGapPx;
             float barW = (540f - 16f - barGap) * 0.5f;
             Vector2 barSize = LiquidVitalBarView.SizeForWidth(barW);
             float barTopY = -6f;

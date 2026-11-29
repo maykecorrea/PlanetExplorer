@@ -430,6 +430,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             // B. Asas Simétricas de Vida (Esquerda) e Mana (Direita) — tubo de vidro oficial com líquido.
+            // Folga central: as tampas internas ficam em x=±38, 76 px entre elas (>> BarGapPx).
             Vector2 heroBarSize = LiquidVitalBarView.SizeForWidth(260f);
             _heroHpView = LiquidVitalBarView.Build(_centerDockRoot.transform, "HeroHpWingFrame",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(1f, 0f),

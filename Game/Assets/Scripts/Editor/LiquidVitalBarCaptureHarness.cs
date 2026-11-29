@@ -11,7 +11,7 @@ namespace PlanetDiscover.Editor
     /// <summary>
     /// Capturas da barra líquida oficial (cheio, meio, vida baixa, sequência de dano com onda e rastro).
     /// Batch: -executeMethod PlanetDiscover.Editor.LiquidVitalBarCaptureHarness.CaptureBatch
-    /// Pasta: LIQUIDBAR_CAPTURE_DIR ou /var/tmp/cc_liquidbar/captures
+    /// Pasta: LIQUIDBAR_CAPTURE_DIR ou /var/tmp/cc_liquidbar/captures_v2
     /// </summary>
     public static class LiquidVitalBarCaptureHarness
     {
@@ -22,7 +22,7 @@ namespace PlanetDiscover.Editor
         {
             string dest = Environment.GetEnvironmentVariable("LIQUIDBAR_CAPTURE_DIR");
             if (string.IsNullOrEmpty(dest))
-                dest = "/var/tmp/cc_liquidbar/captures";
+                dest = "/var/tmp/cc_liquidbar/captures_v2";
             Directory.CreateDirectory(dest);
             try
             {
@@ -42,7 +42,7 @@ namespace PlanetDiscover.Editor
         [MenuItem("Planet Discover/Captura/Barras líquidas HP-MP")]
         public static void CaptureFromMenu()
         {
-            string dest = "/var/tmp/cc_liquidbar/captures";
+            string dest = "/var/tmp/cc_liquidbar/captures_v2";
             Directory.CreateDirectory(dest);
             CaptureTo(dest);
             EditorUtility.RevealInFinder(dest);
@@ -77,13 +77,16 @@ namespace PlanetDiscover.Editor
 
             var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             Vector2 barSize = LiquidVitalBarView.SizeForWidth(820f);
+            float stackGap = LiquidVitalBarView.BarGapPx;
+            float hpY = (barSize.y + stackGap) * 0.5f;
+            float mpY = -hpY;
 
             var hp = LiquidVitalBarView.Build(canvasGo.transform, "HpBar",
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 70f), barSize, LiquidVitalKind.Health, font, 22);
+                new Vector2(0f, hpY), barSize, LiquidVitalKind.Health, font, 22);
             var mp = LiquidVitalBarView.Build(canvasGo.transform, "MpBar",
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -10f), barSize, LiquidVitalKind.Mana, font, 22);
+                new Vector2(0f, mpY), barSize, LiquidVitalKind.Mana, font, 22);
 
             var hpBar = new DelayedVitalBarModel(1f);
             var mpBar = new DelayedVitalBarModel(1f);
@@ -142,6 +145,8 @@ namespace PlanetDiscover.Editor
             ApplyPair(1f, 1f, "1000 / 1000", "400 / 400", snap: true, advance: 0.4f);
             var tex = Render();
             Save("liquid_full.png", tex);
+            // Dock compacto real (HP e MP lado a lado, folga BarGapPx entre as tampas).
+            SaveCrop(tex, Path.Combine(destDir, "hud_dock.png"), (Width - 580) / 2, 44, 580, 160);
             UnityEngine.Object.DestroyImmediate(tex);
 
             ApplyPair(0.5f, 0.5f, "500 / 1000", "200 / 400", snap: true, advance: 0.4f);
@@ -180,6 +185,55 @@ namespace PlanetDiscover.Editor
                 Save(names[i], tex);
                 UnityEngine.Object.DestroyImmediate(tex);
             }
+
+            // Asas do HUD Aion (posições reais: tampas internas em ±38, folga 76 px).
+            hp.gameObject.SetActive(false);
+            mp.gameObject.SetActive(false);
+            compactHost.SetActive(false);
+
+            var aionDock = new GameObject("AionDockPreview", typeof(RectTransform), typeof(Image));
+            aionDock.transform.SetParent(canvasGo.transform, false);
+            var aionRt = (RectTransform)aionDock.transform;
+            aionRt.anchorMin = new Vector2(0.5f, 0f);
+            aionRt.anchorMax = new Vector2(0.5f, 0f);
+            aionRt.pivot = new Vector2(0.5f, 0f);
+            aionRt.anchoredPosition = new Vector2(0f, 10f);
+            aionRt.sizeDelta = new Vector2(760f, 168f);
+            var aionBg = aionDock.GetComponent<Image>();
+            aionBg.color = new Color(0.04f, 0.05f, 0.08f, 0.92f);
+            aionBg.raycastTarget = false;
+
+            Vector2 aionSize = LiquidVitalBarView.SizeForWidth(260f);
+            var aionHp = LiquidVitalBarView.Build(aionDock.transform, "HeroHpWingFrame",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(1f, 0f),
+                new Vector2(-38f, 91f), aionSize, LiquidVitalKind.Health, font, 11);
+            var aionMp = LiquidVitalBarView.Build(aionDock.transform, "HeroMpWingFrame",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 0f),
+                new Vector2(38f, 91f), aionSize, LiquidVitalKind.Mana, font, 11);
+            var aHp = new DelayedVitalBarModel(1f);
+            var aMp = new DelayedVitalBarModel(1f);
+            var aHpFx = new LiquidVitalFxModel();
+            var aMpFx = new LiquidVitalFxModel();
+            aHp.Snap(0.72f);
+            aMp.Snap(0.55f);
+            aHpFx.Snap(0.72f);
+            aMpFx.Snap(0.55f);
+            for (int i = 0; i < 24; i++)
+            {
+                aHp.Step(1f / 60f);
+                aMp.Step(1f / 60f);
+                aHpFx.Step(aHp, 1f / 60f, cheap: false);
+                aMpFx.Step(aMp, 1f / 60f, cheap: false);
+            }
+            Canvas.ForceUpdateCanvases();
+            aionHp.RefreshInsets();
+            aionMp.RefreshInsets();
+            aionHp.Apply(aHp, aHpFx, "720 / 1000", cheap: false);
+            aionMp.Apply(aMp, aMpFx, "220 / 400", cheap: false);
+            tex = Render();
+            File.WriteAllBytes(Path.Combine(destDir, "hud_aion_wings.png"), tex.EncodeToPNG());
+            SaveCrop(tex, Path.Combine(destDir, "crop_hud_aion_wings.png"), (Width - 800) / 2, 4, 800, 200);
+            UnityEngine.Object.DestroyImmediate(tex);
 
             Debug.Log("[LiquidVitalBarCaptureHarness] capturas em " + destDir);
         }
