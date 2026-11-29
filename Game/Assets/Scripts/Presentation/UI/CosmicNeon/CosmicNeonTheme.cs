@@ -18,9 +18,9 @@ namespace PlanetDiscover.Presentation.UI
         public static readonly Color GlassDeep = new Color(0.020f, 0.030f, 0.080f, 0.96f);
         public static readonly Color NeonCyan = new Color(0.212f, 0.878f, 1.000f, 1f);
         public static readonly Color NeonViolet = new Color(0.541f, 0.361f, 1.000f, 1f);
-        public static readonly Color TextTitle = new Color(0.90f, 0.97f, 1.00f, 1f);
-        public static readonly Color TextBody = new Color(0.78f, 0.85f, 0.96f, 1f);
-        public static readonly Color TextMuted = new Color(0.55f, 0.63f, 0.80f, 1f);
+        public static readonly Color TextTitle = new Color(0.918f, 0.969f, 1.000f, 1f);   // #EAF7FF (= CosmicTheme.TextTitle)
+        public static readonly Color TextBody = new Color(0.769f, 0.824f, 0.925f, 1f);    // #C4D2EC (= CosmicTheme.TextBody)
+        public static readonly Color TextMuted = new Color(0.541f, 0.592f, 0.722f, 1f);   // #8A97B8 (= CosmicTheme.TextMuted)
         public static readonly Color TextKey = new Color(0.86f, 0.97f, 1.00f, 1f);
         public static readonly Color TextAccent = new Color(0.55f, 0.92f, 1.00f, 1f);
 
