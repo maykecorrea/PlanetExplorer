@@ -291,7 +291,7 @@ namespace PlanetDiscover.Presentation
                     Anim = go.GetComponent<HeroAnimationController>(),
                     State = EnemyState.Dead,
                     AttackRange = 2.2f,
-                    MoveSpeed = 4.6f,
+                    MoveSpeed = KharDunCrabRules.DefaultEnemyMoveSpeed, // mesmo bicho comum (antes 4,6)
                     AttackCd = 1.2f,
                     IsPuzzleWave = true
                 };

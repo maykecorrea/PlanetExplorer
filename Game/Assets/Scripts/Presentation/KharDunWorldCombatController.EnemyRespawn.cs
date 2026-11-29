@@ -140,8 +140,9 @@ namespace PlanetDiscover.Presentation
             ClearEnemyMapStatus(e);   // antes de tudo: devolve a velocidade-base se morreu com Slow/Stop
             e.Hp = e.MaxHp;
             e.State = EnemyState.Idle;
-            e.AttackCd = 0.8f;
+            e.AttackCd = MonsterAttackRules.FirstAttackDelaySeconds;
             e.AttackImpactTimer = -1f;
+            ResetAwareness(e);
             e.AttackOnPartner = false;
             e.Knockback = Vector3.zero;
             e.DyingTimer = 0f;

@@ -77,7 +77,7 @@ namespace PlanetDiscover.Presentation
         private const float BasicImpactSeconds = 0.20f;     // golpes 1 e 2 do combo
         private const float FinisherImpactSeconds = 0.26f;  // golpe 3 (mais peso)
         private const float SkillImpactSeconds = 0.34f;     // habilidades (próximo do ImpactDelay 0,35 do catálogo)
-        private const float EnemyImpactSeconds = 0.45f;     // telegrafado: dá para sair do alcance
+        // Golpe dos monstros comuns/Generais: tempos e dano em MonsterAttackRules (Core). Antes 0,45 s / 2,1 s / fórmula.
         private const float ComboResetSeconds = 0.60f;      // pausa maior que isso recomeça no golpe 1
         private const float HitStopNormal = 0.045f, HitStopFinisher = 0.065f, HitStopCrit = 0.075f;
         private const float WhiffExtraMeters = 1.0f;        // alvo que saiu do alcance antes do impacto = golpe no ar
@@ -94,10 +94,11 @@ namespace PlanetDiscover.Presentation
         /// <summary>Hook de VFX: skill de passo teleportou o herói (tag, de, para).</summary>
         public event Action<string, Vector3, Vector3> HeroBlink;
 
-        // Regras portadas da Arena (mesmos números): golpe básico 0,55 s; inimigo ataca a cada 2,1 s; aliado a cada 2,2 s.
+        // Golpe básico 0,55 s; aliado a cada 2,2 s. Monstro: MonsterAttackRules (0,95 s comum / 1,1 s General, início a início).
         private const float BasicAttackInterval = 0.55f;
-        private const float EnemyAttackInterval = 2.1f;
         private const float PartnerAttackInterval = 2.2f;
+        private const float HeroFlinchMinGapSeconds = 1.0f;
+        private float _heroFlinchAt = -99f, _partnerFlinchAt = -99f;
         private const float LeashMeters = 22f;
         private const float BossEngageMeters = 16f;
         private const string HeroUnitId = "hero";
@@ -250,7 +251,7 @@ namespace PlanetDiscover.Presentation
                     State = EnemyState.Idle,
                     AttackRange = rank == MonsterCombatRank.General ? 2.8f : 2.2f,
                     MoveSpeed = KharDunCrabRules.EnemyMoveSpeed(isCommonCrab, rank == MonsterCombatRank.General), // caranguejo comum: 3,2 m/s (pé do clipe não patina)
-                    AttackCd = 0.8f
+                    AttackCd = MonsterAttackRules.FirstAttackDelaySeconds
                 };
                 e.Hp = e.MaxHp;
                 if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(visual, out Bounds b))
@@ -1020,28 +1021,9 @@ namespace PlanetDiscover.Presentation
                 switch (e.State)
                 {
                     case EnemyState.Idle:
-                    {
-                        TickIdleWander(e, dt); // passeio curto em volta de casa; os sentidos seguem abaixo
-                        e.SenseTimer -= dt;
-                        if (e.SenseTimer > 0f || heroDead) break;
-                        e.SenseTimer = 0.2f;
-                        Vector3 p = e.T.position;
-                        var (detected, _) = FFXIEnvironmentAndPhysicsSystem.CheckMonsterAggroDetection(
-                            HeroDetectableSenses(), // Invisible: sem visão, só som
-                            p.x, p.z, e.T.eulerAngles.y, heroPos.x, heroPos.z, heroHpFrac,
-                            heroIsSneaking: false, heroJustCastMagic: false, heroInWater: false,
-                            senseRadius: e.Rank == MonsterCombatRank.General ? 10f : 8f);
-                        // Só entra em perseguição se existir rota andável (não "enxerga" através de penhasco sem rampa)
-                        if (detected && Nav != null && Nav.FindPathWorld(p.x, p.z, heroPos.x, heroPos.z, null))
-                        {
-                            e.Enmity.AddEnmity(HeroUnitId, 300f, 500f);
-                            e.State = EnemyState.Chase;
-                            e.RepathTimer = 0f;
-                            e.ShowBarTimer = 3f;
-                            FloatingDamageNumberSystem.Spawn(p + Vector3.up * (e.Height + 0.3f), 0, DamagePopupKind.Status, false, false, "!");
-                        }
+                        // Percepção (cone + distância + linha de visada / proximidade 360°): atento em guarda ou engaja
+                        TickIdleAwareness(e, dt, heroPos, heroDead);
                         break;
-                    }
                     case EnemyState.Chase:
                     case EnemyState.Attack:
                         TickEnemyCombat(e, dt);
@@ -1050,6 +1032,7 @@ namespace PlanetDiscover.Presentation
                         if (FollowPath(e, e.Home, 6.0f, 0.6f, dt))
                         {
                             e.State = EnemyState.Idle;
+                            ResetAwareness(e);
                             e.Hp = e.MaxHp;
                             e.Enmity.ResetEnmity(HeroUnitId);
                             e.Enmity.ResetEnmity(PartnerUnitId);
@@ -1087,12 +1070,31 @@ namespace PlanetDiscover.Presentation
         {
             Vector3 p = e.T.position;
             if (FlatDist(p, e.Home) > LeashMeters) { e.AttackImpactTimer = -1f; BeginReturn(e); return; }
+            if (e.Awareness != MonsterAwareness.Engaged) { e.Awareness = MonsterAwareness.Engaged; e.UnseenSeconds = 0f; UpdateCombatStanceFlag(e); }
 
-            // Ataque telegrafado em andamento: o inimigo termina o golpe; o dano sai no impacto se o alvo ainda estiver perto
+            // Recargas correm sempre que engajado: intervalo de início a início (antes parava no telegrafado → ciclo 2,55 s)
+            e.AttackCd -= dt;
+            e.LungeCd -= dt;
+
+            // Ataque telegrafado em andamento: encara e ACOMPANHA o alvo (passo de entrada / bote); dano no impacto
             if (e.AttackImpactTimer >= 0f)
             {
+                Vector3 wt = StrikeTargetPos(e);
+                FaceTowards(e, wt, dt);
+                StepStrikeTowards(e, wt, dt);
                 e.AttackImpactTimer -= dt;
-                if (e.AttackImpactTimer < 0f) ResolveEnemyAttack(e);
+                if (e.AttackImpactTimer < 0f)
+                {
+                    ResolveEnemyAttack(e);
+                    // Combo duplo: o 2º golpe sai colado no impacto do 1º (passo de entrada curto)
+                    if (e.ComboHitsLeft > 0 && IsAlive(e) && e.State == EnemyState.Attack && _heroDeathTimer <= 0f)
+                    {
+                        e.ComboHitsLeft--;
+                        e.StrikeTraveled = 0f;
+                        e.StrikeMaxTravel = MonsterAggressionRules.StepInMaxMeters * 0.6f;
+                        e.AttackImpactTimer = StartEnemyAttackAnimation(e, wt, MonsterAttackMove.ComboDuplo, 1);
+                    }
+                }
                 return;
             }
 
@@ -1102,39 +1104,125 @@ namespace PlanetDiscover.Presentation
             bool targetPartner = top == PartnerUnitId && partnerOk;
             Transform tt = targetPartner ? _scene.PartnerTransform : _scene.HeroTransform;
             Vector3 tp = targetPartner && tt != null ? tt.position : HeroPos;
+            if (TickEngagedSight(e, tp, dt)) { e.AttackImpactTimer = -1f; BeginReturn(e); return; } // sumiu da vista por alguns s
+            float dist = FlatDist(p, tp);
 
-            if (FlatDist(p, tp) > e.AttackRange)
+            if (dist > e.AttackRange)
             {
+                // Bote (gap-closer): herói a até 4 m — inclusive passando correndo do lado
+                if (MonsterAggressionRules.ShouldLunge(dist, e.AttackRange, e.AttackCd, e.LungeCd) && !IsCrowdControlled(e))
+                {
+                    e.State = EnemyState.Attack;
+                    BeginEnemyStrike(e, tp, targetPartner, true);
+                    return;
+                }
                 e.State = EnemyState.Chase;
                 Vector3 chaseGoal = ChaseGoal(e, tp, out float chaseStop); // slot do cerco (ou o alvo)
-                FollowPath(e, chaseGoal, e.MoveSpeed, chaseStop, dt);
+                FollowPath(e, chaseGoal, MonsterAggressionRules.ChaseSpeed(e.MoveSpeed, dist), chaseStop, dt); // arrancada quando longe
                 return;
             }
 
             e.State = EnemyState.Attack;
-            AttackShuffleOrBrake(e, tp, dt); // freia suave / dá a volta até o slot entre golpes
-            Vector3 look = new Vector3(tp.x - p.x, 0f, tp.z - p.z);
-            if (look.sqrMagnitude > 0.001f)
-                e.T.rotation = Quaternion.Slerp(e.T.rotation, Quaternion.LookRotation(look.normalized, Vector3.up), Mathf.Clamp01(dt * 8f));
+            bool repositioning = AttackShuffleOrBrake(e, tp, dt); // troca de flanco entre golpes / freia em guarda
+            if (!repositioning) FaceTowards(e, tp, dt);           // em guarda: encara o alvo sem parar
 
-            e.AttackCd -= dt;
             if (e.AttackCd > 0f) return;
-            e.AttackCd = EnemyAttackInterval;
+            BeginEnemyStrike(e, tp, targetPartner, false);
+        }
 
-            // Telegrafa: anima com o impacto em ~0,45 s; o dano é resolvido no impacto (ResolveEnemyAttack)
+        private bool IsCrowdControlled(WorldEnemy e)
+        {
+            var u = EnemyStatus(e, false);
+            return u != null && !MapStatusRules.CanAct(u.Statuses);
+        }
+
+        /// <summary>Começa golpe parado (passo de entrada curto) ou bote (avanço rápido); ambos com antecipação legível.</summary>
+        private void BeginEnemyStrike(WorldEnemy e, Vector3 tp, bool targetPartner, bool lunge)
+        {
+            float interval = MonsterAttackRules.AttackIntervalSeconds(e.Rank);
+            if (lunge) { e.AttackCd = interval; e.LungeCd = MonsterAggressionRules.LungeCooldownSeconds; }
+            else
+            {
+                e.AttackCd += interval;
+                if (e.AttackCd < 0.05f) e.AttackCd = interval; // voltou de CC/hit-stop longo
+            }
+            e.IsLunge = lunge;
+            e.StrikeTraveled = 0f;
+            e.StrikeMaxTravel = lunge ? MonsterAggressionRules.LungeMaxMeters : MonsterAggressionRules.StepInMaxMeters;
             e.AttackOnPartner = targetPartner;
-            float impact = EnemyImpactSeconds;
+            e.CombatIdleOn = false;
+            e.CurrentMove = MonsterAttackRules.ChooseMove(lunge, e.Rng != null ? e.Rng.NextDouble() : 0.5);
+            e.ComboHitsLeft = MonsterAttackRules.HitsFor(e.CurrentMove) - 1;
+            float impact = StartEnemyAttackAnimation(e, tp, e.CurrentMove, 0);
+            if (lunge) impact = Mathf.Min(impact, MonsterAggressionRules.LungeImpactSeconds + 0.04f);
+            e.AttackImpactTimer = impact;
+            // Próxima troca de flanco (cerco dinâmico): alterna o lado a cada golpe
+            e.FlankSign = (e.Rng != null && e.Rng.NextDouble() < 0.3) ? e.FlankSign : -e.FlankSign;
+            e.FlankOffset = MonsterAggressionRules.NextFlankOffset(e.FlankOffset, e.FlankSign);
+        }
+
+        private Vector3 StrikeTargetPos(WorldEnemy e)
+        {
+            var partner = PartnerUnit;
+            bool tpOk = e.AttackOnPartner && partner != null && !partner.IsDowned && partner.CurrentHp > 0 && _scene.PartnerTransform != null;
+            return tpOk ? _scene.PartnerTransform.position : HeroPos;
+        }
+
+        /// <summary>Avanço do golpe pelo chão andável (nunca atravessa parede/penhasco).</summary>
+        private void StepStrikeTowards(WorldEnemy e, Vector3 target, float dt)
+        {
+            Vector3 p = e.T.position;
+            float d = FlatDist(p, target);
+            float s = MonsterAggressionRules.StrikeStepMeters(d, e.StrikeTraveled, e.StrikeMaxTravel, dt);
+            if (s <= 0f || d < 1e-3f) return;
+            float dx = (target.x - p.x) / d * s, dz = (target.z - p.z) / d * s;
+            float nx = p.x + dx, nz = p.z + dz;
+            var nav = Nav;
+            if (nav != null && !EnemyCrowdSteering.TryMoveOnGrid(nav, p.x, p.z, dx, dz, out nx, out nz)) return;
+            ApplyPropCollisionSlide(e, p.x, p.z, ref nx, ref nz);
+            float moved = Mathf.Sqrt((nx - p.x) * (nx - p.x) + (nz - p.z) * (nz - p.z));
+            if (moved < 1e-4f) return;
+            e.StrikeTraveled += moved;
+            SetEnemyGroundPos(e, nx, nz);
+        }
+
+        /// <summary>
+        /// Toca o golpe do monstro com o clip NUNCA abaixo de 1,0x (antes 0,7x → o "Standing Melee Attack Downward"
+        /// tocava a 0,89x = câmera lenta) e devolve o tempo até o impacto (casado com o quadro de impacto do clip).
+        /// Variedade (Mayke t414u): golpe (alterna de cima / em arco), investida com salto e combo duplo.
+        /// </summary>
+        private static float StartEnemyAttackAnimation(WorldEnemy e, Vector3 tp) =>
+            StartEnemyAttackAnimation(e, tp, MonsterAttackMove.Golpe, 0);
+
+        private static float StartEnemyAttackAnimation(WorldEnemy e, Vector3 tp, MonsterAttackMove move, int hitIndex)
+        {
+            float impact = MonsterAttackRules.DesiredImpactFor(move, hitIndex, e.Rank);
             if (e.Anim != null)
             {
-                var c = e.Anim.GetLoadedClip(HeroMotionState.MeleeDownwardAttack);
-                var info = c != null
-                    ? e.Anim.PlayTimedAction(HeroAnimationController.GetResourceNameOfClip(c), HeroMotionState.MeleeDownwardAttack,
-                        EnemyImpactSeconds, "enemy_attack", tp, 0.08f, 0.7f, 2.0f, 1.0f)
+                string clipName = MonsterAttackRules.HumanoidClipFor(move, hitIndex, e.StrikeCounter);
+                var clip = HeroAnimationController.LoadClipByResourceName(clipName);
+                if (clip == null)
+                {
+                    var c = e.Anim.GetLoadedClip(HeroMotionState.MeleeDownwardAttack);
+                    clipName = c != null ? HeroAnimationController.GetResourceNameOfClip(c) : null;
+                }
+                var info = clipName != null
+                    ? e.Anim.PlayTimedAction(clipName, HeroMotionState.MeleeDownwardAttack,
+                        impact, "enemy_attack", tp, hitIndex > 0 ? 0.06f : 0.08f,
+                        MonsterAttackRules.MinAttackPlayback, MonsterAttackRules.MaxAttackPlayback, MonsterAttackRules.MaxAttackActionSeconds)
                     : default;
                 if (info.Valid) impact = info.ImpactSeconds;
             }
-            e.Crab?.PlayAttack(); // bote com as pinças: impacto em AttackWindup+Lunge = 0,45 s (= EnemyImpactSeconds)
-            e.AttackImpactTimer = impact;
+            if (e.Crab != null)
+            {
+                // pinçada explosiva: 1,9x (2º beliscão do combo 2,2x); impacto no frame 27 do clip
+                bool second = move == MonsterAttackMove.ComboDuplo && hitIndex > 0;
+                e.Crab.AttackRate = second ? MonsterAttackRules.CommonCrabComboRate : MonsterAttackRules.CommonCrabAttackRate;
+                e.Crab.PlayAttack();
+                impact = second ? MonsterAttackRules.CommonCrabComboImpactSeconds : MonsterAttackRules.CommonCrabImpactSeconds;
+            }
+            e.StrikeCounter++;
+            return impact;
         }
 
         private void ResolveEnemyAttack(WorldEnemy e)
@@ -1154,14 +1242,28 @@ namespace PlanetDiscover.Presentation
             float h = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(e.GroundY, tY);
             var arc = TacticalTerrainRules.ComputeArc(p.x, p.z, tp.x, tp.z, tt != null ? tt.eulerAngles.y : 0f);
             float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, 0, Session.Rng);
-            int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, unit.Level, e.Atk, unit.BaseDef, false, h * arcMult);
-            ApplyDamageToParty(unit, targetPartner, dmg, p);
+            int formula = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, unit.Level, e.Atk, unit.BaseDef, false, h * arcMult);
+            int dmg = MonsterAttackRules.ResolveHitDamage(e.Rank, formula); // comum = 1; General mantém o DPS antigo
+            ApplyDamageToParty(unit, targetPartner, dmg, p, hitStop: false); // sem o hit-stop genérico do VFX (ver abaixo)
+            // Golpe severo (Mayke t414u): hit-stop de 60 ms + tremor leve no herói, no máximo 1 a cada 0,35 s (bando não trava o jogo)
+            float now = Time.unscaledTime;
+            if (unit.CurrentHp >= 0 && MonsterAttackRules.ShouldApplyIncomingHitStop(now, _lastIncomingHitStopAt) && _lastPartyHitLanded)
+            {
+                _lastIncomingHitStopAt = now;
+                HD2DCameraRig.TriggerGlobalHitStop(MonsterAttackRules.IncomingHitStopSeconds);
+                HD2DCameraRig.TriggerGlobalMicroShake(MonsterAttackRules.IncomingShakeAmplitude, MonsterAttackRules.IncomingShakeSeconds);
+            }
         }
 
-        private void ApplyDamageToParty(CombatUnitState unit, bool isPartner, int dmg, Vector3 fromPos)
+        private float _lastIncomingHitStopAt = -99f;
+        private bool _lastPartyHitLanded;
+
+        private void ApplyDamageToParty(CombatUnitState unit, bool isPartner, int dmg, Vector3 fromPos, bool hitStop = true)
         {
+            _lastPartyHitLanded = false;
             if (unit == null || dmg <= 0) return;
             if (TryEvadeWithIFrames(isPartner)) return; // i-frames da esquiva
+            _lastPartyHitLanded = true;
             dmg = ModifyIncomingPartyDamage(unit, dmg);  // Protect -33% (CODEX §4.3)
             unit.CurrentHp = Mathf.Max(0, unit.CurrentHp - dmg);
             TryReraise(unit, isPartner); // Reraise: revive uma vez com 25% do HP
@@ -1169,13 +1271,14 @@ namespace PlanetDiscover.Presentation
             if (t != null)
             {
                 FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.6f, dmg, DamagePopupKind.Physical);
-                VisceralCombatImpactController.PlayStaggeredHitSequence(t.position, fromPos, ElementType.Physical, false, spawnBlood: true, intensity: 0.8f);
+                VisceralCombatImpactController.PlayStaggeredHitSequence(t.position, fromPos, ElementType.Physical, false, spawnBlood: true, intensity: 0.8f, allowHitStop: hitStop);
                 TargetHitFlash.Flash(t, TargetHitFlash.HeroHurtColor, 0.14f, 1.1f);
             }
             if (isPartner)
             {
                 var pa = _scene.PartnerAnimator;
-                if (pa != null && !pa.IsTimedActionActive) pa.TriggerTimedHitReact(fromPos, 0.36f);
+                if (pa != null && !pa.IsTimedActionActive && Time.time - _partnerFlinchAt >= HeroFlinchMinGapSeconds)
+                { pa.TriggerTimedHitReact(fromPos, 0.36f); _partnerFlinchAt = Time.time; }
                 if (unit.CurrentHp <= 0)
                 {
                     unit.IsDowned = true;
@@ -1192,8 +1295,10 @@ namespace PlanetDiscover.Presentation
             }
             // O herói só reage parado e fora de golpe (Diablo IV: golpe comum não interrompe o jogador)
             var ha = _scene.HeroAnimator;
-            if (ha != null && !ha.IsTimedActionActive && !_scene.IsClickMoving && DesktopInputRouter.GetMoveVector().sqrMagnitude < 0.01f)
-                ha.TriggerTimedHitReact(fromPos, 0.36f);
+            // Monstros batem a cada ~0,95 s: no máximo 1 tranco por segundo (não prende o herói em hit-react sem parar)
+            if (ha != null && !ha.IsTimedActionActive && !_scene.IsClickMoving && DesktopInputRouter.GetMoveVector().sqrMagnitude < 0.01f
+                && Time.time - _heroFlinchAt >= HeroFlinchMinGapSeconds)
+            { ha.TriggerTimedHitReact(fromPos, 0.36f); _heroFlinchAt = Time.time; }
             DesktopInputRouter.TriggerRumble(0.45f, 0.25f, 0.16f);
             if (unit.CurrentHp <= 0) OnHeroDefeated();
         }
@@ -1201,6 +1306,8 @@ namespace PlanetDiscover.Presentation
         private void BeginReturn(WorldEnemy e)
         {
             e.State = EnemyState.Return;
+            e.Awareness = MonsterAwareness.Unaware;
+            UpdateCombatStanceFlag(e);
             e.Path.Clear();
             e.RepathTimer = 0f;
             if (_target == e) _target = null;
@@ -1214,6 +1321,7 @@ namespace PlanetDiscover.Presentation
         private static void DriveEnemyAnim(WorldEnemy e, Vector3 vel, float dt)
         {
             if (e.Anim == null) return;
+            if (TryDriveCombatIdle(e, vel)) return; // atento/engajado e parado: guarda (CombatIdle), não o idle de passeio
             HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(e.Anim, vel, e.GroundY, dt, false, 6f);
         }
 

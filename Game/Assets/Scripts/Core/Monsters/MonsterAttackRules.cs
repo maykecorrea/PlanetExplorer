@@ -1,0 +1,133 @@
+using System;
+
+namespace PlanetDiscover.Core.Monsters
+{
+    /// <summary>
+    /// Regras puras (sem Unity) do golpe dos monstros comuns/Generais no mapa (Boss caranguejo tem cérebro próprio
+    /// em KharDunCrabBossCombatSystem e NÃO passa por aqui).
+    ///
+    /// Antes (build 7944c20) o golpe parecia câmera lenta:
+    /// - intervalo de 2,1 s (portado da Arena por turnos) e a recarga NÃO corria durante o telegrafado:
+    ///   na prática um golpe a cada 2,55 s, com o monstro parado ~1,8 s entre golpes;
+    /// - impacto pedido em 0,45 s com playback mínimo 0,7x: o clip "Standing Melee Attack Downward" tem o impacto
+    ///   a 0,40 s do início cortado, então tocava a 0,89x (mais lento que o autorado = slow-motion literal);
+    /// - todo golpe de monstro no herói disparava hit-stop global (Time.timeScale 0,04).
+    ///
+    /// Agora (pedido do Mayke: "dano 1, porém muito mais rápido"): golpe a cada 0,95 s (início a início),
+    /// impacto em 0,30 s, clip nunca abaixo de 1,0x, dano 1 nos comuns, sem hit-stop no golpe recebido.
+    /// </summary>
+    /// <summary>Ataques dos monstros comuns (2–3 por tipo).</summary>
+    public enum MonsterAttackMove { Golpe = 0, Investida = 1, ComboDuplo = 2 }
+
+    public static class MonsterAttackRules
+    {
+        /// <summary>Dano fixo de um golpe de monstro comum (Soldado) no herói/parceiro.</summary>
+        public const int RegularMonsterHitDamage = 1;
+
+        /// <summary>Intervalo início-a-início do golpe do monstro comum (s).</summary>
+        public const float RegularAttackIntervalSeconds = 0.95f;
+        /// <summary>General (mini-chefe) é um pouco mais pesado.</summary>
+        public const float GeneralAttackIntervalSeconds = 1.10f;
+
+        /// <summary>Antecipação: do início do golpe até o impacto (curta e legível; Mayke t414u: "severo e letal").</summary>
+        public const float RegularImpactSeconds = 0.22f;
+        public const float GeneralImpactSeconds = 0.25f;
+        /// <summary>2º golpe do combo duplo: sai no impacto do 1º e acerta em 0,20 s.</summary>
+        public const float ComboSecondImpactSeconds = 0.20f;
+        /// <summary>Investida (bote): antecipação.</summary>
+        public const float LungeImpactSeconds = 0.20f;
+
+        /// <summary>Primeiro golpe depois de nascer/renascer e chegar no alcance.</summary>
+        public const float FirstAttackDelaySeconds = 0.35f;
+
+        /// <summary>O clip de ataque nunca toca mais lento que o autorado (era 0,7x).</summary>
+        public const float MinAttackPlayback = 1.0f;
+        public const float MaxAttackPlayback = 2.2f;
+        /// <summary>Teto da ação de ataque (volta para idle/locomoção) — cabe no intervalo.</summary>
+        public const float MaxAttackActionSeconds = 0.75f;
+
+        /// <summary>Caranguejo comum: o bote rigado (impacto no frame 27 = 0,45 s) toca a 1,9x → impacto ~0,24 s
+        /// (pinça com aceleração forte); no combo, o 2º beliscão a 2,2x.</summary>
+        public const float CommonCrabAttackRate = 1.9f;
+        public const float CommonCrabComboRate = 2.2f;
+
+        // ===== Impacto no herói: hit-stop curto + tremor leve (limitado para bando não travar o jogo) =====
+        public const float IncomingHitStopSeconds = 0.06f;
+        public const float IncomingHitStopMinGapSeconds = 0.35f;
+        public const float IncomingShakeAmplitude = 0.2f;
+        public const float IncomingShakeSeconds = 0.12f;
+
+        public static bool ShouldApplyIncomingHitStop(float now, float lastHitStopAt) =>
+            now - lastHitStopAt >= IncomingHitStopMinGapSeconds;
+
+        // ===== Variedade: golpe, investida, combo duplo =====
+        public const string HumanoidStrikeClipA = "Standing Melee Attack Downward";                    // golpe de cima
+        public const string HumanoidStrikeClipB = "Pro_Melee_Axe_Pack_standing melee attack horizontal"; // golpe em arco
+        public const string HumanoidComboClip1 = "Pro_Melee_Axe_Pack_standing melee attack horizontal";
+        public const string HumanoidComboClip2 = "Pro_Melee_Axe_Pack_standing melee attack backhand";
+        public const string HumanoidLungeClip = "Pro_Melee_Axe_Pack_standing melee run jump attack";    // investida com salto
+        /// <summary>Chance de combo duplo num golpe parado.</summary>
+        public const double ComboChance = 0.35;
+
+        /// <summary>Escolhe o ataque: bote → investida; parado → combo duplo (35%) ou golpe (alterna arco/de cima).</summary>
+        public static MonsterAttackMove ChooseMove(bool lunge, double roll) =>
+            lunge ? MonsterAttackMove.Investida : (roll < ComboChance ? MonsterAttackMove.ComboDuplo : MonsterAttackMove.Golpe);
+
+        /// <summary>Clip humanoide do ataque (hit 0/1 do combo; golpe alterna pelo contador).</summary>
+        public static string HumanoidClipFor(MonsterAttackMove move, int hitIndex, int strikeCounter)
+        {
+            switch (move)
+            {
+                case MonsterAttackMove.Investida: return HumanoidLungeClip;
+                case MonsterAttackMove.ComboDuplo: return hitIndex == 0 ? HumanoidComboClip1 : HumanoidComboClip2;
+                default: return (strikeCounter & 1) == 0 ? HumanoidStrikeClipA : HumanoidStrikeClipB;
+            }
+        }
+
+        public static float DesiredImpactFor(MonsterAttackMove move, int hitIndex, MonsterCombatRank rank)
+        {
+            if (move == MonsterAttackMove.Investida) return LungeImpactSeconds;
+            if (move == MonsterAttackMove.ComboDuplo && hitIndex > 0) return ComboSecondImpactSeconds;
+            return DesiredImpactSeconds(rank);
+        }
+
+        public static int HitsFor(MonsterAttackMove move) => move == MonsterAttackMove.ComboDuplo ? 2 : 1;
+
+        // Valores antigos (referência para o General manter o mesmo DPS com a cadência nova)
+        public const float LegacyAttackIntervalSeconds = 2.1f;
+        public const float LegacyImpactSeconds = 0.45f;
+        /// <summary>Ciclo real antigo: a recarga parava durante o telegrafado (2,1 + 0,45).</summary>
+        public const float LegacyCycleSeconds = LegacyAttackIntervalSeconds + LegacyImpactSeconds;
+
+        public static float AttackIntervalSeconds(MonsterCombatRank rank) =>
+            rank == MonsterCombatRank.General ? GeneralAttackIntervalSeconds : RegularAttackIntervalSeconds;
+
+        public static float DesiredImpactSeconds(MonsterCombatRank rank) =>
+            rank == MonsterCombatRank.General ? GeneralImpactSeconds : RegularImpactSeconds;
+
+        public static float CommonCrabImpactSeconds => KharDunCrabClipRules.AttackImpactSeconds / CommonCrabAttackRate;
+        public static float CommonCrabComboImpactSeconds => KharDunCrabClipRules.AttackImpactSeconds / CommonCrabComboRate;
+
+        /// <summary>
+        /// Dano final de um golpe de monstro no grupo:
+        /// - Soldado (comum, inclui caranguejo comum e as ondas do pilar): sempre 1;
+        /// - General: fórmula escalada pela cadência nova, para manter o DPS de antes (não fica 2,3x mais letal);
+        /// - Boss: fórmula intacta (o Boss nem usa este caminho).
+        /// </summary>
+        public static int ResolveHitDamage(MonsterCombatRank rank, int formulaDamage)
+        {
+            switch (rank)
+            {
+                case MonsterCombatRank.Soldier:
+                    return RegularMonsterHitDamage;
+                case MonsterCombatRank.General:
+                {
+                    float scaled = Math.Max(1, formulaDamage) * (GeneralAttackIntervalSeconds / LegacyCycleSeconds);
+                    return Math.Max(1, (int)Math.Round(scaled));
+                }
+                default:
+                    return Math.Max(1, formulaDamage);
+            }
+        }
+    }
+}

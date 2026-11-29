@@ -715,6 +715,21 @@ namespace PlanetDiscover.Presentation
             return info.Valid;
         }
 
+        /// <summary>
+        /// CombatIdle de monstro/NPC: guarda em loop (clip por nome) com blend, sem cortar golpe em andamento.
+        /// Retorna false se o clip não existe ou se há ação temporizada ativa.
+        /// </summary>
+        public bool PlayCombatIdleClip(string clipName, float blendSeconds = 0.2f)
+        {
+            if (IsDead || IsTimedActionActive) return false;
+            var clip = LoadClipByResourceName(clipName);
+            if (clip == null) return false;
+            CurrentState = HeroMotionState.SoldierIdle;
+            _actionOverrideTimer = 0f;
+            PlaySpecificClip(clip, 1.0f, instant: false, loop: true, blendSeconds: blendSeconds);
+            return true;
+        }
+
         public void TriggerAmbientIdleState(HeroMotionState state, float phaseOffsetSeconds = 0.2f)
         {
             if (IsDead) return;
