@@ -834,7 +834,13 @@ namespace PlanetDiscover.Presentation
             if (intensity >= 1f && type != SkillDeliveryType.Projectile)
             {
                 var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
-                if (spec != null) AetherMagicArtEffect3DController.SpawnNow(spec, HeroPos + Vector3.up * 1.2f, pos + Vector3.up * 0.8f);
+                if (spec != null)
+                {
+                    bool aura = VfxMeshBasis.IsCasterAnchoredPattern(spec.VfxPattern);
+                    Vector3 dest = aura ? HeroPos : pos + Vector3.up * 0.8f;
+                    Transform follow = aura && _scene != null ? _scene.HeroTransform : null;
+                    AetherMagicArtEffect3DController.SpawnNow(spec, HeroPos + Vector3.up * 1.2f, dest, follow);
+                }
             }
         }
 

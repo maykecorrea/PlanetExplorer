@@ -219,12 +219,13 @@ namespace PlanetDiscover.Presentation
                 {
                     Go = go,
                     Tr = go.transform,
-                    Mf = go.AddComponent<MeshFilter>(),
-                    Mr = go.AddComponent<MeshRenderer>(),
                     Mpb = new MaterialPropertyBlock()
                 };
-                node.Mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                node.Mr.receiveShadows = false;
+                EnsureMeshAxis(node, meshKind);
+            }
+            else
+            {
+                EnsureMeshAxis(node, meshKind);
             }
 
             node.Mf.sharedMesh = GetMesh(meshKind);
@@ -237,6 +238,58 @@ namespace PlanetDiscover.Presentation
             node.Tr.localScale = Vector3.one;
             node.Go.SetActive(true);
             return node;
+        }
+
+
+        /// <summary>
+        /// A malha fica num filho MeshAxis com a correção Z-up→Y-up. O transform do nó
+        /// (posição, escala, spin em Y) continua no espaço do mundo, sem tombamento.
+        /// </summary>
+        private static void EnsureMeshAxis(PooledVfxNode node, VfxMeshKind kind)
+        {
+            Transform axis = node.Tr.Find("MeshAxis");
+            if (axis == null)
+            {
+                var axisGo = new GameObject("MeshAxis");
+                axis = axisGo.transform;
+                axis.SetParent(node.Tr, false);
+
+                var existingMf = node.Go.GetComponent<MeshFilter>();
+                var existingMr = node.Go.GetComponent<MeshRenderer>();
+                if (existingMf != null)
+                {
+                    var mf = axisGo.AddComponent<MeshFilter>();
+                    mf.sharedMesh = existingMf.sharedMesh;
+                    UnityEngine.Object.DestroyImmediate(existingMf);
+                }
+                else axisGo.AddComponent<MeshFilter>();
+
+                if (existingMr != null)
+                {
+                    var mr = axisGo.AddComponent<MeshRenderer>();
+                    mr.sharedMaterial = existingMr.sharedMaterial;
+                    mr.shadowCastingMode = existingMr.shadowCastingMode;
+                    mr.receiveShadows = existingMr.receiveShadows;
+                    UnityEngine.Object.DestroyImmediate(existingMr);
+                }
+                else
+                {
+                    var mr = axisGo.AddComponent<MeshRenderer>();
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    mr.receiveShadows = false;
+                }
+            }
+
+            axis.localPosition = Vector3.zero;
+            axis.localScale = Vector3.one;
+            axis.localRotation = VfxMeshBasis.CorrectionRotation(kind);
+            node.Mf = axis.GetComponent<MeshFilter>();
+            node.Mr = axis.GetComponent<MeshRenderer>();
+            if (node.Mr != null)
+            {
+                node.Mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                node.Mr.receiveShadows = false;
+            }
         }
 
         public static void ReleaseMeshNode(PooledVfxNode node)

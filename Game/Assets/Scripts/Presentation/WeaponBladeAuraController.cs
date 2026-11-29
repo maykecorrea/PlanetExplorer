@@ -230,6 +230,7 @@ namespace PlanetDiscover.Presentation
                 _sheathObj.transform.localPosition = bladeMid;
                 _baseSheathScale = new Vector3(bladeWidth, bladeLen * 0.50f, bladeWidth);
             }
+            else VfxMeshBasis.ApplyCorrection(_sheathObj.transform, VfxMeshKind.ShardSpike);
             _sheathObj.transform.localScale = _baseSheathScale;
 
             _sheathMr = _sheathObj.AddComponent<MeshRenderer>();
@@ -244,6 +245,7 @@ namespace PlanetDiscover.Presentation
             _combatRingObj.transform.SetParent(weaponRoot, false);
             _combatRingObj.transform.localPosition = bladeBase + new Vector3(0f, bladeLen * 0.14f, 0f);
             _combatRingObj.transform.localRotation = Quaternion.identity;
+            VfxMeshBasis.ApplyCorrection(_combatRingObj.transform, VfxMeshKind.GroundDisc);
             _combatRingObj.transform.localScale = Vector3.one * Mathf.Clamp(bladeLen * 0.48f, 0.30f, 0.72f);
 
             var rmf = _combatRingObj.AddComponent<MeshFilter>();

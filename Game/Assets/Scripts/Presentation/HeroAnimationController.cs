@@ -851,7 +851,9 @@ namespace PlanetDiscover.Presentation
             TriggerSwingEchoTrail(Mathf.Clamp(dur * 0.68f, 0.26f, 0.72f), trailTint, intensity: 1.12f, trailPersistence: 0.24f);
 
             // Dispara o Art Effect 3D exclusivo dessa magia no momento exato do impacto!
-            AetherMagicArtEffect3DController.PlaySkillEffect(spec, transform.position, targetWorldPos, this);
+            bool aura = VfxMeshBasis.IsCasterAnchoredPattern(spec.VfxPattern);
+            Vector3 vfxDest = aura ? transform.position : targetWorldPos;
+            AetherMagicArtEffect3DController.PlaySkillEffect(spec, transform.position, vfxDest, this, aura ? transform : null);
         }
 
         // ===================== Ações com tempo (golpes / habilidades) =====================

@@ -326,11 +326,11 @@ namespace PlanetDiscover.Presentation
                 case StatusEffectType.Protect:
                 case StatusEffectType.Shield:
                 {
-                    // Cúpula Fresnel dourada + placas de energia âmbar-dourada
+                    // Cúpula Fresnel dourada sutil: alfa baixo + fresnel na borda, herói legível (não um casco opaco).
                     root.transform.localPosition = new Vector3(0f, 0.08f, 0f);
-                    Color col = new Color(0.98f, 0.76f, 0.24f, 0.90f);
+                    Color col = new Color(0.98f, 0.82f, 0.32f, 0.28f);
                     CreateAaaStatusMesh(root.transform, "ProtectFresnelDome", VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel,
-                        VfxTextureKind.CausticsFine, VfxTextureKind.CausticsFine, Vector3.zero, new Vector3(0.95f, 1.85f, 0.95f), Quaternion.identity, col, 2.2f);
+                        VfxTextureKind.CausticsFine, VfxTextureKind.CausticsFine, Vector3.zero, new Vector3(1.08f, 1.95f, 1.08f), Quaternion.identity, col, 1.45f, 0.6f, 3.6f);
                     break;
                 }
 
@@ -615,7 +615,8 @@ namespace PlanetDiscover.Presentation
             Quaternion localRot,
             Color col,
             float emission = 2.4f,
-            float spinSpeed = 0.6f)
+            float spinSpeed = 0.6f,
+            float fresnelPower = 0f)
         {
             var mesh = VfxObjectPoolAndLibrary.GetMesh(meshKind);
             var mat = VfxObjectPoolAndLibrary.GetTemplateMaterial(shaderKind);
@@ -625,7 +626,7 @@ namespace PlanetDiscover.Presentation
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.localPosition = localPos;
-            go.transform.localRotation = localRot;
+            go.transform.localRotation = localRot * VfxMeshBasis.CorrectionRotation(meshKind);
             go.transform.localScale = localScale;
 
             var mf = go.AddComponent<MeshFilter>();
@@ -647,6 +648,7 @@ namespace PlanetDiscover.Presentation
             mpb.SetFloat("_EmissionPower", emission);
             mpb.SetFloat("_Alpha", Mathf.Clamp01(col.a));
             mpb.SetFloat("_SpinSpeed", spinSpeed);
+            if (fresnelPower > 0f) mpb.SetFloat("_FresnelPower", fresnelPower);
             mr.SetPropertyBlock(mpb);
             return go;
         }
