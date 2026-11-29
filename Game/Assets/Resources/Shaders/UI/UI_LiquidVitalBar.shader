@@ -10,7 +10,7 @@ Shader "UI/LiquidVitalBar"
         _LiquidColor ("Liquid Color", Color) = (0.84, 0.16, 0.20, 1)
         _LiquidDeep ("Liquid Deep", Color) = (0.38, 0.03, 0.05, 1)
         _LiquidHi ("Liquid Highlight", Color) = (1, 0.55, 0.40, 1)
-        _GhostColor ("Ghost Color", Color) = (1, 0.80, 0.46, 0.9)
+        _GhostColor ("Ghost Color", Color) = (0.42, 0.05, 0.10, 0.62)
         _HealColor ("Heal Color", Color) = (0.62, 1, 0.74, 0.8)
 
         _Slosh ("Slosh", Range(0,2)) = 0
@@ -164,20 +164,34 @@ Shader "UI/LiquidVitalBar"
                 float cavity = 1.0 - smoothstep(-0.02, 0.01, sdf);
 
                 float slosh = _Slosh * (1.0 - cheap);
-                float idle = 0.22 * (1.0 - cheap);
-                float mid = saturate(1.35 - abs(uv.y - 0.5) * 2.6);
-                float n1 = VNoise(float2(uv.x * 8.0 + _SloshPhase * 0.15, uv.y * 4.0 + t * 0.4));
-                float wave = (idle * 0.012 + slosh * 0.050) * mid * sin(_SloshPhase + uv.y * 7.2 + n1 * 1.8 + t * 1.4);
-                wave += (idle * 0.006 + slosh * 0.020) * mid * sin(_SloshPhase * 1.73 + uv.y * 13.0 + t * 2.1);
-                // Barra cheia não "morde" a tampa direita com a onda negativa.
-                wave *= lerp(1.0, 0.12, smoothstep(0.92, 1.0, _Fill));
-                float soft = max(_SurfaceSoft, 0.004);
-                float surface = saturate(_Fill + wave);
-                float ghostSurf = saturate(max(_GhostFill, _Fill));
+                // Menisco côncavo visível (sobe no vidro em cima e embaixo) + onda que viaja.
+                // Amplitude grande o bastante para ler como líquido também em meia/baixa vida.
+                float yC = uv.y * 2.0 - 1.0;
+                float meniscusAmp = (0.040 + slosh * 0.050) * lerp(1.0, 0.7, cheap);
+                float meniscus = (yC * yC - 0.20) * meniscusAmp;
+                float mid = saturate(1.2 - abs(yC) * 0.7);
+                float n1 = VNoise(float2(uv.x * 5.0 + _SloshPhase * 0.12, uv.y * 3.0 + t * 0.35));
+                float wave = 0.0;
+                if (cheap < 0.5)
+                {
+                    wave  = (0.018 + slosh * 0.060) * mid * sin(_SloshPhase + yC * 3.1 + n1 * 0.9 + t * 1.55);
+                    wave += (0.008 + slosh * 0.028) * mid * sin(_SloshPhase * 1.73 + yC * 5.6 + t * 2.05);
+                }
+                float edgeDisp = meniscus + wave;
+                // Barra cheia não "morde" a tampa direita com o menisco negativo.
+                edgeDisp *= lerp(1.0, 0.10, smoothstep(0.93, 1.0, _Fill));
+                float soft = max(_SurfaceSoft, 0.007);
+                float surface = saturate(_Fill + edgeDisp);
+                // A ponta do rastro segue uma curva bem mais calma; a costura com o líquido usa o menisco do fill.
+                float ghostSurf = saturate(max(_GhostFill, _Fill) + meniscus * 0.25);
 
-                float fillMask = 1.0 - smoothstep(surface - soft, surface + soft * 0.35, uv.x);
-                float ghostMask = 1.0 - smoothstep(ghostSurf - soft, ghostSurf + soft * 0.35, uv.x);
-                float ghostOnly = saturate(ghostMask - fillMask);
+                float fillMask = 1.0 - smoothstep(surface - soft, surface + soft * 0.45, uv.x);
+                float ghostRaw = 1.0 - smoothstep(ghostSurf - soft * 2.2, ghostSurf + soft * 1.1, uv.x);
+                float ghostOnly = saturate(ghostRaw - fillMask);
+                float ghostSpan = max(ghostSurf - surface, 1e-4);
+                float ghostT = saturate((uv.x - surface) / ghostSpan); // 0 na costura, 1 na ponta
+                // Erosão com ease-out: a ponta some em alfa, não como bloco recortado.
+                float ghostBody = ghostOnly * (1.0 - smoothstep(0.52, 1.0, ghostT));
 
                 // Cylindrical volume: darker floor, specular band near the glass ceiling.
                 float y = uv.y;
@@ -215,9 +229,12 @@ Shader "UI/LiquidVitalBar"
                     }
                 }
 
-                // Surface meniscus glow (stronger during slosh).
-                float surfGlow = fillMask * smoothstep(0.08, 0.0, surface - uv.x) * (0.35 + 0.65 * slosh);
-                col += _LiquidHi.rgb * surfGlow * 0.9;
+                // Borda brilhante do menisco (faixa curvada, mais viva no slosh).
+                float distSurf = surface - uv.x;
+                float surfGlow = fillMask * smoothstep(0.055, 0.0, distSurf) * (0.55 + 0.55 * slosh);
+                col += _LiquidHi.rgb * surfGlow * 1.15;
+                float lip = fillMask * smoothstep(0.012, 0.0, abs(distSurf));
+                col += lip * lerp(_LiquidHi.rgb, 1.0, 0.4) * 0.85;
 
                 // Heal: upward shimmer bands.
                 float band = frac(uv.y * 0.55 + t * 0.58);
@@ -228,15 +245,20 @@ Shader "UI/LiquidVitalBar"
                 col *= 1.0 + _LowPulse * 0.32;
                 col += _LiquidColor.rgb * _LowPulse * 0.18 * fillMask;
 
-                // Hit flash.
-                col = lerp(col, float3(1.0, 0.95, 0.88), _Flash * 0.78);
+                // Rastro: vinho/navy translúcido, gradiente suave, costura clara no encontro com o líquido.
+                float3 gBase = lerp(_GhostColor.rgb, _HealColor.rgb, saturate(_HealPreview));
+                float3 gcol = lerp(gBase * 0.62, gBase * 1.08, shade * (1.0 - ghostT * 0.45));
+                float seam = ghostBody * smoothstep(0.028, 0.0, abs(uv.x - surface));
+                gcol += seam * lerp(_LiquidHi.rgb, float3(1.0, 0.85, 0.8), 0.25) * 0.9;
 
-                float3 gcol = lerp(_GhostColor.rgb, _HealColor.rgb, saturate(_HealPreview));
-                gcol *= 0.82 + 0.18 * shade;
-                gcol = lerp(gcol, float3(1.0, 0.96, 0.9), 0.22);
+                float3 rgb = gcol * ghostBody + col * fillMask;
+                float ghostA = _GhostColor.a * (0.78 + 0.22 * (1.0 - ghostT));
+                float alpha = saturate(ghostBody * ghostA + fillMask) * cavity * IN.color.a;
 
-                float3 rgb = gcol * ghostOnly + col * fillMask;
-                float alpha = saturate(ghostOnly * _GhostColor.a + fillMask) * cavity * IN.color.a;
+                // Flash curto e local: só o segmento perdido e a borda, pico 0,35, nunca lava o fill inteiro.
+                float edgeBand = smoothstep(0.05, 0.0, abs(uv.x - surface));
+                float flashMask = saturate(ghostBody + edgeBand * 0.9);
+                rgb = lerp(rgb, float3(1.0, 0.94, 0.88), _Flash * 0.35 * flashMask);
 
                 #ifdef UNITY_UI_CLIP_RECT
                 alpha *= UnityGet2DClipping(IN.worldPosition.xy, _ClipRect);
