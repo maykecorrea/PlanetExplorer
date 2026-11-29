@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Presentation.Input;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Presentation.UI
@@ -37,6 +39,14 @@ namespace PlanetDiscover.Presentation.UI
         private Slider _sfxSlider;
         private Label _sfxValueLbl;
         private Label _gamepadStatusLbl;
+        private readonly Dictionary<GameInputAction, Button> _bindButtons = new Dictionary<GameInputAction, Button>();
+        private Label _bindHintLbl;
+        private VisualElement _bindConflictBox;
+        private Label _bindConflictLbl;
+        private GameInputAction _pendingBindAction;
+        private Key _pendingBindKey;
+        private GameInputAction _pendingConflict;
+        private bool _hasPendingConflict;
 
         // Controles ao vivo da aba "Lógica de Combate"
         private readonly List<(Func<bool> Getter, Button Btn)> _clToggleButtons = new List<(Func<bool>, Button)>();
@@ -76,6 +86,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void CloseSettings()
         {
+            GameInputBindings.CancelListen();
             if (_returnToMainMenuOnClose)
                 _ui.OpenExclusive(ExclusivePanelId.MainMenu);
             else
@@ -87,7 +98,7 @@ namespace PlanetDiscover.Presentation.UI
             var (backdrop, window, body) = PDDesignSystem.CreateModalShell(
                 "✦ CONFIGURAÇÕES DO SISTEMA ✦",
                 "CONFIGURAÇÕES",
-                "Personalize gráficos, equilíbrio de brilho/Bloom, áudio, controle Gamepad e idioma.",
+                "Personalize gráficos, equilíbrio de brilho/Bloom, áudio, atalhos do teclado, controle Gamepad e idioma.",
                 maxWidthPx: 860f,
                 onClose: CloseSettings);
 
@@ -100,7 +111,7 @@ namespace PlanetDiscover.Presentation.UI
             _tabButtons.Clear();
             _tabPages.Clear();
 
-            string[] tabTitles = { "🖥  VÍDEO & BRILHO", "🔊  ÁUDIO", "🎮  CONTROLES & IDIOMA", "⚔  LÓGICA DE COMBATE", "⚙  CONTA & SISTEMA" };
+            string[] tabTitles = { "🖥  VÍDEO & BRILHO", "🔊  ÁUDIO", "🎮  CONTROLES & ATALHOS", "⚔  LÓGICA DE COMBATE", "⚙  CONTA & SISTEMA" };
             for (int i = 0; i < tabTitles.Length; i++)
             {
                 int idx = i;
@@ -367,15 +378,16 @@ namespace PlanetDiscover.Presentation.UI
             padCard.Add(rumbleRow);
 
             var mapLbl = new Label(
-                "• Mover: WASD / Analógico Esquerdo    • Câmera: Botão Direito / Analógico Direito\n" +
-                "• Interagir / Confirmar: E / A (✕)      • Voltar / Fechar: ESC / B (○)\n" +
-                "• Atacar: Clique / X (□)                     • Magia / Skill: 1–6 / Y (△) / LB·RB\n" +
-                "• Correr / Esquivar: Shift / RT (R2)     • Inventário / Ficha: I ou C / Select");
+                "Controle: os glifos do HUD acompanham Xbox e PlayStation automaticamente.\n" +
+                "As teclas abaixo são as usadas de verdade no jogo. Clique numa tecla e aperte a nova. " +
+                "Setas, clique esquerdo (atacar) e clique direito (habilidade 2) continuam como atalhos extras.");
             mapLbl.style.fontSize = 12;
             mapLbl.style.color = PDDesignSystem.TextMuted;
             mapLbl.style.whiteSpace = WhiteSpace.Normal;
             padCard.Add(mapLbl);
             page.Add(padCard);
+
+            page.Add(BuildKeybindCard());
 
             var langCard = PDDesignSystem.CreateSectionCard("Idioma da Interface & Legendas (7 Idiomas)");
             var langRow = new VisualElement { style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap } };
@@ -629,6 +641,159 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             RefreshOptionChips();
+            RefreshBindButtons();
+        }
+
+        private VisualElement BuildKeybindCard()
+        {
+            var card = PDDesignSystem.CreateSectionCard("Atalhos do teclado");
+            _bindButtons.Clear();
+
+            _bindHintLbl = new Label("Clique uma tecla e aperte a nova. Esc cancela a escuta.");
+            _bindHintLbl.style.fontSize = 12;
+            _bindHintLbl.style.color = PDDesignSystem.TextMuted;
+            _bindHintLbl.style.whiteSpace = WhiteSpace.Normal;
+            _bindHintLbl.style.marginBottom = 8;
+            card.Add(_bindHintLbl);
+
+            _bindConflictBox = new VisualElement();
+            _bindConflictBox.style.display = DisplayStyle.None;
+            PDDesignSystem.SetUniformBorder(_bindConflictBox, 1f, PDDesignSystem.GoldBorder);
+            PDDesignSystem.SetUniformRadius(_bindConflictBox, 8f);
+            _bindConflictBox.style.backgroundColor = PDDesignSystem.SapphireBg;
+            PDDesignSystem.SetPadding(_bindConflictBox, 8, 10);
+            _bindConflictBox.style.marginBottom = 8;
+            _bindConflictLbl = new Label();
+            _bindConflictLbl.style.fontSize = 12;
+            _bindConflictLbl.style.color = PDDesignSystem.GoldTitle;
+            _bindConflictLbl.style.whiteSpace = WhiteSpace.Normal;
+            _bindConflictBox.Add(_bindConflictLbl);
+            var conflictRow = new VisualElement { style = { flexDirection = FlexDirection.Row, marginTop = 6 } };
+            var swapBtn = PDDesignSystem.CreateButton("TROCAR", PDButtonStyle.Gold, ConfirmPendingSwap, height: 32f);
+            swapBtn.style.marginRight = 8;
+            swapBtn.style.minWidth = 110;
+            var cancelConf = PDDesignSystem.CreateButton("CANCELAR", PDButtonStyle.Neutral, HideBindConflict, height: 32f);
+            cancelConf.style.minWidth = 110;
+            conflictRow.Add(swapBtn);
+            conflictRow.Add(cancelConf);
+            _bindConflictBox.Add(conflictRow);
+            card.Add(_bindConflictBox);
+
+            string lastGroup = null;
+            for (int i = 0; i < InputBindingMap.Catalog.Length; i++)
+            {
+                var info = InputBindingMap.Catalog[i];
+                if (info.Group != lastGroup)
+                {
+                    lastGroup = info.Group;
+                    var g = new Label(info.Group.ToUpperInvariant());
+                    g.style.fontSize = 11;
+                    g.style.color = PDDesignSystem.CyanAccent;
+                    g.style.marginTop = 8;
+                    g.style.marginBottom = 4;
+                    card.Add(g);
+                }
+
+                var row = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, marginBottom = 4 } };
+                var name = new Label(info.Label);
+                name.style.flexGrow = 1;
+                name.style.fontSize = 13;
+                name.style.color = PDDesignSystem.TextPrimary;
+                if (!string.IsNullOrEmpty(info.Notes))
+                    name.tooltip = info.Notes;
+                var action = info.Action;
+                var btn = PDDesignSystem.CreateButton(GameInputBindings.KeycapOf(action), PDButtonStyle.Sapphire, () => BeginRebind(action), height: 30f);
+                btn.style.minWidth = 92;
+                btn.style.marginBottom = 0;
+                _bindButtons[action] = btn;
+                row.Add(name);
+                row.Add(btn);
+                card.Add(row);
+            }
+
+            var restore = PDDesignSystem.CreateButton("RESTAURAR ATALHOS PADRÃO", PDButtonStyle.Gold, () =>
+            {
+                GameInputBindings.CancelListen();
+                HideBindConflict();
+                GameInputBindings.RestoreDefaultsAndSave();
+                RefreshBindButtons();
+                if (_bindHintLbl != null) _bindHintLbl.text = "Atalhos restaurados para o padrão desta conta.";
+            }, height: 36f);
+            restore.style.marginTop = 12;
+            card.Add(restore);
+            return card;
+        }
+
+        private void BeginRebind(GameInputAction action)
+        {
+            HideBindConflict();
+            GameInputBindings.BeginListen(action);
+            if (_bindHintLbl != null)
+                _bindHintLbl.text = "Aperte a nova tecla para “" + InputBindingMap.InfoOf(action).Label + "”…  (Esc cancela)";
+            RefreshBindButtons();
+        }
+
+        private void HideBindConflict()
+        {
+            _hasPendingConflict = false;
+            if (_bindConflictBox != null) _bindConflictBox.style.display = DisplayStyle.None;
+        }
+
+        private void ConfirmPendingSwap()
+        {
+            if (!_hasPendingConflict) return;
+            GameInputBindings.ConfirmSwap(_pendingBindAction, _pendingBindKey, _pendingConflict);
+            HideBindConflict();
+            if (_bindHintLbl != null) _bindHintLbl.text = "Teclas trocadas e salvas nesta conta.";
+            RefreshBindButtons();
+        }
+
+        private void RefreshBindButtons()
+        {
+            foreach (var kv in _bindButtons)
+            {
+                if (kv.Value == null) continue;
+                bool listening = GameInputBindings.IsListening && GameInputBindings.ListeningAction == kv.Key;
+                kv.Value.text = listening ? "…" : GameInputBindings.KeycapOf(kv.Key);
+            }
+        }
+
+        private void Update()
+        {
+            if (!GameInputBindings.IsListening) return;
+            var action = GameInputBindings.ListeningAction;
+            if (!GameInputBindings.TryCaptureListenKey(out var key, out bool cancelled)) return;
+            if (cancelled)
+            {
+                if (_bindHintLbl != null) _bindHintLbl.text = "Escuta cancelada.";
+                RefreshBindButtons();
+                return;
+            }
+
+            GameInputBindings.CancelListen();
+            if (GameInputBindings.TryRebind(action, key, out var conflict))
+            {
+                if (_bindHintLbl != null)
+                    _bindHintLbl.text = "“" + InputBindingMap.InfoOf(action).Label + "” agora é " + InputBindingMap.Keycap(key) + ". Salvo nesta conta.";
+                RefreshBindButtons();
+                return;
+            }
+
+            _pendingBindAction = action;
+            _pendingBindKey = key;
+            _pendingConflict = conflict;
+            _hasPendingConflict = true;
+            if (_bindConflictLbl != null)
+                _bindConflictLbl.text = "A tecla " + InputBindingMap.Keycap(key) + " já é usada por “" +
+                                        InputBindingMap.InfoOf(conflict).Label + "”. Trocar as duas?";
+            if (_bindConflictBox != null) _bindConflictBox.style.display = DisplayStyle.Flex;
+            if (_bindHintLbl != null) _bindHintLbl.text = "Conflito detectado. Confirme a troca ou cancele.";
+            RefreshBindButtons();
+        }
+
+        private void OnDisable()
+        {
+            GameInputBindings.CancelListen();
         }
 
         private void RefreshOptionChips()
