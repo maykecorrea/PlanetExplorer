@@ -1654,7 +1654,7 @@ namespace PlanetDiscover.Presentation
             if (_saveSlotsPanel == null)
                 _saveSlotsPanel = gameObject.GetComponent<SaveSlotsModalPanel>() ?? gameObject.AddComponent<SaveSlotsModalPanel>();
 
-            if (_objectiveText != null) return;
+            if (_toastText != null) return;
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
             var cGo = new GameObject("KharDunPhase1HudCanvas");
@@ -1668,14 +1668,9 @@ namespace PlanetDiscover.Presentation
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
 
-            // Rastreador de missão no topo (moldura banner_checkpoint_saved — sem faixa plana)
-            var topBar = HudUiKit.CreateFramedRect(cGo.transform, "ObjectiveBar",
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -6f), new Vector2(680f, 140f), HudUiKit.TexBanner);
-            var objHost = HudUiKit.CreateInsetHost(topBar.transform, "ObjectiveInner", HudUiKit.InsetBanner);
-            _objectiveText = CreateHudText(objHost, "ObjectiveText", "", font, 16, new Color(1f, 0.90f, 0.56f), Vector2.zero);
-            StretchHudText(_objectiveText);
-            HudUiKit.ApplyTopCenterSafeArea((RectTransform)topBar.transform, 680f, 140f, -6f);
+            // A missão principal (ActiveObjectiveText) agora vive só no cartão
+            // "Crônicas de ANU" sob o minimapa (HudQuestTrackerCard). Sem faixa solta no topo.
+            _objectiveText = null;
 
             // Toast central-superior na mesma família de moldura
             var toastGo = HudUiKit.CreateFramedRect(cGo.transform, "ToastText",

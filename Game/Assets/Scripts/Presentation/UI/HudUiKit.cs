@@ -32,6 +32,9 @@ namespace PlanetDiscover.Presentation.UI
         public const string TexLoginGlassCard = "Textures/UI/Login/frame_login_glass_card";
         public const string TexPrimary9Slice = "Textures/UI/panels/btn_primary_9slice";
         // Slots de item/skill: mesma arte e path do loot feed (não duplicar o nome do helper).
+        /// <summary>Tamanho visual compartilhado dos slots de skill e de consumível (loot_slot).</summary>
+        public const float ActionSlotSize = 58f;
+
         public const string TexLootSlotCommon = OrnateUiFrames.ItemSlotCommonPath;
         public const string TexSlimRow = OrnateUiFrames.SlimRowResourcePath;
 

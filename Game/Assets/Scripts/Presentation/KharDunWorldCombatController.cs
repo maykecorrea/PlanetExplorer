@@ -9,6 +9,7 @@ using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -443,10 +444,19 @@ namespace PlanetDiscover.Presentation
             if (DesktopInputRouter.WasPrimaryAttackPressed() && (mouse == null || !mouse.leftButton.wasPressedThisFrame))
                 if (_target == null || !IsAlive(_target)) _target = FindNearestAlive(HeroPos, 4f);
 
-            if (DesktopInputRouter.WasUsePotionPressed())
+            if (DesktopInputRouter.WasUsePotionPressed() && !HudConsumableQuickBar.DidConsumeInputThisFrame)
             {
-                bool ok = ConsumableAndFoodRules.UseMedicalItem("pot_heal", Hero, Session.MedicalBackpack, Session.Inventory, false, out string msg);
-                _scene.Toast(ok ? msg : "Sem Poção de Vida no inventário!");
+                var bar = UnityEngine.Object.FindObjectOfType<HudConsumableQuickBar>();
+                if (bar != null)
+                {
+                    if (!bar.TryUse(0) && _scene != null)
+                        _scene.Toast("Sem Poção de Vida no inventário!");
+                }
+                else
+                {
+                    bool ok = ConsumableAndFoodRules.UseMedicalItem("pot_heal", Hero, Session.MedicalBackpack, Session.Inventory, false, out string msg);
+                    if (_scene != null) _scene.Toast(ok ? msg : "Sem Poção de Vida no inventário!");
+                }
             }
         }
 

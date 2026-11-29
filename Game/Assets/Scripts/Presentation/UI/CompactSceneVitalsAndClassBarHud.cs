@@ -443,7 +443,7 @@ namespace PlanetDiscover.Presentation.UI
                 float x = -224f + i * 64f;
                 var slotGo = HudUiKit.CreateFramedRect(dock.transform, $"ClassSlot_{i + 1}",
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                    new Vector2(x, 10f), new Vector2(58f, 58f), HudUiKit.TexLootSlotCommon);
+                    new Vector2(x, 16f), new Vector2(HudUiKit.ActionSlotSize, HudUiKit.ActionSlotSize), HudUiKit.TexLootSlotCommon);
 
                 var iconHost = HudUiKit.CreateInsetHost(slotGo.transform, "IconHost", HudUiKit.InsetLootSlot);
                 var icoGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
@@ -478,14 +478,20 @@ namespace PlanetDiscover.Presentation.UI
                 flImg.color = new Color(ReadyFlashColor.r, ReadyFlashColor.g, ReadyFlashColor.b, 0f);
                 flImg.raycastTarget = false;
 
-                CreateLabel(slotGo.transform, "Key", (i + 1).ToString(), 9, FontStyle.Bold,
-                    new Color(1f, 0.90f, 0.50f), TextAnchor.UpperLeft, Vector2.zero, Vector2.one, new Vector2(5f, 0f), new Vector2(0f, -3f));
-                var cost = CreateLabel(slotGo.transform, "Cost", "", 8, FontStyle.Bold,
-                    new Color(0.45f, 0.88f, 1f), TextAnchor.UpperRight, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-5f, -3f));
+                CreateLabel(iconHost, "Key", (i + 1).ToString(), 10, FontStyle.Bold,
+                    new Color(1f, 0.92f, 0.55f), TextAnchor.UpperLeft, Vector2.zero, Vector2.one, new Vector2(2f, 0f), new Vector2(0f, -1f));
+                var cost = CreateLabel(iconHost, "Cost", "", 8, FontStyle.Bold,
+                    new Color(0.45f, 0.88f, 1f), TextAnchor.UpperRight, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-2f, -1f));
                 var cdTxt = CreateLabel(iconHost, "CdTxt", "", 11, FontStyle.Bold,
                     new Color(1f, 0.88f, 0.42f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
                 var lbl = CreateLabel(slotGo.transform, "Lbl", "", 8, FontStyle.Bold,
-                    Color.white, TextAnchor.LowerCenter, Vector2.zero, Vector2.one, new Vector2(3f, 3f), new Vector2(-3f, 0f));
+                    Color.white, TextAnchor.MiddleCenter,
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), Vector2.zero, Vector2.zero);
+                var lrt = (RectTransform)lbl.transform;
+                lrt.anchorMin = lrt.anchorMax = new Vector2(0.5f, 0f);
+                lrt.pivot = new Vector2(0.5f, 1f);
+                lrt.anchoredPosition = new Vector2(0f, 1f);
+                lrt.sizeDelta = new Vector2(62f, 12f);
 
                 _slots.Add(new MiniSkillSlot
                 {

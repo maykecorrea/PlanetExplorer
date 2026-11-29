@@ -22,9 +22,18 @@ namespace PlanetDiscover.Presentation.UI
         public const float SkillBarClearance = 12f;
 
         public const float MinimapWidth = 220f;
-        public const float MinimapHeight = 284f;
+        // Header "MINIMAPA" (28) + moldura quadrada frame_card_slot (220).
+        public const float MinimapHeight = 248f;
         public const float MinimapRightMargin = 12f;
         public const float MinimapTopOffset = 48f;
+
+        public const float QuestCardWidth = 300f;
+        // 48 + 248 + 12 de folga sob o minimapa.
+        public const float QuestCardTopOffset = 308f;
+        public const float ConsumableColWidth = 58f;
+        public const float ConsumableColHeight = 256f;
+        public const float ConsumableRightMargin = 16f;
+        public const float ConsumableBottom = 20f;
 
         public struct Rect
         {
