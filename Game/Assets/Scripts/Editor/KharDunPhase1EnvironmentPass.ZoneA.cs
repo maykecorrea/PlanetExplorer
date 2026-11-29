@@ -248,9 +248,12 @@ namespace PlanetDiscover.EditorTools
             m.SetTexture("_RockMap", Tex(TexBasalt));
             m.SetTexture("_RockNormal", Tex(TexBasaltN));
             m.SetTexture("_BaseMap", Tex($"{ZoneATexDir}/zoneA_soil_albedo.png"));
-            foreach (var (prop, val) in new[] { ("_GrassCover", 0.55f), ("_SoilScale", 6.3f), ("_SlopeRock", 0.55f), ("_MacroScale", 64f) })
+            foreach (var (prop, val) in new[] { ("_GrassCover", 0.50f), ("_SoilScale", 6.3f), ("_SlopeRock", 0.55f), ("_MacroScale", 64f), ("_MacroWarm", 0.5f), ("_MacroStrength", 0.26f) })
                 if (m.HasProperty(prop)) m.SetFloat(prop, val);
-            if (m.HasProperty("_RockTint")) m.SetColor("_RockTint", new Color(0.66f, 0.60f, 0.55f, 1f));
+            if (m.HasProperty("_RockTint")) m.SetColor("_RockTint", new Color(0.80f, 0.70f, 0.60f, 1f));
+            // v2.2: terra quente e legível (ocre/marrom claro/ferrugem); o capim do chão fica um tom abaixo dos tufos 3D
+            if (m.HasProperty("_SoilTint")) m.SetColor("_SoilTint", new Color(1.0f, 0.97f, 0.92f, 1f));
+            if (m.HasProperty("_GrassTint")) m.SetColor("_GrassTint", new Color(0.86f, 0.78f, 0.60f, 1f));
             m.SetFloat("_KitMode", kit ? 1f : 0f);
             m.SetFloat("_KitCave", cave);
             EditorUtility.SetDirty(m);
@@ -929,22 +932,22 @@ namespace PlanetDiscover.EditorTools
                 float exp, float sat, float con, Color filter, float vig)
                 => new KharDunAtmosphereKey
                 {
-                    Name = n, AxisValue = axis, SunColor = sunC, SunIntensity = sunI, SunEuler = new Vector3(33f, 62f, 0f),
-                    SunShadowStrength = 0.88f, AmbientSky = sky, AmbientEquator = eq, AmbientGround = gr, FogColor = fog,
+                    Name = n, AxisValue = axis, SunColor = sunC, SunIntensity = sunI, SunEuler = new Vector3(47f, 62f, 0f),
+                    SunShadowStrength = 0.68f, AmbientSky = sky, AmbientEquator = eq, AmbientGround = gr, FogColor = fog,
                     FogDensity = fogD, PostExposure = exp, Saturation = sat, Contrast = con, ColorFilter = filter, Vignette = vig
                 };
-            // v2.1: luz fria e fraca de Khar-Dûn (combina com a caverna); o calor vem da nave/fogueiras. Eixo X do mapa 4× maior.
+            // v2.2: luz do dia QUENTE e clara (chão legível, herói/monstros destacados); esfria só perto da caverna
             return new[]
             {
-                K("A1_NaveCaida", 24f, new Color(0.80f, 0.78f, 0.80f), 1.75f,
-                    new Color(0.38f, 0.38f, 0.44f), new Color(0.26f, 0.25f, 0.24f), new Color(0.12f, 0.11f, 0.09f),
-                    new Color(0.13f, 0.13f, 0.15f), 0.0060f, 1.05f, -4f, 14f, new Color(1.00f, 0.98f, 0.96f), 0.28f),
-                K("A2_Trilhas", 110f, new Color(0.76f, 0.77f, 0.84f), 1.65f,
-                    new Color(0.36f, 0.37f, 0.43f), new Color(0.24f, 0.235f, 0.235f), new Color(0.11f, 0.10f, 0.09f),
-                    new Color(0.12f, 0.12f, 0.145f), 0.0065f, 0.98f, -6f, 14f, new Color(0.98f, 0.98f, 1.00f), 0.28f),
-                K("A4_EntradaCaverna", 208f, new Color(0.66f, 0.72f, 0.88f), 1.40f,
-                    new Color(0.30f, 0.33f, 0.42f), new Color(0.19f, 0.20f, 0.23f), new Color(0.08f, 0.08f, 0.095f),
-                    new Color(0.09f, 0.10f, 0.13f), 0.0075f, 0.85f, -8f, 15f, new Color(0.93f, 0.96f, 1.00f), 0.32f)
+                K("A1_NaveCaida", 24f, new Color(1.00f, 0.90f, 0.76f), 2.55f,
+                    new Color(0.52f, 0.54f, 0.60f), new Color(0.44f, 0.39f, 0.33f), new Color(0.24f, 0.19f, 0.14f),
+                    new Color(0.50f, 0.44f, 0.38f), 0.0040f, 0.35f, -2f, 10f, new Color(1.00f, 0.97f, 0.92f), 0.22f),
+                K("A2_Trilhas", 110f, new Color(0.99f, 0.90f, 0.78f), 2.45f,
+                    new Color(0.50f, 0.52f, 0.59f), new Color(0.42f, 0.38f, 0.33f), new Color(0.23f, 0.19f, 0.14f),
+                    new Color(0.48f, 0.43f, 0.38f), 0.0045f, 0.32f, -4f, 11f, new Color(1.00f, 0.97f, 0.93f), 0.24f),
+                K("A4_EntradaCaverna", 208f, new Color(0.86f, 0.84f, 0.90f), 2.0f,
+                    new Color(0.40f, 0.43f, 0.52f), new Color(0.32f, 0.31f, 0.32f), new Color(0.16f, 0.14f, 0.13f),
+                    new Color(0.30f, 0.30f, 0.33f), 0.0060f, 0.25f, -4f, 13f, new Color(0.96f, 0.97f, 1.00f), 0.30f)
             };
         }
 
@@ -972,7 +975,7 @@ namespace PlanetDiscover.EditorTools
                 main.startSpeed = 0f;
                 main.startSize = new ParticleSystem.MinMaxCurve(7f, 12f);
                 main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-                main.startColor = new Color(0.34f, 0.34f, 0.37f, 0.07f);
+                main.startColor = new Color(0.62f, 0.56f, 0.48f, 0.06f); // poeira quente
                 main.maxParticles = 14;
                 main.simulationSpace = ParticleSystemSimulationSpace.World;
                 var em = ps.emission; em.rateOverTime = 0.9f;
@@ -987,6 +990,8 @@ namespace PlanetDiscover.EditorTools
                 col.color = new ParticleSystem.MinMaxGradient(g);
                 var psr = ps.GetComponent<ParticleSystemRenderer>();
                 psr.renderMode = ParticleSystemRenderMode.HorizontalBillboard;
+                psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; // neblina não faz manchas de sombra no chão
+                psr.receiveShadows = false;
                 psr.sortingFudge = 10f;
                 made++;
             }

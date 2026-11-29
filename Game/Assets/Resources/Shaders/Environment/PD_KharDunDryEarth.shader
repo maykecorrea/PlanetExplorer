@@ -16,7 +16,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
         [Header(Solo seco rachado)]
         _SoilMap("Solo Albedo (A = altura)", 2D) = "grey" {}
         [Normal] _SoilNormal("Solo Normal", 2D) = "bump" {}
-        _SoilTint("Solo Tint", Color) = (0.92,0.90,0.88,1)
+        _SoilTint("Solo Tint", Color) = (1.0,0.97,0.92,1)
         _SoilScale("Solo: metros por repeticao", Float) = 6.3
         _SoilScale2("Solo: 2a escala (m)", Float) = 17.3
         _SoilNormalStrength("Solo: forca do normal", Range(0,2)) = 1.0
@@ -24,10 +24,10 @@ Shader "PlanetDiscover/KharDun/DryEarth"
         [Header(Capim seco rasteiro)]
         _GrassMap("Capim Albedo (A = altura)", 2D) = "grey" {}
         [Normal] _GrassNormal("Capim Normal", 2D) = "bump" {}
-        _GrassTint("Capim Tint (dessatura p/ Khar-Dun)", Color) = (0.80,0.76,0.66,1)
+        _GrassTint("Capim Tint (dessatura p/ Khar-Dun)", Color) = (0.86,0.78,0.60,1)
         _GrassScale("Capim: metros por repeticao", Float) = 3.1
         _GrassScale2("Capim: 2a escala (m)", Float) = 7.7
-        _GrassCover("Capim: cobertura (0..1)", Range(0,1)) = 0.55
+        _GrassCover("Capim: cobertura (0..1)", Range(0,1)) = 0.50
         _GrassNormalStrength("Capim: forca do normal", Range(0,2)) = 0.8
 
         [Header(Cinza vulcanica (caverna e nave))]
@@ -53,7 +53,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
         _MacroMap("Macro (ruido baixo)", 2D) = "grey" {}
         _MacroScale("Macro: metros", Float) = 64
         _MacroStrength("Macro: variacao de brilho", Range(0,1)) = 0.32
-        _MacroWarm("Macro: manchas quentes/frias", Range(0,1)) = 0.35
+        _MacroWarm("Macro: manchas quentes/escuras", Range(0,1)) = 0.5
         _SlopeRock("Inclinacao que vira rocha (1 - normal.y)", Range(0,1)) = 0.55
         _TopAsh("Cinza assentada nos topos", Range(0,1)) = 0.65
         _BlendSharp("Contraste do height blend", Range(0.5,8)) = 3.0
@@ -226,7 +226,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
                 half3 soilCol = soil.rgb * _SoilTint.rgb;
                 // terra mais avermelhada / mais cinza em manchas grandes; brilho varia em 2 escalas
                 half wc = (macro.r - 0.5h) * 2.0h;
-                soilCol *= lerp(half3(1,1,1), wc > 0 ? half3(1.10h, 0.97h, 0.86h) : half3(0.86h, 0.90h, 0.96h), saturate(abs(wc)) * _MacroWarm);
+                soilCol *= lerp(half3(1,1,1), wc > 0 ? half3(1.06h, 0.97h, 0.88h) : half3(0.76h, 0.70h, 0.64h), saturate(abs(wc)) * _MacroWarm);
                 soilCol *= lerp(1.0h - _MacroStrength, 1.0h + _MacroStrength, saturate(macro.b * 0.55h + macro3.g * 0.45h));
 
                 // ---------------- capim seco (2 escalas giradas)
@@ -242,10 +242,10 @@ Shader "PlanetDiscover/KharDun/DryEarth"
                 nG2 = half3(Rot(nG2.xy, -1.91), nG2.z);
                 half3 grassTN = normalize(lerp(nG1, nG2, mG));
                 half3 grassCol = grass.rgb * _GrassTint.rgb;
-                grassCol *= lerp(0.80h, 1.12h, macro2.b);
+                grassCol *= lerp(0.66h, 0.92h, macro2.b); // chão sob as touceiras um tom abaixo: os tufos 3D destacam
                 // capim mais claro/amarelado em manchas, mais morto/cinza em outras
                 half gl = Luma(grassCol);
-                grassCol = lerp(grassCol, half3(gl, gl, gl) * half3(1.02h, 0.98h, 0.92h), saturate((0.5h - macro3.r) * 1.6h));
+                grassCol = lerp(grassCol, half3(gl, gl, gl) * half3(1.02h, 0.98h, 0.92h), saturate((0.5h - macro3.r) * 1.6h) * 0.4h);
 
                 // ---------------- cinza vulcânica (perto da caverna e da nave)
                 float2 uvA = P.xz / _AshScale;
