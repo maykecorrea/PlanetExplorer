@@ -1445,6 +1445,7 @@ namespace PlanetDiscover.Presentation
         {
             var mouse = UnityEngine.InputSystem.Mouse.current;
             if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return false;
+            if (PlanetDiscover.Presentation.UI.VitalCrystalHintOverlay.IsPointerOverInteractive()) return false;
             Camera cam = TacticalCamera != null ? TacticalCamera : Camera.main;
             if (cam == null) return false;
 

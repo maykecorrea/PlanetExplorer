@@ -1347,9 +1347,9 @@ namespace PlanetDiscover.Core.Combat
             {
                 Id = "anu_corte_soberano",
                 Name = "Corte Soberano",
-                Description = "Golpe básico da Esgrima Real de ANU (CD 0s). Gera bônus de TP e inicia combos.",
+                Description = "Golpe básico da Esgrima Real de ANU (CD 0s, consome 1 MP). Gera bônus de TP e inicia combos.",
                 OwnerJob = JobType.Colonist,
-                JpCost = 0, MpCost = 0, RangeMin = 1, RangeMax = 2,
+                JpCost = 0, MpCost = 1, RangeMin = 1, RangeMax = 2,
                 Element = ElementType.Physical, PowerMultiplier = 1.05f, CooldownSeconds = 0f
             },
             new SkillDefinition

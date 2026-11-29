@@ -40,6 +40,8 @@ namespace PlanetDiscover.Presentation
         private const string KeyBloomScale = "PD_Set_BloomScale";
         private const string KeyGamepadRumble = "PD_Set_GamepadRumble";
         private const string KeyCombatLogicJson = "PD_Set_CombatLogicJson";
+        public const string KeyHideLifeCrystalHint = "PD_Set_HideLifeCrystalHint";
+        public const string KeyHideManaCrystalHint = "PD_Set_HideManaCrystalHint";
 
         private static bool _loaded;
 
@@ -59,6 +61,10 @@ namespace PlanetDiscover.Presentation
         public static GraphicsResolutionTier ResolutionTier { get; private set; } = GraphicsResolutionTier.High;
         public static GameLanguage CurrentLanguage { get; private set; } = GameLanguage.BR;
         public static HeroProtagonistGender HeroGender { get; private set; } = HeroProtagonistGender.Male;
+        /// <summary>False quando o jogador marca "Não visualizar mais esta dica" (vida). Persiste em PlayerPrefs.</summary>
+        public static bool ShowLifeCrystalHint { get; private set; } = true;
+        /// <summary>False quando o jogador marca "Não visualizar mais esta dica" (mana). Independente da dica de vida.</summary>
+        public static bool ShowManaCrystalHint { get; private set; } = true;
         public static string ActiveCharacterProfileOverrideId { get; private set; } = string.Empty;
 
         public static string GetActiveHeroProfileId()
@@ -112,6 +118,7 @@ namespace PlanetDiscover.Presentation
             ResolutionTier = (GraphicsResolutionTier)Mathf.Clamp(PlayerPrefs.GetInt(KeyResTier, (int)GraphicsResolutionTier.High), 0, 2);
             CurrentLanguage = (GameLanguage)Mathf.Clamp(PlayerPrefs.GetInt(KeyLanguage, (int)GameLanguage.BR), 0, 6);
             HeroGender = (HeroProtagonistGender)Mathf.Clamp(PlayerPrefs.GetInt(KeyHeroGender, 0), 0, 1);
+            LoadHintPreferences();
             LoadCombatLogicSettings();
             GameInputBindings.LoadForAccount(GameInputBindings.AccountId);
             ApplyAll();
@@ -195,6 +202,7 @@ namespace PlanetDiscover.Presentation
             PlayerPrefs.SetInt(KeyLanguage, (int)CurrentLanguage);
             CombatLogicSettings.Active.ResetToDefaults();
             PlayerPrefs.DeleteKey(KeyCombatLogicJson);
+            ResetHintPreferencesToDefaults();
             PlayerPrefs.Save();
             ApplyAll();
             OnSettingsChanged?.Invoke();
@@ -299,6 +307,47 @@ namespace PlanetDiscover.Presentation
             CurrentLanguage = lang;
             PlayerPrefs.SetInt(KeyLanguage, (int)lang);
             OnSettingsChanged?.Invoke();
+        }
+
+        public static void SetShowLifeCrystalHint(bool show)
+        {
+            EnsureLoaded();
+            ShowLifeCrystalHint = show;
+            if (show) PlayerPrefs.DeleteKey(KeyHideLifeCrystalHint);
+            else PlayerPrefs.SetInt(KeyHideLifeCrystalHint, 1);
+            PlayerPrefs.Save();
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static void SetShowManaCrystalHint(bool show)
+        {
+            EnsureLoaded();
+            ShowManaCrystalHint = show;
+            if (show) PlayerPrefs.DeleteKey(KeyHideManaCrystalHint);
+            else PlayerPrefs.SetInt(KeyHideManaCrystalHint, 1);
+            PlayerPrefs.Save();
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static void ReloadHintPreferences()
+        {
+            LoadHintPreferences();
+        }
+
+        public static void ResetHintPreferencesToDefaults()
+        {
+            ShowLifeCrystalHint = true;
+            ShowManaCrystalHint = true;
+            PlayerPrefs.DeleteKey(KeyHideLifeCrystalHint);
+            PlayerPrefs.DeleteKey(KeyHideManaCrystalHint);
+            PlayerPrefs.Save();
+            OnSettingsChanged?.Invoke();
+        }
+
+        private static void LoadHintPreferences()
+        {
+            ShowLifeCrystalHint = PlayerPrefs.GetInt(KeyHideLifeCrystalHint, 0) == 0;
+            ShowManaCrystalHint = PlayerPrefs.GetInt(KeyHideManaCrystalHint, 0) == 0;
         }
 
         public static void ApplyAll()

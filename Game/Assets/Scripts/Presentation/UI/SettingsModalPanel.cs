@@ -60,6 +60,7 @@ namespace PlanetDiscover.Presentation.UI
         private Label _clCritKbLbl;
         private Slider _clVictoryBeatSlider;
         private Label _clVictoryBeatLbl;
+        private readonly List<(Func<bool> Getter, Button Btn)> _hintToggleButtons = new List<(Func<bool>, Button)>();
 
         public const int CombatLogicTabIndex = 3;
 
@@ -597,6 +598,25 @@ namespace PlanetDiscover.Presentation.UI
             heroCard.Add(gRow);
             page.Add(heroCard);
 
+            var hintCard = PDDesignSystem.CreateSectionCard("Dicas de combate");
+            _hintToggleButtons.Clear();
+            var (h1, b1) = PDDesignSystem.CreateToggleRow(
+                "Dica de Cristal de Vida",
+                "Mostra um aviso com a tecla do cristal quando a vida estiver baixa. Pode ser desligada no próprio aviso.",
+                GameSettingsManager.ShowLifeCrystalHint,
+                v => GameSettingsManager.SetShowLifeCrystalHint(v));
+            hintCard.Add(h1);
+            _hintToggleButtons.Add((() => GameSettingsManager.ShowLifeCrystalHint, b1));
+
+            var (h2, b2) = PDDesignSystem.CreateToggleRow(
+                "Dica de Cristal de Mana",
+                "Mostra um aviso com a tecla do cristal quando a mana estiver baixa. Independente da dica de vida.",
+                GameSettingsManager.ShowManaCrystalHint,
+                v => GameSettingsManager.SetShowManaCrystalHint(v));
+            hintCard.Add(h2);
+            _hintToggleButtons.Add((() => GameSettingsManager.ShowManaCrystalHint, b2));
+            page.Add(hintCard);
+
             var sysCard = PDDesignSystem.CreateSectionCard("Sessão & Jogo");
             var btnRow = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.SpaceBetween } };
 
@@ -645,6 +665,15 @@ namespace PlanetDiscover.Presentation.UI
                 bool on = getter();
                 btn.text = on ? "LIGADO" : "DESLIGADO";
                 PDDesignSystem.ApplyTabPillStyle(btn, active: on);
+            }
+            foreach (var (getter, btn) in _hintToggleButtons)
+            {
+                if (btn == null || getter == null) continue;
+                bool on = getter();
+                btn.text = on ? "ATIVADO" : "DESATIVADO";
+                btn.style.backgroundImage = StyleKeyword.None;
+                btn.style.backgroundColor = on ? new Color(0.10f, 0.42f, 0.34f, 0.92f) : PDDesignSystem.NeutralBg;
+                btn.style.color = on ? PDDesignSystem.Emerald : PDDesignSystem.TextMuted;
             }
             if (_clMeleeRangeSlider != null) _clMeleeRangeSlider.SetValueWithoutNotify(cl.MeleeAttackRangeLogical);
             if (_clMeleeRangeLbl != null) _clMeleeRangeLbl.text = $"{cl.MeleeAttackRangeLogical:0.00} ({cl.MeleeAttackRangeLogical * 1.60f:0.0}m visuais)";

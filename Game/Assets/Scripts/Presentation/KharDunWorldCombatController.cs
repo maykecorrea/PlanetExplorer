@@ -487,6 +487,8 @@ namespace PlanetDiscover.Presentation
             if (_scene == null || Hero == null || _heroDeathTimer > 0f || _scene.HeroInputLockSeconds > 0f) return;
             var mouse = UnityEngine.InputSystem.Mouse.current;
             if (mouse == null || chestConsumedClick) return;
+            // Clique no toast da dica (checkbox) não deve andar nem atacar.
+            if (VitalCrystalHintOverlay.IsPointerOverInteractive()) return;
 
             bool pressed = mouse.leftButton.wasPressedThisFrame;
             bool held = mouse.leftButton.isPressed;
