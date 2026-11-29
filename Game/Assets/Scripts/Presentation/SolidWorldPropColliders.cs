@@ -22,7 +22,9 @@ namespace PlanetDiscover.Presentation
             Box,
             Capsule,
             MeshAccurate,
-            CompoundPrimitives
+            CompoundPrimitives,
+            /// <summary>Pedra/aglomerado: MeshCollider CONVEXO (casco) da malha _col, barato, sem non-convex em massa.</summary>
+            ConvexColMesh
         }
 
         private static readonly string[] SolidNames =
@@ -113,6 +115,175 @@ namespace PlanetDiscover.Presentation
             "TacticalCamera"
         };
 
+        // ================================================================ CATEGORIAS (regra do Mayke)
+        // "Plantinha não tem colisão, é só gráfico. Pesado (pedra, árvore, coisas que iremos usar) tem colisão."
+        public enum PropCollisionCategory
+        {
+            Other,            // não é prop de cenário (FX, luz, UI, bloco técnico): não mexe
+            Ground,           // chão/terreno/montanha: mantém o collider de piso que já tem
+            PlantVisualOnly,  // capim, arbusto, flor, cogumelo, musgo: NUNCA collider
+            SmallClutter,     // pedrinha, graveto, ossinho, cristal pequeno: NUNCA collider (passa por cima)
+            SolidRock,        // pedra, rochedo, coluna, penhasco, estalagmite
+            SolidTree,        // árvore (tronco)
+            SolidCrystal,     // aglomerado grande de cristal
+            SolidStructure    // nave, destroços, acampamento, arco, parede, escada, pilar, baú, caixote
+        }
+
+        private static readonly string[] PlantTokens =
+        {
+            "flora", "flower", "flor_", "plant", "grass", "capim", "shrub", "arbusto", "bush", "fern",
+            "samambaia", "weed", "mushroom", "cogumelo", "moss", "musgo", "vine", "cipo", "leaf", "folha", "foliage",
+            "reed", "veg_", "vegetacao"
+        };
+
+        private static readonly string[] ClutterTokens =
+        {
+            "pebble", "pedrinha", "twig", "graveto", "decal", "inscription", "tablet", "gravel", "cascalho"
+        };
+
+        private static readonly string[] GroundTokens = { "floor", "ground" };
+        /// <summary>Sempre chão/borda de terreno, mesmo com "rock" no nome (ex.: AbyssBedrock_Skirt).</summary>
+        private static readonly string[] StrongGroundTokens =
+        {
+            "chao", "terrain_", "zonea_terrain", "montanha", "mountain", "skirt", "bedrock", "horizon"
+        };
+
+        private static readonly string[] TreeTokens = { "tree", "arvore", "trunk", "tronco" };
+        private static readonly string[] CrystalTokens = { "crystal", "cristal" };
+        private static readonly string[] RockTokens =
+        {
+            "rock", "rocha", "pedra", "boulder", "basalt", "cliff", "penhasco", "stalagmite", "estalagmite", "column", "coluna"
+        };
+        private static readonly string[] StructureTokens =
+        {
+            "crashed_ship", "nave", "ship", "wreckage", "destroco", "camp_shelter", "camp_supplies", "shelter", "tent",
+            "arch", "arco", "cave_wall", "cave_entrance", "wall", "parede", "stairs", "escada", "pillar", "pilar",
+            "chest", "bau", "crate", "caixa", "barrel", "barril", "platform", "plataforma", "basin", "statue", "estatua",
+            "pedestal", "lantern", "totem", "skeleton", "tora_"
+        };
+
+        /// <summary>Nome normalizado: minúsculo, sem (Clone) e sem prefixos de zona/gerador (ZA_, EnvF_ ...).</summary>
+        public static string NormalizePropName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return string.Empty;
+            string n = name.ToLowerInvariant();
+            int clone = n.IndexOf("(clone)", StringComparison.Ordinal);
+            if (clone >= 0) n = n.Substring(0, clone);
+            n = n.Trim();
+            string[] prefixes = { "za_", "zb_", "zc_", "envf_", "env_" };
+            bool again = true;
+            while (again)
+            {
+                again = false;
+                for (int i = 0; i < prefixes.Length; i++)
+                {
+                    if (n.StartsWith(prefixes[i], StringComparison.Ordinal) && n.Length > prefixes[i].Length)
+                    {
+                        n = n.Substring(prefixes[i].Length);
+                        again = true;
+                    }
+                }
+            }
+            return n;
+        }
+
+        private static bool HasAny(string n, string[] tokens)
+        {
+            for (int i = 0; i < tokens.Length; i++)
+                if (n.IndexOf(tokens[i], StringComparison.Ordinal) >= 0) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Categoria pelo nome + tamanho visível no mundo (metros, bounds dos renderers). Função pura (EditMode).
+        /// </summary>
+        public static PropCollisionCategory CategoryFor(string name, Vector3 worldSize)
+        {
+            string n = NormalizePropName(name);
+            if (n.Length == 0) return PropCollisionCategory.Other;
+            float h = Mathf.Abs(worldSize.y);
+            float foot = Mathf.Max(Mathf.Abs(worldSize.x), Mathf.Abs(worldSize.z));
+
+            // Geometria de nível (blockout *_Lv, com collider autoral), bordas fora do grid (Edge_*, o grid já bloqueia
+            // e o collider delas é só do fader da câmera) e objetos com lógica própria (baú, ponte, checkpoint): não mexe.
+            if (n.IndexOf("_lv", StringComparison.Ordinal) >= 0 || n.StartsWith("edge_", StringComparison.Ordinal) ||
+                ContainsSkipToken(name))
+                return PropCollisionCategory.Other;
+            if (HasAny(n, StrongGroundTokens)) return PropCollisionCategory.Ground;
+            bool tree = HasAny(n, TreeTokens);
+            if (HasAny(n, PlantTokens) && !tree) return PropCollisionCategory.PlantVisualOnly;
+            if (HasAny(n, ClutterTokens)) return PropCollisionCategory.SmallClutter;
+            bool rock = HasAny(n, RockTokens);
+            if (HasAny(n, GroundTokens) && !rock) return PropCollisionCategory.Ground;
+
+            bool crystal = HasAny(n, CrystalTokens);
+            bool structure = HasAny(n, StructureTokens) || IsCompoundHullProp(n);
+            if (!(tree || crystal || rock || structure)) return PropCollisionCategory.Other;
+
+            if (!structure)
+            {
+                if (h < SmallClutterMaxHeight && foot < SmallClutterMaxFootprint) return PropCollisionCategory.SmallClutter;
+                if (crystal && h < SmallCrystalMaxHeight && foot < SmallCrystalMaxFootprint) return PropCollisionCategory.SmallClutter;
+            }
+            if (tree) return PropCollisionCategory.SolidTree;
+            if (structure && !rock) return PropCollisionCategory.SolidStructure;
+            if (crystal && !rock) return PropCollisionCategory.SolidCrystal;
+            return PropCollisionCategory.SolidRock;
+        }
+
+        public static PropCollisionCategory CategoryFor(GameObject go)
+        {
+            if (go == null) return PropCollisionCategory.Other;
+            return CategoryFor(go.name, VisibleWorldSize(go));
+        }
+
+        public static bool IsSolidCategory(PropCollisionCategory c) =>
+            c == PropCollisionCategory.SolidRock || c == PropCollisionCategory.SolidTree ||
+            c == PropCollisionCategory.SolidCrystal || c == PropCollisionCategory.SolidStructure;
+
+        public static bool IsVisualOnlyCategory(PropCollisionCategory c) =>
+            c == PropCollisionCategory.PlantVisualOnly || c == PropCollisionCategory.SmallClutter;
+
+        public const float SmallClutterMaxHeight = 0.45f;
+        public const float SmallClutterMaxFootprint = 0.9f;
+        public const float SmallCrystalMaxHeight = 0.8f;
+        public const float SmallCrystalMaxFootprint = 0.7f;
+
+        /// <summary>Bounds dos MeshRenderers (não skinned) em metros de mundo.</summary>
+        public static Vector3 VisibleWorldSize(GameObject go)
+        {
+            if (go == null) return Vector3.zero;
+            bool any = false;
+            Bounds b = default;
+            var rs = go.GetComponentsInChildren<MeshRenderer>(true);
+            for (int i = 0; i < rs.Length; i++)
+            {
+                if (rs[i] == null) continue;
+                var mf = rs[i].GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null) continue;
+                Bounds wb = WorldBoundsOf(mf);
+                if (!any) { b = wb; any = true; } else b.Encapsulate(wb);
+            }
+            return any ? b.size : Vector3.zero;
+        }
+
+        /// <summary>Bounds de mundo pela malha (funciona sem render/física, ex.: EditMode).</summary>
+        public static Bounds WorldBoundsOf(MeshFilter mf)
+        {
+            Bounds lb = mf.sharedMesh.bounds;
+            Matrix4x4 m = mf.transform.localToWorldMatrix;
+            Vector3 c = m.MultiplyPoint3x4(lb.center);
+            Vector3 e = lb.extents;
+            Vector3 ax = m.MultiplyVector(new Vector3(e.x, 0f, 0f));
+            Vector3 ay = m.MultiplyVector(new Vector3(0f, e.y, 0f));
+            Vector3 az = m.MultiplyVector(new Vector3(0f, 0f, e.z));
+            Vector3 ext = new Vector3(
+                Mathf.Abs(ax.x) + Mathf.Abs(ay.x) + Mathf.Abs(az.x),
+                Mathf.Abs(ax.y) + Mathf.Abs(ay.y) + Mathf.Abs(az.y),
+                Mathf.Abs(ax.z) + Mathf.Abs(ay.z) + Mathf.Abs(az.z));
+            return new Bounds(c, ext * 2f);
+        }
+
         /// <summary>Nomes canônicos dos props sólidos (para testes e auditoria).</summary>
         public static string[] CatalogSolidNames => SolidNames;
 
@@ -132,7 +303,8 @@ namespace PlanetDiscover.Presentation
         {
             if (string.IsNullOrEmpty(name) || IsDecorationName(name)) return false;
             if (ContainsSkipToken(name)) return false;
-            string n = name.ToLowerInvariant();
+            // ZA_prop_rock_cluster (cópias do gerador da zona A) = prop_rock_cluster: antes o prefixo escondia do catálogo.
+            string n = NormalizePropName(name);
             for (int i = 0; i < SolidNames.Length; i++)
             {
                 if (n == SolidNames[i] || n.StartsWith(SolidNames[i], StringComparison.Ordinal))
@@ -157,11 +329,13 @@ namespace PlanetDiscover.Presentation
         {
             if (string.IsNullOrEmpty(name)) return ColliderStyle.Box;
             if (IsCompoundHullProp(name)) return ColliderStyle.CompoundPrimitives;
-            string n = name.ToLowerInvariant();
-            if (n.Contains("column") || n.Contains("cluster") || n.Contains("arch") ||
-                n.Contains("passage") || n.Contains("stairs") || n.Contains("sword_rock") ||
-                n.Contains("fissured") || n.Contains("rock_cluster") || n.Contains("entrance"))
+            string n = NormalizePropName(name);
+            // Non-convex (_col) só onde a forma é aberta: passa por baixo/entre (arco, passagem, entrada, escada, colunas com vão).
+            if (n.Contains("column") || n.Contains("arch") || n.Contains("passage") || n.Contains("stairs") || n.Contains("entrance"))
                 return ColliderStyle.MeshAccurate;
+            // Pedra maciça: casco convexo da _col (regra: pedra = esfera/caixa/casco convexo).
+            if (n.Contains("cluster") || n.Contains("sword_rock") || n.Contains("fissured"))
+                return ColliderStyle.ConvexColMesh;
             if (n.Contains("stalagmite") || n.Contains("lantern") || n.Contains("pedestal") ||
                 n.Contains("tree") || n.Contains("pillar") || n.Contains("crystal_0"))
                 return ColliderStyle.Capsule;
@@ -172,6 +346,14 @@ namespace PlanetDiscover.Presentation
         public static bool UsesNonConvexMeshCollider(string name) =>
             IsSolidPropName(name) && StyleFor(name) == ColliderStyle.MeshAccurate;
 
+        /// <summary>Usa a malha decimada _col (convexa ou não).</summary>
+        public static bool UsesColMesh(string name)
+        {
+            if (!IsSolidPropName(name)) return false;
+            var st = StyleFor(name);
+            return st == ColliderStyle.MeshAccurate || st == ColliderStyle.ConvexColMesh;
+        }
+
         public static string[] CatalogMeshColliderModelNames
         {
             get
@@ -179,7 +361,7 @@ namespace PlanetDiscover.Presentation
                 var list = new System.Collections.Generic.List<string>(16);
                 for (int i = 0; i < SolidNames.Length; i++)
                 {
-                    if (UsesNonConvexMeshCollider(SolidNames[i]))
+                    if (UsesColMesh(SolidNames[i]))
                         list.Add(SolidNames[i]);
                 }
                 return list.ToArray();
@@ -195,10 +377,7 @@ namespace PlanetDiscover.Presentation
         {
             modelName = null;
             if (string.IsNullOrEmpty(objectName)) return false;
-            string n = objectName.ToLowerInvariant();
-            int clone = n.IndexOf("(clone)", StringComparison.Ordinal);
-            if (clone >= 0) n = n.Substring(0, clone);
-            n = n.Trim();
+            string n = NormalizePropName(objectName);
             string best = null;
             for (int i = 0; i < SolidNames.Length; i++)
             {
@@ -291,18 +470,165 @@ namespace PlanetDiscover.Presentation
             return total;
         }
 
+        /// <summary>
+        /// Aplica a regra do Mayke em toda a hierarquia: cada malha é atribuída à sua UNIDADE (o ancestral mais
+        /// externo que é prop do catálogo; senão o ancestral mais próximo com categoria pelo nome).
+        /// - Plantinha/rasteiro (<see cref="IsVisualOnlyCategory"/>): remove qualquer collider ("mato é mato").
+        /// - Catálogo: <see cref="EnsureOnProp"/> (estilo por modelo).
+        /// - Pedra/árvore/cristal/estrutura fora do catálogo: primitivas no tamanho da massa visível.
+        /// - Chão e o resto: não mexe. Idempotente. Retorna quantos colliders foram ADICIONADOS.
+        /// </summary>
         public static int EnsureOn(GameObject root)
         {
             if (root == null) return 0;
-            if (IsSolidPropName(root.name))
-                return EnsureOnProp(root);
+            LastStrippedCount = 0;
+            var catalogUnits = new System.Collections.Generic.List<Transform>();
+            var catUnits = new System.Collections.Generic.Dictionary<Transform, PropCollisionCategory>();
+            var filters = root.GetComponentsInChildren<MeshFilter>(true);
+            Transform stop = root.transform.parent;
+            for (int i = 0; i < filters.Length; i++)
+            {
+                var mf = filters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                Transform catalog = null;
+                for (Transform t = mf.transform; t != null && t != stop; t = t.parent)
+                    if (IsSolidPropName(t.name)) catalog = t; // o mais externo
+                if (catalog != null)
+                {
+                    if (!catalogUnits.Contains(catalog)) catalogUnits.Add(catalog);
+                    continue;
+                }
+                Transform unit = null;
+                for (Transform t = mf.transform; t != null && t != stop; t = t.parent)
+                {
+                    if (CategoryFor(t.name, LargeSize) != PropCollisionCategory.Other) { unit = t; break; }
+                }
+                if (unit == null || catUnits.ContainsKey(unit)) continue;
+                catUnits[unit] = CategoryFor(unit.gameObject);
+            }
 
-            int total = 0;
-            Transform tr = root.transform;
-            for (int i = 0; i < tr.childCount; i++)
-                total += EnsureOn(tr.GetChild(i).gameObject);
-            return total;
+            int added = 0;
+            for (int i = 0; i < catalogUnits.Count; i++)
+                added += EnsureOnProp(catalogUnits[i].gameObject);
+            foreach (var kv in catUnits)
+            {
+                var cat = kv.Value;
+                if (IsVisualOnlyCategory(cat)) LastStrippedCount += StripColliders(kv.Key.gameObject);
+                else if (IsSolidCategory(cat)) added += EnsureOnCategory(kv.Key.gameObject, cat);
+            }
+            return added;
         }
+
+        private static readonly Vector3 LargeSize = new Vector3(100f, 100f, 100f);
+
+        /// <summary>Colliders removidos de plantinha/rasteiro na última chamada de <see cref="EnsureOn"/>.</summary>
+        public static int LastStrippedCount { get; private set; }
+
+        /// <summary>Remove (editor) ou desliga (Play) todo collider sólido da unidade. Triggers de interação ficam.</summary>
+        public static int StripColliders(GameObject go)
+        {
+            if (go == null) return 0;
+            int n = 0;
+            var cols = go.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                var c = cols[i];
+                if (c == null || c.isTrigger) continue;
+                n++;
+                if (Application.isPlaying) c.enabled = false;
+                else UnityEngine.Object.DestroyImmediate(c);
+            }
+            return n;
+        }
+
+        /// <summary>Unidade sólida fora do catálogo: primitivas simples, no tamanho da massa visível.</summary>
+        public static int EnsureOnCategory(GameObject unit, PropCollisionCategory cat)
+        {
+            if (unit == null || !IsSolidCategory(cat)) return 0;
+            var existing = unit.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < existing.Length; i++)
+                if (existing[i] != null && !existing[i].isTrigger) return 0; // já tem: idempotente / respeita o autor
+            if (cat == PropCollisionCategory.SolidTree) return AddTreeTrunkCapsule(unit) ? 1 : 0;
+
+            float shrink = cat == PropCollisionCategory.SolidStructure ? 1f : (cat == PropCollisionCategory.SolidCrystal ? 0.75f : 0.85f);
+            int added = 0;
+            var filters = unit.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < filters.Length; i++)
+            {
+                var mf = filters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                if (mf.GetComponent<SkinnedMeshRenderer>() != null) continue;
+                if (IsLowGroundDecoration(mf)) continue;
+                Bounds lb = mf.sharedMesh.bounds;
+                var box = mf.gameObject.AddComponent<BoxCollider>();
+                box.center = lb.center;
+                box.size = new Vector3(lb.size.x * shrink, lb.size.y, lb.size.z * shrink);
+                ApplyObstacleLayer(mf.gameObject);
+                added++;
+            }
+            return added;
+        }
+
+        /// <summary>
+        /// Árvore: UMA cápsula vertical no tronco (não na copa). Raio ~12% da largura visível (0,18–0,7 m),
+        /// da base até 60% da altura. Criada num filho "PD_TrunkCollider" sem escala própria.
+        /// </summary>
+        public static bool AddTreeTrunkCapsule(GameObject tree)
+        {
+            if (tree == null) return false;
+            Vector3 size = VisibleWorldSize(tree);
+            if (size.y < 0.05f) return false;
+            Bounds wb = default; bool any = false;
+            foreach (var mf in tree.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf == null || mf.sharedMesh == null) continue;
+                var b = WorldBoundsOf(mf);
+                if (!any) { wb = b; any = true; } else wb.Encapsulate(b);
+            }
+            if (!any) return false;
+            float foot = Mathf.Max(size.x, size.z);
+            float radius = Mathf.Clamp(foot * 0.12f, 0.18f, 0.7f);
+            float height = Mathf.Max(size.y * 0.6f, radius * 2f + 0.1f);
+            var child = new GameObject("PD_TrunkCollider");
+            child.transform.SetParent(tree.transform, false);
+            child.transform.position = new Vector3(wb.center.x, wb.min.y, wb.center.z);
+            child.transform.rotation = Quaternion.identity;
+            Vector3 ls = child.transform.lossyScale;
+            float sXZ = Mathf.Max(1e-4f, Mathf.Max(Mathf.Abs(ls.x), Mathf.Abs(ls.z)));
+            float sY = Mathf.Max(1e-4f, Mathf.Abs(ls.y));
+            var cap = child.AddComponent<CapsuleCollider>();
+            cap.direction = 1;
+            cap.radius = radius / sXZ;
+            cap.height = height / sY;
+            cap.center = new Vector3(0f, height * 0.5f / sY, 0f);
+            ApplyObstacleLayer(child);
+            return true;
+        }
+
+        /// <summary>
+        /// Chão/terreno pisável nunca é obstáculo da cápsula (o grid + SampleGroundY cuidam do piso). Sem isso o
+        /// MeshCollider do terreno da zona A (bounds altos por causa das dunas) bloqueava subidas suaves: parede invisível.
+        /// Cacheado por collider.
+        /// </summary>
+        public static bool IsWalkableGroundCollider(Collider col)
+        {
+            if (col == null) return false;
+            if (col is TerrainCollider) return true;
+            int id = col.GetInstanceID();
+            if (GroundCache.TryGetValue(id, out bool g)) return g;
+            g = false;
+            for (Transform t = col.transform; t != null; t = t.parent)
+            {
+                if (IsSolidPropName(t.name)) break;
+                var c = CategoryFor(t.name, LargeSize);
+                if (c != PropCollisionCategory.Other) { g = c == PropCollisionCategory.Ground; break; }
+            }
+            if (GroundCache.Count > 4096) GroundCache.Clear();
+            GroundCache[id] = g;
+            return g;
+        }
+
+        private static readonly System.Collections.Generic.Dictionary<int, bool> GroundCache = new System.Collections.Generic.Dictionary<int, bool>();
 
         /// <summary>Garante colliders no prop (e em cada malha filha). Não usa um Box único no bounds conjunto.</summary>
         public static int EnsureOnProp(GameObject prop)
@@ -313,8 +639,24 @@ namespace PlanetDiscover.Presentation
             var style = StyleFor(prop.name);
             var filters = prop.GetComponentsInChildren<MeshFilter>(true);
 
-            if (style == ColliderStyle.MeshAccurate)
+            // Cópia pequena demais (pedrinha/cristalzinho escalado pelo gerador) = rasteiro: sem collider.
+            var cat = CategoryFor(prop);
+            if (IsVisualOnlyCategory(cat))
             {
+                LastStrippedCount += StripColliders(prop);
+                return 0;
+            }
+            if (cat == PropCollisionCategory.SolidTree)
+            {
+                var have = prop.GetComponentsInChildren<Collider>(true);
+                for (int i = 0; i < have.Length; i++)
+                    if (have[i] != null && !have[i].isTrigger) return 0;
+                return AddTreeTrunkCapsule(prop) ? 1 : 0;
+            }
+
+            if (style == ColliderStyle.MeshAccurate || style == ColliderStyle.ConvexColMesh)
+            {
+                bool convex = style == ColliderStyle.ConvexColMesh;
                 if (TryLoadCollisionMesh(prop.name, out Mesh colMesh))
                 {
                     Transform host = null;
@@ -332,13 +674,13 @@ namespace PlanetDiscover.Presentation
                     if (existing != null)
                     {
                         existing.sharedMesh = colMesh;
-                        existing.convex = false;
+                        existing.convex = convex;
                         ApplyObstacleLayer(host.gameObject);
                         return 0;
                     }
                     var meshCol = host.gameObject.AddComponent<MeshCollider>();
                     meshCol.sharedMesh = colMesh;
-                    meshCol.convex = false;
+                    meshCol.convex = convex;
                     ApplyObstacleLayer(host.gameObject);
                     return 1;
                 }
@@ -388,7 +730,7 @@ namespace PlanetDiscover.Presentation
         private static bool TryAddCollider(MeshFilter mf, ColliderStyle style)
         {
             var go = mf.gameObject;
-            if (style == ColliderStyle.MeshAccurate)
+            if (style == ColliderStyle.MeshAccurate || style == ColliderStyle.ConvexColMesh)
             {
                 // A malha visual nunca entra no collider; sem _col o chamador cai em CompoundPrimitives.
                 style = ColliderStyle.CompoundPrimitives;

@@ -1,0 +1,223 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using PlanetDiscover.Core.Navigation;
+using PlanetDiscover.Presentation;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+#if UNITY_EDITOR
+using UnityEditor;
+using UnityEditor.SceneManagement;
+#endif
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    /// <summary>
+    /// Regra do Mayke: "mato é mato" (capim, grama, arbusto, planta: SEM collider) e
+    /// "pesado bloqueia" (pedra, árvore, cristal grande, estrutura: COM collider primitivo/convexo).
+    /// Também: o chão não é parede invisível, a célula de prop do A* não trava o WASD e o monstro tem corpo sólido.
+    /// </summary>
+    public class VegetationNoColliderAndSolidPropTests
+    {
+        private Scene _scene;
+
+        [SetUp]
+        public void SetUp()
+        {
+#if UNITY_EDITOR
+            _scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+#else
+            _scene = SceneManager.CreateScene("VegColTest");
+            SceneManager.SetActiveScene(_scene);
+#endif
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (!_scene.IsValid()) return;
+            foreach (var r in _scene.GetRootGameObjects()) if (r != null) Object.DestroyImmediate(r);
+        }
+
+        private static GameObject MeshObj(Transform parent, string name, Vector3 pos, Vector3 size)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.name = name;
+            if (parent != null) go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            go.transform.localScale = size;
+            return go;
+        }
+
+        [Test]
+        public void Category_PlantsAreVisualOnly_HeavyPropsAreSolid()
+        {
+            var big = new Vector3(2f, 2.5f, 2f);
+            foreach (var n in new[] { "prop_cave_flora", "ZA_Veg_GrassShort_Palha", "ZA_Veg_GrassTall_Oliva", "ZA_Veg_DryShrub_A",
+                                      "bush_01", "prop_cave_mushrooms", "Fern_Big", "plant_small" })
+                Assert.AreEqual(SolidWorldPropColliders.PropCollisionCategory.PlantVisualOnly, SolidWorldPropColliders.CategoryFor(n, big), n);
+            foreach (var n in new[] { "ZA_Veg_Pebbles", "ZA_Veg_Twig", "Decal_IronDust" })
+                Assert.IsTrue(SolidWorldPropColliders.IsVisualOnlyCategory(SolidWorldPropColliders.CategoryFor(n, big)), n);
+
+            Assert.AreEqual(SolidWorldPropColliders.PropCollisionCategory.SolidRock, SolidWorldPropColliders.CategoryFor("ZA_prop_rock_cluster", big));
+            Assert.AreEqual(SolidWorldPropColliders.PropCollisionCategory.SolidRock, SolidWorldPropColliders.CategoryFor("Boulder_A", big));
+            Assert.AreEqual(SolidWorldPropColliders.PropCollisionCategory.SolidTree, SolidWorldPropColliders.CategoryFor("prop_tree_ancient_dead", new Vector3(4f, 6f, 4f)));
+            Assert.AreEqual(SolidWorldPropColliders.PropCollisionCategory.SolidCrystal, SolidWorldPropColliders.CategoryFor("ZA_prop_crystal_cluster", big));
+            Assert.AreEqual(SolidWorldPropColliders.PropCollisionCategory.SolidStructure, SolidWorldPropColliders.CategoryFor("crashed_ship_anu", big));
+            Assert.AreEqual(SolidWorldPropColliders.PropCollisionCategory.Ground, SolidWorldPropColliders.CategoryFor("ZA_Chao_03", new Vector3(60f, 6f, 60f)));
+
+            // Pedra pequena / cristalzinho = rasteiro (passa por cima), sem collider.
+            Assert.AreEqual(SolidWorldPropColliders.PropCollisionCategory.SmallClutter, SolidWorldPropColliders.CategoryFor("ZA_prop_rock_cluster", new Vector3(0.6f, 0.3f, 0.5f)));
+            Assert.AreEqual(SolidWorldPropColliders.PropCollisionCategory.SmallClutter, SolidWorldPropColliders.CategoryFor("prop_crystal_cluster", new Vector3(0.4f, 0.6f, 0.4f)));
+
+            // O prefixo do gerador da zona A não esconde mais o prop do catálogo.
+            Assert.IsTrue(SolidWorldPropColliders.IsSolidPropName("ZA_prop_rock_cluster"));
+            Assert.IsTrue(SolidWorldPropColliders.IsSolidPropName("ZA_prop_basalt_columns"));
+            Assert.IsFalse(SolidWorldPropColliders.IsSolidPropName("ZA_Veg_DryShrub_A"));
+        }
+
+        [Test]
+        public void EnsureOn_StripsEveryColliderFromPlants_KeepsTriggers()
+        {
+            var shrub = MeshObj(null, "ZA_Veg_DryShrub_B", new Vector3(0f, 0.6f, 0f), new Vector3(1.4f, 1.2f, 1.4f));
+            shrub.AddComponent<BoxCollider>();
+            var grass = MeshObj(null, "grass_patch_tall", new Vector3(3f, 0.4f, 0f), new Vector3(2f, 0.8f, 2f));
+            var mc = grass.AddComponent<MeshCollider>();
+            mc.sharedMesh = grass.GetComponent<MeshFilter>().sharedMesh;
+            var trig = grass.AddComponent<SphereCollider>(); trig.isTrigger = true;
+
+            SolidWorldPropColliders.EnsureOn(shrub);
+            SolidWorldPropColliders.EnsureOn(grass);
+            Assert.AreEqual(0, CountSolid(shrub), "Arbusto não pode ter collider.");
+            Assert.AreEqual(0, CountSolid(grass), "Capim não pode ter collider (nem MeshCollider esquecido).");
+            Assert.IsNotNull(grass.GetComponent<SphereCollider>(), "Trigger de interação continua.");
+        }
+
+        [Test]
+        public void EnsureOn_RockAndTreeGetOneSimpleCollider_SizedToVisibleMass_OnObstacleLayer()
+        {
+            var rock = MeshObj(null, "Boulder_Desert_A", new Vector3(0f, 1f, 0f), new Vector3(2f, 2f, 2f));
+            Assert.Greater(SolidWorldPropColliders.EnsureOn(rock), 0);
+            var box = rock.GetComponent<BoxCollider>();
+            Assert.IsNotNull(box, "Pedra ganha caixa.");
+            Assert.LessOrEqual(box.size.x, 1.0f, "Caixa na massa visível (85%), não maior que a malha.");
+            Assert.AreEqual(0, rock.GetComponentsInChildren<MeshCollider>(true).Length);
+            int obstacle = LayerMask.NameToLayer(SolidWorldPropColliders.ObstacleLayerName);
+            if (obstacle > 0) Assert.AreEqual(obstacle, rock.layer);
+
+            var tree = new GameObject("ZA_prop_tree_ancient_dead");
+            MeshObj(tree.transform, "trunk", new Vector3(10f, 2f, 0f), new Vector3(0.5f, 4f, 0.5f));
+            MeshObj(tree.transform, "crown_leaves", new Vector3(10f, 5f, 0f), new Vector3(4f, 2f, 4f));
+            Assert.AreEqual(1, SolidWorldPropColliders.EnsureOn(tree));
+            var caps = tree.GetComponentsInChildren<CapsuleCollider>(true);
+            Assert.AreEqual(1, caps.Length, "Árvore = UMA cápsula no tronco.");
+            Assert.AreEqual(1, CountSolid(tree));
+            Assert.Less(caps[0].radius * caps[0].transform.lossyScale.x, 1.0f, "Raio do tronco, não da copa (4 m).");
+            Assert.AreEqual(0, SolidWorldPropColliders.EnsureOn(tree), "Idempotente.");
+        }
+
+        [Test]
+        public void TerrainMesh_IsNotAnInvisibleWall_ButARockIs()
+        {
+            // Rampa de terreno (duna): bounds até 8 m. Subindo, o piso à frente fica um pouco acima do pé atual;
+            // antes o MeshCollider do chão contava como obstáculo = parede invisível no campo aberto.
+            var ramp = new Mesh();
+            ramp.vertices = new[] { new Vector3(-20f, 0f, -5f), new Vector3(-20f, 0f, 5f), new Vector3(20f, 8f, 5f), new Vector3(20f, 8f, -5f) };
+            ramp.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            ramp.RecalculateBounds(); ramp.RecalculateNormals();
+            var ground = new GameObject("ZA_Chao_07");
+            ground.AddComponent<MeshFilter>().sharedMesh = ramp;
+            ground.AddComponent<MeshRenderer>();
+            ground.AddComponent<MeshCollider>().sharedMesh = ramp;
+            Physics.SyncTransforms();
+            Assert.IsFalse(CharacterCollisionSweep.IsBlockedAt(new Vector3(0f, 3.9f, 0f), 3.9f), "Terreno (rampa) não é parede.");
+
+            var rock = MeshObj(null, "Boulder_B", new Vector3(0f, 1f, 30f), new Vector3(2f, 2f, 2f));
+            SolidWorldPropColliders.EnsureOn(rock);
+            Physics.SyncTransforms();
+            Assert.IsTrue(CharacterCollisionSweep.IsBlockedAt(new Vector3(0f, 0f, 30f), 0f), "Pedra bloqueia.");
+        }
+
+        [Test]
+        public void Wasd_IgnoresWholeCellPropBlock_AStarStillAvoidsIt()
+        {
+            var nav = new WalkGridNavGraph(6, 6, 3.2f, 0.45f, (x, y) => true, (x, y) => 0);
+            nav.SetPropBlocked(3, 3, true);
+            float ax = nav.CellCenterX(2), az = nav.CellCenterZ(3), bx = nav.CellCenterX(3), bz = nav.CellCenterZ(3);
+            Assert.IsFalse(nav.CanMoveWorld(ax, az, bx, bz), "A*/IA: célula de prop continua evitada.");
+            Assert.IsTrue(nav.CanMoveWorld(ax, az, bx, bz, terrainOnly: true), "WASD: só a cápsula decide (sem parede de 3,2 m).");
+            Assert.IsTrue(nav.CanMoveWorld(bx, bz, bx + 0.5f, bz, terrainOnly: true), "Dentro da célula de prop o herói não fica preso.");
+        }
+
+        [Test]
+        public void MonsterBody_BlocksHero_ButStepAwayIsFree()
+        {
+            Vector3 body = Vector3.zero;
+            float r = 0.45f + KharDunWorldCombatController.HeroBodyRadiusForEnemies;
+            Assert.IsTrue(KharDunWorldCombatController.StepPenetratesBody(new Vector3(-1.2f, 0, 0), new Vector3(-0.5f, 0, 0), body, r));
+            Assert.IsFalse(KharDunWorldCombatController.StepPenetratesBody(new Vector3(-1.2f, 0, 0), new Vector3(-1.0f, 0, 0), body, r));
+            Assert.IsFalse(KharDunWorldCombatController.StepPenetratesBody(new Vector3(-0.5f, 0, 0), new Vector3(-0.7f, 0, 0), body, r), "Sair do corpo é livre.");
+            Assert.IsTrue(KharDunWorldCombatController.StepPenetratesBody(new Vector3(-0.6f, 0, 0), new Vector3(-0.3f, 0, 0), body, r), "Afundar mais é bloqueado.");
+        }
+
+#if UNITY_EDITOR
+        [Test]
+        public void NoVegetationPrefabOrModel_HasACollider()
+        {
+            var bad = new List<string>();
+            foreach (string guid in AssetDatabase.FindAssets("t:GameObject", new[] { "Assets/Resources", "Assets/Prefabs" }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (go == null) continue;
+                var cat = SolidWorldPropColliders.CategoryFor(go.name, new Vector3(2f, 2f, 2f));
+                if (cat != SolidWorldPropColliders.PropCollisionCategory.PlantVisualOnly) continue;
+                foreach (var c in go.GetComponentsInChildren<Collider>(true))
+                    if (c != null && !c.isTrigger) { bad.Add(path + " -> " + c.GetType().Name + " em " + c.name); break; }
+                if (AssetImporter.GetAtPath(path) is ModelImporter mi && mi.addCollider)
+                    bad.Add(path + " -> ModelImporter.addCollider = true");
+            }
+            Assert.IsEmpty(bad, "Vegetação com collider:\n" + string.Join("\n", bad));
+        }
+
+        [Test]
+        public void KharDunScenes_AfterRuntimeBinder_NoPlantHasCollider_AndHeavyPropsDo()
+        {
+            var report = new List<string>();
+            foreach (var sp in new[] { "Assets/Scenes/Scene_KharDun_CenarioA.unity", "Assets/Scenes/Scene_KharDun_CenarioB.unity", "Assets/Scenes/Scene_KharDun_CenarioC.unity" })
+            {
+                if (!System.IO.File.Exists(sp)) continue;
+                _scene = EditorSceneManager.OpenScene(sp, OpenSceneMode.Single);
+                SolidWorldPropColliders.EnsureOnScene(_scene);
+                int solidUnits = 0, solidWithCol = 0;
+                var seen = new HashSet<GameObject>();
+                foreach (var root in _scene.GetRootGameObjects())
+                foreach (var mr in root.GetComponentsInChildren<MeshRenderer>(false))
+                {
+                    if (!mr.enabled) continue;
+                    var unit = PrefabUtility.GetOutermostPrefabInstanceRoot(mr.gameObject) ?? mr.gameObject;
+                    if (!seen.Add(unit)) continue;
+                    var cat = SolidWorldPropColliders.CategoryFor(unit);
+                    if (SolidWorldPropColliders.IsVisualOnlyCategory(cat) && CountSolid(unit) > 0)
+                        report.Add(sp + ": " + unit.name + " (" + cat + ") tem collider");
+                    if (SolidWorldPropColliders.IsSolidCategory(cat))
+                    {
+                        solidUnits++;
+                        if (CountSolid(unit) > 0) solidWithCol++;
+                    }
+                }
+                if (solidUnits > 0)
+                    Assert.GreaterOrEqual(solidWithCol, solidUnits * 9 / 10, sp + ": props sólidos sem collider " + (solidUnits - solidWithCol) + "/" + solidUnits);
+            }
+            Assert.IsEmpty(report, string.Join("\n", report));
+        }
+#endif
+
+        private static int CountSolid(GameObject go)
+        {
+            int n = 0;
+            foreach (var c in go.GetComponentsInChildren<Collider>(true)) if (c != null && c.enabled && !c.isTrigger) n++;
+            return n;
+        }
+    }
+}

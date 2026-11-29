@@ -279,7 +279,8 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.IsTrue(
                         mc.sharedMesh.name.IndexOf("_col", System.StringComparison.OrdinalIgnoreCase) >= 0,
                         name + " MeshCollider deve usar a malha _col, veio " + mc.sharedMesh.name);
-                    Assert.IsFalse(mc.convex);
+                    // Arco/passagem/escada/colunas: non-convex; pedra maciça (cluster, sword_rock, fissured): casco convexo.
+                    Assert.AreEqual(!SolidWorldPropColliders.UsesNonConvexMeshCollider(name), mc.convex, name);
                 }
             }
             // Se os assets ainda não foram importados neste Editor, o teste de arquivo acima já cobre o disco.
@@ -296,7 +297,7 @@ namespace PlanetDiscover.Tests.EditMode
             // Nome MeshAccurate (passage/arch) que não tem asset _col.
             var go = CreateMeshColumn(null, "prop_sword_rock_missing_col_test", new Vector3(0f, 1f, 0f), new Vector3(1.2f, 2f, 0.6f));
             Mesh visual = go.GetComponent<MeshFilter>().sharedMesh;
-            Assert.IsTrue(SolidWorldPropColliders.UsesNonConvexMeshCollider(go.name));
+            Assert.IsTrue(SolidWorldPropColliders.UsesColMesh(go.name));
             int added = SolidWorldPropColliders.EnsureOn(go);
             Assert.Greater(added, 0);
             var meshCols = go.GetComponentsInChildren<MeshCollider>(true);

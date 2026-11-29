@@ -541,6 +541,9 @@ namespace PlanetDiscover.EditorTools
                 mr.shadowCastingMode = ShadowCastingMode.On;
             }
             foreach (var c in inst.GetComponentsInChildren<Collider>(true)) UnityEngine.Object.DestroyImmediate(c);
+            // Regra do Mayke: pedra/cristal grande/destroço bloqueia (primitiva ou casco convexo no tamanho visível);
+            // cópia pequena (pedrinha) fica sem collider. Mesma regra do binder de runtime, então re-rodar o passe mantém.
+            SolidWorldPropColliders.EnsureOn(inst);
             GameObjectUtility.SetStaticEditorFlags(inst, EnvStaticFlags);
             return inst;
         }

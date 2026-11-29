@@ -902,7 +902,9 @@ namespace PlanetDiscover.Presentation
                     if (_heroActor != null)
                     {
                         _heroActor.position = new Vector3(nextPos.x, realGroundY + _heroFootOffsetY, nextPos.z);
-                        Vector3 lookDir = stepFlat.sqrMagnitude > 0.0001f ? stepFlat.normalized : dir.normalized;
+                        // Olha para a direção PEDIDA (input), não para o passo deslizado: ao raspar numa borda/prop o
+                        // passo alterna entre eixos e o corpo tremia/torcia na diagonal.
+                        Vector3 lookDir = dir.sqrMagnitude > 0.0001f ? dir.normalized : stepFlat.normalized;
                         if (lookDir.sqrMagnitude > 0.001f)
                             _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(lookDir, Vector3.up), Mathf.Clamp01(dt * 14f));
                     }
@@ -969,7 +971,11 @@ namespace PlanetDiscover.Presentation
         {
             if (!IsWorldPointWalkable(worldPos, out groundY)) return false;
             // Sem pulo de penhasco: só passa para a célula vizinha se o desnível for ≤ 1 degrau (rampa/escada)
-            if (_nav != null && !_nav.CanMoveWorld(CameraFocusPoint.x, CameraFocusPoint.z, worldPos.x, worldPos.z)) return false;
+            // terrainOnly: o prop é testado pela cápsula abaixo; a célula inteira de 3,2 m "bloqueada por prop"
+            // (só para o A* do clique) não pode virar parede invisível no movimento contínuo.
+            if (_nav != null && !_nav.CanMoveWorld(CameraFocusPoint.x, CameraFocusPoint.z, worldPos.x, worldPos.z, terrainOnly: true)) return false;
+            // Monstro vivo é corpo sólido: não atravessa (afastar/contornar continua livre).
+            if (_worldCombat != null && _worldCombat.IsHeroMoveBlockedByEnemyBody(CameraFocusPoint, worldPos)) return false;
             return !HasBlockingObstacleAt(worldPos, groundY);
         }
 
