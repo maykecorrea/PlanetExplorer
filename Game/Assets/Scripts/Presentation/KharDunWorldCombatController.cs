@@ -260,6 +260,20 @@ namespace PlanetDiscover.Presentation
                     e.FootOffsetY = visual.position.y - b.min.y;
                 }
                 e.GroundY = visual.position.y - e.FootOffsetY;
+                // Mayke t410u: nunca nasce no ar. O FBX assado na cena podia ficar acima do terreno novo (zona A 4×)
+                // e só "caía" no 1º passo. Ancora o pé no chão (grid andável + raycast do terreno) já no load.
+                {
+                    var nav = Nav;
+                    Vector3 vp = visual.position;
+                    float gridY = nav != null && nav.WorldToCell(vp.x, vp.z, out int gcx, out int gcy) ? nav.CellWorldY(gcx, gcy) : e.GroundY;
+                    float gy = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(vp.x, gridY, vp.z), gridY, visual, _scene.HeroTransform, 0.6f);
+                    if (Mathf.Abs(gy - e.GroundY) > 0.03f)
+                    {
+                        e.GroundY = gy;
+                        visual.position = new Vector3(vp.x, gy + e.FootOffsetY, vp.z);
+                        e.Home = visual.position;
+                    }
+                }
                 _enemies.Add(e);
             }
         }
@@ -996,6 +1010,7 @@ namespace PlanetDiscover.Presentation
             Vector3 heroPos = HeroPos;
             var hero = Hero;
             bool heroDead = _heroDeathTimer > 0f;
+            bool heroTeleported = DetectHeroTeleport(heroPos);
             float heroHpFrac = hero.MaxHp > 0 ? (float)hero.CurrentHp / hero.MaxHp : 1f;
             BeginEnemyMovementTick(dt); // escalonamento do repath, agentes de separação e slots do cerco
 
@@ -1015,7 +1030,9 @@ namespace PlanetDiscover.Presentation
                     continue;
                 }
                 if (e.Knockback.sqrMagnitude > 0.0004f) ApplyKnockback(e, dt);
-                if (heroDead && (e.State == EnemyState.Chase || e.State == EnemyState.Attack)) { e.AttackImpactTimer = -1f; BeginReturn(e); }
+                // Só param se o herói morrer ou se teletransportar/trocar de cena (nunca por distância ou tempo)
+                if ((heroDead || heroTeleported) && (e.State == EnemyState.Chase || e.State == EnemyState.Attack || e.Awareness != MonsterAwareness.Unaware))
+                { e.AttackImpactTimer = -1f; if (e.State == EnemyState.Idle) ResetAwareness(e); else BeginReturn(e); }
                 if (TickMindControlledEnemy(e, dt)) continue; // Confuse/Charm
 
                 switch (e.State)
@@ -1069,7 +1086,7 @@ namespace PlanetDiscover.Presentation
         private void TickEnemyCombat(WorldEnemy e, float dt)
         {
             Vector3 p = e.T.position;
-            if (FlatDist(p, e.Home) > LeashMeters) { e.AttackImpactTimer = -1f; BeginReturn(e); return; }
+            // Mayke t417u: "os bichos NUNCA DESISTEM" — sem leash, sem distância máxima, sem timeout de aggro.
             if (e.Awareness != MonsterAwareness.Engaged) { e.Awareness = MonsterAwareness.Engaged; e.UnseenSeconds = 0f; UpdateCombatStanceFlag(e); }
 
             // Recargas correm sempre que engajado: intervalo de início a início (antes parava no telegrafado → ciclo 2,55 s)
@@ -1104,7 +1121,9 @@ namespace PlanetDiscover.Presentation
             bool targetPartner = top == PartnerUnitId && partnerOk;
             Transform tt = targetPartner ? _scene.PartnerTransform : _scene.HeroTransform;
             Vector3 tp = targetPartner && tt != null ? tt.position : HeroPos;
-            if (TickEngagedSight(e, tp, dt)) { e.AttackImpactTimer = -1f; BeginReturn(e); return; } // sumiu da vista por alguns s
+            // Sem visão: vai até a última posição conhecida e depois segue rastreando o herói pelo grid (nunca desiste)
+            bool seen = TickEngagedSight(e, tp, dt);
+            Vector3 huntGoal = HuntGoal(e, tp, seen);
             float dist = FlatDist(p, tp);
 
             if (dist > e.AttackRange)
@@ -1117,7 +1136,9 @@ namespace PlanetDiscover.Presentation
                     return;
                 }
                 e.State = EnemyState.Chase;
-                Vector3 chaseGoal = ChaseGoal(e, tp, out float chaseStop); // slot do cerco (ou o alvo)
+                float chaseStop;
+                Vector3 chaseGoal = seen ? ChaseGoal(e, tp, out chaseStop) : huntGoal; // slot do cerco / última posição conhecida
+                if (!seen) chaseStop = 0.8f;
                 FollowPath(e, chaseGoal, MonsterAggressionRules.ChaseSpeed(e.MoveSpeed, dist), chaseStop, dt); // arrancada quando longe
                 return;
             }

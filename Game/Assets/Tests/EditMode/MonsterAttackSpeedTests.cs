@@ -63,13 +63,14 @@ namespace PlanetDiscover.Tests.EditMode
                 float interval = MonsterAttackRules.AttackIntervalSeconds(rank);
                 float impact = MonsterAttackRules.DesiredImpactSeconds(rank);
                 Assert.That(interval, Is.InRange(0.8f, 1.1f), $"intervalo {rank}");
-                Assert.That(impact, Is.InRange(0.25f, 0.35f), $"antecipação {rank}");
+                Assert.That(impact, Is.InRange(0.15f, 0.25f), $"antecipação {rank}");
                 Assert.Less(interval, MonsterAttackRules.LegacyCycleSeconds * 0.5f, "pelo menos 2x mais rápido que o ciclo antigo (2,55 s)");
             }
             Assert.GreaterOrEqual(MonsterAttackRules.MinAttackPlayback, 1f, "clip de ataque nunca mais lento que o autorado");
             Assert.LessOrEqual(MonsterAttackRules.MaxAttackActionSeconds, MonsterAttackRules.RegularAttackIntervalSeconds, "ação cabe no intervalo");
             Assert.That(MonsterAttackRules.FirstAttackDelaySeconds, Is.InRange(0.2f, 0.5f));
-            Assert.That(MonsterAttackRules.CommonCrabImpactSeconds, Is.InRange(0.25f, 0.36f), "bote do caranguejo comum");
+            Assert.That(MonsterAttackRules.CommonCrabImpactSeconds, Is.InRange(0.15f, 0.25f), "bote do caranguejo comum");
+            Assert.Less(MonsterAttackRules.CommonCrabComboImpactSeconds, MonsterAttackRules.CommonCrabImpactSeconds);
         }
 
         [Test]
@@ -87,7 +88,7 @@ namespace PlanetDiscover.Tests.EditMode
                     MonsterAttackRules.MinAttackPlayback, MonsterAttackRules.MaxAttackPlayback, MonsterAttackRules.MaxAttackActionSeconds);
                 Assert.IsTrue(now.Valid);
                 Assert.GreaterOrEqual(now.Playback, 1f);
-                Assert.That(now.ImpactSeconds, Is.InRange(0.25f, 0.35f), "impacto dentro da antecipação");
+                Assert.That(now.ImpactSeconds, Is.InRange(0.15f, 0.25f), "impacto dentro da antecipação");
                 // o impacto devolvido é o quadro de impacto do clip no playback escolhido
                 float start = now.StartNormalized;
                 Assert.AreEqual((d.ImpactT - start) * d.LengthSeconds / now.Playback, now.ImpactSeconds, 1e-3f);
@@ -97,7 +98,7 @@ namespace PlanetDiscover.Tests.EditMode
                 var gen = HeroAnimationController.ComputeTimedAction(DownwardClip, clip, MonsterAttackRules.GeneralImpactSeconds,
                     MonsterAttackRules.MinAttackPlayback, MonsterAttackRules.MaxAttackPlayback, MonsterAttackRules.MaxAttackActionSeconds);
                 Assert.GreaterOrEqual(gen.Playback, 1f);
-                Assert.That(gen.ImpactSeconds, Is.InRange(0.25f, 0.36f));
+                Assert.That(gen.ImpactSeconds, Is.InRange(0.15f, 0.27f));
             }
             finally { Object.DestroyImmediate(clip); }
         }

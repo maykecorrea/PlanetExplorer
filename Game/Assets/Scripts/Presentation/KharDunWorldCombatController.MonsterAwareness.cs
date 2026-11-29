@@ -9,7 +9,7 @@ namespace PlanetDiscover.Presentation
     /// - visto → ATENTO: gira suave para o herói, encara sem parar e entra em CombatIdle (guarda); perto/no raio
     ///   de engajar → parte para cima e o bando vem junto (TriggerSocialAggro);
     /// - proximidade 360° (4,5 m) engaja em &lt; 0,2 s e já pode dar o golpe de oportunidade (bote);
-    /// - perde o aggro só sem perceber o herói por alguns segundos.
+    /// - NUNCA desiste (Mayke t417u): sem leash/timeout; sem visão vai à última posição conhecida e segue rastreando.
     /// O Boss caranguejo não passa por aqui.
     /// </summary>
     public sealed partial class KharDunWorldCombatController
@@ -29,6 +29,8 @@ namespace PlanetDiscover.Presentation
             public bool SensesReady;
             public MonsterSenseProfile Senses;
             public float EngagedSenseTimer;
+            public Vector3 LastKnownPos;
+            public bool HasLastKnown, ReachedLastKnown;
             public MonsterAttackMove CurrentMove;
             public int ComboHitsLeft;
             public int StrikeCounter;
@@ -112,7 +114,7 @@ namespace PlanetDiscover.Presentation
             {
                 // Só persegue com rota andável (não "enxerga" através de penhasco sem rampa)
                 if (Nav != null && Nav.FindPathWorld(p.x, p.z, heroPos.x, heroPos.z, null)) EngageEnemy(e, prox);
-                else SetAwareness(e, sees ? MonsterAwareness.Alert : MonsterAwareness.Unaware);
+                else SetAwareness(e, MonsterAwareness.Alert); // sem rota agora: fica atento encarando (nunca esquece)
                 return;
             }
             SetAwareness(e, next);
@@ -147,7 +149,8 @@ namespace PlanetDiscover.Presentation
             FloatingDamageNumberSystem.Spawn(e.T.position + Vector3.up * (e.Height + 0.3f), 0, DamagePopupKind.Status, false, false, "!");
         }
 
-        /// <summary>Engajado: sem perceber o herói por LoseSightSeconds → desiste e volta para casa.</summary>
+        /// <summary>Engajado: atualiza a visão (a cada 0,2 s) e a última posição conhecida. Retorna se vê/sente o alvo.
+        /// NUNCA tira o aggro (Mayke t417u).</summary>
         private bool TickEngagedSight(WorldEnemy e, Vector3 tp, float dt)
         {
             var senses = SensesOf(e);
@@ -160,9 +163,28 @@ namespace PlanetDiscover.Presentation
                 // Engajado olha para o alvo: basta distância de visão + linha de visada (ou proximidade)
                 bool prox = MonsterPerceptionRules.InProximity(senses, p.x, p.z, tp.x, tp.z);
                 bool seen = prox || (FlatDist(p, tp) <= senses.SightRange * 1.5f && !HeroInvisibleToSight() && HasLineOfSight(e, tp));
-                if (seen) e.UnseenSeconds = 0f;
+                if (seen) { e.UnseenSeconds = 0f; e.LastKnownPos = tp; e.HasLastKnown = true; e.ReachedLastKnown = false; }
             }
-            return MonsterPerceptionRules.ShouldDropAggro(senses, e.UnseenSeconds);
+            return e.UnseenSeconds < 0.25f;
+        }
+
+        /// <summary>Sem visão: vai até a última posição conhecida; chegando lá, rastreia o herói pelo grid (A*).</summary>
+        private Vector3 HuntGoal(WorldEnemy e, Vector3 tp, bool seen)
+        {
+            if (seen || !e.HasLastKnown) return tp;
+            if (!e.ReachedLastKnown && FlatDist(e.T.position, e.LastKnownPos) <= MonsterPerceptionRules.LastKnownReachedMeters) e.ReachedLastKnown = true;
+            return e.ReachedLastKnown ? tp : e.LastKnownPos;
+        }
+
+        private Vector3 _teleportProbePos;
+        private bool _teleportProbeInit;
+
+        /// <summary>Herói pulou muito num quadro (checkpoint/teleporte): os bichos param (única saída além da morte).</summary>
+        private bool DetectHeroTeleport(Vector3 heroPos)
+        {
+            bool tele = _teleportProbeInit && MonsterPerceptionRules.IsTeleportJump(FlatDist(_teleportProbePos, heroPos));
+            _teleportProbePos = heroPos; _teleportProbeInit = true;
+            return tele;
         }
 
         private void FaceTowards(WorldEnemy e, Vector3 target, float dt)
@@ -201,6 +223,7 @@ namespace PlanetDiscover.Presentation
             e.LungeCd = 0f; e.IsLunge = false; e.StrikeTraveled = 0f; e.StrikeMaxTravel = 0f;
             e.FlankOffset = 0f;
             e.ComboHitsLeft = 0;
+            e.HasLastKnown = false; e.ReachedLastKnown = false;
             e.CombatIdleOn = false;
             if (e.Crab != null) e.Crab.CombatAlert = false;
         }

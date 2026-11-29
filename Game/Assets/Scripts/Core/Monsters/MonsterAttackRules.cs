@@ -14,7 +14,7 @@ namespace PlanetDiscover.Core.Monsters
     /// - todo golpe de monstro no herói disparava hit-stop global (Time.timeScale 0,04).
     ///
     /// Agora (pedido do Mayke: "dano 1, porém muito mais rápido"): golpe a cada 0,95 s (início a início),
-    /// impacto em 0,30 s, clip nunca abaixo de 1,0x, dano 1 nos comuns, sem hit-stop no golpe recebido.
+    /// impacto em 0,22 s, clip nunca abaixo de 1,0x, dano 1 nos comuns; no herói, hit-stop curto de 60 ms limitado (1 a cada 0,35 s).
     /// </summary>
     /// <summary>Ataques dos monstros comuns (2–3 por tipo).</summary>
     public enum MonsterAttackMove { Golpe = 0, Investida = 1, ComboDuplo = 2 }

@@ -41,7 +41,6 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 Assert.Less(s.ProximityRadius, s.EngageRadius);
                 Assert.Less(s.EngageRadius, s.SightRange);
-                Assert.That(s.LoseSightSeconds, Is.InRange(2.5f, 6f), "perde aggro só depois de alguns segundos sem ver");
             }
         }
 
@@ -55,11 +54,35 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(A, MonsterPerceptionRules.NextAwareness(A, p, 6f, false, true, 0.1f, 0f), "no raio de engajar: alerta curto primeiro");
             Assert.AreEqual(E, MonsterPerceptionRules.NextAwareness(A, p, 6f, false, true, p.AlertEngageDelaySeconds, 0f), "depois do alerta parte");
             Assert.AreEqual(E, MonsterPerceptionRules.NextAwareness(U, p, 2f, true, false, 0f, 0f), "colado (até pelas costas) engaja na hora");
-            Assert.AreEqual(A, MonsterPerceptionRules.NextAwareness(A, p, 10f, false, false, 1f, p.LoseSightSeconds - 0.5f), "perdeu de vista há pouco: segue atento");
-            Assert.AreEqual(U, MonsterPerceptionRules.NextAwareness(A, p, 10f, false, false, 1f, p.LoseSightSeconds), "sem ver por alguns s: desiste");
-            Assert.IsFalse(MonsterPerceptionRules.ShouldDropAggro(p, p.LoseSightSeconds - 0.1f));
-            Assert.IsTrue(MonsterPerceptionRules.ShouldDropAggro(p, p.LoseSightSeconds));
+            Assert.AreEqual(A, MonsterPerceptionRules.NextAwareness(A, p, 10f, false, false, 1f, 0.1f), "perdeu de vista há pouco: segue atento");
+            Assert.AreEqual(E, MonsterPerceptionRules.NextAwareness(A, p, 10f, false, false, 1f, MonsterPerceptionRules.HuntAfterUnseenSeconds), "sumiu: vai caçar, não volta a patrulhar");
+            Assert.AreEqual(U, MonsterPerceptionRules.NextAwareness(U, p, 10f, false, false, 0f, 0f), "nunca detectou: segue em patrulha");
             Assert.Less(MonsterPerceptionRules.SenseIntervalSeconds, 0.2f, "reação < 0,2 s");
+        }
+
+        [Test]
+        public void Aggro_NeverExpires_OnlyHeroDeathTeleportOrMonsterDeathStopIt()
+        {
+            var p = Scout;
+            var E = MonsterAwareness.Engaged;
+            // Engajado: nenhum tempo sem visão, nenhuma distância faz voltar (Mayke t417u: "os bichos NUNCA DESISTEM")
+            foreach (float unseen in new[] { 0f, 5f, 60f, 3600f, float.MaxValue })
+                foreach (float dist in new[] { 1f, 30f, 500f, 1e6f })
+                {
+                    Assert.AreEqual(E, MonsterPerceptionRules.NextAwareness(E, p, dist, false, false, unseen, unseen), $"engajado, {unseen}s sem ver a {dist} m");
+                    Assert.AreEqual(E, MonsterPerceptionRules.NextAwareness(E, p, dist, false, true, unseen, unseen));
+                }
+            Assert.IsFalse(MonsterPerceptionRules.ShouldDropAggro(false, false, false), "sem morte/teleporte o aggro nunca cai");
+            Assert.IsTrue(MonsterPerceptionRules.ShouldDropAggro(true, false, false), "herói morreu");
+            Assert.IsTrue(MonsterPerceptionRules.ShouldDropAggro(false, true, false), "herói teleportou / trocou de cena");
+            Assert.IsTrue(MonsterPerceptionRules.ShouldDropAggro(false, false, true), "monstro morreu");
+            // Atento que perde de vista também não volta a patrulhar: vira caça
+            var a = MonsterAwareness.Alert;
+            for (float t = 0f; t < 120f; t += 0.1f) a = MonsterPerceptionRules.NextAwareness(a, p, 20f, false, false, t, t);
+            Assert.AreEqual(E, a, "após 2 min sem ver: caçando, nunca Unaware");
+            // Andar normal não é teleporte; salto de checkpoint é
+            Assert.IsFalse(MonsterPerceptionRules.IsTeleportJump(9f * 0.1f), "correndo 9 m/s num quadro lento");
+            Assert.IsTrue(MonsterPerceptionRules.IsTeleportJump(40f));
         }
 
         [Test]
@@ -115,7 +138,18 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(MonsterAggressionRules.ShouldLunge(3.5f, 2.2f, 0f, 1f), "bote em recarga");
             Assert.IsFalse(MonsterAggressionRules.ShouldLunge(1.5f, 2.2f, 0f, 0f), "no alcance: golpe normal");
             Assert.IsFalse(MonsterAggressionRules.ShouldLunge(6f, 2.2f, 0f, 0f), "longe: persegue");
-            Assert.That(MonsterAggressionRules.LungeImpactSeconds, Is.InRange(0.2f, 0.35f), "telegrafado legível");
+            Assert.That(MonsterAggressionRules.LungeImpactSeconds, Is.InRange(0.15f, 0.25f), "antecipação curta e legível");
+            Assert.AreEqual(MonsterAttackMove.Investida, MonsterAttackRules.ChooseMove(true, 0.9));
+            Assert.AreEqual(MonsterAttackMove.ComboDuplo, MonsterAttackRules.ChooseMove(false, 0.1));
+            Assert.AreEqual(MonsterAttackMove.Golpe, MonsterAttackRules.ChooseMove(false, 0.9));
+            Assert.AreEqual(2, MonsterAttackRules.HitsFor(MonsterAttackMove.ComboDuplo));
+            Assert.AreNotEqual(MonsterAttackRules.HumanoidClipFor(MonsterAttackMove.Golpe, 0, 0), MonsterAttackRules.HumanoidClipFor(MonsterAttackMove.Golpe, 0, 1), "golpe alterna");
+            Assert.AreNotEqual(MonsterAttackRules.HumanoidClipFor(MonsterAttackMove.ComboDuplo, 0, 0), MonsterAttackRules.HumanoidClipFor(MonsterAttackMove.ComboDuplo, 1, 0), "combo: 2 golpes diferentes");
+            foreach (var clipName in new[] { MonsterAttackRules.HumanoidStrikeClipA, MonsterAttackRules.HumanoidStrikeClipB, MonsterAttackRules.HumanoidComboClip2, MonsterAttackRules.HumanoidLungeClip })
+                Assert.IsNotNull(HeroAnimationController.LoadClipByResourceName(clipName), clipName);
+            Assert.IsTrue(MonsterAttackRules.ShouldApplyIncomingHitStop(1f, 0f));
+            Assert.IsFalse(MonsterAttackRules.ShouldApplyIncomingHitStop(1.1f, 1f), "bando não trava o jogo");
+            Assert.That(MonsterAttackRules.IncomingHitStopSeconds, Is.InRange(0.05f, 0.08f));
             Assert.AreEqual(0f, MonsterAggressionRules.StrikeStepMeters(0.8f, 0f, 2.6f, 0.016f), 1e-5f, "não entra dentro do alvo");
             Assert.AreEqual(0f, MonsterAggressionRules.StrikeStepMeters(3f, 2.6f, 2.6f, 0.016f), 1e-5f, "teto do avanço");
             float f = 0f;

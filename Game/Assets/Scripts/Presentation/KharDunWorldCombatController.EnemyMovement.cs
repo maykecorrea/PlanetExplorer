@@ -451,13 +451,25 @@ namespace PlanetDiscover.Presentation
             nz = fromZ;
         }
 
+        private const float GroundSmoothRate = 18f, GroundSmoothMaxStep = 0.45f;
+
         private void SetEnemyGroundPos(WorldEnemy e, float nx, float nz)
         {
             var nav = Nav;
             float gridY = nav != null && nav.WorldToCell(nx, nz, out int gx, out int gy) ? nav.CellWorldY(gx, gy) : e.GroundY;
             float groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(nx, gridY, nz), gridY, e.T, _scene.HeroTransform, 0.6f);
             e.GroundY = groundY;
-            e.T.position = new Vector3(nx, groundY + e.FootOffsetY, nz);
+            float y = groundY + e.FootOffsetY;
+            // Sem "degrau seco" andando (t410u): pequenas variações do terreno são suavizadas (~55 ms);
+            // nunca acima do chão por mais que um frame de descida, e quedas/subidas grandes continuam imediatas.
+            if (Application.isPlaying)
+            {
+                float cur = e.T.position.y, d = y - cur;
+                if (Mathf.Abs(d) > 0.01f && Mathf.Abs(d) < GroundSmoothMaxStep)
+                    y = cur + d * (1f - Mathf.Exp(-GroundSmoothRate * Time.deltaTime));
+                if (y > groundY + e.FootOffsetY + 0.04f) y = groundY + e.FootOffsetY + 0.04f; // nunca flutua
+            }
+            e.T.position = new Vector3(nx, y, nz);
             SyncSteerAgent(e);
         }
 
@@ -510,7 +522,8 @@ namespace PlanetDiscover.Presentation
                         e.Path.Clear();
                         e.HasPathGoal = false;
                         BrakeEnemy(e, dt);
-                        if (e.State == EnemyState.Chase) BeginReturn(e);
+                        // Perseguição sem rota agora (herói em cima de pedra etc.): NUNCA desiste, tenta de novo logo
+                        if (e.State == EnemyState.Chase) { e.RepathTimer = 0.4f; return false; }
                         return e.State == EnemyState.Return && FlatDist(p, goal) < 3f;
                     }
                     e.HasPathGoal = true; e.PathGoalX = goal.x; e.PathGoalZ = goal.z;

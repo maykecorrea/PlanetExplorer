@@ -15,8 +15,6 @@ namespace PlanetDiscover.Core.Monsters
         public float EngageRadius;
         /// <summary>Alerta (CombatIdle encarando) antes de partir quando o herói está no raio de engajar.</summary>
         public float AlertEngageDelaySeconds;
-        /// <summary>Sem ver o herói por este tempo, perde o aggro (alerta ou perseguição).</summary>
-        public float LoseSightSeconds;
     }
 
     /// <summary>Estado de atenção do monstro comum (o estado de IA da cena continua Idle/Chase/Attack/Return).</summary>
@@ -30,6 +28,9 @@ namespace PlanetDiscover.Core.Monsters
     /// </summary>
     public static class MonsterPerceptionRules
     {
+        /// <summary>Atento que perde o herói de vista por este tempo parte para caçar (não volta a patrulhar).</summary>
+        public const float HuntAfterUnseenSeconds = 0.6f;
+
         /// <summary>Período dos sentidos (s). Reação a proximidade ≤ 1 período (&lt; 0,2 s).</summary>
         public const float SenseIntervalSeconds = 0.1f;
         /// <summary>Altura (fração da altura do bicho) de onde sai o raio da visão; o alvo é o peito do herói.</summary>
@@ -46,18 +47,18 @@ namespace PlanetDiscover.Core.Monsters
                 return new MonsterSenseProfile // olhos nos pedúnculos: cone largo, visão curta
                 {
                     SightRange = 9f, SightHalfAngleDeg = 80f, ProximityRadius = 4.5f, EngageRadius = 6.5f,
-                    AlertEngageDelaySeconds = 0.5f, LoseSightSeconds = 3.5f
+                    AlertEngageDelaySeconds = 0.5f
                 };
             if (rank == MonsterCombatRank.General)
                 return new MonsterSenseProfile
                 {
                     SightRange = 13f, SightHalfAngleDeg = 65f, ProximityRadius = 5f, EngageRadius = 9f,
-                    AlertEngageDelaySeconds = 0.6f, LoseSightSeconds = 5f
+                    AlertEngageDelaySeconds = 0.6f
                 };
             return new MonsterSenseProfile // batedores (humanoides)
             {
                 SightRange = 11f, SightHalfAngleDeg = 60f, ProximityRadius = 4.5f, EngageRadius = 7.5f,
-                AlertEngageDelaySeconds = 0.45f, LoseSightSeconds = 4f
+                AlertEngageDelaySeconds = 0.45f
             };
         }
 
@@ -99,7 +100,7 @@ namespace PlanetDiscover.Core.Monsters
         /// Próximo estado de atenção de um monstro ainda não engajado.
         /// - proximidade → Engaged na hora (não dá para passar correndo do lado);
         /// - visto → Alert (encara em CombatIdle); visto no raio de engajar por AlertEngageDelay → Engaged;
-        /// - alerta sem ver por LoseSightSeconds → Unaware.
+        /// - atento que perde o herói de vista por HuntAfterUnseenSeconds → Engaged (caça; NUNCA volta a patrulhar).
         /// </summary>
         public static MonsterAwareness NextAwareness(MonsterAwareness current, in MonsterSenseProfile p, float distance,
             bool inProximity, bool sees, float alertSeconds, float unseenSeconds)
@@ -112,12 +113,24 @@ namespace PlanetDiscover.Core.Monsters
                     return MonsterAwareness.Engaged;
                 return MonsterAwareness.Alert;
             }
-            if (current == MonsterAwareness.Alert && unseenSeconds < p.LoseSightSeconds) return MonsterAwareness.Alert;
+            // Já detectou e perdeu de vista: NUNCA volta a patrulhar — vai caçar (última posição conhecida → rastreio)
+            if (current == MonsterAwareness.Alert) return unseenSeconds >= HuntAfterUnseenSeconds ? MonsterAwareness.Engaged : MonsterAwareness.Alert;
             return MonsterAwareness.Unaware;
         }
 
-        /// <summary>Engajado: perde o aggro só sem perceber o herói por LoseSightSeconds.</summary>
-        public static bool ShouldDropAggro(in MonsterSenseProfile p, float unseenSeconds) => unseenSeconds >= p.LoseSightSeconds;
+        /// <summary>
+        /// Mayke t417u: "os bichos NUNCA DESISTEM". Depois de detectar, o aggro não expira por tempo, distância ou falta
+        /// de visão (sem visão: vai à última posição conhecida e segue rastreando). Só param se o herói morrer,
+        /// se teletransportar/trocar de cena, ou se o próprio monstro morrer.
+        /// </summary>
+        public static bool ShouldDropAggro(bool heroDead, bool heroTeleportedOrSceneChanged, bool monsterDead) =>
+            heroDead || heroTeleportedOrSceneChanged || monsterDead;
+
+        /// <summary>Chegou na última posição conhecida (m): a partir daí rastreia o herói pelo grid.</summary>
+        public const float LastKnownReachedMeters = 1.2f;
+        /// <summary>Salto do herói num quadro que conta como teleporte (checkpoint/viagem).</summary>
+        public const float TeleportJumpMeters = 12f;
+        public static bool IsTeleportJump(float jumpMeters) => jumpMeters >= TeleportJumpMeters;
 
         /// <summary>Yaw (graus) que encara o alvo.</summary>
         public static float YawTo(float mx, float mz, float tx, float tz) =>

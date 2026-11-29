@@ -156,18 +156,18 @@ namespace PlanetDiscover.Core.Monsters
             return MonsterEmergenceBody.GenericRise;
         }
 
-        /// <summary>1,2–2 s para comuns; chefe = versão mais longa (3,2 s).</summary>
+        /// <summary>Subida 0,6–1,0 s para comuns (Mayke t410u: sai da terra rápido); chefe = versão longa (3,2 s).</summary>
         public static float EmergeSecondsFor(MonsterEmergenceBody body, bool boss)
         {
             if (boss) return 3.2f;
             switch (body)
             {
-                case MonsterEmergenceBody.HumanoidClaw: return 1.9f;
-                case MonsterEmergenceBody.QuadrupedScramble: return 1.7f;
-                case MonsterEmergenceBody.CrabBurst: return 1.25f;
-                case MonsterEmergenceBody.SerpentCoil: return 1.8f;
-                case MonsterEmergenceBody.FlyingPortal: return 1.5f;
-                default: return 1.5f;
+                case MonsterEmergenceBody.HumanoidClaw: return 0.95f;
+                case MonsterEmergenceBody.QuadrupedScramble: return 0.85f;
+                case MonsterEmergenceBody.CrabBurst: return 0.7f;
+                case MonsterEmergenceBody.SerpentCoil: return 0.9f;
+                case MonsterEmergenceBody.FlyingPortal: return 0.8f;
+                default: return 0.8f;
             }
         }
     }

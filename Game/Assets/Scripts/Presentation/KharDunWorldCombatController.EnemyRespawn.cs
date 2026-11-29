@@ -165,7 +165,7 @@ namespace PlanetDiscover.Presentation
             e.Crab?.ResetAlive();
             if (e.SocketLight != null) e.SocketLight.SetActive(true);
             // Nascimento das trevas: sigilo roxo de 7 pontas + sai da terra conforme o corpo (invulnerável e sem IA até sair)
-            if (!_suppressEmergence && Application.isPlaying) BeginEmergence(e);
+            if (!_suppressEmergence && Application.isPlaying) BeginEmergence(e, false, earthOnly: true); // sai da terra (t410u)
         }
     }
 }

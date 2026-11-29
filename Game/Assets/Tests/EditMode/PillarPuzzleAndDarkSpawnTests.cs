@@ -105,12 +105,12 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void EmergenceDurations_NonBossBetween1_2And2s_BossLongerAndBigger()
+        public void EmergenceDurations_NonBossBetween0_6And1s_BossLongerAndBigger()
         {
             foreach (MonsterEmergenceBody b in Enum.GetValues(typeof(MonsterEmergenceBody)))
             {
                 float s = MonsterEmergenceStyleCatalog.EmergeSecondsFor(b, boss: false);
-                Assert.That(s, Is.InRange(1.2f, 2.0f), b.ToString());
+                Assert.That(s, Is.InRange(0.6f, 1.0f), b + " (Mayke t410u: sobe da terra em 0,6–1,0 s)");
                 Assert.Greater(MonsterEmergenceStyleCatalog.EmergeSecondsFor(b, boss: true), 2.0f, b + " chefe");
             }
             Assert.Greater(MonsterEmergenceStyleCatalog.Resolve("boss_colosso_subterraneo").SigilRadiusMeters,
