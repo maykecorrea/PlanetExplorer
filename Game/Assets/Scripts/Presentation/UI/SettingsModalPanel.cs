@@ -658,22 +658,21 @@ namespace PlanetDiscover.Presentation.UI
 
             _bindConflictBox = new VisualElement();
             _bindConflictBox.style.display = DisplayStyle.None;
-            PDDesignSystem.SetUniformBorder(_bindConflictBox, 1f, PDDesignSystem.GoldBorder);
-            PDDesignSystem.SetUniformRadius(_bindConflictBox, 8f);
-            _bindConflictBox.style.backgroundColor = PDDesignSystem.SapphireBg;
-            PDDesignSystem.SetPadding(_bindConflictBox, 8, 10);
             _bindConflictBox.style.marginBottom = 8;
+            _bindConflictBox.style.minHeight = 220;
+            ApplyGlassCardArt(_bindConflictBox);
             _bindConflictLbl = new Label();
-            _bindConflictLbl.style.fontSize = 12;
+            _bindConflictLbl.style.fontSize = 13;
             _bindConflictLbl.style.color = PDDesignSystem.GoldTitle;
             _bindConflictLbl.style.whiteSpace = WhiteSpace.Normal;
+            _bindConflictLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             _bindConflictBox.Add(_bindConflictLbl);
-            var conflictRow = new VisualElement { style = { flexDirection = FlexDirection.Row, marginTop = 6 } };
-            var swapBtn = PDDesignSystem.CreateButton("TROCAR", PDButtonStyle.Gold, ConfirmPendingSwap, height: 32f);
+            var conflictRow = new VisualElement { style = { flexDirection = FlexDirection.Row, marginTop = 10 } };
+            var swapBtn = CreateFramedButton("TROCAR", "btn_login_gold_primary", ConfirmPendingSwap, 46f, goldText: true);
             swapBtn.style.marginRight = 8;
-            swapBtn.style.minWidth = 110;
-            var cancelConf = PDDesignSystem.CreateButton("CANCELAR", PDButtonStyle.Neutral, HideBindConflict, height: 32f);
-            cancelConf.style.minWidth = 110;
+            swapBtn.style.minWidth = 130;
+            var cancelConf = CreateFramedButton("CANCELAR", "btn_primary_9slice", HideBindConflict, 46f, goldText: false);
+            cancelConf.style.minWidth = 130;
             conflictRow.Add(swapBtn);
             conflictRow.Add(cancelConf);
             _bindConflictBox.Add(conflictRow);
@@ -694,31 +693,36 @@ namespace PlanetDiscover.Presentation.UI
                     card.Add(g);
                 }
 
-                var row = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, marginBottom = 4 } };
+                var row = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, marginBottom = 6 } };
+                ApplyFieldBarArt(row);
                 var name = new Label(info.Label);
                 name.style.flexGrow = 1;
                 name.style.fontSize = 13;
                 name.style.color = PDDesignSystem.TextPrimary;
+                name.style.unityFontStyleAndWeight = FontStyle.Bold;
                 if (!string.IsNullOrEmpty(info.Notes))
                     name.tooltip = info.Notes;
                 var action = info.Action;
-                var btn = PDDesignSystem.CreateButton(GameInputBindings.KeycapOf(action), PDButtonStyle.Sapphire, () => BeginRebind(action), height: 30f);
-                btn.style.minWidth = 92;
+                var btn = CreateFramedButton(GameInputBindings.KeycapOf(action), "btn_login_gold_primary",
+                    () => BeginRebind(action), 36f, goldText: true);
+                btn.style.minWidth = 108;
                 btn.style.marginBottom = 0;
+                btn.style.marginRight = 0;
+                btn.style.flexShrink = 0;
                 _bindButtons[action] = btn;
                 row.Add(name);
                 row.Add(btn);
                 card.Add(row);
             }
 
-            var restore = PDDesignSystem.CreateButton("RESTAURAR ATALHOS PADRÃO", PDButtonStyle.Gold, () =>
+            var restore = CreateFramedButton("RESTAURAR ATALHOS PADRÃO", "btn_login_gold_primary", () =>
             {
                 GameInputBindings.CancelListen();
                 HideBindConflict();
                 GameInputBindings.RestoreDefaultsAndSave();
                 RefreshBindButtons();
                 if (_bindHintLbl != null) _bindHintLbl.text = "Atalhos restaurados para o padrão desta conta.";
-            }, height: 36f);
+            }, 46f, goldText: true);
             restore.style.marginTop = 12;
             card.Add(restore);
             return card;
@@ -794,6 +798,76 @@ namespace PlanetDiscover.Presentation.UI
         private void OnDisable()
         {
             GameInputBindings.CancelListen();
+        }
+
+
+        private static readonly Color BindGoldTextDark = new Color(0.035f, 0.055f, 0.100f, 1f);
+
+        /// <summary>
+        /// Mesmo padrão do login: backgroundImage 100%, fundo transparente, bordas CSS zeradas.
+        /// Arte de Resources/Textures/UI — nada gerado, nada Sprite.Create.
+        /// </summary>
+        private void ApplyStretchedArt(VisualElement el, string assetName)
+        {
+            if (el == null || _ui == null) return;
+            var tex = _ui.LoadPanelArt(assetName);
+            if (tex == null) return;
+            el.style.backgroundImage = new StyleBackground(tex);
+            el.style.backgroundColor = Color.clear;
+            el.style.unityBackgroundImageTintColor = Color.white;
+            el.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+            el.style.borderTopWidth = 0;
+            el.style.borderBottomWidth = 0;
+            el.style.borderLeftWidth = 0;
+            el.style.borderRightWidth = 0;
+        }
+
+        private void ApplyFieldBarArt(VisualElement bar)
+        {
+            if (bar == null) return;
+            bar.style.height = 44;
+            bar.style.paddingLeft = 22;
+            bar.style.paddingRight = 12;
+            bar.style.paddingTop = 0;
+            bar.style.paddingBottom = 0;
+            ApplyStretchedArt(bar, "input_login_field_bar");
+        }
+
+        private void ApplyGlassCardArt(VisualElement card)
+        {
+            if (card == null) return;
+            ApplyStretchedArt(card, "frame_login_glass_card");
+            // Padding calibrado à área de vidro interna (mesmo do cartão de login).
+            card.style.paddingTop = 42;
+            card.style.paddingBottom = 50;
+            card.style.paddingLeft = 46;
+            card.style.paddingRight = 46;
+        }
+
+        private Button CreateFramedButton(string text, string artKey, Action onClick, float height, bool goldText)
+        {
+            var btn = new Button(onClick) { text = text };
+            btn.AddToClassList("pd-has-art-bg");
+            btn.style.height = height;
+            btn.style.fontSize = height >= 42f ? 12.5f : 12f;
+            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            btn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            btn.style.whiteSpace = WhiteSpace.NoWrap;
+            btn.style.overflow = Overflow.Hidden;
+            btn.style.paddingLeft = 20;
+            btn.style.paddingRight = 20;
+            btn.style.paddingTop = 0;
+            btn.style.paddingBottom = 0;
+            btn.style.marginBottom = 0;
+            btn.style.color = goldText ? BindGoldTextDark : PDDesignSystem.TextPrimary;
+            ApplyStretchedArt(btn, artKey);
+            Color idle = Color.white;
+            Color hover = goldText
+                ? new Color(1.08f, 1.04f, 0.90f, 1f)
+                : new Color(0.92f, 1.05f, 1.10f, 1f);
+            btn.RegisterCallback<MouseEnterEvent>(_ => btn.style.unityBackgroundImageTintColor = hover);
+            btn.RegisterCallback<MouseLeaveEvent>(_ => btn.style.unityBackgroundImageTintColor = idle);
+            return btn;
         }
 
         private void RefreshOptionChips()

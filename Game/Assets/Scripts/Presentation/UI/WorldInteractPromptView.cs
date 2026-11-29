@@ -7,8 +7,9 @@ namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Botão flutuante world-to-screen sobre o interativo mais próximo ([F] Abrir Baú).
-    /// Fade in/out, bob leve, clicável (dispara a mesma interação da tecla). Sem arte gerada:
-    /// usa uGUI com as cores do HUD (PDDesignSystem).
+    /// Fade in/out, bob leve, clicável (dispara a mesma interação da tecla).
+    /// Moldura: <see cref="HudUiKit.TexLoginFieldBar"/> (a mesma barra do campo de login),
+    /// RawImage + Texture2D — sem Sprite.Create e sem caixa plana.
     /// </summary>
     public sealed class WorldInteractPromptView
     {
@@ -46,15 +47,15 @@ namespace PlanetDiscover.Presentation.UI
             _root = go.GetComponent<RectTransform>();
             _root.anchorMin = _root.anchorMax = new Vector2(0.5f, 0.5f);
             _root.pivot = new Vector2(0.5f, 0f);
-            _root.sizeDelta = new Vector2(320f, 44f);
+            _root.sizeDelta = new Vector2(320f, 52f);
 
             var bg = go.GetComponent<Image>();
             bg.color = new Color(0.035f, 0.055f, 0.110f, 0.94f);
             bg.raycastTarget = true;
 
-            var outline = go.AddComponent<Outline>();
-            outline.effectColor = new Color(0.839f, 0.698f, 0.329f, 0.85f);
-            outline.effectDistance = new Vector2(1.4f, -1.4f);
+            var frame = HudUiKit.AddFrame(go.transform, HudUiKit.TexLoginFieldBar);
+            if (frame != null && frame.texture != null)
+                HudUiKit.HideImageIfPresent(go);
 
             _group = go.GetComponent<CanvasGroup>();
             _group.alpha = 0f;
@@ -74,10 +75,7 @@ namespace PlanetDiscover.Presentation.UI
             var textGo = new GameObject("Label", typeof(RectTransform));
             textGo.transform.SetParent(go.transform, false);
             var trt = textGo.GetComponent<RectTransform>();
-            trt.anchorMin = Vector2.zero;
-            trt.anchorMax = Vector2.one;
-            trt.offsetMin = new Vector2(10f, 2f);
-            trt.offsetMax = new Vector2(-10f, -2f);
+            HudUiKit.PadWithNormalizedInsets(trt, HudUiKit.InsetLoginFieldBar);
             _label = textGo.AddComponent<Text>();
             _label.font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             _label.fontSize = 20;
@@ -135,7 +133,7 @@ namespace PlanetDiscover.Presentation.UI
             _root.anchoredPosition = new Vector2(local.x, local.y + bob);
 
             float width = Mathf.Clamp(28f + (_text != null ? _text.Length * 11f : 80f), 180f, 420f);
-            _root.sizeDelta = new Vector2(width, 44f);
+            _root.sizeDelta = new Vector2(width, 52f);
         }
 
         public void Hide(float dt)
