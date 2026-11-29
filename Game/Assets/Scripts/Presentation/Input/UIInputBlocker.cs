@@ -267,6 +267,10 @@ namespace PlanetDiscover.Presentation.Input
             return mouse != null && mouse.rightButton.wasPressedThisFrame && !IsWorldPointerBlocked;
         }
 
+        // Play Mode sem domain reload: começa limpo (nenhum modal "preso" da sessão anterior).
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetOnPlay() => ResetForTests();
+
         public static void ResetForTests()
         {
             State.Reset();

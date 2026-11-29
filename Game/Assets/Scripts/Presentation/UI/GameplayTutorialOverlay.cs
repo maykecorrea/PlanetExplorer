@@ -136,8 +136,25 @@ namespace PlanetDiscover.Presentation.UI
             GameCursorTheme.SetUiPointerRequired(GameplayTutorialCopy.CursorSourceId, false);
         }
 
+        /// <summary>
+        /// Botão do cartão: roda a ação, engole o clique que mudou/fechou o passo (até soltar + 1 frame, mín. 0,15 s)
+        /// e tira o foco do botão (senão o Espaço do passo "Atacar" também "clicaria" o Próximo focado).
+        /// </summary>
+        private Action FromUiButton(Action action)
+        {
+            return () =>
+            {
+                action?.Invoke();
+                PlanetDiscover.Presentation.Input.UIInputBlocker.SwallowPointer();
+                var focused = _layer?.panel?.focusController?.focusedElement;
+                focused?.Blur();
+            };
+        }
+
         private void OnDestroy()
         {
+            PlanetDiscover.Presentation.Input.UIInputBlocker.UnregisterPickArea(_card);
+            PlanetDiscover.Presentation.Input.UIInputBlocker.UnregisterPickArea(_confirm);
             HudSafeArea.Changed -= Relayout;
             TutorialKeyLabels.Changed -= OnKeyLabelsChanged;
             GameCursorTheme.SetUiPointerRequired(GameplayTutorialCopy.CursorSourceId, false);
@@ -190,7 +207,7 @@ namespace PlanetDiscover.Presentation.UI
                  kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame ||
                  kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame))
                 Notify(GameplayTutorialAction.Skill);
-            if (mouse != null && mouse.rightButton.wasPressedThisFrame)
+            if (PlanetDiscover.Presentation.Input.UIInputBlocker.WorldRightPressedThisFrame())
                 Notify(GameplayTutorialAction.Skill);
 
             if (DesktopInputRouter.WasUsePotionPressed())
@@ -290,14 +307,14 @@ namespace PlanetDiscover.Presentation.UI
             actions.AddToClassList("pd-tut-actions");
             actions.style.flexShrink = 0;
             actions.style.flexGrow = 0;
-            _skipBtn = PDDesignSystem.CreateButton(GameplayTutorialCopy.SkipButton, PDButtonStyle.Ghost, RequestSkip, PdOrnateFrameStyle.ButtonHeight);
+            _skipBtn = PDDesignSystem.CreateButton(GameplayTutorialCopy.SkipButton, PDButtonStyle.Ghost, FromUiButton(RequestSkip), PdOrnateFrameStyle.ButtonHeight);
             _skipBtn.name = SkipButtonName;
             _skipBtn.style.flexGrow = 1;
             _skipBtn.style.marginRight = 8;
             _skipBtn.style.marginBottom = 0;
             actions.Add(_skipBtn);
 
-            _nextBtn = PDDesignSystem.CreateButton(GameplayTutorialCopy.NextButton, PDButtonStyle.Gold, () => Notify(GameplayTutorialAction.NextButton), PdOrnateFrameStyle.ButtonHeight);
+            _nextBtn = PDDesignSystem.CreateButton(GameplayTutorialCopy.NextButton, PDButtonStyle.Gold, FromUiButton(() => Notify(GameplayTutorialAction.NextButton)), PdOrnateFrameStyle.ButtonHeight);
             _nextBtn.name = NextButtonName;
             _nextBtn.style.flexGrow = 1;
             _nextBtn.style.marginBottom = 0;
@@ -308,6 +325,9 @@ namespace PlanetDiscover.Presentation.UI
 
             _layer.Add(_card);
             BuildConfirm();
+            // Cartão e confirmação são UI: clique/segurar/soltar em cima deles nunca chega ao mundo.
+            PlanetDiscover.Presentation.Input.UIInputBlocker.RegisterPickArea(_card);
+            PlanetDiscover.Presentation.Input.UIInputBlocker.RegisterPickArea(_confirm);
             _ui.Root.Add(_layer);
             _layer.BringToFront();
             _layer.RegisterCallback<GeometryChangedEvent>(_ => Relayout());
@@ -343,14 +363,14 @@ namespace PlanetDiscover.Presentation.UI
 
             var row = new VisualElement();
             row.AddToClassList("pd-tut-actions");
-            var no = PDDesignSystem.CreateButton(GameplayTutorialCopy.SkipConfirmNo, PDButtonStyle.Sapphire, CancelSkip, PdOrnateFrameStyle.ButtonHeight);
+            var no = PDDesignSystem.CreateButton(GameplayTutorialCopy.SkipConfirmNo, PDButtonStyle.Sapphire, FromUiButton(CancelSkip), PdOrnateFrameStyle.ButtonHeight);
             no.name = "gameplay_tutorial_skip_no";
             no.style.flexGrow = 1;
             no.style.marginRight = 8;
             no.style.marginBottom = 0;
             row.Add(no);
 
-            var yes = PDDesignSystem.CreateButton(GameplayTutorialCopy.SkipConfirmYes, PDButtonStyle.Danger, ConfirmSkip, PdOrnateFrameStyle.ButtonHeight);
+            var yes = PDDesignSystem.CreateButton(GameplayTutorialCopy.SkipConfirmYes, PDButtonStyle.Danger, FromUiButton(ConfirmSkip), PdOrnateFrameStyle.ButtonHeight);
             yes.name = "gameplay_tutorial_skip_yes";
             yes.style.flexGrow = 1;
             yes.style.marginBottom = 0;

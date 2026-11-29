@@ -245,6 +245,8 @@ namespace PlanetDiscover.Presentation.UI
 
             _root = _uiDocument.rootVisualElement;
             _root.AddToClassList("pd-root");
+            // Elementos visíveis e clicáveis desta UI bloqueiam clique no mundo (a raiz cheia de tela, não).
+            PlanetDiscover.Presentation.Input.UIInputBlocker.RegisterPanelRoot(_root);
             if (PerformanceProfile.IsLowSpec) _root.AddToClassList("pd-lowspec"); // USS: botões sem transição/brilho
             GameCursorTheme.ApplyHardwareCursor(); // cursor de espada no SO (no-op até a arte icon_cursor_sword existir)
             // CRÍTICO Unity 6 UI Toolkit: o rootVisualElement NÃO pode ficar com height:auto nem position:absolute solto;

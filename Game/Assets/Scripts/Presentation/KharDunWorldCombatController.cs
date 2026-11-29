@@ -491,6 +491,9 @@ namespace PlanetDiscover.Presentation
             bool pressed = mouse.leftButton.wasPressedThisFrame;
             bool held = mouse.leftButton.isPressed;
             if (!pressed && !held) return;
+            // Clique/segurar que começou na UI (botão "Próximo", ATALHOS, HUD), modal aberto ou clique que
+            // acabou de fechar um modal: nada de andar/mirar no mundo.
+            if (UIInputBlocker.IsWorldPointerBlocked) return;
 
             UpdateHover();
             if (pressed && _hovered != null)
@@ -523,6 +526,7 @@ namespace PlanetDiscover.Presentation
         private void HandleCombatInput()
         {
             if (_scene.HeroInputLockSeconds > 0f) return;
+            if (UIInputBlocker.AreGameplayKeysBlocked) return; // modal aberto / tecla que fechou o modal
             var mouse = UnityEngine.InputSystem.Mouse.current;
 
             if (DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f) { _target = null; _queuedSlot = -1; } // WASD cancela
@@ -532,7 +536,7 @@ namespace PlanetDiscover.Presentation
             else if (GameInputBindings.WasPressed(GameInputAction.Skill2)) slot = 1;
             else if (GameInputBindings.WasPressed(GameInputAction.Skill3)) slot = 2;
             else if (GameInputBindings.WasPressed(GameInputAction.Skill4)) slot = 3;
-            if (slot < 0 && mouse != null && mouse.rightButton.wasPressedThisFrame) slot = 1;
+            if (slot < 0 && UIInputBlocker.WorldRightPressedThisFrame()) slot = 1; // botão direito em cima da UI não solta skill
             if (slot >= 0) TryUseSlot(slot);
 
             // Espaço / botão do controle: ataca o alvo atual ou o inimigo mais próximo (até 4 m)
@@ -671,8 +675,10 @@ namespace PlanetDiscover.Presentation
 
             _scene.ClearClickMove();
             var mouse = UnityEngine.InputSystem.Mouse.current;
-            bool holding = mouse != null && mouse.leftButton.isPressed;
-            bool pressedAgain = (mouse != null && mouse.leftButton.wasPressedThisFrame) || DesktopInputRouter.WasPrimaryAttackPressed();
+            bool holding = UIInputBlocker.WorldLeftHeld();
+            bool mouseLeftNow = mouse != null && mouse.leftButton.wasPressedThisFrame;
+            bool pressedAgain = UIInputBlocker.WorldLeftPressedThisFrame()
+                || (!mouseLeftNow && !UIInputBlocker.AreGameplayKeysBlocked && DesktopInputRouter.WasPrimaryAttackPressed());
 
             // Golpe comprometido (antes da recuperação): não gira, não troca de golpe; guarda o próximo comando
             var anim = _scene.HeroAnimator;
@@ -1469,6 +1475,7 @@ namespace PlanetDiscover.Presentation
             var mouse = UnityEngine.InputSystem.Mouse.current;
             Camera cam = ActiveCamera;
             if (mouse == null || cam == null) return;
+            if (UIInputBlocker.IsWorldPointerBlocked) return; // mouse em cima do HUD/modal: sem hover de inimigo atrás
             Vector2 mp = mouse.position.ReadValue();
 
             float best = float.MaxValue;
@@ -1515,6 +1522,9 @@ namespace PlanetDiscover.Presentation
         }
 
         // ===== UI: barras de HP, barra do Boss, cursor, anéis (geometria de linha — nenhuma textura nova) =====
+        /// <summary>Ordem do canvas do cursor por software: acima de qualquer HUD/modal (máx. do Unity: 32767).</summary>
+        public const int SoftwareCursorSortingOrder = 32000;
+
         private void EnsureUi()
         {
             if (_canvas != null) return;
@@ -1539,8 +1549,17 @@ namespace PlanetDiscover.Presentation
             var cursorTex = GameCursorTheme.LoadSoftwareCursorTexture(); // espada quando a arte do Flow chegar; senão a seta de sempre
             if (cursorTex != null)
             {
+                // Canvas próprio acima de TODO o resto (HUD uGUI 100, UI Toolkit 200, modais): o cursor nunca
+                // fica atrás do botão ATALHOS nem de outro painel.
+                var cursorCanvasGo = new GameObject("KharDun_GameCursorCanvas");
+                cursorCanvasGo.transform.SetParent(transform, false);
+                var cursorCanvas = cursorCanvasGo.AddComponent<Canvas>();
+                cursorCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                cursorCanvas.overrideSorting = true;
+                cursorCanvas.sortingOrder = SoftwareCursorSortingOrder;
+                cursorCanvasGo.AddComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
                 var cGo = new GameObject("GameCursor", typeof(RectTransform));
-                cGo.transform.SetParent(go.transform, false);
+                cGo.transform.SetParent(cursorCanvasGo.transform, false);
                 _cursorRt = (RectTransform)cGo.transform;
                 _cursorRt.sizeDelta = new Vector2(34f, 34f);
                 _cursorRt.pivot = GameCursorTheme.SoftwarePivotFor(cursorTex);
