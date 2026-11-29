@@ -35,7 +35,7 @@ def normal_from(h, s, path):
 
 # ======================= SOLO SECO RACHADO =======================
 wx = band(0.006, 1, 0.6)*0.012; wy = band(0.006, 2, 0.6)*0.012
-f1, f2, cid = voronoi(70, 3, (wx, wy))
+f1, f2, cid = voronoi(120, 3, (wx, wy))
 edge = f2 - f1                                  # 0 na rachadura
 crack_w = 0.0035 + 0.0025*np.clip(band(0.01, 4, 0.5)*0.5+0.5, 0, 1)
 crack = np.clip(1 - edge/crack_w, 0, 1)**1.5    # 1 = dentro da rachadura
@@ -43,7 +43,7 @@ crack = np.clip(1 - edge/crack_w, 0, 1)**1.5    # 1 = dentro da rachadura
 g1, g2, _ = voronoi(260, 5, (wx*1.4, wy*1.4))
 fine = np.clip(1 - (g2-g1)/0.0018, 0, 1) * np.clip(band(0.02, 6, 0.5)*0.8+0.2, 0, 1)
 r = np.random.default_rng(7)
-plate_h = r.random(70)[cid]*0.25                # cada placa levemente diferente
+plate_h = r.random(120)[cid]*0.25                # cada placa levemente diferente
 dome = np.clip(edge/0.03, 0, 1)**0.5            # bordas das placas curvam para baixo
 grain = band(0.30, 8, 0.45); grain2 = band(0.10, 9, 0.5); mid = band(0.02, 10, 0.6)
 height = 0.55*dome + plate_h + 0.05*grain + 0.07*grain2 + 0.10*mid - 0.9*crack - 0.25*fine
@@ -52,13 +52,13 @@ peb_f = band(0.05, 11, 0.35); peb = np.clip((peb_f-2.2)*2.0, 0, 1)
 grav_f = band(0.16, 12, 0.3); grav = np.clip((grav_f-2.4)*2.5, 0, 1)
 height += 0.9*peb + 0.35*grav
 # cor: terra seca fria-escura (Khar-Dûn): marrom-acinzentado; placas variam; rachaduras quase pretas
-c_lo = np.array([54, 46, 38.]); c_hi = np.array([88, 74, 58.])
+c_lo = np.array([84, 72, 60.]); c_hi = np.array([128, 110, 88.])
 m = np.clip(0.5 + 0.28*band(0.008, 13, 0.6) + 0.10*plate_h*4 - 0.12, 0, 1)
 col = c_lo*(1-m[...,None]) + c_hi*m[...,None]
 col *= (1 + 0.08*grain[...,None] + 0.06*grain2[...,None])
 col *= (1 - 0.12*(1-dome)[...,None])            # borda da placa um tico mais escura
-col = col*(1-0.82*crack[...,None]) + np.array([16,13,11.])*(0.82*crack[...,None])
-col = col*(1-0.45*fine[...,None]) + np.array([30,25,21.])*(0.45*fine[...,None])
+col = col*(1-0.55*crack[...,None]) + np.array([22,18,15.])*(0.55*crack[...,None])
+col = col*(1-0.28*fine[...,None]) + np.array([30,25,21.])*(0.28*fine[...,None])
 # sal/poeira clara nas placas altas (sutil)
 dust = np.clip(band(0.03, 14, 0.5)-0.9, 0, 1)*dome
 col = col*(1-0.25*dust[...,None]) + np.array([120,112,100.])*(0.25*dust[...,None])
