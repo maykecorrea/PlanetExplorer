@@ -80,6 +80,48 @@ namespace PlanetDiscover.Core.Story
             return isFemale ? DefaultFemalePortraitId : DefaultMalePortraitId;
         }
 
+        /// <summary>Nome curto para o seletor (hover): Kael, Aelira, Valerius Korr, ou "Retrato" se o id não tem personagem fixo.</summary>
+        public static string DisplayNameForPortraitId(string portraitId)
+        {
+            if (string.IsNullOrWhiteSpace(portraitId)) return "Retrato";
+            string id = portraitId.Trim().ToLowerInvariant();
+            if (id.StartsWith("char_portrait_", StringComparison.Ordinal))
+                id = id.Substring("char_portrait_".Length);
+            if (!IsKnownPortraitId(id)) return "Retrato";
+            string asset = "char_portrait_" + id;
+            foreach (var kv in _namedCharacters)
+            {
+                if (string.Equals(kv.Value, asset, StringComparison.OrdinalIgnoreCase))
+                    return PrettyNamedCharacter(kv.Key);
+            }
+            return "Retrato";
+        }
+
+        private static string PrettyNamedCharacter(string key)
+        {
+            switch (key)
+            {
+                case "player_male_default": return "Kael";
+                case "player_female_default": return "Aelira";
+                case "rei_anu": return "Rei Anu";
+                case "valerius_korr": return "Valerius Korr";
+                case "angelica_solis": return "Angelica Solis";
+                case "dante_ferros": return "Dante Ferros";
+                case "rhea_voss": return "Rhea Voss";
+                case "lucien_vey": return "Lucien Vey";
+                case "nyra_astria": return "Nyra Astria";
+                case "kieran_ashvale": return "Kieran Ashvale";
+                case "selene_vaelor": return "Selene Vaelor";
+                case "noxian_vaelor": return "Noxian Vaelor";
+                case "darian_locke": return "Darian Locke";
+                case "arquiteto_malakor": return "Arquiteto Malakor";
+                case "cibermonge_companion": return "Cibermonge";
+                case "aria": return "Aria";
+                case "koor_dwarf": return "Anão de Koor";
+                default: return key.Replace('_', ' ');
+            }
+        }
+
         /// <summary>
         /// Resolve qualquer chave de personagem, falante de diálogo, membro da party ou alias antigo
         /// para o nome de arquivo canônico (sem pasta), ex.: "char_portrait_ae48e026" ou "portrait_npc_koor_dwarf".

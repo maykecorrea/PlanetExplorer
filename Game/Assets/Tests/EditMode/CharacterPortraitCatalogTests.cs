@@ -162,5 +162,14 @@ namespace PlanetDiscover.Tests.EditMode
                 Object.DestroyImmediate(go);
             }
         }
+  
+        [Test]
+        public void DisplayName_ForDefaultsAndNamedCharacters()
+        {
+            Assert.AreEqual("Kael", CharacterPortraitCatalog.DisplayNameForPortraitId(CharacterPortraitCatalog.DefaultMalePortraitId));
+            Assert.AreEqual("Aelira", CharacterPortraitCatalog.DisplayNameForPortraitId(CharacterPortraitCatalog.DefaultFemalePortraitId));
+            Assert.AreEqual("Valerius Korr", CharacterPortraitCatalog.DisplayNameForPortraitId(CharacterPortraitCatalog.ValeriusPortraitId));
+            Assert.AreEqual("Retrato", CharacterPortraitCatalog.DisplayNameForPortraitId("nexiste"));
+        }
     }
 }
