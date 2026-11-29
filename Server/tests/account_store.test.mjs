@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { createMatchApp, createPvPServerState } from '../server.mjs';
 import { createAccountHttpHandler, createAccountStore, openAccountDatabase, createRateLimiter } from '../account_store.mjs';
 
-async function startApp(clock) {
+async function startApp(clock, handlerOpts = {}) {
   const db = openAccountDatabase(':memory:');
   const store = createAccountStore(db, clock ? { now: clock } : {});
-  const app = createMatchApp(createPvPServerState(), async () => {}, { accountHandler: createAccountHttpHandler(store) });
+  const app = createMatchApp(createPvPServerState(), async () => {}, { accountHandler: createAccountHttpHandler(store, handlerOpts) });
   await new Promise((r) => app.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${app.address().port}`;
   const call = async (method, p, body, token) => {
@@ -21,7 +21,7 @@ async function startApp(clock) {
 test('register → login → session → refresh → logout', async () => {
   const { app, call, db } = await startApp();
   try {
-    const reg = await call('POST', '/api/account/register', { username: 'Kael_01', password: 'segredo123', remember30d: true });
+    const reg = await call('POST', '/api/account/register', { email: 'kael_01@teste.com', username: 'Kael_01', password: 'segredo123', remember30d: true });
     assert.equal(reg.status, 201);
     assert.ok(reg.body.token.length >= 40);
     const days = (Date.parse(reg.body.expiresAt) - Date.now()) / 86400000;
@@ -32,7 +32,7 @@ test('register → login → session → refresh → logout', async () => {
     const s = db.prepare('SELECT token_hash FROM sessions').get();
     assert.notEqual(s.token_hash, reg.body.token);
 
-    const dup = await call('POST', '/api/account/register', { username: 'kael_01', password: 'outrasenha' });
+    const dup = await call('POST', '/api/account/register', { email: 'kael2@teste.com', username: 'kael_01', password: 'outrasenha' });
     assert.equal(dup.status, 409);
 
     const bad = await call('POST', '/api/account/login', { username: 'kael_01', password: 'errada!!' });
@@ -65,7 +65,7 @@ test('register → login → session → refresh → logout', async () => {
 test('change-password revoga todas as sessões', async () => {
   const { app, call } = await startApp();
   try {
-    const reg = await call('POST', '/api/account/register', { username: 'vega', password: 'abcdef12', remember30d: true });
+    const reg = await call('POST', '/api/account/register', { email: 'vega@teste.com', username: 'vega', password: 'abcdef12', remember30d: true });
     const l2 = await call('POST', '/api/account/login', { username: 'vega', password: 'abcdef12' });
     const wrong = await call('POST', '/api/account/change-password', { currentPassword: 'nope', newPassword: 'novaSenha9' }, reg.body.token);
     assert.equal(wrong.status, 401);
@@ -82,7 +82,7 @@ test('change-password revoga todas as sessões', async () => {
 test('saves com versão otimista e conflito 409', async () => {
   const { app, call } = await startApp();
   try {
-    const { body: { token } } = await call('POST', '/api/account/register', { username: 'saver', password: 'abcdef12' });
+    const { body: { token } } = await call('POST', '/api/account/register', { email: 'saver@teste.com', username: 'saver', password: 'abcdef12' });
     assert.equal((await call('GET', '/api/account/saves/save_slot_1', undefined, token)).status, 404);
     const p1 = await call('PUT', '/api/account/saves/save_slot_1', { data: { format: 'pd-raw-v1', content: 'ENC1:abc' }, baseVersion: 0 }, token);
     assert.equal(p1.status, 200); assert.equal(p1.body.version, 1);
@@ -98,7 +98,7 @@ test('saves com versão otimista e conflito 409', async () => {
     assert.equal((await call('DELETE', '/api/account/saves/save_slot_1', { baseVersion: 1 }, token)).status, 409);
     assert.equal((await call('DELETE', '/api/account/saves/save_slot_1', { baseVersion: 2 }, token)).status, 200);
     // outro usuário não vê
-    const other = await call('POST', '/api/account/register', { username: 'other', password: 'abcdef12' });
+    const other = await call('POST', '/api/account/register', { email: 'other@teste.com', username: 'other', password: 'abcdef12' });
     assert.equal((await call('GET', '/api/account/saves', undefined, other.body.token)).body.saves.length, 0);
   } finally { app.close(); }
 });
@@ -106,11 +106,11 @@ test('saves com versão otimista e conflito 409', async () => {
 test('validação, token inválido, delete de conta', async () => {
   const { app, call, db } = await startApp();
   try {
-    assert.equal((await call('POST', '/api/account/register', { username: 'ab', password: 'abcdef12' })).status, 400);
-    assert.equal((await call('POST', '/api/account/register', { username: 'okname', password: '123' })).status, 400);
+    assert.equal((await call('POST', '/api/account/register', { email: 'ab@teste.com', username: 'ab', password: 'abcdef12' })).status, 400);
+    assert.equal((await call('POST', '/api/account/register', { email: 'okname@teste.com', username: 'okname', password: '123' })).status, 400);
     assert.equal((await call('GET', '/api/account/session')).status, 401);
     assert.equal((await call('GET', '/api/account/session', undefined, 'x'.repeat(43))).status, 401);
-    const r = await call('POST', '/api/account/register', { username: 'tobedel', password: 'abcdef12' });
+    const r = await call('POST', '/api/account/register', { email: 'tobedel@teste.com', username: 'tobedel', password: 'abcdef12' });
     await call('PUT', '/api/account/saves/save_slot_2', { data: { a: 1 }, baseVersion: 0 }, r.body.token);
     assert.equal((await call('DELETE', '/api/account', { password: 'wrong' }, r.body.token)).status, 401);
     assert.equal((await call('DELETE', '/api/account', { password: 'abcdef12' }, r.body.token)).status, 200);
@@ -127,7 +127,7 @@ test('sessão expira', async () => {
   let t = Date.parse('2026-01-01T00:00:00Z');
   const { app, call } = await startApp(() => new Date(t));
   try {
-    const r = await call('POST', '/api/account/register', { username: 'expira', password: 'abcdef12', remember30d: true });
+    const r = await call('POST', '/api/account/register', { email: 'expira@teste.com', username: 'expira', password: 'abcdef12', remember30d: true });
     t += 29 * 86400000;
     assert.equal((await call('GET', '/api/account/session', undefined, r.body.token)).status, 200);
     t += 2 * 86400000;
@@ -165,4 +165,60 @@ test('rate limiter janela', () => {
   for (let i = 0; i < 3; i++) assert.equal(l.hit('k', 3, 1000, 0).allowed, true);
   assert.equal(l.hit('k', 3, 1000, 10).allowed, false);
   assert.equal(l.hit('k', 3, 1000, 1001).allowed, true);
+});
+
+test('e-mail obrigatório, único (sem diferenciar maiúsculas) e login por e-mail ou usuário', async () => {
+  const noLimit = { hit: () => ({ allowed: true, retryAfterSec: 1 }), reset() {} };
+  const { app, call, db } = await startApp(undefined, { limiter: noLimit });
+  try {
+    const noEmail = await call('POST', '/api/account/register', { username: 'semmail', password: 'abcdef12' });
+    assert.equal(noEmail.status, 400);
+    assert.equal(noEmail.body.code, 'email_required');
+    const badEmail = await call('POST', '/api/account/register', { email: 'cabelo2@gmail', username: 'cabelo', password: 'abcdef12' });
+    assert.equal(badEmail.status, 400);
+    assert.equal(badEmail.body.code, 'invalid_email');
+    const atUser = await call('POST', '/api/account/register', { email: 'cabelo2@gmail.com', username: 'cabelo2@gmail.com', password: 'abcdef12' });
+    assert.equal(atUser.status, 400);
+    assert.equal(atUser.body.code, 'invalid_username');
+
+    const ok = await call('POST', '/api/account/register', { email: ' Cabelo2@Gmail.com ', username: 'Filhote', password: 'abcdef12' });
+    assert.equal(ok.status, 201);
+    assert.equal(ok.body.account.email, 'cabelo2@gmail.com');
+    const dupEmail = await call('POST', '/api/account/register', { email: 'CABELO2@gmail.com', username: 'outro', password: 'abcdef12' });
+    assert.equal(dupEmail.status, 409);
+    assert.equal(dupEmail.body.code, 'email_taken');
+    const dupUser = await call('POST', '/api/account/register', { email: 'novo@teste.com', username: 'filhote', password: 'abcdef12' });
+    assert.equal(dupUser.status, 409);
+    assert.equal(dupUser.body.code, 'username_taken');
+
+    assert.equal((await call('POST', '/api/account/login', { login: 'CABELO2@gmail.com', password: 'abcdef12' })).status, 200);
+    assert.equal((await call('POST', '/api/account/login', { username: 'cabelo2@gmail.com', password: 'abcdef12' })).status, 200, 'build antigo manda o e-mail em username');
+    assert.equal((await call('POST', '/api/account/login', { login: 'Filhote', password: 'abcdef12' })).status, 200);
+    assert.equal((await call('POST', '/api/account/login', { login: 'cabelo2@gmail.com', password: 'errada12' })).status, 401);
+
+    // conta antiga (antes da migração) sem e-mail continua entrando pelo usuário
+    db.prepare(`INSERT INTO accounts (id, username, username_norm, display_name, password_hash, created_at, updated_at)
+                SELECT 'vps_legacy', 'legado', 'legado', 'legado', password_hash, created_at, updated_at FROM accounts WHERE username_norm = 'filhote'`).run();
+    assert.equal((await call('POST', '/api/account/login', { username: 'legado', password: 'abcdef12' })).status, 200);
+    const cols = db.prepare('PRAGMA table_info(accounts)').all().map((c) => c.name);
+    assert.ok(cols.includes('email') && cols.includes('steam_id'));
+  } finally { app.close(); }
+});
+
+test('migração aditiva em banco antigo não apaga contas', async () => {
+  const { default: Database } = await import('better-sqlite3');
+  const { migrateAccountsSchema } = await import('../account_store.mjs');
+  const db = new Database(':memory:');
+  db.exec(`CREATE TABLE accounts (id TEXT PRIMARY KEY, username TEXT NOT NULL, username_norm TEXT NOT NULL UNIQUE,
+           display_name TEXT NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_login_at TEXT);
+           INSERT INTO accounts VALUES ('a1','velho','velho','velho','h','t','t',NULL);`);
+  migrateAccountsSchema(db);
+  migrateAccountsSchema(db); // idempotente
+  const row = db.prepare('SELECT * FROM accounts').get();
+  assert.equal(row.username, 'velho');
+  assert.equal(row.email, null);
+  assert.equal(row.steam_id, null);
+  db.prepare("UPDATE accounts SET steam_id = '76561198000000001' WHERE id = 'a1'").run();
+  db.exec("INSERT INTO accounts (id, username, username_norm, display_name, password_hash, created_at, updated_at) VALUES ('a2','b','b','b','h','t','t')");
+  assert.throws(() => db.prepare("UPDATE accounts SET steam_id = '76561198000000001' WHERE id = 'a2'").run(), /UNIQUE/);
 });

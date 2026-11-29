@@ -24,6 +24,8 @@ namespace PlanetDiscover.Backend
         public string PersistentLoginTokenHashHex;
         /// <summary>Id da conta no banco da VPS (vazio = conta só local, ainda não vinculada).</summary>
         public string RemoteAccountId;
+        /// <summary>E-mail da conta na VPS (identidade estável; vazio em contas antigas/locais).</summary>
+        public string Email;
     }
 
     [Serializable]
@@ -332,7 +334,21 @@ namespace PlanetDiscover.Backend
         /// (mesmo AccountId determinístico pelo login, hash PBKDF2 da senha para jogar offline)
         /// e ativa a conta. A senha em claro nunca é gravada.
         /// </summary>
-        public LocalAccountRecord UpsertRemoteMirrorAccount(string username, string password, string remoteAccountId, string displayName = null)
+        /// <summary>Conta espelhada da VPS com este e-mail (sem diferenciar maiúsculas), ou null.</summary>
+        public LocalAccountRecord FindAccountByEmail(string email)
+        {
+            string norm = AccountInputRules.NormalizeEmail(email);
+            if (string.IsNullOrEmpty(norm)) return null;
+            var db = LoadDb();
+            for (int i = 0; i < db.Accounts.Count; i++)
+            {
+                if (string.Equals(AccountInputRules.NormalizeEmail(db.Accounts[i].Email), norm, StringComparison.Ordinal))
+                    return db.Accounts[i];
+            }
+            return null;
+        }
+
+        public LocalAccountRecord UpsertRemoteMirrorAccount(string username, string password, string remoteAccountId, string displayName = null, string email = null)
         {
             string cleanUser = (username ?? string.Empty).Trim();
             string norm = NormalizeUsername(cleanUser);
@@ -374,6 +390,8 @@ namespace PlanetDiscover.Backend
             }
             if (!string.IsNullOrEmpty(remoteAccountId))
                 found.RemoteAccountId = remoteAccountId;
+            if (!string.IsNullOrWhiteSpace(email))
+                found.Email = AccountInputRules.NormalizeEmail(email);
             found.LastLoginIso = nowIso;
             SaveDb(db);
 

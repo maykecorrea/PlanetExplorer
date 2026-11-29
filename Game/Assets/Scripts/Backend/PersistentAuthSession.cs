@@ -97,6 +97,27 @@ namespace PlanetDiscover.Backend
             done?.Invoke(ok ? AuthResult.Success(account, message) : AuthResult.Fail(message));
         }
 
+        /// <summary>
+        /// Cadastro com e-mail (obrigatório). VPS: o e-mail vai para o servidor. Backend local
+        /// (testes/offline forçado): valida as mesmas regras e cria a conta só no PC.
+        /// </summary>
+        public void RegisterAsync(string email, string username, string password, string confirmPassword, Action<AuthResult> done)
+        {
+            if (_auth is IEmailAccountBackend emailAuth) { emailAuth.RegisterAsync(email, username, password, confirmPassword, r => done?.Invoke(r)); return; }
+            bool ok = Register(email, username, password, confirmPassword, out var account, out string message);
+            done?.Invoke(ok ? AuthResult.Success(account, message) : AuthResult.Fail(message));
+        }
+
+        public bool Register(string email, string username, string password, string confirmPassword, out LocalAccountRecord account, out string message)
+        {
+            if (_auth is IEmailAccountBackend emailAuth)
+                return emailAuth.Register(email, username, password, confirmPassword, out account, out message);
+            account = null;
+            message = AccountInputRules.ValidateRegistration(email, username, password, confirmPassword);
+            if (message != null) return false;
+            return _auth.Register(username, password, confirmPassword, out account, out message);
+        }
+
         public void RememberAsync(LocalAccountRecord account, Action done = null)
         {
             if (account == null)

@@ -103,6 +103,16 @@ namespace PlanetDiscover.Backend
     /// backends de rede: a UI nunca congela esperando o servidor. Backends locais não precisam
     /// implementar — a fachada <see cref="PersistentAuthSession"/> embrulha a API síncrona.
     /// </summary>
+    /// <summary>
+    /// Backend cuja conta exige e-mail no cadastro (VPS). E-mail = identidade estável da conta
+    /// (compras/Steam no futuro); o login aceita e-mail ou usuário.
+    /// </summary>
+    public interface IEmailAccountBackend
+    {
+        bool Register(string email, string username, string password, string confirmPassword, out LocalAccountRecord account, out string message);
+        void RegisterAsync(string email, string username, string password, string confirmPassword, Action<AuthResult> done);
+    }
+
     public interface IAsyncAccountBackend
     {
         void LoginAsync(string username, string password, Action<AuthResult> done);

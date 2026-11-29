@@ -22,7 +22,7 @@ namespace PlanetDiscover.Backend
     /// (<see cref="IAsyncAccountBackend"/>, sem congelar a tela); a API síncrona de
     /// <see cref="IAccountBackend"/> roda a mesma lógica com transporte bloqueante (testes).
     /// </summary>
-    public sealed class VpsAccountBackend : IAccountBackend, IAsyncAccountBackend, IAccountSessionLifecycle
+    public sealed class VpsAccountBackend : IAccountBackend, IAsyncAccountBackend, IEmailAccountBackend, IAccountSessionLifecycle
     {
         public const string TokenPrefix = "vps1:";
         public const int MinPasswordLength = 6;
@@ -70,8 +70,12 @@ namespace PlanetDiscover.Backend
         public bool Login(string username, string password, out LocalAccountRecord account, out string message) =>
             RunSync(done => LoginCore(username, password, true, done), out account, out message);
 
+        /// <summary>Sem e-mail a VPS recusa o cadastro: use a sobrecarga com e-mail.</summary>
         public bool Register(string username, string password, string confirmPassword, out LocalAccountRecord account, out string message) =>
-            RunSync(done => RegisterCore(username, password, confirmPassword, true, done), out account, out message);
+            RunSync(done => RegisterCore(null, username, password, confirmPassword, true, done), out account, out message);
+
+        public bool Register(string email, string username, string password, string confirmPassword, out LocalAccountRecord account, out string message) =>
+            RunSync(done => RegisterCore(email, username, password, confirmPassword, true, done), out account, out message);
 
         public bool TryAuthenticateWithSession(AuthSessionCredential credential, out LocalAccountRecord account, out string message) =>
             RunSync(done => ResumeCore(credential, true, done), out account, out message);
@@ -90,7 +94,10 @@ namespace PlanetDiscover.Backend
             LoginCore(username, password, false, done);
 
         public void RegisterAsync(string username, string password, string confirmPassword, Action<AuthResult> done) =>
-            RegisterCore(username, password, confirmPassword, false, done);
+            RegisterCore(null, username, password, confirmPassword, false, done);
+
+        public void RegisterAsync(string email, string username, string password, string confirmPassword, Action<AuthResult> done) =>
+            RegisterCore(email, username, password, confirmPassword, false, done);
 
         public void TryAuthenticateWithSessionAsync(AuthSessionCredential credential, Action<AuthResult> done) =>
             ResumeCore(credential, false, done);
@@ -103,60 +110,55 @@ namespace PlanetDiscover.Backend
         // ==================================================================
         private void LoginCore(string username, string password, bool blocking, Action<AuthResult> done)
         {
-            string cleanUser = (username ?? string.Empty).Trim();
-            if (string.IsNullOrEmpty(cleanUser) || string.IsNullOrEmpty(password))
-            {
-                done(AuthResult.Fail("Informe seu Login e Senha para entrar."));
-                return;
-            }
+            string identifier = (username ?? string.Empty).Trim();
+            string missing = AccountInputRules.ValidateLogin(identifier, password);
+            if (missing != null) { done(AuthResult.Fail(missing)); return; }
 
-            _api.Login(cleanUser, password, false, blocking, r =>
+            _api.Login(identifier, password, false, blocking, r =>
             {
                 if (r.Ok && r.Body.ok && !string.IsNullOrEmpty(r.Body.token))
                 {
-                    var account = AcceptRemote(cleanUser, password, r.Body);
+                    var account = AcceptRemote(identifier, password, r.Body);
                     done(AuthResult.Success(account, $"Bem-vindo de volta, {account.Username}! Conta e saves carregados da VPS."));
                     return;
                 }
-                if (r.ShouldFallbackOffline) { done(LoginOffline(cleanUser, password)); return; }
+                if (r.ShouldFallbackOffline) { done(LoginOffline(identifier, password)); return; }
                 if (r.Status == 429)
                 {
                     done(AuthResult.Fail($"Muitas tentativas. Aguarde {Math.Max(1, r.Body?.retryAfterSec ?? 60)}s e tente de novo."));
                     return;
                 }
 
-                // 401: pode ser conta criada só neste PC antes da VPS → migra para o banco da VPS.
-                var local = r.Status == 401 && Db.VerifyLocalPassword(cleanUser, password) ? Db.FindAccountByUsername(cleanUser) : null;
+                // 401 com conta criada só neste PC (antes da VPS): entra nela localmente.
+                // Criar a conta online exige e-mail, então não sobe sozinha para a VPS.
+                var local = r.Status == 401 && !AccountInputRules.LooksLikeEmail(identifier) && Db.VerifyLocalPassword(identifier, password)
+                    ? Db.FindAccountByUsername(identifier) : null;
                 if (local != null && string.IsNullOrEmpty(local.RemoteAccountId))
                 {
-                    if (password.Length < MinPasswordLength)
-                    {
-                        if (!_local.Login(cleanUser, password, out var acc, out string msg)) { done(AuthResult.Fail(msg)); return; }
-                        ClearPlaySession();
-                        LastModeMessage = "local";
-                        done(AuthResult.Success(acc, $"Entrou na conta local. Troque a senha (mín. {MinPasswordLength}) para salvar na VPS."));
-                        return;
-                    }
-                    _api.Register(local.Username, password, false, blocking, reg =>
-                    {
-                        if (reg.Ok && reg.Body.ok && !string.IsNullOrEmpty(reg.Body.token))
-                        {
-                            var account = AcceptRemote(local.Username, password, reg.Body);
-                            done(AuthResult.Success(account, $"Conta '{account.Username}' enviada para a VPS. Seus saves agora ficam na nuvem."));
-                        }
-                        else if (reg.ShouldFallbackOffline) done(LoginOffline(cleanUser, password));
-                        else if (reg.Status == 409) done(AuthResult.Fail($"O login '{local.Username}' já pertence a outra conta na VPS. Crie outro login."));
-                        else done(AuthResult.Fail(reg.Body?.error ?? "Login ou senha incorretos."));
-                    });
+                    if (!_local.Login(identifier, password, out var acc, out string msg)) { done(AuthResult.Fail(msg)); return; }
+                    ClearPlaySession();
+                    LastModeMessage = "local";
+                    done(AuthResult.Success(acc, LocalOnlyAccountMessage));
                     return;
                 }
 
-                done(AuthResult.Fail(!string.IsNullOrEmpty(r.Body?.error) ? r.Body.error : "Login ou senha incorretos."));
+                done(AuthResult.Fail(!string.IsNullOrEmpty(r.Body?.error) ? r.Body.error : "E-mail/usuário ou senha incorretos."));
             });
         }
 
-        private AuthResult LoginOffline(string user, string password)
+        public const string LocalOnlyAccountMessage =
+            "Entrou na conta deste PC. Para salvar na nuvem, crie sua conta online com e-mail na aba CRIAR CONTA.";
+        public const string RegisterNeedsInternetMessage =
+            "Sem conexão com o servidor. Criar conta precisa de internet: tente de novo em instantes.";
+
+        private AuthResult LoginOffline(string identifier, string password)
         {
+            string user = identifier;
+            if (AccountInputRules.LooksLikeEmail(identifier))
+            {
+                var byEmail = Db.FindAccountByEmail(identifier);
+                if (byEmail != null) user = byEmail.Username;
+            }
             if (!_local.Login(user, password, out var account, out _))
                 return AuthResult.Fail("Servidor offline e conta não encontrada neste PC. Tente de novo com internet.");
             ClearPlaySession();
@@ -164,29 +166,21 @@ namespace PlanetDiscover.Backend
             return AuthResult.Success(account, $"Modo offline: entrou como {account.Username}. Os saves sobem para a VPS no próximo login online.");
         }
 
-        private void RegisterCore(string username, string password, string confirmPassword, bool blocking, Action<AuthResult> done)
+        private void RegisterCore(string email, string username, string password, string confirmPassword, bool blocking, Action<AuthResult> done)
         {
+            string cleanEmail = AccountInputRules.NormalizeEmail(email);
             string cleanUser = (username ?? string.Empty).Trim();
-            if (cleanUser.Length < 3 || cleanUser.Length > 24) { done(AuthResult.Fail("Login inválido: use entre 3 e 24 caracteres.")); return; }
-            if (string.IsNullOrEmpty(password) || password.Length < MinPasswordLength)
-            {
-                done(AuthResult.Fail($"Senha muito curta: digite pelo menos {MinPasswordLength} caracteres."));
-                return;
-            }
-            if (confirmPassword != null && !string.Equals(password, confirmPassword, StringComparison.Ordinal))
-            {
-                done(AuthResult.Fail(LocalAccountDatabaseService.PasswordMismatchMessage));
-                return;
-            }
+            string invalid = AccountInputRules.ValidateRegistration(cleanEmail, cleanUser, password, confirmPassword);
+            if (invalid != null) { done(AuthResult.Fail(invalid)); return; }
 
             var existingLocal = Db.FindAccountByUsername(cleanUser);
             if (existingLocal != null && !Db.VerifyLocalPassword(cleanUser, password))
             {
-                done(AuthResult.Fail($"O login '{cleanUser}' já existe neste PC! Use a aba ENTRAR."));
+                done(AuthResult.Fail($"O usuário '{cleanUser}' já existe neste PC! Use a aba ENTRAR."));
                 return;
             }
 
-            _api.Register(cleanUser, password, false, blocking, r =>
+            _api.Register(cleanEmail, cleanUser, password, false, blocking, r =>
             {
                 if (r.Ok && r.Body.ok && !string.IsNullOrEmpty(r.Body.token))
                 {
@@ -194,25 +188,27 @@ namespace PlanetDiscover.Backend
                     done(AuthResult.Success(account, $"Conta '{account.Username}' criada no banco da VPS! Saves sincronizados na nuvem."));
                     return;
                 }
-                if (r.ShouldFallbackOffline)
+                if (r.ShouldFallbackOffline) { done(AuthResult.Fail(RegisterNeedsInternetMessage)); return; }
+                if (r.Status == 429)
                 {
-                    if (existingLocal != null) { done(AuthResult.Fail($"O login '{cleanUser}' já existe neste PC! Use a aba ENTRAR.")); return; }
-                    if (!_local.Register(cleanUser, password, confirmPassword, out var acc, out string msg)) { done(AuthResult.Fail(msg)); return; }
-                    ClearPlaySession();
-                    LastModeMessage = "offline";
-                    done(AuthResult.Success(acc, $"Servidor offline: conta '{cleanUser}' criada neste PC. Ela sobe para a VPS no próximo login online."));
+                    done(AuthResult.Fail($"Muitos cadastros seguidos. Aguarde {Math.Max(1, r.Body?.retryAfterSec ?? 60)}s e tente de novo."));
                     return;
                 }
-                if (r.Status == 429) { done(AuthResult.Fail("Muitos cadastros seguidos. Aguarde e tente de novo.")); return; }
-                done(AuthResult.Fail(!string.IsNullOrEmpty(r.Body?.error) ? r.Body.error : "Não foi possível criar a conta."));
+                // Mensagem real do servidor (e-mail em uso, usuário em uso, e-mail inválido…).
+                done(AuthResult.Fail(!string.IsNullOrEmpty(r.Body?.error) ? r.Body.error : $"Não foi possível criar a conta (erro {r.Status})."));
             });
         }
 
-        private LocalAccountRecord AcceptRemote(string username, string password, VpsAuthResponseDto body)
+        private LocalAccountRecord AcceptRemote(string typedIdentifier, string password, VpsAuthResponseDto body)
         {
             string display = body.account != null ? body.account.displayName : null;
             string remoteId = body.account != null ? body.account.accountId : null;
-            var account = Db.UpsertRemoteMirrorAccount(username, password, remoteId, display);
+            string email = body.account != null ? body.account.email : null;
+            // O espelho local usa sempre o usuário da VPS (o jogador pode ter digitado o e-mail).
+            string username = body.account != null && !string.IsNullOrWhiteSpace(body.account.username)
+                ? body.account.username
+                : typedIdentifier;
+            var account = Db.UpsertRemoteMirrorAccount(username, password, remoteId, display, email);
             _playToken = body.token;
             _activeLocalAccountId = account.AccountId;
             LastModeMessage = "online";
