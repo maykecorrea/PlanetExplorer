@@ -175,7 +175,7 @@ namespace PlanetDiscover.Core.Story
                 case TutorialKeyAction.ClickMove: return "Clique";
                 case TutorialKeyAction.AttackClick: return "Clique";
                 case TutorialKeyAction.SkillMouse2: return "Botão Dir.";
-                case TutorialKeyAction.PadMove: return "Analógico Esq.";
+                case TutorialKeyAction.PadMove: return "Stick Esq.";
                 case TutorialKeyAction.PadCameraLeft: return "LB";
                 case TutorialKeyAction.PadCameraRight: return "RB";
                 case TutorialKeyAction.PadCameraLeftPs: return "L1";

@@ -173,11 +173,20 @@ namespace PlanetDiscover.Tests.EditMode
             CollectionAssert.Contains(cam.Keycaps, "Q");
             CollectionAssert.Contains(cam.Keycaps, "E");
 
-            string summary = string.Join("\n", GameplayTutorialCopy.SummaryRows);
-            StringAssert.Contains("Shift", summary);
-            StringAssert.Contains("F5", summary);
-            StringAssert.Contains("R  ·", summary);
-            Assert.IsFalse(summary.Contains("Poção: 2"), "O glifo velho [2] da poção não pode aparecer.");
+            var grid = GameplayTutorialCopy.SummaryGrid;
+            Assert.AreEqual(10, grid.Length);
+            Assert.AreEqual(TutorialSummaryGroup.Movement, grid[0].Group);
+            Assert.AreEqual(TutorialSummaryGroup.Combat, System.Array.Find(grid, r => r.ActionName == "Poção").Group);
+            Assert.AreEqual(TutorialSummaryGroup.Interface, System.Array.Find(grid, r => r.ActionName == "Salvar").Group);
+            CollectionAssert.Contains(System.Array.Find(grid, r => r.ActionName == "Poção").KeyboardCaps, "R");
+            CollectionAssert.DoesNotContain(System.Array.Find(grid, r => r.ActionName == "Poção").KeyboardCaps, "2");
+            CollectionAssert.Contains(System.Array.Find(grid, r => r.ActionName == "Correr").KeyboardCaps, "Shift");
+            CollectionAssert.Contains(System.Array.Find(grid, r => r.ActionName == "Salvar").KeyboardCaps, "F5");
+            StringAssert.Contains("zoom", System.Array.Find(grid, r => r.ActionName == "Câmera").Subtitle);
+            StringAssert.Contains("esquiva", System.Array.Find(grid, r => r.ActionName == "Correr").Subtitle);
+            Assert.AreEqual(GameplayTutorialCopy.GroupMovement, GameplayTutorialCopy.GroupTitle(TutorialSummaryGroup.Movement));
+            Assert.AreEqual(GameplayTutorialCopy.GroupCombat, GameplayTutorialCopy.GroupTitle(TutorialSummaryGroup.Combat));
+            Assert.AreEqual(GameplayTutorialCopy.GroupInterface, GameplayTutorialCopy.GroupTitle(TutorialSummaryGroup.Interface));
         }
 
         [Test]

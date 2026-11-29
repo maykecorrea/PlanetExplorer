@@ -29,6 +29,31 @@ namespace PlanetDiscover.Core.Story
         DismissSummary = 9
     }
 
+    public enum TutorialSummaryGroup
+    {
+        Movement = 0,
+        Combat = 1,
+        Interface = 2
+    }
+
+    public readonly struct TutorialSummaryRow
+    {
+        public readonly TutorialSummaryGroup Group;
+        public readonly string ActionName;
+        public readonly string[] KeyboardCaps;
+        public readonly string[] GamepadCaps;
+        public readonly string Subtitle;
+
+        public TutorialSummaryRow(TutorialSummaryGroup group, string actionName, string[] keyboardCaps, string[] gamepadCaps, string subtitle)
+        {
+            Group = group;
+            ActionName = actionName ?? "";
+            KeyboardCaps = keyboardCaps ?? Array.Empty<string>();
+            GamepadCaps = gamepadCaps ?? Array.Empty<string>();
+            Subtitle = subtitle ?? "";
+        }
+    }
+
     /// <summary>
     /// Textos oficiais PT-BR do tutorial introdutório (atalhos reais do DesktopInputRouter / combate de Khar-Dûn).
     /// </summary>
@@ -48,25 +73,94 @@ namespace PlanetDiscover.Core.Story
 
         public const string SummaryFooter = "Você pode abrir esta lista de novo em Configurações, no botão Rever tutorial / Atalhos.";
 
-        public static string[] SummaryRows => BuildSummaryRows(TutorialKeyLabels.Get);
+        public const string GroupMovement = "Movimento";
+        public const string GroupCombat = "Combate";
+        public const string GroupInterface = "Interface";
 
-        public static string[] BuildSummaryRows(Func<TutorialKeyAction, string> labels)
+        public static TutorialSummaryRow[] SummaryGrid => BuildSummaryGrid(TutorialKeyLabels.Get);
+
+        /// <summary>Forma textual da grade (testes e busca). A UI usa <see cref="SummaryGrid"/>.</summary>
+        public static string[] SummaryRows => FlattenSummaryRows(BuildSummaryGrid(TutorialKeyLabels.Get));
+
+        public static TutorialSummaryRow[] BuildSummaryGrid(Func<TutorialKeyAction, string> labels)
         {
             labels = labels ?? TutorialKeyLabels.Get;
             string L(TutorialKeyAction a) => labels(a);
             return new[]
             {
-                $"Andar: {L(TutorialKeyAction.MoveForward)}{L(TutorialKeyAction.MoveLeft)}{L(TutorialKeyAction.MoveBack)}{L(TutorialKeyAction.MoveRight)} ou {L(TutorialKeyAction.ClickMove).ToLowerInvariant()} no chão  ·  {L(TutorialKeyAction.PadMove)}",
-                $"Câmera: {L(TutorialKeyAction.CameraLeft)} / {L(TutorialKeyAction.CameraRight)}  ·  {L(TutorialKeyAction.PadCameraLeft)} / {L(TutorialKeyAction.PadCameraRight)} ({L(TutorialKeyAction.PadCameraLeftPs)} / {L(TutorialKeyAction.PadCameraRightPs)}). Roda do mouse ou analógico direito: zoom",
-                $"Atacar: {L(TutorialKeyAction.AttackClick).ToLowerInvariant()} no inimigo ou {L(TutorialKeyAction.Attack)}  ·  {L(TutorialKeyAction.PadAttack)} / {L(TutorialKeyAction.PadAttackPs)}",
-                $"Habilidades: {L(TutorialKeyAction.Skill1)} a {L(TutorialKeyAction.Skill4)}  ·  {L(TutorialKeyAction.SkillMouse2).ToLowerInvariant()} = habilidade {L(TutorialKeyAction.Skill2)}",
-                $"Poção: {L(TutorialKeyAction.Potion)}  ·  {L(TutorialKeyAction.PadPotion)} / {L(TutorialKeyAction.PadPotionDpad)}  ({L(TutorialKeyAction.PadPotionPs)} no PlayStation)",
-                $"Interagir (baú e mais): {L(TutorialKeyAction.Interact)} ou {L(TutorialKeyAction.Confirm)}  ·  {L(TutorialKeyAction.PadInteract)} / {L(TutorialKeyAction.PadInteractPs)}",
-                $"Inventário / Ficha: {L(TutorialKeyAction.Inventory)} ou {L(TutorialKeyAction.CharacterSheet)}  ·  Select / {L(TutorialKeyAction.PadInventory)} / {L(TutorialKeyAction.PadInventoryPs)}",
-                $"Correr / Esquivar: {L(TutorialKeyAction.SprintDodge)}  ·  {L(TutorialKeyAction.PadSprint)} / {L(TutorialKeyAction.PadSprintPs)}  (corre fora de combate, esquiva em combate)",
-                $"Salvar: {L(TutorialKeyAction.QuickSave)}  ·  {L(TutorialKeyAction.PadSave)} / {L(TutorialKeyAction.PadSavePs)}",
-                $"Configurações: {L(TutorialKeyAction.Cancel)}  ·  {L(TutorialKeyAction.PadCancel)} / {L(TutorialKeyAction.PadCancelPs)}"
+                Row(TutorialSummaryGroup.Movement, "Andar",
+                    new[] { L(TutorialKeyAction.MoveForward), L(TutorialKeyAction.MoveLeft), L(TutorialKeyAction.MoveBack), L(TutorialKeyAction.MoveRight), L(TutorialKeyAction.ClickMove) },
+                    new[] { "Stick" },
+                    ""),
+                Row(TutorialSummaryGroup.Movement, "Câmera",
+                    new[] { L(TutorialKeyAction.CameraLeft), L(TutorialKeyAction.CameraRight) },
+                    new[] { L(TutorialKeyAction.PadCameraLeft), L(TutorialKeyAction.PadCameraRight), L(TutorialKeyAction.PadCameraLeftPs), L(TutorialKeyAction.PadCameraRightPs) },
+                    "Zoom: roda ou analógico dir."),
+                Row(TutorialSummaryGroup.Movement, "Correr",
+                    new[] { L(TutorialKeyAction.SprintDodge) },
+                    new[] { L(TutorialKeyAction.PadSprint), L(TutorialKeyAction.PadSprintPs) },
+                    "Corre ou esquiva"),
+                Row(TutorialSummaryGroup.Combat, "Atacar",
+                    new[] { L(TutorialKeyAction.AttackClick), L(TutorialKeyAction.Attack) },
+                    new[] { L(TutorialKeyAction.PadAttack), L(TutorialKeyAction.PadAttackPs) },
+                    "Clique no inimigo"),
+                Row(TutorialSummaryGroup.Combat, "Habilidades",
+                    new[] { L(TutorialKeyAction.Skill1), L(TutorialKeyAction.Skill2), L(TutorialKeyAction.Skill3), L(TutorialKeyAction.Skill4), L(TutorialKeyAction.SkillMouse2) },
+                    Array.Empty<string>(),
+                    "Dir. = habilidade 2"),
+                Row(TutorialSummaryGroup.Combat, "Poção",
+                    new[] { L(TutorialKeyAction.Potion) },
+                    new[] { L(TutorialKeyAction.PadPotion), L(TutorialKeyAction.PadPotionDpad), L(TutorialKeyAction.PadPotionPs) },
+                    ""),
+                Row(TutorialSummaryGroup.Combat, "Interagir",
+                    new[] { L(TutorialKeyAction.Interact), L(TutorialKeyAction.Confirm) },
+                    new[] { L(TutorialKeyAction.PadInteract), L(TutorialKeyAction.PadInteractPs) },
+                    "Baús e objetos"),
+                Row(TutorialSummaryGroup.Interface, "Inventário",
+                    new[] { L(TutorialKeyAction.Inventory), L(TutorialKeyAction.CharacterSheet) },
+                    new[] { L(TutorialKeyAction.PadInventory), L(TutorialKeyAction.PadInventoryPs) },
+                    "C abre a ficha"),
+                Row(TutorialSummaryGroup.Interface, "Salvar",
+                    new[] { L(TutorialKeyAction.QuickSave) },
+                    new[] { L(TutorialKeyAction.PadSave), L(TutorialKeyAction.PadSavePs) },
+                    ""),
+                Row(TutorialSummaryGroup.Interface, "Configurações",
+                    new[] { L(TutorialKeyAction.Cancel) },
+                    new[] { L(TutorialKeyAction.PadCancel), L(TutorialKeyAction.PadCancelPs) },
+                    "")
             };
+        }
+
+        public static string[] BuildSummaryRows(Func<TutorialKeyAction, string> labels)
+            => FlattenSummaryRows(BuildSummaryGrid(labels));
+
+        public static string GroupTitle(TutorialSummaryGroup group)
+        {
+            switch (group)
+            {
+                case TutorialSummaryGroup.Combat: return GroupCombat;
+                case TutorialSummaryGroup.Interface: return GroupInterface;
+                default: return GroupMovement;
+            }
+        }
+
+        private static TutorialSummaryRow Row(TutorialSummaryGroup group, string name, string[] keyboard, string[] gamepad, string subtitle)
+            => new TutorialSummaryRow(group, name, keyboard, gamepad, subtitle);
+
+        private static string[] FlattenSummaryRows(TutorialSummaryRow[] rows)
+        {
+            var texts = new string[rows.Length];
+            for (int i = 0; i < rows.Length; i++)
+            {
+                var r = rows[i];
+                string keys = string.Join(" ", r.KeyboardCaps ?? Array.Empty<string>());
+                string pad = (r.GamepadCaps != null && r.GamepadCaps.Length > 0)
+                    ? "  ·  " + string.Join(" ", r.GamepadCaps)
+                    : "";
+                string note = string.IsNullOrEmpty(r.Subtitle) ? "" : "  —  " + r.Subtitle;
+                texts[i] = r.ActionName + ": " + keys + pad + note;
+            }
+            return texts;
         }
 
         public static GameplayTutorialStepCopy Get(GameplayTutorialStep step)

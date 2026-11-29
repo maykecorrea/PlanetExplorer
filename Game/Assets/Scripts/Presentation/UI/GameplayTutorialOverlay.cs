@@ -378,7 +378,7 @@ namespace PlanetDiscover.Presentation.UI
             _title.text = copy.Title;
             _body.text = copy.Body;
             _footer.text = copy.Footer ?? "";
-            _footer.style.display = string.IsNullOrEmpty(copy.Footer) ? DisplayStyle.None : DisplayStyle.Flex;
+            _footer.style.display = (summary || string.IsNullOrEmpty(copy.Footer)) ? DisplayStyle.None : DisplayStyle.Flex;
             _body.style.display = DisplayStyle.Flex;
             _keysRow.style.display = summary ? DisplayStyle.None : DisplayStyle.Flex;
             if (_summaryScroll != null)
@@ -396,6 +396,8 @@ namespace PlanetDiscover.Presentation.UI
             _paintedStep = Flow.CurrentStep;
             _paintedConfirm = confirm;
             _paintedSummaryOnly = Flow.IsSummaryOnly;
+            if (_card != null)
+                _card.style.paddingBottom = summary ? 70 : PdOrnateFrameStyle.CardPadBottom;
             Relayout();
         }
 
@@ -403,12 +405,84 @@ namespace PlanetDiscover.Presentation.UI
         {
             _summaryList.Clear();
             if (!summary) return;
-            var rows = GameplayTutorialCopy.SummaryRows;
-            for (int i = 0; i < rows.Length; i++)
+            var rows = GameplayTutorialCopy.SummaryGrid;
+            int i = 0;
+            while (i < rows.Length)
             {
-                var row = new Label(rows[i]) { pickingMode = PickingMode.Ignore };
-                row.AddToClassList("pd-tut-summary-row");
-                _summaryList.Add(row);
+                var group = rows[i].Group;
+                var header = new Label(GameplayTutorialCopy.GroupTitle(group).ToUpperInvariant())
+                {
+                    pickingMode = PickingMode.Ignore
+                };
+                header.AddToClassList("pd-tut-section");
+                _summaryList.Add(header);
+
+                while (i < rows.Length && rows[i].Group == group)
+                {
+                    var pair = new VisualElement { pickingMode = PickingMode.Ignore };
+                    pair.AddToClassList("pd-tut-summary-pair");
+                    pair.Add(BuildSummaryEntry(rows[i]));
+                    i++;
+                    if (i < rows.Length && rows[i].Group == group)
+                    {
+                        pair.Add(BuildSummaryEntry(rows[i]));
+                        i++;
+                    }
+                    _summaryList.Add(pair);
+                }
+            }
+
+            var foot = new Label(GameplayTutorialCopy.SummaryFooter) { pickingMode = PickingMode.Ignore };
+            foot.AddToClassList("pd-tut-footer");
+            foot.style.marginTop = 10;
+            _summaryList.Add(foot);
+        }
+
+        private VisualElement BuildSummaryEntry(TutorialSummaryRow data)
+        {
+            var line = new VisualElement { pickingMode = PickingMode.Ignore };
+            line.AddToClassList("pd-tut-summary-line");
+
+            var left = new VisualElement { pickingMode = PickingMode.Ignore };
+            left.AddToClassList("pd-tut-summary-left");
+            var name = new Label(data.ActionName) { pickingMode = PickingMode.Ignore };
+            name.AddToClassList("pd-tut-summary-action");
+            left.Add(name);
+            if (!string.IsNullOrEmpty(data.Subtitle))
+            {
+                var note = new Label(data.Subtitle) { pickingMode = PickingMode.Ignore };
+                note.AddToClassList("pd-tut-summary-note");
+                left.Add(note);
+            }
+            line.Add(left);
+
+            var keys = new VisualElement { pickingMode = PickingMode.Ignore };
+            keys.AddToClassList("pd-tut-summary-keys");
+            AddCaps(keys, data.KeyboardCaps, PdOrnateFrameStyle.SummaryKeycapSize, PdOrnateFrameStyle.SummaryKeycapFontSize, "pd-keycap");
+            if (data.GamepadCaps != null && data.GamepadCaps.Length > 0)
+                AddPadGlyphs(keys, data.GamepadCaps);
+            line.Add(keys);
+            return line;
+        }
+
+        private void AddPadGlyphs(VisualElement row, string[] caps)
+        {
+            if (caps == null || row == null) return;
+            for (int i = 0; i < caps.Length; i++)
+            {
+                var cap = new Label(caps[i]) { pickingMode = PickingMode.Ignore };
+                cap.AddToClassList("pd-keycap");
+                cap.AddToClassList("pd-keycap-pad");
+                if (_keycapArt != null)
+                {
+                    PdOrnateFrameStyle.ApplyKeycap(cap, _keycapArt,
+                        PdOrnateFrameStyle.SummaryPadGlyphSize,
+                        PdOrnateFrameStyle.SummaryPadGlyphFontSize);
+                    cap.AddToClassList("pd-tut-pad-glyph");
+                    cap.style.opacity = 0.78f;
+                    if (i == 0) cap.style.marginLeft = 10;
+                }
+                row.Add(cap);
             }
         }
 
@@ -440,6 +514,9 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         private void AddCaps(VisualElement row, string[] caps, params string[] classes)
+            => AddCaps(row, caps, 0, 0, classes);
+
+        private void AddCaps(VisualElement row, string[] caps, int size, int font, params string[] classes)
         {
             if (caps == null || row == null) return;
             for (int i = 0; i < caps.Length; i++)
@@ -448,7 +525,9 @@ namespace PlanetDiscover.Presentation.UI
                 for (int c = 0; c < classes.Length; c++)
                     cap.AddToClassList(classes[c]);
                 if (_keycapArt != null)
-                    PdOrnateFrameStyle.ApplyKeycap(cap, _keycapArt);
+                    PdOrnateFrameStyle.ApplyKeycap(cap, _keycapArt, size, font);
+                if (size > 0 && size <= PdOrnateFrameStyle.SummaryKeycapSize)
+                    cap.style.marginRight = 4;
                 row.Add(cap);
             }
         }

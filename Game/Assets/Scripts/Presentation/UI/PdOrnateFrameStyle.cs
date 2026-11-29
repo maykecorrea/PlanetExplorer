@@ -23,8 +23,16 @@ namespace PlanetDiscover.Presentation.UI
         public const int CardPadX = 72;
         public const int CardPadTop = 92;
         public const int CardPadBottom = 88;
-        public const int ButtonHeight = 52;
-        public const int KeycapSize = 58;
+        public const int ButtonHeight = 60;
+        public const int ButtonFontSize = 16;
+        public const int KeycapSize = 70;
+        public const int KeycapFontSize = 17;
+        public const int PadGlyphSize = 50;
+        public const int PadGlyphFontSize = 14;
+        public const int SummaryKeycapSize = 34;
+        public const int SummaryKeycapFontSize = 16;
+        public const int SummaryPadGlyphSize = 28;
+        public const int SummaryPadGlyphFontSize = 12;
 
         public const int GoldBtnSliceLeft = 160;
         public const int GoldBtnSliceRight = 160;
@@ -74,27 +82,43 @@ namespace PlanetDiscover.Presentation.UI
             StyleFramedButton(btn, PDDesignSystem.GoldTitle, ButtonHeight);
         }
 
-        public static void ApplyKeycap(VisualElement el, Texture2D tex)
+        public static void ApplyPadGlyph(VisualElement el, Texture2D tex)
+        {
+            ApplyKeycap(el, tex, PadGlyphSize, PadGlyphFontSize);
+            if (el == null) return;
+            el.AddToClassList("pd-keycap-pad");
+            el.AddToClassList("pd-tut-pad-glyph");
+            el.style.opacity = 0.78f;
+        }
+
+        public static void ApplyKeycap(VisualElement el, Texture2D tex, int size = 0, int fontSize = 0)
         {
             if (el == null || tex == null) return;
+            if (size <= 0) size = KeycapSize;
+            if (fontSize <= 0) fontSize = KeycapFontSize;
             el.AddToClassList("pd-frame-keycap");
             el.AddToClassList("pd-has-art-bg");
-            // frame_card_slot é quadrado: estica de forma uniforme (9-slice de 48px esmaga um keycap de ~58px).
+            // frame_card_slot é quadrado: estica de forma uniforme.
             ApplyStretched(el, tex);
             el.style.backgroundColor = Color.clear;
             el.style.borderTopWidth = 0;
             el.style.borderBottomWidth = 0;
             el.style.borderLeftWidth = 0;
             el.style.borderRightWidth = 0;
+            el.style.fontSize = fontSize;
             string labelText = (el as Label)?.text ?? "";
-            int minW = KeycapSize;
+            int minW = size;
             if (labelText.Length > 2)
-                minW = Mathf.Max(KeycapSize, labelText.Length * 11 + 28);
+            {
+                int perChar = size <= SummaryKeycapSize ? 9 : Mathf.Max(12, fontSize - 3);
+                int pad = size <= SummaryKeycapSize ? 18 : 28;
+                minW = Mathf.Max(size, labelText.Length * perChar + pad);
+            }
             el.style.minWidth = minW;
             el.style.width = StyleKeyword.Auto;
             el.style.flexShrink = 0;
-            el.style.height = KeycapSize;
-            el.style.minHeight = KeycapSize;
+            el.style.height = size;
+            el.style.minHeight = size;
             el.style.paddingLeft = 8;
             el.style.paddingRight = 8;
             el.style.paddingTop = 0;
@@ -139,7 +163,7 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.height = height;
             btn.style.minHeight = height;
             btn.style.minWidth = 150;
-            btn.style.fontSize = 13;
+            btn.style.fontSize = ButtonFontSize;
             btn.style.paddingLeft = 28;
             btn.style.paddingRight = 28;
             btn.style.paddingTop = 0;

@@ -479,33 +479,33 @@
 
 .pd-tut-kicker {
     color: #5AD8F5;
-    font-size: 12px;
+    font-size: 14px;
     -unity-font-style: bold;
-    letter-spacing: 1.6px;
-    margin-bottom: 4px;
+    letter-spacing: 1.8px;
+    margin-bottom: 6px;
     margin-top: 0;
 }
 
 .pd-tut-title {
     color: #F6E2A0;
-    font-size: 20px;
+    font-size: 28px;
     -unity-font-style: bold;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
     white-space: normal;
 }
 
 .pd-tut-body {
     color: #F2F6FC;
-    font-size: 15px;
+    font-size: 17px;
     white-space: normal;
-    margin-bottom: 10px;
+    margin-bottom: 12px;
 }
 
 .pd-tut-footer {
     color: #B4C6DE;
-    font-size: 12px;
+    font-size: 16px;
     white-space: normal;
-    margin-top: 8px;
+    margin-top: 10px;
     margin-bottom: 10px;
 }
 
@@ -518,11 +518,78 @@
     flex-shrink: 1;
 }
 
-.pd-tut-summary-row {
-    color: #E8F0FA;
+.pd-tut-section {
+    color: #F6E2A0;
     font-size: 13px;
+    -unity-font-style: bold;
+    letter-spacing: 1.8px;
+    margin-top: 6px;
+    margin-bottom: 2px;
+}
+
+.pd-tut-section:first-child {
+    margin-top: 2px;
+}
+
+.pd-tut-summary-pair {
+    flex-direction: row;
+    align-items: flex-start;
+    width: 100%;
+    margin-bottom: 2px;
+}
+
+.pd-tut-summary-line {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+    flex-basis: 50%;
+    width: 50%;
+    min-width: 0;
+    max-width: 50%;
+    margin-bottom: 2px;
+    margin-right: 0;
+    padding-right: 16px;
+}
+
+.pd-tut-summary-left {
+    flex-direction: column;
+    justify-content: center;
+    width: 150px;
+    min-width: 140px;
+    flex-shrink: 0;
+    margin-right: 6px;
+}
+
+.pd-tut-summary-action {
+    color: #F2F6FC;
+    font-size: 17px;
+    -unity-font-style: bold;
+    min-width: 0;
+    width: auto;
+    flex-shrink: 1;
     white-space: normal;
-    margin-bottom: 4px;
+    margin-right: 4px;
+}
+
+.pd-tut-summary-keys {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    flex-grow: 1;
+}
+
+.pd-tut-summary-note {
+    color: #8AA0B8;
+    font-size: 14px;
+    white-space: normal;
+    margin-top: 1px;
+    margin-bottom: 0;
+    padding-left: 0;
+}
+
+.pd-tut-pad-glyph {
+    margin-left: 2px;
 }
 
 .pd-tut-keys {
@@ -599,7 +666,7 @@
 
 .pd-tut-card.pd-frame-card .pd-tut-title,
 .pd-tut-confirm.pd-frame-card .pd-tut-title {
-    font-size: 22px;
+    font-size: 28px;
 }
 
 .pd-keycap.pd-frame-keycap {
@@ -607,13 +674,13 @@
     border-width: 0;
     border-bottom-width: 0;
     border-radius: 0;
-    min-width: 58px;
-    height: 58px;
+    min-width: 70px;
+    height: 70px;
     padding: 0 8px;
     margin-right: 8px;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
     color: #F6E2A0;
-    font-size: 13px;
+    font-size: 17px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
     white-space: nowrap;
