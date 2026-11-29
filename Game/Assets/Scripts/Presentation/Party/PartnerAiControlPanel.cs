@@ -16,6 +16,11 @@ namespace PlanetDiscover.Presentation.Party
         public bool IsLeader;
         public bool IsDowned;
         public Texture Portrait;
+        public int Mp, MaxMp;
+        /// <summary>Chave do retrato no catálogo (ex.: "valerius_korr"); vazio = usa o MemberId.</summary>
+        public string PortraitKey;
+        /// <summary>Ícone de papel na barra lateral: "tank", "dps", "healer" ou "mage"; vazio = deduz pelo id.</summary>
+        public string RoleIcon;
     }
 
     /// <summary>

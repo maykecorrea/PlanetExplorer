@@ -1,28 +1,58 @@
 using System;
+using System.Collections.Generic;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace PlanetDiscover.Presentation.Party
 {
     /// <summary>
-    /// Quadro do parceiro no HUD (canto superior esquerdo, logo abaixo do cartão de identidade 440×112 em (16,-16)):
-    /// retrato 3D vivo, nome, HP e o ícone do modo da IA. Clique abre o Controle da IA.
+    /// Barra lateral da party no HUD (canto superior esquerdo, logo abaixo do cartão de identidade 440×112 em (16,-16)).
+    /// Linhas limpas, sem moldura: busto recortado (alpha, sem fundo) com o ícone de papel no canto, nome em branco,
+    /// HP vermelho e MP azul em paralelogramo com acento dourado no fim inclinado e um fio dourado separando as linhas.
+    /// Clique em qualquer linha abre o Controle da IA (o atalho continua sendo o da ação PartyAI).
     /// </summary>
     public sealed class HudPartyFrame
     {
         public const float Left = 16f;
         public const float Top = 136f;   // 16 + 112 do cartão de identidade + 8 de folga
         public const float Width = 330f;
-        public const float Height = 92f;
+        public const float RowHeight = 62f;
+        public const float RowGap = 4f;
+        public const int MaxRows = 4;
+        public const float Height = RowHeight;   // altura de uma linha (compat.)
+
+        public const string ArtFolder = "Textures/UI/party/sidebar/";
+        public const string CutoutFolder = "Textures/UI/Portraits/Cutout/";
+
+        private const float FaceSize = 64f;
+        private const float BarLeft = 76f;
+        private const float BarWidth = 220f;
+        private const float HpBarHeight = 15f;
+        private const float MpBarHeight = 6f;
+
+        private static readonly Color HpColor = new Color(0.86f, 0.20f, 0.17f);
+        private static readonly Color HpLowColor = new Color(1f, 0.42f, 0.16f);
+        private static readonly Color MpColor = new Color(0.22f, 0.56f, 1f);
+        private static readonly Color TrackColor = new Color(0.03f, 0.03f, 0.05f, 0.82f);
+        private static readonly Color NumberColor = new Color(1f, 0.96f, 0.86f);
 
         public RectTransform Root { get; private set; }
         public event Action Clicked;
+        public int VisibleRows { get; private set; }
 
-        private RawImage _portrait;
-        private Text _initial, _name, _hpText, _modeText, _state;
-        private Image _hpFill, _modeGem;
-        private PartnerAiMode _lastMode = (PartnerAiMode)(-1);
+        private readonly List<Row> _rows = new List<Row>();
+
+        private sealed class Row
+        {
+            public RectTransform Root;
+            public RawImage Face;
+            public Text Initial, Name, HpText;
+            public RectTransform HpFill, MpFill, MpTrack;
+            public Image HpFillImg, Role, Mode;
+            public string LastPortraitKey;
+        }
 
         public static HudPartyFrame Build(Transform canvasRoot)
         {
@@ -34,40 +64,108 @@ namespace PlanetDiscover.Presentation.Party
         private void BuildInternal(Transform canvasRoot)
         {
             Root = PartyUiKit.Place(PartyUiKit.Rect(canvasRoot, "HudPartyFrame"), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(Left, -Top), new Vector2(Width, Height));
-            var bg = PartyUiKit.Frame(Root, PartyUiKit.TexDeityGold, PartyUiKit.BorderDeity, 1.5f);
+                new Vector2(Left, -Top), new Vector2(Width, RowHeight));
+            for (int i = 0; i < MaxRows; i++) _rows.Add(BuildRow(i));
+            SetRowCount(1);
+        }
+
+        private Row BuildRow(int index)
+        {
+            var r = new Row();
+            r.Root = PartyUiKit.Place(PartyUiKit.Rect(Root, "PartyRow" + index), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(0f, -index * (RowHeight + RowGap)), new Vector2(Width, RowHeight));
+
+            // Fundo escuro translúcido que some para a direita (sem caixa).
+            var bg = r.Root.gameObject.AddComponent<RawImage>();
+            bg.texture = Resources.Load<Texture2D>(ArtFolder + "party_row_bg");
+            bg.color = bg.texture != null ? Color.white : new Color(0.04f, 0.05f, 0.08f, 0.55f);
             bg.raycastTarget = true;
-            var btn = Root.gameObject.AddComponent<Button>();
+            var btn = r.Root.gameObject.AddComponent<Button>();
             btn.targetGraphic = bg;
-            btn.transition = Selectable.Transition.ColorTint;
+            btn.transition = Selectable.Transition.None;
             btn.onClick.AddListener(() => Clicked?.Invoke());
 
-            var slot = PartyUiKit.Place(PartyUiKit.Rect(Root, "Slot"), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(76f, 76f));
-            var inner = PartyUiKit.Stretch(PartyUiKit.Rect(slot, "Inner"), 7, 7, 7, 7);
-            _portrait = inner.gameObject.AddComponent<RawImage>();
-            _portrait.raycastTarget = false;
-            _initial = PartyUiKit.Label(inner, "I", "V", PartyUiKit.TitleFont, 30, PartyUiKit.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
-            PartyUiKit.Stretch((RectTransform)_initial.transform);
-            var sf = PartyUiKit.Stretch(PartyUiKit.Rect(slot, "F"));
-            PartyUiKit.Frame(sf, PartyUiKit.TexCardSlot, PartyUiKit.BorderSlot, 4f).fillCenter = false;
-            sf.SetAsLastSibling();
+            // Busto recortado (sem fundo, sem moldura): um pouco mais alto que a linha para "sair" por cima.
+            var face = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "Face"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(4f, 2f), new Vector2(FaceSize, FaceSize));
+            r.Face = face.gameObject.AddComponent<RawImage>();
+            r.Face.raycastTarget = false;
+            r.Initial = PartyUiKit.Label(face, "I", "", PartyUiKit.TitleFont, 26, PartyUiKit.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
+            PartyUiKit.Stretch((RectTransform)r.Initial.transform);
 
-            _name = PartyUiKit.Label(Root, "Name", PartyCompanionIds.ValeriusDisplayName, PartyUiKit.TitleFont, 16, PartyUiKit.Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
-            PartyUiKit.Place((RectTransform)_name.transform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(94, -10), new Vector2(-160, 24));
-            _state = PartyUiKit.Label(Root, "State", "1º Parceiro", PartyUiKit.BodyFont, 11, PartyUiKit.TextSoft, TextAnchor.MiddleLeft);
-            PartyUiKit.Place((RectTransform)_state.transform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(94, -33), new Vector2(-160, 18));
-            var hpRt = PartyUiKit.Place(PartyUiKit.Rect(Root, "Hp"), new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 0), new Vector2(94, 16), new Vector2(-166, 18));
-            _hpFill = PartyUiKit.HpBar(hpRt, out _hpText);
-            _hpText.fontSize = 11;
+            // Ícone de papel no canto inferior esquerdo do rosto.
+            var role = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "Role"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(0f, 1f), new Vector2(22f, 22f));
+            r.Role = role.gameObject.AddComponent<Image>();
+            r.Role.raycastTarget = false;
+            r.Role.preserveAspect = true;
 
-            var gem = PartyUiKit.Place(PartyUiKit.Rect(Root, "ModeGem"), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-10, 0), new Vector2(60, 60));
-            PartyUiKit.Frame(gem, PartyUiKit.TexCardSlot, PartyUiKit.BorderSlot, 4.2f);
-            _modeGem = PartyUiKit.Solid(gem, "Gem", Color.white);
-            PartyUiKit.Stretch((RectTransform)_modeGem.transform, 9, 9, 9, 9);
-            _modeText = PartyUiKit.Label(gem, "M", "", PartyUiKit.BodyFont, 13, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
-            PartyUiKit.Stretch((RectTransform)_modeText.transform);
-            var key = PartyUiKit.AiPanelKeycap(gem, 22f);
-            PartyUiKit.Place(key, new Vector2(1, 0), new Vector2(1, 0), new Vector2(0.5f, 0.5f), new Vector2(-4, 4), new Vector2(22, 22));
+            // Nome (branco, sombra leve) e o ícone pequeno do modo da IA à direita.
+            r.Name = PartyUiKit.Label(r.Root, "Name", "", PartyUiKit.BodyFont, 15, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold, shadow: true);
+            r.Name.horizontalOverflow = HorizontalWrapMode.Overflow;
+            PartyUiKit.Place((RectTransform)r.Name.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(BarLeft, -6f), new Vector2(BarWidth - 26f, 20f));
+            var mode = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "Mode"), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(BarLeft + BarWidth - 22f, -6f), new Vector2(18f, 18f));
+            r.Mode = mode.gameObject.AddComponent<Image>();
+            r.Mode.raycastTarget = false;
+            r.Mode.preserveAspect = true;
+
+            // HP: paralelogramo vermelho com o número alinhado à direita por cima.
+            float hpY = 20f;
+            BuildSlantBar(r.Root, "Hp", new Vector2(BarLeft, hpY), new Vector2(BarWidth, HpBarHeight), HpColor, out r.HpFill, out r.HpFillImg);
+            r.HpText = PartyUiKit.Label(r.Root, "HpTxt", "", PartyUiKit.LegacyFont, 12, NumberColor, TextAnchor.MiddleRight, FontStyle.Bold, shadow: false);
+            var ol = r.HpText.gameObject.AddComponent<Outline>();
+            ol.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            ol.effectDistance = new Vector2(1f, -1f);
+            PartyUiKit.Place((RectTransform)r.HpText.transform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(BarLeft, hpY - 1f), new Vector2(BarWidth - 18f, HpBarHeight + 2f));
+
+            // MP: fio azul mais fino logo abaixo.
+            r.MpTrack = BuildSlantBar(r.Root, "Mp", new Vector2(BarLeft, hpY - MpBarHeight - 3f), new Vector2(BarWidth - 8f, MpBarHeight), MpColor, out r.MpFill, out _);
+
+            // Fio dourado separando as linhas.
+            var sep = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "Separator"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(2f, 0f), new Vector2(Width - 20f, 2f));
+            var sepImg = sep.gameObject.AddComponent<RawImage>();
+            sepImg.texture = Resources.Load<Texture2D>(ArtFolder + "party_row_separator");
+            sepImg.color = sepImg.texture != null ? Color.white : new Color(0.84f, 0.69f, 0.38f, 0.6f);
+            sepImg.raycastTarget = false;
+            return r;
+        }
+
+        private static RectTransform BuildSlantBar(RectTransform parent, string name, Vector2 pos, Vector2 size, Color color,
+            out RectTransform fillRt, out Image fillImg)
+        {
+            var trackSprite = PartyUiKit.SlicedSprite(ArtFolder + "party_bar_track", new Vector4(4, 0, 18, 0));
+            var fillSprite = PartyUiKit.SlicedSprite(ArtFolder + "party_bar_fill", new Vector4(4, 0, 18, 0));
+            float ppu = 32f / Mathf.Max(4f, size.y); // fim inclinado na mesma proporção em qualquer altura
+
+            var track = PartyUiKit.Place(PartyUiKit.Rect(parent, name + "Track"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), pos, size);
+            var trackImg = track.gameObject.AddComponent<Image>();
+            trackImg.sprite = trackSprite;
+            trackImg.type = trackSprite != null ? Image.Type.Sliced : Image.Type.Simple;
+            trackImg.pixelsPerUnitMultiplier = ppu;
+            trackImg.color = TrackColor;
+            trackImg.raycastTarget = false;
+
+            fillRt = PartyUiKit.Place(PartyUiKit.Rect(track, name + "Fill"), new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+                Vector2.zero, new Vector2(size.x, 0f));
+            fillImg = fillRt.gameObject.AddComponent<Image>();
+            fillImg.sprite = fillSprite;
+            fillImg.type = fillSprite != null ? Image.Type.Sliced : Image.Type.Simple;
+            fillImg.pixelsPerUnitMultiplier = ppu;
+            fillImg.color = color;
+            fillImg.raycastTarget = false;
+
+            // Acento dourado fino no fim inclinado do trilho.
+            var acc = PartyUiKit.Place(PartyUiKit.Rect(track, name + "Accent"), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+                new Vector2(2f, 0f), new Vector2(size.y * 0.75f + 4f, size.y + 4f));
+            var accImg = acc.gameObject.AddComponent<RawImage>();
+            accImg.texture = Resources.Load<Texture2D>(ArtFolder + "party_bar_accent");
+            accImg.color = accImg.texture != null ? Color.white : new Color(0, 0, 0, 0);
+            accImg.raycastTarget = false;
+            return track;
         }
 
         public void SetVisible(bool v)
@@ -75,21 +173,98 @@ namespace PlanetDiscover.Presentation.Party
             if (Root != null && Root.gameObject.activeSelf != v) Root.gameObject.SetActive(v);
         }
 
+        /// <summary>Compat.: só o 1º parceiro.</summary>
         public void Refresh(PartyMemberView m, PartnerAiMode mode)
         {
+            Refresh(new List<PartyMemberView> { m }, mode);
+        }
+
+        /// <summary>Uma linha por membro (até <see cref="MaxRows"/>), na ordem recebida.</summary>
+        public void Refresh(IList<PartyMemberView> members, PartnerAiMode mode)
+        {
             if (Root == null) return;
-            _portrait.texture = m.Portrait;
-            _portrait.color = m.Portrait != null ? Color.white : new Color(0.06f, 0.09f, 0.14f, 1f);
-            _initial.text = m.Portrait != null ? "" : "V";
-            _name.text = m.Name;
-            _state.text = m.IsDowned ? "CAÍDO" : $"1º Parceiro · {PartnerAiLabels.Mode(mode)}";
-            _state.color = m.IsDowned ? PartyUiKit.HpRed : PartyUiKit.TextSoft;
-            PartyUiKit.SetHp(_hpFill, _hpText, m.Hp, m.MaxHp);
-            if (mode != _lastMode)
+            int n = members == null ? 0 : Mathf.Min(MaxRows, members.Count);
+            SetRowCount(n);
+            var modeSprite = LoadSprite(PartyUiKit.ModeIconPath(mode));
+            for (int i = 0; i < n; i++) Paint(_rows[i], members[i], modeSprite, mode);
+        }
+
+        private void SetRowCount(int n)
+        {
+            VisibleRows = n;
+            for (int i = 0; i < _rows.Count; i++)
+                if (_rows[i].Root.gameObject.activeSelf != (i < n)) _rows[i].Root.gameObject.SetActive(i < n);
+            Root.sizeDelta = new Vector2(Width, Mathf.Max(1, n) * RowHeight + Mathf.Max(0, n - 1) * RowGap);
+        }
+
+        private static void Paint(Row r, PartyMemberView m, Sprite modeSprite, PartnerAiMode mode)
+        {
+            string key = !string.IsNullOrEmpty(m.PortraitKey) ? m.PortraitKey : m.MemberId;
+            if (r.LastPortraitKey != key || r.Face.texture == null)
             {
-                _lastMode = mode;
-                PartnerAiControlPanel.ApplyModeGem(_modeGem, _modeText, mode);
+                r.LastPortraitKey = key;
+                var cut = LoadCutout(key);
+                r.Face.texture = cut != null ? cut : m.Portrait;
             }
+            bool hasFace = r.Face.texture != null;
+            r.Face.color = hasFace ? (m.IsDowned ? new Color(0.45f, 0.45f, 0.5f, 0.85f) : Color.white) : new Color(0, 0, 0, 0);
+            r.Initial.text = hasFace ? "" : (string.IsNullOrEmpty(m.Name) ? "?" : m.Name.Substring(0, 1));
+
+            r.Role.sprite = LoadSprite(ArtFolder + "role_" + RoleKey(m));
+            r.Role.enabled = r.Role.sprite != null;
+
+            r.Name.text = m.Name ?? "";
+            r.Mode.sprite = m.IsLeader ? null : modeSprite;
+            r.Mode.enabled = r.Mode.sprite != null;
+            r.Mode.color = PartyUiKit.ModeColor(mode);
+
+            float hp = m.MaxHp > 0 ? Mathf.Clamp01(m.Hp / (float)m.MaxHp) : 0f;
+            SetFill(r.HpFill, hp);
+            r.HpFillImg.color = hp <= 0.25f ? HpLowColor : HpColor;
+            r.HpText.text = m.IsDowned ? "CAÍDO" : Mathf.Max(0, m.Hp).ToString();
+
+            bool hasMp = m.MaxMp > 0;
+            r.MpTrack.gameObject.SetActive(hasMp);
+            if (hasMp) SetFill(r.MpFill, Mathf.Clamp01(m.Mp / (float)m.MaxMp));
+        }
+
+        private static void SetFill(RectTransform fill, float f)
+        {
+            var track = (RectTransform)fill.parent;
+            float w = track.sizeDelta.x;
+            // Abaixo da largura do fim inclinado a forma vira só um fio; esconde no zero.
+            fill.gameObject.SetActive(f > 0.001f);
+            fill.sizeDelta = new Vector2(Mathf.Max(8f, w * f), 0f);
+        }
+
+        public static string RoleKey(PartyMemberView m)
+        {
+            if (!string.IsNullOrEmpty(m.RoleIcon)) return m.RoleIcon;
+            string id = (m.MemberId ?? "").ToLowerInvariant();
+            if (id.Contains("valerius") || id.Contains("koor") || id.Contains("dwarf")) return "tank";
+            if (id.Contains("aria") || id.Contains("angelica") || id.Contains("selene")) return "healer";
+            if (id.Contains("nyra") || id.Contains("lucien") || id.Contains("cibermonge")) return "mage";
+            return "dps";
+        }
+
+        public static Texture2D LoadCutout(string characterOrKey)
+        {
+            if (string.IsNullOrEmpty(characterOrKey)) return null;
+            string asset = CharacterPortraitCatalog.ResolveAssetName(characterOrKey);
+            if (string.IsNullOrEmpty(asset)) return null;
+            return Resources.Load<Texture2D>(CutoutFolder + asset + "_cut");
+        }
+
+        private static readonly Dictionary<string, Sprite> SpriteCache = new Dictionary<string, Sprite>();
+        private static Sprite LoadSprite(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            if (SpriteCache.TryGetValue(path, out var s) && s != null) return s;
+            var tex = Resources.Load<Texture2D>(path);
+            if (tex == null) return null;
+            s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+            SpriteCache[path] = s;
+            return s;
         }
     }
 }

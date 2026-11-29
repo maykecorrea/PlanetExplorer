@@ -413,7 +413,11 @@ namespace PlanetDiscover.Presentation.Party
                 Hp = u != null ? u.CurrentHp : 0,
                 MaxHp = u != null ? u.MaxHp : 0,
                 IsDowned = u != null && (u.IsDowned || u.CurrentHp <= 0),
-                Portrait = ValeriusPortrait != null ? ValeriusPortrait.Texture : null
+                Portrait = ValeriusPortrait != null ? ValeriusPortrait.Texture : null,
+                Mp = u != null ? u.CurrentMp : 0,
+                MaxMp = u != null ? u.MaxMp : 0,
+                PortraitKey = "valerius_korr",
+                RoleIcon = "tank"
             };
         }
 
@@ -521,7 +525,13 @@ namespace PlanetDiscover.Presentation.Party
             if (HudFrame == null) return;
             bool show = IsValeriusInParty;
             HudFrame.SetVisible(show);
-            if (show && Settings != null) HudFrame.Refresh(BuildValeriusView(), Settings.Mode);
+            if (show && Settings != null)
+            {
+                // Barra lateral: só os parceiros (o herói já está no cartão de identidade, com o retrato dele).
+                var views = BuildMemberViews();
+                views.RemoveAll(v => v.IsLeader);
+                HudFrame.Refresh(views, Settings.Mode);
+            }
         }
 
         private void LateUpdate()

@@ -34,6 +34,19 @@ namespace PlanetDiscover.Editor
         private static UIDocument _doc;
         private static readonly StringBuilder Status = new StringBuilder();
 
+        /// <summary>Só o HUD (cartão + barra lateral da party): -executeMethod ...IntegBuildCaptureRunner.RunHudOnly</summary>
+        public static void RunHudOnly()
+        {
+            string o = Environment.GetEnvironmentVariable("PD_INTEG_CAPTURE_DIR");
+            if (string.IsNullOrEmpty(o)) o = "/var/tmp/integ_captures";
+            string dir = Path.Combine(o, "05_hud");
+            Directory.CreateDirectory(dir);
+            int code = 0;
+            try { CharacterPortraitCaptureHarness.CaptureTo(dir); }
+            catch (Exception ex) { Debug.LogError("[IntegCapture] hud FAIL " + ex); code = 1; }
+            EditorApplication.Exit(code);
+        }
+
         public static void Run()
         {
             _out = Environment.GetEnvironmentVariable("PD_INTEG_CAPTURE_DIR");

@@ -99,16 +99,18 @@ namespace PlanetDiscover.Editor
             // identidade — o overlay Aion é do mundo aberto e, empilhado aqui, cobria o retrato e duplicava as barras.
             GameObject aionHost = null;
             var partyFrame = PlanetDiscover.Presentation.Party.HudPartyFrame.Build(canvasGo.transform);
-            partyFrame.Refresh(new PlanetDiscover.Presentation.Party.PartyMemberView
+            partyFrame.Refresh(new System.Collections.Generic.List<PlanetDiscover.Presentation.Party.PartyMemberView>
             {
-                MemberId = "valerius", Name = "Valerius Korr", Role = "Companheiro", Hp = 80, MaxHp = 80,
-                Portrait = CharacterPortraitView.LoadForCharacter("valerius")
+                new PlanetDiscover.Presentation.Party.PartyMemberView { MemberId = "valerius_korr", Name = "Valerius Korr", Hp = 612, MaxHp = 640, Mp = 90, MaxMp = 120, RoleIcon = "tank" },
+                new PlanetDiscover.Presentation.Party.PartyMemberView { MemberId = "koor_dwarf", Name = "Koor", Hp = 388, MaxHp = 520, Mp = 40, MaxMp = 80, RoleIcon = "dps" },
+                new PlanetDiscover.Presentation.Party.PartyMemberView { MemberId = "aria", Name = "Aria", Hp = 96, MaxHp = 410, Mp = 210, MaxMp = 260, RoleIcon = "healer" },
+                new PlanetDiscover.Presentation.Party.PartyMemberView { MemberId = "nyra_astria", Name = "Nyra Astria", Hp = 455, MaxHp = 455, Mp = 300, MaxMp = 300, RoleIcon = "mage" }
             }, PlanetDiscover.Core.Story.PartnerAiMode.Defensive);
             aionHost = partyFrame.Root.gameObject;
 
             SaveCameraPng(cam, Path.Combine(destDir, "hud_full.png"));
             SaveCrop(cam, Path.Combine(destDir, "hud_identity.png"), 0, Height - 280, 520, 250);
-            SaveCrop(cam, Path.Combine(destDir, "hud_party.png"), 0, Height - 260, 400, 230);
+            SaveCrop(cam, Path.Combine(destDir, "hud_party.png"), 0, Height - 420, 480, 420);
 
             // Seletor: grade UGUI (o picker in-game é UITK; no batch o PanelSettings não pinta nesta câmera).
             if (hudHost != null) hudHost.SetActive(false);
