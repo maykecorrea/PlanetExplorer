@@ -165,6 +165,19 @@ namespace PlanetDiscover.Tests.EditMode
             }
         }
 
+        [Test]
+        public void PillarStoneEmission_MaterialSlotsMapToParts()
+        {
+            Assert.AreEqual(PillarActivationGlow.StoneEmissionPart.Crystal, PillarActivationGlow.ClassifyPart("turquoise"));
+            Assert.AreEqual(PillarActivationGlow.StoneEmissionPart.Trim, PillarActivationGlow.ClassifyPart("gilt (Instance)"));
+            Assert.AreEqual(PillarActivationGlow.StoneEmissionPart.Trim, PillarActivationGlow.ClassifyPart("electrum"));
+            Assert.AreEqual(PillarActivationGlow.StoneEmissionPart.Trim, PillarActivationGlow.ClassifyPart("collars"));
+            Assert.AreEqual(PillarActivationGlow.StoneEmissionPart.Recess, PillarActivationGlow.ClassifyPart("graphite"));
+            Assert.AreEqual(PillarActivationGlow.StoneEmissionPart.Body, PillarActivationGlow.ClassifyPart("stone.001"));
+            Assert.AreEqual(PillarActivationGlow.StoneEmissionPart.Body, PillarActivationGlow.ClassifyPart("Prop_cavern_light_pillar_4sides_em_6000"));
+            Assert.AreEqual(PillarActivationGlow.StoneEmissionPart.Body, PillarActivationGlow.ClassifyPart(null));
+        }
+
         // ───────────── Enigma dos 4 Pilares ─────────────
         private static readonly CavernPillarSymbol[] Wrong = { CavernPillarSymbol.JaggedC, CavernPillarSymbol.DestinyArrow, CavernPillarSymbol.DiamondPrism, CavernPillarSymbol.ArcC };
 

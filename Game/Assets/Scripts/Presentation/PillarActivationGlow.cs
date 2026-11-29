@@ -27,17 +27,20 @@ namespace PlanetDiscover.Presentation
         public Vector3 TopWorld => transform.position + Vector3.up * _height;
 
         private readonly List<Renderer> _pillarRenderers = new List<Renderer>();
+        // Emissão da PEDRA: cada slot de material do FBX (turquoise = cristal, gilt/electrum/collars = arestas/frisos,
+        // graphite = nicho do emblema, stone/basalt = corpo) recebe a cor do estado por MaterialPropertyBlock por slot.
+        public enum StoneEmissionPart { Body = 0, Trim = 1, Recess = 2, Crystal = 3 }
+        private struct EmissiveSlot { public Renderer R; public int Slot; public StoneEmissionPart Part; public Color Orig; }
+        private readonly List<EmissiveSlot> _slots = new List<EmissiveSlot>();
         private readonly List<Material> _instancedMats = new List<Material>();
-        private readonly List<Color> _origEmission = new List<Color>();
+        private MaterialPropertyBlock _stoneMpb;
+        public int EmissiveSlotCount => _slots.Count;
         private Light _light;
         private Color _lightOrigColor;
         private float _lightOrigIntensity;
         private float _height = 4.6f;
         private float _halfW = 0.6f;
 
-        private LineRenderer[] _edges;      // 4 arestas verticais
-        private LineRenderer[] _bands;      // 3 faixas de runa (anéis horizontais)
-        private float[] _bandHeights;
         private MeshRenderer _emblem, _crystalGlow, _shaftA, _shaftB, _baseGlow;
         private ParticleSystem _motes;
         private MaterialPropertyBlock _mpb;
@@ -64,14 +67,23 @@ namespace PlanetDiscover.Presentation
                     var r = _pillarRenderers[i];
                     if (r == null || r is ParticleSystemRenderer) continue;
                     if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
-                    // instância do material só deste pilar, com emissão ligada (variante _EMISSION do URP Lit)
-                    var m = r.material;
-                    if (m.HasProperty(EmissionId))
+                    // _EMISSION é keyword (não vai por MPB): liga uma vez por instância no Bind; a COR vai por MPB a cada frame.
+                    var shared = r.sharedMaterials;
+                    bool needs = false;
+                    for (int j = 0; j < shared.Length; j++) if (shared[j] != null && shared[j].HasProperty(EmissionId)) needs = true;
+                    if (!needs) continue;
+                    var mats = r.materials; // uma alocação no Bind (instâncias só deste pilar)
+                    for (int j = 0; j < mats.Length; j++)
                     {
+                        var m = mats[j];
+                        if (m == null || !m.HasProperty(EmissionId)) continue;
+                        bool wasOn = m.IsKeywordEnabled("_EMISSION");
+                        Color orig = wasOn ? m.GetColor(EmissionId) : Color.black;
                         m.EnableKeyword("_EMISSION");
                         m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                        m.SetColor(EmissionId, orig);
                         _instancedMats.Add(m);
-                        _origEmission.Add(m.GetColor(EmissionId));
+                        _slots.Add(new EmissiveSlot { R = r, Slot = j, Part = ClassifyPart(shared[j] != null ? shared[j].name : m.name), Orig = orig });
                     }
                 }
                 if (any)
@@ -105,38 +117,18 @@ namespace PlanetDiscover.Presentation
             Apply(0f);
         }
 
+        /// <summary>Qual parte do pilar é este material (nomes do FBX cavern_light_pillar_4sides).</summary>
+        public static StoneEmissionPart ClassifyPart(string materialName)
+        {
+            string n = (materialName ?? "").ToLowerInvariant();
+            if (n.Contains("turquoise") || n.Contains("crystal") || n.Contains("cristal") || n.Contains("glow")) return StoneEmissionPart.Crystal;
+            if (n.Contains("gilt") || n.Contains("electrum") || n.Contains("collar") || n.Contains("gold")) return StoneEmissionPart.Trim;
+            if (n.Contains("graphite") || n.Contains("emblem") || n.Contains("recess")) return StoneEmissionPart.Recess;
+            return StoneEmissionPart.Body;
+        }
+
         private void BuildOverlays()
         {
-            var lineMat = PillarGlowAssets.LineMat;
-            _edges = new LineRenderer[4];
-            Vector3 right = Vector3.Cross(Vector3.up, _faceDir).normalized;
-            for (int i = 0; i < 4; i++)
-            {
-                float sx = (i == 0 || i == 3) ? -1f : 1f, sz = (i < 2) ? -1f : 1f;
-                Vector3 off = (right * sx + _faceDir * sz) * _halfW;
-                var lr = MakeLine("RuneEdge_" + i, lineMat, 0.035f);
-                lr.transform.localPosition = off;
-                lr.positionCount = 2;
-                lr.SetPosition(0, Vector3.up * (_height * EdgeBottom));
-                lr.SetPosition(1, Vector3.up * (_height * EdgeBottom));
-                _edges[i] = lr;
-            }
-            _bandHeights = new[] { EdgeBottom, 0.5f, EdgeTop }; // base, frente da varredura (móvel), topo do fuste
-            _bands = new LineRenderer[_bandHeights.Length];
-            for (int k = 0; k < _bands.Length; k++)
-            {
-                var lr = MakeLine("RuneBand_" + k, lineMat, k == 1 ? 0.05f : 0.03f);
-                lr.loop = true;
-                lr.positionCount = 4;
-                float y = _bandHeights[k] * _height;
-                for (int i = 0; i < 4; i++)
-                {
-                    float sx = (i == 0 || i == 3) ? -1f : 1f, sz = (i < 2) ? -1f : 1f;
-                    lr.SetPosition(i, (right * sx + _faceDir * sz) * (_halfW * 1.02f) + Vector3.up * y);
-                }
-                _bands[k] = lr;
-            }
-
             _emblem = MakeQuad("Emblem", PillarGlowAssets.GlyphMat(0), _faceDir * (_halfW * 1.10f) + Vector3.up * (_height * EmblemHeight), _halfW * 1.55f);
             _crystalGlow = MakeQuad("CrystalGlow", PillarGlowAssets.SoftMat, Vector3.up * (_height * 0.97f), 2.2f);
             _baseGlow = MakeQuad("BaseGlow", PillarGlowAssets.SoftMat, Vector3.up * 0.06f, 3.6f);
@@ -172,20 +164,6 @@ namespace PlanetDiscover.Presentation
             pr.receiveShadows = false;
         }
 
-        private LineRenderer MakeLine(string n, Material m, float width)
-        {
-            var go = new GameObject(n);
-            go.transform.SetParent(transform, false);
-            var lr = go.AddComponent<LineRenderer>();
-            lr.useWorldSpace = false;
-            lr.sharedMaterial = m;
-            lr.widthMultiplier = width;
-            lr.alignment = LineAlignment.View;
-            lr.numCapVertices = 2;
-            lr.shadowCastingMode = ShadowCastingMode.Off;
-            lr.receiveShadows = false;
-            return lr;
-        }
 
         private MeshRenderer MakeQuad(string n, Material m, Vector3 localPos, float size)
         {
@@ -254,7 +232,7 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private const float EdgeBottom = 0.16f, EdgeTop = 0.80f, EmblemHeight = 0.46f;
+        private const float EmblemHeight = 0.46f;
 
         private void Apply(float dt)
         {
@@ -269,43 +247,31 @@ namespace PlanetDiscover.Presentation
             Color alt = State == PillarGlowState.Solved ? Color.Lerp(Blue, Purple, 0.5f + 0.5f * Mathf.Sin(_time * 1.7f)) : c;
             float k = on ? 1f : 0f;
 
-            // Emissão do próprio pilar (cristal + emblema do modelo)
-            for (int i = 0; i < _instancedMats.Count; i++)
+            // Emissão da própria pedra, em ordem base→topo: frisos/arestas → nicho do emblema → cristal
+            if (_stoneMpb == null) _stoneMpb = new MaterialPropertyBlock();
+            float trimLit = Mathf.Clamp01(sweepEase / 0.45f);
+            float recessLit = Mathf.Clamp01((sweepEase - 0.30f) / 0.35f);
+            float crystalLit = Mathf.Clamp01((sweepEase - 0.65f) / 0.35f);
+            for (int i = 0; i < _slots.Count; i++)
             {
-                var m = _instancedMats[i];
-                if (m == null) continue;
-                m.SetColor(EmissionId, on ? c * (1.4f + 1.4f * sweepEase) * pulse : _origEmission[i]);
-            }
-            // Arestas: acendem de baixo para cima
-            for (int i = 0; i < _edges.Length; i++)
-            {
-                var lr = _edges[i];
-                lr.enabled = on;
-                if (!on) continue;
-                lr.SetPosition(1, Vector3.up * (_height * Mathf.Lerp(EdgeBottom, EdgeTop, sweepEase)));
-                Color ec = ((i & 1) == 0 ? c : alt) * (1.5f * pulse);
-                lr.startColor = ec; lr.endColor = ec * 0.55f;
-            }
-            for (int k2 = 0; k2 < _bands.Length; k2++)
-            {
-                var lr = _bands[k2];
-                float lit;
-                if (k2 == 1)
+                var sl = _slots[i];
+                if (sl.R == null) continue;
+                Color e;
+                if (!on) e = sl.Orig;
+                else switch (sl.Part)
                 {
-                    // anel de luz que sobe com a varredura e some ao chegar no topo
-                    float y = _height * Mathf.Lerp(EdgeBottom, EdgeTop, sweepEase);
-                    lr.transform.localPosition = Vector3.up * (y - _height * 0.5f);
-                    lit = _sweep < 1f ? 1f : 0f;
+                    case StoneEmissionPart.Crystal: e = Color.Lerp(c, Color.white, 0.25f) * ((1.2f + 4.2f * crystalLit) * pulse); break;
+                    case StoneEmissionPart.Trim: e = ((i & 1) == 0 ? c : alt) * ((0.25f + 2.1f * trimLit) * pulse); break;
+                    case StoneEmissionPart.Recess: e = c * ((0.15f + 1.5f * recessLit) * pulse); break;
+                    default: e = c * (0.06f * trimLit); break; // corpo: só um véu da cor
                 }
-                else lit = Mathf.Clamp01((Mathf.Lerp(EdgeBottom, EdgeTop, sweepEase) - _bandHeights[k2]) / 0.06f + (k2 == 0 ? 0.35f : 0f)) * 0.55f;
-                lr.enabled = on && lit > 0.01f;
-                if (!lr.enabled) continue;
-                Color bc = ((k2 & 1) == 0 ? alt : c) * (1.8f * lit * pulse);
-                lr.startColor = bc; lr.endColor = bc;
+                sl.R.GetPropertyBlock(_stoneMpb, sl.Slot);
+                _stoneMpb.SetColor(EmissionId, e);
+                sl.R.SetPropertyBlock(_stoneMpb, sl.Slot);
             }
             float emb = on ? Mathf.Clamp01((sweepEase - 0.35f) / 0.25f) : 0.18f;
             SetColor(_emblem, (on ? c : CyanWhite * 0.25f) * (on ? 2.4f * pulse * emb + 0.1f : 1f));
-            SetColor(_crystalGlow, c * (on ? (0.9f + 1.8f * Mathf.Clamp01((sweepEase - 0.85f) / 0.15f)) * pulse : 0f));
+            SetColor(_crystalGlow, c * (on ? (0.35f + 0.75f * crystalLit) * pulse : 0f)); // halo discreto: quem brilha é o cristal
             SetColor(_baseGlow, c * (on ? 0.55f * pulse * sweepEase : 0f));
             float sh = on ? _shaft * _shaft : 0f;
             _shaftA.enabled = _shaftB.enabled = sh > 0.01f;

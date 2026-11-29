@@ -19,6 +19,7 @@ namespace PlanetDiscover.Presentation
         public static readonly Color MiasmaDark = new Color(0.10f, 0.02f, 0.16f, 1f);
 
         private static Texture2D _sigilGlow, _softLine, _softBlob, _chunk, _ring, _portal, _crack;
+        private static Material _scorchMat; private static Texture2D _scorch;
         private static Material _lineMat, _glowMat, _emberMat, _crackMat, _smokeMat, _debrisMat, _ringMat, _portalMat, _portalRimMat;
 
         public static Texture2D SigilGlowTexture
@@ -280,6 +281,43 @@ namespace PlanetDiscover.Presentation
             return m;
         }
 
+        /// <summary>Decalque de chão queimado/vazio sob o sigilo (alfa; desenha antes das linhas aditivas).</summary>
+        public static Material ScorchMat
+        {
+            get
+            {
+                if (_scorchMat != null) return _scorchMat;
+                _scorchMat = AlphaBlend(ScorchTexture, "pd_dark_scorch");
+                if (_scorchMat != null) _scorchMat.renderQueue = 2990;
+                return _scorchMat;
+            }
+        }
+
+        public static Texture2D ScorchTexture
+        {
+            get
+            {
+                if (_scorch != null) return _scorch;
+                const int n = 128;
+                var px = new Color32[n * n];
+                for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float u = (x + 0.5f) / n * 2f - 1f, v = (y + 0.5f) / n * 2f - 1f;
+                    float r = Mathf.Sqrt(u * u + v * v);
+                    float ang = Mathf.Atan2(v, u);
+                    // borda irregular (queimado), núcleo quase opaco; ruído em anéis para não ficar um disco liso
+                    float edge = 0.80f + 0.07f * Mathf.Sin(ang * 5f + 0.7f) + 0.05f * Mathf.Sin(ang * 11f + 2.1f) + 0.03f * Mathf.Sin(ang * 23f);
+                    float a = 1f - Mathf.SmoothStep(edge - 0.38f, edge, r);
+                    float grain = 0.86f + 0.14f * Mathf.Sin(u * 37f + Mathf.Sin(v * 23f) * 2f) * Mathf.Sin(v * 41f);
+                    a = Mathf.Clamp01(a * grain);
+                    px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                }
+                _scorch = MakeTex("pd_dark_scorch", n, n, px, TextureWrapMode.Clamp);
+                return _scorch;
+            }
+        }
+
         public static Material LineMat => _lineMat != null ? _lineMat : (_lineMat = Additive(SoftLine));
         public static Material GlowMat => _glowMat != null ? _glowMat : (_glowMat = Additive(SigilGlowTexture));
         public static Material EmberMat => _emberMat != null ? _emberMat : (_emberMat = Additive(SoftBlobAdditive));
@@ -344,8 +382,8 @@ namespace PlanetDiscover.Presentation
         private const int CircleSegments = 64;
         private LineRenderer _outer, _inner, _star;
         private Vector3[] _outerPts, _innerPts, _starPts;
-        private MeshRenderer _glow, _ticks, _crack, _ring, _portal, _portalRim;
-        private ParticleSystem _smoke, _embers, _debris, _motes;
+        private MeshRenderer _scorch, _glow, _ticks, _crack, _ring, _portal, _portalRim;
+        private ParticleSystem _smoke, _lowSmoke, _embers, _debris, _motes;
         private Light _light;
         private MaterialPropertyBlock _mpb;
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -355,6 +393,7 @@ namespace PlanetDiscover.Presentation
         private bool _playing, _burstDone, _usesDirt, _boss;
         private bool _hasLight;
         public bool IsPlaying => _playing;
+        private bool _lowSmokeOn;
         public float Elapsed => _t;
 
         public static int ActiveLights { get; private set; }
@@ -376,6 +415,7 @@ namespace PlanetDiscover.Presentation
             HeptagramSigilGeometry.FillStarPolyline(sx, sz);
             for (int i = 0; i < 8; i++) _starPts[i] = new Vector3(sx[i], 0f, sz[i]);
 
+            _scorch = MakeQuad("ScorchVoid", DarkSpawnVfxAssets.ScorchMat, DarkSpawnVfxAssets.GroundQuad, 0.012f);
             _glow = MakeQuad("SigilGlow", DarkSpawnVfxAssets.GlowMat, DarkSpawnVfxAssets.GroundQuad, 0.025f);
             _crack = MakeQuad("Cracks", DarkSpawnVfxAssets.CrackMat, DarkSpawnVfxAssets.GroundQuad, 0.02f);
             _ticks = MakeQuad("RuneTicks", DarkSpawnVfxAssets.LineMat, DarkSpawnVfxAssets.RuneTicksMesh, 0.035f);
@@ -424,18 +464,48 @@ namespace PlanetDiscover.Presentation
                 var em = _embers.emission; em.rateOverTime = 0f;
             }
 
-            _debris = MakeParticles("Debris", DarkSpawnVfxAssets.DebrisMat, maxParticles: 26);
+            // Terra: nuvem baixa de poeira escura que estoura para os lados (os "pontinhos" pretos liam como sujeira de tela)
+            _debris = MakeParticles("DirtBurst", DarkSpawnVfxAssets.SmokeMat, maxParticles: 24);
             {
                 var m = _debris.main;
-                m.startLifetime = new ParticleSystem.MinMaxCurve(0.7f, 1.2f);
-                m.startSpeed = new ParticleSystem.MinMaxCurve(3.0f, 6.5f);
-                m.startSize = new ParticleSystem.MinMaxCurve(0.04f, 0.14f);
+                m.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.5f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(1.2f, 2.8f);
+                m.startSize = new ParticleSystem.MinMaxCurve(0.45f, 1.0f);
                 m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-                m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.22f, 0.17f, 0.15f, 1f), new Color(0.10f, 0.08f, 0.09f, 1f));
-                m.gravityModifier = 2.2f;
-                var sh = _debris.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 32f; sh.radius = 0.5f; sh.rotation = new Vector3(-90f, 0f, 0f);
-                var rot = _debris.rotationOverLifetime; rot.enabled = true; rot.z = new ParticleSystem.MinMaxCurve(-6f, 6f);
+                m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.24f, 0.18f, 0.15f, 0.80f), new Color(0.11f, 0.08f, 0.09f, 0.90f));
+                m.gravityModifier = 0.35f;
+                var sh = _debris.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Circle; sh.radius = 0.35f; sh.rotation = new Vector3(-90f, 0f, 0f);
+                var lim = _debris.limitVelocityOverLifetime; lim.enabled = true; lim.limit = 0.4f; lim.dampen = 0.18f;
+                var col = _debris.colorOverLifetime; col.enabled = true;
+                var g = new Gradient();
+                g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                    new[] { new GradientAlphaKey(0.9f, 0f), new GradientAlphaKey(0.6f, 0.4f), new GradientAlphaKey(0f, 1f) });
+                col.color = g;
+                var sol = _debris.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.7f, 1f, 1.7f));
                 var em = _debris.emission; em.rateOverTime = 0f;
+            }
+
+            // Miasma rasteiro: densa, baixa, espalha pelo chão a partir do sigilo
+            _lowSmoke = MakeParticles("LowMiasma", DarkSpawnVfxAssets.SmokeMat, maxParticles: 48);
+            {
+                var m = _lowSmoke.main;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(1.8f, 2.8f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(0.15f, 0.55f);
+                m.startSize = new ParticleSystem.MinMaxCurve(1.2f, 2.3f);
+                m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+                m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.34f, 0.08f, 0.50f, 0.62f), new Color(0.08f, 0.01f, 0.12f, 0.85f));
+                m.gravityModifier = 0f;
+                var sh = _lowSmoke.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Circle; sh.radius = 0.75f; sh.rotation = new Vector3(-90f, 0f, 0f);
+                var vel = _lowSmoke.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
+                vel.x = new ParticleSystem.MinMaxCurve(0f, 0f); vel.y = new ParticleSystem.MinMaxCurve(0.04f, 0.14f); vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
+                var col = _lowSmoke.colorOverLifetime; col.enabled = true;
+                var g = new Gradient();
+                g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.2f), new GradientAlphaKey(0.8f, 0.6f), new GradientAlphaKey(0f, 1f) });
+                col.color = g;
+                var sol = _lowSmoke.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.75f, 1f, 1.5f));
+                var rot = _lowSmoke.rotationOverLifetime; rot.enabled = true; rot.z = new ParticleSystem.MinMaxCurve(-0.4f, 0.4f);
+                var em = _lowSmoke.emission; em.rateOverTime = 0f;
             }
 
             _motes = MakeParticles("PurpleMotes", DarkSpawnVfxAssets.EmberMat, maxParticles: 16);
@@ -541,6 +611,8 @@ namespace PlanetDiscover.Presentation
             _portal.gameObject.SetActive(!_usesDirt);
             _portalRim.gameObject.SetActive(!_usesDirt);
             _crack.gameObject.SetActive(_usesDirt);
+            SetAlpha(_scorch, DarkSpawnVfxAssets.MiasmaDark, 0f);
+            _lowSmokeOn = false;
             SetAlpha(_glow, DarkSpawnVfxAssets.SigilViolet, 0f);
             SetAlpha(_ticks, DarkSpawnVfxAssets.SigilViolet, 0f);
             SetAlpha(_crack, DarkSpawnVfxAssets.SigilViolet, 0f);
@@ -562,6 +634,7 @@ namespace PlanetDiscover.Presentation
             _smoke.Simulate(dt, true, false, false);
             _embers.Simulate(dt, true, false, false);
             _debris.Simulate(dt, true, false, false);
+            _lowSmoke.Simulate(dt, true, false, false);
             _motes.Simulate(dt, true, false, false);
         }
 
@@ -592,6 +665,18 @@ namespace PlanetDiscover.Presentation
             SetAlpha(_ticks, DarkSpawnVfxAssets.SigilViolet * 1.6f, Mathf.Clamp01((draw01 - 0.6f) / 0.4f) * fade);
             SetAlpha(_glow, DarkSpawnVfxAssets.SigilViolet * 1.15f, draw01 * fade * pulse * 0.9f);
 
+            // Chão escurece: decalque queimado/vazio cresce com o desenho e fica até o fim
+            float scorchGrow = Mathf.Clamp01(_t / (_draw + 0.35f));
+            _scorch.transform.localScale = Vector3.one * Mathf.Lerp(0.55f, _usesDirt ? 1.45f : 1.2f, 1f - (1f - scorchGrow) * (1f - scorchGrow));
+            SetAlpha(_scorch, new Color(0.035f, 0.0f, 0.055f, 1f), Mathf.SmoothStep(0f, 1f, scorchGrow) * fade * (_usesDirt ? 0.92f : 0.7f));
+            if (!_lowSmokeOn && _t >= _draw * 0.5f)
+            {
+                _lowSmokeOn = true;
+                var le = _lowSmoke.emission; le.rateOverTime = _boss ? 44f : 26f;
+                _lowSmoke.Play(true);
+                _lowSmoke.Emit(_boss ? 16 : 10);
+            }
+
             // 2) Estouro: rachaduras + terra + onda escura (ou portal para voador)
             if (!_burstDone && _t >= _draw)
             {
@@ -600,7 +685,7 @@ namespace PlanetDiscover.Presentation
                 _smoke.Play(true);
                 var ee = _embers.emission; ee.rateOverTime = _boss ? 16f : 9f;
                 _embers.Play(true);
-                if (_usesDirt) _debris.Emit(_boss ? 22 : 12);
+                if (_usesDirt) { _debris.Play(true); _debris.Emit(_boss ? 20 : 12); }
                 SfxLibrary.PlayAt("monsters", "respawn", transform.position, _boss ? 1f : 0.7f);
                 SfxLibrary.PlayAt("skills", "impact_dark", transform.position, _boss ? 0.8f : 0.4f);
             }
@@ -629,6 +714,7 @@ namespace PlanetDiscover.Presentation
             if (_t > riseEnd + 0.2f)
             {
                 var em = _smoke.emission; em.rateOverTime = 0f;
+                var le = _lowSmoke.emission; le.rateOverTime = 0f;
                 var ee = _embers.emission; ee.rateOverTime = 0f;
                 var me = _motes.emission; me.rateOverTime = 0f;
             }
@@ -687,6 +773,7 @@ namespace PlanetDiscover.Presentation
             _smoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             _embers.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             _debris.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            _lowSmoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             _motes.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             gameObject.SetActive(false);
             DarkSpawnVfxPool.Release(this);
