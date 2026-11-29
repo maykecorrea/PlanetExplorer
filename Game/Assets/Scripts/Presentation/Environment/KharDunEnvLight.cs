@@ -21,7 +21,9 @@ namespace PlanetDiscover.Presentation
             Steady = 0,
             Fire = 1,
             CrystalPulse = 2,
-            Magma = 3
+            Magma = 3,
+            /// <summary>Luz AAA: lanterna/tocha de mina (flicker menor e mais rápido que a fogueira).</summary>
+            Torch = 4
         }
 
         public const int MaxActiveDesktop = 12;
@@ -38,9 +40,17 @@ namespace PlanetDiscover.Presentation
         public float CullDistance = 40f;
         [Tooltip("Prioridade no orçamento: maior ganha empate de distância (fogueira/checkpoint > cristal decorativo).")]
         public float Priority = 1f;
+        [Tooltip("Luz AAA: pode ganhar sombra suave quando for a fonte permitida mais próxima do herói (orçamento: " +
+                 "KharDunLightingProfile.MaxShadowedDesktop). false = o componente nunca mexe na sombra desta luz.")]
+        public bool AllowShadows;
+        [Tooltip("Distância máxima (m) do herói para esta luz ganhar sombra.")]
+        public float ShadowDistance = KharDunLightingProfile.DefaultShadowDistance;
 
         private static readonly List<KharDunEnvLight> Registered = new List<KharDunEnvLight>(64);
-        private static readonly List<KharDunEnvLight> SortBuffer = new List<KharDunEnvLight>(64);
+        private static readonly List<KharDunEnvLight> BudgetLights = new List<KharDunEnvLight>(64);
+        private static readonly List<KharDunLightingProfile.BudgetInput> BudgetInputs = new List<KharDunLightingProfile.BudgetInput>(64);
+        private static bool[] _activeBuf = new bool[64];
+        private static bool[] _shadowBuf = new bool[64];
         private static float _nextBudgetTime;
         private static int _budgetFrame = -1;
         private static KharDunSceneRuntimeController _runtime;
@@ -48,8 +58,10 @@ namespace PlanetDiscover.Presentation
         private Light _light;
         private float _seed;
         private bool _allowedByBudget = true;
-        private float _sortKey;
+        private bool _shadowByBudget;
         private Vector3 _basePos;
+        private Color _baseColor;
+        private Color _emberColor;
 
         private void Awake()
         {
@@ -58,9 +70,10 @@ namespace PlanetDiscover.Presentation
             {
                 if (BaseIntensity <= 0f) BaseIntensity = _light.intensity;
                 if (BaseRange <= 0f) BaseRange = _light.range;
+                _baseColor = _light.color;
+                _emberColor = KharDunLightingProfile.EmberTint(_baseColor);
             }
-            Vector3 p = transform.position;
-            _seed = Mathf.Abs(p.x * 12.9898f + p.z * 78.233f) % 97f;
+            _seed = KharDunLightingProfile.SeedFromPosition(transform.position);
             _basePos = transform.localPosition;
         }
 
@@ -90,6 +103,11 @@ namespace PlanetDiscover.Presentation
             {
                 RunBudgetIfDue();
                 if (_light.enabled != _allowedByBudget) _light.enabled = _allowedByBudget;
+                if (AllowShadows)
+                {
+                    var wanted = _allowedByBudget && _shadowByBudget ? LightShadows.Soft : LightShadows.None;
+                    if (_light.shadows != wanted) _light.shadows = wanted;
+                }
                 if (!_allowedByBudget) return;
             }
 
@@ -97,13 +115,18 @@ namespace PlanetDiscover.Presentation
             switch (LightMode)
             {
                 case Mode.Fire:
+                case Mode.Torch:
                 {
-                    float n = Mathf.PerlinNoise(_seed, t * 7.3f) * 0.62f + Mathf.PerlinNoise(_seed + 31.7f, t * 17.9f) * 0.38f;
-                    _light.intensity = BaseIntensity * (0.74f + 0.50f * n);
-                    _light.range = BaseRange * (0.94f + 0.10f * n);
+                    // Luz AAA: flicker suave em 3 oitavas (sem pisca-pisca) + cor puxa para brasa quando a chama baixa.
+                    bool torch = LightMode == Mode.Torch;
+                    KharDunLightingProfile.FireFlicker(_seed, t, torch, out float im, out float rm, out float ember);
+                    _light.intensity = BaseIntensity * im;
+                    _light.range = BaseRange * rm;
+                    _light.color = Color.Lerp(_baseColor, _emberColor, ember * 0.35f);
                     // Chama "dança": desloca a luz alguns centímetros (as sombras de contato dos props mexem junto).
-                    float jx = (Mathf.PerlinNoise(_seed + 7.1f, t * 3.1f) - 0.5f) * 0.12f;
-                    float jz = (Mathf.PerlinNoise(_seed + 13.3f, t * 3.4f) - 0.5f) * 0.12f;
+                    float amp = torch ? 0.05f : 0.10f;
+                    float jx = (Mathf.PerlinNoise(_seed + 7.1f, t * 3.1f) - 0.5f) * amp;
+                    float jz = (Mathf.PerlinNoise(_seed + 13.3f, t * 3.4f) - 0.5f) * amp;
                     transform.localPosition = _basePos + new Vector3(jx, 0f, jz);
                     break;
                 }
@@ -115,7 +138,7 @@ namespace PlanetDiscover.Presentation
                 }
                 case Mode.CrystalPulse:
                 {
-                    _light.intensity = BaseIntensity * (0.92f + 0.08f * Mathf.Sin(t * 1.25f + _seed));
+                    _light.intensity = BaseIntensity * KharDunLightingProfile.CrystalPulse(_seed, t);
                     break;
                 }
                 default:
@@ -132,33 +155,37 @@ namespace PlanetDiscover.Presentation
             _nextBudgetTime = Time.unscaledTime + BudgetIntervalSeconds;
 
             Vector3 focus = ResolveFocus();
-            int maxActive = MaxActiveDesktop;
 
-            SortBuffer.Clear();
+            BudgetLights.Clear();
+            BudgetInputs.Clear();
             for (int i = 0; i < Registered.Count; i++)
             {
                 var l = Registered[i];
                 if (l == null) continue;
-                float d = (l.transform.position - focus).magnitude;
-                if (d > l.CullDistance)
+                BudgetLights.Add(l);
+                BudgetInputs.Add(new KharDunLightingProfile.BudgetInput
                 {
-                    l._allowedByBudget = false;
-                    continue;
-                }
-                l._sortKey = d / Mathf.Max(0.1f, l.Priority);
-                SortBuffer.Add(l);
+                    Distance = (l.transform.position - focus).magnitude,
+                    Priority = l.Priority,
+                    CullDistance = l.CullDistance,
+                    AllowShadows = l.AllowShadows,
+                    ShadowDistance = l.ShadowDistance
+                });
             }
+            int n = BudgetLights.Count;
+            if (_activeBuf.Length < n) { _activeBuf = new bool[n * 2]; _shadowBuf = new bool[n * 2]; }
+            KharDunLightingProfile.SelectBudget(BudgetInputs, MaxActiveDesktop, KharDunLightingProfile.MaxShadowedDesktop, _activeBuf, _shadowBuf);
 
-            SortBuffer.Sort((a, b) => a._sortKey.CompareTo(b._sortKey));
             float lit = 0f;
-            for (int i = 0; i < SortBuffer.Count; i++)
+            for (int i = 0; i < n; i++)
             {
-                var l = SortBuffer[i];
-                l._allowedByBudget = i < maxActive;
+                var l = BudgetLights[i];
+                l._allowedByBudget = _activeBuf[i];
+                l._shadowByBudget = _shadowBuf[i];
                 if (!l._allowedByBudget || l._light == null) continue;
                 // Contribuição aproximada no herói (queda suave do URP: (1 - (d/r)^2)^2).
                 float r = Mathf.Max(0.1f, l.BaseRange);
-                float x = Mathf.Clamp01((l.transform.position - focus).magnitude / r);
+                float x = Mathf.Clamp01(BudgetInputs[i].Distance / r);
                 float fall = (1f - x * x);
                 lit += l.BaseIntensity * fall * fall;
             }
