@@ -102,6 +102,31 @@ namespace PlanetDiscover.Presentation.UI
             }
             return from;
         }
+
+        /// <summary>
+        /// Coluna esquerda: Movimento, Câmera e Combate (WASD, Shift, Q/E, Space, 1–8, R).
+        /// Coluna direita: Mundo, Geral, Superfície e Interface. Toda ação aparece em uma das duas.
+        /// </summary>
+        public static bool IsLeftColumnGroup(string group)
+        {
+            return group == "Movimento"
+                || group == "Câmera"
+                || group == "Combate";
+        }
+
+        public static void SplitColumns(IList<Row> rows, List<int> leftIndices, List<int> rightIndices)
+        {
+            if (leftIndices == null) throw new ArgumentNullException(nameof(leftIndices));
+            if (rightIndices == null) throw new ArgumentNullException(nameof(rightIndices));
+            leftIndices.Clear();
+            rightIndices.Clear();
+            if (rows == null) return;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (IsLeftColumnGroup(rows[i].Group)) leftIndices.Add(i);
+                else rightIndices.Add(i);
+            }
+        }
     }
 
     /// <summary>
@@ -114,6 +139,18 @@ namespace PlanetDiscover.Presentation.UI
         public const string ButtonName = "AtalhosToggleButton";
         public const string ListName = "AtalhosDropdownList";
         public const string TooltipName = "AtalhosTooltipAlert";
+        public const string TitleLabel = "ATALHOS";
+        public const string SubtitleLabel = "Passe o mouse para ver o que cada um faz";
+        public const float PanelWidth = 780f;
+        public const float PanelHeight = 820f;
+        public const float TooltipMinWidth = 400f;
+        public const float TooltipPad = 14f;
+
+        const float ButtonW = 168f;
+        const float ButtonH = 56f;
+        const float RowH = 30f;
+        const float HeaderH = 22f;
+        const float ScrollTrackW = 16f;
 
         public static HudShortcutsMenu Instance { get; private set; }
 
@@ -132,23 +169,29 @@ namespace PlanetDiscover.Presentation.UI
             return true;
         }
 
-        private Font _font;
-        private Func<GameplayShortcutHost> _hostFactory;
-        private GameObject _listGo;
-        private RectTransform _listRt;
-        private RectTransform _contentRt;
-        private GameObject _tooltipGo;
-        private RectTransform _tooltipRt;
-        private Text _tooltipTitle;
-        private Text _tooltipBody;
-        private Text _tooltipHint;
-        private Text _buttonLabel;
-        private readonly List<HudShortcutsMenuModel.Row> _rows = new List<HudShortcutsMenuModel.Row>();
-        private readonly List<GameObject> _rowGos = new List<GameObject>();
-        private readonly List<Text> _keycapTexts = new List<Text>();
-        private readonly List<Image> _rowHighlights = new List<Image>();
-        private int _highlight = -1;
-        private bool _built;
+        Font _font;
+        Func<GameplayShortcutHost> _hostFactory;
+        GameObject _listGo;
+        RectTransform _listRt;
+        RectTransform _contentRt;
+        RectTransform _leftCol;
+        RectTransform _rightCol;
+        ScrollRect _scroll;
+        GameObject _tooltipGo;
+        RectTransform _tooltipRt;
+        RectTransform _tooltipInner;
+        Text _tooltipTitle;
+        Text _tooltipBody;
+        Text _tooltipHint;
+        LayoutElement _tooltipBodyLe;
+        readonly List<HudShortcutsMenuModel.Row> _rows = new List<HudShortcutsMenuModel.Row>();
+        readonly List<GameObject> _rowGos = new List<GameObject>();
+        readonly List<Text> _rowLabels = new List<Text>();
+        readonly List<RowHighlight> _highlights = new List<RowHighlight>();
+        int _highlight = -1;
+        bool _built;
+        Sprite _goldFill;
+        Sprite _goldGlow;
 
         public bool IsOpen => _listGo != null && _listGo.activeSelf;
         public int HighlightedIndex => _highlight;
@@ -186,21 +229,28 @@ namespace PlanetDiscover.Presentation.UI
             _hostFactory = hostFactory;
         }
 
-        private void OnEnable()
+        void OnEnable()
         {
             Instance = this;
             GameInputBindings.Changed += RebuildRows;
         }
 
-        private void OnDisable()
+        void OnDisable()
         {
             GameInputBindings.Changed -= RebuildRows;
             if (Instance == this) Instance = null;
         }
 
-        private void Update()
+        void OnDestroy()
+        {
+            ReleaseSprite(ref _goldFill);
+            ReleaseSprite(ref _goldGlow);
+        }
+
+        void Update()
         {
             if (!IsOpen) return;
+            if (GameInputBindings.IsTextInputFocused()) return;
             HandleGamepadNavigation();
         }
 
@@ -216,6 +266,8 @@ namespace PlanetDiscover.Presentation.UI
                 if (_highlight < 0) _highlight = HudShortcutsMenuModel.StepSelectable(_rows, -1, 1);
                 ApplyHighlight();
                 ShowTooltipFor(_highlight);
+                Canvas.ForceUpdateCanvases();
+                ScrollToHighlighted();
             }
             else
             {
@@ -223,7 +275,6 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        /// <summary>Destaque usado pela captura e pelos testes.</summary>
         public void HighlightRow(int index)
         {
             if (index < 0 || index >= _rows.Count) return;
@@ -232,6 +283,7 @@ namespace PlanetDiscover.Presentation.UI
             _highlight = index;
             ApplyHighlight();
             ShowTooltipFor(_highlight);
+            ScrollToHighlighted();
         }
 
         public void HighlightAction(GameInputAction action)
@@ -240,28 +292,69 @@ namespace PlanetDiscover.Presentation.UI
             if (i >= 0) HighlightRow(i);
         }
 
-        private void Build()
+        void Build()
         {
             if (_font == null) _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            EnsureHighlightSprites();
 
             var btn = HudUiKit.CreateFramedRect(transform, ButtonName,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-16f, -16f), new Vector2(220f, 64f), HudUiKit.TexDeityGold);
+                new Vector2(-16f, -16f), new Vector2(ButtonW, ButtonH), HudUiKit.TexDeityGold);
+            AddFill(btn.transform, new Color(0.10f, 0.08f, 0.05f, 0.72f));
             var btnHost = HudUiKit.CreateInsetHost(btn.transform, "LabelHost", HudUiKit.InsetDeity);
-            _buttonLabel = CreateText(btnHost, "AtalhosLbl", "ATALHOS", 18, FontStyle.Bold,
-                new Color(1f, 0.92f, 0.62f), TextAnchor.MiddleCenter);
-            var btnClick = btn.AddComponent<Button>();
+            CreateText(btnHost, "Label", "ATALHOS", 18, FontStyle.Bold,
+                new Color(1f, 0.93f, 0.72f), TextAnchor.MiddleCenter);
             var btnImg = btn.AddComponent<Image>();
-            btnImg.color = new Color(0f, 0f, 0f, 0.01f);
             btnImg.sprite = HudUiKit.WhiteSprite;
+            btnImg.color = new Color(1f, 1f, 1f, 0.01f);
             btnImg.raycastTarget = true;
+            var btnClick = btn.AddComponent<Button>();
+            btnClick.transition = Selectable.Transition.None;
             btnClick.targetGraphic = btnImg;
             btnClick.onClick.AddListener(Toggle);
 
             _listGo = HudUiKit.CreateFramedRect(transform, ListName,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-16f, -84f), new Vector2(440f, 640f), HudUiKit.TexPanelMain);
+                new Vector2(-16f, -16f - ButtonH - 8f), new Vector2(PanelWidth, PanelHeight), HudUiKit.TexPanelMain);
             _listRt = (RectTransform)_listGo.transform;
+            AddFill(_listGo.transform, new Color(0.05f, 0.045f, 0.03f, 0.94f));
+
+            var title = CreateText(_listRt, "PanelTitle", TitleLabel, 22, FontStyle.Bold,
+                new Color(1f, 0.90f, 0.58f), TextAnchor.MiddleCenter);
+            var titleRt = title.rectTransform;
+            titleRt.anchorMin = new Vector2(0.12f, 1f);
+            titleRt.anchorMax = new Vector2(0.88f, 1f);
+            titleRt.pivot = new Vector2(0.5f, 1f);
+            titleRt.sizeDelta = new Vector2(0f, 36f);
+            titleRt.offsetMin = new Vector2(titleRt.offsetMin.x, titleRt.offsetMin.y);
+            titleRt.offsetMax = new Vector2(titleRt.offsetMax.x, 0f);
+            titleRt.anchoredPosition = new Vector2(0f, -22f);
+
+            var divider = new GameObject("TitleDivider", typeof(RectTransform), typeof(Image));
+            var divRt = divider.GetComponent<RectTransform>();
+            divRt.SetParent(_listRt, false);
+            divRt.anchorMin = new Vector2(0.14f, 1f);
+            divRt.anchorMax = new Vector2(0.86f, 1f);
+            divRt.pivot = new Vector2(0.5f, 1f);
+            divRt.sizeDelta = new Vector2(0f, 2f);
+            divRt.anchoredPosition = new Vector2(0f, -60f);
+            var divImg = divider.GetComponent<Image>();
+            divImg.sprite = _goldFill != null ? _goldFill : HudUiKit.WhiteSprite;
+            divImg.color = new Color(1f, 0.84f, 0.42f, 0.90f);
+            divImg.raycastTarget = false;
+
+            var subtitle = CreateText(_listRt, "PanelSubtitle", SubtitleLabel, 12, FontStyle.Italic,
+                new Color(0.82f, 0.74f, 0.52f, 0.95f), TextAnchor.MiddleCenter);
+            var subRt = subtitle.rectTransform;
+            subRt.anchorMin = new Vector2(0.10f, 1f);
+            subRt.anchorMax = new Vector2(0.90f, 1f);
+            subRt.pivot = new Vector2(0.5f, 1f);
+            subRt.sizeDelta = new Vector2(0f, 24f);
+            subRt.anchoredPosition = new Vector2(0f, -64f);
+            subtitle.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+            // InsetPanelMain já recua a moldura (11% topo/base). Sem offset extra:
+            // a lista começa logo abaixo do subtítulo e vai até o inset inferior.
             var listHost = HudUiKit.CreateInsetHost(_listGo.transform, "ListInner", HudUiKit.InsetPanelMain);
 
             var viewportGo = new GameObject("Viewport", typeof(RectTransform), typeof(Image), typeof(Mask));
@@ -269,15 +362,15 @@ namespace PlanetDiscover.Presentation.UI
             var vpRt = (RectTransform)viewportGo.transform;
             vpRt.anchorMin = Vector2.zero;
             vpRt.anchorMax = Vector2.one;
-            vpRt.offsetMin = new Vector2(4f, 4f);
-            vpRt.offsetMax = new Vector2(-4f, -4f);
+            vpRt.offsetMin = new Vector2(2f, 2f);
+            vpRt.offsetMax = new Vector2(-ScrollTrackW - 6f, 0f);
             var vpImg = viewportGo.GetComponent<Image>();
             vpImg.sprite = HudUiKit.WhiteSprite;
-            vpImg.color = new Color(0f, 0f, 0f, 0.12f);
+            vpImg.color = new Color(0f, 0f, 0f, 0.01f);
             vpImg.raycastTarget = true;
             viewportGo.GetComponent<Mask>().showMaskGraphic = false;
 
-            var contentGo = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            var contentGo = new GameObject("Content", typeof(RectTransform));
             contentGo.transform.SetParent(viewportGo.transform, false);
             _contentRt = (RectTransform)contentGo.transform;
             _contentRt.anchorMin = new Vector2(0f, 1f);
@@ -285,23 +378,55 @@ namespace PlanetDiscover.Presentation.UI
             _contentRt.pivot = new Vector2(0.5f, 1f);
             _contentRt.anchoredPosition = Vector2.zero;
             _contentRt.sizeDelta = new Vector2(0f, 0f);
-            var vlg = contentGo.GetComponent<VerticalLayoutGroup>();
-            vlg.childAlignment = TextAnchor.UpperCenter;
-            vlg.childControlHeight = true;
-            vlg.childControlWidth = true;
-            vlg.childForceExpandHeight = false;
-            vlg.childForceExpandWidth = true;
-            vlg.spacing = 2f;
-            vlg.padding = new RectOffset(6, 6, 6, 6);
-            contentGo.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            var scroll = _listGo.AddComponent<ScrollRect>();
-            scroll.viewport = vpRt;
-            scroll.content = _contentRt;
-            scroll.horizontal = false;
-            scroll.vertical = true;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
-            scroll.scrollSensitivity = 28f;
+            _leftCol = MakeColumn(_contentRt, "LeftColumn", 0f, 0.5f, -6f);
+            _rightCol = MakeColumn(_contentRt, "RightColumn", 0.5f, 1f, 0f);
+
+            var track = new GameObject("Scrollbar", typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+            var trackRt = track.GetComponent<RectTransform>();
+            trackRt.SetParent(listHost, false);
+            trackRt.anchorMin = new Vector2(1f, 0f);
+            trackRt.anchorMax = new Vector2(1f, 1f);
+            trackRt.pivot = new Vector2(1f, 0.5f);
+            trackRt.sizeDelta = new Vector2(ScrollTrackW, 0f);
+            trackRt.anchoredPosition = Vector2.zero;
+            var trackImg = track.GetComponent<Image>();
+            trackImg.sprite = HudUiKit.WhiteSprite;
+            trackImg.color = new Color(0.10f, 0.08f, 0.05f, 0.92f);
+            trackImg.raycastTarget = true;
+            AddGoldFrame(trackRt);
+
+            var handleArea = new GameObject("SlidingArea", typeof(RectTransform));
+            var areaRt = handleArea.GetComponent<RectTransform>();
+            areaRt.SetParent(trackRt, false);
+            Stretch(areaRt);
+            areaRt.offsetMin = new Vector2(3f, 4f);
+            areaRt.offsetMax = new Vector2(-3f, -4f);
+
+            var handle = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+            var handleRt = handle.GetComponent<RectTransform>();
+            handleRt.SetParent(areaRt, false);
+            Stretch(handleRt);
+            var handleImg = handle.GetComponent<Image>();
+            handleImg.sprite = _goldFill != null ? _goldFill : HudUiKit.WhiteSprite;
+            handleImg.color = new Color(1f, 0.86f, 0.48f, 0.95f);
+
+            var scrollbar = track.GetComponent<Scrollbar>();
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+            scrollbar.handleRect = handleRt;
+            scrollbar.targetGraphic = handleImg;
+            scrollbar.transition = Selectable.Transition.None;
+
+            _scroll = _listGo.AddComponent<ScrollRect>();
+            _scroll.viewport = vpRt;
+            _scroll.content = _contentRt;
+            _scroll.horizontal = false;
+            _scroll.vertical = true;
+            _scroll.movementType = ScrollRect.MovementType.Clamped;
+            _scroll.scrollSensitivity = 28f;
+            _scroll.verticalScrollbar = scrollbar;
+            _scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+            _scroll.verticalScrollbarSpacing = 4f;
 
             BuildTooltip();
             RebuildRows();
@@ -309,109 +434,190 @@ namespace PlanetDiscover.Presentation.UI
             _built = true;
         }
 
-        private void BuildTooltip()
+        static RectTransform MakeColumn(RectTransform parent, string name, float xMin, float xMax, float widthPad)
         {
+            var go = new GameObject(name, typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            var rt = go.GetComponent<RectTransform>();
+            rt.SetParent(parent, false);
+            rt.anchorMin = new Vector2(xMin, 1f);
+            rt.anchorMax = new Vector2(xMax, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = new Vector2(widthPad, 0f);
+            var vlg = go.GetComponent<VerticalLayoutGroup>();
+            vlg.spacing = 1f;
+            vlg.childAlignment = TextAnchor.UpperLeft;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+            vlg.padding = new RectOffset(2, 6, 0, 8);
+            var fitter = go.GetComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            return rt;
+        }
+
+        public void RebuildRows()
+        {
+            for (int i = 0; i < _rowGos.Count; i++)
+                if (_rowGos[i] != null) DestroyGo(_rowGos[i]);
+            _rowGos.Clear();
+            _rowLabels.Clear();
+            _highlights.Clear();
+            _rows.Clear();
+            _rows.AddRange(HudShortcutsMenuModel.BuildRows());
+            if (_contentRt == null || _leftCol == null || _rightCol == null) return;
+
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                _rowGos.Add(null);
+                _rowLabels.Add(null);
+                _highlights.Add(null);
+            }
+
+            var left = new List<int>();
+            var right = new List<int>();
+            HudShortcutsMenuModel.SplitColumns(_rows, left, right);
+            for (int n = 0; n < left.Count; n++) AddRowVisual(_leftCol, left[n]);
+            for (int n = 0; n < right.Count; n++) AddRowVisual(_rightCol, right[n]);
+
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_leftCol);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_rightCol);
+            float h = Mathf.Max(
+                LayoutUtility.GetPreferredHeight(_leftCol),
+                LayoutUtility.GetPreferredHeight(_rightCol),
+                _leftCol.rect.height,
+                _rightCol.rect.height);
+            _contentRt.sizeDelta = new Vector2(0f, h);
+        }
+
+        void AddRowVisual(RectTransform col, int index)
+        {
+            var row = _rows[index];
+            if (row.IsGroupHeader)
+            {
+                var header = new GameObject("Group_" + row.Group, typeof(RectTransform), typeof(LayoutElement), typeof(Image));
+                header.transform.SetParent(col, false);
+                header.GetComponent<LayoutElement>().preferredHeight = HeaderH;
+                header.GetComponent<LayoutElement>().minHeight = HeaderH;
+                header.GetComponent<Image>().color = Color.clear;
+                header.GetComponent<Image>().raycastTarget = false;
+                CreateText(header.transform, "Grp", row.Group.ToUpperInvariant(), 13, FontStyle.Bold,
+                    new Color(0.92f, 0.78f, 0.42f), TextAnchor.MiddleLeft);
+                var line = new GameObject("Rule", typeof(RectTransform), typeof(Image));
+                var lrt = line.GetComponent<RectTransform>();
+                lrt.SetParent(header.transform, false);
+                lrt.anchorMin = new Vector2(0f, 0f);
+                lrt.anchorMax = new Vector2(1f, 0f);
+                lrt.pivot = new Vector2(0.5f, 0f);
+                lrt.sizeDelta = new Vector2(-10f, 1f);
+                lrt.anchoredPosition = new Vector2(0f, 1f);
+                line.GetComponent<Image>().sprite = HudUiKit.WhiteSprite;
+                line.GetComponent<Image>().color = new Color(0.82f, 0.64f, 0.28f, 0.55f);
+                line.GetComponent<Image>().raycastTarget = false;
+                _rowGos[index] = header;
+                return;
+            }
+
+            var rowGo = new GameObject("Row_" + row.Action, typeof(RectTransform), typeof(LayoutElement), typeof(Image), typeof(Button));
+            rowGo.transform.SetParent(col, false);
+            var le = rowGo.GetComponent<LayoutElement>();
+            le.preferredHeight = RowH;
+            le.minHeight = RowH;
+            var hit = rowGo.GetComponent<Image>();
+            hit.sprite = HudUiKit.WhiteSprite;
+            hit.color = new Color(1f, 1f, 1f, 0.01f);
+            hit.raycastTarget = true;
+            var highlight = RowHighlight.Attach((RectTransform)rowGo.transform, _goldFill, _goldGlow);
+            highlight.SetSelected(false);
+            var btn = rowGo.GetComponent<Button>();
+            btn.targetGraphic = hit;
+            btn.transition = Selectable.Transition.None;
+            int idx = index;
+            btn.onClick.AddListener(() => OnRowClicked(idx));
+            var ev = rowGo.AddComponent<HudShortcutsRowPointer>();
+            ev.Index = idx;
+            ev.Owner = this;
+
+            var keyFrame = HudUiKit.CreateFramedRect(rowGo.transform, "Keycap",
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(4f, 0f), new Vector2(86f, 26f), HudUiKit.TexCardSlot);
+            AddFill(keyFrame.transform, new Color(0.08f, 0.07f, 0.05f, 0.92f));
+            var keyHost = HudUiKit.CreateInsetHost(keyFrame.transform, "Cap", HudUiKit.InsetCardSlot);
+            CreateText(keyHost, "CapTxt", row.Keycap, 12, FontStyle.Bold,
+                new Color(1f, 0.93f, 0.72f), TextAnchor.MiddleCenter);
+
+            var label = CreateText(rowGo.transform, "Name", row.Label, 14, FontStyle.Normal,
+                new Color(0.93f, 0.89f, 0.78f), TextAnchor.MiddleLeft);
+            var nameRt = label.rectTransform;
+            nameRt.anchorMin = Vector2.zero;
+            nameRt.anchorMax = Vector2.one;
+            nameRt.offsetMin = new Vector2(96f, 1f);
+            nameRt.offsetMax = new Vector2(-6f, -1f);
+
+            _rowGos[index] = rowGo;
+            _rowLabels[index] = label;
+            _highlights[index] = highlight;
+        }
+
+        void BuildTooltip()
+        {
+            // frame_panel_main (insets ~5.5%/11%) em vez do banner (~16%/36%),
+            // para o texto nunca tocar a moldura nem invadir o rodapé.
             _tooltipGo = HudUiKit.CreateFramedRect(transform, TooltipName,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-468f, -160f), new Vector2(320f, 200f), HudUiKit.TexBanner);
+                new Vector2(-16f - PanelWidth - 12f, -16f - ButtonH - 8f),
+                new Vector2(TooltipMinWidth, 200f), HudUiKit.TexPanelMain);
             _tooltipRt = (RectTransform)_tooltipGo.transform;
-            var host = HudUiKit.CreateInsetHost(_tooltipGo.transform, "TipInner", HudUiKit.InsetBanner);
-            var col = host.gameObject.AddComponent<VerticalLayoutGroup>();
-            col.childAlignment = TextAnchor.UpperLeft;
-            col.childControlHeight = true;
-            col.childControlWidth = true;
-            col.childForceExpandHeight = false;
-            col.childForceExpandWidth = true;
-            col.spacing = 4f;
-            col.padding = new RectOffset(8, 8, 6, 6);
-            _tooltipTitle = CreateText(host, "TipTitle", "", 16, FontStyle.Bold,
-                new Color(1f, 0.90f, 0.56f), TextAnchor.UpperLeft);
-            _tooltipBody = CreateText(host, "TipBody", "", 13, FontStyle.Normal,
-                new Color(0.92f, 0.95f, 0.98f), TextAnchor.UpperLeft);
+            AddFill(_tooltipGo.transform, new Color(0.07f, 0.06f, 0.04f, 0.97f));
+            _tooltipInner = HudUiKit.CreateInsetHost(_tooltipGo.transform, "TipInner", HudUiKit.InsetPanelMain);
+
+            var pad = new GameObject("Pad", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            var padRt = pad.GetComponent<RectTransform>();
+            padRt.SetParent(_tooltipInner, false);
+            Stretch(padRt);
+            padRt.offsetMin = new Vector2(TooltipPad, TooltipPad);
+            padRt.offsetMax = new Vector2(-TooltipPad, -TooltipPad);
+            var vlg = pad.GetComponent<VerticalLayoutGroup>();
+            vlg.spacing = 8f;
+            vlg.childAlignment = TextAnchor.UpperLeft;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+            var fitter = pad.GetComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            _tooltipTitle = CreateText(padRt, "TipTitle", "", 16, FontStyle.Bold,
+                new Color(1f, 0.90f, 0.58f), TextAnchor.UpperLeft);
+            _tooltipTitle.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _tooltipTitle.verticalOverflow = VerticalWrapMode.Overflow;
+            _tooltipTitle.gameObject.AddComponent<LayoutElement>().minHeight = 20f;
+
+            _tooltipBody = CreateText(padRt, "TipBody", "", 14, FontStyle.Normal,
+                new Color(0.90f, 0.86f, 0.76f), TextAnchor.UpperLeft);
             _tooltipBody.horizontalOverflow = HorizontalWrapMode.Wrap;
-            _tooltipHint = CreateText(host, "TipHint", "", 11, FontStyle.Italic,
-                new Color(0.62f, 0.88f, 1f), TextAnchor.UpperLeft);
+            _tooltipBody.verticalOverflow = VerticalWrapMode.Overflow;
+            _tooltipBody.lineSpacing = 1.05f;
+            _tooltipBodyLe = _tooltipBody.gameObject.AddComponent<LayoutElement>();
+            _tooltipBodyLe.minHeight = 20f;
+            _tooltipBodyLe.flexibleHeight = 0f;
+
+            _tooltipHint = CreateText(padRt, "TipHint", "", 12, FontStyle.Italic,
+                new Color(0.78f, 0.70f, 0.48f), TextAnchor.UpperLeft);
+            _tooltipHint.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _tooltipHint.verticalOverflow = VerticalWrapMode.Overflow;
+            _tooltipHint.gameObject.AddComponent<LayoutElement>().minHeight = 16f;
+
             var cg = _tooltipGo.AddComponent<CanvasGroup>();
             cg.blocksRaycasts = false;
             cg.interactable = false;
             _tooltipGo.SetActive(false);
         }
 
-        public void RebuildRows()
-        {
-            for (int i = 0; i < _rowGos.Count; i++)
-                if (_rowGos[i] != null)
-                {
-                    if (Application.isPlaying) Destroy(_rowGos[i]);
-                    else DestroyImmediate(_rowGos[i]);
-                }
-            _rowGos.Clear();
-            _keycapTexts.Clear();
-            _rowHighlights.Clear();
-            _rows.Clear();
-            _rows.AddRange(HudShortcutsMenuModel.BuildRows());
-            if (_contentRt == null) return;
-
-            for (int i = 0; i < _rows.Count; i++)
-            {
-                int idx = i;
-                var row = _rows[i];
-                if (row.IsGroupHeader)
-                {
-                    var header = new GameObject("Group_" + row.Group, typeof(RectTransform), typeof(LayoutElement));
-                    header.transform.SetParent(_contentRt, false);
-                    header.GetComponent<LayoutElement>().preferredHeight = 26f;
-                    header.GetComponent<LayoutElement>().minHeight = 26f;
-                    CreateText(header.transform, "Grp", row.Group.ToUpperInvariant(), 12, FontStyle.Bold,
-                        new Color(0.98f, 0.82f, 0.40f), TextAnchor.MiddleLeft);
-                    _rowGos.Add(header);
-                    _keycapTexts.Add(null);
-                    _rowHighlights.Add(null);
-                    continue;
-                }
-
-                var rowGo = new GameObject("Row_" + row.Action, typeof(RectTransform), typeof(Image), typeof(LayoutElement), typeof(Button));
-                rowGo.transform.SetParent(_contentRt, false);
-                var le = rowGo.GetComponent<LayoutElement>();
-                le.preferredHeight = 36f;
-                le.minHeight = 36f;
-                var hl = rowGo.GetComponent<Image>();
-                hl.sprite = HudUiKit.WhiteSprite;
-                hl.color = new Color(1f, 1f, 1f, 0.04f);
-                hl.raycastTarget = true;
-                var btn = rowGo.GetComponent<Button>();
-                btn.targetGraphic = hl;
-                btn.onClick.AddListener(() => OnRowClicked(idx));
-
-                var ev = rowGo.AddComponent<HudShortcutsRowPointer>();
-                ev.Index = idx;
-                ev.Owner = this;
-
-                var keyFrame = HudUiKit.CreateFramedRect(rowGo.transform, "Keycap",
-                    new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                    new Vector2(8f, 0f), new Vector2(58f, 30f), HudUiKit.TexCardSlot);
-                var keyHost = HudUiKit.CreateInsetHost(keyFrame.transform, "Cap", HudUiKit.InsetCardSlot);
-                var cap = CreateText(keyHost, "CapTxt", row.Keycap, 12, FontStyle.Bold,
-                    new Color(1f, 0.95f, 0.75f), TextAnchor.MiddleCenter);
-
-                var label = CreateText(rowGo.transform, "Name", row.Label, 14, FontStyle.Bold,
-                    Color.white, TextAnchor.MiddleLeft);
-                var lrt = (RectTransform)label.transform;
-                lrt.anchorMin = new Vector2(0f, 0f);
-                lrt.anchorMax = new Vector2(1f, 1f);
-                lrt.offsetMin = new Vector2(74f, 0f);
-                lrt.offsetMax = new Vector2(-8f, 0f);
-
-                _rowGos.Add(rowGo);
-                _keycapTexts.Add(cap);
-                _rowHighlights.Add(hl);
-            }
-        }
-
-        internal void OnRowHover(int index)
-        {
-            HighlightRow(index);
-        }
+        internal void OnRowHover(int index) => HighlightRow(index);
 
         internal void OnRowClicked(int index)
         {
@@ -424,7 +630,7 @@ namespace PlanetDiscover.Presentation.UI
                 SetOpen(false);
         }
 
-        private GameplayShortcutHost ResolveHostFallback()
+        GameplayShortcutHost ResolveHostFallback()
         {
             var boot = FindFirstObjectByType<GameBootstrapController>();
             if (boot != null) return boot.BuildShortcutHost();
@@ -435,7 +641,7 @@ namespace PlanetDiscover.Presentation.UI
             return null;
         }
 
-        private void HandleGamepadNavigation()
+        void HandleGamepadNavigation()
         {
             var gp = Gamepad.current;
             int dir = 0;
@@ -448,34 +654,56 @@ namespace PlanetDiscover.Presentation.UI
                 _highlight = HudShortcutsMenuModel.StepSelectable(_rows, _highlight, dir);
                 ApplyHighlight();
                 ShowTooltipFor(_highlight);
+                ScrollToHighlighted();
                 return;
             }
-            if (gp != null && (gp.buttonSouth.wasPressedThisFrame || gp.buttonWest.wasPressedThisFrame))
+            if (GameInputBindings.WasPressed(GameInputAction.Interact)
+                || GameInputBindings.WasPressed(GameInputAction.Confirm)
+                || (gp != null && (gp.buttonSouth.wasPressedThisFrame || gp.buttonWest.wasPressedThisFrame)))
                 OnRowClicked(_highlight);
         }
 
-        private void ApplyHighlight()
+        void ApplyHighlight()
         {
-            for (int i = 0; i < _rowHighlights.Count; i++)
+            for (int i = 0; i < _highlights.Count; i++)
             {
-                if (_rowHighlights[i] == null) continue;
-                bool on = i == _highlight;
-                _rowHighlights[i].color = on
-                    ? new Color(1f, 0.82f, 0.32f, 0.28f)
-                    : new Color(1f, 1f, 1f, 0.04f);
-            }
-            if (_highlight >= 0 && _highlight < _rowGos.Count && _rowGos[_highlight] != null && _contentRt != null)
-            {
-                var rowRt = (RectTransform)_rowGos[_highlight].transform;
-                float y = -rowRt.anchoredPosition.y;
-                // Mantém a linha visível no scroll, aproximado.
-                var scroll = _listGo != null ? _listGo.GetComponent<ScrollRect>() : null;
-                if (scroll != null)
-                    scroll.verticalNormalizedPosition = 1f - Mathf.Clamp01((_highlight + 1f) / Mathf.Max(1f, _rows.Count));
+                bool on = i == _highlight && _highlights[i] != null;
+                if (_highlights[i] != null) _highlights[i].SetSelected(on);
+                if (_rowLabels[i] != null)
+                    _rowLabels[i].color = on
+                        ? new Color(1f, 0.97f, 0.86f, 1f)
+                        : new Color(0.93f, 0.89f, 0.78f, 1f);
             }
         }
 
-        private void ShowTooltipFor(int index)
+        void ScrollToHighlighted()
+        {
+            if (_scroll == null || _highlight < 0 || _highlight >= _rowGos.Count) return;
+            var go = _rowGos[_highlight];
+            if (go == null || _contentRt == null) return;
+            Canvas.ForceUpdateCanvases();
+            var row = (RectTransform)go.transform;
+            float contentH = _contentRt.rect.height;
+            float viewH = _scroll.viewport != null ? _scroll.viewport.rect.height : 0f;
+            if (contentH <= viewH + 1f)
+            {
+                _scroll.verticalNormalizedPosition = 1f;
+                return;
+            }
+            // Começa no topo (o ScrollRect nasce em 0 = base, o que escondia Movimento).
+            if (_scroll.verticalNormalizedPosition <= 0f)
+                _scroll.verticalNormalizedPosition = 1f;
+            float range = contentH - viewH;
+            float viewTop = (1f - _scroll.verticalNormalizedPosition) * range;
+            float rowTop = Mathf.Abs(row.anchoredPosition.y);
+            float rowBottom = rowTop + Mathf.Max(row.rect.height, RowH);
+            if (rowTop < viewTop) viewTop = rowTop;
+            else if (rowBottom > viewTop + viewH) viewTop = rowBottom - viewH;
+            viewTop = Mathf.Clamp(viewTop, 0f, range);
+            _scroll.verticalNormalizedPosition = 1f - viewTop / range;
+        }
+
+        void ShowTooltipFor(int index)
         {
             if (_tooltipGo == null) return;
             if (index < 0 || index >= _rows.Count || _rows[index].IsGroupHeader)
@@ -490,19 +718,211 @@ namespace PlanetDiscover.Presentation.UI
                 ? "Clique ou [A] para abrir."
                 : "Só consulta — este atalho não dispara pelo menu.";
             _tooltipGo.SetActive(true);
-            // Ao lado esquerdo da lista, alinhado à linha destacada.
-            float y = -84f - 36f * Mathf.Max(0, index) * 0.35f;
-            y = Mathf.Clamp(y, -620f, -84f);
-            if (_tooltipRt != null)
-                _tooltipRt.anchoredPosition = new Vector2(-468f, y);
+
+            var inset = HudUiKit.InsetPanelMain;
+            float frameW = TooltipMinWidth;
+            float innerW = frameW * (1f - inset.x - inset.z) - TooltipPad * 2f;
+            if (_tooltipBodyLe != null) _tooltipBodyLe.preferredWidth = innerW;
+            _tooltipRt.sizeDelta = new Vector2(frameW, 240f);
+            Canvas.ForceUpdateCanvases();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_tooltipInner);
+            var pad = _tooltipInner.Find("Pad") as RectTransform;
+            if (pad != null) LayoutRebuilder.ForceRebuildLayoutImmediate(pad);
+            float innerH = pad != null ? LayoutUtility.GetPreferredHeight(pad) : 80f;
+            innerH += TooltipPad * 2f + 4f;
+            float frameH = innerH / Mathf.Max(0.35f, 1f - inset.y - inset.w);
+            frameH = Mathf.Clamp(frameH, 140f, 420f);
+            _tooltipRt.sizeDelta = new Vector2(frameW, frameH);
+
+            RectTransform rowRt = null;
+            if (index < _rowGos.Count && _rowGos[index] != null)
+                rowRt = (RectTransform)_rowGos[index].transform;
+            _tooltipRt.anchoredPosition = TooltipAnchoredPos(rowRt, frameW, frameH);
+            Canvas.ForceUpdateCanvases();
         }
 
-        private void HideTooltip()
+        /// <summary>
+        /// Canto superior direito do tooltip (âncora e pivot 1,1 no root do menu):
+        /// à esquerda do painel, alinhado ao topo da linha, preso na tela.
+        /// </summary>
+        Vector2 TooltipAnchoredPos(RectTransform rowRt, float frameW, float frameH)
+        {
+            var parentRt = transform as RectTransform;
+            float parentH = parentRt != null && parentRt.rect.height > 1f ? parentRt.rect.height : 1080f;
+            float parentW = parentRt != null && parentRt.rect.width > 1f ? parentRt.rect.width : 1920f;
+            const float margin = 12f;
+            float x = -16f - PanelWidth - 10f;
+            float y = -16f - ButtonH - 8f;
+            if (rowRt != null && parentRt != null)
+            {
+                Vector3 world = rowRt.TransformPoint(new Vector3(0f, rowRt.rect.yMax, 0f));
+                Vector3 local = parentRt.InverseTransformPoint(world);
+                // InverseTransformPoint é relativo ao pivot do root (centro);
+                // anchoredPosition (âncora 1,1) é relativo ao canto superior direito.
+                y = local.y - parentRt.rect.yMax;
+            }
+            if (y > -margin) y = -margin;
+            if (y - frameH < -parentH + margin) y = -parentH + margin + frameH;
+            if (x - frameW < -parentW + margin) x = -parentW + margin + frameW;
+            if (x > -margin) x = -margin;
+            return new Vector2(x, y);
+        }
+
+        void HideTooltip()
         {
             if (_tooltipGo != null) _tooltipGo.SetActive(false);
         }
 
-        private Text CreateText(Transform parent, string name, string content, int size, FontStyle style, Color col, TextAnchor align)
+        void EnsureHighlightSprites()
+        {
+            if (_goldFill == null)
+                _goldFill = MakeHorizontalGradient(64, 8,
+                    new Color(0.55f, 0.38f, 0.10f, 0.28f),
+                    new Color(0.98f, 0.84f, 0.42f, 0.16f),
+                    new Color(0.48f, 0.32f, 0.08f, 0.26f));
+            if (_goldGlow == null)
+                _goldGlow = MakeSoftGlow(64, 16, new Color(0.95f, 0.78f, 0.32f, 0.22f));
+        }
+
+        static Sprite MakeHorizontalGradient(int w, int h, Color left, Color mid, Color right)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            tex.hideFlags = HideFlags.HideAndDontSave;
+            for (int y = 0; y < h; y++)
+            {
+                float v = h <= 1 ? 0.5f : y / (float)(h - 1);
+                float lift = 1f - Mathf.Abs(v - 0.5f) * 0.45f;
+                for (int x = 0; x < w; x++)
+                {
+                    float u = w <= 1 ? 0.5f : x / (float)(w - 1);
+                    Color c = u < 0.5f
+                        ? Color.Lerp(left, mid, u * 2f)
+                        : Color.Lerp(mid, right, (u - 0.5f) * 2f);
+                    c.a *= lift;
+                    tex.SetPixel(x, y, c);
+                }
+            }
+            tex.Apply(false, false);
+            return Sprite.Create(tex, new Rect(0f, 0f, w, h), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        static Sprite MakeSoftGlow(int w, int h, Color tint)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            tex.hideFlags = HideFlags.HideAndDontSave;
+            float cx = (w - 1) * 0.5f;
+            float cy = (h - 1) * 0.5f;
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float nx = Mathf.Abs(x - cx) / Mathf.Max(1f, cx);
+                    float ny = Mathf.Abs(y - cy) / Mathf.Max(1f, cy);
+                    float d = Mathf.Max(nx, ny * 0.65f);
+                    float a = Mathf.Clamp01(1f - d);
+                    a = a * a;
+                    tex.SetPixel(x, y, new Color(tint.r, tint.g, tint.b, tint.a * a));
+                }
+            }
+            tex.Apply(false, false);
+            return Sprite.Create(tex, new Rect(0f, 0f, w, h), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        static void AddFill(Transform parent, Color color)
+        {
+            var go = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            var rt = go.GetComponent<RectTransform>();
+            rt.SetParent(parent, false);
+            rt.SetAsFirstSibling();
+            Stretch(rt);
+            var img = go.GetComponent<Image>();
+            img.sprite = HudUiKit.WhiteSprite;
+            img.color = color;
+            img.raycastTarget = false;
+        }
+
+        static void AddGoldFrame(RectTransform target)
+        {
+            MakeEdge(target, "TrackN", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 1f));
+            MakeEdge(target, "TrackS", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 1f));
+            MakeEdge(target, "TrackW", new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(1f, 0f));
+            MakeEdge(target, "TrackE", new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(1f, 0f));
+        }
+
+        static Image MakeEdge(RectTransform parent, string name, Vector2 aMin, Vector2 aMax, Vector2 pivot, Vector2 size)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            var rt = go.GetComponent<RectTransform>();
+            rt.SetParent(parent, false);
+            rt.anchorMin = aMin;
+            rt.anchorMax = aMax;
+            rt.pivot = pivot;
+            rt.sizeDelta = size;
+            rt.anchoredPosition = Vector2.zero;
+            var img = go.GetComponent<Image>();
+            img.sprite = HudUiKit.WhiteSprite;
+            img.color = new Color(0.92f, 0.74f, 0.32f, 0.85f);
+            img.raycastTarget = false;
+            return img;
+        }
+
+        sealed class RowHighlight
+        {
+            public Image Glow;
+            public Image Fill;
+            public Image[] Edges;
+
+            public static RowHighlight Attach(RectTransform row, Sprite fill, Sprite glow)
+            {
+                var h = new RowHighlight();
+                h.Glow = MakeLayer(row, "Glow", glow, new Color(1f, 0.86f, 0.45f, 0.20f), new Vector2(-3f, -2f), new Vector2(3f, 2f));
+                h.Fill = MakeLayer(row, "Fill", fill, Color.white, Vector2.zero, Vector2.zero);
+                h.Edges = new[]
+                {
+                    MakeEdge(row, "EdgeN", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 1f)),
+                    MakeEdge(row, "EdgeS", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 1f)),
+                    MakeEdge(row, "EdgeW", new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(1f, 0f)),
+                    MakeEdge(row, "EdgeE", new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(1f, 0f)),
+                };
+                return h;
+            }
+
+            static Image MakeLayer(RectTransform row, string name, Sprite sprite, Color color, Vector2 offMin, Vector2 offMax)
+            {
+                var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+                var rt = go.GetComponent<RectTransform>();
+                rt.SetParent(row, false);
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                rt.offsetMin = offMin;
+                rt.offsetMax = offMax;
+                rt.SetAsFirstSibling();
+                var img = go.GetComponent<Image>();
+                img.sprite = sprite != null ? sprite : HudUiKit.WhiteSprite;
+                img.type = Image.Type.Simple;
+                img.color = color;
+                img.raycastTarget = false;
+                go.SetActive(false);
+                return img;
+            }
+
+            public void SetSelected(bool on)
+            {
+                if (Glow != null) Glow.gameObject.SetActive(on);
+                if (Fill != null) Fill.gameObject.SetActive(on);
+                if (Edges == null) return;
+                for (int i = 0; i < Edges.Length; i++)
+                {
+                    if (Edges[i] != null) Edges[i].gameObject.SetActive(on);
+                }
+            }
+        }
+
+        Text CreateText(Transform parent, string name, string content, int size, FontStyle style, Color col, TextAnchor align)
         {
             var go = new GameObject(name, typeof(RectTransform));
             go.transform.SetParent(parent, false);
@@ -512,7 +932,7 @@ namespace PlanetDiscover.Presentation.UI
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
             var t = go.AddComponent<Text>();
-            t.font = _font;
+            t.font = _font != null ? _font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             t.fontSize = size;
             t.fontStyle = style;
             t.color = col;
@@ -525,6 +945,38 @@ namespace PlanetDiscover.Presentation.UI
             sh.effectColor = new Color(0f, 0f, 0f, 0.85f);
             sh.effectDistance = new Vector2(1f, -1f);
             return t;
+        }
+
+        static void Stretch(RectTransform rt)
+        {
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+        }
+
+        static void DestroyGo(GameObject go)
+        {
+            if (go == null) return;
+            if (Application.isPlaying) Destroy(go);
+            else DestroyImmediate(go);
+        }
+
+        static void ReleaseSprite(ref Sprite sprite)
+        {
+            if (sprite == null) return;
+            var tex = sprite.texture;
+            if (Application.isPlaying)
+            {
+                Destroy(sprite);
+                if (tex != null) Destroy(tex);
+            }
+            else
+            {
+                DestroyImmediate(sprite);
+                if (tex != null) DestroyImmediate(tex);
+            }
+            sprite = null;
         }
     }
 

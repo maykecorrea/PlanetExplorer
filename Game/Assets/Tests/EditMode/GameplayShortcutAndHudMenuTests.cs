@@ -163,5 +163,64 @@ namespace PlanetDiscover.Tests.EditMode
             string withFallback = GameplayUiRuntime.BuildJournalText(null, "Fale com Valerius.");
             Assert.IsTrue(withFallback.Contains("Fale com Valerius."));
         }
+
+        [Test]
+        public void MenuModel_SplitsMovimentoAndCombateLeft_InterfaceRight()
+        {
+            var rows = HudShortcutsMenuModel.BuildRows();
+            var leftIdx = new List<int>();
+            var rightIdx = new List<int>();
+            HudShortcutsMenuModel.SplitColumns(rows, leftIdx, rightIdx);
+
+            bool Has(List<int> idx, GameInputAction action)
+            {
+                for (int i = 0; i < idx.Count; i++)
+                    if (!rows[idx[i]].IsGroupHeader && rows[idx[i]].Action == action) return true;
+                return false;
+            }
+            bool HasGroup(List<int> idx, string group)
+            {
+                for (int i = 0; i < idx.Count; i++)
+                    if (rows[idx[i]].IsGroupHeader && rows[idx[i]].Group == group) return true;
+                return false;
+            }
+
+            Assert.IsTrue(HasGroup(leftIdx, "Movimento"));
+            Assert.IsTrue(HasGroup(leftIdx, "Combate"));
+            Assert.IsTrue(Has(leftIdx, GameInputAction.MoveForward));
+            Assert.IsTrue(Has(leftIdx, GameInputAction.Walk));
+            Assert.IsTrue(Has(leftIdx, GameInputAction.Skill1));
+            Assert.IsTrue(Has(leftIdx, GameInputAction.Potion));
+            Assert.IsFalse(Has(leftIdx, GameInputAction.Inventory));
+
+            Assert.IsTrue(HasGroup(rightIdx, "Interface"));
+            Assert.IsTrue(Has(rightIdx, GameInputAction.Inventory));
+            Assert.IsFalse(Has(rightIdx, GameInputAction.MoveForward));
+
+            var seen = new HashSet<GameInputAction>();
+            foreach (int i in leftIdx)
+            {
+                if (!rows[i].IsGroupHeader) seen.Add(rows[i].Action);
+            }
+            foreach (int i in rightIdx)
+            {
+                if (rows[i].IsGroupHeader) continue;
+                Assert.IsFalse(seen.Contains(rows[i].Action), "ação em ambas as colunas: " + rows[i].Action);
+                seen.Add(rows[i].Action);
+            }
+            Assert.AreEqual(Enum.GetValues(typeof(GameInputAction)).Length, seen.Count);
+            Assert.IsTrue(HudShortcutsMenuModel.CoversEveryAction(rows));
+        }
+
+        [Test]
+        public void MenuPanel_HasTitleAndRoomyTooltip()
+        {
+            Assert.AreEqual("ATALHOS", HudShortcutsMenu.TitleLabel);
+            Assert.IsFalse(string.IsNullOrEmpty(HudShortcutsMenu.SubtitleLabel));
+            Assert.GreaterOrEqual(HudShortcutsMenu.PanelWidth, 700f);
+            Assert.GreaterOrEqual(HudShortcutsMenu.PanelHeight, 760f);
+            Assert.GreaterOrEqual(HudShortcutsMenu.TooltipMinWidth, 400f);
+            Assert.GreaterOrEqual(HudShortcutsMenu.TooltipPad, 12f);
+        }
     }
 }
