@@ -139,8 +139,12 @@ namespace PlanetDiscover.Presentation
                 if (t < 0f) { SetTimeNoEvents(p, 0d); p.SetSpeed(0d); continue; }
                 float now = KharDunCrabClipRules.OneShotTime(c, t);
                 float prev = Mathf.Max(0f, Mathf.Min(now, t - dt));
+                // tempo anterior = prev e atual = now: o quadro é amostrado em "now" (sem atraso de 1 quadro) e o
+                // AnimationEvent Impact dispara só se 0,45 s cair em (prev, now]. Depois de SetTime o Unity não avança
+                // o playable nesse Evaluate, então a velocidade fica 0.
                 SetTimeNoEvents(p, prev);
-                p.SetSpeed(now > prev && dt > 0f ? (now - prev) / dt : 0d);
+                p.SetTime(now);
+                p.SetSpeed(0d);
             }
             _graph.Evaluate(dt);
         }

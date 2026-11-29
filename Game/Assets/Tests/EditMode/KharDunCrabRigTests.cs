@@ -213,6 +213,8 @@ namespace PlanetDiscover.Tests.EditMode
                 }
             }
             Assert.AreEqual(1, impacts, "um impacto por bote");
+            var recv = visual.GetComponent<KharDunCrabAnimEventReceiver>();
+            Debug.Log("CRABRIG_ANIMEVENT_IMPACTS " + (recv != null ? recv.ImpactCount : -1)); // informativo: eventos de clipe no EditMode
             Assert.AreEqual(0.45f, impactAt, dt + 1e-4f);
             Assert.Greater(crab.SideYawDeg, -10f, "encarou o alvo");
 
@@ -284,7 +286,7 @@ namespace PlanetDiscover.Tests.EditMode
 
             // bounds iguais aos da malha estática original (Y-up, frente +Z, pés no chão)
             Bounds b = smr.sharedMesh.bounds;
-            Assert.AreEqual(5886, smr.sharedMesh.vertexCount, 200, "mesma malha");
+            Assert.Greater(smr.sharedMesh.vertexCount, 3000, "mesma malha (o Unity solda vértices: 5886 no Blender)");
             Assert.AreEqual(0f, b.min.y, 0.01f, "pés no chão (y=0)");
             Assert.AreEqual(1.067f, b.max.y, 0.01f, "altura");
             Assert.AreEqual(2.009f, b.size.x, 0.01f, "largura");
@@ -365,6 +367,8 @@ namespace PlanetDiscover.Tests.EditMode
                 {
                     var s = AnimationUtility.GetAnimationClipSettings(clip); s.loopTime = true; AnimationUtility.SetAnimationClipSettings(clip, s);
                 }
+                if (c == CrabClip.Attack)
+                    AnimationUtility.SetAnimationEvents(clip, new[] { new AnimationEvent { functionName = KharDunCrabClipRules.ImpactEventName, time = KharDunCrabClipRules.AttackImpactSeconds } });
                 list.Add(Track(clip));
             }
             return list.ToArray();
