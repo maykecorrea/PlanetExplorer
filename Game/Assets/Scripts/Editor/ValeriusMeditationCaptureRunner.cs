@@ -110,6 +110,51 @@ namespace PlanetDiscover.Editor
             Physics.SyncTransforms();
             CaptureTactical(cam, new Vector3(seat.x + 0.8f, seat.y, seat.z - 0.6f), 12f, 36f, -35f, Path.Combine(outDir, "04_hero_on_plateau.png"));
 
+            // Diálogo em balões logo após o vídeo (aqui: arquivo ausente → pula o vídeo e abre o diálogo no mesmo frame)
+            bool sceneDone = false, joinAsked = false, dlgSkipped = false;
+            StoryCutsceneOutcome sceneOutcome = StoryCutsceneOutcome.Played;
+            System.Action<KharDunSceneRuntimeController, StoryCutsceneOutcome, bool> onScene = (c, o, sk) => { sceneDone = true; sceneOutcome = o; dlgSkipped = sk; };
+            System.Action<KharDunSceneRuntimeController> onJoin = c => joinAsked = true;
+            KharDunSceneRuntimeController.ValeriusEncounterSceneCompleted += onScene;
+            KharDunSceneRuntimeController.ValeriusPartyJoinRequested += onJoin;
+            try
+            {
+                Vector3 dlgFocus = new Vector3(seat.x + 0.9f, seat.y, seat.z - 0.4f);
+                Quaternion drot = Quaternion.Euler(36f, -35f, 0f);
+                Vector3 dlgCamPos = dlgFocus - (drot * Vector3.forward) * 13f;
+                Vector3 dlgLook = dlgFocus + Vector3.up * 1.1f;
+                hill?.Pose?.EvaluateAt(2.0f);
+                ctrl.PlayValeriusIntroCutscene();
+                var dlg = ctrl.BalloonDialogue;
+                log.AppendLine($"dialogue after video: active={(dlg != null && dlg.IsActive)} lines={dlg?.Sequence?.Count} videoOutcome(missing file expected)");
+                if (dlg != null && dlg.IsActive)
+                {
+                    string[] names = { "08_dialogue_valerius_balloon.png", "09_dialogue_hero_balloon.png", "10_dialogue_valerius_reply.png" };
+                    for (int li = 0; li < names.Length && dlg.IsActive; li++)
+                    {
+                        CaptureFrom(cam, dlgCamPos, dlgLook, 38f, Path.Combine(outDir, names[li]), () =>
+                        {
+                            dlg.Simulate(0.4f);
+                            dlg.ForceLayoutForCapture();
+                            dlg.Simulate(12f); // linha inteira datilografada
+                            dlg.ForceLayoutForCapture();
+                        }, dlg);
+                        log.AppendLine($"  balloon {li}: speaker={dlg.Sequence.Current?.Speaker} chars={dlg.Sequence.VisibleChars}");
+                        dlg.AdvanceLine();
+                    }
+                    // pula o resto com Esc → cena completa → pedido de entrada na party
+                    dlg.SkipAll();
+                }
+                var prog = session.Chapter01Trilogy;
+                log.AppendLine($"scene completed={sceneDone} outcome={sceneOutcome} dialogueSkipped={dlgSkipped} joinRequested={joinAsked} " +
+                               $"videoFlag={prog.HasWatchedCutscene(MeditatingMentorCutsceneRules.ValeriusIntroCutsceneId)} dialogueFlag={prog.HasWatchedCutscene(ValeriusEncounterDialogue.DialogueSeenId)}");
+            }
+            finally
+            {
+                KharDunSceneRuntimeController.ValeriusEncounterSceneCompleted -= onScene;
+                KharDunSceneRuntimeController.ValeriusPartyJoinRequested -= onJoin;
+            }
+
             if (hill?.Mentor != null)
             {
                 Transform m = hill.Mentor;
@@ -174,7 +219,8 @@ namespace PlanetDiscover.Editor
             CaptureFrom(cam, focus - (rot * Vector3.forward) * dist, focus + Vector3.up * 1.1f, 38f, path);
         }
 
-        private static void CaptureFrom(Camera cam, Vector3 pos, Vector3 look, float fov, string path)
+        private static void CaptureFrom(Camera cam, Vector3 pos, Vector3 look, float fov, string path,
+            System.Action beforeRender = null, SpeechBalloonDialogueOverlay balloons = null)
         {
             Vector3 oldPos = cam.transform.position;
             Quaternion oldRot = cam.transform.rotation;
@@ -185,6 +231,13 @@ namespace PlanetDiscover.Editor
             var rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
             rt.Create();
             cam.targetTexture = rt;
+            if (balloons != null && balloons.IsActive)
+            {
+                // canvas no espaço da câmera para entrar no RenderTexture
+                var c = balloons.GetComponentInChildren<Canvas>(true);
+                if (c != null) { c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = 1f; }
+            }
+            beforeRender?.Invoke();
             cam.Render();
             var prev = RenderTexture.active;
             RenderTexture.active = rt;

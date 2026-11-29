@@ -197,5 +197,91 @@ namespace PlanetDiscover.Tests.EditMode
             foreach (var m in MeditationPoseDriver.BreathDelta)
                 Assert.GreaterOrEqual(Array.IndexOf(HumanTrait.MuscleName, m.muscle), 0, $"músculo '{m.muscle}'");
         }
-    }
+    
+        // ===================== Diálogo em balões depois do vídeo =====================
+        [Test]
+        public void Dialogue_UsesCanonicalLines_HeroNameAndRoles()
+        {
+            var lines = ValeriusEncounterDialogue.BuildLines("Aurel");
+            Assert.GreaterOrEqual(lines.Count, 5);
+            Assert.AreEqual(EncounterSpeakerRole.Mentor, ValeriusEncounterDialogue.RoleOf(lines[0]));
+            StringAssert.Contains("sete batedores", lines[0].Text);
+            Assert.AreEqual("Aurel", lines[1].Speaker);
+            Assert.AreEqual(EncounterSpeakerRole.Hero, ValeriusEncounterDialogue.RoleOf(lines[1]));
+            Assert.AreEqual(EncounterSpeakerRole.Narrator, ValeriusEncounterDialogue.RoleOf(lines[lines.Count - 1]));
+            foreach (var l in lines) Assert.IsFalse(l.Text.Contains("*"), "balão sem asteriscos de rubrica");
+            Assert.AreEqual("Kael", ValeriusEncounterDialogue.BuildLines(null)[1].Speaker);
+        }
+
+        [Test]
+        public void Dialogue_Sequence_TypewriterAdvanceAndSkip()
+        {
+            var seq = new SpeechBalloonSequence(ValeriusEncounterDialogue.BuildLines("Kael"));
+            seq.Start();
+            Assert.AreEqual(0, seq.VisibleChars);
+            seq.Tick(0.1f);
+            Assert.Greater(seq.VisibleChars, 0);
+            Assert.IsFalse(seq.IsLineFullyRevealed);
+            Assert.IsFalse(seq.Advance(), "1º confirmar completa a linha");
+            Assert.IsTrue(seq.IsLineFullyRevealed);
+            Assert.AreEqual(0, seq.Index);
+            seq.Advance();
+            Assert.AreEqual(1, seq.Index, "2º confirmar vai para a próxima");
+            Assert.IsTrue(seq.Skip());
+            Assert.IsTrue(seq.IsFinished && seq.WasSkipped);
+            Assert.IsFalse(seq.Skip(), "termina uma vez só");
+
+            var all = new SpeechBalloonSequence(ValeriusEncounterDialogue.BuildLines("Kael"));
+            all.Start();
+            bool finished = false;
+            for (int i = 0; i < 40 && !finished; i++) { all.Tick(30f); finished = all.Advance(); }
+            Assert.IsTrue(finished && all.IsFinished && !all.WasSkipped);
+        }
+
+        [Test]
+        public void Dialogue_PlaysOncePerSave_AndNotAfterRecruit()
+        {
+            var prog = new Chapter01TrilogyProgressState();
+            Assert.IsTrue(MeditatingMentorCutsceneRules.ShouldPlayEncounterDialogue(prog));
+            prog.MarkCutsceneWatched(ValeriusEncounterDialogue.DialogueSeenId);
+            Assert.IsFalse(MeditatingMentorCutsceneRules.ShouldPlayEncounterDialogue(prog));
+            var p2 = new Chapter01TrilogyProgressState();
+            p2.RecruitValeriusKorrAtEastGate();
+            Assert.IsFalse(MeditatingMentorCutsceneRules.ShouldPlayEncounterDialogue(p2));
+            Assert.IsFalse(MeditatingMentorCutsceneRules.ShouldPlayEncounterDialogue(null));
+        }
+
+        [Test]
+        public void Dialogue_Overlay_FinishesOnce_WithSkipFlag()
+        {
+            var go = new GameObject("BalloonTest");
+            try
+            {
+                var ov = SpeechBalloonDialogueOverlay.Ensure(go.transform);
+                int calls = 0, evts = 0; bool skippedArg = false;
+                ov.Finished += sk => evts++;
+                ov.Begin(ValeriusEncounterDialogue.BuildLines("Kael"), r => null, null, sk => { calls++; skippedArg = sk; });
+                Assert.IsTrue(ov.IsActive);
+                Assert.IsTrue(SpeechBalloonDialogueOverlay.AnyActive);
+                ov.Simulate(0.2f);
+                ov.AdvanceLine();
+                ov.SkipAll();
+                ov.SkipAll();
+                Assert.AreEqual(1, calls);
+                Assert.AreEqual(1, evts);
+                Assert.IsTrue(skippedArg);
+                Assert.IsFalse(ov.IsActive);
+                Assert.IsFalse(SpeechBalloonDialogueOverlay.AnyActive);
+
+                // lista vazia: termina na hora (o jogo segue para a party)
+                int empty = 0;
+                ov.Begin(new List<Chapter01DialogueLine>(), r => null, null, sk => empty++);
+                Assert.AreEqual(1, empty);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+}
 }

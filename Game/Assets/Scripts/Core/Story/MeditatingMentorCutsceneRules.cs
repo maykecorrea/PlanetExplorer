@@ -71,6 +71,10 @@ namespace PlanetDiscover.Core.Story
         /// </summary>
         public static bool ShouldBeginPartyJoin(StoryCutsceneOutcome outcome, bool alreadyRecruited) => !alreadyRecruited;
 
+        /// <summary>O diálogo Herói × Valerius (balões) ainda não terminou neste save?</summary>
+        public static bool ShouldPlayEncounterDialogue(Chapter01TrilogyProgressState progress) =>
+            progress != null && !progress.ValeriusKorrRecruited && !progress.HasWatchedCutscene(ValeriusEncounterDialogue.DialogueSeenId);
+
         /// <summary>
         /// Aplica o resultado no progresso salvo (flag do vídeo). Retorna true se a entrada na party deve abrir agora.
         /// A entrada em si (modal/recrutamento) fica com quem chamou.
