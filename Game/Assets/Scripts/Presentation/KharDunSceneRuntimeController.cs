@@ -498,6 +498,7 @@ namespace PlanetDiscover.Presentation
                         || (Session?.TreasureChests != null && Session.TreasureChests.IsOpened(inter.ChestId));
                     inter.SetOpenedVisual(alreadyOpened);
                 }
+                RefreshPropNavigationBlocks(); // colisor do baú agora tem o tamanho real (fechado == aberto)
             }
 
             _sceneChestController?.SyncWithSession(Session, true);
@@ -1275,6 +1276,19 @@ namespace PlanetDiscover.Presentation
             return $"Clique: Mover/Atacar  |  {skills} / Botão Dir.: Habilidades  |  {potion}: Poção  |  {move}  |  {camL}/{camR}: Câmera  |  {saveG}: Save";
         }
 
+        /// <summary>Prompt acima do objeto; no baú, acima da tampa (o baú agora tem ~1,9 m).</summary>
+        private static Vector3 ResolveInteractPromptAnchor(Transform target)
+        {
+            Vector3 p = target.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset;
+            if (target.GetComponent<TreasureChestInteractable3D>() != null)
+            {
+                var box = target.GetComponent<BoxCollider>();
+                if (box != null && box.enabled)
+                    p.y = Mathf.Max(p.y, box.bounds.max.y + 0.3f);
+            }
+            return p;
+        }
+
         private void TickWorldInteractPrompt()
         {
             _worldPrompt.Ensure(_hudCanvasRoot, _promptText != null ? _promptText.font : null, TryInteractNearest);
@@ -1283,7 +1297,7 @@ namespace PlanetDiscover.Presentation
                 true);
             Camera cam = TacticalCamera != null ? TacticalCamera : Camera.main;
             Vector3 world = _nearestInteractable != null
-                ? _nearestInteractable.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset
+                ? ResolveInteractPromptAnchor(_nearestInteractable.transform)
                 : Vector3.zero;
             string text = show
                 ? WorldInteractPromptView.CurrentInteractText(_nearestInteractableName, socketIsName: true)

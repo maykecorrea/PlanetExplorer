@@ -203,7 +203,7 @@ namespace PlanetDiscover.Presentation
                 inst.name = isSuper ? "SuperChestMesh" : "CommonChestMesh";
                 inst.transform.localPosition = Vector3.zero;
                 inst.transform.localRotation = Quaternion.identity;
-                inst.transform.localScale = Vector3.one * (isSuper ? 1.18f : 1.15f);
+                TreasureChestModelFit.ApplyUniformWorldScale(inst.transform, TreasureChestModelFit.WorldScaleFor(node.Kind));
                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(
                     inst,
                     isSuper ? "super_treasure_chest_anu" : TreasureChestCatalog.CommonClosedChestModelName);
@@ -224,6 +224,9 @@ namespace PlanetDiscover.Presentation
             var col = go.AddComponent<BoxCollider>();
             col.center = new Vector3(0f, isSuper ? 0.72f : 0.56f, 0f);
             col.size = isSuper ? new Vector3(1.65f, 1.55f, 1.40f) : new Vector3(1.35f, 1.18f, 1.05f);
+            // Colisor do tamanho real do baú (fechado == aberto); os valores acima ficam só p/ o fallback procedural.
+            if (closedMesh != null)
+                TreasureChestModelFit.FitBoxCollider(col, closedMesh);
 
             // Luz convidativa (dourado-ciano no Comum; brilho solar intenso no Super Baú!)
             var lightGo = new GameObject("ChestGlowLight");
@@ -250,7 +253,7 @@ namespace PlanetDiscover.Presentation
         {
             var psGo = new GameObject("ChestGlowBurstVFX");
             psGo.transform.SetParent(parent, false);
-            psGo.transform.localPosition = new Vector3(0f, 0.75f, 0f);
+            psGo.transform.localPosition = new Vector3(0f, isSuper ? 0.85f : 1.0f, 0f);
             var ps = psGo.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.playOnAwake = false;
@@ -258,10 +261,8 @@ namespace PlanetDiscover.Presentation
             main.duration = 0.85f;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.95f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(1.8f, isSuper ? 4.8f : 3.2f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, isSuper ? 0.24f : 0.16f);
-            main.startColor = isSuper
-                ? new ParticleSystem.MinMaxGradient(new Color(1.00f, 0.88f, 0.30f), new Color(0.42f, 0.94f, 1.00f))
-                : new ParticleSystem.MinMaxGradient(new Color(0.40f, 0.92f, 1.00f), new Color(1.00f, 0.86f, 0.42f));
+            main.startSize = new ParticleSystem.MinMaxCurve(0.05f, isSuper ? 0.12f : 0.10f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1.00f, 0.92f, 0.62f), new Color(1.00f, 0.72f, 0.30f));
             main.gravityModifier = -0.35f;
             main.maxParticles = isSuper ? 70 : 40;
 
@@ -277,16 +278,20 @@ namespace PlanetDiscover.Presentation
             shape.shapeType = ParticleSystemShapeType.Sphere;
             shape.radius = isSuper ? 0.55f : 0.40f;
 
+            var colOverLife = ps.colorOverLifetime;
+            colOverLife.enabled = true;
+            var fade = new Gradient();
+            fade.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(1f, 0.6f, 0.25f), 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.8f, 0.6f), new GradientAlphaKey(0f, 1f) });
+            colOverLife.color = new ParticleSystem.MinMaxGradient(fade);
+
             var renderer = psGo.GetComponent<ParticleSystemRenderer>();
             if (renderer != null)
             {
-                var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
-                if (shader != null)
-                {
-                    var mat = new Material(shader);
-                    mat.color = isSuper ? new Color(1.0f, 0.86f, 0.32f, 0.95f) : new Color(0.45f, 0.92f, 1.0f, 0.92f);
-                    renderer.sharedMaterial = mat;
-                }
+                // Fagulha dourada procedural (núcleo + halo HDR), nada de quadrado chapado.
+                renderer.sharedMaterial = ChestGoldMistVfx.GetSparkMaterial();
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             return ps;
         }
@@ -371,15 +376,14 @@ namespace PlanetDiscover.Presentation
             inst.name = "CommonChestMeshOpen";
             if (closedMesh != null)
             {
-                inst.transform.localPosition = closedMesh.localPosition;
-                inst.transform.localRotation = closedMesh.localRotation;
-                inst.transform.localScale = closedMesh.localScale;
+                // Mesmo pai e mesma pose local do fechado → mesma escala-mundo, sem pulo na troca.
+                TreasureChestModelFit.MatchPose(inst.transform, closedMesh);
             }
             else
             {
                 inst.transform.localPosition = Vector3.zero;
                 inst.transform.localRotation = Quaternion.identity;
-                inst.transform.localScale = Vector3.one * 1.15f;
+                TreasureChestModelFit.ApplyUniformWorldScale(inst.transform, TreasureChestModelFit.CommonWorldScale);
             }
             AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(
                 inst, TreasureChestCatalog.CommonOpenChestModelName);
@@ -397,9 +401,27 @@ namespace PlanetDiscover.Presentation
             Transform closed = interactable.ClosedModelRoot;
             if (closed == null)
                 closed = FindExistingClosedMesh(visual);
+            if (closed == null)
+            {
+                // Socket_Chest_* da cena: o fechado é um prefab de cenário solto perto do socket.
+                // O socket adota ele (mesma escala-mundo do aberto) para a troca não dar pulo nem ficar 2 baús.
+                var sceneClosed = TreasureChestModelFit.FindSceneClosedChestNear(visual.position);
+                if (sceneClosed != null)
+                    closed = TreasureChestModelFit.AdoptSceneClosedModel(visual, sceneClosed, interactable.ChestKind);
+            }
             var open = AttachOpenChestModel(visual, closed);
             if (open == null) return;
             interactable.BindModelRoots(closed, open);
+            FitInteractColliderToModel(interactable);
+        }
+
+        /// <summary>Colisor (clique + bloqueio) do socket/baú ajustado ao tamanho real do modelo fechado.</summary>
+        public static bool FitInteractColliderToModel(TreasureChestInteractable3D interactable)
+        {
+            if (interactable == null) return false;
+            var col = interactable.GetComponent<BoxCollider>();
+            Transform model = interactable.ClosedModelRoot != null ? interactable.ClosedModelRoot : interactable.OpenModelRoot;
+            return col != null && model != null && TreasureChestModelFit.FitBoxCollider(col, model);
         }
 
         private static Transform FindExistingClosedMesh(Transform visual)
@@ -407,6 +429,11 @@ namespace PlanetDiscover.Presentation
             if (visual == null) return null;
             var named = visual.Find("CommonChestMesh");
             if (named != null) return named;
+            for (int i = 0; i < visual.childCount; i++)
+            {
+                var c = visual.GetChild(i);
+                if (TreasureChestModelFit.IsClosedCommonChestName(c.name)) return c;
+            }
             var filters = visual.GetComponentsInChildren<MeshFilter>(true);
             for (int i = 0; i < filters.Length; i++)
             {

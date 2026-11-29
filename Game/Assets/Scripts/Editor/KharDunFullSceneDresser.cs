@@ -374,7 +374,7 @@ namespace PlanetDiscover.EditorTools
                     }
                     case KharDunSocketCategory.Chest:
                     {
-                        lib.SpawnPlugAndPlaySlot("treasure_chest_anu", rootArenas.transform, pos, s.YawDegrees, 1.1f, new Vector3(1.5f, 1.05f, 1.1f), new Color(0.82f, 0.66f, 0.22f), true);
+                        lib.SpawnPlugAndPlaySlot("treasure_chest_anu", rootArenas.transform, pos, s.YawDegrees, PlanetDiscover.Presentation.TreasureChestModelFit.CommonClosedHeightMeters, new Vector3(2.3f, 1.85f, 1.85f), new Color(0.82f, 0.66f, 0.22f), true);
                         lib.SpawnProp("prop_crystal_lantern", rootArenas.transform, pos + new Vector3(1.6f, 0f, 0.8f), 0f, 2.1f, true, true, new Color(1.0f, 0.78f, 0.34f) * 1.1f);
                         CreateCrystalPointLight(rootArenas.transform, $"Light_{s.Name}", pos + Vector3.up * 2.2f, new Color(1.0f, 0.80f, 0.36f), 12f, 3.6f);
                         break;
@@ -870,7 +870,7 @@ namespace PlanetDiscover.EditorTools
                         break;
 
                     case KharDunCenarioCSocketCategory.TreasureChest:
-                        lib.SpawnPlugAndPlaySlot("treasure_chest_anu", rootActors.transform, pos, s.YawDegrees, 1.1f, new Vector3(1.5f, 1.05f, 1.1f), new Color(0.86f, 0.70f, 0.24f), true);
+                        lib.SpawnPlugAndPlaySlot("treasure_chest_anu", rootActors.transform, pos, s.YawDegrees, PlanetDiscover.Presentation.TreasureChestModelFit.CommonClosedHeightMeters, new Vector3(2.3f, 1.85f, 1.85f), new Color(0.86f, 0.70f, 0.24f), true);
                         CreateCrystalPointLight(rootActors.transform, $"Light_{s.Name}", pos + Vector3.up * 2.4f, new Color(1.0f, 0.82f, 0.34f), 16f, 6.2f);
                         break;
 
