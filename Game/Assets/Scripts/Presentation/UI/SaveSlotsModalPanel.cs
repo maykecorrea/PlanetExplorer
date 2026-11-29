@@ -319,6 +319,8 @@ namespace PlanetDiscover.Presentation.UI
                     new Vector2(355f, 0f), new Vector2(130f, 44f), font, () =>
                     {
                         var res = _session.LoadFromManualSlot(slotIdx);
+                        if (res != null && res.Ok)
+                            PlanetDiscover.Presentation.Input.GameInputBindings.LoadForAccount(_session.ActiveAccountId);
                         int row = _slotIndexByRow.IndexOf(slotIdx);
                         if (row >= 0) _selection.Select(row);
                         RefreshSlots(pickDefaultSelection: false);

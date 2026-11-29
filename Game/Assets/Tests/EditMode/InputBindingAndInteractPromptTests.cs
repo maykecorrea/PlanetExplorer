@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using PlanetDiscover.Backend;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine.InputSystem;
 
@@ -127,6 +128,46 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(action, info.Action, "faltou a ação no catálogo: " + action);
                 Assert.IsFalse(string.IsNullOrEmpty(info.Label));
             }
+        }
+
+        [Test]
+        public void LogoutThenChangeAccount_ReloadsBindingsForTheNewAccount()
+        {
+            var store = new MemoryInputBindingStore();
+            GameInputBindings.UseStore(store, "acc_a");
+            Assert.IsTrue(GameInputBindings.TryRebind(GameInputAction.Interact, Key.T, out _));
+            Assert.AreEqual(Key.T, GameInputBindings.GetKey(GameInputAction.Interact));
+
+            GameInputBindings.LoadForAccount(InputBindingMap.DefaultAccountId);
+            Assert.AreEqual(InputBindingMap.DefaultAccountId, GameInputBindings.AccountId);
+            Assert.AreEqual(Key.F, GameInputBindings.GetKey(GameInputAction.Interact),
+                "logout / trocar conta recarrega a conta default (padrão)");
+
+            GameInputBindings.LoadForAccount("acc_b");
+            Assert.AreEqual(Key.F, GameInputBindings.GetKey(GameInputAction.Interact), "conta B começa no padrão");
+
+            GameInputBindings.LoadForAccount("acc_a");
+            Assert.AreEqual(Key.T, GameInputBindings.GetKey(GameInputAction.Interact),
+                "a conta A preserva o rebind depois do logout");
+        }
+
+        [Test]
+        public void LoadFromSaveSlot_DoesNotChangeAccountId_AndLoadForAccountKeepsBinds()
+        {
+            // GameSaveSnapshot não grava ActiveAccountId; DeserializeFromJson não troca a conta.
+            // ContinueSavedJourney e SaveSlotsModalPanel chamam LoadForAccount após um load bem-sucedido
+            // para garantir o serviço alinhado ao id da sessão (idempotente).
+            var session = new GameSession();
+            session.ActiveAccountId = "acc_slot";
+            var store = new MemoryInputBindingStore();
+            GameInputBindings.UseStore(store, session.ActiveAccountId);
+            Assert.IsTrue(GameInputBindings.TryRebind(GameInputAction.Interact, Key.Y, out _));
+
+            string accountBefore = session.ActiveAccountId;
+            GameInputBindings.LoadForAccount(session.ActiveAccountId);
+            Assert.AreEqual(accountBefore, session.ActiveAccountId);
+            Assert.AreEqual("acc_slot", GameInputBindings.AccountId);
+            Assert.AreEqual(Key.Y, GameInputBindings.GetKey(GameInputAction.Interact));
         }
     }
 }

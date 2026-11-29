@@ -527,6 +527,11 @@ namespace PlanetDiscover.Presentation.UI
                     LoginAndMenu.RefreshContinueButtonAvailability(_bootstrap.Session.HasAnySavedGame());
                 }
             };
+            LoginAndMenu.OnLogoutRequested += () =>
+            {
+                if (_bootstrap?.Session != null)
+                    _bootstrap.Session.ActiveAccountId = PlanetDiscover.Presentation.Input.InputBindingMap.DefaultAccountId;
+            };
             LoginAndMenu.OnContinueGameClicked += () => _bootstrap?.ContinueSavedJourney();
             LoginAndMenu.OnHeroCreationConfirmed += (heroName, isFemale) => _bootstrap?.ConfirmNewGameHeroCreation(heroName, isFemale);
             LoginAndMenu.OnPrologueFinishedStartChapter01 += () => _bootstrap?.CompletePrologueAndStartChapter01();
