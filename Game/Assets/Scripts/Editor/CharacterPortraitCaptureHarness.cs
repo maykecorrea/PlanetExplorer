@@ -116,13 +116,13 @@ namespace PlanetDiscover.Editor
 
         private static void BuildUguiPickerPreview(Transform canvas, string selectedId)
         {
-            var card = new GameObject("PortraitPickerCard", typeof(RectTransform), typeof(Image), typeof(Outline));
+            var card = new GameObject("PortraitPickerCard", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(Outline));
             card.transform.SetParent(canvas, false);
             var rt = (RectTransform)card.transform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
             rt.anchoredPosition = Vector2.zero;
             rt.sizeDelta = new Vector2(980f, 720f);
-            var img = card.GetComponent<Image>();
+            var img = card.GetComponent<UnityEngine.UI.Image>();
             img.color = new Color(0.05f, 0.06f, 0.10f, 0.97f);
             var frameTex = Resources.Load<Texture2D>("Textures/UI/panels/frame_panel_main")
                            ?? Resources.Load<Texture2D>("Textures/UI/Panels/frame_panel_main");
