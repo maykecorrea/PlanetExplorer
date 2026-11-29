@@ -283,6 +283,7 @@ namespace PlanetDiscover.Presentation.Party
                     s.MainStory.RecruitedLegendaryIds.Add(PartyCompanionIds.ValeriusLegendaryId);
             }
             AdoptValeriusAsPartner(snapNearHero: false);
+            Scene?.RefreshProgressVisuals(); // objetivo novo no rastreador (sem toast: a notícia é o modal)
             try { PartnerJoined?.Invoke(memberId); } catch (Exception ex) { Debug.LogException(ex); }
         }
 

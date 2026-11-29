@@ -70,8 +70,9 @@ namespace PlanetDiscover.Presentation.Party
             // Retrato
             var slot = PartyUiKit.Place(PartyUiKit.Rect(_card, "PortraitSlot"), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
                 new Vector2(54f, -6f), new Vector2(344f, 344f));
-            _glow = PartyUiKit.Solid(slot, "Glow", new Color(1f, 0.78f, 0.35f, 0.18f));
-            PartyUiKit.Stretch((RectTransform)_glow.transform, -14, -14, -14, -14);
+            var glowRt = PartyUiKit.Stretch(PartyUiKit.Rect(slot, "Glow"), -10, -10, -10, -10);
+            _glow = PartyUiKit.Frame(glowRt, PartyUiKit.TexDeityGold, PartyUiKit.BorderDeity, 1.6f);
+            _glow.fillCenter = false;
             var inner = PartyUiKit.Stretch(PartyUiKit.Rect(slot, "Inner"), 26, 26, 26, 26);
             _portrait = inner.gameObject.AddComponent<RawImage>();
             _portrait.raycastTarget = false;
@@ -175,7 +176,7 @@ namespace PlanetDiscover.Presentation.Party
             float e = 1f - Mathf.Pow(1f - t, 3f);
             if (_group != null) _group.alpha = e;
             if (_card != null) _card.localScale = Vector3.one * Mathf.Lerp(0.92f, 1f, e);
-            if (_glow != null) _glow.color = new Color(1f, 0.78f, 0.35f, 0.12f + 0.08f * (0.5f + 0.5f * Mathf.Sin(_anim * 2.4f)));
+            if (_glow != null) _glow.color = new Color(1f, 0.92f, 0.70f, 0.55f + 0.35f * (0.5f + 0.5f * Mathf.Sin(_anim * 2.4f)));
         }
 
         private void Update()

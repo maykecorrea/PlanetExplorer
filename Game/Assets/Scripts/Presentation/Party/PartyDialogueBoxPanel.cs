@@ -129,8 +129,18 @@ namespace PlanetDiscover.Presentation.Party
             if (!string.IsNullOrWhiteSpace(heroName)) _heroName = heroName;
         }
 
+        private float _openedAt;
+
+        /// <summary>Capturas/testes em EditMode: termina o fade de entrada.</summary>
+        public void SnapVisible()
+        {
+            _fade = 1f;
+            if (_group != null) _group.alpha = 1f;
+        }
+
         public void Open()
         {
+            _openedAt = Time.unscaledTime; // a tecla que fechou o vídeo/abriu o encontro não avança nem pula a 1ª fala
             IsOpen = true;
             Canvas.gameObject.SetActive(true);
             _fade = 0f;
@@ -237,6 +247,7 @@ namespace PlanetDiscover.Presentation.Party
         {
             if (!IsOpen) return;
             TickTypewriter(Time.unscaledDeltaTime);
+            if (Time.unscaledTime - _openedAt < 0.25f) return;
             if (DesktopInputRouter.WasCloseModalPressed())
             {
                 SkipRequested?.Invoke();

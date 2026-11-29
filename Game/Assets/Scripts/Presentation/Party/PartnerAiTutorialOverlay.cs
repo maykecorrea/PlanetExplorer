@@ -89,6 +89,9 @@ namespace PlanetDiscover.Presentation.Party
             PartyUiKit.Place((RectTransform)_stepText.transform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -66), new Vector2(-120, 24));
             _title = PartyUiKit.Label(_card, "Title", "", PartyUiKit.TitleFont, 26, PartyUiKit.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
             PartyUiKit.Place((RectTransform)_title.transform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -94), new Vector2(-110, 68));
+            _title.resizeTextForBestFit = true;
+            _title.resizeTextMinSize = 15;
+            _title.resizeTextMaxSize = 26;
             var div = PartyUiKit.Solid(_card, "Div", new Color(1f, 0.82f, 0.45f, 0.4f));
             PartyUiKit.Place((RectTransform)div.transform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -168), new Vector2(-150, 2));
             _body = PartyUiKit.Label(_card, "Body", "", PartyUiKit.BodyFont, 19, PartyUiKit.TextMain, TextAnchor.UpperCenter);

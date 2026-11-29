@@ -1179,6 +1179,9 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>Derrota no mapa: volta ao último Checkpoint usado (ou ao spawn do cenário).</summary>
         /// <summary>Parceiro levantado (checkpoint): reaparece ao lado do herói em vez de deslizar pelo mapa.</summary>
+        /// <summary>Reaplica objetivo/luzes/baús conforme o progresso (após entrar na party).</summary>
+        public void RefreshProgressVisuals() => SyncSceneVisualsWithProgress();
+
         private bool IsValeriusJoinDone() =>
             Session?.Chapter01Trilogy != null &&
             Session.Chapter01Trilogy.IsPartyMember(PartyCompanionIds.ValeriusKorr) &&

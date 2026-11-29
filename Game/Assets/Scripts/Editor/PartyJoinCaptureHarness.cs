@@ -105,10 +105,12 @@ namespace PlanetDiscover.Editor
             }
             Expect(party.Flow.Stage == PartyJoinStage.Dialogue, "diálogo abriu após o vídeo/sem vídeo");
             party.Dialogue.CompleteTyping();
+            party.Dialogue.SnapVisible();
             Shot(party, destDir, "01_dialogue_valerius.png");
 
             party.OnDialogueAdvance(); // completa (já completa) → próxima fala
             if (party.Dialogue.IsTyping) party.Dialogue.CompleteTyping();
+            party.Dialogue.SnapVisible();
             report.Add("fala 2: " + party.Dialogue.CurrentSpeaker);
             Shot(party, destDir, "02_dialogue_hero.png");
 
@@ -154,8 +156,9 @@ namespace PlanetDiscover.Editor
                 new Vector2(npc.transform.position.x, npc.transform.position.z));
             report.Add($"seguir: dist herói↔Valerius={sep:F2} m, passo={party.LastGait}");
             Expect(sep < 9f && sep > 0.9f, "Valerius acompanha sem atravessar o herói");
-            AimCamera((hero.position + npc.transform.position) * 0.5f, 12f, 38f, 20f);
+            AimCamera(Vector3.Lerp(hero.position, npc.transform.position, 0.35f), 12.5f, 40f, 20f);
             Shot(party, destDir, "07_follow_hud_party_frame.png");
+            DumpHudDiagnostics(party, report);
             var full = LastShot;
             SaveCrop(full, Path.Combine(destDir, "08_hud_party_frame_crop.png"), 0, Height - 250, 480, 250);
 
@@ -167,6 +170,23 @@ namespace PlanetDiscover.Editor
         }
 
         private static Texture2D LastShot;
+
+        private static void DumpHudDiagnostics(PartyCompanionDirector party, List<string> report)
+        {
+            var root = party.HudFrame != null ? party.HudFrame.Root : null;
+            if (root == null) { report.Add("HUD: HudFrame/Root nulo"); return; }
+            var canvas = root.GetComponentInParent<Canvas>(true);
+            var corners = new Vector3[4];
+            root.GetWorldCorners(corners);
+            var cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+            Vector3 a = cam != null ? cam.WorldToScreenPoint(corners[0]) : corners[0];
+            Vector3 b = cam != null ? cam.WorldToScreenPoint(corners[2]) : corners[2];
+            report.Add($"HUD frame: active={root.gameObject.activeInHierarchy} canvas={canvas?.name} mode={canvas?.renderMode} " +
+                       $"scale={canvas?.scaleFactor:F2} size={((RectTransform)canvas.transform).rect.size} screen=({a.x:F0},{a.y:F0})-({b.x:F0},{b.y:F0})");
+            foreach (var c in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (c.isRootCanvas)
+                    report.Add($"  canvas {c.name} active={c.gameObject.activeInHierarchy} order={c.sortingOrder} mode={c.renderMode} size={((RectTransform)c.transform).rect.size} scale={c.scaleFactor:F2}");
+        }
 
         private static void Expect(bool ok, string what)
         {

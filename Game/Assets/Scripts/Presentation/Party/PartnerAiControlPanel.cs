@@ -370,8 +370,19 @@ namespace PlanetDiscover.Presentation.Party
             float t = Mathf.Clamp01(_anim / 0.22f);
             float e = 1f - Mathf.Pow(1f - t, 3f);
             if (_group != null) _group.alpha = e;
-            if (_card != null) _card.localScale = Vector3.one * Mathf.Lerp(0.95f, 1f, e);
+            if (_card != null)
+            {
+                _card.localScale = Vector3.one * Mathf.Lerp(0.95f, 1f, e);
+                // com o tutorial aberto à direita, o painel desliza para a esquerda (nada fica coberto)
+                float targetX = PartnerAiTutorialOverlay.AnyOpen ? DockedLeftX : 0f;
+                var p = _card.anchoredPosition;
+                p.x = dt >= 0.5f ? targetX : Mathf.MoveTowards(p.x, targetX, dt * 2200f);
+                _card.anchoredPosition = p;
+            }
         }
+
+        /// <summary>Deslocamento do painel quando o tutorial (470 px à direita) está aberto.</summary>
+        public const float DockedLeftX = -262f;
 
         private void Update()
         {

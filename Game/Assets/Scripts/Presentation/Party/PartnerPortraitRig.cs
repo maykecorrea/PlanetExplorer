@@ -24,7 +24,7 @@ namespace PlanetDiscover.Presentation.Party
         /// <summary>Altura (0..1 do corpo) onde a câmera mira: ~0,90 = rosto, ~0,80 = busto.</summary>
         public float FrameHeight01 = 0.885f;
         public float FieldOfView = 17f;
-        public float Distance = 2.6f;
+        public float Distance = 2.25f;
 
         private HeroAnimationController _anim;
         private Transform _head;
