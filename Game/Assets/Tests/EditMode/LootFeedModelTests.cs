@@ -292,6 +292,15 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(44f, OrnateUiFrames.SlimRowHeight, 0.01f, "Mesma altura da barra do login.");
             Assert.AreEqual(OrnateUiFrames.SlimRowHeight, LootFeedLayout.RowHeight, 0.01f);
 
+            float gemInset = OrnateUiFrames.SlimRowGemInset(LootFeedLayout.Width);
+            Assert.AreEqual(30f, OrnateUiFrames.SlimRowPadRight, 0.01f);
+            Assert.AreEqual(30f, OrnateUiFrames.SlimRowPadLeft, 0.01f);
+            Assert.GreaterOrEqual(OrnateUiFrames.SlimRowPadRight, gemInset + OrnateUiFrames.SlimRowGemClearance - 0.5f,
+                "O xN / +valor precisa passar da gema direita com ~8 px de folga.");
+            Assert.GreaterOrEqual(OrnateUiFrames.SlimRowPadLeft, gemInset + OrnateUiFrames.SlimRowGemClearance - 0.5f,
+                "O slot não pode encostar na gema esquerda.");
+            Assert.AreEqual(gemInset + 8f, OrnateUiFrames.SlimRowPaddingForWidth(LootFeedLayout.Width), 0.05f);
+
             Assert.AreEqual(OrnateUiFrames.ItemSlotCommonPath, OrnateUiFrames.ItemSlotResourcePathFor(EquipmentRarityTier.Normal));
             Assert.AreEqual(OrnateUiFrames.ItemSlotRarePath, OrnateUiFrames.ItemSlotResourcePathFor(EquipmentRarityTier.Rare));
             Assert.AreEqual(OrnateUiFrames.ItemSlotEpicPath, OrnateUiFrames.ItemSlotResourcePathFor(EquipmentRarityTier.Epic));

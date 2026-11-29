@@ -36,8 +36,21 @@ namespace PlanetDiscover.Presentation.UI
         public const string ExperienceIconResourcePath = "Textures/UI/panels/icon_xp";
 
         public const float SlimRowHeight = 44f;
-        public const float SlimRowPadLeft = 22f;
-        public const float SlimRowPadRight = 20f;
+        /// <summary>
+        /// Borda interna da gema ciano na arte 1301 px, quando a barra é esticada
+        /// na largura do feed (380): 76/1301 * 380 ≈ 22 px.
+        /// </summary>
+        public const float SlimRowArtSourceWidth = 1301f;
+        public const float SlimRowGemInnerSourcePx = 76f;
+        public const float SlimRowGemClearance = 8f;
+        public const float SlimRowPadLeft = 30f;
+        public const float SlimRowPadRight = 30f;
+        public static float SlimRowGemInset(float rowWidth) =>
+            rowWidth * (SlimRowGemInnerSourcePx / SlimRowArtSourceWidth);
+
+        public static float SlimRowPaddingForWidth(float rowWidth) =>
+            SlimRowGemInset(rowWidth) + SlimRowGemClearance;
+
         public const float ItemSlotSize = 34f;
         public const float ItemSlotIconInset = 7f;
         public const float ItemSlotGlowInset = 5f;
