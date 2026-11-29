@@ -55,7 +55,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(map.TryRebind(GameInputAction.Interact, Key.G, out _));
             Assert.AreEqual(Key.G, map.GetKey(GameInputAction.Interact));
             Assert.AreEqual("G", map.KeycapOf(GameInputAction.Interact));
-            Assert.AreEqual("[G] Abrir Baú", map.FormatInteractPrompt(map.KeycapOf(GameInputAction.Interact), "Abrir Baú"));
+            Assert.AreEqual("[G] Abrir Baú", InputBindingMap.FormatInteractPrompt(map.KeycapOf(GameInputAction.Interact), "Abrir Baú"));
         }
 
         [Test]
