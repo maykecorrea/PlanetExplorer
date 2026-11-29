@@ -62304,6 +62304,8 @@ MonoBehaviour:
   BaseRange: 9.35
   CullDistance: 38
   Priority: 2.5
+  AllowShadows: 1
+  ShadowDistance: 14
   PulseAnchor: {fileID: 0}
   PulseAmount: 0.15
 --- !u!1 &316910391
@@ -98292,6 +98294,8 @@ MonoBehaviour:
   BaseRange: 7
   CullDistance: 40
   Priority: 1.6
+  AllowShadows: 0
+  ShadowDistance: 14
   PulseAnchor: {fileID: 1048867537}
   PulseAmount: 0.18
 --- !u!108 &484281070
@@ -98636,6 +98640,8 @@ MonoBehaviour:
   BaseRange: 6.6625004
   CullDistance: 38
   Priority: 1.6
+  AllowShadows: 1
+  ShadowDistance: 14
   PulseAnchor: {fileID: 0}
   PulseAmount: 0.15
 --- !u!108 &510745466
@@ -140442,6 +140448,8 @@ MonoBehaviour:
   BaseRange: 5.8500004
   CullDistance: 38
   Priority: 1.6
+  AllowShadows: 1
+  ShadowDistance: 14
   PulseAnchor: {fileID: 0}
   PulseAmount: 0.15
 --- !u!108 &706526395
@@ -238296,10 +238304,10 @@ MonoBehaviour:
     m_Value: 1
   threshold:
     m_OverrideState: 1
-    m_Value: 1.38
+    m_Value: 1.42
   intensity:
     m_OverrideState: 1
-    m_Value: 0.22
+    m_Value: 0.132
   scatter:
     m_OverrideState: 1
     m_Value: 0.44
@@ -313632,6 +313640,71 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1411407502}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1772309355
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1772309357}
+  - component: {fileID: 1772309356}
+  m_Layer: 0
+  m_Name: 08_LuzAAA
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1772309356
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1772309355}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b04c3b6bab5d4cf297a3c351e5ec2db8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PlanetDiscover.Presentation::PlanetDiscover.Presentation.KharDunLightingDirector
+  AxisDirection: {x: 1, y: 0, z: 0}
+  Keys:
+  - Name: A1_NaveCaida
+    AxisValue: 24
+    BloomThreshold: 1.42
+    BloomIntensity: 0.24
+    BloomScatter: 0.44
+    BloomTint: {r: 1, g: 1, b: 1, a: 1}
+  - Name: A2_Trilhas
+    AxisValue: 110
+    BloomThreshold: 1.42
+    BloomIntensity: 0.24
+    BloomScatter: 0.44
+    BloomTint: {r: 1, g: 1, b: 1, a: 1}
+  - Name: A4_EntradaCaverna
+    AxisValue: 208
+    BloomThreshold: 1.3
+    BloomIntensity: 0.28
+    BloomScatter: 0.5
+    BloomTint: {r: 0.91764706, g: 0.95686275, b: 1, a: 1}
+  SmoothSeconds: 1.6
+--- !u!4 &1772309357
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1772309355}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1777913212
 GameObject:
   m_ObjectHideFlags: 0
@@ -353897,6 +353970,8 @@ MonoBehaviour:
   BaseRange: 7
   CullDistance: 40
   Priority: 1.6
+  AllowShadows: 0
+  ShadowDistance: 14
   PulseAnchor: {fileID: 2136363760}
   PulseAmount: 0.18
 --- !u!108 &1901222523
@@ -354834,6 +354909,8 @@ MonoBehaviour:
   BaseRange: 7
   CullDistance: 40
   Priority: 1.6
+  AllowShadows: 0
+  ShadowDistance: 14
   PulseAnchor: {fileID: 1936063339}
   PulseAmount: 0.18
 --- !u!108 &1963673135
@@ -385871,6 +385948,8 @@ MonoBehaviour:
   BaseRange: 13
   CullDistance: 70
   Priority: 3
+  AllowShadows: 1
+  ShadowDistance: 30
   PulseAnchor: {fileID: 0}
   PulseAmount: 0.15
 --- !u!108 &2117364265
@@ -386643,3 +386722,4 @@ SceneRoots:
   - {fileID: 1411407502}
   - {fileID: 1760971285}
   - {fileID: 695912135}
+  - {fileID: 1772309357}
