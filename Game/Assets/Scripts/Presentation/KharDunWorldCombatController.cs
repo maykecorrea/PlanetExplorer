@@ -111,6 +111,8 @@ namespace PlanetDiscover.Presentation
 
         private WorldEnemy _target;
         private WorldEnemy _hovered;
+        public bool HasLiveTarget => _target != null && IsAlive(_target);
+        public bool HoveredEnemyThisFrame => _hovered != null && IsAlive(_hovered);
         private bool _hoverInteractable;
         private int _queuedSlot = -1;
         private float _basicCd;

@@ -577,3 +577,260 @@
     -unity-text-align: middle-center;
     white-space: nowrap;
 }
+
+
+/* ===== Tutorial introdutório de jogabilidade ===== */
+.pd-tut-layer {
+    position: absolute;
+}
+
+.pd-tut-card,
+.pd-tut-confirm {
+    background-color: rgba(9, 14, 28, 0.94);
+    border-width: 1.5px;
+    border-color: rgba(214, 178, 84, 0.78);
+    border-top-width: 2px;
+    border-top-color: #5AD8F5;
+    border-radius: 12px;
+    padding: 16px 18px 14px 18px;
+    flex-direction: column;
+}
+
+.pd-tut-kicker {
+    color: #5AD8F5;
+    font-size: 14px;
+    -unity-font-style: bold;
+    letter-spacing: 1.8px;
+    margin-bottom: 6px;
+    margin-top: 0;
+}
+
+.pd-tut-title {
+    color: #F6E2A0;
+    font-size: 28px;
+    -unity-font-style: bold;
+    margin-bottom: 8px;
+    white-space: normal;
+}
+
+.pd-tut-body {
+    color: #F2F6FC;
+    font-size: 17px;
+    white-space: normal;
+    margin-bottom: 12px;
+}
+
+.pd-tut-footer {
+    color: #B4C6DE;
+    font-size: 16px;
+    white-space: normal;
+    margin-top: 10px;
+    margin-bottom: 10px;
+}
+
+.pd-tut-summary {
+    color: #E8F0FA;
+    font-size: 14px;
+    white-space: normal;
+    margin-bottom: 6px;
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+
+.pd-tut-section {
+    color: #F6E2A0;
+    font-size: 13px;
+    -unity-font-style: bold;
+    letter-spacing: 1.8px;
+    margin-top: 8px;
+    margin-bottom: 0;
+}
+
+.pd-tut-section:first-child {
+    margin-top: 0;
+}
+
+.pd-tut-summary-pair {
+    flex-direction: row;
+    align-items: flex-start;
+    width: 100%;
+    margin-bottom: 0;
+}
+
+.pd-tut-summary-line {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+    flex-basis: 50%;
+    width: 50%;
+    min-width: 0;
+    max-width: 50%;
+    margin-bottom: 0;
+    margin-right: 0;
+    padding-right: 24px;
+}
+
+.pd-tut-summary-stack {
+    flex-direction: column;
+    justify-content: flex-start;
+    flex-grow: 1;
+    flex-basis: 50%;
+    width: 50%;
+    min-width: 0;
+    max-width: 50%;
+    margin-bottom: 0;
+    padding-right: 16px;
+}
+
+.pd-tut-summary-stack > .pd-tut-summary-line {
+    width: 100%;
+    max-width: 100%;
+    flex-basis: 100%;
+    flex-grow: 0;
+    padding-right: 0;
+    margin-bottom: 1px;
+}
+
+.pd-tut-summary-left {
+    flex-direction: column;
+    justify-content: center;
+    width: 150px;
+    min-width: 140px;
+    flex-shrink: 0;
+    margin-right: 6px;
+}
+
+.pd-tut-summary-action {
+    color: #F2F6FC;
+    font-size: 17px;
+    -unity-font-style: bold;
+    min-width: 0;
+    width: auto;
+    flex-shrink: 1;
+    white-space: normal;
+    margin-right: 4px;
+}
+
+.pd-tut-summary-keys {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    flex-grow: 1;
+    min-width: 0;
+    padding-right: 8px;
+    margin-right: 0;
+}
+
+.pd-tut-summary-note {
+    color: #8AA0B8;
+    font-size: 14px;
+    white-space: normal;
+    margin-top: 1px;
+    margin-bottom: 0;
+    padding-left: 0;
+}
+
+.pd-tut-pad-glyph {
+    margin-left: 2px;
+}
+
+.pd-tut-keys {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    justify-content: flex-start;
+    margin-top: 4px;
+    margin-bottom: 14px;
+    flex-shrink: 0;
+    flex-grow: 0;
+    overflow: visible;
+}
+
+.pd-tut-key-caption {
+    color: #8AA0B8;
+    font-size: 15px;
+    margin-top: 8px;
+    margin-bottom: 0;
+    white-space: normal;
+    flex-shrink: 0;
+}
+
+.pd-keycap-pad {
+    border-color: #5AD8F5;
+    color: #C6F3FF;
+}
+
+.pd-tut-key-sep {
+    color: #B4C6DE;
+    font-size: 16px;
+    margin-right: 8px;
+    margin-bottom: 6px;
+    -unity-font-style: bold;
+}
+
+.pd-tut-actions {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: stretch;
+    margin-top: 6px;
+    width: 100%;
+    flex-shrink: 0;
+    flex-grow: 0;
+}
+
+.pd-tut-confirm {
+    background-color: rgba(12, 16, 32, 0.98);
+}
+
+
+/* ===== Tutorial: molduras oficiais (login + HUD) ===== */
+
+.pd-tut-card.pd-frame-card,
+.pd-tut-confirm.pd-frame-card {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-top-width: 0;
+    /* Área de vidro interna de frame_login_glass_card (9-slice 88/88/96/80). */
+    padding: 92px 72px 88px 72px;
+    overflow: hidden;
+}
+
+.pd-tut-card.pd-frame-card .pd-tut-title,
+.pd-tut-confirm.pd-frame-card .pd-tut-title {
+    font-size: 28px;
+}
+
+/* Keycaps maiores só no tutorial (a aba Controles usa 58 px). */
+.pd-tut-layer .pd-keycap.pd-frame-keycap {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-bottom-width: 0;
+    border-radius: 0;
+    min-width: 70px;
+    height: 70px;
+    padding: 0 8px;
+    margin-right: 8px;
+    margin-bottom: 6px;
+    color: #F6E2A0;
+    font-size: 17px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+.pd-keycap-pad.pd-frame-keycap {
+    color: #C6F3FF;
+}
+
+.pd-frame-btn-gold {
+    color: #080C18;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+.pd-frame-btn-ghost {
+    color: #F6E2A0;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}

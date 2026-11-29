@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
@@ -62,6 +63,8 @@ namespace PlanetDiscover.Presentation.UI
         public const int CombatLogicTabIndex = 3;
 
         public event Action OnReturnToMainMenuRequested;
+        /// <summary>Pedido para reabrir o cartão de atalhos do tutorial introdutório.</summary>
+        public event Action OnReviewTutorialRequested;
 
         public void Initialize(UIThemeAndPanelManager uiManager)
         {
@@ -91,6 +94,12 @@ namespace PlanetDiscover.Presentation.UI
                 _ui.OpenExclusive(ExclusivePanelId.MainMenu);
             else
                 _ui.CloseAll();
+        }
+
+        public void RequestReviewTutorial()
+        {
+            OnReviewTutorialRequested?.Invoke();
+            CloseSettings();
         }
 
         private void BuildPanel()
@@ -385,6 +394,17 @@ namespace PlanetDiscover.Presentation.UI
             mapLbl.style.color = PDDesignSystem.TextMuted;
             mapLbl.style.whiteSpace = WhiteSpace.Normal;
             padCard.Add(mapLbl);
+
+            var reviewBtn = PDDesignSystem.CreateButton(
+                GameplayTutorialCopy.SettingsReviewButton,
+                PDButtonStyle.Sapphire,
+                RequestReviewTutorial,
+                height: 38f);
+            reviewBtn.name = "settings_review_tutorial";
+            reviewBtn.style.marginTop = 12;
+            reviewBtn.style.marginBottom = 0;
+            padCard.Add(reviewBtn);
+
             page.Add(padCard);
 
             page.Add(BuildKeybindCard());

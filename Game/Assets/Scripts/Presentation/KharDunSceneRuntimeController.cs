@@ -176,6 +176,8 @@ namespace PlanetDiscover.Presentation
         private static readonly CheckpointFeedbackTracker CheckpointFeedback = new CheckpointFeedbackTracker();
         private TreasureChestWorldController _sceneChestController;
         private TreasureChestLootModalPanel _chestLootModal;
+        private GameplayTutorialOverlay _tutorial;
+        private bool _tutorialReviewHooked;
         private Text _objectiveText;
         private Text _promptText;
         private Transform _hudCanvasRoot;
@@ -307,6 +309,7 @@ namespace PlanetDiscover.Presentation
                 GameplayUiRuntime.Ensure(gameObject, Session);
                 var menu = FindFirstObjectByType<HudShortcutsMenu>();
                 menu?.SetHostFactory(BuildShortcutHost);
+                EnsureGameplayTutorial();
             }
             SyncSceneVisualsWithProgress();
             ApplyCameraTransform(immediate: true);
@@ -672,8 +675,16 @@ namespace PlanetDiscover.Presentation
             // Atalhos de interface mesmo com a ficha/diário abertos (não durante cutscene).
             // Com diálogo/modal/painel/tutorial da party aberto o roteador fica quieto: Esc/Enter/Y são deles
             // (senão o Esc que fecha o painel da IA também abriria as configurações).
-            if (!cutsceneOrSlowMo && !PartyUiInputGate.IsBlocking)
+            // Tutorial visível: Esc é dele (pede/cancela o pulo) e, com a confirmação aberta, nenhum atalho passa.
+            bool tutorialOwnsInput = _tutorial != null && _tutorial.Flow != null && _tutorial.Flow.IsAwaitingSkipConfirm;
+            bool tutorialEatsEsc = _tutorial != null && _tutorial.ConsumesEscape && GameInputBindings.WasPressed(GameInputAction.Cancel);
+            if (!cutsceneOrSlowMo && !PartyUiInputGate.IsBlocking && !tutorialOwnsInput && !tutorialEatsEsc)
+            {
                 GameplayShortcutRouter.Poll(BuildShortcutHost());
+                var gui = GetComponent<GameplayUiRuntime>();
+                if (_tutorial != null && _tutorial.IsVisible && gui != null && gui.CharacterModal != null && gui.CharacterModal.IsOpen)
+                    _tutorial.Notify(GameplayTutorialAction.OpenInventoryOrCharacter);
+            }
 
             bool modalBlocking = IsAnyNonPartyModalOpen || PartyUiInputGate.IsBlocking; // + diálogo/modal/painel da party
 
@@ -697,10 +708,14 @@ namespace PlanetDiscover.Presentation
             if (TickValeriusIntroTrigger()) return;
             _worldCombat?.Tick(dt);
 
-            if (DesktopInputRouter.WasInteractOrConfirmPressed())
+            bool hadInteractable = !string.IsNullOrEmpty(_nearestInteractableName);
+            bool interacted = DesktopInputRouter.WasInteractOrConfirmPressed();
+            if (interacted)
             {
                 TryInteractNearest();
             }
+
+            TickGameplayTutorial(interacted && hadInteractable);
         }
 
         public GameplayShortcutHost BuildShortcutHost()
@@ -950,6 +965,8 @@ namespace PlanetDiscover.Presentation
             var last = _clickPath[_clickPath.Count - 1];
             _clickGoal = goalCellOk ? new Vector3(worldGoal.x, 0f, worldGoal.z) : new Vector3(last.X, 0f, last.Z);
             _clickStopDist = Mathf.Max(0.15f, stopDistance);
+            if (_tutorial != null && _tutorial.IsVisible)
+                _tutorial.Notify(GameplayTutorialAction.Move);
             return true;
         }
 
@@ -1883,6 +1900,47 @@ namespace PlanetDiscover.Presentation
                     Session.BeginCenarioCSlowMoDecision();
                     SlowMoDilemmaOverlay.BeginSlowMoDecision(Session);
                 });
+        }
+
+        /// <summary>
+        /// Tutorial introdutório: usa a ficha/configurações do GameplayUiRuntime (atalhos rebindáveis do
+        /// GameplayShortcutRouter) — sem uma segunda ficha nem um segundo leitor de I/C/Esc.
+        /// </summary>
+        private void EnsureGameplayTutorial()
+        {
+            var gui = GameplayUiRuntime.Ensure(gameObject, Session);
+            if (gui == null || gui.Theme == null) return;
+
+            if (!_tutorialReviewHooked && gui.Settings != null)
+            {
+                gui.Settings.OnReviewTutorialRequested += () => _tutorial?.OpenSummaryOnly();
+                _tutorialReviewHooked = true;
+            }
+
+            if (_tutorial == null)
+                _tutorial = GameplayTutorialOverlay.Ensure(gameObject, gui.Theme, Session);
+            else
+                _tutorial.BindSession(Session);
+        }
+
+        private void TickGameplayTutorial(bool openedInteractable)
+        {
+            if (_tutorial == null) EnsureGameplayTutorial();
+            if (_tutorial == null) return;
+
+            bool dialogueOpen = Session != null && Session.Chapter01 != null && Session.Chapter01.HasActiveDialogue
+                && FindFirstObjectByType<ExclusiveUISuiteController>() != null; // só espera o diálogo se a UI dele existir nesta sessão
+            bool firstMap = SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave;
+            bool earlyCombatWon = Session != null && Session.Chapter01 != null && Session.Chapter01.Battle1Won;
+            _tutorial.TryAutoStart(Session?.Journey, firstMap, dialogueOpen, earlyCombatWon);
+
+            if (!_tutorial.IsVisible) return;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            bool leftClick = mouse != null && mouse.leftButton.wasPressedThisFrame;
+            if (leftClick && _worldCombat != null && (_worldCombat.HasLiveTarget || _worldCombat.HoveredEnemyThisFrame))
+                _tutorial.Notify(GameplayTutorialAction.Attack);
+            if (openedInteractable)
+                _tutorial.Notify(GameplayTutorialAction.Interact);
         }
 
         private void EnsureHudAndModals()
