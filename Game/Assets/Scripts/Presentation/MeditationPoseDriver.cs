@@ -28,24 +28,27 @@ namespace PlanetDiscover.Presentation
         // Lótus (valores de músculo Humanoid -1..1, conferidos em captura batch com o rig do Valerius).
         public static readonly (string muscle, float value)[] LotusPose =
         {
-            ("Spine Front-Back", 0.06f), ("Chest Front-Back", 0.04f), ("UpperChest Front-Back", 0.02f),
-            ("Neck Nod Down-Up", 0.10f), ("Head Nod Down-Up", 0.18f),
+            // Valores achados por otimização (descida por coordenadas) contra alvos de pernas cruzadas no rig Mixamo do
+            // Valerius: joelhos abertos à altura do quadril, canelas cruzadas à frente, mãos pousadas sobre os joelhos.
+            // Convenção medida: Upper Leg Front-Back < 0 = flexão; In-Out > 0 = abre; Lower Leg Stretch < 0 = dobra.
+            ("Spine Front-Back", 0.04f), ("Chest Front-Back", 0.03f), ("UpperChest Front-Back", 0.02f),
+            ("Neck Nod Down-Up", 0.12f), ("Head Nod Down-Up", 0.22f),
 
-            ("Left Upper Leg Front-Back", -0.8f), ("Right Upper Leg Front-Back", -0.8f),
-            ("Left Upper Leg In-Out", 0.85f), ("Right Upper Leg In-Out", 0.85f),
-            ("Left Upper Leg Twist In-Out", 0.3f), ("Right Upper Leg Twist In-Out", 0.3f),
-            ("Left Lower Leg Stretch", -1.0f), ("Right Lower Leg Stretch", -1.0f),
-            ("Left Lower Leg Twist In-Out", 0.4f), ("Right Lower Leg Twist In-Out", 0.4f),
-            ("Left Foot Up-Down", 0.2f), ("Right Foot Up-Down", 0.2f),
-            ("Left Foot Twist In-Out", 0.5f), ("Right Foot Twist In-Out", 0.5f),
+            ("Left Upper Leg Front-Back", -0.55f), ("Right Upper Leg Front-Back", -0.605f),
+            ("Left Upper Leg In-Out", 0.635f), ("Right Upper Leg In-Out", 0.545f),
+            ("Left Upper Leg Twist In-Out", 1f), ("Right Upper Leg Twist In-Out", 1f),
+            ("Left Lower Leg Stretch", -0.96f), ("Right Lower Leg Stretch", -0.97f),
+            ("Left Lower Leg Twist In-Out", 0.98f), ("Right Lower Leg Twist In-Out", 1f),
+            ("Left Foot Up-Down", 1f), ("Right Foot Up-Down", 1f),
+            ("Left Foot Twist In-Out", -0.25f), ("Right Foot Twist In-Out", -0.115f),
 
-            ("Left Shoulder Down-Up", -0.15f), ("Right Shoulder Down-Up", -0.15f),
-            ("Left Shoulder Front-Back", 0f), ("Right Shoulder Front-Back", 0f),
-            ("Left Arm Down-Up", -0.55f), ("Right Arm Down-Up", -0.55f),
-            ("Left Arm Front-Back", 0.45f), ("Right Arm Front-Back", 0.45f),
-            ("Left Arm Twist In-Out", 0.1f), ("Right Arm Twist In-Out", 0.1f),
-            ("Left Forearm Stretch", 0.1f), ("Right Forearm Stretch", 0.1f),
-            ("Left Forearm Twist In-Out", 0.6f), ("Right Forearm Twist In-Out", 0.6f),
+            ("Left Shoulder Down-Up", -1f), ("Right Shoulder Down-Up", -1f),
+            ("Left Shoulder Front-Back", -1f), ("Right Shoulder Front-Back", -1f),
+            ("Left Arm Down-Up", -0.31f), ("Right Arm Down-Up", -0.31f),
+            ("Left Arm Front-Back", 0.075f), ("Right Arm Front-Back", 0.165f),
+            ("Left Arm Twist In-Out", 0.04f), ("Right Arm Twist In-Out", -0.01f),
+            ("Left Forearm Stretch", 0.835f), ("Right Forearm Stretch", 0.62f),
+            ("Left Forearm Twist In-Out", 0.5f), ("Right Forearm Twist In-Out", 0.5f),
             ("Left Hand Down-Up", 0.1f), ("Right Hand Down-Up", 0.1f),
         };
 
