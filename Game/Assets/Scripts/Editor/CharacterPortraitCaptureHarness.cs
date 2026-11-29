@@ -101,31 +101,84 @@ namespace PlanetDiscover.Editor
             aion.Refresh(session);
 
             SaveCameraPng(cam, Path.Combine(destDir, "hud_full.png"));
-            SaveCrop(cam, Path.Combine(destDir, "hud_identity.png"), 0, Height - 220, 520, 200);
-            SaveCrop(cam, Path.Combine(destDir, "hud_party.png"), 0, Height - 420, 420, 280);
+            SaveCrop(cam, Path.Combine(destDir, "hud_identity.png"), 0, Height - 280, 520, 250);
+            SaveCrop(cam, Path.Combine(destDir, "hud_party.png"), 0, Height - 260, 400, 230);
 
-            // Seletor ornamentado (UITK) numa cena limpa
-            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            var uiGo = new GameObject("PortraitPickerUi");
-            var theme = uiGo.AddComponent<UIThemeAndPanelManager>();
-            theme.EnsureInitialized();
-            CharacterPortraitPicker.Show(theme.Root, CharacterPortraitCatalog.DefaultMalePortraitId, _ => { }, false);
-            var uitkCamGo = new GameObject("PickerCam", typeof(Camera));
-            var uitkCam = uitkCamGo.GetComponent<Camera>();
-            uitkCam.clearFlags = CameraClearFlags.SolidColor;
-            uitkCam.backgroundColor = new Color(0.04f, 0.05f, 0.08f, 1f);
-            uitkCam.orthographic = true;
-            uitkCam.orthographicSize = Height / 200f;
-            uitkCam.transform.position = new Vector3(0f, 0f, -10f);
-            var doc = uiGo.GetComponent<UIDocument>() ?? uiGo.GetComponentInChildren<UIDocument>();
-            if (doc != null)
-            {
-                doc.panelSettings = doc.panelSettings; // keep
-            }
+            // Seletor: grade UGUI (o picker in-game é UITK; no batch o PanelSettings não pinta nesta câmera).
+            if (hudHost != null) hudHost.SetActive(false);
+            if (aionHost != null) aionHost.SetActive(false);
+            BuildUguiPickerPreview(canvasGo.transform, CharacterPortraitCatalog.DefaultMalePortraitId);
             Canvas.ForceUpdateCanvases();
-            SaveCameraPng(uitkCam, Path.Combine(destDir, "picker_full.png"));
+            SaveCameraPng(cam, Path.Combine(destDir, "picker_full.png"));
 
             Debug.Log("[CharacterPortraitCaptureHarness] arquivos em " + destDir);
+        }
+
+        private static void BuildUguiPickerPreview(Transform canvas, string selectedId)
+        {
+            var card = new GameObject("PortraitPickerCard", typeof(RectTransform), typeof(Image), typeof(Outline));
+            card.transform.SetParent(canvas, false);
+            var rt = (RectTransform)card.transform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = new Vector2(980f, 720f);
+            var img = card.GetComponent<Image>();
+            img.color = new Color(0.05f, 0.06f, 0.10f, 0.97f);
+            var frameTex = Resources.Load<Texture2D>("Textures/UI/panels/frame_panel_main")
+                           ?? Resources.Load<Texture2D>("Textures/UI/Panels/frame_panel_main");
+            if (frameTex != null)
+            {
+                var raw = card.AddComponent<RawImage>();
+                raw.texture = frameTex;
+                raw.color = Color.white;
+                img.enabled = false;
+            }
+            var outl = card.GetComponent<Outline>();
+            outl.effectColor = new Color(0.98f, 0.85f, 0.40f, 0.85f);
+            outl.effectDistance = new Vector2(2f, -2f);
+
+            var titleGo = new GameObject("Title", typeof(RectTransform), typeof(Text));
+            titleGo.transform.SetParent(card.transform, false);
+            var trt = (RectTransform)titleGo.transform;
+            trt.anchorMin = new Vector2(0f, 1f);
+            trt.anchorMax = new Vector2(1f, 1f);
+            trt.pivot = new Vector2(0.5f, 1f);
+            trt.anchoredPosition = new Vector2(0f, -24f);
+            trt.sizeDelta = new Vector2(-40f, 40f);
+            var title = titleGo.GetComponent<Text>();
+            title.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            title.fontSize = 28;
+            title.fontStyle = FontStyle.Bold;
+            title.alignment = TextAnchor.MiddleCenter;
+            title.color = new Color(0.98f, 0.85f, 0.40f);
+            title.text = "ESCOLHER RETRATO";
+
+            var ids = CharacterPortraitCatalog.AllPortraitIds;
+            const int cols = 8;
+            const float cell = 92f;
+            float gridW = cols * cell;
+            float gridH = 4 * cell;
+            for (int i = 0; i < ids.Length; i++)
+            {
+                int r = i / cols;
+                int c = i % cols;
+                float x = -gridW * 0.5f + c * cell + cell * 0.5f;
+                float y = 110f - r * cell;
+                var tex = CharacterPortraitView.LoadPlayerTexture(ids[i], false);
+                var cellGo = CharacterPortraitView.CreateFramedUgui(
+                    card.transform, "PickerCell_" + ids[i],
+                    Vector2.zero, new Vector2(84f, 84f), tex);
+                var crt = (RectTransform)cellGo.transform;
+                crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(0.5f, 0.5f);
+                crt.anchoredPosition = new Vector2(x, y);
+                crt.sizeDelta = new Vector2(84f, 84f);
+                if (ids[i] == selectedId)
+                {
+                    var hi = cellGo.AddComponent<Outline>();
+                    hi.effectColor = new Color(0.98f, 0.85f, 0.40f, 1f);
+                    hi.effectDistance = new Vector2(3f, -3f);
+                }
+            }
         }
 
         private static void SaveCameraPng(Camera cam, string path)
