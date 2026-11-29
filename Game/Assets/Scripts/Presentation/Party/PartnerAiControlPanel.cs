@@ -211,7 +211,7 @@ namespace PlanetDiscover.Presentation.Party
                     var iconImg = iconRt.gameObject.AddComponent<Image>();
                     iconImg.raycastTarget = false;
                     iconImg.preserveAspect = true;
-                    var iconTex = OrnateUiFrames.Load(PartyUiKit.ModeIconPath((PartnerAiMode)v));
+                    var iconTex = PlanetDiscover.Presentation.UI.OrnateUiFrames.Load(PartyUiKit.ModeIconPath((PartnerAiMode)v));
                     if (iconTex != null)
                     {
                         iconImg.sprite = Sprite.Create(iconTex, new Rect(0, 0, iconTex.width, iconTex.height), new Vector2(0.5f, 0.5f));
