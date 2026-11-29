@@ -108,12 +108,59 @@ namespace PlanetDiscover.Presentation
         }
 
         // ------------------------------------------------------------------ ruído
+        // Perlin 2D próprio (determinístico em qualquer plataforma/versão; mesmo formato 0..1 do Mathf.PerlinNoise).
+        private static readonly int[] Perm = BuildPerm();
+
+        private static int[] BuildPerm()
+        {
+            var p = new int[512];
+            var r = new System.Random(1337);
+            var b = new int[256];
+            for (int i = 0; i < 256; i++) b[i] = i;
+            for (int i = 255; i > 0; i--) { int j = r.Next(i + 1); int t = b[i]; b[i] = b[j]; b[j] = t; }
+            for (int i = 0; i < 512; i++) p[i] = b[i & 255];
+            return p;
+        }
+
+        private static float Grad(int h, float x, float y)
+        {
+            switch (h & 7)
+            {
+                case 0: return x + y;
+                case 1: return -x + y;
+                case 2: return x - y;
+                case 3: return -x - y;
+                case 4: return x;
+                case 5: return -x;
+                case 6: return y;
+                default: return -y;
+            }
+        }
+
+        public static float Noise01(float x, float y)
+        {
+            int xi = (int)Math.Floor(x), yi = (int)Math.Floor(y);
+            float xf = x - xi, yf = y - yi;
+            xi &= 255; yi &= 255;
+            float u = xf * xf * xf * (xf * (xf * 6f - 15f) + 10f);
+            float v = yf * yf * yf * (yf * (yf * 6f - 15f) + 10f);
+            int aa = Perm[Perm[xi] + yi], ab = Perm[Perm[xi] + yi + 1];
+            int ba = Perm[Perm[xi + 1] + yi], bb = Perm[Perm[xi + 1] + yi + 1];
+            float x1 = Lerp(Grad(aa, xf, yf), Grad(ba, xf - 1f, yf), u);
+            float x2 = Lerp(Grad(ab, xf, yf - 1f), Grad(bb, xf - 1f, yf - 1f), u);
+            float n = Lerp(x1, x2, v); // ~ -1..1
+            return Clamp01(n * 0.5f + 0.5f);
+        }
+
+        private static float Lerp(float a, float b, float t) => a + (b - a) * t;
+        private static float Clamp01(float v) => v < 0f ? 0f : (v > 1f ? 1f : v);
+
         private static float Fbm(float x, float z, int oct, float f0, float seed)
         {
             float a = 0.5f, f = f0, sum = 0f, norm = 0f;
             for (int i = 0; i < oct; i++)
             {
-                sum += a * (Mathf.PerlinNoise(x * f + seed + 17.3f * i, z * f - seed + 31.7f * i) * 2f - 1f);
+                sum += a * (Noise01(x * f + seed + 17.3f * i, z * f - seed + 31.7f * i) * 2f - 1f);
                 norm += a;
                 a *= 0.5f; f *= 2.03f;
             }
@@ -125,7 +172,7 @@ namespace PlanetDiscover.Presentation
             float a = 0.5f, f = f0, sum = 0f, norm = 0f;
             for (int i = 0; i < oct; i++)
             {
-                float n = 1f - Mathf.Abs(Mathf.PerlinNoise(x * f + seed + 11.1f * i, z * f + seed * 0.7f - 7.9f * i) * 2f - 1f);
+                float n = 1f - Mathf.Abs(Noise01(x * f + seed + 11.1f * i, z * f + seed * 0.7f - 7.9f * i) * 2f - 1f);
                 sum += a * n * n;
                 norm += a;
                 a *= 0.5f; f *= 2.11f;
@@ -190,8 +237,12 @@ namespace PlanetDiscover.Presentation
             }
 
             // 3) altura andável suavizada (gaussiana normalizada só sobre o andável, sigma 1,1 m)
-            var hs = SmoothWalk(walk, gy0, 1.1f, 3.2f);
-            var hsWide = SmoothWalk(walk, gy0, 2.6f, 7.0f); // para estender a base por baixo da rocha
+            var hs = SmoothWalk(walk, gy0, 1.1f, 3.2f, out var hsDen);
+            var hsWide = SmoothWalk(walk, gy0, 5.0f, 22.0f, out _); // estende a base por baixo da rocha (nunca NaN no mapa)
+            // altura lógica da rocha (3..6 degraus, padrão "eef" por tile) suavizada: sem degrau de bloco no topo
+            var all = new bool[Nx * Nz];
+            for (int k = 0; k < all.Length; k++) all[k] = !walk[k];
+            var cliffSmooth = SmoothWalk(all, gy0, 2.8f, 7.5f, out _);
 
             // 4) altura final
             for (int iz = 0; iz < Nz; iz++)
@@ -212,7 +263,8 @@ namespace PlanetDiscover.Presentation
                     continue;
                 }
 
-                float baseH = !float.IsNaN(hs[k]) ? hs[k] : (!float.IsNaN(hsWide[k]) ? hsWide[k] : gy0[k]);
+                float wide = !float.IsNaN(hsWide[k]) ? hsWide[k] : 2 * S;
+                float baseH = !float.IsNaN(hs[k]) ? Mathf.Lerp(wide, hs[k], Mathf.Clamp01(hsDen[k] / 0.6f)) : wide;
 
                 // dunas: fortes no deserto aberto do oeste, fracas nas trilhas; somem perto de sockets/props e da rocha
                 float calm = CalmFactor(x, z);
@@ -221,13 +273,16 @@ namespace PlanetDiscover.Presentation
                 float dune = Dune(x, z) * zoneAmp * calm * (walk[k] ? edgeCalm : 1f);
 
                 // borda orgânica: a fronteira (sd = 0) é deformada em ±0,45 m
-                float warp = Fbm(x, z, 3, 0.55f, 51.2f) * 0.45f + Fbm(x, z, 2, 0.16f, 12.5f) * 0.25f;
+                // assimétrica: recua até ~0,9 m para dentro da rocha (bolsões, saliências) e avança no máximo ~0,4 m
+                float warpN = Fbm(x, z, 3, 0.38f, 51.2f) * 0.75f + Fbm(x, z, 2, 0.11f, 12.5f) * 0.55f;
+                float warp = warpN > 0f ? warpN * 0.45f : warpN * 1.0f;
                 float dw = sd + warp;
                 float faceW = 1.05f + 0.55f * (Fbm(x, z, 2, 0.21f, 77.7f) * 0.5f + 0.5f);
                 float t = Smooth(0.05f, faceW, dw);
 
                 // topo do planalto: altura do grid da rocha + 0,9..2,6 m, mais alto longe da borda, ridged de basalto
-                float cliffY = Mathf.Max(gy0[k], baseH + 1.35f);
+                float cg = !float.IsNaN(cliffSmooth[k]) ? cliffSmooth[k] : gy0[k];
+                float cliffY = Mathf.Max(cg, baseH + 1.35f);
                 float ridged = Ridged(x, z, 4, 0.19f, 5.5f);
                 float broad = Fbm(x, z, 3, 0.05f, 21.9f) * 0.5f + 0.5f;
                 float interior = Mathf.Clamp01((dw - faceW) / 4.5f);
@@ -265,7 +320,7 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private float[] SmoothWalk(bool[] walk, float[] y, float sigma, float radius)
+        private float[] SmoothWalk(bool[] walk, float[] y, float sigma, float radius, out float[] density)
         {
             int r = Mathf.CeilToInt(radius / Cell);
             var kern = new float[2 * r + 1];
@@ -288,6 +343,8 @@ namespace PlanetDiscover.Presentation
                 tn[iz * Nx + ix] = a; td[iz * Nx + ix] = b;
             }
             var outv = new float[n];
+            density = new float[n];
+            float kSum = 0f; for (int i = 0; i < kern.Length; i++) kSum += kern[i];
             for (int iz = 0; iz < Nz; iz++)
             for (int ix = 0; ix < Nx; ix++)
             {
@@ -299,6 +356,7 @@ namespace PlanetDiscover.Presentation
                     a += tn[j] * w; b += td[j] * w;
                 }
                 outv[iz * Nx + ix] = b > 0.02f ? a / b : float.NaN;
+                density[iz * Nx + ix] = b / (kSum * kSum);
             }
             return outv;
         }
