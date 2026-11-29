@@ -338,6 +338,8 @@ namespace PlanetDiscover.Presentation
                 _quad = new Mesh { name = "pd_ground_quad" };
                 _quad.vertices = new[] { new Vector3(-1, 0, -1), new Vector3(1, 0, -1), new Vector3(1, 0, 1), new Vector3(-1, 0, 1) };
                 _quad.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
+                // cor de vértice branca: o shader de partículas multiplica por ela (sem isso o alfa vem 0 e os quads alfa somem)
+                _quad.colors32 = new[] { new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255) };
                 _quad.triangles = new[] { 0, 2, 1, 0, 3, 2 };
                 _quad.RecalculateNormals();
                 _quad.RecalculateBounds();
@@ -366,7 +368,9 @@ namespace PlanetDiscover.Presentation
                     tri[t * 6 + 0] = t * 4; tri[t * 6 + 1] = t * 4 + 2; tri[t * 6 + 2] = t * 4 + 1;
                     tri[t * 6 + 3] = t * 4; tri[t * 6 + 4] = t * 4 + 3; tri[t * 6 + 5] = t * 4 + 2;
                 }
-                _ticks = new Mesh { name = "pd_sigil_ticks", vertices = v, uv = uv, triangles = tri };
+                var vc = new Color32[v.Length];
+                for (int i = 0; i < vc.Length; i++) vc[i] = new Color32(255, 255, 255, 255);
+                _ticks = new Mesh { name = "pd_sigil_ticks", vertices = v, uv = uv, colors32 = vc, triangles = tri };
                 _ticks.RecalculateBounds();
                 return _ticks;
             }
@@ -415,7 +419,7 @@ namespace PlanetDiscover.Presentation
             HeptagramSigilGeometry.FillStarPolyline(sx, sz);
             for (int i = 0; i < 8; i++) _starPts[i] = new Vector3(sx[i], 0f, sz[i]);
 
-            _scorch = MakeQuad("ScorchVoid", DarkSpawnVfxAssets.ScorchMat, DarkSpawnVfxAssets.GroundQuad, 0.012f);
+            _scorch = MakeQuad("ScorchVoid", DarkSpawnVfxAssets.ScorchMat, DarkSpawnVfxAssets.GroundQuad, 0.03f); // acima do relevo do piso
             _glow = MakeQuad("SigilGlow", DarkSpawnVfxAssets.GlowMat, DarkSpawnVfxAssets.GroundQuad, 0.025f);
             _crack = MakeQuad("Cracks", DarkSpawnVfxAssets.CrackMat, DarkSpawnVfxAssets.GroundQuad, 0.02f);
             _ticks = MakeQuad("RuneTicks", DarkSpawnVfxAssets.LineMat, DarkSpawnVfxAssets.RuneTicksMesh, 0.035f);

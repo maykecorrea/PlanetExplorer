@@ -127,6 +127,14 @@ namespace PlanetDiscover.Presentation
             return StoneEmissionPart.Body;
         }
 
+        private static Color Saturated(Color c)
+        {
+            float mx = Mathf.Max(c.r, Mathf.Max(c.g, c.b)), mn = Mathf.Min(c.r, Mathf.Min(c.g, c.b));
+            if (mx <= 1e-4f) return c;
+            float k = 0.55f; // puxa o mínimo para baixo: (0.62,0.96,1) → ciano mais puro
+            return new Color((c.r - mn * k) / mx, (c.g - mn * k) / mx, (c.b - mn * k) / mx, 1f);
+        }
+
         private void BuildOverlays()
         {
             _emblem = MakeQuad("Emblem", PillarGlowAssets.GlyphMat(0), _faceDir * (_halfW * 1.10f) + Vector3.up * (_height * EmblemHeight), _halfW * 1.55f);
@@ -249,6 +257,8 @@ namespace PlanetDiscover.Presentation
 
             // Emissão da própria pedra, em ordem base→topo: frisos/arestas → nicho do emblema → cristal
             if (_stoneMpb == null) _stoneMpb = new MaterialPropertyBlock();
+            // emissão sobre material claro estoura para branco: usa o matiz saturado (o "branco" fica para o bloom do cristal)
+            Color cs = Saturated(c), alts = Saturated(alt);
             float trimLit = Mathf.Clamp01(sweepEase / 0.45f);
             float recessLit = Mathf.Clamp01((sweepEase - 0.30f) / 0.35f);
             float crystalLit = Mathf.Clamp01((sweepEase - 0.65f) / 0.35f);
@@ -260,9 +270,9 @@ namespace PlanetDiscover.Presentation
                 if (!on) e = sl.Orig;
                 else switch (sl.Part)
                 {
-                    case StoneEmissionPart.Crystal: e = Color.Lerp(c, Color.white, 0.25f) * ((1.2f + 4.2f * crystalLit) * pulse); break;
-                    case StoneEmissionPart.Trim: e = ((i & 1) == 0 ? c : alt) * ((0.25f + 2.1f * trimLit) * pulse); break;
-                    case StoneEmissionPart.Recess: e = c * ((0.15f + 1.5f * recessLit) * pulse); break;
+                    case StoneEmissionPart.Crystal: e = cs * ((0.9f + 2.6f * crystalLit) * pulse); break;
+                    case StoneEmissionPart.Trim: e = ((i & 1) == 0 ? cs : alts) * ((0.12f + 0.85f * trimLit) * pulse); break;
+                    case StoneEmissionPart.Recess: e = cs * ((0.10f + 0.9f * recessLit) * pulse); break;
                     default: e = c * (0.06f * trimLit); break; // corpo: só um véu da cor
                 }
                 sl.R.GetPropertyBlock(_stoneMpb, sl.Slot);
@@ -438,6 +448,7 @@ namespace PlanetDiscover.Presentation
                 _quad = new Mesh { name = "pd_upright_quad" };
                 _quad.vertices = new[] { new Vector3(-0.5f, -0.5f, 0), new Vector3(0.5f, -0.5f, 0), new Vector3(0.5f, 0.5f, 0), new Vector3(-0.5f, 0.5f, 0) };
                 _quad.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
+                _quad.colors32 = new[] { new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255) };
                 _quad.triangles = new[] { 0, 2, 1, 0, 3, 2 };
                 _quad.RecalculateNormals();
                 _quad.RecalculateBounds();
