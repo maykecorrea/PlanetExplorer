@@ -172,7 +172,7 @@ namespace PlanetDiscover.Core.Story
                 case TutorialKeyAction.SkillTree: return "K";
                 case TutorialKeyAction.Attributes: return "P";
 
-                case TutorialKeyAction.ClickMove: return "Clique";
+                case TutorialKeyAction.ClickMove: return "Clique (mover)";
                 case TutorialKeyAction.AttackClick: return "Clique";
                 case TutorialKeyAction.SkillMouse2: return "Botão Dir.";
                 case TutorialKeyAction.PadMove: return "Stick Esq.";

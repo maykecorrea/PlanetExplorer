@@ -241,7 +241,8 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual("Andar", title.text);
                 var keys = uiMgr.Root.Q("gameplay_tutorial_keys");
                 Assert.IsNotNull(keys);
-                Assert.GreaterOrEqual(keys.childCount, 5, "Deve mostrar as teclas WASD e Clique.");
+                int capCount = keys.Query(className: "pd-keycap").ToList().Count;
+                Assert.GreaterOrEqual(capCount, 5, "Deve mostrar as teclas WASD e Clique (mover).");
 
                 overlay.RequestSkip();
                 var confirm = uiMgr.Root.Q(GameplayTutorialOverlay.ConfirmName);

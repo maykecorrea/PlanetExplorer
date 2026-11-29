@@ -37,7 +37,7 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _keysRow;
         private Label _footer;
         private VisualElement _summaryList;
-        private ScrollView _summaryScroll;
+        private VisualElement _summaryHost;
         private Button _skipBtn;
         private Button _nextBtn;
         private bool _built;
@@ -261,28 +261,33 @@ namespace PlanetDiscover.Presentation.UI
             _keysRow.AddToClassList("pd-tut-keys");
             _card.Add(_keysRow);
 
-            var summaryScroll = new ScrollView(ScrollViewMode.Vertical)
+            // Sem ScrollView: o resumo precisa caber inteiro em 1920×1080, sem barra.
+            var summaryHost = new VisualElement
             {
                 name = "gameplay_tutorial_summary_list",
                 pickingMode = PickingMode.Ignore
             };
-            summaryScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
-            summaryScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
-            summaryScroll.AddToClassList("pd-tut-summary");
-            summaryScroll.style.flexGrow = 1;
-            summaryScroll.style.flexShrink = 1;
-            summaryScroll.style.minHeight = 0;
-            _summaryList = summaryScroll.contentContainer;
-            _card.Add(summaryScroll);
-            _summaryScroll = summaryScroll;
+            summaryHost.AddToClassList("pd-tut-summary");
+            summaryHost.style.flexGrow = 1;
+            summaryHost.style.flexShrink = 1;
+            summaryHost.style.minHeight = 0;
+            summaryHost.style.flexDirection = FlexDirection.Column;
+            summaryHost.style.overflow = Overflow.Hidden;
+            _summaryHost = summaryHost;
+            _summaryList = summaryHost;
+            _card.Add(summaryHost);
 
             _footer = new Label { name = "gameplay_tutorial_footer" };
             _footer.AddToClassList("pd-tut-footer");
             _footer.pickingMode = PickingMode.Ignore;
             _card.Add(_footer);
 
+            _card.style.flexDirection = FlexDirection.Column;
+
             var actions = new VisualElement { name = "gameplay_tutorial_actions" };
             actions.AddToClassList("pd-tut-actions");
+            actions.style.flexShrink = 0;
+            actions.style.flexGrow = 0;
             _skipBtn = PDDesignSystem.CreateButton(GameplayTutorialCopy.SkipButton, PDButtonStyle.Ghost, RequestSkip, PdOrnateFrameStyle.ButtonHeight);
             _skipBtn.name = SkipButtonName;
             _skipBtn.style.flexGrow = 1;
@@ -381,8 +386,8 @@ namespace PlanetDiscover.Presentation.UI
             _footer.style.display = (summary || string.IsNullOrEmpty(copy.Footer)) ? DisplayStyle.None : DisplayStyle.Flex;
             _body.style.display = DisplayStyle.Flex;
             _keysRow.style.display = summary ? DisplayStyle.None : DisplayStyle.Flex;
-            if (_summaryScroll != null)
-                _summaryScroll.style.display = summary ? DisplayStyle.Flex : DisplayStyle.None;
+            if (_summaryHost != null)
+                _summaryHost.style.display = summary ? DisplayStyle.Flex : DisplayStyle.None;
             _kicker.text = summary ? "ATALHOS" : "TUTORIAL";
             RebuildSummaryRows(summary);
 
@@ -397,7 +402,10 @@ namespace PlanetDiscover.Presentation.UI
             _paintedConfirm = confirm;
             _paintedSummaryOnly = Flow.IsSummaryOnly;
             if (_card != null)
-                _card.style.paddingBottom = summary ? 70 : PdOrnateFrameStyle.CardPadBottom;
+                _card.style.paddingBottom = summary ? 64 : PdOrnateFrameStyle.CardPadBottom;
+            if (_title != null) _title.style.marginBottom = summary ? 4 : 8;
+            if (_body != null) _body.style.marginBottom = summary ? 6 : 12;
+            if (_kicker != null) _kicker.style.marginBottom = summary ? 2 : 6;
             Relayout();
         }
 
@@ -417,6 +425,12 @@ namespace PlanetDiscover.Presentation.UI
                 header.AddToClassList("pd-tut-section");
                 _summaryList.Add(header);
 
+                if (group == TutorialSummaryGroup.Interface)
+                {
+                    PackInterfaceGroup(rows, ref i);
+                    continue;
+                }
+
                 while (i < rows.Length && rows[i].Group == group)
                 {
                     var pair = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -434,14 +448,57 @@ namespace PlanetDiscover.Presentation.UI
 
             var foot = new Label(GameplayTutorialCopy.SummaryFooter) { pickingMode = PickingMode.Ignore };
             foot.AddToClassList("pd-tut-footer");
-            foot.style.marginTop = 10;
+            foot.style.marginTop = 6;
+            foot.style.marginBottom = 0;
+            foot.style.fontSize = 15;
             _summaryList.Add(foot);
         }
 
-        private VisualElement BuildSummaryEntry(TutorialSummaryRow data)
+        // Interface em 2×2: Inventário/Salvar empilhados à esquerda, Configurações à direita.
+        // Economiza a linha extra que ficava clipada sob o botão Fechar.
+        private void PackInterfaceGroup(TutorialSummaryRow[] rows, ref int i)
+        {
+            int inv = -1, save = -1, cfg = -1;
+            while (i < rows.Length && rows[i].Group == TutorialSummaryGroup.Interface)
+            {
+                if (rows[i].ActionName == "Inventário") inv = i;
+                else if (rows[i].ActionName == "Salvar") save = i;
+                else if (rows[i].ActionName == "Configurações") cfg = i;
+                else
+                {
+                    // Qualquer outra linha de Interface cai no empilhamento esquerdo.
+                    if (inv < 0) inv = i;
+                    else if (save < 0) save = i;
+                    else if (cfg < 0) cfg = i;
+                }
+                i++;
+            }
+
+            var pair = new VisualElement { pickingMode = PickingMode.Ignore };
+            pair.AddToClassList("pd-tut-summary-pair");
+
+            var left = new VisualElement { pickingMode = PickingMode.Ignore };
+            left.AddToClassList("pd-tut-summary-stack");
+            if (inv >= 0) left.Add(BuildSummaryEntry(rows[inv], fullWidth: true));
+            if (save >= 0) left.Add(BuildSummaryEntry(rows[save], fullWidth: true));
+            pair.Add(left);
+
+            if (cfg >= 0)
+                pair.Add(BuildSummaryEntry(rows[cfg]));
+            _summaryList.Add(pair);
+        }
+
+        private VisualElement BuildSummaryEntry(TutorialSummaryRow data, bool fullWidth = false)
         {
             var line = new VisualElement { pickingMode = PickingMode.Ignore };
             line.AddToClassList("pd-tut-summary-line");
+            if (fullWidth)
+            {
+                line.style.width = Length.Percent(100);
+                line.style.maxWidth = Length.Percent(100);
+                line.style.flexBasis = Length.Percent(100);
+                line.style.paddingRight = 0;
+            }
 
             var left = new VisualElement { pickingMode = PickingMode.Ignore };
             left.AddToClassList("pd-tut-summary-left");
@@ -501,9 +558,19 @@ namespace PlanetDiscover.Presentation.UI
             _keysRow.Clear();
             _keysRow.style.flexDirection = FlexDirection.Column;
             _keysRow.style.alignItems = Align.FlexStart;
+
+            // "Clique (mover)" não fica colado ao WASD — vai para a linha seguinte.
+            SplitClickMoveCaps(copy.Keycaps, out var mainCaps, out var clickCaps);
             var kb = NewKeyRow();
-            AddCaps(kb, copy.Keycaps, "pd-keycap");
+            AddCaps(kb, mainCaps, "pd-keycap");
             _keysRow.Add(kb);
+            if (clickCaps.Length > 0)
+            {
+                var click = NewKeyRow();
+                click.style.marginTop = 4;
+                AddCaps(click, clickCaps, "pd-keycap");
+                _keysRow.Add(click);
+            }
             if (copy.GamepadCaps != null && copy.GamepadCaps.Length > 0)
             {
                 var pad = NewKeyRow();
@@ -511,6 +578,29 @@ namespace PlanetDiscover.Presentation.UI
                 AddCaps(pad, copy.GamepadCaps, "pd-keycap", "pd-keycap-pad");
                 _keysRow.Add(pad);
             }
+        }
+
+        private static void SplitClickMoveCaps(string[] caps, out string[] main, out string[] click)
+        {
+            if (caps == null || caps.Length == 0)
+            {
+                main = System.Array.Empty<string>();
+                click = System.Array.Empty<string>();
+                return;
+            }
+            var mainList = new System.Collections.Generic.List<string>(caps.Length);
+            var clickList = new System.Collections.Generic.List<string>();
+            for (int i = 0; i < caps.Length; i++)
+            {
+                string t = caps[i] ?? "";
+                if (t.StartsWith("Clique (mover)", System.StringComparison.OrdinalIgnoreCase)
+                    || t.Equals("Clique (mover)", System.StringComparison.OrdinalIgnoreCase))
+                    clickList.Add(t);
+                else
+                    mainList.Add(t);
+            }
+            main = mainList.ToArray();
+            click = clickList.ToArray();
         }
 
         private void AddCaps(VisualElement row, string[] caps, params string[] classes)
@@ -527,7 +617,10 @@ namespace PlanetDiscover.Presentation.UI
                 if (_keycapArt != null)
                     PdOrnateFrameStyle.ApplyKeycap(cap, _keycapArt, size, font);
                 if (size > 0 && size <= PdOrnateFrameStyle.SummaryKeycapSize)
+                {
                     cap.style.marginRight = 4;
+                    cap.style.marginBottom = 0;
+                }
                 row.Add(cap);
             }
         }

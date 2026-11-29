@@ -89,9 +89,9 @@ namespace PlanetDiscover.Core.Story
             return new[]
             {
                 Row(TutorialSummaryGroup.Movement, "Andar",
-                    new[] { L(TutorialKeyAction.MoveForward), L(TutorialKeyAction.MoveLeft), L(TutorialKeyAction.MoveBack), L(TutorialKeyAction.MoveRight), L(TutorialKeyAction.ClickMove) },
+                    new[] { L(TutorialKeyAction.MoveForward), L(TutorialKeyAction.MoveLeft), L(TutorialKeyAction.MoveBack), L(TutorialKeyAction.MoveRight) },
                     new[] { "Stick" },
-                    ""),
+                    L(TutorialKeyAction.ClickMove)),
                 Row(TutorialSummaryGroup.Movement, "Câmera",
                     new[] { L(TutorialKeyAction.CameraLeft), L(TutorialKeyAction.CameraRight) },
                     new[] { L(TutorialKeyAction.PadCameraLeft), L(TutorialKeyAction.PadCameraRight), L(TutorialKeyAction.PadCameraLeftPs), L(TutorialKeyAction.PadCameraRightPs) },
