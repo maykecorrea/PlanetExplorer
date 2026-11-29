@@ -12,6 +12,7 @@ using PlanetDiscover.Core.World;
 using UnityEngine;
 using UnityEngine.UI;
 
+using PlanetDiscover.Presentation.Input;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
@@ -426,19 +427,15 @@ namespace PlanetDiscover.Presentation
         private void HandleCombatInput()
         {
             if (_scene.HeroInputLockSeconds > 0f) return;
-            var kb = UnityEngine.InputSystem.Keyboard.current;
             var mouse = UnityEngine.InputSystem.Mouse.current;
 
             if (DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f) { _target = null; _queuedSlot = -1; } // WASD cancela
 
             int slot = -1;
-            if (kb != null)
-            {
-                if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) slot = 0;
-                else if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) slot = 1;
-                else if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) slot = 2;
-                else if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) slot = 3;
-            }
+            if (GameInputBindings.WasPressed(GameInputAction.Skill1)) slot = 0;
+            else if (GameInputBindings.WasPressed(GameInputAction.Skill2)) slot = 1;
+            else if (GameInputBindings.WasPressed(GameInputAction.Skill3)) slot = 2;
+            else if (GameInputBindings.WasPressed(GameInputAction.Skill4)) slot = 3;
             if (slot < 0 && mouse != null && mouse.rightButton.wasPressedThisFrame) slot = 1;
             if (slot >= 0) TryUseSlot(slot);
 
@@ -821,17 +818,21 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        // ===== Parceiro (Valerius Korr): golpe de suporte a cada 2,2 s como na Arena =====
+        // ===== Parceiro (Valerius Korr): golpe a cada 2,2 s como na Arena, comandado pelo Controle da IA =====
         private void TickPartner(float dt)
         {
             var p = PartnerUnit;
             var pt = _scene.PartnerTransform;
             if (p == null || pt == null || p.IsDowned || p.CurrentHp <= 0) return;
+            if (_partnerSkillCd > 0f) _partnerSkillCd -= dt;
+            TickPartnerPotion(dt, p);
             _partnerAttackTimer += dt;
             if (_partnerAttackTimer < PartnerAttackInterval) return;
-            var e = _target != null && IsAlive(_target) ? _target : FindNearestEngaged(pt.position, 3.5f);
+            // modo/alvo do painel (Seguir = nunca ataca; Passivo = só revida; Defensivo = só quem ameaça o grupo)
+            var e = SelectPartnerTarget(pt.position);
             if (e == null || FlatDist(pt.position, EnemyPos(e)) > (e.IsBoss ? 5.5f : 3.5f)) return;
             _partnerAttackTimer = 0f;
+            bool special = TryConsumePartnerSkill(p, e);
 
             // Golpe do parceiro com tempo medido: o dano sai no impacto (~0,28 s), como o do herói
             float impact = 0f;
@@ -840,14 +841,14 @@ namespace PlanetDiscover.Presentation
             {
                 var c = pa.GetLoadedClip(HeroMotionState.MeleeDownwardAttack);
                 var info = c != null ? pa.PlayTimedAction(HeroAnimationController.GetResourceNameOfClip(c), HeroMotionState.MeleeDownwardAttack,
-                    0.28f, "partner_attack", EnemyPos(e), 0.07f, 0.8f, 2.2f, 0.8f) : default;
+                    0.28f, special ? PartnerSkillId : "partner_attack", EnemyPos(e), 0.07f, 0.8f, 2.2f, 0.8f) : default;
                 if (info.Valid) impact = info.ImpactSeconds;
             }
             var target = e;
-            _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyPartnerHit(target) });
+            _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyPartnerHit(target, special) });
         }
 
-        private void ApplyPartnerHit(WorldEnemy e)
+        private void ApplyPartnerHit(WorldEnemy e, bool special = false)
         {
             var p = PartnerUnit;
             var pt = _scene.PartnerTransform;
@@ -860,6 +861,7 @@ namespace PlanetDiscover.Presentation
             {
                 if (e.Boss.Brain.IsVanishedInSpecial) return;
                 int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(p.Level, e.Boss.Brain.Level, p.BaseAtk, e.Boss.Brain.DefensePower);
+                if (special) raw = Mathf.Max(raw + 1, Mathf.RoundToInt(raw * PartnerSkillDamageMult));
                 dmg = e.Boss.Brain.TakeDamage(raw, pY, eY);
                 e.Hp = e.Boss.Brain.CurrentHp;
             }
@@ -867,11 +869,13 @@ namespace PlanetDiscover.Presentation
             {
                 float h = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(pY, eY);
                 dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(p.Level, e.Level, p.BaseAtk, e.Def, false, h);
+                if (special) dmg = Mathf.Max(dmg + 1, Mathf.RoundToInt(dmg * PartnerSkillDamageMult));
                 e.Hp = Mathf.Max(0, e.Hp - dmg);
             }
             e.Enmity.AddEnmity(PartnerUnitId, dmg * 0.45f, dmg * 1.10f);
             e.ShowBarTimer = 4f;
-            FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dmg, DamagePopupKind.Physical);
+            FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dmg,
+                special ? DamagePopupKind.Lightning : DamagePopupKind.Physical);
             if (e.Hp <= 0) OnEnemyKilled(e);
         }
 
@@ -1499,13 +1503,21 @@ namespace PlanetDiscover.Presentation
             Camera cam = ActiveCamera;
             var mouse = UnityEngine.InputSystem.Mouse.current;
 
-            // Cursor contextual: vermelho = inimigo, dourado = interagível, branco = chão
+            // Cursor contextual: vermelho = inimigo, dourado = interagível, branco = chão.
+            // Modal clicável (baú, loja, ficha…): esconde o cursor por software (fica atrás do UITK, sort 45 vs 200)
+            // e deixa o cursor do sistema (espada) com o GameCursorTheme.
             if (_cursorRt != null && mouse != null)
             {
-                Vector2 mp = mouse.position.ReadValue();
-                _cursorRt.position = new Vector3(mp.x, mp.y, 0f);
-                _cursorRaw.color = _hovered != null ? new Color(1f, 0.35f, 0.3f) : (_hoverInteractable ? new Color(1f, 0.85f, 0.35f) : Color.white);
-                _cursorRt.SetAsLastSibling();
+                bool uiPointer = GameCursorTheme.IsUiPointerRequired;
+                if (_cursorRt.gameObject.activeSelf == uiPointer)
+                    _cursorRt.gameObject.SetActive(!uiPointer);
+                if (!uiPointer)
+                {
+                    Vector2 mp = mouse.position.ReadValue();
+                    _cursorRt.position = new Vector3(mp.x, mp.y, 0f);
+                    _cursorRaw.color = _hovered != null ? new Color(1f, 0.35f, 0.3f) : (_hoverInteractable ? new Color(1f, 0.85f, 0.35f) : Color.white);
+                    _cursorRt.SetAsLastSibling();
+                }
             }
 
             if (_hoverRing != null)

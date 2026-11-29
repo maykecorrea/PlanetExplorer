@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using PlanetDiscover.Presentation.Input;
 
 namespace PlanetDiscover.Presentation
 {
@@ -118,10 +119,10 @@ namespace PlanetDiscover.Presentation
             var kb = Keyboard.current;
             if (kb != null)
             {
-                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) move.x -= 1f;
-                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) move.x += 1f;
-                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) move.y -= 1f;
-                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) move.y += 1f;
+                if (GameInputBindings.IsHeld(GameInputAction.MoveLeft) || kb.leftArrowKey.isPressed) move.x -= 1f;
+                if (GameInputBindings.IsHeld(GameInputAction.MoveRight) || kb.rightArrowKey.isPressed) move.x += 1f;
+                if (GameInputBindings.IsHeld(GameInputAction.MoveBack) || kb.downArrowKey.isPressed) move.y -= 1f;
+                if (GameInputBindings.IsHeld(GameInputAction.MoveForward) || kb.upArrowKey.isPressed) move.y += 1f;
             }
 
             var gp = Gamepad.current;
@@ -166,8 +167,7 @@ namespace PlanetDiscover.Presentation
 
         public static bool IsSprintHeld()
         {
-            var kb = Keyboard.current;
-            if (kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed))
+            if (GameInputBindings.IsHeld(GameInputAction.SprintDodge))
                 return true;
 
             var gp = Gamepad.current;
@@ -179,24 +179,21 @@ namespace PlanetDiscover.Presentation
 
         public static bool WasCameraRotateLeftPressed()
         {
-            var kb = Keyboard.current;
-            if (kb != null && kb.qKey.wasPressedThisFrame) return true;
+            if (GameInputBindings.WasPressed(GameInputAction.CameraLeft)) return true;
             var gp = Gamepad.current;
             return gp != null && gp.leftShoulder.wasPressedThisFrame;
         }
 
         public static bool WasCameraRotateRightPressed()
         {
-            var kb = Keyboard.current;
-            if (kb != null && kb.eKey.wasPressedThisFrame) return true;
+            if (GameInputBindings.WasPressed(GameInputAction.CameraRight)) return true;
             var gp = Gamepad.current;
             return gp != null && gp.rightShoulder.wasPressedThisFrame;
         }
 
         public static bool WasInteractOrConfirmPressed()
         {
-            var kb = Keyboard.current;
-            if (kb != null && (kb.fKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
+            if (GameInputBindings.WasPressed(GameInputAction.Interact) || GameInputBindings.WasPressed(GameInputAction.Confirm))
                 return true;
             var gp = Gamepad.current;
             return gp != null && gp.buttonSouth.wasPressedThisFrame; // A (Xbox) / X (PlayStation)
@@ -204,8 +201,7 @@ namespace PlanetDiscover.Presentation
 
         public static bool WasCancelOrSkipPressed()
         {
-            var kb = Keyboard.current;
-            if (kb != null && (kb.escapeKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame))
+            if (GameInputBindings.WasPressed(GameInputAction.Cancel) || GameInputBindings.WasPressed(GameInputAction.Attack))
                 return true;
             var gp = Gamepad.current;
             return gp != null && (gp.buttonEast.wasPressedThisFrame || gp.startButton.wasPressedThisFrame); // B / O ou Start
@@ -213,16 +209,14 @@ namespace PlanetDiscover.Presentation
 
         public static bool WasCloseModalPressed()
         {
-            var kb = Keyboard.current;
-            if (kb != null && kb.escapeKey.wasPressedThisFrame) return true;
+            if (GameInputBindings.WasPressed(GameInputAction.Cancel)) return true;
             var gp = Gamepad.current;
             return gp != null && gp.buttonEast.wasPressedThisFrame; // B / O
         }
 
         public static bool WasPrimaryAttackPressed()
         {
-            var kb = Keyboard.current;
-            if (kb != null && kb.spaceKey.wasPressedThisFrame) return true;
+            if (GameInputBindings.WasPressed(GameInputAction.Attack)) return true;
             var mouse = Mouse.current;
             if (mouse != null && mouse.leftButton.wasPressedThisFrame) return true;
             var gp = Gamepad.current;
@@ -231,8 +225,7 @@ namespace PlanetDiscover.Presentation
 
         public static bool WasPrimarySkillPressed()
         {
-            var kb = Keyboard.current;
-            if (kb != null && (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame)) return true;
+            if (GameInputBindings.WasPressed(GameInputAction.Skill1)) return true;
             var mouse = Mouse.current;
             if (mouse != null && mouse.rightButton.wasPressedThisFrame) return true;
             var gp = Gamepad.current;
@@ -241,24 +234,21 @@ namespace PlanetDiscover.Presentation
 
         public static bool WasUsePotionPressed()
         {
-            var kb = Keyboard.current;
-            if (kb != null && kb.rKey.wasPressedThisFrame) return true; // R (1–4 agora são a barra de habilidades no mapa)
+            if (GameInputBindings.WasPressed(GameInputAction.Potion)) return true;
             var gp = Gamepad.current;
             return gp != null && (gp.dpad.down.wasPressedThisFrame || gp.leftTrigger.wasPressedThisFrame);
         }
 
         public static bool WasQuickSavePressed()
         {
-            var kb = Keyboard.current;
-            if (kb != null && kb.f5Key.wasPressedThisFrame) return true;
+            if (GameInputBindings.WasPressed(GameInputAction.QuickSave)) return true;
             var gp = Gamepad.current;
             return gp != null && gp.startButton.wasPressedThisFrame;
         }
 
         public static bool WasCharacterModalTogglePressed()
         {
-            var kb = Keyboard.current;
-            if (kb != null && (kb.cKey.wasPressedThisFrame || kb.iKey.wasPressedThisFrame)) return true;
+            if (GameInputBindings.WasPressed(GameInputAction.CharacterSheet) || GameInputBindings.WasPressed(GameInputAction.Inventory)) return true;
             var gp = Gamepad.current;
             return gp != null && gp.selectButton.wasPressedThisFrame;
         }
@@ -277,11 +267,9 @@ namespace PlanetDiscover.Presentation
 
         public static bool WasDigitPressed(int digit1To3)
         {
-            var kb = Keyboard.current;
-            if (kb == null) return false;
-            if (digit1To3 == 1) return kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame;
-            if (digit1To3 == 2) return kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame;
-            if (digit1To3 == 3) return kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame;
+            if (digit1To3 == 1) return GameInputBindings.WasPressed(GameInputAction.Skill1);
+            if (digit1To3 == 2) return GameInputBindings.WasPressed(GameInputAction.Skill2);
+            if (digit1To3 == 3) return GameInputBindings.WasPressed(GameInputAction.Skill3);
             return false;
         }
 
@@ -330,18 +318,18 @@ namespace PlanetDiscover.Presentation
 
             switch (action)
             {
-                case DesktopActionGlyph.ConfirmOrInteract: return !isPad ? "[F / ENTER]" : (isPs ? "[✕]" : "[A]");
-                case DesktopActionGlyph.CancelOrBack:      return !isPad ? "[ESC]" : (isPs ? "[○]" : "[B]");
-                case DesktopActionGlyph.PrimaryAttack:     return !isPad ? "[ESPAÇO / Clique]" : (isPs ? "[□]" : "[X]");
-                case DesktopActionGlyph.SkillPrimary:      return !isPad ? "[1 / Dir.]" : (isPs ? "[△]" : "[Y]");
-                case DesktopActionGlyph.UsePotion:         return !isPad ? "[2]" : (isPs ? "[L2 / ↓]" : "[LT / ↓]");
-                case DesktopActionGlyph.SprintOrDodge:     return !isPad ? "[SHIFT]" : (isPs ? "[R2]" : "[RT]");
-                case DesktopActionGlyph.CameraLeft:        return !isPad ? "[Q]" : (isPs ? "[L1]" : "[LB]");
-                case DesktopActionGlyph.CameraRight:       return !isPad ? "[E]" : (isPs ? "[R1]" : "[RB]");
-                case DesktopActionGlyph.QuickSaveMenu:     return !isPad ? "[F5]" : (isPs ? "[OPTIONS]" : "[START]");
-                case DesktopActionGlyph.CharacterModal:    return !isPad ? "[C / I]" : (isPs ? "[TOUCH/SHARE]" : "[VIEW]");
-                case DesktopActionGlyph.DilemmaOption1:    return !isPad ? "[1]" : (isPs ? "[✕ / □]" : "[A / X]");
-                case DesktopActionGlyph.DilemmaOption2:    return !isPad ? "[2]" : (isPs ? "[○ / △]" : "[B / Y]");
+                case DesktopActionGlyph.ConfirmOrInteract: return !isPad ? "[" + GameInputBindings.KeycapOf(GameInputAction.Interact) + " / " + GameInputBindings.KeycapOf(GameInputAction.Confirm) + "]" : (isPs ? "[✕]" : "[A]");
+                case DesktopActionGlyph.CancelOrBack:      return !isPad ? "[" + GameInputBindings.KeycapOf(GameInputAction.Cancel) + "]" : (isPs ? "[○]" : "[B]");
+                case DesktopActionGlyph.PrimaryAttack:     return !isPad ? "[" + GameInputBindings.KeycapOf(GameInputAction.Attack) + " / Clique]" : (isPs ? "[□]" : "[X]");
+                case DesktopActionGlyph.SkillPrimary:      return !isPad ? "[" + GameInputBindings.KeycapOf(GameInputAction.Skill1) + "–" + GameInputBindings.KeycapOf(GameInputAction.Skill4) + " / Dir.]" : (isPs ? "[△]" : "[Y]");
+                case DesktopActionGlyph.UsePotion:         return !isPad ? "[" + GameInputBindings.KeycapOf(GameInputAction.Potion) + "]" : (isPs ? "[L2 / ↓]" : "[LT / ↓]");
+                case DesktopActionGlyph.SprintOrDodge:     return !isPad ? "[" + GameInputBindings.KeycapOf(GameInputAction.SprintDodge) + "]" : (isPs ? "[R2]" : "[RT]");
+                case DesktopActionGlyph.CameraLeft:        return !isPad ? "[" + GameInputBindings.KeycapOf(GameInputAction.CameraLeft) + "]" : (isPs ? "[L1]" : "[LB]");
+                case DesktopActionGlyph.CameraRight:       return !isPad ? "[" + GameInputBindings.KeycapOf(GameInputAction.CameraRight) + "]" : (isPs ? "[R1]" : "[RB]");
+                case DesktopActionGlyph.QuickSaveMenu:     return !isPad ? "[" + GameInputBindings.KeycapOf(GameInputAction.QuickSave) + "]" : (isPs ? "[OPTIONS]" : "[START]");
+                case DesktopActionGlyph.CharacterModal:    return !isPad ? "[" + GameInputBindings.KeycapOf(GameInputAction.CharacterSheet) + " / " + GameInputBindings.KeycapOf(GameInputAction.Inventory) + "]" : (isPs ? "[TOUCH/SHARE]" : "[VIEW]");
+                case DesktopActionGlyph.DilemmaOption1:    return !isPad ? "[" + GameInputBindings.KeycapOf(GameInputAction.Skill1) + "]" : (isPs ? "[✕ / □]" : "[A / X]");
+                case DesktopActionGlyph.DilemmaOption2:    return !isPad ? "[" + GameInputBindings.KeycapOf(GameInputAction.Skill2) + "]" : (isPs ? "[○ / △]" : "[B / Y]");
                 default: return "";
             }
         }

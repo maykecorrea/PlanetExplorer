@@ -1,0 +1,697 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Navigation;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace PlanetDiscover.Presentation.Party
+{
+    /// <summary>
+    /// Diretor da party em Khar-Dûn (um por cena, no mesmo GameObject do KharDunSceneRuntimeController):
+    /// encontro com Valerius (vídeo → diálogo → modal "entrou no grupo" → seguir), seguir o herói com A*,
+    /// painel/HUD/tutorial do Controle da IA. Gancho para o feat/meditating-npc:
+    /// <see cref="ContinueAfterExternalCutscene"/> (o vídeo já tocou lá) e os eventos estáticos.
+    /// </summary>
+    public sealed class PartyCompanionDirector : MonoBehaviour
+    {
+        // ---------- Atalho do painel ----------
+        /// <summary>Tecla padrão do Controle da IA. Livre no DesktopInputRouter e no InputBindingMap (rebind).</summary>
+        /// <summary>Tecla padrão do Controle da IA; a de verdade vem de GameInputBindings (PartyAI).</summary>
+        public const Key DefaultAiPanelKey = Key.Y;
+        /// <summary>Tecla atual do Controle da IA (GameInputAction.PartyAI, rebindável no menu Atalhos).</summary>
+        public static string AiPanelKeyLabel => GameInputBindings.KeycapOf(GameInputAction.PartyAI);
+
+        /// <summary>Tecla do Controle da IA (rebindável) ou D-pad ↑. Usado para FECHAR o painel (o roteador fica quieto com ele aberto).</summary>
+        public static bool WasAiPanelKeyPressed() =>
+            GameInputBindings.WasPressed(GameInputAction.PartyAI) || WasAiPanelGamepadPressed();
+
+        /// <summary>D-pad ↑ (livre no mapa). Abrir pelo teclado é do GameplayShortcutRouter (um listener só).</summary>
+        public static bool WasAiPanelGamepadPressed()
+        {
+            var gp = Gamepad.current;
+            return gp != null && gp.dpad.up.wasPressedThisFrame;
+        }
+
+        // ---------- Vídeo do encontro ----------
+        /// <summary>
+        /// Arquivos aceitos para o vídeo do encontro, em ordem: o do feat/meditating-npc e o cue da 1ª fala
+        /// (Chapter01KharDunState.ValeriusEncounterVideoCueId). Nenhum existe ainda: segue direto para o diálogo.
+        /// </summary>
+        public static readonly string[] ValeriusVideoCandidates =
+        {
+            "Cutscenes/valerius_korr_intro.mp4",
+            "Videos/" + Chapter01KharDunState.ValeriusEncounterVideoCueId + ".mp4"
+        };
+
+        public const string ValeriusSceneNpcName = "NPC_ValeriusKorr_Leste";
+        public const string ValeriusSocketName = "Socket_Personagem_Leste";
+
+        // ---------- Eventos para outras features ----------
+        /// <summary>Qualquer etapa do encontro mudou (vídeo/diálogo/modal/seguir).</summary>
+        public static event Action<PartyJoinStage> JoinStageChanged;
+        /// <summary>Um parceiro entrou no grupo (id de PartyCompanionIds).</summary>
+        public static event Action<string> PartnerJoined;
+
+        public static PartyCompanionDirector Active { get; private set; }
+
+        public KharDunSceneRuntimeController Scene { get; private set; }
+        public PartyJoinFlow Flow { get; } = new PartyJoinFlow();
+        public PartnerAiTutorialFlow Tutorial { get; } = new PartnerAiTutorialFlow();
+        public PartyDialogueBoxPanel Dialogue { get; private set; }
+        public PartyJoinModalPanel JoinModal { get; private set; }
+        public PartnerAiControlPanel AiPanel { get; private set; }
+        public PartnerAiTutorialOverlay TutorialOverlay { get; private set; }
+        public HudPartyFrame HudFrame { get; private set; }
+        public PartnerPortraitRig ValeriusPortrait { get; private set; }
+        public PartnerPortraitRig HeroPortrait { get; private set; }
+
+        /// <summary>O diretor move o parceiro (o seguir antigo do controlador de cena fica desligado).</summary>
+        public bool OwnsPartnerMovement => Scene != null && Scene.PartnerTransform != null && IsValeriusInParty;
+        public bool IsValeriusInParty => Progress != null && Progress.IsPartyMember(PartyCompanionIds.ValeriusKorr);
+
+        private GameSession Session => Scene != null ? Scene.Session : null;
+        private Chapter01TrilogyProgressState Progress => Session?.Chapter01Trilogy;
+        private PartnerAiSettings Settings
+        {
+            get
+            {
+                var p = Progress;
+                if (p == null) return null;
+                if (p.PartnerAi == null) p.EnsurePartyData();
+                return p.PartnerAi;
+            }
+        }
+
+        private bool _uiBuilt;
+        private bool _tutorialPendingAfterModal;
+
+        public static PartyCompanionDirector Ensure(KharDunSceneRuntimeController scene, Transform hudCanvasRoot)
+        {
+            if (scene == null) return null;
+            var d = scene.GetComponent<PartyCompanionDirector>() ?? scene.gameObject.AddComponent<PartyCompanionDirector>();
+            d.Bind(scene, hudCanvasRoot);
+            return d;
+        }
+
+        public void Bind(KharDunSceneRuntimeController scene, Transform hudCanvasRoot)
+        {
+            Scene = scene;
+            Active = this;
+            Progress?.EnsurePartyData();
+            Flow.StageChanged -= OnStageChanged;
+            Flow.StageChanged += OnStageChanged;
+            Flow.MemberJoined -= OnMemberJoined;
+            Flow.MemberJoined += OnMemberJoined;
+            PartnerPortraitRig.ExcludeFromCamera(scene.TacticalCamera);
+            EnsureUi(hudCanvasRoot);
+            RestorePartyFromSave();
+            HookMeditatingIntroCompleted(true);
+        }
+
+        // ---------- Gancho DS-27 (feat/meditating-npc) ----------
+        // Aquele branch expõe `public static event Action<KharDunSceneRuntimeController> ValeriusPartyJoinRequested`,
+        // disparado no Completed do vídeo de meditação (tocado, pulado, com erro ou ausente). Ainda não está mesclado
+        // aqui, então a inscrição é por reflexão: sem o evento é um no-op; com o merge passa a valer sem mudar código.
+        public const string MeditatingJoinEventName = "ValeriusPartyJoinRequested";
+        private Delegate _meditatingHandler;
+        public bool IsHookedToMeditatingIntro => _meditatingHandler != null;
+
+        private void HookMeditatingIntroCompleted(bool on)
+        {
+            var ev = typeof(KharDunSceneRuntimeController).GetEvent(MeditatingJoinEventName,
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            if (ev == null || ev.EventHandlerType != typeof(Action<KharDunSceneRuntimeController>)) return;
+            if (on && _meditatingHandler == null)
+            {
+                _meditatingHandler = new Action<KharDunSceneRuntimeController>(OnMeditatingJoinRequested);
+                ev.AddEventHandler(null, _meditatingHandler);
+            }
+            else if (!on && _meditatingHandler != null)
+            {
+                ev.RemoveEventHandler(null, _meditatingHandler);
+                _meditatingHandler = null;
+            }
+        }
+
+        /// <summary>Vídeo de meditação acabou/foi pulado: diálogo → modal no mesmo frame, sem clique extra.</summary>
+        private void OnMeditatingJoinRequested(KharDunSceneRuntimeController scene)
+        {
+            if (scene != null && Scene != null && scene != Scene) return;
+            ContinueAfterExternalCutscene();
+        }
+
+        private void OnDestroy()
+        {
+            if (Active == this) Active = null;
+            HookMeditatingIntroCompleted(false);
+            PartyUiInputGate.Set("dialogue", false);
+            PartyUiInputGate.Set("join-modal", false);
+            PartyUiInputGate.Set("ai-panel", false);
+            PartyUiInputGate.Set("ai-tutorial", false);
+        }
+
+        // ======================================================================================
+        // UI
+        // ======================================================================================
+        public void EnsureUi(Transform hudCanvasRoot)
+        {
+            AttachHud(hudCanvasRoot);
+            if (_uiBuilt) return;
+            _uiBuilt = true;
+            UguiEventSystemBootstrap.Ensure();
+
+            ValeriusPortrait = PartnerPortraitRig.Create(transform, "ValeriusPortraitRig", PartnerPortraitRig.ValeriusModelPath,
+                PartyCompanionIds.ValeriusLegendaryId);
+
+            Dialogue = gameObject.AddComponent<PartyDialogueBoxPanel>();
+            Dialogue.Build(transform);
+            Dialogue.AdvanceRequested += OnDialogueAdvance;
+            Dialogue.SkipRequested += OnDialogueSkip;
+
+            JoinModal = gameObject.AddComponent<PartyJoinModalPanel>();
+            JoinModal.Build(transform);
+            JoinModal.ContinueClicked += () => CloseJoinModal(openAiPanel: false);
+            JoinModal.OpenAiPanelClicked += () => CloseJoinModal(openAiPanel: true);
+
+            AiPanel = gameObject.AddComponent<PartnerAiControlPanel>();
+            AiPanel.Build(transform);
+            AiPanel.Closed += OnAiPanelClosed;
+
+            TutorialOverlay = gameObject.AddComponent<PartnerAiTutorialOverlay>();
+            TutorialOverlay.Build(transform);
+            TutorialOverlay.NextClicked += OnTutorialNext;
+            TutorialOverlay.SkipClicked += OnTutorialSkip;
+
+            AttachHud(hudCanvasRoot);
+        }
+
+        /// <summary>Quadro do parceiro no HUD (pode chegar depois do resto da UI).</summary>
+        public void AttachHud(Transform hudCanvasRoot)
+        {
+            if (hudCanvasRoot == null || (HudFrame != null && HudFrame.Root != null)) return;
+            HudFrame = HudPartyFrame.Build(hudCanvasRoot);
+            HudFrame.Clicked += ToggleAiPanel;
+            HudFrame.SetVisible(IsValeriusInParty);
+        }
+
+        private PartnerPortraitRig EnsureHeroPortrait()
+        {
+            if (HeroPortrait != null) return HeroPortrait;
+            string model = GameSettingsManager.GetHeroModelResourcePath();
+            string profile = GameSettingsManager.GetActiveHeroProfileId();
+            if (string.IsNullOrWhiteSpace(model)) model = "Models/Characters/Hero_Male_Base";
+            HeroPortrait = PartnerPortraitRig.Create(transform, "HeroPortraitRig", model, profile);
+            return HeroPortrait;
+        }
+
+        // ======================================================================================
+        // Encontro → party
+        // ======================================================================================
+        /// <summary>F em Valerius (Socket_Personagem_Leste): vídeo (se existir) → diálogo → modal → seguir.</summary>
+        public bool BeginValeriusEncounter()
+        {
+            string video = ResolveValeriusVideo();
+            if (!Flow.Begin(Progress, BuildDialogue(), playCutscene: video != null)) return false;
+            if (video != null) PlayCutscene(video);
+            return true;
+        }
+
+        /// <summary>
+        /// Gancho para o encontro de meditação (feat/meditating-npc): chame no Completed do vídeo (tocado, pulado,
+        /// com erro ou ausente). Abre o diálogo e, ao fim dele, o modal — sem esperar nenhum clique extra.
+        /// </summary>
+        public bool ContinueAfterExternalCutscene()
+        {
+            if (Flow.Stage == PartyJoinStage.Cutscene) return Flow.NotifyCutsceneFinished();
+            return Flow.Begin(Progress, BuildDialogue(), playCutscene: false);
+        }
+
+        /// <summary>Versão estática do gancho (para quem não tem referência ao diretor).</summary>
+        public static bool NotifyExternalCutsceneFinished() => Active != null && Active.ContinueAfterExternalCutscene();
+
+        public static string ResolveValeriusVideo()
+        {
+            foreach (var rel in ValeriusVideoCandidates)
+            {
+                string full = CutsceneVideoOverlayController.ResolveVideoAbsolutePath(rel);
+                if (File.Exists(full)) return rel;
+            }
+            return null;
+        }
+
+        private List<Chapter01DialogueLine> BuildDialogue()
+        {
+            string hero = Session?.Journey != null && !string.IsNullOrWhiteSpace(Session.Journey.HeroName) ? Session.Journey.HeroName
+                : Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0].Name : null;
+            return Chapter01KharDunState.BuildValeriusEncounterDialogue(hero);
+        }
+
+        private void PlayCutscene(string relPath)
+        {
+            var overlay = Scene.CutsceneVideoOverlay != null ? Scene.CutsceneVideoOverlay
+                : (Scene.GetComponent<CutsceneVideoOverlayController>() ?? Scene.gameObject.AddComponent<CutsceneVideoOverlayController>());
+            Scene.CutsceneVideoOverlay = overlay;
+            // fim, pulo (Esc) ou falha: o callback segue no mesmo frame para o diálogo (sem intervalo)
+            overlay.TryPlayCutscene(relPath, () => Flow.NotifyCutsceneFinished());
+        }
+
+        private void OnStageChanged(PartyJoinStage stage)
+        {
+            switch (stage)
+            {
+                case PartyJoinStage.Dialogue:
+                    ShowCurrentDialogueLine();
+                    break;
+                case PartyJoinStage.JoinModal:
+                    Dialogue?.Close();
+                    OpenJoinModal();
+                    break;
+                case PartyJoinStage.Following:
+                    Dialogue?.Close();
+                    JoinModal?.Hide();
+                    break;
+            }
+            try { JoinStageChanged?.Invoke(stage); } catch (Exception ex) { Debug.LogException(ex); }
+        }
+
+        private void ShowCurrentDialogueLine()
+        {
+            var line = Flow.CurrentLine;
+            if (line == null || Dialogue == null) return;
+            string heroName = Session?.Journey != null && !string.IsNullOrWhiteSpace(Session.Journey.HeroName) ? Session.Journey.HeroName
+                : Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0].Name : "Kael";
+            var heroRig = EnsureHeroPortrait();
+            Dialogue.SetPortraits(ValeriusPortrait != null ? ValeriusPortrait.Texture : null, heroRig != null ? heroRig.Texture : null, heroName);
+            bool firstLine = !Dialogue.IsOpen;
+            Dialogue.ShowLine(line, Flow.DialogueIndex, Flow.Lines.Count);
+            if (firstLine) FaceSpeakers();
+            UpdatePortraitRates();
+        }
+
+        private void FaceSpeakers()
+        {
+            var hero = Scene?.HeroTransform;
+            var npc = FindValeriusActor();
+            if (hero == null || npc == null) return;
+            Scene.FaceHeroTowards(npc.position);
+            Vector3 d = hero.position - npc.position; d.y = 0f;
+            if (d.sqrMagnitude > 0.01f) npc.rotation = Quaternion.LookRotation(d.normalized, Vector3.up);
+        }
+
+        /// <summary>Clique/F/Enter: completa a fala ou passa para a próxima.</summary>
+        public void OnDialogueAdvance()
+        {
+            if (Dialogue == null || Flow.Stage != PartyJoinStage.Dialogue) return;
+            if (Dialogue.CompleteTyping()) return; // 1º clique completa a fala
+            Flow.AdvanceDialogue();
+            if (Flow.Stage == PartyJoinStage.Dialogue) ShowCurrentDialogueLine();
+        }
+
+        public void OnDialogueSkip()
+        {
+            if (Flow.Stage == PartyJoinStage.Dialogue) Flow.SkipDialogue();
+        }
+
+        private void OnMemberJoined(string memberId)
+        {
+            // Mantém o roster/legendários do backend coerentes com a party do mapa
+            var s = Session;
+            if (s != null)
+            {
+                if (s.Party != null && !s.Party.Contains("party_valerius")) s.Party.TryAddMember("party_valerius", out _);
+                if (s.MainStory != null && !s.MainStory.RecruitedLegendaryIds.Contains(PartyCompanionIds.ValeriusLegendaryId))
+                    s.MainStory.RecruitedLegendaryIds.Add(PartyCompanionIds.ValeriusLegendaryId);
+            }
+            AdoptValeriusAsPartner(snapNearHero: false);
+            Scene?.RefreshProgressVisuals(); // objetivo novo no rastreador (sem toast: a notícia é o modal)
+            try { PartnerJoined?.Invoke(memberId); } catch (Exception ex) { Debug.LogException(ex); }
+        }
+
+        public PartyJoinModalContent BuildJoinContent()
+        {
+            var p = Progress;
+            bool fromData;
+            string lore = PartyCompanionLore.LoreLine(PartyCompanionIds.ValeriusLegendaryId, out fromData);
+            return new PartyJoinModalContent
+            {
+                Name = PartyCompanionIds.ValeriusDisplayName,
+                Title = PartyCompanionLore.Title(PartyCompanionIds.ValeriusLegendaryId),
+                SlotLabel = PartyCompanionLore.SlotLabel(p, PartyCompanionIds.ValeriusKorr),
+                LoreLine = lore,
+                LoreFromStoryData = fromData,
+                NextObjective = p != null && !string.IsNullOrEmpty(p.ActiveObjectiveText) ? p.ActiveObjectiveText : Chapter01TrilogyProgressState.ValeriusNextObjectiveText
+            };
+        }
+
+        private void OpenJoinModal()
+        {
+            if (JoinModal == null) return;
+            JoinModal.Show(BuildJoinContent(), ValeriusPortrait != null ? ValeriusPortrait.Texture : null);
+        }
+
+        /// <summary>Continuar (false) ou Ver Controle da IA (true).</summary>
+        public void CloseJoinModal(bool openAiPanel)
+        {
+            if (Flow.Stage != PartyJoinStage.JoinModal) return;
+            bool firstTime = Progress != null && !Progress.ValeriusJoinModalSeen;
+            Flow.CloseJoinModal();
+            Scene?.SnapPartnerNearHeroIfFar(8f);
+            if (openAiPanel)
+            {
+                OpenAiPanel();
+                if (Tutorial.Start(Progress)) ShowTutorialStep(2); // já está no painel: começa pelos modos
+            }
+            else if (firstTime)
+            {
+                _tutorialPendingAfterModal = true;
+            }
+        }
+
+        /// <summary>Retratos renderizam todo quadro só com diálogo/modal/painel abertos; com só o HUD, 1 a cada 3.</summary>
+        public void UpdatePortraitRates()
+        {
+            bool bigUi = (Dialogue != null && Dialogue.IsOpen) || (JoinModal != null && JoinModal.IsOpen) || (AiPanel != null && AiPanel.IsOpen);
+            bool hud = HudFrame != null && HudFrame.Root != null && HudFrame.Root.gameObject.activeInHierarchy;
+            ValeriusPortrait?.SetRenderRate(bigUi ? 1 : hud ? 3 : 0);
+            HeroPortrait?.SetRenderRate((Dialogue != null && Dialogue.IsOpen) || (AiPanel != null && AiPanel.IsOpen) ? 1 : 0);
+        }
+
+        // ======================================================================================
+        // Controle da IA + tutorial
+        // ======================================================================================
+        public List<PartyMemberView> BuildMemberViews()
+        {
+            var list = new List<PartyMemberView>();
+            var s = Session;
+            if (s?.PlayerSquad != null && s.PlayerSquad.Count > 0)
+            {
+                var h = s.PlayerSquad[0];
+                list.Add(new PartyMemberView
+                {
+                    MemberId = "hero", Name = string.IsNullOrEmpty(h.Name) ? "Kael" : h.Name, Role = "Líder · Herdeiro de ANU",
+                    Hp = h.CurrentHp, MaxHp = h.MaxHp, IsLeader = true, Portrait = HeroPortrait != null ? HeroPortrait.Texture : null
+                });
+            }
+            if (IsValeriusInParty) list.Add(BuildValeriusView());
+            return list;
+        }
+
+        public PartyMemberView BuildValeriusView()
+        {
+            var s = Session;
+            var u = s?.PlayerSquad != null && s.PlayerSquad.Count > 1 ? s.PlayerSquad[1] : null;
+            return new PartyMemberView
+            {
+                MemberId = PartyCompanionIds.ValeriusKorr,
+                Name = PartyCompanionIds.ValeriusDisplayName,
+                Role = PartyCompanionLore.Title(PartyCompanionIds.ValeriusLegendaryId),
+                Hp = u != null ? u.CurrentHp : 0,
+                MaxHp = u != null ? u.MaxHp : 0,
+                IsDowned = u != null && (u.IsDowned || u.CurrentHp <= 0),
+                Portrait = ValeriusPortrait != null ? ValeriusPortrait.Texture : null
+            };
+        }
+
+        public void ToggleAiPanel()
+        {
+            if (AiPanel == null) return;
+            if (AiPanel.IsOpen) AiPanel.Close();
+            else OpenAiPanel();
+        }
+
+        public void OpenAiPanel()
+        {
+            if (AiPanel == null || !IsValeriusInParty) return;
+            EnsureHeroPortrait();
+            AiPanel.Open(Settings, BuildMemberViews());
+            if (Tutorial.IsActive && Tutorial.Step == 1) { Tutorial.Next(Progress); ShowTutorialStep(Tutorial.Step); }
+        }
+
+        private void OnAiPanelClosed() => UpdatePortraitRates();
+
+        public void StartAiTutorial(bool force = false)
+        {
+            if (Tutorial.Start(Progress, force)) ShowTutorialStep(0);
+        }
+
+        private void ShowTutorialStep(int step)
+        {
+            if (TutorialOverlay == null) return;
+            // o fluxo pode ter começado em outro passo (atalho "Ver Controle da IA")
+            while (Tutorial.IsActive && Tutorial.Step < step) Tutorial.Next(Progress);
+            if (!Tutorial.IsActive) { TutorialOverlay.Hide(); return; }
+            TutorialOverlay.ShowStep(Tutorial.Step);
+        }
+
+        private void OnTutorialNext()
+        {
+            if (!Tutorial.IsActive) { TutorialOverlay.Hide(); return; }
+            int before = Tutorial.Step;
+            bool finished = Tutorial.Next(Progress);
+            if (finished) { TutorialOverlay.Hide(); return; }
+            // passo 2 é o do painel: abre sozinho se o jogador só clicou em Próximo
+            if (before == 1 && (AiPanel == null || !AiPanel.IsOpen)) OpenAiPanel();
+            TutorialOverlay.ShowStep(Tutorial.Step);
+        }
+
+        private void OnTutorialSkip()
+        {
+            Tutorial.Skip(Progress);
+            TutorialOverlay?.Hide();
+        }
+
+        // ======================================================================================
+        // Save / parceiro na cena
+        // ======================================================================================
+        private void RestorePartyFromSave()
+        {
+            if (!IsValeriusInParty) return;
+            Flow.RestoreFollowing();
+            AdoptValeriusAsPartner(snapNearHero: true);
+        }
+
+        private Transform FindValeriusActor()
+        {
+            if (Scene == null) return null;
+            if (Scene.PartnerTransform != null) return Scene.PartnerTransform;
+            var go = GameObject.Find(ValeriusSceneNpcName);
+            return go != null ? go.transform : null;
+        }
+
+        /// <summary>Cenário A: o NPC da Entrada da Caverna vira o parceiro (B/C já têm o Preview_Korr_* próprio).</summary>
+        public void AdoptValeriusAsPartner(bool snapNearHero)
+        {
+            if (Scene == null || Scene.PartnerTransform != null) return;
+            var go = GameObject.Find(ValeriusSceneNpcName);
+            if (go == null) return;
+            Scene.AdoptPartnerActor(go.transform, PartyCompanionIds.ValeriusLegendaryId);
+            if (snapNearHero) Scene.SnapPartnerNearHero();
+        }
+
+        // ======================================================================================
+        // Loop
+        // ======================================================================================
+        private void Update()
+        {
+            // Diálogo: avanço por clique é do botão invisível; teclado no próprio painel.
+            if (_tutorialPendingAfterModal && !PartyUiInputGate.IsBlocking)
+            {
+                _tutorialPendingAfterModal = false;
+                StartAiTutorial();
+            }
+
+            bool otherModal = Scene != null && Scene.IsAnyNonPartyModalOpen;
+            bool canToggle = IsValeriusInParty && !otherModal
+                             && (Dialogue == null || !Dialogue.IsOpen) && (JoinModal == null || !JoinModal.IsOpen);
+            if (canToggle && AiPanel != null && !AiPanel.IsOpen && WasAiPanelGamepadPressed())
+                OpenAiPanel();
+
+            RefreshHud();
+            if (AiPanel != null && AiPanel.IsOpen && Time.frameCount % 10 == 0) AiPanel.RefreshMembers(BuildMemberViews());
+            UpdatePortraitRates();
+        }
+
+        public void RefreshHud()
+        {
+            if (HudFrame == null) return;
+            bool show = IsValeriusInParty;
+            HudFrame.SetVisible(show);
+            if (show && Settings != null) HudFrame.Refresh(BuildValeriusView(), Settings.Mode);
+        }
+
+        private void LateUpdate()
+        {
+            if (!Application.isPlaying) return;
+            float dt = Mathf.Clamp(Time.deltaTime, 0f, 0.05f);
+            TickFollow(dt, Scene != null && (PartyUiInputGate.IsBlocking || Scene.IsAnyNonPartyModalOpen));
+        }
+
+        // ---------- Seguir ----------
+        private readonly List<NavPoint> _path = new List<NavPoint>();
+        private int _pathIdx;
+        private float _repathTimer;
+        private Vector3 _pathGoal;
+        private float _sideSign = 1f;
+        private float _stuckTimer;
+        public PartnerFollowGait LastGait { get; private set; }
+        public Vector3 LastVelocity { get; private set; }
+
+        /// <summary>Um passo do seguir (público para testes/capturas). <paramref name="frozen"/> = algum modal aberto.</summary>
+        public void TickFollow(float dt, bool frozen)
+        {
+            if (!OwnsPartnerMovement || dt <= 0f) return;
+            var hero = Scene.HeroTransform;
+            var partner = Scene.PartnerTransform;
+            var anim = Scene.PartnerAnimator;
+            if (hero == null || partner == null) return;
+            if (anim != null && anim.IsDead) return; // caído fica onde caiu
+            var unit = Session?.PlayerSquad != null && Session.PlayerSquad.Count > 1 ? Session.PlayerSquad[1] : null;
+            if (unit != null && unit.IsDowned) return;
+
+            if (frozen)
+            {
+                LastGait = PartnerFollowGait.Idle;
+                LastVelocity = Vector3.zero;
+                HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(anim, Vector3.zero, partner.position.y - Scene.PartnerFootOffsetY, Time.unscaledDeltaTime, false, Scene.HeroMoveSpeed);
+                return;
+            }
+            // golpe comprometido: planta os pés até a recuperação
+            if (anim != null && anim.IsTimedActionActive && anim.IsActionCommitted) return;
+
+            var s = Settings ?? new PartnerAiSettings();
+            Vector3 hp = hero.position, pp = partner.position;
+            float distHero = Flat(hp, pp);
+
+            Vector3 goal = pp;
+            float stop = 0f;
+            bool combat = Scene.WorldCombat != null && Scene.WorldCombat.TryGetPartnerCombatGoal(pp, out goal, out stop);
+            if (!combat)
+            {
+                Vector3 right = new Vector3(hero.forward.z, 0f, -hero.forward.x);
+                float side = Vector3.Dot(pp - hp, right);
+                if (Mathf.Abs(side) > 0.6f) _sideSign = Mathf.Sign(side); // histerese: não troca de lado à toa
+                PartnerFollowRules.ComputeSlot(hp.x, hp.z, hero.forward.x, hero.forward.z,
+                    PartnerAiRules.KeepDistanceMeters(s.KeepDistance), _sideSign, out float sx, out float sz);
+                goal = new Vector3(sx, hp.y, sz);
+                stop = PartnerFollowRules.ArriveMeters;
+            }
+
+            float distGoal = Flat(goal, pp);
+            var gait = PartnerFollowRules.DecideGait(distGoal, distHero);
+            if (combat && gait != PartnerFollowGait.Teleport)
+                gait = distGoal <= stop ? PartnerFollowGait.Idle : (distGoal > 2.5f ? PartnerFollowGait.Run : PartnerFollowGait.Walk);
+            LastGait = gait;
+
+            if (gait == PartnerFollowGait.Teleport)
+            {
+                Scene.SnapPartnerNearHero();
+                _path.Clear();
+                LastVelocity = Vector3.zero;
+                return;
+            }
+
+            Vector3 vel = Vector3.zero;
+            float groundY = partner.position.y - Scene.PartnerFootOffsetY;
+            if (gait != PartnerFollowGait.Idle && distGoal > stop)
+            {
+                float speed = PartnerFollowRules.SpeedFor(gait, distGoal);
+                if (combat && gait == PartnerFollowGait.Walk) speed = Mathf.Max(speed, 3.2f);
+                Vector3 wp = NextWaypoint(pp, goal, dt);
+                Vector3 dir = wp - pp; dir.y = 0f;
+                float len = dir.magnitude;
+                if (len > 0.001f)
+                {
+                    float stepLen = Mathf.Min(len, speed * dt);
+                    Vector3 step = dir / len * stepLen;
+                    if (TryStep(pp, step, hp, out Vector3 next, out float gy))
+                    {
+                        vel = (next - pp) / dt; vel.y = 0f;
+                        groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(next, gy, partner, hero);
+                        partner.position = new Vector3(next.x, groundY + Scene.PartnerFootOffsetY, next.z);
+                        _stuckTimer = 0f;
+                    }
+                    else
+                    {
+                        _stuckTimer += dt;
+                        if (_stuckTimer > 0.35f) { _path.Clear(); _repathTimer = 0f; } // tenta outro caminho
+                        if (_stuckTimer > 3f && distHero > 10f) { Scene.SnapPartnerNearHero(); _stuckTimer = 0f; }
+                    }
+                }
+            }
+
+            // Encara a direção do passo; parado, encara o mesmo lado do herói (ou o alvo em combate)
+            Vector3 face = vel.sqrMagnitude > 0.05f ? vel : (combat ? goal - partner.position : hero.forward);
+            face.y = 0f;
+            if (face.sqrMagnitude > 0.0001f)
+                partner.rotation = Quaternion.Slerp(partner.rotation, Quaternion.LookRotation(face.normalized, Vector3.up), Mathf.Clamp01(dt * 10f));
+
+            LastVelocity = vel;
+            HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(anim, vel, groundY, dt, false, Scene.HeroMoveSpeed);
+        }
+
+        private Vector3 NextWaypoint(Vector3 from, Vector3 goal, float dt)
+        {
+            var nav = Scene.NavGraph;
+            if (nav == null) return goal;
+            // reta livre (grid + props): vai direto, sem A*
+            if (_path.Count == 0 && SegmentClear(from, goal)) return goal;
+
+            _repathTimer -= dt;
+            if (_path.Count == 0 || _repathTimer <= 0f || Flat(_pathGoal, goal) > 1.5f)
+            {
+                _repathTimer = 0.5f;
+                _pathGoal = goal;
+                _path.Clear();
+                _pathIdx = 0;
+                if (nav.FindPathWorld(from.x, from.z, goal.x, goal.z, _path) && _path.Count > 1) _pathIdx = 1;
+                if (_path.Count == 0) return goal;
+            }
+            while (_pathIdx < _path.Count - 1 && Flat(new Vector3(_path[_pathIdx].X, 0f, _path[_pathIdx].Z), from) < 0.4f) _pathIdx++;
+            if (_pathIdx >= _path.Count - 1 && SegmentClear(from, goal)) { _path.Clear(); return goal; }
+            var p = _path[Mathf.Min(_pathIdx, _path.Count - 1)];
+            return new Vector3(p.X, from.y, p.Z);
+        }
+
+        private bool SegmentClear(Vector3 a, Vector3 b)
+        {
+            var nav = Scene.NavGraph;
+            if (nav == null) return true;
+            if (!nav.WorldToCell(a.x, a.z, out int ax, out int ay) || !nav.WorldToCell(b.x, b.z, out int bx, out int by)) return false;
+            if (!nav.HasClearSegment(ax, ay, bx, by)) return false;
+            // amostra props físicos (WorldObstacle) a cada ~0,8 m
+            float len = Flat(a, b);
+            int n = Mathf.Clamp(Mathf.CeilToInt(len / 0.8f), 1, 40);
+            Vector3 prev = a;
+            for (int i = 1; i <= n; i++)
+            {
+                Vector3 q = Vector3.Lerp(a, b, i / (float)n);
+                if (!Scene.CanPartnerStep(prev, q, out _)) return false;
+                prev = q;
+            }
+            return true;
+        }
+
+        private bool TryStep(Vector3 from, Vector3 step, Vector3 heroPos, out Vector3 next, out float groundY)
+        {
+            next = from; groundY = from.y;
+            Vector3[] tries = { step, new Vector3(step.x, 0f, 0f), new Vector3(0f, 0f, step.z) };
+            for (int i = 0; i < tries.Length; i++)
+            {
+                if (tries[i].sqrMagnitude < 1e-8f) continue;
+                Vector3 cand = from + tries[i];
+                float cx = cand.x, cz = cand.z;
+                PartnerFollowRules.ResolveHeroSeparation(heroPos.x, heroPos.z, ref cx, ref cz);
+                cand = new Vector3(cx, from.y, cz);
+                if (Scene.CanPartnerStep(from, cand, out groundY)) { next = cand; return true; }
+            }
+            return false;
+        }
+
+        private static float Flat(Vector3 a, Vector3 b) => Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z));
+    }
+}

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
 using UnityEngine;
 
+using PlanetDiscover.Presentation.Input;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
@@ -577,9 +578,8 @@ namespace PlanetDiscover.Presentation
         private void HandleDodgeInput(bool committed)
         {
             if (_heroDeathTimer > 0f) { _dodgeBuffered = false; return; }
-            var kb = UnityEngine.InputSystem.Keyboard.current;
             bool padPressed = PadDodgePressed(); // RT: mesmo botão de correr do controle (glifo SprintOrDodge = Shift / RT)
-            bool pressed = padPressed || (kb != null && (kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame));
+            bool pressed = padPressed || GameInputBindings.WasPressed(GameInputAction.SprintDodge);
             if (pressed && IsInCombatForDodge()) { _dodgeBuffered = true; _dodgeFromPad = padPressed; _scene.SuppressSprintUntilRelease(); } // fora de combate = correr (como antes)
             if (!_dodgeBuffered || committed || _heroDrive != null) return;
             if (!_dodge.CanStart) { if (pressed) _dodgeBuffered = false; return; }

@@ -36,6 +36,9 @@ namespace PlanetDiscover.Presentation
         private MaterialPropertyBlock _mpb;
         private float _idlePhase;
 
+        /// <summary>Prompt de interação some no baú já aberto (e durante a animação de abertura).</summary>
+        public bool CanShowInteractPrompt => !IsOpened && !IsOpeningAnimationPlaying;
+
         private static readonly int EmissionColorPropId = Shader.PropertyToID("_EmissionColor");
 
         public void Configure(

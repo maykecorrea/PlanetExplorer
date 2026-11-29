@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Core.Security;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -74,7 +75,6 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _princeCard;
         private VisualElement _princessCard;
         private VisualElement _princessSmileOverlay;
-        private Label _heroSummaryLabel;
 
         // Estado do Prólogo
         private Label _prologueTitleLabel;
@@ -145,6 +145,7 @@ namespace PlanetDiscover.Presentation.UI
         public event Action OnPrologueFinishedStartChapter01;
         public event Action OnEnterWhiteboxTestArenaClicked;
         public event Action OnOpenSettingsClicked;
+        public event Action OnLogoutRequested;
 
         public void Initialize(UIThemeAndPanelManager uiManager, string customAccountDbBaseDirectory = null)
         {
@@ -372,6 +373,15 @@ namespace PlanetDiscover.Presentation.UI
             OnAccountAuthenticated?.Invoke(account, userRepo);
             OnLoginConfirmed?.Invoke(account.AccountId, account.Username, false);
             _ui.OpenExclusive(ExclusivePanelId.MainMenu);
+        }
+
+
+        private void RequestLogout()
+        {
+            LocalAccountDatabaseService.LogoutActiveSession();
+            GameInputBindings.LoadForAccount(InputBindingMap.DefaultAccountId);
+            OnLogoutRequested?.Invoke();
+            _ui.OpenExclusive(ExclusivePanelId.Login);
         }
 
         public bool TryValidateAndAuthenticate(out string statusMessage)
@@ -669,9 +679,11 @@ namespace PlanetDiscover.Presentation.UI
                 inputBox.style.borderTopRightRadius = 6;
                 inputBox.style.borderBottomLeftRadius = 6;
                 inputBox.style.borderBottomRightRadius = 6;
+                inputBox.style.unityTextAlign = TextAnchor.MiddleLeft;
+                inputBox.style.alignItems = Align.Center;
+                inputBox.style.justifyContent = Justify.Center;
 
-                foreach (var te in inputBox.Query<TextElement>().ToList())
-                    te.style.color = ColTextPrimary;
+                AlignInnerTextFieldElements(inputBox, ColTextPrimary);
 
                 field.RegisterCallback<FocusInEvent>(_ =>
                 {
@@ -750,6 +762,27 @@ namespace PlanetDiscover.Presentation.UI
         // 1. TELA DE APRESENTAÇÃO & LOGIN / CRIAR CONTA
         // =====================================================================
 
+        /// <summary>
+        /// Centraliza na vertical o texto digitado, os pontos da senha e o placeholder
+        /// no elemento interno do TextField (UITK alinha na baseline e o glifo fica baixo).
+        /// </summary>
+        private static void AlignInnerTextFieldElements(VisualElement inputBox, Color textColor, float? fontSize = null)
+        {
+            if (inputBox == null) return;
+            foreach (var te in inputBox.Query<TextElement>().ToList())
+            {
+                te.style.color = textColor;
+                te.style.unityTextAlign = TextAnchor.MiddleLeft;
+                te.style.marginTop = 0;
+                te.style.marginBottom = 0;
+                te.style.paddingTop = 0;
+                te.style.paddingBottom = 0;
+                te.style.alignSelf = Align.Center;
+                if (fontSize.HasValue)
+                    te.style.fontSize = fontSize.Value;
+            }
+        }
+
         private VisualElement CreateArtworkLoginFieldRow(string iconKey, string labelText, out TextField field, bool isPassword, int maxLength)
         {
             var wrapper = new VisualElement();
@@ -796,18 +829,39 @@ namespace PlanetDiscover.Presentation.UI
 
             field = new TextField { value = "", isPasswordField = isPassword, maxLength = maxLength };
             StyleDarkTextField(field, TriggerAuthSubmit);
+            field.AddToClassList("pd-login-art-field");
             field.style.flexGrow = 1;
             field.style.flexShrink = 1;
+            field.style.flexDirection = FlexDirection.Row;
+            field.style.alignItems = Align.Center;
+            field.style.justifyContent = Justify.FlexStart;
+            field.style.marginTop = 0;
             field.style.marginBottom = 0;
+            field.style.height = Length.Percent(100);
+            field.style.minHeight = 0;
+            // O rótulo visível é o Label externo (LOGIN DO EXPLORADOR / SENHA).
+            // O label nativo do TextField, mesmo vazio, ocupava altura no layout em coluna
+            // e empurrava o texto para baixo dentro da moldura de 44px.
+            if (field.labelElement != null)
+                field.labelElement.style.display = DisplayStyle.None;
+
+            const float loginInputFontSize = 15f; // era 13; +~15%
             var inputBox = field.Q(className: "unity-base-text-field__input") ?? field.Q("unity-text-input");
             if (inputBox != null)
             {
-                inputBox.style.fontSize = 13;
-                inputBox.style.minHeight = 30;
-                inputBox.style.paddingTop = 4;
-                inputBox.style.paddingBottom = 4;
+                inputBox.style.fontSize = loginInputFontSize;
+                inputBox.style.flexGrow = 1;
+                inputBox.style.flexShrink = 1;
+                inputBox.style.height = Length.Percent(100);
+                inputBox.style.minHeight = 0;
+                inputBox.style.paddingTop = 0;
+                inputBox.style.paddingBottom = 0;
                 inputBox.style.paddingLeft = 6;
                 inputBox.style.paddingRight = 6;
+                inputBox.style.unityTextAlign = TextAnchor.MiddleLeft;
+                inputBox.style.alignItems = Align.Center;
+                inputBox.style.justifyContent = Justify.Center;
+                inputBox.style.overflow = Overflow.Hidden;
                 if (barTex != null)
                 {
                     inputBox.style.backgroundColor = Color.clear;
@@ -816,6 +870,7 @@ namespace PlanetDiscover.Presentation.UI
                     inputBox.style.borderLeftWidth = 0;
                     inputBox.style.borderRightWidth = 0;
                 }
+                AlignInnerTextFieldElements(inputBox, ColTextPrimary, loginInputFontSize);
             }
             bar.Add(field);
 
@@ -1131,7 +1186,7 @@ namespace PlanetDiscover.Presentation.UI
             card.Add(_menuWhiteboxBtn);
 
             card.Add(CreateStyledButton("CONFIGURAÇÕES", ButtonVariant.DarkNeutral, () => OnOpenSettingsClicked?.Invoke(), height: 32f));
-            card.Add(CreateStyledButton("TROCAR CONTA / LOGOUT", ButtonVariant.DarkNeutral, () => _ui.OpenExclusive(ExclusivePanelId.Login), height: 32f));
+            card.Add(CreateStyledButton("TROCAR CONTA / LOGOUT", ButtonVariant.DarkNeutral, RequestLogout, height: 32f));
 
             var exitBtn = CreateStyledButton("SAIR DO JOGO", ButtonVariant.DarkNeutral, GameSettingsManager.QuitGameSafely, height: 32f);
             exitBtn.style.marginBottom = 0;
@@ -1200,14 +1255,10 @@ namespace PlanetDiscover.Presentation.UI
             StyleDarkTextField(_heroNameField, ConfirmHeroCreationAndStartPrologue);
             card.Add(_heroNameField);
 
-            _heroSummaryLabel = CreateStatusBanner("Príncipe de ANU selecionado • Prólogo → Fase 1 (Khar-Dûn) → Nave-Mãe → 1º Planeta Conquistado");
-            _heroSummaryLabel.style.color = ColTextPrimary;
-            card.Add(_heroSummaryLabel);
-
             var actionsRow = new VisualElement();
             actionsRow.style.flexDirection = FlexDirection.Row;
             actionsRow.style.justifyContent = Justify.SpaceBetween;
-            actionsRow.style.marginTop = 4;
+            actionsRow.style.marginTop = 8;
 
             var backBtn = CreateStyledButton("◂  VOLTAR AO MENU", ButtonVariant.DarkNeutral, () => _ui.OpenExclusive(ExclusivePanelId.MainMenu), height: 42f);
             backBtn.style.width = Length.Percent(34);
@@ -1363,12 +1414,6 @@ namespace PlanetDiscover.Presentation.UI
             if (_princessSmileOverlay != null)
             {
                 _princessSmileOverlay.style.opacity = _selectedHeroFemale ? 1f : 0f;
-            }
-
-            if (_heroSummaryLabel != null)
-            {
-                string title = _selectedHeroFemale ? "Princesa de ANU selecionada" : "Príncipe de ANU selecionado";
-                _heroSummaryLabel.text = $"{title}  •  Jornada: Prólogo → Fase 1 (Khar-Dûn) → Nave-Mãe → 1º Planeta Conquistado";
             }
         }
 

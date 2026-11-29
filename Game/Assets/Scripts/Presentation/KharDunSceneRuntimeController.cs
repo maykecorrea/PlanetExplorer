@@ -7,6 +7,8 @@ using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -161,12 +163,18 @@ namespace PlanetDiscover.Presentation
         private TreasureChestLootModalPanel _chestLootModal;
         private Text _objectiveText;
         private Text _promptText;
+        private Transform _hudCanvasRoot;
+        private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
         private Text _toastText;
         private float _toastTimer;
         private bool _bossEntryTriggered;
 
         private GameObject _nearestInteractable;
         private string _nearestInteractableName = "";
+
+        // Party (feat/party-join): encontro → diálogo → modal → seguir, Controle da IA e HUD do parceiro
+        private PartyCompanionDirector _party;
+        public PartyCompanionDirector Party => _party;
 
         // Combate em tempo real no mapa + malha de navegação só de dados (grid 1 = anda / 0 = bloqueado, degrau ≤ 1)
         private WalkGridNavGraph _nav;
@@ -234,9 +242,10 @@ namespace PlanetDiscover.Presentation
             if (!string.IsNullOrEmpty(LocalAccountDatabaseService.ActiveUserSaveDirectory))
             {
                 Session.ConfigureSaveRepository(new LocalJsonSaveRepository(LocalAccountDatabaseService.ActiveUserSaveDirectory));
-                if (LocalAccountDatabaseService.ActiveLoggedInAccount != null)
-                    Session.ActiveAccountId = LocalAccountDatabaseService.ActiveLoggedInAccount.AccountId;
             }
+            if (LocalAccountDatabaseService.ActiveLoggedInAccount != null)
+                Session.ActiveAccountId = LocalAccountDatabaseService.ActiveLoggedInAccount.AccountId;
+            PlanetDiscover.Presentation.Input.GameInputBindings.LoadForAccount(Session.ActiveAccountId);
 
             if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave) _gridA = KharDunCenarioAGridData.Build();
             else if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares) _gridB = KharDunCenarioBGridData.Build();
@@ -250,6 +259,9 @@ namespace PlanetDiscover.Presentation
             {
                 EnsureHudAndModals();
                 EnsureSceneChestsAndLootModal();
+                GameplayUiRuntime.Ensure(gameObject, Session);
+                var menu = FindFirstObjectByType<HudShortcutsMenu>();
+                menu?.SetHostFactory(BuildShortcutHost);
             }
             SyncSceneVisualsWithProgress();
             ApplyCameraTransform(immediate: true);
@@ -257,6 +269,14 @@ namespace PlanetDiscover.Presentation
             // Combate em tempo real no próprio mapa (Cenário B é puro puzzle: sem monstros, mas o componente fica inerte)
             _worldCombat = GetComponent<KharDunWorldCombatController>() ?? gameObject.AddComponent<KharDunWorldCombatController>();
             _worldCombat.Bind(this);
+
+            if (createHudAndModals)
+            {
+                // HUD já existente (ex.: criado antes): usa o canvas raiz do texto de objetivo
+                if (_hudCanvasRoot == null && _objectiveText != null && _objectiveText.canvas != null)
+                    _hudCanvasRoot = _objectiveText.canvas.rootCanvas.transform;
+                _party = PartyCompanionDirector.Ensure(this, _hudCanvasRoot);
+            }
         }
 
         /// <summary>
@@ -555,16 +575,25 @@ namespace PlanetDiscover.Presentation
             if (_toastTimer > 0f)
             {
                 _toastTimer -= Time.unscaledDeltaTime;
-                if (_toastTimer <= 0f && _toastText != null) _toastText.text = "";
+                if (_toastTimer <= 0f && _toastText != null)
+                {
+                    _toastText.text = "";
+                    if (_toastText.transform.parent != null && _toastText.transform.parent.parent != null)
+                        _toastText.transform.parent.parent.gameObject.SetActive(false);
+                }
             }
 
-            bool slowMoActive = SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.IsActive;
-            bool modalBlocking =
+            bool cutsceneOrSlowMo =
                 (CutsceneVideoOverlay != null && CutsceneVideoOverlay.IsPlaying) ||
-                slowMoActive ||
-                (_dwarfShopPanel != null && _dwarfShopPanel.IsVisibleOrClosing) ||
-                (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
-                (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing); // fechando ainda segura o input
+                (SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.IsActive);
+
+            // Atalhos de interface mesmo com a ficha/diário abertos (não durante cutscene).
+            // Com diálogo/modal/painel/tutorial da party aberto o roteador fica quieto: Esc/Enter/Y são deles
+            // (senão o Esc que fecha o painel da IA também abriria as configurações).
+            if (!cutsceneOrSlowMo && !PartyUiInputGate.IsBlocking)
+                GameplayShortcutRouter.Poll(BuildShortcutHost());
+
+            bool modalBlocking = IsAnyNonPartyModalOpen || PartyUiInputGate.IsBlocking; // + diálogo/modal/painel da party
 
             if (modalBlocking)
             {
@@ -589,9 +618,56 @@ namespace PlanetDiscover.Presentation
             {
                 TryInteractNearest();
             }
-            if (DesktopInputRouter.WasQuickSavePressed())
+        }
+
+        public GameplayShortcutHost BuildShortcutHost()
+        {
+            var ui = GameplayUiRuntime.Ensure(gameObject, Session);
+            string objective = _objectiveText != null ? _objectiveText.text : "";
+            var host = ui.BuildHost(
+                Session,
+                objective,
+                toggleMap: () => ShowToast("O mapa cósmico fica disponível depois da Fase 1."),
+                quickSave: () => OpenSaveSlotsPanel($"{SceneKind} · Save Rápido"),
+                cycleMinimap: null,
+                tryCloseLegacy: () =>
+                {
+                    if (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing)
+                    {
+                        _saveSlotsPanel.Close();
+                        return true;
+                    }
+                    if (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing)
+                    {
+                        // O painel do baú já trata Esc; só avisamos o roteador para não abrir as configurações.
+                        return true;
+                    }
+                    if (_dwarfShopPanel != null && _dwarfShopPanel.IsVisibleOrClosing)
+                        return true;
+                    return false;
+                });
+            if (_party != null)
+                host.TogglePartyAi = () =>
+                {
+                    if (_party.IsValeriusInParty) _party.ToggleAiPanel();
+                    else ShowToast("Nenhum parceiro no grupo ainda.");
+                };
+            return host;
+        }
+
+        /// <summary>Algum modal do mapa (vídeo, dilema, loja, saves, baú) que não é da party está aberto.</summary>
+        public bool IsAnyNonPartyModalOpen
+        {
+            get
             {
-                OpenSaveSlotsPanel($"{SceneKind} · Save Rápido");
+                var gameplayUi = GetComponent<GameplayUiRuntime>();
+                return (CutsceneVideoOverlay != null && CutsceneVideoOverlay.IsPlaying) ||
+                       (SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.IsActive) ||
+                       (_dwarfShopPanel != null && _dwarfShopPanel.IsVisibleOrClosing) ||
+                       (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
+                       (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing) || // fechando ainda segura o input
+                       (gameplayUi != null && gameplayUi.IsBlockingWorld()) ||            // ficha/diário/bestiário (I, C, J, B…)
+                       HudShortcutsMenu.IsAnyBlockingInput;                               // menu Atalhos
             }
         }
 
@@ -732,8 +808,10 @@ namespace PlanetDiscover.Presentation
                     _heroActor, _heroAnim, _heroFootOffsetY, _currentHeroGroundY, dt);
             }
 
-            // Parceiro (Valerius Korr em B e C) acompanha suavemente e aterrado no piso 3D (caído fica onde caiu)
-            if (_partnerActor != null && _heroActor != null && (_partnerAnim == null || !_partnerAnim.IsDead))
+            // Parceiro (Valerius Korr em B e C) acompanha suavemente e aterrado no piso 3D (caído fica onde caiu).
+            // Com a party ativa quem move é o PartyCompanionDirector (A*, corrida, teleporte de alcance, IA).
+            bool partyMovesPartner = _party != null && _party.OwnsPartnerMovement;
+            if (!partyMovesPartner && _partnerActor != null && _heroActor != null && (_partnerAnim == null || !_partnerAnim.IsDead))
             {
                 Vector3 desiredP = new Vector3(
                     _heroActor.position.x - _heroActor.forward.x * 2.1f,
@@ -889,6 +967,14 @@ namespace PlanetDiscover.Presentation
                 string n = child.name;
                 if (IsNonInteractivePropSocket(n)) continue;
                 if (IsCombatSocket(n)) continue; // inimigos: combate em tempo real (clique), não há mais "F para lutar"
+                if (n.StartsWith("Socket_Chest_", StringComparison.OrdinalIgnoreCase)
+                    && IsOpenedChestSocket(child, n))
+                    continue;
+                // party: some só depois de entrar E ver o modal (save antigo recrutado pelo toast ainda mostra o modal 1×)
+                if (n == PartyCompanionDirector.ValeriusSocketName && IsValeriusJoinDone()) continue;
+                if ((n == "Socket_FloatingCrystal_Pedestal" || n == "Socket_CrystalPedestal")
+                    && Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.CenarioBFloatingCrystalCollected)
+                    continue;
                 float d = Vector3.Distance(new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
                     new Vector3(child.position.x, 0f, child.position.z));
                 if (d < bestDist)
@@ -907,17 +993,41 @@ namespace PlanetDiscover.Presentation
             }
 
             if (_promptText != null)
-            {
-                string interactGlyph = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.ConfirmOrInteract);
-                string camL = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraLeft);
-                string camR = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraRight);
-                string saveG = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.QuickSaveMenu);
-                _promptText.text = string.IsNullOrEmpty(_nearestInteractableName)
-                    ? (DesktopInputRouter.IsUsingGamepad
-                        ? $"Analógico Esq: Mover  |  {camL}/{camR}: Girar Câmera  |  Analógico Dir: Zoom  |  {saveG}: 4 Slots de Save"
-                        : $"Clique: Mover/Atacar  |  1–4 / Botão Dir.: Habilidades  |  R: Poção  |  WASD  |  {camL}/{camR}: Câmera  |  {saveG}: Save")
-                    : $"{interactGlyph} Interagir com: {FormatInteractLabel(_nearestInteractableName)}";
-            }
+                _promptText.text = BuildHudTipBarText();
+
+            TickWorldInteractPrompt();
+        }
+
+        private string BuildHudTipBarText()
+        {
+            string camL = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraLeft);
+            string camR = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraRight);
+            string saveG = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.QuickSaveMenu);
+            if (DesktopInputRouter.IsUsingGamepad)
+                return $"Analógico Esq: Mover  |  {camL}/{camR}: Girar Câmera  |  Analógico Dir: Zoom  |  {saveG}: 4 Slots de Save";
+            string skills = GameInputBindings.KeycapOf(GameInputAction.Skill1) + "–" + GameInputBindings.KeycapOf(GameInputAction.Skill4);
+            string potion = GameInputBindings.KeycapOf(GameInputAction.Potion);
+            string move = GameInputBindings.KeycapOf(GameInputAction.MoveForward)
+                + GameInputBindings.KeycapOf(GameInputAction.MoveLeft)
+                + GameInputBindings.KeycapOf(GameInputAction.MoveBack)
+                + GameInputBindings.KeycapOf(GameInputAction.MoveRight);
+            return $"Clique: Mover/Atacar  |  {skills} / Botão Dir.: Habilidades  |  {potion}: Poção  |  {move}  |  {camL}/{camR}: Câmera  |  {saveG}: Save";
+        }
+
+        private void TickWorldInteractPrompt()
+        {
+            _worldPrompt.Ensure(_hudCanvasRoot, _promptText != null ? _promptText.font : null, TryInteractNearest);
+            bool show = WorldInteractPromptLogic.ShouldShow(
+                !string.IsNullOrEmpty(_nearestInteractableName) && _nearestInteractable != null,
+                true);
+            Camera cam = TacticalCamera != null ? TacticalCamera : Camera.main;
+            Vector3 world = _nearestInteractable != null
+                ? _nearestInteractable.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset
+                : Vector3.zero;
+            string text = show
+                ? WorldInteractPromptView.CurrentInteractText(_nearestInteractableName, socketIsName: true)
+                : "";
+            _worldPrompt.Tick(cam, world, text, show, Time.unscaledDeltaTime);
         }
 
         private void TryInteractNearest()
@@ -958,6 +1068,12 @@ namespace PlanetDiscover.Presentation
             }
             if (n == "Socket_Personagem_Leste")
             {
+                // Vídeo (se existir) → diálogo Herói × Valerius → modal "entrou no grupo" → ele passa a seguir.
+                if (_party != null)
+                {
+                    _party.BeginValeriusEncounter();
+                    return;
+                }
                 prog.RecruitValeriusKorrAtEastGate();
                 SyncSceneVisualsWithProgress();
                 ShowToast("Valerius Korr juntou-se ao grupo! Entrada da Caverna (Cenário B) liberada.");
@@ -1154,6 +1270,61 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>Derrota no mapa: volta ao último Checkpoint usado (ou ao spawn do cenário).</summary>
         /// <summary>Parceiro levantado (checkpoint): reaparece ao lado do herói em vez de deslizar pelo mapa.</summary>
+        /// <summary>Reaplica objetivo/luzes/baús conforme o progresso (após entrar na party).</summary>
+        public void RefreshProgressVisuals() => SyncSceneVisualsWithProgress();
+
+        private bool IsValeriusJoinDone() =>
+            Session?.Chapter01Trilogy != null &&
+            Session.Chapter01Trilogy.IsPartyMember(PartyCompanionIds.ValeriusKorr) &&
+            Session.Chapter01Trilogy.ValeriusJoinModalSeen;
+
+        /// <summary>Altura do pé do parceiro em relação ao pivô (para aterrar no piso).</summary>
+        public float PartnerFootOffsetY => _partnerFootOffsetY;
+
+        /// <summary>
+        /// Torna um ator já presente na cena o parceiro ativo (ex.: NPC_ValeriusKorr_Leste no Cenário A após entrar
+        /// no grupo). Liga animação de locomoção e o combate do parceiro (PartnerTransform deixa de ser nulo).
+        /// </summary>
+        public void AdoptPartnerActor(Transform actor, string profileId)
+        {
+            if (actor == null || _partnerActor == actor) return;
+            _partnerActor = actor;
+            _ambientHumanoidAnimators.RemoveAll(a => a == null || a.transform == actor || a.transform.IsChildOf(actor));
+            _partnerAnim = HeroRuntimeSpawnAndLocomotion.ConfigureExistingPartnerActor(
+                actor, profileId, _currentHeroGroundY, out _partnerFootOffsetY, _heroActor);
+        }
+
+        /// <summary>
+        /// O parceiro pode dar um passo de <paramref name="from"/> até <paramref name="to"/>? Mesma regra do herói:
+        /// célula andável, desnível ≤ 1 degrau e nenhum prop sólido (WorldObstacle) mais alto que um degrau.
+        /// </summary>
+        public bool CanPartnerStep(Vector3 from, Vector3 to, out float groundY)
+        {
+            if (!IsWorldPointWalkable(to, out groundY)) return false;
+            if (_nav != null && !_nav.CanMoveWorld(from.x, from.z, to.x, to.z)) return false;
+            float baseY = Mathf.Max(groundY, from.y - _partnerFootOffsetY);
+            Vector3 origin = new Vector3(to.x, baseY + ExplorationObstacleTopMeters, to.z);
+            var hits = Physics.RaycastAll(origin, Vector3.down, ExplorationObstacleTopMeters, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (hits == null) return true;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var col = hits[i].collider;
+                if (col == null || col.isTrigger) continue;
+                Transform tr = col.transform;
+                if (_heroActor != null && (tr == _heroActor || tr.IsChildOf(_heroActor))) continue;
+                if (_partnerActor != null && (tr == _partnerActor || tr.IsChildOf(_partnerActor))) continue;
+                if (hits[i].point.y > baseY + ExplorationMaxStepUpMeters) return false;
+            }
+            return true;
+        }
+
+        public void SnapPartnerNearHeroIfFar(float meters)
+        {
+            if (_partnerActor == null || _heroActor == null) return;
+            Vector3 a = _partnerActor.position, b = _heroActor.position;
+            if (new Vector2(a.x - b.x, a.z - b.z).magnitude > meters) SnapPartnerNearHero();
+        }
+
         public void SnapPartnerNearHero()
         {
             if (_partnerActor == null || _heroActor == null) return;
@@ -1257,6 +1428,17 @@ namespace PlanetDiscover.Presentation
             if (string.IsNullOrEmpty(n)) return true;
             if (n.Contains("Spawn") || n.Contains("Wreckage")) return true;
             if (n.Contains("Camp_") && !IsCampRestSocket(n)) return true;
+            return false;
+        }
+
+        private bool IsOpenedChestSocket(Transform socket, string socketName)
+        {
+            var chest = socket != null ? socket.GetComponent<TreasureChestInteractable3D>() : null;
+            if (chest != null && !chest.CanShowInteractPrompt) return true;
+            if (Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.IsChestOpened(socketName))
+                return true;
+            if (chest != null && Session?.TreasureChests != null && Session.TreasureChests.IsOpened(chest.ChestId))
+                return true;
             return false;
         }
 
@@ -1480,40 +1662,34 @@ namespace PlanetDiscover.Presentation
             var canvas = cGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 100;
+            if (cGo.GetComponent<GraphicRaycaster>() == null) cGo.AddComponent<GraphicRaycaster>();
+            _hudCanvasRoot = cGo.transform;
             var scaler = cGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
 
-            // Faixa superior de objetivo
-            var topBar = new GameObject("ObjectiveBar");
-            topBar.transform.SetParent(cGo.transform, false);
-            var trt = topBar.AddComponent<RectTransform>();
-            trt.anchorMin = new Vector2(0.5f, 1f); trt.anchorMax = new Vector2(0.5f, 1f);
-            trt.pivot = new Vector2(0.5f, 1f);
-            trt.anchoredPosition = new Vector2(0f, -12f);
-            trt.sizeDelta = new Vector2(1180f, 44f);
-            topBar.AddComponent<Image>().color = new Color(0.04f, 0.05f, 0.09f, 0.80f);
-            _objectiveText = CreateHudText(topBar.transform, "ObjectiveText", "", font, 17, new Color(1f, 0.90f, 0.56f), trt.sizeDelta);
+            // Rastreador de missão no topo (moldura banner_checkpoint_saved — sem faixa plana)
+            var topBar = HudUiKit.CreateFramedRect(cGo.transform, "ObjectiveBar",
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -6f), new Vector2(680f, 140f), HudUiKit.TexBanner);
+            var objHost = HudUiKit.CreateInsetHost(topBar.transform, "ObjectiveInner", HudUiKit.InsetBanner);
+            _objectiveText = CreateHudText(objHost, "ObjectiveText", "", font, 16, new Color(1f, 0.90f, 0.56f), Vector2.zero);
+            StretchHudText(_objectiveText);
+            HudUiKit.ApplyTopCenterSafeArea((RectTransform)topBar.transform, 680f, 140f, -6f);
 
-            // Toast central-superior
-            var toastGo = new GameObject("ToastText");
-            toastGo.transform.SetParent(cGo.transform, false);
-            var tort = toastGo.AddComponent<RectTransform>();
-            tort.anchorMin = new Vector2(0.5f, 1f); tort.anchorMax = new Vector2(0.5f, 1f);
-            tort.anchoredPosition = new Vector2(0f, -84f);
-            tort.sizeDelta = new Vector2(1040f, 40f);
-            _toastText = CreateHudText(toastGo.transform, "Toast", "", font, 18, new Color(0.45f, 0.96f, 1f), tort.sizeDelta);
+            // Toast central-superior na mesma família de moldura
+            var toastGo = HudUiKit.CreateFramedRect(cGo.transform, "ToastText",
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -148f), new Vector2(560f, 100f), HudUiKit.TexBanner);
+            var toastHost = HudUiKit.CreateInsetHost(toastGo.transform, "ToastInner", HudUiKit.InsetBanner);
+            _toastText = CreateHudText(toastHost, "Toast", "", font, 17, new Color(0.45f, 0.96f, 1f), Vector2.zero);
+            StretchHudText(_toastText);
+            HudUiKit.ApplyTopCenterSafeArea((RectTransform)toastGo.transform, 560f, 100f, -148f);
+            toastGo.SetActive(false);
 
-            // Barra inferior de prompt contextual [F]
-            var botBar = new GameObject("PromptBar");
-            botBar.transform.SetParent(cGo.transform, false);
-            var brt = botBar.AddComponent<RectTransform>();
-            brt.anchorMin = new Vector2(0.5f, 0f); brt.anchorMax = new Vector2(0.5f, 0f);
-            brt.pivot = new Vector2(0.5f, 0f);
-            brt.anchoredPosition = new Vector2(0f, 16f);
-            brt.sizeDelta = new Vector2(920f, 38f);
-            botBar.AddComponent<Image>().color = new Color(0.04f, 0.05f, 0.09f, 0.78f);
-            _promptText = CreateHudText(botBar.transform, "PromptText", "", font, 16, Color.white, brt.sizeDelta);
+            // A faixa solta de prompt [F] / dicas de controle foi removida:
+            // a interação passa a ser o prompt flutuante no mundo (feat/interact-prompt-rebind).
+            _promptText = null;
 
             // HUD Unificado de Vitais (HP/MP/EXP), Classe Ativa, Soberanos e Barra Exclusiva das Skills da Classe
             var compactHud = gameObject.GetComponent<CompactSceneVitalsAndClassBarHud>()
@@ -1523,7 +1699,12 @@ namespace PlanetDiscover.Presentation
 
         private void ShowToast(string msg)
         {
-            if (_toastText != null) _toastText.text = msg;
+            if (_toastText != null)
+            {
+                _toastText.text = msg;
+                if (_toastText.transform.parent != null && _toastText.transform.parent.parent != null)
+                    _toastText.transform.parent.parent.gameObject.SetActive(true); // ToastText root (host -> inner -> text)
+            }
             _toastTimer = 4.5f;
             PlanetDiscover.Presentation.Audio.SfxBus.RaiseToast(msg); // ui/error · notification · quest_complete (SfxEventRouter)
         }
@@ -1541,7 +1722,26 @@ namespace PlanetDiscover.Presentation
             t.fontStyle = FontStyle.Bold;
             t.alignment = TextAnchor.MiddleCenter;
             t.color = col;
+            t.raycastTarget = false;
+            var sh = go.AddComponent<Shadow>();
+            sh.effectColor = new Color(0f, 0f, 0f, 0.90f);
+            sh.effectDistance = new Vector2(1f, -1f);
             return t;
+        }
+
+        private static void StretchHudText(Text t)
+        {
+            if (t == null) return;
+            var rt = (RectTransform)t.transform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = 12;
+            t.resizeTextMaxSize = t.fontSize;
         }
 
         // Nomes exibidos ao jogador vêm do Bestiário (MonsterBestiaryCodex.Name) — nunca o id interno do socket.

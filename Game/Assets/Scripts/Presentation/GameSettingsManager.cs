@@ -4,6 +4,7 @@ using PlanetDiscover.Core.Combat;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using PlanetDiscover.Presentation.Input;
 
 namespace PlanetDiscover.Presentation
 {
@@ -112,6 +113,7 @@ namespace PlanetDiscover.Presentation
             CurrentLanguage = (GameLanguage)Mathf.Clamp(PlayerPrefs.GetInt(KeyLanguage, (int)GameLanguage.BR), 0, 6);
             HeroGender = (HeroProtagonistGender)Mathf.Clamp(PlayerPrefs.GetInt(KeyHeroGender, 0), 0, 1);
             LoadCombatLogicSettings();
+            GameInputBindings.LoadForAccount(GameInputBindings.AccountId);
             ApplyAll();
         }
 

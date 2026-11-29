@@ -27,7 +27,8 @@ namespace PlanetDiscover.Presentation.UI
         DwarfMerchantAndBlacksmith = 17,
         HeroCreation = 18,
         PrologueIntro = 19,
-        TreasureChestLootModal = 20
+        TreasureChestLootModal = 20,
+        Journal = 21
     }
 
     /// <summary>
@@ -370,6 +371,9 @@ namespace PlanetDiscover.Presentation.UI
             }
             ActivePanel = _panels.ContainsKey(id) ? id : ExclusivePanelId.None;
             PerformanceProfile.SetMenuCapActive(IsMenuFrontendPanel(ActivePanel));
+            SyncClickCursor();
+            if (ActivePanel != ExclusivePanelId.SplitCharacterModal)
+                HudSafeArea.SetRightInset(0f);
         }
 
         /// <summary>Telas de frontend (sem gameplay atrás): têm teto de fps para não gastar CPU/GPU à toa.</summary>
@@ -394,6 +398,24 @@ namespace PlanetDiscover.Presentation.UI
                 PanelTransitionAnimator.Hide(kv.Value, animate: true);
             ActivePanel = ExclusivePanelId.None;
             PerformanceProfile.SetMenuCapActive(false);
+            SyncClickCursor();
+            HudSafeArea.SetRightInset(0f);
+        }
+
+        /// <summary>
+        /// Painéis que o jogador clica (login, baú, loja, ficha, diálogo, configurações…).
+        /// O HUD de combate FFXI fica de fora: usa o cursor de jogo.
+        /// </summary>
+        public static bool RequiresClickCursor(ExclusivePanelId id)
+        {
+            if (id == ExclusivePanelId.None || id == ExclusivePanelId.FFXICombatHUD)
+                return false;
+            return true;
+        }
+
+        private void SyncClickCursor()
+        {
+            GameCursorTheme.SetUiPointerRequired("exclusive-panel", RequiresClickCursor(ActivePanel));
         }
     }
 }

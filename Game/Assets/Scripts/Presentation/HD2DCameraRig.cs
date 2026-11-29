@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+using PlanetDiscover.Presentation.Input;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
@@ -182,14 +183,10 @@ namespace PlanetDiscover.Presentation
 
         private void Update()
         {
-            var kb = Keyboard.current;
             var mouse = Mouse.current;
 
-            if (kb != null)
-            {
-                if (kb.qKey.wasPressedThisFrame) _targetYaw = Mathf.Repeat(_targetYaw - 45f, 360f);
-                if (kb.eKey.wasPressedThisFrame) _targetYaw = Mathf.Repeat(_targetYaw + 45f, 360f);
-            }
+            if (DesktopInputRouter.WasCameraRotateLeftPressed()) _targetYaw = Mathf.Repeat(_targetYaw - 45f, 360f);
+            if (DesktopInputRouter.WasCameraRotateRightPressed()) _targetYaw = Mathf.Repeat(_targetYaw + 45f, 360f);
 
             if (mouse != null)
             {

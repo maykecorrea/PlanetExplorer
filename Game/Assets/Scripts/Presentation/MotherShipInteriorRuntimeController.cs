@@ -4,6 +4,7 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -116,6 +117,8 @@ namespace PlanetDiscover.Presentation
         private Text _deckBannerText;
         private Text _promptText;
         private Text _toastText;
+        private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
+        private System.Action _shipPromptClick;
         private float _toastTimer;
 
         private GameObject _starMapOverlay;
@@ -136,7 +139,9 @@ namespace PlanetDiscover.Presentation
             (_dwarfModal != null && _dwarfModal.IsVisibleOrClosing) || // fechando ainda segura o input
             (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
             (_starMapOverlay != null && _starMapOverlay.activeSelf) ||
-            (_dialogueOverlay != null && _dialogueOverlay.activeSelf);
+            (_dialogueOverlay != null && _dialogueOverlay.activeSelf) ||
+            (GetComponent<GameplayUiRuntime>() != null && GetComponent<GameplayUiRuntime>().IsBlockingWorld()) ||
+            HudShortcutsMenu.IsAnyBlockingInput;
 
         private void Start()
         {
@@ -152,6 +157,9 @@ namespace PlanetDiscover.Presentation
             if (ShipCamera == null) ShipCamera = Camera.main;
             _session = session ?? KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession();
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
+            if (LocalAccountDatabaseService.ActiveLoggedInAccount != null)
+                _session.ActiveAccountId = LocalAccountDatabaseService.ActiveLoggedInAccount.AccountId;
+            GameInputBindings.LoadForAccount(_session.ActiveAccountId);
 
             // Garante consistência do estado do Anão na Nave-Mãe (salvou Korr -> IsRescuedToShipEngineRoom = true)
             _session.ReconcileDwarfRescueStateForMotherShip();
@@ -167,7 +175,10 @@ namespace PlanetDiscover.Presentation
                 EnsureEventSystem();
             EnsureRoomsAndPropsBootstrapped();
             if (createHud)
+            {
                 EnsureUiHostAndModals();
+                GameplayUiRuntime.Ensure(gameObject, _session);
+            }
             HD2DEnvironmentController.HarmonizeActiveSceneVolumes(false);
 
             SyncDwarfWorkshopVisibility();
@@ -176,6 +187,11 @@ namespace PlanetDiscover.Presentation
             EnsureAnimatedHeroActor();
             if (createHud && _hudCanvas == null)
                 BuildShipHudAndOverlays();
+            if (createHud)
+            {
+                var menu = FindFirstObjectByType<HudShortcutsMenu>();
+                menu?.SetHostFactory(BuildShortcutHost);
+            }
             SwitchToDeck(ActiveDeck);
         }
 
@@ -323,11 +339,21 @@ namespace PlanetDiscover.Presentation
         private void Update()
         {
             DesktopInputRouter.PollActiveDeviceAndRumble();
+            if ((_dialogueOverlay == null || !_dialogueOverlay.activeSelf)
+                && (_starMapOverlay == null || !_starMapOverlay.activeSelf))
+            {
+                GameplayShortcutRouter.Poll(BuildShortcutHost());
+            }
 
             if (_toastTimer > 0f)
             {
                 _toastTimer -= Time.deltaTime;
-                if (_toastTimer <= 0f && _toastText != null) _toastText.text = "";
+                if (_toastTimer <= 0f && _toastText != null)
+                {
+                    _toastText.text = "";
+                    if (_toastText.transform.parent != null && _toastText.transform.parent.parent != null)
+                        _toastText.transform.parent.parent.gameObject.SetActive(false);
+                }
             }
 
             // Fechamento dos overlays nativos da Nave via ESC / Botão B
@@ -370,6 +396,53 @@ namespace PlanetDiscover.Presentation
 
             UpdateHeroWalkRelativeToFixedCamera(Time.deltaTime);
             CheckNearestInteraction();
+        }
+
+        public GameplayShortcutHost BuildShortcutHost()
+        {
+            var ui = GameplayUiRuntime.Ensure(gameObject, _session);
+            return ui.BuildHost(
+                _session,
+                "",
+                toggleMap: ToggleStarMapFromShortcut,
+                quickSave: () =>
+                {
+                    if (_session == null) return;
+                    EnsureUiHostAndModals();
+                    _saveSlotsPanel.Open(_session, "Nave-Mãe · Save Rápido");
+                },
+                cycleMinimap: null,
+                tryCloseLegacy: () =>
+                {
+                    if (_starMapOverlay != null && _starMapOverlay.activeSelf)
+                    {
+                        _starMapOverlay.SetActive(false);
+                        return true;
+                    }
+                    if (_dialogueOverlay != null && _dialogueOverlay.activeSelf)
+                    {
+                        _dialogueOverlay.SetActive(false);
+                        return true;
+                    }
+                    if (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing)
+                    {
+                        _saveSlotsPanel.Close();
+                        return true;
+                    }
+                    if (_dwarfModal != null && _dwarfModal.IsVisibleOrClosing)
+                        return true;
+                    return false;
+                });
+        }
+
+        private void ToggleStarMapFromShortcut()
+        {
+            if (_starMapOverlay != null && _starMapOverlay.activeSelf)
+            {
+                _starMapOverlay.SetActive(false);
+                return;
+            }
+            OpenStarMapTravelModal();
         }
 
         private void UpdateHeroWalkRelativeToFixedCamera(float dt)
@@ -467,10 +540,13 @@ namespace PlanetDiscover.Presentation
         {
             if (_promptText == null || _heroActor == null) return;
 
-            string actG = DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.ConfirmOrInteract);
+            string move = GameInputBindings.KeycapOf(GameInputAction.MoveForward)
+                + GameInputBindings.KeycapOf(GameInputAction.MoveLeft)
+                + GameInputBindings.KeycapOf(GameInputAction.MoveBack)
+                + GameInputBindings.KeycapOf(GameInputAction.MoveRight);
             string deckHint = DesktopInputRouter.IsUsingGamepad
                 ? $"Analógico Esq: Andar  |  {DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraLeft)}/{DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraRight)}: Andar"
-                : "[WASD]: Andar  |  [1] Comando  [2] Máquinas  [3] Quartos";
+                : $"[{move}]: Andar  |  [1] Comando  [2] Máquinas  [3] Quartos";
 
             bool dwarfPresent = DwarfWorkshopConditionalGroup == null || DwarfWorkshopConditionalGroup.activeSelf;
             InteractableSpot nearest = null;
@@ -491,15 +567,22 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            if (nearest != null)
+            _promptText.text = nearest != null
+                ? deckHint
+                : $"{deckHint}   |   Aproxime-se de um console, porta ou NPC para interagir";
+
+            if (nearest != null && DesktopInputRouter.WasInteractOrConfirmPressed())
+                nearest.OnInteract?.Invoke();
+
+            _shipPromptClick = nearest != null ? nearest.OnInteract : null;
+            if (_hudCanvas != null)
             {
-                _promptText.text = $"{deckHint}   |   {actG}: {nearest.Label}";
-                if (DesktopInputRouter.WasInteractOrConfirmPressed())
-                    nearest.OnInteract?.Invoke();
-            }
-            else
-            {
-                _promptText.text = $"{deckHint}   |   Aproxime-se de um console, porta ou NPC para interagir";
+                Font font = _promptText != null ? _promptText.font : null;
+                _worldPrompt.Ensure(_hudCanvas.transform, font, () => _shipPromptClick?.Invoke());
+                bool show = nearest != null;
+                string text = show ? WorldInteractPromptView.CurrentInteractText(nearest.Label, socketIsName: false) : "";
+                Vector3 world = show ? nearest.WorldPos + Vector3.up * WorldInteractPromptView.WorldHeightOffset : Vector3.zero;
+                _worldPrompt.Tick(ShipCamera != null ? ShipCamera : Camera.main, world, text, show, Time.unscaledDeltaTime);
             }
         }
 
@@ -1317,12 +1400,18 @@ namespace PlanetDiscover.Presentation
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             cGo.AddComponent<GraphicRaycaster>();
 
-            _deckBannerText = MakeBar(cGo.transform, "DeckBanner", new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(1140f, 40f),
-                font, 17, new Color(1f, 0.90f, 0.56f), new Color(0.04f, 0.05f, 0.10f, 0.80f));
-            _toastText = MakeBar(cGo.transform, "ShipToast", new Vector2(0.5f, 1f), new Vector2(0f, -64f), new Vector2(1040f, 36f),
-                font, 15, new Color(0.42f, 0.96f, 1f), new Color(0.03f, 0.05f, 0.09f, 0.74f));
-            _promptText = MakeBar(cGo.transform, "ShipPrompt", new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(1320f, 40f),
-                font, 15, Color.white, new Color(0.04f, 0.05f, 0.10f, 0.84f));
+            _deckBannerText = MakeFramedBanner(cGo.transform, "DeckBanner", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -6f), new Vector2(680f, 140f), font, 16, new Color(1f, 0.90f, 0.56f), HudUiKit.TexBanner);
+            HudUiKit.ApplyTopCenterSafeArea((RectTransform)_deckBannerText.transform.parent.parent, 680f, 140f, -6f);
+
+            _toastText = MakeFramedBanner(cGo.transform, "ShipToast", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -148f), new Vector2(560f, 100f), font, 16, new Color(0.42f, 0.96f, 1f), HudUiKit.TexBanner);
+            HudUiKit.ApplyTopCenterSafeArea((RectTransform)_toastText.transform.parent.parent, 560f, 100f, -148f);
+            _toastText.transform.parent.parent.gameObject.SetActive(false);
+
+            // Prompt solto no rodapé removido — o compact HUD moldurado ocupa essa faixa;
+            // a interação na nave continua por proximidade nos consoles.
+            _promptText = null;
 
             // HUD Unificado de Vitais (HP/MP/EXP), Classe Ativa e Soberanos dentro da Nave-Mãe
             var compactHud = gameObject.GetComponent<CompactSceneVitalsAndClassBarHud>()
@@ -1382,21 +1471,39 @@ namespace PlanetDiscover.Presentation
 
         private void ShowToast(string msg)
         {
-            if (_toastText != null) _toastText.text = msg;
+            if (_toastText != null)
+            {
+                _toastText.text = msg;
+                if (_toastText.transform.parent != null && _toastText.transform.parent.parent != null)
+                    _toastText.transform.parent.parent.gameObject.SetActive(true);
+            }
             _toastTimer = 4.2f;
             PlanetDiscover.Presentation.Audio.SfxBus.RaiseToast(msg); // ui/error · notification · quest_complete (SfxEventRouter)
         }
 
         private static Text MakeBar(Transform parent, string name, Vector2 anchor, Vector2 offset, Vector2 size, Font font, int fontSize, Color textCol, Color bgCol)
         {
-            var bar = new GameObject(name);
-            bar.transform.SetParent(parent, false);
-            var rt = bar.AddComponent<RectTransform>();
-            rt.anchorMin = anchor; rt.anchorMax = anchor; rt.pivot = anchor;
-            rt.anchoredPosition = offset;
-            rt.sizeDelta = size;
-            bar.AddComponent<Image>().color = bgCol;
-            return CreateText(bar.transform, "Text", "", font, fontSize, textCol, Vector2.zero, size);
+            return MakeFramedBanner(parent, name, anchor, anchor, offset, size, font, fontSize, textCol, HudUiKit.TexPanelMain);
+        }
+
+        private static Text MakeFramedBanner(Transform parent, string name, Vector2 anchorMin, Vector2 pivot,
+            Vector2 offset, Vector2 size, Font font, int fontSize, Color textCol, string framePath)
+        {
+            var bar = HudUiKit.CreateFramedRect(parent, name, anchorMin, anchorMin, pivot, offset, size, framePath);
+            var host = HudUiKit.CreateInsetHost(bar.transform, "Inner",
+                framePath == HudUiKit.TexBanner ? HudUiKit.InsetBanner : HudUiKit.InsetPanelMain);
+            var t = CreateText(host, "Text", "", font, fontSize, textCol, Vector2.zero, Vector2.zero);
+            var rt = (RectTransform)t.transform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = 11;
+            t.resizeTextMaxSize = fontSize;
+            return t;
         }
 
         private static Text CreateText(Transform parent, string name, string content, Font font, int fontSize, Color col, Vector2 pos, Vector2 size)

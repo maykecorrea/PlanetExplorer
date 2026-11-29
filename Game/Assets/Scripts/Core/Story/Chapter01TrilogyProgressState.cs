@@ -77,7 +77,8 @@ namespace PlanetDiscover.Core.Story
         {
             ValeriusKorrRecruited = true;
             CenarioBCaveUnlocked = true;
-            ActiveObjectiveText = "Valerius Korr entrou no grupo (1º Parceiro)! Atravesse a Entrada da Caverna para o Cenário B (Lv. 3–5).";
+            // A notícia "entrou no grupo (1º Parceiro)" agora é o modal de entrada na party; aqui fica só o objetivo.
+            ActiveObjectiveText = ValeriusNextObjectiveText;
         }
 
         public bool EnterCenarioB()
@@ -173,6 +174,50 @@ namespace PlanetDiscover.Core.Story
         {
             if (CenarioBPillarFaces == null || CenarioBPillarFaces.Length != 4)
                 CenarioBPillarFaces = new[] { 2, 0, 3, 1 };
+        }
+
+        // ==================== PARTY (1º Parceiro) — entrada, IA e tutorial (feat/party-join) ====================
+        /// <summary>Diálogo do encontro (Chapter01KharDunState.BuildValeriusEncounterDialogue) já foi visto/pulado.</summary>
+        public bool ValeriusEncounterDialogueSeen;
+        /// <summary>O modal "entrou no grupo" já foi fechado uma vez.</summary>
+        public bool ValeriusJoinModalSeen;
+        /// <summary>Tutorial curto do Controle da IA já foi concluído ou pulado.</summary>
+        public bool PartnerAiTutorialSeen;
+        /// <summary>Membros da party além do herói (ids de PartyCompanionIds).</summary>
+        public List<string> PartyMemberIds = new List<string>();
+        /// <summary>Configuração da IA do parceiro (painel Controle da IA).</summary>
+        public PartnerAiSettings PartnerAi = new PartnerAiSettings();
+
+        public bool IsPartyMember(string memberId)
+        {
+            if (string.IsNullOrEmpty(memberId)) return false;
+            if (PartyMemberIds != null && PartyMemberIds.Contains(memberId)) return true;
+            // Saves anteriores à lista: o recrutamento de Valerius já valia como membro.
+            return memberId == PartyCompanionIds.ValeriusKorr && ValeriusKorrRecruited;
+        }
+
+        /// <summary>Entra na party (idempotente). Mantém o objetivo em texto limpo para o rastreador de missões.</summary>
+        public bool AddPartyMember(string memberId)
+        {
+            if (string.IsNullOrEmpty(memberId)) return false;
+            EnsurePartyData();
+            bool added = !PartyMemberIds.Contains(memberId);
+            if (added) PartyMemberIds.Add(memberId);
+            if (memberId == PartyCompanionIds.ValeriusKorr && !ValeriusKorrRecruited)
+                RecruitValeriusKorrAtEastGate();
+            return added;
+        }
+
+        public const string ValeriusNextObjectiveText = "Atravesse a Entrada da Caverna com Valerius Korr até o Cenário B (Lv. 3–5).";
+
+        /// <summary>Normaliza dados de party vindos de saves antigos (campos nulos, recrutado sem lista).</summary>
+        public void EnsurePartyData()
+        {
+            if (PartyMemberIds == null) PartyMemberIds = new List<string>();
+            if (PartnerAi == null) PartnerAi = new PartnerAiSettings();
+            PartnerAi.Sanitize();
+            if (ValeriusKorrRecruited && !PartyMemberIds.Contains(PartyCompanionIds.ValeriusKorr))
+                PartyMemberIds.Add(PartyCompanionIds.ValeriusKorr);
         }
     }
 }

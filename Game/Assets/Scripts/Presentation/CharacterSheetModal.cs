@@ -57,12 +57,14 @@ namespace PlanetDiscover.Presentation
                 _modalRoot.SetActive(true);
                 Refresh();
             }
+            GameCursorTheme.SetUiPointerRequired("character-sheet-legacy", true);
         }
 
         public void Close()
         {
             if (_modalRoot != null)
                 _modalRoot.SetActive(false);
+            GameCursorTheme.SetUiPointerRequired("character-sheet-legacy", false);
         }
 
         public void Toggle(string unitId = null)

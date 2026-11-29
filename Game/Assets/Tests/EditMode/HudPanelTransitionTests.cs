@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using PlanetDiscover.Presentation;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -27,6 +28,8 @@ namespace PlanetDiscover.Tests.EditMode
             if (_holder == null) return;
             if (Application.isPlaying) Object.Destroy(_holder);
             else Object.DestroyImmediate(_holder);
+            HudSafeArea.ResetForTests();
+            GameCursorTheme.ResetUiPointerForTests();
         }
 
         // ------------------------------------------------------------ máquina de estados pura

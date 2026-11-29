@@ -61,10 +61,15 @@ namespace PlanetDiscover.Backend
             _usersRootDir = Path.Combine(_dbRootDir, UsersSubfolderName);
         }
 
-        public static void ClearActiveSessionForTests()
+        public static void LogoutActiveSession()
         {
             ActiveLoggedInAccount = null;
             ActiveUserSaveDirectory = null;
+        }
+
+        public static void ClearActiveSessionForTests()
+        {
+            LogoutActiveSession();
         }
 
         public static string NormalizeUsername(string raw)

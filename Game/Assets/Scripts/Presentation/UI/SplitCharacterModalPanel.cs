@@ -21,10 +21,11 @@ namespace PlanetDiscover.Presentation.UI
     }
 
     /// <summary>
-    /// Modal Dividido Estilo Champions of Norrath (AAA):
-    /// - Topo com barra de abas rúnicas (Inventário, Equipamentos, Consumíveis, Habilidades, Level Up/Atributos)
-    /// - Lado Esquerdo: Conteúdo dinâmico da aba ativa (Grade 10x8 Tetris, Árvore de Magias com Tooltip escuro, Level Up com distribuição de pontos)
-    /// - Lado Direito: Herói 3D real no pedestal holográfico giratório 360° em tempo real (Hero3DInspectionStage).
+    /// Ficha / inventário em barra lateral direita (AAA):
+    /// - Painel ancorado à direita, altura quase cheia com margens, sem escurecer o centro nem cobrir o herói no mundo.
+    /// - Recua o minimapa, o rastreador de missão e o DPS; a skill bar do centro-inferior permanece visível.
+    /// - Abas (Inventário, Equipamentos, Consumíveis, Habilidades, Level Up), drag/equip, tooltips e navegação no gamepad iguais.
+    /// - Preview 3D compacto no topo da barra (o herói do mundo fica visível no centro).
     /// </summary>
     public sealed class SplitCharacterModalPanel : MonoBehaviour
     {
@@ -37,9 +38,12 @@ namespace PlanetDiscover.Presentation.UI
         private MedicalBackpackState _backpack;
 
         private VisualElement _overlay;
+        private VisualElement _sidebarPanel;
+        private VisualElement _heroPedestalBox;
         private VisualElement _leftContentContainer;
         private VisualElement _rightHeroContainer;
         private Image _hero3DImage;
+        private float _inventoryCellStep = 40f;
         private CharacterModalTab _activeTab = CharacterModalTab.Attributes;
         private CoreAttributeType _selectedAttribute = CoreAttributeType.Strength;
         private string _selectedSkillId = "";
@@ -110,6 +114,7 @@ namespace PlanetDiscover.Presentation.UI
             _activeTab = tab;
             if (tab == CharacterModalTab.Inventory) PlanetDiscover.Presentation.Audio.SfxBus.HintNextPanel(PlanetDiscover.Presentation.Audio.SfxBus.InventoryPanelHint); // abre na aba Inventário: ui/inventory_open (SfxEventRouter)
             _ui.OpenExclusive(ExclusivePanelId.SplitCharacterModal);
+            ApplySidebarLayoutFromOverlay();
             RefreshActiveTabContent();
             if (_heroStage != null)
                 _heroStage.RenderSingleFrame();
@@ -119,6 +124,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             CancelActiveBagDrag();
             HideHoverComparisonTooltip();
+            HudSafeArea.SetRightInset(0f);
             _ui.CloseAll();
         }
 
@@ -186,12 +192,21 @@ namespace PlanetDiscover.Presentation.UI
         private void BuildModalUI()
         {
             _overlay = new VisualElement();
-            _overlay.AddToClassList("pd-overlay");
+            _overlay.name = "character_sidebar_overlay";
+            _overlay.AddToClassList("pd-sidebar-overlay");
+            _overlay.pickingMode = PickingMode.Ignore;
+            _overlay.RegisterCallback<GeometryChangedEvent>(evt =>
+            {
+                if (evt.newRect.width < 2f || evt.newRect.height < 2f) return;
+                ApplySidebarLayout(evt.newRect.width, evt.newRect.height);
+            });
 
             var panel = new VisualElement();
+            panel.name = "character_sidebar_panel";
             panel.AddToClassList("pd-panel");
-            panel.style.width = 1180;
-            panel.style.height = 720;
+            panel.AddToClassList("pd-inventory-sidebar");
+            panel.pickingMode = PickingMode.Position;
+            _sidebarPanel = panel;
             if (Resources.Load<Texture2D>("Textures/UI/panels/frame_modal_split") != null)
                 _ui.ApplyArtIfPresent(panel, "frame_modal_split");
             else
@@ -201,8 +216,12 @@ namespace PlanetDiscover.Presentation.UI
             var header = new VisualElement();
             header.AddToClassList("pd-panel-header");
 
-            var title = new Label("FICHA DO PERSONAGEM — PLANET DISCOVER");
+            var title = new Label("FICHA / INVENTÁRIO");
             title.AddToClassList("pd-title");
+            title.style.fontSize = 16;
+            title.style.flexGrow = 1;
+            title.style.whiteSpace = WhiteSpace.NoWrap;
+            title.style.overflow = Overflow.Hidden;
 
             var closeBtn = new Button(() => Close()) { text = "FECHAR (ESC)" };
             closeBtn.AddToClassList("pd-btn-secondary");
@@ -211,21 +230,24 @@ namespace PlanetDiscover.Presentation.UI
             header.Add(closeBtn);
             panel.Add(header);
 
-            // Barra de Abas de Topo (Ícones Desenhados Cósmicos + Rótulo — Requisito 11)
+            // Barra de Abas (quebra linha na barra estreita)
             var tabsBar = new VisualElement();
             tabsBar.AddToClassList("pd-tabs-bar");
+            tabsBar.style.flexWrap = Wrap.Wrap;
+            tabsBar.style.justifyContent = Justify.FlexStart;
 
-            CreateTabButton(tabsBar, CharacterModalTab.Inventory, "INVENTÁRIO (10×8)", "Textures/UI/Tabs/tab_inventory");
-            CreateTabButton(tabsBar, CharacterModalTab.Equipment, "EQUIPAMENTOS", "Textures/UI/Tabs/tab_equipment");
-            CreateTabButton(tabsBar, CharacterModalTab.Consumables, "CONSUMÍVEIS", "Textures/UI/Tabs/tab_consumables");
-            CreateTabButton(tabsBar, CharacterModalTab.SkillTree, "MAGIAS & HABILIDADES", "Textures/UI/Tabs/tab_skilltree");
-            CreateTabButton(tabsBar, CharacterModalTab.Attributes, "LEVEL UP & ATRIBUTOS", "Textures/UI/Tabs/tab_attributes");
+            CreateTabButton(tabsBar, CharacterModalTab.Inventory, "INVENTÁRIO", "Textures/UI/Tabs/tab_inventory");
+            CreateTabButton(tabsBar, CharacterModalTab.Equipment, "EQUIP.", "Textures/UI/Tabs/tab_equipment");
+            CreateTabButton(tabsBar, CharacterModalTab.Consumables, "ITENS", "Textures/UI/Tabs/tab_consumables");
+            CreateTabButton(tabsBar, CharacterModalTab.SkillTree, "MAGIAS", "Textures/UI/Tabs/tab_skilltree");
+            CreateTabButton(tabsBar, CharacterModalTab.Attributes, "LEVEL UP", "Textures/UI/Tabs/tab_attributes");
 
             panel.Add(tabsBar);
 
-            // Container Split
+            // Coluna: preview 3D compacto no topo, conteúdo da aba abaixo
             var split = new VisualElement();
             split.AddToClassList("pd-split-container");
+            split.AddToClassList("pd-sidebar-split");
 
             _leftContentContainer = new VisualElement();
             _leftContentContainer.AddToClassList("pd-split-left");
@@ -234,14 +256,63 @@ namespace PlanetDiscover.Presentation.UI
             _rightHeroContainer.AddToClassList("pd-split-right");
             BuildRightHeroColumn(_rightHeroContainer);
 
-            split.Add(_leftContentContainer);
             split.Add(_rightHeroContainer);
+            split.Add(_leftContentContainer);
             panel.Add(split);
 
             _overlay.Add(panel);
             _ui.RegisterPanel(ExclusivePanelId.SplitCharacterModal, _overlay);
 
+            ApplySidebarLayout(1920f, 1080f);
             SelectTab(_activeTab);
+        }
+
+        private void ApplySidebarLayoutFromOverlay()
+        {
+            float w = _overlay != null && _overlay.layout.width > 2f ? _overlay.layout.width : Screen.width;
+            float h = _overlay != null && _overlay.layout.height > 2f ? _overlay.layout.height : Screen.height;
+            if (w < 2f) w = 1920f;
+            if (h < 2f) h = 1080f;
+            ApplySidebarLayout(w, h);
+        }
+
+        private void ApplySidebarLayout(float screenWidth, float screenHeight)
+        {
+            var geo = InventorySidebarLayout.Compute(screenWidth, screenHeight);
+            if (_sidebarPanel != null)
+            {
+                _sidebarPanel.style.position = Position.Absolute;
+                _sidebarPanel.style.right = InventorySidebarLayout.HorizontalMargin;
+                _sidebarPanel.style.top = geo.TopMargin;
+                _sidebarPanel.style.bottom = geo.BottomMargin;
+                _sidebarPanel.style.width = geo.Width;
+                _sidebarPanel.style.height = StyleKeyword.Auto;
+                _sidebarPanel.style.maxHeight = geo.Height;
+                _sidebarPanel.style.minWidth = InventorySidebarLayout.MinWidth;
+                _sidebarPanel.style.maxWidth = InventorySidebarLayout.MaxWidth;
+            }
+
+            float heroH = Mathf.Clamp(geo.Height * 0.22f, 140f, 210f);
+            if (_heroPedestalBox != null)
+            {
+                _heroPedestalBox.style.width = Length.Percent(100);
+                _heroPedestalBox.style.height = heroH;
+                _heroPedestalBox.style.maxWidth = geo.Width - 24f;
+            }
+            if (_hero3DImage != null)
+            {
+                _hero3DImage.style.width = Length.Percent(100);
+                _hero3DImage.style.height = Mathf.Max(100f, heroH - 8f);
+            }
+
+            float newStep = InventorySidebarLayout.CellStepForWidth(geo.Width);
+            bool cellChanged = !Mathf.Approximately(newStep, _inventoryCellStep);
+            _inventoryCellStep = newStep;
+
+            if (IsOpen)
+                HudSafeArea.SetRightInset(geo.RightInset);
+            if (cellChanged && IsOpen && _activeTab == CharacterModalTab.Inventory)
+                RebuildLeftContent();
         }
 
         private void CreateTabButton(VisualElement bar, CharacterModalTab tab, string label, string iconResourcePath)
@@ -661,7 +732,7 @@ namespace PlanetDiscover.Presentation.UI
             root.Add(headerRow);
 
             // Grade Tetris 10x8 com Drag-and-Drop real + Comparação de Item no Hover!
-            const float cellStep = 40f;
+            float cellStep = _inventoryCellStep > 0f ? _inventoryCellStep : 40f;
             CancelActiveBagDrag();
             HideHoverComparisonTooltip();
 
@@ -682,6 +753,8 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     var cell = new VisualElement();
                     cell.AddToClassList("pd-tetris-cell");
+                    cell.style.width = cellStep - 2f;
+                    cell.style.height = cellStep - 2f;
                     // Células vazias mantêm a grade escura limpa (estilo Champions of Norrath);
                     // células ocupadas NÃO mostram bordas internas para jamais dividir itens 1x2 ou 2x2!
                     bool isOccupied = _inventory != null && _inventory.IsCellOccupied(c, r);
@@ -2148,16 +2221,19 @@ namespace PlanetDiscover.Presentation.UI
             rightCol.Clear();
 
             var pedestalBox = new VisualElement();
-            pedestalBox.style.width = 460;
-            pedestalBox.style.height = 540;
+            _heroPedestalBox = pedestalBox;
+            pedestalBox.style.width = Length.Percent(100);
+            pedestalBox.style.height = 180;
             pedestalBox.style.alignItems = Align.Center;
             pedestalBox.style.justifyContent = Justify.Center;
             pedestalBox.style.position = Position.Relative;
+            pedestalBox.style.flexShrink = 0;
             _ui.ApplyArtIfPresent(pedestalBox, "bg_equipment_silhouette");
 
             _hero3DImage = new Image();
-            _hero3DImage.style.width = 440;
-            _hero3DImage.style.height = 520;
+            _hero3DImage.style.width = Length.Percent(100);
+            _hero3DImage.style.height = 172;
+            _hero3DImage.style.flexShrink = 0;
             if (_heroStage != null && _heroStage.StageTexture != null)
                 _hero3DImage.image = _heroStage.StageTexture;
 
@@ -2171,15 +2247,19 @@ namespace PlanetDiscover.Presentation.UI
             var rotLeft = new Button(() =>
             {
                 if (_heroStage != null) _heroStage.RotateCharacter(-15f);
-            }) { text = "GIRAR ESQUERDA" };
+            }) { text = "◂" };
             rotLeft.AddToClassList("pd-btn-secondary");
             rotLeft.style.marginRight = 8;
+            rotLeft.style.minWidth = 48;
+            rotLeft.tooltip = "Girar esquerda";
 
             var rotRight = new Button(() =>
             {
                 if (_heroStage != null) _heroStage.RotateCharacter(15f);
-            }) { text = "GIRAR DIREITA" };
+            }) { text = "▸" };
             rotRight.AddToClassList("pd-btn-secondary");
+            rotRight.style.minWidth = 48;
+            rotRight.tooltip = "Girar direita";
 
             rotRow.Add(rotLeft);
             rotRow.Add(rotRight);

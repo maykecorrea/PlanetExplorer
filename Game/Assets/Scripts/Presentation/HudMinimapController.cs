@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Presentation.UI;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.World;
 using UnityEngine;
@@ -95,6 +96,8 @@ namespace PlanetDiscover.Presentation
             _diamondSprite = CreateDiamondSprite(18);
 
             BuildMinimapUI(canvasRoot);
+            HudSafeArea.Changed -= ApplyRightInset;
+            HudSafeArea.Changed += ApplyRightInset;
         }
 
         public void SetCustomMarkers(IEnumerable<MinimapMarkerData> markers)
@@ -152,11 +155,22 @@ namespace PlanetDiscover.Presentation
                 rootRt.anchorMin = new Vector2(1f, 1f);
                 rootRt.anchorMax = new Vector2(1f, 1f);
                 rootRt.pivot = new Vector2(1f, 1f);
-                rootRt.anchoredPosition = new Vector2(-12f, -48f);
+                rootRt.anchoredPosition = new Vector2(-12f - HudSafeArea.RightInset, -48f);
                 rootRt.localScale = Vector3.one;
                 if (_mapRawImage != null)
                     _mapRawImage.color = new Color(1f, 1f, 1f, 1.0f);
             }
+        }
+
+        private void ApplyRightInset()
+        {
+            if (_displayMode == MinimapDisplayMode.SmallRight)
+                SetDisplayMode(MinimapDisplayMode.SmallRight);
+        }
+
+        private void OnDisable()
+        {
+            HudSafeArea.Changed -= ApplyRightInset;
         }
 
         private void OnDestroy()
@@ -177,13 +191,13 @@ namespace PlanetDiscover.Presentation
             rootRt.anchorMin = new Vector2(1f, 1f);
             rootRt.anchorMax = new Vector2(1f, 1f);
             rootRt.pivot = new Vector2(1f, 1f);
-            rootRt.anchoredPosition = new Vector2(-12f, -48f);
-            rootRt.sizeDelta = new Vector2(MapViewSize + 8f, MapViewSize + 68f);
+            rootRt.anchoredPosition = new Vector2(-12f - HudSafeArea.RightInset, -48f);
+            rootRt.sizeDelta = new Vector2(MapViewSize + 16f, MapViewSize + 80f);
 
             // 1. HEADER PILL (Nome da Zona / Planeta em Ouro Solar — estilo clean)
-            var headerFrame = CreateBorderedBox(_rootObj.transform, "MinimapHeader",
+            var headerFrame = CreateFramedBox(_rootObj.transform, "MinimapHeader",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                Vector2.zero, new Vector2(MapViewSize + 4f, 28f), ObsidianBg, SolarGoldBorder);
+                Vector2.zero, new Vector2(MapViewSize + 4f, 32f), HudUiKit.TexPanelMain);
 
             _zoneTitleText = CreateLabel(headerFrame.transform, "ZoneTitle", "Terra Nova", 15, FontStyle.Bold,
                 GoldTitleColor, TextAnchor.MiddleCenter,
@@ -194,9 +208,9 @@ namespace PlanetDiscover.Presentation
             CreateTinyButton(headerFrame.transform, "BtnZoomIn", "+", new Vector2(-4f, 0f), ZoomIn);
 
             // 2. MOLDURA PRINCIPAL QUADRADA CLEAN (204x204)
-            var mapOuter = CreateBorderedBox(_rootObj.transform, "MinimapFrame",
+            var mapOuter = CreateFramedBox(_rootObj.transform, "MinimapFrame",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -32f), new Vector2(MapViewSize + 4f, MapViewSize + 4f), ObsidianBg, SolarGoldBorder);
+                new Vector2(0f, -36f), new Vector2(MapViewSize + 8f, MapViewSize + 8f), HudUiKit.TexCardSlot);
 
             // Viewport com máscara (onde o mapa desliza suavemente sob o herói centralizado)
             var maskGo = new GameObject("MinimapMask", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
@@ -204,8 +218,7 @@ namespace PlanetDiscover.Presentation
             var maskRt = (RectTransform)maskGo.transform;
             maskRt.anchorMin = Vector2.zero;
             maskRt.anchorMax = Vector2.one;
-            maskRt.offsetMin = new Vector2(BorderThickness, BorderThickness);
-            maskRt.offsetMax = new Vector2(-BorderThickness, -BorderThickness);
+            HudUiKit.PadWithNormalizedInsets(maskRt, HudUiKit.InsetCardSlot);
             maskGo.GetComponent<Image>().color = new Color(0.03f, 0.05f, 0.09f, 1f);
 
             // Conteúdo do mapa (RawImage que move conforme a posição do herói + zoom)
@@ -229,9 +242,9 @@ namespace PlanetDiscover.Presentation
             _markersLayer.offsetMax = Vector2.zero;
 
             // Indicador minimalista de Norte ("N") no topo da moldura
-            var northPill = CreateBorderedBox(mapOuter.transform, "NorthTag",
+            var northPill = CreateFramedBox(mapOuter.transform, "NorthTag",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -1f), new Vector2(20f, 16f), ObsidianBg, SolarGoldBorder);
+                new Vector2(0f, -2f), new Vector2(28f, 22f), HudUiKit.TexPanelMain);
             CreateLabel(northPill.transform, "NTxt", "N", 10, FontStyle.Bold,
                 GoldTitleColor, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
@@ -249,9 +262,9 @@ namespace PlanetDiscover.Presentation
             arrowImg.raycastTarget = false;
 
             // 3. FOOTER PILL COMPACTO (Horário HH:MM — clicável para alternar Coordenadas X,Z)
-            var footerGo = CreateBorderedBox(_rootObj.transform, "MinimapFooter",
+            var footerGo = CreateFramedBox(_rootObj.transform, "MinimapFooter",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -(MapViewSize + 40f)), new Vector2(88f, 24f), ObsidianBg, SolarGoldBorder);
+                new Vector2(0f, -(MapViewSize + 48f)), new Vector2(100f, 28f), HudUiKit.TexPanelMain);
             var footerBtn = footerGo.AddComponent<Button>();
             footerBtn.onClick.AddListener(() => _showCoordsInFooter = !_showCoordsInFooter);
 
@@ -568,6 +581,13 @@ namespace PlanetDiscover.Presentation
         }
 
         // ==================== UI & SPRITE HELPERS ====================
+
+        private static GameObject CreateFramedBox(Transform parent, string name,
+            Vector2 aMin, Vector2 aMax, Vector2 pivot, Vector2 pos, Vector2 size, string framePath)
+        {
+            var outer = HudUiKit.CreateFramedRect(parent, name, aMin, aMax, pivot, pos, size, framePath);
+            return outer;
+        }
 
         private static GameObject CreateBorderedBox(Transform parent, string name,
             Vector2 aMin, Vector2 aMax, Vector2 pivot, Vector2 pos, Vector2 size, Color bg, Color border)
