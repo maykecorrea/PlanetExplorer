@@ -61,7 +61,8 @@ namespace PlanetDiscover.Backend
     /// </summary>
     public sealed class VpsAccountApiClient
     {
-        public const int AuthTimeoutSeconds = 6;
+        /// <summary>Timeout de login, cadastro, sessão e logout (segundos).</summary>
+        public const int AuthTimeoutSeconds = 5;
         public const int SaveTimeoutSeconds = 20;
         public const string SaveFormat = "pd-raw-v1";
 
@@ -99,33 +100,41 @@ namespace PlanetDiscover.Backend
             return result;
         }
 
-        private VpsResult<VpsAuthResponseDto> AuthBlocking(VpsHttpRequest req) =>
-            Parse<VpsAuthResponseDto>(_http.SendBlocking(req, AuthTimeoutSeconds));
+        /// <summary>
+        /// Envia uma chamada de autenticação. blocking=true só para testes/compatibilidade
+        /// (API síncrona); o jogo usa blocking=false e recebe o callback na thread principal.
+        /// </summary>
+        private void Auth(VpsHttpRequest req, bool blocking, Action<VpsResult<VpsAuthResponseDto>> cb)
+        {
+            if (blocking)
+            {
+                cb?.Invoke(Parse<VpsAuthResponseDto>(_http.SendBlocking(req, AuthTimeoutSeconds)));
+                return;
+            }
+            _http.SendAsync(req, AuthTimeoutSeconds, r => cb?.Invoke(Parse<VpsAuthResponseDto>(r)));
+        }
 
-        public VpsResult<VpsAuthResponseDto> Register(string username, string password, bool remember30d) =>
-            AuthBlocking(Req("POST", "/api/account/register", null,
-                new VpsCredentialsBody { username = username, password = password, displayName = username, remember30d = remember30d }));
+        public void Register(string username, string password, bool remember30d, bool blocking, Action<VpsResult<VpsAuthResponseDto>> cb) =>
+            Auth(Req("POST", "/api/account/register", null,
+                new VpsCredentialsBody { username = username, password = password, displayName = username, remember30d = remember30d }), blocking, cb);
 
-        public VpsResult<VpsAuthResponseDto> Login(string username, string password, bool remember30d) =>
-            AuthBlocking(Req("POST", "/api/account/login", null,
-                new VpsCredentialsBody { username = username, password = password, remember30d = remember30d }));
+        public void Login(string username, string password, bool remember30d, bool blocking, Action<VpsResult<VpsAuthResponseDto>> cb) =>
+            Auth(Req("POST", "/api/account/login", null,
+                new VpsCredentialsBody { username = username, password = password, remember30d = remember30d }), blocking, cb);
 
-        public VpsResult<VpsAuthResponseDto> ValidateSession(string token) =>
-            AuthBlocking(Req("GET", "/api/account/session", token));
+        public void ValidateSession(string token, bool blocking, Action<VpsResult<VpsAuthResponseDto>> cb) =>
+            Auth(Req("GET", "/api/account/session", token), blocking, cb);
 
-        public VpsResult<VpsAuthResponseDto> RefreshSession(string token, bool remember30d) =>
-            AuthBlocking(Req("POST", "/api/account/session/refresh", token, new VpsRememberBody { remember30d = remember30d }));
+        public void RefreshSession(string token, bool remember30d, bool blocking, Action<VpsResult<VpsAuthResponseDto>> cb) =>
+            Auth(Req("POST", "/api/account/session/refresh", token, new VpsRememberBody { remember30d = remember30d }), blocking, cb);
 
-        public VpsResult<VpsAuthResponseDto> ChangePassword(string token, string currentPassword, string newPassword, bool remember30d) =>
-            AuthBlocking(Req("POST", "/api/account/change-password", token,
-                new VpsChangePasswordBody { currentPassword = currentPassword, newPassword = newPassword, remember30d = remember30d }));
-
-        public VpsResult<VpsAuthResponseDto> LogoutBlocking(string token, bool all = false) =>
-            AuthBlocking(Req("POST", "/api/account/logout", token, new VpsLogoutBody { all = all }));
+        public void ChangePassword(string token, string currentPassword, string newPassword, bool remember30d, bool blocking,
+            Action<VpsResult<VpsAuthResponseDto>> cb) =>
+            Auth(Req("POST", "/api/account/change-password", token,
+                new VpsChangePasswordBody { currentPassword = currentPassword, newPassword = newPassword, remember30d = remember30d }), blocking, cb);
 
         public void LogoutAsync(string token, Action<VpsResult<VpsAuthResponseDto>> onDone = null) =>
-            _http.SendAsync(Req("POST", "/api/account/logout", token, new VpsLogoutBody()), AuthTimeoutSeconds,
-                r => onDone?.Invoke(Parse<VpsAuthResponseDto>(r)));
+            Auth(Req("POST", "/api/account/logout", token, new VpsLogoutBody()), false, onDone);
 
         // ---------------- saves ----------------
         private static string SlotPath(string slot) => "/api/account/saves/" + Uri.EscapeDataString(slot ?? string.Empty);

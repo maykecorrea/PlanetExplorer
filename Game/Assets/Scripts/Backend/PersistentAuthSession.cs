@@ -76,6 +76,68 @@ namespace PlanetDiscover.Backend
             _store.Clear();
         }
 
+        // =====================================================================
+        // API ASSÍNCRONA (o jogo usa esta — nunca congela a tela esperando a VPS)
+        // Backends sem IAsyncAccountBackend (local) respondem na hora pelo caminho síncrono.
+        // =====================================================================
+
+        private IAsyncAccountBackend AsyncAuth => _auth as IAsyncAccountBackend;
+
+        public void LoginAsync(string username, string password, Action<AuthResult> done)
+        {
+            if (AsyncAuth != null) { AsyncAuth.LoginAsync(username, password, r => done?.Invoke(r)); return; }
+            bool ok = _auth.Login(username, password, out var account, out string message);
+            done?.Invoke(ok ? AuthResult.Success(account, message) : AuthResult.Fail(message));
+        }
+
+        public void RegisterAsync(string username, string password, string confirmPassword, Action<AuthResult> done)
+        {
+            if (AsyncAuth != null) { AsyncAuth.RegisterAsync(username, password, confirmPassword, r => done?.Invoke(r)); return; }
+            bool ok = _auth.Register(username, password, confirmPassword, out var account, out string message);
+            done?.Invoke(ok ? AuthResult.Success(account, message) : AuthResult.Fail(message));
+        }
+
+        public void RememberAsync(LocalAccountRecord account, Action done = null)
+        {
+            if (account == null)
+                throw new ArgumentNullException(nameof(account));
+            if (AsyncAuth == null) { Remember(account); done?.Invoke(); return; }
+            AsyncAuth.IssuePersistentSessionAsync(account, TimeSpan.FromDays(DurationDays), _utcNow(), credential =>
+            {
+                if (credential != null) _store.Save(credential);
+                done?.Invoke();
+            });
+        }
+
+        /// <summary>Lê a credencial salva sem validar (só para mostrar "Conectando como …").</summary>
+        public bool TryPeekStoredSession(out AuthSessionCredential credential) => _store.TryLoad(out credential);
+
+        public void TryResumeAsync(Action<AuthResult> done)
+        {
+            if (!_store.TryLoad(out var credential)) { done?.Invoke(AuthResult.Fail("Nenhuma sessão persistente.")); return; }
+            if (!credential.TryGetExpiresAtUtc(out DateTime expiresAtUtc) || expiresAtUtc <= _utcNow())
+            {
+                Forget(credential.AccountId);
+                done?.Invoke(AuthResult.Fail("Sessão expirada."));
+                return;
+            }
+
+            Action<AuthResult> finish = r =>
+            {
+                if (r == null || !r.Ok)
+                {
+                    Forget(credential.AccountId);
+                    done?.Invoke(r ?? AuthResult.Fail("Sessão inválida."));
+                    return;
+                }
+                done?.Invoke(r);
+            };
+
+            if (AsyncAuth != null) { AsyncAuth.TryAuthenticateWithSessionAsync(credential, finish); return; }
+            bool ok = _auth.TryAuthenticateWithSession(credential, out var account, out string message);
+            finish(ok ? AuthResult.Success(account, message) : AuthResult.Fail(message));
+        }
+
         public bool Login(string username, string password, out LocalAccountRecord account, out string message)
         {
             return _auth.Login(username, password, out account, out message);

@@ -80,7 +80,7 @@ namespace PlanetDiscover.Backend
                 {
                     var op = req.SendWebRequest();
                     var sw = Stopwatch.StartNew();
-                    long limitMs = (Math.Max(1, timeoutSeconds) + 1) * 1000L;
+                    long limitMs = Math.Max(1, timeoutSeconds) * 1000L + 250;
                     while (!op.isDone)
                     {
                         if (sw.ElapsedMilliseconds > limitMs)

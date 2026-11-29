@@ -66,6 +66,11 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _loginFormGroup;
         private VisualElement _loginConnectingGroup;
         private Label _connectingStatusLabel;
+        private VisualElement _connectingSpinner;
+        private Button _switchAccountBtn;
+        private float _spinnerAngle;
+        private int _authRequestId;
+        private bool _authInFlight;
         private VisualElement _autoLoginRow;
         private VisualElement _autoLoginCheckBox;
         private Label _autoLoginCheckMark;
@@ -212,6 +217,12 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (_connectingAccount != null && Time.unscaledTime >= _connectingUntilUnscaled)
                 CompletePersistentAutoLogin();
+            if (_connectingSpinner != null && _loginConnectingGroup != null &&
+                _loginConnectingGroup.resolvedStyle.display == DisplayStyle.Flex)
+            {
+                _spinnerAngle = (_spinnerAngle + Time.unscaledDeltaTime * 300f) % 360f;
+                _connectingSpinner.style.rotate = new Rotate(new Angle(_spinnerAngle, AngleUnit.Degree));
+            }
             if (_loginBgVideoPlayer == null || _ui == null) return;
             bool showVideo = _ui.ActivePanel == ExclusivePanelId.Login || _ui.ActivePanel == ExclusivePanelId.MainMenu;
             if (showVideo)
@@ -431,6 +442,12 @@ namespace PlanetDiscover.Presentation.UI
                     _persistentSession.Forget(account.AccountId);
             }
 
+            EnterSignedIn(account);
+        }
+
+        /// <summary>Entra no menu com a conta já autenticada (e a preferência de 30 dias já aplicada).</summary>
+        private void EnterSignedIn(LocalAccountRecord account)
+        {
             var userRepo = _persistentSession != null
                 ? _persistentSession.CreateSaveRepositoryForAccount(account)
                 : AccountDb.CreateSaveRepositoryForAccount(account);
@@ -450,43 +467,160 @@ namespace PlanetDiscover.Presentation.UI
             _ui.OpenExclusive(ExclusivePanelId.Login);
         }
 
-        private void TryBeginPersistentAutoLogin()
+        // =====================================================================
+        // LOGIN / CADASTRO / RETOMADA ASSÍNCRONOS — "Conectando…" com spinner no card,
+        // sem congelar a tela (timeout de 5 s no transporte da VPS).
+        // =====================================================================
+
+        public bool IsAuthInFlight => _authInFlight;
+
+        /// <summary>Testes: troca o backend de contas (ex.: VPS falsa) mantendo a fachada.</summary>
+        public void UseAccountBackendForTests(IAccountBackend backend, string customAccountDbBaseDirectory)
         {
-            if (_persistentAutoLoginTried) return;
-            _persistentAutoLoginTried = true;
-            if (_persistentSession == null) return;
-            if (!_persistentSession.TryResume(out var account, out _))
-                return;
-            ShowPersistentConnectingState(account);
+            if (backend == null) throw new ArgumentNullException(nameof(backend));
+            _persistentSession = new PersistentAuthSession(new LocalEncryptedAuthSessionStore(customAccountDbBaseDirectory), backend);
         }
 
-        private void ShowPersistentConnectingState(LocalAccountRecord account)
+        public PersistentAuthSession AuthSession => _persistentSession;
+        public bool IsConnectingVisible =>
+            _loginConnectingGroup != null && _loginConnectingGroup.style.display == DisplayStyle.Flex;
+
+        private void ShowConnecting(string text, bool showSwitchAccount)
         {
-            _connectingAccount = account;
-            _connectingUntilUnscaled = Time.unscaledTime + PersistentAutoLoginHoldSeconds;
-            string name = account != null
-                ? (string.IsNullOrEmpty(account.DisplayName) ? account.Username : account.DisplayName)
-                : "";
             if (_connectingStatusLabel != null)
-                _connectingStatusLabel.text = $"Conectando como {name}…";
+                _connectingStatusLabel.text = text;
+            if (_switchAccountBtn != null)
+                _switchAccountBtn.style.display = showSwitchAccount ? DisplayStyle.Flex : DisplayStyle.None;
             if (_loginFormGroup != null)
                 _loginFormGroup.style.display = DisplayStyle.None;
             if (_loginConnectingGroup != null)
                 _loginConnectingGroup.style.display = DisplayStyle.Flex;
         }
 
-        private void CancelPendingPersistentAutoLoginVisual()
+        private void HideConnecting()
         {
-            _connectingAccount = null;
             if (_loginConnectingGroup != null)
                 _loginConnectingGroup.style.display = DisplayStyle.None;
             if (_loginFormGroup != null)
                 _loginFormGroup.style.display = DisplayStyle.Flex;
         }
 
+        private void ShowAuthStatus(string msg, bool ok)
+        {
+            if (_statusLabel == null || string.IsNullOrEmpty(msg)) return;
+            _statusLabel.text = msg;
+            _statusLabel.style.color = ok ? new Color(0.55f, 0.96f, 0.76f, 1f) : new Color(1.0f, 0.56f, 0.48f, 1f);
+        }
+
+        /// <summary>
+        /// Envio do formulário sem bloquear: mostra "Conectando…" + spinner, chama a VPS
+        /// e, se o checkbox de 30 dias estiver marcado, promove a sessão antes de entrar.
+        /// </summary>
+        public void SubmitAuthAsync(string username, string password, string confirmPassword, bool register, Action<AuthResult> onFinished = null)
+        {
+            if (_authInFlight) return;
+            if (AccountDb == null) AccountDb = new LocalAccountDatabaseService();
+            if (_persistentSession == null)
+            {
+                bool ok = register ? SubmitRegister(username, password, confirmPassword, out string m)
+                                   : SubmitLogin(username, password, out m);
+                onFinished?.Invoke(ok ? AuthResult.Success(ActiveAccount, m) : AuthResult.Fail(m));
+                return;
+            }
+
+            int req = ++_authRequestId;
+            _authInFlight = true;
+            ShowConnecting(register ? "Criando conta…" : "Conectando…", showSwitchAccount: false);
+
+            Action<AuthResult> onResult = r =>
+            {
+                if (req != _authRequestId) return;
+                if (r == null || !r.Ok)
+                {
+                    _authInFlight = false;
+                    HideConnecting();
+                    ShowAuthStatus(r?.Message ?? "Falha ao conectar.", ok: false);
+                    onFinished?.Invoke(r ?? AuthResult.Fail("Falha ao conectar."));
+                    return;
+                }
+
+                Action enter = () =>
+                {
+                    if (req != _authRequestId) return;
+                    _authInFlight = false;
+                    HideConnecting();
+                    ShowAuthStatus(r.Message, ok: true);
+                    EnterSignedIn(r.Account);
+                    onFinished?.Invoke(r);
+                };
+
+                if (_autoLoginRememberChecked)
+                {
+                    if (_connectingStatusLabel != null) _connectingStatusLabel.text = "Salvando sessão de 30 dias…";
+                    _persistentSession.RememberAsync(r.Account, enter);
+                }
+                else
+                {
+                    _persistentSession.Forget(r.Account.AccountId);
+                    enter();
+                }
+            };
+
+            if (register)
+                _persistentSession.RegisterAsync(username, password, confirmPassword, onResult);
+            else
+                _persistentSession.LoginAsync(username, password, onResult);
+        }
+
+        private void TryBeginPersistentAutoLogin()
+        {
+            if (_persistentAutoLoginTried) return;
+            _persistentAutoLoginTried = true;
+            if (_persistentSession == null || _authInFlight) return;
+            if (!_persistentSession.TryPeekStoredSession(out var stored)) return;
+
+            int req = ++_authRequestId;
+            _authInFlight = true;
+            string name = string.IsNullOrEmpty(stored.DisplayName) ? "" : stored.DisplayName;
+            ShowConnecting($"Conectando como {name}…", showSwitchAccount: true);
+            float startedAt = Time.unscaledTime;
+
+            _persistentSession.TryResumeAsync(r =>
+            {
+                if (req != _authRequestId)
+                {
+                    // TROCAR CONTA durante a validação: descarta a retomada que chegou atrasada.
+                    if (r != null && r.Ok && !_authInFlight && ActiveAccount == null)
+                        LocalAccountDatabaseService.LogoutActiveSession();
+                    return;
+                }
+                if (r == null || !r.Ok)
+                {
+                    _authInFlight = false;
+                    HideConnecting();
+                    if (r != null && !string.IsNullOrEmpty(r.Message) && r.Message != "Nenhuma sessão persistente.")
+                        ShowAuthStatus(r.Message, ok: false);
+                    return;
+                }
+                // Segura "Conectando como …" um instante para dar tempo de TROCAR CONTA.
+                _connectingAccount = r.Account;
+                _connectingUntilUnscaled = startedAt + PersistentAutoLoginHoldSeconds;
+            });
+        }
+
+        private void CancelPendingPersistentAutoLoginVisual()
+        {
+            _connectingAccount = null;
+            _authRequestId++;
+            _authInFlight = false;
+            HideConnecting();
+        }
+
         private void CancelPersistentAutoLogin()
         {
             string accountId = _connectingAccount != null ? _connectingAccount.AccountId : null;
+            if (accountId == null && _persistentSession != null && _persistentSession.TryPeekStoredSession(out var stored))
+                accountId = stored.AccountId;
             CancelPendingPersistentAutoLoginVisual();
             _persistentSession?.Forget(accountId);
         }
@@ -496,6 +630,8 @@ namespace PlanetDiscover.Presentation.UI
             var account = _connectingAccount;
             _connectingAccount = null;
             if (account == null) return;
+            _authInFlight = false;
+            HideConnecting();
             CompleteAccountSignIn(account, applyRememberPreference: false);
         }
 
@@ -857,20 +993,10 @@ namespace PlanetDiscover.Presentation.UI
 
         private void TriggerAuthSubmit()
         {
-            if (!TryValidateAndAuthenticate(out string msg))
-            {
-                if (_statusLabel != null)
-                {
-                    _statusLabel.text = msg;
-                    _statusLabel.style.color = new Color(1.0f, 0.56f, 0.48f, 1f);
-                }
-                return;
-            }
-            if (_statusLabel != null)
-            {
-                _statusLabel.text = msg;
-                _statusLabel.style.color = new Color(0.55f, 0.96f, 0.76f, 1f);
-            }
+            string user = _playerIdField != null ? _playerIdField.value : string.Empty;
+            string pass = _passwordField != null ? _passwordField.value : string.Empty;
+            string confirm = _confirmPasswordField != null ? _confirmPasswordField.value : pass;
+            SubmitAuthAsync(user, pass, confirm, _isRegisterTabActive);
         }
 
         // =====================================================================
@@ -1344,11 +1470,34 @@ namespace PlanetDiscover.Presentation.UI
             _connectingStatusLabel.style.fontSize = 14;
             _connectingStatusLabel.style.marginTop = 8;
             _connectingStatusLabel.style.marginBottom = 14;
+            _connectingSpinner = new VisualElement();
+            _connectingSpinner.name = "login_connecting_spinner";
+            _connectingSpinner.pickingMode = PickingMode.Ignore;
+            _connectingSpinner.style.width = 34;
+            _connectingSpinner.style.height = 34;
+            _connectingSpinner.style.alignSelf = Align.Center;
+            _connectingSpinner.style.marginTop = 4;
+            _connectingSpinner.style.marginBottom = 6;
+            _connectingSpinner.style.borderTopLeftRadius = 17;
+            _connectingSpinner.style.borderTopRightRadius = 17;
+            _connectingSpinner.style.borderBottomLeftRadius = 17;
+            _connectingSpinner.style.borderBottomRightRadius = 17;
+            _connectingSpinner.style.borderTopWidth = 3;
+            _connectingSpinner.style.borderRightWidth = 3;
+            _connectingSpinner.style.borderBottomWidth = 3;
+            _connectingSpinner.style.borderLeftWidth = 3;
+            var ringDim = new Color(ColCyanAccent.r, ColCyanAccent.g, ColCyanAccent.b, 0.18f);
+            _connectingSpinner.style.borderTopColor = ColCyanAccent;
+            _connectingSpinner.style.borderRightColor = new Color(ColCyanAccent.r, ColCyanAccent.g, ColCyanAccent.b, 0.55f);
+            _connectingSpinner.style.borderBottomColor = ringDim;
+            _connectingSpinner.style.borderLeftColor = ringDim;
+            _connectingSpinner.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50), 0);
+            _loginConnectingGroup.Add(_connectingSpinner);
             _loginConnectingGroup.Add(_connectingStatusLabel);
-            var switchAccountBtn = CreateStyledButton("TROCAR CONTA", ButtonVariant.DarkNeutral, CancelPersistentAutoLogin, height: 36f);
-            switchAccountBtn.name = "login_switch_account_btn";
-            switchAccountBtn.style.marginBottom = 0;
-            _loginConnectingGroup.Add(switchAccountBtn);
+            _switchAccountBtn = CreateStyledButton("TROCAR CONTA", ButtonVariant.DarkNeutral, CancelPersistentAutoLogin, height: 36f);
+            _switchAccountBtn.name = "login_switch_account_btn";
+            _switchAccountBtn.style.marginBottom = 0;
+            _loginConnectingGroup.Add(_switchAccountBtn);
             card.Add(_loginConnectingGroup);
 
             container.Add(card);

@@ -56,8 +56,34 @@ namespace PlanetDiscover.Tests.EditMode
             return _saves.TryGetValue(a.Id + "|" + slot, out var s) ? s.Version : 0;
         }
 
-        public VpsHttpResponse SendBlocking(VpsHttpRequest r, int timeoutSeconds) => Handle(r);
-        public void SendAsync(VpsHttpRequest r, int timeoutSeconds, Action<VpsHttpResponse> onDone) => onDone?.Invoke(Handle(r));
+        /// <summary>Quando true, SendAsync só responde em <see cref="Pump"/> (prova que nada bloqueia).</summary>
+        public bool DeferAsync;
+        public int BlockingCalls;
+        public int LastTimeoutSeconds;
+        private readonly Queue<Action> _deferred = new Queue<Action>();
+        public int PendingAsync => _deferred.Count;
+
+        public VpsHttpResponse SendBlocking(VpsHttpRequest r, int timeoutSeconds)
+        {
+            BlockingCalls++;
+            LastTimeoutSeconds = timeoutSeconds;
+            return Handle(r);
+        }
+
+        public void SendAsync(VpsHttpRequest r, int timeoutSeconds, Action<VpsHttpResponse> onDone)
+        {
+            LastTimeoutSeconds = timeoutSeconds;
+            if (!DeferAsync) { onDone?.Invoke(Handle(r)); return; }
+            _deferred.Enqueue(() => onDone?.Invoke(Handle(r)));
+        }
+
+        /// <summary>Entrega as respostas pendentes (inclusive as que elas mesmas disparam).</summary>
+        public int Pump(int max = 100)
+        {
+            int n = 0;
+            while (_deferred.Count > 0 && n < max) { _deferred.Dequeue()(); n++; }
+            return n;
+        }
 
         private static VpsHttpResponse J(int status, object dto) => new VpsHttpResponse { Status = status, Body = JsonUtility.ToJson(dto) };
 
@@ -505,6 +531,210 @@ namespace PlanetDiscover.Tests.EditMode
             string accounts = File.ReadAllText(Path.Combine(_dir, LocalAccountDatabaseService.DbRootFolderName, LocalAccountDatabaseService.AccountsDbFileName));
             Assert.IsFalse(accounts.Contains("segredo123"));
             Assert.IsFalse(accounts.Contains("tok_"));
+        }
+        // ------------------------- assíncrono (sem congelar) -------------------------
+
+        [Test]
+        public void AuthTimeout_IsFiveSeconds()
+        {
+            Assert.AreEqual(5, VpsAccountApiClient.AuthTimeoutSeconds);
+            _http.SeedAccount("kael", "segredo123");
+            _session.LoginAsync("kael", "segredo123", _ => { });
+            Assert.AreEqual(5, _http.LastTimeoutSeconds);
+        }
+
+        [Test]
+        public void LoginAsync_NeverBlocks_CallbackAfterResponse()
+        {
+            _http.SeedAccount("kael", "segredo123");
+            _http.DeferAsync = true;
+            AuthResult result = null;
+            _session.LoginAsync("kael", "segredo123", r => result = r);
+            Assert.IsNull(result, "retorna antes da resposta da VPS");
+            Assert.AreEqual(0, _http.BlockingCalls);
+            Assert.AreEqual(1, _http.PendingAsync);
+            _http.Pump();
+            Assert.IsNotNull(result);
+            Assert.IsTrue(result.Ok, result.Message);
+            Assert.IsTrue(_backend.IsOnline);
+        }
+
+        [Test]
+        public void RegisterAsync_AndRememberAsync_StoreVpsToken()
+        {
+            _http.DeferAsync = true;
+            AuthResult result = null;
+            _session.RegisterAsync("nova", "segredo123", "segredo123", r => result = r);
+            _http.Pump();
+            Assert.IsTrue(result.Ok, result.Message);
+            bool remembered = false;
+            _session.RememberAsync(result.Account, () => remembered = true);
+            Assert.IsFalse(remembered);
+            _http.Pump();
+            Assert.IsTrue(remembered);
+            Assert.IsTrue(_store.TryLoad(out var cred));
+            StringAssert.StartsWith(VpsAccountBackend.TokenPrefix, cred.Token);
+            Assert.IsTrue(_http.LastRefreshRemember);
+            Assert.AreEqual(0, _http.BlockingCalls);
+        }
+
+        [Test]
+        public void TryResumeAsync_ValidatesWithoutBlocking_AndRevokedClearsStore()
+        {
+            _http.SeedAccount("kael", "segredo123");
+            _session.Login("kael", "segredo123", out var acc, out _);
+            _session.Remember(acc);
+            Build();
+            _http.DeferAsync = true;
+            int blockingBefore = _http.BlockingCalls;
+            AuthResult result = null;
+            _session.TryResumeAsync(r => result = r);
+            Assert.IsNull(result);
+            _http.Pump();
+            Assert.IsTrue(result.Ok, result.Message);
+            Assert.AreEqual(acc.AccountId, result.Account.AccountId);
+            Assert.AreEqual(blockingBefore, _http.BlockingCalls);
+
+            // revogado no servidor → falha e o cofre é apagado
+            _store.TryLoad(out var cred);
+            _http.DeferAsync = false;
+            _http.SendBlocking(new VpsHttpRequest { Method = "POST", Url = "http://fake-vps:4180/api/account/logout",
+                BearerToken = cred.Token.Substring(VpsAccountBackend.TokenPrefix.Length), JsonBody = "{}" }, 1);
+            Build();
+            _http.DeferAsync = true;
+            result = null;
+            _session.TryResumeAsync(r => result = r);
+            _http.Pump();
+            Assert.IsFalse(result.Ok);
+            Assert.IsFalse(_store.TryLoad(out _));
+        }
+
+        [Test]
+        public void LoginAsync_Offline_FallsBackToLocalMirror()
+        {
+            _http.SeedAccount("kael", "segredo123");
+            Assert.IsTrue(_session.Login("kael", "segredo123", out _, out _));
+            _backend.SignOut();
+            _http.Offline = true;
+            _http.DeferAsync = true;
+            AuthResult result = null;
+            _session.LoginAsync("kael", "segredo123", r => result = r);
+            _http.Pump();
+            Assert.IsTrue(result.Ok, result.Message);
+            StringAssert.Contains("offline", result.Message);
+        }
+
+        [Test]
+        public void FacadeAsync_WrapsLocalBackend_Immediately()
+        {
+            var local = new PersistentAuthSession(new LocalEncryptedAuthSessionStore(_dir),
+                new LocalAccountAuthProvider(new LocalAccountDatabaseService(_dir)), () => _now);
+            AuthResult r1 = null, r2 = null, r3 = null;
+            local.RegisterAsync("solo", "abcd1", "abcd1", r => r1 = r);
+            Assert.IsTrue(r1.Ok, r1.Message);
+            local.RememberAsync(r1.Account);
+            local.LoginAsync("solo", "abcd1", r => r2 = r);
+            Assert.IsTrue(r2.Ok);
+            local.TryResumeAsync(r => r3 = r);
+            Assert.IsTrue(r3.Ok, r3.Message);
+        }
+
+        [Test]
+        public void SignOut_FlushesPendingSaves_Async_ThenLogsOut()
+        {
+            _http.SeedAccount("kael", "segredo123");
+            var repo = LoginAndRepo();
+            _http.Offline = true;
+            repo.WriteCheckpointEnvelope("checkpoint_slot_1", "PENDENTE");
+            _http.Offline = false;
+            _http.DeferAsync = true;
+            int blockingBefore = _http.BlockingCalls;
+            _session.SignOut();
+            Assert.IsFalse(_backend.IsOnline);
+            Assert.IsNull(_http.ServerSaveContent("kael", "checkpoint_slot_1"), "nada enviado de forma bloqueante");
+            _http.Pump();
+            Assert.AreEqual("CHK1:PENDENTE", _http.ServerSaveContent("kael", "checkpoint_slot_1"));
+            Assert.AreEqual(0, _http.SessionCount, "sessão encerrada no servidor depois do envio");
+            Assert.AreEqual(blockingBefore, _http.BlockingCalls);
+        }
+    }
+
+    public class LoginPanelAsyncAuthTests
+    {
+        private string _dir;
+        private GameObject _host;
+        private FakeVpsTransport _http;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _dir = Path.Combine(Path.GetTempPath(), "pd_vpsui_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(_dir);
+            LocalAccountDatabaseService.ClearActiveSessionForTests();
+            _http = new FakeVpsTransport { DeferAsync = true };
+            _host = new GameObject("pd_login_async_test");
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (_host != null) UnityEngine.Object.DestroyImmediate(_host);
+            LocalAccountDatabaseService.ClearActiveSessionForTests();
+            try { if (Directory.Exists(_dir)) Directory.Delete(_dir, true); } catch { }
+        }
+
+        private (PlanetDiscover.Presentation.UI.UIThemeAndPanelManager, PlanetDiscover.Presentation.UI.LoginAndMainMenuPanel) Build()
+        {
+            var mgr = _host.AddComponent<PlanetDiscover.Presentation.UI.UIThemeAndPanelManager>();
+            mgr.EnsureInitialized();
+            var login = _host.AddComponent<PlanetDiscover.Presentation.UI.LoginAndMainMenuPanel>();
+            login.Initialize(mgr, _dir);
+            var db = new LocalAccountDatabaseService(_dir);
+            var backend = new VpsAccountBackend(new LocalAccountAuthProvider(db), new LocalEncryptedAuthSessionStore(_dir),
+                new VpsAccountApiClient("https://fake-vps", _http));
+            login.UseAccountBackendForTests(backend, _dir);
+            mgr.OpenExclusive(PlanetDiscover.Presentation.UI.ExclusivePanelId.Login);
+            return (mgr, login);
+        }
+
+        [Test]
+        public void Submit_ShowsConnectingSpinner_UntilResponse_ThenEntersMenu()
+        {
+            _http.SeedAccount("kael", "segredo123");
+            var (mgr, login) = Build();
+            AuthResult result = null;
+            login.SubmitAuthAsync("kael", "segredo123", null, register: false, onFinished: r => result = r);
+
+            Assert.IsNull(result, "UI não espera a VPS");
+            Assert.IsTrue(login.IsAuthInFlight);
+            Assert.IsTrue(login.IsConnectingVisible, "card mostra Conectando…");
+            var spinner = UnityEngine.UIElements.UQueryExtensions.Q(mgr.Root, "login_connecting_spinner");
+            Assert.IsNotNull(spinner, "spinner dentro do card de login");
+            var status = UnityEngine.UIElements.UQueryExtensions.Q<UnityEngine.UIElements.Label>(mgr.Root, "login_connecting_status");
+            StringAssert.StartsWith("Conectando", status.text);
+            var switchBtn = UnityEngine.UIElements.UQueryExtensions.Q(mgr.Root, "login_switch_account_btn");
+            Assert.AreEqual(UnityEngine.UIElements.DisplayStyle.None, switchBtn.style.display.value);
+            Assert.AreEqual(PlanetDiscover.Presentation.UI.ExclusivePanelId.Login, mgr.ActivePanel);
+
+            _http.Pump();
+            Assert.IsTrue(result.Ok, result.Message);
+            Assert.IsFalse(login.IsAuthInFlight);
+            Assert.IsFalse(login.IsConnectingVisible);
+            Assert.AreEqual(PlanetDiscover.Presentation.UI.ExclusivePanelId.MainMenu, mgr.ActivePanel);
+        }
+
+        [Test]
+        public void Submit_WrongPassword_HidesSpinner_StaysOnLogin()
+        {
+            _http.SeedAccount("kael", "segredo123");
+            var (mgr, login) = Build();
+            AuthResult result = null;
+            login.SubmitAuthAsync("kael", "errada99", null, register: false, onFinished: r => result = r);
+            Assert.IsTrue(login.IsConnectingVisible);
+            _http.Pump();
+            Assert.IsFalse(result.Ok);
+            Assert.IsFalse(login.IsConnectingVisible);
+            Assert.AreEqual(PlanetDiscover.Presentation.UI.ExclusivePanelId.Login, mgr.ActivePanel);
         }
     }
 }

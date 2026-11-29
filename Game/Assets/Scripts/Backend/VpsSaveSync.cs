@@ -46,6 +46,7 @@ namespace PlanetDiscover.Backend
         private readonly Dictionary<string, OpKind> _pending = new Dictionary<string, OpKind>(StringComparer.Ordinal);
         private readonly HashSet<string> _inFlight = new HashSet<string>(StringComparer.Ordinal);
         private LocalJsonSaveRepository _repo;
+        private int _generation;
         private string _repoDirFull;
         private StateFile _state = new StateFile();
         private int _reconcileOutstanding;
@@ -88,6 +89,7 @@ namespace PlanetDiscover.Backend
         {
             if (repo == null) throw new ArgumentNullException(nameof(repo));
             Detach();
+            _generation++;
             _repo = repo;
             _repoDirFull = NormalizeDir(repo.BaseDirectory);
             LocalJsonSaveRepository.AnySlotWritten += HandleSlotWritten;
@@ -102,6 +104,7 @@ namespace PlanetDiscover.Backend
             LocalJsonSaveRepository.AnySlotDeleted -= HandleSlotDeleted;
             _repo = null;
             _repoDirFull = null;
+            _generation++;
             _pending.Clear();
         }
 
@@ -421,24 +424,41 @@ namespace PlanetDiscover.Backend
         // ------------------------------------------------------------------
         // Ao sair do jogo
         // ------------------------------------------------------------------
-        /// <summary>Envia, bloqueando, todo slot local diferente do último sync. Retorna quantos subiram.</summary>
-        public int FlushBlocking(int timeoutSecondsPerSlot = 4)
+        private List<string> DirtySlots()
         {
-            if (_repo == null) return 0;
-            string token = _token();
-            if (string.IsNullOrEmpty(token)) return 0;
-            int sent = 0;
+            var dirty = new List<string>();
             foreach (string slot in LocalSlotNames())
             {
                 string raw = _repo.ReadRawSlot(slot);
                 if (raw == null || raw.Length > MaxUploadChars) continue;
-                string hash = HashRaw(raw);
                 var st = GetState(slot);
-                if (st != null && st.syncedHash == hash && !_pending.ContainsKey(slot)) continue;
-                int baseVersion = st?.version ?? 0;
-                var r = _api.PutSaveBlocking(token, slot, raw, baseVersion, timeoutSecondsPerSlot);
+                if (st == null || st.syncedHash != HashRaw(raw) || _pending.ContainsKey(slot)) dirty.Add(slot);
+            }
+            return dirty;
+        }
+
+        /// <summary>
+        /// Envia, bloqueando, todo slot local diferente do último sync. Só na saída do jogo
+        /// (Application.quitting), com orçamento total curto. Retorna quantos subiram.
+        /// </summary>
+        public int FlushBlocking(int timeoutSecondsPerSlot = 3, int totalBudgetSeconds = 5)
+        {
+            if (_repo == null) return 0;
+            string token = _token();
+            if (string.IsNullOrEmpty(token)) return 0;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            int sent = 0;
+            foreach (string slot in DirtySlots())
+            {
+                int left = totalBudgetSeconds - (int)(sw.ElapsedMilliseconds / 1000);
+                if (left <= 0) break;
+                int t = Math.Max(1, Math.Min(timeoutSecondsPerSlot, left));
+                string raw = _repo.ReadRawSlot(slot);
+                if (raw == null) continue;
+                string hash = HashRaw(raw);
+                var r = _api.PutSaveBlocking(token, slot, raw, GetState(slot)?.version ?? 0, t);
                 if (r.Status == 409 && r.Body != null)
-                    r = _api.PutSaveBlocking(token, slot, raw, r.Body.serverVersion, timeoutSecondsPerSlot);
+                    r = _api.PutSaveBlocking(token, slot, raw, r.Body.serverVersion, t);
                 if (r.Ok && r.Body.ok)
                 {
                     SetState(slot, r.Body.version, r.Body.updatedAt, hash);
@@ -448,6 +468,43 @@ namespace PlanetDiscover.Backend
                 else if (r.IsNetworkFailure) break; // sem rede: não trava a saída
             }
             return sent;
+        }
+
+        /// <summary>
+        /// Logout sem congelar: sobe em segundo plano os slots pendentes com o token informado
+        /// (a sessão de jogo já foi encerrada no backend) e depois desliga a sincronização.
+        /// </summary>
+        public void FlushAsync(string token, Action<int> done)
+        {
+            if (_repo == null || string.IsNullOrEmpty(token)) { Detach(); done?.Invoke(0); return; }
+            int gen = _generation;
+            var queue = new Queue<string>(DirtySlots());
+            int sent = 0;
+            Action next = null;
+            next = () =>
+            {
+                if (gen != _generation || _repo == null || queue.Count == 0)
+                {
+                    if (gen == _generation) Detach();
+                    done?.Invoke(sent);
+                    return;
+                }
+                string slot = queue.Dequeue();
+                string raw = _repo.ReadRawSlot(slot);
+                if (raw == null) { next(); return; }
+                string hash = HashRaw(raw);
+                Action<int> put = null;
+                put = baseVersion => _api.PutSaveAsync(token, slot, raw, baseVersion, r =>
+                {
+                    if (gen != _generation) { next(); return; }
+                    if (r.Status == 409 && r.Body != null && baseVersion != r.Body.serverVersion) { put(r.Body.serverVersion); return; }
+                    if (r.Ok && r.Body.ok) { SetState(slot, r.Body.version, r.Body.updatedAt, hash); sent++; }
+                    else if (r.IsNetworkFailure) queue.Clear();
+                    next();
+                });
+                put(GetState(slot)?.version ?? 0);
+            };
+            next();
         }
     }
 }

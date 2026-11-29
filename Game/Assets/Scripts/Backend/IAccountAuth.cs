@@ -82,3 +82,32 @@ namespace PlanetDiscover.Backend
         LocalAccountRecord FindAccountById(string accountId);
     }
 }
+
+namespace PlanetDiscover.Backend
+{
+    /// <summary>Resultado de login/cadastro/retomada assíncronos.</summary>
+    public sealed class AuthResult
+    {
+        public bool Ok;
+        public LocalAccountRecord Account;
+        public string Message;
+
+        public static AuthResult Success(LocalAccountRecord account, string message) =>
+            new AuthResult { Ok = true, Account = account, Message = message };
+
+        public static AuthResult Fail(string message) => new AuthResult { Ok = false, Message = message };
+    }
+
+    /// <summary>
+    /// Versão assíncrona (callbacks na thread principal) de <see cref="IAccountBackend"/> para
+    /// backends de rede: a UI nunca congela esperando o servidor. Backends locais não precisam
+    /// implementar — a fachada <see cref="PersistentAuthSession"/> embrulha a API síncrona.
+    /// </summary>
+    public interface IAsyncAccountBackend
+    {
+        void LoginAsync(string username, string password, Action<AuthResult> done);
+        void RegisterAsync(string username, string password, string confirmPassword, Action<AuthResult> done);
+        void IssuePersistentSessionAsync(LocalAccountRecord account, TimeSpan lifetime, DateTime nowUtc, Action<AuthSessionCredential> done);
+        void TryAuthenticateWithSessionAsync(AuthSessionCredential credential, Action<AuthResult> done);
+    }
+}
