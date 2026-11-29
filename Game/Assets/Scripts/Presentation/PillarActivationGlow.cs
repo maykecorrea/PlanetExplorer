@@ -78,13 +78,29 @@ namespace PlanetDiscover.Presentation
                 {
                     transform.position = new Vector3(b.center.x, b.min.y, b.center.z);
                     _height = Mathf.Max(1.5f, b.size.y);
-                    _halfW = Mathf.Clamp(Mathf.Min(b.extents.x, b.extents.z) * 0.62f, 0.25f, 1.4f);
+                    // bounds incluem pedestal/base: o fuste tem ~1/3 da largura (medido nas capturas)
+                    _halfW = Mathf.Clamp(Mathf.Min(b.extents.x, b.extents.z) * 0.36f, 0.18f, 1.0f);
                 }
             }
             _light = existingLight;
             if (_light != null) { _lightOrigColor = _light.color; _lightOrigIntensity = _light.intensity; }
             Vector3 f = faceTowards - transform.position; f.y = 0f;
             _faceDir = f.sqrMagnitude > 0.01f ? f.normalized : Vector3.back;
+            // usa os eixos do próprio modelo (as runas colam nas quinas reais) e a face que olha para a praça
+            if (pillarRoot != null)
+            {
+                Vector3 best = _faceDir; float bd = -2f;
+                Vector3 fw = pillarRoot.forward; fw.y = 0f; Vector3 rt = pillarRoot.right; rt.y = 0f;
+                if (fw.sqrMagnitude > 1e-4f && rt.sqrMagnitude > 1e-4f)
+                {
+                    foreach (var cand in new[] { fw.normalized, -fw.normalized, rt.normalized, -rt.normalized })
+                    {
+                        float d = Vector3.Dot(cand, _faceDir);
+                        if (d > bd) { bd = d; best = cand; }
+                    }
+                    _faceDir = best;
+                }
+            }
             BuildOverlays();
             Apply(0f);
         }
@@ -98,30 +114,30 @@ namespace PlanetDiscover.Presentation
             {
                 float sx = (i == 0 || i == 3) ? -1f : 1f, sz = (i < 2) ? -1f : 1f;
                 Vector3 off = (right * sx + _faceDir * sz) * _halfW;
-                var lr = MakeLine("RuneEdge_" + i, lineMat, 0.07f);
+                var lr = MakeLine("RuneEdge_" + i, lineMat, 0.035f);
                 lr.transform.localPosition = off;
                 lr.positionCount = 2;
-                lr.SetPosition(0, Vector3.zero);
-                lr.SetPosition(1, Vector3.zero);
+                lr.SetPosition(0, Vector3.up * (_height * EdgeBottom));
+                lr.SetPosition(1, Vector3.up * (_height * EdgeBottom));
                 _edges[i] = lr;
             }
-            _bandHeights = new[] { 0.12f, 0.52f, 0.86f };
+            _bandHeights = new[] { EdgeBottom, 0.5f, EdgeTop }; // base, frente da varredura (móvel), topo do fuste
             _bands = new LineRenderer[_bandHeights.Length];
             for (int k = 0; k < _bands.Length; k++)
             {
-                var lr = MakeLine("RuneBand_" + k, lineMat, 0.05f);
+                var lr = MakeLine("RuneBand_" + k, lineMat, k == 1 ? 0.05f : 0.03f);
                 lr.loop = true;
                 lr.positionCount = 4;
                 float y = _bandHeights[k] * _height;
                 for (int i = 0; i < 4; i++)
                 {
                     float sx = (i == 0 || i == 3) ? -1f : 1f, sz = (i < 2) ? -1f : 1f;
-                    lr.SetPosition(i, (right * sx + _faceDir * sz) * (_halfW * 1.03f) + Vector3.up * y);
+                    lr.SetPosition(i, (right * sx + _faceDir * sz) * (_halfW * 1.02f) + Vector3.up * y);
                 }
                 _bands[k] = lr;
             }
 
-            _emblem = MakeQuad("Emblem", PillarGlowAssets.GlyphMat(0), _faceDir * (_halfW * 1.08f) + Vector3.up * (_height * 0.66f), 0.95f);
+            _emblem = MakeQuad("Emblem", PillarGlowAssets.GlyphMat(0), _faceDir * (_halfW * 1.10f) + Vector3.up * (_height * EmblemHeight), _halfW * 1.55f);
             _crystalGlow = MakeQuad("CrystalGlow", PillarGlowAssets.SoftMat, Vector3.up * (_height * 0.97f), 2.2f);
             _baseGlow = MakeQuad("BaseGlow", PillarGlowAssets.SoftMat, Vector3.up * 0.06f, 3.6f);
             _baseGlow.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
@@ -238,6 +254,8 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private const float EdgeBottom = 0.16f, EdgeTop = 0.80f, EmblemHeight = 0.46f;
+
         private void Apply(float dt)
         {
             if (_mpb == null) return;
@@ -264,20 +282,28 @@ namespace PlanetDiscover.Presentation
                 var lr = _edges[i];
                 lr.enabled = on;
                 if (!on) continue;
-                lr.SetPosition(1, Vector3.up * (_height * 0.98f * sweepEase));
-                Color ec = ((i & 1) == 0 ? c : alt) * (2.2f * pulse);
-                lr.startColor = ec * 1.0f; lr.endColor = ec * 1.3f;
+                lr.SetPosition(1, Vector3.up * (_height * Mathf.Lerp(EdgeBottom, EdgeTop, sweepEase)));
+                Color ec = ((i & 1) == 0 ? c : alt) * (1.5f * pulse);
+                lr.startColor = ec; lr.endColor = ec * 0.55f;
             }
             for (int k2 = 0; k2 < _bands.Length; k2++)
             {
                 var lr = _bands[k2];
-                float lit = Mathf.Clamp01((sweepEase - _bandHeights[k2]) / 0.12f);
+                float lit;
+                if (k2 == 1)
+                {
+                    // anel de luz que sobe com a varredura e some ao chegar no topo
+                    float y = _height * Mathf.Lerp(EdgeBottom, EdgeTop, sweepEase);
+                    lr.transform.localPosition = Vector3.up * (y - _height * 0.5f);
+                    lit = _sweep < 1f ? 1f : 0f;
+                }
+                else lit = Mathf.Clamp01((Mathf.Lerp(EdgeBottom, EdgeTop, sweepEase) - _bandHeights[k2]) / 0.06f + (k2 == 0 ? 0.35f : 0f)) * 0.55f;
                 lr.enabled = on && lit > 0.01f;
                 if (!lr.enabled) continue;
-                Color bc = ((k2 & 1) == 0 ? alt : c) * (2.0f * lit * pulse);
+                Color bc = ((k2 & 1) == 0 ? alt : c) * (1.8f * lit * pulse);
                 lr.startColor = bc; lr.endColor = bc;
             }
-            float emb = on ? Mathf.Clamp01((sweepEase - 0.55f) / 0.2f) : 0.18f;
+            float emb = on ? Mathf.Clamp01((sweepEase - 0.35f) / 0.25f) : 0.18f;
             SetColor(_emblem, (on ? c : CyanWhite * 0.25f) * (on ? 2.4f * pulse * emb + 0.1f : 1f));
             SetColor(_crystalGlow, c * (on ? (0.9f + 1.8f * Mathf.Clamp01((sweepEase - 0.85f) / 0.15f)) * pulse : 0f));
             SetColor(_baseGlow, c * (on ? 0.55f * pulse * sweepEase : 0f));

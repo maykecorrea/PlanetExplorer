@@ -110,7 +110,14 @@ namespace PlanetDiscover.EditorTools
             modal.ShowPartnerLine(KharDunPillarPuzzleData.PartnerLine, 99f, () => { });
             Vector3 widePos = center + (-toCenter) * 2f + Vector3.up * 1.5f; // atrás do pilar 0 olhando a praça
             Vector3 wideBack = center - Vector3.forward * 0.1f;
-            widePos = center + new Vector3(0f, 11f, -15f);
+            float spread = 0f;
+            for (int i = 0; i < 4; i++) if (sockets[i] != null)
+            {
+                Vector3 d = sockets[i].position - center; d.y = 0f; spread = Mathf.Max(spread, d.magnitude);
+                Debug.Log($"[PillarCapture] {sockets[i].name} @ {sockets[i].position}");
+            }
+            widePos = center + new Vector3(0f, spread * 1.15f + 6f, -(spread * 1.45f + 7f)); // enquadra os 4 pilares
+            wideBack = center + Vector3.up * 1.2f;
             Shot(cam, widePos, wideBack, dest, "08_valerius_deixa_que_eu_resolvo.png", () => Canvas.ForceUpdateCanvases());
             modal.Close();
             UnityEngine.Object.DestroyImmediate(modalGo);

@@ -118,7 +118,7 @@ namespace PlanetDiscover.Presentation
                 {
                     float u = (x + 0.5f) / n * 2f - 1f, v = (y + 0.5f) / n * 2f - 1f;
                     float ang = Mathf.Atan2(v, u);
-                    float rim = 0.72f + 0.18f * Mathf.Sin(ang * 5f + 1.3f) + 0.08f * Mathf.Sin(ang * 11f);
+                    float rim = 0.70f + 0.07f * Mathf.Sin(ang * 3f + 1.3f) + 0.05f * Mathf.Sin(ang * 7f + 0.4f); // pedra irregular, não estrela
                     float r = Mathf.Sqrt(u * u + v * v);
                     float a = r < rim ? 1f : Mathf.Clamp01(1f - (r - rim) * 14f);
                     float shade = Mathf.Lerp(1f, 0.55f, Mathf.Clamp01((u + v + 1f) * 0.5f)); // luz de cima-esquerda
@@ -391,9 +391,9 @@ namespace PlanetDiscover.Presentation
                 var m = _smoke.main;
                 m.startLifetime = new ParticleSystem.MinMaxCurve(1.4f, 2.3f);
                 m.startSpeed = new ParticleSystem.MinMaxCurve(0.3f, 0.9f);
-                m.startSize = new ParticleSystem.MinMaxCurve(0.9f, 1.8f);
+                m.startSize = new ParticleSystem.MinMaxCurve(1.1f, 2.2f);
                 m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-                m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.16f, 0.03f, 0.24f, 0.75f), new Color(0.05f, 0.01f, 0.08f, 0.85f));
+                m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.30f, 0.07f, 0.45f, 0.70f), new Color(0.07f, 0.01f, 0.11f, 0.85f)); // miasma violeta-escuro (lê no chão escuro)
                 m.gravityModifier = -0.06f;
                 var sh = _smoke.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Circle; sh.radius = 1f; sh.rotation = new Vector3(-90f, 0f, 0f);
                 var col = _smoke.colorOverLifetime; col.enabled = true;
@@ -429,7 +429,7 @@ namespace PlanetDiscover.Presentation
                 var m = _debris.main;
                 m.startLifetime = new ParticleSystem.MinMaxCurve(0.7f, 1.2f);
                 m.startSpeed = new ParticleSystem.MinMaxCurve(3.0f, 6.5f);
-                m.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.26f);
+                m.startSize = new ParticleSystem.MinMaxCurve(0.04f, 0.14f);
                 m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
                 m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.22f, 0.17f, 0.15f, 1f), new Color(0.10f, 0.08f, 0.09f, 1f));
                 m.gravityModifier = 2.2f;
@@ -600,7 +600,7 @@ namespace PlanetDiscover.Presentation
                 _smoke.Play(true);
                 var ee = _embers.emission; ee.rateOverTime = _boss ? 16f : 9f;
                 _embers.Play(true);
-                if (_usesDirt) _debris.Emit(_boss ? 26 : 16);
+                if (_usesDirt) _debris.Emit(_boss ? 22 : 12);
                 SfxLibrary.PlayAt("monsters", "respawn", transform.position, _boss ? 1f : 0.7f);
                 SfxLibrary.PlayAt("skills", "impact_dark", transform.position, _boss ? 0.8f : 0.4f);
             }

@@ -168,7 +168,7 @@ namespace PlanetDiscover.Presentation
                 {
                     // Puxadas: sobe em 3 trancos (mão, cabeça, tronco) — "se arrastando para fora"
                     float pulls = r + 0.07f * Mathf.Sin(r * Mathf.PI * 6f) * inv;
-                    float k = 1f - Mathf.Pow(1f - Mathf.Clamp01(pulls), 2.2f);
+                    float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(pulls)); // começa devagar (cavando), acelera, assenta
                     dy = -h * 1.02f * (1f - k);
                     pitch = Mathf.Lerp(42f, 0f, Mathf.SmoothStep(0f, 1f, r)) + 5f * Mathf.Sin(t * 11f) * inv;
                     roll = 7f * Mathf.Sin(t * 8.3f) * inv * shake;
