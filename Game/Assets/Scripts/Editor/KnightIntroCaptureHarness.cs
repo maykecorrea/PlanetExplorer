@@ -82,9 +82,10 @@ namespace PlanetDiscover.Editor
             _rt.Create();
             _cam.targetTexture = _rt;
 
-            // herói chegando pelo topo da trilha (68,28), olhando para ele
+            // herói chegando ao platô pela trilha (67,27) — dentro do raio do gatilho —, olhando para ele
             var nav = ctrl.NavGraph;
-            Teleport(ctrl, nav.CellCenterX(68), nav.CellCenterZ(28));
+            Teleport(ctrl, nav.CellCenterX(67), nav.CellCenterZ(27), ValeriusMeditationHill.PlateauY);
+            log.AppendLine($"hero arrive pos={ctrl.HeroTransform.position:F2} groundY={ctrl.CurrentHeroGroundY:F2} withinTrigger={MeditatingMentorCutsceneRules.IsWithinTrigger(ctrl.HeroTransform.position.x, ctrl.CurrentHeroGroundY, ctrl.HeroTransform.position.z, hill.MentorSeatPoint.x, hill.MentorSeatPoint.y, hill.MentorSeatPoint.z)}");
             ctrl.FaceHeroTowards(mentor.position);
             ctrl.HeroAnimator?.EvaluateGraphStepForBatch(0.2f);
             Physics.SyncTransforms();
@@ -144,11 +145,11 @@ namespace PlanetDiscover.Editor
             foreach (var c in party.GetComponentsInChildren<Canvas>(true)) if (c.isRootCanvas) c.enabled = on;
         }
 
-        private static void Teleport(KharDunSceneRuntimeController ctrl, float x, float z)
+        private static void Teleport(KharDunSceneRuntimeController ctrl, float x, float z, float expectedY)
         {
-            ctrl.CameraFocusPoint = new Vector3(x, ctrl.NavGraph.CellWorldY(ctrl.NavGraph.WorldToCell(x, z, out int gx, out int gy) ? gx : 0, gy), z);
+            ctrl.CameraFocusPoint = new Vector3(x, expectedY, z);
             var hero = ctrl.HeroTransform;
-            float g = HeroRuntimeSpawnAndLocomotion.SampleGroundY(ctrl.CameraFocusPoint, ctrl.CameraFocusPoint.y, hero, ctrl.PartnerTransform);
+            float g = HeroRuntimeSpawnAndLocomotion.SampleGroundY(ctrl.CameraFocusPoint, expectedY, hero, ctrl.PartnerTransform);
             ctrl.CameraFocusPoint = new Vector3(x, g, z);
             if (hero != null) hero.position = new Vector3(x, g, z);
             ctrl.SimulateMovementStep(Vector2.zero, 1f / 30f);

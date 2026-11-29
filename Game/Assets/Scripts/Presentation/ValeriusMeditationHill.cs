@@ -216,6 +216,7 @@ namespace PlanetDiscover.Presentation
                     Mentor = mentorGo != null ? mentorGo.transform : null,
                     Pose = mentorGo != null ? mentorGo.GetComponent<MeditationPoseDriver>() : null,
                     Kneel = mentorGo != null ? mentorGo.GetComponent<KneelingBladePoseDriver>() : null,
+                    KneelStoneY = mentorGo != null && mentorGo.GetComponent<KneelingBladePoseDriver>() != null ? mentorGo.GetComponent<KneelingBladePoseDriver>().GroundY : PlateauY,
                     MentorSeatPoint = CellCenter(66, 27, PlateauY)
                 };
             }
@@ -263,6 +264,8 @@ namespace PlanetDiscover.Presentation
         public const string StoneHeapName = "ValeriusKneelStoneHeap";
         /// <summary>Altura máxima do monte acima do platô: abaixo do degrau do herói (0,6 m) — ele sobe, nunca vira parede.</summary>
         public const float StoneHeapMaxHeight = 0.42f;
+        /// <summary>Topo do monte onde os joelhos apoiam, acima do platô.</summary>
+        public const float KneelStoneTopAbovePlateau = 0.36f;
 
         /// <summary>
         /// Monte de pedras sob os joelhos de Valerius (igual ao vídeo): um aglomerado largo e baixo no centro + pedras
@@ -273,27 +276,37 @@ namespace PlanetDiscover.Presentation
         {
             var group = new GameObject(StoneHeapName).transform;
             group.SetParent(parent, false);
-            float topY = PlateauY + 0.3f;
+            // Topo fixo do monte (onde os joelhos apoiam). Não confia no colisor _col (casco mais largo que o visual):
+            // pedras-núcleo pequenas vão exatamente sob cada joelho e canela, com o topo nesta altura.
+            float topY = PlateauY + KneelStoneTopAbovePlateau;
             var main = SpawnProp("prop_rock_cluster", group);
             if (main != null)
             {
                 var m = EnvPropMaterial("prop_rock_cluster");
                 if (m != null) foreach (var r in main.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = m;
-                FitAndPlace(main, new Vector3(seat.x, PlateauY - 0.06f, seat.z), 37f, StoneHeapMaxHeight + 0.06f, 1.65f, 0f, 0f);
+                FitAndPlace(main, new Vector3(seat.x, PlateauY - 0.06f, seat.z), 37f, KneelStoneTopAbovePlateau + 0.02f, 1.75f, 0f, 0f);
                 if (AddPropCollider(main, "prop_rock_cluster")) res.ColliderCount++;
                 res.PropCount++;
-                Physics.SyncTransforms();
-                // topo real sob os joelhos: o ponto mais alto da pedra num raio de ~25 cm do centro
-                float best = float.NegativeInfinity;
-                for (int i = 0; i < 9; i++)
-                {
-                    float ox = (i % 3 - 1) * 0.22f, oz = (i / 3 - 1) * 0.22f;
-                    var o = new Vector3(seat.x + ox, PlateauY + 2.5f, seat.z + oz);
-                    foreach (var h in Physics.RaycastAll(o, Vector3.down, 4f, ~0, QueryTriggerInteraction.Ignore))
-                        if (h.collider != null && h.collider.transform.IsChildOf(main.transform)) best = Mathf.Max(best, h.point.y);
-                }
-                Bounds b = RenderBounds(main);
-                topY = float.IsInfinity(best) ? b.max.y - 0.08f : Mathf.Min(best, b.max.y - 0.03f);
+            }
+            Quaternion yawQ = Quaternion.Euler(0f, MentorYawDegrees, 0f);
+            Vector3 fw = yawQ * Vector3.forward, rt = yawQ * Vector3.right;
+            // (frente, lado, pegada, giro): joelhos um pouco à frente do quadril; canelas e pés para trás
+            var core = new[]
+            {
+                (0.16f, -0.17f, 0.62f, 23f), (0.16f, 0.17f, 0.58f, 151f),
+                (-0.26f, -0.15f, 0.56f, 260f), (-0.26f, 0.15f, 0.6f, 75f), (-0.02f, 0f, 0.7f, 312f),
+            };
+            foreach (var (f, sd, foot, yaw) in core)
+            {
+                var go = SpawnProp("prop_rock_cluster", group);
+                if (go == null) continue;
+                go.name = "KneelCoreStone";
+                var m = EnvPropMaterial("prop_rock_cluster");
+                if (m != null) foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = m;
+                Vector3 p = seat + fw * f + rt * sd;
+                FitAndPlace(go, new Vector3(p.x, PlateauY - 0.08f, p.z), yaw, KneelStoneTopAbovePlateau + 0.08f, foot, 3f, -2f);
+                SetNoCollision(go);
+                res.PropCount++;
             }
             // cascalho em volta (baixo, sem colisor)
             var rubble = new[]

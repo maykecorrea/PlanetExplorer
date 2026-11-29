@@ -240,7 +240,7 @@ namespace PlanetDiscover.Presentation
             // --- Espada na horizontal à frente da cintura (punho na mão direita, lâmina para a esquerda dele).
             Vector3 pelvis = _hips.position;
             float rise = 0.006f * b;
-            Vector3 grip = pelvis + up * (0.13f + rise) + fwd * 0.40f + right * 0.30f;
+            Vector3 grip = pelvis + up * (0.16f + rise) + fwd * 0.35f + right * 0.28f;
             Vector3 bladeDir = (-right + fwd * 0.03f).normalized;
             Vector3 support = grip + bladeDir * 0.60f - up * 0.035f;
 

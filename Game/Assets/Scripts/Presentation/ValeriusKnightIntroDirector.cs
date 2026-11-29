@@ -37,7 +37,8 @@ namespace PlanetDiscover.Presentation
 
         public bool IsFading => _afterFade != null;
         /// <summary>Fade/encenação em andamento: herói, atalhos e prompts ficam travados.</summary>
-        public bool IsBlockingInput => IsFading || Sequence.Stage == KnightIntroStage.StandingReveal;
+        public bool IsBlockingInput => IsFading || _revealing;
+        private bool _revealing;
         public bool TwoShotActive => _twoShot;
         public Vector3 TwoShotCameraPosition => _camPos;
         public Vector3 TwoShotLookPoint => _camLook;
@@ -100,13 +101,13 @@ namespace PlanetDiscover.Presentation
 
         // ================================================================== gatilho → vídeo
         /// <summary>Fade para o preto e então o vídeo em tela cheia. Em edit mode/batch chama na hora.</summary>
-        public void FadeToBlackThen(Action next)
+        public void FadeToBlackThen(Action next, bool clearAfter = true)
         {
             if (!Application.isPlaying) { next?.Invoke(); return; }
             EnsureFader();
             StartFade(_alpha, 1f, FadeToVideoSeconds, 0f, () =>
             {
-                SetAlpha(0f); // o vídeo tem fundo preto próprio (e entra com fade); o véu não pode cobri-lo
+                if (clearAfter) SetAlpha(0f); // o vídeo tem fundo preto próprio (e entra com fade); o véu não pode cobri-lo
                 next?.Invoke();
             });
         }
@@ -121,9 +122,11 @@ namespace PlanetDiscover.Presentation
         public void RevealStandingThen(Action startDialogue)
         {
             if (Sequence.Stage != KnightIntroStage.StandingReveal) Sequence.BeginRevealWithoutVideo(Progress);
+            _revealing = true;
             StageStandingBesideHero();
             Action go = () =>
             {
+                _revealing = false;
                 Sequence.NotifyRevealFinished();
                 _dialogueSeenOpen = false;
                 _dialogueWait = 0f;
@@ -153,7 +156,7 @@ namespace PlanetDiscover.Presentation
             Scene.FaceHeroTowards(mentor.position);
             var ac = mentor.GetComponent<HeroAnimationController>();
             if (ac != null && !Application.isPlaying) ac.EvaluateGraphStepForBatch(0.3f);
-            ComputeTwoShot(hero.position, mentor.position);
+            ComputeTwoShot(hero.position, mentor.position, Mathf.Min(groundY, Scene.CurrentHeroGroundY));
             _twoShot = true;
             ApplyTwoShot();
         }
@@ -181,7 +184,7 @@ namespace PlanetDiscover.Presentation
         }
 
         // ================================================================== câmera de diálogo
-        private void ComputeTwoShot(Vector3 hero, Vector3 knight)
+        private void ComputeTwoShot(Vector3 hero, Vector3 knight, float groundY)
         {
             Vector3 mid = (hero + knight) * 0.5f;
             Vector3 axis = knight - hero; axis.y = 0f;
@@ -190,21 +193,63 @@ namespace PlanetDiscover.Presentation
             Vector3 n = Vector3.Cross(Vector3.up, axis);
             Vector3 camBack = -(Quaternion.Euler(0f, -35f, 0f) * Vector3.forward);
             if (Vector3.Dot(n, camBack) < 0f) n = -n;
-            float groundY = Scene != null ? Scene.CurrentHeroGroundY : Mathf.Min(hero.y, knight.y);
             _camLook = new Vector3(mid.x, groundY + 1.32f, mid.z) - axis * 0.12f;
             // 3/4 mais aberto para o lado do herói: Valerius (quem fala primeiro) fica mais de frente para a câmera
-            Vector3 dir = (n * 0.92f - axis * 0.38f).normalized;
+            Vector3 baseDir = (n * 0.92f - axis * 0.38f).normalized;
             float dist = 3.6f + sep * 0.75f;
-            Vector3 cam = _camLook + dir * dist + Vector3.up * 0.75f;
-            // não atravessa a rocha do pico: encosta antes do que estiver no caminho
-            if (Physics.Linecast(_camLook, cam, out var hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            Vector3 headH = new Vector3(hero.x, groundY + 1.55f, hero.z), headK = new Vector3(knight.x, groundY + 1.65f, knight.z);
+            // procura o 1º ângulo limpo (nem rocha nem chão entre a lente e os dois rostos); senão o menos ruim encostado
+            float[] yaws = { 0f, 22f, -22f, 45f, -45f, 70f, -70f, 180f, 158f, -158f };
+            float[] lifts = { 0.75f, 1.6f };
+            Vector3 best = _camLook + baseDir * dist + Vector3.up * 0.75f;
+            bool found = false;
+            foreach (float lift in lifts)
             {
-                bool actor = hit.transform.IsChildOf(Mentor) || (Scene.HeroTransform != null && hit.transform.IsChildOf(Scene.HeroTransform));
-                if (!actor) cam = _camLook + (cam - _camLook).normalized * Mathf.Max(2.2f, hit.distance - 0.35f);
+                foreach (float yaw in yaws)
+                {
+                    Vector3 dir = Quaternion.Euler(0f, yaw, 0f) * baseDir;
+                    Vector3 cam = _camLook + dir * dist + Vector3.up * lift;
+                    if (ShotIsClear(cam, headH, headK, groundY)) { best = cam; found = true; break; }
+                }
+                if (found) break;
             }
-            _camPos = cam;
+            if (!found)
+            {
+                // encosta antes da rocha (do lado de fora, nunca dentro)
+                if (Blocked(_camLook, best, out float hd)) best = _camLook + (best - _camLook).normalized * Mathf.Max(1.6f, hd - 0.4f);
+            }
+            _camPos = best;
             _camFov = 38f;
         }
+
+        private bool ShotIsClear(Vector3 cam, Vector3 headH, Vector3 headK, float groundY)
+        {
+            // chão sob a lente: a câmera nunca fica enterrada
+            if (Physics.Raycast(new Vector3(cam.x, cam.y + 30f, cam.z), Vector3.down, out var g, 60f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                && !IsActor(g.transform) && g.point.y > cam.y - 0.5f) return false;
+            if (Physics.CheckSphere(cam, 0.3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
+            return !Blocked(cam, headH, out _) && !Blocked(cam, headK, out _) && !Blocked(headH, cam, out _) && !Blocked(headK, cam, out _)
+                   && !Blocked(cam, _camLook, out _);
+        }
+
+        private bool Blocked(Vector3 from, Vector3 to, out float dist)
+        {
+            dist = 0f;
+            Vector3 d = to - from;
+            float len = d.magnitude;
+            if (len < 1e-3f) return false;
+            foreach (var h in Physics.RaycastAll(from, d / len, len, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                if (IsActor(h.transform)) continue;
+                dist = h.distance;
+                return true;
+            }
+            return false;
+        }
+
+        private bool IsActor(Transform t) =>
+            (Mentor != null && t.IsChildOf(Mentor)) || (Scene != null && Scene.HeroTransform != null && t.IsChildOf(Scene.HeroTransform))
+            || (Scene != null && Scene.PartnerTransform != null && t.IsChildOf(Scene.PartnerTransform));
 
         private void ApplyTwoShot()
         {

@@ -1178,7 +1178,9 @@ namespace PlanetDiscover.Presentation
             // Retomada (vídeo visto num save antigo, falas não): ele levanta e vai para o lado do herói antes das falas
             if (_knightIntro != null && _knightIntro.Sequence.Stage != KnightIntroStage.Dialogue && !_knightIntro.IsFading)
             {
-                _knightIntro.RevealStandingThen(() => StartValeriusEncounterDialogueNow(captureCamera));
+                // mesma encenação do fim do vídeo: escurece, ele aparece em pé ao lado do herói, clareia, falas
+                var ki = _knightIntro;
+                ki.FadeToBlackThen(() => ki.RevealStandingThen(() => StartValeriusEncounterDialogueNow(captureCamera)), clearAfter: false);
                 return;
             }
             StartValeriusEncounterDialogueNow(captureCamera);
