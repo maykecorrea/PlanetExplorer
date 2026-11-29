@@ -377,6 +377,8 @@ namespace PlanetDiscover.Presentation
 
             var r = ps.GetComponent<ParticleSystemRenderer>();
             r.renderMode = mode;
+            r.alignment = ParticleSystemRenderSpace.View; // pool: um uso de chão (Local, VfxGroundAlign) não vaza para o próximo
+            if (pooled && r.renderMode == ParticleSystemRenderMode.HorizontalBillboard) ps.transform.rotation = Quaternion.identity;
             if (mode == ParticleSystemRenderMode.Stretch) { r.velocityScale = 0.06f; r.lengthScale = 2.2f; }
             r.sharedMaterial = MaterialFor(tex, SkillVfxFlipbooks.IsValid(fb));
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -545,10 +547,10 @@ namespace PlanetDiscover.Presentation
             {
                 var ps = MakeParticles(null, "SkillShockwaveFlip", tex, fb, Hdr(primary, 1.8f), radius * 2f, fb.DurationSeconds, fb.DurationSeconds, 0f, false, 0f, 1, true,
                     0f, ParticleSystemRenderMode.HorizontalBillboard);
-                ps.transform.position = pos;
+                PlaceGroundParticles(ps, pos, radius);
                 return;
             }
-            var drv = AcquireGroundDecal(pos);
+            var drv = AcquireGroundDecal(pos, radius);
             drv.Begin(VfxShaderKind.ShockwaveRing, VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.ShockwaveRing), primary, secondary, radius, seconds, true);
         }
 
@@ -556,11 +558,19 @@ namespace PlanetDiscover.Presentation
         public const string ChainArcPoolKey = "skill_chain_arc";
 
         /// <summary>Disco no chão do pool (onda de choque / telegraph / marca residual).</summary>
-        public static SkillVfxGroundDecal AcquireGroundDecal(Vector3 pos)
+        public static SkillVfxGroundDecal AcquireGroundDecal(Vector3 pos, float radius = 0f)
         {
             var pooled = VfxPool.Acquire(GroundDecalPoolKey, () => new GameObject("SkillGroundDecal", typeof(SkillVfxGroundDecal)));
-            pooled.transform.position = pos;
-            pooled.transform.rotation = Quaternion.identity;
+            // plano na normal do terreno sob o ponto (rampa), mesma folga acima do chão que o chamador pediu
+            Vector3 n = Vector3.up;
+            Vector3 p = pos;
+            if (VfxGroundAlign.TrySampleGround(pos, out var g, out var gn, null, null, 0.5f, 1.2f))
+            {
+                n = radius > 0.5f ? VfxGroundAlign.SampleAreaNormal(pos, radius) : gn;
+                p = g + n * Mathf.Max(0.02f, pos.y - g.y);
+            }
+            pooled.transform.position = p;
+            pooled.transform.rotation = VfxGroundAlign.GroundRotation(n);
             pooled.SetSafetyLifetime(30f);
             return pooled.GetComponent<SkillVfxGroundDecal>();
         }
@@ -571,14 +581,29 @@ namespace PlanetDiscover.Presentation
         {
             if (!CanSpawn || radius <= 0.05f) return;
             seconds = Mathf.Max(0.15f, seconds);
-            AcquireGroundDecal(center + Vector3.up * 0.05f).Begin(VfxShaderKind.TacticalGroundField, FieldRingTexture(), primary, secondary, radius, seconds, false);
+            AcquireGroundDecal(center + Vector3.up * 0.05f, radius).Begin(VfxShaderKind.TacticalGroundField, FieldRingTexture(), primary, secondary, radius, seconds, false);
             var tex = SkillVfxFlipbooks.TryLoad("skill_ground_rune_loop", out var fb);
             if (tex != null)
             {
                 var ps = MakeParticles(null, "SkillTelegraphRune", tex, fb, new Color(primary.r, primary.g, primary.b, 0.8f), radius * 2f, seconds, seconds, 0f, false, 0f, 1, true,
                     0f, ParticleSystemRenderMode.HorizontalBillboard);
-                ps.transform.position = center + Vector3.up * 0.07f;
+                PlaceGroundParticles(ps, center + Vector3.up * 0.07f, radius);
             }
+        }
+
+        /// <summary>Flipbook de chão (onda, runa, marca): pousa no terreno e deita o quad na normal (VfxGroundAlign).</summary>
+        public static void PlaceGroundParticles(ParticleSystem ps, Vector3 pos, float radius)
+        {
+            if (ps == null) return;
+            Vector3 n = Vector3.up;
+            Vector3 p = pos;
+            if (VfxGroundAlign.TrySampleGround(pos, out var g, out var gn, null, null, 0.5f, 1.2f))
+            {
+                n = radius > 0.5f ? VfxGroundAlign.SampleAreaNormal(pos, radius) : gn;
+                p = g + n * Mathf.Max(0.02f, pos.y - g.y);
+            }
+            ps.transform.position = p;
+            VfxGroundAlign.AlignGroundParticles(ps, n, Vector3.forward);
         }
 
         // ===================== Ricochete / canalização =====================

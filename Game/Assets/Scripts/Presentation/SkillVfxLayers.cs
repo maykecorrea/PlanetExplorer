@@ -225,7 +225,7 @@ namespace PlanetDiscover.Presentation
                     float size = area ? Mathf.Max(1.4f, radius * 1.4f) : 1.5f * scale;
                     var mark = SkillWorldVfx.MakeParticles(null, "SkillResidueMark", markTex, null, new Color(c1.r * 1.3f, c1.g * 1.3f, c1.b * 1.3f, 0.85f),
                         size, 1.3f, 1.3f, 0f, false, 0f, 1, true, 0f, ParticleSystemRenderMode.HorizontalBillboard, false, 1.06f);
-                    mark.transform.position = new Vector3(pos.x, groundY + 0.04f, pos.z);
+                    SkillWorldVfx.PlaceGroundParticles(mark, new Vector3(pos.x, groundY + 0.04f, pos.z), size * 0.5f);
                 }
             }
 

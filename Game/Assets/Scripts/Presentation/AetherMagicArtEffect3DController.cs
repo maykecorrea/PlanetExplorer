@@ -371,6 +371,8 @@ namespace PlanetDiscover.Presentation
         private Vector3 _target;
         private Vector3 _dirFlat;
         private Vector3 _rightFlat;
+        private Vector3 _tGroundBase, _cGroundBase;
+        private Vector3 _tGroundNormal = Vector3.up, _cGroundNormal = Vector3.up;
         private float _scale = 1f;
         private bool _isQuantumSpec;
         private Transform _follow;
@@ -381,6 +383,26 @@ namespace PlanetDiscover.Presentation
             _follow = follow;
             _followOrigin = follow != null ? follow.position : Vector3.zero;
         }
+
+        private static Vector3 SnapToGround(Vector3 pos, out Vector3 normal)
+        {
+            normal = Vector3.up;
+            if (VfxGroundAlign.TrySampleGround(pos, out var p, out var n, null, null, 0.6f, 1.5f))
+            {
+                normal = n;
+                return p + n * 0.06f;
+            }
+            return pos + Vector3.up * 0.06f;
+        }
+
+        private Vector3 GroundNormalNear(Vector3 center)
+        {
+            if (VfxMeshBasis.XzDistance(center, _tGroundBase) < 0.6f && Mathf.Abs(center.y - _tGroundBase.y) < 0.35f) return _tGroundNormal;
+            if (VfxMeshBasis.XzDistance(center, _cGroundBase) < 0.6f && Mathf.Abs(center.y - _cGroundBase.y) < 0.35f) return _cGroundNormal;
+            return Vector3.up;
+        }
+
+        public Vector3 TargetGroundNormalForTests => _tGroundNormal;
 
         private Vector3 Followed(Vector3 world)
             => _follow == null ? world : world + (_follow.position - _followOrigin);
@@ -433,16 +455,19 @@ namespace PlanetDiscover.Presentation
 
             Color c1 = spec.PrimaryColor;
             Color c2 = spec.SecondaryColor;
-            Vector3 tGround = targetPos + Vector3.up * 0.06f;
-            Vector3 cGround = casterPos + Vector3.up * 0.06f;
-            Quaternion lookRot = Quaternion.LookRotation(_dirFlat, Vector3.up);
+            // Chão de verdade sob o alvo e o conjurador (normal da rampa para anéis/decais; VfxGroundAlign)
+            Vector3 tGround = SnapToGround(targetPos, out _tGroundNormal);
+            Vector3 cGround = SnapToGround(casterPos, out _cGroundNormal);
+            _tGroundBase = tGround;
+            _cGroundBase = cGround;
+            Quaternion lookRot = VfxGroundAlign.SwingFrame(_dirFlat);
 
             switch (spec.VfxPattern)
             {
                 // ==================== FÍSICAS & CINÉTICAS ====================
                 case MagicArtEffectPattern.BasicAetherSlash:
-                    AddSlash(_target, lookRot * Quaternion.Euler(28f, 0f, -35f), 1.05f * _scale, -70f, 150f, 0.14f, c1, 0f, 0.36f);
-                    AddSlash(_target, lookRot * Quaternion.Euler(28f, 0f, -35f), 0.96f * _scale, -60f, 140f, 0.06f, c2, 0.03f, 0.34f);
+                    AddSlash(_target, lookRot * Quaternion.Euler(8f, 0f, -12f), 1.05f * _scale, -70f, 150f, 0.14f, c1, 0f, 0.36f);
+                    AddSlash(_target, lookRot * Quaternion.Euler(8f, 0f, -12f), 0.96f * _scale, -60f, 140f, 0.06f, c2, 0.03f, 0.34f);
                     AddBurst(_target, c2, 14, 0.14f, 3.2f, 0.4f);
                     break;
 
@@ -1275,6 +1300,9 @@ namespace PlanetDiscover.Presentation
 
         private void AddRing(Vector3 center, Quaternion rot, int segs, float r0, float r1, float y0, float y1, float width, float spin, Color col, float delay, float dur)
         {
+            // Anel de chão (sem rotação da coreografia, rente ao solo): deita na normal do terreno sob ele.
+            if (Quaternion.Angle(rot, Quaternion.identity) < 0.5f && Mathf.Max(y0, y1) <= 0.3f)
+                rot = VfxGroundAlign.Tilt(GroundNormalNear(center));
             // Upgrade AAA: projeta Selo Rúnico de ANU ou Relógio Quântico (GroundRuneDecal) + Anel Shockwave em pool!
             VfxTextureKind decalTex = _isQuantumSpec ? VfxTextureKind.QuantumClock : VfxTextureKind.AnuCircle;
             bool isExpandingShock = r1 > r0 * 1.45f && r0 < 0.6f;
@@ -1353,10 +1381,50 @@ namespace PlanetDiscover.Presentation
             RegisterDuration(delay, dur);
         }
 
+        /// <summary>Raio da meia-lua do vfx_slash_arc.fbx (vértices em ±1,35).</summary>
+        public const float SlashArcMeshRadius = 1.35f;
+
+        /// <summary>
+        /// Slash centrado no alvo, mas alvo ao alcance da arma: recentra no peito do atacante (_caster),
+        /// abre o raio até o alvo e deixa o giro simétrico à direção do ataque. Planos muito inclinados
+        /// (corte vertical/cruzado) continuam no alvo — girar em volta do herói cortaria o corpo dele.
+        /// </summary>
+        private void ResolveSwingArc(ref Vector3 center, Quaternion rot, ref float radius, ref float startDeg, float sweepDeg)
+        {
+            if (Mathf.Abs(sweepDeg) > 300f) return; // giro 360° já é em volta de quem gira
+            if ((center - _target).sqrMagnitude > 0.35f * 0.35f) return;
+            float reach = VfxMeshBasis.XzDistance(_caster, _target);
+            if (reach > VfxGroundAlign.MeleeSwingMaxReach) return;
+            if (!VfxGroundAlign.IsNearHorizontalPlane(rot)) return;
+            center = _caster;
+            radius = Mathf.Clamp(reach + 0.3f, radius, radius * 1.8f);
+            float fwd = VfxGroundAlign.ArcAngleOf(rot, _dirFlat);
+            startDeg = fwd - sweepDeg * 0.5f;
+        }
+
+        /// <summary>Último arco montado (centro, referencial, raio, ângulos) — auditoria em testes.</summary>
+        public bool TryGetSlashForTests(int index, out Vector3 center, out Quaternion frame, out float radius, out float startDeg, out float sweepDeg)
+        {
+            center = default; frame = Quaternion.identity; radius = 0f; startDeg = 0f; sweepDeg = 0f;
+            if (index < 0 || index >= _slashes.Count) return false;
+            var sl = _slashes[index];
+            center = sl.Center; frame = sl.Rot; radius = sl.Radius; startDeg = sl.StartDeg; sweepDeg = sl.SweepDeg;
+            return true;
+        }
+
+        public int SlashCountForTests => _slashes.Count;
+
         private void AddSlash(Vector3 center, Quaternion rot, float radius, float startDeg, float sweepDeg, float width, Color col, float delay, float dur)
         {
-            // Upgrade AAA: Meia-lua 3D real (vfx_slash_arc.fbx) com ErosionSlash + Pincelada Anime + Dissolve de Fumaça!
-            float s = Mathf.Max(0.45f, radius * 0.92f);
+            // Arco de golpe no plano do swing (XZ de rot), sem herdar bone nem câmera (VfxGroundAlign, t418u).
+            // Corpo a corpo: o arco gira em volta do PEITO do atacante, simétrico à direção do ataque, e passa pelo alvo.
+            ResolveSwingArc(ref center, rot, ref radius, ref startDeg, sweepDeg);
+
+            // Meia-lua 3D (vfx_slash_arc.fbx) com ErosionSlash: após a correção de eixo (VfxMeshBasis) a barriga fica em +Z
+            // e o plano no XZ. A malha acompanha a linha do arco: nasce a 1/4 do giro e termina a 3/4, no mesmo raio.
+            float theta0 = startDeg + sweepDeg * 0.25f;
+            float theta1 = startDeg + sweepDeg * 0.75f;
+            float k = radius / SlashArcMeshRadius;
             AddPooledMeshFx(
                 Mathf.Abs(sweepDeg) > 200f ? VfxMeshKind.SlashDoubleCross : VfxMeshKind.SlashArc,
                 VfxShaderKind.ErosionSlash,
@@ -1368,11 +1436,11 @@ namespace PlanetDiscover.Presentation
                 center,
                 center,
                 0f,
-                rot * Quaternion.Euler(0f, startDeg, 0f),
-                new Vector3(0f, sweepDeg * 1.15f, 0f),
-                Vector3.one * (s * 0.72f),
-                Vector3.one * (s * 1.12f),
-                Vector3.one * (s * 1.24f),
+                VfxGroundAlign.ArcMeshRotation(rot, theta0),
+                new Vector3(0f, VfxGroundAlign.ArcMeshSpinDegPerSec(theta0, theta1, dur), 0f),
+                Vector3.one * (k * 0.86f),
+                Vector3.one * k,
+                Vector3.one * (k * 1.06f),
                 delay,
                 dur,
                 animateDissolve: true);

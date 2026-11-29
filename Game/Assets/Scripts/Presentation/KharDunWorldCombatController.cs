@@ -1619,13 +1619,12 @@ namespace PlanetDiscover.Presentation
             return lr;
         }
 
+        /// <summary>Anel no chão (seleção, alvo, clique, telegraph): plano na normal do terreno, fita deitada (VfxGroundAlign).</summary>
         private static void PlaceRing(LineRenderer lr, Vector3 center, float radius)
         {
-            for (int i = 0; i < lr.positionCount; i++)
-            {
-                float a = i / (float)lr.positionCount * Mathf.PI * 2f;
-                lr.SetPosition(i, center + new Vector3(Mathf.Cos(a) * radius, 0.08f, Mathf.Sin(a) * radius));
-            }
+            if (lr == null) return;
+            Vector3 n = Application.isPlaying ? VfxGroundAlign.SampleAreaNormal(center, radius) : Vector3.up;
+            VfxGroundAlign.ConformLineRing(lr, center, radius, n, 0.08f);
         }
 
         private void ShowClickMarker(Vector3 p)
