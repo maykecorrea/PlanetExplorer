@@ -104,11 +104,45 @@ namespace PlanetDiscover.Presentation.Party
             PartnerPortraitRig.ExcludeFromCamera(scene.TacticalCamera);
             EnsureUi(hudCanvasRoot);
             RestorePartyFromSave();
+            HookMeditatingIntroCompleted(true);
+        }
+
+        // ---------- Gancho DS-27 (feat/meditating-npc) ----------
+        // Aquele branch expõe `public static event Action<KharDunSceneRuntimeController> ValeriusPartyJoinRequested`,
+        // disparado no Completed do vídeo de meditação (tocado, pulado, com erro ou ausente). Ainda não está mesclado
+        // aqui, então a inscrição é por reflexão: sem o evento é um no-op; com o merge passa a valer sem mudar código.
+        public const string MeditatingJoinEventName = "ValeriusPartyJoinRequested";
+        private Delegate _meditatingHandler;
+        public bool IsHookedToMeditatingIntro => _meditatingHandler != null;
+
+        private void HookMeditatingIntroCompleted(bool on)
+        {
+            var ev = typeof(KharDunSceneRuntimeController).GetEvent(MeditatingJoinEventName,
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            if (ev == null || ev.EventHandlerType != typeof(Action<KharDunSceneRuntimeController>)) return;
+            if (on && _meditatingHandler == null)
+            {
+                _meditatingHandler = new Action<KharDunSceneRuntimeController>(OnMeditatingJoinRequested);
+                ev.AddEventHandler(null, _meditatingHandler);
+            }
+            else if (!on && _meditatingHandler != null)
+            {
+                ev.RemoveEventHandler(null, _meditatingHandler);
+                _meditatingHandler = null;
+            }
+        }
+
+        /// <summary>Vídeo de meditação acabou/foi pulado: diálogo → modal no mesmo frame, sem clique extra.</summary>
+        private void OnMeditatingJoinRequested(KharDunSceneRuntimeController scene)
+        {
+            if (scene != null && Scene != null && scene != Scene) return;
+            ContinueAfterExternalCutscene();
         }
 
         private void OnDestroy()
         {
             if (Active == this) Active = null;
+            HookMeditatingIntroCompleted(false);
             PartyUiInputGate.Set("dialogue", false);
             PartyUiInputGate.Set("join-modal", false);
             PartyUiInputGate.Set("ai-panel", false);
