@@ -173,6 +173,80 @@ namespace PlanetDiscover.Tests.EditMode
             }
         }
 
+        [Test]
+        public void MemberRow_StacksNameThenSubtitleThenHp_WithGapAndNoOverlap()
+        {
+            var host = new GameObject("AiPanelRowStackHost");
+            try
+            {
+                var panel = host.AddComponent<PartnerAiControlPanel>();
+                panel.Build(host.transform);
+                panel.Open(new PartnerAiSettings { MemberId = "valerius_korr" }, new List<PartyMemberView>
+                {
+                    new PartyMemberView
+                    {
+                        MemberId = "hero",
+                        Name = "Aelira",
+                        Role = "Líder · Herdeira de ANU",
+                        Hp = 107,
+                        MaxHp = 107,
+                        IsLeader = true,
+                        PortraitKey = CharacterPortraitCatalog.DefaultFemalePortraitId
+                    },
+                    new PartyMemberView
+                    {
+                        MemberId = "valerius_korr",
+                        Name = "Valerius",
+                        Role = "Grão-Arquiteto da Lâmina",
+                        Hp = 82,
+                        MaxHp = 90,
+                        PortraitKey = "valerius_korr"
+                    }
+                });
+                panel.ApplyAnim(2f);
+                Canvas.ForceUpdateCanvases();
+
+                int rows = 0;
+                foreach (var row in panel.CardRect.GetComponentsInChildren<RectTransform>(true))
+                {
+                    if (row.name == null || !row.name.StartsWith("Member")) continue;
+                    if (row.parent == null || row.parent.name != "Members") continue;
+                    rows++;
+                    var name = row.Find("Name") as RectTransform;
+                    var role = row.Find("Role") as RectTransform;
+                    var hp = row.Find("Hp") as RectTransform;
+                    Assert.IsNotNull(name);
+                    Assert.IsNotNull(role);
+                    Assert.IsNotNull(hp);
+
+                    float nameBottom = -name.anchoredPosition.y + name.sizeDelta.y;
+                    float roleTop = -role.anchoredPosition.y;
+                    float roleBottom = roleTop + role.sizeDelta.y;
+                    float hpTop = -hp.anchoredPosition.y;
+                    Assert.GreaterOrEqual(roleTop, nameBottom - 0.5f, row.name + ": subtítulo deve ficar abaixo do nome");
+                    Assert.GreaterOrEqual(hpTop, roleBottom + 4f - 0.5f, row.name + ": a barra de HP não pode cobrir o subtítulo");
+                    Assert.LessOrEqual(hpTop - roleBottom, 6.5f, row.name + ": folga entre subtítulo e barra deve ser 4–6 px");
+                    Assert.AreEqual(PartnerAiControlPanel.MemberRoleHeight, role.sizeDelta.y, 0.1f);
+                    Assert.AreEqual(PartnerAiControlPanel.MemberHpHeight, hp.sizeDelta.y, 0.1f);
+                    Assert.AreEqual(PartnerAiControlPanel.MemberRowHeight, row.sizeDelta.y, 0.1f);
+
+                    var roleTx = role.GetComponent<Text>();
+                    Assert.IsNotNull(roleTx);
+                    Assert.IsFalse(roleTx.resizeTextForBestFit, "Subtítulo é 1 linha com reticências, não best-fit");
+                    Assert.AreEqual(HorizontalWrapMode.Overflow, roleTx.horizontalOverflow);
+                    Assert.IsFalse(string.IsNullOrEmpty(roleTx.text));
+                    float roleW = role.rect.width > 1f ? role.rect.width : 380f + role.sizeDelta.x;
+                    Assert.LessOrEqual(roleTx.preferredWidth, roleW + 0.5f,
+                        row.name + ": subtítulo deve caber em 1 linha (reticências se for longo). texto=" + roleTx.text);
+                }
+                Assert.AreEqual(2, rows);
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
         private static RectTransform FindChild(Transform root, string name)
         {
             foreach (var t in root.GetComponentsInChildren<Transform>(true))

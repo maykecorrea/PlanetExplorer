@@ -36,8 +36,16 @@ namespace PlanetDiscover.Presentation.Party
         public const float Space8 = 8f;
         public const float Space12 = 12f;
         public const float Space16 = 16f;
-        public const float MemberRowHeight = 108f;
+        public const float MemberRowHeight = 112f;
         public const float MemberRowGap = 8f;
+        public const float MemberTextLeft = 124f;
+        public const float MemberTextRightPad = 212f;
+        public const float MemberRowPadTop = 16f;
+        public const float MemberNameHeight = 24f;
+        public const float MemberNameToRoleGap = 2f;
+        public const float MemberRoleHeight = 18f;
+        public const float MemberRoleToHpGap = 6f;
+        public const float MemberHpHeight = 20f;
         public const float ChipHeight = 44f;
         public const float ChipSpacing = 8f;
         public const float GroupTitleHeight = 20f;
@@ -424,18 +432,26 @@ namespace PlanetDiscover.Presentation.Party
             r.Initial = PartyUiKit.Label(slot, "I", "", PartyUiKit.TitleFont, 40, PartyUiKit.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
             PartyUiKit.Stretch((RectTransform)r.Initial.transform);
 
+            // Coluna de texto, de cima para baixo: nome, subtítulo (1 linha) e barra de HP com folga de 6 px.
+            float nameY = -MemberRowPadTop;
+            float roleY = nameY - MemberNameHeight - MemberNameToRoleGap;
+            float hpY = roleY - MemberRoleHeight - MemberRoleToHpGap;
             r.Name = PartyUiKit.Label(r.Root, "Name", "", PartyUiKit.TitleFont, 20, PartyUiKit.Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
-            PartyUiKit.Place((RectTransform)r.Name.transform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(124, -12), new Vector2(-212, 30));
+            PartyUiKit.Place((RectTransform)r.Name.transform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1),
+                new Vector2(MemberTextLeft, nameY), new Vector2(-MemberTextRightPad, MemberNameHeight));
             r.Name.resizeTextForBestFit = true;
             r.Name.resizeTextMinSize = 14;
             r.Name.resizeTextMaxSize = r.Name.fontSize;
+            r.Name.horizontalOverflow = HorizontalWrapMode.Overflow;
+            r.Name.verticalOverflow = VerticalWrapMode.Truncate;
             r.Role = PartyUiKit.Label(r.Root, "Role", "", PartyUiKit.BodyFont, 13, PartyUiKit.TextSoft, TextAnchor.MiddleLeft);
-            // termina antes do selo do modo (64 px + margem) e encolhe para caber ("Grão-Arquiteto da Lâmina")
-            PartyUiKit.Place((RectTransform)r.Role.transform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(124, -42), new Vector2(-212, 22));
-            r.Role.resizeTextForBestFit = true;
-            r.Role.resizeTextMinSize = 10;
-            r.Role.resizeTextMaxSize = 13;
-            var hpRt = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "Hp"), new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 0), new Vector2(124, 38), new Vector2(-206, 20));
+            PartyUiKit.Place((RectTransform)r.Role.transform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1),
+                new Vector2(MemberTextLeft, roleY), new Vector2(-MemberTextRightPad, MemberRoleHeight));
+            r.Role.resizeTextForBestFit = false;
+            r.Role.horizontalOverflow = HorizontalWrapMode.Overflow;
+            r.Role.verticalOverflow = VerticalWrapMode.Truncate;
+            var hpRt = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "Hp"), new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1),
+                new Vector2(MemberTextLeft, hpY), new Vector2(-MemberTextRightPad, MemberHpHeight));
             r.HpFill = PartyUiKit.HpBar(hpRt, out r.HpText);
             var gem = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "ModeGem"), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-14, -4), new Vector2(64, 64));
             PartyUiKit.Frame(gem, PartyUiKit.TexCardSlot, PartyUiKit.BorderSlot, 4f);
@@ -485,6 +501,38 @@ namespace PlanetDiscover.Presentation.Party
             return cut != null ? cut : m.Portrait;
         }
 
+
+        /// <summary>Subtítulo em uma linha só; se não couber, corta com reticências.</summary>
+        public static void SetSingleLineEllipsis(Text t, string value)
+        {
+            if (t == null) return;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.verticalOverflow = VerticalWrapMode.Truncate;
+            t.resizeTextForBestFit = false;
+            string s = value ?? "";
+            t.text = s;
+            var rt = (RectTransform)t.transform;
+            float maxW = rt.rect.width;
+            if (maxW <= 1f)
+            {
+                var parent = rt.parent as RectTransform;
+                float parentW = parent != null ? parent.rect.width : 0f;
+                if (parentW <= 1f) parentW = 380f;
+                maxW = Mathf.Max(8f, parentW + rt.sizeDelta.x);
+            }
+            if (string.IsNullOrEmpty(s) || t.preferredWidth <= maxW + 0.5f) return;
+            const string ell = "…";
+            int lo = 0, hi = s.Length, best = 0;
+            while (lo <= hi)
+            {
+                int mid = (lo + hi) / 2;
+                t.text = s.Substring(0, mid) + ell;
+                if (t.preferredWidth <= maxW + 0.5f) { best = mid; lo = mid + 1; }
+                else hi = mid - 1;
+            }
+            t.text = best > 0 ? s.Substring(0, best) + ell : ell;
+        }
+
         private void FillRow(MemberRow r, PartyMemberView m)
         {
             var portrait = ResolvePortrait(m);
@@ -493,7 +541,7 @@ namespace PlanetDiscover.Presentation.Party
             r.Portrait.uvRect = new Rect(0f, 0f, 1f, 1f);
             r.Initial.text = portrait != null ? "" : (string.IsNullOrEmpty(m.Name) ? "?" : m.Name.Substring(0, 1));
             r.Name.text = m.Name;
-            r.Role.text = m.IsDowned ? "CAÍDO — levanta no checkpoint" : m.Role;
+            SetSingleLineEllipsis(r.Role, m.IsDowned ? "CAÍDO — levanta no checkpoint" : m.Role);
             PartyUiKit.SetHp(r.HpFill, r.HpText, m.Hp, m.MaxHp);
             if (m.IsLeader)
             {
