@@ -116,7 +116,7 @@ namespace PlanetDiscover.Tests.EditMode
             var cells = KharDunCenarioAGridData.MeditationStairCells;
             var pts = new List<Vector3>();
             Vector3 c0 = ValeriusMeditationHill.CellCenter(cells[0].x, cells[0].y, 0f);
-            pts.Add(c0 + new Vector3(-0.79f, 0f, 0f));
+            pts.Add(c0 + new Vector3(-(KharDunCenarioAGridData.TileSizeMeters * 0.5f - 0.01f), 0f, 0f)); // borda oeste da 1ª célula (escala com o tile)
             foreach (var c in cells) pts.Add(ValeriusMeditationHill.CellCenter(c.x, c.y, 0f));
             pts.Add(ValeriusMeditationHill.CellCenter(68, 28, 0f));
             float last = 0.9f;
