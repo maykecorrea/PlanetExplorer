@@ -10,7 +10,7 @@ namespace PlanetDiscover.Presentation.UI
     /// <summary>
     /// HUD Unificado Compacto para cenas autônomas (Fase 1 Khar-Dûn e Nave-Mãe):
     /// - Topo-Esquerdo: Nome do Protagonista, Nível, Classe Ativa (`✦ HERDEIRO DE ANU`) e Soberanos.
-    /// - Inferior-Central (acima da faixa de prompt): Barras de HP (Carmesim), MP (Ciano), EXP (Violeta)
+    /// - Inferior-Central (acima da faixa de prompt): Barras líquidas oficiais de HP (Carmesim) e MP (Azul), EXP (Violeta)
     ///   e os 8 Slots de Habilidades conectados EXCLUSIVAMENTE à classe ativa do personagem principal (com CD e trava de nível).
     /// </summary>
     public sealed class CompactSceneVitalsAndClassBarHud : MonoBehaviour
@@ -36,20 +36,14 @@ namespace PlanetDiscover.Presentation.UI
         private Text _headerText;
         private Text _currencyText;
         private Text _classBadgeText;
-        private Image _hpFill;
-        private Image _hpGhost;
-        private Text _hpText;
-        private Image _mpFill;
-        private Image _mpGhost;
-        private Text _mpText;
+        private LiquidVitalBarView _hpView;
+        private LiquidVitalBarView _mpView;
         private readonly DelayedVitalBarModel _hpBar = new DelayedVitalBarModel(1f);
         private readonly DelayedVitalBarModel _mpBar = new DelayedVitalBarModel(1f);
+        private readonly LiquidVitalFxModel _hpFx = new LiquidVitalFxModel();
+        private readonly LiquidVitalFxModel _mpFx = new LiquidVitalFxModel();
         private object _barsHeroRef;
 
-        // Cores do rastro: perda = âmbar quente (lê bem sobre carmesim e ciano); cura = branco-esverdeado.
-        private static readonly Color HpLossGhost = new Color(1.00f, 0.80f, 0.46f, 0.95f);
-        private static readonly Color MpLossGhost = new Color(0.78f, 0.93f, 1.00f, 0.90f);
-        private static readonly Color HealGhost = new Color(0.62f, 1.00f, 0.74f, 0.80f);
         private Image _expFill;
         private Text _expText;
         private readonly List<MiniSkillSlot> _slots = new List<MiniSkillSlot>(8);
@@ -77,6 +71,9 @@ namespace PlanetDiscover.Presentation.UI
             BuildTopLeftIdentityCard(canvasRoot);
             BuildBottomVitalsAndSkillsDock(canvasRoot);
             Refresh(_session);
+            Canvas.ForceUpdateCanvases();
+            _hpView?.RefreshInsets();
+            _mpView?.RefreshInsets();
         }
 
         public void BindSession(GameSession session)
@@ -102,18 +99,10 @@ namespace PlanetDiscover.Presentation.UI
             _mpBar.Cheap = cheap;
             _hpBar.Step(dt);
             _mpBar.Step(dt);
-            ApplyBar(_hpBar, _hpFill, _hpGhost, HpLossGhost);
-            ApplyBar(_mpBar, _mpFill, _mpGhost, MpLossGhost);
-        }
-
-        private static void ApplyBar(DelayedVitalBarModel bar, Image fill, Image ghost, Color lossColor)
-        {
-            if (fill != null) fill.fillAmount = bar.Front;
-            if (ghost != null)
-            {
-                ghost.fillAmount = bar.Ghost;
-                ghost.color = bar.HealPreviewActive ? HealGhost : lossColor;
-            }
+            _hpFx.Step(_hpBar, dt, cheap);
+            _mpFx.Step(_mpBar, dt, cheap);
+            _hpView?.Apply(_hpBar, _hpFx, null, cheap);
+            _mpView?.Apply(_mpBar, _mpFx, null, cheap);
         }
 
         public void Refresh(GameSession session)
@@ -143,16 +132,18 @@ namespace PlanetDiscover.Presentation.UI
                     _barsHeroRef = hero;
                     _hpBar.Snap(hpPct);
                     _mpBar.Snap(mpPct);
-                    ApplyBar(_hpBar, _hpFill, _hpGhost, HpLossGhost);
-                    ApplyBar(_mpBar, _mpFill, _mpGhost, MpLossGhost);
+                    _hpFx.Snap(hpPct);
+                    _mpFx.Snap(mpPct);
                 }
                 else
                 {
                     _hpBar.SetTarget(hpPct);
                     _mpBar.SetTarget(mpPct);
                 }
-                if (_hpText != null) _hpText.text = $"HP {hero.CurrentHp:N0} / {hero.MaxHp:N0}";
-                if (_mpText != null) _mpText.text = $"MP {hero.CurrentMp:N0} / {hero.MaxMp:N0}";
+                string hpLabel = $"{hero.CurrentHp:N0} / {hero.MaxHp:N0}";
+                string mpLabel = $"{hero.CurrentMp:N0} / {hero.MaxMp:N0}";
+                if (_hpView != null && _hpView.ValueText != null) _hpView.ValueText.text = hpLabel;
+                if (_mpView != null && _mpView.ValueText != null) _mpView.ValueText.text = mpLabel;
                 if (_expFill != null) _expFill.fillAmount = expPct;
                 if (_expText != null) _expText.text = $"EXP {hero.Experience:N0} / {expReq:N0} ({Mathf.RoundToInt(expPct * 100f)}%)";
             }
@@ -361,7 +352,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildBottomVitalsAndSkillsDock(Transform root)
         {
-            float dockH = _showSkillSlots ? 98f : 48f;
+            float dockH = _showSkillSlots ? 114f : 64f;
             var dock = CreatePanel(root, "CompactVitalsAndClassDock",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(0f, 60f), new Vector2(540f, dockH), new Color(0.03f, 0.05f, 0.10f, 0.78f));
@@ -369,27 +360,22 @@ namespace PlanetDiscover.Presentation.UI
             outl.effectColor = new Color(0.76f, 0.62f, 0.34f, 0.65f);
             outl.effectDistance = new Vector2(1.1f, -1.1f);
 
-            // Barras de HP (esq.) e MP (dir.) no topo do dock
-            float barTopY = -8f;
-            var hpBg = CreatePanel(dock.transform, "HpBg", new Vector2(0f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, barTopY), new Vector2(-18f, 18f), new Color(0.14f, 0.04f, 0.05f, 0.95f));
-            _hpGhost = CreateFill(hpBg.transform, HpLossGhost); // atrás da principal (criado antes = desenhado antes)
-            _hpGhost.gameObject.name = "Ghost";
-            _hpFill = CreateFill(hpBg.transform, new Color(0.84f, 0.16f, 0.20f, 1f));
-            _hpText = CreateLabel(hpBg.transform, "HpTxt", "HP 130 / 130", 11, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-
-            var mpBg = CreatePanel(dock.transform, "MpBg", new Vector2(0.5f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, barTopY), new Vector2(-18f, 18f), new Color(0.04f, 0.09f, 0.18f, 0.95f));
-            _mpGhost = CreateFill(mpBg.transform, MpLossGhost);
-            _mpGhost.gameObject.name = "Ghost";
-            _mpFill = CreateFill(mpBg.transform, new Color(0.14f, 0.60f, 0.96f, 1f));
-            _mpText = CreateLabel(mpBg.transform, "MpTxt", "MP 40 / 40", 11, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            // Barras oficiais de HP (esq.) e MP (dir.) — tubo de vidro com líquido.
+            const float barGap = 8f;
+            float barW = (540f - 16f - barGap) * 0.5f;
+            Vector2 barSize = LiquidVitalBarView.SizeForWidth(barW);
+            float barTopY = -6f;
+            _hpView = LiquidVitalBarView.Build(dock.transform, "HpBar",
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(8f, barTopY), barSize, LiquidVitalKind.Health, _font, 11);
+            _mpView = LiquidVitalBarView.Build(dock.transform, "MpBar",
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-8f, barTopY), barSize, LiquidVitalKind.Mana, _font, 11);
 
             // Barra de EXP logo abaixo de HP/MP
+            float expY = barTopY - barSize.y - 4f;
             var expBg = CreatePanel(dock.transform, "ExpBg", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -30f), new Vector2(-18f, 11f), new Color(0.05f, 0.05f, 0.12f, 0.94f));
+                new Vector2(0f, expY), new Vector2(-18f, 11f), new Color(0.05f, 0.05f, 0.12f, 0.94f));
             _expFill = CreateFill(expBg.transform, new Color(0.54f, 0.36f, 0.96f, 0.96f));
             _expText = CreateLabel(expBg.transform, "ExpTxt", "EXP 0 / 90 (0%)", 9, FontStyle.Bold,
                 new Color(0.94f, 0.92f, 1f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
