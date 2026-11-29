@@ -15,8 +15,10 @@ namespace PlanetDiscover.Presentation
         public const string SwordCursorPath = "Textures/UI/panels/icon_cursor_sword";
         public const string ArrowCursorPath = "Textures/UI/panels/icon_cursor_arrow";
 
-        /// <summary>Ponta da espada na arte (fração da textura, origem no canto superior esquerdo). Ajustar quando a arte chegar.</summary>
-        public static readonly Vector2 SwordTipUv = new Vector2(0.06f, 0.06f);
+        /// <summary>Hotspot em pixels do cursor do SO (origem no canto superior esquerdo, como o Cursor.SetCursor espera). Ponta da espada no PNG 128×128.</summary>
+        public static readonly Vector2 SwordHotspot = new Vector2(4f, 4f);
+        /// <summary>Ponta da espada na arte (fração da textura 128×128, origem no canto superior esquerdo).</summary>
+        public static readonly Vector2 SwordTipUv = new Vector2(4f / 128f, 4f / 128f);
         /// <summary>Pivô do RectTransform do cursor por software (origem embaixo à esquerda, como no uGUI).</summary>
         public static readonly Vector2 ArrowSoftwarePivot = new Vector2(0.12f, 0.88f);
 
@@ -63,7 +65,7 @@ namespace PlanetDiscover.Presentation
                 }
                 return;
             }
-            Cursor.SetCursor(sword, HotspotPixels(sword.width, sword.height, SwordTipUv), CursorMode.Auto);
+            Cursor.SetCursor(sword, SwordHotspot, CursorMode.Auto);
             _hardwareApplied = true;
         }
     }
