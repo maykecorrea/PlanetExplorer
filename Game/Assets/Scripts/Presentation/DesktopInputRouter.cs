@@ -334,7 +334,7 @@ namespace PlanetDiscover.Presentation
                 case DesktopActionGlyph.CancelOrBack:      return !isPad ? "[ESC]" : (isPs ? "[○]" : "[B]");
                 case DesktopActionGlyph.PrimaryAttack:     return !isPad ? "[ESPAÇO / Clique]" : (isPs ? "[□]" : "[X]");
                 case DesktopActionGlyph.SkillPrimary:      return !isPad ? "[1 / Dir.]" : (isPs ? "[△]" : "[Y]");
-                case DesktopActionGlyph.UsePotion:         return !isPad ? "[2]" : (isPs ? "[L2 / ↓]" : "[LT / ↓]");
+                case DesktopActionGlyph.UsePotion:         return !isPad ? "[R]" : (isPs ? "[L2 / ↓]" : "[LT / ↓]");
                 case DesktopActionGlyph.SprintOrDodge:     return !isPad ? "[SHIFT]" : (isPs ? "[R2]" : "[RT]");
                 case DesktopActionGlyph.CameraLeft:        return !isPad ? "[Q]" : (isPs ? "[L1]" : "[LB]");
                 case DesktopActionGlyph.CameraRight:       return !isPad ? "[E]" : (isPs ? "[R1]" : "[RB]");

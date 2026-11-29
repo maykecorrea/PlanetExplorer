@@ -80,6 +80,8 @@ namespace PlanetDiscover.Presentation.UI
         private GameObject _questTrackerPanel;
         private Text _questTitleText;
         private Text _questBodyText;
+        private HudQuestTrackerCard _questCard;
+        private HudConsumableQuickBar _consumableBar;
 
         // 3. Log / Chat Translúcido (Inferior-Esquerda)
         private GameObject _chatPanel;
@@ -142,7 +144,9 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsInitialized { get; private set; }
         public int VisiblePartyRowCount { get; private set; }
         public bool IsDpsMeterVisible => _dpsPanel != null && _dpsPanel.activeSelf;
-        public string DisplayedQuestTitle => _questTitleText != null ? _questTitleText.text : "";
+        public string DisplayedQuestTitle => _questCard != null ? _questCard.DisplayedTitle : (_questTitleText != null ? _questTitleText.text : "");
+        public HudQuestTrackerCard QuestCard => _questCard;
+        public HudConsumableQuickBar ConsumableBar => _consumableBar;
         public string DisplayedCenterLevel => _centerLevelText != null ? _centerLevelText.text : "";
 
         public void Initialize(GameBootstrapController controller, GameHUDController hud, Transform canvasRoot, Font font)
@@ -172,11 +176,15 @@ namespace PlanetDiscover.Presentation.UI
         private void ApplyRightHudInset()
         {
             float inset = HudSafeArea.RightInset;
-            if (_questTrackerPanel != null)
+            if (_questCard != null)
+                _questCard.ApplyRightInset();
+            else if (_questTrackerPanel != null)
             {
                 var rt = (RectTransform)_questTrackerPanel.transform;
-                rt.anchoredPosition = new Vector2(-12f - inset, -326f);
+                rt.anchoredPosition = new Vector2(-12f - inset, -HudQuestTrackerCard.TopOffset);
             }
+            if (_consumableBar != null)
+                _consumableBar.ApplyRightInset(_dpsPanel != null && _dpsPanel.activeSelf);
             if (_dpsPanel != null)
             {
                 var rt = (RectTransform)_dpsPanel.transform;
@@ -303,23 +311,12 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         private void BuildQuestTrackerPanel(Transform root)
         {
-            _questTrackerPanel = CreatePanel(root, "AionQuestTrackerPanel",
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-12f, -326f), new Vector2(240f, 156f), new Color(0f, 0f, 0f, 0f));
-            HudUiKit.AddFrame(_questTrackerPanel.transform, HudUiKit.TexDeityGold);
-            var btn = _questTrackerPanel.AddComponent<Button>();
-            btn.targetGraphic = _questTrackerPanel.GetComponent<Image>();
-            btn.onClick.AddListener(() => _hud?.ToggleTab(HudTab.StoryCampaign));
+            _questCard = HudQuestTrackerCard.Build(root, _font, () => _hud?.ToggleTab(HudTab.StoryCampaign));
+            _questTrackerPanel = _questCard != null ? _questCard.gameObject : null;
+            _questTitleText = null;
+            _questBodyText = null;
 
-            _questTitleText = CreateLabel(_questTrackerPanel.transform, "QuestTitle", "◆ Crônicas de ANU", 12, FontStyle.Bold,
-                new Color(1.0f, 0.72f, 0.34f), TextAnchor.UpperLeft,
-                new Vector2(0f, 0.74f), new Vector2(1f, 1f), new Vector2(16f, -10f), new Vector2(-16f, -8f));
-            AddShadow(_questTitleText.gameObject);
-
-            _questBodyText = CreateLabel(_questTrackerPanel.transform, "QuestBody", "Explore o mundo...", 11, FontStyle.Normal,
-                new Color(0.88f, 0.91f, 0.96f), TextAnchor.UpperLeft,
-                new Vector2(0f, 0f), new Vector2(1f, 0.74f), new Vector2(16f, 10f), new Vector2(-16f, -8f));
-            AddShadow(_questBodyText.gameObject);
+            _consumableBar = HudConsumableQuickBar.Build(root, _font);
         }
 
         // =========================================================================
@@ -808,25 +805,14 @@ namespace PlanetDiscover.Presentation.UI
 
         private void RefreshQuestTracker(GameSession session)
         {
-            if (_questTitleText == null || _questBodyText == null) return;
-            var ch = session.MainStory != null ? MainStoryChroniclesCatalog.GetCurrentChapter(session.MainStory) : null;
-            if (ch != null)
+            if (_questCard != null)
+                _questCard.Refresh(session);
+            if (_consumableBar != null)
             {
-                _questTitleText.text = $"◆ {ch.ActLabel}: {ch.Title}";
-                var (curr, req, ready) = MainStoryChroniclesCatalog.GetChapterProgress(
-                    session.MainStory, session.GetHighestBaseUpgradeLevel(), session.Story.VisitedPlanetIds);
-                string fragInfo = !string.IsNullOrEmpty(ch.SwordFragmentName)
-                    ? $"\n• Fragmento: {ch.SwordFragmentName}"
-                    : "";
-                string dailyInfo = session.DailyMissions != null
-                    ? $"\n• Diárias: {session.DailyMissions.ClaimedCountToday}/{session.DailyMissions.TodayMissions.Count} (Pó: {session.CrystalDust})"
-                    : "";
-                _questBodyText.text = $"• Mundo: {ch.WorldName}\n• Progresso: {curr}/{req}{(ready ? " [PRONTO!]" : "")}{fragInfo}{dailyInfo}";
-            }
-            else
-            {
-                _questTitleText.text = "◆ Crônicas de ANU";
-                _questBodyText.text = $"• Planeta: {session.ActivePlanet?.Name}\n• Soberanos: {session.Inventory.Gold:N0}\n• Pó de Cristal: {session.CrystalDust}";
+                _consumableBar.Bind(session, () =>
+                    session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0
+                        ? session.PlayerSquad[0] : null);
+                _consumableBar.ApplyRightInset(_dpsPanel != null && _dpsPanel.activeSelf);
             }
         }
 
