@@ -422,6 +422,92 @@ namespace PlanetDiscover.EditorTools
             }
         }
 
+        /// <summary>
+        /// C (boss/magma): luz quente de "rebote" da lava no chão em volta da fenda + brasas subindo. Estilo arenas do
+        /// inferno do Diablo 4: escuro, mas o chão perto da lava lê pela luz laranja rasante.
+        /// </summary>
+        private static void BuildMagmaBounce(SceneCtx ctx, Transform parent, FxMaterials fx)
+        {
+            if (ctx.Kind != Cenario.C) return;
+            var cells = new Dictionary<Vector2Int, (Vector3 sum, int n)>();
+            const float cell = 6f;
+            foreach (var mf in UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (mf == null || mf.sharedMesh == null || !mf.gameObject.name.Contains("MagmaRift")) continue;
+                if (IsUnder(mf.transform, EnvRootName) || !mf.sharedMesh.isReadable) continue;
+                var verts = mf.sharedMesh.vertices;
+                for (int v = 0; v < verts.Length; v++)
+                {
+                    Vector3 w = mf.transform.TransformPoint(verts[v]);
+                    var key = new Vector2Int(Mathf.FloorToInt(w.x / cell), Mathf.FloorToInt(w.z / cell));
+                    cells.TryGetValue(key, out var acc);
+                    cells[key] = (acc.sum + w, acc.n + 1);
+                }
+            }
+            if (cells.Count == 0)
+            {
+                Debug.LogWarning("[EnvFase1] Cenário C: fenda de magma não encontrada (sem rebote de lava).");
+                return;
+            }
+
+            var picks = new List<(Vector3 pos, int n)>();
+            foreach (var kv in cells) picks.Add((kv.Value.sum / kv.Value.n, kv.Value.n));
+            picks.Sort((a, b) => b.n.CompareTo(a.n));
+            var root = new GameObject("EnvF1_Magma_ReboteQuente");
+            root.transform.SetParent(parent, false);
+            int made = 0;
+            var placed = new List<Vector3>();
+            foreach (var pk in picks)
+            {
+                if (made >= 8) break;
+                bool tooClose = false;
+                foreach (var q in placed) if ((q - pk.pos).sqrMagnitude < 5f * 5f) { tooClose = true; break; }
+                if (tooClose) continue;
+                placed.Add(pk.pos);
+
+                var lg = new GameObject($"Light_EnvF1_MagmaBounce_{made}");
+                lg.transform.SetParent(root.transform, false);
+                lg.transform.position = pk.pos + Vector3.up * 1.1f;
+                var l = lg.AddComponent<Light>();
+                l.type = LightType.Point;
+                l.color = new Color(1.0f, 0.46f, 0.18f);
+                l.intensity = 6.0f;
+                l.range = 12f;
+                l.shadows = LightShadows.None;
+                var envLight = lg.AddComponent<KharDunEnvLight>();
+                envLight.LightMode = KharDunEnvLight.Mode.Magma;
+                envLight.BaseIntensity = l.intensity;
+                envLight.BaseRange = l.range;
+                envLight.Priority = 1.8f;
+                envLight.CullDistance = ctx.LightCullDistance;
+
+                var embers = NewParticles(root.transform, $"Brasas_Magma_{made}", pk.pos + Vector3.up * 0.2f, fx.EmberAdd);
+                var main = embers.main;
+                main.loop = true;
+                main.duration = 3f;
+                main.prewarm = true;
+                main.playOnAwake = true;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(2.0f, 3.5f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 1.3f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.07f, 0.15f);
+                main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.55f, 0.2f, 1f), new Color(1f, 0.32f, 0.08f, 1f));
+                main.maxParticles = 60;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                var em = embers.emission;
+                em.rateOverTime = 14f;
+                var sh = embers.shape;
+                sh.enabled = true;
+                sh.shapeType = ParticleSystemShapeType.Box;
+                sh.scale = new Vector3(4.5f, 0.2f, 4.5f);
+                var noise = embers.noise;
+                noise.enabled = true;
+                noise.strength = 0.5f;
+                noise.frequency = 0.6f;
+                made++;
+            }
+            Debug.Log($"[EnvFase1] Cenário C: {made} luzes de rebote da lava + brasas.");
+        }
+
         private static ParticleSystem NewParticles(Transform parent, string name, Vector3 pos, Material mat)
         {
             var go = new GameObject(name);
