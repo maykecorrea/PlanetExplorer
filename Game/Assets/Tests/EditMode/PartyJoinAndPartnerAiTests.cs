@@ -443,12 +443,13 @@ namespace PlanetDiscover.Tests.EditMode
                 bool sawKael = false, sawVal = false;
                 foreach (var raw in panel.CardRect.GetComponentsInChildren<RawImage>(true))
                 {
-                    if (raw.name != "Inner") continue;
-                    if (raw.texture == kael) sawKael = true;
-                    if (raw.texture == val) sawVal = true;
+                    if (raw.texture == null) continue;
+                    string n = raw.texture.name ?? "";
+                    if (n.Contains(CharacterPortraitCatalog.DefaultMalePortraitId)) sawKael = true;
+                    if (n.Contains(CharacterPortraitCatalog.ValeriusPortraitId)) sawVal = true;
                 }
-                Assert.IsTrue(sawKael, "A linha do Kael usa o retrato bb900844, não a letra K");
-                Assert.IsTrue(sawVal, "A linha do Valerius usa o retrato ae48e026, não a letra V");
+                Assert.IsTrue(sawKael, "A linha do Kael usa o retrato bb900844 (recorte ou jpg), não a letra K");
+                Assert.IsTrue(sawVal, "A linha do Valerius usa o retrato ae48e026 (recorte ou jpg), não a letra V");
 
                 foreach (var tx in panel.CardRect.GetComponentsInChildren<Text>(true))
                 {

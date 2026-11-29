@@ -138,6 +138,8 @@ namespace PlanetDiscover.Editor
             SaveCrop(cam, Path.Combine(destDir, "hud_identity_hero.png"), 0, Height - 280, 520, 250);
             SaveCrop(cam, Path.Combine(destDir, "hud_party.png"), 0, Height - 420, 480, 420);
 
+            CaptureAiPanel(cam, destDir, session, "ai_panel_hero.png");
+
             // Cartão da protagonista (Aelira) com o retrato oficial feminino.
             session.ConfigureNewGameHero("Aelira", true, CharacterPortraitCatalog.DefaultFemalePortraitId);
             compact.Refresh(session);
@@ -161,6 +163,22 @@ namespace PlanetDiscover.Editor
                 HudShortcutsMenu.Instance.SetOpen(false);
             }
 
+            CaptureAiPanel(cam, destDir, session, "ai_panel_heroine.png");
+            // Compat: o arquivo histórico do painel passa a ser a captura da heroína (jornada atual).
+            var heroineShot = Path.Combine(destDir, "ai_panel_heroine.png");
+            var compat = Path.Combine(destDir, "ai_panel.png");
+            if (File.Exists(heroineShot))
+                File.Copy(heroineShot, compat, true);
+
+            // O seletor in-game é UITK (capturado em CaptureBatch via PanelSettings).
+            // CaptureTo só entrega o HUD; o preview uGUI ornamentado fica como fallback.
+
+            Debug.Log("[CharacterPortraitCaptureHarness] HUD em " + destDir);
+        }
+
+
+        private static void CaptureAiPanel(Camera cam, string destDir, GameSession session, string fileName)
+        {
             try
             {
                 var aiHost = new GameObject("AiPanelCaptureHost");
@@ -172,26 +190,39 @@ namespace PlanetDiscover.Editor
                     ai.Canvas.worldCamera = cam;
                     ai.Canvas.planeDistance = 0.8f;
                 }
+                var leader = PlanetDiscover.Presentation.Party.PartyCompanionDirector.BuildLeaderMemberView(session);
+                if (session.PlayerSquad != null && session.PlayerSquad.Count > 0)
+                {
+                    leader.Hp = session.PlayerSquad[0].CurrentHp;
+                    leader.MaxHp = session.PlayerSquad[0].MaxHp;
+                }
                 var members = new System.Collections.Generic.List<PlanetDiscover.Presentation.Party.PartyMemberView>
                 {
-                    new PlanetDiscover.Presentation.Party.PartyMemberView { MemberId = "hero", Name = "Kael", Role = "Líder", Hp = 107, MaxHp = 107, IsLeader = true, Mp = 40, MaxMp = 40 },
-                    new PlanetDiscover.Presentation.Party.PartyMemberView { MemberId = "valerius_korr", Name = "Valerius", Role = "Companheiro", Hp = 82, MaxHp = 90, Mp = 40, MaxMp = 80, RoleIcon = "tank" }
+                    leader,
+                    new PlanetDiscover.Presentation.Party.PartyMemberView
+                    {
+                        MemberId = "valerius_korr",
+                        Name = "Valerius",
+                        Role = "Companheiro",
+                        Hp = 82,
+                        MaxHp = 90,
+                        Mp = 40,
+                        MaxMp = 80,
+                        RoleIcon = "tank",
+                        PortraitKey = "valerius_korr"
+                    }
                 };
                 ai.Open(new PlanetDiscover.Core.Story.PartnerAiSettings(), members);
                 ai.ApplyAnim(1f);
                 Canvas.ForceUpdateCanvases();
-                SaveCameraPng(cam, Path.Combine(destDir, "ai_panel.png"));
+                SaveCameraPng(cam, Path.Combine(destDir, fileName));
                 ai.Close();
+                Object.DestroyImmediate(aiHost);
             }
             catch (Exception ex)
             {
-                Debug.LogWarning("[CharacterPortraitCaptureHarness] painel IA: " + ex.Message);
+                Debug.LogWarning("[CharacterPortraitCaptureHarness] painel IA (" + fileName + "): " + ex.Message);
             }
-
-            // O seletor in-game é UITK (capturado em CaptureBatch via PanelSettings).
-            // CaptureTo só entrega o HUD; o preview uGUI ornamentado fica como fallback.
-
-            Debug.Log("[CharacterPortraitCaptureHarness] HUD em " + destDir);
         }
 
         private static void FinishWithOrnateUguiPicker(string destDir)
