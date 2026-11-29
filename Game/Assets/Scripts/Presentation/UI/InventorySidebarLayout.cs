@@ -13,7 +13,7 @@ namespace PlanetDiscover.Presentation.UI
         public const float TopMargin = 16f;
         public const float MinWidth = 420f;
         public const float MaxWidth = 560f;
-        public const float WidthFraction = 0.28f;
+        public const float WidthFraction = 0.30f; // 1920 já satura em 560 (recuo do HUD = 584)
         public const float HudGap = 8f;
 
         public const float SkillBarWidth = 760f;

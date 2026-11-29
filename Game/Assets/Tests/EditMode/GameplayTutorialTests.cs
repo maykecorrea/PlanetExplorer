@@ -204,7 +204,7 @@ namespace PlanetDiscover.Tests.EditMode
             CollectionAssert.DoesNotContain(System.Array.Find(grid, r => r.ActionName == "Poção").KeyboardCaps, "2");
             CollectionAssert.Contains(System.Array.Find(grid, r => r.ActionName == "Correr").KeyboardCaps, "Shift");
             CollectionAssert.Contains(System.Array.Find(grid, r => r.ActionName == "Salvar").KeyboardCaps, "F5");
-            StringAssert.Contains("zoom", System.Array.Find(grid, r => r.ActionName == "Câmera").Subtitle);
+            StringAssert.Contains("zoom", System.Array.Find(grid, r => r.ActionName == "Câmera").Subtitle.ToLowerInvariant());
             StringAssert.Contains("esquiva", System.Array.Find(grid, r => r.ActionName == "Correr").Subtitle);
             Assert.AreEqual(GameplayTutorialCopy.GroupMovement, GameplayTutorialCopy.GroupTitle(TutorialSummaryGroup.Movement));
             Assert.AreEqual(GameplayTutorialCopy.GroupCombat, GameplayTutorialCopy.GroupTitle(TutorialSummaryGroup.Combat));

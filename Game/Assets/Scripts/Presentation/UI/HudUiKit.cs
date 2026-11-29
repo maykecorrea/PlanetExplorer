@@ -152,7 +152,13 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (rt == null) return 1920f;
             var canvas = rt.GetComponentInParent<Canvas>();
-            if (canvas != null && canvas.scaleFactor > 0.01f && canvas.pixelRect.width > 1f)
+            if (canvas == null) return 1920f;
+            // Largura lógica do canvas raiz (as âncoras usam estas unidades): igual a pixelRect/scaleFactor nos
+            // canvases de tela, e o tamanho do RectTransform num canvas em espaço de mundo/câmera de captura.
+            var rootRt = canvas.rootCanvas != null ? canvas.rootCanvas.transform as RectTransform : null;
+            if (rootRt != null && rootRt.rect.width > 1f)
+                return rootRt.rect.width;
+            if (canvas.scaleFactor > 0.01f && canvas.pixelRect.width > 1f)
                 return canvas.pixelRect.width / canvas.scaleFactor;
             return 1920f;
         }

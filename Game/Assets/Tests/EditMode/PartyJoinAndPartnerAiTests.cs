@@ -467,8 +467,12 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void FlowMaykeArt_HudTargetPortrait_ResolvesLavaCrabWithoutDuplicatingCodexEntry()
         {
-            Assert.IsNull(PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.GetMonster("khardun_lava_crab"),
-                "A entrada do códice permanece em fix/crab-alive; este branch só entrega o retrato.");
+            // Integrado com fix/crab-alive: a entrada do códice existe UMA vez só (este branch só entrega o retrato).
+            Assert.IsNotNull(PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.GetMonster("khardun_lava_crab"));
+            int crabEntries = 0;
+            foreach (var m in PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.AllMonsters)
+                if (m != null && m.SpeciesId == "khardun_lava_crab") crabEntries++;
+            Assert.AreEqual(1, crabEntries, "Entrada do caranguejo de lava duplicada no códice.");
             var tex = CombatTargetHeaderHud.ResolveTargetPortrait("khardun_lava_crab", "Caranguejo de Lava da Crosta");
             Assert.IsNotNull(tex, "Retrato resolve pelo id da espécie mesmo sem a entrada no códice deste branch");
             Assert.IsTrue(CombatTargetHeaderHud.LooksLikeLavaCrab("monster_devorador_crosta", "x"));

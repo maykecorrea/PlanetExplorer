@@ -21,30 +21,31 @@ namespace PlanetDiscover.Presentation.UI
 
         public const float Margin = 24f;
 
-        // HUD compacto da Fase 1 (Khar-Dûn)
+        // HUD compacto da Fase 1 (Khar-Dûn) — cartão de identidade ornamentado (440×112 com retrato) e o dock
+        // 760×168 (barras líquidas + EXP + 8 slots) com as asas por cima (+24).
         public const float ObjectiveWidth = 1180f;
         public const float ObjectiveHeight = 44f;
         public const float ObjectiveTop = 12f;
-        public const float IdentityLeft = 14f;
-        public const float IdentityTop = 14f;
-        public const float IdentityWidth = 360f;
-        public const float IdentityHeight = 54f;
+        public const float IdentityLeft = 16f;
+        public const float IdentityTop = 16f;
+        public const float IdentityWidth = 440f;
+        public const float IdentityHeight = 112f;
         public const float PromptWidth = 920f;
         public const float PromptHeight = 38f;
         public const float PromptBottom = 16f;
-        public const float SkillDockWidth = 540f;
-        public const float SkillDockHeight = 98f;
-        public const float SkillDockBottom = 60f;
+        public const float SkillDockWidth = InventorySidebarLayout.SkillBarWidth;
+        public const float SkillDockHeight = InventorySidebarLayout.SkillBarHeight + 24f;
+        public const float SkillDockBottom = InventorySidebarLayout.SkillBarBottom;
 
-        // HUD Aion (quando presente): minimapa e rastreador à direita
+        // HUD Aion (quando presente): minimapa e cartão "Crônicas de ANU" à direita
         public const float MinimapWidth = InventorySidebarLayout.MinimapWidth;
         public const float MinimapHeight = InventorySidebarLayout.MinimapHeight;
         public const float MinimapRightMargin = InventorySidebarLayout.MinimapRightMargin;
         public const float MinimapTopOffset = InventorySidebarLayout.MinimapTopOffset;
-        public const float QuestTrackerWidth = 216f;
-        public const float QuestTrackerHeight = 138f;
+        public const float QuestTrackerWidth = InventorySidebarLayout.QuestCardWidth;
+        public const float QuestTrackerHeight = 160f;
         public const float QuestTrackerRight = 12f;
-        public const float QuestTrackerTop = 326f;
+        public const float QuestTrackerTop = InventorySidebarLayout.QuestCardTopOffset;
 
         public struct Rect
         {
@@ -85,7 +86,24 @@ namespace PlanetDiscover.Presentation.UI
 
             var card = new Rect { Left = left, Bottom = bottom, Width = cardWidth, Height = cardHeight };
             card = NudgeOutOfReserved(card, screenWidth, screenHeight, rightInset);
-            return card;
+            if (!OverlapsAnyReserved(card, screenWidth, screenHeight, rightInset))
+                return card;
+
+            // Tela apertada (ex.: 1280×720 com a barra do inventário aberta): usa a coluna livre à esquerda do
+            // minimapa/missões, entre a barra de skills e o cartão de identidade, encolhendo o cartão se preciso.
+            float rightLimit = Mathf.Min(
+                screenWidth - rightInset,
+                Mathf.Min(screenWidth - MinimapRightMargin - MinimapWidth - rightInset,
+                          screenWidth - QuestTrackerRight - QuestTrackerWidth - rightInset)) - 12f;
+            float freeW = Mathf.Max(160f, rightLimit - Margin);
+            float freeH = Mathf.Max(120f, screenHeight - topHud - bottomHud);
+            return new Rect
+            {
+                Left = Margin,
+                Bottom = bottomHud,
+                Width = Mathf.Min(cardWidth, freeW),
+                Height = Mathf.Min(cardHeight, freeH)
+            };
         }
 
         public static Rect NudgeOutOfReserved(Rect card, float screenWidth, float screenHeight, float rightInset)

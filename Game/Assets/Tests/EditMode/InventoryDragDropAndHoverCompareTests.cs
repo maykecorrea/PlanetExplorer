@@ -103,7 +103,13 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Less(active.x, 0.60f);
 
             // Rótulos dinâmicos PC / Xbox / PlayStation
-            Assert.AreEqual("[F / ENTER]", DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.ConfirmOrInteract, ActiveDesktopInputDevice.KeyboardAndMouse));
+            // Teclado: as teclas configuradas (rebind), não um literal — no padrão, "[F / Enter]".
+            var defaults = new PlanetDiscover.Presentation.Input.InputBindingMap();
+            Assert.AreEqual("[F / Enter]", "[" + defaults.KeycapOf(PlanetDiscover.Presentation.Input.GameInputAction.Interact) + " / " + defaults.KeycapOf(PlanetDiscover.Presentation.Input.GameInputAction.Confirm) + "]");
+            Assert.AreEqual(
+                "[" + PlanetDiscover.Presentation.Input.GameInputBindings.KeycapOf(PlanetDiscover.Presentation.Input.GameInputAction.Interact) + " / " +
+                PlanetDiscover.Presentation.Input.GameInputBindings.KeycapOf(PlanetDiscover.Presentation.Input.GameInputAction.Confirm) + "]",
+                DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.ConfirmOrInteract, ActiveDesktopInputDevice.KeyboardAndMouse));
             Assert.AreEqual("[A]", DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.ConfirmOrInteract, ActiveDesktopInputDevice.GamepadXbox));
             Assert.AreEqual("[✕]", DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.ConfirmOrInteract, ActiveDesktopInputDevice.GamepadPlayStation));
             Assert.AreEqual("[RT]", DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.SprintOrDodge, ActiveDesktopInputDevice.GamepadXbox));

@@ -68,7 +68,9 @@ namespace PlanetDiscover.Tests.EditMode
             try
             {
                 var canvas = root.GetComponent<Canvas>();
-                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                // Canvas lógico de 1920×1080 (o do HUD com CanvasScaler); em batch a tela pode ter 640 px.
+                canvas.renderMode = RenderMode.WorldSpace;
+                ((RectTransform)root.transform).sizeDelta = new Vector2(1920f, 1080f);
                 var panel = new GameObject("Quest", typeof(RectTransform));
                 panel.transform.SetParent(root.transform, false);
                 var rt = (RectTransform)panel.transform;

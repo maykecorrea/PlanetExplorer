@@ -272,6 +272,9 @@ namespace PlanetDiscover.Tests.EditMode
 
                 Cursor.visible = false;
                 Cursor.lockState = CursorLockMode.Locked;
+                // Em batch/headless o SO pode recusar o Locked: o contrato é restaurar o estado que de fato existia.
+                bool visibleBefore = Cursor.visible;
+                CursorLockMode lockBefore = Cursor.lockState;
                 GameCursorTheme.SetUiPointerRequired("treasure-chest", true);
                 Assert.IsTrue(GameCursorTheme.IsUiPointerRequired);
                 Assert.IsTrue(Cursor.visible, "O cursor do sistema deve aparecer no baú / modal clicável.");
@@ -283,8 +286,8 @@ namespace PlanetDiscover.Tests.EditMode
 
                 GameCursorTheme.SetUiPointerRequired("settings", false);
                 Assert.IsFalse(GameCursorTheme.IsUiPointerRequired);
-                Assert.IsFalse(Cursor.visible, "Fecha o último modal: volta o estado anterior (combate esconde o cursor do SO).");
-                Assert.AreEqual(CursorLockMode.Locked, Cursor.lockState);
+                Assert.AreEqual(visibleBefore, Cursor.visible, "Fecha o último modal: volta o estado anterior (combate esconde o cursor do SO).");
+                Assert.AreEqual(lockBefore, Cursor.lockState);
             }
             finally
             {

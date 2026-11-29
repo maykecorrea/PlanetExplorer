@@ -58,7 +58,7 @@ namespace PlanetDiscover.Tests.EditMode
 
                 Assert.Greater(geo.RightInset, geo.Width, "O recuo do HUD inclui a barra mais a margem.");
                 Assert.GreaterOrEqual(geo.Left + geo.Width, res.Item1 - InventorySidebarLayout.HorizontalMargin - 0.5f);
-                Assert.Less(geo.Left, res.Item1 * 0.5f, "A barra fica na metade direita, sem cobrir o centro.");
+                Assert.Greater(geo.Left, res.Item1 * 0.5f, "A barra fica na metade direita, sem cobrir o centro.");
             }
         }
 

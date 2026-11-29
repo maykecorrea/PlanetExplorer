@@ -61,21 +61,25 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void EnsureOn_AddsOneColliderPerColumnMesh_NotAGiantParentBox()
+        public void EnsureOn_ColumnsUseDecimatedColMesh_NotAGiantParentBox()
         {
             var cluster = new GameObject("prop_basalt_columns");
-            // Três colunas separadas: o binder precisa de um collider por malha, senão o vão some.
+            // Três colunas separadas. Com o _col decimado (cb3bde5) o conjunto ganha UM MeshCollider não convexo com a
+            // malha de colisão — os vãos entre as colunas continuam livres — e nunca uma caixa única no raiz.
             var a = CreateMeshColumn(cluster.transform, "col_a", new Vector3(-1.2f, 1.0f, 0f), new Vector3(0.5f, 2.0f, 0.5f));
             var b = CreateMeshColumn(cluster.transform, "col_b", new Vector3(0f, 1.0f, 0f), new Vector3(0.5f, 2.0f, 0.5f));
             var c = CreateMeshColumn(cluster.transform, "col_c", new Vector3(1.2f, 1.0f, 0f), new Vector3(0.5f, 2.0f, 0.5f));
 
             int added = SolidWorldPropColliders.EnsureOn(cluster);
-            Assert.AreEqual(3, added);
+            Assert.AreEqual(1, added);
             Assert.IsNull(cluster.GetComponent<Collider>(), "O raiz do conjunto não recebe uma caixa única.");
-            Assert.IsNotNull(a.GetComponent<MeshCollider>());
-            Assert.IsNotNull(b.GetComponent<MeshCollider>());
-            Assert.IsNotNull(c.GetComponent<MeshCollider>());
-            Assert.IsFalse(a.GetComponent<MeshCollider>().convex);
+            var mc = a.GetComponent<MeshCollider>();
+            Assert.IsNotNull(mc);
+            Assert.IsFalse(mc.convex);
+            Assert.IsNotNull(mc.sharedMesh);
+            Assert.AreNotSame(a.GetComponent<MeshFilter>().sharedMesh, mc.sharedMesh, "Usa o _col decimado, não a malha visual.");
+            Assert.IsNull(b.GetComponent<Collider>());
+            Assert.IsNull(c.GetComponent<Collider>());
             Assert.AreEqual(0, SolidWorldPropColliders.EnsureOn(cluster), "Idempotente: não duplica.");
         }
 

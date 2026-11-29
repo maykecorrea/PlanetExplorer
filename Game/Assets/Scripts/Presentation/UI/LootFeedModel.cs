@@ -178,6 +178,7 @@ namespace PlanetDiscover.Presentation.UI
         public const float HoldSeconds = 0.5f;
         public const float StaggerSeconds = 0.2f;
         public const float FadeSeconds = 0.20f;
+        private const float TimeEpsilon = 1e-4f;
 
         public enum Phase
         {
@@ -273,7 +274,8 @@ namespace PlanetDiscover.Presentation.UI
             if (_phase == Phase.Holding)
             {
                 _holdLeft -= dt;
-                if (_holdLeft > 0f) return;
+                if (_holdLeft > TimeEpsilon) return; // 0,45 + 0,05 em float não zera exatamente
+
                 _holdLeft = 0f;
                 _phase = Phase.Dismissing;
                 _nextFadeIn = 0f;
@@ -287,7 +289,7 @@ namespace PlanetDiscover.Presentation.UI
                 var row = _rows[i];
                 if (!row.IsFading) continue;
                 row.Fade01 += dt / FadeSeconds;
-                if (row.Fade01 >= 1f)
+                if (row.Fade01 >= 1f - TimeEpsilon)
                     _rows.RemoveAt(i);
             }
 
@@ -299,7 +301,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             _nextFadeIn -= dt;
-            while (_nextFadeIn <= 0f)
+            while (_nextFadeIn <= TimeEpsilon)
             {
                 int idx = FirstUnfadedIndex();
                 if (idx < 0)
