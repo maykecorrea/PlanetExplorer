@@ -46,10 +46,10 @@ namespace PlanetDiscover.Presentation
             Priority = 2.5f, AllowShadows = true, ShadowDistance = DefaultShadowDistance
         };
 
-        /// <summary>Lanterna de mina: ~2200K (#FF9227), poça quente visível no chão e na parede (3,5–5 m), sem sombra até o orçamento ligar.</summary>
+        /// <summary>Lanterna de mina: ~2200K (#FF9227), poça quente visível no chão e na parede (3,5–5 m). Intensidade 12: a lâmpada fica a ~2 m do chão (queda quadrática); 6 mal pintava o piso.</summary>
         public static readonly LightPreset CaveLantern = new LightPreset
         {
-            Color = Hex(0xFF9227), Intensity = 6.0f, Range = 5.0f, Mode = KharDunEnvLight.Mode.Torch,
+            Color = Hex(0xFF9227), Intensity = 12.0f, Range = 5.0f, Mode = KharDunEnvLight.Mode.Torch,
             Priority = 2.2f, AllowShadows = true, ShadowDistance = 11f
         };
 
