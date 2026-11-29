@@ -56,13 +56,14 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Rebind_Interact_ToG_UpdatesKeycap()
+        public void Rebind_Interact_ToU_UpdatesKeycap()
         {
             var map = new InputBindingMap();
-            Assert.IsTrue(map.TryRebind(GameInputAction.Interact, Key.G, out _));
-            Assert.AreEqual(Key.G, map.GetKey(GameInputAction.Interact));
-            Assert.AreEqual("G", map.KeycapOf(GameInputAction.Interact));
-            Assert.AreEqual("[G] Abrir Baú", InputBindingMap.FormatInteractPrompt(map.KeycapOf(GameInputAction.Interact), "Abrir Baú"));
+            // U está livre. G é o padrão de "Combo da arma"; Y fica reservado para PartyAI (feat/party-join).
+            Assert.IsTrue(map.TryRebind(GameInputAction.Interact, Key.U, out _));
+            Assert.AreEqual(Key.U, map.GetKey(GameInputAction.Interact));
+            Assert.AreEqual("U", map.KeycapOf(GameInputAction.Interact));
+            Assert.AreEqual("[U] Abrir Baú", InputBindingMap.FormatInteractPrompt(map.KeycapOf(GameInputAction.Interact), "Abrir Baú"));
         }
 
         [Test]
@@ -167,13 +168,14 @@ namespace PlanetDiscover.Tests.EditMode
             session.ActiveAccountId = "acc_slot";
             var store = new MemoryInputBindingStore();
             GameInputBindings.UseStore(store, session.ActiveAccountId);
-            Assert.IsTrue(GameInputBindings.TryRebind(GameInputAction.Interact, Key.Y, out _));
+            // U, não Y: Y é o padrão de PartyAI no mesmo contexto (feat/party-join c3aadf8).
+            Assert.IsTrue(GameInputBindings.TryRebind(GameInputAction.Interact, Key.U, out _));
 
             string accountBefore = session.ActiveAccountId;
             GameInputBindings.LoadForAccount(session.ActiveAccountId);
             Assert.AreEqual(accountBefore, session.ActiveAccountId);
             Assert.AreEqual("acc_slot", GameInputBindings.AccountId);
-            Assert.AreEqual(Key.Y, GameInputBindings.GetKey(GameInputAction.Interact));
+            Assert.AreEqual(Key.U, GameInputBindings.GetKey(GameInputAction.Interact));
         }
     }
 }
