@@ -17,6 +17,8 @@ namespace PlanetDiscover.EditorTools
             public float Yaw;
             public float Dist;
             public float Pitch = 38f;
+            /// <summary>Planos de QA bem altos: sem neblina (senão a distância apaga tudo).</summary>
+            public bool NoFog;
 
             public Shot(string name, int gx, int gy, float yaw, float dist)
             {
@@ -55,6 +57,7 @@ namespace PlanetDiscover.EditorTools
                     case Cenario.A:
                     {
                         var g = KharDunCenarioAGridData.Build();
+                        ctx.Ts = KharDunCenarioAGridData.TileSizeMeters; // Zona A v2: 3,2 m
                         ctx.Width = KharDunCenarioAGridData.Width;
                         ctx.Height = KharDunCenarioAGridData.Height;
                         ctx.FloorPrefix = "TerrainA_";

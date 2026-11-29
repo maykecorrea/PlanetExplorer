@@ -58,7 +58,7 @@ namespace PlanetDiscover.Core.Story
 
     /// <summary>
     /// Planta mestre determinística 72×44 do Cenário A de Khar-Dûn ("A Cratera da Nave"):
-    /// - 1 tile = 1,6 m | 1 degrau de altura = 0,45 m | Mapa total = 115,2 m × 70,4 m.
+    /// - 1 tile = 3,2 m (v2 ampliada; era 1,6 m) | 1 degrau de altura = 0,45 m | Mapa total = 230,4 m × 140,8 m.
     /// - Eixo X = oeste -> leste (0..71). Eixo Y = norte -> sul (0..43).
     /// - Faixa de nível vinculada ao cenário: Cenário A = Lv. 1..3 (solo) | Cenário B (Caverna) = Lv. 3..5 (com 1º parceiro!).
     /// - Alturas andáveis: 0..3 (com >= 2 níveis táticos em TODA arena).
@@ -68,7 +68,9 @@ namespace PlanetDiscover.Core.Story
     {
         public const int Width = 72;
         public const int Height = 44;
-        public const float TileSizeMeters = 1.6f;
+        /// <summary>Zona A v2 (deserto seco ampliado): tile de 3,2 m = 4× a área andável da planta 72×44 original (1,6 m).
+        /// O alcance de skills NÃO depende disto (ver SkillDeliveryRules.TileMeters = 1,6 m).</summary>
+        public const float TileSizeMeters = 3.2f;
         public const float HeightStepMeters = 0.45f;
 
         // Faixas oficiais de nível vinculadas por cenário (Regra do Diretor)
@@ -101,6 +103,7 @@ namespace PlanetDiscover.Core.Story
             g.GenerateRockCliffsAndWalls();
             g.CarveValeriusMeditationHill();
             g.RegisterAllSockets();
+            g.RegisterZoneAMonsterPacks();
             return g;
         }
 
@@ -444,6 +447,70 @@ namespace PlanetDiscover.Core.Story
             AddSocket("Socket_CaveEntrance_Arch", KharDunSocketCategory.CaveEntrance, 67, 10, 225f, "cave_entrance_arch_khardun no fundo nordeste");
             AddSocket("Trigger_ToCenarioB", KharDunSocketCategory.CaveTrigger, 67, 10, 225f, "Trigger de transição para o Cenário B (Caverna)");
             AddSocket("Socket_Personagem_Leste", KharDunSocketCategory.PersonagemLeste, 66, 27, 290f, "Área do Personagem Leste (a definir com Mayke)");
+        }
+
+        // ==================== Zona A v2: bandos de monstros espalhados pelo mapa ampliado ====================
+        /// <summary>Bando (3–6) ou monstro solto da Zona A v2. Sockets "Socket_Encounter_Z*" usam o mesmo fluxo dos encontros
+        /// (renascem no load com o nascimento das trevas, nível vindo do grid, caranguejo = monster_devorador_crosta).</summary>
+        public sealed class ZoneAPackDef
+        {
+            public string Id; public int CenterX, CenterY, Count, MinLv, MaxLv; public string[] Assets; public bool Loose;
+        }
+
+        public const string ZoneAPackPrefix = "Socket_Encounter_Z";
+
+        public static readonly ZoneAPackDef[] ZoneAPacks =
+        {
+            // Norte
+            new ZoneAPackDef { Id = "N1", CenterX = 28, CenterY = 5,  Count = 4, MinLv = 1, MaxLv = 1, Assets = new[] { "khardun_scout_weak", "khardun_scout_weak", "monster_devorador_crosta" } },
+            new ZoneAPackDef { Id = "N2", CenterX = 45, CenterY = 5,  Count = 5, MinLv = 1, MaxLv = 2, Assets = new[] { "khardun_scout_weak", "khardun_scout_strong", "monster_devorador_crosta" } },
+            new ZoneAPackDef { Id = "N3", CenterX = 58, CenterY = 11, Count = 4, MinLv = 2, MaxLv = 2, Assets = new[] { "khardun_scout_strong", "monster_devorador_crosta" } },
+            // Sul
+            new ZoneAPackDef { Id = "S1", CenterX = 17, CenterY = 25, Count = 3, MinLv = 1, MaxLv = 1, Assets = new[] { "monster_devorador_crosta", "khardun_scout_weak" } },
+            new ZoneAPackDef { Id = "S2", CenterX = 20, CenterY = 38, Count = 4, MinLv = 1, MaxLv = 2, Assets = new[] { "khardun_scout_weak", "monster_devorador_crosta" } },
+            // Corredor leste (sul -> junção) e boca da caverna
+            new ZoneAPackDef { Id = "E1", CenterX = 58, CenterY = 27, Count = 5, MinLv = 2, MaxLv = 3, Assets = new[] { "khardun_scout_strong", "monster_devorador_crosta", "khardun_scout_weak" } },
+            new ZoneAPackDef { Id = "E2", CenterX = 59, CenterY = 34, Count = 4, MinLv = 2, MaxLv = 3, Assets = new[] { "monster_devorador_crosta", "khardun_scout_strong" } },
+            new ZoneAPackDef { Id = "K1", CenterX = 65, CenterY = 16, Count = 6, MinLv = 3, MaxLv = 3, Assets = new[] { "monster_devorador_crosta", "khardun_scout_strong", "monster_devorador_crosta" } },
+            // Soltos
+            new ZoneAPackDef { Id = "L1", CenterX = 19, CenterY = 19, Count = 1, MinLv = 1, MaxLv = 1, Assets = new[] { "monster_devorador_crosta" }, Loose = true },
+            new ZoneAPackDef { Id = "L2", CenterX = 57, CenterY = 15, Count = 1, MinLv = 2, MaxLv = 2, Assets = new[] { "khardun_scout_strong" }, Loose = true },
+            new ZoneAPackDef { Id = "L3", CenterX = 59, CenterY = 4,  Count = 1, MinLv = 2, MaxLv = 2, Assets = new[] { "monster_devorador_crosta" }, Loose = true },
+            new ZoneAPackDef { Id = "L4", CenterX = 18, CenterY = 40, Count = 1, MinLv = 1, MaxLv = 1, Assets = new[] { "khardun_scout_weak" }, Loose = true },
+            new ZoneAPackDef { Id = "L5", CenterX = 33, CenterY = 37, Count = 1, MinLv = 2, MaxLv = 2, Assets = new[] { "monster_devorador_crosta" }, Loose = true },
+            new ZoneAPackDef { Id = "L6", CenterX = 70, CenterY = 17, Count = 1, MinLv = 3, MaxLv = 3, Assets = new[] { "monster_devorador_crosta" }, Loose = true },
+        };
+
+        private void RegisterZoneAMonsterPacks()
+        {
+            var taken = new HashSet<(int, int)>();
+            foreach (var s in Sockets) taken.Add((s.GridX, s.GridY));
+            // anel de busca determinístico em volta do centro (o centro primeiro)
+            var ring = new List<(int dx, int dy)>();
+            for (int r = 0; r <= 3; r++)
+            for (int dy = -r; dy <= r; dy++)
+            for (int dx = -r; dx <= r; dx++)
+                if (Math.Max(Math.Abs(dx), Math.Abs(dy)) == r) ring.Add((dx, dy));
+            foreach (var pk in ZoneAPacks)
+            {
+                int placed = 0;
+                for (int i = 0; i < ring.Count && placed < pk.Count; i++)
+                {
+                    // espaça 1 tile (3,2 m) entre membros: pula vizinhos já usados
+                    int x = pk.CenterX + ring[i].dx, y = pk.CenterY + ring[i].dy;
+                    if (x < 1 || y < 1 || x >= Width - 1 || y >= Height - 1 || !Walkable[x, y]) continue;
+                    if (taken.Contains((x, y))) continue;
+                    if (placed > 0 && ((ring[i].dx + ring[i].dy) & 1) != 0) continue; // tabuleiro: ninguém colado
+                    int lv = pk.MinLv + (pk.MaxLv > pk.MinLv ? placed % (pk.MaxLv - pk.MinLv + 1) : 0);
+                    string asset = pk.Assets[placed % pk.Assets.Length];
+                    float yaw = (placed * 137f + pk.CenterX * 31f) % 360f;
+                    string name = $"{ZoneAPackPrefix}{pk.Id}_Enemy_{placed + 1:00}";
+                    AddSocket(name, KharDunSocketCategory.EncounterEnemy, x, y, yaw,
+                        (pk.Loose ? "Solto" : "Bando") + $" Zona A v2 {pk.Id} (Lv.{lv})", lv, asset);
+                    taken.Add((x, y));
+                    placed++;
+                }
+            }
         }
 
         public bool[,] ComputeReachableFromSpawn(int maxStepDelta = 1)

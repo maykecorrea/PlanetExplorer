@@ -161,6 +161,12 @@ namespace PlanetDiscover.EditorTools
         // =====================================================================================
         public static void ApplyToOpenScene(Cenario c)
         {
+            // Zona A v2 (29/11): o deserto da nave usa o passe de cinza vulcânica (o visual de areia laranja/blocos saiu).
+            if (c == Cenario.A)
+            {
+                ApplyZoneAAshDesert(); // já chama o ApplyLightSources no fim
+                return;
+            }
             EnsureFolder(MatDir);
             EnsureFolder(TexDir);
             EnsureFolder(MeshDir);
@@ -191,10 +197,12 @@ namespace PlanetDiscover.EditorTools
             atmo.AxisDirection = Vector3.right;
             atmo.Keys = ctx.AtmosphereKeys();
             atmo.ApplyAt(ctx.DefaultFocus); // grava sol/ambiente/neblina da zona inicial na cena salva
+            ApplyLightSources(c); // passe AAA de fogo/cristal/luz poluída (29/11)
 
             var activeScene = EditorSceneManager.GetActiveScene();
             if (activeScene.IsValid()) EditorSceneManager.MarkSceneDirty(activeScene);
             Debug.Log($"[EnvFase1] Cenário {c}: {edgeRenderers.Count} renderers de borda, sol = {(sun != null ? sun.name : "nenhum")}.");
+            TryApplyLightingAAA(c); // lanternas de mina, lava do boss, Bloom/ACES por zona (não refaz fogo/cristal)
         }
 
         private static float Smooth01(float t)

@@ -27,6 +27,8 @@ namespace PlanetDiscover.Presentation
         public const float MentorYawDegrees = 135f; // de frente para a câmera tática padrão (sudeste) e para quem chega no platô
 
         private const float T = KharDunCenarioAGridData.TileSizeMeters;
+        /// <summary>Escala do mapa A em relação à planta original de 1,6 m/tile (coordenadas fixas abaixo foram autoradas em 1,6 m).</summary>
+        private const float K = T / 1.6f;
         private const float S = KharDunCenarioAGridData.HeightStepMeters;
         private const float GroundY = 2 * S;
 
@@ -47,7 +49,7 @@ namespace PlanetDiscover.Presentation
         private static float MassifZ1 => CellMinZ(KharDunCenarioAGridData.MeditationHillMinY) + T;
 
         // Cume a noroeste do platô (atrás do Valerius, visto da câmera tática sudeste)
-        private static readonly Vector2 Summit = new Vector2(105.4f, 30.4f);
+        private static readonly Vector2 Summit = new Vector2(105.4f * K, 30.4f * K);
         private const float SummitY = 8.2f;
 
         public sealed class Result
@@ -255,6 +257,7 @@ namespace PlanetDiscover.Presentation
             if (m != null)
             {
                 m = new Material(m) { name = "ValeriusPeak_Cliff" };
+                BlendWithZoneAGround(m);
                 return m;
             }
             foreach (var r in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
@@ -268,7 +271,38 @@ namespace PlanetDiscover.Presentation
             return fb;
         }
 
+        // Paleta do chão novo da Zona A (terra seca): mesma textura de solo e rocha no marrom-acinzentado do DryEarth
+        private const string ZoneASoilAlbedo = "Textures/KharDun/ZoneA/zoneA_soil_albedo";
+        private static readonly Color ZoneARockTint = new Color(1.32f, 1.06f, 0.78f, 1f);
+        private static readonly Color ZoneAPropTint = new Color(0.95f, 0.80f, 0.62f, 1f);
+        private static readonly Dictionary<string, Material> _propMatCache = new Dictionary<string, Material>();
+
+        /// <summary>Faz o pico conversar com o chão da Zona A: solo rachado como "areia" e rocha mais quente.</summary>
+        private static void BlendWithZoneAGround(Material m)
+        {
+            var soil = Resources.Load<Texture2D>(ZoneASoilAlbedo);
+            if (soil != null && m.HasProperty("_SandMap"))
+            {
+                m.SetTexture("_SandMap", soil);
+                // UV do maciço: 1 unidade = 3,2 m; o solo do DryEarth repete a cada ~6,3 m
+                if (m.HasProperty("_SandTiling")) m.SetFloat("_SandTiling", 0.5f);
+                if (m.HasProperty("_SandTint")) m.SetColor("_SandTint", new Color(1.0f, 0.95f, 0.88f, 1f));
+            }
+            if (m.HasProperty("_RockTint")) m.SetColor("_RockTint", ZoneARockTint);
+        }
+
         private static Material EnvPropMaterial(string assetName)
+        {
+            if (_propMatCache.TryGetValue(assetName, out var cached) && cached != null) return cached;
+            var src = EnvPropMaterialRaw(assetName);
+            if (src == null) return null;
+            var mat = new Material(src) { name = src.name + "_ZoneA" };
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", ZoneAPropTint);
+            _propMatCache[assetName] = mat;
+            return mat;
+        }
+
+        private static Material EnvPropMaterialRaw(string assetName)
         {
             string file = assetName switch
             {
@@ -315,7 +349,7 @@ namespace PlanetDiscover.Presentation
             float dx = x - Summit.x, dz = z - Summit.y;
             float ang = Mathf.Atan2(dz, dx);
             float wob = 1f + 0.16f * Mathf.Sin(ang * 3f + 0.7f) + 0.09f * Mathf.Sin(ang * 5f - 1.3f) + (Mathf.PerlinNoise(x * 0.35f, z * 0.35f) - 0.5f) * 0.25f;
-            float rx = (dx < 0f ? 4.6f : 8.4f) * wob, rz = (dz > 0f ? 4.2f : 11.0f) * wob;
+            float rx = (dx < 0f ? 4.6f : 8.4f) * K * wob, rz = (dz > 0f ? 4.2f : 11.0f) * K * wob;
             float rn = Mathf.Sqrt((dx / rx) * (dx / rx) + (dz / rz) * (dz / rz));
             float f = Mathf.Pow(Mathf.Clamp01(1f - rn), 0.8f);
             return GroundY - 0.3f + (SummitY - GroundY + 0.3f) * f;
@@ -351,11 +385,11 @@ namespace PlanetDiscover.Presentation
             // relevo: crista "ridged" + estratos leves (só onde já é encosta)
             float steepish = Mathf.Clamp01((h - GroundY) / 2.0f);
             float rid = Ridged(x, z);
-            h += ((rid - 0.45f) * 0.85f + Fbm(x, z, 3, 0.9f) * 0.2f) * steepish;
+            h += ((rid - 0.45f) * 0.55f + Fbm(x, z, 3, 0.9f) * 0.25f) * steepish;
             float strata = 0.7f;
             float hs = Mathf.Floor(h / strata) * strata;
             float fr = (h - hs) / strata;
-            h = Mathf.Lerp(h, hs + strata * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((fr - 0.2f) / 0.6f)), 0.3f * steepish);
+            h = Mathf.Lerp(h, hs + strata * Mathf.SmoothStep(0f, 1f, fr), 0.12f * steepish);
             return h;
         }
 
@@ -373,10 +407,11 @@ namespace PlanetDiscover.Presentation
         {
             float dW = x - MassifX0;
             float dN = MassifZ1 - z;
-            float jitter = (Mathf.PerlinNoise(x * 0.9f + 3.3f, z * 0.9f - 1.1f) - 0.5f) * 0.9f + 0.3f;
+            float jitter = (Mathf.PerlinNoise(x * 0.35f + 3.3f, z * 0.35f - 1.1f) - 0.5f) * 2.2f
+                + (Mathf.PerlinNoise(x * 1.1f - 7.7f, z * 1.1f + 2.9f) - 0.5f) * 0.6f + 0.6f;
             float d = Mathf.Min(dW, dN) - jitter;
             if (d <= 0f) return GroundY - 0.3f;
-            return GroundY - 0.3f + d * 2.6f;
+            return GroundY - 0.3f + d * 1.5f;
         }
 
         /// <summary>Altura final do maciço: rocha natural esculpida pela trilha e pelo platô.</summary>
@@ -405,7 +440,7 @@ namespace PlanetDiscover.Presentation
             if (dp < 1.2f)
             {
                 float w = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((dp - 0.02f) / 0.55f));
-                float side = h > hq ? Mathf.Max(h, hq + 0.25f + dp * 1.6f) : Mathf.Min(h, hq - 0.1f - dp * 1.2f);
+                float side = h > hq ? Mathf.Max(h, hq + dp * 0.9f) : Mathf.Min(h, hq - 0.1f - dp * 1.2f);
                 h = Mathf.Lerp(side, hq, w);
                 flatWeight = Mathf.Max(flatWeight, w * 0.35f);
             }
@@ -432,6 +467,21 @@ namespace PlanetDiscover.Presentation
                 verts[iz * nx + ix] = new Vector3(x, y, z);
                 flat[iz * nx + ix] = fw;
             }
+            // 2 passes de suavização só na rocha (trilha e platô ficam exatos): tira as lascas da grade de 0,2 m
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var ys = new float[verts.Length];
+                for (int iz = 0; iz < nz; iz++)
+                for (int ix = 0; ix < nx; ix++)
+                {
+                    int i = iz * nx + ix;
+                    if (ix == 0 || iz == 0 || ix == nx - 1 || iz == nz - 1) { ys[i] = verts[i].y; continue; }
+                    float avg = (verts[i - 1].y + verts[i + 1].y + verts[i - nx].y + verts[i + nx].y) * 0.25f;
+                    float keep = Mathf.Clamp01(flat[i] * 3f);
+                    ys[i] = Mathf.Lerp(Mathf.Lerp(verts[i].y, avg, 0.6f), verts[i].y, keep);
+                }
+                for (int i = 0; i < verts.Length; i++) verts[i].y = ys[i];
+            }
             var tris = new List<int>((nx - 1) * (nz - 1) * 6);
             for (int iz = 0; iz < nz - 1; iz++)
             for (int ix = 0; ix < nx - 1; ix++)
@@ -457,7 +507,7 @@ namespace PlanetDiscover.Presentation
                 Vector3 v = verts[i], n = normals[i];
                 uv[i] = new Vector2(v.x + 0.85f * v.y, v.z - 0.85f * v.y) / 3.2f;
                 // areia só como poeira no leito da trilha/platô e em bolsões quase planos
-                float sand = Mathf.Clamp01(flat[i] * 0.3f + Mathf.Clamp01((n.y - 0.92f) / 0.08f) * 0.1f);
+                float sand = Mathf.Clamp01(flat[i] * 0.85f + Mathf.Clamp01((n.y - 0.80f) / 0.15f) * 0.45f);
                 sand *= Mathf.Lerp(0.55f, 1f, Mathf.PerlinNoise(v.x * 0.7f, v.z * 0.7f));
                 // oclusão falsa: dobras e pé do morro mais escuros, cume mais claro
                 float ao = Mathf.Clamp01(0.7f + (v.y - GroundY) / (SummitY - GroundY) * 0.3f);
@@ -632,20 +682,26 @@ namespace PlanetDiscover.Presentation
             yield return new RockPlacement(R, 113.4f, 25.2f, 2.4f, 1.9f, 20f, -13f, 11f, 0.45f);
         }
 
-        private static readonly Vector2 PeakCore = new Vector2(107.0f, 25.6f);
+        private static readonly Vector2 PeakCore = new Vector2(107.0f * K, 25.6f * K);
 
         private static void KitbashRocks(Transform parent, Result res)
         {
             var group = new GameObject("ValeriusPeak_Rocks").transform;
             group.SetParent(parent, false);
-            foreach (var pl in RockPlacements())
+            foreach (var raw in RockPlacements())
             {
+                // v2.1: sem agulhas/blocos facetados pequenos (liam como lascas angulosas): viram aglomerados e afundam mais
+                if (raw.Asset == "prop_stalagmite_a") continue;
+                var pl = raw;
+                if (pl.Asset == "prop_fissured_cliff_block" && pl.Height < 2.25f) pl.Asset = "prop_rock_cluster";
+                pl.Sink = Mathf.Min(0.7f, pl.Sink + 0.12f);
+                pl.TiltX *= 0.6f; pl.TiltZ *= 0.6f;
                 var go = SpawnProp(pl.Asset, group);
                 if (go == null) continue;
                 var m = EnvPropMaterial(pl.Asset);
                 if (m != null) foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = m;
                 // se invadir chão andável, empurra para o miolo do pico (até 5 × 0,4 m); se ainda invadir, descarta
-                var pos = new Vector2(pl.X, pl.Z);
+                var pos = new Vector2(pl.X * K, pl.Z * K); // autorado em 1,6 m/tile
                 bool ok = false;
                 for (int attempt = 0; attempt < 6 && !ok; attempt++)
                 {
@@ -861,7 +917,7 @@ namespace PlanetDiscover.Presentation
             Vector3 seat = CellCenter(66, 27, PlateauY);
 
             // Recorte âmbar nas costas (noroeste, a câmera vem do sudeste): contorno quente no capuz e na capa
-            AddPoint(parent, "Light_ValeriusHill_Rim", seat + new Vector3(-1.1f, 2.2f, 1.5f), new Color(1.0f, 0.66f, 0.34f), 9f, 5f);
+            AddPoint(parent, "Light_ValeriusHill_Rim", seat + new Vector3(-1.1f, 2.2f, 1.5f), new Color(1.0f, 0.66f, 0.34f), 5f, 5f);
             // Preenchimento frio e fraco pela frente (lua)
             AddPoint(parent, "Light_ValeriusHill_Fill", seat + new Vector3(2.2f, 2.0f, -2.0f), new Color(0.55f, 0.70f, 1.0f), 1.8f, 6f);
             // Brilho baixo no chão do platô
@@ -872,18 +928,19 @@ namespace PlanetDiscover.Presentation
             AddPoint(parent, "Light_ValeriusHill_Path1", CellCenter(66, 32, 0f) + new Vector3(0f, 2.6f + 0.9f, -0.6f), new Color(1.0f, 0.72f, 0.42f), 1.6f, 3.6f);
             AddPoint(parent, "Light_ValeriusHill_Path2", CellCenter(69, 30, 0f) + new Vector3(0.6f, 5.3f + 0.9f, 0f), new Color(1.0f, 0.72f, 0.42f), 1.6f, 3.6f);
 
-            // Luar frio e largo nas faces sul/leste (a cena é escura: sem isso a rocha vira silhueta preta)
-            AddPoint(parent, "Light_ValeriusPeak_MoonS", new Vector3(106.5f, 6.5f, 14.0f), new Color(0.62f, 0.72f, 1.0f), 9f, 13f);
-            AddPoint(parent, "Light_ValeriusPeak_MoonE", new Vector3(117.0f, 8.0f, 22.5f), new Color(0.62f, 0.72f, 1.0f), 8f, 12f);
-            AddPoint(parent, "Light_ValeriusPeak_MoonW", new Vector3(99.8f, 7.5f, 25.0f), new Color(0.60f, 0.70f, 1.0f), 5f, 10f);
-            AddPoint(parent, "Light_ValeriusPeak_Bounce", new Vector3(107.5f, 4.2f, 20.0f), new Color(0.95f, 0.80f, 0.62f), 2.4f, 6.5f);
+            // Luar frio nas faces sul/leste. Passe de luzes 29/11: a Zona A v2.2 é de dia; com 9/8/5 o "luar" lavava o pico
+            // de azul por cima do sol (luz poluída). Fica só um preenchimento frio nas faces de sombra.
+            AddPoint(parent, "Light_ValeriusPeak_MoonS", new Vector3(106.5f * K, 6.5f, 14.0f * K), new Color(0.62f, 0.72f, 1.0f), 3.2f, 11f);
+            AddPoint(parent, "Light_ValeriusPeak_MoonE", new Vector3(117.0f * K, 8.0f, 22.5f * K), new Color(0.62f, 0.72f, 1.0f), 2.8f, 10f);
+            AddPoint(parent, "Light_ValeriusPeak_MoonW", new Vector3(99.8f * K, 7.5f, 25.0f * K), new Color(0.60f, 0.70f, 1.0f), 1.8f, 9f);
+            AddPoint(parent, "Light_ValeriusPeak_Bounce", new Vector3(107.5f * K, 4.2f, 20.0f * K), new Color(0.95f, 0.80f, 0.62f), 2.4f, 6.5f);
 
             // Spot quente de cima: "poça" de luz sagrada no platô
             var spot = new GameObject("Light_ValeriusHill_Halo").AddComponent<Light>();
             spot.transform.SetParent(parent, false);
             spot.type = LightType.Spot;
             spot.color = new Color(1.0f, 0.88f, 0.70f);
-            spot.intensity = 7f;
+            spot.intensity = 5f;
             spot.range = 10f;
             spot.spotAngle = 38f;
             spot.innerSpotAngle = 18f;

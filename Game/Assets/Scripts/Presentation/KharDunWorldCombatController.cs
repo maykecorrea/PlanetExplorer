@@ -637,7 +637,7 @@ namespace PlanetDiscover.Presentation
         private static float SlotRangeMeters(ClassSkillBarSlotData s)
         {
             if (s == null || s.RangeMax <= 2) return 2.4f;
-            return s.RangeMax * KharDunCenarioAGridData.TileSizeMeters;
+            return s.RangeMax * SkillDeliveryRules.TileMeters;
         }
 
         // ===== Herói: andar até o alvo e atacar =====

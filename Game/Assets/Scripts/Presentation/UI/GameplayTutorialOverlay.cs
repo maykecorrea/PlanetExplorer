@@ -38,6 +38,7 @@ namespace PlanetDiscover.Presentation.UI
         private Label _footer;
         private VisualElement _summaryList;
         private VisualElement _summaryHost;
+        private Label _summaryFoot;
         private Button _skipBtn;
         private Button _nextBtn;
         private bool _built;
@@ -403,7 +404,7 @@ namespace PlanetDiscover.Presentation.UI
             _paintedConfirm = confirm;
             _paintedSummaryOnly = Flow.IsSummaryOnly;
             if (_card != null)
-                _card.style.paddingBottom = summary ? 64 : PdOrnateFrameStyle.CardPadBottom;
+                _card.style.paddingBottom = summary ? 46 : PdOrnateFrameStyle.CardPadBottom; // resumo: sobra para o rodapé caber (cartão já no limite de altura em 1080p)
             if (_title != null) _title.style.marginBottom = summary ? 4 : 8;
             if (_body != null) _body.style.marginBottom = summary ? 6 : 12;
             if (_kicker != null) _kicker.style.marginBottom = summary ? 2 : 6;
@@ -413,6 +414,9 @@ namespace PlanetDiscover.Presentation.UI
         private void RebuildSummaryRows(bool summary)
         {
             _summaryList.Clear();
+            // rodapé fica FORA da lista (que tem overflow oculto): antes ele era o último filho e era cortado
+            _summaryFoot?.RemoveFromHierarchy();
+            _summaryFoot = null;
             if (!summary) return;
             var rows = GameplayTutorialCopy.SummaryGrid;
 
@@ -446,15 +450,22 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            var foot = new Label(GameplayTutorialCopy.SummaryFooter) { pickingMode = PickingMode.Ignore };
-            foot.AddToClassList("pd-tut-footer");
-            foot.style.marginTop = 6;
-            foot.style.marginBottom = 0;
-            foot.style.fontSize = 15;
-            _summaryList.Add(foot);
-
             // Cada linha reserva a própria altura: sem shrink o flex não empilha uma linha sobre a outra.
             NoShrinkDeep(_summaryList);
+
+            // Rodapé irmão da lista, logo abaixo dela: a lista encolhe (flexShrink 1) e o rodapé nunca é cortado.
+            var foot = new Label(GameplayTutorialCopy.SummaryFooter) { name = "gameplay_tutorial_summary_footer", pickingMode = PickingMode.Ignore };
+            foot.AddToClassList("pd-tut-footer");
+            foot.style.marginTop = 4;
+            foot.style.marginBottom = 0;
+            foot.style.fontSize = 13;
+            foot.style.flexShrink = 0;
+            foot.style.whiteSpace = WhiteSpace.Normal;
+            if (_summaryHost != null && _summaryHost.parent == _card)
+                _card.Insert(_card.IndexOf(_summaryHost) + 1, foot);
+            else
+                _summaryList.Add(foot);
+            _summaryFoot = foot;
         }
 
         private static VisualElement NewSummaryColumn()
