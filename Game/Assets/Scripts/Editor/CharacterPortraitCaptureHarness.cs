@@ -167,7 +167,7 @@ namespace PlanetDiscover.Editor
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
             scaler.matchWidthOrHeight = 1f;
 
-            BuildOrnateUguiPicker(canvasGo.transform, CharacterPortraitCatalog.DefaultMalePortraitId, hoveredId: CharacterPortraitCatalog.DefaultFemalePortraitId);
+            BuildOrnateUguiPicker(canvasGo.transform, CharacterPortraitCatalog.DefaultFemalePortraitId, hoveredId: null);
             Canvas.ForceUpdateCanvases();
             SaveCameraPng(cam, Path.Combine(destDir, "picker_full.png"));
             Debug.Log("[CharacterPortraitCaptureHarness] picker uGUI ornamentado → " + destDir);
@@ -181,14 +181,12 @@ namespace PlanetDiscover.Editor
             float gap = CharacterPortraitPicker.CellGap;
             int cols = CharacterPortraitPicker.Columns;
             var ids = CharacterPortraitCatalog.AllPortraitIds;
-            int rows = (ids.Length + cols - 1) / cols;
-            float gridW = cols * cell + (cols - 1) * gap;
-            float gridH = rows * cell + (rows - 1) * gap;
+            CharacterPortraitPicker.GetGridMetrics(ids.Length, out int rows, out float gridW, out float gridH);
             float padX = CharacterPortraitPicker.FramePadX;
             float padTop = CharacterPortraitPicker.FramePadTop;
             float padBot = CharacterPortraitPicker.FramePadBottom;
             float cardW = gridW + padX * 2f;
-            float cardH = padTop + 36f + 8f + gridH + 8f + 26f + 6f + 56f + padBot;
+            float cardH = CharacterPortraitPicker.CardHeightForRows(rows);
 
             var dim = new GameObject("Dim", typeof(RectTransform), typeof(UnityEngine.UI.Image));
             dim.transform.SetParent(canvas, false);
@@ -251,7 +249,7 @@ namespace PlanetDiscover.Editor
             closeTxt.text = "X";
             closeTxt.raycastTarget = false;
 
-            float gridY = -(padTop + 36f + 8f + gridH * 0.5f);
+            float gridY = -(padTop + CharacterPortraitPicker.TitleRowHeight + CharacterPortraitPicker.TitleRowMarginBottom + gridH * 0.5f);
             for (int i = 0; i < ids.Length; i++)
             {
                 int r = i / cols;
@@ -301,7 +299,7 @@ namespace PlanetDiscover.Editor
             nrt.anchorMin = new Vector2(0f, 0f);
             nrt.anchorMax = new Vector2(1f, 0f);
             nrt.pivot = new Vector2(0.5f, 0f);
-            nrt.anchoredPosition = new Vector2(0f, padBot + 56f + 6f);
+            nrt.anchoredPosition = new Vector2(0f, padBot + CharacterPortraitPicker.ConfirmHeight + CharacterPortraitPicker.ConfirmMarginTop);
             nrt.sizeDelta = new Vector2(-padX * 2f, 26f);
             var nameTxt = nameGo.GetComponent<Text>();
             nameTxt.font = font;
@@ -314,7 +312,7 @@ namespace PlanetDiscover.Editor
 
             var confirm = HudUiKit.CreateFramedRect(card.transform, "PickerConfirm",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, padBot), new Vector2(280f, 52f), HudUiKit.TexPrimary9Slice);
+                new Vector2(0f, padBot), new Vector2(280f, CharacterPortraitPicker.ConfirmHeight), HudUiKit.TexPrimary9Slice);
             var confTxtGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
             confTxtGo.transform.SetParent(confirm.transform, false);
             var crt2 = (RectTransform)confTxtGo.transform;
@@ -359,12 +357,9 @@ namespace PlanetDiscover.Editor
             _uitkRead = new Texture2D(Width, Height, TextureFormat.RGB24, false);
 
             if (ui.Root == null) throw new InvalidOperationException("Root UITK nulo");
-            CharacterPortraitPicker.Show(ui.Root, CharacterPortraitCatalog.DefaultMalePortraitId, _ => { });
-            var hover = ui.Root.Q<Label>(CharacterPortraitPicker.HoverNameLabelName);
-            if (hover != null) hover.text = "Aelira";
-            var aeliraCell = ui.Root.Q("PickerCell_" + CharacterPortraitCatalog.DefaultFemalePortraitId);
-            if (aeliraCell != null)
-                CharacterPortraitPicker.ApplyCellChrome(aeliraCell, false, true);
+            // Um só destaque dourado: Aelira selecionada. Sem hover num segundo retrato.
+            CharacterPortraitPicker.Show(
+                ui.Root, CharacterPortraitCatalog.DefaultFemalePortraitId, _ => { }, isFemaleDefault: true);
             _uitkReadyAt = EditorApplication.timeSinceStartup + 1.6;
             _uitkTries = 0;
             EditorApplication.update += TickUitkPickerCapture;
