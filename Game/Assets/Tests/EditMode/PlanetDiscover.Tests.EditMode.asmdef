@@ -9,8 +9,7 @@
     "PlanetDiscover.Presentation",
     "Unity.InputSystem",
     "Unity.RenderPipelines.Core.Runtime",
-    "Unity.RenderPipelines.Universal.Runtime",
-    "Unity.InputSystem"
+    "Unity.RenderPipelines.Universal.Runtime"
   ],
   "includePlatforms": [
     "Editor"
