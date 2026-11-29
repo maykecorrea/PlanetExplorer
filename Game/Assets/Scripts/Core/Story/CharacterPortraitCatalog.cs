@@ -244,6 +244,7 @@ namespace PlanetDiscover.Core.Story
             { "darian_locke", "char_portrait_5b9c9047" },
             { "arquiteto_malakor", "char_portrait_7127419f" },
             { "cibermonge_companion", "char_portrait_196cdaef" },
+            { "aria", "char_portrait_8622c235" },
             { "koor_dwarf", "portrait_npc_koor_dwarf" }
         };
 
@@ -354,6 +355,10 @@ namespace PlanetDiscover.Core.Story
 
                 { "party_cibermonge", "char_portrait_196cdaef" },
                 { "cibermonge_companion", "char_portrait_196cdaef" },
+
+                { "aria", "char_portrait_8622c235" },
+                { "hero_aria", "char_portrait_8622c235" },
+                { "aria_bio_maga", "char_portrait_8622c235" },
 
                 { "koor_dwarf", "portrait_npc_koor_dwarf" },
                 { "koor", "portrait_npc_koor_dwarf" },

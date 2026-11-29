@@ -1,0 +1,177 @@
+using System;
+using System.IO;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.UI;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.UIElements;
+
+namespace PlanetDiscover.Editor
+{
+    /// <summary>
+    /// Capturas do retrato no HUD, na lista da party e no seletor.
+    /// Batch: -executeMethod PlanetDiscover.Editor.CharacterPortraitCaptureHarness.CaptureBatch
+    /// Destino: PORTRAIT_CAPTURE_DIR ou /var/tmp/pe_portraits_captures
+    /// </summary>
+    public static class CharacterPortraitCaptureHarness
+    {
+        public const int Width = 1920;
+        public const int Height = 1080;
+
+        public static void CaptureBatch()
+        {
+            string dest = Environment.GetEnvironmentVariable("PORTRAIT_CAPTURE_DIR");
+            if (string.IsNullOrEmpty(dest))
+                dest = "/var/tmp/pe_portraits_captures";
+            Directory.CreateDirectory(dest);
+            try
+            {
+                CaptureTo(dest);
+                Debug.Log("[CharacterPortraitCaptureHarness] OK → " + dest);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("[CharacterPortraitCaptureHarness] FALHA: " + ex);
+                if (Application.isBatchMode)
+                    EditorApplication.Exit(1);
+                return;
+            }
+            if (Application.isBatchMode)
+                EditorApplication.Exit(0);
+        }
+
+        public static void CaptureTo(string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            var session = new GameSession(7742);
+            session.ConfigureNewGameHero("Kael", false, CharacterPortraitCatalog.DefaultMalePortraitId);
+            if (session.PlayerSquad.Count > 1)
+            {
+                session.PlayerSquad[1].UnitId = "hero_aria";
+                session.PlayerSquad[1].Name = "Aria (Bio-Maga)";
+            }
+            var valerius = new CombatUnitState
+            {
+                UnitId = "party_valerius",
+                Name = "Valerius Korr",
+                IsPlayerTeam = true,
+                ArcanaClassId = "grao_arquiteto_lamina",
+                BaseMaxHp = 180,
+                CurrentHp = 180,
+                BaseMaxMp = 40,
+                CurrentMp = 40
+            };
+            session.PlayerSquad.Add(valerius);
+
+            var camGo = new GameObject("PortraitCaptureCam", typeof(Camera));
+            var cam = camGo.GetComponent<Camera>();
+            cam.orthographic = true;
+            cam.orthographicSize = Height / 200f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.07f, 0.08f, 0.11f, 1f);
+            cam.nearClipPlane = 0.01f;
+            cam.farClipPlane = 50f;
+            cam.transform.position = new Vector3(0f, 0f, -10f);
+            cam.enabled = true;
+
+            var canvasGo = new GameObject("PortraitCaptureCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = cam;
+            canvas.planeDistance = 1f;
+            var scaler = canvasGo.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(Width, Height);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 1f;
+
+            var hudHost = new GameObject("CompactHudHost");
+            var compact = hudHost.AddComponent<CompactSceneVitalsAndClassBarHud>();
+            compact.Initialize(canvasGo.transform, session, showSkillSlots: true);
+
+            var aionHost = new GameObject("AionHudHost");
+            var aion = aionHost.AddComponent<AionStyleGameHudOverlay>();
+            aion.Initialize(null, null, canvasGo.transform, null);
+            aion.Refresh(session);
+
+            SaveCameraPng(cam, Path.Combine(destDir, "hud_full.png"));
+            SaveCrop(cam, Path.Combine(destDir, "hud_identity.png"), 0, Height - 220, 520, 200);
+            SaveCrop(cam, Path.Combine(destDir, "hud_party.png"), 0, Height - 420, 420, 280);
+
+            // Seletor ornamentado (UITK) numa cena limpa
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var uiGo = new GameObject("PortraitPickerUi");
+            var theme = uiGo.AddComponent<UIThemeAndPanelManager>();
+            theme.EnsureInitialized();
+            CharacterPortraitPicker.Show(theme.Root, CharacterPortraitCatalog.DefaultMalePortraitId, _ => { }, false);
+            var uitkCamGo = new GameObject("PickerCam", typeof(Camera));
+            var uitkCam = uitkCamGo.GetComponent<Camera>();
+            uitkCam.clearFlags = CameraClearFlags.SolidColor;
+            uitkCam.backgroundColor = new Color(0.04f, 0.05f, 0.08f, 1f);
+            uitkCam.orthographic = true;
+            uitkCam.orthographicSize = Height / 200f;
+            uitkCam.transform.position = new Vector3(0f, 0f, -10f);
+            var doc = uiGo.GetComponent<UIDocument>() ?? uiGo.GetComponentInChildren<UIDocument>();
+            if (doc != null)
+            {
+                doc.panelSettings = doc.panelSettings; // keep
+            }
+            Canvas.ForceUpdateCanvases();
+            SaveCameraPng(uitkCam, Path.Combine(destDir, "picker_full.png"));
+
+            Debug.Log("[CharacterPortraitCaptureHarness] arquivos em " + destDir);
+        }
+
+        private static void SaveCameraPng(Camera cam, string path)
+        {
+            var rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32);
+            var prev = cam.targetTexture;
+            cam.targetTexture = rt;
+            cam.Render();
+            var prevActive = RenderTexture.active;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(Width, Height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, Width, Height), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prevActive;
+            cam.targetTexture = prev;
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(tex);
+            rt.Release();
+            UnityEngine.Object.DestroyImmediate(rt);
+        }
+
+        private static void SaveCrop(Camera cam, string path, int x, int y, int w, int h)
+        {
+            var rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32);
+            var prev = cam.targetTexture;
+            cam.targetTexture = rt;
+            cam.Render();
+            var prevActive = RenderTexture.active;
+            RenderTexture.active = rt;
+            var full = new Texture2D(Width, Height, TextureFormat.RGB24, false);
+            full.ReadPixels(new Rect(0, 0, Width, Height), 0, 0);
+            full.Apply();
+            x = Mathf.Clamp(x, 0, Width - 1);
+            y = Mathf.Clamp(y, 0, Height - 1);
+            w = Mathf.Clamp(w, 1, Width - x);
+            h = Mathf.Clamp(h, 1, Height - y);
+            var crop = new Texture2D(w, h, TextureFormat.RGB24, false);
+            crop.SetPixels(full.GetPixels(x, y, w, h));
+            crop.Apply();
+            File.WriteAllBytes(path, crop.EncodeToPNG());
+            RenderTexture.active = prevActive;
+            cam.targetTexture = prev;
+            UnityEngine.Object.DestroyImmediate(full);
+            UnityEngine.Object.DestroyImmediate(crop);
+            rt.Release();
+            UnityEngine.Object.DestroyImmediate(rt);
+        }
+    }
+}
