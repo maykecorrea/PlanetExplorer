@@ -257,10 +257,15 @@ namespace PlanetDiscover.EditorTools
                 Debug.LogError("[LuzAAA] shader com erro de compilação (mantém o material antigo): " + path);
                 return null;
             }
+            // Shader.FindPass não existe nesta versão; Material.FindPass sim.
             // isSupported fica true se só o Fallback Lit sobreviveu — isso pintou a placa amarela na fenda.
-            if (sh.FindPass("ForwardLit") < 0)
+            var probe = new Material(sh);
+            int forward = probe.FindPass("ForwardLit");
+            int passes = probe.passCount;
+            UnityEngine.Object.DestroyImmediate(probe);
+            if (forward < 0)
             {
-                Debug.LogError("[LuzAAA] shader sem passe ForwardLit neste renderer (mantém o material antigo): " + path + " passes=" + sh.passCount);
+                Debug.LogError("[LuzAAA] shader sem passe ForwardLit neste renderer (mantém o material antigo): " + path + " passes=" + passes);
                 return null;
             }
             return sh;
@@ -420,10 +425,15 @@ namespace PlanetDiscover.EditorTools
                 Debug.LogError("[LuzAAA] shader com erro de compilação (mantém o material antigo): " + path);
                 return null;
             }
+            // Shader.FindPass não existe nesta versão; Material.FindPass sim.
             // isSupported fica true se só o Fallback Lit sobreviveu — isso pintou a placa amarela na fenda.
-            if (sh.FindPass("ForwardLit") < 0)
+            var probe = new Material(sh);
+            int forward = probe.FindPass("ForwardLit");
+            int passes = probe.passCount;
+            UnityEngine.Object.DestroyImmediate(probe);
+            if (forward < 0)
             {
-                Debug.LogError("[LuzAAA] shader sem passe ForwardLit neste renderer (mantém o material antigo): " + path + " passes=" + sh.passCount);
+                Debug.LogError("[LuzAAA] shader sem passe ForwardLit neste renderer (mantém o material antigo): " + path + " passes=" + passes);
                 return null;
             }
             return sh;
