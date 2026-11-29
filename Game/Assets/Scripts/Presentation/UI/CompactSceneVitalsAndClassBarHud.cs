@@ -121,12 +121,13 @@ namespace PlanetDiscover.Presentation.UI
             string className = (slotsData.Count > 0 && !string.IsNullOrEmpty(slotsData[0].OwnerClassName))
                 ? slotsData[0].OwnerClassName
                 : ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayName;
+            bool female = session.Journey != null && session.Journey.HeroIsFemale;
 
             if (hero != null)
             {
                 if (_headerText != null) _headerText.text = hero.Name;
                 if (_levelBadgeText != null) _levelBadgeText.text = hero.Level.ToString();
-                if (_classBadgeText != null) _classBadgeText.text = $"✦ {className.ToUpperInvariant()}";
+                if (_classBadgeText != null) _classBadgeText.text = ClassSkillBarAndCooldownSystem.ClassBadgeText(className, female);
 
                 float hpPct = hero.MaxHp > 0 ? Mathf.Clamp01((float)hero.CurrentHp / hero.MaxHp) : 0f;
                 float mpPct = hero.MaxMp > 0 ? Mathf.Clamp01((float)hero.CurrentMp / hero.MaxMp) : 0f;

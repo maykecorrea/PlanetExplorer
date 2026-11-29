@@ -49,6 +49,32 @@ namespace PlanetDiscover.Core.Combat
     {
         public const string ProtagonistClassId = "herdeiro_anu";
         public const string ProtagonistClassDisplayName = "Herdeiro de ANU";
+        public const string ProtagonistClassDisplayNameFemale = "Herdeira de ANU";
+
+        public static string ProtagonistClassDisplayNameFor(bool isFemale) =>
+            isFemale ? ProtagonistClassDisplayNameFemale : ProtagonistClassDisplayName;
+
+        public static string BearerHonorific(bool isFemale) =>
+            isFemale ? "Portadora de ANU" : "Portador de ANU";
+
+        public static bool IsProtagonistClassName(string className)
+        {
+            if (string.IsNullOrWhiteSpace(className)) return false;
+            return className.Equals(ProtagonistClassDisplayName, StringComparison.OrdinalIgnoreCase)
+                || className.Equals(ProtagonistClassDisplayNameFemale, StringComparison.OrdinalIgnoreCase)
+                || className.Equals(ProtagonistClassId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Título de classe na HUD/ficha: Herdeiro/Herdeira de ANU conforme o gênero do herói.</summary>
+        public static string DisplayClassTitle(string className, bool isFemale)
+        {
+            if (string.IsNullOrWhiteSpace(className) || IsProtagonistClassName(className))
+                return ProtagonistClassDisplayNameFor(isFemale);
+            return className;
+        }
+
+        public static string ClassBadgeText(string className, bool isFemale) =>
+            "✦ " + DisplayClassTitle(className, isFemale).ToUpperInvariant();
         public const int MaxBarSlots = 8;
 
         private static readonly HashSet<string> BasicZeroCooldownIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

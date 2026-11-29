@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Navigation;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
@@ -393,7 +394,8 @@ namespace PlanetDiscover.Presentation.Party
                 var h = s.PlayerSquad[0];
                 list.Add(new PartyMemberView
                 {
-                    MemberId = "hero", Name = string.IsNullOrEmpty(h.Name) ? "Kael" : h.Name, Role = "Líder · Herdeiro de ANU",
+                    MemberId = "hero", Name = string.IsNullOrEmpty(h.Name) ? "Kael" : h.Name,
+                    Role = "Líder · " + ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(s.Journey != null && s.Journey.HeroIsFemale),
                     Hp = h.CurrentHp, MaxHp = h.MaxHp, IsLeader = true, Portrait = HeroPortrait != null ? HeroPortrait.Texture : null
                 });
             }
