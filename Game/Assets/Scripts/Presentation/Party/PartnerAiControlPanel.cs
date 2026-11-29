@@ -271,9 +271,16 @@ namespace PlanetDiscover.Presentation.Party
             sf.SetAsLastSibling();
 
             r.Name = PartyUiKit.Label(r.Root, "Name", "", PartyUiKit.TitleFont, 20, PartyUiKit.Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
-            PartyUiKit.Place((RectTransform)r.Name.transform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(124, -12), new Vector2(-140, 30));
+            PartyUiKit.Place((RectTransform)r.Name.transform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(124, -12), new Vector2(-212, 30));
+            r.Name.resizeTextForBestFit = true;
+            r.Name.resizeTextMinSize = 14;
+            r.Name.resizeTextMaxSize = r.Name.fontSize;
             r.Role = PartyUiKit.Label(r.Root, "Role", "", PartyUiKit.BodyFont, 13, PartyUiKit.TextSoft, TextAnchor.MiddleLeft);
-            PartyUiKit.Place((RectTransform)r.Role.transform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(124, -42), new Vector2(-140, 20));
+            // termina antes do selo do modo (64 px + margem) e encolhe para caber ("Grão-Arquiteto da Lâmina")
+            PartyUiKit.Place((RectTransform)r.Role.transform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(124, -42), new Vector2(-212, 22));
+            r.Role.resizeTextForBestFit = true;
+            r.Role.resizeTextMinSize = 10;
+            r.Role.resizeTextMaxSize = 13;
             var hpRt = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "Hp"), new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 0), new Vector2(124, 38), new Vector2(-206, 20));
             r.HpFill = PartyUiKit.HpBar(hpRt, out r.HpText);
             var gem = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "ModeGem"), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-14, -4), new Vector2(64, 64));
