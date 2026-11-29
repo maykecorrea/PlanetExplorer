@@ -13,8 +13,9 @@ namespace PlanetDiscover.EditorTools
     /// LUZ AAA da Fase 1 — aplicado POR CIMA do passe aprovado feat/light-sources-pass (fogo flipbook, cristais
     /// facetados, braseiro do Koor, orçamento por área). Não refaz fogo nem cristal: só acrescenta o que falta.
     /// - Cavernas B/C: lanternas de mina (poste + gaiola + chama + luz âmbar) nos pontos de luz quente "sem fonte"
-    ///   e ao longo das paredes; luzes coloridas sem fonte ficam fracas; ar mais escuro (poças de luz).
-    /// - Boss (C): lava com crosta/rachaduras (PD_KharDunMagma), no máximo 4 luzes de rebote.
+    ///   e ao longo das paredes (poça quente ~2200K, 3,5–5 m); luzes coloridas sem fonte ficam fracas.
+    ///   Ambiente/neblina/exposição de B/C ficam nos níveis de a0d46f9 (não escurece o ar).
+    /// - Boss (C): lava aprovada de light-sources-pass (shader de magma ainda não suportado); no máximo 4 rebotes.
     /// - Pós por zona: <see cref="KharDunLightingDirector"/> (Bloom + ACES). Zona A dia permanece como aprovada.
     /// - Orçamento de sombra: marca os fogos existentes com AllowShadows (1 sombra por vez em runtime).
     /// Idempotente. Texturas: nenhuma nova. Nada de IA.
@@ -57,7 +58,7 @@ namespace PlanetDiscover.EditorTools
             {
                 var anchors = TameSourcelessLights(ctx, rep);
                 BuildCaveLanterns(ctx, root.transform, fx, anchors, rep);
-                DarkenCaveAir(ctx);
+                RestoreCaveAtmosphere(ctx);
             }
             if (c == Cenario.C) UpgradeMagma(rep);
 
@@ -680,7 +681,7 @@ namespace PlanetDiscover.EditorTools
                 m.SetFloat("_Metallic", 0f);
                 m.SetFloat("_Smoothness", 0.7f);
                 m.EnableKeyword("_EMISSION");
-                m.SetColor("_EmissionColor", KharDunLightingProfile.Hex(0xFFB36B) * 2.2f);
+                m.SetColor("_EmissionColor", KharDunLightingProfile.Hex(0xFF9227) * 3.4f);
                 m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             });
 
@@ -701,7 +702,7 @@ namespace PlanetDiscover.EditorTools
                 float sz = (i & 2) == 0 ? -0.11f : 0.11f;
                 LanternPart(PrimitiveType.Cube, $"Barra_{i}", root, new Vector3(sx, coreY, arm + sz), new Vector3(0.025f, 0.34f, 0.025f), _lanternIron, true);
             }
-            LanternPart(PrimitiveType.Sphere, "Vidro", root, new Vector3(0f, coreY, arm), new Vector3(0.16f, 0.22f, 0.16f), _lanternGlass, false);
+            LanternPart(PrimitiveType.Sphere, "Vidro", root, new Vector3(0f, coreY, arm), new Vector3(0.22f, 0.28f, 0.22f), _lanternGlass, false);
             foreach (Transform ch in root)
                 if (ch.name != "Vidro") GameObjectUtility.SetStaticEditorFlags(ch.gameObject, StaticEditorFlags.BatchingStatic);
 
@@ -740,14 +741,12 @@ namespace PlanetDiscover.EditorTools
             ApplyPreset(l, KharDunLightingProfile.CaveLantern, 1f, ctx.LightCullDistance);
         }
 
-        /// <summary>B/C: com lanternas acesas o ar volta a ser escuro (o ganho de legibilidade era para caverna sem fonte).</summary>
-        private static void DarkenCaveAir(SceneCtx ctx)
+        /// <summary>B/C: devolve ambiente/neblina/exposição aos níveis aprovados em a0d46f9 (não escurece o ar).</summary>
+        private static void RestoreCaveAtmosphere(SceneCtx ctx)
         {
             var atmo = UnityEngine.Object.FindFirstObjectByType<KharDunZoneAtmosphere>();
             if (atmo == null) return;
-            var keys = ctx.AtmosphereKeys(); // sempre a partir da fonte (idempotente)
-            for (int i = 0; i < keys.Length; i++) keys[i] = KharDunLightingProfile.LanternLitCaveKey(keys[i]);
-            atmo.Keys = keys;
+            atmo.Keys = ctx.AtmosphereKeys();
             atmo.ApplyAt(ctx.DefaultFocus);
             EditorUtility.SetDirty(atmo);
         }

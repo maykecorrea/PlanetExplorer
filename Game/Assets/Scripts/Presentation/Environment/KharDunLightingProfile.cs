@@ -46,10 +46,10 @@ namespace PlanetDiscover.Presentation
             Priority = 2.5f, AllowShadows = true, ShadowDistance = DefaultShadowDistance
         };
 
-        /// <summary>Lanterna/tocha de mina na caverna: âmbar #FFA65C, poça curta.</summary>
+        /// <summary>Lanterna de mina: ~2200K (#FF9227), poça quente visível no chão e na parede (3,5–5 m), sem sombra até o orçamento ligar.</summary>
         public static readonly LightPreset CaveLantern = new LightPreset
         {
-            Color = Hex(0xFFA65C), Intensity = 2.6f, Range = 7.5f, Mode = KharDunEnvLight.Mode.Torch,
+            Color = Hex(0xFF9227), Intensity = 6.0f, Range = 5.0f, Mode = KharDunEnvLight.Mode.Torch,
             Priority = 2.2f, AllowShadows = true, ShadowDistance = 11f
         };
 
@@ -262,22 +262,10 @@ namespace PlanetDiscover.Presentation
         }
 
         // ---------------------------------------------------------------------------------
-        // CAVERNA ILUMINADA POR LANTERNA: o ganho de legibilidade da QA 29/11 era para caverna SEM fonte de luz.
-        // Com lanternas/cristais acesos o ar volta a ser mais escuro (Diablo): poças de luz + breu entre elas.
+        // Ar de caverna B/C: permanece nos níveis aprovados de feat/light-sources-pass (a0d46f9).
+        // Não escurecer ambiente/sol/exposição — isso apagava o braseiro do Koor e as poças quentes da cidade.
         // ---------------------------------------------------------------------------------
-        public const float LanternLitAmbientScale = 0.78f;
-        public const float LanternLitSunScale = 0.80f;
-        public const float LanternLitExposureAdd = -0.10f;
-
-        public static KharDunAtmosphereKey LanternLitCaveKey(KharDunAtmosphereKey k)
-        {
-            k.AmbientSky *= LanternLitAmbientScale;
-            k.AmbientEquator *= LanternLitAmbientScale;
-            k.AmbientGround *= LanternLitAmbientScale;
-            k.SunIntensity *= LanternLitSunScale;
-            k.PostExposure += LanternLitExposureAdd;
-            return k;
-        }
+        public static KharDunAtmosphereKey LanternLitCaveKey(KharDunAtmosphereKey k) => k;
 
         // ---------------------------------------------------------------------------------
         public static Color Hex(int rgb)

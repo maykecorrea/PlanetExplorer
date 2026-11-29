@@ -171,7 +171,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void LanternLitCave_IsDarkerButNotBlack()
+        public void LanternLitCave_PreservesApprovedAtmosphere()
         {
             var k = new KharDunAtmosphereKey
             {
@@ -179,10 +179,11 @@ namespace PlanetDiscover.Tests.EditMode
                 SunIntensity = 0.6f, PostExposure = 0.4f
             };
             var d = KharDunLightingProfile.LanternLitCaveKey(k);
-            Assert.Less(d.AmbientSky.r, k.AmbientSky.r);
-            Assert.Greater(d.AmbientSky.r, k.AmbientSky.r * 0.5f);
-            Assert.Less(d.SunIntensity, k.SunIntensity);
-            Assert.Less(d.PostExposure, k.PostExposure);
+            Assert.AreEqual(k.AmbientSky, d.AmbientSky);
+            Assert.AreEqual(k.AmbientEquator, d.AmbientEquator);
+            Assert.AreEqual(k.AmbientGround, d.AmbientGround);
+            Assert.AreEqual(k.SunIntensity, d.SunIntensity);
+            Assert.AreEqual(k.PostExposure, d.PostExposure);
         }
 
         [Test]
@@ -191,7 +192,10 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(KharDunLightingProfile.Crystal.AllowShadows, "cristal nunca faz sombra");
             Assert.IsFalse(KharDunLightingProfile.MagmaBounce.AllowShadows);
             Assert.LessOrEqual(KharDunLightingProfile.Crystal.Range, 6f, "luz de cristal é pequena");
-            Assert.LessOrEqual(KharDunLightingProfile.CaveLantern.Range, 8f, "lanterna = poça de luz, não holofote");
+            Assert.That(KharDunLightingProfile.CaveLantern.Range, Is.InRange(3.5f, 5.0f), "lanterna = poça 3,5–5 m no chão/parede");
+            Assert.That(KharDunLightingProfile.CaveLantern.Intensity, Is.InRange(5.0f, 8.0f), "intensidade de poça visível, sem estourar");
+            Assert.Greater(KharDunLightingProfile.CaveLantern.Color.r, KharDunLightingProfile.CaveLantern.Color.g);
+            Assert.Greater(KharDunLightingProfile.CaveLantern.Color.g, KharDunLightingProfile.CaveLantern.Color.b + 0.15f, "cor ~2200K, quente");
             Assert.AreEqual(KharDunEnvLight.Mode.Torch, KharDunLightingProfile.CaveLantern.Mode);
             Assert.LessOrEqual(KharDunLightingProfile.MaxShadowedDesktop, 2);
             Assert.LessOrEqual(KharDunLightingProfile.MaxMagmaBounceLights, 4);
