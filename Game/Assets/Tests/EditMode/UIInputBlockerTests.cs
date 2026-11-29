@@ -35,6 +35,14 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void HeldWithoutSeenPress_FallsBackToOverUi()
+        {
+            var g = new UIInputGateState();
+            Assert.IsTrue(g.IsWorldPointerBlocked(10, Late, false, true, overUi: true));
+            Assert.IsFalse(g.IsWorldPointerBlocked(11, Late, false, true, overUi: false));
+        }
+
+        [Test]
         public void Hover_OverUi_IsBlocked()
         {
             var g = new UIInputGateState();

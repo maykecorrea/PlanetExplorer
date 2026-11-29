@@ -22,6 +22,7 @@ namespace PlanetDiscover.Presentation.Input
         private int _swallowUntilFrame = int.MinValue;
         private bool _swallowUntilRelease;
         private bool _pressOwnedByUi;
+        private bool _sawPress; // o frame do aperto foi avaliado (senão, segurar cai no "está em cima da UI?")
 
         private int _evalFrame = int.MinValue;
         private bool _evalBlocked;
@@ -103,14 +104,20 @@ namespace PlanetDiscover.Presentation.Input
             bool swallowing = IsSwallowing(frame, now);
 
             if (pressedThisFrame)
+            {
                 _pressOwnedByUi = overUi || IsModalOpen || swallowing;
+                _sawPress = true;
+            }
             else if (!held)
+            {
                 _pressOwnedByUi = false;
+                _sawPress = false;
+            }
 
             bool blocked;
             if (IsModalOpen || swallowing) blocked = true;
             else if (pressedThisFrame) blocked = overUi;
-            else if (held) blocked = _pressOwnedByUi; // arrastar do mundo por cima do HUD continua andando
+            else if (held) blocked = _sawPress ? _pressOwnedByUi : overUi; // arrastar do mundo por cima do HUD continua andando
             else blocked = overUi;                    // hover
 
             _evalFrame = frame;
@@ -127,6 +134,7 @@ namespace PlanetDiscover.Presentation.Input
             _swallowUntilFrame = int.MinValue;
             _swallowUntilRelease = false;
             _pressOwnedByUi = false;
+            _sawPress = false;
             Invalidate();
         }
     }
