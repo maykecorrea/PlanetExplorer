@@ -110,7 +110,15 @@ namespace PlanetDiscover.Editor
 
             SaveCameraPng(cam, Path.Combine(destDir, "hud_full.png"));
             SaveCrop(cam, Path.Combine(destDir, "hud_identity.png"), 0, Height - 280, 520, 250);
+            SaveCrop(cam, Path.Combine(destDir, "hud_identity_hero.png"), 0, Height - 280, 520, 250);
             SaveCrop(cam, Path.Combine(destDir, "hud_party.png"), 0, Height - 420, 480, 420);
+
+            // Cartão da protagonista (Aelira) com o retrato oficial feminino.
+            session.ConfigureNewGameHero("Aelira", true, CharacterPortraitCatalog.DefaultFemalePortraitId);
+            compact.Refresh(session);
+            Canvas.ForceUpdateCanvases();
+            SaveCameraPng(cam, Path.Combine(destDir, "hud_full_heroine.png"));
+            SaveCrop(cam, Path.Combine(destDir, "hud_identity_heroine.png"), 0, Height - 280, 520, 250);
 
             // Seletor: grade UGUI (o picker in-game é UITK; no batch o PanelSettings não pinta nesta câmera).
             if (hudHost != null) hudHost.SetActive(false);

@@ -17,7 +17,9 @@ namespace PlanetDiscover.Core.Story
         public const string CircleMaskResourcePath = "Textures/UI/Portraits/Characters/ui_circle_mask";
         public const string CircleFrameArtName = "frame_portrait_circle";
 
+        /// <summary>Retrato oficial do protagonista (Kael / Príncipe de ANU).</summary>
         public const string DefaultMalePortraitId = "bb900844";
+        /// <summary>Retrato oficial da protagonista (Aelira / Princesa de ANU).</summary>
         public const string DefaultFemalePortraitId = "e2557c69";
         public const string ValeriusPortraitId = "ae48e026";
 
