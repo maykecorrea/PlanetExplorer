@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using PlanetDiscover.Core.Security;
 using UnityEngine;
 
 namespace PlanetDiscover.Backend
@@ -19,6 +20,8 @@ namespace PlanetDiscover.Backend
         public string UserSaveFolderName;
         public string CreatedAtIso;
         public string LastLoginIso;
+        /// <summary>HMAC do token de sessão persistente. Nunca o token em claro, nunca a senha.</summary>
+        public string PersistentLoginTokenHashHex;
     }
 
     [Serializable]
@@ -283,6 +286,176 @@ namespace PlanetDiscover.Backend
             string json = JsonUtility.ToJson(db, true);
             File.WriteAllText(_accountsFilePath, json, Encoding.UTF8);
             _cache = db;
+        }
+
+        public LocalAccountRecord FindAccountById(string accountId)
+        {
+            if (string.IsNullOrEmpty(accountId)) return null;
+            var db = LoadDb();
+            for (int i = 0; i < db.Accounts.Count; i++)
+            {
+                if (string.Equals(db.Accounts[i].AccountId, accountId, StringComparison.Ordinal))
+                    return db.Accounts[i];
+            }
+            return null;
+        }
+
+        public const string PersistentTokenHashContext = "AUTO-LOGIN-TOKEN-HASH";
+
+        /// <summary>
+        /// Emite um token aleatório de 32 bytes, guarda só o HMAC na conta e devolve
+        /// a credencial (token em claro só neste retorno, nunca no JSON de contas).
+        /// </summary>
+        public AuthSessionCredential IssuePersistentLoginToken(LocalAccountRecord account, TimeSpan lifetime, DateTime nowUtc)
+        {
+            if (account == null)
+                throw new ArgumentNullException(nameof(account));
+            if (lifetime <= TimeSpan.Zero)
+                throw new ArgumentOutOfRangeException(nameof(lifetime));
+
+            var bytes = new byte[32];
+            using (var rng = RandomNumberGenerator.Create())
+                rng.GetBytes(bytes);
+            string tokenHex = BytesToHex(bytes);
+            string hashHex = CryptoVault.ComputeHmacSha256Hex(tokenHex, PersistentTokenHashContext);
+
+            var db = LoadDb();
+            LocalAccountRecord stored = null;
+            for (int i = 0; i < db.Accounts.Count; i++)
+            {
+                if (string.Equals(db.Accounts[i].AccountId, account.AccountId, StringComparison.Ordinal))
+                {
+                    stored = db.Accounts[i];
+                    break;
+                }
+            }
+            if (stored == null)
+                throw new InvalidOperationException("Conta não encontrada no banco local para emitir sessão persistente.");
+
+            stored.PersistentLoginTokenHashHex = hashHex;
+            account.PersistentLoginTokenHashHex = hashHex;
+            SaveDb(db);
+
+            DateTime expires = (nowUtc.Kind == DateTimeKind.Utc ? nowUtc : nowUtc.ToUniversalTime()).Add(lifetime);
+            return new AuthSessionCredential
+            {
+                AccountId = stored.AccountId,
+                DisplayName = string.IsNullOrEmpty(stored.DisplayName) ? stored.Username : stored.DisplayName,
+                Token = tokenHex,
+                ExpiresAtIso = expires.ToString("yyyy-MM-ddTHH:mm:ssZ")
+            };
+        }
+
+        public bool TryLoginWithPersistentToken(
+            AuthSessionCredential credential,
+            out LocalAccountRecord loggedAccount,
+            out string statusMessage)
+        {
+            loggedAccount = null;
+            if (credential == null || string.IsNullOrEmpty(credential.AccountId) || string.IsNullOrEmpty(credential.Token))
+            {
+                statusMessage = "Sessão inválida.";
+                return false;
+            }
+
+            var found = FindAccountById(credential.AccountId);
+            if (found == null)
+            {
+                statusMessage = "Conta da sessão não encontrada.";
+                return false;
+            }
+            if (string.IsNullOrEmpty(found.PersistentLoginTokenHashHex))
+            {
+                statusMessage = "Sessão revogada.";
+                return false;
+            }
+
+            string attemptHash = CryptoVault.ComputeHmacSha256Hex(credential.Token, PersistentTokenHashContext);
+            if (!ConstantTimeEquals(attemptHash, found.PersistentLoginTokenHashHex))
+            {
+                statusMessage = "Sessão inválida.";
+                return false;
+            }
+
+            found.LastLoginIso = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+            SaveDb(LoadDb());
+
+            string userDir = GetUserSaveDirectory(found);
+            Directory.CreateDirectory(userDir);
+            SetActiveLoggedInAccount(found, userDir);
+
+            loggedAccount = found;
+            statusMessage = $"Bem-vindo de volta, {found.Username}! Banco de dados carregado.";
+            return true;
+        }
+
+        public void ClearPersistentLoginToken(string accountId)
+        {
+            var found = FindAccountById(accountId);
+            if (found == null) return;
+            found.PersistentLoginTokenHashHex = null;
+            SaveDb(LoadDb());
+        }
+
+        public bool ChangePassword(
+            string username,
+            string currentPassword,
+            string newPassword,
+            string confirmNewPassword,
+            out LocalAccountRecord account,
+            out string statusMessage)
+        {
+            account = null;
+            string cleanUser = (username ?? string.Empty).Trim();
+            string norm = NormalizeUsername(cleanUser);
+            if (string.IsNullOrEmpty(norm) || string.IsNullOrEmpty(currentPassword))
+            {
+                statusMessage = "Informe seu Login e a senha atual.";
+                return false;
+            }
+            if (string.IsNullOrEmpty(newPassword) || newPassword.Length < 4)
+            {
+                statusMessage = "Senha muito curta: digite pelo menos 4 caracteres.";
+                return false;
+            }
+            if (confirmNewPassword != null && !string.Equals(newPassword, confirmNewPassword, StringComparison.Ordinal))
+            {
+                statusMessage = PasswordMismatchMessage;
+                return false;
+            }
+
+            var db = LoadDb();
+            LocalAccountRecord found = null;
+            for (int i = 0; i < db.Accounts.Count; i++)
+            {
+                if (string.Equals(db.Accounts[i].NormalizedUsername, norm, StringComparison.Ordinal))
+                {
+                    found = db.Accounts[i];
+                    break;
+                }
+            }
+            if (found == null)
+            {
+                statusMessage = $"Conta '{cleanUser}' não encontrada.";
+                return false;
+            }
+
+            string attemptHash = ComputePasswordHashHex(currentPassword, found.PasswordSaltHex);
+            if (!ConstantTimeEquals(attemptHash, found.PasswordHashHex))
+            {
+                statusMessage = "Senha atual incorreta.";
+                return false;
+            }
+
+            string saltHex = GenerateSaltHex();
+            found.PasswordSaltHex = saltHex;
+            found.PasswordHashHex = ComputePasswordHashHex(newPassword, saltHex);
+            found.PersistentLoginTokenHashHex = null;
+            SaveDb(db);
+
+            account = found;
+            statusMessage = "Senha alterada. A sessão automática foi encerrada.";
+            return true;
         }
 
         private static string GenerateSaltHex()
