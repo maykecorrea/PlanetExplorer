@@ -249,7 +249,11 @@ namespace PlanetDiscover.EditorTools
             var sh = AssetDatabase.LoadAssetAtPath<Shader>(path);
             if (sh == null) sh = Shader.Find(name);
             if (sh == null) { Debug.LogError("[LuzAAA] shader não encontrado: " + path); return null; }
-            if (ShaderUtil.ShaderHasError(sh)) { Debug.LogError("[LuzAAA] shader com erro de compilação (mantém o material antigo): " + path); return null; }
+            if (ShaderUtil.ShaderHasError(sh) || !sh.isSupported)
+            {
+                Debug.LogError("[LuzAAA] shader com erro ou sem suporte neste renderer (mantém o material antigo): " + path);
+                return null;
+            }
             return sh;
         }
 
@@ -399,7 +403,11 @@ namespace PlanetDiscover.EditorTools
             var sh = AssetDatabase.LoadAssetAtPath<Shader>(path);
             if (sh == null) sh = Shader.Find(name);
             if (sh == null) { Debug.LogError("[LuzAAA] shader não encontrado: " + path); return null; }
-            if (ShaderUtil.ShaderHasError(sh)) { Debug.LogError("[LuzAAA] shader com erro de compilação (mantém o material antigo): " + path); return null; }
+            if (ShaderUtil.ShaderHasError(sh) || !sh.isSupported)
+            {
+                Debug.LogError("[LuzAAA] shader com erro ou sem suporte neste renderer (mantém o material antigo): " + path);
+                return null;
+            }
             return sh;
         }
 
