@@ -736,7 +736,8 @@ namespace PlanetDiscover.Presentation
             _worldCombat?.Tick(dt);
 
             bool hadInteractable = !string.IsNullOrEmpty(_nearestInteractableName);
-            bool interacted = DesktopInputRouter.WasInteractOrConfirmPressed();
+            // A tecla que acabou de fechar um modal (Enter/F/A) não reabre o baú/NPC do lado.
+            bool interacted = !UIInputBlocker.AreGameplayKeysBlocked && DesktopInputRouter.WasInteractOrConfirmPressed();
             if (interacted)
             {
                 TryInteractNearest();
