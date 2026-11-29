@@ -1,0 +1,1128 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Story;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Pico da Meditação de Valerius Korr (Cenário A de Khar-Dûn, área "Personagem Leste", ao sul da Entrada da Caverna).
+    /// Montado em runtime em volta do NPC que já está na cena (nada muda no .unity):
+    /// - Pico de rocha orgânico (heightfield com ruído "ridged", estratos e saia irregular) no material de penhasco da
+    ///   Fase 1 (Mat_EnvF1_Cliff_A, shader GroundBiomeBlend: areia nas rampas e plataformas, ardósia nas faces).
+    ///   Base larga encostada nas paredes leste/sul da clareira, afunilando até um platô natural a 6,3 m; o cume atrás
+    ///   do Valerius chega a ~8,5 m com os blocos fissurados e estalagmites da Fase 1 (girados, escalados, sobrepostos).
+    /// - Trilha sinuosa de lajes de pedra (cliff_ledge achatado e inclinado) pela face sul e depois pela face leste.
+    /// - Chão andável = fita invisível (MeshCollider) que acompanha a trilha (rampa contínua, ~0,49 m por tile) e o platô;
+    ///   o grid tem 1 degrau (0,45 m) por tile no mesmo traçado, então o A*/clique-para-mover sobe pelo grafo de sempre.
+    /// - Luz de recorte âmbar nas costas, spot quente de cima, feixe de luz suave e poeira dourada: lugar sagrado.
+    /// Idempotente: chamar de novo não duplica nada.
+    /// </summary>
+    public static class ValeriusMeditationHill
+    {
+        public const string RootName = "05b_ValeriusMeditationHill";
+        public const string NpcName = "NPC_ValeriusKorr_Leste";
+        public const string SocketName = "Socket_Personagem_Leste";
+        public const string ObstacleLayerName = "WorldObstacle";
+        public const float MentorYawDegrees = 135f; // de frente para a câmera tática padrão (sudeste) e para quem chega no platô
+
+        private const float T = KharDunCenarioAGridData.TileSizeMeters;
+        private const float S = KharDunCenarioAGridData.HeightStepMeters;
+        private const float GroundY = 2 * S;
+
+        public static float PlateauY => KharDunCenarioAGridData.MeditationPlateauElevation * S;
+
+        // Limites mundiais
+        public static float CellMinX(int gx) => gx * T;
+        public static float CellMinZ(int gy) => (KharDunCenarioAGridData.Height - 1 - gy) * T;
+        public static Vector3 CellCenter(int gx, int gy, float y) => new Vector3(CellMinX(gx) + T * 0.5f, y, CellMinZ(gy) + T * 0.5f);
+
+        private static int CellXOf(float x) => Mathf.FloorToInt(x / T);
+        private static int CellYOf(float z) => KharDunCenarioAGridData.Height - 1 - Mathf.FloorToInt(z / T);
+
+        // Área do maciço (mundo): retângulo do grid + sobra para dentro das paredes leste (x 71) e sul (y 34)
+        private static float MassifX0 => CellMinX(KharDunCenarioAGridData.MeditationHillMinX);
+        private static float MassifX1 => CellMinX(KharDunCenarioAGridData.MeditationHillMaxX) + T + 1.0f;
+        private static float MassifZ0 => CellMinZ(KharDunCenarioAGridData.MeditationHillMaxY) - 0.9f;
+        private static float MassifZ1 => CellMinZ(KharDunCenarioAGridData.MeditationHillMinY) + T;
+
+        // Cume a noroeste do platô (atrás do Valerius, visto da câmera tática sudeste)
+        private static readonly Vector2 Summit = new Vector2(105.4f, 30.4f);
+        private const float SummitY = 8.2f;
+
+        public sealed class Result
+        {
+            public GameObject Root;
+            public Transform Mentor;
+            public MeditationPoseDriver Pose;
+            public Vector3 MentorSeatPoint;
+            public int PropCount;
+            public int ColliderCount;
+        }
+
+        // ------------------------------------------------------------------ trilha (linha central)
+        private static Vector2[] _pathPts;
+        private static float[] _pathLen;
+        private static float _pathTotal;
+
+        /// <summary>Linha central da trilha: borda de entrada da 1ª célula, centros das células, borda do platô.</summary>
+        private static void EnsurePath()
+        {
+            if (_pathPts != null) return;
+            var cells = KharDunCenarioAGridData.MeditationStairCells;
+            var pts = new List<Vector2>();
+            Vector3 c0 = CellCenter(cells[0].x, cells[0].y, 0f);
+            pts.Add(new Vector2(c0.x - T * 0.5f, c0.z));
+            foreach (var c in cells) { Vector3 cc = CellCenter(c.x, c.y, 0f); pts.Add(new Vector2(cc.x, cc.z)); }
+            var last = cells[cells.Length - 1];
+            Vector3 cl = CellCenter(last.x, last.y, 0f);
+            pts.Add(new Vector2(cl.x, cl.z + T * 0.5f)); // entra no platô pelo norte de (68,29)
+            _pathPts = pts.ToArray();
+            _pathLen = new float[_pathPts.Length];
+            for (int i = 1; i < _pathPts.Length; i++) _pathLen[i] = _pathLen[i - 1] + Vector2.Distance(_pathPts[i - 1], _pathPts[i]);
+            _pathTotal = _pathLen[_pathLen.Length - 1];
+        }
+
+        // Traçado VISUAL da trilha: a linha das células arredondada (Chaikin) e com um leve serpentear lateral.
+        // O piso andável continua na faixa das células; isto só decide onde ficam as lajes e o leito esculpido.
+        private static Vector2[] _visPts;
+        private static float[] _visLen;
+
+        private static void EnsureVisualPath()
+        {
+            if (_visPts != null) return;
+            EnsurePath();
+            var pts = new List<Vector2>(_pathPts);
+            for (int it = 0; it < 3; it++)
+            {
+                var q = new List<Vector2> { pts[0] };
+                for (int i = 0; i < pts.Count - 1; i++)
+                {
+                    q.Add(Vector2.Lerp(pts[i], pts[i + 1], 0.25f));
+                    q.Add(Vector2.Lerp(pts[i], pts[i + 1], 0.75f));
+                }
+                q.Add(pts[pts.Count - 1]);
+                pts = q;
+            }
+            // reamostra a cada 0,2 m e aplica o serpentear (zero nas pontas)
+            var lens = new List<float> { 0f };
+            for (int i = 1; i < pts.Count; i++) lens.Add(lens[i - 1] + Vector2.Distance(pts[i - 1], pts[i]));
+            float total = lens[lens.Count - 1];
+            var outPts = new List<Vector2>();
+            int seg = 1;
+            for (float sl = 0f; sl <= total + 1e-3f; sl += 0.2f)
+            {
+                while (seg < pts.Count - 1 && lens[seg] < sl) seg++;
+                float t = Mathf.Clamp01((sl - lens[seg - 1]) / Mathf.Max(1e-4f, lens[seg] - lens[seg - 1]));
+                Vector2 c = Vector2.Lerp(pts[seg - 1], pts[seg], t);
+                Vector2 dir = (pts[seg] - pts[seg - 1]).normalized;
+                Vector2 side = new Vector2(-dir.y, dir.x);
+                float taper = Mathf.Clamp01(sl / 1.2f) * Mathf.Clamp01((total - sl) / 1.6f);
+                float lat = (0.2f * Mathf.Sin(sl * 0.62f + 0.4f) + 0.07f * Mathf.Sin(sl * 1.55f + 2.1f)) * taper;
+                outPts.Add(c + side * lat);
+            }
+            _visPts = outPts.ToArray();
+            _visLen = new float[_visPts.Length];
+            for (int i = 1; i < _visPts.Length; i++) _visLen[i] = _visLen[i - 1] + Vector2.Distance(_visPts[i - 1], _visPts[i]);
+        }
+
+        private static float DistToVisualPath(Vector2 p)
+        {
+            EnsureVisualPath();
+            float best = float.MaxValue;
+            for (int i = 1; i < _visPts.Length; i++) best = Mathf.Min(best, DistToSegment(p, _visPts[i - 1], _visPts[i]));
+            return best;
+        }
+
+        private static Vector2 VisualPointAt(float sl, out Vector2 dir)
+        {
+            EnsureVisualPath();
+            int i = 1;
+            while (i < _visPts.Length - 1 && _visLen[i] < sl) i++;
+            dir = (_visPts[i] - _visPts[i - 1]).normalized;
+            float t = Mathf.Clamp01((sl - _visLen[i - 1]) / Mathf.Max(1e-4f, _visLen[i] - _visLen[i - 1]));
+            return Vector2.Lerp(_visPts[i - 1], _visPts[i], t);
+        }
+
+        private static float PathHeightAtLength(float u) => Mathf.Lerp(GroundY, PlateauY, Mathf.Clamp01(u / _pathTotal));
+
+        /// <summary>Projeção na linha central: distância lateral, comprimento percorrido e direção do trecho.</summary>
+        private static float ProjectOnPath(Vector2 p, out float u, out Vector2 dir)
+        {
+            EnsurePath();
+            float best = float.MaxValue; u = 0f; dir = Vector2.right;
+            for (int i = 1; i < _pathPts.Length; i++)
+            {
+                Vector2 a = _pathPts[i - 1], b = _pathPts[i], ab = b - a;
+                float L = ab.magnitude;
+                float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / (L * L));
+                float d = Vector2.Distance(p, a + ab * t);
+                if (d < best - 1e-5f) { best = d; u = _pathLen[i - 1] + t * L; dir = ab / L; }
+            }
+            return best;
+        }
+
+        private static bool IsPathCell(int gx, int gy)
+        {
+            foreach (var c in KharDunCenarioAGridData.MeditationStairCells) if (c.x == gx && c.y == gy) return true;
+            return false;
+        }
+
+        /// <summary>Altura do piso andável do pico em (x,z), ou NaN fora da trilha/platô.</summary>
+        public static float WalkSurfaceY(float x, float z)
+        {
+            int gx = CellXOf(x), gy = CellYOf(z);
+            if (KharDunCenarioAGridData.IsMeditationPlateauCell(gx, gy)) return PlateauY;
+            if (!IsPathCell(gx, gy)) return float.NaN;
+            ProjectOnPath(new Vector2(x, z), out float u, out _);
+            return PathHeightAtLength(u);
+        }
+
+        /// <summary>Distância (m) até a célula andável mais próxima do pico (0 dentro). Usado para esculpir a rocha.</summary>
+        private static float DistToCells(Vector2 p, bool plateau)
+        {
+            float best = float.MaxValue;
+            if (plateau)
+            {
+                foreach (var c in KharDunCenarioAGridData.MeditationPlateauCells) best = Mathf.Min(best, DistToCell(p, c.x, c.y));
+            }
+            return best;
+        }
+
+        private static float DistToCell(Vector2 p, int gx, int gy)
+        {
+            float x0 = CellMinX(gx), z0 = CellMinZ(gy);
+            float dx = Mathf.Max(0f, Mathf.Max(x0 - p.x, p.x - (x0 + T)));
+            float dz = Mathf.Max(0f, Mathf.Max(z0 - p.y, p.y - (z0 + T)));
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        public static Result Ensure(Transform parentHint = null)
+        {
+            var existing = GameObject.Find(RootName);
+            var mentorGo = GameObject.Find(NpcName);
+            if (existing != null)
+            {
+                return new Result
+                {
+                    Root = existing,
+                    Mentor = mentorGo != null ? mentorGo.transform : null,
+                    Pose = mentorGo != null ? mentorGo.GetComponent<MeditationPoseDriver>() : null,
+                    MentorSeatPoint = CellCenter(66, 27, PlateauY)
+                };
+            }
+
+            var res = new Result();
+            var root = new GameObject(RootName);
+            if (parentHint != null) root.transform.SetParent(parentHint, false);
+            root.isStatic = false;
+            res.Root = root;
+
+            EnsurePath();
+            BuildRockMassif(root.transform, ResolveCliffMaterial(), res);
+            BuildWalkableCollider(root.transform, res);
+            BuildPathSlabs(root.transform, res);
+            KitbashRocks(root.transform, res);
+            RetireOldSpotProps();
+            BuildLightsAndMotes(root.transform);
+
+            // Socket de interação no platô (prompt flutuante e distância 3D apontam para o topo, não para dentro da rocha)
+            var socket = GameObject.Find(SocketName);
+            Vector3 seat = CellCenter(66, 27, PlateauY);
+            if (socket != null) socket.transform.position = new Vector3(socket.transform.position.x, PlateauY, socket.transform.position.z);
+            res.MentorSeatPoint = seat;
+
+            if (mentorGo != null)
+            {
+                var mt = mentorGo.transform;
+                mt.position = new Vector3(seat.x, PlateauY, seat.z);
+                mt.rotation = Quaternion.Euler(0f, MentorYawDegrees, 0f);
+                HeroRuntimeSpawnAndLocomotion.PrepareCharacterRenderersAndAnimator(mentorGo);
+                var pose = mentorGo.GetComponent<MeditationPoseDriver>() ?? mentorGo.AddComponent<MeditationPoseDriver>();
+                pose.Initialize(PlateauY);
+                res.Mentor = mt;
+                res.Pose = pose;
+            }
+            return res;
+        }
+
+        // ------------------------------------------------------------------ materiais
+        private const string EnvMatRoot = "Materials/KharDun/EnvFase1/";
+
+        private static Material ResolveCliffMaterial()
+        {
+            var m = Resources.Load<Material>(EnvMatRoot + "Mat_EnvF1_Cliff_A");
+            if (m != null)
+            {
+                m = new Material(m) { name = "ValeriusPeak_Cliff" };
+                return m;
+            }
+            foreach (var r in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                if (r != null && r.sharedMaterial != null && r.gameObject.name.StartsWith("TerrainA_CliffRock", StringComparison.Ordinal))
+                    return r.sharedMaterial;
+            var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var fb = new Material(sh) { name = "ValeriusPeak_CliffFallback" };
+            var alb = Resources.Load<Texture2D>("Textures/KharDun/khardun_stone_floor_albedo");
+            if (alb != null && fb.HasProperty("_BaseMap")) fb.SetTexture("_BaseMap", alb);
+            if (fb.HasProperty("_BaseColor")) fb.SetColor("_BaseColor", new Color(0.34f, 0.32f, 0.35f));
+            return fb;
+        }
+
+        private static Material EnvPropMaterial(string assetName)
+        {
+            string file = assetName switch
+            {
+                "prop_stalagmite_a" => "Mat_EnvF1_Edge_prop_stalagmite_a_Entrance",
+                _ => $"Mat_EnvF1_Edge_{assetName}_Rock"
+            };
+            return Resources.Load<Material>(EnvMatRoot + file);
+        }
+
+        // ------------------------------------------------------------------ pico (heightfield)
+        private static float Fbm(float x, float z, int oct, float f0)
+        {
+            float a = 0.5f, f = f0, sum = 0f, norm = 0f;
+            for (int i = 0; i < oct; i++)
+            {
+                sum += a * (Mathf.PerlinNoise(x * f + 31.7f * i, z * f - 17.3f * i) * 2f - 1f);
+                norm += a; a *= 0.5f; f *= 2.03f;
+            }
+            return sum / norm;
+        }
+
+        private static float Ridged(float x, float z)
+        {
+            float a = 0.5f, f = 0.33f, sum = 0f, norm = 0f;
+            for (int i = 0; i < 4; i++)
+            {
+                float n = 1f - Mathf.Abs(Mathf.PerlinNoise(x * f + 5.1f + 11f * i, z * f + 9.7f - 7f * i) * 2f - 1f);
+                sum += a * n * n; norm += a; a *= 0.5f; f *= 2.1f;
+            }
+            return sum / norm; // 0..1
+        }
+
+        private static float DistToSegment(Vector2 p, Vector2 a, Vector2 b)
+        {
+            Vector2 ab = b - a;
+            float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
+            return Vector2.Distance(p, a + ab * t);
+        }
+
+        /// <summary>Cone do pico: cume a noroeste do platô (atrás do Valerius), raio curto a oeste/norte (onde a clareira
+        /// é andável) e longo a sul/leste (onde a trilha sobe). Perfil côncavo: íngreme no alto, abre na base.</summary>
+        private static float ConeHeight(float x, float z)
+        {
+            float dx = x - Summit.x, dz = z - Summit.y;
+            float ang = Mathf.Atan2(dz, dx);
+            float wob = 1f + 0.16f * Mathf.Sin(ang * 3f + 0.7f) + 0.09f * Mathf.Sin(ang * 5f - 1.3f) + (Mathf.PerlinNoise(x * 0.35f, z * 0.35f) - 0.5f) * 0.25f;
+            float rx = (dx < 0f ? 4.6f : 8.4f) * wob, rz = (dz > 0f ? 4.2f : 11.0f) * wob;
+            float rn = Mathf.Sqrt((dx / rx) * (dx / rx) + (dz / rz) * (dz / rz));
+            float f = Mathf.Pow(Mathf.Clamp01(1f - rn), 0.8f);
+            return GroundY - 0.3f + (SummitY - GroundY + 0.3f) * f;
+        }
+
+        /// <summary>Rocha "natural" antes de esculpir trilha/platô: cone + ombro que sobe da trilha para dentro da espiral.</summary>
+        private static float NaturalHeight(float x, float z)
+        {
+            var p = new Vector2(x, z);
+            float h = ConeHeight(x, z);
+            // ombro: dentro da espiral a rocha sobe a partir da trilha (a trilha é um corte na encosta, não um aterro)
+            float d = ProjectOnPath(p, out float u, out Vector2 dir);
+            if (u > 0.2f && d < 5.5f)
+            {
+                Vector2 inner = new Vector2(-dir.y, dir.x); // trilha vira sempre à esquerda: o miolo fica à esquerda
+                Vector2 q = PointOnPath(u);
+                float sgn = Vector2.Dot(p - q, inner);
+                float hp = PathHeightAtLength(u);
+                if (sgn > 0.3f)
+                {
+                    float shoulder = hp + 0.3f + Mathf.Max(0f, d - 0.8f) * (0.78f + 0.25f * Mathf.PerlinNoise(x * 0.5f + 9f, z * 0.5f));
+                    shoulder = Mathf.Min(shoulder, PlateauY - 0.35f);
+                    float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((d - 4.2f) / 1.3f));
+                    h = Mathf.Max(h, Mathf.Lerp(h, shoulder, fade));
+                }
+                else if (sgn < -0.3f)
+                {
+                    // lado de fora: barranco íngreme da trilha até o chão
+                    float bank = hp - Mathf.Max(0f, d - 0.8f) * 2.4f;
+                    h = Mathf.Max(h, bank);
+                }
+            }
+            // relevo: crista "ridged" + estratos leves (só onde já é encosta)
+            float steepish = Mathf.Clamp01((h - GroundY) / 2.0f);
+            float rid = Ridged(x, z);
+            h += ((rid - 0.45f) * 0.85f + Fbm(x, z, 3, 0.9f) * 0.2f) * steepish;
+            float strata = 0.7f;
+            float hs = Mathf.Floor(h / strata) * strata;
+            float fr = (h - hs) / strata;
+            h = Mathf.Lerp(h, hs + strata * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((fr - 0.2f) / 0.6f)), 0.3f * steepish);
+            return h;
+        }
+
+        private static Vector2 PointOnPath(float u)
+        {
+            EnsurePath();
+            for (int i = 1; i < _pathPts.Length; i++)
+                if (u <= _pathLen[i] || i == _pathPts.Length - 1)
+                    return Vector2.Lerp(_pathPts[i - 1], _pathPts[i], Mathf.Clamp01((u - _pathLen[i - 1]) / (_pathLen[i] - _pathLen[i - 1])));
+            return _pathPts[_pathPts.Length - 1];
+        }
+
+        /// <summary>Quanto a borda oeste/norte (que dá para o chão andável da clareira) deixa a rocha subir.</summary>
+        private static float EdgeCap(float x, float z)
+        {
+            float dW = x - MassifX0;
+            float dN = MassifZ1 - z;
+            float jitter = (Mathf.PerlinNoise(x * 0.9f + 3.3f, z * 0.9f - 1.1f) - 0.5f) * 0.9f + 0.3f;
+            float d = Mathf.Min(dW, dN) - jitter;
+            if (d <= 0f) return GroundY - 0.3f;
+            return GroundY - 0.3f + d * 2.6f;
+        }
+
+        /// <summary>Altura final do maciço: rocha natural esculpida pela trilha e pelo platô.</summary>
+        private static float MassifHeightAt(float x, float z, out float flatWeight)
+        {
+            var p = new Vector2(x, z);
+            float h = NaturalHeight(x, z);
+            flatWeight = 0f;
+
+            // trilha: leito de 1,5 m; borda arredondada para a rocha de cada lado
+            float d = ProjectOnPath(p, out float u, out _);
+            float hp = PathHeightAtLength(u) - 0.06f;
+            if (d < 2.0f)
+            {
+                float dv = DistToVisualPath(p);
+                float wv = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((dv - 0.66f) / 0.65f));
+                float wc = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((d - 0.55f) / 0.5f)); // núcleo da faixa andável
+                float w = Mathf.Max(wv, wc);
+                h = Mathf.Lerp(h, hp, w);
+                flatWeight = Mathf.Max(flatWeight, wv);
+            }
+
+            // platô: chão quase plano dentro das células; atrás sobe o cume, na frente cai a encosta
+            float dp = DistToCells(p, true);
+            float hq = PlateauY - 0.05f + Fbm(x, z, 2, 1.3f) * 0.015f;
+            if (dp < 1.2f)
+            {
+                float w = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((dp - 0.02f) / 0.55f));
+                float side = h > hq ? Mathf.Max(h, hq + 0.25f + dp * 1.6f) : Mathf.Min(h, hq - 0.1f - dp * 1.2f);
+                h = Mathf.Lerp(side, hq, w);
+                flatWeight = Mathf.Max(flatWeight, w * 0.35f);
+            }
+
+            // borda que dá para o chão andável: cai abaixo do piso com contorno irregular (sem quina reta)
+            h = Mathf.Min(h, EdgeCap(x, z));
+            return h;
+        }
+
+        private static void BuildRockMassif(Transform parent, Material mat, Result res)
+        {
+            const float step = 0.2f;
+            int nx = Mathf.CeilToInt((MassifX1 - MassifX0) / step) + 1;
+            int nz = Mathf.CeilToInt((MassifZ1 - MassifZ0) / step) + 1;
+            var verts = new Vector3[nx * nz];
+            var flat = new float[nx * nz];
+            for (int iz = 0; iz < nz; iz++)
+            for (int ix = 0; ix < nx; ix++)
+            {
+                float x = Mathf.Min(MassifX1, MassifX0 + ix * step);
+                float z = Mathf.Min(MassifZ1, MassifZ0 + iz * step);
+                float y = MassifHeightAt(x, z, out float fw);
+                // pequeno deslocamento lateral nas faces íngremes quebra a "grade" do heightfield
+                verts[iz * nx + ix] = new Vector3(x, y, z);
+                flat[iz * nx + ix] = fw;
+            }
+            var tris = new List<int>((nx - 1) * (nz - 1) * 6);
+            for (int iz = 0; iz < nz - 1; iz++)
+            for (int ix = 0; ix < nx - 1; ix++)
+            {
+                int a = iz * nx + ix, b = a + 1, c = a + nx, d = c + 1;
+                // só triângulos acima do chão (o resto fica escondido sob o piso da clareira)
+                if (verts[a].y < GroundY - 0.2f && verts[b].y < GroundY - 0.2f && verts[c].y < GroundY - 0.2f && verts[d].y < GroundY - 0.2f) continue;
+                if (((ix + iz) & 1) == 0) { tris.Add(a); tris.Add(c); tris.Add(b); tris.Add(b); tris.Add(c); tris.Add(d); }
+                else { tris.Add(a); tris.Add(c); tris.Add(d); tris.Add(a); tris.Add(d); tris.Add(b); }
+            }
+            var mesh = new Mesh { name = "ValeriusPeak_Massif", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.vertices = verts;
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            var normals = mesh.normals;
+
+            // UV (1 unidade = 3,2 m, como o chão da Fase 1): planar com cisalhamento pela altura, para a textura também
+            // correr nas faces íngremes sul/leste/oeste/norte (as que a câmera tática vê) sem esticar
+            var uv = new Vector2[verts.Length];
+            var col = new Color[verts.Length];
+            for (int i = 0; i < verts.Length; i++)
+            {
+                Vector3 v = verts[i], n = normals[i];
+                uv[i] = new Vector2(v.x + 0.85f * v.y, v.z - 0.85f * v.y) / 3.2f;
+                // areia só como poeira no leito da trilha/platô e em bolsões quase planos
+                float sand = Mathf.Clamp01(flat[i] * 0.3f + Mathf.Clamp01((n.y - 0.92f) / 0.08f) * 0.1f);
+                sand *= Mathf.Lerp(0.55f, 1f, Mathf.PerlinNoise(v.x * 0.7f, v.z * 0.7f));
+                // oclusão falsa: dobras e pé do morro mais escuros, cume mais claro
+                float ao = Mathf.Clamp01(0.7f + (v.y - GroundY) / (SummitY - GroundY) * 0.3f);
+                float bright = 0.5f + (Ridged(v.x, v.z) - 0.5f) * 0.12f;
+                col[i] = new Color(sand, 0f, bright, ao);
+            }
+            mesh.uv = uv;
+            mesh.colors = col;
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+
+            var go = new GameObject("ValeriusPeak_Massif");
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            mr.receiveShadows = true;
+            // colisão do maciço (obstáculo: o clique na rocha não vira destino, a câmera não atravessa)
+            var mc = go.AddComponent<MeshCollider>();
+            mc.sharedMesh = mesh;
+            SetObstacleLayer(go);
+            res.ColliderCount++;
+        }
+
+        // ------------------------------------------------------------------ chão andável (colisão)
+        private static void BuildWalkableCollider(Transform parent, Result res)
+        {
+            const int sub = 5;
+            var go = new GameObject("ValeriusPeak_WalkSurface");
+            go.transform.SetParent(parent, false);
+            var verts = new List<Vector3>();
+            var tris = new List<int>();
+            void AddCell(int gx, int gy)
+            {
+                float x0 = CellMinX(gx), z0 = CellMinZ(gy);
+                int baseIdx = verts.Count;
+                for (int iz = 0; iz <= sub; iz++)
+                for (int ix = 0; ix <= sub; ix++)
+                {
+                    // amostra um tiquinho para dentro da célula (a função é contínua; evita pegar a célula vizinha)
+                    float fx = Mathf.Clamp(ix / (float)sub, 0.001f, 0.999f), fz = Mathf.Clamp(iz / (float)sub, 0.001f, 0.999f);
+                    float x = x0 + fx * T, z = z0 + fz * T;
+                    float y = WalkSurfaceY(x, z);
+                    verts.Add(new Vector3(x0 + ix / (float)sub * T, y, z0 + iz / (float)sub * T));
+                }
+                for (int iz = 0; iz < sub; iz++)
+                for (int ix = 0; ix < sub; ix++)
+                {
+                    int a = baseIdx + iz * (sub + 1) + ix, b = a + 1, c = a + sub + 1, d = c + 1;
+                    tris.Add(a); tris.Add(c); tris.Add(b); tris.Add(b); tris.Add(c); tris.Add(d);
+                }
+            }
+            foreach (var c in KharDunCenarioAGridData.MeditationStairCells) AddCell(c.x, c.y);
+            foreach (var c in KharDunCenarioAGridData.MeditationPlateauCells) AddCell(c.x, c.y);
+            var mesh = new Mesh { name = "ValeriusPeak_WalkSurface" };
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            go.AddComponent<MeshCollider>().sharedMesh = mesh;
+            res.ColliderCount++;
+        }
+
+        // ------------------------------------------------------------------ lajes da trilha
+        private static void BuildPathSlabs(Transform parent, Result res)
+        {
+            var mat = EnvPropMaterial("prop_cliff_ledge_block");
+            var group = new GameObject("ValeriusPeak_PathSlabs").transform;
+            group.SetParent(parent, false);
+            var rng = new System.Random(4127);
+            float slope = Mathf.Atan2(PlateauY - GroundY, _pathTotal) * Mathf.Rad2Deg;
+            // lajes de ~1,0–1,4 m em passos irregulares ao longo do traçado visual (sobrepostas, giradas, inclinadas)
+            EnsureVisualPath();
+            float visTotal = _visLen[_visLen.Length - 1];
+            for (float sl = 0.4f; sl < visTotal - 0.25f; sl += 0.62f + (float)rng.NextDouble() * 0.22f)
+            {
+                Vector2 p = VisualPointAt(sl, out Vector2 dir);
+                Vector2 side = new Vector2(-dir.y, dir.x);
+                p += side * (((float)rng.NextDouble() - 0.5f) * 0.22f);
+                ProjectOnPath(p, out float u, out _);
+                float yTop = PathHeightAtLength(u) + 0.01f;
+                var go = SpawnProp("prop_cliff_ledge_block", group);
+                if (go == null) break;
+                if (mat != null) foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = mat;
+                float yaw = Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg + ((float)rng.NextDouble() - 0.5f) * 40f;
+                float thick = 0.24f + (float)rng.NextDouble() * 0.08f;
+                float foot = 1.0f + (float)rng.NextDouble() * 0.45f;
+                FitAndPlace(go, new Vector3(p.x, 0f, p.y), 0f, thick, foot, 0f, 0f);
+                go.transform.rotation = Quaternion.AngleAxis(slope, new Vector3(side.x, 0f, side.y)) * Quaternion.Euler(((float)rng.NextDouble() - 0.5f) * 4f, yaw, ((float)rng.NextDouble() - 0.5f) * 4f);
+                Bounds bb = RenderBounds(go);
+                // algumas lajes um tiquinho mais baixas: a trilha não fica com cara de calçada
+                float drop = (float)rng.NextDouble() < 0.3f ? 0.05f : 0f;
+                go.transform.position += new Vector3(p.x - bb.center.x, yTop - drop - (bb.center.y + thick * 0.5f), p.y - bb.center.z);
+                SetNoCollision(go);
+                res.PropCount++;
+            }
+        }
+
+        private static Vector2 PointAtLength(float u, out Vector2 dir)
+        {
+            EnsurePath();
+            for (int i = 1; i < _pathPts.Length; i++)
+            {
+                if (u <= _pathLen[i] || i == _pathPts.Length - 1)
+                {
+                    Vector2 a = _pathPts[i - 1], b = _pathPts[i];
+                    float L = _pathLen[i] - _pathLen[i - 1];
+                    dir = (b - a) / L;
+                    // curvas arredondadas: perto da quina mistura a direção com o próximo trecho
+                    float t = Mathf.Clamp01((u - _pathLen[i - 1]) / L);
+                    if (i < _pathPts.Length - 1 && L - t * L < 0.5f)
+                    {
+                        Vector2 nd = (_pathPts[i + 1] - b).normalized;
+                        dir = Vector2.Lerp(dir, nd, 0.5f * (1f - (L - t * L) / 0.5f)).normalized;
+                    }
+                    return a + (b - a) * t;
+                }
+            }
+            dir = Vector2.right;
+            return _pathPts[_pathPts.Length - 1];
+        }
+
+        /// <summary>+1/-1: qual lado da trilha é o "de fora" (rocha mais baixa).</summary>
+        private static float OutsideSign(Vector2 p, Vector2 side)
+        {
+            Vector2 a = p + side * 1.6f, b = p - side * 1.6f;
+            return NaturalHeight(a.x, a.y) < NaturalHeight(b.x, b.y) ? 1f : -1f;
+        }
+
+        private static void SetNoCollision(GameObject go)
+        {
+            foreach (var c in go.GetComponentsInChildren<Collider>(true)) UnityEngine.Object.DestroyImmediate(c);
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        }
+
+        // ------------------------------------------------------------------ rochas (kitbash da Fase 1)
+        private struct RockPlacement
+        {
+            public string Asset; public float X, Z, Height, Foot, Yaw, TiltX, TiltZ, Sink; public bool Collide;
+            public RockPlacement(string a, float x, float z, float h, float foot, float yaw, float tx, float tz, float sink, bool collide = true)
+            { Asset = a; X = x; Z = z; Height = h; Foot = foot; Yaw = yaw; TiltX = tx; TiltZ = tz; Sink = sink; Collide = collide; }
+        }
+
+        // Base = superfície do maciço no ponto − Sink × altura (as rochas saem de dentro da encosta, nunca pousadas nela)
+        private static IEnumerable<RockPlacement> RockPlacements()
+        {
+            const string F = "prop_fissured_cliff_block", L = "prop_cliff_ledge_block", R = "prop_rock_cluster", St = "prop_stalagmite_a";
+            // Cume (atrás do Valerius): blocos fissurados inclinados uns contra os outros + agulhas
+            yield return new RockPlacement(F, 105.0f, 30.9f, 2.4f, 2.3f, 17f, -16f, 19f, 0.6f);
+            yield return new RockPlacement(F, 106.6f, 31.2f, 2.0f, 2.0f, 71f, 18f, -12f, 0.55f);
+            yield return new RockPlacement(F, 103.9f, 29.2f, 2.0f, 2.0f, 133f, -10f, -21f, 0.6f);
+            yield return new RockPlacement(St, 105.8f, 31.7f, 1.4f, 0.8f, 40f, 9f, -6f, 0.3f);
+            yield return new RockPlacement(St, 104.4f, 30.2f, 1.1f, 0.6f, 200f, -12f, 8f, 0.3f);
+            yield return new RockPlacement(St, 107.6f, 30.3f, 1.0f, 0.55f, 120f, 13f, 4f, 0.3f);
+            yield return new RockPlacement(F, 108.7f, 29.7f, 1.6f, 1.8f, 248f, 14f, 16f, 0.6f);
+            // Saia oeste/norte (pé do pico): rochas grandes meio enterradas, sobrepostas
+            yield return new RockPlacement(F, 103.4f, 31.4f, 2.4f, 1.8f, 12f, 14f, -18f, 0.45f);
+            yield return new RockPlacement(R, 103.3f, 29.2f, 2.0f, 1.8f, 190f, -12f, 15f, 0.4f);
+            yield return new RockPlacement(F, 103.3f, 26.3f, 2.2f, 1.7f, 77f, 17f, 10f, 0.45f);
+            yield return new RockPlacement(R, 103.4f, 23.4f, 1.5f, 1.8f, 300f, -16f, -12f, 0.4f);
+            yield return new RockPlacement(R, 103.5f, 20.6f, 1.0f, 1.7f, 230f, 9f, 14f, 0.4f);
+            yield return new RockPlacement(F, 107.6f, 32.7f, 2.2f, 1.9f, 145f, -11f, 17f, 0.45f);
+            yield return new RockPlacement(R, 110.4f, 32.6f, 1.8f, 2.0f, 58f, 15f, -10f, 0.4f);
+            yield return new RockPlacement(F, 113.2f, 30.6f, 2.8f, 2.0f, 205f, -12f, 9f, 0.45f);
+            // Barranco sul (fora da trilha y 32, encostando na parede y 34)
+            yield return new RockPlacement(R, 104.4f, 16.7f, 0.8f, 1.5f, 15f, 14f, 10f, 0.4f);
+            yield return new RockPlacement(L, 107.2f, 16.6f, 1.0f, 1.7f, 100f, -12f, 16f, 0.45f);
+            yield return new RockPlacement(R, 110.2f, 16.7f, 1.5f, 1.7f, 250f, 16f, -9f, 0.4f);
+            // Barranco leste (fora da trilha x 69, encostando na parede x 71)
+            yield return new RockPlacement(F, 113.3f, 21.4f, 2.6f, 1.9f, 330f, 11f, -15f, 0.45f);
+            yield return new RockPlacement(R, 113.4f, 25.2f, 2.4f, 1.9f, 20f, -13f, 11f, 0.45f);
+        }
+
+        private static readonly Vector2 PeakCore = new Vector2(107.0f, 25.6f);
+
+        private static void KitbashRocks(Transform parent, Result res)
+        {
+            var group = new GameObject("ValeriusPeak_Rocks").transform;
+            group.SetParent(parent, false);
+            foreach (var pl in RockPlacements())
+            {
+                var go = SpawnProp(pl.Asset, group);
+                if (go == null) continue;
+                var m = EnvPropMaterial(pl.Asset);
+                if (m != null) foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = m;
+                // se invadir chão andável, empurra para o miolo do pico (até 5 × 0,4 m); se ainda invadir, descarta
+                var pos = new Vector2(pl.X, pl.Z);
+                bool ok = false;
+                for (int attempt = 0; attempt < 6 && !ok; attempt++)
+                {
+                    float baseY = MassifHeightAt(pos.x, pos.y, out _) - pl.Sink * pl.Height;
+                    FitAndPlace(go, new Vector3(pos.x, baseY, pos.y), pl.Yaw, pl.Height, pl.Foot, pl.TiltX, pl.TiltZ);
+                    ok = !IntrudesWalkable(go);
+                    if (!ok) pos = Vector2.MoveTowards(pos, PeakCore, 0.4f);
+                }
+                if (!ok)
+                {
+                    Debug.Log($"[ValeriusPeak] rocha descartada (invadia chão andável): {pl.Asset} @ {pl.X:F1},{pl.Z:F1}");
+                    UnityEngine.Object.DestroyImmediate(go);
+                    continue;
+                }
+                if (pl.Collide && AddPropCollider(go, pl.Asset)) res.ColliderCount++;
+                res.PropCount++;
+            }
+
+            // Espadas partidas cravadas na borda do platô (rocha logo abaixo do chão, fora das células andáveis)
+            var swords = new[]
+            {
+                ("prop_sword_rock_a", CellCenter(68, 27, PlateauY) + new Vector3(0.2f, -0.3f, 0.3f), 30f, 0.9f),
+                ("prop_sword_rock_b", CellCenter(65, 28, PlateauY) + new Vector3(-0.2f, -0.35f, -0.2f), 205f, 0.8f),
+            };
+            foreach (var (asset, pos, yaw, h) in swords)
+            {
+                var go = SpawnProp(asset, group);
+                if (go == null) continue;
+                FitAndPlace(go, pos, yaw, h, 0.7f, 6f, -9f);
+                if (IntrudesWalkable(go)) { UnityEngine.Object.DestroyImmediate(go); continue; }
+                res.PropCount++;
+            }
+        }
+
+        /// <summary>O prop invade o volume onde o herói anda (trilha, platô ou chão livre em volta)?</summary>
+        private static bool IntrudesWalkable(GameObject go)
+        {
+            Bounds b = RenderBounds(go);
+            // amostra a pegada (encolhida: as malhas são irregulares, o bounds é conservador demais)
+            Vector3 c = b.center, e = b.extents * 0.6f;
+            for (int i = -2; i <= 2; i++)
+            for (int j = -2; j <= 2; j++)
+            {
+                float x = c.x + e.x * i / 2f, z = c.z + e.z * j / 2f;
+                int gx = CellXOf(x), gy = CellYOf(z);
+                bool hillCell = gx >= KharDunCenarioAGridData.MeditationHillMinX && gx <= KharDunCenarioAGridData.MeditationHillMaxX
+                    && gy >= KharDunCenarioAGridData.MeditationHillMinY && gy <= KharDunCenarioAGridData.MeditationHillMaxY;
+                float walkY = WalkSurfaceY(x, z);
+                if (!float.IsNaN(walkY))
+                {
+                    if (b.max.y > walkY + 0.12f) return true;
+                    continue;
+                }
+                if (!hillCell && gx >= 0 && gx < KharDunCenarioAGridData.Width && gy >= 0 && gy < KharDunCenarioAGridData.Height)
+                {
+                    // fora do pico: só pode encostar em células de rocha (paredes da clareira)
+                    if (gx < 71 && gy < 34 && b.max.y > GroundY + 0.1f) return true;
+                }
+            }
+            return false;
+        }
+
+        private static GameObject SpawnProp(string assetName, Transform parent)
+        {
+            // 1º: clona uma instância já vestida da cena (material + LOD certos); 2º: Resources + texturas de Khar-Dûn
+            GameObject template = null;
+            foreach (var t in UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (t == null || t.parent == null) continue;
+                if (!t.name.StartsWith(assetName, StringComparison.Ordinal)) continue;
+                if (t.GetComponentInChildren<Renderer>() == null) continue;
+                if (t.GetComponentInParent<Animator>() != null) continue;
+                if (t.root.name == RootName) continue;
+                template = t.gameObject;
+                break;
+            }
+            GameObject go;
+            if (template != null)
+            {
+                go = UnityEngine.Object.Instantiate(template, parent);
+                foreach (var c in go.GetComponentsInChildren<Collider>(true)) UnityEngine.Object.DestroyImmediate(c);
+            }
+            else
+            {
+                var prefab = Resources.Load<GameObject>($"Models/KharDun/{assetName}");
+                if (prefab == null) return null;
+                go = UnityEngine.Object.Instantiate(prefab, parent);
+                KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(go, $"Models/KharDun/{assetName}");
+            }
+            go.name = assetName + "_hill";
+            go.SetActive(true);
+            go.transform.localScale = Vector3.one;
+            go.transform.rotation = Quaternion.identity;
+            return go;
+        }
+
+        private static void FitAndPlace(GameObject go, Vector3 basePos, float yaw, float targetHeight, float footprint, float tiltX, float tiltZ)
+        {
+            go.transform.position = Vector3.zero;
+            go.transform.rotation = Quaternion.identity;
+            go.transform.localScale = Vector3.one;
+            Bounds bb = RenderBounds(go);
+            float h = Mathf.Max(0.01f, bb.size.y);
+            float k = targetHeight / h;
+            float kxz = footprint / Mathf.Max(0.01f, Mathf.Max(bb.size.x, bb.size.z));
+            go.transform.localScale = new Vector3(kxz, k, kxz);
+            go.transform.rotation = Quaternion.Euler(tiltX, yaw, tiltZ);
+            bb = RenderBounds(go);
+            Vector3 offset = new Vector3(basePos.x - bb.center.x, basePos.y - bb.min.y, basePos.z - bb.center.z);
+            go.transform.position += offset;
+        }
+
+        private static Bounds RenderBounds(GameObject go)
+        {
+            var rs = go.GetComponentsInChildren<Renderer>(true);
+            if (rs.Length == 0) return new Bounds(go.transform.position, Vector3.one);
+            // MeshFilter + transform (bounds de Renderer só atualizam no próximo frame em edit mode)
+            bool any = false;
+            Bounds b = default;
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.sharedMesh == null) continue;
+                var mb = mf.sharedMesh.bounds;
+                var m = mf.transform.localToWorldMatrix;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                    var w = m.MultiplyPoint3x4(corner);
+                    if (!any) { b = new Bounds(w, Vector3.zero); any = true; } else b.Encapsulate(w);
+                }
+            }
+            if (!any) { b = rs[0].bounds; for (int i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds); }
+            return b;
+        }
+
+        private static void ApplyEmission(GameObject go, Color c)
+        {
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.materials;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    if (mats[i] == null || !mats[i].HasProperty("_EmissionColor")) continue;
+                    mats[i].EnableKeyword("_EMISSION");
+                    mats[i].SetColor("_EmissionColor", c);
+                }
+                r.materials = mats;
+            }
+        }
+
+        /// <summary>Collider do prop: malha *_col (Resources/Models/KharDun/Collision) se existir; senão Box do bounds (88%).</summary>
+        internal static bool AddPropCollider(GameObject go, string assetName)
+        {
+            if (go == null) return false;
+            SetObstacleLayer(go);
+            Mesh colMesh = LoadCollisionMesh(assetName);
+            if (colMesh != null)
+            {
+                // A _col tem a mesma escala/eixo do visual: aplica no nó da primeira MeshFilter
+                var mf = go.GetComponentInChildren<MeshFilter>(true);
+                var host = mf != null ? mf.gameObject : go;
+                var mc = host.AddComponent<MeshCollider>();
+                mc.sharedMesh = colMesh;
+                return true;
+            }
+            Bounds wb = RenderBounds(go);
+            var box = go.AddComponent<BoxCollider>();
+            Vector3 lossy = go.transform.lossyScale;
+            box.center = go.transform.InverseTransformPoint(wb.center);
+            Vector3 sizeLocal = Quaternion.Inverse(go.transform.rotation) * wb.size;
+            box.size = new Vector3(Mathf.Abs(sizeLocal.x) / Mathf.Max(0.0001f, lossy.x), Mathf.Abs(sizeLocal.y) / Mathf.Max(0.0001f, lossy.y), Mathf.Abs(sizeLocal.z) / Mathf.Max(0.0001f, lossy.z)) * 0.88f;
+            return true;
+        }
+
+        internal static Mesh LoadCollisionMesh(string assetName)
+        {
+            var colGo = Resources.Load<GameObject>($"Models/KharDun/Collision/{assetName}_col");
+            if (colGo != null)
+            {
+                var mf = colGo.GetComponentInChildren<MeshFilter>(true);
+                if (mf != null && mf.sharedMesh != null) return mf.sharedMesh;
+            }
+            return Resources.Load<Mesh>($"Models/KharDun/Collision/{assetName}_col");
+        }
+
+        private static void SetObstacleLayer(GameObject go)
+        {
+            int layer = LayerMask.NameToLayer(ObstacleLayerName);
+            if (layer < 0) return;
+            foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = layer;
+        }
+
+        /// <summary>Espadas/luz que o dresser deixou no chão do antigo ponto ficam dentro da rocha: some com elas.</summary>
+        private static void RetireOldSpotProps()
+        {
+            Vector3 c = CellCenter(66, 27, 0f);
+            foreach (var t in UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (t == null || t.root.name == RootName) continue;
+                string n = t.name;
+                bool candidate = n.StartsWith("prop_sword_rock", StringComparison.Ordinal) || n == "Light_ValeriusKorr_Spot";
+                if (!candidate) continue;
+                Vector3 p = t.position;
+                if (Vector2.Distance(new Vector2(p.x, p.z), new Vector2(c.x, c.z)) > 4.5f) continue;
+                if (p.y > 2.5f && n != "Light_ValeriusKorr_Spot") continue;
+                t.gameObject.SetActive(false);
+            }
+        }
+
+        // ------------------------------------------------------------------ luz, feixe e partículas
+        private static void BuildLightsAndMotes(Transform parent)
+        {
+            Vector3 seat = CellCenter(66, 27, PlateauY);
+
+            // Recorte âmbar nas costas (noroeste, a câmera vem do sudeste): contorno quente no capuz e na capa
+            AddPoint(parent, "Light_ValeriusHill_Rim", seat + new Vector3(-1.1f, 2.2f, 1.5f), new Color(1.0f, 0.66f, 0.34f), 9f, 5f);
+            // Preenchimento frio e fraco pela frente (lua)
+            AddPoint(parent, "Light_ValeriusHill_Fill", seat + new Vector3(2.2f, 2.0f, -2.0f), new Color(0.55f, 0.70f, 1.0f), 1.8f, 6f);
+            // Brilho baixo no chão do platô
+            AddPoint(parent, "Light_ValeriusHill_Aura", seat + new Vector3(0f, 0.35f, 0f), new Color(1.0f, 0.80f, 0.50f), 1.4f, 2.4f);
+            // Ciano no pé da trilha, ecoando os veios do chão (e marcando por onde se sobe)
+            AddPoint(parent, "Light_ValeriusHill_BaseCyan", CellCenter(62, 32, GroundY + 1.0f), new Color(0.28f, 0.88f, 1.0f), 2.6f, 5f);
+            // Lanternas quentes fracas ao longo da trilha (lê a subida de longe)
+            AddPoint(parent, "Light_ValeriusHill_Path1", CellCenter(66, 32, 0f) + new Vector3(0f, 2.6f + 0.9f, -0.6f), new Color(1.0f, 0.72f, 0.42f), 1.6f, 3.6f);
+            AddPoint(parent, "Light_ValeriusHill_Path2", CellCenter(69, 30, 0f) + new Vector3(0.6f, 5.3f + 0.9f, 0f), new Color(1.0f, 0.72f, 0.42f), 1.6f, 3.6f);
+
+            // Luar frio e largo nas faces sul/leste (a cena é escura: sem isso a rocha vira silhueta preta)
+            AddPoint(parent, "Light_ValeriusPeak_MoonS", new Vector3(106.5f, 6.5f, 14.0f), new Color(0.62f, 0.72f, 1.0f), 9f, 13f);
+            AddPoint(parent, "Light_ValeriusPeak_MoonE", new Vector3(117.0f, 8.0f, 22.5f), new Color(0.62f, 0.72f, 1.0f), 8f, 12f);
+            AddPoint(parent, "Light_ValeriusPeak_MoonW", new Vector3(99.8f, 7.5f, 25.0f), new Color(0.60f, 0.70f, 1.0f), 5f, 10f);
+            AddPoint(parent, "Light_ValeriusPeak_Bounce", new Vector3(107.5f, 4.2f, 20.0f), new Color(0.95f, 0.80f, 0.62f), 2.4f, 6.5f);
+
+            // Spot quente de cima: "poça" de luz sagrada no platô
+            var spot = new GameObject("Light_ValeriusHill_Halo").AddComponent<Light>();
+            spot.transform.SetParent(parent, false);
+            spot.type = LightType.Spot;
+            spot.color = new Color(1.0f, 0.88f, 0.70f);
+            spot.intensity = 7f;
+            spot.range = 10f;
+            spot.spotAngle = 38f;
+            spot.innerSpotAngle = 18f;
+            spot.shadows = LightShadows.None;
+            spot.transform.position = seat + new Vector3(0.6f, 6.5f, 0.4f);
+            spot.transform.rotation = Quaternion.LookRotation((seat + Vector3.up * 0.4f) - spot.transform.position, Vector3.forward);
+
+            BuildLightShaft(parent, seat);
+            BuildMotes(parent, seat);
+        }
+
+        private static void AddPoint(Transform parent, string name, Vector3 pos, Color c, float intensity, float range)
+        {
+            var l = new GameObject(name).AddComponent<Light>();
+            l.transform.SetParent(parent, false);
+            l.type = LightType.Point;
+            l.color = c;
+            l.intensity = intensity;
+            l.range = range;
+            l.shadows = LightShadows.None;
+            l.transform.position = pos;
+        }
+
+        /// <summary>Feixe de luz suave caindo sobre o Valerius: 3 planos cruzados aditivos com degradê (sem borda dura).</summary>
+        private static void BuildLightShaft(Transform parent, Vector3 seat)
+        {
+            const int w = 64, h = 128;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "ValeriusHill_ShaftGradient", wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float u = (x + 0.5f) / w * 2f - 1f, v = (y + 0.5f) / h; // v = 0 embaixo
+                float across = Mathf.Exp(-u * u * 4.5f) * (1f - Mathf.Pow(Mathf.Abs(u), 6f));
+                float along = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(v / 0.12f)) * Mathf.Lerp(1f, 0.15f, v) * (1f - Mathf.SmoothStep(0.8f, 1f, v));
+                float streak = 0.82f + 0.18f * Mathf.PerlinNoise(x * 0.18f, 3.1f);
+                byte a = (byte)Mathf.Clamp(Mathf.RoundToInt(255f * across * along * streak), 0, 255);
+                px[y * w + x] = new Color32(255, 255, 255, a);
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+
+            var template = Resources.Load<Material>(EnvMatRoot + "Mat_EnvF1_FxGlowAdd") ?? Resources.Load<Material>(SkillWorldVfx.AdditiveTemplateResource);
+            Material m = template != null ? new Material(template) : new Material(SkillWorldVfx.AdditiveParticleShader());
+            m.name = "ValeriusHill_LightShaft";
+            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+            if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
+            Color tint = new Color(1.0f, 0.78f, 0.48f, 0.30f);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", tint);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", tint);
+
+            var verts = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+            const float height = 6.5f, rBottom = 0.95f, rTop = 1.7f;
+            for (int k = 0; k < 3; k++)
+            {
+                float ang = k * 60f * Mathf.Deg2Rad;
+                Vector3 a = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang));
+                int b0 = verts.Count;
+                verts.Add(-a * rBottom); verts.Add(a * rBottom);
+                verts.Add(-a * rTop + Vector3.up * height); verts.Add(a * rTop + Vector3.up * height);
+                uvs.Add(new Vector2(0, 0)); uvs.Add(new Vector2(1, 0)); uvs.Add(new Vector2(0, 1)); uvs.Add(new Vector2(1, 1));
+                tris.AddRange(new[] { b0, b0 + 2, b0 + 1, b0 + 1, b0 + 2, b0 + 3 });
+                tris.AddRange(new[] { b0, b0 + 1, b0 + 2, b0 + 1, b0 + 3, b0 + 2 }); // dupla face
+            }
+            var mesh = new Mesh { name = "ValeriusHill_LightShaft" };
+            mesh.SetVertices(verts);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            var go = new GameObject("VFX_ValeriusHill_LightShaft");
+            go.transform.SetParent(parent, false);
+            go.transform.position = seat + new Vector3(0.15f, 0.05f, 0.1f);
+            // levemente inclinado, como luz entrando de cima/noroeste
+            go.transform.rotation = Quaternion.Euler(-7f, 0f, 6f);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = m;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+        }
+
+        private static void BuildMotes(Transform parent, Vector3 seat)
+        {
+            var go = new GameObject("VFX_ValeriusHill_Motes");
+            go.transform.SetParent(parent, false);
+            go.transform.position = seat + Vector3.up * 0.25f;
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.duration = 6f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(4.5f, 7f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.03f, 0.10f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.035f, 0.075f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.78f, 0.42f, 0.75f), new Color(1f, 0.90f, 0.62f, 0.45f));
+            main.maxParticles = 40;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.gravityModifier = -0.012f;
+            var em = ps.emission;
+            em.rateOverTime = 4.5f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = 1.6f;
+            shape.rotation = new Vector3(90f, 0f, 0f);
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                      new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.25f), new GradientAlphaKey(0.8f, 0.7f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            var noise = ps.noise;
+            noise.enabled = true;
+            noise.strength = 0.08f;
+            noise.frequency = 0.35f;
+
+            var psr = go.GetComponent<ParticleSystemRenderer>();
+            var template = Resources.Load<Material>(SkillWorldVfx.AdditiveTemplateResource);
+            Material m = template != null ? new Material(template) : new Material(SkillWorldVfx.AdditiveParticleShader());
+            m.name = "ValeriusHill_Motes";
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            psr.sharedMaterial = m;
+            psr.renderMode = ParticleSystemRenderMode.Billboard;
+            psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            psr.receiveShadows = false;
+            if (Application.isPlaying) ps.Play();
+        }
+
+        // ------------------------------------------------------------------ malha simples
+        private sealed class MeshBuilder
+        {
+            private readonly List<Vector3> _v = new List<Vector3>();
+            private readonly List<Vector3> _n = new List<Vector3>();
+            private readonly List<Vector2> _uv = new List<Vector2>();
+            private readonly List<int> _t = new List<int>();
+
+            public void AddQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+            {
+                int i = _v.Count;
+                Vector3 n = Vector3.Cross(b - a, d - a).normalized;
+                if (n.y < 0f && Mathf.Abs(n.y) > 0.5f) n = -n;
+                foreach (var p in new[] { a, b, c, d })
+                {
+                    _v.Add(p);
+                    _n.Add(n);
+                    // UV mundial (o tiling da pedra emenda entre peças)
+                    Vector2 uv = Mathf.Abs(n.y) > 0.5f ? new Vector2(p.x, p.z) : (Mathf.Abs(n.x) > Mathf.Abs(n.z) ? new Vector2(p.z, p.y) : new Vector2(p.x, p.y));
+                    _uv.Add(uv * 0.42f);
+                }
+                // normal para cima ou para fora: ordem a,b,c,d no sentido horário visto da normal
+                _t.Add(i); _t.Add(i + 1); _t.Add(i + 2);
+                _t.Add(i); _t.Add(i + 2); _t.Add(i + 3);
+            }
+
+            /// <summary>Caixa alinhada (min, max). Topo com chanfro pequeno nas bordas.</summary>
+            public void AddBox(Vector3 min, Vector3 max, float bevelTop)
+            {
+                float bv = Mathf.Min(bevelTop, (max.x - min.x) * 0.3f, (max.z - min.z) * 0.3f);
+                Vector3 t0 = new Vector3(min.x + bv, max.y, min.z + bv), t1 = new Vector3(min.x + bv, max.y, max.z - bv),
+                        t2 = new Vector3(max.x - bv, max.y, max.z - bv), t3 = new Vector3(max.x - bv, max.y, min.z + bv);
+                float yb = max.y - bv;
+                Vector3 e0 = new Vector3(min.x, yb, min.z), e1 = new Vector3(min.x, yb, max.z), e2 = new Vector3(max.x, yb, max.z), e3 = new Vector3(max.x, yb, min.z);
+                Vector3 b0 = new Vector3(min.x, min.y, min.z), b1 = new Vector3(min.x, min.y, max.z), b2 = new Vector3(max.x, min.y, max.z), b3 = new Vector3(max.x, min.y, min.z);
+                AddQuad(t0, t1, t2, t3);                // topo
+                AddQuadOut(e0, t0, t3, e3, Vector3.back); AddQuadOut(e3, t3, t2, e2, Vector3.right);
+                AddQuadOut(e2, t2, t1, e1, Vector3.forward); AddQuadOut(e1, t1, t0, e0, Vector3.left);
+                AddQuadOut(b0, e0, e3, b3, Vector3.back); AddQuadOut(b3, e3, e2, b2, Vector3.right);
+                AddQuadOut(b2, e2, e1, b1, Vector3.forward); AddQuadOut(b1, e1, e0, b0, Vector3.left);
+            }
+
+            private void AddQuadOut(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 outward)
+            {
+                Vector3 n = Vector3.Cross(b - a, d - a);
+                if (Vector3.Dot(n, outward) < 0f) { AddQuadRaw(a, d, c, b); }
+                else AddQuadRaw(a, b, c, d);
+            }
+
+            private void AddQuadRaw(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+            {
+                int i = _v.Count;
+                Vector3 n = Vector3.Cross(b - a, d - a).normalized;
+                foreach (var p in new[] { a, b, c, d })
+                {
+                    _v.Add(p);
+                    _n.Add(n);
+                    Vector2 uv = Mathf.Abs(n.y) > 0.5f ? new Vector2(p.x, p.z) : (Mathf.Abs(n.x) > Mathf.Abs(n.z) ? new Vector2(p.z, p.y) : new Vector2(p.x, p.y));
+                    _uv.Add(uv * 0.42f);
+                }
+                _t.Add(i); _t.Add(i + 1); _t.Add(i + 2);
+                _t.Add(i); _t.Add(i + 2); _t.Add(i + 3);
+            }
+
+            public void AddDisc(Vector3 center, float radius, float height, int segs)
+            {
+                int c = _v.Count;
+                Vector3 top = center + Vector3.up * height;
+                _v.Add(top); _n.Add(Vector3.up); _uv.Add(new Vector2(top.x, top.z) * 0.42f);
+                for (int i = 0; i <= segs; i++)
+                {
+                    float a = i * Mathf.PI * 2f / segs;
+                    float r = radius * (0.96f + 0.04f * Mathf.Sin(a * 5f));
+                    Vector3 p = top + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+                    _v.Add(p); _n.Add(Vector3.up); _uv.Add(new Vector2(p.x, p.z) * 0.42f);
+                }
+                for (int i = 0; i < segs; i++) { _t.Add(c); _t.Add(c + 2 + i); _t.Add(c + 1 + i); }
+                // borda
+                for (int i = 0; i < segs; i++)
+                {
+                    Vector3 p0 = _v[c + 1 + i], p1 = _v[c + 2 + i];
+                    Vector3 q0 = p0 - Vector3.up * (height + 0.02f), q1 = p1 - Vector3.up * (height + 0.02f);
+                    Vector3 mid = (p0 + p1) * 0.5f - center; mid.y = 0f;
+                    AddQuadOut(q0, p0, p1, q1, mid.normalized);
+                }
+            }
+
+            public Mesh ToMesh(string name)
+            {
+                var m = new Mesh { name = name };
+                m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                m.SetVertices(_v);
+                m.SetNormals(_n);
+                m.SetUVs(0, _uv);
+                m.SetTriangles(_t, 0);
+                m.RecalculateBounds();
+                m.RecalculateTangents();
+                return m;
+            }
+
+            public GameObject ToGameObject(string name, Transform parent, Material mat)
+            {
+                var go = new GameObject(name);
+                go.transform.SetParent(parent, false);
+                go.AddComponent<MeshFilter>().sharedMesh = ToMesh(name);
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = mat;
+                return go;
+            }
+        }
+    }
+}
