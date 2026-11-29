@@ -16,7 +16,7 @@ namespace PlanetDiscover.Core.Monsters
     public struct CrabClipMix
     {
         public float Idle, Walk, Attack, Hit, Death;
-        /// <summary>Velocidade de reprodução do walk (1 = 0,9 m/s de passo em escala 1).</summary>
+        /// <summary>Velocidade de reprodução do walk (1 = 1,0 m/s de pé de apoio em escala 1).</summary>
         public float WalkRate;
         /// <summary>Giro (graus, Y local do visual) que o corpo deve buscar: anda DE LADO (-90) e encara o alvo (0) no bote.</summary>
         public float SideYawTargetDeg;
@@ -60,10 +60,14 @@ namespace PlanetDiscover.Core.Monsters
         public const float AttackImpactSeconds = AttackImpactFrame / ClipFps;
         public const string ImpactEventName = "Impact";
 
-        /// <summary>Deslocamento do passo do clipe walk (in-place): passada 0,36 u a cada 0,40 s.</summary>
-        public const float WalkStrideUnitsPerSecond = 0.36f / WalkClipSeconds;
+        /// <summary>
+        /// Velocidade (unidades do modelo/s) do pé de apoio no clipe walk (in-place) a 1x: medida no Blender,
+        /// todo pé de apoio anda exatamente 1,0 u/s (0,40 s por ciclo, janela de apoio própria de cada perna).
+        /// </summary>
+        public const float WalkStrideUnitsPerSecond = 1.0f;
         public const float MinWalkRate = 0.35f;
-        public const float MaxWalkRate = 3.5f;
+        /// <summary>Teto do walk: acima disso o passo vira borrão. Na escala das cenas (1,548) cobre até ~4,6 m/s sem patinar.</summary>
+        public const float MaxWalkRate = 3.0f;
 
         /// <summary>Andando, o corpo gira para que o lado do caranguejo aponte para onde a IA anda.</summary>
         public const float SideWalkYawDeg = -90f;

@@ -41,6 +41,19 @@ namespace PlanetDiscover.Core.Monsters
         public const float HitReactSeconds = 0.28f;
         public const float DeathSeconds = 1.2f;
 
+        // Velocidade de perseguição (m/s). O caranguejo comum rigado é mais lento que os outros comuns:
+        // a 3,2 m/s o clipe walk roda a ~2,1x na escala das cenas e o pé nunca patina (teto do walk = 3x).
+        public const float DefaultEnemyMoveSpeed = 4.8f;
+        public const float GeneralEnemyMoveSpeed = 4.2f;
+        public const float CommonCrabMoveSpeed = 3.2f;
+
+        /// <summary>Velocidade de perseguição do inimigo do mundo: override só para o caranguejo comum (monster_devorador_crosta).</summary>
+        public static float EnemyMoveSpeed(bool isCommonCrab, bool isGeneral)
+        {
+            if (isCommonCrab) return CommonCrabMoveSpeed;
+            return isGeneral ? GeneralEnemyMoveSpeed : DefaultEnemyMoveSpeed;
+        }
+
         private static bool Has(string s, string part) => s.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0;
 
         /// <summary>Nome é do Boss caranguejo (objeto da cena, instância do FBX ou clone).</summary>
@@ -110,7 +123,7 @@ namespace PlanetDiscover.Core.Monsters
         {
             var p = new CrabGaitPose();
             float s = Math.Max(0.3f, size);
-            float move = Clamp01(speed / 4.8f);
+            float move = Clamp01(speed / CommonCrabMoveSpeed); // passo cheio na velocidade máxima do caranguejo
 
             // Respiração parada (sempre um pouco vivo) + passo rápido de lado quando anda
             float idleBreath = (float)Math.Sin(time * 2.2f) * 0.015f * s;

@@ -216,7 +216,8 @@ namespace PlanetDiscover.Presentation
                 used.Add(visual);
 
                 KharDunCrabCreatureAnimator crab = null;
-                if (KharDunCrabRules.IsCommonCrabName(visual.name))
+                bool isCommonCrab = KharDunCrabRules.IsCommonCrabName(visual.name);
+                if (isCommonCrab)
                 {
                     KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(visual.gameObject, "Models/KharDun/" + KharDunCrabRules.CommonCrabAssetId);
                     crab = KharDunCrabCreatureAnimator.Attach(visual);
@@ -244,7 +245,7 @@ namespace PlanetDiscover.Presentation
                     Home = visual.position,
                     State = EnemyState.Idle,
                     AttackRange = rank == MonsterCombatRank.General ? 2.8f : 2.2f,
-                    MoveSpeed = rank == MonsterCombatRank.General ? 4.2f : 4.8f,
+                    MoveSpeed = KharDunCrabRules.EnemyMoveSpeed(isCommonCrab, rank == MonsterCombatRank.General), // caranguejo comum: 3,2 m/s (pé do clipe não patina)
                     AttackCd = 0.8f
                 };
                 e.Hp = e.MaxHp;

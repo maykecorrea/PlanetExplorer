@@ -64,7 +64,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(1f, idle.Idle, 1e-4f, "parado = idle");
             Assert.AreEqual(0f, idle.SideYawTargetDeg, 1e-4f, "parado encara o alvo");
 
-            var walk = KharDunCrabClipRules.EvaluateMix(4.8f, -1f, -1f, -1f, 1.5f);
+            var walk = KharDunCrabClipRules.EvaluateMix(KharDunCrabRules.CommonCrabMoveSpeed, -1f, -1f, -1f, 1.5f);
             Assert.AreEqual(1f, walk.Walk, 1e-4f, "andando = walk");
             Assert.AreEqual(KharDunCrabClipRules.SideWalkYawDeg, walk.SideYawTargetDeg, 1e-4f, "anda de lado");
 
@@ -97,13 +97,32 @@ namespace PlanetDiscover.Tests.EditMode
         public void Passo_do_walk_casa_com_a_velocidade_real_da_IA()
         {
             float scale = 1.5478903f; // escala dos caranguejos nas cenas
-            foreach (float speed in new[] { 1.5f, 3f, 4.2f, 4.8f })
+            foreach (float speed in new[] { 0.8f, 1.5f, 2.5f, KharDunCrabRules.CommonCrabMoveSpeed })
             {
                 float rate = KharDunCrabClipRules.WalkPlaybackRate(speed, scale);
                 Assert.AreEqual(speed, rate * KharDunCrabClipRules.WalkStrideUnitsPerSecond * scale, 1e-3f, "pé não escorrega a " + speed + " m/s");
             }
             Assert.AreEqual(KharDunCrabClipRules.MinWalkRate, KharDunCrabClipRules.WalkPlaybackRate(0.01f, scale), 1e-5f);
-            Assert.LessOrEqual(KharDunCrabClipRules.WalkPlaybackRate(99f, scale), KharDunCrabClipRules.MaxWalkRate);
+            Assert.AreEqual(KharDunCrabClipRules.MaxWalkRate, KharDunCrabClipRules.WalkPlaybackRate(99f, scale), 1e-5f);
+            Assert.LessOrEqual(KharDunCrabClipRules.MaxWalkRate, 3.0f + 1e-5f, "teto do walk ~3x");
+        }
+
+        [Test]
+        public void Caranguejo_comum_persegue_a_3_2_m_s_e_o_walk_nunca_bate_no_teto()
+        {
+            Assert.AreEqual(3.2f, KharDunCrabRules.CommonCrabMoveSpeed, 1e-5f);
+            Assert.AreEqual(3.2f, KharDunCrabRules.EnemyMoveSpeed(true, false), 1e-5f);
+            Assert.AreEqual(3.2f, KharDunCrabRules.EnemyMoveSpeed(true, true), 1e-5f, "General com o mesmo FBX também");
+            Assert.AreEqual(4.8f, KharDunCrabRules.EnemyMoveSpeed(false, false), 1e-5f, "outros comuns não mudam");
+            Assert.AreEqual(4.2f, KharDunCrabRules.EnemyMoveSpeed(false, true), 1e-5f, "outros Generais não mudam");
+            float scale = 1.5478903f;
+            float needed = KharDunCrabRules.CommonCrabMoveSpeed / (KharDunCrabClipRules.WalkStrideUnitsPerSecond * scale);
+            Assert.Less(needed, KharDunCrabClipRules.MaxWalkRate, "na velocidade máxima o walk fica abaixo do teto (sem patinar)");
+            Assert.AreEqual(needed, KharDunCrabClipRules.WalkPlaybackRate(KharDunCrabRules.CommonCrabMoveSpeed, scale), 1e-4f);
+            // o movimento por código também chega ao passo cheio na velocidade máxima do caranguejo
+            var full = KharDunCrabRules.EvaluatePose(1.234f, KharDunCrabRules.CommonCrabMoveSpeed, -1f, -1f, -1f, 1.85f);
+            var over = KharDunCrabRules.EvaluatePose(1.234f, 9f, -1f, -1f, -1f, 1.85f);
+            Assert.AreEqual(over.RollDeg, full.RollDeg, 1e-4f);
         }
 
         [Test]
@@ -173,10 +192,11 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(Vector3.zero, visual.transform.localPosition, "sem pose procedural por cima do clipe");
 
             // andando: walk e corpo de lado
-            for (int i = 0; i < 60; i++) { crab.transform.position += new Vector3(0.08f, 0f, 0f); crab.Step(1f / 60f); }
+            for (int i = 0; i < 60; i++) { crab.transform.position += new Vector3(KharDunCrabRules.CommonCrabMoveSpeed / 60f, 0f, 0f); crab.Step(1f / 60f); }
             Assert.Greater(crab.ClipRig.LastMix.Walk, 0.95f);
             Assert.Less(crab.SideYawDeg, -80f, "gira de lado andando");
-            Assert.Greater(crab.ClipRig.LastMix.WalkRate, 1f, "4,8 m/s acelera o passo");
+            Assert.Greater(crab.ClipRig.LastMix.WalkRate, 1f, "3,2 m/s acelera o passo");
+            Assert.LessOrEqual(crab.ClipRig.LastMix.WalkRate, KharDunCrabClipRules.MaxWalkRate + 1e-4f, "nunca passa do teto");
 
             // bote: para de andar, encara o alvo, impacto uma vez em 0,45 s
             int impacts = 0; float impactAt = -1f, clock = 0f;
