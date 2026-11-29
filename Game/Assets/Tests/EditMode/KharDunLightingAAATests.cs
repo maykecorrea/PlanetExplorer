@@ -86,12 +86,12 @@ namespace PlanetDiscover.Tests.EditMode
                 max = Mathf.Max(max, im);
                 if (prev >= 0f) maxStep = Mathf.Max(maxStep, Mathf.Abs(im - prev));
                 prev = im;
-                Assert.That(rm, Is.InRange(0.96f, 1.04f));
+                Assert.That(rm, Is.InRange(0.96f, 1.03f));
                 Assert.That(ember, Is.InRange(0f, 1f));
             }
-            Assert.GreaterOrEqual(min, 0.86f - 1e-4f);
-            Assert.LessOrEqual(max, 1.12f + 1e-4f);
-            Assert.Less(maxStep, 0.06f, "salto por quadro grande demais = pisca-pisca");
+            Assert.GreaterOrEqual(min, 0.85f - 1e-4f);
+            Assert.LessOrEqual(max, 1.15f + 1e-4f);
+            Assert.Less(maxStep, 0.08f, "salto por quadro grande demais = pisca-pisca");
         }
 
         [Test]
@@ -105,10 +105,15 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void CrystalPulse_IsPlusMinusEightPercent()
+        public void CrystalPulse_FicaEntre0e1_ComoOShaderFacetado()
         {
             for (int i = 0; i < 2000; i++)
-                Assert.That(KharDunLightingProfile.CrystalPulse(42f, i * 0.05f), Is.InRange(0.84f - 1e-4f, 1.0f + 1e-4f));
+                Assert.That(KharDunLightingProfile.CrystalPulse(42f, i * 0.05f), Is.InRange(0f - 1e-4f, 1f + 1e-4f));
+            // mesma fase que KharDunEnvLight / shader PD_KharDunCrystalFaceted
+            var p = new Vector3(3f, 0f, 5f);
+            float seed = KharDunLightingProfile.SeedFromPosition(p);
+            Assert.AreEqual(KharDunEnvLight.CrystalPhase(p), seed, 1e-4f);
+            Assert.AreEqual(KharDunEnvLight.CrystalPulse01(1.7f, p), KharDunLightingProfile.CrystalPulse(seed, 1.7f), 1e-4f);
         }
 
         [Test]

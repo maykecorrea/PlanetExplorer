@@ -4,13 +4,14 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
-    /// Luz de cenário da Fase 1 (Khar-Dûn): fogo com flicker, cristal com pulso lento ou luz fixa,
-    /// mais um orçamento global de luzes (só as N mais próximas do herói/câmera ficam ligadas).
-    /// - PC (Forward+): até <see cref="MaxActiveDesktop"/> luzes de cenário ao mesmo tempo.
-    /// - Modo leve (<see cref="PerformanceProfile.IsLowSpec"/>): quem decide é o PerformanceProfile (<see cref="MaxActiveLowSpec"/> = 3
-    ///   mais próximas); este componente só anima, para não brigar com ele.
-    /// Só mexe em <c>Light.enabled</c>. Quem liga/desliga o GameObject (gameplay: luz de socket limpo, portal oculto)
-    /// continua mandando: objeto inativo sai do orçamento.
+    /// Luz de cenário da Fase 1 (Khar-Dûn): um único sistema de flicker/orçamento.
+    /// - Fogo: flicker aprovado em feat/light-sources-pass (≈2000K, ±15%).
+    /// - Tocha/lanterna de mina: flicker menor e mais rápido (modo Torch).
+    /// - Cristal: pulso sincronizado com o shader PD_KharDunCrystalFaceted.
+    /// - Orçamento: no máximo <see cref="MaxActiveDesktop"/> pontuais ligadas, no máximo
+    ///   <see cref="KharDunLightingProfile.MaxShadowedDesktop"/> com sombra, e teto
+    ///   <see cref="MaxLitAtFocus"/> (todas as ativas escalam juntas se a soma passa).
+    /// Modo leve: o PerformanceProfile limita as luzes; este componente só anima.
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(Light))]
@@ -22,15 +23,22 @@ namespace PlanetDiscover.Presentation
             Fire = 1,
             CrystalPulse = 2,
             Magma = 3,
-            /// <summary>Luz AAA: lanterna/tocha de mina (flicker menor e mais rápido que a fogueira).</summary>
+            /// <summary>Lanterna/tocha de mina (flicker menor e mais rápido que a fogueira).</summary>
             Torch = 4
         }
 
         public const int MaxActiveDesktop = 12;
         public const int MaxActiveLowSpec = 3;
         public const float BudgetIntervalSeconds = 0.3f;
+        /// <summary>
+        /// Teto de luz somada das pontuais de cenário no foco (herói). Acima disso todas as ativas escalam juntas
+        /// (orçamento por área: fogo + cristal + lava empilhados não estouram o chão nem o bloom).
+        /// </summary>
+        public const float MaxLitAtFocus = 7.5f;
+        /// <summary>Velocidade do pulso do cristal (rad/s). Igual ao _PulseSpeed do shader PD_KharDunCrystalFaceted.</summary>
+        public const float CrystalPulseSpeed = 1.1f;
 
-        [Tooltip("Steady = fixa, Fire = fogueira/braseiro, CrystalPulse = brilho lento do cristal, Magma = lava (flicker lento).")]
+        [Tooltip("Steady = fixa, Fire = fogueira/braseiro, CrystalPulse = brilho lento do cristal, Magma = lava, Torch = lanterna de mina.")]
         public Mode LightMode = Mode.Steady;
         [Tooltip("Intensidade base (o flicker oscila em volta dela). 0 = usa a intensidade atual da luz no Awake.")]
         public float BaseIntensity;
@@ -40,8 +48,7 @@ namespace PlanetDiscover.Presentation
         public float CullDistance = 40f;
         [Tooltip("Prioridade no orçamento: maior ganha empate de distância (fogueira/checkpoint > cristal decorativo).")]
         public float Priority = 1f;
-        [Tooltip("Luz AAA: pode ganhar sombra suave quando for a fonte permitida mais próxima do herói (orçamento: " +
-                 "KharDunLightingProfile.MaxShadowedDesktop). false = o componente nunca mexe na sombra desta luz.")]
+        [Tooltip("Pode ganhar sombra suave quando for a fonte permitida mais próxima do herói (orçamento: uma sombra por vez). false = o componente nunca mexe na sombra desta luz.")]
         public bool AllowShadows;
         [Tooltip("Distância máxima (m) do herói para esta luz ganhar sombra.")]
         public float ShadowDistance = KharDunLightingProfile.DefaultShadowDistance;
@@ -62,6 +69,24 @@ namespace PlanetDiscover.Presentation
         private Vector3 _basePos;
         private Color _baseColor;
         private Color _emberColor;
+        private static float _areaScale = 1f;
+        private static float _areaScaleTarget = 1f;
+        private static int _areaFrame = -1;
+
+        /// <summary>Fase do pulso do cristal pela posição (mesma conta no shader: fmod(|x*12.9898 + z*78.233|, 97)).</summary>
+        public static float CrystalPhase(Vector3 worldPos) => Mathf.Abs(worldPos.x * 12.9898f + worldPos.z * 78.233f) % 97f;
+
+        /// <summary>Pulso 0..1 do cristal, sincronizado com o material facetado do mesmo grupo.</summary>
+        public static float CrystalPulse01(float time, Vector3 pivotWorldPos) =>
+            0.5f + 0.5f * Mathf.Sin(time * CrystalPulseSpeed + CrystalPhase(pivotWorldPos));
+
+        [Tooltip("CrystalPulse: pivô do cristal que esta luz acompanha (o pulso fica em fase com o material). Vazio = a própria luz.")]
+        public Transform PulseAnchor;
+        [Tooltip("Fração do pulso (0 = fixa). Cristal: 0,15.")]
+        public float PulseAmount = 0.15f;
+
+        /// <summary>Fator do orçamento por área aplicado a todas as luzes de cenário ativas (1 = sem corte).</summary>
+        public static float AreaBudgetScale => _areaScale;
 
         private void Awake()
         {
@@ -79,8 +104,9 @@ namespace PlanetDiscover.Presentation
 
         private void OnEnable()
         {
+            if (_light == null) _light = GetComponent<Light>();
             if (!Registered.Contains(this)) Registered.Add(this);
-            _nextBudgetTime = 0f; // reavalia no próximo quadro
+            _nextBudgetTime = 0f;
         }
 
         private void OnDisable()
@@ -89,17 +115,11 @@ namespace PlanetDiscover.Presentation
             _nextBudgetTime = 0f;
         }
 
-        private void Update()
+        private void LateUpdate()
         {
             if (_light == null) return;
-
-            if (PerformanceProfile.IsLowSpec)
-            {
-                // No modo leve quem liga/desliga é o PerformanceProfile.LimitLights (3 mais próximas da câmera);
-                // aqui só anima, para os dois não brigarem (pisca-pisca).
-                if (!_light.enabled) return;
-            }
-            else
+            // Modo leve: o PerformanceProfile já limita as luzes extras; não brigar com ele.
+            if (!PerformanceProfile.IsLowSpec)
             {
                 RunBudgetIfDue();
                 if (_light.enabled != _allowedByBudget) _light.enabled = _allowedByBudget;
@@ -112,19 +132,19 @@ namespace PlanetDiscover.Presentation
             }
 
             float t = Time.time;
+            float area = UpdateAreaScale();
             switch (LightMode)
             {
                 case Mode.Fire:
                 case Mode.Torch:
                 {
-                    // Luz AAA: flicker suave em 3 oitavas (sem pisca-pisca) + cor puxa para brasa quando a chama baixa.
                     bool torch = LightMode == Mode.Torch;
                     KharDunLightingProfile.FireFlicker(_seed, t, torch, out float im, out float rm, out float ember);
-                    _light.intensity = BaseIntensity * im;
+                    _light.intensity = BaseIntensity * im * area;
                     _light.range = BaseRange * rm;
                     _light.color = Color.Lerp(_baseColor, _emberColor, ember * 0.35f);
                     // Chama "dança": desloca a luz alguns centímetros (as sombras de contato dos props mexem junto).
-                    float amp = torch ? 0.05f : 0.10f;
+                    float amp = torch ? 0.05f : 0.12f;
                     float jx = (Mathf.PerlinNoise(_seed + 7.1f, t * 3.1f) - 0.5f) * amp;
                     float jz = (Mathf.PerlinNoise(_seed + 13.3f, t * 3.4f) - 0.5f) * amp;
                     transform.localPosition = _basePos + new Vector3(jx, 0f, jz);
@@ -133,23 +153,25 @@ namespace PlanetDiscover.Presentation
                 case Mode.Magma:
                 {
                     float n = Mathf.PerlinNoise(_seed, t * 1.4f);
-                    _light.intensity = BaseIntensity * (0.82f + 0.30f * n);
+                    _light.intensity = BaseIntensity * (0.82f + 0.30f * n) * area;
                     break;
                 }
                 case Mode.CrystalPulse:
                 {
-                    _light.intensity = BaseIntensity * KharDunLightingProfile.CrystalPulse(_seed, t);
+                    Vector3 pivot = PulseAnchor != null ? PulseAnchor.position : transform.position;
+                    float k = Mathf.Clamp01(PulseAmount);
+                    _light.intensity = BaseIntensity * (1f - k + k * CrystalPulse01(t, pivot)) * area;
                     break;
                 }
                 default:
+                    // Steady (luz de gameplay: socket/checkpoint/baú) não é tocada: o gameplay controla a intensidade.
                     break;
             }
         }
 
         private static void RunBudgetIfDue()
         {
-            // Um único cálculo por quadro, a cada BudgetIntervalSeconds, para todas as luzes registradas.
-            if (_budgetFrame == Time.frameCount) return;
+            if (Time.frameCount == _budgetFrame) return;
             if (Time.unscaledTime < _nextBudgetTime) return;
             _budgetFrame = Time.frameCount;
             _nextBudgetTime = Time.unscaledTime + BudgetIntervalSeconds;
@@ -190,7 +212,24 @@ namespace PlanetDiscover.Presentation
                 lit += l.BaseIntensity * fall * fall;
             }
             EnvLightAtFocus = lit;
+            // Orçamento por área: se a soma passa do teto, todas as ativas descem juntas (sem mudar a proporção).
+            _areaScaleTarget = lit > MaxLitAtFocus ? Mathf.Clamp(MaxLitAtFocus / lit, 0.45f, 1f) : 1f;
         }
+
+        /// <summary>Fator do orçamento suavizado (1 vez por quadro, ≈0,3 s de transição).</summary>
+        private static float UpdateAreaScale()
+        {
+            if (_areaFrame != Time.frameCount)
+            {
+                _areaFrame = Time.frameCount;
+                _areaScale = Mathf.Lerp(_areaScale, _areaScaleTarget, 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime));
+            }
+            return _areaScale;
+        }
+
+        /// <summary>Soma de luz que entra no orçamento por área (pura, para testes): aproximação da queda do URP.</summary>
+        public static float AreaScaleFor(float litAtFocus) =>
+            litAtFocus > MaxLitAtFocus ? Mathf.Clamp(MaxLitAtFocus / litAtFocus, 0.45f, 1f) : 1f;
 
         /// <summary>Soma aproximada da luz das pontuais de ambiente no herói (atualizada no orçamento, a cada 0,3 s).</summary>
         public static float EnvLightAtFocus { get; private set; }

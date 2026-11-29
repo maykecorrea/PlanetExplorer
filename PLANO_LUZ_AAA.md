@@ -1,5 +1,8 @@
 # Plano · Luz AAA da Fase 1 (Khar-Dûn A/B/C) — alvo Diablo 4/5
 
+> **Reconciliação (29/11):** este plano descreve o que a `feat/lighting-aaa` acrescenta. A base visual aprovada de fogo, cristais facetados e braseiro do Koor está na `feat/light-sources-pass` (a0d46f9) e **não é refeita**. Um único flicker, um orçamento (12 ativas + teto 7,5 + 1 sombra) e um material de cristal (`PD_KharDunCrystalFaceted`). Daqui ficam: lanternas de mina em B/C, shader de magma, Bloom/ACES por zona.
+
+
 Branch `feat/lighting-aaa` (base `integ/build-2911` c1d8daa + `feat/zone-a-ash-desert` 23ccd81, fast-forward).
 **Nada foi compilado nem rodado no Unity** (regra do Mayke: só o 3d Specialist roda Unity/compila). Sem push.
 

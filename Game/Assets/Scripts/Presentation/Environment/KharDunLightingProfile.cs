@@ -74,32 +74,37 @@ namespace PlanetDiscover.Presentation
         // FLICKER / PULSO (puros)
         // ---------------------------------------------------------------------------------
         /// <summary>
-        /// Flicker suave de fogo: 3 oitavas de ruído (respiração lenta + lambida + estalo). Sem "pisca-pisca":
-        /// fogueira 0,86–1,12 da intensidade, tocha 0,90–1,06 (mais rápida). <paramref name="ember"/> 0..1 = quanto
+        /// Um único flicker de fogo. Fogueira: curva aprovada em feat/light-sources-pass (0,85–1,15 da intensidade,
+        /// duas oitavas). Tocha/lanterna: 0,90–1,06, um pouco mais rápida. <paramref name="ember"/> 0..1 = quanto
         /// a chama "baixou" (usado para puxar a cor para o vermelho).
         /// </summary>
         public static void FireFlicker(float seed, float time, bool torch, out float intensityMul, out float rangeMul, out float ember)
         {
-            float t = torch ? time * 1.4f : time;
-            float n1 = Mathf.PerlinNoise(seed, t * 2.1f);
-            float n2 = Mathf.PerlinNoise(seed + 31.7f, t * 6.3f);
-            float n3 = Mathf.PerlinNoise(seed + 57.1f, t * 13.7f);
-            float f = Mathf.Clamp01(n1 * 0.50f + n2 * 0.33f + n3 * 0.17f);
             if (torch)
             {
+                float t = time * 1.4f;
+                float n1 = Mathf.PerlinNoise(seed, t * 2.1f);
+                float n2 = Mathf.PerlinNoise(seed + 31.7f, t * 6.3f);
+                float n3 = Mathf.PerlinNoise(seed + 57.1f, t * 13.7f);
+                float f = Mathf.Clamp01(n1 * 0.50f + n2 * 0.33f + n3 * 0.17f);
                 intensityMul = 0.90f + 0.16f * f;
                 rangeMul = 0.98f + 0.04f * f;
+                ember = 1f - f;
             }
             else
             {
-                intensityMul = 0.86f + 0.26f * f;
-                rangeMul = 0.97f + 0.06f * f;
+                float n = Mathf.PerlinNoise(seed, time * 7.3f) * 0.62f + Mathf.PerlinNoise(seed + 31.7f, time * 17.9f) * 0.38f;
+                n = Mathf.Clamp01(n);
+                // flicker sutil (±15%): fogo vivo sem "pisca-pisca" de lâmpada (aprovado no passe de fontes de luz)
+                intensityMul = 0.85f + 0.30f * n;
+                rangeMul = 0.96f + 0.06f * n;
+                ember = 1f - n;
             }
-            ember = 1f - f;
         }
 
-        /// <summary>Pulso lento do cristal (±8%). Mesma fase do shader PD_KharDunCrystal (semente pela posição XZ).</summary>
-        public static float CrystalPulse(float seed, float time) => 0.92f + 0.08f * Mathf.Sin(time * 1.25f + seed);
+        /// <summary>Pulso 0..1 do cristal. Mesma fase/velocidade do shader PD_KharDunCrystalFaceted e de <see cref="KharDunEnvLight.CrystalPulse01"/>.</summary>
+        public static float CrystalPulse(float seed, float time) =>
+            0.5f + 0.5f * Mathf.Sin(time * KharDunEnvLight.CrystalPulseSpeed + seed);
 
         /// <summary>Semente por posição — igual no C# e no shader (abs(x*12.9898 + z*78.233) mod 97).</summary>
         public static float SeedFromPosition(Vector3 p) => Mathf.Abs(p.x * 12.9898f + p.z * 78.233f) % 97f;

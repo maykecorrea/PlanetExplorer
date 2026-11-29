@@ -10,24 +10,19 @@ using UnityEngine.Rendering.Universal;
 namespace PlanetDiscover.EditorTools
 {
     /// <summary>
-    /// LUZ AAA (Diablo 4/5) da Fase 1 — passe aplicado POR CIMA das cenas já montadas (Zona A v2.2 aprovada + Ambiente
-    /// Fase 1 de B/C). Não remonta nada: só ajusta o que existe e acrescenta as lanternas das cavernas. Idempotente.
-    /// - Fogo (nave/acampamento/braseiro): flicker suave + cor de brasa, faíscas, glow contido, sombra só no fogo mais
-    ///   perto do herói (orçamento <see cref="KharDunLightingProfile.MaxShadowedDesktop"/>).
-    /// - Cristais (Valerius/entrada da caverna/B/C): shader PD_KharDunCrystal (facetas + núcleo + borda Fresnel + pulso)
-    ///   no lugar da emissão chapada; glow falso menor; luz fria pequena.
-    /// - Cavernas B/C: lanternas de mina (poste + gaiola + chama + luz âmbar) nos pontos de luz quente "sem fonte" e ao
-    ///   longo das paredes; luzes coloridas sem fonte ficam fracas (contra a luz poluída); ar mais escuro (poças de luz).
+    /// LUZ AAA da Fase 1 — aplicado POR CIMA do passe aprovado feat/light-sources-pass (fogo flipbook, cristais
+    /// facetados, braseiro do Koor, orçamento por área). Não refaz fogo nem cristal: só acrescenta o que falta.
+    /// - Cavernas B/C: lanternas de mina (poste + gaiola + chama + luz âmbar) nos pontos de luz quente "sem fonte"
+    ///   e ao longo das paredes; luzes coloridas sem fonte ficam fracas; ar mais escuro (poças de luz).
     /// - Boss (C): lava com crosta/rachaduras (PD_KharDunMagma), no máximo 4 luzes de rebote.
-    /// - Pós por zona: <see cref="KharDunLightingDirector"/> (Bloom + ACES), exposição continua no clima por zona.
-    /// Texturas: nenhuma nova (só as do projeto + glow procedural já existente). Nada de IA.
+    /// - Pós por zona: <see cref="KharDunLightingDirector"/> (Bloom + ACES). Zona A dia permanece como aprovada.
+    /// - Orçamento de sombra: marca os fogos existentes com AllowShadows (1 sombra por vez em runtime).
+    /// Idempotente. Texturas: nenhuma nova. Nada de IA.
     /// </summary>
     public static partial class KharDunPhase1EnvironmentPass
     {
         public const string LightingRootName = "08_LuzAAA";
         public const string LightingMatDir = "Assets/Resources/Materials/KharDun/LuzAAA";
-        public const string CrystalShaderPath = "Assets/Resources/Shaders/Environment/PD_KharDunCrystal.shader";
-        public const string CrystalShaderName = "PlanetDiscover/KharDun/Crystal";
         public const string MagmaShaderPath = "Assets/Resources/Shaders/Environment/PD_KharDunMagma.shader";
         public const string MagmaShaderName = "PlanetDiscover/KharDun/Magma";
         private const string SparksName = "Faiscas_LuzAAA";
@@ -56,8 +51,8 @@ namespace PlanetDiscover.EditorTools
             var fx = new FxMaterials();
             var rep = new LightingReport();
 
-            UpgradeFires(ctx, fx, rep);
-            UpgradeCrystals(ctx, rep);
+            // Fogo e cristais já vêm de feat/light-sources-pass (aprovados). Não refazer.
+            MarkFireShadowBudgets();
             if (ctx.IsCave)
             {
                 var anchors = TameSourcelessLights(ctx, rep);
@@ -112,7 +107,24 @@ namespace PlanetDiscover.EditorTools
             EditorUtility.SetDirty(el);
         }
 
+        /// <summary>
+        /// Não mexe em intensidade/cor/alcance do fogo aprovado: só habilita o orçamento de 1 sombra por vez.
+        /// </summary>
+        private static void MarkFireShadowBudgets()
+        {
+            foreach (var el in UnityEngine.Object.FindObjectsByType<KharDunEnvLight>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (el == null || el.LightMode != KharDunEnvLight.Mode.Fire) continue;
+                el.AllowShadows = true;
+                el.ShadowDistance = el.name.IndexOf("Nave_Brasa", System.StringComparison.Ordinal) >= 0
+                    ? 30f
+                    : KharDunLightingProfile.DefaultShadowDistance;
+                EditorUtility.SetDirty(el);
+            }
+        }
+
         // =====================================================================================
+#if false // fogo/cristal do lighting-aaa original: não compilar (base aprovada é light-sources-pass)
         // FOGO
         // =====================================================================================
         private static void UpgradeFires(SceneCtx ctx, FxMaterials fx, LightingReport rep)
@@ -380,6 +392,7 @@ namespace PlanetDiscover.EditorTools
         // =====================================================================================
         // CAVERNAS: luzes coloridas sem fonte (luz poluída) + lanternas
         // =====================================================================================
+#endif
         private static bool IsWarm(Color c) => c.r > c.b + 0.15f;
 
         private static Color Desaturate(Color c, float amount)
@@ -396,7 +409,11 @@ namespace PlanetDiscover.EditorTools
             foreach (var r in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {
                 if (r == null || r.sharedMaterial == null) continue;
-                if (r.sharedMaterial.name.StartsWith("Mat_LuzAAA_Cristal_", StringComparison.Ordinal)) crystalRenderers.Add(r);
+                string mn = r.sharedMaterial.name;
+                var sh = r.sharedMaterial.shader;
+                if (mn.StartsWith("Mat_LS_Crystal_", StringComparison.Ordinal)
+                    || (sh != null && sh.name == "PlanetDiscover/KharDun/CrystalFaceted"))
+                    crystalRenderers.Add(r);
             }
 
             foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Include, FindObjectsSortMode.None))
@@ -417,8 +434,15 @@ namespace PlanetDiscover.EditorTools
                         d.y = 0f;
                         if (d.magnitude < bestD) { bestD = d.magnitude; best = cr; }
                     }
+                    // Não aplica o preset de cristal: as luzes dos cristais facetados já estão aprovadas.
+                    // Só enfraquece o fill ciano sem fonte (e encosta no cristal mais perto, se houver).
                     if (best != null) l.transform.position = best.bounds.center + Vector3.up * (best.bounds.extents.y + 0.6f);
-                    ApplyPreset(l, KharDunLightingProfile.Crystal, 1f, ctx.LightCullDistance);
+                    l.intensity = Mathf.Min(l.intensity, 1.0f);
+                    l.range = Mathf.Min(l.range, 5.5f);
+                    l.shadows = LightShadows.None;
+                    var elc = l.GetComponent<KharDunEnvLight>();
+                    if (elc != null) { elc.BaseIntensity = l.intensity; elc.BaseRange = l.range; EditorUtility.SetDirty(elc); }
+                    EditorUtility.SetDirty(l);
                     rep.Tamed++;
                     continue;
                 }
