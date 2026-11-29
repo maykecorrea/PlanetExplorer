@@ -5,8 +5,11 @@ namespace PlanetDiscover.Presentation
 {
     /// <summary>
     /// Animação dos caranguejos comuns de Khar-Dûn ("monster_devorador_crosta").
-    /// O FBX é malha estática (sem esqueleto/clipes), então o corpo é animado proceduralmente num pivô filho:
-    /// andar de lado (passo + balanço), respiração parada, bote do ataque, recuo do hit e morte (vira e afunda).
+    /// Com o FBX rigado (esqueleto + clipes idle/walk/attack/hit/death), toca os clipes num PlayableGraph
+    /// (KharDunCrabClipRig): pernas em marcha de crustáceo, pinças abrindo e fechando, bote com impacto em 0,45 s,
+    /// e o corpo gira de lado enquanto anda (caranguejo anda de lado) e volta a encarar o alvo no bote.
+    /// Sem Animator ou sem os 5 clipes, cai no movimento por código: o corpo é animado proceduralmente num pivô
+    /// filho (passo + balanço, respiração, bote, recuo do hit e morte que vira e afunda).
     /// A raiz (wrapper) continua sendo o Transform que a IA move; o visual original vira filho dela.
     /// </summary>
     public sealed class KharDunCrabCreatureAnimator : MonoBehaviour
@@ -15,6 +18,15 @@ namespace PlanetDiscover.Presentation
         public float Size { get; private set; } = 1f;
         public bool Frozen { get; set; }
         public float CurrentSpeed => _speed;
+        /// <summary>Tocando os clipes do rig (falso = movimento por código).</summary>
+        public bool UsingClips => _rig != null && _rig.IsValid;
+        public KharDunCrabClipRig ClipRig => _rig;
+        /// <summary>Giro de lado atual do corpo (graus, Y local do visual).</summary>
+        public float SideYawDeg => _sideYaw;
+        /// <summary>Tempo até o corpo ficar parado na morte (clipe ou procedural).</summary>
+        public float DeathDurationSeconds => UsingClips ? KharDunCrabClipRules.DeathClipSeconds : KharDunCrabRules.DeathSeconds;
+        /// <summary>Disparado quando o bote cruza o impacto (0,45 s), nos dois modos.</summary>
+        public event System.Action AttackImpact;
 
         private Vector3 _baseLocalPos;
         private Quaternion _baseLocalRot = Quaternion.identity;
@@ -23,6 +35,9 @@ namespace PlanetDiscover.Presentation
         private float _clock;
         private float _attackT = -1f, _hitT = -1f, _deathT = -1f;
         private float _phase;
+        private float _hitClipT = -1f;
+        private float _sideYaw;
+        private KharDunCrabClipRig _rig;
 
         /// <summary>
         /// Embrulha o visual do caranguejo num pivô (wrapper) e liga a animação + colisor de seleção/golpe.
@@ -46,9 +61,20 @@ namespace PlanetDiscover.Presentation
             anim._lastPos = wrapper.transform.position;
             anim._phase = Mathf.Abs(visual.GetInstanceID() % 97) * 0.173f;
 
-            // Malha de malha estática: o Animator vazio do import Generic não anima nada; desliga para não brigar com o pivô.
-            var stray = visual.GetComponentInChildren<Animator>(true);
-            if (stray != null && stray.runtimeAnimatorController == null) stray.enabled = false;
+            // FBX rigado: toca os clipes. Sem rig/clipes: o Animator vazio do import Generic não anima nada; desliga
+            // para não brigar com o pivô do movimento por código.
+            anim._rig = KharDunCrabClipRig.TryCreate(visual, "KharDunCrab_" + visual.name);
+            if (anim._rig != null)
+            {
+                var animGo = anim._rig.Animator.gameObject;
+                if (animGo.GetComponent<KharDunCrabAnimEventReceiver>() == null) animGo.AddComponent<KharDunCrabAnimEventReceiver>();
+                anim.ApplyClips(0f);
+            }
+            else
+            {
+                var stray = visual.GetComponentInChildren<Animator>(true);
+                if (stray != null && stray.runtimeAnimatorController == null) stray.enabled = false;
+            }
 
             // Nenhum caranguejo pode ser "estático" (batching estático congelaria a malha no lugar).
             foreach (var t in visual.GetComponentsInChildren<Transform>(true)) t.gameObject.isStatic = false;
@@ -67,15 +93,21 @@ namespace PlanetDiscover.Presentation
         }
 
         public void PlayAttack() { if (_deathT < 0f) _attackT = 0f; }
-        public void PlayHit() { if (_deathT < 0f) _hitT = 0f; }
-        public void PlayDeath() { _deathT = 0f; _attackT = -1f; _hitT = -1f; }
+        public void PlayHit() { if (_deathT < 0f) { _hitT = 0f; _hitClipT = 0f; } }
+        public void PlayDeath() { _deathT = 0f; _attackT = -1f; _hitT = -1f; _hitClipT = -1f; }
 
         public void ResetAlive()
         {
-            _attackT = _hitT = _deathT = -1f;
+            _attackT = _hitT = _deathT = _hitClipT = -1f;
             _speed = 0f;
+            _sideYaw = 0f;
             _lastPos = transform.position;
-            ApplyPose(default);
+            if (UsingClips)
+            {
+                _rig.Restart(CrabClip.Idle);
+                ApplyClips(0f);
+            }
+            else ApplyPose(default);
         }
 
         /// <summary>Avança a animação manualmente (EditMode/testes). Em jogo roda sozinho no LateUpdate.</summary>
@@ -89,13 +121,39 @@ namespace PlanetDiscover.Presentation
             _speed = Mathf.Lerp(_speed, instSpeed, Mathf.Clamp01(dt * 12f));
 
             _clock += dt;
-            if (_attackT >= 0f) { _attackT += dt; if (_attackT > KharDunCrabRules.AttackTotalSeconds) _attackT = -1f; }
+            if (_attackT >= 0f)
+            {
+                float before = _attackT;
+                _attackT += dt;
+                if (KharDunCrabClipRules.CrossesImpact(before, _attackT)) AttackImpact?.Invoke();
+                if (_attackT > KharDunCrabRules.AttackTotalSeconds) _attackT = -1f;
+            }
             if (_hitT >= 0f) { _hitT += dt; if (_hitT > KharDunCrabRules.HitReactSeconds) _hitT = -1f; }
+            if (_hitClipT >= 0f) { _hitClipT += dt; if (_hitClipT > KharDunCrabClipRules.HitClipSeconds) _hitClipT = -1f; }
             if (_deathT >= 0f) _deathT += dt;
 
             var pose = KharDunCrabRules.EvaluatePose(_clock + _phase, _speed, _attackT, _hitT, _deathT, Size);
-            ApplyPose(pose);
+            if (UsingClips) ApplyClips(dt);
+            else ApplyPose(pose);
             return pose;
+        }
+
+        /// <summary>Modo rigado: mistura dos clipes + giro de lado do corpo (sem a pose procedural por cima).</summary>
+        private void ApplyClips(float dt)
+        {
+            if (Body == null || !UsingClips) return;
+            float scale = Mathf.Abs(Body.lossyScale.x);
+            var mix = KharDunCrabClipRules.EvaluateMix(_speed, _attackT, _hitClipT, _deathT, scale);
+            _sideYaw = dt > 0f ? KharDunCrabClipRules.SmoothYaw(_sideYaw, mix.SideYawTargetDeg, dt) : mix.SideYawTargetDeg;
+            Body.localPosition = _baseLocalPos;
+            Body.localRotation = Quaternion.Euler(0f, _sideYaw, 0f) * _baseLocalRot;
+            _rig.Evaluate(mix, dt, _attackT, _hitClipT, _deathT);
+        }
+
+        private void OnDestroy()
+        {
+            _rig?.Dispose();
+            _rig = null;
         }
 
         private void LateUpdate()

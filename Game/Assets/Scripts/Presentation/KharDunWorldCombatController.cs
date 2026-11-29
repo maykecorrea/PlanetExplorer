@@ -1277,7 +1277,7 @@ namespace PlanetDiscover.Presentation
             if (!e.IsBoss && e.Crab != null)
             {
                 e.Crab.PlayDeath(); // vira de barriga para cima e afunda
-                e.DyingTimer = KharDunCrabRules.DeathSeconds + 0.6f;
+                e.DyingTimer = e.Crab.DeathDurationSeconds + 0.6f; // clipe death (1,5 s) ou procedural (1,2 s) + corpo parado
             }
 
             var prog = Session.Chapter01Trilogy;
