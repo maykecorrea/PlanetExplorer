@@ -49,5 +49,20 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("Aelira", hover.text);
             CharacterPortraitPicker.Close(host);
         }
+  
+        [Test]
+        public void Portraits_HaveNoDecorativeCircleFrame()
+        {
+            var tex = CharacterPortraitView.LoadPreferredPlayer(
+                CharacterPortraitCatalog.DefaultMalePortraitId, false);
+            Assert.IsNotNull(tex);
+            Assert.IsTrue(tex.name.EndsWith("_cut"), "Padrão do Kael usa o recorte com alpha");
+
+            var el = CharacterPortraitView.CreateFramedUitk(80, tex);
+            Assert.AreEqual(StyleKeyword.None, el.style.backgroundImage.keyword, "Sem anel frame_portrait_circle no fundo");
+            Assert.IsNotNull(el.Q(CharacterPortraitView.PhotoObjectName));
+            CharacterPortraitPicker.ApplyCellChrome(el, true, false);
+            Assert.LessOrEqual(el.style.borderTopWidth.value, 2.1f, "Seleção é brilho leve, não moldura grossa");
+        }
     }
 }

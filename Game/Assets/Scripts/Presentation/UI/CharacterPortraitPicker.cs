@@ -133,7 +133,7 @@ namespace PlanetDiscover.Presentation.UI
             for (int i = 0; i < CharacterPortraitCatalog.AllPortraitIds.Length; i++)
             {
                 string id = CharacterPortraitCatalog.AllPortraitIds[i];
-                var tex = CharacterPortraitView.LoadPlayerTexture(id, false);
+                var tex = CharacterPortraitView.LoadPreferredPlayer(id, false);
                 var cell = new VisualElement { name = "PickerCell_" + id };
                 cell.style.width = CellSize;
                 cell.style.height = CellSize;
@@ -252,22 +252,29 @@ namespace PlanetDiscover.Presentation.UI
         public static void ApplyCellChrome(VisualElement cell, bool selected, bool hovered)
         {
             if (cell == null) return;
-            float bw = selected ? 3f : (hovered ? 2f : 1f);
+            // Sem moldura: só um brilho/contorno leve no selecionado e no hover.
+            float bw = (selected || hovered) ? 1.5f : 0f;
             cell.style.borderTopWidth = bw;
             cell.style.borderBottomWidth = bw;
             cell.style.borderLeftWidth = bw;
             cell.style.borderRightWidth = bw;
-            Color border = selected ? SelectedGold : (hovered ? HoverGold : IdleBorder);
+            Color border = selected
+                ? new Color(SelectedGold.r, SelectedGold.g, SelectedGold.b, 0.70f)
+                : (hovered ? new Color(HoverGold.r, HoverGold.g, HoverGold.b, 0.45f) : Color.clear);
             cell.style.borderTopColor = border;
             cell.style.borderBottomColor = border;
             cell.style.borderLeftColor = border;
             cell.style.borderRightColor = border;
             if (selected)
-                cell.style.backgroundColor = new Color(0.18f, 0.14f, 0.06f, 0.62f);
+                cell.style.backgroundColor = new Color(0.98f, 0.88f, 0.50f, 0.14f);
             else if (hovered)
-                cell.style.backgroundColor = new Color(0.98f, 0.85f, 0.40f, 0.18f);
+                cell.style.backgroundColor = new Color(1f, 1f, 1f, 0.08f);
             else
                 cell.style.backgroundColor = Color.clear;
+            cell.style.borderTopLeftRadius = 10;
+            cell.style.borderTopRightRadius = 10;
+            cell.style.borderBottomLeftRadius = 10;
+            cell.style.borderBottomRightRadius = 10;
         }
     }
 }

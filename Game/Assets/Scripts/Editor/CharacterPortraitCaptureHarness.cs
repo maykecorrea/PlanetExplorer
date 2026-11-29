@@ -258,39 +258,38 @@ namespace PlanetDiscover.Editor
                 int c = i % cols;
                 float x = (c - (cols - 1) * 0.5f) * (cell + gap);
                 float y = gridY + ((rows - 1) * 0.5f - r) * (cell + gap);
-                var tex = CharacterPortraitView.LoadPlayerTexture(ids[i], false);
+                var tex = CharacterPortraitView.LoadPreferredPlayer(ids[i], false);
                 var cellGo = CharacterPortraitView.CreateFramedUgui(
                     card.transform, "PickerCell_" + ids[i],
-                    Vector2.zero, new Vector2(cell - 8f, cell - 8f), tex);
+                    Vector2.zero, new Vector2(cell - 6f, cell - 6f), tex);
                 var crt = (RectTransform)cellGo.transform;
                 crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(0.5f, 0.5f);
                 crt.anchoredPosition = new Vector2(x, y);
-                crt.sizeDelta = new Vector2(cell - 8f, cell - 8f);
+                crt.sizeDelta = new Vector2(cell - 6f, cell - 6f);
 
                 bool selected = ids[i] == selectedId;
                 bool hovered = ids[i] == hoveredId && !selected;
-                var chrome = new GameObject("Chrome", typeof(RectTransform), typeof(UnityEngine.UI.Image));
-                chrome.transform.SetParent(cellGo.transform, false);
-                chrome.transform.SetAsFirstSibling();
-                var cht = (RectTransform)chrome.transform;
-                cht.anchorMin = Vector2.zero;
-                cht.anchorMax = Vector2.one;
-                cht.offsetMin = new Vector2(-6f, -6f);
-                cht.offsetMax = new Vector2(6f, 6f);
-                var chImg = chrome.GetComponent<UnityEngine.UI.Image>();
-                chImg.sprite = HudUiKit.WhiteSprite;
-                if (selected)
-                    chImg.color = new Color(0.98f, 0.85f, 0.40f, 0.55f);
-                else if (hovered)
-                    chImg.color = new Color(0.98f, 0.85f, 0.40f, 0.22f);
-                else
-                    chImg.color = new Color(0f, 0f, 0f, 0f);
-                chImg.raycastTarget = false;
                 if (selected || hovered)
                 {
-                    var ol = chrome.AddComponent<UnityEngine.UI.Outline>();
-                    ol.effectColor = selected ? CharacterPortraitPicker.SelectedGold : CharacterPortraitPicker.HoverGold;
-                    ol.effectDistance = selected ? new Vector2(3f, -3f) : new Vector2(2f, -2f);
+                    var glow = new GameObject("Glow", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+                    glow.transform.SetParent(cellGo.transform, false);
+                    glow.transform.SetAsFirstSibling();
+                    var grt = (RectTransform)glow.transform;
+                    grt.anchorMin = Vector2.zero;
+                    grt.anchorMax = Vector2.one;
+                    grt.offsetMin = new Vector2(-8f, -8f);
+                    grt.offsetMax = new Vector2(8f, 8f);
+                    var gImg = glow.GetComponent<UnityEngine.UI.Image>();
+                    gImg.sprite = HudUiKit.WhiteSprite;
+                    gImg.color = selected
+                        ? new Color(0.98f, 0.88f, 0.50f, 0.16f)
+                        : new Color(1f, 1f, 1f, 0.08f);
+                    gImg.raycastTarget = false;
+                    var ol = glow.AddComponent<UnityEngine.UI.Outline>();
+                    ol.effectColor = selected
+                        ? new Color(0.98f, 0.85f, 0.40f, 0.55f)
+                        : new Color(1f, 1f, 1f, 0.28f);
+                    ol.effectDistance = new Vector2(1.2f, -1.2f);
                 }
             }
 

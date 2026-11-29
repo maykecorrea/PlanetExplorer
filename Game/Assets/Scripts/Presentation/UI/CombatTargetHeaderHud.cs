@@ -193,9 +193,6 @@ namespace PlanetDiscover.Presentation.UI
             _targetPortraitMask.raycastTarget = false;
             var mask = portraitGo.GetComponent<Mask>();
             mask.showMaskGraphic = false;
-            var pOut = portraitGo.AddComponent<Outline>();
-            pOut.effectColor = BaseGoldOutline;
-            pOut.effectDistance = new Vector2(1.2f, -1.2f);
             var picGo = new GameObject("Pic", typeof(RectTransform), typeof(RawImage));
             picGo.transform.SetParent(portraitGo.transform, false);
             var prt = (RectTransform)picGo.transform;

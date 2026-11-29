@@ -126,7 +126,7 @@ namespace PlanetDiscover.Presentation.UI
             if (hero != null)
             {
                 if (_headerText != null) _headerText.text = hero.Name;
-                if (_levelBadgeText != null) _levelBadgeText.text = hero.Level.ToString();
+                if (_levelBadgeText != null) _levelBadgeText.text = "Nv. " + hero.Level.ToString();
                 if (_classBadgeText != null) _classBadgeText.text = ClassSkillBarAndCooldownSystem.ClassBadgeText(className, female);
 
                 float hpPct = hero.MaxHp > 0 ? Mathf.Clamp01((float)hero.CurrentHp / hero.MaxHp) : 0f;
@@ -346,28 +346,20 @@ namespace PlanetDiscover.Presentation.UI
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(16f, -16f), new Vector2(440f, 112f), HudUiKit.TexDeityGold);
 
-            // Retrato do herói (moldura circular ornamentada) dentro do cartão de identidade, à esquerda.
+            // Retrato limpo (recorte com alpha), sem anel nem losango, à esquerda do cartão.
             _portraitFrame = CharacterPortraitView.CreateFramedUgui(
                 card.transform, "HeroPortraitFrame",
-                new Vector2(10f, -10f), new Vector2(92f, 92f),
-                CharacterPortraitView.LoadForCharacter("hero"),
+                new Vector2(6f, -6f), new Vector2(100f, 100f),
+                CharacterPortraitView.LoadPreferred("hero"),
                 () => CharacterPortraitView.RaisePickerRequest());
-
-            // Losango de nível sobreposto no canto inferior direito do retrato.
-            var badge = HudUiKit.CreateFramedRect(card.transform, "LevelBadge",
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0.5f, 0.5f),
-                new Vector2(88f, 24f), new Vector2(46f, 46f), HudUiKit.TexCrest);
-            badge.transform.SetAsLastSibling();
-            _levelBadgeText = CreateLabel(badge.transform, "LvTxt", "1", 13, FontStyle.Bold,
-                new Color(1f, 0.92f, 0.62f), TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            // o número fica na joia interna do losango
-            var lvRt = (RectTransform)_levelBadgeText.transform;
-            HudUiKit.PadWithNormalizedInsets(lvRt, HudUiKit.InsetCrest);
 
             _headerText = CreateLabel(card.transform, "HeroHdr", "Kael", 16, FontStyle.Bold,
                 Color.white, TextAnchor.MiddleLeft,
-                new Vector2(0f, 0.62f), new Vector2(1f, 1f), new Vector2(118f, 0f), new Vector2(-16f, -4f));
+                new Vector2(0f, 0.62f), new Vector2(0.78f, 1f), new Vector2(114f, 0f), new Vector2(-8f, -4f));
+
+            _levelBadgeText = CreateLabel(card.transform, "LvTxt", "Nv. 1", 12, FontStyle.Bold,
+                new Color(1f, 0.92f, 0.62f), TextAnchor.MiddleRight,
+                new Vector2(0.78f, 0.62f), new Vector2(1f, 1f), new Vector2(0f, 0f), new Vector2(-16f, -4f));
 
             _classBadgeText = CreateLabel(card.transform, "ClassHdr", "✦ HERDEIRO DE ANU", 12, FontStyle.Bold,
                 new Color(0.98f, 0.85f, 0.40f), TextAnchor.MiddleLeft,
