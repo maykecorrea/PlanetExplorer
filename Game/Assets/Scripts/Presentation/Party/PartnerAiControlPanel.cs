@@ -53,6 +53,8 @@ namespace PlanetDiscover.Presentation.Party
         {
             public Button Button;
             public Image Frame;
+            public Image Icon;
+            public Outline IconGlow;
             public Text Label;
             public int Value;
         }
@@ -203,10 +205,34 @@ namespace PlanetDiscover.Presentation.Party
                         img.pixelsPerUnitMultiplier = 2.4f;
                     }
                     var chip = new Chip { Button = btn, Frame = (Image)btn.targetGraphic, Label = txt, Value = v };
+                    var iconRt = PartyUiKit.Place(PartyUiKit.Rect(btn.transform, "ModeIcon"),
+                        new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f),
+                        new Vector2(32f, 0f), new Vector2(44f, 44f));
+                    var iconImg = iconRt.gameObject.AddComponent<Image>();
+                    iconImg.raycastTarget = false;
+                    iconImg.preserveAspect = true;
+                    var iconTex = OrnateUiFrames.Load(PartyUiKit.ModeIconPath((PartnerAiMode)v));
+                    if (iconTex != null)
+                    {
+                        iconImg.sprite = Sprite.Create(iconTex, new Rect(0, 0, iconTex.width, iconTex.height), new Vector2(0.5f, 0.5f));
+                        iconImg.color = Color.white;
+                    }
+                    var glow = iconRt.gameObject.AddComponent<Outline>();
+                    glow.effectColor = new Color(0.45f, 0.96f, 1f, 0f);
+                    glow.effectDistance = new Vector2(2.4f, -2.4f);
+                    glow.enabled = false;
+                    chip.Icon = iconImg;
+                    chip.IconGlow = glow;
+                    var lrt = (RectTransform)txt.transform;
+                    PartyUiKit.Stretch(lrt, 62, 8, 30, 8);
+                    txt.alignment = TextAnchor.MiddleLeft;
+                    txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    txt.resizeTextMinSize = 12;
+                    txt.resizeTextMaxSize = 18;
                     if (keys != null)
                     {
-                        var kc = PartyUiKit.Keycap(btn.transform, keys[i], 26f);
-                        PartyUiKit.Place(kc, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -14f), new Vector2(26f, 26f));
+                        var kc = PartyUiKit.Keycap(btn.transform, keys[i], 22f);
+                        PartyUiKit.Place(kc, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-12f, -10f), new Vector2(22f, 22f));
                     }
                     chips.Add(chip);
                 }
@@ -416,6 +442,13 @@ namespace PlanetDiscover.Presentation.Party
                     c.Label.color = on ? new Color(0.75f, 0.98f, 1f) : PartyUiKit.Gold;
                     var sh = c.Label.GetComponent<Shadow>();
                     if (sh != null) sh.enabled = !on;
+                    if (c.Icon != null)
+                        c.Icon.color = on ? Color.white : new Color(1f, 1f, 1f, 0.92f);
+                    if (c.IconGlow != null)
+                    {
+                        c.IconGlow.enabled = on;
+                        c.IconGlow.effectColor = on ? new Color(0.55f, 0.98f, 1f, 0.9f) : new Color(0.45f, 0.96f, 1f, 0f);
+                    }
                 }
                 return;
             }

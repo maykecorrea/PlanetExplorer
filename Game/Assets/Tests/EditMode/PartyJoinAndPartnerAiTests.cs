@@ -389,6 +389,23 @@ namespace PlanetDiscover.Tests.EditMode
                         modeBtn = true;
                 }
                 Assert.IsTrue(modeBtn, "Modo selecionado deve usar btn_ai_mode_selected");
+
+                // Ícones do Flow (~44 px) à esquerda de cada botão de modo, com brilho no selecionado.
+                int iconCount = 0;
+                bool selectedGlow = false;
+                foreach (var img in panel.gameObject.GetComponentsInChildren<UnityEngine.UI.Image>(true))
+                {
+                    if (img.name != "ModeIcon") continue;
+                    iconCount++;
+                    var rt = (RectTransform)img.transform;
+                    Assert.AreEqual(44f, rt.sizeDelta.x, 0.1f, "Ícone do modo ~44 px");
+                    Assert.AreEqual(44f, rt.sizeDelta.y, 0.1f, "Ícone do modo ~44 px");
+                    Assert.IsNotNull(img.sprite, "Ícone do modo carrega a arte do Flow");
+                    var glow = img.GetComponent<UnityEngine.UI.Outline>();
+                    if (glow != null && glow.enabled) selectedGlow = true;
+                }
+                Assert.AreEqual(4, iconCount, "Cada botão de modo leva o ícone do Flow à esquerda");
+                Assert.IsTrue(selectedGlow, "O botão selecionado ganha um brilho suave no ícone");
             }
             finally
             {
