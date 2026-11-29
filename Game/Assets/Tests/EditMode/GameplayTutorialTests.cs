@@ -173,6 +173,23 @@ namespace PlanetDiscover.Tests.EditMode
             CollectionAssert.Contains(cam.Keycaps, "Q");
             CollectionAssert.Contains(cam.Keycaps, "E");
 
+            var move = GameplayTutorialCopy.Get(GameplayTutorialStep.Move);
+            Assert.AreEqual(GameplayTutorialCopy.MoveBody, move.Body);
+            CollectionAssert.AreEqual(new[] { "W", "A", "S", "D" }, move.Keycaps);
+            CollectionAssert.DoesNotContain(move.Keycaps, "Clique (mover)");
+            CollectionAssert.DoesNotContain(move.Keycaps, "Clique");
+            Assert.AreEqual("Stick Esq.", move.GamepadCaps[0]);
+            Assert.AreEqual(GameplayTutorialCopy.MoveClickCaption, move.Caption);
+
+            // Nenhuma carta de passo usa o clique-para-andar como keycap (evita o empilhamento do 01).
+            foreach (GameplayTutorialStep step in System.Enum.GetValues(typeof(GameplayTutorialStep)))
+            {
+                var copy = GameplayTutorialCopy.Get(step);
+                CollectionAssert.DoesNotContain(copy.Keycaps, "Clique (mover)");
+                foreach (var cap in copy.Keycaps)
+                    Assert.IsFalse((cap ?? "").StartsWith("Clique (mover)"), step + " não deve ter keycap de clique-para-andar.");
+            }
+
             var grid = GameplayTutorialCopy.SummaryGrid;
             Assert.AreEqual(10, grid.Length);
             Assert.AreEqual(TutorialSummaryGroup.Movement, grid[0].Group);
@@ -241,8 +258,14 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual("Andar", title.text);
                 var keys = uiMgr.Root.Q("gameplay_tutorial_keys");
                 Assert.IsNotNull(keys);
-                int capCount = keys.Query(className: "pd-keycap").ToList().Count;
-                Assert.GreaterOrEqual(capCount, 5, "Deve mostrar as teclas WASD e Clique (mover).");
+                var caps = keys.Query(className: "pd-keycap").ToList();
+                Assert.GreaterOrEqual(caps.Count, 5, "Deve mostrar as teclas WASD e o pill do stick.");
+                foreach (var cap in caps)
+                    StringAssert.DoesNotContain("Clique (mover)", cap is Label lbl ? lbl.text : cap.name ?? "", "Clique-para-andar não é keycap.");
+                var caption = uiMgr.Root.Q<Label>("gameplay_tutorial_key_caption");
+                Assert.IsNotNull(caption);
+                Assert.AreEqual(GameplayTutorialCopy.MoveClickCaption, caption.text);
+                Assert.AreEqual(GameplayTutorialCopy.MoveBody, uiMgr.Root.Q<Label>("gameplay_tutorial_body").text);
 
                 overlay.RequestSkip();
                 var confirm = uiMgr.Root.Q(GameplayTutorialOverlay.ConfirmName);

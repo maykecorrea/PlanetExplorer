@@ -77,6 +77,9 @@ namespace PlanetDiscover.Core.Story
         public const string GroupCombat = "Combate";
         public const string GroupInterface = "Interface";
 
+        public const string MoveBody = "Use WASD para andar, ou clique no chão para ir até lá.";
+        public const string MoveClickCaption = "Clique no chão para ir até lá.";
+
         public static TutorialSummaryRow[] SummaryGrid => BuildSummaryGrid(TutorialKeyLabels.Get);
 
         /// <summary>Forma textual da grade (testes e busca). A UI usa <see cref="SummaryGrid"/>.</summary>
@@ -175,9 +178,10 @@ namespace PlanetDiscover.Core.Story
                 case GameplayTutorialStep.Move:
                     return new GameplayTutorialStepCopy(
                         step, "Andar",
-                        $"Use {L(TutorialKeyAction.MoveForward)}{L(TutorialKeyAction.MoveLeft)}{L(TutorialKeyAction.MoveBack)}{L(TutorialKeyAction.MoveRight)} ou {L(TutorialKeyAction.ClickMove).ToLowerInvariant()} no chão para se mexer.",
-                        new[] { L(TutorialKeyAction.MoveForward), L(TutorialKeyAction.MoveLeft), L(TutorialKeyAction.MoveBack), L(TutorialKeyAction.MoveRight), L(TutorialKeyAction.ClickMove) },
-                        new[] { L(TutorialKeyAction.PadMove) });
+                        MoveBody,
+                        new[] { L(TutorialKeyAction.MoveForward), L(TutorialKeyAction.MoveLeft), L(TutorialKeyAction.MoveBack), L(TutorialKeyAction.MoveRight) },
+                        new[] { L(TutorialKeyAction.PadMove) },
+                        caption: MoveClickCaption);
                 case GameplayTutorialStep.Camera:
                     return new GameplayTutorialStepCopy(
                         step, "Câmera",
@@ -238,10 +242,11 @@ namespace PlanetDiscover.Core.Story
         public readonly string[] Keycaps;
         public readonly string[] GamepadCaps;
         public readonly string Footer;
+        public readonly string Caption;
 
         public GameplayTutorialStepCopy(
             GameplayTutorialStep step, string title, string body,
-            string[] keycaps, string[] gamepadCaps, string footer = "")
+            string[] keycaps, string[] gamepadCaps, string footer = "", string caption = "")
         {
             Step = step;
             Title = title ?? "";
@@ -249,6 +254,7 @@ namespace PlanetDiscover.Core.Story
             Keycaps = keycaps ?? Array.Empty<string>();
             GamepadCaps = gamepadCaps ?? Array.Empty<string>();
             Footer = footer ?? "";
+            Caption = caption ?? "";
         }
     }
 

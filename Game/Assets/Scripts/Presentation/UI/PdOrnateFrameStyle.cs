@@ -110,8 +110,8 @@ namespace PlanetDiscover.Presentation.UI
             int minW = size;
             if (labelText.Length > 2)
             {
-                int perChar = size <= SummaryKeycapSize ? 9 : Mathf.Max(12, fontSize - 3);
-                int pad = size <= SummaryKeycapSize ? 18 : 28;
+                int perChar = size <= SummaryKeycapSize ? 8 : Mathf.Max(12, fontSize - 3);
+                int pad = size <= SummaryKeycapSize ? 16 : 28;
                 minW = Mathf.Max(size, labelText.Length * perChar + pad);
             }
             el.style.minWidth = minW;

@@ -547,8 +547,15 @@ namespace PlanetDiscover.Presentation.UI
         {
             var row = new VisualElement { pickingMode = PickingMode.Ignore };
             row.style.flexDirection = FlexDirection.Row;
-            row.style.flexWrap = Wrap.Wrap;
+            row.style.flexWrap = Wrap.NoWrap;
             row.style.alignItems = Align.Center;
+            row.style.flexShrink = 0;
+            row.style.flexGrow = 0;
+            row.style.height = StyleKeyword.Auto;
+            row.style.minHeight = StyleKeyword.Auto;
+            row.style.position = Position.Relative;
+            row.style.marginTop = 0;
+            row.style.marginBottom = 0;
             row.style.width = Length.Percent(100);
             return row;
         }
@@ -556,51 +563,46 @@ namespace PlanetDiscover.Presentation.UI
         private void RebuildKeycaps(GameplayTutorialStepCopy copy)
         {
             _keysRow.Clear();
+            // Coluna em fluxo normal: cada linha reserva a própria altura (sem shrink,
+            // sem position absolute, sem margem negativa) para não empilhar teclas.
             _keysRow.style.flexDirection = FlexDirection.Column;
+            _keysRow.style.flexWrap = Wrap.NoWrap;
             _keysRow.style.alignItems = Align.FlexStart;
+            _keysRow.style.justifyContent = Justify.FlexStart;
+            _keysRow.style.flexShrink = 0;
+            _keysRow.style.flexGrow = 0;
+            _keysRow.style.height = StyleKeyword.Auto;
+            _keysRow.style.minHeight = StyleKeyword.Auto;
+            _keysRow.style.overflow = Overflow.Visible;
+            _keysRow.style.position = Position.Relative;
 
-            // "Clique (mover)" não fica colado ao WASD — vai para a linha seguinte.
-            SplitClickMoveCaps(copy.Keycaps, out var mainCaps, out var clickCaps);
             var kb = NewKeyRow();
-            AddCaps(kb, mainCaps, "pd-keycap");
-            _keysRow.Add(kb);
-            if (clickCaps.Length > 0)
-            {
-                var click = NewKeyRow();
-                click.style.marginTop = 4;
-                AddCaps(click, clickCaps, "pd-keycap");
-                _keysRow.Add(click);
-            }
+            AddCaps(kb, copy.Keycaps, "pd-keycap");
+            if (kb.childCount > 0)
+                _keysRow.Add(kb);
+
             if (copy.GamepadCaps != null && copy.GamepadCaps.Length > 0)
             {
                 var pad = NewKeyRow();
-                pad.style.marginTop = 4;
+                pad.style.marginTop = 8;
                 AddCaps(pad, copy.GamepadCaps, "pd-keycap", "pd-keycap-pad");
                 _keysRow.Add(pad);
             }
-        }
 
-        private static void SplitClickMoveCaps(string[] caps, out string[] main, out string[] click)
-        {
-            if (caps == null || caps.Length == 0)
+            if (!string.IsNullOrEmpty(copy.Caption))
             {
-                main = System.Array.Empty<string>();
-                click = System.Array.Empty<string>();
-                return;
+                var caption = new Label(copy.Caption)
+                {
+                    name = "gameplay_tutorial_key_caption",
+                    pickingMode = PickingMode.Ignore
+                };
+                caption.AddToClassList("pd-tut-key-caption");
+                caption.style.position = Position.Relative;
+                caption.style.flexShrink = 0;
+                caption.style.marginTop = 8;
+                caption.style.marginBottom = 0;
+                _keysRow.Add(caption);
             }
-            var mainList = new System.Collections.Generic.List<string>(caps.Length);
-            var clickList = new System.Collections.Generic.List<string>();
-            for (int i = 0; i < caps.Length; i++)
-            {
-                string t = caps[i] ?? "";
-                if (t.StartsWith("Clique (mover)", System.StringComparison.OrdinalIgnoreCase)
-                    || t.Equals("Clique (mover)", System.StringComparison.OrdinalIgnoreCase))
-                    clickList.Add(t);
-                else
-                    mainList.Add(t);
-            }
-            main = mainList.ToArray();
-            click = clickList.ToArray();
         }
 
         private void AddCaps(VisualElement row, string[] caps, params string[] classes)
