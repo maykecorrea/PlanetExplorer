@@ -63,7 +63,7 @@ namespace PlanetDiscover.Editor
             if (hill?.Pose != null)
             {
                 hill.Pose.EvaluateAt(1.2f);
-                log.AppendLine($"mentor pos={hill.Mentor.position} standingH={hill.Pose.StandingHeightMeters:F2}");
+                log.AppendLine($"mentor pos={hill.Mentor.position} standingH={hill.Pose.StandingHeightMeters:F2} leg={hill.Pose.LegLengthMeters:F2} animatorEnabled={hill.Pose.TargetAnimator.enabled}");
                 ReportBones(hill.Pose.TargetAnimator, log);
                 ReportClipping(hill.Mentor, ValeriusMeditationHill.PlateauY, log);
             }
@@ -238,7 +238,36 @@ namespace PlanetDiscover.Editor
                 if (c != null) { c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = 1f; }
             }
             beforeRender?.Invoke();
+            // a pose de meditação é reaplicada a cada LateUpdate no jogo; em batch reaplica antes de cada foto
+            var med = UnityEngine.Object.FindFirstObjectByType<MeditationPoseDriver>();
+            if (med != null && med.IsReady) med.EvaluateAt(1.3f);
+            // Em batch (sem player loop) o skinning da GPU não roda de novo após mexer nos ossos: a foto mostraria a
+            // pose de bind. Para a captura, troca o SMR do mestre por um proxy com a malha "assada" na pose atual.
+            var proxies = new List<GameObject>();
+            var hidden = new List<SkinnedMeshRenderer>();
+            if (med != null && med.IsReady)
+            {
+                foreach (var smr in med.GetComponentsInChildren<SkinnedMeshRenderer>())
+                {
+                    if (!smr.enabled) continue;
+                    var baked = new Mesh();
+                    smr.BakeMesh(baked, true);
+                    var px = new GameObject("CaptureProxy_" + smr.name);
+                    px.transform.SetPositionAndRotation(smr.transform.position, smr.transform.rotation);
+                    px.AddComponent<MeshFilter>().sharedMesh = baked;
+                    var mr = px.AddComponent<MeshRenderer>();
+                    mr.sharedMaterials = smr.sharedMaterials;
+                    var mpb = new MaterialPropertyBlock();
+                    smr.GetPropertyBlock(mpb);
+                    mr.SetPropertyBlock(mpb);
+                    smr.enabled = false;
+                    hidden.Add(smr);
+                    proxies.Add(px);
+                }
+            }
             cam.Render();
+            foreach (var smr in hidden) smr.enabled = true;
+            foreach (var px in proxies) { UnityEngine.Object.DestroyImmediate(px.GetComponent<MeshFilter>().sharedMesh); UnityEngine.Object.DestroyImmediate(px); }
             var prev = RenderTexture.active;
             RenderTexture.active = rt;
             var tex = new Texture2D(1920, 1080, TextureFormat.RGB24, false, false);

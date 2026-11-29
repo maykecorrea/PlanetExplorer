@@ -140,7 +140,7 @@ namespace PlanetDiscover.Presentation
 
             // Núcleo do maciço: a mesma pedra, bem mais escura e fosca (só preenche as frestas entre as colunas)
             cliff = new Material(cliff) { name = "ValeriusHill_CoreRock" };
-            if (cliff.HasProperty("_BaseColor")) { Color cc = cliff.GetColor("_BaseColor"); cliff.SetColor("_BaseColor", new Color(cc.r * 0.5f, cc.g * 0.48f, cc.b * 0.52f, cc.a)); }
+            if (cliff.HasProperty("_BaseColor")) { Color cc = cliff.GetColor("_BaseColor"); cliff.SetColor("_BaseColor", new Color(cc.r * 0.78f, cc.g * 0.75f, cc.b * 0.8f, cc.a)); }
             if (cliff.HasProperty("_Smoothness")) cliff.SetFloat("_Smoothness", 0.12f);
             if (cliff.HasProperty("_EmissionColor")) cliff.SetColor("_EmissionColor", Color.black);
 
@@ -293,7 +293,6 @@ namespace PlanetDiscover.Presentation
             float tx = fx - cx, ty = fz - cy;
             float h00 = TargetOr(cx, cy, self), h10 = TargetOr(cx + 1, cy, self), h01 = TargetOr(cx, cy + 1, self), h11 = TargetOr(cx + 1, cy + 1, self);
             float h = Mathf.Lerp(Mathf.Lerp(h00, h10, tx), Mathf.Lerp(h01, h11, tx), ty);
-            if (gy != KharDunCenarioAGridData.MeditationHillMaxY) h -= 0.55f; // núcleo fica abaixo do topo das colunas
 
             float n = ValueNoise(x * 0.9f, z * 0.9f) * 0.55f + ValueNoise(x * 2.3f + 17f, z * 2.3f) * 0.22f - 0.38f;
             h += n * Mathf.Clamp01(h / 2.5f);
@@ -443,14 +442,15 @@ namespace PlanetDiscover.Presentation
             foreach (var c in shell)
             {
                 Vector3 p = CellCenter(c.gx, c.gy, 0f);
-                yield return new PropPlacement("prop_basalt_columns", p.x, p.z, c.yaw + ((c.gx * 7 + c.gy * 3) % 9 - 4), c.top, fp, 0f, true, 0f, 0f, null, 0.62f);
+                bool nearWalk = c.gy >= 29 || (c.gx >= 64 && c.gx <= 69 && c.gy >= 26 && c.gy <= 28 && (c.gx == 64 || c.gx == 69));
+                yield return new PropPlacement("prop_basalt_columns", p.x, p.z, c.yaw + ((c.gx * 7 + c.gy * 3) % 9 - 4), c.top, nearWalk ? fp : 1.85f, 0f, true, 0f, 0f, null, 0.85f);
             }
             // Mureta sul (linha 31): colunas baixas abaixo do degrau vizinho, a escada fica à vista
             for (int gx = 64; gx <= 68; gx++)
             {
                 Vector3 p = CellCenter(gx, 31, 0f);
                 float stairY = WalkSurfaceY(p.x, CellMinZ(30) + T * 0.5f);
-                yield return new PropPlacement("prop_basalt_columns", p.x, p.z, gx * 47f, Mathf.Max(1.1f, stairY - 0.15f), fp, 0f, true, 0f, 0f, null, 0.62f);
+                yield return new PropPlacement("prop_basalt_columns", p.x, p.z, gx * 47f, Mathf.Max(1.1f, stairY - 0.15f), fp, 0f, true, 0f, 0f, null, 0.85f);
             }
             // Espadas partidas cravadas na rocha (lore: "campo de espadas partidas"): no topo das colunas atrás do mestre e na subida
             yield return new PropPlacement("prop_sword_rock_a", CellCenter(65, 25, 0f).x, CellCenter(65, 25, 0f).z, 30f, 1.7f, 1.3f, 0.35f, false, -6f, 5f, null, 0.8f);
@@ -475,6 +475,13 @@ namespace PlanetDiscover.Presentation
                 float baseY = onTop ? MassifHeightAt(p.X, p.Z) : 0.45f;
                 if (onTop && p.Name.StartsWith("prop_sword_rock", StringComparison.Ordinal)) baseY = Mathf.Max(baseY, ColumnTopAt(p.X, p.Z));
                 float height = onTop ? p.Height : p.Height - 0.45f;
+                if (!onTop)
+                {
+                    // Coluna: topo só um pouco acima do maciço (coroa facetada), nunca "estaca" solta
+                    float core = MassifHeightAt(p.X, p.Z);
+                    float jitter = ((Mathf.FloorToInt(p.X * 3.1f) * 13 + Mathf.FloorToInt(p.Z * 2.7f) * 7) % 5) * 0.07f;
+                    height = Mathf.Max(0.8f, Mathf.Min(p.Height, core + 0.18f + jitter) - 0.45f);
+                }
                 FitAndPlace(go, new Vector3(p.X, baseY - p.Sink, p.Z), p.Yaw, height + p.Sink, p.Footprint, p.TiltX, p.TiltZ);
                 if (p.Emission.HasValue) ApplyEmission(go, p.Emission.Value);
                 if (p.Darken < 0.999f) Darken(go, p.Darken);
@@ -490,7 +497,7 @@ namespace PlanetDiscover.Presentation
             foreach (var p in Placements())
             {
                 if (!p.Name.StartsWith("prop_basalt_columns", StringComparison.Ordinal)) continue;
-                if (Mathf.FloorToInt(p.X / T) == gx && KharDunCenarioAGridData.Height - 1 - Mathf.FloorToInt(p.Z / T) == gy) return p.Height - 0.25f;
+                if (Mathf.FloorToInt(p.X / T) == gx && KharDunCenarioAGridData.Height - 1 - Mathf.FloorToInt(p.Z / T) == gy) return Mathf.Min(p.Height, MassifHeightAt(p.X, p.Z) + 0.18f) - 0.1f;
             }
             return 0f;
         }

@@ -31,15 +31,16 @@ namespace PlanetDiscover.Presentation
             ("Spine Front-Back", 0.06f), ("Chest Front-Back", 0.04f), ("UpperChest Front-Back", 0.02f),
             ("Neck Nod Down-Up", 0.10f), ("Head Nod Down-Up", 0.18f),
 
-            ("Left Upper Leg Front-Back", 0.95f), ("Right Upper Leg Front-Back", 0.95f),
+            ("Left Upper Leg Front-Back", -0.8f), ("Right Upper Leg Front-Back", -0.8f),
             ("Left Upper Leg In-Out", 0.85f), ("Right Upper Leg In-Out", 0.85f),
-            ("Left Upper Leg Twist In-Out", -0.55f), ("Right Upper Leg Twist In-Out", -0.55f),
+            ("Left Upper Leg Twist In-Out", 0.3f), ("Right Upper Leg Twist In-Out", 0.3f),
             ("Left Lower Leg Stretch", -1.0f), ("Right Lower Leg Stretch", -1.0f),
             ("Left Lower Leg Twist In-Out", 0.4f), ("Right Lower Leg Twist In-Out", 0.4f),
             ("Left Foot Up-Down", 0.2f), ("Right Foot Up-Down", 0.2f),
             ("Left Foot Twist In-Out", 0.5f), ("Right Foot Twist In-Out", 0.5f),
 
             ("Left Shoulder Down-Up", -0.15f), ("Right Shoulder Down-Up", -0.15f),
+            ("Left Shoulder Front-Back", 0f), ("Right Shoulder Front-Back", 0f),
             ("Left Arm Down-Up", -0.55f), ("Right Arm Down-Up", -0.55f),
             ("Left Arm Front-Back", 0.45f), ("Right Arm Front-Back", 0.45f),
             ("Left Arm Twist In-Out", 0.1f), ("Right Arm Twist In-Out", 0.1f),
@@ -63,6 +64,7 @@ namespace PlanetDiscover.Presentation
         private int[] _breathIdx;
         private float[] _breathVal;
         private bool _ready;
+        private bool _animatorWasEnabled = true;
         private float _rootOffsetY;
         private float _standingHeight = 2f;
         private Transform _hips;
@@ -84,6 +86,9 @@ namespace PlanetDiscover.Presentation
             }
 
             _animator.applyRootMotion = false;
+            // O HumanPoseHandler escreve direto nos ossos; com o Animator ligado, qualquer avaliação dele
+            // (Rebind/Update sem controller) devolve a pose de bind por cima da meditação. Desliga enquanto medita.
+            _animatorWasEnabled = _animator.enabled;
             _handler?.Dispose();
             _handler = new HumanPoseHandler(_animator.avatar, _animator.transform);
             _pose = new HumanPose();
@@ -117,6 +122,7 @@ namespace PlanetDiscover.Presentation
             ApplyMuscles(0f);
             _rootOffsetY = 0f;
             SeatOnGround();
+            _animator.enabled = false;
             return true;
         }
 
@@ -169,8 +175,34 @@ namespace PlanetDiscover.Presentation
             float minJoint = GroundY + 0.06f * leg;
             if (!float.IsInfinity(lowest) && lowest + delta < minJoint)
                 delta = minJoint - lowest;
+            // Malha real (bota, saiote, capa): o 0,5% mais baixo dos vértices encosta no chão — senta na pedra sem afundar
+            // e sem flutuar (pontas soltas da capa podem tocar de leve).
+            if (TryMeshLowPercentileY(0.005f, out float meshLow))
+                delta = GroundY + 0.01f - meshLow;
+            float minHips = GroundY + 0.12f * leg;
+            if (hips.position.y + delta < minHips) delta = minHips - hips.position.y;
             _rootOffsetY += delta;
             transform.position += Vector3.up * delta;
+        }
+
+        private bool TryMeshLowPercentileY(float fraction, out float y)
+        {
+            y = 0f;
+            var ys = new List<float>(40000);
+            foreach (var smr in _animator.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (smr == null || smr.sharedMesh == null || !smr.enabled) continue;
+                var baked = new Mesh();
+                smr.BakeMesh(baked, true);
+                var vs = baked.vertices;
+                var m = smr.transform.localToWorldMatrix;
+                for (int i = 0; i < vs.Length; i += 2) ys.Add(m.MultiplyPoint3x4(vs[i]).y);
+                if (Application.isPlaying) Destroy(baked); else DestroyImmediate(baked);
+            }
+            if (ys.Count < 50) return false;
+            ys.Sort();
+            y = ys[Mathf.Clamp((int)(ys.Count * fraction), 0, ys.Count - 1)];
+            return true;
         }
 
         private void ApplyMuscles(float timeSeconds)
@@ -201,6 +233,7 @@ namespace PlanetDiscover.Presentation
         {
             if (_ready) transform.position -= Vector3.up * _rootOffsetY;
             _rootOffsetY = 0f;
+            if (_animator != null) _animator.enabled = _animatorWasEnabled;
             _ready = false;
             enabled = false;
         }
