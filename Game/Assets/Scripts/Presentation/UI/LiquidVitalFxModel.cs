@@ -10,7 +10,9 @@ namespace PlanetDiscover.Presentation.UI
     public sealed class LiquidVitalFxModel
     {
         public const float LowThreshold = 0.25f;
-        public const float FlashDecayPerSecond = 5.5f;
+        /// <summary>O flash some em no máximo 0,12 s (decae a 1/0,12 por segundo).</summary>
+        public const float FlashDurationSeconds = 0.12f;
+        public const float FlashDecayPerSecond = 1f / FlashDurationSeconds;
         public const float SloshDecayPerSecond = 1.85f;
         public const float ShakeDecayPerSecond = 9.5f;
         public const float ShimmerDecayPerSecond = 2.2f;
