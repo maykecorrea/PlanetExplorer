@@ -168,6 +168,9 @@ namespace PlanetDiscover.Presentation
         /// <summary>Soma aproximada da luz das pontuais de ambiente no herói (atualizada no orçamento, a cada 0,3 s).</summary>
         public static float EnvLightAtFocus { get; private set; }
 
+        private static float _lanternLit;
+        private static int _lanternFrame = -1;
+
         /// <summary>
         /// Fator para a lanterna HD2D do herói não empilhar com cristal/fogo/lava (QA 29/11): 1 longe de luzes,
         /// cai até <paramref name="minScale"/> quando o herói já está dentro de uma mancha forte de luz.
@@ -175,7 +178,13 @@ namespace PlanetDiscover.Presentation
         public static float LanternScale(float minScale = 0.45f)
         {
             if (Registered.Count == 0) return 1f;
-            float t = Mathf.Clamp01((EnvLightAtFocus - 1.2f) / 4.5f);
+            // O orçamento só recalcula a cada 0,3 s: suaviza (≈0,25 s) para a lanterna não "pular" de degrau.
+            if (Time.frameCount != _lanternFrame)
+            {
+                _lanternFrame = Time.frameCount;
+                _lanternLit = Mathf.Lerp(_lanternLit, EnvLightAtFocus, 1f - Mathf.Exp(-4f * Time.unscaledDeltaTime));
+            }
+            float t = Mathf.Clamp01((_lanternLit - 1.2f) / 4.5f);
             return Mathf.Lerp(1f, minScale, t * t * (3f - 2f * t));
         }
 
