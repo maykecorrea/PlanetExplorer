@@ -603,23 +603,9 @@ namespace PlanetDiscover.Presentation.UI
                     2.6f);
             }
 
-            if (GameInputBindings.WasPressed(GameInputAction.Bestiary) &&
-                ThemeManager.ActivePanel != ExclusivePanelId.Login &&
-                ThemeManager.ActivePanel != ExclusivePanelId.MainMenu &&
-                ThemeManager.ActivePanel != ExclusivePanelId.HeroCreation &&
-                ThemeManager.ActivePanel != ExclusivePanelId.PrologueIntro)
-            {
-                ToggleBestiaryCodex();
-            }
-            if (GameInputBindings.WasPressed(GameInputAction.Cancel) &&
-                ThemeManager.ActivePanel != ExclusivePanelId.None &&
-                ThemeManager.ActivePanel != ExclusivePanelId.Login &&
-                ThemeManager.ActivePanel != ExclusivePanelId.MainMenu &&
-                ThemeManager.ActivePanel != ExclusivePanelId.HeroCreation &&
-                ThemeManager.ActivePanel != ExclusivePanelId.PrologueIntro)
-            {
-                ThemeManager.CloseAll();
-            }
+            // Bestiário (B) e Esc NÃO são lidos aqui: GameplayShortcutRouter.Poll é a única fonte.
+            // Dois listeners no mesmo frame abriam e fechavam o bestiário, e o Esc fechava um painel
+            // e abria as configurações em seguida.
         }
 
         public void ToggleBestiaryCodex()

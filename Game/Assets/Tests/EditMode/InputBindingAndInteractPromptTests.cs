@@ -41,6 +41,12 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(Key.LeftShift, map.GetKey(GameInputAction.SprintDodge));
             Assert.AreEqual(Key.I, map.GetKey(GameInputAction.Inventory));
             Assert.AreEqual(Key.C, map.GetKey(GameInputAction.CharacterSheet));
+            Assert.AreEqual(Key.K, map.GetKey(GameInputAction.SkillTree));
+            Assert.AreEqual(Key.P, map.GetKey(GameInputAction.Attributes));
+            Assert.AreEqual(Key.O, map.GetKey(GameInputAction.Equipment));
+            Assert.AreEqual(Key.H, map.GetKey(GameInputAction.Consumables));
+            Assert.AreEqual(Key.B, map.GetKey(GameInputAction.Bestiary));
+            Assert.AreEqual(Key.J, map.GetKey(GameInputAction.Journal));
             Assert.AreEqual(Key.M, map.GetKey(GameInputAction.Map));
             Assert.AreEqual(Key.F5, map.GetKey(GameInputAction.QuickSave));
             Assert.AreEqual("F", map.KeycapOf(GameInputAction.Interact));

@@ -45,7 +45,10 @@ namespace PlanetDiscover.Presentation.Input
         Bestiary = 32,
         Minimap = 33,
         SkillTree = 34,
-        Attributes = 35
+        Attributes = 35,
+        Equipment = 36,
+        Consumables = 37,
+        Journal = 38
     }
 
     [Flags]
@@ -70,8 +73,10 @@ namespace PlanetDiscover.Presentation.Input
         public readonly Key DefaultKey;
         public readonly GameInputContext Context;
         public readonly string Notes;
+        /// <summary>Texto curto de ajuda (PT-BR) para o menu Atalhos e tooltips.</summary>
+        public readonly string Description;
 
-        public GameInputActionInfo(GameInputAction action, string label, string group, Key defaultKey, GameInputContext context, string notes = "")
+        public GameInputActionInfo(GameInputAction action, string label, string group, Key defaultKey, GameInputContext context, string notes = "", string description = "")
         {
             Action = action;
             Label = label ?? "";
@@ -79,7 +84,12 @@ namespace PlanetDiscover.Presentation.Input
             DefaultKey = defaultKey;
             Context = context;
             Notes = notes ?? "";
+            Description = description ?? "";
         }
+
+        public string TooltipText =>
+            !string.IsNullOrEmpty(Description) ? Description
+            : (!string.IsNullOrEmpty(Notes) ? Notes : (Label ?? ""));
     }
 
     /// <summary>
@@ -93,42 +103,45 @@ namespace PlanetDiscover.Presentation.Input
 
         public static readonly GameInputActionInfo[] Catalog =
         {
-            new GameInputActionInfo(GameInputAction.MoveForward, "Mover frente", "Movimento", Key.W, GameInputContext.Movement),
-            new GameInputActionInfo(GameInputAction.MoveLeft, "Mover esquerda", "Movimento", Key.A, GameInputContext.Movement),
-            new GameInputActionInfo(GameInputAction.MoveBack, "Mover trás", "Movimento", Key.S, GameInputContext.Movement),
-            new GameInputActionInfo(GameInputAction.MoveRight, "Mover direita", "Movimento", Key.D, GameInputContext.Movement),
-            new GameInputActionInfo(GameInputAction.Walk, "Andar (passo)", "Movimento", Key.LeftCtrl, GameInputContext.PlanetSurface, "Alt também funciona como atalho extra."),
-            new GameInputActionInfo(GameInputAction.SprintDodge, "Correr / Esquivar", "Movimento", Key.LeftShift, GameInputContext.Movement | GameInputContext.WorldCombat, "Corre fora de combate; esquiva em combate em Khar-Dûn."),
-            new GameInputActionInfo(GameInputAction.CameraLeft, "Câmera esquerda", "Câmera", Key.Q, GameInputContext.Movement | GameInputContext.WorldCombat),
-            new GameInputActionInfo(GameInputAction.CameraRight, "Câmera direita", "Câmera", Key.E, GameInputContext.Movement | GameInputContext.WorldCombat),
-            new GameInputActionInfo(GameInputAction.Interact, "Interagir", "Mundo", Key.F, GameInputContext.WorldCombat | GameInputContext.PlanetSurface, "Enter (Confirmar) também interage no mundo."),
-            new GameInputActionInfo(GameInputAction.Confirm, "Confirmar", "Geral", Key.Enter, GameInputContext.Always),
-            new GameInputActionInfo(GameInputAction.Cancel, "Menu / Cancelar", "Geral", Key.Escape, GameInputContext.Always),
-            new GameInputActionInfo(GameInputAction.Attack, "Atacar", "Combate", Key.Space, GameInputContext.WorldCombat, "Clique esquerdo também ataca. No mapa da superfície esta tecla é o pulo; na arena, pausa."),
-            new GameInputActionInfo(GameInputAction.Skill1, "Habilidade 1", "Combate", Key.Digit1, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap),
-            new GameInputActionInfo(GameInputAction.Skill2, "Habilidade 2", "Combate", Key.Digit2, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "Botão direito do mouse também usa a habilidade 2 no mundo."),
-            new GameInputActionInfo(GameInputAction.Skill3, "Habilidade 3", "Combate", Key.Digit3, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap),
-            new GameInputActionInfo(GameInputAction.Skill4, "Habilidade 4", "Combate", Key.Digit4, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap),
-            new GameInputActionInfo(GameInputAction.Skill5, "Habilidade 5", "Combate", Key.Digit5, GameInputContext.TacticalArena | GameInputContext.StarMap),
-            new GameInputActionInfo(GameInputAction.Skill6, "Habilidade 6", "Combate", Key.Digit6, GameInputContext.TacticalArena),
-            new GameInputActionInfo(GameInputAction.Skill7, "Habilidade 7", "Combate", Key.Digit7, GameInputContext.TacticalArena),
-            new GameInputActionInfo(GameInputAction.Skill8, "Habilidade 8", "Combate", Key.Digit8, GameInputContext.TacticalArena),
-            new GameInputActionInfo(GameInputAction.Potion, "Poção", "Combate", Key.R, GameInputContext.WorldCombat),
-            new GameInputActionInfo(GameInputAction.Jump, "Pular", "Superfície", Key.Space, GameInputContext.PlanetSurface, "Mesma tecla padrão do ataque; só vale na exploração de superfície, não em Khar-Dûn."),
-            new GameInputActionInfo(GameInputAction.SurfaceDodge, "Esquiva (superfície)", "Superfície", Key.V, GameInputContext.PlanetSurface),
-            new GameInputActionInfo(GameInputAction.Crouch, "Agachar", "Superfície", Key.X, GameInputContext.PlanetSurface),
-            new GameInputActionInfo(GameInputAction.WeaponStance, "Sacar / guardar arma", "Superfície", Key.R, GameInputContext.PlanetSurface),
-            new GameInputActionInfo(GameInputAction.WeaponCombo, "Combo da arma", "Superfície", Key.G, GameInputContext.PlanetSurface),
-            new GameInputActionInfo(GameInputAction.ShipLanding, "Pousar Nave-Mãe", "Superfície", Key.L, GameInputContext.PlanetSurface),
-            new GameInputActionInfo(GameInputAction.Inventory, "Inventário", "Interface", Key.I, GameInputContext.Always),
-            new GameInputActionInfo(GameInputAction.CharacterSheet, "Ficha do herói", "Interface", Key.C, GameInputContext.Always),
-            new GameInputActionInfo(GameInputAction.SkillTree, "Árvore de skills", "Interface", Key.K, GameInputContext.Always),
-            new GameInputActionInfo(GameInputAction.Attributes, "Atributos", "Interface", Key.P, GameInputContext.Always),
-            new GameInputActionInfo(GameInputAction.Bestiary, "Bestiário", "Interface", Key.B, GameInputContext.Always),
-            new GameInputActionInfo(GameInputAction.Map, "Mapa cósmico", "Interface", Key.M, GameInputContext.Always),
-            new GameInputActionInfo(GameInputAction.Minimap, "Minimapa (ciclo)", "Interface", Key.N, GameInputContext.Always),
-            new GameInputActionInfo(GameInputAction.QuickSave, "Salvar (slots)", "Interface", Key.F5, GameInputContext.Always),
-            new GameInputActionInfo(GameInputAction.CycleUnit, "Ciclar unidade", "Interface", Key.Tab, GameInputContext.TacticalArena),
+            new GameInputActionInfo(GameInputAction.MoveForward, "Mover frente", "Movimento", Key.W, GameInputContext.Movement, "", "Anda para frente no mundo."),
+            new GameInputActionInfo(GameInputAction.MoveLeft, "Mover esquerda", "Movimento", Key.A, GameInputContext.Movement, "", "Anda para a esquerda."),
+            new GameInputActionInfo(GameInputAction.MoveBack, "Mover trás", "Movimento", Key.S, GameInputContext.Movement, "", "Anda para trás."),
+            new GameInputActionInfo(GameInputAction.MoveRight, "Mover direita", "Movimento", Key.D, GameInputContext.Movement, "", "Anda para a direita."),
+            new GameInputActionInfo(GameInputAction.Walk, "Andar (passo)", "Movimento", Key.LeftCtrl, GameInputContext.PlanetSurface, "Alt também funciona como atalho extra.", "Caminha devagar. Alt também vale como atalho extra."),
+            new GameInputActionInfo(GameInputAction.SprintDodge, "Correr / Esquivar", "Movimento", Key.LeftShift, GameInputContext.Movement | GameInputContext.WorldCombat, "Corre fora de combate; esquiva em combate em Khar-Dûn.", "Corre fora de combate; no combate de Khar-Dûn, faz uma esquiva."),
+            new GameInputActionInfo(GameInputAction.CameraLeft, "Câmera esquerda", "Câmera", Key.Q, GameInputContext.Movement | GameInputContext.WorldCombat, "", "Gira a câmera 90° para a esquerda."),
+            new GameInputActionInfo(GameInputAction.CameraRight, "Câmera direita", "Câmera", Key.E, GameInputContext.Movement | GameInputContext.WorldCombat, "", "Gira a câmera 90° para a direita."),
+            new GameInputActionInfo(GameInputAction.Interact, "Interagir", "Mundo", Key.F, GameInputContext.WorldCombat | GameInputContext.PlanetSurface, "Enter (Confirmar) também interage no mundo.", "Interage com o que está perto — baú, NPC, pilar ou portal."),
+            new GameInputActionInfo(GameInputAction.Confirm, "Confirmar", "Geral", Key.Enter, GameInputContext.Always, "", "Confirma a escolha ou avança o diálogo."),
+            new GameInputActionInfo(GameInputAction.Cancel, "Menu / Cancelar", "Geral", Key.Escape, GameInputContext.Always, "", "Abre as configurações, ou fecha o painel que estiver aberto."),
+            new GameInputActionInfo(GameInputAction.Attack, "Atacar", "Combate", Key.Space, GameInputContext.WorldCombat, "Clique esquerdo também ataca. No mapa da superfície esta tecla é o pulo; na arena, pausa.", "Ataque básico. Na superfície esta tecla é o pulo; na arena, pausa."),
+            new GameInputActionInfo(GameInputAction.Skill1, "Habilidade 1", "Combate", Key.Digit1, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "", "Usa a habilidade do slot 1 da barra da classe."),
+            new GameInputActionInfo(GameInputAction.Skill2, "Habilidade 2", "Combate", Key.Digit2, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "Botão direito do mouse também usa a habilidade 2 no mundo.", "Usa a habilidade do slot 2 da barra da classe. No mundo, o botão direito do mouse também vale."),
+            new GameInputActionInfo(GameInputAction.Skill3, "Habilidade 3", "Combate", Key.Digit3, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "", "Usa a habilidade do slot 3 da barra da classe."),
+            new GameInputActionInfo(GameInputAction.Skill4, "Habilidade 4", "Combate", Key.Digit4, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "", "Usa a habilidade do slot 4 da barra da classe."),
+            new GameInputActionInfo(GameInputAction.Skill5, "Habilidade 5", "Combate", Key.Digit5, GameInputContext.TacticalArena | GameInputContext.StarMap, "", "Usa a habilidade do slot 5 da barra da classe (arena tática ou mapa estelar)."),
+            new GameInputActionInfo(GameInputAction.Skill6, "Habilidade 6", "Combate", Key.Digit6, GameInputContext.TacticalArena, "", "Usa a habilidade do slot 6 da barra da classe na arena tática."),
+            new GameInputActionInfo(GameInputAction.Skill7, "Habilidade 7", "Combate", Key.Digit7, GameInputContext.TacticalArena, "", "Usa a habilidade do slot 7 da barra da classe na arena tática."),
+            new GameInputActionInfo(GameInputAction.Skill8, "Habilidade 8", "Combate", Key.Digit8, GameInputContext.TacticalArena, "", "Usa a habilidade do slot 8 da barra da classe na arena tática."),
+            new GameInputActionInfo(GameInputAction.Potion, "Poção", "Combate", Key.R, GameInputContext.WorldCombat, "", "Bebe uma poção de vida da mochila."),
+            new GameInputActionInfo(GameInputAction.Jump, "Pular", "Superfície", Key.Space, GameInputContext.PlanetSurface, "Mesma tecla padrão do ataque; só vale na exploração de superfície, não em Khar-Dûn.", "Pula na exploração da superfície (fora de Khar-Dûn)."),
+            new GameInputActionInfo(GameInputAction.SurfaceDodge, "Esquiva (superfície)", "Superfície", Key.V, GameInputContext.PlanetSurface, "", "Esquiva ou avanço rápido na superfície."),
+            new GameInputActionInfo(GameInputAction.Crouch, "Agachar", "Superfície", Key.X, GameInputContext.PlanetSurface, "", "Agacha o herói na exploração da superfície."),
+            new GameInputActionInfo(GameInputAction.WeaponStance, "Sacar / guardar arma", "Superfície", Key.R, GameInputContext.PlanetSurface, "", "Saca ou guarda a arma na superfície."),
+            new GameInputActionInfo(GameInputAction.WeaponCombo, "Combo da arma", "Superfície", Key.G, GameInputContext.PlanetSurface, "", "Desfere um golpe em sequência com a arma na superfície."),
+            new GameInputActionInfo(GameInputAction.ShipLanding, "Pousar Nave-Mãe", "Superfície", Key.L, GameInputContext.PlanetSurface, "", "Manda a Nave-Mãe pousar na superfície."),
+            new GameInputActionInfo(GameInputAction.Inventory, "Inventário", "Interface", Key.I, GameInputContext.Always, "", "Abre o inventário (grade 10×8). Aperte de novo para fechar."),
+            new GameInputActionInfo(GameInputAction.CharacterSheet, "Ficha do herói", "Interface", Key.C, GameInputContext.Always, "", "Abre a ficha do herói (aba Level Up). Aperte de novo para fechar."),
+            new GameInputActionInfo(GameInputAction.SkillTree, "Árvore de skills", "Interface", Key.K, GameInputContext.Always, "", "Abre a árvore de habilidades e classes. Aperte de novo para fechar."),
+            new GameInputActionInfo(GameInputAction.Attributes, "Atributos", "Interface", Key.P, GameInputContext.Always, "", "Abre os atributos e o Level Up. Aperte de novo para fechar."),
+            new GameInputActionInfo(GameInputAction.Equipment, "Equipamentos", "Interface", Key.O, GameInputContext.Always, "", "Abre a aba de equipamentos da ficha. Aperte de novo para fechar."),
+            new GameInputActionInfo(GameInputAction.Consumables, "Itens e consumíveis", "Interface", Key.H, GameInputContext.Always, "", "Abre a aba de poções e itens consumíveis. Aperte de novo para fechar."),
+            new GameInputActionInfo(GameInputAction.Bestiary, "Bestiário", "Interface", Key.B, GameInputContext.Always, "", "Abre o códice do bestiário. Aperte de novo para fechar."),
+            new GameInputActionInfo(GameInputAction.Journal, "Missões / Crônicas", "Interface", Key.J, GameInputContext.Always, "", "Abre o diário de missões e as Crônicas de ANU. Aperte de novo para fechar."),
+            new GameInputActionInfo(GameInputAction.Map, "Mapa cósmico", "Interface", Key.M, GameInputContext.Always, "", "Abre ou fecha o mapa cósmico (ou o mapa estelar da Nave-Mãe)."),
+            new GameInputActionInfo(GameInputAction.Minimap, "Minimapa (ciclo)", "Interface", Key.N, GameInputContext.Always, "", "Alterna o modo de exibição do minimapa."),
+            new GameInputActionInfo(GameInputAction.QuickSave, "Salvar (slots)", "Interface", Key.F5, GameInputContext.Always, "", "Abre os 4 slots para salvar o jogo."),
+            new GameInputActionInfo(GameInputAction.CycleUnit, "Ciclar unidade", "Interface", Key.Tab, GameInputContext.TacticalArena, "", "Troca a unidade ativa no combate tático."),
         };
 
         private readonly Dictionary<GameInputAction, Key> _keys = new Dictionary<GameInputAction, Key>();
@@ -140,6 +153,24 @@ namespace PlanetDiscover.Presentation.Input
             for (int i = 0; i < Catalog.Length; i++)
                 if (Catalog[i].Action == action) return Catalog[i];
             return default;
+        }
+
+        /// <summary>
+        /// Conflitos no mapa padrão: duas ações com a mesma tecla e contexto que pode ocorrer ao mesmo tempo.
+        /// Espaço (ataque vs pulo) e R (poção vs sacar arma) não entram — os contextos não se cruzam.
+        /// </summary>
+        public static int CountDefaultContextConflicts()
+        {
+            int n = 0;
+            for (int i = 0; i < Catalog.Length; i++)
+            {
+                for (int j = i + 1; j < Catalog.Length; j++)
+                {
+                    if (Catalog[i].DefaultKey == Catalog[j].DefaultKey && ContextsOverlap(Catalog[i].Action, Catalog[j].Action))
+                        n++;
+                }
+            }
+            return n;
         }
 
         public void RestoreDefaults()

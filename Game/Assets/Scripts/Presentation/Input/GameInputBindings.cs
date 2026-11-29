@@ -1,6 +1,9 @@
 using System;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
+using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Presentation.Input
 {
@@ -125,9 +128,82 @@ namespace PlanetDiscover.Presentation.Input
             return true;
         }
 
+        private static int _textFocusFrame = -1;
+        private static bool _textFocusCached;
+
+        /// <summary>
+        /// True só quando um TextField UITK, InputField uGUI ou TMP_InputField está de fato com o foco.
+        /// Um painel aberto ou um Text solto não conta — os atalhos do jogo continuam valendo.
+        /// </summary>
+        public static bool IsTextInputFocused()
+        {
+            int frame = Time.frameCount;
+            if (frame == _textFocusFrame) return _textFocusCached;
+            _textFocusFrame = frame;
+            _textFocusCached = DetectTextInputFocus();
+            return _textFocusCached;
+        }
+
+        /// <summary>Zera o cache (testes EditMode).</summary>
+        public static void ResetTextFocusCacheForTests()
+        {
+            _textFocusFrame = -1;
+            _textFocusCached = false;
+        }
+
+        private static bool DetectTextInputFocus()
+        {
+            try
+            {
+                var ev = EventSystem.current;
+                if (ev != null && ev.currentSelectedGameObject != null)
+                {
+                    var go = ev.currentSelectedGameObject;
+                    if (go.GetComponent<InputField>() != null) return true;
+                    var tmp = go.GetComponent("TMPro.TMP_InputField");
+                    if (tmp != null) return true;
+                }
+
+                var docs = UnityEngine.Object.FindObjectsByType<UIDocument>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                if (docs == null) return false;
+                for (int i = 0; i < docs.Length; i++)
+                {
+                    var doc = docs[i];
+                    if (doc == null || !doc.isActiveAndEnabled) continue;
+                    var focused = doc.rootVisualElement?.panel?.focusController?.focusedElement;
+                    if (IsUiToolkitTextInput(focused)) return true;
+                }
+            }
+            catch (System.Exception)
+            {
+                return false;
+            }
+            return false;
+        }
+
+        private static bool IsUiToolkitTextInput(Focusable focused)
+        {
+            if (focused == null) return false;
+            if (focused is TextField || focused is IntegerField || focused is FloatField
+                || focused is LongField || focused is DoubleField || focused is Hash128Field)
+                return true;
+            var ve = focused as VisualElement;
+            if (ve == null) return false;
+            var cur = ve;
+            while (cur != null)
+            {
+                if (cur is TextField || cur is IntegerField || cur is FloatField) return true;
+                if (cur.ClassListContains("unity-base-text-field") || cur.ClassListContains("unity-base-text-field__input"))
+                    return true;
+                cur = cur.parent;
+            }
+            return false;
+        }
+
         public static bool WasPressed(GameInputAction action)
         {
             if (IsListening) return false;
+            if (IsTextInputFocused()) return false;
             var kb = Keyboard.current;
             if (kb == null) return false;
             return KeyWasPressed(kb, Map.GetKey(action));
@@ -136,9 +212,15 @@ namespace PlanetDiscover.Presentation.Input
         public static bool IsHeld(GameInputAction action)
         {
             if (IsListening) return false;
+            if (IsTextInputFocused()) return false;
             var kb = Keyboard.current;
             if (kb == null) return false;
-            return KeyIsHeld(kb, Map.GetKey(action));
+            if (KeyIsHeld(kb, Map.GetKey(action))) return true;
+            // Atalho extra documentado: Alt também segura o passo (Walk).
+            if (action == GameInputAction.Walk
+                && (KeyIsHeld(kb, Key.LeftAlt) || KeyIsHeld(kb, Key.RightAlt)))
+                return true;
+            return false;
         }
 
         public static bool KeyWasPressed(Keyboard kb, Key key)

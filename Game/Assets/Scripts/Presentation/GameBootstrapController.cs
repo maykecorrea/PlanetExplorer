@@ -606,35 +606,86 @@ namespace PlanetDiscover.Presentation
                 if (GameInputBindings.WasPressed(GameInputAction.Skill8)) TriggerActiveClassBarSlot(7);
             }
 
-            if (GameInputBindings.WasPressed(GameInputAction.Bestiary))
-                ExclusiveUI?.ToggleBestiaryCodex();
+            GameplayShortcutRouter.Poll(BuildShortcutHost());
+        }
 
-            if (GameInputBindings.WasPressed(GameInputAction.Map))
-                SwitchMode(Session.CurrentMode == GameModeState.StarMap ? GameModeState.FarmAndExplore : GameModeState.StarMap);
-            if (GameInputBindings.WasPressed(GameInputAction.CharacterSheet))
+        private SaveSlotsModalPanel _shortcutSaveSlots;
+
+        /// <summary>Única fonte dos atalhos de interface nesta cena (ficha, missões, mapa, salvar, Esc).</summary>
+        public GameplayShortcutHost BuildShortcutHost()
+        {
+            return new GameplayShortcutHost
             {
-                if (ExclusiveUI != null && ExclusiveUI.SplitCharacterModal != null)
-                    ExclusiveUI.SplitCharacterModal.Toggle(PlanetDiscover.Presentation.UI.CharacterModalTab.Attributes);
-                else
-                    ToggleCharacterModal();
-            }
-            if (GameInputBindings.WasPressed(GameInputAction.Minimap))
-                _hud?.Minimap?.CycleMapState();
-            if (GameInputBindings.WasPressed(GameInputAction.Inventory))
-                ExclusiveUI?.SplitCharacterModal?.Toggle(PlanetDiscover.Presentation.UI.CharacterModalTab.Inventory);
-            if (GameInputBindings.WasPressed(GameInputAction.SkillTree))
-                ExclusiveUI?.SplitCharacterModal?.Toggle(PlanetDiscover.Presentation.UI.CharacterModalTab.SkillTree);
-            if (GameInputBindings.WasPressed(GameInputAction.Attributes))
-                ExclusiveUI?.SplitCharacterModal?.Toggle(PlanetDiscover.Presentation.UI.CharacterModalTab.Attributes);
-            if (GameInputBindings.WasPressed(GameInputAction.Cancel))
+                Theme = ExclusiveUI != null ? ExclusiveUI.ThemeManager : null,
+                Settings = ExclusiveUI != null ? ExclusiveUI.SettingsModal : null,
+                BlocksShortcuts = ExclusiveUI != null && ExclusiveUI.ThemeManager != null
+                    && ExclusiveUI.ThemeManager.IsBlockingFrontendScreenOpen,
+                ToggleCharacterTab = tab =>
+                {
+                    var modal = ExclusiveUI != null ? ExclusiveUI.SplitCharacterModal : null;
+                    if (modal != null)
+                    {
+                        if (Session != null)
+                        {
+                            if (Session.PlayerSquad != null && Session.PlayerSquad.Count > 0)
+                                modal.SetUnit(Session.PlayerSquad[0]);
+                            modal.SetInventory(Session.Inventory);
+                            modal.SetMedicalBackpack(Session.MedicalBackpack);
+                        }
+                        modal.Toggle(tab);
+                    }
+                    else if (tab == PlanetDiscover.Presentation.UI.CharacterModalTab.Attributes || tab == PlanetDiscover.Presentation.UI.CharacterModalTab.Inventory)
+                        ToggleCharacterModal();
+                },
+                ToggleBestiary = () => ExclusiveUI?.ToggleBestiaryCodex(),
+                ToggleJournal = () => _hud?.ToggleTab(HudTab.StoryCampaign),
+                ToggleMap = () =>
+                {
+                    if (Session == null) return;
+                    SwitchMode(Session.CurrentMode == GameModeState.StarMap
+                        ? GameModeState.FarmAndExplore
+                        : GameModeState.StarMap);
+                },
+                CycleMinimap = () => _hud?.Minimap?.CycleMapState(),
+                QuickSave = OpenQuickSaveSlots,
+                TryCloseLegacyMenus = TryCloseLegacyShortcutMenus,
+                OpenSettings = () =>
+                {
+                    if (ExclusiveUI?.SettingsModal != null)
+                        ExclusiveUI.SettingsModal.Open(returnToMainMenu: false);
+                    else
+                        _hud?.HeaderBar?.ToggleOptionsModal();
+                }
+            };
+        }
+
+        private void OpenQuickSaveSlots()
+        {
+            if (Session == null) return;
+            if (_shortcutSaveSlots == null)
+                _shortcutSaveSlots = gameObject.GetComponent<SaveSlotsModalPanel>()
+                    ?? gameObject.AddComponent<SaveSlotsModalPanel>();
+            _shortcutSaveSlots.Open(Session, "Jogo · Save Rápido");
+        }
+
+        private bool TryCloseLegacyShortcutMenus()
+        {
+            if (_shortcutSaveSlots != null && _shortcutSaveSlots.IsVisibleOrClosing)
             {
-                if (_hud.CharacterModal != null && _hud.CharacterModal.IsOpen)
-                    _hud.CharacterModal.Close();
-                else if (_hud.HeaderBar != null && (_hud.HeaderBar.IsOptionsOpen || _hud.HeaderBar.IsSystemsMenuOpen))
-                    _hud.HeaderBar.CloseAllMenus();
-                else
-                    _hud.HeaderBar?.ToggleOptionsModal();
+                _shortcutSaveSlots.Close();
+                return true;
             }
+            if (_hud?.CharacterModal != null && _hud.CharacterModal.IsOpen)
+            {
+                _hud.CharacterModal.Close();
+                return true;
+            }
+            if (_hud?.HeaderBar != null && (_hud.HeaderBar.IsOptionsOpen || _hud.HeaderBar.IsSystemsMenuOpen))
+            {
+                _hud.HeaderBar.CloseAllMenus();
+                return true;
+            }
+            return false;
         }
 
         public void SetCosmicMapPhase(CosmicZoomPhase phase)

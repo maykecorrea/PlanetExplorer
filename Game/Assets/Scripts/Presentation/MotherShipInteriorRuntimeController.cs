@@ -139,7 +139,9 @@ namespace PlanetDiscover.Presentation
             (_dwarfModal != null && _dwarfModal.IsVisibleOrClosing) || // fechando ainda segura o input
             (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
             (_starMapOverlay != null && _starMapOverlay.activeSelf) ||
-            (_dialogueOverlay != null && _dialogueOverlay.activeSelf);
+            (_dialogueOverlay != null && _dialogueOverlay.activeSelf) ||
+            (GetComponent<GameplayUiRuntime>() != null && GetComponent<GameplayUiRuntime>().IsBlockingWorld()) ||
+            HudShortcutsMenu.IsAnyBlockingInput;
 
         private void Start()
         {
@@ -173,7 +175,10 @@ namespace PlanetDiscover.Presentation
                 EnsureEventSystem();
             EnsureRoomsAndPropsBootstrapped();
             if (createHud)
+            {
                 EnsureUiHostAndModals();
+                GameplayUiRuntime.Ensure(gameObject, _session);
+            }
             HD2DEnvironmentController.HarmonizeActiveSceneVolumes(false);
 
             SyncDwarfWorkshopVisibility();
@@ -182,6 +187,11 @@ namespace PlanetDiscover.Presentation
             EnsureAnimatedHeroActor();
             if (createHud && _hudCanvas == null)
                 BuildShipHudAndOverlays();
+            if (createHud)
+            {
+                var menu = FindFirstObjectByType<HudShortcutsMenu>();
+                menu?.SetHostFactory(BuildShortcutHost);
+            }
             SwitchToDeck(ActiveDeck);
         }
 
@@ -329,6 +339,11 @@ namespace PlanetDiscover.Presentation
         private void Update()
         {
             DesktopInputRouter.PollActiveDeviceAndRumble();
+            if ((_dialogueOverlay == null || !_dialogueOverlay.activeSelf)
+                && (_starMapOverlay == null || !_starMapOverlay.activeSelf))
+            {
+                GameplayShortcutRouter.Poll(BuildShortcutHost());
+            }
 
             if (_toastTimer > 0f)
             {
@@ -381,6 +396,53 @@ namespace PlanetDiscover.Presentation
 
             UpdateHeroWalkRelativeToFixedCamera(Time.deltaTime);
             CheckNearestInteraction();
+        }
+
+        public GameplayShortcutHost BuildShortcutHost()
+        {
+            var ui = GameplayUiRuntime.Ensure(gameObject, _session);
+            return ui.BuildHost(
+                _session,
+                "",
+                toggleMap: ToggleStarMapFromShortcut,
+                quickSave: () =>
+                {
+                    if (_session == null) return;
+                    EnsureUiHostAndModals();
+                    _saveSlotsPanel.Open(_session, "Nave-Mãe · Save Rápido");
+                },
+                cycleMinimap: null,
+                tryCloseLegacy: () =>
+                {
+                    if (_starMapOverlay != null && _starMapOverlay.activeSelf)
+                    {
+                        _starMapOverlay.SetActive(false);
+                        return true;
+                    }
+                    if (_dialogueOverlay != null && _dialogueOverlay.activeSelf)
+                    {
+                        _dialogueOverlay.SetActive(false);
+                        return true;
+                    }
+                    if (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing)
+                    {
+                        _saveSlotsPanel.Close();
+                        return true;
+                    }
+                    if (_dwarfModal != null && _dwarfModal.IsVisibleOrClosing)
+                        return true;
+                    return false;
+                });
+        }
+
+        private void ToggleStarMapFromShortcut()
+        {
+            if (_starMapOverlay != null && _starMapOverlay.activeSelf)
+            {
+                _starMapOverlay.SetActive(false);
+                return;
+            }
+            OpenStarMapTravelModal();
         }
 
         private void UpdateHeroWalkRelativeToFixedCamera(float dt)

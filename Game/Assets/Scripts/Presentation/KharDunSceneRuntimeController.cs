@@ -254,6 +254,9 @@ namespace PlanetDiscover.Presentation
             {
                 EnsureHudAndModals();
                 EnsureSceneChestsAndLootModal();
+                GameplayUiRuntime.Ensure(gameObject, Session);
+                var menu = FindFirstObjectByType<HudShortcutsMenu>();
+                menu?.SetHostFactory(BuildShortcutHost);
             }
             SyncSceneVisualsWithProgress();
             ApplyCameraTransform(immediate: true);
@@ -567,13 +570,22 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            bool slowMoActive = SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.IsActive;
-            bool modalBlocking =
+            bool cutsceneOrSlowMo =
                 (CutsceneVideoOverlay != null && CutsceneVideoOverlay.IsPlaying) ||
-                slowMoActive ||
+                (SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.IsActive);
+
+            // Atalhos de interface mesmo com a ficha/diário abertos (não durante cutscene).
+            if (!cutsceneOrSlowMo)
+                GameplayShortcutRouter.Poll(BuildShortcutHost());
+
+            var gameplayUi = GetComponent<GameplayUiRuntime>();
+            bool modalBlocking =
+                cutsceneOrSlowMo ||
                 (_dwarfShopPanel != null && _dwarfShopPanel.IsVisibleOrClosing) ||
                 (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
-                (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing); // fechando ainda segura o input
+                (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing) ||
+                (gameplayUi != null && gameplayUi.IsBlockingWorld()) ||
+                HudShortcutsMenu.IsAnyBlockingInput;
 
             if (modalBlocking)
             {
@@ -598,10 +610,34 @@ namespace PlanetDiscover.Presentation
             {
                 TryInteractNearest();
             }
-            if (DesktopInputRouter.WasQuickSavePressed())
-            {
-                OpenSaveSlotsPanel($"{SceneKind} · Save Rápido");
-            }
+        }
+
+        public GameplayShortcutHost BuildShortcutHost()
+        {
+            var ui = GameplayUiRuntime.Ensure(gameObject, Session);
+            string objective = _objectiveText != null ? _objectiveText.text : "";
+            return ui.BuildHost(
+                Session,
+                objective,
+                toggleMap: () => ShowToast("O mapa cósmico fica disponível depois da Fase 1."),
+                quickSave: () => OpenSaveSlotsPanel($"{SceneKind} · Save Rápido"),
+                cycleMinimap: null,
+                tryCloseLegacy: () =>
+                {
+                    if (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing)
+                    {
+                        _saveSlotsPanel.Close();
+                        return true;
+                    }
+                    if (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing)
+                    {
+                        // O painel do baú já trata Esc; só avisamos o roteador para não abrir as configurações.
+                        return true;
+                    }
+                    if (_dwarfShopPanel != null && _dwarfShopPanel.IsVisibleOrClosing)
+                        return true;
+                    return false;
+                });
         }
 
         /// <summary>
