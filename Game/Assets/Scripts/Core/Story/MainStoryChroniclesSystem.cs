@@ -173,6 +173,7 @@ namespace PlanetDiscover.Core.Story
         public bool SovereignSacrificeOccurred;
         public bool PlayAsAngelicaSolisBearer;
         public string ProtagonistCustomName = "Kael";
+        public bool ProtagonistIsFemale;
         public string ActiveBearerName = "Kael (Portador de ANU)";
 
         // Conclusão Linear Única + Monumento Cosmético no Epílogo
@@ -205,8 +206,9 @@ namespace PlanetDiscover.Core.Story
         {
             if (SovereignSacrificeOccurred && PlayAsAngelicaSolisBearer)
                 return "Angelica Solis (Portadora de ANU)";
-            string name = string.IsNullOrWhiteSpace(ProtagonistCustomName) ? "Kael" : ProtagonistCustomName;
-            return $"{name} (Portador de ANU)";
+            string name = string.IsNullOrWhiteSpace(ProtagonistCustomName) ? (ProtagonistIsFemale ? "Aelira" : "Kael") : ProtagonistCustomName;
+            string honorific = ProtagonistIsFemale ? "Portadora de ANU" : "Portador de ANU";
+            return $"{name} ({honorific})";
         }
     }
 

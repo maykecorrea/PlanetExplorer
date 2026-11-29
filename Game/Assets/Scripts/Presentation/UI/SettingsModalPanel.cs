@@ -32,6 +32,7 @@ namespace PlanetDiscover.Presentation.UI
         private readonly List<(float Scale, Button Btn)> _bloomPresetButtons = new List<(float, Button)>();
         private readonly List<(GameLanguage Lang, Button Btn)> _langButtons = new List<(GameLanguage, Button)>();
         private readonly List<(HeroProtagonistGender Gender, Button Btn)> _genderButtons = new List<(HeroProtagonistGender, Button)>();
+        private Label _heroSectionTitle;
 
         private Slider _bloomSlider;
         private Label _bloomValueLbl;
@@ -569,6 +570,8 @@ namespace PlanetDiscover.Presentation.UI
             page.style.flexDirection = FlexDirection.Column;
 
             var heroCard = PDDesignSystem.CreateSectionCard("Portador de ANU");
+            _heroSectionTitle = heroCard.Q<Label>();
+            SyncHeroSectionTitle();
             var gRow = new VisualElement { style = { flexDirection = FlexDirection.Row } };
             _genderButtons.Clear();
 
@@ -959,6 +962,14 @@ namespace PlanetDiscover.Presentation.UI
                 PDDesignSystem.ApplyTabPillStyle(btn, active: GameSettingsManager.CurrentLanguage == lang);
             foreach (var (gender, btn) in _genderButtons)
                 PDDesignSystem.ApplyTabPillStyle(btn, active: GameSettingsManager.HeroGender == gender);
+            SyncHeroSectionTitle();
+        }
+
+        private void SyncHeroSectionTitle()
+        {
+            if (_heroSectionTitle == null) return;
+            bool female = GameSettingsManager.HeroGender == HeroProtagonistGender.Female;
+            _heroSectionTitle.text = ClassSkillBarAndCooldownSystem.BearerHonorific(female).ToUpperInvariant();
         }
     }
 }

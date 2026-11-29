@@ -190,7 +190,7 @@
     display: flex;
     justify-content: center;
     align-items: center;
-    padding: 24px;
+    padding: 16px;
 }
 
 .pd-glass {
@@ -200,7 +200,7 @@
     border-top-width: 2px;
     border-top-color: rgba(90, 216, 245, 0.85);
     border-radius: 12px;
-    padding: 22px 26px;
+    padding: 12px 16px;
 }
 
 .pd-glass-elevated {
@@ -208,7 +208,7 @@
     border-width: 1.5px;
     border-color: rgba(228, 188, 82, 0.82);
     border-radius: 12px;
-    padding: 24px 28px;
+    padding: 12px 16px;
 }
 
 .pd-glass-subtle {
@@ -216,7 +216,7 @@
     border-width: 1px;
     border-color: rgba(102, 140, 190, 0.32);
     border-radius: 8px;
-    padding: 14px 16px;
+    padding: 12px 12px;
 }
 
 .pd-card-interactive {
@@ -224,7 +224,7 @@
     border-width: 1px;
     border-color: rgba(96, 134, 184, 0.36);
     border-radius: 10px;
-    padding: 14px;
+    padding: 12px;
     transition-property: translate, border-color, background-color;
     transition-duration: 0.14s, 0.14s, 0.14s;
     transition-timing-function: ease-out, ease-out, ease-out;

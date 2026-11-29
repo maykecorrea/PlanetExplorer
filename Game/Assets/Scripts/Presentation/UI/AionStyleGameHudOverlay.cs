@@ -1054,8 +1054,9 @@ namespace PlanetDiscover.Presentation.UI
             string classDisplay = (slots.Count > 0 && !string.IsNullOrEmpty(slots[0].OwnerClassName))
                 ? slots[0].OwnerClassName
                 : ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayName;
+            bool female = session.Journey != null && session.Journey.HeroIsFemale;
             if (_activeClassBadgeText != null)
-                _activeClassBadgeText.text = $"✦ {classDisplay.ToUpperInvariant()}";
+                _activeClassBadgeText.text = ClassSkillBarAndCooldownSystem.ClassBadgeText(classDisplay, female);
 
             int curMp = 0;
             int curTp = 0;

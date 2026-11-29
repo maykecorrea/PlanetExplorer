@@ -101,5 +101,18 @@ namespace PlanetDiscover.Tests.EditMode
             var ult = hydra.Skills.Find(s => s.SkillId == "ms_dragon_overdrive");
             Assert.GreaterOrEqual(ult.CooldownSeconds, 32f, "Ultimate de chefe monstro deve ter CD alto (>= 32s).");
         }
+
+        [Test]
+        public void ProtagonistClassTitle_IsGendered_HerdeiroAndHerdeira()
+        {
+            Assert.AreEqual("Herdeiro de ANU", ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(false));
+            Assert.AreEqual("Herdeira de ANU", ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(true));
+            Assert.AreEqual("✦ HERDEIRO DE ANU", ClassSkillBarAndCooldownSystem.ClassBadgeText(null, false));
+            Assert.AreEqual("✦ HERDEIRA DE ANU", ClassSkillBarAndCooldownSystem.ClassBadgeText("Herdeiro de ANU", true));
+            Assert.AreEqual("✦ HERDEIRA DE ANU", ClassSkillBarAndCooldownSystem.ClassBadgeText("herdeiro_anu", true));
+            Assert.AreEqual("✦ VANGUARDA", ClassSkillBarAndCooldownSystem.ClassBadgeText("Vanguarda", true));
+            Assert.AreEqual("Portador de ANU", ClassSkillBarAndCooldownSystem.BearerHonorific(false));
+            Assert.AreEqual("Portadora de ANU", ClassSkillBarAndCooldownSystem.BearerHonorific(true));
+        }
     }
 }

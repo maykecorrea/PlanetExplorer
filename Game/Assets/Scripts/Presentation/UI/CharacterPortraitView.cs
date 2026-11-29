@@ -9,8 +9,8 @@ using UITKImage = UnityEngine.UIElements.Image;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Aplica retratos em recorte circular com moldura, sem esticar a arte (cover + centro).
-    /// UITK e UGUI. A moldura usa frame_portrait_circle (o retrato fica no miolo, inset 16%).
+    /// Retratos limpos, sem anel nem moldura: usa o recorte com alpha (*_cut) quando existe,
+    /// ou a imagem com cantos suaves. UITK e UGUI. Sem esticar a arte.
     /// </summary>
     public static class CharacterPortraitView
     {
@@ -19,6 +19,7 @@ namespace PlanetDiscover.Presentation.UI
         public static event Action RequestPlayerPortraitPicker;
 
         private static Sprite _runtimeCircleMask;
+        private static Sprite _runtimeSoftRoundMask;
         private static readonly string[] SearchFolders =
         {
             CharacterPortraitCatalog.ResourceFolder,
@@ -53,6 +54,53 @@ namespace PlanetDiscover.Presentation.UI
             return LoadTexture(CharacterPortraitCatalog.AssetNameForPortraitId(id));
         }
 
+        public const string CutoutFolder = "Textures/UI/Portraits/Cutout/";
+
+        public static Texture2D LoadCutout(string characterOrKeyOrAsset)
+        {
+            if (string.IsNullOrWhiteSpace(characterOrKeyOrAsset)) return null;
+            string asset = CharacterPortraitCatalog.ResolveAssetName(characterOrKeyOrAsset);
+            if (string.IsNullOrEmpty(asset)) asset = characterOrKeyOrAsset.Trim();
+            if (asset.StartsWith("char_portrait_", StringComparison.OrdinalIgnoreCase)
+                && asset.EndsWith("_cut", StringComparison.OrdinalIgnoreCase) == false)
+                return LoadDirect(CutoutFolder + asset + "_cut");
+            if (!asset.EndsWith("_cut", StringComparison.OrdinalIgnoreCase))
+            {
+                var cut = LoadDirect(CutoutFolder + asset + "_cut");
+                if (cut != null) return cut;
+            }
+            return LoadDirect(CutoutFolder + asset);
+        }
+
+        /// <summary>Recorte com alpha se existir; senão o retrato cheio.</summary>
+        public static Texture2D PreferCutout(Texture2D tex)
+        {
+            if (tex == null) return null;
+            string n = tex.name ?? "";
+            if (n.EndsWith("_cut", StringComparison.OrdinalIgnoreCase)) return tex;
+            var cut = LoadDirect(CutoutFolder + n + "_cut");
+            return cut != null ? cut : tex;
+        }
+
+        public static Texture2D LoadPreferred(string characterOrKey)
+        {
+            var cut = LoadCutout(characterOrKey);
+            return cut != null ? cut : LoadForCharacter(characterOrKey);
+        }
+
+        public static Texture2D LoadPreferredPlayer(string portraitId, bool isFemale)
+        {
+            string id = CharacterPortraitCatalog.SanitizePortraitId(portraitId, isFemale);
+            var cut = LoadCutout(CharacterPortraitCatalog.AssetNameForPortraitId(id));
+            return cut != null ? cut : LoadPlayerTexture(id, isFemale);
+        }
+
+        private static bool IsCutout(Texture tex)
+        {
+            return tex != null && !string.IsNullOrEmpty(tex.name)
+                && tex.name.EndsWith("_cut", StringComparison.OrdinalIgnoreCase);
+        }
+
         private static Texture2D LoadDirect(string name)
         {
             if (string.IsNullOrEmpty(name)) return null;
@@ -71,13 +119,14 @@ namespace PlanetDiscover.Presentation.UI
 
         public static VisualElement CreateFramedUitk(float size, Texture2D tex, Action onClick = null)
         {
+            tex = PreferCutout(tex);
             VisualElement root;
             if (onClick != null)
             {
                 var btn = new UnityEngine.UIElements.Button(onClick);
                 btn.text = string.Empty;
                 btn.style.backgroundImage = StyleKeyword.None;
-                btn.style.backgroundColor = new Color(0.04f, 0.05f, 0.08f, 1f);
+                btn.style.backgroundColor = Color.clear;
                 btn.style.paddingTop = 0;
                 btn.style.paddingBottom = 0;
                 btn.style.paddingLeft = 0;
@@ -92,7 +141,7 @@ namespace PlanetDiscover.Presentation.UI
             else
             {
                 root = new VisualElement();
-                root.style.backgroundColor = new Color(0.04f, 0.05f, 0.08f, 1f);
+                root.style.backgroundColor = Color.clear;
             }
 
             root.name = FrameObjectName;
@@ -100,26 +149,16 @@ namespace PlanetDiscover.Presentation.UI
             root.style.height = size;
             root.style.flexShrink = 0;
             root.style.overflow = Overflow.Hidden;
-            root.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
-            root.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
-            root.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
-            var frameTex = Resources.Load<Texture2D>("Textures/UI/panels/frame_portrait_circle")
-                           ?? Resources.Load<Texture2D>("Textures/UI/Panels/frame_portrait_circle");
-            if (frameTex != null)
-                root.style.backgroundImage = new StyleBackground(frameTex);
-
-            var hole = new VisualElement { name = "PortraitClip", pickingMode = PickingMode.Ignore };
-            hole.style.position = Position.Absolute;
-            Length inset = Length.Percent(CharacterPortraitCatalog.CircleFrameInnerInset * 100f);
-            hole.style.left = inset;
-            hole.style.top = inset;
-            hole.style.right = inset;
-            hole.style.bottom = inset;
-            hole.style.overflow = Overflow.Hidden;
-            hole.style.borderTopLeftRadius = 999;
-            hole.style.borderTopRightRadius = 999;
-            hole.style.borderBottomLeftRadius = 999;
-            hole.style.borderBottomRightRadius = 999;
+            root.style.backgroundImage = StyleKeyword.None;
+            root.style.backgroundColor = Color.clear;
+            if (!IsCutout(tex))
+            {
+                Length radius = Length.Percent(18);
+                root.style.borderTopLeftRadius = radius;
+                root.style.borderTopRightRadius = radius;
+                root.style.borderBottomLeftRadius = radius;
+                root.style.borderBottomRightRadius = radius;
+            }
 
             var photo = new VisualElement { name = PhotoObjectName, pickingMode = PickingMode.Ignore };
             photo.style.position = Position.Absolute;
@@ -127,26 +166,27 @@ namespace PlanetDiscover.Presentation.UI
             photo.style.top = 0;
             photo.style.right = 0;
             photo.style.bottom = 0;
-            photo.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+            photo.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
             photo.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
             photo.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
             if (tex != null)
                 photo.style.backgroundImage = new StyleBackground(tex);
-            hole.Add(photo);
-            root.Add(hole);
+            root.Add(photo);
             return root;
         }
 
         public static void SetUitkPhoto(VisualElement frame, Texture2D tex)
         {
-            if (frame == null || tex == null) return;
-            var photo = frame.Q<VisualElement>(PhotoObjectName);
-            if (photo != null)
+            if (frame == null) return;
+            tex = PreferCutout(tex);
+            var photo = frame.Q<VisualElement>(PhotoObjectName) ?? frame;
+            if (photo != null && tex != null)
                 photo.style.backgroundImage = new StyleBackground(tex);
         }
 
         public static GameObject CreateFramedUgui(Transform parent, string name, Vector2 anchoredPos, Vector2 size, Texture2D tex, Action onClick = null)
         {
+            tex = PreferCutout(tex);
             var root = new GameObject(string.IsNullOrEmpty(name) ? FrameObjectName : name, typeof(RectTransform));
             root.transform.SetParent(parent, false);
             var rt = (RectTransform)root.transform;
@@ -156,32 +196,28 @@ namespace PlanetDiscover.Presentation.UI
             rt.anchoredPosition = anchoredPos;
             rt.sizeDelta = size;
 
-            var frameImg = root.AddComponent<RawImage>();
-            var frameTex = Resources.Load<Texture2D>("Textures/UI/panels/frame_portrait_circle")
-                           ?? Resources.Load<Texture2D>("Textures/UI/Panels/frame_portrait_circle");
-            if (frameTex != null) frameImg.texture = frameTex;
-            frameImg.color = Color.white;
-            frameImg.raycastTarget = onClick != null;
-
-            var hole = new GameObject("PortraitClip", typeof(RectTransform));
-            hole.transform.SetParent(root.transform, false);
-            var holeRt = (RectTransform)hole.transform;
-            float inset = CharacterPortraitCatalog.CircleFrameInnerInset;
-            holeRt.anchorMin = new Vector2(inset, inset);
-            holeRt.anchorMax = new Vector2(1f - inset, 1f - inset);
-            holeRt.offsetMin = Vector2.zero;
-            holeRt.offsetMax = Vector2.zero;
-
-            var maskImg = hole.AddComponent<UIImage>();
-            maskImg.sprite = GetCircleMaskSprite();
-            maskImg.color = Color.white;
-            maskImg.preserveAspect = true;
-            maskImg.raycastTarget = false;
-            var mask = hole.AddComponent<Mask>();
-            mask.showMaskGraphic = false;
+            GameObject photoParent = root;
+            if (!IsCutout(tex))
+            {
+                var hole = new GameObject("PortraitClip", typeof(RectTransform));
+                hole.transform.SetParent(root.transform, false);
+                var holeRt = (RectTransform)hole.transform;
+                holeRt.anchorMin = Vector2.zero;
+                holeRt.anchorMax = Vector2.one;
+                holeRt.offsetMin = Vector2.zero;
+                holeRt.offsetMax = Vector2.zero;
+                var maskImg = hole.AddComponent<UIImage>();
+                maskImg.sprite = GetSoftRoundMaskSprite();
+                maskImg.color = Color.white;
+                maskImg.preserveAspect = true;
+                maskImg.raycastTarget = false;
+                var mask = hole.AddComponent<Mask>();
+                mask.showMaskGraphic = false;
+                photoParent = hole;
+            }
 
             var photoGo = new GameObject(PhotoObjectName, typeof(RectTransform));
-            photoGo.transform.SetParent(hole.transform, false);
+            photoGo.transform.SetParent(photoParent.transform, false);
             var photoRt = (RectTransform)photoGo.transform;
             photoRt.anchorMin = Vector2.zero;
             photoRt.anchorMax = Vector2.one;
@@ -194,8 +230,15 @@ namespace PlanetDiscover.Presentation.UI
 
             if (onClick != null)
             {
+                var hit = root.GetComponent<RawImage>() ?? root.AddComponent<RawImage>();
+                if (root.GetComponent<RawImage>() == hit && hit.texture == null)
+                {
+                    hit.color = new Color(1f, 1f, 1f, 0.01f);
+                    hit.raycastTarget = true;
+                }
                 var btn = root.AddComponent<UnityEngine.UI.Button>();
-                btn.targetGraphic = frameImg;
+                btn.targetGraphic = hit;
+                btn.transition = Selectable.Transition.None;
                 btn.onClick.AddListener(() => onClick());
             }
             return root;
@@ -204,7 +247,9 @@ namespace PlanetDiscover.Presentation.UI
         public static void SetUguiPhoto(GameObject frame, Texture2D tex)
         {
             if (frame == null) return;
-            var photo = frame.transform.Find("PortraitClip/" + PhotoObjectName);
+            tex = PreferCutout(tex);
+            var photo = frame.transform.Find("PortraitClip/" + PhotoObjectName)
+                        ?? frame.transform.Find(PhotoObjectName);
             if (photo == null) return;
             var raw = photo.GetComponent<RawImage>();
             ApplyUnstretched(raw, tex);
@@ -246,6 +291,37 @@ namespace PlanetDiscover.Presentation.UI
             if (img == null) return;
             img.image = tex;
             img.scaleMode = ScaleMode.ScaleToFit;
+        }
+
+        private static Sprite GetSoftRoundMaskSprite()
+        {
+            if (_runtimeSoftRoundMask != null) return _runtimeSoftRoundMask;
+            const int n = 64;
+            const float corner = 0.22f;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            float rad = corner * (n - 1);
+            float r2 = rad * rad;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float ax = x < rad ? rad - x : (x > n - 1 - rad ? x - (n - 1 - rad) : 0f);
+                    float ay = y < rad ? rad - y : (y > n - 1 - rad ? y - (n - 1 - rad) : 0f);
+                    float a = 1f;
+                    if (ax > 0f && ay > 0f)
+                    {
+                        float d2 = ax * ax + ay * ay;
+                        float edge = Mathf.Sqrt(d2) - rad;
+                        a = Mathf.Clamp01(0.5f - edge);
+                    }
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            tex.Apply(false, false);
+            _runtimeSoftRoundMask = Sprite.Create(tex, new Rect(0f, 0f, n, n), new Vector2(0.5f, 0.5f), n, 0, SpriteMeshType.FullRect, Vector4.one * 16f);
+            _runtimeSoftRoundMask.name = "ui_soft_round_mask_runtime";
+            return _runtimeSoftRoundMask;
         }
 
         private static Sprite GetCircleMaskSprite()

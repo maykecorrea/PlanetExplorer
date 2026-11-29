@@ -975,7 +975,8 @@ namespace PlanetDiscover.Backend
             if (MainStory != null)
             {
                 MainStory.ProtagonistCustomName = cleanName;
-                MainStory.ActiveBearerName = $"{cleanName} (Portador de ANU)";
+                MainStory.ProtagonistIsFemale = isFemale;
+                MainStory.ActiveBearerName = $"{cleanName} ({ClassSkillBarAndCooldownSystem.BearerHonorific(isFemale)})";
             }
 
             CurrentSaveLocationLabel = "Prólogo — Cidadela de ANU";

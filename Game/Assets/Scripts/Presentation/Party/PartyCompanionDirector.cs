@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Navigation;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
@@ -384,6 +385,37 @@ namespace PlanetDiscover.Presentation.Party
         // ======================================================================================
         // Controle da IA + tutorial
         // ======================================================================================
+        /// <summary>
+        /// Nome e retrato do líder vêm da jornada (HeroName / HeroPortraitId), não de um "Kael" fixo
+        /// nem do rig 3D. O painel da IA usa o recorte 2D escolhido no seletor.
+        /// </summary>
+        public static PartyMemberView BuildLeaderMemberView(GameSession s, CombatUnitState hero = null)
+        {
+            var h = hero;
+            if (h == null && s?.PlayerSquad != null && s.PlayerSquad.Count > 0)
+                h = s.PlayerSquad[0];
+            bool female = s?.Journey != null && s.Journey.HeroIsFemale;
+            string name = s?.Journey != null && !string.IsNullOrWhiteSpace(s.Journey.HeroName)
+                ? s.Journey.HeroName.Trim()
+                : (h != null && !string.IsNullOrWhiteSpace(h.Name) ? h.Name.Trim() : (female ? "Aelira" : "Kael"));
+            string portraitId = s != null
+                ? s.HeroPortraitId
+                : CharacterPortraitCatalog.SanitizePortraitId(null, female);
+            return new PartyMemberView
+            {
+                MemberId = "hero",
+                Name = name,
+                Role = "Líder · " + ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(female),
+                Hp = h != null ? h.CurrentHp : 0,
+                MaxHp = h != null ? h.MaxHp : 0,
+                IsLeader = true,
+                Portrait = null,
+                PortraitKey = portraitId,
+                Mp = h != null ? h.CurrentMp : 0,
+                MaxMp = h != null ? h.MaxMp : 0
+            };
+        }
+
         public List<PartyMemberView> BuildMemberViews()
         {
             var list = new List<PartyMemberView>();
@@ -391,11 +423,7 @@ namespace PlanetDiscover.Presentation.Party
             if (s?.PlayerSquad != null && s.PlayerSquad.Count > 0)
             {
                 var h = s.PlayerSquad[0];
-                list.Add(new PartyMemberView
-                {
-                    MemberId = "hero", Name = string.IsNullOrEmpty(h.Name) ? "Kael" : h.Name, Role = "Líder · Herdeiro de ANU",
-                    Hp = h.CurrentHp, MaxHp = h.MaxHp, IsLeader = true, Portrait = HeroPortrait != null ? HeroPortrait.Texture : null
-                });
+                list.Add(BuildLeaderMemberView(s, h));
             }
             if (IsValeriusInParty) list.Add(BuildValeriusView());
             return list;
