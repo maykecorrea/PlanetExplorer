@@ -62,15 +62,30 @@ namespace PlanetDiscover.Presentation
             if (!IsDarkCavernScene) return;
             if (_cachedEnvController == null)
                 _cachedEnvController = FindFirstObjectByType<HD2DEnvironmentController>();
+            // Ambiente Fase 1 (KharDunPhase1EnvironmentPass): se a cena tem clima por zona, ele é a fonte da verdade
+            // do sol/ambiente/neblina/pós. O HD2D continua só para lanterna do herói + névoa/esporos.
+            var zoneAtmo = FindFirstObjectByType<KharDunZoneAtmosphere>();
             if (_cachedEnvController == null)
             {
                 var envGo = new GameObject("KharDun_DarkCavernAtmosphere");
                 _cachedEnvController = envGo.AddComponent<HD2DEnvironmentController>();
+                // Evita que o HD2D pegue uma luz pontual qualquer como "sol" (FindFirstObjectByType<Light>).
+                if (zoneAtmo != null && zoneAtmo.Sun != null) _cachedEnvController.SunLight = zoneAtmo.Sun;
                 _cachedEnvController.EnsureSetup();
+            }
+            else if (zoneAtmo != null && zoneAtmo.Sun != null)
+            {
+                _cachedEnvController.SunLight = zoneAtmo.Sun;
             }
             Vector3 focus = _heroActor != null ? _heroActor.position : CameraFocusPoint;
             _cachedEnvController.UpdateAtmosphere(0.05f, PlanetDiscover.Core.World.PlanetBiome.Volcanic, false, false, false,
                 isDarkCavern: true, planetId: "planet_khardun", heroFocusWorldPos: focus);
+
+            if (zoneAtmo != null && zoneAtmo.isActiveAndEnabled)
+            {
+                zoneAtmo.SnapToFocus();
+                return;
+            }
 
             // Preserva a legibilidade tática AAA das cavernas grandes de Khar-Dûn B/C (câmera a 24–28m):
             // mantém lanterna do herói + névoa/esporos da Energia Escura ativos, sem esmagar luz/neblina em breu total!

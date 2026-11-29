@@ -465,7 +465,8 @@ namespace PlanetDiscover.Presentation
                 if (active)
                 {
                     _heroDarknessLantern.transform.position = anchor + new Vector3(0f, 2.8f, 0f);
-                    _heroDarknessLantern.intensity = (isCavern ? 3.2f : 2.5f) * subtlePulse;
+                    // Não empilha com as luzes da Fase 1 (cristal/fogo/lava) quando o herói está perto delas.
+                    _heroDarknessLantern.intensity = (isCavern ? 3.2f : 2.5f) * subtlePulse * KharDunEnvLight.LanternScale(0.45f);
                     _heroDarknessLantern.range = isCavern ? 10.8f : 12.8f;
                 }
             }
@@ -475,7 +476,7 @@ namespace PlanetDiscover.Presentation
                 if (active)
                 {
                     _heroWarmEmberLight.transform.position = anchor + new Vector3(0f, 1.05f, 0f);
-                    _heroWarmEmberLight.intensity = (isCavern ? 1.55f : 1.25f) * subtlePulse;
+                    _heroWarmEmberLight.intensity = (isCavern ? 1.55f : 1.25f) * subtlePulse * KharDunEnvLight.LanternScale(0.6f);
                     _heroWarmEmberLight.range = isCavern ? 4.4f : 4.0f;
                 }
             }

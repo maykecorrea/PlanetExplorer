@@ -1,0 +1,78 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Mat_EnvF1_Ground_C
+  m_Shader: {fileID: 4800000, guid: 7d3a5c1e9b2f4a60b8c4d2e1f0a9b3c7, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 1
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: d21f27bf532be5947a60e73691a0a410, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _CaveMap:
+        m_Texture: {fileID: 2800000, guid: 22e205864f950004d9085124804d2cd7, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _CaveNormal:
+        m_Texture: {fileID: 2800000, guid: 3d501243630ddae4d9293c5cec1ace85, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _RockMap:
+        m_Texture: {fileID: 2800000, guid: d21f27bf532be5947a60e73691a0a410, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _RockNormal:
+        m_Texture: {fileID: 2800000, guid: f682d507d84211d43b1468ed82203a0b, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SandMap:
+        m_Texture: {fileID: 2800000, guid: bf3eeb37b9e8a6043ba8ee8d6c331ed6, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SandNormal:
+        m_Texture: {fileID: 2800000, guid: cbfcf88e7c608634b9f0fb6c702d29b3, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _AOStrength: 0.8
+    - _BlendDepth: 0.22
+    - _CaveSmoothness: 0.32
+    - _CaveTiling: 0.67
+    - _Cutoff: 0.5
+    - _HeightBlend: 1.2
+    - _KindBrightness: 0.15
+    - _MacroStrength: 0.22
+    - _MacroTiling: 0.035
+    - _NormalStrength: 0.6
+    - _RockSmoothness: 0.26
+    - _RockTiling: 0.6
+    - _SandSmoothness: 0.1
+    - _SandTiling: 0.8
+    - _VeinDesaturate: 0.35
+    m_Colors:
+    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _CaveTint: {r: 0.8, g: 0.86, b: 1, a: 1}
+    - _RockTint: {r: 0.84, g: 0.89, b: 1, a: 1}
+    - _SandTint: {r: 0.7, g: 0.64, b: 0.56, a: 1}
+    - _VeinGlowColor: {r: 0.025, g: 0.18, b: 0.21, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

@@ -202,7 +202,8 @@ Shader "PlanetDiscover/KharDun/GroundBiomeBlend"
                 // Ruído de baixa frequência (as próprias texturas em escala grande) para as variações abaixo.
                 half lowA = GroundLuma(SAMPLE_TEXTURE2D(_RockMap, sampler_SandMap, input.positionWS.xz * 0.021).rgb);
                 half lowB = GroundLuma(SAMPLE_TEXTURE2D(_SandMap, sampler_SandMap, input.positionWS.zx * 0.013 + 0.37).rgb);
-                half lowN = saturate((lowA - 0.35h) * 2.2h + (lowB - 0.5h));
+                // Normalizado pela média/desvio reais das texturas (ardósia 0,29 ± 0,05; areia 0,65 ± 0,13): 0..1 com média ~0,5.
+                half lowN = saturate(0.5h + (lowA - 0.286h) * 7.0h + (lowB - 0.648h) * 2.5h);
 
                 half4 sand = SAMPLE_TEXTURE2D(_SandMap, sampler_SandMap, uvSand);
                 // Areia: 2ª escala girada (quebra a grade dos pontinhos) + clareia os pontos pretos por manchas.
@@ -216,8 +217,9 @@ Shader "PlanetDiscover/KharDun/GroundBiomeBlend"
                 half4 rock = SAMPLE_TEXTURE2D(_RockMap, sampler_SandMap, uvRock);
                 // Rocha: frestas escuras, topos claros (pela luminância da própria textura) + manchas de uma 2ª rocha.
                 half rockL = GroundLuma(rock.rgb);
-                half cav = smoothstep(0.06h, 0.34h, rockL);
-                rock.rgb *= lerp(1.0h, lerp(0.40h, 1.45h, cav) * lerp(0.78h, 1.22h, lowN), _RockCavity);
+                // Limiares no histograma real da ardósia (p5 0,20 · mediana 0,29 · p95 0,34): frestas de fato escurecem, topos clareiam.
+                half cav = smoothstep(0.20h, 0.32h, rockL);
+                rock.rgb *= lerp(1.0h, lerp(0.50h, 1.40h, cav) * lerp(0.78h, 1.22h, lowN), _RockCavity);
                 float2 uvRock2 = input.uv * _Rock2Tiling;
                 half4 rock2 = SAMPLE_TEXTURE2D(_Rock2Map, sampler_SandMap, uvRock2) * _Rock2Tint;
                 half r2 = _Rock2Mix * smoothstep(0.30h, 0.62h, lowN + (1.0h - cav) * 0.30h);
