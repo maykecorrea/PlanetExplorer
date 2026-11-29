@@ -296,10 +296,10 @@ namespace PlanetDiscover.Presentation.UI
             _glow = new VisualElement { pickingMode = PickingMode.Ignore, name = "Glow" };
             _glow.style.position = Position.Absolute;
             _glow.style.left = 0; _glow.style.right = 0;
-            _glow.style.bottom = 0;
+            _glow.style.top = 0.75f - glowHeight * 0.5f;   // halo centrado na linha
             _glow.style.height = glowHeight;
             _glow.style.backgroundImage = new StyleBackground(CosmicNeonTheme.GlowStrip);
-            _glow.style.unityBackgroundImageTintColor = new Color(0.30f, 0.80f, 1f, 0.32f);
+            _glow.style.unityBackgroundImageTintColor = new Color(0.30f, 0.80f, 1f, 0.55f);
             Add(_glow);
             _core = new VisualElement { pickingMode = PickingMode.Ignore, name = "Core" };
             _core.style.position = Position.Absolute;

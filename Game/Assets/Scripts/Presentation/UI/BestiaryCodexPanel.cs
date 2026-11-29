@@ -182,7 +182,7 @@ namespace PlanetDiscover.Presentation.UI
             header.Add(closeBtn);
             window.Add(header);
 
-            var underline = new CosmicNeonLineElement(12f);
+            var underline = new CosmicNeonLineElement(10f);
             underline.style.marginTop = 12;
             underline.style.marginBottom = 12;
             window.Add(underline);
@@ -375,6 +375,16 @@ namespace PlanetDiscover.Presentation.UI
                 cardBtn.style.paddingLeft = 8; cardBtn.style.paddingRight = 8;
                 cardBtn.style.paddingTop = 8; cardBtn.style.paddingBottom = 8;
                 cardBtn.style.color = Color.white;
+                if (selected)
+                {
+                    // inline: o tema/Harmonize do botão não pode apagar o estado selecionado
+                    var cy = CosmicNeonTheme.NeonCyan;
+                    cardBtn.style.borderTopColor = cardBtn.style.borderBottomColor = cy;
+                    cardBtn.style.borderLeftColor = cardBtn.style.borderRightColor = cy;
+                    cardBtn.style.borderTopWidth = cardBtn.style.borderBottomWidth = 2f;
+                    cardBtn.style.borderLeftWidth = cardBtn.style.borderRightWidth = 2f;
+                    cardBtn.style.backgroundColor = new Color(0.08f, 0.17f, 0.38f, 0.94f);
+                }
 
                 var portrait = BuildMonsterPortraitElement(m, discovered, 96);
                 portrait.style.marginBottom = 6;

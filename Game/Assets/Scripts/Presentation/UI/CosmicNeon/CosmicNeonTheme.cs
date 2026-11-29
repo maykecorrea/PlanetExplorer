@@ -178,14 +178,21 @@ namespace PlanetDiscover.Presentation.UI
             get
             {
                 if (_glowStrip != null) return _glowStrip;
-                const int h = 32;
-                var tex = new Texture2D(4, h, TextureFormat.RGBA32, false)
+                // halo 2D: gaussiana vertical centrada na linha + pontas que somem (nada de faixa chapada)
+                const int w = 64, h = 16;
+                var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
                 { name = "PD_NeonGlowStrip", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.DontSave };
                 for (int y = 0; y < h; y++)
                 {
-                    float v = y / (float)(h - 1);          // 0 base → 1 topo
-                    float a = Mathf.Exp(-v * 4.2f);
-                    for (int x = 0; x < 4; x++) tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                    float v = (y + 0.5f) / h * 2f - 1f;    // -1..1, linha no centro
+                    float vy = Mathf.Exp(-v * v * 5.5f);
+                    for (int x = 0; x < w; x++)
+                    {
+                        float u = (x + 0.5f) / w;
+                        float ends = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(u / 0.22f)) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - u) / 0.22f));
+                        float centre = 0.55f + 0.45f * Mathf.Exp(-(u - 0.5f) * (u - 0.5f) * 6f);
+                        tex.SetPixel(x, y, new Color(1f, 1f, 1f, vy * ends * centre));
+                    }
                 }
                 tex.Apply(false, false);
                 _glowStrip = tex;
