@@ -206,7 +206,7 @@ namespace PlanetDiscover.Editor
             _cam.transform.position = pos;
             _cam.transform.LookAt(look);
             before?.Invoke();
-            if (party != null) { party.ValeriusPortrait?.RenderNow(0.35f); party.HeroPortrait?.RenderNow(0.35f); }
+            if (party != null) { party.ValeriusPortrait?.RenderNow(0.35f); party.RenderDialoguePortraitsNow(0.35f); }
             PrepareCanvases(hideUi);
             _hidden.Clear();
             if (hideUi)

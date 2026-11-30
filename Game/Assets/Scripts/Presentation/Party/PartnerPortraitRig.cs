@@ -32,14 +32,18 @@ namespace PlanetDiscover.Presentation.Party
         private float _t;
         private float _baseYaw = 180f;
 
-        public static PartnerPortraitRig Create(Transform parent, string name, string resourcePath, string profileId, int size = 512)
+        public static PartnerPortraitRig Create(Transform parent, string name, string resourcePath, string profileId, int size = 512, bool transparentBackground = false)
         {
             var go = new GameObject(name);
             if (parent != null) go.transform.SetParent(parent, false);
             var rig = go.AddComponent<PartnerPortraitRig>();
+            rig.TransparentBackground = transparentBackground;
             rig.Build(resourcePath, profileId, size);
             return rig;
         }
+
+        /// <summary>Fundo transparente (retrato sem moldura recortado sobre a caixa de diálogo).</summary>
+        public bool TransparentBackground { get; private set; }
 
         private void Build(string resourcePath, string profileId, int size)
         {
@@ -75,7 +79,7 @@ namespace PlanetDiscover.Presentation.Party
             camGo.transform.SetParent(transform, false);
             var cam = camGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.035f, 0.055f, 0.09f, 1f);
+            cam.backgroundColor = TransparentBackground ? new Color(0f, 0f, 0f, 0f) : new Color(0.035f, 0.055f, 0.09f, 1f);
             cam.cullingMask = 1 << PortraitLayer;
             cam.fieldOfView = FieldOfView;
             cam.nearClipPlane = 0.05f;

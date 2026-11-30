@@ -5,9 +5,10 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
-    /// Pose de chegada de Valerius Korr (igual ao vídeo de introdução): AJOELHADO nos dois joelhos no topo do monte de
-    /// pedras, tronco ereto e solene, cabeça baixa, segurando na horizontal sobre as duas mãos a espada negra com
-    /// rachaduras de lava (mão direita no punho, esquerda por baixo da lâmina, palma para cima).
+    /// Pose de chegada de Valerius Korr (igual ao vídeo de introdução): genuflexão de cavaleiro no topo do afloramento —
+    /// joelho direito na pedra, pé esquerdo plantado à frente —, tronco ereto e solene, cabeça baixa, segurando na
+    /// horizontal, à altura do peito, a espada negra com rachaduras de lava (mão direita no punho, esquerda por baixo
+    /// da lâmina, palma para cima).
     /// Sem clipe novo: parte da pose neutra do Humanoid (músculos zerados) e posiciona os ossos por IK analítico
     /// (dois ossos por membro) a cada LateUpdate, depois do Animator — sem os limites de músculo do avatar, que não
     /// deixam o joelho dobrar o bastante para ajoelhar. Respiração lenta no peito/ombros e a lâmina sobe e desce junto.
@@ -20,9 +21,17 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>Altura (Y mundial) da pedra onde os joelhos apoiam.</summary>
         public float GroundY;
-        /// <summary>Inclinação da coxa para a frente (graus a partir da vertical): 0 = ajoelhado "alto", 90 = sentado nos calcanhares.</summary>
-        public float ThighLeanDegrees = 26f;
-        public float KneeSpreadMeters = 0.17f;
+        /// <summary>Centro da articulação do joelho de apoio acima do topo da pedra (a joelheira encosta).</summary>
+        public float KneeJointAboveStone = 0.06f;
+        /// <summary>Joelho de apoio um pouco à frente do quadril (coxa quase vertical).</summary>
+        public float KneelKneeForward = 0.07f;
+        /// <summary>Tornozelo do pé de trás (dedos dobrados) acima da pedra.</summary>
+        public float AnkleTuckHeight = 0.13f;
+        /// <summary>Pé da frente: tornozelo acima da pedra e distância à frente do quadril.</summary>
+        public float FrontAnkleHeight = 0.09f;
+        public float FrontFootForward = 0.5f;
+        /// <summary>Punho da espada acima da pelve (≈ altura do peito).</summary>
+        public float GripAbovePelvis = 0.40f;
         public float BreathPeriodSeconds = 5.2f;
         [Range(0f, 2f)] public float BreathAmount = 1f;
         public float PhaseOffsetSeconds;
@@ -199,35 +208,38 @@ namespace PlanetDiscover.Presentation
             float breath = 0.5f - 0.5f * Mathf.Cos((t + PhaseOffsetSeconds) * Mathf.PI * 2f / Mathf.Max(0.5f, BreathPeriodSeconds));
             float b = breath * BreathAmount;
 
-            // --- Pernas: joelhos na pedra, coxas inclinadas para a frente, canelas deitadas para trás.
-            float lean = ThighLeanDegrees * Mathf.Deg2Rad;
-            float thigh = Vector3.Distance(_lUpLeg.position, _lLeg.position);
-            float shin = Vector3.Distance(_lLeg.position, _lFoot.position);
-            float kneeClear = 0.015f; // KneelStoneY é o pico da pedra: o joelho assenta um pouco abaixo dele (afunda na superfície irregular, não flutua)
-            // pelve na altura certa para o joelho tocar a pedra
-            float hipDrop = (_hips.position.y - _lUpLeg.position.y);
-            float targetHipsY = GroundY + kneeClear + thigh * Mathf.Cos(lean) + hipDrop;
-            // senta um pouco para trás (o peso do corpo sobre os calcanhares)
-            Vector3 hipsTarget = new Vector3(_hips.position.x, targetHipsY, _hips.position.z) - fwd * 0.05f;
-            _hips.position = hipsTarget;
+            // --- Pernas (genuflexão de cavaleiro): joelho DIREITO na pedra (coxa quase vertical, canela deitada para
+            // trás, dedos dobrados apoiando a ponta do pé); pé ESQUERDO plantado à frente, joelho esquerdo erguido.
+            float thigh = Vector3.Distance(_rUpLeg.position, _rLeg.position);
+            float shin = Vector3.Distance(_rLeg.position, _rFoot.position);
+            float hipDrop = _hips.position.y - _rUpLeg.position.y;
+            Vector3 kneeOff = fwd * KneelKneeForward + right * 0.03f;
+            float kneeY = GroundY + KneeJointAboveStone;
+            float rHipY = kneeY + Mathf.Sqrt(Mathf.Max(0.01f, thigh * thigh - kneeOff.sqrMagnitude));
+            _hips.position = new Vector3(_hips.position.x, rHipY + hipDrop, _hips.position.z);
 
-            foreach (var side in new[] { -1f, 1f })
+            // perna de apoio (joelho no chão)
             {
-                Transform up1 = side < 0 ? _lUpLeg : _rUpLeg, leg = side < 0 ? _lLeg : _rLeg, foot = side < 0 ? _lFoot : _rFoot, toes = side < 0 ? _lToes : _rToes;
-                if (up1 == null || leg == null || foot == null) continue;
-                Vector3 hip = up1.position;
-                Vector3 knee = new Vector3(0f, 0f, 0f) + hip + fwd * (thigh * Mathf.Sin(lean)) + right * (side * KneeSpreadMeters * 0.55f);
-                knee.y = GroundY + kneeClear;
+                Vector3 hip = _rUpLeg.position;
+                Vector3 knee = new Vector3(hip.x, kneeY, hip.z) + kneeOff;
                 knee = hip + (knee - hip).normalized * thigh;
-                // canela deitada para trás, o tornozelo um pouco erguido (dorso do pé na pedra)
-                Vector3 ankle = knee - fwd * (shin * 0.985f) + right * (side * 0.03f);
-                ankle.y = GroundY + 0.12f;
-                ankle = knee + (ankle - knee).normalized * shin;
-                Aim(up1, leg.position, knee);
-                Aim(leg, foot.position, ankle);
-                // pé esticado para trás (ponta do pé apontando para trás e para baixo)
-                Vector3 toePos = toes != null ? toes.position : foot.position + fwd * 0.12f;
-                Aim(foot, toePos, foot.position - fwd * 0.16f - up * 0.06f);
+                float dy = AnkleTuckHeight - KneeJointAboveStone;
+                Vector3 ankle = knee - fwd * Mathf.Sqrt(Mathf.Max(0.01f, shin * shin - dy * dy)) + up * dy + right * 0.02f;
+                Aim(_rUpLeg, _rLeg.position, knee);
+                Aim(_rLeg, _rFoot.position, ankle);
+                // dedos dobrados: o pé quase vertical, a bola do pé na pedra
+                Vector3 toePos = _rToes != null ? _rToes.position : _rFoot.position + fwd * 0.12f;
+                Aim(_rFoot, toePos, _rFoot.position - fwd * 0.045f - up * 0.12f);
+            }
+            // perna da frente (pé plantado, joelho erguido)
+            {
+                Vector3 hip = _lUpLeg.position;
+                Vector3 ankle = new Vector3(hip.x, GroundY + FrontAnkleHeight, hip.z) + fwd * FrontFootForward - right * 0.06f;
+                TwoBone(_lUpLeg, _lLeg, _lFoot, ankle, fwd + up * 0.35f - right * 0.1f);
+                Vector3 toePos = _lToes != null ? _lToes.position : _lFoot.position + fwd * 0.12f;
+                Vector3 toeTarget = _lFoot.position + fwd * 0.14f;
+                toeTarget.y = GroundY + 0.035f;
+                Aim(_lFoot, toePos, toeTarget);
             }
 
             // --- Tronco: ereto e solene, leve inclinação para a frente, cabeça baixa (olhar para a lâmina).
@@ -237,12 +249,12 @@ namespace PlanetDiscover.Presentation
             Bend(_neck, right, 8f);
             Bend(_head, right, 13f + 0.8f * b);
 
-            // --- Espada na horizontal à frente da cintura (punho na mão direita, lâmina para a esquerda dele).
+            // --- Espada na horizontal à altura do peito (punho na mão direita, lâmina para a esquerda dele, apoiada na palma esquerda).
             Vector3 pelvis = _hips.position;
-            float rise = 0.006f * b;
-            Vector3 grip = pelvis + up * (0.09f + rise) + fwd * 0.40f + right * 0.28f;
+            float rise = 0.008f * b;
+            Vector3 grip = pelvis + up * (GripAbovePelvis + rise) + fwd * 0.36f + right * 0.27f;
             Vector3 bladeDir = (-right + fwd * 0.03f).normalized;
-            Vector3 support = grip + bladeDir * 0.60f - up * 0.035f;
+            Vector3 support = grip + bladeDir * 0.56f - up * 0.03f;
 
             if (_rShoulder != null) Bend(_rShoulder, fwd, -3f + 2f * b);
             if (_lShoulder != null) Bend(_lShoulder, fwd, 3f - 2f * b);
