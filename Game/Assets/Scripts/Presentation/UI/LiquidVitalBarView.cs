@@ -41,9 +41,9 @@ namespace PlanetDiscover.Presentation.UI
         public const float BarGapPx = 6f;
 
         // Rubi (HP) e safira (MP); o brilho da safira segue PDDesignSystem.SapphireBorder/CyanAccent.
-        public static readonly Color HpLiquid = new Color(0.72f, 0.04f, 0.12f, 1f);
+        public static readonly Color HpLiquid = new Color(0.62f, 0.02f, 0.09f, 1f);
         public static readonly Color HpDeep = new Color(0.26f, 0.01f, 0.05f, 1f);
-        public static readonly Color HpHi = new Color(1.00f, 0.40f, 0.44f, 1f);
+        public static readonly Color HpHi = new Color(1.00f, 0.30f, 0.34f, 1f);
         public static readonly Color HpGhost = new Color(0.42f, 0.05f, 0.10f, 0.62f);
         public static readonly Color MpLiquid = new Color(0.10f, 0.42f, 0.88f, 1f);
         public static readonly Color MpDeep = new Color(0.02f, 0.08f, 0.27f, 1f);

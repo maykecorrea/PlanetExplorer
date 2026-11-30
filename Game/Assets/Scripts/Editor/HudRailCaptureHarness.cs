@@ -41,7 +41,7 @@ namespace PlanetDiscover.Editor
         private static int _wait;
         private static string _openScene;
         private static KharDunSceneRuntimeController _ctrl;
-        private static Camera _cam;
+        private static Camera _cam, _uiCam;
         private static RenderTexture _rt, _uiRt;
         private static UIDocument _lootDoc;
         private static double _deadline;
@@ -64,6 +64,17 @@ namespace PlanetDiscover.Editor
                 Jobs.Add(new Job { Scene = "B", W = res.x, H = res.y, Variant = "recolhido" });
             }
             Jobs.Add(new Job { Scene = "C", W = 1920, H = 1080, Variant = "aberto" });
+            string only = Environment.GetEnvironmentVariable("PD_HUD_CAPTURE_ONLY"); // ex.: "caverna_aberto_1366,koor"
+            if (!string.IsNullOrEmpty(only))
+            {
+                var keys = only.Split(',');
+                Jobs.RemoveAll(j =>
+                {
+                    string id = $"{SceneLabel(j.Scene)}_{j.Variant}_{j.W}";
+                    foreach (var k in keys) if (id.StartsWith(k.Trim())) return false;
+                    return true;
+                });
+            }
             _job = 0;
             _wait = -1;
             _deadline = EditorApplication.timeSinceStartup + 780.0;
@@ -121,6 +132,7 @@ namespace PlanetDiscover.Editor
             _rt = new RenderTexture(j.W, j.H, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
             _rt.Create();
             _cam.targetTexture = _rt;
+            if (_uiCam != null) _uiCam.targetTexture = _rt;
             if (_uiRt != null) _uiRt.Release();
             _uiRt = new RenderTexture(j.W, j.H, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             _uiRt.Create();
@@ -195,6 +207,20 @@ namespace PlanetDiscover.Editor
             urp.renderPostProcessing = true;
             urp.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
 
+            // HUD em câmera própria, sem pós-processo: no jogo os canvases são Overlay e não pegam
+            // exposição/vinheta da caverna (antes a captura escurecia o HUD todo na zona B).
+            var uiGo = new GameObject("HudCaptureUICam");
+            _uiCam = uiGo.AddComponent<Camera>();
+            _uiCam.clearFlags = CameraClearFlags.Nothing;
+            _uiCam.cullingMask = 1 << 5;
+            _uiCam.orthographic = true;
+            _uiCam.nearClipPlane = 0.1f;
+            _uiCam.farClipPlane = 50f;
+            _uiCam.enabled = false;
+            var uiUrp = uiGo.AddComponent<UniversalAdditionalCameraData>();
+            uiUrp.renderPostProcessing = false;
+            uiUrp.antialiasing = AntialiasingMode.None;
+
             // loot de um abate (raridades variadas + XP/Soberanos)
             var drops = new List<RolledDropResult>
             {
@@ -220,6 +246,11 @@ namespace PlanetDiscover.Editor
             TickMinimap(0f);
             Canvas.ForceUpdateCanvases();
             _cam.Render();
+            if (_uiCam != null)
+            {
+                _uiCam.targetTexture = _rt;
+                _uiCam.Render();
+            }
             var prev = RenderTexture.active;
             RenderTexture.active = _rt;
             var shot = new Texture2D(j.W, j.H, TextureFormat.RGBA32, false, false);
@@ -279,10 +310,13 @@ namespace PlanetDiscover.Editor
             foreach (var c in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 if (!c.isRootCanvas) continue;
-                if (c.renderMode == RenderMode.ScreenSpaceOverlay || c.worldCamera == _cam)
+                var target = _uiCam != null ? _uiCam : _cam;
+                if (c.renderMode == RenderMode.ScreenSpaceOverlay || c.worldCamera == _cam || c.worldCamera == target)
                 {
                     c.renderMode = RenderMode.ScreenSpaceCamera;
-                    c.worldCamera = _cam;
+                    c.worldCamera = target;
+                    if (target == _uiCam)
+                        foreach (var t in c.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 5;
                     c.planeDistance = Mathf.Max(0.32f, 1f - c.sortingOrder * 0.0002f);
                 }
                 var sc = c.GetComponent<CanvasScaler>();
