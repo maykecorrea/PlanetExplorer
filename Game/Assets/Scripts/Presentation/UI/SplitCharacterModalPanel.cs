@@ -21,11 +21,10 @@ namespace PlanetDiscover.Presentation.UI
     }
 
     /// <summary>
-    /// Ficha / inventário em barra lateral direita (AAA):
-    /// - Painel ancorado à direita, altura quase cheia com margens, sem escurecer o centro nem cobrir o herói no mundo.
-    /// - Recua o minimapa, o rastreador de missão e o DPS; a skill bar do centro-inferior permanece visível.
-    /// - Abas (Inventário, Equipamentos, Consumíveis, Habilidades, Level Up), drag/equip, tooltips e navegação no gamepad iguais.
-    /// - Preview 3D compacto no topo da barra (o herói do mundo fica visível no centro).
+    /// Ficha / inventário em TELA CHEIA (Full Screen AAA — sem meia tela):
+    /// - Ocupa 100% da tela em 2 colunas lado a lado: conteúdo da aba à esquerda (~60%) e palco 3D amplo do herói à direita (~40%).
+    /// - Abas no topo (Inventário, Equipamentos, Itens, Magias, Nível), drag/equip, tooltips de comparação, gemas e suporte a gamepad.
+    /// - Palco 3D com Idle ereto limpo, rotação por mouse (arrastar), botões ou analógico direito do controle.
     /// </summary>
     public sealed class SplitCharacterModalPanel : MonoBehaviour
     {
@@ -64,6 +63,10 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _hoverCompareTooltip;
         private float _lastBagItemClickTime;
         private string _lastBagClickedPlacementId = "";
+
+        // Estado de rotação do herói 3D por arraste do mouse no palco
+        private bool _isDraggingHeroStage;
+        private float _lastHeroDragX;
 
         private readonly Dictionary<CharacterModalTab, Button> _tabButtons = new Dictionary<CharacterModalTab, Button>();
 
@@ -118,17 +121,23 @@ namespace PlanetDiscover.Presentation.UI
             _activeTab = tab;
             if (tab == CharacterModalTab.Inventory) PlanetDiscover.Presentation.Audio.SfxBus.HintNextPanel(PlanetDiscover.Presentation.Audio.SfxBus.InventoryPanelHint); // abre na aba Inventário: ui/inventory_open (SfxEventRouter)
             _ui.OpenExclusive(ExclusivePanelId.SplitCharacterModal);
+            HudSafeArea.SetRightInset(0f);
             ApplySidebarLayoutFromOverlay();
             SyncTabActiveVisuals();
             RefreshActiveTabContent();
             if (_heroStage != null)
+            {
+                _heroStage.SetStageVisible(true);
                 _heroStage.RenderSingleFrame();
+            }
         }
 
         public void Close()
         {
             CancelActiveBagDrag();
             HideHoverComparisonTooltip();
+            _isDraggingHeroStage = false;
+            _heroStage?.SetStageVisible(false);
             HudSafeArea.SetRightInset(0f);
             _ui.CloseAll();
         }
@@ -199,7 +208,15 @@ namespace PlanetDiscover.Presentation.UI
             _overlay = new VisualElement();
             _overlay.name = "character_sidebar_overlay";
             _overlay.AddToClassList("pd-sidebar-overlay");
-            _overlay.pickingMode = PickingMode.Ignore;
+            _overlay.AddToClassList("pd-fullscreen-modal-overlay");
+            _overlay.pickingMode = PickingMode.Position;
+            _overlay.style.position = Position.Absolute;
+            _overlay.style.left = 0;
+            _overlay.style.top = 0;
+            _overlay.style.right = 0;
+            _overlay.style.bottom = 0;
+            _overlay.style.width = Length.Percent(100);
+            _overlay.style.height = Length.Percent(100);
             _overlay.RegisterCallback<GeometryChangedEvent>(evt =>
             {
                 if (evt.newRect.width < 2f || evt.newRect.height < 2f) return;
@@ -210,6 +227,7 @@ namespace PlanetDiscover.Presentation.UI
             panel.name = "character_sidebar_panel";
             panel.AddToClassList("pd-panel");
             panel.AddToClassList("pd-inventory-sidebar");
+            panel.AddToClassList("pd-fullscreen-character-panel");
             panel.pickingMode = PickingMode.Position;
             _sidebarPanel = panel;
             ApplySidebarOrnateFrame(panel);
@@ -220,7 +238,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var title = new Label("FICHA / INVENTÁRIO");
             title.AddToClassList("pd-title");
-            title.style.fontSize = 16;
+            title.style.fontSize = 20;
             title.style.flexGrow = 1;
             title.style.whiteSpace = WhiteSpace.NoWrap;
             title.style.overflow = Overflow.Hidden;
@@ -247,26 +265,40 @@ namespace PlanetDiscover.Presentation.UI
 
             panel.Add(tabsBar);
 
-            // Coluna: preview 3D compacto no topo, conteúdo da aba abaixo
+            // Corpo Full Screen em 2 colunas lado a lado: conteúdo amplo à esquerda + palco 3D majestoso do herói à direita
             var split = new VisualElement();
+            split.name = "character_fullscreen_split";
             split.AddToClassList("pd-split-container");
             split.AddToClassList("pd-sidebar-split");
+            split.style.flexDirection = FlexDirection.Row;
+            split.style.flexGrow = 1;
+            split.style.flexShrink = 1;
+            split.style.minHeight = 0;
 
             _leftContentContainer = new VisualElement();
             _leftContentContainer.name = "character_sidebar_content";
             _leftContentContainer.AddToClassList("pd-split-left");
             // O conteúdo de cada aba fica recortado dentro do painel (nada vaza pela borda).
             _leftContentContainer.style.overflow = Overflow.Hidden;
-            _leftContentContainer.style.flexGrow = 1;
+            _leftContentContainer.style.flexGrow = 1.5f;
             _leftContentContainer.style.flexShrink = 1;
+            _leftContentContainer.style.flexBasis = 0;
+            _leftContentContainer.style.minWidth = 0;
             _leftContentContainer.style.minHeight = 0;
 
             _rightHeroContainer = new VisualElement();
+            _rightHeroContainer.name = "character_hero_showcase_column";
             _rightHeroContainer.AddToClassList("pd-split-right");
+            _rightHeroContainer.style.flexGrow = 1f;
+            _rightHeroContainer.style.flexShrink = 1;
+            _rightHeroContainer.style.flexBasis = 0;
+            _rightHeroContainer.style.minWidth = 300;
+            _rightHeroContainer.style.minHeight = 0;
+            _rightHeroContainer.style.overflow = Overflow.Hidden;
             BuildRightHeroColumn(_rightHeroContainer);
 
-            split.Add(_rightHeroContainer);
             split.Add(_leftContentContainer);
+            split.Add(_rightHeroContainer);
             panel.Add(split);
 
             _overlay.Add(panel);
@@ -287,40 +319,40 @@ namespace PlanetDiscover.Presentation.UI
 
         private void ApplySidebarLayout(float screenWidth, float screenHeight)
         {
-            var geo = InventorySidebarLayout.Compute(screenWidth, screenHeight);
             if (_sidebarPanel != null)
             {
+                // Full Screen total: ocupa 100% da largura e 100% da altura da tela (nada de meia tela!).
                 _sidebarPanel.style.position = Position.Absolute;
-                _sidebarPanel.style.right = InventorySidebarLayout.HorizontalMargin;
-                _sidebarPanel.style.top = geo.TopMargin;
-                // Sob medida: a altura acompanha o conteúdo da aba, limitada ao espaço livre da tela.
-                _sidebarPanel.style.bottom = StyleKeyword.Auto;
-                _sidebarPanel.style.width = geo.Width;
-                _sidebarPanel.style.height = StyleKeyword.Auto;
-                _sidebarPanel.style.maxHeight = geo.Height;
-                _sidebarPanel.style.minWidth = InventorySidebarLayout.MinWidth;
-                _sidebarPanel.style.maxWidth = InventorySidebarLayout.MaxWidth;
+                _sidebarPanel.style.left = 0f;
+                _sidebarPanel.style.top = 0f;
+                _sidebarPanel.style.right = 0f;
+                _sidebarPanel.style.bottom = 0f;
+                _sidebarPanel.style.width = Length.Percent(100);
+                _sidebarPanel.style.height = Length.Percent(100);
+                _sidebarPanel.style.minWidth = StyleKeyword.Auto;
+                _sidebarPanel.style.maxWidth = StyleKeyword.None;
+                _sidebarPanel.style.maxHeight = StyleKeyword.None;
             }
 
-            float heroH = InventorySidebarLayout.HeroPreviewHeight(geo.Height);
+            float stageSize = InventorySidebarLayout.FullScreenHeroStageSize(screenWidth, screenHeight);
             if (_heroPedestalBox != null)
             {
                 _heroPedestalBox.style.width = Length.Percent(100);
-                _heroPedestalBox.style.height = heroH;
+                _heroPedestalBox.style.height = Length.Percent(100);
             }
             if (_heroStageSquare != null)
             {
-                // Palco quadrado (arte do pedestal 1:1); o RenderTexture 4:5 entra centrado, sem esticar.
-                _heroStageSquare.style.width = heroH;
-                _heroStageSquare.style.height = heroH;
+                // Palco quadrado amplo (arte do pedestal 1:1); o RenderTexture 4:5 (768x960) entra centrado, sem esticar.
+                _heroStageSquare.style.width = stageSize;
+                _heroStageSquare.style.height = stageSize;
             }
 
-            float newStep = InventorySidebarLayout.CellStepFor(geo.Width, geo.Height, heroH);
+            float newStep = InventorySidebarLayout.FullScreenCellStepFor(screenWidth, screenHeight);
             bool cellChanged = !Mathf.Approximately(newStep, _inventoryCellStep);
             _inventoryCellStep = newStep;
 
             if (IsOpen)
-                HudSafeArea.SetRightInset(geo.RightInset);
+                HudSafeArea.SetRightInset(0f);
             if (cellChanged && IsOpen && _activeTab == CharacterModalTab.Inventory)
                 RebuildLeftContent();
         }
@@ -528,7 +560,7 @@ namespace PlanetDiscover.Presentation.UI
             _heroInfoName.text = _unit != null && !string.IsNullOrEmpty(_unit.Name) ? _unit.Name : "Herói";
             _heroInfoLevel.text = $"Nível {(_unit != null ? _unit.Level : 1)}";
             _heroInfoVitals.text = _unit != null
-                ? $"<color=#FF6B6B>HP</color> {_unit.CurrentHp}/{_unit.MaxHp}\n<color=#6CB8FF>MP</color> {_unit.CurrentMp}/{_unit.MaxMp}"
+                ? $"<color=#FF6B6B>HP</color> {_unit.CurrentHp}/{_unit.MaxHp}   ·   <color=#6CB8FF>MP</color> {_unit.CurrentMp}/{_unit.MaxMp}"
                 : "";
         }
 
@@ -792,18 +824,18 @@ namespace PlanetDiscover.Presentation.UI
             if (string.IsNullOrEmpty(_selectedSkillId) && catalogNodes.Count > 0)
                 _selectedSkillId = catalogNodes[0].SkillId;
 
-            // 3 colunas que ocupam a largura útil da barra (sem sobra à direita, sem vazar).
+            // 4 colunas aproveitando a largura Full Screen da coluna esquerda (sem sobra à direita, sem vazar).
             int nodeIndex = 0;
             foreach (var node in catalogNodes)
             {
                 var capturedNode = node;
                 var card = new VisualElement();
-                card.style.width = Length.Percent(32f);
-                card.style.minHeight = 76;
-                card.style.marginRight = (nodeIndex % 3 == 2) ? Length.Percent(0f) : Length.Percent(2f);
-                card.style.marginBottom = 8;
+                card.style.width = Length.Percent(23.5f);
+                card.style.minHeight = 62;
+                card.style.marginRight = (nodeIndex % 4 == 3) ? Length.Percent(0f) : Length.Percent(2f);
+                card.style.marginBottom = 6;
                 nodeIndex++;
-                SetPadding(card.style, 8);
+                SetPadding(card.style, 6);
                 card.style.backgroundColor = new Color(0.06f, 0.09f, 0.16f, 0.9f);
                 SetBorderWidth(card.style, 1);
                 SetBorderColor(card.style, _selectedSkillId == capturedNode.SkillId
@@ -2432,43 +2464,48 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         // =========================================================================
-        // 5. COLUNA DA DIREITA: HERÓI 3D NO PEDESTAL GIRATÓRIO (Prints 1 e 2)
+        // =========================================================================
+        // 5. COLUNA DA DIREITA (FULL SCREEN): HERÓI 3D EM DESTAQUE NO PEDESTAL GIRATÓRIO
         // =========================================================================
         private void BuildRightHeroColumn(VisualElement rightCol)
         {
             rightCol.Clear();
 
-            // Faixa do preview: [nome / nível / HP-MP] [palco quadrado com o herói sobre o pedestal] [girar]
+            // Coluna vertical cheia: [identidade no topo] [palco 3D amplo ao centro] [controles de rotação embaixo]
             var pedestalBox = new VisualElement { name = "hero_preview_box" };
             _heroPedestalBox = pedestalBox;
-            pedestalBox.style.flexDirection = FlexDirection.Row;
+            pedestalBox.style.flexDirection = FlexDirection.Column;
             pedestalBox.style.alignItems = Align.Center;
-            pedestalBox.style.justifyContent = Justify.Center;
+            pedestalBox.style.justifyContent = Justify.SpaceBetween;
             pedestalBox.style.width = Length.Percent(100);
-            pedestalBox.style.height = InventorySidebarLayout.HeroPreviewHeight(1048f);
-            pedestalBox.style.flexShrink = 0;
+            pedestalBox.style.height = Length.Percent(100);
+            pedestalBox.style.flexGrow = 1;
+            pedestalBox.style.flexShrink = 1;
+            pedestalBox.style.minHeight = 0;
+            pedestalBox.style.paddingTop = 8;
+            pedestalBox.style.paddingBottom = 8;
 
             var infoCol = new VisualElement { name = "hero_preview_info" };
-            infoCol.style.flexGrow = 1;
-            infoCol.style.flexShrink = 1;
-            infoCol.style.flexBasis = 0;
-            infoCol.style.minWidth = 0;
-            infoCol.style.alignSelf = Align.Stretch;
-            infoCol.style.justifyContent = Justify.FlexEnd;
-            infoCol.style.paddingBottom = 16;
+            infoCol.style.flexDirection = FlexDirection.Column;
+            infoCol.style.alignItems = Align.Center;
+            infoCol.style.flexShrink = 0;
+            infoCol.style.marginBottom = 8;
             _heroInfoName = new Label();
             _heroInfoName.AddToClassList("pd-title");
-            _heroInfoName.style.fontSize = 22;
+            _heroInfoName.style.fontSize = 26;
             _heroInfoName.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _heroInfoName.style.unityTextAlign = TextAnchor.MiddleCenter;
             _heroInfoName.style.marginBottom = 2;
             _heroInfoName.style.whiteSpace = WhiteSpace.Normal;
             _heroInfoLevel = new Label();
             _heroInfoLevel.style.fontSize = 15;
-            _heroInfoLevel.style.color = new Color(0.62f, 0.75f, 0.9f);
-            _heroInfoLevel.style.marginBottom = 8;
+            _heroInfoLevel.style.color = new Color(0.62f, 0.78f, 0.96f);
+            _heroInfoLevel.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _heroInfoLevel.style.marginBottom = 4;
             _heroInfoVitals = new Label();
-            _heroInfoVitals.style.fontSize = 14;
-            _heroInfoVitals.style.color = new Color(0.9f, 0.94f, 1f);
+            _heroInfoVitals.style.fontSize = 15;
+            _heroInfoVitals.style.color = new Color(0.92f, 0.96f, 1f);
+            _heroInfoVitals.style.unityTextAlign = TextAnchor.MiddleCenter;
             _heroInfoVitals.enableRichText = true;
             infoCol.Add(_heroInfoName);
             infoCol.Add(_heroInfoLevel);
@@ -2476,14 +2513,42 @@ namespace PlanetDiscover.Presentation.UI
 
             var stage = new VisualElement { name = "hero_preview_stage" };
             _heroStageSquare = stage;
+            float initialStageSize = InventorySidebarLayout.FullScreenHeroStageSize(1920f, 1080f);
+            stage.style.width = initialStageSize;
+            stage.style.height = initialStageSize;
             stage.style.flexShrink = 0;
             stage.style.position = Position.Relative;
+            stage.tooltip = "Arraste para girar o personagem 3D";
             var pedestalTex = Resources.Load<Texture2D>("Textures/UI/panels/bg_hero_pedestal_sidebar");
             if (pedestalTex != null)
             {
                 stage.style.backgroundImage = new StyleBackground(pedestalTex);
                 stage.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
             }
+
+            // Arrastar com o mouse diretamente sobre o pedestal gira o herói 3D ao vivo
+            stage.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (evt.button != 0) return;
+                _isDraggingHeroStage = true;
+                _lastHeroDragX = evt.position.x;
+                stage.CapturePointer(evt.pointerId);
+            });
+            stage.RegisterCallback<PointerMoveEvent>(evt =>
+            {
+                if (!_isDraggingHeroStage || _heroStage == null) return;
+                float dx = evt.position.x - _lastHeroDragX;
+                _lastHeroDragX = evt.position.x;
+                if (Mathf.Abs(dx) > 0.05f)
+                    _heroStage.RotateCharacter(-dx * 0.55f);
+            });
+            stage.RegisterCallback<PointerUpEvent>(evt =>
+            {
+                if (!_isDraggingHeroStage) return;
+                _isDraggingHeroStage = false;
+                if (stage.HasPointerCapture(evt.pointerId))
+                    stage.ReleasePointer(evt.pointerId);
+            });
 
             _hero3DImage = new Image { name = "hero_preview_rt" };
             _hero3DImage.scaleMode = ScaleMode.ScaleToFit;
@@ -2498,38 +2563,47 @@ namespace PlanetDiscover.Presentation.UI
             stage.Add(_hero3DImage);
 
             var rotCol = new VisualElement { name = "hero_preview_rotate" };
-            rotCol.style.flexGrow = 1;
-            rotCol.style.flexShrink = 1;
-            rotCol.style.flexBasis = 0;
-            rotCol.style.minWidth = 0;
-            rotCol.style.alignSelf = Align.Stretch;
+            rotCol.style.flexShrink = 0;
             rotCol.style.flexDirection = FlexDirection.Row;
-            rotCol.style.justifyContent = Justify.FlexEnd;
-            rotCol.style.alignItems = Align.FlexEnd;
-            rotCol.style.paddingBottom = 16;
+            rotCol.style.justifyContent = Justify.Center;
+            rotCol.style.alignItems = Align.Center;
+            rotCol.style.marginTop = 8;
 
             var rotLeft = new Button(() =>
             {
-                if (_heroStage != null) _heroStage.RotateCharacter(-15f);
-            }) { text = "◂" };
+                if (_heroStage != null) _heroStage.RotateCharacter(-20f);
+            }) { text = "◂  Girar" };
             rotLeft.AddToClassList("pd-btn-secondary");
             rotLeft.style.marginRight = 8;
-            rotLeft.style.width = 36;
-            rotLeft.style.height = 28;
-            SetPadding(rotLeft.style, 0f);
+            rotLeft.style.height = 32;
+            rotLeft.style.paddingLeft = 14;
+            rotLeft.style.paddingRight = 14;
             rotLeft.tooltip = "Girar esquerda";
+
+            var rotReset = new Button(() =>
+            {
+                if (_heroStage != null)
+                    _heroStage.RotateCharacter(Mathf.DeltaAngle(_heroStage.YawDegrees, Hero3DInspectionStage.DefaultYawDegrees));
+            }) { text = "↺  Frente" };
+            rotReset.AddToClassList("pd-btn-secondary");
+            rotReset.style.marginRight = 8;
+            rotReset.style.height = 32;
+            rotReset.style.paddingLeft = 12;
+            rotReset.style.paddingRight = 12;
+            rotReset.tooltip = "Centralizar frente";
 
             var rotRight = new Button(() =>
             {
-                if (_heroStage != null) _heroStage.RotateCharacter(15f);
-            }) { text = "▸" };
+                if (_heroStage != null) _heroStage.RotateCharacter(20f);
+            }) { text = "Girar  ▸" };
             rotRight.AddToClassList("pd-btn-secondary");
-            rotRight.style.width = 36;
-            rotRight.style.height = 28;
-            SetPadding(rotRight.style, 0f);
+            rotRight.style.height = 32;
+            rotRight.style.paddingLeft = 14;
+            rotRight.style.paddingRight = 14;
             rotRight.tooltip = "Girar direita";
 
             rotCol.Add(rotLeft);
+            rotCol.Add(rotReset);
             rotCol.Add(rotRight);
 
             pedestalBox.Add(infoCol);

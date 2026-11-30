@@ -120,5 +120,38 @@ namespace PlanetDiscover.Presentation.UI
         {
             return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
         }
+
+        // ===== Layout Full Screen da Ficha / Inventário (100% da tela, sem meia tela) =====
+        public const float FullScreenPadding = 16f;
+        public const float FullScreenHeaderAndTabsHeight = 176f;
+        public const float FullScreenLeftColumnFraction = 0.60f;
+        public const float FullScreenMinCellStep = 34f;
+        public const float FullScreenMaxCellStep = 76f;
+        public const float FullScreenHeroStageMinSize = 240f;
+        public const float FullScreenHeroStageMaxSize = 680f;
+
+        /// <summary>Tamanho quadrado do palco 3D do herói na coluna direita em modo Full Screen.</summary>
+        public static float FullScreenHeroStageSize(float screenWidth, float screenHeight)
+        {
+            float innerW = Mathf.Max(320f, screenWidth - 2f * FullScreenPadding);
+            float rightW = innerW * (1f - FullScreenLeftColumnFraction) - 32f;
+            float bodyH = Mathf.Max(260f, screenHeight - FullScreenHeaderAndTabsHeight - 2f * FullScreenPadding);
+            // Reserva espaço vertical para nome/nível/vitais no topo e botões de rotação abaixo do pedestal.
+            float availH = bodyH - 170f;
+            return Mathf.Round(Mathf.Clamp(Mathf.Min(rightW, availH), FullScreenHeroStageMinSize, FullScreenHeroStageMaxSize));
+        }
+
+        /// <summary>Passo de cada célula da grade 10×8 na coluna esquerda em modo Full Screen (sem cortar e sem precisar rolar).</summary>
+        public static float FullScreenCellStepFor(float screenWidth, float screenHeight)
+        {
+            float innerW = Mathf.Max(400f, screenWidth - 2f * FullScreenPadding);
+            float leftW = innerW * FullScreenLeftColumnFraction - 36f;
+            float bodyH = Mathf.Max(260f, screenHeight - FullScreenHeaderAndTabsHeight - 2f * FullScreenPadding);
+            // Reserva ~128 px verticais para pílulas peso/moedas + barra de ação de item selecionado + folga.
+            float gridAvailH = Mathf.Max(240f, bodyH - 128f);
+            float byW = Mathf.Floor((leftW - 14f) / 10f);
+            float byH = Mathf.Floor((gridAvailH - 14f) / 8f);
+            return Mathf.Clamp(Mathf.Min(byW, byH), FullScreenMinCellStep, FullScreenMaxCellStep);
+        }
     }
 }

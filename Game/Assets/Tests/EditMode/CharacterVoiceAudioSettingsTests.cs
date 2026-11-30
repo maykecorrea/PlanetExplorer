@@ -104,7 +104,7 @@ namespace PlanetDiscover.Tests
                 panel.Initialize(ui);
                 panel.Open(returnToMainMenu: false, initialTabIndex: 1);
 
-                var root = ui.RootElement;
+                var root = ui.Root;
                 Assert.IsNotNull(root);
                 bool hasMusic = false, hasSfx = false, hasVoices = false;
                 root.Query<Label>().ForEach(lbl =>

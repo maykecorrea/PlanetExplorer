@@ -101,7 +101,7 @@ namespace PlanetDiscover.Presentation.UI
             backdrop.style.backgroundColor = BgBackdrop;
             backdrop.style.justifyContent = Justify.Center;
             backdrop.style.alignItems = Align.Center;
-            SetPadding(backdrop, 24, 24);
+            SetPadding(backdrop, 16, 16);
 
             var window = new VisualElement();
             window.AddToClassList("pd-glass");
@@ -113,33 +113,35 @@ namespace PlanetDiscover.Presentation.UI
             window.style.borderTopWidth = 2;
             window.style.borderTopColor = CyanAccent;
             SetUniformRadius(window, 12);
-            SetPadding(window, 22, 26);
+            SetPadding(window, 16, 20);
 
             // Header padronizado
             var header = new VisualElement();
             header.style.flexDirection = FlexDirection.Row;
             header.style.justifyContent = Justify.SpaceBetween;
             header.style.alignItems = Align.FlexStart;
-            header.style.marginBottom = 10;
+            header.style.marginBottom = 6;
+            header.style.flexShrink = 0;
 
             var titleCol = new VisualElement();
             titleCol.style.flexDirection = FlexDirection.Column;
             titleCol.style.flexShrink = 1;
+            titleCol.style.paddingRight = 12;
 
             if (!string.IsNullOrEmpty(kickerText))
             {
                 var kicker = new Label(kickerText);
-                kicker.style.fontSize = 11;
-                kicker.style.letterSpacing = 1.8f;
+                kicker.style.fontSize = 10;
+                kicker.style.letterSpacing = 1.6f;
                 kicker.style.color = CyanAccent;
                 kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
-                kicker.style.marginBottom = 3;
+                kicker.style.marginBottom = 2;
                 titleCol.Add(kicker);
             }
 
             var title = new Label(titleText);
             title.AddToClassList("pd-title");
-            title.style.fontSize = 24;
+            title.style.fontSize = 20;
             title.style.color = GoldTitle;
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
             titleCol.Add(title);
@@ -147,7 +149,7 @@ namespace PlanetDiscover.Presentation.UI
             if (!string.IsNullOrEmpty(subtitleText))
             {
                 var sub = new Label(subtitleText);
-                sub.style.fontSize = 12;
+                sub.style.fontSize = 11;
                 sub.style.color = TextMuted;
                 sub.style.marginTop = 2;
                 sub.style.whiteSpace = WhiteSpace.Normal;
@@ -157,7 +159,8 @@ namespace PlanetDiscover.Presentation.UI
 
             if (onClose != null)
             {
-                var closeBtn = CreateButton("✕  FECHAR", PDButtonStyle.Neutral, onClose, height: 34f);
+                var closeBtn = CreateButton("✕  FECHAR", PDButtonStyle.Neutral, onClose, height: 30f);
+                closeBtn.style.fontSize = 11.5f;
                 closeBtn.style.marginBottom = 0;
                 closeBtn.style.flexShrink = 0;
                 header.Add(closeBtn);
@@ -169,6 +172,7 @@ namespace PlanetDiscover.Presentation.UI
             body.style.flexDirection = FlexDirection.Column;
             body.style.flexGrow = 1;
             body.style.flexShrink = 1;
+            body.style.minHeight = 0;
             window.Add(body);
 
             backdrop.Add(window);
@@ -184,8 +188,9 @@ namespace PlanetDiscover.Presentation.UI
             line.style.height = 1;
             line.style.width = Length.Percent(100);
             line.style.backgroundColor = new Color(0.84f, 0.70f, 0.33f, 0.30f);
-            line.style.marginTop = 6;
-            line.style.marginBottom = 14;
+            line.style.marginTop = 4;
+            line.style.marginBottom = 10;
+            line.style.flexShrink = 0;
             return line;
         }
 
@@ -196,17 +201,17 @@ namespace PlanetDiscover.Presentation.UI
             box.style.backgroundColor = BgSubtle;
             SetUniformBorder(box, 1f, new Color(0.38f, 0.52f, 0.72f, 0.32f));
             SetUniformRadius(box, 9);
-            SetPadding(box, 14, 16);
-            box.style.marginBottom = 12;
+            SetPadding(box, 11, 14);
+            box.style.marginBottom = 10;
 
             if (!string.IsNullOrEmpty(sectionTitle))
             {
                 var lbl = new Label(sectionTitle.ToUpperInvariant());
-                lbl.style.fontSize = 11;
-                lbl.style.letterSpacing = 1.4f;
+                lbl.style.fontSize = 10.5f;
+                lbl.style.letterSpacing = 1.3f;
                 lbl.style.color = CyanAccent;
                 lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                lbl.style.marginBottom = 10;
+                lbl.style.marginBottom = 8;
                 box.Add(lbl);
             }
             return box;
@@ -319,30 +324,44 @@ namespace PlanetDiscover.Presentation.UI
             Action<float> onChanged)
         {
             var row = new VisualElement();
-            row.style.flexDirection = FlexDirection.Row;
-            row.style.alignItems = Align.Center;
-            row.style.justifyContent = Justify.SpaceBetween;
+            row.style.flexDirection = FlexDirection.Column;
             row.style.marginBottom = 10;
+
+            var topLine = new VisualElement();
+            topLine.style.flexDirection = FlexDirection.Row;
+            topLine.style.alignItems = Align.Center;
+            topLine.style.justifyContent = Justify.SpaceBetween;
+            topLine.style.marginBottom = 2;
 
             var lbl = new Label(labelText);
             lbl.style.color = TextPrimary;
-            lbl.style.fontSize = 13;
-            lbl.style.width = Length.Percent(34);
-            row.Add(lbl);
+            lbl.style.fontSize = 12;
+            lbl.style.flexGrow = 1;
+            lbl.style.flexShrink = 1;
+            lbl.style.minWidth = 0;
+            lbl.style.whiteSpace = WhiteSpace.Normal;
+            lbl.style.paddingRight = 10;
+            topLine.Add(lbl);
 
             var slider = new Slider(min, max) { value = Mathf.Clamp(initialValue, min, max) };
-            slider.style.flexGrow = 1;
-            slider.style.marginLeft = 8;
-            slider.style.marginRight = 12;
-            row.Add(slider);
+            slider.style.width = Length.Percent(100);
+            slider.style.minHeight = 22;
+            slider.style.marginLeft = 0;
+            slider.style.marginRight = 0;
+            slider.style.marginTop = 0;
+            slider.style.marginBottom = 0;
 
             var valLbl = new Label(formatter != null ? formatter(slider.value) : $"{slider.value:0}");
-            valLbl.style.width = 76;
+            valLbl.style.flexShrink = 0;
+            valLbl.style.whiteSpace = WhiteSpace.NoWrap;
             valLbl.style.unityTextAlign = TextAnchor.MiddleRight;
             valLbl.style.color = GoldTitle;
-            valLbl.style.fontSize = 13;
+            valLbl.style.fontSize = 12;
             valLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            row.Add(valLbl);
+            topLine.Add(valLbl);
+
+            row.Add(topLine);
+            row.Add(slider);
 
             slider.RegisterValueChangedCallback(evt =>
             {
@@ -363,19 +382,22 @@ namespace PlanetDiscover.Presentation.UI
             row.style.flexDirection = FlexDirection.Row;
             row.style.alignItems = Align.Center;
             row.style.justifyContent = Justify.SpaceBetween;
-            row.style.marginBottom = 10;
-            row.style.paddingBottom = 8;
+            row.style.marginBottom = 8;
+            row.style.paddingBottom = 7;
             row.style.borderBottomWidth = 1;
             row.style.borderBottomColor = new Color(0.36f, 0.50f, 0.70f, 0.16f);
 
             var left = new VisualElement();
             left.style.flexDirection = FlexDirection.Column;
+            left.style.flexGrow = 1;
             left.style.flexShrink = 1;
+            left.style.minWidth = 0;
             left.style.paddingRight = 12;
 
             var lbl = new Label(labelText);
             lbl.style.color = TextPrimary;
-            lbl.style.fontSize = 13;
+            lbl.style.fontSize = 12;
+            lbl.style.whiteSpace = WhiteSpace.Normal;
             lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             left.Add(lbl);
 
@@ -383,7 +405,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var desc = new Label(descText);
                 desc.style.color = TextMuted;
-                desc.style.fontSize = 11;
+                desc.style.fontSize = 10.5f;
+                desc.style.marginTop = 1;
                 desc.style.whiteSpace = WhiteSpace.Normal;
                 left.Add(desc);
             }
@@ -406,9 +429,10 @@ namespace PlanetDiscover.Presentation.UI
                 RefreshBtn();
                 onChanged?.Invoke(state);
             });
-            btn.style.width = 122;
-            btn.style.height = 32;
-            btn.style.fontSize = 12;
+            btn.style.width = 108;
+            btn.style.height = 28;
+            btn.style.flexShrink = 0;
+            btn.style.fontSize = 11;
             btn.style.unityFontStyleAndWeight = FontStyle.Bold;
             SetUniformRadius(btn, 6);
             RefreshBtn();

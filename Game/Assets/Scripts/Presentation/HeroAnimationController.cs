@@ -180,6 +180,22 @@ namespace PlanetDiscover.Presentation
         public void DebugForceActivePlaybackSpeed(float speed) { if (ActivePlayable.IsValid()) ActivePlayable.SetSpeed(speed); }
         private bool _playbackFrozen;
         private double _playbackSpeedBeforeFreeze = 1.0;
+        private bool _useUnscaledTime;
+        /// <summary>
+        /// Quando ativo (ex.: palco 3D do menu Ficha/Inventário), o PlayableGraph avança em tempo real
+        /// (UnscaledGameTime) para que a respiração/Idle continue fluindo mesmo se o jogo estiver pausado.
+        /// </summary>
+        public bool UseUnscaledTime
+        {
+            get => _useUnscaledTime;
+            set
+            {
+                if (_useUnscaledTime == value) return;
+                _useUnscaledTime = value;
+                if (_graphInitialized && _graph.IsValid())
+                    _graph.SetTimeUpdateMode(_useUnscaledTime ? DirectorUpdateMode.UnscaledGameTime : DirectorUpdateMode.GameTime);
+            }
+        }
         /// <summary>Stop/Petrify no mapa: a pose desta instância está congelada (mixer do PlayableGraph em velocidade 0).</summary>
         public bool PlaybackFrozen => _playbackFrozen;
         /// <summary>Velocidade do mixer da instância (1 = normal, 0 = congelado). -1 sem grafo.</summary>
@@ -751,6 +767,44 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        /// <summary>
+        /// Idle ereto e natural exclusivo do palco 3D do menu (Ficha / Inventário):
+        /// evita postura curvada de escudo imaginário, garante 1 único clip limpo em loop contínuo
+        /// e avalia a pose inicial antes do enquadramento da câmera do pedestal.
+        /// </summary>
+        public void PlayMenuShowcaseIdle(string clipResourceName = "Pro_Melee_Axe_Pack_unarmed idle", float initialPoseSeconds = 0.25f)
+        {
+            if (IsDead) return;
+            if (_loadedClips.Count == 0) LoadAllClipsFromResources();
+            if (!_graphInitialized) InitializePlayableGraph();
+
+            var clip = LoadClipByResourceName(clipResourceName)
+                       ?? LoadClipByResourceName("Pro_Melee_Axe_Pack_unarmed idle")
+                       ?? LoadClipByResourceName("IdleSOLDADOPARADO")
+                       ?? LoadClipByResourceName("parado");
+            if (clip == null) return;
+
+            IsInCombatStance = false;
+            IsCrouching = false;
+            _isPlayingRunStop = false;
+            _actionOverrideTimer = 0f;
+            _timedActive = false;
+            _swingInertiaCurveActive = false;
+            _loadedClips[HeroMotionState.IdleOrStop] = clip;
+            _loadedClips[HeroMotionState.AfkDanceMale] = clip;
+            _loadedClips[HeroMotionState.AfkDanceFemale] = clip;
+            CurrentState = HeroMotionState.IdleOrStop;
+            _activeDynamicClipName = GetResourceNameOfClip(clip);
+
+            PlaySpecificClip(clip, 1.0f, instant: true, loop: true, blendSeconds: 0f);
+            if (_graph.IsValid())
+            {
+                float step = Mathf.Max(0.02f, initialPoseSeconds);
+                _graph.Evaluate(step);
+                ApplyStanceBodyYawCorrection();
+            }
+        }
+
         public void ResetAlive() => ResetAlive(false);
 
         /// <summary>Volta a viver. <paramref name="instant"/>: sem blend (personagem teleportado/renascido — senão
@@ -1063,7 +1117,7 @@ namespace PlanetDiscover.Presentation
 
         private void Update()
         {
-            float dt = Time.deltaTime;
+            float dt = _useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
             UpdateCrossfadeAndLoop(dt);
             TickTimedAction(dt);
 
@@ -1072,7 +1126,7 @@ namespace PlanetDiscover.Presentation
 
             // Decremento ÚNICO de _actionOverrideTimer por frame (corrige o bug de duplo-decremento 2x dt
             // que cortava toda animação de ataque pela metade na Arena 360°!).
-            if (!IsDead && IsInCombatStance && _actionOverrideTimer > 0f)
+            if (!IsDead && (IsInCombatStance || _useUnscaledTime) && _actionOverrideTimer > 0f)
             {
                 _actionOverrideTimer = Mathf.Max(0f, _actionOverrideTimer - dt);
                 bool drivenByArena = _lastArenaLocomotionFrame >= Time.frameCount - 1;
@@ -1270,7 +1324,7 @@ namespace PlanetDiscover.Presentation
             _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
             _graph = PlayableGraph.Create("HeroAnim_" + GetInstanceID());
-            _graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
+            _graph.SetTimeUpdateMode(_useUnscaledTime ? DirectorUpdateMode.UnscaledGameTime : DirectorUpdateMode.GameTime);
             _mixer = AnimationMixerPlayable.Create(_graph, MixerSlotCount);
 
             var output = AnimationPlayableOutput.Create(_graph, "HeroAnimOut", _animator);

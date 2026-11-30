@@ -17,7 +17,7 @@ namespace PlanetDiscover.Presentation.UI
     ///   1) Vídeo & Brilho (Tela Cheia, Qualidade, Sombras, VSync, FPS, Calibração de Brilho/Bloom HDR)
     ///   2) Áudio (Música BGM, Efeitos SFX & Falas dos Personagens / Vozes com sliders ao vivo)
     ///   3) Controles & Idioma (Gamepad Xbox/PlayStation + Vibração + 7 Idiomas)
-    ///   4) Personagem & Sistema (Príncipe/Princesa de ANU, Menu Principal, Restaurar Padrões, Sair)
+    ///   4) Conta &amp; Sistema (Menu Principal, Dicas de Combate, Restaurar Padrões, Sair — escolha do Portador de ANU ocorre apenas na Criação do Herói ao iniciar novo jogo)
     /// </summary>
     public sealed class SettingsModalPanel : MonoBehaviour
     {
@@ -33,8 +33,6 @@ namespace PlanetDiscover.Presentation.UI
         private readonly List<(int Fps, Button Btn)> _fpsButtons = new List<(int, Button)>();
         private readonly List<(float Scale, Button Btn)> _bloomPresetButtons = new List<(float, Button)>();
         private readonly List<(GameLanguage Lang, Button Btn)> _langButtons = new List<(GameLanguage, Button)>();
-        private readonly List<(HeroProtagonistGender Gender, Button Btn)> _genderButtons = new List<(HeroProtagonistGender, Button)>();
-        private Label _heroSectionTitle;
 
         private Slider _bloomSlider;
         private Label _bloomValueLbl;
@@ -114,14 +112,20 @@ namespace PlanetDiscover.Presentation.UI
                 "✦ CONFIGURAÇÕES DO SISTEMA ✦",
                 "CONFIGURAÇÕES",
                 "Personalize gráficos, equilíbrio de brilho/Bloom, áudio, atalhos do teclado, controle Gamepad e idioma.",
-                maxWidthPx: 860f,
+                maxWidthPx: 1520f,
                 onClose: CloseSettings);
 
-            // Barra de Abas estilo Tailwind Pills
+            // Aproveitamento widescreen AAA (ocupa bem a tela com margem elegante, sem caixa espremida no meio)
+            window.style.width = Length.Percent(94);
+            window.style.height = Length.Percent(90);
+            window.style.maxHeight = Length.Percent(92);
+
+            // Barra de Abas estilo Tailwind Pills (5 abas simétricas distribuídas em 1 única linha full-width)
             var tabsBar = new VisualElement();
             tabsBar.style.flexDirection = FlexDirection.Row;
             tabsBar.style.flexWrap = Wrap.Wrap;
-            tabsBar.style.marginBottom = 14;
+            tabsBar.style.flexShrink = 0;
+            tabsBar.style.marginBottom = 10;
 
             _tabButtons.Clear();
             _tabLabels.Clear();
@@ -140,24 +144,29 @@ namespace PlanetDiscover.Presentation.UI
             for (int i = 0; i < tabDefs.Length; i++)
             {
                 int idx = i;
+                bool isLast = i == tabDefs.Length - 1;
                 var tabBtn = new Button(() => SelectTab(idx)) { text = "" };
                 tabBtn.tooltip = tabDefs[i].Title;
                 PDDesignSystem.ApplyTabPillStyle(tabBtn, active: idx == 0);
                 tabBtn.style.flexDirection = FlexDirection.Row;
                 tabBtn.style.alignItems = Align.Center;
                 tabBtn.style.justifyContent = Justify.Center;
-                tabBtn.style.height = 36;
+                tabBtn.style.flexGrow = 1;
+                tabBtn.style.flexBasis = 0;
+                tabBtn.style.minWidth = 148;
+                tabBtn.style.height = 38;
                 tabBtn.style.paddingLeft = 10;
-                tabBtn.style.paddingRight = 14;
-                tabBtn.style.marginBottom = 6;
+                tabBtn.style.paddingRight = 12;
+                tabBtn.style.marginRight = isLast ? 0 : 8;
+                tabBtn.style.marginBottom = 4;
 
                 VisualElement iconEl = null;
                 var iconTex = Resources.Load<Texture2D>(tabDefs[i].IconPath);
                 if (iconTex != null)
                 {
                     iconEl = new VisualElement { name = $"settings_tab_icon_{idx}" };
-                    iconEl.style.width = 22;
-                    iconEl.style.height = 22;
+                    iconEl.style.width = 21;
+                    iconEl.style.height = 21;
                     iconEl.style.marginRight = 7;
                     iconEl.style.flexShrink = 0;
                     iconEl.style.backgroundImage = new StyleBackground(iconTex);
@@ -167,7 +176,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
 
                 var lbl = new Label(tabDefs[i].Title) { name = $"settings_tab_label_{idx}" };
-                lbl.style.fontSize = 13;
+                lbl.style.fontSize = 12;
                 lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 lbl.style.whiteSpace = WhiteSpace.NoWrap;
                 lbl.style.marginLeft = 0;
@@ -189,11 +198,16 @@ namespace PlanetDiscover.Presentation.UI
             }
             body.Add(tabsBar);
 
-            // Container com scroll seguro para resoluções 720p→4K
+            // Container com scroll responsivo (adapta-se de 720p a 4K sem cortar nem sobrar barra feia)
             var scroll = new ScrollView(ScrollViewMode.Vertical);
+            scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            scroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
             scroll.style.flexGrow = 1;
-            scroll.style.maxHeight = 460;
-            scroll.style.paddingRight = 6;
+            scroll.style.flexShrink = 1;
+            scroll.style.minHeight = 160;
+            scroll.style.maxHeight = StyleKeyword.None;
+            scroll.style.paddingRight = 8;
+            ConfigureSlimVerticalScrollbar(scroll);
 
             var pageVideo = BuildVideoAndBloomPage();
             var pageAudio = BuildAudioPage();
@@ -220,17 +234,20 @@ namespace PlanetDiscover.Presentation.UI
             footer.style.flexDirection = FlexDirection.Row;
             footer.style.justifyContent = Justify.SpaceBetween;
             footer.style.alignItems = Align.Center;
+            footer.style.flexShrink = 0;
 
             var resetBtn = PDDesignSystem.CreateButton("↺  RESTAURAR PADRÕES", PDButtonStyle.Neutral, () =>
             {
                 GameSettingsManager.ResetToDefaults();
                 RefreshFromSettings();
-            }, height: 38f);
+            }, height: 34f);
+            resetBtn.style.fontSize = 11.5f;
             resetBtn.style.marginBottom = 0;
             footer.Add(resetBtn);
 
-            var saveCloseBtn = PDDesignSystem.CreateButton("SALVAR & VOLTAR  ▸", PDButtonStyle.Gold, CloseSettings, height: 40f);
-            saveCloseBtn.style.minWidth = 220;
+            var saveCloseBtn = PDDesignSystem.CreateButton("SALVAR & VOLTAR  ▸", PDButtonStyle.Gold, CloseSettings, height: 36f);
+            saveCloseBtn.style.fontSize = 12f;
+            saveCloseBtn.style.minWidth = 190;
             saveCloseBtn.style.marginBottom = 0;
             footer.Add(saveCloseBtn);
 
@@ -241,12 +258,80 @@ namespace PlanetDiscover.Presentation.UI
             _ui.RegisterPanel(ExclusivePanelId.Settings, backdrop);
         }
 
+        private static void ConfigureSlimVerticalScrollbar(ScrollView scroll)
+        {
+            if (scroll == null) return;
+            var scroller = scroll.verticalScroller;
+            if (scroller == null) return;
+
+            scroller.style.width = 10;
+            scroller.style.minWidth = 10;
+            scroller.style.maxWidth = 10;
+            scroller.style.marginLeft = 6;
+            scroller.style.marginRight = 0;
+            scroller.style.marginTop = 2;
+            scroller.style.marginBottom = 2;
+            scroller.style.paddingLeft = 0;
+            scroller.style.paddingRight = 0;
+            scroller.style.paddingTop = 0;
+            scroller.style.paddingBottom = 0;
+            scroller.style.backgroundColor = Color.clear;
+            scroller.style.borderTopWidth = 0;
+            scroller.style.borderBottomWidth = 0;
+            scroller.style.borderLeftWidth = 0;
+            scroller.style.borderRightWidth = 0;
+
+            if (scroller.lowButton != null) scroller.lowButton.style.display = DisplayStyle.None;
+            if (scroller.highButton != null) scroller.highButton.style.display = DisplayStyle.None;
+
+            var slider = scroller.slider;
+            if (slider != null)
+            {
+                slider.style.width = 10;
+                slider.style.minWidth = 10;
+                slider.style.maxWidth = 10;
+                slider.style.marginTop = 0;
+                slider.style.marginBottom = 0;
+                slider.style.marginLeft = 0;
+                slider.style.marginRight = 0;
+                slider.style.paddingTop = 0;
+                slider.style.paddingBottom = 0;
+                slider.style.paddingLeft = 0;
+                slider.style.paddingRight = 0;
+            }
+        }
+
+        private static (VisualElement Row, VisualElement LeftCol, VisualElement RightCol) CreateTwoColumnLayout()
+        {
+            var row = new VisualElement();
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.flexWrap = Wrap.Wrap;
+            row.style.justifyContent = Justify.SpaceBetween;
+            row.style.alignItems = Align.FlexStart;
+            row.style.width = Length.Percent(100);
+
+            var left = new VisualElement();
+            left.style.flexDirection = FlexDirection.Column;
+            left.style.width = Length.Percent(49.2f);
+            left.style.minWidth = 360;
+
+            var right = new VisualElement();
+            right.style.flexDirection = FlexDirection.Column;
+            right.style.width = Length.Percent(49.2f);
+            right.style.minWidth = 360;
+
+            row.Add(left);
+            row.Add(right);
+            return (row, left, right);
+        }
+
         private VisualElement BuildVideoAndBloomPage()
         {
             var page = new VisualElement();
             page.style.flexDirection = FlexDirection.Column;
+            var (cols, leftCol, rightCol) = CreateTwoColumnLayout();
 
-            // 1) Exibição & Performance
+            // Coluna Esquerda: Exibição & Performance
             var displayCard = PDDesignSystem.CreateSectionCard("Exibição & Qualidade Gráfica (PC Desktop)");
             var (fsRow, _) = PDDesignSystem.CreateToggleRow(
                 "Tela Cheia sem Bordas",
@@ -278,7 +363,7 @@ namespace PlanetDiscover.Presentation.UI
 
             // Qualidade (Baixo / Médio / Alto)
             var qLabel = new Label("PERFIL DE RESOLUÇÃO 3D");
-            qLabel.style.fontSize = 11;
+            qLabel.style.fontSize = 10.5f;
             qLabel.style.color = PDDesignSystem.TextMuted;
             qLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             qLabel.style.marginBottom = 6;
@@ -309,7 +394,7 @@ namespace PlanetDiscover.Presentation.UI
 
             // FPS
             var fpsLabel = new Label("LIMITE DE QUADROS (QUANDO VSYNC ESTIVER DESLIGADO)");
-            fpsLabel.style.fontSize = 11;
+            fpsLabel.style.fontSize = 10.5f;
             fpsLabel.style.color = PDDesignSystem.TextMuted;
             fpsLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             fpsLabel.style.marginBottom = 6;
@@ -331,27 +416,18 @@ namespace PlanetDiscover.Presentation.UI
                 fpsRow.Add(b);
             }
             displayCard.Add(fpsRow);
-            page.Add(displayCard);
+            leftCol.Add(displayCard);
 
-            var cursorCard = PDDesignSystem.CreateSectionCard("Cursor");
-            var (auraRow, _) = PDDesignSystem.CreateToggleRow(
-                "Aura de mana celestial",
-                "Brilho azul animado na espada, para o cursor não se perder no cenário.",
-                GameSettingsManager.CursorManaAuraEnabled,
-                v => GameSettingsManager.SetCursorManaAuraEnabled(v));
-            cursorCard.Add(auraRow);
-            page.Add(cursorCard);
-
-            // 2) Calibração de Brilho & Bloom HDR (resolve gráficos estourados!)
+            // Coluna Direita: Calibração de Brilho & Bloom HDR + Cursor
             var bloomCard = PDDesignSystem.CreateSectionCard("Harmonização de Brilho & Bloom HDR");
             var bloomHint = new Label("Controla a intensidade do brilho luminoso em magias, cristais e luzes. Recomendado: Equilibrado (55%) ou Suave (35%).");
-            bloomHint.style.fontSize = 12;
+            bloomHint.style.fontSize = 11.5f;
             bloomHint.style.color = PDDesignSystem.TextMuted;
             bloomHint.style.whiteSpace = WhiteSpace.Normal;
             bloomHint.style.marginBottom = 10;
             bloomCard.Add(bloomHint);
 
-            var presetRow = new VisualElement { style = { flexDirection = FlexDirection.Row, marginBottom = 10 } };
+            var presetRow = new VisualElement { style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap, marginBottom = 10 } };
             _bloomPresetButtons.Clear();
             (float, string)[] presets =
             {
@@ -373,6 +449,7 @@ namespace PlanetDiscover.Presentation.UI
                 }) { text = label };
                 b.style.flexGrow = 1;
                 b.style.marginRight = 6;
+                b.style.marginBottom = 4;
                 _bloomPresetButtons.Add((s, b));
                 presetRow.Add(b);
             }
@@ -392,8 +469,18 @@ namespace PlanetDiscover.Presentation.UI
             _bloomSlider = bSlider;
             _bloomValueLbl = bLbl;
             bloomCard.Add(bRow);
-            page.Add(bloomCard);
+            rightCol.Add(bloomCard);
 
+            var cursorCard = PDDesignSystem.CreateSectionCard("Cursor");
+            var (auraRow, _) = PDDesignSystem.CreateToggleRow(
+                "Aura de mana celestial",
+                "Brilho azul animado na espada, para o cursor não se perder no cenário.",
+                GameSettingsManager.CursorManaAuraEnabled,
+                v => GameSettingsManager.SetCursorManaAuraEnabled(v));
+            cursorCard.Add(auraRow);
+            rightCol.Add(cursorCard);
+
+            page.Add(cols);
             return page;
         }
 
@@ -401,6 +488,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             var page = new VisualElement();
             page.style.flexDirection = FlexDirection.Column;
+            var (cols, leftCol, rightCol) = CreateTwoColumnLayout();
 
             var audioCard = PDDesignSystem.CreateSectionCard("Mixagem de Áudio");
             var (mRow, mSlider, mLbl) = PDDesignSystem.CreateSliderRow(
@@ -432,14 +520,24 @@ namespace PlanetDiscover.Presentation.UI
             _voiceSlider = vSlider;
             _voiceValueLbl = vLbl;
             audioCard.Add(vRow);
+            leftCol.Add(audioCard);
 
-            var note = new Label("Controla dublagens e falas dos personagens nos diálogos. As cutscenes pós-Boss mantêm sua trilha sonora (BGM) ativa sem conflito de áudio.");
-            note.style.fontSize = 11;
-            note.style.color = PDDesignSystem.TextMuted;
-            note.style.marginTop = 4;
-            audioCard.Add(note);
+            var infoCard = PDDesignSystem.CreateSectionCard("Dublagem, Cutscenes & Ambiente");
+            var note = new Label("• Controla dublagens e falas dos personagens nos diálogos.");
+            note.style.fontSize = 11.5f;
+            note.style.color = PDDesignSystem.TextPrimary;
+            note.style.whiteSpace = WhiteSpace.Normal;
+            note.style.marginBottom = 6;
+            infoCard.Add(note);
 
-            page.Add(audioCard);
+            var note2 = new Label("• As cutscenes pós-Boss mantêm sua trilha sonora (BGM) ativa sem conflito de áudio, e os efeitos de combate respondem em tempo real ao ajuste de SFX.");
+            note2.style.fontSize = 11;
+            note2.style.color = PDDesignSystem.TextMuted;
+            note2.style.whiteSpace = WhiteSpace.Normal;
+            infoCard.Add(note2);
+            rightCol.Add(infoCard);
+
+            page.Add(cols);
             return page;
         }
 
@@ -447,13 +545,14 @@ namespace PlanetDiscover.Presentation.UI
         {
             var page = new VisualElement();
             page.style.flexDirection = FlexDirection.Column;
+            var (topCols, leftCol, rightCol) = CreateTwoColumnLayout();
 
             var padCard = PDDesignSystem.CreateSectionCard("PC Desktop · Teclado/Mouse & Controle (Gamepad)");
             _gamepadStatusLbl = new Label("Dispositivo ativo: Teclado + Mouse (conecte um controle Xbox, PlayStation ou Steam Deck a qualquer momento)");
-            _gamepadStatusLbl.style.fontSize = 12;
+            _gamepadStatusLbl.style.fontSize = 11;
             _gamepadStatusLbl.style.color = PDDesignSystem.CyanAccent;
             _gamepadStatusLbl.style.whiteSpace = WhiteSpace.Normal;
-            _gamepadStatusLbl.style.marginBottom = 10;
+            _gamepadStatusLbl.style.marginBottom = 8;
             padCard.Add(_gamepadStatusLbl);
 
             var (rumbleRow, _) = PDDesignSystem.CreateToggleRow(
@@ -464,10 +563,9 @@ namespace PlanetDiscover.Presentation.UI
             padCard.Add(rumbleRow);
 
             var mapLbl = new Label(
-                "Controle: os glifos do HUD acompanham Xbox e PlayStation automaticamente.\n" +
-                "As teclas abaixo são as usadas de verdade no jogo. Clique numa tecla e aperte a nova. " +
-                "Setas, clique esquerdo (atacar) e clique direito (habilidade 2) continuam como atalhos extras.");
-            mapLbl.style.fontSize = 12;
+                "Controle: os glifos do HUD acompanham Xbox e PlayStation automaticamente. " +
+                "Setas, clique esquerdo (atacar) e direito (habilidade 2) seguem como atalhos extras.");
+            mapLbl.style.fontSize = 10.5f;
             mapLbl.style.color = PDDesignSystem.TextMuted;
             mapLbl.style.whiteSpace = WhiteSpace.Normal;
             padCard.Add(mapLbl);
@@ -476,17 +574,25 @@ namespace PlanetDiscover.Presentation.UI
                 GameplayTutorialCopy.SettingsReviewButton,
                 PDButtonStyle.Sapphire,
                 RequestReviewTutorial,
-                height: 38f);
+                height: 32f);
             reviewBtn.name = "settings_review_tutorial";
-            reviewBtn.style.marginTop = 12;
+            reviewBtn.style.fontSize = 11.5f;
+            reviewBtn.style.alignSelf = Align.FlexStart;
+            reviewBtn.style.paddingLeft = 18;
+            reviewBtn.style.paddingRight = 18;
+            reviewBtn.style.marginTop = 10;
             reviewBtn.style.marginBottom = 0;
             padCard.Add(reviewBtn);
-
-            page.Add(padCard);
-
-            page.Add(BuildKeybindCard());
+            leftCol.Add(padCard);
 
             var langCard = PDDesignSystem.CreateSectionCard("Idioma da Interface & Legendas (7 Idiomas)");
+            var langHint = new Label("Altera textos da interface, menus e legendas em tempo real.");
+            langHint.style.fontSize = 11;
+            langHint.style.color = PDDesignSystem.TextMuted;
+            langHint.style.whiteSpace = WhiteSpace.Normal;
+            langHint.style.marginBottom = 8;
+            langCard.Add(langHint);
+
             var langRow = new VisualElement { style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap } };
             _langButtons.Clear();
             foreach (GameLanguage lang in Enum.GetValues(typeof(GameLanguage)))
@@ -497,14 +603,17 @@ namespace PlanetDiscover.Presentation.UI
                     GameSettingsManager.SetLanguage(l);
                     RefreshOptionChips();
                 }) { text = GameSettingsManager.GetLanguageButtonLabel(l) };
-                b.style.minWidth = 84;
+                b.style.minWidth = 96;
                 b.style.marginRight = 6;
                 b.style.marginBottom = 6;
                 _langButtons.Add((l, b));
                 langRow.Add(b);
             }
             langCard.Add(langRow);
-            page.Add(langCard);
+            rightCol.Add(langCard);
+
+            page.Add(topCols);
+            page.Add(BuildKeybindCard());
 
             return page;
         }
@@ -513,10 +622,11 @@ namespace PlanetDiscover.Presentation.UI
         {
             var page = new VisualElement();
             page.style.flexDirection = FlexDirection.Column;
+            var (cols, leftCol, rightCol) = CreateTwoColumnLayout();
             _clToggleButtons.Clear();
             var cfg = CombatLogicSettings.Active;
 
-            // 1) Fluxo Automático de Alvo & Normal Hit
+            // Coluna Esquerda: Alvo & Ataque Automático + Alcance/Ritmo/Empurrão
             var targetCard = PDDesignSystem.CreateSectionCard("Lógica de Combate — Alvo & Ataque Automático");
             var (r1, b1) = PDDesignSystem.CreateToggleRow(
                 "Clicar no Monstro → Correr e Atacar Automaticamente",
@@ -549,9 +659,8 @@ namespace PlanetDiscover.Presentation.UI
                 v => { CombatLogicSettings.Active.AutoChaseAfterKnockback = v; GameSettingsManager.SaveCombatLogicSettings(); });
             _clToggleButtons.Add((() => CombatLogicSettings.Active.AutoChaseAfterKnockback, b4));
             targetCard.Add(r4);
-            page.Add(targetCard);
+            leftCol.Add(targetCard);
 
-            // 2) Alcance Real, Ritmo e Física de Golpe
             var physCard = PDDesignSystem.CreateSectionCard("Alcance Real, Ritmo dos Golpes & Empurrão");
             var (mrRow, mrSlider, mrLbl) = PDDesignSystem.CreateSliderRow(
                 "Alcance Corpo-a-Corpo (m lógicos)",
@@ -582,9 +691,9 @@ namespace PlanetDiscover.Presentation.UI
             _clCritKbSlider = kbSlider;
             _clCritKbLbl = kbLbl;
             physCard.Add(kbRow);
-            page.Add(physCard);
+            leftCol.Add(physCard);
 
-            // 3) Criaturas, Visibilidade 3D & Encerramento
+            // Coluna Direita: Criaturas, Visibilidade 3D & Encerramento
             var mobCard = PDDesignSystem.CreateSectionCard("Criaturas, Visibilidade & Fim de Batalha");
             var (r5, b5) = PDDesignSystem.CreateToggleRow(
                 "Substituir Teleporte Seco de Criaturas por Dash Visível",
@@ -635,8 +744,9 @@ namespace PlanetDiscover.Presentation.UI
             _clVictoryBeatSlider = vbSlider;
             _clVictoryBeatLbl = vbLbl;
             mobCard.Add(vbRow);
-            page.Add(mobCard);
+            rightCol.Add(mobCard);
 
+            page.Add(cols);
             return page;
         }
 
@@ -644,34 +754,28 @@ namespace PlanetDiscover.Presentation.UI
         {
             var page = new VisualElement();
             page.style.flexDirection = FlexDirection.Column;
+            var (cols, leftCol, rightCol) = CreateTwoColumnLayout();
 
-            var heroCard = PDDesignSystem.CreateSectionCard("Portador de ANU");
-            _heroSectionTitle = heroCard.Q<Label>();
-            SyncHeroSectionTitle();
-            var gRow = new VisualElement { style = { flexDirection = FlexDirection.Row } };
-            _genderButtons.Clear();
+            // A escolha do Portador de ANU (Kael / Aelira) existe apenas na tela de Criação do Herói ao iniciar o jogo.
+            var sysCard = PDDesignSystem.CreateSectionCard("Sessão & Jogo");
+            var btnRow = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.SpaceBetween } };
 
-            var maleBtn = new Button(() =>
+            var menuBtn = PDDesignSystem.CreateButton("◂  MENU PRINCIPAL", PDButtonStyle.Sapphire, () =>
             {
-                GameSettingsManager.SetHeroGender(HeroProtagonistGender.Male);
-                RefreshOptionChips();
-            }) { text = "★ PRÍNCIPE DE ANU (KAEL)" };
-            maleBtn.style.flexGrow = 1;
-            maleBtn.style.marginRight = 8;
-            _genderButtons.Add((HeroProtagonistGender.Male, maleBtn));
-            gRow.Add(maleBtn);
+                OnReturnToMainMenuRequested?.Invoke();
+                _ui.OpenExclusive(ExclusivePanelId.MainMenu);
+            }, height: 38f);
+            menuBtn.style.width = Length.Percent(48.5f);
+            menuBtn.style.marginBottom = 0;
+            btnRow.Add(menuBtn);
 
-            var femBtn = new Button(() =>
-            {
-                GameSettingsManager.SetHeroGender(HeroProtagonistGender.Female);
-                RefreshOptionChips();
-            }) { text = "★ PRINCESA DE ANU (AELIRA)" };
-            femBtn.style.flexGrow = 1;
-            _genderButtons.Add((HeroProtagonistGender.Female, femBtn));
-            gRow.Add(femBtn);
+            var quitBtn = PDDesignSystem.CreateButton("SAIR PARA O DESKTOP", PDButtonStyle.Danger, GameSettingsManager.QuitGameSafely, height: 38f);
+            quitBtn.style.width = Length.Percent(48.5f);
+            quitBtn.style.marginBottom = 0;
+            btnRow.Add(quitBtn);
 
-            heroCard.Add(gRow);
-            page.Add(heroCard);
+            sysCard.Add(btnRow);
+            leftCol.Add(sysCard);
 
             var hintCard = PDDesignSystem.CreateSectionCard("Dicas de combate");
             _hintToggleButtons.Clear();
@@ -690,28 +794,9 @@ namespace PlanetDiscover.Presentation.UI
                 v => GameSettingsManager.SetShowManaCrystalHint(v));
             hintCard.Add(h2);
             _hintToggleButtons.Add((() => GameSettingsManager.ShowManaCrystalHint, b2));
-            page.Add(hintCard);
+            rightCol.Add(hintCard);
 
-            var sysCard = PDDesignSystem.CreateSectionCard("Sessão & Jogo");
-            var btnRow = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.SpaceBetween } };
-
-            var menuBtn = PDDesignSystem.CreateButton("◂  MENU PRINCIPAL", PDButtonStyle.Sapphire, () =>
-            {
-                OnReturnToMainMenuRequested?.Invoke();
-                _ui.OpenExclusive(ExclusivePanelId.MainMenu);
-            }, height: 40f);
-            menuBtn.style.width = Length.Percent(48.5f);
-            menuBtn.style.marginBottom = 0;
-            btnRow.Add(menuBtn);
-
-            var quitBtn = PDDesignSystem.CreateButton("SAIR PARA O DESKTOP", PDButtonStyle.Danger, GameSettingsManager.QuitGameSafely, height: 40f);
-            quitBtn.style.width = Length.Percent(48.5f);
-            quitBtn.style.marginBottom = 0;
-            btnRow.Add(quitBtn);
-
-            sysCard.Add(btnRow);
-            page.Add(sysCard);
-
+            page.Add(cols);
             return page;
         }
 
@@ -720,12 +805,14 @@ namespace PlanetDiscover.Presentation.UI
             for (int i = 0; i < _tabButtons.Count; i++)
             {
                 bool active = i == index;
+                bool isLast = i == _tabButtons.Count - 1;
                 var btn = _tabButtons[i];
                 PDDesignSystem.ApplyTabPillStyle(btn, active: active);
-                btn.style.height = 36;
+                btn.style.height = 38;
                 btn.style.paddingLeft = 10;
-                btn.style.paddingRight = 14;
-                btn.style.marginBottom = 6;
+                btn.style.paddingRight = 12;
+                btn.style.marginRight = isLast ? 0 : 8;
+                btn.style.marginBottom = 4;
 
                 if (i < _tabLabels.Count && _tabLabels[i] != null)
                     _tabLabels[i].style.color = active ? PDDesignSystem.GoldTitle : PDDesignSystem.TextMuted;
@@ -757,6 +844,10 @@ namespace PlanetDiscover.Presentation.UI
                 bool on = getter();
                 btn.text = on ? "LIGADO" : "DESLIGADO";
                 PDDesignSystem.ApplyTabPillStyle(btn, active: on);
+                btn.style.width = 108;
+                btn.style.height = 28;
+                btn.style.fontSize = 11;
+                btn.style.marginRight = 0;
             }
             foreach (var (getter, btn) in _hintToggleButtons)
             {
@@ -793,36 +884,44 @@ namespace PlanetDiscover.Presentation.UI
             var card = PDDesignSystem.CreateSectionCard("Atalhos do teclado");
             _bindButtons.Clear();
 
-            _bindHintLbl = new Label("Clique uma tecla e aperte a nova. Esc cancela a escuta.");
-            _bindHintLbl.style.fontSize = 12;
+            _bindHintLbl = new Label("Clique em uma tecla para redefinir. Esc cancela a escuta.");
+            _bindHintLbl.style.fontSize = 11;
             _bindHintLbl.style.color = PDDesignSystem.TextMuted;
             _bindHintLbl.style.whiteSpace = WhiteSpace.Normal;
-            _bindHintLbl.style.marginBottom = 8;
+            _bindHintLbl.style.marginBottom = 6;
             card.Add(_bindHintLbl);
 
             _bindConflictBox = new VisualElement();
             _bindConflictBox.style.display = DisplayStyle.None;
             _bindConflictBox.style.marginBottom = 8;
-            _bindConflictBox.style.minHeight = 220;
-            ApplyGlassCardArt(_bindConflictBox);
+            _bindConflictBox.style.backgroundColor = new Color(0.11f, 0.09f, 0.04f, 0.92f);
+            PDDesignSystem.SetUniformBorder(_bindConflictBox, 1f, PDDesignSystem.GoldBorder);
+            PDDesignSystem.SetUniformRadius(_bindConflictBox, 8);
+            PDDesignSystem.SetPadding(_bindConflictBox, 10, 12);
             _bindConflictLbl = new Label();
-            _bindConflictLbl.style.fontSize = 13;
+            _bindConflictLbl.style.fontSize = 11.5f;
             _bindConflictLbl.style.color = PDDesignSystem.GoldTitle;
             _bindConflictLbl.style.whiteSpace = WhiteSpace.Normal;
             _bindConflictLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             _bindConflictBox.Add(_bindConflictLbl);
-            var conflictRow = new VisualElement { style = { flexDirection = FlexDirection.Row, marginTop = 10 } };
-            var swapBtn = CreateFramedButton("TROCAR", "btn_login_gold_primary", ConfirmPendingSwap, 46f, goldText: true);
+            var conflictRow = new VisualElement { style = { flexDirection = FlexDirection.Row, marginTop = 8 } };
+            var swapBtn = CreateFramedButton("TROCAR", "btn_login_gold_primary", ConfirmPendingSwap, 32f, goldText: true);
             swapBtn.style.marginRight = 8;
-            swapBtn.style.minWidth = 130;
-            var cancelConf = CreateFramedButton("CANCELAR", "btn_primary_9slice", HideBindConflict, 46f, goldText: false);
-            cancelConf.style.minWidth = 130;
+            swapBtn.style.minWidth = 112;
+            var cancelConf = CreateFramedButton("CANCELAR", "btn_primary_9slice", HideBindConflict, 32f, goldText: false);
+            cancelConf.style.minWidth = 112;
             conflictRow.Add(swapBtn);
             conflictRow.Add(cancelConf);
             _bindConflictBox.Add(conflictRow);
             card.Add(_bindConflictBox);
 
             string lastGroup = null;
+            VisualElement groupGrid = null;
+            Color rowIdleBg = new Color(0.043f, 0.071f, 0.141f, 0.90f);
+            Color rowHoverBg = new Color(0.075f, 0.125f, 0.235f, 0.96f);
+            Color rowIdleBorder = new Color(0.36f, 0.52f, 0.72f, 0.26f);
+            Color rowHoverBorder = new Color(0.35f, 0.85f, 0.96f, 0.55f);
+
             for (int i = 0; i < InputBindingMap.Catalog.Length; i++)
             {
                 var info = InputBindingMap.Catalog[i];
@@ -830,31 +929,67 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     lastGroup = info.Group;
                     var g = new Label(info.Group.ToUpperInvariant());
-                    g.style.fontSize = 11;
+                    g.style.fontSize = 10;
+                    g.style.letterSpacing = 1.2f;
+                    g.style.unityFontStyleAndWeight = FontStyle.Bold;
                     g.style.color = PDDesignSystem.CyanAccent;
-                    g.style.marginTop = 8;
-                    g.style.marginBottom = 4;
+                    g.style.marginTop = groupGrid == null ? 4 : 9;
+                    g.style.marginBottom = 5;
                     card.Add(g);
+
+                    groupGrid = new VisualElement();
+                    groupGrid.style.flexDirection = FlexDirection.Row;
+                    groupGrid.style.flexWrap = Wrap.Wrap;
+                    groupGrid.style.justifyContent = Justify.FlexStart;
+                    card.Add(groupGrid);
                 }
 
-                var row = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, marginBottom = 6 } };
-                ApplyFieldBarArt(row);
-                row.style.height = 64;
-                row.style.minHeight = 64;
+                var row = new VisualElement();
+                row.style.flexDirection = FlexDirection.Row;
+                row.style.alignItems = Align.Center;
+                row.style.justifyContent = Justify.SpaceBetween;
+                row.style.width = Length.Percent(32.5f);
+                row.style.minWidth = 240;
+                row.style.height = 36;
+                row.style.minHeight = 36;
+                row.style.marginRight = Length.Percent(0.8f);
+                row.style.marginBottom = 5;
+                row.style.paddingLeft = 11;
+                row.style.paddingRight = 5;
+                row.style.backgroundColor = rowIdleBg;
+                PDDesignSystem.SetUniformBorder(row, 1f, rowIdleBorder);
+                PDDesignSystem.SetUniformRadius(row, 6);
+                row.RegisterCallback<MouseEnterEvent>(_ =>
+                {
+                    row.style.backgroundColor = rowHoverBg;
+                    PDDesignSystem.SetUniformBorder(row, 1f, rowHoverBorder);
+                });
+                row.RegisterCallback<MouseLeaveEvent>(_ =>
+                {
+                    row.style.backgroundColor = rowIdleBg;
+                    PDDesignSystem.SetUniformBorder(row, 1f, rowIdleBorder);
+                });
+
                 var name = new Label(info.Label);
                 name.style.flexGrow = 1;
-                name.style.fontSize = 13;
+                name.style.flexShrink = 1;
+                name.style.minWidth = 0;
+                name.style.marginRight = 8;
+                name.style.fontSize = 11.5f;
                 name.style.color = PDDesignSystem.TextPrimary;
-                name.style.unityFontStyleAndWeight = FontStyle.Bold;
-                if (!string.IsNullOrEmpty(info.Notes))
-                    name.tooltip = info.Notes;
+                name.style.unityFontStyleAndWeight = FontStyle.Normal;
+                name.style.whiteSpace = WhiteSpace.NoWrap;
+                name.style.overflow = Overflow.Hidden;
+                name.style.textOverflow = TextOverflow.Ellipsis;
+                if (!string.IsNullOrEmpty(info.TooltipText))
+                    name.tooltip = info.TooltipText;
+
                 var action = info.Action;
-                // Mesmo padrão do tutorial (pd-frame-keycap / frame_card_slot, esticado, 58px).
                 var btn = CreateKeycapButton(GameInputBindings.KeycapOf(action), () => BeginRebind(action));
                 _bindButtons[action] = btn;
                 row.Add(name);
                 row.Add(btn);
-                card.Add(row);
+                groupGrid.Add(row);
             }
 
             var restore = CreateFramedButton("RESTAURAR ATALHOS PADRÃO", "btn_login_gold_primary", () =>
@@ -864,8 +999,11 @@ namespace PlanetDiscover.Presentation.UI
                 GameInputBindings.RestoreDefaultsAndSave();
                 RefreshBindButtons();
                 if (_bindHintLbl != null) _bindHintLbl.text = "Atalhos restaurados para o padrão desta conta.";
-            }, 46f, goldText: true);
-            restore.style.marginTop = 12;
+            }, 34f, goldText: true);
+            restore.style.alignSelf = Align.FlexStart;
+            restore.style.paddingLeft = 18;
+            restore.style.paddingRight = 18;
+            restore.style.marginTop = 10;
             card.Add(restore);
             return card;
         }
@@ -970,28 +1108,6 @@ namespace PlanetDiscover.Presentation.UI
             el.style.borderRightWidth = 0;
         }
 
-        private void ApplyFieldBarArt(VisualElement bar)
-        {
-            if (bar == null) return;
-            bar.style.height = 44;
-            bar.style.paddingLeft = 22;
-            bar.style.paddingRight = 12;
-            bar.style.paddingTop = 0;
-            bar.style.paddingBottom = 0;
-            ApplyStretchedArt(bar, "input_login_field_bar");
-        }
-
-        private void ApplyGlassCardArt(VisualElement card)
-        {
-            if (card == null) return;
-            ApplyStretchedArt(card, "frame_login_glass_card");
-            // Padding calibrado à área de vidro interna (mesmo do cartão de login).
-            card.style.paddingTop = 42;
-            card.style.paddingBottom = 50;
-            card.style.paddingLeft = 46;
-            card.style.paddingRight = 46;
-        }
-
         private Button CreateFramedButton(string text, string artKey, Action onClick, float height, bool goldText)
         {
             var btn = new Button(onClick) { text = text };
@@ -1019,9 +1135,8 @@ namespace PlanetDiscover.Presentation.UI
         }
 
 
-        // Mesmo tamanho e regra do tutorial (PdOrnateFrameStyle.KeycapSize / ApplyKeycap em 5b6d758):
-        // frame_card_slot é quadrado; 9-slice de 48px esmaga um keycap de ~58px — estica uniforme.
-        private const int BindKeycapSize = 58;
+        // Keycap compacto e proporcional para a grade 2 colunas de atalhos (preserva frame_card_slot e pd-frame-keycap).
+        private const int BindKeycapSize = 28;
         private static readonly Color BindKeycapLabel = new Color(0.965f, 0.886f, 0.627f, 1f);
 
         private Button CreateKeycapButton(string text, Action onClick)
@@ -1043,16 +1158,16 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (btn == null) return;
             string labelText = btn.text ?? "";
-            int minW = BindKeycapSize;
+            int minW = Mathf.Max(34, BindKeycapSize + 6);
             if (labelText.Length > 2)
-                minW = Mathf.Max(BindKeycapSize, labelText.Length * 11 + 28);
+                minW = Mathf.Max(minW, labelText.Length * 7 + 18);
             btn.style.minWidth = minW;
             btn.style.width = StyleKeyword.Auto;
             btn.style.flexShrink = 0;
             btn.style.height = BindKeycapSize;
             btn.style.minHeight = BindKeycapSize;
-            btn.style.paddingLeft = 8;
-            btn.style.paddingRight = 8;
+            btn.style.paddingLeft = 7;
+            btn.style.paddingRight = 7;
             btn.style.paddingTop = 0;
             btn.style.paddingBottom = 0;
             btn.style.marginTop = 0;
@@ -1065,7 +1180,7 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.borderRightWidth = 0;
             btn.style.unityTextAlign = TextAnchor.MiddleCenter;
             btn.style.unityFontStyleAndWeight = FontStyle.Bold;
-            btn.style.fontSize = 13;
+            btn.style.fontSize = 11;
             btn.style.whiteSpace = WhiteSpace.NoWrap;
             btn.style.overflow = Overflow.Visible;
             btn.style.color = BindKeycapLabel;
@@ -1081,16 +1196,6 @@ namespace PlanetDiscover.Presentation.UI
                 PDDesignSystem.ApplyTabPillStyle(btn, active: Mathf.Abs(GameSettingsManager.BloomIntensityScale - scale) < 0.06f);
             foreach (var (lang, btn) in _langButtons)
                 PDDesignSystem.ApplyTabPillStyle(btn, active: GameSettingsManager.CurrentLanguage == lang);
-            foreach (var (gender, btn) in _genderButtons)
-                PDDesignSystem.ApplyTabPillStyle(btn, active: GameSettingsManager.HeroGender == gender);
-            SyncHeroSectionTitle();
-        }
-
-        private void SyncHeroSectionTitle()
-        {
-            if (_heroSectionTitle == null) return;
-            bool female = GameSettingsManager.HeroGender == HeroProtagonistGender.Female;
-            _heroSectionTitle.text = ClassSkillBarAndCooldownSystem.BearerHonorific(female).ToUpperInvariant();
         }
     }
 }

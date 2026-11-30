@@ -99,8 +99,6 @@ namespace PlanetDiscover.Presentation
         private Text _optResLowTxt;
         private Text _optLangHeaderText;
         private readonly Image[] _optLangBgs = new Image[7];
-        private Image _optHeroMaleBg;
-        private Image _optHeroFemaleBg;
         private Text _optSaveBtnText;
         private Text _optLoadBtnText;
         private Text _optCloseBtnText;
@@ -718,28 +716,7 @@ namespace PlanetDiscover.Presentation
             _optLangHeaderText = CreateSectionHeader(body.transform, GameSettingsManager.T("languages"));
             CreateLanguagesGrid(body.transform);
 
-            // ===== SEÇÃO 4: PROTAGONISTA (MASCULINO / FEMININO) =====
-            var genderRow = CreateHorizontalRow(body.transform, "HeroGenderRow", 36f, 8f);
-            genderRow.AddComponent<Image>().color = new Color(0.08f, 0.13f, 0.23f, 0.92f);
-            var gLbl = new GameObject("LabelHolder", typeof(RectTransform), typeof(LayoutElement));
-            gLbl.transform.SetParent(genderRow.transform, false);
-            gLbl.GetComponent<LayoutElement>().flexibleWidth = 1.3f;
-            CreateText(gLbl.transform, "Lbl", "Protagonista 3D", 14, TextAnchor.MiddleLeft,
-                Vector2.zero, Vector2.one, new Vector2(10f, 0f), Vector2.zero, FontStyle.Bold, Color.white);
-            var maleBtn = CreateHeaderButton(genderRow.transform, "Masculino", new Color(0.14f, 0.48f, 0.86f), () =>
-            {
-                GameSettingsManager.SetHeroGender(HeroProtagonistGender.Male);
-                RefreshOptionsLabels();
-                _hud?.RefreshAll();
-            });
-            _optHeroMaleBg = maleBtn.GetComponent<Image>();
-            var femaleBtn = CreateHeaderButton(genderRow.transform, "Feminino", new Color(0.18f, 0.24f, 0.34f), () =>
-            {
-                GameSettingsManager.SetHeroGender(HeroProtagonistGender.Female);
-                RefreshOptionsLabels();
-                _hud?.RefreshAll();
-            });
-            _optHeroFemaleBg = femaleBtn.GetComponent<Image>();
+            // A escolha de protagonista (Kael / Aelira) é exclusiva da Criação do Herói ao iniciar novo jogo.
 
             // ===== RODAPÉ: SALVAR / CARREGAR / FECHAR / SAIR DO JOGO =====
             var footerRow = CreateHorizontalRow(body.transform, "FooterActionsRow", 40f, 8f);
@@ -931,9 +908,6 @@ namespace PlanetDiscover.Presentation
                 if (_optLangBgs[i] != null)
                     _optLangBgs[i].color = ((int)GameSettingsManager.CurrentLanguage == i) ? activeBlue : inactiveSlate;
             }
-
-            if (_optHeroMaleBg != null) _optHeroMaleBg.color = GameSettingsManager.HeroGender == HeroProtagonistGender.Male ? activeBlue : inactiveSlate;
-            if (_optHeroFemaleBg != null) _optHeroFemaleBg.color = GameSettingsManager.HeroGender == HeroProtagonistGender.Female ? activeBlue : inactiveSlate;
 
             if (_optSaveBtnText != null) _optSaveBtnText.text = GameSettingsManager.T("save");
             if (_optLoadBtnText != null) _optLoadBtnText.text = GameSettingsManager.T("load");

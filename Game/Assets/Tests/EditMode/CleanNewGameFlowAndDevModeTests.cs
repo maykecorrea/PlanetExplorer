@@ -6,6 +6,7 @@ using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Tests.EditMode
 {
@@ -188,6 +189,32 @@ namespace PlanetDiscover.Tests.EditMode
                 LocalAccountDatabaseService.ClearActiveSessionForTests();
                 if (System.IO.Directory.Exists(tempRoot))
                     System.IO.Directory.Delete(tempRoot, true);
+            }
+        }
+
+        [Test]
+        public void SettingsModalPanel_DoesNotExposeHeroGenderSwitcher_ChoiceIsOnlyAtNewGameHeroCreation()
+        {
+            var host = new GameObject("SettingsNoHeroGenderHost");
+            try
+            {
+                var ui = host.AddComponent<UIThemeAndPanelManager>();
+                ui.EnsureInitialized();
+                var settings = host.AddComponent<SettingsModalPanel>();
+                settings.Initialize(ui);
+                settings.Open(returnToMainMenu: false, initialTabIndex: 4);
+
+                foreach (var te in ui.Root.Query<TextElement>().ToList())
+                {
+                    string txt = (te.text ?? "").ToUpperInvariant();
+                    Assert.IsFalse(txt.Contains("PRÍNCIPE DE ANU (KAEL)"), "Configurações não pode oferecer troca para Kael.");
+                    Assert.IsFalse(txt.Contains("PRINCESA DE ANU (AELIRA)"), "Configurações não pode oferecer troca para Aelira.");
+                    Assert.IsFalse(txt == "PORTADOR DE ANU" || txt == "PORTADORA DE ANU", "Card de troca do Portador de ANU não deve existir em Configurações.");
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
             }
         }
     }

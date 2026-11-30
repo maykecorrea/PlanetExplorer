@@ -147,35 +147,68 @@
 
 /* --- rolagem fina neon --- */
 .pd-neon-window .unity-scroller--vertical {
-    width: 6px;
-    min-width: 6px;
+    width: 10px;
+    min-width: 10px;
+    max-width: 10px;
     margin-left: 6px;
-    background-color: rgba(3, 7, 20, 0.70);
-    border-radius: 3px;
+    margin-top: 2px;
+    margin-bottom: 2px;
+    padding: 0;
+    background-color: transparent;
+    border-width: 0;
+}
+
+.pd-neon-window .unity-scroller--vertical > .unity-scroller__slider,
+.pd-neon-window .unity-scroller--vertical .unity-base-slider__input,
+.pd-neon-window .unity-scroller--vertical .unity-base-slider__drag-container {
+    width: 10px;
+    min-width: 10px;
+    max-width: 10px;
+    margin: 0;
+    padding: 0;
+    background-color: transparent;
     border-width: 0;
 }
 
 .pd-neon-window .unity-scroller--vertical .unity-base-slider__tracker {
-    background-color: rgba(0, 0, 0, 0);
+    width: 4px;
+    min-width: 4px;
+    max-width: 4px;
+    left: 3px;
+    right: auto;
+    top: 0;
+    bottom: 0;
+    margin: 0;
+    background-color: rgba(14, 24, 48, 0.72);
     border-width: 0;
+    border-radius: 999px;
 }
 
 .pd-neon-window .unity-scroller--vertical .unity-base-slider__dragger {
-    background-color: rgb(84, 170, 255);
-    border-color: rgba(54, 224, 255, 0.9);
-    border-width: 1px;
-    border-radius: 3px;
+    background-color: rgba(90, 216, 245, 0.68);
+    border-width: 0;
+    border-radius: 999px;
     width: 6px;
-    left: 0;
+    min-width: 6px;
+    max-width: 6px;
+    left: 2px;
+    right: auto;
+    margin: 0;
 }
 
 .pd-neon-window .unity-scroller--vertical .unity-base-slider__dragger:hover {
-    background-color: rgb(140, 210, 255);
+    width: 8px;
+    min-width: 8px;
+    max-width: 8px;
+    left: 1px;
+    background-color: rgba(228, 188, 82, 0.94);
 }
 
 .pd-neon-window .unity-scroller__low-button,
 .pd-neon-window .unity-scroller__high-button {
     display: none;
+    width: 0;
+    height: 0;
 }
 
 .pd-neon-window .unity-scroller--horizontal {
@@ -255,21 +288,76 @@
 .pd-cosmic-slot { transition-property: scale; transition-duration: 0.12s; }
 .pd-cosmic-slot:hover { scale: 1.04 1.04; }
 
-/* ── Scrollbar neon fina ───────────────────────────────────────────────── */
-.pd-root Scroller { width: 8px; min-width: 8px; }
-.pd-root Scroller .unity-base-slider__tracker {
-    background-color: rgba(10, 14, 36, 0.70);
-    border-width: 1px;
-    border-color: rgba(54, 224, 255, 0.18);
-    border-radius: 4px;
+/* ── Scrollbar lateral fina e alinhada (sem caixa vazia do slider padrão) ─ */
+.pd-root Scroller.unity-scroller--vertical {
+    width: 10px;
+    min-width: 10px;
+    max-width: 10px;
+    margin-left: 6px;
+    margin-right: 0;
+    margin-top: 2px;
+    margin-bottom: 2px;
+    padding: 0;
+    background-color: transparent;
+    border-width: 0;
 }
-.pd-root Scroller .unity-base-slider__dragger {
-    background-color: rgba(54, 224, 255, 0.75);
-    border-width: 1px;
-    border-color: rgba(200, 245, 255, 0.85);
-    border-radius: 4px;
+.pd-root Scroller.unity-scroller--vertical > .unity-scroller__slider,
+.pd-root Scroller.unity-scroller--vertical .unity-base-slider__input,
+.pd-root Scroller.unity-scroller--vertical .unity-base-slider__drag-container {
+    width: 10px;
+    min-width: 10px;
+    max-width: 10px;
+    margin: 0;
+    padding: 0;
+    background-color: transparent;
+    border-width: 0;
 }
-.pd-root Scroller .unity-base-slider__dragger:hover { background-color: rgba(138, 92, 255, 0.95); }
+.pd-root Scroller.unity-scroller--vertical .unity-base-slider__tracker {
+    width: 4px;
+    min-width: 4px;
+    max-width: 4px;
+    left: 3px;
+    right: auto;
+    top: 0;
+    bottom: 0;
+    margin: 0;
+    background-color: rgba(14, 24, 48, 0.72);
+    border-width: 0;
+    border-radius: 999px;
+}
+.pd-root Scroller.unity-scroller--vertical .unity-base-slider__dragger {
+    width: 6px;
+    min-width: 6px;
+    max-width: 6px;
+    left: 2px;
+    right: auto;
+    margin: 0;
+    background-color: rgba(90, 216, 245, 0.65);
+    border-width: 0;
+    border-radius: 999px;
+    transition-property: background-color, width, left;
+    transition-duration: 0.14s, 0.12s, 0.12s;
+}
+.pd-root Scroller.unity-scroller--vertical .unity-base-slider__dragger:hover {
+    width: 8px;
+    min-width: 8px;
+    max-width: 8px;
+    left: 1px;
+    background-color: rgba(228, 188, 82, 0.94);
+}
+.pd-root Scroller.unity-scroller--vertical .unity-base-slider__dragger:active {
+    width: 8px;
+    min-width: 8px;
+    max-width: 8px;
+    left: 1px;
+    background-color: #F6E2A0;
+}
+.pd-root Scroller .unity-scroller__low-button,
+.pd-root Scroller .unity-scroller__high-button {
+    display: none;
+    width: 0;
+    height: 0;
+}
 
 /* ── Slider: trilho de energia + gema ──────────────────────────────────── */
 .pd-root Slider .unity-base-slider__tracker {

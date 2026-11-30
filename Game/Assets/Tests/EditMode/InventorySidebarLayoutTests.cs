@@ -63,35 +63,47 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void SplitCharacterModal_BuildsRightSidebar_WithoutDimmedCenterOverlay()
+        public void SplitCharacterModal_BuildsFullScreen_TwoColumns_AndTogglesHeroStageVisibility()
         {
-            var holder = new GameObject("InvSidebarHolder");
+            var holder = new GameObject("InvFullScreenHolder");
             try
             {
                 var uiMgr = holder.AddComponent<UIThemeAndPanelManager>();
                 uiMgr.EnsureInitialized();
+                var stage = holder.AddComponent<Hero3DInspectionStage>();
+                stage.EnsureBuilt();
+                Assert.IsFalse(stage.IsStageVisible, "Palco 3D começa desligado fora do menu.");
+
                 var modal = holder.AddComponent<SplitCharacterModalPanel>();
-                modal.Initialize(uiMgr);
+                modal.Initialize(uiMgr, stage);
 
                 modal.Open(PlanetDiscover.Presentation.UI.CharacterModalTab.Inventory);
                 Assert.IsTrue(modal.IsOpen);
+                Assert.IsTrue(stage.IsStageVisible, "Palco 3D liga ao abrir o menu Full Screen.");
 
                 var overlay = uiMgr.Root.Q("character_sidebar_overlay");
                 var panel = uiMgr.Root.Q("character_sidebar_panel");
-                Assert.IsNotNull(overlay, "Overlay da barra lateral deve existir.");
-                Assert.IsNotNull(panel, "Painel da barra lateral deve existir.");
-                Assert.IsTrue(overlay.ClassListContains("pd-sidebar-overlay"));
-                Assert.IsFalse(overlay.ClassListContains("pd-overlay"), "Não deve usar o overlay escurecido central.");
-                Assert.AreEqual(PickingMode.Ignore, overlay.pickingMode, "Cliques no centro/herói atravessam o overlay.");
-                Assert.IsTrue(panel.ClassListContains("pd-inventory-sidebar"));
-                Assert.Greater(HudSafeArea.RightInset, 0f);
+                var split = panel.Q("character_fullscreen_split");
+                Assert.IsNotNull(overlay, "Overlay Full Screen deve existir.");
+                Assert.IsNotNull(panel, "Painel Full Screen deve existir.");
+                Assert.IsNotNull(split, "Split 2 colunas Full Screen deve existir.");
+                Assert.IsTrue(overlay.ClassListContains("pd-fullscreen-modal-overlay"));
+                Assert.IsTrue(panel.ClassListContains("pd-fullscreen-character-panel"));
+                Assert.AreEqual(PickingMode.Position, overlay.pickingMode, "Menu Full Screen bloqueia cliques no mundo atrás.");
+                Assert.AreEqual(Length.Percent(100), panel.style.width.value, "Painel ocupa 100% da largura (nada de meia tela).");
+                Assert.AreEqual(Length.Percent(100), panel.style.height.value, "Painel ocupa 100% da altura (Full Screen).");
+                Assert.AreEqual(FlexDirection.Row, split.style.flexDirection.value, "Full Screen usa 2 colunas lado a lado.");
+                Assert.AreEqual(0f, HudSafeArea.RightInset, 0.01f, "Full Screen não empurra o HUD para a esquerda.");
 
                 modal.Close();
                 Assert.IsFalse(modal.IsOpen);
+                Assert.IsFalse(stage.IsStageVisible, "Palco 3D desliga ao fechar o menu.");
                 Assert.AreEqual(0f, HudSafeArea.RightInset, 0.01f);
             }
             finally
             {
+                var stageRoot = GameObject.Find("Hero3DInspectionStageRoot");
+                if (stageRoot != null) Object.DestroyImmediate(stageRoot);
                 Object.DestroyImmediate(holder);
                 HudSafeArea.ResetForTests();
                 GameCursorTheme.ResetUiPointerForTests();
@@ -115,17 +127,19 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void SidebarSplit_UssRule_BeatsSplitContainerRow_SoTabContentStacksUnderPreview()
+        public void FullScreenSplit_UssRule_UsesTwoColumnRowLayout_AndFullScreenDimensions()
         {
             var uss = System.IO.File.ReadAllText(System.IO.Path.Combine(Application.dataPath, "Resources/UI/CommonPanels.uss"));
             int i = uss.IndexOf(".pd-split-container.pd-sidebar-split", System.StringComparison.Ordinal);
-            Assert.GreaterOrEqual(i, 0, "A regra da coluna precisa de 2 classes para vencer .pd-split-container (row).");
+            Assert.GreaterOrEqual(i, 0, "A regra de 2 classes deve existir em CommonPanels.uss.");
             int end = uss.IndexOf('}', i);
             string block = uss.Substring(i, end - i);
-            StringAssert.Contains("flex-direction: column", block);
-            StringAssert.Contains("height: auto", block);
+            StringAssert.Contains("flex-direction: row", block);
             Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(uss, @"(^|\n)\.pd-sidebar-split\s*\{"),
                 "Regra de 1 classe perde para .pd-split-container pela ordem do arquivo.");
+
+            Assert.GreaterOrEqual(InventorySidebarLayout.FullScreenHeroStageSize(1920f, 1080f), 450f, "Palco 3D grande em 1080p Full Screen.");
+            Assert.GreaterOrEqual(InventorySidebarLayout.FullScreenCellStepFor(1920f, 1080f), 56f, "Células da grade amplas em 1080p Full Screen.");
         }
 
         [Test]
@@ -258,7 +272,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void HeroStage_FacesCamera_AndStudioLightDoesNotLightTheWorld()
+        public void HeroStage_FacesCamera_UsesCleanShowcaseIdle_UnscaledTime_AndStudioLightsStayOff()
         {
             Assert.Less(Mathf.Abs(Mathf.DeltaAngle(0f, Hero3DInspectionStage.DefaultYawDegrees)), 60f,
                 "Câmera em +Z olhando -Z: o herói precisa olhar para a câmera (165° mostrava as costas).");
@@ -269,10 +283,26 @@ namespace PlanetDiscover.Tests.EditMode
                 stage.EnsureBuilt();
                 var root = GameObject.Find("Hero3DInspectionStageRoot");
                 Assert.IsNotNull(root);
-                var key = root.GetComponentInChildren<Light>(true);
-                Assert.IsNotNull(key);
-                Assert.IsFalse(key.enabled, "A luz direcional do palco só acende no render do palco.");
+                var lights = root.GetComponentsInChildren<Light>(true);
+                Assert.GreaterOrEqual(lights.Length, 1);
+                foreach (var l in lights)
+                    Assert.IsFalse(l.enabled, $"A luz de estúdio {l.name} só pode acender no render do palco.");
                 Assert.AreEqual(Hero3DInspectionStage.DefaultYawDegrees, stage.YawDegrees, 0.01f);
+                Assert.AreEqual(Hero3DInspectionStage.StageTextureWidth, stage.StageTexture.width);
+                Assert.AreEqual(Hero3DInspectionStage.StageTextureHeight, stage.StageTexture.height);
+
+                Assert.IsNotNull(stage.HeroInstance);
+                var anim = stage.HeroInstance.GetComponent<HeroAnimationController>();
+                if (anim != null)
+                {
+                    Assert.IsTrue(anim.UseUnscaledTime, "Idle do palco 3D deve usar tempo não-escalado para não congelar/bugar no menu.");
+                    Assert.IsFalse(anim.IsInCombatStance, "Palco do menu deve usar Idle ereto limpo (não guarda curvada de escudo fantasma).");
+                    Assert.AreEqual(HeroMotionState.IdleOrStop, anim.CurrentState);
+                    Assert.AreEqual(Hero3DInspectionStage.MenuShowcaseIdleClip, anim.ActiveClipResourceName);
+                }
+                foreach (var smr in stage.HeroInstance.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    Assert.IsTrue(smr.updateWhenOffscreen, "SkinnedMeshRenderer do palco deve atualizar mesmo em StageOrigin.");
+
                 Object.DestroyImmediate(root);
             }
             finally

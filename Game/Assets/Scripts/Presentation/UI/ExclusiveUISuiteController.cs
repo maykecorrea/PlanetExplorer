@@ -594,10 +594,9 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            if (ThemeManager.ActivePanel == ExclusivePanelId.EquipmentAndGearSwap || ThemeManager.ActivePanel == ExclusivePanelId.SplitCharacterModal)
-            {
-                HeroStage3D?.RenderSingleFrame();
-            }
+            bool showHeroStage = ThemeManager.ActivePanel == ExclusivePanelId.EquipmentAndGearSwap
+                                 || ThemeManager.ActivePanel == ExclusivePanelId.SplitCharacterModal;
+            HeroStage3D?.SetStageVisible(showHeroStage);
 
             if (_quickDockWrapper != null && ThemeManager != null)
             {

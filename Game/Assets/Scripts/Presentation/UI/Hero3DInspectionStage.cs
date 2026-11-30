@@ -22,19 +22,35 @@ namespace PlanetDiscover.Presentation.UI
         /// A câmera do palco fica em +Z olhando para -Z; o modelo (Mixamo/FBX) olha para +Z com yaw 0.
         /// Yaw padrão de 3/4 de frente (o antigo 165° mostrava as costas do herói).
         /// </summary>
-        public const float DefaultYawDegrees = -20f;
+        public const float DefaultYawDegrees = -18f;
+        /// <summary>Clip oficial de Idle ereto, calmo e natural no palco 3D do menu (respiração limpa sem girar o tronco 120° nem guarda de escudo fantasma).</summary>
+        public const string MenuShowcaseIdleClip = "Pro_Melee_Axe_Pack_unarmed idle";
+        /// <summary>Resolução do RenderTexture do palco 3D (4:5 nítido em tela cheia 1080p/1440p/4K).</summary>
+        public const int StageTextureWidth = 768;
+        public const int StageTextureHeight = 960;
         /// <summary>Fração da altura do RenderTexture (de cima) onde ficam os pés: o centro do disco do pedestal.</summary>
-        public const float FeetViewportFromTop = 0.80f;
+        public const float FeetViewportFromTop = 0.84f;
         /// <summary>Fração (de cima) onde fica o topo da cabeça.</summary>
-        public const float HeadViewportFromTop = 0.09f;
-        public const float StageFieldOfView = 30f;
+        public const float HeadViewportFromTop = 0.08f;
+        public const float StageFieldOfView = 28f;
 
         private float _yawDegrees = DefaultYawDegrees;
         private Light _keyLight;
+        private Light _rimLight;
         private string _activeProfileId = "hero_prince_anu";
+        private bool _stageVisible;
 
         public RenderTexture StageTexture => _renderTex;
         public CharacterWeaponAttachmentController WeaponController => _weaponController;
+        public GameObject HeroInstance => _heroInstance;
+        public bool IsStageVisible => _stageVisible;
+
+        public void SetStageVisible(bool visible)
+        {
+            _stageVisible = visible;
+            if (_stageCam != null)
+                _stageCam.enabled = visible;
+        }
 
         public void EnsureBuilt()
         {
@@ -43,11 +59,11 @@ namespace PlanetDiscover.Presentation.UI
                 // MSAA 2x só quando a GPU suporta para este formato. Em GPUs/drivers sem 2x (ex.: Mesa llvmpipe,
                 // alguns contextos WebGL) a Unity criava o RT com 1 amostra, mas a câmera URP pedia 2 a cada frame:
                 // "RenderPass: Attachment 0 was created with 1 samples but 2 samples were requested".
-                var stageDesc = new RenderTextureDescriptor(512, 640, RenderTextureFormat.ARGB32, 16) { msaaSamples = 2 };
+                var stageDesc = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 16) { msaaSamples = 2 };
                 // A Unity devolve a contagem que vai REALMENTE usar (llvmpipe: 4 quando se pede 2). Se não for
                 // exatamente 2, sem MSAA — senão o RT nasce com 4 e a URP pede 2 ("created with 4 samples but 2").
                 int stageMsaa = SystemInfo.GetRenderTextureSupportedMSAASampleCount(stageDesc) == 2 ? 2 : 1;
-                _renderTex = new RenderTexture(512, 640, 16, RenderTextureFormat.ARGB32)
+                _renderTex = new RenderTexture(StageTextureWidth, StageTextureHeight, 16, RenderTextureFormat.ARGB32)
                 {
                     name = "Hero3DStageRT",
                     antiAliasing = stageMsaa
@@ -73,24 +89,35 @@ namespace PlanetDiscover.Presentation.UI
             _stageCam.nearClipPlane = 0.1f;
             _stageCam.farClipPlane = 15f;
             _stageCam.targetTexture = _renderTex;
+            // Só renderiza automaticamente quando o menu estiver visível (economiza GPU e evita renders duplicados fora de ordem).
+            _stageCam.enabled = _stageVisible;
             UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
             UnityEngine.Rendering.RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
             UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
             UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
 
-            // Luzes de estúdio no palco 3D
+            // Luzes de estúdio no palco 3D (Key + Rim cósmico) — só acendem durante o render do palco!
             var keyLightGo = new GameObject("StageKeyLight");
             keyLightGo.transform.SetParent(_stageRoot.transform, false);
-            keyLightGo.transform.localRotation = Quaternion.Euler(35f, -145f, 0f);
+            keyLightGo.transform.localRotation = Quaternion.Euler(32f, -150f, 0f);
             var kl = keyLightGo.AddComponent<Light>();
             kl.type = LightType.Directional;
-            kl.intensity = 1.35f;
-            kl.color = new Color(0.95f, 0.97f, 1.0f);
+            kl.intensity = 1.45f;
+            kl.color = new Color(0.98f, 0.96f, 0.92f);
             kl.shadows = LightShadows.None;
-            // Luz direcional de estúdio só acende durante o render do palco: ligada o tempo todo ela
-            // iluminava o mapa inteiro (e podia virar a "main light" da URP), furando a iluminação AAA.
             kl.enabled = false;
             _keyLight = kl;
+
+            var rimLightGo = new GameObject("StageRimLight");
+            rimLightGo.transform.SetParent(_stageRoot.transform, false);
+            rimLightGo.transform.localRotation = Quaternion.Euler(18f, 32f, 0f);
+            var rl = rimLightGo.AddComponent<Light>();
+            rl.type = LightType.Directional;
+            rl.intensity = 0.65f;
+            rl.color = new Color(0.45f, 0.85f, 1.0f);
+            rl.shadows = LightShadows.None;
+            rl.enabled = false;
+            _rimLight = rl;
 
             SpawnOrRefreshHeroModelForProfile("Models/Characters/Hero_Male_Base", "hero_prince_anu");
         }
@@ -112,13 +139,16 @@ namespace PlanetDiscover.Presentation.UI
             var anim = _heroInstance != null ? _heroInstance.GetComponent<HeroAnimationController>() : null;
             if (anim != null)
             {
-                anim.ApplyProfile(_activeProfileId, combatStance: true);
+                anim.UseUnscaledTime = true;
+                anim.ApplyProfile(_activeProfileId, combatStance: false);
                 if (_weaponController != null)
                 {
                     bool hasShield = !string.IsNullOrEmpty(_weaponController.ActiveLeftModelPath) && _weaponController.ActiveLeftModelPath != _weaponController.ActiveRightModelPath;
-                    anim.ApplyWeaponMotionStyle(WeaponMotionStyleCatalog.ResolveStyleForWeapon(_weaponController.ActiveRightModelPath, hasShield), refreshCurrentClip: true);
+                    anim.ApplyWeaponMotionStyle(WeaponMotionStyleCatalog.ResolveStyleForWeapon(_weaponController.ActiveRightModelPath, hasShield), refreshCurrentClip: false);
                 }
+                anim.PlayMenuShowcaseIdle(MenuShowcaseIdleClip, initialPoseSeconds: 0.25f);
             }
+            FrameCameraOnHero();
             RenderSingleFrame();
         }
 
@@ -140,14 +170,21 @@ namespace PlanetDiscover.Presentation.UI
             var anim = _heroInstance.GetComponent<HeroAnimationController>();
             if (anim != null)
             {
+                anim.UseUnscaledTime = true;
                 bool hasShield = !string.IsNullOrEmpty(_weaponController.ActiveLeftModelPath)
                     && _weaponController.ActiveLeftModelPath != _weaponController.ActiveRightModelPath;
                 anim.ApplyWeaponMotionStyle(
                     WeaponMotionStyleCatalog.ResolveStyleForWeapon(_weaponController.ActiveRightModelPath, hasShield),
-                    refreshCurrentClip: true);
+                    refreshCurrentClip: false);
+                if (anim.CurrentState == HeroMotionState.IdleOrStop &&
+                    !string.Equals(anim.ActiveClipResourceName, MenuShowcaseIdleClip, StringComparison.OrdinalIgnoreCase))
+                {
+                    anim.PlayMenuShowcaseIdle(MenuShowcaseIdleClip, initialPoseSeconds: 0.1f);
+                }
             }
 
-            RenderSingleFrame();
+            if (!Application.isPlaying || !_stageVisible)
+                RenderSingleFrame();
         }
 
         public int PreviewWeaponComboSwing()
@@ -155,7 +192,8 @@ namespace PlanetDiscover.Presentation.UI
             var anim = _heroInstance != null ? _heroInstance.GetComponent<HeroAnimationController>() : null;
             if (anim == null) return 0;
             int step = anim.TriggerWeaponComboAttack();
-            RenderSingleFrame();
+            if (!Application.isPlaying || !_stageVisible)
+                RenderSingleFrame();
             return step;
         }
 
@@ -164,6 +202,13 @@ namespace PlanetDiscover.Presentation.UI
             EnsureBuilt();
             SpawnHeroInstanceInternal(characterResourcePath);
             AttachWeaponToRightHand(weaponResourcePath);
+            var anim = _heroInstance != null ? _heroInstance.GetComponent<HeroAnimationController>() : null;
+            if (anim != null)
+            {
+                anim.UseUnscaledTime = true;
+                anim.PlayMenuShowcaseIdle(MenuShowcaseIdleClip, initialPoseSeconds: 0.25f);
+            }
+            FrameCameraOnHero();
             RenderSingleFrame();
         }
 
@@ -183,7 +228,7 @@ namespace PlanetDiscover.Presentation.UI
                 _heroInstance.transform.localPosition = Vector3.zero;
                 _heroInstance.transform.localRotation = Quaternion.Euler(0f, _yawDegrees, 0f);
                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(_heroInstance, characterResourcePath);
-                FrameCameraOnHero();
+                HeroRuntimeSpawnAndLocomotion.PrepareCharacterRenderersAndAnimator(_heroInstance);
             }
             else
             {
@@ -196,8 +241,11 @@ namespace PlanetDiscover.Presentation.UI
 
             _weaponController = _heroInstance.GetComponent<CharacterWeaponAttachmentController>()
                                 ?? _heroInstance.AddComponent<CharacterWeaponAttachmentController>();
-            if (_heroInstance.GetComponent<HeroAnimationController>() == null && _heroInstance.GetComponentInChildren<Animator>() != null)
-                _heroInstance.AddComponent<HeroAnimationController>();
+            var anim = _heroInstance.GetComponent<HeroAnimationController>();
+            if (anim == null && _heroInstance.GetComponentInChildren<Animator>() != null)
+                anim = _heroInstance.AddComponent<HeroAnimationController>();
+            if (anim != null)
+                anim.UseUnscaledTime = true;
         }
 
         public void AttachWeaponToRightHand(string weaponResourcePath, string offHandResourcePath = null, bool isOffhandShield = false)
@@ -216,28 +264,43 @@ namespace PlanetDiscover.Presentation.UI
             _yawDegrees = (_yawDegrees + deltaDegrees) % 360f;
             if (_heroInstance != null)
                 _heroInstance.transform.localRotation = Quaternion.Euler(0f, _yawDegrees, 0f);
-            RenderSingleFrame();
+            if (!Application.isPlaying || !_stageVisible)
+                RenderSingleFrame();
         }
 
         public void RenderSingleFrame()
         {
             if (_stageCam == null || _renderTex == null || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
                 return;
-            bool lightWas = _keyLight != null && _keyLight.enabled;
+            bool keyWas = _keyLight != null && _keyLight.enabled;
+            bool rimWas = _rimLight != null && _rimLight.enabled;
             if (_keyLight != null) _keyLight.enabled = true;
+            if (_rimLight != null) _rimLight.enabled = true;
             try { _stageCam.Render(); }
-            finally { if (_keyLight != null) _keyLight.enabled = lightWas; }
+            finally
+            {
+                if (_keyLight != null) _keyLight.enabled = keyWas;
+                if (_rimLight != null) _rimLight.enabled = rimWas;
+            }
         }
 
-        // A URP chama beginCameraRendering antes do culling: a luz de estúdio vale só para a câmera do palco.
+        // A URP chama beginCameraRendering antes do culling: as luzes de estúdio valem só para a câmera do palco.
         private void OnBeginCameraRendering(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam)
         {
-            if (_keyLight != null && cam == _stageCam) _keyLight.enabled = true;
+            if (cam == _stageCam)
+            {
+                if (_keyLight != null) _keyLight.enabled = true;
+                if (_rimLight != null) _rimLight.enabled = true;
+            }
         }
 
         private void OnEndCameraRendering(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam)
         {
-            if (_keyLight != null && cam == _stageCam) _keyLight.enabled = false;
+            if (cam == _stageCam)
+            {
+                if (_keyLight != null) _keyLight.enabled = false;
+                if (_rimLight != null) _rimLight.enabled = false;
+            }
         }
 
         public float YawDegrees => _yawDegrees;
