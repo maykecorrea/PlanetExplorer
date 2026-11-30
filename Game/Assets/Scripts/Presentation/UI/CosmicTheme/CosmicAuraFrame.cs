@@ -40,6 +40,9 @@ namespace PlanetDiscover.Presentation.UI
         public float GlowPad { get => _glowPad; set { _glowPad = Mathf.Max(0f, value); Dirty(); } }
         public float Hover { get => _hover; set { value = Mathf.Clamp01(value); if (!Mathf.Approximately(value, _hover)) { _hover = value; Dirty(); } } }
         public bool Animated { get; set; } = !HudUiKit.CheapMotion;
+        /// <summary>Só aura + borda neon + gemas, sem o vidro: para caixas que já têm arte (imagem de fundo do Flow).</summary>
+        public bool FrameOnly { get => _frameOnly; set { _frameOnly = value; Dirty(); } }
+        private bool _frameOnly;
         public VisualElement Owner => _owner;
 
         public CosmicSkin(CosmicSurface surface, Color accent, float seed = 0f)
@@ -142,7 +145,8 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            if (_surface == CosmicSurface.Energy) DrawEnergyFill(p2, r, t);
+            if (_frameOnly) { }
+            else if (_surface == CosmicSurface.Energy) DrawEnergyFill(p2, r, t);
             else DrawGlassFill(p2, r, t, pulse);
 
             DrawBorder(p2, r, cham, t, head);

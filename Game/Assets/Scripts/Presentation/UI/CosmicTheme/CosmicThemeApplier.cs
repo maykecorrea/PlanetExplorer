@@ -78,8 +78,13 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (e is TextField || e is BaseField<string>) return;
             if (HasUnityInternalClass(e)) return;
+            if (HasInlineBackgroundImage(e))
+            {
+                // Janela com arte de fundo: mantém a arte, troca a borda reta por moldura neon chanfrada.
+                if (e.childCount >= 2) Defer(e, () => SkinImagePanel(e, root, state));
+                return;
+            }
             if (!HasInlineOpaqueBackground(e)) return;
-            if (HasInlineBackgroundImage(e)) return;
             Defer(e, () => SkinBox(e, root, state));
         }
 
@@ -233,6 +238,27 @@ namespace PlanetDiscover.Presentation.UI
                 e.style.backgroundColor = bg;
                 return;
             }
+            state.Skinned.Add(e);
+        }
+
+        private static void SkinImagePanel(VisualElement e, VisualElement root, RootState state)
+        {
+            var l = e.layout;
+            if (l.width < 300f || l.height < 160f) return;
+            var rootL = root.layout;
+            if (!float.IsNaN(rootL.width) && l.width >= rootL.width * 0.9f && l.height >= rootL.height * 0.8f) return;
+            for (var p = e.parent; p != null && p != root.parent; p = p.parent)
+            {
+                var ps = CosmicSkin.Get(p);
+                if (ps != null && ps.Surface == CosmicSurface.Panel) return;
+            }
+            Color border = e.style.borderTopColor.keyword == StyleKeyword.Undefined ? e.style.borderTopColor.value : new Color(0, 0, 0, 0);
+            var skin = CosmicSkin.Attach(e, CosmicSurface.Panel, AccentFrom(border, CosmicTheme.Cyan));
+            skin.FrameOnly = true;
+            skin.Chamfer = 8f;      // canto da arte arredondado em 10 fica por baixo do chanfro 8 + traço/aura
+            skin.GlowPad = 14f;
+            e.style.borderTopLeftRadius = 10; e.style.borderBottomRightRadius = 10;
+            e.style.borderTopRightRadius = 10; e.style.borderBottomLeftRadius = 10;
             state.Skinned.Add(e);
         }
 
