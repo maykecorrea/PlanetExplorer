@@ -8,6 +8,7 @@ namespace PlanetDiscover.Presentation
     /// Fica acima de toda a UI (sorting 32000), esconde o cursor do SO enquanto está visível,
     /// e não aloca por quadro. Nasce sozinho em Play.
     /// </summary>
+    [ExecuteAlways]
     [DefaultExecutionOrder(32000)]
     public sealed class CelestialManaCursorOverlay : MonoBehaviour
     {
@@ -61,7 +62,10 @@ namespace PlanetDiscover.Presentation
                 var go = new GameObject("PD_CelestialManaCursor");
                 if (Application.isPlaying)
                     Object.DontDestroyOnLoad(go);
-                go.AddComponent<CelestialManaCursorOverlay>();
+                var created = go.AddComponent<CelestialManaCursorOverlay>();
+                // Em batchmode/-executeMethod o Awake pode não rodar; não dependemos dele.
+                if (Instance == null)
+                    Instance = created;
             }
             if (Instance != null)
                 Instance.EnsureBuilt();
@@ -73,6 +77,7 @@ namespace PlanetDiscover.Presentation
         {
             if (_canvas == null || _cursorRt == null)
                 Build();
+            SubscribeSettings(true);
         }
 
         /// <summary>Remove o singleton (testes / captura). Não aloca depois de morto.</summary>

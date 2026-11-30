@@ -262,7 +262,11 @@ namespace PlanetDiscover.Editor
 
         private static void AttachOverlayToCamera(CelestialManaCursorOverlay overlay, Camera cam)
         {
+            if (overlay == null)
+                throw new InvalidOperationException("CelestialManaCursorOverlay.Ensure() devolveu null.");
             var canvases = overlay.GetComponentsInChildren<Canvas>(true);
+            if (canvases == null || canvases.Length == 0)
+                throw new InvalidOperationException("Overlay sem Canvas — Build/EnsureBuilt falhou.");
             for (int i = 0; i < canvases.Length; i++)
             {
                 var c = canvases[i];
