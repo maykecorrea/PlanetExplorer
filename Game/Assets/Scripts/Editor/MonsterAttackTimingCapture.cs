@@ -357,7 +357,7 @@ namespace PlanetDiscover.Editor
             Vector3 heroPos = ground + new Vector3(2.4f, 0f, -2.0f);
             var mon = Spawn("Models/KharDun/" + Scout, ground, 2.05f, Vector3.forward);
             var hero = Spawn(HeroModel, heroPos, 1.8f, (ground - heroPos).normalized);
-            float yaw = 0f, targetYaw = MonsterPerceptionRules.YawTo(ground, heroPos);
+            float yaw = 0f, targetYaw = MonsterPerceptionRules.YawTo(ground.x, ground.z, heroPos.x, heroPos.z);
             var frames = new List<Texture2D>(); var marks = new List<bool>();
             Vector3 camPos = ground + new Vector3(-3.6f, 2.3f, -4.2f), look = (ground + heroPos) * 0.5f + Vector3.up * 1.0f;
             int shot = 0;
@@ -386,7 +386,7 @@ namespace PlanetDiscover.Editor
             var crab = KharDunCrabCreatureAnimator.Attach(crabA.Go.transform);
             Vector3 heroPos2 = ground + new Vector3(-2.2f, 0f, 2.6f);
             var hero2 = Spawn(HeroModel, heroPos2, 1.8f, (ground - heroPos2).normalized);
-            float cyaw = 0f, ctarget = MonsterPerceptionRules.YawTo(ground, heroPos2);
+            float cyaw = 0f, ctarget = MonsterPerceptionRules.YawTo(ground.x, ground.z, heroPos2.x, heroPos2.z);
             Vector3 camC = ground + new Vector3(2.8f, 1.9f, 3.4f), lookC = (ground + heroPos2) * 0.5f + Vector3.up * 0.6f;
             frames = new List<Texture2D>(); marks = new List<bool>();
             for (int i = 0; i <= 60; i++)

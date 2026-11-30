@@ -1,4 +1,4 @@
-using System;
+using Enum = System.Enum;
 using System.Collections.Generic;
 using NUnit.Framework;
 using PlanetDiscover.Core.Monsters;
