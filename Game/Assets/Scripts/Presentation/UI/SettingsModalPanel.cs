@@ -277,6 +277,15 @@ namespace PlanetDiscover.Presentation.UI
             displayCard.Add(fpsRow);
             page.Add(displayCard);
 
+            var cursorCard = PDDesignSystem.CreateSectionCard("Cursor");
+            var (auraRow, _) = PDDesignSystem.CreateToggleRow(
+                "Aura de mana celestial",
+                "Brilho azul animado na espada, para o cursor não se perder no cenário.",
+                GameSettingsManager.CursorManaAuraEnabled,
+                v => GameSettingsManager.SetCursorManaAuraEnabled(v));
+            cursorCard.Add(auraRow);
+            page.Add(cursorCard);
+
             // 2) Calibração de Brilho & Bloom HDR (resolve gráficos estourados!)
             var bloomCard = PDDesignSystem.CreateSectionCard("Harmonização de Brilho & Bloom HDR");
             var bloomHint = new Label("Controla a intensidade do brilho luminoso em magias, cristais e luzes. Recomendado: Equilibrado (55%) ou Suave (35%).");
