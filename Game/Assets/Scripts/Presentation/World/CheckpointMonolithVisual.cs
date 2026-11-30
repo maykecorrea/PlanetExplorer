@@ -44,7 +44,6 @@ namespace PlanetDiscover.Presentation
         private static readonly int IdEmission = Shader.PropertyToID("_EmissionStrength");
         private static readonly int IdRim = Shader.PropertyToID("_RimStrength");
         private static readonly int IdPulseAmount = Shader.PropertyToID("_PulseAmount");
-        private static readonly int IdEmissionColor = Shader.PropertyToID("_EmissionColor");
         private static readonly int IdAlpha = Shader.PropertyToID("_Alpha");
         private static readonly int IdEmissionPower = Shader.PropertyToID("_EmissionPower");
         private static readonly int IdSpin = Shader.PropertyToID("_SpinSpeed");
@@ -56,7 +55,7 @@ namespace PlanetDiscover.Presentation
         // valores dos dois estados (públicos para testes / capturas)
         public static float CrystalEmission(float level, float pulse01) => Mathf.Lerp(0.32f, 1.45f + 0.45f * pulse01, level);
         public static float RuneIntensity(float level, float pulse01) => Mathf.Lerp(0.35f, 4.2f + 1.6f * pulse01, level);
-        public static float LightIntensity(float level, float pulse01) => Mathf.Lerp(0.7f, 3.4f + 0.9f * pulse01, level);
+        public static float LightIntensity(float level, float pulse01) => Mathf.Lerp(0.9f, 6.0f + 1.5f * pulse01, level);
         public static float CircleAlpha(float level) => Mathf.Lerp(0.16f, 0.95f, level);
 
         private void Awake()
@@ -136,14 +135,14 @@ namespace PlanetDiscover.Presentation
             if (RuneRenderer != null)
             {
                 RuneRenderer.GetPropertyBlock(_mpb);
-                _mpb.SetColor(IdEmissionColor, RuneColor * (RuneIntensity(_level, pulse) + flashK * 6f));
+                _mpb.SetFloat(IdEmission, RuneIntensity(_level, pulse) + flashK * 6f);
                 RuneRenderer.SetPropertyBlock(_mpb);
             }
             if (RuneCircleRenderer != null)
             {
                 RuneCircleRenderer.GetPropertyBlock(_mpb);
                 _mpb.SetFloat(IdAlpha, Mathf.Clamp01(CircleAlpha(_level) + flashK * 0.3f));
-                _mpb.SetFloat(IdEmissionPower, Mathf.Lerp(1.2f, 3.0f, _level) + flashK * 3f);
+                _mpb.SetFloat(IdEmissionPower, Mathf.Lerp(1.0f, 2.1f, _level) + flashK * 2.5f);
                 _mpb.SetFloat(IdSpin, Mathf.Lerp(0.04f, 0.22f, _level));
                 RuneCircleRenderer.SetPropertyBlock(_mpb);
             }
@@ -151,7 +150,7 @@ namespace PlanetDiscover.Presentation
             {
                 GlowLight.color = LightColor;
                 GlowLight.intensity = LightIntensity(_level, pulse) + flashK * 5f;
-                GlowLight.range = Mathf.Lerp(4.5f, 8.5f, _level) + flashK * 3f;
+                GlowLight.range = Mathf.Lerp(5f, 10f, _level) + flashK * 3f;
             }
             if (Motes != null)
             {

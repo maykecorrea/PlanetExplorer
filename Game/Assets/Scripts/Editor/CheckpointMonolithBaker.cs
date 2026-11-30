@@ -99,23 +99,23 @@ namespace PlanetDiscover.EditorTools
             var stoneSrc = AssetDatabase.LoadAssetAtPath<Material>(StoneSrcMat);
             Material stone = stoneSrc != null ? new Material(stoneSrc) : new Material(Shader.Find("Universal Render Pipeline/Lit"));
             stone.name = "Mat_Checkpoint_Stone";
-            if (stone.HasProperty("_BaseColor")) stone.SetColor("_BaseColor", new Color(0.50f, 0.49f, 0.55f, 1f));
-            if (stone.HasProperty("_Color")) stone.SetColor("_Color", new Color(0.50f, 0.49f, 0.55f, 1f));
-            if (stone.HasProperty("_Smoothness")) stone.SetFloat("_Smoothness", 0.22f);
+            if (stone.HasProperty("_BaseColor")) stone.SetColor("_BaseColor", new Color(0.95f, 0.92f, 1.0f, 1f));
+            if (stone.HasProperty("_Color")) stone.SetColor("_Color", new Color(0.95f, 0.92f, 1.0f, 1f));
+            if (stone.HasProperty("_Smoothness")) stone.SetFloat("_Smoothness", 0.32f);
             stone.enableInstancing = true;
             stone = SaveMat(stone, "Mat_Checkpoint_Stone");
 
             var csh = AssetDatabase.LoadAssetAtPath<Shader>(CrystalShaderPath) ?? Shader.Find("PlanetDiscover/KharDun/CrystalFaceted");
             var crystal = new Material(csh) { name = "Mat_Checkpoint_Crystal" };
-            crystal.SetColor("_BaseColor", new Color(0.035f, 0.11f, 0.20f, 1f));
+            crystal.SetColor("_BaseColor", new Color(0.05f, 0.20f, 0.30f, 1f));
             crystal.SetColor("_DeepColor", new Color(0.01f, 0.025f, 0.07f, 1f));
-            crystal.SetColor("_CoreColor", new Color(0.30f, 1.05f, 1.9f, 1f));
-            crystal.SetColor("_RimColor", new Color(0.7f, 1.5f, 2.4f, 1f));
+            crystal.SetColor("_CoreColor", new Color(0.45f, 1.35f, 1.9f, 1f));
+            crystal.SetColor("_RimColor", new Color(0.9f, 1.9f, 2.6f, 1f));
             crystal.SetFloat("_EmissionStrength", 1f);
             crystal.SetFloat("_RimStrength", 1f);
             crystal.SetFloat("_RimPower", 2.6f);
             crystal.SetFloat("_Facet", 0.9f);
-            crystal.SetFloat("_FacetVariation", 0.65f);
+            crystal.SetFloat("_FacetVariation", 0.85f);
             crystal.SetFloat("_HeightRange", 2.0f);
             crystal.SetFloat("_TipBoost", 1.8f);
             crystal.SetFloat("_Smoothness", 0.93f);
@@ -123,20 +123,28 @@ namespace PlanetDiscover.EditorTools
             crystal.SetFloat("_PulseSpeed", 1.4f);
             crystal = SaveMat(crystal, "Mat_Checkpoint_Crystal");
 
-            var rune = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "Mat_Checkpoint_Runes" };
-            rune.SetColor("_BaseColor", new Color(0.03f, 0.06f, 0.09f, 1f));
-            rune.SetFloat("_Smoothness", 0.7f);
-            rune.SetFloat("_Metallic", 0f);
-            rune.EnableKeyword("_EMISSION");
-            rune.SetColor("_EmissionColor", new Color(0.25f, 0.85f, 1.6f, 1f) * 2f);
-            rune.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            // runas: mesmo shader facetado (emissão embutida, sem keyword _EMISSION que o URP derruba ao salvar)
+            var rune = new Material(csh) { name = "Mat_Checkpoint_Runes" };
+            rune.SetColor("_BaseColor", new Color(0.02f, 0.06f, 0.09f, 1f));
+            rune.SetColor("_DeepColor", new Color(0.02f, 0.06f, 0.09f, 1f));
+            rune.SetColor("_CoreColor", new Color(0.25f, 0.85f, 1.6f, 1f));
+            rune.SetColor("_RimColor", new Color(0.4f, 1.1f, 1.8f, 1f));
+            rune.SetFloat("_EmissionStrength", 1f);
+            rune.SetFloat("_RimStrength", 0.3f);
+            rune.SetFloat("_Facet", 0f);
+            rune.SetFloat("_FacetVariation", 0f);
+            rune.SetFloat("_HeightRange", 0.2f);
+            rune.SetFloat("_TipBoost", 0f);
+            rune.SetFloat("_Smoothness", 0.6f);
+            rune.SetFloat("_PulseAmount", 0.15f);
+            rune.SetFloat("_PulseSpeed", 2.1f);
             rune = SaveMat(rune, "Mat_Checkpoint_Runes");
 
             var dsh = Shader.Find(RuneDecalShader);
             var circle = new Material(dsh) { name = "Mat_Checkpoint_RuneCircle" };
             circle.SetTexture("_MainTex", runeTex);
-            circle.SetColor("_Color", new Color(0.22f, 0.78f, 1.35f, 1f));
-            circle.SetColor("_AccentColor", new Color(0.75f, 1.55f, 2.3f, 1f));
+            circle.SetColor("_Color", new Color(0.10f, 0.62f, 1.30f, 1f));
+            circle.SetColor("_AccentColor", new Color(0.30f, 1.20f, 2.0f, 1f));
             circle.SetFloat("_EmissionPower", 2.2f);
             circle.SetFloat("_SpinSpeed", 0.12f);
             circle.SetFloat("_PulseSpeed", 1.6f);

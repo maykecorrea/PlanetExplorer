@@ -60,6 +60,8 @@ namespace PlanetDiscover.EditorTools
             }
             mono.SetActivated(false, instant: true);
             Step(mono, 2.0f);
+            Shot(cam, focus, pitch, yaw, 14f, dest, "00_aquecimento.png"); // 1º render sai escuro (sombras/exposição): descartado
+            File.Delete(Path.Combine(dest, "00_aquecimento.png"));
             Shot(cam, focus, pitch, yaw, 14f, dest, "01_inativo_zoom_jogo.png");
             Shot(cam, focus, pitch, yaw, 24f, dest, "02_inativo_camera_padrao.png");
             Shot(cam, basePos + Vector3.up * 0.2f, 24f, yaw + 20f, 7.5f, dest, "03_inativo_perto.png");

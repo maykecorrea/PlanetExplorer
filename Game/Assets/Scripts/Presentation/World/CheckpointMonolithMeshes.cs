@@ -132,8 +132,8 @@ namespace PlanetDiscover.Presentation
             center = ClawPoint(ang, t);
             outward = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang));
             side = new Vector3(-Mathf.Sin(ang), 0f, Mathf.Cos(ang));
-            w = Mathf.Lerp(0.30f, 0.05f, Mathf.Pow(t, 1.3f));
-            d = Mathf.Lerp(0.20f, 0.04f, Mathf.Pow(t, 1.2f));
+            w = Mathf.Lerp(0.44f, 0.09f, Mathf.Pow(t, 1.25f));
+            d = Mathf.Lerp(0.30f, 0.07f, Mathf.Pow(t, 1.2f));
         }
 
         private static void AddClaw(B b, float ang, int seed)
@@ -223,10 +223,10 @@ namespace PlanetDiscover.Presentation
                 float a = (i + 0.5f) / count * Mathf.PI * 2f;
                 Vector3 radial = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                 Vector3 tang = new Vector3(-Mathf.Sin(a), 0f, Mathf.Cos(a));
-                float size = 0.13f;
-                Vector3 center = radial * 0.885f + Vector3.up * 0.384f;
+                float size = 0.15f;
+                Vector3 center = radial * 0.885f + Vector3.up * 0.386f;
                 Vector3 origin = center - tang * (size * 0.5f) - radial * (size * 0.5f);
-                AddGlyph(b, (int)(Hash(seed, i) * 97f), origin, tang * size, radial * size, Vector3.up, 0.018f, col);
+                AddGlyph(b, (int)(Hash(seed, i) * 97f), origin, tang * size, radial * size, Vector3.up, 0.032f, col);
             }
             // faixa nos 8 lados do degrau de baixo (vista de lado)
             for (int s = 0; s < 8; s++)
@@ -241,7 +241,7 @@ namespace PlanetDiscover.Presentation
                 {
                     float size = 0.10f;
                     Vector3 origin = mid + nrm * 0.012f + tang * ((g - 1) * 0.2f - size * 0.5f) + Vector3.up * 0.198f;
-                    AddGlyph(b, (int)(Hash(seed + 5, s * 3 + g) * 97f), origin, tang * size, Vector3.up * size, nrm, 0.014f, col);
+                    AddGlyph(b, (int)(Hash(seed + 5, s * 3 + g) * 97f), origin, tang * size, Vector3.up * size, nrm, 0.024f, col);
                 }
             }
             // coluna de runas nas garras
@@ -254,10 +254,10 @@ namespace PlanetDiscover.Presentation
                     ClawFrame(ang, t, out var c, out var o, out var sAx, out float w, out float d);
                     ClawFrame(ang, t + 0.12f, out var c2, out _, out _, out _, out _);
                     Vector3 up = (c2 - c).normalized;
-                    float size = Mathf.Min(0.15f, w * 0.75f);
+                    float size = Mathf.Min(0.2f, w * 0.8f);
                     Vector3 face = c + o * (d * 0.5f + 0.012f);
                     Vector3 origin = face - sAx * (size * 0.5f);
-                    AddGlyph(b, (int)(Hash(seed + 11, f * 5 + g) * 97f), origin, sAx * size, up * size, o, 0.017f, col);
+                    AddGlyph(b, (int)(Hash(seed + 11, f * 5 + g) * 97f), origin, sAx * size, up * size, o, 0.03f, col);
                 }
             }
             return b.Build("Mesh_Checkpoint_Runes");
