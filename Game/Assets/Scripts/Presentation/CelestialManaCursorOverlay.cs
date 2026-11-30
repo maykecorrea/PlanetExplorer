@@ -32,10 +32,12 @@ namespace PlanetDiscover.Presentation
         private RawImage _cursorImg;
         private Material _mat;
         private Texture2D _tex;
-        private CelestialManaTrailRibbon _ribbon;
         private readonly Vector2[] _trailPts = new Vector2[TrailMaxPoints];
         private readonly float[] _trailTimes = new float[TrailMaxPoints];
         private int _trailCount;
+        private readonly RectTransform[] _segRt = new RectTransform[TrailMaxPoints - 1];
+        private readonly RawImage[] _segImg = new RawImage[TrailMaxPoints - 1];
+        private Texture2D _ribbonTex;
         private Vector2 _lastPos;
         private float _lastTime;
         private Vector2 _velocity;
@@ -114,6 +116,12 @@ namespace PlanetDiscover.Presentation
                 else DestroyImmediate(_mat);
                 _mat = null;
             }
+            if (_ribbonTex != null)
+            {
+                if (Application.isPlaying) Destroy(_ribbonTex);
+                else DestroyImmediate(_ribbonTex);
+                _ribbonTex = null;
+            }
             RestoreOsCursorIfNeeded();
         }
 
@@ -163,8 +171,19 @@ namespace PlanetDiscover.Presentation
             var trailRoot = new GameObject("Trail", typeof(RectTransform));
             trailRoot.transform.SetParent(canvasGo.transform, false);
             Stretch(trailRoot.GetComponent<RectTransform>());
-            _ribbon = trailRoot.AddComponent<CelestialManaTrailRibbon>();
-            _ribbon.raycastTarget = false;
+            _ribbonTex = MakeRibbonTexture();
+            for (int i = 0; i < _segRt.Length; i++)
+            {
+                var g = new GameObject("Ribbon" + i, typeof(RectTransform));
+                g.transform.SetParent(trailRoot.transform, false);
+                _segRt[i] = (RectTransform)g.transform;
+                _segRt[i].anchorMin = _segRt[i].anchorMax = new Vector2(0.5f, 0.5f);
+                _segRt[i].pivot = new Vector2(0.5f, 0.5f);
+                _segImg[i] = g.AddComponent<RawImage>();
+                _segImg[i].texture = _ribbonTex;
+                _segImg[i].raycastTarget = false;
+                g.SetActive(false);
+            }
             _trailCount = 0;
 
             var cursorGo = new GameObject("Sword", typeof(RectTransform));
@@ -315,18 +334,35 @@ namespace PlanetDiscover.Presentation
             UpdateTrail(pos, vel, t, dt);
         }
 
+        private static Texture2D MakeRibbonTexture()
+        {
+            const int w = 16, h = 8;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            tex.name = "PD_CursorTrailRibbon";
+            for (int y = 0; y < h; y++)
+            {
+                float v = 1f - Mathf.Abs((y + 0.5f) / h - 0.5f) * 2f;
+                v = v * v;
+                var c = new Color(1f, 1f, 1f, v);
+                for (int x = 0; x < w; x++)
+                    tex.SetPixel(x, y, c);
+            }
+            tex.Apply(false, false);
+            return tex;
+        }
+
         private void UpdateTrail(Vector2 pos, Vector2 vel, float t, float dt)
         {
-            if (_ribbon == null) return;
             bool auraOn = _appliedAura;
             if (!auraOn)
             {
                 ClearTrailPoints();
-                _ribbon.HideRibbon();
+                HideRibbonSegs();
                 return;
             }
 
-            // A ponta é sempre o ponto 0; os demais envelhecem e somem em TrailFadeSeconds.
             if (_trailCount == 0)
             {
                 _trailPts[0] = pos;
@@ -379,14 +415,47 @@ namespace PlanetDiscover.Presentation
                 core = new Color(0.45f, 0.97f, 1f, 1f);
                 accent = new Color(0.55f, 0.72f, 1f, 1f);
             }
+            Color col = Color.Lerp(core, accent, 0.3f);
+            float speedK = Mathf.Clamp01(vel.magnitude / TrailSpeedThreshold);
 
-            float speed = vel.magnitude;
-            // Fita curta: mais visível quando o mouse corre, some em 0,15 s.
-            float speedK = Mathf.Clamp01(speed / TrailSpeedThreshold);
-            _ribbon.SetRibbon(
-                _trailPts, _trailTimes, _trailCount, t, TrailFadeSeconds,
-                Color.Lerp(core, accent, 0.3f), speedK,
-                EventCamera());
+            // Segmentos: quads finos no mesmo espaço da espada (não cópias da sprite).
+            int segs = _segRt != null ? _segRt.Length : 0;
+            for (int i = 0; i < segs; i++)
+            {
+                bool on = i < _trailCount - 1;
+                if (!on)
+                {
+                    if (_segRt[i] != null && _segRt[i].gameObject.activeSelf)
+                        _segRt[i].gameObject.SetActive(false);
+                    continue;
+                }
+                Vector2 a = _trailPts[i];
+                Vector2 b = _trailPts[i + 1];
+                Vector2 d = b - a;
+                float len = d.magnitude;
+                if (len < 0.75f)
+                {
+                    if (_segRt[i].gameObject.activeSelf)
+                        _segRt[i].gameObject.SetActive(false);
+                    continue;
+                }
+                float k = 1f - Mathf.Clamp01((t - _trailTimes[i + 1]) / TrailFadeSeconds);
+                float a0 = k * k * Mathf.Lerp(0.16f, 0.72f, speedK);
+                if (a0 < 0.03f)
+                {
+                    if (_segRt[i].gameObject.activeSelf)
+                        _segRt[i].gameObject.SetActive(false);
+                    continue;
+                }
+                if (!_segRt[i].gameObject.activeSelf)
+                    _segRt[i].gameObject.SetActive(true);
+                Vector2 mid = (a + b) * 0.5f;
+                ApplyScreenPosition(_segRt[i], mid);
+                _segRt[i].localEulerAngles = new Vector3(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
+                float width = Mathf.Lerp(5.5f, 2.0f, i / (float)Mathf.Max(1, _trailCount - 2));
+                _segRt[i].sizeDelta = new Vector2(len + 1.2f, width);
+                _segImg[i].color = new Color(col.r, col.g, col.b, a0);
+            }
         }
 
         private void SetShown(bool shown)
@@ -467,7 +536,7 @@ namespace PlanetDiscover.Presentation
         public void ClearTrail()
         {
             ClearTrailPoints();
-            if (_ribbon != null) _ribbon.HideRibbon();
+            HideRibbonSegs();
             _hasLast = false;
             _velocity = Vector2.zero;
         }
@@ -475,6 +544,16 @@ namespace PlanetDiscover.Presentation
         private void ClearTrailPoints()
         {
             _trailCount = 0;
+        }
+
+        private void HideRibbonSegs()
+        {
+            if (_segRt == null) return;
+            for (int i = 0; i < _segRt.Length; i++)
+            {
+                if (_segRt[i] != null && _segRt[i].gameObject.activeSelf)
+                    _segRt[i].gameObject.SetActive(false);
+            }
         }
 
         private void HideOsCursorInPlay()
@@ -495,105 +574,6 @@ namespace PlanetDiscover.Presentation
             _hidingOsCursor = false;
             if (Application.isPlaying && GameCursorTheme.IsUiPointerRequired)
                 Cursor.visible = true;
-        }
-    }
-
-    /// <summary>
-    /// Fita suave do rastro, desenhada a partir da ponta. Não usa a sprite da espada.
-    /// </summary>
-    internal sealed class CelestialManaTrailRibbon : MaskableGraphic
-    {
-        private const int Max = CelestialManaCursorOverlay.TrailMaxPoints;
-        private readonly Vector2[] _local = new Vector2[Max];
-        private readonly float[] _alpha = new float[Max];
-        private int _count;
-        private float _halfWidth = 4.5f;
-
-        public override Texture mainTexture => s_WhiteTexture;
-
-        protected override void Awake()
-        {
-            base.Awake();
-            raycastTarget = false;
-        }
-
-        public void HideRibbon()
-        {
-            if (_count == 0) return;
-            _count = 0;
-            SetVerticesDirty();
-        }
-
-        public void SetRibbon(
-            Vector2[] screenPts, float[] times, int count, float now, float fade,
-            Color color, float speedK, Camera eventCam)
-        {
-            var rt = rectTransform;
-            int n = 0;
-            if (count >= 2 && rt != null)
-            {
-                for (int i = 0; i < count && n < Max; i++)
-                {
-                    if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                            rt, screenPts[i], eventCam, out var local))
-                        continue;
-                    float age = now - times[i];
-                    float k = i == 0 ? 1f : Mathf.Clamp01(1f - age / Mathf.Max(1e-4f, fade));
-                    // Devagar quase some; no movimento rápido fica uma fita curta e legível.
-                    float a = k * k * Mathf.Lerp(0.16f, 0.72f, speedK);
-                    if (a < 0.02f && i > 0) continue;
-                    _local[n] = local;
-                    _alpha[n] = a;
-                    n++;
-                }
-            }
-            _count = n;
-            this.color = color;
-            SetVerticesDirty();
-            // Camera.Render no executeMethod não espera o rebuild tardio do Canvas.
-            Rebuild(CanvasUpdate.PreRender);
-        }
-
-        protected override void OnPopulateMesh(VertexHelper vh)
-        {
-            vh.Clear();
-            if (_count < 2) return;
-
-            for (int i = 0; i < _count - 1; i++)
-            {
-                Vector2 a = _local[i];
-                Vector2 b = _local[i + 1];
-                Vector2 d = b - a;
-                float len = d.magnitude;
-                if (len < 0.25f) continue;
-                Vector2 n = new Vector2(-d.y, d.x) / len;
-                float w0 = _halfWidth * Mathf.Lerp(1f, 0.25f, i / (float)Mathf.Max(1, _count - 1));
-                float w1 = _halfWidth * Mathf.Lerp(1f, 0.25f, (i + 1) / (float)Mathf.Max(1, _count - 1));
-                Color32 c0 = (Color32)new Color(color.r, color.g, color.b, _alpha[i]);
-                Color32 c1 = (Color32)new Color(color.r, color.g, color.b, _alpha[i + 1]);
-
-                // 3 faixas: bordas com alpha 0 para a fita ficar macia, sem recorte quadrado.
-                AddSoftSeg(vh, a, b, n, w0, w1, c0, c1);
-            }
-        }
-
-        private void AddSoftSeg(
-            VertexHelper vh, Vector2 a, Vector2 b, Vector2 n,
-            float w0, float w1, Color32 c0, Color32 c1)
-        {
-            Color32 z0 = c0; z0.a = 0;
-            Color32 z1 = c1; z1.a = 0;
-            int start = vh.currentVertCount;
-            vh.AddVert(a - n * w0, z0, Vector2.zero);
-            vh.AddVert(a, c0, Vector2.zero);
-            vh.AddVert(a + n * w0, z0, Vector2.zero);
-            vh.AddVert(b - n * w1, z1, Vector2.zero);
-            vh.AddVert(b, c1, Vector2.zero);
-            vh.AddVert(b + n * w1, z1, Vector2.zero);
-            vh.AddTriangle(start + 0, start + 1, start + 4);
-            vh.AddTriangle(start + 0, start + 4, start + 3);
-            vh.AddTriangle(start + 1, start + 2, start + 5);
-            vh.AddTriangle(start + 1, start + 5, start + 4);
         }
     }
 }
