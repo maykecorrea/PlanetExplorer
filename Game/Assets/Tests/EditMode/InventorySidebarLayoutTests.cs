@@ -177,6 +177,87 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void Ficha_RemainingPoints_PtBrPlural()
+        {
+            Assert.AreEqual("0 pontos restantes", SplitCharacterModalPanel.FormatRemainingPoints(0));
+            Assert.AreEqual("1 ponto restante", SplitCharacterModalPanel.FormatRemainingPoints(1));
+            Assert.AreEqual("5 pontos restantes", SplitCharacterModalPanel.FormatRemainingPoints(5));
+            Assert.AreEqual("Força", SplitCharacterModalPanel.AttributeNamePt(PlanetDiscover.Core.Combat.CoreAttributeType.Strength));
+            Assert.AreEqual("Inteligência", SplitCharacterModalPanel.AttributeNamePt(PlanetDiscover.Core.Combat.CoreAttributeType.Intelligence));
+            Assert.AreEqual("Destreza", SplitCharacterModalPanel.AttributeNamePt(PlanetDiscover.Core.Combat.CoreAttributeType.Dexterity));
+            Assert.AreEqual("Vitalidade", SplitCharacterModalPanel.AttributeNamePt(PlanetDiscover.Core.Combat.CoreAttributeType.Stamina));
+            foreach (PlanetDiscover.Core.Combat.StatusEffectType t in System.Enum.GetValues(typeof(PlanetDiscover.Core.Combat.StatusEffectType)))
+            {
+                if (t == PlanetDiscover.Core.Combat.StatusEffectType.None) continue;
+                Assert.AreNotEqual(t.ToString(), SplitCharacterModalPanel.StatusNamePt(t), $"Efeito {t} sem nome PT-BR.");
+            }
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex EnglishUiWords = new System.Text.RegularExpressions.Regex(
+            @"\b(Strength|Intelligence|Dexterity|Stamina|Points?|Remaining|Rank|Level|Name|Req'd|Details|Next|Power|Max|Buffs|Skill|Swap|SLOTS?|Shield|Protect|Shell|Reraise|Haste|Immune|Knockback|Melee|ATK|SPD|MDEF|ASPD|CRIT|ResElem|ResDebuff|Off)\b");
+
+        [Test]
+        public void Ficha_AllFivePanels_HaveNoVisibleEnglish_AndBigTabIcons()
+        {
+            var holder = new GameObject("InvSidebarHolderPt");
+            try
+            {
+                var uiMgr = holder.AddComponent<UIThemeAndPanelManager>();
+                uiMgr.EnsureInitialized();
+                var modal = holder.AddComponent<SplitCharacterModalPanel>();
+                modal.Initialize(uiMgr);
+                var tabsToCheck = new[] { CharacterModalTab.Inventory, CharacterModalTab.Equipment, CharacterModalTab.Consumables, CharacterModalTab.SkillTree, CharacterModalTab.Attributes };
+                foreach (var tab in tabsToCheck)
+                {
+                    modal.Open(tab);
+                    var panel = uiMgr.Root.Q("character_sidebar_panel");
+                    foreach (var te in panel.Query<TextElement>().ToList())
+                    {
+                        string txt = System.Text.RegularExpressions.Regex.Replace(te.text ?? "", "<[^>]+>", "");
+                        Assert.IsFalse(EnglishUiWords.IsMatch(txt), $"Aba {tab}: texto em inglês visível: '{txt}'");
+                    }
+                    modal.Close();
+                }
+
+                modal.Open(CharacterModalTab.Inventory);
+                var tabs = uiMgr.Root.Q("character_sidebar_panel").Q("character_sidebar_tabs");
+                int i = 0;
+                foreach (var t in tabs.Children())
+                {
+                    var wrap = t.Q("character_tab_icon_wrap");
+                    Assert.IsNotNull(wrap);
+                    Assert.That(wrap.style.width.value.value, Is.InRange(24f, 28f), "Ícone da aba 24–28 px.");
+                    var icon = t.Q("character_tab_icon");
+                    Assert.IsNotNull(icon, "Ícone recortado carregado.");
+                    var tex = icon.style.backgroundImage.value.texture;
+                    Assert.AreEqual(tex.width, tex.height, "Ícone recortado quadrado (arte ocupa o ícone todo).");
+                    var glow = t.Q("character_tab_glow");
+                    Assert.AreEqual(i == 0 ? DisplayStyle.Flex : DisplayStyle.None, glow.style.display.value, "Só a aba ativa tem glow.");
+                    Assert.GreaterOrEqual(t.Q<Label>("character_tab_label").style.fontSize.value.value, 11f, "Rótulo legível.");
+                    i++;
+                }
+                modal.Close();
+            }
+            finally
+            {
+                Object.DestroyImmediate(holder);
+                HudSafeArea.ResetForTests();
+                GameCursorTheme.ResetUiPointerForTests();
+            }
+        }
+
+        [Test]
+        public void Ficha_PotionDescriptions_ArePtBr()
+        {
+            var en = new System.Text.RegularExpressions.Regex(@"\b(ATK|SPD|Crit|Protect|Shell|Reflect|Haste|Regen|Faith|Reraise|Buff|Debuffs?|debuffs?)\b");
+            foreach (var def in PlanetDiscover.Core.Items.ItemCatalog.All)
+                if (def != null && def.IsMedicalSupply && !string.IsNullOrEmpty(def.Description))
+                    Assert.IsFalse(en.IsMatch(def.Description), $"{def.Id}: '{def.Description}'");
+            foreach (var pot in PlanetDiscover.Core.Items.PotionBuffSystem.AllPotions)
+                Assert.IsFalse(en.IsMatch(pot.Description ?? ""), $"Poção: '{pot.Description}'");
+        }
+
+        [Test]
         public void HeroStage_FacesCamera_AndStudioLightDoesNotLightTheWorld()
         {
             Assert.Less(Mathf.Abs(Mathf.DeltaAngle(0f, Hero3DInspectionStage.DefaultYawDegrees)), 60f,

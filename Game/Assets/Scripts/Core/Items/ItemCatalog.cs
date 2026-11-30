@@ -363,21 +363,21 @@ namespace PlanetDiscover.Core.Items
                 });
             }
 
-            AddPot("pot_fury_t1", "Poção de Fúria Cinética", "+8 ATK e +12% ATK físico por 3 min (3 combates).", 95, weight: 0.25f, reqLv: 1);
-            AddPot("pot_fury_t2", "Elixir de Fúria Solar", "+18 ATK, +22% ATK físico e +5% Crítico por 5 min (5 combates).", 260, weight: 0.30f, reqLv: 3);
+            AddPot("pot_fury_t1", "Poção de Fúria Cinética", "+8 ATQ e +12% ATQ físico por 3 min (3 combates).", 95, weight: 0.25f, reqLv: 1);
+            AddPot("pot_fury_t2", "Elixir de Fúria Solar", "+18 ATQ, +22% ATQ físico e +5% Crítico por 5 min (5 combates).", 260, weight: 0.30f, reqLv: 3);
             AddPot("pot_arcane_t1", "Tônico de Foco Arcano", "+8 MAG, +12% MAG e +15 MP Máx por 3 min (3 combates).", 95, weight: 0.25f, reqLv: 1);
-            AddPot("pot_arcane_t2", "Elixir de Supernova Mental", "+18 MAG, +24% MAG, +30 MP Máx + Faith por 5 min (5 combates).", 270, weight: 0.30f, reqLv: 3);
-            AddPot("pot_iron_t1", "Soro Pele de Titânio", "+8 DEF, -12% Dano Recebido + Protect por 3 min (3 combates).", 90, weight: 0.25f, reqLv: 1);
-            AddPot("pot_aegis_t2", "Elixir Aegis Duplo", "+16 DEF, -20% Dano Recebido + Protect & Shell por 5 min (5 combates).", 265, weight: 0.30f, reqLv: 3);
-            AddPot("pot_reflect_veil", "Frasco Espelho de Fase", "+10 DEF, +10 MAG + Reflect por 3 min (3 combates).", 220, weight: 0.25f, reqLv: 2);
-            AddPot("pot_haste_t1", "Poção de Reflexos Quânticos", "+4 SPD, +18% Haste, +1 Movimento + Haste por 3 min (3 combates).", 140, ctBoost: 25f, weight: 0.25f, reqLv: 1);
-            AddPot("pot_crit_t1", "Elixir Olho de Águia", "+15% Crit, +25% Dano Crítico e +10% Precisão por 4 min (4 combates).", 165, weight: 0.25f, reqLv: 2);
-            AddPot("pot_vital_regen", "Soro Bio-Regenerativo", "+45 HP Máx, cura 40 HP, +6 HP/seg + Regen por 4 min (4 combates).", 130, healHp: 40, weight: 0.25f, reqLv: 1);
-            AddPot("pot_panacea", "Panacéia Estelar", "Purifica todos os debuffs + Imunidade a Debuffs por 2 min (2 combates).", 180, healHp: 35, weight: 0.25f, reqLv: 2);
-            AddPot("pot_phoenix_serum", "Soro Fênix de ANU", "Revive aliado caído (50% HP) ou aplica Reraise preventivo + 30 HP Máx.", 320, healHp: 60, weight: 0.30f, reqLv: 3);
+            AddPot("pot_arcane_t2", "Elixir de Supernova Mental", "+18 MAG, +24% MAG, +30 MP Máx + Super-Sintonia por 5 min (5 combates).", 270, weight: 0.30f, reqLv: 3);
+            AddPot("pot_iron_t1", "Soro Pele de Titânio", "+8 DEF, -12% Dano Recebido + Campo Físico por 3 min (3 combates).", 90, weight: 0.25f, reqLv: 1);
+            AddPot("pot_aegis_t2", "Elixir Aegis Duplo", "+16 DEF, -20% Dano Recebido + Campo Físico e Campo Arcano por 5 min (5 combates).", 265, weight: 0.30f, reqLv: 3);
+            AddPot("pot_reflect_veil", "Frasco Espelho de Fase", "+10 DEF, +10 MAG + Espelho de Fase por 3 min (3 combates).", 220, weight: 0.25f, reqLv: 2);
+            AddPot("pot_haste_t1", "Poção de Reflexos Quânticos", "+4 VEL, +18% de Aceleração, +1 Movimento + Aceleração por 3 min (3 combates).", 140, ctBoost: 25f, weight: 0.25f, reqLv: 1);
+            AddPot("pot_crit_t1", "Elixir Olho de Águia", "+15% Crítico, +25% Dano Crítico e +10% Precisão por 4 min (4 combates).", 165, weight: 0.25f, reqLv: 2);
+            AddPot("pot_vital_regen", "Soro Bio-Regenerativo", "+45 HP Máx, cura 40 HP, +6 HP/seg + Nanoregeneração por 4 min (4 combates).", 130, healHp: 40, weight: 0.25f, reqLv: 1);
+            AddPot("pot_panacea", "Panacéia Estelar", "Purifica todos os efeitos negativos + Imunidade a Efeitos Negativos por 2 min (2 combates).", 180, healHp: 35, weight: 0.25f, reqLv: 2);
+            AddPot("pot_phoenix_serum", "Soro Fênix de ANU", "Revive aliado caído (50% HP) ou aplica Backup Vital preventivo + 30 HP Máx.", 320, healHp: 60, weight: 0.30f, reqLv: 3);
             AddPot("pot_xp_boost", "Tônico Neural de Sabedoria", "+50% XP e +50% JP por 10 min (6 combates).", 290, weight: 0.30f, reqLv: 2);
             AddPot("pot_crystal_luck", "Elixir Ressonância de Cristal", "+40% Pó de Cristal e +35% Soberanos por 10 min (6 combates).", 310, weight: 0.30f, reqLv: 2);
-            AddPot("pot_supreme_anu", "Elixir Supremo da Borboleta de ANU", "Buff Supremo multi-atributo + Haste + Regen + 25% XP/JP/Cristal por 6 min!", 950, healHp: 100, rare: true, weight: 0.40f, reqLv: 5);
+            AddPot("pot_supreme_anu", "Elixir Supremo da Borboleta de ANU", "Bônus Supremo multi-atributo + Aceleração + Nanoregeneração + 25% XP/JP/Cristal por 6 min!", 950, healHp: 100, rare: true, weight: 0.40f, reqLv: 5);
         }
 
         private static void RegisterWeaponsAndShields()
@@ -935,7 +935,7 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_atk_steak",
                 Name = "Bife Tostado de Nabo Estelar",
-                Description = "Buff de Força (+8 ATK) por 3 combates.",
+                Description = "Bônus de Força (+8 ATQ) por 3 combates.",
                 Category = ItemCategory.Food,
                 BasePrice = 70,
                 Weight = 0.35f,
@@ -948,7 +948,7 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_int_elixir_soup",
                 Name = "Caldo Místico de Fruta-Cristal",
-                Description = "Buff de Inteligência / Poder Mágico (+10 MAG) por 3 combates.",
+                Description = "Bônus de Inteligência / Poder Mágico (+10 MAG) por 3 combates.",
                 Category = ItemCategory.Food,
                 BasePrice = 95,
                 Weight = 0.35f,
@@ -961,7 +961,7 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_hp_pie",
                 Name = "Torta Vital de Trigo Lunar",
-                Description = "Buff de Vitalidade (+45 HP Máx) por 3 combates.",
+                Description = "Bônus de Vitalidade (+45 HP Máx) por 3 combates.",
                 Category = ItemCategory.Food,
                 BasePrice = 85,
                 Weight = 0.35f,
@@ -974,7 +974,7 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_mp_tea",
                 Name = "Chá Nebuloso de Sabedoria",
-                Description = "Buff de Sabedoria (+25 Mana Máxima) por 3 combates (não regenera MP atual).",
+                Description = "Bônus de Sabedoria (+25 Mana Máxima) por 3 combates (não regenera MP atual).",
                 Category = ItemCategory.Food,
                 BasePrice = 90,
                 Weight = 0.35f,
@@ -987,7 +987,7 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_def_fondue",
                 Name = "Fondue Cremoso Galáctico",
-                Description = "Buff de Resistência (+7 DEF) por 3 combates.",
+                Description = "Bônus de Resistência (+7 DEF) por 3 combates.",
                 Category = ItemCategory.Food,
                 BasePrice = 80,
                 Weight = 0.35f,
@@ -1000,7 +1000,7 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_spd_pepper",
                 Name = "Espetinho Picante Solar",
-                Description = "Buff de Agilidade (+3 Velocidade / CT mais rápido) por 3 combates.",
+                Description = "Bônus de Agilidade (+3 Velocidade / CT mais rápido) por 3 combates.",
                 Category = ItemCategory.Food,
                 BasePrice = 90,
                 Weight = 0.35f,
@@ -1013,7 +1013,7 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_crit_omelet",
                 Name = "Omelete de Ovo de Cristal",
-                Description = "Buff de Precisão (+12% Crítico e +8% Acerto) por 3 combates.",
+                Description = "Bônus de Precisão (+12% Crítico e +8% Acerto) por 3 combates.",
                 Category = ItemCategory.Food,
                 BasePrice = 88,
                 Weight = 0.35f,
@@ -1029,7 +1029,7 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_special_tupa_feast",
                 Name = "Banquete Cósmico de Tupã [Especial]",
-                Description = "Fabricado somente na Base Principal. Dá +12 ATK, +12 MAG, +8 DEF, +3 SPD, +60 HP, +30 MP e +10% Crit.",
+                Description = "Fabricado somente na Base Principal. Dá +12 ATQ, +12 MAG, +8 DEF, +3 VEL, +60 HP, +30 MP e +10% Crítico.",
                 Category = ItemCategory.Food,
                 BasePrice = 450,
                 Weight = 0.60f,
@@ -1052,7 +1052,7 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_special_aether_ambrosia",
                 Name = "Ambrosia de Aether da Base [Especial]",
-                Description = "Fabricado somente na Base Principal. Inteligência (+18 MAG), +40 MP Máx, +6 DEF e +10% Crit.",
+                Description = "Fabricado somente na Base Principal. Inteligência (+18 MAG), +40 MP Máx, +6 DEF e +10% Crítico.",
                 Category = ItemCategory.Food,
                 BasePrice = 380,
                 Weight = 0.60f,
@@ -1071,7 +1071,7 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_special_titan_ration",
                 Name = "Ração de Guerra dos Exilados [Especial]",
-                Description = "Fabricado somente na Base Principal. Força (+15 ATK), +10 DEF, +80 HP Máx e +3 SPD.",
+                Description = "Fabricado somente na Base Principal. Força (+15 ATQ), +10 DEF, +80 HP Máx e +3 VEL.",
                 Category = ItemCategory.Food,
                 BasePrice = 360,
                 Weight = 0.60f,
@@ -1095,7 +1095,7 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "ship_wpn_twin_laser",
                 Name = "Canhão Laser Duplo [Nave]",
-                Description = "Arma orbital rápida para Caças/Naves: +14 ATK e +2 Velocidade.",
+                Description = "Arma orbital rápida para Caças/Naves: +14 ATQ e +2 Velocidade.",
                 Category = ItemCategory.ShipPart,
                 BasePrice = 240,
                 MaxStack = 20,
@@ -1112,7 +1112,7 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "ship_wpn_heavy_torpedo",
                 Name = "Lançador de Torpedos Pesados [Nave]",
-                Description = "Bombardeio de alto impacto para Tanques: +24 ATK e +5% Crítico.",
+                Description = "Bombardeio de alto impacto para Tanques: +24 ATQ e +5% Crítico.",
                 Category = ItemCategory.ShipPart,
                 BasePrice = 340,
                 MaxStack = 20,
@@ -1129,7 +1129,7 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "ship_wpn_rail_missiles",
                 Name = "Bateria de Mísseis Railgun [Nave]",
-                Description = "Disparo de longo alcance guiado: +20 ATK, +12% Precisão e +10% Crítico.",
+                Description = "Disparo de longo alcance guiado: +20 ATQ, +12% Precisão e +10% Crítico.",
                 Category = ItemCategory.ShipPart,
                 BasePrice = 380,
                 MaxStack = 20,
@@ -1202,7 +1202,7 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "ship_mod_marshal_radar",
                 Name = "Computador de Mira Marechal [Nave]",
-                Description = "Otimiza disparo autônomo: +10 ATK, +12% Crítico e +10% Precisão.",
+                Description = "Otimiza disparo autônomo: +10 ATQ, +12% Crítico e +10% Precisão.",
                 Category = ItemCategory.ShipPart,
                 BasePrice = 420,
                 MaxStack = 20,
