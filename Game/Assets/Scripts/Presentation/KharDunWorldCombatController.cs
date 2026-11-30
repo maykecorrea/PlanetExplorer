@@ -1272,8 +1272,9 @@ namespace PlanetDiscover.Presentation
             Transform tt = targetPartner ? _scene.PartnerTransform : _scene.HeroTransform;
             Vector3 tp = targetPartner && tt != null ? tt.position : HeroPos;
             Vector3 p = e.T.position;
-            // rastro da garra (t414u): plano pela direção do ataque, centro no peito (VfxGroundAlign) — aparece mesmo se errar
-            if (Application.isPlaying && e.Rank != MonsterCombatRank.UniqueBoss)
+            // rastro da garra (t414u): plano pela direção do ataque, centro no peito (VfxGroundAlign) — aparece mesmo se errar.
+            // Monstro armado não tem garra: só o VFX da arma (ResolveArmedAttackImpact → MonsterWeaponSkillVfx).
+            if (Application.isPlaying && MonsterAttackRules.ShouldPlayClawTrail(e.Rank, HasEquippedWeapon(e)))
             {
                 int hitIndex = Mathf.Clamp(MonsterAttackRules.HitsFor(e.CurrentMove) - 1 - e.ComboHitsLeft, 0, 1);
                 Vector3 feet = new Vector3(p.x, e.GroundY, p.z);

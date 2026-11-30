@@ -60,6 +60,13 @@ namespace PlanetDiscover.Core.Monsters
         public static bool ShouldApplyIncomingHitStop(float now, float lastHitStopAt) =>
             now - lastHitStopAt >= IncomingHitStopMinGapSeconds;
 
+        /// <summary>
+        /// Rastro de garra (MonsterSwingArcFx) só em monstro DESARMADO que não é chefe único. Monstro com arma equipada
+        /// (feat/monster-weapons, nível 4+) mostra só o VFX da própria arma (MonsterWeaponSkillVfx), sem garra por cima.
+        /// </summary>
+        public static bool ShouldPlayClawTrail(MonsterCombatRank rank, bool hasEquippedWeapon) =>
+            rank != MonsterCombatRank.UniqueBoss && !hasEquippedWeapon;
+
         // ===== Variedade: golpe, investida, combo duplo =====
         public const string HumanoidStrikeClipA = "Standing Melee Attack Downward";                    // golpe de cima
         public const string HumanoidStrikeClipB = "Pro_Melee_Axe_Pack_standing melee attack horizontal"; // golpe em arco

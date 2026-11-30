@@ -25,10 +25,13 @@ namespace PlanetDiscover.Presentation
                 e.AttackRange = Mathf.Max(e.AttackRange, e.Armed.AttackRange);
         }
 
+        /// <summary>Arma equipada e cérebro de combate ligados (mesma condição do golpe armado em TryBeginArmedAttack).</summary>
+        private static bool HasEquippedWeapon(WorldEnemy e) => e != null && e.Armed != null && e.WeaponRig != null;
+
         /// <summary>Se o monstro está armado, escolhe combo/skill da arma e dispara o VFX de telegraph. True = golpe armado iniciado.</summary>
         private bool TryBeginArmedAttack(WorldEnemy e, Vector3 targetPos, bool targetPartner)
         {
-            if (e.Armed == null || e.WeaponRig == null) return false;
+            if (!HasEquippedWeapon(e)) return false;
             e.Armed.Tick(0f);
             var action = e.Armed.NextAttack(FlatDist(e.T.position, targetPos));
             e.PendingArmedAction = action;
