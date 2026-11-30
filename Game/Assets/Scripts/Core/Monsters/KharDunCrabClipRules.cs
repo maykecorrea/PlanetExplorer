@@ -153,6 +153,41 @@ namespace PlanetDiscover.Core.Monsters
             return m;
         }
 
+        // ===== CombatIdle (alerta) do caranguejo: o rig não tem clipe de combat idle; é montado por mistura =====
+        /// <summary>Peso máximo do quadro de antecipação do bote (pinças erguidas, corpo empinado) por cima do idle.</summary>
+        public const float CombatIdlePoseWeight = 0.6f;
+        /// <summary>Quadro (s) do clipe attack usado como pose de guarda: meio da antecipação (antes do bote).</summary>
+        public const float CombatIdleHoldSeconds = 0.24f;
+        /// <summary>Balanço leve das pinças (abre/fecha) em volta da pose de guarda.</summary>
+        public const float CombatIdleFlexSeconds = 0.05f;
+        public const float CombatIdleFlexHz = 0.9f;
+        /// <summary>Entrada/saída suave do alerta (1/s).</summary>
+        public const float CombatAlertBlendRate = 5f;
+
+        /// <summary>Tempo do clipe attack segurado na guarda (oscila entre ~0,19 e ~0,29 s: pinças "respirando").</summary>
+        public static float CombatIdleHoldTime(float clock) =>
+            CombatIdleHoldSeconds + CombatIdleFlexSeconds * (float)Math.Sin(clock * 2.0 * Math.PI * CombatIdleFlexHz);
+
+        /// <summary>
+        /// Mistura com o alerta (0..1): parte do peso do IDLE vira o quadro de guarda do clipe attack (pinças levantadas).
+        /// Só sai do idle (nunca do walk: o pé não patina) e some durante bote/hit/morte. O corpo encara o alvo (giro 0).
+        /// </summary>
+        public static CrabClipMix EvaluateMixWithAlert(float speed, float attackT, float hitT, float deathT, float visualScale, float alert,
+            out bool holdGuardPose)
+        {
+            var m = EvaluateMix(speed, attackT, hitT, deathT, visualScale);
+            holdGuardPose = false;
+            bool busy = deathT >= 0f || (attackT >= 0f && attackT < AttackClipSeconds) || (hitT >= 0f && hitT < HitClipSeconds);
+            float a = Clamp01(alert);
+            if (busy || a <= 0f || m.Idle <= 0f) return m;
+            float g = m.Idle * CombatIdlePoseWeight * a;
+            m.Idle -= g;
+            m.Attack += g;
+            holdGuardPose = true;
+            m.SideYawTargetDeg *= 1f - a; // alerta parado: encara o herói de frente
+            return m;
+        }
+
         /// <summary>Tempo do clipe one-shot (para no último quadro: a morte termina parada).</summary>
         public static float OneShotTime(CrabClip c, float t)
         {

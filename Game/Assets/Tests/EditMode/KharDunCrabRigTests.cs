@@ -113,8 +113,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(3.2f, KharDunCrabRules.CommonCrabMoveSpeed, 1e-5f);
             Assert.AreEqual(3.2f, KharDunCrabRules.EnemyMoveSpeed(true, false), 1e-5f);
             Assert.AreEqual(3.2f, KharDunCrabRules.EnemyMoveSpeed(true, true), 1e-5f, "General com o mesmo FBX também");
-            Assert.AreEqual(4.8f, KharDunCrabRules.EnemyMoveSpeed(false, false), 1e-5f, "outros comuns não mudam");
-            Assert.AreEqual(4.2f, KharDunCrabRules.EnemyMoveSpeed(false, true), 1e-5f, "outros Generais não mudam");
+            Assert.AreEqual(KharDunCrabRules.DefaultEnemyMoveSpeed, KharDunCrabRules.EnemyMoveSpeed(false, false), 1e-5f, "outros comuns: velocidade padrão (5,4 m/s desde fix/monster-attack-speed)");
+            Assert.AreEqual(KharDunCrabRules.GeneralEnemyMoveSpeed, KharDunCrabRules.EnemyMoveSpeed(false, true), 1e-5f, "outros Generais: velocidade padrão de General");
             float scale = 1.5478903f;
             float needed = KharDunCrabRules.CommonCrabMoveSpeed / (KharDunCrabClipRules.WalkStrideUnitsPerSecond * scale);
             Assert.Less(needed, KharDunCrabClipRules.MaxWalkRate, "na velocidade máxima o walk fica abaixo do teto (sem patinar)");

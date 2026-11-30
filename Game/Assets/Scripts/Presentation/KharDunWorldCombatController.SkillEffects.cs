@@ -501,18 +501,8 @@ namespace PlanetDiscover.Presentation
             if (!MapStatusRules.CanAct(u.Statuses)) return true;
             mc.Cd -= dt * MapStatusRules.ActionSpeedMultiplier(u.Statuses);
             if (mc.Cd > 0f) return true;
-            mc.Cd = EnemyAttackInterval;
-            float impact = EnemyImpactSeconds;
-            if (e.Anim != null)
-            {
-                var c = e.Anim.GetLoadedClip(HeroMotionState.MeleeDownwardAttack);
-                var info = c != null
-                    ? e.Anim.PlayTimedAction(HeroAnimationController.GetResourceNameOfClip(c), HeroMotionState.MeleeDownwardAttack,
-                        EnemyImpactSeconds, "enemy_attack", tp, 0.08f, 0.7f, 2.0f, 1.0f)
-                    : default;
-                if (info.Valid) impact = info.ImpactSeconds;
-            }
-            mc.ImpactTimer = impact;
+            mc.Cd = MonsterAttackRules.AttackIntervalSeconds(e.Rank);
+            mc.ImpactTimer = StartEnemyAttackAnimation(e, tp);
             return true;
         }
 

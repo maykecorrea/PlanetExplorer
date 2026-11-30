@@ -92,6 +92,13 @@ namespace PlanetDiscover.Presentation
             return anim;
         }
 
+        /// <summary>Velocidade do bote (1 = clip autorado; o combate usa MonsterAttackRules.CommonCrabAttackRate).</summary>
+        public float AttackRate = 1f;
+        /// <summary>CombatIdle: o combate liga quando o caranguejo está atento/engajado e parado (pinças erguidas).</summary>
+        public bool CombatAlert { get; set; }
+        /// <summary>Peso atual (suavizado) do alerta.</summary>
+        public float CombatAlertWeight => _alert;
+        private float _alert;
         public void PlayAttack() { if (_deathT < 0f) _attackT = 0f; }
         public void PlayHit() { if (_deathT < 0f) { _hitT = 0f; _hitClipT = 0f; } }
         public void PlayDeath() { _deathT = 0f; _attackT = -1f; _hitT = -1f; _hitClipT = -1f; }
@@ -124,7 +131,7 @@ namespace PlanetDiscover.Presentation
             if (_attackT >= 0f)
             {
                 float before = _attackT;
-                _attackT += dt;
+                _attackT += dt * Mathf.Max(0.1f, AttackRate);
                 if (KharDunCrabClipRules.CrossesImpact(before, _attackT)) AttackImpact?.Invoke();
                 if (_attackT > KharDunCrabRules.AttackTotalSeconds) _attackT = -1f;
             }
@@ -132,7 +139,17 @@ namespace PlanetDiscover.Presentation
             if (_hitClipT >= 0f) { _hitClipT += dt; if (_hitClipT > KharDunCrabClipRules.HitClipSeconds) _hitClipT = -1f; }
             if (_deathT >= 0f) _deathT += dt;
 
+            _alert = Mathf.MoveTowards(_alert, CombatAlert && _deathT < 0f ? 1f : 0f, KharDunCrabClipRules.CombatAlertBlendRate * dt);
             var pose = KharDunCrabRules.EvaluatePose(_clock + _phase, _speed, _attackT, _hitT, _deathT, Size);
+            if (_alert > 0f && _attackT < 0f && _hitT < 0f && _deathT < 0f)
+            {
+                // Sem rig: guarda procedural — empina (pinças para cima), abaixa a traseira e balança de leve
+                float still = 1f - Mathf.Clamp01(_speed / KharDunCrabClipRules.WalkFullSpeed);
+                float flex = Mathf.Sin((_clock + _phase) * 2f * Mathf.PI * KharDunCrabClipRules.CombatIdleFlexHz);
+                pose.PitchDeg += (-9f + 1.5f * flex) * _alert * still;
+                pose.BobY += 0.03f * Size * _alert * still;
+                pose.RollDeg += 1.2f * flex * _alert * still;
+            }
             if (UsingClips) ApplyClips(dt);
             else ApplyPose(pose);
             return pose;
@@ -143,11 +160,13 @@ namespace PlanetDiscover.Presentation
         {
             if (Body == null || !UsingClips) return;
             float scale = Mathf.Abs(Body.lossyScale.x);
-            var mix = KharDunCrabClipRules.EvaluateMix(_speed, _attackT, _hitClipT, _deathT, scale);
+            var mix = KharDunCrabClipRules.EvaluateMixWithAlert(_speed, _attackT, _hitClipT, _deathT, scale, _alert, out bool guard);
             _sideYaw = dt > 0f ? KharDunCrabClipRules.SmoothYaw(_sideYaw, mix.SideYawTargetDeg, dt) : mix.SideYawTargetDeg;
             Body.localPosition = _baseLocalPos;
             Body.localRotation = Quaternion.Euler(0f, _sideYaw, 0f) * _baseLocalRot;
-            _rig.Evaluate(mix, dt, _attackT, _hitClipT, _deathT);
+            // Guarda: o clipe attack fica segurado no quadro de antecipação (sem disparar o evento Impact)
+            float atkT = guard ? KharDunCrabClipRules.CombatIdleHoldTime(_clock + _phase) : _attackT;
+            _rig.Evaluate(mix, dt, atkT, _hitClipT, _deathT);
         }
 
         private void OnDestroy()

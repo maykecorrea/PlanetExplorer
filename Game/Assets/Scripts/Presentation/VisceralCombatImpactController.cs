@@ -27,6 +27,7 @@ namespace PlanetDiscover.Presentation
             public float Intensity;
             public bool SpawnBlood;
             public bool IsCritical;
+            public bool AllowHitStop = true;
             public float Elapsed;
             public bool Stage2RecoilDone;
             public bool Stage3SparksDone;
@@ -165,7 +166,8 @@ namespace PlanetDiscover.Presentation
             ElementType element = ElementType.Physical,
             bool isCritical = false,
             bool spawnBlood = true,
-            float intensity = 1.0f)
+            float intensity = 1.0f,
+            bool allowHitStop = true)
         {
             var inst = EnsureInstance();
             TotalStaggeredImpactsSpawned++;
@@ -191,6 +193,7 @@ namespace PlanetDiscover.Presentation
                 Intensity = effIntensity,
                 SpawnBlood = spawnBlood,
                 IsCritical = isCritical,
+                AllowHitStop = allowHitStop,
                 Elapsed = 0f
             };
             inst._activeImpacts.Add(seq);
@@ -212,7 +215,8 @@ namespace PlanetDiscover.Presentation
                 if (!s.Stage2RecoilDone && s.Elapsed >= Stage2RecoilDelaySeconds)
                 {
                     s.Stage2RecoilDone = true;
-                    HD2DCameraRig.TriggerGlobalHitStop(s.IsCritical ? 0.044f : 0.026f);
+                    // Golpe RECEBIDO pelo grupo não congela o tempo (monstros batendo rápido = jogo travando)
+                    if (s.AllowHitStop) HD2DCameraRig.TriggerGlobalHitStop(s.IsCritical ? 0.044f : 0.026f);
                     HD2DCameraRig.TriggerGlobalMicroShake(s.IsCritical ? 0.30f : 0.14f, s.IsCritical ? 0.18f : 0.11f);
                 }
 

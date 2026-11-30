@@ -38,7 +38,9 @@ namespace PlanetDiscover.Presentation
         private static bool IsEmerging(WorldEnemy e) => e != null && e.State == EnemyState.Emerging;
 
 
-        private void BeginEmergence(WorldEnemy e, bool aggroOnDone = false)
+        /// <param name="earthOnly">Renascer comum (Mayke t410u): sai da TERRA — fendas, poeira e pedrinhas, sem sigilo roxo.
+        /// A onda das trevas do pilar mantém o sigilo.</param>
+        private void BeginEmergence(WorldEnemy e, bool aggroOnDone = false, bool earthOnly = false)
         {
             if (e == null || e.T == null || e.IsBoss) return;
             var profile = MonsterEmergenceStyleCatalog.Resolve(e.SpeciesId, e.T.name, forceBoss: false);
@@ -56,7 +58,7 @@ namespace PlanetDiscover.Presentation
             var fx = DarkSpawnVfxPool.Acquire();
             fx.Play(new Vector3(e.EmergeGround.x, e.GroundY, e.EmergeGround.z), fwd, profile,
                 MonsterEmergenceStyleCatalog.SigilDrawSeconds, e.Emergence.RiseSeconds,
-                MonsterEmergenceStyleCatalog.RoarBeatSeconds * (profile.IsBoss ? 2f : 1f));
+                MonsterEmergenceStyleCatalog.RoarBeatSeconds * (profile.IsBoss ? 2f : 1f), earthOnly);
             e.EmergeFx = fx;
             ApplyEmergencePose(e); // já enterrado neste frame
         }
@@ -78,9 +80,14 @@ namespace PlanetDiscover.Presentation
             if (!e.EmergeAnimStarted && phase == MonsterEmergencePhase.Rising)
             {
                 e.EmergeAnimStarted = true;
-                // Humanoide: escalada (braços alcançando) enquanto sobe; outros sem rig não têm clip
+                // Humanoide: agachado → de pé enquanto sobe (pé plantado). Antes: clip de ESCALADA, cujo quadril sobe
+                // sozinho no clip — somado à subida da raiz, o corpo aparecia ACIMA do chão ("saindo do céu", t410u).
                 if (e.Anim != null && e.Emergence.Profile.Body == MonsterEmergenceBody.HumanoidClaw)
-                    e.Anim.TriggerActionAnimation(HeroMotionState.ClimbMountain, e.Emergence.RiseSeconds);
+                {
+                    float rise = e.Emergence.RiseSeconds;
+                    var info = e.Anim.PlayTimedAction(EmergeRiseClip, HeroMotionState.SoldierIdle, rise * 0.5f, "emerge", null, 0.05f, 0.5f, 1.5f, rise + 0.35f);
+                    if (!info.Valid) e.Anim.TriggerActionAnimation(HeroMotionState.MonsterIdle2, rise);
+                }
             }
             if (phase == MonsterEmergencePhase.RoarBeat && e.EmergeAnimStarted && e.Anim != null && e.Emergence.Profile.Body == MonsterEmergenceBody.HumanoidClaw)
             {
@@ -93,6 +100,7 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
+        private const string EmergeRiseClip = "Pro_Melee_Axe_Pack_crouch to standing idle";
         private static readonly string[] RoarStone = { "colosso_pedra_aggro" };
         private static readonly string[] RoarStrong = { "scout_strong_aggro" };
         private static readonly string[] RoarWeak = { "scout_weak_aggro" };
@@ -145,6 +153,7 @@ namespace PlanetDiscover.Presentation
             ComputeEmergencePose(p.Body, p.IsBoss, e.Emergence.Rise01, t, e.Height,
                 out float dy, out float pitch, out float roll, out float spin, out float side, out float scale);
             Vector3 right = Quaternion.Euler(0f, e.EmergeYaw, 0f) * Vector3.right;
+            if (dy > 0f) dy = 0f; // nunca acima do chão (o "estouro" do caranguejo passava do solo e caía = "do céu")
             e.T.position = e.EmergeGround + Vector3.up * dy + right * side;
             e.T.rotation = Quaternion.Euler(pitch, e.EmergeYaw + spin, roll);
             e.T.localScale = e.BaseScale * scale;
@@ -226,6 +235,7 @@ namespace PlanetDiscover.Presentation
                 }
             }
             if (boss) { roll += 3f * Mathf.Sin(t * 41f) * inv; }
+            if (dy > 0f) dy = 0f; // Mayke t410u: SAI DA TERRA — a raiz nunca passa acima do chão (nada de "cair do céu")
         }
 
         // ===================== Guerra dos Pilares (combinação errada) =====================
@@ -291,7 +301,7 @@ namespace PlanetDiscover.Presentation
                     Anim = go.GetComponent<HeroAnimationController>(),
                     State = EnemyState.Dead,
                     AttackRange = 2.2f,
-                    MoveSpeed = 4.6f,
+                    MoveSpeed = KharDunCrabRules.DefaultEnemyMoveSpeed, // mesmo bicho comum (antes 4,6)
                     AttackCd = 1.2f,
                     IsPuzzleWave = true
                 };

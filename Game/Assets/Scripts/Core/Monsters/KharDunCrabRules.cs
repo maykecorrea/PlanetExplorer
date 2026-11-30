@@ -43,8 +43,9 @@ namespace PlanetDiscover.Core.Monsters
 
         // Velocidade de perseguição (m/s). O caranguejo comum rigado é mais lento que os outros comuns:
         // a 3,2 m/s o clipe walk roda a ~2,1x na escala das cenas e o pé nunca patina (teto do walk = 3x).
-        public const float DefaultEnemyMoveSpeed = 4.8f;
-        public const float GeneralEnemyMoveSpeed = 4.2f;
+        // Comum 5,4 m/s (era 4,8) e General 4,6 (era 4,2): perseguição responsiva, ainda abaixo do herói andando na zona A (6,5).
+        public const float DefaultEnemyMoveSpeed = 5.4f;
+        public const float GeneralEnemyMoveSpeed = 4.6f;
         public const float CommonCrabMoveSpeed = 3.2f;
 
         /// <summary>Velocidade de perseguição do inimigo do mundo: override só para o caranguejo comum (monster_devorador_crosta).</summary>

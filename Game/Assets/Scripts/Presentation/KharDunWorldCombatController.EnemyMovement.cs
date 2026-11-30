@@ -41,8 +41,8 @@ namespace PlanetDiscover.Presentation
         }
 
         // ===== Afinação do movimento (m, s) =====
-        private const float EnemyAccel = 16f;            // 0 → 4,8 m/s em ~0,3 s
-        private const float EnemyDecel = 22f;            // 4,8 → 0 em ~0,22 s (~0,5 m de frenagem)
+        private const float EnemyAccel = 20f;            // 0 → 5,4 m/s em ~0,27 s (era 16)
+        private const float EnemyDecel = 24f;            // 5,4 → 0 em ~0,22 s (~0,6 m de frenagem)
         private const float EnemySeparationMargin = 0.4f;
         private const float EnemySeparationWeight = 0.6f;
         private const float RepathInterval = 0.5f;
@@ -53,8 +53,8 @@ namespace PlanetDiscover.Presentation
         private const float SlotRingFactor = 0.7f;       // slot a 70% do alcance de ataque (entra no alcance antes de chegar)
         private const float SlotStopMeters = 0.3f;
         private const float SlotReassignSeconds = 0.2f;
-        private const float ReslotSpeedFactor = 0.55f;
-        private const float SocialAggroMeters = 7f;      // brief: 6–8 m
+        private const float ReslotSpeedFactor = 0.75f;   // reposiciona rápido entre golpes (era 0,55)
+        private const float SocialAggroMeters = 9f;      // alerta do bando (era 7 m)
         private const int MaxSocialJoiners = 4;
         private const float WanderRadius = 2.5f;
         private const float WanderSpeed = 1.4f;
@@ -234,7 +234,8 @@ namespace PlanetDiscover.Presentation
             var nav = Nav;
             if (!e.HasSlot || nav == null) return false;
             float ring = e.AttackRange * SlotRingFactor;
-            if (!EnemyCrowdSteering.TryResolveSlot(nav, tp.x, tp.z, e.SlotAngle, ring, e.Radius * 0.5f, out float sx, out float sz))
+            // + deslocamento de flanco que muda a cada golpe (o bicho circula/cerca em vez de ficar plantado)
+            if (!EnemyCrowdSteering.TryResolveSlot(nav, tp.x, tp.z, e.SlotAngle + e.FlankOffset, ring, e.Radius * 0.5f, out float sx, out float sz))
                 return false;
             slot = new Vector3(sx, tp.y, sz);
             return true;
@@ -252,7 +253,7 @@ namespace PlanetDiscover.Presentation
         /// Já no alcance: entre um golpe e outro, dá a volta pelo anel até o slot (não corta por cima do alvo) olhando
         /// para o alvo; senão freia suave e só se ajeita pela separação. Nunca durante o telegrafado.
         /// </summary>
-        private void AttackShuffleOrBrake(WorldEnemy e, Vector3 tp, float dt)
+        private bool AttackShuffleOrBrake(WorldEnemy e, Vector3 tp, float dt)
         {
             Vector3 p = e.T.position;
             EnemySeparation(e, out float sepX, out float sepZ);
@@ -266,11 +267,13 @@ namespace PlanetDiscover.Presentation
                     float spd = e.MoveSpeed * ReslotSpeedFactor;
                     spd = EnemyCrowdSteering.ArrivalSpeed(spd, d, EnemyDecel);
                     Vector3 desired = new Vector3(dx, 0f, dz) * spd + new Vector3(sepX, 0f, sepZ) * (spd * EnemySeparationWeight);
-                    MoveEnemyWithVelocity(e, Vector3.ClampMagnitude(desired, e.MoveSpeed * ReslotSpeedFactor), dt, false);
-                    return;
+                    // Troca de flanco: anda virado para onde vai (anima a passada sem deslizar) e volta a encarar em guarda
+                    MoveEnemyWithVelocity(e, Vector3.ClampMagnitude(desired, e.MoveSpeed * ReslotSpeedFactor), dt, true);
+                    return true;
                 }
             }
             MoveEnemyWithVelocity(e, new Vector3(sepX, 0f, sepZ) * (e.MoveSpeed * 0.3f), dt, false);
+            return false;
         }
 
         // ===== Bando =====
@@ -448,13 +451,25 @@ namespace PlanetDiscover.Presentation
             nz = fromZ;
         }
 
+        private const float GroundSmoothRate = 18f, GroundSmoothMaxStep = 0.45f;
+
         private void SetEnemyGroundPos(WorldEnemy e, float nx, float nz)
         {
             var nav = Nav;
             float gridY = nav != null && nav.WorldToCell(nx, nz, out int gx, out int gy) ? nav.CellWorldY(gx, gy) : e.GroundY;
             float groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(nx, gridY, nz), gridY, e.T, _scene.HeroTransform, 0.6f);
             e.GroundY = groundY;
-            e.T.position = new Vector3(nx, groundY + e.FootOffsetY, nz);
+            float y = groundY + e.FootOffsetY;
+            // Sem "degrau seco" andando (t410u): pequenas variações do terreno são suavizadas (~55 ms);
+            // nunca acima do chão por mais que um frame de descida, e quedas/subidas grandes continuam imediatas.
+            if (Application.isPlaying)
+            {
+                float cur = e.T.position.y, d = y - cur;
+                if (Mathf.Abs(d) > 0.01f && Mathf.Abs(d) < GroundSmoothMaxStep)
+                    y = cur + d * (1f - Mathf.Exp(-GroundSmoothRate * Time.deltaTime));
+                if (y > groundY + e.FootOffsetY + 0.04f) y = groundY + e.FootOffsetY + 0.04f; // nunca flutua
+            }
+            e.T.position = new Vector3(nx, y, nz);
             SyncSteerAgent(e);
         }
 
@@ -507,7 +522,8 @@ namespace PlanetDiscover.Presentation
                         e.Path.Clear();
                         e.HasPathGoal = false;
                         BrakeEnemy(e, dt);
-                        if (e.State == EnemyState.Chase) BeginReturn(e);
+                        // Perseguição sem rota agora (herói em cima de pedra etc.): NUNCA desiste, tenta de novo logo
+                        if (e.State == EnemyState.Chase) { e.RepathTimer = 0.4f; return false; }
                         return e.State == EnemyState.Return && FlatDist(p, goal) < 3f;
                     }
                     e.HasPathGoal = true; e.PathGoalX = goal.x; e.PathGoalZ = goal.z;
