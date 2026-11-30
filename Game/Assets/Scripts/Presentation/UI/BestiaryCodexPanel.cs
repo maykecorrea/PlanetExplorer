@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Monsters;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -535,7 +536,7 @@ namespace PlanetDiscover.Presentation.UI
                 chips.style.marginBottom = 6;
                 chips.Add(NeonChip("Planeta ???", CosmicNeonTheme.TextMuted));
                 chips.Add(NeonChip("Nível ???", CosmicNeonTheme.TextMuted));
-                chips.Add(NeonChip("Tier ???", CosmicNeonTheme.TextMuted));
+                chips.Add(NeonChip("Raridade ???", CosmicNeonTheme.TextMuted));
                 _detailContainer.Add(chips);
 
                 var lockTxt = NeonLabel("Nenhuma informação revelada ainda. Derrote esta criatura pelo menos 1 vez em combate para desbloquear a imagem, as fraquezas elementais e a tabela completa de drops.", 12, CosmicNeonTheme.TextBody);
@@ -561,8 +562,8 @@ namespace PlanetDiscover.Presentation.UI
             metaChips.Add(NeonChip(m.PlanetDisplayName, Color.white));
             metaChips.Add(NeonChip(m.LevelRangeLabel, Color.white));
             metaChips.Add(NeonChip(MonsterBestiaryCodex.GetMonsterTierLabel(m.Tier), tierCol));
-            metaChips.Add(NeonChip($"Resiste: {m.StrongElement} −30%", new Color(0.62f, 0.78f, 1f)));
-            metaChips.Add(NeonChip($"Fraco: {m.WeakElement} +45%", new Color(1f, 0.62f, 0.55f)));
+            metaChips.Add(NeonChip($"Resiste: {ElementDisplayNames.Pt(m.StrongElement)} −30%", new Color(0.62f, 0.78f, 1f)));
+            metaChips.Add(NeonChip($"Fraco: {ElementDisplayNames.Pt(m.WeakElement)} +45%", new Color(1f, 0.62f, 0.55f)));
             metaChips.Add(NeonChip($"Abatidos: {kills}×", CosmicNeonTheme.TextAccent));
             _detailContainer.Add(metaChips);
 

@@ -39,23 +39,8 @@ namespace PlanetDiscover.Presentation.UI
             return "";
         }
 
-        public static string ElementName(ElementType e)
-        {
-            switch (e)
-            {
-                case ElementType.Physical: return "Físico";
-                case ElementType.Fire: return "Fogo";
-                case ElementType.Water: return "Água";
-                case ElementType.Lightning: return "Raio";
-                case ElementType.Cosmic: return "Cósmico";
-                case ElementType.Ice: return "Gelo";
-                case ElementType.Earth: return "Terra";
-                case ElementType.Wind: return "Vento";
-                case ElementType.Light: return "Luz";
-                case ElementType.Dark: return "Trevas";
-                default: return e.ToString();
-            }
-        }
+        /// <summary>Nome PT-BR do elemento — delega ao mapa único <see cref="ElementDisplayNames"/>.</summary>
+        public static string ElementName(ElementType e) => ElementDisplayNames.Pt(e);
 
         private static string FormatSeconds(float s)
         {
