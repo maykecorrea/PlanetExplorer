@@ -111,10 +111,20 @@ root=bpy.data.objects.new("treasure_chest_anu_hinged", None); bpy.context.scene.
 for o in (base,lid,inter,loot):
     m=o.matrix_world.copy(); o.parent=root; o.matrix_world=m
 if RENDER_DEG<0:
+    # Unity descarta o transform do nó raiz: deixa raiz e filhos sem rotação/escala
+    # (rotação aplicada na malha; a tampa fica só transladada até a dobradiça) e
+    # grava a unidade no FBX (UnitScaleFactor=100, igual ao treasure_chest_anu.fbx).
+    import mathutils
+    for o in (base,lid,inter,loot):
+        mw=o.matrix_world.copy(); loc=mw.to_translation()
+        rs=mw.to_3x3().to_4x4()
+        o.data.transform(rs)
+        o.parent=None; o.matrix_world=mathutils.Matrix.Translation(loc)
+        o.parent=root; o.matrix_parent_inverse=mathutils.Matrix.Identity(4); o.location=loc; o.rotation_euler=(0,0,0); o.scale=(1,1,1)
     bpy.ops.object.select_all(action='DESELECT')
     for o in (root,base,lid,inter,loot): o.select_set(True)
     bpy.ops.export_scene.fbx(filepath=OUT, use_selection=True, object_types={'EMPTY','MESH'}, apply_unit_scale=True,
-        apply_scale_options='FBX_SCALE_NONE', axis_forward='-Z', axis_up='Y', bake_space_transform=False,
+        apply_scale_options='FBX_SCALE_ALL', axis_forward='-Z', axis_up='Y', bake_space_transform=True,
         mesh_smooth_type='FACE', use_mesh_modifiers=True, add_leaf_bones=False, bake_anim=False, path_mode='STRIP', embed_textures=False)
     print("RES exported", OUT)
 else:
