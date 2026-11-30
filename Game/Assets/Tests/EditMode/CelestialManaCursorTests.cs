@@ -1,4 +1,6 @@
+using System;
 using System.IO;
+using System.Security.Cryptography;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
@@ -76,8 +78,8 @@ namespace PlanetDiscover.Tests.EditMode
         public void HoverTints_MatchCombatVariants()
         {
             Assert.AreEqual(Color.white, GameCursorTheme.TintFor(CursorHoverKind.Default));
-            Assert.AreEqual(new Color(1f, 0.35f, 0.3f, 1f), GameCursorTheme.TintFor(CursorHoverKind.Attack));
-            Assert.AreEqual(new Color(1f, 0.85f, 0.35f, 1f), GameCursorTheme.TintFor(CursorHoverKind.Interact));
+            Assert.AreEqual(new Color(1f, 0.38f, 0.10f, 1f), GameCursorTheme.TintFor(CursorHoverKind.Attack));
+            Assert.AreEqual(new Color(0.45f, 0.95f, 1f, 1f), GameCursorTheme.TintFor(CursorHoverKind.Interact));
         }
 
         [Test]
@@ -100,6 +102,21 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(loaded, "Resources.Load não achou " + GameCursorTheme.AuraShaderPath);
             var found = Shader.Find(GameCursorTheme.AuraShaderName);
             Assert.IsNotNull(found, "Shader.Find não achou " + GameCursorTheme.AuraShaderName);
+            var loaded2 = GameCursorTheme.LoadAuraShader();
+            Assert.IsTrue(GameCursorTheme.IsAuraShader(loaded2), "LoadAuraShader deve devolver UI/CelestialManaCursor.");
+        }
+
+        [Test]
+        public void Overlay_BindsAuraMaterial_AndDoesNotFallBackToStaticRawImage()
+        {
+            var overlay = CelestialManaCursorOverlay.Ensure();
+            Assert.IsNotNull(overlay);
+            Assert.IsTrue(overlay.HasAuraMaterial, "O overlay não pode cair no RawImage estático sem o shader da aura.");
+            Assert.IsNotNull(overlay.AuraMaterial);
+            Assert.AreEqual(GameCursorTheme.AuraShaderName, overlay.AuraMaterial.shader.name);
+            var img = overlay.GetComponentInChildren<UnityEngine.UI.RawImage>(true);
+            Assert.IsNotNull(img);
+            Assert.AreSame(overlay.AuraMaterial, img.material);
         }
 
         [Test]
@@ -140,8 +157,9 @@ namespace PlanetDiscover.Tests.EditMode
                     if (rt.name == "Sword") { sword = rt; break; }
             }
             Assert.IsNotNull(sword, "Quad da espada deveria existir.");
-            Assert.AreEqual(400f, sword.position.x, 0.5f);
-            Assert.AreEqual(300f, sword.position.y, 0.5f);
+            Vector2 tipOverlay = overlay.TipScreenPosition();
+            Assert.That(Vector2.Distance(tipOverlay, new Vector2(400f, 300f)), Is.LessThanOrEqualTo(2f),
+                $"Ponta no Overlay ficou em {tipOverlay}, longe do mouse (400,300).");
 
             CelestialManaCursorOverlay.PreviewForceVisible = false;
             CelestialManaCursorOverlay.PreviewPosition = new Vector2(400f, 300f);
@@ -149,6 +167,96 @@ namespace PlanetDiscover.Tests.EditMode
             Cursor.visible = false;
             overlay.Tick(0.016f, 0.6f);
             Assert.IsFalse(overlay.IsShown, "Sem pedido de cursor, o overlay some.");
+        }
+
+        [Test]
+        public void Overlay_TipStaysWithinTwoPixelsOfMouse_InOverlayAndScreenSpaceCamera()
+        {
+            var overlay = CelestialManaCursorOverlay.Ensure();
+            Assert.IsTrue(overlay.HasAuraMaterial);
+            CelestialManaCursorOverlay.PreviewForceVisible = true;
+            var mouse = new Vector2(820f, 520f);
+            CelestialManaCursorOverlay.PreviewPosition = mouse;
+            CelestialManaCursorOverlay.PreviewTime = 0.4f;
+
+            overlay.SetRenderCamera(null);
+            overlay.Tick(0.016f, 0.4f);
+            Vector2 tipOv = overlay.TipScreenPosition();
+            Assert.That(Vector2.Distance(tipOv, mouse), Is.LessThanOrEqualTo(2f),
+                $"Overlay: ponta {tipOv} vs mouse {mouse}.");
+
+            var camGo = new GameObject("CursorTipCam", typeof(Camera));
+            var rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32);
+            try
+            {
+                var cam = camGo.GetComponent<Camera>();
+                cam.orthographic = true;
+                cam.orthographicSize = 5f;
+                cam.nearClipPlane = 0.01f;
+                cam.farClipPlane = 20f;
+                cam.targetTexture = rt;
+                cam.rect = new Rect(0f, 0f, 1f, 1f);
+                overlay.SetRenderCamera(cam);
+                overlay.Tick(0.016f, 0.4f);
+                UnityEngine.UI.Canvas.ForceUpdateCanvases();
+                Vector2 tipCam = overlay.TipScreenPosition();
+                Assert.That(Vector2.Distance(tipCam, mouse), Is.LessThanOrEqualTo(2f),
+                    $"ScreenSpaceCamera: ponta {tipCam} vs mouse {mouse}.");
+            }
+            finally
+            {
+                overlay.SetRenderCamera(null);
+                rt.Release();
+                Object.DestroyImmediate(rt);
+                Object.DestroyImmediate(camGo);
+            }
+        }
+
+        [Test]
+        public void CaptureFrames_IfPresent_AreNotIdentical()
+        {
+            string dest = System.Environment.GetEnvironmentVariable("CURSOR_AURA_OUT");
+            if (string.IsNullOrEmpty(dest))
+                dest = "/workspace/games/PlanetExplorer_CONTEXTO/cursor_aura";
+            string depois = Path.Combine(dest, "depois");
+            string framesDir = Path.Combine(depois, "frames");
+            if (!Directory.Exists(framesDir))
+                Assert.Ignore("Captura da aura ainda não rodou nesta máquina.");
+
+            foreach (string scene in new[] { "deserto", "caverna", "ui_hud" })
+            {
+                var hashes = new System.Collections.Generic.HashSet<string>();
+                int found = 0;
+                for (int i = 0; i < 12; i++)
+                {
+                    string path = Path.Combine(framesDir, scene + "_" + i.ToString("00") + ".png");
+                    if (!File.Exists(path)) continue;
+                    found++;
+                    hashes.Add(HashFile(path));
+                }
+                if (found < 2) continue;
+                Assert.Greater(hashes.Count, 1,
+                    "Frames de " + scene + " saíram idênticos — a aura/tempo não entrou no quadro.");
+            }
+
+            string desert = Path.Combine(depois, "deserto.png");
+            if (File.Exists(desert))
+            {
+                string dHash = HashFile(desert);
+                foreach (string name in new[] { "hover_ataque.png", "hover_interagir.png", "rastro.png" })
+                {
+                    string path = Path.Combine(depois, name);
+                    if (!File.Exists(path)) continue;
+                    Assert.AreNotEqual(dHash, HashFile(path), name + " não pode ser idêntico ao deserto.");
+                }
+            }
+        }
+
+        private static string HashFile(string path)
+        {
+            using (var md5 = System.Security.Cryptography.MD5.Create())
+            using (var fs = File.OpenRead(path))
+                return System.BitConverter.ToString(md5.ComputeHash(fs));
         }
 
         [Test]

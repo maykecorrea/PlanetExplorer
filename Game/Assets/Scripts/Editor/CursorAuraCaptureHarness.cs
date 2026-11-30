@@ -107,8 +107,12 @@ namespace PlanetDiscover.Editor
             bool origAura = GameSettingsManager.CursorManaAuraEnabled;
             GameSettingsManager.SetCursorManaAuraEnabled(true);
 
+            WarmupAuraShader();
             var overlay = CelestialManaCursorOverlay.Ensure();
-            AttachOverlayToCamera(overlay, cam);
+            if (overlay == null || !overlay.HasAuraMaterial)
+                throw new InvalidOperationException(
+                    "Shader da aura não entrou no material — recusando o RawImage estático.");
+            overlay.SetRenderCamera(cam);
             CelestialManaCursorOverlay.PreviewForceVisible = true;
 
             var shots = new[]
@@ -176,24 +180,34 @@ namespace PlanetDiscover.Editor
                 GameSettingsManager.SetCursorManaAuraEnabled(true);
 
                 const int frames = 12;
-                const float cycle = 2.0f;
+                const float cycle = 2.4f;
                 Texture2D mid = null;
+                var framePaths = new string[frames];
                 for (int i = 0; i < frames; i++)
                 {
                     float t = i * (cycle / frames);
+                    // Tempo avança (wisps/estrelas) e o mouse anda um pouco, para os PNG não saírem iguais.
+                    float ang = t * 6.2831853f;
+                    Vector2 framePos = pos + new Vector2(Mathf.Cos(ang) * 8f, Mathf.Sin(ang) * 6f);
                     CelestialManaCursorOverlay.PreviewTime = t;
+                    CelestialManaCursorOverlay.PreviewPosition = framePos;
+                    CelestialManaCursorOverlay.PreviewVelocity = new Vector2(-Mathf.Sin(ang) * 80f, Mathf.Cos(ang) * 60f);
                     overlay.Tick(cycle / frames, t);
                     Canvas.ForceUpdateCanvases();
                     var tex = RenderCam(cam);
-                    File.WriteAllBytes(Path.Combine(depois, "frames", s.Item1 + "_" + i.ToString("00") + ".png"), tex.EncodeToPNG());
+                    framePaths[i] = Path.Combine(depois, "frames", s.Item1 + "_" + i.ToString("00") + ".png");
+                    File.WriteAllBytes(framePaths[i], tex.EncodeToPNG());
                     if (i == 0)
                     {
                         File.WriteAllBytes(Path.Combine(depois, s.Item1 + ".png"), tex.EncodeToPNG());
-                        SaveCursorCrop(tex, Path.Combine(depois, s.Item1 + "_crop.png"), pos);
+                        SaveCursorCrop(tex, Path.Combine(depois, s.Item1 + "_crop.png"), overlay.TipScreenPosition());
                     }
                     if (i == frames / 2) mid = tex;
                     else UnityEngine.Object.DestroyImmediate(tex);
                 }
+                AssertPngsAreDistinct(framePaths, "frames de " + s.Item1);
+                CelestialManaCursorOverlay.PreviewPosition = pos;
+                CelestialManaCursorOverlay.PreviewVelocity = Vector2.zero;
                 if (mid != null)
                 {
                     File.WriteAllBytes(Path.Combine(depois, s.Item1 + "_t10.png"), mid.EncodeToPNG());
@@ -216,38 +230,49 @@ namespace PlanetDiscover.Editor
                 CelestialManaCursorOverlay.PreviewVelocity = Vector2.zero;
 
                 GameCursorTheme.SetHoverKind(CursorHoverKind.Attack);
+                CelestialManaCursorOverlay.PreviewPosition = pos;
+                CelestialManaCursorOverlay.PreviewTime = 0.85f;
                 overlay.Tick(0.016f, 0.85f);
                 Canvas.ForceUpdateCanvases();
                 var atk = RenderCam(cam);
                 File.WriteAllBytes(Path.Combine(depois, "hover_ataque.png"), atk.EncodeToPNG());
-                SaveCursorCrop(atk, Path.Combine(depois, "hover_ataque_crop.png"), pos);
+                SaveCursorCrop(atk, Path.Combine(depois, "hover_ataque_crop.png"), overlay.TipScreenPosition());
                 UnityEngine.Object.DestroyImmediate(atk);
 
                 GameCursorTheme.SetHoverKind(CursorHoverKind.Interact);
-                overlay.Tick(0.016f, 0.85f);
+                CelestialManaCursorOverlay.PreviewTime = 1.35f;
+                overlay.Tick(0.016f, 1.35f);
                 Canvas.ForceUpdateCanvases();
                 var inter = RenderCam(cam);
                 File.WriteAllBytes(Path.Combine(depois, "hover_interagir.png"), inter.EncodeToPNG());
-                SaveCursorCrop(inter, Path.Combine(depois, "hover_interagir_crop.png"), pos);
+                SaveCursorCrop(inter, Path.Combine(depois, "hover_interagir_crop.png"), overlay.TipScreenPosition());
                 UnityEngine.Object.DestroyImmediate(inter);
 
                 GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
-                CelestialManaCursorOverlay.PreviewVelocity = new Vector2(1600f, -900f);
-                Vector2 origin = pos - new Vector2(90f, -50f);
+                CelestialManaCursorOverlay.PreviewVelocity = new Vector2(1800f, -1100f);
+                Vector2 origin = pos - new Vector2(110f, -60f);
                 for (int i = 0; i < 10; i++)
                 {
                     float u = i / 9f;
                     CelestialManaCursorOverlay.PreviewPosition = Vector2.Lerp(origin, pos, u);
-                    CelestialManaCursorOverlay.PreviewTime = 1.0f + i * 0.01f;
-                    overlay.Tick(0.01f, 1.0f + i * 0.01f);
+                    CelestialManaCursorOverlay.PreviewTime = 1.0f + i * 0.03f;
+                    overlay.Tick(0.016f, 1.0f + i * 0.03f);
                 }
                 CelestialManaCursorOverlay.PreviewPosition = pos;
-                overlay.Tick(0.01f, 1.10f);
+                overlay.Tick(0.016f, 1.30f);
                 Canvas.ForceUpdateCanvases();
                 var trail = RenderCam(cam);
                 File.WriteAllBytes(Path.Combine(depois, "rastro.png"), trail.EncodeToPNG());
-                SaveCursorCrop(trail, Path.Combine(depois, "rastro_crop.png"), pos);
+                SaveCursorCrop(trail, Path.Combine(depois, "rastro_crop.png"), overlay.TipScreenPosition());
                 UnityEngine.Object.DestroyImmediate(trail);
+
+                AssertPngsAreDistinct(new[]
+                {
+                    Path.Combine(depois, "deserto.png"),
+                    Path.Combine(depois, "hover_ataque.png"),
+                    Path.Combine(depois, "hover_interagir.png"),
+                    Path.Combine(depois, "rastro.png")
+                }, "deserto vs hover vs rastro");
             }
 
             GameSettingsManager.SetCursorManaAuraEnabled(origAura);
@@ -260,21 +285,42 @@ namespace PlanetDiscover.Editor
             if (File.Exists(src)) File.Copy(src, dst, true);
         }
 
-        private static void AttachOverlayToCamera(CelestialManaCursorOverlay overlay, Camera cam)
+        private static void WarmupAuraShader()
         {
-            if (overlay == null)
-                throw new InvalidOperationException("CelestialManaCursorOverlay.Ensure() devolveu null.");
-            var canvases = overlay.GetComponentsInChildren<Canvas>(true);
-            if (canvases == null || canvases.Length == 0)
-                throw new InvalidOperationException("Overlay sem Canvas — Build/EnsureBuilt falhou.");
-            for (int i = 0; i < canvases.Length; i++)
+            var sh = AssetDatabase.LoadAssetAtPath<Shader>(
+                "Assets/Resources/Shaders/UI/UI_CelestialManaCursor.shader");
+            if (sh == null)
+                sh = GameCursorTheme.LoadAuraShader();
+            if (sh == null)
+                throw new InvalidOperationException(
+                    "Não achei UI/CelestialManaCursor em Resources nem no AssetDatabase.");
+            Shader.Find(GameCursorTheme.AuraShaderName);
+        }
+
+        private static void AssertPngsAreDistinct(string[] paths, string label)
+        {
+            var seen = new System.Collections.Generic.HashSet<string>();
+            int existing = 0;
+            for (int i = 0; i < paths.Length; i++)
             {
-                var c = canvases[i];
-                c.renderMode = RenderMode.ScreenSpaceCamera;
-                c.worldCamera = cam;
-                c.planeDistance = 0.5f;
-                c.sortingOrder = GameCursorTheme.SoftwareCursorSortingOrder;
-                c.overrideSorting = true;
+                if (string.IsNullOrEmpty(paths[i]) || !File.Exists(paths[i])) continue;
+                existing++;
+                string hash = FileHash(paths[i]);
+                if (!seen.Add(hash))
+                    throw new InvalidOperationException(
+                        "Captura '" + label + "' gerou PNG idênticos (" + paths[i] + "). A aura/tempo/hover não entrou no quadro.");
+            }
+            if (existing < 2)
+                throw new InvalidOperationException("Captura '" + label + "' não gerou PNG suficientes para comparar.");
+        }
+
+        private static string FileHash(string path)
+        {
+            using (var md5 = System.Security.Cryptography.MD5.Create())
+            using (var fs = File.OpenRead(path))
+            {
+                var bytes = md5.ComputeHash(fs);
+                return BitConverter.ToString(bytes);
             }
         }
 

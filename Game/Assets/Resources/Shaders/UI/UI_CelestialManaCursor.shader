@@ -168,9 +168,9 @@ Shader "UI/CelestialManaCursor"
 
                 // Raio em UV da espada: o pad do overlay vira o alcance do halo.
                 float unit = 1.0 / max(1e-4, 1.0 - 2.0 * pad);
-                float rClose = 0.045 * unit;
-                float rMid = 0.090 * unit;
-                float rFar = 0.155 * unit;
+                float rClose = 0.055 * unit;
+                float rMid = 0.115 * unit;
+                float rFar = 0.210 * unit;
 
                 float a0 = sword.a;
                 float aClose = Dilate(suv, rClose);
@@ -178,10 +178,10 @@ Shader "UI/CelestialManaCursor"
                 float aFar = Dilate(suv, rFar);
 
                 // Halo escuro macio por baixo — lê em areia clara e em caverna escura.
-                float outlineMask = saturate(aFar * 1.15 - a0 * 0.55);
-                outlineMask = pow(outlineMask, 0.72);
+                float outlineMask = saturate(aFar * 1.35 - a0 * 0.35);
+                outlineMask = pow(outlineMask, 0.55);
                 float4 outline = _OutlineColor;
-                outline.a *= outlineMask * (0.72 + 0.28 * _Aura);
+                outline.a *= outlineMask * (0.92 + 0.20 * _Aura);
 
                 float t = _AnimTime;
                 float aura = saturate(_Aura);
@@ -193,23 +193,25 @@ Shader "UI/CelestialManaCursor"
                 float3 accent = _AccentColor.rgb;
                 if (_HoverKind > 1.5)
                 {
-                    // Interagível: toque dourado, aura ainda azul.
-                    core = lerp(core, float3(1.0, 0.86, 0.42), 0.22);
+                    // Interagível: ciano mais forte, mais brilho.
+                    core = lerp(core, float3(0.55, 1.0, 1.0), 0.55);
+                    accent = lerp(accent, float3(0.35, 0.80, 1.0), 0.40);
+                    pulse = 0.92 + 0.28 * sin(t * 3.14159265);
                 }
                 else if (_HoverKind > 0.5)
                 {
-                    // Ataque: toque magenta, aura ainda visível.
-                    core = lerp(core, float3(1.0, 0.38, 0.72), 0.28);
-                    accent = lerp(accent, float3(1.0, 0.25, 0.55), 0.35);
+                    // Inimigo: vermelho / ouro.
+                    core = float3(1.0, 0.28, 0.08);
+                    accent = float3(1.0, 0.72, 0.16);
                 }
 
                 float glowClose = saturate(aClose - a0 * 0.35);
                 float glowMid = saturate(aMid - a0 * 0.15) * (1.0 - a0 * 0.4);
                 float glowFar = saturate(aFar - aMid * 0.55);
 
-                float3 glowRgb = core * (glowClose * 1.15 * pulse + glowMid * 0.75)
-                               + accent * (glowFar * 0.55 + glowMid * 0.20);
-                float glowA = saturate(glowClose * 0.95 + glowMid * 0.55 + glowFar * 0.28) * aura;
+                float3 glowRgb = core * (glowClose * 1.45 * pulse + glowMid * 1.05)
+                               + accent * (glowFar * 0.85 + glowMid * 0.40);
+                float glowA = saturate(glowClose * 1.05 + glowMid * 0.75 + glowFar * 0.48) * aura;
 
                 // Eixo da lâmina: punho (baixo-direita) → ponta (alto-esquerda).
                 float2 tipS = float2(4.0 / 128.0, 1.0 - 4.0 / 128.0);
@@ -230,7 +232,7 @@ Shader "UI/CelestialManaCursor"
                 // Fios extras que sobem e se desprendem da ponta.
                 float offTip = exp(-length(suv - (tipS + axis * 0.12 + float2(0, 0.06))) * 9.0);
                 float lift = saturate(0.15 + n2) * smoothstep(0.55, 1.15, along) * exp(-abs(side) * 7.0);
-                float wisp = saturate(filament * 1.15 + offTip * 0.65 + lift * 0.55) * aura * pulse;
+                float wisp = saturate(filament * 1.55 + offTip * 0.95 + lift * 0.85) * aura * pulse;
 
                 // Estrelinhas que nascem na lâmina e sobem (~1,6–2,4 s).
                 float spark = 0;
@@ -248,17 +250,17 @@ Shader "UI/CelestialManaCursor"
                     float life = smoothstep(0.0, 0.14, ph) * smoothstep(1.0, 0.58, ph);
                     float2 q = suv - pos;
                     float d = length(q);
-                    float coreDot = pow(saturate(1.0 - d / 0.016), 3.0);
-                    float cross = max(0.0, 1.0 - abs(q.x) * 85.0) * max(0.0, 1.0 - abs(q.y) * 16.0)
-                                + max(0.0, 1.0 - abs(q.y) * 85.0) * max(0.0, 1.0 - abs(q.x) * 16.0);
-                    spark += (coreDot * 1.55 + cross * 0.85) * life;
+                    float coreDot = pow(saturate(1.0 - d / 0.022), 3.0);
+                    float cross = max(0.0, 1.0 - abs(q.x) * 70.0) * max(0.0, 1.0 - abs(q.y) * 13.0)
+                                + max(0.0, 1.0 - abs(q.y) * 70.0) * max(0.0, 1.0 - abs(q.x) * 13.0);
+                    spark += (coreDot * 2.10 + cross * 1.15) * life;
                 }
                 spark *= aura;
 
                 // Composição: outline → glow/wisps → espada → sparkles.
                 float4 col = outline;
-                float3 addRgb = glowRgb * glowA + (core * 0.75 + accent * 0.45) * wisp * 0.90;
-                float addA = saturate(glowA + wisp * 0.70);
+                float3 addRgb = glowRgb * glowA + (core * 0.90 + accent * 0.55) * wisp * 1.15;
+                float addA = saturate(glowA + wisp * 0.88);
                 col.rgb = col.rgb * (1.0 - addA) + addRgb;
                 col.a = saturate(col.a + addA);
 
@@ -273,8 +275,8 @@ Shader "UI/CelestialManaCursor"
                 col.a = saturate(col.a + sword.a);
 
                 float3 sparkRgb = lerp(core, float3(0.85, 0.95, 1.0), 0.45) * spark;
-                col.rgb += sparkRgb * 0.95;
-                col.a = saturate(col.a + spark * 0.55);
+                col.rgb += sparkRgb * 1.25;
+                col.a = saturate(col.a + spark * 0.75);
 
                 #ifdef UNITY_UI_CLIP_RECT
                 col.a *= UnityGet2DClipping(i.worldPosition.xy, _ClipRect);

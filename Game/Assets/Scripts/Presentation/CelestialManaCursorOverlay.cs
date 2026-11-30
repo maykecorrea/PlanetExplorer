@@ -147,8 +147,7 @@ namespace PlanetDiscover.Presentation
             _cursorRt = null;
 
             _tex = GameCursorTheme.LoadSoftwareCursorTexture();
-            _shader = Shader.Find(GameCursorTheme.AuraShaderName)
-                      ?? Resources.Load<Shader>(GameCursorTheme.AuraShaderPath);
+            _shader = GameCursorTheme.LoadAuraShader();
 
             var canvasGo = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
             canvasGo.transform.SetParent(transform, false);
@@ -184,10 +183,16 @@ namespace PlanetDiscover.Presentation
             _cursorImg = cursorGo.AddComponent<RawImage>();
             _cursorImg.texture = _tex;
             _cursorImg.raycastTarget = false;
-            if (_shader != null)
+            if (GameCursorTheme.IsAuraShader(_shader))
             {
                 _mat = new Material(_shader) { name = "PD_CelestialManaCursor_Runtime" };
                 _cursorImg.material = _mat;
+                for (int i = 0; i < TrailGhosts; i++)
+                    _trailImg[i].material = _mat;
+            }
+            else
+            {
+                Debug.LogError("[CelestialManaCursor] Shader UI/CelestialManaCursor ausente — a aura não pode cair no RawImage estático.");
             }
             LayoutCursor();
             ApplyAuraFlag(true);
@@ -296,7 +301,7 @@ namespace PlanetDiscover.Presentation
             ApplyAuraFlag(false);
             ApplyHover(false);
 
-            _cursorRt.position = new Vector3(pos.x, pos.y, 0f);
+            ApplyScreenPosition(_cursorRt, pos);
 
             Vector2 vel;
             if (!float.IsNaN(PreviewVelocity.x)) vel = PreviewVelocity;
@@ -344,9 +349,9 @@ namespace PlanetDiscover.Presentation
                 if (!_trailRt[i].gameObject.activeSelf)
                     _trailRt[i].gameObject.SetActive(true);
                 float k = 1f - age / TrailFadeSeconds;
-                _trailRt[i].position = new Vector3(_trailPos[i].x, _trailPos[i].y, 0f);
+                ApplyScreenPosition(_trailRt[i], _trailPos[i]);
                 // Rastro curto e fraco — só ajuda quando o mouse corre.
-                float a = 0.28f * k * k;
+                float a = 0.48f * k * k;
                 _trailImg[i].color = new Color(core.r, core.g, core.b, a);
             }
         }
@@ -358,6 +363,66 @@ namespace PlanetDiscover.Presentation
         }
 
         public bool IsShown => _canvas != null && _canvas.gameObject.activeSelf;
+
+        /// <summary>True só quando o material do shader de mana está de fato no RawImage.</summary>
+        public bool HasAuraMaterial =>
+            _mat != null && _cursorImg != null && _cursorImg.material == _mat
+            && GameCursorTheme.IsAuraShader(_mat.shader);
+
+        public Material AuraMaterial => _mat;
+
+        /// <summary>
+        /// Captura: o canvas passa a ScreenSpaceCamera para entrar no Camera.Render.
+        /// No jogo continua Overlay (sorting 32000). Tick converte o ponto nos dois modos.
+        /// </summary>
+        public void SetRenderCamera(Camera cam)
+        {
+            EnsureBuilt();
+            if (_canvas == null) return;
+            if (cam != null)
+            {
+                _canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                _canvas.worldCamera = cam;
+                _canvas.planeDistance = 0.5f;
+                _canvas.pixelPerfect = false;
+            }
+            else
+            {
+                _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                _canvas.worldCamera = null;
+                _canvas.pixelPerfect = true;
+            }
+            _canvas.sortingOrder = GameCursorTheme.OverlaySortingOrder;
+            _canvas.overrideSorting = true;
+        }
+
+        /// <summary>Ponta da espada (pivô) em pixels de tela, origem embaixo à esquerda.</summary>
+        public Vector2 TipScreenPosition()
+        {
+            if (_cursorRt == null) return Vector2.zero;
+            Camera eventCam = EventCamera();
+            return RectTransformUtility.WorldToScreenPoint(eventCam, _cursorRt.position);
+        }
+
+        private Camera EventCamera()
+        {
+            if (_canvas == null) return null;
+            if (_canvas.renderMode == RenderMode.ScreenSpaceOverlay) return null;
+            return _canvas.worldCamera;
+        }
+
+        private void ApplyScreenPosition(RectTransform rt, Vector2 screenPos)
+        {
+            if (rt == null) return;
+            var parent = rt.parent as RectTransform;
+            if (parent != null &&
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, screenPos, EventCamera(), out var local))
+            {
+                rt.anchoredPosition = local;
+                return;
+            }
+            rt.position = new Vector3(screenPos.x, screenPos.y, 0f);
+        }
 
         private void HideOsCursorInPlay()
         {

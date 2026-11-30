@@ -43,8 +43,8 @@ namespace PlanetDiscover.Presentation
         public const int SoftwareCursorSortingOrder = 32000;
         public const int OverlaySortingOrder = SoftwareCursorSortingOrder;
 
-        public static readonly Color AttackTint = new Color(1f, 0.35f, 0.3f, 1f);
-        public static readonly Color InteractTint = new Color(1f, 0.85f, 0.35f, 1f);
+        public static readonly Color AttackTint = new Color(1f, 0.38f, 0.10f, 1f);
+        public static readonly Color InteractTint = new Color(0.45f, 0.95f, 1f, 1f);
         public static readonly Color DefaultTint = Color.white;
         public static readonly Color CoreMana = new Color(0x4F / 255f, 0xC3 / 255f, 0xFF / 255f, 1f);
         public static readonly Color AccentMana = new Color(0x7A / 255f, 0x5C / 255f, 0xFF / 255f, 1f);
@@ -118,6 +118,22 @@ namespace PlanetDiscover.Presentation
         {
             var sword = Resources.Load<Texture2D>(SwordCursorPath);
             return sword != null ? sword : Resources.Load<Texture2D>(ArrowCursorPath);
+        }
+
+        /// <summary>
+        /// Shader da aura: Resources (entra no player) e Shader.Find. Sem isto o overlay
+        /// cairia no RawImage estático e a mana desapareceria.
+        /// </summary>
+        public static Shader LoadAuraShader()
+        {
+            var found = Shader.Find(AuraShaderName);
+            if (found != null) return found;
+            return Resources.Load<Shader>(AuraShaderPath);
+        }
+
+        public static bool IsAuraShader(Shader shader)
+        {
+            return shader != null && shader.name == AuraShaderName;
         }
 
         /// <summary>Pivô certo para a textura devolvida por <see cref="LoadSoftwareCursorTexture"/> (quad justo, sem folga de aura).</summary>
