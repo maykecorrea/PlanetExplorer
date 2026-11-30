@@ -22,8 +22,8 @@ namespace PlanetDiscover.Core.Monsters
         /// <summary>Nunca abandona só porque afastou da casa. Mantido como API testável da regra de leash.</summary>
         public static bool ShouldLeashByDistance(float distanceFromHomeMeters, float leashMeters)
         {
-            if (NeverGivesUp) return false;
-            return distanceFromHomeMeters > leashMeters;
+            // NeverGivesUp is a documented constant; keep the distance clause for the public API.
+            return !NeverGivesUp && distanceFromHomeMeters > leashMeters;
         }
     }
 }
