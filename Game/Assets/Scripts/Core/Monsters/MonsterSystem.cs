@@ -255,7 +255,7 @@ namespace PlanetDiscover.Core.Monsters
                     StrongElement = ElementType.Earth,
                     WeakElement = ElementType.Wind,
                     AdvantageDescription = "Levitação permanente (Float +1m, imune a Terra), Olhar Petrificante frontal e Piscar Dimensional para Platô Alto.",
-                    DisadvantageDescription = "Corpo etéreo frágil: recebe +45% de dano de Vento e baixo HP se cercado.",
+                    DisadvantageDescription = "Corpo etéreo frágil: recebe +45% de dano de Ar e baixo HP se cercado.",
                     LootTable = new List<LootEntry>
                     {
                         new LootEntry { ItemId = "drop_void", Chance = 0.85f, MinQty = 1, MaxQty = 2 },
@@ -304,8 +304,8 @@ namespace PlanetDiscover.Core.Monsters
                     RemainsName = $"Ossada de {entry.Name}",
                     StrongElement = entry.StrongElement,
                     WeakElement = entry.WeakElement,
-                    AdvantageDescription = $"Habitat {entry.PlanetDisplayName}: resistência elemental a {entry.StrongElement}.",
-                    DisadvantageDescription = $"Vulnerabilidade elemental: recebe +45% de dano de {entry.WeakElement}.",
+                    AdvantageDescription = $"Habitat {entry.PlanetDisplayName}: resistência elemental a {ElementDisplayNames.Pt(entry.StrongElement)}.",
+                    DisadvantageDescription = $"Vulnerabilidade elemental: recebe +45% de dano de {ElementDisplayNames.Pt(entry.WeakElement)}.",
                     LootTable = loot
                 };
             }

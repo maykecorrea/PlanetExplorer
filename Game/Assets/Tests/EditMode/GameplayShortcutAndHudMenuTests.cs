@@ -218,7 +218,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("ATALHOS", HudShortcutsMenu.TitleLabel);
             Assert.IsFalse(string.IsNullOrEmpty(HudShortcutsMenu.SubtitleLabel));
             Assert.GreaterOrEqual(HudShortcutsMenu.PanelWidth, 700f);
-            Assert.GreaterOrEqual(HudShortcutsMenu.PanelHeight, 760f);
+            Assert.LessOrEqual(HudShortcutsMenu.MaxScreenHeightFraction, 0.85f, "Atalhos abraça o conteúdo até 85% da tela");
+            Assert.IsTrue(HudShortcutsMenuModel.TilesCoverEveryAction(HudShortcutsMenuModel.BuildTiles()));
             Assert.GreaterOrEqual(HudShortcutsMenu.TooltipMinWidth, 400f);
             Assert.GreaterOrEqual(HudShortcutsMenu.TooltipPad, 12f);
         }
