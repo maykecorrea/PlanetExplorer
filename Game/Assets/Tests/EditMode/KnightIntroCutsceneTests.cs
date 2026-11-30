@@ -167,6 +167,22 @@ namespace PlanetDiscover.Tests.EditMode
                 var rKnee = anim.GetBoneTransform(HumanBodyBones.RightLowerLeg);
                 Assert.Less(Mathf.Abs(lKnee.position.y - hill.KneelStoneY), 0.25f, "joelho esquerdo na pedra");
                 Assert.Less(Mathf.Abs(rKnee.position.y - hill.KneelStoneY), 0.25f, "joelho direito na pedra");
+                // pedra visível sob cada joelho (não só o colisor)
+                var heap = GameObject.Find(ValeriusMeditationHill.StoneHeapName).transform;
+                foreach (var knee in new[] { lKnee, rKnee })
+                {
+                    bool under = false;
+                    foreach (var mf in heap.GetComponentsInChildren<MeshFilter>())
+                    {
+                        if (mf.sharedMesh == null || mf.GetComponentInParent<Transform>() == null) continue;
+                        Transform t = mf.transform; bool core = false;
+                        while (t != null && t != heap) { if (t.name == "KneelCoreStone") { core = true; break; } t = t.parent; }
+                        if (!core) continue;
+                        Vector3 c = mf.transform.localToWorldMatrix.MultiplyPoint3x4(mf.sharedMesh.bounds.center);
+                        if (new Vector2(c.x - knee.position.x, c.z - knee.position.z).magnitude < 0.45f) { under = true; break; }
+                    }
+                    Assert.IsTrue(under, $"pedra visível sob o joelho {knee.name}");
+                }
                 Assert.Less(head.position.y - hill.KneelStoneY, kneel.StandingHeightMeters * 0.85f, "ajoelhado (mais baixo que em pé)");
                 Assert.Greater(head.position.y - hill.KneelStoneY, kneel.StandingHeightMeters * 0.55f, "tronco ereto, não sentado");
                 var lh = anim.GetBoneTransform(HumanBodyBones.LeftHand).position;
