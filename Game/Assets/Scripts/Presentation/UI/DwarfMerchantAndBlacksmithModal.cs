@@ -219,6 +219,11 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_contentRoot == null) return;
             _contentRoot.Clear();
+            // Loja/Ferreiro usam a moldura ornamentada do Flow (barras de ~40 px): conteúdo fica DENTRO da arte.
+            bool ornate = _view == DwarfModalView.MerchantShop || _view == DwarfModalView.BlacksmithForge;
+            float padX = ornate ? 40f : 16f, padY = ornate ? 40f : 16f;
+            _contentRoot.style.paddingLeft = padX; _contentRoot.style.paddingRight = padX;
+            _contentRoot.style.paddingTop = padY; _contentRoot.style.paddingBottom = padY;
 
             switch (_view)
             {
@@ -1095,7 +1100,7 @@ namespace PlanetDiscover.Presentation.UI
             header.style.alignItems = Align.Center;
             header.style.marginBottom = 8;
             // Loja/Ferreiro têm a moldura ornamentada do Flow: o canto da arte cobria o começo do título.
-            if (showBackToHub) { header.style.paddingLeft = 96; header.style.paddingRight = 16; }
+            if (showBackToHub) { header.style.paddingLeft = 88; header.style.paddingRight = 8; }
 
             var lbl = new Label(titleText);
             lbl.AddToClassList("pd-title");
