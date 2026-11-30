@@ -21,7 +21,7 @@ namespace PlanetDiscover.Presentation
     /// - Clique no inimigo: herói anda até ele (A* no grid andável) e ataca; segurar o clique continua atacando.
     /// - Clique no chão: anda até o ponto (marcador); WASD cancela o caminho. Segurar no chão = segue o cursor.
     /// - Habilidades 1–4 (slots 1–4 da barra da classe) + botão direito (slot 2). R = Poção.
-    /// - Inimigos: aggro pelos sentidos FFXI (Visão/Som) ou ao tomar dano → perseguem por rampas → atacam → voltam (leash).
+    /// - Inimigos: aggro pelos sentidos FFXI (Visão/Som) ou ao tomar dano → perseguem por rampas → atacam. Nunca desistem (sem leash, sem timeout de aggro); só param se o herói morrer, teleportar ou trocar de cena.
     ///   Alvo = maior inimizade (EnmityTable) entre herói e parceiro.
     /// - Dano = curva documentada (CombatEarlyGameBalanceSystem) × altura (TacticalTerrainRules) × arco Frente/Flanco/Costas.
     /// - Barras de HP aparecem ao tomar dano ou com o mouse em cima; números de dano + impacto visceral.
@@ -77,7 +77,7 @@ namespace PlanetDiscover.Presentation
         private const float BasicImpactSeconds = 0.20f;     // golpes 1 e 2 do combo
         private const float FinisherImpactSeconds = 0.26f;  // golpe 3 (mais peso)
         private const float SkillImpactSeconds = 0.34f;     // habilidades (próximo do ImpactDelay 0,35 do catálogo)
-        // Golpe dos monstros comuns/Generais: tempos e dano em MonsterAttackRules (Core). Antes 0,45 s / 2,1 s / fórmula.
+        private const float EnemyImpactSeconds = 0.45f;     // telegrafado: dá para sair do alcance
         private const float ComboResetSeconds = 0.60f;      // pausa maior que isso recomeça no golpe 1
         private const float HitStopNormal = 0.045f, HitStopFinisher = 0.065f, HitStopCrit = 0.075f;
         private const float WhiffExtraMeters = 1.0f;        // alvo que saiu do alcance antes do impacto = golpe no ar
@@ -259,23 +259,26 @@ namespace PlanetDiscover.Presentation
                     e.Height = Mathf.Max(1.2f, b.size.y);
                     e.FootOffsetY = visual.position.y - b.min.y;
                 }
+                SnapSpawnToGround(e, visual);
                 e.GroundY = visual.position.y - e.FootOffsetY;
-                // Mayke t410u: nunca nasce no ar. O FBX assado na cena podia ficar acima do terreno novo (zona A 4×)
-                // e só "caía" no 1º passo. Ancora o pé no chão (grid andável + raycast do terreno) já no load.
-                {
-                    var nav = Nav;
-                    Vector3 vp = visual.position;
-                    float gridY = nav != null && nav.WorldToCell(vp.x, vp.z, out int gcx, out int gcy) ? nav.CellWorldY(gcx, gcy) : e.GroundY;
-                    float gy = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(vp.x, gridY, vp.z), gridY, visual, _scene.HeroTransform, 0.6f);
-                    if (Mathf.Abs(gy - e.GroundY) > 0.03f)
-                    {
-                        e.GroundY = gy;
-                        visual.position = new Vector3(vp.x, gy + e.FootOffsetY, vp.z);
-                        e.Home = visual.position;
-                    }
-                }
                 _enemies.Add(e);
             }
+        }
+
+        /// <summary>
+        /// Mayke t410u: nunca nasce no ar. O FBX assado na cena podia ficar acima do terreno novo (zona A 4×)
+        /// e só "caía" no 1º passo. Ancora o pé no chão (grid andável + raycast do terreno) já no load.
+        /// </summary>
+        private void SnapSpawnToGround(WorldEnemy e, Transform visual)
+        {
+            var nav = Nav;
+            Vector3 vp = visual.position;
+            float groundNow = vp.y - e.FootOffsetY;
+            float gridY = nav != null && nav.WorldToCell(vp.x, vp.z, out int gcx, out int gcy) ? nav.CellWorldY(gcx, gcy) : groundNow;
+            float gy = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(vp.x, gridY, vp.z), gridY, visual, _scene.HeroTransform, 0.6f);
+            if (Mathf.Abs(gy - groundNow) <= 0.03f) return;
+            visual.position = new Vector3(vp.x, gy + e.FootOffsetY, vp.z);
+            e.Home = visual.position;
         }
 
         /// <summary>Raízes (mais altas na hierarquia) de visuais de inimigo ativos: Animator OU nome de inimigo/caranguejo.</summary>
@@ -1085,14 +1088,16 @@ namespace PlanetDiscover.Presentation
         private void TickEnemyCombat(WorldEnemy e, float dt)
         {
             Vector3 p = e.T.position;
+            if (EnemyPersistenceRules.ShouldLeashByDistance(FlatDist(p, e.Home), LeashMeters))
+            { e.AttackImpactTimer = -1f; BeginReturn(e); return; }
+
+            // Ataque telegrafado em andamento: o inimigo termina o golpe; o dano sai no impacto se o alvo ainda estiver perto
             // Mayke t417u: "os bichos NUNCA DESISTEM" — sem leash, sem distância máxima, sem timeout de aggro.
             if (e.Awareness != MonsterAwareness.Engaged) { e.Awareness = MonsterAwareness.Engaged; e.UnseenSeconds = 0f; UpdateCombatStanceFlag(e); }
-
             // Recargas correm sempre que engajado: intervalo de início a início (antes parava no telegrafado → ciclo 2,55 s)
             e.AttackCd -= dt;
             e.LungeCd -= dt;
-
-            // Ataque telegrafado em andamento: encara e ACOMPANHA o alvo (passo de entrada / bote); dano no impacto
+            // (golpe em andamento: encara e ACOMPANHA o alvo — passo de entrada / bote)
             if (e.AttackImpactTimer >= 0f)
             {
                 Vector3 wt = StrikeTargetPos(e);
@@ -1169,11 +1174,13 @@ namespace PlanetDiscover.Presentation
             e.IsLunge = lunge;
             e.StrikeTraveled = 0f;
             e.StrikeMaxTravel = lunge ? MonsterAggressionRules.LungeMaxMeters : MonsterAggressionRules.StepInMaxMeters;
-            e.AttackOnPartner = targetPartner;
             e.CombatIdleOn = false;
+            e.AttackOnPartner = targetPartner;
+            float impact = EnemyImpactSeconds;
+            // ↑ legado (0,45 s): o tempo real vem do golpe escolhido abaixo (MonsterAttackRules)
             e.CurrentMove = MonsterAttackRules.ChooseMove(lunge, e.Rng != null ? e.Rng.NextDouble() : 0.5);
             e.ComboHitsLeft = MonsterAttackRules.HitsFor(e.CurrentMove) - 1;
-            float impact = StartEnemyAttackAnimation(e, tp, e.CurrentMove, 0);
+            impact = StartEnemyAttackAnimation(e, tp, e.CurrentMove, 0);
             if (lunge) impact = Mathf.Min(impact, MonsterAggressionRules.LungeImpactSeconds + 0.04f);
             e.AttackImpactTimer = impact;
             // Próxima troca de flanco (cerco dinâmico): alterna o lado a cada golpe
@@ -1270,9 +1277,9 @@ namespace PlanetDiscover.Presentation
             float h = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(e.GroundY, tY);
             var arc = TacticalTerrainRules.ComputeArc(p.x, p.z, tp.x, tp.z, tt != null ? tt.eulerAngles.y : 0f);
             float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, 0, Session.Rng);
-            int formula = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, unit.Level, e.Atk, unit.BaseDef, false, h * arcMult);
-            int dmg = MonsterAttackRules.ResolveHitDamage(e.Rank, formula); // comum = 1; General mantém o DPS antigo
-            ApplyDamageToParty(unit, targetPartner, dmg, p, hitStop: false); // sem o hit-stop genérico do VFX (ver abaixo)
+            _incomingMonsterHit = e; // ApplyDamageToParty: comum = 1, General mantém o DPS antigo, sem o hit-stop genérico do VFX
+            int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, unit.Level, e.Atk, unit.BaseDef, false, h * arcMult);
+            ApplyDamageToParty(unit, targetPartner, dmg, p);
             // Golpe severo (Mayke t414u): hit-stop de 60 ms + tremor leve no herói, no máximo 1 a cada 0,35 s (bando não trava o jogo)
             float now = Time.unscaledTime;
             if (unit.CurrentHp >= 0 && MonsterAttackRules.ShouldApplyIncomingHitStop(now, _lastIncomingHitStopAt) && _lastPartyHitLanded)
@@ -1286,8 +1293,18 @@ namespace PlanetDiscover.Presentation
         private float _lastIncomingHitStopAt = -99f;
         private bool _lastPartyHitLanded;
 
+        /// <summary>Golpe de monstro do mundo em resolução (setado logo antes do cálculo do dano em ResolveEnemyAttack).</summary>
+        private WorldEnemy _incomingMonsterHit;
+
         private void ApplyDamageToParty(CombatUnitState unit, bool isPartner, int dmg, Vector3 fromPos, bool hitStop = true)
         {
+            var monsterHit = _incomingMonsterHit;
+            _incomingMonsterHit = null;
+            if (monsterHit != null)
+            {
+                dmg = MonsterAttackRules.ResolveHitDamage(monsterHit.Rank, dmg); // Mayke: dano 1 nos comuns (Generais: DPS antigo)
+                hitStop = false; // o golpe do monstro usa o hit-stop curto e limitado de ResolveEnemyAttack
+            }
             _lastPartyHitLanded = false;
             if (unit == null || dmg <= 0) return;
             if (TryEvadeWithIFrames(isPartner)) return; // i-frames da esquiva
