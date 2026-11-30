@@ -76,6 +76,14 @@ namespace PlanetDiscover.Editor
             cam.enabled = true;
             cam.allowHDR = false;
             cam.allowMSAA = false;
+            // RT permanente: Tick e TipScreenPosition precisam do pixel size 1920×1080.
+            // Ligar/desligar targetTexture a cada quadro redimensionava o canvas e
+            // a espada sumia a partir do segundo frame.
+            var captureRt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            captureRt.antiAliasing = 1;
+            captureRt.Create();
+            cam.targetTexture = captureRt;
+            cam.rect = new Rect(0f, 0f, 1f, 1f);
 
             var bgGo = new GameObject("Background", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(RawImage));
             var bgCanvas = bgGo.GetComponent<Canvas>();
@@ -282,6 +290,9 @@ namespace PlanetDiscover.Editor
             GameSettingsManager.SetCursorManaAuraEnabled(origAura);
             CelestialManaCursorOverlay.TearDownForTests();
             GameCursorTheme.ResetUiPointerForTests();
+            cam.targetTexture = null;
+            captureRt.Release();
+            UnityEngine.Object.DestroyImmediate(captureRt);
         }
 
         private static void CopyIfExists(string src, string dst)
@@ -426,11 +437,9 @@ namespace PlanetDiscover.Editor
 
         private static Texture2D RenderCam(Camera cam)
         {
-            var rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-            rt.antiAliasing = 1;
-            rt.Create();
-            cam.targetTexture = rt;
-            cam.rect = new Rect(0f, 0f, 1f, 1f);
+            var rt = cam.targetTexture;
+            if (rt == null)
+                throw new InvalidOperationException("Camera da captura sem RenderTexture 1920×1080.");
             cam.Render();
             var prev = RenderTexture.active;
             RenderTexture.active = rt;
@@ -438,9 +447,6 @@ namespace PlanetDiscover.Editor
             tex.ReadPixels(new Rect(0, 0, Width, Height), 0, 0);
             tex.Apply();
             RenderTexture.active = prev;
-            cam.targetTexture = null;
-            rt.Release();
-            UnityEngine.Object.DestroyImmediate(rt);
             return tex;
         }
 

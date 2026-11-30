@@ -206,9 +206,14 @@ namespace PlanetDiscover.Tests.EditMode
             finally
             {
                 overlay.SetRenderCamera(null);
-                rt.Release();
-                UnityEngine.Object.DestroyImmediate(rt);
-                UnityEngine.Object.DestroyImmediate(camGo);
+                var cam = camGo != null ? camGo.GetComponent<Camera>() : null;
+                if (cam != null) cam.targetTexture = null;
+                if (rt != null)
+                {
+                    rt.Release();
+                    UnityEngine.Object.DestroyImmediate(rt);
+                }
+                if (camGo != null) UnityEngine.Object.DestroyImmediate(camGo);
             }
         }
 
