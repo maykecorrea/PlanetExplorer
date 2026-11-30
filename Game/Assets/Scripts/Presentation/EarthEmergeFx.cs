@@ -90,19 +90,19 @@ namespace PlanetDiscover.Presentation
             {
                 var m = _dust.main;
                 m.startLifetime = new ParticleSystem.MinMaxCurve(0.75f, DustLifeMaxSeconds);
-                m.startSpeed = new ParticleSystem.MinMaxCurve(0.7f, 1.6f);
-                m.startSize = new ParticleSystem.MinMaxCurve(0.42f, 0.85f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(1.1f, 2.2f);
+                m.startSize = new ParticleSystem.MinMaxCurve(0.34f, 0.70f);
                 m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-                m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.60f, 0.57f, 0.52f, 1f), new Color(0.46f, 0.44f, 0.40f, 1f));
+                m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.56f, 0.55f, 0.52f, 1f), new Color(0.42f, 0.41f, 0.39f, 1f));
                 m.gravityModifier = -0.02f;
-                var sh = _dust.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 38f; sh.radius = 0.32f; sh.rotation = new Vector3(-90f, 0f, 0f);
-                var lim = _dust.limitVelocityOverLifetime; lim.enabled = true; lim.limit = 0.35f; lim.dampen = 0.12f;
+                var sh = _dust.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 28f; sh.radius = 0.38f; sh.rotation = new Vector3(-90f, 0f, 0f);
+                var lim = _dust.limitVelocityOverLifetime; lim.enabled = true; lim.limit = 0.55f; lim.dampen = 0.10f;
                 var col = _dust.colorOverLifetime; col.enabled = true;
                 var g = new Gradient();
                 g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                          new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.62f, 0.16f), new GradientAlphaKey(0.38f, 0.55f), new GradientAlphaKey(0f, 1f) });
+                          new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.48f, 0.15f), new GradientAlphaKey(0.28f, 0.55f), new GradientAlphaKey(0f, 1f) });
                 col.color = g;
-                var sol = _dust.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 0.6f, 1f, 1.9f));
+                var sol = _dust.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 0.55f, 1f, 2.3f));
                 var rol = _dust.rotationOverLifetime; rol.enabled = true; rol.z = new ParticleSystem.MinMaxCurve(-0.8f, 0.8f);
                 var em = _dust.emission; em.rateOverTime = 0f;
                 var r = _dust.GetComponent<ParticleSystemRenderer>(); r.sortMode = ParticleSystemSortMode.Distance;
@@ -161,7 +161,7 @@ namespace PlanetDiscover.Presentation
             _radius = Mathf.Clamp(bodyRadius * 1.25f, 0.7f, MaxDecalRadius);
             Vector3 fwd = VfxGroundAlign.FlatForward(forward);
             // chão real: normal média sob a área do decal; nada herdado de osso/câmera
-            Vector3 n = VfxGroundAlign.PlaceOnGround(_decal.transform, groundPos, fwd, 0.03f, null, null, _radius);
+            Vector3 n = VfxGroundAlign.PlaceOnGround(_decal.transform, groundPos, fwd, 0.06f, null, null, _radius); // 6 cm: acima do relevo das lajes
             VfxGroundAlign.PlaceOnGround(_plane, groundPos, fwd, 0f, null, null, _radius);
             _decal.transform.localScale = Vector3.one * (_radius * 0.35f);
             transform.position = _plane.position;
@@ -310,7 +310,7 @@ namespace PlanetDiscover.Presentation
                 {
                     float ang = k / (float)arms * Mathf.PI * 2f + (float)rng.NextDouble() * 0.5f;
                     float start = 6f + (float)rng.NextDouble() * 10f;
-                    Walk(n * 0.5f + Mathf.Cos(ang) * start, n * 0.5f + Mathf.Sin(ang) * start, ang, n * (0.30f + (float)rng.NextDouble() * 0.14f), 3.2f, 0);
+                    Walk(n * 0.5f + Mathf.Cos(ang) * start, n * 0.5f + Mathf.Sin(ang) * start, ang, n * (0.36f + (float)rng.NextDouble() * 0.12f), 3.2f, 0);
                 }
                 var px32 = new Color32[n * n];
                 for (int y = 0; y < n; y++)
@@ -319,12 +319,12 @@ namespace PlanetDiscover.Presentation
                         float u = (x + 0.5f) / n * 2f - 1f, v = (y + 0.5f) / n * 2f - 1f;
                         float r = Mathf.Sqrt(u * u + v * v);
                         float ang = Mathf.Atan2(v, u);
-                        float edge = 0.58f + 0.10f * Mathf.Sin(ang * 3f + 0.7f) + 0.06f * Mathf.Sin(ang * 7f + 2.1f) + 0.14f * (Fbm(u * 3f + 5f, v * 3f + 9f, 7) - 0.5f);
+                        float edge = 0.70f + 0.09f * Mathf.Sin(ang * 3f + 0.7f) + 0.06f * Mathf.Sin(ang * 7f + 2.1f) + 0.14f * (Fbm(u * 3f + 5f, v * 3f + 9f, 7) - 0.5f);
                         float soil = Mathf.Clamp01((edge - r) / 0.30f);            // borda suave e irregular
                         soil = soil * soil * (3f - 2f * soil);
                         float grain = Fbm(u * 9f, v * 9f, 3);
                         float core = Mathf.Clamp01(1f - r / Mathf.Max(0.05f, edge));
-                        float soilA = soil * (0.30f + 0.22f * grain + 0.30f * core * core); // nunca chapado: grão de terra, mais denso no buraco
+                        float soilA = soil * (0.38f + 0.22f * grain + 0.30f * core * core); // nunca chapado: grão de terra, mais denso no buraco
                         float cr = crack[y * n + x] * Mathf.Clamp01(1.05f - r * 1.05f); // rachaduras somem na borda
                         float a = Mathf.Clamp01(soilA + cr * 0.85f * (1f - soilA));
                         // borda clara da fenda (terra quebrada pega luz) → lê como rachadura, não como risco
