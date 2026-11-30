@@ -448,7 +448,7 @@ namespace PlanetDiscover.Presentation
             return inst;
         }
 
-        private static void PreserveOrUpgradeWeaponMaterials(GameObject inst, string resourcePath)
+        public static void PreserveOrUpgradeWeaponMaterials(GameObject inst, string resourcePath)
         {
             if (inst == null) return;
 

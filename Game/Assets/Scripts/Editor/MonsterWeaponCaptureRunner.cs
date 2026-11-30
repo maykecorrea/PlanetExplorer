@@ -28,15 +28,34 @@ namespace PlanetDiscover.EditorTools
             var lightGo = new GameObject("CapLight");
             var light = lightGo.AddComponent<Light>();
             light.type = LightType.Directional;
-            light.intensity = 1.35f;
+            light.intensity = 0.85f;
             light.color = new Color(1f, 0.96f, 0.9f);
             lightGo.transform.rotation = Quaternion.Euler(40f, 140f, 0f);
             var fillGo = new GameObject("CapFill");
             var fill = fillGo.AddComponent<Light>();
             fill.type = LightType.Directional;
-            fill.intensity = 0.45f;
+            fill.intensity = 0.28f;
             fill.color = new Color(0.55f, 0.7f, 1f);
             fillGo.transform.rotation = Quaternion.Euler(20f, -40f, 0f);
+
+            var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            ground.name = "CapGround";
+            ground.transform.position = Vector3.zero;
+            ground.transform.localScale = new Vector3(6f, 1f, 6f);
+            var groundRend = ground.GetComponent<Renderer>();
+            if (groundRend != null)
+            {
+                var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                if (sh != null)
+                {
+                    var mat = new Material(sh);
+                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(0.12f, 0.12f, 0.14f, 1f));
+                    if (mat.HasProperty("_Color")) mat.SetColor("_Color", new Color(0.12f, 0.12f, 0.14f, 1f));
+                    if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
+                    if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.12f);
+                    groundRend.sharedMaterial = mat;
+                }
+            }
 
             var camGo = new GameObject("CapCam");
             var cam = camGo.AddComponent<Camera>();
@@ -45,7 +64,8 @@ namespace PlanetDiscover.EditorTools
             cam.fieldOfView = 40f;
             cam.nearClipPlane = 0.05f;
             cam.farClipPlane = 40f;
-            cam.allowHDR = true;
+            cam.allowHDR = false;
+            cam.allowMSAA = true;
 
             int shots = 0, failed = 0;
             foreach (var kv in MonsterWeaponCatalog.SpeciesPrimaryWeapon)
@@ -64,8 +84,11 @@ namespace PlanetDiscover.EditorTools
                 var go = UnityEngine.Object.Instantiate(prefab);
                 go.name = species;
                 HeroRuntimeSpawnAndLocomotion.PrepareCharacterRenderersAndAnimator(go);
+                PlaceOnGround(go, ground);
+                TameOverbrightMaterials(go);
                 var rig = MonsterWeaponRig.AttachIfArmed(go, species, 6);
                 if (rig == null) { UnityEngine.Object.DestroyImmediate(go); failed++; continue; }
+                DisableSwingTrails(go);
 
                 HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(go.transform, out Bounds b);
                 Vector3 center = b.center;
@@ -105,8 +128,73 @@ namespace PlanetDiscover.EditorTools
             UnityEngine.Object.DestroyImmediate(camGo);
             UnityEngine.Object.DestroyImmediate(lightGo);
             UnityEngine.Object.DestroyImmediate(fillGo);
+            UnityEngine.Object.DestroyImmediate(ground);
             Debug.Log($"[MonsterWeaponCapture] {shots} capturas, {failed} falhas → {dest}");
             if (Application.isBatchMode) EditorApplication.Exit(failed > 0 && shots == 0 ? 1 : 0);
+        }
+
+        private static void PlaceOnGround(GameObject go, GameObject ground)
+        {
+            if (go == null || ground == null) return;
+            HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(go.transform, out Bounds b);
+            float feet = b.min.y;
+            float planeY = ground.transform.position.y;
+            if (Mathf.Abs(feet - planeY) > 0.001f)
+                go.transform.position += Vector3.up * (planeY - feet);
+        }
+
+        private static void DisableSwingTrails(GameObject go)
+        {
+            if (go == null) return;
+            var trails = go.GetComponentsInChildren<WeaponSwingTrailController>(true);
+            for (int i = 0; i < trails.Length; i++)
+                trails[i].enabled = false;
+            var lineTrails = go.GetComponentsInChildren<TrailRenderer>(true);
+            for (int i = 0; i < lineTrails.Length; i++)
+            {
+                lineTrails[i].Clear();
+                lineTrails[i].enabled = false;
+            }
+        }
+
+        // Chamado antes de anexar a arma: tira emissão branca e albedo estourado do corpo.
+        private static void TameOverbrightMaterials(GameObject go)
+        {
+            if (go == null) return;
+            var rends = go.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < rends.Length; i++)
+            {
+                var ren = rends[i];
+                if (ren == null) continue;
+                var mats = ren.materials;
+                if (mats == null) continue;
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    var mat = mats[m];
+                    if (mat == null) continue;
+                    if (mat.IsKeywordEnabled("_EMISSION") && mat.HasProperty("_EmissionColor"))
+                    {
+                        var c = mat.GetColor("_EmissionColor");
+                        if (c.r > 0.6f && c.g > 0.6f && c.b > 0.6f)
+                        {
+                            mat.SetColor("_EmissionColor", Color.black);
+                            mat.DisableKeyword("_EMISSION");
+                        }
+                    }
+                    if (mat.HasProperty("_BaseColor"))
+                    {
+                        var c = mat.GetColor("_BaseColor");
+                        if (c.maxColorComponent > 0.98f && c.r > 0.9f && c.g > 0.9f && c.b > 0.9f)
+                            mat.SetColor("_BaseColor", new Color(0.72f, 0.72f, 0.74f, c.a));
+                    }
+                    if (mat.HasProperty("_Color"))
+                    {
+                        var c = mat.GetColor("_Color");
+                        if (c.maxColorComponent > 0.98f && c.r > 0.9f && c.g > 0.9f && c.b > 0.9f)
+                            mat.SetColor("_Color", new Color(0.72f, 0.72f, 0.74f, c.a));
+                    }
+                }
+            }
         }
 
         private static string ResolveModel(string species)

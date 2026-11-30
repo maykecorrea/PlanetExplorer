@@ -126,12 +126,26 @@ namespace PlanetDiscover.Presentation
             // Armas já exportadas em tamanho de mob; 0,92 evita atravessar o tronco em frames largos (colosso/paladino).
             float fit = 0.92f;
             inst.transform.localScale = targetScale * fit;
-            inst.transform.localPosition = new Vector3(
-                (isLeft ? 0.010f : -0.010f) * invX * rootScale,
-                0.068f * invY * rootScale,
-                0.020f * invZ * rootScale);
-            // Mesma empunhadura Mixamo dos heróis: +Y (Unity) sai pelo polegar, sem rotação extra de 90°.
-            inst.transform.localRotation = Quaternion.Euler(0f, 0f, isLeft ? -52f : 52f);
+            if (IsPaladinStyleHand(bone))
+            {
+                // r.hand / l.hand: +Y do osso segue os dedos. O Euler Mixamo de 52°
+                // empurra a lâmina para a coxa no rest pose (braço pendurado).
+                inst.transform.localPosition = new Vector3(
+                    0f,
+                    0.045f * invY * rootScale,
+                    0f);
+                inst.transform.localRotation = Quaternion.identity;
+            }
+            else
+            {
+                inst.transform.localPosition = new Vector3(
+                    (isLeft ? 0.010f : -0.010f) * invX * rootScale,
+                    0.068f * invY * rootScale,
+                    0.020f * invZ * rootScale);
+                // Mesma empunhadura Mixamo dos heróis: +Y (Unity) sai pelo polegar, sem rotação extra de 90°.
+                inst.transform.localRotation = Quaternion.Euler(0f, 0f, isLeft ? -52f : 52f);
+            }
+            CharacterWeaponAttachmentController.PreserveOrUpgradeWeaponMaterials(inst, resourcePath);
             return inst;
         }
 
@@ -158,6 +172,16 @@ namespace PlanetDiscover.Presentation
             tip.localPosition = new Vector3(0f, maxY, 0f);
             tip.localRotation = Quaternion.identity;
             return tip;
+        }
+
+        private static bool IsPaladinStyleHand(Transform bone)
+        {
+            if (bone == null) return false;
+            string n = bone.name;
+            return n.Equals("r.hand", StringComparison.OrdinalIgnoreCase)
+                || n.Equals("l.hand", StringComparison.OrdinalIgnoreCase)
+                || n.Equals("R.Hand", StringComparison.OrdinalIgnoreCase)
+                || n.Equals("L.Hand", StringComparison.OrdinalIgnoreCase);
         }
 
         public Transform FindHandBone(bool isLeftHand)
