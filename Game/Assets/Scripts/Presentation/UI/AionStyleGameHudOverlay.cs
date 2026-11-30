@@ -149,6 +149,7 @@ namespace PlanetDiscover.Presentation.UI
         public HudQuestTrackerCard QuestCard => _questCard;
         public HudConsumableQuickBar ConsumableBar => _consumableBar;
         public string DisplayedCenterLevel => _centerLevelText != null ? _centerLevelText.text : "";
+        private VitalCrystalHintOverlay _crystalHints;
 
         public void Initialize(GameBootstrapController controller, GameHUDController hud, Transform canvasRoot, Font font)
         {
@@ -162,6 +163,7 @@ namespace PlanetDiscover.Presentation.UI
             BuildBottomLeftChatLog(canvasRoot);
             BuildBottomRightDpsMeter(canvasRoot);
             BuildBottomCenterAionDock(canvasRoot);
+            _crystalHints = VitalCrystalHintOverlay.Build(canvasRoot, _font);
 
             IsInitialized = true;
             HudSafeArea.Changed -= ApplyRightHudInset;
@@ -725,6 +727,7 @@ namespace PlanetDiscover.Presentation.UI
             bool inCombat = isFreeArena || isTactical;
             bool hideForStarOrOrbital = session.CurrentMode == GameModeState.StarMap || session.CurrentMode == GameModeState.OrbitalCombat;
 
+            if (_crystalHints != null) _crystalHints.SetHudVisible(!hideForStarOrOrbital);
             if (_centerDockRoot != null) _centerDockRoot.SetActive(!hideForStarOrOrbital);
             if (_partyPanel != null) _partyPanel.SetActive(!hideForStarOrOrbital);
             if (_questTrackerPanel != null) _questTrackerPanel.SetActive(!hideForStarOrOrbital);
@@ -949,6 +952,12 @@ namespace PlanetDiscover.Presentation.UI
             if (_centerLevelText != null) _centerLevelText.text = heroLv.ToString();
             if (_centerTpPowerText != null) _centerTpPowerText.text = isFreeArena ? $"TP {tpValue}" : $"Nv.{heroLv}";
             if (_heroTpExpFill != null) _heroTpExpFill.fillAmount = Mathf.Clamp01(tpValue / 3000f);
+
+            if (_crystalHints != null)
+            {
+                _crystalHints.Bind(session, _consumableBar);
+                _crystalHints.TickVitals(curHp, maxHp, curMp, maxMp);
+            }
 
             // 2. Mini-slots de Consumíveis & Utilidades (8 slots superiores limpos e contextuais)
             BindMiniUtilityRow(session, isFreeArena, heroClassId);

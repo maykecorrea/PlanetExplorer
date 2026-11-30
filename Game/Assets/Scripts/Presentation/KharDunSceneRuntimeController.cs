@@ -1459,6 +1459,7 @@ namespace PlanetDiscover.Presentation
             var mouse = UnityEngine.InputSystem.Mouse.current;
             if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return false;
             if (UIInputBlocker.IsWorldPointerBlocked) return false; // clique em botão/HUD/modal não abre baú atrás
+            if (PlanetDiscover.Presentation.UI.VitalCrystalHintOverlay.IsPointerOverInteractive()) return false;
             Camera cam = TacticalCamera != null ? TacticalCamera : Camera.main;
             if (cam == null) return false;
 

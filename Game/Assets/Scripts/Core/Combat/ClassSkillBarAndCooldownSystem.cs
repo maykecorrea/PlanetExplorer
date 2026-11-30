@@ -199,9 +199,9 @@ namespace PlanetDiscover.Core.Combat
                     new ArcanaSkillEntry
                     {
                         Id = "anu_corte_soberano", Name = "Corte Soberano",
-                        Mechanics = "Golpe básico da Esgrima Real de ANU (CD 0s). Gera bônus de TP e abre combos/Skillchains.",
+                        Mechanics = "Golpe básico da Esgrima Real de ANU (CD 0s, consome 1 MP). Gera bônus de TP e abre combos/Skillchains.",
                         Vfx3D = "Arco cortante ciano-dourado limpo da Espada do Destino.",
-                        MpCost = 0, RangeMax = 2, Element = ElementType.Physical, InflictsStatus = StatusEffectType.None,
+                        MpCost = 1, RangeMax = 2, Element = ElementType.Physical, InflictsStatus = StatusEffectType.None,
                         RequiredLevel = 1, CooldownSeconds = 0f
                     },
                     new ArcanaSkillEntry
