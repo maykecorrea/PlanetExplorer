@@ -134,7 +134,7 @@ namespace PlanetDiscover.Presentation.Input
             new GameInputActionInfo(GameInputAction.ShipLanding, "Pousar Nave-Mãe", "Superfície", Key.L, GameInputContext.PlanetSurface, "", "Manda a Nave-Mãe pousar na superfície."),
             new GameInputActionInfo(GameInputAction.Inventory, "Inventário", "Interface", Key.I, GameInputContext.Always, "", "Abre o inventário (grade 10×8). Aperte de novo para fechar."),
             new GameInputActionInfo(GameInputAction.CharacterSheet, "Ficha do herói", "Interface", Key.C, GameInputContext.Always, "", "Abre a ficha do herói (aba Nível). Aperte de novo para fechar."),
-            new GameInputActionInfo(GameInputAction.SkillTree, "Árvore de skills", "Interface", Key.K, GameInputContext.Always, "", "Abre a árvore de habilidades e classes. Aperte de novo para fechar."),
+            new GameInputActionInfo(GameInputAction.SkillTree, "Árvore de habilidades", "Interface", Key.K, GameInputContext.Always, "", "Abre a árvore de habilidades e classes. Aperte de novo para fechar."),
             new GameInputActionInfo(GameInputAction.Attributes, "Atributos", "Interface", Key.P, GameInputContext.Always, "", "Abre os atributos e a aba Nível. Aperte de novo para fechar."),
             new GameInputActionInfo(GameInputAction.Equipment, "Equipamentos", "Interface", Key.O, GameInputContext.Always, "", "Abre a aba de equipamentos da ficha. Aperte de novo para fechar."),
             new GameInputActionInfo(GameInputAction.Consumables, "Itens e consumíveis", "Interface", Key.H, GameInputContext.Always, "", "Abre a aba de poções e itens consumíveis. Aperte de novo para fechar."),

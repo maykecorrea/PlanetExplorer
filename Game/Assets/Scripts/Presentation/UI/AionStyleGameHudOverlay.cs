@@ -1036,7 +1036,7 @@ namespace PlanetDiscover.Presentation.UI
                     if (isFreeArena) _ctrl?.SwapArenaGearSet(EquipsetContext.TpEngaged);
                     else _ctrl?.ExclusiveUI?.SplitCharacterModal?.Toggle(CharacterModalTab.SkillTree);
                 },
-                isFreeArena ? "Set Ofensivo (TP)" : "Árvore de Skills [K]",
+                isFreeArena ? "Set Ofensivo (TP)" : "Árvore de habilidades [K]",
                 isFreeArena ? "Troca para o set de geração de TP." : "Abre a árvore de habilidades e classes.");
             SetSlot(_miniSlots[5], "lum_shell", "BEST.", heroClassId,
                 () => _ctrl?.ExclusiveUI?.ToggleBestiaryCodex(),
