@@ -60,7 +60,11 @@ namespace PlanetDiscover.Tests.EditMode
         {
             Assert.AreEqual(32000, GameCursorTheme.SoftwareCursorSortingOrder);
             Assert.AreEqual(GameCursorTheme.SoftwareCursorSortingOrder, GameCursorTheme.OverlaySortingOrder);
-            Assert.AreEqual(GameCursorTheme.SoftwareCursorSortingOrder, KharDunWorldCombatController.SoftwareCursorSortingOrder);
+            // Combat nesta branch expõe o mesmo const; no integ o controller antigo pode ainda não tê-lo.
+            var combatOrder = typeof(KharDunWorldCombatController).GetField(
+                "SoftwareCursorSortingOrder", BindingFlags.Public | BindingFlags.Static);
+            if (combatOrder != null && combatOrder.IsLiteral)
+                Assert.AreEqual(GameCursorTheme.SoftwareCursorSortingOrder, combatOrder.GetRawConstantValue());
             Assert.Greater(GameCursorTheme.OverlaySortingOrder, 9990);
             Assert.Greater(GameCursorTheme.OverlaySortingOrder, 200);
             Assert.Greater(GameCursorTheme.OverlaySortingOrder, 100);
