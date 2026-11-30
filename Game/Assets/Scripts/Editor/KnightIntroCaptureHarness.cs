@@ -297,7 +297,7 @@ namespace PlanetDiscover.Editor
                 log.AppendLine($"PURPLE pre: ambientProbe(up)={shOut[0]} sun={(RenderSettings.sun != null ? RenderSettings.sun.name + " " + RenderSettings.sun.intensity : "null")} shadows={QualitySettings.shadows}");
                 // A/B: compilação assíncrona de shader no editor (placeholder até o variant ficar pronto)
                 log.AppendLine($"PURPLE async={EditorSettings.asyncShaderCompilation} allowAsync={ShaderUtil.allowAsyncCompilation} compiling={ShaderUtil.anythingCompiling} mipStreaming={QualitySettings.streamingMipmapsActive}");
-                bool forceSync = Environment.GetEnvironmentVariable("PD_KNIGHT_SYNC_SHADERS") != "0";
+                bool forceSync = Environment.GetEnvironmentVariable("PD_KNIGHT_SYNC_SHADERS") == "1";
                 if (forceSync) ShaderUtil.allowAsyncCompilation = false;
                 log.AppendLine($"PURPLE forceSync={forceSync}");
                 int n1 = CountPurple(pos, look, fov, out var t1);

@@ -411,6 +411,29 @@ namespace PlanetDiscover.Tests.EditMode
             return solid > 0 ? sum / solid : Color.clear;
         }
 
+        [Test]
+        public void ChaoDoPlato_ShadersDoTerreno_TemPassesProprios_SemUsePassDoLit()
+        {
+            // causa do chão roxo: UsePass do URP/Lit (CBUFFER de outro layout) nos shaders do terreno
+            foreach (var name in new[] { "PlanetDiscover/KharDun/GroundBiomeBlend", "PlanetDiscover/KharDun/DryEarth" })
+            {
+                var sh = Shader.Find(name);
+                Assert.IsNotNull(sh, name);
+                Assert.IsTrue(sh.isSupported, name + " suportado");
+                Assert.AreEqual(0, UnityEditor.ShaderUtil.GetShaderMessageCount(sh), name + " sem erros/avisos de compilação");
+                var m = new Material(sh);
+                try
+                {
+                    foreach (var pass in new[] { "ForwardLit", "ShadowCaster", "DepthOnly", "DepthNormals" })
+                        Assert.GreaterOrEqual(m.FindPass(pass), 0, name + " tem o pass " + pass);
+                }
+                finally { Object.DestroyImmediate(m); }
+                string path = UnityEditor.AssetDatabase.GetAssetPath(sh);
+                string src = File.ReadAllText(path);
+                Assert.IsFalse(src.Contains("UsePass \"Universal Render Pipeline/Lit"), name + ": nada de UsePass do Lit (CBUFFER diferente)");
+            }
+        }
+
         /// <summary>Bounds mundial pelas malhas (o bounds do Renderer pode estar desatualizado em edit mode).</summary>
         private static Bounds MeshWorldBounds(GameObject go)
         {

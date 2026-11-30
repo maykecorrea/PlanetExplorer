@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -206,6 +207,12 @@ namespace PlanetDiscover.Presentation.Party
                 // metal escuro reflete a cor da luz: intensidades baixas para a armadura continuar ESCURA (como na cena),
                 // com o calor vindo de baixo (lâmina/lava) e as rachaduras emissivas fazendo o resto
                 AddDarkReflectionProbe();
+                if (Application.isPlaying && !_lightHooks)
+                {
+                    UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += OnBeginCamera;
+                    UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += OnEndCamera;
+                    _lightHooks = true;
+                }
                 AddLight("LavaKey", new Vector3(-0.8f, 0.9f, -1.2f), new Color(1f, 0.42f, 0.12f), 2.6f, 4f);
                 AddLight("SoftTop", new Vector3(-1.1f, 2.6f, -1.5f), new Color(0.85f, 0.78f, 0.72f), 1.3f, 6f);
                 AddLight("RimLight", new Vector3(1.3f, 2.2f, 1.5f), new Color(0.45f, 0.7f, 1f), 3.2f, 6f);
@@ -293,11 +300,54 @@ namespace PlanetDiscover.Presentation.Party
         {
             Tick(advanceSeconds);
             if (PortraitCamera == null) return;
-            PortraitCamera.Render();
+            IsolateFromSceneLights(true);
+            try { PortraitCamera.Render(); }
+            finally { IsolateFromSceneLights(false); }
+        }
+
+        // ---- retrato de lava: só as luzes do próprio palco (o sol frio/as luzes do cenário deixavam o metal "prateado")
+        private readonly List<Light> _mutedSceneLights = new List<Light>();
+        private bool _lightHooks;
+
+        private void IsolateFromSceneLights(bool isolate)
+        {
+            if (!LavaLight) return;
+            if (isolate)
+            {
+                _mutedSceneLights.Clear();
+                foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                {
+                    if (l == null || !l.enabled || l.transform.IsChildOf(transform)) continue;
+                    if ((l.cullingMask & (1 << PortraitLayer)) == 0) continue;
+                    l.enabled = false;
+                    _mutedSceneLights.Add(l);
+                }
+            }
+            else
+            {
+                foreach (var l in _mutedSceneLights) if (l != null) l.enabled = true;
+                _mutedSceneLights.Clear();
+            }
+        }
+
+        private void OnBeginCamera(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam)
+        {
+            if (cam == PortraitCamera) IsolateFromSceneLights(true);
+        }
+
+        private void OnEndCamera(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam)
+        {
+            if (cam == PortraitCamera) IsolateFromSceneLights(false);
         }
 
         private void OnDestroy()
         {
+            if (_lightHooks)
+            {
+                UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
+                UnityEngine.Rendering.RenderPipelineManager.endCameraRendering -= OnEndCamera;
+                _lightHooks = false;
+            }
             if (Texture != null)
             {
                 Texture.Release();
