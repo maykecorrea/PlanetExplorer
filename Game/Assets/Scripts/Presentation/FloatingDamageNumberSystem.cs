@@ -174,6 +174,25 @@ namespace PlanetDiscover.Presentation
             return Spawn(worldPos, ev.Amount, kind, ev.IsCritical, ev.IsHeadshot, ev.CustomLabel);
         }
 
+        /// <summary>
+        /// Aviso discreto (ex.: "Sem recompensa"): usa o motion de Status (menor/mais lento)
+        /// com cor prata-cinza, sem o magenta de status effect.
+        /// </summary>
+        public static readonly Color DiscreetNoticeColor = new Color(0.78f, 0.80f, 0.86f, 0.95f);
+
+        public static FloatingDamageNumberSystem SpawnDiscreetNotice(Vector3 worldPos, string label)
+        {
+            var popup = Spawn(worldPos, 0, DamagePopupKind.Status, false, false, label);
+            if (popup != null) popup.ApplyColorOverride(DiscreetNoticeColor);
+            return popup;
+        }
+
+        public void ApplyColorOverride(Color color)
+        {
+            _mainColor = color;
+            if (_mainText != null) _mainText.color = color;
+        }
+
         private void Initialize(
             Vector3 worldPos,
             int amount,
