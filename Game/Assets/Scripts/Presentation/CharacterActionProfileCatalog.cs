@@ -506,7 +506,10 @@ namespace PlanetDiscover.Presentation
                 ProfileId = "hero_prince_anu", DisplayName = "Príncipe de ANU",
                 ModelResourcePath = "Models/Characters/Hero_Male_Base", HasZeroGDreads = true,
                 IdleClip = "Sword_and_Shield_Pack_sword and shield idle (3)", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
-                WalkClip = "Sword_and_Shield_Pack_sword and shield walk", RunClip = "Sword_and_Shield_Pack_sword and shield run", RunStopClip = "masculinocorreepara", // parada real (passada 0,25; antes era a própria corrida → patinava parado)
+                // Corrida média e andar ERETOS (fix/hero-run-collision): "sword and shield run" tinha o tronco girado 25° (pico 60°)
+                // contra o quadril e curvado 29° (escudo à frente); "sword and shield walk", 24°. "Running" é a mesma corrida do
+                // sprint (aprovado pelo Mayke: 4° de giro, 0,8° de inclinação) e ANDARDOHEROI1 anda reto (4°).
+                WalkClip = "ANDARDOHEROI1", RunClip = "Running", RunStopClip = "masculinocorreepara", // parada real (passada 0,25; antes era a própria corrida → patinava parado)
                 Attack1Clip = "Sword_and_Shield_Pack_sword and shield slash",
                 Attack2Clip = "Sword_and_Shield_Pack_sword and shield slash (3)",
                 Attack3Clip = "ataquecriticalandaumacasapratras",
@@ -522,7 +525,10 @@ namespace PlanetDiscover.Presentation
                 ProfileId = "hero_princess_anu", DisplayName = "Princesa de ANU",
                 ModelResourcePath = "Models/Characters/Hero_Female_Base", HasZeroGDreads = true,
                 IdleClip = "Sword_and_Shield_Pack_sword and shield idle (2)", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
-                WalkClip = "Sword_and_Shield_Pack_sword and shield walk", RunClip = "Sword_and_Shield_Pack_sword and shield run", RunStopClip = "masculinocorreepara", // parada real (passada 0,25; antes era a própria corrida → patinava parado)
+                // Corrida média e andar ERETOS (fix/hero-run-collision): "sword and shield run" tinha o tronco girado 25° (pico 60°)
+                // contra o quadril e curvado 29° (escudo à frente); "sword and shield walk", 24°. "Running" é a mesma corrida do
+                // sprint (aprovado pelo Mayke: 4° de giro, 0,8° de inclinação) e ANDARDOHEROI1 anda reto (4°).
+                WalkClip = "ANDARDOHEROI1", RunClip = "Running", RunStopClip = "masculinocorreepara", // parada real (passada 0,25; antes era a própria corrida → patinava parado)
                 Attack1Clip = "Sword_and_Shield_Pack_sword and shield slash (2)",
                 Attack2Clip = "Capoeira_Pack_meia lua de frente",
                 Attack3Clip = "Sword_and_Shield_Pack_sword and shield slash (5)",
@@ -540,8 +546,8 @@ namespace PlanetDiscover.Presentation
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_01_AngelicaSolis",
                 IdleClip = "Sword_and_Shield_Pack_sword and shield idle (3)",
                 CombatIdleClip = "Sword_and_Shield_Pack_sword and shield block idle",
-                WalkClip = "Sword_and_Shield_Pack_sword and shield walk",
-                RunClip = "Sword_and_Shield_Pack_sword and shield run",
+                WalkClip = "ANDARDOHEROI1",
+                RunClip = "Running",
                 Attack1Clip = "Sword_and_Shield_Pack_sword and shield attack",
                 Attack2Clip = "Sword_and_Shield_Pack_sword and shield slash (4)",
                 Attack3Clip = "Sword_and_Shield_Pack_sword and shield power up",
@@ -597,8 +603,8 @@ namespace PlanetDiscover.Presentation
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_04_LucienVey",
                 IdleClip = "IdleSOLDADOPARADO",
                 CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle (4)",
-                WalkClip = "Sword_and_Shield_Pack_sword and shield walk (2)",
-                RunClip = "Sword_and_Shield_Pack_sword and shield run (2)",
+                WalkClip = "ANDARDOHEROI1",
+                RunClip = "Running",
                 Attack1Clip = "Sword_and_Shield_Pack_sword and shield attack (3)",
                 Attack2Clip = "MAGIADEDEBUFF",
                 Attack3Clip = "Sword_and_Shield_Pack_sword and shield casting",
@@ -733,7 +739,7 @@ namespace PlanetDiscover.Presentation
                 0.92f, 0.98f, 0.90f, 4f, 0.24f, "Arcano III (A Imperatriz) — golpes telúricos que despertam o bioma sob os pés.");
 
             AddClassProfile("vanguarda", "Models/Characters/Classes/Class_04_Vanguarda",
-                "Sword_and_Shield_Pack_sword and shield block idle", "Sword_and_Shield_Pack_sword and shield walk", "Sword_and_Shield_Pack_sword and shield run",
+                "Sword_and_Shield_Pack_sword and shield block idle", "ANDARDOHEROI1", "Running",
                 "Sword_and_Shield_Pack_sword and shield kick", "Sword_and_Shield_Pack_sword and shield attack (4)", "Sword_and_Shield_Pack_sword and shield slash (3)", "Sword_and_Shield_Pack_sword and shield power up",
                 0.96f, 0.94f, 1.02f, 2f, 0.30f, "Arcano IV (O Imperador) — autoridade blindada que quebra a guarda antes de avançar.");
 
@@ -768,7 +774,7 @@ namespace PlanetDiscover.Presentation
                 0.80f, 1.34f, 0.86f, -5f, 0.06f, "Arcano X (A Roda da Fortuna) — cadência assimétrica simulando dilatação do tempo.");
 
             AddClassProfile("ronin_cristal", "Models/Characters/Classes/Class_11_RoninCristal",
-                "Sword_and_Shield_Pack_sword and shield idle (4)", "Sword_and_Shield_Pack_sword and shield walk (2)", "Sword_and_Shield_Pack_sword and shield run (2)",
+                "Sword_and_Shield_Pack_sword and shield idle (4)", "ANDARDOHEROI1", "Running",
                 "Sword_and_Shield_Pack_sword and shield slash (5)", "Sword_and_Shield_Pack_sword and shield attack (2)", "ENDBATLEESPADAXIM", "ENDBATLEESPADAXIM",
                 1.28f, 1.34f, 0.92f, -1f, 0.36f, "Arcano XI (A Justiça) — corte Iaido instantâneo seguido de calma Zanshin absoluta.");
 
@@ -818,7 +824,7 @@ namespace PlanetDiscover.Presentation
                 1.16f, 1.22f, 1.26f, 0f, 0.26f, "Arcano XX (O Julgamento) — reflexo mutante imprevisível em constante variação.");
 
             AddClassProfile("nucleo_primordial", "Models/Characters/Classes/Class_21_NucleoPrimordial",
-                "Sword_and_Shield_Pack_sword and shield idle", "Sword_and_Shield_Pack_sword and shield walk", "Sword_and_Shield_Pack_sword and shield run",
+                "Sword_and_Shield_Pack_sword and shield idle", "ANDARDOHEROI1", "Running",
                 "Sword_and_Shield_Pack_sword and shield power up", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 3", "magiasummoner", "magiasummoner",
                 1.02f, 1.08f, 0.96f, -4f, 0.30f, "Arcano XXI (O Mundo) — síntese suprema unindo espada soberana e energia cósmica.");
         }

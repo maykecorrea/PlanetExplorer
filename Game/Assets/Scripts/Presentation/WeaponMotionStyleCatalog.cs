@@ -174,11 +174,13 @@ namespace PlanetDiscover.Presentation
                 DisplayName = "Espada & Escudo",
                 RelaxedIdleClip = "parado",
                 CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
-                WalkForwardClip = "Sword_and_Shield_Pack_sword and shield walk",
+                // Andar/corrida retos (fix/hero-run-collision): "sword and shield walk/run" tinham o tronco girado 24°/25° (pico 60°).
+                // O sprint deste estilo já era "Running" (maior passada), então continua igual.
+                WalkForwardClip = "ANDARDOHEROI1",
                 WalkBackClip = "Sword_and_Shield_Pack_sword and shield walk (2)",
                 WalkLeftClip = "Sword_and_Shield_Pack_sword and shield strafe",
                 WalkRightClip = "Sword_and_Shield_Pack_sword and shield strafe (2)",
-                RunForwardClip = "Sword_and_Shield_Pack_sword and shield run",
+                RunForwardClip = "Running",
                 RunBackClip = "Sword_and_Shield_Pack_sword and shield strafe (3)",
                 RunLeftClip = "Sword_and_Shield_Pack_sword and shield strafe (4)",
                 RunRightClip = "Sword_and_Shield_Pack_sword and shield strafe (2)",

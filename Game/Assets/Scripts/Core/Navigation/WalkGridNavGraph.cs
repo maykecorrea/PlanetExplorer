@@ -78,15 +78,23 @@ namespace PlanetDiscover.Core.Navigation
         public NavPoint CellToPoint(int gx, int gy) => new NavPoint(CellCenterX(gx), CellWorldY(gx, gy), CellCenterZ(gy), gx, gy);
 
         /// <summary>Pode andar de A para B (vizinhas, inclusive diagonal) sem pular degrau maior que MaxStepDelta?</summary>
-        public bool CanStep(int ax, int ay, int bx, int by)
+        public bool CanStep(int ax, int ay, int bx, int by) => CanStep(ax, ay, bx, by, false);
+
+        /// <summary>
+        /// <paramref name="terrainOnly"/> = ignora o bloqueio de props da célula (só terreno + degrau). Usado no movimento
+        /// contínuo do herói: o prop físico já é testado pela cápsula (CharacterCollisionSweep), e a célula de 3,2 m
+        /// inteira bloqueada por um prop pequeno virava PAREDE INVISÍVEL no campo aberto.
+        /// </summary>
+        public bool CanStep(int ax, int ay, int bx, int by, bool terrainOnly)
         {
-            if (!IsWalkable(ax, ay) || !IsWalkable(bx, by)) return false;
+            System.Func<int, int, bool> ok = terrainOnly ? (System.Func<int, int, bool>)IsTerrainWalkable : IsWalkable;
+            if (!ok(ax, ay) || !ok(bx, by)) return false;
             if (Math.Abs(Elevation(ax, ay) - Elevation(bx, by)) > MaxStepDelta) return false;
             int dx = bx - ax, dy = by - ay;
             if (dx != 0 && dy != 0)
             {
                 // Diagonal: as duas ortogonais também precisam ser passáveis (não corta quina de rocha/penhasco)
-                if (!IsWalkable(ax + dx, ay) || !IsWalkable(ax, ay + dy)) return false;
+                if (!ok(ax + dx, ay) || !ok(ax, ay + dy)) return false;
                 if (Math.Abs(Elevation(ax, ay) - Elevation(ax + dx, ay)) > MaxStepDelta) return false;
                 if (Math.Abs(Elevation(ax, ay) - Elevation(ax, ay + dy)) > MaxStepDelta) return false;
                 if (Math.Abs(Elevation(bx, by) - Elevation(ax + dx, ay)) > MaxStepDelta) return false;
@@ -96,13 +104,16 @@ namespace PlanetDiscover.Core.Navigation
         }
 
         /// <summary>Movimento contínuo de um ponto do mundo para outro (WASD/IA): mesma célula ou vizinha passável.</summary>
-        public bool CanMoveWorld(float fromX, float fromZ, float toX, float toZ)
+        public bool CanMoveWorld(float fromX, float fromZ, float toX, float toZ) => CanMoveWorld(fromX, fromZ, toX, toZ, false);
+
+        /// <summary><paramref name="terrainOnly"/>: ver <see cref="CanStep(int,int,int,int,bool)"/>.</summary>
+        public bool CanMoveWorld(float fromX, float fromZ, float toX, float toZ, bool terrainOnly)
         {
             if (!WorldToCell(fromX, fromZ, out int ax, out int ay)) return false;
             if (!WorldToCell(toX, toZ, out int bx, out int by)) return false;
-            if (ax == bx && ay == by) return IsWalkable(bx, by);
-            if (Math.Abs(ax - bx) <= 1 && Math.Abs(ay - by) <= 1) return CanStep(ax, ay, bx, by);
-            return HasClearSegment(ax, ay, bx, by);
+            if (ax == bx && ay == by) return terrainOnly ? IsTerrainWalkable(bx, by) : IsWalkable(bx, by);
+            if (Math.Abs(ax - bx) <= 1 && Math.Abs(ay - by) <= 1) return CanStep(ax, ay, bx, by, terrainOnly);
+            return HasClearSegment(ax, ay, bx, by, terrainOnly);
         }
 
         public bool FindNearestWalkable(int gx, int gy, int maxRadius, out int nx, out int ny)
@@ -122,7 +133,9 @@ namespace PlanetDiscover.Core.Navigation
         }
 
         /// <summary>Linha reta célula a célula (supercover) em que cada passo respeita CanStep.</summary>
-        public bool HasClearSegment(int ax, int ay, int bx, int by)
+        public bool HasClearSegment(int ax, int ay, int bx, int by) => HasClearSegment(ax, ay, bx, by, false);
+
+        public bool HasClearSegment(int ax, int ay, int bx, int by, bool terrainOnly)
         {
             int x = ax, y = ay;
             int dx = Math.Abs(bx - ax), dy = Math.Abs(by - ay);
@@ -135,7 +148,7 @@ namespace PlanetDiscover.Core.Navigation
                 int nx = x, ny = y;
                 if (e2 > -dy) { err -= dy; nx += sx; }
                 if (e2 < dx) { err += dx; ny += sy; }
-                if (!CanStep(x, y, nx, ny)) return false;
+                if (!CanStep(x, y, nx, ny, terrainOnly)) return false;
                 x = nx; y = ny;
             }
             return x == bx && y == by;

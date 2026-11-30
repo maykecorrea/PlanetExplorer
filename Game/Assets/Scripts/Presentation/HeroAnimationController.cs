@@ -84,7 +84,7 @@ namespace PlanetDiscover.Presentation
     ///   interação com fábricas/minas/escadas/montanhas, treino de tropas, esquiva especial,
     ///   cura recebida, revive e comemoração de vitória!
     /// </summary>
-    public class HeroAnimationController : MonoBehaviour
+    public partial class HeroAnimationController : MonoBehaviour
     {
         public const float AfkDanceThresholdSeconds = 15.0f;
         public const float MinRunTimeForStopTransition = 0.12f;
@@ -340,6 +340,7 @@ namespace PlanetDiscover.Presentation
             if (!Application.isPlaying && _graph.IsValid())
             {
                 _graph.Evaluate(step);
+                ApplyStanceBodyYawCorrection();
             }
         }
 
@@ -1073,6 +1074,8 @@ namespace PlanetDiscover.Presentation
         {
             // Mantém 100% a pose limpa do Animator Humanoid Mixamo (via Hero_TPose_Avatar compartilhado),
             // sem clamps manuais de Euler em tornozelos, antebraços ou coluna que entortavam/quebravam ossos!
+            // Única exceção: a guarda/parada gravadas com o corpo virado giram inteiras no Hips (StanceYaw.cs).
+            ApplyStanceBodyYawCorrection();
         }
 
         private void ResolveArmBindRotationsIfNeeded()
