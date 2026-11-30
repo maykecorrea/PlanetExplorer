@@ -1,0 +1,238 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Navigation;
+using PlanetDiscover.Presentation;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    /// <summary>
+    /// Trilho direito do HUD de Khar-Dûn: minimapa (topo-direita, N alterna), feed de loot « / »,
+    /// dock de itens » / « (canto inferior-direito). Antes nenhum minimapa/dock existia nessas cenas.
+    /// </summary>
+    public sealed class HudRightRailTests
+    {
+        private readonly List<GameObject> _spawned = new List<GameObject>();
+
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (var go in _spawned) if (go != null) Object.DestroyImmediate(go);
+            _spawned.Clear();
+            HudSafeArea.ResetForTests();
+            KharDunHudMinimap.ClearFogMemoryForTests();
+            PlayerPrefs.DeleteKey(HudSideItemsDock.PrefKeyCollapsed);
+        }
+
+        private Transform NewCanvas()
+        {
+            var go = new GameObject("TestCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            _spawned.Add(go);
+            go.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var sc = go.GetComponent<CanvasScaler>();
+            sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            sc.referenceResolution = new Vector2(1920f, 1080f);
+            return go.transform;
+        }
+
+        [Test]
+        public void Rail_PaddingScaleAndSizedToContent()
+        {
+            Assert.AreEqual(8f, HudRightRailStyle.PadS);
+            Assert.AreEqual(12f, HudRightRailStyle.PadM);
+            Assert.AreEqual(16f, HudRightRailStyle.PadL);
+            Assert.AreEqual(16f, HudRightRailStyle.RightMargin);
+            Assert.AreEqual(8f + 208f + 8f, HudRightRailStyle.MinimapWidth);
+            Assert.AreEqual(8f + 58f + 8f, HudRightRailStyle.DockWidth, "Dock do tamanho de um slot + 8/8.");
+            Assert.LessOrEqual(HudRightRailStyle.DockHeight, 360f);
+        }
+
+        [TestCase(1920f, 1080f, 0f)]
+        [TestCase(1366f, 768f, 0f)]
+        [TestCase(1920f, 1080f, 560f)]
+        public void Rail_BlocksNeverOverlap_AndLeaveTheTopRightToggle(float w, float h, float inset)
+        {
+            LootFeedLayout.LogicalSize(w, h, out float lw, out float lh, out _);
+            var toggle = HudRightRailStyle.TopToggleRect(lw, inset);
+            var mini = HudRightRailStyle.MinimapRect(lw, inset);
+            var loot = HudRightRailStyle.LootRect(lw, inset, LootFeedLayout.RowsThatFit(lh, LootFeedLayout.Top, LootFeedLayout.DefaultBottomReserve));
+            var dock = HudRightRailStyle.DockRect(lw, lh, inset);
+            Assert.IsFalse(toggle.Overlaps(mini), "toggle × minimapa");
+            Assert.IsFalse(mini.Overlaps(loot), "minimapa × loot");
+            Assert.IsFalse(loot.Overlaps(dock), "loot × dock");
+            Assert.IsFalse(mini.Overlaps(dock), "minimapa × dock");
+            Assert.GreaterOrEqual(mini.Top, toggle.Bottom + 8f - 0.01f, "8 px abaixo do toggle de Atalhos");
+            Assert.GreaterOrEqual(dock.Top - loot.Bottom, 16f, "folga entre loot e dock");
+            Assert.LessOrEqual(dock.Bottom, lh, "dock dentro da tela");
+            Assert.Greater(mini.Left, inset > 0f ? 900f : lw * 0.6f, "minimapa na direita, longe do cartão/party à esquerda");
+        }
+
+        [Test]
+        public void Minimap_CycleOrder_CornerExpandedHiddenCorner()
+        {
+            Assert.AreEqual(KharDunMinimapMode.Expanded, KharDunHudMinimap.NextMode(KharDunMinimapMode.Corner));
+            Assert.AreEqual(KharDunMinimapMode.Hidden, KharDunHudMinimap.NextMode(KharDunMinimapMode.Expanded));
+            Assert.AreEqual(KharDunMinimapMode.Corner, KharDunHudMinimap.NextMode(KharDunMinimapMode.Hidden));
+        }
+
+        private sealed class FakeSource : IKharDunMinimapSource
+        {
+            public WalkGridNavGraph Nav { get; set; }
+            public string ZoneTitle => "Cratera da Nave";
+            public bool IsCave => false;
+            public Transform Hero { get; set; }
+            public Transform Partner => null;
+            public float CameraYawDegrees => 0f;
+            public readonly List<KharDunHudMinimap.Marker> Markers = new List<KharDunHudMinimap.Marker>();
+            public void CollectMarkers(List<KharDunHudMinimap.Marker> into) => into.AddRange(Markers);
+        }
+
+        private static WalkGridNavGraph Room(int w, int h, float tile)
+        {
+            // borda de 2 células não-andáveis, interior andável; degrau no meio
+            return new WalkGridNavGraph(w, h, tile, 0.45f,
+                (x, y) => x >= 2 && y >= 2 && x < w - 2 && y < h - 2,
+                (x, y) => x > w / 2 ? 2 : 0);
+        }
+
+        [Test]
+        public void Minimap_BuildsVisibleTopRight_ByDefault_AndNCycles()
+        {
+            var canvas = NewCanvas();
+            var hero = new GameObject("Hero"); _spawned.Add(hero);
+            var nav = Room(40, 30, 3.2f);
+            hero.transform.position = new Vector3(nav.CellCenterX(10), 0f, nav.CellCenterZ(10));
+            var src = new FakeSource { Nav = nav, Hero = hero.transform };
+            src.Markers.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Enemy, WorldX = hero.transform.position.x + 6f, WorldZ = hero.transform.position.z });
+            var mm = KharDunHudMinimap.Build(canvas, null, src);
+            Assert.IsNotNull(mm);
+            Assert.AreEqual(KharDunMinimapMode.Corner, mm.Mode, "visível por padrão");
+            Assert.IsTrue(mm.IsVisible);
+            var rt = mm.Root;
+            Assert.AreEqual(new Vector2(1f, 1f), rt.anchorMin, "ancorado no topo-direita");
+            Assert.AreEqual(-HudRightRailStyle.MinimapTop, rt.anchoredPosition.y, 0.01f);
+            Assert.AreEqual(-HudRightRailStyle.RightMargin, rt.anchoredPosition.x, 0.01f);
+            Assert.IsNotNull(mm.BaseTexture);
+            Assert.Greater(mm.RevealedFraction, 0f, "névoa revelada ao redor do herói");
+            Assert.Less(mm.RevealedFraction, 0.6f, "o resto do mapa segue na névoa");
+
+            mm.CycleMode();
+            Assert.AreEqual(KharDunMinimapMode.Expanded, mm.Mode);
+            Assert.IsTrue(mm.IsVisible);
+            Assert.AreEqual(new Vector2(0.5f, 0.5f), mm.Root.anchorMin, "mapa inteiro no centro");
+            mm.CycleMode();
+            Assert.IsFalse(mm.IsVisible, "terceiro estado: oculto");
+            mm.CycleMode();
+            Assert.IsTrue(mm.IsVisible);
+            Assert.AreEqual(KharDunMinimapMode.Corner, mm.Mode);
+
+            try
+            {
+                HudSafeArea.SetRightInset(300f);
+                Assert.IsFalse(mm.IsVisible, "com o inventário aberto o minimapa cede o canto (não cobre o modal do baú)");
+                HudSafeArea.SetRightInset(0f);
+                Assert.IsTrue(mm.IsVisible, "volta ao fechar o inventário");
+                Assert.AreEqual(-HudRightRailStyle.RightMargin, mm.Root.anchoredPosition.x, 0.01f);
+            }
+            finally { HudSafeArea.SetRightInset(0f); }
+        }
+
+        [Test]
+        public void Minimap_Bake_FloorEdgesAreNeonAndVoidIsDark()
+        {
+            var nav = Room(20, 16, 1.6f);
+            int pad = 2, ppc = 8;
+            var px = KharDunHudMinimap.BakeBase(nav, cave: true, pad, ppc);
+            int w = (nav.Width + 2 * pad) * ppc;
+            Color32 Pick(int gx, int gy, float fx, float fy)
+            {
+                int cyTex = (nav.Height - 1 - gy) + pad;
+                int x = (gx + pad) * ppc + Mathf.Clamp(Mathf.FloorToInt(fx * ppc), 0, ppc - 1);
+                int y = cyTex * ppc + Mathf.Clamp(Mathf.FloorToInt(fy * ppc), 0, ppc - 1);
+                return px[y * w + x];
+            }
+            Color32 voidC = Pick(0, 0, 0.5f, 0.5f);
+            Color32 floor = Pick(6, 8, 0.5f, 0.5f);
+            Color32 edge = Pick(2, 8, 0.02f, 0.5f); // lado oeste da 1ª célula andável
+            Assert.Less(voidC.r + voidC.g + voidC.b, 60, "fora do mapa: quase preto azulado");
+            Assert.Greater(floor.g + floor.b, voidC.g + voidC.b + 20, "piso mais claro que o vazio");
+            Assert.Greater(edge.b, 180, "borda do piso em neon ciano");
+            Assert.Greater(edge.g, 160);
+        }
+
+        [Test]
+        public void Minimap_RevealAround_IsRadial()
+        {
+            int texW = 30, texH = 20, pad = 2, navH = 16;
+            var cells = new float[texW * texH];
+            Assert.IsTrue(KharDunHudMinimap.RevealAround(cells, texW, texH, pad, 8, 8, navH, 4f));
+            int cx = 8 + pad, cy = (navH - 1 - 8) + pad;
+            Assert.Greater(cells[cy * texW + cx], 0.9f, "centro revelado");
+            Assert.AreEqual(0f, cells[cy * texW + Mathf.Min(texW - 1, cx + 9)], 0.001f, "longe continua na névoa");
+            Assert.IsFalse(KharDunHudMinimap.RevealAround(cells, texW, texH, pad, 8, 8, navH, 4f), "mesma célula não suja de novo");
+        }
+
+        [Test]
+        public void Dock_ShowsConsumablesWithCountsAndKeycaps_AndCollapses()
+        {
+            PlayerPrefs.DeleteKey(HudSideItemsDock.PrefKeyCollapsed);
+            var canvas = NewCanvas();
+            var session = new GameSession(4242);
+            session.Inventory.AddItem("pot_heal", 3);
+            session.Inventory.AddItem("pot_mana", 2);
+            var dock = HudSideItemsDock.Build(canvas, null, session);
+            Assert.IsNotNull(dock);
+            Assert.AreEqual("pot_heal", dock.ItemAt(0), "Poção de Vida no R");
+            Assert.AreEqual("pot_mana", dock.ItemAt(1));
+            Assert.AreEqual(HudConsumableQuickBar.CountOf(session, "pot_heal").ToString(), dock.CountTextAt(0));
+            Assert.IsNotEmpty(dock.KeycapAt(0));
+            Assert.AreEqual("T", dock.KeycapAt(1));
+            Assert.AreEqual("G", dock.KeycapAt(2));
+            Assert.AreEqual("V", dock.KeycapAt(3));
+
+            var rt = dock.Root;
+            Assert.AreEqual(new Vector2(1f, 0f), rt.anchorMin, "canto inferior-direito");
+            Assert.AreEqual(HudRightRailStyle.DockWidth + HudRightRailStyle.DockTabWidth, rt.sizeDelta.x, 0.01f);
+            Assert.AreEqual(HudRightRailStyle.DockHeight, rt.sizeDelta.y, 0.01f);
+            Assert.IsFalse(dock.IsCollapsed);
+            Assert.AreEqual("»", dock.TabGlyph);
+
+            dock.SetCollapsed(true, instant: true);
+            Assert.IsTrue(dock.IsCollapsed);
+            Assert.AreEqual("«", dock.TabGlyph);
+            Assert.Greater(dock.Panel.anchoredPosition.x, HudRightRailStyle.DockWidth, "painel saiu pela borda");
+            dock.SetCollapsed(false, instant: true);
+            Assert.AreEqual(0f, dock.Panel.anchoredPosition.x, 0.01f);
+            try
+            {
+                Assert.IsTrue(dock.IsShown);
+                HudSafeArea.SetRightInset(584f);
+                Assert.IsFalse(dock.IsShown, "inventário aberto: dock some (não pisa na skill bar), teclas seguem");
+                HudSafeArea.SetRightInset(0f);
+                Assert.IsTrue(dock.IsShown);
+            }
+            finally { HudSafeArea.SetRightInset(0f); }
+        }
+
+        [Test]
+        public void LootFeed_TabCollapsesAndCountsUnseen()
+        {
+            PlayerPrefs.DeleteKey(LootFeedOverlay.PrefKeyCollapsed);
+            var ov = LootFeedOverlay.Ensure();
+            _spawned.Add(ov.gameObject);
+            LootFeedOverlay.ResetForTests();
+            ov.SetCollapsed(false);
+            Assert.AreEqual("»", ov.TabText);
+            ov.SetCollapsed(true);
+            Assert.AreEqual("«", ov.TabText, "recolhido mostra « na direita");
+            LootFeedOverlay.Present(new List<LootFeedEntry> { LootFeedFactory.Experience(10), LootFeedFactory.Sovereigns(5) });
+            Assert.AreEqual(2, ov.UnseenCount);
+            ov.SetCollapsed(false);
+            Assert.AreEqual(0, ov.UnseenCount);
+            PlayerPrefs.DeleteKey(LootFeedOverlay.PrefKeyCollapsed);
+        }
+    }
+}

@@ -1,0 +1,360 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation.UI
+{
+    /// <summary>
+    /// Trilho direito do HUD (espaço lógico 1920×1080, mesmo scaler/match 0,5 do HUD):
+    /// - 16..60 px do topo: toggle compacto do menu Atalhos (outro dono; só deixamos o espaço);
+    /// - minimapa logo abaixo (topo-direita);
+    /// - feed de loot com aba « / » abaixo do minimapa;
+    /// - dock de itens/consumíveis com aba » / « no canto inferior-direito.
+    /// Escala de espaçamento 8/12/16. Tudo do tamanho do conteúdo.
+    /// Também gera os sprites procedurais do visual cósmico (vidro escuro + aro neon fino),
+    /// sem depender de arte nova nem do kit de molduras de outro branch.
+    /// </summary>
+    public static class HudRightRailStyle
+    {
+        // ===== Escala de espaçamento =====
+        /// <summary>
+        /// Com a sidebar do inventário aberta (recuo à direita) o trilho iria parar em cima do modal do baú
+        /// e da skill bar: minimapa e dock somem (atalhos seguem ativos) e o feed de loot pausa até fechar,
+        /// como no Diablo IV.
+        /// </summary>
+        public static bool YieldsToSidebar(float rightInset) => rightInset > 0.5f;
+
+        public const float PadS = 8f;
+        public const float PadM = 12f;
+        public const float PadL = 16f;
+
+        // ===== Topo-direita: espaço do toggle Atalhos (não é nosso) =====
+        public const float TopToggleTop = 16f;
+        public const float TopToggleHeight = 44f;
+        public const float RightMargin = PadL;
+
+        // ===== Minimapa =====
+        public const float MinimapWellSize = 208f;
+        public const float MinimapHeaderHeight = 20f;
+        public const float MinimapWidth = PadS + MinimapWellSize + PadS;                               // 224
+        public const float MinimapHeight = PadS + MinimapHeaderHeight + PadS + MinimapWellSize + PadS; // 252
+        public const float MinimapTop = TopToggleTop + TopToggleHeight + PadS;                         // 68
+
+        // ===== Feed de loot =====
+        public const float LootTop = MinimapTop + MinimapHeight + PadL;                                 // 336
+        public const float LootWidth = 380f;   // largura MÁXIMA das linhas do feed (cada linha é sob medida)
+        public const float LootTabHeight = 28f;
+
+        // ===== Dock de itens =====
+        public const float DockSlotSize = HudUiKit.ActionSlotSize;     // 58
+        public const int DockSlotCount = 4;
+        public const float DockTitleHeight = 16f;
+        public const float DockBagHeight = 40f;
+        public const float DockTabWidth = 20f;
+        public const float DockTabHeight = 56f;
+        public const float DockBottom = 24f;
+        public const float DockWidth = PadS + DockSlotSize + PadS;                                     // 74
+        public const float DockHeight = PadS + DockTitleHeight + PadS
+                                        + DockSlotCount * DockSlotSize + (DockSlotCount - 1) * PadS
+                                        + PadS + DockBagHeight + PadS;                                   // 344
+
+        // ===== Paleta cósmica =====
+        public static readonly Color NeonCyan = new Color(0.36f, 0.90f, 1.00f, 1f);
+        public static readonly Color NeonViolet = new Color(0.66f, 0.46f, 1.00f, 1f);
+        public static readonly Color GlassTop = new Color(0.035f, 0.050f, 0.105f, 0.86f);
+        public static readonly Color GlassBottom = new Color(0.016f, 0.024f, 0.062f, 0.90f);
+        public static readonly Color TextBright = new Color(0.90f, 0.96f, 1.00f, 1f);
+        public static readonly Color TextMuted = new Color(0.62f, 0.72f, 0.84f, 0.95f);
+
+        public struct RailRect
+        {
+            public float Left, Top, Width, Height;
+            public float Right => Left + Width;
+            public float Bottom => Top + Height;
+            public bool Overlaps(RailRect o) => Left < o.Right && Right > o.Left && Top < o.Bottom && Bottom > o.Top;
+        }
+
+        /// <summary>Retângulos em coordenadas lógicas com Y para baixo a partir do topo.</summary>
+        public static RailRect TopToggleRect(float logicalW, float rightInset) =>
+            new RailRect { Left = logicalW - RightMargin - rightInset - TopToggleHeight, Top = TopToggleTop, Width = TopToggleHeight, Height = TopToggleHeight };
+
+        public static RailRect MinimapRect(float logicalW, float rightInset) =>
+            new RailRect { Left = logicalW - RightMargin - rightInset - MinimapWidth, Top = MinimapTop, Width = MinimapWidth, Height = MinimapHeight };
+
+        public static RailRect LootRect(float logicalW, float rightInset, int maxRows) =>
+            new RailRect
+            {
+                Left = logicalW - RightMargin - rightInset - LootWidth,
+                Top = LootTop,
+                Width = LootWidth,
+                Height = LootTabHeight + PadS + maxRows * LootFeedLayout.RowHeight + Mathf.Max(0, maxRows - 1) * LootFeedLayout.RowGap
+            };
+
+        public static RailRect DockRect(float logicalW, float logicalH, float rightInset) =>
+            new RailRect
+            {
+                Left = logicalW - RightMargin - rightInset - DockWidth - DockTabWidth,
+                Top = logicalH - DockBottom - DockHeight,
+                Width = DockWidth + DockTabWidth,
+                Height = DockHeight
+            };
+
+        // ===== Sprites procedurais (cache) =====
+        private static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>();
+
+        /// <summary>Painel de vidro escuro com aro neon ciano fino, linha interna violeta e halo suave (9-slice).</summary>
+        public static Sprite GlassPanel => Rounded("glass", 64, 10f, 6f, 1.3f, GlassTop, GlassBottom, NeonCyan, new Color(NeonCyan.r, NeonCyan.g, NeonCyan.b, 0.30f), new Color(NeonViolet.r, NeonViolet.g, NeonViolet.b, 0.38f));
+        /// <summary>Poço do slot: vidro mais fechado, aro ciano discreto.</summary>
+        public static Sprite SlotWell => Rounded("slot", 48, 6f, 3f, 1f, new Color(0.03f, 0.05f, 0.10f, 0.92f), new Color(0.015f, 0.02f, 0.05f, 0.95f), new Color(0.44f, 0.82f, 1f, 0.70f), new Color(0.36f, 0.90f, 1f, 0.16f), new Color(0, 0, 0, 0));
+        /// <summary>Keycap/chip: pastilha escura com aro ciano.</summary>
+        public static Sprite Chip => Rounded("chip", 32, 4f, 0f, 1f, new Color(0.02f, 0.03f, 0.07f, 0.92f), new Color(0.01f, 0.015f, 0.04f, 0.95f), new Color(0.52f, 0.90f, 1f, 0.90f), new Color(0, 0, 0, 0), new Color(0, 0, 0, 0));
+        /// <summary>Contorno neon sem preenchimento (moldura interna do poço do mapa).</summary>
+        public static Sprite RimOnly => Rounded("rim", 48, 6f, 0f, 1f, new Color(0, 0, 0, 0), new Color(0, 0, 0, 0), new Color(0.40f, 0.86f, 1f, 0.55f), new Color(0, 0, 0, 0), new Color(0, 0, 0, 0));
+        /// <summary>Halo branco (tingido pela Image) para o pulso do aro.</summary>
+        public static Sprite GlowRim => Rounded("glowrim", 64, 10f, 6f, 1.6f, new Color(0, 0, 0, 0), new Color(0, 0, 0, 0), Color.white, new Color(1f, 1f, 1f, 0.55f), new Color(0, 0, 0, 0));
+
+        public static Sprite Rounded(string key, int size, float radius, float glow, float rim,
+            Color fillTop, Color fillBottom, Color rimColor, Color glowColor, Color innerLine)
+        {
+            if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                name = "PD_Rail_" + key
+            };
+            var px = new Color[size * size];
+            float half = size * 0.5f;
+            float boxHalf = half - glow;            // meia-largura do retângulo arredondado
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float fx = x + 0.5f - half, fy = y + 0.5f - half;
+                    float d = RoundedBoxSdf(fx, fy, boxHalf, boxHalf, radius); // <0 dentro
+                    Color c = new Color(0, 0, 0, 0);
+                    if (d < 0f)
+                    {
+                        float t = Mathf.Clamp01((fy + boxHalf) / (2f * boxHalf)); // 0 base, 1 topo
+                        c = Color.Lerp(fillBottom, fillTop, t);
+                        // linha interna (2,5 px para dentro)
+                        if (innerLine.a > 0f)
+                        {
+                            float li = 1f - Mathf.Clamp01(Mathf.Abs(d + 3.0f) - 0.35f);
+                            if (li > 0f) c = Over(c, new Color(innerLine.r, innerLine.g, innerLine.b, innerLine.a * li));
+                        }
+                    }
+                    else if (glow > 0f && glowColor.a > 0f)
+                    {
+                        float g = Mathf.Exp(-d * 2.6f / Mathf.Max(0.5f, glow)) * glowColor.a;
+                        c = new Color(glowColor.r, glowColor.g, glowColor.b, g);
+                    }
+                    // aro (antialias)
+                    float r = 1f - Mathf.Clamp01(Mathf.Abs(d + rim * 0.5f) - rim * 0.5f);
+                    if (r > 0f) c = Over(c, new Color(rimColor.r, rimColor.g, rimColor.b, rimColor.a * r));
+                    px[y * size + x] = c;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, true);
+            float b = Mathf.Min(half - 1f, glow + radius + 2f);
+            var sp = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect,
+                new Vector4(b, b, b, b));
+            sp.name = tex.name;
+            Cache[key] = sp;
+            return sp;
+        }
+
+        public static float RoundedBoxSdf(float px, float py, float hx, float hy, float r)
+        {
+            float qx = Mathf.Abs(px) - (hx - r);
+            float qy = Mathf.Abs(py) - (hy - r);
+            float ox = Mathf.Max(qx, 0f), oy = Mathf.Max(qy, 0f);
+            return Mathf.Sqrt(ox * ox + oy * oy) + Mathf.Min(Mathf.Max(qx, qy), 0f) - r;
+        }
+
+        private static Color Over(Color dst, Color src)
+        {
+            float a = src.a + dst.a * (1f - src.a);
+            if (a <= 1e-5f) return new Color(0, 0, 0, 0);
+            return new Color(
+                (src.r * src.a + dst.r * dst.a * (1f - src.a)) / a,
+                (src.g * src.a + dst.g * dst.a * (1f - src.a)) / a,
+                (src.b * src.a + dst.b * dst.a * (1f - src.a)) / a,
+                a);
+        }
+
+        /// <summary>Seta do herói: ponta com entalhe, núcleo branco e halo ciano.</summary>
+        public static Sprite PlayerArrow
+        {
+            get
+            {
+                if (Cache.TryGetValue("arrow", out var s) && s != null) return s;
+                const int n = 64;
+                var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = "PD_Rail_arrow" };
+                var px = new Color[n * n];
+                Vector2 tip = new Vector2(32f, 58f), l = new Vector2(12f, 8f), r = new Vector2(52f, 8f), notch = new Vector2(32f, 20f);
+                for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    var p = new Vector2(x + 0.5f, y + 0.5f);
+                    float d = Mathf.Min(SdTri(p, tip, l, notch), SdTri(p, tip, notch, r));
+                    Color c = new Color(0, 0, 0, 0);
+                    if (d <= 0f)
+                    {
+                        float edge = Mathf.Clamp01(-d / 2.2f);
+                        c = Color.Lerp(NeonCyan, Color.white, edge);
+                        c.a = 1f;
+                    }
+                    else
+                    {
+                        float aa = 1f - Mathf.Clamp01(d);
+                        float g = Mathf.Exp(-d / 3.2f) * 0.75f;
+                        c = new Color(NeonCyan.r, NeonCyan.g, NeonCyan.b, Mathf.Max(aa, g));
+                    }
+                    px[y * n + x] = c;
+                }
+                tex.SetPixels(px);
+                tex.Apply(false, true);
+                s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+                Cache["arrow"] = s;
+                return s;
+            }
+        }
+
+        /// <summary>Ponto com halo (marcadores), branco para tingir.</summary>
+        public static Sprite GlowDot
+        {
+            get
+            {
+                if (Cache.TryGetValue("dot", out var s) && s != null) return s;
+                const int n = 32;
+                var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = "PD_Rail_dot" };
+                var px = new Color[n * n];
+                float c0 = n * 0.5f;
+                for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(c0, c0));
+                    float core = Mathf.Clamp01(6.5f - d);
+                    float halo = Mathf.Exp(-(d - 6f) / 3.0f) * 0.55f;
+                    float a = Mathf.Clamp01(Mathf.Max(core, d > 6f ? halo : 0f));
+                    px[y * n + x] = new Color(1f, 1f, 1f, a);
+                }
+                tex.SetPixels(px);
+                tex.Apply(false, true);
+                s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+                Cache["dot"] = s;
+                return s;
+            }
+        }
+
+        /// <summary>Losango com halo (baús / chefe), branco para tingir.</summary>
+        public static Sprite GlowDiamond
+        {
+            get
+            {
+                if (Cache.TryGetValue("diamond", out var s) && s != null) return s;
+                const int n = 32;
+                var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = "PD_Rail_diamond" };
+                var px = new Color[n * n];
+                float c0 = n * 0.5f;
+                for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float d = Mathf.Abs(x + 0.5f - c0) + Mathf.Abs(y + 0.5f - c0) - 8f;
+                    float a = d <= 0f ? 1f : Mathf.Max(1f - Mathf.Clamp01(d), Mathf.Exp(-d / 3f) * 0.5f);
+                    px[y * n + x] = new Color(1f, 1f, 1f, a);
+                }
+                tex.SetPixels(px);
+                tex.Apply(false, true);
+                s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+                Cache["diamond"] = s;
+                return s;
+            }
+        }
+
+        private static float SdTri(Vector2 p, Vector2 a, Vector2 b, Vector2 c)
+        {
+            // distância com sinal aproximada (negativa dentro), em px
+            float d1 = EdgeDist(p, a, b), d2 = EdgeDist(p, b, c), d3 = EdgeDist(p, c, a);
+            bool inside = (Cross(b - a, p - a) <= 0f) == (Cross(c - b, p - b) <= 0f) && (Cross(c - b, p - b) <= 0f) == (Cross(a - c, p - c) <= 0f);
+            float m = Mathf.Min(d1, Mathf.Min(d2, d3));
+            return inside ? -m : m;
+        }
+
+        private static float Cross(Vector2 u, Vector2 v) => u.x * v.y - u.y * v.x;
+
+        private static float EdgeDist(Vector2 p, Vector2 a, Vector2 b)
+        {
+            Vector2 ab = b - a;
+            float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-5f, ab.sqrMagnitude));
+            return Vector2.Distance(p, a + ab * t);
+        }
+
+        // ===== Fábricas uGUI =====
+        public static Image AddImage(Transform parent, string name, Sprite sprite, Color color, bool sliced = true)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var img = go.GetComponent<Image>();
+            img.sprite = sprite;
+            img.type = sliced ? Image.Type.Sliced : Image.Type.Simple;
+            img.color = color;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        public static RectTransform Place(Component c, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 pos, Vector2 size)
+        {
+            var rt = (RectTransform)c.transform;
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.pivot = pivot;
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+            return rt;
+        }
+
+        public static void Stretch(Component c, float inset = 0f)
+        {
+            var rt = (RectTransform)c.transform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.offsetMin = new Vector2(inset, inset);
+            rt.offsetMax = new Vector2(-inset, -inset);
+        }
+
+        public static Text AddText(Transform parent, string name, Font font, string text, int size, Color color, TextAnchor align, FontStyle style = FontStyle.Bold)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text), typeof(Shadow));
+            go.transform.SetParent(parent, false);
+            var t = go.GetComponent<Text>();
+            t.font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            t.text = text;
+            t.fontSize = size;
+            t.fontStyle = style;
+            t.color = color;
+            t.alignment = align;
+            t.raycastTarget = false;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            var sh = go.GetComponent<Shadow>();
+            sh.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            sh.effectDistance = new Vector2(1f, -1f);
+            return t;
+        }
+
+        /// <summary>Keycap neon (chip escuro + letra ciano clara).</summary>
+        public static Text AddKeycap(Transform parent, string name, Font font, string key, Vector2 anchor, Vector2 pos, float height = 16f)
+        {
+            float w = Mathf.Max(height, 7f * Mathf.Max(1, key.Length) + 8f);
+            var chip = AddImage(parent, name, Chip, Color.white);
+            Place(chip, anchor, anchor, anchor, pos, new Vector2(w, height));
+            var t = AddText(chip.transform, "Key", font, key, Mathf.RoundToInt(height * 0.68f), new Color(0.80f, 0.96f, 1f, 1f), TextAnchor.MiddleCenter);
+            Stretch(t);
+            return t;
+        }
+    }
+}

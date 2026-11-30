@@ -4,21 +4,37 @@ namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Posição do loot feed no espaço lógico do HUD (mesmo scaler 1920×1080, match 0,5).
-    /// Esquerda, acima do chat e da barra de skills, fora do minimapa, do rastreador,
-    /// da sidebar do inventário e do modal do baú (centro, 640 px).
+    /// Trilho DIREITO (pedido do Mayke: o "«" da direita é o loot): logo abaixo do minimapa,
+    /// com a aba « / » no topo; acima do dock de itens do canto inferior-direito.
+    /// Fora da party (esquerda), da barra de skills (centro) e do modal do baú (centro, 640 px).
     /// </summary>
     public static class LootFeedLayout
     {
         public const float ReferenceWidth = 1920f;
         public const float ReferenceHeight = 1080f;
 
-        public const float Width = 380f;
-        public const float LeftMargin = 28f;
-        public const float Bottom = 188f;
-        public const float RowHeight = 44f;
+        public const float Width = HudRightRailStyle.LootWidth;          // 380 = largura máxima de uma linha
+        public const float RightMargin = HudRightRailStyle.RightMargin;  // 16
+        public const float Top = HudRightRailStyle.LootTop;              // 336 (abaixo do minimapa)
+        public const float TabHeight = HudRightRailStyle.LootTabHeight;  // 28
+        public const float TabGap = HudRightRailStyle.PadS;              // 8
+        public const float RowHeight = 50f;                              // 8 + slot 34 + 8 (uma linha de nome)
+        public const float MaxRowWidth = Width;                          // 380: acima disso o nome quebra em 2 linhas
+        public const float MinRowWidth = 120f;
+        public const float RowPadLeft = HudRightRailStyle.PadS;          // 8
+        public const float RowPadRight = HudRightRailStyle.PadM;         // 12
+        public const float RowPadY = HudRightRailStyle.PadS;             // 8
+        public const float SlotSize = 34f;
+        public const float SlotGap = HudRightRailStyle.PadS;             // 8
+        public const float AmountGap = HudRightRailStyle.PadM;           // 12
+        public const float NameFontSize = 15f;
+        public const float NameLineHeight = 18f;
+        public const float Chamfer = 8f;
         public const float RowGap = 6f;
-        public const float MaxRows = 8f;
-        public const float SlidePixels = 14f;
+        public const float MaxRows = 6f;
+        public const float SlidePixels = 24f;
+        /// <summary>Reserva inferior padrão = dock de itens + 16 px.</summary>
+        public const float DefaultBottomReserve = HudRightRailStyle.DockBottom + HudRightRailStyle.DockHeight + HudRightRailStyle.PadL;
 
         public const float ChatLeft = 12f;
         public const float ChatBottom = 12f;
@@ -49,6 +65,8 @@ namespace PlanetDiscover.Presentation.UI
             public float LogicalWidth;
             public float LogicalHeight;
             public float Scale;
+            public float TopOffset;
+            public int Rows;
         }
 
         public static float ScaleFactor(float screenWidth, float screenHeight)
@@ -66,28 +84,66 @@ namespace PlanetDiscover.Presentation.UI
             logicalH = screenHeight / scale;
         }
 
-        public static Placement Compute(float screenWidth, float screenHeight)
+        /// <summary>Quantas linhas cabem entre o topo do feed e a reserva inferior (3..6).</summary>
+        public static int RowsThatFit(float logicalH, float top, float bottomReserve)
+        {
+            float avail = logicalH - top - bottomReserve - TabHeight - TabGap + RowGap;
+            int n = Mathf.FloorToInt(avail / (RowHeight + RowGap));
+            return Mathf.Clamp(n, 3, (int)MaxRows);
+        }
+
+        /// <summary>Altura de uma linha com o nome em 1 ou 2 linhas de texto.</summary>
+        public static float RowHeightForLines(int lines) =>
+            Mathf.Max(RowHeight, 2f * RowPadY + Mathf.Max(1, lines) * NameLineHeight);
+
+        /// <summary>Largura máxima do nome para a linha não passar de 380 px (resto: slot, quantidade, paddings).</summary>
+        public static float NameMaxWidth(float amountWidth) =>
+            MaxRowWidth - RowPadLeft - SlotSize - SlotGap - AmountGap - Mathf.Max(0f, amountWidth) - RowPadRight;
+
+        /// <summary>Estimativa (sem fonte carregada) da largura de um texto em negrito.</summary>
+        public static float EstimateTextWidth(string text, float fontSize)
+        {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            float w = 0f;
+            foreach (char c in text)
+            {
+                float k = c == ' ' ? 0.30f : (c == 'i' || c == 'l' || c == 'I' || c == '.' || c == ',' || c == '\'' || c == '|') ? 0.30f
+                    : (c == 'm' || c == 'w' || c == 'M' || c == 'W') ? 0.86f : char.IsUpper(c) ? 0.68f : char.IsDigit(c) ? 0.58f : 0.56f;
+                w += k * fontSize;
+            }
+            return w;
+        }
+
+        /// <summary>Quantas linhas o nome ocupa (1 ou 2; nunca reticências).</summary>
+        public static int NameLines(string name, float amountWidth) =>
+            EstimateTextWidth(name, NameFontSize) > NameMaxWidth(amountWidth) ? 2 : 1;
+
+        public static float StackHeight(int rows) => TabHeight + TabGap + rows * RowHeight + Mathf.Max(0, rows - 1) * RowGap;
+
+        public static Placement Compute(float screenWidth, float screenHeight, float rightInset = 0f,
+            float top = Top, float bottomReserve = DefaultBottomReserve)
         {
             LogicalSize(screenWidth, screenHeight, out float lw, out float lh, out float scale);
-            float height = MaxRows * RowHeight + (MaxRows - 1f) * RowGap;
-            float left = LeftMargin;
-            float bottom = Bottom;
-            // Em alturas lógicas mais baixas, mantém o vão sobre o chat / a skill bar.
-            float minBottom = Mathf.Max(ChatBottom + ChatHeight + 16f, InventorySidebarLayout.SkillBarBottom + 10f);
-            if (bottom < minBottom) bottom = minBottom;
-            if (bottom + 80f > lh - 80f) bottom = Mathf.Max(minBottom, lh * 0.18f);
-
+            bool yield = HudRightRailStyle.YieldsToSidebar(rightInset); // inventário aberto: feed pausado/oculto
+            int rows = yield ? 0 : RowsThatFit(lh, top, bottomReserve);
+            float height = yield ? 0f : StackHeight(rows);
+            float width = yield ? 0f : Width;
             return new Placement
             {
-                Left = left,
-                Bottom = bottom,
-                Width = Width,
+                Left = lw - RightMargin - rightInset - width,
+                Bottom = lh - top - height,
+                Width = width,
                 Height = height,
                 LogicalWidth = lw,
                 LogicalHeight = lh,
-                Scale = scale
+                Scale = scale,
+                TopOffset = top,
+                Rows = rows
             };
         }
+
+        /// <summary>Topo (px a partir do topo do painel) da linha i, abaixo da aba.</summary>
+        public static float RowTop(int index) => TabHeight + TabGap + index * (RowHeight + RowGap);
 
         public static Rect ToRect(Placement p)
         {
@@ -141,6 +197,28 @@ namespace PlanetDiscover.Presentation.UI
                 Width = width,
                 Height = height
             };
+        }
+
+        /// <summary>Minimapa das cenas de Khar-Dûn (HudRightRailStyle), em Y para cima.</summary>
+        public static Rect RailMinimapRect(float logicalWidth, float logicalHeight, float rightInset)
+        {
+            var r = HudRightRailStyle.MinimapRect(logicalWidth, rightInset);
+            return new Rect { Left = r.Left, Bottom = logicalHeight - r.Bottom, Width = r.Width, Height = r.Height };
+        }
+
+        /// <summary>Dock de itens (canto inferior-direito), em Y para cima.</summary>
+        public static Rect RailDockRect(float logicalWidth, float logicalHeight, float rightInset)
+        {
+            var r = HudRightRailStyle.DockRect(logicalWidth, logicalHeight, rightInset);
+            return new Rect { Left = r.Left, Bottom = logicalHeight - r.Bottom, Width = r.Width, Height = r.Height };
+        }
+
+        /// <summary>Espaço do toggle compacto de Atalhos (topo-direita), em Y para cima.</summary>
+        public static Rect RailTopToggleRect(float logicalWidth, float logicalHeight, float rightInset)
+        {
+            // largura do botão ATALHOS atual (132) até o toggle « compacto entrar: reserva o maior
+            float w = 132f;
+            return new Rect { Left = logicalWidth - HudRightRailStyle.RightMargin - rightInset - w, Bottom = logicalHeight - HudRightRailStyle.TopToggleTop - HudRightRailStyle.TopToggleHeight, Width = w, Height = HudRightRailStyle.TopToggleHeight };
         }
 
         public static Rect PartyRect(float logicalHeight)

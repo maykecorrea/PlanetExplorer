@@ -36,7 +36,7 @@ namespace PlanetDiscover.Presentation
     /// - Clímax Cenário C: Auto-Checkpoint na entrada do Boss -> Derrota Colosso -> Vídeo do Tremor -> Câmera Lenta 7s
     ///   (Salvar Cidade do Koor com retorno obrigatório pela entrada vs Ir Direto) -> Conclusão da Fase 1!
     /// </summary>
-    public sealed class KharDunSceneRuntimeController : MonoBehaviour
+    public sealed partial class KharDunSceneRuntimeController : MonoBehaviour
     {
         public const string SceneNameA = "Scene_KharDun_CenarioA";
         public const string SceneNameB = "Scene_KharDun_CenarioB";
@@ -776,7 +776,7 @@ namespace PlanetDiscover.Presentation
                 objective,
                 toggleMap: () => ShowToast("O mapa cósmico fica disponível depois da Fase 1."),
                 quickSave: () => OpenSaveSlotsPanel($"{SceneKind} · Save Rápido"),
-                cycleMinimap: null,
+                cycleMinimap: CycleRightRailMinimap,
                 tryCloseLegacy: () =>
                 {
                     if (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing)
@@ -2045,6 +2045,7 @@ namespace PlanetDiscover.Presentation
                 ?? gameObject.AddComponent<CompactSceneVitalsAndClassBarHud>();
             compactHud.Initialize(cGo.transform, Session, font, showSkillSlots: true);
             LootFeedOverlay.Ensure();
+            EnsureRightRailHud(cGo.transform, font); // minimapa + dock de itens + loot no trilho direito
         }
 
         private void ShowToast(string msg)

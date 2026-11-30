@@ -203,5 +203,67 @@ namespace PlanetDiscover.Tests.EditMode
                 Object.DestroyImmediate(canvasGo);
             }
         }
+        [Test]
+        public void View_SmallBar_CapsScaleWithHeight_LiquidAndTextClippedInsideCavity()
+        {
+            var canvasGo = new GameObject("LiquidBarCavityCanvas", typeof(Canvas));
+            try
+            {
+                var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                Vector2 size = LiquidVitalBarView.SizeForWidth(250f); // ~33 px de altura, como no dock do HUD
+                var view = LiquidVitalBarView.Build(canvasGo.transform, "Mp",
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                    Vector2.zero, size, LiquidVitalKind.Mana, font, 11);
+                view.RefreshInsets();
+                float s = size.y / LiquidVitalBarView.NativeHeight;
+                var frame = view.transform.Find("Frame").GetComponent<Image>();
+                if (frame.sprite != null)
+                {
+                    float capPx = frame.sprite.border.x * (100f / frame.sprite.pixelsPerUnit) / frame.pixelsPerUnitMultiplier;
+                    Assert.AreEqual(LiquidVitalBarView.BorderLeft * s, capPx, 0.6f,
+                        "A tampa dourada do 9-slice precisa escalar com a altura (antes ficava em 98 px e o líquido estourava por cima).");
+                }
+                var host = (RectTransform)view.transform.Find("LiquidHost");
+                Assert.IsNotNull(host.GetComponent<RectMask2D>(), "O líquido é recortado exatamente na cavidade.");
+                Assert.GreaterOrEqual(host.offsetMin.x, 80f * s - 0.5f, "O líquido começa depois da tampa esquerda.");
+                Assert.GreaterOrEqual(-host.offsetMax.x, 80f * s - 0.5f, "O líquido termina antes da tampa direita.");
+                Assert.GreaterOrEqual(host.offsetMin.y, 20f * s, "Não vaza pelo filete inferior.");
+                Assert.GreaterOrEqual(-host.offsetMax.y, 20f * s, "Não vaza pelo filete superior.");
+                var trt = view.ValueText.rectTransform;
+                Assert.AreEqual(host.offsetMin, trt.offsetMin, "Os números ficam centrados na cavidade.");
+                Assert.AreEqual(host.offsetMax, trt.offsetMax);
+                Assert.AreEqual(TextAnchor.MiddleCenter, view.ValueText.alignment);
+                Assert.IsNotNull(view.ValueText.GetComponent<Shadow>());
+                float inner = size.y - (LiquidVitalBarView.InsetTop + LiquidVitalBarView.InsetBottom) * s;
+                Assert.LessOrEqual(view.ValueText.fontSize, inner + 2f, "A fonte cabe na altura interna do tubo.");
+                Assert.GreaterOrEqual(view.ValueText.fontSize, 9);
+                var liq = view.LiquidMaterial.GetColor("_LiquidColor");
+                Assert.Greater(liq.b, liq.r + 0.4f, "MP usa líquido safira.");
+                foreach (float f in new[] { 1f, 0.5f, 0.05f, 0f })
+                {
+                    var bar = new DelayedVitalBarModel(f);
+                    var fx = new LiquidVitalFxModel();
+                    fx.Snap(f);
+                    fx.Step(bar, 1f / 60f, cheap: false);
+                    view.Apply(bar, fx, "2 / 44", cheap: false);
+                    Assert.AreEqual(f, view.LiquidMaterial.GetFloat("_Fill"), 0.0001f);
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(canvasGo);
+            }
+        }
+
+        [Test]
+        public void View_FrameMultiplierAndFont_Helpers()
+        {
+            Assert.AreEqual(1f, LiquidVitalBarView.FrameBorderMultiplier(LiquidVitalBarView.NativeHeight), 1e-4f);
+            Assert.AreEqual(121f / 33f, LiquidVitalBarView.FrameBorderMultiplier(33f), 1e-3f);
+            Assert.AreEqual(1f, LiquidVitalBarView.FrameBorderMultiplier(0f), 1e-4f);
+            int f33 = LiquidVitalBarView.ValueFontSize(33f, 11);
+            Assert.That(f33, Is.InRange(9, 14));
+            Assert.LessOrEqual(LiquidVitalBarView.ValueFontSize(121f, 30), 17);
+        }
     }
 }

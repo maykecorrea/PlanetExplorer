@@ -170,14 +170,18 @@ namespace PlanetDiscover.Presentation.UI
     }
 
     /// <summary>
-    /// Lista do feed: ordem por raridade, moedas no fim, append, merge de XP/moeda e o relógio 0,5 s / 0,2 s.
+    /// Lista do feed: ordem por raridade, moedas no fim, append, merge de XP/moeda e o relógio
+    /// (13 s visível, depois cada linha sai a cada 0,6 s com fade lento de 1,6 s; antes era 0,5 s / 0,2 s / 0,2 s,
+    /// rápido demais — o Mayke não conseguia ler). Mouse em cima segura tudo (SetHoverHold).
     /// Tempo sempre em unscaled (o chamador passa delta unscaled). Sem alocação por frame.
     /// </summary>
     public sealed class LootFeedModel
     {
-        public const float HoldSeconds = 0.5f;
-        public const float StaggerSeconds = 0.2f;
-        public const float FadeSeconds = 0.20f;
+        public const float HoldSeconds = 13f;
+        public const float StaggerSeconds = 0.6f;
+        public const float FadeSeconds = 1.6f;
+        /// <summary>Ao tirar o mouse de cima, o feed ainda fica pelo menos isto antes de começar a sair.</summary>
+        public const float ResumeHoldSeconds = 4f;
         private const float TimeEpsilon = 1e-4f;
 
         public enum Phase
@@ -192,8 +196,39 @@ namespace PlanetDiscover.Presentation.UI
         private float _holdLeft;
         private float _nextFadeIn;
         private Phase _phase;
+        private bool _hoverHold;
 
         public Phase CurrentPhase => _phase;
+        public bool HoverHold => _hoverHold;
+        public float HoldLeft => _holdLeft;
+
+        /// <summary>
+        /// Mouse sobre o feed: congela o relógio e devolve a opacidade total a quem já estava saindo.
+        /// Ao soltar, volta a segurar por pelo menos <see cref="ResumeHoldSeconds"/>.
+        /// </summary>
+        public void SetHoverHold(bool hold)
+        {
+            if (_hoverHold == hold) return;
+            _hoverHold = hold;
+            if (_rows.Count == 0) return;
+            if (hold)
+            {
+                for (int i = 0; i < _rows.Count; i++)
+                {
+                    _rows[i].IsFading = false;
+                    _rows[i].Fade01 = 0f;
+                }
+                if (_phase == Phase.Dismissing) _holdLeft = 0f;
+                _phase = Phase.Holding;
+                _nextFadeIn = 0f;
+            }
+            else
+            {
+                _phase = Phase.Holding;
+                if (_holdLeft < ResumeHoldSeconds) _holdLeft = ResumeHoldSeconds;
+                _nextFadeIn = 0f;
+            }
+        }
         public int Count => _rows.Count;
         public IReadOnlyList<LootFeedEntry> Rows => _rows;
         public LootFeedEntry this[int index] => _rows[index];
@@ -205,6 +240,7 @@ namespace PlanetDiscover.Presentation.UI
             _holdLeft = 0f;
             _nextFadeIn = 0f;
             _phase = Phase.Idle;
+            _hoverHold = false;
         }
 
         public void Push(IList<LootFeedEntry> incoming)
@@ -269,12 +305,13 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
 
+            if (_hoverHold) return; // mouse em cima: nada sai
             float dt = unscaledDeltaTime < 0f ? 0f : unscaledDeltaTime;
 
             if (_phase == Phase.Holding)
             {
                 _holdLeft -= dt;
-                if (_holdLeft > TimeEpsilon) return; // 0,45 + 0,05 em float não zera exatamente
+                if (_holdLeft > TimeEpsilon * 10f) return; // 12,95 + 0,05 em float não zera exatamente
 
                 _holdLeft = 0f;
                 _phase = Phase.Dismissing;

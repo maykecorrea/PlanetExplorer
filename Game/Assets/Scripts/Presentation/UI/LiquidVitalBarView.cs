@@ -11,7 +11,11 @@ namespace PlanetDiscover.Presentation.UI
 
     /// <summary>
     /// Barra de HP/MP com a moldura oficial (tubo de vidro, tampas douradas, 9-slice) e
-    /// preenchimento líquido no shader (onda, bolhas, rastro atrasado, flash, pulso).
+    /// preenchimento de "poeira líquida cósmica" no shader (nebulosa rolando, cristais flutuando,
+    /// menisco ondulando, rastro atrasado, flash, pulso).
+    /// As bordas do 9-slice escalam com a altura da barra (antes ficavam em 98 px nativos numa barra de ~33 px,
+    /// as tampas não batiam com a cavidade e o líquido "estourava" por cima delas). O líquido é recortado
+    /// por RectMask2D exatamente na cavidade de vidro.
     /// Ligada a <see cref="DelayedVitalBarModel"/> — lê os mesmos HP/MP do HUD, sem inventar stats.
     /// </summary>
     public sealed class LiquidVitalBarView : MonoBehaviour
@@ -29,20 +33,21 @@ namespace PlanetDiscover.Presentation.UI
         public const float BorderTop = 12f;
         public const float BorderBottom = 12f;
         // Cavidade interna (entre tampas e filetes ciano) em pixels nativos.
-        public const float InsetLeft = 90f;
-        public const float InsetRight = 90f;
+        public const float InsetLeft = 86f;
+        public const float InsetRight = 86f;
         public const float InsetTop = 24f;
         public const float InsetBottom = 22f;
         /// <summary>Folga mínima (px) entre as barras de HP e MP, para as tampas douradas não se sobreporem.</summary>
         public const float BarGapPx = 6f;
 
-        public static readonly Color HpLiquid = new Color(0.84f, 0.16f, 0.20f, 1f);
-        public static readonly Color HpDeep = new Color(0.38f, 0.03f, 0.05f, 1f);
-        public static readonly Color HpHi = new Color(1.00f, 0.55f, 0.40f, 1f);
+        // Rubi (HP) e safira (MP); o brilho da safira segue PDDesignSystem.SapphireBorder/CyanAccent.
+        public static readonly Color HpLiquid = new Color(0.62f, 0.02f, 0.09f, 1f);
+        public static readonly Color HpDeep = new Color(0.26f, 0.01f, 0.05f, 1f);
+        public static readonly Color HpHi = new Color(1.00f, 0.30f, 0.34f, 1f);
         public static readonly Color HpGhost = new Color(0.42f, 0.05f, 0.10f, 0.62f);
-        public static readonly Color MpLiquid = new Color(0.14f, 0.60f, 0.96f, 1f);
-        public static readonly Color MpDeep = new Color(0.03f, 0.16f, 0.42f, 1f);
-        public static readonly Color MpHi = new Color(0.55f, 0.88f, 1.00f, 1f);
+        public static readonly Color MpLiquid = new Color(0.10f, 0.42f, 0.88f, 1f);
+        public static readonly Color MpDeep = new Color(0.02f, 0.08f, 0.27f, 1f);
+        public static readonly Color MpHi = new Color(0.45f, 0.84f, 1.00f, 1f);
         public static readonly Color MpGhost = new Color(0.05f, 0.10f, 0.28f, 0.62f);
         public static readonly Color HealColor = new Color(0.62f, 1.00f, 0.74f, 0.80f);
 
@@ -52,6 +57,7 @@ namespace PlanetDiscover.Presentation.UI
         public LiquidVitalKind Kind { get; private set; }
 
         private Image _liquidImage;
+        private Image _frameImage;
         private Vector2 _basePos;
         private static Sprite _runtimeSprite;
         private static readonly int IdFill = Shader.PropertyToID("_Fill");
@@ -110,12 +116,13 @@ namespace PlanetDiscover.Presentation.UI
             frameRt.offsetMax = Vector2.zero;
             var frameImg = frameGo.GetComponent<Image>();
             frameImg.raycastTarget = false;
+            _frameImage = frameImg;
             Sprite frameSprite = LoadFrameSprite();
             if (frameSprite != null)
             {
                 frameImg.sprite = frameSprite;
                 frameImg.type = Image.Type.Sliced;
-                frameImg.pixelsPerUnitMultiplier = 1f;
+                frameImg.pixelsPerUnitMultiplier = FrameBorderMultiplier(Root != null ? Root.sizeDelta.y : NativeHeight);
                 frameImg.color = Color.white;
                 frameImg.preserveAspect = false;
             }
@@ -127,7 +134,7 @@ namespace PlanetDiscover.Presentation.UI
                 outline.effectDistance = new Vector2(1.2f, -1.2f);
             }
 
-            var host = new GameObject("LiquidHost", typeof(RectTransform));
+            var host = new GameObject("LiquidHost", typeof(RectTransform), typeof(RectMask2D));
             host.transform.SetParent(transform, false);
             var hostRt = (RectTransform)host.transform;
             hostRt.anchorMin = Vector2.zero;
@@ -156,16 +163,18 @@ namespace PlanetDiscover.Presentation.UI
             var textRt = (RectTransform)textGo.transform;
             textRt.anchorMin = Vector2.zero;
             textRt.anchorMax = Vector2.one;
-            textRt.offsetMin = Vector2.zero;
-            textRt.offsetMax = Vector2.zero;
+            ApplyInteriorInsets(textRt); // texto centrado na cavidade, nunca por cima das tampas
             ValueText = textGo.AddComponent<Text>();
             ValueText.font = font ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            ValueText.fontSize = fontSize;
+            ValueText.fontSize = ValueFontSize(Root != null ? Root.sizeDelta.y : NativeHeight, fontSize);
             ValueText.fontStyle = FontStyle.Bold;
             ValueText.color = Color.white;
             ValueText.alignment = TextAnchor.MiddleCenter;
-            ValueText.horizontalOverflow = HorizontalWrapMode.Overflow;
-            ValueText.verticalOverflow = VerticalWrapMode.Overflow;
+            ValueText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            ValueText.verticalOverflow = VerticalWrapMode.Truncate;
+            ValueText.resizeTextForBestFit = true;
+            ValueText.resizeTextMinSize = 8;
+            ValueText.resizeTextMaxSize = ValueText.fontSize;
             ValueText.raycastTarget = false;
             var sh = textGo.AddComponent<Shadow>();
             sh.effectColor = new Color(0f, 0f, 0f, 0.92f);
@@ -199,6 +208,17 @@ namespace PlanetDiscover.Presentation.UI
             hostRt.offsetMax = new Vector2(-InsetRight * sx, -InsetTop * sy);
         }
 
+        /// <summary>Multiplicador do 9-slice para as tampas escalarem junto com a altura (arte 915×121).</summary>
+        public static float FrameBorderMultiplier(float height) => height > 1f ? NativeHeight / height : 1f;
+
+        /// <summary>Fonte dos números proporcional à cavidade (≈62% da altura interna), 9..16.</summary>
+        public static int ValueFontSize(float height, int requested)
+        {
+            float inner = height * (1f - (InsetTop + InsetBottom) / NativeHeight);
+            int fit = Mathf.Clamp(Mathf.RoundToInt(inner * 0.62f), 9, 16);
+            return Mathf.Max(9, Mathf.Min(Mathf.Max(requested, fit), fit + 1));
+        }
+
         /// <summary>Recalcula a folga da cavidade depois do layout (canvas já escalado).</summary>
         public void RefreshInsets()
         {
@@ -211,6 +231,14 @@ namespace PlanetDiscover.Presentation.UI
             float sy = h / NativeHeight;
             host.offsetMin = new Vector2(InsetLeft * sx, InsetBottom * sy);
             host.offsetMax = new Vector2(-InsetRight * sx, -InsetTop * sy);
+            if (_frameImage != null && _frameImage.type == Image.Type.Sliced)
+                _frameImage.pixelsPerUnitMultiplier = FrameBorderMultiplier(h);
+            if (ValueText != null)
+            {
+                var trt = ValueText.rectTransform;
+                trt.offsetMin = host.offsetMin;
+                trt.offsetMax = host.offsetMax;
+            }
             if (LiquidMaterial != null)
                 LiquidMaterial.SetFloat(IdRectAspect, Mathf.Max(0.01f, (w - (InsetLeft + InsetRight) * sx) / Mathf.Max(1f, h - (InsetTop + InsetBottom) * sy)));
         }
