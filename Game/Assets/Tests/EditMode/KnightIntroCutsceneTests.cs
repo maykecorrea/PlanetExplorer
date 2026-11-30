@@ -165,29 +165,62 @@ namespace PlanetDiscover.Tests.EditMode
                 var head = anim.GetBoneTransform(HumanBodyBones.Head);
                 var lKnee = anim.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
                 var rKnee = anim.GetBoneTransform(HumanBodyBones.RightLowerLeg);
-                Assert.Less(Mathf.Abs(lKnee.position.y - hill.KneelStoneY), 0.25f, "joelho esquerdo na pedra");
-                Assert.Less(Mathf.Abs(rKnee.position.y - hill.KneelStoneY), 0.25f, "joelho direito na pedra");
-                // pedra visível sob cada joelho (não só o colisor)
-                var heap = GameObject.Find(ValeriusMeditationHill.StoneHeapName).transform;
-                foreach (var knee in new[] { lKnee, rKnee })
+                var lFoot = anim.GetBoneTransform(HumanBodyBones.LeftFoot);
+                var hips = anim.GetBoneTransform(HumanBodyBones.Hips);
+                Physics.SyncTransforms();
+                // genuflexão: joelho direito NA pedra, joelho esquerdo erguido (pé da frente plantado) — não agachado
+                Assert.Less(Mathf.Abs(rKnee.position.y - hill.KneelStoneY), 0.12f, "joelho de apoio na pedra");
+                Assert.Greater(lKnee.position.y - rKnee.position.y, 0.2f, "o outro joelho erguido (um joelho no chão)");
+                var heapRoot = GameObject.Find(ValeriusMeditationHill.StoneHeapName);
+                Assert.IsNotNull(heapRoot, "afloramento ausente");
+                var slab = heapRoot.transform.Find(VolcanicOutcrop.SlabName)?.GetComponent<MeshCollider>();
+                Assert.IsNotNull(slab, "laje do afloramento com colisor");
+                // nada flutua: a malha da laje está logo abaixo do joelho de apoio e do pé da frente
+                float SlabY(Vector3 p)
                 {
-                    bool under = false;
-                    foreach (var mf in heap.GetComponentsInChildren<MeshFilter>())
-                    {
-                        if (mf.sharedMesh == null || mf.GetComponentInParent<Transform>() == null) continue;
-                        Transform t = mf.transform; bool core = false;
-                        while (t != null && t != heap) { if (t.name == "KneelCoreStone") { core = true; break; } t = t.parent; }
-                        if (!core) continue;
-                        Vector3 c = mf.transform.localToWorldMatrix.MultiplyPoint3x4(mf.sharedMesh.bounds.center);
-                        if (new Vector2(c.x - knee.position.x, c.z - knee.position.z).magnitude < 0.45f) { under = true; break; }
-                    }
-                    Assert.IsTrue(under, $"pedra visível sob o joelho {knee.name}");
+                    foreach (var h in Physics.RaycastAll(p + Vector3.up * 2f, Vector3.down, 4f, ~0, QueryTriggerInteraction.Ignore))
+                        if (h.collider == slab) return h.point.y;
+                    return float.NaN;
                 }
+                float underKnee = SlabY(rKnee.position), underFoot = SlabY(lFoot.position);
+                Assert.IsFalse(float.IsNaN(underKnee), "pedra sob o joelho de apoio");
+                Assert.IsFalse(float.IsNaN(underFoot), "pedra sob o pé da frente");
+                Assert.That(rKnee.position.y - underKnee, Is.InRange(0.0f, 0.12f), "joelho encostado na pedra (sem flutuar)");
+                Assert.That(lFoot.position.y - underFoot, Is.InRange(0.0f, 0.16f), "pé da frente apoiado (sem flutuar)");
+                // afloramento: peças enterradas (base abaixo do chão), nenhuma acima de 0,42 m
+                int rocks = 0;
+                foreach (var mf in heapRoot.GetComponentsInChildren<MeshFilter>())
+                {
+                    if (!mf.name.StartsWith("Outcrop_")) continue;
+                    rocks++;
+                    Assert.Less(mf.sharedMesh.bounds.min.y, -0.02f, $"{mf.name} com a base enterrada");
+                    Assert.LessOrEqual(MeshWorldBounds(mf.gameObject).max.y, ValeriusMeditationHill.PlateauY + ValeriusMeditationHill.StoneHeapMaxHeight + 0.01f, $"{mf.name} ≤ 0,42 m");
+                }
+                Assert.GreaterOrEqual(rocks, 12, "afloramento coeso (várias rochas encaixadas)");
+                // 6 espadas cravadas em volta, visíveis, com inclinações variadas
+                var tilts = new List<float>();
+                Vector3 seat = hill.MentorSeatPoint;
+                foreach (Transform t in heapRoot.GetComponentsInChildren<Transform>())
+                {
+                    if (!t.name.StartsWith(ValeriusMeditationHill.KneelSwordName)) continue;
+                    var rs = t.GetComponentsInChildren<Renderer>();
+                    Assert.Greater(rs.Length, 0, $"{t.name} sem visual");
+                    Bounds bb = MeshWorldBounds(t.gameObject);
+                    float dist = new Vector2(bb.center.x - seat.x, bb.center.z - seat.z).magnitude;
+                    Assert.That(dist, Is.InRange(0.6f, 1.9f), $"{t.name} em volta do cavaleiro");
+                    Assert.Greater(bb.max.y - ValeriusMeditationHill.PlateauY, 0.6f, $"{t.name} visível acima do chão");
+                    Assert.Less(bb.min.y, ValeriusMeditationHill.PlateauY + ValeriusMeditationHill.StoneHeapMaxHeight, $"{t.name} cravada (ponta enterrada)");
+                    Assert.Less(bb.size.y, 1.5f, $"{t.name} em escala coerente");
+                    tilts.Add(Mathf.Round(Vector3.Angle(t.up, Vector3.down) < 90f ? Vector3.Angle(t.up, Vector3.down) : Vector3.Angle(t.up, Vector3.up)));
+                }
+                Assert.AreEqual(6, tilts.Count, "6 espadas cravadas");
+                Assert.GreaterOrEqual(new HashSet<float>(tilts).Count, 4, "inclinações variadas");
                 Assert.Less(head.position.y - hill.KneelStoneY, kneel.StandingHeightMeters * 0.85f, "ajoelhado (mais baixo que em pé)");
                 Assert.Greater(head.position.y - hill.KneelStoneY, kneel.StandingHeightMeters * 0.55f, "tronco ereto, não sentado");
                 var lh = anim.GetBoneTransform(HumanBodyBones.LeftHand).position;
                 var rh = anim.GetBoneTransform(HumanBodyBones.RightHand).position;
                 Assert.Less(Mathf.Abs(lh.y - rh.y), 0.15f, "espada na horizontal (mãos na mesma altura)");
+                Assert.That((lh.y + rh.y) * 0.5f - hips.position.y, Is.InRange(0.22f, 0.6f), "espada à altura do peito");
 
                 var dir = ctrl.KnightIntro;
                 Assert.IsNotNull(dir);
@@ -218,6 +251,111 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             }
+        }
+
+        [Test]
+        public void Dialogo_CadaFalaMostraORetratoDeQuemFala_SemMoldura()
+        {
+            var go = new GameObject("DialogueTest");
+            var texV = new Texture2D(4, 4) { name = "retrato_valerius" };
+            var texH = new Texture2D(4, 4) { name = "retrato_heroi" };
+            try
+            {
+                var panel = go.AddComponent<PlanetDiscover.Presentation.Party.PartyDialogueBoxPanel>();
+                panel.Build(go.transform);
+                panel.SetPortraits(texV, texH, "Kael");
+                var lines = Chapter01KharDunState.BuildValeriusEncounterDialogue("Kael");
+                int v = 0, h = 0;
+                for (int i = 0; i < lines.Count; i++)
+                {
+                    var line = lines[i];
+                    panel.ShowLine(line, i, lines.Count);
+                    if (line.Speaker == "Crônicas de ANU")
+                    {
+                        Assert.IsFalse(panel.LeftPortrait.gameObject.activeSelf || panel.RightPortrait.gameObject.activeSelf, "narrador sem retrato");
+                        continue;
+                    }
+                    if (line.Speaker.StartsWith("Valerius"))
+                    {
+                        v++;
+                        Assert.IsTrue(panel.LeftPortrait.gameObject.activeSelf, $"fala {i}: retrato do Valerius visível");
+                        Assert.IsFalse(panel.RightPortrait.gameObject.activeSelf, $"fala {i}: sem o retrato do herói");
+                        Assert.AreSame(texV, panel.LeftPortraitImage.texture, $"fala {i}: é o retrato do Valerius");
+                    }
+                    else
+                    {
+                        h++;
+                        Assert.IsTrue(panel.RightPortrait.gameObject.activeSelf, $"fala {i}: retrato do herói visível");
+                        Assert.IsFalse(panel.LeftPortrait.gameObject.activeSelf, $"fala {i}: sem o retrato do Valerius");
+                        Assert.AreSame(texH, panel.RightPortraitImage.texture, $"fala {i}: é o retrato do herói");
+                    }
+                }
+                Assert.GreaterOrEqual(v, 3); Assert.GreaterOrEqual(h, 2);
+                // sem moldura: nenhuma Image (quadro/slot) no retrato, só o render recortado
+                foreach (var p in new[] { panel.LeftPortrait, panel.RightPortrait })
+                {
+                    Assert.AreEqual(0, p.GetComponentsInChildren<UnityEngine.UI.Image>(true).Length, $"{p.name} sem moldura");
+                    Assert.IsNull(p.Find("SlotFrame"), $"{p.name} sem SlotFrame");
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+                Object.DestroyImmediate(texV);
+                Object.DestroyImmediate(texH);
+            }
+        }
+
+        [Test]
+        public void RetratoDoValerius_EhRenderDaMalhaDele_ComFundoTransparente()
+        {
+            var rig = PlanetDiscover.Presentation.Party.PartnerPortraitRig.Create(null, "ValeriusPortraitTest",
+                PlanetDiscover.Presentation.Party.PartnerPortraitRig.ValeriusModelPath, PartyCompanionIds.ValeriusLegendaryId, 128, transparentBackground: true);
+            try
+            {
+                Assert.IsTrue(rig.HasModel, "malha do Valerius carregada");
+                StringAssert.Contains("ValeriusKorr", rig.Model.name);
+                Assert.AreEqual(0f, rig.PortraitCamera.backgroundColor.a, 1e-4f, "fundo transparente (sem quadro)");
+                rig.RenderNow(0.2f);
+                var prev = RenderTexture.active;
+                RenderTexture.active = rig.Texture;
+                var read = new Texture2D(rig.Texture.width, rig.Texture.height, TextureFormat.RGBA32, false);
+                read.ReadPixels(new Rect(0, 0, rig.Texture.width, rig.Texture.height), 0, 0);
+                read.Apply();
+                RenderTexture.active = prev;
+                var px = read.GetPixels();
+                int solid = 0;
+                foreach (var c in px) if (c.a > 0.5f) solid++;
+                float corner = read.GetPixel(1, rig.Texture.height - 2).a;
+                Object.DestroyImmediate(read);
+                Assert.Greater(solid, px.Length * 0.08f, "o busto aparece no retrato");
+                Assert.Less(corner, 0.1f, "canto transparente: sem moldura/fundo");
+            }
+            finally
+            {
+                Object.DestroyImmediate(rig.gameObject);
+            }
+        }
+
+        /// <summary>Bounds mundial pelas malhas (o bounds do Renderer pode estar desatualizado em edit mode).</summary>
+        private static Bounds MeshWorldBounds(GameObject go)
+        {
+            bool any = false; Bounds b = default;
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.sharedMesh == null) continue;
+                var mb = mf.sharedMesh.bounds; var m = mf.transform.localToWorldMatrix;
+                for (int i = 0; i < 8; i++)
+                {
+                    var p = m.MultiplyPoint3x4(mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1)));
+                    if (!any) { b = new Bounds(p, Vector3.zero); any = true; } else b.Encapsulate(p);
+                }
+            }
+            foreach (var smr in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (!any) { b = smr.bounds; any = true; } else b.Encapsulate(smr.bounds);
+            }
+            return any ? b : new Bounds(go.transform.position, Vector3.zero);
         }
     }
 }
