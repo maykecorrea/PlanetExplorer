@@ -56,11 +56,23 @@ namespace PlanetDiscover.Presentation
 
         public static CelestialManaCursorOverlay Ensure()
         {
-            if (Instance != null) return Instance;
-            var go = new GameObject("PD_CelestialManaCursor");
-            if (Application.isPlaying)
-                Object.DontDestroyOnLoad(go);
-            return go.AddComponent<CelestialManaCursorOverlay>();
+            if (Instance == null)
+            {
+                var go = new GameObject("PD_CelestialManaCursor");
+                if (Application.isPlaying)
+                    Object.DontDestroyOnLoad(go);
+                go.AddComponent<CelestialManaCursorOverlay>();
+            }
+            if (Instance != null)
+                Instance.EnsureBuilt();
+            return Instance;
+        }
+
+        /// <summary>Garante canvas e quad da espada, mesmo se o Awake do EditMode não tiver rodado.</summary>
+        private void EnsureBuilt()
+        {
+            if (_canvas == null || _cursorRt == null)
+                Build();
         }
 
         /// <summary>Remove o singleton (testes / captura). Não aloca depois de morto.</summary>
@@ -123,6 +135,12 @@ namespace PlanetDiscover.Presentation
 
         private void Build()
         {
+            if (_canvas != null && _cursorRt != null) return;
+            for (int i = transform.childCount - 1; i >= 0; i--)
+                Object.DestroyImmediate(transform.GetChild(i).gameObject);
+            _canvas = null;
+            _cursorRt = null;
+
             _tex = GameCursorTheme.LoadSoftwareCursorTexture();
             _shader = Shader.Find(GameCursorTheme.AuraShaderName)
                       ?? Resources.Load<Shader>(GameCursorTheme.AuraShaderPath);
@@ -240,6 +258,8 @@ namespace PlanetDiscover.Presentation
         /// <summary>Passo do overlay (Play e captura). Sem alocação.</summary>
         public void Tick(float dt, float unscaledTime)
         {
+            EnsureBuilt();
+            if (_cursorRt == null || _canvas == null) return;
             float t = PreviewTime >= 0f ? PreviewTime : unscaledTime;
             Vector2 pos;
             if (PreviewPosition.HasValue) pos = PreviewPosition.Value;
