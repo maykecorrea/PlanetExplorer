@@ -101,13 +101,16 @@ namespace PlanetDiscover.EditorTools
             var mist = inter.GoldMist;
             if (mist == null) throw new Exception("névoa não criada");
             if (inter.GlowLight != null) inter.GlowLight.enabled = false;
-            Advance(mist, 0.9f);
+            var hinge = inter.OpenModelRoot.GetComponent<ChestLidHinge>();
+            Advance(mist, hinge, 0.2f);
+            Shot(cam, chestPos, yaw, pitch, 8.5f, dest, "bau_abrindo_tampa_close.png");
+            Advance(mist, hinge, 0.7f);
             Shot(cam, focus, yaw, pitch, 13f, dest, "bau_aberto_burst_heroi.png");
 
             // aberto em regime (loop suave)
-            Advance(mist, 5.5f);
+            Advance(mist, hinge, 5.5f);
             Shot(cam, focus, yaw, pitch, 13f, dest, "bau_aberto_nevoa_heroi.png");
-            Advance(mist, 1.3f);
+            Advance(mist, hinge, 1.3f);
             Shot(cam, chestPos, yaw, pitch, 8.5f, dest, "bau_aberto_nevoa_close.png");
 
             // fechado em close no mesmo enquadramento (comparação de tamanho)
@@ -117,11 +120,15 @@ namespace PlanetDiscover.EditorTools
             if (hero != null) UnityEngine.Object.DestroyImmediate(hero);
         }
 
-        private static void Advance(ChestGoldMistVfx mist, float seconds)
+        private static void Advance(ChestGoldMistVfx mist, ChestLidHinge hinge, float seconds)
         {
             const float dt = 1f / 30f;
             int n = Mathf.CeilToInt(seconds / dt);
-            for (int i = 0; i < n; i++) mist.Step(dt, simulateParticles: true);
+            for (int i = 0; i < n; i++)
+            {
+                mist.Step(dt, simulateParticles: true);
+                hinge?.Step(dt);
+            }
         }
 
         private static float GroundY(Vector3 p, float fallback)

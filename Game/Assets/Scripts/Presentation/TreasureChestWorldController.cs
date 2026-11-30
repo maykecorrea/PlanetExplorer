@@ -35,6 +35,12 @@ namespace PlanetDiscover.Presentation
             "Models/KharDun/" + TreasureChestCatalog.CommonOpenChestModelName
         };
 
+        /// <summary>Baú comum articulado (fechado + tampa com dobradiça): o "aberto" é o MESMO baú.</summary>
+        public static readonly string[] HingedChestResourcePaths =
+        {
+            "Models/Props/" + TreasureChestModelFit.CommonHingedChestModelName
+        };
+
         private Transform _root;
         private string _activePlanetId = "";
         private readonly Dictionary<string, GameObject> _chestObjects = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
@@ -352,6 +358,16 @@ namespace PlanetDiscover.Presentation
             return null;
         }
 
+        public static GameObject LoadHingedChestPrefab()
+        {
+            for (int i = 0; i < HingedChestResourcePaths.Length; i++)
+            {
+                var prefab = Resources.Load<GameObject>(HingedChestResourcePaths[i]);
+                if (prefab != null) return prefab;
+            }
+            return null;
+        }
+
         public static GameObject LoadOpenChestPrefab()
         {
             for (int i = 0; i < OpenChestResourcePaths.Length; i++)
@@ -369,6 +385,9 @@ namespace PlanetDiscover.Presentation
         public static Transform AttachOpenChestModel(Transform visualRoot, Transform closedMesh)
         {
             if (visualRoot == null) return null;
+            var hinged = LoadHingedChestPrefab();
+            if (hinged != null)
+                return AttachHingedChestModel(visualRoot, closedMesh, hinged);
             var prefab = LoadOpenChestPrefab();
             if (prefab == null) return null;
 
@@ -387,6 +406,48 @@ namespace PlanetDiscover.Presentation
             }
             AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(
                 inst, TreasureChestCatalog.CommonOpenChestModelName);
+            inst.SetActive(false);
+            return inst.transform;
+        }
+
+        /// <summary>
+        /// "Aberto" = o próprio baú fechado articulado (base + tampa na dobradiça + forro + pilha de tesouro).
+        /// Base, tampa e forro usam o MESMO material do fechado em cena; a pilha usa o material do tesouro.
+        /// Com a tampa a 0° é idêntico ao fechado: a troca é invisível e a tampa anima abrindo.
+        /// </summary>
+        public static Transform AttachHingedChestModel(Transform visualRoot, Transform closedMesh, GameObject hingedPrefab)
+        {
+            var inst = UnityEngine.Object.Instantiate(hingedPrefab, visualRoot);
+            inst.name = "CommonChestMeshOpen";
+            if (closedMesh != null)
+                TreasureChestModelFit.MatchPose(inst.transform, closedMesh);
+            else
+            {
+                inst.transform.localPosition = Vector3.zero;
+                inst.transform.localRotation = Quaternion.identity;
+                TreasureChestModelFit.ApplyUniformWorldScale(inst.transform, TreasureChestModelFit.CommonWorldScale);
+            }
+
+            Material closedMat = null;
+            if (closedMesh != null)
+            {
+                var cr = closedMesh.GetComponentInChildren<Renderer>(true);
+                if (cr != null) closedMat = cr.sharedMaterial;
+            }
+            var renderers = inst.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                if (r.name.StartsWith(ChestLidHinge.LootNamePrefix, StringComparison.Ordinal))
+                {
+                    AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(r.gameObject, TreasureChestCatalog.CommonOpenChestModelName);
+                    continue;
+                }
+                if (closedMat != null) r.sharedMaterial = closedMat;
+                else AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(r.gameObject, TreasureChestCatalog.CommonClosedChestModelName);
+            }
+            ChestLidHinge.Setup(inst.transform);
             inst.SetActive(false);
             return inst.transform;
         }
@@ -439,9 +500,17 @@ namespace PlanetDiscover.Presentation
             {
                 if (filters[i] == null) continue;
                 if (filters[i].name == "CommonChestMeshOpen") continue;
+                if (IsUnderOpenModel(filters[i].transform, visual)) continue;
                 return filters[i].transform;
             }
             return visual.GetComponent<MeshFilter>() != null ? visual : null;
+        }
+
+        private static bool IsUnderOpenModel(Transform t, Transform stop)
+        {
+            for (var p = t; p != null && p != stop; p = p.parent)
+                if (p.name == "CommonChestMeshOpen") return true;
+            return false;
         }
 
         private static void RemoveCollider(GameObject go)

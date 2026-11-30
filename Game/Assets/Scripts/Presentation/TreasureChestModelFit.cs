@@ -25,6 +25,8 @@ namespace PlanetDiscover.Presentation
         public const float BaseFootprintTolerance = 0.05f;
         /// <summary>Raio (XZ) para achar o baú fechado de cenário que pertence a um Socket_Chest_*.</summary>
         public const float SceneClosedSearchRadius = 1.6f;
+        /// <summary>FBX do baú comum articulado (Blender: fechado com a tampa separada na dobradiça).</summary>
+        public const string CommonHingedChestModelName = "treasure_chest_anu_hinged";
 
         public static float WorldScaleFor(TreasureChestKind kind)
             => kind == TreasureChestKind.Super ? SuperWorldScale : CommonWorldScale;
@@ -34,7 +36,8 @@ namespace PlanetDiscover.Presentation
             if (string.IsNullOrEmpty(name)) return false;
             string n = name.ToLowerInvariant();
             return n.StartsWith(TreasureChestCatalog.CommonClosedChestModelName, StringComparison.Ordinal)
-                   && n.IndexOf("_open", StringComparison.Ordinal) < 0;
+                   && n.IndexOf("_open", StringComparison.Ordinal) < 0
+                   && n.IndexOf("_hinged", StringComparison.Ordinal) < 0;
         }
 
         /// <summary>Define a escala local para que a escala no MUNDO seja <paramref name="worldScale"/> (uniforme).</summary>

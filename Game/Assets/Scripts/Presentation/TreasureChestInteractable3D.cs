@@ -146,6 +146,14 @@ namespace PlanetDiscover.Presentation
             // a troca fica escondida no pico do brilho + sopro de névoa dourada.
             if (VisualRoot != null)
                 VisualRoot.localScale = _restLocalScale;
+
+            // Baú articulado: a tampa do próprio baú abre (0→105° em 0,6 s, ease-out); no load já fica aberta.
+            var hinge = useOpenMesh && OpenModelRoot != null ? OpenModelRoot.GetComponent<ChestLidHinge>() : null;
+            if (hinge != null)
+            {
+                if (playImpactFx) hinge.PlayOpen();
+                else hinge.SetOpenInstant(true);
+            }
             if (opened && playImpactFx)
                 EnsureGoldMist()?.PlayOpenBurst();
         }

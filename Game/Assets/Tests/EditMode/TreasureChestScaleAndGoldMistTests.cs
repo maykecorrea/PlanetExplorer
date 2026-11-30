@@ -129,6 +129,89 @@ namespace PlanetDiscover.Tests.EditMode
             }
         }
 
+        private static Bounds BoundsOf(params Transform[] parts)
+        {
+            bool any = false; Bounds acc = default;
+            foreach (var t in parts)
+            {
+                if (t == null) continue;
+                Assert.IsTrue(TreasureChestModelFit.TryGetMeshBoundsIn(t, null, out var b), t.name);
+                if (!any) { acc = b; any = true; } else acc.Encapsulate(b);
+            }
+            Assert.IsTrue(any);
+            return acc;
+        }
+
+        [Test]
+        public void HingedChest_IsTheClosedChest_SameLookSameBounds_AndLidOpens105()
+        {
+            var closedPrefab = TreasureChestWorldController.LoadCustomChestPrefab();
+            var hingedPrefab = TreasureChestWorldController.LoadHingedChestPrefab();
+            Assert.IsNotNull(hingedPrefab, "FBX articulado (fechado com tampa na dobradiça) deve existir");
+            var root = new GameObject("HingeRoot");
+            try
+            {
+                root.transform.SetPositionAndRotation(new Vector3(-4f, 0.45f, 7f), Quaternion.Euler(0f, 130f, 0f));
+                var closed = Object.Instantiate(closedPrefab, root.transform);
+                closed.transform.localPosition = Vector3.zero;
+                closed.transform.localRotation = Quaternion.identity;
+                TreasureChestModelFit.ApplyUniformWorldScale(closed.transform, TreasureChestModelFit.CommonWorldScale);
+                var closedMat = closed.GetComponentInChildren<Renderer>().sharedMaterial;
+
+                var open = TreasureChestWorldController.AttachOpenChestModel(root.transform, closed.transform);
+                Assert.IsNotNull(open);
+                open.gameObject.SetActive(true);
+                var hinge = open.GetComponent<ChestLidHinge>();
+                Assert.IsNotNull(hinge, "aberto = baú articulado com dobradiça");
+                var baseT = ChestLidHinge.FindDeep(open, ChestLidHinge.BaseName);
+                var lid = hinge.Lid;
+                Assert.IsNotNull(baseT); Assert.IsNotNull(lid);
+
+                // Mesmo visual: base, tampa e forro com o MESMO material do fechado; pilha com o do tesouro.
+                foreach (var r in open.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r.name.StartsWith(ChestLidHinge.LootNamePrefix)) Assert.AreNotSame(closedMat, r.sharedMaterial);
+                    else Assert.AreSame(closedMat, r.sharedMaterial, r.name + " tem que usar o material do fechado");
+                }
+
+                // Tampa a 0°: base + tampa == fechado (troca invisível).
+                hinge.SetOpenInstant(false);
+                var cb = WorldBounds(closed.transform);
+                var hb = BoundsOf(baseT, lid);
+                Assert.AreEqual(cb.size.x, hb.size.x, 0.02f);
+                Assert.AreEqual(cb.size.y, hb.size.y, 0.02f);
+                Assert.AreEqual(cb.size.z, hb.size.z, 0.02f);
+                Assert.Less(Vector3.Distance(cb.center, hb.center), 0.02f, "articulado fechado = fechado");
+
+                // Abre 105°: tampa sobe e vai para trás; a base não mexe.
+                var baseBefore = WorldBounds(baseT);
+                var lidClosed = WorldBounds(lid);
+                hinge.SetOpenInstant(true);
+                Assert.AreEqual(ChestLidHinge.OpenAngleDegrees, hinge.CurrentAngle, 1e-3f);
+                var lidOpen = WorldBounds(lid);
+                Assert.Greater(lidOpen.max.y, lidClosed.max.y + 0.4f, "tampa levantou");
+                Assert.Less(Vector3.Distance(baseBefore.center, WorldBounds(baseT).center), 1e-4f);
+                AssertSameBase(cb, WorldBounds(baseT));
+
+                // Animação 0 → 105° em 0,6 s, ease-out (rápida no começo, assenta no fim).
+                Assert.AreEqual(0f, ChestLidHinge.EvaluateAngle(0f), 1e-4f);
+                Assert.AreEqual(105f, ChestLidHinge.EvaluateAngle(0.6f), 1e-3f);
+                Assert.Greater(ChestLidHinge.EvaluateAngle(0.3f), 105f * 0.5f + 20f, "ease-out");
+                float prev = -1f;
+                for (float t = 0f; t <= 0.6f; t += 0.05f)
+                {
+                    float a = ChestLidHinge.EvaluateAngle(t);
+                    Assert.GreaterOrEqual(a, prev); prev = a;
+                }
+                hinge.PlayOpen();
+                Assert.IsTrue(hinge.IsAnimating);
+                for (int i = 0; i < 30; i++) hinge.Step(1f / 30f);
+                Assert.IsFalse(hinge.IsAnimating);
+                Assert.AreEqual(105f, hinge.CurrentAngle, 1e-3f);
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+
         [Test]
         public void KharDunScenes_PlaceClosedChestAtCommonWorldScale()
         {
