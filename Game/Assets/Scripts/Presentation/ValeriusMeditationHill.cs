@@ -338,8 +338,41 @@ namespace PlanetDiscover.Presentation
                 var go = UnityEngine.Object.Instantiate(prefab, group, false);
                 go.name = $"{KneelSwordName}_{i}";
                 foreach (var c in go.GetComponentsInChildren<Collider>(true)) UnityEngine.Object.DestroyImmediate(c);
+                DressSwordMaterials(go);
                 PlantSword(go, entry, radial, tilt, len, ang);
                 res.PropCount++;
+            }
+        }
+
+        private static Material _ringSteel;
+        /// <summary>
+        /// Material sem textura (sai branco chapado fora do pipeline do equipamento) vira aço escuro envelhecido;
+        /// os que já têm textura ficam como estão.
+        /// </summary>
+        private static void DressSwordMaterials(GameObject go)
+        {
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i];
+                    bool textured = m != null && ((m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") != null) || (m.HasProperty("_MainTex") && m.GetTexture("_MainTex") != null));
+                    if (textured) continue;
+                    if (_ringSteel == null)
+                    {
+                        var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                        _ringSteel = new Material(sh) { name = "PD_RingSword_DarkSteel" };
+                        if (_ringSteel.HasProperty("_BaseColor")) _ringSteel.SetColor("_BaseColor", new Color(0.16f, 0.15f, 0.15f));
+                        if (_ringSteel.HasProperty("_Color")) _ringSteel.SetColor("_Color", new Color(0.16f, 0.15f, 0.15f));
+                        if (_ringSteel.HasProperty("_Metallic")) _ringSteel.SetFloat("_Metallic", 0.85f);
+                        if (_ringSteel.HasProperty("_Smoothness")) _ringSteel.SetFloat("_Smoothness", 0.42f);
+                    }
+                    mats[i] = _ringSteel;
+                    changed = true;
+                }
+                if (changed) r.sharedMaterials = mats;
             }
         }
 

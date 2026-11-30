@@ -18,7 +18,7 @@ namespace PlanetDiscover.Presentation
         public const string SlabName = "Outcrop_Slab";
         public const float MaxHeightAbovePlateau = 0.42f;
         public static readonly Color VeinColor = new Color(1.0f, 0.36f, 0.06f);
-        public const float VeinEmission = 0.95f;
+        public const float VeinEmission = 0.5f;
 
         private static Texture2D _albedo, _emission;
         private static Material _rockMat, _slabMat;
@@ -235,7 +235,7 @@ namespace PlanetDiscover.Presentation
         public static Material SlabMaterial()
         {
             if (_slabMat != null) return _slabMat;
-            _slabMat = BuildMaterial("PD_VolcanicBasalt_Slab", VeinEmission * 1.35f);
+            _slabMat = BuildMaterial("PD_VolcanicBasalt_Slab", VeinEmission * 1.25f);
             return _slabMat;
         }
 
@@ -327,7 +327,7 @@ namespace PlanetDiscover.Presentation
                     if (d < f1) { f2 = f1; f1 = d; i1 = i; } else if (d < f2) f2 = d;
                 }
                 float edge = f2 - f1;
-                bool active = (i1 * 7 + 3) % 3 != 0; // 2/3 das fronteiras têm veio
+                bool active = (i1 * 7 + 3) % 3 == 0; // só 1/3 das fronteiras tem veio (fraco e esparso)
                 float core = active ? Mathf.Clamp01(1f - edge / 0.006f) : 0f;
                 float halo = active ? Mathf.Clamp01(1f - edge / 0.03f) : 0f;
                 float flicker = 0.55f + 0.45f * ValueNoise(u * 16f, w * 16f, 16, 23);
@@ -335,7 +335,7 @@ namespace PlanetDiscover.Presentation
                 e.a = 1f;
                 em[py * N + px] = e;
                 c = Color.Lerp(c, new Color(0.30f, 0.09f, 0.03f), halo * halo * 0.6f);
-                c = Color.Lerp(c, new Color(0.9f, 0.45f, 0.12f), core * 0.8f);
+                c = Color.Lerp(c, new Color(0.75f, 0.35f, 0.1f), core * 0.6f);
                 c.a = 1f;
                 al[py * N + px] = c;
             }

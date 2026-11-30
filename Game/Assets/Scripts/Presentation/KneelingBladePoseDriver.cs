@@ -290,10 +290,16 @@ namespace PlanetDiscover.Presentation
             _blade.transform.position = palm;
         }
 
-        /// <summary>Malha real: os 0,5% vértices mais baixos encostam na pedra (joelhos/canelas sem afundar nem flutuar).</summary>
+        /// <summary>
+        /// Malha real: a joelheira do joelho de apoio encosta na pedra (os vértices mais baixos num raio de ~15 cm do
+        /// joelho), sem afundar nem flutuar. Só o joelho manda (o pé da frente e os dedos dobrados podem assentar
+        /// na pedra irregular). A pelve vai em Y absoluto: basta ajustar a "pedra" de referência (a raiz não se move).
+        /// </summary>
         private void SeatOnStone()
         {
-            var ys = new List<float>(40000);
+            if (_rLeg == null) return;
+            Vector3 knee = _rLeg.position;
+            var ys = new List<float>(4000);
             foreach (var smr in _animator.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 if (smr == null || smr.sharedMesh == null || !smr.enabled) continue;
@@ -301,16 +307,19 @@ namespace PlanetDiscover.Presentation
                 smr.BakeMesh(baked, true);
                 var vs = baked.vertices;
                 var m = smr.transform.localToWorldMatrix;
-                for (int i = 0; i < vs.Length; i += 2) ys.Add(m.MultiplyPoint3x4(vs[i]).y);
+                for (int i = 0; i < vs.Length; i++)
+                {
+                    Vector3 w = m.MultiplyPoint3x4(vs[i]);
+                    if (w.y > knee.y + 0.02f) continue;
+                    if (new Vector2(w.x - knee.x, w.z - knee.z).sqrMagnitude > 0.15f * 0.15f) continue;
+                    ys.Add(w.y);
+                }
                 if (Application.isPlaying) Destroy(baked); else DestroyImmediate(baked);
             }
-            if (ys.Count < 50) return;
+            if (ys.Count < 12) return;
             ys.Sort();
-            float low = ys[Mathf.Clamp((int)(ys.Count * 0.005f), 0, ys.Count - 1)];
-            float delta = GroundY + 0.012f - low;
-            // a pelve é posta em Y absoluto pelo IK: basta subir/descer a "pedra" de referência (a raiz não se move,
-            // então soltar a pose nunca desloca o personagem)
-            GroundY += delta;
+            float low = ys[Mathf.Clamp((int)(ys.Count * 0.02f), 0, ys.Count - 1)];
+            GroundY += GroundY + 0.008f - low;
         }
 
         /// <summary>Avalia a pose num instante (batch/captura).</summary>
