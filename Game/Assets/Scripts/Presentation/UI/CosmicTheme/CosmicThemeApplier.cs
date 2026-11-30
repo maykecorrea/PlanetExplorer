@@ -17,6 +17,7 @@ namespace PlanetDiscover.Presentation.UI
     /// </summary>
     public static class CosmicThemeApplier
     {
+        public const string SoftClass = "pd-cosmic-soft";
         public const string SkipClass = "pd-cosmic-skip";
         public const string AppliedRootClass = "pd-cosmic-applied";
 
@@ -221,7 +222,17 @@ namespace PlanetDiscover.Presentation.UI
                 skin.Chamfer = Mathf.Min(10f, Mathf.Min(l.width, l.height) * 0.3f);
                 skin.GlowPad = l.height < 40f ? 6f : 9f;
             }
-            else return;
+            else
+            {
+                // Caixa escura sem borda dentro de um painel: nada de retângulo chapado — vira vidro "facetado"
+                // (cantos assimétricos 10/3, padrão das peças neon) e mais translúcido, deixando a nebulosa do painel aparecer.
+                e.AddToClassList(SoftClass);
+                e.style.borderTopLeftRadius = 10; e.style.borderBottomRightRadius = 10;
+                e.style.borderTopRightRadius = 3; e.style.borderBottomLeftRadius = 3;
+                bg.a = Mathf.Min(bg.a, 0.45f);
+                e.style.backgroundColor = bg;
+                return;
+            }
             state.Skinned.Add(e);
         }
 

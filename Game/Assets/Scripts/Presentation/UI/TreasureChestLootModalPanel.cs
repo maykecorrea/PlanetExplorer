@@ -89,7 +89,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_bracketBadgeLabel != null)
             {
-                _bracketBadgeLabel.text = FormatBracketBadge(result.RolledBracket, isSuper);
+                _bracketBadgeLabel.text = BadgeDisplayText(FormatBracketBadge(result.RolledBracket, isSuper));
                 CosmicUi.RecolorBadge(_bracketBadge, bracketCol);
             }
 
@@ -146,7 +146,7 @@ namespace PlanetDiscover.Presentation.UI
             CosmicSkin.Attach(_modalCard, CosmicSurface.Panel, CosmicTheme.Cyan);
 
             // Selo do Super Baú (só aparece no Super).
-            _superBadge = CosmicUi.Badge("★ SUPER BAÚ DO TESOURO · DROP 3×", CosmicTheme.Gold, out _superBadgeLabel, 11);
+            _superBadge = CosmicUi.Badge("SUPER BAÚ DO TESOURO · DROP 3×", CosmicTheme.Gold, out _superBadgeLabel, 11);
             _superBadge.style.alignSelf = Align.Center;
             _superBadge.style.marginBottom = CosmicTheme.Space8;
             _superBadge.style.display = DisplayStyle.None;
@@ -161,7 +161,7 @@ namespace PlanetDiscover.Presentation.UI
             _titleLabel = CosmicUi.Title("BAÚ DO TESOURO", CosmicTheme.TextTitle, CosmicTheme.FontTitle);
             _titleLabel.style.marginRight = CosmicTheme.Space12;
             header.Add(_titleLabel);
-            _bracketBadge = CosmicUi.Badge("○ LOOT COMUM", GetBracketColor(TreasureChestRewardTier.Normal), out _bracketBadgeLabel, 12);
+            _bracketBadge = CosmicUi.Badge("LOOT COMUM", GetBracketColor(TreasureChestRewardTier.Normal), out _bracketBadgeLabel, 12);
             header.Add(_bracketBadge);
             _modalCard.Add(header);
 
@@ -289,6 +289,15 @@ namespace PlanetDiscover.Presentation.UI
             var ov = row <= MaxVisibleRows ? Overflow.Visible : Overflow.Hidden;
             _itemsContainer.style.overflow = ov;
             _itemsContainer.contentViewport.style.overflow = ov;
+            // Sem barra de rolagem quando tudo cabe (nada de trilho neon solto ao lado de 2–3 itens).
+            _itemsContainer.verticalScrollerVisibility = row <= MaxVisibleRows ? ScrollerVisibility.Hidden : ScrollerVisibility.Auto;
+        }
+
+        /// <summary>Texto do selo sem o símbolo de texto inicial (★ ✦ ◆ ● ○): o selo já tem cor/brilho da faixa.</summary>
+        public static string BadgeDisplayText(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return s;
+            return s.TrimStart('★', '✦', '◆', '●', '○', ' ');
         }
 
         private static Texture2D LoadItemThumbnail(ItemDefinition def, string itemId)

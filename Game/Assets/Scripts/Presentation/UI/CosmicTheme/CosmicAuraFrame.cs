@@ -188,11 +188,14 @@ namespace PlanetDiscover.Presentation.UI
                     float rad = Mathf.Min(minSide * (0.38f + 0.12f * b), maxR);
                     if (rad < 6f) continue;
                     Color nc = b % 2 == 0 ? _accent2 : _accent;
-                    for (int ring = 4; ring >= 1; ring--)
+                    // 12 camadas bem fracas = degradê suave (4 camadas fortes davam anéis/bandas visíveis).
+                    const int rings = 12;
+                    for (int ring = rings; ring >= 1; ring--)
                     {
-                        p2.fillColor = CosmicTheme.WithAlpha(nc, 0.022f);
+                        float k = ring / (float)rings;
+                        p2.fillColor = CosmicTheme.WithAlpha(nc, 0.0085f);
                         p2.BeginPath();
-                        p2.Arc(new Vector2(cx, cy), rad * ring / 4f, 0f, 360f);
+                        p2.Arc(new Vector2(cx, cy), rad * Mathf.Sqrt(k), 0f, 360f);
                         p2.Fill();
                     }
                 }
@@ -203,11 +206,11 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var c = r.center;
                 float rad = minSide * 0.5f;
-                for (int ring = 6; ring >= 1; ring--)
+                for (int ring = 10; ring >= 1; ring--)
                 {
-                    p2.fillColor = CosmicTheme.WithAlpha(_accent, 0.06f * (0.8f + 0.4f * pulse + 0.4f * _hover));
+                    p2.fillColor = CosmicTheme.WithAlpha(_accent, 0.036f * (0.8f + 0.4f * pulse + 0.4f * _hover));
                     p2.BeginPath();
-                    p2.Arc(c, rad * ring / 6f, 0f, 360f);
+                    p2.Arc(c, rad * Mathf.Sqrt(ring / 10f), 0f, 360f);
                     p2.Fill();
                 }
             }

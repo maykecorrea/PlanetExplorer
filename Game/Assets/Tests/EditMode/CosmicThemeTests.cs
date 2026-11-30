@@ -249,5 +249,14 @@ namespace PlanetDiscover.Tests.EditMode
             var btn = CosmicUi.EnergyButton("OK", CosmicTheme.Gold, null);
             Assert.AreEqual("OK", CosmicUi.ButtonText(btn));
         }
+    
+        [Test]
+        public void ChestBadge_ShowsTextWithoutLeadingSymbol()
+        {
+            Assert.AreEqual("LOOT COMUM (68,9%)", TreasureChestLootModalPanel.BadgeDisplayText(
+                TreasureChestLootModalPanel.FormatBracketBadge(TreasureChestRewardTier.CommonLoot, false)));
+            Assert.AreEqual("TESOURO ÉPICO (1%)", TreasureChestLootModalPanel.BadgeDisplayText(
+                TreasureChestLootModalPanel.FormatBracketBadge(TreasureChestRewardTier.Epic, false)));
+        }
     }
 }
