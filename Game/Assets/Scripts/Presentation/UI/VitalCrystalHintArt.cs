@@ -38,9 +38,9 @@ namespace PlanetDiscover.Presentation.UI
             kind == CrystalHintKind.Life ? "Textures/UI/Items/pot_heal" : "Textures/UI/Items/pot_mana";
 
         /// <summary>
-        /// Aplica o ícone oficial da poção. JPGs sem alfa (pot_heal) têm o fundo
-        /// preto recortado via blit (a textura do Resources não é readable).
-        /// O UV é apertado no frasco para ele preencher o engaste.
+        /// Aplica o ícone oficial da poção (pot_heal.png / pot_mana.png).
+        /// Se algum recorte antigo ainda vier opaco (JPG sem alfa), o fundo
+        /// preto é recortado via blit. O UV é apertado no frasco.
         /// </summary>
         public static void ApplyPotionIcon(RawImage raw, CrystalHintKind kind)
         {
