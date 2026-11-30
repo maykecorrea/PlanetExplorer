@@ -43,6 +43,10 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _leftContentContainer;
         private VisualElement _rightHeroContainer;
         private Image _hero3DImage;
+        private VisualElement _heroStageSquare;
+        private Label _heroInfoName;
+        private Label _heroInfoLevel;
+        private Label _heroInfoVitals;
         private float _inventoryCellStep = 40f;
         private CharacterModalTab _activeTab = CharacterModalTab.Attributes;
         private CoreAttributeType _selectedAttribute = CoreAttributeType.Strength;
@@ -115,6 +119,7 @@ namespace PlanetDiscover.Presentation.UI
             if (tab == CharacterModalTab.Inventory) PlanetDiscover.Presentation.Audio.SfxBus.HintNextPanel(PlanetDiscover.Presentation.Audio.SfxBus.InventoryPanelHint); // abre na aba Inventário: ui/inventory_open (SfxEventRouter)
             _ui.OpenExclusive(ExclusivePanelId.SplitCharacterModal);
             ApplySidebarLayoutFromOverlay();
+            SyncTabActiveVisuals();
             RefreshActiveTabContent();
             if (_heroStage != null)
                 _heroStage.RenderSingleFrame();
@@ -207,10 +212,7 @@ namespace PlanetDiscover.Presentation.UI
             panel.AddToClassList("pd-inventory-sidebar");
             panel.pickingMode = PickingMode.Position;
             _sidebarPanel = panel;
-            if (Resources.Load<Texture2D>("Textures/UI/panels/frame_modal_split") != null)
-                _ui.ApplyArtIfPresent(panel, "frame_modal_split");
-            else
-                _ui.ApplyArtIfPresent(panel, "bg_panel_clean_dark");
+            ApplySidebarOrnateFrame(panel);
 
             // Header
             var header = new VisualElement();
@@ -230,17 +232,18 @@ namespace PlanetDiscover.Presentation.UI
             header.Add(closeBtn);
             panel.Add(header);
 
-            // Barra de Abas (quebra linha na barra estreita)
+            // Barra de Abas: as 5 abas sempre numa linha só (ícone sobre o rótulo, larguras iguais).
             var tabsBar = new VisualElement();
+            tabsBar.name = "character_sidebar_tabs";
             tabsBar.AddToClassList("pd-tabs-bar");
-            tabsBar.style.flexWrap = Wrap.Wrap;
-            tabsBar.style.justifyContent = Justify.FlexStart;
+            tabsBar.style.flexWrap = Wrap.NoWrap;
+            tabsBar.style.flexShrink = 0;
 
-            CreateTabButton(tabsBar, CharacterModalTab.Inventory, "INVENTÁRIO", "Textures/UI/Tabs/tab_inventory");
-            CreateTabButton(tabsBar, CharacterModalTab.Equipment, "EQUIP.", "Textures/UI/Tabs/tab_equipment");
-            CreateTabButton(tabsBar, CharacterModalTab.Consumables, "ITENS", "Textures/UI/Tabs/tab_consumables");
-            CreateTabButton(tabsBar, CharacterModalTab.SkillTree, "MAGIAS", "Textures/UI/Tabs/tab_skilltree");
-            CreateTabButton(tabsBar, CharacterModalTab.Attributes, "LEVEL UP", "Textures/UI/Tabs/tab_attributes");
+            CreateTabButton(tabsBar, CharacterModalTab.Inventory, "INVENTÁRIO", "Textures/UI/Tabs/tab_inventory_icon");
+            CreateTabButton(tabsBar, CharacterModalTab.Equipment, "EQUIP.", "Textures/UI/Tabs/tab_equipment_icon");
+            CreateTabButton(tabsBar, CharacterModalTab.Consumables, "ITENS", "Textures/UI/Tabs/tab_consumables_icon");
+            CreateTabButton(tabsBar, CharacterModalTab.SkillTree, "MAGIAS", "Textures/UI/Tabs/tab_skilltree_icon");
+            CreateTabButton(tabsBar, CharacterModalTab.Attributes, "NÍVEL", "Textures/UI/Tabs/tab_attributes_icon");
 
             panel.Add(tabsBar);
 
@@ -250,7 +253,13 @@ namespace PlanetDiscover.Presentation.UI
             split.AddToClassList("pd-sidebar-split");
 
             _leftContentContainer = new VisualElement();
+            _leftContentContainer.name = "character_sidebar_content";
             _leftContentContainer.AddToClassList("pd-split-left");
+            // O conteúdo de cada aba fica recortado dentro do painel (nada vaza pela borda).
+            _leftContentContainer.style.overflow = Overflow.Hidden;
+            _leftContentContainer.style.flexGrow = 1;
+            _leftContentContainer.style.flexShrink = 1;
+            _leftContentContainer.style.minHeight = 0;
 
             _rightHeroContainer = new VisualElement();
             _rightHeroContainer.AddToClassList("pd-split-right");
@@ -284,7 +293,8 @@ namespace PlanetDiscover.Presentation.UI
                 _sidebarPanel.style.position = Position.Absolute;
                 _sidebarPanel.style.right = InventorySidebarLayout.HorizontalMargin;
                 _sidebarPanel.style.top = geo.TopMargin;
-                _sidebarPanel.style.bottom = geo.BottomMargin;
+                // Sob medida: a altura acompanha o conteúdo da aba, limitada ao espaço livre da tela.
+                _sidebarPanel.style.bottom = StyleKeyword.Auto;
                 _sidebarPanel.style.width = geo.Width;
                 _sidebarPanel.style.height = StyleKeyword.Auto;
                 _sidebarPanel.style.maxHeight = geo.Height;
@@ -292,20 +302,20 @@ namespace PlanetDiscover.Presentation.UI
                 _sidebarPanel.style.maxWidth = InventorySidebarLayout.MaxWidth;
             }
 
-            float heroH = Mathf.Clamp(geo.Height * 0.22f, 140f, 210f);
+            float heroH = InventorySidebarLayout.HeroPreviewHeight(geo.Height);
             if (_heroPedestalBox != null)
             {
                 _heroPedestalBox.style.width = Length.Percent(100);
                 _heroPedestalBox.style.height = heroH;
-                _heroPedestalBox.style.maxWidth = geo.Width - 24f;
             }
-            if (_hero3DImage != null)
+            if (_heroStageSquare != null)
             {
-                _hero3DImage.style.width = Length.Percent(100);
-                _hero3DImage.style.height = Mathf.Max(100f, heroH - 8f);
+                // Palco quadrado (arte do pedestal 1:1); o RenderTexture 4:5 entra centrado, sem esticar.
+                _heroStageSquare.style.width = heroH;
+                _heroStageSquare.style.height = heroH;
             }
 
-            float newStep = InventorySidebarLayout.CellStepForWidth(geo.Width);
+            float newStep = InventorySidebarLayout.CellStepFor(geo.Width, geo.Height, heroH);
             bool cellChanged = !Mathf.Approximately(newStep, _inventoryCellStep);
             _inventoryCellStep = newStep;
 
@@ -319,30 +329,114 @@ namespace PlanetDiscover.Presentation.UI
         {
             var btn = new Button(() => SelectTab(tab)) { text = "" };
             btn.AddToClassList("pd-tab-btn");
-            btn.style.flexDirection = FlexDirection.Row;
+            btn.tooltip = label;
+            btn.style.flexDirection = FlexDirection.Column;
             btn.style.alignItems = Align.Center;
             btn.style.justifyContent = Justify.Center;
+            btn.style.flexGrow = 1;
+            btn.style.flexShrink = 1;
+            btn.style.flexBasis = 0;
+            btn.style.minWidth = 0;
+
+            // Halo de destaque da aba ativa (UITK não tem box-shadow): dois discos concêntricos
+            // dourados translúcidos atrás do ícone, visíveis só na aba ativa (ver ApplyTabActiveVisual).
+            var iconWrap = new VisualElement { name = "character_tab_icon_wrap" };
+            iconWrap.style.width = TabIconSize;
+            iconWrap.style.height = TabIconSize;
+            iconWrap.style.marginBottom = 3;
+            iconWrap.style.flexShrink = 0;
+            iconWrap.style.overflow = Overflow.Visible;
+            iconWrap.pickingMode = PickingMode.Ignore;
+
+            var glow = new VisualElement { name = "character_tab_glow" };
+            glow.pickingMode = PickingMode.Ignore;
+            glow.style.position = Position.Absolute;
+            float outer = TabIconSize + 18f;
+            glow.style.width = outer; glow.style.height = outer;
+            glow.style.left = -9f; glow.style.top = -9f;
+            SetRadius(glow, outer * 0.5f);
+            glow.style.backgroundColor = new Color(0.83f, 0.69f, 0.22f, 0.16f);
+            var glowCore = new VisualElement();
+            glowCore.pickingMode = PickingMode.Ignore;
+            glowCore.style.position = Position.Absolute;
+            float inner = TabIconSize + 6f;
+            glowCore.style.width = inner; glowCore.style.height = inner;
+            glowCore.style.left = 6f; glowCore.style.top = 6f;
+            SetRadius(glowCore, inner * 0.5f);
+            glowCore.style.backgroundColor = new Color(1f, 0.85f, 0.4f, 0.26f);
+            glow.Add(glowCore);
+            glow.style.display = DisplayStyle.None;
+            iconWrap.Add(glow);
 
             var iconTex = Resources.Load<Texture2D>(iconResourcePath);
             if (iconTex != null)
             {
-                var iconEl = new VisualElement();
-                iconEl.style.width = 26;
-                iconEl.style.height = 26;
-                iconEl.style.marginRight = 6;
-                iconEl.style.flexShrink = 0;
+                var iconEl = new VisualElement { name = "character_tab_icon" };
+                iconEl.style.position = Position.Absolute;
+                iconEl.style.left = 0; iconEl.style.top = 0; iconEl.style.right = 0; iconEl.style.bottom = 0;
                 iconEl.style.backgroundImage = new StyleBackground(iconTex);
-                btn.Add(iconEl);
+                // Ícones *_icon.png já vêm recortados (sem a margem transparente do original 143x192/192x192),
+                // então a arte ocupa ~TabIconSize px de verdade (antes ~15–20 px visíveis dentro de 28).
+                iconEl.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+                iconEl.pickingMode = PickingMode.Ignore;
+                iconWrap.Add(iconEl);
             }
+            btn.Add(iconWrap);
 
-            var lbl = new Label(label);
-            lbl.style.fontSize = 11;
+            var lbl = new Label(label) { name = "character_tab_label" };
+            lbl.style.fontSize = TabLabelFontSize;
             lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             lbl.style.color = new Color(0.92f, 0.96f, 1f);
+            lbl.style.whiteSpace = WhiteSpace.NoWrap;
+            lbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            lbl.style.overflow = Overflow.Hidden;
+            lbl.style.textOverflow = TextOverflow.Ellipsis;
+            lbl.style.maxWidth = Length.Percent(100);
+            lbl.style.marginLeft = 0; lbl.style.marginRight = 0;
+            lbl.style.paddingLeft = 0; lbl.style.paddingRight = 0;
+            lbl.pickingMode = PickingMode.Ignore;
             btn.Add(lbl);
 
             bar.Add(btn);
             _tabButtons[tab] = btn;
+        }
+
+        public const float TabIconSize = 28f;
+        public const float TabLabelFontSize = 11f;
+
+        private static void SetRadius(VisualElement el, float r)
+        {
+            el.style.borderTopLeftRadius = r; el.style.borderTopRightRadius = r;
+            el.style.borderBottomLeftRadius = r; el.style.borderBottomRightRadius = r;
+        }
+
+        /// <summary>
+        /// Destaque da aba ativa: halo dourado atrás do ícone + rótulo dourado com brilho + borda de acento.
+        /// Inline só na aba ativa; nas inativas os estilos inline são limpos para o tema global (USS) mandar.
+        /// </summary>
+        private static void ApplyTabActiveVisual(VisualElement btn, bool active)
+        {
+            var glow = btn.Q<VisualElement>("character_tab_glow");
+            if (glow != null) glow.style.display = active ? DisplayStyle.Flex : DisplayStyle.None;
+            var lbl = btn.Q<Label>("character_tab_label");
+            if (lbl != null)
+            {
+                lbl.style.color = active ? new Color(1f, 0.95f, 0.7f) : new Color(0.92f, 0.96f, 1f);
+                lbl.style.textShadow = active
+                    ? new TextShadow { offset = Vector2.zero, blurRadius = 6f, color = new Color(1f, 0.8f, 0.3f, 0.9f) }
+                    : new StyleTextShadow(StyleKeyword.Null);
+            }
+            var accent = new Color(0.83f, 0.69f, 0.22f, 1f);
+            if (active)
+            {
+                btn.style.borderTopColor = accent; btn.style.borderBottomColor = accent;
+                btn.style.borderLeftColor = accent; btn.style.borderRightColor = accent;
+            }
+            else
+            {
+                btn.style.borderTopColor = StyleKeyword.Null; btn.style.borderBottomColor = StyleKeyword.Null;
+                btn.style.borderLeftColor = StyleKeyword.Null; btn.style.borderRightColor = StyleKeyword.Null;
+            }
         }
 
         public void SelectTab(CharacterModalTab tab)
@@ -350,14 +444,23 @@ namespace PlanetDiscover.Presentation.UI
             CancelActiveBagDrag();
             HideHoverComparisonTooltip();
             _activeTab = tab;
+            SyncTabActiveVisuals();
+            RefreshActiveTabContent();
+        }
+
+        /// <summary>Marca a aba de _activeTab como ativa (classe + glow). Antes só SelectTab fazia isso,
+        /// então abrir a ficha por Open(tab) (tecla C/I/P) deixava nenhuma aba destacada.</summary>
+        private void SyncTabActiveVisuals()
+        {
             foreach (var kvp in _tabButtons)
             {
-                if (kvp.Key == tab)
+                bool active = kvp.Key == _activeTab;
+                if (active)
                     kvp.Value.AddToClassList("pd-tab-btn-active");
                 else
                     kvp.Value.RemoveFromClassList("pd-tab-btn-active");
+                ApplyTabActiveVisual(kvp.Value, active);
             }
-            RefreshActiveTabContent();
         }
 
         private void RebuildLeftContent() => RefreshActiveTabContent();
@@ -366,6 +469,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_leftContentContainer == null) return;
             _leftContentContainer.Clear();
+            RefreshHeroInfo();
 
             switch (_activeTab)
             {
@@ -379,13 +483,53 @@ namespace PlanetDiscover.Presentation.UI
                     BuildConsumablesView(_leftContentContainer);
                     break;
                 case CharacterModalTab.SkillTree:
-                    BuildSkillTreeView(_leftContentContainer);
+                    BuildSkillTreeView(CreateTabScroll(_leftContentContainer));
                     break;
                 case CharacterModalTab.Attributes:
                 default:
-                    BuildAttributesView(_leftContentContainer);
+                    BuildAttributesView(CreateTabScroll(_leftContentContainer));
                     break;
             }
+        }
+
+        /// <summary>Rolagem vertical da aba (sem barra horizontal), ocupando o espaço livre do painel.</summary>
+        private static VisualElement CreateTabScroll(VisualElement host)
+        {
+            var scroll = new ScrollView(ScrollViewMode.Vertical);
+            scroll.name = "character_tab_scroll";
+            scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            scroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            scroll.style.flexGrow = 1;
+            scroll.style.flexShrink = 1;
+            scroll.style.minHeight = 0;
+            host.Add(scroll);
+            return scroll.contentContainer;
+        }
+
+        /// <summary>Moldura ornamentada oficial (frame_panel_main em 9-slice), a mesma do seletor de retrato.</summary>
+        private static void ApplySidebarOrnateFrame(VisualElement panel)
+        {
+            var tex = Resources.Load<Texture2D>(HudUiKit.TexPanelMain);
+            if (tex == null) return;
+            PdOrnateFrameStyle.ApplySliced(panel, tex, CharacterPortraitPicker.FrameSlice, CharacterPortraitPicker.FrameSlice,
+                CharacterPortraitPicker.FrameSlice, CharacterPortraitPicker.FrameSlice);
+            panel.style.unitySliceScale = InventorySidebarLayout.FrameSliceScale;
+            panel.AddToClassList("pd-frame-card");
+            panel.AddToClassList("pd-has-art-bg");
+            panel.style.backgroundColor = Color.clear;
+            SetBorderWidth(panel.style, 0f);
+            SetBorderRadius(panel.style, 0f);
+            SetPadding(panel.style, InventorySidebarLayout.FramePadding);
+        }
+
+        private void RefreshHeroInfo()
+        {
+            if (_heroInfoName == null) return;
+            _heroInfoName.text = _unit != null && !string.IsNullOrEmpty(_unit.Name) ? _unit.Name : "Herói";
+            _heroInfoLevel.text = $"Nível {(_unit != null ? _unit.Level : 1)}";
+            _heroInfoVitals.text = _unit != null
+                ? $"<color=#FF6B6B>HP</color> {_unit.CurrentHp}/{_unit.MaxHp}\n<color=#6CB8FF>MP</color> {_unit.CurrentMp}/{_unit.MaxMp}"
+                : "";
         }
 
         // =========================================================================
@@ -396,21 +540,23 @@ namespace PlanetDiscover.Presentation.UI
             var titleBox = new VisualElement();
             titleBox.style.marginBottom = 10;
 
-            var lvlTitle = new Label("Level Up!");
+            var lvlTitle = new Label("Subir de Nível");
             lvlTitle.AddToClassList("pd-title");
-            lvlTitle.style.fontSize = 24;
+            lvlTitle.style.fontSize = 18;
             lvlTitle.style.color = new Color(0.98f, 0.85f, 0.36f);
 
             var subDesc = new Label("Distribua seus pontos ganhos para aprimorar as capacidades vitais do seu herói.");
             subDesc.AddToClassList("pd-subtitle");
             subDesc.style.marginBottom = 8;
+            subDesc.style.whiteSpace = WhiteSpace.Normal;
 
             int unspent = _unit != null ? _unit.UnspentAttributePoints : 0;
-            var pointsLabel = new Label($"{unspent} Point Remaining");
+            var pointsLabel = new Label(FormatRemainingPoints(unspent));
             pointsLabel.AddToClassList("pd-status-pill");
             pointsLabel.style.fontSize = 15;
             pointsLabel.style.color = unspent > 0 ? new Color(1.0f, 0.9f, 0.4f) : new Color(0.7f, 0.8f, 0.9f);
             pointsLabel.style.marginBottom = 12;
+            pointsLabel.style.alignSelf = Align.FlexStart;
 
             titleBox.Add(lvlTitle);
             titleBox.Add(subDesc);
@@ -420,10 +566,10 @@ namespace PlanetDiscover.Presentation.UI
             var attrList = new VisualElement();
             attrList.style.marginBottom = 12;
 
-            BuildAttributeRow(attrList, CoreAttributeType.Strength, "Strength", _unit != null ? _unit.Strength : 10);
-            BuildAttributeRow(attrList, CoreAttributeType.Intelligence, "Intelligence", _unit != null ? _unit.Intelligence : 10);
-            BuildAttributeRow(attrList, CoreAttributeType.Dexterity, "Dexterity", _unit != null ? _unit.Dexterity : 10);
-            BuildAttributeRow(attrList, CoreAttributeType.Stamina, "Stamina", _unit != null ? _unit.Stamina : 10);
+            BuildAttributeRow(attrList, CoreAttributeType.Strength, AttributeNamePt(CoreAttributeType.Strength), _unit != null ? _unit.Strength : 10);
+            BuildAttributeRow(attrList, CoreAttributeType.Intelligence, AttributeNamePt(CoreAttributeType.Intelligence), _unit != null ? _unit.Intelligence : 10);
+            BuildAttributeRow(attrList, CoreAttributeType.Dexterity, AttributeNamePt(CoreAttributeType.Dexterity), _unit != null ? _unit.Dexterity : 10);
+            BuildAttributeRow(attrList, CoreAttributeType.Stamina, AttributeNamePt(CoreAttributeType.Stamina), _unit != null ? _unit.Stamina : 10);
 
             root.Add(attrList);
 
@@ -446,8 +592,8 @@ namespace PlanetDiscover.Presentation.UI
             statsGrid.style.flexWrap = Wrap.Wrap;
             statsGrid.style.marginTop = 12;
 
-            AddStatPill(statsGrid, $"Max HP: {(_unit != null ? _unit.MaxHp : 100)}");
-            AddStatPill(statsGrid, $"Max MP: {(_unit != null ? _unit.MaxMp : 50)}");
+            AddStatPill(statsGrid, $"HP máx.: {(_unit != null ? _unit.MaxHp : 100)}");
+            AddStatPill(statsGrid, $"MP máx.: {(_unit != null ? _unit.MaxMp : 50)}");
             AddStatPill(statsGrid, $"Dano Físico: {(_unit != null ? _unit.EffectiveAtk : 20)}");
             AddStatPill(statsGrid, $"Dano Mágico: {(_unit != null ? _unit.EffectiveMag : 15)}");
             AddStatPill(statsGrid, $"Defesa: {(_unit != null ? _unit.EffectiveDef : 10)}");
@@ -533,18 +679,75 @@ namespace PlanetDiscover.Presentation.UI
             parent.Add(row);
         }
 
+        private static readonly System.Globalization.CultureInfo PtBr = new System.Globalization.CultureInfo("pt-BR");
+
+        /// <summary>"0 pontos restantes", "1 ponto restante", "2 pontos restantes".</summary>
+        public static string FormatRemainingPoints(int points)
+        {
+            return points == 1 ? "1 ponto restante" : $"{points} pontos restantes";
+        }
+
+        public static string AttributeNamePt(CoreAttributeType attr)
+        {
+            switch (attr)
+            {
+                case CoreAttributeType.Strength: return "Força";
+                case CoreAttributeType.Intelligence: return "Inteligência";
+                case CoreAttributeType.Dexterity: return "Destreza";
+                case CoreAttributeType.Stamina: return "Vitalidade";
+                default: return attr.ToString();
+            }
+        }
+
+        /// <summary>Nomes de efeitos em PT-BR (lore Crônicas do Éter Partido), sem nome de enum em inglês na ficha.</summary>
+        public static string StatusNamePt(StatusEffectType t)
+        {
+            switch (t)
+            {
+                case StatusEffectType.Burn: return "Queimadura";
+                case StatusEffectType.Poison: return "Radiação";
+                case StatusEffectType.Slow: return "Desaceleração";
+                case StatusEffectType.Haste: return "Aceleração";
+                case StatusEffectType.Shield: return "Escudo";
+                case StatusEffectType.Stun: return "Atordoamento";
+                case StatusEffectType.Protect: return "Campo Físico";
+                case StatusEffectType.Shell: return "Campo Arcano";
+                case StatusEffectType.Regen: return "Nanoregeneração";
+                case StatusEffectType.Reraise: return "Backup Vital";
+                case StatusEffectType.Reflect: return "Espelho de Fase";
+                case StatusEffectType.Float: return "Antigravidade";
+                case StatusEffectType.Invisible: return "Camuflagem";
+                case StatusEffectType.Faith: return "Super-Sintonia";
+                case StatusEffectType.Blind: return "Blefe Óptico";
+                case StatusEffectType.Silence: return "Silenciador";
+                case StatusEffectType.Sleep: return "Hibernação";
+                case StatusEffectType.Immobilize: return "Âncora Gravitacional";
+                case StatusEffectType.Disable: return "Travamento Motor";
+                case StatusEffectType.Stop: return "Estase";
+                case StatusEffectType.Petrify: return "Cristalização";
+                case StatusEffectType.Confuse: return "Curto-Circuito";
+                case StatusEffectType.Berserk: return "Fúria Neural";
+                case StatusEffectType.Charm: return "Sedução Neural";
+                case StatusEffectType.Doom: return "Sentença";
+                case StatusEffectType.Toad: return "Mutação";
+                case StatusEffectType.Undead: return "Necro-Vírus";
+                case StatusEffectType.Atheist: return "Corte de Sinal";
+                default: return t.ToString();
+            }
+        }
+
         private static string GetAttributeExplanation(CoreAttributeType attr)
         {
             switch (attr)
             {
                 case CoreAttributeType.Strength:
-                    return "Strength increases melee damage and carrying capacity.\n(Força aumenta o dano físico corpo-a-corpo e o limite de peso transportável no inventário).";
+                    return "Força aumenta o dano físico corpo a corpo e o limite de peso transportável no inventário.";
                 case CoreAttributeType.Intelligence:
-                    return "Intelligence increases magic damage and maximum mana.\n(Inteligência aumenta a potência de magias elementais e a reserva de MP máxima).";
+                    return "Inteligência aumenta a potência das magias elementais e a reserva máxima de MP.";
                 case CoreAttributeType.Dexterity:
-                    return "Dexterity increases attack speed, critical chance and evasion.\n(Destreza melhora a cadência de ataque, chance de golpe crítico e esquiva física).";
+                    return "Destreza melhora a cadência de ataque, a chance de golpe crítico e a esquiva física.";
                 case CoreAttributeType.Stamina:
-                    return "Stamina increases maximum health and physical defense.\n(Vitalidade eleva a barra de vida máxima e a resistência a dano físico).";
+                    return "Vitalidade eleva a vida máxima e a resistência a dano físico.";
                 default:
                     return "";
             }
@@ -562,11 +765,16 @@ namespace PlanetDiscover.Presentation.UI
             headerRow.style.marginBottom = 10;
 
             int jp = _unit != null ? _unit.JobPoints : 0;
-            var titleLbl = new Label("ÁRVORE DE MAGIAS & HABILIDADES");
+            var titleLbl = new Label("ÁRVORE DE MAGIAS");
             titleLbl.AddToClassList("pd-title");
+            titleLbl.style.fontSize = 16;
+            titleLbl.style.flexShrink = 1;
+            titleLbl.style.whiteSpace = WhiteSpace.Normal;
 
-            var jpPill = new Label($"{jp} Job Points Disponíveis");
+            var jpPill = new Label($"{jp} JP disponíveis");
             jpPill.AddToClassList("pd-status-pill");
+            jpPill.style.flexShrink = 0;
+            jpPill.style.marginLeft = 8;
 
             headerRow.Add(titleLbl);
             headerRow.Add(jpPill);
@@ -584,15 +792,18 @@ namespace PlanetDiscover.Presentation.UI
             if (string.IsNullOrEmpty(_selectedSkillId) && catalogNodes.Count > 0)
                 _selectedSkillId = catalogNodes[0].SkillId;
 
+            // 3 colunas que ocupam a largura útil da barra (sem sobra à direita, sem vazar).
+            int nodeIndex = 0;
             foreach (var node in catalogNodes)
             {
                 var capturedNode = node;
                 var card = new VisualElement();
-                card.style.width = 130;
-                card.style.height = 90;
-                card.style.marginRight = 8;
+                card.style.width = Length.Percent(32f);
+                card.style.minHeight = 76;
+                card.style.marginRight = (nodeIndex % 3 == 2) ? Length.Percent(0f) : Length.Percent(2f);
                 card.style.marginBottom = 8;
-                SetPadding(card.style, 6);
+                nodeIndex++;
+                SetPadding(card.style, 8);
                 card.style.backgroundColor = new Color(0.06f, 0.09f, 0.16f, 0.9f);
                 SetBorderWidth(card.style, 1);
                 SetBorderColor(card.style, _selectedSkillId == capturedNode.SkillId
@@ -613,8 +824,8 @@ namespace PlanetDiscover.Presentation.UI
                 iconRow.style.marginBottom = 4;
 
                 var thumbEl = new VisualElement();
-                thumbEl.style.width = 40;
-                thumbEl.style.height = 40;
+                thumbEl.style.width = 36;
+                thumbEl.style.height = 36;
                 thumbEl.style.flexShrink = 0;
                 SetBorderWidth(thumbEl.style, 1);
                 SetBorderColor(thumbEl.style, new Color(0.95f, 0.80f, 0.34f, 0.75f));
@@ -637,12 +848,15 @@ namespace PlanetDiscover.Presentation.UI
                 nameLbl.style.fontSize = 11;
                 nameLbl.style.color = new Color(0.95f, 0.95f, 1f);
                 nameLbl.style.flexGrow = 1;
+                nameLbl.style.flexShrink = 1;
+                nameLbl.style.minWidth = 0;
+                nameLbl.style.whiteSpace = WhiteSpace.Normal;
 
                 iconRow.Add(thumbEl);
                 iconRow.Add(nameLbl);
                 card.Add(iconRow);
 
-                var rankLbl = new Label($"Rank: {curRank} / {capturedNode.MaxRank}");
+                var rankLbl = new Label($"Nível {curRank}/{capturedNode.MaxRank}");
                 rankLbl.style.fontSize = 10;
                 rankLbl.style.color = curRank > 0 ? new Color(0.3f, 0.9f, 0.6f) : new Color(0.7f, 0.7f, 0.7f);
                 card.Add(rankLbl);
@@ -659,23 +873,23 @@ namespace PlanetDiscover.Presentation.UI
                 var tooltip = new VisualElement();
                 tooltip.AddToClassList("pd-dark-tooltip");
 
-                var tName = new Label($"Name: {selectedNode.TitleEn}");
+                var tName = new Label($"{selectedNode.TitlePt}");
                 tName.style.fontSize = 15;
                 tName.style.color = new Color(0.98f, 0.85f, 0.36f);
                 tName.style.unityFontStyleAndWeight = FontStyle.Bold;
 
-                var tReq = new Label($"Req'd Level: {selectedNode.RequiredLevel}");
+                var tReq = new Label($"Nível exigido: {selectedNode.RequiredLevel}");
                 tReq.style.fontSize = 12;
                 tReq.style.color = new Color(0.8f, 0.88f, 1f);
 
-                var tDetails = new Label($"Details: Custo {selectedNode.MpCost} MP · Custo {selectedNode.JpCostPerRank} JP · {selectedNode.DescriptionPt}");
+                var tDetails = new Label($"Custo: {selectedNode.MpCost} MP · {selectedNode.JpCostPerRank} JP por nível · {selectedNode.DescriptionPt}");
                 tDetails.style.fontSize = 12;
                 tDetails.style.color = new Color(0.85f, 0.85f, 0.85f);
                 tDetails.style.whiteSpace = WhiteSpace.Normal;
 
                 int nextRank = SkillTreeSystem.GetRank(_unit, selectedNode.SkillId) + 1;
                 float nextMult = SkillTreeSystem.GetRankPowerMultiplier(nextRank);
-                var tNext = new Label($"Next Rank ({nextRank}): Power x{nextMult:F2}");
+                var tNext = new Label($"Próximo nível ({nextRank}): poder x{nextMult.ToString("F2", PtBr)}");
                 tNext.style.fontSize = 12;
                 tNext.style.color = new Color(0.4f, 0.95f, 0.7f);
 
@@ -1015,8 +1229,10 @@ namespace PlanetDiscover.Presentation.UI
             gridWrapper.Add(_dragGhostEl);
 
             var gridScroll = new ScrollView(ScrollViewMode.Vertical);
-            gridScroll.style.flexGrow = 1;
-            gridScroll.style.maxHeight = 360;
+            gridScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            gridScroll.style.flexGrow = 0;
+            gridScroll.style.flexShrink = 1;
+            gridScroll.style.minHeight = 0;
             gridScroll.style.marginTop = 4;
             gridScroll.Add(gridWrapper);
             root.Add(gridScroll);
@@ -1097,11 +1313,8 @@ namespace PlanetDiscover.Presentation.UI
                 root.Add(actionBar);
             }
 
-            var hint = new Label("Grade 10×8 Tetris: Arraste para mover/trocar (Drag-and-Drop) · Passe o mouse para Comparar com Equipado · Duplo-clique para Equipar/Usar.");
-            hint.AddToClassList("pd-subtitle");
-            hint.style.marginTop = 10;
-            hint.style.alignSelf = Align.Center;
-            root.Add(hint);
+            // Dica de uso no hover da grade (sem texto fixo ocupando altura sob a mochila).
+            gridScroll.tooltip = "Arraste para mover/trocar · Passe o mouse para comparar com o equipado · Duplo-clique para equipar/usar";
         }
 
         // =========================================================================
@@ -1205,7 +1418,7 @@ namespace PlanetDiscover.Presentation.UI
                 _feedback?.ShowToast(
                     string.IsNullOrEmpty(swappedId)
                         ? $"Item movido para ({gx + 1}, {gy + 1})!"
-                        : $"Swap concluído na grade ({gx + 1}, {gy + 1})!",
+                        : $"Itens trocados na grade ({gx + 1}, {gy + 1})!",
                     CombatFeedbackStyle.AchievementToast, 1.3f);
             }
             else
@@ -1340,8 +1553,10 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         private void BuildEquipmentView(VisualElement root)
         {
-            var title = new Label("EQUIPAMENTOS DO HERÓI (11 SLOTS)");
+            var title = new Label("EQUIPAMENTOS DO HERÓI (11 ESPAÇOS)");
             title.AddToClassList("pd-title");
+            title.style.fontSize = 16; // mesmo tamanho dos títulos das outras abas da barra
+            title.style.marginBottom = 8;
             root.Add(title);
 
             // Barra de atributos efetivos em tempo real
@@ -1354,10 +1569,10 @@ namespace PlanetDiscover.Presentation.UI
                 statsRow.style.marginBottom = 4;
                 AddStatPill(statsRow, $"HP {_unit.CurrentHp}/{_unit.MaxHp}");
                 AddStatPill(statsRow, $"MP {_unit.CurrentMp}/{_unit.MaxMp}");
-                AddStatPill(statsRow, $"ATK {_unit.EffectiveAtk}");
+                AddStatPill(statsRow, $"ATQ {_unit.EffectiveAtk}");
                 AddStatPill(statsRow, $"MAG {_unit.EffectiveMag}");
                 AddStatPill(statsRow, $"DEF {_unit.EffectiveDef}");
-                AddStatPill(statsRow, $"SPD {_unit.EffectiveSpeed}");
+                AddStatPill(statsRow, $"VEL {_unit.EffectiveSpeed}");
                 root.Add(statsRow);
 
                 var gear = GearPassiveEffectsEngine.Evaluate(_unit);
@@ -1380,7 +1595,7 @@ namespace PlanetDiscover.Presentation.UI
             var slots = new[]
             {
                 (EquipmentSlot.Weapon,      "Mão Direita (Arma)"),
-                (EquipmentSlot.Shield,      "Mão Esquerda (Escudo / Off)"),
+                (EquipmentSlot.Shield,      "Mão Esquerda (Escudo / Secundária)"),
                 (EquipmentSlot.Armor,       "Peitoral (Armadura)"),
                 (EquipmentSlot.Headpiece,   "Cabeça (Cocar / Capacete)"),
                 (EquipmentSlot.Gloves,      "Luvas / Manoplas"),
@@ -1388,7 +1603,7 @@ namespace PlanetDiscover.Presentation.UI
                 (EquipmentSlot.Feet,        "Botas / Pés"),
                 (EquipmentSlot.Ring,        "Anel 1"),
                 (EquipmentSlot.Ring2,       "Anel 2"),
-                (EquipmentSlot.Necklace,    "Colar / Amuleto de Skill"),
+                (EquipmentSlot.Necklace,    "Colar / Amuleto de Habilidade"),
                 (EquipmentSlot.Pet,         "Pet Companheiro (1 Ativo)"),
             };
 
@@ -1854,6 +2069,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             var title = new Label("POÇÕES & CONSUMÍVEIS RÁPIDOS");
             title.AddToClassList("pd-title");
+            title.style.fontSize = 16; // mesmo tamanho dos títulos das outras abas da barra
+            title.style.marginBottom = 8;
             root.Add(title);
 
             // Status atual do herói + capacidade da Mochila Médica
@@ -1875,9 +2092,9 @@ namespace PlanetDiscover.Presentation.UI
                     var activeNames = new List<string>();
                     foreach (var st in _unit.Statuses)
                         if (st != null && st.RemainingSeconds > 0f)
-                            activeNames.Add(st.Type.ToString());
+                            activeNames.Add(StatusNamePt(st.Type));
                     if (activeNames.Count > 0)
-                        AddStatPill(statusRow, $"Buffs: {string.Join(", ", activeNames)}");
+                        AddStatPill(statusRow, $"Efeitos: {string.Join(", ", activeNames)}");
                 }
                 root.Add(statusRow);
             }
@@ -2040,17 +2257,17 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (def == null) return "";
             var sb = new System.Text.StringBuilder();
-            if (def.BonusAtk != 0) sb.Append($"ATK +{def.BonusAtk}  ");
+            if (def.BonusAtk != 0) sb.Append($"ATQ +{def.BonusAtk}  ");
             if (def.BonusMag != 0) sb.Append($"MAG +{def.BonusMag}  ");
             if (def.BonusDef != 0) sb.Append($"DEF +{def.BonusDef}  ");
-            if (def.BonusMDef != 0) sb.Append($"MDEF +{def.BonusMDef}  ");
-            if (def.BonusSpeed != 0) sb.Append($"SPD +{def.BonusSpeed}  ");
+            if (def.BonusMDef != 0) sb.Append($"DEF.M +{def.BonusMDef}  ");
+            if (def.BonusSpeed != 0) sb.Append($"VEL +{def.BonusSpeed}  ");
             if (def.BonusMaxHp != 0) sb.Append($"HP +{def.BonusMaxHp}  ");
             if (def.BonusMaxMp != 0) sb.Append($"MP +{def.BonusMaxMp}  ");
-            if (def.BonusAttackSpeedPercent > 0f) sb.Append($"ASPD +{(int)Math.Round(def.BonusAttackSpeedPercent * 100f)}%  ");
-            if (def.BonusElementalResistPercent > 0f) sb.Append($"ResElem +{(int)Math.Round(def.BonusElementalResistPercent * 100f)}%  ");
-            if (def.BonusDebuffResistPercent > 0f) sb.Append($"ResDebuff +{(int)Math.Round(def.BonusDebuffResistPercent * 100f)}%  ");
-            if (def.BoostedSkillPowerBonusPercent > 0f) sb.Append($"Skill +{(int)Math.Round(def.BoostedSkillPowerBonusPercent * 100f)}%  ");
+            if (def.BonusAttackSpeedPercent > 0f) sb.Append($"VEL.ATQ +{(int)Math.Round(def.BonusAttackSpeedPercent * 100f)}%  ");
+            if (def.BonusElementalResistPercent > 0f) sb.Append($"Res. Elem. +{(int)Math.Round(def.BonusElementalResistPercent * 100f)}%  ");
+            if (def.BonusDebuffResistPercent > 0f) sb.Append($"Res. Efeitos +{(int)Math.Round(def.BonusDebuffResistPercent * 100f)}%  ");
+            if (def.BoostedSkillPowerBonusPercent > 0f) sb.Append($"Habilidade +{(int)Math.Round(def.BoostedSkillPowerBonusPercent * 100f)}%  ");
             if (!string.IsNullOrEmpty(def.UniqueArmorAbilityName)) sb.Append($"✦ {def.UniqueArmorAbilityName}");
             return sb.ToString().Trim();
         }
@@ -2061,25 +2278,25 @@ namespace PlanetDiscover.Presentation.UI
             var parts = new System.Text.StringBuilder();
             if (g.PhysicalDamageTakenMult < 0.999f) parts.Append($"Dano Físico -{(int)Math.Round((1f - g.PhysicalDamageTakenMult) * 100f)}%  ");
             if (g.AllDamageTakenMult < 0.999f) parts.Append($"Dano Total -{(int)Math.Round((1f - g.AllDamageTakenMult) * 100f)}%  ");
-            if (g.PhysicalDamageBonusPercent > 0f) parts.Append($"ATK +{(int)Math.Round(g.PhysicalDamageBonusPercent * 100f)}%  ");
+            if (g.PhysicalDamageBonusPercent > 0f) parts.Append($"ATQ +{(int)Math.Round(g.PhysicalDamageBonusPercent * 100f)}%  ");
             if (g.MagicalDamageBonusPercent > 0f) parts.Append($"MAG +{(int)Math.Round(g.MagicalDamageBonusPercent * 100f)}%  ");
             if (g.CritDamageBonusPercent > 0f) parts.Append($"Crít +{(int)Math.Round(g.CritDamageBonusPercent * 100f)}%  ");
-            if (g.BonusAttackSpeedPercent > 0f) parts.Append($"ASPD +{(int)Math.Round(g.BonusAttackSpeedPercent * 100f)}%  ");
-            if (g.AllElementalResistPercent > 0f) parts.Append($"ResElem +{(int)Math.Round(g.AllElementalResistPercent * 100f)}%  ");
-            if (g.DebuffResistPercent > 0f) parts.Append($"ResDebuff +{(int)Math.Round(g.DebuffResistPercent * 100f)}%  ");
-            if (g.FlatHpRegenPerRound > 0) parts.Append($"Regen +{g.FlatHpRegenPerRound} HP/t  ");
-            if (g.PercentHpRegenPerRound > 0f) parts.Append($"Regen +{(int)Math.Round(g.PercentHpRegenPerRound * 100f)}% HP/t  ");
-            if (g.PercentMpRegenPerRound > 0f) parts.Append($"Regen +{(int)Math.Round(g.PercentMpRegenPerRound * 100f)}% MP/t  ");
-            if (g.ReflectMeleePercent > 0f) parts.Append($"Reflete Melee {(int)Math.Round(g.ReflectMeleePercent * 100f)}%  ");
+            if (g.BonusAttackSpeedPercent > 0f) parts.Append($"VEL.ATQ +{(int)Math.Round(g.BonusAttackSpeedPercent * 100f)}%  ");
+            if (g.AllElementalResistPercent > 0f) parts.Append($"Res. Elem. +{(int)Math.Round(g.AllElementalResistPercent * 100f)}%  ");
+            if (g.DebuffResistPercent > 0f) parts.Append($"Res. Efeitos +{(int)Math.Round(g.DebuffResistPercent * 100f)}%  ");
+            if (g.FlatHpRegenPerRound > 0) parts.Append($"Regeneração +{g.FlatHpRegenPerRound} HP/turno  ");
+            if (g.PercentHpRegenPerRound > 0f) parts.Append($"Regeneração +{(int)Math.Round(g.PercentHpRegenPerRound * 100f)}% HP/turno  ");
+            if (g.PercentMpRegenPerRound > 0f) parts.Append($"Regeneração +{(int)Math.Round(g.PercentMpRegenPerRound * 100f)}% MP/turno  ");
+            if (g.ReflectMeleePercent > 0f) parts.Append($"Reflete Corpo a Corpo {(int)Math.Round(g.ReflectMeleePercent * 100f)}%  ");
             if (g.ReflectAllPercent > 0f) parts.Append($"Reflete Tudo {(int)Math.Round(g.ReflectAllPercent * 100f)}%  ");
-            if (g.StartsWithShield) parts.Append("Shield ✦  ");
-            if (g.StartsWithProtect) parts.Append("Protect ✦  ");
-            if (g.StartsWithShell) parts.Append("Shell ✦  ");
-            if (g.StartsWithReraise) parts.Append("Reraise ✦  ");
-            if (g.StartsWithHaste) parts.Append("Haste ✦  ");
-            if (g.ImmuneKnockback) parts.Append("Imune Knockback  ");
-            if (g.ImmunePetrifyOrDoom) parts.Append("Imune Petrify/Doom  ");
-            if (g.ImmuneSlowOrStop) parts.Append("Imune Slow/Stop  ");
+            if (g.StartsWithShield) parts.Append("Escudo ✦  ");
+            if (g.StartsWithProtect) parts.Append("Campo Físico ✦  ");
+            if (g.StartsWithShell) parts.Append("Campo Arcano ✦  ");
+            if (g.StartsWithReraise) parts.Append("Backup Vital ✦  ");
+            if (g.StartsWithHaste) parts.Append("Aceleração ✦  ");
+            if (g.ImmuneKnockback) parts.Append("Imune a Repulsão  ");
+            if (g.ImmunePetrifyOrDoom) parts.Append("Imune a Cristalização/Sentença  ");
+            if (g.ImmuneSlowOrStop) parts.Append("Imune a Desaceleração/Estase  ");
             if (g.DoubleActionEchoChance > 0f) parts.Append($"Pulso Duplo {(int)Math.Round(g.DoubleActionEchoChance * 100f)}%  ");
             if (g.MpCostDiscountPercent > 0f) parts.Append($"Custo MP -{(int)Math.Round(g.MpCostDiscountPercent * 100f)}%  ");
             return parts.Length > 0 ? $"⚙ Passivas Ativas: {parts.ToString().Trim()}" : "";
@@ -2095,7 +2312,8 @@ namespace PlanetDiscover.Presentation.UI
             Texture2D tex = Resources.Load<Texture2D>($"Textures/UI/Items/{itemId}")
                 ?? Resources.Load<Texture2D>($"Textures/UI/Items/Amulets/{itemId}")
                 ?? Resources.Load<Texture2D>($"Textures/Items/{itemId}")
-                ?? Resources.Load<Texture2D>($"Textures/UI/Potions/{itemId}");
+                ?? Resources.Load<Texture2D>($"Textures/UI/Potions/{itemId}")
+                ?? Resources.Load<Texture2D>($"Textures/HUD/icon_{itemId}"); // res_metals / res_minerals / res_organic
             if (tex == null)
             {
                 var def = ItemCatalog.Get(itemId);
@@ -2220,29 +2438,75 @@ namespace PlanetDiscover.Presentation.UI
         {
             rightCol.Clear();
 
-            var pedestalBox = new VisualElement();
+            // Faixa do preview: [nome / nível / HP-MP] [palco quadrado com o herói sobre o pedestal] [girar]
+            var pedestalBox = new VisualElement { name = "hero_preview_box" };
             _heroPedestalBox = pedestalBox;
-            pedestalBox.style.width = Length.Percent(100);
-            pedestalBox.style.height = 180;
+            pedestalBox.style.flexDirection = FlexDirection.Row;
             pedestalBox.style.alignItems = Align.Center;
             pedestalBox.style.justifyContent = Justify.Center;
-            pedestalBox.style.position = Position.Relative;
+            pedestalBox.style.width = Length.Percent(100);
+            pedestalBox.style.height = InventorySidebarLayout.HeroPreviewHeight(1048f);
             pedestalBox.style.flexShrink = 0;
-            _ui.ApplyArtIfPresent(pedestalBox, "bg_equipment_silhouette");
 
-            _hero3DImage = new Image();
-            _hero3DImage.style.width = Length.Percent(100);
-            _hero3DImage.style.height = 172;
-            _hero3DImage.style.flexShrink = 0;
+            var infoCol = new VisualElement { name = "hero_preview_info" };
+            infoCol.style.flexGrow = 1;
+            infoCol.style.flexShrink = 1;
+            infoCol.style.flexBasis = 0;
+            infoCol.style.minWidth = 0;
+            infoCol.style.alignSelf = Align.Stretch;
+            infoCol.style.justifyContent = Justify.FlexEnd;
+            infoCol.style.paddingBottom = 16;
+            _heroInfoName = new Label();
+            _heroInfoName.AddToClassList("pd-title");
+            _heroInfoName.style.fontSize = 22;
+            _heroInfoName.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _heroInfoName.style.marginBottom = 2;
+            _heroInfoName.style.whiteSpace = WhiteSpace.Normal;
+            _heroInfoLevel = new Label();
+            _heroInfoLevel.style.fontSize = 15;
+            _heroInfoLevel.style.color = new Color(0.62f, 0.75f, 0.9f);
+            _heroInfoLevel.style.marginBottom = 8;
+            _heroInfoVitals = new Label();
+            _heroInfoVitals.style.fontSize = 14;
+            _heroInfoVitals.style.color = new Color(0.9f, 0.94f, 1f);
+            _heroInfoVitals.enableRichText = true;
+            infoCol.Add(_heroInfoName);
+            infoCol.Add(_heroInfoLevel);
+            infoCol.Add(_heroInfoVitals);
+
+            var stage = new VisualElement { name = "hero_preview_stage" };
+            _heroStageSquare = stage;
+            stage.style.flexShrink = 0;
+            stage.style.position = Position.Relative;
+            var pedestalTex = Resources.Load<Texture2D>("Textures/UI/panels/bg_hero_pedestal_sidebar");
+            if (pedestalTex != null)
+            {
+                stage.style.backgroundImage = new StyleBackground(pedestalTex);
+                stage.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+            }
+
+            _hero3DImage = new Image { name = "hero_preview_rt" };
+            _hero3DImage.scaleMode = ScaleMode.ScaleToFit;
+            _hero3DImage.pickingMode = PickingMode.Ignore;
+            _hero3DImage.style.position = Position.Absolute;
+            _hero3DImage.style.left = 0;
+            _hero3DImage.style.right = 0;
+            _hero3DImage.style.top = 0;
+            _hero3DImage.style.bottom = 0;
             if (_heroStage != null && _heroStage.StageTexture != null)
                 _hero3DImage.image = _heroStage.StageTexture;
+            stage.Add(_hero3DImage);
 
-            pedestalBox.Add(_hero3DImage);
-            rightCol.Add(pedestalBox);
-
-            var rotRow = new VisualElement();
-            rotRow.style.flexDirection = FlexDirection.Row;
-            rotRow.style.marginTop = 10;
+            var rotCol = new VisualElement { name = "hero_preview_rotate" };
+            rotCol.style.flexGrow = 1;
+            rotCol.style.flexShrink = 1;
+            rotCol.style.flexBasis = 0;
+            rotCol.style.minWidth = 0;
+            rotCol.style.alignSelf = Align.Stretch;
+            rotCol.style.flexDirection = FlexDirection.Row;
+            rotCol.style.justifyContent = Justify.FlexEnd;
+            rotCol.style.alignItems = Align.FlexEnd;
+            rotCol.style.paddingBottom = 16;
 
             var rotLeft = new Button(() =>
             {
@@ -2250,7 +2514,9 @@ namespace PlanetDiscover.Presentation.UI
             }) { text = "◂" };
             rotLeft.AddToClassList("pd-btn-secondary");
             rotLeft.style.marginRight = 8;
-            rotLeft.style.minWidth = 48;
+            rotLeft.style.width = 36;
+            rotLeft.style.height = 28;
+            SetPadding(rotLeft.style, 0f);
             rotLeft.tooltip = "Girar esquerda";
 
             var rotRight = new Button(() =>
@@ -2258,12 +2524,19 @@ namespace PlanetDiscover.Presentation.UI
                 if (_heroStage != null) _heroStage.RotateCharacter(15f);
             }) { text = "▸" };
             rotRight.AddToClassList("pd-btn-secondary");
-            rotRight.style.minWidth = 48;
+            rotRight.style.width = 36;
+            rotRight.style.height = 28;
+            SetPadding(rotRight.style, 0f);
             rotRight.tooltip = "Girar direita";
 
-            rotRow.Add(rotLeft);
-            rotRow.Add(rotRight);
-            rightCol.Add(rotRow);
+            rotCol.Add(rotLeft);
+            rotCol.Add(rotRight);
+
+            pedestalBox.Add(infoCol);
+            pedestalBox.Add(stage);
+            pedestalBox.Add(rotCol);
+            rightCol.Add(pedestalBox);
+            RefreshHeroInfo();
         }
 
         /// <summary>

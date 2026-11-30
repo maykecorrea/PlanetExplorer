@@ -36,41 +36,61 @@
 
 .pd-inventory-sidebar {
     flex-shrink: 0;
-    padding: 12px 14px;
+    padding: 16px;
+    overflow: hidden;
 }
 
+/* Abas da ficha: sempre uma linha, larguras iguais, ícone sobre o rótulo. */
 .pd-inventory-sidebar .pd-tabs-bar {
-    justify-content: flex-start;
-    flex-wrap: wrap;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    align-items: stretch;
+    flex-shrink: 0;
     margin-bottom: 8px;
     padding: 4px;
 }
 
 .pd-inventory-sidebar .pd-tab-btn {
-    padding: 4px 8px;
-    margin: 2px 3px;
-    font-size: 11px;
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+    padding: 4px 2px;
+    margin: 0 2px;
+    font-size: 10px;
 }
 
-.pd-sidebar-split {
+/* Duas classes: ganha de .pd-split-container (row, height 100%) declarado mais abaixo.
+   Antes, a regra de uma classe perdia pela ordem e o conteúdo da aba ia para a direita do preview. */
+.pd-split-container.pd-sidebar-split {
     flex-direction: column;
     width: 100%;
+    height: auto;
+    flex-grow: 1;
+    flex-shrink: 1;
     min-height: 0;
 }
 
 .pd-inventory-sidebar .pd-split-left {
-    flex: 1;
-    padding-right: 0;
-    padding-top: 8px;
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: auto;
+    padding: 8px 0 0 0;
     border-right-width: 0;
     min-height: 0;
+    overflow: hidden;
 }
 
 .pd-inventory-sidebar .pd-split-right {
-    flex: 0 0 auto;
-    padding-left: 0;
-    padding-bottom: 6px;
+    flex-grow: 0;
+    flex-shrink: 0;
+    flex-basis: auto;
+    padding: 0;
     width: 100%;
+    align-items: stretch;
+    justify-content: flex-start;
 }
 
 .pd-panel {

@@ -109,21 +109,21 @@ namespace PlanetDiscover.Core.Items
         {
             var parts = new List<string>(4);
             if (BonusAtkFlat > 0 || BonusAtkPercent > 0f)
-                parts.Add($"+{BonusAtkFlat} ATK{(BonusAtkPercent > 0f ? $"/{BonusAtkPercent * 100f:0}%" : "")}");
+                parts.Add($"+{BonusAtkFlat} ATQ{(BonusAtkPercent > 0f ? $"/{BonusAtkPercent * 100f:0}%" : "")}");
             if (BonusMagFlat > 0 || BonusMagPercent > 0f)
                 parts.Add($"+{BonusMagFlat} MAG{(BonusMagPercent > 0f ? $"/{BonusMagPercent * 100f:0}%" : "")}");
             if (BonusDefFlat > 0 || DamageReductionPct > 0f)
                 parts.Add($"+{BonusDefFlat} DEF{(DamageReductionPct > 0f ? $"/-{DamageReductionPct * 100f:0}% Dano" : "")}");
             if (BonusSpeedFlat > 0 || BonusHastePct > 0f)
-                parts.Add($"+{BonusSpeedFlat} SPD{(BonusHastePct > 0f ? $"/+{BonusHastePct * 100f:0}% Haste" : "")}");
+                parts.Add($"+{BonusSpeedFlat} VEL{(BonusHastePct > 0f ? $"/+{BonusHastePct * 100f:0}% Acel." : "")}");
             if (BonusCritChance > 0f)
-                parts.Add($"+{BonusCritChance * 100f:0}% Crit");
+                parts.Add($"+{BonusCritChance * 100f:0}% Crítico");
             if (RegenHpPercentPerSecond > 0f)
                 parts.Add($"+{RegenHpPercentPerSecond * 100f:0.#}% HP/s");
             else if (RegenHpPerSecond > 0f)
                 parts.Add($"+{RegenHpPerSecond:0.#} HP/s");
             if (GrantsDebuffImmunity)
-                parts.Add("Imune Debuffs");
+                parts.Add("Imune a Efeitos Negativos");
             if (XpMultiplierBonus > 0f)
                 parts.Add($"+{XpMultiplierBonus * 100f:0}% XP/JP");
             if (CrystalDustMultiplierBonus > 0f)
@@ -192,7 +192,7 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_fury_t1",
                 DisplayName = "Poção de Fúria Cinética",
-                Description = "+8 ATK e +12% ATK físico por 3 min (3 combates).",
+                Description = "+8 ATQ e +12% ATQ físico por 3 min (3 combates).",
                 Category = PotionBuffCategory.OffensivePhysical,
                 Tier = 1,
                 BonusAtkFlat = 8,
@@ -205,7 +205,7 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_fury_t2",
                 DisplayName = "Elixir de Fúria Solar",
-                Description = "+18 ATK, +22% ATK físico e +5% Crítico por 5 min (5 combates).",
+                Description = "+18 ATQ, +22% ATQ físico e +5% Crítico por 5 min (5 combates).",
                 Category = PotionBuffCategory.OffensivePhysical,
                 Tier = 2,
                 BonusAtkFlat = 18,
@@ -235,7 +235,7 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_arcane_t2",
                 DisplayName = "Elixir de Supernova Mental",
-                Description = "+18 MAG, +24% MAG, +30 MP Máx e status Faith por 5 min (5 combates).",
+                Description = "+18 MAG, +24% MAG, +30 MP Máx e status Super-Sintonia por 5 min (5 combates).",
                 Category = PotionBuffCategory.OffensiveMagical,
                 Tier = 2,
                 BonusMagFlat = 18,
@@ -252,7 +252,7 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_iron_t1",
                 DisplayName = "Soro Pele de Titânio",
-                Description = "+8 DEF, -12% Dano Recebido e status Protect por 3 min (3 combates).",
+                Description = "+8 DEF, -12% Dano Recebido e status Campo Físico por 3 min (3 combates).",
                 Category = PotionBuffCategory.DefensiveGuard,
                 Tier = 1,
                 BonusDefFlat = 8,
@@ -266,7 +266,7 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_aegis_t2",
                 DisplayName = "Elixir Aegis Duplo",
-                Description = "+16 DEF, -20% Dano Recebido + Protect & Shell por 5 min (5 combates).",
+                Description = "+16 DEF, -20% Dano Recebido + Campo Físico e Campo Arcano por 5 min (5 combates).",
                 Category = PotionBuffCategory.DefensiveGuard,
                 Tier = 2,
                 BonusDefFlat = 16,
@@ -280,7 +280,7 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_reflect_veil",
                 DisplayName = "Frasco Espelho de Fase",
-                Description = "+10 DEF, +10 MAG e status Reflect (rebate magia inimiga) por 3 min (3 combates).",
+                Description = "+10 DEF, +10 MAG e status Espelho de Fase (rebate magia inimiga) por 3 min (3 combates).",
                 Category = PotionBuffCategory.DefensiveGuard,
                 Tier = 2,
                 BonusDefFlat = 10,
@@ -297,7 +297,7 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_haste_t1",
                 DisplayName = "Poção de Reflexos Quânticos",
-                Description = "+4 Velocidade, +18% Haste, +1 Movimento e status Haste por 3 min (3 combates).",
+                Description = "+4 Velocidade, +18% de Aceleração, +1 Movimento e status Aceleração por 3 min (3 combates).",
                 Category = PotionBuffCategory.AgilityHaste,
                 Tier = 1,
                 InstantCtBoost = 25f,
@@ -331,7 +331,7 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_vital_regen",
                 DisplayName = "Soro Bio-Regenerativo",
-                Description = "+45 HP Máx, cura 40 HP instantâneo, +6 HP/seg e status Regen por 4 min (4 combates).",
+                Description = "+45 HP Máx, cura 40 HP instantâneo, +6 HP/seg e status Nanoregeneração por 4 min (4 combates).",
                 Category = PotionBuffCategory.VitalityRegen,
                 Tier = 1,
                 InstantHealHp = 40,
@@ -348,7 +348,7 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_panacea",
                 DisplayName = "Panacéia Estelar",
-                Description = "Purifica TODOS os debuffs imediatamente e concede Imunidade a Debuffs por 2 min (2 combates).",
+                Description = "Purifica TODOS os efeitos negativos imediatamente e concede Imunidade a Efeitos Negativos por 2 min (2 combates).",
                 Category = PotionBuffCategory.StatusImmunity,
                 Tier = 2,
                 InstantHealHp = 35,
@@ -364,7 +364,7 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_phoenix_serum",
                 DisplayName = "Soro Fênix de ANU",
-                Description = "Revive aliado caído (50% HP) ou aplica Backup Vital (Reraise) + 30 HP Máx se estiver vivo.",
+                Description = "Revive aliado caído (50% HP) ou aplica Backup Vital + 30 HP Máx se estiver vivo.",
                 Category = PotionBuffCategory.VitalityRegen,
                 Tier = 2,
                 InstantHealHp = 60,
@@ -409,7 +409,7 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_supreme_anu",
                 DisplayName = "Elixir Supremo da Borboleta de ANU",
-                Description = "+15 ATK/MAG, +12 DEF, +4 SPD, +80 HP Máx, +12% Crit, +25% XP/JP/Cristal + Haste & Regen por 6 min!",
+                Description = "+15 ATQ/MAG, +12 DEF, +4 VEL, +80 HP Máx, +12% Crítico, +25% XP/JP/Cristal + Aceleração & Nanoregeneração por 6 min!",
                 Category = PotionBuffCategory.CosmicElixir,
                 Tier = 3,
                 InstantHealHp = 100,

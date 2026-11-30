@@ -88,7 +88,7 @@ namespace PlanetDiscover.Core.Items
             if (!string.IsNullOrEmpty(candidate.UniqueArmorAbilityName))
                 report.PassiveOrEffectNote = $"✦ Passiva Única: {candidate.UniqueArmorAbilityName}";
             else if (!string.IsNullOrEmpty(candidate.BoostedSkillId) && candidate.BoostedSkillPowerBonusPercent > 0f)
-                report.PassiveOrEffectNote = $"✦ Potencializa Skill '{candidate.BoostedSkillId}' (+{(int)Math.Round(candidate.BoostedSkillPowerBonusPercent * 100f)}%)";
+                report.PassiveOrEffectNote = $"✦ Potencializa a habilidade '{candidate.BoostedSkillId}' (+{(int)Math.Round(candidate.BoostedSkillPowerBonusPercent * 100f)}%)";
             else if (!string.IsNullOrEmpty(candidate.Description))
                 report.PassiveOrEffectNote = candidate.Description;
             else if (candidate.HealHp > 0 || candidate.RestoreMp > 0)
@@ -116,27 +116,27 @@ namespace PlanetDiscover.Core.Items
             report.EquippedTier = equippedDef != null ? equippedDef.RarityTier : EquipmentRarityTier.Normal;
 
             // Compara todos os atributos relevantes
-            AddIntStat(report, "ATK",   candidate.BonusAtk,   equippedDef?.BonusAtk ?? 0,   weight: 2.2f);
+            AddIntStat(report, "ATQ",   candidate.BonusAtk,   equippedDef?.BonusAtk ?? 0,   weight: 2.2f);
             AddIntStat(report, "MAG",   candidate.BonusMag,   equippedDef?.BonusMag ?? 0,   weight: 2.2f);
             AddIntStat(report, "DEF",   candidate.BonusDef,   equippedDef?.BonusDef ?? 0,   weight: 1.8f);
-            AddIntStat(report, "MDEF",  candidate.BonusMDef,  equippedDef?.BonusMDef ?? 0,  weight: 1.6f);
+            AddIntStat(report, "DEF.M",  candidate.BonusMDef,  equippedDef?.BonusMDef ?? 0,  weight: 1.6f);
             AddIntStat(report, "HP",    candidate.BonusMaxHp, equippedDef?.BonusMaxHp ?? 0, weight: 0.4f);
             AddIntStat(report, "MP",    candidate.BonusMaxMp, equippedDef?.BonusMaxMp ?? 0, weight: 0.5f);
-            AddIntStat(report, "SPD",   candidate.BonusSpeed, equippedDef?.BonusSpeed ?? 0, weight: 2.5f);
+            AddIntStat(report, "VEL",   candidate.BonusSpeed, equippedDef?.BonusSpeed ?? 0, weight: 2.5f);
             AddIntStat(report, "FOR",   candidate.BonusStr,   equippedDef?.BonusStr ?? 0,   weight: 1.5f);
             AddIntStat(report, "INT",   candidate.BonusInt,   equippedDef?.BonusInt ?? 0,   weight: 1.5f);
             AddIntStat(report, "DES",   candidate.BonusDex,   equippedDef?.BonusDex ?? 0,   weight: 1.5f);
             AddIntStat(report, "VIT",   candidate.BonusSta,   equippedDef?.BonusSta ?? 0,   weight: 1.5f);
-            AddPctStat(report, "CRIT",      candidate.BonusCritChance,             equippedDef?.BonusCritChance ?? 0f,             weight: 1.8f);
-            AddPctStat(report, "ASPD",      candidate.BonusAttackSpeedPercent,     equippedDef?.BonusAttackSpeedPercent ?? 0f,     weight: 1.8f);
+            AddPctStat(report, "CRÍT",      candidate.BonusCritChance,             equippedDef?.BonusCritChance ?? 0f,             weight: 1.8f);
+            AddPctStat(report, "VEL.ATQ",      candidate.BonusAttackSpeedPercent,     equippedDef?.BonusAttackSpeedPercent ?? 0f,     weight: 1.8f);
             AddPctStat(report, "Res.Elem",  candidate.BonusElementalResistPercent, equippedDef?.BonusElementalResistPercent ?? 0f, weight: 1.4f);
-            AddPctStat(report, "Res.Debuff",candidate.BonusDebuffResistPercent,    equippedDef?.BonusDebuffResistPercent ?? 0f,    weight: 1.2f);
-            AddPctStat(report, "Skill+",    candidate.BoostedSkillPowerBonusPercent, equippedDef?.BoostedSkillPowerBonusPercent ?? 0f, weight: 1.6f);
+            AddPctStat(report, "Res.Efeitos",candidate.BonusDebuffResistPercent,    equippedDef?.BonusDebuffResistPercent ?? 0f,    weight: 1.2f);
+            AddPctStat(report, "Habilidade+",    candidate.BoostedSkillPowerBonusPercent, equippedDef?.BoostedSkillPowerBonusPercent ?? 0f, weight: 1.6f);
 
             if (!report.HasEquippedItem)
             {
                 report.Verdict = ItemComparisonVerdict.EmptySlotEquip;
-                report.VerdictLabel = "✦ SLOT VAZIO — PRONTO PARA EQUIPAR";
+                report.VerdictLabel = "✦ ESPAÇO VAZIO — PRONTO PARA EQUIPAR";
             }
             else if (report.NetScoreDelta > 0.5f)
             {
