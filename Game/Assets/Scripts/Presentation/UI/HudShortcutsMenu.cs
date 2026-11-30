@@ -409,6 +409,62 @@ namespace PlanetDiscover.Presentation.UI
         public int HighlightedTile => _highlightTile;
         public IReadOnlyList<HudShortcutsMenuModel.Row> Rows => _rows;
         public IReadOnlyList<HudShortcutsMenuModel.Tile> Tiles => _tiles;
+        // Encaixe na barra de skills (padrão = HUD compacto de Khar-Dûn/Nave-Mãe; o mundo aberto chama DockAfter)
+        float _dockLeftX = ToggleLeftX;
+        float _dockBottomY = InventorySidebarLayout.SkillBarBottom + SlotRowBottom;
+        float _dockHeight = -1f;
+        float _panelBottomY = PanelBottomY;
+        float DockHeight => _dockHeight > 0f ? _dockHeight : ToggleHeight;
+        float PanelRightX => _dockLeftX + ToggleWidth;
+
+        /// <summary>
+        /// Retângulo (x esquerda, y base, largura, altura) de um filho ancorado em ponto fixo de uma doca ancorada em ponto fixo,
+        /// em coordenadas "base-centro" do canvas (as mesmas do botão e do painel). Puro — testável sem cena.
+        /// </summary>
+        public static Rect ChildRectInCanvas(Vector2 dockAnchor, Vector2 dockPos, Vector2 dockPivot, Vector2 dockSize,
+            Vector2 childAnchor, Vector2 childPos, Vector2 childPivot, Vector2 childSize, Vector2 canvasSize)
+        {
+            float dockLeft = (dockAnchor.x - 0.5f) * canvasSize.x + dockPos.x - dockPivot.x * dockSize.x;
+            float dockBottom = dockAnchor.y * canvasSize.y + dockPos.y - dockPivot.y * dockSize.y;
+            float x = dockLeft + childAnchor.x * dockSize.x + childPos.x - childPivot.x * childSize.x;
+            float y = dockBottom + childAnchor.y * dockSize.y + childPos.y - childPivot.y * childSize.y;
+            return new Rect(x, y, childSize.x, childSize.y);
+        }
+
+        static bool TryRectInCanvas(RectTransform child, Vector2 canvasSize, out Rect r)
+        {
+            r = default;
+            if (child == null) return false;
+            var dock = child.parent as RectTransform;
+            if (dock == null || child.anchorMin != child.anchorMax || dock.anchorMin != dock.anchorMax) return false;
+            r = ChildRectInCanvas(dock.anchorMin, dock.anchoredPosition, dock.pivot, dock.sizeDelta,
+                child.anchorMin, child.anchoredPosition, child.pivot, child.sizeDelta, canvasSize);
+            return true;
+        }
+
+        /// <summary>
+        /// Encaixa o botão logo depois do último elemento da barra (<paramref name="endOfBar"/>), com folga,
+        /// na altura e na base do slot de skill (<paramref name="slotForHeight"/>); o painel sobe acima do topo da doca.
+        /// </summary>
+        public void DockAfter(RectTransform endOfBar, RectTransform slotForHeight, float gap = ToggleGapAfterSlot8)
+        {
+            var parent = transform as RectTransform;
+            var canvasSize = parent != null && parent.rect.width > 1f ? parent.rect.size : new Vector2(1920f, 1080f);
+            if (!TryRectInCanvas(endOfBar, canvasSize, out var end) || !TryRectInCanvas(slotForHeight, canvasSize, out var slot)) return;
+            _dockLeftX = end.xMax + gap;
+            _dockBottomY = slot.yMin;
+            _dockHeight = slot.height;
+            var dock = slotForHeight.parent as RectTransform;
+            float dockTop = dock.anchorMin.y * canvasSize.y + dock.anchoredPosition.y + (1f - dock.pivot.y) * dock.sizeDelta.y;
+            _panelBottomY = dockTop + CosmicNeonTheme.PadS;
+            if (_toggleRt != null)
+            {
+                _toggleRt.anchoredPosition = new Vector2(_dockLeftX, _dockBottomY);
+                _toggleRt.sizeDelta = new Vector2(ToggleWidth, DockHeight);
+            }
+            if (_built) RebuildRows();
+        }
+
         public RectTransform PanelRect => _listRt;
         public RectTransform ToggleRect => _toggleRt;
 
@@ -550,8 +606,8 @@ namespace PlanetDiscover.Presentation.UI
             _toggleRt = (RectTransform)go.transform;
             _toggleRt.anchorMin = _toggleRt.anchorMax = new Vector2(0.5f, 0f);
             _toggleRt.pivot = new Vector2(0f, 0f);
-            _toggleRt.anchoredPosition = new Vector2(ToggleLeftX, InventorySidebarLayout.SkillBarBottom + SlotRowBottom);
-            _toggleRt.sizeDelta = new Vector2(ToggleWidth, ToggleHeight);
+            _toggleRt.anchoredPosition = new Vector2(_dockLeftX, _dockBottomY);
+            _toggleRt.sizeDelta = new Vector2(ToggleWidth, DockHeight);
             _toggleFrame = go.AddComponent<CosmicNeonGraphic>();
             _toggleFrame.Style = CosmicNeonStyle.Button;
             _toggleFrame.Seed = 0.37f;
@@ -824,7 +880,7 @@ namespace PlanetDiscover.Presentation.UI
             float footerH = InfoBarHeight + CosmicNeonTheme.PadM * 2f;              // barra de info + respiro
             var parent = transform as RectTransform;
             float screenH = parent != null && parent.rect.height > 1f ? parent.rect.height : 1080f;
-            float maxH = Mathf.Min(screenH * MaxScreenHeightFraction, screenH - PanelBottomY - CosmicNeonTheme.PadL);
+            float maxH = Mathf.Min(screenH * MaxScreenHeightFraction, screenH - _panelBottomY - CosmicNeonTheme.PadL);
             float viewH = contentH;
             bool scroll = headerH + contentH + footerH > maxH;
             if (scroll) viewH = Mathf.Max(TileHeight, maxH - headerH - footerH);
@@ -833,7 +889,7 @@ namespace PlanetDiscover.Presentation.UI
             _panelW = innerW + pad * 2f + scrollW;
             _panelH = headerH + viewH + footerH;
             _listRt.sizeDelta = new Vector2(_panelW, _panelH);
-            _listRt.anchoredPosition = new Vector2(ToggleLeftX + ToggleWidth, PanelBottomY);
+            _listRt.anchoredPosition = new Vector2(PanelRightX, _panelBottomY);
 
             // margem de 8 no viewport para o glow dos blocos não ser cortado
             float glow = CosmicNeonTheme.PadS;
@@ -958,7 +1014,7 @@ namespace PlanetDiscover.Presentation.UI
                 float e = EaseOutCubic(_animT / OpenDuration);
                 _listGroup.alpha = e;
                 _listRt.localScale = new Vector3(0.96f + 0.04f * e, 0.96f + 0.04f * e, 1f);
-                _listRt.anchoredPosition = new Vector2(ToggleLeftX + ToggleWidth, PanelBottomY - (1f - e) * 18f);
+                _listRt.anchoredPosition = new Vector2(PanelRightX, _panelBottomY - (1f - e) * 18f);
                 float last = TileRevealDelay + Mathf.Max(0, _tiles.Count - 1) * TileStagger + TileRevealDuration;
                 ApplyRevealState(1f, _animT);
                 if (_animT >= Mathf.Max(OpenDuration, last)) { _animating = false; ApplyRevealState(1f, 99f); }
@@ -970,7 +1026,7 @@ namespace PlanetDiscover.Presentation.UI
                 float e = 1f - Mathf.Clamp01(_animT / CloseDuration);
                 _listGroup.alpha = e;
                 _listRt.localScale = new Vector3(0.98f + 0.02f * e, 0.98f + 0.02f * e, 1f);
-                _listRt.anchoredPosition = new Vector2(ToggleLeftX + ToggleWidth, PanelBottomY - (1f - e) * 10f);
+                _listRt.anchoredPosition = new Vector2(PanelRightX, _panelBottomY - (1f - e) * 10f);
                 _listGroup.interactable = false;
                 _listGroup.blocksRaycasts = false;
                 if (_animT >= CloseDuration)
@@ -978,7 +1034,7 @@ namespace PlanetDiscover.Presentation.UI
                     _animating = false;
                     _listGo.SetActive(false);
                     _listRt.localScale = Vector3.one;
-                    _listRt.anchoredPosition = new Vector2(ToggleLeftX + ToggleWidth, PanelBottomY);
+                    _listRt.anchoredPosition = new Vector2(PanelRightX, _panelBottomY);
                 }
             }
         }
