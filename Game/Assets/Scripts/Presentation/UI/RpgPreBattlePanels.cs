@@ -135,7 +135,7 @@ namespace PlanetDiscover.Presentation.UI
             _ui.RegisterPanel(ExclusivePanelId.PartyAndTrusts, overlay);
         }
 
-        public const float PartyRowPortraitSize = 48f;
+        public const float PartyRowPortraitSize = 40f;
 
         /// <summary>Cor neon do papel (borda da linha e selo do papel).</summary>
         public static Color RoleAccent(TrustAiRole role)
@@ -210,23 +210,19 @@ namespace PlanetDiscover.Presentation.UI
             top.Add(name);
             var slot = CosmicUi.Badge(slotText, slotText.StartsWith("★") ? CosmicTheme.Gold : CosmicTheme.TextMuted, out _, 10);
             slot.name = "PartyMemberSlot";
+            slot.style.marginRight = CosmicTheme.Space8;
             top.Add(slot);
-            textCol.Add(top);
-
-            var bottom = new VisualElement();
-            bottom.style.flexDirection = FlexDirection.Row;
-            bottom.style.alignItems = Align.Center;
-            bottom.style.marginTop = 4f;
+            // Uma linha só (compacta): nome · slot · papel · salto — sobra espaço para o banco de recrutáveis.
             var roleBadge = CosmicUi.Badge(RoleDisplayName(role), accent, out _, 10);
             roleBadge.name = "PartyMemberRole";
             roleBadge.style.marginRight = CosmicTheme.Space8;
-            bottom.Add(roleBadge);
+            top.Add(roleBadge);
             var jump = new Label($"Salto {jumpHeight:0.#} m") { name = "PartyMemberJump" };
             jump.style.fontSize = 12;
             jump.style.color = CosmicTheme.TextMuted;
             jump.style.marginLeft = 0; jump.style.paddingLeft = 0;
-            bottom.Add(jump);
-            textCol.Add(bottom);
+            top.Add(jump);
+            textCol.Add(top);
             leftRow.Add(textCol);
             card.Add(leftRow);
 
