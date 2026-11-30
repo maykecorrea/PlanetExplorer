@@ -261,6 +261,7 @@ namespace PlanetDiscover.Presentation
                 }
                 SnapSpawnToGround(e, visual);
                 e.GroundY = visual.position.y - e.FootOffsetY;
+                ArmWorldEnemy(e);
                 _enemies.Add(e);
             }
         }
@@ -903,6 +904,7 @@ namespace PlanetDiscover.Presentation
             else
             {
                 dealt = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, e.Level, hero.BaseAtk, e.Def, crit, heightMult * arcMult, power);
+                if (TryArmedDefend(e, hp, ref dealt)) return;
                 e.Hp = Mathf.Max(0, e.Hp - dealt);
                 if (e.Hp > 0)
                 {
@@ -1184,6 +1186,7 @@ namespace PlanetDiscover.Presentation
             e.StrikeMaxTravel = lunge ? MonsterAggressionRules.LungeMaxMeters : MonsterAggressionRules.StepInMaxMeters;
             e.CombatIdleOn = false;
             e.AttackOnPartner = targetPartner;
+            if (TryBeginArmedAttack(e, tp, targetPartner)) return;
             float impact = EnemyImpactSeconds;
             // ↑ legado (0,45 s): o tempo real vem do golpe escolhido abaixo (MonsterAttackRules)
             e.CurrentMove = MonsterAttackRules.ChooseMove(lunge, e.Rng != null ? e.Rng.NextDouble() : 0.5);
@@ -1287,6 +1290,7 @@ namespace PlanetDiscover.Presentation
             float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, 0, Session.Rng);
             _incomingMonsterHit = e; // ApplyDamageToParty: comum = 1, General mantém o DPS antigo, sem o hit-stop genérico do VFX
             int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, unit.Level, e.Atk, unit.BaseDef, false, h * arcMult);
+            ResolveArmedAttackImpact(e, tp, unit, targetPartner, ref dmg);
             ApplyDamageToParty(unit, targetPartner, dmg, p);
             // Golpe severo (Mayke t414u): hit-stop de 60 ms + tremor leve no herói, no máximo 1 a cada 0,35 s (bando não trava o jogo)
             float now = Time.unscaledTime;

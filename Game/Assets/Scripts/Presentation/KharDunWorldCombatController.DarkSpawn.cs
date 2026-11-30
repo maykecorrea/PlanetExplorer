@@ -321,6 +321,7 @@ namespace PlanetDiscover.Presentation
                 e.Rng = new System.Random(EnemyCrowdSteering.StableHash(e.Id));
                 e.IdleTimer = 2f;
                 go.SetActive(false); // aparece no próprio tempo (escalonado)
+                ArmWorldEnemy(e);
                 _enemies.Add(e);
                 _waveEnemies.Add(e);
                 _waveSpawnAt.Add(0.15f + placed * 0.12f + (float)rng.NextDouble() * 0.25f);
