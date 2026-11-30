@@ -1022,7 +1022,7 @@ namespace PlanetDiscover.Presentation
             if (_nav != null && !_nav.CanMoveWorld(CameraFocusPoint.x, CameraFocusPoint.z, worldPos.x, worldPos.z, terrainOnly: true)) return false;
             // Monstro vivo é corpo sólido: não atravessa (afastar/contornar continua livre).
             if (_worldCombat != null && _worldCombat.IsHeroMoveBlockedByEnemyBody(CameraFocusPoint, worldPos)) return false;
-            return !HasBlockingObstacleAt(worldPos, groundY);
+            return !IsMoveBlockedByObstacle(CameraFocusPoint, worldPos, groundY);
         }
 
         // ===================== Clique-para-mover (A* no grid andável) =====================
@@ -1086,6 +1086,15 @@ namespace PlanetDiscover.Presentation
             // só porque o eixo XZ não acertou a malha.
             return CharacterCollisionSweep.IsBlockedAt(
                 worldPos, groundY,
+                CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
+                ExplorationMaxStepUpMeters, _heroActor, _partnerActor);
+        }
+
+        private bool IsMoveBlockedByObstacle(Vector3 fromPos, Vector3 toPos, float gridGroundY)
+        {
+            float groundY = Mathf.Max(gridGroundY, _currentHeroGroundY);
+            return CharacterCollisionSweep.IsMoveBlockedBySolid(
+                fromPos, toPos, groundY,
                 CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
                 ExplorationMaxStepUpMeters, _heroActor, _partnerActor);
         }

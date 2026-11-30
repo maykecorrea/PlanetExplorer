@@ -148,6 +148,11 @@ namespace PlanetDiscover.Presentation
             "chao", "terrain_", "zonea_terrain", "montanha", "mountain", "skirt", "bedrock", "horizon"
         };
 
+        private static readonly string[] VfxTokens =
+        {
+            "fogo", "fogueira", "fire", "flame", "faisca", "spark", "smoke", "fumaca", "ember", "brasa"
+        };
+
         private static readonly string[] TreeTokens = { "tree", "arvore", "trunk", "tronco" };
         private static readonly string[] CrystalTokens = { "crystal", "cristal" };
         private static readonly string[] RockTokens =
@@ -194,6 +199,22 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
+        /// <summary>Subárvore explicitamente fora da geração de colliders de prop (bordas Edge_*, blockout *_Lv, skip tokens).</summary>
+        public static bool IsExcludedSubtreeName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            string n = NormalizePropName(name);
+            return n.IndexOf("_lv", StringComparison.Ordinal) >= 0
+                || n.StartsWith("edge_", StringComparison.Ordinal)
+                || ContainsSkipToken(name);
+        }
+
+        private static bool IsVfxContainerName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            return HasAny(NormalizePropName(name), VfxTokens);
+        }
+
         /// <summary>
         /// Categoria pelo nome + tamanho visível no mundo (metros, bounds dos renderers). Função pura (EditMode).
         /// </summary>
@@ -205,9 +226,8 @@ namespace PlanetDiscover.Presentation
             float foot = Mathf.Max(Mathf.Abs(worldSize.x), Mathf.Abs(worldSize.z));
 
             // Geometria de nível (blockout *_Lv, com collider autoral), bordas fora do grid (Edge_*, o grid já bloqueia
-            // e o collider delas é só do fader da câmera) e objetos com lógica própria (baú, ponte, checkpoint): não mexe.
-            if (n.IndexOf("_lv", StringComparison.Ordinal) >= 0 || n.StartsWith("edge_", StringComparison.Ordinal) ||
-                ContainsSkipToken(name))
+            // e o collider delas é só do fader da câmera), fogueiras/FX (ZA_Fogo_Nave_*) e objetos com lógica própria: não mexe.
+            if (IsExcludedSubtreeName(name) || HasAny(n, VfxTokens))
                 return PropCollisionCategory.Other;
             if (HasAny(n, StrongGroundTokens)) return PropCollisionCategory.Ground;
             bool tree = HasAny(n, TreeTokens);
@@ -267,9 +287,68 @@ namespace PlanetDiscover.Presentation
             return any ? b.size : Vector3.zero;
         }
 
-        /// <summary>Bounds de mundo pela malha (funciona sem render/física, ex.: EditMode).</summary>
+        public const float MaxStaticBatchPropExtentMeters = 40f;
+
+        /// <summary>
+        /// True se o MeshFilter teve sua malha substituída pelo Static Batching do Player Build
+        /// ("Combined Mesh (root: scene) ..."): o <c>sharedMesh.bounds</c> nesse caso cobre o mapa inteiro
+        /// e NUNCA pode ser usado para dimensionar um BoxCollider individual.
+        /// </summary>
+        public static bool IsStaticBatchedMesh(MeshFilter mf, MeshRenderer mr = null)
+        {
+            if (mf == null) return false;
+            if (mr == null) mr = mf.GetComponent<MeshRenderer>();
+            if (mr != null && mr.isPartOfStaticBatch) return true;
+            Mesh m = mf.sharedMesh;
+            return m != null && !string.IsNullOrEmpty(m.name)
+                && m.name.StartsWith("Combined Mesh", StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// Obtém os bounds locais seguros de um MeshFilter. Se a malha sofreu Static Batching, usa o AABB real
+        /// do MeshRenderer (em espaço de mundo) convertido para o espaço local do transform; se o bounds for
+        /// inválido ou gigante (malha combinada da cena), devolve false em vez de criar uma caixa cobrindo o mapa.
+        /// </summary>
+        public static bool TryGetLocalMeshBounds(MeshFilter mf, out Bounds localBounds)
+        {
+            localBounds = default;
+            if (mf == null || mf.sharedMesh == null) return false;
+            var mr = mf.GetComponent<MeshRenderer>();
+            if (!IsStaticBatchedMesh(mf, mr))
+            {
+                localBounds = mf.sharedMesh.bounds;
+                return localBounds.size.sqrMagnitude > 1e-8f;
+            }
+            if (mr == null) return false;
+            Bounds wb = mr.bounds;
+            if (wb.size.sqrMagnitude <= 1e-6f) return false;
+            if (wb.size.x > MaxStaticBatchPropExtentMeters ||
+                wb.size.y > MaxStaticBatchPropExtentMeters ||
+                wb.size.z > MaxStaticBatchPropExtentMeters)
+                return false;
+
+            Transform tr = mf.transform;
+            Vector3 min = wb.min;
+            Vector3 max = wb.max;
+            Vector3 p0 = tr.InverseTransformPoint(new Vector3(min.x, min.y, min.z));
+            Bounds lb = new Bounds(p0, Vector3.zero);
+            lb.Encapsulate(tr.InverseTransformPoint(new Vector3(max.x, min.y, min.z)));
+            lb.Encapsulate(tr.InverseTransformPoint(new Vector3(min.x, max.y, min.z)));
+            lb.Encapsulate(tr.InverseTransformPoint(new Vector3(max.x, max.y, min.z)));
+            lb.Encapsulate(tr.InverseTransformPoint(new Vector3(min.x, min.y, max.z)));
+            lb.Encapsulate(tr.InverseTransformPoint(new Vector3(max.x, min.y, max.z)));
+            lb.Encapsulate(tr.InverseTransformPoint(new Vector3(min.x, max.y, max.z)));
+            lb.Encapsulate(tr.InverseTransformPoint(new Vector3(max.x, max.y, max.z)));
+            localBounds = lb;
+            return lb.size.sqrMagnitude > 1e-8f;
+        }
+
+        /// <summary>Bounds de mundo pela malha (funciona sem render/física, ex.: EditMode; respeita Static Batching no Player).</summary>
         public static Bounds WorldBoundsOf(MeshFilter mf)
         {
+            var mr = mf.GetComponent<MeshRenderer>();
+            if (IsStaticBatchedMesh(mf, mr) && mr != null && mr.bounds.size.sqrMagnitude > 1e-6f)
+                return mr.bounds;
             Bounds lb = mf.sharedMesh.bounds;
             Matrix4x4 m = mf.transform.localToWorldMatrix;
             Vector3 c = m.MultiplyPoint3x4(lb.center);
@@ -490,6 +569,7 @@ namespace PlanetDiscover.Presentation
             {
                 var mf = filters[i];
                 if (mf == null || mf.sharedMesh == null) continue;
+                if (HasExcludedDescendantBetween(mf.transform, stop)) continue;
                 Transform catalog = null;
                 for (Transform t = mf.transform; t != null && t != stop; t = t.parent)
                     if (IsSolidPropName(t.name)) catalog = t; // o mais externo
@@ -541,6 +621,16 @@ namespace PlanetDiscover.Presentation
             return n;
         }
 
+        private static bool HasExcludedDescendantBetween(Transform leaf, Transform stopExclusive)
+        {
+            for (Transform t = leaf; t != null && t != stopExclusive; t = t.parent)
+            {
+                if (IsExcludedSubtreeName(t.name) || IsVfxContainerName(t.name))
+                    return true;
+            }
+            return false;
+        }
+
         /// <summary>Unidade sólida fora do catálogo: primitivas simples, no tamanho da massa visível.</summary>
         public static int EnsureOnCategory(GameObject unit, PropCollisionCategory cat)
         {
@@ -558,8 +648,11 @@ namespace PlanetDiscover.Presentation
                 var mf = filters[i];
                 if (mf == null || mf.sharedMesh == null) continue;
                 if (mf.GetComponent<SkinnedMeshRenderer>() != null) continue;
+                if (mf.GetComponent<Collider>() != null) continue;
+                if (HasExcludedDescendantBetween(mf.transform, unit.transform)) continue;
+                if (IsDecorationName(mf.name)) continue;
                 if (IsLowGroundDecoration(mf)) continue;
-                Bounds lb = mf.sharedMesh.bounds;
+                if (!TryGetLocalMeshBounds(mf, out Bounds lb)) continue;
                 var box = mf.gameObject.AddComponent<BoxCollider>();
                 box.center = lb.center;
                 box.size = new Vector3(lb.size.x * shrink, lb.size.y, lb.size.z * shrink);
@@ -714,8 +807,7 @@ namespace PlanetDiscover.Presentation
 
         private static bool IsLowGroundDecoration(MeshFilter mf)
         {
-            Mesh mesh = mf.sharedMesh;
-            Bounds b = mesh.bounds;
+            if (!TryGetLocalMeshBounds(mf, out Bounds b)) return false;
             Vector3 lossy = mf.transform.lossyScale;
             float hy = Mathf.Abs(b.size.y * lossy.y);
             float hx = Mathf.Abs(b.size.x * lossy.x);
@@ -736,7 +828,8 @@ namespace PlanetDiscover.Presentation
                 style = ColliderStyle.CompoundPrimitives;
             }
 
-            Bounds lb = mf.sharedMesh.bounds;
+            if (!TryGetLocalMeshBounds(mf, out Bounds lb))
+                return false;
             if (style == ColliderStyle.Capsule)
             {
                 float radius = 0.5f * Mathf.Max(lb.size.x, lb.size.z) * 0.5f;

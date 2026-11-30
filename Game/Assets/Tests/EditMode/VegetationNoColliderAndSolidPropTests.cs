@@ -160,6 +160,76 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(KharDunWorldCombatController.StepPenetratesBody(new Vector3(-0.6f, 0, 0), new Vector3(-0.3f, 0, 0), body, r), "Afundar mais é bloqueado.");
         }
 
+        [Test]
+        public void EnsureOn_EdgeRockInsideFireContainer_GetsNoCollider()
+        {
+            // Reproduz exatamente a hierarquia real da Zona A (07_ZoneA_DryEarth_v2/ZA_Nave_Queda/ZA_Fogo_Nave_0/Edge_prop_rock_cluster)
+            // que no Player Build recebia BoxCollider gigante de Combined Mesh e travava o movimento do herói.
+            var shipArea = new GameObject("ZA_Nave_Queda");
+            var fire = new GameObject("ZA_Fogo_Nave_0");
+            fire.transform.SetParent(shipArea.transform, false);
+            var edgeRock = MeshObj(fire.transform, "Edge_prop_rock_cluster", new Vector3(1f, 0.5f, 1f), new Vector3(1.5f, 1.2f, 1.5f));
+
+            Assert.AreEqual(SolidWorldPropColliders.PropCollisionCategory.Other,
+                SolidWorldPropColliders.CategoryFor("ZA_Fogo_Nave_0", new Vector3(3f, 3f, 3f)));
+            Assert.IsTrue(SolidWorldPropColliders.IsExcludedSubtreeName("Edge_prop_rock_cluster"));
+
+            int added = SolidWorldPropColliders.EnsureOn(shipArea);
+            Assert.AreEqual(0, added, "Fogueira e Edge_prop_rock_cluster não devem ganhar collider sólido.");
+            Assert.AreEqual(0, CountSolid(edgeRock));
+            Assert.AreEqual(0, CountSolid(fire));
+        }
+
+        [Test]
+        public void EnsureOn_StaticBatchedCombinedMesh_NeverCreatesGiantBoxCollider()
+        {
+            // Simula o Static Batching do Player Build: sharedMesh substituído por "Combined Mesh (root: scene) 8"
+            // com bounds cobrindo o mapa inteiro (120×20×120 m).
+            var giant = new Mesh { name = "Combined Mesh (root: scene) 8" };
+            giant.vertices = new[] { new Vector3(-60f, 0f, -60f), new Vector3(60f, 20f, 60f), new Vector3(60f, 0f, -60f) };
+            giant.triangles = new[] { 0, 1, 2 };
+            giant.RecalculateBounds();
+
+            var rock = new GameObject("Boulder_StaticBatched_Test");
+            rock.transform.position = new Vector3(0f, 0f, 0f);
+            var mf = rock.AddComponent<MeshFilter>();
+            mf.sharedMesh = giant;
+            rock.AddComponent<MeshRenderer>();
+
+            Assert.IsTrue(SolidWorldPropColliders.IsStaticBatchedMesh(mf));
+            Assert.IsFalse(SolidWorldPropColliders.TryGetLocalMeshBounds(mf, out _),
+                "Bounds gigante (> 40 m) de Combined Mesh deve ser recusado.");
+
+            int added = SolidWorldPropColliders.EnsureOn(rock);
+            Assert.AreEqual(0, added, "Nunca cria BoxCollider do tamanho do Combined Mesh da cena.");
+            Assert.AreEqual(0, CountSolid(rock));
+            Physics.SyncTransforms();
+            Assert.IsFalse(CharacterCollisionSweep.IsBlockedAt(new Vector3(15f, 0f, 15f), 0f),
+                "O herói em campo aberto não pode ficar preso por um collider gigante de static batch.");
+        }
+
+        [Test]
+        public void IsMoveBlockedBySolid_HeroStuckInsideCollider_CanStepOutButNotDeeper()
+        {
+            var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            box.name = "Wall_EscapeTest";
+            box.transform.position = new Vector3(0f, 1.0f, 0f);
+            box.transform.localScale = new Vector3(2.0f, 2.0f, 2.0f);
+            Physics.SyncTransforms();
+
+            // De fora para dentro: bloqueado.
+            Assert.IsTrue(CharacterCollisionSweep.IsMoveBlockedBySolid(
+                new Vector3(2.0f, 0f, 0f), new Vector3(1.1f, 0f, 0f), 0f));
+
+            // Já preso dentro (x = 0.6): ir mais fundo (x = 0.4) continua bloqueado, mas sair (x = 0.85) é livre!
+            Assert.IsTrue(CharacterCollisionSweep.IsMoveBlockedBySolid(
+                new Vector3(0.6f, 0f, 0f), new Vector3(0.4f, 0f, 0f), 0f),
+                "Afundar mais no obstáculo continua bloqueado.");
+            Assert.IsFalse(CharacterCollisionSweep.IsMoveBlockedBySolid(
+                new Vector3(0.6f, 0f, 0f), new Vector3(0.85f, 0f, 0f), 0f),
+                "Dar passo para sair de dentro de um obstáculo deve destravar o herói.");
+        }
+
 #if UNITY_EDITOR
         [Test]
         public void NoVegetationPrefabOrModel_HasACollider()

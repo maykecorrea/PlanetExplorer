@@ -18,6 +18,7 @@ namespace PlanetDiscover.Presentation
         private const int OverlapCapacity = 32;
         private const int CastCapacity = 16;
         private static readonly Collider[] OverlapBuffer = new Collider[OverlapCapacity];
+        private static readonly Collider[] ToOverlapBuffer = new Collider[OverlapCapacity];
         private static readonly RaycastHit[] CastBuffer = new RaycastHit[CastCapacity];
 
         /// <summary>
@@ -79,6 +80,73 @@ namespace PlanetDiscover.Presentation
             {
                 if (ColliderBlocksStanding(OverlapBuffer[i], groundY, maxStepUp, ignore))
                     return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Verifica se o passo <paramref name="from"/> → <paramref name="to"/> é bloqueado por obstáculo sólido.
+        /// Se a origem estiver livre, qualquer obstáculo no destino bloqueia (comportamento padrão).
+        /// Se o personagem JÁ estiver sobrepondo um collider sólido na origem (ex.: empurrão/spawn encostado),
+        /// permite passos que se afastam do centro XZ desse(s) collider(s) sem entrar em nenhum novo obstáculo,
+        /// impedindo travamento permanente no lugar.
+        /// </summary>
+        public static bool IsMoveBlockedBySolid(
+            Vector3 from, Vector3 to, float groundY,
+            float radius = DefaultRadius, float height = DefaultHeight,
+            float maxStepUp = DefaultMaxStepUpMeters, params Transform[] ignore)
+        {
+            float r = Mathf.Max(0.05f, radius);
+            GetCapsulePoints(to, groundY, r, height, DefaultSkinMeters, out Vector3 toBottom, out Vector3 toTop);
+            int toN = Physics.OverlapCapsuleNonAlloc(
+                toBottom, toTop, r, ToOverlapBuffer, ObstacleLayerMask, QueryTriggerInteraction.Ignore);
+
+            bool anyBlockingAtTo = false;
+            for (int i = 0; i < toN; i++)
+            {
+                if (ColliderBlocksStanding(ToOverlapBuffer[i], groundY, maxStepUp, ignore))
+                {
+                    anyBlockingAtTo = true;
+                    break;
+                }
+            }
+            if (!anyBlockingAtTo) return false;
+
+            GetCapsulePoints(from, groundY, r, height, DefaultSkinMeters, out Vector3 fromBottom, out Vector3 fromTop);
+            int fromN = Physics.OverlapCapsuleNonAlloc(
+                fromBottom, fromTop, r, OverlapBuffer, ObstacleLayerMask, QueryTriggerInteraction.Ignore);
+
+            bool anyBlockingAtFrom = false;
+            for (int i = 0; i < fromN; i++)
+            {
+                if (ColliderBlocksStanding(OverlapBuffer[i], groundY, maxStepUp, ignore))
+                {
+                    anyBlockingAtFrom = true;
+                    break;
+                }
+            }
+            if (!anyBlockingAtFrom) return true; // origem livre: não entra em obstáculo sólido
+
+            // Já estava dentro de obstáculo(s): só permite o passo se todo obstáculo no destino já bloqueava a origem
+            // E o destino aumenta a distância XZ em relação ao centro de cada um deles (sair é livre, afundar bloqueia).
+            for (int i = 0; i < toN; i++)
+            {
+                Collider col = ToOverlapBuffer[i];
+                if (!ColliderBlocksStanding(col, groundY, maxStepUp, ignore)) continue;
+
+                bool wasBlockingFrom = false;
+                for (int j = 0; j < fromN; j++)
+                {
+                    if (OverlapBuffer[j] == col) { wasBlockingFrom = true; break; }
+                }
+                if (!wasBlockingFrom) return true; // entrou num obstáculo novo
+
+                Vector3 c = col.bounds.center;
+                float fx = from.x - c.x, fz = from.z - c.z;
+                float tx = to.x - c.x, tz = to.z - c.z;
+                float dFrom2 = fx * fx + fz * fz;
+                float dTo2 = tx * tx + tz * tz;
+                if (dTo2 <= dFrom2 + 1e-5f) return true; // não está se afastando
             }
             return false;
         }
