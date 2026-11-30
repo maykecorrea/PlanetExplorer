@@ -444,8 +444,9 @@ namespace PlanetDiscover.Editor
                 fx.Play(ground, camDir, profile, draw, riseS, roar, earthOnly: true);
                 // câmera baixa e lateral: a linha do chão fica clara (o corpo sai DE BAIXO, nunca de cima)
                 Vector3 right = Vector3.Cross(Vector3.up, camDir);
-                Vector3 camPos = ground + camDir * 4.6f + right * 1.2f + Vector3.up * 1.25f;
-                Vector3 look = ground + Vector3.up * 0.6f;
+                // câmera de jogo (ARPG ~45°, 6 m): mostra o decal no chão, a poeira subindo e o corpo saindo de baixo
+                Vector3 camPos = ground + camDir * 4.3f + right * 0.8f + Vector3.up * 4.2f;
+                Vector3 look = ground + Vector3.up * 0.55f;
                 var frames = new List<Texture2D>(); var marks = new List<bool>();
                 var csv = new StringBuilder("quadro,t,fase,subida01,dy_m,acima_do_chao\n");
                 float total = draw + riseS + roar + 0.3f, maxAbove = 0f;

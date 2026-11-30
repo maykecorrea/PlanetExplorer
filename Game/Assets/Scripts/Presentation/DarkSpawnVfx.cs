@@ -396,6 +396,7 @@ namespace PlanetDiscover.Presentation
         // Modo TERRA (renascer comum, Mayke t410u): sem sigilo/luz roxa — terra rachando, poeira e pedrinhas
         private ParticleSystem _pebbles;
         private bool _earth;
+        private EarthEmergeFx _earthFx; // modo terra: efeito dedicado (decal de rachaduras + poeira soft + pedrinhas)
         private static readonly ParticleSystem.MinMaxGradient SmokeViolet = new ParticleSystem.MinMaxGradient(new Color(0.30f, 0.07f, 0.45f, 0.70f), new Color(0.07f, 0.01f, 0.11f, 0.85f));
         private static readonly ParticleSystem.MinMaxGradient LowSmokeViolet = new ParticleSystem.MinMaxGradient(new Color(0.34f, 0.08f, 0.50f, 0.48f), new Color(0.08f, 0.01f, 0.12f, 0.68f));
         private static readonly ParticleSystem.MinMaxGradient DustTan = new ParticleSystem.MinMaxGradient(new Color(0.62f, 0.50f, 0.36f, 0.55f), new Color(0.38f, 0.29f, 0.20f, 0.70f));
@@ -662,6 +663,15 @@ namespace PlanetDiscover.Presentation
             _hasLight = !_earth && ActiveLights < MaxLights;
             if (_hasLight) { ActiveLights++; _light.gameObject.SetActive(true); _light.range = _boss ? 11f : 6f; }
             gameObject.SetActive(true);
+            if (_earth)
+            {
+                // nada do sigilo/miasma/decal laranja: só o efeito de terra (escala 1, alinhado pelo VfxGroundAlign)
+                transform.localScale = Vector3.one;
+                _crack.gameObject.SetActive(false);
+                if (_earthFx == null) _earthFx = EarthEmergeFx.Create(transform);
+                _earthFx.Play(groundPos, forwardFlat, _draw, _rise, Mathf.Clamp(profile.SigilRadiusMeters * 0.6f, 0.6f, 1f));
+                return;
+            }
             if (!_earth)
             {
                 var em = _motes.emission; em.rateOverTime = 22f;
@@ -674,6 +684,7 @@ namespace PlanetDiscover.Presentation
         public void StepForCapture(float dt)
         {
             Tick(dt);
+            if (_earth && _earthFx != null) _earthFx.Simulate(dt);
             _smoke.Simulate(dt, true, false, false);
             _embers.Simulate(dt, true, false, false);
             _debris.Simulate(dt, true, false, false);
@@ -690,6 +701,12 @@ namespace PlanetDiscover.Presentation
         private void Tick(float dt)
         {
             _t += dt;
+            if (_earth)
+            {
+                if (_earthFx != null) _earthFx.Tick(dt);
+                if (_earthFx == null || !_earthFx.Playing) Stop();
+                return;
+            }
             float draw01 = Mathf.Clamp01(_t / _draw);
             float riseEnd = _draw + _rise;
             float fadeStart = riseEnd + _hold;
@@ -815,6 +832,7 @@ namespace PlanetDiscover.Presentation
         {
             if (!_playing) return;
             _playing = false;
+            if (_earthFx != null) _earthFx.Stop();
             if (_hasLight) { _hasLight = false; ActiveLights = Mathf.Max(0, ActiveLights - 1); _light.gameObject.SetActive(false); }
             _smoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             _embers.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
