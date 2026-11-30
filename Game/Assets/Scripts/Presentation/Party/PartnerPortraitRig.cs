@@ -89,6 +89,47 @@ namespace PlanetDiscover.Presentation.Party
             return inst;
         }
 
+        /// <summary>
+        /// O palco do retrato fica longe do cenário: sem isto o metal reflete o céu cinza (vira "prata/ouro").
+        /// Sonda de reflexo própria, escura e quente como o cânion de lava onde ele está.
+        /// </summary>
+        private void AddDarkReflectionProbe()
+        {
+            const int S = 16;
+            var cube = new Cubemap(S, TextureFormat.RGBAHalf, true) { name = "PD_PortraitLavaEnv" };
+            for (int f = 0; f < 6; f++)
+            {
+                var face = (CubemapFace)f;
+                var px = new Color[S * S];
+                for (int y = 0; y < S; y++)
+                for (int x = 0; x < S; x++)
+                {
+                    Color c;
+                    if (face == CubemapFace.PositiveY) c = new Color(0.045f, 0.04f, 0.042f);       // céu escuro
+                    else if (face == CubemapFace.NegativeY) c = new Color(0.22f, 0.07f, 0.02f);   // lava/chão quente
+                    else
+                    {
+                        float t = 1f - (y + 0.5f) / S; // 0 em cima → 1 embaixo
+                        c = Color.Lerp(new Color(0.05f, 0.045f, 0.045f), new Color(0.16f, 0.06f, 0.025f), t * t);
+                    }
+                    px[y * S + x] = c;
+                }
+                cube.SetPixels(px, face);
+            }
+            cube.Apply(true, false);
+            var go = new GameObject("PortraitLavaReflection");
+            go.transform.SetParent(transform, false);
+            go.transform.position = _stage + new Vector3(0f, 1.2f, 0f);
+            go.layer = PortraitLayer;
+            var probe = go.AddComponent<ReflectionProbe>();
+            probe.mode = UnityEngine.Rendering.ReflectionProbeMode.Custom;
+            probe.customBakedTexture = cube;
+            probe.size = new Vector3(8f, 8f, 8f);
+            probe.importance = 100;
+            probe.intensity = 1f;
+            probe.blendDistance = 0f;
+        }
+
         private static bool IsRequiredByOther(Component c)
         {
             var t = c.GetType();
@@ -164,6 +205,7 @@ namespace PlanetDiscover.Presentation.Party
                 // lava: chave laranja vindo de baixo/frente (a lâmina), contraluz frio e um preenchimento quente fraco
                 // metal escuro reflete a cor da luz: intensidades baixas para a armadura continuar ESCURA (como na cena),
                 // com o calor vindo de baixo (lâmina/lava) e as rachaduras emissivas fazendo o resto
+                AddDarkReflectionProbe();
                 AddLight("LavaKey", new Vector3(-0.8f, 0.9f, -1.2f), new Color(1f, 0.42f, 0.12f), 2.6f, 4f);
                 AddLight("SoftTop", new Vector3(-1.1f, 2.6f, -1.5f), new Color(0.85f, 0.78f, 0.72f), 1.3f, 6f);
                 AddLight("RimLight", new Vector3(1.3f, 2.2f, 1.5f), new Color(0.45f, 0.7f, 1f), 3.2f, 6f);

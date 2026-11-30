@@ -135,7 +135,7 @@ namespace PlanetDiscover.Presentation
                 dirs[k] = new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f).normalized;
                 fr[k] = k < 2 ? 1.6f + (float)rng.NextDouble() : 4f + (float)rng.NextDouble() * 3f;
                 ph[k] = (float)rng.NextDouble() * 6.283f;
-                am[k] = k < 2 ? 0.55f : 0.2f;
+                am[k] = k < 2 ? 0.4f : 0.12f;
             }
             for (int i = 0; i < verts.Count; i++)
             {
@@ -145,11 +145,11 @@ namespace PlanetDiscover.Presentation
                 verts[i] = v * (1f + jag * n * 0.6f + jag * 0.25f * ((float)rng.NextDouble() - 0.5f));
             }
             // clivagens planares (faces retas de basalto) — várias e de tamanhos diferentes
-            int nc = cuts + 4;
+            int nc = cuts + 6;
             for (int k = 0; k < nc; k++)
             {
                 Vector3 n = new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() * 0.9f - 0.2f, (float)rng.NextDouble() - 0.5f).normalized;
-                float d = 0.52f + (float)rng.NextDouble() * 0.33f;
+                float d = 0.45f + (float)rng.NextDouble() * 0.35f;
                 for (int i = 0; i < verts.Count; i++)
                 {
                     float sd = Vector3.Dot(verts[i], n);
@@ -376,7 +376,10 @@ namespace PlanetDiscover.Presentation
                     if (d < f1) { f2 = f1; f1 = d; i1 = i; } else if (d < f2) f2 = d;
                 }
                 float edge = f2 - f1;
-                float groove = Mathf.Clamp01(1f - edge / 0.008f);
+                // fraturas em relevo só em parte das fronteiras (máscara própria), senão vira grade
+                bool cracked = ((i1 * 7 + 2) % 3) == 0;
+                float crackMask = Mathf.Clamp01((ValueNoise(u * 2f, w * 2f, 2, 33) - 0.35f) * 3f);
+                float groove = cracked ? Mathf.Clamp01(1f - edge / 0.006f) * crackMask : 0f;
                 // veio aceso: só ~1 em 6 células E só onde a máscara de baixa frequência deixa (trechos curtos, não grade)
                 bool active = ((i1 * 13 + 5) % 4) == 0;
                 float mask = Mathf.Clamp01((ValueNoise(u * 3f, w * 3f, 3, 61) - 0.5f) * 5f);
@@ -391,11 +394,11 @@ namespace PlanetDiscover.Presentation
                 c = Color.Lerp(c, new Color(0.6f, 0.28f, 0.08f), core * 0.4f);
                 c.a = 1f;
                 al[py * N + px] = c;
-                hgt[py * N + px] = n * 0.55f + micro * 0.3f - pit * 0.35f - groove * 0.45f;
+                hgt[py * N + px] = n * 0.7f + micro * 0.22f - pit * 0.3f - groove * 0.4f;
             }
             // normal map (Sobel do relevo, tileável). URP desempacota x = r·a → A = 1, textura linear.
             var nm = new Color[N * N];
-            const float strength = 6.0f;
+            const float strength = 3.2f;
             for (int py = 0; py < N; py++)
             for (int px = 0; px < N; px++)
             {

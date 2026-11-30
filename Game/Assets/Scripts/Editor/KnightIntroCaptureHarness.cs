@@ -295,7 +295,13 @@ namespace PlanetDiscover.Editor
                 var shOut = new Color[1];
                 sh.Evaluate(new[] { Vector3.up }, shOut);
                 log.AppendLine($"PURPLE pre: ambientProbe(up)={shOut[0]} sun={(RenderSettings.sun != null ? RenderSettings.sun.name + " " + RenderSettings.sun.intensity : "null")} shadows={QualitySettings.shadows}");
+                // A/B: compilação assíncrona de shader no editor (placeholder até o variant ficar pronto)
+                log.AppendLine($"PURPLE async={EditorSettings.asyncShaderCompilation} allowAsync={ShaderUtil.allowAsyncCompilation} compiling={ShaderUtil.anythingCompiling} mipStreaming={QualitySettings.streamingMipmapsActive}");
+                bool forceSync = Environment.GetEnvironmentVariable("PD_KNIGHT_SYNC_SHADERS") != "0";
+                if (forceSync) ShaderUtil.allowAsyncCompilation = false;
+                log.AppendLine($"PURPLE forceSync={forceSync}");
                 int n1 = CountPurple(pos, look, fov, out var t1);
+                log.AppendLine($"PURPLE compilingDepois={ShaderUtil.anythingCompiling}");
                 Color sample = Color.clear;
                 for (int i = 0; i < t1.width * t1.height && sample == Color.clear; i += 97) { var c = t1.GetPixel(i % t1.width, i / t1.width); if (IsPurple(c)) sample = c; }
                 File.WriteAllBytes(Path.Combine(outDir, "00_diag_primeiro_render.png"), t1.EncodeToPNG());
