@@ -11,8 +11,11 @@ namespace PlanetDiscover.Presentation
     /// - Ao clicar (ou apertar E): balança vigorosamente para um lado e para o outro, aumenta o brilho HDR
     ///   e dispara partículas douradas/ciano; no clímax do brilho invoca o callback que abre a Tela de Loot do Baú!
     /// </summary>
-    public sealed class TreasureChestInteractable3D : MonoBehaviour
+    public sealed class TreasureChestInteractable3D : MonoBehaviour, IWorldInteractable
     {
+        /// <summary>Trava de visual 3D: o baú (modelo no socket ou vizinho em cima dele) tem que existir.</summary>
+        public float VisualSearchRadiusMeters => InteractableVisualGuard.DefaultSearchRadiusMeters;
+
         public const float DefaultShakeDurationSeconds = 0.72f;
 
         public string ChestId;

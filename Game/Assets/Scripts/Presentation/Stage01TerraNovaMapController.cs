@@ -247,7 +247,11 @@ namespace PlanetDiscover.Presentation
 
             var discPrefab = Resources.Load<GameObject>(Stage01PropResourcePrefix + "base_checkpoint_anu")
                              ?? Resources.Load<GameObject>(FallbackCheckpointDiscResourcePath);
-            if (discPrefab == null) return;
+            if (discPrefab == null)
+            {
+                Debug.LogError($"{InteractableVisualGuard.LogTag} Socket_Checkpoint_Anu sem modelo 3D: nenhum prefab de checkpoint encontrado em Resources.");
+                return;
+            }
 
             _checkpointInstance = AttachAssetToSocket("Socket_Checkpoint_Anu", discPrefab, uniformScale: 1.05f, applyAAAMaterials: true);
         }

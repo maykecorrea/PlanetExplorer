@@ -34,6 +34,8 @@ namespace PlanetDiscover.Presentation
         public MotherShipDeckLevel ActiveDeck = MotherShipDeckLevel.Level2_EngineRoom;
         public float HeroMoveSpeed = 5.4f;
         public float InteractionRadiusMeters = 2.85f;
+        /// <summary>Raio em que a trava de visual procura o modelo de um ponto interagível da nave.</summary>
+        public const float ShipSpotVisualRadiusMeters = 2.5f;
 
         [Header("Âncoras das 3 Câmeras Fixas (FOV Vertical 16:9 calibrado no Blender)")]
         public Transform Deck1CameraPos;
@@ -570,6 +572,10 @@ namespace PlanetDiscover.Presentation
             _promptText.text = nearest != null
                 ? deckHint
                 : $"{deckHint}   |   Aproxime-se de um console, porta ou NPC para interagir";
+
+            // TRAVA: ponto com prompt precisa de algo 3D em cima (console/porta/NPC); erro alto 1× (editor/dev build)
+            if (nearest != null)
+                InteractableVisualGuard.VerifyRuntimePoint(gameObject.scene, nearest.Id, nearest.WorldPos, ShipSpotVisualRadiusMeters, "nave " + ActiveDeck);
 
             if (nearest != null && DesktopInputRouter.WasInteractOrConfirmPressed())
                 nearest.OnInteract?.Invoke();

@@ -503,6 +503,25 @@ namespace PlanetDiscover.Presentation
 
             _sceneChestController?.SyncWithSession(Session, true);
             HideDefeatedEncounterVisuals();
+            SyncCheckpointMonoliths(instant: true);
+            // TRAVA: todo interagível desta cena precisa de visual 3D (editor/dev build gritam erro se faltar)
+            InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "início da cena " + SceneKind);
+        }
+
+        /// <summary>Monólitos de checkpoint: acesos se o checkpoint já foi ativado neste save.</summary>
+        private void SyncCheckpointMonoliths(bool instant)
+        {
+            var socketsRoot = GameObject.Find("06_Gameplay_Sockets_And_Triggers") ?? GameObject.Find("05_Gameplay_Sockets_And_Triggers");
+            if (socketsRoot == null) return;
+            var prog = Session?.Chapter01Trilogy;
+            foreach (Transform child in socketsRoot.transform)
+            {
+                if (!child.name.StartsWith("Socket_Checkpoint_", StringComparison.Ordinal)) continue;
+                var mono = CheckpointMonolithVisual.FindOn(child);
+                if (mono == null) continue;
+                bool on = prog != null && prog.ActivatedCheckpointIds != null && prog.ActivatedCheckpointIds.Contains(child.name);
+                if (on != mono.IsActivated) mono.SetActivated(on, instant);
+            }
         }
 
         private bool IsSocketDefeated(string socketName)
@@ -1259,6 +1278,9 @@ namespace PlanetDiscover.Presentation
                     _nearestInteractableName = n;
                 }
             }
+            // TRAVA: prompt "[F] ..." sem modelo 3D embaixo = erro alto no console (1× por objeto; só editor/dev build)
+            if (_nearestInteractable != null)
+                InteractableVisualGuard.VerifyRuntime(_nearestInteractable, "prompt [F] em " + SceneKind);
 
             // Auto-Checkpoint automático ao cruzar Socket_Checkpoint_BossEntry no Cenário C!
             if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso && !_bossEntryTriggered &&
@@ -1338,6 +1360,7 @@ namespace PlanetDiscover.Presentation
             {
                 bool firstActivation = CheckpointFeedback.TryMarkFirst(Session, n);
                 prog.MarkCheckpointActivated(n);
+                CheckpointMonolithVisual.FindOn(_nearestInteractable != null ? _nearestInteractable.transform : null)?.SetActivated(true, instant: false);
                 _lastSafeSocketName = n;
                 _worldCombat?.ReviveDownedPartyAtCheckpoint(isCampOrShip: false);   // caído levanta com 1 HP; ninguém é curado
                 if (Session != null)
@@ -1714,20 +1737,12 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
-        private static bool IsCombatSocket(string n) =>
-            n.StartsWith("Socket_Encounter_") || n.StartsWith("Socket_MiniBoss_") || n == "Socket_Boss_ColossoSubterraneo";
+        // Regras únicas de "quem mostra prompt" (também usadas pela trava de visual 3D: InteractableVisualGuard).
+        private static bool IsCombatSocket(string n) => InteractableVisualGuard.IsCombatSocketName(n);
 
-        private static bool IsCampRestSocket(string n) =>
-            !string.IsNullOrEmpty(n) && (n == "Socket_Camp_Shelter" || n == "Socket_Camp_Hearth" ||
-                                         n.StartsWith("Socket_Camp_Shelter") || n.StartsWith("Socket_Camp_Hearth"));
+        private static bool IsCampRestSocket(string n) => InteractableVisualGuard.IsCampRestSocketName(n);
 
-        private static bool IsNonInteractivePropSocket(string n)
-        {
-            if (string.IsNullOrEmpty(n)) return true;
-            if (n.Contains("Spawn") || n.Contains("Wreckage")) return true;
-            if (n.Contains("Camp_") && !IsCampRestSocket(n)) return true;
-            return false;
-        }
+        private static bool IsNonInteractivePropSocket(string n) => InteractableVisualGuard.IsNonInteractivePropSocketName(n);
 
         private bool IsOpenedChestSocket(Transform socket, string socketName)
         {

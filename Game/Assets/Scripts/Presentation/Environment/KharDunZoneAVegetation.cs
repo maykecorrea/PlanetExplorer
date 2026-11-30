@@ -119,11 +119,26 @@ namespace PlanetDiscover.Presentation
             _chunks = new List<Chunk>[Types.Length];
             if (Data == null) return;
             var perType = Decode(Data.bytes);
+            // áreas sem mato: base de monólitos de checkpoint (o capim não atravessa a pedra do plinto)
+            var keepOut = new List<Vector4>();
+            foreach (var mono in FindObjectsByType<CheckpointMonolithVisual>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (mono == null || (gameObject.scene.IsValid() && mono.gameObject.scene != gameObject.scene)) continue;
+                var p = mono.transform.position;
+                keepOut.Add(new Vector4(p.x, p.z, CheckpointMonolithVisual.VegetationKeepOutRadius * CheckpointMonolithVisual.VegetationKeepOutRadius, 0f));
+            }
             for (int t = 0; t < Types.Length && t < perType.Count; t++)
             {
                 var map = new Dictionary<long, List<Instance>>();
                 foreach (var i in perType[t])
                 {
+                    bool blocked = false;
+                    for (int k = 0; k < keepOut.Count && !blocked; k++)
+                    {
+                        float dx = i.Pos.x - keepOut[k].x, dz = i.Pos.z - keepOut[k].y;
+                        blocked = dx * dx + dz * dz < keepOut[k].z;
+                    }
+                    if (blocked) continue;
                     long key = ((long)Mathf.FloorToInt(i.Pos.x / ChunkSize) << 32) ^ (uint)Mathf.FloorToInt(i.Pos.z / ChunkSize);
                     if (!map.TryGetValue(key, out var l)) map[key] = l = new List<Instance>();
                     l.Add(i);
