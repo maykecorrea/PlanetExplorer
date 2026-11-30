@@ -33,6 +33,8 @@ namespace PlanetDiscover.Presentation
         private bool _reachedEnd;
         private bool _errored;
         private float _prepareTimeout;
+        private float _fadeIn; // 0 → 1: a imagem do vídeo entra suave sobre o fundo preto (sem corte seco)
+        public const float VideoFadeInSeconds = 0.4f;
         private readonly List<Canvas> _hiddenCanvases = new List<Canvas>();
         private bool _savedCursorVisible;
         private CursorLockMode _savedCursorLock;
@@ -76,6 +78,8 @@ namespace PlanetDiscover.Presentation
             _reachedEnd = false;
             _errored = false;
             _prepareTimeout = 12f;
+            _fadeIn = 0f;
+            if (_screenImage != null) _screenImage.color = new Color(1f, 1f, 1f, 0f);
             if (hideHud) HideOtherCanvases();
             _savedCursorVisible = Cursor.visible;
             _savedCursorLock = Cursor.lockState;
@@ -174,6 +178,11 @@ namespace PlanetDiscover.Presentation
                 StopAndComplete();
                 return;
             }
+            if (_videoPlayer != null && _videoPlayer.isPrepared && _fadeIn < 1f && _screenImage != null)
+            {
+                _fadeIn = Mathf.Min(1f, _fadeIn + Time.unscaledDeltaTime / VideoFadeInSeconds);
+                _screenImage.color = new Color(1f, 1f, 1f, _fadeIn * _fadeIn * (3f - 2f * _fadeIn));
+            }
             // Arquivo corrompido/codec ausente: o Prepare nunca termina — não prende o jogador
             if (_videoPlayer != null && !_videoPlayer.isPrepared)
             {
@@ -240,28 +249,57 @@ namespace PlanetDiscover.Presentation
                 StopAndComplete();
             };
 
-            // Botão discreto de Pular / Continuar no canto inferior direito
+            // Botão PULAR (canto inferior direito): moldura neon cósmica (ciano + ouro), nada de caixa quadrada crua.
             var btnGo = new GameObject("BtnSkipCutscene");
             btnGo.transform.SetParent(canvasGo.transform, false);
             var btnRt = btnGo.AddComponent<RectTransform>();
             btnRt.anchorMin = new Vector2(1f, 0f);
             btnRt.anchorMax = new Vector2(1f, 0f);
             btnRt.pivot = new Vector2(1f, 0f);
-            btnRt.anchoredPosition = new Vector2(-28f, 24f);
-            btnRt.sizeDelta = new Vector2(260f, 44f);
+            btnRt.anchoredPosition = new Vector2(-32f, 28f);
+            btnRt.sizeDelta = new Vector2(232f, 44f);
             var btnImg = btnGo.AddComponent<Image>();
-            btnImg.color = new Color(0.06f, 0.08f, 0.14f, 0.82f);
+            btnImg.color = new Color(0.03f, 0.04f, 0.10f, 0.72f);
+            var glow = btnGo.AddComponent<Outline>();
+            glow.effectColor = new Color(0.35f, 0.85f, 1f, 0.85f);
+            glow.effectDistance = new Vector2(1.5f, -1.5f);
+            var halo = btnGo.AddComponent<Shadow>();
+            halo.effectColor = new Color(0.45f, 0.30f, 1f, 0.45f);
+            halo.effectDistance = new Vector2(0f, -4f);
             var btn = btnGo.AddComponent<Button>();
+            var cb = btn.colors;
+            cb.normalColor = Color.white;
+            cb.highlightedColor = new Color(0.75f, 0.95f, 1f, 1f);
+            cb.pressedColor = new Color(1f, 0.85f, 0.5f, 1f);
+            btn.colors = cb;
             btn.onClick.AddListener(StopAndComplete);
+
+            // filete dourado interno (moldura dupla)
+            var inner = new GameObject("GoldInlay");
+            inner.transform.SetParent(btnGo.transform, false);
+            var innerRt = inner.AddComponent<RectTransform>();
+            innerRt.anchorMin = Vector2.zero; innerRt.anchorMax = Vector2.one;
+            innerRt.offsetMin = new Vector2(4f, 4f); innerRt.offsetMax = new Vector2(-4f, -4f);
+            var innerImg = inner.AddComponent<Image>();
+            innerImg.color = new Color(0f, 0f, 0f, 0f);
+            innerImg.raycastTarget = false;
+            var innerLine = inner.AddComponent<Outline>();
+            innerLine.effectColor = new Color(1f, 0.78f, 0.36f, 0.55f);
+            innerLine.effectDistance = new Vector2(1f, -1f);
 
             var lblGo = new GameObject("Label");
             lblGo.transform.SetParent(btnGo.transform, false);
             var lbl = lblGo.AddComponent<Text>();
-            lbl.text = "PULAR / CONTINUAR [ESC]";
+            lbl.text = "PULAR  \u203A\u203A  ESC";
             lbl.alignment = TextAnchor.MiddleCenter;
-            lbl.color = new Color(0.95f, 0.88f, 0.62f);
-            lbl.fontSize = 15;
+            lbl.color = new Color(1f, 0.90f, 0.62f);
+            lbl.fontSize = 16;
+            lbl.fontStyle = FontStyle.Bold;
+            lbl.raycastTarget = false;
             lbl.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var lblGlow = lblGo.AddComponent<Shadow>();
+            lblGlow.effectColor = new Color(1f, 0.55f, 0.15f, 0.6f);
+            lblGlow.effectDistance = new Vector2(0f, -1.5f);
             StretchFull(lblGo.GetComponent<RectTransform>());
         }
 

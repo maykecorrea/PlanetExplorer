@@ -56,7 +56,12 @@ namespace PlanetDiscover.Presentation
         {
             public GameObject Root;
             public Transform Mentor;
+            /// <summary>Legado (lótus). Desde 29/11 ele fica ajoelhado: ver <see cref="Kneel"/>.</summary>
             public MeditationPoseDriver Pose;
+            /// <summary>Pose de chegada: ajoelhado no monte de pedras com a espada de lava nas mãos.</summary>
+            public KneelingBladePoseDriver Kneel;
+            /// <summary>Altura (Y) do topo do monte de pedras onde ele ajoelha.</summary>
+            public float KneelStoneY;
             public Vector3 MentorSeatPoint;
             public int PropCount;
             public int ColliderCount;
@@ -210,6 +215,8 @@ namespace PlanetDiscover.Presentation
                     Root = existing,
                     Mentor = mentorGo != null ? mentorGo.transform : null,
                     Pose = mentorGo != null ? mentorGo.GetComponent<MeditationPoseDriver>() : null,
+                    Kneel = mentorGo != null ? mentorGo.GetComponent<KneelingBladePoseDriver>() : null,
+                    KneelStoneY = mentorGo != null && mentorGo.GetComponent<KneelingBladePoseDriver>() != null ? mentorGo.GetComponent<KneelingBladePoseDriver>().GroundY : PlateauY,
                     MentorSeatPoint = CellCenter(66, 27, PlateauY)
                 };
             }
@@ -240,12 +247,203 @@ namespace PlanetDiscover.Presentation
                 mt.position = new Vector3(seat.x, PlateauY, seat.z);
                 mt.rotation = Quaternion.Euler(0f, MentorYawDegrees, 0f);
                 HeroRuntimeSpawnAndLocomotion.PrepareCharacterRenderersAndAnimator(mentorGo);
-                var pose = mentorGo.GetComponent<MeditationPoseDriver>() ?? mentorGo.AddComponent<MeditationPoseDriver>();
-                pose.Initialize(PlateauY);
+                // Pose de chegada do vídeo de introdução (29/11): ajoelhado no topo do monte de pedras, espada de lava
+                // atravessada nas mãos. A meditação (lótus) antiga sai; o ValeriusKnightIntroDirector o levanta depois.
+                var oldLotus = mentorGo.GetComponent<MeditationPoseDriver>();
+                if (oldLotus != null) { oldLotus.Release(); UnityEngine.Object.DestroyImmediate(oldLotus); }
+                float stoneY = BuildKneelingStoneHeap(root.transform, seat, res);
+                var kneel = mentorGo.GetComponent<KneelingBladePoseDriver>() ?? mentorGo.AddComponent<KneelingBladePoseDriver>();
+                kneel.Initialize(stoneY);
                 res.Mentor = mt;
-                res.Pose = pose;
+                res.Kneel = kneel;
             }
             return res;
+        }
+
+        // ------------------------------------------------------------------ monte de pedras (pose de chegada)
+        public const string StoneHeapName = "ValeriusKneelStoneHeap";
+        /// <summary>Altura máxima do monte acima do platô: abaixo do degrau do herói (0,6 m) — ele sobe, nunca vira parede.</summary>
+        public const float StoneHeapMaxHeight = 0.42f;
+        /// <summary>Topo do monte onde os joelhos apoiam, acima do platô.</summary>
+        public const float KneelStoneTopAbovePlateau = 0.36f;
+
+        /// <summary>
+        /// Afloramento de basalto sob Valerius (igual ao vídeo): laje facetada de topo plano onde o joelho e o pé da frente
+        /// apoiam, rochas encaixadas em volta e cascalho que mistura ao chão (<see cref="VolcanicOutcrop"/>). A laje tem
+        /// colisor (o herói pisa por cima, como degrau: ≤ 0,42 m); o resto é visual. Depois, as 6 espadas cravadas em volta.
+        /// Retorna o Y do topo onde o joelho apoia.
+        /// </summary>
+        private static float BuildKneelingStoneHeap(Transform parent, Vector3 seat, Result res)
+        {
+            Vector3 fw = Quaternion.Euler(0f, MentorYawDegrees, 0f) * Vector3.forward;
+            var outcrop = VolcanicOutcrop.Build(parent, seat, fw, PlateauY, KneelStoneTopAbovePlateau, (x, z) => GroundUnder(x, z));
+            if (outcrop.SlabCollider != null)
+            {
+                SetObstacleLayer(outcrop.SlabCollider.gameObject);
+                res.ColliderCount++;
+            }
+            res.PropCount += outcrop.Rocks.Count;
+            BuildKneelSwordRing(outcrop.Root, seat, fw, outcrop, res);
+            res.KneelStoneY = outcrop.TopY;
+            return outcrop.TopY;
+        }
+
+        /// <summary>Chão sob (x,z): piso andável do pico; senão a rocha do maciço; NaN se nenhum.</summary>
+        private static float GroundUnder(float x, float z)
+        {
+            float w = WalkSurfaceY(x, z);
+            if (!float.IsNaN(w)) return w;
+            float m = MassifHeightAt(x, z, out _);
+            return m;
+        }
+
+        // ------------------------------------------------------------------ espadas cravadas em volta (vídeo)
+        public const string KneelSwordName = "ValeriusRingSword";
+        /// <summary>(ângulo a partir da frente dele, raio, inclinação, comprimento, modelo, cravada numa rocha do anel).</summary>
+        private static readonly (float ang, float rad, float tilt, float len, string asset, bool onRock)[] SwordRing =
+        {
+            (62f, 1.32f, 13f, 1.12f, "Models/Weapons/wpn_t4_espada_1m", false),
+            (-56f, 1.42f, 19f, 1.34f, "Models/Weapons/wpn_t4_espada_2m", false),
+            (115f, 0.95f, 24f, 1.12f, "Models/Weapons/wpn_t4_espada_1m", true),
+            (-122f, 1.0f, 10f, 1.34f, "Models/Weapons/wpn_t4_espada_2m", true),
+            (160f, 1.5f, 27f, 1.12f, "Models/Weapons/wpn_t4_espada_1m", false),
+            (-165f, 1.38f, 16f, 1.34f, "Models/Weapons/wpn_t4_espada_2m", false),
+        };
+
+        private static void BuildKneelSwordRing(Transform parent, Vector3 seat, Vector3 fw, VolcanicOutcrop.Result outcrop, Result res)
+        {
+            var group = new GameObject("ValeriusRingSwords").transform;
+            group.SetParent(parent, false);
+            int i = 0;
+            foreach (var (ang, rad, tilt, len, asset, onRock) in SwordRing)
+            {
+                i++;
+                var prefab = Resources.Load<GameObject>(asset);
+                if (prefab == null) continue;
+                Vector3 radial = Quaternion.AngleAxis(ang, Vector3.up) * fw;
+                Vector3 entry = seat + radial * rad;
+                float g = GroundUnder(entry.x, entry.z);
+                if (float.IsNaN(g)) g = PlateauY;
+                if (onRock && outcrop.SwordSeats.Count > 0)
+                {
+                    // a rocha do anel mais próxima: crava no topo dela
+                    // só rochas no mesmo setor (±35°): a espada nunca cruza a frente do cavaleiro
+                    float best = float.MaxValue;
+                    foreach (var (rock, top) in outcrop.SwordSeats)
+                    {
+                        Vector3 to = top - seat; to.y = 0f;
+                        if (Vector3.Angle(to, radial) > 35f) continue;
+                        float d = new Vector2(top.x - entry.x, top.z - entry.z).sqrMagnitude;
+                        if (d < best) { best = d; entry = top; g = top.y; }
+                    }
+                }
+                entry.y = g;
+                var go = UnityEngine.Object.Instantiate(prefab, group, false);
+                go.name = $"{KneelSwordName}_{i}";
+                foreach (var c in go.GetComponentsInChildren<Collider>(true)) UnityEngine.Object.DestroyImmediate(c);
+                DressSwordMaterials(go);
+                PlantSword(go, entry, radial, tilt, len, ang);
+                res.PropCount++;
+            }
+        }
+
+        private static Material _ringSteel;
+        /// <summary>
+        /// Material sem textura (sai branco chapado fora do pipeline do equipamento) vira aço escuro envelhecido;
+        /// os que já têm textura ficam como estão.
+        /// </summary>
+        private static void DressSwordMaterials(GameObject go)
+        {
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i];
+                    bool textured = m != null && ((m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") != null) || (m.HasProperty("_MainTex") && m.GetTexture("_MainTex") != null));
+                    if (textured) continue;
+                    if (_ringSteel == null)
+                    {
+                        var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                        _ringSteel = new Material(sh) { name = "PD_RingSword_DarkSteel" };
+                        if (_ringSteel.HasProperty("_BaseColor")) _ringSteel.SetColor("_BaseColor", new Color(0.16f, 0.15f, 0.15f));
+                        if (_ringSteel.HasProperty("_Color")) _ringSteel.SetColor("_Color", new Color(0.16f, 0.15f, 0.15f));
+                        if (_ringSteel.HasProperty("_Metallic")) _ringSteel.SetFloat("_Metallic", 0.85f);
+                        if (_ringSteel.HasProperty("_Smoothness")) _ringSteel.SetFloat("_Smoothness", 0.42f);
+                    }
+                    mats[i] = _ringSteel;
+                    changed = true;
+                }
+                if (changed) r.sharedMaterials = mats;
+            }
+        }
+
+        /// <summary>
+        /// Crava a espada de ponta no chão: o cabo inclina para fora (tilt) com um leve desvio lateral; ~22% da lâmina
+        /// enterrada. O eixo da arma (cabo → ponta) vem da malha: a ponta é o lado longe da guarda (fatia mais larga).
+        /// </summary>
+        internal static void PlantSword(GameObject go, Vector3 entry, Vector3 radialOut, float tiltDeg, float length, float seedAngle)
+        {
+            go.transform.localScale = Vector3.one;
+            go.transform.rotation = Quaternion.identity;
+            go.transform.position = Vector3.zero;
+            SwordAxis(go, out float minY, out float maxY, out bool tipAtPlusY);
+            float k = length / Mathf.Max(0.05f, maxY - minY);
+            Vector3 ps = go.transform.parent != null ? go.transform.parent.lossyScale : Vector3.one;
+            go.transform.localScale = new Vector3(k / Mathf.Max(1e-4f, ps.x), k / Mathf.Max(1e-4f, ps.y), k / Mathf.Max(1e-4f, ps.z));
+            Vector3 side = Vector3.Cross(Vector3.up, radialOut).normalized;
+            float sideLean = Mathf.Sin(seedAngle * 0.37f) * 7f;
+            Vector3 handle = Quaternion.AngleAxis(sideLean, radialOut) * (Quaternion.AngleAxis(-tiltDeg, side) * Vector3.up);
+            Vector3 tipDir = -handle.normalized;
+            Vector3 axisLocal = tipAtPlusY ? Vector3.up : Vector3.down;
+            // chapa da lâmina virada para o centro (lê de frente para quem olha o cavaleiro)
+            Vector3 flat = Vector3.ProjectOnPlane(-radialOut, tipDir).normalized;
+            Quaternion r = Quaternion.LookRotation(flat, tipAtPlusY ? tipDir : -tipDir);
+            go.transform.rotation = r * Quaternion.Euler(0f, seedAngle * 0.5f % 40f - 20f, 0f);
+            float tipDist = (tipAtPlusY ? maxY : -minY) * k;
+            float bury = length * 0.22f;
+            Vector3 tip = entry + tipDir * bury;
+            go.transform.position = tip - tipDir * tipDist;
+        }
+
+        /// <summary>Extensão no eixo Y local e de que lado fica a ponta (oposto à fatia mais larga = guarda).</summary>
+        private static void SwordAxis(GameObject go, out float minY, out float maxY, out bool tipAtPlusY)
+        {
+            minY = float.PositiveInfinity; maxY = float.NegativeInfinity;
+            var pts = new List<Vector3>();
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var mesh = mf.sharedMesh;
+                if (mesh == null) continue;
+                var m = go.transform.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+                if (mesh.isReadable)
+                {
+                    var vs = mesh.vertices;
+                    for (int i = 0; i < vs.Length; i++) pts.Add(m.MultiplyPoint3x4(vs[i]));
+                }
+                else
+                {
+                    var b = mesh.bounds;
+                    for (int i = 0; i < 8; i++)
+                        pts.Add(m.MultiplyPoint3x4(new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z)));
+                }
+            }
+            foreach (var p in pts) { minY = Mathf.Min(minY, p.y); maxY = Mathf.Max(maxY, p.y); }
+            tipAtPlusY = true;
+            if (pts.Count < 50 || float.IsInfinity(minY)) return;
+            const int S = 24;
+            var w = new float[S];
+            for (int i = 0; i < S; i++) w[i] = 0f;
+            float span = Mathf.Max(1e-4f, maxY - minY);
+            foreach (var p in pts)
+            {
+                int s = Mathf.Clamp((int)((p.y - minY) / span * S), 0, S - 1);
+                w[s] = Mathf.Max(w[s], Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.z)));
+            }
+            int widest = 0;
+            for (int i = 1; i < S; i++) if (w[i] > w[widest]) widest = i;
+            tipAtPlusY = widest < S / 2;
         }
 
         // ------------------------------------------------------------------ materiais
@@ -720,20 +918,7 @@ namespace PlanetDiscover.Presentation
                 res.PropCount++;
             }
 
-            // Espadas partidas cravadas na borda do platô (rocha logo abaixo do chão, fora das células andáveis)
-            var swords = new[]
-            {
-                ("prop_sword_rock_a", CellCenter(68, 27, PlateauY) + new Vector3(0.2f, -0.3f, 0.3f), 30f, 0.9f),
-                ("prop_sword_rock_b", CellCenter(65, 28, PlateauY) + new Vector3(-0.2f, -0.35f, -0.2f), 205f, 0.8f),
-            };
-            foreach (var (asset, pos, yaw, h) in swords)
-            {
-                var go = SpawnProp(asset, group);
-                if (go == null) continue;
-                FitAndPlace(go, pos, yaw, h, 0.7f, 6f, -9f);
-                if (IntrudesWalkable(go)) { UnityEngine.Object.DestroyImmediate(go); continue; }
-                res.PropCount++;
-            }
+            // (espadas: agora cravadas em volta do cavaleiro, no afloramento — BuildKneelSwordRing)
         }
 
         /// <summary>O prop invade o volume onde o herói anda (trilha, platô ou chão livre em volta)?</summary>

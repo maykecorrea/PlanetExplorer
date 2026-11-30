@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -32,14 +33,122 @@ namespace PlanetDiscover.Presentation.Party
         private float _t;
         private float _baseYaw = 180f;
 
-        public static PartnerPortraitRig Create(Transform parent, string name, string resourcePath, string profileId, int size = 512)
+        public static PartnerPortraitRig Create(Transform parent, string name, string resourcePath, string profileId, int size = 512, bool transparentBackground = false)
         {
             var go = new GameObject(name);
             if (parent != null) go.transform.SetParent(parent, false);
             var rig = go.AddComponent<PartnerPortraitRig>();
+            rig.TransparentBackground = transparentBackground;
             rig.Build(resourcePath, profileId, size);
             return rig;
         }
+
+        /// <summary>
+        /// Retrato a partir do personagem que ESTÁ na cena (mesma malha e mesmos materiais que o jogador vê), não do
+        /// prefab cru: clona a hierarquia, tira scripts/luzes/colisores e põe na camada de retrato. Luz quente de lava.
+        /// </summary>
+        public static PartnerPortraitRig CreateFromSceneInstance(Transform parent, string name, GameObject sceneCharacter, string profileId,
+            int size = 512, bool transparentBackground = true, bool lavaLight = true)
+        {
+            var go = new GameObject(name);
+            if (parent != null) go.transform.SetParent(parent, false);
+            var rig = go.AddComponent<PartnerPortraitRig>();
+            rig.TransparentBackground = transparentBackground;
+            rig.LavaLight = lavaLight;
+            rig._sceneSource = sceneCharacter;
+            rig.Build(null, profileId, size);
+            return rig;
+        }
+
+        /// <summary>Iluminação quente de lava (chave laranja baixa, contraluz frio) em vez da luz neutra.</summary>
+        public bool LavaLight { get; private set; }
+        /// <summary>Personagem de cena de onde a cópia do retrato saiu (null = prefab do Resources).</summary>
+        public GameObject SceneSource => _sceneSource;
+        private GameObject _sceneSource;
+
+        /// <summary>Clone limpo: só malhas, materiais e o Animator (sem scripts, luzes, colisores, áudio).</summary>
+        private static GameObject CloneVisualOnly(GameObject src)
+        {
+            var inst = Instantiate(src);
+            inst.SetActive(true);
+            foreach (var cv in inst.GetComponentsInChildren<Canvas>(true)) if (cv != null) DestroyImmediate(cv.gameObject);
+            for (int pass = 0; pass < 4; pass++)
+            {
+                bool left = false;
+                foreach (var mb in inst.GetComponentsInChildren<Behaviour>(true))
+                {
+                    if (mb == null || mb is Animator) continue;
+                    if (IsRequiredByOther(mb)) { left = true; continue; } // tira o dependente primeiro (sem erro no log)
+                    DestroyImmediate(mb);
+                }
+                if (!left) break;
+            }
+            foreach (var l in inst.GetComponentsInChildren<Light>(true)) DestroyImmediate(l);
+            foreach (var c in inst.GetComponentsInChildren<Collider>(true)) DestroyImmediate(c);
+            foreach (var rb in inst.GetComponentsInChildren<Rigidbody>(true)) if (!IsRequiredByOther(rb)) DestroyImmediate(rb);
+            foreach (var smr in inst.GetComponentsInChildren<SkinnedMeshRenderer>(true)) smr.updateWhenOffscreen = true;
+            return inst;
+        }
+
+        /// <summary>
+        /// O palco do retrato fica longe do cenário: sem isto o metal reflete o céu cinza (vira "prata/ouro").
+        /// Sonda de reflexo própria, escura e quente como o cânion de lava onde ele está.
+        /// </summary>
+        private void AddDarkReflectionProbe()
+        {
+            const int S = 16;
+            var cube = new Cubemap(S, TextureFormat.RGBAHalf, true) { name = "PD_PortraitLavaEnv" };
+            for (int f = 0; f < 6; f++)
+            {
+                var face = (CubemapFace)f;
+                var px = new Color[S * S];
+                for (int y = 0; y < S; y++)
+                for (int x = 0; x < S; x++)
+                {
+                    Color c;
+                    if (face == CubemapFace.PositiveY) c = new Color(0.045f, 0.04f, 0.042f);       // céu escuro
+                    else if (face == CubemapFace.NegativeY) c = new Color(0.22f, 0.07f, 0.02f);   // lava/chão quente
+                    else
+                    {
+                        float t = 1f - (y + 0.5f) / S; // 0 em cima → 1 embaixo
+                        c = Color.Lerp(new Color(0.05f, 0.045f, 0.045f), new Color(0.16f, 0.06f, 0.025f), t * t);
+                    }
+                    px[y * S + x] = c;
+                }
+                cube.SetPixels(px, face);
+            }
+            cube.Apply(true, false);
+            var go = new GameObject("PortraitLavaReflection");
+            go.transform.SetParent(transform, false);
+            go.transform.position = _stage + new Vector3(0f, 1.2f, 0f);
+            go.layer = PortraitLayer;
+            var probe = go.AddComponent<ReflectionProbe>();
+            probe.mode = UnityEngine.Rendering.ReflectionProbeMode.Custom;
+            probe.customBakedTexture = cube;
+            probe.size = new Vector3(8f, 8f, 8f);
+            probe.importance = 100;
+            probe.intensity = 1f;
+            probe.blendDistance = 0f;
+        }
+
+        private static bool IsRequiredByOther(Component c)
+        {
+            var t = c.GetType();
+            foreach (var other in c.GetComponents<Component>())
+            {
+                if (other == null || other == c) continue;
+                foreach (RequireComponent rq in other.GetType().GetCustomAttributes(typeof(RequireComponent), true))
+                {
+                    if ((rq.m_Type0 != null && rq.m_Type0.IsAssignableFrom(t)) || (rq.m_Type1 != null && rq.m_Type1.IsAssignableFrom(t))
+                        || (rq.m_Type2 != null && rq.m_Type2.IsAssignableFrom(t)))
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Fundo transparente (retrato sem moldura recortado sobre a caixa de diálogo).</summary>
+        public bool TransparentBackground { get; private set; }
 
         private void Build(string resourcePath, string profileId, int size)
         {
@@ -53,10 +162,10 @@ namespace PlanetDiscover.Presentation.Party
             Texture.Create();
 
             var prefab = string.IsNullOrEmpty(resourcePath) ? null : Resources.Load<GameObject>(resourcePath);
-            if (prefab != null)
+            if (prefab != null || _sceneSource != null)
             {
-                var inst = Instantiate(prefab);
-                inst.name = "PortraitModel_" + prefab.name;
+                var inst = _sceneSource != null ? CloneVisualOnly(_sceneSource) : Instantiate(prefab);
+                inst.name = "PortraitModel_" + (_sceneSource != null ? _sceneSource.name : prefab.name);
                 Model = inst.transform;
                 Model.SetParent(transform, true);
                 Model.position = _stage;
@@ -75,7 +184,7 @@ namespace PlanetDiscover.Presentation.Party
             camGo.transform.SetParent(transform, false);
             var cam = camGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.035f, 0.055f, 0.09f, 1f);
+            cam.backgroundColor = TransparentBackground ? new Color(0f, 0f, 0f, 0f) : new Color(0.035f, 0.055f, 0.09f, 1f);
             cam.cullingMask = 1 << PortraitLayer;
             cam.fieldOfView = FieldOfView;
             cam.nearClipPlane = 0.05f;
@@ -92,9 +201,28 @@ namespace PlanetDiscover.Presentation.Party
             cam.enabled = false;
 
             // Luz principal quente (3/4 frontal-esquerda), contraluz ciano (atrás-direita) e preenchimento frio.
-            AddLight("KeyLight", new Vector3(-1.4f, 2.3f, -1.6f), new Color(1f, 0.86f, 0.66f), 9f, 6f);
-            AddLight("RimLight", new Vector3(1.3f, 2.2f, 1.5f), new Color(0.38f, 0.92f, 1f), 11f, 6f);
-            AddLight("FillLight", new Vector3(1.6f, 1.2f, -1.8f), new Color(0.55f, 0.62f, 0.85f), 2.6f, 7f);
+            if (LavaLight)
+            {
+                // lava: chave laranja vindo de baixo/frente (a lâmina), contraluz frio e um preenchimento quente fraco
+                // metal escuro reflete a cor da luz: intensidades baixas para a armadura continuar ESCURA (como na cena),
+                // com o calor vindo de baixo (lâmina/lava) e as rachaduras emissivas fazendo o resto
+                AddDarkReflectionProbe();
+                if (Application.isPlaying && !_lightHooks)
+                {
+                    UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += OnBeginCamera;
+                    UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += OnEndCamera;
+                    _lightHooks = true;
+                }
+                AddLight("LavaKey", new Vector3(-0.8f, 0.9f, -1.2f), new Color(1f, 0.42f, 0.12f), 2.6f, 4f);
+                AddLight("SoftTop", new Vector3(-1.1f, 2.6f, -1.5f), new Color(0.85f, 0.78f, 0.72f), 1.3f, 6f);
+                AddLight("RimLight", new Vector3(1.3f, 2.2f, 1.5f), new Color(0.45f, 0.7f, 1f), 3.2f, 6f);
+            }
+            else
+            {
+                AddLight("KeyLight", new Vector3(-1.4f, 2.3f, -1.6f), new Color(1f, 0.86f, 0.66f), 9f, 6f);
+                AddLight("RimLight", new Vector3(1.3f, 2.2f, 1.5f), new Color(0.38f, 0.92f, 1f), 11f, 6f);
+                AddLight("FillLight", new Vector3(1.6f, 1.2f, -1.8f), new Color(0.55f, 0.62f, 0.85f), 2.6f, 7f);
+            }
 
             FrameCamera();
         }
@@ -172,11 +300,54 @@ namespace PlanetDiscover.Presentation.Party
         {
             Tick(advanceSeconds);
             if (PortraitCamera == null) return;
-            PortraitCamera.Render();
+            IsolateFromSceneLights(true);
+            try { PortraitCamera.Render(); }
+            finally { IsolateFromSceneLights(false); }
+        }
+
+        // ---- retrato de lava: só as luzes do próprio palco (o sol frio/as luzes do cenário deixavam o metal "prateado")
+        private readonly List<Light> _mutedSceneLights = new List<Light>();
+        private bool _lightHooks;
+
+        private void IsolateFromSceneLights(bool isolate)
+        {
+            if (!LavaLight) return;
+            if (isolate)
+            {
+                _mutedSceneLights.Clear();
+                foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                {
+                    if (l == null || !l.enabled || l.transform.IsChildOf(transform)) continue;
+                    if ((l.cullingMask & (1 << PortraitLayer)) == 0) continue;
+                    l.enabled = false;
+                    _mutedSceneLights.Add(l);
+                }
+            }
+            else
+            {
+                foreach (var l in _mutedSceneLights) if (l != null) l.enabled = true;
+                _mutedSceneLights.Clear();
+            }
+        }
+
+        private void OnBeginCamera(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam)
+        {
+            if (cam == PortraitCamera) IsolateFromSceneLights(true);
+        }
+
+        private void OnEndCamera(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam)
+        {
+            if (cam == PortraitCamera) IsolateFromSceneLights(false);
         }
 
         private void OnDestroy()
         {
+            if (_lightHooks)
+            {
+                UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
+                UnityEngine.Rendering.RenderPipelineManager.endCameraRendering -= OnEndCamera;
+                _lightHooks = false;
+            }
             if (Texture != null)
             {
                 Texture.Release();

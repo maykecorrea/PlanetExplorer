@@ -205,6 +205,9 @@ namespace PlanetDiscover.Presentation
         private string _lastSafeSocketName;
         private float _clickStuckTimer;
         private ValeriusMeditationHill.Result _meditationHill;
+        private ValeriusKnightIntroDirector _knightIntro;
+        /// <summary>Diretor do 1º encontro com Valerius (fade, vídeo, ele em pé ao lado do herói, câmera de diálogo).</summary>
+        public ValeriusKnightIntroDirector KnightIntro => _knightIntro;
 
         private SpeechBalloonDialogueOverlay _balloonDialogue;
         private StoryCutsceneOutcome _lastValeriusVideoOutcome = StoryCutsceneOutcome.MissingFile;
@@ -297,7 +300,12 @@ namespace PlanetDiscover.Presentation
 
             // Morro da Meditação de Valerius Korr (antes do herói: o chão da escada/platô precisa existir no spawn/snap)
             if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave)
+            {
                 _meditationHill = ValeriusMeditationHill.Ensure();
+                // 1º encontro (vídeo → em pé ao lado do herói → falas): ajoelhado só antes do vídeo
+                _knightIntro = ValeriusKnightIntroDirector.Ensure(this);
+                _knightIntro.ApplyProgressPose(Session?.Chapter01Trilogy);
+            }
 
             // Props 3D (FBX sem collider de importação): precisa existir antes do spawn do herói.
             SolidWorldPropColliders.EnsureOnActiveScene();
@@ -618,6 +626,8 @@ namespace PlanetDiscover.Presentation
                 if (a == null || a.avatar == null || !a.avatar.isHuman) continue;
                 GameObject go = a.gameObject;
                 if (go.GetComponentInParent<MeditationPoseDriver>() != null) continue; // Valerius meditando: pose própria
+                var kneelPose = go.GetComponentInParent<KneelingBladePoseDriver>();
+                if (kneelPose != null && kneelPose.IsReady) continue; // Valerius ajoelhado com a espada: pose própria
                 if (_heroActor != null && (go.transform == _heroActor || go.transform.IsChildOf(_heroActor))) continue;
                 if (_partnerActor != null && (go.transform == _partnerActor || go.transform.IsChildOf(_partnerActor))) continue;
 
@@ -818,7 +828,8 @@ namespace PlanetDiscover.Presentation
                        (_balloonDialogue != null && _balloonDialogue.IsActive) ||          // balões (só sem party: ver abaixo)
                        (_pillarPuzzle != null && _pillarPuzzle.IsBlockingInput) ||         // modal do Enigma dos 4 Pilares
                        (gameplayUi != null && gameplayUi.IsBlockingWorld()) ||            // ficha/diário/bestiário (I, C, J, B…)
-                       HudShortcutsMenu.IsAnyBlockingInput;                               // menu Atalhos
+                       HudShortcutsMenu.IsAnyBlockingInput ||                             // menu Atalhos
+                       (_knightIntro != null && _knightIntro.IsBlockingInput);            // fade/encenação do encontro com Valerius
             }
         }
 
@@ -1138,7 +1149,7 @@ namespace PlanetDiscover.Presentation
                     prog.HasWatchedCutscene(MeditatingMentorCutsceneRules.ValeriusIntroCutsceneId),
                     prog.ValeriusKorrRecruited, playing))
             {
-                PlayValeriusIntroCutscene();
+                BeginValeriusIntroWithFade();
                 return true;
             }
             // Vídeo já visto num save antigo, mas o diálogo não: retoma pelo diálogo
@@ -1153,6 +1164,18 @@ namespace PlanetDiscover.Presentation
 
         private bool _valeriusIntroArmed = true;
 
+        /// <summary>Gatilho do 1º encontro: fade para o preto (só em play) e então o vídeo em tela cheia.</summary>
+        public void BeginValeriusIntroWithFade()
+        {
+            ClearClickMove();
+            _valeriusIntroArmed = false;
+            if (_promptText != null) _promptText.text = "";
+            _nearestInteractable = null;
+            _nearestInteractableName = "";
+            if (_knightIntro == null || _knightIntro.IsFading) { if (_knightIntro == null) PlayValeriusIntroCutscene(); return; }
+            _knightIntro.FadeToBlackThen(PlayValeriusIntroCutscene);
+        }
+
         /// <summary>Vídeo StreamingAssets/Cutscenes/valerius_korr_intro.mp4 em tela cheia; o Completed abre a entrada na party.</summary>
         public void PlayValeriusIntroCutscene()
         {
@@ -1164,6 +1187,7 @@ namespace PlanetDiscover.Presentation
             if (_promptText != null) _promptText.text = "";
             _nearestInteractable = null;
             _nearestInteractableName = "";
+            _knightIntro?.NotifyVideoStarted();
             CutsceneVideoOverlay.TryPlayStoryCutscene(MeditatingMentorCutsceneRules.ValeriusIntroVideoRelativePath, OnValeriusIntroCompleted);
         }
 
@@ -1176,9 +1200,14 @@ namespace PlanetDiscover.Presentation
             HeroInputLockSeconds = Mathf.Max(HeroInputLockSeconds, 0.15f); // a tecla do pulo não vira ataque/clique no mapa
             ValeriusIntroCompleted?.Invoke(outcome);
             if (!join) { SyncSceneVisualsWithProgress(); return; }
-            // Vídeo → diálogo em balões (mesmo frame) → entrada na party
-            if (MeditatingMentorCutsceneRules.ShouldPlayEncounterDialogue(prog)) StartValeriusEncounterDialogue();
-            else FinishValeriusEncounterScene(false);
+            // Vídeo → (tela preta) Valerius já em pé ao lado do herói, espada de lava na mão → fade → falas → entrada na party
+            Action continueScene = () =>
+            {
+                if (MeditatingMentorCutsceneRules.ShouldPlayEncounterDialogue(Session?.Chapter01Trilogy)) StartValeriusEncounterDialogue();
+                else FinishValeriusEncounterScene(false);
+            };
+            if (_knightIntro != null) _knightIntro.RevealStandingThen(continueScene);
+            else continueScene();
         }
 
         /// <summary>True quando a party (feat/party-join) escuta a entrada: ela é dona do diálogo do encontro.</summary>
@@ -1186,6 +1215,19 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>Diálogo Herói × Valerius em balões sobre as cabeças (falas canônicas do Cap. I).</summary>
         public void StartValeriusEncounterDialogue(bool captureCamera = false)
+        {
+            // Retomada (vídeo visto num save antigo, falas não): ele levanta e vai para o lado do herói antes das falas
+            if (_knightIntro != null && _knightIntro.Sequence.Stage != KnightIntroStage.Dialogue && !_knightIntro.IsFading)
+            {
+                // mesma encenação do fim do vídeo: escurece, ele aparece em pé ao lado do herói, clareia, falas
+                var ki = _knightIntro;
+                ki.FadeToBlackThen(() => ki.RevealStandingThen(() => StartValeriusEncounterDialogueNow(captureCamera)), clearAfter: false);
+                return;
+            }
+            StartValeriusEncounterDialogueNow(captureCamera);
+        }
+
+        private void StartValeriusEncounterDialogueNow(bool captureCamera)
         {
             // UM diálogo só (decisão de integração party-join × meditating-npc): com o diretor da party na cena, o
             // diálogo em balões fica desligado — o fim da cena dispara ValeriusPartyJoinRequested e o diretor mostra a
@@ -1394,7 +1436,7 @@ namespace PlanetDiscover.Presentation
                     ShowToast("Valerius Korr já está no grupo.");
                     return;
                 }
-                if (!prog.HasWatchedCutscene(MeditatingMentorCutsceneRules.ValeriusIntroCutsceneId)) PlayValeriusIntroCutscene();
+                if (!prog.HasWatchedCutscene(MeditatingMentorCutsceneRules.ValeriusIntroCutsceneId)) BeginValeriusIntroWithFade();
                 else if (MeditatingMentorCutsceneRules.ShouldPlayEncounterDialogue(prog)) StartValeriusEncounterDialogue();
                 else FinishValeriusEncounterScene(false);
                 return;
@@ -1812,6 +1854,9 @@ namespace PlanetDiscover.Presentation
                 }
             }
         }
+
+        /// <summary>Devolve a câmera tática ao enquadramento de jogo (fim da câmera de diálogo do encontro).</summary>
+        public void SnapTacticalCamera() => ApplyCameraTransform(immediate: true);
 
         private void ApplyCameraTransform(bool immediate)
         {

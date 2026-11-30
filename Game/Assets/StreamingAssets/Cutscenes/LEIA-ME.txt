@@ -1,6 +1,9 @@
 Cutscenes de história (tocadas por CutsceneVideoOverlayController.TryPlayStoryCutscene).
 
-valerius_korr_intro.mp4  -> intro do Valerius Korr meditando no topo do morro (Khar-Dûn, Cenário A, porta da caverna).
-  Dispara ao chegar a ~5 m dele (ou ao interagir). Toca 1x por save, Esc/botão pula; ao terminar/pular abre a entrada na party.
-  Recomendado: H.264 + AAC, 1920x1080, 30 fps. O áudio do vídeo fica mudo por regra do jogo (a BGM continua).
-  Sem o arquivo: o jogo pula a cutscene sem erro e segue direto para a entrada na party.
+valerius_korr_intro.mp4  -> 1º encontro com Valerius Korr, o cavaleiro da espada de lava (Khar-Dûn, Cenário A, topo do morro
+  ao sul da Entrada da Caverna). Entregue pelo Mayke em 29/11/2026: H.264 High 4.0 + AAC, 1920x1080, 24 fps, 13,4 s, faststart.
+  Antes do encontro ele fica AJOELHADO no monte de pedras com a espada atravessada nas mãos (KneelingBladePoseDriver).
+  Dispara ao chegar a ~5 m dele no platô (ou F nele): fade para o preto -> vídeo em tela cheia (HUD e input travados,
+  Esc/botão PULAR) -> no preto ele já está EM PÉ ao lado do herói com a espada na mão -> fade -> falas -> entrada na party.
+  Toca 1x por save (flag valerius_korr_intro). O áudio do vídeo fica mudo por regra do jogo (a BGM continua).
+  Sem o arquivo: o jogo pula o vídeo sem erro e segue para "em pé ao lado do herói" e as falas.

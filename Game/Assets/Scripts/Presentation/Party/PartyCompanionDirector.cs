@@ -70,6 +70,8 @@ namespace PlanetDiscover.Presentation.Party
         public HudPartyFrame HudFrame { get; private set; }
         public PartnerPortraitRig ValeriusPortrait { get; private set; }
         public PartnerPortraitRig HeroPortrait { get; private set; }
+        /// <summary>Retrato do Valerius na caixa de diálogo: render da malha dele, fundo transparente (sem moldura).</summary>
+        public PartnerPortraitRig ValeriusDialoguePortrait { get; private set; }
 
         /// <summary>O diretor move o parceiro (o seguir antigo do controlador de cena fica desligado).</summary>
         public bool OwnsPartnerMovement => Scene != null && Scene.PartnerTransform != null && IsValeriusInParty;
@@ -206,8 +208,28 @@ namespace PlanetDiscover.Presentation.Party
             string model = GameSettingsManager.GetHeroModelResourcePath();
             string profile = GameSettingsManager.GetActiveHeroProfileId();
             if (string.IsNullOrWhiteSpace(model)) model = "Models/Characters/Hero_Male_Base";
-            HeroPortrait = PartnerPortraitRig.Create(transform, "HeroPortraitRig", model, profile);
+            HeroPortrait = PartnerPortraitRig.Create(transform, "HeroPortraitRig", model, profile, transparentBackground: true);
             return HeroPortrait;
+        }
+
+        private PartnerPortraitRig EnsureValeriusDialoguePortrait()
+        {
+            if (ValeriusDialoguePortrait != null) return ValeriusDialoguePortrait;
+            // a mesma malha e os mesmos materiais do Valerius que está na cena (armadura escura com rachaduras de lava)
+            var npcGo = GameObject.Find(ValeriusSceneNpcName);
+            var npc = npcGo != null ? npcGo.transform : FindValeriusActor();
+            ValeriusDialoguePortrait = npc != null
+                ? PartnerPortraitRig.CreateFromSceneInstance(transform, "ValeriusDialoguePortraitRig", npc.gameObject, PartyCompanionIds.ValeriusLegendaryId)
+                : PartnerPortraitRig.Create(transform, "ValeriusDialoguePortraitRig", PartnerPortraitRig.ValeriusModelPath,
+                    PartyCompanionIds.ValeriusLegendaryId, transparentBackground: true);
+            return ValeriusDialoguePortrait;
+        }
+
+        /// <summary>Capturas/testes em batch: renderiza agora os retratos da caixa de diálogo.</summary>
+        public void RenderDialoguePortraitsNow(float advanceSeconds = 0.35f)
+        {
+            ValeriusDialoguePortrait?.RenderNow(advanceSeconds);
+            HeroPortrait?.RenderNow(advanceSeconds);
         }
 
         // ======================================================================================
@@ -287,7 +309,11 @@ namespace PlanetDiscover.Presentation.Party
             string heroName = Session?.Journey != null && !string.IsNullOrWhiteSpace(Session.Journey.HeroName) ? Session.Journey.HeroName
                 : Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0].Name : "Kael";
             var heroRig = EnsureHeroPortrait();
-            Dialogue.SetPortraits(ValeriusPortrait != null ? ValeriusPortrait.Texture : null, heroRig != null ? heroRig.Texture : null, heroName);
+            var valRig = EnsureValeriusDialoguePortrait();
+            // render da malha dele; se o modelo não carregar, a arte 2D dele do catálogo (nunca o retrato de outro)
+            Texture valTex = valRig != null && valRig.HasModel ? (Texture)valRig.Texture
+                : Resources.Load<Texture2D>(CharacterPortraitCatalog.ResourcePathForPortraitId(CharacterPortraitCatalog.ValeriusPortraitId));
+            Dialogue.SetPortraits(valTex, heroRig != null ? heroRig.Texture : null, heroName);
             bool firstLine = !Dialogue.IsOpen;
             Dialogue.ShowLine(line, Flow.DialogueIndex, Flow.Lines.Count);
             if (firstLine) FaceSpeakers();
@@ -380,6 +406,7 @@ namespace PlanetDiscover.Presentation.Party
             bool hud = HudFrame != null && HudFrame.Root != null && HudFrame.Root.gameObject.activeInHierarchy;
             ValeriusPortrait?.SetRenderRate(bigUi ? 1 : hud ? 3 : 0);
             HeroPortrait?.SetRenderRate((Dialogue != null && Dialogue.IsOpen) || (AiPanel != null && AiPanel.IsOpen) ? 1 : 0);
+            ValeriusDialoguePortrait?.SetRenderRate(Dialogue != null && Dialogue.IsOpen ? 1 : 0);
         }
 
         // ======================================================================================

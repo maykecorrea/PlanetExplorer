@@ -7,7 +7,7 @@ namespace PlanetDiscover.Presentation.Party
 {
     /// <summary>
     /// Caixa de diálogo cinematográfica (Diablo IV): faixas de cinema, caixa com a moldura bg_dialogue_box,
-    /// retrato 3D vivo de quem fala (Valerius à esquerda, herói à direita, narrador sem retrato), placa com o nome
+    /// retrato 3D vivo SEM moldura de quem fala (Valerius à esquerda, herói à direita, narrador sem retrato), placa com o nome
     /// e texto em máquina de escrever. Clique/F/Enter completa a fala e depois avança; Esc pula o diálogo.
     /// O input do herói fica pausado e o cursor aparece (PartyUiInputGate).
     /// </summary>
@@ -108,24 +108,42 @@ namespace PlanetDiscover.Presentation.Party
             ((RectTransform)t.transform).sizeDelta = new Vector2(s.Trim().Length == 0 ? 10 : 12 + s.Length * 9, 34);
         }
 
+        /// <summary>
+        /// Retrato SEM moldura (regra do Mayke): o busto renderizado da malha do próprio personagem, com fundo
+        /// transparente, recortado com borda suave (RectMask2D com softness) — nada de caixa/quadro em volta.
+        /// </summary>
         private static RectTransform BuildPortrait(RectTransform box, string name, bool left, out RawImage raw, out Text fallback)
         {
             var rt = PartyUiKit.Place(PartyUiKit.Rect(box, name),
                 new Vector2(left ? 0f : 1f, 0.5f), new Vector2(left ? 0f : 1f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(left ? 120f : -120f, 22f), new Vector2(220f, 220f));
-            var inner = PartyUiKit.Stretch(PartyUiKit.Rect(rt, "Inner"), 20, 20, 20, 20);
+                new Vector2(left ? 118f : -118f, 30f), new Vector2(236f, 252f));
+            var mask = rt.gameObject.AddComponent<RectMask2D>();
+            mask.softness = new Vector2Int(10, 46);
+            var inner = PartyUiKit.Stretch(PartyUiKit.Rect(rt, "Inner"));
             raw = inner.gameObject.AddComponent<RawImage>();
             raw.raycastTarget = false;
             raw.color = Color.white;
             fallback = PartyUiKit.Label(inner, "Initial", "", PartyUiKit.TitleFont, 72, PartyUiKit.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
             PartyUiKit.Stretch((RectTransform)fallback.transform);
-            var frame = PartyUiKit.Rect(rt, "SlotFrame");
-            PartyUiKit.Stretch(frame);
-            var fImg = PartyUiKit.Frame(frame, PartyUiKit.TexCardSlot, PartyUiKit.BorderSlot, 1.6f);
-            fImg.fillCenter = false;
-            frame.SetAsLastSibling();
             return rt;
         }
+
+        /// <summary>A fala é do Valerius? (chave de retrato da história "valerius_korr", id do parceiro ou o nome.)</summary>
+        public static bool IsValeriusLine(Chapter01DialogueLine line)
+        {
+            if (line == null || line.Speaker == "Crônicas de ANU") return false;
+            string k = line.PortraitKey ?? "";
+            return k == PartyCompanionIds.ValeriusLegendaryId || k == ValeriusStoryPortraitKey
+                   || (line.Speaker ?? "").StartsWith("Valerius", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Chave de retrato usada pelas falas da história (Chapter01KharDunState).</summary>
+        public const string ValeriusStoryPortraitKey = "valerius_korr";
+
+        public RawImage LeftPortraitImage => _leftRaw;
+        public RawImage RightPortraitImage => _rightRaw;
+        public RectTransform LeftPortrait => _leftPortrait;
+        public RectTransform RightPortrait => _rightPortrait;
 
         public void SetPortraits(Texture valerius, Texture hero, string heroName)
         {
@@ -172,7 +190,7 @@ namespace PlanetDiscover.Presentation.Party
             _counterText.text = total > 0 ? $"{index + 1}/{total}" : "";
 
             bool narrator = line.Speaker == "Crônicas de ANU";
-            bool isValerius = !narrator && line.PortraitKey == PartyCompanionIds.ValeriusLegendaryId;
+            bool isValerius = IsValeriusLine(line);
             bool isHero = !narrator && !isValerius;
 
             _leftPortrait.gameObject.SetActive(isValerius);
@@ -217,7 +235,7 @@ namespace PlanetDiscover.Presentation.Party
         private static void ApplyPortrait(RawImage raw, Text fallback, Texture tex, string initial)
         {
             raw.texture = tex;
-            raw.color = tex != null ? Color.white : new Color(0.06f, 0.09f, 0.14f, 1f);
+            raw.color = tex != null ? Color.white : new Color(0f, 0f, 0f, 0f);
             fallback.text = tex != null ? "" : initial;
         }
 
