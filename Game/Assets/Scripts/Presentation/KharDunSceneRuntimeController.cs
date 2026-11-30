@@ -671,6 +671,14 @@ namespace PlanetDiscover.Presentation
             _sceneChestController?.SyncWithSession(Session, true);
         }
 
+        private const string ModalGateOwner = "khardun-scene-modals";
+
+        private void OnDisable()
+        {
+            // Cena saindo com modal aberto não pode deixar o portão estático fechado para a próxima cena.
+            UIInputBlocker.SetModalOpen(ModalGateOwner, false);
+        }
+
         private void Update()
         {
             if (_toastTimer > 0f)
@@ -702,7 +710,10 @@ namespace PlanetDiscover.Presentation
                     _tutorial.Notify(GameplayTutorialAction.OpenInventoryOrCharacter);
             }
 
-            bool modalBlocking = IsAnyNonPartyModalOpen || PartyUiInputGate.IsBlocking; // + diálogo/modal/painel da party
+            // + diálogo/modal/painel da party; a confirmação "Pular tutorial?" também é modal.
+            bool modalBlocking = IsAnyNonPartyModalOpen || PartyUiInputGate.IsBlocking || tutorialOwnsInput;
+            // Portão central: com modal aberto nada de jogo passa; ao fechar, o clique/tecla que fechou é engolido.
+            UIInputBlocker.SetModalOpen(ModalGateOwner, modalBlocking);
 
             if (modalBlocking)
             {
@@ -725,7 +736,9 @@ namespace PlanetDiscover.Presentation
             _worldCombat?.Tick(dt);
 
             bool hadInteractable = !string.IsNullOrEmpty(_nearestInteractableName);
-            bool interacted = DesktopInputRouter.WasInteractOrConfirmPressed();
+            // A tecla que acabou de fechar um modal (Enter/F/A) não reabre o baú/NPC do lado.
+            // Espaço e skills não entram nesta trava: só AreGameplayKeysBlocked (clique na UI).
+            bool interacted = !UIInputBlocker.AreConfirmKeysBlocked && DesktopInputRouter.WasInteractOrConfirmPressed();
             if (interacted)
             {
                 TryInteractNearest();
@@ -1445,6 +1458,7 @@ namespace PlanetDiscover.Presentation
         {
             var mouse = UnityEngine.InputSystem.Mouse.current;
             if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return false;
+            if (UIInputBlocker.IsWorldPointerBlocked) return false; // clique em botão/HUD/modal não abre baú atrás
             Camera cam = TacticalCamera != null ? TacticalCamera : Camera.main;
             if (cam == null) return false;
 
@@ -1949,8 +1963,8 @@ namespace PlanetDiscover.Presentation
             _tutorial.TryAutoStart(Session?.Journey, firstMap, dialogueOpen, earlyCombatWon);
 
             if (!_tutorial.IsVisible) return;
-            var mouse = UnityEngine.InputSystem.Mouse.current;
-            bool leftClick = mouse != null && mouse.leftButton.wasPressedThisFrame;
+            // Clique no "Próximo"/"Pular" do cartão não conta como ataque do passo "Atacar".
+            bool leftClick = UIInputBlocker.WorldLeftPressedThisFrame();
             if (leftClick && _worldCombat != null && (_worldCombat.HasLiveTarget || _worldCombat.HoveredEnemyThisFrame))
                 _tutorial.Notify(GameplayTutorialAction.Attack);
             if (openedInteractable)

@@ -223,6 +223,7 @@ namespace PlanetDiscover.Presentation.UI
                     new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
                     new Vector2(0f, -28f - i * 42f), new Vector2(-4f, 38f), new Color(0.04f, 0.06f, 0.10f, 0.62f));
                 var rowBtn = rowGo.AddComponent<Button>();
+                EnableButtonRaycast(rowGo);
                 rowBtn.targetGraphic = rowGo.GetComponent<Image>();
 
                 // Emblema de classe/papel
@@ -583,6 +584,7 @@ namespace PlanetDiscover.Presentation.UI
             HudUiKit.AddFrame(orb.transform, HudUiKit.TexOrb);
 
             btn = orb.AddComponent<Button>();
+            EnableButtonRaycast(orb);
             btn.onClick.AddListener(() => onClick?.Invoke());
 
             labelTxt = CreateLabel(orb.transform, "OrbLbl", label, 9, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter,
@@ -669,6 +671,7 @@ namespace PlanetDiscover.Presentation.UI
                 Vector2.zero, Vector2.one, new Vector2(2f, 2f), new Vector2(-2f, 0f));
             AddShadow(lblTxt.gameObject);
 
+            EnableButtonRaycast(go);
             var slot = new ActionSlotUi
             {
                 Button = go.AddComponent<Button>(),
@@ -1301,8 +1304,17 @@ namespace PlanetDiscover.Presentation.UI
             rt.pivot = pivot;
             rt.anchoredPosition = anchoredPos;
             rt.sizeDelta = sizeDelta;
-            go.GetComponent<Image>().color = bgColor;
+            var img = go.GetComponent<Image>();
+            img.color = bgColor;
+            // Fundo, barras e arte do HUD não devem engolir o clique no mundo.
+            img.raycastTarget = false;
             return go;
+        }
+
+        static void EnableButtonRaycast(GameObject go)
+        {
+            var img = go != null ? go.GetComponent<Image>() : null;
+            if (img != null) img.raycastTarget = true;
         }
 
         private Image CreateFillImage(Transform parent, string name, Color color)
@@ -1351,6 +1363,7 @@ namespace PlanetDiscover.Presentation.UI
                 new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f),
                 rightPos, new Vector2(width, 18f), new Color(0.14f, 0.22f, 0.36f, 0.90f));
             var btn = go.AddComponent<Button>();
+            EnableButtonRaycast(go);
             btn.onClick.AddListener(() => onClick?.Invoke());
             CreateLabel(go.transform, "Txt", label, 11, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
@@ -1361,6 +1374,7 @@ namespace PlanetDiscover.Presentation.UI
             var go = new GameObject($"StripBtn_{label}", typeof(RectTransform), typeof(Image), typeof(Button));
             go.transform.SetParent(parent, false);
             go.GetComponent<Image>().color = new Color(0.16f, 0.26f, 0.42f, 0.92f);
+            EnableButtonRaycast(go);
             go.GetComponent<Button>().onClick.AddListener(() => onClick?.Invoke());
             CreateLabel(go.transform, "Txt", label, 10, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
