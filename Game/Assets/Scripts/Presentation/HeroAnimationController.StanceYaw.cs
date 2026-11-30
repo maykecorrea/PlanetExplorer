@@ -12,7 +12,8 @@ namespace PlanetDiscover.Presentation
     /// meia volta. Não há clip de guarda reto no projeto, então a pose é a mesma, só que girada no osso raiz (Hips) em
     /// torno do eixo vertical do personagem, o equivalente a um offset de rotação de raiz por clip, medido ao vivo:
     /// o rumo do corpo é a média do quadril (coxas) e dos ombros, e a correção entra com o peso desses clips no mixer
-    /// (a troca para corrida/ataque continua suave). Só vale para personagens do catálogo (herói, heroína, lendários e
+    /// (a troca para corrida/ataque continua suave). Se a torção quadril↔ombros do clip passar de 10°, o excesso é
+    /// desfeito na coluna (Spine/Chest/UpperChest), para quadril e tronco ficarem a no máximo 5° do rumo. Só vale para personagens do catálogo (herói, heroína, lendários e
     /// classes); monstros e bosses não têm perfil e ficam como estão.
     /// </summary>
     public partial class HeroAnimationController
@@ -29,18 +30,33 @@ namespace PlanetDiscover.Presentation
         };
 
         private const float MaxStanceYawCorrectionDeg = 80f;
+        /// <summary>Torção quadril↔ombros que a guarda pode manter (±5° para cada lado do rumo); o excesso sai na coluna.</summary>
+        public const float MaxKeptStanceTwistDeg = 10f;
 
         /// <summary>Chave global (medição antes/depois no editor). Em jogo fica sempre ligada.</summary>
         public static bool StanceYawCorrectionGlobalEnabled = true;
 
         private static HashSet<AnimationClip> _stanceClips;
         private Transform _syRoot, _syHips, _syLUL, _syRUL, _syLUA, _syRUA;
+        private Transform[] _sySpine;
         private bool _syResolved;
         private bool _syWrote;
         private Quaternion _syLastWrittenHipsLocal;
 
         /// <summary>Correção aplicada no último quadro (graus, para testes/medição).</summary>
         public float LastStanceYawCorrectionDeg { get; private set; }
+
+        /// <summary>Contra-torção aplicada na coluna no último quadro (graus).</summary>
+        public float LastStanceSpineTwistDeg { get; private set; }
+
+        private void Measure(out float hip, out float chest)
+        {
+            Vector3 up = _syRoot.up, fwd = Vector3.ProjectOnPlane(_syRoot.forward, up);
+            Vector3 hf = Vector3.Cross(Vector3.ProjectOnPlane(_syRUL.position - _syLUL.position, up), up);
+            Vector3 cf = Vector3.Cross(Vector3.ProjectOnPlane(_syRUA.position - _syLUA.position, up), up);
+            hip = Vector3.SignedAngle(fwd, hf, up);
+            chest = Vector3.SignedAngle(fwd, cf, up);
+        }
 
         /// <summary>Peso somado dos clips de guarda/parada no mixer no último quadro.</summary>
         public float LastStanceClipWeight { get; private set; }
@@ -89,6 +105,13 @@ namespace PlanetDiscover.Presentation
             _syLUA = a.GetBoneTransform(HumanBodyBones.LeftUpperArm);
             _syRUA = a.GetBoneTransform(HumanBodyBones.RightUpperArm);
             if (_syLUL == null || _syRUL == null || _syLUA == null || _syRUA == null) _syHips = null;
+            var sp = new List<Transform>();
+            foreach (var b in new[] { HumanBodyBones.Spine, HumanBodyBones.Chest, HumanBodyBones.UpperChest })
+            {
+                var t = a.GetBoneTransform(b);
+                if (t != null) sp.Add(t);
+            }
+            _sySpine = sp.ToArray();
             return _syHips != null;
         }
 
@@ -99,6 +122,7 @@ namespace PlanetDiscover.Presentation
         public void ApplyStanceBodyYawCorrection()
         {
             LastStanceYawCorrectionDeg = 0f;
+            LastStanceSpineTwistDeg = 0f;
             LastStanceClipWeight = 0f;
             if (!StanceYawCorrectionGlobalEnabled || ActiveProfile == null || IsDead || !_graphInitialized || !_mixer.IsValid()) { _syWrote = false; return; }
             if (!ResolveStanceBones()) return;
@@ -116,13 +140,26 @@ namespace PlanetDiscover.Presentation
             LastStanceClipWeight = w;
             if (w < 0.01f) { _syWrote = false; return; }
 
-            float yaw = MeasureBodyYawDeg(_syRoot, _syLUL, _syRUL, _syLUA, _syRUA);
-            float corr = Mathf.Clamp(-yaw * w, -MaxStanceYawCorrectionDeg, MaxStanceYawCorrectionDeg);
-            if (Mathf.Abs(corr) < 0.05f) { _syWrote = false; return; }
+            // Quadril h e ombros c relativos ao rumo; torção t = c - h. Alvo: quadril -t'/2 e ombros +t'/2, com
+            // t' = t limitado a ±MaxKeptStanceTwistDeg (a guarda mantém um pouco de torção, nunca passa de 5° do rumo).
+            // Gira o corpo inteiro (raiz/Hips) por A e só a coluna por S, ambos pesados pelo peso dos clips de guarda.
+            Measure(out float h, out float c);
+            float t = Mathf.DeltaAngle(h, c);
+            float tKeep = Mathf.Clamp(t, -MaxKeptStanceTwistDeg, MaxKeptStanceTwistDeg);
+            float corr = Mathf.Clamp(w * (-tKeep * 0.5f - h), -MaxStanceYawCorrectionDeg, MaxStanceYawCorrectionDeg);
+            float spine = w * (tKeep - t);
+            if (Mathf.Abs(corr) < 0.05f && Mathf.Abs(spine) < 0.05f) { _syWrote = false; return; }
 
-            Quaternion q = Quaternion.AngleAxis(corr, _syRoot.up);
+            Vector3 up = _syRoot.up;
+            Quaternion q = Quaternion.AngleAxis(corr, up);
             Vector3 pivot = _syRoot.position;
             _syHips.SetPositionAndRotation(pivot + q * (_syHips.position - pivot), q * _syHips.rotation);
+            if (_sySpine != null && _sySpine.Length > 0 && Mathf.Abs(spine) >= 0.05f)
+            {
+                Quaternion qs = Quaternion.AngleAxis(spine / _sySpine.Length, up);
+                for (int i = 0; i < _sySpine.Length; i++) _sySpine[i].rotation = qs * _sySpine[i].rotation;
+            }
+            LastStanceSpineTwistDeg = spine;
             _syLastWrittenHipsLocal = _syHips.localRotation;
             _syWrote = true;
             LastStanceYawCorrectionDeg = corr;
