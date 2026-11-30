@@ -198,7 +198,7 @@ namespace PlanetDiscover.Tests.EditMode
                 cam.rect = new Rect(0f, 0f, 1f, 1f);
                 overlay.SetRenderCamera(cam);
                 overlay.Tick(0.016f, 0.4f);
-                UnityEngine.UI.Canvas.ForceUpdateCanvases();
+                Canvas.ForceUpdateCanvases();
                 Vector2 tipCam = overlay.TipScreenPosition();
                 Assert.That(Vector2.Distance(tipCam, mouse), Is.LessThanOrEqualTo(2f),
                     $"ScreenSpaceCamera: ponta {tipCam} vs mouse {mouse}.");
@@ -207,8 +207,8 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 overlay.SetRenderCamera(null);
                 rt.Release();
-                Object.DestroyImmediate(rt);
-                Object.DestroyImmediate(camGo);
+                UnityEngine.Object.DestroyImmediate(rt);
+                UnityEngine.Object.DestroyImmediate(camGo);
             }
         }
 
@@ -272,7 +272,7 @@ namespace PlanetDiscover.Tests.EditMode
             }
             finally
             {
-                Object.DestroyImmediate(go);
+                UnityEngine.Object.DestroyImmediate(go);
             }
         }
 
