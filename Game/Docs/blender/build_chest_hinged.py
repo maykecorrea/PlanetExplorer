@@ -61,10 +61,15 @@ def quad(bmx, pts, uv, uvl):
 uvl=bml.loops.layers.uv.active or bml.loops.layers.uv.new()
 ins=0.04
 x0,x1=lidmin.x+ins,lidmax.x-ins; z0,z1=lidmin.z+ins-hinge.z,lidmax.z-ins-hinge.z; yc=0.005
-CU0,CU1,CV0,CV1=0.235,0.515,0.530,0.620  # painel branco entalhado do atlas
-quad(bml,[Vector((x0,yc,z0)),Vector((x1,yc,z0)),Vector((x1,yc,z1)),Vector((x0,yc,z1))],[(CU0,CV0),(CU1,CV0),(CU1,CV1),(CU0,CV1)],uvl)  # normal -Y (para baixo)
+# lado de dentro da tampa: forro próprio (ChestLidLiner, filho da tampa) — moldura com bisel/rebites, couro
+# azul-petróleo, friso dourado e medalhão com runa teal; texturas procedurais em liner/gen_tex.py
+sys.path.insert(0,'/workspace/pe_chestmist_run/liner'); import liner_geo
 ml=bpy.data.meshes.new("ChestLid"); bml.to_mesh(ml)
 lid=make_obj("ChestLid", ml); lid.matrix_world=MW @ Matrix.Translation(hinge); ml.materials.append(closedMat)
+LINER_TEX="/workspace/pe_chestmist_run/liner/tex/treasure_chest_anu_lid_liner_albedo.png"
+linerMat=texmat("treasure_chest_anu_lid_liner_mat",LINER_TEX)
+mlin=liner_geo.build("ChestLidLiner"); mlin.materials.append(linerMat)
+liner=make_obj("ChestLidLiner", mlin); liner.matrix_world=lid.matrix_world.copy()
 # interior liner: 4 inward walls + floor, inset, from floor to rim
 bmi=bmesh.new(); uvi=bmi.loops.layers.uv.new()
 ii=0.07
@@ -115,14 +120,15 @@ if RENDER_DEG<0:
     # (rotação aplicada na malha; a tampa fica só transladada até a dobradiça) e
     # grava a unidade no FBX (UnitScaleFactor=100, igual ao treasure_chest_anu.fbx).
     import mathutils
-    for o in (base,lid,inter,loot):
+    for o in (base,lid,inter,loot,liner):
         mw=o.matrix_world.copy(); loc=mw.to_translation()
         rs=mw.to_3x3().to_4x4()
         o.data.transform(rs)
         o.parent=None; o.matrix_world=mathutils.Matrix.Translation(loc)
         o.parent=root; o.matrix_parent_inverse=mathutils.Matrix.Identity(4); o.location=loc; o.rotation_euler=(0,0,0); o.scale=(1,1,1)
+    # forro fica irmão da tampa no FBX (mesmo pivô); o ChestLidHinge o prende na tampa em runtime
     bpy.ops.object.select_all(action='DESELECT')
-    for o in (root,base,lid,inter,loot): o.select_set(True)
+    for o in (root,base,lid,inter,loot,liner): o.select_set(True)
     bpy.ops.export_scene.fbx(filepath=OUT, use_selection=True, object_types={'EMPTY','MESH'}, apply_unit_scale=True,
         apply_scale_options='FBX_SCALE_ALL', axis_forward='-Z', axis_up='Y', bake_space_transform=True,
         mesh_smooth_type='FACE', use_mesh_modifiers=True, add_leaf_bones=False, bake_anim=False, path_mode='STRIP', embed_textures=False)

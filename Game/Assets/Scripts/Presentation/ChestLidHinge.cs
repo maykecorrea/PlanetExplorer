@@ -13,6 +13,9 @@ namespace PlanetDiscover.Presentation
         public const string BaseName = "ChestBase";
         public const string InteriorName = "ChestInterior";
         public const string LootNamePrefix = "ChestLoot";
+        /// <summary>Forro do lado de dentro da tampa (couro azul-petróleo, moldura com rebites, runa teal).</summary>
+        public const string LinerName = "ChestLidLiner";
+        public const string LinerMaterialResourcePath = "Materials/KharDun/Prop_treasure_chest_anu_lid_liner";
         public const float OpenAngleDegrees = 105f;
         public const float OpenDurationSeconds = 0.6f;
 
@@ -43,6 +46,9 @@ namespace PlanetDiscover.Presentation
             var h = hingedRoot.GetComponent<ChestLidHinge>();
             if (h == null) h = hingedRoot.gameObject.AddComponent<ChestLidHinge>();
             h.Lid = lid;
+            // No FBX o forro é irmão da tampa com o mesmo pivô: prende na tampa (pose de repouso) para girar junto.
+            var liner = FindDeep(hingedRoot, LinerName);
+            if (liner != null && liner.parent != lid) liner.SetParent(lid, true);
             h._rest = lid.localRotation;
             h._sign = h.ResolveOpeningSign();
             h.Apply(0f);

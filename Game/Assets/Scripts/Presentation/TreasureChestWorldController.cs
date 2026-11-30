@@ -415,6 +415,13 @@ namespace PlanetDiscover.Presentation
         /// Base, tampa e forro usam o MESMO material do fechado em cena; a pilha usa o material do tesouro.
         /// Com a tampa a 0° é idêntico ao fechado: a troca é invisível e a tampa anima abrindo.
         /// </summary>
+        private static Material _lidLinerMaterial;
+        public static Material LoadLidLinerMaterial()
+        {
+            if (_lidLinerMaterial == null) _lidLinerMaterial = Resources.Load<Material>(ChestLidHinge.LinerMaterialResourcePath);
+            return _lidLinerMaterial;
+        }
+
         public static Transform AttachHingedChestModel(Transform visualRoot, Transform closedMesh, GameObject hingedPrefab)
         {
             var inst = UnityEngine.Object.Instantiate(hingedPrefab, visualRoot);
@@ -443,6 +450,11 @@ namespace PlanetDiscover.Presentation
                 {
                     AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(r.gameObject, TreasureChestCatalog.CommonOpenChestModelName);
                     continue;
+                }
+                if (r.name == ChestLidHinge.LinerName)
+                {
+                    var linerMat = LoadLidLinerMaterial();
+                    if (linerMat != null) { r.sharedMaterial = linerMat; continue; }
                 }
                 if (closedMat != null) r.sharedMaterial = closedMat;
                 else AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(r.gameObject, TreasureChestCatalog.CommonClosedChestModelName);

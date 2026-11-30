@@ -171,8 +171,22 @@ namespace PlanetDiscover.Tests.EditMode
                 foreach (var r in open.GetComponentsInChildren<Renderer>(true))
                 {
                     if (r.name.StartsWith(ChestLidHinge.LootNamePrefix)) Assert.AreNotSame(closedMat, r.sharedMaterial);
+                    else if (r.name == ChestLidHinge.LinerName) continue;
                     else Assert.AreSame(closedMat, r.sharedMaterial, r.name + " tem que usar o material do fechado");
                 }
+
+                // Lado de dentro da tampa: forro próprio, filho da tampa, escuro, com runa emissiva.
+                var linerT = ChestLidHinge.FindDeep(open, ChestLidHinge.LinerName);
+                Assert.IsNotNull(linerT, "forro interno da tampa");
+                Assert.AreSame(hinge.Lid, linerT.parent, "forro gira junto com a tampa");
+                var linerMat = linerT.GetComponent<Renderer>().sharedMaterial;
+                Assert.AreSame(TreasureChestWorldController.LoadLidLinerMaterial(), linerMat);
+                Assert.IsNotNull(linerMat.GetTexture("_BaseMap"));
+                Assert.IsNotNull(linerMat.GetTexture("_EmissionMap"));
+                Assert.IsTrue(linerMat.IsKeywordEnabled("_EMISSION"), "runa teal com emissive");
+                Assert.IsTrue(TreasureChestModelFit.TryGetMeshBoundsIn(linerT, hinge.Lid, out var lb));
+                Assert.IsTrue(TreasureChestModelFit.TryGetMeshBoundsIn(hinge.Lid, hinge.Lid, out var lidB));
+                Assert.Greater(lb.size.x, lidB.size.x * 0.9f, "forro cobre a largura da tampa");
 
                 // Tampa a 0°: base + tampa == fechado (troca invisível).
                 hinge.SetOpenInstant(false);
