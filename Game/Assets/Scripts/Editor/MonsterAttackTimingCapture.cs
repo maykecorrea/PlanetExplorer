@@ -53,7 +53,7 @@ namespace PlanetDiscover.Editor
                 Section("golpes", () => CaptureMoves(Path.Combine(idleOut, "golpes"), ground));
                 Section("combat_idle", () => CaptureCombatIdle(Path.Combine(idleOut, "combat_idle"), ground));
                 Section("emergir", () => CaptureEmergence(Path.Combine(idleOut, "emergir"), ground));
-                File.WriteAllText(Path.Combine(idleOut, "capturas_resumo.txt"), Log.ToString());
+                File.AppendAllText(Path.Combine(idleOut, "capturas_resumo.txt"), "── " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "\n" + Log);
                 Debug.Log("[MonAtk] OK\n" + Log);
             }
             catch (Exception ex) { Debug.LogException(ex); code = 1; }
@@ -63,6 +63,8 @@ namespace PlanetDiscover.Editor
 
         private static void Section(string name, Action a)
         {
+            string only = Environment.GetEnvironmentVariable("PD_MONATK_ONLY");
+            if (!string.IsNullOrEmpty(only) && only.IndexOf(name, StringComparison.Ordinal) < 0) { Log.AppendLine("[pulado] " + name); return; }
             try { a(); Log.AppendLine("[ok] " + name); }
             catch (Exception ex) { Log.AppendLine("[FALHA] " + name + ": " + ex.Message); Debug.LogException(ex); }
             finally { ClearSpawned(); }
