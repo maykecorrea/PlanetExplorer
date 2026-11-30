@@ -14,7 +14,6 @@ namespace PlanetDiscover.Presentation
     {
         /// <summary>
         /// Malhas modeladas em volta do eixo Z do Blender (disco no plano XY, altura em +Z).
-        /// Slash e feixe têm outro eixo e não entram aqui.
         /// </summary>
         public static bool NeedsZUpCorrection(VfxMeshKind kind)
         {
@@ -33,9 +32,35 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        /// <summary>-90° em X: o antigo +Z (altura) vira +Y (cima no Unity) e o XZ permanece centrado.</summary>
+        /// <summary>
+        /// Malhas cujo eixo "para a frente" ficou em +Y no arquivo (mesmo erro Z-up do Blender):
+        /// a meia-lua do slash (vfx_slash_arc / vfx_slash_double_cross) está no plano XY com a barriga em +Y,
+        /// e o feixe (vfx_beam_tube) cresce em +Y de 0 a 1. Sem correção a meia-lua nascia EM PÉ, atravessando
+        /// o herói na vertical (print t418u), e o feixe virava um poste. +90° em X: barriga/comprimento → +Z
+        /// (direção do ataque) e o plano do arco deita no XZ (plano do swing), igual à linha do arco.
+        /// </summary>
+        public static bool NeedsForwardCorrection(VfxMeshKind kind)
+        {
+            switch (kind)
+            {
+                case VfxMeshKind.SlashArc:
+                case VfxMeshKind.SlashDoubleCross:
+                case VfxMeshKind.BeamTube:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// Z-up: -90° em X (o antigo +Z/altura vira +Y). Forward: +90° em X (o antigo +Y vira +Z, plano XY deita no XZ).
+        /// </summary>
         public static Quaternion CorrectionRotation(VfxMeshKind kind)
-            => NeedsZUpCorrection(kind) ? Quaternion.Euler(-90f, 0f, 0f) : Quaternion.identity;
+        {
+            if (NeedsZUpCorrection(kind)) return Quaternion.Euler(-90f, 0f, 0f);
+            if (NeedsForwardCorrection(kind)) return Quaternion.Euler(90f, 0f, 0f);
+            return Quaternion.identity;
+        }
 
         /// <summary>Rotação de mundo: primeiro endireita a malha, depois a rotação da coreografia (spin em Y fica vertical).</summary>
         public static Quaternion ComposeWorldRotation(VfxMeshKind kind, Quaternion baseRot, Quaternion spin)

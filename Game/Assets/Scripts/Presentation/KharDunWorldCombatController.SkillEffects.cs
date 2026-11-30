@@ -836,10 +836,12 @@ namespace PlanetDiscover.Presentation
                 var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
                 if (spec != null)
                 {
+                    // O coreógrafo espera PÉS (ele mesmo sobe para o peito: +0,95 m). Antes ia HeroPos+1,2 e pos+0,8:
+                    // anéis "de chão" flutuavam a 1,26 m e o arco nascia acima da cabeça, torto em relação ao herói (t418u).
                     bool aura = VfxMeshBasis.IsCasterAnchoredPattern(spec.VfxPattern);
-                    Vector3 dest = aura ? HeroPos : pos + Vector3.up * 0.8f;
+                    Vector3 dest = aura ? HeroPos : new Vector3(pos.x, groundY, pos.z);
                     Transform follow = aura && _scene != null ? _scene.HeroTransform : null;
-                    AetherMagicArtEffect3DController.SpawnNow(spec, HeroPos + Vector3.up * 1.2f, dest, follow);
+                    AetherMagicArtEffect3DController.SpawnNow(spec, HeroPos, dest, follow);
                 }
             }
         }

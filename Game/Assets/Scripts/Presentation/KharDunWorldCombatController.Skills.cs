@@ -496,6 +496,9 @@ namespace PlanetDiscover.Presentation
             lr.widthMultiplier = 0.07f * Mathf.Clamp(spec != null ? spec.Scale : 1f, 0.6f, 1.6f);
             lr.loop = loop;
             lr.positionCount = 40;
+            // o pool mistura anel (deitado na normal, TransformZ) e cone/linha (View): volta ao padrão a cada uso
+            lr.alignment = LineAlignment.View;
+            lr.transform.rotation = Quaternion.identity;
             lr.gameObject.SetActive(true);
             return lr;
         }
@@ -520,6 +523,7 @@ namespace PlanetDiscover.Presentation
         {
             var lr = TakeLine(skillId, true);
             if (lr == null) return;
+            VfxGroundAlign.LayLineFlat(lr, Vector3.up); // contorno deitado no chão, não virado para a câmera
             float half = Mathf.Acos(Mathf.Clamp(cosHalf, -1f, 1f));
             float baseYaw = Mathf.Atan2(dir.x, dir.z);
             int arcPts = lr.positionCount - 1;
@@ -539,6 +543,7 @@ namespace PlanetDiscover.Presentation
             Vector3 d = to - from; d.y = 0f;
             Vector3 side = d.sqrMagnitude > 0.0001f ? new Vector3(-d.z, 0f, d.x).normalized * halfWidth : Vector3.right * halfWidth;
             Vector3 up = Vector3.up * 0.08f;
+            VfxGroundAlign.LayLineFlat(lr, Vector3.up);
             lr.positionCount = 4;
             lr.SetPosition(0, from + side + up);
             lr.SetPosition(1, new Vector3(to.x, from.y, to.z) + side + up);

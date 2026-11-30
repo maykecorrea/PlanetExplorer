@@ -465,7 +465,7 @@ namespace PlanetDiscover.Presentation
                     root.transform.localPosition = new Vector3(0f, 1.48f, 0.38f);
                     Color col = new Color(0.98f, 0.22f, 0.32f, 0.95f);
                     CreateAaaStatusMesh(root.transform, "SilenceCross", VfxMeshKind.SlashDoubleCross, VfxShaderKind.ErosionSlash,
-                        VfxTextureKind.PierceStreak, VfxTextureKind.VoronoiEnergy, Vector3.zero, Vector3.one * 0.28f, Quaternion.Euler(90f, 0f, 0f), col, 2.8f);
+                        VfxTextureKind.PierceStreak, VfxTextureKind.VoronoiEnergy, Vector3.zero, Vector3.one * 0.28f, Quaternion.Euler(-90f, 0f, 0f), col, 2.8f); // −90° desfaz a correção forward: X em pé, de frente, diante do rosto
                     break;
                 }
 
