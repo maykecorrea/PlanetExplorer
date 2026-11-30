@@ -1135,9 +1135,9 @@ namespace PlanetDiscover.Presentation
                     return;
                 }
                 e.State = EnemyState.Chase;
-                float chaseStop;
-                Vector3 chaseGoal = seen ? ChaseGoal(e, tp, out chaseStop) : huntGoal; // slot do cerco / última posição conhecida
-                if (!seen) chaseStop = 0.8f;
+                float chaseStop = 0.8f; // sem visão: vai até a última posição conhecida
+                Vector3 chaseGoal = huntGoal;
+                if (seen) chaseGoal = ChaseGoal(e, tp, out chaseStop); // slot do cerco
                 FollowPath(e, chaseGoal, MonsterAggressionRules.ChaseSpeed(e.MoveSpeed, dist), chaseStop, dt); // arrancada quando longe
                 return;
             }
