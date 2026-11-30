@@ -22,7 +22,7 @@ namespace PlanetDiscover.EditorTools
     /// 3) capturas: pose de corrida (lado/frente/topo) e vista de gizmo dos colliders da zona A.
     /// Saída em PD_RUNCOL_OUT/&lt;fase&gt; (fase = PD_RUNCOL_PHASE: antes|depois).
     /// </summary>
-    public static class HeroRunCollisionAudit
+    public static partial class HeroRunCollisionAudit
     {
         private static readonly string[] Scenes =
         {
@@ -62,6 +62,13 @@ namespace PlanetDiscover.EditorTools
             string outDir = Path.Combine(root, phase);
             Directory.CreateDirectory(outDir);
             int code = 0;
+            if ((Environment.GetEnvironmentVariable("PD_RUNCOL_MODE") ?? "") == "guarda")
+            {
+                try { RunStanceAudit(root); } catch (Exception e) { Debug.LogException(e); code = 5; }
+                Debug.Log("[RunCol] guarda done code=" + code);
+                EditorApplication.Exit(code);
+                return;
+            }
             try { AnalyzeClips(outDir); } catch (Exception e) { Debug.LogException(e); code = 2; }
             try { AuditScenes(outDir); } catch (Exception e) { Debug.LogException(e); code = 3; }
             try { CaptureRunPoses(outDir); } catch (Exception e) { Debug.LogException(e); code = 4; }
