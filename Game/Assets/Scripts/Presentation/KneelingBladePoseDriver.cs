@@ -29,7 +29,7 @@ namespace PlanetDiscover.Presentation
         public float AnkleTuckHeight = 0.13f;
         /// <summary>Pé da frente: tornozelo acima da pedra e distância à frente do quadril.</summary>
         public float FrontAnkleHeight = 0.09f;
-        public float FrontFootForward = 0.5f;
+        public float FrontFootForward = 0.44f;
         /// <summary>Punho da espada acima da pelve (≈ altura do peito).</summary>
         public float GripAbovePelvis = 0.40f;
         public float BreathPeriodSeconds = 5.2f;

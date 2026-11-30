@@ -56,10 +56,10 @@ namespace PlanetDiscover.Presentation
 
             // 1) laje central: cobre o joelho de apoio (direita, atrás) e o pé da frente (esquerda, à frente)
             {
-                Vector3 c = seat + forward * 0.02f;
+                Vector3 c = seat + forward * 0.08f;
                 float g = G(c);
                 float sink = 0.12f;
-                var mesh = FacetedRock(rng, new Vector3(1.3f, 0f, 1.75f), res.TopY - g, sink, flatTop: true, cuts: 5, jag: 0.16f);
+                var mesh = FacetedRock(rng, new Vector3(1.4f, 0f, 2.05f), res.TopY - g, sink, flatTop: true, cuts: 5, jag: 0.14f);
                 var go = MakeRock(root, SlabName, mesh, SlabMaterial(), new Vector3(c.x, g, c.z), frame * Quaternion.Euler(0f, 9f, 0f));
                 var mc = go.AddComponent<MeshCollider>();
                 mc.sharedMesh = mesh;
@@ -72,7 +72,7 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < ring; i++)
             {
                 float ang = i * 360f / ring + (float)(rng.NextDouble() - 0.5) * 18f;
-                float rad = 0.72f + (float)rng.NextDouble() * 0.18f;
+                float rad = 0.78f + (float)rng.NextDouble() * 0.18f;
                 Vector3 dir = Quaternion.AngleAxis(ang, Vector3.up) * forward;
                 // elipse: mais comprida na frente/trás, como a laje
                 float stretch = 1f + 0.22f * Mathf.Abs(Vector3.Dot(dir, forward));
@@ -157,7 +157,7 @@ namespace PlanetDiscover.Presentation
             {
                 // topo plano largo: tudo acima de 70% da altura vai para o plano (laje onde o joelho apoia)
                 for (int i = 0; i < verts.Count; i++)
-                    if (verts[i].y > h * 0.7f) verts[i] = new Vector3(verts[i].x * 1.08f, h - 0.004f * ((i * 7) % 3), verts[i].z * 1.08f);
+                    if (verts[i].y > h * 0.6f) verts[i] = new Vector3(verts[i].x * 1.08f, h - 0.004f * ((i * 7) % 3), verts[i].z * 1.08f);
             }
             // flat shading + UV em caixa
             var pos = new List<Vector3>(tris.Count);
