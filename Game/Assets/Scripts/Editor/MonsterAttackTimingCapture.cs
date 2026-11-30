@@ -387,6 +387,7 @@ namespace PlanetDiscover.Editor
             // Caranguejo comum: alerta (garras erguidas, balanço) encarando o herói
             var crabA = Spawn("Models/KharDun/" + KharDunCrabRules.CommonCrabAssetId, ground, 1.3f, Vector3.forward);
             var crab = KharDunCrabCreatureAnimator.Attach(crabA.Go.transform);
+            Spawned.Add(crab.gameObject); // o wrapper do caranguejo é a raiz que gira/anda (como no jogo)
             Vector3 heroPos2 = ground + new Vector3(-2.2f, 0f, 2.6f);
             var hero2 = Spawn(HeroModel, heroPos2, 1.8f, (ground - heroPos2).normalized);
             float cyaw = 0f, ctarget = MonsterPerceptionRules.YawTo(ground.x, ground.z, heroPos2.x, heroPos2.z);
@@ -398,7 +399,7 @@ namespace PlanetDiscover.Editor
                 bool alert = t >= 0.1f;
                 crab.CombatAlert = alert;
                 if (alert) cyaw = MonsterPerceptionRules.TurnTowardsYaw(cyaw, ctarget, dt);
-                crabA.Go.transform.rotation = Quaternion.Euler(0f, cyaw, 0f);
+                crab.transform.rotation = Quaternion.Euler(0f, cyaw, 0f);
                 crab.Step(dt);
                 hero2.Pose(heroIdle, Loop(heroIdle, t));
                 if (i % 10 == 0) { frames.Add(Shot(camC, lookC, Path.Combine(outDir, string.Format(Inv, "caranguejo_{0:00}_t{1:0.00}s.png", i / 10, t)))); marks.Add(false); }
@@ -442,6 +443,8 @@ namespace PlanetDiscover.Editor
                 try { a = Spawn("Models/KharDun/" + sp, ground, targetH, camDir); }
                 catch (Exception ex) { Log.AppendLine("emergir: " + ex.Message); continue; }
                 var crab = sp == KharDunCrabRules.CommonCrabAssetId ? KharDunCrabCreatureAnimator.Attach(a.Go.transform) : null;
+                if (crab != null) Spawned.Add(crab.gameObject);
+                Transform root = crab != null ? crab.transform : a.Go.transform; // no jogo e.T do caranguejo é o wrapper
                 var fx = DarkSpawnVfxPool.Acquire();
                 float draw = MonsterEmergenceStyleCatalog.SigilDrawSeconds, riseS = profile.EmergeSeconds, roar = MonsterEmergenceStyleCatalog.RoarBeatSeconds;
                 fx.Play(ground, camDir, profile, draw, riseS, roar, earthOnly: true);
@@ -461,8 +464,8 @@ namespace PlanetDiscover.Editor
                     KharDunWorldCombatController.ComputeEmergencePose(profile.Body, profile.IsBoss, r01, t, a.Height,
                         out float dy, out float pitch, out float roll, out float spin, out float side, out float scale);
                     if (t < draw) dy = -a.Height * 1.3f; // ainda enterrado (só o chão racha)
-                    a.Go.transform.position = ground + Vector3.up * (a.Foot + dy) + right * side;
-                    a.Go.transform.rotation = Quaternion.LookRotation(camDir, Vector3.up) * Quaternion.Euler(pitch, spin, roll);
+                    root.position = ground + Vector3.up * (a.Foot + dy) + right * side;
+                    root.rotation = Quaternion.LookRotation(camDir, Vector3.up) * Quaternion.Euler(pitch, spin, roll);
                     maxAbove = Mathf.Max(maxAbove, dy);
                     if (profile.Body == MonsterEmergenceBody.HumanoidClaw)
                     {
