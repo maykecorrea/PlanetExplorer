@@ -93,11 +93,11 @@ namespace PlanetDiscover.Editor
             while (pathOk && wp < path.Count && steps < 4000 && !within)
             {
                 Vector3 p = ctrl.CameraFocusPoint;
-                Vector3 d = new Vector3(path[wp].X - p.x, 0f, path[wp].Z - p.z);
-                if (d.magnitude < 0.3f) { wp++; continue; }
-                d.Normalize();
+                Vector3 step = new Vector3(path[wp].X - p.x, 0f, path[wp].Z - p.z);
+                if (step.magnitude < 0.3f) { wp++; continue; }
+                step.Normalize();
                 Quaternion yawQ = Quaternion.Euler(0f, -35f, 0f);
-                ctrl.SimulateMovementStep(new Vector2(Vector3.Dot(d, yawQ * Vector3.right), Vector3.Dot(d, yawQ * Vector3.forward)), 1f / 30f);
+                ctrl.SimulateMovementStep(new Vector2(Vector3.Dot(step, yawQ * Vector3.right), Vector3.Dot(step, yawQ * Vector3.forward)), 1f / 30f);
                 steps++;
                 within = MeditatingMentorCutsceneRules.IsWithinTrigger(ctrl.CameraFocusPoint.x, ctrl.CurrentHeroGroundY, ctrl.CameraFocusPoint.z, seatP.x, seatP.y, seatP.z);
             }
