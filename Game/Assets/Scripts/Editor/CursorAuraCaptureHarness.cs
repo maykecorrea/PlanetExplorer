@@ -57,6 +57,8 @@ namespace PlanetDiscover.Editor
             Directory.CreateDirectory(antes);
             Directory.CreateDirectory(depois);
             Directory.CreateDirectory(Path.Combine(depois, "frames"));
+            foreach (var stale in Directory.GetFiles(Path.Combine(depois, "frames"), "*.png"))
+                File.Delete(stale);
 
             CopyIfExists(Path.Combine(destDir, "mayke_antes.png"), Path.Combine(antes, "mayke_deserto.png"));
 
@@ -114,11 +116,23 @@ namespace PlanetDiscover.Editor
                     "Shader da aura não entrou no material — recusando o RawImage estático.");
             overlay.SetRenderCamera(cam);
             CelestialManaCursorOverlay.PreviewForceVisible = true;
+            overlay.ClearTrail();
+            Canvas.ForceUpdateCanvases();
+
+            // mayke_antes é recorte nativo 258×199: só vai para a pasta "antes",
+            // nunca esticado como fundo 1920×1080 (isso deslocava a ponta e pixelava o crop).
+            string maykeAntes = "/workspace/games/PlanetExplorer_CONTEXTO/cursor_aura/mayke_antes.png";
+            if (File.Exists(maykeAntes))
+            {
+                File.Copy(maykeAntes, Path.Combine(antes, "deserto.png"), true);
+                File.Copy(maykeAntes, Path.Combine(antes, "mayke_deserto.png"), true);
+                SaveFileCrop(maykeAntes, Path.Combine(antes, "deserto_crop.png"));
+                SaveFileCrop(maykeAntes, Path.Combine(antes, "mayke_deserto_crop.png"));
+            }
 
             var shots = new[]
             {
                 ("deserto", FirstExisting(
-                    "/workspace/games/PlanetExplorer_CONTEXTO/cursor_aura/mayke_antes.png",
                     "/workspace/games/PlanetExplorer_CONTEXTO/zoneA_v2/v22/depois/A_5_aberta_camera_jogo.png",
                     "/workspace/games/PlanetExplorer_CONTEXTO/zoneA_v2/depois/A_2_areia_pedra.png"),
                     new Vector2(820f, 520f)),
@@ -142,28 +156,14 @@ namespace PlanetDiscover.Editor
                 }
                 ApplyBackground(bgImg, s.Item2);
                 Vector2 pos = s.Item3;
-                if (s.Item1 == "deserto" && s.Item2.EndsWith("mayke_antes.png"))
-                    pos = DetectSwordTip(s.Item2, pos);
 
                 GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
-                CelestialManaCursorOverlay.PreviewForceVisible = false;
-                overlay.Tick(0f, 0f);
-                bool bgHasSword = s.Item2.EndsWith("mayke_antes.png");
-                if (!bgHasSword)
-                {
-                    oldGo.SetActive(true);
-                    oldRt.position = new Vector3(pos.x, pos.y, 0f);
-                    oldImg.color = Color.white;
-                }
-                if (bgHasSword)
-                {
-                    // O print do Mayke é um recorte nativo (258×199). Não esticar para 1920×1080.
-                    File.Copy(s.Item2, Path.Combine(antes, s.Item1 + ".png"), true);
-                    File.Copy(s.Item2, Path.Combine(antes, "mayke_deserto.png"), true);
-                    SaveFileCrop(s.Item2, Path.Combine(antes, s.Item1 + "_crop.png"));
-                    SaveFileCrop(s.Item2, Path.Combine(antes, "mayke_deserto_crop.png"));
-                }
-                else
+                // Não sobrescrever o recorte nativo do Mayke em antes/deserto.png.
+                bool keepNativeAntes = s.Item1 == "deserto" && File.Exists(maykeAntes);
+                oldGo.SetActive(true);
+                oldRt.position = new Vector3(pos.x, pos.y, 0f);
+                oldImg.color = Color.white;
+                if (!keepNativeAntes)
                 {
                     Canvas.ForceUpdateCanvases();
                     var before = RenderCam(cam);
@@ -178,6 +178,7 @@ namespace PlanetDiscover.Editor
                 CelestialManaCursorOverlay.PreviewVelocity = Vector2.zero;
                 GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
                 GameSettingsManager.SetCursorManaAuraEnabled(true);
+                overlay.ClearTrail();
 
                 const int frames = 12;
                 const float cycle = 2.4f;
@@ -186,15 +187,19 @@ namespace PlanetDiscover.Editor
                 for (int i = 0; i < frames; i++)
                 {
                     float t = i * (cycle / frames);
-                    // Tempo avança (wisps/estrelas) e o mouse anda um pouco, para os PNG não saírem iguais.
+                    // Órbita larga o bastante para os PNG diferirem mesmo se o shader
+                    // animar pouco; o tempo avança os wisps e as estrelas.
                     float ang = t * 6.2831853f;
-                    Vector2 framePos = pos + new Vector2(Mathf.Cos(ang) * 8f, Mathf.Sin(ang) * 6f);
+                    Vector2 framePos = pos + new Vector2(Mathf.Cos(ang) * 36f, Mathf.Sin(ang) * 28f);
                     CelestialManaCursorOverlay.PreviewTime = t;
                     CelestialManaCursorOverlay.PreviewPosition = framePos;
-                    CelestialManaCursorOverlay.PreviewVelocity = new Vector2(-Mathf.Sin(ang) * 80f, Mathf.Cos(ang) * 60f);
+                    CelestialManaCursorOverlay.PreviewVelocity = new Vector2(-Mathf.Sin(ang) * 200f, Mathf.Cos(ang) * 160f);
                     overlay.Tick(cycle / frames, t);
                     Canvas.ForceUpdateCanvases();
                     var tex = RenderCam(cam);
+                    if (i == 0)
+                        Debug.Log("[CursorAuraCapture] " + s.Item1 + " tip=" + overlay.TipScreenPosition() +
+                                  " mouse=" + framePos + " aura=" + overlay.HasAuraMaterial);
                     framePaths[i] = Path.Combine(depois, "frames", s.Item1 + "_" + i.ToString("00") + ".png");
                     File.WriteAllBytes(framePaths[i], tex.EncodeToPNG());
                     if (i == 0)
@@ -216,14 +221,13 @@ namespace PlanetDiscover.Editor
             }
 
             string desertBg = FirstExisting(
-                "/workspace/games/PlanetExplorer_CONTEXTO/cursor_aura/mayke_antes.png",
+                "/workspace/games/PlanetExplorer_CONTEXTO/zoneA_v2/v22/depois/A_5_aberta_camera_jogo.png",
                 "/workspace/games/PlanetExplorer_CONTEXTO/zoneA_v2/depois/A_2_areia_pedra.png");
             if (!string.IsNullOrEmpty(desertBg) && File.Exists(desertBg))
             {
                 ApplyBackground(bgImg, desertBg);
-                Vector2 pos = desertBg.EndsWith("mayke_antes.png")
-                    ? DetectSwordTip(desertBg, new Vector2(820f, 520f))
-                    : new Vector2(820f, 520f);
+                Vector2 pos = new Vector2(820f, 520f);
+                overlay.ClearTrail();
                 CelestialManaCursorOverlay.PreviewForceVisible = true;
                 CelestialManaCursorOverlay.PreviewPosition = pos;
                 CelestialManaCursorOverlay.PreviewTime = 0.85f;

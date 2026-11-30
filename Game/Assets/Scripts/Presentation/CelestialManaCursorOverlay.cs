@@ -301,6 +301,10 @@ namespace PlanetDiscover.Presentation
             ApplyAuraFlag(false);
             ApplyHover(false);
 
+            // Teleporte (captura/teste): não herda velocidade nem rastro do salto.
+            if (_hasLast && (pos - _lastPos).sqrMagnitude > 200f * 200f)
+                ClearTrail();
+
             ApplyScreenPosition(_cursorRt, pos);
 
             Vector2 vel;
@@ -411,17 +415,36 @@ namespace PlanetDiscover.Presentation
             return _canvas.worldCamera;
         }
 
+        /// <summary>
+        /// Coloca o pivô (ponta da espada) no pixel de tela. Não usar
+        /// ScreenPointToLocalPointInRectangle + anchoredPosition: o ponto local
+        /// nasce no pivô do pai (centro do canvas) e os anchors da espada são (0,0),
+        /// o que deslocava a ponta por metade da tela (ex.: 400 px num game view 640×480).
+        /// </summary>
         private void ApplyScreenPosition(RectTransform rt, Vector2 screenPos)
         {
             if (rt == null) return;
             var parent = rt.parent as RectTransform;
             if (parent != null &&
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, screenPos, EventCamera(), out var local))
+                RectTransformUtility.ScreenPointToWorldPointInRectangle(parent, screenPos, EventCamera(), out var world))
             {
-                rt.anchoredPosition = local;
+                rt.position = world;
                 return;
             }
             rt.position = new Vector3(screenPos.x, screenPos.y, 0f);
+        }
+
+        /// <summary>Apaga os fantasmas do rastro (teleporte ou início de captura).</summary>
+        public void ClearTrail()
+        {
+            for (int i = 0; i < TrailGhosts; i++)
+            {
+                _trailBirth[i] = -10f;
+                if (_trailRt[i] != null && _trailRt[i].gameObject.activeSelf)
+                    _trailRt[i].gameObject.SetActive(false);
+            }
+            _hasLast = false;
+            _velocity = Vector2.zero;
         }
 
         private void HideOsCursorInPlay()
