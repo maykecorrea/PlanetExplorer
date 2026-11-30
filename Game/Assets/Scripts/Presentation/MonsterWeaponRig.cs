@@ -144,6 +144,10 @@ namespace PlanetDiscover.Presentation
                     0.020f * invZ * rootScale);
                 // Mesma empunhadura Mixamo dos heróis: +Y (Unity) sai pelo polegar, sem rotação extra de 90°.
                 inst.transform.localRotation = Quaternion.Euler(0f, 0f, isLeft ? -52f : 52f);
+                // Puxa a empunhadura para a palma: o pivô do FBX fica ~12% acima do pomo,
+                // então a massa visível (envoltório/lâmina) sobrava além dos dedos.
+                float pull = 0.055f * rootScale;
+                inst.transform.localPosition += inst.transform.localRotation * new Vector3(0f, -pull, 0f);
             }
             CharacterWeaponAttachmentController.PreserveOrUpgradeWeaponMaterials(inst, resourcePath);
             return inst;

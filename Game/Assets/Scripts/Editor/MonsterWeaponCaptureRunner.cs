@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Presentation;
@@ -96,6 +97,7 @@ namespace PlanetDiscover.EditorTools
                 Vector3 camPos = center + new Vector3(0f, h * 0.15f, 0f) + go.transform.forward * (-h * 1.55f) + go.transform.right * (h * 0.85f);
                 Vector3 look = center + Vector3.up * (h * 0.15f);
 
+                SweepLeftoverVfx(go, ground);
                 Shot(cam, camPos, look, dest, species + "_idle.png", null);
                 shots++;
 
@@ -103,6 +105,7 @@ namespace PlanetDiscover.EditorTools
                 var hand = rig.FindHandBone(false);
                 Quaternion saved = hand != null ? hand.localRotation : Quaternion.identity;
                 if (hand != null) hand.localRotation = saved * Quaternion.Euler(0f, 0f, -70f);
+                SweepLeftoverVfx(go, ground);
                 MonsterWeaponSkillVfx.PlayImpact(rig, new MonsterArmedAction(
                     MonsterArmedActionKind.Combo, 1, false, null, HeroMotionState.MeleeDownwardAttack,
                     0.4f, 1.1f, rig.GetComponent<MonsterWeaponCombat>() != null
@@ -116,7 +119,8 @@ namespace PlanetDiscover.EditorTools
                 if (lo.Weapon.Skills != null && lo.Weapon.Skills.Length > 0)
                 {
                     var sk = lo.Weapon.Skills[0];
-                    Vector3 tgt = go.transform.position + go.transform.forward * 2.2f;
+                    Vector3 tgt = go.transform.position + go.transform.forward * 1.4f + go.transform.right * 0.8f;
+                    SweepLeftoverVfx(go, ground);
                     MonsterWeaponSkillVfx.PlayTelegraph(rig, sk, tgt, go.transform);
                     Shot(cam, camPos, look, dest, species + "_skill.png", null);
                     shots++;
@@ -131,6 +135,50 @@ namespace PlanetDiscover.EditorTools
             UnityEngine.Object.DestroyImmediate(ground);
             Debug.Log($"[MonsterWeaponCapture] {shots} capturas, {failed} falhas → {dest}");
             if (Application.isBatchMode) EditorApplication.Exit(failed > 0 && shots == 0 ? 1 : 0);
+        }
+
+        private static void SweepLeftoverVfx(GameObject keepCharacter, GameObject ground)
+        {
+            VfxPool.Clear();
+            var kept = new HashSet<Transform>();
+            if (keepCharacter != null)
+            {
+                kept.Add(keepCharacter.transform);
+                foreach (var t in keepCharacter.GetComponentsInChildren<Transform>(true))
+                    kept.Add(t);
+            }
+            if (ground != null) kept.Add(ground.transform);
+            var trails = UnityEngine.Object.FindObjectsByType<TrailRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < trails.Length; i++)
+            {
+                if (trails[i] == null) continue;
+                if (kept.Contains(trails[i].transform) || (trails[i].transform.parent != null && kept.Contains(trails[i].transform.parent)))
+                {
+                    trails[i].Clear();
+                    trails[i].emitting = false;
+                    continue;
+                }
+                trails[i].Clear();
+                UnityEngine.Object.DestroyImmediate(trails[i].gameObject);
+            }
+            var all = UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < all.Length; i++)
+            {
+                var tr = all[i];
+                if (tr == null) continue;
+                if (kept.Contains(tr)) continue;
+                string n = tr.name;
+                bool vfx = n.StartsWith("SkillVfx", StringComparison.OrdinalIgnoreCase)
+                    || n.StartsWith("PooledVfx", StringComparison.OrdinalIgnoreCase)
+                    || n.IndexOf("Telegraph", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Shockwave", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("GroundDecal", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("SlashArc", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("VfxPool", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!vfx) continue;
+                if (n == "CapCam" || n == "CapLight" || n == "CapFill" || n == "CapGround") continue;
+                UnityEngine.Object.DestroyImmediate(tr.gameObject);
+            }
         }
 
         private static void PlaceOnGround(GameObject go, GameObject ground)
