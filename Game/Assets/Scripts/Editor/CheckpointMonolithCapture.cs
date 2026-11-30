@@ -52,6 +52,12 @@ namespace PlanetDiscover.EditorTools
             Debug.Log($"[CheckpointCapture] {socketName} monólito em {basePos}, herói em {heroPos}, pitch {pitch} fov {cam.fieldOfView}");
             Vector3 focus = (basePos + heroPos) * 0.5f;
 
+            Physics.SyncTransforms();
+            foreach (var a in mono.GetComponentsInChildren<VfxGroundAnchor>(true))
+            {
+                a.Snap();
+                Debug.Log($"[CheckpointCapture] anel ancorado em {a.transform.position} normal {a.GroundNormal}");
+            }
             mono.SetActivated(false, instant: true);
             Step(mono, 2.0f);
             Shot(cam, focus, pitch, yaw, 14f, dest, "01_inativo_zoom_jogo.png");

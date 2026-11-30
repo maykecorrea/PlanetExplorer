@@ -156,6 +156,9 @@ namespace PlanetDiscover.Tests
             Assert.IsTrue(InteractableVisualGuard.CheckOwnVisual(prefab, false).Ok, InteractableVisualGuard.CheckOwnVisual(prefab, false).Reason);
             foreach (var r in prefab.GetComponentsInChildren<Renderer>(true))
                 Assert.IsTrue(InteractableVisualGuard.IsRenderableVisual(r, false, out string p), p);
+            var anchor = mono.RuneCircleRenderer.GetComponent<VfxGroundAnchor>();
+            Assert.IsNotNull(anchor, "anel de runas precisa do VfxGroundAnchor (pousa na normal do terreno)");
+            Assert.AreEqual(CheckpointMonolithMeshes.RuneCircleDiameter * 0.5f, anchor.AreaRadius, 1e-3f, "AreaRadius = raio do anel");
             var col = prefab.GetComponentInChildren<CapsuleCollider>(true);
             Assert.IsNotNull(col, "colisor sólido na base");
             Assert.IsFalse(col.isTrigger);

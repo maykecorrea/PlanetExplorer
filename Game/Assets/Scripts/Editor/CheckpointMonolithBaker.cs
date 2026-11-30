@@ -158,6 +158,14 @@ namespace PlanetDiscover.EditorTools
                 var runeGo = MakeMesh(root.transform, "Runes_Inlay", runeMesh, rune, ShadowCastingMode.Off);
                 var circleGo = MakeMesh(root.transform, "RuneCircle_Ground", circleMesh, circle, ShadowCastingMode.Off);
                 circleGo.transform.localPosition = new Vector3(0f, 0.035f, 0f);
+                // anel de runas pousa na normal do terreno (padrão VfxGroundAnchor, fix/vfx-aura-alignment)
+                var anchor = circleGo.AddComponent<VfxGroundAnchor>();
+                anchor.Target = null;
+                anchor.Lift = 0.035f;
+                anchor.AreaRadius = CheckpointMonolithMeshes.RuneCircleDiameter * 0.5f;
+                anchor.Yaw = VfxGroundAnchor.YawMode.Fixed;
+                anchor.AlignToTerrain = true;
+                anchor.ResampleInterval = 1f; // objeto parado: amostra pouco
 
                 var pivot = new GameObject("CrystalPivot").transform;
                 pivot.SetParent(root.transform, false);
@@ -280,6 +288,8 @@ namespace PlanetDiscover.EditorTools
                 inst.transform.localRotation = Quaternion.identity;
                 inst.transform.localScale = Vector3.one;
                 inst.transform.position = new Vector3(sock.position.x, GroundYUnder(sock.position, 1.2f, inst) - 0.04f, sock.position.z);
+                Physics.SyncTransforms();
+                foreach (var a in inst.GetComponentsInChildren<VfxGroundAnchor>(true)) a.Snap();
                 fixedNames.Add($"{scene.name}/{sock.name}");
                 Debug.Log($"[CheckpointMonolith] {scene.name}/{sock.name}: monólito colocado em {inst.transform.position} (antes: {c.Reason})");
             }
