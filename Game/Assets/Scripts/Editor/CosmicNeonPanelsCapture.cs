@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using UnityEditor;
@@ -55,6 +56,8 @@ namespace PlanetDiscover.Editor
 
             foreach (var r in Resolutions)
                 Step("atalhos_" + r.x, () => CaptureAtalhos(r.x, r.y));
+            foreach (var r in Resolutions)
+                Step("mundo_aberto_" + r.x, () => CaptureAtalhos(r.x, r.y, openWorld: true));
             Step("icones", CaptureIconSheet);
 
             try { SetupUitk(); }
@@ -67,7 +70,7 @@ namespace PlanetDiscover.Editor
 
         // ------------------------------------------------------------------ uGUI: Atalhos
 
-        static void CaptureAtalhos(int w, int h)
+        static void CaptureAtalhos(int w, int h, bool openWorld = false)
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var session = new GameSession(7742);
@@ -108,25 +111,39 @@ namespace PlanetDiscover.Editor
                 raw.raycastTarget = false;
             }
 
-            var hudHost = new GameObject("CompactHudHost");
-            var compact = hudHost.AddComponent<CompactSceneVitalsAndClassBarHud>();
-            compact.Initialize(canvasGo.transform, session, showSkillSlots: true);
-            var menu = HudShortcutsMenu.Instance != null ? HudShortcutsMenu.Instance : UnityEngine.Object.FindFirstObjectByType<HudShortcutsMenu>();
+            var hudHost = new GameObject(openWorld ? "OpenWorldHudHost" : "CompactHudHost");
+            HudShortcutsMenu menu;
+            if (openWorld)
+            {
+                // mesma ordem do GameHUDController.BuildCanvasHierarchy: doca Aion → Install → encaixe no fim da barra
+                var aion = hudHost.AddComponent<AionStyleGameHudOverlay>();
+                aion.Initialize(null, null, canvasGo.transform, null);
+                menu = HudShortcutsMenu.Install(canvasGo.transform, null);
+                var dockM = typeof(GameHUDController).GetMethod("DockShortcutsToggleOnSkillBar", BindingFlags.Public | BindingFlags.Static);
+                if (dockM != null) dockM.Invoke(null, new object[] { canvasGo.transform, menu });
+            }
+            else
+            {
+                var compact = hudHost.AddComponent<CompactSceneVitalsAndClassBarHud>();
+                compact.Initialize(canvasGo.transform, session, showSkillSlots: true);
+                menu = HudShortcutsMenu.Instance != null ? HudShortcutsMenu.Instance : UnityEngine.Object.FindFirstObjectByType<HudShortcutsMenu>();
+            }
             if (menu == null) throw new InvalidOperationException("HudShortcutsMenu ausente");
+            string prefix = openWorld ? "mundo_aberto_atalhos" : "atalhos";
 
             Canvas.ForceUpdateCanvases();
-            Save(cam, rt, w, h, $"atalhos_fechado_{w}x{h}.png");
+            Save(cam, rt, w, h, $"{prefix}_fechado_{w}x{h}.png");
 
             menu.SetOpen(true);
             menu.HighlightAction(GameInputAction.Inventory);
             Invoke(menu, "CompleteAnimation");
             Canvas.ForceUpdateCanvases();
-            Save(cam, rt, w, h, $"atalhos_aberto_{w}x{h}.png");
+            Save(cam, rt, w, h, $"{prefix}_aberto_{w}x{h}.png");
 
             if (Invoke(menu, "DebugSetAnimationTime", 0.20f))
             {
                 Canvas.ForceUpdateCanvases();
-                Save(cam, rt, w, h, $"atalhos_animacao_t020_{w}x{h}.png");
+                Save(cam, rt, w, h, $"{prefix}_animacao_t020_{w}x{h}.png");
                 Invoke(menu, "CompleteAnimation");
             }
             menu.SetOpen(false);
@@ -260,6 +277,7 @@ namespace PlanetDiscover.Editor
                         break;
                     case 1:
                         CaptureUitk($"bestiario_descobertos_{r.x}x{r.y}.png", r);
+                        if (r.x == 1920) CaptureUitk($"bestiario_detalhe_aberto_pt_{r.x}x{r.y}.png", r);
                         _resIdx++;
                         if (_resIdx >= Resolutions.Length) { Cleanup(); Finish(); return; }
                         _state = new BestiaryDiscoveryState();
