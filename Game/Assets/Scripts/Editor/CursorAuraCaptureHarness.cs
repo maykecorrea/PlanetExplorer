@@ -151,11 +151,22 @@ namespace PlanetDiscover.Editor
                     oldRt.position = new Vector3(pos.x, pos.y, 0f);
                     oldImg.color = Color.white;
                 }
-                Canvas.ForceUpdateCanvases();
-                var before = RenderCam(cam);
-                File.WriteAllBytes(Path.Combine(antes, s.Item1 + ".png"), before.EncodeToPNG());
-                SaveCursorCrop(before, Path.Combine(antes, s.Item1 + "_crop.png"), pos);
-                UnityEngine.Object.DestroyImmediate(before);
+                if (bgHasSword)
+                {
+                    // O print do Mayke é um recorte nativo (258×199). Não esticar para 1920×1080.
+                    File.Copy(s.Item2, Path.Combine(antes, s.Item1 + ".png"), true);
+                    File.Copy(s.Item2, Path.Combine(antes, "mayke_deserto.png"), true);
+                    SaveFileCrop(s.Item2, Path.Combine(antes, s.Item1 + "_crop.png"));
+                    SaveFileCrop(s.Item2, Path.Combine(antes, "mayke_deserto_crop.png"));
+                }
+                else
+                {
+                    Canvas.ForceUpdateCanvases();
+                    var before = RenderCam(cam);
+                    File.WriteAllBytes(Path.Combine(antes, s.Item1 + ".png"), before.EncodeToPNG());
+                    SaveCursorCrop(before, Path.Combine(antes, s.Item1 + "_crop.png"), pos);
+                    UnityEngine.Object.DestroyImmediate(before);
+                }
                 oldGo.SetActive(false);
 
                 CelestialManaCursorOverlay.PreviewForceVisible = true;
@@ -281,13 +292,19 @@ namespace PlanetDiscover.Editor
             img.texture = tex;
         }
 
-        public static Vector2 DetectSwordTip(string path, Vector2 fallback)
+        /// <summary>
+        /// Ponta da espada em pixels do arquivo (x da esquerda, y de baixo, como GetPixels32).
+        /// </summary>
+        public static bool TryDetectSwordTipPx(string path, out int tipX, out int tipY, out int width, out int height)
         {
+            tipX = tipY = width = height = 0;
             try
             {
                 var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false);
-                if (!tex.LoadImage(File.ReadAllBytes(path))) return fallback;
+                if (!tex.LoadImage(File.ReadAllBytes(path))) return false;
                 int w = tex.width, h = tex.height;
+                width = w;
+                height = h;
                 var px = tex.GetPixels32();
                 int bestX = -1, bestY = -1, bestScore = int.MaxValue, hits = 0;
                 for (int y = 0; y < h; y++)
@@ -305,10 +322,45 @@ namespace PlanetDiscover.Editor
                     if (score < bestScore) { bestScore = score; bestX = x; bestY = y; }
                 }
                 UnityEngine.Object.DestroyImmediate(tex);
-                if (hits < 8 || bestX < 0) return fallback;
-                return new Vector2(bestX * (Width / (float)w), bestY * (Height / (float)h));
+                if (hits < 8 || bestX < 0) return false;
+                tipX = bestX;
+                tipY = bestY;
+                return true;
             }
-            catch { return fallback; }
+            catch { return false; }
+        }
+
+        public static Vector2 DetectSwordTip(string path, Vector2 fallback)
+        {
+            if (!TryDetectSwordTipPx(path, out int tipX, out int tipY, out int w, out int h) || w <= 0 || h <= 0)
+                return fallback;
+            return new Vector2(tipX * (Width / (float)w), tipY * (Height / (float)h));
+        }
+
+        private static void SaveFileCrop(string srcPath, string destPath)
+        {
+            try
+            {
+                var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+                if (!tex.LoadImage(File.ReadAllBytes(srcPath))) return;
+                int w = tex.width, h = tex.height;
+                int tipX, tipY;
+                if (!TryDetectSwordTipPx(srcPath, out tipX, out tipY, out _, out _))
+                {
+                    tipX = w / 4;
+                    tipY = h / 2;
+                }
+                int s = Mathf.Min(280, w, h);
+                int x = Mathf.Clamp(tipX - s / 2, 0, w - s);
+                int y = Mathf.Clamp(tipY - s / 2, 0, h - s);
+                var crop = new Texture2D(s, s, TextureFormat.RGB24, false, false);
+                crop.SetPixels(tex.GetPixels(x, y, s, s));
+                crop.Apply();
+                File.WriteAllBytes(destPath, crop.EncodeToPNG());
+                UnityEngine.Object.DestroyImmediate(crop);
+                UnityEngine.Object.DestroyImmediate(tex);
+            }
+            catch { /* captura auxiliar: não derruba o lote */ }
         }
 
         private static string FirstExisting(params string[] paths)
