@@ -1105,6 +1105,8 @@ namespace PlanetDiscover.Presentation.UI
             var lbl = new Label(titleText);
             lbl.AddToClassList("pd-title");
             lbl.style.fontSize = 18;
+            // Loja: a arte "split trade" tem o divisor central no topo — título cabe na metade esquerda.
+            if (showBackToHub && _view == DwarfModalView.MerchantShop) lbl.style.fontSize = 15;
             header.Add(lbl);
 
             var rightBtns = new VisualElement();
