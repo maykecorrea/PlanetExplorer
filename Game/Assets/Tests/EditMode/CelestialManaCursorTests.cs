@@ -114,7 +114,9 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(overlay.HasAuraMaterial, "O overlay não pode cair no RawImage estático sem o shader da aura.");
             Assert.IsNotNull(overlay.AuraMaterial);
             Assert.AreEqual(GameCursorTheme.AuraShaderName, overlay.AuraMaterial.shader.name);
-            var img = overlay.GetComponentInChildren<UnityEngine.UI.RawImage>(true);
+            var sword = overlay.transform.Find("Canvas/Sword");
+            Assert.IsNotNull(sword, "Quad da espada deveria existir.");
+            var img = sword.GetComponent<UnityEngine.UI.RawImage>();
             Assert.IsNotNull(img);
             Assert.AreSame(overlay.AuraMaterial, img.material);
         }

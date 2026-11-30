@@ -168,16 +168,15 @@ namespace PlanetDiscover.Presentation
             scaler.scaleFactor = 1f;
             scaler.referencePixelsPerUnit = 100f;
 
-            var trailRoot = new GameObject("Trail", typeof(RectTransform));
-            trailRoot.transform.SetParent(canvasGo.transform, false);
-            Stretch(trailRoot.GetComponent<RectTransform>());
+            // Segmentos no canvas, atrás da espada, no mesmo espaço da ponta
+            // (um RectTransform esticado no meio quebrava o WorldPoint no Camera.Render).
             _ribbonTex = MakeRibbonTexture();
             for (int i = 0; i < _segRt.Length; i++)
             {
                 var g = new GameObject("Ribbon" + i, typeof(RectTransform));
-                g.transform.SetParent(trailRoot.transform, false);
+                g.transform.SetParent(canvasGo.transform, false);
                 _segRt[i] = (RectTransform)g.transform;
-                _segRt[i].anchorMin = _segRt[i].anchorMax = new Vector2(0.5f, 0.5f);
+                _segRt[i].anchorMin = _segRt[i].anchorMax = Vector2.zero;
                 _segRt[i].pivot = new Vector2(0.5f, 0.5f);
                 _segImg[i] = g.AddComponent<RawImage>();
                 _segImg[i].texture = _ribbonTex;
