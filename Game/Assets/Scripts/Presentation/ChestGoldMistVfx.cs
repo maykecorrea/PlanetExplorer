@@ -18,7 +18,7 @@ namespace PlanetDiscover.Presentation
         public static readonly Color MistTint = new Color(1.00f, 0.80f, 0.46f, 1f);
         public static readonly Color SparkTint = new Color(1.00f, 0.78f, 0.36f, 1f);
         public static readonly Color LightColor = new Color(1.00f, 0.76f, 0.42f, 1f);
-        public const float MistIntensity = 1.15f;
+        public const float MistIntensity = 1.4f;
         public const float SparkIntensity = 5.5f;
         public const float LightBaseIntensity = 1.5f;
         public const float LightPulseAmplitude = 0.35f;
@@ -190,7 +190,7 @@ namespace PlanetDiscover.Presentation
                 em.rateOverTime = 0f;
                 em.SetBursts(new[] { new ParticleSystem.Burst(0f, 12), new ParticleSystem.Burst(0.2f, 6) });
             }
-            else em.rateOverTime = 7f;
+            else em.rateOverTime = 8f;
 
             var shape = ps.shape;
             shape.enabled = true;
@@ -201,7 +201,7 @@ namespace PlanetDiscover.Presentation
             vel.enabled = true;
             vel.space = ParticleSystemSimulationSpace.World;
             vel.x = new ParticleSystem.MinMaxCurve(-0.12f, 0.12f);
-            vel.y = burst ? new ParticleSystem.MinMaxCurve(0.35f, 0.65f) : new ParticleSystem.MinMaxCurve(0.14f, 0.30f);
+            vel.y = burst ? new ParticleSystem.MinMaxCurve(0.35f, 0.65f) : new ParticleSystem.MinMaxCurve(0.20f, 0.38f);
             vel.z = new ParticleSystem.MinMaxCurve(-0.12f, 0.12f);
 
             var limit = ps.limitVelocityOverLifetime;
@@ -239,8 +239,8 @@ namespace PlanetDiscover.Presentation
                 new[]
                 {
                     new GradientAlphaKey(0f, 0f),
-                    new GradientAlphaKey(burst ? 0.70f : 0.55f, 0.2f),
-                    new GradientAlphaKey(burst ? 0.40f : 0.34f, 0.6f),
+                    new GradientAlphaKey(burst ? 0.80f : 0.68f, 0.2f),
+                    new GradientAlphaKey(burst ? 0.48f : 0.42f, 0.6f),
                     new GradientAlphaKey(0f, 1f)
                 });
             col.color = new ParticleSystem.MinMaxGradient(g);
