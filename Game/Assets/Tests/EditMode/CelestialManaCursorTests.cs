@@ -147,6 +147,23 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        [Test]
+        public void PlaceOnGround_WithoutCollider_KeepsPointAndFacesUp()
+        {
+            var go = new GameObject("CursorGroundMarker");
+            try
+            {
+                Vector3 near = new Vector3(4f, 2f, 7f);
+                Vector3 n = VfxGroundAlign.PlaceOnGround(go.transform, near, Vector3.forward, 0.08f);
+                Assert.AreEqual(Vector3.up, n);
+                Assert.AreEqual(near + Vector3.up * 0.08f, go.transform.position);
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
+
         public void SettingsModal_ContainsCelestialManaAuraToggle()
         {
             string path = Path.Combine(Application.dataPath, "Scripts/Presentation/UI/SettingsModalPanel.cs");

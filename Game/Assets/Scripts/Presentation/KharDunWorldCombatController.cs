@@ -1614,11 +1614,13 @@ namespace PlanetDiscover.Presentation
 
         private static void PlaceRing(LineRenderer lr, Vector3 center, float radius)
         {
-            for (int i = 0; i < lr.positionCount; i++)
-            {
-                float a = i / (float)lr.positionCount * Mathf.PI * 2f;
-                lr.SetPosition(i, center + new Vector3(Mathf.Cos(a) * radius, 0.08f, Mathf.Sin(a) * radius));
-            }
+            if (lr == null) return;
+            // Marcador de clique/hover/alvo no mundo: pousa no terreno (VfxGroundAlign.PlaceOnGround)
+            // e deita a fita na normal, em vez de um anel plano em Y+0,08.
+            Vector3 n = Vector3.up;
+            if (Application.isPlaying)
+                n = VfxGroundAlign.PlaceOnGround(lr.transform, center, Vector3.forward, 0.08f, null, null, radius);
+            VfxGroundAlign.ConformLineRing(lr, center, radius, n, 0.08f);
         }
 
         private void ShowClickMarker(Vector3 p)
