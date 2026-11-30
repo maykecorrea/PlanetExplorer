@@ -194,14 +194,14 @@ namespace PlanetDiscover.EditorTools
                 }
 
                 SweepVfx(pack.Go);
-                Sample(pack.Anim, pack.Idle, pack.IdleTime);
+                Sample(pack, pack.Idle, pack.IdleTime);
                 pack.Rig?.ApplyGripFingerCurl();
                 PlaceFeet(pack.Go, pack.Ground);
                 Shot(pack, dest, species + "_idle.png");
                 shots.Add(species + "_idle.png");
 
                 SweepVfx(pack.Go);
-                Sample(pack.Anim, pack.Strike, pack.StrikeTime);
+                Sample(pack, pack.Strike, pack.StrikeTime);
                 pack.Rig?.ApplyGripFingerCurl();
                 PlaceFeet(pack.Go, pack.Ground);
                 Shot(pack, dest, species + "_golpe.png");
@@ -210,7 +210,7 @@ namespace PlanetDiscover.EditorTools
                 var skillClip = pack.Skill ?? pack.Strike;
                 float skillT = pack.Skill != null ? pack.SkillTime : pack.StrikeTime;
                 SweepVfx(pack.Go);
-                Sample(pack.Anim, skillClip, skillT);
+                Sample(pack, skillClip, skillT);
                 pack.Rig?.ApplyGripFingerCurl();
                 PlaceFeet(pack.Go, pack.Ground);
                 Shot(pack, dest, species + "_skill.png");
@@ -219,8 +219,8 @@ namespace PlanetDiscover.EditorTools
                 Log.AppendLine(string.Format(
                     "{0} arma={1} mesh={2} idle={3}@{4:0.00}s golpe={5}@{6:0.00}s skill={7}@{8:0.00}s",
                     species, lo.Weapon.DisplayName, pack.ModelPath,
-                    pack.Idle.name, pack.IdleTime, pack.Strike.name, pack.StrikeTime,
-                    skillClip.name, skillT));
+                    ClipLabel(pack.Idle), pack.IdleTime, ClipLabel(pack.Strike), pack.StrikeTime,
+                    ClipLabel(skillClip), skillT));
                 return true;
             }
             finally
@@ -248,7 +248,7 @@ namespace PlanetDiscover.EditorTools
                 }
                 bool hasWeapon = pack.Rig != null && pack.Rig.RightWeapon != null;
                 SweepVfx(pack.Go);
-                Sample(pack.Anim, pack.Idle, pack.IdleTime);
+                Sample(pack, pack.Idle, pack.IdleTime);
                 if (hasWeapon) pack.Rig.ApplyGripFingerCurl();
                 PlaceFeet(pack.Go, pack.Ground);
                 string file = species + "_lv" + level + "_idle.png";
@@ -274,6 +274,7 @@ namespace PlanetDiscover.EditorTools
             public string SkipReason;
             public Vector3 Ground;
             public Camera Cam;
+            public bool UseLegacySample;
         }
 
         private static ActorPack SpawnActor(string species, MonsterWeaponLoadout lo, int level, string dest, bool forceEvenIfUnarmed = false)
@@ -329,30 +330,45 @@ namespace PlanetDiscover.EditorTools
             return pack;
         }
 
+        private static bool IsPaladinMesh(ActorPack pack)
+        {
+            return pack != null && pack.ModelPath != null
+                && pack.ModelPath.IndexOf("paladin", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static bool TryLoadPaladinFbxClips(ActorPack pack, string species)
+        {
+            var embedded = Resources.LoadAll<AnimationClip>("Models/Monsters/monster_abyssal_paladin");
+            pack.Idle = FindClip(embedded, "Idle");
+            pack.Strike = FindClip(embedded, "Attack");
+            pack.Skill = FindClip(embedded, "Skill");
+            if (pack.Idle == null || pack.Strike == null)
+            {
+                pack.SkipReason = "avatar Legacy sem clipes Idle/Attack carregáveis do FBX (animationType=1, não Humanoid — clipes Mixamo não retargetam).";
+                return false;
+            }
+            pack.UseLegacySample = true;
+            pack.IdleTime = MidLoop(pack.Idle);
+            pack.StrikeTime = ImpactTime(pack.Strike);
+            pack.SkillTime = pack.Skill != null ? ImpactTime(pack.Skill) : pack.StrikeTime;
+            Log.AppendLine(species + " clipes do FBX paladino (Legacy): Idle/Attack/Skill (SampleAnimation, sem T-pose).");
+            return true;
+        }
+
         private static void ResolveClips(ActorPack pack, MonsterWeaponLoadout lo, string species)
         {
-            if (pack.Anim == null)
+            // Paladino é Legacy (sem Animator Humanoid). Os clipes Idle/Attack/Skill
+            // estão no próprio FBX e são amostrados com AnimationClip.SampleAnimation.
+            if (IsPaladinMesh(pack))
             {
-                pack.SkipReason = "sem Animator no prefab.";
+                if (!TryLoadPaladinFbxClips(pack, species))
+                    return;
                 return;
             }
 
-            // Paladino e stand-ins no mesmo mesh: clipes Legacy do próprio FBX (Idle/Attack/Skill).
-            if (!pack.Anim.isHuman && pack.ModelPath.IndexOf("paladin", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (pack.Anim == null)
             {
-                var embedded = Resources.LoadAll<AnimationClip>("Models/Monsters/monster_abyssal_paladin");
-                pack.Idle = FindClip(embedded, "Idle");
-                pack.Strike = FindClip(embedded, "Attack");
-                pack.Skill = FindClip(embedded, "Skill");
-                if (pack.Idle == null || pack.Strike == null)
-                {
-                    pack.SkipReason = "avatar Legacy sem clipes Idle/Attack carregáveis do FBX (animationType=1, não Humanoid — clipes Mixamo não retargetam).";
-                    return;
-                }
-                pack.IdleTime = MidLoop(pack.Idle);
-                pack.StrikeTime = ImpactTime(pack.Strike);
-                pack.SkillTime = pack.Skill != null ? ImpactTime(pack.Skill) : pack.StrikeTime;
-                Log.AppendLine(species + " clipes do FBX paladino (Legacy): Idle/Attack/Skill.");
+                pack.SkipReason = "sem Animator no prefab.";
                 return;
             }
 
@@ -399,6 +415,26 @@ namespace PlanetDiscover.EditorTools
             pack.IdleTime = MidLoop(pack.Idle);
             pack.StrikeTime = ImpactTime(pack.Strike);
             pack.SkillTime = pack.Skill != null ? ImpactTime(pack.Skill) : pack.StrikeTime;
+
+            // Se a skill[0] cai no mesmo clipe do golpe (ex.: adagas capoeira/armada),
+            // usa a skill[1] para a captura provar um movimento distinto, ainda próprio da arma.
+            if (lo != null && lo.Weapon != null && lo.Weapon.Skills != null && lo.Weapon.Skills.Length > 1
+                && pack.Skill != null && pack.Strike != null
+                && (pack.Skill == pack.Strike || (pack.Skill.name == pack.Strike.name && Mathf.Abs(pack.Skill.length - pack.Strike.length) < 0.02f)))
+            {
+                string kind2 = lo.Weapon.Skills[1].TelegraphKind ?? "";
+                HeroMotionState altMotion = HeroMotionState.MonkClassStrike;
+                if (kind2 == "circle" || kind2 == "ring") altMotion = HeroMotionState.MagicCast1;
+                else if (kind2 == "cross") altMotion = HeroMotionState.CapoeiraStrike;
+                var alt = ctrl.GetLoadedClip(altMotion);
+                if (alt != null && alt != pack.Strike
+                    && !(alt.name == pack.Strike.name && Mathf.Abs(alt.length - pack.Strike.length) < 0.02f))
+                {
+                    pack.Skill = alt;
+                    pack.SkillTime = ImpactTime(pack.Skill);
+                    Log.AppendLine(species + " skill[0] repetia o golpe; captura usa skill[1] '" + lo.Weapon.Skills[1].DisplayName + "'.");
+                }
+            }
         }
 
         private static AnimationClip FindClip(AnimationClip[] clips, string name)
@@ -423,17 +459,55 @@ namespace PlanetDiscover.EditorTools
             return c.length * 0.42f;
         }
 
+        private static string ClipLabel(AnimationClip c)
+        {
+            if (c == null) return "-";
+            string res = HeroAnimationController.GetResourceNameOfClip(c);
+            if (!string.IsNullOrEmpty(res) && res != c.name)
+                return res + " [" + c.name + "]";
+            return c.name;
+        }
+
+        private static bool IsMagicCastClip(string name, AnimationClip c)
+        {
+            if (!string.IsNullOrEmpty(name)
+                && (name.Equals("magic cast 1", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("Scene", StringComparison.OrdinalIgnoreCase)))
+                return true;
+            return c != null && c.name.Equals("Scene", StringComparison.OrdinalIgnoreCase);
+        }
+
         private static float ImpactTime(AnimationClip c)
         {
             if (c == null) return 0f;
             string name = HeroAnimationController.GetResourceNameOfClip(c) ?? c.name;
-            var info = HeroAnimationController.ComputeTimedAction(name, c, 0.4f, 0.8f, 2.2f, 1.4f);
-            if (info.Valid && ClipMotionTable.TryGet(name, out var d) && d.ImpactT > 0.01f)
+            // "magic cast 1": a tabela mediu 8,3 s; o FBX importado tem ~0,90 s (take ativo).
+            // Impacto medido em 0,108 * 8,3 ≈ 0,90 s — o final do clipe curto, não 10% dele.
+            if (IsMagicCastClip(name, c) && ClipMotionTable.TryGet("magic cast 1", out var mc)
+                && mc.ImpactT > 0.01f && mc.LengthSeconds > c.length * 1.5f)
+                return Mathf.Clamp(mc.ImpactT * mc.LengthSeconds, 0.05f, c.length);
+            if (ClipMotionTable.TryGet(name, out var d) && d.ImpactT > 0.01f)
                 return Mathf.Clamp(d.ImpactT * c.length, 0f, c.length);
             return Mathf.Clamp(c.length * 0.40f, 0f, c.length);
         }
 
-        private static void Sample(Animator animator, AnimationClip clip, float timeSeconds)
+        private static void Sample(ActorPack pack, AnimationClip clip, float timeSeconds)
+        {
+            if (pack == null || clip == null) return;
+            float t = Mathf.Clamp(timeSeconds, 0f, Mathf.Max(0.01f, clip.length));
+            if (pack.UseLegacySample || pack.Anim == null)
+            {
+                // Clipe Legacy do próprio FBX: ligações por caminho, sem retarget Humanoid.
+                var animComp = pack.Go != null ? pack.Go.GetComponentInChildren<Animation>(true) : null;
+                GameObject target = animComp != null ? animComp.gameObject : pack.Go;
+                if (target != null)
+                    clip.SampleAnimation(target, t);
+                return;
+            }
+            SampleAnimator(pack.Anim, clip, t);
+        }
+
+        private static void SampleAnimator(Animator animator, AnimationClip clip, float timeSeconds)
         {
             if (animator == null || clip == null) return;
             if (!_graph.IsValid() || _curAnim != animator)
@@ -484,10 +558,16 @@ namespace PlanetDiscover.EditorTools
             Vector3 center = b.center;
             float h = Mathf.Max(1.4f, b.size.y);
             // 3/4 de frente-direita: prova a arma na mão, não a costas em T-pose.
+            // Pedra/colosso são largos: um pouco mais de perfil revela o cabo no punho.
+            bool bulky = pack.ModelPath != null && (
+                pack.ModelPath.IndexOf("stone", StringComparison.OrdinalIgnoreCase) >= 0
+                || pack.ModelPath.IndexOf("colosso", StringComparison.OrdinalIgnoreCase) >= 0);
+            float side = bulky ? 1.15f : 0.85f;
+            float back = bulky ? 1.70f : 1.55f;
             Vector3 fwd = pack.Go.transform.forward;
             Vector3 right = pack.Go.transform.right;
-            Vector3 camPos = center + fwd * (h * 1.55f) + right * (h * 0.85f) + Vector3.up * (h * 0.12f);
-            Vector3 look = center + Vector3.up * (h * 0.08f);
+            Vector3 camPos = center + fwd * (h * back) + right * (h * side) + Vector3.up * (h * 0.14f);
+            Vector3 look = center + Vector3.up * (h * 0.06f);
             cam.transform.position = camPos;
             cam.transform.rotation = Quaternion.LookRotation((look - camPos).normalized, Vector3.up);
 
