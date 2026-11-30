@@ -18,7 +18,7 @@ namespace PlanetDiscover.Presentation
         public const string SlabName = "Outcrop_Slab";
         public const float MaxHeightAbovePlateau = 0.42f;
         public static readonly Color VeinColor = new Color(1.0f, 0.36f, 0.06f);
-        public const float VeinEmission = 0.3f;
+        public const float VeinEmission = 0.45f;
 
         private static Texture2D _albedo, _emission, _normal;
         private static Material _rockMat, _slabMat;
@@ -383,8 +383,8 @@ namespace PlanetDiscover.Presentation
                 // veio aceso: só ~1 em 6 células E só onde a máscara de baixa frequência deixa (trechos curtos, não grade)
                 bool active = ((i1 * 13 + 5) % 4) == 0;
                 float mask = Mathf.Clamp01((ValueNoise(u * 3f, w * 3f, 3, 61) - 0.5f) * 5f);
-                float core = active ? Mathf.Clamp01(1f - edge / 0.0032f) * mask : 0f;
-                float halo = active ? Mathf.Clamp01(1f - edge / 0.012f) * mask : 0f;
+                float core = active ? Mathf.Clamp01(1f - edge / 0.0055f) * mask : 0f;
+                float halo = active ? Mathf.Clamp01(1f - edge / 0.016f) * mask : 0f;
                 float flicker = 0.6f + 0.4f * ValueNoise(u * 16f, w * 16f, 16, 23);
                 Color e = (new Color(1f, 0.62f, 0.25f) * core + VeinColor * (halo * halo * 0.18f)) * flicker;
                 e.a = 1f;
