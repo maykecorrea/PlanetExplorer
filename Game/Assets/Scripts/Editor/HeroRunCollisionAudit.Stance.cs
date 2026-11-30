@@ -203,6 +203,43 @@ namespace PlanetDiscover.EditorTools
                 }
                 SaveSheet(antesTiles, 5, Path.Combine(antes, "npcs_corrida.png"));
                 SaveSheet(depoisTiles, 5, Path.Combine(depois, "npcs_corrida.png"));
+
+                // ---------- 4) varredura do catálogo inteiro: idle e guarda de combate de cada personagem, antes x depois
+                var idleCsv = new StringBuilder("perfil,estado,clip,quadrilAntes,troncoAntes,quadrilDepois,troncoDepois,corrigido\n");
+                var tA = new List<Texture2D>(); var tD = new List<Texture2D>(); var labels = new StringBuilder();
+                foreach (var kv in CharacterActionProfileCatalog.AllProfiles)
+                foreach (bool combat in new[] { false, true })
+                {
+                    if (combat && kv.Value.CombatIdleClip == kv.Value.IdleClip) continue;
+                    float[] hc = new float[4];
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        HeroAnimationController.StanceYawCorrectionGlobalEnabled = pass == 1;
+                        var anim = SpawnProfiled(kv.Key, combat, out var go);
+                        if (anim == null || anim.UnityAnimator == null || !anim.UnityAnimator.isHuman) { if (go) UnityEngine.Object.DestroyImmediate(go); hc = null; break; }
+                        go.transform.SetPositionAndRotation(p0, Quaternion.Euler(0f, GameCamYaw + 180f + 30f, 0f));
+                        var a = anim.UnityAnimator; float h = 0, c = 0; int n = 45;
+                        for (int i = 0; i < n; i++) { anim.EvaluateGraphStepForBatch(SDt); HipChest(a, out float hi, out float ci); h += hi / n; c += ci / n; }
+                        hc[pass * 2] = h; hc[pass * 2 + 1] = c;
+                        bool flagged = Mathf.Abs(hc[0]) >= 8f || Mathf.Abs(hc[1]) >= 8f;
+                        if (flagged && tA.Count < 20)
+                        {
+                            PlaceFrontCam(cam, go.transform, p0, "frente");
+                            (pass == 0 ? tA : tD).Add(Grab(cam, 300, 300));
+                        }
+                        UnityEngine.Object.DestroyImmediate(go);
+                    }
+                    HeroAnimationController.StanceYawCorrectionGlobalEnabled = true;
+                    if (hc == null) { idleCsv.AppendLine($"{kv.Key},{(combat ? "combate" : "parado")},SEM_MODELO_HUMANOIDE"); continue; }
+                    string clip = combat ? kv.Value.CombatIdleClip : kv.Value.IdleClip;
+                    bool fix = Mathf.Abs(hc[0]) >= 8f || Mathf.Abs(hc[1]) >= 8f;
+                    if (fix) labels.AppendLine($"{tA.Count}: {kv.Key} {(combat ? "combate" : "parado")} {clip}");
+                    idleCsv.AppendLine($"{kv.Key},{(combat ? "combate" : "parado")},\"{clip}\",{Inv(hc[0])},{Inv(hc[1])},{Inv(hc[2])},{Inv(hc[3])},{(fix ? 1 : 0)}");
+                }
+                File.WriteAllText(Path.Combine(depois, "idles_catalogo.csv"), idleCsv.ToString());
+                File.WriteAllText(Path.Combine(depois, "idles_catalogo_folha_legenda.txt"), "quadro (ordem na folha, de 1): perfil estado clip\n" + labels);
+                SaveSheet(tA, 5, Path.Combine(antes, "idles_catalogo_frente.png"));
+                SaveSheet(tD, 5, Path.Combine(depois, "idles_catalogo_frente.png"));
             }
             finally
             {

@@ -645,6 +645,8 @@ namespace PlanetDiscover.Presentation
                 var ctrl = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(go, state, phase, combatStance, profileId);
                 if (ctrl != null)
                 {
+                    // NPC (minerador, sucateiro, anão, Valerius): pose parada com o tronco no rumo; monstro não.
+                    ctrl.StanceYawCorrectionNpcOptIn = !(n.Contains("scout") || n.Contains("colosso") || n.Contains("stone_monster") || n.Contains("monster"));
                     _ambientHumanoidAnimators.Add(ctrl);
                     idx++;
                 }

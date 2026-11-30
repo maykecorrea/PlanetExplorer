@@ -27,7 +27,31 @@ namespace PlanetDiscover.Presentation
             "Sword_and_Shield_Pack_sword and shield idle (4)",
             "Sword_and_Shield_Pack_sword and shield block idle",
             "masculinocorreepara",
+            // Varredura do catálogo inteiro (idle/guarda de herói, lendário, classe e NPC): poses paradas com quadril ou
+            // tronco a mais de 8° do rumo também entram (ex.: IdleSOLDADOPARADO do inquisidor_psionico, tronco -18°).
+            "parado",
+            "IdleSOLDADOPARADO",
+            "MONSTROPARADO",
+            "blessing",
+            "Longbow_Locomotion_Pack_standing idle 01",
+            "Pro_Melee_Axe_Pack_standing idle",
+            "Pro_Melee_Axe_Pack_standing idle looking ver. 1",
+            "Pro_Melee_Axe_Pack_standing idle looking ver. 2",
+            "Pro_Melee_Axe_Pack_unarmed idle",
+            "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1",
+            "Pro_Melee_Axe_Pack_unarmed idle looking ver. 2",
+            "Pro_Melee_Axe_Pack_standing block idle",
+            "Capoeira_Pack_ginga variation 1",
+            "Capoeira_Pack_ginga variation 2",
+            "Capoeira_Pack_ginga variation 3",
+            "Capoeira_Pack_capoeira",
         };
+
+        /// <summary>
+        /// NPC humanoide sem perfil do catálogo (mineradores, sucateiros, anão...): liga a correção por opt-in.
+        /// Monstros/bosses nunca ligam (ficam como estão).
+        /// </summary>
+        public bool StanceYawCorrectionNpcOptIn { get; set; }
 
         private const float MaxStanceYawCorrectionDeg = 80f;
         /// <summary>Torção quadril↔ombros que a guarda pode manter (±5° para cada lado do rumo); o excesso sai na coluna.</summary>
@@ -124,7 +148,7 @@ namespace PlanetDiscover.Presentation
             LastStanceYawCorrectionDeg = 0f;
             LastStanceSpineTwistDeg = 0f;
             LastStanceClipWeight = 0f;
-            if (!StanceYawCorrectionGlobalEnabled || ActiveProfile == null || IsDead || !_graphInitialized || !_mixer.IsValid()) { _syWrote = false; return; }
+            if (!StanceYawCorrectionGlobalEnabled || (ActiveProfile == null && !StanceYawCorrectionNpcOptIn) || IsDead || !_graphInitialized || !_mixer.IsValid()) { _syWrote = false; return; }
             if (!ResolveStanceBones()) return;
             // Sem nova avaliação desde a última escrita (ex.: animação congelada): não acumula a correção.
             if (_syWrote && Quaternion.Angle(_syHips.localRotation, _syLastWrittenHipsLocal) < 0.01f) return;
