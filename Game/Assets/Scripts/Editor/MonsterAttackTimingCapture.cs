@@ -84,6 +84,7 @@ namespace PlanetDiscover.Editor
             var key = new GameObject("MonAtkKey", typeof(Light)).GetComponent<Light>();
             key.type = LightType.Directional; key.intensity = 1.25f; key.color = new Color(1f, 0.93f, 0.84f);
             key.transform.rotation = Quaternion.Euler(48f, -30f, 0f); key.shadows = LightShadows.Soft;
+            Shot(camGo.transform.position + Vector3.up * 5f, camGo.transform.position, Path.Combine(Path.GetTempPath(), "monatk_warmup.png")); // 1º render pós-load sai preto
 
             // chão: centro dos sockets dos pilares (área aberta e andável da cena B)
             Vector3 center = Vector3.zero; int n = 0;
@@ -447,7 +448,7 @@ namespace PlanetDiscover.Editor
                 // câmera baixa e lateral: a linha do chão fica clara (o corpo sai DE BAIXO, nunca de cima)
                 Vector3 right = Vector3.Cross(Vector3.up, camDir);
                 // câmera de jogo (ARPG ~45°, 6 m): mostra o decal no chão, a poeira subindo e o corpo saindo de baixo
-                Vector3 camPos = ground + camDir * 4.3f + right * 0.8f + Vector3.up * 4.2f;
+                Vector3 camPos = ground + camDir * 5.4f + right * 1.0f + Vector3.up * 5.0f;
                 Vector3 look = ground + Vector3.up * 0.55f;
                 var frames = new List<Texture2D>(); var marks = new List<bool>();
                 var csv = new StringBuilder("quadro,t,fase,subida01,dy_m,acima_do_chao\n");

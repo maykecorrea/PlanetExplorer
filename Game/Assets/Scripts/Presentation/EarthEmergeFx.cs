@@ -91,26 +91,26 @@ namespace PlanetDiscover.Presentation
                 var m = _dust.main;
                 m.startLifetime = new ParticleSystem.MinMaxCurve(0.75f, DustLifeMaxSeconds);
                 m.startSpeed = new ParticleSystem.MinMaxCurve(0.7f, 1.6f);
-                m.startSize = new ParticleSystem.MinMaxCurve(0.32f, 0.62f);
+                m.startSize = new ParticleSystem.MinMaxCurve(0.42f, 0.85f);
                 m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-                m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.47f, 0.44f, 0.40f, 1f), new Color(0.35f, 0.33f, 0.30f, 1f));
+                m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.60f, 0.57f, 0.52f, 1f), new Color(0.46f, 0.44f, 0.40f, 1f));
                 m.gravityModifier = -0.02f;
                 var sh = _dust.shape; sh.enabled = true; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 38f; sh.radius = 0.32f; sh.rotation = new Vector3(-90f, 0f, 0f);
                 var lim = _dust.limitVelocityOverLifetime; lim.enabled = true; lim.limit = 0.35f; lim.dampen = 0.12f;
                 var col = _dust.colorOverLifetime; col.enabled = true;
                 var g = new Gradient();
                 g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                          new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.42f, 0.18f), new GradientAlphaKey(0.26f, 0.55f), new GradientAlphaKey(0f, 1f) });
+                          new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.62f, 0.16f), new GradientAlphaKey(0.38f, 0.55f), new GradientAlphaKey(0f, 1f) });
                 col.color = g;
                 var sol = _dust.sizeOverLifetime; sol.enabled = true; sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 0.6f, 1f, 1.9f));
                 var rol = _dust.rotationOverLifetime; rol.enabled = true; rol.z = new ParticleSystem.MinMaxCurve(-0.8f, 0.8f);
                 var em = _dust.emission; em.rateOverTime = 0f;
                 var r = _dust.GetComponent<ParticleSystemRenderer>(); r.sortMode = ParticleSystemSortMode.Distance;
             }
-            _pebbles = MakeRocks("Pebbles", 24, new Vector2(0.035f, 0.08f), new Vector2(2.4f, 4.2f), 26f,
-                new Color(0.33f, 0.31f, 0.29f, 1f), new Color(0.18f, 0.17f, 0.16f, 1f));
+            _pebbles = MakeRocks("Pebbles", 24, new Vector2(0.05f, 0.10f), new Vector2(2.4f, 4.2f), 26f,
+                new Color(0.46f, 0.43f, 0.40f, 1f), new Color(0.26f, 0.24f, 0.22f, 1f));
             _clods = MakeRocks("Clods", 10, new Vector2(0.09f, 0.17f), new Vector2(1.5f, 2.7f), 20f,
-                new Color(0.24f, 0.22f, 0.20f, 1f), new Color(0.14f, 0.13f, 0.12f, 1f));
+                new Color(0.32f, 0.29f, 0.26f, 1f), new Color(0.18f, 0.16f, 0.15f, 1f));
         }
 
         private ParticleSystem MakeRocks(string n, int max, Vector2 size, Vector2 speed, float angle, Color a, Color b)
@@ -200,7 +200,7 @@ namespace PlanetDiscover.Presentation
             if (!_burst && _t >= _draw)
             {
                 _burst = true;
-                _dust.Emit(12);
+                _dust.Emit(16);
                 _pebbles.Emit(12);
                 _clods.Emit(6);
                 SfxLibrary.PlayAt("monsters", "respawn", transform.position, 0.6f);
@@ -310,7 +310,7 @@ namespace PlanetDiscover.Presentation
                 {
                     float ang = k / (float)arms * Mathf.PI * 2f + (float)rng.NextDouble() * 0.5f;
                     float start = 6f + (float)rng.NextDouble() * 10f;
-                    Walk(n * 0.5f + Mathf.Cos(ang) * start, n * 0.5f + Mathf.Sin(ang) * start, ang, n * (0.30f + (float)rng.NextDouble() * 0.14f), 1.6f, 0);
+                    Walk(n * 0.5f + Mathf.Cos(ang) * start, n * 0.5f + Mathf.Sin(ang) * start, ang, n * (0.30f + (float)rng.NextDouble() * 0.14f), 3.2f, 0);
                 }
                 var px32 = new Color32[n * n];
                 for (int y = 0; y < n; y++)
@@ -323,10 +323,19 @@ namespace PlanetDiscover.Presentation
                         float soil = Mathf.Clamp01((edge - r) / 0.30f);            // borda suave e irregular
                         soil = soil * soil * (3f - 2f * soil);
                         float grain = Fbm(u * 9f, v * 9f, 3);
-                        float soilA = soil * (0.34f + 0.26f * grain);              // nunca chapado: grão de terra
+                        float core = Mathf.Clamp01(1f - r / Mathf.Max(0.05f, edge));
+                        float soilA = soil * (0.30f + 0.22f * grain + 0.30f * core * core); // nunca chapado: grão de terra, mais denso no buraco
                         float cr = crack[y * n + x] * Mathf.Clamp01(1.05f - r * 1.05f); // rachaduras somem na borda
                         float a = Mathf.Clamp01(soilA + cr * 0.85f * (1f - soilA));
-                        float lum = Mathf.Lerp(0.20f + 0.08f * grain, 0.05f, cr);    // terra escura neutra; fenda quase preta
+                        // borda clara da fenda (terra quebrada pega luz) → lê como rachadura, não como risco
+                        float rim = 0f;
+                        if (x > 0 && y > 0 && x < n - 1 && y < n - 1)
+                        {
+                            float nb = Mathf.Max(Mathf.Max(crack[y * n + x - 1], crack[y * n + x + 1]), Mathf.Max(crack[(y - 1) * n + x], crack[(y + 1) * n + x]));
+                            rim = Mathf.Clamp01(nb - crack[y * n + x]) * Mathf.Clamp01(1.05f - r * 1.05f);
+                        }
+                        float lum = Mathf.Lerp(0.20f + 0.08f * grain, 0.03f, cr) + rim * 0.22f; // terra escura neutra; fenda quase preta
+                        a = Mathf.Clamp01(a + rim * 0.35f);
                         byte c = (byte)(Mathf.Clamp01(lum) * 255f);
                         px32[y * n + x] = new Color32(c, (byte)(c * 0.97f), (byte)(c * 0.93f), (byte)(a * 255f));
                     }
