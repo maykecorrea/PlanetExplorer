@@ -42,7 +42,7 @@ namespace PlanetDiscover.Presentation.UI
 
         // ===== Feed de loot =====
         public const float LootTop = MinimapTop + MinimapHeight + PadL;                                 // 336
-        public const float LootWidth = 300f;
+        public const float LootWidth = 380f;   // largura MÁXIMA das linhas do feed (cada linha é sob medida)
         public const float LootTabHeight = 28f;
 
         // ===== Dock de itens =====

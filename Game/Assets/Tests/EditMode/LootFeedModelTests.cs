@@ -4,6 +4,7 @@ using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Tests.EditMode
 {
@@ -316,16 +317,16 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("pd-ornate-row", OrnateUiFrames.SlimRowUssClass);
             Assert.AreEqual("pd-ornate-item-slot", OrnateUiFrames.ItemSlotUssClass);
             Assert.AreEqual(44f, OrnateUiFrames.SlimRowHeight, 0.01f, "Mesma altura da barra do login.");
-            Assert.AreEqual(OrnateUiFrames.SlimRowHeight, LootFeedLayout.RowHeight, 0.01f);
-
-            float gemInset = OrnateUiFrames.SlimRowGemInset(LootFeedLayout.Width);
+            // (o feed de loot agora usa linhas chanfradas sob medida; a arte da barra do login segue nos 300 px nominais)
+            const float slimNominalWidth = 300f;
+            float gemInset = OrnateUiFrames.SlimRowGemInset(slimNominalWidth);
             Assert.AreEqual(30f, OrnateUiFrames.SlimRowPadRight, 0.01f);
             Assert.AreEqual(30f, OrnateUiFrames.SlimRowPadLeft, 0.01f);
             Assert.GreaterOrEqual(OrnateUiFrames.SlimRowPadRight, gemInset + OrnateUiFrames.SlimRowGemClearance - 0.5f,
                 "O xN / +valor precisa passar da gema direita com ~8 px de folga.");
             Assert.GreaterOrEqual(OrnateUiFrames.SlimRowPadLeft, gemInset + OrnateUiFrames.SlimRowGemClearance - 0.5f,
                 "O slot não pode encostar na gema esquerda.");
-            Assert.AreEqual(gemInset + 8f, OrnateUiFrames.SlimRowPaddingForWidth(LootFeedLayout.Width), 0.05f);
+            Assert.AreEqual(gemInset + 8f, OrnateUiFrames.SlimRowPaddingForWidth(slimNominalWidth), 0.05f);
 
             Assert.AreEqual(OrnateUiFrames.ItemSlotCommonPath, OrnateUiFrames.ItemSlotResourcePathFor(EquipmentRarityTier.Normal));
             Assert.AreEqual(OrnateUiFrames.ItemSlotRarePath, OrnateUiFrames.ItemSlotResourcePathFor(EquipmentRarityTier.Rare));
@@ -344,6 +345,64 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreNotEqual("generated:xp", LootFeedKeys.ExperienceIconPath);
             var xp = LootFeedFactory.Experience(80);
             Assert.AreEqual(OrnateUiFrames.ExperienceIconResourcePath, xp.IconResourcePath);
+        }
+        [Test]
+        public void Rows_SizedToContent_LongNamesWrapToTwoLines_NeverEllipsis()
+        {
+            Assert.AreEqual(380f, LootFeedLayout.MaxRowWidth, 0.01f, "largura máxima ~380 px");
+            foreach (float pad in new[] { LootFeedLayout.RowPadLeft, LootFeedLayout.RowPadRight, LootFeedLayout.RowPadY, LootFeedLayout.SlotGap, LootFeedLayout.AmountGap })
+                Assert.That(pad == 8f || pad == 12f || pad == 16f, "padding na escala 8/12/16");
+            float x1 = LootFeedLayout.EstimateTextWidth("x1", LootFeedLayout.NameFontSize);
+            Assert.AreEqual(1, LootFeedLayout.NameLines("Poção de Vida", x1));
+            Assert.AreEqual(1, LootFeedLayout.NameLines("Mochila Médica Nível 2", x1), "cabe inteiro numa linha de até 380 px");
+            Assert.AreEqual(2, LootFeedLayout.NameLines("Mochila Médica Nível 2 (50 espaços) de Couro Reforçado do Koor", x1));
+            Assert.AreEqual(LootFeedLayout.RowHeight, LootFeedLayout.RowHeightForLines(1), 0.01f);
+            Assert.Greater(LootFeedLayout.RowHeightForLines(2), LootFeedLayout.RowHeight, "2 linhas: a linha cresce");
+            Assert.LessOrEqual(LootFeedLayout.RowPadLeft + LootFeedLayout.SlotSize + LootFeedLayout.SlotGap + LootFeedLayout.NameMaxWidth(x1)
+                + LootFeedLayout.AmountGap + x1 + LootFeedLayout.RowPadRight, 380.01f);
+
+            var ov = LootFeedOverlay.Ensure();
+            try
+            {
+                LootFeedOverlay.ResetForTests();
+                ov.SetCollapsed(false);
+                var longName = "Mochila Médica Nível 2 (50 espaços) de Couro Reforçado do Koor";
+                var e = LootFeedFactory.FromItem("eq_backpack_t2", 1, EquipmentRarityTier.Epic);
+                e.DisplayName = longName;
+                LootFeedOverlay.Present(new List<LootFeedEntry> { e, LootFeedFactory.Experience(80) });
+                var row = ov.RowRootAt(0);
+                var name = ov.RowNameAt(0);
+                Assert.IsNotNull(row);
+                Assert.AreEqual(longName, name.text, "nome inteiro, sem cortar");
+                Assert.AreEqual(WhiteSpace.Normal, name.style.whiteSpace.value, "quebra em 2 linhas");
+                Assert.AreNotEqual(TextOverflow.Ellipsis, name.style.textOverflow.value, "nunca reticências");
+                Assert.AreEqual(380f, row.style.maxWidth.value.value, 0.01f);
+                Assert.AreEqual(StyleKeyword.Auto, row.style.left.keyword, "largura sob medida, ancorada à direita");
+                Assert.Greater(ov.RowEstimatedHeightAt(0), LootFeedLayout.RowHeight, "nome longo: linha mais alta");
+                Assert.AreEqual(LootFeedLayout.RowHeight, ov.RowEstimatedHeightAt(1), 0.01f);
+                Assert.IsNotNull(row.Q<LootFeedOverlay.ChamferRowGraphic>(), "fundo chanfrado com glow da raridade");
+            }
+            finally
+            {
+                LootFeedOverlay.ResetForTests();
+                Object.DestroyImmediate(ov.gameObject);
+            }
+        }
+
+        [Test]
+        public void ChamferClip_KeepsSweepInsideTheBevel()
+        {
+            var poly = new List<Vector2>(); var outp = new List<Vector2>(); var tmp = new List<Vector2>();
+            LootFeedOverlay.ChamferRowGraphic.ChamferPoly(poly, 200f, 50f, 8f, 0f);
+            var band = new List<Vector2> { new Vector2(-20, 0), new Vector2(20, 0), new Vector2(10, 50), new Vector2(-30, 50) };
+            LootFeedOverlay.ChamferRowGraphic.Clip(band, poly, outp, tmp);
+            Assert.GreaterOrEqual(outp.Count, 3);
+            foreach (var p in outp)
+            {
+                Assert.GreaterOrEqual(p.x, -0.01f);
+                Assert.GreaterOrEqual(p.x + p.y, 8f - 0.05f, "nada no triângulo do chanfro superior-esquerdo");
+                Assert.GreaterOrEqual(p.x + (50f - p.y), 8f - 0.05f, "nem no inferior-esquerdo");
+            }
         }
     }
 }

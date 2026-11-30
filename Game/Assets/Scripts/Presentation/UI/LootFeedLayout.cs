@@ -13,12 +13,23 @@ namespace PlanetDiscover.Presentation.UI
         public const float ReferenceWidth = 1920f;
         public const float ReferenceHeight = 1080f;
 
-        public const float Width = HudRightRailStyle.LootWidth;          // 300
+        public const float Width = HudRightRailStyle.LootWidth;          // 380 = largura máxima de uma linha
         public const float RightMargin = HudRightRailStyle.RightMargin;  // 16
         public const float Top = HudRightRailStyle.LootTop;              // 336 (abaixo do minimapa)
         public const float TabHeight = HudRightRailStyle.LootTabHeight;  // 28
         public const float TabGap = HudRightRailStyle.PadS;              // 8
-        public const float RowHeight = 44f;
+        public const float RowHeight = 50f;                              // 8 + slot 34 + 8 (uma linha de nome)
+        public const float MaxRowWidth = Width;                          // 380: acima disso o nome quebra em 2 linhas
+        public const float MinRowWidth = 120f;
+        public const float RowPadLeft = HudRightRailStyle.PadS;          // 8
+        public const float RowPadRight = HudRightRailStyle.PadM;         // 12
+        public const float RowPadY = HudRightRailStyle.PadS;             // 8
+        public const float SlotSize = 34f;
+        public const float SlotGap = HudRightRailStyle.PadS;             // 8
+        public const float AmountGap = HudRightRailStyle.PadM;           // 12
+        public const float NameFontSize = 15f;
+        public const float NameLineHeight = 18f;
+        public const float Chamfer = 8f;
         public const float RowGap = 6f;
         public const float MaxRows = 6f;
         public const float SlidePixels = 24f;
@@ -80,6 +91,32 @@ namespace PlanetDiscover.Presentation.UI
             int n = Mathf.FloorToInt(avail / (RowHeight + RowGap));
             return Mathf.Clamp(n, 3, (int)MaxRows);
         }
+
+        /// <summary>Altura de uma linha com o nome em 1 ou 2 linhas de texto.</summary>
+        public static float RowHeightForLines(int lines) =>
+            Mathf.Max(RowHeight, 2f * RowPadY + Mathf.Max(1, lines) * NameLineHeight);
+
+        /// <summary>Largura máxima do nome para a linha não passar de 380 px (resto: slot, quantidade, paddings).</summary>
+        public static float NameMaxWidth(float amountWidth) =>
+            MaxRowWidth - RowPadLeft - SlotSize - SlotGap - AmountGap - Mathf.Max(0f, amountWidth) - RowPadRight;
+
+        /// <summary>Estimativa (sem fonte carregada) da largura de um texto em negrito.</summary>
+        public static float EstimateTextWidth(string text, float fontSize)
+        {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            float w = 0f;
+            foreach (char c in text)
+            {
+                float k = c == ' ' ? 0.30f : (c == 'i' || c == 'l' || c == 'I' || c == '.' || c == ',' || c == '\'' || c == '|') ? 0.30f
+                    : (c == 'm' || c == 'w' || c == 'M' || c == 'W') ? 0.86f : char.IsUpper(c) ? 0.68f : char.IsDigit(c) ? 0.58f : 0.56f;
+                w += k * fontSize;
+            }
+            return w;
+        }
+
+        /// <summary>Quantas linhas o nome ocupa (1 ou 2; nunca reticências).</summary>
+        public static int NameLines(string name, float amountWidth) =>
+            EstimateTextWidth(name, NameFontSize) > NameMaxWidth(amountWidth) ? 2 : 1;
 
         public static float StackHeight(int rows) => TabHeight + TabGap + rows * RowHeight + Mathf.Max(0, rows - 1) * RowGap;
 
