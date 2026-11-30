@@ -309,7 +309,7 @@ namespace PlanetDiscover.Presentation.Input
             int keysAt = json.IndexOf("\"keys\":", StringComparison.Ordinal);
             if (keysAt < 0) return;
             int brace = json.IndexOf('{', keysAt);
-            int end = json.LastIndexOf('}');
+            int end = json.IndexOf('}', brace + 1); // fecha o objeto "keys" (LastIndexOf pegava o '}' externo e perdia a última tecla)
             if (brace < 0 || end <= brace) return;
             string body = json.Substring(brace + 1, end - brace - 1);
             var parts = body.Split(',');

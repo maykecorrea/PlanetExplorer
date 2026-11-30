@@ -50,6 +50,15 @@ namespace PlanetDiscover.Tests.EditMode
 
             map.LoadJson("{\"accountId\":\"t\",\"keys\":{\"WeaponStance\":\"U\"}}");
             Assert.AreEqual(Key.U, map.GetKey(GameInputAction.WeaponStance), "tecla escolhida pelo jogador fica");
+
+            // ida e volta: ToJson → LoadJson preserva todas as teclas (inclusive a última do objeto)
+            var custom = new InputBindingMap();
+            custom.SetKey(GameInputAction.CycleUnit, Key.F8);
+            custom.SetKey(GameInputAction.WeaponStance, Key.U);
+            var back = new InputBindingMap();
+            back.LoadJson(custom.ToJson("t"));
+            foreach (var info in InputBindingMap.Catalog)
+                Assert.AreEqual(custom.GetKey(info.Action), back.GetKey(info.Action), "round-trip " + info.Action);
         }
 
         [Test]
