@@ -21,7 +21,7 @@ namespace PlanetDiscover.Presentation
     /// - Clique no inimigo: herói anda até ele (A* no grid andável) e ataca; segurar o clique continua atacando.
     /// - Clique no chão: anda até o ponto (marcador); WASD cancela o caminho. Segurar no chão = segue o cursor.
     /// - Habilidades 1–4 (slots 1–4 da barra da classe) + botão direito (slot 2). R = Poção.
-    /// - Inimigos: aggro pelos sentidos FFXI (Visão/Som) ou ao tomar dano → perseguem por rampas → atacam → voltam (leash).
+    /// - Inimigos: aggro pelos sentidos FFXI (Visão/Som) ou ao tomar dano → perseguem por rampas → atacam. Nunca desistem (sem leash, sem timeout de aggro); só param se o herói morrer, teleportar ou trocar de cena.
     ///   Alvo = maior inimizade (EnmityTable) entre herói e parceiro.
     /// - Dano = curva documentada (CombatEarlyGameBalanceSystem) × altura (TacticalTerrainRules) × arco Frente/Flanco/Costas.
     /// - Barras de HP aparecem ao tomar dano ou com o mouse em cima; números de dano + impacto visceral.
@@ -259,6 +259,7 @@ namespace PlanetDiscover.Presentation
                     e.FootOffsetY = visual.position.y - b.min.y;
                 }
                 e.GroundY = visual.position.y - e.FootOffsetY;
+                ArmWorldEnemy(e);
                 _enemies.Add(e);
             }
         }
@@ -877,6 +878,7 @@ namespace PlanetDiscover.Presentation
             else
             {
                 dealt = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, e.Level, hero.BaseAtk, e.Def, crit, heightMult * arcMult, power);
+                if (TryArmedDefend(e, hp, ref dealt)) return;
                 e.Hp = Mathf.Max(0, e.Hp - dealt);
                 if (e.Hp > 0)
                 {
@@ -1086,7 +1088,8 @@ namespace PlanetDiscover.Presentation
         private void TickEnemyCombat(WorldEnemy e, float dt)
         {
             Vector3 p = e.T.position;
-            if (FlatDist(p, e.Home) > LeashMeters) { e.AttackImpactTimer = -1f; BeginReturn(e); return; }
+            if (EnemyPersistenceRules.ShouldLeashByDistance(FlatDist(p, e.Home), LeashMeters))
+            { e.AttackImpactTimer = -1f; BeginReturn(e); return; }
 
             // Ataque telegrafado em andamento: o inimigo termina o golpe; o dano sai no impacto se o alvo ainda estiver perto
             if (e.AttackImpactTimer >= 0f)
@@ -1123,6 +1126,7 @@ namespace PlanetDiscover.Presentation
 
             // Telegrafa: anima com o impacto em ~0,45 s; o dano é resolvido no impacto (ResolveEnemyAttack)
             e.AttackOnPartner = targetPartner;
+            if (TryBeginArmedAttack(e, tp, targetPartner)) return;
             float impact = EnemyImpactSeconds;
             if (e.Anim != null)
             {
@@ -1155,6 +1159,7 @@ namespace PlanetDiscover.Presentation
             var arc = TacticalTerrainRules.ComputeArc(p.x, p.z, tp.x, tp.z, tt != null ? tt.eulerAngles.y : 0f);
             float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, 0, Session.Rng);
             int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, unit.Level, e.Atk, unit.BaseDef, false, h * arcMult);
+            ResolveArmedAttackImpact(e, tp, unit, targetPartner, ref dmg);
             ApplyDamageToParty(unit, targetPartner, dmg, p);
         }
 

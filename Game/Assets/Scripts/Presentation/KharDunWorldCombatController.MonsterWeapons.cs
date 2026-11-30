@@ -1,0 +1,87 @@
+using PlanetDiscover.Core.Monsters;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation
+{
+    public sealed partial class KharDunWorldCombatController
+    {
+        private sealed partial class WorldEnemy
+        {
+            public MonsterWeaponRig WeaponRig;
+            public MonsterWeaponCombat Armed;
+            public MonsterArmedAction PendingArmedAction;
+            public bool HasPendingArmedAction;
+        }
+
+        private void ArmWorldEnemy(WorldEnemy e)
+        {
+            if (e == null || e.T == null) return;
+            if (e.IsBoss) return; // chefes de corpo especial (caranguejo etc.) ficam de fora
+            var rig = MonsterWeaponRig.AttachIfArmed(e.T.gameObject, e.SpeciesId, e.Level);
+            e.WeaponRig = rig;
+            e.Armed = rig != null ? MonsterWeaponCombat.Bind(e.T.gameObject, rig) : null;
+            if (e.Armed != null)
+                e.AttackRange = Mathf.Max(e.AttackRange, e.Armed.AttackRange);
+        }
+
+        /// <summary>Se o monstro está armado, escolhe combo/skill da arma e dispara o VFX de telegraph. True = golpe armado iniciado.</summary>
+        private bool TryBeginArmedAttack(WorldEnemy e, Vector3 targetPos, bool targetPartner)
+        {
+            if (e.Armed == null || e.WeaponRig == null) return false;
+            e.Armed.Tick(0f);
+            var action = e.Armed.NextAttack(FlatDist(e.T.position, targetPos));
+            e.PendingArmedAction = action;
+            e.HasPendingArmedAction = true;
+            e.AttackOnPartner = targetPartner;
+            e.AttackCd = e.Armed.AttackInterval;
+
+            float impact = action.ImpactSeconds;
+            if (e.Anim != null)
+            {
+                var c = e.Anim.GetLoadedClip(action.Motion);
+                if (c != null)
+                {
+                    var info = e.Anim.PlayTimedAction(
+                        HeroAnimationController.GetResourceNameOfClip(c), action.Motion,
+                        action.ImpactSeconds, action.Kind == MonsterArmedActionKind.Skill ? "enemy_skill" : "enemy_attack",
+                        targetPos, 0.08f, 0.7f, 2.0f, 1.0f);
+                    if (info.Valid) impact = info.ImpactSeconds;
+                }
+                else
+                    e.Anim.TriggerActionAnimation(action.Motion, Mathf.Max(0.4f, action.ImpactSeconds + 0.25f));
+            }
+
+            if (action.Kind == MonsterArmedActionKind.Skill)
+                MonsterWeaponSkillVfx.PlayTelegraph(e.WeaponRig, action.Skill, targetPos, e.T);
+
+            e.AttackImpactTimer = impact;
+            return true;
+        }
+
+        private void ResolveArmedAttackImpact(WorldEnemy e, Vector3 targetPos, CombatUnitState unit, bool targetPartner, ref int dmg)
+        {
+            if (e.Armed == null || !e.HasPendingArmedAction) return;
+            var action = e.PendingArmedAction;
+            e.HasPendingArmedAction = false;
+            dmg = Mathf.Max(1, Mathf.RoundToInt(dmg * action.DamageMultiplier));
+            MonsterWeaponSkillVfx.PlayImpact(e.WeaponRig, action, targetPos, e.T);
+        }
+
+        private bool TryArmedDefend(WorldEnemy e, Vector3 fromPos, ref int dealt)
+        {
+            if (e == null || e.Armed == null || e.IsBoss) return false;
+            var result = e.Armed.TryDefendOrDodge();
+            if (result == MonsterArmedDefendResult.None) return false;
+            e.Armed.PlayDefendMotion(result, e.Anim);
+            Vector3 popAt = EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f);
+            if (result == MonsterArmedDefendResult.Dodged)
+            {
+                FloatingDamageNumberSystem.Spawn(popAt, 0, DamagePopupKind.Status, false, false, "Esquiva");
+                return true; // cancelou o hit
+            }
+            dealt = Mathf.Max(1, Mathf.RoundToInt(dealt * e.Armed.Weapon.BlockDamageFactor));
+            FloatingDamageNumberSystem.Spawn(popAt, 0, DamagePopupKind.Status, false, false, "Bloqueio");
+            return false;
+        }
+    }
+}
