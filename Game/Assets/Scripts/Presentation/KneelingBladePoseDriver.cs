@@ -203,7 +203,7 @@ namespace PlanetDiscover.Presentation
             float lean = ThighLeanDegrees * Mathf.Deg2Rad;
             float thigh = Vector3.Distance(_lUpLeg.position, _lLeg.position);
             float shin = Vector3.Distance(_lLeg.position, _lFoot.position);
-            float kneeClear = 0.075f;
+            float kneeClear = 0.015f; // KneelStoneY é o pico da pedra: o joelho assenta um pouco abaixo dele (afunda na superfície irregular, não flutua)
             // pelve na altura certa para o joelho tocar a pedra
             float hipDrop = (_hips.position.y - _lUpLeg.position.y);
             float targetHipsY = GroundY + kneeClear + thigh * Mathf.Cos(lean) + hipDrop;

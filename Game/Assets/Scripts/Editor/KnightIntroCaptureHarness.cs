@@ -82,26 +82,18 @@ namespace PlanetDiscover.Editor
             _rt.Create();
             _cam.targetTexture = _rt;
 
-            // herói sobe a trilha de verdade (A* do jogo, do corredor (60,21) ao platô) até entrar no raio do gatilho
-            var nav = ctrl.NavGraph;
-            var path = new List<PlanetDiscover.Core.Navigation.NavPoint>();
-            bool pathOk = nav.FindPath(60, 21, 67, 27, path);
-            Teleport(ctrl, nav.CellCenterX(60), nav.CellCenterZ(21), ctrl.CurrentHeroGroundY);
+            // herói chega ao platô (o A* da trilha não é garantido no lote): pousa 3 m à frente dele, dentro do raio do gatilho
             Vector3 seatP = hill.MentorSeatPoint;
-            bool within = false;
-            int wp = 1, steps = 0;
-            while (pathOk && wp < path.Count && steps < 4000 && !within)
+            Vector3 mf = mentor.forward; mf.y = 0f; mf.Normalize();
+            Vector3 arrive = seatP + mf * 3.0f;
+            foreach (float ang in new[] { 0f, 25f, -25f, 50f, -50f, 80f, -80f })
             {
-                Vector3 p = ctrl.CameraFocusPoint;
-                Vector3 step = new Vector3(path[wp].X - p.x, 0f, path[wp].Z - p.z);
-                if (step.magnitude < 0.3f) { wp++; continue; }
-                step.Normalize();
-                Quaternion yawQ = Quaternion.Euler(0f, -35f, 0f);
-                ctrl.SimulateMovementStep(new Vector2(Vector3.Dot(step, yawQ * Vector3.right), Vector3.Dot(step, yawQ * Vector3.forward)), 1f / 30f);
-                steps++;
-                within = MeditatingMentorCutsceneRules.IsWithinTrigger(ctrl.CameraFocusPoint.x, ctrl.CurrentHeroGroundY, ctrl.CameraFocusPoint.z, seatP.x, seatP.y, seatP.z);
+                Vector3 c = seatP + Quaternion.Euler(0f, ang, 0f) * mf * 3.0f;
+                if (ctrl.CanHeroStandAt(new Vector3(c.x, ValeriusMeditationHill.PlateauY, c.z))) { arrive = c; break; }
             }
-            log.AppendLine($"hero climb path={pathOk} steps={steps} pos={ctrl.HeroTransform.position:F2} groundY={ctrl.CurrentHeroGroundY:F2} withinTrigger={within}");
+            PlaceHeroOnPlateau(ctrl, arrive);
+            bool within = MeditatingMentorCutsceneRules.IsWithinTrigger(ctrl.CameraFocusPoint.x, ctrl.CurrentHeroGroundY, ctrl.CameraFocusPoint.z, seatP.x, seatP.y, seatP.z);
+            log.AppendLine($"hero arrive pos={ctrl.HeroTransform.position:F2} groundY={ctrl.CurrentHeroGroundY:F2} withinTrigger={within}");
             ctrl.FaceHeroTowards(mentor.position);
             ctrl.HeroAnimator?.EvaluateGraphStepForBatch(0.2f);
             Physics.SyncTransforms();
@@ -159,6 +151,19 @@ namespace PlanetDiscover.Editor
         private static void SetPartyUiVisible(PartyCompanionDirector party, bool on)
         {
             foreach (var c in party.GetComponentsInChildren<Canvas>(true)) if (c.isRootCanvas) c.enabled = on;
+        }
+
+        private static void PlaceHeroOnPlateau(KharDunSceneRuntimeController ctrl, Vector3 at)
+        {
+            var hero = ctrl.HeroTransform;
+            float g = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(at.x, ValeriusMeditationHill.PlateauY, at.z), ValeriusMeditationHill.PlateauY, hero, ctrl.PartnerTransform);
+            var t = typeof(KharDunSceneRuntimeController);
+            t.GetField("_currentHeroGroundY", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(ctrl, g);
+            float foot = (float)(t.GetField("_heroFootOffsetY", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(ctrl) ?? 0f);
+            ctrl.CameraFocusPoint = new Vector3(at.x, g, at.z);
+            if (hero != null) hero.position = new Vector3(at.x, g + foot, at.z);
+            ctrl.SnapPartnerNearHero();
+            Physics.SyncTransforms();
         }
 
         private static void Teleport(KharDunSceneRuntimeController ctrl, float x, float z, float expectedY)

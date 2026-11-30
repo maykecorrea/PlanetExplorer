@@ -293,8 +293,9 @@ namespace PlanetDiscover.Presentation
             // (frente, lado, pegada, giro): joelhos um pouco à frente do quadril; canelas e pés para trás
             var core = new[]
             {
-                (0.16f, -0.17f, 0.62f, 23f), (0.16f, 0.17f, 0.58f, 151f),
-                (-0.26f, -0.15f, 0.56f, 260f), (-0.26f, 0.15f, 0.6f, 75f), (-0.02f, 0f, 0.7f, 312f),
+                (0.16f, -0.17f, 0.72f, 23f), (0.16f, 0.17f, 0.68f, 151f),
+                (-0.26f, -0.15f, 0.66f, 260f), (-0.26f, 0.15f, 0.7f, 75f), (-0.02f, 0f, 0.8f, 312f),
+                (0.42f, 0f, 0.62f, 200f), (-0.5f, 0f, 0.7f, 40f),
             };
             foreach (var (f, sd, foot, yaw) in core)
             {
