@@ -202,7 +202,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Vector3 seat = hill.MentorSeatPoint;
                 foreach (Transform t in heapRoot.GetComponentsInChildren<Transform>())
                 {
-                    if (!t.name.StartsWith(ValeriusMeditationHill.KneelSwordName)) continue;
+                    if (!t.name.StartsWith(ValeriusMeditationHill.KneelSwordName + "_")) continue;
                     var rs = t.GetComponentsInChildren<Renderer>();
                     Assert.Greater(rs.Length, 0, $"{t.name} sem visual");
                     Bounds bb = MeshWorldBounds(t.gameObject);
