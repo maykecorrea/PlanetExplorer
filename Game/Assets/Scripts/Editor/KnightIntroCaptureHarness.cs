@@ -100,7 +100,7 @@ namespace PlanetDiscover.Editor
             Vector3 r = Vector3.Cross(Vector3.up, f);
             float sy = hill.KneelStoneY;
             // 01: como o print do vídeo (de frente, levemente abaixo da linha dos olhos)
-            Shot(outDir, "01_pose_chegada_ajoelhado.png", seat + f * 3.9f + r * 0.3f + Vector3.up * (sy - seat.y + 0.5f), new Vector3(seat.x, sy + 0.6f, seat.z), 40f, hideUi: true,
+            Shot(outDir, "01_pose_chegada_ajoelhado.png", seat + f * 4.3f + r * 0.25f + Vector3.up * (sy - seat.y + 0.75f), new Vector3(seat.x, sy + 0.62f, seat.z), 40f, hideUi: true,
                 () => kneel?.EvaluateAt(1.1f), mentor, ctrl.HeroTransform);
             Shot(outDir, "01b_pose_chegada_aberta.png", seat + f * 6.4f - r * 1.6f + Vector3.up * (sy - seat.y + 2.1f), new Vector3(seat.x, sy + 0.55f, seat.z), 40f, hideUi: true,
                 () => kneel?.EvaluateAt(2.3f), mentor, ctrl.HeroTransform);
