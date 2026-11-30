@@ -302,6 +302,7 @@ namespace PlanetDiscover.Editor
                     float end = h < hits - 1 ? info.ImpactSeconds + 0.1f : info.DurationSeconds; // combo encadeia logo após o 1º impacto
                     float start = info.StartNormalized * clip.length;
                     bool impactMarked = false;
+                    MonsterSwingArcFx arc = null;
                     for (float t = 0f; t <= end + 1e-4f; t += dt, q++)
                     {
                         if (t <= info.ImpactSeconds)
@@ -316,7 +317,12 @@ namespace PlanetDiscover.Editor
                         mon.Pose(clip, start + t * info.Playback);
                         hero.Pose(heroIdle, Loop(heroIdle, t0 + t));
                         bool impact = !impactMarked && t >= info.ImpactSeconds - dt * 0.5f;
-                        if (impact) impactMarked = true;
+                        if (impact)
+                        {
+                            impactMarked = true;
+                            arc = MonsterSwingArcFx.Play(ground + fwd * traveled, fwd, mon.Height, mv.move, h, mv.strike);
+                        }
+                        else arc?.StepForCapture(dt);
                         if (impact || q % 2 == 0) // 15 fps + sempre o impacto
                         {
                             var cam = SideCam(ground + fwd * traveled, fwd, mon.Height, 4.6f);
@@ -325,6 +331,7 @@ namespace PlanetDiscover.Editor
                         }
                         csv.AppendLine(string.Format(Inv, "{0},{1},{2:F3},{3},{4:F3},{5:F2},{6}", mv.tag, q, t0 + t, clipName, start + t * info.Playback, traveled, impact ? 1 : 0));
                     }
+                    arc?.Release();
                     Log.AppendLine(string.Format(Inv, "{0} golpe {1}: {2} pb={3:F2}x impacto={4:F3}s acao={5:F3}s", mv.tag, h + 1, clipName, info.Playback, info.ImpactSeconds, info.DurationSeconds));
                     t0 += end;
                 }

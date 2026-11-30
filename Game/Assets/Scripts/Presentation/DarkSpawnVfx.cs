@@ -635,7 +635,8 @@ namespace PlanetDiscover.Presentation
             { var sm = _smoke.main; sm.startColor = _earth ? DustTan : SmokeViolet; }
             { var lm = _lowSmoke.main; lm.startColor = _earth ? LowDustTan : LowSmokeViolet; }
             if (forwardFlat.sqrMagnitude < 1e-4f) forwardFlat = Vector3.forward;
-            transform.SetPositionAndRotation(groundPos, Quaternion.LookRotation(new Vector3(forwardFlat.x, 0f, forwardFlat.z).normalized, Vector3.up));
+            // pousa no chão real (normal do terreno, só yaw do forward) — regra única VfxGroundAlign
+            VfxGroundAlign.PlaceOnGround(transform, groundPos, VfxGroundAlign.FlatForward(forwardFlat), 0f);
             _radius = Mathf.Max(0.8f, profile.SigilRadiusMeters);
             transform.localScale = new Vector3(_radius, _radius, _radius);
             _draw = Mathf.Max(0.1f, drawSeconds);

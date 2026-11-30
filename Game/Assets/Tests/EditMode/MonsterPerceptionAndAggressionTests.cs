@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using PlanetDiscover.Core.Monsters;
@@ -58,6 +59,25 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(E, MonsterPerceptionRules.NextAwareness(A, p, 10f, false, false, 1f, MonsterPerceptionRules.HuntAfterUnseenSeconds), "sumiu: vai caçar, não volta a patrulhar");
             Assert.AreEqual(U, MonsterPerceptionRules.NextAwareness(U, p, 10f, false, false, 0f, 0f), "nunca detectou: segue em patrulha");
             Assert.Less(MonsterPerceptionRules.SenseIntervalSeconds, 0.2f, "reação < 0,2 s");
+        }
+
+        [Test]
+        public void SwingArc_AlignedByAttackDirection_CenteredOnChest_NotByBone()
+        {
+            var feet = new Vector3(3f, 1.5f, -2f);
+            foreach (var dir in new[] { Vector3.forward, new Vector3(1f, 0.6f, 1f), new Vector3(-1f, -0.3f, 0.2f) })
+                foreach (MonsterAttackMove move in Enum.GetValues(typeof(MonsterAttackMove)))
+                    for (int hit = 0; hit < 2; hit++)
+                    {
+                        float roll = MonsterSwingArcFx.RollFor(move, hit, hit);
+                        MonsterSwingArcFx.ArcPose(feet, dir, roll, 1.1f, out Vector3 c, out Quaternion rot);
+                        Assert.AreEqual(feet.y + 1.1f, c.y, 1e-4f, "centro no peito");
+                        Assert.AreEqual(feet.x, c.x, 1e-4f); Assert.AreEqual(feet.z, c.z, 1e-4f);
+                        Vector3 belly = rot * Vector3.forward;
+                        Vector3 flat = new Vector3(dir.x, 0f, dir.z).normalized;
+                        Assert.Greater(Vector3.Dot(belly, flat), 0.97f, $"barriga da meia-lua para o ataque ({move}, roll {roll})");
+                    }
+            Assert.That(MonsterSwingArcFx.SweepSeconds + MonsterSwingArcFx.FadeSeconds, Is.LessThan(0.25f), "rastro curto: não suja a leitura");
         }
 
         [Test]

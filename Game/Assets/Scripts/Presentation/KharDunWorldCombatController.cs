@@ -1254,6 +1254,14 @@ namespace PlanetDiscover.Presentation
             Transform tt = targetPartner ? _scene.PartnerTransform : _scene.HeroTransform;
             Vector3 tp = targetPartner && tt != null ? tt.position : HeroPos;
             Vector3 p = e.T.position;
+            // rastro da garra (t414u): plano pela direção do ataque, centro no peito (VfxGroundAlign) — aparece mesmo se errar
+            if (Application.isPlaying && e.Rank != MonsterCombatRank.UniqueBoss)
+            {
+                int hitIndex = Mathf.Clamp(MonsterAttackRules.HitsFor(e.CurrentMove) - 1 - e.ComboHitsLeft, 0, 1);
+                Vector3 feet = new Vector3(p.x, e.GroundY, p.z);
+                Vector3 dir = tp - p; if (new Vector2(dir.x, dir.z).sqrMagnitude < 1e-4f) dir = e.T.forward;
+                MonsterSwingArcFx.Play(feet, dir, e.Height, e.CurrentMove, hitIndex, Mathf.Max(0, e.StrikeCounter - 1));
+            }
             if (FlatDist(p, tp) > e.AttackRange + EnemyDodgeExtraMeters) return; // esquivou saindo do alcance
             if (EnemyStrikeMissedByBlind(e)) return; // Blind: 50% de erro no golpe físico
 
