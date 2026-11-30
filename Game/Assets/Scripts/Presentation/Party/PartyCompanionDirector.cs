@@ -215,8 +215,13 @@ namespace PlanetDiscover.Presentation.Party
         private PartnerPortraitRig EnsureValeriusDialoguePortrait()
         {
             if (ValeriusDialoguePortrait != null) return ValeriusDialoguePortrait;
-            ValeriusDialoguePortrait = PartnerPortraitRig.Create(transform, "ValeriusDialoguePortraitRig", PartnerPortraitRig.ValeriusModelPath,
-                PartyCompanionIds.ValeriusLegendaryId, transparentBackground: true);
+            // a mesma malha e os mesmos materiais do Valerius que está na cena (armadura escura com rachaduras de lava)
+            var npcGo = GameObject.Find(ValeriusSceneNpcName);
+            var npc = npcGo != null ? npcGo.transform : FindValeriusActor();
+            ValeriusDialoguePortrait = npc != null
+                ? PartnerPortraitRig.CreateFromSceneInstance(transform, "ValeriusDialoguePortraitRig", npc.gameObject, PartyCompanionIds.ValeriusLegendaryId)
+                : PartnerPortraitRig.Create(transform, "ValeriusDialoguePortraitRig", PartnerPortraitRig.ValeriusModelPath,
+                    PartyCompanionIds.ValeriusLegendaryId, transparentBackground: true);
             return ValeriusDialoguePortrait;
         }
 

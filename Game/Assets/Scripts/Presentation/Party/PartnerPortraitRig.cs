@@ -42,6 +42,52 @@ namespace PlanetDiscover.Presentation.Party
             return rig;
         }
 
+        /// <summary>
+        /// Retrato a partir do personagem que ESTÁ na cena (mesma malha e mesmos materiais que o jogador vê), não do
+        /// prefab cru: clona a hierarquia, tira scripts/luzes/colisores e põe na camada de retrato. Luz quente de lava.
+        /// </summary>
+        public static PartnerPortraitRig CreateFromSceneInstance(Transform parent, string name, GameObject sceneCharacter, string profileId,
+            int size = 512, bool transparentBackground = true, bool lavaLight = true)
+        {
+            var go = new GameObject(name);
+            if (parent != null) go.transform.SetParent(parent, false);
+            var rig = go.AddComponent<PartnerPortraitRig>();
+            rig.TransparentBackground = transparentBackground;
+            rig.LavaLight = lavaLight;
+            rig._sceneSource = sceneCharacter;
+            rig.Build(null, profileId, size);
+            return rig;
+        }
+
+        /// <summary>Iluminação quente de lava (chave laranja baixa, contraluz frio) em vez da luz neutra.</summary>
+        public bool LavaLight { get; private set; }
+        /// <summary>Personagem de cena de onde a cópia do retrato saiu (null = prefab do Resources).</summary>
+        public GameObject SceneSource => _sceneSource;
+        private GameObject _sceneSource;
+
+        /// <summary>Clone limpo: só malhas, materiais e o Animator (sem scripts, luzes, colisores, áudio).</summary>
+        private static GameObject CloneVisualOnly(GameObject src)
+        {
+            var inst = Instantiate(src);
+            inst.SetActive(true);
+            for (int pass = 0; pass < 4; pass++)
+            {
+                bool left = false;
+                foreach (var mb in inst.GetComponentsInChildren<MonoBehaviour>(true))
+                {
+                    if (mb == null) continue;
+                    try { DestroyImmediate(mb); } catch { left = true; }
+                }
+                if (!left) break;
+            }
+            foreach (var cv in inst.GetComponentsInChildren<Canvas>(true)) if (cv != null) DestroyImmediate(cv.gameObject);
+            foreach (var l in inst.GetComponentsInChildren<Light>(true)) DestroyImmediate(l);
+            foreach (var c in inst.GetComponentsInChildren<Collider>(true)) DestroyImmediate(c);
+            foreach (var a in inst.GetComponentsInChildren<AudioSource>(true)) DestroyImmediate(a);
+            foreach (var smr in inst.GetComponentsInChildren<SkinnedMeshRenderer>(true)) smr.updateWhenOffscreen = true;
+            return inst;
+        }
+
         /// <summary>Fundo transparente (retrato sem moldura recortado sobre a caixa de diálogo).</summary>
         public bool TransparentBackground { get; private set; }
 
@@ -57,10 +103,10 @@ namespace PlanetDiscover.Presentation.Party
             Texture.Create();
 
             var prefab = string.IsNullOrEmpty(resourcePath) ? null : Resources.Load<GameObject>(resourcePath);
-            if (prefab != null)
+            if (prefab != null || _sceneSource != null)
             {
-                var inst = Instantiate(prefab);
-                inst.name = "PortraitModel_" + prefab.name;
+                var inst = _sceneSource != null ? CloneVisualOnly(_sceneSource) : Instantiate(prefab);
+                inst.name = "PortraitModel_" + (_sceneSource != null ? _sceneSource.name : prefab.name);
                 Model = inst.transform;
                 Model.SetParent(transform, true);
                 Model.position = _stage;
@@ -96,9 +142,19 @@ namespace PlanetDiscover.Presentation.Party
             cam.enabled = false;
 
             // Luz principal quente (3/4 frontal-esquerda), contraluz ciano (atrás-direita) e preenchimento frio.
-            AddLight("KeyLight", new Vector3(-1.4f, 2.3f, -1.6f), new Color(1f, 0.86f, 0.66f), 9f, 6f);
-            AddLight("RimLight", new Vector3(1.3f, 2.2f, 1.5f), new Color(0.38f, 0.92f, 1f), 11f, 6f);
-            AddLight("FillLight", new Vector3(1.6f, 1.2f, -1.8f), new Color(0.55f, 0.62f, 0.85f), 2.6f, 7f);
+            if (LavaLight)
+            {
+                // lava: chave laranja vindo de baixo/frente (a lâmina), contraluz frio e um preenchimento quente fraco
+                AddLight("LavaKey", new Vector3(-0.9f, 1.15f, -1.3f), new Color(1f, 0.46f, 0.14f), 10f, 5f);
+                AddLight("WarmTop", new Vector3(-1.2f, 2.5f, -1.4f), new Color(1f, 0.78f, 0.55f), 4.5f, 6f);
+                AddLight("RimLight", new Vector3(1.3f, 2.2f, 1.5f), new Color(0.45f, 0.75f, 1f), 7f, 6f);
+            }
+            else
+            {
+                AddLight("KeyLight", new Vector3(-1.4f, 2.3f, -1.6f), new Color(1f, 0.86f, 0.66f), 9f, 6f);
+                AddLight("RimLight", new Vector3(1.3f, 2.2f, 1.5f), new Color(0.38f, 0.92f, 1f), 11f, 6f);
+                AddLight("FillLight", new Vector3(1.6f, 1.2f, -1.8f), new Color(0.55f, 0.62f, 0.85f), 2.6f, 7f);
+            }
 
             FrameCamera();
         }
