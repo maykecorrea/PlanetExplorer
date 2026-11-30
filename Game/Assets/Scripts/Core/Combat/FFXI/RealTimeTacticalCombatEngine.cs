@@ -1287,7 +1287,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             if (skill.IsTailBackPunisher)
                 Log($"⚠ SPIKE FLAIL! {monster.Name} disparou {skill.DisplayName} punindo quem atacou pelas costas!");
             else
-                Log($"⚡ [{skill.DisplayName}] {monster.Name} desencadeou técnica ({skill.Element}) em {targets.Count} alvo(s)!");
+                Log($"⚡ [{skill.DisplayName}] {monster.Name} desencadeou técnica ({ElementDisplayNames.Pt(skill.Element)}) em {targets.Count} alvo(s)!");
 
             foreach (var hero in targets)
             {
@@ -1643,7 +1643,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             {
                 ApplyDamage(attacker, target, scRes.BonusDamage, isPhysical: false, ignoreShadows: true,
                     element: scRes.ChosenElement, isCritical: true, skillId: wsId);
-                Log($"SKILLCHAIN [{scRes.ResultingSkillchain} Lv.{scRes.Level}]! +{scRes.BonusDamage} dano ({scRes.ChosenElement}) — Janela Magic Burst 10s aberta!");
+                Log($"SKILLCHAIN [{scRes.ResultingSkillchain} Lv.{scRes.Level}]! +{scRes.BonusDamage} dano ({ElementDisplayNames.Pt(scRes.ChosenElement)}) — Janela Magic Burst 10s aberta!");
             }
 
             attacker.GearSwap.SwapTo(EquipsetContext.TpEngaged, null, ref attacker.Tp);

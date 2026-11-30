@@ -140,11 +140,26 @@ namespace PlanetDiscover.Presentation
 
             AionHud = gameObject.AddComponent<AionStyleGameHudOverlay>();
             AionHud.Initialize(_ctrl, this, canvasGo.transform, _font);
-            PlanetDiscover.Presentation.UI.HudShortcutsMenu.Install(canvasGo.transform, _font, () => _ctrl != null ? _ctrl.BuildShortcutHost() : null);
+            var shortcutsMenu = PlanetDiscover.Presentation.UI.HudShortcutsMenu.Install(canvasGo.transform, _font, () => _ctrl != null ? _ctrl.BuildShortcutHost() : null);
+            DockShortcutsToggleOnSkillBar(canvasGo.transform, shortcutsMenu);
             LootFeedOverlay.Ensure();
 
             CharacterModal = gameObject.AddComponent<CharacterSheetModal>();
             CharacterModal.Initialize(_ctrl, canvasGo.transform, _font);
+        }
+
+        /// <summary>
+        /// Mundo aberto: o botão « do Atalhos fica no FIM da barra de skills (depois do orbe [C] à direita do slot 8),
+        /// com a altura e a base dos slots; o painel sobe do canto direito da doca. Lê os rects reais da doca.
+        /// </summary>
+        public static void DockShortcutsToggleOnSkillBar(Transform canvasRoot, PlanetDiscover.Presentation.UI.HudShortcutsMenu menu)
+        {
+            if (canvasRoot == null || menu == null) return;
+            var dock = canvasRoot.Find("AionBottomCenterDock");
+            if (dock == null) return;
+            var lastSlot = dock.Find("MainSkill_7") as RectTransform;
+            var end = (dock.Find("RightSideOrb") as RectTransform) ?? lastSlot;
+            if (lastSlot != null && end != null) menu.DockAfter(end, lastSlot, 12f);
         }
 
         private void BuildTopBar(Transform root)

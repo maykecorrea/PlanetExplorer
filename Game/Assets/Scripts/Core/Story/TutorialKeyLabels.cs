@@ -166,7 +166,7 @@ namespace PlanetDiscover.Core.Story
                 case TutorialKeyAction.Jump: return "Espaço";
                 case TutorialKeyAction.SurfaceDodge: return "V";
                 case TutorialKeyAction.Crouch: return "X";
-                case TutorialKeyAction.WeaponStance: return "R";
+                case TutorialKeyAction.WeaponStance: return "Z";
                 case TutorialKeyAction.WeaponCombo: return "G";
                 case TutorialKeyAction.ShipLanding: return "L";
                 case TutorialKeyAction.Bestiary: return "B";

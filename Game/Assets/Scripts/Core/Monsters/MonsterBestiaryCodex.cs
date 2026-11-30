@@ -69,7 +69,7 @@ namespace PlanetDiscover.Core.Monsters
         public string Concept3DResourcePath; // "Textures/UI/Bestiary/Concepts/<SpeciesId>_3d_ref"
         public List<MonsterDropEntry> Drops = new List<MonsterDropEntry>();
 
-        public string LevelRangeLabel => $"Lv. {MinLevel}–{MaxLevel}";
+        public string LevelRangeLabel => $"Nv. {MinLevel}–{MaxLevel}";
         public EquipmentRarityTier AsEquipmentTier => (EquipmentRarityTier)Math.Max(1, Math.Min(6, (int)Tier));
     }
 

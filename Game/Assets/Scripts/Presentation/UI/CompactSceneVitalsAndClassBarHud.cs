@@ -37,11 +37,36 @@ namespace PlanetDiscover.Presentation.UI
         private bool _showSkillSlots = true;
 
         private Text _headerText;
-        private Text _currencyText;
         private Text _classBadgeText;
         private Text _levelBadgeText;
+        private RectTransform _levelBadgeRt;
         private GameObject _portraitFrame;
         private RectTransform _identityCardRt;
+        private CosmicNeonGraphic _cardAura;
+        private RectTransform _cardDividerRt;
+        private HeroIdentityCardInteraction _cardInteraction;
+        private RectTransform _cardTooltipRt;
+        private Text _cardTooltipText;
+        private CosmicNeonGraphic _cardTooltipAura;
+
+        /// <summary>Chip de recurso do cartão do herói: ícone real + valor; o nome aparece no tooltip.</summary>
+        public sealed class ResourceChipView
+        {
+            public string Id;
+            public string DisplayName;
+            public string IconPath;
+            public RectTransform Root;
+            public RawImage Icon;
+            public Text Value;
+            public CosmicNeonGraphic Aura;
+            public Color Accent;
+        }
+
+        private readonly List<ResourceChipView> _resChips = new List<ResourceChipView>(3);
+        public IReadOnlyList<ResourceChipView> ResourceChips => _resChips;
+        public HeroIdentityCardInteraction CardInteraction => _cardInteraction;
+        public const float ResChipHeight = 34f;
+        public const float ResIconSize = 26f;
         private LiquidVitalBarView _hpView;
         private LiquidVitalBarView _mpView;
         private readonly DelayedVitalBarModel _hpBar = new DelayedVitalBarModel(1f);
@@ -97,6 +122,7 @@ namespace PlanetDiscover.Presentation.UI
             _frameDt = 0f;
             StepVitalBars(Time.unscaledDeltaTime);
             UpdateSkillTooltip(Time.unscaledDeltaTime);
+            UpdateCardTooltip();
         }
 
         private void StepVitalBars(float dt)
@@ -157,11 +183,13 @@ namespace PlanetDiscover.Presentation.UI
                 if (_expText != null) _expText.text = $"EXP {hero.Experience:N0} / {expReq:N0} ({Mathf.RoundToInt(expPct * 100f)}%)";
             }
 
-            if (_currencyText != null && session.Inventory != null)
+            if (_resChips.Count == 3 && session.Inventory != null)
             {
                 int met = session.ResourceMine != null ? session.ResourceMine.Metals : 0;
                 int min = session.ResourceMine != null ? session.ResourceMine.Minerals : 0;
-                _currencyText.text = $"Soberanos: {session.Inventory.Gold:N0} · Metais: {met:N0} · Minerais: {min:N0}";
+                SetChipValue(_resChips[0], session.Inventory.Gold);
+                SetChipValue(_resChips[1], met);
+                SetChipValue(_resChips[2], min);
             }
 
             if (_portraitFrame != null)
@@ -345,56 +373,228 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildTopLeftIdentityCard(Transform root)
         {
-            var card = HudUiKit.CreateFramedRect(root, "CompactHeroIdentityCard",
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(HudTopLeftLayout.Margin, -HudTopLeftLayout.Margin),
-                new Vector2(HudTopLeftLayout.CurrentCardWidth, HudTopLeftLayout.CardHeight),
-                HudUiKit.TexDeityGold);
+            // Cartão = área clicável (Image transparente) + superfície cósmica procedural (vidro, nebulosa, estrelas,
+            // borda neon com cometas, gemas). Sem shader suportado, volta para a moldura frame_deity_gold.
+            var card = new GameObject("CompactHeroIdentityCard", typeof(RectTransform), typeof(Image));
+            card.transform.SetParent(root, false);
             _identityCardRt = (RectTransform)card.transform;
+            _identityCardRt.anchorMin = _identityCardRt.anchorMax = new Vector2(0f, 1f);
+            _identityCardRt.pivot = new Vector2(0f, 1f);
+            _identityCardRt.anchoredPosition = new Vector2(HudTopLeftLayout.Margin, -HudTopLeftLayout.Margin);
+            _identityCardRt.sizeDelta = new Vector2(HudTopLeftLayout.CurrentCardWidth, HudTopLeftLayout.CardHeight);
+            var hit = card.GetComponent<Image>();
+            hit.color = new Color(0f, 0f, 0f, 0f);
+            hit.raycastTarget = true;
 
-            // Retrato limpo (recorte com alpha), sem anel nem losango, à esquerda do cartão.
+            _cardAura = CosmicTheme.AddNeonBehind(card.transform, CosmicNeonStyle.Panel, "CardAura");
+            if (_cardAura == null)
+                HudUiKit.AddFrame(card.transform, HudUiKit.TexDeityGold);
+
+            // Retrato limpo (recorte com alpha), SEM moldura (regra do Mayke). O clique é do cartão inteiro.
             _portraitFrame = CharacterPortraitView.CreateFramedUgui(
                 card.transform, "HeroPortraitFrame",
                 new Vector2(HudTopLeftLayout.Pad, -HudTopLeftLayout.Pad),
                 new Vector2(HudTopLeftLayout.PortraitSize, HudTopLeftLayout.PortraitSize),
-                CharacterPortraitView.LoadPreferred("hero"),
-                () => CharacterPortraitView.RaisePickerRequest());
+                CharacterPortraitView.LoadPreferred("hero"));
 
-            _headerText = CreateLeftLabel(card.transform, "HeroHdr", "Kael", 16, FontStyle.Bold, Color.white);
-            _levelBadgeText = CreateLeftLabel(card.transform, "LvTxt", "Nv. 1", 12, FontStyle.Bold,
-                new Color(1f, 0.92f, 0.62f));
-            _classBadgeText = CreateLeftLabel(card.transform, "ClassHdr", "✦ HERDEIRO DE ANU", 12, FontStyle.Bold,
-                new Color(0.98f, 0.85f, 0.40f));
-            _currencyText = CreateLeftLabel(card.transform, "CurrHdr", "Soberanos: 0 · Metais: 0 · Minerais: 0", 11, FontStyle.Bold,
-                new Color(0.78f, 0.90f, 1f));
+            _headerText = CreateLeftLabel(card.transform, "HeroHdr", "Kael", CosmicTheme.FontName, FontStyle.Bold, CosmicTheme.TextTitle);
+            AddGlow(_headerText, CosmicTheme.Cyan, 0.45f);
+
+            var lv = new GameObject("LvTxt", typeof(RectTransform));
+            lv.transform.SetParent(card.transform, false);
+            _levelBadgeRt = (RectTransform)lv.transform;
+            _levelBadgeRt.anchorMin = _levelBadgeRt.anchorMax = new Vector2(0f, 1f);
+            _levelBadgeRt.pivot = new Vector2(0f, 1f);
+            var lvAura = CosmicTheme.AddNeonBehind(lv.transform, CosmicNeonStyle.Keycap, "LvAura");
+            if (lvAura != null) lvAura.Radius = 5f;
+            _levelBadgeText = CreateLabel(lv.transform, "LvLabel", "Nv. 1", 11, FontStyle.Bold,
+                new Color(1f, 0.93f, 0.70f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            _levelBadgeText.horizontalOverflow = HorizontalWrapMode.Overflow;
+
+            _classBadgeText = CreateLeftLabel(card.transform, "ClassHdr", "✦ HERDEIRO DE ANU", 12, FontStyle.Bold, CosmicTheme.Gold);
+            AddGlow(_classBadgeText, CosmicTheme.GoldDeep, 0.40f);
+
+            var divG = CosmicNeonGraphic.Create(card.transform, "CardDivider", CosmicNeonStyle.TitleUnderline);
+            _cardDividerRt = (RectTransform)divG.transform;
+            _cardDividerRt.anchorMin = _cardDividerRt.anchorMax = new Vector2(0f, 1f);
+            _cardDividerRt.pivot = new Vector2(0f, 1f);
+            divG.enabled = CosmicTheme.NeonAvailable;
+
+            _resChips.Clear();
+            _resChips.Add(CreateResourceChip(card.transform, "sovereigns", "Soberanos", CosmicTheme.IconSovereigns, CosmicTheme.Gold));
+            _resChips.Add(CreateResourceChip(card.transform, "metals", "Metais", CosmicTheme.IconMetals, CosmicTheme.Hex(0xB9C9E0)));
+            _resChips.Add(CreateResourceChip(card.transform, "minerals", "Minerais", CosmicTheme.IconMinerals, CosmicTheme.Cyan));
+
+            _cardInteraction = card.AddComponent<HeroIdentityCardInteraction>();
+            _cardInteraction.Aura = _cardAura;
+
+            BuildCardTooltip(card.transform);
             FitIdentityCard();
         }
 
+        private ResourceChipView CreateResourceChip(Transform card, string id, string displayName, string iconPath, Color accent)
+        {
+            var go = new GameObject("Res_" + id, typeof(RectTransform));
+            go.transform.SetParent(card, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.sizeDelta = new Vector2(80f, ResChipHeight);
+            var aura = CosmicTheme.AddNeonBehind(go.transform, CosmicNeonStyle.Tile, "ChipAura");
+            if (aura != null) { aura.Radius = 8f; aura.GlowPad = 7f; }
+
+            var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
+            iconGo.transform.SetParent(go.transform, false);
+            var irt = (RectTransform)iconGo.transform;
+            irt.anchorMin = irt.anchorMax = new Vector2(0f, 0.5f);
+            irt.pivot = new Vector2(0f, 0.5f);
+            irt.anchoredPosition = new Vector2(CosmicTheme.Space4, 0f);
+            irt.sizeDelta = new Vector2(ResIconSize, ResIconSize);
+            var raw = iconGo.GetComponent<RawImage>();
+            raw.texture = CosmicTheme.LoadIcon(iconPath);
+            raw.raycastTarget = false;
+            if (raw.texture == null) raw.color = new Color(1f, 1f, 1f, 0f);
+
+            var value = CreateLabel(go.transform, "Value", "0", CosmicTheme.FontValue, FontStyle.Bold,
+                Color.Lerp(accent, Color.white, 0.35f), TextAnchor.MiddleLeft,
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(CosmicTheme.Space4 + ResIconSize + 6f, 0f), Vector2.zero);
+            value.horizontalOverflow = HorizontalWrapMode.Overflow;
+            AddGlow(value, accent, 0.35f);
+
+            return new ResourceChipView { Id = id, DisplayName = displayName, IconPath = iconPath, Root = rt, Icon = raw, Value = value, Aura = aura, Accent = accent };
+        }
+
+        private static void SetChipValue(ResourceChipView chip, int value)
+        {
+            if (chip?.Value == null) return;
+            string txt = value.ToString("N0");
+            if (chip.Value.text != txt) chip.Value.text = txt;
+        }
+
+        private static void AddGlow(Text t, Color c, float alpha)
+        {
+            if (t == null) return;
+            var o = t.gameObject.AddComponent<Outline>();
+            o.effectColor = CosmicTheme.WithAlpha(c, alpha);
+            o.effectDistance = new Vector2(1f, -1f);
+        }
+
+        private void BuildCardTooltip(Transform card)
+        {
+            var go = new GameObject("CardTooltip", typeof(RectTransform));
+            go.transform.SetParent(card, false);
+            _cardTooltipRt = (RectTransform)go.transform;
+            _cardTooltipRt.anchorMin = _cardTooltipRt.anchorMax = new Vector2(0f, 1f);
+            _cardTooltipRt.pivot = new Vector2(0f, 1f);
+            _cardTooltipAura = CosmicTheme.AddNeonBehind(go.transform, CosmicNeonStyle.Card, "TipAura");
+            if (_cardTooltipAura != null) _cardTooltipAura.Radius = 6f;
+            _cardTooltipText = CreateLabel(go.transform, "TipText", "", 12, FontStyle.Bold, CosmicTheme.TextTitle,
+                TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            _cardTooltipText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            go.SetActive(false);
+        }
+
+        /// <summary>Texto do tooltip do cartão: nome do recurso sob o mouse, ou a dica de clique.</summary>
+        public static string CardHintText()
+        {
+            string key = "C";
+            try { key = PlanetDiscover.Presentation.Input.GameInputBindings.KeycapOf(PlanetDiscover.Presentation.Input.GameInputAction.CharacterSheet); }
+            catch { /* bindings ainda não carregados */ }
+            return "Abrir ficha do herói  [" + key + "]";
+        }
+
+        /// <summary>Mostra o tooltip: índice do chip (0..2) ou -2 para a dica do cartão; -1 esconde.</summary>
+        public void ShowCardTooltip(int index)
+        {
+            if (_cardTooltipRt == null) return;
+            if (index == -1) { if (_cardTooltipRt.gameObject.activeSelf) _cardTooltipRt.gameObject.SetActive(false); return; }
+            string text;
+            Color accent;
+            float x;
+            if (index >= 0 && index < _resChips.Count)
+            {
+                var chip = _resChips[index];
+                text = chip.DisplayName;
+                accent = chip.Accent;
+                x = chip.Root.anchoredPosition.x;
+            }
+            else
+            {
+                text = CardHintText();
+                accent = CosmicTheme.Cyan;
+                x = HudTopLeftLayout.TextLeft;
+            }
+            _cardTooltipText.text = text;
+            if (_cardTooltipText != null) { var o = _cardTooltipText.GetComponent<Outline>(); if (o == null) o = _cardTooltipText.gameObject.AddComponent<Outline>(); o.effectDistance = new Vector2(1f, -1f); o.effectColor = CosmicTheme.WithAlpha(accent, 0.6f); }
+            float w = HudTopLeftLayout.Preferred(_cardTooltipText) + 2f * CosmicTheme.Space12;
+            _cardTooltipRt.sizeDelta = new Vector2(w, 26f);
+            _cardTooltipRt.anchoredPosition = new Vector2(x, -(HudTopLeftLayout.CardHeight + CosmicTheme.Space12));
+            _cardTooltipRt.SetAsLastSibling();
+            if (!_cardTooltipRt.gameObject.activeSelf) _cardTooltipRt.gameObject.SetActive(true);
+        }
+
+        private void UpdateCardTooltip()
+        {
+            if (_cardTooltipRt == null || _identityCardRt == null) return;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse == null) return;
+            Vector2 mp = mouse.position.ReadValue();
+            Camera cam = (_canvas == null || _canvas.renderMode == RenderMode.ScreenSpaceOverlay) ? null : _canvas.worldCamera;
+            int idx = -1;
+            for (int i = 0; i < _resChips.Count; i++)
+                if (RectTransformUtility.RectangleContainsScreenPoint(_resChips[i].Root, mp, cam)) { idx = i; break; }
+            if (idx < 0 && RectTransformUtility.RectangleContainsScreenPoint(_identityCardRt, mp, cam)) idx = -2;
+            ShowCardTooltip(idx);
+        }
+
         /// <summary>
-        /// Largura = conteúdo + padding. "Nv. N" vai logo após o nome, na mesma linha —
-        /// sem área vazia à direita dos minerais / debaixo do nível.
+        /// Largura = conteúdo + padding (escala 8/12/16). Linha 1: nome + selo "Nv. N"; linha 2: classe;
+        /// filete neon; linha 3: chips com os ícones reais de Soberanos / Metais / Minerais.
         /// </summary>
         private void FitIdentityCard()
         {
             if (_identityCardRt == null) return;
             float nameW = HudTopLeftLayout.Preferred(_headerText);
-            float lvW = HudTopLeftLayout.Preferred(_levelBadgeText);
+            float lvW = HudTopLeftLayout.Preferred(_levelBadgeText) + 2f * CosmicTheme.Space8;
             float classW = HudTopLeftLayout.Preferred(_classBadgeText);
-            float curW = HudTopLeftLayout.Preferred(_currencyText);
+            float chipsW = 0f;
+            for (int i = 0; i < _resChips.Count; i++)
+            {
+                var c = _resChips[i];
+                float w = CosmicTheme.Space4 + ResIconSize + 6f + HudTopLeftLayout.Preferred(c.Value) + CosmicTheme.Space8;
+                c.Root.sizeDelta = new Vector2(w, ResChipHeight);
+                chipsW += w + (i > 0 ? CosmicTheme.Space8 : 0f);
+            }
             float line1 = nameW + HudTopLeftLayout.NameLevelGap + lvW;
-            float textW = Mathf.Max(line1, classW, curW);
-            float width = HudTopLeftLayout.WidthForTextColumn(textW);
+            float textW = Mathf.Max(line1, classW, chipsW);
+            float width = HudTopLeftLayout.WidthForTextColumn(textW + CosmicTheme.Space4);
             _identityCardRt.sizeDelta = new Vector2(width, HudTopLeftLayout.CardHeight);
             HudTopLeftLayout.SetCurrentCardWidth(width);
 
             float x = HudTopLeftLayout.TextLeft;
             float y = -HudTopLeftLayout.Pad;
             PlaceLeft(_headerText, x, y, nameW + 2f, HudTopLeftLayout.NameLineH);
-            PlaceLeft(_levelBadgeText, x + nameW + HudTopLeftLayout.NameLevelGap, y - 2f, lvW + 2f, HudTopLeftLayout.NameLineH);
+            if (_levelBadgeRt != null)
+            {
+                _levelBadgeRt.anchoredPosition = new Vector2(x + nameW + HudTopLeftLayout.NameLevelGap, y - 1f);
+                _levelBadgeRt.sizeDelta = new Vector2(lvW, 20f);
+            }
             y -= HudTopLeftLayout.NameLineH + HudTopLeftLayout.LineGap;
             PlaceLeft(_classBadgeText, x, y, classW + 2f, HudTopLeftLayout.ClassLineH);
-            y -= HudTopLeftLayout.ClassLineH + HudTopLeftLayout.LineGap;
-            PlaceLeft(_currencyText, x, y, curW + 2f, HudTopLeftLayout.CurrencyLineH);
+            y -= HudTopLeftLayout.ClassLineH;
+            if (_cardDividerRt != null)
+            {
+                _cardDividerRt.anchoredPosition = new Vector2(x, y - 1f);
+                _cardDividerRt.sizeDelta = new Vector2(Mathf.Max(40f, textW), 8f);
+            }
+            float chipTop = -(HudTopLeftLayout.CardHeight - HudTopLeftLayout.Space12 - ResChipHeight);
+            float cx = x;
+            for (int i = 0; i < _resChips.Count; i++)
+            {
+                var c = _resChips[i];
+                c.Root.anchoredPosition = new Vector2(cx, chipTop);
+                cx += c.Root.sizeDelta.x + CosmicTheme.Space8;
+            }
         }
 
         private Text CreateLeftLabel(Transform parent, string name, string text, int size, FontStyle style, Color col)

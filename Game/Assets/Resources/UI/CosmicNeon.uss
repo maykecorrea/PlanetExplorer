@@ -1,0 +1,343 @@
+/* Planet Discover — estilo cósmico neon (UI Toolkit). Aditivo: só afeta elementos com classes pd-neon-*.
+   Paleta: vidro #0A0F24 · ciano #36E0FF · violeta #8A5CFF. Escala 8/12/16. */
+
+.pd-neon-window {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    padding: 16px;
+    overflow: visible;
+}
+
+.pd-neon-title {
+    font-size: 20px;
+    -unity-font-style: bold;
+    color: rgb(230, 247, 255);
+    letter-spacing: 3px;
+    -unity-text-align: middle-left;
+    text-shadow: 0 0 8px rgba(54, 224, 255, 0.55);
+}
+
+.pd-neon-subtitle {
+    font-size: 12px;
+    color: rgb(140, 162, 206);
+    letter-spacing: 0.5px;
+    -unity-text-align: middle-left;
+}
+
+.pd-neon-section {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(140, 234, 255);
+    letter-spacing: 2px;
+}
+
+/* --- abas --- */
+.pd-neon-tab {
+    height: 30px;
+    padding: 0 12px;
+    margin: 0 6px 0 0;
+    background-color: rgba(14, 22, 52, 0.55);
+    border-width: 1px;
+    border-color: rgba(54, 224, 255, 0.18);
+    border-radius: 4px;
+    color: rgb(168, 188, 226);
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    flex-shrink: 0;
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.12s;
+}
+
+.pd-neon-tab:hover {
+    background-color: rgba(22, 40, 88, 0.72);
+    border-color: rgba(54, 224, 255, 0.60);
+    color: rgb(236, 248, 255);
+}
+
+.pd-neon-tab--selected {
+    background-color: rgba(28, 58, 122, 0.80);
+    border-color: rgb(54, 224, 255);
+    color: rgb(255, 255, 255);
+    text-shadow: 0 0 6px rgba(54, 224, 255, 0.8);
+}
+
+.pd-neon-arrow {
+    width: 28px;
+    height: 30px;
+    padding: 0;
+    margin: 0;
+    background-color: rgba(10, 16, 40, 0.85);
+    border-width: 1px;
+    border-color: rgba(54, 224, 255, 0.45);
+    border-radius: 4px;
+    color: rgb(140, 234, 255);
+    font-size: 14px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    flex-shrink: 0;
+}
+
+.pd-neon-arrow:hover {
+    border-color: rgb(54, 224, 255);
+    background-color: rgba(22, 44, 96, 0.9);
+    color: rgb(255, 255, 255);
+}
+
+/* --- botões --- */
+.pd-neon-btn {
+    height: 30px;
+    padding: 0 14px;
+    margin: 0;
+    background-color: rgba(12, 20, 48, 0.85);
+    border-width: 1px;
+    border-color: rgba(138, 92, 255, 0.70);
+    border-radius: 4px;
+    color: rgb(226, 236, 255);
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+}
+
+.pd-neon-btn:hover {
+    border-color: rgb(54, 224, 255);
+    background-color: rgba(24, 46, 100, 0.92);
+    color: rgb(255, 255, 255);
+}
+
+.pd-neon-btn--on {
+    border-color: rgb(54, 224, 255);
+    background-color: rgba(28, 58, 122, 0.85);
+    color: rgb(255, 255, 255);
+}
+
+/* --- cartões da grade --- */
+.pd-neon-cell {
+    background-color: rgba(9, 15, 38, 0.80);
+    border-width: 1px;
+    border-color: rgba(54, 224, 255, 0.16);
+    border-radius: 6px;
+    padding: 8px;
+    margin: 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    transition-property: background-color, border-color, translate;
+    transition-duration: 0.12s;
+}
+
+.pd-neon-cell:hover {
+    background-color: rgba(16, 28, 66, 0.88);
+    border-color: rgba(54, 224, 255, 0.60);
+    translate: 0 -2px;
+}
+
+.pd-neon-cell--selected {
+    background-color: rgba(20, 42, 96, 0.92);
+    border-color: rgb(54, 224, 255);
+}
+
+.pd-neon-chip {
+    background-color: rgba(8, 14, 34, 0.80);
+    border-width: 1px;
+    border-color: rgba(54, 224, 255, 0.22);
+    border-radius: 4px;
+    padding: 4px 8px;
+}
+
+/* --- rolagem fina neon --- */
+.pd-neon-window .unity-scroller--vertical {
+    width: 6px;
+    min-width: 6px;
+    margin-left: 6px;
+    background-color: rgba(3, 7, 20, 0.70);
+    border-radius: 3px;
+    border-width: 0;
+}
+
+.pd-neon-window .unity-scroller--vertical .unity-base-slider__tracker {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+}
+
+.pd-neon-window .unity-scroller--vertical .unity-base-slider__dragger {
+    background-color: rgb(84, 170, 255);
+    border-color: rgba(54, 224, 255, 0.9);
+    border-width: 1px;
+    border-radius: 3px;
+    width: 6px;
+    left: 0;
+}
+
+.pd-neon-window .unity-scroller--vertical .unity-base-slider__dragger:hover {
+    background-color: rgb(140, 210, 255);
+}
+
+.pd-neon-window .unity-scroller__low-button,
+.pd-neon-window .unity-scroller__high-button {
+    display: none;
+}
+
+.pd-neon-window .unity-scroller--horizontal {
+    display: none;
+}
+
+/* ═════ Extensões do tema global (feat/ui-cosmic-theme) — mesma paleta neon; antes em CosmicTheme.uss ═════ */
+/*
+ * Planet Discover — Tema Cósmico (carregado por último em UIThemeAndPanelManager).
+ * Regra do Mayke: nada quadrado/plano sem aura, energia, cosmos e magia.
+ * As superfícies (vidro, neon, cometas, gemas, energia) são desenhadas por CosmicSkin (Painter2D);
+ * esta folha cuida de tokens, tipografia com brilho, controles nativos (scroll, slider, toggle, campos),
+ * estados de hover/press e utilitários. Plano completo: Game/Docs/UI_STYLE_PLAN.md
+ */
+
+:root {
+    --pd-void: #04060F;
+    --pd-glass-top: rgba(19, 22, 50, 0.90);
+    --pd-glass-bottom: rgba(6, 8, 23, 0.94);
+    --pd-cyan: #36E0FF;
+    --pd-violet: #8A5CFF;
+    --pd-magenta: #E255FF;
+    --pd-gold: #FFD36B;
+    --pd-gold-deep: #C98A1E;
+    --pd-ember: #FF7A3D;
+    --pd-mana: #4F9BFF;
+    --pd-life: #FF3B5C;
+    --pd-text-title: #EAF7FF;
+    --pd-text-body: #C4D2EC;
+    --pd-text-muted: #8A97B8;
+    --pd-text-on-gold: #1A1004;
+    --pd-space-4: 4px;
+    --pd-space-8: 8px;
+    --pd-space-12: 12px;
+    --pd-space-16: 16px;
+    --pd-dur-fast: 0.12s;
+    --pd-dur-med: 0.22s;
+}
+
+/* ── Tipografia com brilho ─────────────────────────────────────────────── */
+.pd-cosmic-title {
+    color: var(--pd-text-title);
+    -unity-font-style: bold;
+    letter-spacing: 1.5px;
+    text-shadow: 0 0 8px rgba(54, 224, 255, 0.65);
+}
+.pd-cosmic-title--gold { color: var(--pd-gold); text-shadow: 0 0 8px rgba(255, 196, 74, 0.70); }
+.pd-cosmic-body { color: var(--pd-text-body); font-size: 13px; }
+.pd-cosmic-muted { color: var(--pd-text-muted); font-size: 12px; }
+.pd-root .pd-title { text-shadow: 0 0 8px rgba(54, 224, 255, 0.55); letter-spacing: 1px; }
+.pd-root .pd-gold-accent { text-shadow: 0 0 6px rgba(255, 196, 74, 0.55); }
+.pd-root .pd-cyan-accent { text-shadow: 0 0 6px rgba(54, 224, 255, 0.55); }
+
+/* ── Superfícies com pele cósmica: a pele desenha tudo, a caixa some ──── */
+.pd-cosmic-skinned {
+    background-color: rgba(0, 0, 0, 0);
+    border-top-color: rgba(0, 0, 0, 0);
+    border-bottom-color: rgba(0, 0, 0, 0);
+    border-left-color: rgba(0, 0, 0, 0);
+    border-right-color: rgba(0, 0, 0, 0);
+    overflow: visible;
+}
+
+/* Botões com pele: transição de escala no hover/press (a aura sobe via CosmicSkin.Hover). */
+.pd-root Button.pd-cosmic-skinned {
+    transition-property: scale, translate;
+    transition-duration: 0.12s, 0.12s;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+}
+.pd-root Button.pd-cosmic-skinned:hover { scale: 1.03 1.03; }
+.pd-root Button.pd-cosmic-skinned:active { scale: 0.97 0.97; }
+.pd-root.pd-lowspec Button.pd-cosmic-skinned { transition-duration: 0s; }
+
+.pd-cosmic-chip { transition-property: scale; transition-duration: 0.12s; }
+.pd-cosmic-chip.pd-cosmic-hover { scale: 1.04 1.04; }
+.pd-cosmic-slot { transition-property: scale; transition-duration: 0.12s; }
+.pd-cosmic-slot:hover { scale: 1.04 1.04; }
+
+/* ── Scrollbar neon fina ───────────────────────────────────────────────── */
+.pd-root Scroller { width: 8px; min-width: 8px; }
+.pd-root Scroller .unity-base-slider__tracker {
+    background-color: rgba(10, 14, 36, 0.70);
+    border-width: 1px;
+    border-color: rgba(54, 224, 255, 0.18);
+    border-radius: 4px;
+}
+.pd-root Scroller .unity-base-slider__dragger {
+    background-color: rgba(54, 224, 255, 0.75);
+    border-width: 1px;
+    border-color: rgba(200, 245, 255, 0.85);
+    border-radius: 4px;
+}
+.pd-root Scroller .unity-base-slider__dragger:hover { background-color: rgba(138, 92, 255, 0.95); }
+
+/* ── Slider: trilho de energia + gema ──────────────────────────────────── */
+.pd-root Slider .unity-base-slider__tracker {
+    background-color: rgba(10, 14, 36, 0.85);
+    border-color: rgba(54, 224, 255, 0.40);
+    border-width: 1px;
+    border-radius: 3px;
+    height: 6px;
+}
+.pd-root Slider .unity-base-slider__dragger {
+    background-color: var(--pd-gold);
+    border-color: #FFF4D6;
+    border-width: 1px;
+    border-radius: 2px;
+    rotate: 45deg;
+    width: 14px;
+    height: 14px;
+}
+
+/* ── Toggle: runa ──────────────────────────────────────────────────────── */
+.pd-root Toggle .unity-toggle__checkmark {
+    background-color: rgba(10, 14, 36, 0.85);
+    border-color: rgba(54, 224, 255, 0.70);
+    border-width: 1px;
+    border-radius: 3px;
+    rotate: 45deg;
+    width: 14px;
+    height: 14px;
+}
+.pd-root Toggle:checked .unity-toggle__checkmark {
+    background-color: var(--pd-cyan);
+    border-color: #DFFBFF;
+}
+
+/* ── Campos de texto: vidro com foco neon ──────────────────────────────── */
+.pd-root TextField .unity-base-text-field__input {
+    background-color: rgba(8, 11, 30, 0.88);
+    border-color: rgba(54, 224, 255, 0.35);
+    border-width: 1px;
+    border-top-left-radius: 2px;
+    border-bottom-right-radius: 2px;
+    border-top-right-radius: 10px;
+    border-bottom-left-radius: 10px;
+    color: var(--pd-text-title);
+}
+.pd-root TextField:focus .unity-base-text-field__input {
+    border-color: var(--pd-cyan);
+    background-color: rgba(14, 20, 50, 0.95);
+}
+
+/* ── Tooltip nativo ────────────────────────────────────────────────────── */
+.unity-tooltip {
+    background-color: rgba(8, 11, 30, 0.96);
+    border-color: var(--pd-cyan);
+    border-width: 1px;
+    border-top-left-radius: 2px;
+    border-bottom-right-radius: 2px;
+    border-top-right-radius: 8px;
+    border-bottom-left-radius: 8px;
+    color: var(--pd-text-title);
+}
+
+/* ── Utilitários (escala 8/12/16) ──────────────────────────────────────── */
+.pd-gap-8 { margin-right: 8px; }
+.pd-gap-12 { margin-right: 12px; }
+.pd-pad-8 { padding: 8px; }
+.pd-pad-12 { padding: 12px; }
+.pd-pad-16 { padding: 16px; }
+.pd-row { flex-direction: row; align-items: center; }
+.pd-col { flex-direction: column; }
+.pd-center { justify-content: center; align-items: center; }

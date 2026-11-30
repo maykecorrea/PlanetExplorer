@@ -117,9 +117,29 @@ namespace PlanetDiscover.Presentation.Input
             }
         }
 
+        /// <summary>Último host passado a <see cref="Poll"/> (a cena ativa). Usado por cliques do HUD, ex.: cartão do herói.</summary>
+        public static GameplayShortcutHost LastPolledHost { get; private set; }
+
+        /// <summary>
+        /// Clique no cartão do herói (canto superior esquerdo): abre/fecha a ficha do herói — mesma ação da tecla
+        /// <see cref="GameInputAction.CharacterSheet"/> (C). False se nenhuma cena registrou host ainda.
+        /// </summary>
+        public static bool RequestHeroMenu()
+        {
+            var host = LastPolledHost;
+            if (host == null || host.BlocksShortcuts) return false;
+            return TryInvokeSafe(host, GameInputAction.CharacterSheet);
+        }
+
+        public static void ResetForTests() => LastPolledHost = null;
+
+        /// <summary>Só para testes/captura: registra um host sem passar pelo Poll.</summary>
+        public static void SetHostForTests(GameplayShortcutHost host) => LastPolledHost = host;
+
         public static bool Poll(GameplayShortcutHost host)
         {
             if (host == null) return false;
+            LastPolledHost = host;
             if (host.BlocksShortcuts) return false;
             if (UI.HudShortcutsMenu.TryConsumeCancel()) return true;
 

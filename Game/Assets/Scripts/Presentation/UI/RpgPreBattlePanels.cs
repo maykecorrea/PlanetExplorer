@@ -135,6 +135,139 @@ namespace PlanetDiscover.Presentation.UI
             _ui.RegisterPanel(ExclusivePanelId.PartyAndTrusts, overlay);
         }
 
+        public const float PartyRowPortraitSize = 40f;
+
+        /// <summary>Cor neon do papel (borda da linha e selo do papel).</summary>
+        public static Color RoleAccent(TrustAiRole role)
+        {
+            switch (role)
+            {
+                case TrustAiRole.Tank: return CosmicTheme.Hex(0x4F9BFF);
+                case TrustAiRole.DamageDealer: return CosmicTheme.Hex(0xFF6A3D);
+                case TrustAiRole.Healer: return CosmicTheme.Hex(0x3DFFA8);
+                case TrustAiRole.MagicBurster: return CosmicTheme.Hex(0xC27BFF);
+                case TrustAiRole.Support: return CosmicTheme.Cyan;
+                default: return CosmicTheme.Gold; // líder / controlado pelo jogador
+            }
+        }
+
+        public static string RoleDisplayName(TrustAiRole role)
+        {
+            switch (role)
+            {
+                case TrustAiRole.Tank: return "TANK";
+                case TrustAiRole.DamageDealer: return "DPS";
+                case TrustAiRole.Healer: return "HEALER";
+                case TrustAiRole.MagicBurster: return "MAGIC BURST";
+                case TrustAiRole.Support: return "SUPORTE";
+                case TrustAiRole.PlayerControlled: return "VOCÊ";
+                default: return role.ToString().ToUpperInvariant();
+            }
+        }
+
+        /// <summary>
+        /// Linha de membro da Party no tema neon: vidro chanfrado com borda fina na cor do papel, retrato SEM moldura,
+        /// nome + selos (slot/papel) e botões de vidro neon. Sem arte de fundo (a faixa antiga tinha blocos brancos).
+        /// </summary>
+        public static VisualElement BuildPartyMemberRow(string slotText, string displayName, TrustAiRole role, float jumpHeight,
+            Texture2D portrait, Action onCycleRole, Action onRemove)
+        {
+            Color accent = RoleAccent(role);
+            var card = new VisualElement { name = "PartyMemberRow" };
+            card.AddToClassList("pd-party-row");
+            card.style.flexDirection = FlexDirection.Row;
+            card.style.alignItems = Align.Center;
+            card.style.justifyContent = Justify.SpaceBetween;
+            card.style.marginBottom = CosmicTheme.Space8;
+            CosmicUi.SetPadding(card, CosmicTheme.Space8, CosmicTheme.Space12);
+            var skin = CosmicSkin.Attach(card, CosmicSurface.Badge, accent);
+            skin.Chamfer = 10f;
+            skin.GlowPad = 8f;
+
+            var leftRow = new VisualElement { name = "PartyMemberInfo" };
+            leftRow.style.flexDirection = FlexDirection.Row;
+            leftRow.style.alignItems = Align.Center;
+            leftRow.style.flexShrink = 1;
+
+            var avatar = CharacterPortraitView.CreateFramedUitk(PartyRowPortraitSize, portrait);
+            avatar.style.marginRight = CosmicTheme.Space12;
+            leftRow.Add(avatar);
+
+            var textCol = new VisualElement();
+            textCol.style.flexDirection = FlexDirection.Column;
+            textCol.style.justifyContent = Justify.Center;
+
+            var top = new VisualElement();
+            top.style.flexDirection = FlexDirection.Row;
+            top.style.alignItems = Align.Center;
+            var name = new Label(displayName) { name = "PartyMemberName" };
+            name.style.fontSize = 15;
+            name.style.unityFontStyleAndWeight = FontStyle.Bold;
+            name.style.color = CosmicTheme.TextTitle;
+            name.style.textShadow = CosmicUi.Glow(accent, 6f, 0.55f);
+            name.style.marginRight = CosmicTheme.Space8;
+            name.style.marginLeft = 0; name.style.paddingLeft = 0;
+            top.Add(name);
+            var slot = CosmicUi.Badge(slotText, slotText.StartsWith("★") ? CosmicTheme.Gold : CosmicTheme.TextMuted, out _, 10);
+            slot.name = "PartyMemberSlot";
+            slot.style.marginRight = CosmicTheme.Space8;
+            top.Add(slot);
+            // Uma linha só (compacta): nome · slot · papel · salto — sobra espaço para o banco de recrutáveis.
+            var roleBadge = CosmicUi.Badge(RoleDisplayName(role), accent, out _, 10);
+            roleBadge.name = "PartyMemberRole";
+            roleBadge.style.marginRight = CosmicTheme.Space8;
+            top.Add(roleBadge);
+            var jump = new Label($"Salto {jumpHeight:0.#} m") { name = "PartyMemberJump" };
+            jump.style.fontSize = 12;
+            jump.style.color = CosmicTheme.TextMuted;
+            jump.style.marginLeft = 0; jump.style.paddingLeft = 0;
+            top.Add(jump);
+            textCol.Add(top);
+            leftRow.Add(textCol);
+            card.Add(leftRow);
+
+            var btns = new VisualElement { name = "PartyMemberActions" };
+            btns.style.flexDirection = FlexDirection.Row;
+            btns.style.alignItems = Align.Center;
+            btns.style.flexShrink = 0;
+            if (onCycleRole != null)
+            {
+                var cycle = PartyRowButton("TROCAR PAPEL", CosmicTheme.Cyan, onCycleRole);
+                cycle.name = "PartyCycleRole";
+                cycle.style.marginRight = CosmicTheme.Space8;
+                btns.Add(cycle);
+            }
+            if (onRemove != null)
+            {
+                var rem = PartyRowButton("REMOVER", CosmicTheme.Life, onRemove);
+                rem.name = "PartyRemove";
+                btns.Add(rem);
+            }
+            card.Add(btns);
+            return card;
+        }
+
+        private static Button PartyRowButton(string text, Color accent, Action onClick)
+        {
+            var b = new Button(() => onClick?.Invoke()) { text = text };
+            b.style.height = 30;
+            CosmicUi.SetPadding(b, 0f, CosmicTheme.Space12);
+            b.style.marginLeft = 0; b.style.marginTop = 0; b.style.marginBottom = 0;
+            b.style.fontSize = 12;
+            b.style.unityFontStyleAndWeight = FontStyle.Bold;
+            b.style.letterSpacing = 1f;
+            b.style.color = CosmicTheme.TextTitle;
+            b.style.textShadow = CosmicUi.Glow(accent, 6f, 0.7f);
+            b.style.backgroundImage = StyleKeyword.None;
+            CosmicUi.ClearBorderWidth(b);
+            b.style.borderTopLeftRadius = b.style.borderTopRightRadius = b.style.borderBottomLeftRadius = b.style.borderBottomRightRadius = 0;
+            var skin = CosmicSkin.Attach(b, CosmicSurface.Badge, accent);
+            skin.Chamfer = 7f;
+            skin.GlowPad = 7f;
+            CosmicUi.AddHoverAura(b, pressScale: true);
+            return b;
+        }
+
         private void RefreshTrustList()
         {
             if (_trustListContainer == null || _partyGroup == null) return;
@@ -146,57 +279,22 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var m = _partyGroup.Members[i];
                 string memberId = m.MemberId;
-                var card = new VisualElement();
-                card.AddToClassList("pd-card");
-                card.style.flexDirection = FlexDirection.Row;
-                card.style.alignItems = Align.Center;
-                card.style.justifyContent = Justify.SpaceBetween;
-                card.style.marginBottom = 4;
-                _ui.ApplyArtIfPresent(card, "frame_card_slot");
-
-                string badge = m.IsLeader ? "★ LÍDER" : $"SLOT {i + 1}";
-                var leftRow = new VisualElement();
-                leftRow.style.flexDirection = FlexDirection.Row;
-                leftRow.style.alignItems = Align.Center;
-
                 string portraitKey = CharacterPortraitCatalog.ResolveForPartyMember(
                     m.IsLeader, m.MemberId, null, m.DisplayName, m.ArcanaClassId);
-                var avatar = CharacterPortraitView.CreateFramedUitk(44, CharacterPortraitView.LoadTexture(portraitKey));
-                avatar.style.marginRight = 10;
-                leftRow.Add(avatar);
-
-                var left = new Label($"[{badge}] {m.DisplayName}  ·  Papel: [{m.Role}]  ·  Salto: {m.JumpHeight:0.1}m");
-                left.style.fontSize = 13;
-                left.style.unityFontStyleAndWeight = FontStyle.Bold;
-                leftRow.Add(left);
-                card.Add(leftRow);
-
-                var btns = new VisualElement();
-                btns.style.flexDirection = FlexDirection.Row;
-                if (!m.IsLeader)
+                Action onCycle = m.IsLeader ? (Action)null : () =>
                 {
-                    var cycleBtn = new Button(() =>
-                    {
-                        _partyGroup.TryCycleAllyRole(memberId, out _);
-                        RefreshTrustList();
-                        _onPartyChanged?.Invoke();
-                    }) { text = "TROCAR PAPEL" };
-                    cycleBtn.AddToClassList("pd-btn-secondary");
-                    cycleBtn.style.height = 26;
-                    cycleBtn.style.marginRight = 6;
-                    btns.Add(cycleBtn);
-
-                    var remBtn = new Button(() =>
-                    {
-                        _partyGroup.TryRemoveMember(memberId, out _);
-                        RefreshTrustList();
-                        _onPartyChanged?.Invoke();
-                    }) { text = "REMOVER" };
-                    remBtn.AddToClassList("pd-btn-secondary");
-                    remBtn.style.height = 26;
-                    btns.Add(remBtn);
-                }
-                card.Add(btns);
+                    _partyGroup.TryCycleAllyRole(memberId, out _);
+                    RefreshTrustList();
+                    _onPartyChanged?.Invoke();
+                };
+                Action onRemove = m.IsLeader ? (Action)null : () =>
+                {
+                    _partyGroup.TryRemoveMember(memberId, out _);
+                    RefreshTrustList();
+                    _onPartyChanged?.Invoke();
+                };
+                var card = BuildPartyMemberRow(m.IsLeader ? "★ LÍDER" : $"SLOT {i + 1}", m.DisplayName, m.Role, m.JumpHeight,
+                    CharacterPortraitView.LoadTexture(portraitKey), onCycle, onRemove);
                 _trustListContainer.Add(card);
             }
 
