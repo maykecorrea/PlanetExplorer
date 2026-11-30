@@ -15,7 +15,7 @@ namespace PlanetDiscover.Presentation.UI
     /// Substitui completamente a antiga gaveta UGUI crua por um modal moderno em 4 abas
     /// usando a biblioteca global PlanetDiscoverDesignSystem.uss + PDDesignSystem:
     ///   1) Vídeo & Brilho (Tela Cheia, Qualidade, Sombras, VSync, FPS, Calibração de Brilho/Bloom HDR)
-    ///   2) Áudio (Música BGM & Efeitos SFX com sliders ao vivo)
+    ///   2) Áudio (Música BGM, Efeitos SFX & Falas dos Personagens / Vozes com sliders ao vivo)
     ///   3) Controles & Idioma (Gamepad Xbox/PlayStation + Vibração + 7 Idiomas)
     ///   4) Personagem & Sistema (Príncipe/Princesa de ANU, Menu Principal, Restaurar Padrões, Sair)
     /// </summary>
@@ -25,6 +25,8 @@ namespace PlanetDiscover.Presentation.UI
         private bool _returnToMainMenuOnClose;
 
         private readonly List<Button> _tabButtons = new List<Button>();
+        private readonly List<Label> _tabLabels = new List<Label>();
+        private readonly List<VisualElement> _tabIcons = new List<VisualElement>();
         private readonly List<VisualElement> _tabPages = new List<VisualElement>();
 
         private readonly List<(GraphicsResolutionTier Tier, Button Btn)> _qualityButtons = new List<(GraphicsResolutionTier, Button)>();
@@ -40,6 +42,8 @@ namespace PlanetDiscover.Presentation.UI
         private Label _musicValueLbl;
         private Slider _sfxSlider;
         private Label _sfxValueLbl;
+        private Slider _voiceSlider;
+        private Label _voiceValueLbl;
         private Label _gamepadStatusLbl;
         private readonly Dictionary<GameInputAction, Button> _bindButtons = new Dictionary<GameInputAction, Button>();
         private Label _bindHintLbl;
@@ -120,15 +124,67 @@ namespace PlanetDiscover.Presentation.UI
             tabsBar.style.marginBottom = 14;
 
             _tabButtons.Clear();
+            _tabLabels.Clear();
+            _tabIcons.Clear();
             _tabPages.Clear();
 
-            string[] tabTitles = { "🖥  VÍDEO & BRILHO", "🔊  ÁUDIO", "🎮  CONTROLES & ATALHOS", "⚔  LÓGICA DE COMBATE", "⚙  CONTA & SISTEMA" };
-            for (int i = 0; i < tabTitles.Length; i++)
+            (string Title, string IconPath)[] tabDefs =
+            {
+                ("VÍDEO & BRILHO", "Textures/UI/Tabs/tab_settings_video_icon"),
+                ("ÁUDIO", "Textures/UI/Tabs/tab_settings_audio_icon"),
+                ("CONTROLES & ATALHOS", "Textures/UI/Tabs/tab_settings_controls_icon"),
+                ("LÓGICA DE COMBATE", "Textures/UI/Tabs/tab_settings_combat_icon"),
+                ("CONTA & SISTEMA", "Textures/UI/Tabs/tab_settings_account_icon")
+            };
+
+            for (int i = 0; i < tabDefs.Length; i++)
             {
                 int idx = i;
-                var tabBtn = new Button(() => SelectTab(idx)) { text = tabTitles[i] };
+                var tabBtn = new Button(() => SelectTab(idx)) { text = "" };
+                tabBtn.tooltip = tabDefs[i].Title;
                 PDDesignSystem.ApplyTabPillStyle(tabBtn, active: idx == 0);
+                tabBtn.style.flexDirection = FlexDirection.Row;
+                tabBtn.style.alignItems = Align.Center;
+                tabBtn.style.justifyContent = Justify.Center;
+                tabBtn.style.height = 36;
+                tabBtn.style.paddingLeft = 10;
+                tabBtn.style.paddingRight = 14;
+                tabBtn.style.marginBottom = 6;
+
+                VisualElement iconEl = null;
+                var iconTex = Resources.Load<Texture2D>(tabDefs[i].IconPath);
+                if (iconTex != null)
+                {
+                    iconEl = new VisualElement { name = $"settings_tab_icon_{idx}" };
+                    iconEl.style.width = 22;
+                    iconEl.style.height = 22;
+                    iconEl.style.marginRight = 7;
+                    iconEl.style.flexShrink = 0;
+                    iconEl.style.backgroundImage = new StyleBackground(iconTex);
+                    iconEl.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+                    iconEl.pickingMode = PickingMode.Ignore;
+                    tabBtn.Add(iconEl);
+                }
+
+                var lbl = new Label(tabDefs[i].Title) { name = $"settings_tab_label_{idx}" };
+                lbl.style.fontSize = 13;
+                lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                lbl.style.whiteSpace = WhiteSpace.NoWrap;
+                lbl.style.marginLeft = 0;
+                lbl.style.marginRight = 0;
+                lbl.style.marginTop = 0;
+                lbl.style.marginBottom = 0;
+                lbl.style.paddingLeft = 0;
+                lbl.style.paddingRight = 0;
+                lbl.style.paddingTop = 0;
+                lbl.style.paddingBottom = 0;
+                lbl.style.color = idx == 0 ? PDDesignSystem.GoldTitle : PDDesignSystem.TextMuted;
+                lbl.pickingMode = PickingMode.Ignore;
+                tabBtn.Add(lbl);
+
                 _tabButtons.Add(tabBtn);
+                _tabLabels.Add(lbl);
+                _tabIcons.Add(iconEl);
                 tabsBar.Add(tabBtn);
             }
             body.Add(tabsBar);
@@ -367,7 +423,17 @@ namespace PlanetDiscover.Presentation.UI
             _sfxValueLbl = sLbl;
             audioCard.Add(sRow);
 
-            var note = new Label("As cutscenes pós-Boss mantêm sua trilha sonora (BGM) ativa sem conflito de áudio.");
+            var (vRow, vSlider, vLbl) = PDDesignSystem.CreateSliderRow(
+                "Falas dos Personagens (Vozes)",
+                0f, 1f,
+                GameSettingsManager.VoiceVolume,
+                v => $"{Mathf.RoundToInt(v * 100f)}%",
+                v => GameSettingsManager.SetVoiceVolume(v));
+            _voiceSlider = vSlider;
+            _voiceValueLbl = vLbl;
+            audioCard.Add(vRow);
+
+            var note = new Label("Controla dublagens e falas dos personagens nos diálogos. As cutscenes pós-Boss mantêm sua trilha sonora (BGM) ativa sem conflito de áudio.");
             note.style.fontSize = 11;
             note.style.color = PDDesignSystem.TextMuted;
             note.style.marginTop = 4;
@@ -652,7 +718,22 @@ namespace PlanetDiscover.Presentation.UI
         private void SelectTab(int index)
         {
             for (int i = 0; i < _tabButtons.Count; i++)
-                PDDesignSystem.ApplyTabPillStyle(_tabButtons[i], active: i == index);
+            {
+                bool active = i == index;
+                var btn = _tabButtons[i];
+                PDDesignSystem.ApplyTabPillStyle(btn, active: active);
+                btn.style.height = 36;
+                btn.style.paddingLeft = 10;
+                btn.style.paddingRight = 14;
+                btn.style.marginBottom = 6;
+
+                if (i < _tabLabels.Count && _tabLabels[i] != null)
+                    _tabLabels[i].style.color = active ? PDDesignSystem.GoldTitle : PDDesignSystem.TextMuted;
+                if (i < _tabIcons.Count && _tabIcons[i] != null)
+                    _tabIcons[i].style.unityBackgroundImageTintColor = active
+                        ? Color.white
+                        : new Color(0.88f, 0.92f, 0.98f, 0.94f);
+            }
             for (int i = 0; i < _tabPages.Count; i++)
                 _tabPages[i].style.display = i == index ? DisplayStyle.Flex : DisplayStyle.None;
         }
@@ -666,6 +747,8 @@ namespace PlanetDiscover.Presentation.UI
             if (_musicValueLbl != null) _musicValueLbl.text = $"{Mathf.RoundToInt(GameSettingsManager.MusicVolume * 100f)}%";
             if (_sfxSlider != null) _sfxSlider.SetValueWithoutNotify(GameSettingsManager.SfxVolume);
             if (_sfxValueLbl != null) _sfxValueLbl.text = $"{Mathf.RoundToInt(GameSettingsManager.SfxVolume * 100f)}%";
+            if (_voiceSlider != null) _voiceSlider.SetValueWithoutNotify(GameSettingsManager.VoiceVolume);
+            if (_voiceValueLbl != null) _voiceValueLbl.text = $"{Mathf.RoundToInt(GameSettingsManager.VoiceVolume * 100f)}%";
 
             var cl = CombatLogicSettings.Active;
             foreach (var (getter, btn) in _clToggleButtons)

@@ -23,10 +23,18 @@ namespace PlanetDiscover.Backend
     /// </summary>
     public class VoiceLineService : MonoBehaviour
     {
+        public const string VoiceVolumePrefKey = "PD_Set_VoiceVol";
+        public const float DefaultVoiceVolume = 1.00f;
+
+        public static VoiceLineService Instance { get; private set; }
+
         public string ServerBaseUrl = BackendEndpointConfig.DefaultProductionApiUrl;
 
         private float _sfxVolumeOverride = 0.90f;
         private bool _hasSfxVolumeOverride;
+        private float _voiceVolumeOverride = DefaultVoiceVolume;
+        private bool _hasVoiceVolumeOverride;
+        private int _playbackGeneration;
 
         public float SfxVolume
         {
@@ -36,21 +44,90 @@ namespace PlanetDiscover.Backend
             set => SetSfxVolume(value);
         }
 
+        public float VoiceVolume
+        {
+            get => _hasVoiceVolumeOverride
+                ? _voiceVolumeOverride
+                : Mathf.Clamp01(PlayerPrefs.GetFloat(VoiceVolumePrefKey, DefaultVoiceVolume));
+            set => SetVoiceVolume(value);
+        }
+
         public string LastPlayedResourceKey { get; private set; }
         public string LastPlayedText { get; private set; }
+        public string LastResolvedCharacterId { get; private set; }
         public AudioClip LastLoadedClip { get; private set; }
         public float LastAppliedVolume { get; private set; }
+        public bool IsPlaying => _voiceSource != null && _voiceSource.isPlaying;
 
         public event Action<GameLanguage, string, string> OnVoiceLineTriggered;
 
         private AudioSource _voiceSource;
         private readonly Dictionary<string, AudioClip> _clipCache = new Dictionary<string, AudioClip>();
 
+        public static VoiceLineService EnsureGlobal()
+        {
+            if (Instance != null) return Instance;
+            var existing = FindFirstObjectByType<VoiceLineService>();
+            if (existing != null)
+            {
+                Instance = existing;
+                return existing;
+            }
+            if (!Application.isPlaying) return null;
+            var go = new GameObject("PD_VoiceLineService");
+            DontDestroyOnLoad(go);
+            Instance = go.AddComponent<VoiceLineService>();
+            return Instance;
+        }
+
+        /// <summary>
+        /// Normaliza speaker/portraitKey de diálogos para um perfil de voz canônico no backend ElevenLabs
+        /// (hero_captain, hero_aria, narrator, marshal, merchant, enemy_boss).
+        /// </summary>
+        public static string ResolveCharacterId(string speaker, string portraitKey = null, bool heroIsFemale = false)
+        {
+            string key = (portraitKey ?? string.Empty).Trim().ToLowerInvariant();
+            string name = (speaker ?? string.Empty).Trim().ToLowerInvariant();
+
+            if (key == "narrator" || key == "cronicas_de_anu" ||
+                name.Contains("crônicas") || name.Contains("cronicas") || name.Contains("narrador"))
+                return "narrator";
+
+            if (key == "marshal" || key == "valerius_korr" || key == "leg_valerius" || key == "party_valerius" ||
+                name.Contains("valerius") || name.Contains("marechal"))
+                return "marshal";
+
+            if (key == "merchant" || key.Contains("dwarf") || key.Contains("anao") ||
+                name.Contains("anão") || name.Contains("anao") || name.Contains("ferreiro") || name.Contains("mercador"))
+                return "merchant";
+
+            if (key == "enemy_boss" || key.Contains("boss") || key.Contains("malakor") || key.Contains("colosso") ||
+                name.Contains("malakor") || name.Contains("colosso") || name.Contains("arquiteto"))
+                return "enemy_boss";
+
+            if (key == "hero_aria" || key == "hero_princess_anu" || name.Contains("aelira") || name.Contains("aria") || name.Contains("princesa"))
+                return "hero_aria";
+
+            if (key == "hero_captain" || key == "hero_prince_anu" || name.Contains("kael") || name.Contains("príncipe") || name.Contains("principe"))
+                return heroIsFemale && key == "hero" ? "hero_aria" : "hero_captain";
+
+            if (key == "hero" || string.IsNullOrEmpty(key))
+                return heroIsFemale ? "hero_aria" : "hero_captain";
+
+            return heroIsFemale ? "hero_aria" : "hero_captain";
+        }
+
         private void Awake()
         {
+            if (Instance == null) Instance = this;
             if (string.IsNullOrWhiteSpace(ServerBaseUrl) || ServerBaseUrl == BackendEndpointConfig.DefaultProductionApiUrl)
                 ServerBaseUrl = BackendEndpointConfig.ResolveApiBaseUrl();
             EnsureAudioSource();
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
         }
 
         private void EnsureAudioSource()
@@ -69,6 +146,28 @@ namespace PlanetDiscover.Backend
             _sfxVolumeOverride = Mathf.Clamp01(volume);
             if (_voiceSource != null)
                 _voiceSource.volume = _sfxVolumeOverride;
+        }
+
+        public void SetVoiceVolume(float volume)
+        {
+            _hasVoiceVolumeOverride = true;
+            _voiceVolumeOverride = Mathf.Clamp01(volume);
+            if (_voiceSource != null)
+                _voiceSource.volume = _voiceVolumeOverride;
+        }
+
+        public void SyncVolumeFromSettings()
+        {
+            _hasVoiceVolumeOverride = false;
+            if (_voiceSource != null)
+                _voiceSource.volume = VoiceVolume;
+        }
+
+        public void Stop()
+        {
+            _playbackGeneration++;
+            if (_voiceSource != null && _voiceSource.isPlaying)
+                _voiceSource.Stop();
         }
 
         public static string GetOverweightClipKey(GameLanguage language) =>
@@ -94,36 +193,53 @@ namespace PlanetDiscover.Backend
             LastPlayedResourceKey = clipKey;
             LastPlayedText = text;
             OnVoiceLineTriggered?.Invoke(language, clipKey, text);
-            PlayLine("hero_captain", text, clipKey, onComplete);
+            PlayLineInternal("hero_captain", text, clipKey, SfxVolume, onComplete);
         }
 
         public void PlayLine(string characterId, string text, string resourceClipKey = null, Action<bool, string> onComplete = null)
         {
+            PlayLineInternal(characterId, text, resourceClipKey, VoiceVolume, onComplete);
+        }
+
+        private void PlayLineInternal(string characterId, string text, string resourceClipKey, float volume, Action<bool, string> onComplete)
+        {
             EnsureAudioSource();
+            int generation = ++_playbackGeneration;
             if (string.IsNullOrWhiteSpace(text) && string.IsNullOrWhiteSpace(resourceClipKey))
             {
                 onComplete?.Invoke(false, "Texto vazio.");
                 return;
             }
 
+            string resolvedId = ResolveCharacterId(null, characterId, false);
+            LastResolvedCharacterId = resolvedId;
+            LastPlayedText = text;
+
             if (!string.IsNullOrWhiteSpace(resourceClipKey))
             {
                 LastPlayedResourceKey = resourceClipKey;
-                LastPlayedText = text;
                 var localClip = Resources.Load<AudioClip>("Audio/Voices/" + resourceClipKey);
                 if (localClip != null)
                 {
-                    PlayClip(localClip);
+                    PlayClip(localClip, volume);
                     onComplete?.Invoke(true, "Resources");
                     return;
                 }
             }
 
-            string cacheKey = $"{characterId}::{text}";
+            string cacheKey = $"{resolvedId}::{text}";
             if (_clipCache.TryGetValue(cacheKey, out var cached) && cached != null)
             {
-                PlayClip(cached);
+                PlayClip(cached, volume);
                 onComplete?.Invoke(true, "MemoryCache");
+                return;
+            }
+
+            if (volume <= 0.001f)
+            {
+                if (_voiceSource != null && _voiceSource.isPlaying) _voiceSource.Stop();
+                LastAppliedVolume = 0f;
+                onComplete?.Invoke(false, "Muted");
                 return;
             }
 
@@ -133,22 +249,23 @@ namespace PlanetDiscover.Backend
                 return;
             }
 
-            StartCoroutine(RequestAndPlayCoroutine(characterId, text, cacheKey, onComplete));
+            StartCoroutine(RequestAndPlayCoroutine(resolvedId, text, cacheKey, volume, generation, onComplete));
         }
 
-        private void PlayClip(AudioClip clip)
+        private void PlayClip(AudioClip clip, float volume)
         {
             EnsureAudioSource();
             if (_voiceSource == null || clip == null) return;
             _voiceSource.Stop();
-            _voiceSource.volume = Mathf.Clamp01(SfxVolume);
+            float clamped = Mathf.Clamp01(volume);
+            _voiceSource.volume = clamped;
             _voiceSource.clip = clip;
             LastLoadedClip = clip;
-            LastAppliedVolume = _voiceSource.volume;
+            LastAppliedVolume = clamped;
             _voiceSource.Play();
         }
 
-        private IEnumerator RequestAndPlayCoroutine(string characterId, string text, string cacheKey, Action<bool, string> onComplete)
+        private IEnumerator RequestAndPlayCoroutine(string characterId, string text, string cacheKey, float volume, int generation, Action<bool, string> onComplete)
         {
             var payload = new VoiceSpeakRequest
             {
@@ -182,7 +299,13 @@ namespace PlanetDiscover.Backend
                 }
 
                 _clipCache[cacheKey] = clip;
-                PlayClip(clip);
+                if (generation != _playbackGeneration)
+                {
+                    onComplete?.Invoke(false, "Superseded");
+                    yield break;
+                }
+
+                PlayClip(clip, VoiceVolume);
                 onComplete?.Invoke(true, "ElevenLabsServer");
             }
         }

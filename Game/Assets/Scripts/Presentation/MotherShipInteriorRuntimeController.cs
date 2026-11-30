@@ -369,7 +369,7 @@ namespace PlanetDiscover.Presentation
             if (_dialogueOverlay != null && _dialogueOverlay.activeSelf)
             {
                 if (DesktopInputRouter.WasCloseModalPressed() || DesktopInputRouter.WasInteractOrConfirmPressed())
-                    _dialogueOverlay.SetActive(false);
+                    CloseDialogueCard();
                 return;
             }
 
@@ -423,7 +423,7 @@ namespace PlanetDiscover.Presentation
                     }
                     if (_dialogueOverlay != null && _dialogueOverlay.activeSelf)
                     {
-                        _dialogueOverlay.SetActive(false);
+                        CloseDialogueCard();
                         return true;
                     }
                     if (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing)
@@ -947,6 +947,18 @@ namespace PlanetDiscover.Presentation
             if (_dialogueTitleText != null) _dialogueTitleText.text = title;
             if (_dialogueBodyText != null) _dialogueBodyText.text = body;
             _dialogueOverlay.SetActive(true);
+            if (Application.isPlaying)
+            {
+                bool heroIsFemale = GameSettingsManager.HeroGender == HeroProtagonistGender.Female;
+                string charId = VoiceLineService.ResolveCharacterId(title, null, heroIsFemale);
+                VoiceLineService.EnsureGlobal()?.PlayLine(charId, body);
+            }
+        }
+
+        private void CloseDialogueCard()
+        {
+            VoiceLineService.Instance?.Stop();
+            if (_dialogueOverlay != null) _dialogueOverlay.SetActive(false);
         }
 
         // =========================================================================
@@ -1444,7 +1456,7 @@ namespace PlanetDiscover.Presentation
 
             // Modal Diálogos da Tripulação / Status do Reator (Deck 2/3)
             _dialogueOverlay = BuildModalFrame(cGo.transform, "CrewDialogueOverlay", "COMUNICAÇÃO INTERNA DA NAVE-MÃE",
-                font, new Vector2(880f, 440f), () => _dialogueOverlay.SetActive(false), out Transform dlgPanel);
+                font, new Vector2(880f, 440f), CloseDialogueCard, out Transform dlgPanel);
             _dialogueTitleText = dlgPanel.Find("Title")?.GetComponent<Text>();
             _dialogueBodyText = CreateText(dlgPanel, "BodyText", "", font, 16, new Color(0.92f, 0.95f, 1.0f),
                 new Vector2(0f, -15f), new Vector2(800f, 300f));

@@ -2113,6 +2113,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var skipBtn = CreateStyledButton("PULAR PRÓLOGO  ▸  FASE 1", ButtonVariant.DarkNeutral, () =>
             {
+                VoiceLineService.Instance?.Stop();
                 _ui.CloseAll();
                 OnPrologueFinishedStartChapter01?.Invoke();
             }, height: 42f);
@@ -2129,6 +2130,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else
                 {
+                    VoiceLineService.Instance?.Stop();
                     _ui.CloseAll();
                     OnPrologueFinishedStartChapter01?.Invoke();
                 }
@@ -2155,6 +2157,11 @@ namespace PlanetDiscover.Presentation.UI
                 _prologueAdvanceBtn.text = idx >= PrologueBeats.Length - 1
                     ? "INICIAR FASE 1 — KHAR-DÛN  ▸"
                     : "CONTINUAR  ▸";
+
+            if (Application.isPlaying)
+            {
+                VoiceLineService.EnsureGlobal()?.PlayLine("narrator", PrologueBeats[idx].Body, $"prologue_beat_{idx + 1}");
+            }
         }
     }
 }

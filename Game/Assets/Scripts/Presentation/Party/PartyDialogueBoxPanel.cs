@@ -1,4 +1,5 @@
 using System;
+using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Story;
 using UnityEngine;
 using UnityEngine.UI;
@@ -175,6 +176,7 @@ namespace PlanetDiscover.Presentation.Party
         {
             if (!IsOpen) return;
             IsOpen = false;
+            VoiceLineService.Instance?.Stop();
             Canvas.gameObject.SetActive(false);
             PartyUiInputGate.Set("dialogue", false);
         }
@@ -230,6 +232,13 @@ namespace PlanetDiscover.Presentation.Party
             _bodyText.alignment = narrator ? TextAnchor.UpperCenter : TextAnchor.UpperLeft;
             _bodyText.color = narrator ? new Color(1f, 0.92f, 0.74f) : PartyUiKit.TextMain;
             _bodyText.text = "";
+
+            if (Application.isPlaying)
+            {
+                bool heroIsFemale = GameSettingsManager.HeroGender == HeroProtagonistGender.Female;
+                string charId = VoiceLineService.ResolveCharacterId(line.Speaker, line.PortraitKey, heroIsFemale);
+                VoiceLineService.EnsureGlobal()?.PlayLine(charId, line.Text, line.VideoCueId);
+            }
         }
 
         private static void ApplyPortrait(RawImage raw, Text fallback, Texture tex, string initial)
@@ -282,7 +291,11 @@ namespace PlanetDiscover.Presentation.Party
 
         private void OnDisable()
         {
-            if (IsOpen) PartyUiInputGate.Set("dialogue", false);
+            if (IsOpen)
+            {
+                VoiceLineService.Instance?.Stop();
+                PartyUiInputGate.Set("dialogue", false);
+            }
         }
     }
 }

@@ -778,6 +778,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var closeBtn = new Button(() =>
             {
+                _voiceService?.Stop();
                 if (OnDialogueContinueClicked != null) OnDialogueContinueClicked.Invoke();
                 else _ui.CloseAll();
             }) { text = "CONTINUAR ▸" };
@@ -808,10 +809,13 @@ namespace PlanetDiscover.Presentation.UI
             }
             _ui.OpenExclusive(ExclusivePanelId.StoryDialogue);
 
-            if (_voiceService != null)
+            var voice = _voiceService ?? VoiceLineService.EnsureGlobal();
+            if (voice != null)
             {
+                bool heroIsFemale = GameSettingsManager.HeroGender == HeroProtagonistGender.Female;
+                string voiceCharacterId = VoiceLineService.ResolveCharacterId(speakerName, characterId, heroIsFemale);
                 if (_dialogueVoiceStatusLabel != null) _dialogueVoiceStatusLabel.text = "Sintetizando voz (ElevenLabs)...";
-                _voiceService.PlayLine(characterId, text, resourceClipKey, (ok, src) =>
+                voice.PlayLine(voiceCharacterId, text, resourceClipKey, (ok, src) =>
                 {
                     if (_dialogueVoiceStatusLabel != null)
                         _dialogueVoiceStatusLabel.text = ok ? $"Voz ativa ({src})" : $"Voz indisponível ({src})";

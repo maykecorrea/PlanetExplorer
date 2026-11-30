@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Story;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -135,6 +136,7 @@ namespace PlanetDiscover.Presentation
         private void Complete(bool skipped)
         {
             AnyActive = false;
+            VoiceLineService.Instance?.Stop();
             if (_canvas != null) _canvas.gameObject.SetActive(false);
             var cb = _onFinished;
             _onFinished = null;
@@ -144,7 +146,13 @@ namespace PlanetDiscover.Presentation
 
         private void OnDisable()
         {
-            if (IsActive) { AnyActive = false; _seq.Skip(); if (_canvas != null) _canvas.gameObject.SetActive(false); }
+            if (IsActive)
+            {
+                AnyActive = false;
+                VoiceLineService.Instance?.Stop();
+                _seq.Skip();
+                if (_canvas != null) _canvas.gameObject.SetActive(false);
+            }
         }
 
         // ------------------------------------------------------------------ layout
@@ -162,6 +170,12 @@ namespace PlanetDiscover.Presentation
                 _text.fontStyle = role == EncounterSpeakerRole.Narrator ? FontStyle.Italic : FontStyle.Normal;
                 SizeBalloonFor(line.Text, role);
                 _hint.text = _seq.IsLastLine ? "[Enter] fechar    [Esc] pular" : "[Enter] continuar    [Esc] pular";
+                if (Application.isPlaying)
+                {
+                    bool heroIsFemale = GameSettingsManager.HeroGender == HeroProtagonistGender.Female;
+                    string charId = VoiceLineService.ResolveCharacterId(line.Speaker, line.PortraitKey, heroIsFemale);
+                    VoiceLineService.EnsureGlobal()?.PlayLine(charId, line.Text, line.VideoCueId);
+                }
             }
             _text.text = line.Text.Substring(0, _seq.VisibleChars);
             _hint.enabled = _seq.IsLineFullyRevealed;

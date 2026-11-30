@@ -62,6 +62,38 @@ export const CHARACTER_VOICE_PROFILES = {
     similarityBoost: 0.82,
     style: 0.45,
   },
+  valerius_korr: {
+    characterId: 'valerius_korr',
+    name: 'Valerius Korr',
+    voiceId: 'CwhRBWXzGAHq8TQ4Fs17', // Roger - Resonant Veteran Mentor
+    stability: 0.50,
+    similarityBoost: 0.78,
+    style: 0.30,
+  },
+  hero_prince_anu: {
+    characterId: 'hero_prince_anu',
+    name: 'Príncipe de ANU (Kael)',
+    voiceId: 'IKne3meq5aSn9XLyUdCD',
+    stability: 0.45,
+    similarityBoost: 0.78,
+    style: 0.35,
+  },
+  hero_princess_anu: {
+    characterId: 'hero_princess_anu',
+    name: 'Princesa de ANU (Aelira)',
+    voiceId: 'EXAVITQu4vr4xnSDxMaL',
+    stability: 0.50,
+    similarityBoost: 0.80,
+    style: 0.30,
+  },
+  cronicas_de_anu: {
+    characterId: 'cronicas_de_anu',
+    name: 'Crônicas de ANU',
+    voiceId: 'JBFqnCBsd6RMkjVDRZzb',
+    stability: 0.55,
+    similarityBoost: 0.75,
+    style: 0.25,
+  },
 };
 
 let _envLoaded = false;

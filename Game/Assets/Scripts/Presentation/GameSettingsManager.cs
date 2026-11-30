@@ -1,4 +1,5 @@
 using System;
+using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using UnityEngine;
@@ -29,6 +30,7 @@ namespace PlanetDiscover.Presentation
     {
         private const string KeyMusicVol = "PD_Set_MusicVol";
         private const string KeySfxVol = "PD_Set_SfxVol";
+        public const string KeyVoiceVol = VoiceLineService.VoiceVolumePrefKey;
         private const string KeyShadows = "PD_Set_Shadows";
         private const string KeySuperHd = "PD_Set_SuperHD";
         private const string KeyResTier = "PD_Set_ResTier";
@@ -48,6 +50,7 @@ namespace PlanetDiscover.Presentation
 
         public static float MusicVolume { get; private set; } = 0.80f;
         public static float SfxVolume { get; private set; } = 0.90f;
+        public static float VoiceVolume { get; private set; } = VoiceLineService.DefaultVoiceVolume;
         public static bool ShadowsEnabled { get; private set; } = true;
         public static bool SuperHdEnabled { get; private set; } = true;
         public static bool FullscreenEnabled { get; private set; } = true;
@@ -111,6 +114,7 @@ namespace PlanetDiscover.Presentation
             _loaded = true;
             MusicVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(KeyMusicVol, 0.80f));
             SfxVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(KeySfxVol, 0.90f));
+            VoiceVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(KeyVoiceVol, VoiceLineService.DefaultVoiceVolume));
             ShadowsEnabled = PlayerPrefs.GetInt(KeyShadows, 1) != 0;
             SuperHdEnabled = PlayerPrefs.GetInt(KeySuperHd, 1) != 0;
             FullscreenEnabled = PlayerPrefs.GetInt(KeyFullscreen, 1) != 0;
@@ -193,6 +197,7 @@ namespace PlanetDiscover.Presentation
             EnsureLoaded();
             MusicVolume = 0.80f;
             SfxVolume = 0.90f;
+            VoiceVolume = VoiceLineService.DefaultVoiceVolume;
             ShadowsEnabled = true;
             SuperHdEnabled = true;
             FullscreenEnabled = true;
@@ -205,6 +210,7 @@ namespace PlanetDiscover.Presentation
             CurrentLanguage = GameLanguage.BR;
             PlayerPrefs.SetFloat(KeyMusicVol, MusicVolume);
             PlayerPrefs.SetFloat(KeySfxVol, SfxVolume);
+            PlayerPrefs.SetFloat(KeyVoiceVol, VoiceVolume);
             PlayerPrefs.SetInt(KeyShadows, 1);
             PlayerPrefs.SetInt(KeySuperHd, 1);
             PlayerPrefs.SetInt(KeyFullscreen, 1);
@@ -285,6 +291,15 @@ namespace PlanetDiscover.Presentation
             EnsureLoaded();
             SfxVolume = Mathf.Clamp01(value);
             PlayerPrefs.SetFloat(KeySfxVol, SfxVolume);
+            ApplyAudio();
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static void SetVoiceVolume(float value)
+        {
+            EnsureLoaded();
+            VoiceVolume = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat(KeyVoiceVol, VoiceVolume);
             ApplyAudio();
             OnSettingsChanged?.Invoke();
         }
@@ -373,7 +388,7 @@ namespace PlanetDiscover.Presentation
 
         private static void ApplyAudio()
         {
-            float master = Mathf.Max(MusicVolume, SfxVolume);
+            float master = Mathf.Max(MusicVolume, Mathf.Max(SfxVolume, VoiceVolume));
             AudioListener.volume = master;
 
             var sources = UnityEngine.Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None);
@@ -381,6 +396,13 @@ namespace PlanetDiscover.Presentation
             {
                 var src = sources[i];
                 if (src == null) continue;
+                var voiceSvc = src.GetComponent<VoiceLineService>();
+                if (voiceSvc != null)
+                {
+                    voiceSvc.SyncVolumeFromSettings();
+                    src.volume = VoiceVolume;
+                    continue;
+                }
                 bool isMusic = src.loop || src.name.IndexOf("Music", StringComparison.OrdinalIgnoreCase) >= 0;
                 src.volume = isMusic ? MusicVolume : SfxVolume;
             }
