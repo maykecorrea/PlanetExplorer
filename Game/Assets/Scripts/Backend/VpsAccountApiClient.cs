@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace PlanetDiscover.Backend
 {
-    [Serializable] public sealed class VpsAccountDto { public string accountId; public string username; public string displayName; public string createdAt; }
+    [Serializable] public sealed class VpsAccountDto { public string accountId; public string username; public string displayName; public string email; public string createdAt; }
 
     [Serializable]
     public sealed class VpsAuthResponseDto
@@ -38,7 +38,10 @@ namespace PlanetDiscover.Backend
         public List<VpsSaveSummaryDto> saves = new List<VpsSaveSummaryDto>();
     }
 
-    [Serializable] internal sealed class VpsCredentialsBody { public string username; public string password; public string displayName; public bool remember30d; }
+    [Serializable] internal sealed class VpsRegisterBody { public string email; public string username; public string password; public string displayName; public bool remember30d; }
+    /// <summary>login = e-mail ou usuário; username repete o valor para servidores antigos.</summary>
+    [Serializable] internal sealed class VpsLoginBody { public string login; public string username; public string password; public bool remember30d; }
+    [Serializable] internal sealed class VpsSetEmailBody { public string email; }
     [Serializable] internal sealed class VpsRememberBody { public bool remember30d; }
     [Serializable] internal sealed class VpsLogoutBody { public bool all; }
     [Serializable] internal sealed class VpsChangePasswordBody { public string currentPassword; public string newPassword; public bool remember30d; }
@@ -114,13 +117,14 @@ namespace PlanetDiscover.Backend
             _http.SendAsync(req, AuthTimeoutSeconds, r => cb?.Invoke(Parse<VpsAuthResponseDto>(r)));
         }
 
-        public void Register(string username, string password, bool remember30d, bool blocking, Action<VpsResult<VpsAuthResponseDto>> cb) =>
+        public void Register(string email, string username, string password, bool remember30d, bool blocking, Action<VpsResult<VpsAuthResponseDto>> cb) =>
             Auth(Req("POST", "/api/account/register", null,
-                new VpsCredentialsBody { username = username, password = password, displayName = username, remember30d = remember30d }), blocking, cb);
+                new VpsRegisterBody { email = email, username = username, password = password, displayName = username, remember30d = remember30d }), blocking, cb);
 
-        public void Login(string username, string password, bool remember30d, bool blocking, Action<VpsResult<VpsAuthResponseDto>> cb) =>
+        /// <param name="identifier">E-mail ou usuário.</param>
+        public void Login(string identifier, string password, bool remember30d, bool blocking, Action<VpsResult<VpsAuthResponseDto>> cb) =>
             Auth(Req("POST", "/api/account/login", null,
-                new VpsCredentialsBody { username = username, password = password, remember30d = remember30d }), blocking, cb);
+                new VpsLoginBody { login = identifier, username = identifier, password = password, remember30d = remember30d }), blocking, cb);
 
         public void ValidateSession(string token, bool blocking, Action<VpsResult<VpsAuthResponseDto>> cb) =>
             Auth(Req("GET", "/api/account/session", token), blocking, cb);
@@ -132,6 +136,10 @@ namespace PlanetDiscover.Backend
             Action<VpsResult<VpsAuthResponseDto>> cb) =>
             Auth(Req("POST", "/api/account/change-password", token,
                 new VpsChangePasswordBody { currentPassword = currentPassword, newPassword = newPassword, remember30d = remember30d }), blocking, cb);
+
+        /// <summary>Conta antiga sem e-mail: define o e-mail uma vez (POST /api/account/email).</summary>
+        public void SetEmail(string token, string email, bool blocking, Action<VpsResult<VpsAuthResponseDto>> cb) =>
+            Auth(Req("POST", "/api/account/email", token, new VpsSetEmailBody { email = email }), blocking, cb);
 
         public void LogoutAsync(string token, Action<VpsResult<VpsAuthResponseDto>> onDone = null) =>
             Auth(Req("POST", "/api/account/logout", token, new VpsLogoutBody()), false, onDone);

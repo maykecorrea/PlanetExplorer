@@ -56,6 +56,18 @@ namespace PlanetDiscover.Presentation.UI
 
         private UIThemeAndPanelManager _ui;
         private TextField _playerIdField;
+        private TextField _emailField;
+        private VisualElement _mainMenuContainer;
+        private VisualElement _emailPromptOverlay;
+        private TextField _emailPromptField;
+        private Label _emailPromptStatus;
+        private bool _emailPromptInFlight;
+        public const string EmailPromptMessage = "Adicione seu e-mail pra proteger sua conta e liberar compras na Steam";
+        private Label _playerIdLabel;
+        public const string LoginIdentifierLabel = "E-MAIL OU USUÁRIO";
+        public const string RegisterUsernameLabel = "USUÁRIO";
+        public const string RegisterStatusHint = "Crie sua conta: e-mail, usuário e senha — todo progresso fica salvo na sua conta.";
+        public const string LoginStatusHint = "Entre com seu e-mail ou usuário e a senha para carregar seu progresso.";
         private TextField _passwordField;
         private TextField _confirmPasswordField;
         private Label _statusLabel;
@@ -350,6 +362,19 @@ namespace PlanetDiscover.Presentation.UI
         public void SetAuthMode(bool registerMode)
         {
             _isRegisterTabActive = registerMode;
+            if (_emailField != null)
+            {
+                VisualElement emailRow = _emailField;
+                for (var p = _emailField.parent; p != null; p = p.parent)
+                {
+                    if (p.name == "email_row") { emailRow = p; break; }
+                }
+                emailRow.style.display = registerMode ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+            if (_playerIdLabel != null)
+                _playerIdLabel.text = registerMode ? RegisterUsernameLabel : LoginIdentifierLabel;
+            if (_playerIdField != null)
+                _playerIdField.maxLength = registerMode ? AccountInputRules.UsernameMaxLength : AccountInputRules.EmailMaxLength;
             if (_confirmPasswordField != null)
             {
                 VisualElement targetToToggle = _confirmPasswordField;
@@ -372,9 +397,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_statusLabel != null)
             {
                 _statusLabel.style.color = ColTextMuted;
-                _statusLabel.text = registerMode
-                    ? "Crie seu Login e Senha — todo progresso ficará salvo no BD exclusivo desta conta."
-                    : "Entre com seu Login e Senha para carregar o progresso salvo no seu BD.";
+                _statusLabel.text = registerMode ? RegisterStatusHint : LoginStatusHint;
             }
         }
 
@@ -407,6 +430,19 @@ namespace PlanetDiscover.Presentation.UI
             if (!registered)
                 return false;
 
+            CompleteAccountSignIn(account, applyRememberPreference: true);
+            return true;
+        }
+
+        /// <summary>Cadastro com e-mail (obrigatório na conta da VPS).</summary>
+        public bool SubmitRegister(string email, string username, string password, string confirmPassword, out string message)
+        {
+            if (AccountDb == null) AccountDb = new LocalAccountDatabaseService();
+            message = AccountInputRules.ValidateRegistration(email, username, password, confirmPassword);
+            if (message != null) return false;
+            if (_persistentSession == null) return SubmitRegister(username, password, confirmPassword, out message);
+            if (!_persistentSession.Register(email, username, password, confirmPassword, out var account, out message))
+                return false;
             CompleteAccountSignIn(account, applyRememberPreference: true);
             return true;
         }
@@ -460,11 +496,138 @@ namespace PlanetDiscover.Presentation.UI
             OnAccountAuthenticated?.Invoke(account, userRepo);
             OnLoginConfirmed?.Invoke(account.AccountId, account.Username, false);
             _ui.OpenExclusive(ExclusivePanelId.MainMenu);
+            MaybeShowEmailPrompt();
+        }
+
+        // =====================================================================
+        // CONTA SEM E-MAIL — pedido pós-login (volta a cada login até salvar)
+        // =====================================================================
+
+        private IAccountEmailLinking EmailLinking => _persistentSession?.Auth as IAccountEmailLinking;
+
+        public bool IsEmailPromptVisible =>
+            _emailPromptOverlay != null && _emailPromptOverlay.parent != null && _emailPromptOverlay.style.display != DisplayStyle.None;
+
+        private void MaybeShowEmailPrompt()
+        {
+            var linking = EmailLinking;
+            if (linking == null || !linking.NeedsEmail || _mainMenuContainer == null) { HideEmailPrompt(); return; }
+            EnsureEmailPromptBuilt();
+            _emailPromptField.value = string.Empty;
+            _emailPromptStatus.style.color = ColTextMuted;
+            _emailPromptStatus.text = "Seu e-mail vira a identidade da conta. Você só define uma vez.";
+            if (_emailPromptOverlay.parent != _mainMenuContainer) _mainMenuContainer.Add(_emailPromptOverlay);
+            _emailPromptOverlay.style.display = DisplayStyle.Flex;
+            _emailPromptOverlay.BringToFront();
+        }
+
+        public void DismissEmailPrompt() => HideEmailPrompt();
+
+        private void HideEmailPrompt()
+        {
+            if (_emailPromptOverlay != null) _emailPromptOverlay.style.display = DisplayStyle.None;
+        }
+
+        /// <summary>Botão Salvar: valida no cliente, envia à VPS e fecha quando der certo.</summary>
+        public void SubmitEmailPrompt(string email, Action<AuthResult> onFinished = null)
+        {
+            if (_emailPromptInFlight) return;
+            var linking = EmailLinking;
+            string invalid = AccountInputRules.ValidateEmail(email);
+            if (invalid != null || linking == null)
+            {
+                var fail = AuthResult.Fail(invalid ?? VpsAccountBackend.SetEmailOfflineMessage);
+                ShowEmailPromptStatus(fail.Message, ok: false);
+                onFinished?.Invoke(fail);
+                return;
+            }
+            _emailPromptInFlight = true;
+            ShowEmailPromptStatus("Salvando e-mail…", ok: true);
+            linking.SetEmailAsync(email, r =>
+            {
+                _emailPromptInFlight = false;
+                if (r != null && r.Ok)
+                {
+                    if (r.Account != null) ActiveAccount = r.Account;
+                    HideEmailPrompt();
+                }
+                else ShowEmailPromptStatus(r?.Message ?? "Não foi possível salvar o e-mail.", ok: false);
+                onFinished?.Invoke(r ?? AuthResult.Fail("Não foi possível salvar o e-mail."));
+            });
+        }
+
+        private void ShowEmailPromptStatus(string msg, bool ok)
+        {
+            if (_emailPromptStatus == null) return;
+            _emailPromptStatus.text = msg;
+            _emailPromptStatus.style.color = ok ? new Color(0.55f, 0.96f, 0.76f, 1f) : new Color(1.0f, 0.56f, 0.48f, 1f);
+        }
+
+        private void EnsureEmailPromptBuilt()
+        {
+            if (_emailPromptOverlay != null) return;
+            var overlay = new VisualElement { name = "email_prompt_overlay", pickingMode = PickingMode.Position };
+            overlay.style.position = Position.Absolute;
+            overlay.style.left = 0; overlay.style.right = 0; overlay.style.top = 0; overlay.style.bottom = 0;
+            overlay.style.alignItems = Align.Center;
+            overlay.style.justifyContent = Justify.Center;
+            overlay.style.backgroundColor = new Color(0.012f, 0.020f, 0.048f, 0.72f); // véu cósmico sobre o menu
+
+            var card = CreateFrontendCard(440f);
+            card.name = "email_prompt_card";
+            ApplyLoginCardGlassFrame(card);
+
+            var title = new Label("PROTEJA SUA CONTA");
+            title.style.color = ColCyanAccent;
+            title.style.fontSize = 16;
+            title.style.letterSpacing = 2;
+            title.style.unityFontStyleAndWeight = FontStyle.Bold;
+            title.style.unityTextAlign = TextAnchor.MiddleCenter;
+            title.style.marginBottom = 6;
+            card.Add(title);
+
+            var msg = new Label(EmailPromptMessage) { name = "email_prompt_message" };
+            msg.style.color = Color.white;
+            msg.style.fontSize = 13;
+            msg.style.whiteSpace = WhiteSpace.Normal;
+            msg.style.unityTextAlign = TextAnchor.MiddleCenter;
+            msg.style.marginBottom = 12;
+            card.Add(msg);
+
+            var row = CreateArtworkLoginFieldRow("icon_login_user", "E-MAIL", out _emailPromptField, isPassword: false, maxLength: AccountInputRules.EmailMaxLength,
+                onEnterSubmit: () => SubmitEmailPrompt(_emailPromptField.value));
+            row.name = "email_prompt_row";
+            _emailPromptField.name = "email_prompt_field";
+            card.Add(row);
+
+            _emailPromptStatus = CreateStatusBanner("");
+            _emailPromptStatus.name = "email_prompt_status";
+            card.Add(_emailPromptStatus);
+
+            var buttons = new VisualElement();
+            buttons.style.flexDirection = FlexDirection.Row;
+            buttons.style.justifyContent = Justify.SpaceBetween;
+            var save = CreateStyledButton("SALVAR", ButtonVariant.GoldPrimary, () => SubmitEmailPrompt(_emailPromptField.value), height: 42f);
+            save.name = "email_prompt_save_btn";
+            ApplyGoldPrimaryButtonArt(save);
+            save.style.width = Length.Percent(48.5f);
+            save.style.marginBottom = 0;
+            var later = CreateStyledButton("DEPOIS", ButtonVariant.DarkNeutral, DismissEmailPrompt, height: 42f);
+            later.name = "email_prompt_later_btn";
+            later.style.width = Length.Percent(48.5f);
+            later.style.marginBottom = 0;
+            buttons.Add(save);
+            buttons.Add(later);
+            card.Add(buttons);
+
+            overlay.Add(card);
+            _emailPromptOverlay = overlay;
         }
 
 
         private void RequestLogout()
         {
+            HideEmailPrompt();
             CancelPendingPersistentAutoLoginVisual();
             _persistentSession?.SignOut(ActiveAccount != null ? ActiveAccount.AccountId : null);
             LocalAccountDatabaseService.LogoutActiveSession();
@@ -522,7 +685,9 @@ namespace PlanetDiscover.Presentation.UI
         /// Envio do formulário sem bloquear: mostra "Conectando…" + spinner, chama a VPS
         /// e, se o checkbox de 30 dias estiver marcado, promove a sessão antes de entrar.
         /// </summary>
-        public void SubmitAuthAsync(string username, string password, string confirmPassword, bool register, Action<AuthResult> onFinished = null)
+        /// <param name="username">Cadastro: usuário. Login: e-mail ou usuário.</param>
+        /// <param name="email">E-mail do cadastro (obrigatório; ignorado no login).</param>
+        public void SubmitAuthAsync(string username, string password, string confirmPassword, bool register, Action<AuthResult> onFinished = null, string email = null)
         {
             if (_authInFlight) return;
             if (AccountDb == null) AccountDb = new LocalAccountDatabaseService();
@@ -531,6 +696,17 @@ namespace PlanetDiscover.Presentation.UI
                 bool ok = register ? SubmitRegister(username, password, confirmPassword, out string m)
                                    : SubmitLogin(username, password, out m);
                 onFinished?.Invoke(ok ? AuthResult.Success(ActiveAccount, m) : AuthResult.Fail(m));
+                return;
+            }
+
+            // Validação no cliente (mesmas regras do servidor): erro exato na hora, sem ir à rede.
+            string invalid = register
+                ? AccountInputRules.ValidateRegistration(email, username, password, confirmPassword)
+                : AccountInputRules.ValidateLogin(username, password);
+            if (invalid != null)
+            {
+                ShowAuthStatus(invalid, ok: false);
+                onFinished?.Invoke(AuthResult.Fail(invalid));
                 return;
             }
 
@@ -573,7 +749,7 @@ namespace PlanetDiscover.Presentation.UI
             };
 
             if (register)
-                _persistentSession.RegisterAsync(username, password, confirmPassword, onResult);
+                _persistentSession.RegisterAsync(email, username, password, confirmPassword, onResult);
             else
                 _persistentSession.LoginAsync(username, password, onResult);
         }
@@ -648,7 +824,7 @@ namespace PlanetDiscover.Presentation.UI
             string confirm = _confirmPasswordField != null ? _confirmPasswordField.value : pass;
 
             if (_isRegisterTabActive)
-                return SubmitRegister(user, pass, confirm, out statusMessage);
+                return SubmitRegister(_emailField != null ? _emailField.value : string.Empty, user, pass, confirm, out statusMessage);
 
             return SubmitLogin(user, pass, out statusMessage);
         }
@@ -993,7 +1169,22 @@ namespace PlanetDiscover.Presentation.UI
             else if (showingMismatch || (_statusLabel.text != null && _statusLabel.text.StartsWith("Senha muito curta", StringComparison.Ordinal) && pass.Length >= 4))
             {
                 _statusLabel.style.color = ColTextMuted;
-                _statusLabel.text = "Crie seu Login e Senha — todo progresso ficará salvo no BD exclusivo desta conta.";
+                _statusLabel.text = RegisterStatusHint;
+            }
+        }
+
+        /// <summary>Ao sair de um campo do cadastro, mostra na hora o erro exato daquele campo.</summary>
+        private void ValidateRegisterFieldOnBlur(bool emailField)
+        {
+            if (!_isRegisterTabActive || _statusLabel == null) return;
+            string value = emailField ? _emailField?.value : _playerIdField?.value;
+            if (string.IsNullOrWhiteSpace(value)) return;
+            string err = emailField ? AccountInputRules.ValidateEmail(value) : AccountInputRules.ValidateUsername(value);
+            if (err != null) ShowAuthStatus(err, ok: false);
+            else if (_statusLabel.text == AccountInputRules.EmailInvalidMessage || _statusLabel.text == AccountInputRules.UsernameInvalidMessage)
+            {
+                _statusLabel.style.color = ColTextMuted;
+                _statusLabel.text = RegisterStatusHint;
             }
         }
 
@@ -1002,7 +1193,8 @@ namespace PlanetDiscover.Presentation.UI
             string user = _playerIdField != null ? _playerIdField.value : string.Empty;
             string pass = _passwordField != null ? _passwordField.value : string.Empty;
             string confirm = _confirmPasswordField != null ? _confirmPasswordField.value : pass;
-            SubmitAuthAsync(user, pass, confirm, _isRegisterTabActive);
+            string email = _emailField != null ? _emailField.value : string.Empty;
+            SubmitAuthAsync(user, pass, confirm, _isRegisterTabActive, email: email);
         }
 
         // =====================================================================
@@ -1030,7 +1222,7 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        private VisualElement CreateArtworkLoginFieldRow(string iconKey, string labelText, out TextField field, bool isPassword, int maxLength)
+        private VisualElement CreateArtworkLoginFieldRow(string iconKey, string labelText, out TextField field, bool isPassword, int maxLength, Action onEnterSubmit = null)
         {
             var wrapper = new VisualElement();
             wrapper.style.flexDirection = FlexDirection.Column;
@@ -1075,7 +1267,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             field = new TextField { value = "", isPasswordField = isPassword, maxLength = maxLength };
-            StyleDarkTextField(field, TriggerAuthSubmit);
+            StyleDarkTextField(field, onEnterSubmit ?? TriggerAuthSubmit);
             field.AddToClassList("pd-login-art-field");
             field.style.flexGrow = 1;
             field.style.flexShrink = 1;
@@ -1086,7 +1278,7 @@ namespace PlanetDiscover.Presentation.UI
             field.style.marginBottom = 0;
             field.style.height = Length.Percent(100);
             field.style.minHeight = 0;
-            // O rótulo visível é o Label externo (LOGIN DO EXPLORADOR / SENHA).
+            // O rótulo visível é o Label externo (E-MAIL OU USUÁRIO / SENHA).
             // O label nativo do TextField, mesmo vazio, ocupava altura no layout em coluna
             // e empurrava o texto para baixo dentro da moldura de 44px.
             if (field.labelElement != null)
@@ -1435,7 +1627,16 @@ namespace PlanetDiscover.Presentation.UI
             tabsRow.Add(_tabRegisterBtn);
             _loginFormGroup.Add(tabsRow);
 
-            _loginFormGroup.Add(CreateArtworkLoginFieldRow("icon_login_user", "LOGIN DO EXPLORADOR", out _playerIdField, isPassword: false, maxLength: 24));
+            var emailRow = CreateArtworkLoginFieldRow("icon_login_user", "E-MAIL", out _emailField, isPassword: false, maxLength: AccountInputRules.EmailMaxLength);
+            emailRow.name = "email_row";
+            emailRow.style.display = DisplayStyle.None;
+            _loginFormGroup.Add(emailRow);
+            var userRow = CreateArtworkLoginFieldRow("icon_login_user", LoginIdentifierLabel, out _playerIdField, isPassword: false, maxLength: AccountInputRules.EmailMaxLength);
+            userRow.name = "user_row";
+            _playerIdLabel = userRow.Q<Label>();
+            _loginFormGroup.Add(userRow);
+            _emailField.RegisterCallback<FocusOutEvent>(_ => ValidateRegisterFieldOnBlur(emailField: true));
+            _playerIdField.RegisterCallback<FocusOutEvent>(_ => ValidateRegisterFieldOnBlur(emailField: false));
             _loginFormGroup.Add(CreateArtworkLoginFieldRow("icon_login_lock", "SENHA", out _passwordField, isPassword: true, maxLength: 32));
             var confirmRow = CreateArtworkLoginFieldRow("icon_login_lock", "CONFIRMAR SENHA", out _confirmPasswordField, isPassword: true, maxLength: 32);
             confirmRow.name = "confirm_password_row";
@@ -1443,7 +1644,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _loginFormGroup.Add(CreateOrnateAutoLoginCheckbox());
 
-            _statusLabel = CreateStatusBanner("Crie seu Login e Senha — todo progresso ficará salvo no BD exclusivo desta conta.");
+            _statusLabel = CreateStatusBanner(LoginStatusHint);
             _loginFormGroup.Add(_statusLabel);
             _passwordField.RegisterValueChangedCallback(_ => RefreshPasswordMatchHint());
             _confirmPasswordField.RegisterValueChangedCallback(_ => RefreshPasswordMatchHint());
@@ -1600,6 +1801,7 @@ namespace PlanetDiscover.Presentation.UI
             card.Add(exitBtn);
 
             container.Add(card);
+            _mainMenuContainer = container;
             _ui.RegisterPanel(ExclusivePanelId.MainMenu, container);
         }
 

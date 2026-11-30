@@ -13,12 +13,21 @@ export const SESSION_SHORT_MS = 12 * 60 * 60 * 1000;         // 12 horas
 export const MAX_SAVE_BYTES = 8 * 1024 * 1024;
 export const MAX_SLOTS_PER_ACCOUNT = 16;
 const MAX_AUTH_BODY = 16 * 1024;
+export const REGISTER_OK_PER_HOUR = 5;
+export const REGISTER_FAIL_PER_HOUR = 30;
 const USERNAME_RE = /^[\p{L}\p{N}_.\- ]{3,24}$/u;
 const SLOT_RE = /^[a-z0-9_]{1,40}$/;
+// E-mail é a identidade estável da conta (compras/Steam no futuro). Formato simples e seguro.
+const EMAIL_RE = /^[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+const MAX_EMAIL_LEN = 254;
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 // OWASP: argon2id m=12 MiB, t=3, p=1 (VPS com pouca RAM).
 const ARGON_OPTS = { type: argon2.argon2id, memoryCost: 12288, timeCost: 3, parallelism: 1 };
+
+export function normalizeEmail(raw) {
+  return String(raw ?? '').trim().toLowerCase();
+}
 
 export function normalizeUsername(raw) {
   return String(raw ?? '').trim().toLowerCase();
@@ -67,7 +76,13 @@ export function createRateLimiter() {
     return { allowed: b.count <= limit, retryAfterSec: Math.max(1, Math.ceil((b.resetAt - now) / 1000)) };
   }
   function reset(key) { buckets.delete(key); }
-  return { hit, reset };
+  /** Consulta sem contar: allowed=false quando o balde já atingiu o limite. */
+  function peek(key, limit, now = Date.now()) {
+    const b = buckets.get(key);
+    if (!b || b.resetAt <= now) return { allowed: true, retryAfterSec: 1 };
+    return { allowed: b.count < limit, retryAfterSec: Math.max(1, Math.ceil((b.resetAt - now) / 1000)) };
+  }
+  return { hit, reset, peek };
 }
 
 export function openAccountDatabase(dbPath) {
@@ -111,10 +126,29 @@ export function openAccountDatabase(dbPath) {
       PRIMARY KEY (account_id, slot)
     );
   `);
+  migrateAccountsSchema(db);
   if (dbPath !== ':memory:') {
     try { fs.chmodSync(dbPath, 0o600); } catch { /* ignore */ }
   }
   return db;
+}
+
+/**
+ * Migração aditiva (não apaga nada): contas antigas ficam com email/steam_id NULL e
+ * continuam entrando pelo usuário. email = identidade estável (único, sem diferenciar
+ * maiúsculas); steam_id = SteamID64 vinculado no futuro (único quando preenchido).
+ */
+export function migrateAccountsSchema(db) {
+  const cols = new Set(db.prepare('PRAGMA table_info(accounts)').all().map((c) => c.name));
+  const tx = db.transaction(() => {
+    if (!cols.has('email')) db.exec('ALTER TABLE accounts ADD COLUMN email TEXT');
+    if (!cols.has('steam_id')) db.exec('ALTER TABLE accounts ADD COLUMN steam_id TEXT');
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_email ON accounts(email COLLATE NOCASE) WHERE email IS NOT NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_steam_id ON accounts(steam_id) WHERE steam_id IS NOT NULL;
+    `);
+  });
+  tx();
 }
 
 export function createAccountStore(db, { now = () => new Date() } = {}) {
@@ -124,11 +158,13 @@ export function createAccountStore(db, { now = () => new Date() } = {}) {
 
   const q = {
     accByNorm: db.prepare('SELECT * FROM accounts WHERE username_norm = ?'),
+    accByEmail: db.prepare('SELECT * FROM accounts WHERE email = ? COLLATE NOCASE'),
     accById: db.prepare('SELECT * FROM accounts WHERE id = ?'),
-    insAcc: db.prepare(`INSERT INTO accounts (id, username, username_norm, display_name, password_hash, created_at, updated_at, last_login_at)
-                        VALUES (@id, @username, @username_norm, @display_name, @password_hash, @now, @now, @now)`),
+    insAcc: db.prepare(`INSERT INTO accounts (id, username, username_norm, display_name, password_hash, created_at, updated_at, last_login_at, email)
+                        VALUES (@id, @username, @username_norm, @display_name, @password_hash, @now, @now, @now, @email)`),
     touchLogin: db.prepare('UPDATE accounts SET last_login_at = ? WHERE id = ?'),
     setPw: db.prepare('UPDATE accounts SET password_hash = ?, updated_at = ? WHERE id = ?'),
+    setEmailOnce: db.prepare('UPDATE accounts SET email = ?, updated_at = ? WHERE id = ? AND email IS NULL'),
     delAcc: db.prepare('DELETE FROM accounts WHERE id = ?'),
     insSess: db.prepare(`INSERT INTO sessions (account_id, token_hash, remember, created_at, expires_at, last_used_at)
                          VALUES (?, ?, ?, ?, ?, ?)`),
@@ -149,7 +185,7 @@ export function createAccountStore(db, { now = () => new Date() } = {}) {
   const iso = () => now().toISOString();
 
   function publicAccount(row) {
-    return { accountId: row.id, username: row.username, displayName: row.display_name, createdAt: row.created_at };
+    return { accountId: row.id, username: row.username, displayName: row.display_name, email: row.email ?? null, createdAt: row.created_at };
   }
 
   function issueSession(accountId, remember) {
@@ -162,9 +198,19 @@ export function createAccountStore(db, { now = () => new Date() } = {}) {
 
   function validateUsername(username) {
     const clean = String(username ?? '').trim();
-    if (!USERNAME_RE.test(clean)) return { error: 'Login inválido: use 3 a 24 letras, números, espaço, _ . -' };
+    if (!USERNAME_RE.test(clean)) return { error: 'Usuário inválido: use 3 a 24 letras, números, espaço, _ . - (o e-mail vai no campo E-MAIL).' };
     return { clean };
   }
+
+  function validateEmail(email) {
+    const clean = normalizeEmail(email);
+    if (!clean) return { error: 'Informe seu e-mail para criar a conta.', code: 'email_required' };
+    if (clean.length > MAX_EMAIL_LEN || !EMAIL_RE.test(clean)) return { error: 'E-mail inválido. Exemplo: nome@exemplo.com', code: 'invalid_email' };
+    return { clean };
+  }
+
+  const emailTaken = () => ({ status: 409, body: { ok: false, error: 'Este e-mail já tem uma conta. Use a aba ENTRAR.', code: 'email_taken' } });
+  const usernameTaken = (u) => ({ status: 409, body: { ok: false, error: `O usuário '${u}' já existe. Escolha outro.`, code: 'username_taken' } });
 
   function validatePassword(pw) {
     if (typeof pw !== 'string' || pw.length < 6 || pw.length > 128) {
@@ -176,24 +222,25 @@ export function createAccountStore(db, { now = () => new Date() } = {}) {
   return {
     db,
 
-    async register({ username, password, displayName, remember30d }) {
+    async register({ email, username, password, displayName, remember30d }) {
+      const em = validateEmail(email);
+      if (em.error) return { status: 400, body: { ok: false, error: em.error, code: em.code } };
       const u = validateUsername(username);
       if (u.error) return { status: 400, body: { ok: false, error: u.error, code: 'invalid_username' } };
       const pwErr = validatePassword(password);
       if (pwErr) return { status: 400, body: { ok: false, error: pwErr, code: 'invalid_password' } };
       const norm = normalizeUsername(u.clean);
-      if (q.accByNorm.get(norm)) {
-        return { status: 409, body: { ok: false, error: `O login '${u.clean}' já existe.`, code: 'username_taken' } };
-      }
+      if (q.accByEmail.get(em.clean)) return emailTaken();
+      if (q.accByNorm.get(norm)) return usernameTaken(u.clean);
       let dn = String(displayName ?? '').trim() || u.clean;
       if (dn.length > 32) dn = dn.slice(0, 32);
       const hash = await hashLimit(() => argon2.hash(password, ARGON_OPTS));
       const id = newAccountId();
       try {
-        q.insAcc.run({ id, username: u.clean, username_norm: norm, display_name: dn, password_hash: hash, now: iso() });
+        q.insAcc.run({ id, username: u.clean, username_norm: norm, display_name: dn, password_hash: hash, now: iso(), email: em.clean });
       } catch (e) {
         if (String(e.code).startsWith('SQLITE_CONSTRAINT')) {
-          return { status: 409, body: { ok: false, error: `O login '${u.clean}' já existe.`, code: 'username_taken' } };
+          return /email/i.test(String(e.message)) ? emailTaken() : usernameTaken(u.clean);
         }
         throw e;
       }
@@ -201,9 +248,12 @@ export function createAccountStore(db, { now = () => new Date() } = {}) {
       return { status: 201, body: { ok: true, account: publicAccount(q.accById.get(id)), ...session } };
     },
 
-    async verifyCredentials(username, password) {
-      const norm = normalizeUsername(username);
-      const row = norm ? q.accByNorm.get(norm) : null;
+    /** identifier = e-mail (tem '@') ou usuário. */
+    async verifyCredentials(identifier, password) {
+      const raw = String(identifier ?? '').trim();
+      let row = null;
+      if (raw.includes('@')) row = q.accByEmail.get(normalizeEmail(raw)) ?? null;
+      else { const norm = normalizeUsername(raw); row = norm ? q.accByNorm.get(norm) : null; }
       if (!row || typeof password !== 'string' || password.length === 0 || password.length > 128) {
         // Mesmo custo de tempo para usuário inexistente.
         await hashLimit(async () => { try { await argon2.verify(await dummyHash(), 'x' + String(password ?? '')); } catch { /* */ } });
@@ -213,9 +263,10 @@ export function createAccountStore(db, { now = () => new Date() } = {}) {
       return ok ? row : null;
     },
 
-    async login({ username, password, remember30d }) {
-      const row = await this.verifyCredentials(username, password);
-      if (!row) return { status: 401, body: { ok: false, error: 'Login ou senha incorretos.', code: 'invalid_credentials' } };
+    async login({ login, email, username, password, remember30d }) {
+      const identifier = loginIdentifier({ login, email, username });
+      const row = await this.verifyCredentials(identifier, password);
+      if (!row) return { status: 401, body: { ok: false, error: 'E-mail/usuário ou senha incorretos.', code: 'invalid_credentials' } };
       q.touchLogin.run(iso(), row.id);
       const session = issueSession(row.id, !!remember30d);
       return { status: 200, body: { ok: true, account: publicAccount(row), ...session } };
@@ -253,6 +304,26 @@ export function createAccountStore(db, { now = () => new Date() } = {}) {
       if (all) q.delSessByAcc.run(auth.account.id);
       else q.delSessByHash.run(auth.session.token_hash);
       return { status: 200, body: { ok: true } };
+    },
+
+    /** Conta antiga sem e-mail: define o e-mail UMA vez (mesmas regras do cadastro). */
+    setEmail(auth, { email } = {}) {
+      if (auth.account.email) {
+        return { status: 409, body: { ok: false, error: 'Esta conta já tem e-mail.', code: 'email_already_set' } };
+      }
+      const em = validateEmail(email);
+      if (em.error) return { status: 400, body: { ok: false, error: em.error, code: em.code } };
+      const other = q.accByEmail.get(em.clean);
+      if (other && other.id !== auth.account.id) return emailTaken();
+      let changed;
+      try {
+        changed = q.setEmailOnce.run(em.clean, iso(), auth.account.id).changes;
+      } catch (e) {
+        if (String(e.code).startsWith('SQLITE_CONSTRAINT')) return emailTaken();
+        throw e;
+      }
+      if (changed !== 1) return { status: 409, body: { ok: false, error: 'Esta conta já tem e-mail.', code: 'email_already_set' } };
+      return { status: 200, body: { ok: true, account: publicAccount(q.accById.get(auth.account.id)) } };
     },
 
     async changePassword(auth, { currentPassword, newPassword, remember30d }) {
@@ -382,6 +453,15 @@ async function readJsonBody(req, limit) {
   }
 }
 
+/** Campo de login: aceita "login", "email" ou "username" (builds antigos mandam só username). */
+export function loginIdentifier(body) {
+  for (const k of ['login', 'email', 'username']) {
+    const v = String(body?.[k] ?? '').trim();
+    if (v) return v;
+  }
+  return '';
+}
+
 function bearer(req) {
   const h = req.headers.authorization || '';
   const m = /^Bearer\s+([A-Za-z0-9_\-]{20,200})$/.exec(h);
@@ -420,17 +500,30 @@ export function createAccountHttpHandler(store, { trustProxy = false, limiter = 
       const method = req.method;
 
       if (method === 'POST' && pathname === '/api/account/register') {
-        const r = limiter.hit(`reg:${ip}`, 5, 60 * 60 * 1000);
-        if (!r.allowed) { limited(res, r); return true; }
-        const body = await readJsonBody(req, MAX_AUTH_BODY);
-        const out = await store.register(body);
+        // Só cadastros bem-sucedidos contam no limite de 5/h por IP; erros de digitação
+        // contam num teto anti-abuso separado e generoso (30/h por IP).
+        const HOUR = 60 * 60 * 1000;
+        const okKey = `reg-ok:${ip}`, failKey = `reg-fail:${ip}`;
+        const rOk = limiter.peek(okKey, REGISTER_OK_PER_HOUR);
+        if (!rOk.allowed) { limited(res, rOk); return true; }
+        const rFail = limiter.peek(failKey, REGISTER_FAIL_PER_HOUR);
+        if (!rFail.allowed) { limited(res, rFail); return true; }
+        let out;
+        try {
+          out = await store.register(await readJsonBody(req, MAX_AUTH_BODY));
+        } catch (e) {
+          if (e instanceof HttpError) limiter.hit(failKey, REGISTER_FAIL_PER_HOUR, HOUR);
+          throw e;
+        }
+        if (out.status === 201) limiter.hit(okKey, REGISTER_OK_PER_HOUR, HOUR);
+        else if (out.status < 500) limiter.hit(failKey, REGISTER_FAIL_PER_HOUR, HOUR);
         send(res, out.status, out.body);
         return true;
       }
 
       if (method === 'POST' && pathname === '/api/account/login') {
         const body = await readJsonBody(req, MAX_AUTH_BODY);
-        const userKey = normalizeUsername(body.username).slice(0, 64);
+        const userKey = normalizeUsername(loginIdentifier(body)).slice(0, 64);
         const rIp = limiter.hit(`login-ip:${ip}`, 30, 15 * 60 * 1000);
         const rUser = limiter.hit(`login-user:${ip}:${userKey}`, 8, 15 * 60 * 1000);
         const rAll = limiter.hit(`login-user-all:${userKey}`, 40, 15 * 60 * 1000); // contra força bruta distribuída
@@ -459,6 +552,10 @@ export function createAccountHttpHandler(store, { trustProxy = false, limiter = 
       else if (method === 'POST' && pathname === '/api/account/logout') {
         const body = await readJsonBody(req, MAX_AUTH_BODY);
         out = store.logout(auth, { all: body.all === true });
+      } else if (method === 'POST' && pathname === '/api/account/email') {
+        const r = limiter.hit(`email:${auth.account.id}`, 10, 15 * 60 * 1000);
+        if (!r.allowed) { limited(res, r); return true; }
+        out = store.setEmail(auth, await readJsonBody(req, MAX_AUTH_BODY));
       } else if (method === 'POST' && pathname === '/api/account/change-password') {
         const r = limiter.hit(`chpw:${auth.account.id}`, 5, 15 * 60 * 1000);
         if (!r.allowed) { limited(res, r); return true; }
