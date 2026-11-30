@@ -100,7 +100,7 @@ namespace PlanetDiscover.Editor
             Vector3 r = Vector3.Cross(Vector3.up, f);
             float sy = hill.KneelStoneY;
             // 01: como o print do vídeo (de frente, levemente abaixo da linha dos olhos)
-            DiagnosePurple(log, seat + f * 4.3f + r * 0.25f + Vector3.up * (sy - seat.y + 1.15f), new Vector3(seat.x, sy + 0.58f, seat.z), 40f);
+            DiagnosePurple(log, seat + f * 4.3f + r * 0.25f + Vector3.up * (sy - seat.y + 1.15f), new Vector3(seat.x, sy + 0.58f, seat.z), 40f, outDir);
             Shot(outDir, "01_pose_chegada_ajoelhado.png", seat + f * 4.3f + r * 0.25f + Vector3.up * (sy - seat.y + 1.15f), new Vector3(seat.x, sy + 0.58f, seat.z), 40f, hideUi: true,
                 () => kneel?.EvaluateAt(1.1f), mentor, ctrl.HeroTransform);
             Shot(outDir, "01b_pose_chegada_aberta.png", seat + f * 6.4f - r * 1.6f + Vector3.up * (sy - seat.y + 2.1f), new Vector3(seat.x, sy + 0.55f, seat.z), 40f, hideUi: true,
@@ -143,6 +143,21 @@ namespace PlanetDiscover.Editor
             ctrl.Party.Dialogue.CompleteTyping();
             ctrl.Party.Dialogue.SnapVisible();
             Shot(outDir, "04_dialogo_valerius.png", cpos, clook, 38f, hideUi: false, null, mentor, hero, ctrl.Party);
+            var vr = ctrl.Party.ValeriusDialoguePortrait;
+            if (vr != null && vr.Model != null)
+            {
+                var srcMats = new HashSet<Material>();
+                if (vr.SceneSource != null) foreach (var rr in vr.SceneSource.GetComponentsInChildren<Renderer>(true)) foreach (var mm in rr.sharedMaterials) if (mm != null) srcMats.Add(mm);
+                int same = 0, tot = 0;
+                foreach (var rr in vr.Model.GetComponentsInChildren<Renderer>(true)) foreach (var mm in rr.sharedMaterials) { tot++; if (mm != null && srcMats.Contains(mm)) same++; }
+                var prevA = RenderTexture.active; RenderTexture.active = vr.Texture;
+                var rt = new Texture2D(vr.Texture.width, vr.Texture.height, TextureFormat.RGBA32, false); rt.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); rt.Apply();
+                RenderTexture.active = prevA;
+                Color sum = Color.clear; int solid = 0; foreach (var c in rt.GetPixels()) if (c.a > 0.5f) { sum += c; solid++; }
+                File.WriteAllBytes(Path.Combine(outDir, "04b_retrato_valerius_rt.png"), rt.EncodeToPNG());
+                UnityEngine.Object.DestroyImmediate(rt);
+                log.AppendLine($"  retrato: fonte={(vr.SceneSource != null ? vr.SceneSource.name : "prefab")} materiaisIguais={same}/{tot} corMedia={(solid > 0 ? sum / solid : Color.clear)} solid={solid}");
+            }
             ctrl.Party.OnDialogueAdvance();
             if (ctrl.Party.Dialogue.IsTyping) ctrl.Party.Dialogue.CompleteTyping();
             ctrl.Party.Dialogue.SnapVisible();
@@ -272,69 +287,47 @@ namespace PlanetDiscover.Editor
 
         private static bool IsPurple(Color c) => c.r > c.g + 0.015f && c.b > c.g + 0.01f && c.g < 0.06f && c.r < 0.45f;
 
-        private static void DiagnosePurple(StringBuilder log, Vector3 pos, Vector3 look, float fov)
+        private static void DiagnosePurple(StringBuilder log, Vector3 pos, Vector3 look, float fov, string outDir)
         {
             try
             {
-                int baseN = CountPurple(pos, look, fov, out var baseTex);
-                log.AppendLine($"PURPLE base={baseN} px (de {(W / 4) * (H / 4)})");
-                // amostras de pixel roxo → renderers cujo bounds cruza o raio
-                var cand = new Dictionary<Renderer, int>();
-                var all = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
-                int samples = 0;
-                for (int y = 0; y < H / 4 && samples < 60; y += 9)
-                for (int x = 0; x < W / 4 && samples < 60; x += 13)
+                var sh = RenderSettings.ambientProbe;
+                var shOut = new Color[1];
+                sh.Evaluate(new[] { Vector3.up }, shOut);
+                log.AppendLine($"PURPLE pre: ambientProbe(up)={shOut[0]} sun={(RenderSettings.sun != null ? RenderSettings.sun.name + " " + RenderSettings.sun.intensity : "null")} shadows={QualitySettings.shadows}");
+                int n1 = CountPurple(pos, look, fov, out var t1);
+                Color sample = Color.clear;
+                for (int i = 0; i < t1.width * t1.height && sample == Color.clear; i += 97) { var c = t1.GetPixel(i % t1.width, i / t1.width); if (IsPurple(c)) sample = c; }
+                File.WriteAllBytes(Path.Combine(outDir, "00_diag_primeiro_render.png"), t1.EncodeToPNG());
+                UnityEngine.Object.DestroyImmediate(t1);
+                int n2 = CountPurple(pos, look, fov, out var t2); UnityEngine.Object.DestroyImmediate(t2);
+                sh = RenderSettings.ambientProbe; sh.Evaluate(new[] { Vector3.up }, shOut);
+                log.AppendLine($"PURPLE render1={n1} render2={n2} (de {(W / 4) * (H / 4)}) amostra={sample} ambientProbe(up) depois={shOut[0]}");
+
+                // é por câmera (histórico da 1ª renderização de cada câmera) ou global? câmera nova idêntica:
+                string Fresh(string tag, Action<Camera, UniversalAdditionalCameraData> tweak)
                 {
-                    if (!IsPurple(baseTex.GetPixel(x, y))) continue;
-                    samples++;
-                    var ray = _cam.ScreenPointToRay(new Vector3(x * 4 + 2, y * 4 + 2, 0));
-                    foreach (var r in all)
-                    {
-                        if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
-                        if ((_cam.cullingMask & (1 << r.gameObject.layer)) == 0) continue;
-                        if (r.bounds.IntersectRay(ray, out float d) && d < 400f) cand[r] = cand.TryGetValue(r, out int k) ? k + 1 : 1;
-                    }
+                    var go = UnityEngine.Object.Instantiate(_cam.gameObject);
+                    foreach (var mb in go.GetComponents<MonoBehaviour>()) if (!(mb is UniversalAdditionalCameraData)) UnityEngine.Object.DestroyImmediate(mb);
+                    var cam = go.GetComponent<Camera>();
+                    var data = go.GetComponent<UniversalAdditionalCameraData>();
+                    cam.targetTexture = _rt;
+                    tweak?.Invoke(cam, data);
+                    var keep = _cam; _cam = cam;
+                    int a1 = CountPurple(pos, look, fov, out var x1); UnityEngine.Object.DestroyImmediate(x1);
+                    int a2 = CountPurple(pos, look, fov, out var x2); UnityEngine.Object.DestroyImmediate(x2);
+                    _cam = keep;
+                    UnityEngine.Object.DestroyImmediate(go);
+                    return $"  fresh[{tag}] r1={a1} r2={a2}";
                 }
-                var list = new List<KeyValuePair<Renderer, int>>(cand);
-                list.Sort((a, b) => b.Value.CompareTo(a.Value));
-                int tested = 0;
-                foreach (var kv in list)
-                {
-                    if (tested++ >= 40) break;
-                    var r = kv.Key;
-                    r.enabled = false;
-                    int n = CountPurple(pos, look, fov, out var t2);
-                    UnityEngine.Object.DestroyImmediate(t2);
-                    r.enabled = true;
-                    var m = r.sharedMaterial;
-                    string path = r.transform.name; var pp = r.transform.parent; int depth = 0;
-                    while (pp != null && depth++ < 4) { path = pp.name + "/" + path; pp = pp.parent; }
-                    log.AppendLine($"  cand hits={kv.Value} purpleSem={n} ({(baseN > 0 ? 100f * (baseN - n) / baseN : 0f):F0}% a menos) {path} type={r.GetType().Name} layer={r.gameObject.layer} mat={(m != null ? m.name : "null")} shader={(m != null && m.shader != null ? m.shader.name : "null")} supported={(m != null && m.shader != null && m.shader.isSupported)}");
-                    if (baseN > 0 && (baseN - n) > baseN * 0.2f && m != null)
-                    {
-                        log.AppendLine($"    keywords=[{string.Join(",", m.shaderKeywords)}] mats={r.sharedMaterials.Length}");
-                        foreach (var nm in m.GetTexturePropertyNames()) log.AppendLine($"    tex {nm}={(m.GetTexture(nm) != null ? m.GetTexture(nm).name : "null")}");
-                        var mf = r.GetComponent<MeshFilter>();
-                        if (mf != null && mf.sharedMesh != null)
-                        {
-                            var mesh = mf.sharedMesh;
-                            log.AppendLine($"    mesh={mesh.name} verts={mesh.vertexCount} hasColors={mesh.colors32 != null && mesh.colors32.Length > 0} hasNormals={mesh.normals != null && mesh.normals.Length > 0} hasTangents={mesh.tangents != null && mesh.tangents.Length > 0} uv={mesh.uv != null && mesh.uv.Length > 0} readable={mesh.isReadable}");
-                            if (mesh.isReadable && mesh.normals.Length > 0)
-                            {
-                                int down = 0; foreach (var nn in mesh.normals) if (nn.y < 0f) down++;
-                                log.AppendLine($"    normals y<0: {down}/{mesh.normals.Length}");
-                            }
-                        }
-                        foreach (var fp in new[] { "_BaseColor", "_RockTint", "_SandTint", "_CaveTint", "_TopRimColor", "_VeinGlowColor" })
-                            if (m.HasProperty(fp)) log.AppendLine($"    {fp}={m.GetColor(fp)}");
-                        foreach (var fp in new[] { "_NormalStrength", "_HeightGradDark", "_AOStrength", "_KindBrightness", "_RockSmoothness", "_SandSmoothness" })
-                            if (m.HasProperty(fp)) log.AppendLine($"    {fp}={m.GetFloat(fp)}");
-                    }
-                }
-                UnityEngine.Object.DestroyImmediate(baseTex);
-                log.AppendLine($"  fog={RenderSettings.fog} fogColor={RenderSettings.fogColor} mode={RenderSettings.fogMode} ambient={RenderSettings.ambientMode} ambientSky={RenderSettings.ambientSkyColor} ambientGround={RenderSettings.ambientGroundColor} skybox={(RenderSettings.skybox != null ? RenderSettings.skybox.name + "/" + RenderSettings.skybox.shader.name : "null")} reflMode={RenderSettings.defaultReflectionMode}");
+                log.AppendLine(Fresh("igual", null));
+                log.AppendLine(Fresh("semPost", (c, d) => { if (d != null) d.renderPostProcessing = false; }));
+                log.AppendLine(Fresh("semAA", (c, d) => { if (d != null) d.antialiasing = AntialiasingMode.None; }));
+                log.AppendLine(Fresh("semSombra", (c, d) => { if (d != null) d.renderShadows = false; }));
+                log.AppendLine(Fresh("semOpaqueTex", (c, d) => { if (d != null) { d.requiresDepthOption = CameraOverrideOption.Off; d.requiresColorOption = CameraOverrideOption.Off; } }));
+                log.AppendLine($"  fog={RenderSettings.fog} fogColor={RenderSettings.fogColor} ambient={RenderSettings.ambientMode} skybox={(RenderSettings.skybox != null ? RenderSettings.skybox.name : "null")}");
             }
-            catch (Exception e) { log.AppendLine("PURPLE diag erro " + e.Message); }
+            catch (Exception e) { log.AppendLine("PURPLE diag erro " + e); }
         }
     }
 }

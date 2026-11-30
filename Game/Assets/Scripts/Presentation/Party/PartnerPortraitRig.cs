@@ -162,9 +162,11 @@ namespace PlanetDiscover.Presentation.Party
             if (LavaLight)
             {
                 // lava: chave laranja vindo de baixo/frente (a lâmina), contraluz frio e um preenchimento quente fraco
-                AddLight("LavaKey", new Vector3(-0.9f, 1.15f, -1.3f), new Color(1f, 0.46f, 0.14f), 10f, 5f);
-                AddLight("WarmTop", new Vector3(-1.2f, 2.5f, -1.4f), new Color(1f, 0.78f, 0.55f), 4.5f, 6f);
-                AddLight("RimLight", new Vector3(1.3f, 2.2f, 1.5f), new Color(0.45f, 0.75f, 1f), 7f, 6f);
+                // metal escuro reflete a cor da luz: intensidades baixas para a armadura continuar ESCURA (como na cena),
+                // com o calor vindo de baixo (lâmina/lava) e as rachaduras emissivas fazendo o resto
+                AddLight("LavaKey", new Vector3(-0.8f, 0.9f, -1.2f), new Color(1f, 0.42f, 0.12f), 2.6f, 4f);
+                AddLight("SoftTop", new Vector3(-1.1f, 2.6f, -1.5f), new Color(0.85f, 0.78f, 0.72f), 1.3f, 6f);
+                AddLight("RimLight", new Vector3(1.3f, 2.2f, 1.5f), new Color(0.45f, 0.7f, 1f), 3.2f, 6f);
             }
             else
             {

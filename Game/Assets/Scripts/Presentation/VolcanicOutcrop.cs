@@ -145,11 +145,11 @@ namespace PlanetDiscover.Presentation
                 verts[i] = v * (1f + jag * n * 0.6f + jag * 0.25f * ((float)rng.NextDouble() - 0.5f));
             }
             // clivagens planares (faces retas de basalto) — várias e de tamanhos diferentes
-            int nc = cuts + 2;
+            int nc = cuts + 4;
             for (int k = 0; k < nc; k++)
             {
                 Vector3 n = new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() * 0.9f - 0.2f, (float)rng.NextDouble() - 0.5f).normalized;
-                float d = 0.68f + (float)rng.NextDouble() * 0.24f;
+                float d = 0.52f + (float)rng.NextDouble() * 0.33f;
                 for (int i = 0; i < verts.Count; i++)
                 {
                     float sd = Vector3.Dot(verts[i], n);
@@ -185,7 +185,7 @@ namespace PlanetDiscover.Presentation
                 faceN[t / 3] = fn; // área embutida
                 for (int c = 0; c < 3; c++) (vFaces[tris[t + c]] ??= new List<int>()).Add(t / 3);
             }
-            const float smoothCos = 0.80f; // ~37°
+            const float smoothCos = 0.94f; // ~20°: arestas de clivagem vivas, micro-curvatura só dentro da face
             var pos = new List<Vector3>(tris.Count);
             var nor = new List<Vector3>(tris.Count);
             var uv = new List<Vector2>(tris.Count);
@@ -342,7 +342,7 @@ namespace PlanetDiscover.Presentation
             var al = new Color[N * N];
             var em = new Color[N * N];
             var hgt = new float[N * N];
-            Color dark = new Color(0.085f, 0.078f, 0.080f), mid = new Color(0.20f, 0.175f, 0.165f), dust = new Color(0.36f, 0.27f, 0.20f);
+            Color dark = new Color(0.10f, 0.092f, 0.090f), mid = new Color(0.25f, 0.215f, 0.195f), dust = new Color(0.40f, 0.31f, 0.23f);
             for (int py = 0; py < N; py++)
             for (int px = 0; px < N; px++)
             {
@@ -378,8 +378,8 @@ namespace PlanetDiscover.Presentation
                 float edge = f2 - f1;
                 float groove = Mathf.Clamp01(1f - edge / 0.008f);
                 // veio aceso: só ~1 em 6 células E só onde a máscara de baixa frequência deixa (trechos curtos, não grade)
-                bool active = ((i1 * 13 + 5) % 6) == 0;
-                float mask = Mathf.Clamp01((ValueNoise(u * 3f, w * 3f, 3, 61) - 0.58f) * 5f);
+                bool active = ((i1 * 13 + 5) % 4) == 0;
+                float mask = Mathf.Clamp01((ValueNoise(u * 3f, w * 3f, 3, 61) - 0.5f) * 5f);
                 float core = active ? Mathf.Clamp01(1f - edge / 0.0032f) * mask : 0f;
                 float halo = active ? Mathf.Clamp01(1f - edge / 0.012f) * mask : 0f;
                 float flicker = 0.6f + 0.4f * ValueNoise(u * 16f, w * 16f, 16, 23);
