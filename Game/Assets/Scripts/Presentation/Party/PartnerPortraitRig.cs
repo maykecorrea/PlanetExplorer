@@ -70,22 +70,39 @@ namespace PlanetDiscover.Presentation.Party
         {
             var inst = Instantiate(src);
             inst.SetActive(true);
+            foreach (var cv in inst.GetComponentsInChildren<Canvas>(true)) if (cv != null) DestroyImmediate(cv.gameObject);
             for (int pass = 0; pass < 4; pass++)
             {
                 bool left = false;
-                foreach (var mb in inst.GetComponentsInChildren<MonoBehaviour>(true))
+                foreach (var mb in inst.GetComponentsInChildren<Behaviour>(true))
                 {
-                    if (mb == null) continue;
-                    try { DestroyImmediate(mb); } catch { left = true; }
+                    if (mb == null || mb is Animator) continue;
+                    if (IsRequiredByOther(mb)) { left = true; continue; } // tira o dependente primeiro (sem erro no log)
+                    DestroyImmediate(mb);
                 }
                 if (!left) break;
             }
-            foreach (var cv in inst.GetComponentsInChildren<Canvas>(true)) if (cv != null) DestroyImmediate(cv.gameObject);
             foreach (var l in inst.GetComponentsInChildren<Light>(true)) DestroyImmediate(l);
             foreach (var c in inst.GetComponentsInChildren<Collider>(true)) DestroyImmediate(c);
-            foreach (var a in inst.GetComponentsInChildren<AudioSource>(true)) DestroyImmediate(a);
+            foreach (var rb in inst.GetComponentsInChildren<Rigidbody>(true)) if (!IsRequiredByOther(rb)) DestroyImmediate(rb);
             foreach (var smr in inst.GetComponentsInChildren<SkinnedMeshRenderer>(true)) smr.updateWhenOffscreen = true;
             return inst;
+        }
+
+        private static bool IsRequiredByOther(Component c)
+        {
+            var t = c.GetType();
+            foreach (var other in c.GetComponents<Component>())
+            {
+                if (other == null || other == c) continue;
+                foreach (RequireComponent rq in other.GetType().GetCustomAttributes(typeof(RequireComponent), true))
+                {
+                    if ((rq.m_Type0 != null && rq.m_Type0.IsAssignableFrom(t)) || (rq.m_Type1 != null && rq.m_Type1.IsAssignableFrom(t))
+                        || (rq.m_Type2 != null && rq.m_Type2.IsAssignableFrom(t)))
+                        return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>Fundo transparente (retrato sem moldura recortado sobre a caixa de diálogo).</summary>

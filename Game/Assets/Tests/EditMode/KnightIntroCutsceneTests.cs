@@ -337,6 +337,80 @@ namespace PlanetDiscover.Tests.EditMode
             }
         }
 
+        [Test]
+        public void RetratoDoValerius_UsaAMesmaMalhaEMateriaisDaCena_CorMediaBate()
+        {
+            // "Valerius da cena": prefab com os materiais que a cena aplica (armadura escura). O retrato tem de herdar
+            // exatamente esses materiais — nada do prefab cru dourado/prateado nem da arte 2D.
+            var prefab = Resources.Load<GameObject>(PlanetDiscover.Presentation.Party.PartnerPortraitRig.ValeriusModelPath);
+            Assert.IsNotNull(prefab);
+            var scene = Object.Instantiate(prefab);
+            scene.name = "NPC_ValeriusKorr_Leste";
+            var dark = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "SceneDarkLavaArmour" };
+            dark.SetColor("_BaseColor", new Color(0.09f, 0.075f, 0.07f));
+            if (dark.HasProperty("_BaseMap")) dark.SetTexture("_BaseMap", null);
+            dark.SetFloat("_Metallic", 0.2f); dark.SetFloat("_Smoothness", 0.3f);
+            var sceneMeshes = new HashSet<Mesh>();
+            foreach (var r in scene.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++) mats[i] = dark;
+                r.sharedMaterials = mats;
+                if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null) sceneMeshes.Add(smr.sharedMesh);
+                if (r.TryGetComponent<MeshFilter>(out var mf) && mf.sharedMesh != null) sceneMeshes.Add(mf.sharedMesh);
+            }
+            var rig = PlanetDiscover.Presentation.Party.PartnerPortraitRig.CreateFromSceneInstance(null, "ValeriusScenePortraitTest", scene,
+                PartyCompanionIds.ValeriusLegendaryId, 128);
+            var raw = PlanetDiscover.Presentation.Party.PartnerPortraitRig.Create(null, "ValeriusRawPortraitTest",
+                PlanetDiscover.Presentation.Party.PartnerPortraitRig.ValeriusModelPath, PartyCompanionIds.ValeriusLegendaryId, 128, transparentBackground: true);
+            try
+            {
+                Assert.IsTrue(rig.HasModel);
+                Assert.AreSame(scene, rig.SceneSource);
+                Assert.IsTrue(rig.LavaLight, "luz quente de lava");
+                Assert.AreEqual(0f, rig.PortraitCamera.backgroundColor.a, 1e-4f, "fundo transparente");
+                int rends = 0;
+                foreach (var r in rig.Model.GetComponentsInChildren<Renderer>(true))
+                {
+                    rends++;
+                    foreach (var m in r.sharedMaterials) Assert.AreSame(dark, m, "retrato usa o MESMO material da cena: " + r.name);
+                    if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null) Assert.IsTrue(sceneMeshes.Contains(smr.sharedMesh), "mesma malha");
+                }
+                Assert.Greater(rends, 0);
+                Assert.AreEqual(0, rig.Model.GetComponentsInChildren<Collider>(true).Length, "cópia sem colisão");
+
+                Color avgScene = AvgSolid(rig, out int solidScene);
+                Color avgRaw = AvgSolid(raw, out _);
+                Assert.Greater(solidScene, 128 * 128 * 0.08f, "busto aparece");
+                float lumScene = avgScene.r * 0.3f + avgScene.g * 0.59f + avgScene.b * 0.11f;
+                float lumRaw = avgRaw.r * 0.3f + avgRaw.g * 0.59f + avgRaw.b * 0.11f;
+                Assert.Less(lumScene, lumRaw, "armadura escura da cena, não o prefab claro/dourado");
+                Assert.GreaterOrEqual(avgScene.r, avgScene.b, "luz quente (lava) domina sobre o frio");
+            }
+            finally
+            {
+                Object.DestroyImmediate(rig.gameObject);
+                Object.DestroyImmediate(raw.gameObject);
+                Object.DestroyImmediate(scene);
+                Object.DestroyImmediate(dark);
+            }
+        }
+
+        private static Color AvgSolid(PlanetDiscover.Presentation.Party.PartnerPortraitRig rig, out int solid)
+        {
+            rig.RenderNow(0.2f);
+            var prev = RenderTexture.active;
+            RenderTexture.active = rig.Texture;
+            var read = new Texture2D(rig.Texture.width, rig.Texture.height, TextureFormat.RGBA32, false);
+            read.ReadPixels(new Rect(0, 0, rig.Texture.width, rig.Texture.height), 0, 0);
+            read.Apply();
+            RenderTexture.active = prev;
+            Color sum = Color.clear; solid = 0;
+            foreach (var c in read.GetPixels()) if (c.a > 0.5f) { sum += c; solid++; }
+            Object.DestroyImmediate(read);
+            return solid > 0 ? sum / solid : Color.clear;
+        }
+
         /// <summary>Bounds mundial pelas malhas (o bounds do Renderer pode estar desatualizado em edit mode).</summary>
         private static Bounds MeshWorldBounds(GameObject go)
         {
