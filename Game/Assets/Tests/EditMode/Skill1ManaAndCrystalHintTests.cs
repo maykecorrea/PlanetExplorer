@@ -262,6 +262,13 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual("T", overlay.ManaToast.Keycap.text);
                 Assert.AreEqual(VitalCrystalHintRules.DismissLabel,
                     overlay.LifeToast.Root.transform.Find("DismissRow/DismissLabel").GetComponent<Text>().text);
+                Assert.IsNotNull(overlay.LifeToast.Root.transform.Find("MessageRow/PotionIcon"),
+                    "Ícone do cristal/poção de vida à esquerda da frase.");
+                Assert.IsNotNull(overlay.ManaToast.Root.transform.Find("MessageRow/PotionIcon"),
+                    "Ícone do cristal/poção de mana à esquerda da frase.");
+                Assert.IsNotNull(overlay.LifeToast.Root.transform.Find("Glass"),
+                    "Placa de vidro chanfrada.");
+                Assert.IsNotNull(overlay.LifeToast.Glow, "Glow externo da dica de vida.");
 
                 var lifeRt = (RectTransform)overlay.LifeToast.Root.transform;
                 Assert.Greater(lifeRt.rect.width, 220f, "A moldura deve caber a frase e o checkbox, sem vazamento.");
