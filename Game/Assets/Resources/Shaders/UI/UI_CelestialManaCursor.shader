@@ -8,9 +8,10 @@ Shader "UI/CelestialManaCursor"
         _AnimTime ("Anim Time", Float) = 0
         _Aura ("Aura", Range(0,1)) = 1
         _Pad ("Texture Pad", Range(0,0.49)) = 0.314
+        _Px ("Sword UV Per Pixel", Float) = 0.01923
         _CoreColor ("Core", Color) = (0.310, 0.765, 1.000, 1)
         _AccentColor ("Accent", Color) = (0.478, 0.361, 1.000, 1)
-        _OutlineColor ("Outline", Color) = (0.015, 0.030, 0.080, 0.94)
+        _OutlineColor ("Outline", Color) = (0.02, 0.03, 0.07, 0.70)
         _Velocity ("Velocity", Vector) = (0,0,0,0)
         _HoverKind ("Hover Kind", Float) = 0
 
@@ -89,6 +90,7 @@ Shader "UI/CelestialManaCursor"
             float _AnimTime;
             float _Aura;
             float _Pad;
+            float _Px;
             fixed4 _CoreColor;
             fixed4 _AccentColor;
             fixed4 _OutlineColor;
@@ -141,6 +143,7 @@ Shader "UI/CelestialManaCursor"
                 return tex2D(_MainTex, suv) + _TextureSampleAdd;
             }
 
+            // Dilatação curta (2–6 px). Raios maiores carimbam cópias da sprite.
             float Dilate(float2 suv, float r)
             {
                 float a = SampSword(suv).a;
@@ -163,120 +166,119 @@ Shader "UI/CelestialManaCursor"
                 float2 suv = OverlayToSword(uv, pad);
 
                 float4 sword = SampSword(suv);
-                sword.rgb *= i.color.rgb;
+                // A arte da espada fica original; o tint do canvas só vale no alpha.
                 sword.a *= i.color.a;
-
-                // Raio em UV da espada: o pad do overlay vira o alcance do halo.
-                float unit = 1.0 / max(1e-4, 1.0 - 2.0 * pad);
-                float rClose = 0.055 * unit;
-                float rMid = 0.115 * unit;
-                float rFar = 0.210 * unit;
-
                 float a0 = sword.a;
-                float aClose = Dilate(suv, rClose);
-                float aMid = Dilate(suv, rMid);
-                float aFar = Dilate(suv, rFar);
 
-                // Halo escuro macio por baixo — lê em areia clara e em caverna escura.
-                float outlineMask = saturate(aFar * 1.35 - a0 * 0.35);
-                outlineMask = pow(outlineMask, 0.55);
-                float4 outline = _OutlineColor;
-                outline.a *= outlineMask * (0.92 + 0.20 * _Aura);
-
-                float t = _AnimTime;
                 float aura = saturate(_Aura);
-
-                // Pulso lento da mana (ciclo ~2,0 s).
-                float pulse = 0.78 + 0.22 * sin(t * 3.14159265);
+                float t = _AnimTime;
+                float px = max(_Px, 1.0 / 64.0);
+                float pulse = 0.86 + 0.14 * sin(t * 3.14159265);
 
                 float3 core = _CoreColor.rgb;
                 float3 accent = _AccentColor.rgb;
                 if (_HoverKind > 1.5)
                 {
-                    // Interagível: ciano mais forte, mais brilho.
-                    core = lerp(core, float3(0.55, 1.0, 1.0), 0.55);
-                    accent = lerp(accent, float3(0.35, 0.80, 1.0), 0.40);
-                    pulse = 0.92 + 0.28 * sin(t * 3.14159265);
+                    // Interação: o mesmo glow, ciano mais forte. A espada não muda.
+                    core = float3(0.45, 0.97, 1.0);
+                    accent = float3(0.55, 0.72, 1.0);
+                    pulse = 0.92 + 0.16 * sin(t * 3.14159265);
                 }
                 else if (_HoverKind > 0.5)
                 {
-                    // Inimigo: vermelho / ouro.
-                    core = float3(1.0, 0.28, 0.08);
+                    // Ataque: o mesmo glow em vermelho / ouro.
+                    core = float3(1.0, 0.36, 0.08);
                     accent = float3(1.0, 0.72, 0.16);
                 }
 
-                float glowClose = saturate(aClose - a0 * 0.35);
-                float glowMid = saturate(aMid - a0 * 0.15) * (1.0 - a0 * 0.4);
-                float glowFar = saturate(aFar - aMid * 0.55);
+                // Glow de silhueta, 2 / 4 / 6 px (ciano no miolo, violeta na borda).
+                float a2 = Dilate(suv, 2.0 * px);
+                float a4 = Dilate(suv, 4.0 * px);
+                float a6 = Dilate(suv, 6.0 * px);
+                float inner = saturate(a2 - a0);
+                float mid   = saturate(a4 - a2);
+                float outer = saturate(a6 - a4);
+                float3 glowRgb = core * (inner * 1.05 + mid * 0.55) * pulse
+                               + accent * (outer * 0.90 + mid * 0.35);
+                float glowA = saturate(inner * 0.72 + mid * 0.42 + outer * 0.26) * aura;
 
-                float3 glowRgb = core * (glowClose * 1.45 * pulse + glowMid * 1.05)
-                               + accent * (glowFar * 0.85 + glowMid * 0.40);
-                float glowA = saturate(glowClose * 1.05 + glowMid * 0.75 + glowFar * 0.48) * aura;
-
-                // Eixo da lâmina: punho (baixo-direita) → ponta (alto-esquerda).
+                // Halo escuro: anel curto da silhueta + disco radial bem suave.
+                float darkRing = pow(saturate(Dilate(suv, 3.0 * px) - a0 * 0.8), 1.15) * 0.50;
                 float2 tipS = float2(4.0 / 128.0, 1.0 - 4.0 / 128.0);
                 float2 hiltS = float2(0.93, 0.07);
+                float2 midS = lerp(hiltS, tipS, 0.42);
+                float2 dn = (suv - midS) / float2(0.62, 0.70);
+                float radial = saturate(1.0 - dot(dn, dn));
+                radial = radial * radial * 0.30;
+                float darkA = saturate(max(darkRing, radial)) * (0.80 + 0.20 * aura);
+                float3 darkRgb = _OutlineColor.rgb;
+
                 float2 axis = normalize(tipS - hiltS);
                 float2 perp = float2(-axis.y, axis.x);
                 float along = dot(suv - hiltS, axis);
                 float side = dot(suv - hiltS, perp);
 
-                float2 flowUv = float2(along * 5.4 - t * 1.05, side * 9.0 + t * 0.18);
-                float n = Fbm(flowUv);
-                float n2 = Fbm(flowUv * 1.7 + 11.3);
+                // 4 filetes finos (~2 px) que sobem a lâmina e se desprendem um pouco da ponta.
+                float wisp = 0;
+                [unroll]
+                for (int w = 0; w < 4; w++)
+                {
+                    float fw = (float)w;
+                    float side0 = (fw - 1.5) * 0.020;
+                    float2 flow = float2(along * 6.2 - t * (0.90 + fw * 0.11), (side - side0) * 16.0 + fw * 2.4);
+                    float n = Fbm(flow);
+                    float dist = side - side0 - (n - 0.5) * 0.028;
+                    float sigma = 2.0 * px;
+                    float rib = exp(-dist * dist / max(1e-6, sigma * sigma));
+                    float alongMask = smoothstep(-0.04, 0.14, along) * smoothstep(1.34, 0.92, along);
+                    float wave = 0.45 + 0.55 * sin(along * 11.0 - t * 2.7 + fw * 1.4 + n * 3.5);
+                    wisp += rib * alongMask * (0.30 + 0.70 * n) * wave;
+                }
+                wisp = saturate(wisp) * aura * pulse * 0.62;
+                float wispA = wisp * 0.70;
+                float3 wispRgb = lerp(core, accent, 0.35);
 
-                float rib = exp(-side * side * 70.0);
-                float alongMask = smoothstep(-0.08, 0.18, along) * smoothstep(1.45, 0.42, along);
-                float filament = rib * alongMask * saturate(0.25 + 0.85 * n);
-                filament *= 0.45 + 0.55 * sin(along * 14.0 - t * 3.2 + n * 6.28);
-                // Fios extras que sobem e se desprendem da ponta.
-                float offTip = exp(-length(suv - (tipS + axis * 0.12 + float2(0, 0.06))) * 9.0);
-                float lift = saturate(0.15 + n2) * smoothstep(0.55, 1.15, along) * exp(-abs(side) * 7.0);
-                float wisp = saturate(filament * 1.55 + offTip * 0.95 + lift * 0.85) * aura * pulse;
-
-                // Estrelinhas que nascem na lâmina e sobem (~1,6–2,4 s).
+                // No máximo 6 estrelinhas pequenas.
                 float spark = 0;
                 [unroll]
-                for (int k = 0; k < 7; k++)
+                for (int k = 0; k < 6; k++)
                 {
                     float seed = Hash21(float2(k, 17.3));
-                    float per = 1.65 + 0.75 * Hash21(float2(k, 9.1));
+                    float per = 1.70 + 0.70 * Hash21(float2(k, 9.1));
                     float ph = frac(t / per + seed);
-                    float spawnAlong = 0.22 + 0.75 * Hash21(float2(k, 3.7));
-                    float spawnSide = (Hash21(float2(k, 5.2)) - 0.5) * 0.055;
+                    float spawnAlong = 0.28 + 0.70 * Hash21(float2(k, 3.7));
+                    float spawnSide = (Hash21(float2(k, 5.2)) - 0.5) * 0.045;
                     float2 pos = hiltS + axis * spawnAlong + perp * spawnSide;
-                    pos += (axis * 0.26 + float2(-0.02, 0.13)) * ph;
-                    pos += perp * sin(ph * 6.2832 + seed * 8.0) * 0.018;
-                    float life = smoothstep(0.0, 0.14, ph) * smoothstep(1.0, 0.58, ph);
+                    pos += (axis * 0.18 + float2(-0.015, 0.10)) * ph;
+                    pos += perp * sin(ph * 6.2832 + seed * 8.0) * 0.012;
+                    float life = smoothstep(0.0, 0.12, ph) * smoothstep(1.0, 0.62, ph);
                     float2 q = suv - pos;
                     float d = length(q);
-                    float coreDot = pow(saturate(1.0 - d / 0.022), 3.0);
-                    float cross = max(0.0, 1.0 - abs(q.x) * 70.0) * max(0.0, 1.0 - abs(q.y) * 13.0)
-                                + max(0.0, 1.0 - abs(q.y) * 70.0) * max(0.0, 1.0 - abs(q.x) * 13.0);
-                    spark += (coreDot * 2.10 + cross * 1.15) * life;
+                    float coreDot = pow(saturate(1.0 - d / (1.2 * px)), 3.5);
+                    float arm = 2.8 * px;
+                    float thin = 0.55 * px;
+                    float cross = max(0.0, 1.0 - abs(q.x) / thin) * max(0.0, 1.0 - abs(q.y) / arm)
+                                + max(0.0, 1.0 - abs(q.y) / thin) * max(0.0, 1.0 - abs(q.x) / arm);
+                    spark += (coreDot * 1.35 + cross * 0.55) * life;
                 }
                 spark *= aura;
 
-                // Composição: outline → glow/wisps → espada → sparkles.
-                float4 col = outline;
-                float3 addRgb = glowRgb * glowA + (core * 0.90 + accent * 0.55) * wisp * 1.15;
-                float addA = saturate(glowA + wisp * 0.88);
-                col.rgb = col.rgb * (1.0 - addA) + addRgb;
-                col.a = saturate(col.a + addA);
+                // Atrás: halo escuro → glow de silhueta → filetes. Na frente: a espada original.
+                float4 col = float4(darkRgb, darkA);
+                col.rgb = col.rgb * (1.0 - glowA) + glowRgb;
+                col.a = saturate(col.a * (1.0 - glowA) + glowA);
 
-                // A lâmina ganha um véu de mana sem perder o metal.
-                if (a0 > 0.01)
-                {
-                    float edge = saturate(1.0 - a0 * 0.55) + 0.15;
-                    sword.rgb = lerp(sword.rgb, sword.rgb + core * 0.28 * pulse, aura * edge * a0);
-                }
+                col.rgb = col.rgb * (1.0 - wispA) + wispRgb * wisp;
+                col.a = saturate(col.a + wispA * (1.0 - col.a) * 1.2);
 
-                col.rgb = sword.rgb * sword.a + col.rgb * (1.0 - sword.a);
-                col.a = saturate(col.a + sword.a);
+                col.rgb = sword.rgb * a0 + col.rgb * (1.0 - a0);
+                col.a = saturate(a0 + col.a * (1.0 - a0));
 
-                float3 sparkRgb = lerp(core, float3(0.85, 0.95, 1.0), 0.45) * spark;
-                col.rgb += sparkRgb * 1.25;
-                col.a = saturate(col.a + spark * 0.75);
+                float3 sparkRgb = lerp(core, float3(0.90, 0.97, 1.0), 0.5);
+                // Faíscas no glow e bem leves sobre a lâmina, sem tapar a silhueta.
+                float sparkVis = spark * (0.55 + 0.45 * (1.0 - a0));
+                col.rgb += sparkRgb * sparkVis * 1.05;
+                col.a = saturate(col.a + spark * 0.35 * (1.0 - a0));
 
                 #ifdef UNITY_UI_CLIP_RECT
                 col.a *= UnityGet2DClipping(i.worldPosition.xy, _ClipRect);
