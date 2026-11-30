@@ -15,7 +15,7 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Testes/captura podem trocar a ação do clique. Null = abrir a ficha pela cena ativa.</summary>
         public static Func<bool> OpenMenuOverride;
 
-        public CosmicAuraGraphic Aura;
+        public CosmicNeonGraphic Aura;
         public bool IsHovered { get; private set; }
         public float HoverAmount => _hover;
         public int MenuRequests { get; private set; }
@@ -60,7 +60,11 @@ namespace PlanetDiscover.Presentation.UI
 
         private void Apply()
         {
-            if (Aura != null) Aura.Hover = _hover;
+            if (Aura != null)
+            {
+                Aura.State = _hover > 0.5f ? CosmicNeonState.Hover : CosmicNeonState.Normal;
+                Aura.Intensity = 1f + 0.35f * _hover;
+            }
             float s = 1f + 0.015f * _hover;
             transform.localScale = new Vector3(s, s, 1f);
         }

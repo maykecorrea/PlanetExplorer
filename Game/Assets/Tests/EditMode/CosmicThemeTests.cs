@@ -30,8 +30,11 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(16f, CosmicTheme.Space16);
             foreach (var path in new[] { CosmicTheme.IconSovereigns, CosmicTheme.IconMetals, CosmicTheme.IconMinerals, CosmicTheme.IconCrystalDust })
                 Assert.IsNotNull(Resources.Load<Texture2D>(path), "Ícone real do projeto ausente: " + path);
-            Assert.IsNotNull(Resources.Load<StyleSheet>(CosmicTheme.UssResource), "CosmicTheme.uss");
-            Assert.IsNotNull(Resources.Load<Shader>(CosmicTheme.ShaderResource), "Shader UI/PD/CosmicAura em Resources");
+            Assert.AreEqual(CosmicNeonTheme.UssResource, CosmicTheme.UssResource, "Folha única do sistema neon");
+            Assert.IsNotNull(Resources.Load<StyleSheet>(CosmicTheme.UssResource), "CosmicNeon.uss");
+            Assert.IsNull(Resources.Load<StyleSheet>("UI/CosmicTheme"), "Sem folha duplicada");
+            Assert.IsNull(Resources.Load<Shader>("Shaders/UI/UI_CosmicAura"), "Sem shader neon duplicado");
+            Assert.AreEqual(CosmicNeonTheme.NeonCyan, CosmicTheme.Cyan, "Paleta-base única");
         }
 
         [Test]
@@ -98,8 +101,13 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.Less(card.sizeDelta.x, 430f);
                 Assert.AreEqual(HudTopLeftLayout.CardHeight, card.sizeDelta.y, 0.01f);
                 // Retrato sem moldura: nenhum frame_deity_gold/anel quando o shader existe.
-                if (CosmicAuraGraphic.ShaderAvailable)
+                if (CosmicTheme.NeonAvailable)
+                {
                     Assert.IsNull(card.Find("FrameArt"), "Cartão usa a superfície cósmica, não a moldura plana");
+                    var aura = card.Find("CardAura");
+                    Assert.IsNotNull(aura, "Cartão com moldura neon (CosmicNeonGraphic)");
+                    Assert.AreEqual(CosmicNeonStyle.Panel, aura.GetComponent<CosmicNeonGraphic>().Style);
+                }
                 // Chips cabem dentro do cartão.
                 foreach (var chip in hud.ResourceChips)
                     Assert.LessOrEqual(chip.Root.anchoredPosition.x + chip.Root.sizeDelta.x, card.sizeDelta.x + 0.5f);

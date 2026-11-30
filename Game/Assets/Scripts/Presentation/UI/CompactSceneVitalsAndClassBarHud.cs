@@ -42,12 +42,12 @@ namespace PlanetDiscover.Presentation.UI
         private RectTransform _levelBadgeRt;
         private GameObject _portraitFrame;
         private RectTransform _identityCardRt;
-        private CosmicAuraGraphic _cardAura;
+        private CosmicNeonGraphic _cardAura;
         private RectTransform _cardDividerRt;
         private HeroIdentityCardInteraction _cardInteraction;
         private RectTransform _cardTooltipRt;
         private Text _cardTooltipText;
-        private CosmicAuraGraphic _cardTooltipAura;
+        private CosmicNeonGraphic _cardTooltipAura;
 
         /// <summary>Chip de recurso do cartão do herói: ícone real + valor; o nome aparece no tooltip.</summary>
         public sealed class ResourceChipView
@@ -58,7 +58,8 @@ namespace PlanetDiscover.Presentation.UI
             public RectTransform Root;
             public RawImage Icon;
             public Text Value;
-            public CosmicAuraGraphic Aura;
+            public CosmicNeonGraphic Aura;
+            public Color Accent;
         }
 
         private readonly List<ResourceChipView> _resChips = new List<ResourceChipView>(3);
@@ -385,8 +386,8 @@ namespace PlanetDiscover.Presentation.UI
             hit.color = new Color(0f, 0f, 0f, 0f);
             hit.raycastTarget = true;
 
-            _cardAura = CosmicAuraGraphic.AddBehind(card.transform, CosmicSurface.Panel, CosmicTheme.Cyan, "CardAura");
-            if (_cardAura == null || !_cardAura.enabled)
+            _cardAura = CosmicTheme.AddNeonBehind(card.transform, CosmicNeonStyle.Panel, "CardAura");
+            if (_cardAura == null)
                 HudUiKit.AddFrame(card.transform, HudUiKit.TexDeityGold);
 
             // Retrato limpo (recorte com alpha), SEM moldura (regra do Mayke). O clique é do cartão inteiro.
@@ -404,8 +405,8 @@ namespace PlanetDiscover.Presentation.UI
             _levelBadgeRt = (RectTransform)lv.transform;
             _levelBadgeRt.anchorMin = _levelBadgeRt.anchorMax = new Vector2(0f, 1f);
             _levelBadgeRt.pivot = new Vector2(0f, 1f);
-            var lvAura = CosmicAuraGraphic.AddBehind(lv.transform, CosmicSurface.Badge, CosmicTheme.Gold, "LvAura");
-            if (lvAura != null) lvAura.Chamfer = 5f;
+            var lvAura = CosmicTheme.AddNeonBehind(lv.transform, CosmicNeonStyle.Keycap, "LvAura");
+            if (lvAura != null) lvAura.Radius = 5f;
             _levelBadgeText = CreateLabel(lv.transform, "LvLabel", "Nv. 1", 11, FontStyle.Bold,
                 new Color(1f, 0.93f, 0.70f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             _levelBadgeText.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -413,17 +414,11 @@ namespace PlanetDiscover.Presentation.UI
             _classBadgeText = CreateLeftLabel(card.transform, "ClassHdr", "✦ HERDEIRO DE ANU", 12, FontStyle.Bold, CosmicTheme.Gold);
             AddGlow(_classBadgeText, CosmicTheme.GoldDeep, 0.40f);
 
-            var div = new GameObject("CardDivider", typeof(RectTransform), typeof(CanvasRenderer), typeof(CosmicAuraGraphic));
-            div.transform.SetParent(card.transform, false);
-            _cardDividerRt = (RectTransform)div.transform;
+            var divG = CosmicNeonGraphic.Create(card.transform, "CardDivider", CosmicNeonStyle.TitleUnderline);
+            _cardDividerRt = (RectTransform)divG.transform;
             _cardDividerRt.anchorMin = _cardDividerRt.anchorMax = new Vector2(0f, 1f);
             _cardDividerRt.pivot = new Vector2(0f, 1f);
-            var divG = div.GetComponent<CosmicAuraGraphic>();
-            divG.Surface = CosmicSurface.Divider;
-            divG.GlowPad = 0f;
-            divG.color = CosmicTheme.Cyan;
-            divG.raycastTarget = false;
-            divG.enabled = CosmicAuraGraphic.ShaderAvailable;
+            divG.enabled = CosmicTheme.NeonAvailable;
 
             _resChips.Clear();
             _resChips.Add(CreateResourceChip(card.transform, "sovereigns", "Soberanos", CosmicTheme.IconSovereigns, CosmicTheme.Gold));
@@ -445,8 +440,8 @@ namespace PlanetDiscover.Presentation.UI
             rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
             rt.pivot = new Vector2(0f, 1f);
             rt.sizeDelta = new Vector2(80f, ResChipHeight);
-            var aura = CosmicAuraGraphic.AddBehind(go.transform, CosmicSurface.Badge, CosmicTheme.WithAlpha(accent, 0.95f), "ChipAura");
-            if (aura != null) { aura.Chamfer = 8f; aura.GlowPad = 7f; }
+            var aura = CosmicTheme.AddNeonBehind(go.transform, CosmicNeonStyle.Tile, "ChipAura");
+            if (aura != null) { aura.Radius = 8f; aura.GlowPad = 7f; }
 
             var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
             iconGo.transform.SetParent(go.transform, false);
@@ -466,7 +461,7 @@ namespace PlanetDiscover.Presentation.UI
             value.horizontalOverflow = HorizontalWrapMode.Overflow;
             AddGlow(value, accent, 0.35f);
 
-            return new ResourceChipView { Id = id, DisplayName = displayName, IconPath = iconPath, Root = rt, Icon = raw, Value = value, Aura = aura };
+            return new ResourceChipView { Id = id, DisplayName = displayName, IconPath = iconPath, Root = rt, Icon = raw, Value = value, Aura = aura, Accent = accent };
         }
 
         private static void SetChipValue(ResourceChipView chip, int value)
@@ -491,8 +486,8 @@ namespace PlanetDiscover.Presentation.UI
             _cardTooltipRt = (RectTransform)go.transform;
             _cardTooltipRt.anchorMin = _cardTooltipRt.anchorMax = new Vector2(0f, 1f);
             _cardTooltipRt.pivot = new Vector2(0f, 1f);
-            _cardTooltipAura = CosmicAuraGraphic.AddBehind(go.transform, CosmicSurface.Badge, CosmicTheme.Cyan, "TipAura");
-            if (_cardTooltipAura != null) _cardTooltipAura.Chamfer = 6f;
+            _cardTooltipAura = CosmicTheme.AddNeonBehind(go.transform, CosmicNeonStyle.Card, "TipAura");
+            if (_cardTooltipAura != null) _cardTooltipAura.Radius = 6f;
             _cardTooltipText = CreateLabel(go.transform, "TipText", "", 12, FontStyle.Bold, CosmicTheme.TextTitle,
                 TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             _cardTooltipText.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -520,7 +515,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var chip = _resChips[index];
                 text = chip.DisplayName;
-                accent = chip.Aura != null ? chip.Aura.color : CosmicTheme.Cyan;
+                accent = chip.Accent;
                 x = chip.Root.anchoredPosition.x;
             }
             else
@@ -530,7 +525,7 @@ namespace PlanetDiscover.Presentation.UI
                 x = HudTopLeftLayout.TextLeft;
             }
             _cardTooltipText.text = text;
-            if (_cardTooltipAura != null) _cardTooltipAura.color = CosmicTheme.WithAlpha(accent, 1f);
+            if (_cardTooltipText != null) { var o = _cardTooltipText.GetComponent<Outline>(); if (o == null) o = _cardTooltipText.gameObject.AddComponent<Outline>(); o.effectDistance = new Vector2(1f, -1f); o.effectColor = CosmicTheme.WithAlpha(accent, 0.6f); }
             float w = HudTopLeftLayout.Preferred(_cardTooltipText) + 2f * CosmicTheme.Space12;
             _cardTooltipRt.sizeDelta = new Vector2(w, 26f);
             _cardTooltipRt.anchoredPosition = new Vector2(x, -(HudTopLeftLayout.CardHeight + CosmicTheme.Space12));

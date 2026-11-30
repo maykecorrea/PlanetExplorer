@@ -8,7 +8,7 @@ namespace PlanetDiscover.Presentation.UI
     /// <summary>
     /// Fábrica UI Toolkit do tema cósmico. Cada peça nasce com aura/energia/cosmos (regra do Mayke):
     /// painel de vidro cósmico, selo, chip de recurso com o ícone real, botão de energia, slot de item com glow
-    /// da raridade, título com brilho, filete neon e animação de entrada. Classes USS: Resources/UI/CosmicTheme.uss.
+    /// da raridade, título com brilho, filete neon e animação de entrada. Classes USS: Resources/UI/CosmicNeon.uss (folha única).
     /// </summary>
     public static class CosmicUi
     {
