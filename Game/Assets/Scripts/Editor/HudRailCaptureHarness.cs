@@ -132,7 +132,6 @@ namespace PlanetDiscover.Editor
             _rt = new RenderTexture(j.W, j.H, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
             _rt.Create();
             _cam.targetTexture = _rt;
-            if (_uiCam != null) _uiCam.targetTexture = _rt;
             if (_uiRt != null) _uiRt.Release();
             _uiRt = new RenderTexture(j.W, j.H, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             _uiRt.Create();
@@ -246,46 +245,86 @@ namespace PlanetDiscover.Editor
             TickMinimap(0f);
             Canvas.ForceUpdateCanvases();
             _cam.Render();
+            var shot = ReadRt(_rt, j.W, j.H);
+            var a = shot.GetPixels32();
             if (_uiCam != null)
             {
-                _uiCam.targetTexture = _rt;
+                // uGUI renderizado à parte (sem pós-processo) sobre preto e sobre branco: a diferença dá a
+                // cobertura exata de cada pixel, independente de a URP preservar o canal alfa.
+                var hudRt = new RenderTexture(j.W, j.H, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
+                hudRt.Create();
+                _uiCam.targetTexture = hudRt;
+                _uiCam.clearFlags = CameraClearFlags.SolidColor;
+                _uiCam.backgroundColor = Color.black;
                 _uiCam.Render();
-            }
-            var prev = RenderTexture.active;
-            RenderTexture.active = _rt;
-            var shot = new Texture2D(j.W, j.H, TextureFormat.RGBA32, false, false);
-            shot.ReadPixels(new Rect(0, 0, j.W, j.H), 0, 0);
-            shot.Apply();
-            if (_lootDoc != null && _uiRt != null)
-            {
-                RenderTexture.active = _uiRt;
-                var ui = new Texture2D(j.W, j.H, TextureFormat.RGBA32, false, false);
-                ui.ReadPixels(new Rect(0, 0, j.W, j.H), 0, 0);
-                ui.Apply();
-                var a = shot.GetPixels32();
-                var b = ui.GetPixels32();
-                int nonEmpty = 0;
+                var onBlack = ReadRt(hudRt, j.W, j.H);
+                _uiCam.backgroundColor = Color.white;
+                _uiCam.Render();
+                var onWhite = ReadRt(hudRt, j.W, j.H);
+                var kb = onBlack.GetPixels32();
+                var kw = onWhite.GetPixels32();
+                int n = 0;
                 for (int i = 0; i < a.Length; i++)
                 {
-                    float al = b[i].a / 255f;
-                    if (al <= 0.001f) continue;
-                    nonEmpty++;
-                    // painel UITK sai pré-multiplicado no RT
+                    float cov = 1f - ((kw[i].r - kb[i].r) + (kw[i].g - kb[i].g) + (kw[i].b - kb[i].b)) / (3f * 255f);
+                    if (cov <= 0.002f) continue;
+                    n++;
+                    cov = Mathf.Clamp01(cov);
                     a[i] = new Color32(
-                        (byte)Mathf.Clamp(b[i].r + a[i].r * (1f - al), 0, 255),
-                        (byte)Mathf.Clamp(b[i].g + a[i].g * (1f - al), 0, 255),
-                        (byte)Mathf.Clamp(b[i].b + a[i].b * (1f - al), 0, 255), 255);
+                        (byte)Mathf.Clamp(kb[i].r + a[i].r * (1f - cov), 0, 255),
+                        (byte)Mathf.Clamp(kb[i].g + a[i].g * (1f - cov), 0, 255),
+                        (byte)Mathf.Clamp(kb[i].b + a[i].b * (1f - cov), 0, 255), 255);
                 }
-                shot.SetPixels32(a);
-                shot.Apply();
-                UnityEngine.Object.DestroyImmediate(ui);
-                Log($"  uitk pixels={nonEmpty}");
+                UnityEngine.Object.DestroyImmediate(onBlack);
+                UnityEngine.Object.DestroyImmediate(onWhite);
+                _uiCam.targetTexture = null;
+                hudRt.Release();
+                UnityEngine.Object.DestroyImmediate(hudRt);
+                Log($"  ugui pixels={n}");
             }
-            RenderTexture.active = prev;
+            if (_lootDoc != null && _uiRt != null)
+            {
+                var ui = ReadRt(_uiRt, j.W, j.H);
+                int n = Over(a, ui.GetPixels32(), alphaIsSquared: false); // painel UITK sai pré-multiplicado
+                UnityEngine.Object.DestroyImmediate(ui);
+                Log($"  uitk pixels={n}");
+            }
+            shot.SetPixels32(a);
+            shot.Apply();
             string file = $"{SceneLabel(j.Scene)}_{j.Variant}_{j.W}x{j.H}.png";
             File.WriteAllBytes(Path.Combine(_out, file), shot.EncodeToPNG());
             UnityEngine.Object.DestroyImmediate(shot);
             Log("shot " + file + Rects());
+        }
+
+        private static Texture2D ReadRt(RenderTexture rt, int w, int h)
+        {
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var t = new Texture2D(w, h, TextureFormat.RGBA32, false, false);
+            t.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+            t.Apply();
+            RenderTexture.active = prev;
+            return t;
+        }
+
+        // Cor da RT já vem multiplicada pelo alfa; com Blend SrcAlpha OneMinusSrcAlpha o canal alfa
+        // acumula a², então a cobertura real é sqrt(a) no caso do uGUI.
+        private static int Over(Color32[] dst, Color32[] src, bool alphaIsSquared)
+        {
+            int n = 0;
+            for (int i = 0; i < dst.Length; i++)
+            {
+                float al = src[i].a / 255f;
+                if (al <= 0.001f) continue;
+                if (alphaIsSquared) al = Mathf.Sqrt(al);
+                n++;
+                dst[i] = new Color32(
+                    (byte)Mathf.Clamp(src[i].r + dst[i].r * (1f - al), 0, 255),
+                    (byte)Mathf.Clamp(src[i].g + dst[i].g * (1f - al), 0, 255),
+                    (byte)Mathf.Clamp(src[i].b + dst[i].b * (1f - al), 0, 255), 255);
+            }
+            return n;
         }
 
         private static string Rects()
