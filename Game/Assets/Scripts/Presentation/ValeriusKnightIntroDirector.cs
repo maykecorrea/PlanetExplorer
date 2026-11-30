@@ -156,9 +156,28 @@ namespace PlanetDiscover.Presentation
             Scene.FaceHeroTowards(mentor.position);
             var ac = mentor.GetComponent<HeroAnimationController>();
             if (ac != null && !Application.isPlaying) ac.EvaluateGraphStepForBatch(0.3f);
+            SnapSolesToGround(mentor, groundY);
             ComputeTwoShot(hero.position, mentor.position, Mathf.Min(groundY, Scene.CurrentHeroGroundY));
             _twoShot = true;
             ApplyTwoShot();
+        }
+
+        /// <summary>Planta as solas no chão pela pose atual (ossos), sem depender do bounds do skin (desatualizado no 1º frame).</summary>
+        private static void SnapSolesToGround(Transform mentor, float groundY)
+        {
+            var anim = mentor.GetComponentInChildren<Animator>();
+            if (anim == null || !anim.isHuman) return;
+            float lowest = float.PositiveInfinity;
+            void Take(HumanBodyBones b, float sole)
+            {
+                var t = anim.GetBoneTransform(b);
+                if (t != null) lowest = Mathf.Min(lowest, t.position.y - sole);
+            }
+            Take(HumanBodyBones.LeftFoot, 0.09f); Take(HumanBodyBones.RightFoot, 0.09f);
+            Take(HumanBodyBones.LeftToes, 0.03f); Take(HumanBodyBones.RightToes, 0.03f);
+            if (float.IsInfinity(lowest)) return;
+            float delta = groundY - lowest;
+            if (Mathf.Abs(delta) < 0.6f) mentor.position += Vector3.up * delta;
         }
 
         private Vector3 FindSpotBesideHero(Transform hero)

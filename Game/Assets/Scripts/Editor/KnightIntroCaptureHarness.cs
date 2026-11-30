@@ -82,10 +82,26 @@ namespace PlanetDiscover.Editor
             _rt.Create();
             _cam.targetTexture = _rt;
 
-            // herói chegando ao platô pela trilha (67,27) — dentro do raio do gatilho —, olhando para ele
+            // herói sobe a trilha de verdade (A* do jogo, do corredor (60,21) ao platô) até entrar no raio do gatilho
             var nav = ctrl.NavGraph;
-            Teleport(ctrl, nav.CellCenterX(67), nav.CellCenterZ(27), ValeriusMeditationHill.PlateauY);
-            log.AppendLine($"hero arrive pos={ctrl.HeroTransform.position:F2} groundY={ctrl.CurrentHeroGroundY:F2} withinTrigger={MeditatingMentorCutsceneRules.IsWithinTrigger(ctrl.HeroTransform.position.x, ctrl.CurrentHeroGroundY, ctrl.HeroTransform.position.z, hill.MentorSeatPoint.x, hill.MentorSeatPoint.y, hill.MentorSeatPoint.z)}");
+            var path = new List<PlanetDiscover.Core.Navigation.NavPoint>();
+            bool pathOk = nav.FindPath(60, 21, 67, 27, path);
+            Teleport(ctrl, nav.CellCenterX(60), nav.CellCenterZ(21), ctrl.CurrentHeroGroundY);
+            Vector3 seatP = hill.MentorSeatPoint;
+            bool within = false;
+            int wp = 1, steps = 0;
+            while (pathOk && wp < path.Count && steps < 4000 && !within)
+            {
+                Vector3 p = ctrl.CameraFocusPoint;
+                Vector3 d = new Vector3(path[wp].X - p.x, 0f, path[wp].Z - p.z);
+                if (d.magnitude < 0.3f) { wp++; continue; }
+                d.Normalize();
+                Quaternion yawQ = Quaternion.Euler(0f, -35f, 0f);
+                ctrl.SimulateMovementStep(new Vector2(Vector3.Dot(d, yawQ * Vector3.right), Vector3.Dot(d, yawQ * Vector3.forward)), 1f / 30f);
+                steps++;
+                within = MeditatingMentorCutsceneRules.IsWithinTrigger(ctrl.CameraFocusPoint.x, ctrl.CurrentHeroGroundY, ctrl.CameraFocusPoint.z, seatP.x, seatP.y, seatP.z);
+            }
+            log.AppendLine($"hero climb path={pathOk} steps={steps} pos={ctrl.HeroTransform.position:F2} groundY={ctrl.CurrentHeroGroundY:F2} withinTrigger={within}");
             ctrl.FaceHeroTowards(mentor.position);
             ctrl.HeroAnimator?.EvaluateGraphStepForBatch(0.2f);
             Physics.SyncTransforms();
@@ -95,7 +111,7 @@ namespace PlanetDiscover.Editor
             Vector3 r = Vector3.Cross(Vector3.up, f);
             float sy = hill.KneelStoneY;
             // 01: como o print do vídeo (de frente, levemente abaixo da linha dos olhos)
-            Shot(outDir, "01_pose_chegada_ajoelhado.png", seat + f * 3.3f + r * 0.35f + Vector3.up * (sy - seat.y + 0.95f), new Vector3(seat.x, sy + 0.78f, seat.z), 36f, hideUi: true,
+            Shot(outDir, "01_pose_chegada_ajoelhado.png", seat + f * 3.9f + r * 0.3f + Vector3.up * (sy - seat.y + 0.5f), new Vector3(seat.x, sy + 0.6f, seat.z), 40f, hideUi: true,
                 () => kneel?.EvaluateAt(1.1f), mentor, ctrl.HeroTransform);
             Shot(outDir, "01b_pose_chegada_aberta.png", seat + f * 6.4f - r * 1.6f + Vector3.up * (sy - seat.y + 2.1f), new Vector3(seat.x, sy + 0.55f, seat.z), 40f, hideUi: true,
                 () => kneel?.EvaluateAt(2.3f), mentor, ctrl.HeroTransform);
