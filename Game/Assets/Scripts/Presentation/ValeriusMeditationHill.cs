@@ -282,7 +282,7 @@ namespace PlanetDiscover.Presentation
             var main = SpawnProp("prop_rock_cluster", group);
             if (main != null)
             {
-                var m = EnvPropMaterial("prop_rock_cluster");
+                var m = HeapBasaltMaterial();
                 if (m != null) foreach (var r in main.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = m;
                 FitAndPlace(main, new Vector3(seat.x, PlateauY - 0.06f, seat.z), 37f, KneelStoneTopAbovePlateau + 0.02f, 1.75f, 0f, 0f);
                 if (AddPropCollider(main, "prop_rock_cluster")) res.ColliderCount++;
@@ -301,7 +301,7 @@ namespace PlanetDiscover.Presentation
                 var go = SpawnProp("prop_rock_cluster", group);
                 if (go == null) continue;
                 go.name = "KneelCoreStone";
-                var m = EnvPropMaterial("prop_rock_cluster");
+                var m = HeapBasaltMaterial();
                 if (m != null) foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = m;
                 Vector3 p = seat + fw * f + rt * sd;
                 FitAndPlace(go, new Vector3(p.x, PlateauY - 0.08f, p.z), yaw, KneelStoneTopAbovePlateau + 0.08f, foot, 3f, -2f);
@@ -319,7 +319,7 @@ namespace PlanetDiscover.Presentation
             {
                 var go = SpawnProp("prop_rock_cluster", group);
                 if (go == null) continue;
-                var m = EnvPropMaterial("prop_rock_cluster");
+                var m = HeapBasaltMaterial();
                 if (m != null) foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = m;
                 FitAndPlace(go, new Vector3(seat.x + off.x, PlateauY - 0.04f, seat.z + off.y), yaw, h, foot, 4f, -3f);
                 SetNoCollision(go);
@@ -327,6 +327,20 @@ namespace PlanetDiscover.Presentation
             }
             res.KneelStoneY = topY;
             return topY;
+        }
+
+        private static Material _heapBasalt;
+        /// <summary>Basalto escuro do monte (como no vídeo): mesma rocha dos props, mais escura e fria.</summary>
+        private static Material HeapBasaltMaterial()
+        {
+            if (_heapBasalt != null) return _heapBasalt;
+            var src = EnvPropMaterial("prop_rock_cluster");
+            if (src == null) return null;
+            _heapBasalt = new Material(src) { name = "ValeriusKneelHeap_Basalt" };
+            var tint = new Color(0.42f, 0.40f, 0.42f, 1f);
+            if (_heapBasalt.HasProperty("_BaseColor")) _heapBasalt.SetColor("_BaseColor", tint);
+            if (_heapBasalt.HasProperty("_Color")) _heapBasalt.SetColor("_Color", tint);
+            return _heapBasalt;
         }
 
         // ------------------------------------------------------------------ materiais
