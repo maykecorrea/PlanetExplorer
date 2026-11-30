@@ -91,9 +91,6 @@ namespace PlanetDiscover.Editor
                 Vector3 c = seatP + Quaternion.Euler(0f, ang, 0f) * mf * 3.0f;
                 if (ctrl.CanHeroStandAt(new Vector3(c.x, ValeriusMeditationHill.PlateauY, c.z))) { arrive = c; break; }
             }
-            PlaceHeroOnPlateau(ctrl, arrive);
-            bool within = MeditatingMentorCutsceneRules.IsWithinTrigger(ctrl.CameraFocusPoint.x, ctrl.CurrentHeroGroundY, ctrl.CameraFocusPoint.z, seatP.x, seatP.y, seatP.z);
-            log.AppendLine($"hero arrive pos={ctrl.HeroTransform.position:F2} groundY={ctrl.CurrentHeroGroundY:F2} withinTrigger={within}");
             ctrl.FaceHeroTowards(mentor.position);
             ctrl.HeroAnimator?.EvaluateGraphStepForBatch(0.2f);
             Physics.SyncTransforms();
@@ -107,6 +104,13 @@ namespace PlanetDiscover.Editor
                 () => kneel?.EvaluateAt(1.1f), mentor, ctrl.HeroTransform);
             Shot(outDir, "01b_pose_chegada_aberta.png", seat + f * 6.4f - r * 1.6f + Vector3.up * (sy - seat.y + 2.1f), new Vector3(seat.x, sy + 0.55f, seat.z), 40f, hideUi: true,
                 () => kneel?.EvaluateAt(2.3f), mentor, ctrl.HeroTransform);
+            // herói entra no platô só depois dos closes 01/01b (senão tapa a lente)
+            PlaceHeroOnPlateau(ctrl, arrive);
+            ctrl.FaceHeroTowards(mentor.position);
+            ctrl.HeroAnimator?.EvaluateGraphStepForBatch(0.2f);
+            Physics.SyncTransforms();
+            bool within = MeditatingMentorCutsceneRules.IsWithinTrigger(ctrl.CameraFocusPoint.x, ctrl.CurrentHeroGroundY, ctrl.CameraFocusPoint.z, seatP.x, seatP.y, seatP.z);
+            log.AppendLine($"hero arrive pos={ctrl.HeroTransform.position:F2} groundY={ctrl.CurrentHeroGroundY:F2} withinTrigger={within}");
             // 02: câmera do jogo (pitch 38, yaw -35) com o herói chegando
             Quaternion rot = Quaternion.Euler(38f, -35f, 0f);
             Vector3 focus = new Vector3(seat.x, ValeriusMeditationHill.PlateauY, seat.z) + new Vector3(0.6f, 0f, -0.4f);
