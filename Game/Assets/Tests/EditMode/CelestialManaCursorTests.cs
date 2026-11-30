@@ -147,7 +147,6 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        [Test]
         public void PlaceOnGround_WithoutCollider_KeepsPointAndFacesUp()
         {
             var go = new GameObject("CursorGroundMarker");
@@ -164,6 +163,7 @@ namespace PlanetDiscover.Tests.EditMode
             }
         }
 
+        [Test]
         public void SettingsModal_ContainsCelestialManaAuraToggle()
         {
             string path = Path.Combine(Application.dataPath, "Scripts/Presentation/UI/SettingsModalPanel.cs");
