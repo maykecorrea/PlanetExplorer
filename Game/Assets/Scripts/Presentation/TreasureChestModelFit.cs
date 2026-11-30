@@ -1,0 +1,171 @@
+using System;
+using PlanetDiscover.Core.Items;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Tamanho único do baú no mundo (fechado == aberto) e encaixe do colisor/ponto de interação.
+    /// Causa do bug "aberto MUITO maior que o fechado": nas cenas de Khar-Dûn o baú fechado é um prefab
+    /// de cenário (escala 0,6747 → 1,1 m de altura) solto fora do Socket_Chest_*, enquanto o aberto era
+    /// instanciado DENTRO do socket com escala 1,15 (o mesmo dos baús dinâmicos). As duas malhas têm a mesma
+    /// base (2,0 × 1,6 un), então o aberto aparecia 1,7× maior e o fechado nem era escondido.
+    /// Agora: o fechado da cena é adotado pelo socket, recebe a escala-mundo do aberto e o aberto copia a pose dele.
+    /// </summary>
+    public static class TreasureChestModelFit
+    {
+        /// <summary>Escala-mundo do baú comum (fechado e aberto). É o tamanho que o aberto já tinha.</summary>
+        public const float CommonWorldScale = 1.15f;
+        /// <summary>Escala-mundo do Super Baú (mesh único, sem modelo aberto).</summary>
+        public const float SuperWorldScale = 1.18f;
+        /// <summary>Altura do baú comum fechado no mundo (malha 1,632 un × 1,15).</summary>
+        public const float CommonClosedHeightMeters = 1.877f;
+        /// <summary>Tolerância relativa da base (largura/profundidade) entre fechado e aberto.</summary>
+        public const float BaseFootprintTolerance = 0.05f;
+        /// <summary>Raio (XZ) para achar o baú fechado de cenário que pertence a um Socket_Chest_*.</summary>
+        public const float SceneClosedSearchRadius = 1.6f;
+        /// <summary>FBX do baú comum articulado (Blender: fechado com a tampa separada na dobradiça).</summary>
+        public const string CommonHingedChestModelName = "treasure_chest_anu_hinged";
+
+        public static float WorldScaleFor(TreasureChestKind kind)
+            => kind == TreasureChestKind.Super ? SuperWorldScale : CommonWorldScale;
+
+        public static bool IsClosedCommonChestName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            string n = name.ToLowerInvariant();
+            return n.StartsWith(TreasureChestCatalog.CommonClosedChestModelName, StringComparison.Ordinal)
+                   && n.IndexOf("_open", StringComparison.Ordinal) < 0
+                   && n.IndexOf("_hinged", StringComparison.Ordinal) < 0;
+        }
+
+        /// <summary>Define a escala local para que a escala no MUNDO seja <paramref name="worldScale"/> (uniforme).</summary>
+        public static void ApplyUniformWorldScale(Transform t, float worldScale)
+        {
+            if (t == null) return;
+            Vector3 p = t.parent != null ? t.parent.lossyScale : Vector3.one;
+            t.localScale = new Vector3(
+                worldScale / Mathf.Max(1e-4f, Mathf.Abs(p.x)),
+                worldScale / Mathf.Max(1e-4f, Mathf.Abs(p.y)),
+                worldScale / Mathf.Max(1e-4f, Mathf.Abs(p.z)));
+        }
+
+        /// <summary>O aberto fica no mesmo pai e com a MESMA pose local do fechado: sem pulo na troca.</summary>
+        public static void MatchPose(Transform open, Transform closed)
+        {
+            if (open == null || closed == null) return;
+            if (open.parent != closed.parent) open.SetParent(closed.parent, false);
+            open.localPosition = closed.localPosition;
+            open.localRotation = closed.localRotation;
+            open.localScale = closed.localScale;
+        }
+
+        /// <summary>
+        /// Procura na cena ativa o baú comum fechado de cenário mais perto de <paramref name="worldPos"/> (XZ),
+        /// que ainda não pertença a um baú interativo.
+        /// </summary>
+        public static Transform FindSceneClosedChestNear(Vector3 worldPos, float radius = SceneClosedSearchRadius)
+        {
+            Transform best = null;
+            float bestD = radius;
+            var scene = SceneManager.GetActiveScene();
+            if (!scene.IsValid()) return null;
+            var roots = scene.GetRootGameObjects();
+            for (int r = 0; r < roots.Length; r++)
+            {
+                var all = roots[r].GetComponentsInChildren<Transform>(true);
+                for (int i = 0; i < all.Length; i++)
+                {
+                    var t = all[i];
+                    if (!IsClosedCommonChestName(t.name)) continue;
+                    if (t.GetComponentInParent<TreasureChestInteractable3D>(true) != null) continue;
+                    if (t.parent != null && IsClosedCommonChestName(t.parent.name)) continue; // só a raiz do modelo
+                    float d = Vector2.Distance(new Vector2(t.position.x, t.position.z), new Vector2(worldPos.x, worldPos.z));
+                    if (d <= bestD)
+                    {
+                        bestD = d;
+                        best = t;
+                    }
+                }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// O socket adota o baú fechado de cenário (vira filho do pivô visual, mantendo a posição no mundo)
+        /// e o fechado recebe a escala-mundo do baú comum.
+        /// </summary>
+        public static Transform AdoptSceneClosedModel(Transform visualRoot, Transform closed, TreasureChestKind kind)
+        {
+            if (visualRoot == null || closed == null) return null;
+            if (closed.parent != visualRoot) closed.SetParent(visualRoot, true);
+            ApplyUniformWorldScale(closed, WorldScaleFor(kind));
+            closed.gameObject.SetActive(true);
+            return closed;
+        }
+
+        /// <summary>Bounds das malhas (MeshFilter/Skinned) de <paramref name="root"/> no espaço local de <paramref name="space"/>.</summary>
+        public static bool TryGetMeshBoundsIn(Transform root, Transform space, out Bounds bounds, bool includeInactive = true)
+        {
+            bounds = default;
+            if (root == null) return false;
+            bool any = false;
+            Matrix4x4 toSpace = space != null ? space.worldToLocalMatrix : Matrix4x4.identity;
+
+            var filters = root.GetComponentsInChildren<MeshFilter>(includeInactive);
+            for (int i = 0; i < filters.Length; i++)
+            {
+                var mf = filters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                Encapsulate(ref bounds, ref any, mf.sharedMesh.bounds, toSpace * mf.transform.localToWorldMatrix);
+            }
+            var skinned = root.GetComponentsInChildren<SkinnedMeshRenderer>(includeInactive);
+            for (int i = 0; i < skinned.Length; i++)
+            {
+                var sm = skinned[i];
+                if (sm == null || sm.sharedMesh == null) continue;
+                Encapsulate(ref bounds, ref any, sm.sharedMesh.bounds, toSpace * sm.transform.localToWorldMatrix);
+            }
+            return any;
+        }
+
+        private static void Encapsulate(ref Bounds acc, ref bool any, Bounds local, Matrix4x4 m)
+        {
+            Vector3 c = local.center, e = local.extents;
+            for (int k = 0; k < 8; k++)
+            {
+                var p = m.MultiplyPoint3x4(c + new Vector3(
+                    (k & 1) == 0 ? -e.x : e.x,
+                    (k & 2) == 0 ? -e.y : e.y,
+                    (k & 4) == 0 ? -e.z : e.z));
+                if (!any) { acc = new Bounds(p, Vector3.zero); any = true; }
+                else acc.Encapsulate(p);
+            }
+        }
+
+        /// <summary>Colisor clicável/sólido do tamanho do baú fechado (com uma folga pequena para o clique).</summary>
+        public static bool FitBoxCollider(BoxCollider col, Transform closedModel, float padding = 0.06f)
+        {
+            if (col == null || closedModel == null) return false;
+            if (!TryGetMeshBoundsIn(closedModel, col.transform, out var b)) return false;
+            col.center = b.center;
+            col.size = b.size + new Vector3(padding * 2f, padding, padding * 2f);
+            return true;
+        }
+
+        /// <summary>
+        /// Boca do baú (onde a névoa nasce) no espaço local de <paramref name="space"/>:
+        /// centro da base, a ~52% da altura do fechado; tamanho = 72% × 62% da base.
+        /// </summary>
+        public static bool TryGetMouth(Transform closedModel, Transform space, out Vector3 mouthLocal, out Vector2 mouthSize)
+        {
+            mouthLocal = new Vector3(0f, 0.95f, 0f);
+            mouthSize = new Vector2(1.5f, 1.0f);
+            if (!TryGetMeshBoundsIn(closedModel, space, out var b)) return false;
+            mouthLocal = new Vector3(b.center.x, b.min.y + b.size.y * 0.52f, b.center.z);
+            mouthSize = new Vector2(b.size.x * 0.72f, b.size.z * 0.62f);
+            return true;
+        }
+    }
+}

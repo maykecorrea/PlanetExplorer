@@ -28,6 +28,8 @@ namespace PlanetDiscover.Presentation
         public ParticleSystem BurstParticles;
         public Transform ClosedModelRoot;
         public Transform OpenModelRoot;
+        /// <summary>Névoa dourada + fagulhas + luz quente do baú aberto (criada sob demanda).</summary>
+        public ChestGoldMistVfx GoldMist;
 
         private Quaternion _restLocalRotation = Quaternion.identity;
         private Vector3 _restLocalScale = Vector3.one;
@@ -37,9 +39,7 @@ namespace PlanetDiscover.Presentation
         private Renderer[] _cachedRenderers;
         private MaterialPropertyBlock _mpb;
         private float _idlePhase;
-        private float _popElapsed = -1f;
-        private const float OpenPopDurationSeconds = 0.18f;
-        private const float OpenPopScalePunch = 0.12f;
+        private Color _glowBaseColor = Color.white;
 
         /// <summary>Prompt de interação some no baú já aberto (e durante a animação de abertura).</summary>
         public bool CanShowInteractPrompt => !IsOpened && !IsOpeningAnimationPlaying;
@@ -67,6 +67,7 @@ namespace PlanetDiscover.Presentation
 
             _restLocalRotation = VisualRoot.localRotation;
             _restLocalScale = VisualRoot.localScale;
+            if (GlowLight != null) _glowBaseColor = GlowLight.color;
             _cachedRenderers = VisualRoot.GetComponentsInChildren<Renderer>(true);
             _mpb = new MaterialPropertyBlock();
             _idlePhase = Mathf.Abs((chestId ?? "").GetHashCode() % 100) * 0.06f;
@@ -92,7 +93,10 @@ namespace PlanetDiscover.Presentation
             {
                 GlowLight.enabled = !opened;
                 if (!opened)
+                {
                     GlowLight.intensity = ChestKind == TreasureChestKind.Super ? 5.6f : 3.2f;
+                    GlowLight.color = _glowBaseColor;
+                }
             }
             if (ProceduralLidPivot != null)
             {
@@ -101,8 +105,24 @@ namespace PlanetDiscover.Presentation
             ApplyOpenedModelSwap(opened, playImpactFx: false);
             if (opened)
             {
-                ApplyEmissionBoost(0.25f);
+                ApplyEmissionBoost(0.25f, warmGold: true);
+                EnsureGoldMist()?.SetOpened(true);   // baú já aberto no load: só o loop suave, sem burst
             }
+            else if (GoldMist != null)
+            {
+                GoldMist.SetOpened(false);
+            }
+        }
+
+        /// <summary>Cria a névoa dourada na boca do baú (medida pela malha fechada; tamanho igual ao aberto).</summary>
+        public ChestGoldMistVfx EnsureGoldMist()
+        {
+            if (GoldMist != null) return GoldMist;
+            Transform measure = ClosedModelRoot != null ? ClosedModelRoot
+                : (OpenModelRoot != null ? OpenModelRoot : (VisualRoot != null ? VisualRoot : transform));
+            TreasureChestModelFit.TryGetMouth(measure, transform, out var mouth, out var mouthSize);
+            GoldMist = ChestGoldMistVfx.Ensure(transform, mouth, mouthSize);
+            return GoldMist;
         }
 
         /// <summary>
@@ -122,18 +142,20 @@ namespace PlanetDiscover.Presentation
 
             RefreshCachedRenderers();
 
-            if (useOpenMesh && playImpactFx)
+            // Sem "pop" de escala: fechado e aberto têm o mesmo tamanho/pose (TreasureChestModelFit),
+            // a troca fica escondida no pico do brilho + sopro de névoa dourada.
+            if (VisualRoot != null)
+                VisualRoot.localScale = _restLocalScale;
+
+            // Baú articulado: a tampa do próprio baú abre (0→105° em 0,6 s, ease-out); no load já fica aberta.
+            var hinge = useOpenMesh && OpenModelRoot != null ? OpenModelRoot.GetComponent<ChestLidHinge>() : null;
+            if (hinge != null)
             {
-                if (BurstParticles != null)
-                    BurstParticles.Play();
-                _popElapsed = 0f;
+                if (playImpactFx) hinge.PlayOpen();
+                else hinge.SetOpenInstant(true);
             }
-            else
-            {
-                _popElapsed = -1f;
-                if (VisualRoot != null)
-                    VisualRoot.localScale = _restLocalScale;
-            }
+            if (opened && playImpactFx)
+                EnsureGoldMist()?.PlayOpenBurst();
         }
 
         private void RefreshCachedRenderers()
@@ -226,6 +248,7 @@ namespace PlanetDiscover.Presentation
                     GlowLight.enabled = true;
                     GlowLight.intensity = EvaluateGlowIntensity(u, ChestKind);
                     GlowLight.range = Mathf.Lerp(ChestKind == TreasureChestKind.Super ? 8.5f : 6.5f, 15.0f, u);
+                    GlowLight.color = Color.Lerp(_glowBaseColor, ChestGoldMistVfx.LightColor, u * u);
                 }
 
                 ApplyEmissionBoost(Mathf.Lerp(1.2f, ChestKind == TreasureChestKind.Super ? 5.5f : 3.8f, u * u));
@@ -243,26 +266,13 @@ namespace PlanetDiscover.Presentation
                     if (GlowLight != null)
                         GlowLight.enabled = false;
                     ApplyOpenedModelSwap(true, playImpactFx: true);
-                    ApplyEmissionBoost(0.35f);
+                    ApplyEmissionBoost(0.35f, warmGold: true);
 
                     var cb = _onFlashClimax;
                     _onFlashClimax = null;
                     cb?.Invoke();
                 }
                 return;
-            }
-
-            if (_popElapsed >= 0f && VisualRoot != null)
-            {
-                _popElapsed += Time.unscaledDeltaTime;
-                float pu = Mathf.Clamp01(_popElapsed / OpenPopDurationSeconds);
-                float punch = Mathf.Sin(pu * Mathf.PI) * OpenPopScalePunch;
-                VisualRoot.localScale = _restLocalScale * (1f + punch);
-                if (pu >= 1f)
-                {
-                    VisualRoot.localScale = _restLocalScale;
-                    _popElapsed = -1f;
-                }
             }
 
             // Brilho idle pulsante enquanto o baú está fechado/aguardando clique
@@ -281,12 +291,12 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private void ApplyEmissionBoost(float multiplier)
+        private void ApplyEmissionBoost(float multiplier, bool warmGold = false)
         {
             if (_cachedRenderers == null || _mpb == null) return;
             Color baseEm = ChestKind == TreasureChestKind.Super
                 ? new Color(1.00f, 0.80f, 0.24f)
-                : new Color(0.28f, 0.86f, 1.00f);
+                : (warmGold ? new Color(1.00f, 0.70f, 0.28f) : new Color(0.28f, 0.86f, 1.00f));
             Color hdr = baseEm * multiplier;
 
             for (int i = 0; i < _cachedRenderers.Length; i++)
