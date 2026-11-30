@@ -135,7 +135,7 @@ namespace PlanetDiscover.Presentation
                 dirs[k] = new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f).normalized;
                 fr[k] = k < 2 ? 1.6f + (float)rng.NextDouble() : 4f + (float)rng.NextDouble() * 3f;
                 ph[k] = (float)rng.NextDouble() * 6.283f;
-                am[k] = k < 2 ? 0.4f : 0.12f;
+                am[k] = (k < 2 ? 0.4f : 0.12f) * (flatTop ? 0.6f : 1f);
             }
             for (int i = 0; i < verts.Count; i++)
             {
@@ -149,7 +149,8 @@ namespace PlanetDiscover.Presentation
             for (int k = 0; k < nc; k++)
             {
                 Vector3 n = new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() * 0.9f - 0.2f, (float)rng.NextDouble() - 0.5f).normalized;
-                float d = 0.45f + (float)rng.NextDouble() * 0.35f;
+                // laje (topo plano): clivagens mais rasas para não comer a área onde o joelho e o pé da frente apoiam
+                float d = flatTop ? 0.66f + (float)rng.NextDouble() * 0.22f : 0.45f + (float)rng.NextDouble() * 0.35f;
                 for (int i = 0; i < verts.Count; i++)
                 {
                     float sd = Vector3.Dot(verts[i], n);
