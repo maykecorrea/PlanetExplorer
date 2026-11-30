@@ -39,6 +39,8 @@ namespace PlanetDiscover.Presentation.UI
         private static readonly ConditionalWeakTable<VisualElement, RootState> _roots = new ConditionalWeakTable<VisualElement, RootState>();
         private static readonly ConditionalWeakTable<VisualElement, object> _pending = new ConditionalWeakTable<VisualElement, object>();
         private static readonly object PendingMarker = new object();
+        // Elementos já avaliados pelo estilo resolvido (USS) e recusados: não reavaliar a cada resync.
+        private static readonly ConditionalWeakTable<VisualElement, object> _rejected = new ConditionalWeakTable<VisualElement, object>();
 
         public static bool ShouldApply(ExclusivePanelId id) => Enabled && id != ExclusivePanelId.None && !Deferred.Contains(id);
 
@@ -84,8 +86,15 @@ namespace PlanetDiscover.Presentation.UI
                 if (e.childCount >= 2) Defer(e, () => SkinImagePanel(e, root, state));
                 return;
             }
-            if (!HasInlineOpaqueBackground(e)) return;
-            Defer(e, () => SkinBox(e, root, state));
+            if (HasInlineOpaqueBackground(e)) { Defer(e, () => SkinBox(e, root, state)); return; }
+            // Caixa desenhada por USS (classe), não inline: decide pelo estilo resolvido depois do layout.
+            if (e is Image || e is ScrollView || (e.childCount == 0 && !(e is TextElement))) return;
+            if (_rejected.TryGetValue(e, out _)) return;
+            Defer(e, () =>
+            {
+                if (HasResolvedBox(e)) SkinBox(e, root, state);
+                else if (!_rejected.TryGetValue(e, out _)) _rejected.Add(e, PendingMarker);
+            });
         }
 
         private static void Defer(VisualElement e, System.Action decide)
@@ -128,6 +137,25 @@ namespace PlanetDiscover.Presentation.UI
         {
             var bg = e.style.backgroundColor;
             return bg.keyword == StyleKeyword.Undefined && bg.value.a >= 0.55f;
+        }
+
+        /// <summary>Caixa "plana" vinda de USS: fundo opaco ou borda visível (≥1 px).</summary>
+        public static bool HasResolvedBox(VisualElement e)
+        {
+            var rs = e.resolvedStyle;
+            if (rs.backgroundImage.texture != null || rs.backgroundImage.sprite != null) return false;
+            float bw = Mathf.Max(Mathf.Max(rs.borderTopWidth, rs.borderLeftWidth), Mathf.Max(rs.borderBottomWidth, rs.borderRightWidth));
+            bool border = bw >= 0.9f && Mathf.Max(rs.borderTopColor.a, rs.borderLeftColor.a) > 0.15f;
+            if (e is TextElement) return border; // rótulo com caixa (ex.: "PARTY ATIVA 5/5") vira selo
+            return border || rs.backgroundColor.a >= 0.55f;
+        }
+
+        private static Color CurrentBorder(VisualElement e)
+        {
+            if (e.style.borderTopColor.keyword == StyleKeyword.Undefined) return e.style.borderTopColor.value;
+            if (e.style.borderLeftColor.keyword == StyleKeyword.Undefined) return e.style.borderLeftColor.value;
+            var rs = e.resolvedStyle;
+            return rs.borderTopColor.a >= rs.borderLeftColor.a ? rs.borderTopColor : rs.borderLeftColor;
         }
 
         private static bool HasInlineBackgroundImage(VisualElement e)
@@ -203,9 +231,8 @@ namespace PlanetDiscover.Presentation.UI
             if (l.width < 20f || l.height < 14f) return;
             var rootL = root.layout;
             if (!float.IsNaN(rootL.width) && l.width >= rootL.width * 0.9f && l.height >= rootL.height * 0.8f) return; // fundo/backdrop de tela cheia
-            Color bg = e.style.backgroundColor.value;
-            Color border = e.style.borderTopColor.keyword == StyleKeyword.Undefined ? e.style.borderTopColor.value
-                         : (e.style.borderLeftColor.keyword == StyleKeyword.Undefined ? e.style.borderLeftColor.value : new Color(0, 0, 0, 0));
+            Color bg = CurrentBackground(e);
+            Color border = CurrentBorder(e);
             float bw = Mathf.Max(e.resolvedStyle.borderTopWidth, e.resolvedStyle.borderLeftWidth);
             bool bordered = bw >= 0.9f && border.a > 0.15f;
             bool hasPanelAncestor = false;

@@ -1094,6 +1094,8 @@ namespace PlanetDiscover.Presentation.UI
             header.style.justifyContent = Justify.SpaceBetween;
             header.style.alignItems = Align.Center;
             header.style.marginBottom = 8;
+            // Loja/Ferreiro têm a moldura ornamentada do Flow: o canto da arte cobria o começo do título.
+            if (showBackToHub) { header.style.paddingLeft = 96; header.style.paddingRight = 16; }
 
             var lbl = new Label(titleText);
             lbl.AddToClassList("pd-title");

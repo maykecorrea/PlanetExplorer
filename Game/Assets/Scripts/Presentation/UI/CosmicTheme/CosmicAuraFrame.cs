@@ -245,8 +245,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             // Reflexo de vidro no topo + rim light interno.
-            ClipY(_poly, r.yMin, r.yMin + r.height * 0.42f, _clipA);
-            if (_clipA.Count >= 3) { p2.fillColor = new Color(1f, 1f, 1f, 0.035f + 0.02f * _hover); FillPoly(p2, _clipA); }
+            DrawSheen(p2, r, 0.42f, 0.040f + 0.02f * _hover);
             p2.strokeColor = CosmicTheme.WithAlpha(_accent, 0.12f + 0.08f * _hover);
             p2.lineWidth = 6f;
             StrokePoly(p2, _poly);
@@ -282,8 +281,24 @@ namespace PlanetDiscover.Presentation.UI
             DrawBand(p2, r, bx, 26f, new Color(1f, 1f, 1f, 0.14f));
             DrawBand(p2, r, bx, 9f, new Color(1f, 1f, 1f, 0.30f));
             // Brilho de vidro no topo.
-            ClipY(_poly, r.yMin, r.yMin + r.height * 0.45f, _clipA);
-            if (_clipA.Count >= 3) { p2.fillColor = new Color(1f, 1f, 1f, 0.10f); FillPoly(p2, _clipA); }
+            DrawSheen(p2, r, 0.50f, 0.12f);
+        }
+
+        /// <summary>Reflexo de vidro que some aos poucos (fatias com alfa decrescente): sem linha dura no meio.</summary>
+        private void DrawSheen(Painter2D p2, Rect r, float frac, float alphaTop)
+        {
+            const int slices = 6;
+            float h = r.height * frac;
+            for (int s = 0; s < slices; s++)
+            {
+                float y0 = r.yMin + h * s / slices;
+                float y1 = r.yMin + h * (s + 1) / slices + 0.5f;
+                ClipY(_poly, y0, y1, _clipA);
+                if (_clipA.Count < 3) continue;
+                float k = 1f - (s + 0.5f) / slices;
+                p2.fillColor = new Color(1f, 1f, 1f, alphaTop * k * k * 1.6f);
+                FillPoly(p2, _clipA);
+            }
         }
 
         private void DrawBand(Painter2D p2, Rect r, float centerX, float halfW, Color c)
