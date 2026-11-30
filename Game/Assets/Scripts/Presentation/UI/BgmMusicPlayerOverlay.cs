@@ -1,0 +1,812 @@
+using System.Collections.Generic;
+using PlanetDiscover.Presentation.Audio;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation.UI
+{
+    /// <summary>
+    /// Rádio Cósmica / Music Player in-game estilo Cosmic Neon com suporte plug-and-play às artes do Google Flow:
+    /// - Exibe a capa animada quadrada 1:1 do vídeo `.mp4` rodando ao vivo no card "Tocando Agora" ao iniciar cada música.
+    /// - Cada ambiente tem seu pool oficial de músicas (modo `AUTO`), e o jogador pode trocar de faixa a qualquer
+    ///   momento (`◄`, `❚❚`, `►`, `ALEAT` ou pela gaveta `LISTA` com abas por estação cobrindo todas as 27+ faixas).
+    /// - Slots plug-and-play para artes 2D do Google Flow em `Resources/Textures/UI/Radio/`:
+    ///     * `radio_card_frame`    — moldura do card principal (392×116)
+    ///     * `radio_pill_frame`    — moldura da pílula recolhida (244×38)
+    ///     * `radio_drawer_frame`  — moldura da gaveta da playlist (392×356)
+    ///     * `radio_album_frame`   — moldura quadrada da capa do vídeo (92×92)
+    ///     * `radio_icon_prev`, `radio_icon_play`, `radio_icon_pause`, `radio_icon_next`,
+    ///       `radio_icon_auto`, `radio_icon_shuffle`, `radio_icon_list` — ícones RGBA32 transparentes dos botões.
+    ///   Enquanto as artes do Flow não estiverem na pasta, renderiza automaticamente com `CosmicNeonGraphic`.
+    /// </summary>
+    public sealed class BgmMusicPlayerOverlay : MonoBehaviour
+    {
+        public static BgmMusicPlayerOverlay Instance { get; private set; }
+
+        public const string RadioArtResourcesFolder = "Textures/UI/Radio/";
+        private const float AutoCollapseSeconds = 6.0f;
+
+        private static readonly (BgmRadioCategory Cat, string Label)[] StationTabs =
+        {
+            (BgmRadioCategory.All, "TODAS"),
+            (BgmRadioCategory.Combat, "COMBATE"),
+            (BgmRadioCategory.Calm, "CALMA"),
+            (BgmRadioCategory.Dark, "CAVERNA"),
+            (BgmRadioCategory.ShipAndSpace, "NAVE"),
+            (BgmRadioCategory.Nature, "NATUREZA")
+        };
+
+        private GameAudioManager _audio;
+        private Canvas _canvas;
+        private Font _font;
+
+        private GameObject _expandedCardGo;
+        private GameObject _collapsedPillGo;
+        private GameObject _playlistDrawerGo;
+        private Transform _playlistItemsRoot;
+
+        private RawImage _videoPreview;
+        private GameObject _audioOnlyBadge;
+        private Text _modeBadgeText;
+        private Text _titleText;
+        private Text _subtitleText;
+        private Text _pauseBtnText;
+        private RawImage _pauseBtnIcon;
+        private Texture2D _playIconTex;
+        private Texture2D _pauseIconTex;
+        private Text _autoBtnText;
+        private CosmicNeonGraphic _autoBtnNeon;
+        private RawImage _autoBtnIcon;
+        private Text _shuffleBtnText;
+        private CosmicNeonGraphic _shuffleBtnNeon;
+        private RawImage _shuffleBtnIcon;
+        private Text _pillTitleText;
+        private readonly Image[] _eqBars = new Image[4];
+
+        private BgmRadioCategory _selectedCategory = BgmRadioCategory.All;
+        private readonly List<(BgmRadioCategory Cat, CosmicNeonGraphic Neon, Text Label)> _tabButtons = new List<(BgmRadioCategory, CosmicNeonGraphic, Text)>();
+        private readonly List<GameObject> _playlistRows = new List<GameObject>();
+
+        private bool _isExpanded;
+        private bool _isPlaylistOpen;
+        private bool _isHovered;
+        private float _collapseTimer;
+        private float _eqPhase;
+
+        public bool IsExpanded => _isExpanded;
+        public bool IsPlaylistOpen => _isPlaylistOpen;
+        public BgmRadioCategory SelectedCategory => _selectedCategory;
+        public string DisplayedTitle => _titleText != null ? _titleText.text : string.Empty;
+
+        public static BgmMusicPlayerOverlay Ensure(GameAudioManager audio)
+        {
+            if (audio == null) return null;
+            if (Instance != null)
+            {
+                Instance.Bind(audio);
+                return Instance;
+            }
+
+            var existing = audio.GetComponent<BgmMusicPlayerOverlay>();
+            if (existing == null) existing = audio.gameObject.AddComponent<BgmMusicPlayerOverlay>();
+            existing.Bind(audio);
+            return existing;
+        }
+
+        public static Texture2D LoadRadioArt(string artKey)
+        {
+            if (string.IsNullOrEmpty(artKey)) return null;
+            return Resources.Load<Texture2D>(RadioArtResourcesFolder + artKey);
+        }
+
+        public void Bind(GameAudioManager audio)
+        {
+            if (_audio != null)
+                _audio.OnTrackChanged -= HandleTrackChanged;
+
+            Instance = this;
+            _audio = audio;
+            EnsureUi();
+
+            if (_audio != null)
+            {
+                _audio.OnTrackChanged -= HandleTrackChanged;
+                _audio.OnTrackChanged += HandleTrackChanged;
+                RefreshContent(popCard: !string.IsNullOrEmpty(_audio.CurrentEntryId));
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_audio != null)
+                _audio.OnTrackChanged -= HandleTrackChanged;
+            if (Instance == this) Instance = null;
+        }
+
+        private void HandleTrackChanged()
+        {
+            if (_audio == null) return;
+            bool hasTrack = _audio.CurrentBgm != GameBgmTrack.None && !string.IsNullOrEmpty(_audio.CurrentEntryId);
+            RefreshContent(popCard: hasTrack);
+            if (_isPlaylistOpen)
+                RebuildPlaylistRows();
+        }
+
+        public void ExpandCard(bool resetTimer = true)
+        {
+            _isExpanded = true;
+            if (resetTimer) _collapseTimer = AutoCollapseSeconds;
+            ApplyVisibilityState();
+        }
+
+        public void CollapseToPill()
+        {
+            _isExpanded = false;
+            _isPlaylistOpen = false;
+            ApplyVisibilityState();
+        }
+
+        public void TogglePlaylistDrawer()
+        {
+            _isExpanded = true;
+            _isPlaylistOpen = !_isPlaylistOpen;
+            if (_isPlaylistOpen)
+            {
+                RefreshStationTabs();
+                RebuildPlaylistRows();
+            }
+            _collapseTimer = AutoCollapseSeconds;
+            ApplyVisibilityState();
+        }
+
+        public void SelectStationCategory(BgmRadioCategory category)
+        {
+            _selectedCategory = category;
+            RefreshStationTabs();
+            RebuildPlaylistRows();
+            _collapseTimer = AutoCollapseSeconds;
+        }
+
+        private void RefreshContent(bool popCard)
+        {
+            if (_audio == null || _titleText == null) return;
+
+            bool hasTrack = _audio.CurrentBgm != GameBgmTrack.None && !string.IsNullOrEmpty(_audio.CurrentEntryId);
+            string title = hasTrack ? _audio.CurrentTrackTitle : "Sem Música";
+            string sub = hasTrack ? _audio.CurrentTrackSubtitle : "Selecione uma faixa";
+
+            _titleText.text = title;
+            _subtitleText.text = sub;
+            if (_pillTitleText != null)
+                _pillTitleText.text = $"♪  {title}";
+
+            if (_modeBadgeText != null)
+            {
+                if (_audio.IsPlayerPaused)
+                {
+                    _modeBadgeText.text = "♪ RÁDIO · PAUSADO";
+                    _modeBadgeText.color = CosmicTheme.TextMuted;
+                }
+                else if (_audio.IsManualTrackOverrideActive)
+                {
+                    _modeBadgeText.text = _audio.IsShuffleEnabled ? "♪ RÁDIO · MANUAL · ALEATÓRIO" : "♪ RÁDIO · MANUAL";
+                    _modeBadgeText.color = CosmicTheme.Gold;
+                }
+                else
+                {
+                    _modeBadgeText.text = "♪ RÁDIO · AMBIENTE";
+                    _modeBadgeText.color = CosmicTheme.Cyan;
+                }
+            }
+
+            if (_pauseBtnIcon != null && _playIconTex != null && _pauseIconTex != null)
+            {
+                _pauseBtnIcon.texture = _audio.IsPlayerPaused ? _playIconTex : _pauseIconTex;
+                if (_pauseBtnText != null) _pauseBtnText.enabled = false;
+            }
+            else if (_pauseBtnText != null)
+            {
+                _pauseBtnText.enabled = true;
+                _pauseBtnText.text = _audio.IsPlayerPaused ? "▶" : "❚❚";
+            }
+
+            if (_autoBtnText != null || _autoBtnIcon != null)
+            {
+                bool isAuto = !_audio.IsManualTrackOverrideActive;
+                if (_autoBtnText != null) _autoBtnText.color = isAuto ? CosmicTheme.Cyan : CosmicTheme.Gold;
+                if (_autoBtnIcon != null) _autoBtnIcon.color = isAuto ? Color.white : new Color(0.58f, 0.62f, 0.72f, 0.62f);
+                if (_autoBtnNeon != null)
+                    _autoBtnNeon.State = isAuto ? CosmicNeonState.Selected : CosmicNeonState.Normal;
+            }
+
+            if (_shuffleBtnText != null || _shuffleBtnIcon != null)
+            {
+                bool sh = _audio.IsShuffleEnabled;
+                if (_shuffleBtnText != null) _shuffleBtnText.color = sh ? CosmicTheme.Gold : CosmicTheme.TextMuted;
+                if (_shuffleBtnIcon != null) _shuffleBtnIcon.color = sh ? Color.white : new Color(0.58f, 0.62f, 0.72f, 0.55f);
+                if (_shuffleBtnNeon != null)
+                    _shuffleBtnNeon.State = sh ? CosmicNeonState.Selected : CosmicNeonState.Normal;
+            }
+
+            UpdateVideoPreviewBinding();
+
+            if (popCard && hasTrack)
+            {
+                _isExpanded = true;
+                _collapseTimer = AutoCollapseSeconds;
+            }
+            ApplyVisibilityState();
+        }
+
+        private void UpdateVideoPreviewBinding()
+        {
+            if (_videoPreview == null) return;
+            Texture vidTex = _audio != null && _audio.IsVideoFrameReady ? _audio.CurrentVideoTexture : null;
+            bool showVideo = vidTex != null;
+            _videoPreview.texture = vidTex;
+            _videoPreview.color = showVideo ? Color.white : new Color(0.05f, 0.09f, 0.17f, 1f);
+            if (_audioOnlyBadge != null)
+                _audioOnlyBadge.SetActive(!showVideo);
+        }
+
+        private void ApplyVisibilityState()
+        {
+            if (_canvas == null) return;
+            bool blockedByCutscene = CutsceneVideoOverlayController.AnyPlaying ||
+                                     _audio == null ||
+                                     (_audio.CurrentBgm == GameBgmTrack.None && string.IsNullOrEmpty(_audio.CurrentEntryId));
+
+            _canvas.enabled = !blockedByCutscene;
+            if (blockedByCutscene) return;
+
+            if (_expandedCardGo != null) _expandedCardGo.SetActive(_isExpanded);
+            if (_collapsedPillGo != null) _collapsedPillGo.SetActive(!_isExpanded);
+            if (_playlistDrawerGo != null) _playlistDrawerGo.SetActive(_isExpanded && _isPlaylistOpen);
+        }
+
+        private void Update()
+        {
+            if (_canvas == null || _audio == null) return;
+
+            bool blocked = CutsceneVideoOverlayController.AnyPlaying ||
+                           (_audio.CurrentBgm == GameBgmTrack.None && string.IsNullOrEmpty(_audio.CurrentEntryId));
+            if (_canvas.enabled == blocked)
+                ApplyVisibilityState();
+            if (blocked) return;
+
+            UpdateVideoPreviewBinding();
+
+            if (_isExpanded && !_isHovered && !_isPlaylistOpen)
+            {
+                _collapseTimer -= Time.unscaledDeltaTime;
+                if (_collapseTimer <= 0f)
+                    CollapseToPill();
+            }
+
+            bool playing = !_audio.IsPlayerPaused && !_audio.IsBgmSuspended && GameSettingsManager.MusicVolume > 0.001f;
+            if (playing) _eqPhase += Time.unscaledDeltaTime * 5.2f;
+            for (int i = 0; i < _eqBars.Length; i++)
+            {
+                var bar = _eqBars[i];
+                if (bar == null) continue;
+                float h = playing
+                    ? 8f + 22f * Mathf.Abs(Mathf.Sin(_eqPhase + i * 1.35f))
+                    : 4f;
+                bar.rectTransform.sizeDelta = new Vector2(5f, h);
+            }
+        }
+
+        private void EnsureUi()
+        {
+            if (_canvas != null) return;
+
+            _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _playIconTex = LoadRadioArt("radio_icon_play");
+            _pauseIconTex = LoadRadioArt("radio_icon_pause");
+
+            var canvasGo = new GameObject("PD_BgmMusicPlayerCanvas");
+            canvasGo.transform.SetParent(transform, false);
+            _canvas = canvasGo.AddComponent<Canvas>();
+            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _canvas.sortingOrder = 1850;
+            _canvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1 | AdditionalCanvasShaderChannels.TexCoord2;
+
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+            canvasGo.AddComponent<GraphicRaycaster>();
+
+            BuildCollapsedPill(canvasGo.transform);
+            BuildExpandedCard(canvasGo.transform);
+            BuildPlaylistDrawer(canvasGo.transform);
+
+            ApplyVisibilityState();
+        }
+
+        private static void ApplyFlowFrameOrNeon(Transform parent, string artKey, CosmicNeonStyle fallbackStyle, float seed)
+        {
+            var tex = LoadRadioArt(artKey);
+            if (tex != null)
+            {
+                var artGo = new GameObject("FlowFrame_" + artKey, typeof(RectTransform));
+                artGo.transform.SetParent(parent, false);
+                var artRt = (RectTransform)artGo.transform;
+                artRt.anchorMin = Vector2.zero;
+                artRt.anchorMax = Vector2.one;
+                artRt.offsetMin = Vector2.zero;
+                artRt.offsetMax = Vector2.zero;
+                var raw = artGo.AddComponent<RawImage>();
+                raw.texture = tex;
+                raw.color = Color.white;
+                raw.raycastTarget = false;
+                return;
+            }
+
+            CosmicNeonGraphic.Create(parent, "CosmicFrame_" + artKey, fallbackStyle, seed);
+        }
+
+        private void BuildCollapsedPill(Transform parent)
+        {
+            _collapsedPillGo = new GameObject("BgmPlayerCollapsedPill", typeof(RectTransform));
+            _collapsedPillGo.transform.SetParent(parent, false);
+            var rt = (RectTransform)_collapsedPillGo.transform;
+            rt.anchorMin = new Vector2(1f, 0f);
+            rt.anchorMax = new Vector2(1f, 0f);
+            rt.pivot = new Vector2(1f, 0f);
+            rt.anchoredPosition = new Vector2(-18f, 18f);
+            rt.sizeDelta = new Vector2(256f, 44f);
+
+            ApplyFlowFrameOrNeon(_collapsedPillGo.transform, "radio_pill_frame", CosmicNeonStyle.Button, 0.37f);
+
+            var hitImg = _collapsedPillGo.AddComponent<Image>();
+            hitImg.color = new Color(0.02f, 0.04f, 0.09f, 0.01f);
+            var btn = _collapsedPillGo.AddComponent<Button>();
+            btn.transition = Selectable.Transition.None;
+            btn.onClick.AddListener(() => ExpandCard(resetTimer: true));
+
+            _pillTitleText = CreateText(_collapsedPillGo.transform, "PillTitle", "♪  Ecos de ANU", 13, FontStyle.Bold, CosmicTheme.TextTitle, TextAnchor.MiddleLeft);
+            var trt = _pillTitleText.rectTransform;
+            trt.anchorMin = Vector2.zero;
+            trt.anchorMax = Vector2.one;
+            trt.offsetMin = new Vector2(24f, 0f);
+            trt.offsetMax = new Vector2(-30f, 0f);
+
+            var chevron = CreateText(_collapsedPillGo.transform, "PillChevron", "▴", 13, FontStyle.Bold, CosmicTheme.Cyan, TextAnchor.MiddleCenter);
+            var crt = chevron.rectTransform;
+            crt.anchorMin = new Vector2(1f, 0f);
+            crt.anchorMax = new Vector2(1f, 1f);
+            crt.pivot = new Vector2(1f, 0.5f);
+            crt.anchoredPosition = new Vector2(-12f, 0f);
+            crt.sizeDelta = new Vector2(18f, 0f);
+        }
+
+        private void BuildExpandedCard(Transform parent)
+        {
+            _expandedCardGo = new GameObject("BgmPlayerExpandedCard", typeof(RectTransform));
+            _expandedCardGo.transform.SetParent(parent, false);
+            var rt = (RectTransform)_expandedCardGo.transform;
+            rt.anchorMin = new Vector2(1f, 0f);
+            rt.anchorMax = new Vector2(1f, 0f);
+            rt.pivot = new Vector2(1f, 0f);
+            rt.anchoredPosition = new Vector2(-18f, 18f);
+            rt.sizeDelta = new Vector2(408f, 122f);
+
+            ApplyFlowFrameOrNeon(_expandedCardGo.transform, "radio_card_frame", CosmicNeonStyle.Panel, 0.71f);
+
+            var bg = _expandedCardGo.AddComponent<Image>();
+            bg.color = new Color(0.02f, 0.04f, 0.09f, 0.01f);
+            AttachHoverTracker(_expandedCardGo);
+
+            // Capa quadrada 1:1 do vídeo `.mp4` (esquerda · 86x86 encaixada dentro do radio_card_frame!)
+            var thumbBox = new GameObject("VideoAlbumCoverBox", typeof(RectTransform));
+            thumbBox.transform.SetParent(_expandedCardGo.transform, false);
+            var trt = (RectTransform)thumbBox.transform;
+            trt.anchorMin = new Vector2(0f, 0.5f);
+            trt.anchorMax = new Vector2(0f, 0.5f);
+            trt.pivot = new Vector2(0f, 0.5f);
+            trt.anchoredPosition = new Vector2(18f, 0f);
+            trt.sizeDelta = new Vector2(86f, 86f);
+
+            var albumFrameTex = LoadRadioArt("radio_album_frame");
+            float coverInset = albumFrameTex != null ? 11f : 3f;
+
+            var videoGo = new GameObject("VideoRawImage", typeof(RectTransform));
+            videoGo.transform.SetParent(thumbBox.transform, false);
+            var vrt = (RectTransform)videoGo.transform;
+            vrt.anchorMin = Vector2.zero;
+            vrt.anchorMax = Vector2.one;
+            vrt.offsetMin = new Vector2(coverInset, coverInset);
+            vrt.offsetMax = new Vector2(-coverInset, -coverInset);
+            _videoPreview = videoGo.AddComponent<RawImage>();
+            _videoPreview.color = new Color(0.05f, 0.09f, 0.17f, 1f);
+            _videoPreview.raycastTarget = false;
+
+            // Equalizador fallback dentro da janela central antes da moldura Flow
+            _audioOnlyBadge = new GameObject("AudioOnlyEqualizer", typeof(RectTransform));
+            _audioOnlyBadge.transform.SetParent(thumbBox.transform, false);
+            var art = (RectTransform)_audioOnlyBadge.transform;
+            art.anchorMin = Vector2.zero;
+            art.anchorMax = Vector2.one;
+            art.offsetMin = new Vector2(coverInset + 2f, coverInset + 2f);
+            art.offsetMax = new Vector2(-(coverInset + 2f), -(coverInset + 2f));
+
+            var noteLbl = CreateText(_audioOnlyBadge.transform, "NoteGlyph", "♪", 20, FontStyle.Bold, CosmicTheme.Gold, TextAnchor.UpperCenter);
+            var nrt = noteLbl.rectTransform;
+            nrt.anchorMin = new Vector2(0f, 0.48f);
+            nrt.anchorMax = new Vector2(1f, 1f);
+            nrt.offsetMin = Vector2.zero;
+            nrt.offsetMax = new Vector2(0f, -2f);
+
+            for (int i = 0; i < _eqBars.Length; i++)
+            {
+                var barGo = new GameObject($"EqBar_{i}", typeof(RectTransform));
+                barGo.transform.SetParent(_audioOnlyBadge.transform, false);
+                var brt = (RectTransform)barGo.transform;
+                brt.anchorMin = new Vector2(0.5f, 0f);
+                brt.anchorMax = new Vector2(0.5f, 0f);
+                brt.pivot = new Vector2(0.5f, 0f);
+                brt.anchoredPosition = new Vector2((i - 1.5f) * 9f, 6f);
+                brt.sizeDelta = new Vector2(4.5f, 10f);
+                var img = barGo.AddComponent<Image>();
+                img.color = i % 2 == 0 ? CosmicTheme.Cyan : CosmicTheme.Gold;
+                img.raycastTarget = false;
+                _eqBars[i] = img;
+            }
+
+            // Moldura quadrada da capa (Flow `radio_album_frame` vazada por cima ou CosmicNeon Card atrás)
+            if (albumFrameTex != null)
+            {
+                var afGo = new GameObject("FlowAlbumFrame", typeof(RectTransform));
+                afGo.transform.SetParent(thumbBox.transform, false);
+                var afRt = (RectTransform)afGo.transform;
+                afRt.anchorMin = Vector2.zero;
+                afRt.anchorMax = Vector2.one;
+                afRt.offsetMin = Vector2.zero;
+                afRt.offsetMax = Vector2.zero;
+                var afImg = afGo.AddComponent<RawImage>();
+                afImg.texture = albumFrameTex;
+                afImg.color = Color.white;
+                afImg.raycastTarget = false;
+            }
+            else
+            {
+                var thumbNeon = CosmicNeonGraphic.Create(thumbBox.transform, "ThumbFrame", CosmicNeonStyle.Card, 0.19f);
+                thumbNeon.State = CosmicNeonState.Selected;
+                thumbNeon.transform.SetAsFirstSibling();
+            }
+
+            // Metadados (direita superior · margem limpa dentro das bordas douradas do card)
+            _modeBadgeText = CreateText(_expandedCardGo.transform, "ModeBadge", "♪ RÁDIO · AMBIENTE", 10, FontStyle.Bold, CosmicTheme.Cyan, TextAnchor.MiddleLeft);
+            SetRect(_modeBadgeText.rectTransform, 114f, 89f, 232f, 18f);
+
+            // Botão recolher (topo direito dentro da moldura)
+            var minBtn = CreateCompactButton(_expandedCardGo.transform, "BtnCollapse", "—", null, 24f, 20f, CosmicTheme.TextMuted, CollapseToPill, out _, out _, out _);
+            var mrt = (RectTransform)minBtn.transform;
+            mrt.anchorMin = new Vector2(1f, 1f);
+            mrt.anchorMax = new Vector2(1f, 1f);
+            mrt.pivot = new Vector2(1f, 1f);
+            mrt.anchoredPosition = new Vector2(-18f, -14f);
+
+            _titleText = CreateText(_expandedCardGo.transform, "TrackTitle", "Ecos de ANU", 15, FontStyle.Bold, CosmicTheme.TextTitle, TextAnchor.MiddleLeft);
+            SetRect(_titleText.rectTransform, 114f, 67f, 272f, 22f);
+
+            _subtitleText = CreateText(_expandedCardGo.transform, "TrackSubtitle", "Login & Menu Principal", 11, FontStyle.Normal, CosmicTheme.TextMuted, TextAnchor.MiddleLeft);
+            SetRect(_subtitleText.rectTransform, 114f, 49f, 272f, 18f);
+
+            // Controles de reprodução com ícones Flow (linha inferior direita · x=114..382)
+            float bx = 114f;
+            float by = 15f;
+            bool hasFlowIcons = LoadRadioArt("radio_icon_auto") != null;
+            float btnH = 30f;
+
+            var prevBtn = CreateCompactButton(_expandedCardGo.transform, "BtnPrev", "◄", "radio_icon_prev", 34f, btnH, CosmicTheme.TextTitle, () => _audio?.PreviousPlayerTrack(), out _, out _, out _);
+            SetRect((RectTransform)prevBtn.transform, bx, by, 34f, btnH);
+            bx += 38f;
+
+            var pauseBtn = CreateCompactButton(_expandedCardGo.transform, "BtnPause", "❚❚", "radio_icon_pause", 36f, btnH, CosmicTheme.Gold, () => _audio?.TogglePlayerPause(), out _pauseBtnText, out _, out _pauseBtnIcon);
+            SetRect((RectTransform)pauseBtn.transform, bx, by, 36f, btnH);
+            bx += 40f;
+
+            var nextBtn = CreateCompactButton(_expandedCardGo.transform, "BtnNext", "►", "radio_icon_next", 34f, btnH, CosmicTheme.TextTitle, () => _audio?.NextPlayerTrack(), out _, out _, out _);
+            SetRect((RectTransform)nextBtn.transform, bx, by, 34f, btnH);
+            bx += 42f;
+
+            float autoW = hasFlowIcons ? 38f : 50f;
+            var autoBtn = CreateCompactButton(_expandedCardGo.transform, "BtnAuto", "AUTO", "radio_icon_auto", autoW, btnH, CosmicTheme.Cyan, () => _audio?.SetAutoEnvironmentMode(), out _autoBtnText, out _autoBtnNeon, out _autoBtnIcon);
+            SetRect((RectTransform)autoBtn.transform, bx, by, autoW, btnH);
+            bx += autoW + 6f;
+
+            float shufW = hasFlowIcons ? 38f : 48f;
+            var shufBtn = CreateCompactButton(_expandedCardGo.transform, "BtnShuffle", "ALEAT", "radio_icon_shuffle", shufW, btnH, CosmicTheme.TextMuted, () => _audio?.ToggleShuffle(), out _shuffleBtnText, out _shuffleBtnNeon, out _shuffleBtnIcon);
+            SetRect((RectTransform)shufBtn.transform, bx, by, shufW, btnH);
+            bx += shufW + 6f;
+
+            float listW = hasFlowIcons ? 38f : 52f;
+            var listBtn = CreateCompactButton(_expandedCardGo.transform, "BtnList", "LISTA", "radio_icon_list", listW, btnH, CosmicTheme.Gold, TogglePlaylistDrawer, out _, out _, out _);
+            SetRect((RectTransform)listBtn.transform, bx, by, listW, btnH);
+        }
+
+        private void BuildPlaylistDrawer(Transform parent)
+        {
+            _playlistDrawerGo = new GameObject("BgmPlaylistDrawer", typeof(RectTransform));
+            _playlistDrawerGo.transform.SetParent(parent, false);
+            var rt = (RectTransform)_playlistDrawerGo.transform;
+            rt.anchorMin = new Vector2(1f, 0f);
+            rt.anchorMax = new Vector2(1f, 0f);
+            rt.pivot = new Vector2(1f, 0f);
+            rt.anchoredPosition = new Vector2(-18f, 146f);
+            rt.sizeDelta = new Vector2(408f, 396f);
+
+            ApplyFlowFrameOrNeon(_playlistDrawerGo.transform, "radio_drawer_frame", CosmicNeonStyle.Panel, 0.53f);
+            var bg = _playlistDrawerGo.AddComponent<Image>();
+            bg.color = new Color(0.02f, 0.04f, 0.09f, 0.01f);
+            AttachHoverTracker(_playlistDrawerGo);
+
+            var header = CreateText(_playlistDrawerGo.transform, "PlaylistHeader", "♪  RÁDIO CÓSMICA  ·  ESCOLHA QUALQUER MÚSICA", 11, FontStyle.Bold, CosmicTheme.Gold, TextAnchor.MiddleCenter);
+            var hrt = header.rectTransform;
+            hrt.anchorMin = new Vector2(0f, 1f);
+            hrt.anchorMax = new Vector2(1f, 1f);
+            hrt.pivot = new Vector2(0.5f, 1f);
+            hrt.anchoredPosition = new Vector2(0f, -26f);
+            hrt.sizeDelta = new Vector2(-40f, 20f);
+
+            // Barra de estações / categorias (margens seguras dentro do chanfro da moldura Flow)
+            var tabsRow = new GameObject("StationTabsRow", typeof(RectTransform));
+            tabsRow.transform.SetParent(_playlistDrawerGo.transform, false);
+            var trt = (RectTransform)tabsRow.transform;
+            trt.anchorMin = new Vector2(0f, 1f);
+            trt.anchorMax = new Vector2(1f, 1f);
+            trt.pivot = new Vector2(0.5f, 1f);
+            trt.anchoredPosition = new Vector2(0f, -50f);
+            trt.sizeDelta = new Vector2(-40f, 24f);
+
+            var hlg = tabsRow.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 4f;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = true;
+            hlg.childForceExpandHeight = true;
+
+            _tabButtons.Clear();
+            for (int i = 0; i < StationTabs.Length; i++)
+            {
+                var (cat, lblTxt) = StationTabs[i];
+                var capturedCat = cat;
+                var tabGo = new GameObject("StationTab_" + cat, typeof(RectTransform));
+                tabGo.transform.SetParent(tabsRow.transform, false);
+                var neon = CosmicNeonGraphic.Create(tabGo.transform, "TabNeon", CosmicNeonStyle.Tab, 0.13f * i);
+                var hit = tabGo.AddComponent<Image>();
+                hit.color = new Color(0f, 0f, 0f, 0.01f);
+                var btn = tabGo.AddComponent<Button>();
+                btn.transition = Selectable.Transition.None;
+                btn.onClick.AddListener(() => SelectStationCategory(capturedCat));
+
+                var lbl = CreateText(tabGo.transform, "TabLabel", lblTxt, 9, FontStyle.Bold, CosmicTheme.TextBody, TextAnchor.MiddleCenter);
+                var lrt = lbl.rectTransform;
+                lrt.anchorMin = Vector2.zero;
+                lrt.anchorMax = Vector2.one;
+                lrt.offsetMin = Vector2.zero;
+                lrt.offsetMax = Vector2.zero;
+
+                _tabButtons.Add((cat, neon, lbl));
+            }
+            RefreshStationTabs();
+
+            // ScrollRect da lista completa de músicas (margens limpas dentro do vidro Flow)
+            var scrollGo = new GameObject("PlaylistScroll", typeof(RectTransform));
+            scrollGo.transform.SetParent(_playlistDrawerGo.transform, false);
+            var srt = (RectTransform)scrollGo.transform;
+            srt.anchorMin = Vector2.zero;
+            srt.anchorMax = Vector2.one;
+            srt.offsetMin = new Vector2(20f, 20f);
+            srt.offsetMax = new Vector2(-20f, -80f);
+
+            var maskImg = scrollGo.AddComponent<Image>();
+            maskImg.color = new Color(0f, 0f, 0f, 0.01f);
+            scrollGo.AddComponent<RectMask2D>();
+            var scroll = scrollGo.AddComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.scrollSensitivity = 32f;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+
+            var contentGo = new GameObject("Content", typeof(RectTransform));
+            contentGo.transform.SetParent(scrollGo.transform, false);
+            var crt = (RectTransform)contentGo.transform;
+            crt.anchorMin = new Vector2(0f, 1f);
+            crt.anchorMax = new Vector2(1f, 1f);
+            crt.pivot = new Vector2(0.5f, 1f);
+            crt.anchoredPosition = Vector2.zero;
+            crt.sizeDelta = new Vector2(0f, 0f);
+
+            var vlg = contentGo.AddComponent<VerticalLayoutGroup>();
+            vlg.spacing = 4f;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = false;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            var fitter = contentGo.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            scroll.viewport = srt;
+            scroll.content = crt;
+            _playlistItemsRoot = contentGo.transform;
+        }
+
+        private void RefreshStationTabs()
+        {
+            for (int i = 0; i < _tabButtons.Count; i++)
+            {
+                var (cat, neon, lbl) = _tabButtons[i];
+                bool active = cat == _selectedCategory;
+                if (neon != null) neon.State = active ? CosmicNeonState.Selected : CosmicNeonState.Normal;
+                if (lbl != null) lbl.color = active ? CosmicTheme.Gold : CosmicTheme.TextMuted;
+            }
+        }
+
+        private void RebuildPlaylistRows()
+        {
+            if (_playlistItemsRoot == null || _audio == null) return;
+            for (int i = 0; i < _playlistRows.Count; i++)
+            {
+                if (_playlistRows[i] != null)
+                {
+                    if (Application.isPlaying) Destroy(_playlistRows[i]);
+                    else DestroyImmediate(_playlistRows[i]);
+                }
+            }
+            _playlistRows.Clear();
+
+            var entries = _audio.GetAvailablePlaylist(_selectedCategory);
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                bool isActive = string.Equals(entry.Id, _audio.CurrentEntryId, System.StringComparison.OrdinalIgnoreCase);
+
+                var rowGo = new GameObject($"PlaylistRow_{i}", typeof(RectTransform));
+                rowGo.transform.SetParent(_playlistItemsRoot, false);
+                var rrt = (RectTransform)rowGo.transform;
+                rrt.sizeDelta = new Vector2(0f, 30f);
+
+                var neon = CosmicNeonGraphic.Create(rowGo.transform, "RowNeon", CosmicNeonStyle.Tile, 0.1f * i);
+                neon.State = isActive ? CosmicNeonState.Selected : CosmicNeonState.Normal;
+
+                var hit = rowGo.AddComponent<Image>();
+                hit.color = new Color(0f, 0f, 0f, 0.01f);
+                var btn = rowGo.AddComponent<Button>();
+                btn.transition = Selectable.Transition.None;
+                var captured = entry;
+                btn.onClick.AddListener(() =>
+                {
+                    _audio?.SelectPlayerTrack(captured);
+                    RebuildPlaylistRows();
+                });
+
+                string prefix = isActive ? "▶ " : "♪ ";
+                var lbl = CreateText(
+                    rowGo.transform,
+                    "RowLabel",
+                    $"{prefix}{entry.Title}  ·  {entry.Subtitle}",
+                    11,
+                    isActive ? FontStyle.Bold : FontStyle.Normal,
+                    isActive ? CosmicTheme.Gold : CosmicTheme.TextBody,
+                    TextAnchor.MiddleLeft);
+                var lrt = lbl.rectTransform;
+                lrt.anchorMin = Vector2.zero;
+                lrt.anchorMax = Vector2.one;
+                lrt.offsetMin = new Vector2(10f, 0f);
+                lrt.offsetMax = new Vector2(-10f, 0f);
+
+                _playlistRows.Add(rowGo);
+            }
+        }
+
+        private Button CreateCompactButton(
+            Transform parent,
+            string name,
+            string label,
+            string iconArtKey,
+            float width,
+            float height,
+            Color textColor,
+            UnityEngine.Events.UnityAction onClick,
+            out Text labelComp,
+            out CosmicNeonGraphic neonComp,
+            out RawImage iconComp)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.sizeDelta = new Vector2(width, height);
+
+            neonComp = CosmicNeonGraphic.Create(go.transform, "Neon", CosmicNeonStyle.Keycap, 0.25f);
+            var img = go.AddComponent<Image>();
+            img.color = new Color(0f, 0f, 0f, 0.01f);
+
+            var btn = go.AddComponent<Button>();
+            btn.transition = Selectable.Transition.None;
+            btn.onClick.AddListener(() =>
+            {
+                _collapseTimer = AutoCollapseSeconds;
+                onClick?.Invoke();
+            });
+
+            iconComp = null;
+            var iconTex = LoadRadioArt(iconArtKey);
+            if (iconTex != null)
+            {
+                var iconGo = new GameObject("Icon", typeof(RectTransform));
+                iconGo.transform.SetParent(go.transform, false);
+                var irt = (RectTransform)iconGo.transform;
+                irt.anchorMin = new Vector2(0.5f, 0.5f);
+                irt.anchorMax = new Vector2(0.5f, 0.5f);
+                irt.pivot = new Vector2(0.5f, 0.5f);
+                float sz = Mathf.Min(width, height) - 8f;
+                irt.sizeDelta = new Vector2(sz, sz);
+                iconComp = iconGo.AddComponent<RawImage>();
+                iconComp.texture = iconTex;
+                iconComp.color = Color.white;
+                iconComp.raycastTarget = false;
+            }
+
+            labelComp = CreateText(go.transform, "Label", label, 10, FontStyle.Bold, textColor, TextAnchor.MiddleCenter);
+            var lrt = labelComp.rectTransform;
+            lrt.anchorMin = Vector2.zero;
+            lrt.anchorMax = Vector2.one;
+            lrt.offsetMin = Vector2.zero;
+            lrt.offsetMax = Vector2.zero;
+            if (iconComp != null) labelComp.enabled = false;
+            return btn;
+        }
+
+        private Text CreateText(Transform parent, string name, string value, int fontSize, FontStyle style, Color color, TextAnchor align)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var txt = go.AddComponent<Text>();
+            txt.font = _font;
+            txt.text = value;
+            txt.fontSize = fontSize;
+            txt.fontStyle = style;
+            txt.color = color;
+            txt.alignment = align;
+            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            txt.verticalOverflow = VerticalWrapMode.Truncate;
+            txt.raycastTarget = false;
+            return txt;
+        }
+
+        private static void SetRect(RectTransform rt, float x, float y, float w, float h)
+        {
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.zero;
+            rt.pivot = Vector2.zero;
+            rt.anchoredPosition = new Vector2(x, y);
+            rt.sizeDelta = new Vector2(w, h);
+        }
+
+        private void AttachHoverTracker(GameObject target)
+        {
+            var trigger = target.AddComponent<EventTrigger>();
+
+            var enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+            enter.callback.AddListener(_ =>
+            {
+                _isHovered = true;
+                _collapseTimer = AutoCollapseSeconds;
+            });
+            trigger.triggers.Add(enter);
+
+            var exit = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
+            exit.callback.AddListener(_ =>
+            {
+                _isHovered = false;
+                _collapseTimer = AutoCollapseSeconds;
+            });
+            trigger.triggers.Add(exit);
+        }
+    }
+}

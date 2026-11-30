@@ -150,7 +150,7 @@ namespace PlanetDiscover.Backend
         // ==================================================================
         // Lógica (estilo callback)
         // ==================================================================
-        private void LoginCore(string username, string password, bool blocking, Action<AuthResult> done)
+        private void LoginCore(string username, string password, bool blocking, Action<AuthResult> done, bool allowNetworkRetry = true)
         {
             string identifier = (username ?? string.Empty).Trim();
             string missing = AccountInputRules.ValidateLogin(identifier, password);
@@ -158,6 +158,11 @@ namespace PlanetDiscover.Backend
 
             _api.Login(identifier, password, false, blocking, r =>
             {
+                if (r.IsNetworkFailure && allowNetworkRetry)
+                {
+                    LoginCore(identifier, password, blocking, done, allowNetworkRetry: false);
+                    return;
+                }
                 if (r.Ok && r.Body.ok && !string.IsNullOrEmpty(r.Body.token))
                 {
                     var account = AcceptRemote(identifier, password, r.Body);
@@ -230,6 +235,22 @@ namespace PlanetDiscover.Backend
                     done(AuthResult.Success(account, $"Conta '{account.Username}' criada no banco da VPS! Saves sincronizados na nuvem."));
                     return;
                 }
+                if (r.IsNetworkFailure)
+                {
+                    // Se o timeout/queda ocorreu logo após o servidor gravar a conta (HTTP 499 no nginx),
+                    // um login imediato com as mesmas credenciais recupera a conta recém-criada sem erro falso.
+                    _api.Login(cleanEmail, password, false, blocking, loginRecovery =>
+                    {
+                        if (loginRecovery.Ok && loginRecovery.Body.ok && !string.IsNullOrEmpty(loginRecovery.Body.token))
+                        {
+                            var account = AcceptRemote(cleanUser, password, loginRecovery.Body);
+                            done(AuthResult.Success(account, $"Conta '{account.Username}' criada no banco da VPS! Saves sincronizados na nuvem."));
+                            return;
+                        }
+                        done(AuthResult.Fail(RegisterNeedsInternetMessage));
+                    });
+                    return;
+                }
                 if (r.ShouldFallbackOffline) { done(AuthResult.Fail(RegisterNeedsInternetMessage)); return; }
                 if (r.Status == 429)
                 {
@@ -300,7 +321,7 @@ namespace PlanetDiscover.Backend
             DateTime.TryParse(iso ?? string.Empty, CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out utc);
 
-        private void ResumeCore(AuthSessionCredential credential, bool blocking, Action<AuthResult> done)
+        private void ResumeCore(AuthSessionCredential credential, bool blocking, Action<AuthResult> done, bool allowNetworkRetry = true)
         {
             if (credential == null || string.IsNullOrEmpty(credential.Token) || string.IsNullOrEmpty(credential.AccountId))
             {
@@ -320,6 +341,11 @@ namespace PlanetDiscover.Backend
 
             _api.ValidateSession(token, blocking, r =>
             {
+                if (r.IsNetworkFailure && allowNetworkRetry)
+                {
+                    ResumeCore(credential, blocking, done, allowNetworkRetry: false);
+                    return;
+                }
                 if (r.Ok && r.Body.ok)
                 {
                     var account = ActivateResumed(local, credential.AccountId, token, "online");

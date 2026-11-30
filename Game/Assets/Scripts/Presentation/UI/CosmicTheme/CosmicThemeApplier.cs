@@ -30,7 +30,8 @@ namespace PlanetDiscover.Presentation.UI
             ExclusivePanelId.MainMenu,            // fix/login-signup
             ExclusivePanelId.HeroCreation,        // fix/login-signup
             ExclusivePanelId.PrologueIntro,       // fix/login-signup
-            ExclusivePanelId.Settings             // feat/cursor-mana-aura + feat/skill1-mana-hints
+            ExclusivePanelId.Settings,            // feat/cursor-mana-aura + feat/skill1-mana-hints
+            ExclusivePanelId.LanguageSelection    // construído nativamente com CosmicUi/CosmicSkin (preserva destaque ativo)
         };
 
         public static bool Enabled = true;

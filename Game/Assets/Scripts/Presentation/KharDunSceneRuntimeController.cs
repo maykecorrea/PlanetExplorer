@@ -211,6 +211,9 @@ namespace PlanetDiscover.Presentation
 
         private SpeechBalloonDialogueOverlay _balloonDialogue;
         private StoryCutsceneOutcome _lastValeriusVideoOutcome = StoryCutsceneOutcome.MissingFile;
+        private readonly List<KharDunWorldCombatController.SfxEnemyView> _bgmEnemyViews = new List<KharDunWorldCombatController.SfxEnemyView>(16);
+        private float _bgmUpdateTimer;
+        private float _combatBgmHoldTimer;
 
         /// <summary>
         /// Pedido de entrada de Valerius Korr na party (DS-28 / feat/party-join): dispara no fim da cena dele
@@ -338,6 +341,76 @@ namespace PlanetDiscover.Presentation
             }
             if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares && Application.isPlaying)
                 BindPillarPuzzle();
+
+            if (Application.isPlaying)
+            {
+                var bgm = GameAudioManager.EnsureGlobal();
+                GameAudioManager.EnsureAudioListener(TacticalCamera);
+                bgm?.SetBgmSuspended(false);
+                bgm?.PlayBgm(ResolveDefaultExplorationBgmTrack(), immediate: false);
+            }
+        }
+
+        private GameBgmTrack ResolveDefaultExplorationBgmTrack()
+        {
+            return SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave
+                ? GameBgmTrack.KharDunDesert
+                : GameBgmTrack.DarkCavernAbyss;
+        }
+
+        private void UpdateSceneBgm(float unscaledDt)
+        {
+            if (!Application.isPlaying) return;
+            if (_combatBgmHoldTimer > 0f)
+                _combatBgmHoldTimer = Mathf.Max(0f, _combatBgmHoldTimer - unscaledDt);
+
+            _bgmUpdateTimer -= unscaledDt;
+            if (_bgmUpdateTimer > 0f) return;
+            _bgmUpdateTimer = 0.25f;
+
+            var audio = GameAudioManager.EnsureGlobal();
+            if (audio == null) return;
+
+            GameBgmTrack desired;
+            if (_worldCombat != null && _worldCombat.SfxBossEngaged && _worldCombat.IsBossActive)
+            {
+                _combatBgmHoldTimer = 3.5f;
+                desired = GameBgmTrack.BossBattle;
+            }
+            else
+            {
+                bool inCombat = false;
+                if (_worldCombat != null)
+                {
+                    _worldCombat.SfxCollectEnemies(_bgmEnemyViews);
+                    for (int i = 0; i < _bgmEnemyViews.Count; i++)
+                    {
+                        var st = _bgmEnemyViews[i].State;
+                        if (st == KharDunWorldCombatController.SfxEnemyState.Chase ||
+                            st == KharDunWorldCombatController.SfxEnemyState.Attack)
+                        {
+                            inCombat = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (inCombat)
+                {
+                    _combatBgmHoldTimer = 3.5f;
+                    desired = GameBgmTrack.TacticalCombat;
+                }
+                else if (_combatBgmHoldTimer > 0f)
+                {
+                    desired = GameBgmTrack.TacticalCombat;
+                }
+                else
+                {
+                    desired = ResolveDefaultExplorationBgmTrack();
+                }
+            }
+
+            audio.PlayBgm(desired);
         }
 
         /// <summary>Liga o Enigma dos 4 Pilares (modal + brilho + guerra). Público para o harness de captura em batchmode.</summary>
@@ -766,6 +839,7 @@ namespace PlanetDiscover.Presentation
             ScanNearestInteractable();
             if (TickValeriusIntroTrigger()) return;
             _worldCombat?.Tick(dt);
+            UpdateSceneBgm(Time.unscaledDeltaTime);
 
             bool hadInteractable = !string.IsNullOrEmpty(_nearestInteractableName);
             // A tecla que acabou de fechar um modal (Enter/F/A) não reabre o baú/NPC do lado.
@@ -1902,15 +1976,9 @@ namespace PlanetDiscover.Presentation
             }
             _checkpointBanner.ShowBanner("Checkpoint ativado");
 
-            // Estas cenas não herdam o GameAudioManager (ele nasce na cena PlanetDiscover e morre no LoadScene): cria um se faltar.
-            var audio = GameAudioManager.Instance;
-            if (audio == null)
-            {
-                audio = FindFirstObjectByType<GameAudioManager>();
-                if (audio == null) audio = gameObject.AddComponent<GameAudioManager>();
-                audio.EnsureInitialized();
-            }
-            audio.EnsureInitialized(); // GameSfxKind.CheckpointSave toca pelo banner (ShowBanner → SfxBus → SfxEventRouter), não 2x
+            // Garante GameAudioManager global persistente + AudioListener ativo na cena.
+            var audio = GameAudioManager.EnsureGlobal();
+            audio?.EnsureInitialized(); // GameSfxKind.CheckpointSave toca pelo banner (ShowBanner → SfxBus → SfxEventRouter), não 2x
         }
 
         /// <summary>Painel de save: só salva/carrega (não cura mais — HP/MP só dormindo, com cura ou poção).</summary>

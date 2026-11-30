@@ -56,7 +56,7 @@ namespace PlanetDiscover.Backend
                         var dto = JsonUtility.FromJson<ServerConfigFileDto>(raw);
                         if (dto != null && !string.IsNullOrWhiteSpace(dto.apiBaseUrl))
                         {
-                            _cachedApiUrl = NormalizeUrl(dto.apiBaseUrl);
+                            _cachedApiUrl = UpgradeLegacyInsecureDefault(NormalizeUrl(dto.apiBaseUrl));
                             return _cachedApiUrl;
                         }
                     }
@@ -82,6 +82,13 @@ namespace PlanetDiscover.Backend
 #else
             return "DESKTOP AAA";
 #endif
+        }
+
+        public static string UpgradeLegacyInsecureDefault(string normalizedUrl)
+        {
+            if (string.Equals(normalizedUrl, FallbackHttpApiUrl, StringComparison.OrdinalIgnoreCase))
+                return DefaultProductionApiUrl;
+            return normalizedUrl;
         }
 
         private static string NormalizeUrl(string url)

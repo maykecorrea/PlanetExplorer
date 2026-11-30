@@ -61,6 +61,8 @@ namespace PlanetDiscover.Presentation
         private StarMapRenderer _starMapRenderer;
         private OrbitalCombatRenderer _orbitalRenderer;
         private GameHUDController _hud;
+        private CutsceneVideoOverlayController _openingVideoOverlay;
+        private bool _openingVideoInProgress;
 
         private float _moveCooldown;
         private float _clockUiTimer;
@@ -124,8 +126,8 @@ namespace PlanetDiscover.Presentation
             _env = gameObject.AddComponent<HD2DEnvironmentController>();
             _env.EnsureSetup();
 
-            AudioManager = gameObject.AddComponent<GameAudioManager>();
-            AudioManager.EnsureInitialized();
+            AudioManager = GameAudioManager.EnsureGlobal();
+            GameAudioManager.EnsureAudioListener(_cameraRig != null ? _cameraRig.TargetCamera : Camera.main);
             AudioManager.PlayBgm(GameBgmTrack.MainMenu, immediate: true);
 
             _surfaceRenderer = gameObject.AddComponent<PlanetSurfaceRenderer>();
@@ -168,6 +170,7 @@ namespace PlanetDiscover.Presentation
 
             // Fluxo limpo de apresentação & produto final:
             // Em PlayMode, NUNCA cai direto na Base Terra Nova nem exibe a HUD de gameplay!
+            // 0º: Seleção de Idioma na abertura → Vídeo de Abertura 1080p vinculado ao idioma selecionado
             // 1º: Apresentação do Jogo + Tela de Login/Cadastro (Login + Senha vinculados ao BD da conta)
             // 2º: Menu Principal → Criação do Herói → Prólogo → Fase 1 (Scene_KharDun_CenarioA) → Nave-Mãe!
             if (Application.isPlaying && ExclusiveUI?.ThemeManager != null && !resumingFromOtherScene)
@@ -183,7 +186,13 @@ namespace PlanetDiscover.Presentation
                 }
                 AudioManager?.PlayBgm(GameBgmTrack.MainMenu);
                 ExclusiveUI.LoginAndMenu?.RefreshContinueButtonAvailability(false);
-                ExclusiveUI.ThemeManager.OpenExclusive(ExclusivePanelId.Login);
+
+                bool bypassStartupLanguageGate = Application.isBatchMode
+                                                 || TestAutoLogin.TryGetCredentials(out _, out _, out _);
+                if (!bypassStartupLanguageGate && ExclusiveUI.StartupLanguage != null)
+                    ExclusiveUI.StartupLanguage.Open();
+                else
+                    ExclusiveUI.ThemeManager.OpenExclusive(ExclusivePanelId.Login);
             }
             else
             {
@@ -196,6 +205,60 @@ namespace PlanetDiscover.Presentation
                 _hud?.RefreshAll();
                 ExclusiveUI?.LoginAndMenu?.RefreshContinueButtonAvailability(Session.HasAnySavedGame());
             }
+        }
+
+        public void OnStartupLanguageConfirmed(GameLanguage selectedLanguage)
+        {
+            GameSettingsManager.SetLanguage(selectedLanguage);
+            Session?.SetLanguage(selectedLanguage);
+            // O vídeo de abertura/prólogo agora toca no começo do Novo Jogo (Criação do Herói → Vídeo → Nave em Khar-Dûn → Tutorial).
+            FinishOpeningSequenceAndOpenLogin();
+        }
+
+        private void FinishOpeningSequenceAndOpenLogin()
+        {
+            _openingVideoInProgress = false;
+            AudioManager?.SetBgmSuspended(false);
+            AudioManager?.PlayBgm(GameBgmTrack.MainMenu);
+            ExclusiveUI?.ThemeManager?.OpenExclusive(ExclusivePanelId.Login);
+        }
+
+        /// <summary>
+        /// Prólogo 100% vídeo (sem tela de conversa, sem botões de texto e sem BGM):
+        /// Começo (Criação do Herói) → Vídeo do Prólogo → Cena da Nave Caída em Khar-Dûn (`Scene_KharDun_CenarioA`) → Tutorial.
+        /// </summary>
+        public void PlayPrologueVideoAndStartChapter01()
+        {
+            _openingVideoInProgress = true;
+            VoiceLineService.Instance?.Stop();
+            ExclusiveUI?.ThemeManager?.CloseAll();
+
+            // Prólogo não tem música BGM — apenas o áudio nativo do vídeo.
+            AudioManager?.PlayBgm(GameBgmTrack.None, immediate: true);
+            AudioManager?.SetBgmSuspended(true);
+
+            if (!Application.isPlaying)
+            {
+                FinishPrologueVideoAndStartChapter01();
+                return;
+            }
+
+            if (_openingVideoOverlay == null)
+                _openingVideoOverlay = GetComponent<CutsceneVideoOverlayController>() ?? gameObject.AddComponent<CutsceneVideoOverlayController>();
+
+            _openingVideoOverlay.TryPlayOpeningVideo(
+                GameSettingsManager.CurrentLanguage,
+                _ => FinishPrologueVideoAndStartChapter01(),
+                hideHud: true);
+        }
+
+        private void FinishPrologueVideoAndStartChapter01()
+        {
+            _openingVideoInProgress = false;
+            // Mantém a BGM do menu desligada durante a carga da cena; Scene_KharDun_CenarioA inicia a trilha do deserto.
+            AudioManager?.PlayBgm(GameBgmTrack.None, immediate: true);
+            AudioManager?.SetBgmSuspended(false);
+            CompletePrologueAndStartChapter01();
         }
 
         private void HandleSuperChestDropped(TreasureChestWorldNode droppedChest)
@@ -274,20 +337,28 @@ namespace PlanetDiscover.Presentation
         {
             if (Session == null) return;
 
-            // Durante Apresentação/Login, Menu Principal, Criação do Herói e Prólogo:
+            // Durante Seleção de Idioma, Vídeo de Abertura, Apresentação/Login, Menu Principal, Criação do Herói e Prólogo:
             // mantém a HUD de gameplay 100% oculta e bloqueia movimentação/cliques no mundo 3D!
-            bool inFrontend = ExclusiveUI?.ThemeManager != null &&
-                              (ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.Login ||
+            bool inFrontend = _openingVideoInProgress || CutsceneVideoOverlayController.AnyPlaying ||
+                              (ExclusiveUI?.ThemeManager != null &&
+                              (ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.LanguageSelection ||
+                               ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.Login ||
                                ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.MainMenu ||
                                ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.HeroCreation ||
                                ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.PrologueIntro ||
                                (ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.Settings &&
-                                _surfaceRenderer != null && !_surfaceRenderer.IsWorldVisible));
+                                _surfaceRenderer != null && !_surfaceRenderer.IsWorldVisible)));
             if (inFrontend)
             {
                 _hud?.SetGameplayHudVisible(false);
                 if (_surfaceRenderer != null && _surfaceRenderer.IsWorldVisible)
                     _surfaceRenderer.SetWorldVisible(false);
+                if (AudioManager != null && !_openingVideoInProgress && !CutsceneVideoOverlayController.AnyPlaying)
+                {
+                    bool isPrologue = ExclusiveUI?.ThemeManager != null &&
+                                      ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.PrologueIntro;
+                    AudioManager.PlayBgm(isPrologue ? GameBgmTrack.None : GameBgmTrack.MainMenu);
+                }
                 return;
             }
             if (Application.isPlaying && _surfaceRenderer != null && !_surfaceRenderer.IsWorldVisible)
@@ -367,7 +438,13 @@ namespace PlanetDiscover.Presentation
             {
                 GameBgmTrack targetTrack;
                 if (ExclusiveUI?.ThemeManager != null &&
-                    (ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.Login ||
+                    ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.PrologueIntro)
+                {
+                    targetTrack = GameBgmTrack.None;
+                }
+                else if (ExclusiveUI?.ThemeManager != null &&
+                    (ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.LanguageSelection ||
+                     ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.Login ||
                      ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.MainMenu ||
                      ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.HeroCreation))
                 {

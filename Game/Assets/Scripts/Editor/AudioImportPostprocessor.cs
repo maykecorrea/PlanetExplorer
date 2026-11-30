@@ -15,6 +15,29 @@ namespace PlanetDiscover.Editor
         {
             if (string.IsNullOrEmpty(assetPath)) return;
             string normalized = assetPath.Replace('\\', '/');
+
+            if (normalized.Contains("Resources/Audio/BGM/"))
+            {
+                var bgmImporter = (AudioImporter)assetImporter;
+                bgmImporter.forceToMono = false;
+                bgmImporter.loadInBackground = true;
+
+                var bgmDefault = bgmImporter.defaultSampleSettings;
+                bgmDefault.loadType = AudioClipLoadType.Streaming;
+                bgmDefault.compressionFormat = AudioCompressionFormat.Vorbis;
+                bgmDefault.quality = 0.85f;
+                bgmDefault.preloadAudioData = false;
+                bgmImporter.defaultSampleSettings = bgmDefault;
+
+                var bgmStandalone = bgmImporter.GetOverrideSampleSettings("Standalone");
+                bgmStandalone.loadType = AudioClipLoadType.Streaming;
+                bgmStandalone.compressionFormat = AudioCompressionFormat.Vorbis;
+                bgmStandalone.quality = 0.85f;
+                bgmStandalone.preloadAudioData = false;
+                bgmImporter.SetOverrideSampleSettings("Standalone", bgmStandalone);
+                return;
+            }
+
             if (!normalized.Contains("Resources/Audio/Voices/")) return;
 
             var importer = (AudioImporter)assetImporter;

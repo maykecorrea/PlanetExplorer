@@ -4,6 +4,7 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -195,6 +196,14 @@ namespace PlanetDiscover.Presentation
                 menu?.SetHostFactory(BuildShortcutHost);
             }
             SwitchToDeck(ActiveDeck);
+
+            if (Application.isPlaying)
+            {
+                var bgm = GameAudioManager.EnsureGlobal();
+                GameAudioManager.EnsureAudioListener(ShipCamera);
+                bgm?.SetBgmSuspended(false);
+                bgm?.PlayBgm(GameBgmTrack.MotherShip);
+            }
         }
 
         public void RespawnHeroAtActiveDeck()
@@ -361,9 +370,18 @@ namespace PlanetDiscover.Presentation
             // Fechamento dos overlays nativos da Nave via ESC / Botão B
             if (_starMapOverlay != null && _starMapOverlay.activeSelf)
             {
+                GameAudioManager.Instance?.PlayBgm(GameBgmTrack.CosmicStarMap);
                 if (DesktopInputRouter.WasCloseModalPressed())
+                {
                     _starMapOverlay.SetActive(false);
+                    GameAudioManager.Instance?.PlayBgm(GameBgmTrack.MotherShip);
+                }
                 return;
+            }
+            if (Application.isPlaying && GameAudioManager.Instance != null &&
+                GameAudioManager.Instance.CurrentBgm != GameBgmTrack.MotherShip)
+            {
+                GameAudioManager.Instance.PlayBgm(GameBgmTrack.MotherShip);
             }
 
             if (_dialogueOverlay != null && _dialogueOverlay.activeSelf)

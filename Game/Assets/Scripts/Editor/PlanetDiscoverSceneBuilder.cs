@@ -192,12 +192,13 @@ namespace PlanetDiscover.Editor
             // 3. Cria cena principal PlanetDiscover.unity
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            // Câmera principal com Post-Processing URP + SMAA High habilitado
+            // Câmera principal com Post-Processing URP + SMAA High + AudioListener habilitados
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
             var cam = camGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.28f, 0.50f, 0.78f);
+            camGo.AddComponent<AudioListener>();
             var camData = camGo.AddComponent<UniversalAdditionalCameraData>();
             camData.renderPostProcessing = true;
             camData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;

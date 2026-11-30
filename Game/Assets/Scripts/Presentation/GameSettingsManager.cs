@@ -336,6 +336,7 @@ namespace PlanetDiscover.Presentation
             EnsureLoaded();
             CurrentLanguage = lang;
             PlayerPrefs.SetInt(KeyLanguage, (int)lang);
+            PlayerPrefs.Save();
             OnSettingsChanged?.Invoke();
         }
 
@@ -389,13 +390,19 @@ namespace PlanetDiscover.Presentation
         private static void ApplyAudio()
         {
             float master = Mathf.Max(MusicVolume, Mathf.Max(SfxVolume, VoiceVolume));
-            AudioListener.volume = master;
+            // Cada canal (BGM, SFX, Vozes) aplica seu próprio volume 0..1; evitar atenuação quadrática no Listener.
+            AudioListener.volume = master > 0.001f ? 1f : 0f;
 
+            var audioMgr = PlanetDiscover.Presentation.Audio.GameAudioManager.Instance;
             var sources = UnityEngine.Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None);
             for (int i = 0; i < sources.Length; i++)
             {
                 var src = sources[i];
                 if (src == null) continue;
+                if (audioMgr != null && audioMgr.IsManagedSource(src))
+                    continue;
+                if (src.name != null && src.name.StartsWith("SFXLoop_", StringComparison.Ordinal))
+                    continue;
                 var voiceSvc = src.GetComponent<VoiceLineService>();
                 if (voiceSvc != null)
                 {
@@ -406,6 +413,7 @@ namespace PlanetDiscover.Presentation
                 bool isMusic = src.loop || src.name.IndexOf("Music", StringComparison.OrdinalIgnoreCase) >= 0;
                 src.volume = isMusic ? MusicVolume : SfxVolume;
             }
+            audioMgr?.SyncVolumes();
         }
 
         private static void ApplyGraphics()

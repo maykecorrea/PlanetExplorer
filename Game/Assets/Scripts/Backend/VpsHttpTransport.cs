@@ -59,11 +59,31 @@ namespace PlanetDiscover.Backend
             return req;
         }
 
-        private static VpsHttpResponse ToResponse(UnityWebRequest req)
+        private static string SafeEndpointPath(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return "(vazio)";
+            try
+            {
+                var uri = new Uri(url);
+                return $"{uri.Scheme}://{uri.Host}{uri.AbsolutePath}";
+            }
+            catch
+            {
+                return "(url-invalida)";
+            }
+        }
+
+        private static VpsHttpResponse ToResponse(UnityWebRequest req, VpsHttpRequest original)
         {
             int status = (int)req.responseCode;
             if (req.result == UnityWebRequest.Result.ConnectionError || status <= 0)
-                return new VpsHttpResponse { Status = 0, Error = req.error ?? "sem conexão" };
+            {
+                string err = req.error ?? "sem conexão";
+                UnityEngine.Debug.LogWarning($"[VPS] {original?.Method ?? "GET"} {SafeEndpointPath(original?.Url)} falhou sem resposta (Status=0): {err}");
+                return new VpsHttpResponse { Status = 0, Error = err };
+            }
+            if (status >= 500)
+                UnityEngine.Debug.LogWarning($"[VPS] {original?.Method ?? "GET"} {SafeEndpointPath(original?.Url)} retornou HTTP {status}: {req.error ?? "erro interno"}");
             return new VpsHttpResponse
             {
                 Status = status,
@@ -86,15 +106,17 @@ namespace PlanetDiscover.Backend
                         if (sw.ElapsedMilliseconds > limitMs)
                         {
                             req.Abort();
+                            UnityEngine.Debug.LogWarning($"[VPS] {request?.Method ?? "GET"} {SafeEndpointPath(request?.Url)} excedeu timeout de {timeoutSeconds}s.");
                             return new VpsHttpResponse { Status = 0, Error = "timeout" };
                         }
                         Thread.Sleep(10);
                     }
-                    return ToResponse(req);
+                    return ToResponse(req, request);
                 }
             }
             catch (Exception ex)
             {
+                UnityEngine.Debug.LogWarning($"[VPS] {request?.Method ?? "GET"} {SafeEndpointPath(request?.Url)} exceção de transporte: {ex.GetType().Name} — {ex.Message}");
                 return new VpsHttpResponse { Status = 0, Error = ex.GetType().Name };
             }
         }
@@ -108,6 +130,7 @@ namespace PlanetDiscover.Backend
             }
             catch (Exception ex)
             {
+                UnityEngine.Debug.LogWarning($"[VPS] {request?.Method ?? "GET"} {SafeEndpointPath(request?.Url)} falhou ao montar requisição: {ex.GetType().Name} — {ex.Message}");
                 onDone?.Invoke(new VpsHttpResponse { Status = 0, Error = ex.GetType().Name });
                 return;
             }
@@ -116,7 +139,7 @@ namespace PlanetDiscover.Backend
             op.completed += _ =>
             {
                 VpsHttpResponse resp;
-                try { resp = ToResponse(req); }
+                try { resp = ToResponse(req, request); }
                 catch (Exception ex) { resp = new VpsHttpResponse { Status = 0, Error = ex.GetType().Name }; }
                 finally { req.Dispose(); }
                 onDone?.Invoke(resp);

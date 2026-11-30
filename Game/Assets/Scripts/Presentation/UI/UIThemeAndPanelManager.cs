@@ -29,7 +29,8 @@ namespace PlanetDiscover.Presentation.UI
         HeroCreation = 18,
         PrologueIntro = 19,
         TreasureChestLootModal = 20,
-        Journal = 21
+        Journal = 21,
+        LanguageSelection = 22
     }
 
     /// <summary>
@@ -216,6 +217,7 @@ namespace PlanetDiscover.Presentation.UI
             return _panels.TryGetValue(id, out var el) && PanelTransitionAnimator.IsVisibleOrClosing(el);
         }
         public bool IsBlockingFrontendScreenOpen =>
+            ActivePanel == ExclusivePanelId.LanguageSelection ||
             ActivePanel == ExclusivePanelId.Login ||
             ActivePanel == ExclusivePanelId.MainMenu ||
             ActivePanel == ExclusivePanelId.HeroCreation ||
@@ -402,7 +404,7 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Telas de frontend (sem gameplay atrás): têm teto de fps para não gastar CPU/GPU à toa.</summary>
         public static bool IsMenuFrontendPanel(ExclusivePanelId id)
         {
-            return id == ExclusivePanelId.Login || id == ExclusivePanelId.MainMenu
+            return id == ExclusivePanelId.LanguageSelection || id == ExclusivePanelId.Login || id == ExclusivePanelId.MainMenu
                    || id == ExclusivePanelId.HeroCreation || id == ExclusivePanelId.PrologueIntro;
         }
 

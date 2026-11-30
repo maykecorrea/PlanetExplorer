@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.Video;
 
 namespace PlanetDiscover.Presentation.Audio
 {
@@ -12,7 +16,34 @@ namespace PlanetDiscover.Presentation.Audio
         DarkCavernAbyss = 3,
         TacticalCombat = 4,
         BossBattle = 5,
-        CosmicStarMap = 6
+        CosmicStarMap = 6,
+        KharDunDesert = 7,
+        MotherShip = 8
+    }
+
+    public enum BgmRadioCategory
+    {
+        All = 0,
+        Combat = 1,
+        Calm = 2,
+        Dark = 3,
+        ShipAndSpace = 4,
+        Nature = 5,
+        Custom = 6
+    }
+
+    public sealed class BgmPlaylistEntry
+    {
+        public string Id;
+        public string FileStem;
+        public GameBgmTrack Track;
+        public BgmRadioCategory Category;
+        public string Title;
+        public string Subtitle;
+        public string VideoFilePath;
+        public bool IsCustomFile;
+
+        public bool HasVideo => !string.IsNullOrEmpty(VideoFilePath);
     }
 
     public enum GameSfxKind
@@ -35,12 +66,12 @@ namespace PlanetDiscover.Presentation.Audio
     }
 
     /// <summary>
-    /// Gerenciador Oficial de Áudio AAA do Planet Discover (BGM + SFX):
-    /// - Plug-and-play: carrega automaticamente arquivos em `Resources/Audio/BGM/bgm_<track>` e `Resources/Audio/SFX/sfx_<kind>`.
-    /// - Fallback procedural harmônico estéreo de zero-dependência: garante som e trilha vivos desde o 1º segundo mesmo antes
-    ///   de receber as faixas masterizadas externas!
-    /// - Crossfade suave entre músicas por zona (Menu, Base, Caverna/Escuridão Eterna, Combate, Chefe, Mapa Cósmico).
-    /// - Sincronizado em tempo real com `GameSettingsManager.MusicVolume` e `GameSettingsManager.SfxVolume`.
+    /// Gerenciador Oficial de Áudio AAA do Planet Discover (BGM MP4/AudioClip + Music Player + SFX):
+    /// - Plug-and-play: suporta vídeos `.mp4` em `StreamingAssets/Audio/BGM/bgm_&lt;track&gt;.mp4` (áudio + capa animada no Music Player),
+    ///   faixas de áudio em `Resources/Audio/BGM/bgm_&lt;track&gt;` e fallback procedural harmônico de zero-dependência.
+    /// - Cada ambiente possui sua trilha padrão, mas o jogador pode trocar de música a qualquer momento (ou voltar ao modo Auto-Ambiente).
+    /// - Persistente entre cenas (`DontDestroyOnLoad` via `EnsureGlobal()`) e garante 1 `AudioListener` ativo em todas as cenas.
+    /// - Sincronizado em tempo real com `GameSettingsManager.MusicVolume` e `GameSettingsManager.SfxVolume` (ativos por padrão).
     /// </summary>
     public sealed class GameAudioManager : MonoBehaviour
     {
@@ -49,38 +80,275 @@ namespace PlanetDiscover.Presentation.Audio
         private const int SampleRate = 22050;
         private const float CrossfadeSeconds = 1.25f;
 
+        private readonly struct RadioTrackDef
+        {
+            public readonly string FileStem;
+            public readonly GameBgmTrack Zone;
+            public readonly BgmRadioCategory Category;
+            public readonly string Title;
+            public readonly string Subtitle;
+
+            public RadioTrackDef(string stem, GameBgmTrack zone, BgmRadioCategory cat, string title, string subtitle)
+            {
+                FileStem = stem;
+                Zone = zone;
+                Category = cat;
+                Title = title;
+                Subtitle = subtitle;
+            }
+        }
+
+        /// <summary>Catálogo oficial das 26 trilhas MP4 da Rádio Cósmica de Planet Discover.</summary>
+        private static readonly RadioTrackDef[] OfficialRadioCatalog =
+        {
+            new RadioTrackDef("login", GameBgmTrack.MainMenu, BgmRadioCategory.ShipAndSpace, "Ecos de ANU", "Login & Menu Principal"),
+            new RadioTrackDef("epic", GameBgmTrack.CosmicStarMap, BgmRadioCategory.ShipAndSpace, "Ascensão Cósmica", "Mapa Estelar & Épico"),
+            new RadioTrackDef("fase1-deserto", GameBgmTrack.KharDunDesert, BgmRadioCategory.Calm, "Areias de Khar-Dûn", "Fase 1 · Cratera da Nave"),
+            new RadioTrackDef("dentrodanave", GameBgmTrack.MotherShip, BgmRadioCategory.ShipAndSpace, "Santuário da Nave-Mãe", "Convés da Tripulação"),
+            new RadioTrackDef("Throne_of_the_Colossus", GameBgmTrack.BossBattle, BgmRadioCategory.Combat, "Throne of the Colossus", "Batalha de Chefe"),
+            new RadioTrackDef("batalha1", GameBgmTrack.TacticalCombat, BgmRadioCategory.Combat, "Horizonte de Guerra", "Combate Tático I"),
+            new RadioTrackDef("batalha2", GameBgmTrack.TacticalCombat, BgmRadioCategory.Combat, "Titan's Final Hour", "Combate Tático II"),
+            new RadioTrackDef("batalha3", GameBgmTrack.TacticalCombat, BgmRadioCategory.Combat, "Choque Orbital", "Combate Tático III"),
+            new RadioTrackDef("batalha4", GameBgmTrack.TacticalCombat, BgmRadioCategory.Combat, "Tempestade de Éter", "Combate Tático IV"),
+            new RadioTrackDef("batalha5", GameBgmTrack.TacticalCombat, BgmRadioCategory.Combat, "Archon's Iron Hymn", "Combate Tático V"),
+            new RadioTrackDef("batalha6", GameBgmTrack.TacticalCombat, BgmRadioCategory.Combat, "Siege of Khar-Dûn", "Combate Tático VI"),
+            new RadioTrackDef("caverna1", GameBgmTrack.DarkCavernAbyss, BgmRadioCategory.Dark, "Abismo Cristalino", "Cavernas de Khar-Dûn"),
+            new RadioTrackDef("DARK", GameBgmTrack.DarkCavernAbyss, BgmRadioCategory.Dark, "Escuridão Eterna I", "Planetas Abissais"),
+            new RadioTrackDef("DARK2", GameBgmTrack.DarkCavernAbyss, BgmRadioCategory.Dark, "Escuridão Eterna II", "Fenda Profunda"),
+            new RadioTrackDef("gothic", GameBgmTrack.DarkCavernAbyss, BgmRadioCategory.Dark, "Catedral do Vazio", "Santuário Gótico I"),
+            new RadioTrackDef("gothic2", GameBgmTrack.DarkCavernAbyss, BgmRadioCategory.Dark, "Réquiem da Noite Eterna", "Santuário Gótico II"),
+            new RadioTrackDef("Breath_of_the_Elder_Grove", GameBgmTrack.TerraNovaBase, BgmRadioCategory.Nature, "Breath of the Elder Grove", "Base Terra Nova"),
+            new RadioTrackDef("ambiental", GameBgmTrack.TerraNovaBase, BgmRadioCategory.Nature, "Under the Celestial Canopy", "Ambiente Cósmico"),
+            new RadioTrackDef("natural", GameBgmTrack.TerraNovaBase, BgmRadioCategory.Nature, "Pulso da Biosfera", "Natureza Alienígena I"),
+            new RadioTrackDef("naturesa2", GameBgmTrack.TerraNovaBase, BgmRadioCategory.Nature, "Jardins de Cristal", "Natureza Alienígena II"),
+            new RadioTrackDef("naturesa3", GameBgmTrack.TerraNovaBase, BgmRadioCategory.Nature, "Brisa de Terra Nova", "Natureza Alienígena III"),
+            new RadioTrackDef("calma", GameBgmTrack.MotherShip, BgmRadioCategory.Calm, "Serenidade Estelar I", "Descanso & Nave"),
+            new RadioTrackDef("calma2", GameBgmTrack.MotherShip, BgmRadioCategory.Calm, "Serenidade Estelar II", "Descanso & Nave"),
+            new RadioTrackDef("CALMA3", GameBgmTrack.CosmicStarMap, BgmRadioCategory.Calm, "Nebulosa Silenciosa", "Espaço & Calma"),
+            new RadioTrackDef("calma4", GameBgmTrack.TerraNovaBase, BgmRadioCategory.Calm, "Alvorada do Portador", "Descanso & Colônia"),
+            new RadioTrackDef("calma5", GameBgmTrack.CosmicStarMap, BgmRadioCategory.Calm, "Deriva das Estrelas", "Espaço & Nave"),
+            new RadioTrackDef("calma6", GameBgmTrack.MotherShip, BgmRadioCategory.Calm, "Silêncio do Horizonte", "Descanso & Nave")
+        };
+
+        private static readonly Dictionary<GameBgmTrack, string[]> ZoneTrackPools = new Dictionary<GameBgmTrack, string[]>
+        {
+            { GameBgmTrack.MainMenu, new[] { "login", "epic" } },
+            { GameBgmTrack.KharDunDesert, new[] { "fase1-deserto", "ambiental" } },
+            { GameBgmTrack.DarkCavernAbyss, new[] { "caverna1", "DARK", "gothic", "DARK2", "gothic2" } },
+            { GameBgmTrack.TacticalCombat, new[] { "batalha1", "batalha6", "batalha2", "batalha5", "batalha3", "batalha4" } },
+            { GameBgmTrack.BossBattle, new[] { "Throne_of_the_Colossus", "batalha6", "epic" } },
+            { GameBgmTrack.MotherShip, new[] { "dentrodanave", "calma", "calma2", "calma5", "calma6" } },
+            { GameBgmTrack.CosmicStarMap, new[] { "epic", "CALMA3", "calma5" } },
+            { GameBgmTrack.TerraNovaBase, new[] { "Breath_of_the_Elder_Grove", "ambiental", "natural", "naturesa2", "naturesa3", "calma4" } }
+        };
+
+        private readonly Dictionary<GameBgmTrack, int> _zonePoolCursor = new Dictionary<GameBgmTrack, int>();
+        private readonly System.Random _shuffleRng = new System.Random();
+
         private AudioSource _bgmSourceA;
         private AudioSource _bgmSourceB;
+        private AudioSource _bgmVideoAudioSource;
+        private VideoPlayer _bgmVideoPlayer;
+        private RenderTexture _bgmVideoRt;
         private AudioSource _sfxSource;
         private bool _usingSourceA = true;
+        private bool _sceneHooked;
+        private bool _playingVideoBgm;
+        private bool _videoPrepared;
+        private string _activeVideoPath = string.Empty;
+        private float _currentVideoAspect = 1f;
 
         private float _crossfadeProgress = 1f;
+        private bool _bgmSuspended;
+        private bool _playerPaused;
+        private bool _shuffleEnabled;
         private readonly Dictionary<GameBgmTrack, AudioClip> _bgmCache = new Dictionary<GameBgmTrack, AudioClip>();
         private readonly Dictionary<GameSfxKind, AudioClip> _sfxCache = new Dictionary<GameSfxKind, AudioClip>();
 
         public GameBgmTrack CurrentBgm { get; private set; } = GameBgmTrack.None;
+        public GameBgmTrack RequestedZoneTrack { get; private set; } = GameBgmTrack.MainMenu;
+        public bool IsManualTrackOverrideActive { get; private set; }
+        public bool IsPlayerPaused => _playerPaused;
+        public bool IsShuffleEnabled => _shuffleEnabled;
+        public string CurrentEntryId { get; private set; } = string.Empty;
+        public string CurrentTrackTitle { get; private set; } = string.Empty;
+        public string CurrentTrackSubtitle { get; private set; } = string.Empty;
+        public bool IsCurrentTrackVideo => _playingVideoBgm && _bgmVideoRt != null;
+        public bool IsVideoFrameReady => _playingVideoBgm && _videoPrepared && _bgmVideoRt != null;
+        public Texture CurrentVideoTexture => _playingVideoBgm ? _bgmVideoRt : null;
+        public float CurrentVideoAspect => _currentVideoAspect;
         public bool IsInitialized { get; private set; }
+        public bool IsBgmSuspended => _bgmSuspended;
+        public AudioSource ActiveBgmSource => _playingVideoBgm ? _bgmVideoAudioSource : (_usingSourceA ? _bgmSourceA : _bgmSourceB);
+
+        public event Action OnTrackChanged;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void BootstrapGlobal()
+        {
+            var mgr = EnsureGlobal();
+            if (mgr != null)
+            {
+                EnsureAudioListener();
+                if (!Application.isBatchMode)
+                    BgmMusicPlayerOverlay.Ensure(mgr);
+            }
+        }
+
+        /// <summary>
+        /// Garante uma única instância global persistente (`DontDestroyOnLoad`) do `GameAudioManager`
+        /// e ao menos 1 `AudioListener` ativo na cena atual.
+        /// </summary>
+        public static GameAudioManager EnsureGlobal()
+        {
+            if (Instance != null)
+            {
+                Instance.EnsureInitialized();
+                if (Application.isPlaying) EnsureAudioListener();
+                return Instance;
+            }
+
+            var existing = FindFirstObjectByType<GameAudioManager>();
+            if (existing != null)
+            {
+                existing.EnsureInitialized();
+                if (Application.isPlaying && existing.transform.parent == null)
+                    DontDestroyOnLoad(existing.gameObject);
+                if (Application.isPlaying) EnsureAudioListener();
+                return existing;
+            }
+
+            var go = new GameObject("PD_GameAudioManager");
+            if (Application.isPlaying)
+                DontDestroyOnLoad(go);
+            var mgr = go.AddComponent<GameAudioManager>();
+            mgr.EnsureInitialized();
+            if (Application.isPlaying) EnsureAudioListener();
+            return mgr;
+        }
+
+        /// <summary>
+        /// Garante exatamente 1 `AudioListener` ativo na cena atual (anexado à `Main Camera` sempre que existir).
+        /// Sem um `AudioListener` ativo, a engine FMOD da Unity silencia 100% de BGM, SFX, Vozes e Vídeos.
+        /// </summary>
+        public static AudioListener EnsureAudioListener(Camera preferredCamera = null)
+        {
+            var listeners = FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+
+            // Se já existe um listener em uma câmera real e também um fallback no PD_GameAudioManager, remove o fallback.
+            AudioListener fallbackOnManager = Instance != null ? Instance.GetComponent<AudioListener>() : null;
+            Camera targetCam = preferredCamera != null ? preferredCamera : Camera.main;
+            if (targetCam == null)
+                targetCam = FindFirstObjectByType<Camera>();
+
+            if (fallbackOnManager != null && targetCam != null && targetCam.gameObject != Instance.gameObject)
+            {
+                var camListener = targetCam.GetComponent<AudioListener>() ?? targetCam.gameObject.AddComponent<AudioListener>();
+                camListener.enabled = true;
+                if (Application.isPlaying) Destroy(fallbackOnManager);
+                else DestroyImmediate(fallbackOnManager);
+                listeners = FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            }
+
+            if (listeners != null && listeners.Length > 0)
+            {
+                AudioListener chosen = null;
+                for (int i = 0; i < listeners.Length; i++)
+                {
+                    if (listeners[i] != null && listeners[i].enabled)
+                    {
+                        chosen = listeners[i];
+                        break;
+                    }
+                }
+                if (chosen == null)
+                {
+                    chosen = listeners[0];
+                    if (chosen != null) chosen.enabled = true;
+                }
+                for (int i = 0; i < listeners.Length; i++)
+                {
+                    if (listeners[i] != null && listeners[i] != chosen && listeners[i].enabled)
+                        listeners[i].enabled = false;
+                }
+                return chosen;
+            }
+
+            if (targetCam != null)
+            {
+                var camListener = targetCam.GetComponent<AudioListener>() ?? targetCam.gameObject.AddComponent<AudioListener>();
+                camListener.enabled = true;
+                return camListener;
+            }
+
+            if (Instance != null)
+            {
+                var fallback = Instance.GetComponent<AudioListener>() ?? Instance.gameObject.AddComponent<AudioListener>();
+                fallback.enabled = true;
+                return fallback;
+            }
+
+            return null;
+        }
+
+        public bool IsManagedSource(AudioSource src)
+        {
+            return src != null && (src == _bgmSourceA || src == _bgmSourceB || src == _bgmVideoAudioSource || src == _sfxSource);
+        }
 
         public void EnsureInitialized()
         {
             if (IsInitialized) return;
+            if (Instance != null && Instance != this)
+            {
+                if (Application.isPlaying) Destroy(this);
+                return;
+            }
             Instance = this;
 
             _bgmSourceA = CreateSource("BGM_ChannelA", loop: true);
             _bgmSourceB = CreateSource("BGM_ChannelB", loop: true);
+            _bgmVideoAudioSource = CreateSource("BGM_VideoAudioChannel", loop: true);
             _sfxSource = CreateSource("SFX_OneShotChannel", loop: false);
 
             GameSettingsManager.EnsureLoaded();
             GameSettingsManager.OnSettingsChanged -= SyncVolumes;
             GameSettingsManager.OnSettingsChanged += SyncVolumes;
+            if (!_sceneHooked)
+            {
+                SceneManager.sceneLoaded += OnSceneLoaded;
+                _sceneHooked = true;
+            }
             SyncVolumes();
 
             IsInitialized = true;
         }
 
+        private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            EnsureAudioListener();
+            SyncVolumes();
+        }
+
         private void OnDestroy()
         {
             GameSettingsManager.OnSettingsChanged -= SyncVolumes;
+            if (_sceneHooked)
+            {
+                SceneManager.sceneLoaded -= OnSceneLoaded;
+                _sceneHooked = false;
+            }
+            if (_bgmVideoPlayer != null)
+            {
+                _bgmVideoPlayer.Stop();
+            }
+            if (_bgmVideoRt != null)
+            {
+                _bgmVideoRt.Release();
+                if (Application.isPlaying) Destroy(_bgmVideoRt);
+                else DestroyImmediate(_bgmVideoRt);
+                _bgmVideoRt = null;
+            }
             if (Instance == this) Instance = null;
         }
 
@@ -92,15 +360,178 @@ namespace PlanetDiscover.Presentation.Audio
             src.playOnAwake = false;
             src.loop = loop;
             src.spatialBlend = 0f;
+            src.mute = false;
             return src;
+        }
+
+        private void EnsureBgmVideoPlayer()
+        {
+            if (_bgmVideoRt == null)
+            {
+                // Capas musicais oficiais do Gemini são quadradas 1:1 — 384x384 dá nitidez AAA com VRAM mínima.
+                _bgmVideoRt = new RenderTexture(384, 384, 0, RenderTextureFormat.ARGB32)
+                {
+                    name = "PD_BgmVideoPreviewRT",
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Bilinear
+                };
+                _bgmVideoRt.Create();
+            }
+
+            if (_bgmVideoPlayer == null)
+            {
+                var vpGo = new GameObject("BGM_VideoPlayer");
+                vpGo.transform.SetParent(transform, false);
+                _bgmVideoPlayer = vpGo.AddComponent<VideoPlayer>();
+                _bgmVideoPlayer.playOnAwake = false;
+                _bgmVideoPlayer.isLooping = false;
+                _bgmVideoPlayer.skipOnDrop = true;
+                _bgmVideoPlayer.renderMode = VideoRenderMode.RenderTexture;
+                _bgmVideoPlayer.targetTexture = _bgmVideoRt;
+                _bgmVideoPlayer.audioOutputMode = VideoAudioOutputMode.AudioSource;
+                _bgmVideoPlayer.controlledAudioTrackCount = 1;
+                _bgmVideoPlayer.EnableAudioTrack(0, true);
+                _bgmVideoPlayer.SetTargetAudioSource(0, _bgmVideoAudioSource);
+                _bgmVideoPlayer.prepareCompleted += OnBgmVideoPrepared;
+                _bgmVideoPlayer.loopPointReached += OnBgmVideoLoopPointReached;
+                _bgmVideoPlayer.errorReceived += OnBgmVideoError;
+            }
+        }
+
+        private void OnBgmVideoPrepared(VideoPlayer vp)
+        {
+            _videoPrepared = true;
+            if (vp != null && vp.height > 0)
+                _currentVideoAspect = Mathf.Clamp((float)vp.width / vp.height, 0.5f, 2.5f);
+            if (!_playingVideoBgm) return;
+            vp.Play();
+            if (_bgmSuspended || _playerPaused)
+            {
+                vp.Pause();
+                if (_bgmVideoAudioSource != null) _bgmVideoAudioSource.Pause();
+            }
+            SyncVolumes();
+            OnTrackChanged?.Invoke();
+        }
+
+        private void OnBgmVideoLoopPointReached(VideoPlayer vp)
+        {
+            if (!_playingVideoBgm || _bgmSuspended || _playerPaused) return;
+            if (IsManualTrackOverrideActive)
+            {
+                NextPlayerTrack();
+                return;
+            }
+
+            // No modo automático por ambiente, avança para a próxima faixa do pool da zona (ex.: batalha1 -> batalha6 -> ...)
+            if (TryAdvanceZonePoolTrack(RequestedZoneTrack))
+                return;
+
+            // Se só houver 1 faixa disponível, reinicia suavemente
+            if (vp != null)
+            {
+                vp.time = 0d;
+                vp.Play();
+            }
+        }
+
+        private void OnBgmVideoError(VideoPlayer vp, string message)
+        {
+            Debug.LogWarning($"[GameAudioManager] Erro ao reproduzir vídeo BGM '{_activeVideoPath}': {message}");
+            _playingVideoBgm = false;
+            _videoPrepared = false;
+            _activeVideoPath = string.Empty;
+            if (CurrentBgm != GameBgmTrack.None)
+                StartAudioClipBgm(CurrentBgm, immediate: false);
+        }
+
+        private void StopVideoBgmInternal()
+        {
+            _playingVideoBgm = false;
+            _videoPrepared = false;
+            _activeVideoPath = string.Empty;
+            if (_bgmVideoPlayer != null && (_bgmVideoPlayer.isPlaying || _bgmVideoPlayer.isPrepared))
+                _bgmVideoPlayer.Stop();
+            if (_bgmVideoAudioSource != null)
+            {
+                _bgmVideoAudioSource.volume = 0f;
+                if (_bgmVideoAudioSource.isPlaying) _bgmVideoAudioSource.Stop();
+            }
+        }
+
+        public void SetBgmSuspended(bool suspended)
+        {
+            if (_bgmSuspended == suspended) return;
+            _bgmSuspended = suspended;
+            if (!IsInitialized) return;
+
+            ApplyPlaybackPauseState();
+        }
+
+        public void TogglePlayerPause()
+        {
+            EnsureInitialized();
+            _playerPaused = !_playerPaused;
+            ApplyPlaybackPauseState();
+            OnTrackChanged?.Invoke();
+        }
+
+        public void SetPlayerPaused(bool paused)
+        {
+            EnsureInitialized();
+            if (_playerPaused == paused) return;
+            _playerPaused = paused;
+            ApplyPlaybackPauseState();
+            OnTrackChanged?.Invoke();
+        }
+
+        private void ApplyPlaybackPauseState()
+        {
+            bool shouldSilence = _bgmSuspended || _playerPaused;
+            if (shouldSilence)
+            {
+                if (_bgmSourceA != null) { _bgmSourceA.volume = 0f; if (_bgmSourceA.isPlaying) _bgmSourceA.Pause(); }
+                if (_bgmSourceB != null) { _bgmSourceB.volume = 0f; if (_bgmSourceB.isPlaying) _bgmSourceB.Pause(); }
+                if (_bgmVideoAudioSource != null) { _bgmVideoAudioSource.volume = 0f; if (_bgmVideoAudioSource.isPlaying) _bgmVideoAudioSource.Pause(); }
+                if (_bgmVideoPlayer != null && _bgmVideoPlayer.isPlaying) _bgmVideoPlayer.Pause();
+            }
+            else
+            {
+                if (_playingVideoBgm)
+                {
+                    if (_bgmVideoPlayer != null && _videoPrepared && Application.isPlaying && !_bgmVideoPlayer.isPlaying)
+                        _bgmVideoPlayer.Play();
+                    if (_bgmVideoAudioSource != null && Application.isPlaying && !_bgmVideoAudioSource.isPlaying)
+                        _bgmVideoAudioSource.UnPause();
+                }
+                else
+                {
+                    AudioSource active = _usingSourceA ? _bgmSourceA : _bgmSourceB;
+                    if (active != null && active.clip != null && CurrentBgm != GameBgmTrack.None && Application.isPlaying)
+                    {
+                        if (!active.isPlaying) active.UnPause();
+                        if (!active.isPlaying) active.Play();
+                    }
+                }
+                SyncVolumes();
+            }
         }
 
         public void SyncVolumes()
         {
-            float mVol = GameSettingsManager.MusicVolume;
+            float mVol = (_bgmSuspended || _playerPaused) ? 0f : GameSettingsManager.MusicVolume;
             float sVol = GameSettingsManager.SfxVolume;
             if (_sfxSource != null) _sfxSource.volume = sVol;
 
+            if (_playingVideoBgm)
+            {
+                if (_bgmVideoAudioSource != null) _bgmVideoAudioSource.volume = mVol * _crossfadeProgress;
+                if (_bgmSourceA != null) _bgmSourceA.volume = mVol * (1f - _crossfadeProgress) * (_usingSourceA ? 1f : 0f);
+                if (_bgmSourceB != null) _bgmSourceB.volume = mVol * (1f - _crossfadeProgress) * (_usingSourceA ? 0f : 1f);
+                return;
+            }
+
+            if (_bgmVideoAudioSource != null) _bgmVideoAudioSource.volume = 0f;
             if (_bgmSourceA != null && _bgmSourceB != null)
             {
                 AudioSource active = _usingSourceA ? _bgmSourceA : _bgmSourceB;
@@ -110,20 +541,392 @@ namespace PlanetDiscover.Presentation.Audio
             }
         }
 
+        public void ToggleShuffle()
+        {
+            EnsureInitialized();
+            _shuffleEnabled = !_shuffleEnabled;
+            OnTrackChanged?.Invoke();
+        }
+
+        public void SetShuffleEnabled(bool enabled)
+        {
+            EnsureInitialized();
+            if (_shuffleEnabled == enabled) return;
+            _shuffleEnabled = enabled;
+            OnTrackChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// Chamada automática pelos controladores de ambiente/cena.
+        /// Se o jogador tiver escolhido uma música manualmente na Rádio Cósmica, respeita a escolha do jogador
+        /// (exceto quando `track == GameBgmTrack.None`, ex.: vídeo do Prólogo / cutscene).
+        /// </summary>
         public void PlayBgm(GameBgmTrack track, bool immediate = false)
         {
             EnsureInitialized();
+            if (Application.isPlaying)
+                EnsureAudioListener();
+
             if (track == GameBgmTrack.None)
             {
                 CurrentBgm = GameBgmTrack.None;
+                CurrentEntryId = string.Empty;
+                CurrentTrackTitle = string.Empty;
+                CurrentTrackSubtitle = string.Empty;
+                StopVideoBgmInternal();
                 if (_bgmSourceA != null) _bgmSourceA.Stop();
                 if (_bgmSourceB != null) _bgmSourceB.Stop();
+                OnTrackChanged?.Invoke();
                 return;
             }
-            if (CurrentBgm == track && (_bgmSourceA.isPlaying || _bgmSourceB.isPlaying))
+
+            bool zoneChanged = RequestedZoneTrack != track;
+            RequestedZoneTrack = track;
+            if (IsManualTrackOverrideActive && !string.IsNullOrEmpty(CurrentEntryId))
                 return;
 
+            // Se já está tocando uma faixa válida pertencente a esta mesma zona, não reinicia!
+            if (!zoneChanged && CurrentBgm == track && !string.IsNullOrEmpty(CurrentEntryId))
+            {
+                if (_playingVideoBgm && _bgmVideoPlayer != null && (_bgmVideoPlayer.isPlaying || _bgmSuspended || _playerPaused))
+                    return;
+                AudioSource currentActive = _usingSourceA ? _bgmSourceA : _bgmSourceB;
+                if (!_playingVideoBgm && ((currentActive != null && currentActive.isPlaying) || _bgmSuspended || _playerPaused))
+                    return;
+            }
+
+            // Ao entrar novamente em combate normal, gira automaticamente para a próxima faixa de batalha!
+            if (zoneChanged && track == GameBgmTrack.TacticalCombat && _zonePoolCursor.ContainsKey(track))
+            {
+                if (ZoneTrackPools.TryGetValue(track, out var cPool) && cPool.Length > 1)
+                    _zonePoolCursor[track] = (_zonePoolCursor[track] + 1) % cPool.Length;
+            }
+
+            var entry = ResolveZoneEntry(track, advanceCursor: false);
+            StartTrackInternal(
+                entryId: entry.Id,
+                track: track,
+                title: entry.Title,
+                subtitle: entry.Subtitle,
+                videoPath: entry.VideoFilePath,
+                immediate: immediate);
+        }
+
+        private bool TryAdvanceZonePoolTrack(GameBgmTrack zone)
+        {
+            if (zone == GameBgmTrack.None) return false;
+            if (!ZoneTrackPools.TryGetValue(zone, out var pool) || pool == null || pool.Length <= 1)
+                return false;
+
+            var nextEntry = ResolveZoneEntry(zone, advanceCursor: true);
+            if (nextEntry == null || string.Equals(nextEntry.Id, CurrentEntryId, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            StartTrackInternal(
+                entryId: nextEntry.Id,
+                track: zone,
+                title: nextEntry.Title,
+                subtitle: nextEntry.Subtitle,
+                videoPath: nextEntry.VideoFilePath,
+                immediate: false,
+                forceRestartIfSame: true);
+            return true;
+        }
+
+        private BgmPlaylistEntry ResolveZoneEntry(GameBgmTrack zone, bool advanceCursor)
+        {
+            if (ZoneTrackPools.TryGetValue(zone, out var pool) && pool != null && pool.Length > 0)
+            {
+                if (!_zonePoolCursor.TryGetValue(zone, out int cur)) cur = 0;
+                if (advanceCursor) cur = (cur + 1) % pool.Length;
+
+                for (int offset = 0; offset < pool.Length; offset++)
+                {
+                    int idx = (cur + offset) % pool.Length;
+                    string stem = pool[idx];
+                    string mp4 = ResolveVideoPathByStem(stem);
+                    if (!string.IsNullOrEmpty(mp4) || offset == pool.Length - 1)
+                    {
+                        _zonePoolCursor[zone] = idx;
+                        if (TryFindCatalogDef(stem, out var def))
+                        {
+                            return new BgmPlaylistEntry
+                            {
+                                Id = "radio:" + def.FileStem.ToLowerInvariant(),
+                                FileStem = def.FileStem,
+                                Track = zone,
+                                Category = def.Category,
+                                Title = def.Title,
+                                Subtitle = def.Subtitle,
+                                VideoFilePath = mp4,
+                                IsCustomFile = false
+                            };
+                        }
+                    }
+                }
+            }
+
+            return new BgmPlaylistEntry
+            {
+                Id = GetTrackEntryId(zone),
+                FileStem = GetBgmFileStem(zone),
+                Track = zone,
+                Category = BgmRadioCategory.All,
+                Title = GetTrackTitle(zone),
+                Subtitle = GetTrackSubtitle(zone),
+                VideoFilePath = ResolveBgmVideoAbsolutePath(zone),
+                IsCustomFile = false
+            };
+        }
+
+        /// <summary>Seleciona uma trilha manualmente pelo Music Player (mantém tocando mesmo ao mudar de ambiente até voltar ao modo AUTO).</summary>
+        public void SelectPlayerTrack(GameBgmTrack track)
+        {
+            if (track == GameBgmTrack.None) return;
+            EnsureInitialized();
+            IsManualTrackOverrideActive = true;
+            _playerPaused = false;
+            var entry = ResolveZoneEntry(track, advanceCursor: false);
+            StartTrackInternal(
+                entryId: entry.Id,
+                track: track,
+                title: entry.Title,
+                subtitle: entry.Subtitle,
+                videoPath: entry.VideoFilePath,
+                immediate: false,
+                forceRestartIfSame: false);
+        }
+
+        /// <summary>Seleciona qualquer entrada da playlist (faixa oficial ou `.mp4` personalizado em StreamingAssets/Audio/BGM).</summary>
+        public void SelectPlayerTrack(BgmPlaylistEntry entry)
+        {
+            if (entry == null) return;
+            EnsureInitialized();
+            IsManualTrackOverrideActive = true;
+            _playerPaused = false;
+            StartTrackInternal(
+                entryId: entry.Id,
+                track: entry.Track,
+                title: entry.Title,
+                subtitle: entry.Subtitle,
+                videoPath: entry.VideoFilePath,
+                immediate: false,
+                forceRestartIfSame: false);
+        }
+
+        /// <summary>Desativa o override manual e retorna imediatamente à música oficial do ambiente atual.</summary>
+        public void SetAutoEnvironmentMode()
+        {
+            EnsureInitialized();
+            IsManualTrackOverrideActive = false;
+            _playerPaused = false;
+            GameBgmTrack target = RequestedZoneTrack != GameBgmTrack.None ? RequestedZoneTrack : GameBgmTrack.MainMenu;
+            var entry = ResolveZoneEntry(target, advanceCursor: false);
+            StartTrackInternal(
+                entryId: entry.Id,
+                track: target,
+                title: entry.Title,
+                subtitle: entry.Subtitle,
+                videoPath: entry.VideoFilePath,
+                immediate: false,
+                forceRestartIfSame: false);
+            OnTrackChanged?.Invoke();
+        }
+
+        public void NextPlayerTrack() => StepPlaylist(1);
+        public void PreviousPlayerTrack() => StepPlaylist(-1);
+
+        private void StepPlaylist(int delta)
+        {
+            var list = GetAvailablePlaylist();
+            if (list.Count == 0) return;
+
+            int idx = -1;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (string.Equals(list[i].Id, CurrentEntryId, StringComparison.OrdinalIgnoreCase))
+                {
+                    idx = i;
+                    break;
+                }
+            }
+
+            int nextIdx;
+            if (_shuffleEnabled && list.Count > 1 && delta > 0)
+            {
+                nextIdx = _shuffleRng.Next(list.Count);
+                if (nextIdx == idx) nextIdx = (idx + 1) % list.Count;
+            }
+            else
+            {
+                nextIdx = idx < 0 ? 0 : (idx + delta + list.Count) % list.Count;
+            }
+            SelectPlayerTrack(list[nextIdx]);
+        }
+
+        /// <summary>
+        /// Retorna a playlist completa da Rádio Cósmica: todas as 27 trilhas oficiais + quaisquer `.mp4` extras
+        /// colocados pelo jogador em `StreamingAssets/Audio/BGM/`.
+        /// </summary>
+        public List<BgmPlaylistEntry> GetAvailablePlaylist(BgmRadioCategory categoryFilter = BgmRadioCategory.All)
+        {
+            var result = new List<BgmPlaylistEntry>(32);
+            var knownStems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < OfficialRadioCatalog.Length; i++)
+            {
+                var def = OfficialRadioCatalog[i];
+                knownStems.Add(def.FileStem);
+                if (categoryFilter != BgmRadioCategory.All && def.Category != categoryFilter)
+                    continue;
+
+                result.Add(new BgmPlaylistEntry
+                {
+                    Id = "radio:" + def.FileStem.ToLowerInvariant(),
+                    FileStem = def.FileStem,
+                    Track = def.Zone,
+                    Category = def.Category,
+                    Title = def.Title,
+                    Subtitle = def.Subtitle,
+                    VideoFilePath = ResolveVideoPathByStem(def.FileStem),
+                    IsCustomFile = false
+                });
+            }
+
+            // Também marca os nomes legados bgm_* para não duplicar caso existam
+            foreach (GameBgmTrack tr in Enum.GetValues(typeof(GameBgmTrack)))
+            {
+                string legacy = GetBgmFileStem(tr);
+                if (!string.IsNullOrEmpty(legacy)) knownStems.Add(legacy);
+            }
+
+            if (categoryFilter == BgmRadioCategory.All || categoryFilter == BgmRadioCategory.Custom)
+            {
+                string dir = ResolveBgmVideoDirectory();
+                if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+                {
+                    try
+                    {
+                        string[] files = Directory.GetFiles(dir, "*.mp4", SearchOption.TopDirectoryOnly);
+                        Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+                        for (int i = 0; i < files.Length; i++)
+                        {
+                            string file = files[i];
+                            string stem = Path.GetFileNameWithoutExtension(file);
+                            if (string.IsNullOrEmpty(stem) || knownStems.Contains(stem)) continue;
+
+                            result.Add(new BgmPlaylistEntry
+                            {
+                                Id = "custom:" + stem.ToLowerInvariant(),
+                                FileStem = stem,
+                                Track = GameBgmTrack.MainMenu,
+                                Category = BgmRadioCategory.Custom,
+                                Title = HumanizeCustomTrackName(stem),
+                                Subtitle = "Trilha Personalizada (MP4)",
+                                VideoFilePath = file,
+                                IsCustomFile = true
+                            });
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            return result;
+        }
+
+        private static bool TryFindCatalogDef(string stem, out RadioTrackDef found)
+        {
+            for (int i = 0; i < OfficialRadioCatalog.Length; i++)
+            {
+                if (string.Equals(OfficialRadioCatalog[i].FileStem, stem, StringComparison.OrdinalIgnoreCase))
+                {
+                    found = OfficialRadioCatalog[i];
+                    return true;
+                }
+            }
+            found = default;
+            return false;
+        }
+
+        public static string ResolveVideoPathByStem(string stem)
+        {
+            if (string.IsNullOrEmpty(stem)) return string.Empty;
+            string dir = ResolveBgmVideoDirectory();
+            string candidate = Path.Combine(dir, stem + ".mp4");
+            if (File.Exists(candidate)) return candidate;
+            return string.Empty;
+        }
+
+        private void StartTrackInternal(
+            string entryId,
+            GameBgmTrack track,
+            string title,
+            string subtitle,
+            string videoPath,
+            bool immediate,
+            bool forceRestartIfSame = false)
+        {
+            bool hasVideoFile = Application.isPlaying && !string.IsNullOrEmpty(videoPath) && File.Exists(videoPath);
+
+            if (!forceRestartIfSame && string.Equals(CurrentEntryId, entryId, StringComparison.OrdinalIgnoreCase))
+            {
+                if (_playingVideoBgm && hasVideoFile && _bgmVideoPlayer != null && (_bgmVideoPlayer.isPlaying || _bgmSuspended || _playerPaused))
+                    return;
+                AudioSource currentActive = _usingSourceA ? _bgmSourceA : _bgmSourceB;
+                if (!_playingVideoBgm && !hasVideoFile && ((currentActive != null && currentActive.isPlaying) || _bgmSuspended || _playerPaused))
+                    return;
+            }
+
             CurrentBgm = track;
+            CurrentEntryId = entryId ?? string.Empty;
+            CurrentTrackTitle = title ?? string.Empty;
+            CurrentTrackSubtitle = subtitle ?? string.Empty;
+
+            if (hasVideoFile)
+            {
+                StartVideoBgm(videoPath, immediate);
+                OnTrackChanged?.Invoke();
+                return;
+            }
+
+            StopVideoBgmInternal();
+            StartAudioClipBgm(track, immediate);
+            OnTrackChanged?.Invoke();
+        }
+
+        private void StartVideoBgm(string fullMp4Path, bool immediate)
+        {
+            EnsureBgmVideoPlayer();
+            _playingVideoBgm = true;
+            _videoPrepared = false;
+            _activeVideoPath = fullMp4Path;
+
+            _bgmVideoPlayer.Stop();
+            _bgmVideoPlayer.source = VideoSource.Url;
+            _bgmVideoPlayer.url = new Uri(fullMp4Path).AbsoluteUri;
+            _bgmVideoPlayer.isLooping = false;
+            _bgmVideoPlayer.SetTargetAudioSource(0, _bgmVideoAudioSource);
+            _bgmVideoAudioSource.mute = false;
+
+            if (immediate || !Application.isPlaying)
+            {
+                _crossfadeProgress = 1f;
+                if (_bgmSourceA != null) { _bgmSourceA.volume = 0f; _bgmSourceA.Stop(); }
+                if (_bgmSourceB != null) { _bgmSourceB.volume = 0f; _bgmSourceB.Stop(); }
+                _bgmVideoAudioSource.volume = (_bgmSuspended || _playerPaused) ? 0f : GameSettingsManager.MusicVolume;
+            }
+            else
+            {
+                _crossfadeProgress = 0f;
+                _bgmVideoAudioSource.volume = 0f;
+            }
+
+            _bgmVideoPlayer.Prepare();
+        }
+
+        private void StartAudioClipBgm(GameBgmTrack track, bool immediate)
+        {
             AudioClip clip = GetOrCreateBgmClip(track);
             if (clip == null) return;
 
@@ -133,12 +936,17 @@ namespace PlanetDiscover.Presentation.Audio
 
             next.clip = clip;
             next.loop = true;
-            if (Application.isPlaying) next.Play();
+            next.mute = false;
+            if (Application.isPlaying)
+            {
+                next.Play();
+                if (_bgmSuspended || _playerPaused) next.Pause();
+            }
 
             if (immediate || !Application.isPlaying)
             {
                 _crossfadeProgress = 1f;
-                next.volume = GameSettingsManager.MusicVolume;
+                next.volume = (_bgmSuspended || _playerPaused) ? 0f : GameSettingsManager.MusicVolume;
                 prev.volume = 0f;
                 prev.Stop();
             }
@@ -146,6 +954,117 @@ namespace PlanetDiscover.Presentation.Audio
             {
                 _crossfadeProgress = 0f;
                 next.volume = 0f;
+            }
+        }
+
+        public static string GetTrackEntryId(GameBgmTrack track)
+        {
+            return "track:" + track.ToString().ToLowerInvariant();
+        }
+
+        public static string GetBgmFileStem(GameBgmTrack track)
+        {
+            switch (track)
+            {
+                case GameBgmTrack.MainMenu: return "bgm_mainmenu";
+                case GameBgmTrack.TerraNovaBase: return "bgm_terranovabase";
+                case GameBgmTrack.DarkCavernAbyss: return "bgm_darkcavernabyss";
+                case GameBgmTrack.TacticalCombat: return "bgm_tacticalcombat";
+                case GameBgmTrack.BossBattle: return "bgm_bossbattle";
+                case GameBgmTrack.CosmicStarMap: return "bgm_cosmicstarmap";
+                case GameBgmTrack.KharDunDesert: return "bgm_khardundesert";
+                case GameBgmTrack.MotherShip: return "bgm_mothership";
+                default: return string.Empty;
+            }
+        }
+
+        public static string GetBgmResourcePath(GameBgmTrack track)
+        {
+            string stem = GetBgmFileStem(track);
+            return string.IsNullOrEmpty(stem) ? string.Empty : "Audio/BGM/" + stem;
+        }
+
+        public static string ResolveBgmVideoDirectory()
+        {
+            return Path.Combine(Application.streamingAssetsPath, "Audio", "BGM");
+        }
+
+        public static string ResolveBgmVideoAbsolutePath(GameBgmTrack track)
+        {
+            if (ZoneTrackPools.TryGetValue(track, out var pool) && pool != null)
+            {
+                for (int i = 0; i < pool.Length; i++)
+                {
+                    string found = ResolveVideoPathByStem(pool[i]);
+                    if (!string.IsNullOrEmpty(found)) return found;
+                }
+            }
+
+            string stem = GetBgmFileStem(track);
+            if (string.IsNullOrEmpty(stem)) return string.Empty;
+            string primary = ResolveVideoPathByStem(stem);
+            if (!string.IsNullOrEmpty(primary)) return primary;
+
+            var fallback = GetBgmFallbackTrack(track);
+            if (fallback != GameBgmTrack.None)
+            {
+                string fbPath = ResolveBgmVideoAbsolutePath(fallback);
+                if (!string.IsNullOrEmpty(fbPath)) return fbPath;
+            }
+            return string.Empty;
+        }
+
+        public static string GetTrackTitle(GameBgmTrack track)
+        {
+            if (ZoneTrackPools.TryGetValue(track, out var pool) && pool != null && pool.Length > 0 &&
+                TryFindCatalogDef(pool[0], out var def))
+                return def.Title;
+
+            switch (track)
+            {
+                case GameBgmTrack.MainMenu: return "Ecos de ANU";
+                case GameBgmTrack.KharDunDesert: return "Areias de Khar-Dûn";
+                case GameBgmTrack.DarkCavernAbyss: return "Abismo Cristalino";
+                case GameBgmTrack.TacticalCombat: return "Horizonte de Guerra";
+                case GameBgmTrack.BossBattle: return "Throne of the Colossus";
+                case GameBgmTrack.MotherShip: return "Santuário da Nave-Mãe";
+                case GameBgmTrack.CosmicStarMap: return "Ascensão Cósmica";
+                case GameBgmTrack.TerraNovaBase: return "Breath of the Elder Grove";
+                default: return "Silêncio Cósmico";
+            }
+        }
+
+        public static string GetTrackSubtitle(GameBgmTrack track)
+        {
+            switch (track)
+            {
+                case GameBgmTrack.MainMenu: return "Login & Menu Principal";
+                case GameBgmTrack.KharDunDesert: return "Khar-Dûn · Cratera da Nave";
+                case GameBgmTrack.DarkCavernAbyss: return "Cavernas & Escuridão Eterna";
+                case GameBgmTrack.TacticalCombat: return "Combate";
+                case GameBgmTrack.BossBattle: return "Batalha de Chefe";
+                case GameBgmTrack.MotherShip: return "Nave-Mãe · Convés";
+                case GameBgmTrack.CosmicStarMap: return "Mapa Estelar & Órbita";
+                case GameBgmTrack.TerraNovaBase: return "Base Terra Nova";
+                default: return string.Empty;
+            }
+        }
+
+        private static string HumanizeCustomTrackName(string stem)
+        {
+            if (string.IsNullOrWhiteSpace(stem)) return "Trilha Personalizada";
+            string cleaned = stem.Replace('_', ' ').Replace('-', ' ').Trim();
+            if (cleaned.Length == 0) return "Trilha Personalizada";
+            return char.ToUpperInvariant(cleaned[0]) + (cleaned.Length > 1 ? cleaned.Substring(1) : string.Empty);
+        }
+
+        private static GameBgmTrack GetBgmFallbackTrack(GameBgmTrack track)
+        {
+            switch (track)
+            {
+                case GameBgmTrack.KharDunDesert: return GameBgmTrack.TerraNovaBase;
+                case GameBgmTrack.MotherShip: return GameBgmTrack.CosmicStarMap;
+                default: return GameBgmTrack.None;
             }
         }
 
@@ -171,8 +1090,16 @@ namespace PlanetDiscover.Presentation.Audio
             SyncVolumes();
             if (_crossfadeProgress >= 1f)
             {
-                AudioSource prev = _usingSourceA ? _bgmSourceB : _bgmSourceA;
-                if (prev != null && prev.isPlaying) prev.Stop();
+                if (_playingVideoBgm)
+                {
+                    if (_bgmSourceA != null && _bgmSourceA.isPlaying) _bgmSourceA.Stop();
+                    if (_bgmSourceB != null && _bgmSourceB.isPlaying) _bgmSourceB.Stop();
+                }
+                else
+                {
+                    AudioSource prev = _usingSourceA ? _bgmSourceB : _bgmSourceA;
+                    if (prev != null && prev.isPlaying) prev.Stop();
+                }
             }
         }
 
@@ -182,12 +1109,31 @@ namespace PlanetDiscover.Presentation.Audio
                 return cached;
 
             // 1. Tenta carregar faixa externa plug-and-play em Resources/Audio/BGM/
-            string resPath = $"Audio/BGM/bgm_{track.ToString().ToLowerInvariant()}";
-            var loaded = Resources.Load<AudioClip>(resPath);
-            if (loaded != null)
+            string resPath = GetBgmResourcePath(track);
+            if (!string.IsNullOrEmpty(resPath))
             {
-                _bgmCache[track] = loaded;
-                return loaded;
+                var loaded = Resources.Load<AudioClip>(resPath);
+                if (loaded != null)
+                {
+                    _bgmCache[track] = loaded;
+                    return loaded;
+                }
+            }
+
+            // 1b. Faixa opcional ausente: aproveita a faixa externa principal equivalente se existir
+            var fallbackTrack = GetBgmFallbackTrack(track);
+            if (fallbackTrack != GameBgmTrack.None)
+            {
+                string fallbackPath = GetBgmResourcePath(fallbackTrack);
+                if (!string.IsNullOrEmpty(fallbackPath))
+                {
+                    var fallbackLoaded = Resources.Load<AudioClip>(fallbackPath);
+                    if (fallbackLoaded != null)
+                    {
+                        _bgmCache[track] = fallbackLoaded;
+                        return fallbackLoaded;
+                    }
+                }
             }
 
             // 2. Fallback procedural musical limpo (loop perfeito de 6 segundos)
@@ -234,38 +1180,50 @@ namespace PlanetDiscover.Presentation.Audio
                     rootHz = 73.42f; // D2 sombrio abissal
                     chordRatios = new[] { 1f, 1.189f, 1.498f, 1.888f }; // Dm + b6 tenso
                     pulseHz = 0.5f;
-                    amp = 0.22f;
+                    amp = 0.34f;
                     darkMode = true;
                     break;
                 case GameBgmTrack.BossBattle:
                     rootHz = 110.0f; // A2 épico
                     chordRatios = new[] { 1f, 1.189f, 1.498f, 2.0f };
                     pulseHz = 3.0f;
-                    amp = 0.26f;
+                    amp = 0.38f;
                     break;
                 case GameBgmTrack.TacticalCombat:
                     rootHz = 130.81f; // C3 tático
                     chordRatios = new[] { 1f, 1.189f, 1.498f, 1.782f };
                     pulseHz = 2.0f;
-                    amp = 0.22f;
+                    amp = 0.35f;
                     break;
                 case GameBgmTrack.CosmicStarMap:
                     rootHz = 146.83f; // D3 espacial etéreo
                     chordRatios = new[] { 1f, 1.498f, 2.0f, 2.245f };
                     pulseHz = 0.33f;
-                    amp = 0.20f;
+                    amp = 0.32f;
+                    break;
+                case GameBgmTrack.MotherShip:
+                    rootHz = 98.0f; // G2 santuário espacial acolhedor
+                    chordRatios = new[] { 1f, 1.26f, 1.498f, 1.888f };
+                    pulseHz = 0.40f;
+                    amp = 0.32f;
+                    break;
+                case GameBgmTrack.KharDunDesert:
+                    rootHz = 82.41f; // E2 árido frígio
+                    chordRatios = new[] { 1f, 1.059f, 1.498f, 1.782f };
+                    pulseHz = 0.66f;
+                    amp = 0.33f;
                     break;
                 case GameBgmTrack.MainMenu:
                     rootHz = 110.0f; // A2 nobre
                     chordRatios = new[] { 1f, 1.498f, 1.782f, 2.378f };
                     pulseHz = 0.5f;
-                    amp = 0.21f;
+                    amp = 0.34f;
                     break;
                 default: // TerraNovaBase
                     rootHz = 130.81f; // C3 calmo
                     chordRatios = new[] { 1f, 1.26f, 1.498f, 1.888f };
                     pulseHz = 0.66f;
-                    amp = 0.19f;
+                    amp = 0.31f;
                     break;
             }
 

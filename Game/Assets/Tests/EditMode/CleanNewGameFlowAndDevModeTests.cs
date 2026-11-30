@@ -135,6 +135,13 @@ namespace PlanetDiscover.Tests.EditMode
 
                 login.OpenPrologueSequence();
                 Assert.AreEqual(ExclusivePanelId.PrologueIntro, mgr.ActivePanel);
+                Assert.AreEqual(0, mgr.Root.Query<Button>().ToList().Count,
+                    "Prólogo é somente vídeo: não pode ter botões de conversa/texto.");
+
+                bool videoRequested = false;
+                login.OnStartPrologueVideoRequested += () => videoRequested = true;
+                login.OpenPrologueSequence();
+                Assert.IsTrue(videoRequested, "Ao iniciar o Prólogo com vídeo ligado, deve disparar o vídeo direto sem tela de conversa.");
             }
             finally
             {

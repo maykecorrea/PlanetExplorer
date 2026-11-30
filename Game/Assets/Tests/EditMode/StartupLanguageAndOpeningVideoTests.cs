@@ -1,0 +1,162 @@
+using System.IO;
+using NUnit.Framework;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation;
+using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    public class StartupLanguageAndOpeningVideoTests
+    {
+        private GameLanguage _prevLanguage;
+
+        [SetUp]
+        public void SetUp()
+        {
+            GameSettingsManager.EnsureLoaded();
+            _prevLanguage = GameSettingsManager.CurrentLanguage;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            GameSettingsManager.SetLanguage(_prevLanguage);
+        }
+
+        [Test]
+        public void OpeningVideoCatalog_MapsPortugueseToPtBr_AndNonPortugueseToEn()
+        {
+            Assert.AreEqual(
+                OpeningVideoCatalog.OpeningVideoPtBrRelativePath,
+                OpeningVideoCatalog.GetOpeningVideoRelativePath(GameLanguage.BR));
+            Assert.AreEqual(
+                OpeningVideoCatalog.OpeningVideoPtBrRelativePath,
+                OpeningVideoCatalog.GetOpeningVideoRelativePath(GameLanguage.PT));
+
+            Assert.AreEqual(
+                OpeningVideoCatalog.OpeningVideoEnRelativePath,
+                OpeningVideoCatalog.GetOpeningVideoRelativePath(GameLanguage.EN));
+            Assert.AreEqual(
+                OpeningVideoCatalog.OpeningVideoEnRelativePath,
+                OpeningVideoCatalog.GetOpeningVideoRelativePath(GameLanguage.FR));
+            Assert.AreEqual(
+                OpeningVideoCatalog.OpeningVideoEnRelativePath,
+                OpeningVideoCatalog.GetOpeningVideoRelativePath(GameLanguage.AL));
+            Assert.AreEqual(
+                OpeningVideoCatalog.OpeningVideoEnRelativePath,
+                OpeningVideoCatalog.GetOpeningVideoRelativePath(GameLanguage.CH));
+            Assert.AreEqual(
+                OpeningVideoCatalog.OpeningVideoEnRelativePath,
+                OpeningVideoCatalog.GetOpeningVideoRelativePath(GameLanguage.AR));
+        }
+
+        [Test]
+        public void OpeningVideoCatalog_Fallback_ResolvesAlternateOnlyWhenPrimaryMissing()
+        {
+            string onlyEn = OpeningVideoCatalog.ResolveExistingOpeningVideoRelativePath(
+                GameLanguage.BR,
+                rel => rel == OpeningVideoCatalog.OpeningVideoEnRelativePath);
+            Assert.AreEqual(OpeningVideoCatalog.OpeningVideoEnRelativePath, onlyEn);
+
+            string onlyPt = OpeningVideoCatalog.ResolveExistingOpeningVideoRelativePath(
+                GameLanguage.EN,
+                rel => rel == OpeningVideoCatalog.OpeningVideoPtBrRelativePath);
+            Assert.AreEqual(OpeningVideoCatalog.OpeningVideoPtBrRelativePath, onlyPt);
+
+            string none = OpeningVideoCatalog.ResolveExistingOpeningVideoRelativePath(
+                GameLanguage.BR,
+                _ => false);
+            Assert.IsNull(none);
+        }
+
+        [Test]
+        public void OpeningVideoCatalog_SkipAndConfirmLabels_ReflectSelectedLanguage()
+        {
+            StringAssert.Contains("PULAR", OpeningVideoCatalog.GetSkipButtonLabel(GameLanguage.BR));
+            StringAssert.Contains("SKIP", OpeningVideoCatalog.GetSkipButtonLabel(GameLanguage.EN));
+            StringAssert.Contains("CONTINUAR", OpeningVideoCatalog.GetConfirmButtonLabel(GameLanguage.BR));
+            StringAssert.Contains("CONTINUE", OpeningVideoCatalog.GetConfirmButtonLabel(GameLanguage.EN));
+        }
+
+        [Test]
+        public void StartupLanguageSelectionPanel_RegistersInCosmicStyle_PersistsLanguage_AndFiresConfirm()
+        {
+            var go = new GameObject("StartupLanguagePanelTestHost");
+            try
+            {
+                var ui = go.AddComponent<UIThemeAndPanelManager>();
+                ui.EnsureInitialized();
+                var panel = go.AddComponent<StartupLanguageSelectionPanel>();
+                panel.Initialize(ui);
+
+                Assert.IsTrue(UIThemeAndPanelManager.IsMenuFrontendPanel(ExclusivePanelId.LanguageSelection));
+                Assert.IsFalse(CosmicThemeApplier.ShouldApply(ExclusivePanelId.LanguageSelection),
+                    "Painel nativo CosmicUi/CosmicSkin deve ficar em Deferred para preservar destaque ativo.");
+
+                panel.Open();
+                Assert.AreEqual(ExclusivePanelId.LanguageSelection, ui.ActivePanel);
+                Assert.IsTrue(ui.IsBlockingFrontendScreenOpen);
+                Assert.IsNotNull(CosmicSkin.Get(panel.ModalCard), "Cartão deve usar pele cósmica chanfrada.");
+                Assert.IsNotNull(CosmicSkin.Get(panel.ConfirmButton), "Botão confirmar deve usar energia cósmica.");
+
+                panel.SelectLanguage(GameLanguage.EN);
+                Assert.AreEqual(GameLanguage.EN, panel.SelectedLanguage);
+                Assert.AreEqual(GameLanguage.EN, GameSettingsManager.CurrentLanguage);
+                StringAssert.Contains("English", panel.LinkedVideoStatusText);
+                StringAssert.Contains("CONTINUE", CosmicUi.ButtonText(panel.ConfirmButton));
+
+                panel.SelectLanguage(GameLanguage.BR);
+                Assert.AreEqual(GameLanguage.BR, panel.SelectedLanguage);
+                Assert.AreEqual(GameLanguage.BR, GameSettingsManager.CurrentLanguage);
+                StringAssert.Contains("Português", panel.LinkedVideoStatusText);
+                StringAssert.Contains("CONTINUAR", CosmicUi.ButtonText(panel.ConfirmButton));
+
+                GameLanguage? confirmed = null;
+                panel.OnLanguageConfirmed += lang => confirmed = lang;
+                panel.ConfirmSelection();
+                Assert.AreEqual(GameLanguage.BR, confirmed);
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void CutsceneVideoOverlay_ResolvesLocalizedOpeningVideosInStreamingAssets()
+        {
+            string ptPath = CutsceneVideoOverlayController.ResolveOpeningVideoAbsolutePath(GameLanguage.BR);
+            string enPath = CutsceneVideoOverlayController.ResolveOpeningVideoAbsolutePath(GameLanguage.EN);
+
+            StringAssert.EndsWith(OpeningVideoCatalog.OpeningVideoPtBrFileName, ptPath);
+            StringAssert.EndsWith(OpeningVideoCatalog.OpeningVideoEnFileName, enPath);
+            Assert.IsTrue(File.Exists(ptPath), "Vídeo de abertura PT-BR deve estar instalado em StreamingAssets/Videos/: " + ptPath);
+            Assert.IsTrue(File.Exists(enPath), "Vídeo de abertura EN deve estar instalado em StreamingAssets/Videos/: " + enPath);
+        }
+
+        [Test]
+        public void GameAudioManager_SetBgmSuspended_TogglesCleanly()
+        {
+            var go = new GameObject("AudioSuspendTestHost");
+            try
+            {
+                var mgr = go.AddComponent<GameAudioManager>();
+                mgr.EnsureInitialized();
+                mgr.PlayBgm(GameBgmTrack.MainMenu, immediate: true);
+
+                Assert.IsFalse(mgr.IsBgmSuspended);
+                mgr.SetBgmSuspended(true);
+                Assert.IsTrue(mgr.IsBgmSuspended);
+                mgr.SetBgmSuspended(false);
+                Assert.IsFalse(mgr.IsBgmSuspended);
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
+    }
+}

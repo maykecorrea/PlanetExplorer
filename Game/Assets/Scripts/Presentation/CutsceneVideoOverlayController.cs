@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Audio;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Video;
@@ -25,11 +27,15 @@ namespace PlanetDiscover.Presentation
 
         private Canvas _canvas;
         private RawImage _screenImage;
+        private Text _skipButtonLabel;
         private VideoPlayer _videoPlayer;
+        private AudioSource _videoAudioSource;
         private RenderTexture _renderTexture;
         private Action _onFinished;
         private Action<StoryCutsceneOutcome> _onStoryCompleted;
         private bool _isPlaying;
+        private bool _playVideoAudio;
+        private bool _suspendedBgmForVideo;
         private bool _reachedEnd;
         private bool _errored;
         private float _prepareTimeout;
@@ -40,12 +46,52 @@ namespace PlanetDiscover.Presentation
         private CursorLockMode _savedCursorLock;
 
         public bool IsPlaying => _isPlaying;
+        public string CurrentSkipButtonText => _skipButtonLabel != null ? _skipButtonLabel.text : string.Empty;
 
         /// <summary>Algum vídeo de cutscene em tela cheia está tocando (HUD, prompt flutuante e input do herói ficam travados).</summary>
         public static bool AnyPlaying { get; private set; }
 
         /// <summary>Disparado no instante em que o vídeo acaba, é pulado (Esc/botão), falha ou não existe.</summary>
         public event Action<StoryCutsceneOutcome> Completed;
+
+        public static string ResolveOpeningVideoAbsolutePath(GameLanguage language)
+        {
+            string resolvedRel = OpeningVideoCatalog.ResolveExistingOpeningVideoRelativePath(
+                language,
+                rel => File.Exists(Path.Combine(Application.streamingAssetsPath, rel)));
+
+            string finalRel = !string.IsNullOrEmpty(resolvedRel)
+                ? resolvedRel
+                : OpeningVideoCatalog.GetOpeningVideoRelativePath(language);
+
+            return Path.Combine(Application.streamingAssetsPath, finalRel);
+        }
+
+        /// <summary>
+        /// Toca o vídeo de abertura 1080p vinculado ao idioma selecionado pelo jogador (PT-BR para BR/PT; EN para demais).
+        /// Reproduz a trilha de áudio do vídeo (pausando a BGM do menu durante a exibição e restaurando ao terminar/pular).
+        /// Se o arquivo não existir em disco, conclui imediatamente com MissingFile sem travar a abertura.
+        /// </summary>
+        public bool TryPlayOpeningVideo(GameLanguage language, Action<StoryCutsceneOutcome> onCompleted, bool hideHud = true)
+        {
+            if (_isPlaying) return false;
+            string fullPath = ResolveOpeningVideoAbsolutePath(language);
+            if (!File.Exists(fullPath))
+            {
+                Debug.Log($"[CutsceneVideoOverlay] Vídeo de abertura '{fullPath}' não encontrado — seguindo para o Login.");
+                onCompleted?.Invoke(StoryCutsceneOutcome.MissingFile);
+                Completed?.Invoke(StoryCutsceneOutcome.MissingFile);
+                return false;
+            }
+
+            EnsureOverlayUi();
+            if (_skipButtonLabel != null)
+                _skipButtonLabel.text = OpeningVideoCatalog.GetSkipButtonLabel(language);
+            _onFinished = null;
+            _onStoryCompleted = onCompleted;
+            BeginPlayback(fullPath, hideHud, playVideoAudio: true);
+            return true;
+        }
 
         /// <summary>
         /// Vídeo de história em tela cheia a partir de StreamingAssets/&lt;relativePath&gt; (ex.: "Cutscenes/valerius_korr_intro.mp4").
@@ -65,19 +111,22 @@ namespace PlanetDiscover.Presentation
             }
 
             EnsureOverlayUi();
+            if (_skipButtonLabel != null)
+                _skipButtonLabel.text = OpeningVideoCatalog.GetSkipButtonLabel(GameSettingsManager.CurrentLanguage);
             _onFinished = null;
             _onStoryCompleted = onCompleted;
-            BeginPlayback(fullPath, hideHud);
+            BeginPlayback(fullPath, hideHud, playVideoAudio: false);
             return true;
         }
 
-        private void BeginPlayback(string fullPath, bool hideHud)
+        private void BeginPlayback(string fullPath, bool hideHud, bool playVideoAudio = false)
         {
             _isPlaying = true;
             AnyPlaying = true;
+            _playVideoAudio = playVideoAudio;
             _reachedEnd = false;
             _errored = false;
-            _prepareTimeout = 12f;
+            _prepareTimeout = 15f;
             _fadeIn = 0f;
             if (_screenImage != null) _screenImage.color = new Color(1f, 1f, 1f, 0f);
             if (hideHud) HideOtherCanvases();
@@ -87,9 +136,42 @@ namespace PlanetDiscover.Presentation
             Cursor.lockState = CursorLockMode.None;
             _canvas.gameObject.SetActive(true);
 
+            ConfigureVideoAudioRouting(playVideoAudio);
+
             _videoPlayer.source = VideoSource.Url;
             _videoPlayer.url = new Uri(fullPath).AbsoluteUri;
             _videoPlayer.Prepare();
+        }
+
+        private void ConfigureVideoAudioRouting(bool playVideoAudio)
+        {
+            if (_videoPlayer == null) return;
+            if (playVideoAudio && _videoAudioSource != null)
+            {
+                _videoPlayer.audioOutputMode = VideoAudioOutputMode.AudioSource;
+                _videoPlayer.controlledAudioTrackCount = 1;
+                _videoPlayer.EnableAudioTrack(0, true);
+                _videoPlayer.SetTargetAudioSource(0, _videoAudioSource);
+                float vol = Mathf.Clamp01(Mathf.Max(GameSettingsManager.MusicVolume, GameSettingsManager.VoiceVolume));
+                _videoAudioSource.volume = vol > 0.001f ? vol : 0.85f;
+                if (GameAudioManager.Instance != null)
+                {
+                    GameAudioManager.Instance.SetBgmSuspended(true);
+                    _suspendedBgmForVideo = true;
+                }
+            }
+            else
+            {
+                _videoPlayer.audioOutputMode = VideoAudioOutputMode.None;
+                RestoreBgmIfSuspended();
+            }
+        }
+
+        private void RestoreBgmIfSuspended()
+        {
+            if (!_suspendedBgmForVideo) return;
+            _suspendedBgmForVideo = false;
+            GameAudioManager.Instance?.SetBgmSuspended(false);
         }
 
         private void HideOtherCanvases()
@@ -99,7 +181,8 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < all.Length; i++)
             {
                 var c = all[i];
-                if (c == null || !c.enabled || !c.isRootCanvas || c == _canvas) continue;
+                // Preserva o cursor celestial (sortingOrder >= 30000) para permitir clicar em PULAR
+                if (c == null || !c.enabled || !c.isRootCanvas || c == _canvas || c.sortingOrder >= 30000) continue;
                 c.enabled = false;
                 _hiddenCanvases.Add(c);
             }
@@ -141,9 +224,11 @@ namespace PlanetDiscover.Presentation
             }
 
             EnsureOverlayUi();
+            if (_skipButtonLabel != null)
+                _skipButtonLabel.text = OpeningVideoCatalog.GetSkipButtonLabel(GameSettingsManager.CurrentLanguage);
             _onFinished = onFinished;
             _onStoryCompleted = null;
-            BeginPlayback(fullPath, hideHud: false);
+            BeginPlayback(fullPath, hideHud: false, playVideoAudio: false);
             return true;
         }
 
@@ -157,6 +242,9 @@ namespace PlanetDiscover.Presentation
 
             if (_videoPlayer != null && _videoPlayer.isPlaying)
                 _videoPlayer.Stop();
+            if (_videoAudioSource != null && _videoAudioSource.isPlaying)
+                _videoAudioSource.Stop();
+            RestoreBgmIfSuspended();
             if (_canvas != null)
                 _canvas.gameObject.SetActive(false);
             RestoreHudAndCursor();
@@ -202,6 +290,7 @@ namespace PlanetDiscover.Presentation
             if (!_isPlaying) return;
             _isPlaying = false;
             AnyPlaying = false;
+            RestoreBgmIfSuspended();
             RestoreHudAndCursor();
             _onFinished = null;
             _onStoryCompleted = null;
@@ -234,13 +323,25 @@ namespace PlanetDiscover.Presentation
             _renderTexture = new RenderTexture(1920, 1080, 0, RenderTextureFormat.ARGB32);
             _screenImage.texture = _renderTexture;
 
+            var audioGo = new GameObject("OpeningVideoAudio");
+            audioGo.transform.SetParent(transform, false);
+            _videoAudioSource = audioGo.AddComponent<AudioSource>();
+            _videoAudioSource.playOnAwake = false;
+            _videoAudioSource.loop = false;
+            _videoAudioSource.spatialBlend = 0f;
+
             _videoPlayer = gameObject.AddComponent<VideoPlayer>();
             _videoPlayer.playOnAwake = false;
             _videoPlayer.renderMode = VideoRenderMode.RenderTexture;
             _videoPlayer.targetTexture = _renderTexture;
-            // Áudio do vídeo desativado permanentemente — mantém o som de fundo/música do próprio jogo tocando!
+            // Por padrão desativado (cutscenes in-game mantêm a BGM do jogo); abertura ativa via ConfigureVideoAudioRouting(true).
             _videoPlayer.audioOutputMode = VideoAudioOutputMode.None;
-            _videoPlayer.prepareCompleted += vp => vp.Play();
+            _videoPlayer.prepareCompleted += vp =>
+            {
+                if (_playVideoAudio && vp.audioTrackCount == 0)
+                    RestoreBgmIfSuspended();
+                vp.Play();
+            };
             _videoPlayer.loopPointReached += _ => { _reachedEnd = true; StopAndComplete(); };
             _videoPlayer.errorReceived += (_, msg) =>
             {
@@ -290,6 +391,7 @@ namespace PlanetDiscover.Presentation
             var lblGo = new GameObject("Label");
             lblGo.transform.SetParent(btnGo.transform, false);
             var lbl = lblGo.AddComponent<Text>();
+            _skipButtonLabel = lbl;
             lbl.text = "PULAR  \u203A\u203A  ESC";
             lbl.alignment = TextAnchor.MiddleCenter;
             lbl.color = new Color(1f, 0.90f, 0.62f);

@@ -110,41 +110,12 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _princessPortraitFrame;
         private VisualElement _princessSmileOverlay;
 
-        // Estado do Prólogo
-        private Label _prologueTitleLabel;
-        private Label _prologueBodyLabel;
-        private Label _prologueStepLabel;
-        private Button _prologueAdvanceBtn;
-        private int _prologueBeatIndex;
-
         // Fundo animado em vídeo loop (StreamingAssets/Videos/login_background_loop.mp4)
         private VisualElement _loginBackdropElement;
         private VisualElement _mainMenuBackdropElement;
         private VideoPlayer _loginBgVideoPlayer;
         private RenderTexture _loginBgVideoRt;
         private bool _loginBgVideoReady;
-
-        private static readonly (string Title, string Body)[] PrologueBeats =
-        {
-            (
-                "ATO 0 · A QUEDA DA CIDADELA DE ANU",
-                "Nos confins da galáxia, a Cidadela Orbital de ANU guardava o equilíbrio do Éter.\n\n" +
-                "Quando o Arquiteto Malakor rompeu os selos superiores, a lendária Espada do Destino " +
-                "estilhaçou-se nos 7 Cristais do Destino — lançados através de mundos hostis."
-            ),
-            (
-                "ATO 0 · O JURAMENTO DO PORTADOR",
-                "Sob fogo orbital, o último Conselho entregou a você a centelha da linhagem real de ANU.\n\n" +
-                "Sua missão: sobreviver à queda, reunir aliados lendários, forjar novamente a lâmina " +
-                "e recuperar os 7 Cristais do Destino antes que o Eclipse consuma a galáxia."
-            ),
-            (
-                "ATO 0 · IMPACTO EM KHAR-DÛN (FASE 1)",
-                "A cápsula de emergência rasga a atmosfera cinzenta de Khar-Dûn e cai em meio a destroços.\n\n" +
-                "Sem Base Planetária ainda — sua primeira batalha é sobreviver na Cratera da Nave, atravessar a Caverna dos 4 Pilares, " +
-                "resgatar o que puder e alcançar sua Nave-Mãe para conquistar o primeiro planeta!"
-            )
-        };
 
         public ActivationKeyAuthority AuthAuthority { get; } = new ActivationKeyAuthority();
         public LocalAccountDatabaseService AccountDb { get; private set; }
@@ -177,6 +148,7 @@ namespace PlanetDiscover.Presentation.UI
         public event Action OnContinueGameClicked;
         public event Action OnNewGameClicked;
         public event Action<string, bool> OnHeroCreationConfirmed;
+        public event Action OnStartPrologueVideoRequested;
         public event Action OnPrologueFinishedStartChapter01;
         public event Action OnEnterWhiteboxTestArenaClicked;
         public event Action OnOpenSettingsClicked;
@@ -416,9 +388,14 @@ namespace PlanetDiscover.Presentation.UI
 
         public void OpenPrologueSequence()
         {
-            _prologueBeatIndex = 0;
-            RefreshPrologueBeat();
-            _ui.OpenExclusive(ExclusivePanelId.PrologueIntro);
+            VoiceLineService.Instance?.Stop();
+            if (OnStartPrologueVideoRequested != null)
+            {
+                _ui?.CloseAll();
+                OnStartPrologueVideoRequested.Invoke();
+                return;
+            }
+            _ui?.OpenExclusive(ExclusivePanelId.PrologueIntro);
         }
 
         public bool SubmitRegister(string username, string password, string confirmPassword, out string message)
@@ -638,7 +615,7 @@ namespace PlanetDiscover.Presentation.UI
 
         // =====================================================================
         // LOGIN / CADASTRO / RETOMADA ASSÍNCRONOS — "Conectando…" com spinner no card,
-        // sem congelar a tela (timeout de 5 s no transporte da VPS).
+        // sem congelar a tela (timeout de 15 s no transporte da VPS).
         // =====================================================================
 
         public bool IsAuthInFlight => _authInFlight;
@@ -1830,7 +1807,7 @@ namespace PlanetDiscover.Presentation.UI
             title.style.marginBottom = 2;
             card.Add(title);
 
-            var sub = new Label("Escolha sua linhagem real e nome antes de iniciar o Prólogo e a queda na Fase 1 (Khar-Dûn).");
+            var sub = new Label("Escolha sua linhagem real e nome para iniciar sua jornada na Fase 1 (Khar-Dûn).");
             sub.style.fontSize = 13;
             sub.style.color = ColTextMuted;
             sub.style.whiteSpace = WhiteSpace.Normal;
@@ -1886,7 +1863,7 @@ namespace PlanetDiscover.Presentation.UI
             backBtn.style.marginBottom = 0;
             actionsRow.Add(backBtn);
 
-            var confirmBtn = CreateStyledButton("INICIAR PRÓLOGO  ▸", ButtonVariant.GoldPrimary, ConfirmHeroCreationAndStartPrologue, height: 42f);
+            var confirmBtn = CreateStyledButton("INICIAR JORNADA  ▸", ButtonVariant.GoldPrimary, ConfirmHeroCreationAndStartPrologue, height: 42f);
             confirmBtn.style.width = Length.Percent(63);
             confirmBtn.style.marginBottom = 0;
             actionsRow.Add(confirmBtn);
@@ -2049,119 +2026,23 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         // =====================================================================
-        // 4. PRÓLOGO CINEMATOGRÁFICO
+        // 4. PRÓLOGO (SOMENTE VÍDEO — SEM CONVERSA NEM BOTÕES DE TEXTO)
         // =====================================================================
 
         private void BuildProloguePanel()
         {
-            string prologueBg = _ui.LoadPanelArt("loading_prologue_anu") != null
-                ? "loading_prologue_anu"
-                : ResolveLoginBackdropKey();
-            var container = CreateFullscreenBackdrop(_ui, prologueBg, Align.Center, leftPercent: 0f, dimFullBackdrop: true);
-            var card = CreateFrontendCard(760f);
-
-            _prologueStepLabel = new Label("PRÓLOGO · 1 / 3");
-            _prologueStepLabel.style.fontSize = 12;
-            _prologueStepLabel.style.letterSpacing = 1.5f;
-            _prologueStepLabel.style.color = ColCyanAccent;
-            _prologueStepLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _prologueStepLabel.style.marginBottom = 6;
-            card.Add(_prologueStepLabel);
-
-            _prologueTitleLabel = new Label(PrologueBeats[0].Title);
-            _prologueTitleLabel.AddToClassList("pd-title");
-            _prologueTitleLabel.style.fontSize = 24;
-            _prologueTitleLabel.style.color = ColGoldTitle;
-            _prologueTitleLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-            card.Add(_prologueTitleLabel);
-
-            card.Add(CreateGoldDivider());
-
-            _prologueBodyLabel = new Label(PrologueBeats[0].Body);
-            _prologueBodyLabel.style.backgroundColor = ColCardSubBg;
-            _prologueBodyLabel.style.color = ColTextPrimary;
-            _prologueBodyLabel.style.fontSize = 15;
-            _prologueBodyLabel.style.whiteSpace = WhiteSpace.Normal;
-            _prologueBodyLabel.style.minHeight = 148;
-            _prologueBodyLabel.style.paddingTop = 16;
-            _prologueBodyLabel.style.paddingBottom = 16;
-            _prologueBodyLabel.style.paddingLeft = 18;
-            _prologueBodyLabel.style.paddingRight = 18;
-            _prologueBodyLabel.style.marginBottom = 16;
-            _prologueBodyLabel.style.borderTopWidth = 1;
-            _prologueBodyLabel.style.borderBottomWidth = 1;
-            _prologueBodyLabel.style.borderLeftWidth = 1;
-            _prologueBodyLabel.style.borderRightWidth = 1;
-            _prologueBodyLabel.style.borderTopColor = ColNeutralBorder;
-            _prologueBodyLabel.style.borderBottomColor = ColNeutralBorder;
-            _prologueBodyLabel.style.borderLeftColor = ColNeutralBorder;
-            _prologueBodyLabel.style.borderRightColor = ColNeutralBorder;
-            _prologueBodyLabel.style.borderTopLeftRadius = 8;
-            _prologueBodyLabel.style.borderTopRightRadius = 8;
-            _prologueBodyLabel.style.borderBottomLeftRadius = 8;
-            _prologueBodyLabel.style.borderBottomRightRadius = 8;
-            card.Add(_prologueBodyLabel);
-
-            var roadmap = CreateStatusBanner("ROTA DA CAMPANHA:   PRÓLOGO  ▸  FASE 1: KHAR-DÛN  ▸  NAVE-MÃE  ▸  CONQUISTA DO 1º PLANETA");
-            roadmap.style.color = ColTextMuted;
-            card.Add(roadmap);
-
-            var row = new VisualElement();
-            row.style.flexDirection = FlexDirection.Row;
-            row.style.justifyContent = Justify.SpaceBetween;
-            row.style.marginTop = 4;
-
-            var skipBtn = CreateStyledButton("PULAR PRÓLOGO  ▸  FASE 1", ButtonVariant.DarkNeutral, () =>
-            {
-                VoiceLineService.Instance?.Stop();
-                _ui.CloseAll();
-                OnPrologueFinishedStartChapter01?.Invoke();
-            }, height: 42f);
-            skipBtn.style.width = Length.Percent(37);
-            skipBtn.style.marginBottom = 0;
-            row.Add(skipBtn);
-
-            _prologueAdvanceBtn = CreateStyledButton("CONTINUAR  ▸", ButtonVariant.GoldPrimary, () =>
-            {
-                if (_prologueBeatIndex < PrologueBeats.Length - 1)
-                {
-                    _prologueBeatIndex++;
-                    RefreshPrologueBeat();
-                }
-                else
-                {
-                    VoiceLineService.Instance?.Stop();
-                    _ui.CloseAll();
-                    OnPrologueFinishedStartChapter01?.Invoke();
-                }
-            }, height: 42f);
-            _prologueAdvanceBtn.style.width = Length.Percent(60);
-            _prologueAdvanceBtn.style.marginBottom = 0;
-            row.Add(_prologueAdvanceBtn);
-
-            card.Add(row);
-            container.Add(card);
+            // Prólogo é apenas o vídeo em tela cheia (sem caixa de conversa, sem botões de texto e sem música BGM).
+            // Este contêiner preto limpo existe apenas como fundo de transição caso o vídeo esteja preparando/ausente.
+            var container = new VisualElement { name = "PrologueVideoBackdropOnly" };
+            container.style.position = Position.Absolute;
+            container.style.left = 0;
+            container.style.top = 0;
+            container.style.right = 0;
+            container.style.bottom = 0;
+            container.style.width = Length.Percent(100);
+            container.style.height = Length.Percent(100);
+            container.style.backgroundColor = Color.black;
             _ui.RegisterPanel(ExclusivePanelId.PrologueIntro, container);
-        }
-
-        private void RefreshPrologueBeat()
-        {
-            int idx = Mathf.Clamp(_prologueBeatIndex, 0, PrologueBeats.Length - 1);
-            if (_prologueStepLabel != null)
-                _prologueStepLabel.text = $"PRÓLOGO · {idx + 1} / {PrologueBeats.Length}  ·  PORTADOR: {CreatedHeroName.ToUpperInvariant()}";
-            if (_prologueTitleLabel != null)
-                _prologueTitleLabel.text = PrologueBeats[idx].Title;
-            if (_prologueBodyLabel != null)
-                _prologueBodyLabel.text = PrologueBeats[idx].Body;
-            if (_prologueAdvanceBtn != null)
-                _prologueAdvanceBtn.text = idx >= PrologueBeats.Length - 1
-                    ? "INICIAR FASE 1 — KHAR-DÛN  ▸"
-                    : "CONTINUAR  ▸";
-
-            if (Application.isPlaying)
-            {
-                VoiceLineService.EnsureGlobal()?.PlayLine("narrator", PrologueBeats[idx].Body, $"prologue_beat_{idx + 1}");
-            }
         }
     }
 }

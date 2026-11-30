@@ -1,0 +1,19 @@
+PLANET DISCOVER — Rádio Cósmica (27 Trilhas Oficiais em MP4)
+=============================================================
+
+Todas as 27 trilhas oficiais já estão instaladas nesta pasta (`StreamingAssets/Audio/BGM/`)!
+Cada ambiente toca automaticamente seu pool de músicas, exibindo a capa animada 1:1 do vídeo
+no Music Player in-game, e o jogador pode trocar de música a qualquer momento pela Rádio.
+
+Mapeamento automático por ambiente:
+  - Login / Menu Principal      -> login.mp4, epic.mp4
+  - Khar-Dûn A (Deserto / Nave) -> fase1-deserto.mp4, ambiental.mp4
+  - Khar-Dûn B/C & Cavernas     -> caverna1.mp4, DARK.mp4, gothic.mp4, DARK2.mp4, gothic2.mp4
+  - Combate Normal              -> batalha1.mp4, batalha6.mp4, batalha2.mp4, batalha5.mp4, batalha3.mp4, batalha4.mp4
+  - Batalha de Chefe (Boss)     -> Throne_of_the_Colossus.mp4, batalha6.mp4, epic.mp4
+  - Nave-Mãe (3 Decks)          -> dentrodanave.mp4, calma.mp4, calma2.mp4, calma5.mp4, calma6.mp4
+  - Mapa Estelar / Órbita       -> epic.mp4, CALMA3.mp4, calma5.mp4
+  - Base Terra Nova / Natureza  -> Breath_of_the_Elder_Grove.mp4, ambiental.mp4, natural.mp4, naturesa2.mp4, naturesa3.mp4, calma4.mp4
+
+Músicas extras personalizadas:
+  Qualquer outro arquivo .mp4 salvo aqui aparece automaticamente na Rádio Cósmica do jogo!

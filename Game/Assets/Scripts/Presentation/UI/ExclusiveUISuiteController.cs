@@ -18,6 +18,7 @@ namespace PlanetDiscover.Presentation.UI
     public sealed class ExclusiveUISuiteController : MonoBehaviour
     {
         public UIThemeAndPanelManager ThemeManager { get; private set; }
+        public StartupLanguageSelectionPanel StartupLanguage { get; private set; }
         public LoginAndMainMenuPanel LoginAndMenu { get; private set; }
         public RpgPreBattlePanels PreBattle { get; private set; }
         public FFXICombatAndAdminPanels CombatPanels { get; private set; }
@@ -63,6 +64,9 @@ namespace PlanetDiscover.Presentation.UI
 
             VoiceService = gameObject.AddComponent<VoiceLineService>();
             FFXIEngine = BuildStarterFFXICombatEngine();
+
+            StartupLanguage = gameObject.AddComponent<StartupLanguageSelectionPanel>();
+            StartupLanguage.Initialize(ThemeManager);
 
             LoginAndMenu = gameObject.AddComponent<LoginAndMainMenuPanel>();
             LoginAndMenu.Initialize(ThemeManager);
@@ -527,6 +531,10 @@ namespace PlanetDiscover.Presentation.UI
         {
             PlanetDiscover.Backend.VpsSaveSync.AnySyncCompleted -= HandleCloudSavesSynced;
             PlanetDiscover.Backend.VpsSaveSync.AnySyncCompleted += HandleCloudSavesSynced;
+            if (StartupLanguage != null)
+            {
+                StartupLanguage.OnLanguageConfirmed += lang => _bootstrap?.OnStartupLanguageConfirmed(lang);
+            }
             LoginAndMenu.OnAccountAuthenticated += (account, userRepo) =>
             {
                 _bootstrap?.OnUserAccountAuthenticated(account, userRepo);
@@ -548,6 +556,7 @@ namespace PlanetDiscover.Presentation.UI
             LoginAndMenu.OnContinueGameClicked += () => _bootstrap?.ContinueSavedJourney();
             LoginAndMenu.OnHeroCreationConfirmed += (heroName, isFemale) =>
                 _bootstrap?.ConfirmNewGameHeroCreation(heroName, isFemale, LoginAndMenu.SelectedPortraitId);
+            LoginAndMenu.OnStartPrologueVideoRequested += () => _bootstrap?.PlayPrologueVideoAndStartChapter01();
             CharacterPortraitView.RequestPlayerPortraitPicker -= OpenPlayerPortraitPicker;
             CharacterPortraitView.RequestPlayerPortraitPicker += OpenPlayerPortraitPicker;
             LoginAndMenu.OnPrologueFinishedStartChapter01 += () => _bootstrap?.CompletePrologueAndStartChapter01();
@@ -600,11 +609,13 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_quickDockWrapper != null && ThemeManager != null)
             {
-                bool hideDock = ThemeManager.ActivePanel == ExclusivePanelId.Login ||
+                bool hideDock = ThemeManager.ActivePanel == ExclusivePanelId.LanguageSelection ||
+                                ThemeManager.ActivePanel == ExclusivePanelId.Login ||
                                 ThemeManager.ActivePanel == ExclusivePanelId.MainMenu ||
                                 ThemeManager.ActivePanel == ExclusivePanelId.HeroCreation ||
                                 ThemeManager.ActivePanel == ExclusivePanelId.PrologueIntro ||
-                                ThemeManager.ActivePanel == ExclusivePanelId.Settings;
+                                ThemeManager.ActivePanel == ExclusivePanelId.Settings ||
+                                CutsceneVideoOverlayController.AnyPlaying;
                 _quickDockWrapper.style.display = hideDock ? DisplayStyle.None : DisplayStyle.Flex;
             }
 

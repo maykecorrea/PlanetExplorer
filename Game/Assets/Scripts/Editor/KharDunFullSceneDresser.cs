@@ -1259,6 +1259,7 @@ namespace PlanetDiscover.EditorTools
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = bg;
             cam.fieldOfView = 38f;
+            go.AddComponent<AudioListener>();
             var urpData = go.AddComponent<UniversalAdditionalCameraData>();
             urpData.renderPostProcessing = true;
 

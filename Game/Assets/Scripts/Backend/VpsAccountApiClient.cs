@@ -64,8 +64,12 @@ namespace PlanetDiscover.Backend
     /// </summary>
     public sealed class VpsAccountApiClient
     {
-        /// <summary>Timeout de login, cadastro, sessão e logout (segundos).</summary>
-        public const int AuthTimeoutSeconds = 5;
+        /// <summary>
+        /// Timeout de login, cadastro, sessão e logout (segundos).
+        /// 15 s comporta DNS sslip.io + handshake TLS Brasil→EUA + hash argon2id sob oscilação de rede
+        /// sem abortar com 499 antes do servidor concluir o cadastro.
+        /// </summary>
+        public const int AuthTimeoutSeconds = 15;
         public const int SaveTimeoutSeconds = 20;
         public const string SaveFormat = "pd-raw-v1";
 

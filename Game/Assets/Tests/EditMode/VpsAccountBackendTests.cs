@@ -24,6 +24,8 @@ namespace PlanetDiscover.Tests.EditMode
         private sealed class Save { public string Content; public int Version; public string UpdatedAt; }
 
         public bool Offline;
+        public int FailNextRequests;
+        public bool FailNextRegisterAfterCommit;
         public readonly List<VpsHttpRequest> Requests = new List<VpsHttpRequest>();
         private readonly Dictionary<string, Acc> _accounts = new Dictionary<string, Acc>();
         private readonly Dictionary<string, Sess> _sessions = new Dictionary<string, Sess>();
@@ -107,6 +109,11 @@ namespace PlanetDiscover.Tests.EditMode
         {
             Requests.Add(r);
             if (Offline) return new VpsHttpResponse { Status = 0, Error = "offline" };
+            if (FailNextRequests > 0)
+            {
+                FailNextRequests--;
+                return new VpsHttpResponse { Status = 0, Error = "timeout" };
+            }
             string path = new Uri(r.Url).AbsolutePath;
             var b = string.IsNullOrEmpty(r.JsonBody) ? new Body() : JsonUtility.FromJson<Body>(r.JsonBody);
 
@@ -120,6 +127,11 @@ namespace PlanetDiscover.Tests.EditMode
                 if (_accounts.ContainsKey(norm)) return J(409, new VpsAuthResponseDto { ok = false, code = "username_taken", error = "já existe" });
                 SeedAccount(b.username.Trim(), b.password, em);
                 var a = _accounts[norm];
+                if (FailNextRegisterAfterCommit)
+                {
+                    FailNextRegisterAfterCommit = false;
+                    return new VpsHttpResponse { Status = 0, Error = "timeout-after-commit" };
+                }
                 return J(201, AuthOk(a, Issue(a.Id, b.remember30d), b.remember30d));
             }
             if (path == "/api/account/login")
@@ -690,12 +702,53 @@ namespace PlanetDiscover.Tests.EditMode
         // ------------------------- assíncrono (sem congelar) -------------------------
 
         [Test]
-        public void AuthTimeout_IsFiveSeconds()
+        public void AuthTimeout_IsFifteenSeconds()
         {
-            Assert.AreEqual(5, VpsAccountApiClient.AuthTimeoutSeconds);
+            Assert.AreEqual(15, VpsAccountApiClient.AuthTimeoutSeconds);
             _http.SeedAccount("kael", "segredo123");
             _session.LoginAsync("kael", "segredo123", _ => { });
-            Assert.AreEqual(5, _http.LastTimeoutSeconds);
+            Assert.AreEqual(15, _http.LastTimeoutSeconds);
+        }
+
+        [Test]
+        public void LoginAsync_TransientNetworkTimeout_RetriesOnceAndSucceeds()
+        {
+            _http.SeedAccount("kael", "segredo123", "kael@teste.com");
+            _http.FailNextRequests = 1;
+            _http.DeferAsync = true;
+            AuthResult result = null;
+            _session.LoginAsync("kael@teste.com", "segredo123", r => result = r);
+            _http.Pump();
+            Assert.IsNotNull(result);
+            Assert.IsTrue(result.Ok, result.Message);
+            Assert.IsTrue(_backend.IsOnline, "retry automático deve concluir login online");
+            Assert.AreEqual(2, _http.Requests.Count);
+        }
+
+        [Test]
+        public void RegisterAsync_TimeoutAfterServerCommitted_RecoversViaLogin()
+        {
+            _http.FailNextRegisterAfterCommit = true;
+            _http.DeferAsync = true;
+            AuthResult result = null;
+            _session.RegisterAsync("novo@teste.com", "novo123", "segredo123", "segredo123", r => result = r);
+            _http.Pump();
+            Assert.IsNotNull(result);
+            Assert.IsTrue(result.Ok, result.Message);
+            Assert.IsTrue(_backend.IsOnline, "deve recuperar a conta recém-criada via login após 499/timeout");
+            Assert.AreEqual("novo123", result.Account.Username);
+            Assert.AreEqual("novo@teste.com", result.Account.Email);
+        }
+
+        [Test]
+        public void BackendEndpointConfig_UpgradesLegacyInsecureHttpFallbackToHttps()
+        {
+            Assert.AreEqual(
+                BackendEndpointConfig.DefaultProductionApiUrl,
+                BackendEndpointConfig.UpgradeLegacyInsecureDefault(BackendEndpointConfig.FallbackHttpApiUrl));
+            Assert.AreEqual(
+                "https://custom.exemplo.com",
+                BackendEndpointConfig.UpgradeLegacyInsecureDefault("https://custom.exemplo.com"));
         }
 
         [Test]
