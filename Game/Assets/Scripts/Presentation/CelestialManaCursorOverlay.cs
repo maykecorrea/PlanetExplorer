@@ -507,7 +507,7 @@ namespace PlanetDiscover.Presentation
         private readonly Vector2[] _local = new Vector2[Max];
         private readonly float[] _alpha = new float[Max];
         private int _count;
-        private float _halfWidth = 3.2f;
+        private float _halfWidth = 4.5f;
 
         public override Texture mainTexture => s_WhiteTexture;
 
@@ -540,7 +540,7 @@ namespace PlanetDiscover.Presentation
                     float age = now - times[i];
                     float k = i == 0 ? 1f : Mathf.Clamp01(1f - age / Mathf.Max(1e-4f, fade));
                     // Devagar quase some; no movimento rápido fica uma fita curta e legível.
-                    float a = k * k * Mathf.Lerp(0.10f, 0.55f, speedK);
+                    float a = k * k * Mathf.Lerp(0.16f, 0.72f, speedK);
                     if (a < 0.02f && i > 0) continue;
                     _local[n] = local;
                     _alpha[n] = a;
@@ -550,6 +550,8 @@ namespace PlanetDiscover.Presentation
             _count = n;
             this.color = color;
             SetVerticesDirty();
+            // Camera.Render no executeMethod não espera o rebuild tardio do Canvas.
+            Rebuild(CanvasUpdate.PreRender);
         }
 
         protected override void OnPopulateMesh(VertexHelper vh)

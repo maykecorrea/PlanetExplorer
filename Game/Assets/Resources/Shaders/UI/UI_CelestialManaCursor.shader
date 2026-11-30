@@ -230,11 +230,11 @@ Shader "UI/CelestialManaCursor"
                     float dist = side - side0 - (n - 0.5) * 0.028;
                     float sigma = 2.0 * px;
                     float rib = exp(-dist * dist / max(1e-6, sigma * sigma));
-                    float alongMask = smoothstep(-0.04, 0.14, along) * smoothstep(1.34, 0.92, along);
+                    float alongMask = smoothstep(-0.04, 0.14, along) * smoothstep(1.45, 1.00, along);
                     float wave = 0.45 + 0.55 * sin(along * 11.0 - t * 2.7 + fw * 1.4 + n * 3.5);
-                    wisp += rib * alongMask * (0.30 + 0.70 * n) * wave;
+                    wisp += rib * alongMask * (0.35 + 0.65 * n) * wave;
                 }
-                wisp = saturate(wisp) * aura * pulse * 0.62;
+                wisp = saturate(wisp) * aura * pulse * 0.88;
                 float wispA = wisp * 0.70;
                 float3 wispRgb = lerp(core, accent, 0.35);
 
