@@ -58,12 +58,12 @@ namespace PlanetDiscover.Presentation.UI
                                         + DockSlotCount * DockSlotSize + (DockSlotCount - 1) * PadS
                                         + PadS + DockBagHeight + PadS;                                   // 344
 
-        // ===== Paleta cósmica =====
-        public static readonly Color NeonCyan = new Color(0.36f, 0.90f, 1.00f, 1f);
-        public static readonly Color NeonViolet = new Color(0.66f, 0.46f, 1.00f, 1f);
+        // ===== Paleta cósmica (UI_STYLE_PLAN §5: neon do trilho direito = tokens únicos do tema) =====
+        public static readonly Color NeonCyan = CosmicTheme.Cyan;     // #36E0FF
+        public static readonly Color NeonViolet = CosmicTheme.Violet; // #8A5CFF
         public static readonly Color GlassTop = new Color(0.035f, 0.050f, 0.105f, 0.86f);
         public static readonly Color GlassBottom = new Color(0.016f, 0.024f, 0.062f, 0.90f);
-        public static readonly Color TextBright = new Color(0.90f, 0.96f, 1.00f, 1f);
+        public static readonly Color TextBright = CosmicTheme.TextTitle; // #EAF7FF
         public static readonly Color TextMuted = new Color(0.62f, 0.72f, 0.84f, 0.95f);
 
         public struct RailRect

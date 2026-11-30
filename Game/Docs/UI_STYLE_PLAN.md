@@ -124,6 +124,11 @@ Regras gerais (valem para todas):
 | `fix/login-signup` (5a45f5f) | `LoginAndMainMenuPanel` | (a) tirar `Login`, `MainMenu`, `HeroCreation`, `PrologueIntro` de `Deferred`; (b) botões principais → `CosmicUi.EnergyButton` (ouro para "Entrar/Jogar"); (c) campos de texto já ganham o estilo global (foco ciano, cantos assimétricos); (d) cartão do formulário → `CosmicNeonFrameElement.Wrap(form)`. |
 | `modal-input-block` (91c15cf) | `HudShortcutsMenu`, `UIThemeAndPanelManager`, `GameplayTutorialOverlay` | Conflito só de texto em `UIThemeAndPanelManager` (as 2 linhas dela ficam perto de `OpenExclusive`; as minhas são a chamada `CosmicThemeApplier.ApplyToPanel` + carga da folha) — manter as duas. Tutorial overlay: caixa → `CosmicSkin.Attach(box, Panel, Cyan)`. |
 
+### Estado na `integ/build-3011`
+Todas as branches da lista acima (menos `feat/cursor-mana-aura`, que entra depois) já estão integradas.
+- **Aplicado:** `fix/hud-minimapa-itens` (d): `HudRightRailStyle.NeonCyan/NeonViolet/TextBright` agora são `CosmicTheme.Cyan/Violet/TextTitle` (uma paleta só no trilho direito).
+- **Ainda pendente (precisa de captura antes/depois, não entra às cegas):** tirar `SplitCharacterModal`, `Login`, `MainMenu`, `HeroCreation`, `PrologueIntro` de `Deferred` (as duas branches têm arte própria aprovada e o `CosmicThemeTests` trava esse estado); `Settings` espera `feat/cursor-mana-aura`; aura da dica de mana (já tem vidro/glow próprios); caixa do tutorial (moldura ornamentada aprovada); toasts/minimapa/doca com `CosmicNeonGraphic` (o feed já foi refeito chanfrado em f55df57); trocar ✦ decorativos por ícones reais.
+
 ## 6. Checklist de revisão (toda tela nova)
 - [ ] Nenhuma caixa reta: tudo chanfrado com aura.
 - [ ] Há energia (cometa/faixa/pulso) e cosmos (nebulosa/estrelas) visíveis.
