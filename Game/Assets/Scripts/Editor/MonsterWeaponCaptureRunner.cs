@@ -44,9 +44,11 @@ namespace PlanetDiscover.EditorTools
             var stage = BuildStage();
             try
             {
+                string only = Environment.GetEnvironmentVariable("MONSTER_WEAPON_CAPTURE_SPECIES");
                 foreach (var kv in MonsterWeaponCatalog.SpeciesPrimaryWeapon)
                 {
                     string species = kv.Key;
+                    if (!SpeciesWanted(species, only)) continue;
                     try
                     {
                         if (CaptureSpecies(species, 6, dest, shots, includeLevels: false))
@@ -68,6 +70,7 @@ namespace PlanetDiscover.EditorTools
                 // Prova de nível: humanoide compatível em Nv.1 / 3 (desarmado) e Nv.4 (armado).
                 foreach (var id in new[] { "khardun_scout_strong", "cavern_stone_monster" })
                 {
+                    if (!SpeciesWanted(id, only)) continue;
                     foreach (int lv in new[] { 1, 3, 4 })
                     {
                         try
@@ -199,6 +202,7 @@ namespace PlanetDiscover.EditorTools
                 PlaceFeet(pack.Go, pack.Ground);
                 Shot(pack, dest, species + "_idle.png");
                 shots.Add(species + "_idle.png");
+                StopLegacySampling();
 
                 SweepVfx(pack.Go);
                 Sample(pack, pack.Strike, pack.StrikeTime);
@@ -206,6 +210,7 @@ namespace PlanetDiscover.EditorTools
                 PlaceFeet(pack.Go, pack.Ground);
                 Shot(pack, dest, species + "_golpe.png");
                 shots.Add(species + "_golpe.png");
+                StopLegacySampling();
 
                 var skillClip = pack.Skill ?? pack.Strike;
                 float skillT = pack.Skill != null ? pack.SkillTime : pack.StrikeTime;
@@ -215,16 +220,19 @@ namespace PlanetDiscover.EditorTools
                 PlaceFeet(pack.Go, pack.Ground);
                 Shot(pack, dest, species + "_skill.png");
                 shots.Add(species + "_skill.png");
+                StopLegacySampling();
 
                 Log.AppendLine(string.Format(
-                    "{0} arma={1} mesh={2} idle={3}@{4:0.00}s golpe={5}@{6:0.00}s skill={7}@{8:0.00}s",
+                    "{0} arma={1} mesh={2} idle={3} t={4:0.00}/{5:0.00}s golpe={6} t={7:0.00}/{8:0.00}s skill={9} t={10:0.00}/{11:0.00}s",
                     species, lo.Weapon.DisplayName, pack.ModelPath,
-                    ClipLabel(pack.Idle), pack.IdleTime, ClipLabel(pack.Strike), pack.StrikeTime,
-                    ClipLabel(skillClip), skillT));
+                    ClipLabel(pack.Idle), pack.IdleTime, pack.Idle.length,
+                    ClipLabel(pack.Strike), pack.StrikeTime, pack.Strike.length,
+                    ClipLabel(skillClip), skillT, skillClip.length));
                 return true;
             }
             finally
             {
+                StopLegacySampling();
                 if (pack.Go != null) UnityEngine.Object.DestroyImmediate(pack.Go);
             }
         }
@@ -259,6 +267,7 @@ namespace PlanetDiscover.EditorTools
             }
             finally
             {
+                StopLegacySampling();
                 if (pack.Go != null) UnityEngine.Object.DestroyImmediate(pack.Go);
             }
         }
@@ -328,6 +337,16 @@ namespace PlanetDiscover.EditorTools
             };
             ResolveClips(pack, lo, species);
             return pack;
+        }
+
+        private static bool SpeciesWanted(string species, string only)
+        {
+            if (string.IsNullOrEmpty(only)) return true;
+            var parts = only.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < parts.Length; i++)
+                if (string.Equals(parts[i].Trim(), species, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
         }
 
         private static bool IsPaladinMesh(ActorPack pack)
@@ -497,14 +516,65 @@ namespace PlanetDiscover.EditorTools
             float t = Mathf.Clamp(timeSeconds, 0f, Mathf.Max(0.01f, clip.length));
             if (pack.UseLegacySample || pack.Anim == null)
             {
-                // Clipe Legacy do próprio FBX: ligações por caminho, sem retarget Humanoid.
-                var animComp = pack.Go != null ? pack.Go.GetComponentInChildren<Animation>(true) : null;
-                GameObject target = animComp != null ? animComp.gameObject : pack.Go;
-                if (target != null)
-                    clip.SampleAnimation(target, t);
+                SampleLegacy(pack.Go, clip, t);
                 return;
             }
             SampleAnimator(pack.Anim, clip, t);
+        }
+
+        /// <summary>
+        /// Amostra clipe Legacy e força a malha esquelética a atualizar no EditMode/batchmode.
+        /// SampleAnimation sozinho move os ossos mas o SkinnedMeshRenderer pode ficar na bind pose
+        /// (arma segue a mão, o corpo não).
+        /// </summary>
+        private static void SampleLegacy(GameObject go, AnimationClip clip, float t)
+        {
+            if (go == null || clip == null) return;
+
+            var anim = go.GetComponentInChildren<Animation>(true);
+            if (anim == null) anim = go.AddComponent<Animation>();
+            string n = string.IsNullOrEmpty(clip.name) ? "clip" : clip.name;
+            if (anim.GetClip(n) == null) anim.AddClip(clip, n);
+            anim.playAutomatically = false;
+            anim.clip = clip;
+            AnimationState st = anim[n];
+            if (st != null)
+            {
+                st.enabled = true;
+                st.weight = 1f;
+                st.speed = 0f;
+                st.time = t;
+                st.normalizedTime = clip.length > 0.0001f ? t / clip.length : 0f;
+                anim.Play(n);
+                anim.Sample();
+            }
+
+            if (!AnimationMode.InAnimationMode())
+                AnimationMode.StartAnimationMode();
+            AnimationMode.BeginSampling();
+            AnimationMode.SampleAnimationClip(go, clip, t);
+            if (anim != null && anim.gameObject != go)
+                AnimationMode.SampleAnimationClip(anim.gameObject, clip, t);
+            AnimationMode.EndSampling();
+
+            clip.SampleAnimation(go, t);
+            if (anim != null) clip.SampleAnimation(anim.gameObject, t);
+
+            var smrs = go.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            for (int i = 0; i < smrs.Length; i++)
+            {
+                if (smrs[i] == null) continue;
+                smrs[i].updateWhenOffscreen = true;
+                bool en = smrs[i].enabled;
+                smrs[i].enabled = false;
+                smrs[i].enabled = en;
+            }
+        }
+
+        private static void StopLegacySampling()
+        {
+            if (AnimationMode.InAnimationMode())
+                AnimationMode.StopAnimationMode();
         }
 
         private static void SampleAnimator(Animator animator, AnimationClip clip, float timeSeconds)
