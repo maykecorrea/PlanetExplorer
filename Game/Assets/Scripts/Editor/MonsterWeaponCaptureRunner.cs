@@ -1,16 +1,23 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Presentation;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
+using UnityEngine.Rendering;
 
 namespace PlanetDiscover.EditorTools
 {
     /// <summary>
-    /// Captura idle / meio do golpe / telegraph da skill de cada monstro armado.
-    /// Unity -batchmode -nographics -executeMethod PlanetDiscover.EditorTools.MonsterWeaponCaptureRunner.CaptureBatch
+    /// Captura idle / golpe (quadro do impacto) / skill com os clipes reais do jogo.
+    /// Humanoides Mixamo: perfil HeroAnimationController + WeaponMotionStyle.
+    /// Paladino (avatar Legacy): clipes Idle/Attack/Skill do próprio FBX.
+    /// Iluminação: sol + Trilight da zona A2_Trilhas. Chão: Terrain com textura de pedra de Khar-Dûn.
+    /// Unity -batchmode -executeMethod PlanetDiscover.EditorTools.MonsterWeaponCaptureRunner.CaptureBatch
     /// </summary>
     public static class MonsterWeaponCaptureRunner
     {
@@ -18,269 +25,472 @@ namespace PlanetDiscover.EditorTools
         public const int H = 720;
         public const string DefaultOut = "/var/tmp/armas_monstros_work/capturas";
 
+        private static readonly StringBuilder Log = new StringBuilder();
+        private static PlayableGraph _graph;
+        private static AnimationClipPlayable _play;
+        private static AnimationPlayableOutput _out;
+        private static AnimationClip _curClip;
+        private static Animator _curAnim;
+
         [MenuItem("Planet Discover/Capturas/Armas dos monstros")]
         public static void CaptureBatch()
         {
             string dest = Environment.GetEnvironmentVariable("MONSTER_WEAPON_CAPTURE_DIR");
             if (string.IsNullOrEmpty(dest)) dest = DefaultOut;
             Directory.CreateDirectory(dest);
-            SkillWorldVfx.AllowEditModeForTests = true;
+            var shots = new List<string>();
+            int failed = 0;
 
-            var lightGo = new GameObject("CapLight");
-            var light = lightGo.AddComponent<Light>();
-            light.type = LightType.Directional;
-            light.intensity = 0.85f;
-            light.color = new Color(1f, 0.96f, 0.9f);
-            lightGo.transform.rotation = Quaternion.Euler(40f, 140f, 0f);
-            var fillGo = new GameObject("CapFill");
-            var fill = fillGo.AddComponent<Light>();
-            fill.type = LightType.Directional;
-            fill.intensity = 0.28f;
-            fill.color = new Color(0.55f, 0.7f, 1f);
-            fillGo.transform.rotation = Quaternion.Euler(20f, -40f, 0f);
-
-            var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            ground.name = "CapGround";
-            ground.transform.position = Vector3.zero;
-            ground.transform.localScale = new Vector3(6f, 1f, 6f);
-            var groundRend = ground.GetComponent<Renderer>();
-            if (groundRend != null)
+            var stage = BuildStage();
+            try
             {
-                var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-                if (sh != null)
+                foreach (var kv in MonsterWeaponCatalog.SpeciesPrimaryWeapon)
                 {
-                    var mat = new Material(sh);
-                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(0.12f, 0.12f, 0.14f, 1f));
-                    if (mat.HasProperty("_Color")) mat.SetColor("_Color", new Color(0.12f, 0.12f, 0.14f, 1f));
-                    if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
-                    if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.12f);
-                    groundRend.sharedMaterial = mat;
+                    string species = kv.Key;
+                    try
+                    {
+                        if (CaptureSpecies(species, 6, dest, shots, includeLevels: false))
+                            Log.AppendLine("[ok] " + species);
+                        else
+                        {
+                            failed++;
+                            Log.AppendLine("[sem clipe] " + species);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        failed++;
+                        Log.AppendLine("[FALHA] " + species + ": " + ex.Message);
+                        Debug.LogException(ex);
+                    }
+                }
+
+                // Prova de nível: humanoide compatível em Nv.1 / 3 (desarmado) e Nv.4 (armado).
+                foreach (var id in new[] { "khardun_scout_strong", "cavern_stone_monster" })
+                {
+                    foreach (int lv in new[] { 1, 3, 4 })
+                    {
+                        try
+                        {
+                            CaptureLevelProof(id, lv, dest, shots);
+                        }
+                        catch (Exception ex)
+                        {
+                            failed++;
+                            Log.AppendLine("[FALHA] " + id + " lv" + lv + ": " + ex.Message);
+                            Debug.LogException(ex);
+                        }
+                    }
                 }
             }
+            finally
+            {
+                DisposeGraph();
+                if (stage != null)
+                {
+                    foreach (var o in stage)
+                        if (o != null) UnityEngine.Object.DestroyImmediate(o);
+                }
+            }
+
+            File.WriteAllText(Path.Combine(dest, "capturas_resumo.txt"),
+                DateTime.Now.ToString("yyyy-MM-dd HH:mm") + " America/Sao_Paulo\n" + Log);
+            Debug.Log("[MonsterWeaponCapture] " + shots.Count + " capturas, falhas=" + failed + "\n" + Log);
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        private static List<UnityEngine.Object> BuildStage()
+        {
+            var spawned = new List<UnityEngine.Object>();
+
+            // Sol + ambiente oficiais da zona A2_Trilhas (KharDunPhase1EnvironmentPass.ZoneAAtmosphereKeys).
+            var sunGo = new GameObject("CapSun");
+            var sun = sunGo.AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.color = new Color(0.99f, 0.90f, 0.78f);
+            sun.intensity = 1.85f; // 2,45 no jogo com post-exposure; sem volume, 1,85 evita estouro
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = 0.68f;
+            sun.shadowBias = 0.04f;
+            sun.shadowNormalBias = 0.35f;
+            sunGo.transform.rotation = Quaternion.Euler(47f, 62f, 0f);
+            spawned.Add(sunGo);
+
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.50f, 0.52f, 0.59f);
+            RenderSettings.ambientEquatorColor = new Color(0.42f, 0.38f, 0.33f);
+            RenderSettings.ambientGroundColor = new Color(0.23f, 0.19f, 0.14f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = new Color(0.48f, 0.43f, 0.38f);
+            RenderSettings.fogDensity = 0.0045f;
+
+            var data = new TerrainData();
+            data.heightmapResolution = 33;
+            data.size = new Vector3(48f, 0.55f, 48f);
+            float[,] h = new float[data.heightmapResolution, data.heightmapResolution];
+            int res = data.heightmapResolution;
+            for (int z = 0; z < res; z++)
+            for (int x = 0; x < res; x++)
+                h[z, x] = 0.12f + 0.08f * Mathf.PerlinNoise(x * 0.17f, z * 0.17f);
+            data.SetHeights(0, 0, h);
+
+            var layer = new TerrainLayer();
+            var alb = Resources.Load<Texture2D>("Textures/KharDun/khardun_stone_floor_albedo");
+            var nrm = Resources.Load<Texture2D>("Textures/KharDun/khardun_stone_floor_normal");
+            if (alb != null) layer.diffuseTexture = alb;
+            if (nrm != null) layer.normalMapTexture = nrm;
+            layer.tileSize = new Vector2(7f, 7f);
+            data.terrainLayers = new[] { layer };
+            var terrainGo = Terrain.CreateTerrainGameObject(data);
+            terrainGo.name = "CapTerrain";
+            terrainGo.transform.position = new Vector3(-24f, 0f, -24f);
+            var terrain = terrainGo.GetComponent<Terrain>();
+            if (terrain != null)
+            {
+                terrain.shadowCastingMode = ShadowCastingMode.On;
+                terrain.drawInstanced = false;
+            }
+            spawned.Add(terrainGo);
+            spawned.Add(data);
 
             var camGo = new GameObject("CapCam");
             var cam = camGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.07f, 0.075f, 0.09f, 1f);
-            cam.fieldOfView = 40f;
+            cam.backgroundColor = new Color(0.48f, 0.43f, 0.38f);
+            cam.fieldOfView = 38f;
             cam.nearClipPlane = 0.05f;
-            cam.farClipPlane = 40f;
+            cam.farClipPlane = 80f;
             cam.allowHDR = false;
             cam.allowMSAA = true;
+            spawned.Add(camGo);
 
-            int shots = 0, failed = 0;
-            foreach (var kv in MonsterWeaponCatalog.SpeciesPrimaryWeapon)
-            {
-                string species = kv.Key;
-                if (!MonsterWeaponCatalog.TryGetLoadout(species, 6, out var lo) || lo.Weapon == null) continue;
-                string modelPath = ResolveModel(species);
-                var prefab = Resources.Load<GameObject>(modelPath);
-                if (prefab == null)
-                {
-                    Debug.LogWarning("[MonsterWeaponCapture] sem modelo para " + species + " em " + modelPath + " — uso o batedor pesado como corpo.");
-                    prefab = Resources.Load<GameObject>("Models/KharDun/khardun_scout_strong");
-                }
-                if (prefab == null) { failed++; continue; }
-
-                var go = UnityEngine.Object.Instantiate(prefab);
-                go.name = species;
-                HeroRuntimeSpawnAndLocomotion.PrepareCharacterRenderersAndAnimator(go);
-                PlaceOnGround(go, ground);
-                TameOverbrightMaterials(go);
-                var rig = MonsterWeaponRig.AttachIfArmed(go, species, 6);
-                if (rig == null) { UnityEngine.Object.DestroyImmediate(go); failed++; continue; }
-                DisableSwingTrails(go);
-
-                HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(go.transform, out Bounds b);
-                Vector3 center = b.center;
-                float h = Mathf.Max(1.4f, b.size.y);
-                Vector3 camPos = center + new Vector3(0f, h * 0.15f, 0f) + go.transform.forward * (-h * 1.55f) + go.transform.right * (h * 0.85f);
-                Vector3 look = center + Vector3.up * (h * 0.15f);
-
-                SweepLeftoverVfx(go, ground);
-                Shot(cam, camPos, look, dest, species + "_idle.png", null);
-                shots++;
-
-                // Meio do golpe: gira o osso da mão direita ~-70° no eixo do ombro (aproximação estável em EditMode).
-                var hand = rig.FindHandBone(false);
-                Quaternion saved = hand != null ? hand.localRotation : Quaternion.identity;
-                if (hand != null) hand.localRotation = saved * Quaternion.Euler(0f, 0f, -70f);
-                SweepLeftoverVfx(go, ground);
-                MonsterWeaponSkillVfx.PlayImpact(rig, new MonsterArmedAction(
-                    MonsterArmedActionKind.Combo, 1, false, null, HeroMotionState.MeleeDownwardAttack,
-                    0.4f, 1.1f, rig.GetComponent<MonsterWeaponCombat>() != null
-                        ? MonsterWeaponCombat.Bind(go, rig).DefaultTint()
-                        : new Color(0.6f, 0.9f, 1f),
-                    lo.Weapon.Hold == MonsterWeaponHold.DualWield), look, go.transform);
-                Shot(cam, camPos, look, dest, species + "_golpe.png", null);
-                shots++;
-                if (hand != null) hand.localRotation = saved;
-
-                if (lo.Weapon.Skills != null && lo.Weapon.Skills.Length > 0)
-                {
-                    var sk = lo.Weapon.Skills[0];
-                    Vector3 tgt = go.transform.position + go.transform.forward * 1.4f + go.transform.right * 0.8f;
-                    SweepLeftoverVfx(go, ground);
-                    MonsterWeaponSkillVfx.PlayTelegraph(rig, sk, tgt, go.transform);
-                    Shot(cam, camPos, look, dest, species + "_skill.png", null);
-                    shots++;
-                }
-
-                UnityEngine.Object.DestroyImmediate(go);
-            }
-
-            UnityEngine.Object.DestroyImmediate(camGo);
-            UnityEngine.Object.DestroyImmediate(lightGo);
-            UnityEngine.Object.DestroyImmediate(fillGo);
-            UnityEngine.Object.DestroyImmediate(ground);
-            Debug.Log($"[MonsterWeaponCapture] {shots} capturas, {failed} falhas → {dest}");
-            if (Application.isBatchMode) EditorApplication.Exit(failed > 0 && shots == 0 ? 1 : 0);
+            return spawned;
         }
 
-        private static void SweepLeftoverVfx(GameObject keepCharacter, GameObject ground)
+        private static float GroundY(Vector3 xz)
         {
-            VfxPool.Clear();
-            var kept = new HashSet<Transform>();
-            if (keepCharacter != null)
-            {
-                kept.Add(keepCharacter.transform);
-                foreach (var t in keepCharacter.GetComponentsInChildren<Transform>(true))
-                    kept.Add(t);
-            }
-            if (ground != null) kept.Add(ground.transform);
-            var trails = UnityEngine.Object.FindObjectsByType<TrailRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            for (int i = 0; i < trails.Length; i++)
-            {
-                if (trails[i] == null) continue;
-                if (kept.Contains(trails[i].transform) || (trails[i].transform.parent != null && kept.Contains(trails[i].transform.parent)))
-                {
-                    trails[i].Clear();
-                    trails[i].emitting = false;
-                    continue;
-                }
-                trails[i].Clear();
-                UnityEngine.Object.DestroyImmediate(trails[i].gameObject);
-            }
-            var all = UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            for (int i = 0; i < all.Length; i++)
-            {
-                var tr = all[i];
-                if (tr == null) continue;
-                if (kept.Contains(tr)) continue;
-                string n = tr.name;
-                bool vfx = n.StartsWith("SkillVfx", StringComparison.OrdinalIgnoreCase)
-                    || n.StartsWith("PooledVfx", StringComparison.OrdinalIgnoreCase)
-                    || n.IndexOf("Telegraph", StringComparison.OrdinalIgnoreCase) >= 0
-                    || n.IndexOf("Shockwave", StringComparison.OrdinalIgnoreCase) >= 0
-                    || n.IndexOf("GroundDecal", StringComparison.OrdinalIgnoreCase) >= 0
-                    || n.IndexOf("SlashArc", StringComparison.OrdinalIgnoreCase) >= 0
-                    || n.IndexOf("VfxPool", StringComparison.OrdinalIgnoreCase) >= 0;
-                if (!vfx) continue;
-                if (n == "CapCam" || n == "CapLight" || n == "CapFill" || n == "CapGround") continue;
-                UnityEngine.Object.DestroyImmediate(tr.gameObject);
-            }
+            var t = Terrain.activeTerrain;
+            if (t != null) return t.SampleHeight(xz) + t.transform.position.y;
+            return 0.2f;
         }
 
-        private static void PlaceOnGround(GameObject go, GameObject ground)
+        private static bool CaptureSpecies(string species, int level, string dest, List<string> shots, bool includeLevels)
         {
-            if (go == null || ground == null) return;
-            HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(go.transform, out Bounds b);
-            float feet = b.min.y;
-            float planeY = ground.transform.position.y;
-            if (Mathf.Abs(feet - planeY) > 0.001f)
-                go.transform.position += Vector3.up * (planeY - feet);
+            if (!MonsterWeaponCatalog.TryGetLoadout(species, level, out var lo) || lo.Weapon == null)
+            {
+                Log.AppendLine(species + " Nv." + level + " sem loadout armado (esperado se Nv.<4).");
+                return false;
+            }
+
+            var pack = SpawnActor(species, lo, level, dest);
+            if (pack == null) return false;
+            try
+            {
+                if (pack.Idle == null || pack.Strike == null)
+                {
+                    Log.AppendLine(species + " NÃO capturado em T-pose. Motivo: " + pack.SkipReason);
+                    return false;
+                }
+
+                SweepVfx(pack.Go);
+                Sample(pack.Anim, pack.Idle, pack.IdleTime);
+                pack.Rig?.ApplyGripFingerCurl();
+                PlaceFeet(pack.Go, pack.Ground);
+                Shot(pack, dest, species + "_idle.png");
+                shots.Add(species + "_idle.png");
+
+                SweepVfx(pack.Go);
+                Sample(pack.Anim, pack.Strike, pack.StrikeTime);
+                pack.Rig?.ApplyGripFingerCurl();
+                PlaceFeet(pack.Go, pack.Ground);
+                Shot(pack, dest, species + "_golpe.png");
+                shots.Add(species + "_golpe.png");
+
+                var skillClip = pack.Skill ?? pack.Strike;
+                float skillT = pack.Skill != null ? pack.SkillTime : pack.StrikeTime;
+                SweepVfx(pack.Go);
+                Sample(pack.Anim, skillClip, skillT);
+                pack.Rig?.ApplyGripFingerCurl();
+                PlaceFeet(pack.Go, pack.Ground);
+                Shot(pack, dest, species + "_skill.png");
+                shots.Add(species + "_skill.png");
+
+                Log.AppendLine(string.Format(
+                    "{0} arma={1} mesh={2} idle={3}@{4:0.00}s golpe={5}@{6:0.00}s skill={7}@{8:0.00}s",
+                    species, lo.Weapon.DisplayName, pack.ModelPath,
+                    pack.Idle.name, pack.IdleTime, pack.Strike.name, pack.StrikeTime,
+                    skillClip.name, skillT));
+                return true;
+            }
+            finally
+            {
+                if (pack.Go != null) UnityEngine.Object.DestroyImmediate(pack.Go);
+            }
         }
 
-        private static void DisableSwingTrails(GameObject go)
+        private static void CaptureLevelProof(string species, int level, string dest, List<string> shots)
+        {
+            bool shouldArm = MonsterWeaponCatalog.ShouldWieldWeapon(species, level);
+            MonsterWeaponCatalog.TryGetLoadout(species, level, out var lo);
+            var pack = SpawnActor(species, lo, level, dest, forceEvenIfUnarmed: true);
+            if (pack == null)
+            {
+                Log.AppendLine("[nível] " + species + " Nv." + level + " não nasceu.");
+                return;
+            }
+            try
+            {
+                if (pack.Idle == null)
+                {
+                    Log.AppendLine("[nível] " + species + " Nv." + level + " sem clipe de idle — não capturado em T-pose. " + pack.SkipReason);
+                    return;
+                }
+                bool hasWeapon = pack.Rig != null && pack.Rig.RightWeapon != null;
+                SweepVfx(pack.Go);
+                Sample(pack.Anim, pack.Idle, pack.IdleTime);
+                if (hasWeapon) pack.Rig.ApplyGripFingerCurl();
+                PlaceFeet(pack.Go, pack.Ground);
+                string file = species + "_lv" + level + "_idle.png";
+                Shot(pack, dest, file);
+                shots.Add(file);
+                Log.AppendLine(string.Format("[nível] {0} Nv.{1} shouldArm={2} hasWeapon={3} (prova {4})",
+                    species, level, shouldArm, hasWeapon, shouldArm == hasWeapon ? "OK" : "FALHOU"));
+            }
+            finally
+            {
+                if (pack.Go != null) UnityEngine.Object.DestroyImmediate(pack.Go);
+            }
+        }
+
+        private sealed class ActorPack
+        {
+            public GameObject Go;
+            public Animator Anim;
+            public MonsterWeaponRig Rig;
+            public AnimationClip Idle, Strike, Skill;
+            public float IdleTime, StrikeTime, SkillTime;
+            public string ModelPath;
+            public string SkipReason;
+            public Vector3 Ground;
+            public Camera Cam;
+        }
+
+        private static ActorPack SpawnActor(string species, MonsterWeaponLoadout lo, int level, string dest, bool forceEvenIfUnarmed = false)
+        {
+            string modelPath = ResolveModel(species);
+            var prefab = Resources.Load<GameObject>(modelPath);
+            if (prefab == null)
+            {
+                Log.AppendLine(species + " modelo ausente em " + modelPath);
+                return null;
+            }
+
+            var go = UnityEngine.Object.Instantiate(prefab);
+            go.name = species;
+            HeroRuntimeSpawnAndLocomotion.PrepareCharacterRenderersAndAnimator(go);
+            if (modelPath.StartsWith("Models/KharDun/", StringComparison.Ordinal))
+                KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(go, modelPath);
+            else
+                AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(go, modelPath);
+
+            float gy = GroundY(Vector3.zero);
+            Vector3 ground = new Vector3(0f, gy, 0f);
+            go.transform.position = ground;
+            go.transform.rotation = Quaternion.LookRotation(Vector3.forward, Vector3.up);
+
+            var anim = go.GetComponentInChildren<Animator>(true);
+            if (anim != null)
+            {
+                anim.applyRootMotion = false;
+                anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            }
+
+            // Escala de jogo (DarkSpawn): pedra ~2,05 m, demais humanoides ~1,95 m.
+            float targetH = modelPath.IndexOf("stone", StringComparison.OrdinalIgnoreCase) >= 0
+                || modelPath.IndexOf("colosso", StringComparison.OrdinalIgnoreCase) >= 0 ? 2.05f : 1.95f;
+            if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(go.transform, out Bounds b) && b.size.y > 0.01f)
+            {
+                go.transform.localScale *= targetH / b.size.y;
+                PlaceFeet(go, ground);
+            }
+
+            MonsterWeaponRig rig = null;
+            if (lo != null && lo.Weapon != null && MonsterWeaponCatalog.ShouldWieldWeapon(species, level))
+                rig = MonsterWeaponRig.AttachIfArmed(go, species, level);
+            DisableTrails(go);
+
+            var pack = new ActorPack
+            {
+                Go = go, Anim = anim, Rig = rig, ModelPath = modelPath, Ground = ground,
+                Cam = GameObject.Find("CapCam") != null ? GameObject.Find("CapCam").GetComponent<Camera>() : null
+            };
+            ResolveClips(pack, lo, species);
+            return pack;
+        }
+
+        private static void ResolveClips(ActorPack pack, MonsterWeaponLoadout lo, string species)
+        {
+            if (pack.Anim == null)
+            {
+                pack.SkipReason = "sem Animator no prefab.";
+                return;
+            }
+
+            // Paladino e stand-ins no mesmo mesh: clipes Legacy do próprio FBX (Idle/Attack/Skill).
+            if (!pack.Anim.isHuman && pack.ModelPath.IndexOf("paladin", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                var embedded = Resources.LoadAll<AnimationClip>("Models/Monsters/monster_abyssal_paladin");
+                pack.Idle = FindClip(embedded, "Idle");
+                pack.Strike = FindClip(embedded, "Attack");
+                pack.Skill = FindClip(embedded, "Skill");
+                if (pack.Idle == null || pack.Strike == null)
+                {
+                    pack.SkipReason = "avatar Legacy sem clipes Idle/Attack carregáveis do FBX (animationType=1, não Humanoid — clipes Mixamo não retargetam).";
+                    return;
+                }
+                pack.IdleTime = MidLoop(pack.Idle);
+                pack.StrikeTime = ImpactTime(pack.Strike);
+                pack.SkillTime = pack.Skill != null ? ImpactTime(pack.Skill) : pack.StrikeTime;
+                Log.AppendLine(species + " clipes do FBX paladino (Legacy): Idle/Attack/Skill.");
+                return;
+            }
+
+            if (pack.Anim.avatar == null || !pack.Anim.isHuman)
+            {
+                pack.SkipReason = "Animator sem avatar Humanoid — clipes Mixamo do jogo não retargetam. Não capturar em T-pose.";
+                return;
+            }
+
+            var ctrl = pack.Go.GetComponent<HeroAnimationController>() ?? pack.Go.AddComponent<HeroAnimationController>();
+            ctrl.LoadAllClipsFromResources();
+            ctrl.SetCombatStance(true, playTransitionAnim: false);
+            if (lo != null && lo.Weapon != null)
+                ctrl.ApplyWeaponMotionStyle(MonsterWeaponRig.MotionOf(lo.Weapon.MotionKind), refreshCurrentClip: false);
+
+            pack.Idle = ctrl.GetLoadedClip(HeroMotionState.SoldierIdle)
+                ?? ctrl.GetLoadedClip(HeroMotionState.IdleOrStop)
+                ?? HeroAnimationController.LoadClipByResourceName("Pro_Melee_Axe_Pack_standing idle looking ver. 1")
+                ?? HeroAnimationController.LoadClipByResourceName("MONSTROPARADO2");
+            pack.Strike = ctrl.GetLoadedClip(HeroMotionState.MeleeDownwardAttack)
+                ?? ctrl.GetLoadedClip(HeroMotionState.StrikeObject);
+            HeroMotionState skillMotion = HeroMotionState.MagicCast1;
+            if (lo != null && lo.Weapon != null && lo.Weapon.Skills != null && lo.Weapon.Skills.Length > 0)
+            {
+                string kind = lo.Weapon.Skills[0].TelegraphKind ?? "";
+                if (kind == "circle" || kind == "ring") skillMotion = HeroMotionState.MagicCast1;
+                else if (kind == "cross") skillMotion = HeroMotionState.CapoeiraStrike;
+                else skillMotion = HeroMotionState.MonkClassStrike;
+            }
+            pack.Skill = ctrl.GetLoadedClip(skillMotion)
+                ?? HeroAnimationController.LoadClipByResourceName("magic cast 1");
+
+            if (pack.Idle == null)
+                pack.Idle = HeroAnimationController.LoadClipByResourceName("MONSTROPARADO2");
+            if (pack.Strike == null)
+                pack.Strike = HeroAnimationController.LoadClipByResourceName("Standing Melee Attack Downward");
+
+            if (pack.Idle == null || pack.Strike == null)
+            {
+                pack.SkipReason = "perfil HeroAnimationController não carregou clipes de idle/golpe (Resources/Animations/Hero).";
+                return;
+            }
+
+            pack.IdleTime = MidLoop(pack.Idle);
+            pack.StrikeTime = ImpactTime(pack.Strike);
+            pack.SkillTime = pack.Skill != null ? ImpactTime(pack.Skill) : pack.StrikeTime;
+        }
+
+        private static AnimationClip FindClip(AnimationClip[] clips, string name)
+        {
+            if (clips == null) return null;
+            for (int i = 0; i < clips.Length; i++)
+            {
+                if (clips[i] != null && string.Equals(clips[i].name, name, StringComparison.OrdinalIgnoreCase))
+                    return clips[i];
+            }
+            for (int i = 0; i < clips.Length; i++)
+            {
+                if (clips[i] != null && clips[i].name.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return clips[i];
+            }
+            return null;
+        }
+
+        private static float MidLoop(AnimationClip c)
+        {
+            if (c == null || c.length < 0.05f) return 0f;
+            return c.length * 0.42f;
+        }
+
+        private static float ImpactTime(AnimationClip c)
+        {
+            if (c == null) return 0f;
+            string name = HeroAnimationController.GetResourceNameOfClip(c) ?? c.name;
+            var info = HeroAnimationController.ComputeTimedAction(name, c, 0.4f, 0.8f, 2.2f, 1.4f);
+            if (info.Valid && ClipMotionTable.TryGet(name, out var d) && d.ImpactT > 0.01f)
+                return Mathf.Clamp(d.ImpactT * c.length, 0f, c.length);
+            return Mathf.Clamp(c.length * 0.40f, 0f, c.length);
+        }
+
+        private static void Sample(Animator animator, AnimationClip clip, float timeSeconds)
+        {
+            if (animator == null || clip == null) return;
+            if (!_graph.IsValid() || _curAnim != animator)
+            {
+                DisposeGraph();
+                _graph = PlayableGraph.Create("MonsterWeaponCapture");
+                _graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+                _out = AnimationPlayableOutput.Create(_graph, "out", animator);
+                _curAnim = animator;
+                _curClip = null;
+            }
+            if (_curClip != clip)
+            {
+                if (_play.IsValid()) _play.Destroy();
+                _play = AnimationClipPlayable.Create(_graph, clip);
+                _play.SetApplyFootIK(true);
+                _out.SetSourcePlayable(_play);
+                _curClip = clip;
+            }
+            float t = Mathf.Clamp(timeSeconds, 0f, Mathf.Max(0.01f, clip.length));
+            _play.SetTime(t);
+            _play.SetTime(t);
+            _graph.Evaluate(0f);
+        }
+
+        private static void DisposeGraph()
+        {
+            if (_play.IsValid()) _play.Destroy();
+            if (_graph.IsValid()) _graph.Destroy();
+            _curClip = null;
+            _curAnim = null;
+        }
+
+        private static void PlaceFeet(GameObject go, Vector3 ground)
         {
             if (go == null) return;
-            var trails = go.GetComponentsInChildren<WeaponSwingTrailController>(true);
-            for (int i = 0; i < trails.Length; i++)
-                trails[i].enabled = false;
-            var lineTrails = go.GetComponentsInChildren<TrailRenderer>(true);
-            for (int i = 0; i < lineTrails.Length; i++)
-            {
-                lineTrails[i].Clear();
-                lineTrails[i].enabled = false;
-            }
+            float off = HeroRuntimeSpawnAndLocomotion.ComputeFootOffsetY(go.transform);
+            Vector3 p = go.transform.position;
+            float gy = GroundY(p);
+            go.transform.position = new Vector3(p.x, gy + off, p.z);
         }
 
-        // Chamado antes de anexar a arma: tira emissão branca e albedo estourado do corpo.
-        private static void TameOverbrightMaterials(GameObject go)
+        private static void Shot(ActorPack pack, string dest, string file)
         {
-            if (go == null) return;
-            var rends = go.GetComponentsInChildren<Renderer>(true);
-            for (int i = 0; i < rends.Length; i++)
-            {
-                var ren = rends[i];
-                if (ren == null) continue;
-                var mats = ren.materials;
-                if (mats == null) continue;
-                for (int m = 0; m < mats.Length; m++)
-                {
-                    var mat = mats[m];
-                    if (mat == null) continue;
-                    if (mat.IsKeywordEnabled("_EMISSION") && mat.HasProperty("_EmissionColor"))
-                    {
-                        var c = mat.GetColor("_EmissionColor");
-                        if (c.r > 0.6f && c.g > 0.6f && c.b > 0.6f)
-                        {
-                            mat.SetColor("_EmissionColor", Color.black);
-                            mat.DisableKeyword("_EMISSION");
-                        }
-                    }
-                    if (mat.HasProperty("_BaseColor"))
-                    {
-                        var c = mat.GetColor("_BaseColor");
-                        if (c.maxColorComponent > 0.98f && c.r > 0.9f && c.g > 0.9f && c.b > 0.9f)
-                            mat.SetColor("_BaseColor", new Color(0.72f, 0.72f, 0.74f, c.a));
-                    }
-                    if (mat.HasProperty("_Color"))
-                    {
-                        var c = mat.GetColor("_Color");
-                        if (c.maxColorComponent > 0.98f && c.r > 0.9f && c.g > 0.9f && c.b > 0.9f)
-                            mat.SetColor("_Color", new Color(0.72f, 0.72f, 0.74f, c.a));
-                    }
-                }
-            }
-        }
+            var cam = pack.Cam;
+            if (cam == null) return;
+            HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(pack.Go.transform, out Bounds b);
+            Vector3 center = b.center;
+            float h = Mathf.Max(1.4f, b.size.y);
+            // 3/4 de frente-direita: prova a arma na mão, não a costas em T-pose.
+            Vector3 fwd = pack.Go.transform.forward;
+            Vector3 right = pack.Go.transform.right;
+            Vector3 camPos = center + fwd * (h * 1.55f) + right * (h * 0.85f) + Vector3.up * (h * 0.12f);
+            Vector3 look = center + Vector3.up * (h * 0.08f);
+            cam.transform.position = camPos;
+            cam.transform.rotation = Quaternion.LookRotation((look - camPos).normalized, Vector3.up);
 
-        private static string ResolveModel(string species)
-        {
-            switch (species)
-            {
-                case "khardun_scout_weak": return "Models/KharDun/khardun_scout_weak";
-                case "khardun_scout_strong":
-                case "ferrum_rail_trooper":
-                case "shroom_warden_alpha":
-                case "tide_weaver":
-                case "rift_corsair_raider":
-                    return "Models/KharDun/khardun_scout_strong";
-                case "cavern_stone_monster":
-                case "rift_chrono_golem":
-                    return "Models/KharDun/cavern_stone_monster";
-                case "monster_colosso_pedra_general":
-                case "anu_fractured_titan":
-                case "eclipse_hollow_knight":
-                    return "Models/KharDun/monster_colosso_pedra_general";
-                case "monster_abyssal_paladin":
-                case "eclipse_umbral_warden":
-                case "anu_twilight_herald":
-                case "rift_dimensional_reaper":
-                    return "Models/Monsters/monster_abyssal_paladin";
-                case "ferrum_iron_general":
-                case "eclipse_shadow_inquisitor":
-                    return "Models/KharDun/monster_colosso_pedra_general";
-                default:
-                    return "Models/KharDun/khardun_scout_strong";
-            }
-        }
-
-        private static void Shot(Camera cam, Vector3 pos, Vector3 look, string dest, string file, Action before)
-        {
-            cam.transform.position = pos;
-            cam.transform.rotation = Quaternion.LookRotation((look - pos).normalized, Vector3.up);
-            before?.Invoke();
             var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
             rt.Create();
             cam.targetTexture = rt;
@@ -297,6 +507,116 @@ namespace PlanetDiscover.EditorTools
             File.WriteAllBytes(Path.Combine(dest, file), tex.EncodeToPNG());
             UnityEngine.Object.DestroyImmediate(tex);
             Debug.Log("[MonsterWeaponCapture] " + file);
+        }
+
+        private static void DisableTrails(GameObject go)
+        {
+            if (go == null) return;
+            var ctrls = go.GetComponentsInChildren<WeaponSwingTrailController>(true);
+            for (int i = 0; i < ctrls.Length; i++) ctrls[i].enabled = false;
+            var trails = go.GetComponentsInChildren<TrailRenderer>(true);
+            for (int i = 0; i < trails.Length; i++)
+            {
+                trails[i].Clear();
+                trails[i].emitting = false;
+                trails[i].enabled = false;
+            }
+            var lines = go.GetComponentsInChildren<LineRenderer>(true);
+            for (int i = 0; i < lines.Length; i++) lines[i].enabled = false;
+        }
+
+        private static void SweepVfx(GameObject keep)
+        {
+            try { VfxPool.Clear(); } catch { /* pool pode não estar inicializado */ }
+
+            var keepSet = new HashSet<Transform>();
+            if (keep != null)
+            {
+                keepSet.Add(keep.transform);
+                foreach (var t in keep.GetComponentsInChildren<Transform>(true)) keepSet.Add(t);
+            }
+            var terrain = GameObject.Find("CapTerrain");
+            if (terrain != null) keepSet.Add(terrain.transform);
+            foreach (var name in new[] { "CapSun", "CapCam", "CapTerrain" })
+            {
+                var g = GameObject.Find(name);
+                if (g != null) keepSet.Add(g.transform);
+            }
+
+            void KillIfLoose(Component c)
+            {
+                if (c == null) return;
+                if (keepSet.Contains(c.transform)) return;
+                var p = c.transform.parent;
+                if (p != null && keepSet.Contains(p)) return;
+                UnityEngine.Object.DestroyImmediate(c.gameObject);
+            }
+
+            var trails = UnityEngine.Object.FindObjectsByType<TrailRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < trails.Length; i++)
+            {
+                if (trails[i] == null) continue;
+                if (keepSet.Contains(trails[i].transform))
+                {
+                    trails[i].Clear();
+                    trails[i].emitting = false;
+                    trails[i].enabled = false;
+                    continue;
+                }
+                KillIfLoose(trails[i]);
+            }
+            var lines = UnityEngine.Object.FindObjectsByType<LineRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i] == null) continue;
+                if (keepSet.Contains(lines[i].transform)) { lines[i].enabled = false; continue; }
+                KillIfLoose(lines[i]);
+            }
+            var particles = UnityEngine.Object.FindObjectsByType<ParticleSystem>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < particles.Length; i++)
+            {
+                if (particles[i] == null) continue;
+                if (keepSet.Contains(particles[i].transform))
+                {
+                    particles[i].Clear(true);
+                    particles[i].Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                    continue;
+                }
+                KillIfLoose(particles[i]);
+            }
+        }
+
+        private static string ResolveModel(string species)
+        {
+            switch (species)
+            {
+                case "khardun_scout_weak": return "Models/KharDun/khardun_scout_weak";
+                case "khardun_scout_strong":
+                case "ferrum_rail_trooper":
+                    return "Models/KharDun/khardun_scout_strong";
+                case "shroom_warden_alpha":
+                case "tide_weaver":
+                case "rift_corsair_raider":
+                    return "Models/KharDun/khardun_scout_strong";
+                case "cavern_stone_monster":
+                case "rift_chrono_golem":
+                case "anu_fractured_titan":
+                    return "Models/KharDun/cavern_stone_monster";
+                case "monster_colosso_pedra_general":
+                case "eclipse_hollow_knight":
+                case "ferrum_iron_general":
+                case "eclipse_shadow_inquisitor":
+                    return "Models/KharDun/monster_colosso_pedra_general";
+                case "monster_abyssal_paladin":
+                case "eclipse_umbral_warden":
+                case "anu_twilight_herald":
+                    return "Models/Monsters/monster_abyssal_paladin";
+                case "rift_dimensional_reaper":
+                    // Reaper usa as adagas; o paladino tem Idle/Attack/Skill próprios (Legacy).
+                    return "Models/Monsters/monster_abyssal_paladin";
+                default:
+                    return "Models/KharDun/khardun_scout_strong";
+            }
         }
     }
 }

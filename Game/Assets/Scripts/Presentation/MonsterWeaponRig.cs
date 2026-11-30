@@ -209,6 +209,86 @@ namespace PlanetDiscover.Presentation
             return null;
         }
 
+        private void LateUpdate()
+        {
+            if (RightWeapon != null || LeftWeapon != null)
+                ApplyGripFingerCurl();
+        }
+
+        /// <summary>
+        /// Fecha os dedos da mão que segura a arma (após o clipe, para a palma abraçar o cabo).
+        /// Seguro chamar no LateUpdate e nas capturas em EditMode depois de amostrar o clipe.
+        /// </summary>
+        public void ApplyGripFingerCurl()
+        {
+            if (RightWeapon != null) CurlHand(FindHandBone(false), isLeft: false);
+            if (LeftWeapon != null) CurlHand(FindHandBone(true), isLeft: true);
+        }
+
+        private static void CurlHand(Transform hand, bool isLeft)
+        {
+            if (hand == null) return;
+            for (int i = 0; i < hand.childCount; i++)
+                CurlFingerChain(hand.GetChild(i), 0, isLeft);
+        }
+
+        private static void CurlFingerChain(Transform bone, int depth, bool isLeft)
+        {
+            if (bone == null || depth > 4) return;
+            if (!IsFingerBone(bone.name, out bool thumb))
+            {
+                for (int i = 0; i < bone.childCount; i++)
+                    CurlFingerChain(bone.GetChild(i), depth, isLeft);
+                return;
+            }
+
+            // Só aplica se o dedo ainda estiver relativamente esticado (o clipe de golpe
+            // pode já fechar a mão — não encavalar rotação).
+            float already = FingerCurlDegrees(bone);
+            float target = thumb ? (depth == 0 ? 28f : 18f) : (depth == 0 ? 42f : depth == 1 ? 36f : 24f);
+            float add = Mathf.Max(0f, target - already);
+            if (add > 2f)
+            {
+                // Mixamo: +Y ao longo do dedo, +Z para a palma — curl em X fecha o punho.
+                // Paladino (point/mid/thumb): o mesmo sinal costuma fechar em direção à palma.
+                float sign = isLeft ? -1f : 1f;
+                if (thumb) sign = -sign;
+                bone.localRotation = bone.localRotation * Quaternion.Euler(add * sign, 0f, 0f);
+            }
+
+            for (int i = 0; i < bone.childCount; i++)
+                CurlFingerChain(bone.GetChild(i), depth + 1, isLeft);
+        }
+
+        private static bool IsFingerBone(string name, out bool thumb)
+        {
+            thumb = false;
+            if (string.IsNullOrEmpty(name)) return false;
+            string n = name.ToLowerInvariant();
+            if (n.Contains("forearm") || n.Contains("hand") && !n.Contains("thumb") && !n.Contains("index")
+                && !n.Contains("middle") && !n.Contains("ring") && !n.Contains("pinky")
+                && !n.Contains("point") && !n.Contains("mid") && !n.Contains("thumb"))
+                return false;
+            if (n.Contains("thumb") || n.Contains("polegar")) { thumb = true; return true; }
+            if (n.Contains("index") || n.Contains("middle") || n.Contains("ring") || n.Contains("pinky"))
+                return true;
+            // paladino: l.point1, l.mid1, r.point2...
+            if (n.Contains("point") || n.Contains(".mid") || n.EndsWith("mid1") || n.EndsWith("mid2") || n.EndsWith("mid3")
+                || n.Contains("mid1") || n.Contains("mid2") || n.Contains("mid3"))
+                return true;
+            return false;
+        }
+
+        private static float FingerCurlDegrees(Transform bone)
+        {
+            if (bone == null || bone.childCount == 0) return 0f;
+            // Ângulo entre o osso e o primeiro filho (0 = esticado).
+            Vector3 a = bone.InverseTransformDirection(bone.position - (bone.parent != null ? bone.parent.position : bone.position));
+            Vector3 b = bone.InverseTransformDirection(bone.GetChild(0).position - bone.position);
+            if (a.sqrMagnitude < 1e-6f || b.sqrMagnitude < 1e-6f) return 0f;
+            return Vector3.Angle(a.normalized, b.normalized);
+        }
+
         private static Transform FindRecursive(Transform root, string name)
         {
             if (root == null) return null;
