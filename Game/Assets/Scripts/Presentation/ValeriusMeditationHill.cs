@@ -327,9 +327,12 @@ namespace PlanetDiscover.Presentation
                 if (onRock && outcrop.SwordSeats.Count > 0)
                 {
                     // a rocha do anel mais próxima: crava no topo dela
+                    // só rochas no mesmo setor (±35°): a espada nunca cruza a frente do cavaleiro
                     float best = float.MaxValue;
                     foreach (var (rock, top) in outcrop.SwordSeats)
                     {
+                        Vector3 to = top - seat; to.y = 0f;
+                        if (Vector3.Angle(to, radial) > 35f) continue;
                         float d = new Vector2(top.x - entry.x, top.z - entry.z).sqrMagnitude;
                         if (d < best) { best = d; entry = top; g = top.y; }
                     }
