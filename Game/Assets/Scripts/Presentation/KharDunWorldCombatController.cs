@@ -526,6 +526,7 @@ namespace PlanetDiscover.Presentation
         private void HandleCombatInput()
         {
             if (_scene.HeroInputLockSeconds > 0f) return;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
             if (DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f) { _target = null; _queuedSlot = -1; } // WASD cancela
 
             int slot = -1;
