@@ -57,6 +57,17 @@ namespace PlanetDiscover.Presentation
             vfx.transform.localPosition = mouthLocal;
             vfx.transform.localRotation = Quaternion.identity;
             vfx.Build(mouthSize);
+
+            // Root da névoa ancorado no chão (VfxGroundAnchor): segue o pivô do baú, só herda o YAW
+            // (nunca o balanço/inclinação do baú) e fica sempre na vertical do mundo — a névoa sobe reta.
+            var anchor = VfxGroundAnchor.Attach(vfx.gameObject, parent, lift: mouthLocal.y);
+            if (anchor != null)
+            {
+                anchor.AlignToTerrain = false;
+                anchor.PlanarOffset = new Vector2(mouthLocal.x, mouthLocal.z);
+                anchor.ResampleInterval = 1.5f; // baú é estático
+                anchor.Snap();
+            }
             return vfx;
         }
 

@@ -168,7 +168,15 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 var vfx = ChestGoldMistVfx.Ensure(go.transform, new Vector3(0f, 0.95f, 0f), new Vector2(1.6f, 1.1f));
                 Assert.IsNotNull(vfx);
-                Assert.AreSame(vfx, ChestGoldMistVfx.Ensure(go.transform, Vector3.up, Vector2.one), "não duplica");
+                Assert.AreSame(vfx, ChestGoldMistVfx.Ensure(go.transform, new Vector3(0f, 0.95f, 0f), new Vector2(1.6f, 1.1f)), "não duplica");
+                var anchor = vfx.GetComponent<VfxGroundAnchor>();
+                Assert.IsNotNull(anchor, "root da névoa ancorado no chão");
+                Assert.AreSame(go.transform, anchor.Target);
+                Assert.IsFalse(anchor.AlignToTerrain, "névoa sobe na vertical do mundo");
+                // baú inclinado/balançando: a névoa não herda pitch/roll
+                go.transform.rotation = Quaternion.Euler(14f, 30f, -18f);
+                anchor.Snap();
+                Assert.Less(Vector3.Angle(vfx.transform.up, Vector3.up), 0.5f, "névoa não herda a inclinação do baú");
 
                 foreach (var ps in new[] { vfx.MistLoop, vfx.SparkLoop, vfx.MistBurst, vfx.SparkBurst })
                 {
