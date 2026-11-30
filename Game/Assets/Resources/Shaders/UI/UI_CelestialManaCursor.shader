@@ -9,6 +9,7 @@ Shader "UI/CelestialManaCursor"
         _Aura ("Aura", Range(0,1)) = 1
         _Pad ("Texture Pad", Range(0,0.49)) = 0.314
         _Px ("Sword UV Per Pixel", Float) = 0.01923
+        _SizePx ("Overlay Size Pixels", Float) = 140
         _CoreColor ("Core", Color) = (0.310, 0.765, 1.000, 1)
         _AccentColor ("Accent", Color) = (0.478, 0.361, 1.000, 1)
         _OutlineColor ("Outline", Color) = (0.02, 0.03, 0.07, 0.70)
@@ -91,6 +92,7 @@ Shader "UI/CelestialManaCursor"
             float _Aura;
             float _Pad;
             float _Px;
+            float _SizePx;
             fixed4 _CoreColor;
             fixed4 _AccentColor;
             fixed4 _OutlineColor;
@@ -263,13 +265,38 @@ Shader "UI/CelestialManaCursor"
                 }
                 spark *= aura;
 
-                // Atrás: halo escuro → glow de silhueta → filetes. Na frente: a espada original.
+                // Fita curta a partir da ponta, no sentido contrário da velocidade (~0,15 s).
+                // Cabe no pad (sem cópia da sprite). Some quando o mouse para.
+                float sizePx = max(_SizePx, 1.0);
+                float2 tipOv = pad + tipS * (1.0 - 2.0 * pad);
+                float speed = length(_Velocity.xy);
+                float trail = 0;
+                if (speed > 80.0 && aura > 0.01)
+                {
+                    float2 dir = -_Velocity.xy / speed; // origem da fita: para trás
+                    float2 d = (uv - tipOv) * sizePx;   // em pixels do overlay
+                    float along = dot(d, dir);
+                    float perp = dot(d, float2(-dir.y, dir.x));
+                    float maxLen = min(speed * 0.15, 48.0);
+                    float width = lerp(4.6, 1.6, saturate(along / max(maxLen, 1.0)));
+                    float rib = exp(- (perp * perp) / (width * width));
+                    float fade = smoothstep(-1.2, 2.0, along) * smoothstep(maxLen, maxLen * 0.55, along);
+                    float speedK = saturate((speed - 80.0) / 640.0);
+                    trail = rib * fade * lerp(0.20, 0.80, speedK);
+                }
+
+                // Atrás: halo escuro → glow de silhueta → filetes → fita. Na frente: a espada original.
                 float4 col = float4(darkRgb, darkA);
                 col.rgb = col.rgb * (1.0 - glowA) + glowRgb;
                 col.a = saturate(col.a * (1.0 - glowA) + glowA);
 
                 col.rgb = col.rgb * (1.0 - wispA) + wispRgb * wisp;
                 col.a = saturate(col.a + wispA * (1.0 - col.a) * 1.2);
+
+                float trailA = saturate(trail) * 0.85;
+                float3 trailRgb = lerp(core, accent, 0.28);
+                col.rgb = col.rgb * (1.0 - trailA) + trailRgb;
+                col.a = saturate(col.a + trailA * (1.0 - col.a));
 
                 col.rgb = sword.rgb * a0 + col.rgb * (1.0 - a0);
                 col.a = saturate(a0 + col.a * (1.0 - a0));

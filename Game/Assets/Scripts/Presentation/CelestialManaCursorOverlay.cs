@@ -229,6 +229,7 @@ namespace PlanetDiscover.Presentation
             {
                 _mat.SetFloat("_Pad", _appliedPad);
                 _mat.SetFloat("_Px", 1f / Mathf.Max(1f, display));
+                _mat.SetFloat("_SizePx", size);
                 _mat.SetColor("_CoreColor", GameCursorTheme.CoreMana);
                 _mat.SetColor("_AccentColor", GameCursorTheme.AccentMana);
                 _mat.SetColor("_Color", Color.white);
@@ -402,59 +403,8 @@ namespace PlanetDiscover.Presentation
             }
             _trailCount = keep;
 
-            Color core = GameCursorTheme.CoreMana;
-            Color accent = GameCursorTheme.AccentMana;
-            if (_appliedHover == CursorHoverKind.Attack)
-            {
-                core = new Color(1f, 0.36f, 0.08f, 1f);
-                accent = new Color(1f, 0.72f, 0.16f, 1f);
-            }
-            else if (_appliedHover == CursorHoverKind.Interact)
-            {
-                core = new Color(0.45f, 0.97f, 1f, 1f);
-                accent = new Color(0.55f, 0.72f, 1f, 1f);
-            }
-            Color col = Color.Lerp(core, accent, 0.3f);
-            float speedK = Mathf.Clamp01(vel.magnitude / TrailSpeedThreshold);
-
-            // Segmentos: quads finos no mesmo espaço da espada (não cópias da sprite).
-            int segs = _segRt != null ? _segRt.Length : 0;
-            for (int i = 0; i < segs; i++)
-            {
-                bool on = i < _trailCount - 1;
-                if (!on)
-                {
-                    if (_segRt[i] != null && _segRt[i].gameObject.activeSelf)
-                        _segRt[i].gameObject.SetActive(false);
-                    continue;
-                }
-                Vector2 a = _trailPts[i];
-                Vector2 b = _trailPts[i + 1];
-                Vector2 d = b - a;
-                float len = d.magnitude;
-                if (len < 0.75f)
-                {
-                    if (_segRt[i].gameObject.activeSelf)
-                        _segRt[i].gameObject.SetActive(false);
-                    continue;
-                }
-                float k = 1f - Mathf.Clamp01((t - _trailTimes[i + 1]) / TrailFadeSeconds);
-                float a0 = k * k * Mathf.Lerp(0.16f, 0.72f, speedK);
-                if (a0 < 0.03f)
-                {
-                    if (_segRt[i].gameObject.activeSelf)
-                        _segRt[i].gameObject.SetActive(false);
-                    continue;
-                }
-                if (!_segRt[i].gameObject.activeSelf)
-                    _segRt[i].gameObject.SetActive(true);
-                Vector2 mid = (a + b) * 0.5f;
-                ApplyScreenPosition(_segRt[i], mid);
-                _segRt[i].localEulerAngles = new Vector3(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
-                float width = Mathf.Lerp(5.5f, 2.0f, i / (float)Mathf.Max(1, _trailCount - 2));
-                _segRt[i].sizeDelta = new Vector2(len + 1.2f, width);
-                _segImg[i].color = new Color(col.r, col.g, col.b, a0);
-            }
+            // A fita visível é a do shader (via _Velocity), que entra no Camera.Render.
+            HideRibbonSegs();
         }
 
         private void SetShown(bool shown)
