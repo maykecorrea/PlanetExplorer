@@ -156,5 +156,20 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(slotsAfter[2].RequiresSkillTreeUnlock);
             Assert.IsFalse(slotsAfter[3].IsUnlocked, "Demais skills 0/5 continuam travadas.");
         }
+
+        [Test]
+        public void HoldSpacePrimaryAttack_ContinuouslyChainsStrikesAndAutoAcquiresNextTarget()
+        {
+            // Segurando Espaço sem alvo vivo -> adquire automaticamente o próximo inimigo próximo
+            Assert.IsTrue(PlanetDiscover.Presentation.KharDunWorldCombatController.ShouldAcquireHoldAttackTarget(attackPressed: false, attackHeld: true, hasLivingTarget: false));
+            Assert.IsFalse(PlanetDiscover.Presentation.KharDunWorldCombatController.ShouldAcquireHoldAttackTarget(attackPressed: false, attackHeld: true, hasLivingTarget: true));
+            Assert.IsFalse(PlanetDiscover.Presentation.KharDunWorldCombatController.ShouldAcquireHoldAttackTarget(attackPressed: false, attackHeld: false, hasLivingTarget: false));
+
+            // Segurando Espaço mantém combo contínuo mesmo em alvo ainda parado (sem precisar clicar repetidamente)
+            Assert.IsTrue(PlanetDiscover.Presentation.KharDunWorldCombatController.ShouldChainContinuousBasicAttack(
+                bufferedAttack: false, withinComboWindow: false, attackHeld: true, targetAlreadyAggro: false));
+            Assert.IsFalse(PlanetDiscover.Presentation.KharDunWorldCombatController.ShouldChainContinuousBasicAttack(
+                bufferedAttack: false, withinComboWindow: false, attackHeld: false, targetAlreadyAggro: false));
+        }
     }
 }

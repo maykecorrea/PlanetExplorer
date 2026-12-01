@@ -625,7 +625,8 @@ namespace PlanetDiscover.Presentation
             if (_scene.HeroInputLockSeconds > 0f) return;
             if (UIInputBlocker.AreGameplayKeysBlocked) return; // modal aberto ou clique recente na UI (não fecha-por-teclado)
             var mouse = UnityEngine.InputSystem.Mouse.current;
-            if (DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f) { _target = null; _queuedSlot = -1; } // WASD cancela
+            bool movingWithKeys = DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f;
+            if (movingWithKeys) { _target = null; _queuedSlot = -1; } // WASD cancela para permitir desviar livremente
 
             int slot = -1;
             if (GameInputBindings.WasPressed(GameInputAction.Skill1)) slot = 0;
@@ -635,9 +636,12 @@ namespace PlanetDiscover.Presentation
             if (slot < 0 && UIInputBlocker.WorldRightPressedThisFrame()) slot = 1; // botão direito em cima da UI não solta skill
             if (slot >= 0) TryUseSlot(slot);
 
-            // Espaço / botão do controle: ataca o alvo atual ou o inimigo mais próximo (até 4 m)
-            if (DesktopInputRouter.WasPrimaryAttackPressed() && (mouse == null || !mouse.leftButton.wasPressedThisFrame))
-                if (_target == null || !IsAlive(_target)) _target = FindNearestAlive(HeroPos, 4f);
+            // Espaço / botão do controle (clique OU segurando apertado):
+            // ataca continuamente sem precisar ficar clicando — e ao abater um alvo, já engata no próximo inimigo vivo próximo!
+            bool attackKeyHeld = DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld();
+            bool attackKeyPressed = DesktopInputRouter.WasPrimaryAttackPressed() && (mouse == null || !mouse.leftButton.wasPressedThisFrame);
+            if (!movingWithKeys && ShouldAcquireHoldAttackTarget(attackKeyPressed, attackKeyHeld, _target != null && IsAlive(_target)))
+                _target = FindNearestAlive(HeroPos, attackKeyHeld ? 7.5f : 4f);
 
             if (DesktopInputRouter.WasUsePotionPressed() && !HudConsumableQuickBar.DidConsumeInputThisFrame)
             {
@@ -787,16 +791,17 @@ namespace PlanetDiscover.Presentation
 
             _scene.ClearClickMove();
             var mouse = UnityEngine.InputSystem.Mouse.current;
-            bool holding = UIInputBlocker.WorldLeftHeld();
+            bool attackKeyHeld = !UIInputBlocker.AreGameplayKeysBlocked && DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld();
+            bool holding = UIInputBlocker.WorldLeftHeld() || attackKeyHeld;
             bool mouseLeftNow = mouse != null && mouse.leftButton.wasPressedThisFrame;
             bool pressedAgain = UIInputBlocker.WorldLeftPressedThisFrame()
                 || (!mouseLeftNow && !UIInputBlocker.AreGameplayKeysBlocked && DesktopInputRouter.WasPrimaryAttackPressed());
 
-            // Golpe comprometido (antes da recuperação): não gira, não troca de golpe; guarda o próximo comando
+            // Golpe comprometido (antes da recuperação): não gira, não troca de golpe; guarda o próximo comando (inclusive segurando Espaço!)
             var anim = _scene.HeroAnimator;
             if (anim != null && anim.IsActionCommitted)
             {
-                if (pressedAgain) _bufferedAttack = true;
+                if (pressedAgain || attackKeyHeld) _bufferedAttack = true;
                 return;
             }
             _scene.FaceHeroTowards(tp);
@@ -817,14 +822,30 @@ namespace PlanetDiscover.Presentation
             {
                 _basicCd = BasicAttackInterval;
                 var tgt = _target;
-                // Buffer só vale para o golpe seguinte (≤ janela do combo); um clique guardado antigo não prende o ataque
-                bool chained = (_bufferedAttack && _sinceLastBasic <= ComboResetSeconds + BasicAttackInterval) || holding || tgt.State != EnemyState.Idle;
+                // Buffer só vale para o golpe seguinte (≤ janela do combo); segurar Espaço/clique mantém o combo contínuo!
+                bool chained = ShouldChainContinuousBasicAttack(
+                    _bufferedAttack,
+                    _sinceLastBasic <= ComboResetSeconds + BasicAttackInterval,
+                    holding,
+                    tgt.State != EnemyState.Idle);
                 _bufferedAttack = false;
                 StartHeroStrike(tgt, 1.0f, false, ElementType.Physical, null, range);
-                // Clique simples = 1 golpe em alvo parado; segurar o clique, clicar de novo durante o golpe
+                // Clique simples = 1 golpe em alvo parado; segurar Espaço/clique, clicar de novo durante o golpe
                 // (buffer) ou alvo já agressivo mantém o ataque
                 if (!chained && _target == tgt && tgt.State == EnemyState.Idle) _target = null;
             }
+        }
+
+        /// <summary>Regra pura para aquisição automática de alvo ao apertar ou segurar Espaço.</summary>
+        public static bool ShouldAcquireHoldAttackTarget(bool attackPressed, bool attackHeld, bool hasLivingTarget)
+        {
+            return (attackPressed || attackHeld) && !hasLivingTarget;
+        }
+
+        /// <summary>Regra pura para manter a cadeia de ataques básicos contínua enquanto Espaço/clique estiver segurado.</summary>
+        public static bool ShouldChainContinuousBasicAttack(bool bufferedAttack, bool withinComboWindow, bool attackHeld, bool targetAlreadyAggro)
+        {
+            return (bufferedAttack && withinComboWindow) || attackHeld || targetAlreadyAggro;
         }
 
         /// <summary>Clip do golpe N do combo pelo perfil do herói. Clip sem antecipação medida (impacto já no

@@ -227,6 +227,14 @@ namespace PlanetDiscover.Presentation
             return gp != null && gp.buttonWest.wasPressedThisFrame; // X (Xbox) / Quadrado (PS)
         }
 
+        /// <summary>True enquanto a tecla de ataque (Espaço ou rebind) ou o botão de ataque do controle estiver segurado.</summary>
+        public static bool IsPrimaryAttackKeyOrGamepadHeld()
+        {
+            if (GameInputBindings.IsHeld(GameInputAction.Attack)) return true;
+            var gp = Gamepad.current;
+            return gp != null && gp.buttonWest.isPressed; // X (Xbox) / Quadrado (PS)
+        }
+
         public static bool WasPrimarySkillPressed()
         {
             if (GameInputBindings.WasPressed(GameInputAction.Skill1)) return true;
