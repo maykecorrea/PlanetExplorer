@@ -53,6 +53,12 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public bool StanceYawCorrectionNpcOptIn { get; set; }
 
+        /// <summary>
+        /// Desliga a contra-rotação de quadril/coluna nesta instância (ex.: palco 3D do menu,
+        /// onde o personagem gira os ombros/cabeça livremente se olhando sem brigar com StanceYaw).
+        /// </summary>
+        public bool BypassStanceYawCorrection { get; set; }
+
         private const float MaxStanceYawCorrectionDeg = 80f;
         /// <summary>Torção quadril↔ombros que a guarda pode manter (±5° para cada lado do rumo); o excesso sai na coluna.</summary>
         public const float MaxKeptStanceTwistDeg = 10f;
@@ -148,7 +154,7 @@ namespace PlanetDiscover.Presentation
             LastStanceYawCorrectionDeg = 0f;
             LastStanceSpineTwistDeg = 0f;
             LastStanceClipWeight = 0f;
-            if (!StanceYawCorrectionGlobalEnabled || (ActiveProfile == null && !StanceYawCorrectionNpcOptIn) || IsDead || !_graphInitialized || !_mixer.IsValid()) { _syWrote = false; return; }
+            if (!StanceYawCorrectionGlobalEnabled || BypassStanceYawCorrection || (ActiveProfile == null && !StanceYawCorrectionNpcOptIn) || IsDead || !_graphInitialized || !_mixer.IsValid()) { _syWrote = false; return; }
             if (!ResolveStanceBones()) return;
             // Sem nova avaliação desde a última escrita (ex.: animação congelada): não acumula a correção.
             if (_syWrote && Quaternion.Angle(_syHips.localRotation, _syLastWrittenHipsLocal) < 0.01f) return;

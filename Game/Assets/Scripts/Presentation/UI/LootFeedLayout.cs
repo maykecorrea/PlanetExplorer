@@ -13,26 +13,29 @@ namespace PlanetDiscover.Presentation.UI
         public const float ReferenceWidth = 1920f;
         public const float ReferenceHeight = 1080f;
 
-        public const float Width = HudRightRailStyle.LootWidth;          // 380 = largura máxima de uma linha
+        public const float Width = HudRightRailStyle.LootWidth;          // 480 = largura máxima de uma linha
         public const float RightMargin = HudRightRailStyle.RightMargin;  // 16
         public const float Top = HudRightRailStyle.LootTop;              // 336 (abaixo do minimapa)
-        public const float TabHeight = HudRightRailStyle.LootTabHeight;  // 28
+        public const float TabHeight = HudRightRailStyle.LootTabHeight;  // 34
         public const float TabGap = HudRightRailStyle.PadS;              // 8
-        public const float RowHeight = 50f;                              // 8 + slot 34 + 8 (uma linha de nome)
-        public const float MaxRowWidth = Width;                          // 380: acima disso o nome quebra em 2 linhas
-        public const float MinRowWidth = 120f;
-        public const float RowPadLeft = HudRightRailStyle.PadS;          // 8
-        public const float RowPadRight = HudRightRailStyle.PadM;         // 12
+        public const float RowHeight = 72f;                              // 8 + slot 56 + 8 (uma linha de nome)
+        public const float MaxRowWidth = Width;                          // 480: acima disso o nome quebra em 2 linhas
+        public const float MinRowWidth = 196f;
+        public const float RowPadLeft = HudRightRailStyle.PadM;          // 12
+        public const float RowPadRight = HudRightRailStyle.PadL;         // 16
         public const float RowPadY = HudRightRailStyle.PadS;             // 8
-        public const float SlotSize = 34f;
-        public const float SlotGap = HudRightRailStyle.PadS;             // 8
-        public const float AmountGap = HudRightRailStyle.PadM;           // 12
-        public const float NameFontSize = 15f;
-        public const float NameLineHeight = 18f;
-        public const float Chamfer = 8f;
+        public const float SlotSize = 56f;
+        public const float SlotGlowInset = 8f;
+        public const float SlotIconInset = 11f;
+        public const float SlotGap = HudRightRailStyle.PadM;             // 12
+        public const float AmountGap = HudRightRailStyle.PadL;           // 16
+        public const float NameFontSize = 22f;
+        public const float AmountFontSize = 23f;
+        public const float NameLineHeight = 30f;
+        public const float Chamfer = 11f;
         public const float RowGap = 6f;
         public const float MaxRows = 6f;
-        public const float SlidePixels = 24f;
+        public const float SlidePixels = 28f;
         /// <summary>Reserva inferior padrão = dock de itens + 16 px.</summary>
         public const float DefaultBottomReserve = HudRightRailStyle.DockBottom + HudRightRailStyle.DockHeight + HudRightRailStyle.PadL;
 

@@ -20,6 +20,7 @@ namespace PlanetDiscover.Presentation.UI
         public static readonly Color Gold = new Color(1f, 0xD3 / 255f, 0x6B / 255f, 1f);
         public static readonly Color Life = new Color(1f, 0x3B / 255f, 0x5C / 255f, 1f);
         public static readonly Color Mana = new Color(0x4F / 255f, 0x9B / 255f, 1f, 1f);
+        public static readonly Color BaseEmerald = new Color(0x36 / 255f, 0xE8 / 255f, 0x92 / 255f, 1f);
         public static readonly Color TextTitle = new Color(0xEA / 255f, 0xF7 / 255f, 1f, 1f);
         public static readonly Color TextBody = new Color(0xC4 / 255f, 0xD2 / 255f, 0xEC / 255f, 1f);
         public static readonly Color TextMuted = new Color(0x8A / 255f, 0x97 / 255f, 0xB8 / 255f, 1f);
@@ -28,23 +29,49 @@ namespace PlanetDiscover.Presentation.UI
         public const int Space12 = 12;
         public const int Space16 = 16;
 
-        public static Color NeonOf(CrystalHintKind kind) =>
-            kind == CrystalHintKind.Life ? Life : Cyan;
+        public static Color NeonOf(CrystalHintKind kind)
+        {
+            switch (kind)
+            {
+                case CrystalHintKind.Life: return Life;
+                case CrystalHintKind.BaseRest: return BaseEmerald;
+                default: return Cyan;
+            }
+        }
 
-        public static Color NeonDeepOf(CrystalHintKind kind) =>
-            kind == CrystalHintKind.Life ? Magenta : Mana;
+        public static Color NeonDeepOf(CrystalHintKind kind)
+        {
+            switch (kind)
+            {
+                case CrystalHintKind.Life: return Magenta;
+                case CrystalHintKind.BaseRest: return Gold;
+                default: return Mana;
+            }
+        }
 
         public static string PotionResourcePath(CrystalHintKind kind) =>
             kind == CrystalHintKind.Life ? "Textures/UI/Items/pot_heal" : "Textures/UI/Items/pot_mana";
 
         /// <summary>
-        /// Aplica o ícone oficial da poção (pot_heal.png / pot_mana.png).
-        /// Se algum recorte antigo ainda vier opaco (JPG sem alfa), o fundo
-        /// preto é recortado via blit. O UV é apertado no frasco.
+        /// Aplica o ícone oficial da poção (pot_heal.png / pot_mana.png) ou o emblema esmeralda-ouro
+        /// da Base de cura (CrystalHintKind.BaseRest).
         /// </summary>
         public static void ApplyPotionIcon(RawImage raw, CrystalHintKind kind)
         {
             if (raw == null) return;
+            if (kind == CrystalHintKind.BaseRest)
+            {
+                var baseSp = Cached("icon-base-rest", MakeBaseHealIcon);
+                raw.enabled = baseSp != null;
+                if (baseSp != null)
+                {
+                    raw.texture = baseSp.texture;
+                    raw.uvRect = new Rect(0f, 0f, 1f, 1f);
+                    raw.color = Color.white;
+                }
+                return;
+            }
+
             var src = Resources.Load<Texture2D>(PotionResourcePath(kind));
             if (src == null)
             {
@@ -143,25 +170,66 @@ namespace PlanetDiscover.Presentation.UI
 
         static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>();
 
+        static string KindKey(CrystalHintKind kind) =>
+            kind == CrystalHintKind.Life ? "life" : (kind == CrystalHintKind.BaseRest ? "base" : "mana");
+
         public static Sprite Glass(CrystalHintKind kind) =>
-            Cached(kind == CrystalHintKind.Life ? "glass-life" : "glass-mana",
+            Cached("glass-" + KindKey(kind),
                 () => MakeGlass(NeonOf(kind), NeonDeepOf(kind)));
 
         public static Sprite Glow(CrystalHintKind kind) =>
-            Cached(kind == CrystalHintKind.Life ? "glow-life" : "glow-mana",
+            Cached("glow-" + KindKey(kind),
                 () => MakeGlow(NeonOf(kind), NeonDeepOf(kind)));
 
         public static Sprite Crystal(CrystalHintKind kind) =>
-            Cached(kind == CrystalHintKind.Life ? "crystal-life" : "crystal-mana",
+            Cached("crystal-" + KindKey(kind),
                 () => MakeCrystal(NeonOf(kind)));
 
         public static Sprite CheckFrame(CrystalHintKind kind) =>
-            Cached(kind == CrystalHintKind.Life ? "check-life" : "check-mana",
+            Cached("check-" + KindKey(kind),
                 () => MakeDiamond(NeonOf(kind), filled: false));
 
         public static Sprite CheckFill(CrystalHintKind kind) =>
-            Cached(kind == CrystalHintKind.Life ? "checkfill-life" : "checkfill-mana",
+            Cached("checkfill-" + KindKey(kind),
                 () => MakeDiamond(NeonOf(kind), filled: true));
+
+        static Sprite MakeBaseHealIcon()
+        {
+            const int s = 64;
+            var tex = NewTex(s, s);
+            var px = new Color[s * s];
+            float c = (s - 1) * 0.5f;
+            float r = s * 0.44f;
+            for (int y = 0; y < s; y++)
+            {
+                for (int x = 0; x < s; x++)
+                {
+                    float dx = x - c, dy = y - c;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (d > r + 2f) continue;
+
+                    float body = 1f - Smooth01((d - r) / 1.5f);
+                    float rim = Mathf.Exp(-Mathf.Abs(d - r + 1.5f) * 0.85f);
+                    // Cruz de cura central esmeralda-ouro luminosa
+                    bool inCrossV = Mathf.Abs(dx) <= 5.5f && Mathf.Abs(dy) <= 15f;
+                    bool inCrossH = Mathf.Abs(dy) <= 5.5f && Mathf.Abs(dx) <= 15f;
+                    bool inCross = inCrossV || inCrossH;
+
+                    Color col = Color.Lerp(GlassBottom, BaseEmerald, 0.24f);
+                    col = Color.Lerp(col, Gold, rim * 0.85f);
+                    if (inCross)
+                    {
+                        float centerGlow = 1f - Mathf.Clamp01(d / 18f);
+                        col = Color.Lerp(BaseEmerald, Color.white, 0.35f + centerGlow * 0.45f);
+                    }
+                    col.a = Mathf.Clamp01(body * 0.96f);
+                    px[y * s + x] = col;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, false);
+            return Simple(tex, s, s);
+        }
 
         public static Sprite Spark() => Cached("spark", MakeSpark);
 

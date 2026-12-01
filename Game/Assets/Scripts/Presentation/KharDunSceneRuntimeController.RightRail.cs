@@ -12,7 +12,9 @@ namespace PlanetDiscover.Presentation
     public sealed partial class KharDunSceneRuntimeController
     {
         private KharDunHudMinimap _railMinimap;
+        private KharDunMinimapSceneSource _railMinimapSource;
         private HudSideItemsDock _railItemsDock;
+        private VitalCrystalHintOverlay _lowHpHints;
 
         public KharDunHudMinimap RailMinimap => _railMinimap;
         public HudSideItemsDock RailItemsDock => _railItemsDock;
@@ -22,11 +24,38 @@ namespace PlanetDiscover.Presentation
             if (hudCanvas == null) return;
             LootFeedOverlay.ConfigureRightColumn(LootFeedLayout.Top, LootFeedLayout.DefaultBottomReserve);
             if (_railMinimap == null)
-                _railMinimap = KharDunHudMinimap.Build(hudCanvas, font, new KharDunMinimapSceneSource(this));
+            {
+                _railMinimapSource = new KharDunMinimapSceneSource(this);
+                _railMinimap = KharDunHudMinimap.Build(hudCanvas, font, _railMinimapSource);
+            }
             if (_railItemsDock == null)
-                _railItemsDock = HudSideItemsDock.Build(hudCanvas, font, Session, BuildShortcutHost);
+                _railItemsDock = HudSideItemsDock.Build(hudCanvas, font, Session, BuildShortcutHost, ShowToast);
             else
-                _railItemsDock.Bind(Session, BuildShortcutHost);
+                _railItemsDock.Bind(Session, BuildShortcutHost, ShowToast);
+
+            // Conecta os 2 avisos de vida baixa (tecla da Poção + revelação única da Base no mapa)
+            var compactHud = GetComponent<CompactSceneVitalsAndClassBarHud>();
+            var hints = compactHud != null ? compactHud.CrystalHints : null;
+            if (hints != null && hints != _lowHpHints)
+            {
+                if (_lowHpHints != null) _lowHpHints.OnBaseHealRevealRequested -= RevealBaseOnMinimapFromLowHp;
+                _lowHpHints = hints;
+                _lowHpHints.OnBaseHealRevealRequested += RevealBaseOnMinimapFromLowHp;
+            }
+            if (GameSettingsManager.BaseHealHintTriggeredOnce)
+                RevealBaseOnMinimapFromLowHp();
+        }
+
+        private void RevealBaseOnMinimapFromLowHp()
+        {
+            if (_railMinimap == null || _railMinimapSource == null) return;
+            if (_railMinimapSource.TryGetBaseWorldPosition(out float bx, out float bz))
+                _railMinimap.RevealAndMarkBase(bx, bz);
+        }
+
+        private void NotifyLowHpHintsRestedAtBase()
+        {
+            _lowHpHints?.NotifyRestedAtBase();
         }
 
         private void CycleRightRailMinimap()

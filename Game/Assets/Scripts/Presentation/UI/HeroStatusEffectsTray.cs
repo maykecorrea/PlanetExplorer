@@ -1,0 +1,809 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Items;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation.UI
+{
+    public enum HeroEffectKind
+    {
+        Potion = 0,
+        Buff = 1,
+        Food = 2,
+        Debuff = 3
+    }
+
+    public sealed class HeroActiveEffectViewData
+    {
+        public string Key;
+        public HeroEffectKind Kind;
+        public string Title;
+        public string Summary;
+        public string IconResourcePath;
+        public StatusEffectType StatusType;
+        public float RemainingSeconds;
+        public float TotalSeconds;
+        public int RemainingCombats;
+        public Color Accent;
+
+        public string FormatBadgeTimer()
+        {
+            if (RemainingSeconds > 0f)
+            {
+                int sec = Mathf.CeilToInt(RemainingSeconds);
+                if (sec >= 3600) return $"{sec / 3600}h";
+                if (sec >= 60) return $"{Mathf.CeilToInt(sec / 60f)}m";
+                return $"{sec}s";
+            }
+            if (RemainingCombats > 0)
+                return $"{RemainingCombats}x";
+            return "";
+        }
+
+        public string FormatDetailedTimer()
+        {
+            if (RemainingSeconds > 0f)
+            {
+                int sec = Mathf.CeilToInt(RemainingSeconds);
+                if (sec >= 60)
+                {
+                    int m = sec / 60;
+                    int s = sec % 60;
+                    return s > 0 ? $"Restante: {m}m {s:00}s" : $"Restante: {m}m";
+                }
+                return $"Restante: {sec}s";
+            }
+            if (RemainingCombats > 0)
+                return $"Duração: {RemainingCombats} combate(s)";
+            return "Ativo";
+        }
+    }
+
+    /// <summary>
+    /// Bandeja de efeitos ativos do jogador (Poções em uso, Buffs, Comidas e Debuffs)
+    /// ancorada diretamente à direita do cartão de identidade/vida do herói no canto superior esquerdo.
+    /// - Linha 1: Poções (dourado/esmeralda/mana) + Buffs (ciano) + Comidas (ouro)
+    /// - Linha 2: Debuffs (carmesim com pulso de alerta <= 3s)
+    /// - Se só houver debuffs (ou só buffs/poções), compacta na Linha 1 sem buraco vazio.
+    /// - Hover em qualquer ícone mostra tooltip cósmico com nome, efeito e tempo restante.
+    /// </summary>
+    public sealed class HeroStatusEffectsTray : MonoBehaviour
+    {
+        public const float SlotSize = 44f;
+        public const float SlotGap = CosmicTheme.Space8;
+        public const int MaxPerRow = 5;
+        public const float InstantPotionPulseSeconds = 4.0f;
+
+        private sealed class RecentInstantPotion
+        {
+            public string UnitId;
+            public string ItemId;
+            public string DisplayName;
+            public string Summary;
+            public string IconPath;
+            public Color Accent;
+            public float RemainingSeconds;
+            public float TotalSeconds;
+        }
+
+        private sealed class EffectSlotUi
+        {
+            public GameObject Root;
+            public RectTransform Rt;
+            public CosmicNeonGraphic Aura;
+            public Image FrameBg;
+            public Outline FrameOutline;
+            public RawImage Icon;
+            public Image SweepOverlay;
+            public Image KindPip;
+            public Text TimerText;
+            public HeroActiveEffectViewData Data;
+        }
+
+        private RectTransform _rootRt;
+        private Canvas _canvas;
+        private Font _font;
+        private readonly List<EffectSlotUi> _positiveSlots = new List<EffectSlotUi>(MaxPerRow);
+        private readonly List<EffectSlotUi> _negativeSlots = new List<EffectSlotUi>(MaxPerRow);
+        private readonly List<HeroActiveEffectViewData> _positiveItems = new List<HeroActiveEffectViewData>(MaxPerRow);
+        private readonly List<HeroActiveEffectViewData> _negativeItems = new List<HeroActiveEffectViewData>(MaxPerRow);
+        private readonly List<RecentInstantPotion> _recentInstantPotions = new List<RecentInstantPotion>(4);
+
+        private RectTransform _tooltipRt;
+        private CosmicNeonGraphic _tooltipAura;
+        private Text _tooltipTitle;
+        private Text _tooltipBody;
+        private Text _tooltipTime;
+        private string _lastHeroUnitId;
+        private CombatUnitState _lastHero;
+        private List<ActiveStatusEffect> _lastExtraStatuses;
+
+        private static readonly Dictionary<string, Texture2D> TextureCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+
+        public RectTransform Root => _rootRt;
+        public int ActiveEffectCount => _positiveItems.Count + _negativeItems.Count;
+        public int PositiveEffectCount => _positiveItems.Count;
+        public int NegativeEffectCount => _negativeItems.Count;
+        public IReadOnlyList<HeroActiveEffectViewData> ActivePositiveEffects => _positiveItems;
+        public IReadOnlyList<HeroActiveEffectViewData> ActiveNegativeEffects => _negativeItems;
+
+        public static HeroStatusEffectsTray Build(Transform canvasRoot, Font font = null, string name = "HeroStatusEffectsTray")
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(HeroStatusEffectsTray));
+            go.transform.SetParent(canvasRoot, false);
+            var tray = go.GetComponent<HeroStatusEffectsTray>();
+            tray.Initialize(canvasRoot, font);
+            return tray;
+        }
+
+        public void Initialize(Transform canvasRoot, Font font = null)
+        {
+            if (_rootRt != null) return;
+            _font = font ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _canvas = canvasRoot != null ? canvasRoot.GetComponentInParent<Canvas>() : null;
+
+            _rootRt = (RectTransform)transform;
+            _rootRt.anchorMin = _rootRt.anchorMax = new Vector2(0f, 1f);
+            _rootRt.pivot = new Vector2(0f, 1f);
+            _rootRt.sizeDelta = new Vector2(MaxPerRow * (SlotSize + SlotGap), SlotSize * 2f + SlotGap);
+
+            for (int i = 0; i < MaxPerRow; i++)
+                _positiveSlots.Add(CreateSlot($"HeroPosEffect_{i}"));
+            for (int i = 0; i < MaxPerRow; i++)
+                _negativeSlots.Add(CreateSlot($"HeroNegEffect_{i}"));
+
+            BuildTooltip();
+
+            ConsumableAndFoodRules.MedicalItemUsed -= HandleMedicalItemUsed;
+            ConsumableAndFoodRules.MedicalItemUsed += HandleMedicalItemUsed;
+
+            SetAnchorPosition(HudTopLeftLayout.Margin + HudTopLeftLayout.CurrentCardWidth + CosmicTheme.Space12, -HudTopLeftLayout.Margin);
+        }
+
+        private void OnDestroy()
+        {
+            ConsumableAndFoodRules.MedicalItemUsed -= HandleMedicalItemUsed;
+        }
+
+        public void SetAnchorPosition(float x, float y)
+        {
+            if (_rootRt == null) return;
+            _rootRt.anchoredPosition = new Vector2(x, y);
+        }
+
+        private void HandleMedicalItemUsed(CombatUnitState target, string itemId, string displayName)
+        {
+            if (target == null || string.IsNullOrEmpty(itemId)) return;
+            if (!string.IsNullOrEmpty(_lastHeroUnitId) && !string.Equals(target.UnitId, _lastHeroUnitId, StringComparison.Ordinal))
+                return;
+
+            // Se a poção já criou um ActivePotionBuff real (ex.: Poção de Vida T1..T6), não precisa duplicar no buffer instantâneo.
+            if (target.ActivePotionBuffs != null &&
+                target.ActivePotionBuffs.Exists(b => b != null && string.Equals(b.PotionId, itemId, StringComparison.OrdinalIgnoreCase) && b.RemainingSeconds > 0f))
+                return;
+
+            var def = ItemCatalog.Get(itemId);
+            string summary = def != null && !string.IsNullOrEmpty(def.Description) ? def.Description : "Poção utilizada";
+            string iconPath = def != null ? def.GetThumbnailResourcePath() : null;
+            Color accent = itemId.IndexOf("mana", StringComparison.OrdinalIgnoreCase) >= 0
+                ? CosmicTheme.Mana
+                : (itemId.IndexOf("heal", StringComparison.OrdinalIgnoreCase) >= 0
+                    ? CosmicTheme.Hex(0x38E89E)
+                    : CosmicTheme.Gold);
+
+            _recentInstantPotions.RemoveAll(r => string.Equals(r.ItemId, itemId, StringComparison.OrdinalIgnoreCase));
+            _recentInstantPotions.Add(new RecentInstantPotion
+            {
+                UnitId = target.UnitId ?? "",
+                ItemId = itemId,
+                DisplayName = !string.IsNullOrEmpty(displayName) ? displayName : (def != null ? def.Name : itemId),
+                Summary = summary,
+                IconPath = iconPath,
+                Accent = accent,
+                RemainingSeconds = InstantPotionPulseSeconds,
+                TotalSeconds = InstantPotionPulseSeconds
+            });
+        }
+
+        public void Refresh(CombatUnitState hero, List<ActiveStatusEffect> extraStatuses = null)
+        {
+            _lastHero = hero;
+            _lastExtraStatuses = extraStatuses;
+            _lastHeroUnitId = hero != null ? (hero.UnitId ?? "") : "";
+
+            CollectEffects(hero, extraStatuses, _recentInstantPotions, _positiveItems, _negativeItems);
+            ApplyVisuals();
+        }
+
+        private void Update()
+        {
+            float dt = Time.unscaledDeltaTime;
+            bool instantChanged = false;
+            for (int i = _recentInstantPotions.Count - 1; i >= 0; i--)
+            {
+                _recentInstantPotions[i].RemainingSeconds -= dt;
+                if (_recentInstantPotions[i].RemainingSeconds <= 0f)
+                {
+                    _recentInstantPotions.RemoveAt(i);
+                    instantChanged = true;
+                }
+            }
+            if (instantChanged && _lastHero != null)
+                Refresh(_lastHero, _lastExtraStatuses);
+
+            AnimateUrgentDebuffs();
+            UpdateHoverTooltip();
+        }
+
+        /// <summary>Coleta pura dos efeitos ativos (Poções, Buffs, Comidas e Debuffs) para o HUD e testes EditMode.</summary>
+        public static void CollectEffects(
+            CombatUnitState hero,
+            List<ActiveStatusEffect> extraStatuses,
+            IReadOnlyList<HeroActiveEffectViewData> _,
+            List<HeroActiveEffectViewData> outPositive,
+            List<HeroActiveEffectViewData> outNegative)
+        {
+            CollectEffectsInternal(hero, extraStatuses, null, outPositive, outNegative);
+        }
+
+        private static void CollectEffects(
+            CombatUnitState hero,
+            List<ActiveStatusEffect> extraStatuses,
+            List<RecentInstantPotion> recentInstant,
+            List<HeroActiveEffectViewData> outPositive,
+            List<HeroActiveEffectViewData> outNegative)
+        {
+            CollectEffectsInternal(hero, extraStatuses, recentInstant, outPositive, outNegative);
+        }
+
+        private static void CollectEffectsInternal(
+            CombatUnitState hero,
+            List<ActiveStatusEffect> extraStatuses,
+            List<RecentInstantPotion> recentInstant,
+            List<HeroActiveEffectViewData> outPositive,
+            List<HeroActiveEffectViewData> outNegative)
+        {
+            outPositive.Clear();
+            outNegative.Clear();
+            if (hero == null) return;
+
+            var seenPotionIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // 1. Poções ativas (cura contínua T1..T6 e todas as 15 poções de buff / elixires)
+            if (hero.ActivePotionBuffs != null)
+            {
+                for (int i = 0; i < hero.ActivePotionBuffs.Count; i++)
+                {
+                    var pb = hero.ActivePotionBuffs[i];
+                    if (pb == null || pb.RemainingSeconds <= 0f) continue;
+                    string pid = pb.PotionId ?? "";
+                    seenPotionIds.Add(pid);
+                    var def = ItemCatalog.Get(pid);
+                    string summary = pb.BuildCompactSummary();
+                    if (string.IsNullOrEmpty(summary) && def != null) summary = def.Description;
+                    Color accent = pb.Category == PotionBuffCategory.VitalityRegen
+                        ? CosmicTheme.Hex(0x38E89E)
+                        : (pb.Category == PotionBuffCategory.OffensiveMagical ? CosmicTheme.Mana : CosmicTheme.Gold);
+
+                    outPositive.Add(new HeroActiveEffectViewData
+                    {
+                        Key = "pot:" + pid,
+                        Kind = HeroEffectKind.Potion,
+                        Title = !string.IsNullOrEmpty(pb.Name) ? pb.Name : (def != null ? def.Name : "Poção"),
+                        Summary = summary,
+                        IconResourcePath = def != null ? def.GetThumbnailResourcePath() : $"Textures/UI/Items/{pid}",
+                        RemainingSeconds = pb.RemainingSeconds,
+                        TotalSeconds = pb.TotalSeconds > 0f ? pb.TotalSeconds : pb.RemainingSeconds,
+                        RemainingCombats = pb.RemainingCombats,
+                        Accent = accent
+                    });
+                }
+            }
+
+            // 1b. Poções instantâneas recém-usadas (MP, CT, cura instantânea) — pulso visual 4s
+            if (recentInstant != null)
+            {
+                for (int i = 0; i < recentInstant.Count; i++)
+                {
+                    var r = recentInstant[i];
+                    if (r == null || r.RemainingSeconds <= 0f) continue;
+                    if (!string.IsNullOrEmpty(r.UnitId) && !string.Equals(r.UnitId, hero.UnitId ?? "", StringComparison.Ordinal))
+                        continue;
+                    if (seenPotionIds.Contains(r.ItemId)) continue;
+                    seenPotionIds.Add(r.ItemId);
+
+                    outPositive.Add(new HeroActiveEffectViewData
+                    {
+                        Key = "pot:" + r.ItemId,
+                        Kind = HeroEffectKind.Potion,
+                        Title = r.DisplayName,
+                        Summary = r.Summary,
+                        IconResourcePath = r.IconPath,
+                        RemainingSeconds = r.RemainingSeconds,
+                        TotalSeconds = r.TotalSeconds,
+                        Accent = r.Accent
+                    });
+                }
+            }
+
+            // 2. Status Effects (Buffs + Debuffs de hero.Statuses e de extraStatuses da Arena 360°)
+            var seenStatuses = new HashSet<StatusEffectType>();
+            AppendStatuses(hero.Statuses, seenStatuses, outPositive, outNegative);
+            AppendStatuses(extraStatuses, seenStatuses, outPositive, outNegative);
+
+            // 3. Buffs de Comida ativos
+            if (hero.ActiveFoodBuffs != null)
+            {
+                for (int i = 0; i < hero.ActiveFoodBuffs.Count; i++)
+                {
+                    var fb = hero.ActiveFoodBuffs[i];
+                    if (fb == null || (fb.RemainingCombats <= 0 && fb.RemainingDays <= 0)) continue;
+                    var def = ItemCatalog.Get(fb.FoodId);
+                    outPositive.Add(new HeroActiveEffectViewData
+                    {
+                        Key = "food:" + fb.FoodId,
+                        Kind = HeroEffectKind.Food,
+                        Title = !string.IsNullOrEmpty(fb.Name) ? fb.Name : (def != null ? def.Name : "Refeição"),
+                        Summary = def != null ? def.Description : "Buff de culinária ativo",
+                        IconResourcePath = def != null ? def.GetThumbnailResourcePath() : $"Textures/UI/Items/{fb.FoodId}",
+                        RemainingCombats = Math.Max(fb.RemainingCombats, fb.RemainingDays),
+                        Accent = CosmicTheme.Gold
+                    });
+                }
+            }
+        }
+
+        private static void AppendStatuses(
+            List<ActiveStatusEffect> list,
+            HashSet<StatusEffectType> seen,
+            List<HeroActiveEffectViewData> outPositive,
+            List<HeroActiveEffectViewData> outNegative)
+        {
+            if (list == null) return;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var st = list[i];
+                if (st == null || st.Type == StatusEffectType.None || st.RemainingSeconds <= 0f) continue;
+                if (!seen.Add(st.Type)) continue;
+
+                bool isDebuff = PotionBuffSystem.IsDebuff(st.Type);
+                var entry = new HeroActiveEffectViewData
+                {
+                    Key = "st:" + st.Type,
+                    Kind = isDebuff ? HeroEffectKind.Debuff : HeroEffectKind.Buff,
+                    Title = GetStatusDisplayName(st.Type),
+                    Summary = GetStatusDescription(st.Type),
+                    IconResourcePath = ResolveStatusIconResourcePath(st.Type, isDebuff),
+                    StatusType = st.Type,
+                    RemainingSeconds = st.RemainingSeconds,
+                    TotalSeconds = 0f,
+                    Accent = isDebuff ? CosmicTheme.Life : CosmicTheme.Cyan
+                };
+
+                if (isDebuff) outNegative.Add(entry);
+                else outPositive.Add(entry);
+            }
+        }
+
+        private void ApplyVisuals()
+        {
+            bool hasPos = _positiveItems.Count > 0;
+            bool hasNeg = _negativeItems.Count > 0;
+
+            float posRowY = 0f;
+            float negRowY = hasPos ? -(SlotSize + SlotGap) : 0f;
+
+            BindRow(_positiveSlots, _positiveItems, posRowY);
+            BindRow(_negativeSlots, _negativeItems, negRowY);
+
+            if (!hasPos && !hasNeg && _tooltipRt != null && _tooltipRt.gameObject.activeSelf)
+                _tooltipRt.gameObject.SetActive(false);
+        }
+
+        private void BindRow(List<EffectSlotUi> slots, List<HeroActiveEffectViewData> items, float rowY)
+        {
+            for (int i = 0; i < slots.Count; i++)
+            {
+                var ui = slots[i];
+                if (i >= items.Count)
+                {
+                    ui.Data = null;
+                    if (ui.Root.activeSelf) ui.Root.SetActive(false);
+                    continue;
+                }
+
+                var d = items[i];
+                ui.Data = d;
+                if (!ui.Root.activeSelf) ui.Root.SetActive(true);
+                ui.Rt.anchoredPosition = new Vector2(i * (SlotSize + SlotGap), rowY);
+
+                Texture2D tex = LoadEffectTexture(d);
+                ui.Icon.texture = tex;
+                ui.Icon.color = tex != null ? Color.white : new Color(d.Accent.r, d.Accent.g, d.Accent.b, 0.85f);
+
+                bool isDebuff = d.Kind == HeroEffectKind.Debuff;
+                ui.FrameBg.color = isDebuff
+                    ? new Color(0.16f, 0.03f, 0.06f, 0.90f)
+                    : (d.Kind == HeroEffectKind.Potion
+                        ? new Color(0.05f, 0.12f, 0.10f, 0.90f)
+                        : new Color(0.04f, 0.08f, 0.16f, 0.90f));
+                ui.FrameOutline.effectColor = CosmicTheme.WithAlpha(d.Accent, 0.90f);
+                if (ui.KindPip != null) ui.KindPip.color = d.Accent;
+
+                if (ui.SweepOverlay != null)
+                {
+                    if (d.TotalSeconds > 0.1f && d.RemainingSeconds > 0f)
+                    {
+                        float elapsed = 1f - Mathf.Clamp01(d.RemainingSeconds / d.TotalSeconds);
+                        ui.SweepOverlay.fillAmount = elapsed;
+                    }
+                    else
+                    {
+                        ui.SweepOverlay.fillAmount = 0f;
+                    }
+                }
+
+                string timerTxt = d.FormatBadgeTimer();
+                if (ui.TimerText.text != timerTxt) ui.TimerText.text = timerTxt;
+                ui.TimerText.color = isDebuff ? new Color(1f, 0.82f, 0.85f) : Color.white;
+            }
+        }
+
+        private void AnimateUrgentDebuffs()
+        {
+            if (HudUiKit.CheapMotion) return;
+            float pulse = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 8f);
+            for (int i = 0; i < _negativeSlots.Count; i++)
+            {
+                var ui = _negativeSlots[i];
+                if (ui == null || !ui.Root.activeSelf || ui.Data == null) continue;
+                bool urgent = ui.Data.RemainingSeconds > 0f && ui.Data.RemainingSeconds <= 3.5f;
+                ui.FrameOutline.effectColor = CosmicTheme.WithAlpha(CosmicTheme.Life, urgent ? pulse : 0.90f);
+            }
+        }
+
+        private void UpdateHoverTooltip()
+        {
+            if (_tooltipRt == null) return;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse == null) return;
+            Vector2 mp = mouse.position.ReadValue();
+            Camera cam = (_canvas == null || _canvas.renderMode == RenderMode.ScreenSpaceOverlay) ? null : _canvas.worldCamera;
+
+            EffectSlotUi hovered = FindHoveredSlot(_positiveSlots, mp, cam) ?? FindHoveredSlot(_negativeSlots, mp, cam);
+            if (hovered == null || hovered.Data == null)
+            {
+                if (_tooltipRt.gameObject.activeSelf) _tooltipRt.gameObject.SetActive(false);
+                return;
+            }
+
+            var d = hovered.Data;
+            _tooltipTitle.text = d.Title;
+            _tooltipTitle.color = d.Accent;
+            _tooltipBody.text = !string.IsNullOrEmpty(d.Summary) ? d.Summary : "";
+            _tooltipBody.gameObject.SetActive(!string.IsNullOrEmpty(d.Summary));
+            _tooltipTime.text = d.FormatDetailedTimer();
+
+            _tooltipRt.anchoredPosition = new Vector2(
+                hovered.Rt.anchoredPosition.x,
+                hovered.Rt.anchoredPosition.y - SlotSize - CosmicTheme.Space8);
+            _tooltipRt.SetAsLastSibling();
+            if (!_tooltipRt.gameObject.activeSelf) _tooltipRt.gameObject.SetActive(true);
+        }
+
+        private static EffectSlotUi FindHoveredSlot(List<EffectSlotUi> slots, Vector2 mp, Camera cam)
+        {
+            for (int i = 0; i < slots.Count; i++)
+            {
+                var s = slots[i];
+                if (s == null || !s.Root.activeSelf || s.Data == null) continue;
+                if (RectTransformUtility.RectangleContainsScreenPoint(s.Rt, mp, cam))
+                    return s;
+            }
+            return null;
+        }
+
+        private EffectSlotUi CreateSlot(string name)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(_rootRt, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.sizeDelta = new Vector2(SlotSize, SlotSize);
+
+            var bg = go.GetComponent<Image>();
+            bg.color = new Color(0.04f, 0.07f, 0.14f, 0.90f);
+            bg.raycastTarget = false;
+
+            var outline = go.AddComponent<Outline>();
+            outline.effectColor = CosmicTheme.WithAlpha(CosmicTheme.Cyan, 0.85f);
+            outline.effectDistance = new Vector2(1.4f, -1.4f);
+
+            var aura = CosmicTheme.AddNeonBehind(go.transform, CosmicNeonStyle.Tile, "Aura");
+            if (aura != null) { aura.Radius = 7f; aura.GlowPad = 7f; }
+
+            var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
+            iconGo.transform.SetParent(go.transform, false);
+            var irt = (RectTransform)iconGo.transform;
+            irt.anchorMin = Vector2.zero;
+            irt.anchorMax = Vector2.one;
+            irt.offsetMin = new Vector2(3f, 3f);
+            irt.offsetMax = new Vector2(-3f, -3f);
+            var icon = iconGo.GetComponent<RawImage>();
+            icon.raycastTarget = false;
+
+            var sweepGo = new GameObject("Sweep", typeof(RectTransform), typeof(Image));
+            sweepGo.transform.SetParent(go.transform, false);
+            var srt = (RectTransform)sweepGo.transform;
+            srt.anchorMin = Vector2.zero;
+            srt.anchorMax = Vector2.one;
+            srt.offsetMin = new Vector2(3f, 3f);
+            srt.offsetMax = new Vector2(-3f, -3f);
+            var sweep = sweepGo.GetComponent<Image>();
+            sweep.sprite = HudUiKit.WhiteSprite;
+            sweep.type = Image.Type.Filled;
+            sweep.fillMethod = Image.FillMethod.Radial360;
+            sweep.fillOrigin = (int)Image.Origin360.Top;
+            sweep.fillClockwise = true;
+            sweep.fillAmount = 0f;
+            sweep.color = new Color(0.01f, 0.02f, 0.05f, 0.56f);
+            sweep.raycastTarget = false;
+
+            // Pequeno indicador de cor no canto superior esquerdo (Buff/Poção/Debuff)
+            var pipGo = new GameObject("KindPip", typeof(RectTransform), typeof(Image));
+            pipGo.transform.SetParent(go.transform, false);
+            var prt = (RectTransform)pipGo.transform;
+            prt.anchorMin = prt.anchorMax = new Vector2(0f, 1f);
+            prt.pivot = new Vector2(0f, 1f);
+            prt.anchoredPosition = new Vector2(3f, -3f);
+            prt.sizeDelta = new Vector2(6f, 6f);
+            var pip = pipGo.GetComponent<Image>();
+            pip.color = CosmicTheme.Cyan;
+            pip.raycastTarget = false;
+
+            // Pílula de tempo no rodapé do ícone
+            var timerBgGo = new GameObject("TimerBg", typeof(RectTransform), typeof(Image));
+            timerBgGo.transform.SetParent(go.transform, false);
+            var tbrt = (RectTransform)timerBgGo.transform;
+            tbrt.anchorMin = new Vector2(0f, 0f);
+            tbrt.anchorMax = new Vector2(1f, 0f);
+            tbrt.pivot = new Vector2(0.5f, 0f);
+            tbrt.anchoredPosition = new Vector2(0f, 1f);
+            tbrt.sizeDelta = new Vector2(-4f, 14f);
+            var tbImg = timerBgGo.GetComponent<Image>();
+            tbImg.color = new Color(0.02f, 0.03f, 0.07f, 0.84f);
+            tbImg.raycastTarget = false;
+
+            var tGo = new GameObject("TimerTxt", typeof(RectTransform));
+            tGo.transform.SetParent(timerBgGo.transform, false);
+            var trt = (RectTransform)tGo.transform;
+            trt.anchorMin = Vector2.zero;
+            trt.anchorMax = Vector2.one;
+            trt.offsetMin = Vector2.zero;
+            trt.offsetMax = Vector2.zero;
+            var timerText = tGo.AddComponent<Text>();
+            timerText.font = _font;
+            timerText.fontSize = 10;
+            timerText.fontStyle = FontStyle.Bold;
+            timerText.alignment = TextAnchor.MiddleCenter;
+            timerText.color = Color.white;
+            timerText.raycastTarget = false;
+            var sh = tGo.AddComponent<Shadow>();
+            sh.effectColor = new Color(0f, 0f, 0f, 0.92f);
+            sh.effectDistance = new Vector2(1f, -1f);
+
+            go.SetActive(false);
+            return new EffectSlotUi
+            {
+                Root = go,
+                Rt = rt,
+                Aura = aura,
+                FrameBg = bg,
+                FrameOutline = outline,
+                Icon = icon,
+                SweepOverlay = sweep,
+                KindPip = pip,
+                TimerText = timerText
+            };
+        }
+
+        private void BuildTooltip()
+        {
+            var go = new GameObject("HeroEffectTooltip", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(_rootRt, false);
+            _tooltipRt = (RectTransform)go.transform;
+            _tooltipRt.anchorMin = _tooltipRt.anchorMax = new Vector2(0f, 1f);
+            _tooltipRt.pivot = new Vector2(0f, 1f);
+            _tooltipRt.sizeDelta = new Vector2(256f, 64f);
+            var bg = go.GetComponent<Image>();
+            bg.color = new Color(0.03f, 0.05f, 0.11f, 0.94f);
+            bg.raycastTarget = false;
+
+            _tooltipAura = CosmicTheme.AddNeonBehind(go.transform, CosmicNeonStyle.Card, "TipAura");
+            if (_tooltipAura != null) _tooltipAura.Radius = 7f;
+
+            var vlg = go.AddComponent<VerticalLayoutGroup>();
+            vlg.padding = new RectOffset(12, 12, 8, 8);
+            vlg.spacing = 4f;
+            vlg.childAlignment = TextAnchor.UpperLeft;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            var fit = go.AddComponent<ContentSizeFitter>();
+            fit.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            _tooltipTitle = CreateTooltipLabel(go.transform, "Title", 13, FontStyle.Bold, CosmicTheme.Gold);
+            _tooltipBody = CreateTooltipLabel(go.transform, "Body", 11, FontStyle.Normal, CosmicTheme.TextBody);
+            _tooltipTime = CreateTooltipLabel(go.transform, "Time", 10, FontStyle.Bold, CosmicTheme.Cyan);
+            go.SetActive(false);
+        }
+
+        private Text CreateTooltipLabel(Transform parent, string name, int size, FontStyle style, Color col)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var t = go.AddComponent<Text>();
+            t.font = _font;
+            t.fontSize = size;
+            t.fontStyle = style;
+            t.color = col;
+            t.alignment = TextAnchor.UpperLeft;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.raycastTarget = false;
+            return t;
+        }
+
+        public static Texture2D LoadEffectTexture(HeroActiveEffectViewData d)
+        {
+            if (d == null) return null;
+            if (!string.IsNullOrEmpty(d.IconResourcePath))
+            {
+                var t = LoadCachedTexture(d.IconResourcePath);
+                if (t != null) return t;
+            }
+            if (d.StatusType != StatusEffectType.None)
+            {
+                bool isDebuff = d.Kind == HeroEffectKind.Debuff;
+                string fallback = ResolveStatusFallbackResourcePath(d.StatusType, isDebuff);
+                if (!string.IsNullOrEmpty(fallback))
+                    return LoadCachedTexture(fallback);
+            }
+            return null;
+        }
+
+        private static Texture2D LoadCachedTexture(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            if (TextureCache.TryGetValue(path, out var cached) && cached != null) return cached;
+            var loaded = Resources.Load<Texture2D>(path);
+            if (loaded != null) TextureCache[path] = loaded;
+            return loaded;
+        }
+
+        public static string ResolveStatusIconResourcePath(StatusEffectType type, bool isDebuff)
+        {
+            if (isDebuff)
+                return $"Textures/VFX/Debuffs/sigil_{type.ToString().ToLowerInvariant()}";
+
+            return ResolveStatusArtPath(type);
+        }
+
+        private static string ResolveStatusFallbackResourcePath(StatusEffectType type, bool isDebuff)
+        {
+            return isDebuff ? ResolveStatusArtPath(type) : $"Textures/VFX/Debuffs/sigil_{type.ToString().ToLowerInvariant()}";
+        }
+
+        private static string ResolveStatusArtPath(StatusEffectType type)
+        {
+            switch (type)
+            {
+                case StatusEffectType.Protect:
+                case StatusEffectType.Shield: return "Textures/UI/StatusEffects/status_01_protect";
+                case StatusEffectType.Shell: return "Textures/UI/StatusEffects/status_02_shell";
+                case StatusEffectType.Haste: return "Textures/UI/StatusEffects/status_03_haste";
+                case StatusEffectType.Regen: return "Textures/UI/StatusEffects/status_04_regen";
+                case StatusEffectType.Reraise: return "Textures/UI/StatusEffects/status_05_reraise";
+                case StatusEffectType.Reflect: return "Textures/UI/StatusEffects/status_06_reflect";
+                case StatusEffectType.Float: return "Textures/UI/StatusEffects/status_07_float";
+                case StatusEffectType.Invisible: return "Textures/UI/StatusEffects/status_08_invisible";
+                case StatusEffectType.Faith: return "Textures/UI/StatusEffects/status_09_faith_up";
+                case StatusEffectType.Poison: return "Textures/UI/StatusEffects/status_10_poison";
+                case StatusEffectType.Blind: return "Textures/UI/StatusEffects/status_11_blind";
+                case StatusEffectType.Silence: return "Textures/UI/StatusEffects/status_12_silence";
+                case StatusEffectType.Slow: return "Textures/UI/StatusEffects/status_13_slow";
+                case StatusEffectType.Stop: return "Textures/UI/StatusEffects/status_14_stop";
+                case StatusEffectType.Immobilize: return "Textures/UI/StatusEffects/status_15_immobilize";
+                case StatusEffectType.Disable: return "Textures/UI/StatusEffects/status_16_disable";
+                case StatusEffectType.Sleep: return "Textures/UI/StatusEffects/status_17_sleep";
+                case StatusEffectType.Petrify: return "Textures/UI/StatusEffects/status_18_petrify";
+                case StatusEffectType.Confuse: return "Textures/UI/StatusEffects/status_19_confuse";
+                case StatusEffectType.Berserk: return "Textures/UI/StatusEffects/status_20_berserk";
+                case StatusEffectType.Charm: return "Textures/UI/StatusEffects/status_21_charm";
+                case StatusEffectType.Doom: return "Textures/UI/StatusEffects/status_22_doom";
+                case StatusEffectType.Toad: return "Textures/UI/StatusEffects/status_23_toad";
+                case StatusEffectType.Undead: return "Textures/UI/StatusEffects/status_24_undead";
+                case StatusEffectType.Atheist: return "Textures/UI/StatusEffects/status_25_atheist";
+                default: return $"Textures/VFX/Debuffs/sigil_{type.ToString().ToLowerInvariant()}";
+            }
+        }
+
+        public static string GetStatusDisplayName(StatusEffectType type)
+        {
+            switch (type)
+            {
+                case StatusEffectType.Protect: return "Campo Físico";
+                case StatusEffectType.Shell: return "Campo Arcano";
+                case StatusEffectType.Shield: return "Escudo Protetor";
+                case StatusEffectType.Haste: return "Aceleração";
+                case StatusEffectType.Regen: return "Nanoregeneração";
+                case StatusEffectType.Reraise: return "Backup Vital";
+                case StatusEffectType.Reflect: return "Espelho de Fase";
+                case StatusEffectType.Float: return "Antigravidade";
+                case StatusEffectType.Invisible: return "Camuflagem";
+                case StatusEffectType.Faith: return "Super-Sintonia";
+                case StatusEffectType.Burn: return "Queimadura";
+                case StatusEffectType.Poison: return "Radiação";
+                case StatusEffectType.Slow: return "Desaceleração";
+                case StatusEffectType.Stun: return "Atordoamento";
+                case StatusEffectType.Blind: return "Cegueira Óptica";
+                case StatusEffectType.Silence: return "Silêncio";
+                case StatusEffectType.Sleep: return "Hibernação";
+                case StatusEffectType.Immobilize: return "Imobilizado";
+                case StatusEffectType.Disable: return "Travamento Motor";
+                case StatusEffectType.Stop: return "Estase";
+                case StatusEffectType.Petrify: return "Cristalização";
+                case StatusEffectType.Confuse: return "Confusão";
+                case StatusEffectType.Berserk: return "Fúria Neural";
+                case StatusEffectType.Charm: return "Sedução Neural";
+                case StatusEffectType.Doom: return "Sentença";
+                case StatusEffectType.Toad: return "Mutação";
+                case StatusEffectType.Undead: return "Necro-Vírus";
+                case StatusEffectType.Atheist: return "Corte de Sinal";
+                default: return type.ToString();
+            }
+        }
+
+        public static string GetStatusDescription(StatusEffectType type)
+        {
+            switch (type)
+            {
+                case StatusEffectType.Protect: return "Reduz em 33% o dano físico recebido.";
+                case StatusEffectType.Shell: return "Reduz em 33% o dano mágico recebido.";
+                case StatusEffectType.Shield: return "Absorve parte do dano recebido.";
+                case StatusEffectType.Haste: return "Aumenta a velocidade de ação e recarga.";
+                case StatusEffectType.Regen: return "Recupera vida continuamente ao longo do tempo.";
+                case StatusEffectType.Reraise: return "Revive automaticamente ao cair a 0 HP.";
+                case StatusEffectType.Reflect: return "Rebate o próximo feitiço inimigo.";
+                case StatusEffectType.Float: return "Flutua acima do solo, imune a efeitos terrestres.";
+                case StatusEffectType.Invisible: return "Oculto à visão inimiga; próximo golpe com bônus.";
+                case StatusEffectType.Faith: return "Potencializa dano mágico e curas.";
+                case StatusEffectType.Burn: return "Sofre dano de fogo contínuo.";
+                case StatusEffectType.Poison: return "Sofre dano contínuo de veneno/radiação.";
+                case StatusEffectType.Slow: return "Reduz a velocidade de movimento e ataque.";
+                case StatusEffectType.Stun: return "Atordoado; impedido de agir temporariamente.";
+                case StatusEffectType.Blind: return "Reduz drasticamente a precisão dos ataques físicos.";
+                case StatusEffectType.Silence: return "Impede o uso de habilidades e magias.";
+                case StatusEffectType.Sleep: return "Adormecido até receber dano físico.";
+                case StatusEffectType.Immobilize: return "Preso ao chão; não consegue se mover.";
+                case StatusEffectType.Disable: return "Impedido de atacar ou usar habilidades.";
+                case StatusEffectType.Stop: return "Tempo congelado: sem movimento nem ações.";
+                case StatusEffectType.Petrify: return "Cristalizado em estátua inativa.";
+                case StatusEffectType.Confuse: return "Age de forma desorientada.";
+                case StatusEffectType.Berserk: return "Ataque elevado, porém fora de controle.";
+                case StatusEffectType.Charm: return "Sob influência inimiga.";
+                case StatusEffectType.Doom: return "Contagem regressiva fatal.";
+                case StatusEffectType.Toad: return "Transformado; habilidades bloqueadas.";
+                case StatusEffectType.Undead: return "Efeitos de cura causam dano.";
+                case StatusEffectType.Atheist: return "Anula bônus mágicos e de sintonia.";
+                default: return "Efeito ativo.";
+            }
+        }
+    }
+}

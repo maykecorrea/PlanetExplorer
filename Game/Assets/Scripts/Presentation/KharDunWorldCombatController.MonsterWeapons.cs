@@ -14,11 +14,14 @@ namespace PlanetDiscover.Presentation
             public bool HasPendingArmedAction;
         }
 
+        private int _armedMonsterVariantCursor;
+
         private void ArmWorldEnemy(WorldEnemy e)
         {
             if (e == null || e.T == null) return;
             if (e.IsBoss) return; // chefes de corpo especial (caranguejo etc.) ficam de fora
-            var rig = MonsterWeaponRig.AttachIfArmed(e.T.gameObject, e.SpeciesId, e.Level);
+            int variantIndex = MonsterWeaponCatalog.IsHumanoidCompatible(e.SpeciesId) ? _armedMonsterVariantCursor++ : -1;
+            var rig = MonsterWeaponRig.AttachIfArmed(e.T.gameObject, e.SpeciesId, e.Level, variantIndex);
             e.WeaponRig = rig;
             e.Armed = rig != null ? MonsterWeaponCombat.Bind(e.T.gameObject, rig) : null;
             if (e.Armed != null)

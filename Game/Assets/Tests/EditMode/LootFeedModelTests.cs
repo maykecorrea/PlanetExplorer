@@ -349,17 +349,17 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void Rows_SizedToContent_LongNamesWrapToTwoLines_NeverEllipsis()
         {
-            Assert.AreEqual(380f, LootFeedLayout.MaxRowWidth, 0.01f, "largura máxima ~380 px");
+            Assert.AreEqual(480f, LootFeedLayout.MaxRowWidth, 0.01f, "largura máxima ~480 px");
             foreach (float pad in new[] { LootFeedLayout.RowPadLeft, LootFeedLayout.RowPadRight, LootFeedLayout.RowPadY, LootFeedLayout.SlotGap, LootFeedLayout.AmountGap })
                 Assert.That(pad == 8f || pad == 12f || pad == 16f, "padding na escala 8/12/16");
-            float x1 = LootFeedLayout.EstimateTextWidth("x1", LootFeedLayout.NameFontSize);
+            float x1 = LootFeedLayout.EstimateTextWidth("x1", LootFeedLayout.AmountFontSize);
             Assert.AreEqual(1, LootFeedLayout.NameLines("Poção de Vida", x1));
-            Assert.AreEqual(1, LootFeedLayout.NameLines("Mochila Médica Nível 2", x1), "cabe inteiro numa linha de até 380 px");
+            Assert.AreEqual(1, LootFeedLayout.NameLines("Mochila Médica Nível 2", x1), "cabe inteiro numa linha de até 480 px");
             Assert.AreEqual(2, LootFeedLayout.NameLines("Mochila Médica Nível 2 (50 espaços) de Couro Reforçado do Koor", x1));
             Assert.AreEqual(LootFeedLayout.RowHeight, LootFeedLayout.RowHeightForLines(1), 0.01f);
             Assert.Greater(LootFeedLayout.RowHeightForLines(2), LootFeedLayout.RowHeight, "2 linhas: a linha cresce");
             Assert.LessOrEqual(LootFeedLayout.RowPadLeft + LootFeedLayout.SlotSize + LootFeedLayout.SlotGap + LootFeedLayout.NameMaxWidth(x1)
-                + LootFeedLayout.AmountGap + x1 + LootFeedLayout.RowPadRight, 380.01f);
+                + LootFeedLayout.AmountGap + x1 + LootFeedLayout.RowPadRight, LootFeedLayout.MaxRowWidth + 0.01f);
 
             var ov = LootFeedOverlay.Ensure();
             try
@@ -376,7 +376,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(longName, name.text, "nome inteiro, sem cortar");
                 Assert.AreEqual(WhiteSpace.Normal, name.style.whiteSpace.value, "quebra em 2 linhas");
                 Assert.AreNotEqual(TextOverflow.Ellipsis, name.style.textOverflow.value, "nunca reticências");
-                Assert.AreEqual(380f, row.style.maxWidth.value.value, 0.01f);
+                Assert.AreEqual(LootFeedLayout.MaxRowWidth, row.style.maxWidth.value.value, 0.01f);
                 Assert.AreEqual(StyleKeyword.Auto, row.style.left.keyword, "largura sob medida, ancorada à direita");
                 Assert.Greater(ov.RowEstimatedHeightAt(0), LootFeedLayout.RowHeight, "nome longo: linha mais alta");
                 Assert.AreEqual(LootFeedLayout.RowHeight, ov.RowEstimatedHeightAt(1), 0.01f);

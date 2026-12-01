@@ -1,6 +1,6 @@
 # Armas dos monstros (feat/monster-weapons)
 
-Armas só a partir do **nível 4**. Níveis 1–3 ficam desarmados. Bestas, caranguejos, olhos e dragões sem mãos não recebem arma de empunhadura.
+**Decisão do diretor (30/11/2026):** **todos** os monstros humanoides (a partir do **nível 1**, `MinArmedLevel = 1`) empunham as 8 armas de `BlenderSource/weapons/monstros` (`1.glb..7.glb`, `8a.glb` + `8b.glb`), rotacionando entre as 8 armas por instância (`TryGetLoadoutForInstance`) para que todas apareçam nos humanoides já existentes no jogo (repetindo naturalmente). Bestas, caranguejos, olhos e dragões sem mãos continuam sem arma de empunhadura.
 
 A 8ª arma são **duas adagas** (malhas A e B): uma na mão direita, outra na esquerda, com golpes alternados e o finisher cruzado.
 

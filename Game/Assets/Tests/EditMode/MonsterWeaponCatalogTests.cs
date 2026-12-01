@@ -8,29 +8,43 @@ namespace PlanetDiscover.Tests.EditMode
     public class MonsterWeaponCatalogTests
     {
         [Test]
-        public void MinArmedLevel_IsFour()
+        public void MinArmedLevel_IsOne()
         {
-            Assert.AreEqual(4, MonsterWeaponCatalog.MinArmedLevel);
+            Assert.AreEqual(1, MonsterWeaponCatalog.MinArmedLevel);
         }
 
         [Test]
-        public void LevelsOneToThree_NeverWieldAWeapon_EvenOnCompatibleSpecies()
+        public void AllLevelsOneAndAbove_CompatibleHumanoidsAreArmed()
         {
             string[] samples =
             {
-                "khardun_scout_strong", "cavern_stone_monster", "monster_colosso_pedra_general",
-                "monster_abyssal_paladin", "tide_weaver", "rift_corsair_raider"
+                "khardun_scout_weak", "khardun_scout_strong", "cavern_stone_monster",
+                "monster_colosso_pedra_general", "monster_abyssal_paladin", "tide_weaver", "rift_corsair_raider"
             };
-            for (int lv = 1; lv <= 3; lv++)
+            for (int lv = 1; lv <= 5; lv++)
             {
                 foreach (var id in samples)
                 {
-                    Assert.IsFalse(MonsterWeaponCatalog.ShouldWieldWeapon(id, lv),
-                        $"{id} Nv.{lv} deveria ficar desarmado.");
-                    Assert.IsFalse(MonsterWeaponCatalog.TryGetLoadout(id, lv, out _),
-                        $"{id} Nv.{lv} não pode receber loadout.");
+                    Assert.IsTrue(MonsterWeaponCatalog.ShouldWieldWeapon(id, lv),
+                        $"{id} Nv.{lv} deveria estar armado.");
+                    Assert.IsTrue(MonsterWeaponCatalog.TryGetLoadout(id, lv, out var lo) && lo.Weapon != null,
+                        $"{id} Nv.{lv} precisa receber loadout armado.");
                 }
             }
+        }
+
+        [Test]
+        public void InstanceVariantRotation_DistributesAllEightWeaponsAcrossHumanoidSpawns()
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < MonsterWeaponCatalog.AllWeaponIds.Length; i++)
+            {
+                Assert.IsTrue(MonsterWeaponCatalog.TryGetLoadoutForInstance("khardun_scout_weak", 1, i, out var lo) && lo.Weapon != null);
+                seen.Add(lo.WeaponId);
+            }
+            Assert.AreEqual(8, seen.Count, "Todas as 8 armas (incluindo o par de adagas A/B) devem aparecer nos humanoides de Khar-Dûn.");
+            Assert.IsFalse(MonsterWeaponCatalog.TryGetLoadoutForInstance("khardun_lava_crab", 10, 0, out _),
+                "Bestas/caranguejos sem mãos continuam sem arma.");
         }
 
         [Test]

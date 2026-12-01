@@ -9,15 +9,16 @@ namespace PlanetDiscover.Presentation.UI
     public enum CrystalHintKind
     {
         Life = 0,
-        Mana = 1
+        Mana = 1,
+        BaseRest = 2
     }
 
     /// <summary>
-    /// Regras das dicas de Cristal de Vida / Mana: limiar, disparo na queda,
+    /// Regras das dicas de Cristal de Vida / Mana e Base no Mapa: limiar, disparo na queda,
     /// tecla atual do rebind e identificação das poções já existentes no catálogo.
     /// Não cria um sistema novo de itens — usa pot_heal* (vida) e pot_mana* (mana).
-    /// Não há atalho dedicado de mana no rebind: só GameInputAction.Potion (vida, padrão R).
-    /// A poção de mana usa o slot da barra de consumíveis (T/G/V, ou R se for o único item).
+    /// Quando a vida cai abaixo do limiar, também dispara 1 única vez a revelação da Base no mapa
+    /// com aviso + checkbox "Não visualizar mais esta dica".
     /// </summary>
     public static class VitalCrystalHintRules
     {
@@ -25,6 +26,7 @@ namespace PlanetDiscover.Presentation.UI
         public const float MpThreshold = 0.25f;
         public const string LifeVerb = "Usar Cristal de Vida";
         public const string ManaVerb = "Usar Cristal de Mana";
+        public const string BaseRestVerb = "Base marcada no mapa — descanse lá para encher sua vida";
         public const string DismissLabel = "Não visualizar mais esta dica";
         public const int CorteSoberanoMpCost = 1;
 
@@ -46,8 +48,16 @@ namespace PlanetDiscover.Presentation.UI
             return itemId.StartsWith("pot_mana", StringComparison.OrdinalIgnoreCase);
         }
 
-        public static string VerbOf(CrystalHintKind kind) =>
-            kind == CrystalHintKind.Life ? LifeVerb : ManaVerb;
+        public static string VerbOf(CrystalHintKind kind)
+        {
+            switch (kind)
+            {
+                case CrystalHintKind.Life: return LifeVerb;
+                case CrystalHintKind.Mana: return ManaVerb;
+                case CrystalHintKind.BaseRest: return BaseRestVerb;
+                default: return LifeVerb;
+            }
+        }
 
         public static string FormatMessage(string keycap, CrystalHintKind kind) =>
             InputBindingMap.FormatInteractPrompt(keycap, VerbOf(kind));
@@ -56,32 +66,19 @@ namespace PlanetDiscover.Presentation.UI
         public static string ResolveLifeKeycap() =>
             GameInputBindings.KeycapOf(GameInputAction.Potion);
 
-        /// <summary>
-        /// Tecla do slot da barra de consumíveis que está com poção/cristal de mana.
-        /// Se a barra ainda não atribuiu, prevê pela ordem de AutoFill (vida primeiro, mana depois).
-        /// Sem item e sem sessão, usa o 2º slot (T) — convenção do jogo, pois R é a poção de vida.
-        /// </summary>
+        /// <summary>Tecla atual do minimapa (padrão: N) exibida na dica única da Base marcada no mapa.</summary>
+        public static string ResolveBaseMapKeycap()
+        {
+            string bound = GameInputBindings.KeycapOf(GameInputAction.Minimap);
+            return !string.IsNullOrEmpty(bound) ? bound : "N";
+        }
+
+        /// <summary>Tecla atual do rebind de Poção de Mana (padrão: T).</summary>
         public static string ResolveManaKeycap(GameSession session, HudConsumableQuickBar bar)
         {
-            if (bar != null)
-            {
-                for (int i = 0; i < HudConsumableQuickBar.SlotCount; i++)
-                {
-                    if (IsManaCrystalItem(bar.ItemIdAt(i)))
-                        return HudConsumableQuickBar.KeycapLabel(i);
-                }
-            }
-
-            if (session != null)
-            {
-                var ids = HudConsumableQuickBar.ListUsableConsumables(session);
-                for (int i = 0; i < ids.Count && i < HudConsumableQuickBar.SlotCount; i++)
-                {
-                    if (IsManaCrystalItem(ids[i]))
-                        return HudConsumableQuickBar.KeycapLabel(i);
-                }
-            }
-
+            string bound = GameInputBindings.KeycapOf(GameInputAction.ManaPotion);
+            if (!string.IsNullOrEmpty(bound))
+                return bound;
             return HudConsumableQuickBar.KeycapLabel(1);
         }
 
@@ -121,7 +118,8 @@ namespace PlanetDiscover.Presentation.UI
 
     /// <summary>
     /// Dispara a dica uma vez por queda abaixo do limiar. Esconde quando o vital sobe
-    /// de novo ou quando o item é usado. Respeita a preferência local (HP e MP separados).
+    /// de novo ou quando o item é usado. Respeita a preferência local (HP, MP e Base separados).
+    /// Na 1ª queda de vida baixa, também dispara 1 única vez a marcação/revelação da Base no mapa.
     /// </summary>
     public sealed class VitalCrystalHintTracker
     {
@@ -129,17 +127,36 @@ namespace PlanetDiscover.Presentation.UI
         private bool _manaWasLow;
         private bool _lifeVisible;
         private bool _manaVisible;
+        private bool _baseRestVisible;
+        private bool _baseRestTriggeredThisRun;
+        private bool _baseMapRevealed;
         private int _prevLifeCount = -1;
         private int _prevManaCount = -1;
 
         public bool LifeVisible => _lifeVisible;
         public bool ManaVisible => _manaVisible;
+        public bool BaseRestVisible => _baseRestVisible;
+        public bool BaseMapRevealed => _baseMapRevealed || GameSettingsManager.BaseHealHintTriggeredOnce;
+
+        public event Action OnBaseRevealTriggered;
 
         public void Reset()
         {
             _lifeWasLow = _manaWasLow = false;
-            _lifeVisible = _manaVisible = false;
+            _lifeVisible = _manaVisible = _baseRestVisible = false;
+            _baseRestTriggeredThisRun = false;
+            _baseMapRevealed = false;
             _prevLifeCount = _prevManaCount = -1;
+        }
+
+        public void DismissBaseRest()
+        {
+            _baseRestVisible = false;
+        }
+
+        public void NotifyRestedAtBase()
+        {
+            _baseRestVisible = false;
         }
 
         public void Tick(int hp, int maxHp, int mp, int maxMp, bool usedLifeItem, bool usedManaItem)
@@ -166,6 +183,21 @@ namespace PlanetDiscover.Presentation.UI
                 _lifeVisible = false;
             else if (!_lifeWasLow)
                 _lifeVisible = true;
+
+            if (!low || !GameSettingsManager.ShowBaseHealHint)
+            {
+                _baseRestVisible = false;
+            }
+            else if (!_lifeWasLow && !_baseRestTriggeredThisRun && !GameSettingsManager.BaseHealHintTriggeredOnce)
+            {
+                _baseRestTriggeredThisRun = true;
+                _baseMapRevealed = true;
+                GameSettingsManager.MarkBaseHealHintTriggeredOnce();
+                if (GameSettingsManager.ShowBaseHealHint)
+                    _baseRestVisible = true;
+                OnBaseRevealTriggered?.Invoke();
+            }
+
             _lifeWasLow = low;
         }
 

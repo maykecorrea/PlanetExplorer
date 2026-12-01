@@ -42,7 +42,6 @@ namespace PlanetDiscover.Core.Story
         Jump = 26,
         SurfaceDodge = 27,
         Crouch = 28,
-        WeaponStance = 29,
         WeaponCombo = 30,
         ShipLanding = 31,
         Bestiary = 32,
@@ -53,6 +52,8 @@ namespace PlanetDiscover.Core.Story
         Consumables = 37,
         Journal = 38,
         PartyAI = 39,
+        Sprint = 40,
+        ManaPotion = 41,
 
         // Somente exibição (não existem em GameInputAction).
         ClickMove = 100,
@@ -162,11 +163,10 @@ namespace PlanetDiscover.Core.Story
                 case TutorialKeyAction.Map: return "M";
                 case TutorialKeyAction.QuickSave: return "F5";
                 case TutorialKeyAction.CycleUnit: return "Tab";
-                case TutorialKeyAction.Walk: return "Ctrl";
+                case TutorialKeyAction.Walk: return "Alt";
                 case TutorialKeyAction.Jump: return "Espaço";
                 case TutorialKeyAction.SurfaceDodge: return "V";
                 case TutorialKeyAction.Crouch: return "X";
-                case TutorialKeyAction.WeaponStance: return "Z";
                 case TutorialKeyAction.WeaponCombo: return "G";
                 case TutorialKeyAction.ShipLanding: return "L";
                 case TutorialKeyAction.Bestiary: return "B";
@@ -177,6 +177,8 @@ namespace PlanetDiscover.Core.Story
                 case TutorialKeyAction.Consumables: return "H";
                 case TutorialKeyAction.Journal: return "J";
                 case TutorialKeyAction.PartyAI: return "Y";
+                case TutorialKeyAction.Sprint: return "Ctrl";
+                case TutorialKeyAction.ManaPotion: return "T";
 
                 case TutorialKeyAction.ClickMove: return "Clique (mover)";
                 case TutorialKeyAction.AttackClick: return "Clique";

@@ -101,6 +101,8 @@ namespace PlanetDiscover.Presentation
         private HeroRuntimeSpawnAndLocomotion.SpawnedHeroRig _heroRig;
         private Transform _heroActor;
         private float _currentFloorY = 0.232f;
+        private PetCompanionController _petController;
+        public PetCompanionController PetController => _petController;
 
         private GameObject _deck1RoomRoot;
         private GameObject _deck2RoomRoot;
@@ -344,7 +346,30 @@ namespace PlanetDiscover.Presentation
             }
 
             if (_deckBannerText != null) _deckBannerText.text = deckLabel;
+            _petController?.NotifyHeroTeleported();
+            UpdatePetCompanion(0f);
             ShowToast($"Elevador: {deckLabel}");
+        }
+
+        private void EnsurePetController()
+        {
+            if (_petController != null) return;
+            _petController = gameObject.GetComponent<PetCompanionController>()
+                ?? gameObject.AddComponent<PetCompanionController>();
+            _petController.EnsureRoot(transform);
+        }
+
+        private float SamplePetGroundY(Vector3 worldPos)
+        {
+            float fallbackY = IsPointWalkableOnActiveDeck(worldPos, out float navY) ? navY : _currentFloorY;
+            return HeroRuntimeSpawnAndLocomotion.SampleGroundY(worldPos, fallbackY, _heroActor, null);
+        }
+
+        private void UpdatePetCompanion(float dt)
+        {
+            if (_session == null || _heroActor == null) return;
+            EnsurePetController();
+            _petController.UpdateLiveForActor(_session, _heroActor, SamplePetGroundY, dt, visible: true, isNight: false);
         }
 
         private void Update()
@@ -415,6 +440,7 @@ namespace PlanetDiscover.Presentation
             }
 
             UpdateHeroWalkRelativeToFixedCamera(Time.deltaTime);
+            UpdatePetCompanion(Time.deltaTime);
             CheckNearestInteraction();
         }
 
@@ -1286,6 +1312,8 @@ namespace PlanetDiscover.Presentation
             {
                 _heroRig.RootObject.name = "MotherShip_HeroActor";
                 _heroActor = _heroRig.Transform;
+                PotionLiquidAuraController.BindHero(_heroActor, () =>
+                    _session != null && _session.PlayerSquad != null && _session.PlayerSquad.Count > 0 ? _session.PlayerSquad[0] : null);
             }
         }
 

@@ -498,8 +498,12 @@ namespace PlanetDiscover.Core.Items
                      (hpGained > 0 ? $"+{hpGained} HP " : "") +
                      (mpGained > 0 ? $"+{mpGained} MP " : "") +
                      (def.CtBoost > 0f ? $"+{def.CtBoost:0}% CT" : "");
+            MedicalItemUsed?.Invoke(target, def.Id, def.Name);
             return true;
         }
+
+        /// <summary>Disparado quando qualquer poção/item médico é consumido (permite ao HUD exibir o efeito mesmo em poções instantâneas como MP/CT).</summary>
+        public static event Action<CombatUnitState, string, string> MedicalItemUsed;
 
         /// <summary>
         /// Consome comida de Buff (1 por status) ou Comida Especial, concedendo os bônus de atributo.
@@ -554,8 +558,12 @@ namespace PlanetDiscover.Core.Items
 
             // Não altera CurrentMp (Mana só recupera ao dormir no acampamento/nave ou com Poção de Mana).
             reason = $"{unit.DisplayNameWithStars} comeu {def.Name}! {def.Description}";
+            FoodEaten?.Invoke(unit, def.Id, def.Name);
             return true;
         }
+
+        /// <summary>Disparado quando qualquer comida de buff é consumida (para VFX/aura e áudio).</summary>
+        public static event Action<CombatUnitState, string, string> FoodEaten;
 
         public static void AdvanceCombatBuffs(IEnumerable<CombatUnitState> units)
         {

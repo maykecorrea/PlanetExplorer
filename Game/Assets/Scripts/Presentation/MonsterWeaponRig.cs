@@ -28,12 +28,19 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        /// <summary>Anexa a arma se o nível for ≥ 4 e a espécie for humanoide compatível. Senão remove qualquer arma.</summary>
-        public static MonsterWeaponRig AttachIfArmed(GameObject go, string speciesId, int level)
+        /// <summary>
+        /// Anexa a arma se o nível for ≥ MinArmedLevel (Nv. 1+) e a espécie for humanoide compatível.
+        /// Quando <paramref name="variantIndex"/> ≥ 0, rotaciona entre as 8 armas do catálogo.
+        /// Senão remove qualquer arma.
+        /// </summary>
+        public static MonsterWeaponRig AttachIfArmed(GameObject go, string speciesId, int level, int variantIndex = -1)
         {
             if (go == null) return null;
             var existing = go.GetComponent<MonsterWeaponRig>();
-            if (!MonsterWeaponCatalog.TryGetLoadout(speciesId, level, out var loadout))
+            bool armed = variantIndex >= 0
+                ? MonsterWeaponCatalog.TryGetLoadoutForInstance(speciesId, level, variantIndex, out var loadout)
+                : MonsterWeaponCatalog.TryGetLoadout(speciesId, level, out loadout);
+            if (!armed)
             {
                 if (existing != null) existing.Clear();
                 return null;

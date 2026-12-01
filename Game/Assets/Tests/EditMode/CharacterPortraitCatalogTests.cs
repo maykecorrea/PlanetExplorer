@@ -36,12 +36,12 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Valerius_UsesMonkHoodLotusPortrait_NotClassArt()
+        public void Valerius_UsesOfficialArmoredPortrait_NotLotusMask()
         {
-            Assert.AreEqual("ae48e026", CharacterPortraitCatalog.ValeriusPortraitId);
-            Assert.AreEqual("char_portrait_ae48e026", CharacterPortraitCatalog.ResolveAssetName("valerius_korr"));
-            Assert.AreEqual("char_portrait_ae48e026", CharacterPortraitCatalog.ResolveAssetName("party_valerius"));
-            Assert.AreEqual("char_portrait_ae48e026", CharacterPortraitCatalog.ResolveAssetName("Valerius Korr"));
+            Assert.AreEqual("18b24b36", CharacterPortraitCatalog.ValeriusPortraitId);
+            Assert.AreEqual("char_portrait_18b24b36", CharacterPortraitCatalog.ResolveAssetName("valerius_korr"));
+            Assert.AreEqual("char_portrait_18b24b36", CharacterPortraitCatalog.ResolveAssetName("party_valerius"));
+            Assert.AreEqual("char_portrait_18b24b36", CharacterPortraitCatalog.ResolveAssetName("Valerius Korr"));
             Assert.AreEqual("grao_arquiteto_lamina", CharacterPortraitCatalog.ResolveAssetName("grao_arquiteto_lamina"),
                 "A arte de classe deve continuar intacta.");
         }

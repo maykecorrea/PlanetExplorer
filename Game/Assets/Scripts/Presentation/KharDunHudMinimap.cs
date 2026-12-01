@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Navigation;
+using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.UI;
@@ -42,13 +43,15 @@ namespace PlanetDiscover.Presentation
     /// </summary>
     public sealed class KharDunHudMinimap : MonoBehaviour
     {
-        public enum MarkerKind { Enemy = 0, Boss = 1, Chest = 2, Ally = 3, Exit = 4 }
+        public enum MarkerKind { Enemy = 0, Boss = 1, Chest = 2, Ally = 3, Exit = 4, Base = 5, Mission = 6 }
 
         public struct Marker
         {
             public MarkerKind Kind;
             public float WorldX;
             public float WorldZ;
+            /// <summary>Rótulo curto opcional (usado em <see cref="MarkerKind.Mission"/> no banner do Norte de Missão).</summary>
+            public string Label;
         }
 
         public const string RootName = "PD_KharDunMinimap";
@@ -73,6 +76,21 @@ namespace PlanetDiscover.Presentation
         private RectTransform _arrow;
         private Text _zone;
         private RectTransform _northTag;
+        private Text _baseTag;
+        private bool _baseMarked;
+        private float _baseWorldX;
+        private float _baseWorldZ;
+        private RectTransform _missionPointer;
+        private RectTransform _missionBeacon;
+        private Image _missionPulseRing;
+        private Text _missionExclam;
+        private Image _missionBar;
+        private Text _missionBarText;
+        private bool _hasActiveMission;
+        private bool _missionClampedToEdge;
+        private float _missionWorldX;
+        private float _missionWorldZ;
+        private string _missionLabel = "";
         private Image _glow;
         private RectTransform _zoomHost;
         private Texture2D _baseTex;
@@ -95,6 +113,60 @@ namespace PlanetDiscover.Presentation
         public RectTransform Root => _root;
         public float ViewMeters => _viewMeters;
         public Texture2D BaseTexture => _baseTex;
+        public bool IsBaseRevealed => _baseMarked;
+        public bool HasActiveMissionBeacon => _hasActiveMission;
+        public bool IsMissionClampedToEdge => _missionClampedToEdge;
+        public string DisplayedMissionBanner =>
+            _missionBarText != null && _missionBar != null && _missionBar.gameObject.activeSelf ? _missionBarText.text : "";
+        public RectTransform MissionPointerRect => _missionPointer;
+        public RectTransform MissionBeaconRect => _missionBeacon;
+
+        /// <summary>Seta de bússola 8-direções (relativa à câmera do minimapa) ou "◎" quando já está em cima do objetivo.</summary>
+        public static string CompassArrowForLocalDirection(Vector2 localDir, float distanceMeters)
+        {
+            if (distanceMeters < 5f || localDir.sqrMagnitude < 1e-4f) return "◎";
+            // localDir: +Y = frente da câmera (topo do minimapa), +X = direita da câmera
+            float deg = Mathf.Atan2(localDir.x, localDir.y) * Mathf.Rad2Deg;
+            if (deg < 0f) deg += 360f;
+            int sector = Mathf.FloorToInt((deg + 22.5f) / 45f) % 8;
+            switch (sector)
+            {
+                case 0: return "↑";
+                case 1: return "↗";
+                case 2: return "→";
+                case 3: return "↘";
+                case 4: return "↓";
+                case 5: return "↙";
+                case 6: return "←";
+                default: return "↖";
+            }
+        }
+
+        /// <summary>Formata o banner compacto do Norte de Missão: "★ ENTRADA DA CAVERNA · 64m ↗".</summary>
+        public static string FormatMissionBanner(string label, int distanceMeters, Vector2 localDir)
+        {
+            string clean = string.IsNullOrWhiteSpace(label) ? "MISSÃO ATIVA" : label.Trim().ToUpperInvariant();
+            int meters = Mathf.Max(0, distanceMeters);
+            return $"★ {clean} · {meters}m {CompassArrowForLocalDirection(localDir, meters)}";
+        }
+
+        /// <summary>
+        /// Revela a névoa de guerra ao redor da Base/Acampamento e fixa a marcação pulsante
+        /// "BASE" no minimapa e no mapa expandido (chamado 1x quando o jogador fica com vida baixa).
+        /// </summary>
+        public void RevealAndMarkBase(float worldX, float worldZ)
+        {
+            _baseMarked = true;
+            _baseWorldX = worldX;
+            _baseWorldZ = worldZ;
+            var nav = _src?.Nav;
+            if (nav != null && _fogCells != null && nav.WorldToCell(worldX, worldZ, out int bgx, out int bgy))
+            {
+                if (RevealAround(_fogCells, _texW, _texH, PadCells, bgx, bgy, nav.Height, RevealMeters * 0.85f / nav.TileSize))
+                    _fogDirty = true;
+            }
+            Tick(0f, forceMarkers: true);
+        }
         public float RevealedFraction
         {
             get
@@ -213,8 +285,8 @@ namespace PlanetDiscover.Presentation
             var rim = HudRightRailStyle.AddImage(_well, "WellRim", HudRightRailStyle.RimOnly, Color.white);
             HudRightRailStyle.Stretch(rim);
 
-            // Norte: marca que orbita a borda do poço conforme a câmera gira
-            var north = HudRightRailStyle.AddText(mask, "North", _font, "N", 11, new Color(1f, 0.86f, 0.42f, 1f), TextAnchor.MiddleCenter);
+            // Norte: marca discreta azul-prateada que orbita a borda do poço conforme a câmera gira
+            var north = HudRightRailStyle.AddText(mask, "North", _font, "N", 10, new Color(0.78f, 0.88f, 0.98f, 0.80f), TextAnchor.MiddleCenter);
             _northTag = HudRightRailStyle.Place(north, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 90f), new Vector2(16f, 14f));
 
             // Zoom − / +
@@ -232,6 +304,43 @@ namespace PlanetDiscover.Presentation
                 m.gameObject.SetActive(false);
                 _pool.Add(m);
             }
+
+            // ===== Norte de Missão em destaque (anel radar + farol/seta dourada solar + faixa de destino) =====
+            _missionPulseRing = HudRightRailStyle.AddImage(_markers, "MissionPulseRing", HudRightRailStyle.GlowRing, new Color(1f, 0.82f, 0.34f, 0.85f), sliced: false);
+            HudRightRailStyle.Place(_missionPulseRing, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(26f, 26f));
+            _missionPulseRing.gameObject.SetActive(false);
+
+            var beaconImg = HudRightRailStyle.AddImage(_markers, "MissionBeacon", HudRightRailStyle.GlowDiamond, CosmicTheme.Gold, sliced: false);
+            _missionBeacon = HudRightRailStyle.Place(beaconImg, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(18f, 18f));
+            _missionBeacon.gameObject.SetActive(false);
+
+            _missionExclam = HudRightRailStyle.AddText(_markers, "MissionExclam", _font, "!", 12, new Color(0.10f, 0.06f, 0.01f, 1f), TextAnchor.MiddleCenter);
+            HudRightRailStyle.Place(_missionExclam, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(16f, 16f));
+            _missionExclam.gameObject.SetActive(false);
+
+            var pointerImg = HudRightRailStyle.AddImage(mask, "MissionNorthPointer", HudRightRailStyle.MissionArrow, Color.white, sliced: false);
+            _missionPointer = HudRightRailStyle.Place(pointerImg, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(24f, 24f));
+            _missionPointer.gameObject.SetActive(false);
+
+            _missionBar = HudRightRailStyle.AddImage(_well, "MissionBanner", HudRightRailStyle.MissionPill, Color.white);
+            var mbrt = (RectTransform)_missionBar.transform;
+            mbrt.anchorMin = new Vector2(0f, 1f);
+            mbrt.anchorMax = new Vector2(1f, 1f);
+            mbrt.pivot = new Vector2(0.5f, 1f);
+            mbrt.offsetMin = new Vector2(4f, -22f);
+            mbrt.offsetMax = new Vector2(-4f, -4f);
+            _missionBarText = HudRightRailStyle.AddText(_missionBar.transform, "Label", _font, "", 10, CosmicTheme.Gold, TextAnchor.MiddleCenter);
+            _missionBarText.resizeTextForBestFit = true;
+            _missionBarText.resizeTextMinSize = 8;
+            _missionBarText.resizeTextMaxSize = 10;
+            _missionBarText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _missionBarText.verticalOverflow = VerticalWrapMode.Truncate;
+            HudRightRailStyle.Stretch(_missionBarText, 3f);
+            _missionBar.gameObject.SetActive(false);
+
+            _baseTag = HudRightRailStyle.AddText(_markers, "BaseTag", _font, "BASE", 10, new Color(0.32f, 1f, 0.68f, 1f), TextAnchor.MiddleCenter);
+            HudRightRailStyle.Place(_baseTag, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(44f, 14f));
+            _baseTag.gameObject.SetActive(false);
         }
 
         private void ZoomButton(Transform parent, string name, string glyph, Vector2 pos, Action onClick)
@@ -485,7 +594,8 @@ namespace PlanetDiscover.Presentation
             }
 
             // Janela de visão (em células da textura com padding)
-            float wellW = _well.rect.width - 4f, wellH = _well.rect.height - 4f; // máscara tem 2 px de recuo
+            float wellW = (_well.rect.width > 8f ? _well.rect.width : HudRightRailStyle.MinimapWellSize) - 4f;
+            float wellH = (_well.rect.height > 8f ? _well.rect.height : HudRightRailStyle.MinimapWellSize) - 4f; // máscara tem 2 px de recuo
             float yaw = 0f;
             float centerX, centerY, pxPerCell, imgW, imgH;
             if (_mode == KharDunMinimapMode.Expanded)
@@ -519,10 +629,13 @@ namespace PlanetDiscover.Presentation
                 bool corner = _mode != KharDunMinimapMode.Expanded;
                 _northTag.gameObject.SetActive(true);
                 var nd = Rot(new Vector2(0f, 1f));
+                float maxTop = wellH * 0.5f - (_hasActiveMission ? 28f : 9f);
                 float rad = Mathf.Min(wellW, wellH) * 0.5f - 9f;
-                // no quadrado, empurra até a borda
+                // no quadrado, empurra até a borda sem encostar no banner superior de missão
                 float k = rad / Mathf.Max(Mathf.Abs(nd.x), Mathf.Abs(nd.y), 1e-3f);
-                _northTag.anchoredPosition = corner ? nd * Mathf.Min(k, rad * 1.30f) : new Vector2(0f, wellH * 0.5f - 9f);
+                Vector2 np = corner ? nd * Mathf.Min(k, rad * 1.30f) : new Vector2(0f, maxTop);
+                if (np.y > maxTop) np.y = maxTop;
+                _northTag.anchoredPosition = np;
             }
 
             // Seta do herói
@@ -546,43 +659,201 @@ namespace PlanetDiscover.Presentation
                 _glow.color = new Color(0.40f, 0.88f, 1f, 0.10f + 0.08f * (0.5f + 0.5f * Mathf.Sin(t * 1.6f)));
             }
 
-            _markerTimer -= dt;
-            if (!forceMarkers && _markerTimer > 0f) return;
-            _markerTimer = 0.1f;
-            _scratch.Clear();
-            _src.CollectMarkers(_scratch);
-            if (_src.Partner != null)
-                _scratch.Add(new Marker { Kind = MarkerKind.Ally, WorldX = _src.Partner.position.x, WorldZ = _src.Partner.position.z });
-
-            int used = 0;
             float halfW = wellW * 0.5f - 4f, halfH = wellH * 0.5f - 4f;
-            for (int i = 0; i < _scratch.Count && used < _pool.Count; i++)
+            _markerTimer -= dt;
+            if (forceMarkers || _markerTimer <= 0f)
             {
-                var m = _scratch[i];
-                // escondido pela névoa? (aliado sempre aparece)
-                if (m.Kind != MarkerKind.Ally && !IsRevealed(nav, m.WorldX, m.WorldZ)) continue;
-                var p = ToLocal(m.WorldX, m.WorldZ);
-                if (Mathf.Abs(p.x) > halfW || Mathf.Abs(p.y) > halfH) continue;
-                var img = _pool[used++];
-                img.gameObject.SetActive(true);
-                var rt = (RectTransform)img.transform;
-                rt.anchoredPosition = p;
-                switch (m.Kind)
+                _markerTimer = 0.1f;
+                _scratch.Clear();
+                _src.CollectMarkers(_scratch);
+                if (_src.Partner != null)
+                    _scratch.Add(new Marker { Kind = MarkerKind.Ally, WorldX = _src.Partner.position.x, WorldZ = _src.Partner.position.z });
+                if (_baseMarked)
                 {
-                    case MarkerKind.Enemy:
-                        img.sprite = HudRightRailStyle.GlowDot; img.color = new Color(1f, 0.30f, 0.32f, 1f); rt.sizeDelta = new Vector2(11f, 11f); break;
-                    case MarkerKind.Boss:
-                        img.sprite = HudRightRailStyle.GlowDiamond; img.color = new Color(1f, 0.26f, 0.62f, 1f); rt.sizeDelta = new Vector2(18f, 18f); break;
-                    case MarkerKind.Chest:
-                        img.sprite = HudRightRailStyle.GlowDiamond; img.color = new Color(1f, 0.82f, 0.30f, 1f); rt.sizeDelta = new Vector2(13f, 13f); break;
-                    case MarkerKind.Exit:
-                        img.sprite = HudRightRailStyle.GlowDiamond; img.color = new Color(0.60f, 0.50f, 1f, 1f); rt.sizeDelta = new Vector2(14f, 14f); break;
-                    default:
-                        img.sprite = HudRightRailStyle.GlowDot; img.color = new Color(0.40f, 0.70f, 1f, 1f); rt.sizeDelta = new Vector2(12f, 12f); break;
+                    bool hasBaseMarker = false;
+                    for (int i = 0; i < _scratch.Count; i++)
+                        if (_scratch[i].Kind == MarkerKind.Base) { hasBaseMarker = true; break; }
+                    if (!hasBaseMarker)
+                        _scratch.Add(new Marker { Kind = MarkerKind.Base, WorldX = _baseWorldX, WorldZ = _baseWorldZ });
+                }
+
+                _hasActiveMission = false;
+                int used = 0;
+                bool baseTagPlaced = false;
+                float pulseBase = Application.isPlaying ? (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 3.8f)) : 1f;
+                for (int i = 0; i < _scratch.Count; i++)
+                {
+                    var m = _scratch[i];
+                    if (m.Kind == MarkerKind.Mission)
+                    {
+                        _hasActiveMission = true;
+                        _missionWorldX = m.WorldX;
+                        _missionWorldZ = m.WorldZ;
+                        _missionLabel = m.Label ?? "";
+                        continue; // renderizado pela camada dedicada de Norte de Missão (sempre acima da névoa!)
+                    }
+                    if (used >= _pool.Count) continue;
+                    // escondido pela névoa? (aliado e Base revelada sempre aparecem)
+                    if (m.Kind != MarkerKind.Ally && m.Kind != MarkerKind.Base && !IsRevealed(nav, m.WorldX, m.WorldZ)) continue;
+                    var p = ToLocal(m.WorldX, m.WorldZ);
+                    if (m.Kind == MarkerKind.Base)
+                    {
+                        // Base revelada: mesmo fora da janela de zoom, gruda na borda apontando a direção!
+                        float edgeW = Mathf.Max(8f, halfW - 6f);
+                        float edgeH = Mathf.Max(8f, halfH - 8f);
+                        if (Mathf.Abs(p.x) > edgeW || Mathf.Abs(p.y) > edgeH)
+                        {
+                            float k = Mathf.Min(edgeW / Mathf.Max(Mathf.Abs(p.x), 1e-3f), edgeH / Mathf.Max(Mathf.Abs(p.y), 1e-3f));
+                            p *= k;
+                        }
+                    }
+                    else if (Mathf.Abs(p.x) > halfW || Mathf.Abs(p.y) > halfH)
+                    {
+                        continue;
+                    }
+
+                    var img = _pool[used++];
+                    img.gameObject.SetActive(true);
+                    var rt = (RectTransform)img.transform;
+                    rt.anchoredPosition = p;
+                    switch (m.Kind)
+                    {
+                        case MarkerKind.Enemy:
+                            img.sprite = HudRightRailStyle.GlowDot; img.color = new Color(1f, 0.30f, 0.32f, 1f); rt.sizeDelta = new Vector2(11f, 11f); break;
+                        case MarkerKind.Boss:
+                            img.sprite = HudRightRailStyle.GlowDiamond; img.color = new Color(1f, 0.26f, 0.62f, 1f); rt.sizeDelta = new Vector2(18f, 18f); break;
+                        case MarkerKind.Chest:
+                            img.sprite = HudRightRailStyle.GlowDiamond; img.color = new Color(1f, 0.82f, 0.30f, 1f); rt.sizeDelta = new Vector2(13f, 13f); break;
+                        case MarkerKind.Exit:
+                            img.sprite = HudRightRailStyle.GlowDiamond; img.color = new Color(0.60f, 0.50f, 1f, 1f); rt.sizeDelta = new Vector2(14f, 14f); break;
+                        case MarkerKind.Base:
+                        {
+                            float sz = 16f + pulseBase * 4f;
+                            img.sprite = HudRightRailStyle.GlowDiamond;
+                            img.color = Color.Lerp(new Color(0.24f, 0.96f, 0.58f, 1f), new Color(1f, 0.90f, 0.42f, 1f), pulseBase * 0.45f);
+                            rt.sizeDelta = new Vector2(sz, sz);
+                            if (_baseTag != null)
+                            {
+                                baseTagPlaced = true;
+                                _baseTag.gameObject.SetActive(true);
+                                var trt = (RectTransform)_baseTag.transform;
+                                float tagY = p.y + (p.y > halfH - 18f ? -13f : 13f);
+                                float tagX = Mathf.Clamp(p.x, -Mathf.Max(8f, halfW - 22f), Mathf.Max(8f, halfW - 22f));
+                                trt.anchoredPosition = new Vector2(tagX, tagY);
+                            }
+                            break;
+                        }
+                        default:
+                            img.sprite = HudRightRailStyle.GlowDot; img.color = new Color(0.40f, 0.70f, 1f, 1f); rt.sizeDelta = new Vector2(12f, 12f); break;
+                    }
+                }
+                if (_baseTag != null && !baseTagPlaced && _baseTag.gameObject.activeSelf)
+                    _baseTag.gameObject.SetActive(false);
+                for (int i = used; i < _pool.Count; i++)
+                    if (_pool[i].gameObject.activeSelf) _pool[i].gameObject.SetActive(false);
+            }
+
+            // ===== Norte de Missão em destaque (atualiza todo frame para rotação suave com a câmera!) =====
+            UpdateMissionNorthVisual(ToLocal(_missionWorldX, _missionWorldZ), hp, halfW, halfH);
+        }
+
+        private void UpdateMissionNorthVisual(Vector2 localPos, Vector3 heroWorldPos, float halfW, float halfH)
+        {
+            if (!_hasActiveMission)
+            {
+                _missionClampedToEdge = false;
+                if (_missionPointer != null && _missionPointer.gameObject.activeSelf) _missionPointer.gameObject.SetActive(false);
+                if (_missionBeacon != null && _missionBeacon.gameObject.activeSelf) _missionBeacon.gameObject.SetActive(false);
+                if (_missionPulseRing != null && _missionPulseRing.gameObject.activeSelf) _missionPulseRing.gameObject.SetActive(false);
+                if (_missionExclam != null && _missionExclam.gameObject.activeSelf) _missionExclam.gameObject.SetActive(false);
+                if (_missionBar != null && _missionBar.gameObject.activeSelf) _missionBar.gameObject.SetActive(false);
+                return;
+            }
+
+            float now = Application.isPlaying ? Time.unscaledTime : 0.35f;
+            float pulse = 0.5f + 0.5f * Mathf.Sin(now * 4.4f);
+            float radarCycle = Mathf.Repeat(now * 0.95f, 1f);
+
+            float distMeters = Vector2.Distance(
+                new Vector2(heroWorldPos.x, heroWorldPos.z),
+                new Vector2(_missionWorldX, _missionWorldZ));
+
+            // Limites úteis dentro do poço (deixando margem superior para a faixa dourada de missão)
+            float leftEdge = -Mathf.Max(10f, halfW - 10f);
+            float rightEdge = Mathf.Max(10f, halfW - 10f);
+            float bottomEdge = -Mathf.Max(10f, halfH - 12f);
+            float topEdge = Mathf.Max(10f, halfH - 28f);
+
+            bool outOfView = localPos.x < leftEdge || localPos.x > rightEdge
+                          || localPos.y < bottomEdge || localPos.y > topEdge;
+            _missionClampedToEdge = outOfView;
+
+            if (outOfView)
+            {
+                // Projeta raio do centro até a borda útil do poço -> seta dourada orbita como "Norte da Missão"
+                float tx = localPos.x > 1e-4f ? rightEdge / localPos.x
+                         : (localPos.x < -1e-4f ? leftEdge / localPos.x : float.MaxValue);
+                float ty = localPos.y > 1e-4f ? topEdge / localPos.y
+                         : (localPos.y < -1e-4f ? bottomEdge / localPos.y : float.MaxValue);
+                float k = Mathf.Min(tx, ty);
+                Vector2 rimPos = localPos * k;
+                float angleDeg = Mathf.Atan2(localPos.x, localPos.y) * Mathf.Rad2Deg;
+
+                if (_missionPointer != null)
+                {
+                    _missionPointer.gameObject.SetActive(true);
+                    _missionPointer.anchoredPosition = rimPos;
+                    _missionPointer.localEulerAngles = new Vector3(0f, 0f, -angleDeg);
+                    float sz = 23f + pulse * 4f;
+                    _missionPointer.sizeDelta = new Vector2(sz, sz);
+                }
+                if (_missionPulseRing != null)
+                {
+                    _missionPulseRing.gameObject.SetActive(true);
+                    var prt = (RectTransform)_missionPulseRing.transform;
+                    prt.anchoredPosition = rimPos;
+                    float rsz = 20f + radarCycle * 18f;
+                    prt.sizeDelta = new Vector2(rsz, rsz);
+                    _missionPulseRing.color = new Color(1f, 0.84f, 0.34f, (1f - radarCycle) * 0.85f);
+                }
+                if (_missionBeacon != null && _missionBeacon.gameObject.activeSelf) _missionBeacon.gameObject.SetActive(false);
+                if (_missionExclam != null && _missionExclam.gameObject.activeSelf) _missionExclam.gameObject.SetActive(false);
+            }
+            else
+            {
+                // Dentro do minimapa: farol dourado pulsante + "!" + onda de radar no ponto exato do objetivo
+                if (_missionPointer != null && _missionPointer.gameObject.activeSelf) _missionPointer.gameObject.SetActive(false);
+                if (_missionBeacon != null)
+                {
+                    _missionBeacon.gameObject.SetActive(true);
+                    _missionBeacon.anchoredPosition = localPos;
+                    float bsz = 18f + pulse * 4f;
+                    _missionBeacon.sizeDelta = new Vector2(bsz, bsz);
+                    var bimg = _missionBeacon.GetComponent<Image>();
+                    if (bimg != null)
+                        bimg.color = Color.Lerp(CosmicTheme.Gold, new Color(1f, 0.96f, 0.72f, 1f), pulse * 0.55f);
+                }
+                if (_missionExclam != null)
+                {
+                    _missionExclam.gameObject.SetActive(true);
+                    ((RectTransform)_missionExclam.transform).anchoredPosition = localPos;
+                }
+                if (_missionPulseRing != null)
+                {
+                    _missionPulseRing.gameObject.SetActive(true);
+                    var prt = (RectTransform)_missionPulseRing.transform;
+                    prt.anchoredPosition = localPos;
+                    float rsz = 18f + radarCycle * 24f;
+                    prt.sizeDelta = new Vector2(rsz, rsz);
+                    _missionPulseRing.color = new Color(1f, 0.84f, 0.34f, (1f - radarCycle) * 0.92f);
                 }
             }
-            for (int i = used; i < _pool.Count; i++)
-                if (_pool[i].gameObject.activeSelf) _pool[i].gameObject.SetActive(false);
+
+            if (_missionBar != null && _missionBarText != null)
+            {
+                _missionBar.gameObject.SetActive(true);
+                _missionBarText.text = FormatMissionBanner(_missionLabel, Mathf.RoundToInt(distMeters), localPos);
+            }
         }
 
         private static void PlaceMapLayer(RawImage raw, float w, float h, float yaw, Rect uv)
@@ -613,9 +884,37 @@ namespace PlanetDiscover.Presentation
         private readonly KharDunSceneRuntimeController _ctrl;
         private readonly List<KharDunWorldCombatController.SfxEnemyView> _enemies = new List<KharDunWorldCombatController.SfxEnemyView>(48);
         private TreasureChestInteractable3D[] _chests = Array.Empty<TreasureChestInteractable3D>();
+        private Transform _cachedBaseSocket;
+        private bool _baseSocketScanned;
         private float _nextChestScan;
 
         public KharDunMinimapSceneSource(KharDunSceneRuntimeController ctrl) { _ctrl = ctrl; }
+
+        public bool TryGetBaseWorldPosition(out float wx, out float wz)
+        {
+            wx = 0f; wz = 0f;
+            if (_ctrl == null) return false;
+            if (!_baseSocketScanned || _cachedBaseSocket == null)
+            {
+                _baseSocketScanned = true;
+                var socketsRoot = _ctrl.GetSocketsRoot();
+                if (socketsRoot != null)
+                {
+                    foreach (Transform child in socketsRoot.transform)
+                    {
+                        if (child != null && InteractableVisualGuard.IsCampRestSocketName(child.name))
+                        {
+                            _cachedBaseSocket = child;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (_cachedBaseSocket == null) return false;
+            wx = _cachedBaseSocket.position.x;
+            wz = _cachedBaseSocket.position.z;
+            return true;
+        }
 
         public WalkGridNavGraph Nav => _ctrl != null ? _ctrl.NavGraph : null;
         public bool IsCave => _ctrl != null && _ctrl.IsDarkCavernScene;
@@ -635,6 +934,152 @@ namespace PlanetDiscover.Presentation
                     default: return "Cidade do Koor";
                 }
             }
+        }
+
+        /// <summary>
+        /// Resolve o socket e o rótulo curto do objetivo ativo da missão principal para cada cenário de Khar-Dûn.
+        /// Puro/estático para testes EditMode e uso em runtime no Norte de Missão do minimapa.
+        /// </summary>
+        public static bool TryResolveMissionTarget(
+            KharDunSceneKind sceneKind,
+            Chapter01TrilogyProgressState prog,
+            KharDunCenarioCBossDilemmaState dilemma,
+            out string primarySocket,
+            out string fallbackSocket,
+            out string label)
+        {
+            primarySocket = null;
+            fallbackSocket = null;
+            label = null;
+
+            switch (sceneKind)
+            {
+                case KharDunSceneKind.CenarioA_CrateraDaNave:
+                {
+                    bool caveUnlocked = prog != null &&
+                        (prog.CenarioBCaveUnlocked
+                         || prog.ValeriusKorrRecruited
+                         || prog.IsPartyMember(PartyCompanionIds.ValeriusKorr));
+                    if (!caveUnlocked)
+                    {
+                        primarySocket = "Socket_Personagem_Leste";
+                        fallbackSocket = "Socket_CaveEntrance_Arch";
+                        label = "VALERIUS KORR";
+                    }
+                    else
+                    {
+                        primarySocket = "Socket_CaveEntrance_Arch";
+                        fallbackSocket = "Trigger_ToCenarioB";
+                        label = "ENTRADA DA CAVERNA";
+                    }
+                    return true;
+                }
+                case KharDunSceneKind.CenarioB_CavernaDos4Pilares:
+                {
+                    bool crystalCollected = prog != null && prog.CenarioBFloatingCrystalCollected;
+                    bool portalActive = prog != null && (prog.CenarioBHiddenPortalActive || crystalCollected);
+                    bool pillarsSolved = prog != null && (prog.CenarioBCrystalBridgeMaterialized || prog.CenarioBPillarPuzzleSolved);
+                    bool tabletRead = prog != null && prog.CenarioBTabletRead;
+
+                    if (portalActive)
+                    {
+                        primarySocket = "Socket_HiddenPortal_West";
+                        fallbackSocket = "Trigger_ToCenarioC";
+                        label = "PORTAL OCULTO";
+                    }
+                    else if (pillarsSolved)
+                    {
+                        primarySocket = "Socket_FloatingCrystal_Pedestal";
+                        fallbackSocket = "Socket_CrystalPedestal";
+                        label = "CRISTAL FLUTUANTE";
+                    }
+                    else if (tabletRead)
+                    {
+                        primarySocket = "Socket_Pillar_NE";
+                        fallbackSocket = "Socket_PuzzlePillar_NE";
+                        label = "4 PILARES";
+                    }
+                    else
+                    {
+                        primarySocket = "Socket_FloorInscriptionTablet";
+                        fallbackSocket = "Socket_FloorInscription_Tablet";
+                        label = "PLACA DOS PILARES";
+                    }
+                    return true;
+                }
+                case KharDunSceneKind.CenarioC_CidadeDoKoorEColosso:
+                {
+                    bool bossResolved = dilemma != null && dilemma.Phase == CenarioCBossSequencePhase.DecisionResolved;
+                    if (!bossResolved)
+                    {
+                        primarySocket = "Socket_Boss_ColossoSubterraneo";
+                        fallbackSocket = "Socket_Checkpoint_BossEntry";
+                        label = "BOSS COLOSSO";
+                    }
+                    else if (dilemma.MustBacktrackThroughEntry || dilemma.DirectExitSealed)
+                    {
+                        primarySocket = "Socket_EntryPortal_FromCenarioB";
+                        fallbackSocket = "Socket_CollapsingGallery_Korr";
+                        label = "PORTAL DE RETORNO";
+                    }
+                    else
+                    {
+                        primarySocket = "Socket_CollapsingGallery_Korr";
+                        fallbackSocket = "Socket_EntryPortal_FromCenarioB";
+                        label = "SAÍDA P/ NAVE";
+                    }
+                    return true;
+                }
+                default:
+                    return false;
+            }
+        }
+
+        private bool TryResolveLiveMissionWorldTarget(out float wx, out float wz, out string label)
+        {
+            wx = 0f; wz = 0f; label = null;
+            if (_ctrl == null) return false;
+            var prog = _ctrl.Session?.Chapter01Trilogy;
+            var dilemma = _ctrl.Session?.CenarioCBossDilemma;
+            if (!TryResolveMissionTarget(_ctrl.SceneKind, prog, dilemma, out string primary, out string fallback, out label))
+                return false;
+
+            // Se o objetivo for o Boss do Cenário C e o ator 3D dele estiver vivo na arena, rastreia a posição real dele
+            if (primary == "Socket_Boss_ColossoSubterraneo" && _ctrl.WorldCombat?.SfxBossTransform != null
+                && _ctrl.WorldCombat.SfxBossTransform.gameObject.activeInHierarchy)
+            {
+                var bt = _ctrl.WorldCombat.SfxBossTransform;
+                wx = bt.position.x;
+                wz = bt.position.z;
+                return true;
+            }
+
+            Transform sock = !string.IsNullOrEmpty(primary) ? _ctrl.FindSocket(primary) : null;
+            if (sock == null && !string.IsNullOrEmpty(fallback))
+                sock = _ctrl.FindSocket(fallback);
+            if (sock == null && primary == "Socket_HiddenPortal_West")
+                sock = _ctrl.FindSocket("Socket_Portal_ToCenarioC");
+            if (sock == null && (primary == "Socket_Pillar_NE" || fallback == "Socket_PuzzlePillar_NE"))
+            {
+                // Qualquer pilar do enigma disponível na cena serve como centro de referência
+                var root = _ctrl.GetSocketsRoot();
+                if (root != null)
+                {
+                    foreach (Transform child in root.transform)
+                    {
+                        if (child != null && (child.name.StartsWith("Socket_Pillar_", StringComparison.Ordinal)
+                                              || child.name.StartsWith("Socket_PuzzlePillar_", StringComparison.Ordinal)))
+                        {
+                            sock = child;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (sock == null) return false;
+            wx = sock.position.x;
+            wz = sock.position.z;
+            return true;
         }
 
         public void CollectMarkers(List<KharDunHudMinimap.Marker> into)
@@ -667,6 +1112,20 @@ namespace PlanetDiscover.Presentation
                 var c = _chests[i];
                 if (c == null || c.IsOpened || !c.gameObject.activeInHierarchy) continue;
                 into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Chest, WorldX = c.transform.position.x, WorldZ = c.transform.position.z });
+            }
+            if (GameSettingsManager.BaseHealHintTriggeredOnce && TryGetBaseWorldPosition(out float bx, out float bz))
+            {
+                into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Base, WorldX = bx, WorldZ = bz });
+            }
+            if (TryResolveLiveMissionWorldTarget(out float mx, out float mz, out string mLabel))
+            {
+                into.Add(new KharDunHudMinimap.Marker
+                {
+                    Kind = KharDunHudMinimap.MarkerKind.Mission,
+                    WorldX = mx,
+                    WorldZ = mz,
+                    Label = mLabel
+                });
             }
         }
     }

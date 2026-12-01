@@ -1472,6 +1472,61 @@ namespace PlanetDiscover.Tests
         }
 
         [Test]
+        public void PetCompanion_UpdateLiveForActor_SpawnsRunningBehindHeroOnEquip_AndHasNoBlockingColliders()
+        {
+            var hostGo = new GameObject("TestActorPetHost");
+            var heroGo = new GameObject("TestActorHero");
+            try
+            {
+                heroGo.transform.position = new Vector3(10f, 1.5f, 10f);
+                heroGo.transform.rotation = Quaternion.identity;
+
+                var session = new GameSession(7771);
+                var hero = session.PlayerSquad[0];
+                // Começa sem pet equipado na cena (ex.: Khar-Dûn / Nave-Mãe)
+                Assert.IsTrue(EquipmentManager.UnequipSlot(hero, EquipmentSlot.Pet, session.Inventory, out _));
+
+                var pets = hostGo.AddComponent<PetCompanionController>();
+                pets.EnsureRoot(hostGo.transform);
+                const float dt = 1f / 30f;
+
+                pets.UpdateLiveForActor(session, heroGo.transform, _ => 1.5f, dt, visible: true, isNight: false);
+                Assert.AreEqual(0, pets.PetCount, "Sem pet equipado não deve spawnar nenhum pet.");
+
+                // Equipa Pastor Alemão: deve surgir atrás e já vir correndo até o herói!
+                Assert.IsTrue(EquipmentManager.EquipItem(hero, "pet_partoralemao", session.Inventory, out _));
+                pets.UpdateLiveForActor(session, heroGo.transform, _ => 1.5f, dt, visible: true, isNight: false);
+
+                Assert.AreEqual(1, pets.PetCount, "Ao equipar o pet ele deve aparecer imediatamente na cena.");
+                Assert.AreEqual("partoralemao", pets.ActivePetId);
+                Assert.AreEqual(PetLocomotionState.Run, pets.GetPetState("partoralemao"),
+                    "Ao equipar em jogo, o pet deve vir correndo de trás até o herói.");
+
+                foreach (var col in pets.ActivePetObject.GetComponentsInChildren<Collider>(true))
+                    Assert.IsFalse(col.enabled, "Pet não pode manter Collider ligado bloqueando movimento do herói.");
+
+                float initialDist = Vector3.Distance(
+                    new Vector3(pets.ActivePetObject.transform.position.x, 0f, pets.ActivePetObject.transform.position.z),
+                    new Vector3(heroGo.transform.position.x, 0f, heroGo.transform.position.z));
+
+                for (int i = 0; i < 60; i++)
+                    pets.UpdateLiveForActor(session, heroGo.transform, _ => 1.5f, dt, visible: true, isNight: false);
+
+                float finalDist = Vector3.Distance(
+                    new Vector3(pets.ActivePetObject.transform.position.x, 0f, pets.ActivePetObject.transform.position.z),
+                    new Vector3(heroGo.transform.position.x, 0f, heroGo.transform.position.z));
+                Assert.Less(finalDist, initialDist - 2.0f, "Pet deve correr para perto atrás do herói.");
+                Assert.Less(Vector3.Dot(pets.ActivePetObject.transform.position - heroGo.transform.position, heroGo.transform.forward), 0.1f,
+                    "Pet deve parar posicionado ATRÁS do herói.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(heroGo);
+                UnityEngine.Object.DestroyImmediate(hostGo);
+            }
+        }
+
+        [Test]
         public void CosmicStarMap_FiveZoomPhases_11PlanetModels_AndKeplerianOrbits_Work()
         {
             // 1. Todos os 11 modelos 3D de planetas + 11 atlas de textura existem em Resources

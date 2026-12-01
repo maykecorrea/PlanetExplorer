@@ -435,6 +435,9 @@ namespace PlanetDiscover.Core.Items
             });
         }
 
+        /// <summary>Disparado quando qualquer poção de buff é bebida com sucesso (para VFX de chuva líquida, aura e áudio).</summary>
+        public static event Action<CombatUnitState, string, string> PotionDrunk;
+
         /// <summary>
         /// Consome e aplica uma poção de buff a uma unidade (da Mochila Médica ou do Inventário).
         /// Respeita empilhamento entre categorias diferentes e renovação/upgrade dentro da mesma categoria!
@@ -578,6 +581,7 @@ namespace PlanetDiscover.Core.Items
 
             string extra = revived ? " [REVIVIDO!]" : (cleansedCount > 0 ? $" [{cleansedCount} debuff(s) purificados!]" : "");
             reason = $"{target.DisplayNameWithStars} bebeu {def.DisplayName}! ({active.BuildCompactSummary()}){extra}";
+            PotionDrunk?.Invoke(target, def.ItemId, def.DisplayName);
             return true;
         }
 

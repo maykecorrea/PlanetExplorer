@@ -325,5 +325,91 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(EnemyCrowdSteering.StableHash("enemy_Socket_Encounter_01"), EnemyCrowdSteering.StableHash("enemy_Socket_Encounter_01"));
             Assert.AreNotEqual(EnemyCrowdSteering.StableHash("enemy_Socket_Encounter_01"), EnemyCrowdSteering.StableHash("enemy_Socket_Encounter_02"));
         }
+
+        [Test]
+        public void TryMoveOnGrid_AllowsEscapeFromBlockedOriginToWalkableCell()
+        {
+            // Coluna x=2 bloqueada; se um General nascer ou for empurrado para (2,1), consegue escapar para (1,1) ou (3,1)
+            var g = Grid("11011", "11011", "11011");
+            float bx = g.CellCenterX(2), bz = g.CellCenterZ(1);
+            Assert.IsTrue(g.WorldToCell(bx, bz, out int gx, out int gy) && !g.IsWalkable(gx, gy));
+
+            bool escaped = EnemyCrowdSteering.TryMoveOnGrid(g, bx, bz, Tile, 0f, out float nx, out float nz);
+            Assert.IsTrue(escaped, "Origem em célula bloqueada deve permitir passo de escape para célula andável.");
+            Assert.IsTrue(g.WorldToCell(nx, nz, out int ex, out int ey) && g.IsWalkable(ex, ey));
+
+            // Passo pequeno na direção da célula andável mais próxima também avança para destravar progressivamente
+            bool nudged = EnemyCrowdSteering.TryMoveOnGrid(g, bx, bz, 0.35f, 0f, out float mx, out float mz);
+            Assert.IsTrue(nudged, "Passo pequeno que aproxima da célula andável mais próxima deve ser permitido.");
+            Assert.Greater(mx, bx);
+            Assert.AreEqual(bz, mz, 1e-5f);
+        }
+
+        [Test]
+        public void FindNearestWalkableWorld_SnapsBlockedSpawnToWalkableCell()
+        {
+            var g = Grid(
+                "11111",
+                "10001",
+                "10001",
+                "11111");
+            float bx = g.CellCenterX(2), bz = g.CellCenterZ(1);
+            Assert.IsTrue(EnemyCrowdSteering.FindNearestWalkableWorld(g, bx, bz, 4, out float wx, out float wz));
+            Assert.IsTrue(g.WorldToCell(wx, wz, out int cx, out int cy) && g.IsWalkable(cx, cy),
+                "Snap de spawn bloqueado precisa cair numa célula andável.");
+        }
+
+        [Test]
+        public void PerimeterPatrol_CirclesAroundHome_AndReversesOnObstacle()
+        {
+            // Campo aberto: vários trechos consecutivos circulam ao redor de Home em pontos distintos dentro do raio
+            var open = Open(15, 15);
+            float hx = open.CellCenterX(7), hz = open.CellCenterZ(7);
+            float cx = hx, cz = hz;
+            float angle = 0f;
+            int dir = 1;
+            var visited = new List<(float x, float z)>();
+            for (int leg = 0; leg < 6; leg++)
+            {
+                bool ok = EnemyCrowdSteering.PickPerimeterPatrolPoint(
+                    open, hx, hz, cx, cz, 4.6f, 22f, angle, ref dir, 0.25f,
+                    out float wx, out float wz, out float nextAngle);
+                Assert.IsTrue(ok, $"Trecho {leg} do perímetro em campo aberto deveria achar destino.");
+                float distHome = (float)Math.Sqrt((wx - hx) * (wx - hx) + (wz - hz) * (wz - hz));
+                Assert.LessOrEqual(distHome, 4.6f + 1e-4f, "Perímetro nunca ultrapassa o raio configurado.");
+                Assert.GreaterOrEqual(distHome, 2.0f, "Perímetro mantém distância visível ao redor do centro.");
+                AssertSegmentOnWalkable(open, cx, cz, wx, wz);
+                visited.Add((wx, wz));
+                cx = wx; cz = wz; angle = nextAngle;
+            }
+            // Garante que realmente circulou (cobre lados opostos em X e Z)
+            bool hasEast = false, hasWest = false, hasNorth = false, hasSouth = false;
+            foreach (var p in visited)
+            {
+                if (p.x > hx + 1.5f) hasEast = true;
+                if (p.x < hx - 1.5f) hasWest = true;
+                if (p.z > hz + 1.5f) hasNorth = true;
+                if (p.z < hz - 1.5f) hasSouth = true;
+            }
+            Assert.IsTrue(hasEast && hasWest && hasNorth && hasSouth, "Patrulha precisa circular os 4 quadrantes do perímetro.");
+
+            // Com obstáculo bloqueando o avanço no sentido atual, inverte o sentido sem travar
+            var semi = Grid(
+                "0000000",
+                "0000000",
+                "0000000",
+                "1111111",
+                "1111111",
+                "1111111",
+                "1111111");
+            float shx = semi.CellCenterX(3), shz = semi.CellCenterZ(4);
+            // Começa a leste (+0 rad) indo anti-horário (+1, em direção ao norte bloqueado): deve inverter ou ajustar sem travar
+            int sdir = 1;
+            bool okSemi = EnemyCrowdSteering.PickPerimeterPatrolPoint(
+                semi, shx, shz, semi.CellCenterX(5), shz, 3.2f, 22f, 0f, ref sdir, 0.2f,
+                out float swx, out float swz, out _);
+            Assert.IsTrue(okSemi, "Mesmo com parede ao norte, patrulha precisa achar trecho livre sem travar.");
+            AssertSegmentOnWalkable(semi, semi.CellCenterX(5), shz, swx, swz);
+        }
     }
 }

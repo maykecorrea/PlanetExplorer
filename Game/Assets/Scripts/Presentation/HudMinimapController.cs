@@ -69,6 +69,7 @@ namespace PlanetDiscover.Presentation
         private RectTransform _mapContentRect;
         private RectTransform _markersLayer;
         private RectTransform _playerArrowRect;
+        private RectTransform _missionCompassPointer;
 
         private Texture2D _mapTexture;
         private Sprite _playerArrowSprite;
@@ -430,6 +431,20 @@ namespace PlanetDiscover.Presentation
             arrowImg.sprite = _playerArrowSprite;
             arrowImg.raycastTarget = false;
 
+            // Seta dourada do Norte de Missão (orbita a borda do viewport quando o objetivo ativo está fora da janela)
+            var missionPtrGo = new GameObject("MissionNorthPointer", typeof(RectTransform), typeof(Image));
+            missionPtrGo.transform.SetParent(maskGo.transform, false);
+            _missionCompassPointer = (RectTransform)missionPtrGo.transform;
+            _missionCompassPointer.anchorMin = new Vector2(0.5f, 0.5f);
+            _missionCompassPointer.anchorMax = new Vector2(0.5f, 0.5f);
+            _missionCompassPointer.pivot = new Vector2(0.5f, 0.5f);
+            _missionCompassPointer.anchoredPosition = Vector2.zero;
+            _missionCompassPointer.sizeDelta = new Vector2(22f, 22f);
+            var mPtrImg = missionPtrGo.GetComponent<Image>();
+            mPtrImg.sprite = HudRightRailStyle.MissionArrow;
+            mPtrImg.raycastTarget = false;
+            missionPtrGo.SetActive(false);
+
             // 3. FOOTER PILL sobre a base da moldura quadrada (não alonga o bloco).
             var footerGo = CreateFramedBox(mapOuter.transform, "MinimapFooter",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
@@ -685,6 +700,10 @@ namespace PlanetDiscover.Presentation
                 _markerPool.Add(mGo);
             }
 
+            bool missionPointerShown = false;
+            float pulse = Application.isPlaying ? (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4.4f)) : 1f;
+            float halfView = MapViewSize * 0.5f - 14f;
+
             for (int i = 0; i < _markerPool.Count; i++)
             {
                 var go = _markerPool[i];
@@ -697,9 +716,26 @@ namespace PlanetDiscover.Presentation
                 var data = _frameMarkers[i];
                 float nx = (data.WorldX - (_bakedCenterX - WindowRadiusTiles)) / windowSpan;
                 float nz = (data.WorldZ - (_bakedCenterZ - WindowRadiusTiles)) / windowSpan;
-                if (nx < 0f || nx > 1f || nz < 0f || nz > 1f)
+                bool outOfWindow = nx < 0f || nx > 1f || nz < 0f || nz > 1f;
+                if (outOfWindow)
                 {
                     if (go.activeSelf) go.SetActive(false);
+                    if (data.Kind == MinimapMarkerKind.QuestObjective && _missionCompassPointer != null && !missionPointerShown)
+                    {
+                        float dx = data.WorldX - session.HeroWorldX;
+                        float dz = data.WorldZ - session.HeroWorldZ;
+                        if (dx * dx + dz * dz > 0.01f)
+                        {
+                            float k = halfView / Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz), 1e-3f);
+                            _missionCompassPointer.gameObject.SetActive(true);
+                            _missionCompassPointer.anchoredPosition = new Vector2(dx * k, dz * k);
+                            float angleDeg = Mathf.Atan2(dx, dz) * Mathf.Rad2Deg;
+                            _missionCompassPointer.localEulerAngles = new Vector3(0f, 0f, -angleDeg);
+                            float psz = 21f + pulse * 4f;
+                            _missionCompassPointer.sizeDelta = new Vector2(psz, psz);
+                            missionPointerShown = true;
+                        }
+                    }
                     continue;
                 }
 
@@ -716,10 +752,11 @@ namespace PlanetDiscover.Presentation
                 switch (data.Kind)
                 {
                     case MinimapMarkerKind.QuestObjective:
-                        rt.sizeDelta = new Vector2(18f, 18f);
+                        float qsz = 19f + pulse * 3f;
+                        rt.sizeDelta = new Vector2(qsz, qsz);
                         img.sprite = _dotSprite;
-                        img.color = new Color(0.08f, 0.06f, 0.02f, 0.85f);
-                        if (txt != null) { txt.text = "!"; txt.color = GoldTitleColor; txt.fontSize = 15; }
+                        img.color = Color.Lerp(new Color(0.95f, 0.72f, 0.16f, 0.96f), new Color(1f, 0.94f, 0.62f, 1f), pulse * 0.5f);
+                        if (txt != null) { txt.text = "!"; txt.color = new Color(0.10f, 0.06f, 0.01f, 1f); txt.fontSize = 15; }
                         break;
                     case MinimapMarkerKind.MapPortal:
                         rt.sizeDelta = new Vector2(14f, 14f);
@@ -747,6 +784,9 @@ namespace PlanetDiscover.Presentation
                         break;
                 }
             }
+
+            if (_missionCompassPointer != null && !missionPointerShown && _missionCompassPointer.gameObject.activeSelf)
+                _missionCompassPointer.gameObject.SetActive(false);
         }
 
         // ==================== UI & SPRITE HELPERS ====================

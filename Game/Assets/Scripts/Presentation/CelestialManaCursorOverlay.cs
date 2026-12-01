@@ -1,3 +1,4 @@
+using PlanetDiscover.Presentation.Input;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -26,6 +27,8 @@ namespace PlanetDiscover.Presentation
         public static Vector2 PreviewVelocity = new Vector2(float.NaN, float.NaN);
         /// <summary>Força o overlay visível (captura em EditMode, sem Play).</summary>
         public static bool PreviewForceVisible;
+        /// <summary>Opcional em testes/capturas: força um modo visual específico (null = automático).</summary>
+        public static CursorVisualMode? PreviewVisualMode;
 
         private Canvas _canvas;
         private RectTransform _cursorRt;
@@ -48,6 +51,10 @@ namespace PlanetDiscover.Presentation
         private float _appliedPad = -1f;
         private bool _appliedAura = true;
         private CursorHoverKind _appliedHover = (CursorHoverKind)(-1);
+        private CursorVisualMode _appliedVisualMode = (CursorVisualMode)(-1);
+        private float _clickScale = 1f;
+
+        public CursorVisualMode ActiveVisualMode => _appliedVisualMode;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Bootstrap()
@@ -88,6 +95,7 @@ namespace PlanetDiscover.Presentation
             PreviewPosition = null;
             PreviewVelocity = new Vector2(float.NaN, float.NaN);
             PreviewForceVisible = false;
+            PreviewVisualMode = null;
             if (Instance == null) return;
             var go = Instance.gameObject;
             Instance = null;
@@ -218,24 +226,83 @@ namespace PlanetDiscover.Presentation
 
         private void LayoutCursor()
         {
-            float display = GameCursorTheme.SwordDisplaySize;
+            ApplyVisualMode(CursorVisualMode.Combat, force: true);
+        }
+
+        private void ApplyVisualMode(CursorVisualMode mode, bool force)
+        {
+            if (!force && mode == _appliedVisualMode) return;
+            _appliedVisualMode = mode;
+
+            float display = GameCursorTheme.DisplaySizeForMode(mode);
             float pad = GameCursorTheme.AuraPadding;
             float size = GameCursorTheme.OverlaySize(display, pad);
-            _cursorRt.sizeDelta = new Vector2(size, size);
-            _cursorRt.pivot = GameCursorTheme.OverlayPivot(display, pad, GameCursorTheme.SwordTipUv);
-            _cursorRt.anchorMin = _cursorRt.anchorMax = Vector2.zero;
+            Vector2 tipUv = GameCursorTheme.TipUvForMode(mode);
+
+            _tex = GameCursorTheme.LoadCursorTextureForMode(mode);
+            if (_cursorImg != null)
+            {
+                _cursorImg.texture = _tex;
+                _cursorImg.color = Color.white;
+            }
+
+            if (_cursorRt != null)
+            {
+                _cursorRt.sizeDelta = new Vector2(size, size);
+                _cursorRt.pivot = GameCursorTheme.OverlayPivot(display, pad, tipUv);
+                _cursorRt.anchorMin = _cursorRt.anchorMax = Vector2.zero;
+            }
+
             _appliedPad = GameCursorTheme.OverlayPadUv(display, pad);
             if (_mat != null)
             {
                 _mat.SetFloat("_Pad", _appliedPad);
                 _mat.SetFloat("_Px", 1f / Mathf.Max(1f, display));
                 _mat.SetFloat("_SizePx", size);
-                _mat.SetColor("_CoreColor", GameCursorTheme.CoreMana);
-                _mat.SetColor("_AccentColor", GameCursorTheme.AccentMana);
                 _mat.SetColor("_Color", Color.white);
+
+                // Paleta harmônica da aura por contexto:
+                // Combate = fogo/ciano intenso | Movimento = ciano/violeta calmo | Mão UI = ciano/ouro suave | Interação = ouro/ciano brilhante
+                switch (mode)
+                {
+                    case CursorVisualMode.Combat:
+                        _mat.SetColor("_CoreColor", GameCursorTheme.CoreMana);
+                        _mat.SetColor("_AccentColor", GameCursorTheme.AccentMana);
+                        break;
+                    case CursorVisualMode.UiHand:
+                    case CursorVisualMode.UiHandGrab:
+                        _mat.SetColor("_CoreColor", new Color(0.42f, 0.88f, 1.00f, 1f));
+                        _mat.SetColor("_AccentColor", new Color(0.98f, 0.80f, 0.34f, 1f));
+                        break;
+                    case CursorVisualMode.Interact:
+                        _mat.SetColor("_CoreColor", new Color(1.00f, 0.84f, 0.32f, 1f));
+                        _mat.SetColor("_AccentColor", new Color(0.36f, 0.96f, 1.00f, 1f));
+                        break;
+                    default: // Move
+                        _mat.SetColor("_CoreColor", GameCursorTheme.CoreMana);
+                        _mat.SetColor("_AccentColor", GameCursorTheme.AccentMana);
+                        break;
+                }
             }
-            if (_cursorImg != null)
-                _cursorImg.color = Color.white;
+        }
+
+        private CursorVisualMode ResolveCurrentMode(Vector2 screenPos, bool leftHeld)
+        {
+            if (PreviewVisualMode.HasValue)
+                return PreviewVisualMode.Value;
+
+            // Compatibilidade com testes e capturas antigas de EditMode da espada
+            if (PreviewForceVisible && !Application.isPlaying)
+                return CursorVisualMode.Combat;
+
+            bool overUi = Application.isPlaying && UIInputBlocker.IsPointerOverUi(screenPos);
+            return GameCursorTheme.ResolveVisualMode(
+                GameCursorTheme.IsUiPointerRequired,
+                overUi,
+                GameCursorTheme.SoftwareCursorDesired,
+                GameCursorTheme.HoverKind,
+                GameCursorTheme.IsUiDragging,
+                leftHeld);
         }
 
         private void ApplyAuraFlag(bool force)
@@ -304,7 +371,16 @@ namespace PlanetDiscover.Presentation
             SetShown(true);
             HideOsCursorInPlay();
             ApplyAuraFlag(false);
+            bool leftHeld = Application.isPlaying && UnityEngine.InputSystem.Mouse.current != null && UnityEngine.InputSystem.Mouse.current.leftButton.isPressed;
+            CursorVisualMode mode = ResolveCurrentMode(pos, leftHeld);
+            ApplyVisualMode(mode, false);
             ApplyHover(false);
+
+            // Micro-press tátil ao clicar (sensação nítida estilo RPG AAA)
+            float targetClickScale = leftHeld ? 0.90f : 1.0f;
+            _clickScale = dt > 0f ? Mathf.MoveTowards(_clickScale, targetClickScale, dt * 8.5f) : targetClickScale;
+            if (_cursorRt != null)
+                _cursorRt.localScale = new Vector3(_clickScale, _clickScale, 1f);
 
             // Teleporte (captura/teste): não herda velocidade nem rastro do salto.
             if (_hasLast && (pos - _lastPos).sqrMagnitude > 200f * 200f)

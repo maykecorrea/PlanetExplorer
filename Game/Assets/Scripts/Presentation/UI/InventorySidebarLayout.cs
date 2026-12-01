@@ -126,7 +126,7 @@ namespace PlanetDiscover.Presentation.UI
         public const float FullScreenHeaderAndTabsHeight = 176f;
         public const float FullScreenLeftColumnFraction = 0.60f;
         public const float FullScreenMinCellStep = 34f;
-        public const float FullScreenMaxCellStep = 76f;
+        public const float FullScreenMaxCellStep = 128f;
         public const float FullScreenHeroStageMinSize = 240f;
         public const float FullScreenHeroStageMaxSize = 680f;
 
@@ -141,17 +141,30 @@ namespace PlanetDiscover.Presentation.UI
             return Mathf.Round(Mathf.Clamp(Mathf.Min(rightW, availH), FullScreenHeroStageMinSize, FullScreenHeroStageMaxSize));
         }
 
-        /// <summary>Passo de cada célula da grade 10×8 na coluna esquerda em modo Full Screen (sem cortar e sem precisar rolar).</summary>
+        /// <summary>Passo de cada célula da grade 10×8 na coluna esquerda em modo Full Screen (preenchendo toda a área do inventário).</summary>
         public static float FullScreenCellStepFor(float screenWidth, float screenHeight)
         {
+            var size = FullScreenCellSizeFor(screenWidth, screenHeight);
+            return Mathf.Min(size.x, size.y);
+        }
+
+        /// <summary>Largura e altura de cada célula da grade 10×8 para ocupar 100% da área útil do inventário (sem faixas mortas).</summary>
+        public static Vector2 FullScreenCellSizeFor(float screenWidth, float screenHeight)
+        {
             float innerW = Mathf.Max(400f, screenWidth - 2f * FullScreenPadding);
-            float leftW = innerW * FullScreenLeftColumnFraction - 36f;
+            float leftW = innerW * FullScreenLeftColumnFraction - 24f;
             float bodyH = Mathf.Max(260f, screenHeight - FullScreenHeaderAndTabsHeight - 2f * FullScreenPadding);
-            // Reserva ~128 px verticais para pílulas peso/moedas + barra de ação de item selecionado + folga.
-            float gridAvailH = Mathf.Max(240f, bodyH - 128f);
-            float byW = Mathf.Floor((leftW - 14f) / 10f);
-            float byH = Mathf.Floor((gridAvailH - 14f) / 8f);
-            return Mathf.Clamp(Mathf.Min(byW, byH), FullScreenMinCellStep, FullScreenMaxCellStep);
+            return CellSizeForContainer(leftW, bodyH);
+        }
+
+        /// <summary>Calcula (stepX, stepY) exatos para a grade 10×8 + moldura cósmica preencher toda a área livre de um container sem cortar.</summary>
+        public static Vector2 CellSizeForContainer(float containerWidth, float containerHeight)
+        {
+            float usableW = Mathf.Max(320f, containerWidth - 36f);
+            float usableH = Mathf.Max(256f, containerHeight - 36f);
+            float stepX = Mathf.Clamp(Mathf.Floor(usableW / 10f), FullScreenMinCellStep, FullScreenMaxCellStep);
+            float stepY = Mathf.Clamp(Mathf.Floor(usableH / 8f), FullScreenMinCellStep, FullScreenMaxCellStep);
+            return new Vector2(stepX, stepY);
         }
     }
 }

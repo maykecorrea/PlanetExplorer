@@ -53,6 +53,7 @@ namespace PlanetDiscover.Presentation
         public const float TrailSampleSpacing = 0.20f;
         public const int MaxTrailPoints = 260;
         public const float TeleportDistance = 16.0f;
+        public const float EquipRunInExtraDistance = 4.8f;
         public const float IdleSpeedThreshold = 0.18f;
         public const float SeparationRadius = 0.75f;
 
@@ -128,6 +129,7 @@ namespace PlanetDiscover.Presentation
         private readonly List<PetInstance> _pets = new List<PetInstance>();
         private readonly List<Vector3> _heroTrail = new List<Vector3>(); // [0] = mais recente
         private string _activeEquippedItemId;
+        private bool _hasSyncedEquippedOnce;
         private bool _wasVisible;
         private Vector3 _lastHeroPos;
         private bool _hasLastHeroPos;
@@ -181,6 +183,14 @@ namespace PlanetDiscover.Presentation
         {
             if (_root != null) _root.gameObject.SetActive(visible);
             if (!visible) _wasVisible = false;
+        }
+
+        /// <summary>Força reposicionamento imediato atrás do herói na próxima atualização (ex.: troca de andar na Nave-Mãe ou teleporte).</summary>
+        public void NotifyHeroTeleported()
+        {
+            _heroTrail.Clear();
+            _hasLastHeroPos = false;
+            _wasVisible = false;
         }
 
         // ------------------------------------------------------------------
@@ -247,14 +257,37 @@ namespace PlanetDiscover.Presentation
         {
             if (session == null || surface == null || _root == null) return;
             bool explore = session.CurrentMode == GameModeState.FarmAndExplore;
-            SetVisible(explore);
-            if (!explore) return;
-
             var hero = surface.LiveHeroObject;
-            if (hero == null) return;
+            bool isNight = GalacticClock.GetPhaseForNormalizedTime(session.Clock.NormalizedTimeOfDay) == PlanetaryDayPhase.Night;
+            UpdateLiveForActor(
+                session,
+                hero != null ? hero.transform : null,
+                pos => SampleGroundY(session, surface, pos),
+                dt,
+                visible: explore,
+                isNight: isNight);
+        }
 
-            Vector3 heroPos = hero.transform.position;
-            Vector3 heroFwd = hero.transform.forward;
+        /// <summary>
+        /// Atualiza o Pet Companheiro atrás de qualquer ator/herói 3D (Khar-Dûn A/B/C, Nave-Mãe,
+        /// Base Terra Nova ou futuros capítulos). Ao equipar/trocar o pet em jogo, ele já surge
+        /// alguns metros atrás e vem correndo até a posição de acompanhamento!
+        /// </summary>
+        public void UpdateLiveForActor(
+            GameSession session,
+            Transform heroTransform,
+            Func<Vector3, float> sampleGroundY,
+            float dt,
+            bool visible = true,
+            bool isNight = false)
+        {
+            if (session == null || _root == null) return;
+            SetVisible(visible);
+            if (!visible || heroTransform == null) return;
+
+            Func<Vector3, float> groundSampler = sampleGroundY ?? (pos => heroTransform.position.y);
+            Vector3 heroPos = heroTransform.position;
+            Vector3 heroFwd = heroTransform.forward;
             heroFwd.y = 0f;
             if (heroFwd.sqrMagnitude < 1e-4f) heroFwd = Vector3.forward;
             heroFwd.Normalize();
@@ -263,9 +296,13 @@ namespace PlanetDiscover.Presentation
             string equippedItemId = (session.PlayerSquad != null && session.PlayerSquad.Count > 0)
                 ? session.PlayerSquad[0].EquippedPetId
                 : null;
-            if (!string.Equals(_activeEquippedItemId, equippedItemId, StringComparison.Ordinal))
+            bool justEquippedRunningIn = false;
+            if (!_hasSyncedEquippedOnce || !string.Equals(_activeEquippedItemId, equippedItemId, StringComparison.Ordinal))
             {
-                SyncEquippedPet(equippedItemId, session, surface, heroPos, heroFwd);
+                bool spawnRunningIn = _hasSyncedEquippedOnce && !string.IsNullOrEmpty(equippedItemId);
+                _hasSyncedEquippedOnce = true;
+                SyncEquippedPet(equippedItemId, heroPos, heroFwd, groundSampler, spawnRunningIn);
+                justEquippedRunningIn = spawnRunningIn && _pets.Count > 0;
             }
 
             if (_pets.Count == 0)
@@ -275,26 +312,33 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            // Ao (re)entrar no Mapa Mundo, ou se o herói "teleportou", reposiciona o pet atrás dele
+            // Ao (re)entrar na cena, ou se o herói "teleportou", reposiciona o pet atrás dele
             bool heroJumped = _hasLastHeroPos && (heroPos - _lastHeroPos).sqrMagnitude > TeleportDistance * TeleportDistance;
-            if (!_wasVisible || heroJumped)
+            if (!justEquippedRunningIn && (!_wasVisible || heroJumped))
             {
                 _heroTrail.Clear();
                 _hasLastHeroPos = false;
-                foreach (var pet in _pets) PlaceBehindHero(pet, session, surface, heroPos, heroFwd);
+                foreach (var pet in _pets) PlaceBehindHero(pet, heroPos, heroFwd, groundSampler);
+                _wasVisible = true;
+            }
+            else if (justEquippedRunningIn)
+            {
                 _wasVisible = true;
             }
 
             RecordTrail(heroPos);
             _clock += Mathf.Max(0f, dt);
 
-            bool isNight = GalacticClock.GetPhaseForNormalizedTime(session.Clock.NormalizedTimeOfDay) == PlanetaryDayPhase.Night;
-
             for (int i = 0; i < _pets.Count; i++)
-                StepPet(_pets[i], i, session, surface, heroPos, heroFwd, isNight, dt);
+                StepPet(_pets[i], i, heroPos, heroFwd, groundSampler, isNight, dt);
         }
 
-        private void SyncEquippedPet(string equippedItemId, GameSession session, PlanetSurfaceRenderer surface, Vector3 heroPos, Vector3 heroFwd)
+        private void SyncEquippedPet(
+            string equippedItemId,
+            Vector3 heroPos,
+            Vector3 heroFwd,
+            Func<Vector3, float> sampleGroundY,
+            bool spawnRunningIn)
         {
             _activeEquippedItemId = equippedItemId;
             for (int i = 0; i < _pets.Count; i++)
@@ -308,7 +352,10 @@ namespace PlanetDiscover.Presentation
 
             var inst = CreatePet(def, 0);
             _pets.Add(inst);
-            PlaceBehindHero(inst, session, surface, heroPos, heroFwd);
+            if (spawnRunningIn)
+                PlaceRunningInBehindHero(inst, heroPos, heroFwd, sampleGroundY);
+            else
+                PlaceBehindHero(inst, heroPos, heroFwd, sampleGroundY);
         }
 
         private void RecordTrail(Vector3 heroPos)
@@ -329,15 +376,37 @@ namespace PlanetDiscover.Presentation
             _lastHeroPos = heroPos;
         }
 
-        private void PlaceBehindHero(PetInstance pet, GameSession session, PlanetSurfaceRenderer surface, Vector3 heroPos, Vector3 heroFwd)
+        private void PlaceBehindHero(PetInstance pet, Vector3 heroPos, Vector3 heroFwd, Func<Vector3, float> sampleGroundY)
         {
             Vector3 right = Vector3.Cross(Vector3.up, heroFwd).normalized;
             Vector3 p = heroPos - heroFwd * pet.Def.TrailDistance + right * pet.Def.LateralOffset;
             pet.Position = new Vector3(p.x, 0f, p.z);
             pet.Velocity = Vector3.zero;
             pet.Yaw = pet.PrevYaw = Mathf.Atan2(heroFwd.x, heroFwd.z) * Mathf.Rad2Deg;
-            pet.SmoothedGroundY = SampleGroundY(session, surface, pet.Position);
+            pet.SmoothedGroundY = sampleGroundY(pet.Position);
             pet.HasGroundY = true;
+            ApplyTransform(pet, 0f);
+        }
+
+        /// <summary>
+        /// Ao equipar/trocar o pet em jogo, ele surge alguns metros atrás e já vem correndo
+        /// em direção ao herói para assumir sua posição de acompanhamento.
+        /// </summary>
+        private void PlaceRunningInBehindHero(PetInstance pet, Vector3 heroPos, Vector3 heroFwd, Func<Vector3, float> sampleGroundY)
+        {
+            Vector3 right = Vector3.Cross(Vector3.up, heroFwd).normalized;
+            float spawnDist = pet.Def.TrailDistance + EquipRunInExtraDistance;
+            Vector3 p = heroPos - heroFwd * spawnDist + right * pet.Def.LateralOffset;
+            pet.Position = new Vector3(p.x, 0f, p.z);
+            float runSpeed = Mathf.Min(pet.Def.MaxSpeed, Mathf.Max(pet.Def.RunThreshold + 2.0f, 5.5f));
+            pet.Velocity = heroFwd * runSpeed;
+            pet.Yaw = pet.PrevYaw = Mathf.Atan2(heroFwd.x, heroFwd.z) * Mathf.Rad2Deg;
+            pet.SmoothedGroundY = sampleGroundY(pet.Position);
+            pet.HasGroundY = true;
+            pet.IdleTimer = 0f;
+            pet.State = PetLocomotionState.Run;
+            if (pet.Def.Kind == PetMotionKind.QuadrupedAnimated)
+                PlayClip(pet, "Run", Mathf.Clamp(runSpeed / Mathf.Max(0.5f, pet.Def.RunAnimRefSpeed), 0.9f, 1.5f), 0f);
             ApplyTransform(pet, 0f);
         }
 
@@ -348,8 +417,8 @@ namespace PlanetDiscover.Presentation
             return surface.GetWorldSurfaceY(session.ActiveGrid, tx, tz);
         }
 
-        private void StepPet(PetInstance pet, int index, GameSession session, PlanetSurfaceRenderer surface,
-                             Vector3 heroPos, Vector3 heroFwd, bool isNight, float dt)
+        private void StepPet(PetInstance pet, int index,
+                             Vector3 heroPos, Vector3 heroFwd, Func<Vector3, float> sampleGroundY, bool isNight, float dt)
         {
             if (pet.Root == null) return;
             var def = pet.Def;
@@ -373,7 +442,7 @@ namespace PlanetDiscover.Presentation
 
             if (dist > TeleportDistance)
             {
-                PlaceBehindHero(pet, session, surface, heroPos, heroFwd);
+                PlaceBehindHero(pet, heroPos, heroFwd, sampleGroundY);
                 return;
             }
 
@@ -424,7 +493,7 @@ namespace PlanetDiscover.Presentation
             float yawRate = Mathf.DeltaAngle(pet.PrevYaw, pet.Yaw) / dt;
 
             // 4. Altura do chão (suavizada para subir/descer degraus sem teleporte)
-            float groundY = SampleGroundY(session, surface, pet.Position);
+            float groundY = sampleGroundY(pet.Position);
             if (!pet.HasGroundY || Mathf.Abs(groundY - pet.SmoothedGroundY) > 2.5f) pet.SmoothedGroundY = groundY;
             else pet.SmoothedGroundY = Mathf.MoveTowards(pet.SmoothedGroundY, groundY, 5.5f * dt);
             pet.HasGroundY = true;
@@ -631,6 +700,10 @@ namespace PlanetDiscover.Presentation
             pet.Visual = visual.transform;
             pet.Visual.localPosition = Vector3.zero;
             pet.Visual.localRotation = Quaternion.identity;
+
+            // Pet nunca pode ter colisor físico bloqueando o passo do herói nem interceptando cliques no mundo
+            foreach (var col in visual.GetComponentsInChildren<Collider>(true))
+                if (col != null) col.enabled = false;
 
             ApplyAtlasMaterial(visual, def);
             NormalizeVisual(pet);

@@ -148,8 +148,10 @@ namespace PlanetDiscover.Presentation.UI
         public string DisplayedQuestTitle => _questCard != null ? _questCard.DisplayedTitle : (_questTitleText != null ? _questTitleText.text : "");
         public HudQuestTrackerCard QuestCard => _questCard;
         public HudConsumableQuickBar ConsumableBar => _consumableBar;
+        public HeroStatusEffectsTray HeroEffectsTray => _heroEffectsTray;
         public string DisplayedCenterLevel => _centerLevelText != null ? _centerLevelText.text : "";
         private VitalCrystalHintOverlay _crystalHints;
+        private HeroStatusEffectsTray _heroEffectsTray;
 
         public void Initialize(GameBootstrapController controller, GameHUDController hud, Transform canvasRoot, Font font)
         {
@@ -159,6 +161,8 @@ namespace PlanetDiscover.Presentation.UI
             _font = font ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
             BuildPartyListPanel(canvasRoot);
+            _heroEffectsTray = HeroStatusEffectsTray.Build(canvasRoot, _font, "AionHeroStatusEffectsTray");
+            _heroEffectsTray?.SetAnchorPosition(12f + 276f + CosmicTheme.Space12, -54f);
             BuildQuestTrackerPanel(canvasRoot);
             BuildBottomLeftChatLog(canvasRoot);
             BuildBottomRightDpsMeter(canvasRoot);
@@ -901,6 +905,7 @@ namespace PlanetDiscover.Presentation.UI
                 heroClassId = ClassSkillBarAndCooldownSystem.ResolveEffectiveClassId(activeUnit, hero?.ArcanaClassId);
 
                 RefreshArenaBuffTiles(session.ArenaCombat, hero);
+                _heroEffectsTray?.Refresh(activeUnit, hero != null ? hero.Statuses : null);
             }
             else
             {
@@ -913,6 +918,7 @@ namespace PlanetDiscover.Presentation.UI
                 heroClassId = ClassSkillBarAndCooldownSystem.ResolveEffectiveClassId(activeUnit);
 
                 RefreshStandardBuffTiles(activeUnit);
+                _heroEffectsTray?.Refresh(activeUnit);
             }
 
             // REGRA ABSOLUTA: SOMENTE habilidades conectadas à classe ativa do personagem principal (com Cooldown real!)

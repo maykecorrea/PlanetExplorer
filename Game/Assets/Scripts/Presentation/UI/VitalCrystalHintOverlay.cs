@@ -24,6 +24,7 @@ namespace PlanetDiscover.Presentation.UI
         private readonly VitalCrystalHintTracker _tracker = new VitalCrystalHintTracker();
         private ToastView _life;
         private ToastView _mana;
+        private ToastView _baseRest;
         private GameSession _session;
         private HudConsumableQuickBar _bar;
         private bool _hudVisible = true;
@@ -32,6 +33,10 @@ namespace PlanetDiscover.Presentation.UI
         public VitalCrystalHintTracker Tracker => _tracker;
         public ToastView LifeToast => _life;
         public ToastView ManaToast => _mana;
+        public ToastView BaseRestToast => _baseRest;
+
+        /// <summary>Disparado 1 única vez quando a vida cai abaixo do limiar para revelar/marcar a Base no mapa.</summary>
+        public event Action OnBaseHealRevealRequested;
 
         public static bool IsPointerOverInteractive() =>
             _instance != null && _instance.isActiveAndEnabled && _instance._pointerOver;
@@ -66,10 +71,26 @@ namespace PlanetDiscover.Presentation.UI
                 _life = BuildToast("LifeCrystalHint", CrystalHintKind.Life, new Vector2(-210f, 228f));
             if (_mana == null)
                 _mana = BuildToast("ManaCrystalHint", CrystalHintKind.Mana, new Vector2(210f, 228f));
+            if (_baseRest == null)
+                _baseRest = BuildToast("BaseHealHint", CrystalHintKind.BaseRest, new Vector2(-170f, 330f));
+
+            _tracker.OnBaseRevealTriggered -= HandleTrackerBaseReveal;
+            _tracker.OnBaseRevealTriggered += HandleTrackerBaseReveal;
 
             _instance = this;
             GameSettingsManager.OnSettingsChanged -= OnSettingsChanged;
             GameSettingsManager.OnSettingsChanged += OnSettingsChanged;
+        }
+
+        private void HandleTrackerBaseReveal()
+        {
+            OnBaseHealRevealRequested?.Invoke();
+        }
+
+        public void NotifyRestedAtBase()
+        {
+            _tracker.NotifyRestedAtBase();
+            _baseRest?.SetWanted(false);
         }
 
         private void OnEnable() { _instance = this; }
@@ -82,6 +103,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            _tracker.OnBaseRevealTriggered -= HandleTrackerBaseReveal;
             GameSettingsManager.OnSettingsChanged -= OnSettingsChanged;
             if (_instance == this) _instance = null;
         }
@@ -99,6 +121,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _life?.HideImmediate();
                 _mana?.HideImmediate();
+                _baseRest?.HideImmediate();
             }
         }
 
@@ -108,6 +131,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _life?.SetWanted(false);
                 _mana?.SetWanted(false);
+                _baseRest?.SetWanted(false);
                 return;
             }
 
@@ -115,18 +139,22 @@ namespace PlanetDiscover.Presentation.UI
             RefreshToast(_life, CrystalHintKind.Life, _tracker.LifeVisible, VitalCrystalHintRules.ResolveLifeKeycap());
             RefreshToast(_mana, CrystalHintKind.Mana, _tracker.ManaVisible,
                 VitalCrystalHintRules.ResolveManaKeycap(_session, _bar));
+            RefreshToast(_baseRest, CrystalHintKind.BaseRest, _tracker.BaseRestVisible,
+                VitalCrystalHintRules.ResolveBaseMapKeycap());
         }
 
         /// <summary>Força o toast visível (captura / testes visuais), com fade já no 1.</summary>
         public void ShowImmediateForCapture(CrystalHintKind kind, string keycap = null)
         {
-            var toast = kind == CrystalHintKind.Life ? _life : _mana;
+            var toast = kind == CrystalHintKind.Life ? _life : (kind == CrystalHintKind.BaseRest ? _baseRest : _mana);
             if (toast == null) return;
             if (string.IsNullOrEmpty(keycap))
             {
                 keycap = kind == CrystalHintKind.Life
                     ? VitalCrystalHintRules.ResolveLifeKeycap()
-                    : VitalCrystalHintRules.ResolveManaKeycap(_session, _bar);
+                    : (kind == CrystalHintKind.BaseRest
+                        ? VitalCrystalHintRules.ResolveBaseMapKeycap()
+                        : VitalCrystalHintRules.ResolveManaKeycap(_session, _bar));
             }
             toast.SetMessage(VitalCrystalHintRules.FormatMessage(keycap, kind));
             toast.SetChecked(false);
@@ -137,6 +165,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             _life?.HideImmediate();
             _mana?.HideImmediate();
+            _baseRest?.HideImmediate();
         }
 
         /// <summary>Congela aura e poeira num instante fotogênico (captura em batch, sem Update).</summary>
@@ -144,6 +173,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             _life?.TickAtmosphere(unscaledTime, 0f);
             _mana?.TickAtmosphere(unscaledTime, 0f);
+            _baseRest?.TickAtmosphere(unscaledTime, 0f);
         }
 
         private void RefreshToast(ToastView toast, CrystalHintKind kind, bool wanted, string keycap)
@@ -167,13 +197,21 @@ namespace PlanetDiscover.Presentation.UI
                 _mana.StepFade(dt);
                 _mana.TickAtmosphere(t, dt);
             }
-            _pointerOver = (_life != null && _life.IsPointerInside) || (_mana != null && _mana.IsPointerInside);
+            if (_baseRest != null)
+            {
+                _baseRest.StepFade(dt);
+                _baseRest.TickAtmosphere(t, dt);
+            }
+            _pointerOver = (_life != null && _life.IsPointerInside)
+                        || (_mana != null && _mana.IsPointerInside)
+                        || (_baseRest != null && _baseRest.IsPointerInside);
         }
 
         private void OnSettingsChanged()
         {
             if (!GameSettingsManager.ShowLifeCrystalHint) _life?.SetWanted(false);
             if (!GameSettingsManager.ShowManaCrystalHint) _mana?.SetWanted(false);
+            if (!GameSettingsManager.ShowBaseHealHint) _baseRest?.SetWanted(false);
         }
 
         private ToastView BuildToast(string name, CrystalHintKind kind, Vector2 pos)
@@ -421,6 +459,11 @@ namespace PlanetDiscover.Presentation.UI
                 view.SetChecked(true);
                 if (kind == CrystalHintKind.Life)
                     GameSettingsManager.SetShowLifeCrystalHint(false);
+                else if (kind == CrystalHintKind.BaseRest)
+                {
+                    GameSettingsManager.SetShowBaseHealHint(false);
+                    _tracker.DismissBaseRest();
+                }
                 else
                     GameSettingsManager.SetShowManaCrystalHint(false);
                 view.SetWanted(false);
@@ -538,7 +581,8 @@ namespace PlanetDiscover.Presentation.UI
                 float w = Mathf.Ceil(Mathf.Max(row1, row2) + VitalCrystalHintArt.Space16 * 2f);
                 float h = VitalCrystalHintArt.Space12 + 40f + VitalCrystalHintArt.Space8 + 18f + VitalCrystalHintArt.Space12;
                 var rt = (RectTransform)Root.transform;
-                rt.sizeDelta = new Vector2(Mathf.Clamp(w, 280f, 480f), h);
+                float maxW = Kind == CrystalHintKind.BaseRest ? 660f : 480f;
+                rt.sizeDelta = new Vector2(Mathf.Clamp(w, 280f, maxW), h);
                 LayoutRebuilder.ForceRebuildLayoutImmediate(rt);
             }
 

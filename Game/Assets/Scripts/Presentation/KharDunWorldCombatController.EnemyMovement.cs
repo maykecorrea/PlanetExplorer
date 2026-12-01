@@ -36,6 +36,9 @@ namespace PlanetDiscover.Presentation
             public float IdleTimer;
             public bool Wandering;
             public Vector3 WanderTarget;
+            public float PatrolAngle;
+            public int PatrolDir = 1;
+            public int PatrolLegsSincePause;
             public float LookYaw;
             public bool Looking;
         }
@@ -56,8 +59,10 @@ namespace PlanetDiscover.Presentation
         private const float ReslotSpeedFactor = 0.75f;   // reposiciona rápido entre golpes (era 0,55)
         private const float SocialAggroMeters = 9f;      // alerta do bando (era 7 m)
         private const int MaxSocialJoiners = 4;
-        private const float WanderRadius = 2.5f;
-        private const float WanderSpeed = 1.4f;
+        private const float WanderRadius = 3.8f;         // perímetro padrão de patrulha ao redor de casa
+        private const float GeneralPatrolRadius = 4.6f;  // perímetro mais amplo para Generais
+        private const float WanderSpeed = 1.9f;          // caminhada contínua natural no perímetro
+        private const float GeneralPatrolSpeed = 1.75f;
         private const float PartyBodyRadius = 0.45f;
         private const float BossBodyRadius = 2.2f;
 
@@ -97,7 +102,10 @@ namespace PlanetDiscover.Presentation
                 // Escalona repath e sentidos: nunca todos no mesmo frame
                 e.RepathTimer = EnemyCrowdSteering.StaggerOffset(i, n, RepathInterval);
                 e.SenseTimer = EnemyCrowdSteering.StaggerOffset(i, n, 0.2f);
-                e.IdleTimer = 1.5f + (float)e.Rng.NextDouble() * 3.5f;
+                e.PatrolAngle = (float)(e.Rng.NextDouble() * EnemyCrowdSteering.TwoPi);
+                e.PatrolDir = (seed & 1) == 0 ? 1 : -1;
+                e.PatrolLegsSincePause = 0;
+                e.IdleTimer = 0.25f + (float)e.Rng.NextDouble() * 1.1f; // começa a circular o perímetro logo ao entrar
                 e.WasEngaged = IsEngagedState(e);
             }
             RebuildSteerAgents();
@@ -315,34 +323,60 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        // ===== Idle vivo =====
+        // ===== Patrulha contínua em perímetro =====
 
-        /// <summary>Passeio curto em volta de casa com pausas e olhadas. Só no Idle; os sentidos continuam no switch.</summary>
+        /// <summary>
+        /// Todo monstro (soldados, batedores, monstros de pedra, caranguejos e Generais) circula continuamente
+        /// ao redor de um perímetro centrado em Home, com pausas breves a cada 2–3 trechos para observar o ambiente.
+        /// Só no Idle; os sentidos continuam no switch.
+        /// </summary>
         private void TickIdleWander(WorldEnemy e, float dt)
         {
             var nav = Nav;
             if (nav == null || e.T == null || e.Rng == null) return;
             if (e.Path.Count > 0) { e.Path.Clear(); e.HasPathGoal = false; } // rota velha (volta p/ casa) não vaza para o próximo aggro
+
+            float patrolSpeed = e.Rank == MonsterCombatRank.General ? GeneralPatrolSpeed : WanderSpeed;
+            float patrolRadius = e.Rank == MonsterCombatRank.General ? GeneralPatrolRadius : WanderRadius;
+
             if (e.Wandering)
             {
                 Vector3 p = e.T.position;
                 float d = FlatDist(p, e.WanderTarget);
-                if (d <= 0.2f || FlatDist(p, e.Home) > LeashMeters * 0.5f)
+                if (d <= 0.30f || FlatDist(p, e.Home) > LeashMeters * 0.55f)
                 {
                     e.Wandering = false;
-                    e.IdleTimer = 2.5f + (float)e.Rng.NextDouble() * 3.5f;
-                    BrakeEnemy(e, dt);
+                    e.PatrolLegsSincePause++;
+                    if (e.PatrolLegsSincePause >= 2)
+                    {
+                        // Pausa curta natural após 2 trechos do perímetro para olhar ao redor e seguir circulando
+                        e.PatrolLegsSincePause = 0;
+                        e.Looking = true;
+                        float turn = (float)(25.0 + e.Rng.NextDouble() * 45.0) * (e.PatrolDir >= 0 ? 1f : -1f);
+                        e.LookYaw = e.T.eulerAngles.y + turn;
+                        e.IdleTimer = 0.65f + (float)e.Rng.NextDouble() * 0.95f;
+                        BrakeEnemy(e, dt);
+                    }
+                    else
+                    {
+                        // Segue direto para o próximo vértice do perímetro sem travar
+                        e.IdleTimer = 0f;
+                        TryBeginNextPerimeterLeg(e, nav, patrolRadius);
+                        if (!e.Wandering) BrakeEnemy(e, dt);
+                    }
                     return;
                 }
                 Vector3 dir = new Vector3(e.WanderTarget.x - p.x, 0f, e.WanderTarget.z - p.z) / d;
-                float spd = EnemyCrowdSteering.ArrivalSpeed(WanderSpeed, d - 0.1f, EnemyDecel * 0.5f);
+                float spd = EnemyCrowdSteering.ArrivalSpeed(patrolSpeed, d - 0.1f, EnemyDecel * 0.5f);
                 EnemySeparation(e, out float sx, out float sz);
-                Vector3 desired = Vector3.ClampMagnitude(dir * spd + new Vector3(sx, 0f, sz) * (WanderSpeed * EnemySeparationWeight), WanderSpeed);
+                Vector3 desired = Vector3.ClampMagnitude(dir * spd + new Vector3(sx, 0f, sz) * (patrolSpeed * EnemySeparationWeight), patrolSpeed);
                 Vector3 moved = MoveEnemyWithVelocity(e, desired, dt, true);
                 if (moved.sqrMagnitude < 1e-8f && desired.sqrMagnitude > 0.01f && e.Velocity.sqrMagnitude < 1e-6f)
                 {
-                    e.Wandering = false; // bloqueado: desiste e pausa
-                    e.IdleTimer = 1.5f + (float)e.Rng.NextDouble() * 2f;
+                    // Bloqueado num trecho: inverte o sentido do perímetro e escolhe novo ponto livre rapidamente
+                    e.Wandering = false;
+                    e.PatrolDir = e.PatrolDir >= 0 ? -1 : 1;
+                    e.IdleTimer = 0.4f + (float)e.Rng.NextDouble() * 0.5f;
                 }
                 return;
             }
@@ -351,30 +385,42 @@ namespace PlanetDiscover.Presentation
             if (e.Looking)
             {
                 Quaternion want = Quaternion.Euler(0f, e.LookYaw, 0f);
-                e.T.rotation = Quaternion.Slerp(e.T.rotation, want, Mathf.Clamp01(dt * 2.5f));
+                e.T.rotation = Quaternion.Slerp(e.T.rotation, want, Mathf.Clamp01(dt * 3.0f));
                 if (Quaternion.Angle(e.T.rotation, want) < 2f) e.Looking = false;
             }
             e.IdleTimer -= dt;
             if (e.IdleTimer > 0f) return;
 
-            // 35%: só olha em volta; 65%: passeia (se achar ponto andável em linha reta)
-            if (e.Rng.NextDouble() < 0.35)
-            {
-                e.Looking = true;
-                float turn = (float)(30.0 + e.Rng.NextDouble() * 50.0) * (e.Rng.NextDouble() < 0.5 ? -1f : 1f);
-                e.LookYaw = e.T.eulerAngles.y + turn;
-                e.IdleTimer = 1.8f + (float)e.Rng.NextDouble() * 2.5f;
-                return;
-            }
+            if (!TryBeginNextPerimeterLeg(e, nav, patrolRadius))
+                e.IdleTimer = 0.8f + (float)e.Rng.NextDouble() * 0.8f;
+        }
+
+        private bool TryBeginNextPerimeterLeg(WorldEnemy e, WalkGridNavGraph nav, float patrolRadius)
+        {
             Vector3 cur = e.T.position;
-            if (EnemyCrowdSteering.PickWanderPoint(nav, e.Home.x, e.Home.z, cur.x, cur.z, WanderRadius, LeashMeters, e.Rng,
-                    e.Radius * 0.5f, out float wx, out float wz))
+            float clearance = e.Rank == MonsterCombatRank.General ? 0.25f : e.Radius * 0.45f;
+            int dir = e.PatrolDir == 0 ? 1 : e.PatrolDir;
+            if (EnemyCrowdSteering.PickPerimeterPatrolPoint(
+                    nav, e.Home.x, e.Home.z, cur.x, cur.z, patrolRadius, LeashMeters,
+                    e.PatrolAngle, ref dir, clearance, out float wx, out float wz, out float nextAngle))
             {
+                e.PatrolDir = dir;
+                e.PatrolAngle = nextAngle;
                 e.Wandering = true;
                 e.Looking = false;
                 e.WanderTarget = new Vector3(wx, cur.y, wz);
+                return true;
             }
-            else e.IdleTimer = 2f + (float)e.Rng.NextDouble() * 2f;
+            // Fallback: se o perímetro circular estiver muito estreito (corredor/ponte), usa ponto andável próximo de Home
+            if (EnemyCrowdSteering.PickWanderPoint(nav, e.Home.x, e.Home.z, cur.x, cur.z, patrolRadius, LeashMeters, e.Rng,
+                    0f, out float fx, out float fz))
+            {
+                e.Wandering = true;
+                e.Looking = false;
+                e.WanderTarget = new Vector3(fx, cur.y, fz);
+                return true;
+            }
+            return false;
         }
 
         // ===== Movimento base =====
@@ -428,22 +474,27 @@ namespace PlanetDiscover.Presentation
         }
 
 
-        /// <summary>Desliza no eixo se o passo no grid cair dentro de um prop sólido.</summary>
+        /// <summary>
+        /// Desliza no eixo se o passo no grid cair dentro de um prop sólido.
+        /// Usa <see cref="CharacterCollisionSweep.IsMoveBlockedBySolid"/> para permitir passo de escape
+        /// caso um General ou monstro comece encostado num prop/portão (impedindo travamento no lugar).
+        /// </summary>
         private void ApplyPropCollisionSlide(WorldEnemy e, float fromX, float fromZ, ref float nx, ref float nz)
         {
             if (Mathf.Abs(nx - fromX) < 1e-6f && Mathf.Abs(nz - fromZ) < 1e-6f) return;
             float gy = e.GroundY;
+            Vector3 from = new Vector3(fromX, gy, fromZ);
             Transform hero = _scene != null ? _scene.HeroTransform : null;
             Transform partner = _scene != null ? _scene.PartnerTransform : null;
-            if (!CharacterCollisionSweep.IsBlockedAt(new Vector3(nx, gy, nz), gy,
+            if (!CharacterCollisionSweep.IsMoveBlockedBySolid(from, new Vector3(nx, gy, nz), gy,
                     CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
                     CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner))
                 return;
-            if (!CharacterCollisionSweep.IsBlockedAt(new Vector3(nx, gy, fromZ), gy,
+            if (!CharacterCollisionSweep.IsMoveBlockedBySolid(from, new Vector3(nx, gy, fromZ), gy,
                     CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
                     CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner))
             { nz = fromZ; return; }
-            if (!CharacterCollisionSweep.IsBlockedAt(new Vector3(fromX, gy, nz), gy,
+            if (!CharacterCollisionSweep.IsMoveBlockedBySolid(from, new Vector3(fromX, gy, nz), gy,
                     CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
                     CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner))
             { nx = fromX; return; }

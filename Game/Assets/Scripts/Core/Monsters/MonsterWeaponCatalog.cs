@@ -65,13 +65,13 @@ namespace PlanetDiscover.Core.Monsters
     }
 
     /// <summary>
-    /// Catálogo das 8 armas de monstro (9 malhas: o par de adagas A/B é uma só arma de duas mãos).
-    /// Nível 1–3 nunca empunha. A partir do nível 4, todo humanoide compatível recebe a arma do tema.
+    /// Catálogo das 8 armas de monstro (9 malhas de BlenderSource/weapons/monstros: o par de adagas A/B é uma só arma de duas mãos).
+    /// A partir do nível 1, todo monstro humanoide compatível recebe arma (rotacionando todas as 8 armas entre as instâncias).
     /// Bestas, caranguejos, olhos e dragões sem mãos ficam de fora.
     /// </summary>
     public static class MonsterWeaponCatalog
     {
-        public const int MinArmedLevel = 4;
+        public const int MinArmedLevel = 1;
 
         public const string GlaiveId = "wpn_mon_bone_crystal_glaive";
         public const string SpearId = "wpn_mon_crystal_spear";
@@ -83,6 +83,22 @@ namespace PlanetDiscover.Core.Monsters
         public const string DualDaggersId = "wpn_mon_hook_daggers";
         public const string DaggerAId = "wpn_mon_hook_dagger_a";
         public const string DaggerBId = "wpn_mon_hook_dagger_b";
+
+        /// <summary>Todas as 8 armas de monstro disponíveis para distribuição entre humanoides.</summary>
+        public static readonly string[] AllWeaponIds =
+        {
+            SpearId, ClubId, CleaverId, DualDaggersId, AxeId, GlaiveId, FlailId, MaulId
+        };
+
+        private static readonly string[] HeavyHumanoidWeaponIds =
+        {
+            MaulId, AxeId, FlailId, GlaiveId, ClubId, CleaverId, SpearId, DualDaggersId
+        };
+
+        private static readonly string[] GeneralHumanoidWeaponIds =
+        {
+            AxeId, GlaiveId, FlailId, MaulId, SpearId, CleaverId, ClubId, DualDaggersId
+        };
 
         private static readonly Dictionary<string, MonsterWeaponDef> Weapons =
             new Dictionary<string, MonsterWeaponDef>(StringComparer.OrdinalIgnoreCase);
@@ -135,6 +151,40 @@ namespace PlanetDiscover.Core.Monsters
             if (!Weapons.TryGetValue(wid, out var def)) return false;
             loadout = new MonsterWeaponLoadout { SpeciesId = speciesId, WeaponId = wid, Weapon = def };
             return true;
+        }
+
+        /// <summary>
+        /// Escolhe deterministicamente uma das 8 armas para esta instância humanoide (repetindo
+        /// naturalmente quando há mais monstros que armas), garantindo que todas as 8 armas apareçam
+        /// nos monstros humanoides já presentes no mapa.
+        /// </summary>
+        public static bool TryGetLoadoutForInstance(string speciesId, int level, int instanceIndex, out MonsterWeaponLoadout loadout)
+        {
+            loadout = null;
+            if (!ShouldWieldWeapon(speciesId, level)) return false;
+            if (instanceIndex < 0) return TryGetLoadout(speciesId, level, out loadout);
+
+            string[] pool = SelectWeaponPoolForSpecies(speciesId);
+            if (pool == null || pool.Length == 0) return TryGetLoadout(speciesId, level, out loadout);
+
+            string wid = pool[instanceIndex % pool.Length];
+            if (!Weapons.TryGetValue(wid, out var def)) return TryGetLoadout(speciesId, level, out loadout);
+            loadout = new MonsterWeaponLoadout { SpeciesId = speciesId, WeaponId = wid, Weapon = def };
+            return true;
+        }
+
+        private static string[] SelectWeaponPoolForSpecies(string speciesId)
+        {
+            if (string.IsNullOrEmpty(speciesId)) return AllWeaponIds;
+            if (string.Equals(speciesId, "cavern_stone_monster", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(speciesId, "rift_chrono_golem", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(speciesId, "anu_fractured_titan", StringComparison.OrdinalIgnoreCase))
+                return HeavyHumanoidWeaponIds;
+            if (string.Equals(speciesId, "monster_colosso_pedra_general", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(speciesId, "ferrum_iron_general", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(speciesId, "monster_abyssal_paladin", StringComparison.OrdinalIgnoreCase))
+                return GeneralHumanoidWeaponIds;
+            return AllWeaponIds;
         }
 
         public static MonsterWeaponDef WeaponForSpecies(string speciesId)

@@ -595,7 +595,7 @@ namespace PlanetDiscover.Presentation
                 }
 
                 // Controles AAA de Movimento Avançado do Personagem (Exploração 360°):
-                // [Espaço] Pulo físico + animação | [V] Esquiva/Dash | [X] Agachar | [Z] Sacar/Guardar Arma | [G] Combo 3-Hits!
+                // [Espaço] Pulo físico + animação | [V] Esquiva/Dash | [X] Agachar | [G] Combo 3-Hits!
                 if (GameInputBindings.WasPressed(GameInputAction.Jump) && _heroJumpOffsetY <= 0.01f && _heroJumpVelocityY <= 0f)
                 {
                     _isHeroCrouching = false;
@@ -617,13 +617,16 @@ namespace PlanetDiscover.Presentation
                     _isHeroCrouching = !_isHeroCrouching;
                     _surfaceRenderer?.LiveHeroAnimator?.SetCrouching(_isHeroCrouching);
                 }
-                if (GameInputBindings.WasPressed(GameInputAction.WeaponStance) && _surfaceRenderer?.LiveHeroAnimator != null)
+                if (DesktopInputRouter.WasUseManaPotionPressed() && !HudConsumableQuickBar.DidConsumeInputThisFrame)
                 {
-                    bool nextCombat = !_surfaceRenderer.LiveHeroAnimator.IsInCombatStance;
-                    _surfaceRenderer.LiveHeroAnimator.SetCombatStance(nextCombat, playTransitionAnim: true);
-                    ExclusiveUI?.Feedback?.ShowToast(
-                        nextCombat ? "⚔️ POSTURA DE COMBATE: Arma em punho!" : "🧭 POSTURA DE EXPLORAÇÃO: Arma guardada.",
-                        CombatFeedbackStyle.AchievementToast);
+                    var hero = Session.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0] : null;
+                    if (hero != null)
+                    {
+                        bool ok = ConsumableAndFoodRules.UseMedicalItem("pot_mana", hero, Session.MedicalBackpack, Session.Inventory, false, out string msg)
+                                  || ConsumableAndFoodRules.UseMedicalItem("pot_mana_rare", hero, Session.MedicalBackpack, Session.Inventory, false, out msg);
+                        ExclusiveUI?.Feedback?.ShowToast(ok ? msg : "Sem Poção de Mana no inventário!", ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage);
+                        if (ok) _hud?.RefreshAll();
+                    }
                 }
                 if (GameInputBindings.WasPressed(GameInputAction.WeaponCombo) && _surfaceRenderer?.LiveHeroAnimator != null)
                 {

@@ -65,6 +65,10 @@ namespace PlanetDiscover.Presentation.UI
         private readonly List<ResourceChipView> _resChips = new List<ResourceChipView>(3);
         public IReadOnlyList<ResourceChipView> ResourceChips => _resChips;
         public HeroIdentityCardInteraction CardInteraction => _cardInteraction;
+        public HeroStatusEffectsTray StatusEffectsTray => _statusTray;
+        private HeroStatusEffectsTray _statusTray;
+        public VitalCrystalHintOverlay CrystalHints => _crystalHints;
+        private VitalCrystalHintOverlay _crystalHints;
         public const float ResChipHeight = 34f;
         public const float ResIconSize = 26f;
         private LiquidVitalBarView _hpView;
@@ -100,7 +104,14 @@ namespace PlanetDiscover.Presentation.UI
             _canvas = canvasRoot != null ? canvasRoot.GetComponentInParent<Canvas>() : null;
 
             BuildTopLeftIdentityCard(canvasRoot);
+            _statusTray = HeroStatusEffectsTray.Build(canvasRoot, _font, "HeroStatusEffectsTray");
+            PositionStatusEffectsTray();
             BuildBottomVitalsAndSkillsDock(canvasRoot);
+            if (_showSkillSlots)
+            {
+                _crystalHints = VitalCrystalHintOverlay.Build(canvasRoot, _font);
+                _crystalHints?.Bind(_session, null);
+            }
             HudShortcutsMenu.Install(canvasRoot, _font);
             Refresh(_session);
             Canvas.ForceUpdateCanvases();
@@ -199,8 +210,14 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             FitIdentityCard();
+            _statusTray?.Refresh(hero);
 
             if (!_showSkillSlots) return;
+            if (hero != null && _crystalHints != null)
+            {
+                _crystalHints.Bind(session, null);
+                _crystalHints.TickVitals(hero.CurrentHp, hero.MaxHp, hero.CurrentMp, hero.MaxMp);
+            }
             bool cheap = HudUiKit.CheapMotion;
             for (int i = 0; i < _slots.Count; i++)
             {
@@ -595,6 +612,14 @@ namespace PlanetDiscover.Presentation.UI
                 c.Root.anchoredPosition = new Vector2(cx, chipTop);
                 cx += c.Root.sizeDelta.x + CosmicTheme.Space8;
             }
+            PositionStatusEffectsTray();
+        }
+
+        private void PositionStatusEffectsTray()
+        {
+            if (_statusTray == null) return;
+            float left = HudTopLeftLayout.Margin + HudTopLeftLayout.CurrentCardWidth + CosmicTheme.Space12;
+            _statusTray.SetAnchorPosition(left, -HudTopLeftLayout.Margin);
         }
 
         private Text CreateLeftLabel(Transform parent, string name, string text, int size, FontStyle style, Color col)

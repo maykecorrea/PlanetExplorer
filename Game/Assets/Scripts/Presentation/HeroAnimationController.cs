@@ -192,6 +192,8 @@ namespace PlanetDiscover.Presentation
             {
                 if (_useUnscaledTime == value) return;
                 _useUnscaledTime = value;
+                if (_animator != null)
+                    _animator.updateMode = _useUnscaledTime ? AnimatorUpdateMode.UnscaledTime : AnimatorUpdateMode.Normal;
                 if (_graphInitialized && _graph.IsValid())
                     _graph.SetTimeUpdateMode(_useUnscaledTime ? DirectorUpdateMode.UnscaledGameTime : DirectorUpdateMode.GameTime);
             }
@@ -769,20 +771,26 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// Idle ereto e natural exclusivo do palco 3D do menu (Ficha / Inventário):
-        /// evita postura curvada de escudo imaginário, garante 1 único clip limpo em loop contínuo
-        /// e avalia a pose inicial antes do enquadramento da câmera do pedestal.
+        /// em pé se olhando/observando ao redor (11s em loop contínuo), sem StanceYaw brigando com os ombros/quadril,
+        /// sem postura curvada de escudo imaginário e com tempo real (UnscaledTime) para jamais travar no menu.
         /// </summary>
-        public void PlayMenuShowcaseIdle(string clipResourceName = "Pro_Melee_Axe_Pack_unarmed idle", float initialPoseSeconds = 0.25f)
+        public void PlayMenuShowcaseIdle(string clipResourceName = "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1", float initialPoseSeconds = 0.25f)
         {
             if (IsDead) return;
             if (_loadedClips.Count == 0) LoadAllClipsFromResources();
             if (!_graphInitialized) InitializePlayableGraph();
 
             var clip = LoadClipByResourceName(clipResourceName)
+                       ?? LoadClipByResourceName("Pro_Melee_Axe_Pack_unarmed idle looking ver. 1")
                        ?? LoadClipByResourceName("Pro_Melee_Axe_Pack_unarmed idle")
                        ?? LoadClipByResourceName("IdleSOLDADOPARADO")
                        ?? LoadClipByResourceName("parado");
             if (clip == null) return;
+
+            BypassStanceYawCorrection = true;
+            if (_playbackFrozen) SetPlaybackFrozen(false);
+            if (_animator != null)
+                _animator.updateMode = _useUnscaledTime ? AnimatorUpdateMode.UnscaledTime : AnimatorUpdateMode.Normal;
 
             IsInCombatStance = false;
             IsCrouching = false;
@@ -799,9 +807,9 @@ namespace PlanetDiscover.Presentation
             PlaySpecificClip(clip, 1.0f, instant: true, loop: true, blendSeconds: 0f);
             if (_graph.IsValid())
             {
+                if (!_graph.IsPlaying()) _graph.Play();
                 float step = Mathf.Max(0.02f, initialPoseSeconds);
                 _graph.Evaluate(step);
-                ApplyStanceBodyYawCorrection();
             }
         }
 
@@ -1322,6 +1330,7 @@ namespace PlanetDiscover.Presentation
 
             _animator.applyRootMotion = false;
             _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            _animator.updateMode = _useUnscaledTime ? AnimatorUpdateMode.UnscaledTime : AnimatorUpdateMode.Normal;
 
             _graph = PlayableGraph.Create("HeroAnim_" + GetInstanceID());
             _graph.SetTimeUpdateMode(_useUnscaledTime ? DirectorUpdateMode.UnscaledGameTime : DirectorUpdateMode.GameTime);

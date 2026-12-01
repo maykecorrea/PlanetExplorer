@@ -73,13 +73,40 @@ namespace PlanetDiscover.Core.Navigation
 
         /// <summary>
         /// Move (dx,dz) a partir de (x,z) só por chão andável. Se o passo inteiro bater, tenta deslizar só em X ou só em Z
-        /// (desliza na parede em vez de travar). Retorna false se nada for possível (fica onde está).
+        /// (desliza na parede em vez de travar). Se a origem já estiver fora de célula andável (ex.: spawn encostado em
+        /// prop/parede), permite o passo que entra numa célula andável para escapar sem travar no lugar.
+        /// Retorna false se nada for possível (fica onde está).
         /// </summary>
         public static bool TryMoveOnGrid(WalkGridNavGraph nav, float x, float z, float dx, float dz, out float nx, out float nz)
         {
             nx = x; nz = z;
             if (nav == null) return false;
             if (dx * dx + dz * dz < 1e-12f) return false;
+
+            bool startWalkable = nav.WorldToCell(x, z, out int scx, out int scy) && nav.IsWalkable(scx, scy);
+            if (!startWalkable)
+            {
+                // Origem bloqueada (spawn/empurrão em célula 0): permite escapar para qualquer célula andável ou aproximar-se dela.
+                if (nav.WorldToCell(x + dx, z + dz, out int tcx, out int tcy) && nav.IsWalkable(tcx, tcy))
+                { nx = x + dx; nz = z + dz; return true; }
+                bool prefX = Math.Abs(dx) >= Math.Abs(dz);
+                for (int k = 0; k < 2; k++)
+                {
+                    bool useX = (k == 0) == prefX;
+                    float sx = useX ? dx : 0f, sz = useX ? 0f : dz;
+                    if (sx * sx + sz * sz < 1e-10f) continue;
+                    if (nav.WorldToCell(x + sx, z + sz, out int sxc, out int syc) && nav.IsWalkable(sxc, syc))
+                    { nx = x + sx; nz = z + sz; return true; }
+                }
+                if (FindNearestWalkableWorld(nav, x, z, 5, out float ex, out float ez))
+                {
+                    float oldD2 = (x - ex) * (x - ex) + (z - ez) * (z - ez);
+                    float newD2 = (x + dx - ex) * (x + dx - ex) + (z + dz - ez) * (z + dz - ez);
+                    if (newD2 < oldD2 - 1e-6f) { nx = x + dx; nz = z + dz; return true; }
+                }
+                return false;
+            }
+
             if (SegmentClear(nav, x, z, x + dx, z + dz)) { nx = x + dx; nz = z + dz; return true; }
             bool preferX = Math.Abs(dx) >= Math.Abs(dz);
             for (int k = 0; k < 2; k++)
@@ -90,6 +117,46 @@ namespace PlanetDiscover.Core.Navigation
                 if (SegmentClear(nav, x, z, x + sx, z + sz)) { nx = x + sx; nz = z + sz; return true; }
             }
             return false;
+        }
+
+        /// <summary>
+        /// Encontra o centro da célula andável mais próxima de (x,z) até `maxCellRadius` células.
+        /// Garante que nenhum General ou monstro nasça/fique preso em célula bloqueada.
+        /// </summary>
+        public static bool FindNearestWalkableWorld(WalkGridNavGraph nav, float x, float z, int maxCellRadius, out float wx, out float wz)
+        {
+            wx = x; wz = z;
+            if (nav == null) return false;
+            int gx = (int)Math.Floor(x / Math.Max(0.01f, nav.TileSize));
+            int gy = (nav.Height - 1) - (int)Math.Floor(z / Math.Max(0.01f, nav.TileSize));
+            if (gx >= 0 && gx < nav.Width && gy >= 0 && gy < nav.Height && nav.IsWalkable(gx, gy))
+            {
+                wx = x; wz = z;
+                return true;
+            }
+            float bestD2 = float.MaxValue;
+            bool found = false;
+            int rad = Math.Max(1, maxCellRadius);
+            for (int r = 1; r <= rad && !found; r++)
+            {
+                for (int dy = -r; dy <= r; dy++)
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    if (Math.Abs(dx) != r && Math.Abs(dy) != r) continue;
+                    int cx = gx + dx, cy = gy + dy;
+                    if (cx < 0 || cx >= nav.Width || cy < 0 || cy >= nav.Height) continue;
+                    if (!nav.IsWalkable(cx, cy)) continue;
+                    float cxw = nav.CellCenterX(cx), czw = nav.CellCenterZ(cy);
+                    float d2 = (cxw - x) * (cxw - x) + (czw - z) * (czw - z);
+                    if (d2 < bestD2)
+                    {
+                        bestD2 = d2;
+                        wx = cxw; wz = czw;
+                        found = true;
+                    }
+                }
+            }
+            return found;
         }
 
         // ===================== String-pulling =====================
@@ -441,6 +508,57 @@ namespace PlanetDiscover.Core.Navigation
                 if (!HasWorldLineOfSight(nav, fromX, fromZ, x, z, clearance)) continue;
                 wx = x; wz = z;
                 return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Próximo waypoint de patrulha circulando em torno do perímetro de raio `radius` centrado em (homeX, homeZ).
+        /// Avança `~60°` no sentido `patrolDir` (+1 horário / -1 anti-horário); se houver obstáculo/penhasco num lado
+        /// do círculo, testa raios levemente mais fechados ou inverte `patrolDir` para nunca travar em corredores.
+        /// </summary>
+        public static bool PickPerimeterPatrolPoint(
+            WalkGridNavGraph nav,
+            float homeX, float homeZ,
+            float fromX, float fromZ,
+            float radius, float leash,
+            float currentAngleRad, ref int patrolDir,
+            float clearance,
+            out float wx, out float wz, out float nextAngleRad)
+        {
+            wx = homeX; wz = homeZ; nextAngleRad = currentAngleRad;
+            if (nav == null) return false;
+            if (patrolDir == 0) patrolDir = 1;
+            float maxR = leash > 0f ? Math.Min(radius, leash * 0.45f) : radius;
+            if (maxR <= 0.35f) return false;
+
+            const float stepRad = 1.0471976f; // ~60° por trecho de perímetro (6 pontos no círculo)
+            float[] radiusScales = { 1.0f, 0.72f, 0.48f };
+
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int dir = pass == 0 ? patrolDir : -patrolDir;
+                for (int step = 1; step <= 5; step++)
+                {
+                    float ang = WrapAngle(currentAngleRad + dir * step * stepRad);
+                    float ca = (float)Math.Cos(ang), sa = (float)Math.Sin(ang);
+                    for (int ri = 0; ri < radiusScales.Length; ri++)
+                    {
+                        float r = maxR * radiusScales[ri];
+                        float x = homeX + ca * r;
+                        float z = homeZ + sa * r;
+                        float mx = x - fromX, mz = z - fromZ;
+                        if (mx * mx + mz * mz < 0.49f) continue; // ≥ 0,7 m para caminhada visível
+                        if (!nav.WorldToCell(x, z, out int gx, out int gy) || !nav.IsWalkable(gx, gy)) continue;
+                        bool los = HasWorldLineOfSight(nav, fromX, fromZ, x, z, clearance)
+                                   || (clearance > 0f && HasWorldLineOfSight(nav, fromX, fromZ, x, z, 0f));
+                        if (!los) continue;
+                        patrolDir = dir;
+                        nextAngleRad = ang;
+                        wx = x; wz = z;
+                        return true;
+                    }
+                }
             }
             return false;
         }

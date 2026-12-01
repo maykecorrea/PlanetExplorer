@@ -21,6 +21,7 @@ namespace PlanetDiscover.Presentation.Input
         public UI.CombatFloatingFeedbackController Feedback { get; private set; }
         public Label JournalBody { get; private set; }
         public bool IsReady { get; private set; }
+        public int CharacterRefreshCount { get; private set; }
 
         public static GameplayUiRuntime Ensure(GameObject host, GameSession session)
         {
@@ -32,9 +33,11 @@ namespace PlanetDiscover.Presentation.Input
 
         public void EnsureInitialized(GameSession session)
         {
+            // BuildHost() é chamado em Update() a cada frame para ler atalhos: quando já inicializado,
+            // NÃO pode recriar o DOM da ficha nem o loadout 3D do palco 120x/s (travava o menu e a idle!).
             if (IsReady)
             {
-                RefreshCharacter(session);
+                if (session != null) SyncHeroStageModel(session);
                 return;
             }
 
@@ -71,6 +74,7 @@ namespace PlanetDiscover.Presentation.Input
         public void RefreshCharacter(GameSession session)
         {
             if (CharacterModal == null || session == null) return;
+            CharacterRefreshCount++;
             SyncHeroStageModel(session);
             if (session.PlayerSquad != null && session.PlayerSquad.Count > 0)
                 CharacterModal.SetUnit(session.PlayerSquad[0]);

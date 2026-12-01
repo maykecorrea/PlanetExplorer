@@ -15,7 +15,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public const string Move = "move", Walk = "walk", Sprint = "sprint", CameraLeft = "cam_left", CameraRight = "cam_right",
             Interact = "interact", Confirm = "confirm", Menu = "menu", Attack = "attack", Skills = "skills", Potion = "potion",
-            Jump = "jump", Dodge = "dodge", Crouch = "crouch", Weapon = "weapon", Combo = "combo", Ship = "ship",
+            Jump = "jump", Dodge = "dodge", Crouch = "crouch", Combo = "combo", Ship = "ship",
             Inventory = "inventory", Sheet = "sheet", SkillTree = "skill_tree", Attributes = "attributes", Equipment = "equipment",
             Consumables = "consumables", Bestiary = "bestiary", Journal = "journal", Map = "map", Minimap = "minimap",
             Save = "save", PartyAI = "party_ai", Cycle = "cycle", ChevronsLeft = "chev_left", ChevronsRight = "chev_right";
@@ -23,7 +23,7 @@ namespace PlanetDiscover.Presentation.UI
         public static readonly string[] All =
         {
             Move, Walk, Sprint, CameraLeft, CameraRight, Interact, Confirm, Menu, Attack, Skills, Potion, Jump, Dodge, Crouch,
-            Weapon, Combo, Ship, Inventory, Sheet, SkillTree, Attributes, Equipment, Consumables, Bestiary, Journal, Map,
+            Combo, Ship, Inventory, Sheet, SkillTree, Attributes, Equipment, Consumables, Bestiary, Journal, Map,
             Minimap, Save, PartyAI, Cycle, ChevronsLeft, ChevronsRight
         };
 
@@ -160,11 +160,6 @@ namespace PlanetDiscover.Presentation.UI
                 case Crouch:
                     b.Poly(false, 0.28f, 0.30f, 0.5f, 0.50f, 0.72f, 0.30f).Poly(false, 0.28f, 0.50f, 0.5f, 0.70f, 0.72f, 0.50f);
                     b.L(0.16f, 0.86f, 0.84f, 0.86f, 0.05f);
-                    break;
-                case Weapon:
-                    b.L(0.40f, 0.14f, 0.40f, 0.66f, 0.07f).Head(0.40f, 0.06f, 0, -1, 0.10f, 0.05f);
-                    b.L(0.24f, 0.68f, 0.56f, 0.68f).L(0.40f, 0.70f, 0.40f, 0.86f, 0.08f);
-                    b.Arc(0.70f, 0.50f, 0.13f, 0.20f, -80f, 170f, 20).Head(0.58f, 0.60f, -0.3f, -1f, 0.10f, 0.07f);
                     break;
                 case Combo:
                     b.L(0.18f, 0.62f, 0.38f, 0.30f, 0.06f).L(0.36f, 0.78f, 0.64f, 0.26f, 0.065f).L(0.56f, 0.88f, 0.88f, 0.18f, 0.07f);

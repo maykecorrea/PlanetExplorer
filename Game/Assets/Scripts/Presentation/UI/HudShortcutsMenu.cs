@@ -182,7 +182,8 @@ namespace PlanetDiscover.Presentation.UI
                 case GameInputAction.MoveBack:
                 case GameInputAction.MoveRight: return CosmicNeonIcons.Move;
                 case GameInputAction.Walk: return CosmicNeonIcons.Walk;
-                case GameInputAction.SprintDodge: return CosmicNeonIcons.Sprint;
+                case GameInputAction.Sprint: return CosmicNeonIcons.Sprint;
+                case GameInputAction.SprintDodge: return CosmicNeonIcons.Dodge;
                 case GameInputAction.CameraLeft: return CosmicNeonIcons.CameraLeft;
                 case GameInputAction.CameraRight: return CosmicNeonIcons.CameraRight;
                 case GameInputAction.Interact: return CosmicNeonIcons.Interact;
@@ -190,10 +191,10 @@ namespace PlanetDiscover.Presentation.UI
                 case GameInputAction.Cancel: return CosmicNeonIcons.Menu;
                 case GameInputAction.Attack: return CosmicNeonIcons.Attack;
                 case GameInputAction.Potion: return CosmicNeonIcons.Potion;
+                case GameInputAction.ManaPotion: return CosmicNeonIcons.Potion;
                 case GameInputAction.Jump: return CosmicNeonIcons.Jump;
                 case GameInputAction.SurfaceDodge: return CosmicNeonIcons.Dodge;
                 case GameInputAction.Crouch: return CosmicNeonIcons.Crouch;
-                case GameInputAction.WeaponStance: return CosmicNeonIcons.Weapon;
                 case GameInputAction.WeaponCombo: return CosmicNeonIcons.Combo;
                 case GameInputAction.ShipLanding: return CosmicNeonIcons.Ship;
                 case GameInputAction.Inventory: return CosmicNeonIcons.Inventory;
@@ -321,11 +322,11 @@ namespace PlanetDiscover.Presentation.UI
         public const float TileHeight = 64f;
         public const float TileGap = 6f;
         public const float SectionGap = 14f;
-        public const int MaxColumns = 15;
+        public const int MaxColumns = 16;
         public const float SectionHeaderHeight = 18f;
         public const float InfoBarHeight = 50f;
         public const float MaxScreenHeightFraction = 0.85f;
-        /// <summary>Largura de referência do painel (15 colunas + seções + padding). O valor real é calculado do conteúdo.</summary>
+        /// <summary>Largura de referência do painel (16 colunas + seções + padding). O valor real é calculado do conteúdo.</summary>
         public const float PanelWidth = MaxColumns * TileWidth + (MaxColumns - 1) * TileGap + 4f * (SectionGap - TileGap) + 2f * CosmicNeonTheme.PadL;
         public const float TooltipMinWidth = 400f;
         public const float TooltipPad = 12f;

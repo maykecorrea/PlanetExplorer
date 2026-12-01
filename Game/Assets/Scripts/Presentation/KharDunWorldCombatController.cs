@@ -188,16 +188,34 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        internal static void ApplyCurveTo(CombatUnitState u)
+        public static void ApplyCurveTo(CombatUnitState u)
         {
             var curve = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(u.Level);
-            // MaxHp/MaxMp somam job, maestria, STA/INT, equipamento e comida: ajusta a base para o TOTAL bater na curva.
-            u.BaseMaxHp += curve.BaseMaxHp - u.MaxHp;
-            u.BaseMaxMp += curve.BaseMaxMp - u.MaxMp;
+            // Preserva integralmente os bônus de atributos investidos pelo jogador (Vitalidade +8 HP/pt, Inteligência +4 MP/pt)
+            // sobre a curva do nível, em vez de apagá-los a cada level up.
+            int attrHpBonus = Math.Max(0, u.StaDelta) * 8;
+            int attrMpBonus = Math.Max(0, u.IntDelta) * 4;
+            u.BaseMaxHp += (curve.BaseMaxHp + attrHpBonus) - u.MaxHp;
+            u.BaseMaxMp += (curve.BaseMaxMp + attrMpBonus) - u.MaxMp;
             u.BaseAtk = curve.BaseAtk;
             u.BaseDef = curve.BaseDef;
             u.CurrentHp = Mathf.Clamp(u.CurrentHp, 0, u.MaxHp);
             u.CurrentMp = Mathf.Clamp(u.CurrentMp, 0, u.MaxMp);
+        }
+
+        private static int ResolveHeroOffenseStat(CombatUnitState hero, ElementType element)
+        {
+            if (hero == null) return 10;
+            return element != ElementType.Physical
+                ? Mathf.Max(hero.EffectiveAtk, hero.EffectiveMag)
+                : hero.EffectiveAtk;
+        }
+
+        private static float ResolveHeroCritChance(CombatUnitState hero, RelativeArc arc)
+        {
+            float baseCrit = arc == RelativeArc.Back ? 0.32f : 0.22f;
+            float bonus = hero != null ? Mathf.Max(0f, hero.BonusCritChance) : 0f;
+            return Mathf.Clamp(baseCrit + bonus, 0f, 0.85f);
         }
 
         // ===== Registro de inimigos a partir dos sockets do mapa =====
@@ -210,6 +228,23 @@ namespace PlanetDiscover.Presentation
             // Candidatos: qualquer visual de inimigo pelo NOME (não só quem tem Animator). O caranguejo de lava
             // (monster_devorador_crosta) é malha estática sem esqueleto: antes nunca virava inimigo e ficava como prop.
             Transform[] candidates = CollectEnemyVisualCandidates();
+            bool anyEnemyColliderConverted = false;
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                if (candidates[i] == null) continue;
+                foreach (var tr in candidates[i].GetComponentsInChildren<Transform>(true))
+                    if (tr != null && tr.gameObject.isStatic) tr.gameObject.isStatic = false;
+                foreach (var col in candidates[i].GetComponentsInChildren<Collider>(true))
+                {
+                    if (col != null && !col.isTrigger)
+                    {
+                        col.isTrigger = true;
+                        anyEnemyColliderConverted = true;
+                    }
+                }
+            }
+            if (anyEnemyColliderConverted)
+                _scene.RefreshPropNavigationBlocks();
             var used = new HashSet<Transform>();
             foreach (Transform socket in socketsRoot.transform)
             {
@@ -276,11 +311,24 @@ namespace PlanetDiscover.Presentation
         private void SnapSpawnToGround(WorldEnemy e, Transform visual)
         {
             var nav = Nav;
+            // Qualquer collider físico no próprio modelo do inimigo/General vira trigger:
+            // o bloqueio de corpo é tratado por BodyBlocking/EnemyCrowdSteering e nunca pode
+            // prender o próprio General no CharacterCollisionSweep ou no WalkGridPropOccupancy!
+            foreach (var col in visual.GetComponentsInChildren<Collider>(true))
+                if (col != null && !col.isTrigger) col.isTrigger = true;
+
             Vector3 vp = visual.position;
+            if (nav != null && (!nav.WorldToCell(vp.x, vp.z, out int scx, out int scy) || !nav.IsWalkable(scx, scy)))
+            {
+                if (EnemyCrowdSteering.FindNearestWalkableWorld(nav, vp.x, vp.z, 6, out float wx, out float wz))
+                    vp = new Vector3(wx, vp.y, wz);
+            }
+
             float groundNow = vp.y - e.FootOffsetY;
             float gridY = nav != null && nav.WorldToCell(vp.x, vp.z, out int gcx, out int gcy) ? nav.CellWorldY(gcx, gcy) : groundNow;
             float gy = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(vp.x, gridY, vp.z), gridY, visual, _scene.HeroTransform, 0.6f);
-            if (Mathf.Abs(gy - groundNow) <= 0.03f) return;
+            if (Mathf.Abs(gy - groundNow) <= 0.03f && Mathf.Abs(vp.x - visual.position.x) <= 0.01f && Mathf.Abs(vp.z - visual.position.z) <= 0.01f)
+                return;
             visual.position = new Vector3(vp.x, gy + e.FootOffsetY, vp.z);
             e.Home = visual.position;
         }
@@ -568,17 +616,33 @@ namespace PlanetDiscover.Presentation
 
             if (DesktopInputRouter.WasUsePotionPressed() && !HudConsumableQuickBar.DidConsumeInputThisFrame)
             {
-                var bar = UnityEngine.Object.FindObjectOfType<HudConsumableQuickBar>();
-                if (bar != null)
+                var dock = _scene != null ? _scene.RailItemsDock : UnityEngine.Object.FindFirstObjectByType<HudSideItemsDock>();
+                if (dock != null)
                 {
-                    if (!bar.TryUse(0) && _scene != null)
-                        _scene.Toast("Sem Poção de Vida no inventário!");
+                    dock.TryUse(0);
                 }
                 else
                 {
-                    bool ok = ConsumableAndFoodRules.UseMedicalItem("pot_heal", Hero, Session.MedicalBackpack, Session.Inventory, false, out string msg);
-                    if (_scene != null) _scene.Toast(ok ? msg : "Sem Poção de Vida no inventário!");
+                    var bar = UnityEngine.Object.FindFirstObjectByType<HudConsumableQuickBar>();
+                    if (bar != null)
+                    {
+                        if (!bar.TryUse(0) && _scene != null)
+                            _scene.Toast("Sem Poção disponível no slot [R].");
+                    }
+                    else
+                    {
+                        bool ok = ConsumableAndFoodRules.UseMedicalItem("pot_heal", Hero, Session.MedicalBackpack, Session.Inventory, false, out string msg);
+                        if (_scene != null) _scene.Toast(!string.IsNullOrEmpty(msg) ? msg : (ok ? "Poção usada!" : "Sem Poção de Vida no inventário!"));
+                    }
                 }
+            }
+
+            if (DesktopInputRouter.WasUseManaPotionPressed() && !HudConsumableQuickBar.DidConsumeInputThisFrame)
+            {
+                bool ok = ConsumableAndFoodRules.UseMedicalItem("pot_mana", Hero, Session.MedicalBackpack, Session.Inventory, false, out string msg)
+                          || ConsumableAndFoodRules.UseMedicalItem("pot_mana_rare", Hero, Session.MedicalBackpack, Session.Inventory, false, out msg);
+                if (ok) HudConsumableQuickBar.MarkInputConsumedThisFrame();
+                if (_scene != null) _scene.Toast(ok ? msg : "Sem Poção de Mana no inventário!");
             }
         }
 
@@ -891,21 +955,22 @@ namespace PlanetDiscover.Presentation
             float heightMult = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(heroY, eY);
             var arc = TacticalTerrainRules.ComputeArc(hp.x, hp.z, ep.x, ep.z, e.T != null ? e.T.eulerAngles.y : 0f);
             float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, 0, Session.Rng);
-            bool crit = UnityEngine.Random.value < (arc == RelativeArc.Back ? 0.32f : 0.22f);
+            bool crit = UnityEngine.Random.value < ResolveHeroCritChance(hero, arc);
+            int offense = ResolveHeroOffenseStat(hero, element);
 
             int dealt;
             if (e.IsBoss)
             {
                 var brain = e.Boss.Brain;
                 if (brain.IsVanishedInSpecial) { _scene.Toast("O Colosso sumiu para lançar o Bolão de Luz! CORRA PARA FORA DO CÍRCULO!"); return; }
-                int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, brain.Level, hero.BaseAtk, brain.DefensePower, crit, arcMult, power);
+                int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, brain.Level, offense, brain.DefensePower, crit, arcMult, power);
                 dealt = brain.TakeDamage(raw, heroY, eY); // altura aplicada dentro do Brain
                 e.Hp = brain.CurrentHp;
                 _bossEngaged = true;
             }
             else
             {
-                dealt = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, e.Level, hero.BaseAtk, e.Def, crit, heightMult * arcMult, power);
+                dealt = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, e.Level, offense, e.Def, crit, heightMult * arcMult, power);
                 if (TryArmedDefend(e, hp, ref dealt)) return;
                 e.Hp = Mathf.Max(0, e.Hp - dealt);
                 if (e.Hp > 0)
@@ -1000,7 +1065,7 @@ namespace PlanetDiscover.Presentation
             if (e.IsBoss)
             {
                 if (e.Boss.Brain.IsVanishedInSpecial) return;
-                int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(p.Level, e.Boss.Brain.Level, p.BaseAtk, e.Boss.Brain.DefensePower);
+                int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(p.Level, e.Boss.Brain.Level, p.EffectiveAtk, e.Boss.Brain.DefensePower);
                 if (special) raw = Mathf.Max(raw + 1, Mathf.RoundToInt(raw * PartnerSkillDamageMult));
                 dmg = e.Boss.Brain.TakeDamage(raw, pY, eY);
                 e.Hp = e.Boss.Brain.CurrentHp;
@@ -1008,7 +1073,7 @@ namespace PlanetDiscover.Presentation
             else
             {
                 float h = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(pY, eY);
-                dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(p.Level, e.Level, p.BaseAtk, e.Def, false, h);
+                dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(p.Level, e.Level, p.EffectiveAtk, e.Def, false, h);
                 if (special) dmg = Mathf.Max(dmg + 1, Mathf.RoundToInt(dmg * PartnerSkillDamageMult));
                 e.Hp = Mathf.Max(0, e.Hp - dmg);
             }
@@ -1292,7 +1357,7 @@ namespace PlanetDiscover.Presentation
             var arc = TacticalTerrainRules.ComputeArc(p.x, p.z, tp.x, tp.z, tt != null ? tt.eulerAngles.y : 0f);
             float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, 0, Session.Rng);
             _incomingMonsterHit = e; // ApplyDamageToParty: comum = 1, General mantém o DPS antigo, sem o hit-stop genérico do VFX
-            int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, unit.Level, e.Atk, unit.BaseDef, false, h * arcMult);
+            int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, unit.Level, e.Atk, unit.EffectiveDef, false, h * arcMult);
             ResolveArmedAttackImpact(e, tp, unit, targetPartner, ref dmg);
             ApplyDamageToParty(unit, targetPartner, dmg, p);
             // Golpe severo (Mayke t414u): hit-stop de 60 ms + tremor leve no herói, no máximo 1 a cada 0,35 s (bando não trava o jogo)
@@ -1422,7 +1487,7 @@ namespace PlanetDiscover.Presentation
             }
 
             var hero = Hero;
-            brain.Tick(dt, heroPos.x, heroPos.z, _scene.CurrentHeroGroundY, hero.BaseDef, hero.Level, out var outcome);
+            brain.Tick(dt, heroPos.x, heroPos.z, _scene.CurrentHeroGroundY, hero.EffectiveDef, hero.Level, out var outcome);
             _boss.Boss.TickVisuals(dt, heroPos);
             _bossGroundY = brain.SampleElevation(brain.PosX, brain.PosZ);
             _boss.Hp = brain.CurrentHp;
@@ -1822,8 +1887,8 @@ namespace PlanetDiscover.Presentation
             Camera cam = ActiveCamera;
             var mouse = UnityEngine.InputSystem.Mouse.current;
 
-            // Cursor contextual no overlay global: vermelho = inimigo, dourado = interagível, branco = chão.
-            if (!GameCursorTheme.IsUiPointerRequired)
+            // Cursor contextual no overlay global: inimigo = Espada (Attack), interagível = Mão (Interact), chão = Movimento (Default), HUD/modal = Mão UI.
+            if (!GameCursorTheme.IsUiPointerRequired && !UIInputBlocker.IsWorldPointerBlocked)
             {
                 if (_hovered != null) GameCursorTheme.SetHoverKind(CursorHoverKind.Attack);
                 else if (_hoverInteractable) GameCursorTheme.SetHoverKind(CursorHoverKind.Interact);

@@ -167,7 +167,11 @@ namespace PlanetDiscover.Presentation
 
         public static bool IsSprintHeld()
         {
-            if (GameInputBindings.IsHeld(GameInputAction.SprintDodge))
+            if (GameInputBindings.IsHeld(GameInputAction.Sprint))
+                return true;
+
+            var kb = Keyboard.current;
+            if (kb != null && kb.rightCtrlKey.isPressed && GameInputBindings.GetKey(GameInputAction.Sprint) == Key.LeftCtrl)
                 return true;
 
             var gp = Gamepad.current;
@@ -237,6 +241,11 @@ namespace PlanetDiscover.Presentation
             if (GameInputBindings.WasPressed(GameInputAction.Potion)) return true;
             var gp = Gamepad.current;
             return gp != null && (gp.dpad.down.wasPressedThisFrame || gp.leftTrigger.wasPressedThisFrame);
+        }
+
+        public static bool WasUseManaPotionPressed()
+        {
+            return GameInputBindings.WasPressed(GameInputAction.ManaPotion);
         }
 
         public static bool WasQuickSavePressed()

@@ -27,34 +27,41 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Potion_KeepsR_AndWeaponStance_MovesToFreeZ()
+        public void Potion_KeepsR_ManaPotionUsesT_SprintUsesCtrl_AndNoWeaponStanceOnZ()
         {
             var map = new InputBindingMap();
             Assert.AreEqual(Key.R, map.GetKey(GameInputAction.Potion));
-            Assert.AreEqual(Key.Z, map.GetKey(GameInputAction.WeaponStance));
+            Assert.AreEqual(Key.T, map.GetKey(GameInputAction.ManaPotion));
+            Assert.AreEqual(Key.LeftCtrl, map.GetKey(GameInputAction.Sprint));
+            Assert.AreEqual(Key.LeftShift, map.GetKey(GameInputAction.SprintDodge));
+            Assert.AreEqual(Key.LeftAlt, map.GetKey(GameInputAction.Walk));
             foreach (var info in InputBindingMap.Catalog)
             {
-                if (info.Action != GameInputAction.Potion) Assert.AreNotEqual(Key.R, info.DefaultKey, "R é só da Poção: " + info.Action);
-                if (info.Action != GameInputAction.WeaponStance) Assert.AreNotEqual(Key.Z, info.DefaultKey, "Z é só de sacar/guardar arma: " + info.Action);
+                if (info.Action != GameInputAction.Potion) Assert.AreNotEqual(Key.R, info.DefaultKey, "R é só da Poção de Vida: " + info.Action);
+                if (info.Action != GameInputAction.ManaPotion) Assert.AreNotEqual(Key.T, info.DefaultKey, "T é só da Poção de Mana: " + info.Action);
+                Assert.AreNotEqual(Key.Z, info.DefaultKey, "Z não tem ação de guardar espada: " + info.Action);
             }
-            Assert.AreEqual("Z", TutorialKeyLabels.GetDefault(TutorialKeyAction.WeaponStance));
+            Assert.AreEqual("Ctrl", TutorialKeyLabels.GetDefault(TutorialKeyAction.Sprint));
+            Assert.AreEqual("T", TutorialKeyLabels.GetDefault(TutorialKeyAction.ManaPotion));
+            Assert.AreEqual("Alt", TutorialKeyLabels.GetDefault(TutorialKeyAction.Walk));
         }
 
         [Test]
-        public void LegacySave_WithWeaponStanceOnR_MigratesToZ_ButCustomKeysStay()
+        public void LegacySave_WithWalkOnCtrl_MigratesToAlt_ButCustomKeysStay()
         {
             var map = new InputBindingMap();
-            map.LoadJson("{\"accountId\":\"t\",\"keys\":{\"WeaponStance\":\"R\",\"Potion\":\"R\"}}");
-            Assert.AreEqual(Key.Z, map.GetKey(GameInputAction.WeaponStance));
+            map.LoadJson("{\"accountId\":\"t\",\"keys\":{\"Walk\":\"LeftCtrl\",\"Potion\":\"R\"}}");
+            Assert.AreEqual(Key.LeftCtrl, map.GetKey(GameInputAction.Sprint));
+            Assert.AreEqual(Key.LeftAlt, map.GetKey(GameInputAction.Walk));
             Assert.AreEqual(Key.R, map.GetKey(GameInputAction.Potion));
 
-            map.LoadJson("{\"accountId\":\"t\",\"keys\":{\"WeaponStance\":\"U\"}}");
-            Assert.AreEqual(Key.U, map.GetKey(GameInputAction.WeaponStance), "tecla escolhida pelo jogador fica");
+            map.LoadJson("{\"accountId\":\"t\",\"keys\":{\"ManaPotion\":\"U\"}}");
+            Assert.AreEqual(Key.U, map.GetKey(GameInputAction.ManaPotion), "tecla escolhida pelo jogador fica");
 
             // ida e volta: ToJson → LoadJson preserva todas as teclas (inclusive a última do objeto)
             var custom = new InputBindingMap();
             custom.SetKey(GameInputAction.CycleUnit, Key.F8);
-            custom.SetKey(GameInputAction.WeaponStance, Key.U);
+            custom.SetKey(GameInputAction.ManaPotion, Key.U);
             var back = new InputBindingMap();
             back.LoadJson(custom.ToJson("t"));
             foreach (var info in InputBindingMap.Catalog)

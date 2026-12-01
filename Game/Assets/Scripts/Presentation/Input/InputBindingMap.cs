@@ -39,7 +39,6 @@ namespace PlanetDiscover.Presentation.Input
         Jump = 26,
         SurfaceDodge = 27,
         Crouch = 28,
-        WeaponStance = 29,
         WeaponCombo = 30,
         ShipLanding = 31,
         Bestiary = 32,
@@ -50,7 +49,11 @@ namespace PlanetDiscover.Presentation.Input
         Consumables = 37,
         Journal = 38,
         /// <summary>Painel Controle da IA dos parceiros (feat/party-join). Padrão Y; D-pad ↑ no controle.</summary>
-        PartyAI = 39
+        PartyAI = 39,
+        /// <summary>Correr (Ctrl), separado da Esquiva (Shift).</summary>
+        Sprint = 40,
+        /// <summary>Poção de Mana (T).</summary>
+        ManaPotion = 41
     }
 
     [Flags]
@@ -109,8 +112,9 @@ namespace PlanetDiscover.Presentation.Input
             new GameInputActionInfo(GameInputAction.MoveLeft, "Mover esquerda", "Movimento", Key.A, GameInputContext.Movement, "", "Anda para a esquerda."),
             new GameInputActionInfo(GameInputAction.MoveBack, "Mover trás", "Movimento", Key.S, GameInputContext.Movement, "", "Anda para trás."),
             new GameInputActionInfo(GameInputAction.MoveRight, "Mover direita", "Movimento", Key.D, GameInputContext.Movement, "", "Anda para a direita."),
-            new GameInputActionInfo(GameInputAction.Walk, "Andar (passo)", "Movimento", Key.LeftCtrl, GameInputContext.PlanetSurface, "Alt também funciona como atalho extra.", "Caminha devagar. Alt também vale como atalho extra."),
-            new GameInputActionInfo(GameInputAction.SprintDodge, "Correr / Esquivar", "Movimento", Key.LeftShift, GameInputContext.Movement | GameInputContext.WorldCombat, "Corre fora de combate; esquiva em combate em Khar-Dûn.", "Corre fora de combate; no combate de Khar-Dûn, faz uma esquiva."),
+            new GameInputActionInfo(GameInputAction.Sprint, "Correr", "Movimento", Key.LeftCtrl, GameInputContext.Movement | GameInputContext.WorldCombat | GameInputContext.PlanetSurface, "", "Segure Ctrl para correr mais rápido."),
+            new GameInputActionInfo(GameInputAction.SprintDodge, "Esquivar", "Movimento", Key.LeftShift, GameInputContext.Movement | GameInputContext.WorldCombat, "", "Faz uma esquiva rápida com Shift."),
+            new GameInputActionInfo(GameInputAction.Walk, "Andar (passo)", "Movimento", Key.LeftAlt, GameInputContext.PlanetSurface, "", "Caminha devagar segurando Alt."),
             new GameInputActionInfo(GameInputAction.CameraLeft, "Câmera esquerda", "Câmera", Key.Q, GameInputContext.Movement | GameInputContext.WorldCombat, "", "Gira a câmera 90° para a esquerda."),
             new GameInputActionInfo(GameInputAction.CameraRight, "Câmera direita", "Câmera", Key.E, GameInputContext.Movement | GameInputContext.WorldCombat, "", "Gira a câmera 90° para a direita."),
             new GameInputActionInfo(GameInputAction.Interact, "Interagir", "Mundo", Key.F, GameInputContext.WorldCombat | GameInputContext.PlanetSurface, "Enter (Confirmar) também interage no mundo.", "Interage com o que está perto — baú, NPC, pilar ou portal."),
@@ -125,11 +129,11 @@ namespace PlanetDiscover.Presentation.Input
             new GameInputActionInfo(GameInputAction.Skill6, "Habilidade 6", "Combate", Key.Digit6, GameInputContext.TacticalArena, "", "Usa a habilidade do slot 6 da barra da classe na arena tática."),
             new GameInputActionInfo(GameInputAction.Skill7, "Habilidade 7", "Combate", Key.Digit7, GameInputContext.TacticalArena, "", "Usa a habilidade do slot 7 da barra da classe na arena tática."),
             new GameInputActionInfo(GameInputAction.Skill8, "Habilidade 8", "Combate", Key.Digit8, GameInputContext.TacticalArena, "", "Usa a habilidade do slot 8 da barra da classe na arena tática."),
-            new GameInputActionInfo(GameInputAction.Potion, "Poção", "Combate", Key.R, GameInputContext.WorldCombat, "", "Bebe uma poção de vida da mochila."),
+            new GameInputActionInfo(GameInputAction.Potion, "Poção de Vida", "Combate", Key.R, GameInputContext.WorldCombat | GameInputContext.PlanetSurface, "", "Bebe uma poção de vida da mochila ou inventário."),
+            new GameInputActionInfo(GameInputAction.ManaPotion, "Poção de Mana", "Combate", Key.T, GameInputContext.WorldCombat | GameInputContext.PlanetSurface, "", "Bebe uma poção de mana da mochila ou inventário."),
             new GameInputActionInfo(GameInputAction.Jump, "Pular", "Superfície", Key.Space, GameInputContext.PlanetSurface, "Mesma tecla padrão do ataque; só vale na exploração de superfície, não em Khar-Dûn.", "Pula na exploração da superfície (fora de Khar-Dûn)."),
             new GameInputActionInfo(GameInputAction.SurfaceDodge, "Esquiva (superfície)", "Superfície", Key.V, GameInputContext.PlanetSurface, "", "Esquiva ou avanço rápido na superfície."),
             new GameInputActionInfo(GameInputAction.Crouch, "Agachar", "Superfície", Key.X, GameInputContext.PlanetSurface, "", "Agacha o herói na exploração da superfície."),
-            new GameInputActionInfo(GameInputAction.WeaponStance, "Sacar / guardar arma", "Superfície", Key.Z, GameInputContext.PlanetSurface, "", "Saca ou guarda a arma na superfície."),
             new GameInputActionInfo(GameInputAction.WeaponCombo, "Combo da arma", "Superfície", Key.G, GameInputContext.PlanetSurface, "", "Desfere um golpe em sequência com a arma na superfície."),
             new GameInputActionInfo(GameInputAction.ShipLanding, "Pousar Nave-Mãe", "Superfície", Key.L, GameInputContext.PlanetSurface, "", "Manda a Nave-Mãe pousar na superfície."),
             new GameInputActionInfo(GameInputAction.Inventory, "Inventário", "Interface", Key.I, GameInputContext.Always, "", "Abre o inventário (grade 10×8). Aperte de novo para fechar."),
@@ -160,7 +164,7 @@ namespace PlanetDiscover.Presentation.Input
 
         /// <summary>
         /// Conflitos no mapa padrão: duas ações com a mesma tecla e contexto que pode ocorrer ao mesmo tempo.
-        /// Espaço (ataque vs pulo) não entra — os contextos não se cruzam. R é só da Poção; sacar/guardar arma usa Z.
+        /// Espaço (ataque vs pulo) não entra — os contextos não se cruzam. R é só da Poção de Vida e T da Poção de Mana.
         /// </summary>
         public static int CountDefaultContextConflicts()
         {
@@ -327,16 +331,13 @@ namespace PlanetDiscover.Presentation.Input
         }
 
         /// <summary>
-        /// Contas salvas antes da troca guardavam "Sacar / guardar arma" no R antigo (mesma tecla da Poção).
-        /// Se ainda estiver no R padrão junto com a Poção, passa para o novo padrão (Z) — só se o Z estiver livre.
+        /// Contas salvas antes da separação Correr (Ctrl) / Esquivar (Shift) guardavam Walk no LeftCtrl.
+        /// Migra Walk para LeftAlt quando Sprint também está em LeftCtrl para evitar conflito.
         /// </summary>
         void MigrateLegacyDefaults()
         {
-            if (GetKey(GameInputAction.WeaponStance) != Key.R || GetKey(GameInputAction.Potion) != Key.R) return;
-            Key target = InfoOf(GameInputAction.WeaponStance).DefaultKey;
-            foreach (var kv in _keys)
-                if (kv.Key != GameInputAction.WeaponStance && kv.Value == target) return;
-            _keys[GameInputAction.WeaponStance] = target;
+            if (GetKey(GameInputAction.Walk) == Key.LeftCtrl && GetKey(GameInputAction.Sprint) == Key.LeftCtrl)
+                _keys[GameInputAction.Walk] = Key.LeftAlt;
         }
 
         private static string Escape(string s) => (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");

@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace PlanetDiscover.Presentation
 {
-    /// <summary>Estado de hover do cursor de espada (tinta do combate).</summary>
+    /// <summary>Estado de hover do cursor no mundo 3D.</summary>
     public enum CursorHoverKind
     {
         Default = 0,
@@ -11,16 +11,35 @@ namespace PlanetDiscover.Presentation
     }
 
     /// <summary>
-    /// Cursor de espada com aura de mana celestial (overlay em tela, não cursor do SO).
-    /// - Arte: <c>Resources/Textures/UI/panels/icon_cursor_sword</c> (cai na seta se faltar).
-    /// - Combate: <see cref="SetSoftwareCursorDesired"/> + <see cref="SetHoverKind"/>.
-    /// - Menus e modais: <see cref="ApplyHardwareCursor"/> / <see cref="SetUiPointerRequired"/>
-    ///   só pedem o ponteiro visível e destrancado; o overlay esconde o cursor do SO em Play.
+    /// Modo visual contextual do cursor do jogo:
+    /// - Move: andar/explorar no mapa 3D
+    /// - Combat: atacar inimigo/chefe (espada)
+    /// - UiHand: mexer em menus, inventário e botões do HUD (mãozinha aberta)
+    /// - UiHandGrab: arrastar item ou segurar clique na UI (mãozinha fechada)
+    /// - Interact: interagir com baús, NPCs, checkpoints e portas no 3D (mãozinha brilhante)
+    /// </summary>
+    public enum CursorVisualMode
+    {
+        Move = 0,
+        Combat = 1,
+        UiHand = 2,
+        UiHandGrab = 3,
+        Interact = 4
+    }
+
+    /// <summary>
+    /// Sistema contextual de cursor com aura de mana celestial (overlay em tela, acima de toda a UI).
+    /// Alterna automaticamente entre Mãozinha (UI/menus/interação), Movimento (chão 3D) e Espada (combate).
+    /// Plug-and-play para as artes Google Flow em <c>Resources/Textures/UI/panels/icon_cursor_*</c>.
     /// </summary>
     public static class GameCursorTheme
     {
         public const string SwordCursorPath = "Textures/UI/panels/icon_cursor_sword";
         public const string ArrowCursorPath = "Textures/UI/panels/icon_cursor_arrow";
+        public const string MoveCursorPath = "Textures/UI/panels/icon_cursor_move";
+        public const string HandCursorPath = "Textures/UI/panels/icon_cursor_hand";
+        public const string HandGrabCursorPath = "Textures/UI/panels/icon_cursor_hand_grab";
+        public const string InteractCursorPath = "Textures/UI/panels/icon_cursor_interact";
         public const string AuraShaderPath = "Shaders/UI/UI_CelestialManaCursor";
         public const string AuraShaderName = "UI/CelestialManaCursor";
 
@@ -28,11 +47,19 @@ namespace PlanetDiscover.Presentation
         public static readonly Vector2 SwordHotspot = new Vector2(4f, 4f);
         /// <summary>Ponta da espada na arte (fração da textura 128×128, origem no canto superior esquerdo).</summary>
         public static readonly Vector2 SwordTipUv = new Vector2(4f / 128f, 4f / 128f);
+        /// <summary>Ponta do dedo indicador na mãozinha (fração da textura 128×128, origem no canto superior esquerdo — medido em (6,7)).</summary>
+        public static readonly Vector2 HandTipUv = new Vector2(6f / 128f, 7f / 128f);
+        /// <summary>Ponta de pegada na mãozinha fechada (origem no canto superior esquerdo — medido em (10,14) p/ não saltar ao clicar).</summary>
+        public static readonly Vector2 HandGrabTipUv = new Vector2(10f / 128f, 14f / 128f);
+        /// <summary>Ponta do cursor de movimento diagonal (canto superior esquerdo).</summary>
+        public static readonly Vector2 MoveTipUv = new Vector2(10f / 128f, 10f / 128f);
         /// <summary>Pivô do RectTransform do cursor por software (origem embaixo à esquerda, como no uGUI).</summary>
         public static readonly Vector2 ArrowSoftwarePivot = new Vector2(0.12f, 0.88f);
 
         /// <summary>Tamanho da arte da espada, em pixels de tela (1080p). Sob medida, não enorme.</summary>
         public const float SwordDisplaySize = 52f;
+        public const float HandDisplaySize = 48f;
+        public const float MoveDisplaySize = 46f;
         /// <summary>Folga de cada lado para o halo, os fios e as estrelinhas.</summary>
         public const float AuraPadding = 44f;
         /// <summary>
@@ -57,8 +84,14 @@ namespace PlanetDiscover.Presentation
         private static CursorLockMode _savedLock;
         private static bool _softwareCursorDesired;
         private static CursorHoverKind _hoverKind;
+        private static bool _isUiDragging;
+        private static Texture2D _fallbackHandTex;
+        private static Texture2D _fallbackHandGrabTex;
+        private static Texture2D _fallbackMoveTex;
 
         public static bool HasSwordArt => Resources.Load<Texture2D>(SwordCursorPath) != null;
+        public static bool HasHandArt => Resources.Load<Texture2D>(HandCursorPath) != null;
+        public static bool HasMoveArt => Resources.Load<Texture2D>(MoveCursorPath) != null;
 
         /// <summary>Algum modal clicável pediu o cursor visível e destrancado.</summary>
         public static bool IsUiPointerRequired => _uiPointerSources.Count > 0;
@@ -67,6 +100,7 @@ namespace PlanetDiscover.Presentation
         public static bool SoftwareCursorDesired => _softwareCursorDesired;
 
         public static CursorHoverKind HoverKind => _hoverKind;
+        public static bool IsUiDragging => _isUiDragging;
 
         public static void SetSoftwareCursorDesired(bool desired)
         {
@@ -76,6 +110,270 @@ namespace PlanetDiscover.Presentation
         public static void SetHoverKind(CursorHoverKind kind)
         {
             _hoverKind = kind;
+        }
+
+        public static void SetUiDragging(bool dragging)
+        {
+            _isUiDragging = dragging;
+        }
+
+        /// <summary>
+        /// Resolve qual cursor visual deve aparecer agora:
+        /// - Arrastando item ou segurando clique na UI -> Mãozinha fechada (UiHandGrab)
+        /// - Sobre menu, modal ou botão do HUD -> Mãozinha aberta (UiHand)
+        /// - Sobre inimigo/boss -> Espada de combate (Combat)
+        /// - Sobre baú, NPC, monólito ou porta no 3D -> Mãozinha de interação brilhante (Interact)
+        /// - Sobre o chão 3D explorável -> Cursor de movimento (Move)
+        /// - Telas de frontend sem mundo 3D -> Mãozinha aberta (UiHand)
+        /// </summary>
+        public static CursorVisualMode ResolveVisualMode(
+            bool isUiPointerRequired,
+            bool pointerOverUi,
+            bool softwareCursorDesired,
+            CursorHoverKind hoverKind,
+            bool isUiDragging,
+            bool mouseLeftHeld)
+        {
+            if (isUiDragging)
+                return CursorVisualMode.UiHandGrab;
+
+            if (isUiPointerRequired || pointerOverUi)
+                return mouseLeftHeld ? CursorVisualMode.UiHandGrab : CursorVisualMode.UiHand;
+
+            if (hoverKind == CursorHoverKind.Attack)
+                return CursorVisualMode.Combat;
+
+            if (hoverKind == CursorHoverKind.Interact)
+                return CursorVisualMode.Interact;
+
+            return softwareCursorDesired ? CursorVisualMode.Move : CursorVisualMode.UiHand;
+        }
+
+        public static Vector2 TipUvForMode(CursorVisualMode mode)
+        {
+            switch (mode)
+            {
+                case CursorVisualMode.Combat:
+                case CursorVisualMode.Move: return SwordTipUv;
+                case CursorVisualMode.UiHand:
+                case CursorVisualMode.Interact: return HandTipUv;
+                case CursorVisualMode.UiHandGrab: return HandGrabTipUv;
+                default: return SwordTipUv;
+            }
+        }
+
+        public static float DisplaySizeForMode(CursorVisualMode mode)
+        {
+            switch (mode)
+            {
+                case CursorVisualMode.Combat:
+                case CursorVisualMode.Move: return SwordDisplaySize;
+                default: return HandDisplaySize;
+            }
+        }
+
+        /// <summary>
+        /// Carrega a arte oficial do Flow para cada modo:
+        /// - Move &amp; Combat: Espada oficial (<c>icon_cursor_sword</c>)
+        /// - UiHand / UiHandGrab / Interact: Mãozinha (<c>icon_cursor_hand</c> / <c>icon_cursor_hand_grab</c>),
+        ///   com fallback procedural elegante até as artes do Flow chegarem.
+        /// </summary>
+        public static Texture2D LoadCursorTextureForMode(CursorVisualMode mode)
+        {
+            switch (mode)
+            {
+                case CursorVisualMode.Combat:
+                case CursorVisualMode.Move:
+                    return LoadSoftwareCursorTexture();
+
+                case CursorVisualMode.UiHand:
+                {
+                    var hand = Resources.Load<Texture2D>(HandCursorPath);
+                    return hand != null ? hand : GetOrCreateFallbackHandTexture(closedGrab: false);
+                }
+
+                case CursorVisualMode.UiHandGrab:
+                {
+                    var grab = Resources.Load<Texture2D>(HandGrabCursorPath);
+                    if (grab != null) return grab;
+                    var hand = Resources.Load<Texture2D>(HandCursorPath);
+                    return hand != null ? hand : GetOrCreateFallbackHandTexture(closedGrab: true);
+                }
+
+                case CursorVisualMode.Interact:
+                {
+                    var interact = Resources.Load<Texture2D>(InteractCursorPath);
+                    if (interact != null) return interact;
+                    var hand = Resources.Load<Texture2D>(HandCursorPath);
+                    return hand != null ? hand : GetOrCreateFallbackHandTexture(closedGrab: false);
+                }
+
+                default:
+                    return LoadSoftwareCursorTexture();
+            }
+        }
+
+        private static Texture2D GetOrCreateFallbackHandTexture(bool closedGrab)
+        {
+            if (!closedGrab && _fallbackHandTex != null) return _fallbackHandTex;
+            if (closedGrab && _fallbackHandGrabTex != null) return _fallbackHandGrabTex;
+
+            const int n = 128;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false)
+            {
+                name = closedGrab ? "PD_FallbackCursorHandGrab" : "PD_FallbackCursorHand",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            var px = new Color[n * n];
+
+            Color goldRim = new Color(0.86f, 0.72f, 0.36f, 1f);
+            Color silverPlate = new Color(0.84f, 0.91f, 0.97f, 1f);
+            Color darkTrim = new Color(0.14f, 0.18f, 0.28f, 1f);
+            Color cyanGem = new Color(0.32f, 0.92f, 1.00f, 1f);
+
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                // Coordenadas com origem no topo-esquerda (0..128)
+                float fx = x + 0.5f;
+                float fy = (n - 1 - y) + 0.5f;
+
+                float d;
+                if (!closedGrab)
+                {
+                    // Manopla aberta apontando para o canto superior esquerdo (ponta do indicador em ~24,10)
+                    float indexFinger = SdCapsule(fx, fy, 24f, 12f, 44f, 54f, 9.5f);
+                    float midFinger   = SdCapsule(fx, fy, 52f, 34f, 60f, 58f, 8.8f);
+                    float ringFinger  = SdCapsule(fx, fy, 68f, 44f, 72f, 66f, 8.4f);
+                    float pinky       = SdCapsule(fx, fy, 82f, 56f, 82f, 76f, 7.6f);
+                    float thumb       = SdCapsule(fx, fy, 24f, 58f, 46f, 76f, 9.0f);
+                    float palm        = SdCircle(fx, fy, 62f, 76f, 26f);
+                    float cuff        = SdCapsule(fx, fy, 74f, 96f, 92f, 110f, 16f);
+                    d = Mathf.Min(indexFinger, Mathf.Min(midFinger, Mathf.Min(ringFinger, Mathf.Min(pinky, Mathf.Min(thumb, Mathf.Min(palm, cuff))))));
+                }
+                else
+                {
+                    // Manopla fechada segurando item (centro ~54,42)
+                    float f1   = SdCapsule(fx, fy, 34f, 34f, 42f, 52f, 9.5f);
+                    float f2   = SdCapsule(fx, fy, 50f, 28f, 54f, 50f, 9.5f);
+                    float f3   = SdCapsule(fx, fy, 66f, 32f, 66f, 54f, 9.2f);
+                    float f4   = SdCapsule(fx, fy, 80f, 42f, 78f, 62f, 8.2f);
+                    float thumb= SdCapsule(fx, fy, 28f, 58f, 50f, 68f, 9.5f);
+                    float palm = SdCircle(fx, fy, 58f, 68f, 27f);
+                    float cuff = SdCapsule(fx, fy, 68f, 92f, 86f, 108f, 16f);
+                    d = Mathf.Min(f1, Mathf.Min(f2, Mathf.Min(f3, Mathf.Min(f4, Mathf.Min(thumb, Mathf.Min(palm, cuff))))));
+                }
+
+                Color c = Color.clear;
+                if (d < 2.2f)
+                {
+                    float alpha = Mathf.Clamp01((2.2f - d) / 2.2f);
+                    float shade = Mathf.Clamp01(1f - ((fx - 26f) * 0.005f + (fy - 20f) * 0.004f));
+                    Color body = Color.Lerp(silverPlate * 0.72f, silverPlate, shade);
+                    if (d > -3.2f) body = Color.Lerp(body, goldRim, 0.85f);
+                    if (d > -0.6f) body = Color.Lerp(body, darkTrim, 0.70f);
+                    // Gema ciano na palma da manopla
+                    float gemD = SdCircle(fx, fy, 62f, 76f, 7.5f);
+                    if (gemD < 0f)
+                        body = Color.Lerp(cyanGem, Color.white, Mathf.Clamp01(-gemD / 6f) * 0.6f);
+                    else if (gemD < 2.5f)
+                        body = goldRim;
+                    c = new Color(body.r, body.g, body.b, alpha);
+                }
+                px[y * n + x] = c;
+            }
+
+            tex.SetPixels(px);
+            tex.Apply(false, false);
+            if (closedGrab) _fallbackHandGrabTex = tex;
+            else _fallbackHandTex = tex;
+            return tex;
+        }
+
+        private static Texture2D GetOrCreateFallbackMoveTexture()
+        {
+            if (_fallbackMoveTex != null) return _fallbackMoveTex;
+
+            const int n = 128;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false)
+            {
+                name = "PD_FallbackCursorMove",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            var px = new Color[n * n];
+
+            // Seta de navegação celeste diagonal apontando exatamente para (10, 10) no topo-esquerda
+            Vector2 tip = new Vector2(10f, 10f);
+            Vector2 rightWing = new Vector2(96f, 42f);
+            Vector2 notch = new Vector2(54f, 54f);
+            Vector2 leftWing = new Vector2(42f, 96f);
+
+            Color goldRim = new Color(0.92f, 0.76f, 0.36f, 1f);
+            Color cyanCore = new Color(0.24f, 0.90f, 1.00f, 1f);
+            Color deepNavy = new Color(0.08f, 0.16f, 0.30f, 1f);
+
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                var p = new Vector2(x + 0.5f, (n - 1 - y) + 0.5f);
+                float d1 = SdTriangle(p, tip, rightWing, notch);
+                float d2 = SdTriangle(p, tip, notch, leftWing);
+                float d = Mathf.Min(d1, d2);
+
+                Color c = Color.clear;
+                if (d < 2.0f)
+                {
+                    float alpha = Mathf.Clamp01((2.0f - d) / 2.0f);
+                    float distTip = Vector2.Distance(p, tip) / 86f;
+                    Color body = Color.Lerp(cyanCore, deepNavy, Mathf.Clamp01(distTip * 1.15f));
+                    if (d < -7f)
+                        body = Color.Lerp(body, Color.white, 0.35f * Mathf.Clamp01(1f - distTip));
+                    if (d > -4.2f)
+                        body = goldRim;
+                    if (d > -0.8f)
+                        body = Color.Lerp(goldRim, new Color(0.10f, 0.12f, 0.20f, 1f), 0.72f);
+                    c = new Color(body.r, body.g, body.b, alpha);
+                }
+                px[y * n + x] = c;
+            }
+
+            tex.SetPixels(px);
+            tex.Apply(false, false);
+            _fallbackMoveTex = tex;
+            return tex;
+        }
+
+        private static float SdCircle(float x, float y, float cx, float cy, float r)
+        {
+            float dx = x - cx, dy = y - cy;
+            return Mathf.Sqrt(dx * dx + dy * dy) - r;
+        }
+
+        private static float SdCapsule(float x, float y, float ax, float ay, float bx, float by, float r)
+        {
+            float pax = x - ax, pay = y - ay;
+            float bax = bx - ax, bay = by - ay;
+            float h = Mathf.Clamp01((pax * bax + pay * bay) / Mathf.Max(1e-4f, bax * bax + bay * bay));
+            float dx = pax - bax * h, dy = pay - bay * h;
+            return Mathf.Sqrt(dx * dx + dy * dy) - r;
+        }
+
+        private static float SdTriangle(Vector2 p, Vector2 a, Vector2 b, Vector2 c)
+        {
+            Vector2 e0 = b - a, e1 = c - b, e2 = a - c;
+            Vector2 v0 = p - a, v1 = p - b, v2 = p - c;
+            Vector2 pq0 = v0 - e0 * Mathf.Clamp01(Vector2.Dot(v0, e0) / Mathf.Max(1e-4f, Vector2.Dot(e0, e0)));
+            Vector2 pq1 = v1 - e1 * Mathf.Clamp01(Vector2.Dot(v1, e1) / Mathf.Max(1e-4f, Vector2.Dot(e1, e1)));
+            Vector2 pq2 = v2 - e2 * Mathf.Clamp01(Vector2.Dot(v2, e2) / Mathf.Max(1e-4f, Vector2.Dot(e2, e2)));
+            float s = Mathf.Sign(e0.x * e2.y - e0.y * e2.x);
+            Vector2 d = Vector2.Min(
+                Vector2.Min(
+                    new Vector2(Vector2.Dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)),
+                    new Vector2(Vector2.Dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x))),
+                new Vector2(Vector2.Dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)));
+            return -Mathf.Sqrt(d.x) * Mathf.Sign(d.y);
         }
 
         /// <summary>Tamanho total do quad do overlay (espada + folga da aura).</summary>
@@ -217,6 +515,7 @@ namespace PlanetDiscover.Presentation
             _savedLock = CursorLockMode.None;
             _softwareCursorDesired = false;
             _hoverKind = CursorHoverKind.Default;
+            _isUiDragging = false;
             _hardwareApplied = false;
         }
     }

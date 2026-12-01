@@ -328,10 +328,10 @@ namespace PlanetDiscover.Core.Combat
         public int UnspentAttributePoints = 0;
         public ElementalResistanceProfile Resistances = new ElementalResistanceProfile();
 
-        private int StrDelta => Math.Max(0, Strength - BaseAttributeBaseline);
-        private int IntDelta => Math.Max(0, Intelligence - BaseAttributeBaseline);
-        private int DexDelta => Math.Max(0, Dexterity - BaseAttributeBaseline);
-        private int StaDelta => Math.Max(0, Stamina - BaseAttributeBaseline);
+        public int StrDelta => Math.Max(0, Strength - BaseAttributeBaseline);
+        public int IntDelta => Math.Max(0, Intelligence - BaseAttributeBaseline);
+        public int DexDelta => Math.Max(0, Dexterity - BaseAttributeBaseline);
+        public int StaDelta => Math.Max(0, Stamina - BaseAttributeBaseline);
 
         public float MaxCarryWeightBonus => StrDelta * 2.5f + StaDelta * 1.5f;
 

@@ -1,5 +1,6 @@
 using System;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Items;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation.UI
@@ -23,8 +24,11 @@ namespace PlanetDiscover.Presentation.UI
         /// Yaw padrão de 3/4 de frente (o antigo 165° mostrava as costas do herói).
         /// </summary>
         public const float DefaultYawDegrees = -18f;
-        /// <summary>Clip oficial de Idle ereto, calmo e natural no palco 3D do menu (respiração limpa sem girar o tronco 120° nem guarda de escudo fantasma).</summary>
-        public const string MenuShowcaseIdleClip = "Pro_Melee_Axe_Pack_unarmed idle";
+        /// <summary>
+        /// Clip oficial de Idle ereto, calmo e natural no palco 3D do menu (11s em pé olhando ao redor/se observando,
+        /// braços relaxados segurando a arma sem guarda de escudo fantasma e loop contínuo suave).
+        /// </summary>
+        public const string MenuShowcaseIdleClip = "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1";
         /// <summary>Resolução do RenderTexture do palco 3D (4:5 nítido em tela cheia 1080p/1440p/4K).</summary>
         public const int StageTextureWidth = 768;
         public const int StageTextureHeight = 960;
@@ -37,19 +41,80 @@ namespace PlanetDiscover.Presentation.UI
         private float _yawDegrees = DefaultYawDegrees;
         private Light _keyLight;
         private Light _rimLight;
+        private float _equipPulseRemaining;
+        private const float EquipPulseDuration = 0.62f;
+        private const float BaseKeyIntensity = 1.45f;
+        private const float BaseRimIntensity = 0.65f;
+        private static readonly Color BaseRimColor = new Color(0.45f, 0.85f, 1.0f);
+        private static readonly Color PulseRimColor = new Color(1.0f, 0.86f, 0.42f);
         private string _activeProfileId = "hero_prince_anu";
+        private string _lastAppliedLoadoutSignature;
         private bool _stageVisible;
 
         public RenderTexture StageTexture => _renderTex;
         public CharacterWeaponAttachmentController WeaponController => _weaponController;
         public GameObject HeroInstance => _heroInstance;
         public bool IsStageVisible => _stageVisible;
+        public bool IsEquipPulseActive => _equipPulseRemaining > 0.001f;
+
+        /// <summary>
+        /// Reação tátil ao equipar arma/armadura/acessório: dispara um pulso luminoso na rim light do pedestal
+        /// e uma animação curta de conferência de lâmina / ajuste de postura no modelo 3D.
+        /// </summary>
+        public void TriggerEquipReaction(EquipmentSlot slot)
+        {
+            _equipPulseRemaining = EquipPulseDuration;
+            var anim = _heroInstance != null ? _heroInstance.GetComponent<HeroAnimationController>() : null;
+            if (anim != null)
+            {
+                anim.UseUnscaledTime = true;
+                anim.BypassStanceYawCorrection = true;
+                bool isWeaponOrShield = slot == EquipmentSlot.Weapon || slot == EquipmentSlot.Shield;
+                anim.TriggerActionAnimation(
+                    isWeaponOrShield ? HeroMotionState.EquipWeapon : HeroMotionState.Blessing,
+                    isWeaponOrShield ? 0.68f : 0.52f);
+            }
+            if (!Application.isPlaying || !_stageVisible)
+                RenderSingleFrame();
+        }
+
+        private void Update()
+        {
+            if (_equipPulseRemaining <= 0f) return;
+            _equipPulseRemaining = Mathf.Max(0f, _equipPulseRemaining - Time.unscaledDeltaTime);
+            float norm = _equipPulseRemaining / EquipPulseDuration;
+            float env = Mathf.Sin(norm * Mathf.PI);
+
+            if (_rimLight != null)
+            {
+                _rimLight.intensity = BaseRimIntensity + env * 1.35f;
+                _rimLight.color = Color.Lerp(BaseRimColor, PulseRimColor, env * 0.85f);
+            }
+            if (_keyLight != null)
+                _keyLight.intensity = BaseKeyIntensity + env * 0.35f;
+
+            if (_equipPulseRemaining <= 0f)
+            {
+                if (_rimLight != null) { _rimLight.intensity = BaseRimIntensity; _rimLight.color = BaseRimColor; }
+                if (_keyLight != null) _keyLight.intensity = BaseKeyIntensity;
+            }
+        }
 
         public void SetStageVisible(bool visible)
         {
             _stageVisible = visible;
             if (_stageCam != null)
                 _stageCam.enabled = visible;
+            if (visible && _heroInstance != null)
+            {
+                var anim = _heroInstance.GetComponent<HeroAnimationController>();
+                if (anim != null)
+                {
+                    anim.UseUnscaledTime = true;
+                    anim.BypassStanceYawCorrection = true;
+                    if (anim.PlaybackFrozen) anim.SetPlaybackFrozen(false);
+                }
+            }
         }
 
         public void EnsureBuilt()
@@ -159,23 +224,34 @@ namespace PlanetDiscover.Presentation.UI
         public void RefreshEquippedLoadout(CombatUnitState unit)
         {
             if (_heroInstance == null || unit == null) return;
-            if (_weaponController == null)
-            {
-                _weaponController = _heroInstance.GetComponent<CharacterWeaponAttachmentController>()
-                                    ?? _heroInstance.AddComponent<CharacterWeaponAttachmentController>();
-            }
+            string sig = BuildLoadoutSignature(unit, _activeProfileId);
+            bool sameLoadout = string.Equals(_lastAppliedLoadoutSignature, sig, StringComparison.Ordinal);
 
-            _weaponController.ApplyLoadoutForUnit(unit, _activeProfileId);
+            if (!sameLoadout)
+            {
+                if (_weaponController == null)
+                {
+                    _weaponController = _heroInstance.GetComponent<CharacterWeaponAttachmentController>()
+                                        ?? _heroInstance.AddComponent<CharacterWeaponAttachmentController>();
+                }
+
+                _weaponController.ApplyLoadoutForUnit(unit, _activeProfileId);
+                _lastAppliedLoadoutSignature = sig;
+            }
 
             var anim = _heroInstance.GetComponent<HeroAnimationController>();
             if (anim != null)
             {
                 anim.UseUnscaledTime = true;
-                bool hasShield = !string.IsNullOrEmpty(_weaponController.ActiveLeftModelPath)
-                    && _weaponController.ActiveLeftModelPath != _weaponController.ActiveRightModelPath;
-                anim.ApplyWeaponMotionStyle(
-                    WeaponMotionStyleCatalog.ResolveStyleForWeapon(_weaponController.ActiveRightModelPath, hasShield),
-                    refreshCurrentClip: false);
+                anim.BypassStanceYawCorrection = true;
+                if (!sameLoadout && _weaponController != null)
+                {
+                    bool hasShield = !string.IsNullOrEmpty(_weaponController.ActiveLeftModelPath)
+                        && _weaponController.ActiveLeftModelPath != _weaponController.ActiveRightModelPath;
+                    anim.ApplyWeaponMotionStyle(
+                        WeaponMotionStyleCatalog.ResolveStyleForWeapon(_weaponController.ActiveRightModelPath, hasShield),
+                        refreshCurrentClip: false);
+                }
                 if (anim.CurrentState == HeroMotionState.IdleOrStop &&
                     !string.Equals(anim.ActiveClipResourceName, MenuShowcaseIdleClip, StringComparison.OrdinalIgnoreCase))
                 {
@@ -183,8 +259,14 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            if (!Application.isPlaying || !_stageVisible)
+            if (!sameLoadout && (!Application.isPlaying || !_stageVisible))
                 RenderSingleFrame();
+        }
+
+        private static string BuildLoadoutSignature(CombatUnitState unit, string profileId)
+        {
+            if (unit == null) return profileId ?? string.Empty;
+            return $"{profileId}|{unit.EquippedWeaponId}|{unit.EquippedShieldOrOffhandId}";
         }
 
         public int PreviewWeaponComboSwing()
@@ -216,6 +298,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_heroInstance != null) SafeDestroy(_heroInstance);
             _weaponController = null;
+            _lastAppliedLoadoutSignature = null;
 
             var prefab = Resources.Load<GameObject>(characterResourcePath)
                          ?? Resources.Load<GameObject>("Models/" + characterResourcePath)

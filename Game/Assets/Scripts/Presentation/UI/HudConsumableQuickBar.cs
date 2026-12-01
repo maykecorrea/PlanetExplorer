@@ -44,6 +44,8 @@ namespace PlanetDiscover.Presentation.UI
         private GameSession _session;
         private Func<CombatUnitState> _getHero;
         private readonly string[] _assigned = new string[SlotCount];
+        private readonly bool[] _pinned = new bool[SlotCount];
+        private int _nextPinReplaceSlot;
         private readonly float[] _cooldown = new float[SlotCount];
         private readonly SlotUi[] _slots = new SlotUi[SlotCount];
 
@@ -59,6 +61,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public RectTransform Rect => _rt;
         public static bool DidConsumeInputThisFrame => _consumedFrame == Time.frameCount;
+        public static void MarkInputConsumedThisFrame() => _consumedFrame = Time.frameCount;
 
         public string ItemIdAt(int index)
         {
@@ -157,13 +160,59 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (index < 0 || index >= SlotCount) return;
             _assigned[index] = string.IsNullOrEmpty(itemId) ? null : itemId;
+            _pinned[index] = !string.IsNullOrEmpty(itemId);
             // evite o mesmo item em dois slots
             for (int i = 0; i < SlotCount; i++)
             {
                 if (i != index && _assigned[i] == _assigned[index])
+                {
                     _assigned[i] = null;
+                    _pinned[i] = false;
+                }
             }
             Refresh();
+        }
+
+        public bool AssignToQuickUse(string itemId, out int assignedSlot, out string keycap)
+        {
+            assignedSlot = -1;
+            keycap = "";
+            if (string.IsNullOrEmpty(itemId)) return false;
+
+            for (int i = 0; i < SlotCount; i++)
+            {
+                if (string.Equals(_assigned[i], itemId, StringComparison.OrdinalIgnoreCase))
+                {
+                    _pinned[i] = true;
+                    assignedSlot = i;
+                    keycap = KeycapLabel(i);
+                    Refresh();
+                    return true;
+                }
+            }
+
+            int target = -1;
+            for (int i = 0; i < SlotCount; i++)
+            {
+                if (string.IsNullOrEmpty(_assigned[i])) { target = i; break; }
+            }
+            if (target < 0)
+            {
+                for (int i = 0; i < SlotCount; i++)
+                {
+                    if (!_pinned[i]) { target = i; break; }
+                }
+            }
+            if (target < 0)
+            {
+                target = _nextPinReplaceSlot % SlotCount;
+                _nextPinReplaceSlot = (target + 1) % SlotCount;
+            }
+
+            AssignSlot(target, itemId);
+            assignedSlot = target;
+            keycap = KeycapLabel(target);
+            return true;
         }
 
         public void ApplyRightInset(bool dpsVisible)
@@ -208,9 +257,35 @@ namespace PlanetDiscover.Presentation.UI
                 TryUse(0);
                 return;
             }
+            if (DesktopInputRouter.WasUseManaPotionPressed())
+            {
+                if (!string.IsNullOrEmpty(_assigned[1]))
+                {
+                    TryUse(1);
+                    return;
+                }
+                for (int i = 0; i < SlotCount; i++)
+                {
+                    if (!string.IsNullOrEmpty(_assigned[i]) && VitalCrystalHintRules.IsManaCrystalItem(_assigned[i]))
+                    {
+                        TryUse(i);
+                        return;
+                    }
+                }
+                var hero = _getHero != null ? _getHero() : (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0 ? _session.PlayerSquad[0] : null);
+                if (hero != null &&
+                    (ConsumableAndFoodRules.UseMedicalItem("pot_mana", hero, _session.MedicalBackpack, _session.Inventory, false, out _)
+                     || ConsumableAndFoodRules.UseMedicalItem("pot_mana_rare", hero, _session.MedicalBackpack, _session.Inventory, false, out _)))
+                {
+                    _consumedFrame = Time.frameCount;
+                    PotionLiquidAuraController.PlayPotionDrinkSfxOncePerFrame();
+                    Refresh();
+                }
+                return;
+            }
             var kb = Keyboard.current;
             if (kb == null) return;
-            for (int i = 1; i < SlotCount; i++)
+            for (int i = 2; i < SlotCount; i++)
             {
                 if (KeyPressed(kb, DefaultKeys[i]))
                     TryUse(i);
@@ -227,20 +302,27 @@ namespace PlanetDiscover.Presentation.UI
             if (hero == null) return false;
 
             bool ok;
+            string msg = null;
             if (PotionBuffSystem.IsBuffPotion(id))
             {
                 var res = _session.DrinkBuffPotion(hero.UnitId, id);
                 ok = res != null && res.Ok;
+                msg = res != null ? res.Message : null;
+            }
+            else if (ItemCatalog.Get(id)?.Category == ItemCategory.Food)
+            {
+                ok = ConsumableAndFoodRules.EatBuffFood(hero, id, _session.Inventory, out msg);
             }
             else
             {
-                ok = ConsumableAndFoodRules.UseMedicalItem(id, hero, _session.MedicalBackpack, _session.Inventory, false, out _);
+                ok = ConsumableAndFoodRules.UseMedicalItem(id, hero, _session.MedicalBackpack, _session.Inventory, false, out msg);
             }
 
+            _consumedFrame = Time.frameCount;
             if (ok)
             {
                 _cooldown[index] = UseCooldownSeconds;
-                _consumedFrame = Time.frameCount;
+                PotionLiquidAuraController.PlayPotionDrinkSfxOncePerFrame();
                 Refresh();
             }
             return ok;
@@ -349,7 +431,9 @@ namespace PlanetDiscover.Presentation.UI
             if (PotionBuffSystem.IsBuffPotion(itemId)) return true;
             var def = ItemCatalog.Get(itemId);
             if (def == null) return false;
-            return def.IsMedicalSupply || def.Category == ItemCategory.Consumable || def.Category == ItemCategory.Food;
+            // Apenas suprimentos médicos/poções e comidas de buff entram no dock rápido (R/T/G/V);
+            // itens de fazenda/nave (ração, adubo, célula de dobra) não podem ser bebidos em combate.
+            return def.IsMedicalSupply || def.Category == ItemCategory.Food;
         }
 
         public static int CountOf(GameSession session, string itemId)
@@ -372,6 +456,11 @@ namespace PlanetDiscover.Presentation.UI
                     glyph = glyph.Replace("[", "").Replace("]", "").Trim();
                     if (glyph.Length > 0 && glyph.Length <= 6) return glyph.Split('/')[0].Trim();
                 }
+            }
+            if (index == 1)
+            {
+                string mk = PlanetDiscover.Presentation.Input.GameInputBindings.KeycapOf(PlanetDiscover.Presentation.Input.GameInputAction.ManaPotion);
+                if (!string.IsNullOrEmpty(mk)) return mk;
             }
             if (index >= 0 && index < DefaultKeycaps.Length) return DefaultKeycaps[index];
             return (index + 1).ToString();

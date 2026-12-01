@@ -570,7 +570,7 @@ namespace PlanetDiscover.Presentation
         private bool IsNonFinalPart => _partLedger != null && _partIndex >= 0 && _partIndex < _partLedger.PartCount - 1;
 
         /// <summary>Total do alvo pela fórmula documentada (igual ao PerformHeroStrike), sorteado uma vez por cast.</summary>
-        private int ComputeSkillTotalDamage(WorldEnemy e, float power, out bool crit, out RelativeArc arc)
+        private int ComputeSkillTotalDamage(WorldEnemy e, float power, ElementType element, out bool crit, out RelativeArc arc)
         {
             var hero = Hero;
             Vector3 hp = HeroPos;
@@ -580,14 +580,15 @@ namespace PlanetDiscover.Presentation
             float heightMult = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(heroY, eY);
             arc = TacticalTerrainRules.ComputeArc(hp.x, hp.z, ep.x, ep.z, e.T != null ? e.T.eulerAngles.y : 0f);
             float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, 0, Session.Rng);
-            crit = UnityEngine.Random.value < (arc == RelativeArc.Back ? 0.32f : 0.22f);
+            crit = UnityEngine.Random.value < ResolveHeroCritChance(hero, arc);
+            int offense = ResolveHeroOffenseStat(hero, element);
             if (e.IsBoss)
             {
                 var brain = e.Boss.Brain;
-                int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, brain.Level, hero.BaseAtk, brain.DefensePower, crit, arcMult, power);
+                int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, brain.Level, offense, brain.DefensePower, crit, arcMult, power);
                 return Math.Max(1, (int)Math.Round(raw * heightMult)); // mesma conta do Brain.TakeDamage
             }
-            return CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, e.Level, hero.BaseAtk, e.Def, crit, heightMult * arcMult, power);
+            return CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, e.Level, offense, e.Def, crit, heightMult * arcMult, power);
         }
 
         private void ApplyLedgerPart(CastLedger L, WorldEnemy e, int k)
@@ -596,7 +597,7 @@ namespace PlanetDiscover.Presentation
             if (e.IsBoss && (e.Boss == null || e.Boss.Brain == null || e.Boss.Brain.IsVanishedInSpecial)) return;
             if (!L.Splits.TryGetValue(e, out var sp))
             {
-                int total = ComputeSkillTotalDamage(e, SkillPowerAgainst(L.Slot, e), out bool crit, out RelativeArc arc);
+                int total = ComputeSkillTotalDamage(e, SkillPowerAgainst(L.Slot, e), L.Slot.Element, out bool crit, out RelativeArc arc);
                 sp = new DamageSplit { Parts = SkillHitRules.SplitTotal(total, L.PartCount), Crit = crit, Arc = arc };
                 L.Splits[e] = sp;
                 WakeOnPhysicalHit(e, L.Slot.Element);

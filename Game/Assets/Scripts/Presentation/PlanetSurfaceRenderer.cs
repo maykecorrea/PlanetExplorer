@@ -4,6 +4,7 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.Farming;
+using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.World;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -33,6 +34,19 @@ namespace PlanetDiscover.Presentation
         public const float HeightStep = 0.45f;
 
         public static Vector3 TileToWorldPos(float tx, float tz, float y) => new Vector3(tx * TileScale, y, tz * TileScale);
+
+        private static string ResolveArenaMonsterWeaponSpeciesId(string modelResPath, string monsterProfileId)
+        {
+            if (MonsterWeaponCatalog.IsHumanoidCompatible(monsterProfileId))
+                return monsterProfileId;
+            string p = (modelResPath ?? string.Empty).ToLowerInvariant();
+            if (p.Contains("paladin")) return "monster_abyssal_paladin";
+            if (p.Contains("colosso")) return "monster_colosso_pedra_general";
+            if (p.Contains("cavern_stone")) return "cavern_stone_monster";
+            if (p.Contains("scout_strong")) return "khardun_scout_strong";
+            if (p.Contains("scout_weak") || p.Contains("scout")) return "khardun_scout_weak";
+            return monsterProfileId;
+        }
 
         private PixelArtGenerator _art;
         private Material _baseLitTemplate;
@@ -281,6 +295,8 @@ namespace PlanetDiscover.Presentation
 
             _liveHeroObject.transform.position = TileToWorldPos(session.HeroWorldX, session.HeroWorldZ, _liveHeroSmoothedY + Mathf.Max(0f, jumpOffsetY));
             _liveHeroObject.transform.rotation = Quaternion.Euler(0f, session.HeroYawDegrees, 0f);
+            PotionLiquidAuraController.BindHero(_liveHeroObject.transform, () =>
+                session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0 ? session.PlayerSquad[0] : null);
             if (LiveHeroAnimator != null && dt > 0f)
                 LiveHeroAnimator.UpdateLocomotion(rawInputX, rawInputZ, hy, dt, isWalkMode, isSprintMode, isCrouching, strideSpeedMultiplier);
         }
@@ -487,6 +503,7 @@ namespace PlanetDiscover.Presentation
                 BuildClosedArenaBoundaryRing(grid, session.ArenaCombat);
 
                 GameSettingsManager.EnsureLoaded();
+                int arenaArmedMobIdx = 0;
                 foreach (var c in session.ArenaCombat.Combatants)
                 {
                     if (!c.IsAlive) continue;
@@ -527,6 +544,9 @@ namespace PlanetDiscover.Presentation
                             mobAnim.Initialize();
                             _arenaMonsterAnimators[c.UnitId] = mobAnim;
                         }
+                        string arenaSpecies = ResolveArenaMonsterWeaponSpeciesId(resPath, c.MonsterProfileId);
+                        if (MonsterWeaponCatalog.IsHumanoidCompatible(arenaSpecies))
+                            MonsterWeaponRig.AttachIfArmed(go, arenaSpecies, Math.Max(1, c.Level), arenaArmedMobIdx++);
                     }
                 }
                 EnsureArenaTargetSelectionRing();

@@ -36,9 +36,12 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(Key.Digit3, map.GetKey(GameInputAction.Skill3));
             Assert.AreEqual(Key.Digit4, map.GetKey(GameInputAction.Skill4));
             Assert.AreEqual(Key.R, map.GetKey(GameInputAction.Potion));
+            Assert.AreEqual(Key.T, map.GetKey(GameInputAction.ManaPotion));
             Assert.AreEqual(Key.Q, map.GetKey(GameInputAction.CameraLeft));
             Assert.AreEqual(Key.E, map.GetKey(GameInputAction.CameraRight));
+            Assert.AreEqual(Key.LeftCtrl, map.GetKey(GameInputAction.Sprint));
             Assert.AreEqual(Key.LeftShift, map.GetKey(GameInputAction.SprintDodge));
+            Assert.AreEqual(Key.LeftAlt, map.GetKey(GameInputAction.Walk));
             Assert.AreEqual(Key.I, map.GetKey(GameInputAction.Inventory));
             Assert.AreEqual(Key.C, map.GetKey(GameInputAction.CharacterSheet));
             Assert.AreEqual(Key.K, map.GetKey(GameInputAction.SkillTree));
@@ -97,14 +100,14 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var store = new MemoryInputBindingStore();
             GameInputBindings.UseStore(store, "acc_a");
-            Assert.IsTrue(GameInputBindings.TryRebind(GameInputAction.Interact, Key.T, out _));
-            Assert.AreEqual(Key.T, GameInputBindings.GetKey(GameInputAction.Interact));
+            Assert.IsTrue(GameInputBindings.TryRebind(GameInputAction.Interact, Key.U, out _));
+            Assert.AreEqual(Key.U, GameInputBindings.GetKey(GameInputAction.Interact));
 
             GameInputBindings.LoadForAccount("acc_b");
             Assert.AreEqual(Key.F, GameInputBindings.GetKey(GameInputAction.Interact), "conta nova começa no padrão");
 
             GameInputBindings.LoadForAccount("acc_a");
-            Assert.AreEqual(Key.T, GameInputBindings.GetKey(GameInputAction.Interact), "a conta A lembra o rebind");
+            Assert.AreEqual(Key.U, GameInputBindings.GetKey(GameInputAction.Interact), "a conta A lembra o rebind");
 
             GameInputBindings.RestoreDefaultsAndSave();
             Assert.AreEqual(Key.F, GameInputBindings.GetKey(GameInputAction.Interact));
@@ -144,8 +147,8 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var store = new MemoryInputBindingStore();
             GameInputBindings.UseStore(store, "acc_a");
-            Assert.IsTrue(GameInputBindings.TryRebind(GameInputAction.Interact, Key.T, out _));
-            Assert.AreEqual(Key.T, GameInputBindings.GetKey(GameInputAction.Interact));
+            Assert.IsTrue(GameInputBindings.TryRebind(GameInputAction.Interact, Key.U, out _));
+            Assert.AreEqual(Key.U, GameInputBindings.GetKey(GameInputAction.Interact));
 
             GameInputBindings.LoadForAccount(InputBindingMap.DefaultAccountId);
             Assert.AreEqual(InputBindingMap.DefaultAccountId, GameInputBindings.AccountId);
@@ -156,7 +159,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(Key.F, GameInputBindings.GetKey(GameInputAction.Interact), "conta B começa no padrão");
 
             GameInputBindings.LoadForAccount("acc_a");
-            Assert.AreEqual(Key.T, GameInputBindings.GetKey(GameInputAction.Interact),
+            Assert.AreEqual(Key.U, GameInputBindings.GetKey(GameInputAction.Interact),
                 "a conta A preserva o rebind depois do logout");
         }
 

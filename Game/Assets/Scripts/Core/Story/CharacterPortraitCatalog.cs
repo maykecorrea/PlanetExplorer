@@ -21,7 +21,7 @@ namespace PlanetDiscover.Core.Story
         public const string DefaultMalePortraitId = "bb900844";
         /// <summary>Retrato oficial da protagonista (Aelira / Princesa de ANU).</summary>
         public const string DefaultFemalePortraitId = "e2557c69";
-        public const string ValeriusPortraitId = "ae48e026";
+        public const string ValeriusPortraitId = "18b24b36";
 
         public const float CircleFrameInnerInset = 0.16f;
 
@@ -276,7 +276,7 @@ namespace PlanetDiscover.Core.Story
             { "player_male_default", "char_portrait_bb900844" },
             { "player_female_default", "char_portrait_e2557c69" },
             { "rei_anu", "char_portrait_1e104ff0" },
-            { "valerius_korr", "char_portrait_ae48e026" },
+            { "valerius_korr", "char_portrait_18b24b36" },
             { "angelica_solis", "char_portrait_8f9d1436" },
             { "dante_ferros", "char_portrait_953ddc38" },
             { "rhea_voss", "char_portrait_49147482" },
@@ -315,13 +315,13 @@ namespace PlanetDiscover.Core.Story
                 { "cronicas_de_anu", "char_portrait_1e104ff0" },
                 { "cronicas_anu", "char_portrait_1e104ff0" },
 
-                { "valerius_korr", "char_portrait_ae48e026" },
-                { "valerius", "char_portrait_ae48e026" },
-                { "portrait_05_valerius_korr", "char_portrait_ae48e026" },
-                { "leg_valerius_korr", "char_portrait_ae48e026" },
-                { "leg_02_valerius_korr", "char_portrait_ae48e026" },
-                { "party_valerius", "char_portrait_ae48e026" },
-                { "trust_tank", "char_portrait_ae48e026" },
+                { "valerius_korr", "char_portrait_18b24b36" },
+                { "valerius", "char_portrait_18b24b36" },
+                { "portrait_05_valerius_korr", "char_portrait_18b24b36" },
+                { "leg_valerius_korr", "char_portrait_18b24b36" },
+                { "leg_02_valerius_korr", "char_portrait_18b24b36" },
+                { "party_valerius", "char_portrait_18b24b36" },
+                { "trust_tank", "char_portrait_18b24b36" },
 
                 { "angelica_solis", "char_portrait_8f9d1436" },
                 { "angelica", "char_portrait_8f9d1436" },

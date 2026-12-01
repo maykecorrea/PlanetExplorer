@@ -423,9 +423,9 @@ namespace PlanetDiscover.Tests.EditMode
             var kael = Resources.Load<Texture2D>(CharacterPortraitCatalog.ResourcePathForPortraitId(CharacterPortraitCatalog.DefaultMalePortraitId));
             var val = Resources.Load<Texture2D>(CharacterPortraitCatalog.ResourcePathForPortraitId(CharacterPortraitCatalog.ValeriusPortraitId));
             Assert.IsNotNull(kael, "Retrato do Kael (bb900844) vem do CharacterPortraitCatalog / feat/char-portraits");
-            Assert.IsNotNull(val, "Retrato do Valerius (ae48e026) vem do CharacterPortraitCatalog / feat/char-portraits");
+            Assert.IsNotNull(val, "Retrato do Valerius (18b24b36) vem do CharacterPortraitCatalog / feat/char-portraits");
             Assert.AreEqual("char_portrait_bb900844", CharacterPortraitCatalog.ResolveForPartyMember(true, "hero", null, "Kael", null));
-            Assert.AreEqual("char_portrait_ae48e026", CharacterPortraitCatalog.ResolveForPartyMember(false, "valerius", null, "Valerius", null));
+            Assert.AreEqual("char_portrait_18b24b36", CharacterPortraitCatalog.ResolveForPartyMember(false, "valerius", null, "Valerius", null));
 
             var host = new GameObject("AiPanelPortraits");
             try
@@ -449,7 +449,7 @@ namespace PlanetDiscover.Tests.EditMode
                     if (n.Contains(CharacterPortraitCatalog.ValeriusPortraitId)) sawVal = true;
                 }
                 Assert.IsTrue(sawKael, "A linha do Kael usa o retrato bb900844 (recorte ou jpg), não a letra K");
-                Assert.IsTrue(sawVal, "A linha do Valerius usa o retrato ae48e026 (recorte ou jpg), não a letra V");
+                Assert.IsTrue(sawVal, "A linha do Valerius usa o retrato 18b24b36 (recorte ou jpg), não a letra V");
 
                 foreach (var tx in panel.CardRect.GetComponentsInChildren<Text>(true))
                 {

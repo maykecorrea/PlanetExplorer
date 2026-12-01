@@ -34,9 +34,13 @@ namespace PlanetDiscover.Presentation.UI
         private float _slide01;           // 0 = aberto, 1 = recolhido
         private float _refreshTimer;
         private readonly string[] _assigned = new string[HudRightRailStyle.DockSlotCount];
+        private readonly bool[] _pinned = new bool[HudRightRailStyle.DockSlotCount];
+        private int _nextPinReplaceSlot;
         private readonly float[] _cooldown = new float[HudRightRailStyle.DockSlotCount];
         private readonly float[] _flash = new float[HudRightRailStyle.DockSlotCount];
+        private readonly Color[] _flashColor = new Color[HudRightRailStyle.DockSlotCount];
         private readonly Slot[] _slots = new Slot[HudRightRailStyle.DockSlotCount];
+        private Action<string> _toastCallback;
 
         private sealed class Slot
         {
@@ -60,11 +64,11 @@ namespace PlanetDiscover.Presentation.UI
 
         private CanvasGroup _panelGroup;
 
-        public static HudSideItemsDock Build(Transform canvasRoot, Font font, GameSession session, Func<GameplayShortcutHost> hostFactory = null)
+        public static HudSideItemsDock Build(Transform canvasRoot, Font font, GameSession session, Func<GameplayShortcutHost> hostFactory = null, Action<string> toastCallback = null)
         {
             if (canvasRoot == null) return null;
             var existing = canvasRoot.GetComponentInChildren<HudSideItemsDock>(true);
-            if (existing != null) { existing.Bind(session, hostFactory); return existing; }
+            if (existing != null) { existing.Bind(session, hostFactory, toastCallback); return existing; }
             var go = new GameObject(RootName, typeof(RectTransform), typeof(HudSideItemsDock));
             go.transform.SetParent(canvasRoot, false);
             var dock = go.GetComponent<HudSideItemsDock>();
@@ -72,17 +76,18 @@ namespace PlanetDiscover.Presentation.UI
             dock.BuildUi();
             dock._collapsed = PlayerPrefs.GetInt(PrefKeyCollapsed, 0) == 1;
             dock._slide01 = dock._collapsed ? 1f : 0f;
-            dock.Bind(session, hostFactory);
+            dock.Bind(session, hostFactory, toastCallback);
             dock.ApplyLayout();
             HudSafeArea.Changed -= dock.OnInsetChanged;
             HudSafeArea.Changed += dock.OnInsetChanged; // OnEnable não roda em edit mode
             return dock;
         }
 
-        public void Bind(GameSession session, Func<GameplayShortcutHost> hostFactory)
+        public void Bind(GameSession session, Func<GameplayShortcutHost> hostFactory, Action<string> toastCallback = null)
         {
             _session = session;
             if (hostFactory != null) _hostFactory = hostFactory;
+            if (toastCallback != null) _toastCallback = toastCallback;
             Refresh();
         }
 
@@ -211,6 +216,7 @@ namespace PlanetDiscover.Presentation.UI
         public static string KeycapFor(int index)
         {
             if (index == 0) return ShortKey(GameInputAction.Potion, "R");
+            if (index == 1) return ShortKey(GameInputAction.ManaPotion, "T");
             return index < HudConsumableQuickBar.DefaultKeycaps.Length ? HudConsumableQuickBar.DefaultKeycaps[index] : (index + 1).ToString();
         }
 
@@ -274,12 +280,66 @@ namespace PlanetDiscover.Presentation.UI
             for (int i = 0; i < _slots.Length; i++) BindSlot(i);
         }
 
+        /// <summary>Anexa (fixa) um item consumível ao próximo slot disponível do menu de Uso Rápido (R/T/G/V).</summary>
+        public bool AssignToQuickUse(string itemId, out int assignedSlot, out string keycap)
+        {
+            assignedSlot = -1;
+            keycap = "";
+            if (string.IsNullOrEmpty(itemId)) return false;
+
+            for (int i = 0; i < _assigned.Length; i++)
+            {
+                if (string.Equals(_assigned[i], itemId, StringComparison.OrdinalIgnoreCase))
+                {
+                    _pinned[i] = true;
+                    assignedSlot = i;
+                    keycap = KeycapFor(i);
+                    _flash[i] = 1f;
+                    Refresh();
+                    return true;
+                }
+            }
+
+            int target = -1;
+            for (int i = 0; i < _assigned.Length; i++)
+            {
+                if (string.IsNullOrEmpty(_assigned[i])) { target = i; break; }
+            }
+            if (target < 0)
+            {
+                for (int i = 0; i < _assigned.Length; i++)
+                {
+                    if (!_pinned[i]) { target = i; break; }
+                }
+            }
+            if (target < 0)
+            {
+                target = _nextPinReplaceSlot % _assigned.Length;
+                _nextPinReplaceSlot = (target + 1) % _assigned.Length;
+            }
+
+            _assigned[target] = itemId;
+            _pinned[target] = true;
+            assignedSlot = target;
+            keycap = KeycapFor(target);
+            _flash[target] = 1f;
+            if (_collapsed) SetCollapsed(false);
+            Refresh();
+            return true;
+        }
+
         private void AutoFill()
         {
             if (_session == null) return;
             var available = HudConsumableQuickBar.ListUsableConsumables(_session);
             for (int i = 0; i < _assigned.Length; i++)
-                if (!string.IsNullOrEmpty(_assigned[i]) && HudConsumableQuickBar.CountOf(_session, _assigned[i]) <= 0) _assigned[i] = null;
+            {
+                if (!string.IsNullOrEmpty(_assigned[i]) && HudConsumableQuickBar.CountOf(_session, _assigned[i]) <= 0)
+                {
+                    _assigned[i] = null;
+                    _pinned[i] = false;
+                }
+            }
             for (int i = 0; i < _assigned.Length; i++)
             {
                 if (!string.IsNullOrEmpty(_assigned[i])) continue;
@@ -319,22 +379,48 @@ namespace PlanetDiscover.Presentation.UI
             if (index < 0 || index >= _assigned.Length || _session == null) return false;
             if (_cooldown[index] > 0.05f) return false;
             string id = _assigned[index];
-            if (string.IsNullOrEmpty(id)) return false;
+            if (string.IsNullOrEmpty(id))
+            {
+                _toastCallback?.Invoke($"Slot [{KeycapFor(index)}] vazio.");
+                return false;
+            }
             var squad = _session.PlayerSquad;
             CombatUnitState hero = squad != null && squad.Count > 0 ? squad[0] : null;
             if (hero == null) return false;
+
             bool ok;
+            string msg = null;
             if (PotionBuffSystem.IsBuffPotion(id))
             {
                 var res = _session.DrinkBuffPotion(hero.UnitId, id);
                 ok = res != null && res.Ok;
+                msg = res != null ? res.Message : null;
             }
-            else ok = ConsumableAndFoodRules.UseMedicalItem(id, hero, _session.MedicalBackpack, _session.Inventory, false, out _);
+            else if (ItemCatalog.Get(id)?.Category == ItemCategory.Food)
+            {
+                ok = ConsumableAndFoodRules.EatBuffFood(hero, id, _session.Inventory, out msg);
+            }
+            else
+            {
+                ok = ConsumableAndFoodRules.UseMedicalItem(id, hero, _session.MedicalBackpack, _session.Inventory, false, out msg);
+            }
+
+            HudConsumableQuickBar.MarkInputConsumedThisFrame();
             if (ok)
             {
+                var liquid = PotionLiquidPalette.Resolve(id);
                 _cooldown[index] = HudConsumableQuickBar.UseCooldownSeconds;
                 _flash[index] = 1f;
+                _flashColor[index] = liquid.Primary;
+                PotionLiquidAuraController.PlayPotionDrinkSfxOncePerFrame();
+                if (!string.IsNullOrEmpty(msg)) _toastCallback?.Invoke(msg);
                 Refresh();
+            }
+            else
+            {
+                _flash[index] = 0.65f;
+                _flashColor[index] = new Color(1.00f, 0.36f, 0.32f, 1f);
+                if (!string.IsNullOrEmpty(msg)) _toastCallback?.Invoke(msg);
             }
             return ok;
         }
@@ -363,8 +449,9 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 if (_flash[i] > 0f)
                 {
-                    _flash[i] = Mathf.Max(0f, _flash[i] - dt / 0.45f);
-                    if (_slots[i] != null) _slots[i].Flash.color = new Color(0.45f, 0.95f, 1f, _flash[i] * 0.9f);
+                    _flash[i] = Mathf.Max(0f, _flash[i] - dt / 0.55f);
+                    var fc = _flashColor[i].a > 0.01f ? _flashColor[i] : new Color(0.45f, 0.95f, 1f, 1f);
+                    if (_slots[i] != null) _slots[i].Flash.color = new Color(fc.r, fc.g, fc.b, _flash[i] * 0.95f);
                 }
             }
             _refreshTimer -= dt;
@@ -373,11 +460,70 @@ namespace PlanetDiscover.Presentation.UI
             if (_session == null || Time.timeScale <= 0f || HudShortcutsMenu.IsAnyBlockingInput) return;
             if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject != null
                 && EventSystem.current.currentSelectedGameObject.GetComponent<InputField>() != null) return;
-            if (DesktopInputRouter.WasUsePotionPressed()) { TryUse(0); return; }
+            if (DesktopInputRouter.WasUsePotionPressed())
+            {
+                HudConsumableQuickBar.MarkInputConsumedThisFrame();
+                TryUse(0);
+                return;
+            }
+            if (DesktopInputRouter.WasUseManaPotionPressed())
+            {
+                HudConsumableQuickBar.MarkInputConsumedThisFrame();
+                TryUseManaPotionShortcut();
+                return;
+            }
             var kb = Keyboard.current;
             if (kb == null) return;
-            for (int i = 1; i < _slots.Length && i < HudConsumableQuickBar.DefaultKeys.Length; i++)
-                if (kb[HudConsumableQuickBar.DefaultKeys[i]].wasPressedThisFrame) TryUse(i);
+            for (int i = 2; i < _slots.Length && i < HudConsumableQuickBar.DefaultKeys.Length; i++)
+            {
+                if (kb[HudConsumableQuickBar.DefaultKeys[i]].wasPressedThisFrame)
+                {
+                    HudConsumableQuickBar.MarkInputConsumedThisFrame();
+                    TryUse(i);
+                }
+            }
+        }
+
+        private void TryUseManaPotionShortcut()
+        {
+            if (_session == null) return;
+            // Prioridade 1: o próprio item atribuído no slot [T] (índice 1) — respeita o que o jogador vê no dock!
+            if (_assigned.Length > 1 && !string.IsNullOrEmpty(_assigned[1]))
+            {
+                TryUse(1);
+                return;
+            }
+            // Prioridade 2: se slot [T] estiver vazio, procura poção de mana em outro slot ou mochila/inventário.
+            for (int i = 0; i < _assigned.Length; i++)
+            {
+                if (!string.IsNullOrEmpty(_assigned[i]) && VitalCrystalHintRules.IsManaCrystalItem(_assigned[i]))
+                {
+                    TryUse(i);
+                    return;
+                }
+            }
+            var squad = _session.PlayerSquad;
+            CombatUnitState hero = squad != null && squad.Count > 0 ? squad[0] : null;
+            if (hero == null) return;
+            string msg = null;
+            bool ok = ConsumableAndFoodRules.UseMedicalItem("pot_mana", hero, _session.MedicalBackpack, _session.Inventory, false, out msg)
+                      || ConsumableAndFoodRules.UseMedicalItem("pot_mana_rare", hero, _session.MedicalBackpack, _session.Inventory, false, out msg);
+            if (ok)
+            {
+                HudConsumableQuickBar.MarkInputConsumedThisFrame();
+                if (_slots.Length > 1)
+                {
+                    _flash[1] = 1f;
+                    _flashColor[1] = PotionLiquidPalette.Resolve("pot_mana").Primary;
+                }
+                PotionLiquidAuraController.PlayPotionDrinkSfxOncePerFrame();
+                if (!string.IsNullOrEmpty(msg)) _toastCallback?.Invoke(msg);
+                Refresh();
+            }
+            else if (!string.IsNullOrEmpty(msg))
+            {
+                _toastCallback?.Invoke(msg);
+            }
         }
     }
 }

@@ -71,13 +71,43 @@ namespace PlanetDiscover.Presentation.UI
         private bool _isExpanded;
         private bool _isPlaylistOpen;
         private bool _isHovered;
+        private bool _discreetModalMode;
+        private CanvasGroup _pillCanvasGroup;
         private float _collapseTimer;
         private float _eqPhase;
+        private float _appliedRightOffsetX = -18f;
+        private float _dockCheckTimer;
+        private HudSideItemsDock _cachedSideDock;
 
         public bool IsExpanded => _isExpanded;
         public bool IsPlaylistOpen => _isPlaylistOpen;
+        public bool IsDiscreetModalMode => _discreetModalMode;
         public BgmRadioCategory SelectedCategory => _selectedCategory;
         public string DisplayedTitle => _titleText != null ? _titleText.text : string.Empty;
+
+        /// <summary>
+        /// Modo minimalista discreto quando modais em tela cheia (ex.: Ficha / Equipamentos) estão abertos:
+        /// recolhe imediatamente para uma pílula compacta e só expande se o jogador clicar nela.
+        /// </summary>
+        public void SetDiscreetModalMode(bool discreet)
+        {
+            if (_discreetModalMode == discreet) return;
+            _discreetModalMode = discreet;
+            if (discreet)
+                CollapseToPill();
+            ApplyPillDiscreetStyle();
+        }
+
+        private void ApplyPillDiscreetStyle()
+        {
+            if (_collapsedPillGo == null) return;
+            var rt = (RectTransform)_collapsedPillGo.transform;
+            rt.sizeDelta = _discreetModalMode ? new Vector2(204f, 32f) : new Vector2(256f, 44f);
+            if (_pillCanvasGroup != null)
+                _pillCanvasGroup.alpha = _discreetModalMode ? 0.72f : 1.0f;
+            if (_pillTitleText != null)
+                _pillTitleText.fontSize = _discreetModalMode ? 11 : 13;
+        }
 
         public static BgmMusicPlayerOverlay Ensure(GameAudioManager audio)
         {
@@ -231,11 +261,12 @@ namespace PlanetDiscover.Presentation.UI
 
             UpdateVideoPreviewBinding();
 
-            if (popCard && hasTrack)
+            if (popCard && hasTrack && !_discreetModalMode)
             {
                 _isExpanded = true;
                 _collapseTimer = AutoCollapseSeconds;
             }
+            ApplyPillDiscreetStyle();
             ApplyVisibilityState();
         }
 
@@ -265,6 +296,48 @@ namespace PlanetDiscover.Presentation.UI
             if (_playlistDrawerGo != null) _playlistDrawerGo.SetActive(_isExpanded && _isPlaylistOpen);
         }
 
+        private void UpdateRightDockClearance()
+        {
+            _dockCheckTimer -= Time.unscaledDeltaTime;
+            if (_dockCheckTimer <= 0f)
+            {
+                _dockCheckTimer = 0.25f;
+                if (_cachedSideDock == null)
+                    _cachedSideDock = FindFirstObjectByType<HudSideItemsDock>();
+            }
+
+            float targetX = -18f;
+            if (_cachedSideDock != null && _cachedSideDock.isActiveAndEnabled && _cachedSideDock.IsShown)
+            {
+                targetX = _cachedSideDock.IsCollapsed
+                    ? -(HudRightRailStyle.DockTabWidth + 24f)
+                    : -(HudRightRailStyle.RightMargin + HudRightRailStyle.DockWidth + HudRightRailStyle.DockTabWidth + 16f);
+            }
+            else if (HudSafeArea.RightInset > 0.5f)
+            {
+                targetX = -(HudSafeArea.RightInset + 18f);
+            }
+
+            if (Mathf.Abs(targetX - _appliedRightOffsetX) < 0.5f) return;
+            _appliedRightOffsetX = targetX;
+
+            if (_collapsedPillGo != null)
+            {
+                var rt = (RectTransform)_collapsedPillGo.transform;
+                rt.anchoredPosition = new Vector2(targetX, rt.anchoredPosition.y);
+            }
+            if (_expandedCardGo != null)
+            {
+                var rt = (RectTransform)_expandedCardGo.transform;
+                rt.anchoredPosition = new Vector2(targetX, rt.anchoredPosition.y);
+            }
+            if (_playlistDrawerGo != null)
+            {
+                var rt = (RectTransform)_playlistDrawerGo.transform;
+                rt.anchoredPosition = new Vector2(targetX, rt.anchoredPosition.y);
+            }
+        }
+
         private void Update()
         {
             if (_canvas == null || _audio == null) return;
@@ -276,6 +349,7 @@ namespace PlanetDiscover.Presentation.UI
             if (blocked) return;
 
             UpdateVideoPreviewBinding();
+            UpdateRightDockClearance();
 
             if (_isExpanded && !_isHovered && !_isPlaylistOpen)
             {
@@ -351,6 +425,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             _collapsedPillGo = new GameObject("BgmPlayerCollapsedPill", typeof(RectTransform));
             _collapsedPillGo.transform.SetParent(parent, false);
+            _pillCanvasGroup = _collapsedPillGo.AddComponent<CanvasGroup>();
             var rt = (RectTransform)_collapsedPillGo.transform;
             rt.anchorMin = new Vector2(1f, 0f);
             rt.anchorMax = new Vector2(1f, 0f);

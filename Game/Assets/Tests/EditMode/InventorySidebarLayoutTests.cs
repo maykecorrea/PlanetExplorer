@@ -296,9 +296,13 @@ namespace PlanetDiscover.Tests.EditMode
                 if (anim != null)
                 {
                     Assert.IsTrue(anim.UseUnscaledTime, "Idle do palco 3D deve usar tempo não-escalado para não congelar/bugar no menu.");
+                    Assert.IsTrue(anim.BypassStanceYawCorrection, "Palco 3D deve liberar StanceYaw para o herói olhar ao redor sem brigar com o quadril.");
                     Assert.IsFalse(anim.IsInCombatStance, "Palco do menu deve usar Idle ereto limpo (não guarda curvada de escudo fantasma).");
                     Assert.AreEqual(HeroMotionState.IdleOrStop, anim.CurrentState);
+                    Assert.AreEqual("Pro_Melee_Axe_Pack_unarmed idle looking ver. 1", Hero3DInspectionStage.MenuShowcaseIdleClip);
                     Assert.AreEqual(Hero3DInspectionStage.MenuShowcaseIdleClip, anim.ActiveClipResourceName);
+                    if (anim.UnityAnimator != null)
+                        Assert.AreEqual(AnimatorUpdateMode.UnscaledTime, anim.UnityAnimator.updateMode, "Animator do palco 3D deve rodar em UnscaledTime.");
                 }
                 foreach (var smr in stage.HeroInstance.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                     Assert.IsTrue(smr.updateWhenOffscreen, "SkinnedMeshRenderer do palco deve atualizar mesmo em StageOrigin.");
@@ -308,6 +312,114 @@ namespace PlanetDiscover.Tests.EditMode
             finally
             {
                 Object.DestroyImmediate(holder);
+            }
+        }
+
+        [Test]
+        public void GameplayUiRuntime_BuildHostPolling_DoesNotRebuildCharacterModalEveryFrame()
+        {
+            var holder = new GameObject("GameplayUiPollHolder");
+            try
+            {
+                var session = new PlanetDiscover.Backend.GameSession();
+                var runtime = PlanetDiscover.Presentation.Input.GameplayUiRuntime.Ensure(holder, session);
+                Assert.IsNotNull(runtime);
+                Assert.AreEqual(1, runtime.CharacterRefreshCount, "Inicialização atualiza a ficha 1 vez.");
+
+                for (int i = 0; i < 10; i++)
+                {
+                    PlanetDiscover.Presentation.Input.GameplayUiRuntime.Ensure(holder, session);
+                    runtime.BuildHost(session, "Objetivo", null, null);
+                }
+
+                Assert.AreEqual(1, runtime.CharacterRefreshCount, "Poll de atalhos em Update() nunca deve reconstruir ficha/loadout 3D a cada frame.");
+            }
+            finally
+            {
+                var stageRoot = GameObject.Find("Hero3DInspectionStageRoot");
+                if (stageRoot != null) Object.DestroyImmediate(stageRoot);
+                Object.DestroyImmediate(holder);
+                HudSafeArea.ResetForTests();
+                GameCursorTheme.ResetUiPointerForTests();
+            }
+        }
+
+        [Test]
+        public void Ficha_LevelUpAttributesTab_BuildsCosmicUi_SeparatesPlusOrb_AndAllocatesPoints()
+        {
+            var holder = new GameObject("AttrTabHolder");
+            try
+            {
+                var uiMgr = holder.AddComponent<UIThemeAndPanelManager>();
+                uiMgr.EnsureInitialized();
+                var unit = new PlanetDiscover.Core.Combat.CombatUnitState
+                {
+                    UnitId = "hero_test",
+                    Name = "Kael",
+                    Level = 2,
+                    BaseMaxHp = 50,
+                    BaseMaxMp = 26,
+                    CurrentHp = 40,
+                    CurrentMp = 20,
+                    BaseAtk = 18,
+                    BaseMag = 10,
+                    BaseDef = 10,
+                    BaseSpeed = 12,
+                    UnspentAttributePoints = 3
+                };
+
+                var modal = holder.AddComponent<SplitCharacterModalPanel>();
+                modal.Initialize(uiMgr, starterUnit: unit);
+                modal.Open(CharacterModalTab.Attributes);
+
+                var panel = uiMgr.Root.Q("character_sidebar_panel");
+                Assert.IsNotNull(panel.Q("levelup_points_crest"));
+                Assert.IsNotNull(panel.Q("levelup_explain_panel"));
+                Assert.IsNotNull(panel.Q("levelup_derived_stats_row"));
+                Assert.IsNotNull(panel.Q("levelup_resistances_row"));
+
+                foreach (string key in new[] { "str", "int", "dex", "vit" })
+                {
+                    var card = panel.Q("attr_card_" + key);
+                    var plus = panel.Q<Button>("attr_plus_" + key);
+                    Assert.IsNotNull(card, $"Cartão do atributo {key} deve existir.");
+                    Assert.IsNotNull(plus, $"Orbe +1 do atributo {key} deve existir.");
+                    Assert.IsFalse(card.Contains(plus), $"Orbe +1 ({key}) deve ser irmão do cartão para nunca conflitar com ClickEvent.");
+                    Assert.IsTrue(plus.enabledSelf, $"Orbe +1 ({key}) deve estar habilitado com 3 pontos restantes.");
+                }
+
+                int strBefore = unit.Strength;
+                int hpBefore = unit.MaxHp;
+                int atkBefore = unit.EffectiveAtk;
+
+                Assert.IsTrue(modal.TrySpendAttributePoint(PlanetDiscover.Core.Combat.CoreAttributeType.Strength));
+                Assert.AreEqual(strBefore + 1, unit.Strength);
+                Assert.Greater(unit.EffectiveAtk, atkBefore);
+                Assert.AreEqual(2, unit.UnspentAttributePoints);
+                Assert.AreEqual("2", panel.Q<Label>("levelup_points_count").text);
+                Assert.AreEqual(unit.Strength.ToString(), panel.Q<Label>("attr_val_str").text);
+
+                Assert.IsTrue(modal.TrySpendAttributePoint(PlanetDiscover.Core.Combat.CoreAttributeType.Stamina));
+                Assert.AreEqual(hpBefore + 8, unit.MaxHp);
+                Assert.AreEqual(1, unit.UnspentAttributePoints);
+
+                // ApplyCurveTo no próximo level up não pode apagar os bônus de Vitalidade e Inteligência!
+                Assert.IsTrue(modal.TrySpendAttributePoint(PlanetDiscover.Core.Combat.CoreAttributeType.Intelligence));
+                Assert.AreEqual(0, unit.UnspentAttributePoints);
+                Assert.IsFalse(panel.Q<Button>("attr_plus_str").enabledSelf, "Sem pontos restantes, os orbes +1 devem ficar desabilitados.");
+
+                var baseline = PlanetDiscover.Core.Combat.CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(unit.Level);
+                PlanetDiscover.Presentation.KharDunWorldCombatController.ApplyCurveTo(unit);
+                Assert.AreEqual(baseline.BaseMaxHp + unit.StaDelta * 8, unit.MaxHp, "ApplyCurveTo deve preservar o HP ganho em Vitalidade.");
+                Assert.AreEqual(baseline.BaseMaxMp + unit.IntDelta * 4, unit.MaxMp, "ApplyCurveTo deve preservar o MP ganho em Inteligência.");
+
+                modal.Close();
+            }
+            finally
+            {
+                Object.DestroyImmediate(holder);
+                HudSafeArea.ResetForTests();
+                GameCursorTheme.ResetUiPointerForTests();
             }
         }
 

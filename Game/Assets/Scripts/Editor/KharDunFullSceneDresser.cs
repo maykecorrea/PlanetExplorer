@@ -388,9 +388,10 @@ namespace PlanetDiscover.EditorTools
                     case KharDunSocketCategory.CaveEntrance:
                     {
                         lib.SpawnProp("cave_entrance_arch_khardun", rootEast.transform, pos, s.YawDegrees, 9.2f, true, true);
-                        lib.SpawnProp("prop_crystal_cluster", rootEast.transform, pos + new Vector3(-2.4f, 0f, 3.6f), 20f, 2.4f, true, true, new Color(0.24f, 0.88f, 1.0f) * 1.2f);
-                        lib.SpawnProp("prop_crystal_cluster", rootEast.transform, pos + new Vector3(-2.4f, 0f, -3.6f), 140f, 2.4f, true, true, new Color(0.24f, 0.88f, 1.0f) * 1.2f);
-                        CreateCrystalPointLight(rootEast.transform, "Light_CaveEntrance_Cyan", pos + new Vector3(-1.5f, 4.2f, 0f), new Color(0.28f, 0.88f, 1.0f), 18f, 5.8f);
+                        lib.SpawnProp("prop_crystal_cluster", rootEast.transform, pos + new Vector3(-2.4f, 0f, 3.6f), 20f, 2.4f, true, true, new Color(0.68f, 0.14f, 1.0f) * 1.45f);
+                        lib.SpawnProp("prop_crystal_cluster", rootEast.transform, pos + new Vector3(-2.4f, 0f, -3.6f), 140f, 2.4f, true, true, new Color(1.0f, 0.10f, 0.24f) * 1.45f);
+                        CreateCrystalPointLight(rootEast.transform, "Light_CaveEntrance_NeonPurple", pos + new Vector3(-1.5f, 3.2f, 0.6f), new Color(0.68f, 0.10f, 1.0f), 26f, 28f);
+                        CreateCrystalPointLight(rootEast.transform, "Light_CaveEntrance_NeonRed", pos + new Vector3(-1.2f, 2.1f, -0.7f), new Color(1.0f, 0.08f, 0.22f), 24f, 24f);
                         break;
                     }
                     case KharDunSocketCategory.CaveTrigger:

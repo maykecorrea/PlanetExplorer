@@ -45,6 +45,8 @@ namespace PlanetDiscover.Presentation
         private const string KeyCombatLogicJson = "PD_Set_CombatLogicJson";
         public const string KeyHideLifeCrystalHint = "PD_Set_HideLifeCrystalHint";
         public const string KeyHideManaCrystalHint = "PD_Set_HideManaCrystalHint";
+        public const string KeyHideBaseHealHint = "PD_Set_HideBaseHealHint";
+        public const string KeyBaseHealMapRevealed = "PD_Set_BaseHealMapRevealed";
 
         private static bool _loaded;
 
@@ -71,6 +73,10 @@ namespace PlanetDiscover.Presentation
         public static bool ShowLifeCrystalHint { get; private set; } = true;
         /// <summary>False quando o jogador marca "Não visualizar mais esta dica" (mana). Independente da dica de vida.</summary>
         public static bool ShowManaCrystalHint { get; private set; } = true;
+        /// <summary>False quando o jogador marca "Não visualizar mais esta dica" (base no mapa).</summary>
+        public static bool ShowBaseHealHint { get; private set; } = true;
+        /// <summary>True depois que o aviso único de revelar/marcar a Base no mapa ao ficar com vida baixa já disparou 1x.</summary>
+        public static bool BaseHealHintTriggeredOnce { get; private set; } = false;
         public static string ActiveCharacterProfileOverrideId { get; private set; } = string.Empty;
 
         public static string GetActiveHeroProfileId()
@@ -360,6 +366,26 @@ namespace PlanetDiscover.Presentation
             OnSettingsChanged?.Invoke();
         }
 
+        public static void SetShowBaseHealHint(bool show)
+        {
+            EnsureLoaded();
+            ShowBaseHealHint = show;
+            if (show) PlayerPrefs.DeleteKey(KeyHideBaseHealHint);
+            else PlayerPrefs.SetInt(KeyHideBaseHealHint, 1);
+            PlayerPrefs.Save();
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static void MarkBaseHealHintTriggeredOnce()
+        {
+            EnsureLoaded();
+            if (BaseHealHintTriggeredOnce) return;
+            BaseHealHintTriggeredOnce = true;
+            PlayerPrefs.SetInt(KeyBaseHealMapRevealed, 1);
+            PlayerPrefs.Save();
+            OnSettingsChanged?.Invoke();
+        }
+
         public static void ReloadHintPreferences()
         {
             LoadHintPreferences();
@@ -369,8 +395,12 @@ namespace PlanetDiscover.Presentation
         {
             ShowLifeCrystalHint = true;
             ShowManaCrystalHint = true;
+            ShowBaseHealHint = true;
+            BaseHealHintTriggeredOnce = false;
             PlayerPrefs.DeleteKey(KeyHideLifeCrystalHint);
             PlayerPrefs.DeleteKey(KeyHideManaCrystalHint);
+            PlayerPrefs.DeleteKey(KeyHideBaseHealHint);
+            PlayerPrefs.DeleteKey(KeyBaseHealMapRevealed);
             PlayerPrefs.Save();
             OnSettingsChanged?.Invoke();
         }
@@ -379,6 +409,8 @@ namespace PlanetDiscover.Presentation
         {
             ShowLifeCrystalHint = PlayerPrefs.GetInt(KeyHideLifeCrystalHint, 0) == 0;
             ShowManaCrystalHint = PlayerPrefs.GetInt(KeyHideManaCrystalHint, 0) == 0;
+            ShowBaseHealHint = PlayerPrefs.GetInt(KeyHideBaseHealHint, 0) == 0;
+            BaseHealHintTriggeredOnce = PlayerPrefs.GetInt(KeyBaseHealMapRevealed, 0) != 0;
         }
 
         public static void ApplyAll()

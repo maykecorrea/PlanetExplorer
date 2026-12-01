@@ -292,43 +292,43 @@ namespace PlanetDiscover.Presentation.UI
             _tab.style.height = LootFeedLayout.TabHeight;
             _tab.style.flexDirection = FlexDirection.Row;
             _tab.style.alignItems = Align.Center;
-            _tab.style.paddingLeft = 12;
-            _tab.style.paddingRight = 12;
+            _tab.style.paddingLeft = 16;
+            _tab.style.paddingRight = 16;
             _tab.style.backgroundColor = GlassBg;
-            SetBorder(_tab, 1f, TabRim, 8f);
+            SetBorder(_tab, 1.5f, TabRim, 10f);
             _tab.RegisterCallback<ClickEvent>(_ => ToggleCollapsed());
             _tab.RegisterCallback<PointerEnterEvent>(_ => _tab.style.backgroundColor = new Color(0.05f, 0.10f, 0.18f, 0.92f));
             _tab.RegisterCallback<PointerLeaveEvent>(_ => _tab.style.backgroundColor = GlassBg);
             _stack.Add(_tab);
 
             _tabGlyph = new Label("»") { name = "glyph", pickingMode = PickingMode.Ignore };
-            _tabGlyph.style.fontSize = 18;
+            _tabGlyph.style.fontSize = 22;
             _tabGlyph.style.unityFontStyleAndWeight = FontStyle.Bold;
             _tabGlyph.style.color = new Color(0.55f, 0.94f, 1f, 1f);
             _tabGlyph.style.unityTextAlign = TextAnchor.MiddleCenter;
-            _tabGlyph.style.marginRight = 6;
+            _tabGlyph.style.marginRight = 8;
             _tabGlyph.style.paddingLeft = 0; _tabGlyph.style.paddingRight = 0;
             _tab.Add(_tabGlyph);
 
             _tabLabel = new Label("SAQUE") { name = "label", pickingMode = PickingMode.Ignore };
-            _tabLabel.style.fontSize = 12;
+            _tabLabel.style.fontSize = 15;
             _tabLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             _tabLabel.style.color = new Color(0.86f, 0.94f, 1f, 0.95f);
-            _tabLabel.style.letterSpacing = 1.5f;
+            _tabLabel.style.letterSpacing = 1.8f;
             _tabLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
             _tabLabel.style.paddingLeft = 0; _tabLabel.style.paddingRight = 0;
             _tab.Add(_tabLabel);
 
             _badge = new Label("") { name = "badge", pickingMode = PickingMode.Ignore };
-            _badge.style.fontSize = 11;
+            _badge.style.fontSize = 13;
             _badge.style.unityFontStyleAndWeight = FontStyle.Bold;
             _badge.style.color = new Color(0.02f, 0.05f, 0.10f, 1f);
             _badge.style.backgroundColor = new Color(0.45f, 0.94f, 1f, 1f);
-            _badge.style.marginLeft = 8;
-            _badge.style.paddingLeft = 6; _badge.style.paddingRight = 6;
-            _badge.style.height = 16;
+            _badge.style.marginLeft = 10;
+            _badge.style.paddingLeft = 8; _badge.style.paddingRight = 8;
+            _badge.style.height = 20;
             _badge.style.unityTextAlign = TextAnchor.MiddleCenter;
-            SetBorder(_badge, 0f, Color.clear, 8f);
+            SetBorder(_badge, 0f, Color.clear, 10f);
             _badge.style.display = DisplayStyle.None;
             _tab.Add(_badge);
         }
@@ -387,8 +387,8 @@ namespace PlanetDiscover.Presentation.UI
 
             var slot = new VisualElement { name = "slot", pickingMode = PickingMode.Ignore };
             slot.style.position = Position.Relative;
-            slot.style.width = OrnateUiFrames.ItemSlotSize;
-            slot.style.height = OrnateUiFrames.ItemSlotSize;
+            slot.style.width = LootFeedLayout.SlotSize;
+            slot.style.height = LootFeedLayout.SlotSize;
             slot.style.flexShrink = 0;
             slot.style.marginRight = LootFeedLayout.SlotGap;
             slot.style.overflow = Overflow.Hidden;
@@ -396,27 +396,27 @@ namespace PlanetDiscover.Presentation.UI
 
             var glow = new VisualElement { name = "glow", pickingMode = PickingMode.Ignore };
             glow.style.position = Position.Absolute;
-            glow.style.left = OrnateUiFrames.ItemSlotGlowInset;
-            glow.style.right = OrnateUiFrames.ItemSlotGlowInset;
-            glow.style.top = OrnateUiFrames.ItemSlotGlowInset;
-            glow.style.bottom = OrnateUiFrames.ItemSlotGlowInset;
-            glow.style.borderTopWidth = 1;
-            glow.style.borderBottomWidth = 1;
-            glow.style.borderLeftWidth = 1;
-            glow.style.borderRightWidth = 1;
-            glow.style.borderTopLeftRadius = 2;
-            glow.style.borderTopRightRadius = 2;
-            glow.style.borderBottomLeftRadius = 2;
-            glow.style.borderBottomRightRadius = 2;
+            glow.style.left = LootFeedLayout.SlotGlowInset;
+            glow.style.right = LootFeedLayout.SlotGlowInset;
+            glow.style.top = LootFeedLayout.SlotGlowInset;
+            glow.style.bottom = LootFeedLayout.SlotGlowInset;
+            glow.style.borderTopWidth = 1.5f;
+            glow.style.borderBottomWidth = 1.5f;
+            glow.style.borderLeftWidth = 1.5f;
+            glow.style.borderRightWidth = 1.5f;
+            glow.style.borderTopLeftRadius = 3;
+            glow.style.borderTopRightRadius = 3;
+            glow.style.borderBottomLeftRadius = 3;
+            glow.style.borderBottomRightRadius = 3;
             slot.Add(glow);
 
             var icon = new VisualElement { name = "icon", pickingMode = PickingMode.Ignore };
             icon.AddToClassList("pd-loot-feed-icon");
             icon.style.position = Position.Absolute;
-            icon.style.left = OrnateUiFrames.ItemSlotIconInset;
-            icon.style.right = OrnateUiFrames.ItemSlotIconInset;
-            icon.style.top = OrnateUiFrames.ItemSlotIconInset;
-            icon.style.bottom = OrnateUiFrames.ItemSlotIconInset;
+            icon.style.left = LootFeedLayout.SlotIconInset;
+            icon.style.right = LootFeedLayout.SlotIconInset;
+            icon.style.top = LootFeedLayout.SlotIconInset;
+            icon.style.bottom = LootFeedLayout.SlotIconInset;
             icon.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
             icon.style.backgroundColor = Color.clear;
             slot.Add(icon);
@@ -427,7 +427,7 @@ namespace PlanetDiscover.Presentation.UI
             fallback.style.right = 0;
             fallback.style.top = 0;
             fallback.style.bottom = 0;
-            fallback.style.fontSize = 10;
+            fallback.style.fontSize = 15;
             fallback.style.unityFontStyleAndWeight = FontStyle.Bold;
             fallback.style.unityTextAlign = TextAnchor.MiddleCenter;
             fallback.style.display = DisplayStyle.None;
@@ -440,19 +440,19 @@ namespace PlanetDiscover.Presentation.UI
             name.style.unityFontStyleAndWeight = FontStyle.Bold;
             name.style.overflow = Overflow.Visible;
             name.style.textOverflow = TextOverflow.Clip;      // nunca reticências
-            name.style.whiteSpace = WhiteSpace.Normal;        // passou de 380 px: quebra em 2 linhas
+            name.style.whiteSpace = WhiteSpace.Normal;        // passou da largura máxima: quebra em 2 linhas
             name.style.unityTextAlign = TextAnchor.MiddleLeft;
             name.style.marginLeft = 0; name.style.marginRight = 0;
             name.style.paddingLeft = 0; name.style.paddingRight = 0;
-            name.style.textShadow = new TextShadow { offset = new Vector2(0f, 1f), blurRadius = 2f, color = new Color(0f, 0f, 0f, 0.85f) };
+            name.style.textShadow = new TextShadow { offset = new Vector2(0f, 1.5f), blurRadius = 3f, color = new Color(0f, 0f, 0f, 0.90f) };
             root.Add(name);
 
             var amount = new Label { name = "amount", pickingMode = PickingMode.Ignore };
             amount.style.flexShrink = 0;
             amount.style.marginLeft = LootFeedLayout.AmountGap;
             amount.style.paddingLeft = 0; amount.style.paddingRight = 0;
-            amount.style.textShadow = new TextShadow { offset = new Vector2(0f, 1f), blurRadius = 2f, color = new Color(0f, 0f, 0f, 0.85f) };
-            amount.style.fontSize = 15;
+            amount.style.textShadow = new TextShadow { offset = new Vector2(0f, 1.5f), blurRadius = 3f, color = new Color(0f, 0f, 0f, 0.90f) };
+            amount.style.fontSize = LootFeedLayout.AmountFontSize;
             amount.style.unityFontStyleAndWeight = FontStyle.Bold;
             amount.style.unityTextAlign = TextAnchor.MiddleRight;
             root.Add(amount);
@@ -649,7 +649,7 @@ namespace PlanetDiscover.Presentation.UI
                 view.Amount.style.flexGrow = 0;
                 view.Amount.text = entry.FormatAmount();
                 view.Amount.style.color = LootFeedPalette.AmountMuted;
-                float amountW = LootFeedLayout.EstimateTextWidth(view.Amount.text, LootFeedLayout.NameFontSize);
+                float amountW = LootFeedLayout.EstimateTextWidth(view.Amount.text, LootFeedLayout.AmountFontSize);
                 view.Name.style.maxWidth = LootFeedLayout.NameMaxWidth(amountW);
                 view.EstHeight = LootFeedLayout.RowHeightForLines(LootFeedLayout.NameLines(view.Name.text, amountW));
             }
@@ -657,7 +657,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 view.Name.text = "";
                 view.Name.style.display = DisplayStyle.None;
-                view.Amount.style.flexGrow = 0;
+                view.Amount.style.flexGrow = 1;
                 view.EstHeight = LootFeedLayout.RowHeight;
                 view.Amount.text = entry.FormatAmount();
                 view.Amount.style.color = accent;
@@ -688,7 +688,7 @@ namespace PlanetDiscover.Presentation.UI
         private static int LinesFor(LootFeedEntry entry)
         {
             if (entry == null || entry.Kind != LootFeedEntryKind.Item) return 1;
-            return LootFeedLayout.NameLines(entry.DisplayName ?? "", LootFeedLayout.EstimateTextWidth(entry.FormatAmount(), LootFeedLayout.NameFontSize));
+            return LootFeedLayout.NameLines(entry.DisplayName ?? "", LootFeedLayout.EstimateTextWidth(entry.FormatAmount(), LootFeedLayout.AmountFontSize));
         }
 
         /// <summary>Altura real após o layout (nome em 2 linhas cresce); antes disso, a estimativa.</summary>
@@ -829,10 +829,10 @@ namespace PlanetDiscover.Presentation.UI
                 // glow externo (2 passadas largas e translúcidas)
                 ChamferPoly(_poly, w, h, c, -1.5f);
                 PathOf(p, _poly); p.lineJoin = LineJoin.Miter;
-                p.strokeColor = new Color(a.r, a.g, a.b, 0.10f); p.lineWidth = 6f; p.Stroke();
+                p.strokeColor = new Color(a.r, a.g, a.b, 0.12f); p.lineWidth = 7f; p.Stroke();
                 ChamferPoly(_poly, w, h, c, -0.5f);
                 PathOf(p, _poly);
-                p.strokeColor = new Color(a.r, a.g, a.b, 0.22f); p.lineWidth = 3f; p.Stroke();
+                p.strokeColor = new Color(a.r, a.g, a.b, 0.26f); p.lineWidth = 3.5f; p.Stroke();
 
                 // vidro escuro
                 ChamferPoly(_poly, w, h, c, 0f);
@@ -842,18 +842,18 @@ namespace PlanetDiscover.Presentation.UI
                 // reflexo no topo e tinta da raridade à esquerda
                 _tmp.Clear();
                 var sheen = new List<Vector2> { new Vector2(0, 0), new Vector2(w, 0), new Vector2(w, h * 0.46f), new Vector2(0, h * 0.46f) };
-                FillClipped(p, sheen, new Color(0.62f, 0.80f, 1f, 0.07f));
-                var tint = new List<Vector2> { new Vector2(0, 0), new Vector2(Mathf.Min(64f, w * 0.4f), 0), new Vector2(Mathf.Min(40f, w * 0.3f), h), new Vector2(0, h) };
-                FillClipped(p, tint, new Color(a.r, a.g, a.b, 0.10f));
+                FillClipped(p, sheen, new Color(0.62f, 0.80f, 1f, 0.08f));
+                var tint = new List<Vector2> { new Vector2(0, 0), new Vector2(Mathf.Min(92f, w * 0.4f), 0), new Vector2(Mathf.Min(58f, w * 0.3f), h), new Vector2(0, h) };
+                FillClipped(p, tint, new Color(a.r, a.g, a.b, 0.12f));
 
                 // varredura de brilho na entrada
                 if (Sweep01 >= 0f && Sweep01 < 1f)
                 {
                     float e = Sweep01 * Sweep01 * (3f - 2f * Sweep01);
-                    float cx = Mathf.Lerp(-0.2f * w - 30f, 1.2f * w + 30f, e);
+                    float cx = Mathf.Lerp(-0.2f * w - 36f, 1.2f * w + 36f, e);
                     float fade = Mathf.Sin(Mathf.PI * Sweep01);
                     Color sc = Color.Lerp(a, Color.white, 0.55f);
-                    float[] widths = { 64f, 34f, 12f };
+                    float[] widths = { 84f, 44f, 16f };
                     float[] alphas = { 0.07f, 0.11f, 0.20f };
                     for (int k = 0; k < 3; k++)
                     {
@@ -863,13 +863,13 @@ namespace PlanetDiscover.Presentation.UI
                     }
                 }
 
-                // filete de 1 px na cor da raridade + marca de 3 px à esquerda
-                ChamferPoly(_poly, w, h, c, 0.5f);
+                // filete de 1,5 px na cor da raridade + marca de 4 px à esquerda
+                ChamferPoly(_poly, w, h, c, 0.75f);
                 PathOf(p, _poly);
-                p.strokeColor = new Color(a.r, a.g, a.b, 0.88f); p.lineWidth = 1f; p.Stroke();
-                var notch = new List<Vector2> { new Vector2(0, c + 2f), new Vector2(3f, c + 2f), new Vector2(3f, h - c - 2f), new Vector2(0, h - c - 2f) };
+                p.strokeColor = new Color(a.r, a.g, a.b, 0.92f); p.lineWidth = 1.5f; p.Stroke();
+                var notch = new List<Vector2> { new Vector2(0, c + 2f), new Vector2(4f, c + 2f), new Vector2(4f, h - c - 2f), new Vector2(0, h - c - 2f) };
                 ChamferPoly(_poly, w, h, c, 0f);
-                FillClipped(p, notch, new Color(a.r, a.g, a.b, 0.95f));
+                FillClipped(p, notch, new Color(a.r, a.g, a.b, 0.96f));
             }
         }
 

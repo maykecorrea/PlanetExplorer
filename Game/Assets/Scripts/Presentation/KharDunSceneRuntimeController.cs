@@ -56,6 +56,18 @@ namespace PlanetDiscover.Presentation
             SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso;
 
         private HD2DEnvironmentController _cachedEnvController;
+        private CaveEntranceNeonGlowController _caveEntranceNeonGlow;
+
+        private void EnsureCaveEntranceNeonGlow()
+        {
+            if (SceneKind != KharDunSceneKind.CenarioA_CrateraDaNave) return;
+            Transform caveSocket = FindSocket("Socket_CaveEntrance_Arch") ?? FindSocket("Trigger_ToCenarioB");
+            if (caveSocket == null) return;
+            var prog = Session?.Chapter01Trilogy;
+            bool unlocked = prog != null &&
+                (prog.CenarioBCaveUnlocked || prog.ValeriusKorrRecruited || prog.IsPartyMember(PartyCompanionIds.ValeriusKorr));
+            _caveEntranceNeonGlow = CaveEntranceNeonGlowController.EnsureOnCaveSocket(caveSocket, unlocked);
+        }
 
         public void EnsureDarkCavernRuntimeAtmosphere()
         {
@@ -164,6 +176,8 @@ namespace PlanetDiscover.Presentation
         private Transform _partnerActor;
         private HeroAnimationController _partnerAnim;
         private float _partnerFootOffsetY;
+        private PetCompanionController _petController;
+        public PetCompanionController PetController => _petController;
         private readonly List<HeroAnimationController> _ambientHumanoidAnimators = new List<HeroAnimationController>();
         private KharDunCenarioAGridData _gridA;
         private KharDunCenarioBGridData _gridB;
@@ -316,6 +330,7 @@ namespace PlanetDiscover.Presentation
             FindSceneActors();
             HD2DEnvironmentController.HarmonizeActiveSceneVolumes(IsDarkCavernScene);
             EnsureDarkCavernRuntimeAtmosphere();
+            EnsureCaveEntranceNeonGlow();
             if (createHudAndModals)
             {
                 EnsureHudAndModals();
@@ -510,9 +525,43 @@ namespace PlanetDiscover.Presentation
             _currentHeroGroundY = realGroundY;
             CameraFocusPoint = new Vector3(validSpawn.x, realGroundY, validSpawn.z);
             if (_heroActor != null)
+            {
                 _heroActor.position = new Vector3(validSpawn.x, realGroundY + _heroFootOffsetY, validSpawn.z);
+                BindHeroPotionAura();
+            }
 
             ApplyCameraTransform(immediate: true);
+            UpdatePetCompanion(0f);
+            BindHeroPotionAura();
+        }
+
+        private void BindHeroPotionAura()
+        {
+            if (_heroActor == null) return;
+            PotionLiquidAuraController.BindHero(_heroActor, () =>
+                Session != null && Session.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0] : null);
+        }
+
+        private void EnsurePetController()
+        {
+            if (_petController != null) return;
+            _petController = gameObject.GetComponent<PetCompanionController>()
+                ?? gameObject.AddComponent<PetCompanionController>();
+            _petController.EnsureRoot(transform);
+        }
+
+        private float SamplePetGroundY(Vector3 worldPos)
+        {
+            float fallbackY = IsWorldPointWalkable(worldPos, out float gridY) ? gridY : _currentHeroGroundY;
+            return HeroRuntimeSpawnAndLocomotion.SampleGroundY(worldPos, fallbackY, _heroActor, _partnerActor);
+        }
+
+        private void UpdatePetCompanion(float dt)
+        {
+            if (Session == null || _heroActor == null) return;
+            EnsurePetController();
+            bool isDarkCavern = SceneKind != KharDunSceneKind.CenarioA_CrateraDaNave;
+            _petController.UpdateLiveForActor(Session, _heroActor, SamplePetGroundY, dt, visible: true, isNight: isDarkCavern);
         }
 
         private void EnsureSceneChestsAndLootModal()
@@ -664,7 +713,10 @@ namespace PlanetDiscover.Presentation
             _currentHeroGroundY = realGroundY;
             CameraFocusPoint = new Vector3(validSpawn.x, realGroundY, validSpawn.z);
             if (_heroActor != null)
+            {
                 _heroActor.position = new Vector3(validSpawn.x, realGroundY + _heroFootOffsetY, validSpawn.z);
+                BindHeroPotionAura();
+            }
 
             string partnerName = SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares ? "Preview_Korr_Partner_B"
                 : (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso ? "Preview_Korr_C" : null);
@@ -763,6 +815,15 @@ namespace PlanetDiscover.Presentation
             if (HiddenPortalStrongLight != null)
                 HiddenPortalStrongLight.SetActive(prog.CenarioBHiddenPortalActive);
 
+            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave)
+            {
+                bool caveUnlocked = prog.CenarioBCaveUnlocked
+                    || prog.ValeriusKorrRecruited
+                    || prog.IsPartyMember(PartyCompanionIds.ValeriusKorr);
+                if (_caveEntranceNeonGlow == null) EnsureCaveEntranceNeonGlow();
+                _caveEntranceNeonGlow?.SetUnlockedBoost(caveUnlocked);
+            }
+
             if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
             {
                 var bridge = GameObject.Find("cavern_crystal_bridge");
@@ -836,6 +897,7 @@ namespace PlanetDiscover.Presentation
             bool chestClicked = HandleMouseChestClick();
             _worldCombat?.HandlePointer(chestClicked);
             UpdateHeroAndCamera(dt);
+            UpdatePetCompanion(dt);
             ScanNearestInteractable();
             if (TickValeriusIntroTrigger()) return;
             _worldCombat?.Tick(dt);
@@ -1381,6 +1443,16 @@ namespace PlanetDiscover.Presentation
             ShowToast("Valerius Korr juntou-se ao grupo! Entrada da Caverna (Cenário B) liberada.");
         }
 
+        public const float DefaultInteractRadiusMeters = 4.2f;
+        /// <summary>
+        /// Passagens/portais grandes (ex.: <c>cave_entrance_arch_khardun</c> escalado para ~13,8 m na Zona A)
+        /// precisam de raio maior para o prompt [F] Entrar aparecer na boca da caverna antes do collider do arco.
+        /// </summary>
+        public const float PassageInteractRadiusMeters = 9.5f;
+
+        public static float ResolveInteractRadiusForSocket(string socketName) =>
+            InteractableVisualGuard.IsPassageName(socketName) ? PassageInteractRadiusMeters : DefaultInteractRadiusMeters;
+
         private void ScanNearestInteractable()
         {
             _nearestInteractable = null;
@@ -1388,7 +1460,7 @@ namespace PlanetDiscover.Presentation
             var socketsRoot = GameObject.Find("06_Gameplay_Sockets_And_Triggers") ?? GameObject.Find("05_Gameplay_Sockets_And_Triggers");
             if (socketsRoot == null) return;
 
-            float bestDist = 4.2f;
+            float bestDist = float.MaxValue;
             foreach (Transform child in socketsRoot.transform)
             {
                 string n = child.name;
@@ -1402,9 +1474,10 @@ namespace PlanetDiscover.Presentation
                 if ((n == "Socket_FloatingCrystal_Pedestal" || n == "Socket_CrystalPedestal")
                     && Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.CenarioBFloatingCrystalCollected)
                     continue;
+                float radius = ResolveInteractRadiusForSocket(n);
                 float d = Vector3.Distance(new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
                     new Vector3(child.position.x, 0f, child.position.z));
-                if (d < bestDist)
+                if (d < radius && d < bestDist)
                 {
                     bestDist = d;
                     _nearestInteractable = child.gameObject;
@@ -1485,7 +1558,11 @@ namespace PlanetDiscover.Presentation
                 _lastSafeSocketName = n; // dormir grava o ponto de rewind: a morte volta para este acampamento
                 var rest = Session.RestAtCampOrShip("Acampamento de Khar-Dûn", n);
                 ShowToast(rest.Ok ? rest.Message : "Não foi possível descansar no acampamento.");
-                if (rest.Ok) PlanetDiscover.Presentation.Audio.SfxBus.RaiseRest("Acampamento de Khar-Dûn"); // SFX
+                if (rest.Ok)
+                {
+                    NotifyLowHpHintsRestedAtBase();
+                    PlanetDiscover.Presentation.Audio.SfxBus.RaiseRest("Acampamento de Khar-Dûn"); // SFX
+                }
                 return;
             }
 
@@ -1526,6 +1603,13 @@ namespace PlanetDiscover.Presentation
             }
             if (n == "Trigger_ToCenarioB" || n == "Socket_CaveEntrance_Arch")
             {
+                if (!prog.CenarioBCaveUnlocked &&
+                    (prog.ValeriusKorrRecruited
+                     || prog.IsPartyMember(PartyCompanionIds.ValeriusKorr)
+                     || (Session.Chapter01 != null && Session.Chapter01.CaveEntranceUnlocked)))
+                {
+                    prog.CenarioBCaveUnlocked = true;
+                }
                 if (prog.EnterCenarioB()) TryEnterNextCenario();
                 else ShowToast("Fale com Valerius Korr ao sul da entrada antes de descer à caverna!");
                 return;
@@ -1634,12 +1718,51 @@ namespace PlanetDiscover.Presentation
             if (cam == null) return false;
 
             Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
-            if (!Physics.Raycast(ray, out RaycastHit hit, 140f, SolidWorldPropColliders.GroundPickLayerMask, QueryTriggerInteraction.Ignore)) return false;
-            var chest = hit.collider.GetComponentInParent<TreasureChestInteractable3D>();
-            if (chest == null || chest.IsOpened || chest.IsOpeningAnimationPlaying) return false;
+            if (Physics.Raycast(ray, out RaycastHit hit, 140f, SolidWorldPropColliders.GroundPickLayerMask, QueryTriggerInteraction.Ignore))
+            {
+                var chest = hit.collider.GetComponentInParent<TreasureChestInteractable3D>();
+                if (chest != null && !chest.IsOpened && !chest.IsOpeningAnimationPlaying)
+                {
+                    TriggerKharDunChestInteractiveOpen(chest.ChestId, chest);
+                    return true;
+                }
+            }
 
-            TriggerKharDunChestInteractiveOpen(chest.ChestId, chest);
-            return true;
+            // Clique direto no arco da entrada da caverna ou gatilho de transição quando o herói já está na boca da caverna
+            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave &&
+                Physics.Raycast(ray, out RaycastHit archHit, 140f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
+            {
+                Transform ht = archHit.collider != null ? archHit.collider.transform : null;
+                bool isCaveHit = false;
+                for (Transform t = ht; t != null; t = t.parent)
+                {
+                    string tn = t.name;
+                    if (tn == "Trigger_ToCenarioB" || tn == "Socket_CaveEntrance_Arch"
+                        || tn.IndexOf("cave_entrance", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        isCaveHit = true;
+                        break;
+                    }
+                }
+                if (isCaveHit)
+                {
+                    Transform caveSocket = FindSocket("Socket_CaveEntrance_Arch") ?? FindSocket("Trigger_ToCenarioB");
+                    if (caveSocket != null)
+                    {
+                        float distXZ = Vector2.Distance(
+                            new Vector2(CameraFocusPoint.x, CameraFocusPoint.z),
+                            new Vector2(caveSocket.position.x, caveSocket.position.z));
+                        if (distXZ <= PassageInteractRadiusMeters + 3.0f)
+                        {
+                            _nearestInteractable = caveSocket.gameObject;
+                            _nearestInteractableName = caveSocket.name;
+                            TryInteractNearest();
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
         }
 
         // ===================== API usada pelo KharDunWorldCombatController =====================
@@ -1851,6 +1974,8 @@ namespace PlanetDiscover.Presentation
             if (_heroActor != null) _heroActor.position = new Vector3(valid.x, realY + _heroFootOffsetY, valid.z);
             if (_partnerActor != null) _partnerActor.position = new Vector3(valid.x - 1.4f, realY + _partnerFootOffsetY, valid.z - 1.4f);
             ApplyCameraTransform(immediate: true);
+            _petController?.NotifyHeroTeleported();
+            UpdatePetCompanion(0f);
         }
 
         /// <summary>Mouse sobre um interagível (checkpoint, baú, NPC, portal...) — usado pelo cursor contextual.</summary>

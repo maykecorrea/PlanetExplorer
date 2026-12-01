@@ -3,6 +3,34 @@ using System.Collections.Generic;
 
 namespace PlanetDiscover.Core.Combat
 {
+    public enum SkillNodeVisualShape
+    {
+        SquareActive = 0,
+        CirclePassive = 1,
+        DiamondCapstone = 2
+    }
+
+    public enum SkillNodeUnlockState
+    {
+        Locked = 0,
+        NeedJp = 1,
+        Available = 2,
+        Learned = 3,
+        Maxed = 4
+    }
+
+    public sealed class SkillTreePanelBranch
+    {
+        public string BranchId;
+        public string TitlePt;
+        public string SubtitlePt;
+        public int SpentPoints;
+        public int MaxPoints;
+        public int Columns;
+        public int Rows;
+        public List<SkillTreeNodeDefinition> Nodes = new List<SkillTreeNodeDefinition>();
+    }
+
     public sealed class SkillTreeNodeDefinition
     {
         public string SkillId;
@@ -17,6 +45,9 @@ namespace PlanetDiscover.Core.Combat
         public int TreeRow;
         public int TreeCol;
         public List<string> PrerequisiteSkillIds = new List<string>();
+        /// <summary>Nível mínimo exigido em cada habilidade pré-requisito para liberar este nó.</summary>
+        public int RequiredPrerequisiteRank = 1;
+        public bool IsCapstone;
         public int RequiredLevel = 1;
         public int MaxRank = 5;
         public int JpCostPerRank = 60;
@@ -164,6 +195,8 @@ namespace PlanetDiscover.Core.Combat
                     TreeRow = row,
                     TreeCol = col,
                     PrerequisiteSkillIds = prereqs,
+                    RequiredPrerequisiteRank = ResolveCoreRequiredPrereqRank(sk.Id),
+                    IsCapstone = IsCoreCapstoneSkill(sk.Id),
                     RequiredLevel = reqLv,
                     MaxRank = sk.Kind == SkillKind.Passive ? 3 : 5,
                     JpCostPerRank = sk.JpCost > 0 ? sk.JpCost : 40,
@@ -182,7 +215,14 @@ namespace PlanetDiscover.Core.Combat
                 RegisterNode(node);
             }
 
-            // 1B. Registrar as 8 habilidades oficiais da Classe Base do Protagonista (Herdeiro de ANU)
+            // 1B. Árvore ramificada oficial da Classe Base do Protagonista (Herdeiro de ANU — 6 níveis em constelação)
+            // Ordem de evolução real:
+            //   Row 0 (Col 1): Corte Soberano (raiz)
+            //   Row 1 (Col 0 / Col 2): Lâmina do Destino  |  Passo Dimensional
+            //   Row 2 (Col 0 / Col 2): Quebra do Casulo (Lâmina Nv.2)  |  Despertar do 3º Olho (Passo Nv.1)
+            //   Row 3 (Col 1): Ressonância do Gene Divino (converge Quebra do Casulo + 3º Olho)
+            //   Row 4 (Col 1): Julgamento de ANU (Ressonância Nv.2)
+            //   Row 5 (Col 1): Espiral da Borboleta Cósmica (Capstone · Julgamento Nv.2)
             AetherChroniclesCatalog.EnsureInitialized();
             var protClass = AetherChroniclesCatalog.ProtagonistClass;
             if (protClass != null && protClass.ActiveSkills != null)
@@ -195,23 +235,28 @@ namespace PlanetDiscover.Core.Combat
                     {
                         existingP.ArcanaClassId = protClass.Id;
                         existingP.RequiredLevel = Math.Max(1, psk.RequiredLevel);
-                        existingP.TreeRow = i / 4;
-                        existingP.TreeCol = i % 4;
+                        ApplyProtagonistTreePlacement(existingP, i);
                         existingP.ThumbnailResourcePath = $"Textures/UI/Skills/{ClassSkillBarAndCooldownSystem.ResolveIconKey(psk.Id)}";
                     }
                 }
             }
 
-            // 2. Registrar habilidades das 22 Classes Arcanas (deduplicando ora_* que já está em JobCatalog)
+            // 2. Registrar habilidades das 22 Classes Arcanas em árvore ramificada real (deduplicando ora_* que já está em JobCatalog)
             foreach (var arc in AetherChroniclesCatalog.AllClasses)
             {
                 if (arc == null || arc.ActiveSkills == null) continue;
-                string firstClassSkillId = null;
+                var orderedIds = new List<string>(arc.ActiveSkills.Count);
+                for (int i = 0; i < arc.ActiveSkills.Count; i++)
+                {
+                    var ask = arc.ActiveSkills[i];
+                    if (ask != null && !string.IsNullOrEmpty(ask.Id))
+                        orderedIds.Add(ask.Id);
+                }
+
                 for (int i = 0; i < arc.ActiveSkills.Count; i++)
                 {
                     var ask = arc.ActiveSkills[i];
                     if (ask == null || string.IsNullOrEmpty(ask.Id)) continue;
-                    if (firstClassSkillId == null) firstClassSkillId = ask.Id;
 
                     if (_byId.TryGetValue(ask.Id, out var existing))
                     {
@@ -222,12 +267,7 @@ namespace PlanetDiscover.Core.Combat
                         continue;
                     }
 
-                    var prereqs = new List<string>();
-                    if (i > 0 && !string.IsNullOrEmpty(firstClassSkillId) && !string.Equals(firstClassSkillId, ask.Id, StringComparison.OrdinalIgnoreCase))
-                    {
-                        string prevId = arc.ActiveSkills[i - 1].Id;
-                        prereqs.Add(i >= 2 ? prevId : firstClassSkillId);
-                    }
+                    ResolveBranchingClassNodePlacement(i, orderedIds, out int row, out int col, out var prereqs, out int reqPreRank, out bool isCapstone);
 
                     int reqLv = Math.Max(1, ask.RequiredLevel);
                     var node = new SkillTreeNodeDefinition
@@ -240,9 +280,11 @@ namespace PlanetDiscover.Core.Combat
                         JobOwner = arc.MappedCoreJob,
                         ArcanaClassId = arc.Id,
                         Kind = SkillKind.Active,
-                        TreeRow = i / 3,
-                        TreeCol = i % 3,
+                        TreeRow = row,
+                        TreeCol = col,
                         PrerequisiteSkillIds = prereqs,
+                        RequiredPrerequisiteRank = reqPreRank,
+                        IsCapstone = isCapstone,
                         RequiredLevel = reqLv,
                         MaxRank = 5,
                         JpCostPerRank = 60 + (reqLv * 2),
@@ -258,20 +300,25 @@ namespace PlanetDiscover.Core.Combat
                 }
             }
 
-            // 3. Registrar habilidades dos 9 Arquétipos Lendários
+            // 3. Registrar habilidades dos 9 Arquétipos Lendários em árvore ramificada real
             foreach (var leg in AetherChroniclesCatalog.AllLegendaries)
             {
                 if (leg == null || leg.UniqueSkills == null) continue;
-                string prevSkillId = null;
+                var orderedIds = new List<string>(leg.UniqueSkills.Count);
+                for (int i = 0; i < leg.UniqueSkills.Count; i++)
+                {
+                    var lsk = leg.UniqueSkills[i];
+                    if (lsk != null && !string.IsNullOrEmpty(lsk.Id))
+                        orderedIds.Add(lsk.Id);
+                }
+
                 for (int i = 0; i < leg.UniqueSkills.Count; i++)
                 {
                     var lsk = leg.UniqueSkills[i];
                     if (lsk == null || string.IsNullOrEmpty(lsk.Id)) continue;
                     if (_byId.ContainsKey(lsk.Id)) continue;
 
-                    var prereqs = new List<string>();
-                    if (!string.IsNullOrEmpty(prevSkillId))
-                        prereqs.Add(prevSkillId);
+                    ResolveBranchingClassNodePlacement(i, orderedIds, out int row, out int col, out var prereqs, out int reqPreRank, out bool isCapstone);
 
                     int reqLv = Math.Max(1, lsk.RequiredLevel);
                     var node = new SkillTreeNodeDefinition
@@ -284,9 +331,11 @@ namespace PlanetDiscover.Core.Combat
                         JobOwner = JobType.StarPaladin,
                         LegendaryId = leg.Id,
                         Kind = SkillKind.Active,
-                        TreeRow = i / 3,
-                        TreeCol = i % 3,
+                        TreeRow = row,
+                        TreeCol = col,
                         PrerequisiteSkillIds = prereqs,
+                        RequiredPrerequisiteRank = reqPreRank,
+                        IsCapstone = isCapstone,
                         RequiredLevel = reqLv,
                         MaxRank = 5,
                         JpCostPerRank = 85 + (reqLv * 2),
@@ -299,8 +348,150 @@ namespace PlanetDiscover.Core.Combat
                         ThumbnailResourcePath = ResolveUniqueSkillThumbnailPath(lsk.Id, null, leg.Id)
                     };
                     RegisterNode(node);
-                    prevSkillId = lsk.Id;
                 }
+            }
+        }
+
+        private static void ApplyProtagonistTreePlacement(SkillTreeNodeDefinition node, int fallbackIndex)
+        {
+            if (node == null) return;
+            switch (node.SkillId)
+            {
+                case "anu_corte_soberano":
+                    node.TreeRow = 0; node.TreeCol = 1;
+                    node.PrerequisiteSkillIds = new List<string>();
+                    node.RequiredPrerequisiteRank = 1;
+                    node.IsCapstone = false;
+                    break;
+                case "anu_lamina_astral":
+                    node.TreeRow = 1; node.TreeCol = 0;
+                    node.PrerequisiteSkillIds = new List<string> { "anu_corte_soberano" };
+                    node.RequiredPrerequisiteRank = 1;
+                    node.IsCapstone = false;
+                    break;
+                case "anu_passo_dimensional":
+                    node.TreeRow = 1; node.TreeCol = 2;
+                    node.PrerequisiteSkillIds = new List<string> { "anu_corte_soberano" };
+                    node.RequiredPrerequisiteRank = 1;
+                    node.IsCapstone = false;
+                    break;
+                case "anu_quebra_casulo":
+                    node.TreeRow = 2; node.TreeCol = 0;
+                    node.PrerequisiteSkillIds = new List<string> { "anu_lamina_astral" };
+                    node.RequiredPrerequisiteRank = 2;
+                    node.IsCapstone = false;
+                    break;
+                case "anu_terceiro_olho":
+                    node.TreeRow = 2; node.TreeCol = 2;
+                    node.PrerequisiteSkillIds = new List<string> { "anu_passo_dimensional" };
+                    node.RequiredPrerequisiteRank = 1;
+                    node.IsCapstone = false;
+                    break;
+                case "anu_ressonancia_cristal":
+                    node.TreeRow = 3; node.TreeCol = 1;
+                    node.PrerequisiteSkillIds = new List<string> { "anu_quebra_casulo", "anu_terceiro_olho" };
+                    node.RequiredPrerequisiteRank = 1;
+                    node.IsCapstone = false;
+                    break;
+                case "anu_julgamento_anu":
+                    node.TreeRow = 4; node.TreeCol = 1;
+                    node.PrerequisiteSkillIds = new List<string> { "anu_ressonancia_cristal" };
+                    node.RequiredPrerequisiteRank = 2;
+                    node.IsCapstone = false;
+                    break;
+                case "anu_espiral_borboleta":
+                    node.TreeRow = 5; node.TreeCol = 1;
+                    node.PrerequisiteSkillIds = new List<string> { "anu_julgamento_anu" };
+                    node.RequiredPrerequisiteRank = 2;
+                    node.IsCapstone = true;
+                    break;
+                default:
+                    node.TreeRow = fallbackIndex;
+                    node.TreeCol = 1;
+                    break;
+            }
+        }
+
+        private static void ResolveBranchingClassNodePlacement(
+            int index,
+            List<string> orderedIds,
+            out int row,
+            out int col,
+            out List<string> prereqs,
+            out int reqPreRank,
+            out bool isCapstone)
+        {
+            prereqs = new List<string>();
+            reqPreRank = 1;
+            int total = orderedIds.Count;
+            isCapstone = total >= 3 && index == total - 1;
+
+            if (index == 0)
+            {
+                row = 0; col = 1;
+                return;
+            }
+            if (index == 1)
+            {
+                row = 1; col = 0;
+                prereqs.Add(orderedIds[0]);
+                return;
+            }
+            if (index == 2)
+            {
+                row = 1; col = 2;
+                prereqs.Add(orderedIds[0]);
+                return;
+            }
+            if (index == 3)
+            {
+                row = 2; col = 0;
+                prereqs.Add(orderedIds[1]);
+                reqPreRank = 2;
+                return;
+            }
+            if (index == 4)
+            {
+                row = 2; col = 2;
+                prereqs.Add(orderedIds[2]);
+                return;
+            }
+            if (index == 5)
+            {
+                row = 3; col = 1;
+                prereqs.Add(orderedIds[3]);
+                prereqs.Add(orderedIds[4]);
+                return;
+            }
+            row = 3 + (index - 5);
+            col = 1;
+            prereqs.Add(orderedIds[index - 1]);
+            reqPreRank = 2;
+        }
+
+        private static int ResolveCoreRequiredPrereqRank(string skillId)
+        {
+            switch (skillId)
+            {
+                case "skill_grad_tier2":
+                case "skill_grad_tier3":
+                case "skill_species_void_rift":
+                    return 2;
+                default:
+                    return 1;
+            }
+        }
+
+        private static bool IsCoreCapstoneSkill(string skillId)
+        {
+            switch (skillId)
+            {
+                case "skill_grad_tier3":
+                case "skill_species_void_rift":
+                case "ora_temporal_collapse":
+                    return true;
+                default:
+                    return false;
             }
         }
 
@@ -467,47 +658,61 @@ namespace PlanetDiscover.Core.Combat
         {
             switch (sk.Id)
             {
+                // Colonist — Ramo 0: Tática & Graduação | Ramo 1: Bio-Suporte | Ramo 2: Afinidade Elemental/Espécie
                 case "skill_basic_strike": return (0, 0, 1, new List<string>(), "");
+                case "passive_jp_boost": return (1, 0, 10, new List<string> { "skill_basic_strike" }, "");
+                case "skill_grad_tier1": return (2, 0, 15, new List<string> { "passive_jp_boost" }, "");
+                case "skill_grad_tier2": return (3, 0, 45, new List<string> { "skill_grad_tier1" }, "");
+                case "skill_grad_tier3": return (4, 0, 80, new List<string> { "skill_grad_tier2" }, "");
+
                 case "skill_first_aid": return (0, 1, 5, new List<string>(), "");
-                case "passive_jp_boost": return (1, 0, 10, new List<string>(), "");
                 case "skill_revive_spark": return (1, 1, 20, new List<string> { "skill_first_aid" }, "");
-                case "skill_grad_tier1": return (2, 0, 15, new List<string>(), "");
-                case "skill_grad_tier2": return (2, 1, 45, new List<string> { "skill_grad_tier1" }, "");
-                case "skill_grad_tier3": return (2, 2, 80, new List<string> { "skill_grad_tier2" }, "");
 
-                case "skill_shield_bash": return (0, 0, 1, new List<string>(), "");
+                case "skill_species_acid_gel": return (0, 2, 1, new List<string>(), "");
+                case "skill_species_prism_shard": return (1, 2, 6, new List<string> { "skill_species_acid_gel" }, "");
+                case "skill_species_magma_eruption": return (2, 2, 12, new List<string> { "skill_species_prism_shard" }, "");
+                case "skill_species_tidal_surge": return (3, 2, 22, new List<string> { "skill_species_magma_eruption" }, "");
+                case "skill_species_void_rift": return (4, 2, 35, new List<string> { "skill_species_tidal_surge" }, "");
+
+                // Vanguard
+                case "skill_shield_bash": return (0, 1, 1, new List<string>(), "");
                 case "skill_aegis_guard": return (1, 0, 15, new List<string> { "skill_shield_bash" }, "");
-                case "passive_atk_up": return (1, 1, 25, new List<string>(), "");
+                case "passive_atk_up": return (1, 2, 25, new List<string> { "skill_shield_bash" }, "");
 
-                case "skill_flare_burst": return (0, 0, 1, new List<string>(), "");
+                // BioMage
+                case "skill_flare_burst": return (0, 1, 1, new List<string>(), "");
                 case "skill_volt_chain": return (1, 0, 15, new List<string> { "skill_flare_burst" }, "");
-                case "passive_mag_up": return (1, 1, 25, new List<string>(), "");
+                case "passive_mag_up": return (1, 2, 25, new List<string> { "skill_flare_burst" }, "");
 
-                case "skill_sniper_shot": return (0, 0, 1, new List<string>(), "");
-                case "passive_move_plus": return (1, 0, 20, new List<string> { "skill_sniper_shot" }, "");
+                // StarRanger
+                case "skill_sniper_shot": return (0, 1, 1, new List<string>(), "");
+                case "passive_move_plus": return (1, 1, 20, new List<string> { "skill_sniper_shot" }, "");
 
-                case "skill_haste_pulse": return (0, 0, 1, new List<string>(), "");
-                case "passive_jump_plus": return (1, 0, 20, new List<string> { "skill_haste_pulse" }, "");
+                // AeroTactician
+                case "skill_haste_pulse": return (0, 1, 1, new List<string>(), "");
+                case "passive_jump_plus": return (1, 1, 20, new List<string> { "skill_haste_pulse" }, "");
 
-                case "skill_holy_nova": return (0, 0, 35, new List<string>(), "");
-                case "passive_auto_shield": return (0, 1, 50, new List<string>(), "");
+                // StarPaladin
+                case "skill_holy_nova": return (0, 1, 35, new List<string>(), "");
+                case "passive_auto_shield": return (1, 1, 50, new List<string> { "skill_holy_nova" }, "");
 
-                case "skill_meteor_drop": return (0, 0, 60, new List<string>(), "");
-                case "passive_ct_quick": return (0, 1, 70, new List<string>(), "");
+                // VoidChronomancer
+                case "skill_meteor_drop": return (0, 1, 60, new List<string>(), "");
+                case "passive_ct_quick": return (1, 1, 70, new List<string> { "skill_meteor_drop" }, "");
 
-                // Oráculo Quântico: ordem crescente Lv. 1 -> 5 -> 15 -> 25 -> 45 -> 68 -> 90
-                case "ora_chrono_dart": return (1, 0, 1, new List<string>(), "oraculo_quantico");
-                case "ora_echo_cast": return (1, 1, 5, new List<string> { "ora_chrono_dart" }, "oraculo_quantico");
-                case "ora_time_dilation": return (2, 0, 15, new List<string> { "ora_chrono_dart" }, "oraculo_quantico");
-                case "ora_stasis_prison": return (2, 1, 25, new List<string> { "ora_time_dilation" }, "oraculo_quantico");
+                // Oráculo Quântico: ordem crescente Lv. 1 -> 5 -> 15 -> 25 -> 45 -> 68 -> 90 em árvore ramificada
+                case "ora_chrono_dart": return (0, 1, 1, new List<string>(), "oraculo_quantico");
+                case "ora_time_dilation": return (1, 0, 15, new List<string> { "ora_chrono_dart" }, "oraculo_quantico");
+                case "ora_echo_cast": return (1, 2, 5, new List<string> { "ora_chrono_dart" }, "oraculo_quantico");
+                case "ora_stasis_prison": return (2, 0, 25, new List<string> { "ora_time_dilation" }, "oraculo_quantico");
                 case "ora_accelerate_pulse": return (2, 2, 45, new List<string> { "ora_echo_cast" }, "oraculo_quantico");
                 case "ora_rollback": return (3, 0, 68, new List<string> { "ora_stasis_prison" }, "oraculo_quantico");
-                case "ora_temporal_collapse": return (3, 1, 90, new List<string> { "ora_stasis_prison", "ora_rollback" }, "oraculo_quantico");
+                case "ora_temporal_collapse": return (4, 1, 90, new List<string> { "ora_stasis_prison", "ora_rollback" }, "oraculo_quantico");
             }
 
             jobCounters.TryGetValue(sk.OwnerJob, out int idx);
             jobCounters[sk.OwnerJob] = idx + 1;
-            return (3 + (idx / 5), idx % 5, 1, new List<string>(), "");
+            return (3 + (idx / 3), idx % 3, 1, new List<string>(), "");
         }
 
         private static void RegisterNode(SkillTreeNodeDefinition node)
@@ -641,16 +846,21 @@ namespace PlanetDiscover.Core.Combat
 
             if (node.PrerequisiteSkillIds != null)
             {
+                int reqPreRank = Math.Max(1, node.RequiredPrerequisiteRank);
                 for (int i = 0; i < node.PrerequisiteSkillIds.Count; i++)
                 {
                     string prereqId = node.PrerequisiteSkillIds[i];
-                    if (GetRank(unit, prereqId) < 1)
+                    if (GetRank(unit, prereqId) < reqPreRank)
                     {
                         var preNode = GetNode(prereqId);
                         string preName = preNode != null
                             ? (LocalizationCatalog.IsPortuguese(language) ? preNode.TitlePt : preNode.TitleEn)
                             : prereqId;
-                        reason = LocalizationCatalog.Format("skills.prereq_missing", language, preName);
+                        reason = reqPreRank > 1
+                            ? (LocalizationCatalog.IsPortuguese(language)
+                                ? $"Requer {preName} no Nível {reqPreRank}."
+                                : $"Requires {preName} Rank {reqPreRank}.")
+                            : LocalizationCatalog.Format("skills.prereq_missing", language, preName);
                         return false;
                     }
                 }
@@ -790,12 +1000,14 @@ namespace PlanetDiscover.Core.Combat
             var missingNames = new List<string>();
             if (node.PrerequisiteSkillIds != null && unit != null)
             {
+                int reqPreRank = Math.Max(1, node.RequiredPrerequisiteRank);
                 foreach (var preId in node.PrerequisiteSkillIds)
                 {
-                    if (GetRank(unit, preId) < 1)
+                    if (GetRank(unit, preId) < reqPreRank)
                     {
                         var preNode = GetNode(preId);
-                        missingNames.Add(preNode != null ? (isPt ? preNode.TitlePt : preNode.TitleEn) : preId);
+                        string baseTitle = preNode != null ? (isPt ? preNode.TitlePt : preNode.TitleEn) : preId;
+                        missingNames.Add(reqPreRank > 1 ? $"{baseTitle} (Nv.{reqPreRank})" : baseTitle);
                     }
                 }
             }
@@ -829,6 +1041,197 @@ namespace PlanetDiscover.Core.Combat
                 LockReason = canUpgrade ? string.Empty : lockReason,
                 ThumbnailResourcePath = thumb,
                 IsUsingWhiteMock = string.Equals(thumb, DefaultWhiteMockPath, StringComparison.OrdinalIgnoreCase)
+            };
+        }
+
+        public static SkillNodeVisualShape GetNodeVisualShape(SkillTreeNodeDefinition node)
+        {
+            if (node == null) return SkillNodeVisualShape.SquareActive;
+            if (node.IsCapstone) return SkillNodeVisualShape.DiamondCapstone;
+            if (node.Kind == SkillKind.Passive) return SkillNodeVisualShape.CirclePassive;
+            return SkillNodeVisualShape.SquareActive;
+        }
+
+        public static bool ArePrerequisitesMet(CombatUnitState unit, SkillTreeNodeDefinition node)
+        {
+            if (node == null) return false;
+            if (node.PrerequisiteSkillIds == null || node.PrerequisiteSkillIds.Count == 0) return true;
+            if (unit == null) return false;
+            int reqRank = Math.Max(1, node.RequiredPrerequisiteRank);
+            for (int i = 0; i < node.PrerequisiteSkillIds.Count; i++)
+            {
+                if (GetRank(unit, node.PrerequisiteSkillIds[i]) < reqRank)
+                    return false;
+            }
+            return true;
+        }
+
+        public static SkillNodeUnlockState GetNodeUnlockState(CombatUnitState unit, SkillTreeNodeDefinition node)
+        {
+            if (node == null) return SkillNodeUnlockState.Locked;
+            int rank = GetRank(unit, node.SkillId);
+            if (rank >= node.MaxRank) return SkillNodeUnlockState.Maxed;
+            if (rank > 0) return SkillNodeUnlockState.Learned;
+            if (unit == null) return node.PrerequisiteSkillIds == null || node.PrerequisiteSkillIds.Count == 0
+                ? SkillNodeUnlockState.NeedJp
+                : SkillNodeUnlockState.Locked;
+            if (unit.Level < node.RequiredLevel || !ArePrerequisitesMet(unit, node))
+                return SkillNodeUnlockState.Locked;
+            return CanUnlockOrUpgrade(unit, node.SkillId, out _)
+                ? SkillNodeUnlockState.Available
+                : SkillNodeUnlockState.NeedJp;
+        }
+
+        /// <summary>
+        /// Constrói o par de árvores de evolução para a tela de Habilidades (estilo dual-tree cósmico):
+        /// 1) Árvore da Classe Ativa (Herdeiro de ANU, Classe Arcana ou Herói Lendário)
+        /// 2) Árvore de Domínio &amp; Especialização (Ofício base, Passivas, Graduação e Afinidade)
+        /// Cada árvore garante coordenadas (TreeRow, TreeCol) sem sobreposição e pré-requisitos ordenados de cima para baixo.
+        /// </summary>
+        public static List<SkillTreePanelBranch> BuildDualTreeForUnit(CombatUnitState unit, bool isFemale = false)
+        {
+            EnsureInitialized();
+            var branches = new List<SkillTreePanelBranch>(2);
+            var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // 1. Resolver Árvore da Classe Ativa (Esquerda)
+            string activeArcanaId = ResolvePrimaryClassIdForTree(unit, isFemale, out string activeLegendaryId, out string classTitlePt);
+            var classNodes = new List<SkillTreeNodeDefinition>();
+
+            if (!string.IsNullOrEmpty(activeLegendaryId))
+            {
+                for (int i = 0; i < _nodes.Count; i++)
+                {
+                    if (string.Equals(_nodes[i].LegendaryId, activeLegendaryId, StringComparison.OrdinalIgnoreCase))
+                        classNodes.Add(_nodes[i]);
+                }
+            }
+            else if (!string.IsNullOrEmpty(activeArcanaId))
+            {
+                classNodes.AddRange(GetNodesForArcanaClass(activeArcanaId));
+            }
+
+            if (classNodes.Count > 0)
+            {
+                foreach (var n in classNodes) claimed.Add(n.SkillId);
+                branches.Add(FinalizeBranch(
+                    "class_lineage",
+                    classTitlePt,
+                    "LINHAGEM DA CLASSE",
+                    classNodes,
+                    unit));
+            }
+
+            // 2. Resolver Árvore de Domínio & Especialização do Ofício (Direita)
+            JobType activeJob = unit != null ? unit.ActiveJob : JobType.Colonist;
+            var masteryNodes = new List<SkillTreeNodeDefinition>();
+            for (int i = 0; i < _nodes.Count; i++)
+            {
+                var n = _nodes[i];
+                if (claimed.Contains(n.SkillId)) continue;
+                if (!string.IsNullOrEmpty(n.LegendaryId)) continue;
+                if (!string.IsNullOrEmpty(n.ArcanaClassId)) continue;
+                if (n.JobOwner != activeJob) continue;
+                masteryNodes.Add(n);
+            }
+
+            if (masteryNodes.Count > 0)
+            {
+                string jobTitle = JobCatalog.Get(activeJob)?.Name ?? "Especialização";
+                branches.Add(FinalizeBranch(
+                    "job_mastery",
+                    $"DOMÍNIO · {jobTitle.ToUpperInvariant()}",
+                    "TÁTICA · SUPORTE · AFINIDADE",
+                    masteryNodes,
+                    unit));
+            }
+
+            // Fallback de segurança se nenhum nó foi encontrado
+            if (branches.Count == 0)
+            {
+                var fallback = GetNodesForJob(activeJob);
+                if (fallback.Count > 0)
+                    branches.Add(FinalizeBranch("fallback_tree", "HABILIDADES DA CLASSE", "EVOLUÇÃO", fallback, unit));
+            }
+
+            return branches;
+        }
+
+        private static string ResolvePrimaryClassIdForTree(CombatUnitState unit, bool isFemale, out string legendaryId, out string titlePt)
+        {
+            legendaryId = "";
+            if (unit != null && !string.IsNullOrEmpty(unit.ArcanaClassId))
+            {
+                AetherChroniclesCatalog.EnsureInitialized();
+                if (ClassSkillBarAndCooldownSystem.IsProtagonistClassName(unit.ArcanaClassId))
+                {
+                    titlePt = ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(isFemale).ToUpperInvariant();
+                    return ClassSkillBarAndCooldownSystem.ProtagonistClassId;
+                }
+                var arc = AetherChroniclesCatalog.GetClass(unit.ArcanaClassId);
+                if (arc != null)
+                {
+                    titlePt = arc.BaseJobName.ToUpperInvariant();
+                    return arc.Id;
+                }
+                var leg = AetherChroniclesCatalog.GetLegendary(unit.ArcanaClassId);
+                if (leg != null)
+                {
+                    legendaryId = leg.Id;
+                    titlePt = leg.Name.ToUpperInvariant();
+                    return "";
+                }
+            }
+
+            if (unit == null || unit.ActiveJob == JobType.Colonist)
+            {
+                titlePt = ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(isFemale).ToUpperInvariant();
+                return ClassSkillBarAndCooldownSystem.ProtagonistClassId;
+            }
+
+            titlePt = (JobCatalog.Get(unit.ActiveJob)?.Name ?? "CLASSE").ToUpperInvariant();
+            return "";
+        }
+
+        private static SkillTreePanelBranch FinalizeBranch(
+            string id,
+            string titlePt,
+            string subtitlePt,
+            List<SkillTreeNodeDefinition> rawNodes,
+            CombatUnitState unit)
+        {
+            rawNodes.Sort((a, b) =>
+            {
+                int c = a.TreeRow.CompareTo(b.TreeRow);
+                if (c != 0) return c;
+                c = a.TreeCol.CompareTo(b.TreeCol);
+                if (c != 0) return c;
+                return a.RequiredLevel.CompareTo(b.RequiredLevel);
+            });
+
+            int maxRow = 0;
+            int maxCol = 0;
+            int spent = 0;
+            int maxPts = 0;
+            for (int i = 0; i < rawNodes.Count; i++)
+            {
+                var n = rawNodes[i];
+                if (n.TreeRow > maxRow) maxRow = n.TreeRow;
+                if (n.TreeCol > maxCol) maxCol = n.TreeCol;
+                spent += GetRank(unit, n.SkillId);
+                maxPts += n.MaxRank;
+            }
+
+            return new SkillTreePanelBranch
+            {
+                BranchId = id,
+                TitlePt = titlePt,
+                SubtitlePt = subtitlePt,
+                SpentPoints = spent,
+                MaxPoints = maxPts,
+                Columns = Math.Max(3, maxCol + 1),
+                Rows = Math.Max(1, maxRow + 1),
+                Nodes = rawNodes
             };
         }
     }

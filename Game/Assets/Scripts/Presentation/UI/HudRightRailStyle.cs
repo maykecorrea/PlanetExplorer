@@ -42,8 +42,8 @@ namespace PlanetDiscover.Presentation.UI
 
         // ===== Feed de loot =====
         public const float LootTop = MinimapTop + MinimapHeight + PadL;                                 // 336
-        public const float LootWidth = 380f;   // largura MÁXIMA das linhas do feed (cada linha é sob medida)
-        public const float LootTabHeight = 28f;
+        public const float LootWidth = 480f;   // largura MÁXIMA das linhas do feed (cada linha é sob medida)
+        public const float LootTabHeight = 34f;
 
         // ===== Dock de itens =====
         public const float DockSlotSize = HudUiKit.ActionSlotSize;     // 58
@@ -112,6 +112,14 @@ namespace PlanetDiscover.Presentation.UI
         public static Sprite RimOnly => Rounded("rim", 48, 6f, 0f, 1f, new Color(0, 0, 0, 0), new Color(0, 0, 0, 0), new Color(0.40f, 0.86f, 1f, 0.55f), new Color(0, 0, 0, 0), new Color(0, 0, 0, 0));
         /// <summary>Halo branco (tingido pela Image) para o pulso do aro.</summary>
         public static Sprite GlowRim => Rounded("glowrim", 64, 10f, 6f, 1.6f, new Color(0, 0, 0, 0), new Color(0, 0, 0, 0), Color.white, new Color(1f, 1f, 1f, 0.55f), new Color(0, 0, 0, 0));
+        /// <summary>Pílula escura com aro dourado solar para o cabeçalho do Norte de Missão no minimapa.</summary>
+        public static Sprite MissionPill => Rounded(
+            "mission_pill", 48, 5f, 2f, 1.15f,
+            new Color(0.11f, 0.085f, 0.025f, 0.90f),
+            new Color(0.045f, 0.032f, 0.012f, 0.94f),
+            CosmicTheme.Gold,
+            new Color(1f, 0.78f, 0.25f, 0.35f),
+            new Color(0, 0, 0, 0));
 
         public static Sprite Rounded(string key, int size, float radius, float glow, float rim,
             Color fillTop, Color fillBottom, Color rimColor, Color glowColor, Color innerLine)
@@ -270,6 +278,84 @@ namespace PlanetDiscover.Presentation.UI
                 tex.Apply(false, true);
                 s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
                 Cache["diamond"] = s;
+                return s;
+            }
+        }
+
+        /// <summary>Seta dourada solar do Norte de Missão (aponta para +Y, núcleo claro + halo âmbar).</summary>
+        public static Sprite MissionArrow
+        {
+            get
+            {
+                if (Cache.TryGetValue("mission_arrow", out var s) && s != null) return s;
+                const int n = 64;
+                var tex = new Texture2D(n, n, TextureFormat.RGBA32, false)
+                {
+                    filterMode = FilterMode.Bilinear,
+                    wrapMode = TextureWrapMode.Clamp,
+                    name = "PD_Rail_mission_arrow"
+                };
+                var px = new Color[n * n];
+                Color gold = CosmicTheme.Gold;
+                Color core = new Color(1f, 0.98f, 0.86f, 1f);
+                Color halo = new Color(1f, 0.68f, 0.14f, 1f);
+                Vector2 tip = new Vector2(32f, 60f), l = new Vector2(10f, 10f), r = new Vector2(54f, 10f), notch = new Vector2(32f, 23f);
+                for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    var p = new Vector2(x + 0.5f, y + 0.5f);
+                    float d = Mathf.Min(SdTri(p, tip, l, notch), SdTri(p, tip, notch, r));
+                    Color c;
+                    if (d <= 0f)
+                    {
+                        float edge = Mathf.Clamp01(-d / 3.2f);
+                        c = Color.Lerp(gold, core, edge);
+                        c.a = 1f;
+                    }
+                    else
+                    {
+                        float aa = 1f - Mathf.Clamp01(d);
+                        float g = Mathf.Exp(-d / 4.2f) * 0.88f;
+                        c = new Color(halo.r, halo.g, halo.b, Mathf.Max(aa, g));
+                    }
+                    px[y * n + x] = c;
+                }
+                tex.SetPixels(px);
+                tex.Apply(false, true);
+                s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+                Cache["mission_arrow"] = s;
+                return s;
+            }
+        }
+
+        /// <summary>Anel luminoso oco (radar pulsante ao redor do marcador de missão), branco para tingir.</summary>
+        public static Sprite GlowRing
+        {
+            get
+            {
+                if (Cache.TryGetValue("ring", out var s) && s != null) return s;
+                const int n = 48;
+                var tex = new Texture2D(n, n, TextureFormat.RGBA32, false)
+                {
+                    filterMode = FilterMode.Bilinear,
+                    wrapMode = TextureWrapMode.Clamp,
+                    name = "PD_Rail_ring"
+                };
+                var px = new Color[n * n];
+                float c0 = n * 0.5f;
+                float ringR = 16.5f;
+                for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float d = Mathf.Abs(Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(c0, c0)) - ringR);
+                    float core = 1f - Mathf.Clamp01((d - 1.2f) / 1.4f);
+                    float glow = Mathf.Exp(-d / 3.4f) * 0.65f;
+                    px[y * n + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(Mathf.Max(core, glow)));
+                }
+                tex.SetPixels(px);
+                tex.Apply(false, true);
+                s = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+                Cache["ring"] = s;
                 return s;
             }
         }

@@ -105,6 +105,8 @@ namespace PlanetDiscover.Core.Story
 
         public bool EnterCenarioB()
         {
+            if (!CenarioBCaveUnlocked && (ValeriusKorrRecruited || IsPartyMember(PartyCompanionIds.ValeriusKorr)))
+                CenarioBCaveUnlocked = true;
             if (!CenarioBCaveUnlocked) return false;
             ActiveMap = Chapter01MapId.Map2_KharDunCavern;
             ActiveObjectiveText = "Cenário B: Leia a Placa 'SÍMBOLOS DOS PILARES', alinhe os 4 Pilares do Enigma e atravesse a Ponte de Cristal.";
@@ -240,6 +242,8 @@ namespace PlanetDiscover.Core.Story
             PartnerAi.Sanitize();
             if (ValeriusKorrRecruited && !PartyMemberIds.Contains(PartyCompanionIds.ValeriusKorr))
                 PartyMemberIds.Add(PartyCompanionIds.ValeriusKorr);
+            if ((ValeriusKorrRecruited || PartyMemberIds.Contains(PartyCompanionIds.ValeriusKorr)) && !CenarioBCaveUnlocked)
+                CenarioBCaveUnlocked = true;
         }
     }
 }

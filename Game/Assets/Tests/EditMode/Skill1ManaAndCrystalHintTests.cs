@@ -279,11 +279,96 @@ namespace PlanetDiscover.Tests.EditMode
                 var checkBtn = overlay.LifeToast.Root.transform.Find("DismissRow").GetComponent<Button>();
                 Assert.IsNotNull(checkBtn);
                 Assert.IsTrue(checkBtn.targetGraphic.raycastTarget, "Checkbox precisa receber clique.");
+
+                // 2º aviso de vida baixa: Base marcada no mapa (com checkbox próprio)
+                Assert.IsNotNull(overlay.BaseRestToast, "2º aviso (Base no mapa) deve ser construído no overlay.");
+                overlay.ShowImmediateForCapture(CrystalHintKind.BaseRest, "N");
+                Assert.AreEqual(VitalCrystalHintRules.BaseRestVerb, overlay.BaseRestToast.Message.text);
+                Assert.AreEqual("N", overlay.BaseRestToast.Keycap.text);
+                Assert.AreEqual(VitalCrystalHintRules.DismissLabel,
+                    overlay.BaseRestToast.Root.transform.Find("DismissRow/DismissLabel").GetComponent<Text>().text);
             }
             finally
             {
                 UnityEngine.Object.DestroyImmediate(canvasGo);
             }
+        }
+
+        [Test]
+        public void LowHp_TriggersBothLifeShortcutAndOneTimeBaseReveal_WithDismissCheckboxAndMinimapMarker()
+        {
+            GameSettingsManager.ResetHintPreferencesToDefaults();
+            var t = new VitalCrystalHintTracker();
+            int revealEvents = 0;
+            t.OnBaseRevealTriggered += () => revealEvents++;
+
+            // Vida cheia: nada visível nem revelado
+            t.Tick(100, 100, 100, 100, false, false);
+            Assert.IsFalse(t.LifeVisible);
+            Assert.IsFalse(t.BaseRestVisible);
+            Assert.IsFalse(t.BaseMapRevealed);
+            Assert.AreEqual(0, revealEvents);
+
+            // 1ª queda de vida baixa: os 2 avisos aparecem juntos + revela a Base no mapa 1x
+            t.Tick(20, 100, 100, 100, false, false);
+            Assert.IsTrue(t.LifeVisible, "1º aviso (atalho de cura) deve aparecer.");
+            Assert.IsTrue(t.BaseRestVisible, "2º aviso (Base marcada no mapa) deve aparecer na 1ª vida baixa.");
+            Assert.IsTrue(t.BaseMapRevealed, "Base deve ficar marcada como revelada no mapa.");
+            Assert.IsTrue(GameSettingsManager.BaseHealHintTriggeredOnce);
+            Assert.AreEqual(1, revealEvents);
+
+            // Recupera e cai de novo: o 2º aviso da Base NÃO dispara uma 2ª vez (somente 1x), mas a Base segue revelada
+            t.Tick(100, 100, 100, 100, false, false);
+            Assert.IsFalse(t.BaseRestVisible);
+            t.Tick(15, 100, 100, 100, false, false);
+            Assert.IsTrue(t.LifeVisible, "1º aviso continua aparecendo até o jogador marcar 'Não visualizar mais'.");
+            Assert.IsFalse(t.BaseRestVisible, "2º aviso da Base só deve aparecer 1 vez.");
+            Assert.IsTrue(t.BaseMapRevealed, "Base permanece visível/marcada no mapa.");
+            Assert.AreEqual(1, revealEvents);
+
+            // Checkbox do 2º aviso persiste preferência
+            GameSettingsManager.SetShowBaseHealHint(false);
+            GameSettingsManager.ReloadHintPreferences();
+            Assert.IsFalse(GameSettingsManager.ShowBaseHealHint);
+
+            // Minimapa revela a névoa na Base e mantém o marcador BASE ativo
+            KharDunHudMinimap.ClearFogMemoryForTests();
+            var canvasGo = new GameObject("BaseMapTestCanvas", typeof(Canvas));
+            var heroGo = new GameObject("Hero");
+            try
+            {
+                var nav = new PlanetDiscover.Core.Navigation.WalkGridNavGraph(
+                    30, 30, 3.2f, 0.45f, (x, y) => true, (x, y) => 0);
+                heroGo.transform.position = new Vector3(10f, 0f, 10f);
+                var src = new StubBaseMinimapSource(nav, heroGo.transform);
+                var mm = KharDunHudMinimap.Build(canvasGo.transform, null, src);
+                Assert.IsFalse(mm.IsBaseRevealed);
+
+                mm.RevealAndMarkBase(80f, 80f);
+                Assert.IsTrue(mm.IsBaseRevealed, "RevealAndMarkBase deve marcar e revelar a Base no minimapa.");
+                var baseTag = mm.Root.transform.Find("Well/Mask/Markers/BaseTag");
+                Assert.IsNotNull(baseTag, "Tag 'BASE' deve existir no minimapa.");
+                Assert.IsTrue(baseTag.gameObject.activeSelf, "Mesmo longe da janela de zoom, a Base revelada fica visível na borda do minimapa.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(heroGo);
+                UnityEngine.Object.DestroyImmediate(canvasGo);
+                KharDunHudMinimap.ClearFogMemoryForTests();
+                GameSettingsManager.ResetHintPreferencesToDefaults();
+            }
+        }
+
+        private sealed class StubBaseMinimapSource : IKharDunMinimapSource
+        {
+            public PlanetDiscover.Core.Navigation.WalkGridNavGraph Nav { get; }
+            public string ZoneTitle => "Cratera da Nave";
+            public bool IsCave => false;
+            public Transform Hero { get; }
+            public Transform Partner => null;
+            public float CameraYawDegrees => 0f;
+            public StubBaseMinimapSource(PlanetDiscover.Core.Navigation.WalkGridNavGraph nav, Transform hero) { Nav = nav; Hero = hero; }
+            public void CollectMarkers(System.Collections.Generic.List<KharDunHudMinimap.Marker> into) { }
         }
     }
 }
