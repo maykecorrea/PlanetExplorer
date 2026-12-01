@@ -609,7 +609,7 @@ namespace PlanetDiscover.Presentation
 
             // Janela de visão (em células da textura com padding)
             float wellW = (_well.rect.width > 8f ? _well.rect.width : HudRightRailStyle.MinimapWellSize) - 4f;
-            float wellH = (_well.rect.height > 8f ? _well.rect.height : HudRightRailStyle.MinimapWellSize) - 4f; // máscara tem 2 px de recuo
+            float wellH = (_well.rect.height > 8f ? _well.rect.height : HudRightRailStyle.MinimapWellHeight) - 4f; // máscara tem 2 px de recuo
             float yaw = 0f;
             float centerX, centerY, pxPerCell, imgW, imgH;
             if (_mode == KharDunMinimapMode.Expanded)

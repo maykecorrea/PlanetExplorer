@@ -250,15 +250,19 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Aplica materiais AAA PBR (1024x1024 Albedo + Normal Map + Metallic/Smoothness +
-        /// Emissão Calibrada) em TODOS os MeshRenderers filhos de um modelo 3D instanciado do Blender!
-        /// Ignora o personagem principal (`HeroPlayer`) pois ele possui sua própria textura facial/armadura.
+        /// Aplica materiais AAA PBR (Albedo 2K + Normal 1K + Metallic/Smoothness real + Cavity AO +
+        /// Emissão HDR) em TODOS os personagens jogáveis (SkinnedMeshRenderer) e props/construções (MeshRenderer)!
         /// </summary>
         public static void UpgradeInstantiatedModel(GameObject root, string modelHint = "")
         {
             if (root == null) return;
+
+            // Personagens jogáveis (2 Protagonistas V2 + 22 Classes + 10 Lendários) usam SkinnedMeshRenderer + PBR 2K dedicado
+            if (UpgradeCharacterSkinnedRenderers(root, modelHint))
+                return;
+
             string rootLower = (root.name + " " + (modelHint ?? "")).ToLowerInvariant();
-            if (rootLower.Contains("heroplayer") || rootLower.Contains("hero_male_base"))
+            if (rootLower.Contains("heroplayer") || rootLower.Contains("hero_male_base") || rootLower.Contains("hero_female_base"))
                 return;
 
             var renderers = root.GetComponentsInChildren<MeshRenderer>(true);
@@ -283,6 +287,228 @@ namespace PlanetDiscover.Presentation
                 }
                 mr.sharedMaterials = upgraded;
             }
+        }
+
+        /// <summary>
+        /// Garante em runtime que TODOS os 34 personagens jogáveis (Hero_Male_Base, Hero_Female_Base,
+        /// 22 Classes Arcanas e 10 Heróis Lendários) recebam o pacote PBR 2K completo (BaseMap 2K,
+        /// NormalMap 1K, MetallicGlossMap real, Cavity OcclusionMap e EmissionMap HDR) no URP Lit.
+        /// </summary>
+        public static bool UpgradeCharacterSkinnedRenderers(GameObject root, string modelHint = "")
+        {
+            if (root == null) return false;
+            var skinned = root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            if (skinned == null || skinned.Length == 0) return false;
+
+            if (!TryResolveCharacterPbrTextureBasePath(root, modelHint, out string charKey, out string resourceBasePath))
+                return false;
+
+            Material charMat = GetOrCreateCharacterPbrMaterial(charKey, resourceBasePath);
+            if (charMat == null) return false;
+
+            for (int i = 0; i < skinned.Length; i++)
+            {
+                var smr = skinned[i];
+                if (smr == null) continue;
+                smr.shadowCastingMode = ShadowCastingMode.On;
+                smr.receiveShadows = true;
+                smr.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
+
+                var existing = smr.sharedMaterials;
+                if (existing == null || existing.Length <= 1)
+                {
+                    smr.sharedMaterial = charMat;
+                }
+                else
+                {
+                    var mats = new Material[existing.Length];
+                    for (int m = 0; m < existing.Length; m++)
+                        mats[m] = charMat;
+                    smr.sharedMaterials = mats;
+                }
+            }
+            return true;
+        }
+
+        private static bool TryResolveCharacterPbrTextureBasePath(
+            GameObject root,
+            string modelHint,
+            out string charKey,
+            out string resourceBasePath)
+        {
+            charKey = null;
+            resourceBasePath = null;
+
+            string hint = (modelHint ?? string.Empty).Replace('\\', '/').Trim();
+            string fileStem = ExtractLastPathSegment(hint);
+
+            // Também inspeciona nomes de materiais existentes nos SkinnedMeshRenderers (ex.: Mat_Legendary_02_ValeriusKorr)
+            string existingMatName = string.Empty;
+            var smr = root.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            if (smr != null && smr.sharedMaterial != null)
+                existingMatName = smr.sharedMaterial.name ?? string.Empty;
+
+            string probe = $"{fileStem}|{root.name}|{existingMatName}";
+
+            // 1) Classes Arcanas (Class_XX_*)
+            if (TryExtractPrefixedToken(probe, "Class_", out string classId))
+            {
+                charKey = classId;
+                resourceBasePath = $"Models/Characters/Classes/Textures/{classId}";
+                return true;
+            }
+
+            // 2) Heróis Lendários (Legendary_XX_*)
+            if (TryExtractPrefixedToken(probe, "Legendary_", out string legendId))
+            {
+                charKey = legendId;
+                resourceBasePath = $"Models/Characters/Legendaries/Textures/{legendId}";
+                return true;
+            }
+
+            // 3) Protagonistas Principais V2 (Hero_Female_Base / Hero_Male_Base)
+            string probeLower = probe.ToLowerInvariant();
+            if (probeLower.Contains("hero_female_base") || probeLower.Contains("hero_female_v2") || probeLower.Contains("aelira"))
+            {
+                charKey = "hero_female_v2";
+                resourceBasePath = "Textures/HeroPBR_V2/hero_female_v2";
+                return true;
+            }
+            if (probeLower.Contains("hero_male_base") || probeLower.Contains("hero_male_v2") || probeLower.Contains("heroplayer"))
+            {
+                charKey = "hero_male_v2";
+                resourceBasePath = "Textures/HeroPBR_V2/hero_male_v2";
+                return true;
+            }
+
+            return false;
+        }
+
+        private static string ExtractLastPathSegment(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return string.Empty;
+            int slash = path.LastIndexOf('/');
+            string seg = slash >= 0 ? path.Substring(slash + 1) : path;
+            int dot = seg.LastIndexOf('.');
+            return dot > 0 ? seg.Substring(0, dot) : seg;
+        }
+
+        private static bool TryExtractPrefixedToken(string text, string prefix, out string token)
+        {
+            token = null;
+            if (string.IsNullOrEmpty(text)) return false;
+            int idx = text.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
+            if (idx < 0) return false;
+            int end = idx + prefix.Length;
+            while (end < text.Length)
+            {
+                char c = text[end];
+                if (char.IsLetterOrDigit(c) || c == '_') end++;
+                else break;
+            }
+            if (end <= idx + prefix.Length) return false;
+            token = text.Substring(idx, end - idx);
+            // Remove sufixo "(Instance)" caso venha de material instanciado
+            if (token.EndsWith("_Instance", StringComparison.OrdinalIgnoreCase))
+                token = token.Substring(0, token.Length - "_Instance".Length);
+            return token.Length > prefix.Length;
+        }
+
+        private static Texture2D LoadCharacterResourceTexture(string resourcePath, int aniso = 8)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return null;
+            string cacheKey = "CHAR_TEX:" + resourcePath;
+            if (TextureCache.TryGetValue(cacheKey, out var cached)) return cached;
+
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex != null)
+            {
+                tex.filterMode = FilterMode.Trilinear;
+                tex.anisoLevel = aniso;
+            }
+            TextureCache[cacheKey] = tex;
+            return tex;
+        }
+
+        private static Material GetOrCreateCharacterPbrMaterial(string charKey, string resourceBasePath)
+        {
+            string cacheKey = "CHAR_PBR_2K_" + charKey;
+            if (MaterialCache.TryGetValue(cacheKey, out var cached) && cached != null)
+                return cached;
+
+            var albedo = LoadCharacterResourceTexture(resourceBasePath + "_albedo", aniso: 8);
+            if (albedo == null) return null;
+
+            var normal = LoadCharacterResourceTexture(resourceBasePath + "_normal", aniso: 4);
+            var metallicSmoothness = LoadCharacterResourceTexture(resourceBasePath + "_metallic_smoothness", aniso: 4);
+            var occlusion = LoadCharacterResourceTexture(resourceBasePath + "_occlusion", aniso: 4);
+            var emissive = LoadCharacterResourceTexture(resourceBasePath + "_emissive", aniso: 4);
+
+            var mat = new Material(GetLitTemplate());
+            mat.name = "AAA_CharPBR_" + charKey;
+            mat.SetFloat("_Surface", 0f);
+            mat.SetFloat("_Cull", 2f);
+            mat.SetInt("_ZWrite", 1);
+            mat.renderQueue = (int)RenderQueue.Geometry;
+
+            mat.SetTexture("_BaseMap", albedo);
+            mat.mainTexture = albedo;
+            mat.SetColor("_BaseColor", Color.white);
+            mat.color = Color.white;
+
+            mat.SetFloat("_EnvironmentReflections", 1.0f);
+            mat.SetFloat("_SpecularHighlights", 1.0f);
+
+            if (metallicSmoothness != null && mat.HasProperty("_MetallicGlossMap"))
+            {
+                mat.SetTexture("_MetallicGlossMap", metallicSmoothness);
+                mat.SetFloat("_Metallic", 1.0f);
+                mat.SetFloat("_Smoothness", 0.94f);
+                if (mat.HasProperty("_SmoothnessTextureChannel"))
+                    mat.SetFloat("_SmoothnessTextureChannel", 0f);
+                mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+            }
+            else
+            {
+                mat.DisableKeyword("_METALLICSPECGLOSSMAP");
+                mat.SetFloat("_Metallic", 0.34f);
+                mat.SetFloat("_Smoothness", 0.56f);
+            }
+
+            if (normal != null && mat.HasProperty("_BumpMap"))
+            {
+                mat.SetTexture("_BumpMap", normal);
+                if (mat.HasProperty("_BumpScale"))
+                    mat.SetFloat("_BumpScale", 1.15f);
+                mat.EnableKeyword("_NORMALMAP");
+            }
+            else
+            {
+                mat.DisableKeyword("_NORMALMAP");
+            }
+
+            if (occlusion != null && mat.HasProperty("_OcclusionMap"))
+            {
+                mat.SetTexture("_OcclusionMap", occlusion);
+                if (mat.HasProperty("_OcclusionStrength"))
+                    mat.SetFloat("_OcclusionStrength", 0.78f);
+            }
+
+            if (emissive != null && mat.HasProperty("_EmissionMap"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetTexture("_EmissionMap", emissive);
+                mat.SetColor("_EmissionColor", new Color(1.75f, 1.75f, 1.75f, 1f));
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
+            else
+            {
+                mat.DisableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", Color.black);
+            }
+
+            MaterialCache[cacheKey] = mat;
+            return mat;
         }
 
         private static readonly string[] Stage01ExtractedAssetIds =

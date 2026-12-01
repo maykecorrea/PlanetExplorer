@@ -112,6 +112,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_partyRosterChipsHost == null) return;
 
             var session = ResolveSession();
+            session?.SyncStoryPartySquadForChapter01();
             var roster = session != null ? session.GetAllRosterUnits() : null;
             if (roster == null || roster.Count == 0)
             {
@@ -120,7 +121,17 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             if (_unit != null && !roster.Contains(_unit))
-                roster.Insert(0, _unit);
+            {
+                if (string.Equals(_unit.UnitId, "hero_aria", StringComparison.OrdinalIgnoreCase) && roster.Count > 0)
+                {
+                    _unit = roster.Find(u => u != null && string.Equals(u.UnitId, "party_valerius", StringComparison.OrdinalIgnoreCase)) ?? roster[0];
+                    SyncHeroStageToCurrentUnit();
+                }
+                else
+                {
+                    roster.Insert(0, _unit);
+                }
+            }
 
             int activeCount = session != null ? session.PlayerSquad.Count : (roster.Count > 0 ? 1 : 0);
             int reserveCount = session != null ? session.ReserveSquad.Count : 0;

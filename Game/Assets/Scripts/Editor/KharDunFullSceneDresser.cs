@@ -615,7 +615,8 @@ namespace PlanetDiscover.EditorTools
 
                     case KharDunCenarioBSocketCategory.PuzzlePillar:
                         lib.SpawnProp("cavern_light_pillar_4sides", rootPuzzle.transform, pos, s.YawDegrees, 4.6f, false, true, new Color(1.0f, 0.86f, 0.36f) * 0.80f);
-                        lib.SpawnProp("prop_crystal_cluster", rootPuzzle.transform, WorldPosBAtWorldXZ(grid, pos.x + 1.8f, pos.z - 1.5f), s.YawDegrees + 35f, 1.45f, true, true, new Color(0.30f, 0.92f, 1.0f) * 1.15f);
+                        if (KharDunSceneRuntimeController.TryResolveCenarioBCrystalCornerPosition(s.Name, out Vector3 cornerPos, out float cornerYaw))
+                            lib.SpawnProp("prop_crystal_cluster", rootPuzzle.transform, WorldPosBAtWorldXZ(grid, cornerPos.x, cornerPos.z), cornerYaw, 1.25f, true, true, new Color(0.30f, 0.92f, 1.0f) * 0.95f);
                         CreateCrystalPointLight(rootPuzzle.transform, $"Light_{s.Name}", pos + Vector3.up * 3.8f, new Color(1.0f, 0.86f, 0.38f), 26f, 11.5f);
                         break;
 

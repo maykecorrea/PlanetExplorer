@@ -437,6 +437,9 @@ namespace PlanetDiscover.Presentation
 
             if (!string.IsNullOrEmpty(unit.UnitId) && _profiles.ContainsKey(unit.UnitId))
                 return unit.UnitId;
+            if (string.Equals(unit.UnitId, "party_valerius", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(unit.UnitId, PlanetDiscover.Core.Story.PartyCompanionIds.ValeriusKorr, StringComparison.OrdinalIgnoreCase))
+                return "grao_arquiteto_lamina";
 
             if (!string.IsNullOrEmpty(unit.ArcanaClassId) && _profiles.ContainsKey(unit.ArcanaClassId))
                 return unit.ArcanaClassId;

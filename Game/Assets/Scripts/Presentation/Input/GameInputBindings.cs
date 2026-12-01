@@ -159,9 +159,13 @@ namespace PlanetDiscover.Presentation.Input
                 if (ev != null && ev.currentSelectedGameObject != null)
                 {
                     var go = ev.currentSelectedGameObject;
-                    if (go.GetComponent<InputField>() != null) return true;
-                    var tmp = go.GetComponent("TMPro.TMP_InputField");
-                    if (tmp != null) return true;
+                    if (go.activeInHierarchy)
+                    {
+                        var legacyInput = go.GetComponent<InputField>();
+                        if (legacyInput != null && legacyInput.isActiveAndEnabled && legacyInput.interactable) return true;
+                        var tmp = go.GetComponent("TMPro.TMP_InputField") as Behaviour;
+                        if (tmp != null && tmp.isActiveAndEnabled) return true;
+                    }
                 }
 
                 var docs = UnityEngine.Object.FindObjectsByType<UIDocument>(FindObjectsInactive.Include, FindObjectsSortMode.None);
@@ -184,20 +188,26 @@ namespace PlanetDiscover.Presentation.Input
         private static bool IsUiToolkitTextInput(Focusable focused)
         {
             if (focused == null) return false;
-            if (focused is TextField || focused is IntegerField || focused is FloatField
-                || focused is LongField || focused is DoubleField || focused is Hash128Field)
-                return true;
             var ve = focused as VisualElement;
             if (ve == null) return false;
+            // Elemento oculto/fora da árvore visível nunca pode travar atalhos do jogo (ex.: tecla [F] na caverna).
+            if (ve.panel == null || !ve.visible) return false;
+            bool isText = false;
             var cur = ve;
             while (cur != null)
             {
-                if (cur is TextField || cur is IntegerField || cur is FloatField) return true;
-                if (cur.ClassListContains("unity-base-text-field") || cur.ClassListContains("unity-base-text-field__input"))
-                    return true;
+                if (cur.resolvedStyle.display == DisplayStyle.None || !cur.visible)
+                    return false;
+                if (!isText && (cur is TextField || cur is IntegerField || cur is FloatField
+                    || cur is LongField || cur is DoubleField || cur is Hash128Field
+                    || cur.ClassListContains("unity-base-text-field")
+                    || cur.ClassListContains("unity-base-text-field__input")))
+                {
+                    isText = true;
+                }
                 cur = cur.parent;
             }
-            return false;
+            return isText;
         }
 
         public static bool WasPressed(GameInputAction action)

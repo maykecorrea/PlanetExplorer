@@ -1808,23 +1808,23 @@ namespace PlanetDiscover.Presentation.UI
             bool hasRadarFrame = radarFrameTex != null;
             if (hasRadarFrame)
             {
-                // Sem borda rosa nem fundo externo: mantém APENAS o modal com a moldura de pedra esculpida!
+                // Sem nenhum painel/borda externa atrás: mantém APENAS o modal com a moldura de pedra esculpida!
                 col.style.backgroundColor = Color.clear;
                 SetBorderWidth(col.style, 0f);
-                col.style.paddingTop = 28;
-                col.style.paddingBottom = 22;
-                col.style.paddingLeft = 24;
-                col.style.paddingRight = 24;
+                col.style.paddingTop = 22;
+                col.style.paddingBottom = 18;
+                col.style.paddingLeft = 22;
+                col.style.paddingRight = 22;
 
-                // Sombra interna suave dentro da janela de pedra para destacar o radar e os textos
+                // Sombra interna contida estritamente dentro da janela vazada da pedra (nunca vaza fora da moldura)
                 var innerScrim = new VisualElement { pickingMode = PickingMode.Ignore };
                 innerScrim.style.position = Position.Absolute;
-                innerScrim.style.left = Length.Percent(8);
-                innerScrim.style.right = Length.Percent(8);
-                innerScrim.style.top = Length.Percent(6);
-                innerScrim.style.bottom = Length.Percent(5);
-                innerScrim.style.backgroundColor = new Color(0.012f, 0.018f, 0.044f, 0.80f);
-                SetBorderRadius(innerScrim.style, 6f);
+                innerScrim.style.left = Length.Percent(12);
+                innerScrim.style.right = Length.Percent(12);
+                innerScrim.style.top = Length.Percent(12);
+                innerScrim.style.bottom = Length.Percent(9);
+                innerScrim.style.backgroundColor = new Color(0.012f, 0.018f, 0.044f, 0.78f);
+                SetBorderRadius(innerScrim.style, 4f);
                 col.Add(innerScrim);
 
                 var frameBg = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -1832,7 +1832,7 @@ namespace PlanetDiscover.Presentation.UI
                 frameBg.style.left = 0; frameBg.style.top = 0; frameBg.style.right = 0; frameBg.style.bottom = 0;
                 frameBg.style.backgroundImage = new StyleBackground(radarFrameTex);
                 frameBg.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
-                frameBg.style.opacity = 0.98f;
+                frameBg.style.opacity = 1.0f;
                 col.Add(frameBg);
             }
             else

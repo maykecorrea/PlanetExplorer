@@ -113,6 +113,7 @@ namespace PlanetDiscover.Presentation.Party
             PartnerPortraitRig.ExcludeFromCamera(scene.TacticalCamera);
             EnsureUi(hudCanvasRoot);
             RestorePartyFromSave();
+            Session?.SyncStoryPartySquadForChapter01();
             HookMeditatingIntroCompleted(true);
         }
 
@@ -362,6 +363,7 @@ namespace PlanetDiscover.Presentation.Party
                 if (s.Party != null && !s.Party.Contains("party_valerius")) s.Party.TryAddMember("party_valerius", out _);
                 if (s.MainStory != null && !s.MainStory.RecruitedLegendaryIds.Contains(PartyCompanionIds.ValeriusLegendaryId))
                     s.MainStory.RecruitedLegendaryIds.Add(PartyCompanionIds.ValeriusLegendaryId);
+                s.EnsureValeriusKorrInPlayerSquad();
             }
             AdoptValeriusAsPartner(snapNearHero: false);
             Scene?.RefreshProgressVisuals(); // objetivo novo no rastreador (sem toast: a notícia é o modal)

@@ -96,6 +96,8 @@ namespace PlanetDiscover.Presentation.UI
             if (_externalSuppressed == suppressed) return;
             _externalSuppressed = suppressed;
             ApplyVisibilityState();
+            if (!suppressed)
+                UpdateRightDockClearance(forceImmediate: true);
         }
 
         /// <summary>
@@ -310,10 +312,10 @@ namespace PlanetDiscover.Presentation.UI
             if (_playlistDrawerGo != null) _playlistDrawerGo.SetActive(_isExpanded && _isPlaylistOpen);
         }
 
-        private void UpdateRightDockClearance()
+        private void UpdateRightDockClearance(bool forceImmediate = false)
         {
             _dockCheckTimer -= Time.unscaledDeltaTime;
-            if (_dockCheckTimer <= 0f)
+            if (forceImmediate || _dockCheckTimer <= 0f)
             {
                 _dockCheckTimer = 0.25f;
                 if (_cachedSideDock == null)

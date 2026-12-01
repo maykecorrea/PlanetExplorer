@@ -2188,6 +2188,23 @@ namespace PlanetDiscover.Presentation
             _surfaceRenderer?.SetWorldVisible(false);
             BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(true);
 
+            if (Application.isPlaying && Application.CanStreamedLevelBeLoaded(KharDunSceneRuntimeController.SceneNameA))
+            {
+                MapTransitionLoadingController.TransitionToScene(
+                    KharDunSceneRuntimeController.SceneNameA,
+                    "chapter01_khardun_surface",
+                    Session,
+                    beforeLoad: () =>
+                    {
+                        var res = Session.CompletePrologueAndLaunchChapter01();
+                        if (!res.Ok) Session.Log(res.Message);
+                        if (SaveRepo != null)
+                            SaveRepo.SaveToSlot(Session, 1, "Fase 1 — Khar-Dûn (Cratera da Nave)");
+                        KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                    });
+                return;
+            }
+
             Action launchCh01 = () =>
             {
                 var res = Session.CompletePrologueAndLaunchChapter01();
@@ -2197,13 +2214,8 @@ namespace PlanetDiscover.Presentation
                 if (SaveRepo != null)
                     SaveRepo.SaveToSlot(Session, 1, "Fase 1 — Khar-Dûn (Cratera da Nave)");
 
-                // Compartilha a sessão com a cena oficial AAA da Fase 1 e carrega Scene_KharDun_CenarioA!
+                // Compartilha a sessão com a cena oficial AAA da Fase 1
                 KharDunSceneRuntimeController.SharedPhase1Session = Session;
-                if (Application.isPlaying && Application.CanStreamedLevelBeLoaded(KharDunSceneRuntimeController.SceneNameA))
-                {
-                    SceneManager.LoadScene(KharDunSceneRuntimeController.SceneNameA);
-                    return;
-                }
 
                 // Fallback EditMode / cena única
                 _isTransitioningOutOfFrontend = false;
@@ -2281,7 +2293,7 @@ namespace PlanetDiscover.Presentation
                     if (Session.Chapter01Trilogy.CenarioBHiddenPortalActive)
                     {
                         targetScene = KharDunSceneRuntimeController.SceneNameC;
-                        loadingMapId = "chapter01_khardun_cavern";
+                        loadingMapId = "chapter01_khardun_cenarioC";
                     }
                     else if (Session.Chapter01Trilogy.CenarioBCaveUnlocked)
                     {
@@ -2292,10 +2304,7 @@ namespace PlanetDiscover.Presentation
                 if (Application.isPlaying && Application.CanStreamedLevelBeLoaded(targetScene))
                 {
                     AudioManager?.PlayBgm(GameBgmTrack.None, immediate: true);
-                    if (ExclusiveUI?.MapLoading != null)
-                        ExclusiveUI.MapLoading.TransitionToMap(Session, loadingMapId, () => SceneManager.LoadScene(targetScene));
-                    else
-                        SceneManager.LoadScene(targetScene);
+                    MapTransitionLoadingController.TransitionToScene(targetScene, loadingMapId, Session);
                     return;
                 }
             }
@@ -2307,10 +2316,7 @@ namespace PlanetDiscover.Presentation
             {
                 KharDunSceneRuntimeController.SharedPhase1Session = Session;
                 AudioManager?.PlayBgm(GameBgmTrack.None, immediate: true);
-                if (ExclusiveUI?.MapLoading != null)
-                    ExclusiveUI.MapLoading.TransitionToMap(Session, "mothership_hub", () => SceneManager.LoadScene("Scene_MotherShip_Base"));
-                else
-                    SceneManager.LoadScene("Scene_MotherShip_Base");
+                MapTransitionLoadingController.TransitionToScene("Scene_MotherShip_Base", "mothership_hub", Session);
                 return;
             }
 
@@ -2335,17 +2341,27 @@ namespace PlanetDiscover.Presentation
             _surfaceRenderer?.SetWorldVisible(false);
             BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(true);
 
+            if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("Scene_MotherShip_Base"))
+            {
+                MapTransitionLoadingController.TransitionToScene(
+                    "Scene_MotherShip_Base",
+                    "mothership_hub",
+                    Session,
+                    beforeLoad: () =>
+                    {
+                        var res = Session.CompleteChapter01AndBoardMotherShip(deck);
+                        if (!res.Ok) Session.Log(res.Message);
+                        KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                    });
+                return;
+            }
+
             Action enterShip = () =>
             {
                 var res = Session.CompleteChapter01AndBoardMotherShip(deck);
                 if (!res.Ok) Session.Log(res.Message);
 
                 KharDunSceneRuntimeController.SharedPhase1Session = Session;
-                if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("Scene_MotherShip_Base"))
-                {
-                    SceneManager.LoadScene("Scene_MotherShip_Base");
-                    return;
-                }
 
                 _isTransitioningOutOfFrontend = false;
                 BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(false);
@@ -2933,7 +2949,7 @@ namespace PlanetDiscover.Presentation
             KharDunSceneRuntimeController.SharedPhase1Session = Session;
             if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("Scene_MotherShip_Base"))
             {
-                SceneManager.LoadScene("Scene_MotherShip_Base");
+                MapTransitionLoadingController.TransitionToScene("Scene_MotherShip_Base", "mothership_hub", Session);
             }
         }
 

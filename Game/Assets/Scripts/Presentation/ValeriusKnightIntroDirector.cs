@@ -69,6 +69,27 @@ namespace PlanetDiscover.Presentation
             StandUpArmed(mentor, attachAmbient: false);
         }
 
+        /// <summary>
+        /// Equipa de forma idempotente a espada de lava de Valerius Korr (`void_greatsword` + `LavaBladeLook`,
+        /// escala 1,15×) na mão direita — usado tanto no 1º encontro no Cenário A quanto no parceiro em B/C.
+        /// </summary>
+        public static CharacterWeaponAttachmentController EquipValeriusLavaBlade(Transform actor)
+        {
+            if (actor == null) return null;
+            var weapons = actor.GetComponent<CharacterWeaponAttachmentController>()
+                ?? actor.gameObject.AddComponent<CharacterWeaponAttachmentController>();
+            bool alreadyLavaBlade = weapons.RightHandWeapon != null
+                && weapons.RightHandWeapon.GetComponent<LavaBladeLook>() != null;
+            weapons.AttachWeapons(ArmedWeaponPath);
+            if (weapons.RightHandWeapon != null && !alreadyLavaBlade)
+            {
+                // a espada do vídeo é enorme: 15% maior que a greatsword padrão na mão
+                weapons.RightHandWeapon.transform.localScale *= 1.15f;
+                LavaBladeLook.Apply(weapons.RightHandWeapon);
+            }
+            return weapons;
+        }
+
         /// <summary>Levanta: solta a pose de joelhos e põe a espada de lava na mão direita (acoplamento de armas do jogo).</summary>
         public static void StandUpArmed(Transform mentor, bool attachAmbient)
         {
@@ -84,14 +105,7 @@ namespace PlanetDiscover.Presentation
             if (attachAmbient)
                 ctrl = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(mentor.gameObject, HeroMotionState.IdleOrStop, 0.3f,
                     combatStance: true, optionalProfileId: "grao_arquiteto_lamina");
-            var weapons = mentor.GetComponent<CharacterWeaponAttachmentController>() ?? mentor.gameObject.AddComponent<CharacterWeaponAttachmentController>();
-            weapons.AttachWeapons(ArmedWeaponPath);
-            if (weapons.RightHandWeapon != null)
-            {
-                // a espada do vídeo é enorme: 15% maior que a greatsword padrão na mão
-                weapons.RightHandWeapon.transform.localScale *= 1.15f;
-                LavaBladeLook.Apply(weapons.RightHandWeapon);
-            }
+            EquipValeriusLavaBlade(mentor);
             if (ctrl != null)
             {
                 ctrl.SetCombatStance(true, playTransitionAnim: false);

@@ -405,14 +405,14 @@ namespace PlanetDiscover.Presentation.UI
             row.style.flexDirection = FlexDirection.Row;
             row.style.alignItems = Align.Center;
             row.style.justifyContent = Justify.SpaceBetween;
-            row.style.minHeight = 48;
+            row.style.minHeight = isEquipped ? 78 : 48;
             row.style.flexGrow = 1;
             row.style.flexShrink = 0;
             row.style.marginBottom = 5;
             row.style.paddingLeft = 8;
             row.style.paddingRight = 10;
-            row.style.paddingTop = 4;
-            row.style.paddingBottom = 4;
+            row.style.paddingTop = isEquipped ? 3 : 4;
+            row.style.paddingBottom = isEquipped ? 3 : 4;
             row.style.overflow = Overflow.Hidden;
             SetBorderRadius(row.style, 7f);
 
@@ -443,8 +443,8 @@ namespace PlanetDiscover.Presentation.UI
             leftZone.style.paddingRight = isEquipped ? 12 : 60; // sem silhueta central quando equipado: libera espaço para o texto inteiro
 
             var thumbBox = new VisualElement { name = $"equip_slot_thumb_{slot}", pickingMode = PickingMode.Ignore };
-            thumbBox.style.width = 36;
-            thumbBox.style.height = 36;
+            thumbBox.style.width = isEquipped ? 48 : 36;
+            thumbBox.style.height = isEquipped ? 48 : 36;
             thumbBox.style.marginRight = 10;
             thumbBox.style.flexShrink = 0;
             thumbBox.style.justifyContent = Justify.Center;
@@ -462,7 +462,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (tex != null)
                 {
                     var img = new VisualElement { pickingMode = PickingMode.Ignore };
-                    img.style.width = 30; img.style.height = 30;
+                    img.style.width = 42; img.style.height = 42;
                     img.style.backgroundImage = new StyleBackground(tex);
                     img.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
                     thumbBox.Add(img);
@@ -537,28 +537,28 @@ namespace PlanetDiscover.Presentation.UI
             }
             row.Add(centerWrap);
 
-            // ----- ZONA DIREITA: Destaque do item equipado + mini-stats (igual ao Print 1!) -----
+            // ----- ZONA DIREITA: Destaque ampliado do item equipado + mini-stats -----
             var rightZone = new VisualElement { pickingMode = PickingMode.Ignore };
             rightZone.style.flexDirection = FlexDirection.Row;
             rightZone.style.alignItems = Align.Center;
             rightZone.style.justifyContent = Justify.FlexEnd;
             rightZone.style.flexShrink = 0;
-            rightZone.style.minWidth = 132;
+            rightZone.style.minWidth = isEquipped ? 174 : 132;
 
             if (isEquipped)
             {
-                var heroPreviewWrap = new VisualElement { pickingMode = PickingMode.Ignore };
-                heroPreviewWrap.style.width = 44;
-                heroPreviewWrap.style.height = 44;
+                var heroPreviewWrap = new VisualElement { name = $"equip_slot_showcase_{slot}", pickingMode = PickingMode.Ignore };
+                heroPreviewWrap.style.width = 76;
+                heroPreviewWrap.style.height = 76;
                 heroPreviewWrap.style.position = Position.Relative;
                 heroPreviewWrap.style.justifyContent = Justify.Center;
                 heroPreviewWrap.style.alignItems = Align.Center;
-                heroPreviewWrap.style.marginRight = 8;
+                heroPreviewWrap.style.marginRight = 12;
 
-                // Leve brilho estrelado suave atrás do ícone em destaque (igual Print 1)
+                // Halo suave atrás do desenho ampliado da peça equipada
                 var starGlow = new VisualElement { pickingMode = PickingMode.Ignore };
                 starGlow.style.position = Position.Absolute;
-                starGlow.style.left = -6; starGlow.style.top = -6; starGlow.style.right = -6; starGlow.style.bottom = -6;
+                starGlow.style.left = -4; starGlow.style.top = -4; starGlow.style.right = -4; starGlow.style.bottom = -4;
                 starGlow.generateVisualContent += ctx =>
                     PaintEquippedShowcaseGlow(ctx.painter2D, starGlow.contentRect, useGoldStyle ? CosmicTheme.Gold : CosmicTheme.Cyan);
                 heroPreviewWrap.Add(starGlow);
@@ -566,8 +566,8 @@ namespace PlanetDiscover.Presentation.UI
                 var bigTex = ResolveItemIconTexture(equippedId);
                 if (bigTex != null)
                 {
-                    var bigImg = new VisualElement { pickingMode = PickingMode.Ignore };
-                    bigImg.style.width = 40; bigImg.style.height = 40;
+                    var bigImg = new VisualElement { name = $"equip_slot_showcase_img_{slot}", pickingMode = PickingMode.Ignore };
+                    bigImg.style.width = 72; bigImg.style.height = 72;
                     bigImg.style.backgroundImage = new StyleBackground(bigTex);
                     bigImg.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
                     heroPreviewWrap.Add(bigImg);

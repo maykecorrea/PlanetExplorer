@@ -29,9 +29,9 @@ namespace PlanetDiscover.Presentation.UI
         /// braços relaxados segurando a arma sem guarda de escudo fantasma e loop contínuo suave).
         /// </summary>
         public const string MenuShowcaseIdleClip = "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1";
-        /// <summary>Resolução do RenderTexture do palco 3D (4:5 nítido em tela cheia 1080p/1440p/4K).</summary>
-        public const int StageTextureWidth = 768;
-        public const int StageTextureHeight = 960;
+        /// <summary>Resolução AAA do RenderTexture do palco 3D (4:5 super-nítido em 1080p/1440p/4K).</summary>
+        public const int StageTextureWidth = 1024;
+        public const int StageTextureHeight = 1280;
         /// <summary>Fração da altura do RenderTexture (de cima) onde ficam os pés: exatamente em cima do centro iluminado da plataforma.</summary>
         public const float FeetViewportFromTop = 0.755f;
         /// <summary>Fração (de cima) onde fica o topo da cabeça.</summary>
@@ -41,11 +41,15 @@ namespace PlanetDiscover.Presentation.UI
         private float _yawDegrees = DefaultYawDegrees;
         private Light _keyLight;
         private Light _rimLight;
+        private Light _fillLight;
+        private ReflectionProbe _studioProbe;
+        private Cubemap _studioCubemap;
         private float _equipPulseRemaining;
         private const float EquipPulseDuration = 0.62f;
-        private const float BaseKeyIntensity = 1.45f;
-        private const float BaseRimIntensity = 0.65f;
-        private static readonly Color BaseRimColor = new Color(0.45f, 0.85f, 1.0f);
+        private const float BaseKeyIntensity = 1.72f;
+        private const float BaseRimIntensity = 1.30f;
+        private const float BaseFillIntensity = 0.68f;
+        private static readonly Color BaseRimColor = new Color(0.34f, 0.88f, 1.0f);
         private static readonly Color PulseRimColor = new Color(1.0f, 0.86f, 0.42f);
         private string _activeProfileId = "hero_prince_anu";
         private string _lastAppliedLoadoutSignature;
@@ -121,17 +125,27 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_renderTex == null)
             {
-                // MSAA 2x só quando a GPU suporta para este formato. Em GPUs/drivers sem 2x (ex.: Mesa llvmpipe,
-                // alguns contextos WebGL) a Unity criava o RT com 1 amostra, mas a câmera URP pedia 2 a cada frame:
-                // "RenderPass: Attachment 0 was created with 1 samples but 2 samples were requested".
-                var stageDesc = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 16) { msaaSamples = 2 };
-                // A Unity devolve a contagem que vai REALMENTE usar (llvmpipe: 4 quando se pede 2). Se não for
-                // exatamente 2, sem MSAA — senão o RT nasce com 4 e a URP pede 2 ("created with 4 samples but 2").
-                int stageMsaa = SystemInfo.GetRenderTextureSupportedMSAASampleCount(stageDesc) == 2 ? 2 : 1;
-                _renderTex = new RenderTexture(StageTextureWidth, StageTextureHeight, 16, RenderTextureFormat.ARGB32)
+                // MSAA 4x -> 2x -> 1x só quando a GPU suporta exatamente a contagem pedida para este formato.
+                // Em drivers sem MSAA compatível (ex.: Mesa llvmpipe, alguns contextos WebGL), faz fallback seguro para 1x.
+                int stageMsaa = 1;
+                var desc4 = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24) { msaaSamples = 4 };
+                if (SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc4) == 4)
+                {
+                    stageMsaa = 4;
+                }
+                else
+                {
+                    var desc2 = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24) { msaaSamples = 2 };
+                    if (SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc2) == 2)
+                        stageMsaa = 2;
+                }
+
+                _renderTex = new RenderTexture(StageTextureWidth, StageTextureHeight, 24, RenderTextureFormat.ARGB32)
                 {
                     name = "Hero3DStageRT",
-                    antiAliasing = stageMsaa
+                    antiAliasing = stageMsaa,
+                    filterMode = FilterMode.Bilinear,
+                    anisoLevel = 4
                 };
                 _renderTex.Create();
             }
@@ -153,6 +167,8 @@ namespace PlanetDiscover.Presentation.UI
             _stageCam.fieldOfView = StageFieldOfView;
             _stageCam.nearClipPlane = 0.1f;
             _stageCam.farClipPlane = 15f;
+            _stageCam.allowHDR = true;
+            _stageCam.allowMSAA = _renderTex != null && _renderTex.antiAliasing > 1;
             _stageCam.targetTexture = _renderTex;
             // Só renderiza automaticamente quando o menu estiver visível (economiza GPU e evita renders duplicados fora de ordem).
             _stageCam.enabled = _stageVisible;
@@ -161,30 +177,152 @@ namespace PlanetDiscover.Presentation.UI
             UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
             UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
 
-            // Luzes de estúdio no palco 3D (Key + Rim cósmico) — só acendem durante o render do palco!
+            // Rig de Estúdio Cinematográfico de 3 Pontos (Key quente + Rim ciano + Contra-Fill violeta/dourado)
+            // TODAS as luzes ficam desligadas fora do render do palco para nunca afetar a cena do mundo!
             var keyLightGo = new GameObject("StageKeyLight");
             keyLightGo.transform.SetParent(_stageRoot.transform, false);
-            keyLightGo.transform.localRotation = Quaternion.Euler(32f, -150f, 0f);
+            keyLightGo.transform.localRotation = Quaternion.Euler(34f, -148f, 0f);
             var kl = keyLightGo.AddComponent<Light>();
             kl.type = LightType.Directional;
-            kl.intensity = 1.45f;
-            kl.color = new Color(0.98f, 0.96f, 0.92f);
+            kl.intensity = BaseKeyIntensity;
+            kl.color = new Color(1.00f, 0.96f, 0.90f);
             kl.shadows = LightShadows.None;
             kl.enabled = false;
             _keyLight = kl;
 
             var rimLightGo = new GameObject("StageRimLight");
             rimLightGo.transform.SetParent(_stageRoot.transform, false);
-            rimLightGo.transform.localRotation = Quaternion.Euler(18f, 32f, 0f);
+            rimLightGo.transform.localRotation = Quaternion.Euler(16f, 34f, 0f);
             var rl = rimLightGo.AddComponent<Light>();
             rl.type = LightType.Directional;
-            rl.intensity = 0.65f;
-            rl.color = new Color(0.45f, 0.85f, 1.0f);
+            rl.intensity = BaseRimIntensity;
+            rl.color = BaseRimColor;
             rl.shadows = LightShadows.None;
             rl.enabled = false;
             _rimLight = rl;
 
+            var fillLightGo = new GameObject("StageFillLight");
+            fillLightGo.transform.SetParent(_stageRoot.transform, false);
+            fillLightGo.transform.localRotation = Quaternion.Euler(-16f, 136f, 0f);
+            var fl = fillLightGo.AddComponent<Light>();
+            fl.type = LightType.Directional;
+            fl.intensity = BaseFillIntensity;
+            fl.color = new Color(0.76f, 0.66f, 0.98f);
+            fl.shadows = LightShadows.None;
+            fl.enabled = false;
+            _fillLight = fl;
+
+            // Cubemap HDR procedural de estúdio cósmico (softbox superior + painel dourado + faixa ciano)
+            // para reflexos metálicos realistas nas armaduras PBR 2K sem custo de render em tempo real!
+            EnsureStudioReflectionProbe();
+
             SpawnOrRefreshHeroModelForProfile("Models/Characters/Hero_Male_Base", "hero_prince_anu");
+        }
+
+        private void EnsureStudioReflectionProbe()
+        {
+            if (_stageRoot == null || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                return;
+
+            if (_studioCubemap == null)
+                _studioCubemap = BuildProceduralStudioCubemap(64);
+
+            if (_studioProbe == null && _studioCubemap != null)
+            {
+                var probeGo = new GameObject("StageStudioReflectionProbe");
+                probeGo.transform.SetParent(_stageRoot.transform, false);
+                probeGo.transform.localPosition = new Vector3(0f, 1.15f, 0f);
+                _studioProbe = probeGo.AddComponent<ReflectionProbe>();
+                _studioProbe.mode = UnityEngine.Rendering.ReflectionProbeMode.Custom;
+                _studioProbe.customBakedTexture = _studioCubemap;
+                _studioProbe.size = new Vector3(14f, 14f, 14f);
+                _studioProbe.intensity = 1.35f;
+                _studioProbe.boxProjection = false;
+                _studioProbe.importance = 100;
+            }
+        }
+
+        private static Cubemap BuildProceduralStudioCubemap(int size)
+        {
+            var cm = new Cubemap(size, TextureFormat.RGBA32, true)
+            {
+                name = "Hero3DStudioHDRCubemap",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Trilinear
+            };
+
+            Vector3 keyDir = new Vector3(0.55f, 0.68f, 0.48f).normalized;
+            Vector3 rimDir = new Vector3(-0.68f, 0.42f, -0.60f).normalized;
+            Vector3 fillDir = new Vector3(-0.55f, -0.18f, 0.81f).normalized;
+            Vector3 topDir = Vector3.up;
+
+            var faces = new[]
+            {
+                CubemapFace.PositiveX, CubemapFace.NegativeX,
+                CubemapFace.PositiveY, CubemapFace.NegativeY,
+                CubemapFace.PositiveZ, CubemapFace.NegativeZ
+            };
+
+            var pixels = new Color[size * size];
+            for (int f = 0; f < faces.Length; f++)
+            {
+                CubemapFace face = faces[f];
+                for (int y = 0; y < size; y++)
+                {
+                    float v = ((y + 0.5f) / size) * 2f - 1f;
+                    for (int x = 0; x < size; x++)
+                    {
+                        float u = ((x + 0.5f) / size) * 2f - 1f;
+                        Vector3 dir = CubemapFaceDirection(face, u, v);
+
+                        // Gradiente base de estúdio cósmico escuro (topo azul-safira suave -> piso obsidiana)
+                        float up = Mathf.Clamp01(dir.y * 0.5f + 0.5f);
+                        Color baseCol = Color.Lerp(
+                            new Color(0.06f, 0.08f, 0.14f, 1f),
+                            new Color(0.18f, 0.24f, 0.36f, 1f),
+                            up);
+
+                        // Softbox de teto (realce amplo em ombros, capacetes e lâminas)
+                        float topSoft = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, topDir)), 5f);
+                        baseCol += new Color(0.75f, 0.82f, 0.94f, 0f) * (topSoft * 0.85f);
+
+                        // Painel Key quente (brilho dourado-pérola em metais)
+                        float keySpot = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, keyDir)), 10f);
+                        baseCol += new Color(1.00f, 0.92f, 0.76f, 0f) * (keySpot * 1.15f);
+
+                        // Faixa Rim ciano-celestial (recorte de silhueta em bordas metálicas)
+                        float rimStrip = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, rimDir)), 8f);
+                        baseCol += new Color(0.28f, 0.88f, 1.00f, 0f) * (rimStrip * 1.05f);
+
+                        // Rebote violeta-âmbar sutil
+                        float fillBounce = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, fillDir)), 6f);
+                        baseCol += new Color(0.46f, 0.36f, 0.70f, 0f) * (fillBounce * 0.48f);
+
+                        baseCol.r = Mathf.Clamp01(baseCol.r);
+                        baseCol.g = Mathf.Clamp01(baseCol.g);
+                        baseCol.b = Mathf.Clamp01(baseCol.b);
+                        baseCol.a = 1f;
+                        pixels[y * size + x] = baseCol;
+                    }
+                }
+                cm.SetPixels(pixels, face);
+            }
+
+            cm.Apply(updateMipmaps: true, makeNoLongerReadable: true);
+            return cm;
+        }
+
+        private static Vector3 CubemapFaceDirection(CubemapFace face, float u, float v)
+        {
+            switch (face)
+            {
+                case CubemapFace.PositiveX: return new Vector3(1f, -v, -u).normalized;
+                case CubemapFace.NegativeX: return new Vector3(-1f, -v, u).normalized;
+                case CubemapFace.PositiveY: return new Vector3(u, 1f, v).normalized;
+                case CubemapFace.NegativeY: return new Vector3(u, -1f, -v).normalized;
+                case CubemapFace.PositiveZ: return new Vector3(u, -v, 1f).normalized;
+                default:                    return new Vector3(-u, -v, -1f).normalized;
+            }
         }
 
         public void SpawnOrRefreshHeroModelForProfile(string characterResourcePath, string profileOrClassId, CombatUnitState unit = null)
@@ -200,6 +338,7 @@ namespace PlanetDiscover.Presentation.UI
                     _weaponController.ApplyLoadoutForUnit(unit, _activeProfileId);
                 else
                     _weaponController.ApplyLoadoutForProfile(_activeProfileId);
+                BindHeroRenderersToStudioProbe(_heroInstance);
             }
             var anim = _heroInstance != null ? _heroInstance.GetComponent<HeroAnimationController>() : null;
             if (anim != null)
@@ -240,6 +379,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
 
                 _weaponController.ApplyLoadoutForUnit(unit, _activeProfileId);
+                BindHeroRenderersToStudioProbe(_heroInstance);
                 _lastAppliedLoadoutSignature = sig;
             }
 
@@ -337,6 +477,7 @@ namespace PlanetDiscover.Presentation.UI
                 _heroInstance.transform.localRotation = Quaternion.Euler(0f, _yawDegrees, 0f);
                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(_heroInstance, characterResourcePath);
                 HeroRuntimeSpawnAndLocomotion.PrepareCharacterRenderersAndAnimator(_heroInstance);
+                BindHeroRenderersToStudioProbe(_heroInstance);
             }
             else
             {
@@ -365,6 +506,7 @@ namespace PlanetDiscover.Presentation.UI
                                     ?? _heroInstance.AddComponent<CharacterWeaponAttachmentController>();
             }
             _weaponController.AttachWeapons(weaponResourcePath, offHandResourcePath, isOffhandShield);
+            BindHeroRenderersToStudioProbe(_heroInstance);
         }
 
         public void RotateCharacter(float deltaDegrees)
@@ -376,19 +518,34 @@ namespace PlanetDiscover.Presentation.UI
                 RenderSingleFrame();
         }
 
+        private void BindHeroRenderersToStudioProbe(GameObject root)
+        {
+            if (root == null || _stageRoot == null) return;
+            Transform anchor = _studioProbe != null ? _studioProbe.transform : _stageRoot.transform;
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                r.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.BlendProbes;
+                r.probeAnchor = anchor;
+            }
+        }
+
         public void RenderSingleFrame()
         {
             if (_stageCam == null || _renderTex == null || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
                 return;
             bool keyWas = _keyLight != null && _keyLight.enabled;
             bool rimWas = _rimLight != null && _rimLight.enabled;
+            bool fillWas = _fillLight != null && _fillLight.enabled;
             if (_keyLight != null) _keyLight.enabled = true;
             if (_rimLight != null) _rimLight.enabled = true;
+            if (_fillLight != null) _fillLight.enabled = true;
             try { _stageCam.Render(); }
             finally
             {
                 if (_keyLight != null) _keyLight.enabled = keyWas;
                 if (_rimLight != null) _rimLight.enabled = rimWas;
+                if (_fillLight != null) _fillLight.enabled = fillWas;
             }
         }
 
@@ -399,6 +556,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (_keyLight != null) _keyLight.enabled = true;
                 if (_rimLight != null) _rimLight.enabled = true;
+                if (_fillLight != null) _fillLight.enabled = true;
             }
         }
 
@@ -408,6 +566,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (_keyLight != null) _keyLight.enabled = false;
                 if (_rimLight != null) _rimLight.enabled = false;
+                if (_fillLight != null) _fillLight.enabled = false;
             }
         }
 
@@ -490,6 +649,11 @@ namespace PlanetDiscover.Presentation.UI
             UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
             UnityEngine.Rendering.RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
             if (_stageRoot != null) SafeDestroy(_stageRoot);
+            if (_studioCubemap != null)
+            {
+                SafeDestroy(_studioCubemap);
+                _studioCubemap = null;
+            }
             if (_renderTex != null)
             {
                 _renderTex.Release();

@@ -168,8 +168,17 @@ namespace PlanetDiscover.Presentation
             };
         }
 
+        private static bool IsValeriusKorrPartner(string profileId, string actorName)
+        {
+            string combined = ((profileId ?? string.Empty) + "|" + (actorName ?? string.Empty)).ToLowerInvariant();
+            return combined.Contains("valerius")
+                || combined.Contains("korr")
+                || combined.Contains("grao_arquiteto")
+                || combined.Contains("grao_arconte");
+        }
+
         /// <summary>
-        /// Inicializa animação padrão e aterramento real em um parceiro já presente na cena (ex: Valerius Korr).
+        /// Inicializa animação padrão, arma equipada na mão e aterramento real em um parceiro já presente na cena (ex: Valerius Korr).
         /// </summary>
         public static HeroAnimationController ConfigureExistingPartnerActor(
             Transform partnerTransform,
@@ -189,6 +198,18 @@ namespace PlanetDiscover.Presentation
             if (!string.IsNullOrEmpty(profileId))
                 anim.ApplyProfile(profileId, combatStance: false);
             anim.SetCombatStance(false, playTransitionAnim: false);
+
+            // Garante a espada equipada na mão direita do parceiro (Valerius Korr = Espada de Lava; demais = loadout do perfil)
+            if (IsValeriusKorrPartner(profileId, partnerTransform.name))
+            {
+                ValeriusKnightIntroDirector.EquipValeriusLavaBlade(partnerTransform);
+            }
+            else if (!string.IsNullOrEmpty(profileId))
+            {
+                var wpn = partnerTransform.GetComponent<CharacterWeaponAttachmentController>()
+                    ?? partnerTransform.gameObject.AddComponent<CharacterWeaponAttachmentController>();
+                wpn.ApplyLoadoutForProfile(profileId);
+            }
 
             footOffsetY = ComputeFootOffsetY(partnerTransform);
             float groundY = SampleGroundY(partnerTransform.position, fallbackGroundY, partnerTransform, ignoreOther);
@@ -239,7 +260,10 @@ namespace PlanetDiscover.Presentation
                 skinned[i].updateWhenOffscreen = true;
                 skinned[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                 skinned[i].receiveShadows = true;
+                skinned[i].reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.BlendProbes;
             }
+
+            AAAVisualMaterialUpgrader.UpgradeCharacterSkinnedRenderers(go, go.name);
 
             var animator = go.GetComponentInChildren<Animator>(true);
             if (animator != null)

@@ -1217,6 +1217,7 @@ namespace PlanetDiscover.Backend
 
             if (PlayerSquad != null && PlayerSquad.Count > 0)
                 PlayerSquad[0].Name = cleanName;
+            RemoveLegacyStarterMockAllyFromSquad();
             if (MainStory != null)
             {
                 MainStory.ProtagonistCustomName = cleanName;
@@ -4634,6 +4635,7 @@ namespace PlanetDiscover.Backend
                 while (Party.Count > 1)
                     Party.TryRemoveLastAlly(out _);
             }
+            SyncStoryPartySquadForChapter01();
 
             if (Chapter01.CurrentDialogueLine != null && !string.IsNullOrEmpty(Chapter01.CurrentDialogueLine.VideoCueId))
                 OnChapter01VideoCue?.Invoke(Chapter01.CurrentDialogueLine.VideoCueId);
@@ -4860,6 +4862,144 @@ namespace PlanetDiscover.Backend
             {
                 Party.TryAddMember("party_valerius", out _);
             }
+            if (Chapter01Trilogy != null)
+                Chapter01Trilogy.RecruitValeriusKorrAtEastGate();
+
+            EnsureValeriusKorrInPlayerSquad();
+        }
+
+        private void RemoveLegacyStarterMockAllyFromSquad()
+        {
+            if (PlayerSquad != null)
+                PlayerSquad.RemoveAll(u => u != null && string.Equals(u.UnitId, "hero_aria", StringComparison.OrdinalIgnoreCase));
+            if (ReserveSquad != null)
+                ReserveSquad.RemoveAll(u => u != null && string.Equals(u.UnitId, "hero_aria", StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static bool IsValeriusKorrUnit(CombatUnitState u)
+        {
+            if (u == null) return false;
+            if (string.Equals(u.UnitId, "party_valerius", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(u.UnitId, PartyCompanionIds.ValeriusKorr, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(u.ArcanaClassId, PartyCompanionIds.ValeriusLegendaryId, StringComparison.OrdinalIgnoreCase))
+                return true;
+            return !string.IsNullOrEmpty(u.Name) && u.Name.IndexOf("Valerius", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>
+        /// Mantém <see cref="PlayerSquad"/> coerente com a narrativa real do Capítulo I:
+        /// remove o mock legado "Aria (Bio-Maga)" em saves/campanhas reais e garante o verdadeiro Valerius Korr
+        /// no grupo ativo (inclusive migrando saves antigos onde o slot 2 ainda aparecia como Aria).
+        /// </summary>
+        public void SyncStoryPartySquadForChapter01()
+        {
+            bool valeriusRecruited =
+                (Chapter01Trilogy != null && (Chapter01Trilogy.ValeriusKorrRecruited || Chapter01Trilogy.IsPartyMember(PartyCompanionIds.ValeriusKorr)))
+                || (Party != null && Party.Contains("party_valerius"))
+                || (MainStory != null && MainStory.RecruitedLegendaryIds != null
+                    && MainStory.RecruitedLegendaryIds.Contains(PartyCompanionIds.ValeriusLegendaryId));
+
+            if (valeriusRecruited)
+            {
+                EnsureValeriusKorrInPlayerSquad();
+                return;
+            }
+
+            bool inRealCampaign =
+                IsInChapter01KharDun
+                || (Journey != null && (Journey.HeroCreated || Journey.CurrentStage == PlayerJourneyStage.Chapter01_KharDun));
+            if (inRealCampaign)
+                RemoveLegacyStarterMockAllyFromSquad();
+        }
+
+        public CombatUnitState EnsureValeriusKorrInPlayerSquad()
+        {
+            if (Party != null && !Party.Contains("party_valerius"))
+                Party.TryAddMember("party_valerius", out _);
+            if (MainStory != null && MainStory.RecruitedLegendaryIds != null
+                && !MainStory.RecruitedLegendaryIds.Contains(PartyCompanionIds.ValeriusLegendaryId))
+                MainStory.RecruitedLegendaryIds.Add(PartyCompanionIds.ValeriusLegendaryId);
+
+            CombatUnitState existing = PlayerSquad?.Find(IsValeriusKorrUnit) ?? ReserveSquad?.Find(IsValeriusKorrUnit);
+            if (existing != null)
+            {
+                existing.UnitId = "party_valerius";
+                existing.Name = PartyCompanionIds.ValeriusDisplayName;
+                if (string.IsNullOrEmpty(existing.ArcanaClassId))
+                    existing.ArcanaClassId = PartyCompanionIds.ValeriusLegendaryId;
+                RemoveLegacyStarterMockAllyFromSquad();
+                return existing;
+            }
+
+            CombatUnitState leader = PlayerSquad != null && PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
+            int targetLv = leader != null ? Math.Max(1, leader.Level) : 1;
+
+            // Save antigo tinha "hero_aria" ocupando o 2º slot: converte preservando nível/pontos/itens do jogador!
+            CombatUnitState legacyAria = PlayerSquad?.Find(u => u != null && string.Equals(u.UnitId, "hero_aria", StringComparison.OrdinalIgnoreCase))
+                                         ?? ReserveSquad?.Find(u => u != null && string.Equals(u.UnitId, "hero_aria", StringComparison.OrdinalIgnoreCase));
+            if (legacyAria != null)
+            {
+                legacyAria.UnitId = "party_valerius";
+                legacyAria.Name = PartyCompanionIds.ValeriusDisplayName;
+                legacyAria.ActiveJob = JobType.Vanguard;
+                legacyAria.SecondaryJob = JobType.StarPaladin;
+                legacyAria.ArcanaClassId = PartyCompanionIds.ValeriusLegendaryId;
+                legacyAria.BaseMaxHp = Math.Max(legacyAria.BaseMaxHp, 135);
+                legacyAria.BaseMaxMp = Math.Max(legacyAria.BaseMaxMp, 45);
+                legacyAria.BaseAtk = Math.Max(legacyAria.BaseAtk, 26);
+                legacyAria.BaseDef = Math.Max(legacyAria.BaseDef, 18);
+                legacyAria.BaseSpeed = Math.Max(legacyAria.BaseSpeed, 13);
+                if (legacyAria.CurrentHp <= 0 || legacyAria.CurrentHp > legacyAria.MaxHp)
+                    legacyAria.CurrentHp = legacyAria.MaxHp;
+                if (legacyAria.CurrentMp > legacyAria.MaxMp)
+                    legacyAria.CurrentMp = legacyAria.MaxMp;
+                if (legacyAria.UnlockedSkillIds == null)
+                    legacyAria.UnlockedSkillIds = new List<string>();
+                string[] valSkills = { "skill_basic_strike", "leg_orl_solar_cleave", "leg_orl_void_siphon", "leg_orl_armor_shatter", "leg_orl_trinity_blade" };
+                for (int i = 0; i < valSkills.Length; i++)
+                    if (!legacyAria.UnlockedSkillIds.Contains(valSkills[i]))
+                        legacyAria.UnlockedSkillIds.Add(valSkills[i]);
+                return legacyAria;
+            }
+
+            var valerius = new CombatUnitState
+            {
+                UnitId = "party_valerius",
+                Name = PartyCompanionIds.ValeriusDisplayName,
+                IsPlayerTeam = true,
+                Level = targetLv,
+                ActiveJob = JobType.Vanguard,
+                SecondaryJob = JobType.StarPaladin,
+                ArcanaClassId = PartyCompanionIds.ValeriusLegendaryId,
+                BaseMaxHp = 135,
+                CurrentHp = 135,
+                BaseMaxMp = 45,
+                CurrentMp = 45,
+                BaseAtk = 26,
+                BaseMag = 14,
+                BaseDef = 18,
+                BaseSpeed = 13,
+                JobPoints = 120,
+                Position = new TileCoord(-1, 0),
+                UnlockedSkillIds = new List<string>
+                {
+                    "skill_basic_strike",
+                    "leg_orl_solar_cleave",
+                    "leg_orl_void_siphon",
+                    "leg_orl_armor_shatter",
+                    "leg_orl_trinity_blade"
+                }
+            };
+            valerius.CurrentHp = valerius.MaxHp;
+            valerius.CurrentMp = valerius.MaxMp;
+            ExperienceSystem.GrantJobPoints(valerius, JobType.Vanguard, 150);
+
+            if (PlayerSquad != null && PlayerSquad.Count < MaxActivePartySize)
+                PlayerSquad.Add(valerius);
+            else if (ReserveSquad != null)
+                ReserveSquad.Add(valerius);
+
+            return valerius;
         }
 
         private ActionResult StartChapter01CustomArena(
@@ -5202,6 +5342,7 @@ namespace PlanetDiscover.Backend
             DailyMissionSystem.EnsureBoardForDay(DailyMissions, Clock.Day, Galaxy.GalaxySeed);
             PlayerSquad.Clear();
             if (squad != null && squad.Count > 0) PlayerSquad.AddRange(squad);
+            SyncStoryPartySquadForChapter01();
             BindInventoryEvents();
             RecalculateInventoryMaxWeight();
             Events.RestoreEvent(activeEvent);

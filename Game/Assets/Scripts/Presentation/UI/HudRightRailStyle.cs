@@ -33,15 +33,16 @@ namespace PlanetDiscover.Presentation.UI
         public const float TopToggleHeight = 44f;
         public const float RightMargin = PadL;
 
-        // ===== Minimapa =====
-        public const float MinimapWellSize = 208f;
+        // ===== Minimapa (colado no topo da página e +10% mais largo na lateral) =====
+        public const float MinimapWellSize = 232f;                                                       // 208 -> 232 (+10,7% largura total)
+        public const float MinimapWellHeight = 268f;                                                     // ocupa o topo liberado mantendo base em 320
         public const float MinimapHeaderHeight = 20f;
-        public const float MinimapWidth = PadS + MinimapWellSize + PadS;                               // 224
-        public const float MinimapHeight = PadS + MinimapHeaderHeight + PadS + MinimapWellSize + PadS; // 252
-        public const float MinimapTop = TopToggleTop + TopToggleHeight + PadS;                         // 68
+        public const float MinimapWidth = PadS + MinimapWellSize + PadS;                                 // 248 (antes 224)
+        public const float MinimapHeight = PadS + MinimapHeaderHeight + PadS + MinimapWellHeight + PadS; // 312 (antes 252)
+        public const float MinimapTop = PadS;                                                            // 8 (topo da página, sem vão morto)
 
         // ===== Feed de loot =====
-        public const float LootTop = MinimapTop + MinimapHeight + PadL;                                 // 336
+        public const float LootTop = MinimapTop + MinimapHeight + PadL;                                  // 336
         public const float LootWidth = 480f;   // largura MÁXIMA das linhas do feed (cada linha é sob medida)
         public const float LootTabHeight = 34f;
 

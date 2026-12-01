@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Presentation.UI
@@ -31,9 +32,12 @@ namespace PlanetDiscover.Presentation.UI
         private static readonly Dictionary<string, MapLoadingScreenMetadata> Catalog =
             new Dictionary<string, MapLoadingScreenMetadata>(StringComparer.OrdinalIgnoreCase);
 
+        private static MapTransitionLoadingController _globalInstance;
+
         private UIThemeAndPanelManager _ui;
         private PartyAssetPreloader _preloader;
 
+        // UI Toolkit overlay (usado em transições dentro de PlanetDiscover.unity)
         private VisualElement _overlay;
         private VisualElement _artBackground;
         private Label _chapterLabel;
@@ -42,10 +46,35 @@ namespace PlanetDiscover.Presentation.UI
         private Label _stageLabel;
         private VisualElement _barFill;
         private Label _pctLabel;
+
+        // uGUI DontDestroyOnLoad overlay (sobrevive a SceneManager.LoadSceneAsync entre TODAS as cenas!)
+        private bool _isGlobalHost;
+        private Canvas _globalCanvas;
+        private CanvasGroup _globalGroup;
+        private UnityEngine.UI.RawImage _globalArtImage;
+        private UnityEngine.UI.AspectRatioFitter _globalArtFitter;
+        private UnityEngine.UI.Image _globalFallbackBg;
+        private UnityEngine.UI.Image _globalTopBorder;
+        private UnityEngine.UI.Text _globalChapterText;
+        private UnityEngine.UI.Text _globalTitleText;
+        private UnityEngine.UI.Text _globalLoreText;
+        private RectTransform _globalBarFillRt;
+        private UnityEngine.UI.Image _globalBarFillImg;
+        private UnityEngine.UI.Text _globalStageText;
+        private UnityEngine.UI.Text _globalPctText;
+
         private bool _isTransitioning;
 
         public bool IsTransitioning => _isTransitioning;
         public string LastLoadedMapId { get; private set; }
+        public static MapTransitionLoadingController GlobalInstance => _globalInstance;
+        public static bool IsAnyTransitioning => _globalInstance != null && _globalInstance._isTransitioning;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticsOnPlay()
+        {
+            _globalInstance = null;
+        }
 
         static MapTransitionLoadingController()
         {
@@ -65,6 +94,9 @@ namespace PlanetDiscover.Presentation.UI
             Register("chapter01_khardun_cavern", "CAPÍTULO I · MAPA 2", "KHAR-DÛN — CAVERNA DOS 4 PILARES",
                 "Observe os símbolos gravados no chão (Direita → Esquerda) antes de girar os 4 Pilares de Luz — errar desperta os Monstros de Pedra.",
                 "Textures/UI/Loading/loading_khardun_cavern", new Color(0.32f, 0.90f, 1.0f));
+            Register("chapter01_khardun_cenarioC", "CAPÍTULO I · MAPA 3", "KHAR-DÛN — CIDADE DO KOOR & COLOSSO",
+                "Atravesse a Cidade Subterrânea do Koor, abasteça-se com O Anão e enfrente o Colosso Subterrâneo pelo Cristal da Matéria.",
+                "Textures/UI/Loading/loading_khardun_cavern", new Color(0.98f, 0.42f, 0.24f));
 
             Register("planet_oceania", "CAPÍTULO II", "VAEL-MORA — CIDADELA SUBMERSA",
                 "As ruínas afundadas de Vael-Mora guardam o Cristal da Chama Solar — e o destino do Portador.",
@@ -446,8 +478,402 @@ namespace PlanetDiscover.Presentation.UI
             float clamped = Mathf.Clamp01(normalized01);
             if (_barFill != null) _barFill.style.width = Length.Percent(clamped * 100f);
             if (_pctLabel != null) _pctLabel.text = $"{Mathf.RoundToInt(clamped * 100f)}%";
-            if (_stageLabel != null && !string.IsNullOrEmpty(message))
-                _stageLabel.text = LocalizationCatalog.TranslateText(message, GameSettingsManager.CurrentLanguage);
+            string translated = !string.IsNullOrEmpty(message)
+                ? LocalizationCatalog.TranslateText(message, GameSettingsManager.CurrentLanguage)
+                : null;
+            if (_stageLabel != null && translated != null)
+                _stageLabel.text = translated;
+
+            if (_globalBarFillRt != null)
+                _globalBarFillRt.anchorMax = new Vector2(clamped, 1f);
+            if (_globalPctText != null)
+                _globalPctText.text = $"{Mathf.RoundToInt(clamped * 100f)}%";
+            if (_globalStageText != null && translated != null)
+                _globalStageText.text = translated;
+        }
+
+        // ==========================================================================================================
+        // SERVIÇO GLOBAL PERSISTENTE (DontDestroyOnLoad) — TELA DE LOADING EM TODA TROCA DE CENA / MAPA!
+        // Garante que nenhuma chamada de troca de cena congele o frame anterior: pinta o loading imediatamente,
+        // carrega a cena via LoadSceneAsync com barra de progresso real e faz fade-out suave após o novo mapa abrir.
+        // ==========================================================================================================
+
+        public static string ResolveDefaultMapIdForScene(string sceneName)
+        {
+            if (string.IsNullOrEmpty(sceneName)) return "planet_terra_verde";
+            if (string.Equals(sceneName, KharDunSceneRuntimeController.SceneNameA, StringComparison.OrdinalIgnoreCase))
+                return "chapter01_khardun_surface";
+            if (string.Equals(sceneName, KharDunSceneRuntimeController.SceneNameB, StringComparison.OrdinalIgnoreCase))
+                return "chapter01_khardun_cavern";
+            if (string.Equals(sceneName, KharDunSceneRuntimeController.SceneNameC, StringComparison.OrdinalIgnoreCase))
+                return "chapter01_khardun_cenarioC";
+            if (string.Equals(sceneName, "Scene_MotherShip_Base", StringComparison.OrdinalIgnoreCase))
+                return "mothership_hub";
+            return "planet_terra_verde";
+        }
+
+        public static MapTransitionLoadingController EnsureGlobal()
+        {
+            if (_globalInstance != null) return _globalInstance;
+            var go = new GameObject("[MapTransitionLoadingGlobal]");
+            if (Application.isPlaying)
+                DontDestroyOnLoad(go);
+            _globalInstance = go.AddComponent<MapTransitionLoadingController>();
+            _globalInstance._isGlobalHost = true;
+            _globalInstance.BuildGlobalOverlayCanvas();
+            return _globalInstance;
+        }
+
+        /// <summary>
+        /// Troca de cena Unity SEMPRE coberta pela tela de loading persistente (DontDestroyOnLoad + LoadSceneAsync).
+        /// Em EditMode/BatchMode sem Play Mode, executa <paramref name="beforeLoad"/> sincronamente sem travar testes.
+        /// </summary>
+        public static bool TransitionToScene(string targetSceneName, string targetMapId = null, GameSession session = null, Action beforeLoad = null)
+        {
+            if (string.IsNullOrEmpty(targetSceneName)) return false;
+            string resolvedMapId = !string.IsNullOrEmpty(targetMapId)
+                ? targetMapId
+                : ResolveDefaultMapIdForScene(targetSceneName);
+
+            if (!Application.isPlaying)
+            {
+                beforeLoad?.Invoke();
+                return true;
+            }
+
+            if (!Application.CanStreamedLevelBeLoaded(targetSceneName))
+                return false;
+
+            var host = EnsureGlobal();
+            if (host._isTransitioning)
+                return true; // já está carregando outra cena — ignora spam de [F] ou duplo clique
+
+            host.LastLoadedMapId = resolvedMapId;
+            host.StartCoroutine(host.RunAsyncSceneTransitionRoutine(targetSceneName, resolvedMapId, session, beforeLoad));
+            return true;
+        }
+
+        private void OnDestroy()
+        {
+            if (_globalInstance == this)
+                _globalInstance = null;
+        }
+
+        private void BuildGlobalOverlayCanvas()
+        {
+            if (_globalCanvas != null) return;
+
+            var canvasGo = new GameObject("GlobalMapLoadingCanvas", typeof(RectTransform), typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler), typeof(CanvasGroup));
+            canvasGo.transform.SetParent(transform, false);
+
+            _globalCanvas = canvasGo.GetComponent<Canvas>();
+            _globalCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _globalCanvas.sortingOrder = 32650; // acima de qualquer HUD/UITK/cutscene, logo abaixo do cursor (32767)
+
+            var scaler = canvasGo.GetComponent<UnityEngine.UI.CanvasScaler>();
+            scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = UnityEngine.UI.CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+
+            _globalGroup = canvasGo.GetComponent<CanvasGroup>();
+            _globalGroup.alpha = 0f;
+            _globalGroup.blocksRaycasts = true;
+            _globalGroup.interactable = false;
+
+            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (font == null)
+                font = Font.CreateDynamicFontFromOSFont("Segoe UI", 20);
+
+            // 0. Fundo sólido de segurança (zero flash de cena antiga/vazia)
+            var bgGo = CreateStretchUiObject("SolidBackdrop", canvasGo.transform);
+            _globalFallbackBg = bgGo.AddComponent<UnityEngine.UI.Image>();
+            _globalFallbackBg.color = new Color(0.02f, 0.03f, 0.06f, 1f);
+            _globalFallbackBg.raycastTarget = true;
+
+            // 1. Arte 16:9 full-bleed do mapa destino
+            var artGo = CreateStretchUiObject("LoadingMapArt", canvasGo.transform);
+            _globalArtImage = artGo.AddComponent<UnityEngine.UI.RawImage>();
+            _globalArtImage.color = Color.white;
+            _globalArtImage.raycastTarget = false;
+            _globalArtFitter = artGo.AddComponent<UnityEngine.UI.AspectRatioFitter>();
+            _globalArtFitter.aspectMode = UnityEngine.UI.AspectRatioFitter.AspectMode.EnvelopeParent;
+            _globalArtFitter.aspectRatio = 16f / 9f;
+
+            // Véu cinematográfico sutil
+            var scrimGo = CreateStretchUiObject("GlobalScrim", canvasGo.transform);
+            var scrimImg = scrimGo.AddComponent<UnityEngine.UI.Image>();
+            scrimImg.color = new Color(0.01f, 0.02f, 0.05f, 0.24f);
+            scrimImg.raycastTarget = false;
+
+            // 2. Faixa superior escura com sombra profunda atrás dos textos
+            var topBoxGo = new GameObject("TopTextBox", typeof(RectTransform));
+            topBoxGo.transform.SetParent(canvasGo.transform, false);
+            var topRt = topBoxGo.GetComponent<RectTransform>();
+            topRt.anchorMin = new Vector2(0f, 1f);
+            topRt.anchorMax = new Vector2(1f, 1f);
+            topRt.pivot = new Vector2(0.5f, 1f);
+            topRt.anchoredPosition = Vector2.zero;
+            topRt.sizeDelta = new Vector2(0f, 186f);
+            var topImg = topBoxGo.AddComponent<UnityEngine.UI.Image>();
+            topImg.color = new Color(0.02f, 0.04f, 0.09f, 0.88f);
+            topImg.raycastTarget = false;
+
+            var topBorderGo = new GameObject("TopGoldBorder", typeof(RectTransform));
+            topBorderGo.transform.SetParent(topBoxGo.transform, false);
+            var topBorderRt = topBorderGo.GetComponent<RectTransform>();
+            topBorderRt.anchorMin = new Vector2(0f, 0f);
+            topBorderRt.anchorMax = new Vector2(1f, 0f);
+            topBorderRt.pivot = new Vector2(0.5f, 0f);
+            topBorderRt.sizeDelta = new Vector2(0f, 3f);
+            _globalTopBorder = topBorderGo.AddComponent<UnityEngine.UI.Image>();
+            _globalTopBorder.color = new Color(0.95f, 0.80f, 0.35f, 0.82f);
+            _globalTopBorder.raycastTarget = false;
+
+            // Degradê suave abaixo da faixa superior
+            var topFadeGo = new GameObject("TopFade", typeof(RectTransform));
+            topFadeGo.transform.SetParent(canvasGo.transform, false);
+            var topFadeRt = topFadeGo.GetComponent<RectTransform>();
+            topFadeRt.anchorMin = new Vector2(0f, 1f);
+            topFadeRt.anchorMax = new Vector2(1f, 1f);
+            topFadeRt.pivot = new Vector2(0.5f, 1f);
+            topFadeRt.anchoredPosition = new Vector2(0f, -186f);
+            topFadeRt.sizeDelta = new Vector2(0f, 44f);
+            var topFadeImg = topFadeGo.AddComponent<UnityEngine.UI.Image>();
+            topFadeImg.color = new Color(0.02f, 0.04f, 0.09f, 0.42f);
+            topFadeImg.raycastTarget = false;
+
+            _globalChapterText = CreateGlobalLoadingLabel(topBoxGo.transform, "ChapterLabel", font, 17, FontStyle.Bold,
+                new Color(0.38f, 0.92f, 1.0f), TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(72f, -24f), new Vector2(-72f, -52f));
+
+            _globalTitleText = CreateGlobalLoadingLabel(topBoxGo.transform, "TitleLabel", font, 40, FontStyle.Bold,
+                new Color(1.00f, 0.96f, 0.84f), TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(72f, -56f), new Vector2(-72f, -110f));
+
+            _globalLoreText = CreateGlobalLoadingLabel(topBoxGo.transform, "LoreLabel", font, 20, FontStyle.Normal,
+                new Color(0.94f, 0.97f, 1.00f), TextAnchor.UpperLeft,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(72f, -114f), new Vector2(-72f, -176f));
+
+            // 3. Faixa inferior compacta com barra de progresso real
+            var bottomFadeGo = new GameObject("BottomFade", typeof(RectTransform));
+            bottomFadeGo.transform.SetParent(canvasGo.transform, false);
+            var bottomFadeRt = bottomFadeGo.GetComponent<RectTransform>();
+            bottomFadeRt.anchorMin = new Vector2(0f, 0f);
+            bottomFadeRt.anchorMax = new Vector2(1f, 0f);
+            bottomFadeRt.pivot = new Vector2(0.5f, 0f);
+            bottomFadeRt.anchoredPosition = new Vector2(0f, 112f);
+            bottomFadeRt.sizeDelta = new Vector2(0f, 32f);
+            var bottomFadeImg = bottomFadeGo.AddComponent<UnityEngine.UI.Image>();
+            bottomFadeImg.color = new Color(0.02f, 0.04f, 0.09f, 0.36f);
+            bottomFadeImg.raycastTarget = false;
+
+            var bottomTrayGo = new GameObject("BottomTray", typeof(RectTransform));
+            bottomTrayGo.transform.SetParent(canvasGo.transform, false);
+            var bottomRt = bottomTrayGo.GetComponent<RectTransform>();
+            bottomRt.anchorMin = new Vector2(0f, 0f);
+            bottomRt.anchorMax = new Vector2(1f, 0f);
+            bottomRt.pivot = new Vector2(0.5f, 0f);
+            bottomRt.anchoredPosition = Vector2.zero;
+            bottomRt.sizeDelta = new Vector2(0f, 112f);
+            var bottomImg = bottomTrayGo.AddComponent<UnityEngine.UI.Image>();
+            bottomImg.color = new Color(0.02f, 0.04f, 0.09f, 0.90f);
+            bottomImg.raycastTarget = false;
+
+            var bottomBorderGo = new GameObject("BottomCyanBorder", typeof(RectTransform));
+            bottomBorderGo.transform.SetParent(bottomTrayGo.transform, false);
+            var bottomBorderRt = bottomBorderGo.GetComponent<RectTransform>();
+            bottomBorderRt.anchorMin = new Vector2(0f, 1f);
+            bottomBorderRt.anchorMax = new Vector2(1f, 1f);
+            bottomBorderRt.pivot = new Vector2(0.5f, 1f);
+            bottomBorderRt.sizeDelta = new Vector2(0f, 2f);
+            var bottomBorderImg = bottomBorderGo.AddComponent<UnityEngine.UI.Image>();
+            bottomBorderImg.color = new Color(0.32f, 0.84f, 1.00f, 0.60f);
+            bottomBorderImg.raycastTarget = false;
+
+            // Track da barra de progresso
+            var trackGo = new GameObject("ProgressTrack", typeof(RectTransform));
+            trackGo.transform.SetParent(bottomTrayGo.transform, false);
+            var trackRt = trackGo.GetComponent<RectTransform>();
+            trackRt.anchorMin = new Vector2(0f, 1f);
+            trackRt.anchorMax = new Vector2(1f, 1f);
+            trackRt.offsetMin = new Vector2(72f, -44f);
+            trackRt.offsetMax = new Vector2(-72f, -26f);
+            var trackImg = trackGo.AddComponent<UnityEngine.UI.Image>();
+            trackImg.color = new Color(0.06f, 0.10f, 0.20f, 0.98f);
+            trackImg.raycastTarget = false;
+            var trackOutline = trackGo.AddComponent<UnityEngine.UI.Outline>();
+            trackOutline.effectColor = new Color(0.95f, 0.82f, 0.40f, 0.45f);
+            trackOutline.effectDistance = new Vector2(1f, -1f);
+
+            var fillGo = new GameObject("ProgressFill", typeof(RectTransform));
+            fillGo.transform.SetParent(trackGo.transform, false);
+            _globalBarFillRt = fillGo.GetComponent<RectTransform>();
+            _globalBarFillRt.anchorMin = new Vector2(0f, 0f);
+            _globalBarFillRt.anchorMax = new Vector2(0f, 1f);
+            _globalBarFillRt.offsetMin = Vector2.zero;
+            _globalBarFillRt.offsetMax = Vector2.zero;
+            _globalBarFillImg = fillGo.AddComponent<UnityEngine.UI.Image>();
+            _globalBarFillImg.color = new Color(0.25f, 0.88f, 1.0f, 1f);
+            _globalBarFillImg.raycastTarget = false;
+
+            _globalStageText = CreateGlobalLoadingLabel(bottomTrayGo.transform, "StageLabel", font, 17, FontStyle.Bold,
+                new Color(0.86f, 0.93f, 1.00f), TextAnchor.MiddleLeft,
+                new Vector2(0f, 0f), new Vector2(0.82f, 0f), new Vector2(72f, 20f), new Vector2(0f, 54f));
+
+            _globalPctText = CreateGlobalLoadingLabel(bottomTrayGo.transform, "PctLabel", font, 19, FontStyle.Bold,
+                new Color(1.0f, 0.88f, 0.42f), TextAnchor.MiddleRight,
+                new Vector2(0.82f, 0f), new Vector2(1f, 0f), new Vector2(0f, 20f), new Vector2(-72f, 54f));
+
+            _globalCanvas.gameObject.SetActive(false);
+        }
+
+        private static GameObject CreateStretchUiObject(string name, Transform parent)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            return go;
+        }
+
+        private static UnityEngine.UI.Text CreateGlobalLoadingLabel(
+            Transform parent, string name, Font font, int fontSize, FontStyle style, Color color,
+            TextAnchor alignment, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.offsetMin = offsetMin;
+            rt.offsetMax = offsetMax;
+
+            var txt = go.AddComponent<UnityEngine.UI.Text>();
+            txt.font = font;
+            txt.fontSize = fontSize;
+            txt.fontStyle = style;
+            txt.color = color;
+            txt.alignment = alignment;
+            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            txt.verticalOverflow = VerticalWrapMode.Overflow;
+            txt.raycastTarget = false;
+
+            var shadow = go.AddComponent<UnityEngine.UI.Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.95f);
+            shadow.effectDistance = new Vector2(2f, -2f);
+            return txt;
+        }
+
+        private IEnumerator RunAsyncSceneTransitionRoutine(string targetSceneName, string targetMapId, GameSession session, Action beforeLoad)
+        {
+            _isTransitioning = true;
+            try
+            {
+                BuildGlobalOverlayCanvas();
+                var meta = GetMetadataForMap(targetMapId);
+                var lang = GameSettingsManager.CurrentLanguage;
+
+                if (_globalCanvas != null)
+                {
+                    _globalCanvas.gameObject.SetActive(true);
+                    _globalGroup.alpha = 1f;
+                    _globalGroup.blocksRaycasts = true;
+
+                    if (_globalChapterText != null)
+                    {
+                        _globalChapterText.text = LocalizationCatalog.TranslateText(meta.ChapterTag, lang);
+                        _globalChapterText.color = meta.AccentColor;
+                    }
+                    if (_globalTitleText != null)
+                        _globalTitleText.text = LocalizationCatalog.TranslateText(meta.Title, lang);
+                    if (_globalLoreText != null)
+                        _globalLoreText.text = LocalizationCatalog.TranslateText(meta.LoreOrTip, lang);
+                    if (_globalBarFillImg != null)
+                        _globalBarFillImg.color = meta.AccentColor;
+                    if (_globalTopBorder != null)
+                        _globalTopBorder.color = new Color(meta.AccentColor.r, meta.AccentColor.g, meta.AccentColor.b, 0.85f);
+
+                    Texture2D bg = Resources.Load<Texture2D>(meta.BackgroundResourcePath)
+                        ?? Resources.Load<Texture2D>("Textures/UI/panels/bg_starmap_trade");
+                    if (_globalArtImage != null)
+                    {
+                        if (bg != null)
+                        {
+                            _globalArtImage.texture = bg;
+                            _globalArtImage.enabled = true;
+                            if (_globalArtFitter != null && bg.height > 0)
+                                _globalArtFitter.aspectRatio = (float)bg.width / bg.height;
+                        }
+                        else
+                        {
+                            _globalArtImage.enabled = false;
+                            if (_globalFallbackBg != null)
+                                _globalFallbackBg.color = new Color(meta.AccentColor.r * 0.12f, meta.AccentColor.g * 0.14f, meta.AccentColor.b * 0.22f, 1f);
+                        }
+                    }
+                }
+
+                // Pinta 2 frames na GPU ANTES de iniciar o carregamento para o jogador ver a tela imediatamente (zero sensação de travamento!)
+                string localizedTitle = LocalizationCatalog.TranslateText(meta.Title, lang);
+                UpdateProgress(0.06f, $"Entrando em {localizedTitle}...");
+                yield return null;
+                UpdateProgress(0.12f, "Carregando mapa...");
+                yield return null;
+
+                beforeLoad?.Invoke();
+
+                AsyncOperation op = SceneManager.LoadSceneAsync(targetSceneName, LoadSceneMode.Single);
+                if (op != null)
+                {
+                    float visualProgress = 0.14f;
+                    while (!op.isDone)
+                    {
+                        float realPct = Mathf.Clamp01(op.progress / 0.9f);
+                        float targetPct = Mathf.Lerp(0.18f, 0.94f, realPct);
+                        visualProgress = Mathf.MoveTowards(visualProgress, targetPct, Time.unscaledDeltaTime * 1.6f);
+                        string stage = realPct < 0.35f
+                            ? "Carregando cenário e geometria..."
+                            : (realPct < 0.75f ? "Preparando iluminação e entidades..." : "Finalizando setor...");
+                        UpdateProgress(visualProgress, stage);
+                        yield return null;
+                    }
+                }
+
+                // Novo mapa já carregou e rodou Awake/Start — garante 1 frame + breve respiro para eliminar pop-in
+                UpdateProgress(1.0f, "Pronto!");
+                yield return null;
+                yield return new WaitForSecondsRealtime(0.32f);
+
+                if (_globalGroup != null && _globalCanvas != null)
+                {
+                    float t = 0f;
+                    const float fadeDuration = 0.32f;
+                    while (t < fadeDuration)
+                    {
+                        t += Time.unscaledDeltaTime;
+                        _globalGroup.alpha = Mathf.Clamp01(1f - (t / fadeDuration));
+                        yield return null;
+                    }
+                    _globalGroup.alpha = 0f;
+                    _globalGroup.blocksRaycasts = false;
+                    _globalCanvas.gameObject.SetActive(false);
+                }
+            }
+            finally
+            {
+                if (_globalGroup != null)
+                {
+                    _globalGroup.alpha = 0f;
+                    _globalGroup.blocksRaycasts = false;
+                }
+                if (_globalCanvas != null)
+                    _globalCanvas.gameObject.SetActive(false);
+                _isTransitioning = false;
+            }
         }
     }
 }

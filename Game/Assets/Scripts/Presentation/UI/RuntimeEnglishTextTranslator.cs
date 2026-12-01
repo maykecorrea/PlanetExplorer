@@ -17,6 +17,7 @@ namespace PlanetDiscover.Presentation.UI
     ///   trocar Idioma EN ↔ PT-BR nas Configurações atualiza toda a UI instantaneamente sem precisar reiniciar o jogo!
     /// - Protege campos digitados pelo jogador (TextField / InputField / TMP_InputField) e a tela inicial de seleção de idioma.
     /// </summary>
+    [DefaultExecutionOrder(30000)]
     public sealed class RuntimeEnglishTextTranslator : MonoBehaviour
     {
         private sealed class TrackedEntry
@@ -27,13 +28,19 @@ namespace PlanetDiscover.Presentation.UI
             public string LastAppliedTooltipEn;
         }
 
-        private const float SweepIntervalSeconds = 0.10f;
+        private const float CacheRefreshIntervalSeconds = 0.35f;
         private static readonly ConditionalWeakTable<object, TrackedEntry> Tracked = new ConditionalWeakTable<object, TrackedEntry>();
         private static bool _tmpReflectionResolved;
         private static Type _tmpTextType;
         private static PropertyInfo _tmpTextProperty;
         private static Type _tmpInputFieldType;
         private static PropertyInfo _tmpInputTextComponentProperty;
+
+        private static UIDocument[] _cachedDocs = Array.Empty<UIDocument>();
+        private static Text[] _cachedUiTexts = Array.Empty<Text>();
+        private static Behaviour[] _cachedTmpTexts = Array.Empty<Behaviour>();
+        private static float _nextCacheRefreshAt;
+        private static bool _cacheDirty = true;
 
         private static void EnsureTmpReflection()
         {
@@ -49,7 +56,6 @@ namespace PlanetDiscover.Presentation.UI
 
         public static RuntimeEnglishTextTranslator Instance { get; private set; }
 
-        private float _nextSweepAt;
         private GameLanguage _lastLanguage = GameLanguage.BR;
         private bool _forceImmediateSweep = true;
 
@@ -78,6 +84,9 @@ namespace PlanetDiscover.Presentation.UI
             GameSettingsManager.OnSettingsChanged += HandleSettingsChanged;
             SceneManager.sceneLoaded -= HandleSceneLoaded;
             SceneManager.sceneLoaded += HandleSceneLoaded;
+            Canvas.willRenderCanvases -= HandleWillRenderCanvases;
+            Canvas.willRenderCanvases += HandleWillRenderCanvases;
+            _cacheDirty = true;
             _forceImmediateSweep = true;
         }
 
@@ -85,6 +94,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             GameSettingsManager.OnSettingsChanged -= HandleSettingsChanged;
             SceneManager.sceneLoaded -= HandleSceneLoaded;
+            Canvas.willRenderCanvases -= HandleWillRenderCanvases;
             if (Instance == this) Instance = null;
         }
 
@@ -95,6 +105,7 @@ namespace PlanetDiscover.Presentation.UI
             if (current != _lastLanguage)
             {
                 _lastLanguage = current;
+                _cacheDirty = true;
                 _forceImmediateSweep = true;
                 ApplyNow(current);
             }
@@ -102,34 +113,58 @@ namespace PlanetDiscover.Presentation.UI
 
         private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
         {
+            _cacheDirty = true;
             _forceImmediateSweep = true;
+        }
+
+        private void HandleWillRenderCanvases()
+        {
+            GameLanguage lang = GameSettingsManager.CurrentLanguage;
+            LocalizationCatalog.ActiveLanguage = lang;
+            if (LocalizationCatalog.IsPortuguese(lang)) return;
+
+            if (_cacheDirty || Time.unscaledTime >= _nextCacheRefreshAt)
+                RefreshComponentCache();
+
+            ApplyToCachedUguiAndTmp(lang);
         }
 
         private void LateUpdate()
         {
             GameLanguage lang = GameSettingsManager.CurrentLanguage;
+            LocalizationCatalog.ActiveLanguage = lang;
             if (lang != _lastLanguage)
             {
                 _lastLanguage = lang;
-                LocalizationCatalog.ActiveLanguage = lang;
+                _cacheDirty = true;
                 _forceImmediateSweep = true;
             }
 
-            if (!_forceImmediateSweep && Time.unscaledTime < _nextSweepAt)
-                return;
-
-            // Em português, só precisa varrer 1x ao trocar de EN -> PT para restaurar originais
             bool isPt = LocalizationCatalog.IsPortuguese(lang);
-            if (isPt && !_forceImmediateSweep)
+            // Em português, só precisa varrer 1x ao trocar de EN -> PT para restaurar originais
+            if (isPt)
+            {
+                if (!_forceImmediateSweep) return;
+                _forceImmediateSweep = false;
+                _cacheDirty = true;
+                ApplyNow(lang);
                 return;
+            }
 
-            _forceImmediateSweep = false;
-            _nextSweepAt = Time.unscaledTime + SweepIntervalSeconds;
-            ApplyNow(lang);
+            // Em inglês, roda TODO FRAME (com cache de componentes) para eliminar 100% do flicker BR <-> EN!
+            if (_forceImmediateSweep || _cacheDirty || Time.unscaledTime >= _nextCacheRefreshAt)
+            {
+                _forceImmediateSweep = false;
+                RefreshComponentCache();
+            }
+
+            ApplyToCachedUiDocuments(lang);
+            ApplyToCachedUguiAndTmp(lang);
         }
 
         public static void RequestImmediateRefresh()
         {
+            _cacheDirty = true;
             if (Instance != null)
                 Instance._forceImmediateSweep = true;
         }
@@ -141,36 +176,64 @@ namespace PlanetDiscover.Presentation.UI
 
         public static void ApplyNow(GameLanguage language)
         {
-            // 1. UI Toolkit (UIDocument)
-            var docs = FindObjectsByType<UIDocument>(FindObjectsSortMode.None);
-            for (int i = 0; i < docs.Length; i++)
+            LocalizationCatalog.ActiveLanguage = language;
+            RefreshComponentCache();
+            ApplyToCachedUiDocuments(language);
+            ApplyToCachedUguiAndTmp(language);
+        }
+
+        private static void RefreshComponentCache()
+        {
+            _cacheDirty = false;
+            _nextCacheRefreshAt = Time.unscaledTime + CacheRefreshIntervalSeconds;
+
+            _cachedDocs = FindObjectsByType<UIDocument>(FindObjectsSortMode.None);
+            _cachedUiTexts = FindObjectsByType<Text>(FindObjectsSortMode.None);
+
+            EnsureTmpReflection();
+            if (_tmpTextType != null && _tmpTextProperty != null)
             {
-                var doc = docs[i];
+                var tmpObjects = FindObjectsByType(_tmpTextType, FindObjectsSortMode.None);
+                var list = new System.Collections.Generic.List<Behaviour>(tmpObjects.Length);
+                for (int i = 0; i < tmpObjects.Length; i++)
+                {
+                    if (tmpObjects[i] is Behaviour b && b != null)
+                        list.Add(b);
+                }
+                _cachedTmpTexts = list.ToArray();
+            }
+            else
+            {
+                _cachedTmpTexts = Array.Empty<Behaviour>();
+            }
+        }
+
+        private static void ApplyToCachedUiDocuments(GameLanguage language)
+        {
+            for (int i = 0; i < _cachedDocs.Length; i++)
+            {
+                var doc = _cachedDocs[i];
                 if (doc == null || !doc.isActiveAndEnabled) continue;
                 var root = doc.rootVisualElement;
                 if (root != null)
                     ApplyToVisualTree(root, language);
             }
+        }
 
-            // 2. UGUI Text
-            var uiTexts = FindObjectsByType<Text>(FindObjectsSortMode.None);
-            for (int i = 0; i < uiTexts.Length; i++)
+        private static void ApplyToCachedUguiAndTmp(GameLanguage language)
+        {
+            for (int i = 0; i < _cachedUiTexts.Length; i++)
             {
-                var t = uiTexts[i];
+                var t = _cachedUiTexts[i];
                 if (t == null || !t.isActiveAndEnabled) continue;
                 ApplyToTextComponent(t, language);
             }
 
-            // 3. TextMeshPro (via reflexão sem dependência rígida de Unity.TextMeshPro no asmdef)
-            EnsureTmpReflection();
-            if (_tmpTextType != null && _tmpTextProperty != null)
+            for (int i = 0; i < _cachedTmpTexts.Length; i++)
             {
-                var tmpObjects = FindObjectsByType(_tmpTextType, FindObjectsSortMode.None);
-                for (int i = 0; i < tmpObjects.Length; i++)
-                {
-                    if (tmpObjects[i] is Behaviour b && b != null && b.isActiveAndEnabled)
-                        ApplyToTmpComponent(b, language);
-                }
+                var b = _cachedTmpTexts[i];
+                if (b == null || !b.isActiveAndEnabled) continue;
+                ApplyToTmpComponent(b, language);
             }
         }
 
@@ -222,7 +285,7 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
 
-            if (string.Equals(current, entry.LastAppliedEn, StringComparison.Ordinal))
+            if (ReferenceEquals(current, entry.LastAppliedEn) || string.Equals(current, entry.LastAppliedEn, StringComparison.Ordinal))
                 return;
 
             entry.OriginalPt = current;
@@ -271,7 +334,7 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
 
-            if (string.Equals(current, entry.LastAppliedEn, StringComparison.Ordinal))
+            if (ReferenceEquals(current, entry.LastAppliedEn) || string.Equals(current, entry.LastAppliedEn, StringComparison.Ordinal))
                 return;
 
             entry.OriginalPt = current;
@@ -299,7 +362,7 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
 
-            if (string.Equals(current, entry.LastAppliedEn, StringComparison.Ordinal))
+            if (ReferenceEquals(current, entry.LastAppliedEn) || string.Equals(current, entry.LastAppliedEn, StringComparison.Ordinal))
                 return;
 
             entry.OriginalPt = current;

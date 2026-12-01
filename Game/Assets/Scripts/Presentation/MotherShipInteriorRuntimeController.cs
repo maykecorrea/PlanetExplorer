@@ -205,6 +205,12 @@ namespace PlanetDiscover.Presentation
                 GameAudioManager.EnsureAudioListener(ShipCamera);
                 bgm?.SetBgmSuspended(false);
                 bgm?.PlayBgm(GameBgmTrack.MotherShip);
+                if (bgm != null)
+                {
+                    var radio = BgmMusicPlayerOverlay.Ensure(bgm);
+                    radio?.SetDiscreetModalMode(false);
+                    radio?.SetExternalSuppressed(false);
+                }
             }
         }
 
@@ -998,7 +1004,7 @@ namespace PlanetDiscover.Presentation
                     _starMapOverlay.SetActive(false);
                     ShowToast(launch.Message);
                     if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
-                        SceneManager.LoadScene("PlanetDiscover");
+                        MapTransitionLoadingController.TransitionToScene("PlanetDiscover", "cosmic_universe_map", _session);
                 });
 
             foreach (var p in _session.Galaxy.Planets)
@@ -1119,7 +1125,7 @@ namespace PlanetDiscover.Presentation
                         _starMapOverlay.SetActive(false);
                         ShowToast(combatRes.Message);
                         if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
-                            SceneManager.LoadScene("PlanetDiscover");
+                            MapTransitionLoadingController.TransitionToScene("PlanetDiscover", pid, _session);
                         return;
                     }
 
@@ -1139,7 +1145,7 @@ namespace PlanetDiscover.Presentation
 
                     if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
                     {
-                        SceneManager.LoadScene("PlanetDiscover");
+                        MapTransitionLoadingController.TransitionToScene("PlanetDiscover", pid, _session);
                     }
                 });
             }

@@ -204,7 +204,9 @@ namespace PlanetDiscover.Presentation
 
         public void SyncCenarioBHiddenDoorAndAura(bool isOpen, bool snapIfAlreadyOpen = false)
         {
-            Transform portalSocket = FindSocket("Socket_HiddenPortal_West") ?? FindSocket("Trigger_ToCenarioC");
+            Transform portalSocket = FindSocket("Socket_HiddenPortal_West")
+                                     ?? FindSocket("Socket_Portal_ToCenarioC")
+                                     ?? FindSocket("Trigger_ToCenarioC");
             if (portalSocket == null) return;
 
             Vector3 outward = ResolveOutwardDirectionFromPortal(portalSocket);
@@ -409,6 +411,7 @@ namespace PlanetDiscover.Presentation
         private float _currentHeroGroundY;
         private Transform _partnerActor;
         private HeroAnimationController _partnerAnim;
+        private CharacterWeaponAttachmentController _partnerWeapon;
         private float _partnerFootOffsetY;
         private PetCompanionController _petController;
         public PetCompanionController PetController => _petController;
@@ -494,6 +497,7 @@ namespace PlanetDiscover.Presentation
         public KharDunWorldCombatController WorldCombat => _worldCombat;
         public HeroAnimationController PartnerAnimator => _partnerAnim;
         public CharacterWeaponAttachmentController HeroWeapon => _heroWeapon;
+        public CharacterWeaponAttachmentController PartnerWeapon => _partnerWeapon;
         public bool IsClickMoving => _clickPathIdx < _clickPath.Count;
         /// <summary>Atordoamento/derrota: bloqueia movimento e ações do herói por N segundos.</summary>
         public float HeroInputLockSeconds { get; set; }
@@ -575,6 +579,7 @@ namespace PlanetDiscover.Presentation
             }
             if (LocalAccountDatabaseService.ActiveLoggedInAccount != null)
                 Session.ActiveAccountId = LocalAccountDatabaseService.ActiveLoggedInAccount.AccountId;
+            Session.SyncStoryPartySquadForChapter01();
             PlanetDiscover.Presentation.Input.GameInputBindings.LoadForAccount(Session.ActiveAccountId);
 
             if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave) _gridA = KharDunCenarioAGridData.Build();
@@ -590,6 +595,9 @@ namespace PlanetDiscover.Presentation
                 _knightIntro = ValeriusKnightIntroDirector.Ensure(this);
                 _knightIntro.ApplyProgressPose(Session?.Chapter01Trilogy);
             }
+
+            // Cristais decorativos: aplica textura PBR real (albedo + normal) e encosta os cristais dos pilares nos cantos da caverna.
+            NormalizeCrystalClusterPropsOnScene();
 
             // Props 3D (FBX sem collider de importação): precisa existir antes do spawn do herói.
             SolidWorldPropColliders.EnsureOnActiveScene();
@@ -630,6 +638,12 @@ namespace PlanetDiscover.Presentation
                 GameAudioManager.EnsureAudioListener(TacticalCamera);
                 bgm?.SetBgmSuspended(false);
                 bgm?.PlayBgm(ResolveDefaultExplorationBgmTrack(), immediate: false);
+                if (bgm != null)
+                {
+                    var radio = BgmMusicPlayerOverlay.Ensure(bgm);
+                    radio?.SetDiscreetModalMode(false);
+                    radio?.SetExternalSuppressed(false);
+                }
             }
         }
 
@@ -908,6 +922,234 @@ namespace PlanetDiscover.Presentation
             InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "início da cena " + SceneKind);
         }
 
+        private static Material _cachedCrystalClusterCyanMat;
+        private static Material _cachedCrystalClusterVioletMat;
+        private static Material _cachedCrystalClusterAmberMat;
+
+        /// <summary>
+        /// Posição de cantinho ("de cantinho" encostado nas paredes rochosas # externas da caverna)
+        /// para cada um dos 4 agrupamentos de cristal decorativos do Cenário B, mantendo os 4 Pilares livres.
+        /// </summary>
+        public static bool TryResolveCenarioBCrystalCornerPosition(string pillarSocketName, out Vector3 cornerWorldPos, out float cornerYawDegrees)
+        {
+            cornerWorldPos = Vector3.zero;
+            cornerYawDegrees = 0f;
+            if (string.IsNullOrEmpty(pillarSocketName)) return false;
+
+            switch (pillarSocketName)
+            {
+                case "Socket_PuzzlePillar_NE":
+                    // Canto 90° entre paredes CavernWall (32,6) e (33,7) — 4,6 m longe do pilar NE
+                    cornerWorldPos = new Vector3(52.35f, KharDunCenarioBGridData.StepToWorldY(1), 39.55f);
+                    cornerYawDegrees = 225f;
+                    return true;
+                case "Socket_PuzzlePillar_SE":
+                    // Canto 90° entre paredes CavernWall (32,25) e (33,24) — 4,6 m longe do pilar SE
+                    cornerWorldPos = new Vector3(52.35f, KharDunCenarioBGridData.StepToWorldY(1), 11.65f);
+                    cornerYawDegrees = 315f;
+                    return true;
+                case "Socket_PuzzlePillar_NW":
+                    // Canto 90° entre paredes CavernWall (8,7) e (7,8) — 4,6 m longe do pilar NW
+                    cornerWorldPos = new Vector3(13.25f, KharDunCenarioBGridData.StepToWorldY(1), 37.95f);
+                    cornerYawDegrees = 135f;
+                    return true;
+                case "Socket_PuzzlePillar_SW":
+                    // Canto 90° entre paredes CavernWall (8,24) e (7,23) — 4,6 m longe do pilar SW
+                    cornerWorldPos = new Vector3(13.25f, KharDunCenarioBGridData.StepToWorldY(1), 13.25f);
+                    cornerYawDegrees = 45f;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        public static Material ResolveCrystalClusterPbrMaterial(string variant)
+        {
+            bool isViolet = string.Equals(variant, "violet", StringComparison.OrdinalIgnoreCase);
+            bool isAmber = string.Equals(variant, "amber", StringComparison.OrdinalIgnoreCase);
+
+            if (isViolet && _cachedCrystalClusterVioletMat != null) return _cachedCrystalClusterVioletMat;
+            if (isAmber && _cachedCrystalClusterAmberMat != null) return _cachedCrystalClusterAmberMat;
+            if (!isViolet && !isAmber && _cachedCrystalClusterCyanMat != null) return _cachedCrystalClusterCyanMat;
+
+            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            if (shader == null) return null;
+
+            var albedo = Resources.Load<Texture2D>("Textures/KharDun/prop_crystal_cluster_albedo");
+            var normal = Resources.Load<Texture2D>("Textures/KharDun/prop_crystal_cluster_normal");
+
+            var mat = new Material(shader)
+            {
+                name = isViolet ? "PD_CrystalCluster_PBR_Violet" : (isAmber ? "PD_CrystalCluster_PBR_Amber" : "PD_CrystalCluster_PBR_Cyan"),
+                enableInstancing = true
+            };
+
+            if (albedo != null)
+            {
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", albedo);
+                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", albedo);
+            }
+            if (normal != null && mat.HasProperty("_BumpMap"))
+            {
+                mat.SetTexture("_BumpMap", normal);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.18f);
+                mat.EnableKeyword("_NORMALMAP");
+            }
+
+            Color baseTint = isViolet
+                ? new Color(0.92f, 0.86f, 1.0f, 1f)
+                : (isAmber ? new Color(1.0f, 0.92f, 0.80f, 1f) : new Color(0.84f, 0.96f, 1.0f, 1f));
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseTint);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseTint);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.14f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.68f);
+
+            if (mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                // Emissão mascarada pelo albedo: a rocha vulcânica escura da base permanece rocha detalhada,
+                // enquanto as pontas cristalinas claras ganham brilho mineral suave sem chapar o modelo!
+                if (albedo != null && mat.HasProperty("_EmissionMap"))
+                    mat.SetTexture("_EmissionMap", albedo);
+                Color emCol = isViolet
+                    ? new Color(0.36f, 0.16f, 0.58f)
+                    : (isAmber ? new Color(0.42f, 0.24f, 0.08f) : new Color(0.16f, 0.48f, 0.62f));
+                mat.SetColor("_EmissionColor", emCol);
+            }
+
+            if (isViolet) _cachedCrystalClusterVioletMat = mat;
+            else if (isAmber) _cachedCrystalClusterAmberMat = mat;
+            else _cachedCrystalClusterCyanMat = mat;
+            return mat;
+        }
+
+        /// <summary>
+        /// Garante que TODOS os `prop_crystal_cluster` da cena usem sua textura PBR dedicada (`prop_crystal_cluster_albedo`
+        /// + `_normal`) em vez do shader ciano liso sem textura, e no Cenário B move os 4 cristais colados aos Pilares
+        /// para os cantinhos junto às paredes da caverna.
+        /// </summary>
+        private void NormalizeCrystalClusterPropsOnScene()
+        {
+            var socketsRoot = GetSocketsRoot();
+            var pillarSockets = new List<Transform>();
+            Transform portalSocket = null;
+            if (socketsRoot != null)
+            {
+                foreach (Transform child in socketsRoot.transform)
+                {
+                    if (child.name.StartsWith("Socket_PuzzlePillar_", StringComparison.Ordinal))
+                        pillarSockets.Add(child);
+                    else if (child.name == "Socket_Portal_ToCenarioC" || child.name == "Socket_CaveEntrance_ToCenarioB")
+                        portalSocket = child;
+                }
+            }
+
+            var allTransforms = FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            var claimedPillars = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < allTransforms.Length; i++)
+            {
+                var tr = allTransforms[i];
+                if (tr == null) continue;
+                string low = tr.name.ToLowerInvariant();
+                if (!low.StartsWith("prop_crystal_cluster", StringComparison.Ordinal) &&
+                    !low.StartsWith("za_prop_crystal_cluster", StringComparison.Ordinal))
+                    continue;
+                if (tr.parent != null)
+                {
+                    string pLow = tr.parent.name.ToLowerInvariant();
+                    if (pLow.StartsWith("prop_crystal_cluster", StringComparison.Ordinal) ||
+                        pLow.StartsWith("za_prop_crystal_cluster", StringComparison.Ordinal))
+                        continue;
+                }
+
+                // 1. No Cenário B, tira os cristais que estavam grudados na base dos 4 Pilares e encosta no cantinho da parede!
+                if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares && pillarSockets.Count > 0)
+                {
+                    Transform nearestPillar = null;
+                    float nearestDist = 4.2f;
+                    Vector2 cPos2 = new Vector2(tr.position.x, tr.position.z);
+                    for (int p = 0; p < pillarSockets.Count; p++)
+                    {
+                        var ps = pillarSockets[p];
+                        if (ps == null || claimedPillars.Contains(ps.name)) continue;
+                        float d = Vector2.Distance(cPos2, new Vector2(ps.position.x, ps.position.z));
+                        if (d < nearestDist)
+                        {
+                            nearestDist = d;
+                            nearestPillar = ps;
+                        }
+                    }
+
+                    if (nearestPillar != null && TryResolveCenarioBCrystalCornerPosition(nearestPillar.name, out Vector3 cornerPos, out float cornerYaw))
+                    {
+                        claimedPillars.Add(nearestPillar.name);
+
+                        // Se por acaso a malha foi static-batched em build, instancia um prefab limpo no cantinho e oculta o antigo
+                        var mfCheck = tr.GetComponentInChildren<MeshFilter>();
+                        if (mfCheck != null && mfCheck.sharedMesh != null && mfCheck.sharedMesh.name.StartsWith("Combined Mesh", StringComparison.Ordinal))
+                        {
+                            var freshPrefab = Resources.Load<GameObject>("Models/KharDun/prop_crystal_cluster");
+                            if (freshPrefab != null)
+                            {
+                                var clone = Instantiate(freshPrefab, tr.parent);
+                                clone.name = tr.name + "_Corner";
+                                clone.transform.localScale = tr.localScale;
+                                tr.gameObject.SetActive(false);
+                                tr = clone.transform;
+                            }
+                        }
+
+                        tr.rotation = Quaternion.Euler(0f, cornerYaw, 0f);
+                        // Compacta discretamente no cantinho (~1,22 m de altura) para não invadir o anel andável
+                        Physics.SyncTransforms();
+                        var preRends = tr.GetComponentsInChildren<Renderer>(true);
+                        if (preRends.Length > 0)
+                        {
+                            Bounds b = preRends[0].bounds;
+                            for (int r = 1; r < preRends.Length; r++) b.Encapsulate(preRends[r].bounds);
+                            if (b.size.y > 1.28f)
+                                tr.localScale *= (1.22f / b.size.y);
+                        }
+
+                        float groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(cornerPos, cornerPos.y, tr);
+                        tr.position = new Vector3(cornerPos.x, groundY, cornerPos.z);
+                        Physics.SyncTransforms();
+                        var postRends = tr.GetComponentsInChildren<Renderer>(true);
+                        if (postRends.Length > 0)
+                        {
+                            Bounds b = postRends[0].bounds;
+                            for (int r = 1; r < postRends.Length; r++) b.Encapsulate(postRends[r].bounds);
+                            tr.position += new Vector3(0f, (groundY - 0.06f) - b.min.y, 0f);
+                        }
+                    }
+                }
+
+                // 2. Aplica a textura PBR real (`prop_crystal_cluster_albedo` + `_normal`) em todos os renderers!
+                bool nearPortal = portalSocket != null &&
+                    Vector2.Distance(new Vector2(tr.position.x, tr.position.z), new Vector2(portalSocket.position.x, portalSocket.position.z)) < 8.5f;
+                string variant = nearPortal ? "violet" : (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave ? "amber" : "cyan");
+
+                var renderers = tr.GetComponentsInChildren<MeshRenderer>(true);
+                for (int r = 0; r < renderers.Length; r++)
+                {
+                    var mr = renderers[r];
+                    if (mr == null) continue;
+                    // Preserva variantes quentes (âmbar/laranja) caso o material original da superfície já seja quente com textura
+                    var curMat = mr.sharedMaterial;
+                    bool hasRealTexture = curMat != null
+                        && curMat.HasProperty("_BaseMap")
+                        && curMat.GetTexture("_BaseMap") != null
+                        && !curMat.name.StartsWith("Mat_LS_Crystal_", StringComparison.Ordinal);
+                    if (hasRealTexture && !nearPortal && SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave)
+                        continue;
+
+                    var pbrMat = ResolveCrystalClusterPbrMaterial(variant);
+                    if (pbrMat != null)
+                        mr.sharedMaterial = pbrMat;
+                }
+            }
+        }
+
         /// <summary>
         /// Remove props decorativos errados de cristal (`prop_crystal_pedestal` / `prop_crystal_cluster` próximos)
         /// que estavam ocupando o lugar de Checkpoints (ex.: Junção, Cenário B/C) e garante o modelo 3D oficial
@@ -1088,6 +1330,7 @@ namespace PlanetDiscover.Presentation
                         fallbackGroundY: realGroundY,
                         footOffsetY: out _partnerFootOffsetY,
                         ignoreOther: _heroActor);
+                    _partnerWeapon = ValeriusKnightIntroDirector.EquipValeriusLavaBlade(_partnerActor);
                     _partnerAnim?.EvaluateGraphStepForBatch(0.35f);
                 }
             }
@@ -1154,6 +1397,8 @@ namespace PlanetDiscover.Presentation
 
                 float phase = 0.25f + (idx % 7) * 0.43f;
                 var ctrl = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(go, state, phase, combatStance, profileId);
+                if (n.Contains("valeriuskorr"))
+                    ValeriusKnightIntroDirector.EquipValeriusLavaBlade(go.transform);
                 if (ctrl != null)
                 {
                     // NPC (minerador, sucateiro, anão, Valerius): pose parada com o tronco no rumo; monstro não.
@@ -1453,7 +1698,8 @@ namespace PlanetDiscover.Presentation
             get
             {
                 var gameplayUi = GetComponent<GameplayUiRuntime>();
-                return (CutsceneVideoOverlay != null && CutsceneVideoOverlay.IsPlaying) ||
+                return MapTransitionLoadingController.IsAnyTransitioning ||
+                       (CutsceneVideoOverlay != null && CutsceneVideoOverlay.IsPlaying) ||
                        (SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.IsActive) ||
                        (_dwarfShopPanel != null && _dwarfShopPanel.IsVisibleOrClosing) ||
                        (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
@@ -1936,6 +2182,7 @@ namespace PlanetDiscover.Presentation
                 return;
             }
             prog.RecruitValeriusKorrAtEastGate();
+            Session?.EnsureValeriusKorrInPlayerSquad();
             SyncSceneVisualsWithProgress();
             ShowToast("Valerius Korr juntou-se ao grupo! Entrada da Caverna (Cenário B) liberada.");
         }
@@ -1943,12 +2190,19 @@ namespace PlanetDiscover.Presentation
         public const float DefaultInteractRadiusMeters = 4.2f;
         /// <summary>
         /// Passagens/portais grandes (ex.: <c>cave_entrance_arch_khardun</c> escalado para ~13,8 m na Zona A)
-        /// precisam de raio maior para o prompt [F] Entrar aparecer na boca da caverna antes do collider do arco.
+        /// precisam de raio maior para o prompt [F] Entrar aparecer e responder na boca da caverna antes do collider do arco.
         /// </summary>
-        public const float PassageInteractRadiusMeters = 9.5f;
+        public const float PassageInteractRadiusMeters = 11.5f;
 
         public static float ResolveInteractRadiusForSocket(string socketName) =>
             InteractableVisualGuard.IsPassageName(socketName) ? PassageInteractRadiusMeters : DefaultInteractRadiusMeters;
+
+        private static bool IsDecorativeSocketWithoutAction(string n) =>
+            n == "Socket_EntryStairs_CenarioB"
+            || n == "Socket_CrystalBridge"
+            || n == "Socket_CrashedShip"
+            || n == "Socket_KorrShelter_CriasEFeridos"
+            || n == "Socket_MagmaRift_CrystalDrop";
 
         private void ScanNearestInteractable()
         {
@@ -1962,6 +2216,7 @@ namespace PlanetDiscover.Presentation
             {
                 string n = child.name;
                 if (IsNonInteractivePropSocket(n)) continue;
+                if (IsDecorativeSocketWithoutAction(n)) continue;
                 if (IsCombatSocket(n)) continue; // inimigos: combate em tempo real (clique), não há mais "F para lutar"
                 if (n.StartsWith("Socket_Chest_", StringComparison.OrdinalIgnoreCase)
                     && IsOpenedChestSocket(child, n))
@@ -2112,7 +2367,7 @@ namespace PlanetDiscover.Presentation
                 else FinishValeriusEncounterScene(false);
                 return;
             }
-            if (n == "Trigger_ToCenarioB" || n == "Socket_CaveEntrance_Arch")
+            if (n == "Trigger_ToCenarioB" || n == "Socket_CaveEntrance_Arch" || n == "Socket_CaveEntrance_ToCenarioB")
             {
                 if (!prog.CenarioBCaveUnlocked &&
                     (prog.ValeriusKorrRecruited
@@ -2161,8 +2416,10 @@ namespace PlanetDiscover.Presentation
                 else ShowToast("Resolva os 4 Pilares para materializar a Ponte de Cristal primeiro!");
                 return;
             }
-            if (n == "Trigger_ToCenarioC" || n == "Socket_HiddenPortal_West")
+            if (n == "Trigger_ToCenarioC" || n == "Socket_HiddenPortal_West" || n == "Socket_Portal_ToCenarioC")
             {
+                if (!prog.CenarioBHiddenPortalActive && prog.CenarioBFloatingCrystalCollected)
+                    prog.CenarioBHiddenPortalActive = true;
                 if (prog.EnterCenarioC()) TryEnterNextCenario();
                 else ShowToast("O Portal Oculto só abre depois que você coletar o Cristal Flutuante!");
                 return;
@@ -2282,6 +2539,7 @@ namespace PlanetDiscover.Presentation
                 {
                     string tn = t.name;
                     if (tn == "Trigger_ToCenarioB" || tn == "Socket_CaveEntrance_Arch"
+                        || tn == "Socket_CaveEntrance_ToCenarioB"
                         || tn.IndexOf("cave_entrance", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         isCaveHit = true;
@@ -2290,13 +2548,15 @@ namespace PlanetDiscover.Presentation
                 }
                 if (isCaveHit)
                 {
-                    Transform caveSocket = FindSocket("Socket_CaveEntrance_Arch") ?? FindSocket("Trigger_ToCenarioB");
+                    Transform caveSocket = FindSocket("Socket_CaveEntrance_Arch")
+                                           ?? FindSocket("Socket_CaveEntrance_ToCenarioB")
+                                           ?? FindSocket("Trigger_ToCenarioB");
                     if (caveSocket != null)
                     {
                         float distXZ = Vector2.Distance(
                             new Vector2(CameraFocusPoint.x, CameraFocusPoint.z),
                             new Vector2(caveSocket.position.x, caveSocket.position.z));
-                        if (distXZ <= PassageInteractRadiusMeters + 3.0f)
+                        if (distXZ <= PassageInteractRadiusMeters + 1.5f)
                         {
                             _nearestInteractable = caveSocket.gameObject;
                             _nearestInteractableName = caveSocket.name;
@@ -2324,7 +2584,7 @@ namespace PlanetDiscover.Presentation
                         isCrystalHit = true;
                         break;
                     }
-                    if (tn == "Socket_HiddenPortal_West" || tn == "Trigger_ToCenarioC"
+                    if (tn == "Socket_HiddenPortal_West" || tn == "Socket_Portal_ToCenarioC" || tn == "Trigger_ToCenarioC"
                         || tn == "CaveDoorSeal_HiddenPortal"
                         || tn.IndexOf("cave_entrance", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
@@ -2352,13 +2612,15 @@ namespace PlanetDiscover.Presentation
                 }
                 else if (isPortalDoorHit)
                 {
-                    Transform portalSock = FindSocket("Socket_HiddenPortal_West") ?? FindSocket("Trigger_ToCenarioC");
+                    Transform portalSock = FindSocket("Socket_HiddenPortal_West")
+                                           ?? FindSocket("Socket_Portal_ToCenarioC")
+                                           ?? FindSocket("Trigger_ToCenarioC");
                     if (portalSock != null)
                     {
                         float distXZ = Vector2.Distance(
                             new Vector2(CameraFocusPoint.x, CameraFocusPoint.z),
                             new Vector2(portalSock.position.x, portalSock.position.z));
-                        if (distXZ <= PassageInteractRadiusMeters + 3.0f)
+                        if (distXZ <= PassageInteractRadiusMeters + 1.5f)
                         {
                             _nearestInteractable = portalSock.gameObject;
                             _nearestInteractableName = portalSock.name;
@@ -2483,6 +2745,8 @@ namespace PlanetDiscover.Presentation
             _ambientHumanoidAnimators.RemoveAll(a => a == null || a.transform == actor || a.transform.IsChildOf(actor));
             _partnerAnim = HeroRuntimeSpawnAndLocomotion.ConfigureExistingPartnerActor(
                 actor, profileId, _currentHeroGroundY, out _partnerFootOffsetY, _heroActor);
+            _partnerWeapon = actor.GetComponent<CharacterWeaponAttachmentController>()
+                ?? ValeriusKnightIntroDirector.EquipValeriusLavaBlade(actor);
         }
 
         /// <summary>
@@ -2770,17 +3034,16 @@ namespace PlanetDiscover.Presentation
 
         public bool TryEnterNextCenario()
         {
+            if (MapTransitionLoadingController.IsAnyTransitioning) return true;
             SharedPhase1Session = Session;
             if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave)
             {
-                SceneManager.LoadScene(SceneNameB);
-                return true;
+                return MapTransitionLoadingController.TransitionToScene(SceneNameB, "chapter01_khardun_cavern", Session);
             }
             if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
             {
                 if (!IsHiddenPortalActive) return false;
-                SceneManager.LoadScene(SceneNameC);
-                return true;
+                return MapTransitionLoadingController.TransitionToScene(SceneNameC, "chapter01_khardun_cenarioC", Session);
             }
             if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso)
             {
@@ -2802,7 +3065,7 @@ namespace PlanetDiscover.Presentation
             SharedPhase1Session = Session;
             if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("Scene_MotherShip_Base"))
             {
-                SceneManager.LoadScene("Scene_MotherShip_Base");
+                MapTransitionLoadingController.TransitionToScene("Scene_MotherShip_Base", "mothership_hub", Session);
             }
         }
 

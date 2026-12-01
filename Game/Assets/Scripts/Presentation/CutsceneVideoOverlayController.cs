@@ -5,6 +5,7 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using UnityEngine.Video;
 
@@ -139,24 +140,35 @@ namespace PlanetDiscover.Presentation
             Cursor.lockState = CursorLockMode.None;
             _canvas.gameObject.SetActive(true);
 
-            ConfigureVideoAudioRouting(playVideoAudio);
-
             _videoPlayer.source = VideoSource.Url;
             _videoPlayer.url = new Uri(fullPath).AbsoluteUri;
+            ConfigureVideoAudioRouting(playVideoAudio);
             _videoPlayer.Prepare();
+        }
+
+        private static float ResolveOpeningVideoVolume()
+        {
+            GameSettingsManager.EnsureLoaded();
+            float configured = Mathf.Max(GameSettingsManager.MusicVolume, GameSettingsManager.VoiceVolume);
+            return configured > 0.001f ? Mathf.Clamp01(configured) : 0.90f;
         }
 
         private void ConfigureVideoAudioRouting(bool playVideoAudio)
         {
             if (_videoPlayer == null) return;
-            if (playVideoAudio && _videoAudioSource != null)
+            if (playVideoAudio)
             {
-                _videoPlayer.audioOutputMode = VideoAudioOutputMode.AudioSource;
+                // Garante AudioListener ativo/despausado e usa VideoAudioOutputMode.Direct (WMF nativo no Windows)
+                // para evitar silêncio do bridge AudioSource/FMOD quando o URL muda antes do Prepare().
+                GameAudioManager.EnsureGlobal();
+                AudioListener.pause = false;
+
+                _videoPlayer.audioOutputMode = VideoAudioOutputMode.Direct;
                 _videoPlayer.controlledAudioTrackCount = 1;
                 _videoPlayer.EnableAudioTrack(0, true);
-                _videoPlayer.SetTargetAudioSource(0, _videoAudioSource);
-                float vol = Mathf.Clamp01(Mathf.Max(GameSettingsManager.MusicVolume, GameSettingsManager.VoiceVolume));
-                _videoAudioSource.volume = vol > 0.001f ? vol : 0.85f;
+                _videoPlayer.SetDirectAudioMute(0, false);
+                _videoPlayer.SetDirectAudioVolume(0, ResolveOpeningVideoVolume());
+
                 if (GameAudioManager.Instance != null)
                 {
                     GameAudioManager.Instance.SetBgmSuspended(true);
@@ -314,7 +326,11 @@ namespace PlanetDiscover.Presentation
             _canvas = canvasGo.AddComponent<Canvas>();
             _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             _canvas.sortingOrder = 9990;
-            canvasGo.AddComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
             canvasGo.AddComponent<GraphicRaycaster>();
 
             var bgGo = new GameObject("BlackBackdrop");
@@ -347,8 +363,24 @@ namespace PlanetDiscover.Presentation
             _videoPlayer.audioOutputMode = VideoAudioOutputMode.None;
             _videoPlayer.prepareCompleted += vp =>
             {
-                if (_playVideoAudio && vp.audioTrackCount == 0)
-                    RestoreBgmIfSuspended();
+                if (_playVideoAudio)
+                {
+                    if (vp.audioTrackCount > 0)
+                    {
+                        float vol = ResolveOpeningVideoVolume();
+                        vp.SetDirectAudioMute(0, false);
+                        vp.SetDirectAudioVolume(0, vol);
+                        vp.Play();
+                        // Reafirma mute/volume logo após Play() para o backend WMF no Windows
+                        vp.SetDirectAudioMute(0, false);
+                        vp.SetDirectAudioVolume(0, vol);
+                        return;
+                    }
+                    else
+                    {
+                        RestoreBgmIfSuspended();
+                    }
+                }
                 vp.Play();
             };
             _videoPlayer.loopPointReached += _ => { _reachedEnd = true; StopAndComplete(); };
@@ -359,43 +391,53 @@ namespace PlanetDiscover.Presentation
                 StopAndComplete();
             };
 
-            // Botão PULAR (canto inferior direito): moldura neon cósmica (ciano + ouro), nada de caixa quadrada crua.
+            // Botão PULAR discreto e sutil no canto SUPERIOR DIREITO (não tampa legendas nem o centro do vídeo).
             var btnGo = new GameObject("BtnSkipCutscene");
             btnGo.transform.SetParent(canvasGo.transform, false);
             var btnRt = btnGo.AddComponent<RectTransform>();
-            btnRt.anchorMin = new Vector2(1f, 0f);
-            btnRt.anchorMax = new Vector2(1f, 0f);
-            btnRt.pivot = new Vector2(1f, 0f);
-            btnRt.anchoredPosition = new Vector2(-32f, 28f);
-            btnRt.sizeDelta = new Vector2(232f, 44f);
+            btnRt.anchorMin = new Vector2(1f, 1f);
+            btnRt.anchorMax = new Vector2(1f, 1f);
+            btnRt.pivot = new Vector2(1f, 1f);
+            btnRt.anchoredPosition = new Vector2(-22f, -18f);
+            btnRt.sizeDelta = new Vector2(134f, 30f);
+
+            var btnGroup = btnGo.AddComponent<CanvasGroup>();
+            btnGroup.alpha = 0.62f;
+
             var btnImg = btnGo.AddComponent<Image>();
-            btnImg.color = new Color(0.03f, 0.04f, 0.10f, 0.72f);
-            var glow = btnGo.AddComponent<Outline>();
-            glow.effectColor = new Color(0.35f, 0.85f, 1f, 0.85f);
-            glow.effectDistance = new Vector2(1.5f, -1.5f);
-            var halo = btnGo.AddComponent<Shadow>();
-            halo.effectColor = new Color(0.45f, 0.30f, 1f, 0.45f);
-            halo.effectDistance = new Vector2(0f, -4f);
+            btnImg.color = new Color(0.04f, 0.06f, 0.11f, 0.50f);
+            var hairline = btnGo.AddComponent<Outline>();
+            hairline.effectColor = new Color(0.88f, 0.91f, 0.96f, 0.24f);
+            hairline.effectDistance = new Vector2(0.8f, -0.8f);
+
             var btn = btnGo.AddComponent<Button>();
+            btn.targetGraphic = btnImg;
             var cb = btn.colors;
             cb.normalColor = Color.white;
-            cb.highlightedColor = new Color(0.75f, 0.95f, 1f, 1f);
-            cb.pressedColor = new Color(1f, 0.85f, 0.5f, 1f);
+            cb.highlightedColor = new Color(1f, 1f, 1f, 1f);
+            cb.pressedColor = new Color(0.85f, 0.88f, 0.94f, 1f);
+            cb.selectedColor = Color.white;
             btn.colors = cb;
             btn.onClick.AddListener(StopAndComplete);
 
-            // filete dourado interno (moldura dupla)
-            var inner = new GameObject("GoldInlay");
-            inner.transform.SetParent(btnGo.transform, false);
-            var innerRt = inner.AddComponent<RectTransform>();
-            innerRt.anchorMin = Vector2.zero; innerRt.anchorMax = Vector2.one;
-            innerRt.offsetMin = new Vector2(4f, 4f); innerRt.offsetMax = new Vector2(-4f, -4f);
-            var innerImg = inner.AddComponent<Image>();
-            innerImg.color = new Color(0f, 0f, 0f, 0f);
-            innerImg.raycastTarget = false;
-            var innerLine = inner.AddComponent<Outline>();
-            innerLine.effectColor = new Color(1f, 0.78f, 0.36f, 0.55f);
-            innerLine.effectDistance = new Vector2(1f, -1f);
+            // Realce suave ao passar o mouse (permanece discreto durante o vídeo)
+            var trigger = btnGo.AddComponent<EventTrigger>();
+            var enterEntry = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+            enterEntry.callback.AddListener(_ =>
+            {
+                btnGroup.alpha = 0.96f;
+                btnImg.color = new Color(0.08f, 0.11f, 0.19f, 0.78f);
+                hairline.effectColor = new Color(0.95f, 0.86f, 0.62f, 0.55f);
+            });
+            var exitEntry = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
+            exitEntry.callback.AddListener(_ =>
+            {
+                btnGroup.alpha = 0.62f;
+                btnImg.color = new Color(0.04f, 0.06f, 0.11f, 0.50f);
+                hairline.effectColor = new Color(0.88f, 0.91f, 0.96f, 0.24f);
+            });
+            trigger.triggers.Add(enterEntry);
+            trigger.triggers.Add(exitEntry);
 
             var lblGo = new GameObject("Label");
             lblGo.transform.SetParent(btnGo.transform, false);
@@ -403,14 +445,14 @@ namespace PlanetDiscover.Presentation
             _skipButtonLabel = lbl;
             lbl.text = "PULAR  \u203A\u203A  ESC";
             lbl.alignment = TextAnchor.MiddleCenter;
-            lbl.color = new Color(1f, 0.90f, 0.62f);
-            lbl.fontSize = 16;
+            lbl.color = new Color(0.92f, 0.94f, 0.98f, 0.92f);
+            lbl.fontSize = 12;
             lbl.fontStyle = FontStyle.Bold;
             lbl.raycastTarget = false;
             lbl.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            var lblGlow = lblGo.AddComponent<Shadow>();
-            lblGlow.effectColor = new Color(1f, 0.55f, 0.15f, 0.6f);
-            lblGlow.effectDistance = new Vector2(0f, -1.5f);
+            var lblShadow = lblGo.AddComponent<Shadow>();
+            lblShadow.effectColor = new Color(0f, 0f, 0f, 0.80f);
+            lblShadow.effectDistance = new Vector2(0f, -1f);
             StretchFull(lblGo.GetComponent<RectTransform>());
         }
 

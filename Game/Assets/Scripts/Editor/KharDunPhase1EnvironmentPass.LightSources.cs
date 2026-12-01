@@ -756,7 +756,7 @@ namespace PlanetDiscover.EditorTools
             if (n.Contains("CrystalBlue")) return true;
             if (n.Contains("Chalcedony")) return true;
             if (propKey == "prop_crystal_cluster" || propKey == "ZA_prop_crystal_cluster")
-                return n.Contains("crystal_cluster");
+                return false; // prop_crystal_cluster possui textura PBR dedicada (albedo + normal): não sobrescrever com shader liso sem textura!
             return false; // cristal_destino/pedestal/lanterna: arte própria (só a emissão é contida, ver TameHeroCrystal)
         }
 

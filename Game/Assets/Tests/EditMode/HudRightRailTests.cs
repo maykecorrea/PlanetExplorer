@@ -45,7 +45,9 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(12f, HudRightRailStyle.PadM);
             Assert.AreEqual(16f, HudRightRailStyle.PadL);
             Assert.AreEqual(16f, HudRightRailStyle.RightMargin);
-            Assert.AreEqual(8f + 208f + 8f, HudRightRailStyle.MinimapWidth);
+            Assert.AreEqual(8f + 232f + 8f, HudRightRailStyle.MinimapWidth, "Minimapa +10% mais largo na lateral (224 -> 248).");
+            Assert.AreEqual(8f, HudRightRailStyle.MinimapTop, "Minimapa colado no topo da página (sem vão morto de 68 px).");
+            Assert.AreEqual(320f, HudRightRailStyle.MinimapTop + HudRightRailStyle.MinimapHeight, "Base do minimapa mantida em 320 px acima do Loot.");
             Assert.AreEqual(8f + 58f + 8f, HudRightRailStyle.DockWidth, "Dock do tamanho de um slot + 8/8.");
             Assert.LessOrEqual(HudRightRailStyle.DockHeight, 360f);
         }
@@ -53,18 +55,16 @@ namespace PlanetDiscover.Tests.EditMode
         [TestCase(1920f, 1080f, 0f)]
         [TestCase(1366f, 768f, 0f)]
         [TestCase(1920f, 1080f, 560f)]
-        public void Rail_BlocksNeverOverlap_AndLeaveTheTopRightToggle(float w, float h, float inset)
+        public void Rail_BlocksNeverOverlap_AndMinimapReachesTopOfPage(float w, float h, float inset)
         {
             LootFeedLayout.LogicalSize(w, h, out float lw, out float lh, out _);
-            var toggle = HudRightRailStyle.TopToggleRect(lw, inset);
             var mini = HudRightRailStyle.MinimapRect(lw, inset);
             var loot = HudRightRailStyle.LootRect(lw, inset, LootFeedLayout.RowsThatFit(lh, LootFeedLayout.Top, LootFeedLayout.DefaultBottomReserve));
             var dock = HudRightRailStyle.DockRect(lw, lh, inset);
-            Assert.IsFalse(toggle.Overlaps(mini), "toggle × minimapa");
+            Assert.AreEqual(HudRightRailStyle.PadS, mini.Top, 0.01f, "minimapa encostado no topo da página");
             Assert.IsFalse(mini.Overlaps(loot), "minimapa × loot");
             Assert.IsFalse(loot.Overlaps(dock), "loot × dock");
             Assert.IsFalse(mini.Overlaps(dock), "minimapa × dock");
-            Assert.GreaterOrEqual(mini.Top, toggle.Bottom + 8f - 0.01f, "8 px abaixo do toggle de Atalhos");
             Assert.GreaterOrEqual(dock.Top - loot.Bottom, 16f, "folga entre loot e dock");
             Assert.LessOrEqual(dock.Bottom, lh, "dock dentro da tela");
             Assert.Greater(mini.Left, inset > 0f ? 900f : lw * 0.6f, "minimapa na direita, longe do cartão/party à esquerda");
@@ -233,6 +233,39 @@ namespace PlanetDiscover.Tests.EditMode
             ov.SetCollapsed(false);
             Assert.AreEqual(0, ov.UnseenCount);
             PlayerPrefs.DeleteKey(LootFeedOverlay.PrefKeyCollapsed);
+        }
+
+        [Test]
+        public void CenarioB_CrystalClusterCorners_KeepAllFourPillarsUnobstructed()
+        {
+            var grid = PlanetDiscover.Core.Story.KharDunCenarioBGridData.Build();
+            int checkedPillars = 0;
+            for (int i = 0; i < grid.Sockets.Count; i++)
+            {
+                var s = grid.Sockets[i];
+                if (s.Category != PlanetDiscover.Core.Story.KharDunCenarioBSocketCategory.PuzzlePillar) continue;
+                Assert.IsTrue(
+                    KharDunSceneRuntimeController.TryResolveCenarioBCrystalCornerPosition(s.Name, out Vector3 cornerPos, out _),
+                    $"Falta posição de cantinho para o cristal próximo de {s.Name}");
+                Vector2 pillarXZ = new Vector2(
+                    PlanetDiscover.Core.Story.KharDunCenarioBGridData.GridToWorldX(s.GridX),
+                    PlanetDiscover.Core.Story.KharDunCenarioBGridData.GridToWorldZ(s.GridY));
+                float dist = Vector2.Distance(pillarXZ, new Vector2(cornerPos.x, cornerPos.z));
+                Assert.GreaterOrEqual(dist, 4.2f, $"Cristal de {s.Name} precisa ficar no cantinho longe do pilar (dist={dist:F2}m).");
+                checkedPillars++;
+            }
+            Assert.AreEqual(4, checkedPillars);
+        }
+
+        [Test]
+        public void ValeriusKorr_EquipValeriusLavaBlade_AttachesControllerIdempotently()
+        {
+            var go = new GameObject("Preview_Korr_Partner_B");
+            _spawned.Add(go);
+            var w1 = ValeriusKnightIntroDirector.EquipValeriusLavaBlade(go.transform);
+            var w2 = ValeriusKnightIntroDirector.EquipValeriusLavaBlade(go.transform);
+            Assert.IsNotNull(w1);
+            Assert.AreSame(w1, w2);
         }
     }
 }

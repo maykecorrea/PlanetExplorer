@@ -58,22 +58,44 @@ namespace PlanetDiscover.Editor
             {
                 texImporter.textureType = TextureImporterType.NormalMap;
                 texImporter.sRGBTexture = false;
-                texImporter.maxTextureSize = 512;
+                texImporter.maxTextureSize = 1024;
                 texImporter.wrapMode = TextureWrapMode.Repeat;
+                texImporter.anisoLevel = 4;
             }
             else if (norm.EndsWith("_albedo.png", StringComparison.OrdinalIgnoreCase))
             {
                 texImporter.textureType = TextureImporterType.Default;
                 texImporter.sRGBTexture = true;
+                texImporter.maxTextureSize = 2048;
+                texImporter.wrapMode = TextureWrapMode.Repeat;
+                texImporter.filterMode = FilterMode.Trilinear;
+                texImporter.anisoLevel = 8;
+            }
+            else if (norm.EndsWith("_metallic_smoothness.png", StringComparison.OrdinalIgnoreCase))
+            {
+                texImporter.textureType = TextureImporterType.Default;
+                texImporter.sRGBTexture = false;
                 texImporter.maxTextureSize = 1024;
                 texImporter.wrapMode = TextureWrapMode.Repeat;
+                texImporter.alphaSource = TextureImporterAlphaSource.FromInput;
+                texImporter.alphaIsTransparency = false;
+                texImporter.anisoLevel = 4;
+            }
+            else if (norm.EndsWith("_occlusion.png", StringComparison.OrdinalIgnoreCase))
+            {
+                texImporter.textureType = TextureImporterType.Default;
+                texImporter.sRGBTexture = false;
+                texImporter.maxTextureSize = 1024;
+                texImporter.wrapMode = TextureWrapMode.Repeat;
+                texImporter.anisoLevel = 4;
             }
             else if (norm.EndsWith("_emissive.png", StringComparison.OrdinalIgnoreCase))
             {
                 texImporter.textureType = TextureImporterType.Default;
                 texImporter.sRGBTexture = true;
-                texImporter.maxTextureSize = 512;
+                texImporter.maxTextureSize = 1024;
                 texImporter.wrapMode = TextureWrapMode.Repeat;
+                texImporter.anisoLevel = 4;
             }
         }
 
@@ -116,7 +138,8 @@ namespace PlanetDiscover.Editor
                 }
             }
             else if (normPath.EndsWith("_roughness.png", StringComparison.OrdinalIgnoreCase)
-                     || normPath.EndsWith("_metallic.png", StringComparison.OrdinalIgnoreCase))
+                     || normPath.EndsWith("_metallic.png", StringComparison.OrdinalIgnoreCase)
+                     || normPath.EndsWith("_occlusion.png", StringComparison.OrdinalIgnoreCase))
             {
                 if (texImporter.textureType != TextureImporterType.Default || texImporter.sRGBTexture || texImporter.maxTextureSize != 1024 || texImporter.wrapMode != TextureWrapMode.Repeat)
                 {
@@ -124,6 +147,7 @@ namespace PlanetDiscover.Editor
                     texImporter.sRGBTexture = false;
                     texImporter.maxTextureSize = 1024;
                     texImporter.wrapMode = TextureWrapMode.Repeat;
+                    texImporter.anisoLevel = 4;
                     dirty = true;
                 }
             }
@@ -351,6 +375,7 @@ namespace PlanetDiscover.Editor
             var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>($"{HeroPbrV2Dir}/{texPrefix}_albedo.png");
             var normal = AssetDatabase.LoadAssetAtPath<Texture2D>($"{HeroPbrV2Dir}/{texPrefix}_normal.png");
             var metallicSmoothness = AssetDatabase.LoadAssetAtPath<Texture2D>($"{HeroPbrV2Dir}/{texPrefix}_metallic_smoothness.png");
+            var occlusion = AssetDatabase.LoadAssetAtPath<Texture2D>($"{HeroPbrV2Dir}/{texPrefix}_occlusion.png");
 
             if (albedo != null)
             {
@@ -359,6 +384,8 @@ namespace PlanetDiscover.Editor
                 mat.SetTextureOffset("_BaseMap", Vector2.zero);
             }
             mat.SetColor("_BaseColor", Color.white);
+            mat.SetFloat("_EnvironmentReflections", 1.0f);
+            mat.SetFloat("_SpecularHighlights", 1.0f);
 
             if (metallicSmoothness != null)
             {
@@ -366,7 +393,7 @@ namespace PlanetDiscover.Editor
                 mat.SetTextureScale("_MetallicGlossMap", Vector2.one);
                 mat.SetTextureOffset("_MetallicGlossMap", Vector2.zero);
                 mat.SetFloat("_Metallic", 1.0f);
-                mat.SetFloat("_Smoothness", 0.92f);
+                mat.SetFloat("_Smoothness", 0.94f);
                 if (mat.HasProperty("_SmoothnessTextureChannel"))
                     mat.SetFloat("_SmoothnessTextureChannel", 0f); // Metallic Alpha = Smoothness
                 mat.EnableKeyword("_METALLICSPECGLOSSMAP");
@@ -384,12 +411,19 @@ namespace PlanetDiscover.Editor
                 mat.SetTexture("_BumpMap", normal);
                 mat.SetTextureScale("_BumpMap", Vector2.one);
                 mat.SetTextureOffset("_BumpMap", Vector2.zero);
-                mat.SetFloat("_BumpScale", 0.90f);
+                mat.SetFloat("_BumpScale", 1.15f);
                 mat.EnableKeyword("_NORMALMAP");
             }
             else
             {
                 mat.DisableKeyword("_NORMALMAP");
+            }
+
+            if (occlusion != null && mat.HasProperty("_OcclusionMap"))
+            {
+                mat.SetTexture("_OcclusionMap", occlusion);
+                if (mat.HasProperty("_OcclusionStrength"))
+                    mat.SetFloat("_OcclusionStrength", 0.78f);
             }
 
             mat.DisableKeyword("_EMISSION");
@@ -835,17 +869,36 @@ namespace PlanetDiscover.Editor
 
                 var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>($"{ArcanaClassTexturesDir}/{classId}_albedo.png");
                 var normal = AssetDatabase.LoadAssetAtPath<Texture2D>($"{ArcanaClassTexturesDir}/{classId}_normal.png");
+                var metallicSmoothness = AssetDatabase.LoadAssetAtPath<Texture2D>($"{ArcanaClassTexturesDir}/{classId}_metallic_smoothness.png");
+                var occlusion = AssetDatabase.LoadAssetAtPath<Texture2D>($"{ArcanaClassTexturesDir}/{classId}_occlusion.png");
                 var emissive = AssetDatabase.LoadAssetAtPath<Texture2D>($"{ArcanaClassTexturesDir}/{classId}_emissive.png");
 
                 if (albedo != null) mat.SetTexture("_BaseMap", albedo);
                 mat.SetColor("_BaseColor", Color.white);
-                mat.SetFloat("_Metallic", 0.35f);
-                mat.SetFloat("_Smoothness", 0.56f);
+                mat.SetFloat("_EnvironmentReflections", 1.0f);
+                mat.SetFloat("_SpecularHighlights", 1.0f);
+
+                if (metallicSmoothness != null)
+                {
+                    mat.SetTexture("_MetallicGlossMap", metallicSmoothness);
+                    mat.SetFloat("_Metallic", 1.0f);
+                    mat.SetFloat("_Smoothness", 0.94f);
+                    if (mat.HasProperty("_SmoothnessTextureChannel"))
+                        mat.SetFloat("_SmoothnessTextureChannel", 0f);
+                    mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                }
+                else
+                {
+                    mat.DisableKeyword("_METALLICSPECGLOSSMAP");
+                    mat.SetTexture("_MetallicGlossMap", null);
+                    mat.SetFloat("_Metallic", 0.35f);
+                    mat.SetFloat("_Smoothness", 0.56f);
+                }
 
                 if (normal != null)
                 {
                     mat.SetTexture("_BumpMap", normal);
-                    mat.SetFloat("_BumpScale", 0.85f);
+                    mat.SetFloat("_BumpScale", 1.15f);
                     mat.EnableKeyword("_NORMALMAP");
                 }
                 else
@@ -853,12 +906,19 @@ namespace PlanetDiscover.Editor
                     mat.DisableKeyword("_NORMALMAP");
                 }
 
+                if (occlusion != null && mat.HasProperty("_OcclusionMap"))
+                {
+                    mat.SetTexture("_OcclusionMap", occlusion);
+                    if (mat.HasProperty("_OcclusionStrength"))
+                        mat.SetFloat("_OcclusionStrength", 0.78f);
+                }
+
                 if (emissive != null)
                 {
                     mat.EnableKeyword("_EMISSION");
                     mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
                     mat.SetTexture("_EmissionMap", emissive);
-                    mat.SetColor("_EmissionColor", new Color(1.35f, 1.35f, 1.35f, 1f));
+                    mat.SetColor("_EmissionColor", new Color(1.75f, 1.75f, 1.75f, 1f));
                 }
                 else
                 {
@@ -1052,16 +1112,57 @@ namespace PlanetDiscover.Editor
                 bool dirty = false;
                 if (p.EndsWith("_normal.png", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (ti.textureType != TextureImporterType.NormalMap || ti.sRGBTexture || ti.maxTextureSize != 512)
+                    if (ti.textureType != TextureImporterType.NormalMap || ti.sRGBTexture || ti.maxTextureSize != 1024)
                     {
                         ti.textureType = TextureImporterType.NormalMap;
                         ti.sRGBTexture = false;
-                        ti.maxTextureSize = 512;
+                        ti.maxTextureSize = 1024;
                         ti.wrapMode = TextureWrapMode.Repeat;
+                        ti.anisoLevel = 4;
                         dirty = true;
                     }
                 }
                 else if (p.EndsWith("_albedo.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (ti.textureType != TextureImporterType.Default || !ti.sRGBTexture || ti.maxTextureSize != 2048)
+                    {
+                        ti.textureType = TextureImporterType.Default;
+                        ti.sRGBTexture = true;
+                        ti.maxTextureSize = 2048;
+                        ti.wrapMode = TextureWrapMode.Repeat;
+                        ti.filterMode = FilterMode.Trilinear;
+                        ti.anisoLevel = 8;
+                        dirty = true;
+                    }
+                }
+                else if (p.EndsWith("_metallic_smoothness.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (ti.textureType != TextureImporterType.Default || ti.sRGBTexture || ti.maxTextureSize != 1024
+                        || ti.alphaSource != TextureImporterAlphaSource.FromInput || ti.alphaIsTransparency)
+                    {
+                        ti.textureType = TextureImporterType.Default;
+                        ti.sRGBTexture = false;
+                        ti.maxTextureSize = 1024;
+                        ti.wrapMode = TextureWrapMode.Repeat;
+                        ti.alphaSource = TextureImporterAlphaSource.FromInput;
+                        ti.alphaIsTransparency = false;
+                        ti.anisoLevel = 4;
+                        dirty = true;
+                    }
+                }
+                else if (p.EndsWith("_occlusion.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (ti.textureType != TextureImporterType.Default || ti.sRGBTexture || ti.maxTextureSize != 1024)
+                    {
+                        ti.textureType = TextureImporterType.Default;
+                        ti.sRGBTexture = false;
+                        ti.maxTextureSize = 1024;
+                        ti.wrapMode = TextureWrapMode.Repeat;
+                        ti.anisoLevel = 4;
+                        dirty = true;
+                    }
+                }
+                else if (p.EndsWith("_emissive.png", StringComparison.OrdinalIgnoreCase))
                 {
                     if (ti.textureType != TextureImporterType.Default || !ti.sRGBTexture || ti.maxTextureSize != 1024)
                     {
@@ -1069,17 +1170,7 @@ namespace PlanetDiscover.Editor
                         ti.sRGBTexture = true;
                         ti.maxTextureSize = 1024;
                         ti.wrapMode = TextureWrapMode.Repeat;
-                        dirty = true;
-                    }
-                }
-                else if (p.EndsWith("_emissive.png", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (ti.textureType != TextureImporterType.Default || !ti.sRGBTexture || ti.maxTextureSize != 512)
-                    {
-                        ti.textureType = TextureImporterType.Default;
-                        ti.sRGBTexture = true;
-                        ti.maxTextureSize = 512;
-                        ti.wrapMode = TextureWrapMode.Repeat;
+                        ti.anisoLevel = 4;
                         dirty = true;
                     }
                 }
@@ -1098,6 +1189,8 @@ namespace PlanetDiscover.Editor
 
             var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>($"{texDir}/{charId}_albedo.png");
             var normal = AssetDatabase.LoadAssetAtPath<Texture2D>($"{texDir}/{charId}_normal.png");
+            var metallicSmoothness = AssetDatabase.LoadAssetAtPath<Texture2D>($"{texDir}/{charId}_metallic_smoothness.png");
+            var occlusion = AssetDatabase.LoadAssetAtPath<Texture2D>($"{texDir}/{charId}_occlusion.png");
             var emissive = AssetDatabase.LoadAssetAtPath<Texture2D>($"{texDir}/{charId}_emissive.png");
 
             if (albedo == null)
@@ -1119,13 +1212,30 @@ namespace PlanetDiscover.Editor
 
             mat.SetTexture("_BaseMap", albedo);
             mat.SetColor("_BaseColor", Color.white);
-            mat.SetFloat("_Metallic", 0.34f);
-            mat.SetFloat("_Smoothness", 0.56f);
+            mat.SetFloat("_EnvironmentReflections", 1.0f);
+            mat.SetFloat("_SpecularHighlights", 1.0f);
+
+            if (metallicSmoothness != null)
+            {
+                mat.SetTexture("_MetallicGlossMap", metallicSmoothness);
+                mat.SetFloat("_Metallic", 1.0f);
+                mat.SetFloat("_Smoothness", 0.94f);
+                if (mat.HasProperty("_SmoothnessTextureChannel"))
+                    mat.SetFloat("_SmoothnessTextureChannel", 0f);
+                mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+            }
+            else
+            {
+                mat.DisableKeyword("_METALLICSPECGLOSSMAP");
+                mat.SetTexture("_MetallicGlossMap", null);
+                mat.SetFloat("_Metallic", 0.34f);
+                mat.SetFloat("_Smoothness", 0.56f);
+            }
 
             if (normal != null)
             {
                 mat.SetTexture("_BumpMap", normal);
-                mat.SetFloat("_BumpScale", 0.85f);
+                mat.SetFloat("_BumpScale", 1.15f);
                 mat.EnableKeyword("_NORMALMAP");
             }
             else
@@ -1133,12 +1243,19 @@ namespace PlanetDiscover.Editor
                 mat.DisableKeyword("_NORMALMAP");
             }
 
+            if (occlusion != null && mat.HasProperty("_OcclusionMap"))
+            {
+                mat.SetTexture("_OcclusionMap", occlusion);
+                if (mat.HasProperty("_OcclusionStrength"))
+                    mat.SetFloat("_OcclusionStrength", 0.78f);
+            }
+
             if (emissive != null)
             {
                 mat.EnableKeyword("_EMISSION");
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
                 mat.SetTexture("_EmissionMap", emissive);
-                mat.SetColor("_EmissionColor", new Color(1.45f, 1.45f, 1.45f, 1f));
+                mat.SetColor("_EmissionColor", new Color(1.75f, 1.75f, 1.75f, 1f));
             }
             else
             {

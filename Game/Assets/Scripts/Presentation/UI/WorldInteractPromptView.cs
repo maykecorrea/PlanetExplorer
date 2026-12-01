@@ -96,7 +96,12 @@ namespace PlanetDiscover.Presentation.UI
             if (_root == null) return;
             _wantVisible = visible && cam != null && !string.IsNullOrEmpty(text);
             if (_wantVisible) _text = text;
-            if (_label != null && _wantVisible) _label.text = _text;
+            if (_label != null && _wantVisible)
+            {
+                string display = PlanetDiscover.Core.LocalizationCatalog.TranslateText(_text);
+                if (!string.Equals(_label.text, display, StringComparison.Ordinal))
+                    _label.text = display;
+            }
 
             float target = _wantVisible ? 1f : 0f;
             float step = FadeSeconds > 0.001f ? dt / FadeSeconds : 1f;

@@ -70,6 +70,9 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(armorSil);
                 Assert.AreEqual(DisplayStyle.Flex, weaponSil.style.display.value, "Espaço vazio deve exibir a silhueta central.");
                 Assert.AreEqual(DisplayStyle.None, armorSil.style.display.value, "Espaço equipado deve ocultar a miniatura/silhueta central.");
+                var armorShowcase = panel.Q("equip_slot_showcase_Armor");
+                Assert.IsNotNull(armorShowcase, "Espaço equipado deve exibir destaque ampliado da peça.");
+                Assert.GreaterOrEqual(armorShowcase.style.width.value.value, 72f, "Desenho da armadura equipada deve ser grande e nítido.");
                 Assert.IsNotNull(panel.Q("equip_set_bonus_panel"));
                 Assert.IsNotNull(panel.Q("equip_resistances_footer"));
 
