@@ -26,6 +26,7 @@ namespace PlanetDiscover.Editor
             importer.importLights = false;
             importer.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
             importer.isReadable = false;
+            importer.meshCompression = ModelImporterMeshCompression.Low;
         }
 
         private void OnPreprocessTexture()
@@ -42,14 +43,14 @@ namespace PlanetDiscover.Editor
             importer.wrapModeU = TextureWrapMode.Repeat;
             importer.wrapModeV = TextureWrapMode.Clamp;
             importer.maxTextureSize = 2048;
-            importer.textureCompression = TextureImporterCompression.CompressedHQ;
-            importer.crunchedCompression = false;
-            importer.compressionQuality = 100;
 
             if (isNormal)
             {
                 importer.textureType = TextureImporterType.NormalMap;
                 importer.sRGBTexture = false;
+                importer.textureCompression = TextureImporterCompression.CompressedHQ;
+                importer.crunchedCompression = false;
+                importer.compressionQuality = 100;
                 // Triplanar normal samples wrap cleanly in both U and V
                 importer.wrapModeU = TextureWrapMode.Repeat;
                 importer.wrapModeV = TextureWrapMode.Repeat;
@@ -58,6 +59,9 @@ namespace PlanetDiscover.Editor
             {
                 importer.textureType = TextureImporterType.Default;
                 importer.sRGBTexture = true;
+                importer.textureCompression = TextureImporterCompression.Compressed;
+                importer.crunchedCompression = true;
+                importer.compressionQuality = 85;
             }
         }
     }

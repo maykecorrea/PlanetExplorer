@@ -70,19 +70,22 @@ namespace PlanetDiscover.Editor
                 importer.wrapMode = TextureWrapMode.Repeat;
                 importer.filterMode = FilterMode.Trilinear;
                 importer.anisoLevel = 8;
-                importer.textureCompression = TextureImporterCompression.CompressedHQ;
-                importer.crunchedCompression = false;
-                importer.compressionQuality = 100;
                 importer.maxTextureSize = 1024;
                 if (isWeaponNormal)
                 {
                     importer.textureType = TextureImporterType.NormalMap;
                     importer.sRGBTexture = false;
+                    importer.textureCompression = TextureImporterCompression.CompressedHQ;
+                    importer.crunchedCompression = false;
+                    importer.compressionQuality = 100;
                 }
                 else
                 {
                     importer.textureType = TextureImporterType.Default;
                     importer.sRGBTexture = true;
+                    importer.textureCompression = TextureImporterCompression.Compressed;
+                    importer.crunchedCompression = true;
+                    importer.compressionQuality = 85;
                 }
                 return;
             }
@@ -96,21 +99,33 @@ namespace PlanetDiscover.Editor
             importer.wrapMode = isSky ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
             importer.filterMode = FilterMode.Trilinear;
             importer.anisoLevel = isSky ? 1 : 16;
-            importer.textureCompression = TextureImporterCompression.CompressedHQ;
-            importer.crunchedCompression = false;
-            importer.compressionQuality = 100;
 
             if (isNormal)
             {
                 importer.textureType = TextureImporterType.NormalMap;
                 importer.maxTextureSize = 1024;
                 importer.sRGBTexture = false;
+                importer.textureCompression = TextureImporterCompression.CompressedHQ;
+                importer.crunchedCompression = false;
+                importer.compressionQuality = 100;
+            }
+            else if (isSky)
+            {
+                importer.textureType = TextureImporterType.Default;
+                importer.maxTextureSize = 2048;
+                importer.sRGBTexture = true;
+                importer.textureCompression = TextureImporterCompression.CompressedHQ;
+                importer.crunchedCompression = false;
+                importer.compressionQuality = 100;
             }
             else
             {
                 importer.textureType = TextureImporterType.Default;
                 importer.maxTextureSize = 2048;
                 importer.sRGBTexture = true;
+                importer.textureCompression = TextureImporterCompression.Compressed;
+                importer.crunchedCompression = true;
+                importer.compressionQuality = 85;
             }
         }
     }
