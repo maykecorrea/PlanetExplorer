@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Presentation;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using UnityEngine;
 using UnityEngine.UI;
@@ -163,9 +164,20 @@ namespace PlanetDiscover.Presentation.UI
 
             if (hero != null)
             {
-                if (_headerText != null) _headerText.text = hero.Name;
-                if (_levelBadgeText != null) _levelBadgeText.text = "Nv. " + hero.Level.ToString();
-                if (_classBadgeText != null) _classBadgeText.text = ClassSkillBarAndCooldownSystem.ClassBadgeText(className, female);
+                if (_headerText != null && !string.Equals(_headerText.text, hero.Name, StringComparison.Ordinal))
+                    _headerText.text = hero.Name;
+                if (_levelBadgeText != null)
+                {
+                    string lvText = LocalizationCatalog.TranslateText("Nv. " + hero.Level.ToString());
+                    if (!string.Equals(_levelBadgeText.text, lvText, StringComparison.Ordinal))
+                        _levelBadgeText.text = lvText;
+                }
+                if (_classBadgeText != null)
+                {
+                    string clsText = LocalizationCatalog.TranslateText(ClassSkillBarAndCooldownSystem.ClassBadgeText(className, female));
+                    if (!string.Equals(_classBadgeText.text, clsText, StringComparison.Ordinal))
+                        _classBadgeText.text = clsText;
+                }
 
                 float hpPct = hero.MaxHp > 0 ? Mathf.Clamp01((float)hero.CurrentHp / hero.MaxHp) : 0f;
                 float mpPct = hero.MaxMp > 0 ? Mathf.Clamp01((float)hero.CurrentMp / hero.MaxMp) : 0f;

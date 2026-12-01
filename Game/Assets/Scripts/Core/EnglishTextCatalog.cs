@@ -1010,6 +1010,8 @@ namespace PlanetDiscover.Core
             ["O ANÃO: 'Vamos evacuar a Vila de Koor agora! O caminho da frente fechou — VOLTE PELA ENTRADA EM 25 SEGUNDOS!'"] = "THE DWARF: 'We're evacuating Koor Village now! The front path is blocked — RUN BACK TO THE ENTRANCE IN 25 SECONDS!'",
             ["Você escolheu salvar a Vila de Koor! Corra até a cidade e fale com O Anão primeiro — siga o minimapa!"] = "You chose to save Koor Village! Run to the city and talk to The Dwarf first — follow the minimap!",
             ["VOCÊ MORREU NO DESABAMENTO! Voltando ao Checkpoint do Boss — derrote o Colosso Subterrâneo novamente!"] = "YOU DIED IN THE COLLAPSE! Returning to the Boss Checkpoint — defeat the Subterranean Colossus again!",
+            ["RAJADA DE MAGMA!"] = "MAGMA BARRAGE!",
+            ["QUEIMADURA!"] = "BURN!",
 
             // --- 25 Status Effects (HeroStatusEffectsTray & Ficha) ---
             ["Poção utilizada"] = "Potion used",
@@ -1144,8 +1146,8 @@ namespace PlanetDiscover.Core
             new RegexRule(@"^Vida:\s*(.+)$", "HP: $1"),
             new RegexRule(@"^Mana:\s*(.+)$", "MP: $1"),
             new RegexRule(@"^DANO DO GRUPO\s*·\s*(.+)$", "PARTY DAMAGE · $1"),
-            new RegexRule(@"^Herói\s+Nv\.(\d+)$", "Hero Lv.$1"),
-            new RegexRule(@"\bNv\.(\d+)\b", "Lv.$1"),
+            new RegexRule(@"^Herói\s+Nv\.(\s*)(\d+)$", "Hero Lv.$1$2"),
+            new RegexRule(@"\bNv\.(\s*)(\d+)\b", "Lv.$1$2"),
             new RegexRule(@"\bNível\s+(\d+)\b", "Level $1"),
             new RegexRule(@"\bAbatidos:\s*(\d+)×", "Slain: $1×"),
 
@@ -1338,6 +1340,9 @@ namespace PlanetDiscover.Core
             new RegexRule(@"^\[([^\]]+)\]\s+Descansar$", "[$1] Rest"),
             new RegexRule(@"^\[([^\]]+)\]\s+Falar$", "[$1] Talk"),
             new RegexRule(@"^\[([^\]]+)\]\s+Entrar$", "[$1] Enter"),
+            new RegexRule(@"^\[([^\]]+)\]\s+Ler$", "[$1] Read"),
+            new RegexRule(@"^\[([^\]]+)\]\s+Falar com\s+(.+)$", "[$1] Talk to $2"),
+            new RegexRule(@"^\[([^\]]+)\]\s+Abrir\s+(.+)$", "[$1] Open $2"),
             new RegexRule(@"^\[([^\]]+)\]\s+Interagir$", "[$1] Interact"),
             new RegexRule(@"^SLOT (\d+)\s*·\s*\[VAZIO — Clique em SALVAR para gravar sem apagar outros slots\]$", "SLOT $1  ·  [EMPTY — Click SAVE to record without overwriting other slots]"),
             new RegexRule(@"^Sobrescrever Slot (\d+)\?$", "Overwrite Slot $1?"),

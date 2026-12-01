@@ -299,6 +299,14 @@ namespace PlanetDiscover.Presentation
                 string display = entry != null ? entry.Name : "Monstro das Trevas";
                 var baseEnemy = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(lvl, false, display);
                 var prof = CombatEarlyGameBalanceSystem.GetRankCombatProfile(rank);
+                bool isLavaWolf = KharDunLavaWolfRules.IsLavaWolfName(go.name) || KharDunLavaWolfRules.IsLavaWolfName(species);
+                KharDunLavaWolfAnimator wolf = null;
+                Transform enemyT = go.transform;
+                if (isLavaWolf)
+                {
+                    wolf = KharDunLavaWolfAnimator.Attach(enemyT);
+                    if (wolf != null) enemyT = wolf.transform;
+                }
                 var e = new WorldEnemy
                 {
                     Id = "pillar_war_" + i,
@@ -310,30 +318,33 @@ namespace PlanetDiscover.Presentation
                     MaxHp = Mathf.Max(1, Mathf.RoundToInt(baseEnemy.BaseMaxHp * prof.HpMultiplier)),
                     Atk = Mathf.Max(1, Mathf.RoundToInt(baseEnemy.BaseAtk * prof.AtkMultiplier)),
                     Def = Mathf.Max(0, Mathf.RoundToInt(baseEnemy.BaseDef * prof.DefMultiplier)),
-                    T = go.transform,
-                    Anim = go.GetComponent<HeroAnimationController>(),
+                    T = enemyT,
+                    Anim = wolf != null ? null : go.GetComponent<HeroAnimationController>(),
+                    Wolf = wolf,
+                    IsRangedFireWolf = isLavaWolf,
+                    WolfSpecialSkillCd = 3.2f,
                     State = EnemyState.Dead,
-                    AttackRange = 2.2f,
-                    MoveSpeed = KharDunCrabRules.DefaultEnemyMoveSpeed, // mesmo bicho comum (antes 4,6)
+                    AttackRange = isLavaWolf ? KharDunLavaWolfRules.FireSpitAttackRangeMeters : 2.2f,
+                    MoveSpeed = isLavaWolf ? KharDunLavaWolfRules.MoveSpeedMetersPerSecond : KharDunCrabRules.DefaultEnemyMoveSpeed,
                     AttackCd = 1.2f,
                     IsPuzzleWave = true
                 };
                 e.Hp = e.MaxHp;
-                go.SetActive(true);
-                go.transform.rotation = Quaternion.Euler(0f, Mathf.Atan2(center.x - x, center.z - z) * Mathf.Rad2Deg, 0f);
-                if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(go.transform, out Bounds b))
+                enemyT.gameObject.SetActive(true);
+                enemyT.rotation = Quaternion.Euler(0f, Mathf.Atan2(center.x - x, center.z - z) * Mathf.Rad2Deg, 0f);
+                if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(enemyT, out Bounds b))
                 {
                     e.Height = Mathf.Max(1.2f, b.size.y);
-                    e.FootOffsetY = go.transform.position.y - b.min.y;
+                    e.FootOffsetY = enemyT.position.y - b.min.y;
                 }
                 SetEnemyGroundPos(e, x, z);
-                e.Home = go.transform.position;
-                e.HomeYaw = go.transform.eulerAngles.y; e.HomeYawSet = true;
+                e.Home = enemyT.position;
+                e.HomeYaw = enemyT.eulerAngles.y; e.HomeYawSet = true;
                 e.MoveInit = true;
                 e.Radius = 0.45f;
                 e.Rng = new System.Random(EnemyCrowdSteering.StableHash(e.Id));
                 e.IdleTimer = 2f;
-                go.SetActive(false); // aparece no próprio tempo (escalonado)
+                enemyT.gameObject.SetActive(false); // aparece no próprio tempo (escalonado)
                 ArmWorldEnemy(e);
                 _enemies.Add(e);
                 _waveEnemies.Add(e);

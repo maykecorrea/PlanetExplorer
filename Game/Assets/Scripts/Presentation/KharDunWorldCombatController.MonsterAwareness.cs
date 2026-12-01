@@ -85,16 +85,28 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
-        /// <summary>Monstro Idle: sentidos a cada 0,1 s; ATENTO encara e fica em guarda; engaja por proximidade/raio.</summary>
+        /// <summary>Monstro Idle: sentidos a cada 0,1 s avaliando Herói E Aliado (quem estiver mais próximo!); engaja e avança em quem colar perto.</summary>
         private void TickIdleAwareness(WorldEnemy e, float dt, Vector3 heroPos, bool heroDead)
         {
             var senses = SensesOf(e);
             Vector3 p = e.T.position;
+
+            var partner = PartnerUnit;
+            bool partnerAlive = partner != null && !partner.IsDowned && partner.CurrentHp > 0 && _scene.PartnerTransform != null;
+            bool heroAlive = !heroDead && Hero != null && !Hero.IsDowned && Hero.CurrentHp > 0;
+            Vector3 partnerPos = partnerAlive ? _scene.PartnerTransform.position : heroPos;
+            float heroDist = heroAlive ? FlatDist(p, heroPos) : float.MaxValue;
+            float partnerDist = partnerAlive ? FlatDist(p, partnerPos) : float.MaxValue;
+
+            // 2ª Prioridade universal: escolhe quem chegou mais próximo (seja Herói ou Aliado!)
+            var closestKind = EnemyAggroPriorityRules.SelectClosestLivingTarget(heroAlive, heroDist, partnerAlive, partnerDist);
+            Vector3 probePos = closestKind == EnemyPriorityTargetKind.Partner ? partnerPos : heroPos;
+
             if (e.Awareness == MonsterAwareness.Alert)
             {
                 e.AlertSeconds += dt;
                 e.UnseenSeconds += dt;
-                FaceTowards(e, heroPos, dt);
+                FaceTowards(e, probePos, dt);
                 MoveEnemyWithVelocity(e, Vector3.zero, dt, false); // freia e mantém a guarda (DriveEnemyAnim)
             }
             else TickIdleWander(e, dt);
@@ -102,18 +114,22 @@ namespace PlanetDiscover.Presentation
             e.SenseTimer -= dt;
             if (e.SenseTimer > 0f) return;
             e.SenseTimer = MonsterPerceptionRules.SenseIntervalSeconds;
-            if (heroDead) { SetAwareness(e, MonsterAwareness.Unaware); return; }
+            if (closestKind == EnemyPriorityTargetKind.None) { SetAwareness(e, MonsterAwareness.Unaware); return; }
 
-            float d = FlatDist(p, heroPos);
-            bool prox = MonsterPerceptionRules.InProximity(senses, p.x, p.z, heroPos.x, heroPos.z);
-            bool inCone = MonsterPerceptionRules.InSightCone(senses, p.x, p.z, e.T.eulerAngles.y, heroPos.x, heroPos.z);
-            bool sees = inCone && !HeroInvisibleToSight() && HasLineOfSight(e, heroPos);
+            float d = FlatDist(p, probePos);
+            bool prox = MonsterPerceptionRules.InProximity(senses, p.x, p.z, probePos.x, probePos.z);
+            bool inCone = MonsterPerceptionRules.InSightCone(senses, p.x, p.z, e.T.eulerAngles.y, probePos.x, probePos.z);
+            bool invisible = closestKind == EnemyPriorityTargetKind.Hero && HeroInvisibleToSight();
+            bool sees = inCone && !invisible && HasLineOfSight(e, probePos);
             if (sees || prox) e.UnseenSeconds = 0f;
             var next = MonsterPerceptionRules.NextAwareness(e.Awareness, senses, d, prox, sees, e.AlertSeconds, e.UnseenSeconds);
             if (next == MonsterAwareness.Engaged)
             {
-                // Só persegue com rota andável (não "enxerga" através de penhasco sem rampa)
-                if (Nav != null && Nav.FindPathWorld(p.x, p.z, heroPos.x, heroPos.z, null)) EngageEnemy(e, prox);
+                // Só persegue com rota andável (ou se for lobo ranged com linha de visada direta!)
+                bool canReach = (e.IsRangedFireWolf && d <= e.AttackRange && HasLineOfSight(e, probePos))
+                             || Nav == null
+                             || Nav.FindPathWorld(p.x, p.z, probePos.x, probePos.z, null);
+                if (canReach) EngageEnemy(e, prox, closestKind);
                 else SetAwareness(e, MonsterAwareness.Alert); // sem rota agora: fica atento encarando (nunca esquece)
                 return;
             }
@@ -135,9 +151,10 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>Parte para cima: "!", bando vem junto (WasEngaged → TriggerSocialAggro) e, se colado, golpe na hora.</summary>
-        private void EngageEnemy(WorldEnemy e, bool opportunity)
+        private void EngageEnemy(WorldEnemy e, bool opportunity, EnemyPriorityTargetKind targetKind = EnemyPriorityTargetKind.Hero)
         {
-            e.Enmity.AddEnmity(HeroUnitId, 300f, 500f);
+            string unitId = targetKind == EnemyPriorityTargetKind.Partner ? PartnerUnitId : HeroUnitId;
+            e.Enmity.AddEnmity(unitId, 300f, 500f);
             e.State = EnemyState.Chase;
             e.RepathTimer = 0f;
             e.ShowBarTimer = 3f;
@@ -200,6 +217,7 @@ namespace PlanetDiscover.Presentation
             bool alert = e.Awareness != MonsterAwareness.Unaware &&
                          (e.State == EnemyState.Idle || e.State == EnemyState.Chase || e.State == EnemyState.Attack);
             if (e.Crab != null) e.Crab.CombatAlert = alert;
+            if (e.Wolf != null) e.Wolf.CombatAlert = alert;
             if (!alert) e.CombatIdleOn = false;
         }
 
@@ -225,7 +243,10 @@ namespace PlanetDiscover.Presentation
             e.ComboHitsLeft = 0;
             e.HasLastKnown = false; e.ReachedLastKnown = false;
             e.CombatIdleOn = false;
+            e.LastAttackerKind = EnemyPriorityTargetKind.None;
+            e.LastAttackerTimer = 0f;
             if (e.Crab != null) e.Crab.CombatAlert = false;
+            if (e.Wolf != null) e.Wolf.CombatAlert = false;
         }
     }
 }

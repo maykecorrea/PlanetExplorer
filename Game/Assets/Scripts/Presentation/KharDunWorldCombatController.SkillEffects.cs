@@ -355,8 +355,7 @@ namespace PlanetDiscover.Presentation
             }
             else e.Hp = Mathf.Max(0, e.Hp - amount);
             int dealt = before - e.Hp;
-            e.ShowBarTimer = 4f;
-            e.Enmity.AddEnmity(HeroUnitId, dealt * 0.45f, dealt * 1.10f);
+            RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Hero, HeroPos, dealt);
             FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dealt, kind, false);
             if (e.Hp > 0) return false;
             DropEnemyStatus(e, u);
@@ -389,6 +388,7 @@ namespace PlanetDiscover.Presentation
             // Stop/Petrify: a pose congela (estátua não respira); volta na velocidade normal ao sair
             bool freeze = MapStatusRules.Has(u.Statuses, StatusEffectType.Stop) || MapStatusRules.Has(u.Statuses, StatusEffectType.Petrify);
             if (e.Crab != null) e.Crab.Frozen = freeze;
+            if (e.Wolf != null) e.Wolf.Frozen = freeze;
             if (freeze) { if (e.Anim != null) { e.Anim.SetPlaybackFrozen(true); _frozenAnim.Add(e); } }
             else if (_frozenAnim.Remove(e)) e.Anim?.SetPlaybackFrozen(false);
             if (!MapStatusRules.CanAct(u.Statuses))
@@ -416,6 +416,7 @@ namespace PlanetDiscover.Presentation
             // Descongela SEMPRE (morte, respawn, fim do status), mesmo sem entrada em _enemyBase
             if (_frozenAnim.Remove(e)) e.Anim?.SetPlaybackFrozen(false);
             if (e.Crab != null) e.Crab.Frozen = false;
+            if (e.Wolf != null) e.Wolf.Frozen = false;
             if (!_enemyBase.TryGetValue(e, out var b)) return;
             e.MoveSpeed = b.Speed; e.Atk = b.Atk; e.Def = b.Def;
             _enemyBase.Remove(e);
@@ -630,6 +631,7 @@ namespace PlanetDiscover.Presentation
                 {
                     if (e.AttackImpactTimer < 0f) e.Anim?.TriggerTimedHitReact(hp);
                     e.Crab?.PlayHit();
+                    e.Wolf?.PlayHit();
                     if (last)
                     {
                         float push = 0.42f + (crit ? 0.15f : 0f);
@@ -642,9 +644,7 @@ namespace PlanetDiscover.Presentation
             float stop = last ? (crit ? HitStopCrit : HitStopFinisher) : HitStopNormal;
             _pendingHits.Add(new PendingHit { Timer = 0.032f, Apply = () => HD2DCameraRig.TriggerGlobalHitStop(stop) });
 
-            e.ShowBarTimer = 4f;
-            e.Enmity.AddEnmity(HeroUnitId, dealt * 0.45f, dealt * 1.10f);
-            if (!e.IsBoss && e.State == EnemyState.Idle) { e.State = EnemyState.Chase; e.RepathTimer = 0f; }
+            RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Hero, hp, dealt);
 
             Vector3 popAt = ep + Vector3.up * (Mathf.Min(e.Height, 3.2f) + 0.18f * (k % 4));
             FloatingDamageNumberSystem.Spawn(popAt, dealt, ElementToPopup(element), crit);

@@ -163,6 +163,11 @@ namespace PlanetDiscover.Presentation
             if (_target == e) { _target = null; _queuedSlot = -1; _bufferedAttack = false; }
             e.Anim?.ResetAlive(true); // aparece já de pé (sem "levantar" do corpo deitado)
             e.Crab?.ResetAlive();
+            e.Wolf?.ResetAlive();
+            e.LastAttackerKind = EnemyPriorityTargetKind.None;
+            e.LastAttackerTimer = 0f;
+            e.WolfSpecialSkillCd = 3.2f;
+            e.WolfPendingBarrage = false;
             if (e.SocketLight != null) e.SocketLight.SetActive(true);
             // Nascimento das trevas: sigilo roxo de 7 pontas + sai da terra conforme o corpo (invulnerável e sem IA até sair)
             if (!_suppressEmergence && Application.isPlaying) BeginEmergence(e, false, earthOnly: true); // sai da terra (t410u)

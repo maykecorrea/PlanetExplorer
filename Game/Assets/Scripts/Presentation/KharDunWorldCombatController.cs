@@ -66,6 +66,14 @@ namespace PlanetDiscover.Presentation
             public KharDunCrabBossController Boss;
             // Caranguejo comum (malha estática): animação procedural no pivô (andar de lado, bote, hit, morte)
             public KharDunCrabCreatureAnimator Crab;
+            // Lobo Vulcânico / Besta da Crosta (ranged de fogo + habilidade Rajada de Magma)
+            public KharDunLavaWolfAnimator Wolf;
+            public bool IsRangedFireWolf;
+            public float WolfSpecialSkillCd = 3.2f;
+            public bool WolfPendingBarrage;
+            // Prioridade universal de aggro: 1º quem bateu nele (vira na hora!), 2º quem chegou mais próximo (Herói ou Aliado)
+            public EnemyPriorityTargetKind LastAttackerKind;
+            public float LastAttackerTimer;
             // Golpe sofrido: empurrão restante (m, no chão) e ataque telegrafado em andamento
             public Vector3 Knockback;
             public float AttackImpactTimer = -1f;
@@ -259,6 +267,7 @@ namespace PlanetDiscover.Presentation
                 used.Add(visual);
 
                 KharDunCrabCreatureAnimator crab = null;
+                KharDunLavaWolfAnimator wolf = null;
                 bool isCommonCrab = KharDunCrabRules.IsCommonCrabName(visual.name);
                 if (isCommonCrab)
                 {
@@ -268,6 +277,13 @@ namespace PlanetDiscover.Presentation
                 }
 
                 _scene.ResolveSocketEnemy(n, out string species, out string display, out int level, out MonsterCombatRank rank);
+                bool isLavaWolf = !isCommonCrab && (KharDunLavaWolfRules.IsLavaWolfName(visual.name) || KharDunLavaWolfRules.IsLavaWolfName(species));
+                if (isLavaWolf)
+                {
+                    KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(visual.gameObject, "Models/KharDun/" + KharDunLavaWolfRules.WolfAssetId);
+                    wolf = KharDunLavaWolfAnimator.Attach(visual);
+                    if (wolf != null) { visual = wolf.transform; used.Add(visual); }
+                }
                 var baseEnemy = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(level, false, display);
                 var prof = CombatEarlyGameBalanceSystem.GetRankCombatProfile(rank);
 
@@ -283,12 +299,19 @@ namespace PlanetDiscover.Presentation
                     Atk = Mathf.Max(1, Mathf.RoundToInt(baseEnemy.BaseAtk * prof.AtkMultiplier)),
                     Def = Mathf.Max(0, Mathf.RoundToInt(baseEnemy.BaseDef * prof.DefMultiplier)),
                     T = visual,
-                    Anim = crab != null ? null : (visual.GetComponent<HeroAnimationController>() ?? visual.GetComponentInParent<HeroAnimationController>()),
+                    Anim = (crab != null || wolf != null) ? null : (visual.GetComponent<HeroAnimationController>() ?? visual.GetComponentInParent<HeroAnimationController>()),
                     Crab = crab,
+                    Wolf = wolf,
+                    IsRangedFireWolf = isLavaWolf,
+                    WolfSpecialSkillCd = 3.2f,
                     Home = visual.position,
                     State = EnemyState.Idle,
-                    AttackRange = rank == MonsterCombatRank.General ? 2.8f : 2.2f,
-                    MoveSpeed = KharDunCrabRules.EnemyMoveSpeed(isCommonCrab, rank == MonsterCombatRank.General), // caranguejo comum: 3,2 m/s (pé do clipe não patina)
+                    AttackRange = isLavaWolf
+                        ? KharDunLavaWolfRules.FireSpitAttackRangeMeters
+                        : (rank == MonsterCombatRank.General ? 2.8f : 2.2f),
+                    MoveSpeed = isLavaWolf
+                        ? KharDunLavaWolfRules.MoveSpeedMetersPerSecond
+                        : KharDunCrabRules.EnemyMoveSpeed(isCommonCrab, rank == MonsterCombatRank.General), // caranguejo comum: 3,2 m/s (pé do clipe não patina)
                     AttackCd = MonsterAttackRules.FirstAttackDelaySeconds
                 };
                 e.Hp = e.MaxHp;
@@ -980,6 +1003,7 @@ namespace PlanetDiscover.Presentation
                     // Reação direcional curta; não cancela um ataque que o inimigo já telegrafou
                     if (e.AttackImpactTimer < 0f) e.Anim?.TriggerTimedHitReact(hp);
                     e.Crab?.PlayHit();
+                    e.Wolf?.PlayHit();
                     float push = (finisher ? 0.55f : 0.22f) + (crit ? 0.15f : 0f) + (isSkill ? 0.2f : 0f);
                     if (e.Rank == MonsterCombatRank.General) push *= 0.5f;
                     Vector3 away = new Vector3(ep.x - hp.x, 0f, ep.z - hp.z);
@@ -991,9 +1015,7 @@ namespace PlanetDiscover.Presentation
             float stop = crit ? HitStopCrit : (finisher || isSkill ? HitStopFinisher : HitStopNormal);
             _pendingHits.Add(new PendingHit { Timer = 0.032f, Apply = () => HD2DCameraRig.TriggerGlobalHitStop(stop) });
 
-            e.ShowBarTimer = 4f;
-            e.Enmity.AddEnmity(HeroUnitId, dealt * 0.45f, dealt * 1.10f);
-            if (!e.IsBoss && e.State == EnemyState.Idle) { e.State = EnemyState.Chase; e.RepathTimer = 0f; }
+            RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Hero, hp, dealt);
 
             Vector3 popAt = ep + Vector3.up * Mathf.Min(e.Height, 3.2f);
             FloatingDamageNumberSystem.Spawn(popAt, dealt, ElementToPopup(element), crit);
@@ -1051,6 +1073,7 @@ namespace PlanetDiscover.Presentation
                     0.28f, special ? PartnerSkillId : "partner_attack", EnemyPos(e), 0.07f, 0.8f, 2.2f, 0.8f) : default;
                 if (info.Valid) impact = info.ImpactSeconds;
             }
+            _scene.PartnerWeapon?.TriggerWeaponSwingTrail(impact + (special ? 0.22f : 0.16f), LavaBladeLook.LavaHot, special ? 1.55f : 1.30f);
             var target = e;
             _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyPartnerHit(target, special) });
         }
@@ -1079,11 +1102,62 @@ namespace PlanetDiscover.Presentation
                 if (special) dmg = Mathf.Max(dmg + 1, Mathf.RoundToInt(dmg * PartnerSkillDamageMult));
                 e.Hp = Mathf.Max(0, e.Hp - dmg);
             }
-            e.Enmity.AddEnmity(PartnerUnitId, dmg * 0.45f, dmg * 1.10f);
-            e.ShowBarTimer = 4f;
+            if (!e.IsBoss && e.Hp > 0)
+            {
+                if (e.AttackImpactTimer < 0f) e.Anim?.TriggerTimedHitReact(pt.position);
+                e.Crab?.PlayHit();
+                e.Wolf?.PlayHit();
+            }
+            RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Partner, pt.position, dmg);
             FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dmg,
                 special ? DamagePopupKind.Lightning : DamagePopupKind.Physical);
             if (e.Hp <= 0) OnEnemyKilled(e);
+        }
+
+        /// <summary>
+        /// 1ª Prioridade Universal de IA: ao receber dano (do Herói ou de qualquer Aliado),
+        /// o monstro vira NA HORA em quem está batendo nele, sai de Idle/Return imediatamente e foca no atacante!
+        /// </summary>
+        private void RegisterEnemyDamageAggro(WorldEnemy e, EnemyPriorityTargetKind attackerKind, Vector3 attackerPos, int dealt)
+        {
+            if (e == null) return;
+            e.ShowBarTimer = 4f;
+            string unitId = attackerKind == EnemyPriorityTargetKind.Partner ? PartnerUnitId : HeroUnitId;
+            float amount = Mathf.Max(1f, dealt);
+            e.Enmity.AddEnmity(unitId, amount * 0.45f, amount * 1.10f);
+
+            e.LastAttackerKind = attackerKind;
+            e.LastAttackerTimer = EnemyAggroPriorityRules.RecentAttackerMemorySeconds;
+
+            if (!e.IsBoss && e.Hp > 0 && e.T != null)
+            {
+                bool wasIdleOrReturning = e.State == EnemyState.Idle || e.State == EnemyState.Return;
+                if (wasIdleOrReturning)
+                {
+                    e.State = EnemyState.Chase;
+                    e.RepathTimer = 0f;
+                    e.Wandering = false;
+                    e.Looking = false;
+                    e.Awareness = MonsterAwareness.Engaged;
+                    e.UnseenSeconds = 0f;
+                    UpdateCombatStanceFlag(e);
+                    FloatingDamageNumberSystem.Spawn(e.T.position + Vector3.up * (e.Height + 0.3f), 0, DamagePopupKind.Status, false, false, "!");
+                }
+                else if (e.Awareness != MonsterAwareness.Engaged)
+                {
+                    e.Awareness = MonsterAwareness.Engaged;
+                    e.UnseenSeconds = 0f;
+                    UpdateCombatStanceFlag(e);
+                }
+
+                // Vira instantaneamente para quem acabou de bater nele!
+                if (e.AttackImpactTimer < 0f)
+                {
+                    Vector3 p = e.T.position;
+                    float wantYaw = MonsterPerceptionRules.YawTo(p.x, p.z, attackerPos.x, attackerPos.z);
+                    e.T.rotation = Quaternion.Euler(0f, wantYaw, 0f);
+                }
+            }
         }
 
         // ===== IA dos inimigos comuns / Generais =====
@@ -1176,18 +1250,21 @@ namespace PlanetDiscover.Presentation
             // Recargas correm sempre que engajado: intervalo de início a início (antes parava no telegrafado → ciclo 2,55 s)
             e.AttackCd -= dt;
             e.LungeCd -= dt;
+            if (e.LastAttackerTimer > 0f) e.LastAttackerTimer = Mathf.Max(0f, e.LastAttackerTimer - dt);
+            if (e.IsRangedFireWolf && e.WolfSpecialSkillCd > 0f) e.WolfSpecialSkillCd -= dt;
             // (golpe em andamento: encara e ACOMPANHA o alvo — passo de entrada / bote)
             if (e.AttackImpactTimer >= 0f)
             {
                 Vector3 wt = StrikeTargetPos(e);
                 FaceTowards(e, wt, dt);
-                StepStrikeTowards(e, wt, dt);
+                if (!e.IsRangedFireWolf)
+                    StepStrikeTowards(e, wt, dt);
                 e.AttackImpactTimer -= dt;
                 if (e.AttackImpactTimer < 0f)
                 {
                     ResolveEnemyAttack(e);
                     // Combo duplo: o 2º golpe sai colado no impacto do 1º (passo de entrada curto)
-                    if (e.ComboHitsLeft > 0 && IsAlive(e) && e.State == EnemyState.Attack && _heroDeathTimer <= 0f)
+                    if (!e.IsRangedFireWolf && e.ComboHitsLeft > 0 && IsAlive(e) && e.State == EnemyState.Attack && _heroDeathTimer <= 0f)
                     {
                         e.ComboHitsLeft--;
                         e.StrikeTraveled = 0f;
@@ -1199,19 +1276,62 @@ namespace PlanetDiscover.Presentation
             }
 
             var partner = PartnerUnit;
-            bool partnerOk = partner != null && !partner.IsDowned && partner.CurrentHp > 0;
-            string top = e.Enmity.GetTopHateUnitId(id => id == HeroUnitId || (id == PartnerUnitId && partnerOk));
-            bool targetPartner = top == PartnerUnitId && partnerOk;
+            bool partnerOk = partner != null && !partner.IsDowned && partner.CurrentHp > 0 && _scene.PartnerTransform != null;
+            bool heroOk = _heroDeathTimer <= 0f && Hero != null && !Hero.IsDowned && Hero.CurrentHp > 0;
+            float heroDist = FlatDist(p, HeroPos);
+            float partnerDist = partnerOk ? FlatDist(p, _scene.PartnerTransform.position) : float.MaxValue;
+
+            // Prioridade universal: 1º quem está batendo nele; 2º quem está mais próximo (Herói ou Aliado)
+            var prioTarget = EnemyAggroPriorityRules.SelectCombatTarget(
+                e.LastAttackerKind, e.LastAttackerTimer, heroOk, heroDist, partnerOk, partnerDist);
+            bool targetPartner = prioTarget == EnemyPriorityTargetKind.Partner && partnerOk;
             Transform tt = targetPartner ? _scene.PartnerTransform : _scene.HeroTransform;
             Vector3 tp = targetPartner && tt != null ? tt.position : HeroPos;
-            // Sem visão: vai até a última posição conhecida e depois segue rastreando o herói pelo grid (nunca desiste)
+            // Sem visão: vai até a última posição conhecida e depois segue rastreando o alvo pelo grid (nunca desiste)
             bool seen = TickEngagedSight(e, tp, dt);
             Vector3 huntGoal = HuntGoal(e, tp, seen);
             float dist = FlatDist(p, tp);
 
+            // Lobo Vulcânico RANGED: ataca de longe cuspindo fogo + ativa habilidade especial Rajada de Magma!
+            if (e.IsRangedFireWolf)
+            {
+                bool hasLos = seen || HasLineOfSight(e, tp);
+                if (dist > e.AttackRange || !hasLos)
+                {
+                    e.State = EnemyState.Chase;
+                    FollowPath(e, huntGoal, MonsterAggressionRules.ChaseSpeed(e.MoveSpeed, dist), Mathf.Max(2.5f, e.AttackRange * 0.72f), dt);
+                    return;
+                }
+
+                e.State = EnemyState.Attack;
+                FaceTowards(e, tp, dt);
+                if (dist < KharDunLavaWolfRules.PreferredMinDistanceMeters && e.AttackCd > 0.35f)
+                {
+                    // Mantém distância tática leve enquanto recarrega o cuspe de fogo (se houver chão andável atrás)
+                    Vector3 away = p - tp;
+                    away.y = 0f;
+                    if (away.sqrMagnitude > 0.01f)
+                    {
+                        Vector3 retreatPos = p + away.normalized * 2.2f;
+                        if (Nav == null || Nav.CanMoveWorld(p.x, p.z, retreatPos.x, retreatPos.z))
+                            MoveEnemyWithVelocity(e, away.normalized * (e.MoveSpeed * 0.55f), dt, false);
+                        else
+                            MoveEnemyWithVelocity(e, Vector3.zero, dt, false);
+                    }
+                }
+                else
+                {
+                    MoveEnemyWithVelocity(e, Vector3.zero, dt, false);
+                }
+
+                if (e.AttackCd > 0f || IsCrowdControlled(e)) return;
+                BeginWolfRangedFireAttack(e, tp, targetPartner, dist);
+                return;
+            }
+
             if (dist > e.AttackRange)
             {
-                // Bote (gap-closer): herói a até 4 m — inclusive passando correndo do lado
+                // Bote (gap-closer): alvo a até 4 m — inclusive passando correndo do lado
                 if (MonsterAggressionRules.ShouldLunge(dist, e.AttackRange, e.AttackCd, e.LungeCd) && !IsCrowdControlled(e))
                 {
                     e.State = EnemyState.Attack;
@@ -1232,6 +1352,85 @@ namespace PlanetDiscover.Presentation
 
             if (e.AttackCd > 0f) return;
             BeginEnemyStrike(e, tp, targetPartner, false);
+        }
+
+        private void BeginWolfRangedFireAttack(WorldEnemy e, Vector3 tp, bool targetPartner, float dist)
+        {
+            bool useBarrage = KharDunLavaWolfRules.ShouldCastMagmaBarrage(e.WolfSpecialSkillCd, dist);
+            e.WolfPendingBarrage = useBarrage;
+            e.AttackOnPartner = targetPartner;
+            e.AttackCd = KharDunLavaWolfRules.FireSpitIntervalSeconds;
+            if (useBarrage)
+            {
+                e.WolfSpecialSkillCd = KharDunLavaWolfRules.MagmaBarrageCooldownSeconds;
+                FloatingDamageNumberSystem.Spawn(
+                    e.T.position + Vector3.up * (e.Height + 0.45f),
+                    0, DamagePopupKind.Fire, false, false, "RAJADA DE MAGMA!");
+            }
+            e.Wolf?.PlayFireSpit(useBarrage);
+            e.AttackImpactTimer = KharDunLavaWolfRules.FireSpitWindupSeconds;
+        }
+
+        private void LaunchWolfFireSpitProjectiles(WorldEnemy e, Vector3 tp, bool targetPartner)
+        {
+            Vector3 start = e.Wolf != null
+                ? e.Wolf.MuzzleWorldPosition
+                : (e.T.position + Vector3.up * (e.Height * 0.6f) + e.T.forward * 0.7f);
+            bool barrage = e.WolfPendingBarrage;
+            e.WolfPendingBarrage = false;
+
+            int bolts = barrage ? KharDunLavaWolfRules.MagmaBarrageProjectileCount : 1;
+            float halfSpread = barrage ? KharDunLavaWolfRules.MagmaBarrageSpreadDeg : 0f;
+            Vector3 toTarget = tp - start;
+            toTarget.y = 0f;
+            float baseDist = Mathf.Max(2.5f, toTarget.magnitude);
+            Vector3 fwd = toTarget.sqrMagnitude > 0.001f ? toTarget.normalized : e.T.forward;
+
+            for (int b = 0; b < bolts; b++)
+            {
+                float angleDeg = bolts == 1 ? 0f : Mathf.Lerp(-halfSpread, halfSpread, b / (float)(bolts - 1));
+                Vector3 dir = Quaternion.Euler(0f, angleDeg, 0f) * fwd;
+                Vector3 aimPos = start + dir * baseDist;
+                aimPos.y = tp.y + 0.95f;
+
+                bool trackLive = (b == bolts / 2); // projétil central acompanha suavemente o alvo
+                int boltIndex = b;
+                LavaWolfFireSpitProjectile.Spawn(
+                    start,
+                    aimPos,
+                    trackLive ? (Func<Vector3>)(() => StrikeTargetPos(e) + Vector3.up * 0.95f) : null,
+                    KharDunLavaWolfRules.FireSpitProjectileSpeed,
+                    onImpact: () => ApplyWolfFireProjectileImpact(e, aimPos, targetPartner, barrage, boltIndex == bolts / 2),
+                    isMagmaBarrage: barrage);
+            }
+        }
+
+        private void ApplyWolfFireProjectileImpact(WorldEnemy e, Vector3 impactPos, bool targetPartner, bool isBarrage, bool isCenterBolt)
+        {
+            if (e == null || _heroDeathTimer > 0f) return;
+            var partner = PartnerUnit;
+            bool tpOk = targetPartner && partner != null && !partner.IsDowned && partner.CurrentHp > 0 && _scene.PartnerTransform != null;
+            Transform tt = tpOk ? _scene.PartnerTransform : _scene.HeroTransform;
+            var unit = tpOk ? partner : Hero;
+            if (unit == null || unit.IsDowned || unit.CurrentHp <= 0 || tt == null) return;
+
+            // Se o alvo saiu completamente da área da bola de fogo (> 2,4m no centro ou > 1,9m nas laterais), esquivou!
+            float hitRadius = isCenterBolt ? 2.6f : 2.0f;
+            if (FlatDist(tt.position, impactPos) > hitRadius) return;
+            if (EnemyStrikeMissedByBlind(e)) return;
+
+            float mult = isBarrage ? (isCenterBolt ? KharDunLavaWolfRules.MagmaBarrageDamageMultiplier : 0.65f) : 1.0f;
+            _incomingMonsterHit = e;
+            int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, unit.Level, e.Atk, unit.EffectiveDef, false, mult);
+            ApplyDamageToParty(unit, tpOk, dmg, e.T != null ? e.T.position : impactPos);
+
+            // Habilidade Rajada de Magma tem chance de aplicar Queimadura (Burn)!
+            if (isBarrage && isCenterBolt && e.Rng != null && e.Rng.NextDouble() < KharDunLavaWolfRules.MagmaBarrageBurnChance)
+            {
+                if (unit.Statuses != null)
+                    MapStatusRules.ApplyOrRefresh(unit.Statuses, StatusEffectType.Burn, 6.0f);
+                FloatingDamageNumberSystem.Spawn(tt.position + Vector3.up * 2.1f, 0, DamagePopupKind.Fire, false, false, "QUEIMADURA!");
+            }
         }
 
         private bool IsCrowdControlled(WorldEnemy e)
@@ -1340,6 +1539,11 @@ namespace PlanetDiscover.Presentation
             bool targetPartner = e.AttackOnPartner && partner != null && !partner.IsDowned && partner.CurrentHp > 0;
             Transform tt = targetPartner ? _scene.PartnerTransform : _scene.HeroTransform;
             Vector3 tp = targetPartner && tt != null ? tt.position : HeroPos;
+            if (e.IsRangedFireWolf)
+            {
+                LaunchWolfFireSpitProjectiles(e, tp, targetPartner);
+                return;
+            }
             Vector3 p = e.T.position;
             // rastro da garra (t414u): plano pela direção do ataque, centro no peito (VfxGroundAlign) — aparece mesmo se errar.
             // Monstro armado não tem garra: só o VFX da arma (ResolveArmedAttackImpact → MonsterWeaponSkillVfx).
@@ -1543,6 +1747,11 @@ namespace PlanetDiscover.Presentation
             {
                 e.Crab.PlayDeath(); // vira de barriga para cima e afunda
                 e.DyingTimer = e.Crab.DeathDurationSeconds + 0.6f; // clipe death (1,5 s) ou procedural (1,2 s) + corpo parado
+            }
+            if (!e.IsBoss && e.Wolf != null)
+            {
+                e.Wolf.PlayDeath();
+                e.DyingTimer = e.Wolf.DeathDurationSeconds + 0.6f;
             }
 
             var prog = Session.Chapter01Trilogy;
