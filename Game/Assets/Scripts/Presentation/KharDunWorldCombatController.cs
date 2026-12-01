@@ -540,7 +540,9 @@ namespace PlanetDiscover.Presentation
             for (int s = 0; s < squad.Count; s++)
             {
                 var u = squad[s];
-                if (u?.SkillCooldowns == null) continue;
+                if (u == null) continue;
+                if (_heroDeathTimer <= 0f) u.TickPassiveManaRegen(dt);
+                if (u.SkillCooldowns == null) continue;
                 for (int i = u.SkillCooldowns.Count - 1; i >= 0; i--)
                 {
                     u.SkillCooldowns[i].RemainingSeconds -= dt;
@@ -652,7 +654,7 @@ namespace PlanetDiscover.Presentation
             if (slotIndex < 0 || slotIndex >= slots.Count) return;
             var s = slots[slotIndex];
             if (!s.HasSkill) { _scene.Toast($"Slot {slotIndex + 1} vazio para a classe atual."); return; }
-            if (!s.IsUnlocked) { _scene.Toast($"{s.DisplayName} libera no Nv.{s.RequiredLevel}."); return; }
+            if (!s.IsUnlocked) { _scene.Toast(s.LockReasonPt); return; }
             if (Hero.GetSkillCooldown(s.SkillId) > 0.01f) return;
             if (HeroSkillBlockedByStatus(s)) return; // Silence: só o básico
             if (Hero.CurrentMp < s.MpCost) { _scene.Toast($"MP insuficiente para {s.DisplayName}!"); return; }
@@ -778,7 +780,7 @@ namespace PlanetDiscover.Presentation
 
             if (slot != null)
             {
-                if (Hero.GetSkillCooldown(slot.SkillId) > 0.01f || Hero.CurrentMp < slot.MpCost) { _queuedSlot = -1; return; }
+                if (!slot.IsUnlocked || Hero.GetSkillCooldown(slot.SkillId) > 0.01f || Hero.CurrentMp < slot.MpCost) { _queuedSlot = -1; return; }
                 Hero.CurrentMp -= slot.MpCost;
                 if (slot.CooldownTotalSeconds > 0.01f) Hero.SetSkillCooldown(slot.SkillId, slot.CooldownTotalSeconds);
                 if (slot.IsBasicFreeSkill || !TryStartTypedSkill(slot, _target, range))
@@ -1570,7 +1572,8 @@ namespace PlanetDiscover.Presentation
                 var prof = CombatEarlyGameBalanceSystem.GetRankCombatProfile(e.Rank);
                 gold = Mathf.RoundToInt(28 * e.Level * prof.GoldMultiplier);
                 Session.Inventory.Gold += gold;
-                drops = MonsterBestiaryCodex.RollMonsterDrops(e.SpeciesId, Session.Rng);
+                float dharmaLuck = Hero != null ? Hero.DropLuckMultiplier : 1.0f;
+                drops = MonsterBestiaryCodex.RollMonsterDrops(e.SpeciesId, Session.Rng, dharmaLuck);
                 for (int i = 0; i < drops.Count; i++) Session.Inventory.AddItem(drops[i].ItemId, drops[i].Quantity);
                 if (drops.Count > 0) PlanetDiscover.Presentation.Audio.SfxBus.RaiseLootDrop(ep); // SFX
             }
@@ -1695,8 +1698,26 @@ namespace PlanetDiscover.Presentation
                 var brain = CreateBossBrain(_boss.Home);
                 _boss.Boss.Initialize(brain);
                 _boss.Hp = brain.CurrentHp;
+                _boss.MaxHp = brain.MaxHp;
+                _boss.State = EnemyState.Idle;
+                _boss.T.position = _boss.Home;
                 _bossEngaged = false;
             }
+        }
+
+        /// <summary>
+        /// Chamado quando o jogador morre no desabamento pós-Boss (estouro dos 7s ou dos 25s de fuga):
+        /// ressuscita o Colosso Subterrâneo em HP cheio na arena e limpa alvos para que precise derrotá-lo de novo.
+        /// </summary>
+        public void ResetBossAndEnemiesForCollapseRewind()
+        {
+            _target = null;
+            _hovered = null;
+            _heroDeathTimer = 0f;
+            _deathRewindApplied = false;
+            if (_bossBarRoot != null)
+                _bossBarRoot.SetActive(false);
+            RebuildEnemiesAfterRewindCore();
         }
 
         /// <summary>Checkpoint/acampamento: parceiro caído levanta — com 1 HP num checkpoint comum (checkpoint não cura),

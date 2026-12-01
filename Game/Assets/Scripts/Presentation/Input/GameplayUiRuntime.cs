@@ -59,6 +59,8 @@ namespace PlanetDiscover.Presentation.Input
                 Theme, HeroStage, Feedback, null, hero,
                 session != null ? session.Inventory : null,
                 session != null ? session.MedicalBackpack : null);
+            if (session != null)
+                CharacterModal.SetSession(session);
 
             Bestiary = GetComponent<UI.BestiaryCodexPanel>() ?? gameObject.AddComponent<UI.BestiaryCodexPanel>();
             Bestiary.Initialize(Theme, session != null ? session.Bestiary : null);
@@ -75,8 +77,11 @@ namespace PlanetDiscover.Presentation.Input
         {
             if (CharacterModal == null || session == null) return;
             CharacterRefreshCount++;
+            CharacterModal.SetSession(session);
             SyncHeroStageModel(session);
-            if (session.PlayerSquad != null && session.PlayerSquad.Count > 0)
+            var roster = session.GetAllRosterUnits();
+            bool currentInRoster = CharacterModal.CurrentUnit != null && roster.Contains(CharacterModal.CurrentUnit);
+            if (!currentInRoster && session.PlayerSquad != null && session.PlayerSquad.Count > 0)
                 CharacterModal.SetUnit(session.PlayerSquad[0]);
             CharacterModal.SetInventory(session.Inventory);
             CharacterModal.SetMedicalBackpack(session.MedicalBackpack);
@@ -89,6 +94,7 @@ namespace PlanetDiscover.Presentation.Input
         private void SyncHeroStageModel(GameSession session)
         {
             if (HeroStage == null || session == null || session.Journey == null) return;
+            if (CharacterModal != null && (CharacterModal.IsOpen || CharacterModal.IsPreviewingProfessionClass)) return;
             var hero = session.PlayerSquad != null && session.PlayerSquad.Count > 0 ? session.PlayerSquad[0] : null;
             string profileId = CharacterActionProfileCatalog.ResolveProfileIdForUnit(hero, true, session.Journey.HeroIsFemale);
             if (string.IsNullOrEmpty(profileId) || profileId == HeroStage.ActiveProfileId) return;

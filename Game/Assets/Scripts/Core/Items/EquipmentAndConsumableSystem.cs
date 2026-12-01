@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Combat;
 
@@ -446,6 +447,21 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
+            // Regra estrita: se já estiver sob efeito de qualquer poção de cura contínua (VitalityRegen), bloqueia outro uso do mesmo tipo sem consumir!
+            var tieredHealSpec = CombatEarlyGameBalanceSystem.GetHealingPotionSpec(itemId);
+            if (tieredHealSpec != null && target.IsAlive && !target.CanBeRevived && target.ActivePotionBuffs != null)
+            {
+                var existingHeal = target.ActivePotionBuffs.Find(b => b != null && b.Category == PotionBuffCategory.VitalityRegen && b.RemainingSeconds > 0f);
+                if (existingHeal != null)
+                {
+                    int secs = Math.Max(1, (int)Math.Ceiling(existingHeal.RemainingSeconds));
+                    reason = LocalizationCatalog.T(
+                        $"{target.DisplayNameWithStars} já está sob efeito de uma poção de cura ({existingHeal.Name} · {secs}s restantes).",
+                        $"{target.DisplayNameWithStars} is already under a healing potion effect ({existingHeal.Name} · {secs}s left).");
+                    return false;
+                }
+            }
+
             bool consumedFromBackpack = backpack != null && backpack.TryConsumeOne(itemId);
             if (!consumedFromBackpack)
             {
@@ -459,7 +475,6 @@ namespace PlanetDiscover.Core.Items
             int hpBefore = target.CurrentHp;
             int mpBefore = target.CurrentMp;
 
-            var tieredHealSpec = CombatEarlyGameBalanceSystem.GetHealingPotionSpec(itemId);
             if (def.HealHp > 0)
             {
                 if (target.CanBeRevived)
@@ -531,6 +546,19 @@ namespace PlanetDiscover.Core.Items
             {
                 reason = "Este item não é uma comida de buff.";
                 return false;
+            }
+
+            if (unit.ActiveFoodBuffs != null)
+            {
+                var existingFood = unit.ActiveFoodBuffs.Find(b =>
+                    b != null && (b.FoodId == foodItemId || (def.IsSpecialFood && b.IsSpecialFood)));
+                if (existingFood != null)
+                {
+                    reason = LocalizationCatalog.T(
+                        $"{unit.DisplayNameWithStars} já está sob efeito deste tipo de alimento ({existingFood.Name}).",
+                        $"{unit.DisplayNameWithStars} is already under this food buff ({existingFood.Name}).");
+                    return false;
+                }
             }
 
             if (inv == null || !inv.RemoveItem(foodItemId, 1))

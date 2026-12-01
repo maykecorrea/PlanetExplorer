@@ -286,11 +286,20 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Greater(hero.PotionDamageReduction, 0.15f);
             Assert.Greater(hero.PotionXpMultiplier, 1.50f);
 
-            // 2. Upgrade dentro da mesma categoria (T1 -> T2 permitido; T2 -> T1 bloqueado para evitar downgrade acidental!)
+            // 2. Regra estrita: enquanto sob efeito de uma poção da categoria, NÃO permite beber NENHUMA outra do mesmo tipo (nem mesmo tier nem superior) sem consumir
+            int furyT1Before = session.Inventory.GetCount("pot_fury_t1");
+            int furyT2Before = session.Inventory.GetCount("pot_fury_t2");
+            Assert.IsFalse(session.DrinkBuffPotion(hero.UnitId, "pot_fury_t1").Ok, "Não deve permitir beber outra poção igual enquanto ativa.");
+            Assert.IsFalse(session.DrinkBuffPotion(hero.UnitId, "pot_fury_t2").Ok, "Não deve permitir beber outra poção da mesma categoria enquanto o efeito estiver ativo.");
+            Assert.AreEqual(furyT1Before, session.Inventory.GetCount("pot_fury_t1"), "Poção bloqueada não pode ser consumida.");
+            Assert.AreEqual(furyT2Before, session.Inventory.GetCount("pot_fury_t2"), "Poção bloqueada não pode ser consumida.");
+
+            // Após expirar a categoria, pode usar a próxima poção daquela categoria normalmente
             int atkWithFuryT1 = hero.EffectiveAtk;
+            hero.ActivePotionBuffs.RemoveAll(b => b.Category == PotionBuffCategory.OffensivePhysical);
             Assert.IsTrue(session.DrinkBuffPotion(hero.UnitId, "pot_fury_t2").Ok);
             Assert.Greater(hero.EffectiveAtk, atkWithFuryT1);
-            Assert.IsFalse(session.DrinkBuffPotion(hero.UnitId, "pot_fury_t1").Ok, "Não deve permitir sobrescrever Elixir T2 com Poção T1.");
+            Assert.IsFalse(session.DrinkBuffPotion(hero.UnitId, "pot_fury_t1").Ok, "Categoria ativa volta a bloquear qualquer poção do mesmo tipo.");
 
             // 3. Regen em tempo real via Tick(deltaSeconds)
             hero.CurrentHp = 40;

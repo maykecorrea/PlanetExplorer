@@ -5,8 +5,8 @@ namespace PlanetDiscover.Core.Story
     /// <summary>
     /// Catálogo puro (sem Unity) que vincula o vídeo de abertura 1080p legendado
     /// ao idioma selecionado pelo jogador na abertura do jogo (ou nas Configurações).
-    /// - Português (BR / PT): abertura_planet_discover_v5_PTBR_legendado_1080p.mp4
-    /// - Inglês (EN) e demais idiomas: abertura_planet_discover_v5_EN_legendado_1080p.mp4
+    /// - Português do Brasil (BR) EXCLUSIVAMENTE: abertura_planet_discover_v5_PTBR_legendado_1080p.mp4
+    /// - Inglês (EN) e TODOS os demais idiomas (PT, FR, AL, CH, AR): abertura_planet_discover_v5_EN_legendado_1080p.mp4
     /// </summary>
     public static class OpeningVideoCatalog
     {
@@ -16,10 +16,10 @@ namespace PlanetDiscover.Core.Story
         public const string OpeningVideoPtBrRelativePath = "Videos/" + OpeningVideoPtBrFileName;
         public const string OpeningVideoEnRelativePath = "Videos/" + OpeningVideoEnFileName;
 
-        /// <summary>Retorna o caminho relativo em StreamingAssets para o vídeo de abertura do idioma.</summary>
+        /// <summary>Retorna o caminho relativo em StreamingAssets para o vídeo de abertura do idioma (BR apenas em PT-BR; todos os demais em EN).</summary>
         public static string GetOpeningVideoRelativePath(GameLanguage language)
         {
-            return LocalizationCatalog.IsPortuguese(language)
+            return language == GameLanguage.BR
                 ? OpeningVideoPtBrRelativePath
                 : OpeningVideoEnRelativePath;
         }
@@ -27,7 +27,7 @@ namespace PlanetDiscover.Core.Story
         /// <summary>Retorna o vídeo alternativo caso apenas uma das versões esteja presente em disco.</summary>
         public static string GetFallbackOpeningVideoRelativePath(GameLanguage language)
         {
-            return LocalizationCatalog.IsPortuguese(language)
+            return language == GameLanguage.BR
                 ? OpeningVideoEnRelativePath
                 : OpeningVideoPtBrRelativePath;
         }
@@ -104,8 +104,9 @@ namespace PlanetDiscover.Core.Story
             switch (language)
             {
                 case GameLanguage.BR:
+                    return "Abertura cinematográfica 1080p legendada em Português (BR)";
                 case GameLanguage.PT:
-                    return "Abertura cinematográfica 1080p legendada em Português";
+                    return "Abertura cinematográfica 1080p (legendas em Inglês)";
                 case GameLanguage.EN:
                     return "1080p cinematic opening with English subtitles";
                 case GameLanguage.FR:
@@ -143,8 +144,10 @@ namespace PlanetDiscover.Core.Story
 
         public static string GetOpeningLinkedStatus(GameLanguage language)
         {
-            if (LocalizationCatalog.IsPortuguese(language))
-                return "Vídeo de abertura vinculado: Português (1080p Legendado) · Pressione ESC a qualquer momento para pular";
+            if (language == GameLanguage.BR)
+                return "Vídeo de abertura vinculado: Português BR (1080p Legendado) · Pressione ESC a qualquer momento para pular";
+            if (language == GameLanguage.PT)
+                return "Vídeo de abertura vinculado: Inglês (1080p Legendado) · Pressione ESC a qualquer momento para pular";
 
             switch (language)
             {

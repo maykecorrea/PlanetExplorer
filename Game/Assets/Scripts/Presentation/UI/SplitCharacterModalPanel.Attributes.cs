@@ -28,6 +28,8 @@ namespace PlanetDiscover.Presentation.UI
             Defense,
             Speed,
             Crit,
+            DropBonus,
+            ManaRegen,
             Weight,
             Fire,
             Ice,
@@ -59,9 +61,15 @@ namespace PlanetDiscover.Presentation.UI
                 _lastAllocatedAttr = attr;
                 _lastAllocatedTime = Time.realtimeSinceStartup;
                 string attrName = AttributeNamePt(attr);
+                string resistBonusMsg = "";
+                if (attr == CoreAttributeType.Resistance && _unit.HasLastRolledResistanceSlot)
+                {
+                    string elemPt = ExperienceSystem.ResistanceSlotDisplayName(_unit.LastRolledResistanceSlot, GameSettingsManager.CurrentLanguage);
+                    resistBonusMsg = spent == 1 ? $" → +0,5% Res. {elemPt}" : $" → +{spent * 0.5f:0.#}% Res. Elem.";
+                }
                 string msg = spent == 1
-                    ? $"+1 {attrName} ({_unit.GetAttribute(attr)}) — clique em SALVAR para confirmar!"
-                    : $"+{spent} {attrName} ({_unit.GetAttribute(attr)}) — clique em SALVAR para confirmar!";
+                    ? $"+1 {attrName} ({_unit.GetAttribute(attr)}){resistBonusMsg} — clique em SALVAR para confirmar!"
+                    : $"+{spent} {attrName} ({_unit.GetAttribute(attr)}){resistBonusMsg} — clique em SALVAR para confirmar!";
                 _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 1.8f);
                 RefreshHeroInfo();
                 RefreshHeaderResourceIndicators();
@@ -199,19 +207,22 @@ namespace PlanetDiscover.Presentation.UI
         private void BuildAttributesView(VisualElement root)
         {
             root.style.flexGrow = 1;
+            root.style.flexShrink = 1;
+            root.style.minHeight = 0;
             root.style.paddingTop = 6;
-            root.style.paddingBottom = 8;
+            root.style.paddingBottom = 6;
             root.style.paddingLeft = 10;
             root.style.paddingRight = 6;
 
             int unspent = _unit != null ? _unit.UnspentAttributePoints : 0;
 
-            // ── Cabeçalho: "SUBIR DE NÍVEL" + Emblema Escudo Cósmico de Pontos Restantes ──
+            // ── Cabeçalho fixo no topo: "SUBIR DE NÍVEL" + Emblema Escudo Cósmico de Pontos Restantes ──
             var headerRow = new VisualElement { name = "levelup_header_row" };
             headerRow.style.flexDirection = FlexDirection.Row;
             headerRow.style.alignItems = Align.Center;
             headerRow.style.justifyContent = Justify.SpaceBetween;
-            headerRow.style.marginBottom = 14;
+            headerRow.style.flexShrink = 0;
+            headerRow.style.marginBottom = 10;
 
             var titleCol = new VisualElement();
             titleCol.style.flexDirection = FlexDirection.Column;
@@ -221,17 +232,17 @@ namespace PlanetDiscover.Presentation.UI
 
             var lvlTitle = new Label("SUBIR DE NÍVEL");
             lvlTitle.AddToClassList("pd-title");
-            lvlTitle.style.fontSize = 28;
+            lvlTitle.style.fontSize = 26;
             lvlTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
             lvlTitle.style.letterSpacing = 1.8f;
             lvlTitle.style.color = CosmicTheme.Hex(0xFFE699);
             lvlTitle.style.textShadow = CosmicUi.Glow(CosmicTheme.Gold, 10f, 0.72f);
             lvlTitle.style.marginTop = 0;
-            lvlTitle.style.marginBottom = 4;
+            lvlTitle.style.marginBottom = 3;
 
             var subDesc = new Label("Distribua seus pontos ganhos para aprimorar as capacidades vitais do seu herói.");
             subDesc.AddToClassList("pd-subtitle");
-            subDesc.style.fontSize = 15;
+            subDesc.style.fontSize = 14;
             subDesc.style.color = CosmicTheme.Hex(0xB8CBE4);
             subDesc.style.whiteSpace = WhiteSpace.Normal;
             subDesc.style.marginTop = 0;
@@ -245,25 +256,64 @@ namespace PlanetDiscover.Presentation.UI
             headerRow.Add(pointsCrest);
             root.Add(headerRow);
 
-            // ── Lista dos 4 Atributos (Cartão Cósmico + Orbe "+1" separado + Traço Neural) ──
-            var attrList = new VisualElement { name = "levelup_attributes_list" };
-            attrList.style.flexDirection = FlexDirection.Column;
-            attrList.style.marginBottom = 12;
+            // ── Área rolável responsiva (nunca esmaga nem vaza bordas em nenhuma resolução!) ──
+            var scroll = CreateTabScroll(root);
+            scroll.style.flexGrow = 1;
+            scroll.style.flexShrink = 1;
+            scroll.style.minHeight = 0;
+            scroll.contentContainer.style.paddingRight = 6;
+            scroll.contentContainer.style.paddingBottom = 10;
 
-            BuildAttributeRow(attrList, CoreAttributeType.Strength, _unit != null ? _unit.Strength : 10, unspent);
-            BuildAttributeRow(attrList, CoreAttributeType.Intelligence, _unit != null ? _unit.Intelligence : 10, unspent);
-            BuildAttributeRow(attrList, CoreAttributeType.Dexterity, _unit != null ? _unit.Dexterity : 10, unspent);
-            BuildAttributeRow(attrList, CoreAttributeType.Stamina, _unit != null ? _unit.Stamina : 10, unspent);
-            root.Add(attrList);
+            // ── Grade Balanceada em 2 Colunas dos 7 Atributos Primários + Painel Explicativo ──
+            var attrGrid = new VisualElement { name = "levelup_attributes_list" };
+            attrGrid.style.flexDirection = FlexDirection.Row;
+            attrGrid.style.alignItems = Align.FlexStart;
+            attrGrid.style.flexWrap = Wrap.Wrap;
+            attrGrid.style.flexShrink = 0;
+            attrGrid.style.marginBottom = 6;
+
+            var leftAttrCol = new VisualElement { name = "levelup_attributes_col_left" };
+            leftAttrCol.style.flexDirection = FlexDirection.Column;
+            leftAttrCol.style.flexGrow = 1;
+            leftAttrCol.style.flexShrink = 1;
+            leftAttrCol.style.flexBasis = 0;
+            leftAttrCol.style.minWidth = 340;
+            leftAttrCol.style.marginRight = 14;
+
+            BuildAttributeRow(leftAttrCol, CoreAttributeType.Strength, _unit != null ? _unit.GetAttribute(CoreAttributeType.Strength) : 10, unspent);
+            BuildAttributeRow(leftAttrCol, CoreAttributeType.Intelligence, _unit != null ? _unit.GetAttribute(CoreAttributeType.Intelligence) : 10, unspent);
+            BuildAttributeRow(leftAttrCol, CoreAttributeType.Dexterity, _unit != null ? _unit.GetAttribute(CoreAttributeType.Dexterity) : 10, unspent);
+            BuildAttributeRow(leftAttrCol, CoreAttributeType.Stamina, _unit != null ? _unit.GetAttribute(CoreAttributeType.Stamina) : 10, unspent);
+
+            var rightAttrCol = new VisualElement { name = "levelup_attributes_col_right" };
+            rightAttrCol.style.flexDirection = FlexDirection.Column;
+            rightAttrCol.style.flexGrow = 1;
+            rightAttrCol.style.flexShrink = 1;
+            rightAttrCol.style.flexBasis = 0;
+            rightAttrCol.style.minWidth = 340;
+
+            BuildAttributeRow(rightAttrCol, CoreAttributeType.Dharma, _unit != null ? _unit.GetAttribute(CoreAttributeType.Dharma) : 10, unspent);
+            BuildAttributeRow(rightAttrCol, CoreAttributeType.Resistance, _unit != null ? _unit.GetAttribute(CoreAttributeType.Resistance) : 10, unspent);
+            BuildAttributeRow(rightAttrCol, CoreAttributeType.Wisdom, _unit != null ? _unit.GetAttribute(CoreAttributeType.Wisdom) : 10, unspent);
+
+            // Painel Explicativo na 4ª posição da coluna direita — alinha exatamente com a base das 4 linhas da esquerda!
+            var explainPanel = BuildAttributeExplanationPanel(_selectedAttribute, unspent);
+            explainPanel.style.minHeight = 76;
+            explainPanel.style.marginTop = 0;
+            explainPanel.style.marginBottom = 8;
+            rightAttrCol.Add(explainPanel);
+
+            attrGrid.Add(leftAttrCol);
+            attrGrid.Add(rightAttrCol);
+            scroll.Add(attrGrid);
 
             // ── Barra de Confirmação (SALVAR), Refazer Rascunho e Poção do Esquecimento ──
-            root.Add(BuildAttributeCommitAndOblivionBar());
+            var commitBar = BuildAttributeCommitAndOblivionBar();
+            commitBar.style.flexShrink = 0;
+            scroll.Add(commitBar);
 
-            // ── Painel Explicativo Cósmico do Atributo Selecionado ──
-            root.Add(BuildAttributeExplanationPanel(_selectedAttribute, unspent));
-
-            // ── Grade Inferior de Status Derivados & Resistências Elementais ──
-            root.Add(BuildDerivedStatsAndResistancesSection(_selectedAttribute, unspent));
+            // ── Grade Inferior de Status Derivados & Resistências Elementais (altura automática sem corte/sobreposição!) ──
+            scroll.Add(BuildDerivedStatsAndResistancesSection(_selectedAttribute, unspent));
         }
 
         private VisualElement BuildRemainingPointsCrest(int unspent)
@@ -361,19 +411,20 @@ namespace PlanetDiscover.Presentation.UI
             rowWrap.style.backgroundColor = Color.clear;
             SetBorderWidth(rowWrap.style, 0f);
             SetPadding(rowWrap.style, 0f);
-            rowWrap.style.marginBottom = 10;
+            rowWrap.style.marginBottom = 8;
+            rowWrap.style.flexShrink = 0;
             rowWrap.style.overflow = Overflow.Visible;
 
-            // 1. Cartão Principal do Atributo ampliado em tela inteira (clicar seleciona e atualiza descrição + destaque dos status)
+            // 1. Cartão Principal do Atributo compacto e equilibrado em 2 colunas (clicar seleciona e atualiza descrição + destaque dos status)
             var card = new VisualElement { name = "attr_card_" + key };
             card.style.flexGrow = 1;
             card.style.flexShrink = 1;
-            card.style.height = 92;
+            card.style.height = 76;
             card.style.flexDirection = FlexDirection.Row;
             card.style.alignItems = Align.Center;
-            card.style.paddingLeft = 16;
-            card.style.paddingRight = 24;
-            card.style.marginRight = 16;
+            card.style.paddingLeft = 12;
+            card.style.paddingRight = 16;
+            card.style.marginRight = 10;
             card.style.overflow = Overflow.Visible;
             card.pickingMode = PickingMode.Position;
             card.tooltip = GetAttributeExplanation(attr);
@@ -410,9 +461,9 @@ namespace PlanetDiscover.Presentation.UI
 
             // Medalhão do Ícone (esquerda)
             var iconSocket = new VisualElement { name = "attr_icon_" + key, pickingMode = PickingMode.Ignore };
-            iconSocket.style.width = 50;
-            iconSocket.style.height = 50;
-            iconSocket.style.marginRight = 14;
+            iconSocket.style.width = 42;
+            iconSocket.style.height = 42;
+            iconSocket.style.marginRight = 11;
             iconSocket.style.flexShrink = 0;
             iconSocket.style.justifyContent = Justify.Center;
             iconSocket.style.alignItems = Align.Center;
@@ -422,8 +473,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 iconSocket.generateVisualContent += ctx => PaintIconSocketFrame(ctx.painter2D, iconSocket.layout.size, selected ? CosmicTheme.Gold : primaryCol, selected);
                 var texEl = new VisualElement { pickingMode = PickingMode.Ignore };
-                texEl.style.width = 34;
-                texEl.style.height = 34;
+                texEl.style.width = 30;
+                texEl.style.height = 30;
                 texEl.style.backgroundImage = new StyleBackground(iconTex);
                 texEl.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
                 iconSocket.Add(texEl);
@@ -448,9 +499,9 @@ namespace PlanetDiscover.Presentation.UI
             var nameLbl = new Label(displayName);
             nameLbl.AddToClassList("pd-attr-name");
             nameLbl.pickingMode = PickingMode.Ignore;
-            nameLbl.style.fontSize = 17;
+            nameLbl.style.fontSize = 15;
             nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            nameLbl.style.letterSpacing = 1.2f;
+            nameLbl.style.letterSpacing = 1.0f;
             nameLbl.style.color = selected ? CosmicTheme.Hex(0xFFF1BD) : CosmicTheme.Hex(0xDCEBFF);
             nameLbl.style.textShadow = CosmicUi.Glow(frameAccent, selected ? 9f : 5f, selected ? 0.85f : 0.45f);
             nameLbl.style.marginTop = 0;
@@ -458,7 +509,8 @@ namespace PlanetDiscover.Presentation.UI
 
             var gainHintLbl = new Label(GetAttributePerPointShortHint(attr));
             gainHintLbl.pickingMode = PickingMode.Ignore;
-            gainHintLbl.style.fontSize = 11;
+            gainHintLbl.style.fontSize = 10.5f;
+            gainHintLbl.style.whiteSpace = WhiteSpace.Normal;
             gainHintLbl.style.color = selected ? CosmicTheme.Hex(0xF5D98C) : CosmicTheme.Hex(0x95B2D6);
             gainHintLbl.style.marginTop = 0;
             gainHintLbl.style.marginBottom = 0;
@@ -527,9 +579,9 @@ namespace PlanetDiscover.Presentation.UI
                 text = ""
             };
             minusBtn.AddToClassList("pd-attr-minus-orb");
-            minusBtn.style.width = 48;
-            minusBtn.style.height = 48;
-            minusBtn.style.marginRight = 8;
+            minusBtn.style.width = 40;
+            minusBtn.style.height = 40;
+            minusBtn.style.marginRight = 6;
             minusBtn.style.flexShrink = 0;
             minusBtn.style.justifyContent = Justify.Center;
             minusBtn.style.alignItems = Align.Center;
@@ -540,7 +592,7 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderColor(minusBtn.style, canRefund
                 ? CosmicTheme.Hex(0xFF7B9E)
                 : new Color(0.32f, 0.42f, 0.58f, 0.28f));
-            SetBorderRadius(minusBtn.style, 24f);
+            SetBorderRadius(minusBtn.style, 20f);
             SetPadding(minusBtn.style, 0f);
             minusBtn.style.opacity = canRefund ? 1f : 0.34f;
             minusBtn.SetEnabled(canRefund);
@@ -572,14 +624,14 @@ namespace PlanetDiscover.Presentation.UI
                 text = ""
             };
             plusBtn.AddToClassList("pd-attr-plus-orb");
-            plusBtn.style.width = 72;
-            plusBtn.style.height = 72;
+            plusBtn.style.width = 58;
+            plusBtn.style.height = 58;
             plusBtn.style.flexShrink = 0;
             plusBtn.style.justifyContent = Justify.Center;
             plusBtn.style.alignItems = Align.Center;
             plusBtn.style.backgroundColor = Color.clear;
             SetBorderWidth(plusBtn.style, 0f);
-            SetBorderRadius(plusBtn.style, 36f);
+            SetBorderRadius(plusBtn.style, 29f);
             SetPadding(plusBtn.style, 0f);
             plusBtn.style.marginTop = 0;
             plusBtn.style.marginBottom = 0;
@@ -593,7 +645,11 @@ namespace PlanetDiscover.Presentation.UI
 
             bool orbHovered = false;
             Color activeOrbCol = selected ? CosmicTheme.Gold : orbCol;
-            var orbTex = Resources.Load<Texture2D>(AttrArtRoot + (selected || attr == CoreAttributeType.Strength || attr == CoreAttributeType.Stamina ? "attr_orb_gold" : "attr_orb_cyan"));
+            bool useGoldOrb = selected
+                || attr == CoreAttributeType.Strength
+                || attr == CoreAttributeType.Stamina
+                || attr == CoreAttributeType.Dharma;
+            var orbTex = Resources.Load<Texture2D>(AttrArtRoot + (useGoldOrb ? "attr_orb_gold" : "attr_orb_cyan"));
             if (orbTex != null)
             {
                 plusBtn.style.backgroundImage = new StyleBackground(orbTex);
@@ -645,10 +701,10 @@ namespace PlanetDiscover.Presentation.UI
             plusLbl.style.textShadow = CosmicUi.Glow(canSpend ? activeOrbCol : Color.black, 8f, canSpend ? 0.95f : 0.4f);
             plusBtn.Add(plusLbl);
 
-            // 3. Traço neural sutil à direita apontando para o Herói 3D (igual ao conceito AAA)
+            // 3. Traço neural sutil à direita
             var trace = new VisualElement { pickingMode = PickingMode.Ignore };
-            trace.style.width = 22;
-            trace.style.height = 16;
+            trace.style.width = 14;
+            trace.style.height = 14;
             trace.style.flexShrink = 0;
             trace.style.marginLeft = 2;
             trace.generateVisualContent += ctx => PaintConnectorTrace(ctx.painter2D, trace.layout.size, activeOrbCol, selected || canSpend);
@@ -817,12 +873,22 @@ namespace PlanetDiscover.Presentation.UI
             return explainCard;
         }
 
+        private static string FormatResistancePercent(float pct)
+        {
+            float clamped = Mathf.Clamp(pct, 0f, 100f);
+            bool hasFraction = Mathf.Abs(clamped - Mathf.Round(clamped)) > 0.04f;
+            return hasFraction ? $"{clamped.ToString("F1", PtBr)}%" : $"{Mathf.RoundToInt(clamped)}%";
+        }
+
         private VisualElement BuildDerivedStatsAndResistancesSection(CoreAttributeType selectedAttr, int unspent)
         {
             var container = new VisualElement { name = "levelup_stats_summary" };
             container.style.flexDirection = FlexDirection.Row;
-            container.style.alignItems = Align.Stretch;
-            container.style.flexGrow = 1;
+            container.style.alignItems = Align.FlexStart;
+            container.style.flexWrap = Wrap.Wrap;
+            container.style.flexGrow = 0;
+            container.style.flexShrink = 0;
+            container.style.height = StyleKeyword.Auto;
             container.style.marginTop = 2;
 
             bool showPreview = unspent > 0;
@@ -833,15 +899,27 @@ namespace PlanetDiscover.Presentation.UI
             int def = _unit != null ? _unit.EffectiveDef : 10;
             int spd = _unit != null ? _unit.EffectiveSpeed : 12;
             float critPct = _unit != null ? _unit.BonusCritChance * 100f : 5.0f;
+            float dropBonusPct = _unit != null ? _unit.DropBonusChancePercent : 0f;
+            float mpRegen = _unit != null ? _unit.PassiveMpRegenPerSecond : 0f;
             float maxWeight = _inventory != null ? _inventory.MaxWeight : 175f;
             int dexNextSteps = _unit != null && ((_unit.DexDelta + 1) % 2 == 0) ? 1 : 0;
 
-            // ── COLUNA ESQUERDA: LISTA AAA DE STATUS DE COMBATE ──
+            string critPreview = null;
+            if (showPreview && selectedAttr == CoreAttributeType.Dexterity && dexNextSteps > 0)
+                critPreview = $"→ {(critPct + 1f).ToString("F1", PtBr)}% (+1%)";
+            else if (showPreview && selectedAttr == CoreAttributeType.Dharma)
+                critPreview = $"→ {(critPct + 0.5f).ToString("F1", PtBr)}% (+0,5%)";
+
+            // ── COLUNA ESQUERDA: LISTA AAA DE STATUS DE COMBATE (altura automática sem corte!) ──
             var combatPanel = new VisualElement { name = "levelup_derived_stats_row" };
             combatPanel.style.flexDirection = FlexDirection.Column;
-            combatPanel.style.flexGrow = 1.32f;
+            combatPanel.style.flexGrow = 1.25f;
+            combatPanel.style.flexShrink = 1;
             combatPanel.style.flexBasis = 0;
+            combatPanel.style.minWidth = 340;
+            combatPanel.style.height = StyleKeyword.Auto;
             combatPanel.style.marginRight = 14;
+            combatPanel.style.marginBottom = 8;
             CosmicUi.SetPadding(combatPanel, 12f, 14f);
             var combatSkin = CosmicSkin.Attach(combatPanel, CosmicSurface.Panel, CosmicTheme.Cyan);
             combatSkin.Accent2 = CosmicTheme.Gold;
@@ -883,8 +961,18 @@ namespace PlanetDiscover.Presentation.UI
 
             AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.Crit, CosmicTheme.Hex(0xFFB84D),
                 "Chance de Crítico", $"{critPct.ToString("F1", PtBr)}%",
-                showPreview && selectedAttr == CoreAttributeType.Dexterity && dexNextSteps > 0 ? $"→ {(critPct + 1f).ToString("F1", PtBr)}% (+1%)" : null,
-                selectedAttr == CoreAttributeType.Dexterity);
+                critPreview,
+                selectedAttr == CoreAttributeType.Dexterity || selectedAttr == CoreAttributeType.Dharma);
+
+            AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.DropBonus, CosmicTheme.Hex(0x52F0A8),
+                "Bônus de Drop", $"+{dropBonusPct.ToString("F1", PtBr)}%",
+                showPreview && selectedAttr == CoreAttributeType.Dharma ? $"→ +{(dropBonusPct + 0.1f).ToString("F1", PtBr)}% (+0,1%)" : null,
+                selectedAttr == CoreAttributeType.Dharma);
+
+            AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.ManaRegen, CosmicTheme.Hex(0x6CE2FF),
+                "Regen. de Mana", $"+{mpRegen.ToString("F1", PtBr)}/s",
+                showPreview && selectedAttr == CoreAttributeType.Wisdom ? $"→ +{(mpRegen + 0.2f).ToString("F1", PtBr)}/s (+0,2)" : null,
+                selectedAttr == CoreAttributeType.Wisdom);
 
             AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.Weight, CosmicTheme.Hex(0xD8B46C),
                 "Peso Máximo", $"{Mathf.RoundToInt(maxWeight)} kg",
@@ -894,27 +982,45 @@ namespace PlanetDiscover.Presentation.UI
             // ── COLUNA DIREITA: LISTA AAA DE RESISTÊNCIAS ELEMENTAIS + PODER DE COMBATE ──
             var resPanel = new VisualElement { name = "levelup_resistances_row" };
             resPanel.style.flexDirection = FlexDirection.Column;
-            resPanel.style.flexGrow = 0.98f;
+            resPanel.style.flexGrow = 0.95f;
+            resPanel.style.flexShrink = 1;
             resPanel.style.flexBasis = 0;
+            resPanel.style.minWidth = 310;
+            resPanel.style.height = StyleKeyword.Auto;
+            resPanel.style.marginBottom = 8;
             CosmicUi.SetPadding(resPanel, 12f, 14f);
             var resSkin = CosmicSkin.Attach(resPanel, CosmicSurface.Panel, CosmicTheme.Violet);
             resSkin.Accent2 = CosmicTheme.Cyan;
             resSkin.Chamfer = 10f;
             resSkin.GlowPad = 6f;
 
-            resPanel.Add(BuildStatLedgerHeader("✦  RESISTÊNCIAS ELEMENTAIS", "MITIGAÇÃO", CosmicTheme.Hex(0xC59BFF)));
+            string resRightTag = showPreview && selectedAttr == CoreAttributeType.Resistance ? "+0,5% ALEATÓRIO" : "MITIGAÇÃO";
+            resPanel.Add(BuildStatLedgerHeader("✦  RESISTÊNCIAS ELEMENTAIS", resRightTag, CosmicTheme.Hex(0xC59BFF)));
 
-            var r = _unit != null ? _unit.Resistances : new ElementalResistanceProfile();
-            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Fire, CosmicTheme.Hex(0xFF6B35), "Fogo", r.Fire);
-            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Ice, CosmicTheme.Hex(0x52D6FF), "Gelo", r.Ice);
-            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Poison, CosmicTheme.Hex(0x7AE552), "Veneno", r.Poison);
-            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Lightning, CosmicTheme.Hex(0xA77BFF), "Raio", r.Lightning);
-            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Cosmic, CosmicTheme.Magenta, "Cósmico", r.Cosmic);
+            float fFire = _unit != null ? _unit.GetEffectiveElementalResistancePercent(ElementalResistanceSlot.Fire, includeEquipmentAllBonus: true) : 0f;
+            float fIce = _unit != null ? _unit.GetEffectiveElementalResistancePercent(ElementalResistanceSlot.Ice, includeEquipmentAllBonus: true) : 0f;
+            float fPoison = _unit != null ? _unit.GetEffectiveElementalResistancePercent(ElementalResistanceSlot.Poison, includeEquipmentAllBonus: true) : 0f;
+            float fLightning = _unit != null ? _unit.GetEffectiveElementalResistancePercent(ElementalResistanceSlot.Lightning, includeEquipmentAllBonus: true) : 0f;
+            float fCosmic = _unit != null ? _unit.GetEffectiveElementalResistancePercent(ElementalResistanceSlot.Cosmic, includeEquipmentAllBonus: true) : 0f;
 
-            // Rodapé de Poder de Combate dentro da coluna direita (equilibra a altura das 2 colunas com presença de RPG AAA)
-            int combatPower = Mathf.RoundToInt(maxHp * 0.65f + maxMp * 0.55f + atk * 4.5f + mag * 4.5f + def * 3.2f + spd * 2.5f + critPct * 6f);
+            bool highlightRoll = _unit != null && _unit.HasLastRolledResistanceSlot && selectedAttr == CoreAttributeType.Resistance;
+            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Fire, CosmicTheme.Hex(0xFF6B35), "Fogo", fFire,
+                highlightRoll && _unit.LastRolledResistanceSlot == ElementalResistanceSlot.Fire);
+            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Ice, CosmicTheme.Hex(0x52D6FF), "Gelo", fIce,
+                highlightRoll && _unit.LastRolledResistanceSlot == ElementalResistanceSlot.Ice);
+            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Poison, CosmicTheme.Hex(0x7AE552), "Veneno", fPoison,
+                highlightRoll && _unit.LastRolledResistanceSlot == ElementalResistanceSlot.Poison);
+            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Lightning, CosmicTheme.Hex(0xA77BFF), "Raio", fLightning,
+                highlightRoll && _unit.LastRolledResistanceSlot == ElementalResistanceSlot.Lightning);
+            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Cosmic, CosmicTheme.Magenta, "Cósmico", fCosmic,
+                highlightRoll && _unit.LastRolledResistanceSlot == ElementalResistanceSlot.Cosmic);
+
+            // Rodapé de Poder de Combate dentro da coluna direita — margem fixa (NUNCA sobrepõe as resistências!)
+            float sumRes = fFire + fIce + fPoison + fLightning + fCosmic;
+            int combatPower = Mathf.RoundToInt(maxHp * 0.65f + maxMp * 0.55f + atk * 4.5f + mag * 4.5f + def * 3.2f + spd * 2.5f + critPct * 6f + mpRegen * 18f + sumRes * 2f);
             var powerCard = new VisualElement { name = "levelup_combat_power_card" };
-            powerCard.style.marginTop = StyleKeyword.Auto;
+            powerCard.style.marginTop = 12;
+            powerCard.style.flexShrink = 0;
             powerCard.style.flexDirection = FlexDirection.Row;
             powerCard.style.alignItems = Align.Center;
             powerCard.style.justifyContent = Justify.SpaceBetween;
@@ -1013,8 +1119,9 @@ namespace PlanetDiscover.Presentation.UI
             row.AddToClassList("pd-status-pill");
             row.style.flexDirection = FlexDirection.Row;
             row.style.alignItems = Align.Center;
-            row.style.minHeight = 35;
-            row.style.flexGrow = 1;
+            row.style.minHeight = 33;
+            row.style.flexGrow = 0;
+            row.style.flexShrink = 0;
             row.style.paddingLeft = 10;
             row.style.paddingRight = 12;
             row.style.paddingTop = 4;
@@ -1110,9 +1217,10 @@ namespace PlanetDiscover.Presentation.UI
             StatMicroIconKind iconKind,
             Color accent,
             string label,
-            int resistPercent)
+            float resistPercent,
+            bool highlighted = false)
         {
-            int clamped = Mathf.Clamp(resistPercent, 0, 100);
+            float clamped = Mathf.Clamp(resistPercent, 0f, 100f);
             float fillRatio = Mathf.Clamp01(clamped / 75f);
 
             var row = new VisualElement();
@@ -1120,18 +1228,24 @@ namespace PlanetDiscover.Presentation.UI
             row.style.flexDirection = FlexDirection.Row;
             row.style.alignItems = Align.Center;
             row.style.minHeight = 40;
+            row.style.flexGrow = 0;
+            row.style.flexShrink = 0;
             row.style.paddingLeft = 10;
             row.style.paddingRight = 12;
             row.style.paddingTop = 5;
             row.style.paddingBottom = 5;
             row.style.marginBottom = 6;
-            row.style.backgroundColor = new Color(0.050f, 0.076f, 0.148f, 0.78f);
-            row.style.borderLeftWidth = 2.5f;
-            row.style.borderLeftColor = CosmicTheme.WithAlpha(accent, 0.85f);
+            row.style.backgroundColor = highlighted
+                ? new Color(accent.r * 0.24f + 0.06f, accent.g * 0.22f + 0.07f, accent.b * 0.22f + 0.13f, 0.90f)
+                : new Color(0.050f, 0.076f, 0.148f, 0.78f);
+            row.style.borderLeftWidth = highlighted ? 3.5f : 2.5f;
+            row.style.borderLeftColor = highlighted ? CosmicTheme.Gold : CosmicTheme.WithAlpha(accent, 0.85f);
             row.style.borderTopWidth = 1f;
             row.style.borderRightWidth = 1f;
             row.style.borderBottomWidth = 1f;
-            Color rim = CosmicTheme.WithAlpha(accent, clamped > 0 ? 0.45f : 0.22f);
+            Color rim = highlighted
+                ? CosmicTheme.WithAlpha(CosmicTheme.Gold, 0.82f)
+                : CosmicTheme.WithAlpha(accent, clamped > 0.01f ? 0.45f : 0.22f);
             row.style.borderTopColor = rim;
             row.style.borderRightColor = rim;
             row.style.borderBottomColor = rim;
@@ -1147,7 +1261,7 @@ namespace PlanetDiscover.Presentation.UI
             iconBadge.style.alignItems = Align.Center;
             iconBadge.style.backgroundColor = new Color(accent.r * 0.20f + 0.03f, accent.g * 0.20f + 0.04f, accent.b * 0.20f + 0.08f, 0.96f);
             SetBorderWidth(iconBadge.style, 1.1f);
-            SetBorderColor(iconBadge.style, CosmicTheme.WithAlpha(accent, 0.75f));
+            SetBorderColor(iconBadge.style, CosmicTheme.WithAlpha(highlighted ? CosmicTheme.Gold : accent, 0.75f));
             SetBorderRadius(iconBadge.style, 13f);
 
             var iconEl = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -1163,11 +1277,11 @@ namespace PlanetDiscover.Presentation.UI
             midCol.style.flexGrow = 1;
             midCol.style.marginRight = 12;
 
-            var nameLbl = new Label(label);
+            var nameLbl = new Label(highlighted ? $"{label}  ★ +0,5%" : label);
             nameLbl.pickingMode = PickingMode.Ignore;
             nameLbl.style.fontSize = 13f;
             nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            nameLbl.style.color = CosmicTheme.Hex(0xDCE9FA);
+            nameLbl.style.color = highlighted ? CosmicTheme.Hex(0xFFF3CF) : CosmicTheme.Hex(0xDCE9FA);
             nameLbl.style.marginTop = 0;
             nameLbl.style.marginBottom = 4;
             midCol.Add(nameLbl);
@@ -1183,22 +1297,22 @@ namespace PlanetDiscover.Presentation.UI
 
             var fill = new VisualElement { pickingMode = PickingMode.Ignore };
             fill.style.height = Length.Percent(100);
-            fill.style.width = Length.Percent(Mathf.Max(clamped > 0 ? 6f : 0f, fillRatio * 100f));
+            fill.style.width = Length.Percent(Mathf.Max(clamped > 0.01f ? 4f : 0f, fillRatio * 100f));
             fill.style.backgroundColor = accent;
             SetBorderRadius(fill.style, 2f);
             track.Add(fill);
             midCol.Add(track);
             row.Add(midCol);
 
-            // Porcentagem à direita
-            var valLbl = new Label($"{clamped}%");
+            // Porcentagem à direita (com suporte a 0,5% da Resistência)
+            var valLbl = new Label(FormatResistancePercent(clamped));
             valLbl.pickingMode = PickingMode.Ignore;
-            valLbl.style.minWidth = 42;
+            valLbl.style.minWidth = 46;
             valLbl.style.unityTextAlign = TextAnchor.MiddleRight;
             valLbl.style.fontSize = 15f;
             valLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            valLbl.style.color = clamped > 0 ? Color.Lerp(accent, Color.white, 0.5f) : CosmicTheme.Hex(0x9BB0CE);
-            valLbl.style.textShadow = clamped > 0 ? CosmicUi.Glow(accent, 5f, 0.55f) : default;
+            valLbl.style.color = clamped > 0.01f ? Color.Lerp(accent, Color.white, 0.5f) : CosmicTheme.Hex(0x9BB0CE);
+            valLbl.style.textShadow = clamped > 0.01f ? CosmicUi.Glow(accent, 5f, 0.55f) : default;
             valLbl.style.marginTop = valLbl.style.marginBottom = 0;
             row.Add(valLbl);
 
@@ -1351,6 +1465,9 @@ namespace PlanetDiscover.Presentation.UI
                 case CoreAttributeType.Intelligence: return "int";
                 case CoreAttributeType.Dexterity: return "dex";
                 case CoreAttributeType.Stamina: return "vit";
+                case CoreAttributeType.Dharma: return "dharma";
+                case CoreAttributeType.Resistance: return "resistance";
+                case CoreAttributeType.Wisdom: return "wisdom";
                 default: return "attr";
             }
         }
@@ -1363,6 +1480,9 @@ namespace PlanetDiscover.Presentation.UI
                 case CoreAttributeType.Intelligence: return "+2 Dano Mágico  ·  +4 MP Máx.";
                 case CoreAttributeType.Dexterity: return "+1 Velocidade  ·  +1% Crítico (a cada 2 pts)";
                 case CoreAttributeType.Stamina: return "+8 HP Máx.  ·  +1 Defesa Física";
+                case CoreAttributeType.Dharma: return "+0,1% Drop Bônus  ·  +0,5% Crítico";
+                case CoreAttributeType.Resistance: return "+0,5% Resist. Elemental (aleatória)";
+                case CoreAttributeType.Wisdom: return "+0,2 Mana/s (Regen. Passiva)";
                 default: return "";
             }
         }
@@ -1384,6 +1504,21 @@ namespace PlanetDiscover.Presentation.UI
                 case CoreAttributeType.Dexterity:
                     primary = CosmicTheme.Hex(0x63D8FF);
                     secondary = CosmicTheme.Hex(0x748BFF);
+                    orb = CosmicTheme.Cyan;
+                    break;
+                case CoreAttributeType.Dharma:
+                    primary = CosmicTheme.Hex(0x4EE8A8);
+                    secondary = CosmicTheme.Gold;
+                    orb = CosmicTheme.Gold;
+                    break;
+                case CoreAttributeType.Resistance:
+                    primary = CosmicTheme.Hex(0xB87BFF);
+                    secondary = CosmicTheme.Hex(0x52D6FF);
+                    orb = CosmicTheme.Cyan;
+                    break;
+                case CoreAttributeType.Wisdom:
+                    primary = CosmicTheme.Hex(0x4AD4FF);
+                    secondary = CosmicTheme.Hex(0x7C6BFF);
                     orb = CosmicTheme.Cyan;
                     break;
                 case CoreAttributeType.Stamina:
@@ -1656,6 +1791,43 @@ namespace PlanetDiscover.Presentation.UI
                     p2.Stroke();
                     break;
                 }
+                case CoreAttributeType.Dharma:
+                {
+                    // Roda do Darma / estrela octogonal da fortuna
+                    float ox = slashX + 36f;
+                    p2.strokeColor = CosmicTheme.WithAlpha(ink, 0.72f);
+                    p2.lineWidth = 1.4f;
+                    p2.BeginPath(); p2.Arc(new Vector2(ox, cy), 12f, 0f, 360f); p2.Stroke();
+                    DrawFourPointStar(p2, new Vector2(ox, cy), 9f, CosmicTheme.WithAlpha(CosmicTheme.Gold, 0.85f));
+                    break;
+                }
+                case CoreAttributeType.Resistance:
+                {
+                    // Prisma hexagonal de proteção elemental
+                    float ox = slashX + 36f;
+                    p2.strokeColor = CosmicTheme.WithAlpha(ink, 0.72f);
+                    p2.lineWidth = 1.5f;
+                    Vector2[] hex = new Vector2[6];
+                    for (int k = 0; k < 6; k++)
+                    {
+                        float a = (k * 60f - 30f) * Mathf.Deg2Rad;
+                        hex[k] = new Vector2(ox + Mathf.Cos(a) * 12f, cy + Mathf.Sin(a) * 12f);
+                    }
+                    StrokePolygon(p2, hex);
+                    p2.BeginPath(); p2.Arc(new Vector2(ox, cy), 4.5f, 0f, 360f); p2.Stroke();
+                    break;
+                }
+                case CoreAttributeType.Wisdom:
+                {
+                    // Ondas de fluxo de mana astral + gota luminosa
+                    float ox = slashX + 36f;
+                    p2.strokeColor = CosmicTheme.WithAlpha(ink, 0.70f);
+                    p2.lineWidth = 1.5f;
+                    p2.BeginPath(); p2.Arc(new Vector2(ox, cy), 13f, 200f, 340f); p2.Stroke();
+                    p2.BeginPath(); p2.Arc(new Vector2(ox, cy), 8.5f, 20f, 160f); p2.Stroke();
+                    DrawFourPointStar(p2, new Vector2(ox, cy), 5.5f, CosmicTheme.Hex(0xA6F2FF));
+                    break;
+                }
             }
         }
 
@@ -1767,6 +1939,59 @@ namespace PlanetDiscover.Presentation.UI
                         p2.LineTo(new Vector2(c.x - 13f + k * 1.5f, y - 3.5f));
                         p2.Stroke();
                     }
+                    break;
+                }
+                case CoreAttributeType.Dharma:
+                {
+                    // Roda do Darma / Estrela da Fortuna (8 raios)
+                    p2.lineWidth = 1.8f;
+                    p2.BeginPath(); p2.Arc(c, 9.5f, 0f, 360f); p2.Stroke();
+                    p2.BeginPath(); p2.Arc(c, 3.2f, 0f, 360f); p2.Fill();
+                    for (int k = 0; k < 8; k++)
+                    {
+                        float a = k * 45f * Mathf.Deg2Rad;
+                        p2.BeginPath();
+                        p2.MoveTo(new Vector2(c.x + Mathf.Cos(a) * 3.5f, c.y + Mathf.Sin(a) * 3.5f));
+                        p2.LineTo(new Vector2(c.x + Mathf.Cos(a) * 11.5f, c.y + Mathf.Sin(a) * 11.5f));
+                        p2.Stroke();
+                    }
+                    break;
+                }
+                case CoreAttributeType.Resistance:
+                {
+                    // Égide Elemental prismática (escudo + losango interno)
+                    Vector2[] sh =
+                    {
+                        new Vector2(c.x, c.y - 12f),
+                        new Vector2(c.x + 10f, c.y - 7f),
+                        new Vector2(c.x + 8.5f, c.y + 4f),
+                        new Vector2(c.x, c.y + 12f),
+                        new Vector2(c.x - 8.5f, c.y + 4f),
+                        new Vector2(c.x - 10f, c.y - 7f)
+                    };
+                    p2.lineWidth = 2.0f;
+                    StrokePolygon(p2, sh);
+                    Vector2[] gem =
+                    {
+                        new Vector2(c.x, c.y - 6f),
+                        new Vector2(c.x + 5f, c.y),
+                        new Vector2(c.x, c.y + 6f),
+                        new Vector2(c.x - 5f, c.y)
+                    };
+                    FillPolygon(p2, gem);
+                    break;
+                }
+                case CoreAttributeType.Wisdom:
+                {
+                    // Lua crescente arcana + fonte de mana
+                    p2.lineWidth = 2.0f;
+                    p2.BeginPath();
+                    p2.Arc(new Vector2(c.x - 1f, c.y), 9.5f, 55f, 305f);
+                    p2.Stroke();
+                    p2.BeginPath();
+                    p2.Arc(new Vector2(c.x + 4f, c.y), 7.5f, 95f, 265f);
+                    p2.Stroke();
+                    DrawFourPointStar(p2, new Vector2(c.x + 5.5f, c.y - 1f), 4.5f, ink);
                     break;
                 }
                 case CoreAttributeType.Stamina:
@@ -1918,6 +2143,23 @@ namespace PlanetDiscover.Presentation.UI
                 case StatMicroIconKind.MagAtk:
                 case StatMicroIconKind.Crit:
                     DrawFourPointStar(p2, c, r, col);
+                    break;
+                case StatMicroIconKind.DropBonus:
+                {
+                    Vector2[] gem =
+                    {
+                        new Vector2(c.x, c.y - r),
+                        new Vector2(c.x + r * 0.85f, c.y),
+                        new Vector2(c.x, c.y + r),
+                        new Vector2(c.x - r * 0.85f, c.y)
+                    };
+                    FillPolygon(p2, gem);
+                    break;
+                }
+                case StatMicroIconKind.ManaRegen:
+                    p2.lineWidth = 1.6f;
+                    p2.BeginPath(); p2.Arc(c, r * 0.88f, -150f, 120f); p2.Stroke();
+                    p2.BeginPath(); p2.Arc(c, r * 0.35f, 0f, 360f); p2.Fill();
                     break;
                 case StatMicroIconKind.Weight:
                 {

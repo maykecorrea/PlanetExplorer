@@ -205,6 +205,7 @@ namespace PlanetDiscover.Presentation.UI
             if (anim != null)
             {
                 anim.UseUnscaledTime = true;
+                anim.BypassStanceYawCorrection = true;
                 anim.ApplyProfile(_activeProfileId, combatStance: false);
                 if (_weaponController != null)
                 {
@@ -213,6 +214,9 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 anim.PlayMenuShowcaseIdle(MenuShowcaseIdleClip, initialPoseSeconds: 0.25f);
             }
+            var animator = _heroInstance != null ? _heroInstance.GetComponentInChildren<Animator>(true) : null;
+            if (animator != null)
+                animator.Update(0.02f);
             FrameCameraOnHero();
             RenderSingleFrame();
         }
@@ -296,7 +300,28 @@ namespace PlanetDiscover.Presentation.UI
 
         private void SpawnHeroInstanceInternal(string characterResourcePath)
         {
-            if (_heroInstance != null) SafeDestroy(_heroInstance);
+            // Desativa e desvincula IMEDIATAMENTE o modelo anterior antes do Destroy (que em PlayMode só ocorre no fim do frame),
+            // evitando que o herói principal (Kael) continue sendo renderizado sobre o modelo 3D da Classe no RenderSingleFrame()!
+            if (_heroInstance != null)
+            {
+                _heroInstance.SetActive(false);
+                _heroInstance.transform.SetParent(null, false);
+                SafeDestroy(_heroInstance);
+                _heroInstance = null;
+            }
+            if (_stageRoot != null)
+            {
+                for (int i = _stageRoot.transform.childCount - 1; i >= 0; i--)
+                {
+                    var child = _stageRoot.transform.GetChild(i);
+                    if (child != null && (child.name == "StageHero3D" || child.name == "StageHeroFallback"))
+                    {
+                        child.gameObject.SetActive(false);
+                        child.SetParent(null, false);
+                        SafeDestroy(child.gameObject);
+                    }
+                }
+            }
             _weaponController = null;
             _lastAppliedLoadoutSignature = null;
 

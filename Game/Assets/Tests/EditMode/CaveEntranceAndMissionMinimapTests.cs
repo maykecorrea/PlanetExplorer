@@ -279,12 +279,37 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(ctrl.GetComponentInChildren<ParticleSystem>(true),
                 "Partículas neon saindo da caverna devem existir.");
 
-            // Idempotência + boost pós-desbloqueio
+            // Idempotência + boost pós-desbloqueio + 3 camadas de partículas leves (menos sólido)
+            var allPs = ctrl.GetComponentsInChildren<ParticleSystem>(true);
+            Assert.GreaterOrEqual(allPs.Length, 3, "Aura da caverna deve ter 3 camadas de partículas (névoa + motes + faíscas).");
+            Assert.LessOrEqual(ctrl.VeilAlphaScale, 0.20f, "Véu volumétrico de fundo deve ser translúcido e não sólido.");
+
             float basePurple = ctrl.PurpleSpillSpotLight.intensity;
             var same = CaveEntranceNeonGlowController.EnsureOnCaveSocket(socket.transform, unlockedBoost: true);
             Assert.AreSame(ctrl, same, "Chamada repetida não deve duplicar o efeito.");
             Assert.Greater(ctrl.PurpleSpillSpotLight.intensity, basePurple * 1.15f,
                 "Desbloquear a caverna deve intensificar o brilho neon.");
+        }
+
+        [Test]
+        public void CaveDoor_EnsureOnCaveDoor_OrientsOutward_AndCenarioBCrystalVideoExists()
+        {
+            var portalSocket = new GameObject("Socket_HiddenPortal_West");
+            _spawned.Add(portalSocket);
+
+            var ctrl = CaveEntranceNeonGlowController.EnsureOnCaveDoor(portalSocket.transform, unlockedBoost: true, outwardWorldDir: Vector3.right);
+            Assert.IsNotNull(ctrl);
+            Assert.IsTrue(ctrl.IsBuilt);
+            Assert.IsTrue(ctrl.IsUnlockedBoost);
+            Assert.Greater(Vector3.Dot(ctrl.transform.forward, Vector3.right), 0.99f,
+                "Aura da porta aberta deve apontar para fora da caverna (+X).");
+            Assert.GreaterOrEqual(ctrl.GetComponentsInChildren<ParticleSystem>(true).Length, 3);
+            Assert.AreEqual(0, ctrl.GetComponentsInChildren<Collider>(true).Length);
+
+            string videoPath = System.IO.Path.Combine(Application.streamingAssetsPath,
+                CutsceneVideoOverlayController.Chapter01CenarioBCrystalVideoRelativePath);
+            Assert.IsTrue(System.IO.File.Exists(videoPath),
+                $"Vídeo mudo do cristal verde deve existir em StreamingAssets: {videoPath}");
         }
     }
 }

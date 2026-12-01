@@ -63,6 +63,7 @@ namespace PlanetDiscover.Presentation
         public const float MaxViewMeters = 150f;
         public const float ExpandedWidth = 760f;
         private const int MarkerPool = 64;
+        private const int MissionPathDotPool = 36;
 
         private static readonly Dictionary<string, float[]> FogMemory = new Dictionary<string, float[]>();
 
@@ -102,10 +103,13 @@ namespace PlanetDiscover.Presentation
         private int _bakedSignature = -1;
         private float _viewMeters = DefaultViewMeters;
         private float _markerTimer;
+        private float _pathTimer;
         private float _sigTimer;
         private int _lastHeroCellX = int.MinValue, _lastHeroCellY = int.MinValue;
         private KharDunMinimapMode _mode = KharDunMinimapMode.Corner;
         private readonly List<Image> _pool = new List<Image>(MarkerPool);
+        private readonly List<Image> _missionPathDots = new List<Image>(MissionPathDotPool);
+        private readonly List<NavPoint> _missionPathPoints = new List<NavPoint>(128);
         private readonly List<Marker> _scratch = new List<Marker>(64);
 
         public KharDunMinimapMode Mode => _mode;
@@ -116,6 +120,7 @@ namespace PlanetDiscover.Presentation
         public bool IsBaseRevealed => _baseMarked;
         public bool HasActiveMissionBeacon => _hasActiveMission;
         public bool IsMissionClampedToEdge => _missionClampedToEdge;
+        public int ActiveMissionPathDotCount { get; private set; }
         public string DisplayedMissionBanner =>
             _missionBarText != null && _missionBar != null && _missionBar.gameObject.activeSelf ? _missionBarText.text : "";
         public RectTransform MissionPointerRect => _missionPointer;
@@ -303,6 +308,15 @@ namespace PlanetDiscover.Presentation
                 HudRightRailStyle.Place(m, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10f, 10f));
                 m.gameObject.SetActive(false);
                 _pool.Add(m);
+            }
+
+            // Trilha dourada A* do caminho até o objetivo ativo (sempre visível no minimapa)
+            for (int i = 0; i < MissionPathDotPool; i++)
+            {
+                var pd = HudRightRailStyle.AddImage(_markers, "PathDot" + i, HudRightRailStyle.GlowDot, CosmicTheme.Gold, sliced: false);
+                HudRightRailStyle.Place(pd, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6f, 6f));
+                pd.gameObject.SetActive(false);
+                _missionPathDots.Add(pd);
             }
 
             // ===== Norte de Missão em destaque (anel radar + farol/seta dourada solar + faixa de destino) =====
@@ -753,8 +767,60 @@ namespace PlanetDiscover.Presentation
                     if (_pool[i].gameObject.activeSelf) _pool[i].gameObject.SetActive(false);
             }
 
+            // ===== Rota dourada A* no minimapa (mostra sempre o caminho exato até o objetivo ativo!) =====
+            _pathTimer -= dt;
+            if (forceMarkers || _pathTimer <= 0f)
+            {
+                _pathTimer = 0.28f;
+                _missionPathPoints.Clear();
+                if (_hasActiveMission && nav != null)
+                {
+                    nav.FindPathWorld(hp.x, hp.z, _missionWorldX, _missionWorldZ, _missionPathPoints, snapRadius: 4);
+                }
+            }
+            UpdateMissionRoutePathVisual(ToLocal, halfW, halfH);
+
             // ===== Norte de Missão em destaque (atualiza todo frame para rotação suave com a câmera!) =====
             UpdateMissionNorthVisual(ToLocal(_missionWorldX, _missionWorldZ), hp, halfW, halfH);
+        }
+
+        private void UpdateMissionRoutePathVisual(Func<float, float, Vector2> toLocal, float halfW, float halfH)
+        {
+            int used = 0;
+            if (_hasActiveMission && _missionPathPoints.Count >= 2 && _missionPathDots.Count > 0)
+            {
+                float now = Application.isPlaying ? Time.unscaledTime : 0.35f;
+                int count = _missionPathPoints.Count;
+                int maxDots = _missionPathDots.Count;
+                float step = count <= maxDots ? 1f : (count - 1f) / maxDots;
+                float limW = Mathf.Max(8f, halfW - 6f);
+                float limH = Mathf.Max(8f, halfH - 8f);
+
+                for (float f = 1f; f < count - 0.5f && used < maxDots; f += step)
+                {
+                    int idx = Mathf.Clamp(Mathf.RoundToInt(f), 0, count - 1);
+                    var pt = _missionPathPoints[idx];
+                    Vector2 p = toLocal(pt.X, pt.Z);
+                    if (Mathf.Abs(p.x) > limW || Mathf.Abs(p.y) > limH) continue;
+
+                    var dot = _missionPathDots[used];
+                    dot.gameObject.SetActive(true);
+                    var rt = (RectTransform)dot.transform;
+                    rt.anchoredPosition = p;
+                    float wave = 0.5f + 0.5f * Mathf.Sin(now * 6.5f - used * 0.55f);
+                    float sz = 5.5f + wave * 2.5f;
+                    rt.sizeDelta = new Vector2(sz, sz);
+                    dot.color = Color.Lerp(new Color(1f, 0.78f, 0.22f, 0.68f), new Color(1f, 0.96f, 0.65f, 0.98f), wave);
+                    used++;
+                }
+            }
+
+            ActiveMissionPathDotCount = used;
+            for (int i = used; i < _missionPathDots.Count; i++)
+            {
+                if (_missionPathDots[i].gameObject.activeSelf)
+                    _missionPathDots[i].gameObject.SetActive(false);
+            }
         }
 
         private void UpdateMissionNorthVisual(Vector2 localPos, Vector3 heroWorldPos, float halfW, float halfH)
@@ -1009,12 +1075,32 @@ namespace PlanetDiscover.Presentation
                 }
                 case KharDunSceneKind.CenarioC_CidadeDoKoorEColosso:
                 {
+                    if (dilemma != null && dilemma.Phase == CenarioCBossSequencePhase.CavernCollapsingToDoor)
+                    {
+                        primarySocket = "Socket_CollapsingGallery_Korr";
+                        fallbackSocket = "Socket_EntryPortal_FromCenarioB";
+                        label = "PORTA DE SAÍDA";
+                        return true;
+                    }
                     bool bossResolved = dilemma != null && dilemma.Phase == CenarioCBossSequencePhase.DecisionResolved;
                     if (!bossResolved)
                     {
                         primarySocket = "Socket_Boss_ColossoSubterraneo";
                         fallbackSocket = "Socket_Checkpoint_BossEntry";
                         label = "BOSS COLOSSO";
+                    }
+                    else if (dilemma.AwaitingDwarfEvacuationTalk)
+                    {
+                        primarySocket = "Socket_NPC_DwarfMerchant";
+                        fallbackSocket = "Socket_EntryPortal_FromCenarioB";
+                        label = "FALAR COM O ANÃO";
+                    }
+                    else if (dilemma.EvacuationCountdownActive)
+                    {
+                        primarySocket = "Socket_EntryPortal_FromCenarioB";
+                        fallbackSocket = "Socket_CollapsingGallery_Korr";
+                        int secs = Mathf.Max(1, Mathf.CeilToInt(dilemma.RemainingEvacuationSeconds));
+                        label = $"SAIR DA CAVERNA ({secs}s)";
                     }
                     else if (dilemma.MustBacktrackThroughEntry || dilemma.DirectExitSealed)
                     {

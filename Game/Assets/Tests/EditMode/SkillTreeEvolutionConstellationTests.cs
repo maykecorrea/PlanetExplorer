@@ -131,6 +131,12 @@ namespace PlanetDiscover.Tests.EditMode
                 modal.Open(PlanetDiscover.Presentation.UI.CharacterModalTab.SkillTree);
 
                 var panel = uiMgr.Root.Q("character_sidebar_panel");
+                var headerStats = panel.Q("character_header_stats");
+                Assert.IsNull(panel.Q("skill_tree_header"), "Cabeçalho redundante 'ÁRVORE DE HABILIDADES' e subtítulo devem ter sido removidos.");
+                Assert.IsNotNull(headerStats.Q("skill_tree_spent_badge"), "Selo EVOLUÇÃO deve ficar no cabeçalho superior ao lado de Peso e Soberanos.");
+                Assert.IsNotNull(headerStats.Q("skill_tree_jp_badge"), "Selo JP DISPONÍVEIS deve ficar no cabeçalho superior ao lado de Peso e Soberanos.");
+                Assert.AreEqual(DisplayStyle.Flex, headerStats.Q("skill_tree_spent_badge").style.display.value);
+                Assert.AreEqual(DisplayStyle.Flex, headerStats.Q("skill_tree_jp_badge").style.display.value);
                 Assert.IsNotNull(panel.Q("skill_tree_dual_canvas"), "Palco dual-tree cósmico deve existir.");
                 Assert.IsNotNull(panel.Q("skill_tree_starfield_bg"), "Fundo estelar cósmico deve existir.");
                 Assert.IsNotNull(panel.Q("skill_tree_branch_0"), "Árvore da esquerda (classe) deve existir.");
@@ -139,7 +145,10 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(panel.Q("skill_node_anu_espiral_borboleta"), "Nó supremo Espiral da Borboleta deve estar montado.");
                 Assert.IsNotNull(panel.Q("skill_node_lock_anu_espiral_borboleta"), "Nó supremo bloqueado deve exibir cadeado vetorial.");
                 Assert.IsNotNull(panel.Q("skill_tree_inspector"), "Inspetor inferior de evolução deve existir.");
-                Assert.IsNotNull(panel.Q<Button>("skill_tree_upgrade_btn"), "Botão de aprender/evoluir deve existir.");
+                var upgradeBtn = panel.Q<Button>("skill_tree_upgrade_btn");
+                Assert.IsNotNull(upgradeBtn, "Botão de aprender/evoluir deve existir.");
+                if (hero.JobPoints >= 50)
+                    Assert.AreEqual(Color.black, upgradeBtn.style.color.value, "Texto do botão azul/ciano de upgrade deve ser preto para alto contraste.");
 
                 foreach (var te in panel.Query<TextElement>().ToList())
                 {

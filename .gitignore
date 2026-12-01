@@ -54,6 +54,6 @@ BlenderSource/weapons/UNICAS/ESCUDO/base_basic_shaded.usdz
 Installer/output/*.zip
 BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/planet_discover_3d_khardun_cristais.zip
 
-# Vídeos de abertura 1080p (~807 MB cada — limite rígido de 100 MB do GitHub; hospedados em Releases abertura-v5-review-2026-11-30)
-Game/Assets/StreamingAssets/Videos/abertura_planet_discover_v5_PTBR_legendado_1080p.mp4
-Game/Assets/StreamingAssets/Videos/abertura_planet_discover_v5_EN_legendado_1080p.mp4
+# Masters brutos locais dos vídeos de abertura (~808 MB cada — mantidos como backup local fora do Git;
+# versões otimizadas 1080p 2-pass ~87,6 MB em Game/Assets/StreamingAssets/Videos/ ficam versionadas normalmente no Git)
+video/

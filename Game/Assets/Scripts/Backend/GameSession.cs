@@ -142,7 +142,10 @@ namespace PlanetDiscover.Backend
         public string ActiveCheckpointSlot { get; set; } = "checkpoint_slot_1";
         private LocalJsonSaveRepository _saveRepository;
 
+        public const int MaxActivePartySize = 5;
         public List<CombatUnitState> PlayerSquad { get; } = new List<CombatUnitState>();
+        /// <summary>Personagens recrutados em reserva (OFF): podem ser editados livremente e trocados com os até 5 ativos do grupo.</summary>
+        public List<CombatUnitState> ReserveSquad { get; } = new List<CombatUnitState>();
         public PartyGroupState Party { get; private set; }
         public TacticalCombatEngine Combat { get; private set; }
         public RealTimeTacticalCombatEngine ArenaCombat { get; private set; }
@@ -449,9 +452,159 @@ namespace PlanetDiscover.Backend
 
         private void HandleExperienceUnitLeveledUp(CombatUnitState unit, int levelsGained)
         {
-            if (_disposed || unit == null || PlayerSquad == null || !PlayerSquad.Contains(unit)) return;
+            bool inRoster = (PlayerSquad != null && PlayerSquad.Contains(unit))
+                || (ReserveSquad != null && ReserveSquad.Contains(unit));
+            if (_disposed || unit == null || !inRoster) return;
             RecalculateInventoryMaxWeight();
             OnUnitLeveledUp?.Invoke(unit, levelsGained);
+        }
+
+        public List<CombatUnitState> GetAllRosterUnits()
+        {
+            var all = new List<CombatUnitState>((PlayerSquad?.Count ?? 0) + (ReserveSquad?.Count ?? 0));
+            if (PlayerSquad != null)
+            {
+                for (int i = 0; i < PlayerSquad.Count; i++)
+                    if (PlayerSquad[i] != null) all.Add(PlayerSquad[i]);
+            }
+            if (ReserveSquad != null)
+            {
+                for (int i = 0; i < ReserveSquad.Count; i++)
+                    if (ReserveSquad[i] != null && !all.Contains(ReserveSquad[i])) all.Add(ReserveSquad[i]);
+            }
+            return all;
+        }
+
+        public CombatUnitState FindRosterUnit(string unitId)
+        {
+            if (string.IsNullOrEmpty(unitId))
+                return PlayerSquad != null && PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
+            var active = PlayerSquad?.Find(x => x != null && x.UnitId == unitId);
+            if (active != null) return active;
+            return ReserveSquad?.Find(x => x != null && x.UnitId == unitId);
+        }
+
+        public bool IsUnitActiveInParty(string unitId) =>
+            !string.IsNullOrEmpty(unitId) && PlayerSquad != null && PlayerSquad.Exists(x => x != null && x.UnitId == unitId);
+
+        public ActionResult AddRecruitToRoster(CombatUnitState recruit)
+        {
+            if (recruit == null) return ActionResult.Fail("Personagem inválido.");
+            if (FindRosterUnit(recruit.UnitId) != null)
+                return ActionResult.Success($"{recruit.Name} já faz parte do seu elenco.");
+
+            if (PlayerSquad.Count < MaxActivePartySize)
+            {
+                PlayerSquad.Add(recruit);
+                OnStateChanged?.Invoke();
+                return ActionResult.Success($"{recruit.Name} entrou no grupo ativo ({PlayerSquad.Count}/{MaxActivePartySize}).");
+            }
+
+            ReserveSquad.Add(recruit);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success($"{recruit.Name} entrou na Reserva (OFF) — grupo ativo já está em {MaxActivePartySize}/{MaxActivePartySize}.");
+        }
+
+        public ActionResult SetUnitActiveInParty(string unitId, bool makeActive)
+        {
+            if (string.IsNullOrEmpty(unitId))
+                return ActionResult.Fail("Personagem inválido.");
+
+            if (makeActive)
+            {
+                if (IsUnitActiveInParty(unitId))
+                    return ActionResult.Success("Personagem já está ativo no grupo.");
+                if (PlayerSquad.Count >= MaxActivePartySize)
+                {
+                    return ActionResult.Fail(LocalizationCatalog.T(
+                        $"Grupo ativo cheio ({MaxActivePartySize}/{MaxActivePartySize})! Coloque alguém em reserva (OFF) primeiro.",
+                        $"Active party full ({MaxActivePartySize}/{MaxActivePartySize})! Move someone to Reserve (OFF) first.",
+                        ActiveLanguage));
+                }
+
+                var reserveUnit = ReserveSquad.Find(x => x != null && x.UnitId == unitId);
+                if (reserveUnit == null) return ActionResult.Fail("Personagem não encontrado na reserva.");
+                ReserveSquad.Remove(reserveUnit);
+                PlayerSquad.Add(reserveUnit);
+                RecalculateInventoryMaxWeight();
+                string msgOn = LocalizationCatalog.T(
+                    $"{reserveUnit.DisplayNameWithStars} ativado no grupo ({PlayerSquad.Count}/{MaxActivePartySize}).",
+                    $"{reserveUnit.DisplayNameWithStars} activated in party ({PlayerSquad.Count}/{MaxActivePartySize}).",
+                    ActiveLanguage);
+                Log(msgOn);
+                OnStateChanged?.Invoke();
+                return ActionResult.Success(msgOn);
+            }
+
+            var activeUnit = PlayerSquad.Find(x => x != null && x.UnitId == unitId);
+            if (activeUnit == null)
+                return ActionResult.Success("Personagem já está na reserva (OFF).");
+            if (PlayerSquad.Count <= 1 || ReferenceEquals(activeUnit, PlayerSquad[0]))
+            {
+                return ActionResult.Fail(LocalizationCatalog.T(
+                    "O protagonista (líder) sempre permanece ativo no grupo!",
+                    "The main protagonist (leader) must always remain active in the party!",
+                    ActiveLanguage));
+            }
+
+            PlayerSquad.Remove(activeUnit);
+            if (!ReserveSquad.Contains(activeUnit))
+                ReserveSquad.Add(activeUnit);
+            RecalculateInventoryMaxWeight();
+            string msgOff = LocalizationCatalog.T(
+                $"{activeUnit.DisplayNameWithStars} movido para a Reserva (OFF). Ativos: {PlayerSquad.Count}/{MaxActivePartySize}.",
+                $"{activeUnit.DisplayNameWithStars} moved to Reserve (OFF). Active: {PlayerSquad.Count}/{MaxActivePartySize}.",
+                ActiveLanguage);
+            Log(msgOff);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msgOff);
+        }
+
+        public void RestoreReserveSquad(List<CombatUnitState> reserve)
+        {
+            ReserveSquad.Clear();
+            if (reserve == null) return;
+            for (int i = 0; i < reserve.Count; i++)
+            {
+                var u = reserve[i];
+                if (u != null && !IsUnitActiveInParty(u.UnitId))
+                    ReserveSquad.Add(u);
+            }
+        }
+
+        public ActionResult ConfigureUnitAutoLevelUp(string unitId, bool enabled, AutoLevelUpDestinyMode destiny, bool applyImmediately = true)
+        {
+            var u = FindRosterUnit(unitId);
+            if (u == null) return ActionResult.Fail("Unidade não encontrada.");
+
+            u.AutoLevelUpEnabled = enabled;
+            u.AutoLevelUpDestiny = destiny;
+
+            string msg;
+            if (enabled && applyImmediately)
+            {
+                ExperienceSystem.ApplyAutoLevelUp(u, ActiveLanguage, out _, out _, out msg);
+            }
+            else
+            {
+                string modeTitle = ExperienceSystem.GetAutoLevelUpDestinyTitle(destiny, ActiveLanguage);
+                msg = enabled
+                    ? LocalizationCatalog.T(
+                        $"Auto Lvl Up ligado em {u.DisplayNameWithStars} ({modeTitle}).",
+                        $"Auto Level Up enabled on {u.DisplayNameWithStars} ({modeTitle}).",
+                        ActiveLanguage)
+                    : LocalizationCatalog.T(
+                        $"Auto Lvl Up desligado em {u.DisplayNameWithStars} (controle manual).",
+                        $"Auto Level Up disabled on {u.DisplayNameWithStars} (manual control).",
+                        ActiveLanguage);
+            }
+
+            RecalculateInventoryMaxWeight();
+            if (_saveRepository != null && LastCheckpointSaveSlot >= 1)
+                _saveRepository.SaveToSlot(this, LastCheckpointSaveSlot, CurrentSaveLocationLabel);
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
         }
 
         public void RecalculateInventoryMaxWeight()
@@ -467,9 +620,7 @@ namespace PlanetDiscover.Backend
 
         public ActionResult SpendHeroAttributePoint(string unitId, CoreAttributeType attr)
         {
-            var u = string.IsNullOrEmpty(unitId)
-                ? (PlayerSquad.Count > 0 ? PlayerSquad[0] : null)
-                : PlayerSquad.Find(x => x.UnitId == unitId);
+            var u = FindRosterUnit(unitId);
             if (u == null) return ActionResult.Fail("Unidade não encontrada.");
 
             bool ok = ExperienceSystem.SpendAttributePoint(u, attr, ActiveLanguage, out string msg);
@@ -483,9 +634,7 @@ namespace PlanetDiscover.Backend
 
         public ActionResult RefundPendingHeroAttributePoint(string unitId, CoreAttributeType attr)
         {
-            var u = string.IsNullOrEmpty(unitId)
-                ? (PlayerSquad.Count > 0 ? PlayerSquad[0] : null)
-                : PlayerSquad.Find(x => x.UnitId == unitId);
+            var u = FindRosterUnit(unitId);
             if (u == null) return ActionResult.Fail("Unidade não encontrada.");
 
             bool ok = ExperienceSystem.RefundPendingAttributePoint(u, attr, ActiveLanguage, out string msg);
@@ -499,9 +648,7 @@ namespace PlanetDiscover.Backend
 
         public ActionResult RevertPendingHeroAttributeDraft(string unitId)
         {
-            var u = string.IsNullOrEmpty(unitId)
-                ? (PlayerSquad.Count > 0 ? PlayerSquad[0] : null)
-                : PlayerSquad.Find(x => x.UnitId == unitId);
+            var u = FindRosterUnit(unitId);
             if (u == null) return ActionResult.Fail("Unidade não encontrada.");
 
             bool ok = ExperienceSystem.RevertPendingAttributeDraft(u, ActiveLanguage, out _, out string msg);
@@ -515,9 +662,7 @@ namespace PlanetDiscover.Backend
 
         public ActionResult CommitHeroAttributeDistribution(string unitId)
         {
-            var u = string.IsNullOrEmpty(unitId)
-                ? (PlayerSquad.Count > 0 ? PlayerSquad[0] : null)
-                : PlayerSquad.Find(x => x.UnitId == unitId);
+            var u = FindRosterUnit(unitId);
             if (u == null) return ActionResult.Fail("Unidade não encontrada.");
 
             bool ok = ExperienceSystem.CommitAllocatedAttributes(u, ActiveLanguage, out _, out string msg);
@@ -533,9 +678,7 @@ namespace PlanetDiscover.Backend
 
         public ActionResult UsePotionOfOblivionOnUnit(string unitId)
         {
-            var u = string.IsNullOrEmpty(unitId)
-                ? (PlayerSquad.Count > 0 ? PlayerSquad[0] : null)
-                : PlayerSquad.Find(x => x.UnitId == unitId);
+            var u = FindRosterUnit(unitId);
             if (u == null) return ActionResult.Fail("Unidade não encontrada.");
 
             bool ok = ExperienceSystem.UsePotionOfOblivion(u, MedicalBackpack, Inventory, ActiveLanguage, out _, out string msg);
@@ -551,9 +694,7 @@ namespace PlanetDiscover.Backend
 
         public ActionResult UnlockOrUpgradeUnitSkill(string unitId, string skillId)
         {
-            var u = string.IsNullOrEmpty(unitId)
-                ? (PlayerSquad.Count > 0 ? PlayerSquad[0] : null)
-                : PlayerSquad.Find(x => x.UnitId == unitId);
+            var u = FindRosterUnit(unitId);
             if (u == null) return ActionResult.Fail("Unidade não encontrada.");
 
             bool ok = SkillTreeSystem.TryUnlockOrUpgrade(u, skillId, ActiveLanguage, out string msg);
@@ -1489,13 +1630,63 @@ namespace PlanetDiscover.Backend
         }
 
         /// <summary>
-        /// Disparado assim que o vídeo do tremor termina: entra em Câmera Lenta com exatamente 7s para decidir!
+        /// Disparado após o vídeo da derrota do Boss: inicia o desabamento contínuo da caverna (pedras caindo)
+        /// enquanto o jogador corre até a porta de saída onde o dilema será perguntado.
+        /// </summary>
+        public void BeginCenarioCCavernCollapseToDoor()
+        {
+            if (CenarioCBossDilemma == null) CenarioCBossDilemma = new KharDunCenarioCBossDilemmaState();
+            CenarioCBossDilemma.OnTremorVideoFinishedStartCollapse();
+            Chapter01Trilogy?.UpdateObjectiveAfterCenarioCDilemma(CenarioCBossDilemma);
+            OnStateChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// Disparado assim que o jogador chega perto da porta durante o desabamento (ou no fim do vídeo legado):
+        /// entra em Câmera Lenta com exatamente 7s para decidir!
         /// </summary>
         public void BeginCenarioCSlowMoDecision()
         {
             if (CenarioCBossDilemma == null) CenarioCBossDilemma = new KharDunCenarioCBossDilemmaState();
             CenarioCBossDilemma.OnTremorVideoFinished();
             OnCenarioCSlowMoDilemmaStarted?.Invoke(CenarioCBossDilemma);
+        }
+
+        /// <summary>
+        /// Disparado ao conversar com O Anão na Vila de Koor após escolher salvar todos:
+        /// inicia a evacuação e a contagem regressiva de 25,0 segundos para sair pela entrada original.
+        /// </summary>
+        public ActionResult TalkToDwarfForCenarioCEvacuation()
+        {
+            if (CenarioCBossDilemma == null) return ActionResult.Fail("Dilema não iniciado.");
+            if (!CenarioCBossDilemma.TryStartDwarfEvacuationCountdown(out string msg))
+                return ActionResult.Fail(msg);
+
+            Chapter01Trilogy?.UpdateObjectiveAfterCenarioCDilemma(CenarioCBossDilemma);
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        /// <summary>
+        /// Avança a contagem regressiva de 25,0 segundos após conversar com O Anão.
+        /// Se zerar, o jogador MORRE no desabamento e volta ao Auto-Checkpoint da entrada do Boss (precisa matar o Boss de novo!).
+        /// </summary>
+        public bool TickCenarioCEvacuationEscape(float deltaSeconds, string customDirectory = null)
+        {
+            if (CenarioCBossDilemma == null) return false;
+            if (!CenarioCBossDilemma.TickEvacuationEscape(deltaSeconds)) return false;
+
+            var repo = EnsureSaveRepository(customDirectory);
+            if (repo.HasBossEntryAutoCheckpoint())
+            {
+                repo.LoadBossEntryAutoCheckpoint(this);
+            }
+            CenarioCBossDilemma.ResetToBossEntryCheckpoint();
+            string deathMsg = "O tempo de 25 segundos acabou e a caverna desabou! Você morreu e precisa derrotar o Colosso Subterrâneo novamente.";
+            OnCenarioCDilemmaTimedOutDeath?.Invoke(deathMsg);
+            OnStateChanged?.Invoke();
+            return true;
         }
 
         /// <summary>
@@ -1818,7 +2009,8 @@ namespace PlanetDiscover.Backend
                 float dropBaseX = HeroWorldX * 2.0f + 1.6f;
                 float dropBaseZ = HeroWorldZ * 2.0f + 1.2f;
                 CombatUnitState leader = PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
-                float luckMult = (leader != null && leader.PotionCrystalDustMultiplier > 1.05f) ? 1.25f : 1.0f;
+                float baseLuck = (leader != null && leader.PotionCrystalDustMultiplier > 1.05f) ? 1.25f : 1.0f;
+                float luckMult = baseLuck * (leader != null ? leader.DropLuckMultiplier : 1.0f);
                 int playerLevel = LevelGapRewardPolicy.ResolvePlayerLevel(leader);
                 int rewardingEnemies = 0;
                 foreach (var u in Combat.Units)
@@ -4304,7 +4496,8 @@ namespace PlanetDiscover.Backend
                 int enemiesDefeated = defeatedList.Count;
                 bool hadBoss = defeatedList.Exists(c => c.HasTailSpikeFlail || c.MaxHp >= 5000);
                 CombatUnitState leader = PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
-                float luckMult = (leader != null && leader.PotionCrystalDustMultiplier > 1.05f) ? 1.25f : 1.0f;
+                float baseLuck = (leader != null && leader.PotionCrystalDustMultiplier > 1.05f) ? 1.25f : 1.0f;
+                float luckMult = baseLuck * (leader != null ? leader.DropLuckMultiplier : 1.0f);
                 int gold = (int)Math.Round((140 + enemiesDefeated * 90) * (leader?.PotionGoldMultiplier ?? 1f));
                 int dust = (int)Math.Round((45 + enemiesDefeated * 28) * (leader?.PotionCrystalDustMultiplier ?? 1f));
 

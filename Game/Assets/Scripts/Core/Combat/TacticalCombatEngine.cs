@@ -482,7 +482,7 @@ namespace PlanetDiscover.Core.Combat
                     s.TickTimer -= 2.0f;
                     float pct = s.Type == StatusEffectType.Poison ? 0.125f : 0.08f;
                     int rawDot = Math.Max(3, (int)Math.Round(unit.MaxHp * pct));
-                    int resistPct = unit.Resistances != null ? unit.Resistances.GetResistanceForStatus(s.Type) : 0;
+                    float resistPct = unit.GetEffectiveResistanceForStatus(s.Type);
                     int dotDmg = (int)Math.Round(rawDot * Math.Max(0f, 1f - resistPct / 100f));
                     unit.CurrentHp = Math.Max(0, unit.CurrentHp - dotDmg);
                     if (dotDmg > 0)
@@ -707,7 +707,8 @@ namespace PlanetDiscover.Core.Combat
                 string effClass = ClassSkillBarAndCooldownSystem.ResolveEffectiveClassId(attacker);
                 bool isProtagonistClassSkill =
                     string.Equals(effClass, ClassSkillBarAndCooldownSystem.ProtagonistClassId, StringComparison.OrdinalIgnoreCase) &&
-                    skill.Id.StartsWith("anu_", StringComparison.OrdinalIgnoreCase);
+                    skill.Id.StartsWith("anu_", StringComparison.OrdinalIgnoreCase) &&
+                    attacker.GetSkillRank(skill.Id) > 0;
                 bool allowed = skill.Id == "skill_basic_strike" ||
                                skill.Id == "anu_corte_soberano" ||
                                skill.Id == "skill_revive_spark" ||
@@ -1000,7 +1001,7 @@ namespace PlanetDiscover.Core.Combat
                 elementMult *= MonsterCatalog.GetElementalMultiplierForSpecies(target.MonsterSpeciesId, skill.Element);
             if (skill.Element != ElementType.Physical)
             {
-                float baseElemRes = target.Resistances != null ? target.Resistances.GetResistance(skill.Element) / 100f : 0f;
+                float baseElemRes = target.GetEffectiveResistanceForElement(skill.Element) / 100f;
                 float totalElemRes = Math.Min(0.90f, baseElemRes + targetGear.AllElementalResistPercent);
                 elementMult *= Math.Max(0f, 1f - totalElemRes);
             }

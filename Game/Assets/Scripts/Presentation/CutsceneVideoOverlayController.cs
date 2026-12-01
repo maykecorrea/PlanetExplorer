@@ -23,6 +23,9 @@ namespace PlanetDiscover.Presentation
         public const string Chapter01EndingCueId = "cenarioC_colosso_tremor";
         public const string Chapter01EndingCueIdLegacy = "cenarioC_colosso_ending";
         public const string Chapter01EndingVideoRelativePath = "Videos/khardun_cenarioC_ending.mp4";
+        public const string Chapter01KoorFallsCueId = "cenarioC_koor_falls";
+        public const string Chapter01KoorFallsVideoRelativePath = "Videos/khardun_cenarioC_koor_falls.mp4";
+        public const string Chapter01CenarioBCrystalVideoRelativePath = "Videos/khardun_cenarioB_crystal_green.mp4";
         public const bool MuteVideoKeepGameBgm = true; // Som do vídeo removido: mantém sempre a trilha/som de fundo do próprio game!
 
         private Canvas _canvas;
@@ -204,11 +207,17 @@ namespace PlanetDiscover.Presentation
                 string.Equals(cueIdOrRelativePath, Chapter01EndingCueId, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(cueIdOrRelativePath, Chapter01EndingCueIdLegacy, StringComparison.OrdinalIgnoreCase);
 
+            bool isKoorFalls =
+                string.Equals(cueIdOrRelativePath, Chapter01KoorFallsCueId, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(cueIdOrRelativePath, KharDunCenarioCBossDilemmaState.KoorFallsVideoCueId, StringComparison.OrdinalIgnoreCase);
+
             string rel = isCenarioCEnding
                 ? Chapter01EndingVideoRelativePath
-                : (cueIdOrRelativePath.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
-                    ? cueIdOrRelativePath
-                    : $"Videos/{cueIdOrRelativePath}.mp4");
+                : (isKoorFalls
+                    ? Chapter01KoorFallsVideoRelativePath
+                    : (cueIdOrRelativePath.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
+                        ? cueIdOrRelativePath
+                        : $"Videos/{cueIdOrRelativePath}.mp4"));
 
             return Path.Combine(Application.streamingAssetsPath, rel);
         }

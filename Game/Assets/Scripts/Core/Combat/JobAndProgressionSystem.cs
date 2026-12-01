@@ -214,7 +214,19 @@ namespace PlanetDiscover.Core.Combat
         Strength = 0,
         Intelligence = 1,
         Dexterity = 2,
-        Stamina = 3
+        Stamina = 3,
+        Dharma = 4,      // Darma: +0.1% Bônus de Drop + 0.5% Crítico por ponto
+        Resistance = 5,  // Resistência: +0.5% de resistência a 1 elemento aleatório por ponto
+        Wisdom = 6       // Sabedoria: +0.2 MP/s de regeneração passiva de mana por ponto
+    }
+
+    public enum ElementalResistanceSlot
+    {
+        Fire = 0,
+        Ice = 1,
+        Poison = 2,
+        Lightning = 3,
+        Cosmic = 4
     }
 
     [Serializable]
@@ -319,36 +331,183 @@ namespace PlanetDiscover.Core.Combat
         public int BaseDef = 10;
         public int BaseSpeed = 10;
 
-        // Árvore de Atributos RPG (R1: Level Up + Status + Peso Máximo + Resistências Elementais)
+        // Árvore de Atributos RPG (R1: Level Up + Status + Peso Máximo + Resistências Elementais + Darma/Resistência/Sabedoria)
         public const int BaseAttributeBaseline = 10;
         public int Strength = BaseAttributeBaseline;
         public int Intelligence = BaseAttributeBaseline;
         public int Dexterity = BaseAttributeBaseline;
         public int Stamina = BaseAttributeBaseline;
+        public int Dharma = BaseAttributeBaseline;
+        public int Resistance = BaseAttributeBaseline;
+        public int Wisdom = BaseAttributeBaseline;
         // Valores confirmados/salvos pelo jogador (depois de salvo, só Poção do Esquecimento reseta!)
         public int CommittedStrength = BaseAttributeBaseline;
         public int CommittedIntelligence = BaseAttributeBaseline;
         public int CommittedDexterity = BaseAttributeBaseline;
         public int CommittedStamina = BaseAttributeBaseline;
+        public int CommittedDharma = BaseAttributeBaseline;
+        public int CommittedResistance = BaseAttributeBaseline;
+        public int CommittedWisdom = BaseAttributeBaseline;
         public bool HasAttributeCommitBaseline;
         public int UnspentAttributePoints = 0;
+        public bool AutoLevelUpEnabled = false;
+        public AutoLevelUpDestinyMode AutoLevelUpDestiny = AutoLevelUpDestinyMode.Balanced;
         public ElementalResistanceProfile Resistances = new ElementalResistanceProfile();
+
+        // Bônus aleatórios de +0,5% (1 passo = 0,5%) ganhos por ponto em Resistência
+        public int ResistanceFireHalfSteps;
+        public int ResistanceIceHalfSteps;
+        public int ResistancePoisonHalfSteps;
+        public int ResistanceLightningHalfSteps;
+        public int ResistanceCosmicHalfSteps;
+        public int CommittedResistanceFireHalfSteps;
+        public int CommittedResistanceIceHalfSteps;
+        public int CommittedResistancePoisonHalfSteps;
+        public int CommittedResistanceLightningHalfSteps;
+        public int CommittedResistanceCosmicHalfSteps;
+        public List<ElementalResistanceSlot> PendingResistanceDraftElements = new List<ElementalResistanceSlot>();
+        [NonSerialized] public ElementalResistanceSlot LastRolledResistanceSlot = ElementalResistanceSlot.Fire;
+        [NonSerialized] public bool HasLastRolledResistanceSlot;
+        [NonSerialized] private float _passiveMpRegenCarry;
 
         public int StrDelta => Math.Max(0, Strength - BaseAttributeBaseline);
         public int IntDelta => Math.Max(0, Intelligence - BaseAttributeBaseline);
         public int DexDelta => Math.Max(0, Dexterity - BaseAttributeBaseline);
         public int StaDelta => Math.Max(0, Stamina - BaseAttributeBaseline);
+        public int DharmaDelta => Math.Max(0, Dharma - BaseAttributeBaseline);
+        public int ResistanceDelta => Math.Max(0, Resistance - BaseAttributeBaseline);
+        public int WisdomDelta => Math.Max(0, Wisdom - BaseAttributeBaseline);
+
+        /// <summary>Darma: +0,1% de chance bônus de drop por ponto investido.</summary>
+        public float DropBonusChancePercent => DharmaDelta * 0.1f;
+
+        /// <summary>Multiplicador de sorte/drop aplicado às rolagens de loot (1.0 + DropBonusChancePercent / 100).</summary>
+        public float DropLuckMultiplier => 1.0f + (DropBonusChancePercent / 100f);
+
+        /// <summary>Sabedoria: +0,2 MP/s de regeneração passiva de mana por ponto investido.</summary>
+        public float PassiveMpRegenPerSecond => WisdomDelta * 0.2f;
+
+        /// <summary>Acumula e aplica a regeneração passiva de mana da Sabedoria (sem perder frações entre frames).</summary>
+        public int TickPassiveManaRegen(float dt)
+        {
+            if (dt <= 0f || !IsAlive) return 0;
+            float rate = PassiveMpRegenPerSecond;
+            if (rate <= 0f) return 0;
+            int maxMp = MaxMp;
+            if (CurrentMp >= maxMp)
+            {
+                _passiveMpRegenCarry = 0f;
+                return 0;
+            }
+            _passiveMpRegenCarry += rate * dt;
+            int gained = (int)Math.Floor(_passiveMpRegenCarry);
+            if (gained <= 0) return 0;
+            _passiveMpRegenCarry -= gained;
+            int before = CurrentMp;
+            CurrentMp = Math.Min(maxMp, CurrentMp + gained);
+            return CurrentMp - before;
+        }
+
+        public int GetResistanceHalfSteps(ElementalResistanceSlot slot)
+        {
+            switch (slot)
+            {
+                case ElementalResistanceSlot.Fire: return Math.Max(0, ResistanceFireHalfSteps);
+                case ElementalResistanceSlot.Ice: return Math.Max(0, ResistanceIceHalfSteps);
+                case ElementalResistanceSlot.Poison: return Math.Max(0, ResistancePoisonHalfSteps);
+                case ElementalResistanceSlot.Lightning: return Math.Max(0, ResistanceLightningHalfSteps);
+                case ElementalResistanceSlot.Cosmic: return Math.Max(0, ResistanceCosmicHalfSteps);
+                default: return 0;
+            }
+        }
+
+        internal void AddResistanceHalfStep(ElementalResistanceSlot slot, int delta)
+        {
+            switch (slot)
+            {
+                case ElementalResistanceSlot.Fire: ResistanceFireHalfSteps = Math.Max(0, ResistanceFireHalfSteps + delta); break;
+                case ElementalResistanceSlot.Ice: ResistanceIceHalfSteps = Math.Max(0, ResistanceIceHalfSteps + delta); break;
+                case ElementalResistanceSlot.Poison: ResistancePoisonHalfSteps = Math.Max(0, ResistancePoisonHalfSteps + delta); break;
+                case ElementalResistanceSlot.Lightning: ResistanceLightningHalfSteps = Math.Max(0, ResistanceLightningHalfSteps + delta); break;
+                case ElementalResistanceSlot.Cosmic: ResistanceCosmicHalfSteps = Math.Max(0, ResistanceCosmicHalfSteps + delta); break;
+            }
+        }
+
+        public float GetResistanceAttributeBonusPercent(ElementalResistanceSlot slot) => GetResistanceHalfSteps(slot) * 0.5f;
+
+        public float GetEffectiveElementalResistancePercent(ElementalResistanceSlot slot, bool includeEquipmentAllBonus = false)
+        {
+            int baseVal = 0;
+            if (Resistances != null)
+            {
+                switch (slot)
+                {
+                    case ElementalResistanceSlot.Fire: baseVal = Resistances.Fire; break;
+                    case ElementalResistanceSlot.Ice: baseVal = Resistances.Ice; break;
+                    case ElementalResistanceSlot.Poison: baseVal = Resistances.Poison; break;
+                    case ElementalResistanceSlot.Lightning: baseVal = Resistances.Lightning; break;
+                    case ElementalResistanceSlot.Cosmic: baseVal = Resistances.Cosmic; break;
+                }
+            }
+            float total = baseVal + GetResistanceAttributeBonusPercent(slot);
+            if (includeEquipmentAllBonus)
+                total += EquippedAllElementalResistBonusPercent * 100f;
+            return Math.Max(0f, Math.Min(100f, total));
+        }
+
+        public float GetEffectiveResistanceForElement(ElementType element)
+        {
+            switch (element)
+            {
+                case ElementType.Fire: return GetEffectiveElementalResistancePercent(ElementalResistanceSlot.Fire);
+                case ElementType.Ice: return GetEffectiveElementalResistancePercent(ElementalResistanceSlot.Ice);
+                case ElementType.Lightning: return GetEffectiveElementalResistancePercent(ElementalResistanceSlot.Lightning);
+                case ElementType.Cosmic: return GetEffectiveElementalResistancePercent(ElementalResistanceSlot.Cosmic);
+                default: return Resistances != null ? Resistances.GetResistance(element) : 0f;
+            }
+        }
+
+        public float GetEffectiveResistanceForStatus(StatusEffectType status)
+        {
+            switch (status)
+            {
+                case StatusEffectType.Poison: return GetEffectiveElementalResistancePercent(ElementalResistanceSlot.Poison);
+                case StatusEffectType.Burn: return GetEffectiveElementalResistancePercent(ElementalResistanceSlot.Fire);
+                default: return Resistances != null ? Resistances.GetResistanceForStatus(status) : 0f;
+            }
+        }
 
         public float MaxCarryWeightBonus => StrDelta * 2.5f + StaDelta * 1.5f;
 
         public void EnsureCommittedAttributesBaseline()
         {
-            if (HasAttributeCommitBaseline) return;
-            CommittedStrength = Math.Max(BaseAttributeBaseline, Strength);
-            CommittedIntelligence = Math.Max(BaseAttributeBaseline, Intelligence);
-            CommittedDexterity = Math.Max(BaseAttributeBaseline, Dexterity);
-            CommittedStamina = Math.Max(BaseAttributeBaseline, Stamina);
-            HasAttributeCommitBaseline = true;
+            // Retrocompatibilidade com saves antigos onde Dharma/Resistance/Wisdom foram desserializados como 0
+            if (Dharma < BaseAttributeBaseline) Dharma = BaseAttributeBaseline;
+            if (Resistance < BaseAttributeBaseline) Resistance = BaseAttributeBaseline;
+            if (Wisdom < BaseAttributeBaseline) Wisdom = BaseAttributeBaseline;
+            if (PendingResistanceDraftElements == null) PendingResistanceDraftElements = new List<ElementalResistanceSlot>();
+
+            if (!HasAttributeCommitBaseline)
+            {
+                CommittedStrength = Math.Max(BaseAttributeBaseline, Strength);
+                CommittedIntelligence = Math.Max(BaseAttributeBaseline, Intelligence);
+                CommittedDexterity = Math.Max(BaseAttributeBaseline, Dexterity);
+                CommittedStamina = Math.Max(BaseAttributeBaseline, Stamina);
+                CommittedDharma = Math.Max(BaseAttributeBaseline, Dharma);
+                CommittedResistance = Math.Max(BaseAttributeBaseline, Resistance);
+                CommittedWisdom = Math.Max(BaseAttributeBaseline, Wisdom);
+                CommittedResistanceFireHalfSteps = Math.Max(0, ResistanceFireHalfSteps);
+                CommittedResistanceIceHalfSteps = Math.Max(0, ResistanceIceHalfSteps);
+                CommittedResistancePoisonHalfSteps = Math.Max(0, ResistancePoisonHalfSteps);
+                CommittedResistanceLightningHalfSteps = Math.Max(0, ResistanceLightningHalfSteps);
+                CommittedResistanceCosmicHalfSteps = Math.Max(0, ResistanceCosmicHalfSteps);
+                HasAttributeCommitBaseline = true;
+                return;
+            }
+
+            if (CommittedDharma < BaseAttributeBaseline) CommittedDharma = Math.Max(BaseAttributeBaseline, Dharma);
+            if (CommittedResistance < BaseAttributeBaseline) CommittedResistance = Math.Max(BaseAttributeBaseline, Resistance);
+            if (CommittedWisdom < BaseAttributeBaseline) CommittedWisdom = Math.Max(BaseAttributeBaseline, Wisdom);
         }
 
         public int GetCommittedAttribute(CoreAttributeType attr)
@@ -360,6 +519,9 @@ namespace PlanetDiscover.Core.Combat
                 case CoreAttributeType.Intelligence: return CommittedIntelligence;
                 case CoreAttributeType.Dexterity: return CommittedDexterity;
                 case CoreAttributeType.Stamina: return CommittedStamina;
+                case CoreAttributeType.Dharma: return CommittedDharma;
+                case CoreAttributeType.Resistance: return CommittedResistance;
+                case CoreAttributeType.Wisdom: return CommittedWisdom;
                 default: return BaseAttributeBaseline;
             }
         }
@@ -375,7 +537,10 @@ namespace PlanetDiscover.Core.Combat
                 return GetPendingDraftPoints(CoreAttributeType.Strength)
                      + GetPendingDraftPoints(CoreAttributeType.Intelligence)
                      + GetPendingDraftPoints(CoreAttributeType.Dexterity)
-                     + GetPendingDraftPoints(CoreAttributeType.Stamina);
+                     + GetPendingDraftPoints(CoreAttributeType.Stamina)
+                     + GetPendingDraftPoints(CoreAttributeType.Dharma)
+                     + GetPendingDraftPoints(CoreAttributeType.Resistance)
+                     + GetPendingDraftPoints(CoreAttributeType.Wisdom);
             }
         }
 
@@ -389,20 +554,27 @@ namespace PlanetDiscover.Core.Combat
                 return Math.Max(0, CommittedStrength - BaseAttributeBaseline)
                      + Math.Max(0, CommittedIntelligence - BaseAttributeBaseline)
                      + Math.Max(0, CommittedDexterity - BaseAttributeBaseline)
-                     + Math.Max(0, CommittedStamina - BaseAttributeBaseline);
+                     + Math.Max(0, CommittedStamina - BaseAttributeBaseline)
+                     + Math.Max(0, CommittedDharma - BaseAttributeBaseline)
+                     + Math.Max(0, CommittedResistance - BaseAttributeBaseline)
+                     + Math.Max(0, CommittedWisdom - BaseAttributeBaseline);
             }
         }
 
-        public int TotalInvestedAttributePoints => StrDelta + IntDelta + DexDelta + StaDelta;
+        public int TotalInvestedAttributePoints => StrDelta + IntDelta + DexDelta + StaDelta + DharmaDelta + ResistanceDelta + WisdomDelta;
 
         public int GetAttribute(CoreAttributeType attr)
         {
+            EnsureCommittedAttributesBaseline();
             switch (attr)
             {
                 case CoreAttributeType.Strength: return Strength;
                 case CoreAttributeType.Intelligence: return Intelligence;
                 case CoreAttributeType.Dexterity: return Dexterity;
                 case CoreAttributeType.Stamina: return Stamina;
+                case CoreAttributeType.Dharma: return Dharma;
+                case CoreAttributeType.Resistance: return Resistance;
+                case CoreAttributeType.Wisdom: return Wisdom;
                 default: return BaseAttributeBaseline;
             }
         }
@@ -690,7 +862,7 @@ namespace PlanetDiscover.Core.Combat
 
         public int EffectiveDef => Math.Max(0, BaseDef + BonusFlatDef + StaDelta + SumEquipAndFood(e => e.BonusDef, b => b.BuffDef) + SumPotionInt(p => p.BonusDefFlat));
         public int EffectiveSpeed => Math.Max(1, BaseSpeed + (DexDelta / 2) + SumEquipAndFood(e => e.BonusSpeed, b => b.BuffSpeed) + SumPotionInt(p => p.BonusSpeedFlat));
-        public float BonusCritChance => (DexDelta / 2) * 0.01f + SumEquipAndFoodFloat(e => e.BonusCritChance, b => b.BuffCritChance) + SumPotionFloat(p => p.BonusCritChance);
+        public float BonusCritChance => (DexDelta / 2) * 0.01f + DharmaDelta * 0.005f + SumEquipAndFoodFloat(e => e.BonusCritChance, b => b.BuffCritChance) + SumPotionFloat(p => p.BonusCritChance);
         public float BonusHitChance => (DexDelta / 2) * 0.01f + SumEquipAndFoodFloat(e => e.BonusHitChance, b => b.BuffHitChance) + SumPotionFloat(p => p.BonusHitChance);
         public float PotionCritDamageBonus => SumPotionFloat(p => p.BonusCritDamage);
         public float PotionDamageReduction => Math.Min(0.55f, Math.Max(0f, SumPotionFloat(p => p.DamageReductionPct)));
@@ -1514,6 +1686,13 @@ namespace PlanetDiscover.Core.Combat
         }
     }
 
+    public enum AutoLevelUpDestinyMode
+    {
+        Aggressive = 0, // 1º Agressivo: foco em ataque/crítico/velocidade + skills ofensivas
+        Balanced = 1,   // 2º Equilibrado: evolução balanceada entre ataque, defesa, vitalidade e skills
+        Defensive = 2   // 3º Defensivo: foco em vitalidade, resistência elemental, MP/suporte + skills defensivas
+    }
+
     public static class ExperienceSystem
     {
         public const int AttributePointsPerLevel = 3;
@@ -1620,17 +1799,258 @@ namespace PlanetDiscover.Core.Combat
             }
 
             if (levelsGained > 0)
+            {
+                if (unit.AutoLevelUpEnabled)
+                    ApplyAutoLevelUp(unit, LocalizationCatalog.ActiveLanguage, out _, out _, out _);
                 OnUnitLeveledUp?.Invoke(unit, levelsGained);
+            }
 
             return (levelsGained, xpAmount, adjustedJp);
         }
 
+        public static string GetAutoLevelUpDestinyTitle(AutoLevelUpDestinyMode mode, GameLanguage language = GameLanguage.BR)
+        {
+            switch (mode)
+            {
+                case AutoLevelUpDestinyMode.Aggressive:
+                    return LocalizationCatalog.T("1º AGRESSIVO", "1st AGGRESSIVE", language);
+                case AutoLevelUpDestinyMode.Defensive:
+                    return LocalizationCatalog.T("3º DEFENSIVO", "3rd DEFENSIVE", language);
+                default:
+                    return LocalizationCatalog.T("2º EQUILIBRADO", "2nd BALANCED", language);
+            }
+        }
+
+        public static string GetAutoLevelUpDestinyDescription(AutoLevelUpDestinyMode mode, GameLanguage language = GameLanguage.BR)
+        {
+            switch (mode)
+            {
+                case AutoLevelUpDestinyMode.Aggressive:
+                    return LocalizationCatalog.T(
+                        "Prioriza Força/Inteligência, Destreza e Darma (crítico) e evolui habilidades ofensivas de alto dano.",
+                        "Prioritizes Strength/Intelligence, Dexterity & Dharma (crit) and upgrades high-damage offensive skills.",
+                        language);
+                case AutoLevelUpDestinyMode.Defensive:
+                    return LocalizationCatalog.T(
+                        "Prioriza Vitalidade (HP/DEF), Resistência Elemental e Sabedoria (MP/cura) e evolui passivas/suporte.",
+                        "Prioritizes Stamina (HP/DEF), Elemental Resistance & Wisdom (MP/heal) and upgrades defensive/support skills.",
+                        language);
+                default:
+                    return LocalizationCatalog.T(
+                        "Distribui pontos de forma versátil entre ataque, vida, velocidade, resistência e árvore completa de skills.",
+                        "Distributes points evenly across offense, vitality, speed, resistance, and the full skill constellation.",
+                        language);
+            }
+        }
+
+        /// <summary>
+        /// Executa a evolução automática do personagem segundo o destino escolhido (1º Agressivo, 2º Equilibrado ou 3º Defensivo):
+        /// aloca e confirma os pontos de atributo pendentes e evolui nós elegíveis da árvore de habilidades com o JP disponível.
+        /// </summary>
+        public static bool ApplyAutoLevelUp(
+            CombatUnitState unit,
+            GameLanguage language,
+            out int attributesApplied,
+            out int skillsUpgraded,
+            out string summary,
+            Random rng = null)
+        {
+            attributesApplied = 0;
+            skillsUpgraded = 0;
+            if (unit == null)
+            {
+                summary = LocalizationCatalog.T("Unidade inválida.", "Invalid unit.", language);
+                return false;
+            }
+
+            unit.EnsureCommittedAttributesBaseline();
+            bool prefersMagic = unit.BaseMag > unit.BaseAtk;
+            CoreAttributeType primaryOffense = prefersMagic ? CoreAttributeType.Intelligence : CoreAttributeType.Strength;
+
+            CoreAttributeType[] cycle;
+            switch (unit.AutoLevelUpDestiny)
+            {
+                case AutoLevelUpDestinyMode.Aggressive:
+                    cycle = new[]
+                    {
+                        primaryOffense,
+                        primaryOffense,
+                        CoreAttributeType.Dexterity,
+                        CoreAttributeType.Dharma,
+                        primaryOffense,
+                        CoreAttributeType.Stamina,
+                        CoreAttributeType.Dharma,
+                        CoreAttributeType.Dexterity
+                    };
+                    break;
+                case AutoLevelUpDestinyMode.Defensive:
+                    cycle = new[]
+                    {
+                        CoreAttributeType.Stamina,
+                        CoreAttributeType.Resistance,
+                        CoreAttributeType.Stamina,
+                        CoreAttributeType.Wisdom,
+                        CoreAttributeType.Resistance,
+                        primaryOffense,
+                        CoreAttributeType.Stamina,
+                        CoreAttributeType.Dexterity
+                    };
+                    break;
+                default:
+                    cycle = new[]
+                    {
+                        primaryOffense,
+                        CoreAttributeType.Stamina,
+                        CoreAttributeType.Dexterity,
+                        CoreAttributeType.Wisdom,
+                        CoreAttributeType.Resistance,
+                        primaryOffense,
+                        CoreAttributeType.Dharma,
+                        CoreAttributeType.Stamina
+                    };
+                    break;
+            }
+
+            int startStep = Math.Max(0, unit.TotalCommittedInvestedPoints);
+            int guard = 0;
+            while (unit.UnspentAttributePoints > 0 && guard < 500)
+            {
+                CoreAttributeType attr = cycle[(startStep + attributesApplied) % cycle.Length];
+                if (!SpendAttributePoint(unit, attr, language, out _, rng))
+                    break;
+                attributesApplied++;
+                guard++;
+            }
+
+            if (unit.HasPendingAttributeDraft)
+                CommitAllocatedAttributes(unit, language, out _, out _);
+
+            // Evolução automática de habilidades na Árvore (respeitando pré-requisitos e JP disponível)
+            for (int step = 0; step < 24 && unit.JobPoints > 0; step++)
+            {
+                var branches = SkillTreeSystem.BuildDualTreeForUnit(unit);
+                SkillTreeNodeDefinition best = null;
+                float bestScore = float.NegativeInfinity;
+
+                for (int b = 0; b < branches.Count; b++)
+                {
+                    var nodes = branches[b].Nodes;
+                    for (int i = 0; i < nodes.Count; i++)
+                    {
+                        var node = nodes[i];
+                        if (node == null || !SkillTreeSystem.CanUnlockOrUpgrade(unit, node.SkillId, language, out _))
+                            continue;
+                        float score = ScoreSkillNodeForDestiny(unit, node, b, unit.AutoLevelUpDestiny);
+                        if (score > bestScore)
+                        {
+                            bestScore = score;
+                            best = node;
+                        }
+                    }
+                }
+
+                if (best == null) break;
+                if (!SkillTreeSystem.TryUnlockOrUpgrade(unit, best.SkillId, language, out _))
+                    break;
+                skillsUpgraded++;
+            }
+
+            string modeLabel = GetAutoLevelUpDestinyTitle(unit.AutoLevelUpDestiny, language);
+            if (attributesApplied == 0 && skillsUpgraded == 0)
+            {
+                summary = LocalizationCatalog.T(
+                    $"Auto Lvl Up ({modeLabel}) ativo em {unit.DisplayNameWithStars} — pronto para o próximo nível!",
+                    $"Auto Level Up ({modeLabel}) active on {unit.DisplayNameWithStars} — ready for next level!",
+                    language);
+                return true;
+            }
+
+            summary = LocalizationCatalog.T(
+                $"✦ Auto Lvl Up ({modeLabel}) em {unit.DisplayNameWithStars}: +{attributesApplied} atributo(s) e +{skillsUpgraded} skill(s) evoluída(s)!",
+                $"✦ Auto Level Up ({modeLabel}) on {unit.DisplayNameWithStars}: +{attributesApplied} attribute(s) and +{skillsUpgraded} skill(s) upgraded!",
+                language);
+            return true;
+        }
+
+        private static float ScoreSkillNodeForDestiny(
+            CombatUnitState unit,
+            SkillTreeNodeDefinition node,
+            int branchIndex,
+            AutoLevelUpDestinyMode destiny)
+        {
+            int curRank = unit.GetSkillRank(node.SkillId);
+            bool isPassive = node.Kind == SkillKind.Passive;
+            string text = ((node.TitlePt ?? "") + " " + (node.DescriptionPt ?? "")).ToLowerInvariant();
+            bool isDefensiveHint = isPassive
+                || text.Contains("cura") || text.Contains("escudo") || text.Contains("def")
+                || text.Contains("hp") || text.Contains("regen") || text.Contains("protect")
+                || text.Contains("resist") || text.Contains("suporte") || text.Contains("bio");
+            bool isOffensiveHint = !isPassive
+                || text.Contains("dano") || text.Contains("crít") || text.Contains("corte")
+                || text.Contains("lâmina") || text.Contains("julgamento") || text.Contains("espiral")
+                || text.Contains("atq") || text.Contains("mag") || node.BasePowerMultiplier >= 1.25f;
+
+            float score = 10f;
+            // Prefere desbloquear novas skills antes de empilhar níveis altos, mantendo progressão natural
+            score += curRank == 0 ? 18f : (6f - curRank * 1.5f);
+            if (branchIndex == 0) score += 6f; // prioriza levemente a árvore principal da classe
+
+            switch (destiny)
+            {
+                case AutoLevelUpDestinyMode.Aggressive:
+                    if (!isPassive) score += 16f;
+                    if (isOffensiveHint) score += 12f;
+                    if (node.IsCapstone) score += 22f;
+                    score += node.BasePowerMultiplier * 8f;
+                    break;
+                case AutoLevelUpDestinyMode.Defensive:
+                    if (isPassive) score += 15f;
+                    if (isDefensiveHint) score += 18f;
+                    if (node.InflictsStatus == StatusEffectType.Protect
+                        || node.InflictsStatus == StatusEffectType.Shell
+                        || node.InflictsStatus == StatusEffectType.Regen
+                        || node.InflictsStatus == StatusEffectType.Reraise)
+                        score += 14f;
+                    break;
+                default:
+                    score += (curRank == 0 ? 10f : 4f);
+                    if (node.IsCapstone) score += 14f;
+                    if (isOffensiveHint) score += 6f;
+                    if (isDefensiveHint) score += 6f;
+                    break;
+            }
+
+            // Desempate estável por linha da árvore e custo JP
+            score += node.TreeRow * 1.2f - node.JpCostPerRank * 0.01f;
+            return score;
+        }
+
+        private static readonly Random _attrRollRng = new Random();
+
+        public static string ResistanceSlotDisplayName(ElementalResistanceSlot slot, GameLanguage language)
+        {
+            switch (slot)
+            {
+                case ElementalResistanceSlot.Fire: return LocalizationCatalog.Get("resist.fire", language);
+                case ElementalResistanceSlot.Ice: return LocalizationCatalog.Get("resist.ice", language);
+                case ElementalResistanceSlot.Poison: return LocalizationCatalog.Get("resist.poison", language);
+                case ElementalResistanceSlot.Lightning: return LocalizationCatalog.Get("resist.lightning", language);
+                case ElementalResistanceSlot.Cosmic: return LocalizationCatalog.Get("resist.cosmic", language);
+                default: return slot.ToString();
+            }
+        }
+
         public static bool SpendAttributePoint(CombatUnitState unit, CoreAttributeType attr, out string reason)
         {
-            return SpendAttributePoint(unit, attr, GameLanguage.BR, out reason);
+            return SpendAttributePoint(unit, attr, GameLanguage.BR, out reason, null);
         }
 
         public static bool SpendAttributePoint(CombatUnitState unit, CoreAttributeType attr, GameLanguage language, out string reason)
+        {
+            return SpendAttributePoint(unit, attr, language, out reason, null);
+        }
+
+        public static bool SpendAttributePoint(CombatUnitState unit, CoreAttributeType attr, GameLanguage language, out string reason, Random rng)
         {
             if (unit == null)
             {
@@ -1646,6 +2066,7 @@ namespace PlanetDiscover.Core.Combat
             unit.EnsureCommittedAttributesBaseline();
             unit.UnspentAttributePoints--;
             string attrKey;
+            string extraSuffix = "";
             switch (attr)
             {
                 case CoreAttributeType.Strength:
@@ -1666,6 +2087,28 @@ namespace PlanetDiscover.Core.Combat
                     unit.CurrentHp = Math.Min(unit.CurrentHp, unit.MaxHp);
                     attrKey = "attr.stamina";
                     break;
+                case CoreAttributeType.Dharma:
+                    unit.Dharma++;
+                    attrKey = "attr.dharma";
+                    break;
+                case CoreAttributeType.Resistance:
+                {
+                    unit.Resistance++;
+                    var rollRng = rng ?? _attrRollRng;
+                    var rolledSlot = (ElementalResistanceSlot)rollRng.Next(0, 5);
+                    unit.AddResistanceHalfStep(rolledSlot, 1);
+                    unit.PendingResistanceDraftElements.Add(rolledSlot);
+                    unit.LastRolledResistanceSlot = rolledSlot;
+                    unit.HasLastRolledResistanceSlot = true;
+                    string elemName = ResistanceSlotDisplayName(rolledSlot, language);
+                    extraSuffix = LocalizationCatalog.T($" (+0,5% Res. {elemName})", $" (+0.5% {elemName} Res.)", language);
+                    attrKey = "attr.resistance";
+                    break;
+                }
+                case CoreAttributeType.Wisdom:
+                    unit.Wisdom++;
+                    attrKey = "attr.wisdom";
+                    break;
                 default:
                     unit.UnspentAttributePoints++;
                     reason = "Atributo inválido.";
@@ -1673,7 +2116,7 @@ namespace PlanetDiscover.Core.Combat
             }
 
             string attrName = LocalizationCatalog.Get(attrKey, language);
-            reason = $"{unit.DisplayNameWithStars}: {attrName} +1 ({unit.GetAttribute(attr)}).";
+            reason = $"{unit.DisplayNameWithStars}: {attrName} +1 ({unit.GetAttribute(attr)}){extraSuffix}.";
             return true;
         }
 
@@ -1720,6 +2163,25 @@ namespace PlanetDiscover.Core.Combat
                     unit.CurrentHp = Math.Min(unit.CurrentHp, unit.MaxHp);
                     attrKey = "attr.stamina";
                     break;
+                case CoreAttributeType.Dharma:
+                    unit.Dharma--;
+                    attrKey = "attr.dharma";
+                    break;
+                case CoreAttributeType.Resistance:
+                    unit.Resistance--;
+                    if (unit.PendingResistanceDraftElements != null && unit.PendingResistanceDraftElements.Count > 0)
+                    {
+                        int lastIdx = unit.PendingResistanceDraftElements.Count - 1;
+                        var popped = unit.PendingResistanceDraftElements[lastIdx];
+                        unit.PendingResistanceDraftElements.RemoveAt(lastIdx);
+                        unit.AddResistanceHalfStep(popped, -1);
+                    }
+                    attrKey = "attr.resistance";
+                    break;
+                case CoreAttributeType.Wisdom:
+                    unit.Wisdom--;
+                    attrKey = "attr.wisdom";
+                    break;
                 default:
                     reason = LocalizationCatalog.T("Atributo inválido.", "Invalid attribute.", language);
                     return false;
@@ -1753,6 +2215,16 @@ namespace PlanetDiscover.Core.Combat
             unit.Intelligence = unit.CommittedIntelligence;
             unit.Dexterity = unit.CommittedDexterity;
             unit.Stamina = unit.CommittedStamina;
+            unit.Dharma = unit.CommittedDharma;
+            unit.Resistance = unit.CommittedResistance;
+            unit.Wisdom = unit.CommittedWisdom;
+            unit.ResistanceFireHalfSteps = unit.CommittedResistanceFireHalfSteps;
+            unit.ResistanceIceHalfSteps = unit.CommittedResistanceIceHalfSteps;
+            unit.ResistancePoisonHalfSteps = unit.CommittedResistancePoisonHalfSteps;
+            unit.ResistanceLightningHalfSteps = unit.CommittedResistanceLightningHalfSteps;
+            unit.ResistanceCosmicHalfSteps = unit.CommittedResistanceCosmicHalfSteps;
+            unit.PendingResistanceDraftElements?.Clear();
+            unit.HasLastRolledResistanceSlot = false;
             unit.CurrentHp = Math.Min(unit.CurrentHp, unit.MaxHp);
             unit.CurrentMp = Math.Min(unit.CurrentMp, unit.MaxMp);
             unit.UnspentAttributePoints += revertedCount;
@@ -1786,6 +2258,15 @@ namespace PlanetDiscover.Core.Combat
             unit.CommittedIntelligence = unit.Intelligence;
             unit.CommittedDexterity = unit.Dexterity;
             unit.CommittedStamina = unit.Stamina;
+            unit.CommittedDharma = unit.Dharma;
+            unit.CommittedResistance = unit.Resistance;
+            unit.CommittedWisdom = unit.Wisdom;
+            unit.CommittedResistanceFireHalfSteps = unit.ResistanceFireHalfSteps;
+            unit.CommittedResistanceIceHalfSteps = unit.ResistanceIceHalfSteps;
+            unit.CommittedResistancePoisonHalfSteps = unit.ResistancePoisonHalfSteps;
+            unit.CommittedResistanceLightningHalfSteps = unit.ResistanceLightningHalfSteps;
+            unit.CommittedResistanceCosmicHalfSteps = unit.ResistanceCosmicHalfSteps;
+            unit.PendingResistanceDraftElements?.Clear();
             unit.HasAttributeCommitBaseline = true;
 
             reason = LocalizationCatalog.T(
@@ -1814,6 +2295,7 @@ namespace PlanetDiscover.Core.Combat
                 return false;
             }
 
+            unit.EnsureCommittedAttributesBaseline();
             refundedPoints = unit.TotalInvestedAttributePoints;
             if (refundedPoints <= 0)
             {
@@ -1840,10 +2322,28 @@ namespace PlanetDiscover.Core.Combat
             unit.Intelligence = CombatUnitState.BaseAttributeBaseline;
             unit.Dexterity = CombatUnitState.BaseAttributeBaseline;
             unit.Stamina = CombatUnitState.BaseAttributeBaseline;
+            unit.Dharma = CombatUnitState.BaseAttributeBaseline;
+            unit.Resistance = CombatUnitState.BaseAttributeBaseline;
+            unit.Wisdom = CombatUnitState.BaseAttributeBaseline;
             unit.CommittedStrength = CombatUnitState.BaseAttributeBaseline;
             unit.CommittedIntelligence = CombatUnitState.BaseAttributeBaseline;
             unit.CommittedDexterity = CombatUnitState.BaseAttributeBaseline;
             unit.CommittedStamina = CombatUnitState.BaseAttributeBaseline;
+            unit.CommittedDharma = CombatUnitState.BaseAttributeBaseline;
+            unit.CommittedResistance = CombatUnitState.BaseAttributeBaseline;
+            unit.CommittedWisdom = CombatUnitState.BaseAttributeBaseline;
+            unit.ResistanceFireHalfSteps = 0;
+            unit.ResistanceIceHalfSteps = 0;
+            unit.ResistancePoisonHalfSteps = 0;
+            unit.ResistanceLightningHalfSteps = 0;
+            unit.ResistanceCosmicHalfSteps = 0;
+            unit.CommittedResistanceFireHalfSteps = 0;
+            unit.CommittedResistanceIceHalfSteps = 0;
+            unit.CommittedResistancePoisonHalfSteps = 0;
+            unit.CommittedResistanceLightningHalfSteps = 0;
+            unit.CommittedResistanceCosmicHalfSteps = 0;
+            unit.PendingResistanceDraftElements?.Clear();
+            unit.HasLastRolledResistanceSlot = false;
             unit.HasAttributeCommitBaseline = true;
             unit.UnspentAttributePoints += refundedPoints;
             unit.CurrentHp = Math.Min(unit.CurrentHp, unit.MaxHp);

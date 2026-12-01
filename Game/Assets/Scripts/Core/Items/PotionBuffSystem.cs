@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 
 namespace PlanetDiscover.Core.Items
@@ -474,13 +475,16 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
-            // Protege contra sobrescrever um buff de Tier maior da mesma categoria acidentalmente
-            if (target.ActivePotionBuffs != null)
+            // Regra estrita: se o alvo vivo já estiver sob efeito de QUALQUER poção do mesmo tipo/categoria, bloqueia sem consumir!
+            if (target.IsAlive && target.ActivePotionBuffs != null)
             {
-                var existingSameCat = target.ActivePotionBuffs.Find(b => b.Category == def.Category);
-                if (existingSameCat != null && existingSameCat.Tier > def.Tier && existingSameCat.RemainingSeconds > 15f)
+                var existingSameCat = target.ActivePotionBuffs.Find(b => b != null && b.Category == def.Category && b.RemainingSeconds > 0f);
+                if (existingSameCat != null)
                 {
-                    reason = $"{target.DisplayNameWithStars} já possui um buff superior ativo nesta categoria ({existingSameCat.Name}).";
+                    int secs = Math.Max(1, (int)Math.Ceiling(existingSameCat.RemainingSeconds));
+                    reason = LocalizationCatalog.T(
+                        $"{target.DisplayNameWithStars} já está sob efeito de uma poção do mesmo tipo ({existingSameCat.Name} · {secs}s restantes).",
+                        $"{target.DisplayNameWithStars} is already under a potion of the same type ({existingSameCat.Name} · {secs}s left).");
                     return false;
                 }
             }

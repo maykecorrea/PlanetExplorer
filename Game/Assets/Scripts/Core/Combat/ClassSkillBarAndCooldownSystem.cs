@@ -21,6 +21,8 @@ namespace PlanetDiscover.Core.Combat
         public string IconKey = "";
         public int RequiredLevel = 1;
         public bool IsUnlocked;
+        /// <summary>True quando o herói já tem o nível exigido, mas ainda não desbloqueou (Rank 0) na Árvore de Habilidades.</summary>
+        public bool RequiresSkillTreeUnlock;
         public bool IsBasicFreeSkill;
         public int MpCost;
         public int TpCost;
@@ -36,6 +38,9 @@ namespace PlanetDiscover.Core.Combat
         public StatusEffectType InflictsStatus = StatusEffectType.None;
 
         public bool IsOnCooldown => CooldownRemainingSeconds > 0.05f;
+        public string LockReasonPt => RequiresSkillTreeUnlock
+            ? $"{DisplayName} não foi desbloqueada — evolua na aba Magias."
+            : $"{DisplayName} libera no Nv.{RequiredLevel} (aba Magias).";
         public float CooldownFraction => (CooldownTotalSeconds > 0.01f && CooldownRemainingSeconds > 0f)
             ? Math.Max(0f, Math.Min(1f, CooldownRemainingSeconds / CooldownTotalSeconds))
             : 0f;
@@ -407,8 +412,16 @@ namespace PlanetDiscover.Core.Combat
                         : ComputeScaledCooldownSeconds(sk.Id, sk.RequiredLevel, sk.MpCost, power, isAoeOrUlt, i));
 
                 int tpCost = ComputeTpCost(sk);
-                bool explicitlyUnlocked = unit != null && unit.UnlockedSkillIds != null && unit.UnlockedSkillIds.Contains(sk.Id);
-                bool unlocked = isBasic || unitLevel >= sk.RequiredLevel || explicitlyUnlocked;
+                int reqLevel = Math.Max(1, sk.RequiredLevel);
+                bool levelMet = unitLevel >= reqLevel;
+                bool learnedInTree = unit != null &&
+                    (unit.GetSkillRank(sk.Id) > 0 ||
+                     (unit.UnlockedSkillIds != null &&
+                      unit.UnlockedSkillIds.Exists(id => string.Equals(id, sk.Id, StringComparison.OrdinalIgnoreCase))));
+                // Regra absoluta: somente a habilidade básica livre vem desbloqueada por padrão;
+                // qualquer outra habilidade da barra exige desbloqueio real (Rank >= 1) na Árvore de Habilidades.
+                bool unlocked = isBasic || (unit != null ? learnedInTree : levelMet);
+                bool requiresTreeUnlock = !unlocked && levelMet;
 
                 float remCd = 0f;
                 if (cooldownRemainingProvider != null)
@@ -431,8 +444,9 @@ namespace PlanetDiscover.Core.Combat
                     OwnerClassId = classId,
                     OwnerClassName = className,
                     IconKey = ResolveIconKey(sk.Id),
-                    RequiredLevel = Math.Max(1, sk.RequiredLevel),
+                    RequiredLevel = reqLevel,
                     IsUnlocked = unlocked,
+                    RequiresSkillTreeUnlock = requiresTreeUnlock,
                     IsBasicFreeSkill = isBasic,
                     MpCost = Math.Max(0, sk.MpCost),
                     TpCost = tpCost,

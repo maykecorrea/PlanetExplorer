@@ -10,6 +10,7 @@ using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
+using PlanetDiscover.Presentation.World;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -57,16 +58,248 @@ namespace PlanetDiscover.Presentation
 
         private HD2DEnvironmentController _cachedEnvController;
         private CaveEntranceNeonGlowController _caveEntranceNeonGlow;
+        private CaveEntranceNeonGlowController _hiddenPortalNeonGlow;
+        private CaveEntranceNeonGlowController _cenarioCExitNeonGlow;
+        private Transform _cenarioBHiddenDoorRoot;
+        private Transform _cenarioBHiddenDoorLeftLeaf;
+        private Transform _cenarioBHiddenDoorRightLeaf;
+        private bool _cenarioBHiddenDoorTargetOpen;
+        private float _cenarioBHiddenDoorOpenProgress;
 
         private void EnsureCaveEntranceNeonGlow()
         {
-            if (SceneKind != KharDunSceneKind.CenarioA_CrateraDaNave) return;
-            Transform caveSocket = FindSocket("Socket_CaveEntrance_Arch") ?? FindSocket("Trigger_ToCenarioB");
-            if (caveSocket == null) return;
-            var prog = Session?.Chapter01Trilogy;
-            bool unlocked = prog != null &&
-                (prog.CenarioBCaveUnlocked || prog.ValeriusKorrRecruited || prog.IsPartyMember(PartyCompanionIds.ValeriusKorr));
-            _caveEntranceNeonGlow = CaveEntranceNeonGlowController.EnsureOnCaveSocket(caveSocket, unlocked);
+            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave)
+            {
+                Transform caveSocket = FindSocket("Socket_CaveEntrance_Arch") ?? FindSocket("Trigger_ToCenarioB");
+                if (caveSocket == null) return;
+                var prog = Session?.Chapter01Trilogy;
+                bool unlocked = prog != null &&
+                    (prog.CenarioBCaveUnlocked || prog.ValeriusKorrRecruited || prog.IsPartyMember(PartyCompanionIds.ValeriusKorr));
+                _caveEntranceNeonGlow = CaveEntranceNeonGlowController.EnsureOnCaveSocket(caveSocket, unlocked);
+                return;
+            }
+
+            if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
+            {
+                EnsureCenarioBCrystalClickCollider();
+                bool portalOpen = Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.CenarioBHiddenPortalActive;
+                SyncCenarioBHiddenDoorAndAura(portalOpen, snapIfAlreadyOpen: true);
+                return;
+            }
+
+            if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso)
+            {
+                SyncCenarioCOpenCaveDoorsAura();
+            }
+        }
+
+        private void EnsureCenarioBCrystalClickCollider()
+        {
+            if (SceneKind != KharDunSceneKind.CenarioB_CavernaDos4Pilares) return;
+            Transform crystalSocket = FindSocket("Socket_FloatingCrystal_Pedestal") ?? FindSocket("Socket_CrystalPedestal");
+            if (crystalSocket != null && crystalSocket.GetComponent<Collider>() == null)
+            {
+                var sc = crystalSocket.gameObject.AddComponent<SphereCollider>();
+                sc.isTrigger = true;
+                sc.center = new Vector3(0f, 2.2f, 0f);
+                sc.radius = 2.4f;
+            }
+            var crystalObj = FindFloatingCrystalObject();
+            if (crystalObj != null && crystalObj.GetComponentInChildren<Collider>(true) == null)
+            {
+                var sc = crystalObj.AddComponent<SphereCollider>();
+                sc.isTrigger = true;
+                sc.radius = 1.6f;
+            }
+        }
+
+        private static GameObject FindFloatingCrystalObject()
+        {
+            var direct = GameObject.Find("cristal_destino_01");
+            if (direct != null) return direct;
+            foreach (var tr in FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (tr == null) continue;
+                if (tr.name.IndexOf("cristal_destino_01", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return tr.gameObject;
+            }
+            return null;
+        }
+
+        private void SyncCenarioBFloatingCrystalVisibility(bool collected)
+        {
+            var crystalObj = FindFloatingCrystalObject();
+            if (crystalObj != null && crystalObj.activeSelf == collected)
+                crystalObj.SetActive(!collected);
+            var mainLight = GameObject.Find("Light_FloatingCrystal_Main");
+            if (mainLight != null && mainLight.activeSelf == collected)
+                mainLight.SetActive(!collected);
+        }
+
+        private Vector3 ResolveOutwardDirectionFromPortal(Transform portalSocket)
+        {
+            if (portalSocket == null) return Vector3.right;
+            Transform reference = FindSocket("Socket_FloatingCrystal_Pedestal")
+                                  ?? FindSocket("Socket_FloorInscription_Tablet")
+                                  ?? FindSocket("Socket_FloorInscriptionTablet");
+            if (reference != null)
+            {
+                Vector3 toCenter = reference.position - portalSocket.position;
+                toCenter.y = 0f;
+                if (toCenter.sqrMagnitude > 0.25f)
+                    return toCenter.normalized;
+            }
+            Vector3 fwd = portalSocket.forward;
+            fwd.y = 0f;
+            return fwd.sqrMagnitude > 0.01f ? fwd.normalized : Vector3.right;
+        }
+
+        private void EnsureCenarioBHiddenDoorVisual(Transform portalSocket, Vector3 outwardDir)
+        {
+            if (portalSocket == null || _cenarioBHiddenDoorRoot != null) return;
+            var existing = portalSocket.Find("CaveDoorSeal_HiddenPortal");
+            if (existing != null)
+            {
+                _cenarioBHiddenDoorRoot = existing;
+                _cenarioBHiddenDoorLeftLeaf = existing.Find("DoorLeaf_Left");
+                _cenarioBHiddenDoorRightLeaf = existing.Find("DoorLeaf_Right");
+                return;
+            }
+
+            var root = new GameObject("CaveDoorSeal_HiddenPortal");
+            root.transform.SetParent(portalSocket, false);
+            root.transform.localPosition = Vector3.zero;
+            root.transform.rotation = Quaternion.LookRotation(outwardDir, Vector3.up);
+            _cenarioBHiddenDoorRoot = root.transform;
+
+            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var stoneMat = new Material(sh) { name = "Mat_CaveDoorSeal_VolcanicStone" };
+            Color stoneCol = new Color(0.13f, 0.11f, 0.17f, 1f);
+            if (stoneMat.HasProperty("_BaseColor")) stoneMat.SetColor("_BaseColor", stoneCol);
+            if (stoneMat.HasProperty("_Color")) stoneMat.SetColor("_Color", stoneCol);
+            if (stoneMat.HasProperty("_Smoothness")) stoneMat.SetFloat("_Smoothness", 0.18f);
+            if (stoneMat.HasProperty("_EmissionColor"))
+            {
+                stoneMat.EnableKeyword("_EMISSION");
+                stoneMat.SetColor("_EmissionColor", new Color(0.22f, 0.05f, 0.34f, 1f));
+            }
+
+            _cenarioBHiddenDoorLeftLeaf = CreateDoorLeaf(root.transform, "DoorLeaf_Left", new Vector3(-1.32f, 2.55f, 0.35f), new Vector3(2.62f, 5.1f, 0.72f), stoneMat);
+            _cenarioBHiddenDoorRightLeaf = CreateDoorLeaf(root.transform, "DoorLeaf_Right", new Vector3(1.32f, 2.55f, 0.35f), new Vector3(2.62f, 5.1f, 0.72f), stoneMat);
+        }
+
+        private static Transform CreateDoorLeaf(Transform parent, string leafName, Vector3 localPos, Vector3 scale, Material mat)
+        {
+            var leaf = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            leaf.name = leafName;
+            leaf.transform.SetParent(parent, false);
+            leaf.transform.localPosition = localPos;
+            leaf.transform.localScale = scale;
+            var mr = leaf.GetComponent<MeshRenderer>();
+            if (mr != null) mr.sharedMaterial = mat;
+            var col = leaf.GetComponent<Collider>();
+            if (col != null) col.isTrigger = true; // clique funciona sem travar navegação quando abrir
+            return leaf.transform;
+        }
+
+        public void SyncCenarioBHiddenDoorAndAura(bool isOpen, bool snapIfAlreadyOpen = false)
+        {
+            Transform portalSocket = FindSocket("Socket_HiddenPortal_West") ?? FindSocket("Trigger_ToCenarioC");
+            if (portalSocket == null) return;
+
+            Vector3 outward = ResolveOutwardDirectionFromPortal(portalSocket);
+            EnsureCenarioBHiddenDoorVisual(portalSocket, outward);
+            _cenarioBHiddenDoorTargetOpen = isOpen;
+
+            if (isOpen)
+            {
+                if (snapIfAlreadyOpen || !Application.isPlaying)
+                    _cenarioBHiddenDoorOpenProgress = 1f;
+                ApplyHiddenDoorLeafPositions(_cenarioBHiddenDoorOpenProgress);
+                _hiddenPortalNeonGlow = CaveEntranceNeonGlowController.EnsureOnCaveDoor(portalSocket, unlockedBoost: true, outwardWorldDir: outward);
+                if (HiddenPortalStrongLight != null)
+                    HiddenPortalStrongLight.SetActive(false); // aura roxa/vermelha unificada substitui luz antiga
+            }
+            else
+            {
+                _cenarioBHiddenDoorOpenProgress = 0f;
+                ApplyHiddenDoorLeafPositions(0f);
+                if (_hiddenPortalNeonGlow != null && _hiddenPortalNeonGlow.gameObject.activeSelf)
+                    _hiddenPortalNeonGlow.gameObject.SetActive(false);
+            }
+        }
+
+        private void ApplyHiddenDoorLeafPositions(float openT)
+        {
+            float eased = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(openT));
+            float slideOffset = eased * 3.15f;
+            float sinkOffset = eased * 0.45f;
+            bool leavesVisible = openT < 0.995f;
+
+            if (_cenarioBHiddenDoorLeftLeaf != null)
+            {
+                _cenarioBHiddenDoorLeftLeaf.localPosition = new Vector3(-1.32f - slideOffset, 2.55f - sinkOffset, 0.35f);
+                if (_cenarioBHiddenDoorLeftLeaf.gameObject.activeSelf != leavesVisible)
+                    _cenarioBHiddenDoorLeftLeaf.gameObject.SetActive(leavesVisible);
+            }
+            if (_cenarioBHiddenDoorRightLeaf != null)
+            {
+                _cenarioBHiddenDoorRightLeaf.localPosition = new Vector3(1.32f + slideOffset, 2.55f - sinkOffset, 0.35f);
+                if (_cenarioBHiddenDoorRightLeaf.gameObject.activeSelf != leavesVisible)
+                    _cenarioBHiddenDoorRightLeaf.gameObject.SetActive(leavesVisible);
+            }
+        }
+
+        private void TickHiddenCaveDoorAnimation(float dt)
+        {
+            if (SceneKind != KharDunSceneKind.CenarioB_CavernaDos4Pilares) return;
+            float target = _cenarioBHiddenDoorTargetOpen ? 1f : 0f;
+            if (Mathf.Abs(_cenarioBHiddenDoorOpenProgress - target) <= 0.0005f) return;
+            _cenarioBHiddenDoorOpenProgress = Mathf.MoveTowards(_cenarioBHiddenDoorOpenProgress, target, dt / 1.55f);
+            ApplyHiddenDoorLeafPositions(_cenarioBHiddenDoorOpenProgress);
+        }
+
+        private void SyncCenarioCOpenCaveDoorsAura()
+        {
+            if (SceneKind != KharDunSceneKind.CenarioC_CidadeDoKoorEColosso) return;
+            var dilemma = Session?.CenarioCBossDilemma;
+            if (dilemma == null || dilemma.Phase != CenarioCBossSequencePhase.DecisionResolved) return;
+
+            Transform exitSock = dilemma.MustBacktrackThroughEntry
+                ? FindSocket("Socket_EntryPortal_FromCenarioB")
+                : (!dilemma.DirectExitSealed ? FindSocket("Socket_CollapsingGallery_Korr") : null);
+            if (exitSock == null) return;
+
+            Vector3 outward = HeroTransform != null
+                ? (HeroTransform.position - exitSock.position)
+                : exitSock.forward;
+            outward.y = 0f;
+            if (outward.sqrMagnitude < 0.01f) outward = Vector3.forward;
+            _cenarioCExitNeonGlow = CaveEntranceNeonGlowController.EnsureOnCaveDoor(exitSock, unlockedBoost: true, outwardWorldDir: outward.normalized);
+        }
+
+        private void PlayCenarioBCrystalGreenCutscene()
+        {
+            if (CutsceneVideoOverlay == null)
+                CutsceneVideoOverlay = GetComponent<CutsceneVideoOverlayController>() ?? gameObject.AddComponent<CutsceneVideoOverlayController>();
+
+            void OnCrystalVideoDone(StoryCutsceneOutcome _)
+            {
+                SyncSceneVisualsWithProgress();
+                ShowToast("CRISTAL COLETADO! A porta da caverna à frente se abriu com aura roxa e vermelha — siga para o Cenário C!");
+            }
+
+            if (CutsceneVideoOverlay != null && !CutsceneVideoOverlay.IsPlaying)
+            {
+                CutsceneVideoOverlay.TryPlayStoryCutscene(
+                    CutsceneVideoOverlayController.Chapter01CenarioBCrystalVideoRelativePath,
+                    OnCrystalVideoDone,
+                    hideHud: true);
+            }
+            else
+            {
+                OnCrystalVideoDone(StoryCutsceneOutcome.MissingFile);
+            }
         }
 
         public void EnsureDarkCavernRuntimeAtmosphere()
@@ -165,6 +398,7 @@ namespace PlanetDiscover.Presentation
         public GameObject HiddenPortalStrongLight;
         public CutsceneVideoOverlayController CutsceneVideoOverlay;
         public CenarioCSlowMoDilemmaOverlay SlowMoDilemmaOverlay;
+        public CavernCollapseFallingRocksController CavernCollapseRocks;
 
         private float _targetYawDegrees = -35f;
         private float _currentYawDegrees = -35f;
@@ -205,6 +439,10 @@ namespace PlanetDiscover.Presentation
 
         private GameObject _nearestInteractable;
         private string _nearestInteractableName = "";
+        private GameObject _crystalBridgeObject;
+        private readonly List<GameObject> _crystalBridgeLights = new List<GameObject>(3);
+        private bool _crystalBridgeLightsCached;
+        private bool _lastCrystalBridgeMaterialized;
 
         // Party (feat/party-join): encontro → diálogo → modal → seguir, Controle da IA e HUD do parceiro
         private PartyCompanionDirector _party;
@@ -477,8 +715,10 @@ namespace PlanetDiscover.Presentation
         /// <summary>Enigma resolvido (pelo herói ou pelo Valerius): ponte aparece, objetivo atualiza.</summary>
         public void OnPillarPuzzleSolved()
         {
-            SyncSceneVisualsWithProgress();
             var p = Session?.Chapter01Trilogy;
+            if (p != null) p.CenarioBCrystalBridgeMaterialized = true;
+            SyncSceneVisualsWithProgress();
+            RefreshPropNavigationBlocks();
             ShowToast(p != null && p.CenarioBPillarSolvedByPartner
                 ? "Valerius resolveu o enigma! Os pilares brilham em roxo e azul — a Ponte de Cristal se materializou."
                 : "ENIGMA RESOLVIDO! Os pilares brilham em roxo e azul — a Ponte de Cristal se materializou sobre o Precipício!");
@@ -942,15 +1182,154 @@ namespace PlanetDiscover.Presentation
 
             if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
             {
-                var bridge = GameObject.Find("cavern_crystal_bridge");
-                if (bridge != null) bridge.SetActive(prog.CenarioBCrystalBridgeMaterialized);
+                bool bridgeUp = prog.CenarioBCrystalBridgeMaterialized || prog.CenarioBPillarPuzzleSolved;
+                if (bridgeUp && !prog.CenarioBCrystalBridgeMaterialized)
+                    prog.CenarioBCrystalBridgeMaterialized = true;
+                SyncCenarioBCrystalBridgeVisibility(bridgeUp);
+                SyncCenarioBFloatingCrystalVisibility(prog.CenarioBFloatingCrystalCollected);
+                SyncCenarioBHiddenDoorAndAura(prog.CenarioBHiddenPortalActive, snapIfAlreadyOpen: false);
                 _pillarPuzzle?.SyncFromSaveIfIdle();
+            }
+
+            if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso)
+            {
+                SyncCenarioCOpenCaveDoorsAura();
             }
 
             if (_objectiveText != null)
                 _objectiveText.text = prog.ActiveObjectiveText;
 
             _sceneChestController?.SyncWithSession(Session, true);
+        }
+
+        /// <summary>
+        /// Busca GameObject por nome na cena INCLUINDO objetos desativados (<c>GameObject.Find</c> ignora inativos
+        /// e fazia a Ponte de Cristal nunca mais reaparecer depois de ser ocultada no Start do Cenário B!).
+        /// </summary>
+        private GameObject FindSceneObjectIncludingInactive(string objectName)
+        {
+            if (string.IsNullOrEmpty(objectName)) return null;
+            var activeHit = GameObject.Find(objectName);
+            if (activeHit != null) return activeHit;
+
+            var scene = gameObject.scene.IsValid() ? gameObject.scene : SceneManager.GetActiveScene();
+            if (!scene.IsValid() || !scene.isLoaded) return null;
+
+            var roots = scene.GetRootGameObjects();
+            for (int r = 0; r < roots.Length; r++)
+            {
+                var root = roots[r];
+                if (root == null) continue;
+                var all = root.GetComponentsInChildren<Transform>(includeInactive: true);
+                for (int i = 0; i < all.Length; i++)
+                {
+                    if (all[i] != null && string.Equals(all[i].name, objectName, StringComparison.Ordinal))
+                        return all[i].gameObject;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Materializa ou oculta a Ponte de Cristal do Cenário B mantendo referência em cache (nunca depende de GameObject.Find em objeto inativo),
+        /// sincronizando luzes, renderers, colisor do tabuleiro e malha de navegação A*.
+        /// </summary>
+        public void SyncCenarioBCrystalBridgeVisibility(bool materialized)
+        {
+            if (_crystalBridgeObject == null)
+                _crystalBridgeObject = FindSceneObjectIncludingInactive("cavern_crystal_bridge");
+
+            if (_crystalBridgeObject == null && materialized)
+            {
+                // Fallback de segurança caso a cena não contenha o FBX assado da ponte
+                float deckWalkY = _gridB != null ? _gridB.GetWorldYAt(30, 15) : 0.45f;
+                Vector3 center = new Vector3(
+                    KharDunCenarioBGridData.GridToWorldX(30.0f),
+                    deckWalkY,
+                    KharDunCenarioBGridData.GridToWorldZ(15.5f));
+
+                var prefab = Resources.Load<GameObject>("Models/KharDun/cavern_crystal_bridge");
+                if (prefab != null)
+                {
+                    _crystalBridgeObject = Instantiate(prefab, center, Quaternion.Euler(0f, 270f, 0f));
+                    _crystalBridgeObject.name = "cavern_crystal_bridge";
+                    _crystalBridgeObject.transform.localScale = new Vector3(1.22f, 0.72f, 1.08f);
+                    AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(_crystalBridgeObject, "cavern_crystal_bridge");
+                    var renderers = _crystalBridgeObject.GetComponentsInChildren<Renderer>(true);
+                    if (renderers.Length > 0)
+                    {
+                        Bounds b = renderers[0].bounds;
+                        for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+                        float deckSurfaceY = b.max.y - 0.14f;
+                        _crystalBridgeObject.transform.position += new Vector3(0f, deckWalkY - deckSurfaceY, 0f);
+                    }
+                }
+                else
+                {
+                    _crystalBridgeObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    _crystalBridgeObject.name = "cavern_crystal_bridge";
+                    _crystalBridgeObject.transform.position = new Vector3(center.x, deckWalkY - 0.14f, center.z);
+                    _crystalBridgeObject.transform.localScale = new Vector3(8.6f, 0.28f, 5.2f);
+                    var r = _crystalBridgeObject.GetComponent<Renderer>();
+                    if (r != null)
+                    {
+                        var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                        var mat = new Material(shader) { color = new Color(0.24f, 0.96f, 0.80f, 1f) };
+                        mat.EnableKeyword("_EMISSION");
+                        mat.SetColor("_EmissionColor", new Color(0.24f, 0.96f, 0.80f) * 1.35f);
+                        r.sharedMaterial = mat;
+                    }
+                }
+
+                if (_crystalBridgeObject.transform.Find("BridgeWalkableDeckCollider") == null)
+                {
+                    var deckColGo = new GameObject("BridgeWalkableDeckCollider");
+                    deckColGo.transform.SetParent(_crystalBridgeObject.transform, false);
+                    deckColGo.transform.position = new Vector3(center.x, deckWalkY - 0.15f, center.z);
+                    deckColGo.transform.rotation = Quaternion.identity;
+                    var box = deckColGo.AddComponent<BoxCollider>();
+                    box.size = new Vector3(8.6f, 0.30f, 5.2f);
+                }
+            }
+
+            if (_crystalBridgeObject != null)
+            {
+                if (_crystalBridgeObject.activeSelf != materialized)
+                    _crystalBridgeObject.SetActive(materialized);
+                if (materialized)
+                {
+                    foreach (var rend in _crystalBridgeObject.GetComponentsInChildren<Renderer>(true))
+                        if (rend != null) rend.enabled = true;
+                    foreach (var col in _crystalBridgeObject.GetComponentsInChildren<Collider>(true))
+                        if (col != null) col.enabled = true;
+                }
+            }
+
+            if (!_crystalBridgeLightsCached)
+            {
+                _crystalBridgeLightsCached = true;
+                _crystalBridgeLights.Clear();
+                string[] lightNames = { "Light_CrystalBridge_Center", "Light_CrystalBridge_EastHead", "Light_CrystalBridge_WestHead" };
+                for (int i = 0; i < lightNames.Length; i++)
+                {
+                    var lgo = FindSceneObjectIncludingInactive(lightNames[i]);
+                    if (lgo != null) _crystalBridgeLights.Add(lgo);
+                }
+            }
+
+            for (int i = 0; i < _crystalBridgeLights.Count; i++)
+            {
+                if (_crystalBridgeLights[i] != null)
+                    _crystalBridgeLights[i].SetActive(materialized);
+            }
+
+            if (materialized != _lastCrystalBridgeMaterialized)
+            {
+                _lastCrystalBridgeMaterialized = materialized;
+                Physics.SyncTransforms();
+                if (_nav != null)
+                    RefreshPropNavigationBlocks();
+            }
         }
 
         private const string ModalGateOwner = "khardun-scene-modals";
@@ -1013,6 +1392,8 @@ namespace PlanetDiscover.Presentation
             bool chestClicked = HandleMouseChestClick();
             _worldCombat?.HandlePointer(chestClicked);
             UpdateHeroAndCamera(dt);
+            TickHiddenCaveDoorAnimation(dt);
+            TickCenarioCCavernCollapseSequence(dt);
             UpdatePetCompanion(dt);
             ScanNearestInteractable();
             if (TickValeriusIntroTrigger()) return;
@@ -1769,13 +2150,13 @@ namespace PlanetDiscover.Presentation
                     : $"Pilar {idx + 1} girado para face {(CavernPillarSymbol)face}. {(ambush ? "Ajuste os demais pilares!" : "")}");
                 return;
             }
-            if (n == "Socket_FloatingCrystal_Pedestal")
+            if (n == "Socket_FloatingCrystal_Pedestal" || n == "Socket_CrystalPedestal")
             {
                 if (prog.CollectCenarioBFloatingCrystal())
                 {
                     ActivateCenarioBHiddenPortalAfterCrystalPickup();
                     SyncSceneVisualsWithProgress();
-                    ShowToast("CRISTAL COLETADO! O Portal Oculto a Oeste brilha intensamente — siga para o Cenário C!");
+                    PlayCenarioBCrystalGreenCutscene();
                 }
                 else ShowToast("Resolva os 4 Pilares para materializar a Ponte de Cristal primeiro!");
                 return;
@@ -1788,6 +2169,16 @@ namespace PlanetDiscover.Presentation
             }
             if (n == "Socket_NPC_DwarfMerchant")
             {
+                if (Session?.CenarioCBossDilemma != null && Session.CenarioCBossDilemma.AwaitingDwarfEvacuationTalk)
+                {
+                    var evacRes = Session.TalkToDwarfForCenarioCEvacuation();
+                    if (evacRes.Ok)
+                    {
+                        SyncSceneVisualsWithProgress();
+                        ShowToast("O ANÃO: 'Vamos evacuar a Vila de Koor agora! O caminho da frente fechou — VOLTE PELA ENTRADA EM 25 SEGUNDOS!'");
+                        return;
+                    }
+                }
                 OpenDwarfShopPanel();
                 return;
             }
@@ -1796,15 +2187,12 @@ namespace PlanetDiscover.Presentation
                 if (Session.CenarioCBossDilemma != null &&
                     Session.CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.DecisionResolved)
                 {
-                    if (Session.CenarioCBossDilemma.MustBacktrackThroughEntry)
-                        prog.CompleteBacktrackAndFinishPhase1(Session.CenarioCBossDilemma);
-                    var shipRes = Session.CompleteCenarioCBacktrackEscapeToShip();
-                    SharedPhase1Session = Session;
-                    SyncSceneVisualsWithProgress();
-                    ShowToast(shipRes.Ok
-                        ? shipRes.Message
-                        : "FASE 1 CONCLUÍDA! Embarcando na Nave-Mãe...");
-                    LoadMotherShipScene();
+                    if (Session.CenarioCBossDilemma.AwaitingDwarfEvacuationTalk)
+                    {
+                        ShowToast("Você escolheu salvar a Vila de Koor! Corra até a cidade e fale com O Anão primeiro — siga o minimapa!");
+                        return;
+                    }
+                    CompleteCenarioCEscapeAndBoardMotherShip();
                 }
                 else
                 {
@@ -1814,21 +2202,21 @@ namespace PlanetDiscover.Presentation
             }
             if (n == "Socket_CollapsingGallery_Korr")
             {
+                if (Session.CenarioCBossDilemma != null &&
+                    Session.CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.CavernCollapsingToDoor)
+                {
+                    OpenCenarioCDoorDilemma();
+                    return;
+                }
                 if (Session.CenarioCBossDilemma != null && Session.CenarioCBossDilemma.DirectExitSealed)
                 {
-                    ShowToast("A saída direta desabou! Ajude Korr e volte todo o caminho pelo Portal de Entrada a Leste!");
+                    ShowToast("A saída da frente desabou! Corra de volta pela caverna — siga o caminho no minimapa!");
                     return;
                 }
                 if (Session.CenarioCBossDilemma != null &&
                     Session.CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.DecisionResolved)
                 {
-                    var shipRes = Session.CompleteCenarioCBacktrackEscapeToShip();
-                    SharedPhase1Session = Session;
-                    SyncSceneVisualsWithProgress();
-                    ShowToast(shipRes.Ok
-                        ? shipRes.Message
-                        : "Escapou direto! Embarcando na Nave-Mãe...");
-                    LoadMotherShipScene();
+                    CompleteCenarioCEscapeAndBoardMotherShip();
                 }
                 else
                 {
@@ -1912,6 +2300,68 @@ namespace PlanetDiscover.Presentation
                         {
                             _nearestInteractable = caveSocket.gameObject;
                             _nearestInteractableName = caveSocket.name;
+                            TryInteractNearest();
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            // Clique direto no Cristal Verde Flutuante ou na Porta/Portal Oculto no Cenário B
+            if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares &&
+                Physics.Raycast(ray, out RaycastHit cenBHit, 140f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
+            {
+                Transform ht = cenBHit.collider != null ? cenBHit.collider.transform : null;
+                bool isCrystalHit = false;
+                bool isPortalDoorHit = false;
+                for (Transform t = ht; t != null; t = t.parent)
+                {
+                    string tn = t.name;
+                    if (tn == "Socket_FloatingCrystal_Pedestal" || tn == "Socket_CrystalPedestal"
+                        || tn.IndexOf("cristal_destino_01", StringComparison.OrdinalIgnoreCase) >= 0
+                        || tn.IndexOf("prop_crystal_pedestal", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        isCrystalHit = true;
+                        break;
+                    }
+                    if (tn == "Socket_HiddenPortal_West" || tn == "Trigger_ToCenarioC"
+                        || tn == "CaveDoorSeal_HiddenPortal"
+                        || tn.IndexOf("cave_entrance", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        isPortalDoorHit = true;
+                        break;
+                    }
+                }
+
+                if (isCrystalHit)
+                {
+                    Transform crystalSock = FindSocket("Socket_FloatingCrystal_Pedestal") ?? FindSocket("Socket_CrystalPedestal");
+                    if (crystalSock != null)
+                    {
+                        float distXZ = Vector2.Distance(
+                            new Vector2(CameraFocusPoint.x, CameraFocusPoint.z),
+                            new Vector2(crystalSock.position.x, crystalSock.position.z));
+                        if (distXZ <= 8.5f)
+                        {
+                            _nearestInteractable = crystalSock.gameObject;
+                            _nearestInteractableName = "Socket_FloatingCrystal_Pedestal";
+                            TryInteractNearest();
+                            return true;
+                        }
+                    }
+                }
+                else if (isPortalDoorHit)
+                {
+                    Transform portalSock = FindSocket("Socket_HiddenPortal_West") ?? FindSocket("Trigger_ToCenarioC");
+                    if (portalSock != null)
+                    {
+                        float distXZ = Vector2.Distance(
+                            new Vector2(CameraFocusPoint.x, CameraFocusPoint.z),
+                            new Vector2(portalSock.position.x, portalSock.position.z));
+                        if (distXZ <= PassageInteractRadiusMeters + 3.0f)
+                        {
+                            _nearestInteractable = portalSock.gameObject;
+                            _nearestInteractableName = portalSock.name;
                             TryInteractNearest();
                             return true;
                         }
@@ -2312,8 +2762,10 @@ namespace PlanetDiscover.Presentation
             if (Session == null) Session = new GameSession();
             Session.Chapter01Trilogy.CenarioBCrystalBridgeMaterialized = true;
             Session.Chapter01Trilogy.CollectCenarioBFloatingCrystal();
+            SyncCenarioBFloatingCrystalVisibility(collected: true);
+            SyncCenarioBHiddenDoorAndAura(isOpen: true, snapIfAlreadyOpen: false);
             if (HiddenPortalStrongLight != null)
-                HiddenPortalStrongLight.SetActive(true);
+                HiddenPortalStrongLight.SetActive(false);
         }
 
         public bool TryEnterNextCenario()
@@ -2396,17 +2848,186 @@ namespace PlanetDiscover.Presentation
             Session.CompleteCenarioCBossAndPlayTremorVideo();
 
             if (CutsceneVideoOverlay == null)
-                CutsceneVideoOverlay = gameObject.AddComponent<CutsceneVideoOverlayController>();
+                CutsceneVideoOverlay = GetComponent<CutsceneVideoOverlayController>() ?? gameObject.AddComponent<CutsceneVideoOverlayController>();
             if (SlowMoDilemmaOverlay == null)
-                SlowMoDilemmaOverlay = gameObject.AddComponent<CenarioCSlowMoDilemmaOverlay>();
+                SlowMoDilemmaOverlay = GetComponent<CenarioCSlowMoDilemmaOverlay>() ?? gameObject.AddComponent<CenarioCSlowMoDilemmaOverlay>();
 
             CutsceneVideoOverlay.TryPlayCutscene(
                 KharDunCenarioCBossDilemmaState.TremorVideoCueId,
                 onFinished: () =>
                 {
-                    Session.BeginCenarioCSlowMoDecision();
-                    SlowMoDilemmaOverlay.BeginSlowMoDecision(Session);
+                    Session.BeginCenarioCCavernCollapseToDoor();
+                    EnsureCavernCollapseRocksController()?.SetCollapseActive(true, HeroTransform, _ => _currentHeroGroundY);
+                    SyncSceneVisualsWithProgress();
+                    ShowToast("A CAVERNA ESTÁ DESMORONANDO! Corra até a porta de saída — siga o caminho no minimapa!");
                 });
+        }
+
+        private CavernCollapseFallingRocksController EnsureCavernCollapseRocksController()
+        {
+            if (CavernCollapseRocks == null)
+                CavernCollapseRocks = GetComponent<CavernCollapseFallingRocksController>() ?? gameObject.AddComponent<CavernCollapseFallingRocksController>();
+            return CavernCollapseRocks;
+        }
+
+        private void OpenCenarioCDoorDilemma()
+        {
+            if (Session == null) return;
+            if (SlowMoDilemmaOverlay == null)
+                SlowMoDilemmaOverlay = GetComponent<CenarioCSlowMoDilemmaOverlay>() ?? gameObject.AddComponent<CenarioCSlowMoDilemmaOverlay>();
+            if (SlowMoDilemmaOverlay.IsActive) return;
+
+            Session.BeginCenarioCSlowMoDecision();
+            SlowMoDilemmaOverlay.BeginSlowMoDecision(
+                Session,
+                onResolved: OnCenarioCDilemmaResolved,
+                onTimedOutDeath: HandleCenarioCCollapseTimedOutDeath);
+        }
+
+        private void OnCenarioCDilemmaResolved(CenarioCDilemmaChoice choice)
+        {
+            if (choice == CenarioCDilemmaChoice.AbandonCityGoDirect)
+            {
+                CavernCollapseRocks?.SetCollapseActive(false);
+                SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(false, 0f);
+                if (CutsceneVideoOverlay == null)
+                    CutsceneVideoOverlay = GetComponent<CutsceneVideoOverlayController>() ?? gameObject.AddComponent<CutsceneVideoOverlayController>();
+
+                CutsceneVideoOverlay.TryPlayCutscene(
+                    KharDunCenarioCBossDilemmaState.KoorFallsVideoCueId,
+                    onFinished: () =>
+                    {
+                        if (Session?.CenarioCBossDilemma != null)
+                            Session.CenarioCBossDilemma.KoorFallsVideoPlayed = true;
+                        CompleteCenarioCEscapeAndBoardMotherShip();
+                    });
+                return;
+            }
+
+            if (choice == CenarioCDilemmaChoice.SaveCidadeDoKoor)
+            {
+                EnsureCavernCollapseRocksController()?.SetCollapseActive(true, HeroTransform, _ => _currentHeroGroundY);
+                SyncSceneVisualsWithProgress();
+                ShowToast("A saída à frente desabou! Corra de volta à Vila de Koor e converse com O Anão — siga o minimapa!");
+            }
+        }
+
+        private void TickCenarioCCavernCollapseSequence(float dt)
+        {
+            if (SceneKind != KharDunSceneKind.CenarioC_CidadeDoKoorEColosso || Session?.CenarioCBossDilemma == null)
+                return;
+
+            var dilemma = Session.CenarioCBossDilemma;
+
+            if (dilemma.IsCavernCollapsing)
+            {
+                var rocks = EnsureCavernCollapseRocksController();
+                if (rocks != null && !rocks.IsCollapsing)
+                    rocks.SetCollapseActive(true, HeroTransform, _ => _currentHeroGroundY);
+            }
+            else if (CavernCollapseRocks != null && CavernCollapseRocks.IsCollapsing)
+            {
+                CavernCollapseRocks.SetCollapseActive(false);
+            }
+
+            // Etapa 1: após vídeo da derrota do Boss, pedras caem até o jogador chegar perto da porta de saída
+            if (dilemma.Phase == CenarioCBossSequencePhase.CavernCollapsingToDoor && HeroTransform != null)
+            {
+                Transform doorSock = FindSocket("Socket_CollapsingGallery_Korr");
+                if (doorSock != null)
+                {
+                    float distDoor = Vector2.Distance(
+                        new Vector2(HeroTransform.position.x, HeroTransform.position.z),
+                        new Vector2(doorSock.position.x, doorSock.position.z));
+                    if (distDoor <= 5.4f)
+                    {
+                        OpenCenarioCDoorDilemma();
+                        return;
+                    }
+                }
+            }
+
+            // Etapa 2: após conversar com O Anão na cidade, contagem regressiva de 25s para sair pelo portal de entrada!
+            if (dilemma.EvacuationCountdownActive && !dilemma.BacktrackEscapeCompleted)
+            {
+                if (SlowMoDilemmaOverlay == null)
+                    SlowMoDilemmaOverlay = GetComponent<CenarioCSlowMoDilemmaOverlay>() ?? gameObject.AddComponent<CenarioCSlowMoDilemmaOverlay>();
+
+                // Chegou na entrada da caverna antes do tempo zerar -> escapa imediatamente!
+                if (HeroTransform != null)
+                {
+                    Transform entrySock = FindSocket("Socket_EntryPortal_FromCenarioB");
+                    if (entrySock != null)
+                    {
+                        float distEntry = Vector2.Distance(
+                            new Vector2(HeroTransform.position.x, HeroTransform.position.z),
+                            new Vector2(entrySock.position.x, entrySock.position.z));
+                        if (distEntry <= 4.6f)
+                        {
+                            CompleteCenarioCEscapeAndBoardMotherShip();
+                            return;
+                        }
+                    }
+                }
+
+                bool timedOut = Session.TickCenarioCEvacuationEscape(dt);
+                SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(!timedOut, dilemma.RemainingEvacuationSeconds);
+                if (timedOut)
+                    HandleCenarioCCollapseTimedOutDeath();
+            }
+            else if (SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.IsEvacuationHudVisible)
+            {
+                SlowMoDilemmaOverlay.UpdateEvacuationCountdownHud(false, 0f);
+            }
+        }
+
+        private void CompleteCenarioCEscapeAndBoardMotherShip()
+        {
+            CavernCollapseRocks?.SetCollapseActive(false);
+            SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(false, 0f);
+            if (Session?.CenarioCBossDilemma != null && Session.CenarioCBossDilemma.MustBacktrackThroughEntry)
+                Session.Chapter01Trilogy?.CompleteBacktrackAndFinishPhase1(Session.CenarioCBossDilemma);
+            var shipRes = Session != null ? Session.CompleteCenarioCBacktrackEscapeToShip() : ActionResult.Success("FASE 1 CONCLUÍDA! Embarcando na Nave-Mãe...");
+            SharedPhase1Session = Session;
+            SyncSceneVisualsWithProgress();
+            ShowToast(shipRes.Ok ? shipRes.Message : "FASE 1 CONCLUÍDA! Embarcando na Nave-Mãe...");
+            LoadMotherShipScene();
+        }
+
+        private void HandleCenarioCCollapseTimedOutDeath()
+        {
+            CavernCollapseRocks?.SetCollapseActive(false);
+            SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(false, 0f);
+            _bossEntryTriggered = false;
+            _lastSafeSocketName = "Socket_Checkpoint_BossEntry";
+
+            if (Session?.PlayerSquad != null)
+            {
+                foreach (var u in Session.PlayerSquad)
+                {
+                    if (u == null) continue;
+                    u.CurrentHp = u.MaxHp;
+                    u.CurrentMp = u.MaxMp;
+                }
+            }
+
+            if (Application.isPlaying)
+            {
+                TimeLoopRewindOverlay.Play(
+                    "A caverna desabou antes da fuga! Voltando no tempo para a entrada do Boss — derrote o Colosso novamente!",
+                    midRestore: () =>
+                    {
+                        ApplyDeathRewindToWorld();
+                        _worldCombat?.ResetBossAndEnemiesForCollapseRewind();
+                    });
+            }
+            else
+            {
+                ApplyDeathRewindToWorld();
+                _worldCombat?.ResetBossAndEnemiesForCollapseRewind();
+            }
+
+            ShowToast("VOCÊ MORREU NO DESABAMENTO! Voltando ao Checkpoint do Boss — derrote o Colosso Subterrâneo novamente!");
         }
 
         /// <summary>
@@ -2577,23 +3198,33 @@ namespace PlanetDiscover.Presentation
 
         private static string FormatSocketLabel(string socketName, GameSession session = null)
         {
-            if (socketName == "Socket_NPC_DwarfMerchant") return "O Anão Comerciante (Cidade do Koor)";
+            if (socketName == "Socket_NPC_DwarfMerchant")
+            {
+                if (session?.CenarioCBossDilemma != null && session.CenarioCBossDilemma.AwaitingDwarfEvacuationTalk)
+                    return "O Anão — EVACUAR A VILA DE KOOR AGORA!";
+                return "O Anão Comerciante (Cidade do Koor)";
+            }
             if (socketName == "Socket_Personagem_Leste") return "Valerius Korr (Recrutar 1º Parceiro)";
             if (socketName == "Socket_Boss_ColossoSubterraneo") return "BOSS ÚNICO · Colosso Caranguejo Cósmico das Espadas (Lv. 6)";
             if (socketName == "Socket_FloatingCrystal_Pedestal") return "Cristal Flutuante no Pedestal";
             if (socketName == "Socket_FloorInscriptionTablet") return "Placa 'SÍMBOLOS DOS PILARES'";
             if (socketName == "Socket_EntryPortal_FromCenarioB")
             {
+                if (session?.CenarioCBossDilemma != null && session.CenarioCBossDilemma.EvacuationCountdownActive)
+                    return "SAIR DA CAVERNA AGORA — Embarcar na Nave-Mãe!";
                 bool resolved = session?.CenarioCBossDilemma != null &&
-                                session.CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.DecisionResolved;
+                                session.CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.DecisionResolved &&
+                                !session.CenarioCBossDilemma.AwaitingDwarfEvacuationTalk;
                 return resolved
                     ? "Portal de Retorno — Embarcar na Nave-Mãe"
                     : "Portal de Entrada (Vindo do Cenário B)";
             }
             if (socketName == "Socket_CollapsingGallery_Korr")
             {
+                if (session?.CenarioCBossDilemma != null && session.CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.CavernCollapsingToDoor)
+                    return "Porta de Saída da Caverna (Desabando!)";
                 if (session?.CenarioCBossDilemma != null && session.CenarioCBossDilemma.DirectExitSealed)
-                    return "Galeria Desabada (Saída Direta Fechada — Volte pelo Portal!)";
+                    return "Galeria Desabada (Saída Bloqueada — Volte pelo Portal!)";
                 if (session?.CenarioCBossDilemma != null && session.CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.DecisionResolved)
                     return "Saída Direta — Embarcar na Nave-Mãe";
                 return "Galeria Lateral";

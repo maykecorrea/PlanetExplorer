@@ -58,7 +58,47 @@ namespace PlanetDiscover.Core.Combat.FFXI
         public float EquippedAttackSpeedBonusPercent;
         public float EquippedAllElementalResistBonusPercent;
         public float EquippedDebuffResistPercent;
+        public float BonusCritChanceFromUnit;
+        public float PassiveMpRegenPerSecond;
+        [NonSerialized] private float _passiveMpRegenCarry;
+        public float AttrResistFireBonusPct;
+        public float AttrResistIceBonusPct;
+        public float AttrResistPoisonBonusPct;
+        public float AttrResistLightningBonusPct;
+        public float AttrResistCosmicBonusPct;
         public float GearRegenTimer;
+
+        public float GetEffectiveElementalResistFraction(ElementType element)
+        {
+            float basePct = Resistances != null ? Resistances.GetResistance(element) : 0f;
+            float attrPct = 0f;
+            switch (element)
+            {
+                case ElementType.Fire: attrPct = AttrResistFireBonusPct; break;
+                case ElementType.Ice: attrPct = AttrResistIceBonusPct; break;
+                case ElementType.Lightning: attrPct = AttrResistLightningBonusPct; break;
+                case ElementType.Cosmic: attrPct = AttrResistCosmicBonusPct; break;
+            }
+            return Math.Min(1.0f, Math.Max(0f, (basePct + attrPct) / 100f));
+        }
+
+        public float GetEffectiveStatusResistPercent(StatusEffectType status)
+        {
+            float basePct = Resistances != null ? Resistances.GetResistanceForStatus(status) : 0f;
+            float attrPct = status == StatusEffectType.Poison ? AttrResistPoisonBonusPct : (status == StatusEffectType.Burn ? AttrResistFireBonusPct : 0f);
+            return Math.Min(100f, Math.Max(0f, basePct + attrPct));
+        }
+
+        public void TickPassiveManaRegen(float dt)
+        {
+            if (dt <= 0f || !IsAlive || PassiveMpRegenPerSecond <= 0f) return;
+            if (CurrentMp >= MaxMp) { _passiveMpRegenCarry = 0f; return; }
+            _passiveMpRegenCarry += PassiveMpRegenPerSecond * dt;
+            int gained = (int)Math.Floor(_passiveMpRegenCarry);
+            if (gained <= 0) return;
+            _passiveMpRegenCarry -= gained;
+            CurrentMp = Math.Min(MaxMp, CurrentMp + gained);
+        }
 
         public void SyncFromCombatUnit(CombatUnitState src)
         {
@@ -89,6 +129,13 @@ namespace PlanetDiscover.Core.Combat.FFXI
             EquippedAttackSpeedBonusPercent = src.EquippedAttackSpeedBonusPercent;
             EquippedAllElementalResistBonusPercent = src.EquippedAllElementalResistBonusPercent;
             EquippedDebuffResistPercent = src.EquippedDebuffResistPercent;
+            BonusCritChanceFromUnit = src.BonusCritChance;
+            PassiveMpRegenPerSecond = src.PassiveMpRegenPerSecond;
+            AttrResistFireBonusPct = src.GetResistanceAttributeBonusPercent(ElementalResistanceSlot.Fire);
+            AttrResistIceBonusPct = src.GetResistanceAttributeBonusPercent(ElementalResistanceSlot.Ice);
+            AttrResistPoisonBonusPct = src.GetResistanceAttributeBonusPercent(ElementalResistanceSlot.Poison);
+            AttrResistLightningBonusPct = src.GetResistanceAttributeBonusPercent(ElementalResistanceSlot.Lightning);
+            AttrResistCosmicBonusPct = src.GetResistanceAttributeBonusPercent(ElementalResistanceSlot.Cosmic);
         }
 
         /// <summary>Preserva a fração atual de HP/MP ao reescalar o máximo (não enche automaticamente).</summary>
@@ -1740,8 +1787,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
             float magicHeightMult = Math.Max(0.80f, Math.Min(1.30f, 1.0f + adv.HeightDelta * 0.08f));
             bool waterLightningSynergy = element == ElementType.Lightning && adv.TargetInWater;
             float waterSynergyMult = waterLightningSynergy ? 1.30f : 1.0f;
-            float baseElemResist = (target.Resistances != null && element != ElementType.Physical)
-                ? target.Resistances.GetResistance(element) / 100f
+            float baseElemResist = element != ElementType.Physical
+                ? target.GetEffectiveElementalResistFraction(element)
                 : 0f;
             float totalElemResist = Math.Min(0.95f, Math.Max(-0.50f, baseElemResist + targetGear.AllElementalResistPercent));
             float elemResistMult = element != ElementType.Physical ? Math.Max(0.05f, 1f - totalElemResist) : 1.0f;
@@ -2298,6 +2345,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
 
         private void TickStatuses(FFXICombatant u, float dt)
         {
+            u.TickPassiveManaRegen(dt);
+
             if (u.QuantumRollback != null && u.QuantumRollback.IsActive)
             {
                 u.QuantumRollback.RemainingSeconds -= dt;
@@ -2322,7 +2371,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 {
                     s.TickTimer -= 2.0f;
                     int rawDot = Math.Max(10, u.MaxHp / 12);
-                    int resistPct = u.Resistances != null ? u.Resistances.GetResistanceForStatus(StatusEffectType.Poison) : 0;
+                    float resistPct = u.GetEffectiveStatusResistPercent(StatusEffectType.Poison);
                     int dot = (int)Math.Round(rawDot * Math.Max(0f, 1f - resistPct / 100f));
                     u.CurrentHp = Math.Max(0, u.CurrentHp - dot);
                     if (dot > 0) EmitDamagePopup(u, null, dot, ElementType.Water, isPoison: true);
@@ -2332,7 +2381,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 {
                     s.TickTimer -= 2.0f;
                     int rawDot = Math.Max(12, u.MaxHp / 16);
-                    int resistPct = u.Resistances != null ? u.Resistances.GetResistanceForStatus(StatusEffectType.Burn) : 0;
+                    float resistPct = u.GetEffectiveStatusResistPercent(StatusEffectType.Burn);
                     int dot = (int)Math.Round(rawDot * Math.Max(0f, 1f - resistPct / 100f));
                     u.CurrentHp = Math.Max(0, u.CurrentHp - dot);
                     if (dot > 0) EmitDamagePopup(u, null, dot, ElementType.Fire);
@@ -2459,7 +2508,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             }
             if (!slot.IsUnlocked)
             {
-                message = $"{slot.DisplayName} desbloqueia no Nível {slot.RequiredLevel}.";
+                message = slot.LockReasonPt;
                 return false;
             }
             if (!slot.IsBasicFreeSkill && caster.IsSkillOnCooldown(slot.SkillId))

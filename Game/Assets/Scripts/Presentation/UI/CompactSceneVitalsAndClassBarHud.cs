@@ -253,7 +253,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     ui.Icon.color = new Color(0.35f, 0.38f, 0.44f, 0.65f);
                     ui.CdFill.fillAmount = 1f;
-                    ui.CdText.text = $"Nv.{d.RequiredLevel}";
+                    ui.CdText.text = d.RequiresSkillTreeUnlock ? "JP" : $"Nv.{d.RequiredLevel}";
                     ui.CostText.text = "";
                 }
                 else if (d.IsOnCooldown)

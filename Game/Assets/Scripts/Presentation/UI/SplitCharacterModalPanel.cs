@@ -74,6 +74,10 @@ namespace PlanetDiscover.Presentation.UI
         private Label _headerWeightLabel;
         private VisualElement _headerSovereignsChip;
         private Label _headerSovereignsLabel;
+        private VisualElement _headerSkillSpentChip;
+        private Label _headerSkillSpentLabel;
+        private VisualElement _headerSkillJpChip;
+        private Label _headerSkillJpLabel;
         private Vector2 _inventoryCellSize = new Vector2(64f, 64f);
         private float _lastBagItemClickTime;
         private string _lastBagClickedPlacementId = "";
@@ -88,6 +92,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public CharacterModalTab ActiveTab => _activeTab;
         public bool IsOpen => _ui != null && _ui.IsPanelOpen(ExclusivePanelId.SplitCharacterModal); // estado lógico (não lê style.display)
+        public bool IsPreviewingProfessionClass => _heroStagePreviewingOtherClass;
         /// <summary>Aberto ou ainda fazendo a animação de saída: use para liberar input de jogo.</summary>
         public bool IsVisibleOrClosing => _ui != null && _ui.IsPanelVisibleOrClosing(ExclusivePanelId.SplitCharacterModal);
         public CombatUnitState CurrentUnit => _unit;
@@ -122,7 +127,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             _unit = unit ?? _unit;
             if (IsOpen) RefreshActiveTabContent();
-            _heroStage?.RefreshEquippedLoadout(_unit);
+            if (!_heroStagePreviewingOtherClass)
+                _heroStage?.RefreshEquippedLoadout(_unit);
         }
 
         public void SetInventory(InventorySystem inv)
@@ -140,8 +146,12 @@ namespace PlanetDiscover.Presentation.UI
         public void SetSession(GameSession session)
         {
             _session = session;
-            if (IsOpen && _activeTab == CharacterModalTab.Professions)
-                RefreshActiveTabContent();
+            if (IsOpen)
+            {
+                RefreshPartyRosterSwitcherBar();
+                if (_activeTab == CharacterModalTab.Professions)
+                    RefreshActiveTabContent();
+            }
         }
 
         private GameSession ResolveSession()
@@ -179,6 +189,7 @@ namespace PlanetDiscover.Presentation.UI
             HideHoverComparisonTooltip();
             CloseItemContextMenu();
             CloseSkillLevelUpModal();
+            CloseAutoLevelUpDestinyModal();
             _isDraggingHeroStage = false;
             _inspectingProfessionClassId = "";
             RestoreHeroStageToActiveUnitIfNeeded();
@@ -203,6 +214,12 @@ namespace PlanetDiscover.Presentation.UI
 
             // Suporte Completo a Teclado ([Q]/[E] alternam abas, [ESC] fecha) + Controle (Gamepad LB/RB/B):
             var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (IsAutoLevelUpModalOpen)
+            {
+                if (DesktopInputRouter.WasCloseModalPressed())
+                    CloseAutoLevelUpDestinyModal();
+                return;
+            }
             if (IsSkillLevelUpModalOpen)
             {
                 if (DesktopInputRouter.WasCloseModalPressed()
@@ -210,6 +227,12 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     CloseSkillLevelUpModal();
                 }
+                return;
+            }
+            if (IsProfessionUnlockPopupOpen)
+            {
+                if (DesktopInputRouter.WasCloseModalPressed())
+                    CloseProfessionUnlockModal();
                 return;
             }
             if (DesktopInputRouter.WasCloseModalPressed())
@@ -327,8 +350,14 @@ namespace PlanetDiscover.Presentation.UI
 
             _headerWeightChip = BuildHeaderWeightChip(out _headerWeightLabel);
             _headerSovereignsChip = BuildHeaderSovereignsChip(out _headerSovereignsLabel);
+            _headerSkillSpentChip = BuildHeaderSkillBadgeChip("skill_tree_spent_badge", "EVOLUÇÃO: 0 / 0", CosmicTheme.Cyan, CosmicTheme.TextTitle, "Pontos evoluídos na árvore de habilidades", out _headerSkillSpentLabel);
+            _headerSkillJpChip = BuildHeaderSkillBadgeChip("skill_tree_jp_badge", "0 JP DISPONÍVEIS", CosmicTheme.Gold, CosmicTheme.Gold, "Pontos de Classe (JP) disponíveis para evoluir habilidades", out _headerSkillJpLabel);
+            _headerSkillSpentChip.style.display = DisplayStyle.None;
+            _headerSkillJpChip.style.display = DisplayStyle.None;
             headerStatsRow.Add(_headerWeightChip);
             headerStatsRow.Add(_headerSovereignsChip);
+            headerStatsRow.Add(_headerSkillSpentChip);
+            headerStatsRow.Add(_headerSkillJpChip);
 
             var closeBtn = new Button(() => Close()) { text = "FECHAR (ESC)" };
             closeBtn.AddToClassList("pd-btn-secondary");
@@ -382,6 +411,7 @@ namespace PlanetDiscover.Presentation.UI
             tabsHeaderRow.Add(tabsBar);
             tabsHeaderRow.Add(eHintBtn);
             panel.Add(tabsHeaderRow);
+            panel.Add(BuildPartyRosterSwitcherBar());
 
             // Corpo Full Screen em 2 colunas lado a lado: conteúdo amplo à esquerda + palco 3D majestoso do herói à direita
             var split = new VisualElement();
@@ -809,6 +839,7 @@ namespace PlanetDiscover.Presentation.UI
             _professionDetail3DImage = null;
             RefreshHeroInfo();
             RefreshHeaderResourceIndicators();
+            RefreshPartyRosterSwitcherBar();
             ApplyHeroColumnVisibilityForActiveTab();
             SyncOrbitalEquipmentColumns(_activeTab == CharacterModalTab.Equipment);
             UpdateHeroStageSizeForCurrentTab();
@@ -917,6 +948,9 @@ namespace PlanetDiscover.Presentation.UI
                 case CoreAttributeType.Intelligence: return "Inteligência";
                 case CoreAttributeType.Dexterity: return "Destreza";
                 case CoreAttributeType.Stamina: return "Vitalidade";
+                case CoreAttributeType.Dharma: return "Darma";
+                case CoreAttributeType.Resistance: return "Resistência";
+                case CoreAttributeType.Wisdom: return "Sabedoria";
                 default: return attr.ToString();
             }
         }
@@ -970,6 +1004,12 @@ namespace PlanetDiscover.Presentation.UI
                     return "Destreza melhora a cadência de ataque, a chance de golpe crítico e a esquiva física.";
                 case CoreAttributeType.Stamina:
                     return "Vitalidade eleva a vida máxima e a resistência a dano físico.";
+                case CoreAttributeType.Dharma:
+                    return "Darma amplia a fortuna cósmica: cada ponto concede +0,1% de chance bônus de drop e +0,5% de chance de golpe crítico.";
+                case CoreAttributeType.Resistance:
+                    return "Resistência tempera o corpo contra o Éter: cada ponto concede +0,5% de resistência permanente a um elemento aleatório (Fogo, Gelo, Veneno, Raio ou Cósmico).";
+                case CoreAttributeType.Wisdom:
+                    return "Sabedoria aprofunda a sintonia arcana: cada ponto concede +0,2 de regeneração passiva de Mana por segundo.";
                 default:
                     return "";
             }
@@ -995,65 +1035,16 @@ namespace PlanetDiscover.Presentation.UI
             if (string.IsNullOrEmpty(_selectedSkillId) || !allVisibleNodes.Exists(n => n.SkillId == _selectedSkillId))
                 _selectedSkillId = allVisibleNodes.Count > 0 ? allVisibleNodes[0].SkillId : "";
 
-            // --- Cabeçalho Cósmico da Árvore ---
-            var headerRow = new VisualElement { name = "skill_tree_header" };
-            headerRow.style.flexDirection = FlexDirection.Row;
-            headerRow.style.justifyContent = Justify.SpaceBetween;
-            headerRow.style.alignItems = Align.Center;
-            headerRow.style.marginBottom = CosmicTheme.Space8;
-
-            var titleStack = new VisualElement();
-            titleStack.style.flexDirection = FlexDirection.Column;
-            titleStack.style.flexShrink = 1;
-
-            var titleLbl = new Label("ÁRVORE DE HABILIDADES");
-            titleLbl.AddToClassList("pd-title");
-            titleLbl.style.fontSize = 22;
-            titleLbl.style.color = CosmicTheme.TextTitle;
-            titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            titleLbl.style.marginBottom = 2;
-
-            var subLbl = new Label("Evolua cada nó na ordem das conexões · Clique duplo ou botão direito para aprimorar");
-            subLbl.style.fontSize = 12;
-            subLbl.style.color = CosmicTheme.TextMuted;
-            subLbl.style.whiteSpace = WhiteSpace.Normal;
-
-            titleStack.Add(titleLbl);
-            titleStack.Add(subLbl);
-
-            var badgesRow = new VisualElement();
-            badgesRow.style.flexDirection = FlexDirection.Row;
-            badgesRow.style.alignItems = Align.Center;
-            badgesRow.style.flexShrink = 0;
-
-            var spentChip = new VisualElement { name = "skill_tree_spent_badge" };
-            spentChip.style.paddingLeft = spentChip.style.paddingRight = CosmicTheme.Space12;
-            spentChip.style.paddingTop = spentChip.style.paddingBottom = 4;
-            spentChip.style.marginRight = CosmicTheme.Space8;
-            CosmicSkin.Attach(spentChip, CosmicSurface.Badge, CosmicTheme.Cyan).Chamfer = CosmicTheme.ChamferBadge;
-            var spentLbl = new Label($"EVOLUÇÃO: {totalSpent} / {totalMax}");
-            spentLbl.style.fontSize = 11;
-            spentLbl.style.color = CosmicTheme.TextTitle;
-            spentLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            spentChip.Add(spentLbl);
-
+            // Atualiza os 2 selos da árvore direto no cabeçalho superior (ao lado de Peso e Soberanos)
             int jp = _unit != null ? _unit.JobPoints : 0;
-            var jpChip = new VisualElement { name = "skill_tree_jp_badge" };
-            jpChip.style.paddingLeft = jpChip.style.paddingRight = CosmicTheme.Space12;
-            jpChip.style.paddingTop = jpChip.style.paddingBottom = 4;
-            CosmicSkin.Attach(jpChip, CosmicSurface.Badge, CosmicTheme.Gold).Chamfer = CosmicTheme.ChamferBadge;
-            var jpLbl = new Label($"{jp} JP DISPONÍVEIS");
-            jpLbl.style.fontSize = 11;
-            jpLbl.style.color = CosmicTheme.Gold;
-            jpLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            jpChip.Add(jpLbl);
-
-            badgesRow.Add(spentChip);
-            badgesRow.Add(jpChip);
-
-            headerRow.Add(titleStack);
-            headerRow.Add(badgesRow);
-            root.Add(headerRow);
+            if (_headerSkillSpentLabel != null)
+                _headerSkillSpentLabel.text = $"EVOLUÇÃO: {totalSpent} / {totalMax}";
+            if (_headerSkillJpLabel != null)
+                _headerSkillJpLabel.text = $"{jp} JP DISPONÍVEIS";
+            if (_headerSkillSpentChip != null)
+                _headerSkillSpentChip.style.display = DisplayStyle.Flex;
+            if (_headerSkillJpChip != null)
+                _headerSkillJpChip.style.display = DisplayStyle.Flex;
 
             // --- Palco Principal Dual-Tree com Fundo Estelar Cósmico ---
             var treeCanvasFrame = CosmicUi.Panel(CosmicTheme.Cyan);
@@ -1920,7 +1911,10 @@ namespace PlanetDiscover.Presentation.UI
             learnBtn.style.height = 30;
             learnBtn.style.fontSize = 11;
             learnBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
-            learnBtn.style.color = canUpgrade ? CosmicTheme.TextTitle : CosmicTheme.TextMuted;
+            learnBtn.style.color = canUpgrade ? Color.black : CosmicTheme.TextMuted;
+            learnBtn.style.textShadow = canUpgrade
+                ? new TextShadow { offset = Vector2.zero, blurRadius = 0f, color = Color.clear }
+                : default;
             CosmicSkin.Attach(learnBtn, CosmicSurface.Energy, canUpgrade ? CosmicTheme.Cyan : new Color(0.32f, 0.38f, 0.50f)).Chamfer = CosmicTheme.ChamferButton;
             if (!canUpgrade && !string.IsNullOrEmpty(reason))
                 learnBtn.tooltip = reason;
@@ -1962,7 +1956,7 @@ namespace PlanetDiscover.Presentation.UI
             if (rect.width <= 4f || rect.height <= 4f) return;
             var p = ctx.painter2D;
 
-            // Fundo abissal espacial
+            // Fundo abissal espacial limpo (sem círculos concêntricos chapados atrás da árvore)
             p.fillColor = new Color(0.025f, 0.045f, 0.105f, 0.92f);
             p.BeginPath();
             p.MoveTo(new Vector2(0f, 0f));
@@ -1971,15 +1965,6 @@ namespace PlanetDiscover.Presentation.UI
             p.LineTo(new Vector2(0f, rect.height));
             p.ClosePath();
             p.Fill();
-
-            // Névoas cósmicas sutis sob cada árvore (ciano à esquerda, violeta-dourado à direita)
-            DrawSoftNebulaGlow(p, new Vector2(rect.width * (drawCenterDivider ? 0.25f : 0.50f), rect.height * 0.48f),
-                Mathf.Min(rect.width * 0.34f, rect.height * 0.58f), new Color(0.10f, 0.56f, 0.92f, 0.10f));
-            if (drawCenterDivider)
-            {
-                DrawSoftNebulaGlow(p, new Vector2(rect.width * 0.75f, rect.height * 0.48f),
-                    Mathf.Min(rect.width * 0.34f, rect.height * 0.58f), new Color(0.46f, 0.24f, 0.84f, 0.10f));
-            }
 
             // Poeira estelar determinística (constelação de fundo)
             for (int i = 0; i < 42; i++)
@@ -2014,18 +1999,6 @@ namespace PlanetDiscover.Presentation.UI
                 p.MoveTo(new Vector2(mx, 14f));
                 p.LineTo(new Vector2(mx, rect.height - 14f));
                 p.Stroke();
-            }
-        }
-
-        private static void DrawSoftNebulaGlow(Painter2D p, Vector2 center, float maxRadius, Color baseColor)
-        {
-            for (int ring = 3; ring >= 1; ring--)
-            {
-                float r = maxRadius * (ring / 3f);
-                p.fillColor = new Color(baseColor.r, baseColor.g, baseColor.b, baseColor.a * (1.25f - ring * 0.25f));
-                p.BeginPath();
-                p.Arc(center, r, 0f, 360f);
-                p.Fill();
             }
         }
 
@@ -2260,6 +2233,35 @@ namespace PlanetDiscover.Presentation.UI
             return chip;
         }
 
+        private VisualElement BuildHeaderSkillBadgeChip(
+            string chipName,
+            string initialText,
+            Color borderAccent,
+            Color textColor,
+            string tooltipText,
+            out Label valueLabel)
+        {
+            var chip = new VisualElement { name = chipName };
+            chip.style.flexDirection = FlexDirection.Row;
+            chip.style.alignItems = Align.Center;
+            chip.style.marginLeft = CosmicTheme.Space8;
+            chip.style.paddingLeft = CosmicTheme.Space12;
+            chip.style.paddingRight = CosmicTheme.Space12;
+            chip.style.paddingTop = chip.style.paddingBottom = CosmicTheme.Space4;
+            chip.tooltip = tooltipText;
+            CosmicSkin.Attach(chip, CosmicSurface.Badge, borderAccent).Chamfer = CosmicTheme.ChamferBadge;
+
+            valueLabel = new Label(initialText);
+            valueLabel.style.fontSize = CosmicTheme.FontValue;
+            valueLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            valueLabel.style.color = textColor;
+            valueLabel.style.whiteSpace = WhiteSpace.NoWrap;
+            valueLabel.style.marginTop = valueLabel.style.marginBottom = 0;
+            chip.Add(valueLabel);
+
+            return chip;
+        }
+
         /// <summary>Ícone vetorial procedural de Peso (kettlebell/peso cósmico metálico com aro ciano, 100% código Painter2D).</summary>
         private static VisualElement CreateProceduralWeightIcon(float size)
         {
@@ -2322,6 +2324,14 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _headerSovereignsLabel.text = $"{gold:N0} Soberanos";
             }
+
+            bool showSkillHeaderBadges = _activeTab == CharacterModalTab.SkillTree;
+            if (_headerSkillSpentChip != null)
+                _headerSkillSpentChip.style.display = showSkillHeaderBadges ? DisplayStyle.Flex : DisplayStyle.None;
+            if (_headerSkillJpChip != null)
+                _headerSkillJpChip.style.display = showSkillHeaderBadges ? DisplayStyle.Flex : DisplayStyle.None;
+            if (showSkillHeaderBadges && _headerSkillJpLabel != null && _unit != null)
+                _headerSkillJpLabel.text = $"{_unit.JobPoints} JP DISPONÍVEIS";
         }
 
         // =========================================================================

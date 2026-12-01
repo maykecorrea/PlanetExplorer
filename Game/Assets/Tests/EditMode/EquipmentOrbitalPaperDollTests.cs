@@ -64,8 +64,12 @@ namespace PlanetDiscover.Tests.EditMode
                 var rowsList = panel.Q("equip_11_rows_list");
                 Assert.IsNotNull(rowsList);
                 Assert.AreEqual(11, rowsList.childCount, "Todos os 11 espaços de equipamento em lista vertical larga.");
-                Assert.IsNotNull(panel.Q("equip_slot_silhouette_Weapon"));
-                Assert.IsNotNull(panel.Q("equip_slot_silhouette_Armor"));
+                var weaponSil = panel.Q("equip_slot_silhouette_Weapon");
+                var armorSil = panel.Q("equip_slot_silhouette_Armor");
+                Assert.IsNotNull(weaponSil);
+                Assert.IsNotNull(armorSil);
+                Assert.AreEqual(DisplayStyle.Flex, weaponSil.style.display.value, "Espaço vazio deve exibir a silhueta central.");
+                Assert.AreEqual(DisplayStyle.None, armorSil.style.display.value, "Espaço equipado deve ocultar a miniatura/silhueta central.");
                 Assert.IsNotNull(panel.Q("equip_set_bonus_panel"));
                 Assert.IsNotNull(panel.Q("equip_resistances_footer"));
 

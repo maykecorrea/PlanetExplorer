@@ -602,6 +602,112 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void AttributesTab_SupportsDharmaResistanceWisdom_DraftRefundOblivion_AndNonShrinkingStatusCards()
+        {
+            Assert.AreEqual("Darma", SplitCharacterModalPanel.AttributeNamePt(PlanetDiscover.Core.Combat.CoreAttributeType.Dharma));
+            Assert.AreEqual("Resistência", SplitCharacterModalPanel.AttributeNamePt(PlanetDiscover.Core.Combat.CoreAttributeType.Resistance));
+            Assert.AreEqual("Sabedoria", SplitCharacterModalPanel.AttributeNamePt(PlanetDiscover.Core.Combat.CoreAttributeType.Wisdom));
+
+            var unit = new PlanetDiscover.Core.Combat.CombatUnitState
+            {
+                UnitId = "hero_three_new_attrs",
+                Name = "Kael",
+                Level = 10,
+                IsPlayerTeam = true,
+                BaseMaxHp = 150,
+                CurrentHp = 150,
+                BaseMaxMp = 60,
+                CurrentMp = 10,
+                UnspentAttributePoints = 20
+            };
+
+            // 1. Darma: +0,1% drop bonus e +0,5% crítico por ponto
+            float critBefore = unit.BonusCritChance;
+            for (int i = 0; i < 4; i++)
+                Assert.IsTrue(PlanetDiscover.Core.Combat.ExperienceSystem.SpendAttributePoint(unit, PlanetDiscover.Core.Combat.CoreAttributeType.Dharma, out _));
+            Assert.AreEqual(0.4f, unit.DropBonusChancePercent, 0.0001f);
+            Assert.AreEqual(1.004f, unit.DropLuckMultiplier, 0.0001f);
+            Assert.AreEqual(critBefore + 0.02f, unit.BonusCritChance, 0.0001f);
+
+            // 2. Resistência: +0,5% resistência elemental aleatória por ponto + refund exato em rascunho
+            var rng = new System.Random(12345);
+            for (int i = 0; i < 6; i++)
+                Assert.IsTrue(PlanetDiscover.Core.Combat.ExperienceSystem.SpendAttributePoint(unit, PlanetDiscover.Core.Combat.CoreAttributeType.Resistance, PlanetDiscover.Core.GameLanguage.BR, out _, rng));
+            float sumResBeforeRefund =
+                unit.GetResistanceAttributeBonusPercent(PlanetDiscover.Core.Combat.ElementalResistanceSlot.Fire) +
+                unit.GetResistanceAttributeBonusPercent(PlanetDiscover.Core.Combat.ElementalResistanceSlot.Ice) +
+                unit.GetResistanceAttributeBonusPercent(PlanetDiscover.Core.Combat.ElementalResistanceSlot.Poison) +
+                unit.GetResistanceAttributeBonusPercent(PlanetDiscover.Core.Combat.ElementalResistanceSlot.Lightning) +
+                unit.GetResistanceAttributeBonusPercent(PlanetDiscover.Core.Combat.ElementalResistanceSlot.Cosmic);
+            Assert.AreEqual(3.0f, sumResBeforeRefund, 0.0001f);
+
+            Assert.IsTrue(PlanetDiscover.Core.Combat.ExperienceSystem.RefundPendingAttributePoint(unit, PlanetDiscover.Core.Combat.CoreAttributeType.Resistance, PlanetDiscover.Core.GameLanguage.BR, out _));
+            float sumResAfterRefund =
+                unit.GetResistanceAttributeBonusPercent(PlanetDiscover.Core.Combat.ElementalResistanceSlot.Fire) +
+                unit.GetResistanceAttributeBonusPercent(PlanetDiscover.Core.Combat.ElementalResistanceSlot.Ice) +
+                unit.GetResistanceAttributeBonusPercent(PlanetDiscover.Core.Combat.ElementalResistanceSlot.Poison) +
+                unit.GetResistanceAttributeBonusPercent(PlanetDiscover.Core.Combat.ElementalResistanceSlot.Lightning) +
+                unit.GetResistanceAttributeBonusPercent(PlanetDiscover.Core.Combat.ElementalResistanceSlot.Cosmic);
+            Assert.AreEqual(2.5f, sumResAfterRefund, 0.0001f);
+
+            // 3. Sabedoria: +0,2 mana/s por ponto (5 pts = 1,0 mana/s -> em 3s recupera +3 MP)
+            for (int i = 0; i < 5; i++)
+                Assert.IsTrue(PlanetDiscover.Core.Combat.ExperienceSystem.SpendAttributePoint(unit, PlanetDiscover.Core.Combat.CoreAttributeType.Wisdom, out _));
+            Assert.AreEqual(1.0f, unit.PassiveMpRegenPerSecond, 0.0001f);
+            int mpGained = unit.TickPassiveManaRegen(3.0f);
+            Assert.AreEqual(3, mpGained);
+            Assert.AreEqual(13, unit.CurrentMp);
+
+            // Salvar e testar Poção do Esquecimento limpando tudo inclusive as resistências aleatórias
+            Assert.IsTrue(PlanetDiscover.Core.Combat.ExperienceSystem.CommitAllocatedAttributes(unit, PlanetDiscover.Core.GameLanguage.BR, out int committed, out _));
+            Assert.AreEqual(14, committed);
+            var inv = new PlanetDiscover.Core.Items.InventorySystem(200f);
+            inv.AddItem("pot_oblivion", 1);
+            Assert.IsTrue(PlanetDiscover.Core.Combat.ExperienceSystem.UsePotionOfOblivion(unit, null, inv, PlanetDiscover.Core.GameLanguage.BR, out int refunded, out _));
+            Assert.AreEqual(14, refunded);
+            Assert.AreEqual(10, unit.Dharma);
+            Assert.AreEqual(10, unit.Resistance);
+            Assert.AreEqual(10, unit.Wisdom);
+            Assert.AreEqual(0f, unit.DropBonusChancePercent, 0.0001f);
+            Assert.AreEqual(0f, unit.PassiveMpRegenPerSecond, 0.0001f);
+
+            // 4. UI da aba NÍVEL: exibe todos os 7 cards + seção de status sem encolher (flexShrink=0)
+            var holder = new GameObject("NewAttributesUiTest");
+            try
+            {
+                var uiMgr = holder.AddComponent<UIThemeAndPanelManager>();
+                uiMgr.EnsureInitialized();
+                var modal = holder.AddComponent<SplitCharacterModalPanel>();
+                modal.Initialize(uiMgr);
+                modal.Open(CharacterModalTab.Attributes);
+
+                var panel = uiMgr.Root.Q("character_sidebar_panel");
+                Assert.IsNotNull(panel.Q("attr_card_str"));
+                Assert.IsNotNull(panel.Q("attr_card_int"));
+                Assert.IsNotNull(panel.Q("attr_card_dex"));
+                Assert.IsNotNull(panel.Q("attr_card_vit"));
+                Assert.IsNotNull(panel.Q("attr_card_dharma"));
+                Assert.IsNotNull(panel.Q("attr_card_resistance"));
+                Assert.IsNotNull(panel.Q("attr_card_wisdom"));
+
+                var statsSummary = panel.Q("levelup_stats_summary");
+                Assert.IsNotNull(statsSummary);
+                Assert.AreEqual(0f, statsSummary.style.flexShrink.value, 0.001f, "Container de status não pode encolher e vazar bordas.");
+
+                var powerCard = panel.Q("levelup_combat_power_card");
+                Assert.IsNotNull(powerCard);
+                Assert.AreEqual(0f, powerCard.style.flexShrink.value, 0.001f, "Card de Poder de Combate não pode colidir com Resistências.");
+                modal.Close();
+            }
+            finally
+            {
+                Object.DestroyImmediate(holder);
+                HudSafeArea.ResetForTests();
+                GameCursorTheme.ResetUiPointerForTests();
+            }
+        }
+
+        [Test]
         public void HeroPreviewHeight_IsClamped()
         {
             Assert.AreEqual(InventorySidebarLayout.HeroPreviewMinHeight, InventorySidebarLayout.HeroPreviewHeight(300f), 0.01f);

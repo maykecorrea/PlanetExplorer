@@ -174,6 +174,21 @@ namespace PlanetDiscover.Core.Story
         public void UpdateObjectiveAfterCenarioCDilemma(KharDunCenarioCBossDilemmaState dilemma)
         {
             if (dilemma == null) return;
+            if (dilemma.Phase == CenarioCBossSequencePhase.CavernCollapsingToDoor)
+            {
+                ActiveObjectiveText = "A caverna está desmoronando! Corra até a porta de saída ao sul da câmara do Boss!";
+                return;
+            }
+            if (dilemma.ChosenOption == CenarioCDilemmaChoice.SaveCidadeDoKoor && dilemma.AwaitingDwarfEvacuationTalk)
+            {
+                ActiveObjectiveText = "A SAÍDA À FRENTE DESABOU! Corra de volta à Vila de Koor e converse com O Anão para salvar todos!";
+                return;
+            }
+            if (dilemma.ChosenOption == CenarioCDilemmaChoice.SaveCidadeDoKoor && dilemma.EvacuationCountdownActive)
+            {
+                ActiveObjectiveText = "EVACUAÇÃO EM ANDAMENTO! Volte pelo caminho original até a entrada da caverna em menos de 25 segundos!";
+                return;
+            }
             if (dilemma.ChosenOption == CenarioCDilemmaChoice.SaveCidadeDoKoor && dilemma.MustBacktrackThroughEntry && !dilemma.BacktrackEscapeCompleted)
             {
                 ActiveObjectiveText = "A SAÍDA DIRETA DESABOU! Ajude Korr a evacuar a Cidade do Koor e volte TODO o caminho até o Portal de Entrada a Leste!";

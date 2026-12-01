@@ -27,15 +27,15 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void OpeningVideoCatalog_MapsPortugueseToPtBr_AndNonPortugueseToEn()
+        public void OpeningVideoCatalog_MapsOnlyBrToPtBr_AndAllOtherLanguagesToEn()
         {
             Assert.AreEqual(
                 OpeningVideoCatalog.OpeningVideoPtBrRelativePath,
                 OpeningVideoCatalog.GetOpeningVideoRelativePath(GameLanguage.BR));
-            Assert.AreEqual(
-                OpeningVideoCatalog.OpeningVideoPtBrRelativePath,
-                OpeningVideoCatalog.GetOpeningVideoRelativePath(GameLanguage.PT));
 
+            Assert.AreEqual(
+                OpeningVideoCatalog.OpeningVideoEnRelativePath,
+                OpeningVideoCatalog.GetOpeningVideoRelativePath(GameLanguage.PT));
             Assert.AreEqual(
                 OpeningVideoCatalog.OpeningVideoEnRelativePath,
                 OpeningVideoCatalog.GetOpeningVideoRelativePath(GameLanguage.EN));
@@ -51,6 +51,29 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(
                 OpeningVideoCatalog.OpeningVideoEnRelativePath,
                 OpeningVideoCatalog.GetOpeningVideoRelativePath(GameLanguage.AR));
+        }
+
+        [Test]
+        public void FirstLaunchOpeningVideo_PlaysOnlyOnFirstAccessAndPersistsWatchedFlag()
+        {
+            Assert.IsTrue(GameBootstrapController.ShouldPlayFirstLaunchOpeningVideo(alreadyWatched: false, isPlaying: true, isBatchMode: false));
+            Assert.IsFalse(GameBootstrapController.ShouldPlayFirstLaunchOpeningVideo(alreadyWatched: true, isPlaying: true, isBatchMode: false));
+            Assert.IsFalse(GameBootstrapController.ShouldPlayFirstLaunchOpeningVideo(alreadyWatched: false, isPlaying: false, isBatchMode: false));
+            Assert.IsFalse(GameBootstrapController.ShouldPlayFirstLaunchOpeningVideo(alreadyWatched: false, isPlaying: true, isBatchMode: true));
+
+            bool prev = GameBootstrapController.HasWatchedFirstLaunchOpeningVideo();
+            try
+            {
+                GameBootstrapController.ResetFirstLaunchOpeningVideoFlagForTests();
+                Assert.IsFalse(GameBootstrapController.HasWatchedFirstLaunchOpeningVideo());
+                GameBootstrapController.MarkFirstLaunchOpeningVideoWatched();
+                Assert.IsTrue(GameBootstrapController.HasWatchedFirstLaunchOpeningVideo());
+            }
+            finally
+            {
+                if (!prev) GameBootstrapController.ResetFirstLaunchOpeningVideoFlagForTests();
+                else GameBootstrapController.MarkFirstLaunchOpeningVideoWatched();
+            }
         }
 
         [Test]

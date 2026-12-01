@@ -148,7 +148,15 @@ namespace PlanetDiscover.Core.Combat
                 ["skill_species_prism_shard"] = ("[Species] Prismatic Shard", "Piercing Cosmic cross strike."),
                 ["skill_species_magma_eruption"] = ("[Species] Magma Eruption", "Volcanic diamond blast + Burn."),
                 ["skill_species_tidal_surge"] = ("[Species] Abyssal Tide", "Oceanic wave inflicting Slow."),
-                ["skill_species_void_rift"] = ("[Species] Void Rift", "Devastating Lightning rift + Stun.")
+                ["skill_species_void_rift"] = ("[Species] Void Rift", "Devastating Lightning rift + Stun."),
+                ["anu_sovereign_slash"] = ("Sovereign Slash", "Basic ANU Royal Fencing strike (CD 0s, 1 MP). Builds bonus TP and opens combos/Skillchains."),
+                ["anu_destiny_blade"] = ("Blade of Destiny", "Projects a cyan-gold cutting wave from the Sword of Destiny up to 4m away. (CD 5s)"),
+                ["anu_dimensional_step"] = ("Dimensional Step", "Lightning dash with the Dimensional Ring: strikes swiftly and grants Haste. (CD 10s)"),
+                ["anu_third_eye"] = ("Third Eye Awakening", "Activates ANU's crystalline sight: grants Protect and boosts accuracy and critical rate. (CD 16s)"),
+                ["anu_cocoon_break"] = ("Cocoon Break", "Explosive upward slash in a frontal arc dealing heavy damage, Knockback and Slow. (CD 20s)"),
+                ["anu_divine_resonance"] = ("Divine Gene Resonance", "Cyan-emerald healing pulse restoring HP to the hero and nearby allies while cleansing a debuff. (CD 25s)"),
+                ["anu_judgment"] = ("Judgment of ANU", "Signature Weapon Skill (1000 TP): 3 swift stellar slashes amplified by Destiny Shards. (CD 40s)"),
+                ["anu_cosmic_butterfly"] = ("Cosmic Butterfly Spiral", "ANU Ultimate (2000 TP): unfurls prismatic wings devastating nearby foes and granting Haste + Regen to the Party. (CD 75s)")
             };
 
         public static IReadOnlyList<SkillTreeNodeDefinition> AllNodes

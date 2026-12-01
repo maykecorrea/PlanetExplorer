@@ -84,6 +84,7 @@ namespace PlanetDiscover.Backend
         public int CrystalDust;
         public PvPRankingProfile PvPProfile;
         public List<CombatUnitState> Squad = new List<CombatUnitState>();
+        public List<CombatUnitState> ReserveSquad = new List<CombatUnitState>();
         public List<PartyVitalSnapshot> PartyVitalsAtSave = new List<PartyVitalSnapshot>();
         public string LastCheckpointSocketName;
         public ActiveSpecialEvent ActiveEvent;
@@ -293,6 +294,7 @@ namespace PlanetDiscover.Backend
                 CrystalDust = session.CrystalDust,
                 PvPProfile = session.PvPProfile,
                 Squad = new List<CombatUnitState>(session.PlayerSquad),
+                ReserveSquad = new List<CombatUnitState>(session.ReserveSquad),
                 PartyVitalsAtSave = ConsumableAndFoodRules.CapturePartyVitals(session.PlayerSquad),
                 LastCheckpointSocketName = session.LastCheckpointSocketName,
                 ActiveEvent = session.Events.CurrentEvent,
@@ -364,6 +366,7 @@ namespace PlanetDiscover.Backend
             session.RestoreChapter01TrilogyState(snap.Chapter01Trilogy);
             session.RestoreJourneyState(snap.Journey);
             session.RestorePlanetConquestState(snap.PlanetConquest);
+            session.RestoreReserveSquad(snap.ReserveSquad);
             if (!string.IsNullOrWhiteSpace(snap.LocationLabel))
                 session.CurrentSaveLocationLabel = snap.LocationLabel;
             session.HeroMapTile = snap.HeroMapTile;

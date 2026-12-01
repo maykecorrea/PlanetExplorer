@@ -22,13 +22,28 @@ namespace PlanetDiscover.Presentation
         private Text _statusText;
         private bool _active;
         private float _savedTimeScale = 1f;
+        private Action<CenarioCDilemmaChoice> _onResolved;
+        private Action _onTimedOutDeath;
+
+        // HUD persistente da contagem regressiva de 25s após conversar com O Anão
+        private Canvas _evacCanvas;
+        private GameObject _evacBannerGo;
+        private Text _evacTimerText;
+        private Text _evacSubtitleText;
+        private Image _evacBarFill;
 
         public bool IsActive => _active;
+        public bool IsEvacuationHudVisible => _evacBannerGo != null && _evacBannerGo.activeSelf;
 
-        public void BeginSlowMoDecision(GameSession session)
+        public void BeginSlowMoDecision(
+            GameSession session,
+            Action<CenarioCDilemmaChoice> onResolved = null,
+            Action onTimedOutDeath = null)
         {
             if (session == null) return;
             _session = session;
+            _onResolved = onResolved;
+            _onTimedOutDeath = onTimedOutDeath;
             EnsureUi();
 
             // Se o dilema abrir no meio de um hit-stop (0,04×), encerra o hit-stop antes de salvar a escala;
@@ -38,8 +53,43 @@ namespace PlanetDiscover.Presentation
             Time.timeScale = KharDunCenarioCBossDilemmaState.SlowMotionTimeScale; // 0.25× câmera lenta!
             _active = true;
             _canvas.gameObject.SetActive(true);
-            _statusText.text = "O TETO ESTÁ DESABANDO! DECIDA EM MENOS DE 7 SEGUNDOS!";
+            _statusText.text = "A CAVERNA ESTÁ DESMORONANDO! O QUE VOCÊ VAI FAZER?";
             UpdateTimerVisuals(KharDunCenarioCBossDilemmaState.DecisionTimeLimitSeconds);
+        }
+
+        /// <summary>
+        /// Exibe/atualiza a faixa de emergência no topo da tela durante a fuga de 25s após falar com O Anão.
+        /// </summary>
+        public void UpdateEvacuationCountdownHud(bool active, float remainingSeconds)
+        {
+            if (!active)
+            {
+                if (_evacBannerGo != null && _evacBannerGo.activeSelf)
+                    _evacBannerGo.SetActive(false);
+                return;
+            }
+
+            EnsureEvacuationHud();
+            if (!_evacBannerGo.activeSelf)
+                _evacBannerGo.SetActive(true);
+
+            float clamped = Mathf.Clamp(remainingSeconds, 0f, KharDunCenarioCBossDilemmaState.EvacuationEscapeTimeLimitSeconds);
+            float ratio = Mathf.Clamp01(clamped / KharDunCenarioCBossDilemmaState.EvacuationEscapeTimeLimitSeconds);
+            bool critical = clamped <= 8f;
+            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * (critical ? 12f : 5f));
+
+            if (_evacTimerText != null)
+            {
+                _evacTimerText.text = $"DESABAMENTO! SAIA DA CAVERNA: {clamped:0.0}s";
+                _evacTimerText.color = critical
+                    ? Color.Lerp(new Color(1f, 0.25f, 0.18f), Color.white, pulse * 0.55f)
+                    : new Color(1f, 0.86f, 0.34f);
+            }
+            if (_evacBarFill != null)
+            {
+                _evacBarFill.fillAmount = ratio;
+                _evacBarFill.color = Color.Lerp(new Color(1f, 0.14f, 0.12f), new Color(1f, 0.78f, 0.22f), ratio);
+            }
         }
 
         private void Update()
@@ -66,7 +116,9 @@ namespace PlanetDiscover.Presentation
             if (died)
             {
                 _statusText.text = "VOCÊ MORREU NO DESABAMENTO — VOLTANDO AO CHECKPOINT DO BOSS!";
+                var cb = _onTimedOutDeath;
                 CloseOverlay();
+                cb?.Invoke();
             }
         }
 
@@ -75,12 +127,17 @@ namespace PlanetDiscover.Presentation
             if (!_active || _session == null) return;
             var res = _session.ChooseCenarioCDilemmaOption(choice);
             if (_statusText != null) _statusText.text = res.Message;
+            var cb = _onResolved;
             CloseOverlay();
+            if (res.Ok)
+                cb?.Invoke(choice);
         }
 
         private void CloseOverlay()
         {
             _active = false;
+            _onResolved = null;
+            _onTimedOutDeath = null;
             HD2DCameraRig.CancelGlobalHitStop();
             Time.timeScale = _savedTimeScale;
             if (_canvas != null) _canvas.gameObject.SetActive(false);
@@ -163,25 +220,80 @@ namespace PlanetDiscover.Presentation
             _timerFill.color = new Color(1f, 0.82f, 0.22f);
             StretchFull(barFill.GetComponent<RectTransform>());
 
-            // Botão Opção 1 — Salvar Cidade do Koor
+            // Botão Opção 1 — Salvar todos da Vila de Koor e dar a volta
             CreateChoiceButton(
                 panelGo.transform,
                 "BtnSaveCidadeDoKoor",
-                "[1] AJUDAR KORR A SALVAR A CIDADE DO KOOR\n(A saída direta fecha — volte tudo pela entrada · GANHA LEALDADE DE KORR)",
+                "[1] SALVAR TODOS DA VILA DE KOOR E TER QUE DAR A VOLTA\n(A saída da frente fecha — volte à cidade, fale com O Anão e saia pela entrada em 25s)",
                 new Color(0.16f, 0.38f, 0.26f, 0.96f),
                 new Vector2(0f, -20f),
                 font,
                 () => Choose(CenarioCDilemmaChoice.SaveCidadeDoKoor));
 
-            // Botão Opção 2 — Não salvar e ir direto
+            // Botão Opção 2 — Sair o mais rápido possível da caverna sem olhar para trás
             CreateChoiceButton(
                 panelGo.transform,
                 "BtnAbandonGoDirect",
-                "[2] NÃO SALVAR A CIDADE E IR DIRETO\n(Escape imediato sem voltar · Terá consequência grave com Korr no futuro)",
+                "[2] SAIR O MAIS RÁPIDO POSSÍVEL DA CAVERNA SEM OLHAR PARA TRÁS\n(Fuga direta imediata · A Vila de Koor sucumbirá ao desabamento)",
                 new Color(0.42f, 0.16f, 0.18f, 0.96f),
                 new Vector2(0f, -145f),
                 font,
                 () => Choose(CenarioCDilemmaChoice.AbandonCityGoDirect));
+        }
+
+        private void EnsureEvacuationHud()
+        {
+            if (_evacCanvas != null) return;
+
+            var canvasGo = new GameObject("CenarioCEvacuationCountdownCanvas");
+            canvasGo.transform.SetParent(transform, false);
+            _evacCanvas = canvasGo.AddComponent<Canvas>();
+            _evacCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _evacCanvas.sortingOrder = 9940;
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+
+            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+            _evacBannerGo = new GameObject("EvacuationCountdownBanner");
+            _evacBannerGo.transform.SetParent(canvasGo.transform, false);
+            var rt = _evacBannerGo.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 1f);
+            rt.anchorMax = new Vector2(0.5f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = new Vector2(0f, -18f);
+            rt.sizeDelta = new Vector2(680f, 92f);
+
+            var bg = _evacBannerGo.AddComponent<Image>();
+            bg.color = new Color(0.12f, 0.03f, 0.04f, 0.90f);
+            bg.raycastTarget = false;
+
+            _evacTimerText = CreateText(_evacBannerGo.transform, "EvacTimer", "DESABAMENTO! SAIA DA CAVERNA: 25.0s",
+                font, 26, new Color(1f, 0.86f, 0.34f), new Vector2(0f, 22f), new Vector2(640f, 34f));
+            _evacTimerText.raycastTarget = false;
+
+            _evacSubtitleText = CreateText(_evacBannerGo.transform, "EvacSubtitle", "VOLTE PELO CAMINHO ORIGINAL (ENTRADA DA CAVERNA) — SIGA O MINIMAPA!",
+                font, 15, new Color(0.95f, 0.88f, 0.78f), new Vector2(0f, -4f), new Vector2(640f, 22f));
+            _evacSubtitleText.raycastTarget = false;
+
+            var barBg = new GameObject("EvacBarBg");
+            barBg.transform.SetParent(_evacBannerGo.transform, false);
+            var barBgRt = barBg.AddComponent<RectTransform>();
+            barBgRt.anchoredPosition = new Vector2(0f, -30f);
+            barBgRt.sizeDelta = new Vector2(620f, 12f);
+            var barBgImg = barBg.AddComponent<Image>();
+            barBgImg.color = new Color(0.22f, 0.12f, 0.14f, 0.95f);
+            barBgImg.raycastTarget = false;
+
+            var barFill = new GameObject("EvacBarFill");
+            barFill.transform.SetParent(barBg.transform, false);
+            _evacBarFill = barFill.AddComponent<Image>();
+            _evacBarFill.type = Image.Type.Filled;
+            _evacBarFill.fillMethod = Image.FillMethod.Horizontal;
+            _evacBarFill.color = new Color(1f, 0.78f, 0.22f);
+            _evacBarFill.raycastTarget = false;
+            StretchFull(barFill.GetComponent<RectTransform>());
         }
 
         private static Text CreateText(Transform parent, string name, string content, Font font, int size, Color color, Vector2 pos, Vector2 dims)

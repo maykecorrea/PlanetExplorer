@@ -455,5 +455,39 @@ namespace PlanetDiscover.Tests.EditMode
                 }
             }
         }
+
+        [Test]
+        public void CrystalBridge_DeactivatedOnStart_ReappearsActiveWhenPuzzleSolved()
+        {
+            var host = new UnityEngine.GameObject("CenBBridgeTestHost");
+            var bridge = new UnityEngine.GameObject("cavern_crystal_bridge");
+            var lightCenter = new UnityEngine.GameObject("Light_CrystalBridge_Center");
+            try
+            {
+                var ctrl = host.AddComponent<PlanetDiscover.Presentation.KharDunSceneRuntimeController>();
+                ctrl.SceneKind = PlanetDiscover.Presentation.KharDunSceneKind.CenarioB_CavernaDos4Pilares;
+                var session = new GameSession(9090);
+                session.Chapter01Trilogy.CenarioBCrystalBridgeMaterialized = false;
+                session.Chapter01Trilogy.CenarioBPillarPuzzleSolved = false;
+                ctrl.BindSession(session);
+
+                // 1. Antes do enigma: esconde a ponte e a luz (fica inativa na cena)
+                ctrl.SyncCenarioBCrystalBridgeVisibility(false);
+                Assert.IsFalse(bridge.activeSelf, "Antes de resolver o enigma, a Ponte de Cristal deve ficar oculta.");
+                Assert.IsFalse(lightCenter.activeSelf);
+
+                // 2. Ao resolver o enigma: mesmo estando inativa (GameObject.Find retornaria null!), deve reaparecer ativa!
+                ctrl.OnPillarPuzzleSolved();
+                Assert.IsTrue(session.Chapter01Trilogy.CenarioBCrystalBridgeMaterialized);
+                Assert.IsTrue(bridge.activeSelf, "Após resolver o enigma, a Ponte de Cristal precisa voltar a ficar ativa e visível!");
+                Assert.IsTrue(lightCenter.activeSelf, "Luz da Ponte de Cristal deve acender junto com a ponte.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+                UnityEngine.Object.DestroyImmediate(bridge);
+                UnityEngine.Object.DestroyImmediate(lightCenter);
+            }
+        }
     }
 }

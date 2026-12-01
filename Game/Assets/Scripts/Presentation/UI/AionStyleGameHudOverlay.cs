@@ -1110,14 +1110,16 @@ namespace PlanetDiscover.Presentation.UI
                     : "0 MP (Livre)";
                 string lockLine = data.IsUnlocked
                     ? $"{costInfo}  |  {cdInfo}\n{data.Description}"
-                    : $"🔒 Desbloqueia no Nível {data.RequiredLevel} ({classDisplay})  |  {cdInfo}\n{data.Description}";
+                    : (data.RequiresSkillTreeUnlock
+                        ? $"🔒 Desbloqueie na aba Magias ({classDisplay})  |  {cdInfo}\n{data.Description}"
+                        : $"🔒 Desbloqueia no Nível {data.RequiredLevel} ({classDisplay})  |  {cdInfo}\n{data.Description}");
 
                 SetSlot(uiSlot, data.IconKey, data.ShortLabel, data.OwnerClassId, () =>
                 {
                     if (isFreeArena || isTactical)
                         _ctrl?.TriggerActiveClassBarSlot(capturedIdx);
                     else if (!data.IsUnlocked)
-                        _ctrl?.ExclusiveUI?.Feedback?.ShowToast($"{data.DisplayName} desbloqueia no Nível {data.RequiredLevel}.", CombatFeedbackStyle.NormalDamage, 1.8f);
+                        _ctrl?.ExclusiveUI?.Feedback?.ShowToast(data.LockReasonPt, CombatFeedbackStyle.NormalDamage, 1.8f);
                     else
                         _ctrl?.ExclusiveUI?.Feedback?.ShowToast($"{data.DisplayName} ({classDisplay}) — pronta para combate ({cdInfo}).", CombatFeedbackStyle.AchievementToast, 1.8f);
                 }, $"{data.DisplayName} ({classDisplay})", lockLine);
@@ -1130,7 +1132,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     if (!data.IsUnlocked)
                     {
-                        uiSlot.CostText.text = $"Nv.{data.RequiredLevel}";
+                        uiSlot.CostText.text = data.RequiresSkillTreeUnlock ? "JP" : $"Nv.{data.RequiredLevel}";
                         uiSlot.CostText.color = new Color(0.86f, 0.72f, 0.42f);
                     }
                     else if (data.TpCost > 0)
@@ -1199,7 +1201,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (uiSlot.CooldownOverlay != null) uiSlot.CooldownOverlay.fillAmount = 1f;
                 if (uiSlot.CooldownText != null)
                 {
-                    uiSlot.CooldownText.text = $"Nv.{data.RequiredLevel}";
+                    uiSlot.CooldownText.text = data.RequiresSkillTreeUnlock ? "JP" : $"Nv.{data.RequiredLevel}";
                     uiSlot.CooldownText.fontSize = 11;
                     uiSlot.CooldownText.color = new Color(0.86f, 0.78f, 0.52f);
                 }

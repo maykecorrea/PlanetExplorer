@@ -34,7 +34,10 @@ namespace PlanetDiscover.Presentation.UI
         public static string StateLine(ClassSkillBarSlotData d)
         {
             if (d == null || !d.HasSkill) return "";
-            if (!d.IsUnlocked) return $"Libera no Nv.{d.RequiredLevel}";
+            if (!d.IsUnlocked)
+                return d.RequiresSkillTreeUnlock
+                    ? "Desbloqueie na aba Magias"
+                    : $"Libera no Nv.{d.RequiredLevel}";
             if (d.IsOnCooldown) return $"Recarregando: {SkillCooldownRadialModel.FormatRemaining(d.CooldownRemainingSeconds)}";
             return "";
         }

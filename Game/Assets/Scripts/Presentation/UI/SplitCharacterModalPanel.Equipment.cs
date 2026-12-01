@@ -440,7 +440,7 @@ namespace PlanetDiscover.Presentation.UI
             leftZone.style.flexGrow = 1;
             leftZone.style.flexShrink = 1;
             leftZone.style.minWidth = 0;
-            leftZone.style.paddingRight = 60; // folga para não colidir com a silhueta central
+            leftZone.style.paddingRight = isEquipped ? 12 : 60; // sem silhueta central quando equipado: libera espaço para o texto inteiro
 
             var thumbBox = new VisualElement { name = $"equip_slot_thumb_{slot}", pickingMode = PickingMode.Ignore };
             thumbBox.style.width = 36;
@@ -502,7 +502,7 @@ namespace PlanetDiscover.Presentation.UI
             leftZone.Add(textCol);
             row.Add(leftZone);
 
-            // ----- ZONA CENTRAL: Silhueta holográfica ciano centralizada (igual ao Print 1!) -----
+            // ----- ZONA CENTRAL: Silhueta holográfica ciano (visível APENAS quando o espaço está vazio) -----
             var centerWrap = new VisualElement { name = $"equip_slot_silhouette_{slot}", pickingMode = PickingMode.Ignore };
             centerWrap.style.position = Position.Absolute;
             centerWrap.style.left = Length.Percent(48);
@@ -512,24 +512,28 @@ namespace PlanetDiscover.Presentation.UI
             centerWrap.style.marginLeft = -22;
             centerWrap.style.justifyContent = Justify.Center;
             centerWrap.style.alignItems = Align.Center;
+            centerWrap.style.display = isEquipped ? DisplayStyle.None : DisplayStyle.Flex;
 
-            var silTex = Resources.Load<Texture2D>(EquipArtRoot + "silhouette_" + artKey);
-            if (silTex != null)
+            if (!isEquipped)
             {
-                var silImg = new VisualElement { pickingMode = PickingMode.Ignore };
-                silImg.style.width = 36; silImg.style.height = 36;
-                silImg.style.backgroundImage = new StyleBackground(silTex);
-                silImg.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
-                silImg.style.opacity = isEquipped ? 0.24f : 0.86f;
-                centerWrap.Add(silImg);
-            }
-            else
-            {
-                var silVec = new VisualElement { pickingMode = PickingMode.Ignore };
-                silVec.style.width = 36; silVec.style.height = 36;
-                silVec.generateVisualContent += ctx =>
-                    PaintHolographicSlotSilhouette(ctx.painter2D, silVec.contentRect, slot, isEquipped ? 0.22f : 0.88f);
-                centerWrap.Add(silVec);
+                var silTex = Resources.Load<Texture2D>(EquipArtRoot + "silhouette_" + artKey);
+                if (silTex != null)
+                {
+                    var silImg = new VisualElement { pickingMode = PickingMode.Ignore };
+                    silImg.style.width = 36; silImg.style.height = 36;
+                    silImg.style.backgroundImage = new StyleBackground(silTex);
+                    silImg.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+                    silImg.style.opacity = 0.86f;
+                    centerWrap.Add(silImg);
+                }
+                else
+                {
+                    var silVec = new VisualElement { pickingMode = PickingMode.Ignore };
+                    silVec.style.width = 36; silVec.style.height = 36;
+                    silVec.generateVisualContent += ctx =>
+                        PaintHolographicSlotSilhouette(ctx.painter2D, silVec.contentRect, slot, 0.88f);
+                    centerWrap.Add(silVec);
+                }
             }
             row.Add(centerWrap);
 
@@ -960,16 +964,20 @@ namespace PlanetDiscover.Presentation.UI
         private void RebuildEquipmentResistancesFooter(VisualElement host, int elemResistDeltaPct)
         {
             host.Clear();
-            var r = _unit != null ? _unit.Resistances : new ElementalResistanceProfile();
-            int baseBonus = _unit != null ? Mathf.RoundToInt(_unit.EquippedAllElementalResistBonusPercent * 100f) : 0;
             string deltaStr = elemResistDeltaPct > 0 ? $"+{elemResistDeltaPct}%" : (elemResistDeltaPct < 0 ? $"{elemResistDeltaPct}%" : null);
             bool hl = elemResistDeltaPct != 0;
 
-            AddCosmicStatPill(host, StatMicroIconKind.Fire, CosmicTheme.Hex(0xFF6B35), "Fogo", $"{r.Fire + baseBonus}%", deltaStr, hl);
-            AddCosmicStatPill(host, StatMicroIconKind.Ice, CosmicTheme.Hex(0x52D6FF), "Gelo", $"{r.Ice + baseBonus}%", deltaStr, hl);
-            AddCosmicStatPill(host, StatMicroIconKind.Poison, CosmicTheme.Hex(0x7AE552), "Veneno", $"{r.Poison + baseBonus}%", deltaStr, hl);
-            AddCosmicStatPill(host, StatMicroIconKind.Lightning, CosmicTheme.Hex(0xA77BFF), "Raio", $"{r.Lightning + baseBonus}%", deltaStr, hl);
-            AddCosmicStatPill(host, StatMicroIconKind.Cosmic, CosmicTheme.Magenta, "Cósmico", $"{r.Cosmic + baseBonus}%", deltaStr, hl);
+            float fFire = _unit != null ? _unit.GetEffectiveElementalResistancePercent(ElementalResistanceSlot.Fire, includeEquipmentAllBonus: true) : 0f;
+            float fIce = _unit != null ? _unit.GetEffectiveElementalResistancePercent(ElementalResistanceSlot.Ice, includeEquipmentAllBonus: true) : 0f;
+            float fPoison = _unit != null ? _unit.GetEffectiveElementalResistancePercent(ElementalResistanceSlot.Poison, includeEquipmentAllBonus: true) : 0f;
+            float fLightning = _unit != null ? _unit.GetEffectiveElementalResistancePercent(ElementalResistanceSlot.Lightning, includeEquipmentAllBonus: true) : 0f;
+            float fCosmic = _unit != null ? _unit.GetEffectiveElementalResistancePercent(ElementalResistanceSlot.Cosmic, includeEquipmentAllBonus: true) : 0f;
+
+            AddCosmicStatPill(host, StatMicroIconKind.Fire, CosmicTheme.Hex(0xFF6B35), "Fogo", FormatResistancePercent(fFire), deltaStr, hl);
+            AddCosmicStatPill(host, StatMicroIconKind.Ice, CosmicTheme.Hex(0x52D6FF), "Gelo", FormatResistancePercent(fIce), deltaStr, hl);
+            AddCosmicStatPill(host, StatMicroIconKind.Poison, CosmicTheme.Hex(0x7AE552), "Veneno", FormatResistancePercent(fPoison), deltaStr, hl);
+            AddCosmicStatPill(host, StatMicroIconKind.Lightning, CosmicTheme.Hex(0xA77BFF), "Raio", FormatResistancePercent(fLightning), deltaStr, hl);
+            AddCosmicStatPill(host, StatMicroIconKind.Cosmic, CosmicTheme.Magenta, "Cósmico", FormatResistancePercent(fCosmic), deltaStr, hl);
         }
 
         // =========================================================================

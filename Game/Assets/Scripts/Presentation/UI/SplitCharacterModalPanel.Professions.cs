@@ -33,12 +33,66 @@ namespace PlanetDiscover.Presentation.UI
 
         private string _selectedMuralClassId = "vanguarda";
         private string _inspectingProfessionClassId = "";
+        private string _unlockPopupClassId = "";
+        private VisualElement _professionUnlockPopupOverlay;
+        private VisualElement _professionSkillHoverModal;
         private Image _professionDetail3DImage;
         private bool _isDraggingProfessionStage;
         private float _lastProfessionDragX;
         private static Texture2D _fallbackProfessionsTabIcon;
 
         public string InspectingProfessionClassId => _inspectingProfessionClassId;
+        public string UnlockPopupProfessionClassId => _unlockPopupClassId;
+        public bool IsProfessionUnlockPopupOpen => !string.IsNullOrEmpty(_unlockPopupClassId) && _professionUnlockPopupOverlay != null;
+
+        private static readonly TextShadow ReadableDarkTextShadow = new TextShadow
+        {
+            offset = new Vector2(0f, 1.5f),
+            blurRadius = 4f,
+            color = new Color(0f, 0f, 0f, 0.94f)
+        };
+
+        private static void ApplyReadableTextShadow(Label lbl)
+        {
+            if (lbl != null)
+                lbl.style.textShadow = ReadableDarkTextShadow;
+        }
+
+        private static VisualElement CreateDarkCardShadowScrim(float alpha = 0.88f, float radius = 8f)
+        {
+            var scrim = new VisualElement { pickingMode = PickingMode.Ignore };
+            scrim.style.position = Position.Absolute;
+            scrim.style.left = 2;
+            scrim.style.top = 2;
+            scrim.style.right = 2;
+            scrim.style.bottom = 2;
+            scrim.style.backgroundColor = new Color(0.010f, 0.016f, 0.044f, alpha);
+            SetBorderRadius(scrim.style, radius);
+            return scrim;
+        }
+
+        /// <summary>Abre o modal de requisitos de desbloqueio direto sobre o Mural ("lá fora") para classes bloqueadas.</summary>
+        public void ShowProfessionUnlockModal(string classId)
+        {
+            if (string.IsNullOrEmpty(classId) || ArcanaProfessionCatalog.GetProfile(classId) == null)
+                return;
+            _selectedMuralClassId = classId;
+            _unlockPopupClassId = classId;
+            _inspectingProfessionClassId = "";
+            if (_activeTab != CharacterModalTab.Professions)
+                _activeTab = CharacterModalTab.Professions;
+            SyncTabActiveVisuals();
+            RefreshActiveTabContent();
+        }
+
+        /// <summary>Fecha o modal de requisitos de desbloqueio mantendo o jogador no Mural dos 22 Arcanos.</summary>
+        public void CloseProfessionUnlockModal()
+        {
+            _unlockPopupClassId = "";
+            _professionUnlockPopupOverlay = null;
+            if (_activeTab == CharacterModalTab.Professions)
+                RefreshActiveTabContent();
+        }
 
         /// <summary>Abre diretamente a tela de inspeção 3D de uma classe específica (usado pelo mural e testes).</summary>
         public void OpenProfessionDetail(string classId)
@@ -46,6 +100,8 @@ namespace PlanetDiscover.Presentation.UI
             if (string.IsNullOrEmpty(classId) || ArcanaProfessionCatalog.GetProfile(classId) == null)
                 return;
             _selectedMuralClassId = classId;
+            _unlockPopupClassId = "";
+            _professionUnlockPopupOverlay = null;
             _inspectingProfessionClassId = classId;
             if (_activeTab != CharacterModalTab.Professions)
                 _activeTab = CharacterModalTab.Professions;
@@ -57,6 +113,9 @@ namespace PlanetDiscover.Presentation.UI
         public void CloseProfessionDetail()
         {
             _inspectingProfessionClassId = "";
+            _unlockPopupClassId = "";
+            _professionUnlockPopupOverlay = null;
+            _professionSkillHoverModal = null;
             RestoreHeroStageToActiveUnitIfNeeded();
             if (_activeTab == CharacterModalTab.Professions)
                 RefreshActiveTabContent();
@@ -74,16 +133,54 @@ namespace PlanetDiscover.Presentation.UI
             return session != null && session.MainStory != null ? session.MainStory.CurrentChapterIndex : 0;
         }
 
+        /// <summary>Resolve o caminho exato do modelo 3D FBX de qualquer uma das 22 Classes Arcanas (nunca cai em Kael!).</summary>
+        public static string ResolveProfessionModelResourcePath(string classId)
+        {
+            if (string.IsNullOrEmpty(classId)) return "Models/Characters/Classes/Class_00_Sucateiro";
+            var profile = CharacterActionProfileCatalog.GetProfile(classId);
+            if (profile != null &&
+                string.Equals(profile.ProfileId, classId, StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrEmpty(profile.ModelResourcePath))
+            {
+                return profile.ModelResourcePath;
+            }
+
+            switch (classId.ToLowerInvariant())
+            {
+                case "sucateiro": return "Models/Characters/Classes/Class_00_Sucateiro";
+                case "bio_alquimista": return "Models/Characters/Classes/Class_01_BioAlquimista";
+                case "luminar": return "Models/Characters/Classes/Class_02_Luminar";
+                case "terraformador": return "Models/Characters/Classes/Class_03_Terraformador";
+                case "vanguarda": return "Models/Characters/Classes/Class_04_Vanguarda";
+                case "emissario": return "Models/Characters/Classes/Class_05_Emissario";
+                case "sintetizador": return "Models/Characters/Classes/Class_06_Sintetizador";
+                case "lancador_orbital": return "Models/Characters/Classes/Class_07_LancadorOrbital";
+                case "cibermonge": return "Models/Characters/Classes/Class_08_Cibermonge";
+                case "psionico": return "Models/Characters/Classes/Class_09_Psionico";
+                case "cronomante_estelar": return "Models/Characters/Classes/Class_10_CronomanteEstelar";
+                case "ronin_cristal": return "Models/Characters/Classes/Class_11_RoninCristal";
+                case "saqueador": return "Models/Characters/Classes/Class_12_Saqueador";
+                case "cavaleiro_vazio": return "Models/Characters/Classes/Class_13_CavaleiroVazio";
+                case "oraculo_quantico": return "Models/Characters/Classes/Class_14_OraculoQuantico";
+                case "arcanista_plasma": return "Models/Characters/Classes/Class_15_ArcanistaPlasma";
+                case "atirador_fotons": return "Models/Characters/Classes/Class_16_AtiradorFotons";
+                case "tecela_neon": return "Models/Characters/Classes/Class_17_TecelaNeon";
+                case "espectro_fase": return "Models/Characters/Classes/Class_18_EspectroFase";
+                case "invocador_cosmico": return "Models/Characters/Classes/Class_19_InvocadorCosmico";
+                case "holografico": return "Models/Characters/Classes/Class_20_Holografico";
+                case "nucleo_primordial": return "Models/Characters/Classes/Class_21_NucleoPrimordial";
+                default: return "Models/Characters/Classes/Class_00_Sucateiro";
+            }
+        }
+
         private void PreviewClassOnHeroStage(string classId)
         {
             if (_heroStage == null || string.IsNullOrEmpty(classId)) return;
-            var profile = CharacterActionProfileCatalog.GetProfile(classId);
-            string modelPath = profile != null && !string.IsNullOrEmpty(profile.ModelResourcePath)
-                ? profile.ModelResourcePath
-                : "Models/Characters/Hero_Male_Base";
+            string modelPath = ResolveProfessionModelResourcePath(classId);
             _heroStagePreviewingOtherClass = true;
             _heroStage.SpawnOrRefreshHeroModelForProfile(modelPath, classId, unit: null);
-            _heroStage.SetStageVisible(IsOpen);
+            _heroStage.SetStageVisible(true);
+            _heroStage.FrameCameraOnHero();
             _heroStage.RenderSingleFrame();
         }
 
@@ -91,16 +188,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!_heroStagePreviewingOtherClass || _heroStage == null) return;
             _heroStagePreviewingOtherClass = false;
-            bool isFemale = false;
-            var session = ResolveSession();
-            if (session != null && session.Journey != null)
-                isFemale = session.Journey.HeroIsFemale;
-            string profileId = CharacterActionProfileCatalog.ResolveProfileIdForUnit(_unit, isMainHero: true, isFemaleHero: isFemale);
-            var profile = CharacterActionProfileCatalog.GetProfile(profileId);
-            string modelPath = profile != null && !string.IsNullOrEmpty(profile.ModelResourcePath)
-                ? profile.ModelResourcePath
-                : (isFemale ? "Models/Characters/Hero_Female_Base" : "Models/Characters/Hero_Male_Base");
-            _heroStage.SpawnOrRefreshHeroModelForProfile(modelPath, profileId, _unit);
+            SyncHeroStageToCurrentUnit();
         }
 
         /// <summary>Ícone quadrado procedural 64x64 (estrela cósmica de 8 pontas) usado enquanto a arte Flow da aba não é instalada.</summary>
@@ -455,7 +543,14 @@ namespace PlanetDiscover.Presentation.UI
                                 _selectedMuralClassId = cid;
                                 refreshFooter(cid);
                             },
-                            onClick: cid => OpenProfessionDetail(cid));
+                            onClick: cid =>
+                            {
+                                var clickEval = ArcanaProfessionCatalog.EvaluateUnlock(cid, sideQuests, _unit, chapter, devOverride);
+                                if (clickEval.IsUnlocked)
+                                    OpenProfessionDetail(cid);
+                                else
+                                    ShowProfessionUnlockModal(cid);
+                            });
                         if (idx < end - 1) card.style.marginRight = 6;
                         cardRow.Add(card);
                     }
@@ -527,7 +622,14 @@ namespace PlanetDiscover.Presentation.UI
             fLeft.Add(fTitleRow);
             fLeft.Add(fMetaRow);
 
-            footerActionBtn = new Button(() => OpenProfessionDetail(_selectedMuralClassId))
+            footerActionBtn = new Button(() =>
+            {
+                var btnEval = ArcanaProfessionCatalog.EvaluateUnlock(_selectedMuralClassId, sideQuests, _unit, chapter, devOverride);
+                if (btnEval.IsUnlocked)
+                    OpenProfessionDetail(_selectedMuralClassId);
+                else
+                    ShowProfessionUnlockModal(_selectedMuralClassId);
+            })
             {
                 name = "professions_mural_confirm_btn",
                 text = "INSPECIONAR E CONFIRMAR"
@@ -551,7 +653,236 @@ namespace PlanetDiscover.Presentation.UI
             container.Add(footer);
 
             refreshFooter(_selectedMuralClassId);
+
+            // Se o jogador clicou em uma classe BLOQUEADA no Mural ("lá fora"), exibe o Modal de Como Desbloquear por cima!
+            _professionUnlockPopupOverlay = null;
+            if (!string.IsNullOrEmpty(_unlockPopupClassId))
+            {
+                var popupOverlay = BuildProfessionUnlockPopupOverlay(_unlockPopupClassId, sideQuests, chapter, devOverride);
+                if (popupOverlay != null)
+                {
+                    _professionUnlockPopupOverlay = popupOverlay;
+                    container.Add(popupOverlay);
+                }
+            }
+
             host.Add(container);
+        }
+
+        private VisualElement BuildProfessionUnlockPopupOverlay(
+            string classId,
+            SideQuestProgressState sideQuests,
+            int chapter,
+            bool devOverride)
+        {
+            var prof = ArcanaProfessionCatalog.GetProfile(classId);
+            var def = AetherChroniclesCatalog.GetClass(classId);
+            if (prof == null || def == null) return null;
+
+            var eval = ArcanaProfessionCatalog.EvaluateUnlock(classId, sideQuests, _unit, chapter, devOverride);
+            Color pillarCol = GetProfessionGroupColor(prof.Group);
+
+            var backdrop = new VisualElement { name = "profession_unlock_popup_overlay" };
+            backdrop.style.position = Position.Absolute;
+            backdrop.style.left = 0; backdrop.style.top = 0; backdrop.style.right = 0; backdrop.style.bottom = 0;
+            backdrop.style.backgroundColor = new Color(0.01f, 0.015f, 0.035f, 0.80f);
+            backdrop.style.alignItems = Align.Center;
+            backdrop.style.justifyContent = Justify.Center;
+            backdrop.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (evt.target == backdrop)
+                    CloseProfessionUnlockModal();
+            });
+
+            var modal = CreateProfessionPanelCard(CosmicTheme.Hex(0xFFB35C), "profession_unlock_popup_card", withLoreFrame: true);
+            modal.style.width = 620;
+            modal.style.maxWidth = Length.Percent(88);
+            modal.style.maxHeight = Length.Percent(88);
+            modal.style.flexDirection = FlexDirection.Column;
+            CosmicUi.SetPadding(modal, 22, 26);
+
+            // Cabeçalho: Nome da Classe + Pilar + Botão Fechar
+            var topRow = new VisualElement();
+            topRow.style.flexDirection = FlexDirection.Row;
+            topRow.style.justifyContent = Justify.SpaceBetween;
+            topRow.style.alignItems = Align.Center;
+            topRow.style.marginBottom = 8;
+
+            var titleStack = new VisualElement();
+            titleStack.style.flexDirection = FlexDirection.Column;
+            var kicker = new Label($"{ArcanaProfessionCatalog.GroupTitlePt(prof.Group)}  ·  {ArcanaProfessionCatalog.TierLabelPt(prof.UnlockTier)} (GRAU {prof.UnlockTier})");
+            kicker.style.fontSize = 11.5f;
+            kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
+            kicker.style.letterSpacing = 1.4f;
+            kicker.style.color = pillarCol;
+            ApplyReadableTextShadow(kicker);
+
+            var classHeader = new Label($"{def.Name.ToUpperInvariant()} — ARCANO {ArcanaProfessionCatalog.ToRomanArcana(def.ArcanaNumber)}");
+            classHeader.style.fontSize = 20;
+            classHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
+            classHeader.style.letterSpacing = 1.4f;
+            classHeader.style.color = CosmicTheme.Hex(0xFFE7A4);
+            ApplyReadableTextShadow(classHeader);
+
+            titleStack.Add(kicker);
+            titleStack.Add(classHeader);
+
+            var closeBtn = new Button(CloseProfessionUnlockModal) { text = "FECHAR [ESC]" };
+            closeBtn.AddToClassList("pd-btn-secondary");
+            closeBtn.style.height = 32;
+            closeBtn.style.paddingLeft = 12;
+            closeBtn.style.paddingRight = 12;
+            closeBtn.style.fontSize = 11.5f;
+
+            topRow.Add(titleStack);
+            topRow.Add(closeBtn);
+            modal.Add(topRow);
+
+            // Breve resumo & equipamentos compatíveis
+            var roleLbl = new Label($"{prof.RoleTitlePt} — {def.CosmicOrigin}");
+            roleLbl.style.fontSize = 12.5f;
+            roleLbl.style.color = CosmicTheme.Hex(0xD2E0F4);
+            roleLbl.style.whiteSpace = WhiteSpace.Normal;
+            roleLbl.style.marginBottom = 10;
+            ApplyReadableTextShadow(roleLbl);
+            modal.Add(roleLbl);
+
+            // Bloco Principal: COMO DESBLOQUEAR ESTA PROFISSÃO
+            var reqBox = new VisualElement { name = "profession_unlock_popup_requirements" };
+            reqBox.style.backgroundColor = new Color(0.02f, 0.03f, 0.07f, 0.92f);
+            SetBorderWidth(reqBox.style, 1.2f);
+            SetBorderColor(reqBox.style, new Color(1f, 0.70f, 0.36f, 0.45f));
+            SetBorderRadius(reqBox.style, 8f);
+            CosmicUi.SetPadding(reqBox, 14, 16);
+            reqBox.style.marginBottom = 14;
+
+            var lockTitle = new Label("COMO DESBLOQUEAR ESTA PROFISSÃO");
+            lockTitle.style.fontSize = 13.5f;
+            lockTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lockTitle.style.letterSpacing = 1.2f;
+            lockTitle.style.color = CosmicTheme.Hex(0xFFB37A);
+            lockTitle.style.marginBottom = 8;
+            ApplyReadableTextShadow(lockTitle);
+            reqBox.Add(lockTitle);
+
+            if (eval.TrialQuest != null)
+            {
+                var qDesc = new Label(eval.TrialQuest.Description);
+                qDesc.style.fontSize = 12.5f;
+                qDesc.style.color = CosmicTheme.Hex(0xE8F0FC);
+                qDesc.style.whiteSpace = WhiteSpace.Normal;
+                qDesc.style.marginBottom = 8;
+                ApplyReadableTextShadow(qDesc);
+                reqBox.Add(qDesc);
+
+                float pct = eval.TrialRequired > 0 ? Mathf.Clamp01((float)eval.TrialProgress / eval.TrialRequired) : 0f;
+                var progTrack = new VisualElement();
+                progTrack.style.height = 8;
+                progTrack.style.width = Length.Percent(100);
+                progTrack.style.backgroundColor = new Color(0.06f, 0.09f, 0.16f, 0.95f);
+                SetBorderRadius(progTrack.style, 4f);
+                progTrack.style.overflow = Overflow.Hidden;
+                progTrack.style.marginBottom = 10;
+                var progFill = new VisualElement();
+                progFill.style.height = Length.Percent(100);
+                progFill.style.width = Length.Percent(pct * 100f);
+                progFill.style.backgroundColor = CosmicTheme.Hex(0xFFB35C);
+                progTrack.Add(progFill);
+                reqBox.Add(progTrack);
+            }
+
+            for (int i = 0; i < eval.Requirements.Count; i++)
+            {
+                var req = eval.Requirements[i];
+                var rRow = new VisualElement();
+                rRow.style.flexDirection = FlexDirection.Row;
+                rRow.style.alignItems = Align.FlexStart;
+                rRow.style.marginBottom = 7;
+
+                var mark = new Label(req.Satisfied ? "✓" : "✕");
+                mark.style.fontSize = 14;
+                mark.style.unityFontStyleAndWeight = FontStyle.Bold;
+                mark.style.color = req.Satisfied ? EmeraldGlow : CosmicTheme.Hex(0xFF8A65);
+                mark.style.marginRight = 8;
+                mark.style.flexShrink = 0;
+                ApplyReadableTextShadow(mark);
+
+                var txt = new Label(req.LabelPt);
+                txt.style.fontSize = 13;
+                txt.style.color = req.Satisfied ? CosmicTheme.Hex(0xA8F0C4) : CosmicTheme.Hex(0xF0F5FF);
+                txt.style.whiteSpace = WhiteSpace.Normal;
+                txt.style.flexShrink = 1;
+                ApplyReadableTextShadow(txt);
+
+                rRow.Add(mark);
+                rRow.Add(txt);
+                reqBox.Add(rRow);
+            }
+            modal.Add(reqBox);
+
+            // Rodapé de ações: Aceitar Provação (se disponível) + Ver Prévia 3D
+            var footerBtns = new VisualElement();
+            footerBtns.style.flexDirection = FlexDirection.Row;
+            footerBtns.style.justifyContent = Justify.FlexEnd;
+            footerBtns.style.alignItems = Align.Center;
+
+            if (eval.TrialQuest != null && eval.TrialStatus == SideQuestStatus.Available)
+            {
+                var acceptBtn = new Button(() =>
+                {
+                    var session = ResolveSession();
+                    if (session != null && session.SideQuests != null)
+                    {
+                        bool accepted = SideQuestCatalog.AcceptQuest(
+                            session.SideQuests, eval.TrialQuest.QuestId, GetCurrentStoryChapterIndex(), out string msg);
+                        _feedback?.ShowToast(
+                            accepted ? $"Provação aceita: {eval.TrialQuest.Title}!" : msg,
+                            accepted ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
+                        RefreshActiveTabContent();
+                    }
+                    else
+                    {
+                        _feedback?.ShowToast($"Procure {eval.TrialQuest.GiverName} para iniciar: {eval.TrialQuest.ObjectiveSummary}", CombatFeedbackStyle.AchievementToast, 2.2f);
+                    }
+                })
+                {
+                    name = "profession_popup_accept_trial_btn",
+                    text = "ACEITAR PROVAÇÃO DE DESBLOQUEIO"
+                };
+                acceptBtn.style.height = 40;
+                acceptBtn.style.paddingLeft = 18;
+                acceptBtn.style.paddingRight = 18;
+                acceptBtn.style.marginRight = 10;
+                acceptBtn.style.fontSize = 12.5f;
+                acceptBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+                acceptBtn.style.color = CosmicTheme.Hex(0xFFF3D4);
+                acceptBtn.style.backgroundColor = new Color(0.32f, 0.16f, 0.05f, 0.96f);
+                SetBorderWidth(acceptBtn.style, 1.5f);
+                SetBorderColor(acceptBtn.style, CosmicTheme.Hex(0xFFB35C));
+                SetBorderRadius(acceptBtn.style, 6f);
+                footerBtns.Add(acceptBtn);
+            }
+
+            var preview3DBtn = new Button(() => OpenProfessionDetail(classId))
+            {
+                name = "profession_popup_preview_3d_btn",
+                text = "VER PRÉVIA 3D"
+            };
+            preview3DBtn.style.height = 40;
+            preview3DBtn.style.paddingLeft = 18;
+            preview3DBtn.style.paddingRight = 18;
+            preview3DBtn.style.fontSize = 12.5f;
+            preview3DBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            preview3DBtn.style.color = CosmicTheme.Hex(0xDDF4FF);
+            preview3DBtn.style.backgroundColor = new Color(0.06f, 0.16f, 0.28f, 0.94f);
+            SetBorderWidth(preview3DBtn.style, 1.4f);
+            SetBorderColor(preview3DBtn.style, CosmicTheme.Cyan);
+            SetBorderRadius(preview3DBtn.style, 6f);
+            footerBtns.Add(preview3DBtn);
+
+            modal.Add(footerBtns);
+            backdrop.Add(modal);
+            return backdrop;
         }
 
         private VisualElement BuildProfessionVerticalBannerCard(
@@ -847,11 +1178,14 @@ namespace PlanetDiscover.Presentation.UI
             body.style.flexShrink = 1;
             body.style.minHeight = 0;
 
+            _professionSkillHoverModal = BuildProfessionSkillHoverModalHost(pillarCol);
+
             body.Add(BuildProfessionLeftColumn(prof, def, eval, pillarCol, isCurrentActive));
             body.Add(BuildProfessionCenter3DColumn(prof, def, pillarCol));
             body.Add(BuildProfessionRightRadarColumn(prof, def, pillarCol));
 
             root.Add(body);
+            root.Add(_professionSkillHoverModal);
             host.Add(root);
         }
 
@@ -884,18 +1218,21 @@ namespace PlanetDiscover.Presentation.UI
             pillarLbl.style.letterSpacing = 1.4f;
             pillarLbl.style.color = pillarCol;
             pillarLbl.style.marginBottom = 4;
+            ApplyReadableTextShadow(pillarLbl);
 
             var roleLbl = new Label(prof.RoleTitlePt);
             roleLbl.style.fontSize = 16;
             roleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             roleLbl.style.color = CosmicTheme.TextTitle;
             roleLbl.style.marginBottom = 6;
+            ApplyReadableTextShadow(roleLbl);
 
             var originLbl = new Label(def.CosmicOrigin);
             originLbl.style.fontSize = 12.5f;
-            originLbl.style.color = CosmicTheme.Hex(0xC5D5EA);
+            originLbl.style.color = CosmicTheme.Hex(0xDCE8FA);
             originLbl.style.whiteSpace = WhiteSpace.Normal;
             originLbl.style.marginBottom = 10;
+            ApplyReadableTextShadow(originLbl);
 
             loreCard.Add(pillarLbl);
             loreCard.Add(roleLbl);
@@ -909,11 +1246,13 @@ namespace PlanetDiscover.Presentation.UI
                 eqTitle.style.letterSpacing = 1.1f;
                 eqTitle.style.color = CosmicTheme.Gold;
                 eqTitle.style.marginBottom = 3;
+                ApplyReadableTextShadow(eqTitle);
 
                 var eqList = new Label(string.Join(" · ", def.AllowedEquipment));
                 eqList.style.fontSize = 11.5f;
-                eqList.style.color = CosmicTheme.TextMuted;
+                eqList.style.color = CosmicTheme.Hex(0xC8D8EC);
                 eqList.style.whiteSpace = WhiteSpace.Normal;
+                ApplyReadableTextShadow(eqList);
 
                 loreCard.Add(eqTitle);
                 loreCard.Add(eqList);
@@ -932,15 +1271,17 @@ namespace PlanetDiscover.Presentation.UI
                 lockHeader.style.letterSpacing = 1.2f;
                 lockHeader.style.color = CosmicTheme.Hex(0xFFB37A);
                 lockHeader.style.marginBottom = 8;
+                ApplyReadableTextShadow(lockHeader);
                 lockCard.Add(lockHeader);
 
                 if (eval.TrialQuest != null)
                 {
                     var qDesc = new Label(eval.TrialQuest.Description);
                     qDesc.style.fontSize = 12;
-                    qDesc.style.color = CosmicTheme.Hex(0xDCE6F5);
+                    qDesc.style.color = CosmicTheme.Hex(0xE8F0FC);
                     qDesc.style.whiteSpace = WhiteSpace.Normal;
                     qDesc.style.marginBottom = 8;
+                    ApplyReadableTextShadow(qDesc);
                     lockCard.Add(qDesc);
 
                     // Barra de progresso da Provação
@@ -974,12 +1315,14 @@ namespace PlanetDiscover.Presentation.UI
                     mark.style.color = req.Satisfied ? EmeraldGlow : CosmicTheme.Hex(0xFF8A65);
                     mark.style.marginRight = 8;
                     mark.style.flexShrink = 0;
+                    ApplyReadableTextShadow(mark);
 
                     var txt = new Label(req.LabelPt);
                     txt.style.fontSize = 12;
-                    txt.style.color = req.Satisfied ? CosmicTheme.Hex(0xA8F0C4) : CosmicTheme.TextTitle;
+                    txt.style.color = req.Satisfied ? CosmicTheme.Hex(0xA8F0C4) : CosmicTheme.Hex(0xF0F5FF);
                     txt.style.whiteSpace = WhiteSpace.Normal;
                     txt.style.flexShrink = 1;
+                    ApplyReadableTextShadow(txt);
 
                     reqRow.Add(mark);
                     reqRow.Add(txt);
@@ -1208,12 +1551,14 @@ namespace PlanetDiscover.Presentation.UI
 
             col.Add(stageHost);
 
-            // Base do Centro (igual ao Print 4!): Nome + Arcano + 5 ícones de Habilidades + 3 barras numéricas
+            // Base do Centro: Nome + Arcano + 5 Habilidades GRANDES, CENTRALIZADAS e ESPAÇADAS (sem status redundantes!)
+            // Ao passar o mouse sobre qualquer habilidade, abre o Modal Flutuante de Alerta explicando tudo que ela faz.
             var baseCard = CreateProfessionPanelCard(pillarCol, "profession_center_skills_bar", withLoreFrame: false);
-            CosmicUi.SetPadding(baseCard, 10, 14);
+            CosmicUi.SetPadding(baseCard, 12, 16);
             baseCard.style.width = Length.Percent(100);
             baseCard.style.flexShrink = 0;
             baseCard.style.marginTop = 8;
+            baseCard.style.alignItems = Align.Center;
 
             var nameHeader = new Label($"{def.Name.ToUpperInvariant()} — ARCANO {ArcanaProfessionCatalog.ToRomanArcana(def.ArcanaNumber)}");
             nameHeader.style.fontSize = 19;
@@ -1221,37 +1566,45 @@ namespace PlanetDiscover.Presentation.UI
             nameHeader.style.letterSpacing = 1.6f;
             nameHeader.style.color = CosmicTheme.Hex(0xFFE9A8);
             nameHeader.style.unityTextAlign = TextAnchor.MiddleCenter;
-            nameHeader.style.marginBottom = 8;
+            nameHeader.style.marginBottom = 2;
+            ApplyReadableTextShadow(nameHeader);
             baseCard.Add(nameHeader);
 
-            var bottomRow = new VisualElement();
-            bottomRow.style.flexDirection = FlexDirection.Row;
-            bottomRow.style.alignItems = Align.Center;
-            bottomRow.style.justifyContent = Justify.SpaceBetween;
+            var hoverHint = new Label("Passe o mouse sobre uma habilidade para ver detalhes completos");
+            hoverHint.style.fontSize = 10.5f;
+            hoverHint.style.color = CosmicTheme.Hex(0x9FB5D1);
+            hoverHint.style.unityTextAlign = TextAnchor.MiddleCenter;
+            hoverHint.style.marginBottom = 10;
+            ApplyReadableTextShadow(hoverHint);
+            baseCard.Add(hoverHint);
 
-            // 5 Ícones quadrados das habilidades principais da classe
+            // 5 Ícones GRANDES (68×68), CENTRALIZADOS e bem ESPAÇADOS
             var skillsRow = new VisualElement { name = "profession_skills_icons_row" };
             skillsRow.style.flexDirection = FlexDirection.Row;
             skillsRow.style.alignItems = Align.Center;
+            skillsRow.style.justifyContent = Justify.Center;
+            skillsRow.style.width = Length.Percent(100);
             int skillCount = def.ActiveSkills != null ? Mathf.Min(5, def.ActiveSkills.Count) : 0;
             for (int i = 0; i < skillCount; i++)
             {
                 var sk = def.ActiveSkills[i];
-                var skSlot = new VisualElement { name = "profession_skill_icon_" + sk.Id };
-                skSlot.style.width = 52;
-                skSlot.style.height = 52;
-                skSlot.style.marginRight = i < skillCount - 1 ? 8 : 0;
-                skSlot.style.backgroundColor = new Color(0.03f, 0.06f, 0.14f, 0.95f);
-                SetBorderWidth(skSlot.style, 1.5f);
-                SetBorderColor(skSlot.style, new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.85f));
-                SetBorderRadius(skSlot.style, 7f);
-                skSlot.style.overflow = Overflow.Hidden;
-                skSlot.tooltip = $"{sk.Name} (Custo: {sk.MpCost} MP · Nível {sk.RequiredLevel})\n{sk.Mechanics}";
-
                 var node = SkillTreeSystem.GetNode(sk.Id);
                 Texture2D skTex = ResolveSkillIconTexture(node)
                                   ?? Resources.Load<Texture2D>($"Textures/UI/Skills/{sk.Id}")
                                   ?? Resources.Load<Texture2D>(SkillTreeSystem.ResolveUniqueSkillThumbnailPath(sk.Id));
+
+                var skSlot = new VisualElement { name = "profession_skill_icon_" + sk.Id };
+                skSlot.style.width = 68;
+                skSlot.style.height = 68;
+                skSlot.style.marginLeft = 10;
+                skSlot.style.marginRight = 10;
+                skSlot.style.backgroundColor = new Color(0.03f, 0.06f, 0.14f, 0.96f);
+                SetBorderWidth(skSlot.style, 2.0f);
+                Color normalBorder = new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.85f);
+                SetBorderColor(skSlot.style, normalBorder);
+                SetBorderRadius(skSlot.style, 9f);
+                skSlot.style.overflow = Overflow.Hidden;
+
                 if (skTex != null)
                 {
                     skSlot.style.backgroundImage = new StyleBackground(skTex);
@@ -1262,29 +1615,162 @@ namespace PlanetDiscover.Presentation.UI
                     var fallbackLbl = new Label(sk.Name.Length >= 2 ? sk.Name.Substring(0, 2).ToUpperInvariant() : "★");
                     fallbackLbl.style.flexGrow = 1;
                     fallbackLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
-                    fallbackLbl.style.fontSize = 14;
+                    fallbackLbl.style.fontSize = 18;
                     fallbackLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                     fallbackLbl.style.color = pillarCol;
+                    ApplyReadableTextShadow(fallbackLbl);
                     skSlot.Add(fallbackLbl);
                 }
+
+                // Hover: destaca o ícone e abre o Modal Flutuante Cósmico (estilo Text Alert AAA) com tudo sobre a habilidade
+                var capturedSk = sk;
+                var capturedNode = node;
+                var capturedTex = skTex;
+                var capturedSlot = skSlot;
+                skSlot.RegisterCallback<PointerEnterEvent>(_ =>
+                {
+                    SetBorderColor(capturedSlot.style, CosmicTheme.Gold);
+                    SetBorderWidth(capturedSlot.style, 2.6f);
+                    ShowProfessionSkillHoverModal(capturedSk, capturedNode, capturedTex, pillarCol);
+                });
+                skSlot.RegisterCallback<PointerLeaveEvent>(_ =>
+                {
+                    SetBorderColor(capturedSlot.style, normalBorder);
+                    SetBorderWidth(capturedSlot.style, 2.0f);
+                    HideProfessionSkillHoverModal();
+                });
+
                 skillsRow.Add(skSlot);
             }
-            bottomRow.Add(skillsRow);
-
-            // 3 barras compactas à direita dos ícones (igual ao Print 4!)
-            var miniBars = new VisualElement();
-            miniBars.style.flexDirection = FlexDirection.Column;
-            miniBars.style.justifyContent = Justify.Center;
-            miniBars.style.minWidth = 152;
-            miniBars.style.marginLeft = 12;
-            miniBars.Add(CreateDetailCompactStatRow("Vida", prof.DefaultMaxHp, 290f, CosmicTheme.Gold));
-            miniBars.Add(CreateDetailCompactStatRow("Ataque", Mathf.Max(prof.DefaultAtk, prof.DefaultMag), 58f, CosmicTheme.Cyan));
-            miniBars.Add(CreateDetailCompactStatRow("Defesa", prof.DefaultDef, 34f, CosmicTheme.Hex(0xC2D4EA)));
-            bottomRow.Add(miniBars);
-
-            baseCard.Add(bottomRow);
+            baseCard.Add(skillsRow);
             col.Add(baseCard);
             return col;
+        }
+
+        private static VisualElement BuildProfessionSkillHoverModalHost(Color accent)
+        {
+            var box = new VisualElement { name = "profession_skill_hover_modal", pickingMode = PickingMode.Ignore };
+            box.style.position = Position.Absolute;
+            box.style.left = Length.Percent(24);
+            box.style.right = Length.Percent(24);
+            box.style.bottom = 148;
+            box.style.display = DisplayStyle.None;
+            box.style.flexDirection = FlexDirection.Column;
+            box.style.backgroundColor = new Color(0.015f, 0.026f, 0.068f, 0.97f);
+            SetBorderWidth(box.style, 2.0f);
+            SetBorderColor(box.style, CosmicTheme.Hex(0xE8C870));
+            SetBorderRadius(box.style, 10f);
+            CosmicUi.SetPadding(box, 14, 18);
+            return box;
+        }
+
+        private void ShowProfessionSkillHoverModal(
+            ArcanaSkillEntry sk,
+            SkillTreeNodeDefinition node,
+            Texture2D iconTex,
+            Color pillarCol)
+        {
+            if (_professionSkillHoverModal == null || sk == null) return;
+            _professionSkillHoverModal.Clear();
+
+            // Cabeçalho do Alerta: Ícone 48×48 + Nome + Tags (MP / Nível / Cooldown / Tipo)
+            var top = new VisualElement { pickingMode = PickingMode.Ignore };
+            top.style.flexDirection = FlexDirection.Row;
+            top.style.alignItems = Align.Center;
+            top.style.marginBottom = 8;
+
+            var iconBox = new VisualElement { pickingMode = PickingMode.Ignore };
+            iconBox.style.width = 48;
+            iconBox.style.height = 48;
+            iconBox.style.marginRight = 12;
+            iconBox.style.flexShrink = 0;
+            iconBox.style.backgroundColor = new Color(0.03f, 0.06f, 0.14f, 0.96f);
+            SetBorderWidth(iconBox.style, 1.8f);
+            SetBorderColor(iconBox.style, CosmicTheme.Gold);
+            SetBorderRadius(iconBox.style, 7f);
+            iconBox.style.overflow = Overflow.Hidden;
+            if (iconTex != null)
+            {
+                iconBox.style.backgroundImage = new StyleBackground(iconTex);
+                iconBox.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+            }
+            top.Add(iconBox);
+
+            var titleCol = new VisualElement { pickingMode = PickingMode.Ignore };
+            titleCol.style.flexDirection = FlexDirection.Column;
+            titleCol.style.flexGrow = 1;
+
+            var titleLbl = new Label(sk.Name);
+            titleLbl.style.fontSize = 16;
+            titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            titleLbl.style.color = CosmicTheme.Hex(0xFFE9A8);
+            titleLbl.style.marginBottom = 3;
+            ApplyReadableTextShadow(titleLbl);
+            titleCol.Add(titleLbl);
+
+            string kindTag = (node != null && node.IsCapstone)
+                ? "SUPREMA"
+                : ((node != null && node.Kind == SkillKind.Passive) ? "PASSIVA" : "ATIVA");
+            string costTag = sk.MpCost > 0 ? $"Custo: {sk.MpCost} MP" : "Sem custo de MP";
+            float cdSec = sk.CooldownSeconds;
+            string cdTag = cdSec > 0.05f ? $"Recarga: {cdSec:0.#}s" : "Recarga: 0s";
+            string lvTag = $"Nível {Mathf.Max(1, sk.RequiredLevel)}";
+
+            var metaLbl = new Label($"[{kindTag}]  ·  {lvTag}  ·  {costTag}  ·  {cdTag}");
+            metaLbl.style.fontSize = 11.5f;
+            metaLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            metaLbl.style.color = CosmicTheme.Cyan;
+            metaLbl.style.whiteSpace = WhiteSpace.Normal;
+            ApplyReadableTextShadow(metaLbl);
+            titleCol.Add(metaLbl);
+
+            top.Add(titleCol);
+            _professionSkillHoverModal.Add(top);
+
+            // Divisória luminosa
+            var sep = new VisualElement { pickingMode = PickingMode.Ignore };
+            sep.style.height = 1;
+            sep.style.width = Length.Percent(100);
+            sep.style.backgroundColor = new Color(0.92f, 0.78f, 0.42f, 0.40f);
+            sep.style.marginBottom = 8;
+            _professionSkillHoverModal.Add(sep);
+
+            // Descrição completa do que a habilidade faz
+            string fullDesc = !string.IsNullOrWhiteSpace(sk.Mechanics)
+                ? sk.Mechanics
+                : (node != null && !string.IsNullOrWhiteSpace(node.DescriptionPt) ? node.DescriptionPt : "Habilidade exclusiva desta profissão arcana.");
+            var descLbl = new Label(fullDesc);
+            descLbl.style.fontSize = 13;
+            descLbl.style.color = CosmicTheme.Hex(0xEDF4FF);
+            descLbl.style.whiteSpace = WhiteSpace.Normal;
+            ApplyReadableTextShadow(descLbl);
+            _professionSkillHoverModal.Add(descLbl);
+
+            if (node != null && (node.RangeMax > 0 || node.Element != ElementType.Physical))
+            {
+                string extra = "";
+                if (node.RangeMax > 0) extra += $"Alcance: {node.RangeMin}–{node.RangeMax}m";
+                if (node.Element != ElementType.Physical) extra += (extra.Length > 0 ? "  ·  " : "") + $"Elemento: {ElementDisplayNames.Pt(node.Element)}";
+                if (node.BasePowerMultiplier > 0.01f) extra += (extra.Length > 0 ? "  ·  " : "") + $"Multiplicador base: ×{node.BasePowerMultiplier:0.00}";
+                if (!string.IsNullOrEmpty(extra))
+                {
+                    var extraLbl = new Label(extra);
+                    extraLbl.style.fontSize = 11.5f;
+                    extraLbl.style.color = CosmicTheme.Hex(0xB8CBE3);
+                    extraLbl.style.marginTop = 6;
+                    ApplyReadableTextShadow(extraLbl);
+                    _professionSkillHoverModal.Add(extraLbl);
+                }
+            }
+
+            _professionSkillHoverModal.style.display = DisplayStyle.Flex;
+            RuntimeEnglishTextTranslator.ApplyToVisualTree(_professionSkillHoverModal, GameSettingsManager.CurrentLanguage);
+        }
+
+        private void HideProfessionSkillHoverModal()
+        {
+            if (_professionSkillHoverModal != null)
+                _professionSkillHoverModal.style.display = DisplayStyle.None;
         }
 
         private static Button MakeCompactRotateButton(string text, Action onClick)
@@ -1298,45 +1784,6 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.marginRight = 4;
             btn.style.fontSize = 11;
             return btn;
-        }
-
-        private static VisualElement CreateDetailCompactStatRow(string label, int val, float maxVal, Color col)
-        {
-            var row = new VisualElement();
-            row.style.flexDirection = FlexDirection.Row;
-            row.style.alignItems = Align.Center;
-            row.style.marginBottom = 3;
-
-            var lbl = new Label(label);
-            lbl.style.width = 48;
-            lbl.style.fontSize = 10.5f;
-            lbl.style.color = CosmicTheme.TextMuted;
-
-            var track = new VisualElement();
-            track.style.flexGrow = 1;
-            track.style.height = 6;
-            track.style.backgroundColor = new Color(0.05f, 0.08f, 0.16f, 0.90f);
-            SetBorderRadius(track.style, 3f);
-            track.style.overflow = Overflow.Hidden;
-            track.style.marginRight = 6;
-
-            var fill = new VisualElement();
-            fill.style.height = Length.Percent(100);
-            fill.style.width = Length.Percent(Mathf.Clamp01(val / Mathf.Max(1f, maxVal)) * 100f);
-            fill.style.backgroundColor = col;
-            track.Add(fill);
-
-            var num = new Label(val.ToString());
-            num.style.width = 28;
-            num.style.fontSize = 11;
-            num.style.unityFontStyleAndWeight = FontStyle.Bold;
-            num.style.unityTextAlign = TextAnchor.MiddleRight;
-            num.style.color = CosmicTheme.TextTitle;
-
-            row.Add(lbl);
-            row.Add(track);
-            row.Add(num);
-            return row;
         }
 
         // =========================================================================
@@ -1356,45 +1803,62 @@ namespace PlanetDiscover.Presentation.UI
             col.style.flexBasis = 0;
             col.style.minWidth = 290;
             col.style.overflow = Overflow.Hidden;
-            CosmicSkin.Attach(col, CosmicSurface.Panel, pillarCol).Chamfer = 10f;
 
             var radarFrameTex = Resources.Load<Texture2D>(ProfArtRoot + "frame_radar_panel");
             bool hasRadarFrame = radarFrameTex != null;
             if (hasRadarFrame)
             {
-                col.style.paddingTop = 34;
-                col.style.paddingBottom = 20;
-                col.style.paddingLeft = 22;
-                col.style.paddingRight = 22;
+                // Sem borda rosa nem fundo externo: mantém APENAS o modal com a moldura de pedra esculpida!
+                col.style.backgroundColor = Color.clear;
+                SetBorderWidth(col.style, 0f);
+                col.style.paddingTop = 28;
+                col.style.paddingBottom = 22;
+                col.style.paddingLeft = 24;
+                col.style.paddingRight = 24;
+
+                // Sombra interna suave dentro da janela de pedra para destacar o radar e os textos
+                var innerScrim = new VisualElement { pickingMode = PickingMode.Ignore };
+                innerScrim.style.position = Position.Absolute;
+                innerScrim.style.left = Length.Percent(8);
+                innerScrim.style.right = Length.Percent(8);
+                innerScrim.style.top = Length.Percent(6);
+                innerScrim.style.bottom = Length.Percent(5);
+                innerScrim.style.backgroundColor = new Color(0.012f, 0.018f, 0.044f, 0.80f);
+                SetBorderRadius(innerScrim.style, 6f);
+                col.Add(innerScrim);
 
                 var frameBg = new VisualElement { pickingMode = PickingMode.Ignore };
                 frameBg.style.position = Position.Absolute;
                 frameBg.style.left = 0; frameBg.style.top = 0; frameBg.style.right = 0; frameBg.style.bottom = 0;
                 frameBg.style.backgroundImage = new StyleBackground(radarFrameTex);
                 frameBg.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
-                frameBg.style.opacity = 0.94f;
+                frameBg.style.opacity = 0.98f;
                 col.Add(frameBg);
             }
             else
             {
+                CosmicSkin.Attach(col, CosmicSurface.Panel, pillarCol).Chamfer = 10f;
+                col.Add(CreateDarkCardShadowScrim(0.86f, 8f));
                 CosmicUi.SetPadding(col, 14, 14);
             }
 
-            // Topo ornamentado (igual ao Print 5: ——— GUARDIÃO DO EQUILÍBRIO ———)
+            // Topo ornamentado (igual ao Print 5: ✦ GUARDIÃO DO EQUILÍBRIO ✦)
             var topTitle = new Label($"✦  {prof.PillarSubtitlePt}  ✦");
             topTitle.style.fontSize = 14;
             topTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
             topTitle.style.letterSpacing = 1.6f;
-            topTitle.style.color = CosmicTheme.Hex(0xECCE86);
+            topTitle.style.color = CosmicTheme.Hex(0xF5D992);
             topTitle.style.unityTextAlign = TextAnchor.MiddleCenter;
-            topTitle.style.marginBottom = 4;
+            topTitle.style.marginBottom = hasRadarFrame ? 24 : 4;
+            ApplyReadableTextShadow(topTitle);
             col.Add(topTitle);
 
             var subCap = new Label($"ATRIBUTOS PADRÃO · {ArcanaProfessionCatalog.TierLabelPt(prof.UnlockTier)}");
             subCap.style.fontSize = 10.5f;
-            subCap.style.color = CosmicTheme.TextMuted;
+            subCap.style.color = CosmicTheme.Hex(0xC8D8EC);
             subCap.style.unityTextAlign = TextAnchor.MiddleCenter;
             subCap.style.marginBottom = 6;
+            ApplyReadableTextShadow(subCap);
             col.Add(subCap);
 
             // Roda Radar Hexagonal (6 eixos: Ataque, Defesa, Mobilidade, Controle, Energia, Dificuldade)
@@ -1454,10 +1918,11 @@ namespace PlanetDiscover.Presentation.UI
 
             var scalingNote = new Label("Quanto mais avançada e difícil de desbloquear a profissão, maiores os atributos padrão concedidos ao herói.");
             scalingNote.style.fontSize = 10.5f;
-            scalingNote.style.color = CosmicTheme.TextMuted;
+            scalingNote.style.color = CosmicTheme.Hex(0xC2D4EA);
             scalingNote.style.unityTextAlign = TextAnchor.MiddleCenter;
             scalingNote.style.whiteSpace = WhiteSpace.Normal;
             scalingNote.style.marginTop = 6;
+            ApplyReadableTextShadow(scalingNote);
             col.Add(scalingNote);
 
             return col;
@@ -1469,9 +1934,10 @@ namespace PlanetDiscover.Presentation.UI
             lbl.style.position = Position.Absolute;
             lbl.style.fontSize = 11.5f;
             lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            lbl.style.color = CosmicTheme.Hex(0xDDE6F4);
+            lbl.style.color = CosmicTheme.Hex(0xE8F0FC);
             lbl.style.unityTextAlign = align;
             lbl.style.whiteSpace = WhiteSpace.NoWrap;
+            ApplyReadableTextShadow(lbl);
 
             if (align == TextAnchor.UpperCenter || align == TextAnchor.LowerCenter)
             {
@@ -1512,12 +1978,14 @@ namespace PlanetDiscover.Presentation.UI
 
             var l = new Label(label);
             l.style.fontSize = 11;
-            l.style.color = CosmicTheme.TextMuted;
+            l.style.color = CosmicTheme.Hex(0xD2E0F4);
+            ApplyReadableTextShadow(l);
 
             var v = new Label(value);
             v.style.fontSize = 13;
             v.style.unityFontStyleAndWeight = FontStyle.Bold;
             v.style.color = accent;
+            ApplyReadableTextShadow(v);
 
             pill.Add(l);
             pill.Add(v);
@@ -1654,6 +2122,8 @@ namespace PlanetDiscover.Presentation.UI
         private static VisualElement CreateProfessionPanelCard(Color accent, string name, bool withLoreFrame)
         {
             var card = CosmicUi.Panel(accent, name);
+            // Camada escura de sombra interna para máxima legibilidade de todos os textos sobre o fundo cósmico
+            card.Add(CreateDarkCardShadowScrim(0.90f, 8f));
             var loreFrameTex = withLoreFrame ? Resources.Load<Texture2D>(ProfArtRoot + "frame_lore_panel") : null;
             if (loreFrameTex != null)
             {

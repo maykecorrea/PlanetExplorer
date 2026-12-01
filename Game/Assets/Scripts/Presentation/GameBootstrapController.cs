@@ -272,19 +272,69 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        public const string FirstLaunchOpeningVideoSeenPrefKey = "PD_FirstLaunchOpeningVideoSeen_v1";
+        private bool _watchedOpeningVideoThisSession;
+
+        public static bool HasWatchedFirstLaunchOpeningVideo()
+        {
+            return PlayerPrefs.GetInt(FirstLaunchOpeningVideoSeenPrefKey, 0) == 1;
+        }
+
+        public static void MarkFirstLaunchOpeningVideoWatched()
+        {
+            PlayerPrefs.SetInt(FirstLaunchOpeningVideoSeenPrefKey, 1);
+            PlayerPrefs.Save();
+        }
+
+        public static void ResetFirstLaunchOpeningVideoFlagForTests()
+        {
+            PlayerPrefs.DeleteKey(FirstLaunchOpeningVideoSeenPrefKey);
+        }
+
+        /// <summary>
+        /// Regra da 1ª vez que o jogador acessa o jogo:
+        /// na primeira execução, toca automaticamente o vídeo de abertura (PT-BR apenas para BR; EN para todos os demais idiomas).
+        /// Em acessos seguintes, segue direto ao Login.
+        /// </summary>
+        public static bool ShouldPlayFirstLaunchOpeningVideo(bool alreadyWatched, bool isPlaying, bool isBatchMode)
+        {
+            return !alreadyWatched && isPlaying && !isBatchMode;
+        }
+
         public void OnStartupLanguageConfirmed(GameLanguage selectedLanguage)
         {
             GameSettingsManager.SetLanguage(selectedLanguage);
             Session?.SetLanguage(selectedLanguage);
             RuntimeEnglishTextTranslator.EnsureGlobal();
             RuntimeEnglishTextTranslator.ApplyNow(selectedLanguage);
-            // O vídeo de abertura/prólogo agora toca no começo do Novo Jogo (Criação do Herói → Vídeo → Nave em Khar-Dûn → Tutorial).
+
+            if (ShouldPlayFirstLaunchOpeningVideo(HasWatchedFirstLaunchOpeningVideo(), Application.isPlaying, Application.isBatchMode))
+            {
+                MarkFirstLaunchOpeningVideoWatched();
+                _watchedOpeningVideoThisSession = true;
+                _openingVideoInProgress = true;
+                ExclusiveUI?.ThemeManager?.CloseAll();
+                BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(true);
+                AudioManager?.PlayBgm(GameBgmTrack.None, immediate: true);
+                AudioManager?.SetBgmSuspended(true);
+
+                if (_openingVideoOverlay == null)
+                    _openingVideoOverlay = GetComponent<CutsceneVideoOverlayController>() ?? gameObject.AddComponent<CutsceneVideoOverlayController>();
+
+                _openingVideoOverlay.TryPlayOpeningVideo(
+                    selectedLanguage,
+                    _ => FinishOpeningSequenceAndOpenLogin(),
+                    hideHud: true);
+                return;
+            }
+
             FinishOpeningSequenceAndOpenLogin();
         }
 
         private void FinishOpeningSequenceAndOpenLogin()
         {
             _openingVideoInProgress = false;
+            BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(false);
             AudioManager?.SetBgmSuspended(false);
             AudioManager?.PlayBgm(GameBgmTrack.MainMenu);
             ExclusiveUI?.ThemeManager?.OpenExclusive(ExclusivePanelId.Login);
@@ -293,6 +343,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>
         /// Prólogo 100% vídeo (sem tela de conversa, sem botões de texto e sem BGM):
         /// Começo (Criação do Herói) → Vídeo do Prólogo → Cena da Nave Caída em Khar-Dûn (`Scene_KharDun_CenarioA`) → Tutorial.
+        /// Se o jogador acabou de assistir ao vídeo de abertura na 1ª entrada desta sessão, segue direto para Khar-Dûn sem repetir!
         /// </summary>
         public void PlayPrologueVideoAndStartChapter01()
         {
@@ -308,11 +359,14 @@ namespace PlanetDiscover.Presentation
             AudioManager?.PlayBgm(GameBgmTrack.None, immediate: true);
             AudioManager?.SetBgmSuspended(true);
 
-            if (!Application.isPlaying)
+            if (!Application.isPlaying || _watchedOpeningVideoThisSession)
             {
                 FinishPrologueVideoAndStartChapter01();
                 return;
             }
+
+            MarkFirstLaunchOpeningVideoWatched();
+            _watchedOpeningVideoThisSession = true;
 
             if (_openingVideoOverlay == null)
                 _openingVideoOverlay = GetComponent<CutsceneVideoOverlayController>() ?? gameObject.AddComponent<CutsceneVideoOverlayController>();
@@ -2481,7 +2535,7 @@ namespace PlanetDiscover.Presentation
                     }
                     else if (sl.HasSkill)
                     {
-                        ExclusiveUI?.Feedback?.ShowToast($"{sl.DisplayName} desbloqueia no Nível {sl.RequiredLevel}.", CombatFeedbackStyle.NormalDamage, 1.8f);
+                        ExclusiveUI?.Feedback?.ShowToast(sl.LockReasonPt, CombatFeedbackStyle.NormalDamage, 1.8f);
                     }
                 }
                 _hud?.RefreshAll();
