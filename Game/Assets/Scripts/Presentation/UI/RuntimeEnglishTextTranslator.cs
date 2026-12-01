@@ -1,7 +1,7 @@
 using System;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using PlanetDiscover.Core;
-using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -29,6 +29,23 @@ namespace PlanetDiscover.Presentation.UI
 
         private const float SweepIntervalSeconds = 0.10f;
         private static readonly ConditionalWeakTable<object, TrackedEntry> Tracked = new ConditionalWeakTable<object, TrackedEntry>();
+        private static bool _tmpReflectionResolved;
+        private static Type _tmpTextType;
+        private static PropertyInfo _tmpTextProperty;
+        private static Type _tmpInputFieldType;
+        private static PropertyInfo _tmpInputTextComponentProperty;
+
+        private static void EnsureTmpReflection()
+        {
+            if (_tmpReflectionResolved) return;
+            _tmpReflectionResolved = true;
+            _tmpTextType = Type.GetType("TMPro.TMP_Text, Unity.TextMeshPro", throwOnError: false);
+            if (_tmpTextType != null)
+                _tmpTextProperty = _tmpTextType.GetProperty("text", BindingFlags.Public | BindingFlags.Instance);
+            _tmpInputFieldType = Type.GetType("TMPro.TMP_InputField, Unity.TextMeshPro", throwOnError: false);
+            if (_tmpInputFieldType != null)
+                _tmpInputTextComponentProperty = _tmpInputFieldType.GetProperty("textComponent", BindingFlags.Public | BindingFlags.Instance);
+        }
 
         public static RuntimeEnglishTextTranslator Instance { get; private set; }
 
@@ -144,13 +161,16 @@ namespace PlanetDiscover.Presentation.UI
                 ApplyToTextComponent(t, language);
             }
 
-            // 3. TextMeshPro
-            var tmpTexts = FindObjectsByType<TMP_Text>(FindObjectsSortMode.None);
-            for (int i = 0; i < tmpTexts.Length; i++)
+            // 3. TextMeshPro (via reflexão sem dependência rígida de Unity.TextMeshPro no asmdef)
+            EnsureTmpReflection();
+            if (_tmpTextType != null && _tmpTextProperty != null)
             {
-                var t = tmpTexts[i];
-                if (t == null || !t.isActiveAndEnabled) continue;
-                ApplyToTmpComponent(t, language);
+                var tmpObjects = FindObjectsByType(_tmpTextType, FindObjectsSortMode.None);
+                for (int i = 0; i < tmpObjects.Length; i++)
+                {
+                    if (tmpObjects[i] is Behaviour b && b != null && b.isActiveAndEnabled)
+                        ApplyToTmpComponent(b, language);
+                }
             }
         }
 
@@ -261,19 +281,21 @@ namespace PlanetDiscover.Presentation.UI
                 uiText.text = translated;
         }
 
-        public static void ApplyToTmpComponent(TMP_Text tmpText, GameLanguage language)
+        public static void ApplyToTmpComponent(Component tmpText, GameLanguage language)
         {
             if (tmpText == null) return;
+            EnsureTmpReflection();
+            if (_tmpTextType == null || _tmpTextProperty == null || !_tmpTextType.IsInstanceOfType(tmpText)) return;
             if (IsInsideEditableTmpInputField(tmpText)) return;
 
-            string current = tmpText.text;
+            string current = _tmpTextProperty.GetValue(tmpText) as string;
             if (string.IsNullOrEmpty(current)) return;
 
             var entry = Tracked.GetOrCreateValue(tmpText);
             if (LocalizationCatalog.IsPortuguese(language))
             {
                 if (entry.OriginalPt != null && string.Equals(current, entry.LastAppliedEn, StringComparison.Ordinal))
-                    tmpText.text = entry.OriginalPt;
+                    _tmpTextProperty.SetValue(tmpText, entry.OriginalPt);
                 return;
             }
 
@@ -284,7 +306,7 @@ namespace PlanetDiscover.Presentation.UI
             string translated = EnglishTextCatalog.Translate(current);
             entry.LastAppliedEn = translated;
             if (!string.Equals(current, translated, StringComparison.Ordinal))
-                tmpText.text = translated;
+                _tmpTextProperty.SetValue(tmpText, translated);
         }
 
         private static bool IsInsideEditableInputField(Text uiText)
@@ -293,10 +315,12 @@ namespace PlanetDiscover.Presentation.UI
             return input != null && input.textComponent == uiText;
         }
 
-        private static bool IsInsideEditableTmpInputField(TMP_Text tmpText)
+        private static bool IsInsideEditableTmpInputField(Component tmpText)
         {
-            var input = tmpText.GetComponentInParent<TMP_InputField>();
-            return input != null && input.textComponent == tmpText;
+            if (_tmpInputFieldType == null || _tmpInputTextComponentProperty == null) return false;
+            var input = tmpText.GetComponentInParent(_tmpInputFieldType);
+            if (input == null) return false;
+            return ReferenceEquals(_tmpInputTextComponentProperty.GetValue(input), tmpText);
         }
     }
 }
