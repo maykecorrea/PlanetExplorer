@@ -262,7 +262,7 @@ namespace PlanetDiscover.Presentation
                 _mat.SetColor("_Color", Color.white);
 
                 // Paleta harmônica da aura por contexto:
-                // Combate = fogo/ciano intenso | Movimento = ciano/violeta calmo | Mão UI = ciano/ouro suave | Interação = ouro/ciano brilhante
+                // Combate / Movimento = ciano/violeta celestial | Mão UI = ciano-safira etéreo (combina com a gema da luva) | Interação = ciano/ouro luminoso
                 switch (mode)
                 {
                     case CursorVisualMode.Combat:
@@ -270,13 +270,16 @@ namespace PlanetDiscover.Presentation
                         _mat.SetColor("_AccentColor", GameCursorTheme.AccentMana);
                         break;
                     case CursorVisualMode.UiHand:
+                        _mat.SetColor("_CoreColor", new Color(0.32f, 0.86f, 1.00f, 1f));
+                        _mat.SetColor("_AccentColor", new Color(0.36f, 0.48f, 1.00f, 1f));
+                        break;
                     case CursorVisualMode.UiHandGrab:
-                        _mat.SetColor("_CoreColor", new Color(0.42f, 0.88f, 1.00f, 1f));
-                        _mat.SetColor("_AccentColor", new Color(0.98f, 0.80f, 0.34f, 1f));
+                        _mat.SetColor("_CoreColor", new Color(0.44f, 0.92f, 1.00f, 1f));
+                        _mat.SetColor("_AccentColor", new Color(0.48f, 0.54f, 1.00f, 1f));
                         break;
                     case CursorVisualMode.Interact:
-                        _mat.SetColor("_CoreColor", new Color(1.00f, 0.84f, 0.32f, 1f));
-                        _mat.SetColor("_AccentColor", new Color(0.36f, 0.96f, 1.00f, 1f));
+                        _mat.SetColor("_CoreColor", new Color(0.45f, 0.96f, 1.00f, 1f));
+                        _mat.SetColor("_AccentColor", new Color(0.96f, 0.78f, 0.36f, 1f));
                         break;
                     default: // Move
                         _mat.SetColor("_CoreColor", GameCursorTheme.CoreMana);

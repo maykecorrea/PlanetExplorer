@@ -267,18 +267,31 @@ namespace PlanetDiscover.Presentation
             DarkSpawnVfxPool.Prewarm(count);
             var nav = Nav;
             var rng = Session != null ? Session.Rng : new System.Random(77);
+            Vector3 heroAnchor = _scene != null ? _scene.ResolveHeroAnchorForSpawn(center) : center;
+            Func<int, int, bool> extraAllowed = _scene != null
+                ? (Func<int, int, bool>)((gx, gy) => _scene.IsTileSafeForAmbushSpawn(gx, gy))
+                : null;
+            var spawnPositions = EnemyRespawnRules.BuildReachableRingSpawnPositions(
+                nav,
+                heroAnchor.x,
+                heroAnchor.z,
+                center.x,
+                center.z,
+                count,
+                extraAllowed,
+                minHeroSeparationMeters: 4.2f,
+                minRingRadiusMeters: 18.5f,
+                ringStepMeters: 1.8f);
+
             int placed = 0;
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < spawnPositions.Count; i++)
             {
                 string species = WaveSpeciesFor(i);
                 var go = AcquireWaveVisual(species, i);
                 if (go == null) continue;
 
-                // anel 7–13 m, ângulo áureo: espalha sem amontoar
-                float ang = i * 2.39996f;
-                float rad = 7f + (i % 4) * 2f;
-                float x = center.x + Mathf.Cos(ang) * rad, z = center.z + Mathf.Sin(ang) * rad;
-                if (!EnemyRespawnRules.TryResolveSpawnPoint(nav, x, z, out x, out z)) { x = center.x + Mathf.Cos(ang) * 6f; z = center.z + Mathf.Sin(ang) * 6f; }
+                float x = spawnPositions[i].x;
+                float z = spawnPositions[i].z;
 
                 int lvl = minLevel + rng.Next(0, Mathf.Max(1, maxLevel - minLevel + 1));
                 var rank = MonsterCombatRank.Soldier;

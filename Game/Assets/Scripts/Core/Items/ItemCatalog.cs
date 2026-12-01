@@ -378,6 +378,23 @@ namespace PlanetDiscover.Core.Items
             AddPot("pot_xp_boost", "Tônico Neural de Sabedoria", "+50% XP e +50% JP por 10 min (6 combates).", 290, weight: 0.30f, reqLv: 2);
             AddPot("pot_crystal_luck", "Elixir Ressonância de Cristal", "+40% Pó de Cristal e +35% Soberanos por 10 min (6 combates).", 310, weight: 0.30f, reqLv: 2);
             AddPot("pot_supreme_anu", "Elixir Supremo da Borboleta de ANU", "Bônus Supremo multi-atributo + Aceleração + Nanoregeneração + 25% XP/JP/Cristal por 6 min!", 950, healHp: 100, rare: true, weight: 0.40f, reqLv: 5);
+
+            Add(new ItemDefinition
+            {
+                Id = "pot_oblivion",
+                Name = "Poção do Esquecimento",
+                Description = "Reinicia todos os atributos salvos de um herói para o valor base (10), devolvendo 100% dos pontos investidos para redistribuir.",
+                Category = ItemCategory.Consumable,
+                BasePrice = 450,
+                MaxStack = 20,
+                IsMedicalSupply = true,
+                IsExtremelyRare = true,
+                Weight = 0.25f,
+                GridWidth = 1,
+                GridHeight = 1,
+                RequiredLevel = 1,
+                ThumbnailResourcePath = "Textures/UI/Items/pot_oblivion"
+            });
         }
 
         private static void RegisterWeaponsAndShields()

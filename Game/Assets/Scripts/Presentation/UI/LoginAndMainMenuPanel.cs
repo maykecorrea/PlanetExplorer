@@ -391,7 +391,6 @@ namespace PlanetDiscover.Presentation.UI
             VoiceLineService.Instance?.Stop();
             if (OnStartPrologueVideoRequested != null)
             {
-                _ui?.CloseAll();
                 OnStartPrologueVideoRequested.Invoke();
                 return;
             }
@@ -1749,8 +1748,16 @@ namespace PlanetDiscover.Presentation.UI
 
             _continueJourneyBtn = CreateStyledButton("CONTINUAR JORNADA  ▸", ButtonVariant.GoldPrimary, () =>
             {
-                _ui.CloseAll();
-                OnContinueGameClicked?.Invoke();
+                if (OnContinueGameClicked != null)
+                {
+                    OnContinueGameClicked.Invoke();
+                    if (_ui != null && _ui.ActivePanel == ExclusivePanelId.MainMenu)
+                        _ui.CloseAll();
+                }
+                else
+                {
+                    _ui?.CloseAll();
+                }
             }, height: 46f);
             ApplyGoldPrimaryButtonArt(_continueJourneyBtn);
             _continueJourneyBtn.style.marginBottom = 8;

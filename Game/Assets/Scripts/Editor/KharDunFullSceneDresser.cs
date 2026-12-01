@@ -381,7 +381,18 @@ namespace PlanetDiscover.EditorTools
                     }
                     case KharDunSocketCategory.Checkpoint:
                     {
-                        lib.SpawnProp("prop_crystal_pedestal", rootArenas.transform, pos, s.YawDegrees, 2.1f, true, true, new Color(0.22f, 0.85f, 1.0f) * 0.9f);
+                        var monoPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(CheckpointMonolithBaker.PrefabPath);
+                        if (monoPrefab != null)
+                        {
+                            var mono = (GameObject)PrefabUtility.InstantiatePrefab(monoPrefab, sockGo.transform);
+                            mono.name = CheckpointMonolithVisual.InstanceName;
+                            mono.transform.localPosition = new Vector3(0f, -0.04f, 0f);
+                            mono.transform.localRotation = Quaternion.identity;
+                        }
+                        else
+                        {
+                            lib.SpawnProp("base_checkpoint_anu", rootArenas.transform, pos, s.YawDegrees, 0.9f, true, true, new Color(0.22f, 0.85f, 1.0f) * 0.9f);
+                        }
                         CreateCrystalPointLight(rootArenas.transform, $"Light_{s.Name}", pos + Vector3.up * 2.8f, new Color(0.28f, 0.88f, 1.0f), 15f, 4.8f);
                         break;
                     }
@@ -427,7 +438,7 @@ namespace PlanetDiscover.EditorTools
                 (20, 7, false), (38, 5, true),   // Norte: C1, MiniBoss C
                 (24, 20, true), (34, 20, false), (43, 20, true), (52, 20, true), // Meio: M1, M2, M3, MiniBoss M
                 (18, 31, false), (29, 38, true), (39, 38, false), (53, 38, true), // Sul: B1, B2, B3, MiniBoss B
-                (14, 21, true), (60, 21, false)  // Bifurcação e Junção
+                (14, 21, true)  // Bifurcação (Junção já possui o Monólito de Checkpoint oficial!)
             };
             for (int i = 0; i < arenaLights.Length; i++)
             {
@@ -668,9 +679,22 @@ namespace PlanetDiscover.EditorTools
                         break;
                     }
                     case KharDunCenarioBSocketCategory.Checkpoint:
-                        lib.SpawnProp("prop_crystal_pedestal", rootPuzzle.transform, pos, 0f, 1.9f, true, true, new Color(0.24f, 0.90f, 1.0f) * 0.95f);
+                    {
+                        var monoPrefabB = AssetDatabase.LoadAssetAtPath<GameObject>(CheckpointMonolithBaker.PrefabPath);
+                        if (monoPrefabB != null)
+                        {
+                            var mono = (GameObject)PrefabUtility.InstantiatePrefab(monoPrefabB, sockGo.transform);
+                            mono.name = CheckpointMonolithVisual.InstanceName;
+                            mono.transform.localPosition = new Vector3(0f, -0.04f, 0f);
+                            mono.transform.localRotation = Quaternion.identity;
+                        }
+                        else
+                        {
+                            lib.SpawnProp("base_checkpoint_anu", rootPuzzle.transform, pos, 0f, 0.9f, true, true, new Color(0.24f, 0.90f, 1.0f) * 0.95f);
+                        }
                         CreateCrystalPointLight(rootPuzzle.transform, "Light_CheckpointB", pos + Vector3.up * 2.6f, new Color(0.26f, 0.92f, 1.0f), 18f, 7.5f);
                         break;
+                    }
 
                     case KharDunCenarioBSocketCategory.CavernEncounterEnemy:
                     case KharDunCenarioBSocketCategory.AmbushStoneMonster:
@@ -862,9 +886,22 @@ namespace PlanetDiscover.EditorTools
                     }
 
                     case KharDunCenarioCSocketCategory.Checkpoint:
-                        lib.SpawnProp("prop_crystal_pedestal", rootKoor.transform, pos, s.YawDegrees, 2.0f, true, true, new Color(0.24f, 0.90f, 1.0f) * 1.0f);
+                    {
+                        var monoPrefabC = AssetDatabase.LoadAssetAtPath<GameObject>(CheckpointMonolithBaker.PrefabPath);
+                        if (monoPrefabC != null)
+                        {
+                            var mono = (GameObject)PrefabUtility.InstantiatePrefab(monoPrefabC, sockGo.transform);
+                            mono.name = CheckpointMonolithVisual.InstanceName;
+                            mono.transform.localPosition = new Vector3(0f, -0.04f, 0f);
+                            mono.transform.localRotation = Quaternion.identity;
+                        }
+                        else
+                        {
+                            lib.SpawnProp("base_checkpoint_anu", rootKoor.transform, pos, s.YawDegrees, 0.9f, true, true, new Color(0.24f, 0.90f, 1.0f) * 1.0f);
+                        }
                         CreateCrystalPointLight(rootKoor.transform, $"Light_{s.Name}", pos + Vector3.up * 3.0f, new Color(0.26f, 0.92f, 1.0f), 20f, 8.5f);
                         break;
+                    }
 
                     case KharDunCenarioCSocketCategory.EncounterEnemy:
                         lib.SpawnProp(s.SuggestedAssetId, rootActors.transform, pos, s.YawDegrees, 1.85f, false, true);

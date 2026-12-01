@@ -325,6 +325,12 @@ namespace PlanetDiscover.Core.Combat
         public int Intelligence = BaseAttributeBaseline;
         public int Dexterity = BaseAttributeBaseline;
         public int Stamina = BaseAttributeBaseline;
+        // Valores confirmados/salvos pelo jogador (depois de salvo, só Poção do Esquecimento reseta!)
+        public int CommittedStrength = BaseAttributeBaseline;
+        public int CommittedIntelligence = BaseAttributeBaseline;
+        public int CommittedDexterity = BaseAttributeBaseline;
+        public int CommittedStamina = BaseAttributeBaseline;
+        public bool HasAttributeCommitBaseline;
         public int UnspentAttributePoints = 0;
         public ElementalResistanceProfile Resistances = new ElementalResistanceProfile();
 
@@ -334,6 +340,60 @@ namespace PlanetDiscover.Core.Combat
         public int StaDelta => Math.Max(0, Stamina - BaseAttributeBaseline);
 
         public float MaxCarryWeightBonus => StrDelta * 2.5f + StaDelta * 1.5f;
+
+        public void EnsureCommittedAttributesBaseline()
+        {
+            if (HasAttributeCommitBaseline) return;
+            CommittedStrength = Math.Max(BaseAttributeBaseline, Strength);
+            CommittedIntelligence = Math.Max(BaseAttributeBaseline, Intelligence);
+            CommittedDexterity = Math.Max(BaseAttributeBaseline, Dexterity);
+            CommittedStamina = Math.Max(BaseAttributeBaseline, Stamina);
+            HasAttributeCommitBaseline = true;
+        }
+
+        public int GetCommittedAttribute(CoreAttributeType attr)
+        {
+            EnsureCommittedAttributesBaseline();
+            switch (attr)
+            {
+                case CoreAttributeType.Strength: return CommittedStrength;
+                case CoreAttributeType.Intelligence: return CommittedIntelligence;
+                case CoreAttributeType.Dexterity: return CommittedDexterity;
+                case CoreAttributeType.Stamina: return CommittedStamina;
+                default: return BaseAttributeBaseline;
+            }
+        }
+
+        public int GetPendingDraftPoints(CoreAttributeType attr) =>
+            Math.Max(0, GetAttribute(attr) - GetCommittedAttribute(attr));
+
+        public int TotalPendingAttributeDraftPoints
+        {
+            get
+            {
+                EnsureCommittedAttributesBaseline();
+                return GetPendingDraftPoints(CoreAttributeType.Strength)
+                     + GetPendingDraftPoints(CoreAttributeType.Intelligence)
+                     + GetPendingDraftPoints(CoreAttributeType.Dexterity)
+                     + GetPendingDraftPoints(CoreAttributeType.Stamina);
+            }
+        }
+
+        public bool HasPendingAttributeDraft => TotalPendingAttributeDraftPoints > 0;
+
+        public int TotalCommittedInvestedPoints
+        {
+            get
+            {
+                EnsureCommittedAttributesBaseline();
+                return Math.Max(0, CommittedStrength - BaseAttributeBaseline)
+                     + Math.Max(0, CommittedIntelligence - BaseAttributeBaseline)
+                     + Math.Max(0, CommittedDexterity - BaseAttributeBaseline)
+                     + Math.Max(0, CommittedStamina - BaseAttributeBaseline);
+            }
+        }
+
+        public int TotalInvestedAttributePoints => StrDelta + IntDelta + DexDelta + StaDelta;
 
         public int GetAttribute(CoreAttributeType attr)
         {
@@ -1583,6 +1643,7 @@ namespace PlanetDiscover.Core.Combat
                 return false;
             }
 
+            unit.EnsureCommittedAttributesBaseline();
             unit.UnspentAttributePoints--;
             string attrKey;
             switch (attr)
@@ -1613,6 +1674,185 @@ namespace PlanetDiscover.Core.Combat
 
             string attrName = LocalizationCatalog.Get(attrKey, language);
             reason = $"{unit.DisplayNameWithStars}: {attrName} +1 ({unit.GetAttribute(attr)}).";
+            return true;
+        }
+
+        /// <summary>
+        /// Reduz 1 ponto AINDA EM RASCUNHO (antes de clicar em Salvar) e devolve para UnspentAttributePoints.
+        /// Pontos já salvos são permanentes e NÃO podem ser reduzidos aqui (exigem Poção do Esquecimento).
+        /// </summary>
+        public static bool RefundPendingAttributePoint(CombatUnitState unit, CoreAttributeType attr, GameLanguage language, out string reason)
+        {
+            if (unit == null)
+            {
+                reason = LocalizationCatalog.T("Unidade inválida.", "Invalid unit.", language);
+                return false;
+            }
+
+            int pending = unit.GetPendingDraftPoints(attr);
+            if (pending <= 0)
+            {
+                reason = LocalizationCatalog.T(
+                    "Pontos já salvos são permanentes! Use uma Poção do Esquecimento para redistribuir.",
+                    "Saved attribute points are permanent! Use a Potion of Oblivion to respec.",
+                    language);
+                return false;
+            }
+
+            string attrKey;
+            switch (attr)
+            {
+                case CoreAttributeType.Strength:
+                    unit.Strength--;
+                    attrKey = "attr.strength";
+                    break;
+                case CoreAttributeType.Intelligence:
+                    unit.Intelligence--;
+                    unit.CurrentMp = Math.Min(unit.CurrentMp, unit.MaxMp);
+                    attrKey = "attr.intelligence";
+                    break;
+                case CoreAttributeType.Dexterity:
+                    unit.Dexterity--;
+                    attrKey = "attr.dexterity";
+                    break;
+                case CoreAttributeType.Stamina:
+                    unit.Stamina--;
+                    unit.CurrentHp = Math.Min(unit.CurrentHp, unit.MaxHp);
+                    attrKey = "attr.stamina";
+                    break;
+                default:
+                    reason = LocalizationCatalog.T("Atributo inválido.", "Invalid attribute.", language);
+                    return false;
+            }
+
+            unit.UnspentAttributePoints++;
+            string attrName = LocalizationCatalog.Get(attrKey, language);
+            reason = $"{unit.DisplayNameWithStars}: {attrName} -1 ({unit.GetAttribute(attr)}).";
+            return true;
+        }
+
+        /// <summary>Descarta todo o rascunho não salvo de atributos e devolve os pontos para redistribuição.</summary>
+        public static bool RevertPendingAttributeDraft(CombatUnitState unit, GameLanguage language, out int revertedCount, out string reason)
+        {
+            revertedCount = 0;
+            if (unit == null)
+            {
+                reason = LocalizationCatalog.T("Unidade inválida.", "Invalid unit.", language);
+                return false;
+            }
+
+            unit.EnsureCommittedAttributesBaseline();
+            revertedCount = unit.TotalPendingAttributeDraftPoints;
+            if (revertedCount <= 0)
+            {
+                reason = LocalizationCatalog.T("Não há pontos pendentes para desfazer.", "No pending draft points to revert.", language);
+                return false;
+            }
+
+            unit.Strength = unit.CommittedStrength;
+            unit.Intelligence = unit.CommittedIntelligence;
+            unit.Dexterity = unit.CommittedDexterity;
+            unit.Stamina = unit.CommittedStamina;
+            unit.CurrentHp = Math.Min(unit.CurrentHp, unit.MaxHp);
+            unit.CurrentMp = Math.Min(unit.CurrentMp, unit.MaxMp);
+            unit.UnspentAttributePoints += revertedCount;
+
+            reason = LocalizationCatalog.T(
+                $"{revertedCount} ponto(s) em rascunho devolvidos para redistribuição.",
+                $"{revertedCount} draft point(s) refunded for redistribution.",
+                language);
+            return true;
+        }
+
+        /// <summary>Salva e confirma permanentemente os pontos colocados. Depois de salvo, apenas Poção do Esquecimento reseta.</summary>
+        public static bool CommitAllocatedAttributes(CombatUnitState unit, GameLanguage language, out int committedCount, out string reason)
+        {
+            committedCount = 0;
+            if (unit == null)
+            {
+                reason = LocalizationCatalog.T("Unidade inválida.", "Invalid unit.", language);
+                return false;
+            }
+
+            unit.EnsureCommittedAttributesBaseline();
+            committedCount = unit.TotalPendingAttributeDraftPoints;
+            if (committedCount <= 0)
+            {
+                reason = LocalizationCatalog.T("Nenhuma alteração nova para salvar.", "No new attribute changes to save.", language);
+                return false;
+            }
+
+            unit.CommittedStrength = unit.Strength;
+            unit.CommittedIntelligence = unit.Intelligence;
+            unit.CommittedDexterity = unit.Dexterity;
+            unit.CommittedStamina = unit.Stamina;
+            unit.HasAttributeCommitBaseline = true;
+
+            reason = LocalizationCatalog.T(
+                $"✦ {committedCount} ponto(s) salvos permanentemente! Só a Poção do Esquecimento pode resetá-los.",
+                $"✦ {committedCount} point(s) permanently saved! Only a Potion of Oblivion can reset them.",
+                language);
+            return true;
+        }
+
+        /// <summary>
+        /// Consome 1 Poção do Esquecimento (`pot_oblivion`), zera os atributos salvos de volta ao base (10)
+        /// e devolve 100% dos pontos para o jogador redistribuir livremente.
+        /// </summary>
+        public static bool UsePotionOfOblivion(
+            CombatUnitState unit,
+            Items.MedicalBackpackState backpack,
+            Items.InventorySystem fallbackInv,
+            GameLanguage language,
+            out int refundedPoints,
+            out string reason)
+        {
+            refundedPoints = 0;
+            if (unit == null)
+            {
+                reason = LocalizationCatalog.T("Nenhum herói selecionado.", "No hero selected.", language);
+                return false;
+            }
+
+            refundedPoints = unit.TotalInvestedAttributePoints;
+            if (refundedPoints <= 0)
+            {
+                reason = LocalizationCatalog.T(
+                    "Todos os atributos já estão no valor base (10) — a Poção do Esquecimento não foi consumida.",
+                    "All attributes are already at base value (10) — Potion of Oblivion was not consumed.",
+                    language);
+                return false;
+            }
+
+            bool consumed = (backpack != null && backpack.TryConsumeOne("pot_oblivion"))
+                            || (fallbackInv != null && fallbackInv.RemoveItem("pot_oblivion", 1));
+            if (!consumed)
+            {
+                refundedPoints = 0;
+                reason = LocalizationCatalog.T(
+                    "Você não possui uma Poção do Esquecimento (compre com O Anão na Nave-Mãe).",
+                    "You don't have a Potion of Oblivion (buy one from The Dwarf on the Mothership).",
+                    language);
+                return false;
+            }
+
+            unit.Strength = CombatUnitState.BaseAttributeBaseline;
+            unit.Intelligence = CombatUnitState.BaseAttributeBaseline;
+            unit.Dexterity = CombatUnitState.BaseAttributeBaseline;
+            unit.Stamina = CombatUnitState.BaseAttributeBaseline;
+            unit.CommittedStrength = CombatUnitState.BaseAttributeBaseline;
+            unit.CommittedIntelligence = CombatUnitState.BaseAttributeBaseline;
+            unit.CommittedDexterity = CombatUnitState.BaseAttributeBaseline;
+            unit.CommittedStamina = CombatUnitState.BaseAttributeBaseline;
+            unit.HasAttributeCommitBaseline = true;
+            unit.UnspentAttributePoints += refundedPoints;
+            unit.CurrentHp = Math.Min(unit.CurrentHp, unit.MaxHp);
+            unit.CurrentMp = Math.Min(unit.CurrentMp, unit.MaxMp);
+
+            reason = LocalizationCatalog.T(
+                $"✦ Poção do Esquecimento usada! {refundedPoints} ponto(s) devolvidos — redistribua e clique em SALVAR!",
+                $"✦ Potion of Oblivion used! {refundedPoints} point(s) refunded — redistribute and click SAVE!",
+                language);
             return true;
         }
 

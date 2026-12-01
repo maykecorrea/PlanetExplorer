@@ -219,6 +219,58 @@ namespace PlanetDiscover.Presentation
             ApplyPhaseVisibility();
         }
 
+        /// <summary>
+        /// Aplica halos orbitais de domínio nos planetas do Mapa Estelar 3D:
+        /// - Halo Ciano: Planeta Conquistado (Colônia ativa)
+        /// - Halo Dourado: 1ª Base recomendada (Terra Nova) ou planeta com Pouso da Nave-Mãe liberado
+        /// </summary>
+        public void ApplyConquestMarkers(PlanetConquestManager conquest)
+        {
+            if (conquest == null || _planetRoots == null || _planetRoots.Count == 0) return;
+
+            bool hasFirstBase = conquest.HasFirstBase;
+            foreach (var kv in _planetRoots)
+            {
+                string pid = kv.Key;
+                GameObject pRoot = kv.Value;
+                if (pRoot == null) continue;
+
+                var existing = pRoot.transform.Find("ConquestStatusHalo");
+                if (existing != null) SafeDestroy(existing.gameObject);
+
+                var rec = conquest.GetRecord(pid);
+                bool isConquered = rec != null && rec.IsConquered;
+                bool isRecommendedFirst = !hasFirstBase &&
+                                          string.Equals(pid, PlanetConquestManager.RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
+                bool isReadyLanding = rec != null && rec.Stage == PlanetConquestStage.ReadyForMothershipLanding;
+
+                if (!isConquered && !isRecommendedFirst && !isReadyLanding) continue;
+
+                Color haloCol = isConquered
+                    ? new Color(0.16f, 0.94f, 0.88f, 0.92f)
+                    : new Color(1.00f, 0.82f, 0.24f, 0.96f);
+
+                var haloGo = new GameObject("ConquestStatusHalo");
+                haloGo.transform.SetParent(pRoot.transform, false);
+                var lr = haloGo.AddComponent<LineRenderer>();
+                lr.useWorldSpace = false;
+                lr.loop = true;
+                lr.widthMultiplier = isConquered ? 0.08f : 0.11f;
+                lr.material = _lineMat != null ? _lineMat : new Material(Shader.Find("Sprites/Default"));
+                lr.startColor = haloCol;
+                lr.endColor = haloCol;
+
+                const int segs = 40;
+                lr.positionCount = segs;
+                float radius = isConquered ? 1.85f : 2.15f;
+                for (int i = 0; i < segs; i++)
+                {
+                    float a = (i / (float)segs) * Mathf.PI * 2f;
+                    lr.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, 0.12f, Mathf.Sin(a) * radius));
+                }
+            }
+        }
+
         public void BuildOrRefresh(StarGalaxySystem galaxy, string selectedPlanetId)
         {
             if (_root == null || _art == null || galaxy == null) return;

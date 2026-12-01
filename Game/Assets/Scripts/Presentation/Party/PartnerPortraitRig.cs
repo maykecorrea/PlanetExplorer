@@ -24,6 +24,8 @@ namespace PlanetDiscover.Presentation.Party
         public bool HasModel => Model != null;
         /// <summary>Altura (0..1 do corpo) onde a câmera mira: ~0,90 = rosto, ~0,80 = busto.</summary>
         public float FrameHeight01 = 0.885f;
+        /// <summary>Deslocamento vertical em metros sobre o osso Head (padrão +2 cm para close no rosto; negativo enquadra busto).</summary>
+        public float FocusVerticalOffset = 0.02f;
         public float FieldOfView = 17f;
         public float Distance = 2.25f;
 
@@ -244,7 +246,7 @@ namespace PlanetDiscover.Presentation.Party
 
         private Vector3 FocusPoint()
         {
-            if (_head != null) return _head.position + Vector3.up * 0.02f;
+            if (_head != null) return _head.position + Vector3.up * FocusVerticalOffset;
             if (Model != null && HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(Model, out var b))
                 return new Vector3(b.center.x, b.min.y + b.size.y * FrameHeight01, b.center.z);
             return _stage + Vector3.up * 1.62f;

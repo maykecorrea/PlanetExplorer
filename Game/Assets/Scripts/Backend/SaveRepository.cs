@@ -80,6 +80,7 @@ namespace PlanetDiscover.Backend
         public KharDunCenarioCBossDilemmaState CenarioCBossDilemma;
         public Chapter01TrilogyProgressState Chapter01Trilogy;
         public PlayerJourneyProgressState Journey;
+        public PlanetConquestManager PlanetConquest;
         public int CrystalDust;
         public PvPRankingProfile PvPProfile;
         public List<CombatUnitState> Squad = new List<CombatUnitState>();
@@ -288,6 +289,7 @@ namespace PlanetDiscover.Backend
                 CenarioCBossDilemma = session.CenarioCBossDilemma,
                 Chapter01Trilogy = session.Chapter01Trilogy,
                 Journey = session.Journey,
+                PlanetConquest = session.PlanetConquest,
                 CrystalDust = session.CrystalDust,
                 PvPProfile = session.PvPProfile,
                 Squad = new List<CombatUnitState>(session.PlayerSquad),
@@ -361,6 +363,7 @@ namespace PlanetDiscover.Backend
             session.RestoreCenarioCBossDilemmaState(snap.CenarioCBossDilemma);
             session.RestoreChapter01TrilogyState(snap.Chapter01Trilogy);
             session.RestoreJourneyState(snap.Journey);
+            session.RestorePlanetConquestState(snap.PlanetConquest);
             if (!string.IsNullOrWhiteSpace(snap.LocationLabel))
                 session.CurrentSaveLocationLabel = snap.LocationLabel;
             session.HeroMapTile = snap.HeroMapTile;

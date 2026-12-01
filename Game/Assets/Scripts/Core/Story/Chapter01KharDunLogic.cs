@@ -308,38 +308,50 @@ namespace PlanetDiscover.Core.Story
                     Speaker = "Valerius Korr",
                     PortraitKey = "valerius_korr",
                     VideoCueId = "video_valerius_korr_meditation",
-                    Text = "Você matou sete batedores da minha horda. Três mereciam porque atacavam sem pensar. Quatro me deram trabalho para treinar. Responda antes que eu abra seu peito: o que um sobrevivente luminoso de ANU está fazendo no meu quintal?"
+                    Text = LocalizationCatalog.T(
+                        "Você matou sete batedores da minha horda. Três mereciam porque atacavam sem pensar. Quatro me deram trabalho para treinar. Responda antes que eu abra seu peito: o que um sobrevivente luminoso de ANU está fazendo no meu quintal?",
+                        "You killed seven scouts from my horde. Three deserved it for charging blindly. Four took real effort to train. Answer before I split your chest open: what is a luminous survivor of ANU doing in my backyard?")
                 },
                 new Chapter01DialogueLine
                 {
                     Speaker = safeHero,
                     PortraitKey = "hero",
-                    Text = "Minha nave caiu com o núcleo partido. Preciso entrar na caverna e alcançar o subterrâneo para conseguir energia e sair daqui."
+                    Text = LocalizationCatalog.T(
+                        "Minha nave caiu com o núcleo partido. Preciso entrar na caverna e alcançar o subterrâneo para conseguir energia e sair daqui.",
+                        "My ship crashed with a shattered core. I need to enter the cavern and reach the depths to gather energy and get off this world.")
                 },
                 new Chapter01DialogueLine
                 {
                     Speaker = "Valerius Korr",
                     PortraitKey = "valerius_korr",
-                    Text = "*Riso curto pelo nariz* 'Sair daqui'... Vocês luminosos sempre têm pressa. Lá nas profundezas existe um grande fragmento de cristal — e eu quero devolver a visita a quem atacou meu clã no céu. Você tem a nave. Eu tenho o caminho."
+                    Text = LocalizationCatalog.T(
+                        "*Riso curto pelo nariz* 'Sair daqui'... Vocês luminosos sempre têm pressa. Lá nas profundezas existe um grande fragmento de cristal — e eu quero devolver a visita a quem atacou meu clã no céu. Você tem a nave. Eu tenho o caminho.",
+                        "*Short scoff* 'Get off this world'... You luminous ones are always in a hurry. Deep underground lies a massive crystal shard — and I want to return the favor to whoever attacked my clan from the sky. You have the ship. I know the way.")
                 },
                 new Chapter01DialogueLine
                 {
                     Speaker = safeHero,
                     PortraitKey = "hero",
-                    Text = "Eu não confio em você. Acabamos de nos conhecer."
+                    Text = LocalizationCatalog.T(
+                        "Eu não confio em você. Acabamos de nos conhecer.",
+                        "I don't trust you. We just met.")
                 },
                 new Chapter01DialogueLine
                 {
                     Speaker = "Valerius Korr",
                     PortraitKey = "valerius_korr",
-                    Text = "Excelente! Se confiasse em quem acabou de conhecer, eu me recusaria a viajar com um idiota."
+                    Text = LocalizationCatalog.T(
+                        "Excelente! Se confiasse em quem acabou de conhecer, eu me recusaria a viajar com um idiota.",
+                        "Excellent! If you trusted someone you just met, I'd refuse to travel with an idiot.")
                 },
                 new Chapter01DialogueLine
                 {
-                    Speaker = "Crônicas de ANU",
+                    Speaker = LocalizationCatalog.T("Crônicas de ANU", "Chronicles of ANU"),
                     PortraitKey = "cronicas_de_anu",
                     VideoCueId = "cutscene_enter_cavern_alliance",
-                    Text = "A aliança nasceu fria como ferro na chuva — mas mudou três quilômetros abaixo da terra. A entrada da Caverna Subterrânea está aberta!"
+                    Text = LocalizationCatalog.T(
+                        "A aliança nasceu fria como ferro na chuva — mas mudou três quilômetros abaixo da terra. A entrada da Caverna Subterrânea está aberta!",
+                        "The alliance was born cold as iron in the rain — yet changed three kilometers beneath the earth. The Subterranean Cave Entrance is open!")
                 }
             };
         }
@@ -540,7 +552,7 @@ namespace PlanetDiscover.Core.Story
                         ? "CAP. I (MAPA 1) · Valerius Korr entrou no grupo! Atravesse o Portal da Caverna para o MAPA 2"
                         : "CAP. I · Encontro com Valerius Korr (Aperte Espaço/Enter para avançar o diálogo)";
                 case Chapter01StoryBeat.Map2_CavernExploreAndPuzzle:
-                    return "CAP. I (MAPA 2 — CAVERNA) · Observe a inscrição no chão e gire os 4 Pilares de Luz (E) da DIREITA → ESQUERDA [C · ◇ · ↑ · ⟁], depois ative o Pedestal Central (F)!";
+                    return "CAP. I (MAPA 2 — CAVERNA) · Leia a Placa no chão e ative os 4 Pilares na ordem [C · ◇ · ^^ · C*] para desbloquear o caminho!";
                 case Chapter01StoryBeat.Map2_StoneAmbushBattle:
                     return "CAP. I (MAPA 2) · ORDEM ERRADA! Derrote os Monstros de Pedra que caíram do teto!";
                 case Chapter01StoryBeat.Map2_BridgeMaterialized:
@@ -558,8 +570,8 @@ namespace PlanetDiscover.Core.Story
             {
                 case CavernPillarSymbol.ArcC: return "C";
                 case CavernPillarSymbol.DiamondPrism: return "◇";
-                case CavernPillarSymbol.DestinyArrow: return "↑";
-                case CavernPillarSymbol.JaggedC: return "⟁";
+                case CavernPillarSymbol.DestinyArrow: return "^^";
+                case CavernPillarSymbol.JaggedC: return "C*";
                 default: return "?";
             }
         }
@@ -568,10 +580,10 @@ namespace PlanetDiscover.Core.Story
         {
             switch (sym)
             {
-                case CavernPillarSymbol.ArcC: return "C (Arco)";
+                case CavernPillarSymbol.ArcC: return "C (Lua Crescente)";
                 case CavernPillarSymbol.DiamondPrism: return "◇ (Prisma)";
-                case CavernPillarSymbol.DestinyArrow: return "↑ (Seta)";
-                case CavernPillarSymbol.JaggedC: return "⟁ (C Mastigado)";
+                case CavernPillarSymbol.DestinyArrow: return "^^ (Dupla Seta)";
+                case CavernPillarSymbol.JaggedC: return "C* (C Espinhoso)";
                 default: return "?";
             }
         }

@@ -615,7 +615,9 @@ namespace PlanetDiscover.Presentation.UI
                                 ThemeManager.ActivePanel == ExclusivePanelId.HeroCreation ||
                                 ThemeManager.ActivePanel == ExclusivePanelId.PrologueIntro ||
                                 ThemeManager.ActivePanel == ExclusivePanelId.Settings ||
-                                CutsceneVideoOverlayController.AnyPlaying;
+                                CutsceneVideoOverlayController.AnyPlaying ||
+                                (MapLoading != null && MapLoading.IsTransitioning) ||
+                                (_bootstrap != null && _bootstrap.ShouldSuppressPlanetaryWorldAndHud());
                 _quickDockWrapper.style.display = hideDock ? DisplayStyle.None : DisplayStyle.Flex;
             }
 

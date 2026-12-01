@@ -1,0 +1,302 @@
+using System;
+using System.Runtime.CompilerServices;
+using PlanetDiscover.Core;
+using TMPro;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+using UnityEngine.UIElements;
+
+namespace PlanetDiscover.Presentation.UI
+{
+    /// <summary>
+    /// Tradutor universal de UI em runtime (UGUI Text + TextMeshPro + Unity UI Toolkit VisualElement/Tooltip).
+    /// - Auto-iniciado em TODAS as cenas (DontDestroyOnLoad) via RuntimeInitializeOnLoadMethod.
+    /// - Aplica tradução PT-BR → Inglês automaticamente sempre que GameSettingsManager.CurrentLanguage não for Português.
+    /// - Totalmente bidirecional e sem perdas (guarda o texto original PT em ConditionalWeakTable):
+    ///   trocar Idioma EN ↔ PT-BR nas Configurações atualiza toda a UI instantaneamente sem precisar reiniciar o jogo!
+    /// - Protege campos digitados pelo jogador (TextField / InputField / TMP_InputField) e a tela inicial de seleção de idioma.
+    /// </summary>
+    public sealed class RuntimeEnglishTextTranslator : MonoBehaviour
+    {
+        private sealed class TrackedEntry
+        {
+            public string OriginalPt;
+            public string LastAppliedEn;
+            public string OriginalTooltipPt;
+            public string LastAppliedTooltipEn;
+        }
+
+        private const float SweepIntervalSeconds = 0.10f;
+        private static readonly ConditionalWeakTable<object, TrackedEntry> Tracked = new ConditionalWeakTable<object, TrackedEntry>();
+
+        public static RuntimeEnglishTextTranslator Instance { get; private set; }
+
+        private float _nextSweepAt;
+        private GameLanguage _lastLanguage = GameLanguage.BR;
+        private bool _forceImmediateSweep = true;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void AutoBootstrap()
+        {
+            EnsureGlobal();
+        }
+
+        public static RuntimeEnglishTextTranslator EnsureGlobal()
+        {
+            if (Instance != null) return Instance;
+            var go = new GameObject("PlanetDiscover_RuntimeEnglishTranslator");
+            DontDestroyOnLoad(go);
+            Instance = go.AddComponent<RuntimeEnglishTextTranslator>();
+            return Instance;
+        }
+
+        private void OnEnable()
+        {
+            Instance = this;
+            GameSettingsManager.EnsureLoaded();
+            _lastLanguage = GameSettingsManager.CurrentLanguage;
+            LocalizationCatalog.ActiveLanguage = _lastLanguage;
+            GameSettingsManager.OnSettingsChanged -= HandleSettingsChanged;
+            GameSettingsManager.OnSettingsChanged += HandleSettingsChanged;
+            SceneManager.sceneLoaded -= HandleSceneLoaded;
+            SceneManager.sceneLoaded += HandleSceneLoaded;
+            _forceImmediateSweep = true;
+        }
+
+        private void OnDisable()
+        {
+            GameSettingsManager.OnSettingsChanged -= HandleSettingsChanged;
+            SceneManager.sceneLoaded -= HandleSceneLoaded;
+            if (Instance == this) Instance = null;
+        }
+
+        private void HandleSettingsChanged()
+        {
+            GameLanguage current = GameSettingsManager.CurrentLanguage;
+            LocalizationCatalog.ActiveLanguage = current;
+            if (current != _lastLanguage)
+            {
+                _lastLanguage = current;
+                _forceImmediateSweep = true;
+                ApplyNow(current);
+            }
+        }
+
+        private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            _forceImmediateSweep = true;
+        }
+
+        private void LateUpdate()
+        {
+            GameLanguage lang = GameSettingsManager.CurrentLanguage;
+            if (lang != _lastLanguage)
+            {
+                _lastLanguage = lang;
+                LocalizationCatalog.ActiveLanguage = lang;
+                _forceImmediateSweep = true;
+            }
+
+            if (!_forceImmediateSweep && Time.unscaledTime < _nextSweepAt)
+                return;
+
+            // Em português, só precisa varrer 1x ao trocar de EN -> PT para restaurar originais
+            bool isPt = LocalizationCatalog.IsPortuguese(lang);
+            if (isPt && !_forceImmediateSweep)
+                return;
+
+            _forceImmediateSweep = false;
+            _nextSweepAt = Time.unscaledTime + SweepIntervalSeconds;
+            ApplyNow(lang);
+        }
+
+        public static void RequestImmediateRefresh()
+        {
+            if (Instance != null)
+                Instance._forceImmediateSweep = true;
+        }
+
+        public static void ApplyNow()
+        {
+            ApplyNow(GameSettingsManager.CurrentLanguage);
+        }
+
+        public static void ApplyNow(GameLanguage language)
+        {
+            // 1. UI Toolkit (UIDocument)
+            var docs = FindObjectsByType<UIDocument>(FindObjectsSortMode.None);
+            for (int i = 0; i < docs.Length; i++)
+            {
+                var doc = docs[i];
+                if (doc == null || !doc.isActiveAndEnabled) continue;
+                var root = doc.rootVisualElement;
+                if (root != null)
+                    ApplyToVisualTree(root, language);
+            }
+
+            // 2. UGUI Text
+            var uiTexts = FindObjectsByType<Text>(FindObjectsSortMode.None);
+            for (int i = 0; i < uiTexts.Length; i++)
+            {
+                var t = uiTexts[i];
+                if (t == null || !t.isActiveAndEnabled) continue;
+                ApplyToTextComponent(t, language);
+            }
+
+            // 3. TextMeshPro
+            var tmpTexts = FindObjectsByType<TMP_Text>(FindObjectsSortMode.None);
+            for (int i = 0; i < tmpTexts.Length; i++)
+            {
+                var t = tmpTexts[i];
+                if (t == null || !t.isActiveAndEnabled) continue;
+                ApplyToTmpComponent(t, language);
+            }
+        }
+
+        public static void ApplyToVisualTree(VisualElement root, GameLanguage language)
+        {
+            if (root == null) return;
+            // A tela inicial de seleção de idioma exibe intencionalmente PT e EN juntos
+            if (string.Equals(root.name, "StartupLanguageSelectionRoot", StringComparison.Ordinal))
+                return;
+
+            // Nunca traduzir o valor digitado pelo usuário dentro de campos de texto (login/senha/nome do herói)
+            if (root is TextField tf)
+            {
+                if (tf.labelElement != null)
+                    ApplyToTextElement(tf.labelElement, language);
+                return;
+            }
+
+            if (root is TextElement te)
+            {
+                // Pula o elemento interno de texto editável de TextField caso chegue aqui
+                if (!te.ClassListContains("unity-text-element--inner-input-field-component"))
+                    ApplyToTextElement(te, language);
+            }
+
+            if (!string.IsNullOrEmpty(root.tooltip))
+            {
+                ApplyToTooltip(root, language);
+            }
+
+            int childCount = root.childCount;
+            for (int i = 0; i < childCount; i++)
+            {
+                ApplyToVisualTree(root[i], language);
+            }
+        }
+
+        public static void ApplyToTextElement(TextElement element, GameLanguage language)
+        {
+            if (element == null) return;
+            string current = element.text;
+            if (string.IsNullOrEmpty(current)) return;
+
+            var entry = Tracked.GetOrCreateValue(element);
+            if (LocalizationCatalog.IsPortuguese(language))
+            {
+                if (entry.OriginalPt != null && string.Equals(current, entry.LastAppliedEn, StringComparison.Ordinal))
+                    element.text = entry.OriginalPt;
+                return;
+            }
+
+            if (string.Equals(current, entry.LastAppliedEn, StringComparison.Ordinal))
+                return;
+
+            entry.OriginalPt = current;
+            string translated = EnglishTextCatalog.Translate(current);
+            entry.LastAppliedEn = translated;
+            if (!string.Equals(current, translated, StringComparison.Ordinal))
+                element.text = translated;
+        }
+
+        private static void ApplyToTooltip(VisualElement element, GameLanguage language)
+        {
+            string current = element.tooltip;
+            if (string.IsNullOrEmpty(current)) return;
+
+            var entry = Tracked.GetOrCreateValue(element);
+            if (LocalizationCatalog.IsPortuguese(language))
+            {
+                if (entry.OriginalTooltipPt != null && string.Equals(current, entry.LastAppliedTooltipEn, StringComparison.Ordinal))
+                    element.tooltip = entry.OriginalTooltipPt;
+                return;
+            }
+
+            if (string.Equals(current, entry.LastAppliedTooltipEn, StringComparison.Ordinal))
+                return;
+
+            entry.OriginalTooltipPt = current;
+            string translated = EnglishTextCatalog.Translate(current);
+            entry.LastAppliedTooltipEn = translated;
+            if (!string.Equals(current, translated, StringComparison.Ordinal))
+                element.tooltip = translated;
+        }
+
+        public static void ApplyToTextComponent(Text uiText, GameLanguage language)
+        {
+            if (uiText == null) return;
+            if (IsInsideEditableInputField(uiText)) return;
+
+            string current = uiText.text;
+            if (string.IsNullOrEmpty(current)) return;
+
+            var entry = Tracked.GetOrCreateValue(uiText);
+            if (LocalizationCatalog.IsPortuguese(language))
+            {
+                if (entry.OriginalPt != null && string.Equals(current, entry.LastAppliedEn, StringComparison.Ordinal))
+                    uiText.text = entry.OriginalPt;
+                return;
+            }
+
+            if (string.Equals(current, entry.LastAppliedEn, StringComparison.Ordinal))
+                return;
+
+            entry.OriginalPt = current;
+            string translated = EnglishTextCatalog.Translate(current);
+            entry.LastAppliedEn = translated;
+            if (!string.Equals(current, translated, StringComparison.Ordinal))
+                uiText.text = translated;
+        }
+
+        public static void ApplyToTmpComponent(TMP_Text tmpText, GameLanguage language)
+        {
+            if (tmpText == null) return;
+            if (IsInsideEditableTmpInputField(tmpText)) return;
+
+            string current = tmpText.text;
+            if (string.IsNullOrEmpty(current)) return;
+
+            var entry = Tracked.GetOrCreateValue(tmpText);
+            if (LocalizationCatalog.IsPortuguese(language))
+            {
+                if (entry.OriginalPt != null && string.Equals(current, entry.LastAppliedEn, StringComparison.Ordinal))
+                    tmpText.text = entry.OriginalPt;
+                return;
+            }
+
+            if (string.Equals(current, entry.LastAppliedEn, StringComparison.Ordinal))
+                return;
+
+            entry.OriginalPt = current;
+            string translated = EnglishTextCatalog.Translate(current);
+            entry.LastAppliedEn = translated;
+            if (!string.Equals(current, translated, StringComparison.Ordinal))
+                tmpText.text = translated;
+        }
+
+        private static bool IsInsideEditableInputField(Text uiText)
+        {
+            var input = uiText.GetComponentInParent<InputField>();
+            return input != null && input.textComponent == uiText;
+        }
+
+        private static bool IsInsideEditableTmpInputField(TMP_Text tmpText)
+        {
+            var input = tmpText.GetComponentInParent<TMP_InputField>();
+            return input != null && input.textComponent == tmpText;
+        }
+    }
+}

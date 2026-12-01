@@ -106,14 +106,18 @@ namespace PlanetDiscover.Presentation.UI
             var window = new VisualElement();
             window.AddToClassList("pd-glass");
             window.style.width = Length.Percent(100);
-            window.style.maxWidth = maxWidthPx;
-            window.style.maxHeight = Length.Percent(92);
+            // Folga suave (+7%) na largura máxima para acomodar letras um pouco maiores sem cortar nem distorcer
+            window.style.maxWidth = Mathf.Round(maxWidthPx * 1.07f);
+            window.style.maxHeight = Length.Percent(94);
             window.style.backgroundColor = BgGlass;
             SetUniformBorder(window, 1.5f, GoldBorder);
             window.style.borderTopWidth = 2;
             window.style.borderTopColor = CyanAccent;
             SetUniformRadius(window, 12);
-            SetPadding(window, 16, 20);
+            SetPadding(window, 16, 22);
+
+            // Efeito de luz ambiental bem suave atrás da janela do modal (backlight cósmico sutil)
+            AttachSoftModalBacklight(backdrop, window);
 
             // Header padronizado
             var header = new VisualElement();
@@ -131,7 +135,7 @@ namespace PlanetDiscover.Presentation.UI
             if (!string.IsNullOrEmpty(kickerText))
             {
                 var kicker = new Label(kickerText);
-                kicker.style.fontSize = 10;
+                kicker.style.fontSize = 11.5f;
                 kicker.style.letterSpacing = 1.6f;
                 kicker.style.color = CyanAccent;
                 kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -141,7 +145,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var title = new Label(titleText);
             title.AddToClassList("pd-title");
-            title.style.fontSize = 20;
+            title.style.fontSize = 22;
             title.style.color = GoldTitle;
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
             titleCol.Add(title);
@@ -441,14 +445,228 @@ namespace PlanetDiscover.Presentation.UI
             return (row, btn);
         }
 
+        public const string SoftModalBacklightName = "pd_modal_soft_backlight";
+
+        /// <summary>
+        /// Anexa um efeito de luz ambiental bem suave (backlight cósmico difuso) atrás de qualquer modal.
+        /// Idempotente, zero custo por frame e 100% click-through (<see cref="PickingMode.Ignore"/>).
+        /// Quando <paramref name="framedWindow"/> é informado, o halo envolve exatamente as bordas da janela
+        /// vazando suavemente sobre o backdrop; quando nulo, aplica luz indireta suave atrás do próprio painel.
+        /// </summary>
+        public static VisualElement AttachSoftModalBacklight(
+            VisualElement host,
+            VisualElement framedWindow = null,
+            Color? primaryTint = null,
+            Color? secondaryTint = null)
+        {
+            if (host == null) return null;
+            var existing = host.Q<VisualElement>(SoftModalBacklightName);
+            if (existing != null) return existing;
+
+            Color cPrimary = primaryTint ?? new Color(0.28f, 0.78f, 1.00f, 1f);
+            Color cSecondary = secondaryTint ?? new Color(0.56f, 0.36f, 0.96f, 1f);
+
+            var glowLayer = new VisualElement
+            {
+                name = SoftModalBacklightName,
+                pickingMode = PickingMode.Ignore
+            };
+            glowLayer.style.position = Position.Absolute;
+            glowLayer.style.left = 0;
+            glowLayer.style.top = 0;
+            glowLayer.style.right = 0;
+            glowLayer.style.bottom = 0;
+
+            glowLayer.generateVisualContent += ctx =>
+            {
+                Rect full = glowLayer.contentRect;
+                if (full.width < 16f || full.height < 16f) return;
+
+                var p = ctx.painter2D;
+                if (framedWindow != null && framedWindow.layout.width > 16f && framedWindow.layout.height > 16f)
+                {
+                    Rect wr = framedWindow.layout;
+                    // 1) Halo difuso suave vazando em torno das 4 bordas da janela (bem delicado, sem estourar)
+                    const int layers = 9;
+                    const float maxSpread = 52f;
+                    for (int i = layers - 1; i >= 0; i--)
+                    {
+                        float t = (i + 1f) / layers; // 1 = camada mais externa, ~0.11 = camada colada na borda
+                        float spread = maxSpread * t;
+                        float falloff = (1f - t) * (1f - t);
+                        float alpha = 0.008f + falloff * 0.048f;
+                        Color tint = Color.Lerp(cPrimary, cSecondary, t * 0.55f);
+                        p.fillColor = new Color(tint.r, tint.g, tint.b, alpha);
+                        DrawRoundedRectPath(
+                            p,
+                            wr.x - spread,
+                            wr.y - spread,
+                            wr.width + spread * 2f,
+                            wr.height + spread * 2f,
+                            16f + spread * 0.45f);
+                        p.Fill();
+                    }
+
+                    // 2) Toque sutil de luz superior-central (realce indireto atrás do cabeçalho do modal)
+                    float cx = wr.x + wr.width * 0.5f;
+                    float cy = wr.y + wr.height * 0.12f;
+                    float rx = Mathf.Max(140f, wr.width * 0.42f);
+                    for (int i = 4; i >= 0; i--)
+                    {
+                        float t = (i + 1f) / 5f;
+                        p.fillColor = new Color(cPrimary.r, cPrimary.g, cPrimary.b, (1f - t) * 0.022f + 0.005f);
+                        p.BeginPath();
+                        p.Arc(new Vector2(cx, cy), rx * t * 0.55f, 0f, 360f);
+                        p.ClosePath();
+                        p.Fill();
+                    }
+                }
+                else
+                {
+                    // Painel fullscreen ou card: dois pontos de luz indireta muito suaves atrás do vidro escuro
+                    float w = full.width;
+                    float h = full.height;
+                    float rMain = Mathf.Max(w, h) * 0.36f;
+                    Vector2 pTop = new Vector2(w * 0.50f, h * 0.14f);
+                    Vector2 pSide = new Vector2(w * 0.78f, h * 0.56f);
+
+                    for (int i = 5; i >= 0; i--)
+                    {
+                        float t = (i + 1f) / 6f;
+                        float a = (1f - t) * (1f - t) * 0.036f + 0.005f;
+                        p.fillColor = new Color(cPrimary.r, cPrimary.g, cPrimary.b, a);
+                        p.BeginPath();
+                        p.Arc(pTop, rMain * t, 0f, 360f);
+                        p.ClosePath();
+                        p.Fill();
+
+                        p.fillColor = new Color(cSecondary.r, cSecondary.g, cSecondary.b, a * 0.85f);
+                        p.BeginPath();
+                        p.Arc(pSide, rMain * 0.82f * t, 0f, 360f);
+                        p.ClosePath();
+                        p.Fill();
+                    }
+                }
+            };
+
+            if (framedWindow != null)
+            {
+                framedWindow.RegisterCallback<GeometryChangedEvent>(_ => glowLayer.MarkDirtyRepaint());
+            }
+            host.RegisterCallback<GeometryChangedEvent>(_ => glowLayer.MarkDirtyRepaint());
+            host.Insert(0, glowLayer);
+            return glowLayer;
+        }
+
+        private static void DrawRoundedRectPath(Painter2D p, float x, float y, float w, float h, float radius)
+        {
+            float r = Mathf.Clamp(radius, 0f, Mathf.Min(w, h) * 0.5f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(x + r, y));
+            p.LineTo(new Vector2(x + w - r, y));
+            p.ArcTo(new Vector2(x + w, y), new Vector2(x + w, y + r), r);
+            p.LineTo(new Vector2(x + w, y + h - r));
+            p.ArcTo(new Vector2(x + w, y + h), new Vector2(x + w - r, y + h), r);
+            p.LineTo(new Vector2(x + r, y + h));
+            p.ArcTo(new Vector2(x, y + h), new Vector2(x, y + h - r), r);
+            p.LineTo(new Vector2(x, y + r));
+            p.ArcTo(new Vector2(x, y), new Vector2(x + r, y), r);
+            p.ClosePath();
+        }
+
+        public const string TypoBoostedClass = "pd-typo-boosted";
+        public const string TypoFixedClass = "pd-typo-fixed";
+
+        /// <summary>
+        /// Eleva suavemente o tamanho (+1 a +2 px proporcional) e o peso (Bold + micro-sombra de nitidez)
+        /// das letras em todo o menu, sem explodir nem distorcer os containers.
+        /// 100% idempotente via classe <see cref="TypoBoostedClass"/> (nunca acumula 2×).
+        /// </summary>
+        public static void BoostMenuTypography(VisualElement root)
+        {
+            if (root == null) return;
+            foreach (var te in root.Query<TextElement>().ToList())
+            {
+                if (te == null || te.ClassListContains(TypoBoostedClass) || te.ClassListContains(TypoFixedClass))
+                    continue;
+                if (te is TextField) continue;
+
+                te.AddToClassList(TypoBoostedClass);
+
+                // Promove letras finas para negrito nítido em todo o menu (preservando itálico quando houver)
+                if (te.style.unityFontStyleAndWeight.keyword == StyleKeyword.Null
+                    || te.style.unityFontStyleAndWeight.value == FontStyle.Normal)
+                {
+                    te.style.unityFontStyleAndWeight = FontStyle.Bold;
+                }
+                else if (te.style.unityFontStyleAndWeight.value == FontStyle.Italic)
+                {
+                    te.style.unityFontStyleAndWeight = FontStyle.BoldAndItalic;
+                }
+
+                // Aumenta tamanho suavemente por faixa apenas quando definido inline (os sem inline já sobem pelo USS global)
+                if (te.style.fontSize.keyword == StyleKeyword.Undefined && te.style.fontSize.value.unit == LengthUnit.Pixel)
+                {
+                    float cur = te.style.fontSize.value.value;
+                    if (cur > 0f && cur <= 20.5f)
+                    {
+                        float bump = cur <= 10.5f ? 1.8f : (cur <= 14.5f ? 1.5f : 1.0f);
+                        // Micro-badges de 1-3 caracteres (ex.: "1/5", "+", "✕", "Nv.2") ganham boost menor para não estourar caixas fixas
+                        string raw = te.text ?? "";
+                        if (raw.Length <= 4 && cur <= 11f)
+                            bump = 0.8f;
+                        te.style.fontSize = Mathf.Min(22f, cur + bump);
+                    }
+                }
+
+                // Micro-sombra sutil para dar mais peso e nitidez sobre fundos translúcidos (sem borrar)
+                if (te.style.textShadow.keyword == StyleKeyword.Null)
+                {
+                    te.style.textShadow = new TextShadow
+                    {
+                        offset = new Vector2(0f, 1f),
+                        blurRadius = 2f,
+                        color = new Color(0f, 0f, 0f, 0.58f)
+                    };
+                }
+            }
+        }
+
         /// <summary>
         /// Varredura global de harmonização aplicada automaticamente em TODOS os modais registrados no
         /// UIThemeAndPanelManager — corrige na hora textos pretos invisíveis, inputs crus e botões sem estilo
-        /// em qualquer painel legado do projeto!
+        /// em qualquer painel legado do projeto, além de aplicar o efeito de luz ambiental bem suave atrás dos modais!
         /// </summary>
         public static void HarmonizePanelTree(VisualElement root)
         {
             if (root == null) return;
+
+            // 0) Luz ambiental bem suave atrás de qualquer modal/backdrop registrado (1×, idempotente)
+            if (root.ClassListContains("pd-modal-backdrop") || root.ClassListContains("pd-fullscreen-modal-overlay"))
+            {
+                VisualElement innerWindow = root.Q(className: "pd-glass") ?? root.Q(className: "pd-panel");
+                bool isFullScreen = innerWindow != null && innerWindow.ClassListContains("pd-fullscreen-character-panel");
+                if (isFullScreen)
+                    AttachSoftModalBacklight(innerWindow, null);
+                else
+                    AttachSoftModalBacklight(root, innerWindow);
+            }
+            else if (root.ClassListContains("pd-panel"))
+            {
+                AttachSoftModalBacklight(root, null);
+            }
+            else
+            {
+                var nestedBackdrop = root.Q(className: "pd-modal-backdrop");
+                if (nestedBackdrop != null)
+                {
+                    VisualElement innerWindow = nestedBackdrop.Q(className: "pd-glass") ?? nestedBackdrop.Q(className: "pd-panel");
+                    AttachSoftModalBacklight(nestedBackdrop, innerWindow);
+                }
+            }
+
+            // 0.5) Tipografia mais nítida, levemente maior e mais grossa em todo o menu (idempotente)
+            BoostMenuTypography(root);
 
             // 1) TextFields: garante contraste branco sobre fundo escuro em 100% dos modais
             foreach (var tf in root.Query<TextField>().ToList())

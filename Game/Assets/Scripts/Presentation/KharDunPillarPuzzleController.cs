@@ -109,6 +109,14 @@ namespace PlanetDiscover.Presentation
             if (_seq == Seq.None) SyncFromSave(animate: false);
         }
 
+        /// <summary>Abre o modal da Placa no chão ("Ative na ordem para desbloquear o caminho.").</summary>
+        public void OpenTabletInscription()
+        {
+            if (_modal == null || IsModalOpen) return;
+            _blockUntil = Time.unscaledTime + 0.2f;
+            _modal.OpenTabletInscription(() => _blockUntil = Time.unscaledTime + 0.2f);
+        }
+
         /// <summary>F no pilar.</summary>
         public void Interact(int pillarIndex)
         {

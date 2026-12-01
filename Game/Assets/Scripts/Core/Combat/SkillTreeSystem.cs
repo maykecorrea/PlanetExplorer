@@ -31,6 +31,19 @@ namespace PlanetDiscover.Core.Combat
         public List<SkillTreeNodeDefinition> Nodes = new List<SkillTreeNodeDefinition>();
     }
 
+    public sealed class SkillUpgradeSummary
+    {
+        public string SkillId;
+        public string SkillTitlePt;
+        public int OldRank;
+        public int NewRank;
+        public int MaxRank;
+        public string Headline;
+        public string LevelTransitionText;
+        public List<string> ImprovementLines = new List<string>();
+        public List<string> NewlyUnlockedSkillTitles = new List<string>();
+    }
+
     public sealed class SkillTreeNodeDefinition
     {
         public string SkillId;
@@ -1233,6 +1246,90 @@ namespace PlanetDiscover.Core.Combat
                 Rows = Math.Max(1, maxRow + 1),
                 Nodes = rawNodes
             };
+        }
+
+        /// <summary>
+        /// Constrói o resumo claro do que melhorou ao evoluir uma habilidade (usado no modal de alerta "Skill X Lvl Up!").
+        /// </summary>
+        public static SkillUpgradeSummary BuildUpgradeSummary(
+            CombatUnitState unit,
+            SkillTreeNodeDefinition node,
+            int oldRank,
+            int newRank)
+        {
+            EnsureInitialized();
+            var summary = new SkillUpgradeSummary
+            {
+                SkillId = node?.SkillId ?? "",
+                SkillTitlePt = node?.TitlePt ?? "Habilidade",
+                OldRank = Math.Max(0, oldRank),
+                NewRank = Math.Max(1, newRank),
+                MaxRank = node != null ? Math.Max(1, node.MaxRank) : 5
+            };
+
+            summary.Headline = $"Skill {summary.SkillTitlePt} Lvl Up!";
+            summary.LevelTransitionText = summary.OldRank <= 0
+                ? $"Nova Habilidade Desbloqueada  ·  Nível {summary.NewRank}/{summary.MaxRank}"
+                : $"Nível {summary.OldRank}  →  Nível {summary.NewRank} / {summary.MaxRank}";
+
+            if (node == null) return summary;
+
+            float oldMult = GetRankPowerMultiplier(Math.Max(1, summary.OldRank));
+            float newMult = GetRankPowerMultiplier(summary.NewRank);
+            int totalBonusPct = (int)Math.Round((newMult - 1f) * 100f);
+            int stepGainPct = (int)Math.Round((newMult - oldMult) * 100f);
+
+            bool isPassive = node.Kind == SkillKind.Passive;
+            if (summary.OldRank <= 0)
+            {
+                summary.ImprovementLines.Add($"Poder inicial ativado: multiplicador ×{newMult:0.00}");
+                if (isPassive)
+                    summary.ImprovementLines.Add("Bônus passivo ativo permanentemente no personagem");
+                else
+                    summary.ImprovementLines.Add(node.MpCost > 0
+                        ? $"Liberada para uso em combate (Custo: {node.MpCost} MP)"
+                        : "Liberada para uso em combate (Sem custo de MP)");
+            }
+            else
+            {
+                summary.ImprovementLines.Add($"Potência da habilidade: ×{oldMult:0.00} → ×{newMult:0.00} (+{Math.Max(1, stepGainPct)}%)");
+                if (isPassive)
+                    summary.ImprovementLines.Add($"Efeito passivo fortalecido (+{totalBonusPct}% sobre a base)");
+                else
+                    summary.ImprovementLines.Add(node.MpCost > 0
+                        ? $"Eficiência de dano/efeito elevada para +{totalBonusPct}% mantendo {node.MpCost} MP"
+                        : $"Eficiência de dano/efeito elevada para +{totalBonusPct}% (0 MP)");
+            }
+
+            if (node.IsCapstone)
+                summary.ImprovementLines.Add("★ Habilidade Suprema amplificada no ápice da constelação");
+            if (summary.NewRank >= summary.MaxRank)
+                summary.ImprovementLines.Add($"★ Maestria máxima alcançada ({summary.NewRank}/{summary.MaxRank})");
+
+            // Detecta quais nós filhos da árvore acabaram de ter o pré-requisito desta skill liberado
+            for (int i = 0; i < _nodes.Count; i++)
+            {
+                var child = _nodes[i];
+                if (child == null || child.PrerequisiteSkillIds == null || child.PrerequisiteSkillIds.Count == 0) continue;
+                int req = Math.Max(1, child.RequiredPrerequisiteRank);
+                if (summary.OldRank < req && summary.NewRank >= req)
+                {
+                    for (int k = 0; k < child.PrerequisiteSkillIds.Count; k++)
+                    {
+                        if (string.Equals(child.PrerequisiteSkillIds[k], node.SkillId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (!summary.NewlyUnlockedSkillTitles.Contains(child.TitlePt))
+                            {
+                                summary.NewlyUnlockedSkillTitles.Add(child.TitlePt);
+                                summary.ImprovementLines.Add($"✦ Caminho liberado na árvore: {child.TitlePt}");
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+
+            return summary;
         }
     }
 }

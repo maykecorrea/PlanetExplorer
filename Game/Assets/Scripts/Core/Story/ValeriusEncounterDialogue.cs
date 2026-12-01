@@ -48,7 +48,9 @@ namespace PlanetDiscover.Core.Story
         {
             if (line == null) return EncounterSpeakerRole.Narrator;
             if (string.Equals(line.Speaker, MentorSpeaker, StringComparison.OrdinalIgnoreCase)) return EncounterSpeakerRole.Mentor;
-            if (string.Equals(line.Speaker, NarratorSpeaker, StringComparison.OrdinalIgnoreCase)) return EncounterSpeakerRole.Narrator;
+            if (string.Equals(line.Speaker, NarratorSpeaker, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(line.Speaker, "Chronicles of ANU", StringComparison.OrdinalIgnoreCase))
+                return EncounterSpeakerRole.Narrator;
             return EncounterSpeakerRole.Hero;
         }
 

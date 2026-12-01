@@ -126,7 +126,7 @@ namespace PlanetDiscover.Presentation.UI
         public const float FullScreenHeaderAndTabsHeight = 176f;
         public const float FullScreenLeftColumnFraction = 0.60f;
         public const float FullScreenMinCellStep = 34f;
-        public const float FullScreenMaxCellStep = 128f;
+        public const float FullScreenMaxCellStep = 176f;
         public const float FullScreenHeroStageMinSize = 240f;
         public const float FullScreenHeroStageMaxSize = 680f;
 

@@ -32,10 +32,10 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Resolução do RenderTexture do palco 3D (4:5 nítido em tela cheia 1080p/1440p/4K).</summary>
         public const int StageTextureWidth = 768;
         public const int StageTextureHeight = 960;
-        /// <summary>Fração da altura do RenderTexture (de cima) onde ficam os pés: o centro do disco do pedestal.</summary>
-        public const float FeetViewportFromTop = 0.84f;
+        /// <summary>Fração da altura do RenderTexture (de cima) onde ficam os pés: exatamente em cima do centro iluminado da plataforma.</summary>
+        public const float FeetViewportFromTop = 0.755f;
         /// <summary>Fração (de cima) onde fica o topo da cabeça.</summary>
-        public const float HeadViewportFromTop = 0.08f;
+        public const float HeadViewportFromTop = 0.065f;
         public const float StageFieldOfView = 28f;
 
         private float _yawDegrees = DefaultYawDegrees;

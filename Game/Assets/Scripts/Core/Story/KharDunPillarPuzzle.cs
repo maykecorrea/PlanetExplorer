@@ -23,7 +23,7 @@ namespace PlanetDiscover.Core.Story
 
     /// <summary>
     /// Dados do Enigma dos 4 Pilares (Cenário B · "A Caverna dos 4 Pilares"). A solução vem da lore já gravada no projeto:
-    /// Chapter01KharDunState.SolutionRightToLeft / Placa "SÍMBOLOS DOS PILARES" — NE → SE → NW → SW = [C] → [◇] → [↑] → [⟁].
+    /// Chapter01KharDunState.SolutionRightToLeft / Placa "SÍMBOLOS DOS PILARES" — NE → SE → NW → SW = [C] → [◇] → [^^] → [C*].
     /// </summary>
     public static class KharDunPillarPuzzleData
     {
@@ -42,6 +42,7 @@ namespace PlanetDiscover.Core.Story
         public const string PartnerLine = "Deixa que eu resolvo.";
         public const string PartnerName = "Valerius Korr";
         public const string ModalQuestion = "Qual você quer ativar?";
+        public const string TabletOrderInstruction = "Ative na ordem para desbloquear o caminho.";
 
         public static string SymbolGlyph(CavernPillarSymbol s)
         {
@@ -49,8 +50,8 @@ namespace PlanetDiscover.Core.Story
             {
                 case CavernPillarSymbol.ArcC: return "C";
                 case CavernPillarSymbol.DiamondPrism: return "◇";
-                case CavernPillarSymbol.DestinyArrow: return "↑";
-                default: return "⟁";
+                case CavernPillarSymbol.DestinyArrow: return "^^";
+                default: return "C*";
             }
         }
 
@@ -60,8 +61,8 @@ namespace PlanetDiscover.Core.Story
             {
                 case CavernPillarSymbol.ArcC: return "Lua Crescente";
                 case CavernPillarSymbol.DiamondPrism: return "Prisma";
-                case CavernPillarSymbol.DestinyArrow: return "Flecha do Destino";
-                default: return "C Mastigado";
+                case CavernPillarSymbol.DestinyArrow: return "Dupla Seta";
+                default: return "C Espinhoso";
             }
         }
 

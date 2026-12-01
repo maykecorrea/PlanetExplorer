@@ -28,6 +28,7 @@ namespace PlanetDiscover.Presentation.UI
             Defense,
             Speed,
             Crit,
+            Weight,
             Fire,
             Ice,
             Poison,
@@ -48,7 +49,7 @@ namespace PlanetDiscover.Presentation.UI
             string lastReason = "";
             for (int i = 0; i < count; i++)
             {
-                if (!ExperienceSystem.SpendAttributePoint(_unit, attr, out lastReason))
+                if (!ExperienceSystem.SpendAttributePoint(_unit, attr, GameSettingsManager.CurrentLanguage, out lastReason))
                     break;
                 spent++;
             }
@@ -59,9 +60,9 @@ namespace PlanetDiscover.Presentation.UI
                 _lastAllocatedTime = Time.realtimeSinceStartup;
                 string attrName = AttributeNamePt(attr);
                 string msg = spent == 1
-                    ? $"+1 {attrName} ({_unit.GetAttribute(attr)})!"
-                    : $"+{spent} {attrName} ({_unit.GetAttribute(attr)})!";
-                _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 1.6f);
+                    ? $"+1 {attrName} ({_unit.GetAttribute(attr)}) — clique em SALVAR para confirmar!"
+                    : $"+{spent} {attrName} ({_unit.GetAttribute(attr)}) — clique em SALVAR para confirmar!";
+                _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 1.8f);
                 RefreshHeroInfo();
                 RefreshHeaderResourceIndicators();
                 if (_leftContentContainer != null && _activeTab == CharacterModalTab.Attributes)
@@ -74,11 +75,130 @@ namespace PlanetDiscover.Presentation.UI
             return false;
         }
 
+        /// <summary>
+        /// Reduz pontos AINDA EM RASCUNHO antes de salvar (devolve para redistribuir).
+        /// Depois de salvo, não é mais possível reduzir por aqui — apenas com Poção do Esquecimento.
+        /// </summary>
+        public bool TryRefundAttributePoint(CoreAttributeType attr, int count = 1)
+        {
+            if (_unit == null || count <= 0) return false;
+            _selectedAttribute = attr;
+
+            int refunded = 0;
+            string lastReason = "";
+            for (int i = 0; i < count; i++)
+            {
+                if (!ExperienceSystem.RefundPendingAttributePoint(_unit, attr, GameSettingsManager.CurrentLanguage, out lastReason))
+                    break;
+                refunded++;
+            }
+
+            if (refunded > 0)
+            {
+                _lastAllocatedAttr = attr;
+                _lastAllocatedTime = Time.realtimeSinceStartup;
+                string attrName = AttributeNamePt(attr);
+                string msg = $"-{refunded} {attrName} devolvido para redistribuição ({_unit.GetAttribute(attr)}).";
+                _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 1.6f);
+                RefreshHeroInfo();
+                RefreshHeaderResourceIndicators();
+                if (_leftContentContainer != null && _activeTab == CharacterModalTab.Attributes)
+                    RefreshActiveTabContent();
+                return true;
+            }
+
+            if (!string.IsNullOrEmpty(lastReason))
+                _feedback?.ShowToast(lastReason, CombatFeedbackStyle.NormalDamage, 2.0f);
+            return false;
+        }
+
+        public bool RevertPendingAttributeDraft(bool silent = false)
+        {
+            if (_unit == null || !_unit.HasPendingAttributeDraft) return false;
+            bool ok = ExperienceSystem.RevertPendingAttributeDraft(_unit, GameSettingsManager.CurrentLanguage, out _, out string msg);
+            if (!ok) return false;
+
+            if (!silent && !string.IsNullOrEmpty(msg))
+                _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 1.9f);
+            RefreshHeroInfo();
+            RefreshHeaderResourceIndicators();
+            if (_leftContentContainer != null && _activeTab == CharacterModalTab.Attributes)
+                RefreshActiveTabContent();
+            return true;
+        }
+
+        public bool ConfirmAndSaveAttributeDistribution()
+        {
+            if (_unit == null) return false;
+            bool ok;
+            string msg;
+            var sess = ResolveSession();
+            if (sess != null && sess.PlayerSquad != null && sess.PlayerSquad.Contains(_unit))
+            {
+                var res = sess.CommitHeroAttributeDistribution(_unit.UnitId);
+                ok = res.Ok;
+                msg = res.Message;
+            }
+            else
+            {
+                ok = ExperienceSystem.CommitAllocatedAttributes(_unit, GameSettingsManager.CurrentLanguage, out _, out msg);
+            }
+
+            if (ok)
+            {
+                _session?.RecalculateInventoryMaxWeight();
+                _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 2.6f);
+                RefreshHeroInfo();
+                RefreshHeaderResourceIndicators();
+                if (_leftContentContainer != null && _activeTab == CharacterModalTab.Attributes)
+                    RefreshActiveTabContent();
+                return true;
+            }
+
+            if (!string.IsNullOrEmpty(msg))
+                _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 1.8f);
+            return false;
+        }
+
+        public bool TryUsePotionOfOblivion()
+        {
+            if (_unit == null) return false;
+            // Se houver rascunho não salvo, reverte primeiro para devolver tudo junto sem perder nada
+            if (_unit.HasPendingAttributeDraft)
+                ExperienceSystem.RevertPendingAttributeDraft(_unit, GameSettingsManager.CurrentLanguage, out _, out _);
+
+            bool ok = ExperienceSystem.UsePotionOfOblivion(
+                _unit, _backpack, _inventory, GameSettingsManager.CurrentLanguage, out _, out string msg);
+            if (ok)
+            {
+                _session?.RecalculateInventoryMaxWeight();
+                _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 2.8f);
+                RefreshHeroInfo();
+                RefreshHeaderResourceIndicators();
+                if (_leftContentContainer != null && _activeTab == CharacterModalTab.Attributes)
+                    RefreshActiveTabContent();
+                return true;
+            }
+
+            if (!string.IsNullOrEmpty(msg))
+                _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.4f);
+            return false;
+        }
+
+        private int CountPotionOfOblivionOwned()
+        {
+            int count = 0;
+            if (_inventory != null) count += _inventory.GetCount("pot_oblivion");
+            if (_backpack != null) count += _backpack.GetItemCount("pot_oblivion");
+            return count;
+        }
+
         // =========================================================================
         // 1. ABA DE ATRIBUTOS & LEVEL UP — LAYOUT CÓSMICO AAA
         // =========================================================================
         private void BuildAttributesView(VisualElement root)
         {
+            root.style.flexGrow = 1;
             root.style.paddingTop = 6;
             root.style.paddingBottom = 8;
             root.style.paddingLeft = 10;
@@ -101,17 +221,17 @@ namespace PlanetDiscover.Presentation.UI
 
             var lvlTitle = new Label("SUBIR DE NÍVEL");
             lvlTitle.AddToClassList("pd-title");
-            lvlTitle.style.fontSize = 24;
+            lvlTitle.style.fontSize = 28;
             lvlTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-            lvlTitle.style.letterSpacing = 1.6f;
+            lvlTitle.style.letterSpacing = 1.8f;
             lvlTitle.style.color = CosmicTheme.Hex(0xFFE699);
             lvlTitle.style.textShadow = CosmicUi.Glow(CosmicTheme.Gold, 10f, 0.72f);
             lvlTitle.style.marginTop = 0;
-            lvlTitle.style.marginBottom = 3;
+            lvlTitle.style.marginBottom = 4;
 
             var subDesc = new Label("Distribua seus pontos ganhos para aprimorar as capacidades vitais do seu herói.");
             subDesc.AddToClassList("pd-subtitle");
-            subDesc.style.fontSize = 13;
+            subDesc.style.fontSize = 15;
             subDesc.style.color = CosmicTheme.Hex(0xB8CBE4);
             subDesc.style.whiteSpace = WhiteSpace.Normal;
             subDesc.style.marginTop = 0;
@@ -135,6 +255,9 @@ namespace PlanetDiscover.Presentation.UI
             BuildAttributeRow(attrList, CoreAttributeType.Dexterity, _unit != null ? _unit.Dexterity : 10, unspent);
             BuildAttributeRow(attrList, CoreAttributeType.Stamina, _unit != null ? _unit.Stamina : 10, unspent);
             root.Add(attrList);
+
+            // ── Barra de Confirmação (SALVAR), Refazer Rascunho e Poção do Esquecimento ──
+            root.Add(BuildAttributeCommitAndOblivionBar());
 
             // ── Painel Explicativo Cósmico do Atributo Selecionado ──
             root.Add(BuildAttributeExplanationPanel(_selectedAttribute, unspent));
@@ -241,16 +364,16 @@ namespace PlanetDiscover.Presentation.UI
             rowWrap.style.marginBottom = 10;
             rowWrap.style.overflow = Overflow.Visible;
 
-            // 1. Cartão Principal do Atributo (clicar seleciona e atualiza descrição + destaque dos status)
+            // 1. Cartão Principal do Atributo ampliado em tela inteira (clicar seleciona e atualiza descrição + destaque dos status)
             var card = new VisualElement { name = "attr_card_" + key };
             card.style.flexGrow = 1;
             card.style.flexShrink = 1;
-            card.style.height = 68;
+            card.style.height = 92;
             card.style.flexDirection = FlexDirection.Row;
             card.style.alignItems = Align.Center;
-            card.style.paddingLeft = 10;
-            card.style.paddingRight = 18;
-            card.style.marginRight = 12;
+            card.style.paddingLeft = 16;
+            card.style.paddingRight = 24;
+            card.style.marginRight = 16;
             card.style.overflow = Overflow.Visible;
             card.pickingMode = PickingMode.Position;
             card.tooltip = GetAttributeExplanation(attr);
@@ -344,7 +467,33 @@ namespace PlanetDiscover.Presentation.UI
             labelCol.Add(gainHintLbl);
             card.Add(labelCol);
 
-            // Valor numérico grande à direita do cartão
+            // Valor numérico grande à direita do cartão + badge "+N" de rascunho não salvo
+            int pendingDraft = _unit != null ? _unit.GetPendingDraftPoints(attr) : 0;
+            bool canRefund = _unit != null && pendingDraft > 0;
+
+            var valueWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+            valueWrap.style.flexDirection = FlexDirection.Row;
+            valueWrap.style.alignItems = Align.Center;
+            valueWrap.style.flexShrink = 0;
+
+            if (pendingDraft > 0)
+            {
+                var draftBadge = new Label($"+{pendingDraft}") { name = "attr_draft_" + key, pickingMode = PickingMode.Ignore };
+                draftBadge.style.fontSize = 12;
+                draftBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
+                draftBadge.style.color = CosmicTheme.Hex(0x6FFFA8);
+                draftBadge.style.backgroundColor = new Color(0.06f, 0.24f, 0.16f, 0.92f);
+                SetBorderWidth(draftBadge.style, 1f);
+                SetBorderColor(draftBadge.style, CosmicTheme.Hex(0x6FFFA8));
+                SetBorderRadius(draftBadge.style, 6f);
+                draftBadge.style.paddingLeft = 6;
+                draftBadge.style.paddingRight = 6;
+                draftBadge.style.paddingTop = 2;
+                draftBadge.style.paddingBottom = 2;
+                draftBadge.style.marginRight = 8;
+                valueWrap.Add(draftBadge);
+            }
+
             var valLbl = new Label(value.ToString()) { name = "attr_val_" + key };
             valLbl.AddToClassList("pd-attr-val");
             valLbl.pickingMode = PickingMode.Ignore;
@@ -352,14 +501,62 @@ namespace PlanetDiscover.Presentation.UI
             valLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             valLbl.style.minWidth = 44;
             valLbl.style.unityTextAlign = TextAnchor.MiddleRight;
-            valLbl.style.color = recentlyAllocated
-                ? CosmicTheme.Hex(0xFFF6C2)
-                : (selected ? CosmicTheme.Hex(0xFFF6D6) : CosmicTheme.Hex(0xEDF5FF));
+            valLbl.style.color = pendingDraft > 0
+                ? CosmicTheme.Hex(0x88FFBA)
+                : (recentlyAllocated
+                    ? CosmicTheme.Hex(0xFFF6C2)
+                    : (selected ? CosmicTheme.Hex(0xFFF6D6) : CosmicTheme.Hex(0xEDF5FF)));
             valLbl.style.textShadow = CosmicUi.Glow(
                 recentlyAllocated || selected ? CosmicTheme.Gold : primaryCol,
                 recentlyAllocated ? 14f : 8f,
                 recentlyAllocated ? 0.95f : 0.6f);
-            card.Add(valLbl);
+            valueWrap.Add(valLbl);
+            card.Add(valueWrap);
+
+            // 1B. Orbe Circular "-1" (Reduz pontos em RASCUNHO antes de salvar; bloqueia após salvo!)
+            var minusBtn = new Button(() =>
+            {
+                bool shiftBatch = UnityEngine.InputSystem.Keyboard.current != null
+                                  && (UnityEngine.InputSystem.Keyboard.current.leftShiftKey.isPressed
+                                      || UnityEngine.InputSystem.Keyboard.current.rightShiftKey.isPressed);
+                int amount = shiftBatch ? Math.Min(5, pendingDraft) : 1;
+                TryRefundAttributePoint(attr, Math.Max(1, amount));
+            })
+            {
+                name = "attr_minus_" + key,
+                text = ""
+            };
+            minusBtn.AddToClassList("pd-attr-minus-orb");
+            minusBtn.style.width = 48;
+            minusBtn.style.height = 48;
+            minusBtn.style.marginRight = 8;
+            minusBtn.style.flexShrink = 0;
+            minusBtn.style.justifyContent = Justify.Center;
+            minusBtn.style.alignItems = Align.Center;
+            minusBtn.style.backgroundColor = canRefund
+                ? new Color(0.18f, 0.08f, 0.16f, 0.96f)
+                : new Color(0.05f, 0.07f, 0.13f, 0.50f);
+            SetBorderWidth(minusBtn.style, canRefund ? 1.8f : 1f);
+            SetBorderColor(minusBtn.style, canRefund
+                ? CosmicTheme.Hex(0xFF7B9E)
+                : new Color(0.32f, 0.42f, 0.58f, 0.28f));
+            SetBorderRadius(minusBtn.style, 24f);
+            SetPadding(minusBtn.style, 0f);
+            minusBtn.style.opacity = canRefund ? 1f : 0.34f;
+            minusBtn.SetEnabled(canRefund);
+            minusBtn.tooltip = canRefund
+                ? $"Reduzir -1 ponto de {AttributeNamePt(attr)} antes de salvar (Shift+Clique devolve até 5)"
+                : "Pontos já salvos são permanentes. Use uma Poção do Esquecimento para resetar.";
+
+            var minusLbl = new Label("-1") { pickingMode = PickingMode.Ignore };
+            minusLbl.AddToClassList(PDDesignSystem.TypoFixedClass);
+            minusLbl.style.fontSize = 14f;
+            minusLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            minusLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            minusLbl.style.color = canRefund ? CosmicTheme.Hex(0xFFD6E4) : CosmicTheme.Hex(0x6C7E98);
+            minusLbl.style.marginTop = minusLbl.style.marginBottom = 0;
+            minusBtn.Add(minusLbl);
+            minusBtn.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
 
             // 2. Orbe Circular "+1" de Energia Cósmica (IRMÃO do cartão — nunca engolido por ClickEvent do card!)
             var plusBtn = new Button(() =>
@@ -375,14 +572,14 @@ namespace PlanetDiscover.Presentation.UI
                 text = ""
             };
             plusBtn.AddToClassList("pd-attr-plus-orb");
-            plusBtn.style.width = 56;
-            plusBtn.style.height = 56;
+            plusBtn.style.width = 72;
+            plusBtn.style.height = 72;
             plusBtn.style.flexShrink = 0;
             plusBtn.style.justifyContent = Justify.Center;
             plusBtn.style.alignItems = Align.Center;
             plusBtn.style.backgroundColor = Color.clear;
             SetBorderWidth(plusBtn.style, 0f);
-            SetBorderRadius(plusBtn.style, 28f);
+            SetBorderRadius(plusBtn.style, 36f);
             SetPadding(plusBtn.style, 0f);
             plusBtn.style.marginTop = 0;
             plusBtn.style.marginBottom = 0;
@@ -436,9 +633,14 @@ namespace PlanetDiscover.Presentation.UI
             plusBtn.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
 
             var plusLbl = new Label("+1") { pickingMode = PickingMode.Ignore };
-            plusLbl.style.fontSize = 18;
+            plusLbl.AddToClassList(PDDesignSystem.TypoFixedClass);
+            plusLbl.style.fontSize = 17.5f;
             plusLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             plusLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            plusLbl.style.marginLeft = 0;
+            plusLbl.style.marginRight = 0;
+            plusLbl.style.paddingLeft = 0;
+            plusLbl.style.paddingRight = 1;
             plusLbl.style.color = canSpend ? Color.white : CosmicTheme.Hex(0x6C7E98);
             plusLbl.style.textShadow = CosmicUi.Glow(canSpend ? activeOrbCol : Color.black, 8f, canSpend ? 0.95f : 0.4f);
             plusBtn.Add(plusLbl);
@@ -452,9 +654,117 @@ namespace PlanetDiscover.Presentation.UI
             trace.generateVisualContent += ctx => PaintConnectorTrace(ctx.painter2D, trace.layout.size, activeOrbCol, selected || canSpend);
 
             rowWrap.Add(card);
+            rowWrap.Add(minusBtn);
             rowWrap.Add(plusBtn);
             rowWrap.Add(trace);
             parent.Add(rowWrap);
+        }
+
+        private VisualElement BuildAttributeCommitAndOblivionBar()
+        {
+            int pendingTotal = _unit != null ? _unit.TotalPendingAttributeDraftPoints : 0;
+            int committedInvested = _unit != null ? _unit.TotalCommittedInvestedPoints : 0;
+            int oblivionCount = CountPotionOfOblivionOwned();
+            bool hasDraft = pendingTotal > 0;
+            bool canOblivion = oblivionCount > 0 && (_unit != null && _unit.TotalInvestedAttributePoints > 0);
+
+            var bar = new VisualElement { name = "levelup_commit_bar" };
+            bar.style.flexDirection = FlexDirection.Row;
+            bar.style.alignItems = Align.Center;
+            bar.style.justifyContent = Justify.SpaceBetween;
+            bar.style.flexWrap = Wrap.Wrap;
+            bar.style.marginTop = 2;
+            bar.style.marginBottom = 10;
+            bar.style.paddingLeft = 12;
+            bar.style.paddingRight = 12;
+            bar.style.paddingTop = 8;
+            bar.style.paddingBottom = 8;
+            bar.style.backgroundColor = hasDraft
+                ? new Color(0.065f, 0.125f, 0.115f, 0.92f)
+                : new Color(0.045f, 0.068f, 0.135f, 0.88f);
+            SetBorderWidth(bar.style, hasDraft ? 1.5f : 1f);
+            SetBorderColor(bar.style, hasDraft
+                ? CosmicTheme.WithAlpha(CosmicTheme.Gold, 0.85f)
+                : CosmicTheme.WithAlpha(CosmicTheme.Cyan, 0.35f));
+            SetBorderRadius(bar.style, 8f);
+
+            string statusMsg = hasDraft
+                ? $"✦ {pendingTotal} ponto(s) em rascunho — ajuste com [-1] / [+1] e clique em SALVAR (permanente!)."
+                : (committedInvested > 0
+                    ? "🔒 Pontos já salvos são permanentes — só a Poção do Esquecimento redistribui."
+                    : "Distribua pontos com [+1] acima e clique em SALVAR para confirmar.");
+
+            var statusLbl = new Label(statusMsg) { name = "levelup_commit_status" };
+            statusLbl.style.fontSize = 12f;
+            statusLbl.style.unityFontStyleAndWeight = hasDraft ? FontStyle.Bold : FontStyle.Normal;
+            statusLbl.style.color = hasDraft ? CosmicTheme.Hex(0xFFE79A) : CosmicTheme.Hex(0xAAC3E2);
+            statusLbl.style.flexGrow = 1;
+            statusLbl.style.flexShrink = 1;
+            statusLbl.style.whiteSpace = WhiteSpace.Normal;
+            statusLbl.style.marginRight = 10;
+            bar.Add(statusLbl);
+
+            var btnGroup = new VisualElement();
+            btnGroup.style.flexDirection = FlexDirection.Row;
+            btnGroup.style.alignItems = Align.Center;
+            btnGroup.style.flexShrink = 0;
+
+            var revertBtn = new Button(() => RevertPendingAttributeDraft(silent: false))
+            {
+                name = "btn_attr_revert_draft",
+                text = "↺ REFAZER"
+            };
+            PDDesignSystem.ApplyButtonStyle(revertBtn, PDButtonStyle.Neutral, height: 34f);
+            revertBtn.style.fontSize = 12f;
+            revertBtn.style.paddingLeft = 12;
+            revertBtn.style.paddingRight = 12;
+            revertBtn.style.marginRight = 8;
+            revertBtn.SetEnabled(hasDraft);
+            revertBtn.style.opacity = hasDraft ? 1f : 0.42f;
+            revertBtn.tooltip = "Devolve todos os pontos em rascunho não salvos para redistribuir.";
+            btnGroup.Add(revertBtn);
+
+            var saveBtn = new Button(() => ConfirmAndSaveAttributeDistribution())
+            {
+                name = "btn_attr_commit_save",
+                text = hasDraft ? $"✓ SALVAR PONTOS ({pendingTotal})" : "✓ SALVO"
+            };
+            PDDesignSystem.ApplyButtonStyle(saveBtn, hasDraft ? PDButtonStyle.Gold : PDButtonStyle.Neutral, height: 34f);
+            saveBtn.style.fontSize = 12.5f;
+            saveBtn.style.paddingLeft = 14;
+            saveBtn.style.paddingRight = 14;
+            saveBtn.style.marginRight = 8;
+            saveBtn.SetEnabled(hasDraft);
+            saveBtn.style.opacity = hasDraft ? 1f : 0.50f;
+            saveBtn.tooltip = hasDraft
+                ? "Confirma e salva permanentemente seus atributos (após salvar, apenas a Poção do Esquecimento reseta)."
+                : "Nenhuma alteração em rascunho pendente para salvar.";
+            btnGroup.Add(saveBtn);
+
+            var oblivionBtn = new Button(() => TryUsePotionOfOblivion())
+            {
+                name = "btn_attr_oblivion_reset",
+                text = $"🧪 POÇÃO DO ESQUECIMENTO (x{oblivionCount})"
+            };
+            PDDesignSystem.ApplyButtonStyle(oblivionBtn, canOblivion ? PDButtonStyle.Sapphire : PDButtonStyle.Neutral, height: 34f);
+            oblivionBtn.style.fontSize = 11.5f;
+            oblivionBtn.style.paddingLeft = 12;
+            oblivionBtn.style.paddingRight = 12;
+            oblivionBtn.style.borderTopColor = CosmicTheme.WithAlpha(CosmicTheme.Violet, canOblivion ? 0.95f : 0.35f);
+            oblivionBtn.style.borderBottomColor = CosmicTheme.WithAlpha(CosmicTheme.Violet, canOblivion ? 0.95f : 0.35f);
+            oblivionBtn.style.borderLeftColor = CosmicTheme.WithAlpha(CosmicTheme.Violet, canOblivion ? 0.95f : 0.35f);
+            oblivionBtn.style.borderRightColor = CosmicTheme.WithAlpha(CosmicTheme.Violet, canOblivion ? 0.95f : 0.35f);
+            oblivionBtn.SetEnabled(canOblivion);
+            oblivionBtn.style.opacity = canOblivion ? 1f : 0.52f;
+            oblivionBtn.tooltip = oblivionCount <= 0
+                ? "Sem Poção do Esquecimento no inventário (compre com O Anão na Nave-Mãe)."
+                : (canOblivion
+                    ? "Consome 1 Poção do Esquecimento para zerar atributos salvos e devolver 100% dos pontos."
+                    : "Todos os atributos já estão no valor base (10).");
+            btnGroup.Add(oblivionBtn);
+
+            bar.Add(btnGroup);
+            return bar;
         }
 
         private VisualElement BuildAttributeExplanationPanel(CoreAttributeType attr, int unspent)
@@ -510,7 +820,10 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement BuildDerivedStatsAndResistancesSection(CoreAttributeType selectedAttr, int unspent)
         {
             var container = new VisualElement { name = "levelup_stats_summary" };
-            container.style.flexDirection = FlexDirection.Column;
+            container.style.flexDirection = FlexDirection.Row;
+            container.style.alignItems = Align.Stretch;
+            container.style.flexGrow = 1;
+            container.style.marginTop = 2;
 
             bool showPreview = unspent > 0;
             int maxHp = _unit != null ? _unit.MaxHp : 100;
@@ -520,68 +833,175 @@ namespace PlanetDiscover.Presentation.UI
             int def = _unit != null ? _unit.EffectiveDef : 10;
             int spd = _unit != null ? _unit.EffectiveSpeed : 12;
             float critPct = _unit != null ? _unit.BonusCritChance * 100f : 5.0f;
+            float maxWeight = _inventory != null ? _inventory.MaxWeight : 175f;
             int dexNextSteps = _unit != null && ((_unit.DexDelta + 1) % 2 == 0) ? 1 : 0;
 
-            // Linha 1: Status Derivados com micro-ícones coloridos + destaque no que o atributo selecionado melhora
-            var statsRow = new VisualElement { name = "levelup_derived_stats_row" };
-            statsRow.style.flexDirection = FlexDirection.Row;
-            statsRow.style.flexWrap = Wrap.Wrap;
-            statsRow.style.marginBottom = 6;
+            // ── COLUNA ESQUERDA: LISTA AAA DE STATUS DE COMBATE ──
+            var combatPanel = new VisualElement { name = "levelup_derived_stats_row" };
+            combatPanel.style.flexDirection = FlexDirection.Column;
+            combatPanel.style.flexGrow = 1.32f;
+            combatPanel.style.flexBasis = 0;
+            combatPanel.style.marginRight = 14;
+            CosmicUi.SetPadding(combatPanel, 12f, 14f);
+            var combatSkin = CosmicSkin.Attach(combatPanel, CosmicSurface.Panel, CosmicTheme.Cyan);
+            combatSkin.Accent2 = CosmicTheme.Gold;
+            combatSkin.Chamfer = 10f;
+            combatSkin.GlowPad = 6f;
 
-            AddCosmicStatPill(statsRow, StatMicroIconKind.Hp, CosmicTheme.Life,
-                "HP máx.", maxHp.ToString(),
+            combatPanel.Add(BuildStatLedgerHeader("✦  STATUS DE COMBATE", showPreview ? "ATUAL  →  PRÓXIMO" : "ATRIBUTOS ATIVOS", CosmicTheme.Cyan));
+
+            int rowIdx = 0;
+            AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.Hp, CosmicTheme.Life,
+                "HP Máximo", maxHp.ToString(),
                 showPreview && selectedAttr == CoreAttributeType.Stamina ? $"→ {maxHp + 8} (+8)" : null,
                 selectedAttr == CoreAttributeType.Stamina);
 
-            AddCosmicStatPill(statsRow, StatMicroIconKind.Mp, CosmicTheme.Mana,
-                "MP máx.", maxMp.ToString(),
+            AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.Mp, CosmicTheme.Mana,
+                "MP Máximo", maxMp.ToString(),
                 showPreview && selectedAttr == CoreAttributeType.Intelligence ? $"→ {maxMp + 4} (+4)" : null,
                 selectedAttr == CoreAttributeType.Intelligence);
 
-            AddCosmicStatPill(statsRow, StatMicroIconKind.PhysAtk, CosmicTheme.Gold,
+            AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.PhysAtk, CosmicTheme.Gold,
                 "Dano Físico", atk.ToString(),
                 showPreview && selectedAttr == CoreAttributeType.Strength ? $"→ {atk + 2} (+2)" : null,
                 selectedAttr == CoreAttributeType.Strength);
 
-            AddCosmicStatPill(statsRow, StatMicroIconKind.MagAtk, CosmicTheme.Cyan,
+            AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.MagAtk, CosmicTheme.Cyan,
                 "Dano Mágico", mag.ToString(),
                 showPreview && selectedAttr == CoreAttributeType.Intelligence ? $"→ {mag + 2} (+2)" : null,
                 selectedAttr == CoreAttributeType.Intelligence);
 
-            AddCosmicStatPill(statsRow, StatMicroIconKind.Defense, CosmicTheme.Hex(0x4EE88B),
-                "Defesa", def.ToString(),
+            AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.Defense, CosmicTheme.Hex(0x4EE88B),
+                "Defesa Física", def.ToString(),
                 showPreview && selectedAttr == CoreAttributeType.Stamina ? $"→ {def + 1} (+1)" : null,
                 selectedAttr == CoreAttributeType.Stamina);
 
-            AddCosmicStatPill(statsRow, StatMicroIconKind.Speed, CosmicTheme.Hex(0x3EE5D4),
+            AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.Speed, CosmicTheme.Hex(0x3EE5D4),
                 "Velocidade", spd.ToString(),
                 showPreview && selectedAttr == CoreAttributeType.Dexterity && dexNextSteps > 0 ? $"→ {spd + 1} (+1)" : null,
                 selectedAttr == CoreAttributeType.Dexterity);
 
-            AddCosmicStatPill(statsRow, StatMicroIconKind.Crit, CosmicTheme.Hex(0xFFB84D),
-                "Crítico", $"{critPct.ToString("F1", PtBr)}%",
+            AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.Crit, CosmicTheme.Hex(0xFFB84D),
+                "Chance de Crítico", $"{critPct.ToString("F1", PtBr)}%",
                 showPreview && selectedAttr == CoreAttributeType.Dexterity && dexNextSteps > 0 ? $"→ {(critPct + 1f).ToString("F1", PtBr)}% (+1%)" : null,
                 selectedAttr == CoreAttributeType.Dexterity);
 
-            // Linha 2: Resistências Elementais com emblemas circulares coloridos
-            var resRow = new VisualElement { name = "levelup_resistances_row" };
-            resRow.style.flexDirection = FlexDirection.Row;
-            resRow.style.flexWrap = Wrap.Wrap;
+            AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.Weight, CosmicTheme.Hex(0xD8B46C),
+                "Peso Máximo", $"{Mathf.RoundToInt(maxWeight)} kg",
+                showPreview && selectedAttr == CoreAttributeType.Strength ? $"→ {Mathf.RoundToInt(maxWeight) + 4} kg (+4)" : null,
+                selectedAttr == CoreAttributeType.Strength);
+
+            // ── COLUNA DIREITA: LISTA AAA DE RESISTÊNCIAS ELEMENTAIS + PODER DE COMBATE ──
+            var resPanel = new VisualElement { name = "levelup_resistances_row" };
+            resPanel.style.flexDirection = FlexDirection.Column;
+            resPanel.style.flexGrow = 0.98f;
+            resPanel.style.flexBasis = 0;
+            CosmicUi.SetPadding(resPanel, 12f, 14f);
+            var resSkin = CosmicSkin.Attach(resPanel, CosmicSurface.Panel, CosmicTheme.Violet);
+            resSkin.Accent2 = CosmicTheme.Cyan;
+            resSkin.Chamfer = 10f;
+            resSkin.GlowPad = 6f;
+
+            resPanel.Add(BuildStatLedgerHeader("✦  RESISTÊNCIAS ELEMENTAIS", "MITIGAÇÃO", CosmicTheme.Hex(0xC59BFF)));
 
             var r = _unit != null ? _unit.Resistances : new ElementalResistanceProfile();
-            AddCosmicStatPill(resRow, StatMicroIconKind.Fire, CosmicTheme.Hex(0xFF6B35), "Fogo", $"{r.Fire}%", null, false);
-            AddCosmicStatPill(resRow, StatMicroIconKind.Ice, CosmicTheme.Hex(0x52D6FF), "Gelo", $"{r.Ice}%", null, false);
-            AddCosmicStatPill(resRow, StatMicroIconKind.Poison, CosmicTheme.Hex(0x7AE552), "Veneno", $"{r.Poison}%", null, false);
-            AddCosmicStatPill(resRow, StatMicroIconKind.Lightning, CosmicTheme.Hex(0xA77BFF), "Raio", $"{r.Lightning}%", null, false);
-            AddCosmicStatPill(resRow, StatMicroIconKind.Cosmic, CosmicTheme.Magenta, "Cósmico", $"{r.Cosmic}%", null, false);
+            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Fire, CosmicTheme.Hex(0xFF6B35), "Fogo", r.Fire);
+            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Ice, CosmicTheme.Hex(0x52D6FF), "Gelo", r.Ice);
+            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Poison, CosmicTheme.Hex(0x7AE552), "Veneno", r.Poison);
+            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Lightning, CosmicTheme.Hex(0xA77BFF), "Raio", r.Lightning);
+            AddCosmicResistanceListRow(resPanel, StatMicroIconKind.Cosmic, CosmicTheme.Magenta, "Cósmico", r.Cosmic);
 
-            container.Add(statsRow);
-            container.Add(resRow);
+            // Rodapé de Poder de Combate dentro da coluna direita (equilibra a altura das 2 colunas com presença de RPG AAA)
+            int combatPower = Mathf.RoundToInt(maxHp * 0.65f + maxMp * 0.55f + atk * 4.5f + mag * 4.5f + def * 3.2f + spd * 2.5f + critPct * 6f);
+            var powerCard = new VisualElement { name = "levelup_combat_power_card" };
+            powerCard.style.marginTop = StyleKeyword.Auto;
+            powerCard.style.flexDirection = FlexDirection.Row;
+            powerCard.style.alignItems = Align.Center;
+            powerCard.style.justifyContent = Justify.SpaceBetween;
+            powerCard.style.paddingLeft = 12;
+            powerCard.style.paddingRight = 14;
+            powerCard.style.paddingTop = 10;
+            powerCard.style.paddingBottom = 10;
+            powerCard.style.backgroundColor = new Color(0.07f, 0.09f, 0.17f, 0.92f);
+            SetBorderWidth(powerCard.style, 1.2f);
+            SetBorderColor(powerCard.style, CosmicTheme.WithAlpha(CosmicTheme.Gold, 0.58f));
+            SetBorderRadius(powerCard.style, 8f);
+
+            var powerLeft = new VisualElement { pickingMode = PickingMode.Ignore };
+            powerLeft.style.flexDirection = FlexDirection.Column;
+            var powerKicker = new Label("⚡ PODER DE COMBATE");
+            powerKicker.style.fontSize = 10.5f;
+            powerKicker.style.unityFontStyleAndWeight = FontStyle.Bold;
+            powerKicker.style.letterSpacing = 1.1f;
+            powerKicker.style.color = CosmicTheme.Hex(0xFFD980);
+            powerKicker.style.marginTop = powerKicker.style.marginBottom = 0;
+
+            var powerSub = new Label(_unit != null ? $"Nível {_unit.Level}  ·  {_unit.Name}" : "Herói de ANU");
+            powerSub.style.fontSize = 11f;
+            powerSub.style.color = CosmicTheme.TextMuted;
+            powerSub.style.marginTop = 2;
+            powerSub.style.marginBottom = 0;
+            powerLeft.Add(powerKicker);
+            powerLeft.Add(powerSub);
+
+            var powerVal = new Label(combatPower.ToString("N0"));
+            powerVal.style.fontSize = 22f;
+            powerVal.style.unityFontStyleAndWeight = FontStyle.Bold;
+            powerVal.style.color = CosmicTheme.Hex(0xFFF3C4);
+            powerVal.style.textShadow = CosmicUi.Glow(CosmicTheme.Gold, 8f, 0.72f);
+            powerVal.style.marginTop = powerVal.style.marginBottom = 0;
+
+            powerCard.Add(powerLeft);
+            powerCard.Add(powerVal);
+            resPanel.Add(powerCard);
+
+            container.Add(combatPanel);
+            container.Add(resPanel);
             return container;
         }
 
-        private static void AddCosmicStatPill(
+        private static VisualElement BuildStatLedgerHeader(string title, string rightTag, Color accent)
+        {
+            var wrap = new VisualElement { pickingMode = PickingMode.Ignore };
+            wrap.style.flexDirection = FlexDirection.Column;
+            wrap.style.marginBottom = 8;
+
+            var top = new VisualElement { pickingMode = PickingMode.Ignore };
+            top.style.flexDirection = FlexDirection.Row;
+            top.style.alignItems = Align.Center;
+            top.style.justifyContent = Justify.SpaceBetween;
+            top.style.marginBottom = 6;
+
+            var titleLbl = new Label(title);
+            titleLbl.style.fontSize = 12f;
+            titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            titleLbl.style.letterSpacing = 1.2f;
+            titleLbl.style.color = CosmicTheme.Hex(0xFFE6A3);
+            titleLbl.style.textShadow = CosmicUi.Glow(accent, 5f, 0.45f);
+            titleLbl.style.marginTop = titleLbl.style.marginBottom = 0;
+
+            var tagLbl = new Label(rightTag);
+            tagLbl.style.fontSize = 10f;
+            tagLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            tagLbl.style.letterSpacing = 0.8f;
+            tagLbl.style.color = CosmicTheme.WithAlpha(accent, 0.85f);
+            tagLbl.style.marginTop = tagLbl.style.marginBottom = 0;
+
+            top.Add(titleLbl);
+            top.Add(tagLbl);
+
+            var divider = new VisualElement { pickingMode = PickingMode.Ignore };
+            divider.style.height = 1.5f;
+            divider.style.backgroundColor = CosmicTheme.WithAlpha(accent, 0.36f);
+
+            wrap.Add(top);
+            wrap.Add(divider);
+            return wrap;
+        }
+
+        private static void AddCosmicStatListRow(
             VisualElement parent,
+            int index,
             StatMicroIconKind iconKind,
             Color accent,
             string label,
@@ -589,62 +1009,248 @@ namespace PlanetDiscover.Presentation.UI
             string deltaPreview,
             bool highlighted)
         {
-            var pill = new VisualElement();
-            pill.AddToClassList("pd-status-pill");
-            pill.style.flexDirection = FlexDirection.Row;
-            pill.style.alignItems = Align.Center;
-            pill.style.paddingLeft = 7;
-            pill.style.paddingRight = 9;
-            pill.style.paddingTop = 4;
-            pill.style.paddingBottom = 4;
-            pill.style.marginRight = 6;
-            pill.style.marginBottom = 6;
-            pill.style.backgroundColor = highlighted
-                ? new Color(accent.r * 0.22f + 0.05f, accent.g * 0.22f + 0.06f, accent.b * 0.22f + 0.12f, 0.92f)
-                : new Color(0.055f, 0.082f, 0.155f, 0.88f);
-            SetBorderWidth(pill.style, highlighted ? 1.4f : 1f);
-            SetBorderColor(pill.style, CosmicTheme.WithAlpha(highlighted ? CosmicTheme.Gold : accent, highlighted ? 0.92f : 0.42f));
-            SetBorderRadius(pill.style, 11f);
+            var row = new VisualElement();
+            row.AddToClassList("pd-status-pill");
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.Center;
+            row.style.minHeight = 35;
+            row.style.flexGrow = 1;
+            row.style.paddingLeft = 10;
+            row.style.paddingRight = 12;
+            row.style.paddingTop = 4;
+            row.style.paddingBottom = 4;
+            row.style.marginBottom = 4;
+            row.style.borderLeftWidth = highlighted ? 3.5f : 2.5f;
+            row.style.borderLeftColor = highlighted ? CosmicTheme.Gold : CosmicTheme.WithAlpha(accent, 0.72f);
+            row.style.borderTopWidth = highlighted ? 1f : 0f;
+            row.style.borderRightWidth = highlighted ? 1f : 0f;
+            row.style.borderBottomWidth = 1f;
+            Color borderSub = highlighted
+                ? CosmicTheme.WithAlpha(CosmicTheme.Gold, 0.72f)
+                : new Color(0.24f, 0.36f, 0.56f, 0.20f);
+            row.style.borderTopColor = borderSub;
+            row.style.borderRightColor = borderSub;
+            row.style.borderBottomColor = borderSub;
+            SetBorderRadius(row.style, 6f);
+            row.style.backgroundColor = highlighted
+                ? new Color(accent.r * 0.24f + 0.06f, accent.g * 0.22f + 0.07f, accent.b * 0.22f + 0.13f, 0.90f)
+                : (index % 2 == 0
+                    ? new Color(0.055f, 0.085f, 0.160f, 0.72f)
+                    : new Color(0.038f, 0.062f, 0.125f, 0.56f));
+
+            // Medalhão circular do ícone
+            var iconBadge = new VisualElement { pickingMode = PickingMode.Ignore };
+            iconBadge.style.width = 24;
+            iconBadge.style.height = 24;
+            iconBadge.style.marginRight = 10;
+            iconBadge.style.flexShrink = 0;
+            iconBadge.style.justifyContent = Justify.Center;
+            iconBadge.style.alignItems = Align.Center;
+            iconBadge.style.backgroundColor = new Color(accent.r * 0.18f + 0.03f, accent.g * 0.18f + 0.04f, accent.b * 0.18f + 0.09f, 0.95f);
+            SetBorderWidth(iconBadge.style, 1f);
+            SetBorderColor(iconBadge.style, CosmicTheme.WithAlpha(highlighted ? CosmicTheme.Gold : accent, 0.65f));
+            SetBorderRadius(iconBadge.style, 12f);
 
             var iconEl = new VisualElement { pickingMode = PickingMode.Ignore };
             iconEl.style.width = 16;
             iconEl.style.height = 16;
-            iconEl.style.marginRight = 5;
-            iconEl.style.flexShrink = 0;
             iconEl.generateVisualContent += ctx => PaintStatMicroIcon(ctx.painter2D, iconEl.layout.size, iconKind, accent);
-            pill.Add(iconEl);
+            iconBadge.Add(iconEl);
+            row.Add(iconBadge);
 
-            var nameLbl = new Label($"{label}: ");
+            // Nome do atributo de combate
+            var nameLbl = new Label(label);
             nameLbl.pickingMode = PickingMode.Ignore;
-            nameLbl.style.fontSize = 11.5f;
-            nameLbl.style.color = CosmicTheme.Hex(0xC6D7EE);
+            nameLbl.style.fontSize = 13.5f;
+            nameLbl.style.unityFontStyleAndWeight = highlighted ? FontStyle.Bold : FontStyle.Normal;
+            nameLbl.style.color = highlighted ? CosmicTheme.Hex(0xFFF3CF) : CosmicTheme.Hex(0xD4E3F7);
+            nameLbl.style.flexShrink = 0;
             nameLbl.style.marginTop = nameLbl.style.marginBottom = 0;
-            nameLbl.style.paddingLeft = nameLbl.style.paddingRight = 0;
-            pill.Add(nameLbl);
+            row.Add(nameLbl);
 
+            // Linha guia discreta estilo ficha RPG AAA
+            var leader = new VisualElement { pickingMode = PickingMode.Ignore };
+            leader.style.flexGrow = 1;
+            leader.style.height = 1f;
+            leader.style.marginLeft = 10;
+            leader.style.marginRight = 10;
+            leader.style.backgroundColor = CosmicTheme.WithAlpha(highlighted ? CosmicTheme.Gold : accent, highlighted ? 0.34f : 0.14f);
+            row.Add(leader);
+
+            // Valor numérico principal
             var valLbl = new Label(value);
             valLbl.pickingMode = PickingMode.Ignore;
-            valLbl.style.fontSize = 12f;
+            valLbl.style.fontSize = 15.5f;
             valLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             valLbl.style.color = Color.white;
+            valLbl.style.textShadow = highlighted ? CosmicUi.Glow(accent, 6f, 0.55f) : default;
             valLbl.style.marginTop = valLbl.style.marginBottom = 0;
-            valLbl.style.paddingLeft = valLbl.style.paddingRight = 0;
-            pill.Add(valLbl);
+            row.Add(valLbl);
 
             if (!string.IsNullOrEmpty(deltaPreview))
             {
                 bool isLoss = deltaPreview.TrimStart().StartsWith("-", StringComparison.Ordinal);
                 bool hasArrow = deltaPreview.Contains("→");
-                Color dCol = isLoss ? DeltaLossColor : DeltaGainColor;
-                var deltaLbl = new Label(hasArrow ? $" {deltaPreview}" : $" ({deltaPreview})");
+                Color dCol = isLoss ? CosmicTheme.Hex(0xFF7B8E) : CosmicTheme.Hex(0x6FFFA8);
+                var deltaLbl = new Label(hasArrow ? $"  {deltaPreview}" : $"  ({deltaPreview})");
                 deltaLbl.pickingMode = PickingMode.Ignore;
-                deltaLbl.style.fontSize = 11f;
+                deltaLbl.style.fontSize = 13f;
                 deltaLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 deltaLbl.style.color = dCol;
-                deltaLbl.style.textShadow = CosmicUi.Glow(dCol, 4f, 0.55f);
+                deltaLbl.style.textShadow = CosmicUi.Glow(dCol, 6f, 0.65f);
                 deltaLbl.style.marginTop = deltaLbl.style.marginBottom = 0;
-                deltaLbl.style.paddingLeft = deltaLbl.style.paddingRight = 0;
-                pill.Add(deltaLbl);
+                row.Add(deltaLbl);
+            }
+
+            parent.Add(row);
+        }
+
+        private static void AddCosmicResistanceListRow(
+            VisualElement parent,
+            StatMicroIconKind iconKind,
+            Color accent,
+            string label,
+            int resistPercent)
+        {
+            int clamped = Mathf.Clamp(resistPercent, 0, 100);
+            float fillRatio = Mathf.Clamp01(clamped / 75f);
+
+            var row = new VisualElement();
+            row.AddToClassList("pd-status-pill");
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.Center;
+            row.style.minHeight = 40;
+            row.style.paddingLeft = 10;
+            row.style.paddingRight = 12;
+            row.style.paddingTop = 5;
+            row.style.paddingBottom = 5;
+            row.style.marginBottom = 6;
+            row.style.backgroundColor = new Color(0.050f, 0.076f, 0.148f, 0.78f);
+            row.style.borderLeftWidth = 2.5f;
+            row.style.borderLeftColor = CosmicTheme.WithAlpha(accent, 0.85f);
+            row.style.borderTopWidth = 1f;
+            row.style.borderRightWidth = 1f;
+            row.style.borderBottomWidth = 1f;
+            Color rim = CosmicTheme.WithAlpha(accent, clamped > 0 ? 0.45f : 0.22f);
+            row.style.borderTopColor = rim;
+            row.style.borderRightColor = rim;
+            row.style.borderBottomColor = rim;
+            SetBorderRadius(row.style, 7f);
+
+            // Medalhão elemental
+            var iconBadge = new VisualElement { pickingMode = PickingMode.Ignore };
+            iconBadge.style.width = 26;
+            iconBadge.style.height = 26;
+            iconBadge.style.marginRight = 10;
+            iconBadge.style.flexShrink = 0;
+            iconBadge.style.justifyContent = Justify.Center;
+            iconBadge.style.alignItems = Align.Center;
+            iconBadge.style.backgroundColor = new Color(accent.r * 0.20f + 0.03f, accent.g * 0.20f + 0.04f, accent.b * 0.20f + 0.08f, 0.96f);
+            SetBorderWidth(iconBadge.style, 1.1f);
+            SetBorderColor(iconBadge.style, CosmicTheme.WithAlpha(accent, 0.75f));
+            SetBorderRadius(iconBadge.style, 13f);
+
+            var iconEl = new VisualElement { pickingMode = PickingMode.Ignore };
+            iconEl.style.width = 17;
+            iconEl.style.height = 17;
+            iconEl.generateVisualContent += ctx => PaintStatMicroIcon(ctx.painter2D, iconEl.layout.size, iconKind, accent);
+            iconBadge.Add(iconEl);
+            row.Add(iconBadge);
+
+            // Coluna central: Nome + Barra medidora RPG (0% -> 75% cap)
+            var midCol = new VisualElement { pickingMode = PickingMode.Ignore };
+            midCol.style.flexDirection = FlexDirection.Column;
+            midCol.style.flexGrow = 1;
+            midCol.style.marginRight = 12;
+
+            var nameLbl = new Label(label);
+            nameLbl.pickingMode = PickingMode.Ignore;
+            nameLbl.style.fontSize = 13f;
+            nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            nameLbl.style.color = CosmicTheme.Hex(0xDCE9FA);
+            nameLbl.style.marginTop = 0;
+            nameLbl.style.marginBottom = 4;
+            midCol.Add(nameLbl);
+
+            var track = new VisualElement { pickingMode = PickingMode.Ignore };
+            track.style.height = 6;
+            track.style.width = Length.Percent(100);
+            track.style.backgroundColor = new Color(0.025f, 0.040f, 0.085f, 0.95f);
+            SetBorderWidth(track.style, 1f);
+            SetBorderColor(track.style, CosmicTheme.WithAlpha(accent, 0.30f));
+            SetBorderRadius(track.style, 3f);
+            track.style.overflow = Overflow.Hidden;
+
+            var fill = new VisualElement { pickingMode = PickingMode.Ignore };
+            fill.style.height = Length.Percent(100);
+            fill.style.width = Length.Percent(Mathf.Max(clamped > 0 ? 6f : 0f, fillRatio * 100f));
+            fill.style.backgroundColor = accent;
+            SetBorderRadius(fill.style, 2f);
+            track.Add(fill);
+            midCol.Add(track);
+            row.Add(midCol);
+
+            // Porcentagem à direita
+            var valLbl = new Label($"{clamped}%");
+            valLbl.pickingMode = PickingMode.Ignore;
+            valLbl.style.minWidth = 42;
+            valLbl.style.unityTextAlign = TextAnchor.MiddleRight;
+            valLbl.style.fontSize = 15f;
+            valLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            valLbl.style.color = clamped > 0 ? Color.Lerp(accent, Color.white, 0.5f) : CosmicTheme.Hex(0x9BB0CE);
+            valLbl.style.textShadow = clamped > 0 ? CosmicUi.Glow(accent, 5f, 0.55f) : default;
+            valLbl.style.marginTop = valLbl.style.marginBottom = 0;
+            row.Add(valLbl);
+
+            parent.Add(row);
+        }
+
+        private static void AddCosmicStatPill(
+            VisualElement parent,
+            StatMicroIconKind iconKind,
+            Color accent,
+            string labelText,
+            string valueText,
+            string previewText,
+            bool highlight)
+        {
+            var pill = new VisualElement { pickingMode = PickingMode.Ignore };
+            pill.style.flexDirection = FlexDirection.Row;
+            pill.style.alignItems = Align.Center;
+            pill.style.height = 28;
+            pill.style.paddingLeft = 8;
+            pill.style.paddingRight = 9;
+            pill.style.marginRight = 6;
+            pill.style.marginBottom = 4;
+            pill.style.backgroundColor = new Color(0.052f, 0.078f, 0.148f, 0.90f);
+            SetBorderWidth(pill.style, highlight ? 1.5f : 1f);
+            SetBorderColor(pill.style, CosmicTheme.WithAlpha(accent, highlight ? 0.90f : 0.45f));
+            SetBorderRadius(pill.style, 7f);
+
+            var iconEl = new VisualElement { pickingMode = PickingMode.Ignore };
+            iconEl.style.width = 15;
+            iconEl.style.height = 15;
+            iconEl.style.marginRight = 5;
+            iconEl.generateVisualContent += ctx => PaintStatMicroIcon(ctx.painter2D, iconEl.layout.size, iconKind, accent);
+            pill.Add(iconEl);
+
+            var lbl = new Label($"{labelText}: {valueText}");
+            lbl.pickingMode = PickingMode.Ignore;
+            lbl.style.fontSize = 11.5f;
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lbl.style.color = CosmicTheme.Hex(0xE8F1FF);
+            lbl.style.marginTop = lbl.style.marginBottom = 0;
+            pill.Add(lbl);
+
+            if (!string.IsNullOrEmpty(previewText))
+            {
+                var pLbl = new Label($" ({previewText})");
+                pLbl.pickingMode = PickingMode.Ignore;
+                pLbl.style.fontSize = 11f;
+                pLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                pLbl.style.color = previewText.StartsWith("-") ? CosmicTheme.Hex(0xFF7B8E) : CosmicTheme.Hex(0x7BF29A);
+                pLbl.style.marginTop = pLbl.style.marginBottom = 0;
+                pill.Add(pLbl);
             }
 
             parent.Add(pill);
@@ -715,17 +1321,17 @@ namespace PlanetDiscover.Presentation.UI
         {
             var halo = new VisualElement { name = "hero_cosmic_constellation_ring", pickingMode = PickingMode.Ignore };
             halo.style.position = Position.Absolute;
-            halo.style.left = 0;
-            halo.style.right = 0;
-            halo.style.top = 0;
-            halo.style.bottom = 0;
+            halo.style.left = Length.Percent(3);
+            halo.style.right = Length.Percent(3);
+            halo.style.top = Length.Percent(2);
+            halo.style.bottom = Length.Percent(20);
 
             var ringTex = Resources.Load<Texture2D>(AttrArtRoot + "hero_pedestal_constellation_ring");
             if (ringTex != null)
             {
                 halo.style.backgroundImage = new StyleBackground(ringTex);
                 halo.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
-                halo.style.opacity = 0.72f;
+                halo.style.opacity = 0.62f;
             }
             else
             {
@@ -1313,6 +1919,22 @@ namespace PlanetDiscover.Presentation.UI
                 case StatMicroIconKind.Crit:
                     DrawFourPointStar(p2, c, r, col);
                     break;
+                case StatMicroIconKind.Weight:
+                {
+                    Vector2[] bag =
+                    {
+                        new Vector2(c.x - r * 0.58f, c.y - r * 0.25f),
+                        new Vector2(c.x + r * 0.58f, c.y - r * 0.25f),
+                        new Vector2(c.x + r * 0.82f, c.y + r * 0.85f),
+                        new Vector2(c.x - r * 0.82f, c.y + r * 0.85f)
+                    };
+                    FillPolygon(p2, bag);
+                    p2.lineWidth = 1.4f;
+                    p2.BeginPath();
+                    p2.Arc(new Vector2(c.x, c.y - r * 0.30f), r * 0.36f, 180f, 360f);
+                    p2.Stroke();
+                    break;
+                }
                 case StatMicroIconKind.Defense:
                 {
                     Vector2[] sh =

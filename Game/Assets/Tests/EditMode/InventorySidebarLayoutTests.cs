@@ -77,16 +77,19 @@ namespace PlanetDiscover.Tests.EditMode
                 var modal = holder.AddComponent<SplitCharacterModalPanel>();
                 modal.Initialize(uiMgr, stage);
 
-                modal.Open(PlanetDiscover.Presentation.UI.CharacterModalTab.Inventory);
+                modal.Open(PlanetDiscover.Presentation.UI.CharacterModalTab.Equipment);
                 Assert.IsTrue(modal.IsOpen);
-                Assert.IsTrue(stage.IsStageVisible, "Palco 3D liga ao abrir o menu Full Screen.");
+                Assert.IsTrue(stage.IsStageVisible, "Palco 3D liga na aba Equipamentos.");
 
                 var overlay = uiMgr.Root.Q("character_sidebar_overlay");
                 var panel = uiMgr.Root.Q("character_sidebar_panel");
                 var split = panel.Q("character_fullscreen_split");
+                var rightCol = panel.Q("character_hero_showcase_column");
                 Assert.IsNotNull(overlay, "Overlay Full Screen deve existir.");
                 Assert.IsNotNull(panel, "Painel Full Screen deve existir.");
                 Assert.IsNotNull(split, "Split 2 colunas Full Screen deve existir.");
+                Assert.IsNotNull(rightCol, "Coluna 3D do herói deve existir.");
+                Assert.AreEqual(DisplayStyle.Flex, rightCol.style.display.value, "Na aba Equipamentos o personagem 3D fica visível.");
                 Assert.IsTrue(overlay.ClassListContains("pd-fullscreen-modal-overlay"));
                 Assert.IsTrue(panel.ClassListContains("pd-fullscreen-character-panel"));
                 Assert.AreEqual(PickingMode.Position, overlay.pickingMode, "Menu Full Screen bloqueia cliques no mundo atrás.");
@@ -94,6 +97,11 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(Length.Percent(100), panel.style.height.value, "Painel ocupa 100% da altura (Full Screen).");
                 Assert.AreEqual(FlexDirection.Row, split.style.flexDirection.value, "Full Screen usa 2 colunas lado a lado.");
                 Assert.AreEqual(0f, HudSafeArea.RightInset, 0.01f, "Full Screen não empurra o HUD para a esquerda.");
+
+                // Nas demais abas (Inventário, Itens, Magias, Nível, Mural de Profissões), a coluna lateral do personagem é ocultada
+                modal.SelectTab(PlanetDiscover.Presentation.UI.CharacterModalTab.Inventory);
+                Assert.AreEqual(DisplayStyle.None, rightCol.style.display.value, "Inventário oculta o personagem 3D e ocupa 100% da largura.");
+                Assert.IsFalse(stage.IsStageVisible, "Palco 3D desliga fora de Equipamentos.");
 
                 modal.Close();
                 Assert.IsFalse(modal.IsOpen);
@@ -157,8 +165,8 @@ namespace PlanetDiscover.Tests.EditMode
                 var panel = uiMgr.Root.Q("character_sidebar_panel");
                 var tabs = panel.Q("character_sidebar_tabs");
                 Assert.IsNotNull(tabs);
-                Assert.AreEqual(5, tabs.childCount);
-                Assert.AreEqual(Wrap.NoWrap, tabs.style.flexWrap.value, "As 5 abas ficam numa linha só.");
+                Assert.AreEqual(6, tabs.childCount);
+                Assert.AreEqual(Wrap.NoWrap, tabs.style.flexWrap.value, "As 6 abas ficam numa linha só.");
                 foreach (var t in tabs.Children())
                     Assert.AreEqual(1f, t.style.flexGrow.value, 0.01f, "Abas com larguras iguais.");
 
@@ -220,7 +228,15 @@ namespace PlanetDiscover.Tests.EditMode
                 uiMgr.EnsureInitialized();
                 var modal = holder.AddComponent<SplitCharacterModalPanel>();
                 modal.Initialize(uiMgr);
-                var tabsToCheck = new[] { CharacterModalTab.Inventory, CharacterModalTab.Equipment, CharacterModalTab.Consumables, CharacterModalTab.SkillTree, CharacterModalTab.Attributes };
+                var tabsToCheck = new[]
+                {
+                    CharacterModalTab.Inventory,
+                    CharacterModalTab.Equipment,
+                    CharacterModalTab.Consumables,
+                    CharacterModalTab.SkillTree,
+                    CharacterModalTab.Attributes,
+                    CharacterModalTab.Professions
+                };
                 foreach (var tab in tabsToCheck)
                 {
                     modal.Open(tab);
@@ -235,19 +251,22 @@ namespace PlanetDiscover.Tests.EditMode
 
                 modal.Open(CharacterModalTab.Inventory);
                 var tabs = uiMgr.Root.Q("character_sidebar_panel").Q("character_sidebar_tabs");
+                Assert.IsNotNull(uiMgr.Root.Q("character_sidebar_panel").Q(PDDesignSystem.SoftModalBacklightName),
+                    "Modal da ficha deve ter efeito de luz ambiente suave atrás do painel.");
                 int i = 0;
                 foreach (var t in tabs.Children())
                 {
+                    Assert.AreEqual(FlexDirection.Row, t.style.flexDirection.value, "Aba em lista horizontal (ícone grande à esquerda + texto ao lado).");
                     var wrap = t.Q("character_tab_icon_wrap");
                     Assert.IsNotNull(wrap);
-                    Assert.That(wrap.style.width.value.value, Is.InRange(24f, 28f), "Ícone da aba 24–28 px.");
+                    Assert.That(wrap.style.width.value.value, Is.InRange(42f, 56f), "Ícone grande da aba 42–56 px.");
                     var icon = t.Q("character_tab_icon");
                     Assert.IsNotNull(icon, "Ícone recortado carregado.");
                     var tex = icon.style.backgroundImage.value.texture;
                     Assert.AreEqual(tex.width, tex.height, "Ícone recortado quadrado (arte ocupa o ícone todo).");
                     var glow = t.Q("character_tab_glow");
                     Assert.AreEqual(i == 0 ? DisplayStyle.Flex : DisplayStyle.None, glow.style.display.value, "Só a aba ativa tem glow.");
-                    Assert.GreaterOrEqual(t.Q<Label>("character_tab_label").style.fontSize.value.value, 11f, "Rótulo legível.");
+                    Assert.GreaterOrEqual(t.Q<Label>("character_tab_label").style.fontSize.value.value, 15f, "Rótulo grande e legível ao lado do ícone.");
                     i++;
                 }
                 modal.Close();
@@ -413,6 +432,165 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(baseline.BaseMaxHp + unit.StaDelta * 8, unit.MaxHp, "ApplyCurveTo deve preservar o HP ganho em Vitalidade.");
                 Assert.AreEqual(baseline.BaseMaxMp + unit.IntDelta * 4, unit.MaxMp, "ApplyCurveTo deve preservar o MP ganho em Inteligência.");
 
+                modal.Close();
+            }
+            finally
+            {
+                Object.DestroyImmediate(holder);
+                HudSafeArea.ResetForTests();
+                GameCursorTheme.ResetUiPointerForTests();
+            }
+        }
+
+        [Test]
+        public void Ficha_LevelUpAttributes_DraftReduceSaveLock_AndPotionOfOblivion_WorkEndToEnd()
+        {
+            var holder = new GameObject("SplitModalOblivionHost");
+            try
+            {
+                var uiMgr = holder.AddComponent<UIThemeAndPanelManager>();
+                uiMgr.EnsureInitialized();
+
+                var unit = PlanetDiscover.Core.Combat.CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(3);
+                unit.UnspentAttributePoints = 4;
+                unit.EnsureCommittedAttributesBaseline();
+                var baselineStr = unit.Strength;
+                var baselineInt = unit.Intelligence;
+
+                var inventory = new PlanetDiscover.Core.Items.InventorySystem { MaxWeight = 100f };
+                inventory.AddItem("pot_oblivion", 1);
+                var backpack = new PlanetDiscover.Core.Items.MedicalBackpackState();
+                Assert.IsNotNull(PlanetDiscover.Core.Items.ItemCatalog.Get("pot_oblivion"), "Poção do Esquecimento deve estar registrada no ItemCatalog.");
+                Assert.IsNotNull(new PlanetDiscover.Core.Story.KoorDwarfMerchantSystem().GetEntry("pot_oblivion"), "O Anão deve vender Poção do Esquecimento.");
+
+                var modal = holder.AddComponent<SplitCharacterModalPanel>();
+                modal.Initialize(uiMgr, starterUnit: unit, inventory: inventory, medicalBackpack: backpack);
+                modal.Open(CharacterModalTab.Attributes);
+
+                Assert.IsTrue(modal.TrySpendAttributePoint(PlanetDiscover.Core.Combat.CoreAttributeType.Strength, 2), "Deve alocar +2 em Força no rascunho.");
+                Assert.IsTrue(modal.TrySpendAttributePoint(PlanetDiscover.Core.Combat.CoreAttributeType.Intelligence, 1), "Deve alocar +1 em Inteligência no rascunho.");
+                Assert.AreEqual(baselineStr + 2, unit.Strength);
+                Assert.AreEqual(3, unit.TotalPendingAttributeDraftPoints);
+                Assert.AreEqual(1, unit.UnspentAttributePoints);
+
+                // Antes de salvar, deve permitir reduzir (-1) e redistribuir.
+                Assert.IsTrue(modal.TryRefundAttributePoint(PlanetDiscover.Core.Combat.CoreAttributeType.Strength, 1), "Antes de salvar, deve reduzir 1 ponto do rascunho.");
+                Assert.AreEqual(baselineStr + 1, unit.Strength);
+                Assert.AreEqual(2, unit.TotalPendingAttributeDraftPoints);
+                Assert.AreEqual(2, unit.UnspentAttributePoints);
+
+                // Fechar sem clicar em Salvar deve reverter o rascunho automaticamente.
+                modal.Close();
+                Assert.IsFalse(unit.HasPendingAttributeDraft, "Fechar sem salvar deve limpar rascunho pendente.");
+                Assert.AreEqual(baselineStr, unit.Strength);
+                Assert.AreEqual(baselineInt, unit.Intelligence);
+                Assert.AreEqual(4, unit.UnspentAttributePoints);
+
+                // Reabre, aloca e salva definitivamente.
+                modal.Open(CharacterModalTab.Attributes);
+                Assert.IsTrue(modal.TrySpendAttributePoint(PlanetDiscover.Core.Combat.CoreAttributeType.Strength, 3));
+                Assert.IsTrue(modal.ConfirmAndSaveAttributeDistribution(), "Botão Salvar deve fixar os pontos.");
+                Assert.IsFalse(unit.HasPendingAttributeDraft);
+                Assert.AreEqual(baselineStr + 3, unit.Strength);
+                Assert.IsFalse(modal.TryRefundAttributePoint(PlanetDiscover.Core.Combat.CoreAttributeType.Strength, 1), "Após salvar, -1 manual não pode mais remover pontos.");
+
+                // Apenas Poção do Esquecimento deve resetar atributos salvos.
+                Assert.IsTrue(modal.TryUsePotionOfOblivion(), "Poção do Esquecimento deve resetar atributos confirmados.");
+                Assert.AreEqual(PlanetDiscover.Core.Combat.CombatUnitState.BaseAttributeBaseline, unit.Strength);
+                Assert.AreEqual(PlanetDiscover.Core.Combat.CombatUnitState.BaseAttributeBaseline, unit.Intelligence);
+                Assert.AreEqual(0, inventory.GetCount("pot_oblivion"));
+                Assert.GreaterOrEqual(unit.UnspentAttributePoints, 4, "Todos os pontos investidos devem retornar ao pool.");
+                modal.Close();
+            }
+            finally
+            {
+                var stageRoot = GameObject.Find("Hero3DInspectionStageRoot");
+                if (stageRoot != null) Object.DestroyImmediate(stageRoot);
+                Object.DestroyImmediate(holder);
+                HudSafeArea.ResetForTests();
+                GameCursorTheme.ResetUiPointerForTests();
+            }
+        }
+
+        [Test]
+        public void ProfessionsTab_Shows22ArcanaByGroup_ScalesDefaultStatsByTier_AndOpens3DDetailWithRadarAndRequirements()
+        {
+            // 1. Cobertura completa dos 22 Arcanos separados nos 3 pilares + escalonamento estrito por dificuldade/grau
+            var all = PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.AllProfiles;
+            Assert.AreEqual(22, all.Count, "A aba Profissões deve conter todos os 22 Arcanos.");
+            int ordem = PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.GetByGroup(PlanetDiscover.Core.Combat.ArcanaProfessionGroup.Ordem).Count;
+            int eq = PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.GetByGroup(PlanetDiscover.Core.Combat.ArcanaProfessionGroup.Equilibrio).Count;
+            int caos = PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.GetByGroup(PlanetDiscover.Core.Combat.ArcanaProfessionGroup.Caos).Count;
+            Assert.AreEqual(22, ordem + eq + caos);
+            Assert.GreaterOrEqual(ordem, 6);
+            Assert.GreaterOrEqual(eq, 6);
+            Assert.GreaterOrEqual(caos, 6);
+
+            // Quanto mais avançada e difícil a profissão (Grau 1 -> 5), maiores os atributos default
+            var sucateiro = PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.GetProfile("sucateiro");
+            var vanguarda = PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.GetProfile("vanguarda");
+            var ronin = PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.GetProfile("ronin_cristal");
+            var oraculo = PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.GetProfile("oraculo_quantico");
+            var vazio = PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.GetProfile("cavaleiro_vazio");
+            var nucleo = PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.GetProfile("nucleo_primordial");
+            Assert.Less(
+                PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.TotalDefaultPowerScore(sucateiro),
+                PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.TotalDefaultPowerScore(vanguarda));
+            Assert.Less(
+                PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.TotalDefaultPowerScore(vanguarda),
+                PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.TotalDefaultPowerScore(ronin));
+            Assert.Less(
+                PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.TotalDefaultPowerScore(ronin),
+                PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.TotalDefaultPowerScore(oraculo));
+            Assert.Less(
+                PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.TotalDefaultPowerScore(oraculo),
+                PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.TotalDefaultPowerScore(vazio));
+            Assert.Less(
+                PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.TotalDefaultPowerScore(oraculo),
+                PlanetDiscover.Core.Combat.ArcanaProfessionCatalog.TotalDefaultPowerScore(nucleo));
+
+            // 2. UI do Mural -> Inspeção 3D (Centro) + Roda Radar Hexagonal (Direita) + Requisitos (bloqueada) vs Ativar (desbloqueada)
+            var holder = new GameObject("ProfessionsTabTestHolder");
+            try
+            {
+                var uiMgr = holder.AddComponent<UIThemeAndPanelManager>();
+                uiMgr.EnsureInitialized();
+                var modal = holder.AddComponent<SplitCharacterModalPanel>();
+                var unit = new PlanetDiscover.Core.Combat.CombatUnitState
+                {
+                    UnitId = "hero_main",
+                    Name = "Kael",
+                    Level = 3,
+                    ArcanaClassId = "sucateiro"
+                };
+                modal.Initialize(uiMgr, starterUnit: unit);
+                modal.Open(CharacterModalTab.Professions);
+
+                var panel = uiMgr.Root.Q("character_sidebar_panel");
+                Assert.AreEqual(DisplayStyle.None, panel.Q("character_hero_showcase_column").style.display.value,
+                    "Mural de Profissões oculta a coluna lateral 3D e ocupa 100% da largura.");
+                Assert.IsNotNull(panel.Q("professions_standard_header"));
+                Assert.IsNotNull(panel.Q("professions_mural_root"));
+                Assert.IsNotNull(panel.Q("profession_card_vanguarda"));
+                Assert.IsNotNull(panel.Q("profession_card_cavaleiro_vazio"));
+
+                // Classe bloqueada abre tela de Inspeção com 3D no centro, radar à direita e card de requisitos
+                modal.OpenProfessionDetail("cavaleiro_vazio");
+                Assert.IsNotNull(panel.Q("profession_detail_root"));
+                Assert.IsNotNull(panel.Q("profession_detail_center_3d_col"));
+                Assert.IsNotNull(panel.Q("profession_detail_right_radar_col"));
+                Assert.IsNotNull(panel.Q("profession_hex_radar_wheel"));
+                Assert.IsNotNull(panel.Q("profession_unlock_requirements_card"), "Classe bloqueada deve explicar o que fazer para desbloquear.");
+                Assert.IsFalse(modal.ActivateProfessionForHero("cavaleiro_vazio"), "Classe bloqueada não pode ser equipada.");
+
+                // Classe inicial desbloqueada (bio_alquimista) abre sem card de bloqueio e pode ser ativada
+                modal.OpenProfessionDetail("bio_alquimista");
+                Assert.IsNotNull(panel.Q("profession_unlocked_card"));
+                Assert.IsTrue(modal.ActivateProfessionForHero("bio_alquimista"));
+                Assert.AreEqual("bio_alquimista", unit.ArcanaClassId);
+
+                modal.CloseProfessionDetail();
+                Assert.IsNotNull(panel.Q("professions_mural_root"));
                 modal.Close();
             }
             finally

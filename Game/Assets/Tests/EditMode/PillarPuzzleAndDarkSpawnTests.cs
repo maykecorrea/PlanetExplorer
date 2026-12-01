@@ -229,8 +229,40 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(3, KharDunPillarPuzzleData.PillarIndexOfSocket("Socket_PuzzlePillar_SW"));
             Assert.AreEqual(-1, KharDunPillarPuzzleData.PillarIndexOfSocket("Socket_Chest_X"));
             Assert.AreEqual("Qual você quer ativar?", KharDunPillarPuzzleData.ModalQuestion);
+            Assert.AreEqual("Ative na ordem para desbloquear o caminho.", KharDunPillarPuzzleData.TabletOrderInstruction);
+            Assert.AreEqual("Dupla Seta", KharDunPillarPuzzleData.SymbolName(CavernPillarSymbol.DestinyArrow));
+            Assert.AreEqual("^^", KharDunPillarPuzzleData.SymbolGlyph(CavernPillarSymbol.DestinyArrow));
+            Assert.AreEqual("C Espinhoso", KharDunPillarPuzzleData.SymbolName(CavernPillarSymbol.JaggedC));
+            Assert.AreEqual("C*", KharDunPillarPuzzleData.SymbolGlyph(CavernPillarSymbol.JaggedC));
             StringAssert.EndsWith("icon_pillar_arc_c", KharDunPillarPuzzleData.SymbolIconResourcePath(CavernPillarSymbol.ArcC));
             StringAssert.EndsWith("icon_pillar_jagged_c_glyph", KharDunPillarPuzzleData.SymbolGlyphResourcePath(CavernPillarSymbol.JaggedC));
+        }
+
+        [Test]
+        public void PillarModal_ShowsTabletOrderInstruction_AndBothSocketVariantsUsePromptText()
+        {
+            Assert.AreEqual(
+                "Ler — Ative na ordem para desbloquear o caminho",
+                PlanetDiscover.Presentation.Input.WorldInteractPromptLogic.VerbForSocket("Socket_FloorInscription_Tablet"));
+            Assert.AreEqual(
+                "Ler — Ative na ordem para desbloquear o caminho",
+                PlanetDiscover.Presentation.Input.WorldInteractPromptLogic.VerbForSocket("Socket_FloorInscriptionTablet"));
+
+            var go = new UnityEngine.GameObject("PillarModalTabletTest");
+            try
+            {
+                var modal = go.AddComponent<PlanetDiscover.Presentation.UI.PillarSymbolChoiceModal>();
+                modal.OpenTabletInscription();
+                Assert.IsTrue(modal.IsOpen);
+                Assert.IsTrue(modal.IsTabletOpen);
+                modal.CloseTabletInscription();
+                Assert.IsFalse(modal.IsTabletOpen);
+                Assert.IsFalse(modal.IsOpen);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
         }
 
         [Test]
@@ -356,6 +388,72 @@ namespace PlanetDiscover.Tests.EditMode
             var fresh = new Chapter01TrilogyProgressState { CenarioBPillarChosenSymbols = new[] { 9, -5 } };
             KharDunPillarPuzzle.Normalize(fresh);
             CollectionAssert.AreEqual(new[] { -1, -1, -1, -1 }, fresh.CenarioBPillarChosenSymbols);
+        }
+
+        [Test]
+        public void PillarWar_NeverSpawnsInUnreachableCentralIslandOrAbyss_AndAllSpawnsHavePathToHero()
+        {
+            var gridB = KharDunCenarioBGridData.Build();
+            var nav = new PlanetDiscover.Core.Navigation.WalkGridNavGraph(
+                KharDunCenarioBGridData.Width,
+                KharDunCenarioBGridData.Height,
+                KharDunCenarioBGridData.TileSizeMeters,
+                KharDunCenarioBGridData.HeightStepMeters,
+                (x, y) => gridB.IsWalkable(x, y, bridgeMaterialized: false),
+                (x, y) => gridB.ElevationSteps[x, y]);
+
+            // Centro da praça (20, 15.5) fica na Ilha Central isolada — exatamente como PlazaCenter
+            float plazaCenterX = KharDunCenarioBGridData.GridToWorldX(20f);
+            float plazaCenterZ = KharDunCenarioBGridData.GridToWorldZ(15.5f);
+
+            // Testa ativação com o herói na Placa (34,15) e em cada um dos 4 Pilares
+            var heroAnchors = new[]
+            {
+                (34, 15),
+                (30, 5),
+                (30, 26),
+                (10, 6),
+                (10, 25)
+            };
+
+            bool ExtraAllowed(int gx, int gy)
+            {
+                var k = gridB.Kinds[gx, gy];
+                return k != KharDunCenarioBTileKind.AbyssPrecipice
+                    && k != KharDunCenarioBTileKind.CrystalBridge
+                    && k != KharDunCenarioBTileKind.CentralIsland
+                    && k != KharDunCenarioBTileKind.CavernWall;
+            }
+
+            foreach (var (hx, hy) in heroAnchors)
+            {
+                float heroX = KharDunCenarioBGridData.GridToWorldX(hx);
+                float heroZ = KharDunCenarioBGridData.GridToWorldZ(hy);
+                var spawns = PlanetDiscover.Core.Monsters.EnemyRespawnRules.BuildReachableRingSpawnPositions(
+                    nav,
+                    heroX,
+                    heroZ,
+                    plazaCenterX,
+                    plazaCenterZ,
+                    KharDunPillarPuzzleData.WarMonsterCount,
+                    ExtraAllowed,
+                    minHeroSeparationMeters: 4.2f,
+                    minRingRadiusMeters: 18.5f,
+                    ringStepMeters: 1.8f);
+
+                Assert.AreEqual(KharDunPillarPuzzleData.WarMonsterCount, spawns.Count);
+                var path = new System.Collections.Generic.List<PlanetDiscover.Core.Navigation.NavPoint>(64);
+                for (int i = 0; i < spawns.Count; i++)
+                {
+                    Assert.IsTrue(nav.WorldToCell(spawns[i].x, spawns[i].z, out int gx, out int gy));
+                    var kind = gridB.Kinds[gx, gy];
+                    Assert.AreNotEqual(KharDunCenarioBTileKind.CentralIsland, kind, $"Mob {i} caiu na Ilha Central isolada!");
+                    Assert.AreNotEqual(KharDunCenarioBTileKind.AbyssPrecipice, kind, $"Mob {i} caiu no Precipício!");
+                    Assert.AreNotEqual(KharDunCenarioBTileKind.CrystalBridge, kind, $"Mob {i} caiu na Ponte inativa!");
+                    Assert.IsTrue(nav.FindPathWorld(heroX, heroZ, spawns[i].x, spawns[i].z, path),
+                        $"Mob {i} em ({gx},{gy}) não tem caminho A* até o herói em ({hx},{hy})!");
+                }
+            }
         }
     }
 }

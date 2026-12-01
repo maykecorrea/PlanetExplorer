@@ -156,5 +156,60 @@ namespace PlanetDiscover.Tests.EditMode
                 GameCursorTheme.ResetUiPointerForTests();
             }
         }
+
+        [Test]
+        public void SkillUpgrade_ShowsLevelUpAlertModal_WithLargeIconAndImprovements()
+        {
+            var holder = new GameObject("SkillLvlUpModalTestHolder");
+            try
+            {
+                var uiMgr = holder.AddComponent<UIThemeAndPanelManager>();
+                uiMgr.EnsureInitialized();
+                var modal = holder.AddComponent<SplitCharacterModalPanel>();
+                modal.Initialize(uiMgr);
+
+                var hero = modal.CurrentUnit;
+                hero.Level = 10;
+                hero.JobPoints = 500;
+                hero.SetSkillRank("anu_corte_soberano", 1);
+                hero.SetSkillRank("anu_lamina_destino", 1);
+
+                var node = SkillTreeSystem.GetNode("anu_lamina_destino");
+                Assert.IsNotNull(node);
+
+                // Resumo puro: 1 -> 2 aumenta poder e libera "Quebra do Casulo" na árvore!
+                var summary = SkillTreeSystem.BuildUpgradeSummary(hero, node, oldRank: 1, newRank: 2);
+                Assert.AreEqual($"Skill {node.TitlePt} Lvl Up!", summary.Headline);
+                Assert.GreaterOrEqual(summary.ImprovementLines.Count, 2);
+                Assert.IsTrue(summary.NewlyUnlockedSkillTitles.Exists(t => t.IndexOf("Casulo", System.StringComparison.OrdinalIgnoreCase) >= 0),
+                    "Subir Lâmina do Destino para Nv.2 deve listar Quebra do Casulo como caminho liberado.");
+
+                // Abre modal visual de alerta "Skill X Lvl Up!"
+                modal.Open(PlanetDiscover.Presentation.UI.CharacterModalTab.SkillTree);
+                modal.ShowSkillLevelUpModal(node, oldRank: 1, newRank: 2);
+                Assert.IsTrue(modal.IsSkillLevelUpModalOpen);
+
+                var backdrop = uiMgr.Root.Q("skill_level_up_alert_backdrop");
+                Assert.IsNotNull(backdrop);
+                Assert.IsNotNull(backdrop.Q(PDDesignSystem.SoftModalBacklightName), "Luz suave atrás do modal de Skill Lvl Up.");
+                var headline = backdrop.Q<Label>("skill_level_up_headline");
+                Assert.IsNotNull(headline);
+                StringAssert.Contains("Lvl Up!", headline.text);
+                var iconFrame = backdrop.Q("skill_level_up_icon_frame");
+                Assert.IsNotNull(iconFrame);
+                Assert.GreaterOrEqual(iconFrame.style.width.value.value, 140f, "Imagem da skill deve aparecer grande no centro do modal.");
+                Assert.IsNotNull(backdrop.Q("skill_level_up_improvements_box"));
+
+                modal.CloseSkillLevelUpModal();
+                Assert.IsFalse(modal.IsSkillLevelUpModalOpen);
+                modal.Close();
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(holder);
+                HudSafeArea.ResetForTests();
+                GameCursorTheme.ResetUiPointerForTests();
+            }
+        }
     }
 }

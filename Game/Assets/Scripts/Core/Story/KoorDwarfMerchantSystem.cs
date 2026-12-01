@@ -333,12 +333,14 @@ namespace PlanetDiscover.Core.Story
                 BuyMarkupMultiplier = ShipEngineRoomMarkupMultiplier;
                 AddStockEntry("pot_heal", maxStock: -1); // Ilimitado na Sala de Máquinas!
                 AddStockEntry("pot_mana", maxStock: -1); // Ilimitado na Sala de Máquinas!
+                AddStockEntry("pot_oblivion", maxStock: -1); // Poção do Esquecimento (redistribuir atributos salvos)
             }
             else
             {
                 BuyMarkupMultiplier = PriceMarkupMultiplier;
                 AddStockEntry("pot_heal", MaxHealPotionStock);
                 AddStockEntry("pot_mana", MaxManaPotionStock);
+                AddStockEntry("pot_oblivion", maxStock: 2);
             }
         }
 
@@ -382,6 +384,7 @@ namespace PlanetDiscover.Core.Story
             BuyMarkupMultiplier = ShipEngineRoomMarkupMultiplier;
             if (GetEntry("pot_heal") == null) AddStockEntry("pot_heal", maxStock: -1);
             if (GetEntry("pot_mana") == null) AddStockEntry("pot_mana", maxStock: -1);
+            if (GetEntry("pot_oblivion") == null) AddStockEntry("pot_oblivion", maxStock: -1);
 
             var unlockedEquipIds = SixTierLootAndShopCatalog.GetDwarfShipEquipmentIds(heroLevel, highestChapterUnlocked);
             int added = 0;

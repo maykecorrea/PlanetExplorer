@@ -287,7 +287,7 @@ namespace PlanetDiscover.Core
             ["modal.tab.classes"] = "Classes",
             ["modal.tab.skills"] = "Skills",
             ["inventory.weight"] = "Weight",
-            ["inventory.gold"] = "Gold",
+            ["inventory.gold"] = "Sovereigns",
             ["inventory.defense"] = "Defense",
             ["inventory.gem_slots"] = "Gem Slots",
             ["inventory.price"] = "Price",
@@ -301,8 +301,34 @@ namespace PlanetDiscover.Core
             ["map.toggle_hint"] = "Toggle Map (N)"
         };
 
+        /// <summary>Idioma global sincronizado por GameSettingsManager e GameSession.</summary>
+        public static GameLanguage ActiveLanguage { get; set; } = GameLanguage.BR;
+
         public static bool IsPortuguese(GameLanguage lang) =>
             lang == GameLanguage.BR || lang == GameLanguage.PT;
+
+        public static bool IsEnglishLike(GameLanguage lang) => !IsPortuguese(lang);
+
+        public static bool IsEnglishActive => IsEnglishLike(ActiveLanguage);
+
+        /// <summary>Seletor bilíngue imediato (PT-BR/PT vs EN) respeitando o idioma ativo.</summary>
+        public static string T(string pt, string en) =>
+            IsPortuguese(ActiveLanguage) ? (pt ?? string.Empty) : (en ?? pt ?? string.Empty);
+
+        /// <summary>Seletor bilíngue explícito por GameLanguage.</summary>
+        public static string T(string pt, string en, GameLanguage lang) =>
+            IsPortuguese(lang) ? (pt ?? string.Empty) : (en ?? pt ?? string.Empty);
+
+        /// <summary>Traduz qualquer texto PT-BR de UI/jogo para Inglês quando o idioma ativo não for português.</summary>
+        public static string TranslateText(string text) => TranslateText(text, ActiveLanguage);
+
+        /// <summary>Traduz qualquer texto PT-BR de UI/jogo para Inglês quando <paramref name="lang"/> não for português.</summary>
+        public static string TranslateText(string text, GameLanguage lang)
+        {
+            if (string.IsNullOrEmpty(text) || IsPortuguese(lang))
+                return text ?? string.Empty;
+            return EnglishTextCatalog.Translate(text);
+        }
 
         public static IEnumerable<string> AllGameplayKeys => GameplayEn.Keys;
 

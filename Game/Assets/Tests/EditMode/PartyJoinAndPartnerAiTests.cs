@@ -480,5 +480,72 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(CombatTargetHeaderHud.LooksLikeLavaCrab("khardun_scout_weak", "Batedor Fraco da Horda"));
             Assert.IsNull(CombatTargetHeaderHud.ResolveTargetPortrait("species_that_does_not_exist_xyz", "Criatura desconhecida xyz"));
         }
+
+        [Test]
+        public void JoinModal_MatchesAaaReferenceLayout_WithPopOutPortraitAndEmbeddedKeycapButtons()
+        {
+            PartyUiKit.ResetCacheForTests();
+            var host = new GameObject("JoinModalTestHost");
+            try
+            {
+                var modal = host.AddComponent<PartyJoinModalPanel>();
+                modal.Build(host.transform);
+
+                Assert.IsNotNull(modal.Canvas);
+                Assert.IsFalse(modal.IsOpen);
+                var joinRoot = modal.Canvas.transform.Find("JoinRoot");
+                Assert.IsNotNull(joinRoot);
+                Assert.IsNotNull(joinRoot.Find("SoftModalBacklight"), "Luz suave atrás do modal");
+
+                var card = joinRoot.Find("JoinCard");
+                Assert.IsNotNull(card);
+                Assert.IsNotNull(card.Find("Banner"), "Placa superior 'NOVO PARCEIRO NO GRUPO'");
+                Assert.AreEqual("NOVO PARCEIRO NO GRUPO", card.Find("Banner/BannerTxt").GetComponent<Text>().text);
+
+                var slot = card.Find("PortraitSlot");
+                var clip = slot.Find("PortraitClip") as RectTransform;
+                Assert.IsNotNull(clip);
+                Assert.IsNotNull(clip.GetComponent<RectMask2D>(), "Recorte lateral/base sem vazar ombros");
+                Assert.Greater(clip.offsetMax.y, 0f, "Topo do retrato ultrapassa a borda superior (pop-out do elmo)");
+
+                var content = new PartyJoinModalContent
+                {
+                    Name = "Valerius Korr",
+                    Title = "Grão-Arquiteto da Lâmina",
+                    SlotLabel = "1º Parceiro",
+                    LoreLine = "Comandante lendário 'Trovão Estelar' que dominou Lâmina Solar, Entropia e Corte Desmontador.",
+                    NextObjective = "Atravesse a Entrada da Caverna com Valerius Korr até o Cenário B (Nv. 3–5).",
+                    LoreFromStoryData = true
+                };
+                modal.Show(content, null);
+                Assert.IsTrue(modal.IsOpen);
+                Assert.AreEqual("VALERIUS KORR", card.Find("TextColumn/Name").GetComponent<Text>().text);
+                StringAssert.Contains("1º PARCEIRO", card.Find("TextColumn/Slot").GetComponent<Text>().text);
+
+                int aiClicks = 0, continueClicks = 0;
+                modal.OpenAiPanelClicked += () => aiClicks++;
+                modal.ContinueClicked += () => continueClicks++;
+
+                var btnAi = card.Find("TextColumn/Actions/BtnAi").GetComponent<Button>();
+                var btnContinue = card.Find("TextColumn/Actions/BtnContinue").GetComponent<Button>();
+                Assert.IsNotNull(btnAi.GetComponentInChildren<PartyAiKeycapLive>(true), "Keycap dinâmica [Y] embutida");
+                Assert.AreEqual("Ver Controle da IA", btnAi.transform.Find("Content/Label").GetComponent<Text>().text);
+                Assert.AreEqual("Continuar", btnContinue.transform.Find("Content/Label").GetComponent<Text>().text);
+
+                btnAi.onClick.Invoke();
+                btnContinue.onClick.Invoke();
+                Assert.AreEqual(1, aiClicks);
+                Assert.AreEqual(1, continueClicks);
+
+                modal.Hide();
+                Assert.IsFalse(modal.IsOpen);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+                PartyUiInputGate.ResetForTests();
+                PartyUiKit.ResetCacheForTests();
+            }
+        }
     }
 }

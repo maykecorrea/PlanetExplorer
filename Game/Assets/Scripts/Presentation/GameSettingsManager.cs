@@ -131,6 +131,7 @@ namespace PlanetDiscover.Presentation
             CursorManaAuraEnabled = PlayerPrefs.GetInt(KeyCursorManaAura, 1) != 0;
             ResolutionTier = (GraphicsResolutionTier)Mathf.Clamp(PlayerPrefs.GetInt(KeyResTier, (int)GraphicsResolutionTier.High), 0, 2);
             CurrentLanguage = (GameLanguage)Mathf.Clamp(PlayerPrefs.GetInt(KeyLanguage, (int)GameLanguage.BR), 0, 6);
+            LocalizationCatalog.ActiveLanguage = CurrentLanguage;
             HeroGender = (HeroProtagonistGender)Mathf.Clamp(PlayerPrefs.GetInt(KeyHeroGender, 0), 0, 1);
             LoadHintPreferences();
             LoadCombatLogicSettings();
@@ -341,6 +342,7 @@ namespace PlanetDiscover.Presentation
         {
             EnsureLoaded();
             CurrentLanguage = lang;
+            LocalizationCatalog.ActiveLanguage = lang;
             PlayerPrefs.SetInt(KeyLanguage, (int)lang);
             PlayerPrefs.Save();
             OnSettingsChanged?.Invoke();

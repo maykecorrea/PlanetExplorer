@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -130,6 +131,9 @@ namespace PlanetDiscover.Presentation.UI
             Register("cosmic_universe_map", "NAVEGAÇÃO ESTELAR", "MAPA CÓSMICO EM 4 CAMADAS",
                 "Alterne entre Sistema Solar, Galáxias, Nebulosas e Universo — respeite o nível mínimo de cada planeta.",
                 "Textures/UI/Loading/loading_cosmic_map", new Color(0.42f, 0.76f, 1.0f));
+            Register("mothership_hub", "NAVE-MÃE · HUB DE COMANDO", "NAVE-MÃE DE ANU — CONVÉSES 1 A 3",
+                "Coordene sua esquadra, forje equipamentos no Hangar, abra o Mapa Estelar e decole para conquistar novos planetas.",
+                "Textures/UI/Loading/loading_cosmic_map", new Color(0.32f, 0.88f, 1.0f));
             Register("arena_whitebox_combat", "SIMULAÇÃO TÁTICA", "ARENA LIVRE 360° — TESTE DE COMBATE",
                 "Use terreno alto (+40% dano), ataques pelas costas (+45%) e Critical Knockback para derrubar inimigos de platôs.",
                 "Textures/UI/Loading/loading_arena_combat", new Color(0.96f, 0.82f, 0.32f));
@@ -377,10 +381,10 @@ namespace PlanetDiscover.Presentation.UI
                 _overlay.style.display = DisplayStyle.Flex;
                 _overlay.style.opacity = 1f;
 
-                _chapterLabel.text = meta.ChapterTag;
+                _chapterLabel.text = LocalizationCatalog.TranslateText(meta.ChapterTag, GameSettingsManager.CurrentLanguage);
                 _chapterLabel.style.color = meta.AccentColor;
-                _titleLabel.text = meta.Title;
-                _loreLabel.text = meta.LoreOrTip;
+                _titleLabel.text = LocalizationCatalog.TranslateText(meta.Title, GameSettingsManager.CurrentLanguage);
+                _loreLabel.text = LocalizationCatalog.TranslateText(meta.LoreOrTip, GameSettingsManager.CurrentLanguage);
                 _barFill.style.backgroundColor = meta.AccentColor;
 
                 // Carrega a arte 16:9 exclusiva deste mapa (ou fallback temático)
@@ -442,7 +446,8 @@ namespace PlanetDiscover.Presentation.UI
             float clamped = Mathf.Clamp01(normalized01);
             if (_barFill != null) _barFill.style.width = Length.Percent(clamped * 100f);
             if (_pctLabel != null) _pctLabel.text = $"{Mathf.RoundToInt(clamped * 100f)}%";
-            if (_stageLabel != null && !string.IsNullOrEmpty(message)) _stageLabel.text = message;
+            if (_stageLabel != null && !string.IsNullOrEmpty(message))
+                _stageLabel.text = LocalizationCatalog.TranslateText(message, GameSettingsManager.CurrentLanguage);
         }
     }
 }

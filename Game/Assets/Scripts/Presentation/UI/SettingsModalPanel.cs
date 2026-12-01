@@ -154,9 +154,9 @@ namespace PlanetDiscover.Presentation.UI
                 tabBtn.style.flexGrow = 1;
                 tabBtn.style.flexBasis = 0;
                 tabBtn.style.minWidth = 148;
-                tabBtn.style.height = 38;
-                tabBtn.style.paddingLeft = 10;
-                tabBtn.style.paddingRight = 12;
+                tabBtn.style.height = 46;
+                tabBtn.style.paddingLeft = 12;
+                tabBtn.style.paddingRight = 14;
                 tabBtn.style.marginRight = isLast ? 0 : 8;
                 tabBtn.style.marginBottom = 4;
 
@@ -165,9 +165,9 @@ namespace PlanetDiscover.Presentation.UI
                 if (iconTex != null)
                 {
                     iconEl = new VisualElement { name = $"settings_tab_icon_{idx}" };
-                    iconEl.style.width = 21;
-                    iconEl.style.height = 21;
-                    iconEl.style.marginRight = 7;
+                    iconEl.style.width = 28;
+                    iconEl.style.height = 28;
+                    iconEl.style.marginRight = 9;
                     iconEl.style.flexShrink = 0;
                     iconEl.style.backgroundImage = new StyleBackground(iconTex);
                     iconEl.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
@@ -176,7 +176,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
 
                 var lbl = new Label(tabDefs[i].Title) { name = $"settings_tab_label_{idx}" };
-                lbl.style.fontSize = 12;
+                lbl.style.fontSize = 13;
                 lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 lbl.style.whiteSpace = WhiteSpace.NoWrap;
                 lbl.style.marginLeft = 0;

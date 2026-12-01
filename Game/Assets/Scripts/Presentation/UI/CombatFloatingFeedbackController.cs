@@ -54,7 +54,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_feedbackLayer == null || string.IsNullOrEmpty(message)) return;
 
-            var badge = new Label(message);
+            var badge = new Label(PlanetDiscover.Core.LocalizationCatalog.TranslateText(message, GameSettingsManager.CurrentLanguage));
             badge.pickingMode = PickingMode.Ignore;
             badge.AddToClassList("pd-panel");
             badge.style.position = Position.Absolute;

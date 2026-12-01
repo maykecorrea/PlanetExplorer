@@ -382,10 +382,12 @@ namespace PlanetDiscover.Presentation.UI
                     var activePanelEl = kv.Value;
                     var activeId = kv.Key;
                     PDDesignSystem.HarmonizePanelTree(activePanelEl);
+                    RuntimeEnglishTextTranslator.ApplyToVisualTree(activePanelEl, GameSettingsManager.CurrentLanguage);
                     activePanelEl.schedule.Execute(() =>
                     {
                         PDDesignSystem.HarmonizePanelTree(activePanelEl);
                         CosmicThemeApplier.ApplyToPanel(activeId, activePanelEl);
+                        RuntimeEnglishTextTranslator.ApplyToVisualTree(activePanelEl, GameSettingsManager.CurrentLanguage);
                     });
                 }
                 else

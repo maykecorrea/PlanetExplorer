@@ -72,6 +72,7 @@ namespace PlanetDiscover.Presentation.UI
         private bool _isPlaylistOpen;
         private bool _isHovered;
         private bool _discreetModalMode;
+        private bool _externalSuppressed;
         private CanvasGroup _pillCanvasGroup;
         private float _collapseTimer;
         private float _eqPhase;
@@ -82,8 +83,20 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsExpanded => _isExpanded;
         public bool IsPlaylistOpen => _isPlaylistOpen;
         public bool IsDiscreetModalMode => _discreetModalMode;
+        public bool IsExternallySuppressed => _externalSuppressed;
         public BgmRadioCategory SelectedCategory => _selectedCategory;
         public string DisplayedTitle => _titleText != null ? _titleText.text : string.Empty;
+
+        /// <summary>
+        /// Oculta completamente o player da rádio durante telas de frontend (Idioma, Login, Menu, Prólogo)
+        /// e transições de cena / loading, impedindo que apareça acima da tela de entrada.
+        /// </summary>
+        public void SetExternalSuppressed(bool suppressed)
+        {
+            if (_externalSuppressed == suppressed) return;
+            _externalSuppressed = suppressed;
+            ApplyVisibilityState();
+        }
 
         /// <summary>
         /// Modo minimalista discreto quando modais em tela cheia (ex.: Ficha / Equipamentos) estão abertos:
@@ -284,7 +297,8 @@ namespace PlanetDiscover.Presentation.UI
         private void ApplyVisibilityState()
         {
             if (_canvas == null) return;
-            bool blockedByCutscene = CutsceneVideoOverlayController.AnyPlaying ||
+            bool blockedByCutscene = _externalSuppressed ||
+                                     CutsceneVideoOverlayController.AnyPlaying ||
                                      _audio == null ||
                                      (_audio.CurrentBgm == GameBgmTrack.None && string.IsNullOrEmpty(_audio.CurrentEntryId));
 
@@ -342,7 +356,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_canvas == null || _audio == null) return;
 
-            bool blocked = CutsceneVideoOverlayController.AnyPlaying ||
+            bool blocked = _externalSuppressed ||
+                           CutsceneVideoOverlayController.AnyPlaying ||
                            (_audio.CurrentBgm == GameBgmTrack.None && string.IsNullOrEmpty(_audio.CurrentEntryId));
             if (_canvas.enabled == blocked)
                 ApplyVisibilityState();

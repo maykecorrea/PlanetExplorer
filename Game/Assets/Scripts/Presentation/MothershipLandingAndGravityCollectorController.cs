@@ -64,6 +64,13 @@ namespace PlanetDiscover.Presentation
         public float LandedHQAlpha { get; private set; } = 1.0f;
         public float SmokeAndLightningIntensity { get; private set; }
         public bool IsSelectingLandingZone => CurrentStage == MothershipConquestStage.HoveringSelectingTile;
+        public bool IsAwaitingConquestLanding { get; private set; }
+
+        /// <summary>
+        /// Disparado no instante exato em que a Nave-Mãe (Gota d'Água) conclui a metamorfose
+        /// em Quartel General Central (`LandedHeadquartersActive`), passando a posição mundial do pouso.
+        /// </summary>
+        public event Action<Vector3> OnLandingMetamorphosisCompleted;
 
         private sealed class CollectorLegRig
         {
@@ -137,14 +144,58 @@ namespace PlanetDiscover.Presentation
         {
             _boundGridBaseHub = hqGo;
             _centralHqWorldPos = hqWorldPos;
-            if (CurrentStage == MothershipConquestStage.LandedHeadquartersActive)
+            if (CurrentStage == MothershipConquestStage.LandedHeadquartersActive && !IsAwaitingConquestLanding)
             {
                 TargetLandingWorldPos = hqWorldPos;
             }
             else if (_boundGridBaseHub != null)
             {
-                // Durante a animação de conquista/pouso, ocultamos o HQ estático até o pouso concluir
+                // Em planeta ainda não conquistado ou durante o pouso, oculta o HQ até a Nave-Mãe pousar!
                 _boundGridBaseHub.SetActive(false);
+            }
+        }
+
+        /// <summary>
+        /// Configura a superfície conforme o estado de conquista do planeta atual:
+        /// - Se NÃO conquistado: oculta QG central e Coletores Aracnídeos até a Nave-Mãe (Gota d'Água) pousar.
+        /// - Se JÁ conquistado: exibe QG central e Coletores Gravitacionais operando normalmente.
+        /// </summary>
+        public void ConfigureConquestMode(bool planetAlreadyConquered)
+        {
+            IsAwaitingConquestLanding = !planetAlreadyConquered;
+            if (planetAlreadyConquered)
+            {
+                if (_boundGridBaseHub != null && CurrentStage == MothershipConquestStage.LandedHeadquartersActive)
+                    _boundGridBaseHub.SetActive(true);
+                SetCollectorsActive(true);
+            }
+            else
+            {
+                if (_boundGridBaseHub != null) _boundGridBaseHub.SetActive(false);
+                if (_landedHQInstance != null && CurrentStage == MothershipConquestStage.LandedHeadquartersActive)
+                    _landedHQInstance.SetActive(false);
+                SetCollectorsActive(false);
+            }
+        }
+
+        public void CancelConquestHover()
+        {
+            if (CurrentStage != MothershipConquestStage.HoveringSelectingTile) return;
+            CurrentStage = MothershipConquestStage.LandedHeadquartersActive;
+            FlightModelAlpha = 0f;
+            if (_dropletFlightInstance != null) _dropletFlightInstance.SetActive(false);
+            if (_landingTargetBeacon != null) _landingTargetBeacon.SetActive(false);
+            if (!IsAwaitingConquestLanding && _boundGridBaseHub != null)
+                _boundGridBaseHub.SetActive(true);
+        }
+
+        private void SetCollectorsActive(bool active)
+        {
+            for (int i = 0; i < _collectors.Count; i++)
+            {
+                var c = _collectors[i];
+                if (c?.RootObj != null) c.RootObj.SetActive(active);
+                if (!active && c?.GravityBeam != null) c.GravityBeam.enabled = false;
             }
         }
 
@@ -659,6 +710,9 @@ namespace PlanetDiscover.Presentation
                 {
                     // Atualiza o centro do Quartel General para onde a Nave-Mãe acabou de pousar!
                     _centralHqWorldPos = TargetLandingWorldPos;
+                    IsAwaitingConquestLanding = false;
+                    SetCollectorsActive(true);
+                    OnLandingMetamorphosisCompleted?.Invoke(_centralHqWorldPos);
                 }
             }
 
@@ -685,7 +739,7 @@ namespace PlanetDiscover.Presentation
             if (_landedHQInstance != null)
             {
                 bool showConquestHq = CurrentStage == MothershipConquestStage.SmokeLightningMetamorphosis
-                                   || (CurrentStage == MothershipConquestStage.LandedHeadquartersActive && _boundGridBaseHub != null && !_boundGridBaseHub.activeSelf);
+                                   || (CurrentStage == MothershipConquestStage.LandedHeadquartersActive && !IsAwaitingConquestLanding && _boundGridBaseHub != null && !_boundGridBaseHub.activeSelf);
                 _landedHQInstance.SetActive(showConquestHq && LandedHQAlpha > 0.01f);
                 if (_landedHQInstance.activeSelf)
                 {
@@ -758,6 +812,11 @@ namespace PlanetDiscover.Presentation
 
         private void StepGravityCollectors(GameSession session, PlanetSurfaceRenderer surfaceRenderer, float dt)
         {
+            if (IsAwaitingConquestLanding)
+            {
+                SetCollectorsActive(false);
+                return;
+            }
             if (dt <= 0f || _collectors.Count == 0) return;
             _collectorClock += dt;
 

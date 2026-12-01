@@ -24,19 +24,22 @@ namespace PlanetDiscover.Presentation.UI
         public const string ArtPartnerPortrait = "Textures/UI/Portraits/grao_arquiteto_lamina";
 
         private Canvas _canvas;
-        private GameObject _modalRoot, _dialogueRoot;
+        private GameObject _modalRoot, _tabletRoot, _dialogueRoot;
         private Text _title, _attempts, _dialogueName, _dialogueText;
         private readonly Image[] _cardHighlights = new Image[4];
         private readonly RawImage[] _icons = new RawImage[4];
         private Action<CavernPillarSymbol> _onChoose;
         private Action _onCancel;
+        private Action _onTabletClose;
         private float _dialogueTimer;
         private Action _onDialogueDone;
         private Font _font;
         private int _hover = -1;
         private float _openedAt;
+        private float _tabletOpenedAt;
 
-        public bool IsOpen => _modalRoot != null && _modalRoot.activeSelf;
+        public bool IsOpen => (_modalRoot != null && _modalRoot.activeSelf) || (_tabletRoot != null && _tabletRoot.activeSelf);
+        public bool IsTabletOpen => _tabletRoot != null && _tabletRoot.activeSelf;
         public bool IsDialogueShowing => _dialogueRoot != null && _dialogueRoot.activeSelf;
         public Canvas Canvas => _canvas;
 
@@ -54,8 +57,10 @@ namespace PlanetDiscover.Presentation.UI
             scaler.referenceResolution = new Vector2(1920, 1080);
             scaler.matchWidthOrHeight = 0.5f;
             BuildModal(cgo.transform);
+            BuildTabletModal(cgo.transform);
             BuildDialogue(cgo.transform);
             _modalRoot.SetActive(false);
+            _tabletRoot.SetActive(false);
             _dialogueRoot.SetActive(false);
         }
 
@@ -106,7 +111,7 @@ namespace PlanetDiscover.Presentation.UI
                 trig.triggers.Add(exit);
             }
 
-            var hint = AddText(card.transform, "Hint", "Dica: leia a Placa “SÍMBOLOS DOS PILARES” no chão da caverna.", 18, FontStyle.Italic, new Color(0.72f, 0.80f, 0.92f), new Vector2(0f, -178f), new Vector2(900f, 28f));
+            var hint = AddText(card.transform, "Hint", "Dica: Ative na ordem da Placa do chão (1º NE → 2º SE → 3º NW → 4º SW) para desbloquear o caminho.", 18, FontStyle.Italic, new Color(0.72f, 0.80f, 0.92f), new Vector2(0f, -178f), new Vector2(940f, 30f));
             hint.raycastTarget = false;
 
             var cancel = NewRect("Cancel", card.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -248f), new Vector2(280f, 64f));
@@ -115,6 +120,51 @@ namespace PlanetDiscover.Presentation.UI
             var cb = cancel.AddComponent<Button>();
             cb.targetGraphic = cimg;
             cb.onClick.AddListener(Cancel);
+        }
+
+        private void BuildTabletModal(Transform parent)
+        {
+            _tabletRoot = NewRect("TabletInscriptionModal", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var dim = _tabletRoot.AddComponent<Image>();
+            dim.color = new Color(0.01f, 0.015f, 0.04f, 0.72f);
+
+            var card = NewRect("Card", _tabletRoot.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1080f, 620f));
+            AddFrame(card, ArtGlassCard, new Color(0.035f, 0.055f, 0.10f, 0.97f));
+
+            AddText(card.transform, "Title", "PLACA DA CAVERNA · SÍMBOLOS DOS PILARES", 28, FontStyle.Bold, new Color(1f, 0.86f, 0.46f), new Vector2(0f, 224f), new Vector2(960f, 44f));
+            AddText(card.transform, "OrderInstruction", KharDunPillarPuzzleData.TabletOrderInstruction, 36, FontStyle.Bold, new Color(0.56f, 0.95f, 1f), new Vector2(0f, 168f), new Vector2(960f, 52f));
+            AddText(card.transform, "Subtitle", "Ative os 4 pilares da praça exatamente nesta sequência para materializar a Ponte de Cristal:", 18, FontStyle.Normal, new Color(0.78f, 0.86f, 0.96f), new Vector2(0f, 124f), new Vector2(960f, 30f));
+
+            string[] stepLabels = { "1º Nordeste (NE)", "2º Sudeste (SE)", "3º Noroeste (NW)", "4º Sudoeste (SW)" };
+            var solution = KharDunPillarPuzzleData.Solution;
+            for (int i = 0; i < 4; i++)
+            {
+                var sym = solution[i];
+                float x = -363f + i * 242f;
+                var slot = NewRect("Step_" + i, card.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(x, -12f), new Vector2(214f, 236f));
+                AddFrame(slot, ArtCardSlot, new Color(0.06f, 0.09f, 0.15f, 1f));
+                AddText(slot.transform, "OrderTag", stepLabels[i], 15, FontStyle.Bold, new Color(0.56f, 0.95f, 1f), new Vector2(0f, 94f), new Vector2(200f, 24f));
+
+                var iconGo = NewRect("Icon", slot.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(138f, 138f));
+                var icon = iconGo.AddComponent<RawImage>();
+                var art = PillarSymbolArt.Icon(sym);
+                icon.texture = art != null ? art : PillarSymbolArt.Glyph(sym);
+                icon.color = art != null ? Color.white : PillarActivationGlow.CyanWhite;
+                icon.raycastTarget = false;
+
+                AddText(slot.transform, "Name", KharDunPillarPuzzleData.SymbolName(sym), 19, FontStyle.Bold, new Color(1f, 0.9f, 0.62f), new Vector2(0f, -78f), new Vector2(200f, 26f));
+                AddText(slot.transform, "Glyph", "[" + KharDunPillarPuzzleData.SymbolGlyph(sym) + "]", 16, FontStyle.Normal, new Color(0.72f, 0.86f, 1f), new Vector2(0f, -102f), new Vector2(200f, 22f));
+
+                if (i < 3)
+                    AddText(card.transform, "Arrow_" + i, "→", 26, FontStyle.Bold, new Color(1f, 0.86f, 0.46f), new Vector2(x + 121f, -12f), new Vector2(36f, 36f));
+            }
+
+            var okBtn = NewRect("CloseTablet", card.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -228f), new Vector2(320f, 64f));
+            var bImg = AddFrame(okBtn, ArtGoldButton, new Color(0.14f, 0.20f, 0.28f, 1f));
+            AddText(okBtn.transform, "Label", "ENTENDIDO  [Esc / F]", 20, FontStyle.Bold, new Color(1f, 0.94f, 0.78f), Vector2.zero, new Vector2(300f, 58f));
+            var btn = okBtn.AddComponent<Button>();
+            btn.targetGraphic = bImg;
+            btn.onClick.AddListener(CloseTabletInscription);
         }
 
         private void BuildDialogue(Transform parent)
@@ -139,13 +189,14 @@ namespace PlanetDiscover.Presentation.UI
         {
             EnsureBuilt();
             UguiEventSystemBootstrap.Ensure();
+            if (_tabletRoot != null) _tabletRoot.SetActive(false);
             _onChoose = onChoose;
             _onCancel = onCancel;
-            string[] names = { "Nordeste", "Sudeste", "Noroeste", "Sudoeste" };
+            string[] names = { "1º Nordeste (NE)", "2º Sudeste (SE)", "3º Noroeste (NW)", "4º Sudoeste (SW)" };
             _title.text = "PILAR DO ENIGMA · " + (pillarIndex >= 0 && pillarIndex < 4 ? names[pillarIndex] : "");
             _attempts.text = wrongAttempts > 0
                 ? $"Combinações erradas: {wrongAttempts}/{KharDunPillarPuzzleData.AttemptsBeforePartnerSolves}"
-                : "Escolha o símbolo deste pilar. Com os 4 acesos, a caverna responde.";
+                : "Escolha o símbolo deste pilar. Ative os 4 na ordem para desbloquear o caminho.";
             for (int i = 0; i < 4; i++)
                 _cardHighlights[i].color = new Color(0.30f, 0.85f, 1f, i == currentSymbol ? 0.28f : 0f);
             _hover = -1;
@@ -154,11 +205,33 @@ namespace PlanetDiscover.Presentation.UI
             GameAudioManager.Instance?.PlaySfx(GameSfxKind.UiOpenModal, 0.7f);
         }
 
+        public void OpenTabletInscription(Action onClosed = null)
+        {
+            EnsureBuilt();
+            UguiEventSystemBootstrap.Ensure();
+            if (_modalRoot != null) _modalRoot.SetActive(false);
+            _onTabletClose = onClosed;
+            _tabletOpenedAt = Time.unscaledTime;
+            _tabletRoot.SetActive(true);
+            GameAudioManager.Instance?.PlaySfx(GameSfxKind.UiOpenModal, 0.7f);
+        }
+
+        public void CloseTabletInscription()
+        {
+            if (_tabletRoot != null) _tabletRoot.SetActive(false);
+            var cb = _onTabletClose;
+            _onTabletClose = null;
+            GameAudioManager.Instance?.PlaySfx(GameSfxKind.UiCloseModal, 0.65f);
+            cb?.Invoke();
+        }
+
         public void Close()
         {
             if (_modalRoot != null) _modalRoot.SetActive(false);
+            if (_tabletRoot != null) _tabletRoot.SetActive(false);
             _onChoose = null;
             _onCancel = null;
+            _onTabletClose = null;
         }
 
         private void Pick(int idx)
@@ -191,7 +264,17 @@ namespace PlanetDiscover.Presentation.UI
         private void Update()
         {
             var kb = Keyboard.current;
-            if (IsOpen)
+            if (_tabletRoot != null && _tabletRoot.activeSelf)
+            {
+                if (Time.unscaledTime - _tabletOpenedAt > 0.16f)
+                {
+                    bool close = (kb != null && (kb.escapeKey.wasPressedThisFrame || kb.fKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame))
+                                 || (Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame);
+                    if (close) CloseTabletInscription();
+                }
+                return;
+            }
+            if (_modalRoot != null && _modalRoot.activeSelf)
             {
                 for (int i = 0; i < 4; i++)
                 {

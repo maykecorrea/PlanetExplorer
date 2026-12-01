@@ -45,26 +45,29 @@
     overflow: hidden;
 }
 
-/* Abas da ficha: sempre uma linha, larguras iguais, ícone sobre o rótulo. */
+/* Abas da ficha: sempre uma linha, larguras iguais, ícone bem grande à esquerda + texto ao lado. */
 .pd-inventory-sidebar .pd-tabs-bar {
     flex-direction: row;
     flex-wrap: nowrap;
     justify-content: space-between;
     align-items: stretch;
     flex-shrink: 0;
-    margin-bottom: 12px;
-    padding: 4px;
+    margin-bottom: 0;
+    padding: 5px;
 }
 
 .pd-inventory-sidebar .pd-tab-btn {
-    flex-direction: column;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
     flex-grow: 1;
     flex-shrink: 1;
     flex-basis: 0;
     min-width: 0;
-    padding: 6px 4px;
-    margin: 0 3px;
-    font-size: 11px;
+    min-height: 68px;
+    padding: 7px 14px;
+    margin: 0 4px;
+    font-size: 17px;
 }
 
 /* Duas classes: vence .pd-split-container e garante 2 colunas lado a lado ocupando 100% da altura livre. */
@@ -125,30 +128,33 @@
 
 .pd-title {
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
-    font-size: 22px;
+    font-size: 24px;
     color: #F8E7A2;
     -unity-font-style: bold;
     letter-spacing: 1px;
 }
 
 .pd-subtitle {
-    font-size: 13px;
-    color: #9EC0E6;
+    font-size: 14.5px;
+    -unity-font-style: bold;
+    color: #AECDEE;
 }
 
 .pd-status-pill {
-    background-color: rgba(24, 38, 64, 0.8);
+    background-color: rgba(24, 38, 64, 0.86);
     border-width: 1px;
-    border-color: rgba(76, 175, 255, 0.5);
+    border-color: rgba(76, 175, 255, 0.55);
     border-radius: 4px;
-    padding: 4px 10px;
-    font-size: 12px;
-    color: #E6F0FF;
+    padding: 5px 11px;
+    font-size: 13.5px;
+    -unity-font-style: bold;
+    color: #EEF5FF;
 }
 
 .pd-btn-primary {
-    background-color: rgba(212, 175, 55, 0.85);
+    background-color: rgba(212, 175, 55, 0.88);
     color: #080D1A;
+    font-size: 13.5px;
     -unity-font-style: bold;
     border-radius: 4px;
     padding: 6px 14px;
@@ -161,12 +167,14 @@
 }
 
 .pd-btn-secondary {
-    background-color: rgba(28, 42, 68, 0.85);
-    color: #D8E5F8;
+    background-color: rgba(28, 42, 68, 0.88);
+    color: #E4EEFC;
+    font-size: 13.5px;
+    -unity-font-style: bold;
     border-radius: 4px;
     padding: 6px 14px;
     border-width: 1px;
-    border-color: rgba(158, 192, 230, 0.4);
+    border-color: rgba(158, 192, 230, 0.45);
 }
 
 .pd-btn-secondary:hover {

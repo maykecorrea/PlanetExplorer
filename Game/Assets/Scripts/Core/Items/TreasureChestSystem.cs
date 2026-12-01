@@ -229,14 +229,14 @@ namespace PlanetDiscover.Core.Items
             RegisterPlanetTable("planet_ferrum",
                 jackpotOverTier: new[] { "w2m_t4_alabarda_solar", "eq_t4_hv_santuario", "ring_str_t4", "neck_leg_mus_seal_t4" },
                 epicItems:       new[] { "eq_t3_hv_fortaleza", "ring_str_t3", "neck_leg_mus_seal_t3", "neck_ati_armor_pierce_t3" },
-                rareItems:       new[] { "eq_t2_md_cronos", "ring_str_t2", "neck_alq_acid_flask_t2", "pot_fury_t2" },
+                rareItems:       new[] { "eq_t2_md_cronos", "ring_str_t2", "neck_alq_acid_flask_t2", "pot_fury_t2", "pot_oblivion" },
                 normalItems:     new[] { "pot_fury_t1", "pot_panacea", "item_warp_fuel", "eq_t2_hv_colosso" },
                 commonItems:     new[] { "ore_iron", "drop_magma", "ore_meteor", "pot_heal_high" });
 
             RegisterPlanetTable("planet_cristal",
                 jackpotOverTier: new[] { "wpn_ultra_meialua_runica", "eq_t5_md_espiral", "ring_prot_t5", "neck_leg_mel_system_crash_t5" },
                 epicItems:       new[] { "w2r_t4_cajado_arcano_lendario", "eq_t4_md_constelacao", "neck_leg_mel_system_crash_t4" },
-                rareItems:       new[] { "eq_t3_lt_nebulosa", "eq_t3_md_horizonte", "ring_prot_t3", "neck_ora_chrono_dart_t3", "neck_cav_abis_t3" },
+                rareItems:       new[] { "eq_t3_lt_nebulosa", "eq_t3_md_horizonte", "ring_prot_t3", "neck_ora_chrono_dart_t3", "neck_cav_abis_t3", "pot_oblivion" },
                 normalItems:     new[] { "ring_prot_t2", "neck_skill_species_prism_shard_t2", "pot_arcane_t2", "pot_heal_high" },
                 commonItems:     new[] { "ore_crystal", "drop_void", "pot_ct", "pot_heal" });
 

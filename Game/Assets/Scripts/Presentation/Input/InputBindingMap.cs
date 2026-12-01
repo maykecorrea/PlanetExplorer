@@ -390,7 +390,8 @@ namespace PlanetDiscover.Presentation.Input
                 return "Descansar";
             if (socketName == "Socket_NPC_DwarfMerchant") return "Falar";
             if (socketName == "Socket_Personagem_Leste") return "Falar";
-            if (socketName == "Socket_FloorInscriptionTablet" || socketName == "Socket_FloorInscription_Tablet") return "Ler";
+            if (socketName == "Socket_FloorInscriptionTablet" || socketName == "Socket_FloorInscription_Tablet")
+                return "Ler — Ative na ordem para desbloquear o caminho";
             if (socketName.StartsWith("Socket_Pillar_", StringComparison.OrdinalIgnoreCase)
                 || socketName.StartsWith("Socket_PuzzlePillar_", StringComparison.OrdinalIgnoreCase))
                 return "Girar Pilar";

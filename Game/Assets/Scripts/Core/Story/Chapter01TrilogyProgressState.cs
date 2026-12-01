@@ -109,14 +109,14 @@ namespace PlanetDiscover.Core.Story
                 CenarioBCaveUnlocked = true;
             if (!CenarioBCaveUnlocked) return false;
             ActiveMap = Chapter01MapId.Map2_KharDunCavern;
-            ActiveObjectiveText = "Cenário B: Leia a Placa 'SÍMBOLOS DOS PILARES', alinhe os 4 Pilares do Enigma e atravesse a Ponte de Cristal.";
+            ActiveObjectiveText = "Cenário B: Leia a Placa 'SÍMBOLOS DOS PILARES' — ative na ordem para desbloquear o caminho (Ponte de Cristal).";
             return true;
         }
 
         public void InspectCenarioBTablet()
         {
             CenarioBTabletRead = true;
-            ActiveObjectiveText = "Ordem dos 4 Pilares gravada no chão (NE → SE → NW → SW): [C] → [◇] → [↑] → [⟁].";
+            ActiveObjectiveText = "Ative na ordem para desbloquear o caminho (1º NE → 2º SE → 3º NW → 4º SW): [C] → [◇] → [^^] → [C*].";
         }
 
         public int RotateCenarioBPillar(int pillarIndex0To3)
@@ -150,7 +150,7 @@ namespace PlanetDiscover.Core.Story
 
             triggeredStoneAmbush = true;
             CenarioBStoneAmbushCount++;
-            ActiveObjectiveText = "Sequência incorreta! Monstros de Pedra caíram do teto — derrote-os e ajuste os 4 Pilares (C, ◇, ↑, ⟁).";
+            ActiveObjectiveText = "Sequência incorreta! Monstros de Pedra caíram do teto — derrote-os e ative na ordem para desbloquear o caminho ([C] → [◇] → [^^] → [C*]).";
             return false;
         }
 

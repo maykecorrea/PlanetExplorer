@@ -169,7 +169,16 @@ namespace PlanetDiscover.Presentation.Party
             UguiEventSystemBootstrap.Ensure();
 
             ValeriusPortrait = PartnerPortraitRig.Create(transform, "ValeriusPortraitRig", PartnerPortraitRig.ValeriusModelPath,
-                PartyCompanionIds.ValeriusLegendaryId);
+                PartyCompanionIds.ValeriusLegendaryId, 512, transparentBackground: true);
+            if (ValeriusPortrait != null)
+            {
+                // Enquadramento de busto épico (cabeça + ombreiras + peitoral) para recorte pop-out no modal de entrada.
+                ValeriusPortrait.FrameHeight01 = 0.79f;
+                ValeriusPortrait.FocusVerticalOffset = -0.14f;
+                ValeriusPortrait.Distance = 2.48f;
+                ValeriusPortrait.FieldOfView = 19.5f;
+                ValeriusPortrait.FrameCamera();
+            }
 
             Dialogue = gameObject.AddComponent<PartyDialogueBoxPanel>();
             Dialogue.Build(transform);

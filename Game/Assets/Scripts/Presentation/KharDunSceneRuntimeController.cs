@@ -188,6 +188,9 @@ namespace PlanetDiscover.Presentation
         private CheckpointBannerUI _checkpointBanner;
         // Compartilhado entre as cenas A -> B -> C (a GameSession é a mesma): o aviso do disco toca só na 1ª ativação de cada um
         private static readonly CheckpointFeedbackTracker CheckpointFeedback = new CheckpointFeedbackTracker();
+        private readonly HashSet<string> _autoSavedCheckpointsInRange = new HashSet<string>(StringComparer.Ordinal);
+        public const float CheckpointAutoTriggerRadiusMeters = 3.2f;
+        public const float CheckpointRearmRadiusMeters = 5.6f;
         private TreasureChestWorldController _sceneChestController;
         private TreasureChestLootModalPanel _chestLootModal;
         private GameplayTutorialOverlay _tutorial;
@@ -267,6 +270,32 @@ namespace PlanetDiscover.Presentation
             : 0f;
         public bool IsHiddenPortalActive =>
             Session != null && Session.Chapter01Trilogy != null && Session.Chapter01Trilogy.CenarioBHiddenPortalActive;
+
+        /// <summary>
+        /// Garante que monstros ativados por emboscada/pilares no Cenário B nasçam apenas no anel externo alcançável,
+        /// NUNCA no precipício, na ponte inativa ou dentro da ilha central isolada sem acesso.
+        /// </summary>
+        public bool IsTileSafeForAmbushSpawn(int gx, int gy)
+        {
+            if (_gridB != null)
+            {
+                if (gx < 0 || gy < 0 || gx >= KharDunCenarioBGridData.Width || gy >= KharDunCenarioBGridData.Height)
+                    return false;
+                var kind = _gridB.Kinds[gx, gy];
+                return kind != KharDunCenarioBTileKind.AbyssPrecipice
+                    && kind != KharDunCenarioBTileKind.CrystalBridge
+                    && kind != KharDunCenarioBTileKind.CentralIsland
+                    && kind != KharDunCenarioBTileKind.CavernWall;
+            }
+            return _nav == null || _nav.IsWalkable(gx, gy);
+        }
+
+        public Vector3 ResolveHeroAnchorForSpawn(Vector3 fallback)
+        {
+            if (_heroActor != null) return _heroActor.position;
+            Vector3 def = ResolveDefaultSpawnPoint();
+            return def != Vector3.zero ? def : fallback;
+        }
 
         public void BindSession(GameSession session)
         {
@@ -633,9 +662,96 @@ namespace PlanetDiscover.Presentation
 
             _sceneChestController?.SyncWithSession(Session, true);
             HideDefeatedEncounterVisuals();
+            EnsureOfficialCheckpointVisualsOnScene();
             SyncCheckpointMonoliths(instant: true);
             // TRAVA: todo interagível desta cena precisa de visual 3D (editor/dev build gritam erro se faltar)
             InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "início da cena " + SceneKind);
+        }
+
+        /// <summary>
+        /// Remove props decorativos errados de cristal (`prop_crystal_pedestal` / `prop_crystal_cluster` próximos)
+        /// que estavam ocupando o lugar de Checkpoints (ex.: Junção, Cenário B/C) e garante o modelo 3D oficial
+        /// do Checkpoint (`PD_CheckpointMonolith` / `base_checkpoint_anu`) com colisor clicável em TODOS os sockets.
+        /// </summary>
+        private void EnsureOfficialCheckpointVisualsOnScene()
+        {
+            var socketsRoot = GetSocketsRoot();
+            if (socketsRoot == null) return;
+
+            var cpSockets = new List<Transform>();
+            foreach (Transform child in socketsRoot.transform)
+            {
+                if (child.name.StartsWith("Socket_Checkpoint_", StringComparison.Ordinal))
+                    cpSockets.Add(child);
+            }
+            if (cpSockets.Count == 0) return;
+
+            bool removedWrongPlaceholder = false;
+            var allTransforms = FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < allTransforms.Length; i++)
+            {
+                var tr = allTransforms[i];
+                if (tr == null) continue;
+                string low = tr.name.ToLowerInvariant();
+                bool isCrystalPedestal = low.Contains("prop_crystal_pedestal");
+                bool isCrystalCluster = low.Contains("prop_crystal_cluster");
+                if (!isCrystalPedestal && !isCrystalCluster) continue;
+                if (tr.GetComponentInParent<CheckpointMonolithVisual>() != null) continue;
+                if (tr.name.StartsWith("Socket_", StringComparison.Ordinal)) continue;
+
+                // Só desativa instâncias raiz do prop errado próximas de um Socket_Checkpoint_*
+                if (tr.parent != null && (tr.parent.name.ToLowerInvariant().Contains("prop_crystal_pedestal") ||
+                                          tr.parent.name.ToLowerInvariant().Contains("prop_crystal_cluster")))
+                    continue;
+
+                float maxDist = isCrystalPedestal ? 4.5f : 5.0f;
+                for (int s = 0; s < cpSockets.Count; s++)
+                {
+                    float d = Vector2.Distance(
+                        new Vector2(tr.position.x, tr.position.z),
+                        new Vector2(cpSockets[s].position.x, cpSockets[s].position.z));
+                    if (d <= maxDist)
+                    {
+                        tr.gameObject.SetActive(false);
+                        removedWrongPlaceholder = true;
+                        break;
+                    }
+                }
+            }
+
+            GameObject cpPrefab = Resources.Load<GameObject>(CheckpointMonolithVisual.PrefabResourcePath)
+                                  ?? Resources.Load<GameObject>("Models/Stage01Props/base_checkpoint_anu")
+                                  ?? Resources.Load<GameObject>("Models/Props/checkpoint_disc_anu");
+
+            for (int i = 0; i < cpSockets.Count; i++)
+            {
+                Transform cpSock = cpSockets[i];
+                if (CheckpointMonolithVisual.FindOn(cpSock) == null && cpPrefab != null)
+                {
+                    var inst = Instantiate(cpPrefab, cpSock, false);
+                    inst.name = CheckpointMonolithVisual.InstanceName;
+                    inst.transform.localPosition = new Vector3(0f, -0.04f, 0f);
+                    inst.transform.localRotation = Quaternion.identity;
+                    inst.transform.localScale = Vector3.one;
+                    if (cpPrefab.GetComponentInChildren<CheckpointMonolithVisual>(true) == null)
+                    {
+                        var mono = inst.GetComponent<CheckpointMonolithVisual>() ?? inst.AddComponent<CheckpointMonolithVisual>();
+                        AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, cpPrefab.name);
+                        _ = mono;
+                    }
+                }
+
+                // Garante colisor clicável para o jogador clicar se quiser abrir os 4 slots
+                if (cpSock.GetComponentInChildren<Collider>(true) == null)
+                {
+                    var box = cpSock.gameObject.AddComponent<BoxCollider>();
+                    box.center = new Vector3(0f, 1.15f, 0f);
+                    box.size = new Vector3(2.2f, 2.4f, 2.2f);
+                }
+            }
+
+            if (removedWrongPlaceholder)
+                RefreshPropNavigationBlocks();
         }
 
         /// <summary>Monólitos de checkpoint: acesos se o checkpoint já foi ativado neste save.</summary>
@@ -1488,6 +1604,28 @@ namespace PlanetDiscover.Presentation
             if (_nearestInteractable != null)
                 InteractableVisualGuard.VerifyRuntime(_nearestInteractable, "prompt [F] em " + SceneKind);
 
+            // Auto-Checkpoint + Auto-Save automático ao PASSAR por qualquer Checkpoint (sem necessidade de clicar!)
+            if (socketsRoot != null)
+            {
+                foreach (Transform child in socketsRoot.transform)
+                {
+                    string cpName = child.name;
+                    if (!cpName.StartsWith("Socket_Checkpoint_", StringComparison.Ordinal)) continue;
+                    float distCp = Vector2.Distance(
+                        new Vector2(CameraFocusPoint.x, CameraFocusPoint.z),
+                        new Vector2(child.position.x, child.position.z));
+                    if (distCp <= CheckpointAutoTriggerRadiusMeters)
+                    {
+                        if (_autoSavedCheckpointsInRange.Add(cpName))
+                            ActivateAndAutoSaveCheckpoint(child, openSaveSlotsModal: false);
+                    }
+                    else if (distCp >= CheckpointRearmRadiusMeters)
+                    {
+                        _autoSavedCheckpointsInRange.Remove(cpName);
+                    }
+                }
+            }
+
             // Auto-Checkpoint automático ao cruzar Socket_Checkpoint_BossEntry no Cenário C!
             if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso && !_bossEntryTriggered &&
                 _nearestInteractableName == "Socket_Checkpoint_BossEntry")
@@ -1568,15 +1706,7 @@ namespace PlanetDiscover.Presentation
 
             if (n.StartsWith("Socket_Checkpoint_"))
             {
-                bool firstActivation = CheckpointFeedback.TryMarkFirst(Session, n);
-                prog.MarkCheckpointActivated(n);
-                CheckpointMonolithVisual.FindOn(_nearestInteractable != null ? _nearestInteractable.transform : null)?.SetActivated(true, instant: false);
-                _lastSafeSocketName = n;
-                _worldCombat?.ReviveDownedPartyAtCheckpoint(isCampOrShip: false);   // caído levanta com 1 HP; ninguém é curado
-                if (Session != null)
-                    Session.RememberCheckpointSnapshot(n);   // só o disco de checkpoint (e dormir) grava o ponto de rewind
-                if (firstActivation) ShowCheckpointActivatedFeedback();
-                OpenSaveSlotsPanel($"{SceneKind} · {n}");
+                ActivateAndAutoSaveCheckpoint(_nearestInteractable != null ? _nearestInteractable.transform : null, openSaveSlotsModal: true);
                 return;
             }
             if (n.StartsWith("Socket_Chest_"))
@@ -1614,11 +1744,12 @@ namespace PlanetDiscover.Presentation
                 else ShowToast("Fale com Valerius Korr ao sul da entrada antes de descer à caverna!");
                 return;
             }
-            if (n == "Socket_FloorInscriptionTablet")
+            if (n == "Socket_FloorInscriptionTablet" || n == "Socket_FloorInscription_Tablet")
             {
                 prog.InspectCenarioBTablet();
                 SyncSceneVisualsWithProgress();
-                ShowToast("Placa lida: Alinhe os 4 Pilares na ordem [C] → [◇] → [↑] → [⟁]!");
+                ShowToast("Ative na ordem para desbloquear o caminho: 1º NE [C] → 2º SE [◇] → 3º NW [^^] → 4º SW [C*]!");
+                _pillarPuzzle?.OpenTabletInscription();
                 return;
             }
             int pillarIdx = KharDunPillarPuzzleData.PillarIndexOfSocket(n);
@@ -1725,6 +1856,31 @@ namespace PlanetDiscover.Presentation
                 {
                     TriggerKharDunChestInteractiveOpen(chest.ChestId, chest);
                     return true;
+                }
+
+                // Clique direto no Checkpoint 3D: salva e abre os 4 slots se o jogador quiser gerenciar!
+                Transform hitTr = hit.collider.transform;
+                for (Transform t = hitTr; t != null; t = t.parent)
+                {
+                    if (t.name.StartsWith("Socket_Checkpoint_", StringComparison.Ordinal) ||
+                        t.GetComponent<CheckpointMonolithVisual>() != null)
+                    {
+                        Transform cpSock = t.name.StartsWith("Socket_Checkpoint_", StringComparison.Ordinal)
+                            ? t
+                            : t.parent;
+                        if (cpSock != null)
+                        {
+                            float distCp = Vector2.Distance(
+                                new Vector2(CameraFocusPoint.x, CameraFocusPoint.z),
+                                new Vector2(cpSock.position.x, cpSock.position.z));
+                            if (distCp <= 8.5f)
+                            {
+                                ActivateAndAutoSaveCheckpoint(cpSock, openSaveSlotsModal: true);
+                                return true;
+                            }
+                        }
+                        break;
+                    }
                 }
             }
 
@@ -2082,6 +2238,44 @@ namespace PlanetDiscover.Presentation
         {
             EnsureHudAndModals();
             _dwarfShopPanel.Open(Session);
+        }
+
+        /// <summary>
+        /// Ativa o Checkpoint 3D, levanta aliados caídos, grava o snapshot de rewind e SALVA AUTOMATICAMENTE
+        /// o personagem no slot ativo ao passar (sem necessidade de clicar; clicar ou [F] abre os 4 slots se quiser).
+        /// </summary>
+        private void ActivateAndAutoSaveCheckpoint(Transform cpSocket, bool openSaveSlotsModal)
+        {
+            if (Session == null) return;
+            string sockName = cpSocket != null ? cpSocket.name : "Socket_Checkpoint_Auto";
+            var prog = Session.Chapter01Trilogy;
+            bool firstActivation = CheckpointFeedback.TryMarkFirst(Session, sockName);
+            prog?.MarkCheckpointActivated(sockName);
+            if (cpSocket != null)
+                CheckpointMonolithVisual.FindOn(cpSocket)?.SetActivated(true, instant: false);
+
+            _lastSafeSocketName = sockName;
+            _worldCombat?.ReviveDownedPartyAtCheckpoint(isCampOrShip: false);
+            Session.RememberCheckpointSnapshot(sockName);
+
+            // Salva automaticamente o personagem no slot ativo (padrão Slot 1) sem precisar clicar!
+            int autoSlot = Session.LastCheckpointSaveSlot >= 1
+                ? Session.LastCheckpointSaveSlot
+                : 1;
+            var saveRes = Session.SaveToManualSlot(autoSlot, $"{SceneKind} · {sockName}");
+
+            if (firstActivation || !openSaveSlotsModal)
+                ShowCheckpointActivatedFeedback();
+
+            if (!openSaveSlotsModal && saveRes.Ok)
+            {
+                ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                    $"✦ Checkpoint ativado e salvo no Slot {autoSlot}! ([F] ou clique p/ 4 Slots)",
+                    $"✦ Checkpoint activated & auto-saved to Slot {autoSlot}! ([F] or click for 4 Slots)"));
+            }
+
+            if (openSaveSlotsModal)
+                OpenSaveSlotsPanel($"{SceneKind} · {sockName}");
         }
 
         /// <summary>1ª ativação de um disco de checkpoint: banner "Checkpoint ativado" + som que já existe no projeto (GameSfxKind.CheckpointSave).</summary>

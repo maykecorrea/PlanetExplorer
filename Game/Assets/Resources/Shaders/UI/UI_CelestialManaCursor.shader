@@ -145,20 +145,47 @@ Shader "UI/CelestialManaCursor"
                 return tex2D(_MainTex, suv) + _TextureSampleAdd;
             }
 
-            // Dilatação curta (2–6 px). Raios maiores carimbam cópias da sprite.
-            float Dilate(float2 suv, float r)
+            // Amostragem gaussiana radial suave em anéis escalonados (sem max/dilatação dura).
+            // Produz uma aura contínua e aveludada ao redor da silhueta, sem degraus ou "borrão de tinta".
+            void SampleGaussianAura(float2 suv, float px, out float tightGlow, out float midGlow, out float wideGlow)
             {
-                float a = SampSword(suv).a;
-                const float s = 0.70710678;
-                a = max(a, SampSword(suv + float2(r, 0)).a);
-                a = max(a, SampSword(suv + float2(-r, 0)).a);
-                a = max(a, SampSword(suv + float2(0, r)).a);
-                a = max(a, SampSword(suv + float2(0, -r)).a);
-                a = max(a, SampSword(suv + float2(s, s) * r).a);
-                a = max(a, SampSword(suv + float2(-s, s) * r).a);
-                a = max(a, SampSword(suv + float2(s, -s) * r).a);
-                a = max(a, SampSword(suv + float2(-s, -s) * r).a);
-                return a;
+                float c = SampSword(suv).a;
+
+                // Anel 1 (r = 1.7 px) e Anel 2 (r = 3.8 px): halo interno sedoso colado na silhueta.
+                float ring1 = 0.0;
+                float ring2 = 0.0;
+                float ring3 = 0.0;
+                float ring4 = 0.0;
+
+                const float TWO_PI = 6.2831853;
+                [unroll]
+                for (int k = 0; k < 12; k++)
+                {
+                    float fk = (float)k;
+                    float a1 = (fk / 12.0) * TWO_PI;
+                    float a2 = ((fk + 0.5) / 12.0) * TWO_PI;
+                    float a3 = ((fk + 0.25) / 12.0) * TWO_PI;
+                    float a4 = ((fk + 0.75) / 12.0) * TWO_PI;
+
+                    float2 d1 = float2(cos(a1), sin(a1));
+                    float2 d2 = float2(cos(a2), sin(a2));
+                    float2 d3 = float2(cos(a3), sin(a3));
+                    float2 d4 = float2(cos(a4), sin(a4));
+
+                    ring1 += SampSword(suv + d1 * (1.7 * px)).a;
+                    ring2 += SampSword(suv + d2 * (3.8 * px)).a;
+                    ring3 += SampSword(suv + d3 * (7.2 * px)).a;
+                    ring4 += SampSword(suv + d4 * (11.8 * px)).a;
+                }
+
+                ring1 *= (1.0 / 12.0);
+                ring2 *= (1.0 / 12.0);
+                ring3 *= (1.0 / 12.0);
+                ring4 *= (1.0 / 12.0);
+
+                tightGlow = c * 0.22 + ring1 * 0.50 + ring2 * 0.28;
+                midGlow   = ring2 * 0.42 + ring3 * 0.43 + ring4 * 0.15;
+                wideGlow  = ring3 * 0.45 + ring4 * 0.55;
             }
 
             fixed4 frag(v2f i) : SV_Target
@@ -168,144 +195,155 @@ Shader "UI/CelestialManaCursor"
                 float2 suv = OverlayToSword(uv, pad);
 
                 float4 sword = SampSword(suv);
-                // A arte da espada fica original; o tint do canvas só vale no alpha.
+                // A arte do cursor fica original; o tint do canvas só vale no alpha.
                 sword.a *= i.color.a;
                 float a0 = sword.a;
 
                 float aura = saturate(_Aura);
                 float t = _AnimTime;
                 float px = max(_Px, 1.0 / 64.0);
-                float pulse = 0.86 + 0.14 * sin(t * 3.14159265);
+                float pulse = 0.90 + 0.10 * sin(t * 2.8);
 
                 float3 core = _CoreColor.rgb;
                 float3 accent = _AccentColor.rgb;
                 if (_HoverKind > 1.5)
                 {
-                    // Interação: o mesmo glow, ciano mais forte. A espada não muda.
+                    // Interação: aura ciano celestial luminosa.
                     core = float3(0.45, 0.97, 1.0);
-                    accent = float3(0.55, 0.72, 1.0);
-                    pulse = 0.92 + 0.16 * sin(t * 3.14159265);
+                    accent = float3(0.48, 0.68, 1.0);
+                    pulse = 0.94 + 0.12 * sin(t * 3.14159265);
                 }
                 else if (_HoverKind > 0.5)
                 {
-                    // Ataque: o mesmo glow em vermelho / ouro.
-                    core = float3(1.0, 0.36, 0.08);
-                    accent = float3(1.0, 0.72, 0.16);
+                    // Ataque: aura quente em brasa / ouro suave.
+                    core = float3(1.0, 0.42, 0.12);
+                    accent = float3(1.0, 0.70, 0.18);
                 }
 
-                // Glow de silhueta, 2 / 4 / 6 px (ciano no miolo, violeta na borda).
-                float a2 = Dilate(suv, 2.0 * px);
-                float a4 = Dilate(suv, 4.0 * px);
-                float a6 = Dilate(suv, 6.0 * px);
-                float inner = saturate(a2 - a0);
-                float mid   = saturate(a4 - a2);
-                float outer = saturate(a6 - a4);
-                float3 glowRgb = core * (inner * 1.05 + mid * 0.55) * pulse
-                               + accent * (outer * 0.90 + mid * 0.35);
-                float glowA = saturate(inner * 0.72 + mid * 0.42 + outer * 0.26) * aura;
+                // 1) Aura gaussiana contínua (zero degraus, zero contorno pintado duro).
+                // Curva exponencial suave (1 - exp(-k*g)) preserva o brilho etéreo tanto na lâmina fina quanto na luva.
+                float tightG, midG, wideG;
+                SampleGaussianAura(suv, px, tightG, midG, wideG);
 
-                // Halo escuro: anel curto da silhueta + disco radial bem suave.
-                float darkRing = pow(saturate(Dilate(suv, 3.0 * px) - a0 * 0.8), 1.15) * 0.50;
+                // Respiração orgânica sutil no véu externo para sensação de energia viva.
+                float mistNoise = 0.88 + 0.12 * Fbm(suv * 4.2 + float2(-t * 0.42, t * 0.31));
+                float tightSoft = 1.0 - exp(-saturate(tightG) * 2.35);
+                float midSoft   = (1.0 - exp(-saturate(midG)   * 2.75)) * mistNoise;
+                float wideSoft  = (1.0 - exp(-saturate(wideG)  * 2.20)) * smoothstep(0.0, 0.16, wideG) * mistNoise;
+
+                // Névoa radial ultrassuave que dissolve a 0 bem antes da borda do quad (_Pad).
+                float2 centerDist = (uv - 0.5) * 2.0;
+                float edgeFade = smoothstep(0.96, 0.48, length(centerDist));
+
+                float auraA = saturate(tightSoft * 0.42 + midSoft * 0.36 + wideSoft * 0.24) * pulse * aura * edgeFade;
+                float coreMix = saturate(tightSoft * 1.05 + midSoft * 0.35);
+                float3 innerTint = lerp(core, float3(0.90, 0.98, 1.0), tightSoft * 0.32);
+                float3 auraRgb = lerp(accent, innerTint, coreMix);
+
+                // Sombra sutil de contraste APENAS quando o jogador desliga a aura nas opções.
+                float shadowA = pow(saturate(tightG), 1.3) * 0.30 * (1.0 - aura) * edgeFade;
+                float3 shadowRgb = _OutlineColor.rgb;
+
+                // Eixo diagonal (ponta -> base) para fios etéreos e brilhos estelares.
                 float2 tipS = float2(4.0 / 128.0, 1.0 - 4.0 / 128.0);
                 float2 hiltS = float2(0.93, 0.07);
-                float2 midS = lerp(hiltS, tipS, 0.42);
-                float2 dn = (suv - midS) / float2(0.62, 0.70);
-                float radial = saturate(1.0 - dot(dn, dn));
-                radial = radial * radial * 0.30;
-                float darkA = saturate(max(darkRing, radial)) * (0.80 + 0.20 * aura);
-                float3 darkRgb = _OutlineColor.rgb;
-
                 float2 axis = normalize(tipS - hiltS);
                 float2 perp = float2(-axis.y, axis.x);
                 float along = dot(suv - hiltS, axis);
                 float side = dot(suv - hiltS, perp);
 
-                // 4 filetes finos (~2 px) que sobem a lâmina e se desprendem um pouco da ponta.
-                float wisp = 0;
+                // 2) Véu etéreo sutil que flui junto à aura (mascarado pela silhueta suavizada).
+                float wisp = 0.0;
                 [unroll]
-                for (int w = 0; w < 4; w++)
+                for (int w = 0; w < 3; w++)
                 {
                     float fw = (float)w;
-                    float side0 = (fw - 1.5) * 0.020;
-                    float2 flow = float2(along * 6.2 - t * (0.90 + fw * 0.11), (side - side0) * 16.0 + fw * 2.4);
+                    float side0 = (fw - 1.0) * 0.032;
+                    float2 flow = float2(along * 4.8 - t * (0.75 + fw * 0.12), (side - side0) * 11.0 + fw * 2.1);
                     float n = Fbm(flow);
-                    float dist = side - side0 - (n - 0.5) * 0.028;
-                    float sigma = 2.0 * px;
+                    float dist = side - side0 - (n - 0.5) * 0.045;
+                    float sigma = 3.2 * px;
                     float rib = exp(-dist * dist / max(1e-6, sigma * sigma));
-                    float alongMask = smoothstep(-0.04, 0.14, along) * smoothstep(1.45, 1.00, along);
-                    float wave = 0.45 + 0.55 * sin(along * 11.0 - t * 2.7 + fw * 1.4 + n * 3.5);
-                    wisp += rib * alongMask * (0.35 + 0.65 * n) * wave;
+                    float alongMask = smoothstep(-0.02, 0.18, along) * smoothstep(1.24, 0.88, along);
+                    float wave = 0.50 + 0.50 * sin(along * 8.0 - t * 2.2 + fw * 1.6 + n * 3.0);
+                    wisp += rib * alongMask * (0.40 + 0.60 * n) * wave;
                 }
-                wisp = saturate(wisp) * aura * pulse * 0.88;
-                float wispA = wisp * 0.70;
+                float silhouetteEnvelope = saturate(midG * 1.45 + wideG * 1.20);
+                float wispA = saturate(wisp) * silhouetteEnvelope * aura * pulse * 0.22 * edgeFade;
                 float3 wispRgb = lerp(core, accent, 0.35);
 
-                // No máximo 6 estrelinhas pequenas.
-                float spark = 0;
+                // 3) 5 micro-estrelinhas delicadas (pontinhos cintilantes finos, sem cruzes grossas).
+                float spark = 0.0;
                 [unroll]
-                for (int k = 0; k < 6; k++)
+                for (int k = 0; k < 5; k++)
                 {
                     float seed = Hash21(float2(k, 17.3));
-                    float per = 1.70 + 0.70 * Hash21(float2(k, 9.1));
+                    float per = 1.90 + 0.80 * Hash21(float2(k, 9.1));
                     float ph = frac(t / per + seed);
-                    float spawnAlong = 0.28 + 0.70 * Hash21(float2(k, 3.7));
-                    float spawnSide = (Hash21(float2(k, 5.2)) - 0.5) * 0.045;
+                    float spawnAlong = 0.26 + 0.66 * Hash21(float2(k, 3.7));
+                    float spawnSide = (Hash21(float2(k, 5.2)) - 0.5) * 0.14;
                     float2 pos = hiltS + axis * spawnAlong + perp * spawnSide;
-                    pos += (axis * 0.18 + float2(-0.015, 0.10)) * ph;
-                    pos += perp * sin(ph * 6.2832 + seed * 8.0) * 0.012;
-                    float life = smoothstep(0.0, 0.12, ph) * smoothstep(1.0, 0.62, ph);
+                    pos += (axis * 0.14 + float2(-0.012, 0.08)) * ph;
+                    pos += perp * sin(ph * 6.2832 + seed * 8.0) * 0.014;
+                    float life = smoothstep(0.0, 0.16, ph) * smoothstep(1.0, 0.58, ph);
                     float2 q = suv - pos;
                     float d = length(q);
-                    float coreDot = pow(saturate(1.0 - d / (1.2 * px)), 3.5);
-                    float arm = 2.8 * px;
-                    float thin = 0.55 * px;
+                    float coreDot = exp(-(d * d) / max(1e-6, (0.95 * px) * (0.95 * px)));
+                    float arm = 2.0 * px;
+                    float thin = 0.42 * px;
                     float cross = max(0.0, 1.0 - abs(q.x) / thin) * max(0.0, 1.0 - abs(q.y) / arm)
                                 + max(0.0, 1.0 - abs(q.y) / thin) * max(0.0, 1.0 - abs(q.x) / arm);
-                    spark += (coreDot * 1.35 + cross * 0.55) * life;
+                    spark += (coreDot * 0.85 + cross * 0.25) * life;
                 }
-                spark *= aura;
+                spark *= aura * edgeFade;
 
-                // Fita curta a partir da ponta, no sentido contrário da velocidade (~0,15 s).
-                // Cabe no pad (sem cópia da sprite). Some quando o mouse para.
+                // 4) Fita curta e fluida a partir da ponta ao mover o mouse rapidamente.
                 float sizePx = max(_SizePx, 1.0);
                 float2 tipOv = pad + tipS * (1.0 - 2.0 * pad);
                 float speed = length(_Velocity.xy);
-                float trail = 0;
+                float trail = 0.0;
                 if (speed > 80.0 && aura > 0.01)
                 {
-                    float2 dir = -_Velocity.xy / speed; // origem da fita: para trás
-                    float2 d = (uv - tipOv) * sizePx;   // em pixels do overlay
-                    float along = dot(d, dir);
-                    float perp = dot(d, float2(-dir.y, dir.x));
-                    float maxLen = min(speed * 0.15, 48.0);
-                    float width = lerp(4.6, 1.6, saturate(along / max(maxLen, 1.0)));
-                    float rib = exp(- (perp * perp) / (width * width));
-                    float fade = smoothstep(-1.2, 2.0, along) * smoothstep(maxLen, maxLen * 0.55, along);
+                    float2 dir = -_Velocity.xy / speed;
+                    float2 d = (uv - tipOv) * sizePx;
+                    float tAlong = dot(d, dir);
+                    float tPerp = dot(d, float2(-dir.y, dir.x));
+                    float maxLen = min(speed * 0.14, 44.0);
+                    float width = lerp(3.8, 1.3, saturate(tAlong / max(maxLen, 1.0)));
+                    float rib = exp(-(tPerp * tPerp) / (width * width));
+                    float fade = smoothstep(-1.0, 2.5, tAlong) * smoothstep(maxLen, maxLen * 0.45, tAlong);
                     float speedK = saturate((speed - 80.0) / 640.0);
-                    trail = rib * fade * lerp(0.20, 0.80, speedK);
+                    trail = rib * fade * lerp(0.16, 0.62, speedK);
                 }
+                float trailA = saturate(trail) * 0.72 * edgeFade;
+                float3 trailRgb = lerp(core, accent, 0.30);
 
-                // Atrás: halo escuro → glow de silhueta → filetes → fita. Na frente: a espada original.
-                float4 col = float4(darkRgb, darkA);
-                col.rgb = col.rgb * (1.0 - glowA) + glowRgb;
-                col.a = saturate(col.a * (1.0 - glowA) + glowA);
+                // 5) Composição limpa em espaço pré-multiplicado (Porter-Duff "over")
+                // e des-pré-multiplicação no final para Blend SrcAlpha OneMinusSrcAlpha sem borda cinza/leitosa.
+                float3 pmRgb = shadowRgb * shadowA;
+                float outA = shadowA;
 
-                col.rgb = col.rgb * (1.0 - wispA) + wispRgb * wisp;
-                col.a = saturate(col.a + wispA * (1.0 - col.a) * 1.2);
+                pmRgb = auraRgb * auraA + pmRgb * (1.0 - auraA);
+                outA  = auraA + outA * (1.0 - auraA);
 
-                float trailA = saturate(trail) * 0.85;
-                float3 trailRgb = lerp(core, accent, 0.28);
-                col.rgb = col.rgb * (1.0 - trailA) + trailRgb;
-                col.a = saturate(col.a + trailA * (1.0 - col.a));
+                pmRgb = wispRgb * wispA + pmRgb * (1.0 - wispA);
+                outA  = wispA + outA * (1.0 - wispA);
 
-                col.rgb = sword.rgb * a0 + col.rgb * (1.0 - a0);
-                col.a = saturate(a0 + col.a * (1.0 - a0));
+                pmRgb = trailRgb * trailA + pmRgb * (1.0 - trailA);
+                outA  = trailA + outA * (1.0 - trailA);
 
-                float3 sparkRgb = lerp(core, float3(0.90, 0.97, 1.0), 0.5);
-                // Faíscas no glow e bem leves sobre a lâmina, sem tapar a silhueta.
-                float sparkVis = spark * (0.55 + 0.45 * (1.0 - a0));
-                col.rgb += sparkRgb * sparkVis * 1.05;
-                col.a = saturate(col.a + spark * 0.35 * (1.0 - a0));
+                // Cursor nítido na frente, com anti-aliasing perfeito sobre a aura.
+                pmRgb = sword.rgb * a0 + pmRgb * (1.0 - a0);
+                outA  = a0 + outA * (1.0 - a0);
+
+                // Brilhos estelares sutis no halo (e quase imperceptíveis sobre a arte).
+                float3 sparkRgb = lerp(core, float3(0.94, 0.98, 1.0), 0.55);
+                float sparkVis = spark * (0.28 + 0.52 * (1.0 - a0));
+                pmRgb += sparkRgb * sparkVis * 0.75;
+                outA = saturate(outA + spark * 0.22 * (1.0 - a0));
+
+                float3 finalRgb = (outA > 1e-4) ? (pmRgb / outA) : float3(0.0, 0.0, 0.0);
+                float4 col = float4(saturate(finalRgb), saturate(outA));
 
                 #ifdef UNITY_UI_CLIP_RECT
                 col.a *= UnityGet2DClipping(i.worldPosition.xy, _ClipRect);

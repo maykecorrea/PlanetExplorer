@@ -228,6 +228,8 @@ namespace PlanetDiscover.Presentation
     public sealed class PotionLiquidAuraController : MonoBehaviour
     {
         public const float InstantPotionAfterglowSeconds = 4.5f;
+        /// <summary>Suavização discreta (~12%) da aura persistente de buff ao redor do personagem.</summary>
+        public const float PersistentBuffOpacityMultiplier = 0.88f;
         private const int RingSegments = 48;
         private const int RibbonCount = 3;
         private const int RibbonVerticalSegments = 20;
@@ -831,7 +833,7 @@ namespace PlanetDiscover.Presentation
             if (!visible) return;
 
             float pulse = 0.88f + 0.12f * Mathf.Sin(_time * 2.4f);
-            float coreAlpha = 0.44f * _masterAlpha * pulse;
+            float coreAlpha = 0.44f * PersistentBuffOpacityMultiplier * _masterAlpha * pulse;
             float phaseShift = _time * 0.24f;
 
             for (int i = 0; i <= RingSegments; i++)
@@ -885,7 +887,7 @@ namespace PlanetDiscover.Presentation
 
                     // Cor harmônica contínua acompanhando a altura e o tempo — todas as poções fluem como 1 só rio de luz!
                     Color c = PotionLiquidPalette.SampleHarmonicColor(_activePalette, strandFrac + v * 0.42f - _time * 0.30f);
-                    float alpha = envelope * envelope * 0.34f * _masterAlpha;
+                    float alpha = envelope * envelope * 0.34f * PersistentBuffOpacityMultiplier * _masterAlpha;
                     Color vc = new Color(c.r, c.g, c.b, alpha);
                     _ribbonColors[i0 + 0] = vc;
                     _ribbonColors[i0 + 1] = vc;
@@ -912,7 +914,7 @@ namespace PlanetDiscover.Presentation
                 float phase = ((_moteColorCursor++) % 64) / 64f + _time * 0.17f;
                 Color c = PotionLiquidPalette.SampleHarmonicColor(_activePalette, phase);
                 c = Color.Lerp(c, Color.white, 0.18f);
-                c.a = 0.88f * _masterAlpha;
+                c.a = 0.88f * PersistentBuffOpacityMultiplier * _masterAlpha;
 
                 float angle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
                 float radius = UnityEngine.Random.Range(0.42f, 0.78f);

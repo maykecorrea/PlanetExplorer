@@ -80,27 +80,33 @@ namespace PlanetDiscover.Presentation
                 }
                 case CavernPillarSymbol.DestinyArrow:
                 {
-                    float shaft = Seg(u, v, 0f, -0.75f, 0f, 0.55f);
-                    float l = Seg(u, v, 0f, 0.72f, -0.42f, 0.22f);
-                    float r = Seg(u, v, 0f, 0.72f, 0.42f, 0.22f);
-                    float fl = Seg(u, v, 0f, -0.75f, -0.22f, -0.55f);
-                    float fr = Seg(u, v, 0f, -0.75f, 0.22f, -0.55f);
-                    return Mathf.Min(shaft, Mathf.Min(Mathf.Min(l, r), Mathf.Min(fl, fr)));
+                    // Dupla Divisa / Seta Dupla (^^) fiel à placa da caverna
+                    float d1 = Mathf.Min(
+                        Seg(u, v, -0.52f, 0.02f, 0.0f, 0.56f),
+                        Seg(u, v, 0.0f, 0.56f, 0.52f, 0.02f));
+                    float d2 = Mathf.Min(
+                        Seg(u, v, -0.52f, -0.46f, 0.0f, 0.08f),
+                        Seg(u, v, 0.0f, 0.08f, 0.52f, -0.46f));
+                    return Mathf.Min(d1, d2);
                 }
                 default:
                 {
-                    // "C mastigado": arco em zigue-zague (dentes) de 50° a 310°
-                    float best = 9f;
-                    const int teeth = 9;
-                    float a0 = 50f * Mathf.Deg2Rad, a1 = 310f * Mathf.Deg2Rad;
-                    float px = 0f, py = 0f;
-                    for (int k = 0; k <= teeth * 2; k++)
+                    // "C Espinhoso": arco em C voltado p/ direita com 5 espinhos externos fiéis à placa
+                    float cx = 0.08f, rad = 0.45f;
+                    float deg = Mathf.Atan2(v, u - cx) * Mathf.Rad2Deg;
+                    bool open = deg > -50f && deg < 50f;
+                    float best = open
+                        ? Mathf.Min(
+                            Mathf.Sqrt((u - (cx + Mathf.Cos(50f * Mathf.Deg2Rad) * rad)) * (u - (cx + Mathf.Cos(50f * Mathf.Deg2Rad) * rad)) + (v - Mathf.Sin(50f * Mathf.Deg2Rad) * rad) * (v - Mathf.Sin(50f * Mathf.Deg2Rad) * rad)),
+                            Mathf.Sqrt((u - (cx + Mathf.Cos(50f * Mathf.Deg2Rad) * rad)) * (u - (cx + Mathf.Cos(50f * Mathf.Deg2Rad) * rad)) + (v + Mathf.Sin(50f * Mathf.Deg2Rad) * rad) * (v + Mathf.Sin(50f * Mathf.Deg2Rad) * rad)))
+                        : Mathf.Abs(Mathf.Sqrt((u - cx) * (u - cx) + v * v) - rad);
+                    float[] angles = { 180f, 132f, -132f, 82f, -82f };
+                    for (int k = 0; k < angles.Length; k++)
                     {
-                        float a = Mathf.Lerp(a0, a1, k / (float)(teeth * 2));
-                        float rr = (k % 2 == 0) ? 0.66f : 0.46f;
-                        float x = Mathf.Cos(a) * rr, y = Mathf.Sin(a) * rr;
-                        if (k > 0) best = Mathf.Min(best, Seg(u, v, px, py, x, y));
-                        px = x; py = y;
+                        float a = angles[k] * Mathf.Deg2Rad;
+                        float bx = cx + Mathf.Cos(a) * rad, by = Mathf.Sin(a) * rad;
+                        float tx = cx + Mathf.Cos(a) * (rad + 0.30f), ty = Mathf.Sin(a) * (rad + 0.30f);
+                        best = Mathf.Min(best, Seg(u, v, bx, by, tx, ty));
                     }
                     return best;
                 }

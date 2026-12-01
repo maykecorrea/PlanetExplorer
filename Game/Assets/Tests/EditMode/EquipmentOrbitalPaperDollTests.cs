@@ -41,32 +41,39 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(panel.Q("character_tab_shortcut_q"));
                 Assert.IsNotNull(panel.Q("character_tab_shortcut_e"));
 
-                // Colunas orbitais com os 11 espaços abraçando Kael (6 armaduras/pet + 5 armas/acessórios)
-                var orbLeft = panel.Q("equip_orbital_left");
-                var orbRight = panel.Q("equip_orbital_right");
-                Assert.IsNotNull(orbLeft);
-                Assert.IsNotNull(orbRight);
-                Assert.AreEqual(DisplayStyle.Flex, orbLeft.style.display.value);
-                Assert.AreEqual(DisplayStyle.Flex, orbRight.style.display.value);
-                Assert.AreEqual(6, orbLeft.childCount);
-                Assert.AreEqual(5, orbRight.childCount);
+                // Coluna da direita limpa: SOMENTE o personagem 3D (zero colunas orbitais ao redor do Kael)
+                Assert.IsNull(panel.Q("equip_orbital_left"), "Coluna do personagem não deve ter slots orbitais.");
+                Assert.IsNull(panel.Q("equip_orbital_right"), "Coluna do personagem não deve ter slots orbitais.");
 
-                // Palco quadrado 1:1 preservado + overlay de pulso das runas
+                // Z-Order do palco: Mandala ATRÁS de tudo -> Plataforma -> Personagem 3D em cima da plataforma
                 var stage = panel.Q("hero_preview_stage");
                 Assert.AreEqual(stage.style.width.value.value, stage.style.height.value.value, 0.01f);
+                var mandala = stage.Q("hero_cosmic_constellation_ring");
+                var platform = stage.Q("hero_pedestal_platform_layer");
+                var heroRt = stage.Q("hero_preview_rt");
+                Assert.IsNotNull(mandala);
+                Assert.IsNotNull(platform);
+                Assert.IsNotNull(heroRt);
+                Assert.Less(stage.IndexOf(mandala), stage.IndexOf(platform), "Mandala deve ficar ATRÁS da plataforma.");
+                Assert.Less(stage.IndexOf(platform), stage.IndexOf(heroRt), "Personagem 3D deve ficar EM CIMA da plataforma.");
+                Assert.LessOrEqual(Hero3DInspectionStage.FeetViewportFromTop, 0.77f, "Pés do Kael pousam no centro do disco da plataforma.");
                 Assert.IsNotNull(panel.Q("hero_pedestal_energy_pulse"));
 
-                // Painel esquerdo: delta bar, comparação, inventário contextual, conjunto e rodapé de resistências
+                // Painel esquerdo: pílulas de status + 11 linhas largas com silhuetas centrais + conjunto + resistências
                 Assert.IsNotNull(panel.Q("equip_live_stats_bar"));
-                Assert.IsNotNull(panel.Q("equip_comparison_panel"));
-                Assert.IsNotNull(panel.Q("equip_contextual_inventory"));
+                var rowsList = panel.Q("equip_11_rows_list");
+                Assert.IsNotNull(rowsList);
+                Assert.AreEqual(11, rowsList.childCount, "Todos os 11 espaços de equipamento em lista vertical larga.");
+                Assert.IsNotNull(panel.Q("equip_slot_silhouette_Weapon"));
+                Assert.IsNotNull(panel.Q("equip_slot_silhouette_Armor"));
                 Assert.IsNotNull(panel.Q("equip_set_bonus_panel"));
                 Assert.IsNotNull(panel.Q("equip_resistances_footer"));
 
-                // Filtro contextual ao clicar num espaço orbital
+                // Gaveta contextual ao selecionar um espaço (ex.: Cabeça)
                 modal.SelectOrbitalEquipmentSlot(EquipmentSlot.Headpiece, enableContextualFilter: true);
                 Assert.IsTrue(modal.IsEquipFilterBySlotActive);
                 Assert.AreEqual(EquipmentSlot.Headpiece, modal.SelectedEquipSlot);
+                Assert.IsNotNull(panel.Q("equip_contextual_inventory"));
                 Assert.IsNotNull(panel.Q("equip_bag_card_eq_head_cocar_tech"));
 
                 // 100% PT-BR sem vazamento de inglês
@@ -76,11 +83,9 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.IsFalse(EnglishUiWords.IsMatch(txt), $"Texto em inglês na tela de Equipamentos: '{txt}'");
                 }
 
-                // Ao trocar para Inventário via [Q], colunas orbitais se escondem
+                // Troca de abas via [Q] / [E]
                 modal.SelectPreviousTab();
                 Assert.AreEqual(CharacterModalTab.Inventory, modal.ActiveTab);
-                Assert.AreEqual(DisplayStyle.None, orbLeft.style.display.value);
-                Assert.AreEqual(DisplayStyle.None, orbRight.style.display.value);
 
                 modal.SelectNextTab();
                 Assert.AreEqual(CharacterModalTab.Equipment, modal.ActiveTab);

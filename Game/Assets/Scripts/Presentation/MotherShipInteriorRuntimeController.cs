@@ -375,6 +375,8 @@ namespace PlanetDiscover.Presentation
         private void Update()
         {
             DesktopInputRouter.PollActiveDeviceAndRumble();
+            if (_session?.PlanetConquest != null && _session.Galaxy != null)
+                _session.PlanetConquest.TickColonyProduction(Time.deltaTime, _session.Galaxy);
             if ((_dialogueOverlay == null || !_dialogueOverlay.activeSelf)
                 && (_starMapOverlay == null || !_starMapOverlay.activeSelf))
             {
@@ -927,53 +929,213 @@ namespace PlanetDiscover.Presentation
         {
             if (_starMapOverlay == null || _starMapListRoot == null || _session?.Galaxy?.Planets == null) return;
 
+            _session.PlanetConquest?.EnsureInitializedForGalaxy(_session.Galaxy);
+
             for (int i = _starMapListRoot.childCount - 1; i >= 0; i--)
                 Destroy(_starMapListRoot.GetChild(i).gameObject);
 
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             int heroLv = (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0) ? _session.PlayerSquad[0].Level : 1;
             string currentId = _session.Galaxy.Ship != null ? _session.Galaxy.Ship.CurrentPlanetId : "";
+            var conquest = _session.PlanetConquest;
+            bool hasFirstBase = conquest != null && conquest.HasFirstBase;
+            var pendingTributes = conquest != null ? conquest.GetTotalPendingTributes() : new ColonyTributeSummary();
+
+            // Cabeçalho tático da Ponte (Linha Oficial: F1 -> Nave-Mãe -> Conquista 1ª Base -> Colônias)
+            var headerBanner = new GameObject("ConquestEmpireHeader");
+            headerBanner.transform.SetParent(_starMapListRoot, false);
+            headerBanner.AddComponent<RectTransform>().sizeDelta = new Vector2(820f, 54f);
+            headerBanner.AddComponent<Image>().color = !hasFirstBase
+                ? new Color(0.24f, 0.17f, 0.04f, 0.96f)
+                : new Color(0.06f, 0.20f, 0.28f, 0.96f);
+
+            string bannerText = !hasFirstBase
+                ? "OBJETIVO DA LINHA OFICIAL: Selecione TERRA NOVA abaixo para iniciar a Conquista da sua 1ª Base Planetária!"
+                : $"IMPÉRIO COLONIAL: {conquest.TotalConqueredCount}/10 Planetas Conquistados" +
+                  (pendingTributes.HasAny
+                      ? $"  ·  Tributos prontos: +{pendingTributes.Sovereigns:N0} Soberanos (+{pendingTributes.Metals}M/{pendingTributes.Minerals}Min/{pendingTributes.Organic}Org)"
+                      : "  ·  Colônias produzindo recursos e Soberanos em tempo real");
+            var headerLbl = CreateText(headerBanner.transform, "HeaderLbl", bannerText, font, 14,
+                !hasFirstBase ? new Color(1.00f, 0.88f, 0.42f) : new Color(0.70f, 0.96f, 1.00f),
+                new Vector2(pendingTributes.HasAny ? -110f : 0f, 0f),
+                new Vector2(pendingTributes.HasAny ? 580f : 790f, 44f));
+            headerLbl.alignment = TextAnchor.MiddleLeft;
+
+            if (pendingTributes.HasAny)
+            {
+                CreateButton(headerBanner.transform, "CollectAllBtn",
+                    $"COLETAR (+{pendingTributes.Sovereigns:N0})",
+                    new Color(0.14f, 0.54f, 0.36f),
+                    new Vector2(290f, 0f), new Vector2(205f, 36f), font, () =>
+                    {
+                        var res = _session.CollectColonyTributes(null);
+                        ShowToast(res.Message);
+                        OpenStarMapTravelModal();
+                    });
+            }
+
+            // Botão Principal de Decolagem: Mapa Espacial 3D com Física 6-DOF Real
+            var spaceFlightRow = new GameObject("LaunchSpaceFlight3DRow");
+            spaceFlightRow.transform.SetParent(_starMapListRoot, false);
+            spaceFlightRow.AddComponent<RectTransform>().sizeDelta = new Vector2(820f, 54f);
+            spaceFlightRow.AddComponent<Image>().color = new Color(0.06f, 0.16f, 0.30f, 0.96f);
+            var sfLbl = CreateText(spaceFlightRow.transform, "SfLbl",
+                "MAPA ESPACIAL 3D (VOO LIVRE 6-DOF)  ·  Pilote a Nave-Mãe com Gravidade, Inércia Newtoniana, Órbitas e Dobra!",
+                font, 13, new Color(0.56f, 0.94f, 1.00f), new Vector2(-115f, 0f), new Vector2(560f, 44f));
+            sfLbl.alignment = TextAnchor.MiddleLeft;
+            CreateButton(spaceFlightRow.transform, "LaunchSpaceBtn", "DECOLAR NO ESPAÇO 3D",
+                new Color(0.12f, 0.52f, 0.72f), new Vector2(290f, 0f), new Vector2(205f, 38f), font, () =>
+                {
+                    var launch = _session.LaunchIntoSpaceFlight3D();
+                    if (!launch.Ok)
+                    {
+                        ShowToast(launch.Message);
+                        return;
+                    }
+                    KharDunSceneRuntimeController.SharedPhase1Session = _session;
+                    GameBootstrapController.PendingCrossScenePlanetResume = true;
+                    GameBootstrapController.PendingCrossSceneSpaceFlightLaunch = true;
+                    _starMapOverlay.SetActive(false);
+                    ShowToast(launch.Message);
+                    if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
+                        SceneManager.LoadScene("PlanetDiscover");
+                });
 
             foreach (var p in _session.Galaxy.Planets)
             {
                 if (p == null) continue;
                 string pid = p.PlanetId;
+                bool isOriginKharDun = string.Equals(pid, PlanetConquestManager.Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase);
+                bool isFirstBaseTarget = !hasFirstBase &&
+                                         string.Equals(pid, PlanetConquestManager.RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
                 bool isCurrent = string.Equals(pid, currentId, StringComparison.OrdinalIgnoreCase);
                 bool levelOk = heroLv >= p.RequiredMinLevel || DevModeController.IsDevModeEnabled;
+                var rec = conquest != null ? conquest.GetOrCreateRecord(p) : null;
+                var stage = rec != null ? rec.Stage : PlanetConquestStage.Unexplored;
 
                 var row = new GameObject($"Planet_{pid}");
                 row.transform.SetParent(_starMapListRoot, false);
-                row.AddComponent<RectTransform>().sizeDelta = new Vector2(820f, 52f);
-                row.AddComponent<Image>().color = isCurrent
-                    ? new Color(0.10f, 0.24f, 0.34f, 0.96f)
-                    : new Color(0.08f, 0.11f, 0.18f, 0.94f);
+                row.AddComponent<RectTransform>().sizeDelta = new Vector2(820f, 56f);
+                row.AddComponent<Image>().color = isFirstBaseTarget
+                    ? new Color(0.24f, 0.19f, 0.05f, 0.96f)
+                    : (rec != null && rec.IsConquered)
+                        ? new Color(0.08f, 0.24f, 0.28f, 0.96f)
+                        : isCurrent
+                            ? new Color(0.10f, 0.20f, 0.32f, 0.95f)
+                            : new Color(0.08f, 0.11f, 0.18f, 0.94f);
 
-                string info = $"{p.Name}  ·  Bioma: {p.Biome}  ·  Perigo {p.DangerLevel}  ·  Nível mín.: {p.RequiredMinLevel}" +
-                              (isCurrent ? "  [ÓRBITA ATUAL]" : "");
-                var lbl = CreateText(row.transform, "Lbl", info, font, 15,
-                    levelOk ? Color.white : new Color(0.62f, 0.66f, 0.74f),
-                    new Vector2(-115f, 0f), new Vector2(560f, 44f));
+                string resList = FormatPlanetResourcesShort(p);
+                string statusTag;
+                if (isOriginKharDun)
+                    statusTag = "[CAP. I · ORIGEM]";
+                else if (rec != null && rec.IsConquered)
+                    statusTag = rec.IsFirstBase
+                        ? $"[1ª BASE · COLÔNIA NV.{rec.ColonyLevel}]"
+                        : $"[CONQUISTADO · NV.{rec.ColonyLevel}]";
+                else if (isFirstBaseTarget && stage == PlanetConquestStage.ReadyForMothershipLanding)
+                    statusTag = "[★ 1ª BASE · POUSAR NAVE-MÃE]";
+                else if (isFirstBaseTarget)
+                    statusTag = $"[★ 1ª BASE · GUARDIÕES {rec.GuardiansDefeated}/{rec.RequiredGuardianClears}]";
+                else if (stage == PlanetConquestStage.ReadyForMothershipLanding)
+                    statusTag = "[POUSO DA NAVE-MÃE LIBERADO]";
+                else if (stage == PlanetConquestStage.SurfaceLandingContested && rec != null)
+                    statusTag = $"[CONQUISTA: {rec.GuardiansDefeated}/{rec.RequiredGuardianClears} GUARDIÕES]";
+                else if (stage == PlanetConquestStage.OrbitalContested)
+                    statusTag = "[ÓRBITA HOSTIL · COMBATE CÓSMICO]";
+                else
+                    statusTag = "[INEXPLORADO]";
+
+                string info = $"{p.Name}  {statusTag}\n" +
+                              $"Bioma: {p.Biome}  ·  Perigo {p.DangerLevel}  ·  Nível mín.: {p.RequiredMinLevel}  ·  Recursos: {resList}";
+                var lbl = CreateText(row.transform, "Lbl", info, font, 13,
+                    isFirstBaseTarget
+                        ? new Color(1.00f, 0.93f, 0.66f)
+                        : (levelOk ? Color.white : new Color(0.62f, 0.66f, 0.74f)),
+                    new Vector2(-115f, 0f), new Vector2(560f, 48f));
                 lbl.alignment = TextAnchor.MiddleLeft;
 
-                string btnText = isCurrent ? "DESCER AO PLANETA" : (levelOk ? "VIAJAR" : $"REQ. LV.{p.RequiredMinLevel}");
-                Color btnCol = isCurrent ? new Color(0.16f, 0.46f, 0.36f)
-                    : (levelOk ? new Color(0.18f, 0.36f, 0.58f) : new Color(0.24f, 0.24f, 0.28f));
-
-                CreateButton(row.transform, "GoBtn", btnText, btnCol, new Vector2(290f, 0f), new Vector2(200f, 36f), font, () =>
+                string btnText;
+                Color btnCol;
+                if (isOriginKharDun)
                 {
-                    var travelRes = _session.TravelFromMotherShipToPlanet(pid);
-                    if (!travelRes.Ok)
+                    btnText = "CAPÍTULO I CONCLUÍDO";
+                    btnCol = new Color(0.24f, 0.26f, 0.32f);
+                }
+                else if (!levelOk)
+                {
+                    btnText = $"REQ. NV.{p.RequiredMinLevel}";
+                    btnCol = new Color(0.24f, 0.24f, 0.28f);
+                }
+                else if (rec != null && rec.IsConquered)
+                {
+                    btnText = rec.HasPendingTribute
+                        ? $"IR P/ BASE (+{rec.AccumulatedSovereigns})"
+                        : "IR PARA BASE";
+                    btnCol = new Color(0.14f, 0.48f, 0.38f);
+                }
+                else if (stage == PlanetConquestStage.ReadyForMothershipLanding)
+                {
+                    btnText = "POUSAR NAVE-MÃE";
+                    btnCol = new Color(0.74f, 0.52f, 0.08f);
+                }
+                else if (isFirstBaseTarget)
+                {
+                    btnText = "CONQUISTAR 1ª BASE";
+                    btnCol = new Color(0.78f, 0.56f, 0.10f);
+                }
+                else if (stage == PlanetConquestStage.SurfaceLandingContested)
+                {
+                    btnText = "CONTINUAR CONQUISTA";
+                    btnCol = new Color(0.18f, 0.44f, 0.68f);
+                }
+                else
+                {
+                    btnText = DevModeController.IsDevModeEnabled ? "CONQUISTAR (DEV)" : "COMBATE CÓSMICO";
+                    btnCol = DevModeController.IsDevModeEnabled
+                        ? new Color(0.46f, 0.28f, 0.62f)
+                        : new Color(0.58f, 0.16f, 0.34f);
+                }
+
+                CreateButton(row.transform, "GoBtn", btnText, btnCol, new Vector2(290f, 0f), new Vector2(205f, 38f), font, () =>
+                {
+                    if (isOriginKharDun)
                     {
-                        ShowToast(travelRes.Message);
+                        ShowToast("Khar-Dûn já foi concluída! Escolha Terra Nova para fundar sua 1ª Base Planetária.");
                         return;
                     }
 
-                    // Garante limpeza de BuyBack ao deixar a Nave-Mãe e preserva a sessão para PlanetDiscover.unity
+                    // Se o planeta ainda está em ÓRBITA HOSTIL (e fora do Modo DEV), abre direto a Ponte do Marechal (Combate Cósmico)!
+                    if (stage == PlanetConquestStage.OrbitalContested && !DevModeController.IsDevModeEnabled)
+                    {
+                        var combatRes = _session.StartOrbitalCombatFromSpace(pid);
+                        if (!combatRes.Ok)
+                        {
+                            ShowToast(combatRes.Message);
+                            return;
+                        }
+                        KharDunSceneRuntimeController.SharedPhase1Session = _session;
+                        GameBootstrapController.PendingCrossScenePlanetResume = true;
+                        GameBootstrapController.PendingCrossSceneOrbitalCombatLaunch = true;
+                        _starMapOverlay.SetActive(false);
+                        ShowToast(combatRes.Message);
+                        if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
+                            SceneManager.LoadScene("PlanetDiscover");
+                        return;
+                    }
+
+                    var conquestRes = _session.StartPlanetConquestFromMotherShip(pid, DevModeController.IsDevModeEnabled);
+                    if (!conquestRes.Ok)
+                    {
+                        ShowToast(conquestRes.Message);
+                        return;
+                    }
+
+                    // Preserva a sessão viva para PlanetDiscover.unity (conquista de superfície + pouso da Gota d'Água!)
                     _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
                     KharDunSceneRuntimeController.SharedPhase1Session = _session;
                     GameBootstrapController.PendingCrossScenePlanetResume = true;
                     _starMapOverlay.SetActive(false);
-                    ShowToast(travelRes.Message);
+                    ShowToast(conquestRes.Message);
 
                     if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
                     {
@@ -983,6 +1145,23 @@ namespace PlanetDiscover.Presentation
             }
 
             _starMapOverlay.SetActive(true);
+        }
+
+        private static string FormatPlanetResourcesShort(PlanetNode p)
+        {
+            if (p == null || p.AvailableResources == null || p.AvailableResources.Count == 0)
+                return "Orgânicos";
+            var parts = new List<string>(p.AvailableResources.Count);
+            for (int i = 0; i < p.AvailableResources.Count; i++)
+            {
+                switch (p.AvailableResources[i])
+                {
+                    case PlanetDiscover.Core.Base.PlanetResourceType.Metals: parts.Add("Metais"); break;
+                    case PlanetDiscover.Core.Base.PlanetResourceType.Minerals: parts.Add("Minerais"); break;
+                    case PlanetDiscover.Core.Base.PlanetResourceType.OrganicMatter: parts.Add("Orgânicos"); break;
+                }
+            }
+            return string.Join(" · ", parts);
         }
 
         private void ShowDialogueCard(string title, string body)
@@ -1483,20 +1662,46 @@ namespace PlanetDiscover.Presentation
             compactHud.Initialize(cGo.transform, _session, font, showSkillSlots: false);
             LootFeedOverlay.Ensure();
 
-            // Modal Mapa Estelar Holográfico (Deck 1)
-            _starMapOverlay = BuildModalFrame(cGo.transform, "StarMapTravelOverlay", "MAPA ESTELAR HOLOGRÁFICO — SELECIONE UM PLANETA",
-                font, new Vector2(920f, 680f), () => _starMapOverlay.SetActive(false), out Transform starPanel);
+            // Modal Mapa Estelar Holográfico (Deck 1) com rolagem suave para todos os 11 planetas + cabeçalho imperial
+            _starMapOverlay = BuildModalFrame(cGo.transform, "StarMapTravelOverlay", "MAPA ESTELAR HOLOGRÁFICO — CONQUISTA & COLÔNIAS",
+                font, new Vector2(920f, 740f), () => _starMapOverlay.SetActive(false), out Transform starPanel);
+
+            var viewportGo = new GameObject("StarMapViewport");
+            viewportGo.transform.SetParent(starPanel, false);
+            var vpRt = viewportGo.AddComponent<RectTransform>();
+            vpRt.anchoredPosition = new Vector2(0f, -24f);
+            vpRt.sizeDelta = new Vector2(856f, 620f);
+            viewportGo.AddComponent<Image>().color = new Color(0.02f, 0.04f, 0.08f, 0.35f);
+            viewportGo.AddComponent<RectMask2D>();
+
+            var scroll = viewportGo.AddComponent<ScrollRect>();
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 32f;
+            scroll.viewport = vpRt;
 
             var listGo = new GameObject("StarMapList");
-            listGo.transform.SetParent(starPanel, false);
+            listGo.transform.SetParent(viewportGo.transform, false);
             var lrt = listGo.AddComponent<RectTransform>();
-            lrt.anchoredPosition = new Vector2(0f, -24f);
-            lrt.sizeDelta = new Vector2(850f, 560f);
+            lrt.anchorMin = new Vector2(0f, 1f);
+            lrt.anchorMax = new Vector2(1f, 1f);
+            lrt.pivot = new Vector2(0.5f, 1f);
+            lrt.anchoredPosition = Vector2.zero;
+            lrt.sizeDelta = new Vector2(0f, 0f);
             var vlg = listGo.AddComponent<VerticalLayoutGroup>();
             vlg.spacing = 6;
-            vlg.padding = new RectOffset(8, 8, 8, 8);
+            vlg.padding = new RectOffset(8, 8, 8, 12);
+            vlg.childAlignment = TextAnchor.UpperCenter;
+            vlg.childControlWidth = false;
             vlg.childControlHeight = false;
+            vlg.childForceExpandWidth = false;
             vlg.childForceExpandHeight = false;
+            var csf = listGo.AddComponent<ContentSizeFitter>();
+            csf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            scroll.content = lrt;
+
             _starMapListRoot = listGo.transform;
             _starMapOverlay.SetActive(false);
 

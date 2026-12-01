@@ -132,6 +132,81 @@ namespace PlanetDiscover.Core.Navigation
             return false;
         }
 
+        /// <summary>
+        /// Preenche máscara BFS com TODAS as células alcançáveis por <see cref="CanStep(int,int,int,int)"/> a partir de
+        /// (<paramref name="startGx"/>, <paramref name="startGy"/>). Usado para garantir que spawns nunca caiam em ilhas isoladas ou precipícios.
+        /// </summary>
+        public bool[] ComputeReachableMask(int startGx, int startGy, int snapRadius = 3)
+        {
+            var mask = new bool[Width * Height];
+            if (!FindNearestWalkable(startGx, startGy, snapRadius, out int sx, out int sy))
+                return mask;
+
+            var q = new Queue<int>(Width * Height / 2);
+            int startIdx = sy * Width + sx;
+            mask[startIdx] = true;
+            q.Enqueue(startIdx);
+
+            while (q.Count > 0)
+            {
+                int cur = q.Dequeue();
+                int cx = cur % Width, cy = cur / Width;
+                for (int k = 0; k < 8; k++)
+                {
+                    int nx = cx + DX[k], ny = cy + DY[k];
+                    if (!InBounds(nx, ny)) continue;
+                    int ni = ny * Width + nx;
+                    if (mask[ni] || !CanStep(cx, cy, nx, ny)) continue;
+                    mask[ni] = true;
+                    q.Enqueue(ni);
+                }
+            }
+            return mask;
+        }
+
+        public bool[] ComputeReachableMaskWorld(float wx, float wz, int snapRadius = 4)
+        {
+            if (!WorldToCell(wx, wz, out int gx, out int gy))
+                return new bool[Width * Height];
+            return ComputeReachableMask(gx, gy, snapRadius);
+        }
+
+        public bool FindNearestReachable(
+            int gx,
+            int gy,
+            int maxRadius,
+            bool[] reachableMask,
+            Func<int, int, bool> extraAllowed,
+            out int nx,
+            out int ny)
+        {
+            nx = gx;
+            ny = gy;
+            bool IsCandidate(int cx, int cy)
+            {
+                if (!InBounds(cx, cy) || !IsWalkable(cx, cy)) return false;
+                if (reachableMask != null && !reachableMask[cy * Width + cx]) return false;
+                return extraAllowed == null || extraAllowed(cx, cy);
+            }
+
+            if (IsCandidate(gx, gy)) return true;
+            for (int r = 1; r <= maxRadius; r++)
+            {
+                for (int x = gx - r; x <= gx + r; x++)
+                for (int y = gy - r; y <= gy + r; y++)
+                {
+                    if (Math.Abs(x - gx) != r && Math.Abs(y - gy) != r) continue;
+                    if (IsCandidate(x, y))
+                    {
+                        nx = x;
+                        ny = y;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         /// <summary>Linha reta célula a célula (supercover) em que cada passo respeita CanStep.</summary>
         public bool HasClearSegment(int ax, int ay, int bx, int by) => HasClearSegment(ax, ay, bx, by, false);
 

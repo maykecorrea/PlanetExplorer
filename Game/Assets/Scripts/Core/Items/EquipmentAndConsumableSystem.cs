@@ -422,6 +422,15 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
+            if (string.Equals(def.Id, "pot_oblivion", StringComparison.OrdinalIgnoreCase))
+            {
+                bool resetOk = ExperienceSystem.UsePotionOfOblivion(
+                    target, backpack, fallbackInv, LocalizationCatalog.ActiveLanguage, out _, out reason);
+                if (resetOk)
+                    MedicalItemUsed?.Invoke(target, def.Id, def.Name);
+                return resetOk;
+            }
+
             if (!target.IsAlive && !(target.CanBeRevived && def.HealHp > 0))
             {
                 reason = "Unidade não pode receber itens neste estado.";

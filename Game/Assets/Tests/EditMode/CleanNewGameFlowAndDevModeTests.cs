@@ -224,5 +224,29 @@ namespace PlanetDiscover.Tests.EditMode
                 UnityEngine.Object.DestroyImmediate(host);
             }
         }
+
+        [Test]
+        public void BgmRadioAndMotherShipLoadingMetadata_SuppressDuringFrontendAndProvideDedicatedHubLoading()
+        {
+            var meta = MapTransitionLoadingController.GetMetadataForMap("mothership_hub");
+            Assert.IsNotNull(meta);
+            Assert.AreEqual("mothership_hub", meta.MapId);
+            Assert.IsTrue(meta.Title.Contains("NAVE-MÃE"), "Transição para Nave-Mãe deve ter título dedicado.");
+
+            var host = new GameObject("RadioSuppressTestHost");
+            try
+            {
+                var radio = host.AddComponent<BgmMusicPlayerOverlay>();
+                Assert.IsFalse(radio.IsExternallySuppressed);
+                radio.SetExternalSuppressed(true);
+                Assert.IsTrue(radio.IsExternallySuppressed, "Rádio deve ficar oculta durante telas de abertura/transição.");
+                radio.SetExternalSuppressed(false);
+                Assert.IsFalse(radio.IsExternallySuppressed);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
     }
 }

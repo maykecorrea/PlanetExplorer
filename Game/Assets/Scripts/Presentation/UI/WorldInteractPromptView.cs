@@ -132,7 +132,7 @@ namespace PlanetDiscover.Presentation.UI
             float bob = Mathf.Sin(Time.unscaledTime * (Mathf.PI * 2f * BobHz)) * BobPixels;
             _root.anchoredPosition = new Vector2(local.x, local.y + bob);
 
-            float width = Mathf.Clamp(28f + (_text != null ? _text.Length * 11f : 80f), 180f, 420f);
+            float width = Mathf.Clamp(28f + (_text != null ? _text.Length * 11f : 80f), 180f, 640f);
             _root.sizeDelta = new Vector2(width, 52f);
         }
 

@@ -60,9 +60,14 @@ namespace PlanetDiscover.Presentation
         private PlanetSurfaceRenderer _surfaceRenderer;
         private StarMapRenderer _starMapRenderer;
         private OrbitalCombatRenderer _orbitalRenderer;
+        private CosmicCombatHudOverlay _cosmicCombatHud;
+        private SpaceFlightWorld3DController _spaceFlightWorld;
+        private SpaceFlightHudOverlay _spaceFlightHud;
         private GameHUDController _hud;
+        private PlanetConquestHudOverlay _conquestHud;
         private CutsceneVideoOverlayController _openingVideoOverlay;
         private bool _openingVideoInProgress;
+        private bool _isTransitioningOutOfFrontend;
 
         private float _moveCooldown;
         private float _clockUiTimer;
@@ -84,11 +89,17 @@ namespace PlanetDiscover.Presentation
         /// (ex.: viagem planetária a partir de `Scene_MotherShip_Base`), preservando `SharedPhase1Session`.
         /// </summary>
         public static bool PendingCrossScenePlanetResume;
+        public static bool PendingCrossSceneSpaceFlightLaunch;
+        public static bool PendingCrossSceneOrbitalCombatLaunch;
 
         private void Start()
         {
             bool resumingFromOtherScene = PendingCrossScenePlanetResume && KharDunSceneRuntimeController.SharedPhase1Session != null;
+            bool launchSpaceFlightOnResume = PendingCrossSceneSpaceFlightLaunch;
+            bool launchOrbitalCombatOnResume = PendingCrossSceneOrbitalCombatLaunch;
             PendingCrossScenePlanetResume = false;
+            PendingCrossSceneSpaceFlightLaunch = false;
+            PendingCrossSceneOrbitalCombatLaunch = false;
 
             Session = resumingFromOtherScene
                 ? KharDunSceneRuntimeController.SharedPhase1Session
@@ -132,6 +143,8 @@ namespace PlanetDiscover.Presentation
 
             _surfaceRenderer = gameObject.AddComponent<PlanetSurfaceRenderer>();
             _surfaceRenderer.Initialize(_art);
+            if (Application.isPlaying && !resumingFromOtherScene)
+                _surfaceRenderer.SetWorldVisible(false);
 
             _starMapRenderer = gameObject.AddComponent<StarMapRenderer>();
             _starMapRenderer.Initialize(_art);
@@ -139,8 +152,40 @@ namespace PlanetDiscover.Presentation
             _orbitalRenderer = gameObject.AddComponent<OrbitalCombatRenderer>();
             _orbitalRenderer.Initialize(_art);
 
+            _cosmicCombatHud = gameObject.AddComponent<CosmicCombatHudOverlay>();
+            _cosmicCombatHud.Initialize(
+                Session,
+                msg => ExclusiveUI?.Feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast),
+                ConfirmOrbitalLandingOrRetreat);
+
+            _spaceFlightWorld = gameObject.AddComponent<SpaceFlightWorld3DController>();
+            _spaceFlightWorld.Initialize(Session, _art);
+            _spaceFlightWorld.OnToastMessage += msg => ExclusiveUI?.Feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast);
+            _spaceFlightWorld.OnRequestLandOrConquerPlanet += LandOrConquerFromSpaceFlight;
+            _spaceFlightWorld.OnRequestReturnToMotherShip += ReturnToMotherShipScene;
+
+            _spaceFlightHud = gameObject.AddComponent<SpaceFlightHudOverlay>();
+            _spaceFlightHud.Initialize(Session, _spaceFlightWorld, ReturnToMotherShipScene);
+
             _hud = gameObject.AddComponent<GameHUDController>();
             _hud.Initialize(this);
+            if (Application.isPlaying && !resumingFromOtherScene)
+                _hud.SetGameplayHudVisible(false);
+
+            _conquestHud = gameObject.AddComponent<PlanetConquestHudOverlay>();
+            _conquestHud.Initialize(
+                Session,
+                () => _surfaceRenderer != null ? _surfaceRenderer.MothershipController : null,
+                onFightGuardian: StartActivePlanetConquestGuardianEncounter,
+                onSummonMothership: TriggerMothershipConquestLandingHover,
+                onCancelMothershipHover: () => _surfaceRenderer?.MothershipController?.CancelConquestHover(),
+                onCollectTributes: CollectActivePlanetColonyTributes,
+                onUpgradeColony: UpgradeActivePlanetColony,
+                onReturnToMotherShip: ReturnToMotherShipScene);
+
+            if (_surfaceRenderer?.MothershipController != null)
+                _surfaceRenderer.MothershipController.OnLandingMetamorphosisCompleted += HandleMothershipLandingMetamorphosisCompleted;
+            Session.OnPlanetConquestCompleted += HandlePlanetConquestCompleted;
 
             ExclusiveUI = gameObject.AddComponent<ExclusiveUISuiteController>();
             ExclusiveUI.Initialize(this);
@@ -178,6 +223,7 @@ namespace PlanetDiscover.Presentation
                 _hud?.SetGameplayHudVisible(false);
                 // CRÍTICO: NUNCA chamar _surfaceRenderer.gameObject.SetActive(false) — _surfaceRenderer está no GameRoot!
                 _surfaceRenderer?.SetWorldVisible(false);
+                BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(true);
                 var mainCam = Camera.main;
                 if (mainCam != null)
                 {
@@ -198,8 +244,27 @@ namespace PlanetDiscover.Presentation
             {
                 if (resumingFromOtherScene && Application.isPlaying)
                 {
-                    _hud?.SetGameplayHudVisible(true);
-                    _surfaceRenderer?.SetWorldVisible(true);
+                    if (launchOrbitalCombatOnResume || Session.CurrentMode == GameModeState.OrbitalCombat)
+                    {
+                        Session.CurrentMode = GameModeState.OrbitalCombat;
+                        _hud?.SetGameplayHudVisible(false);
+                        _surfaceRenderer?.SetWorldVisible(false);
+                        _conquestHud?.SetVisible(false);
+                    }
+                    else if (launchSpaceFlightOnResume || Session.CurrentMode == GameModeState.SpaceFlight3D)
+                    {
+                        Session.CurrentMode = GameModeState.SpaceFlight3D;
+                        _hud?.SetGameplayHudVisible(false);
+                        _surfaceRenderer?.SetWorldVisible(false);
+                        _conquestHud?.SetVisible(false);
+                    }
+                    else
+                    {
+                        _hud?.SetGameplayHudVisible(true);
+                        _surfaceRenderer?.SetWorldVisible(true);
+                        _surfaceRenderer?.MothershipController?.ConfigureConquestMode(Session.IsActivePlanetConquered);
+                        _conquestHud?.SetVisible(Session.CurrentMode == GameModeState.FarmAndExplore && !Session.IsInChapter01KharDun);
+                    }
                 }
                 RefreshVisualsNow();
                 _hud?.RefreshAll();
@@ -211,6 +276,8 @@ namespace PlanetDiscover.Presentation
         {
             GameSettingsManager.SetLanguage(selectedLanguage);
             Session?.SetLanguage(selectedLanguage);
+            RuntimeEnglishTextTranslator.EnsureGlobal();
+            RuntimeEnglishTextTranslator.ApplyNow(selectedLanguage);
             // O vídeo de abertura/prólogo agora toca no começo do Novo Jogo (Criação do Herói → Vídeo → Nave em Khar-Dûn → Tutorial).
             FinishOpeningSequenceAndOpenLogin();
         }
@@ -230,6 +297,10 @@ namespace PlanetDiscover.Presentation
         public void PlayPrologueVideoAndStartChapter01()
         {
             _openingVideoInProgress = true;
+            _isTransitioningOutOfFrontend = true;
+            _hud?.SetGameplayHudVisible(false);
+            _surfaceRenderer?.SetWorldVisible(false);
+            BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(true);
             VoiceLineService.Instance?.Stop();
             ExclusiveUI?.ThemeManager?.CloseAll();
 
@@ -255,6 +326,11 @@ namespace PlanetDiscover.Presentation
         private void FinishPrologueVideoAndStartChapter01()
         {
             _openingVideoInProgress = false;
+            // Mantém _isTransitioningOutOfFrontend = true e a Base Terra Nova + HUD ocultos até Scene_KharDun_CenarioA carregar!
+            _isTransitioningOutOfFrontend = true;
+            _hud?.SetGameplayHudVisible(false);
+            _surfaceRenderer?.SetWorldVisible(false);
+            BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(true);
             // Mantém a BGM do menu desligada durante a carga da cena; Scene_KharDun_CenarioA inicia a trilha do deserto.
             AudioManager?.PlayBgm(GameBgmTrack.None, immediate: true);
             AudioManager?.SetBgmSuspended(false);
@@ -333,27 +409,44 @@ namespace PlanetDiscover.Presentation
             return true;
         }
 
+        public bool ShouldSuppressPlanetaryWorldAndHud()
+        {
+            if (_openingVideoInProgress || _isTransitioningOutOfFrontend || CutsceneVideoOverlayController.AnyPlaying)
+                return true;
+            if (ExclusiveUI?.MapLoading != null && ExclusiveUI.MapLoading.IsTransitioning)
+                return true;
+            if (ExclusiveUI?.ThemeManager != null)
+            {
+                var activePanel = ExclusiveUI.ThemeManager.ActivePanel;
+                if (activePanel == ExclusivePanelId.LanguageSelection ||
+                    activePanel == ExclusivePanelId.Login ||
+                    activePanel == ExclusivePanelId.MainMenu ||
+                    activePanel == ExclusivePanelId.HeroCreation ||
+                    activePanel == ExclusivePanelId.PrologueIntro ||
+                    (activePanel == ExclusivePanelId.Settings &&
+                     _surfaceRenderer != null && !_surfaceRenderer.IsWorldVisible))
+                    return true;
+            }
+            return false;
+        }
+
         private void Update()
         {
             if (Session == null) return;
 
-            // Durante Seleção de Idioma, Vídeo de Abertura, Apresentação/Login, Menu Principal, Criação do Herói e Prólogo:
-            // mantém a HUD de gameplay 100% oculta e bloqueia movimentação/cliques no mundo 3D!
-            bool inFrontend = _openingVideoInProgress || CutsceneVideoOverlayController.AnyPlaying ||
-                              (ExclusiveUI?.ThemeManager != null &&
-                              (ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.LanguageSelection ||
-                               ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.Login ||
-                               ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.MainMenu ||
-                               ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.HeroCreation ||
-                               ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.PrologueIntro ||
-                               (ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.Settings &&
-                                _surfaceRenderer != null && !_surfaceRenderer.IsWorldVisible)));
+            // Durante Seleção de Idioma, Vídeo de Abertura, Apresentação/Login, Menu Principal, Criação do Herói,
+            // Prólogo e transições de cena (MapLoading / LoadScene para Khar-Dûn ou Nave-Mãe):
+            // mantém Base Terra Nova, HUD de gameplay e Rádio 100% ocultos e bloqueia cliques no mundo 3D!
+            bool inFrontend = ShouldSuppressPlanetaryWorldAndHud();
+            BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(inFrontend);
             if (inFrontend)
             {
                 _hud?.SetGameplayHudVisible(false);
                 if (_surfaceRenderer != null && _surfaceRenderer.IsWorldVisible)
                     _surfaceRenderer.SetWorldVisible(false);
-                if (AudioManager != null && !_openingVideoInProgress && !CutsceneVideoOverlayController.AnyPlaying)
+                bool loadingOrLeavingFrontend = _isTransitioningOutOfFrontend ||
+                                                (ExclusiveUI?.MapLoading != null && ExclusiveUI.MapLoading.IsTransitioning);
+                if (AudioManager != null && !_openingVideoInProgress && !CutsceneVideoOverlayController.AnyPlaying && !loadingOrLeavingFrontend)
                 {
                     bool isPrologue = ExclusiveUI?.ThemeManager != null &&
                                       ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.PrologueIntro;
@@ -361,12 +454,14 @@ namespace PlanetDiscover.Presentation
                 }
                 return;
             }
-            if (Application.isPlaying && _surfaceRenderer != null && !_surfaceRenderer.IsWorldVisible)
+            bool wantsPlanetarySurface = Session.CurrentMode != GameModeState.OrbitalCombat &&
+                                         Session.CurrentMode != GameModeState.SpaceFlight3D;
+            if (Application.isPlaying && wantsPlanetarySurface && _surfaceRenderer != null && !_surfaceRenderer.IsWorldVisible)
             {
                 _surfaceRenderer.SetWorldVisible(true);
                 _dirtyVisual = true;
             }
-            if (Application.isPlaying && _hud != null && !_hud.IsGameplayHudVisible)
+            if (Application.isPlaying && wantsPlanetarySurface && _hud != null && !_hud.IsGameplayHudVisible)
                 _hud.SetGameplayHudVisible(true);
 
             HandleKeyboardShortcuts();
@@ -450,7 +545,9 @@ namespace PlanetDiscover.Presentation
                 {
                     targetTrack = GameBgmTrack.MainMenu;
                 }
-                else if (Session.CurrentMode == GameModeState.StarMap || Session.CurrentMode == GameModeState.OrbitalCombat)
+                else if (Session.CurrentMode == GameModeState.StarMap ||
+                         Session.CurrentMode == GameModeState.OrbitalCombat ||
+                         Session.CurrentMode == GameModeState.SpaceFlight3D)
                 {
                     targetTrack = GameBgmTrack.CosmicStarMap;
                 }
@@ -525,10 +622,16 @@ namespace PlanetDiscover.Presentation
             }
             else if (Session.CurrentMode == GameModeState.OrbitalCombat && Session.ActiveOrbitalBattle != null)
             {
-                _cameraRig.SetFocus(new Vector3(0f, 1.5f, 0f));
+                HandleCosmicCombatTacticalInput();
                 var targetPlanet = Session.Galaxy.GetPlanet(Session.ActiveOrbitalBattle.TargetPlanetId);
                 _orbitalRenderer.BuildOrSync(Session.ActiveOrbitalBattle, targetPlanet);
-                _hud.RefreshAll();
+                _orbitalRenderer.UpdateTacticalCamera(Time.unscaledDeltaTime);
+                _cosmicCombatHud?.RefreshNow();
+            }
+            else if (Session.CurrentMode == GameModeState.SpaceFlight3D && _spaceFlightWorld != null)
+            {
+                bool blockingUi = ExclusiveUI?.ThemeManager != null && ExclusiveUI.ThemeManager.ActivePanel != ExclusivePanelId.None;
+                _spaceFlightWorld.StepAndSync(Time.deltaTime, readLiveInput: !blockingUi);
             }
             else if (Session.CurrentMode == GameModeState.StarMap && _starMapRenderer != null && _cameraRig != null)
             {
@@ -642,13 +745,13 @@ namespace PlanetDiscover.Presentation
                     Vector3 targetPos = PlanetSurfaceRenderer.TileToWorldPos(HoverTile.X, HoverTile.Z, hoverY);
                     if (!ms.IsSelectingLandingZone)
                     {
-                        ms.BeginPlanetaryConquestHover(targetPos);
-                        Session.Log("[Conquista] Nave-Mãe (Gota d'Água) em voo! Mova o cursor e clique (ou aperte L) para pousar e transformar no Quartel General!");
+                        TriggerMothershipConquestLandingHover();
                     }
                     else
                     {
                         ms.ConfirmLandingAtSelectedLocation(targetPos);
                         Session.Log("[Conquista] Pouso confirmado! Transformando Nave-Mãe em Quartel General Central...");
+                        _conquestHud?.RefreshNow(force: true);
                     }
                 }
             }
@@ -1090,18 +1193,41 @@ namespace PlanetDiscover.Presentation
         {
             bool isStarMap = Session.CurrentMode == GameModeState.StarMap;
             bool isOrbital = Session.CurrentMode == GameModeState.OrbitalCombat;
-            _cameraRig.IsStarMapView = isStarMap || isOrbital;
-            if (!isStarMap && !isOrbital)
+            bool isSpaceFlight = Session.CurrentMode == GameModeState.SpaceFlight3D;
+            if (_cameraRig != null)
+            {
+                _cameraRig.enabled = !isSpaceFlight && !isOrbital;
+                _cameraRig.IsStarMapView = isStarMap;
+            }
+            if (!isStarMap && !isOrbital && !isSpaceFlight && _cameraRig != null)
             {
                 _cameraRig.SetMonsterMapCameraLock(true, 48f, 19.5f);
             }
-            _surfaceRenderer.SetVisible(!isStarMap && !isOrbital);
+            _surfaceRenderer.SetVisible(!isStarMap && !isOrbital && !isSpaceFlight);
             _starMapRenderer.SetVisible(isStarMap);
             _orbitalRenderer.SetVisible(isOrbital);
+            _cosmicCombatHud?.SetVisible(isOrbital);
+            if (_spaceFlightWorld != null && _spaceFlightWorld.IsActive != isSpaceFlight)
+                _spaceFlightWorld.SetActive(isSpaceFlight, Session.ActivePlanet?.PlanetId);
+            _spaceFlightHud?.SetVisible(isSpaceFlight);
+            if (isSpaceFlight || isOrbital)
+                _hud?.SetGameplayHudVisible(false);
 
+            bool showConquestHud = !isStarMap && !isOrbital && !isSpaceFlight
+                                && Session.CurrentMode == GameModeState.FarmAndExplore
+                                && !Session.IsInChapter01KharDun
+                                && (ExclusiveUI?.ThemeManager == null || ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.None);
+            _conquestHud?.SetVisible(showConquestHud);
+            if (showConquestHud) _conquestHud?.RefreshNow(force: true);
+
+            if (isSpaceFlight)
+            {
+                return;
+            }
             if (isStarMap)
             {
                 _starMapRenderer.BuildOrRefresh(Session.Galaxy, SelectedStarMapPlanetId);
+                _starMapRenderer.ApplyConquestMarkers(Session.PlanetConquest);
             }
             else if (isOrbital && Session.ActiveOrbitalBattle != null)
             {
@@ -2003,6 +2129,11 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public void CompletePrologueAndStartChapter01()
         {
+            _isTransitioningOutOfFrontend = true;
+            _hud?.SetGameplayHudVisible(false);
+            _surfaceRenderer?.SetWorldVisible(false);
+            BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(true);
+
             Action launchCh01 = () =>
             {
                 var res = Session.CompletePrologueAndLaunchChapter01();
@@ -2021,6 +2152,8 @@ namespace PlanetDiscover.Presentation
                 }
 
                 // Fallback EditMode / cena única
+                _isTransitioningOutOfFrontend = false;
+                BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(false);
                 _hud?.SetGameplayHudVisible(true);
                 _dirtyVisual = true;
                 RefreshVisualsNow();
@@ -2042,6 +2175,11 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public void ContinueSavedJourney()
         {
+            _isTransitioningOutOfFrontend = true;
+            _hud?.SetGameplayHudVisible(false);
+            _surfaceRenderer?.SetWorldVisible(false);
+            BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(true);
+
             bool loaded = false;
             var slots = Session.ListManualSaveSlots();
             if (slots != null)
@@ -2065,6 +2203,7 @@ namespace PlanetDiscover.Presentation
 
             if (!loaded)
             {
+                _isTransitioningOutOfFrontend = false;
                 ExclusiveUI?.Feedback?.ShowToast("Nenhum save encontrado neste login — crie seu Herói para iniciar a Fase 1!", CombatFeedbackStyle.AchievementToast, 2.8f);
                 ExclusiveUI?.ThemeManager?.OpenExclusive(ExclusivePanelId.HeroCreation);
                 return;
@@ -2082,14 +2221,27 @@ namespace PlanetDiscover.Presentation
             {
                 KharDunSceneRuntimeController.SharedPhase1Session = Session;
                 string targetScene = KharDunSceneRuntimeController.SceneNameA;
+                string loadingMapId = "chapter01_khardun_surface";
                 if (Session.Chapter01Trilogy != null)
                 {
-                    if (Session.Chapter01Trilogy.CenarioBHiddenPortalActive) targetScene = KharDunSceneRuntimeController.SceneNameC;
-                    else if (Session.Chapter01Trilogy.CenarioBCaveUnlocked) targetScene = KharDunSceneRuntimeController.SceneNameB;
+                    if (Session.Chapter01Trilogy.CenarioBHiddenPortalActive)
+                    {
+                        targetScene = KharDunSceneRuntimeController.SceneNameC;
+                        loadingMapId = "chapter01_khardun_cavern";
+                    }
+                    else if (Session.Chapter01Trilogy.CenarioBCaveUnlocked)
+                    {
+                        targetScene = KharDunSceneRuntimeController.SceneNameB;
+                        loadingMapId = "chapter01_khardun_cavern";
+                    }
                 }
                 if (Application.isPlaying && Application.CanStreamedLevelBeLoaded(targetScene))
                 {
-                    SceneManager.LoadScene(targetScene);
+                    AudioManager?.PlayBgm(GameBgmTrack.None, immediate: true);
+                    if (ExclusiveUI?.MapLoading != null)
+                        ExclusiveUI.MapLoading.TransitionToMap(Session, loadingMapId, () => SceneManager.LoadScene(targetScene));
+                    else
+                        SceneManager.LoadScene(targetScene);
                     return;
                 }
             }
@@ -2100,10 +2252,17 @@ namespace PlanetDiscover.Presentation
             if (savedInMotherShip && Application.isPlaying && Application.CanStreamedLevelBeLoaded("Scene_MotherShip_Base"))
             {
                 KharDunSceneRuntimeController.SharedPhase1Session = Session;
-                SceneManager.LoadScene("Scene_MotherShip_Base");
+                AudioManager?.PlayBgm(GameBgmTrack.None, immediate: true);
+                if (ExclusiveUI?.MapLoading != null)
+                    ExclusiveUI.MapLoading.TransitionToMap(Session, "mothership_hub", () => SceneManager.LoadScene("Scene_MotherShip_Base"));
+                else
+                    SceneManager.LoadScene("Scene_MotherShip_Base");
                 return;
             }
 
+            _isTransitioningOutOfFrontend = false;
+            BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(false);
+            _surfaceRenderer?.SetWorldVisible(true);
             _hud?.SetGameplayHudVisible(true);
             _dirtyVisual = true;
             RefreshVisualsNow();
@@ -2117,6 +2276,11 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public void EnterMotherShipHub(MotherShipDeckLevel deck = MotherShipDeckLevel.Level1_Cockpit)
         {
+            _isTransitioningOutOfFrontend = true;
+            _hud?.SetGameplayHudVisible(false);
+            _surfaceRenderer?.SetWorldVisible(false);
+            BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(true);
+
             Action enterShip = () =>
             {
                 var res = Session.CompleteChapter01AndBoardMotherShip(deck);
@@ -2129,6 +2293,8 @@ namespace PlanetDiscover.Presentation
                     return;
                 }
 
+                _isTransitioningOutOfFrontend = false;
+                BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(false);
                 _dirtyVisual = true;
                 RefreshVisualsNow();
                 _hud?.RefreshAll();
@@ -2602,8 +2768,235 @@ namespace PlanetDiscover.Presentation
         {
             var res = Session.ConfirmOrbitalLandingOrRetreat();
             Session.Log(res.Message);
+            if (Session.CurrentMode == GameModeState.FarmAndExplore)
+            {
+                _hud?.SetGameplayHudVisible(true);
+                _surfaceRenderer?.SetWorldVisible(true);
+                _surfaceRenderer?.MothershipController?.ConfigureConquestMode(Session.IsActivePlanetConquered);
+            }
             _dirtyVisual = true;
             _hud.RefreshAll();
+        }
+
+        // =========================================================================
+        // CONQUISTA DE PLANETAS — FLUXO SUPERFÍCIE -> POUSO NAVE-MÃE -> 1ª BASE
+        // =========================================================================
+        public void StartActivePlanetConquestGuardianEncounter()
+        {
+            var res = Session.StartSurfaceConquestGuardianEncounter();
+            if (!res.Ok)
+            {
+                ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.NormalDamage);
+                return;
+            }
+            _dirtyVisual = true;
+            _hud?.RefreshAll();
+            _conquestHud?.RefreshNow(force: true);
+        }
+
+        public void TriggerMothershipConquestLandingHover()
+        {
+            var ms = _surfaceRenderer != null ? _surfaceRenderer.MothershipController : null;
+            if (ms == null) return;
+
+            var rec = Session.ActivePlanetConquestRecord;
+            if (rec != null && !rec.IsConquered && rec.Stage != PlanetConquestStage.ReadyForMothershipLanding && !DevModeController.IsDevModeEnabled)
+            {
+                string blockMsg = rec.Stage == PlanetConquestStage.OrbitalContested
+                    ? "Rompa primeiro o bloqueio orbital antes de convocar a Nave-Mãe!"
+                    : $"Purifique os {rec.GuardiansRemaining} Guardião(ões) restantes antes de convocar a Nave-Mãe!";
+                ExclusiveUI?.Feedback?.ShowToast(blockMsg, CombatFeedbackStyle.NormalDamage);
+                Session.Log("[Conquista] " + blockMsg);
+                return;
+            }
+
+            float hoverY = _surfaceRenderer.GetWorldSurfaceY(Session.ActiveGrid, HoverTile.X, HoverTile.Z);
+            Vector3 targetPos = PlanetSurfaceRenderer.TileToWorldPos(HoverTile.X, HoverTile.Z, hoverY);
+            ms.BeginPlanetaryConquestHover(targetPos);
+            Session.Log("[Conquista] Nave-Mãe (Gota d'Água) em voo! Mova o cursor e clique (ou aperte L) para pousar e fundar a Base!");
+            ExclusiveUI?.Feedback?.ShowToast("Nave-Mãe em voo! Clique no terreno (ou [L]) para pousar e fundar sua Base!", CombatFeedbackStyle.AchievementToast);
+            _conquestHud?.RefreshNow(force: true);
+        }
+
+        private void HandleMothershipLandingMetamorphosisCompleted(Vector3 landedWorldPos)
+        {
+            int tx = Mathf.RoundToInt(landedWorldPos.x / PlanetSurfaceRenderer.TileScale);
+            int tz = Mathf.RoundToInt(landedWorldPos.z / PlanetSurfaceRenderer.TileScale);
+            var rec = Session.ActivePlanetConquestRecord;
+            if (rec != null && !rec.IsConquered)
+            {
+                // Se o jogador usou o pouso em modo DEV sem matar guardiões, garante que CompleteMothershipLandingConquest aceite
+                if (DevModeController.IsDevModeEnabled && rec.Stage != PlanetConquestStage.ReadyForMothershipLanding)
+                {
+                    if (rec.Stage == PlanetConquestStage.OrbitalContested)
+                        Session.ClearOrbitalConquestHook(rec.PlanetId);
+                    if (rec.GuardiansRemaining > 0)
+                        Session.RecordConquestGuardianVictory(rec.GuardiansRemaining);
+                }
+
+                var res = Session.CompleteMothershipLandingConquest(tx, tz);
+                if (!res.Ok)
+                    Session.Log("[Conquista] " + res.Message);
+            }
+            _dirtyVisual = true;
+            _hud?.RefreshAll();
+            _conquestHud?.RefreshNow(force: true);
+        }
+
+        private void HandlePlanetConquestCompleted(ColonyFoundingReward reward)
+        {
+            AudioManager?.PlaySfx(GameSfxKind.LevelUp);
+            _surfaceRenderer?.MothershipController?.ConfigureConquestMode(planetAlreadyConquered: true);
+            _conquestHud?.ShowConquestVictoryBanner(reward);
+        }
+
+        public void CollectActivePlanetColonyTributes()
+        {
+            var pid = Session.ActivePlanet != null ? Session.ActivePlanet.PlanetId : null;
+            var res = Session.CollectColonyTributes(pid);
+            ExclusiveUI?.Feedback?.ShowToast(res.Message, res.Ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage);
+            _hud?.RefreshAll();
+            _conquestHud?.RefreshNow(force: true);
+        }
+
+        public void UpgradeActivePlanetColony()
+        {
+            var pid = Session.ActivePlanet != null ? Session.ActivePlanet.PlanetId : null;
+            var res = Session.UpgradePlanetColony(pid);
+            ExclusiveUI?.Feedback?.ShowToast(res.Message, res.Ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage);
+            _hud?.RefreshAll();
+            _conquestHud?.RefreshNow(force: true);
+        }
+
+        public void ReturnToMotherShipScene()
+        {
+            var res = Session.BoardMotherShipFromPlanet(MotherShipDeckLevel.Level1_Cockpit);
+            if (!res.Ok)
+            {
+                ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.NormalDamage);
+                return;
+            }
+            KharDunSceneRuntimeController.SharedPhase1Session = Session;
+            if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("Scene_MotherShip_Base"))
+            {
+                SceneManager.LoadScene("Scene_MotherShip_Base");
+            }
+        }
+
+        public void LaunchSpaceFlight3D()
+        {
+            var res = Session.LaunchIntoSpaceFlight3D();
+            if (!res.Ok)
+            {
+                ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.NormalDamage);
+                return;
+            }
+            _dirtyVisual = true;
+            RefreshVisualsNow();
+        }
+
+        public void LandOrConquerFromSpaceFlight(string planetId)
+        {
+            var rec = Session.PlanetConquest?.GetOrCreateRecord(Session.Galaxy?.GetPlanet(planetId));
+            if (rec != null && rec.Stage == PlanetConquestStage.OrbitalContested && !DevModeController.IsDevModeEnabled)
+            {
+                var combatRes = Session.StartOrbitalCombatFromSpace(planetId);
+                if (!combatRes.Ok)
+                {
+                    ExclusiveUI?.Feedback?.ShowToast(combatRes.Message, CombatFeedbackStyle.NormalDamage);
+                    return;
+                }
+                _dirtyVisual = true;
+                RefreshVisualsNow();
+                ExclusiveUI?.Feedback?.ShowToast(combatRes.Message, CombatFeedbackStyle.AchievementToast);
+                return;
+            }
+
+            var res = Session.StartPlanetConquestFromMotherShip(planetId, DevModeController.IsDevModeEnabled);
+            if (!res.Ok)
+            {
+                ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.NormalDamage);
+                return;
+            }
+
+            _hud?.SetGameplayHudVisible(true);
+            _surfaceRenderer?.SetWorldVisible(true);
+            _surfaceRenderer?.MothershipController?.ConfigureConquestMode(Session.IsActivePlanetConquered);
+            _dirtyVisual = true;
+            RefreshVisualsNow();
+            _hud?.RefreshAll();
+            ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.AchievementToast);
+        }
+
+        private void HandleCosmicCombatTacticalInput()
+        {
+            var battle = Session?.ActiveOrbitalBattle;
+            if (battle == null || battle.Phase != OrbitalBattlePhase.Simulating3D) return;
+
+            var kb = Keyboard.current;
+            if (kb != null)
+            {
+                // Melhoria 1: Espaço = Câmera Lenta Tática (0.25x — Visão do Marechal)
+                if (kb.spaceKey.wasPressedThisFrame)
+                {
+                    battle.ToggleTacticalSlowMo();
+                    ExclusiveUI?.Feedback?.ShowToast(
+                        battle.TacticalSlowMoActive ? "VISÃO DO MARECHAL ATIVA (0.25x)" : "Velocidade Tática Normal (1.0x)",
+                        CombatFeedbackStyle.AchievementToast);
+                }
+
+                // Melhoria 2: 3 Posturas com trade-offs reais (Q / W / E)
+                if (kb.qKey.wasPressedThisFrame && battle.TrySetPosture(OrbitalFleetPosture.Advance, out string qMsg))
+                    ExclusiveUI?.Feedback?.ShowToast(qMsg, CombatFeedbackStyle.AchievementToast);
+                if (kb.wKey.wasPressedThisFrame && battle.TrySetPosture(OrbitalFleetPosture.ProtectFlagship, out string wMsg))
+                    ExclusiveUI?.Feedback?.ShowToast(wMsg, CombatFeedbackStyle.AchievementToast);
+                if (kb.eKey.wasPressedThisFrame && battle.TrySetPosture(OrbitalFleetPosture.Intercept, out string eMsg))
+                    ExclusiveUI?.Feedback?.ShowToast(eMsg, CombatFeedbackStyle.AchievementToast);
+
+                // 4 Habilidades Ativas da Nave-Mãe (1 / 2 / 3 / 4)
+                if (kb.digit1Key.wasPressedThisFrame)
+                {
+                    battle.TryActivateSkill(OrbitalFlagshipSkillId.SolarCannonAnu, out string msg);
+                    ExclusiveUI?.Feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast);
+                }
+                if (kb.digit2Key.wasPressedThisFrame)
+                {
+                    battle.TryActivateSkill(OrbitalFlagshipSkillId.QuantumShieldDome, out string msg);
+                    ExclusiveUI?.Feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast);
+                }
+                if (kb.digit3Key.wasPressedThisFrame)
+                {
+                    battle.TryActivateSkill(OrbitalFlagshipSkillId.EmpGravityPulse, out string msg);
+                    ExclusiveUI?.Feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast);
+                }
+                if (kb.digit4Key.wasPressedThisFrame)
+                {
+                    battle.TryActivateSkill(OrbitalFlagshipSkillId.EngineOverdrive, out string msg);
+                    ExclusiveUI?.Feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast);
+                }
+            }
+
+            // Clique 3D em nave inimiga (ou Sifão Quântico) marca Foco de Alvo!
+            var mouse = Mouse.current;
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame && Camera.main != null)
+            {
+                Ray ray = Camera.main.ScreenPointToRay(mouse.position.ReadValue());
+                if (Physics.Raycast(ray, out var hit, 220f))
+                {
+                    var tag = hit.collider != null ? hit.collider.GetComponentInParent<OrbitalShipClickTag>() : null;
+                    if (tag != null && !tag.IsPlayerFleet)
+                    {
+                        if (tag.IsBossPart && battle.SetBossPartTarget(tag.BossPartKind))
+                        {
+                            ExclusiveUI?.Feedback?.ShowToast($"Foco no módulo do Boss: {tag.BossPartKind}!", CombatFeedbackStyle.AchievementToast);
+                        }
+                        else if (battle.SetFocusTarget(tag.ActorId))
+                        {
+                            ExclusiveUI?.Feedback?.ShowToast("Foco de Alvo travado!", CombatFeedbackStyle.AchievementToast);
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -24,7 +24,8 @@ namespace PlanetDiscover.Backend
         StarMap = 2,
         PvPArena = 3,
         OrbitalCombat = 4,
-        FreeRoamArenaCombat = 5 // Arena Fechada Livre 360° (FFXI Semi Auto-Attack + MovePoints & Leis do FFT)
+        FreeRoamArenaCombat = 5, // Arena Fechada Livre 360° (FFXI Semi Auto-Attack + MovePoints & Leis do FFT)
+        SpaceFlight3D = 6        // Mapa Espacial 3D com Física Real 6-DOF (Nave-Mãe voando no Sistema Solar)
     }
 
     public class ActionResult
@@ -109,8 +110,15 @@ namespace PlanetDiscover.Backend
         public bool IsInsideMotherShip { get; private set; }
         public MotherShipDeckLevel ActiveMotherShipDeck { get; private set; } = MotherShipDeckLevel.Level2_EngineRoom;
         public PlayerJourneyProgressState Journey { get; private set; } = new PlayerJourneyProgressState();
+        public PlanetConquestManager PlanetConquest { get; private set; } = new PlanetConquestManager();
+        public event Action<ColonyFoundingReward> OnPlanetConquestCompleted;
+        public event Action<string, PlanetConquestStage> OnPlanetConquestStageChanged;
         public bool IsPlanetaryBaseUnlocked => Journey != null && Journey.IsPlanetaryBaseUnlocked;
         public bool CanAccessPlanetaryBase(bool devModeOverride = false) => IsPlanetaryBaseUnlocked || devModeOverride;
+        public PlanetConquestRecord ActivePlanetConquestRecord =>
+            PlanetConquest != null && ActivePlanet != null ? PlanetConquest.GetOrCreateRecord(ActivePlanet) : null;
+        public bool IsActivePlanetConquered =>
+            ActivePlanetConquestRecord != null && ActivePlanetConquestRecord.IsConquered;
         public KharDunCenarioCBossDilemmaState CenarioCBossDilemma { get; private set; } = new KharDunCenarioCBossDilemmaState();
         public Chapter01TrilogyProgressState Chapter01Trilogy { get; private set; } = new Chapter01TrilogyProgressState();
         public event Action<KharDunCenarioCBossDilemmaState> OnCenarioCSlowMoDilemmaStarted;
@@ -326,6 +334,7 @@ namespace PlanetDiscover.Backend
             });
 
             Trade.RefreshContractBoard(Galaxy, Rng, maxActiveContracts: 4);
+            PlanetConquest.EnsureInitializedForGalaxy(Galaxy);
 
             var grid = ActiveGrid;
             // Construções bem espaçadas pelos quadrantes da base (mapa amplo 33x33 seguro)
@@ -356,6 +365,7 @@ namespace PlanetDiscover.Backend
         public void SetLanguage(GameLanguage lang)
         {
             ActiveLanguage = lang;
+            LocalizationCatalog.ActiveLanguage = lang;
             if (Inventory != null) Inventory.PreferredLanguage = lang;
             OnStateChanged?.Invoke();
         }
@@ -466,6 +476,74 @@ namespace PlanetDiscover.Backend
             if (!ok) return ActionResult.Fail(msg);
 
             RecalculateInventoryMaxWeight();
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        public ActionResult RefundPendingHeroAttributePoint(string unitId, CoreAttributeType attr)
+        {
+            var u = string.IsNullOrEmpty(unitId)
+                ? (PlayerSquad.Count > 0 ? PlayerSquad[0] : null)
+                : PlayerSquad.Find(x => x.UnitId == unitId);
+            if (u == null) return ActionResult.Fail("Unidade não encontrada.");
+
+            bool ok = ExperienceSystem.RefundPendingAttributePoint(u, attr, ActiveLanguage, out string msg);
+            if (!ok) return ActionResult.Fail(msg);
+
+            RecalculateInventoryMaxWeight();
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        public ActionResult RevertPendingHeroAttributeDraft(string unitId)
+        {
+            var u = string.IsNullOrEmpty(unitId)
+                ? (PlayerSquad.Count > 0 ? PlayerSquad[0] : null)
+                : PlayerSquad.Find(x => x.UnitId == unitId);
+            if (u == null) return ActionResult.Fail("Unidade não encontrada.");
+
+            bool ok = ExperienceSystem.RevertPendingAttributeDraft(u, ActiveLanguage, out _, out string msg);
+            if (!ok) return ActionResult.Fail(msg);
+
+            RecalculateInventoryMaxWeight();
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        public ActionResult CommitHeroAttributeDistribution(string unitId)
+        {
+            var u = string.IsNullOrEmpty(unitId)
+                ? (PlayerSquad.Count > 0 ? PlayerSquad[0] : null)
+                : PlayerSquad.Find(x => x.UnitId == unitId);
+            if (u == null) return ActionResult.Fail("Unidade não encontrada.");
+
+            bool ok = ExperienceSystem.CommitAllocatedAttributes(u, ActiveLanguage, out _, out string msg);
+            if (!ok) return ActionResult.Fail(msg);
+
+            RecalculateInventoryMaxWeight();
+            if (_saveRepository != null && LastCheckpointSaveSlot >= 1)
+                _saveRepository.SaveToSlot(this, LastCheckpointSaveSlot, CurrentSaveLocationLabel);
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        public ActionResult UsePotionOfOblivionOnUnit(string unitId)
+        {
+            var u = string.IsNullOrEmpty(unitId)
+                ? (PlayerSquad.Count > 0 ? PlayerSquad[0] : null)
+                : PlayerSquad.Find(x => x.UnitId == unitId);
+            if (u == null) return ActionResult.Fail("Unidade não encontrada.");
+
+            bool ok = ExperienceSystem.UsePotionOfOblivion(u, MedicalBackpack, Inventory, ActiveLanguage, out _, out string msg);
+            if (!ok) return ActionResult.Fail(msg);
+
+            RecalculateInventoryMaxWeight();
+            if (_saveRepository != null && LastCheckpointSaveSlot >= 1)
+                _saveRepository.SaveToSlot(this, LastCheckpointSaveSlot, CurrentSaveLocationLabel);
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -722,6 +800,12 @@ namespace PlanetDiscover.Backend
                     OnStateChanged?.Invoke();
                 }
 
+                // 3b. Produção passiva das colônias conquistadas (Soberanos + Recursos)
+                if (PlanetConquest != null && PlanetConquest.TickColonyProduction(deltaSeconds, Galaxy) > 0)
+                {
+                    OnStateChanged?.Invoke();
+                }
+
                 // 4. Morte em Exploração (HP <= 0) -> retorna imediatamente ao último Checkpoint salvo!
                 if (PlayerSquad.Count > 0 && PlayerSquad[0].CurrentHp <= 0)
                 {
@@ -921,6 +1005,25 @@ namespace PlanetDiscover.Backend
         {
             Journey = loaded ?? new PlayerJourneyProgressState();
             BindActiveHeroPortrait();
+            SyncJourneyConquestsToManager();
+        }
+
+        public void RestorePlanetConquestState(PlanetConquestManager loaded)
+        {
+            PlanetConquest = loaded ?? new PlanetConquestManager();
+            PlanetConquest.EnsureInitializedForGalaxy(Galaxy);
+            SyncJourneyConquestsToManager();
+        }
+
+        private void SyncJourneyConquestsToManager()
+        {
+            if (PlanetConquest == null) PlanetConquest = new PlanetConquestManager();
+            PlanetConquest.EnsureInitializedForGalaxy(Galaxy);
+            if (Journey?.ConqueredPlanetIds != null)
+            {
+                for (int i = 0; i < Journey.ConqueredPlanetIds.Count; i++)
+                    PlanetConquest.SyncExternalConqueredPlanet(Journey.ConqueredPlanetIds[i], Galaxy);
+            }
         }
 
         public void MarkGameplayTutorialFinished(bool skipped)
@@ -966,6 +1069,7 @@ namespace PlanetDiscover.Backend
             Journey.MotherShipUnlocked = false;
             Journey.FirstPlanetConquered = false;
             Journey.ConqueredPlanetIds = new List<string>();
+            PlanetConquest.ResetForNewCampaign(Galaxy);
             GameplayTutorialFlow.ResetForNewGame(Journey);
             Journey.CurrentStage = PlayerJourneyStage.Prologue;
             IsInsideMotherShip = false;
@@ -1037,8 +1141,9 @@ namespace PlanetDiscover.Backend
             if (Chapter01 != null) Chapter01.IsActive = false;
 
             ReconcileDwarfRescueStateForMotherShip();
+            PlanetConquest.EnsureInitializedForGalaxy(Galaxy);
             var boardRes = EnterMotherShipDeck(initialDeck);
-            Log("🚀 Fase 1 (Khar-Dûn) concluída! Embarque na Nave-Mãe liberado (a Base Planetária abrirá ao conquistar seu 1º planeta).");
+            Log("Fase 1 (Khar-Dûn) concluída! Embarque na Nave-Mãe liberado — acesse o Mapa Estelar (Deck 1) para conquistar sua 1ª Base em Terra Nova!");
             OnStateChanged?.Invoke();
             return boardRes;
         }
@@ -1071,19 +1176,250 @@ namespace PlanetDiscover.Backend
             Journey.RegisterConqueredPlanet(planetId);
             if (Journey.CurrentStage < PlayerJourneyStage.ConqueredPlanetBase)
                 Journey.CurrentStage = PlayerJourneyStage.ConqueredPlanetBase;
+            PlanetConquest?.SyncExternalConqueredPlanet(planetId, Galaxy);
 
             var planet = Galaxy?.GetPlanet(planetId);
             string pName = planet != null ? planet.Name : planetId;
             if (!wasUnlocked)
             {
-                Log($"🏆 1º PLANETA CONQUISTADO ({pName})! A Tela da Base Planetária (Colônia & Produção) foi DESBLOQUEADA!");
+                Log($"1º PLANETA CONQUISTADO ({pName})! A Tela da Base Planetária (Colônia & Produção) foi DESBLOQUEADA!");
             }
             else
             {
-                Log($"🏆 Planeta conquistado: {pName} ({Journey.ConqueredPlanetIds.Count} planetas sob seu domínio).");
+                Log($"Planeta conquistado: {pName} ({Journey.ConqueredPlanetIds.Count} planetas sob seu domínio).");
             }
             OnStateChanged?.Invoke();
             return ActionResult.Success($"Planeta {pName} conquistado! Base Planetária desbloqueada.");
+        }
+
+        // =========================================================================
+        // CONQUISTA DE PLANETAS (F1 -> NAVE-MÃE -> 1ª BASE TERRA NOVA -> COLÔNIAS)
+        // =========================================================================
+
+        /// <summary>
+        /// Inicia ou retoma a operação de conquista de um planeta saindo da Ponte da Nave-Mãe.
+        /// Não altera nem dispara o sistema de combate espacial — se o planeta ainda está em
+        /// <see cref="PlanetConquestStage.OrbitalContested"/>, aguarda o hook <see cref="ClearOrbitalConquestHook"/>
+        /// do futuro módulo de Combate Cósmico (exceto sob <paramref name="devOverride"/>).
+        /// </summary>
+        public ActionResult StartPlanetConquestFromMotherShip(string planetId, bool devOverride = false)
+        {
+            if (Galaxy == null)
+                return ActionResult.Fail("Sistema estelar indisponível.");
+
+            PlanetConquest.EnsureInitializedForGalaxy(Galaxy);
+            string targetId = string.IsNullOrWhiteSpace(planetId)
+                ? PlanetConquestManager.RecommendedFirstBasePlanetId
+                : planetId.Trim();
+
+            var target = Galaxy.GetPlanet(targetId);
+            if (target == null)
+                return ActionResult.Fail($"Planeta '{targetId}' não encontrado na galáxia.");
+
+            int heroLv = (PlayerSquad != null && PlayerSquad.Count > 0) ? PlayerSquad[0].Level : 1;
+            if (!PlanetConquest.BeginConquestOperation(target, heroLv, devOverride, out var stage, out string opMsg))
+                return ActionResult.Fail(opMsg);
+
+            if (stage == PlanetConquestStage.OrbitalContested && !devOverride)
+            {
+                Log(opMsg);
+                OnStateChanged?.Invoke();
+                return ActionResult.Fail(opMsg);
+            }
+
+            if (stage == PlanetConquestStage.OrbitalContested && devOverride)
+            {
+                PlanetConquest.MarkOrbitalPhaseCleared(target.PlanetId, Galaxy, out _);
+                stage = PlanetConquestStage.SurfaceLandingContested;
+            }
+
+            // Sai da Nave-Mãe: limpa BuyBack do Anão e desce para a superfície do planeta escolhido
+            IsInsideMotherShip = false;
+            KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+
+            if (Galaxy.Ship != null)
+                Galaxy.Ship.CurrentPlanetId = target.PlanetId;
+
+            if (!Story.VisitedPlanetIds.Contains(target.PlanetId))
+                Story.VisitedPlanetIds.Add(target.PlanetId);
+
+            MainStoryChroniclesCatalog.NotifyProgress(MainStory, ChronicleStageObjectiveType.VisitWorldPlanet, 1);
+            DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.VisitAnyPlanet, 1);
+
+            Clock.SetPlanetaryTimezone(target.PlanetaryTimezoneOffsetHours);
+            GetOrCreateGrid(target);
+            HeroMapTile = new TileCoord(0, 0);
+            HeroWorldX = 0f;
+            HeroWorldZ = 0f;
+            HeroYawDegrees = 180f;
+            CurrentMode = GameModeState.FarmAndExplore;
+            CurrentSaveLocationLabel = stage == PlanetConquestStage.Conquered
+                ? $"Colônia — {target.Name}"
+                : $"Conquista — {target.Name}";
+
+            Log(opMsg);
+            OnPlanetConquestStageChanged?.Invoke(target.PlanetId, stage);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(opMsg);
+        }
+
+        /// <summary>
+        /// Hook oficial para o futuro Sistema de Combate Cósmico chamar ao vencer a batalha orbital.
+        /// Avança o planeta de OrbitalContested -> SurfaceLandingContested.
+        /// </summary>
+        public ActionResult ClearOrbitalConquestHook(string planetId)
+        {
+            PlanetConquest.EnsureInitializedForGalaxy(Galaxy);
+            if (!PlanetConquest.MarkOrbitalPhaseCleared(planetId, Galaxy, out string msg))
+                return ActionResult.Fail(msg);
+
+            Log(msg);
+            OnPlanetConquestStageChanged?.Invoke(planetId, PlanetConquestStage.SurfaceLandingContested);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        /// <summary>
+        /// Inicia um confronto terrestre contra um Guardião do Território para purificar a zona de pouso.
+        /// </summary>
+        public ActionResult StartSurfaceConquestGuardianEncounter()
+        {
+            var planet = ActivePlanet;
+            if (planet == null)
+                return ActionResult.Fail("Nenhum planeta ativo.");
+
+            var rec = PlanetConquest.GetOrCreateRecord(planet);
+            if (rec.IsConquered)
+                return ActionResult.Fail($"{planet.Name} já foi conquistado.");
+            if (rec.Stage == PlanetConquestStage.ReadyForMothershipLanding)
+                return ActionResult.Fail($"Terreno de {planet.Name} já está purificado! Pressione [L] para pousar a Nave-Mãe.");
+            if (rec.Stage == PlanetConquestStage.OrbitalContested)
+                return ActionResult.Fail($"A órbita de {planet.Name} ainda está bloqueada.");
+
+            bool isFinalGuardian = rec.GuardiansRemaining <= 1;
+            int enemyCount = Math.Max(2, Math.Min(4, 1 + planet.DangerLevel));
+            string bossTitle = isFinalGuardian ? $"Guardião Alfa de {planet.Name}" : null;
+
+            return StartFreeRoamArenaEncounter(enemyCount, isBossEncounter: isFinalGuardian, bossName: bossTitle);
+        }
+
+        /// <summary>
+        /// Registra derrota de Guardião(ões) do Território no planeta ativo.
+        /// </summary>
+        public ActionResult RecordConquestGuardianVictory(int count = 1)
+        {
+            var planet = ActivePlanet;
+            if (planet == null)
+                return ActionResult.Fail("Nenhum planeta ativo.");
+
+            PlanetConquest.EnsureInitializedForGalaxy(Galaxy);
+            if (!PlanetConquest.RegisterSurfaceGuardianDefeated(planet.PlanetId, count, out bool readyForLanding, out string msg))
+                return ActionResult.Fail(msg);
+
+            Log(msg);
+            var rec = PlanetConquest.GetRecord(planet.PlanetId);
+            if (rec != null)
+                OnPlanetConquestStageChanged?.Invoke(planet.PlanetId, rec.Stage);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        /// <summary>
+        /// Conclui oficialmente a conquista planetária quando a Nave-Mãe (Gota d'Água) pousa e
+        /// se transforma no Quartel General Central (`base_hub`).
+        /// </summary>
+        public ActionResult CompleteMothershipLandingConquest(int tileX, int tileZ)
+        {
+            var planet = ActivePlanet;
+            if (planet == null)
+                return ActionResult.Fail("Nenhum planeta ativo para pousar a Nave-Mãe.");
+
+            PlanetConquest.EnsureInitializedForGalaxy(Galaxy);
+            if (!PlanetConquest.CompleteMothershipLanding(planet, tileX, tileZ, out var reward, out string msg))
+                return ActionResult.Fail(msg);
+
+            if (reward != null)
+            {
+                Inventory.Gold += reward.Sovereigns;
+                ResourceMine.AddResource(PlanetResourceType.Metals, reward.Metals, Inventory);
+                ResourceMine.AddResource(PlanetResourceType.Minerals, reward.Minerals, Inventory);
+                ResourceMine.AddResource(PlanetResourceType.OrganicMatter, reward.Organic, Inventory);
+                CrystalDust += reward.CrystalDust;
+            }
+
+            CurrentSaveLocationLabel = $"Base — {planet.Name}";
+            MarkPlanetConquered(planet.PlanetId);
+
+            if (reward != null)
+            {
+                Log($"{msg} Recompensa de Fundação: +{reward.Sovereigns:N0} Soberanos, +{reward.Metals} Metais, +{reward.Minerals} Minerais, +{reward.Organic} Orgânicos, +{reward.CrystalDust} Pó de Cristal!");
+                OnPlanetConquestStageChanged?.Invoke(planet.PlanetId, PlanetConquestStage.Conquered);
+                OnPlanetConquestCompleted?.Invoke(reward);
+            }
+
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        /// <summary>
+        /// Coleta os tributos passivos acumulados (Soberanos + Recursos) de uma colônia específica ou de todas.
+        /// </summary>
+        public ActionResult CollectColonyTributes(string planetIdOrNull = null)
+        {
+            if (PlanetConquest == null || !PlanetConquest.CollectTributes(planetIdOrNull, out var collected) || !collected.HasAny)
+                return ActionResult.Fail("Nenhum tributo colonial acumulado para coletar no momento.");
+
+            Inventory.Gold += collected.Sovereigns;
+            if (collected.Metals > 0) ResourceMine.AddResource(PlanetResourceType.Metals, collected.Metals, Inventory);
+            if (collected.Minerals > 0) ResourceMine.AddResource(PlanetResourceType.Minerals, collected.Minerals, Inventory);
+            if (collected.Organic > 0) ResourceMine.AddResource(PlanetResourceType.OrganicMatter, collected.Organic, Inventory);
+
+            string msg = $"Tributos coletados ({collected.PlanetsCollected} colônia(s)): +{collected.Sovereigns:N0} Soberanos, +{collected.Metals} Metais, +{collected.Minerals} Minerais, +{collected.Organic} Orgânicos!";
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        public ActionResult UpgradePlanetColony(string planetId)
+        {
+            if (PlanetConquest == null)
+                return ActionResult.Fail("Sistema de conquista indisponível.");
+            if (!PlanetConquest.TryUpgradeColony(planetId, Inventory, ResourceMine, out string msg))
+                return ActionResult.Fail(msg ?? "Não foi possível evoluir a colônia.");
+
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        public ActionResult BoardMotherShipFromPlanet(MotherShipDeckLevel deck = MotherShipDeckLevel.Level1_Cockpit)
+        {
+            if (CurrentMode == GameModeState.TacticalCombat || CurrentMode == GameModeState.FreeRoamArenaCombat || CurrentMode == GameModeState.OrbitalCombat)
+                return ActionResult.Fail("Conclua o combate atual antes de retornar à Nave-Mãe.");
+
+            if (Journey != null && Journey.CurrentStage < PlayerJourneyStage.MotherShipHub)
+                Journey.CurrentStage = PlayerJourneyStage.MotherShipHub;
+            if (Journey != null)
+                Journey.MotherShipUnlocked = true;
+
+            ReconcileDwarfRescueStateForMotherShip();
+            PlanetConquest?.EnsureInitializedForGalaxy(Galaxy);
+            return EnterMotherShipDeck(deck);
+        }
+
+        public ActionResult LaunchIntoSpaceFlight3D()
+        {
+            if (CurrentMode == GameModeState.TacticalCombat || CurrentMode == GameModeState.FreeRoamArenaCombat || CurrentMode == GameModeState.OrbitalCombat)
+                return ActionResult.Fail("Conclua o combate atual antes de decolar para o espaço 3D.");
+
+            IsInsideMotherShip = false;
+            KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+            PlanetConquest?.EnsureInitializedForGalaxy(Galaxy);
+            CurrentMode = GameModeState.SpaceFlight3D;
+            CurrentSaveLocationLabel = "Mapa Espacial 3D — Sistema Hélios-ANU";
+            Log("Nave-Mãe decolou para o Mapa Espacial 3D (Física 6-DOF ativa)!");
+            OnStateChanged?.Invoke();
+            return ActionResult.Success("Decolagem concluída! Assumindo controle 6-DOF da Nave-Mãe.");
         }
 
         private LocalJsonSaveRepository EnsureSaveRepository(string customDirectory = null)
@@ -1207,6 +1543,7 @@ namespace PlanetDiscover.Backend
             Journey.MotherShipUnlocked = true;
             Journey.CurrentStage = PlayerJourneyStage.MotherShipHub;
             if (Chapter01 != null) Chapter01.IsActive = false;
+            PlanetConquest?.EnsureInitializedForGalaxy(Galaxy);
 
             if (CenarioCBossDilemma.ChosenOption == CenarioCDilemmaChoice.SaveCidadeDoKoor && CenarioCBossDilemma.KorrLoyaltyEarned)
             {
@@ -2329,28 +2666,45 @@ namespace PlanetDiscover.Backend
             ActiveOrbitalBattle.BattleLogs.Clear();
         }
 
+        private int ComputeValeriusCommanderRank()
+        {
+            int heroLv = (PlayerSquad != null && PlayerSquad.Count > 0) ? PlayerSquad[0].Level : 1;
+            return Math.Max(1, Math.Min(5, 1 + heroLv / 18));
+        }
+
         private void ApplyOrbitalBattleOutcome()
         {
             if (ActiveOrbitalBattle == null || _orbitalOutcomeApplied || ActiveOrbitalBattle.Phase != OrbitalBattlePhase.Finished)
                 return;
             _orbitalOutcomeApplied = true;
 
-            // Atualiza estatísticas e baixas reais das naves do Hangar
+            // REGRA ABSOLUTA DE PERMADEATH + HP PERSISTENTE ENTRE BATALHAS:
+            // - Morreu (CurrentHp <= 0): IsDestroyed = true PARA SEMPRE (sem Hangar para reviver nave destruída!)
+            // - Sobreviveu: mantém EXATAMENTE o HP restante (SurvivingHp = actor.CurrentHp) e acumula Veterania!
             foreach (var actor in ActiveOrbitalBattle.Actors)
             {
-                if (!actor.IsPlayerFleet || string.IsNullOrEmpty(actor.SourceShipId)) continue;
+                if (!actor.IsPlayerFleet || actor.IsFlagship || string.IsNullOrEmpty(actor.SourceShipId)) continue;
                 var hShip = Hangar.CombatShips.Find(s => s.ShipId == actor.SourceShipId);
                 if (hShip == null) continue;
 
                 if (!actor.IsAlive)
                 {
                     hShip.IsDestroyed = true;
-                    Log($"Hangar: {hShip.Name} foi destruída no combate orbital!");
+                    hShip.SurvivingHp = 0;
+                    Log($"[PERDA PERMANENTE] {hShip.Name} foi destruída no combate cósmico e perdida para sempre!");
                 }
-                else if (ActiveOrbitalBattle.PlayerVictory)
+                else
                 {
-                    hShip.BattlesWon++;
+                    hShip.SurvivingHp = Math.Max(1, actor.CurrentHp);
+                    if (ActiveOrbitalBattle.PlayerVictory)
+                        hShip.BattlesWon++;
                 }
+            }
+
+            if (ActiveOrbitalBattle.TriggeredEmergencyJump)
+            {
+                Hangar.FlagshipStructuralDamagePercent = Math.Min(80, Hangar.FlagshipStructuralDamagePercent + 35);
+                Log($"[NAVE-MÃE] Salto de Emergência (20% HP) causou dano estrutural ({Hangar.FlagshipStructuralDamagePercent}%). Repare com Metais + Soberanos!");
             }
 
             if (ActiveOrbitalBattle.PlayerVictory)
@@ -2359,12 +2713,14 @@ namespace PlanetDiscover.Backend
                 if (target != null)
                 {
                     target.OrbitalDefenseCleared = true;
+                    PlanetConquest?.MarkOrbitalPhaseCleared(target.PlanetId, Galaxy, out _);
                     MarkPlanetConquered(target.PlanetId);
-                    int goldReward = 140 + ActiveOrbitalBattle.EnemiesDestroyed * 75;
+                    int bonusCoreGold = ActiveOrbitalBattle.BonusQuantumCoresEarned * 90;
+                    int goldReward = 140 + ActiveOrbitalBattle.EnemiesDestroyed * 75 + bonusCoreGold;
                     int salvageMetals = 4 + ActiveOrbitalBattle.EnemiesDestroyed * 2;
                     int salvageMinerals = 2 + ActiveOrbitalBattle.EnemiesDestroyed;
                     Inventory.Gold += goldReward;
-                    int orbitalDust = 35 + ActiveOrbitalBattle.EnemiesDestroyed * 12;
+                    int orbitalDust = 35 + ActiveOrbitalBattle.EnemiesDestroyed * 12 + ActiveOrbitalBattle.BonusQuantumCoresEarned * 25;
                     CrystalDust += orbitalDust;
                     MainStoryChroniclesCatalog.NotifyProgress(MainStory, ChronicleStageObjectiveType.WinOrbitalBattle, 1);
                     SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.WinOrbitalBattles, 1);
@@ -2373,6 +2729,36 @@ namespace PlanetDiscover.Backend
                     Log($"Destroços orbitais coletados: +{goldReward:N0} Soberanos, +{orbitalDust} Pó de Cristal, +{salvageMetals} Metais, +{salvageMinerals} Minerais! Pouso em {target.Name} liberado.");
                 }
             }
+        }
+
+        public ActionResult RepairFlagshipStructuralDamage()
+        {
+            if (Hangar == null)
+                return ActionResult.Fail("Hangar indisponível.");
+            if (!Hangar.RepairFlagshipHull(ResourceMine, Inventory, out string msg))
+                return ActionResult.Fail(msg ?? "Não foi possível reparar a Nave-Mãe.");
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        /// <summary>
+        /// Inicia o Combate Cósmico Tático diretamente a partir da órbita no Mapa Espacial 3D (`SpaceFlight3D`).
+        /// </summary>
+        public ActionResult StartOrbitalCombatFromSpace(string planetId)
+        {
+            var target = Galaxy?.GetPlanet(planetId);
+            if (target == null) return ActionResult.Fail("Planeta inválido para combate cósmico.");
+
+            IsInsideMotherShip = false;
+            KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+            ActiveOrbitalBattle = new OrbitalBattleSimulation(Rng);
+            _orbitalOutcomeApplied = false;
+            ActiveOrbitalBattle.PrepareBriefing(target, Hangar.CombatShips, 0, ComputeValeriusCommanderRank(), Hangar.FlagshipStructuralDamagePercent);
+            CurrentMode = GameModeState.OrbitalCombat;
+            FlushOrbitalBattleLogs();
+            OnStateChanged?.Invoke();
+            return ActionResult.Success($"Combate Cósmico em órbita de {target.Name}! Configure a formação na Ponte do Marechal.");
         }
 
         public ActionResult TravelToPlanet(string planetId)
@@ -2392,7 +2778,7 @@ namespace PlanetDiscover.Backend
                 Galaxy.Ship.Fuel -= fuelCost;
                 ActiveOrbitalBattle = new OrbitalBattleSimulation(Rng);
                 _orbitalOutcomeApplied = false;
-                ActiveOrbitalBattle.PrepareBriefing(target, Hangar.CombatShips, fuelCost);
+                ActiveOrbitalBattle.PrepareBriefing(target, Hangar.CombatShips, fuelCost, ComputeValeriusCommanderRank(), Hangar.FlagshipStructuralDamagePercent);
                 CurrentMode = GameModeState.OrbitalCombat;
                 FlushOrbitalBattleLogs();
                 OnStateChanged?.Invoke();
@@ -2500,7 +2886,7 @@ namespace PlanetDiscover.Backend
                 var target = Galaxy.GetPlanet(ActiveOrbitalBattle.TargetPlanetId);
                 if (target != null)
                 {
-                    ActiveOrbitalBattle.PrepareBriefing(target, Hangar.CombatShips, ActiveOrbitalBattle.FuelSpent);
+                    ActiveOrbitalBattle.PrepareBriefing(target, Hangar.CombatShips, ActiveOrbitalBattle.FuelSpent, ComputeValeriusCommanderRank(), Hangar.FlagshipStructuralDamagePercent);
                     FlushOrbitalBattleLogs();
                 }
             }
@@ -4026,6 +4412,11 @@ namespace PlanetDiscover.Backend
             ArenaCombat = null;
             CurrentMode = GameModeState.FarmAndExplore;
             ResolveChapter01BattleVictoryIfActive();
+            if (!IsInChapter01KharDun && ActivePlanetConquestRecord != null &&
+                ActivePlanetConquestRecord.Stage == PlanetConquestStage.SurfaceLandingContested)
+            {
+                RecordConquestGuardianVictory(1);
+            }
             OnStateChanged?.Invoke();
         }
 
