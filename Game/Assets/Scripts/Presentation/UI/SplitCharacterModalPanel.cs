@@ -861,7 +861,7 @@ namespace PlanetDiscover.Presentation.UI
                     BuildConsumablesView(_leftContentContainer);
                     break;
                 case CharacterModalTab.SkillTree:
-                    BuildSkillTreeView(CreateTabScroll(_leftContentContainer));
+                    BuildSkillTreeView(_leftContentContainer);
                     break;
                 case CharacterModalTab.Professions:
                     BuildProfessionsView(_leftContentContainer);
@@ -1018,6 +1018,10 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         // 2. ABA DE HABILIDADES — ÁRVORE CÓSMICA DE EVOLUÇÃO (DUAL-TREE CONSTELLATION AAA)
         // =========================================================================
+        public const float SkillTreeNodeSize = 104f;
+        public const float SkillTreeCapstoneSize = 118f;
+        private float _savedSkillTreeScrollY;
+
         private void BuildSkillTreeView(VisualElement root)
         {
             var branches = SkillTreeSystem.BuildDualTreeForUnit(_unit, isFemale: false);
@@ -1046,16 +1050,41 @@ namespace PlanetDiscover.Presentation.UI
             if (_headerSkillJpChip != null)
                 _headerSkillJpChip.style.display = DisplayStyle.Flex;
 
+            // --- Sistema Dedicado de Rolagem Vertical até o Final da Árvore (mantém o Inspetor fixo no rodapé) ---
+            var treeScroll = new ScrollView(ScrollViewMode.Vertical) { name = "skill_tree_scroll" };
+            treeScroll.style.flexGrow = 1;
+            treeScroll.style.flexShrink = 1;
+            treeScroll.style.minHeight = 0;
+            treeScroll.style.marginBottom = CosmicTheme.Space8;
+            treeScroll.verticalScrollerVisibility = ScrollerVisibility.AlwaysVisible;
+            treeScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            treeScroll.mouseWheelScrollSize = 56f;
+            treeScroll.contentContainer.style.flexDirection = FlexDirection.Column;
+            treeScroll.contentContainer.style.flexGrow = 0;
+            treeScroll.contentContainer.style.flexShrink = 0;
+
+            // Preserva a rolagem vertical ao clicar/evoluir habilidades no fundo da árvore
+            float restoreScrollY = _savedSkillTreeScrollY;
+            treeScroll.verticalScroller.valueChanged += v => _savedSkillTreeScrollY = v;
+            if (restoreScrollY > 0.5f)
+            {
+                treeScroll.schedule.Execute(() =>
+                {
+                    if (treeScroll.panel != null)
+                        treeScroll.scrollOffset = new Vector2(0f, restoreScrollY);
+                });
+            }
+
             // --- Palco Principal Dual-Tree com Fundo Estelar Cósmico ---
             var treeCanvasFrame = CosmicUi.Panel(CosmicTheme.Cyan);
             treeCanvasFrame.name = "skill_tree_dual_canvas";
             treeCanvasFrame.style.flexDirection = FlexDirection.Row;
             treeCanvasFrame.style.justifyContent = Justify.SpaceAround;
             treeCanvasFrame.style.alignItems = Align.Stretch;
+            treeCanvasFrame.style.flexShrink = 0;
             treeCanvasFrame.style.paddingLeft = treeCanvasFrame.style.paddingRight = CosmicTheme.Space12;
             treeCanvasFrame.style.paddingTop = CosmicTheme.Space12;
-            treeCanvasFrame.style.paddingBottom = CosmicTheme.Space8;
-            treeCanvasFrame.style.marginBottom = CosmicTheme.Space12;
+            treeCanvasFrame.style.paddingBottom = CosmicTheme.Space16;
             treeCanvasFrame.style.overflow = Overflow.Hidden;
 
             // Camada de fundo: nebulosa índigo/ciano + campo de estrelas + meridiano central brilhante
@@ -1071,7 +1100,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (b > 0)
                 {
                     var midSpacer = new VisualElement { pickingMode = PickingMode.Ignore };
-                    midSpacer.style.width = 14;
+                    midSpacer.style.width = 16;
                     midSpacer.style.flexShrink = 0;
                     treeCanvasFrame.Add(midSpacer);
                 }
@@ -1081,13 +1110,18 @@ namespace PlanetDiscover.Presentation.UI
                 treeCanvasFrame.Add(BuildSkillTreeBranchColumn(branches[b], branchAccent, b));
             }
 
-            root.Add(treeCanvasFrame);
+            treeScroll.Add(treeCanvasFrame);
+            root.Add(treeScroll);
 
-            // --- Inspetor Inferior de Evolução & Requisitos ---
+            // --- Inspetor Inferior de Evolução & Requisitos (sempre fixo abaixo da rolagem) ---
             var selectedNode = allVisibleNodes.Find(s => s.SkillId == _selectedSkillId)
                                ?? (allVisibleNodes.Count > 0 ? allVisibleNodes[0] : null);
             if (selectedNode != null)
-                root.Add(BuildSkillTreeInspector(selectedNode, allVisibleNodes));
+            {
+                var inspector = BuildSkillTreeInspector(selectedNode, allVisibleNodes);
+                inspector.style.flexShrink = 0;
+                root.Add(inspector);
+            }
         }
 
         private VisualElement BuildSkillTreeBranchColumn(SkillTreePanelBranch branch, Color accent, int branchIndex)
@@ -1141,14 +1175,14 @@ namespace PlanetDiscover.Presentation.UI
             bHeader.Add(underline);
             pane.Add(bHeader);
 
-            // Grade lógica de constelação ampliada em tela cheia (100% da largura sem a coluna 3D)
-            const float NodeSize = 64f;
-            const float CapstoneSize = 70f;
-            const float ColStep = 136f;
-            const float RowStep = 94f;
-            const float PadX = 40f;
-            const float PadTop = 12f;
-            const float PadBottom = 34f;
+            // Grade lógica de constelação com desenhos GRANDES e nítidos (104px / 118px Suprema) + rolagem suave até o fim
+            const float NodeSize = SkillTreeNodeSize;
+            const float CapstoneSize = SkillTreeCapstoneSize;
+            const float ColStep = 178f;
+            const float RowStep = 156f;
+            const float PadX = 38f;
+            const float PadTop = 18f;
+            const float PadBottom = 68f;
 
             int cols = Mathf.Max(3, branch.Columns);
             int rows = Mathf.Max(1, branch.Rows);
@@ -1263,7 +1297,7 @@ namespace PlanetDiscover.Presentation.UI
             var shape = SkillTreeSystem.GetNodeVisualShape(node);
             bool isSelected = string.Equals(_selectedSkillId, node.SkillId, StringComparison.OrdinalIgnoreCase);
 
-            float containerW = 92f;
+            float containerW = 148f;
             var wrapper = new VisualElement { name = $"skill_node_{node.SkillId}" };
             wrapper.style.position = Position.Absolute;
             wrapper.style.left = center.x - containerW * 0.5f;
@@ -1348,8 +1382,8 @@ namespace PlanetDiscover.Presentation.UI
                 lockGlyph.style.position = Position.Absolute;
                 lockGlyph.style.right = -2;
                 lockGlyph.style.top = -2;
-                lockGlyph.style.width = 16;
-                lockGlyph.style.height = 16;
+                lockGlyph.style.width = 20;
+                lockGlyph.style.height = 20;
                 lockGlyph.generateVisualContent += ctx => DrawVectorLockIcon(ctx, lockGlyph.contentRect);
                 nodeBox.Add(lockGlyph);
             }
@@ -1359,14 +1393,14 @@ namespace PlanetDiscover.Presentation.UI
                 readyDot.style.position = Position.Absolute;
                 readyDot.style.right = -3;
                 readyDot.style.top = -3;
-                readyDot.style.width = 16;
-                readyDot.style.height = 16;
-                readyDot.style.fontSize = 11;
+                readyDot.style.width = 20;
+                readyDot.style.height = 20;
+                readyDot.style.fontSize = 13;
                 readyDot.style.unityFontStyleAndWeight = FontStyle.Bold;
                 readyDot.style.unityTextAlign = TextAnchor.MiddleCenter;
                 readyDot.style.color = new Color(0.02f, 0.14f, 0.10f, 1f);
                 readyDot.style.backgroundColor = new Color(0.32f, 1.00f, 0.76f, 0.98f);
-                SetBorderRadius(readyDot.style, 8f);
+                SetBorderRadius(readyDot.style, 10f);
                 nodeBox.Add(readyDot);
             }
 
@@ -1375,9 +1409,9 @@ namespace PlanetDiscover.Presentation.UI
             rankPill.style.position = Position.Absolute;
             rankPill.style.right = -5;
             rankPill.style.bottom = -4;
-            rankPill.style.paddingLeft = rankPill.style.paddingRight = 4;
-            rankPill.style.paddingTop = rankPill.style.paddingBottom = 1;
-            rankPill.style.fontSize = 9;
+            rankPill.style.paddingLeft = rankPill.style.paddingRight = 6;
+            rankPill.style.paddingTop = rankPill.style.paddingBottom = 2;
+            rankPill.style.fontSize = 11;
             rankPill.style.unityFontStyleAndWeight = FontStyle.Bold;
             rankPill.style.backgroundColor = new Color(0.02f, 0.05f, 0.12f, 0.96f);
             rankPill.style.color = state == SkillNodeUnlockState.Maxed
@@ -1419,10 +1453,10 @@ namespace PlanetDiscover.Presentation.UI
                 }
             });
 
-            // Legenda compacta sob o nó
+            // Legenda nítida sob o nó ampliado
             var shortLbl = new Label(FormatShortSkillTreeLabel(node.TitlePt)) { pickingMode = PickingMode.Ignore };
-            shortLbl.style.fontSize = 9;
-            shortLbl.style.marginTop = 5;
+            shortLbl.style.fontSize = 11.5f;
+            shortLbl.style.marginTop = 6;
             shortLbl.style.maxWidth = containerW;
             shortLbl.style.whiteSpace = WhiteSpace.Normal;
             shortLbl.style.unityTextAlign = TextAnchor.UpperCenter;
