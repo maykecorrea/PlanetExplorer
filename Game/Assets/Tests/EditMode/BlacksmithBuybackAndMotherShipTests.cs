@@ -4,6 +4,7 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation;
 using UnityEngine;
 
 namespace PlanetDiscover.Tests.EditMode
@@ -156,6 +157,87 @@ namespace PlanetDiscover.Tests.EditMode
             };
             foreach (string nm in expected2D)
                 Assert.IsNotNull(Resources.Load<Texture2D>($"Textures/UI/panels/{nm}"), $"Arte 2D ausente em Resources: {nm}");
+        }
+
+        [Test]
+        public void MotherShipNavigationRules_Deck2_CameraRelativeMovement_BlocksBlackVoid_AndSlidesAroundReactor()
+        {
+            var bounds = MotherShipInteriorGridData.GetNavBounds(MotherShipDeckLevel.Level2_EngineRoom);
+
+            // Câmera do Deck 2 olha para -Z: W -> -Z (fundo), S -> +Z (frente), D -> -X (Anão à direita), A -> +X (Elevador à esquerda)
+            Assert.IsTrue(MotherShipNavigationRules.ComputeCameraRelativePlanarDirection(0f, -1f, 1f, 0f, out float dxRight, out float dzRight));
+            Assert.Less(dxRight, -0.95f, "Tecla D no Deck 2 deve mover para -X (lado direito da tela / Oficina do Anão).");
+            Assert.Less(Mathf.Abs(dzRight), 0.05f);
+
+            Assert.IsTrue(MotherShipNavigationRules.ComputeCameraRelativePlanarDirection(0f, -1f, 0f, 1f, out float dxFwd, out float dzFwd));
+            Assert.Less(dzFwd, -0.95f, "Tecla W no Deck 2 deve mover para -Z (para dentro da sala / Reator).");
+            Assert.Less(Mathf.Abs(dxFwd), 0.05f);
+
+            // Não pode caminhar para o vazio preto atrás do Reator (Z < 0.50)
+            Assert.IsFalse(bounds.IsWorldPointWalkable(0f, -1.5f, out _, MotherShipNavigationRules.DefaultAgentRadius),
+                "Área atrás do Reator no Deck 2 (vazio preto) deve ser bloqueada.");
+
+            // Deslizamento diagonal encostado na frente do Reator (Z ≈ 3.25) deve deslizar lateralmente sem travar!
+            Assert.IsTrue(MotherShipNavigationRules.ComputeSmartSlideStep(
+                bounds, 0.2f, 3.25f, -0.45f, -0.45f, MotherShipNavigationRules.DefaultAgentRadius,
+                out float nextX, out float nextZ, out _),
+                "Movimento diagonal contra a frente do Reator deve deslizar suavemente sem travar o herói.");
+            Assert.Less(nextX, 0.2f, "Deslizamento deve progredir para -X conforme o input diagonal.");
+            Assert.IsTrue(bounds.IsWorldPointWalkable(nextX, nextZ, out _, MotherShipNavigationRules.DefaultAgentRadius));
+
+            // Clamp de altura impede o herói de subir no teto/turbinas via Raycast
+            Assert.AreEqual(0.232f + MotherShipNavigationRules.MaxGroundSnapAboveNavY,
+                MotherShipNavigationRules.ClampSampledFloorY(4.25f, 0.232f), 0.001f);
+        }
+
+        [Test]
+        public void MotherShipNavigationRules_ResolveClickOnDwarfCounterOrNpc_ReturnsWalkableApproachPoint()
+        {
+            var bounds = MotherShipInteriorGridData.GetNavBounds(MotherShipDeckLevel.Level2_EngineRoom);
+
+            // Clique direto em cima do Anão (-4.98, 8.55) ou do Balcão (-4.42, 8.55), que ficam fora de MinLocalX (-3.85)
+            Assert.IsTrue(MotherShipNavigationRules.ResolveClickDestinationWalkable(
+                bounds, -4.98f, 8.55f, MotherShipNavigationRules.DefaultAgentRadius,
+                out float rx, out float rz, out _),
+                "Clique no Anão deve resolver para um ponto caminhável bem diante do balcão.");
+
+            Assert.IsTrue(bounds.IsWorldPointWalkable(rx, rz, out _, MotherShipNavigationRules.DefaultAgentRadius));
+            Assert.LessOrEqual(Vector2.Distance(new Vector2(rx, rz), new Vector2(-2.85f, 7.45f)), 2.2f,
+                "Ponto de aproximação do Anão deve ficar dentro do raio de interação da oficina.");
+        }
+
+        [Test]
+        public void MotherShipRuntime_DwarfInteractionWorksEvenWithoutFooterPromptText()
+        {
+            var camGo = new GameObject("TestShipCam");
+            var cam = camGo.AddComponent<Camera>();
+            var ctrlGo = new GameObject("TestShipCtrl");
+            var ctrl = ctrlGo.AddComponent<MotherShipInteriorRuntimeController>();
+            ctrl.ShipCamera = cam;
+
+            try
+            {
+                var session = new GameSession();
+                session.KoorDwarfMerchant.RelocateToShipEngineRoomAfterRescue();
+                session.EnterMotherShipDeck(MotherShipDeckLevel.Level2_EngineRoom);
+
+                ctrl.InitializeMotherShipRuntime(session, createHud: true);
+
+                // Posiciona o herói em frente à oficina do Anão no Deck 2
+                Assert.IsNotNull(ctrl.HeroTransform, "Herói deve estar instanciado na Nave-Mãe.");
+                ctrl.HeroTransform.position = new Vector3(-2.90f, ctrl.CurrentHeroGroundY, 7.60f);
+
+                // Regressão do bug crítico: com _promptText == null, a interação com O Anão DEVE funcionar e abrir o modal!
+                bool interacted = ctrl.TryInteractNearestForTest();
+                Assert.IsTrue(interacted, "Interação na Nave-Mãe não pode ser abortada quando _promptText é null.");
+                Assert.AreEqual("Trigger_L2_DwarfShopAndForge", ctrl.ActiveNearestInteractableId);
+                Assert.IsTrue(ctrl.IsDwarfWorkshopModalOpen, "Interagir com O Anão no Deck 2 deve abrir o DwarfMerchantAndBlacksmithModal.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(ctrlGo);
+                UnityEngine.Object.DestroyImmediate(camGo);
+            }
         }
     }
 }

@@ -204,15 +204,16 @@ namespace PlanetDiscover.Core.World
                         OffsetX = Deck2OffsetX,
                         MinLocalX = -3.85f,
                         MaxLocalX = 4.25f,
-                        MinLocalZ = -4.20f,
-                        MaxLocalZ = 14.10f,
+                        // Impede o herói de atravessar o fundo atrás do Reator para o vazio preto fora da sala.
+                        MinLocalZ = 0.50f,
+                        MaxLocalZ = 14.00f,
                         DefaultFloorY = 0.232f,
                         FixedCameraVerticalFov16x9 = Deck2VerticalFov,
                         Obstacles = new List<MotherShipObstacleBox>
                         {
-                            new MotherShipObstacleBox("Deck2_ReactorCoreCylinder", -1.45f, 1.90f, -0.15f, 2.95f),
-                            new MotherShipObstacleBox("Deck2_TurbineLeft", 1.95f, 4.25f, 1.35f, 4.45f),
-                            new MotherShipObstacleBox("Deck2_TurbineRight", -3.85f, -1.85f, 1.35f, 4.45f),
+                            new MotherShipObstacleBox("Deck2_ReactorCoreCylinder", -1.35f, 1.80f, 0.20f, 2.85f),
+                            new MotherShipObstacleBox("Deck2_TurbineLeft", 1.95f, 4.25f, 1.40f, 4.35f),
+                            new MotherShipObstacleBox("Deck2_TurbineRight", -3.85f, -1.85f, 1.40f, 4.35f),
                         }
                     };
             }
@@ -380,6 +381,263 @@ namespace PlanetDiscover.Core.World
                     Notes = "Cabines de Valerius Korr e Heróis Lendários (Descanso + Diálogos)"
                 }
             };
+        }
+    }
+
+    /// <summary>
+    /// Regras puras (Core · zero Unity) de navegação, deslizamento suave em obstáculos,
+    /// resolução de destinos de Clique-para-Andar e contenção de altura de piso na Nave-Mãe.
+    /// </summary>
+    public static class MotherShipNavigationRules
+    {
+        public const float DefaultAgentRadius = 0.35f;
+        public const float MaxGroundSnapAboveNavY = 0.45f;
+        public const float MaxGroundSnapBelowNavY = 0.30f;
+
+        private static readonly float[] SlideAngleRadians =
+        {
+            0.4363323f, -0.4363323f,   // ±25°
+            0.8726646f, -0.8726646f,   // ±50°
+            1.2566371f, -1.2566371f,   // ±72°
+            1.4835299f, -1.4835299f    // ±85°
+        };
+
+        /// <summary>
+        /// Converte input planar (X = esquerda/direita, Y = frente/trás) em direção de mundo
+        /// estritamente alinhada ao forward horizontal da câmera (sistema left-handed Y-up).
+        /// </summary>
+        public static bool ComputeCameraRelativePlanarDirection(
+            float camFwdX, float camFwdZ,
+            float inputX, float inputY,
+            out float dirX, out float dirZ)
+        {
+            dirX = 0f;
+            dirZ = 0f;
+            float inLenSq = inputX * inputX + inputY * inputY;
+            if (inLenSq < 0.0001f)
+                return false;
+
+            float fwdLen = (float)Math.Sqrt(camFwdX * camFwdX + camFwdZ * camFwdZ);
+            float fx = fwdLen > 0.0001f ? camFwdX / fwdLen : 0f;
+            float fz = fwdLen > 0.0001f ? camFwdZ / fwdLen : 1f;
+
+            // Em coordenadas Y-up left-handed (Unity): Cross(Up, Fwd) = (fz, 0, -fx)
+            float rx = fz;
+            float rz = -fx;
+
+            float rawX = fx * inputY + rx * inputX;
+            float rawZ = fz * inputY + rz * inputX;
+            float rawLen = (float)Math.Sqrt(rawX * rawX + rawZ * rawZ);
+            if (rawLen < 0.0001f)
+                return false;
+
+            float clampedInputMag = inLenSq > 1f ? 1f : (float)Math.Sqrt(inLenSq);
+            dirX = (rawX / rawLen) * clampedInputMag;
+            dirZ = (rawZ / rawLen) * clampedInputMag;
+            return true;
+        }
+
+        /// <summary>
+        /// Calcula o próximo passo caminhável com deslizamento inteligente em múltiplos ângulos
+        /// para que o herói nunca enrosque nas quinas do Reator, Turbinas, Mesa Holo ou Balcão.
+        /// </summary>
+        public static bool ComputeSmartSlideStep(
+            MotherShipDeckNavBounds bounds,
+            float curX, float curZ,
+            float deltaX, float deltaZ,
+            float agentRadius,
+            out float nextX, out float nextZ, out float floorY)
+        {
+            nextX = curX;
+            nextZ = curZ;
+            floorY = bounds != null ? bounds.DefaultFloorY : 0f;
+            if (bounds == null)
+                return false;
+
+            float stepLen = (float)Math.Sqrt(deltaX * deltaX + deltaZ * deltaZ);
+            if (stepLen < 0.00001f)
+            {
+                bounds.IsWorldPointWalkable(curX, curZ, out floorY, agentRadius);
+                return false;
+            }
+
+            // 1) Passo completo livre
+            float fullX = curX + deltaX;
+            float fullZ = curZ + deltaZ;
+            if (bounds.IsWorldPointWalkable(fullX, fullZ, out float fullY, agentRadius))
+            {
+                nextX = fullX;
+                nextZ = fullZ;
+                floorY = fullY;
+                return true;
+            }
+
+            float dirX = deltaX / stepLen;
+            float dirZ = deltaZ / stepLen;
+
+            bool found = false;
+            float bestScore = 0.0002f;
+            float bestX = curX;
+            float bestZ = curZ;
+            float bestY = floorY;
+
+            // 2) Projeções puras nos eixos X e Z (desliza rente às paredes/obstáculos alinhados)
+            TryEvaluateSlideCandidate(bounds, curX, curZ, deltaX, 0f, dirX, dirZ, agentRadius,
+                ref found, ref bestScore, ref bestX, ref bestZ, ref bestY);
+            TryEvaluateSlideCandidate(bounds, curX, curZ, 0f, deltaZ, dirX, dirZ, agentRadius,
+                ref found, ref bestScore, ref bestX, ref bestZ, ref bestY);
+
+            // 3) Deflexões angulares progressivas para contornar quinas sem travar
+            for (int i = 0; i < SlideAngleRadians.Length; i++)
+            {
+                float angle = SlideAngleRadians[i];
+                float c = (float)Math.Cos(angle);
+                float s = (float)Math.Sin(angle);
+                float rotX = deltaX * c - deltaZ * s;
+                float rotZ = deltaX * s + deltaZ * c;
+
+                TryEvaluateSlideCandidate(bounds, curX, curZ, rotX * 0.90f, rotZ * 0.90f, dirX, dirZ, agentRadius,
+                    ref found, ref bestScore, ref bestX, ref bestZ, ref bestY);
+                if (!found)
+                {
+                    TryEvaluateSlideCandidate(bounds, curX, curZ, rotX * 0.55f, rotZ * 0.55f, dirX, dirZ, agentRadius,
+                        ref found, ref bestScore, ref bestX, ref bestZ, ref bestY);
+                }
+            }
+
+            if (found)
+            {
+                nextX = bestX;
+                nextZ = bestZ;
+                floorY = bestY;
+                return true;
+            }
+
+            bounds.IsWorldPointWalkable(curX, curZ, out floorY, agentRadius);
+            return false;
+        }
+
+        private static void TryEvaluateSlideCandidate(
+            MotherShipDeckNavBounds bounds,
+            float curX, float curZ,
+            float candDx, float candDz,
+            float intentDirX, float intentDirZ,
+            float agentRadius,
+            ref bool found, ref float bestScore,
+            ref float bestX, ref float bestZ, ref float bestY)
+        {
+            if (candDx * candDx + candDz * candDz < 0.0000001f)
+                return;
+
+            float progress = candDx * intentDirX + candDz * intentDirZ;
+            if (progress <= bestScore)
+                return;
+
+            float tx = curX + candDx;
+            float tz = curZ + candDz;
+            if (!bounds.IsWorldPointWalkable(tx, tz, out float ty, agentRadius))
+                return;
+
+            found = true;
+            bestScore = progress;
+            bestX = tx;
+            bestZ = tz;
+            bestY = ty;
+        }
+
+        /// <summary>
+        /// Resolve qualquer clique (mesmo fora dos limites ou sobre um NPC/balcão/obstáculo)
+        /// para o ponto caminhável mais próximo dentro do deck ativo.
+        /// </summary>
+        public static bool ResolveClickDestinationWalkable(
+            MotherShipDeckNavBounds bounds,
+            float targetX, float targetZ,
+            float agentRadius,
+            out float resolvedX, out float resolvedZ, out float floorY)
+        {
+            resolvedX = targetX;
+            resolvedZ = targetZ;
+            floorY = bounds != null ? bounds.DefaultFloorY : 0f;
+            if (bounds == null)
+                return false;
+
+            float minWorldX = bounds.OffsetX + bounds.MinLocalX + agentRadius + 0.02f;
+            float maxWorldX = bounds.OffsetX + bounds.MaxLocalX - agentRadius - 0.02f;
+            float minWorldZ = bounds.MinLocalZ + agentRadius + 0.02f;
+            float maxWorldZ = bounds.MaxLocalZ - agentRadius - 0.02f;
+
+            float cx = Clamp(targetX, minWorldX, maxWorldX);
+            float cz = Clamp(targetZ, minWorldZ, maxWorldZ);
+
+            if (bounds.IsWorldPointWalkable(cx, cz, out float cy, agentRadius))
+            {
+                resolvedX = cx;
+                resolvedZ = cz;
+                floorY = cy;
+                return true;
+            }
+
+            bool found = false;
+            float bestDistSq = float.MaxValue;
+            float bestX = cx;
+            float bestZ = cz;
+            float bestY = floorY;
+
+            const int sectors = 16;
+            for (int ring = 1; ring <= 18; ring++)
+            {
+                float radius = ring * 0.25f;
+                for (int s = 0; s < sectors; s++)
+                {
+                    float a = (float)(s * (Math.PI * 2.0 / sectors));
+                    float px = Clamp(cx + (float)Math.Cos(a) * radius, minWorldX, maxWorldX);
+                    float pz = Clamp(cz + (float)Math.Sin(a) * radius, minWorldZ, maxWorldZ);
+                    if (!bounds.IsWorldPointWalkable(px, pz, out float py, agentRadius))
+                        continue;
+
+                    float dx = px - targetX;
+                    float dz = pz - targetZ;
+                    float distSq = dx * dx + dz * dz;
+                    if (distSq < bestDistSq)
+                    {
+                        found = true;
+                        bestDistSq = distSq;
+                        bestX = px;
+                        bestZ = pz;
+                        bestY = py;
+                    }
+                }
+                if (found)
+                    break;
+            }
+
+            if (found)
+            {
+                resolvedX = bestX;
+                resolvedZ = bestZ;
+                floorY = bestY;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Impede que o Raycast de piso encaixe o herói no topo de turbinas, arcos ou tetos.
+        /// </summary>
+        public static float ClampSampledFloorY(float sampledY, float navFloorY)
+        {
+            if (float.IsNaN(sampledY) || float.IsInfinity(sampledY))
+                return navFloorY;
+            return Clamp(sampledY, navFloorY - MaxGroundSnapBelowNavY, navFloorY + MaxGroundSnapAboveNavY);
+        }
+
+        private static float Clamp(float value, float min, float max)
+        {
+            if (min > max) return min;
+            if (value < min) return min;
+            if (value > max) return max;
+            return value;
         }
     }
 }

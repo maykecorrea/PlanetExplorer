@@ -8,6 +8,7 @@ using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -34,9 +35,14 @@ namespace PlanetDiscover.Presentation
         public Camera ShipCamera;
         public MotherShipDeckLevel ActiveDeck = MotherShipDeckLevel.Level2_EngineRoom;
         public float HeroMoveSpeed = 5.4f;
-        public float InteractionRadiusMeters = 2.85f;
+        public float InteractionRadiusMeters = 3.55f;
         /// <summary>Raio em que a trava de visual procura o modelo de um ponto interagível da nave.</summary>
         public const float ShipSpotVisualRadiusMeters = 2.5f;
+        private const string ModalGateOwner = "MotherShipInteriorRuntimeController";
+        private const float DwarfInteractionRadiusMeters = 4.35f;
+        private const float ClickArriveDistanceMeters = 0.28f;
+        private const float WalkSpeedMultiplier = 0.52f;
+        private const float SprintSpeedMultiplier = 1.38f;
 
         [Header("Âncoras das 3 Câmeras Fixas (FOV Vertical 16:9 calibrado no Blender)")]
         public Transform Deck1CameraPos;
@@ -93,8 +99,15 @@ namespace PlanetDiscover.Presentation
             public string Label;
             public MotherShipDeckLevel Deck;
             public Vector3 WorldPos;
+            public Vector3 PromptWorldPos;
+            public float CustomInteractionRadius;
+            public float ClickPickRadius = 1.35f;
+            public Vector3[] ExtraClickAnchors;
             public bool RequiresDwarf;
             public Action OnInteract;
+
+            public float EffectiveRadius(float defaultRadius) =>
+                CustomInteractionRadius > 0.1f ? CustomInteractionRadius : defaultRadius;
         }
 
         private GameSession _session;
@@ -109,6 +122,23 @@ namespace PlanetDiscover.Presentation
         private GameObject _deck3RoomRoot;
         private MotherShipDeckNavBounds _activeNavBounds;
         private readonly List<InteractableSpot> _interactables = new List<InteractableSpot>();
+        private InteractableSpot _currentNearestSpot;
+
+        // Navegação Clique-para-Andar / Clique-para-Interagir + Câmera Dinâmica Suave
+        private bool _hasClickMoveTarget;
+        private Vector3 _clickMoveTarget;
+        private InteractableSpot _pendingInteractSpot;
+        private float _clickMoveStuckTimer;
+        private Vector3 _lastClickProgressPos;
+        private GameObject _clickTargetRing;
+        private Material _clickTargetRingMat;
+        private float _clickRingPulse;
+
+        private Vector3 _deckBaseCamPos;
+        private Vector3 _deckBaseCamTarget;
+        private float _deckBaseFov;
+        private float _cameraZoomOffsetDeg;
+        private bool _hasDeckCameraAnchor;
 
         // UI & Modais reais
         private UIThemeAndPanelManager _uiTheme;
@@ -117,8 +147,9 @@ namespace PlanetDiscover.Presentation
         private SaveSlotsModalPanel _saveSlotsPanel;
         private CheckpointBannerUI _checkpointBanner;
 
-        // HUD minimalista + Modais nativos da Nave (Mapa Estelar & Diálogo da Tripulação)
+        // HUD minimalista + Modais nativos da Nave (Mapa Estelar, Elevador & Diálogo da Tripulação)
         private Canvas _hudCanvas;
+        private Font _hudFont;
         private Text _deckBannerText;
         private Text _promptText;
         private Text _toastText;
@@ -131,6 +162,9 @@ namespace PlanetDiscover.Presentation
         private GameObject _dialogueOverlay;
         private Text _dialogueTitleText;
         private Text _dialogueBodyText;
+        private GameObject _elevatorOverlay;
+        private readonly Text[] _elevatorDeckButtonLabels = new Text[3];
+        private readonly Image[] _elevatorDeckButtonBgs = new Image[3];
 
         public Transform HeroTransform => _heroActor;
         public Animator HeroAnimator => _heroActor != null ? _heroActor.GetComponentInChildren<Animator>(true) : null;
@@ -139,14 +173,40 @@ namespace PlanetDiscover.Presentation
         public float CurrentHeroGroundDelta => _heroActor != null
             ? HeroRuntimeSpawnAndLocomotion.ComputeGroundFootDelta(_heroActor, _currentFloorY)
             : 0f;
+        public string ActiveNearestInteractableId => _currentNearestSpot != null ? _currentNearestSpot.Id : "";
+        public bool IsDwarfWorkshopModalOpen => _dwarfModal != null && _dwarfModal.IsOpen;
+        public bool IsElevatorModalOpen => _elevatorOverlay != null && _elevatorOverlay.activeSelf;
 
         private bool IsAnyModalOpen =>
             (_dwarfModal != null && _dwarfModal.IsVisibleOrClosing) || // fechando ainda segura o input
             (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
             (_starMapOverlay != null && _starMapOverlay.activeSelf) ||
             (_dialogueOverlay != null && _dialogueOverlay.activeSelf) ||
+            (_elevatorOverlay != null && _elevatorOverlay.activeSelf) ||
             (GetComponent<GameplayUiRuntime>() != null && GetComponent<GameplayUiRuntime>().IsBlockingWorld()) ||
             HudShortcutsMenu.IsAnyBlockingInput;
+
+        private void OnDisable()
+        {
+            UIInputBlocker.SetModalOpen(ModalGateOwner, false);
+        }
+
+        private void OnDestroy()
+        {
+            UIInputBlocker.SetModalOpen(ModalGateOwner, false);
+            if (_clickTargetRing != null)
+            {
+                if (Application.isPlaying) Destroy(_clickTargetRing);
+                else DestroyImmediate(_clickTargetRing);
+                _clickTargetRing = null;
+            }
+            if (_clickTargetRingMat != null)
+            {
+                if (Application.isPlaying) Destroy(_clickTargetRingMat);
+                else DestroyImmediate(_clickTargetRingMat);
+                _clickTargetRingMat = null;
+            }
+        }
 
         private void Start()
         {
@@ -275,6 +335,8 @@ namespace PlanetDiscover.Presentation
             ActiveDeck = deck;
             _activeNavBounds = MotherShipInteriorGridData.GetNavBounds(deck);
             if (_session != null) _session.EnterMotherShipDeck(deck);
+            ClearClickMoveTarget();
+            if (_elevatorOverlay != null) _elevatorOverlay.SetActive(false);
 
             // Ativa apenas o cômodo do deck atual (reduz em 3x o pico de VRAM/GPU e leitura de texturas 2K!)
             if (_deck1RoomRoot != null) _deck1RoomRoot.SetActive(deck == MotherShipDeckLevel.Level1_Cockpit);
@@ -319,11 +381,21 @@ namespace PlanetDiscover.Presentation
                     break;
             }
 
+            _cameraZoomOffsetDeg = 0f;
             if (ShipCamera != null && camPos != null && camTgt != null)
             {
+                _deckBaseCamPos = camPos.position;
+                _deckBaseCamTarget = camTgt.position;
+                _deckBaseFov = fov;
+                _hasDeckCameraAnchor = true;
+
                 ShipCamera.fieldOfView = fov;
-                ShipCamera.transform.position = camPos.position;
-                ShipCamera.transform.LookAt(camTgt.position, Vector3.up);
+                ShipCamera.transform.position = _deckBaseCamPos;
+                ShipCamera.transform.LookAt(_deckBaseCamTarget, Vector3.up);
+            }
+            else
+            {
+                _hasDeckCameraAnchor = false;
             }
 
             if (_heroActor != null)
@@ -334,14 +406,21 @@ namespace PlanetDiscover.Presentation
 
                 if (!IsPointWalkableOnActiveDeck(targetPos, out float navFloorY))
                 {
-                    if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(targetPos, IsPointWalkableOnActiveDeck, out Vector3 snapped, out float snappedY))
+                    if (MotherShipNavigationRules.ResolveClickDestinationWalkable(
+                            _activeNavBounds, targetPos.x, targetPos.z, MotherShipNavigationRules.DefaultAgentRadius,
+                            out float rx, out float rz, out float ry))
+                    {
+                        targetPos = new Vector3(rx, ry, rz);
+                        navFloorY = ry;
+                    }
+                    else if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(targetPos, IsPointWalkableOnActiveDeck, out Vector3 snapped, out float snappedY))
                     {
                         targetPos = snapped;
                         navFloorY = snappedY;
                     }
                 }
 
-                float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(targetPos, navFloorY, _heroActor, null);
+                float realGroundY = SampleShipGroundY(targetPos, navFloorY);
                 _currentFloorY = realGroundY;
                 float footOffset = _heroRig != null ? _heroRig.FootOffsetY : 0f;
                 _heroActor.position = new Vector3(targetPos.x, realGroundY + footOffset, targetPos.z);
@@ -354,6 +433,8 @@ namespace PlanetDiscover.Presentation
             if (_deckBannerText != null) _deckBannerText.text = deckLabel;
             _petController?.NotifyHeroTeleported();
             UpdatePetCompanion(0f);
+            UpdateSmartShipCamera(0f, instant: true);
+            CheckNearestInteraction(allowInputTrigger: false);
             ShowToast($"Elevador: {deckLabel}");
         }
 
@@ -365,10 +446,16 @@ namespace PlanetDiscover.Presentation
             _petController.EnsureRoot(transform);
         }
 
+        private float SampleShipGroundY(Vector3 worldPos, float navFloorY)
+        {
+            float rawY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(worldPos, navFloorY, _heroActor, null);
+            return MotherShipNavigationRules.ClampSampledFloorY(rawY, navFloorY);
+        }
+
         private float SamplePetGroundY(Vector3 worldPos)
         {
             float fallbackY = IsPointWalkableOnActiveDeck(worldPos, out float navY) ? navY : _currentFloorY;
-            return HeroRuntimeSpawnAndLocomotion.SampleGroundY(worldPos, fallbackY, _heroActor, null);
+            return SampleShipGroundY(worldPos, fallbackY);
         }
 
         private void UpdatePetCompanion(float dt)
@@ -383,8 +470,10 @@ namespace PlanetDiscover.Presentation
             DesktopInputRouter.PollActiveDeviceAndRumble();
             if (_session?.PlanetConquest != null && _session.Galaxy != null)
                 _session.PlanetConquest.TickColonyProduction(Time.deltaTime, _session.Galaxy);
+
             if ((_dialogueOverlay == null || !_dialogueOverlay.activeSelf)
-                && (_starMapOverlay == null || !_starMapOverlay.activeSelf))
+                && (_starMapOverlay == null || !_starMapOverlay.activeSelf)
+                && (_elevatorOverlay == null || !_elevatorOverlay.activeSelf))
             {
                 GameplayShortcutRouter.Poll(BuildShortcutHost());
             }
@@ -400,13 +489,18 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
+            // Sincroniza o bloqueio global de ponteiro/teclas enquanto qualquer modal da Nave estiver aberto
+            UIInputBlocker.SetModalOpen(ModalGateOwner, IsAnyModalOpen);
+
             // Fechamento dos overlays nativos da Nave via ESC / Botão B
             if (_starMapOverlay != null && _starMapOverlay.activeSelf)
             {
+                _worldPrompt.Hide(Time.unscaledDeltaTime);
                 GameAudioManager.Instance?.PlayBgm(GameBgmTrack.CosmicStarMap);
                 if (DesktopInputRouter.WasCloseModalPressed())
                 {
                     _starMapOverlay.SetActive(false);
+                    UIInputBlocker.SetModalOpen(ModalGateOwner, IsAnyModalOpen);
                     GameAudioManager.Instance?.PlayBgm(GameBgmTrack.MotherShip);
                 }
                 return;
@@ -417,39 +511,55 @@ namespace PlanetDiscover.Presentation
                 GameAudioManager.Instance.PlayBgm(GameBgmTrack.MotherShip);
             }
 
+            if (_elevatorOverlay != null && _elevatorOverlay.activeSelf)
+            {
+                _worldPrompt.Hide(Time.unscaledDeltaTime);
+                if (DesktopInputRouter.WasCloseModalPressed())
+                {
+                    _elevatorOverlay.SetActive(false);
+                    UIInputBlocker.SetModalOpen(ModalGateOwner, IsAnyModalOpen);
+                }
+                else if (DesktopInputRouter.WasDigitPressed(1)) SwitchToDeck(MotherShipDeckLevel.Level1_Cockpit);
+                else if (DesktopInputRouter.WasDigitPressed(2)) SwitchToDeck(MotherShipDeckLevel.Level2_EngineRoom);
+                else if (DesktopInputRouter.WasDigitPressed(3)) SwitchToDeck(MotherShipDeckLevel.Level3_CrewQuarters);
+                return;
+            }
+
             if (_dialogueOverlay != null && _dialogueOverlay.activeSelf)
             {
+                _worldPrompt.Hide(Time.unscaledDeltaTime);
                 if (DesktopInputRouter.WasCloseModalPressed() || DesktopInputRouter.WasInteractOrConfirmPressed())
+                {
                     CloseDialogueCard();
+                    UIInputBlocker.SetModalOpen(ModalGateOwner, IsAnyModalOpen);
+                }
                 return;
             }
 
             if (IsAnyModalOpen)
             {
+                ClearClickMoveTarget();
+                _worldPrompt.Hide(Time.unscaledDeltaTime);
                 // Mantém o herói em Idle suave enquanto negocia ou salva
                 HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(
                     _heroRig?.AnimatorController, Vector3.zero, _currentFloorY, Time.deltaTime, false, HeroMoveSpeed);
                 return;
             }
 
-            // Troca de andar pelo Elevador (Teclas 1/2/3 ou Q/E ou LB/RB no Controle)
-            if (DesktopInputRouter.WasDigitPressed(1)) SwitchToDeck(MotherShipDeckLevel.Level1_Cockpit);
-            else if (DesktopInputRouter.WasDigitPressed(2)) SwitchToDeck(MotherShipDeckLevel.Level2_EngineRoom);
-            else if (DesktopInputRouter.WasDigitPressed(3)) SwitchToDeck(MotherShipDeckLevel.Level3_CrewQuarters);
-            else if (DesktopInputRouter.WasTabPrevPressed())
+            // Atalhos rápidos de andar (1/2/3) — Q/E não teleportam mais por acidente!
+            if (!UIInputBlocker.AreGameplayKeysBlocked)
             {
-                int prev = ((int)ActiveDeck - 1) < 1 ? 3 : ((int)ActiveDeck - 1);
-                SwitchToDeck((MotherShipDeckLevel)prev);
-            }
-            else if (DesktopInputRouter.WasTabNextPressed())
-            {
-                int next = ((int)ActiveDeck + 1) > 3 ? 1 : ((int)ActiveDeck + 1);
-                SwitchToDeck((MotherShipDeckLevel)next);
+                if (DesktopInputRouter.WasDigitPressed(1)) SwitchToDeck(MotherShipDeckLevel.Level1_Cockpit);
+                else if (DesktopInputRouter.WasDigitPressed(2)) SwitchToDeck(MotherShipDeckLevel.Level2_EngineRoom);
+                else if (DesktopInputRouter.WasDigitPressed(3)) SwitchToDeck(MotherShipDeckLevel.Level3_CrewQuarters);
             }
 
-            UpdateHeroWalkRelativeToFixedCamera(Time.deltaTime);
+            HandleShipPointerInput();
+            UpdateHeroMovementAndClickNavigation(Time.deltaTime);
+            UpdateSmartShipCamera(Time.deltaTime, instant: false);
+            UpdateClickTargetRingVisual(Time.deltaTime);
             UpdatePetCompanion(Time.deltaTime);
-            CheckNearestInteraction();
+            CheckNearestInteraction(allowInputTrigger: true);
         }
 
         public GameplayShortcutHost BuildShortcutHost()
@@ -468,6 +578,11 @@ namespace PlanetDiscover.Presentation
                 cycleMinimap: null,
                 tryCloseLegacy: () =>
                 {
+                    if (_elevatorOverlay != null && _elevatorOverlay.activeSelf)
+                    {
+                        _elevatorOverlay.SetActive(false);
+                        return true;
+                    }
                     if (_starMapOverlay != null && _starMapOverlay.activeSelf)
                     {
                         _starMapOverlay.SetActive(false);
@@ -499,71 +614,336 @@ namespace PlanetDiscover.Presentation
             OpenStarMapTravelModal();
         }
 
-        private void UpdateHeroWalkRelativeToFixedCamera(float dt)
+        private void ClearClickMoveTarget()
+        {
+            _hasClickMoveTarget = false;
+            _pendingInteractSpot = null;
+            _clickMoveStuckTimer = 0f;
+            if (_clickTargetRing != null)
+                _clickTargetRing.SetActive(false);
+        }
+
+        private void HandleShipPointerInput()
+        {
+            if (_heroActor == null || ShipCamera == null) return;
+            if (UIInputBlocker.IsWorldPointerBlocked || VitalCrystalHintOverlay.IsPointerOverInteractive()) return;
+
+            var mouse = Mouse.current;
+            if (mouse == null) return;
+
+            bool leftPressed = UIInputBlocker.WorldLeftPressedThisFrame();
+            bool leftHeld = UIInputBlocker.WorldLeftHeld();
+            if (!leftPressed && !leftHeld) return;
+
+            Vector2 screenPos = mouse.position.ReadValue();
+            Ray ray = ShipCamera.ScreenPointToRay(screenPos);
+
+            // 1) Clique direto em qualquer NPC, balcão, bigorna, elevador, console ou checkpoint:
+            //    abre imediatamente se perto, ou anda suavemente até ele e abre na chegada!
+            if (leftPressed && TryPickInteractableFromRay(ray, out InteractableSpot pickedSpot))
+            {
+                Vector2 heroXZ = new Vector2(_heroActor.position.x, _heroActor.position.z);
+                float distToSpot = Vector2.Distance(heroXZ, new Vector2(pickedSpot.WorldPos.x, pickedSpot.WorldPos.z));
+                if (distToSpot <= pickedSpot.EffectiveRadius(InteractionRadiusMeters))
+                {
+                    FaceHeroToward(pickedSpot.PromptWorldPos);
+                    ClearClickMoveTarget();
+                    pickedSpot.OnInteract?.Invoke();
+                    return;
+                }
+
+                if (ResolveApproachPointForSpot(pickedSpot, out Vector3 approachPos))
+                {
+                    _clickMoveTarget = approachPos;
+                    _hasClickMoveTarget = true;
+                    _pendingInteractSpot = pickedSpot;
+                    _clickMoveStuckTimer = 0f;
+                    _lastClickProgressPos = _heroActor.position;
+                    ShowClickTargetRing(approachPos);
+                    return;
+                }
+            }
+
+            // 2) Clique ou segurar botão esquerdo no piso da Nave -> Clique-para-Andar suave
+            if (TrySampleFloorPointFromRay(ray, out Vector3 floorHit))
+            {
+                if (_activeNavBounds == null) _activeNavBounds = MotherShipInteriorGridData.GetNavBounds(ActiveDeck);
+                if (MotherShipNavigationRules.ResolveClickDestinationWalkable(
+                        _activeNavBounds, floorHit.x, floorHit.z, MotherShipNavigationRules.DefaultAgentRadius,
+                        out float rx, out float rz, out float ry))
+                {
+                    Vector3 dest = new Vector3(rx, SampleShipGroundY(new Vector3(rx, ry, rz), ry), rz);
+                    _clickMoveTarget = dest;
+                    _hasClickMoveTarget = true;
+                    _pendingInteractSpot = null;
+                    _clickMoveStuckTimer = 0f;
+                    _lastClickProgressPos = _heroActor.position;
+                    if (leftPressed)
+                        ShowClickTargetRing(dest);
+                }
+            }
+        }
+
+        private bool TryPickInteractableFromRay(Ray ray, out InteractableSpot picked)
+        {
+            picked = null;
+            bool dwarfPresent = DwarfWorkshopConditionalGroup == null || DwarfWorkshopConditionalGroup.activeSelf;
+            float bestRayDist = float.MaxValue;
+
+            for (int i = 0; i < _interactables.Count; i++)
+            {
+                var spot = _interactables[i];
+                if (spot.Deck != ActiveDeck) continue;
+                if (spot.RequiresDwarf && !dwarfPresent) continue;
+
+                float hitRad = Mathf.Max(0.95f, spot.ClickPickRadius);
+                float rayDist;
+                if (DoesRayHitSphere(ray, spot.PromptWorldPos + Vector3.up * 0.75f, hitRad, out rayDist) && rayDist < bestRayDist)
+                {
+                    bestRayDist = rayDist;
+                    picked = spot;
+                }
+                if (DoesRayHitSphere(ray, spot.WorldPos + Vector3.up * 0.75f, hitRad, out rayDist) && rayDist < bestRayDist)
+                {
+                    bestRayDist = rayDist;
+                    picked = spot;
+                }
+
+                if (spot.ExtraClickAnchors != null)
+                {
+                    for (int a = 0; a < spot.ExtraClickAnchors.Length; a++)
+                    {
+                        if (DoesRayHitSphere(ray, spot.ExtraClickAnchors[a] + Vector3.up * 0.85f, hitRad, out rayDist) && rayDist < bestRayDist)
+                        {
+                            bestRayDist = rayDist;
+                            picked = spot;
+                        }
+                    }
+                }
+            }
+
+            return picked != null;
+        }
+
+        private static bool DoesRayHitSphere(Ray ray, Vector3 center, float radius, out float alongRayDist)
+        {
+            alongRayDist = float.MaxValue;
+            Vector3 toCenter = center - ray.origin;
+            float t = Vector3.Dot(toCenter, ray.direction);
+            if (t < 0.1f) return false;
+            Vector3 closest = ray.origin + ray.direction * t;
+            float sqrDist = (closest - center).sqrMagnitude;
+            if (sqrDist <= radius * radius)
+            {
+                alongRayDist = t;
+                return true;
+            }
+            return false;
+        }
+
+        private bool TrySampleFloorPointFromRay(Ray ray, out Vector3 worldPoint)
+        {
+            // Usa plano do piso atual para manter precisão absoluta mesmo atrás de arcos, colunas ou janelas transparentes
+            Plane floorPlane = new Plane(Vector3.up, new Vector3(0f, _currentFloorY, 0f));
+            if (floorPlane.Raycast(ray, out float enter) && enter > 0.2f && enter < 80f)
+            {
+                worldPoint = ray.GetPoint(enter);
+                return true;
+            }
+            worldPoint = Vector3.zero;
+            return false;
+        }
+
+        private bool ResolveApproachPointForSpot(InteractableSpot spot, out Vector3 approachPos)
+        {
+            approachPos = spot.WorldPos;
+            if (_activeNavBounds == null) _activeNavBounds = MotherShipInteriorGridData.GetNavBounds(ActiveDeck);
+            if (MotherShipNavigationRules.ResolveClickDestinationWalkable(
+                    _activeNavBounds, spot.WorldPos.x, spot.WorldPos.z, MotherShipNavigationRules.DefaultAgentRadius,
+                    out float rx, out float rz, out float ry))
+            {
+                approachPos = new Vector3(rx, SampleShipGroundY(new Vector3(rx, ry, rz), ry), rz);
+                return true;
+            }
+            return false;
+        }
+
+        private void FaceHeroToward(Vector3 worldTarget)
+        {
+            if (_heroActor == null) return;
+            Vector3 look = worldTarget - _heroActor.position;
+            look.y = 0f;
+            if (look.sqrMagnitude > 0.001f)
+                _heroActor.rotation = Quaternion.LookRotation(look.normalized, Vector3.up);
+        }
+
+        private void UpdateHeroMovementAndClickNavigation(float dt)
         {
             Vector2 move = DesktopInputRouter.GetMoveVector();
             bool isSprinting = DesktopInputRouter.IsSprintHeld();
-            StepHeroWalkRelativeToFixedCamera(move, dt, isSprinting);
+            bool isWalking = !isSprinting && GameInputBindings.IsHeld(GameInputAction.Walk);
+
+            // Teclado/Controle sempre assume controle imediato e cancela Clique-para-Andar
+            if (move.sqrMagnitude > 0.001f)
+            {
+                ClearClickMoveTarget();
+                StepHeroWalkRelativeToFixedCamera(move, dt, isSprinting, isWalking);
+                return;
+            }
+
+            if (_hasClickMoveTarget && _heroActor != null)
+            {
+                Vector3 toTarget = _clickMoveTarget - _heroActor.position;
+                toTarget.y = 0f;
+                float dist = toTarget.magnitude;
+
+                // Se estamos andando até um interagível e já entramos no raio dele, abre na hora!
+                if (_pendingInteractSpot != null)
+                {
+                    Vector2 heroXZ = new Vector2(_heroActor.position.x, _heroActor.position.z);
+                    float spotDist = Vector2.Distance(heroXZ, new Vector2(_pendingInteractSpot.WorldPos.x, _pendingInteractSpot.WorldPos.z));
+                    if (spotDist <= Mathf.Min(_pendingInteractSpot.EffectiveRadius(InteractionRadiusMeters) * 0.85f, 2.35f) ||
+                        dist <= ClickArriveDistanceMeters)
+                    {
+                        var spotToOpen = _pendingInteractSpot;
+                        FaceHeroToward(spotToOpen.PromptWorldPos);
+                        ClearClickMoveTarget();
+                        HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(
+                            _heroRig?.AnimatorController, Vector3.zero, _currentFloorY, dt, false, HeroMoveSpeed);
+                        spotToOpen.OnInteract?.Invoke();
+                        return;
+                    }
+                }
+                else if (dist <= ClickArriveDistanceMeters)
+                {
+                    ClearClickMoveTarget();
+                    StepHeroWalkRelativeToFixedCamera(Vector2.zero, dt, false, false);
+                    return;
+                }
+
+                Vector3 worldDir = toTarget / Mathf.Max(0.001f, dist);
+                float speedScale = isSprinting ? SprintSpeedMultiplier : (isWalking ? WalkSpeedMultiplier : 1f);
+                StepHeroAlongWorldDirection(worldDir, dt, isSprinting, speedScale, maxStepLength: dist);
+
+                // Proteção anti-travamento se o alvo estiver atrás de um obstáculo fechado
+                float moved = Vector2.Distance(
+                    new Vector2(_heroActor.position.x, _heroActor.position.z),
+                    new Vector2(_lastClickProgressPos.x, _lastClickProgressPos.z));
+                if (moved > 0.04f)
+                {
+                    _lastClickProgressPos = _heroActor.position;
+                    _clickMoveStuckTimer = 0f;
+                }
+                else
+                {
+                    _clickMoveStuckTimer += dt;
+                    if (_clickMoveStuckTimer > 0.45f)
+                    {
+                        var fallbackSpot = _pendingInteractSpot;
+                        ClearClickMoveTarget();
+                        if (fallbackSpot != null)
+                        {
+                            Vector2 heroXZ = new Vector2(_heroActor.position.x, _heroActor.position.z);
+                            float spotDist = Vector2.Distance(heroXZ, new Vector2(fallbackSpot.WorldPos.x, fallbackSpot.WorldPos.z));
+                            if (spotDist <= fallbackSpot.EffectiveRadius(InteractionRadiusMeters))
+                            {
+                                FaceHeroToward(fallbackSpot.PromptWorldPos);
+                                fallbackSpot.OnInteract?.Invoke();
+                            }
+                        }
+                    }
+                }
+                return;
+            }
+
+            StepHeroWalkRelativeToFixedCamera(Vector2.zero, dt, isSprinting, isWalking);
         }
 
-        private void StepHeroWalkRelativeToFixedCamera(Vector2 move, float dt, bool isSprinting)
+        private void StepHeroWalkRelativeToFixedCamera(Vector2 move, float dt, bool isSprinting, bool isWalking = false)
         {
             if (_heroActor == null || ShipCamera == null) return;
+            if (_activeNavBounds == null) _activeNavBounds = MotherShipInteriorGridData.GetNavBounds(ActiveDeck);
+
+            Vector3 worldDir = Vector3.zero;
+            if (move.sqrMagnitude > 0.001f)
+            {
+                Vector3 fwd = ShipCamera.transform.forward;
+                if (MotherShipNavigationRules.ComputeCameraRelativePlanarDirection(
+                        fwd.x, fwd.z, move.x, move.y, out float dirX, out float dirZ))
+                {
+                    worldDir = new Vector3(dirX, 0f, dirZ);
+                }
+            }
+
+            float speedScale = isSprinting ? SprintSpeedMultiplier : (isWalking ? WalkSpeedMultiplier : 1f);
+            StepHeroAlongWorldDirection(worldDir, dt, isSprinting, speedScale, maxStepLength: float.MaxValue);
+        }
+
+        private void StepHeroAlongWorldDirection(Vector3 worldDir, float dt, bool isSprinting, float speedScale, float maxStepLength)
+        {
+            if (_heroActor == null) return;
             if (_activeNavBounds == null) _activeNavBounds = MotherShipInteriorGridData.GetNavBounds(ActiveDeck);
 
             float footOffset = _heroRig != null ? _heroRig.FootOffsetY : 0f;
             Vector3 actualVelocity = Vector3.zero;
 
-            // Recupera posição se por acaso o herói cair fora dos limites caminháveis
+            // Recupera posição se por acaso o herói ficar fora dos limites caminháveis
             Vector3 currentFlatPos = new Vector3(_heroActor.position.x, _currentFloorY, _heroActor.position.z);
-            if (!IsPointWalkableOnActiveDeck(currentFlatPos, out _))
+            if (!IsPointWalkableOnActiveDeck(currentFlatPos, out float curNavY))
             {
-                if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(currentFlatPos, IsPointWalkableOnActiveDeck, out Vector3 snapped, out float snapY))
+                if (MotherShipNavigationRules.ResolveClickDestinationWalkable(
+                        _activeNavBounds, currentFlatPos.x, currentFlatPos.z, MotherShipNavigationRules.DefaultAgentRadius,
+                        out float rx, out float rz, out float ry))
                 {
-                    float realY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(snapped, snapY, _heroActor, null);
+                    float realY = SampleShipGroundY(new Vector3(rx, ry, rz), ry);
                     _currentFloorY = realY;
-                    currentFlatPos = new Vector3(snapped.x, realY, snapped.z);
-                    _heroActor.position = new Vector3(snapped.x, realY + footOffset, snapped.z);
+                    currentFlatPos = new Vector3(rx, realY, rz);
+                    _heroActor.position = new Vector3(rx, realY + footOffset, rz);
                 }
             }
 
-            if (move.sqrMagnitude > 0.001f)
+            if (worldDir.sqrMagnitude > 0.0004f)
             {
-                Vector3 fwd = ShipCamera.transform.forward;
-                fwd.y = 0f;
-                if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.forward;
-                fwd.Normalize();
-                Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+                float spd = HeroMoveSpeed * Mathf.Clamp(speedScale, 0.35f, 1.6f);
+                float stepDist = Mathf.Min(spd * dt, maxStepLength);
+                Vector3 normDir = worldDir.normalized;
+                float dx = normDir.x * stepDist;
+                float dz = normDir.z * stepDist;
 
-                Vector3 moveDir = fwd * move.y + right * move.x;
-                if (moveDir.sqrMagnitude > 1f) moveDir.Normalize();
-
-                float spd = isSprinting ? HeroMoveSpeed * 1.38f : HeroMoveSpeed;
-                Vector3 desiredDelta = moveDir * (spd * dt);
-
-                if (HeroRuntimeSpawnAndLocomotion.TryMoveWithSlide(currentFlatPos, desiredDelta, IsPointWalkableOnActiveDeck, out Vector3 nextPos, out float navFloorY))
+                if (MotherShipNavigationRules.ComputeSmartSlideStep(
+                        _activeNavBounds,
+                        currentFlatPos.x, currentFlatPos.z,
+                        dx, dz,
+                        MotherShipNavigationRules.DefaultAgentRadius,
+                        out float nextX, out float nextZ, out float navFloorY))
                 {
-                    float realY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(nextPos, navFloorY, _heroActor, null);
-                    Vector3 stepFlat = new Vector3(nextPos.x - currentFlatPos.x, 0f, nextPos.z - currentFlatPos.z);
+                    Vector3 nextFlat = new Vector3(nextX, navFloorY, nextZ);
+                    float realY = SampleShipGroundY(nextFlat, navFloorY);
+                    Vector3 stepFlat = new Vector3(nextX - currentFlatPos.x, 0f, nextZ - currentFlatPos.z);
                     if (dt > 0.0001f)
                         actualVelocity = stepFlat / dt;
 
                     _currentFloorY = Mathf.Lerp(_currentFloorY, realY, Mathf.Clamp01(dt * 18f));
-                    _heroActor.position = new Vector3(nextPos.x, _currentFloorY + footOffset, nextPos.z);
+                    _heroActor.position = new Vector3(nextX, _currentFloorY + footOffset, nextZ);
 
-                    Vector3 lookDir = stepFlat.sqrMagnitude > 0.0001f ? stepFlat.normalized : moveDir.normalized;
-                    if (lookDir.sqrMagnitude > 0.001f)
-                    {
-                        _heroActor.rotation = Quaternion.Slerp(
-                            _heroActor.rotation,
-                            Quaternion.LookRotation(lookDir, Vector3.up),
-                            Mathf.Clamp01(dt * 14f));
-                    }
+                    Vector3 lookDir = stepFlat.sqrMagnitude > 0.00004f ? stepFlat.normalized : normDir;
+                    _heroActor.rotation = Quaternion.Slerp(
+                        _heroActor.rotation,
+                        Quaternion.LookRotation(lookDir, Vector3.up),
+                        Mathf.Clamp01(dt * 15f));
+                }
+                else
+                {
+                    // Mesmo encostado em uma parede/balcão, vira suavemente para onde o jogador aponta
+                    _heroActor.rotation = Quaternion.Slerp(
+                        _heroActor.rotation,
+                        Quaternion.LookRotation(normDir, Vector3.up),
+                        Mathf.Clamp01(dt * 12f));
                 }
             }
             else
             {
-                float realY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(currentFlatPos, _currentFloorY, _heroActor, null);
+                float realY = SampleShipGroundY(currentFlatPos, curNavY > 0.001f ? curNavY : _currentFloorY);
                 _currentFloorY = Mathf.Lerp(_currentFloorY, realY, Mathf.Clamp01(dt * 12f));
                 _heroActor.position = new Vector3(_heroActor.position.x, _currentFloorY + footOffset, _heroActor.position.z);
             }
@@ -583,28 +963,118 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private void UpdateSmartShipCamera(float dt, bool instant)
+        {
+            if (ShipCamera == null || !_hasDeckCameraAnchor || _heroActor == null) return;
+
+            // Zoom suave pela roda do mouse ou analógico direito (±6° em torno do FOV calibrado do cômodo)
+            if (!instant && !UIInputBlocker.IsWorldPointerBlocked)
+            {
+                float zoomDelta = DesktopInputRouter.GetCameraZoomDelta(dt);
+                if (Mathf.Abs(zoomDelta) > 0.0001f)
+                    _cameraZoomOffsetDeg = Mathf.Clamp(_cameraZoomOffsetDeg - zoomDelta * 5.5f, -6f, 6f);
+            }
+
+            // Acompanhamento sutil e cinematográfico mantendo o enquadramento calibrado e WASD 100% intuitivo
+            Vector3 heroOffset = _heroActor.position - _deckBaseCamTarget;
+            heroOffset.y = 0f;
+
+            Vector3 targetFollow = new Vector3(
+                Mathf.Clamp(heroOffset.x * 0.28f, -1.65f, 1.65f),
+                0f,
+                Mathf.Clamp(heroOffset.z * 0.20f, -1.25f, 1.25f));
+
+            Vector3 camFollow = new Vector3(
+                Mathf.Clamp(heroOffset.x * 0.14f, -0.85f, 0.85f),
+                0f,
+                Mathf.Clamp(heroOffset.z * 0.10f, -0.65f, 0.65f));
+
+            Vector3 desiredCamPos = _deckBaseCamPos + camFollow;
+            Vector3 desiredLookTarget = _deckBaseCamTarget + targetFollow;
+            float desiredFov = Mathf.Clamp(_deckBaseFov + _cameraZoomOffsetDeg, 24f, 52f);
+
+            if (instant || dt <= 0.0001f)
+            {
+                ShipCamera.transform.position = desiredCamPos;
+                ShipCamera.transform.LookAt(desiredLookTarget, Vector3.up);
+                ShipCamera.fieldOfView = desiredFov;
+            }
+            else
+            {
+                float t = Mathf.Clamp01(dt * 5.5f);
+                ShipCamera.transform.position = Vector3.Lerp(ShipCamera.transform.position, desiredCamPos, t);
+                Quaternion desiredRot = Quaternion.LookRotation((desiredLookTarget - ShipCamera.transform.position).normalized, Vector3.up);
+                ShipCamera.transform.rotation = Quaternion.Slerp(ShipCamera.transform.rotation, desiredRot, t);
+                ShipCamera.fieldOfView = Mathf.Lerp(ShipCamera.fieldOfView, desiredFov, Mathf.Clamp01(dt * 7.5f));
+            }
+        }
+
+        private void ShowClickTargetRing(Vector3 worldPos)
+        {
+            if (_clickTargetRing == null)
+            {
+                _clickTargetRing = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                _clickTargetRing.name = "MotherShip_ClickTargetRing";
+                var col = _clickTargetRing.GetComponent<Collider>();
+                if (col != null)
+                {
+                    if (Application.isPlaying) Destroy(col);
+                    else DestroyImmediate(col);
+                }
+                var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+                _clickTargetRingMat = new Material(shader);
+                _clickTargetRingMat.color = new Color(0.28f, 0.92f, 1.0f, 0.65f);
+                var r = _clickTargetRing.GetComponent<Renderer>();
+                if (r != null) r.sharedMaterial = _clickTargetRingMat;
+            }
+            _clickRingPulse = 0f;
+            _clickTargetRing.transform.position = new Vector3(worldPos.x, worldPos.y + 0.03f, worldPos.z);
+            _clickTargetRing.transform.localScale = new Vector3(0.55f, 0.01f, 0.55f);
+            _clickTargetRing.SetActive(true);
+        }
+
+        private void UpdateClickTargetRingVisual(float dt)
+        {
+            if (_clickTargetRing == null || !_clickTargetRing.activeSelf) return;
+            if (!_hasClickMoveTarget)
+            {
+                _clickTargetRing.SetActive(false);
+                return;
+            }
+            _clickRingPulse += dt * 4.5f;
+            float s = 0.48f + Mathf.Sin(_clickRingPulse) * 0.08f;
+            _clickTargetRing.transform.localScale = new Vector3(s, 0.01f, s);
+        }
+
         private bool IsPointWalkableOnActiveDeck(Vector3 worldPos, out float floorY)
         {
             if (_activeNavBounds == null)
                 _activeNavBounds = MotherShipInteriorGridData.GetNavBounds(ActiveDeck);
-            return _activeNavBounds.IsWorldPointWalkable(worldPos.x, worldPos.z, out floorY, 0.35f);
+            return _activeNavBounds.IsWorldPointWalkable(worldPos.x, worldPos.z, out floorY, MotherShipNavigationRules.DefaultAgentRadius);
         }
 
-        private void CheckNearestInteraction()
+        /// <summary>
+        /// Dispara a interação do ponto mais próximo atual (usado em testes EditMode e acessibilidade).
+        /// </summary>
+        public bool TryInteractNearestForTest()
         {
-            if (_promptText == null || _heroActor == null) return;
+            CheckNearestInteraction(allowInputTrigger: false);
+            if (_currentNearestSpot == null) return false;
+            _currentNearestSpot.OnInteract?.Invoke();
+            return true;
+        }
 
-            string move = GameInputBindings.KeycapOf(GameInputAction.MoveForward)
-                + GameInputBindings.KeycapOf(GameInputAction.MoveLeft)
-                + GameInputBindings.KeycapOf(GameInputAction.MoveBack)
-                + GameInputBindings.KeycapOf(GameInputAction.MoveRight);
-            string deckHint = DesktopInputRouter.IsUsingGamepad
-                ? $"Analógico Esq: Andar  |  {DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraLeft)}/{DesktopInputRouter.GetGlyphLabel(DesktopActionGlyph.CameraRight)}: Andar"
-                : $"[{move}]: Andar  |  [1] Comando  [2] Máquinas  [3] Quartos";
+        private void CheckNearestInteraction(bool allowInputTrigger = true)
+        {
+            if (_heroActor == null)
+            {
+                _currentNearestSpot = null;
+                return;
+            }
 
             bool dwarfPresent = DwarfWorkshopConditionalGroup == null || DwarfWorkshopConditionalGroup.activeSelf;
             InteractableSpot nearest = null;
-            float bestDist = InteractionRadiusMeters;
+            float bestNormalizedDist = float.MaxValue;
 
             Vector2 heroXZ = new Vector2(_heroActor.position.x, _heroActor.position.z);
             for (int i = 0; i < _interactables.Count; i++)
@@ -613,33 +1083,70 @@ namespace PlanetDiscover.Presentation
                 if (spot.Deck != ActiveDeck) continue;
                 if (spot.RequiresDwarf && !dwarfPresent) continue;
 
+                float radius = spot.EffectiveRadius(InteractionRadiusMeters);
                 float d = Vector2.Distance(heroXZ, new Vector2(spot.WorldPos.x, spot.WorldPos.z));
-                if (d <= bestDist)
+                // Também considera proximidade direta às âncoras 3D (ex.: Anão, Balcão ou Bigorna)
+                if (spot.ExtraClickAnchors != null)
                 {
-                    bestDist = d;
-                    nearest = spot;
+                    for (int a = 0; a < spot.ExtraClickAnchors.Length; a++)
+                    {
+                        float da = Vector2.Distance(heroXZ, new Vector2(spot.ExtraClickAnchors[a].x, spot.ExtraClickAnchors[a].z));
+                        if (da < d) d = da;
+                    }
+                }
+
+                if (d <= radius)
+                {
+                    float norm = d / Mathf.Max(0.1f, radius);
+                    if (norm < bestNormalizedDist)
+                    {
+                        bestNormalizedDist = norm;
+                        nearest = spot;
+                    }
                 }
             }
 
-            _promptText.text = nearest != null
-                ? deckHint
-                : $"{deckHint}   |   Aproxime-se de um console, porta ou NPC para interagir";
+            _currentNearestSpot = nearest;
+
+            if (_promptText != null)
+            {
+                string move = GameInputBindings.KeycapOf(GameInputAction.MoveForward)
+                    + GameInputBindings.KeycapOf(GameInputAction.MoveLeft)
+                    + GameInputBindings.KeycapOf(GameInputAction.MoveBack)
+                    + GameInputBindings.KeycapOf(GameInputAction.MoveRight);
+                string deckHint = DesktopInputRouter.IsUsingGamepad
+                    ? "Analógico Esq: Andar  |  A/X: Interagir"
+                    : $"[{move}] ou Clique: Andar  |  [1] Comando  [2] Máquinas  [3] Quartos";
+                _promptText.text = nearest != null
+                    ? deckHint
+                    : $"{deckHint}   |   Aproxime-se ou clique em um console, elevador ou NPC";
+            }
 
             // TRAVA: ponto com prompt precisa de algo 3D em cima (console/porta/NPC); erro alto 1× (editor/dev build)
             if (nearest != null)
                 InteractableVisualGuard.VerifyRuntimePoint(gameObject.scene, nearest.Id, nearest.WorldPos, ShipSpotVisualRadiusMeters, "nave " + ActiveDeck);
 
-            if (nearest != null && DesktopInputRouter.WasInteractOrConfirmPressed())
+            if (allowInputTrigger && nearest != null && !UIInputBlocker.AreConfirmKeysBlocked && DesktopInputRouter.WasInteractOrConfirmPressed())
+            {
+                ClearClickMoveTarget();
+                FaceHeroToward(nearest.PromptWorldPos);
                 nearest.OnInteract?.Invoke();
+                return;
+            }
 
             _shipPromptClick = nearest != null ? nearest.OnInteract : null;
             if (_hudCanvas != null)
             {
-                Font font = _promptText != null ? _promptText.font : null;
-                _worldPrompt.Ensure(_hudCanvas.transform, font, () => _shipPromptClick?.Invoke());
-                bool show = nearest != null;
+                Font font = _hudFont != null ? _hudFont : (_promptText != null ? _promptText.font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
+                _worldPrompt.Ensure(_hudCanvas.transform, font, () =>
+                {
+                    ClearClickMoveTarget();
+                    _shipPromptClick?.Invoke();
+                });
+                bool show = nearest != null && !IsAnyModalOpen;
                 string text = show ? WorldInteractPromptView.CurrentInteractText(nearest.Label, socketIsName: false) : "";
-                Vector3 world = show ? nearest.WorldPos + Vector3.up * WorldInteractPromptView.WorldHeightOffset : Vector3.zero;
+                Vector3 anchor = show ? nearest.PromptWorldPos : Vector3.zero;
+                Vector3 world = show ? anchor + Vector3.up * WorldInteractPromptView.WorldHeightOffset : Vector3.zero;
                 _worldPrompt.Tick(ShipCamera != null ? ShipCamera : Camera.main, world, text, show, Time.unscaledDeltaTime);
             }
         }
@@ -651,6 +1158,17 @@ namespace PlanetDiscover.Presentation
         {
             _interactables.Clear();
             var sockets = MotherShipInteriorGridData.GetAllSockets();
+
+            Vector3 dwarfNpcPos = new Vector3(MotherShipInteriorGridData.Deck2OffsetX - 4.98f, 0.3644f, 8.55f);
+            Vector3 dwarfCounterPos = new Vector3(MotherShipInteriorGridData.Deck2OffsetX - 4.42f, 0.3644f, 8.55f);
+            Vector3 dwarfAnvilPos = new Vector3(MotherShipInteriorGridData.Deck2OffsetX - 4.58f, 0.3644f, 6.15f);
+            foreach (var s in sockets)
+            {
+                if (s.SocketId == "Socket_L2_DwarfNpc3D") dwarfNpcPos = ResolveSocketWorldPos(s);
+                else if (s.SocketId == "Socket_L2_DwarfCounter3D") dwarfCounterPos = ResolveSocketWorldPos(s);
+                else if (s.SocketId == "Socket_L2_DwarfAnvil3D") dwarfAnvilPos = ResolveSocketWorldPos(s);
+            }
+
             foreach (var s in sockets)
             {
                 Vector3 pos = ResolveSocketWorldPos(s);
@@ -662,6 +1180,8 @@ namespace PlanetDiscover.Presentation
                             Id = s.SocketId,
                             Deck = MotherShipDeckLevel.Level1_Cockpit,
                             WorldPos = pos,
+                            PromptWorldPos = pos,
+                            ClickPickRadius = 1.65f,
                             Label = "Abrir Mapa Estelar Holográfico (Viajar para Planetas)",
                             OnInteract = OpenStarMapTravelModal
                         });
@@ -673,6 +1193,8 @@ namespace PlanetDiscover.Presentation
                             Id = s.SocketId,
                             Deck = MotherShipDeckLevel.Level1_Cockpit,
                             WorldPos = pos,
+                            PromptWorldPos = pos,
+                            ClickPickRadius = 1.50f,
                             Label = "Console de Comando (Mapa Estelar & Rota Orbital)",
                             OnInteract = OpenStarMapTravelModal
                         });
@@ -684,8 +1206,10 @@ namespace PlanetDiscover.Presentation
                             Id = s.SocketId,
                             Deck = MotherShipDeckLevel.Level1_Cockpit,
                             WorldPos = pos,
-                            Label = "Elevador -> Descer para Sala de Máquinas (Nível 2)",
-                            OnInteract = () => SwitchToDeck(MotherShipDeckLevel.Level2_EngineRoom)
+                            PromptWorldPos = pos,
+                            ClickPickRadius = 1.65f,
+                            Label = "Elevador da Nave (Escolher Andar: 1 · 2 · 3)",
+                            OnInteract = OpenElevatorDeckSelectorModal
                         });
                         break;
 
@@ -695,8 +1219,12 @@ namespace PlanetDiscover.Presentation
                             Id = s.SocketId,
                             Deck = MotherShipDeckLevel.Level2_EngineRoom,
                             WorldPos = pos,
+                            PromptWorldPos = dwarfCounterPos + Vector3.up * 0.28f,
+                            CustomInteractionRadius = DwarfInteractionRadiusMeters,
+                            ClickPickRadius = 1.65f,
+                            ExtraClickAnchors = new[] { dwarfNpcPos, dwarfCounterPos, dwarfAnvilPos },
                             RequiresDwarf = true,
-                            Label = "Falar com O Anão (Loja 0% Juros & Ferreiro +0 → +11)",
+                            Label = "Falar com O Anão (Loja & Ferreiro +0 → +11)",
                             OnInteract = OpenDwarfWorkshopModal
                         });
                         break;
@@ -707,7 +1235,9 @@ namespace PlanetDiscover.Presentation
                             Id = s.SocketId,
                             Deck = MotherShipDeckLevel.Level2_EngineRoom,
                             WorldPos = pos,
-                            Label = "Checkpoint da Nave (4 Slots de Save + Cura 100%)",
+                            PromptWorldPos = pos,
+                            ClickPickRadius = 1.45f,
+                            Label = "Checkpoint da Nave (Salvar nos 4 Slots)",
                             OnInteract = OpenShipCheckpointModal
                         });
                         break;
@@ -718,6 +1248,9 @@ namespace PlanetDiscover.Presentation
                             Id = s.SocketId,
                             Deck = MotherShipDeckLevel.Level2_EngineRoom,
                             WorldPos = pos,
+                            PromptWorldPos = pos + Vector3.up * 0.40f,
+                            CustomInteractionRadius = 3.85f,
+                            ClickPickRadius = 1.85f,
                             Label = "Inspecionar Núcleo / Reator Quântico da Nave",
                             OnInteract = ShowReactorCoreStatus
                         });
@@ -729,8 +1262,10 @@ namespace PlanetDiscover.Presentation
                             Id = s.SocketId,
                             Deck = MotherShipDeckLevel.Level2_EngineRoom,
                             WorldPos = pos,
-                            Label = "Elevador -> Subir para Ponte de Comando (Nível 1)",
-                            OnInteract = () => SwitchToDeck(MotherShipDeckLevel.Level1_Cockpit)
+                            PromptWorldPos = pos,
+                            ClickPickRadius = 1.65f,
+                            Label = "Elevador da Nave (Escolher Andar: 1 · 2 · 3)",
+                            OnInteract = OpenElevatorDeckSelectorModal
                         });
                         break;
 
@@ -740,6 +1275,8 @@ namespace PlanetDiscover.Presentation
                             Id = s.SocketId,
                             Deck = MotherShipDeckLevel.Level3_CrewQuarters,
                             WorldPos = pos,
+                            PromptWorldPos = pos,
+                            ClickPickRadius = 1.50f,
                             Label = "Cozinha & Cafeteira (Conversas da Tripulação)",
                             OnInteract = () => RestAndTriggerCrewInteraction("Cozinha da Tripulação", playSceneFirst: false, heals: false)
                         });
@@ -751,6 +1288,8 @@ namespace PlanetDiscover.Presentation
                             Id = s.SocketId,
                             Deck = MotherShipDeckLevel.Level3_CrewQuarters,
                             WorldPos = pos,
+                            PromptWorldPos = pos,
+                            ClickPickRadius = 1.50f,
                             Label = "Mesa de Refeições (Conversas & Banters da Tripulação)",
                             OnInteract = () => RestAndTriggerCrewInteraction("Refeitório da Nave-Mãe", playSceneFirst: true, heals: false)
                         });
@@ -762,6 +1301,8 @@ namespace PlanetDiscover.Presentation
                             Id = s.SocketId,
                             Deck = MotherShipDeckLevel.Level3_CrewQuarters,
                             WorldPos = pos,
+                            PromptWorldPos = pos,
+                            ClickPickRadius = 1.50f,
                             Label = "Quarto do Capitão (Descansar 100% HP/MP)",
                             OnInteract = () => RestAndTriggerCrewInteraction("Quarto do Capitão", playSceneFirst: true)
                         });
@@ -773,6 +1314,8 @@ namespace PlanetDiscover.Presentation
                             Id = s.SocketId,
                             Deck = MotherShipDeckLevel.Level3_CrewQuarters,
                             WorldPos = pos,
+                            PromptWorldPos = pos,
+                            ClickPickRadius = 1.50f,
                             Label = "Cabines de Korr & Heróis Lendários (Conversas & Descanso)",
                             OnInteract = () => RestAndTriggerCrewInteraction("Cabines da Tripulação", playSceneFirst: true)
                         });
@@ -784,17 +1327,62 @@ namespace PlanetDiscover.Presentation
                             Id = s.SocketId,
                             Deck = MotherShipDeckLevel.Level3_CrewQuarters,
                             WorldPos = pos,
-                            Label = "Elevador -> Voltar para Sala de Máquinas (Nível 2)",
-                            OnInteract = () => SwitchToDeck(MotherShipDeckLevel.Level2_EngineRoom)
+                            PromptWorldPos = pos,
+                            ClickPickRadius = 1.65f,
+                            Label = "Elevador da Nave (Escolher Andar: 1 · 2 · 3)",
+                            OnInteract = OpenElevatorDeckSelectorModal
                         });
                         break;
                 }
             }
         }
 
+        private void OpenElevatorDeckSelectorModal()
+        {
+            ClearClickMoveTarget();
+            if (_elevatorOverlay == null)
+            {
+                // Fallback seguro quando sem HUD (ex.: cena headless)
+                int next = ((int)ActiveDeck + 1) > 3 ? 1 : ((int)ActiveDeck + 1);
+                SwitchToDeck((MotherShipDeckLevel)next);
+                return;
+            }
+
+            RefreshElevatorDeckButtons();
+            _elevatorOverlay.SetActive(true);
+            _worldPrompt.Hide(1f);
+            UIInputBlocker.SetModalOpen(ModalGateOwner, true);
+        }
+
+        private void RefreshElevatorDeckButtons()
+        {
+            string[] titles =
+            {
+                "[1] NÍVEL 1 — PONTE DE COMANDO (Mapa Estelar & Viagem)",
+                "[2] NÍVEL 2 — SALA DE MÁQUINAS & OFICINA DO ANÃO (Loja, Ferreiro & Save)",
+                "[3] NÍVEL 3 — COZINHA & QUARTOS DA TRIPULAÇÃO (Descanso 100% & Conversas)"
+            };
+
+            for (int i = 0; i < 3; i++)
+            {
+                bool isCurrent = (int)ActiveDeck == (i + 1);
+                if (_elevatorDeckButtonLabels[i] != null)
+                {
+                    string baseTitle = PlanetDiscover.Core.LocalizationCatalog.TranslateText(titles[i]);
+                    string curTag = PlanetDiscover.Core.LocalizationCatalog.TranslateText("[ANDAR ATUAL]");
+                    _elevatorDeckButtonLabels[i].text = isCurrent ? $"{baseTitle}   {curTag}" : baseTitle;
+                }
+                if (_elevatorDeckButtonBgs[i] != null)
+                    _elevatorDeckButtonBgs[i].color = isCurrent
+                        ? new Color(0.14f, 0.42f, 0.56f, 0.96f)
+                        : new Color(0.10f, 0.16f, 0.26f, 0.96f);
+            }
+        }
+
         private void OpenDwarfWorkshopModal()
         {
             if (_session == null) return;
+            ClearClickMoveTarget();
             bool abandoned = _session.CenarioCBossDilemma != null && _session.CenarioCBossDilemma.KorrCityAbandoned;
             if (abandoned)
             {
@@ -817,6 +1405,8 @@ namespace PlanetDiscover.Presentation
             EnsureUiHostAndModals();
             _dwarfModal.BindSession(_session);
             _dwarfModal.Open(DwarfModalView.ChoiceHub);
+            _worldPrompt.Hide(1f);
+            UIInputBlocker.SetModalOpen(ModalGateOwner, true);
         }
 
         private void OpenShipCheckpointModal()
@@ -1639,6 +2229,7 @@ namespace PlanetDiscover.Presentation
         private void BuildShipHudAndOverlays()
         {
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _hudFont = font;
             var cGo = new GameObject("MotherShipFixedCameraHud");
             cGo.transform.SetParent(transform, false);
             _hudCanvas = cGo.AddComponent<Canvas>();
@@ -1719,6 +2310,35 @@ namespace PlanetDiscover.Presentation
                 new Vector2(0f, -15f), new Vector2(800f, 300f));
             _dialogueBodyText.alignment = TextAnchor.UpperLeft;
             _dialogueOverlay.SetActive(false);
+
+            // Modal Seletor de Andar do Elevador (Nível 1 / Nível 2 / Nível 3)
+            _elevatorOverlay = BuildModalFrame(cGo.transform, "MotherShipElevatorOverlay", "ELEVADOR DA NAVE-MÃE — SELECIONE O ANDAR",
+                font, new Vector2(760f, 350f), () => _elevatorOverlay.SetActive(false), out Transform elevPanel);
+            MotherShipDeckLevel[] deckTargets =
+            {
+                MotherShipDeckLevel.Level1_Cockpit,
+                MotherShipDeckLevel.Level2_EngineRoom,
+                MotherShipDeckLevel.Level3_CrewQuarters
+            };
+            for (int i = 0; i < 3; i++)
+            {
+                var targetDeck = deckTargets[i];
+                var btnGo = new GameObject($"BtnDeck_{i + 1}");
+                btnGo.transform.SetParent(elevPanel, false);
+                var brt = btnGo.AddComponent<RectTransform>();
+                brt.anchoredPosition = new Vector2(0f, 62f - i * 82f);
+                brt.sizeDelta = new Vector2(680f, 62f);
+                var bg = btnGo.AddComponent<Image>();
+                bg.color = new Color(0.10f, 0.16f, 0.26f, 0.96f);
+                var btn = btnGo.AddComponent<Button>();
+                btn.onClick.AddListener(() => SwitchToDeck(targetDeck));
+                var lbl = CreateText(btnGo.transform, "Lbl", "", font, 16, Color.white, Vector2.zero, new Vector2(650f, 54f));
+                lbl.alignment = TextAnchor.MiddleLeft;
+                _elevatorDeckButtonBgs[i] = bg;
+                _elevatorDeckButtonLabels[i] = lbl;
+            }
+            RefreshElevatorDeckButtons();
+            _elevatorOverlay.SetActive(false);
         }
 
         private GameObject BuildModalFrame(Transform parent, string name, string title, Font font, Vector2 size, Action onClose, out Transform panelOut)

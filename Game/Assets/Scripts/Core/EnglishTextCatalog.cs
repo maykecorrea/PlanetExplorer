@@ -1004,7 +1004,16 @@ namespace PlanetDiscover.Core
             ["Selecione uma criatura para inspecionar."] = "Select a creature to inspect.",
 
             // --- Desabamento Pós-Boss Cenário C, Dilema da Porta, Evacuação com O Anão (25s) & Minimapa ---
+            ["✦  DECISÃO CRÍTICA  ✦"] = "✦  CRITICAL DECISION  ✦",
+            ["✦  ALERTA DE DESABAMENTO  ✦"] = "✦  CAVERN COLLAPSE ALERT  ✦",
+            ["DESABAMENTO! SAIA DA CAVERNA:"] = "CAVERN COLLAPSE! ESCAPE NOW:",
             ["A CAVERNA ESTÁ DESMORONANDO! O QUE VOCÊ VAI FAZER?"] = "THE CAVERN IS COLLAPSING! WHAT WILL YOU DO?",
+            ["SALVAR TODOS DA VILA DE KOOR E TER QUE DAR A VOLTA"] = "SAVE EVERYONE IN KOOR VILLAGE AND TURN BACK",
+            ["A saída da frente fecha — volte à cidade, fale com O Anão e saia pela entrada em 25s"] = "The front exit collapses — run back to the city, talk to The Dwarf and escape via the entrance in 25s",
+            ["SAIR O MAIS RÁPIDO POSSÍVEL DA CAVERNA SEM OLHAR PARA TRÁS"] = "ESCAPE THE CAVERN AS FAST AS POSSIBLE WITHOUT LOOKING BACK",
+            ["Fuga direta imediata · A Vila de Koor sucumbirá ao desabamento"] = "Immediate direct escape · Koor Village will fall in the collapse",
+            ["★ SUPER BAÚ DO TESOURO DROPADO NA ARENA!"] = "★ SUPER TREASURE CHEST DROPPED IN THE ARENA!",
+            ["Super Baú do Tesouro"] = "Super Treasure Chest",
             ["[1] SALVAR TODOS DA VILA DE KOOR E TER QUE DAR A VOLTA\n(A saída da frente fecha — volte à cidade, fale com O Anão e saia pela entrada em 25s)"] = "[1] SAVE EVERYONE IN KOOR VILLAGE AND TURN BACK\n(The front exit collapses — run back to the city, talk to The Dwarf and escape via the entrance in 25s)",
             ["[2] SAIR O MAIS RÁPIDO POSSÍVEL DA CAVERNA SEM OLHAR PARA TRÁS\n(Fuga direta imediata · A Vila de Koor sucumbirá ao desabamento)"] = "[2] ESCAPE THE CAVERN AS FAST AS POSSIBLE WITHOUT LOOKING BACK\n(Immediate direct escape · Koor Village will fall in the collapse)",
             ["VOLTE PELO CAMINHO ORIGINAL (ENTRADA DA CAVERNA) — SIGA O MINIMAPA!"] = "RUN BACK VIA THE ORIGINAL PATH (CAVERN ENTRANCE) — FOLLOW THE MINIMAP!",
@@ -1128,6 +1137,16 @@ namespace PlanetDiscover.Core
             ["Bebe uma poção de vida da mochila ou inventário."] = "Drinks a health potion from your backpack or inventory.",
             ["Bebe uma poção de mana da mochila ou inventário."] = "Drinks a mana potion from your backpack or inventory.",
             ["Abre os 4 slots para salvar o jogo."] = "Opens the 4 save game slots.",
+
+            // --- Nave-Mãe: Elevador, Oficina do Anão & Checkpoint ---
+            ["Elevador da Nave (Escolher Andar: 1 · 2 · 3)"] = "Ship Elevator (Select Deck: 1 · 2 · 3)",
+            ["Falar com O Anão (Loja & Ferreiro +0 → +11)"] = "Talk to The Dwarf (Shop & Blacksmith +0 → +11)",
+            ["Checkpoint da Nave (Salvar nos 4 Slots)"] = "Ship Checkpoint (Save in 4 Slots)",
+            ["ELEVADOR DA NAVE-MÃE — SELECIONE O ANDAR"] = "MOTHERSHIP ELEVATOR — SELECT DECK",
+            ["[1] NÍVEL 1 — PONTE DE COMANDO (Mapa Estelar & Viagem)"] = "[1] DECK 1 — COMMAND BRIDGE (Star Map & Travel)",
+            ["[2] NÍVEL 2 — SALA DE MÁQUINAS & OFICINA DO ANÃO (Loja, Ferreiro & Save)"] = "[2] DECK 2 — ENGINE ROOM & DWARF WORKSHOP (Shop, Blacksmith & Save)",
+            ["[3] NÍVEL 3 — COZINHA & QUARTOS DA TRIPULAÇÃO (Descanso 100% & Conversas)"] = "[3] DECK 3 — KITCHEN & CREW QUARTERS (100% Rest & Banters)",
+            ["[ANDAR ATUAL]"] = "[CURRENT DECK]",
         };
 
         // =====================================================================
