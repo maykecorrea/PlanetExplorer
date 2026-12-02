@@ -107,7 +107,33 @@ namespace PlanetDiscover.Presentation
             _partnerPotionCd = ok ? PartnerAiRules.PotionCooldownSeconds : 6f; // sem poção: tenta de novo mais tarde
             if (ok && _scene.PartnerTransform != null && p.CurrentHp > before)
                 FloatingDamageNumberSystem.Spawn(_scene.PartnerTransform.position + Vector3.up * 2.0f, p.CurrentHp - before, DamagePopupKind.Heal);
-            if (ok) _scene.Toast("Valerius bebeu uma Poção de Vida.");
+            if (ok) _scene.Toast($"{p.Name} bebeu uma Poção de Vida.");
+        }
+
+        /// <summary>
+        /// Sincroniza imediatamente o estado de combate quando o jogador aperta [TAB] para assumir outro personagem da Party:
+        /// limpa casts pendentes antigos, alinha os níveis de curva e inverte a trava visual de alvo dos inimigos engajados.
+        /// </summary>
+        public void OnPartyLeaderSwapped()
+        {
+            _queuedSlot = -1;
+            _queuedSupport = null;
+            _bufferedAttack = false;
+            _basicCd = 0f;
+            _partnerTarget = null;
+            _partnerAttackTimer = Mathf.Min(_partnerAttackTimer, 0.35f);
+
+            if (Hero != null) _appliedCurveLevel = Hero.Level;
+            if (PartnerUnit != null) _appliedPartnerCurveLevel = PartnerUnit.Level;
+
+            for (int i = -1; i < _enemies.Count; i++)
+            {
+                var e = i < 0 ? _boss : _enemies[i];
+                if (e == null || !IsAlive(e)) continue;
+                bool engaged = e.IsBoss ? _bossEngaged : (e.State == EnemyState.Chase || e.State == EnemyState.Attack);
+                if (engaged)
+                    e.AttackOnPartner = !e.AttackOnPartner;
+            }
         }
 
         private static ArcanaSkillEntry _partnerSkillDef;

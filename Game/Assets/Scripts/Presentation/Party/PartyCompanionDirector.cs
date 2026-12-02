@@ -424,33 +424,71 @@ namespace PlanetDiscover.Presentation.Party
         // Controle da IA + tutorial
         // ======================================================================================
         /// <summary>
-        /// Nome e retrato do líder vêm da jornada (HeroName / HeroPortraitId), não de um "Kael" fixo
-        /// nem do rig 3D. O painel da IA usa o recorte 2D escolhido no seletor.
+        /// Constrói o card de visualização de qualquer membro da party (líder controlado no topo ou aliado na barra lateral).
+        /// Respeita a troca dinâmica de líder via [TAB] (Protagonista ↔ Valerius Korr ↔ demais membros).
         /// </summary>
         public static PartyMemberView BuildLeaderMemberView(GameSession s, CombatUnitState hero = null)
         {
             var h = hero;
             if (h == null && s?.PlayerSquad != null && s.PlayerSquad.Count > 0)
                 h = s.PlayerSquad[0];
+            return BuildUnitMemberView(s, h, isLeader: true, valeriusPortraitTex: null);
+        }
+
+        private static PartyMemberView BuildUnitMemberView(
+            GameSession s,
+            CombatUnitState u,
+            bool isLeader,
+            Texture valeriusPortraitTex)
+        {
             bool female = s?.Journey != null && s.Journey.HeroIsFemale;
-            string name = s?.Journey != null && !string.IsNullOrWhiteSpace(s.Journey.HeroName)
-                ? s.Journey.HeroName.Trim()
-                : (h != null && !string.IsNullOrWhiteSpace(h.Name) ? h.Name.Trim() : (female ? "Aelira" : "Kael"));
-            string portraitId = s != null
-                ? s.HeroPortraitId
-                : CharacterPortraitCatalog.SanitizePortraitId(null, female);
+            bool isProtag = u == null || PartyLeaderSwitchRules.IsProtagonistUnit(u);
+
+            string name;
+            string role;
+            string memberId;
+            if (isProtag)
+            {
+                name = s?.Journey != null && !string.IsNullOrWhiteSpace(s.Journey.HeroName)
+                    ? s.Journey.HeroName.Trim()
+                    : (u != null && !string.IsNullOrWhiteSpace(u.Name) ? u.Name.Trim() : (female ? "Aelira" : "Kael"));
+                string cls = ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(female);
+                role = isLeader ? "Líder · " + cls : cls;
+                memberId = "hero";
+            }
+            else
+            {
+                name = !string.IsNullOrWhiteSpace(u.Name) ? u.Name.Trim() : PartyCompanionIds.ValeriusDisplayName;
+                string title = !string.IsNullOrWhiteSpace(u.ArcanaClassId)
+                    ? PartyCompanionLore.Title(u.ArcanaClassId)
+                    : u.ActiveJob.ToString();
+                role = isLeader ? "Líder · " + title : title;
+                memberId = !string.IsNullOrWhiteSpace(u.UnitId) ? u.UnitId : PartyCompanionIds.ValeriusKorr;
+            }
+
+            string portraitKey = PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(
+                u,
+                s != null ? s.HeroPortraitId : CharacterPortraitCatalog.SanitizePortraitId(null, female),
+                female);
+            bool isValerius = !isProtag && (
+                string.Equals(memberId, "party_valerius", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(memberId, PartyCompanionIds.ValeriusKorr, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(u?.ArcanaClassId, PartyCompanionIds.ValeriusLegendaryId, StringComparison.OrdinalIgnoreCase));
+
             return new PartyMemberView
             {
-                MemberId = "hero",
+                MemberId = memberId,
                 Name = name,
-                Role = "Líder · " + ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(female),
-                Hp = h != null ? h.CurrentHp : 0,
-                MaxHp = h != null ? h.MaxHp : 0,
-                IsLeader = true,
-                Portrait = null,
-                PortraitKey = portraitId,
-                Mp = h != null ? h.CurrentMp : 0,
-                MaxMp = h != null ? h.MaxMp : 0
+                Role = role,
+                Hp = u != null ? u.CurrentHp : 0,
+                MaxHp = u != null ? u.MaxHp : 0,
+                IsLeader = isLeader,
+                IsDowned = u != null && (u.IsDowned || u.CurrentHp <= 0),
+                Portrait = isValerius ? valeriusPortraitTex : null,
+                PortraitKey = isValerius ? "valerius_korr" : portraitKey,
+                RoleIcon = PartyLeaderSwitchRules.ResolveRoleIconForUnit(u),
+                Mp = u != null ? u.CurrentMp : 0,
+                MaxMp = u != null ? u.MaxMp : 0
             };
         }
 
@@ -460,11 +498,30 @@ namespace PlanetDiscover.Presentation.Party
             var s = Session;
             if (s?.PlayerSquad != null && s.PlayerSquad.Count > 0)
             {
-                var h = s.PlayerSquad[0];
-                list.Add(BuildLeaderMemberView(s, h));
+                for (int i = 0; i < s.PlayerSquad.Count; i++)
+                {
+                    var u = s.PlayerSquad[i];
+                    if (u == null) continue;
+                    // Só exibe companheiros na barra quando já recrutados no grupo (ou quando há mais de 1 membro no squad)
+                    if (i > 0 && !IsValeriusInParty && s.PlayerSquad.Count <= 1) continue;
+                    list.Add(BuildUnitMemberView(s, u, isLeader: i == 0, valeriusPortraitTex: ValeriusPortrait != null ? ValeriusPortrait.Texture : null));
+                }
             }
-            if (IsValeriusInParty) list.Add(BuildValeriusView());
+            if (list.Count <= 1 && IsValeriusInParty)
+                list.Add(BuildValeriusView());
             return list;
+        }
+
+        /// <summary>Chamado imediatamente quando o jogador troca de personagem controlado com [TAB].</summary>
+        public void OnPartyLeaderSwapped()
+        {
+            _path.Clear();
+            _pathIdx = 0;
+            _repathTimer = 0f;
+            _stuckTimer = 0f;
+            RefreshHud();
+            if (AiPanel != null && AiPanel.IsOpen)
+                AiPanel.RefreshMembers(BuildMemberViews());
         }
 
         public PartyMemberView BuildValeriusView()

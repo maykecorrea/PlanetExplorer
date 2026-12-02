@@ -195,6 +195,17 @@ namespace PlanetDiscover.Presentation
             return gp != null && gp.rightShoulder.wasPressedThisFrame;
         }
 
+        /// <summary>
+        /// Troca de personagem controlado na Party (TAB no teclado · Select/View no controle Gamepad).
+        /// </summary>
+        public static bool WasSwitchPartyLeaderPressed()
+        {
+            var kb = Keyboard.current;
+            if (kb != null && kb.tabKey.wasPressedThisFrame) return true;
+            var gp = Gamepad.current;
+            return gp != null && gp.selectButton.wasPressedThisFrame;
+        }
+
         public static bool WasInteractOrConfirmPressed()
         {
             if (GameInputBindings.WasPressed(GameInputAction.Interact) || GameInputBindings.WasPressed(GameInputAction.Confirm))

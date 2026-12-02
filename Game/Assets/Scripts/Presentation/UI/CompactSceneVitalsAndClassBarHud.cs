@@ -4,6 +4,7 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Presentation;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Story;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -79,6 +80,8 @@ namespace PlanetDiscover.Presentation.UI
         private readonly LiquidVitalFxModel _hpFx = new LiquidVitalFxModel();
         private readonly LiquidVitalFxModel _mpFx = new LiquidVitalFxModel();
         private object _barsHeroRef;
+        private string _lastTopPortraitKey = "";
+        private float _leaderSwitchPulseTimer;
 
         private Image _expFill;
         private Text _expText;
@@ -184,19 +187,27 @@ namespace PlanetDiscover.Presentation.UI
                 int expReq = Math.Max(1, ExperienceSystem.XpForNextLevel(hero.Level));
                 float expPct = Mathf.Clamp01((float)hero.Experience / expReq);
 
-                // Troca de herói (ou 1ª leitura): sem animação. Depois, a barra principal suaviza e o rastro escorre atrasado.
+                // Troca de herói (ou 1ª leitura): sem animação nas barras + pulso luminoso de posse no cartão!
                 if (!ReferenceEquals(_barsHeroRef, hero))
                 {
+                    bool wasSwap = _barsHeroRef != null;
                     _barsHeroRef = hero;
                     _hpBar.Snap(hpPct);
                     _mpBar.Snap(mpPct);
                     _hpFx.Snap(hpPct);
                     _mpFx.Snap(mpPct);
+                    if (wasSwap) _leaderSwitchPulseTimer = 0.55f;
                 }
                 else
                 {
                     _hpBar.SetTarget(hpPct);
                     _mpBar.SetTarget(mpPct);
+                }
+                if (_leaderSwitchPulseTimer > 0f && _cardAura != null)
+                {
+                    _leaderSwitchPulseTimer = Mathf.Max(0f, _leaderSwitchPulseTimer - _frameDt);
+                    float pulse = Mathf.Sin((_leaderSwitchPulseTimer / 0.55f) * Mathf.PI);
+                    _cardAura.color = Color.Lerp(Color.white, new Color(0.55f, 0.96f, 1.0f, 1f), pulse * 0.85f);
                 }
                 string hpLabel = $"{hero.CurrentHp:N0} / {hero.MaxHp:N0}";
                 string mpLabel = $"{hero.CurrentMp:N0} / {hero.MaxMp:N0}";
@@ -218,7 +229,17 @@ namespace PlanetDiscover.Presentation.UI
             if (_portraitFrame != null)
             {
                 session.BindActiveHeroPortrait();
-                CharacterPortraitView.SetUguiPhoto(_portraitFrame, CharacterPortraitView.LoadPreferred("hero"));
+                string portraitKey = PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(hero, session.HeroPortraitId, female);
+                if (!string.Equals(_lastTopPortraitKey, portraitKey, StringComparison.Ordinal))
+                {
+                    _lastTopPortraitKey = portraitKey;
+                    Texture2D portraitTex = PartyLeaderSwitchRules.IsProtagonistUnit(hero)
+                        ? CharacterPortraitView.LoadPreferredPlayer(session.HeroPortraitId, female)
+                        : CharacterPortraitView.LoadPreferred(portraitKey);
+                    if (portraitTex == null)
+                        portraitTex = CharacterPortraitView.LoadPreferred("hero");
+                    CharacterPortraitView.SetUguiPhoto(_portraitFrame, portraitTex);
+                }
             }
 
             FitIdentityCard();

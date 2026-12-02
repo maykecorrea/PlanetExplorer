@@ -72,6 +72,16 @@ namespace PlanetDiscover.Presentation
         private CaveEntranceNeonGlowController _cenarioBReturnStairsGlow;
         private Transform _cenarioAReturnDwarfActor;
         private bool _crashedShipReturnSequenceActive;
+        private Vector3 _cameraVisualFocusPoint;
+        private bool _cameraVisualFocusInitialized;
+        private float _cameraSpiritGlideT = 1f;
+        private Vector3 _cameraSpiritFromPos;
+        private GameObject _cameraSpiritOrbGo;
+        private TrailRenderer _cameraSpiritOrbTrail;
+        private GameObject _cameraSpiritRingGo;
+        private LineRenderer _cameraSpiritRingLine;
+        private float _cameraSpiritRingTimer;
+        private bool _cameraSpiritArrivalTriggered;
         private Transform _cenarioBHiddenDoorRoot;
         private Transform _cenarioBHiddenDoorLeftLeaf;
         private Transform _cenarioBHiddenDoorRightLeaf;
@@ -1788,9 +1798,14 @@ namespace PlanetDiscover.Presentation
 
             float dt = Mathf.Clamp(Time.deltaTime, 0f, 0.05f);
             if (HeroInputLockSeconds > 0f) HeroInputLockSeconds = Mathf.Max(0f, HeroInputLockSeconds - dt);
+            if (!UIInputBlocker.AreGameplayKeysBlocked && DesktopInputRouter.WasSwitchPartyLeaderPressed())
+            {
+                TrySwitchToNextPartyMember();
+            }
             bool chestClicked = HandleMouseChestClick();
             _worldCombat?.HandlePointer(chestClicked);
             UpdateHeroAndCamera(dt);
+            TickCameraSpiritVfx(Time.unscaledDeltaTime);
             TickHiddenCaveDoorAnimation(dt);
             TickCenarioCCavernCollapseSequence(dt);
             TickReturnJourneyProximity();
@@ -2469,7 +2484,10 @@ namespace PlanetDiscover.Presentation
                 + GameInputBindings.KeycapOf(GameInputAction.MoveLeft)
                 + GameInputBindings.KeycapOf(GameInputAction.MoveBack)
                 + GameInputBindings.KeycapOf(GameInputAction.MoveRight);
-            return $"Clique: Mover/Atacar  |  {skills} / Botão Dir.: Habilidades  |  {potion}: Poção  |  {move}  |  {camL}/{camR}: Câmera  |  {saveG}: Save";
+            string swapTip = (Session?.PlayerSquad != null && Session.PlayerSquad.Count > 1)
+                ? "  |  TAB: Trocar Herói"
+                : "";
+            return $"Clique: Mover/Atacar  |  {skills} / Botão Dir.: Habilidades  |  {potion}: Poção  |  {move}  |  {camL}/{camR}: Câmera{swapTip}  |  {saveG}: Save";
         }
 
         /// <summary>Prompt acima do objeto; no baú, acima da tampa (o baú agora tem ~1,9 m).</summary>
@@ -3208,13 +3226,276 @@ namespace PlanetDiscover.Presentation
         /// <summary>Devolve a câmera tática ao enquadramento de jogo (fim da câmera de diálogo do encontro).</summary>
         public void SnapTacticalCamera() => ApplyCameraTransform(immediate: true);
 
+        /// <summary>
+        /// Aperte [TAB]: o "Espírito da Câmera" sai do personagem atual e entra no próximo membro vivo da Party!
+        /// - Troca instantaneamente o controle 3D (herói controlado ↔ aliado IA sem destruir nem teleportar modelos).
+        /// - Atualiza na hora o retrato principal no topo, a barra de aliados logo abaixo, HP/MP/EXP e as 8 Habilidades.
+        /// - Voa suavemente a câmera + orbe luminoso espiritual + anel de posse no novo personagem.
+        /// </summary>
+        public bool TrySwitchToNextPartyMember()
+        {
+            if (Session?.PlayerSquad == null || Session.PlayerSquad.Count < 2)
+                return false;
+            if (_heroActor == null || _partnerActor == null)
+                return false;
+            if (IsAnyNonPartyModalOpen || PartyUiInputGate.IsBlocking)
+                return false;
+
+            if (!PartyLeaderSwitchRules.TryCycleNextAliveLeader(
+                Session.PlayerSquad,
+                out var prevLeader,
+                out var newLeader,
+                out _))
+            {
+                ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                    "Nenhum outro membro vivo no grupo para assumir o controle!",
+                    "No other alive party member available to control!"));
+                return false;
+            }
+
+            Vector3 oldHeroPos = _heroActor.position;
+            Vector3 newHeroPos = _partnerActor.position;
+
+            // Troca perfeita dos atores 3D, animadores, armas e offsets de piso (zero teleporte!)
+            var tmpActor = _heroActor;
+            _heroActor = _partnerActor;
+            _partnerActor = tmpActor;
+
+            var tmpAnim = _heroAnim;
+            _heroAnim = _partnerAnim;
+            _partnerAnim = tmpAnim;
+
+            var tmpWeapon = _heroWeapon;
+            _heroWeapon = _partnerWeapon;
+            _partnerWeapon = tmpWeapon;
+
+            float tmpFoot = _heroFootOffsetY;
+            _heroFootOffsetY = _partnerFootOffsetY;
+            _partnerFootOffsetY = tmpFoot;
+
+            // Atualiza foco e piso real para o novo personagem controlado
+            float gridY = IsWorldPointWalkable(newHeroPos, out float sampledGridY)
+                ? sampledGridY
+                : (newHeroPos.y - _heroFootOffsetY);
+            float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(newHeroPos, gridY, _heroActor, _partnerActor);
+            _currentHeroGroundY = realGroundY;
+            CameraFocusPoint = new Vector3(newHeroPos.x, realGroundY, newHeroPos.z);
+
+            ClearClickMove();
+            HeroInputLockSeconds = 0f;
+            BindHeroPotionAura();
+
+            // Notifica combate, diretor da party e HUD compacto no mesmo frame (foto do topo + barra lateral + 8 skills!)
+            _worldCombat?.OnPartyLeaderSwapped();
+            _party?.OnPartyLeaderSwapped();
+            var compactHud = GetComponent<CompactSceneVitalsAndClassBarHud>();
+            compactHud?.Refresh(Session);
+
+            // Dispara o voo do "Espírito da Câmera" do personagem anterior até o novo personagem
+            BeginCameraSpiritTransferVfx(oldHeroPos, CameraFocusPoint);
+
+            string targetName = newLeader != null && !string.IsNullOrWhiteSpace(newLeader.Name)
+                ? newLeader.Name
+                : (prevLeader != null ? prevLeader.Name : "Herói");
+            ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                $"✦ Controle assumido: {targetName}",
+                $"✦ Now controlling: {targetName}"));
+            return true;
+        }
+
+        private void BeginCameraSpiritTransferVfx(Vector3 oldHeroWorldPos, Vector3 newFocusPoint)
+        {
+            _cameraSpiritFromPos = _cameraVisualFocusInitialized ? _cameraVisualFocusPoint : oldHeroWorldPos;
+            _cameraVisualFocusInitialized = true;
+            _cameraSpiritGlideT = 0f;
+            _cameraSpiritArrivalTriggered = false;
+
+            if (!Application.isPlaying) return;
+
+            EnsureCameraSpiritOrb();
+            if (_cameraSpiritOrbGo != null)
+            {
+                Vector3 startChest = oldHeroWorldPos + Vector3.up * 1.25f;
+                _cameraSpiritOrbGo.transform.position = startChest;
+                _cameraSpiritOrbGo.SetActive(true);
+                if (_cameraSpiritOrbTrail != null)
+                {
+                    _cameraSpiritOrbTrail.Clear();
+                    _cameraSpiritOrbTrail.emitting = true;
+                }
+            }
+        }
+
+        private void EnsureCameraSpiritOrb()
+        {
+            if (_cameraSpiritOrbGo != null) return;
+            _cameraSpiritOrbGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            _cameraSpiritOrbGo.name = "CameraSpiritTransferOrb";
+            var col = _cameraSpiritOrbGo.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+            _cameraSpiritOrbGo.transform.localScale = Vector3.one * 0.34f;
+
+            var rend = _cameraSpiritOrbGo.GetComponent<Renderer>();
+            if (rend != null)
+            {
+                var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color");
+                var mat = new Material(shader);
+                var spiritColor = new Color(0.45f, 0.96f, 1.0f, 0.92f);
+                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", spiritColor);
+                if (mat.HasProperty("_Color")) mat.SetColor("_Color", spiritColor);
+                rend.sharedMaterial = mat;
+                rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                rend.receiveShadows = false;
+            }
+
+            var light = _cameraSpiritOrbGo.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = new Color(0.42f, 0.92f, 1.0f);
+            light.intensity = 5.5f;
+            light.range = 6.5f;
+            light.shadows = LightShadows.None;
+
+            _cameraSpiritOrbTrail = _cameraSpiritOrbGo.AddComponent<TrailRenderer>();
+            _cameraSpiritOrbTrail.time = 0.32f;
+            _cameraSpiritOrbTrail.minVertexDistance = 0.08f;
+            _cameraSpiritOrbTrail.startWidth = 0.28f;
+            _cameraSpiritOrbTrail.endWidth = 0.02f;
+            _cameraSpiritOrbTrail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _cameraSpiritOrbTrail.receiveShadows = false;
+            var trailShader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            var trailMat = new Material(trailShader);
+            _cameraSpiritOrbTrail.sharedMaterial = trailMat;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(0.82f, 0.98f, 1f), 0f),
+                    new GradientColorKey(new Color(0.28f, 0.85f, 1f), 0.55f),
+                    new GradientColorKey(new Color(1f, 0.84f, 0.42f), 1f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.95f, 0f),
+                    new GradientAlphaKey(0.55f, 0.6f),
+                    new GradientAlphaKey(0f, 1f)
+                });
+            _cameraSpiritOrbTrail.colorGradient = grad;
+            _cameraSpiritOrbGo.SetActive(false);
+        }
+
+        private void TriggerPossessionArrivalRing(Vector3 targetPos)
+        {
+            if (!Application.isPlaying) return;
+            if (_cameraSpiritRingGo == null)
+            {
+                _cameraSpiritRingGo = new GameObject("CameraSpiritPossessionRing");
+                _cameraSpiritRingLine = _cameraSpiritRingGo.AddComponent<LineRenderer>();
+                _cameraSpiritRingLine.useWorldSpace = true;
+                _cameraSpiritRingLine.loop = true;
+                _cameraSpiritRingLine.positionCount = 36;
+                _cameraSpiritRingLine.startWidth = 0.14f;
+                _cameraSpiritRingLine.endWidth = 0.14f;
+                _cameraSpiritRingLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _cameraSpiritRingLine.receiveShadows = false;
+                var sh = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+                _cameraSpiritRingLine.sharedMaterial = new Material(sh);
+            }
+            _cameraSpiritRingGo.SetActive(true);
+            _cameraSpiritRingTimer = PartyLeaderSwitchRules.PossessionArrivalRingDurationSeconds;
+            UpdatePossessionArrivalRingGeometry(targetPos, 0f);
+        }
+
+        private void UpdatePossessionArrivalRingGeometry(Vector3 center, float normalizedProgress)
+        {
+            if (_cameraSpiritRingLine == null) return;
+            float radius = Mathf.Lerp(0.55f, 2.25f, normalizedProgress);
+            float y = center.y + 0.16f + normalizedProgress * 1.15f;
+            int n = _cameraSpiritRingLine.positionCount;
+            for (int i = 0; i < n; i++)
+            {
+                float ang = (i / (float)n) * Mathf.PI * 2f;
+                _cameraSpiritRingLine.SetPosition(i, new Vector3(center.x + Mathf.Cos(ang) * radius, y, center.z + Mathf.Sin(ang) * radius));
+            }
+            float alpha = Mathf.Clamp01(1f - normalizedProgress) * 0.92f;
+            var c = Color.Lerp(new Color(0.42f, 0.95f, 1f, alpha), new Color(1f, 0.86f, 0.45f, alpha), normalizedProgress);
+            _cameraSpiritRingLine.startColor = c;
+            _cameraSpiritRingLine.endColor = c;
+            _cameraSpiritRingLine.startWidth = Mathf.Lerp(0.16f, 0.03f, normalizedProgress);
+            _cameraSpiritRingLine.endWidth = _cameraSpiritRingLine.startWidth;
+        }
+
+        private void TickCameraSpiritVfx(float unscaledDt)
+        {
+            if (_cameraSpiritOrbGo != null && _cameraSpiritOrbGo.activeSelf)
+            {
+                if (_cameraSpiritGlideT < 1f)
+                {
+                    PartyLeaderSwitchRules.EvaluateSpiritGlide(_cameraSpiritGlideT, out float eased, out float arcLift, out _);
+                    Vector3 fromChest = _cameraSpiritFromPos + Vector3.up * 1.25f;
+                    Vector3 toChest = (_heroActor != null ? _heroActor.position : CameraFocusPoint) + Vector3.up * 1.25f;
+                    Vector3 orbPos = Vector3.Lerp(fromChest, toChest, eased);
+                    orbPos.y += arcLift * 1.45f;
+                    _cameraSpiritOrbGo.transform.position = orbPos;
+                    float pulse = 0.30f + 0.12f * Mathf.Sin(_cameraSpiritGlideT * Mathf.PI);
+                    _cameraSpiritOrbGo.transform.localScale = Vector3.one * pulse;
+
+                    if (!_cameraSpiritArrivalTriggered && _cameraSpiritGlideT >= 0.82f)
+                    {
+                        _cameraSpiritArrivalTriggered = true;
+                        TriggerPossessionArrivalRing(CameraFocusPoint);
+                    }
+                }
+                else
+                {
+                    if (!_cameraSpiritArrivalTriggered)
+                    {
+                        _cameraSpiritArrivalTriggered = true;
+                        TriggerPossessionArrivalRing(CameraFocusPoint);
+                    }
+                    if (_cameraSpiritOrbTrail != null) _cameraSpiritOrbTrail.emitting = false;
+                    _cameraSpiritOrbGo.SetActive(false);
+                }
+            }
+
+            if (_cameraSpiritRingTimer > 0f && _cameraSpiritRingGo != null && _cameraSpiritRingGo.activeSelf)
+            {
+                _cameraSpiritRingTimer = Mathf.Max(0f, _cameraSpiritRingTimer - unscaledDt);
+                float p = 1f - (_cameraSpiritRingTimer / Mathf.Max(0.01f, PartyLeaderSwitchRules.PossessionArrivalRingDurationSeconds));
+                UpdatePossessionArrivalRingGeometry(CameraFocusPoint, p);
+                if (_cameraSpiritRingTimer <= 0f)
+                    _cameraSpiritRingGo.SetActive(false);
+            }
+        }
+
         private void ApplyCameraTransform(bool immediate)
         {
             if (TacticalCamera == null) return;
             float yaw = immediate ? _targetYawDegrees : _currentYawDegrees;
             Quaternion rot = Quaternion.Euler(CameraPitchDegrees, yaw, 0f);
-            TacticalCamera.transform.position = CameraFocusPoint - (rot * Vector3.forward) * CameraDistance;
-            TacticalCamera.transform.LookAt(CameraFocusPoint + Vector3.up * 1.1f);
+
+            float dist = CameraDistance;
+            if (immediate || !_cameraVisualFocusInitialized)
+            {
+                _cameraVisualFocusPoint = CameraFocusPoint;
+                _cameraVisualFocusInitialized = true;
+                _cameraSpiritGlideT = 1f;
+            }
+            else if (_cameraSpiritGlideT < 1f)
+            {
+                float step = Time.unscaledDeltaTime / Mathf.Max(0.05f, PartyLeaderSwitchRules.CameraSpiritGlideDurationSeconds);
+                _cameraSpiritGlideT = Mathf.Min(1f, _cameraSpiritGlideT + step);
+                PartyLeaderSwitchRules.EvaluateSpiritGlide(_cameraSpiritGlideT, out float eased, out float arcLift, out float zoomDip);
+                _cameraVisualFocusPoint = Vector3.Lerp(_cameraSpiritFromPos, CameraFocusPoint, eased);
+                _cameraVisualFocusPoint.y += arcLift;
+                dist = Mathf.Max(MinCameraDistance * 0.82f, CameraDistance - zoomDip);
+            }
+            else
+            {
+                _cameraVisualFocusPoint = CameraFocusPoint;
+            }
+
+            TacticalCamera.transform.position = _cameraVisualFocusPoint - (rot * Vector3.forward) * dist;
+            TacticalCamera.transform.LookAt(_cameraVisualFocusPoint + Vector3.up * 1.1f);
         }
 
         // =========================================================================
