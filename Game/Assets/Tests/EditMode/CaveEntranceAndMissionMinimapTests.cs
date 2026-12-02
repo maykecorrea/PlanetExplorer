@@ -238,7 +238,10 @@ namespace PlanetDiscover.Tests.EditMode
 
             Assert.IsNotNull(HudRightRailStyle.MissionArrow);
             Assert.IsNotNull(HudRightRailStyle.GlowRing);
+            Assert.IsNotNull(HudRightRailStyle.GlowDot);
+            Assert.IsNotNull(HudRightRailStyle.GlowDiamond);
             Assert.IsNotNull(HudRightRailStyle.MissionPill);
+            Assert.AreEqual(64, HudRightRailStyle.GlowRing.texture.width, "GlowRing deve ter margem radial 64x64 para nunca cortar quadrado.");
         }
 
         [Test]

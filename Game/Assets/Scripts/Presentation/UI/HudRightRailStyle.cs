@@ -231,23 +231,24 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        /// <summary>Ponto com halo (marcadores), branco para tingir.</summary>
+        /// <summary>Ponto com halo suave (marcadores), branco para tingir — borda 100% transparente (zero caixa quadrada).</summary>
         public static Sprite GlowDot
         {
             get
             {
                 if (Cache.TryGetValue("dot", out var s) && s != null) return s;
-                const int n = 32;
+                const int n = 48;
                 var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = "PD_Rail_dot" };
                 var px = new Color[n * n];
                 float c0 = n * 0.5f;
                 for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
                 {
-                    float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(c0, c0));
-                    float core = Mathf.Clamp01(6.5f - d);
-                    float halo = Mathf.Exp(-(d - 6f) / 3.0f) * 0.55f;
-                    float a = Mathf.Clamp01(Mathf.Max(core, d > 6f ? halo : 0f));
+                    float r = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(c0, c0));
+                    float core = Mathf.Clamp01((8.5f - r) / 2.2f);
+                    float halo = r > 7.5f ? Mathf.Exp(-(r - 7.5f) / 3.4f) * 0.45f : 0.45f;
+                    float edgeFade = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((c0 - 2.0f - r) / 6.5f));
+                    float a = Mathf.Clamp01(Mathf.Max(core, halo) * edgeFade);
                     px[y * n + x] = new Color(1f, 1f, 1f, a);
                 }
                 tex.SetPixels(px);
@@ -258,22 +259,24 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        /// <summary>Losango com halo (baús / chefe), branco para tingir.</summary>
+        /// <summary>Losango com halo suave (baús / chefe / objetivo), branco para tingir — borda 100% transparente.</summary>
         public static Sprite GlowDiamond
         {
             get
             {
                 if (Cache.TryGetValue("diamond", out var s) && s != null) return s;
-                const int n = 32;
+                const int n = 48;
                 var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = "PD_Rail_diamond" };
                 var px = new Color[n * n];
                 float c0 = n * 0.5f;
                 for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
                 {
-                    float d = Mathf.Abs(x + 0.5f - c0) + Mathf.Abs(y + 0.5f - c0) - 8f;
-                    float a = d <= 0f ? 1f : Mathf.Max(1f - Mathf.Clamp01(d), Mathf.Exp(-d / 3f) * 0.5f);
-                    px[y * n + x] = new Color(1f, 1f, 1f, a);
+                    float r = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(c0, c0));
+                    float d = Mathf.Abs(x + 0.5f - c0) + Mathf.Abs(y + 0.5f - c0) - 10.5f;
+                    float raw = d <= 0f ? 1f : Mathf.Max(1f - Mathf.Clamp01(d / 1.4f), Mathf.Exp(-d / 3.2f) * 0.48f);
+                    float edgeFade = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((c0 - 2.0f - r) / 6.5f));
+                    px[y * n + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(raw * edgeFade));
                 }
                 tex.SetPixels(px);
                 tex.Apply(false, true);
@@ -329,13 +332,13 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        /// <summary>Anel luminoso oco (radar pulsante ao redor do marcador de missão), branco para tingir.</summary>
+        /// <summary>Anel luminoso oco (radar pulsante ao redor do marcador de missão), branco para tingir — borda 100% limpa sem recorte quadrado.</summary>
         public static Sprite GlowRing
         {
             get
             {
                 if (Cache.TryGetValue("ring", out var s) && s != null) return s;
-                const int n = 48;
+                const int n = 64;
                 var tex = new Texture2D(n, n, TextureFormat.RGBA32, false)
                 {
                     filterMode = FilterMode.Bilinear,
@@ -344,14 +347,18 @@ namespace PlanetDiscover.Presentation.UI
                 };
                 var px = new Color[n * n];
                 float c0 = n * 0.5f;
-                float ringR = 16.5f;
+                float ringR = 19.5f;
                 for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
                 {
-                    float d = Mathf.Abs(Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(c0, c0)) - ringR);
-                    float core = 1f - Mathf.Clamp01((d - 1.2f) / 1.4f);
-                    float glow = Mathf.Exp(-d / 3.4f) * 0.65f;
-                    px[y * n + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(Mathf.Max(core, glow)));
+                    float r = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(c0, c0));
+                    float d = Mathf.Abs(r - ringR);
+                    float core = 1f - Mathf.Clamp01((d - 1.15f) / 1.35f);
+                    float glow = Mathf.Exp(-d / 2.6f) * 0.48f;
+                    // Máscara radial suave que zera 100% o alpha antes da borda da textura (elimina o quadrado recortado!)
+                    float outerMask = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((c0 - 2.0f - r) / 7.5f));
+                    float a = Mathf.Clamp01(Mathf.Max(core, glow) * outerMask);
+                    px[y * n + x] = new Color(1f, 1f, 1f, a);
                 }
                 tex.SetPixels(px);
                 tex.Apply(false, true);

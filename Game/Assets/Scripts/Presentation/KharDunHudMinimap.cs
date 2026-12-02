@@ -778,40 +778,60 @@ namespace PlanetDiscover.Presentation
                     nav.FindPathWorld(hp.x, hp.z, _missionWorldX, _missionWorldZ, _missionPathPoints, snapRadius: 4);
                 }
             }
-            UpdateMissionRoutePathVisual(ToLocal, halfW, halfH);
+            Vector2 missionLocal = ToLocal(_missionWorldX, _missionWorldZ);
+            UpdateMissionRoutePathVisual(ToLocal, missionLocal, halfW, halfH);
 
             // ===== Norte de Missão em destaque (atualiza todo frame para rotação suave com a câmera!) =====
-            UpdateMissionNorthVisual(ToLocal(_missionWorldX, _missionWorldZ), hp, halfW, halfH);
+            UpdateMissionNorthVisual(missionLocal, hp, halfW, halfH);
         }
 
-        private void UpdateMissionRoutePathVisual(Func<float, float, Vector2> toLocal, float halfW, float halfH)
+        private void UpdateMissionRoutePathVisual(Func<float, float, Vector2> toLocal, Vector2 missionLocalPos, float halfW, float halfH)
         {
             int used = 0;
             if (_hasActiveMission && _missionPathPoints.Count >= 2 && _missionPathDots.Count > 0)
             {
-                float now = Application.isPlaying ? Time.unscaledTime : 0.35f;
-                int count = _missionPathPoints.Count;
-                int maxDots = _missionPathDots.Count;
-                float step = count <= maxDots ? 1f : (count - 1f) / maxDots;
-                float limW = Mathf.Max(8f, halfW - 6f);
-                float limH = Mathf.Max(8f, halfH - 8f);
-
-                for (float f = 1f; f < count - 0.5f && used < maxDots; f += step)
+                // Se o herói já está praticamente em cima do objetivo (!), não polui o minimapa com pontinhos soltos
+                if (missionLocalPos.magnitude >= 24f)
                 {
-                    int idx = Mathf.Clamp(Mathf.RoundToInt(f), 0, count - 1);
-                    var pt = _missionPathPoints[idx];
-                    Vector2 p = toLocal(pt.X, pt.Z);
-                    if (Mathf.Abs(p.x) > limW || Mathf.Abs(p.y) > limH) continue;
+                    float now = Application.isPlaying ? Time.unscaledTime : 0.35f;
+                    int maxDots = _missionPathDots.Count;
+                    float limW = Mathf.Max(8f, halfW - 8f);
+                    float limH = Mathf.Max(8f, halfH - 10f);
+                    const float spacingPx = 11.5f;
+                    const float heroClearancePx = 13.5f;
+                    const float missionClearancePx = 16.0f;
 
-                    var dot = _missionPathDots[used];
-                    dot.gameObject.SetActive(true);
-                    var rt = (RectTransform)dot.transform;
-                    rt.anchoredPosition = p;
-                    float wave = 0.5f + 0.5f * Mathf.Sin(now * 6.5f - used * 0.55f);
-                    float sz = 5.5f + wave * 2.5f;
-                    rt.sizeDelta = new Vector2(sz, sz);
-                    dot.color = Color.Lerp(new Color(1f, 0.78f, 0.22f, 0.68f), new Color(1f, 0.96f, 0.65f, 0.98f), wave);
-                    used++;
+                    float carry = spacingPx * 0.5f;
+                    Vector2 prev = toLocal(_missionPathPoints[0].X, _missionPathPoints[0].Z);
+                    for (int i = 1; i < _missionPathPoints.Count && used < maxDots; i++)
+                    {
+                        Vector2 curr = toLocal(_missionPathPoints[i].X, _missionPathPoints[i].Z);
+                        float segLen = Vector2.Distance(prev, curr);
+                        if (segLen < 0.25f) { prev = curr; continue; }
+
+                        float d = carry;
+                        while (d <= segLen && used < maxDots)
+                        {
+                            Vector2 p = Vector2.Lerp(prev, curr, d / segLen);
+                            if (Mathf.Abs(p.x) <= limW && Mathf.Abs(p.y) <= limH
+                                && p.magnitude >= heroClearancePx
+                                && Vector2.Distance(p, missionLocalPos) >= missionClearancePx)
+                            {
+                                var dot = _missionPathDots[used];
+                                dot.gameObject.SetActive(true);
+                                var rt = (RectTransform)dot.transform;
+                                rt.anchoredPosition = p;
+                                float wave = 0.5f + 0.5f * Mathf.Sin(now * 6.0f - used * 0.65f);
+                                float sz = 4.2f + wave * 1.4f;
+                                rt.sizeDelta = new Vector2(sz, sz);
+                                dot.color = Color.Lerp(new Color(1f, 0.80f, 0.26f, 0.58f), new Color(1f, 0.96f, 0.68f, 0.92f), wave);
+                                used++;
+                            }
+                            d += spacingPx;
+                        }
+                        carry = d - segLen;
+                        prev = curr;
+                    }
                 }
             }
 
@@ -1100,7 +1120,7 @@ namespace PlanetDiscover.Presentation
                     if (!bossResolved)
                     {
                         primarySocket = "Socket_Boss_ColossoSubterraneo";
-                        fallbackSocket = "Socket_Checkpoint_BossEntry";
+                        fallbackSocket = "Socket_MiniBoss_C_Gate";
                         label = "BOSS COLOSSO";
                     }
                     else if (dilemma.AwaitingDwarfEvacuationTalk)
