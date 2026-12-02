@@ -914,7 +914,7 @@ namespace PlanetDiscover.Presentation
                 RefreshPropNavigationBlocks(); // colisor do baú agora tem o tamanho real (fechado == aberto)
             }
 
-            _sceneChestController?.SyncWithSession(Session, true);
+            SyncDroppedSuperChestsNow(playSkyDrop: false);
             HideDefeatedEncounterVisuals();
             EnsureOfficialCheckpointVisualsOnScene();
             SyncCheckpointMonoliths(instant: true);
@@ -1399,6 +1399,11 @@ namespace PlanetDiscover.Presentation
                 var ctrl = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(go, state, phase, combatStance, profileId);
                 if (n.Contains("valeriuskorr"))
                     ValeriusKnightIntroDirector.EquipValeriusLavaBlade(go.transform);
+                if (n.Contains("dwarf"))
+                {
+                    var livingDwarf = go.GetComponent<DwarfBlacksmithLivingController>() ?? go.AddComponent<DwarfBlacksmithLivingController>();
+                    livingDwarf.Configure(heroTarget: _heroActor, isInMotherShip: false);
+                }
                 if (ctrl != null)
                 {
                     // NPC (minerador, sucateiro, anão, Valerius): pose parada com o tronco no rumo; monstro não.
@@ -1444,7 +1449,42 @@ namespace PlanetDiscover.Presentation
             if (_objectiveText != null)
                 _objectiveText.text = prog.ActiveObjectiveText;
 
-            _sceneChestController?.SyncWithSession(Session, true);
+            SyncDroppedSuperChestsNow(playSkyDrop: false);
+        }
+
+        /// <summary>
+        /// Sincroniza imediatamente em 3D todos os Super Baús dinâmicos dropados em Khar-Dûn
+        /// (Chefe 100% / General 1%), pousando-os na cota real do piso 3D com queda do céu + feixe dourado.
+        /// </summary>
+        public void SyncDroppedSuperChestsNow(bool playSkyDrop = false)
+        {
+            if (_sceneChestController == null)
+            {
+                _sceneChestController = gameObject.GetComponent<TreasureChestWorldController>()
+                    ?? gameObject.AddComponent<TreasureChestWorldController>();
+                _sceneChestController.EnsureRoot(transform);
+            }
+            _sceneChestController.SyncWithSession(
+                Session,
+                visible: true,
+                planetIdOverride: "planet_khardun",
+                includeStaticPlanetChests: false,
+                groundYSampler: SampleChestGroundY,
+                playSkyDropOnNewDynamic: playSkyDrop);
+        }
+
+        private float SampleChestGroundY(Vector3 worldPos, float fallbackY)
+        {
+            float baseY = fallbackY;
+            if (IsWorldPointWalkable(worldPos, out float gridY))
+                baseY = gridY;
+            else if (_heroActor != null)
+                baseY = _currentHeroGroundY;
+            return HeroRuntimeSpawnAndLocomotion.SampleGroundY(
+                new Vector3(worldPos.x, baseY, worldPos.z),
+                baseY,
+                _heroActor,
+                _partnerActor);
         }
 
         /// <summary>
@@ -1979,7 +2019,7 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>Célula andável e a cápsula do corpo não penetra um prop (usado no spawn/snap).</summary>
-        private bool IsWorldPointStandable(Vector3 worldPos, out float groundY)
+        public bool IsWorldPointStandable(Vector3 worldPos, out float groundY)
         {
             if (!IsWorldPointWalkable(worldPos, out groundY)) return false;
             return !HasBlockingObstacleAt(worldPos, groundY);
@@ -2236,6 +2276,24 @@ namespace PlanetDiscover.Presentation
                     _nearestInteractableName = n;
                 }
             }
+
+            // Também inclui Super Baús dinâmicos dropados por Chefes (100%) e Generais (1%) no prompt [F]!
+            if (_sceneChestController != null)
+            {
+                foreach (var dynChest in _sceneChestController.GetActiveInteractables())
+                {
+                    if (dynChest == null || !dynChest.gameObject.activeInHierarchy || !dynChest.CanShowInteractPrompt) continue;
+                    float d = Vector3.Distance(
+                        new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
+                        new Vector3(dynChest.transform.position.x, 0f, dynChest.transform.position.z));
+                    if (d < 4.6f && d < bestDist)
+                    {
+                        bestDist = d;
+                        _nearestInteractable = dynChest.gameObject;
+                        _nearestInteractableName = dynChest.ChestId;
+                    }
+                }
+            }
             // TRAVA: prompt "[F] ..." sem modelo 3D embaixo = erro alto no console (1× por objeto; só editor/dev build)
             if (_nearestInteractable != null)
                 InteractableVisualGuard.VerifyRuntime(_nearestInteractable, "prompt [F] em " + SceneKind);
@@ -2345,11 +2403,11 @@ namespace PlanetDiscover.Presentation
                 ActivateAndAutoSaveCheckpoint(_nearestInteractable != null ? _nearestInteractable.transform : null, openSaveSlotsModal: true);
                 return;
             }
-            if (n.StartsWith("Socket_Chest_"))
+            if (n.StartsWith("Socket_Chest_") || n.StartsWith("super_chest_", StringComparison.OrdinalIgnoreCase))
             {
                 var chestComp = _nearestInteractable != null
                     ? _nearestInteractable.GetComponent<TreasureChestInteractable3D>()
-                    : null;
+                    : (_sceneChestController != null ? _sceneChestController.GetInteractable(n) : null);
                 TriggerKharDunChestInteractiveOpen(n, chestComp);
                 return;
             }
@@ -3495,6 +3553,7 @@ namespace PlanetDiscover.Presentation
             if (IsCampRestSocket(socketName)) return "Acampamento (dormir: restaurar HP e MP)";
             if (socketName.StartsWith("Socket_Checkpoint_")) return "Checkpoint (4 slots de save · caídos levantam com 1 HP)";
             if (socketName.StartsWith("Socket_Chest_")) return "Baú do Tesouro ANU";
+            if (socketName.StartsWith("super_chest_", StringComparison.OrdinalIgnoreCase)) return "Super Baú do Tesouro";
             if (socketName == "Socket_FloorInscription_Tablet") return "Placa 'SÍMBOLOS DOS PILARES'";
             if (socketName == "Socket_CrystalPedestal") return "Cristal Flutuante no Pedestal";
             if (socketName.StartsWith("Socket_PuzzlePillar_") || socketName.StartsWith("Socket_Pillar_")) return "Pilar do Enigma";

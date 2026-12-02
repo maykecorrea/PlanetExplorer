@@ -43,9 +43,70 @@ namespace PlanetDiscover.Presentation
         private MaterialPropertyBlock _mpb;
         private float _idlePhase;
         private Color _glowBaseColor = Color.white;
+        private bool _isSkyDropping;
+        private float _skyDropElapsed;
+        private float _skyDropDuration = 0.78f;
+        private float _skyDropStartOffsetY = 4.2f;
+        private Vector3 _restVisualLocalPos = Vector3.zero;
+        private GameObject _superBeaconBeam;
 
         /// <summary>Prompt de interação some no baú já aberto (e durante a animação de abertura).</summary>
         public bool CanShowInteractPrompt => !IsOpened && !IsOpeningAnimationPlaying;
+
+        /// <summary>
+        /// Dispara queda física do céu com quique elástico + feixe dourado de destaque quando um Super Baú
+        /// é dropado por um Chefe (100%) ou General (1%), deixando impossível não ver o baú caindo na arena!
+        /// </summary>
+        public void TriggerSkyDropArrival(float dropHeightMeters = 4.2f, float durationSeconds = 0.78f)
+        {
+            if (VisualRoot == null) return;
+            _restVisualLocalPos = VisualRoot.localPosition;
+            _skyDropStartOffsetY = Mathf.Max(0.8f, dropHeightMeters);
+            _skyDropDuration = Mathf.Max(0.30f, durationSeconds);
+            _skyDropElapsed = 0f;
+            _isSkyDropping = true;
+            VisualRoot.localPosition = _restVisualLocalPos + Vector3.up * _skyDropStartOffsetY;
+            EnsureSuperDropBeacon(visible: true);
+        }
+
+        private void EnsureSuperDropBeacon(bool visible)
+        {
+            if (ChestKind != TreasureChestKind.Super) return;
+            if (!visible)
+            {
+                if (_superBeaconBeam != null) _superBeaconBeam.SetActive(false);
+                return;
+            }
+            if (_superBeaconBeam == null)
+            {
+                _superBeaconBeam = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                _superBeaconBeam.name = "SuperChestGoldenBeacon";
+                _superBeaconBeam.transform.SetParent(transform, false);
+                _superBeaconBeam.transform.localPosition = new Vector3(0f, 3.8f, 0f);
+                _superBeaconBeam.transform.localScale = new Vector3(0.55f, 3.8f, 0.55f);
+                var col = _superBeaconBeam.GetComponent<Collider>();
+                if (col != null) Destroy(col);
+                var mr = _superBeaconBeam.GetComponent<MeshRenderer>();
+                if (mr != null)
+                {
+                    Shader sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+                    var mat = new Material(sh) { name = "PD_SuperChestGoldenBeacon" };
+                    if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+                    if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                    if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+                    if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+                    mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    mat.renderQueue = 3020;
+                    Color beamCol = new Color(1.0f, 0.84f, 0.28f, 0.22f);
+                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", beamCol);
+                    if (mat.HasProperty("_Color")) mat.SetColor("_Color", beamCol);
+                    mr.sharedMaterial = mat;
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    mr.receiveShadows = false;
+                }
+            }
+            _superBeaconBeam.SetActive(true);
+        }
 
         private static readonly int EmissionColorPropId = Shader.PropertyToID("_EmissionColor");
 
@@ -108,6 +169,7 @@ namespace PlanetDiscover.Presentation
             ApplyOpenedModelSwap(opened, playImpactFx: false);
             if (opened)
             {
+                EnsureSuperDropBeacon(visible: false);
                 ApplyEmissionBoost(0.25f, warmGold: true);
                 EnsureGoldMist()?.SetOpened(true);   // baú já aberto no load: só o loop suave, sem burst
             }
@@ -228,6 +290,32 @@ namespace PlanetDiscover.Presentation
         {
             if (VisualRoot == null) return;
 
+            if (_isSkyDropping)
+            {
+                _skyDropElapsed += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(_skyDropElapsed / _skyDropDuration);
+                // Queda acelerada (0..0.68) + quique elástico no impacto (0.68..1.0)
+                float hNorm;
+                if (u < 0.68f)
+                {
+                    float f = u / 0.68f;
+                    hNorm = 1f - f * f;
+                }
+                else
+                {
+                    float b = (u - 0.68f) / 0.32f;
+                    hNorm = Mathf.Sin(b * Mathf.PI) * 0.16f * (1f - 0.45f * b);
+                }
+                VisualRoot.localPosition = _restVisualLocalPos + Vector3.up * (_skyDropStartOffsetY * hNorm);
+                if (u >= 1f)
+                {
+                    _isSkyDropping = false;
+                    VisualRoot.localPosition = _restVisualLocalPos;
+                    if (BurstParticles != null) BurstParticles.Play();
+                    GameAudioManager.Instance?.PlaySfx(GameSfxKind.LevelUp, 0.72f);
+                }
+            }
+
             if (IsOpeningAnimationPlaying)
             {
                 _animElapsed += Time.unscaledDeltaTime;
@@ -268,6 +356,7 @@ namespace PlanetDiscover.Presentation
                         ProceduralLidPivot.localRotation = Quaternion.Euler(-78f, 0f, 0f);
                     if (GlowLight != null)
                         GlowLight.enabled = false;
+                    EnsureSuperDropBeacon(visible: false);
                     ApplyOpenedModelSwap(true, playImpactFx: true);
                     ApplyEmissionBoost(0.35f, warmGold: true);
 

@@ -134,5 +134,69 @@ namespace PlanetDiscover.Tests.EditMode
                 UnityEngine.Object.DestroyImmediate(host);
             }
         }
+
+        [Test]
+        public void BossSuperChest_SpawnsIn3DOnSampledFloorY_EvenWhenSessionFlagIsFalse()
+        {
+            var host = new GameObject("BossSuperChestTestHost");
+            try
+            {
+                var session = new GameSession();
+                bool dropped = session.TryRollAndSpawnSuperChestFromKill(
+                    PlanetDiscover.Core.Monsters.MonsterCombatRank.UniqueBoss,
+                    "Colosso Caranguejo Cósmico",
+                    12.5f,
+                    34.0f,
+                    out var node,
+                    "planet_khardun");
+                Assert.IsTrue(dropped, "Chefe (UniqueBoss) tem 100% de chance de dropar o Super Baú.");
+                Assert.IsNotNull(node);
+
+                var chestCtrl = host.AddComponent<TreasureChestWorldController>();
+                chestCtrl.SyncWithSession(
+                    session,
+                    visible: true,
+                    planetIdOverride: "planet_khardun",
+                    includeStaticPlanetChests: false,
+                    groundYSampler: (_, __) => 0.90f,
+                    playSkyDropOnNewDynamic: true);
+
+                var inter = chestCtrl.GetInteractable(node.ChestId);
+                Assert.IsNotNull(inter, "Super Baú precisa instanciar em 3D imediatamente após o Boss morrer.");
+                Assert.AreEqual(0.90f, inter.transform.position.y, 0.01f, "Super Baú deve pousar no piso real da arena (0,90 m), nunca enterrado em 0,45 m.");
+                Assert.IsTrue(inter.CanShowInteractPrompt);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void DilemmaOverlay_BothChoiceButtonsUseExactSameNeutralColor_NoGreenOrRed()
+        {
+            var host = new GameObject("DilemmaColorTestHost");
+            try
+            {
+                var session = new GameSession();
+                var overlay = host.AddComponent<CenarioCSlowMoDilemmaOverlay>();
+                overlay.BeginSlowMoDecision(session);
+
+                var btn1 = host.transform.Find("CenarioCSlowMoDilemmaCanvas/DecisionPanel/BtnSaveCidadeDoKoor");
+                var btn2 = host.transform.Find("CenarioCSlowMoDilemmaCanvas/DecisionPanel/BtnAbandonGoDirect");
+                Assert.IsNotNull(btn1);
+                Assert.IsNotNull(btn2);
+
+                Color c1 = btn1.GetComponent<UnityEngine.UI.Image>().color;
+                Color c2 = btn2.GetComponent<UnityEngine.UI.Image>().color;
+                Assert.AreEqual(c1, c2, "As duas escolhas do dilema devem ter exatamente a MESMA cor (sem verde e sem vermelho).");
+                Assert.AreEqual(CenarioCSlowMoDilemmaOverlay.UnifiedChoiceFillColor, c1);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+                Time.timeScale = 1f;
+            }
+        }
     }
 }

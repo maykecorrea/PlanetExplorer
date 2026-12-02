@@ -39,7 +39,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Raio em que a trava de visual procura o modelo de um ponto interagível da nave.</summary>
         public const float ShipSpotVisualRadiusMeters = 2.5f;
         private const string ModalGateOwner = "MotherShipInteriorRuntimeController";
-        private const float DwarfInteractionRadiusMeters = 4.35f;
+        private const float DwarfInteractionRadiusMeters = 5.35f;
         private const float ClickArriveDistanceMeters = 0.28f;
         private const float WalkSpeedMultiplier = 0.52f;
         private const float SprintSpeedMultiplier = 1.38f;
@@ -115,7 +115,9 @@ namespace PlanetDiscover.Presentation
         private Transform _heroActor;
         private float _currentFloorY = 0.232f;
         private PetCompanionController _petController;
+        private DwarfBlacksmithLivingController _livingDwarf;
         public PetCompanionController PetController => _petController;
+        public DwarfBlacksmithLivingController LivingDwarf => _livingDwarf;
 
         private GameObject _deck1RoomRoot;
         private GameObject _deck2RoomRoot;
@@ -322,12 +324,62 @@ namespace PlanetDiscover.Presentation
 
         private void AttachDwarfNpcIdleAnimation()
         {
-            var dwarfGo = GameObject.Find("Socket_L2_DwarfNpc3D_Model3D");
+            var dwarfGo = FindWorkshopObjectIncludingInactive("Socket_L2_DwarfNpc3D_Model3D");
             if (dwarfGo == null) return;
-            // Reaplica PBR oficial do Anão no novo SkinnedMeshRenderer após o rigging Humanoid
+
+            var anvilGo = FindWorkshopObjectIncludingInactive("Socket_L2_DwarfAnvil3D_Model3D")
+                          ?? FindWorkshopObjectIncludingInactive("Socket_L2_DwarfAnvil3D");
+            var counterGo = FindWorkshopObjectIncludingInactive("Socket_L2_DwarfCounter3D_Model3D")
+                            ?? FindWorkshopObjectIncludingInactive("Socket_L2_DwarfCounter3D");
+
+            // Reaplica PBR oficial do Anão no SkinnedMeshRenderer + garante reflexões e sombra
             ApplyRuntimePropPbr(dwarfGo, "Textures/KharDun/npc_koor_dwarf_merchant");
-            HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(
-                dwarfGo, HeroMotionState.Negotiating, phaseOffsetSeconds: 0.45f, combatStance: false);
+
+            // Garante colliders clicáveis no Anão, Balcão e Bigorna para clique direto 100% confiável
+            EnsureWorkshopClickCollider(dwarfGo, new Vector3(0f, 0.72f, 0f), new Vector3(1.1f, 1.55f, 1.1f));
+            EnsureWorkshopClickCollider(counterGo, new Vector3(0f, 0.52f, 0f), new Vector3(1.6f, 1.15f, 2.2f));
+            EnsureWorkshopClickCollider(anvilGo, new Vector3(0f, 0.48f, 0f), new Vector3(1.1f, 1.05f, 1.1f));
+
+            _livingDwarf = dwarfGo.GetComponent<DwarfBlacksmithLivingController>()
+                           ?? dwarfGo.AddComponent<DwarfBlacksmithLivingController>();
+            _livingDwarf.Configure(
+                heroTarget: _heroActor,
+                anvilTransform: anvilGo != null ? anvilGo.transform : null,
+                counterTransform: counterGo != null ? counterGo.transform : null,
+                isInMotherShip: true,
+                onGreetingToast: msg => ShowToast(msg));
+        }
+
+        private GameObject FindWorkshopObjectIncludingInactive(string targetName)
+        {
+            if (string.IsNullOrEmpty(targetName)) return null;
+            if (DwarfWorkshopConditionalGroup != null)
+            {
+                foreach (var tr in DwarfWorkshopConditionalGroup.GetComponentsInChildren<Transform>(true))
+                {
+                    if (tr != null && string.Equals(tr.name, targetName, StringComparison.OrdinalIgnoreCase))
+                        return tr.gameObject;
+                }
+            }
+            if (_deck2RoomRoot != null)
+            {
+                foreach (var tr in _deck2RoomRoot.GetComponentsInChildren<Transform>(true))
+                {
+                    if (tr != null && string.Equals(tr.name, targetName, StringComparison.OrdinalIgnoreCase))
+                        return tr.gameObject;
+                }
+            }
+            return GameObject.Find(targetName);
+        }
+
+        private static void EnsureWorkshopClickCollider(GameObject go, Vector3 center, Vector3 size)
+        {
+            if (go == null) return;
+            if (go.GetComponent<Collider>() != null) return;
+            var bc = go.AddComponent<BoxCollider>();
+            bc.isTrigger = true;
+            bc.center = center;
+            bc.size = size;
         }
 
         public void SwitchToDeck(MotherShipDeckLevel deck)
@@ -345,7 +397,10 @@ namespace PlanetDiscover.Presentation
             if (DwarfWorkshopConditionalGroup != null)
             {
                 bool abandoned = _session?.CenarioCBossDilemma != null && _session.CenarioCBossDilemma.KorrCityAbandoned;
-                DwarfWorkshopConditionalGroup.SetActive(deck == MotherShipDeckLevel.Level2_EngineRoom && !abandoned);
+                bool showDwarf = deck == MotherShipDeckLevel.Level2_EngineRoom && !abandoned;
+                DwarfWorkshopConditionalGroup.SetActive(showDwarf);
+                if (showDwarf)
+                    AttachDwarfNpcIdleAnimation();
             }
 
             Transform camPos = null;
@@ -1221,10 +1276,10 @@ namespace PlanetDiscover.Presentation
                             WorldPos = pos,
                             PromptWorldPos = dwarfCounterPos + Vector3.up * 0.28f,
                             CustomInteractionRadius = DwarfInteractionRadiusMeters,
-                            ClickPickRadius = 1.65f,
+                            ClickPickRadius = 2.15f,
                             ExtraClickAnchors = new[] { dwarfNpcPos, dwarfCounterPos, dwarfAnvilPos },
                             RequiresDwarf = true,
-                            Label = "Falar com O Anão (Loja & Ferreiro +0 → +11)",
+                            Label = "Falar com O Anão (Loja · Forja +0→+11 · Gemas · Reparo)",
                             OnInteract = OpenDwarfWorkshopModal
                         });
                         break;
@@ -1391,6 +1446,7 @@ namespace PlanetDiscover.Presentation
             }
 
             _session.ReconcileDwarfRescueStateForMotherShip();
+            _livingDwarf?.TriggerTradeCheer();
             var talkRes = _session.TalkToDwarfInShipEngineRoom(out var dialogueLines);
             if (dialogueLines != null && dialogueLines.Count > 0)
             {
@@ -1806,6 +1862,8 @@ namespace PlanetDiscover.Presentation
                 _dwarfModal = GetComponent<DwarfMerchantAndBlacksmithModal>() ?? FindFirstObjectByType<DwarfMerchantAndBlacksmithModal>() ?? gameObject.AddComponent<DwarfMerchantAndBlacksmithModal>();
                 _dwarfModal.Initialize(_uiTheme, _session, _feedback);
                 _dwarfModal.OnWeaponEnhanced += RefreshLiveHeroEquipment;
+                _dwarfModal.OnForgeActionPerformed += ok => _livingDwarf?.TriggerForgeWorkBurst(ok);
+                _dwarfModal.OnTradeCompleted += () => _livingDwarf?.TriggerTradeCheer();
             }
 
             if (_saveSlotsPanel == null)
@@ -2087,6 +2145,7 @@ namespace PlanetDiscover.Presentation
             {
                 _heroRig.RootObject.name = "MotherShip_HeroActor";
                 _heroActor = _heroRig.Transform;
+                _livingDwarf?.SetHeroTarget(_heroActor);
                 PotionLiquidAuraController.BindHero(_heroActor, () =>
                     _session != null && _session.PlayerSquad != null && _session.PlayerSquad.Count > 0 ? _session.PlayerSquad[0] : null);
             }

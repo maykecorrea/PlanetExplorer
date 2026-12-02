@@ -1815,9 +1815,42 @@ namespace PlanetDiscover.Presentation
             }
 
             Session.Bestiary.RecordKill(e.SpeciesId, 1);
-            bool superChest = grantsRewards && firstKillOfSocket && Session.TryRollAndSpawnSuperChestFromKill(e.Rank, e.Name, ep.x, ep.z, out _, "planet_khardun");
+            // Garante que o Chefe sempre drope o Super Baú se ainda não houver um Super Baú pendente no mapa
+            bool bossNeedsSuperChest = e.IsBoss && (Session.TreasureChests == null
+                || Session.TreasureChests.GetPendingDynamicChestsForPlanet("planet_khardun").Count == 0);
+            bool rollSuperChest = grantsRewards && (firstKillOfSocket || bossNeedsSuperChest);
+            TreasureChestWorldNode droppedSuperNode = null;
+            Vector3 dropPos = ep;
+            if (rollSuperChest)
+            {
+                if (e.IsBoss && _scene != null && _scene.HeroTransform != null)
+                {
+                    // Desloca ~2,2 m na direção do herói para o Super Baú cair bem visível na frente do jogador (não escondido sob o corpo do Boss)
+                    Vector3 toHero = _scene.HeroTransform.position - ep;
+                    toHero.y = 0f;
+                    if (toHero.sqrMagnitude > 0.25f)
+                        dropPos = ep + toHero.normalized * Mathf.Min(2.4f, toHero.magnitude * 0.45f);
+                }
+                if (_scene != null && HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(dropPos, _scene.IsWorldPointStandable, out Vector3 snapped, out float gridY))
+                {
+                    dropPos = snapped;
+                    dropPos.y = HeroRuntimeSpawnAndLocomotion.SampleGroundY(snapped, gridY, _scene.HeroTransform, _scene.PartnerTransform);
+                }
+                else
+                {
+                    dropPos.y = e.IsBoss ? _bossGroundY : e.GroundY;
+                }
+            }
+
+            bool superChest = rollSuperChest && Session.TryRollAndSpawnSuperChestFromKill(
+                e.Rank, e.Name, dropPos.x, dropPos.z, out droppedSuperNode, "planet_khardun");
+            if (superChest && droppedSuperNode != null)
+            {
+                droppedSuperNode.WorldY = dropPos.y;
+                _scene?.SyncDroppedSuperChestsNow(playSkyDrop: true);
+            }
             if (grantsRewards) LootFeedOverlay.PresentKill(drops, xp, gold);
-            if (superChest) _scene.Toast("SUPER BAÚ DO TESOURO!");
+            if (superChest) _scene.Toast("★ SUPER BAÚ DO TESOURO DROPADO NA ARENA!");
             if (!e.IsPuzzleWave) _scene.NotifyEnemySocketCleared(e.SocketName);
 
             if (e.IsBoss) _scene.HeroAnimator?.TriggerActionAnimation(HeroMotionState.VictoryCelebration, 2.0f);

@@ -376,7 +376,15 @@ namespace PlanetDiscover.Presentation.World
                          ?? Shader.Find("Sprites/Default")
                          ?? Shader.Find("Standard");
                 _sharedDustMaterial = new Material(sh) { name = "PD_CollapseDustMat" };
-                Color dustColor = new Color(0.62f, 0.56f, 0.50f, 0.52f);
+                // Configura transparência real em URP/Unlit + textura radial suave (elimina o anel bege chapado opaco no chão!)
+                if (_sharedDustMaterial.HasProperty("_Surface")) _sharedDustMaterial.SetFloat("_Surface", 1f);
+                if (_sharedDustMaterial.HasProperty("_Blend")) _sharedDustMaterial.SetFloat("_Blend", 0f);
+                if (_sharedDustMaterial.HasProperty("_SrcBlend")) _sharedDustMaterial.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                if (_sharedDustMaterial.HasProperty("_DstBlend")) _sharedDustMaterial.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                if (_sharedDustMaterial.HasProperty("_ZWrite")) _sharedDustMaterial.SetFloat("_ZWrite", 0f);
+                _sharedDustMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                _sharedDustMaterial.renderQueue = 3000;
+                Color dustColor = new Color(0.28f, 0.27f, 0.34f, 0.26f);
                 if (_sharedDustMaterial.HasProperty("_BaseColor")) _sharedDustMaterial.SetColor("_BaseColor", dustColor);
                 if (_sharedDustMaterial.HasProperty("_Color")) _sharedDustMaterial.SetColor("_Color", dustColor);
             }

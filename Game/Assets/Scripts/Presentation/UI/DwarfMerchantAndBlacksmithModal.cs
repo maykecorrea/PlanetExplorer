@@ -26,7 +26,9 @@ namespace PlanetDiscover.Presentation.UI
     public enum BlacksmithSubTab
     {
         EnhanceWeapon = 0,
-        DismantleGear = 1
+        DismantleGear = 1,
+        GemWorkshop = 2,
+        ShipRepair = 3
     }
 
     /// <summary>
@@ -58,16 +60,34 @@ namespace PlanetDiscover.Presentation.UI
 
         // Estado do Ferreiro + Modal Visual de Guia de Brilho das Armas (+2 -> +11)
         private string _selectedForgeWeaponId = "";
+        private int _selectedGemUnitIndex;
+        private EquipmentSlot _selectedGemSlot = EquipmentSlot.Weapon;
+        private string _selectedGemId = "";
+        private int _dwarfTalkIndex;
+        private string _activeDwarfSpeech;
         private bool _showEnchantGlowGuidePopup;
         private const string SeenEnchantGuidePrefKey = "PD_SeenBlacksmithEnchantGlowGuide_v1";
         public const string EnchantGlowGuideTextureResourcePath = "Textures/UI/panels/guide_blacksmith_enchant_glow";
+        public const string OfficialDwarfPortraitResourcePath = "Textures/UI/panels/npc_dwarf_blacksmith_portrait";
+
+        private static readonly string[] DwarfLiveTalkLines =
+        {
+            "\"Chega mais! Aqui na Sala de Máquinas não tem juros nem limite de poção. Quer negociar peças, temperar tua arma, lapidar gemas ou consertar o casco da Nave?\"",
+            "\"Segredo de mestre: armas +2 já acendem o primeiro brilho da lâmina, e nos marcos +2, +4, +6, +8, +10 e +11 você abre os 6 slots de Runa!\"",
+            "\"Achou duas Gemas iguais na mochila? Traz aqui na minha bigorna que eu fundo 2 em 1 para subir o Tier — Rubi, Safira, Esmeralda, Diamante, Ametista ou Opala!\"",
+            "\"Equipamento sobrando pesando na bolsa? Desmonta comigo para extrair Metais e Minerais puros — e se vender por engano, eu seguro na aba Buy Back enquanto a Nave não decolar!\"",
+            "\"Se o combate orbital arranhar o casco da Nave-Mãe depois de um Salto de Emergência, traz os Metais aqui na aba Reparar Nave que eu soldo cada chapa nova em folha!\""
+        };
 
         public DwarfModalView CurrentView => _view;
+        public BlacksmithSubTab CurrentForgeTab => _forgeTab;
         public bool IsOpen => _ui != null && _ui.IsPanelOpen(ExclusivePanelId.DwarfMerchantAndBlacksmith); // estado lógico (não lê style.display)
         /// <summary>Aberto ou ainda fazendo a animação de saída: use para liberar input de jogo.</summary>
         public bool IsVisibleOrClosing => _ui != null && _ui.IsPanelVisibleOrClosing(ExclusivePanelId.DwarfMerchantAndBlacksmith);
         public bool IsEnchantGlowGuideOpen => _showEnchantGlowGuidePopup;
         public event Action<GameSession> OnWeaponEnhanced;
+        public event Action<bool> OnForgeActionPerformed;
+        public event Action OnTradeCompleted;
 
         public void OpenEnchantGlowGuide()
         {
@@ -176,11 +196,14 @@ namespace PlanetDiscover.Presentation.UI
             }
             else if (_view == DwarfModalView.BlacksmithForge)
             {
-                if (DesktopInputRouter.WasTabPrevPressed() || DesktopInputRouter.WasTabNextPressed())
+                if (DesktopInputRouter.WasTabPrevPressed())
                 {
-                    _forgeTab = _forgeTab == BlacksmithSubTab.EnhanceWeapon
-                        ? BlacksmithSubTab.DismantleGear
-                        : BlacksmithSubTab.EnhanceWeapon;
+                    _forgeTab = (BlacksmithSubTab)(((int)_forgeTab + 3) % 4);
+                    RebuildView();
+                }
+                else if (DesktopInputRouter.WasTabNextPressed())
+                {
+                    _forgeTab = (BlacksmithSubTab)(((int)_forgeTab + 1) % 4);
                     RebuildView();
                 }
             }
@@ -258,23 +281,43 @@ namespace PlanetDiscover.Presentation.UI
             introRow.style.marginBottom = 14;
             introRow.AddToClassList("pd-card");
 
-            var portraitTex = CharacterPortraitView.LoadForCharacter("koor_dwarf");
+            var portraitTex = Resources.Load<Texture2D>(OfficialDwarfPortraitResourcePath)
+                              ?? CharacterPortraitView.LoadForCharacter("koor_dwarf");
             if (portraitTex != null)
             {
-                var pImg = CharacterPortraitView.CreateFramedUitk(96, portraitTex);
-                pImg.style.marginRight = 14;
-                introRow.Add(pImg);
+                var pWrap = new VisualElement();
+                pWrap.style.width = 112;
+                pWrap.style.height = 112;
+                pWrap.style.marginRight = 16;
+                pWrap.style.flexShrink = 0;
+                pWrap.style.borderTopWidth = 2; pWrap.style.borderBottomWidth = 2;
+                pWrap.style.borderLeftWidth = 2; pWrap.style.borderRightWidth = 2;
+                pWrap.style.borderTopColor = new Color(0.98f, 0.82f, 0.34f);
+                pWrap.style.borderBottomColor = new Color(0.98f, 0.82f, 0.34f);
+                pWrap.style.borderLeftColor = new Color(0.98f, 0.82f, 0.34f);
+                pWrap.style.borderRightColor = new Color(0.98f, 0.82f, 0.34f);
+                pWrap.style.borderTopLeftRadius = 10; pWrap.style.borderTopRightRadius = 10;
+                pWrap.style.borderBottomLeftRadius = 10; pWrap.style.borderBottomRightRadius = 10;
+                pWrap.style.overflow = Overflow.Hidden;
+                var pImg = new Image { image = portraitTex, scaleMode = ScaleMode.ScaleAndCrop };
+                pImg.style.width = Length.Percent(100);
+                pImg.style.height = Length.Percent(100);
+                pWrap.Add(pImg);
+                introRow.Add(pWrap);
             }
 
             var speechCol = new VisualElement();
             speechCol.style.flexGrow = 1;
-            var npcTitle = new Label(rescued ? "O Anão (Sala de Máquinas · 0% Juros)" : "Baía da Oficina Vazia (Cidade do Korr não foi salva)");
+            var npcTitle = new Label(rescued ? "O Anão — Mestre Mercador & Ferreiro (Sala de Máquinas · 0% Juros)" : "Baía da Oficina Vazia (Cidade do Korr não foi salva)");
             npcTitle.AddToClassList("pd-title");
             npcTitle.style.fontSize = 18;
             npcTitle.style.color = rescued ? new Color(0.98f, 0.85f, 0.36f) : new Color(0.95f, 0.42f, 0.42f);
 
+            string currentLine = !string.IsNullOrEmpty(_activeDwarfSpeech)
+                ? _activeDwarfSpeech
+                : DwarfLiveTalkLines[_dwarfTalkIndex % DwarfLiveTalkLines.Length];
             var speech = new Label(rescued
-                ? "\"Chega mais! Aqui na Sala de Máquinas não tem juros nem limite de poção. Quer negociar peças na minha Loja ou temperar tua arma na Bigorna?\""
+                ? currentLine
                 : "Sem o resgate da Cidade do Korr no Capítulo I, o Anão não embarcou na Nave-Mãe.");
             speech.style.fontSize = 13;
             speech.style.color = new Color(0.88f, 0.93f, 0.98f);
@@ -282,6 +325,22 @@ namespace PlanetDiscover.Presentation.UI
             speechCol.Add(npcTitle);
             speechCol.Add(speech);
             introRow.Add(speechCol);
+
+            if (rescued)
+            {
+                var talkBtn = new Button(() =>
+                {
+                    _dwarfTalkIndex = (_dwarfTalkIndex + 1) % DwarfLiveTalkLines.Length;
+                    _activeDwarfSpeech = DwarfLiveTalkLines[_dwarfTalkIndex];
+                    OnTradeCompleted?.Invoke();
+                    RebuildView();
+                }) { text = "💬 CONVERSAR" };
+                talkBtn.AddToClassList("pd-btn-secondary");
+                talkBtn.style.height = 36;
+                talkBtn.style.marginLeft = 10;
+                talkBtn.style.flexShrink = 0;
+                introRow.Add(talkBtn);
+            }
             root.Add(introRow);
 
             // 2 Cards Grandes lado a lado
@@ -293,14 +352,14 @@ namespace PlanetDiscover.Presentation.UI
 
             cardsRow.Add(BuildBigServiceCard(
                 "1º · VENDA & COMPRA DE ITENS",
-                "Loja Dupla (<< Seu Inventário | Loja & Buy Back +5% >>) · Saldo do Lucro em Soberanos",
+                "Loja Dupla (<< Seu Inventário | Loja Geral, Equipamentos & Buy Back +5% >>) · 0% Juros · Saldo do Lucro em Soberanos",
                 "Textures/UI/panels/card_npc_merchant_shop",
                 new Color(0.98f, 0.85f, 0.36f),
                 () => { _view = DwarfModalView.MerchantShop; RebuildView(); }));
 
             cardsRow.Add(BuildBigServiceCard(
-                "2º · FERREIRO (FORJA & DESMONTAR)",
-                "Evolua armas (+0 → +11 · 6 Runas · Brilho da Lâmina a partir do +2!) ou desmonte em Metais & Minerais",
+                "2º · OFICINA DO FERREIRO (4 FUNÇÕES)",
+                "Evoluir Armas (+0 → +11 · 6 Runas) · Gemas & Fusão 2→1 · Desmontar em Metais/Minerais · Reparar Casco da Nave-Mãe",
                 "Textures/UI/panels/card_npc_blacksmith_forge",
                 new Color(0.42f, 0.92f, 1.0f),
                 () =>
@@ -520,6 +579,7 @@ namespace PlanetDiscover.Presentation.UI
                             {
                                 var res = _session.TryBuybackFromKoorDwarf(capturedIdx, 1);
                                 _feedback?.ShowToast(res.Message, res.Ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
+                                if (res.Ok) OnTradeCompleted?.Invoke();
                                 RebuildView();
                             });
                         rightScroll.Add(row);
@@ -642,50 +702,73 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             ClearTradeCarts();
+            if (soldCount > 0 || boughtCount > 0) OnTradeCompleted?.Invoke();
             _feedback?.ShowToast($"Negócio concluído! Vendeu {soldCount}x · Comprou {boughtCount}x.", CombatFeedbackStyle.AchievementToast, 2.2f);
             RebuildView();
         }
 
         // =========================================================================
-        // 2. SUB-MODAL DO FERREIRO (EVOLUIR +0..+11 & 6 RUNAS | DESMONTAR)
+        // 2. SUB-MODAL DO FERREIRO (EVOLUIR +0..+11 | GEMAS 2→1 | DESMONTAR | REPARO)
         // =========================================================================
         private void BuildBlacksmithForgeView(VisualElement root)
         {
-            root.Add(BuildTopHeader("OFICINA DO FERREIRO — EVOLUÇÃO DE ARMAS (+0 → +11) & DESMONTAGEM", showBackToHub: true));
+            root.Add(BuildTopHeader("OFICINA DO FERREIRO — FORJA (+0→+11) · GEMAS · DESMONTAR · REPARO", showBackToHub: true));
 
             // Barra de recursos do jogador com os ícones oficiais (Soberanos, Metais, Minerais)
             var resBar = new VisualElement();
             resBar.style.flexDirection = FlexDirection.Row;
+            resBar.style.flexWrap = Wrap.Wrap;
             resBar.style.alignItems = Align.Center;
-            resBar.style.marginTop = 4;
-            resBar.style.marginBottom = 8;
+            resBar.style.marginTop = 2;
+            resBar.style.marginBottom = 6;
 
             resBar.Add(BuildResourceBadge("Textures/UI/panels/loot_screen_04_icon_sovereign_coins", $"Soberanos: {(_session?.Inventory?.Gold ?? 0):N0}", new Color(0.98f, 0.85f, 0.36f)));
             resBar.Add(BuildResourceBadge("Textures/UI/panels/icon_resource_metal", $"Metais: {(_session?.ResourceMine?.Metals ?? 0):N0}", new Color(0.75f, 0.86f, 0.98f)));
             resBar.Add(BuildResourceBadge("Textures/UI/panels/icon_resource_mineral", $"Minerais: {(_session?.ResourceMine?.Minerals ?? 0):N0}", new Color(0.42f, 0.94f, 1.0f)));
 
-            resBar.Add(BuildMiniTab("EVOLUIR ARMA (+0→+11)", _forgeTab == BlacksmithSubTab.EnhanceWeapon, "Textures/UI/panels/icon_anvil_hammer_forge", () => { _forgeTab = BlacksmithSubTab.EnhanceWeapon; RebuildView(); }));
-            resBar.Add(BuildMiniTab("DESMONTAR EQUIPAMENTOS", _forgeTab == BlacksmithSubTab.DismantleGear, "Textures/UI/panels/icon_tab_dismantle", () => { _forgeTab = BlacksmithSubTab.DismantleGear; RebuildView(); }));
-
             var guideBtn = new Button(() => { _showEnchantGlowGuidePopup = true; RebuildView(); })
             {
                 text = "✨ GUIA DE BRILHO (+2→+11)"
             };
-            guideBtn.style.marginLeft = 8;
-            guideBtn.style.height = 30;
+            guideBtn.style.marginLeft = 6;
+            guideBtn.style.height = 28;
             guideBtn.style.paddingLeft = 10; guideBtn.style.paddingRight = 10;
             guideBtn.style.backgroundColor = new Color(0.16f, 0.30f, 0.48f, 0.96f);
             guideBtn.style.color = new Color(0.68f, 0.96f, 1.0f);
             guideBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
-            guideBtn.style.fontSize = 11;
+            guideBtn.style.fontSize = 10.5f;
             resBar.Add(guideBtn);
-
             root.Add(resBar);
 
-            if (_forgeTab == BlacksmithSubTab.DismantleGear)
-                BuildDismantleSubView(root);
-            else
-                BuildEnhanceWeaponSubView(root);
+            // Faixa das 4 Funções Oficiais da Oficina do Anão
+            var tabsBar = new VisualElement();
+            tabsBar.style.flexDirection = FlexDirection.Row;
+            tabsBar.style.alignItems = Align.Center;
+            tabsBar.style.marginBottom = 8;
+
+            tabsBar.Add(BuildMiniTab("EVOLUIR ARMA (+0→+11)", _forgeTab == BlacksmithSubTab.EnhanceWeapon, "Textures/UI/panels/icon_anvil_hammer_forge", () => { _forgeTab = BlacksmithSubTab.EnhanceWeapon; RebuildView(); }));
+            tabsBar.Add(BuildMiniTab("GEMAS & RUNAS (2→1)", _forgeTab == BlacksmithSubTab.GemWorkshop, "Textures/UI/panels/icon_rune_socket_slot", () => { _forgeTab = BlacksmithSubTab.GemWorkshop; RebuildView(); }));
+            tabsBar.Add(BuildMiniTab("DESMONTAR", _forgeTab == BlacksmithSubTab.DismantleGear, "Textures/UI/panels/icon_tab_dismantle", () => { _forgeTab = BlacksmithSubTab.DismantleGear; RebuildView(); }));
+            int dmgPct = _session?.Hangar != null ? _session.Hangar.FlagshipStructuralDamagePercent : 0;
+            string repairLabel = dmgPct > 0 ? $"REPARAR NAVE (-{dmgPct}%)" : "REPARAR NAVE (100%)";
+            tabsBar.Add(BuildMiniTab(repairLabel, _forgeTab == BlacksmithSubTab.ShipRepair, "Textures/UI/panels/icon_anvil_hammer_forge", () => { _forgeTab = BlacksmithSubTab.ShipRepair; RebuildView(); }));
+            root.Add(tabsBar);
+
+            switch (_forgeTab)
+            {
+                case BlacksmithSubTab.DismantleGear:
+                    BuildDismantleSubView(root);
+                    break;
+                case BlacksmithSubTab.GemWorkshop:
+                    BuildGemWorkshopSubView(root);
+                    break;
+                case BlacksmithSubTab.ShipRepair:
+                    BuildShipRepairSubView(root);
+                    break;
+                default:
+                    BuildEnhanceWeaponSubView(root);
+                    break;
+            }
 
             if (_showEnchantGlowGuidePopup)
                 root.Add(BuildEnchantGlowGuideModalOverlay());
@@ -898,6 +981,21 @@ namespace PlanetDiscover.Presentation.UI
             if (cost != null)
             {
                 int curXp = rec != null ? rec.CurrentXp : 0;
+                float xpFillPct = cost.XpRequired > 0 ? Mathf.Clamp01((float)curXp / cost.XpRequired) * 100f : 100f;
+                var xpBarBg = new VisualElement();
+                xpBarBg.style.height = 10;
+                xpBarBg.style.backgroundColor = new Color(0.08f, 0.11f, 0.18f, 0.95f);
+                xpBarBg.style.borderTopLeftRadius = 4; xpBarBg.style.borderTopRightRadius = 4;
+                xpBarBg.style.borderBottomLeftRadius = 4; xpBarBg.style.borderBottomRightRadius = 4;
+                xpBarBg.style.overflow = Overflow.Hidden;
+                xpBarBg.style.marginBottom = 4;
+                var xpBarFill = new VisualElement();
+                xpBarFill.style.height = Length.Percent(100);
+                xpBarFill.style.width = Length.Percent(xpFillPct);
+                xpBarFill.style.backgroundColor = xpFillPct >= 99.9f ? new Color(0.32f, 0.96f, 0.56f) : new Color(0.32f, 0.84f, 1.0f);
+                xpBarBg.Add(xpBarFill);
+                left.Add(xpBarBg);
+
                 var xpLbl = new Label($"XP da Arma (Tier {cost.Tier}): {curXp:N0} / {cost.XpRequired:N0}  ·  Próximo: +{cost.TargetLevel} (Sucesso: {cost.SuccessChance * 100f:0.#}%{(cost.RegressionChance > 0f ? $" · Risco Regressão: {cost.RegressionChance * 100f:0.#}% → +{cost.RegressionTargetLevel}" : "")})");
                 xpLbl.style.fontSize = 11;
                 xpLbl.style.color = new Color(0.84f, 0.92f, 1.0f);
@@ -914,6 +1012,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     var res = _session.TryEnhanceWeaponAtBlacksmith(_selectedForgeWeaponId);
                     _feedback?.ShowToast(res.Message, res.Ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.5f);
+                    OnForgeActionPerformed?.Invoke(res.Ok);
                     // Atualiza o brilho 3D da espada na mão do herói imediatamente (+2 → +11)!
                     if (res.Ok)
                     {
@@ -997,6 +1096,7 @@ namespace PlanetDiscover.Presentation.UI
                         {
                             var res = _session.TryFeedWeaponSacrificeXp(_selectedForgeWeaponId, capturedSacId, 1);
                             _feedback?.ShowToast(res.Message, res.Ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
+                            if (res.Ok) OnForgeActionPerformed?.Invoke(false);
                             RebuildView();
                         }));
                 }
@@ -1057,6 +1157,7 @@ namespace PlanetDiscover.Presentation.UI
                         {
                             var res = _session.TryDismantleEquipmentAtBlacksmith(capturedId);
                             _feedback?.ShowToast(res.Message, res.Ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.2f);
+                            if (res.Ok) OnForgeActionPerformed?.Invoke(true);
                             RebuildView();
                         }));
                 }
@@ -1068,6 +1169,312 @@ namespace PlanetDiscover.Presentation.UI
                 scroll.Add(empty);
             }
             box.Add(scroll);
+            root.Add(box);
+        }
+
+        // =========================================================================
+        // 3. SUB-ABA DO FERREIRO: OFICINA DE GEMAS & RUNAS (ENGASTAR + FUSÃO 2→1)
+        // =========================================================================
+        private void BuildGemWorkshopSubView(VisualElement root)
+        {
+            var split = new VisualElement();
+            split.style.flexDirection = FlexDirection.Row;
+            split.style.flexGrow = 1;
+
+            var inv = _session?.Inventory;
+            var squad = _session?.PlayerSquad;
+            if (squad != null && squad.Count > 0)
+                _selectedGemUnitIndex = Mathf.Clamp(_selectedGemUnitIndex, 0, squad.Count - 1);
+            var unit = (squad != null && squad.Count > 0) ? squad[_selectedGemUnitIndex] : null;
+
+            // ESQUERDA: Herói + Slots de Equipamento + Engaste/Remoção de Gemas
+            var left = new VisualElement();
+            left.style.width = Length.Percent(48);
+            left.style.marginRight = 10;
+            left.style.backgroundColor = new Color(0.05f, 0.07f, 0.13f, 0.88f);
+            left.style.paddingLeft = 12; left.style.paddingRight = 12;
+            left.style.paddingTop = 10; left.style.paddingBottom = 10;
+
+            var lHdr = new Label("ENGASTAR GEMAS NOS EQUIPAMENTOS DO GRUPO");
+            lHdr.style.fontSize = 12;
+            lHdr.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lHdr.style.color = new Color(0.98f, 0.85f, 0.36f);
+            lHdr.style.marginBottom = 6;
+            left.Add(lHdr);
+
+            // Seletor de Herói do Grupo
+            if (squad != null && squad.Count > 0)
+            {
+                var heroRow = new VisualElement();
+                heroRow.style.flexDirection = FlexDirection.Row;
+                heroRow.style.flexWrap = Wrap.Wrap;
+                heroRow.style.marginBottom = 6;
+                for (int i = 0; i < squad.Count; i++)
+                {
+                    if (squad[i] == null) continue;
+                    int capIdx = i;
+                    heroRow.Add(BuildMiniTab($"{squad[i].Name} (Nv.{squad[i].Level})", i == _selectedGemUnitIndex, null, () =>
+                    {
+                        _selectedGemUnitIndex = capIdx;
+                        RebuildView();
+                    }));
+                }
+                left.Add(heroRow);
+            }
+
+            // Seletor de Slot equipado
+            EquipmentSlot[] gemSlots =
+            {
+                EquipmentSlot.Weapon, EquipmentSlot.Shield, EquipmentSlot.Armor,
+                EquipmentSlot.Headpiece, EquipmentSlot.Gloves, EquipmentSlot.LegShinKnee,
+                EquipmentSlot.Feet, EquipmentSlot.Ring, EquipmentSlot.Ring2, EquipmentSlot.Necklace
+            };
+
+            var slotScroll = new ScrollView(ScrollViewMode.Vertical);
+            slotScroll.style.flexGrow = 1;
+            var runeTex = Resources.Load<Texture2D>("Textures/UI/panels/icon_rune_socket_slot");
+
+            if (unit != null)
+            {
+                foreach (var sl in gemSlots)
+                {
+                    string eqId = EquipmentManager.GetEquippedItemId(unit, sl);
+                    if (string.IsNullOrEmpty(eqId)) continue;
+                    var eqDef = ItemCatalog.Get(eqId);
+                    int unlocked = GemSocketManager.GetUnlockedSlotCount(unit, sl);
+
+                    var card = new VisualElement();
+                    card.style.backgroundColor = sl == _selectedGemSlot
+                        ? new Color(0.11f, 0.18f, 0.28f, 0.94f)
+                        : new Color(0.07f, 0.09f, 0.16f, 0.90f);
+                    card.style.paddingLeft = 8; card.style.paddingRight = 8;
+                    card.style.paddingTop = 6; card.style.paddingBottom = 6;
+                    card.style.marginBottom = 5;
+                    card.style.borderLeftWidth = 3;
+                    card.style.borderLeftColor = unlocked > 0 ? new Color(0.42f, 0.94f, 1.0f) : new Color(0.35f, 0.40f, 0.50f);
+
+                    var title = new Label($"{eqDef?.Name ?? eqId}  ({unlocked} socket{(unlocked == 1 ? "" : "s")} aberto{(unlocked == 1 ? "" : "s")})");
+                    title.style.fontSize = 11;
+                    title.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    title.style.color = Color.white;
+                    card.Add(title);
+
+                    var socketsRow = new VisualElement();
+                    socketsRow.style.flexDirection = FlexDirection.Row;
+                    socketsRow.style.flexWrap = Wrap.Wrap;
+                    socketsRow.style.marginTop = 4;
+
+                    if (unlocked <= 0)
+                    {
+                        var noSock = new Label("Sem sockets de gema despertos nesta peça.");
+                        noSock.style.fontSize = 10;
+                        noSock.style.color = new Color(0.62f, 0.68f, 0.78f);
+                        socketsRow.Add(noSock);
+                    }
+                    else
+                    {
+                        for (int sIdx = 0; sIdx < unlocked; sIdx++)
+                        {
+                            int capSock = sIdx;
+                            var capSlot = sl;
+                            string sockGemId = GemSocketManager.GetSocketedGemId(unit, sl, sIdx);
+                            bool hasGem = !string.IsNullOrEmpty(sockGemId);
+
+                            var sockBtn = new Button(() =>
+                            {
+                                _selectedGemSlot = capSlot;
+                                if (hasGem)
+                                {
+                                    bool ok = GemSocketManager.UnsocketGem(unit, capSlot, capSock, inv, out string msg);
+                                    _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
+                                    if (ok) OnForgeActionPerformed?.Invoke(false);
+                                }
+                                else if (!string.IsNullOrEmpty(_selectedGemId))
+                                {
+                                    bool ok = GemSocketManager.SocketGem(unit, capSlot, capSock, _selectedGemId, inv, out string msg);
+                                    _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.2f);
+                                    if (ok) OnForgeActionPerformed?.Invoke(true);
+                                }
+                                else
+                                {
+                                    _feedback?.ShowToast("Selecione uma gema na lista à direita para engastar neste socket.", CombatFeedbackStyle.NormalDamage, 1.8f);
+                                }
+                                RebuildView();
+                            });
+                            sockBtn.style.flexDirection = FlexDirection.Row;
+                            sockBtn.style.alignItems = Align.Center;
+                            sockBtn.style.height = 30;
+                            sockBtn.style.marginRight = 5;
+                            sockBtn.style.marginBottom = 3;
+                            sockBtn.AddToClassList(hasGem ? "pd-btn-gold" : "pd-btn-secondary");
+
+                            var gTex = hasGem ? SplitCharacterModalPanel.ResolveItemIconTexture(sockGemId) : runeTex;
+                            if (gTex != null)
+                            {
+                                var gImg = new Image { image = gTex, scaleMode = ScaleMode.ScaleToFit };
+                                gImg.style.width = 20; gImg.style.height = 20; gImg.style.marginRight = 4;
+                                sockBtn.Add(gImg);
+                            }
+                            var sLbl = new Label(hasGem ? $"{ItemCatalog.Get(sockGemId)?.Name ?? sockGemId} (Remover)" : $"Socket {sIdx + 1}: +Engastar");
+                            sLbl.style.fontSize = 9.5f;
+                            sockBtn.Add(sLbl);
+                            socketsRow.Add(sockBtn);
+                        }
+                    }
+
+                    card.Add(socketsRow);
+                    slotScroll.Add(card);
+                }
+            }
+            left.Add(slotScroll);
+            split.Add(left);
+
+            // DIREITA: Gemas na Bolsa (Selecionar para Engastar + Combinar 2→1 na Bigorna!)
+            var right = new VisualElement();
+            right.style.flexGrow = 1;
+            right.style.backgroundColor = new Color(0.05f, 0.07f, 0.13f, 0.88f);
+            right.style.paddingLeft = 12; right.style.paddingRight = 12;
+            right.style.paddingTop = 10; right.style.paddingBottom = 10;
+
+            var rHdr = new Label("GEMAS NA MOCHILA — SELECIONE PARA ENGASTAR OU FUNDA 2 → 1");
+            rHdr.style.fontSize = 12;
+            rHdr.style.unityFontStyleAndWeight = FontStyle.Bold;
+            rHdr.style.color = new Color(0.42f, 0.94f, 1.0f);
+            rHdr.style.marginBottom = 6;
+            right.Add(rHdr);
+
+            var gemScroll = new ScrollView(ScrollViewMode.Vertical);
+            gemScroll.style.flexGrow = 1;
+            bool anyGem = false;
+            if (inv?.Stacks != null)
+            {
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var st in inv.Stacks)
+                {
+                    if (st == null || st.Quantity <= 0 || !GemSocketManager.TryParseGemId(st.ItemId, out _, out int tier)) continue;
+                    if (!seen.Add(st.ItemId)) continue;
+                    anyGem = true;
+                    if (string.IsNullOrEmpty(_selectedGemId)) _selectedGemId = st.ItemId;
+
+                    var def = ItemCatalog.Get(st.ItemId);
+                    string capGemId = st.ItemId;
+                    bool isSel = string.Equals(_selectedGemId, capGemId, StringComparison.OrdinalIgnoreCase);
+                    bool canFuse = st.Quantity >= GemSocketManager.FusionRequiredCount && tier < GemSocketCatalog.TierCount;
+                    int fuseCost = canFuse ? GemSocketManager.GetFusionSovereignCost(tier) : 0;
+                    int fuseChance = canFuse ? GemSocketManager.GetFusionSuccessChancePercent(tier) : 0;
+
+                    string sub = (def != null ? GemSocketManager.BuildGemShortBonusText(def) : "")
+                                 + (canFuse ? $"  ·  Fusão 2→1: {fuseChance}% ({fuseCost:N0} Sob.)" : "");
+
+                    gemScroll.Add(BuildItemRow(
+                        capGemId,
+                        $"{def?.Name ?? capGemId} x{st.Quantity}",
+                        sub,
+                        isSel ? new Color(0.98f, 0.85f, 0.36f) : new Color(0.42f, 0.85f, 1.0f),
+                        canFuse ? $"FUNDIR 2→1 ({fuseChance}%)" : (isSel ? "SELECIONADA" : "SELECIONAR"),
+                        onRowClick: () => { _selectedGemId = capGemId; RebuildView(); },
+                        onActionClick: () =>
+                        {
+                            if (canFuse)
+                            {
+                                var outcome = GemSocketManager.TryFuseTwoGems(capGemId, inv, out string upgradedId, out string msg);
+                                bool ok = outcome == GemFusionOutcome.Succeeded;
+                                if (ok && !string.IsNullOrEmpty(upgradedId)) _selectedGemId = upgradedId;
+                                _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.4f);
+                                OnForgeActionPerformed?.Invoke(ok);
+                            }
+                            else
+                            {
+                                _selectedGemId = capGemId;
+                            }
+                            RebuildView();
+                        }));
+                }
+            }
+            if (!anyGem)
+            {
+                var none = new Label("Nenhuma Gema na bolsa ainda. Abra Baús do Tesouro ou derrote Chefes para obter Gemas T1–T6!");
+                none.style.fontSize = 12;
+                none.style.color = new Color(0.68f, 0.75f, 0.84f);
+                none.style.whiteSpace = WhiteSpace.Normal;
+                gemScroll.Add(none);
+            }
+            right.Add(gemScroll);
+            split.Add(right);
+            root.Add(split);
+        }
+
+        // =========================================================================
+        // 4. SUB-ABA DO FERREIRO: REPARO ESTRUTURAL DA NAVE-MÃE (SALA DE MÁQUINAS)
+        // =========================================================================
+        private void BuildShipRepairSubView(VisualElement root)
+        {
+            var box = new VisualElement();
+            box.style.flexGrow = 1;
+            box.style.backgroundColor = new Color(0.05f, 0.07f, 0.13f, 0.90f);
+            box.style.paddingLeft = 22; box.style.paddingRight = 22;
+            box.style.paddingTop = 18; box.style.paddingBottom = 18;
+            box.style.justifyContent = Justify.Center;
+            box.style.alignItems = Align.Center;
+
+            var hangar = _session?.Hangar;
+            int dmgPct = hangar != null ? Mathf.Clamp(hangar.FlagshipStructuralDamagePercent, 0, 100) : 0;
+            int integrity = 100 - dmgPct;
+            var (metalCost, sovCost) = hangar != null ? hangar.GetFlagshipRepairCost() : (0, 0);
+
+            var title = new Label("REPARO ESTRUTURAL DA NAVE-MÃE — OFICINA DO ANÃO");
+            title.style.fontSize = 17;
+            title.style.unityFontStyleAndWeight = FontStyle.Bold;
+            title.style.color = new Color(0.98f, 0.85f, 0.36f);
+            title.style.marginBottom = 10;
+            box.Add(title);
+
+            var status = new Label($"Integridade do Casco da Nave-Mãe: {integrity}%  {(dmgPct > 0 ? $"(Dano Estrutural: -{dmgPct}%)" : "(100% Íntegra)")}");
+            status.style.fontSize = 15;
+            status.style.unityFontStyleAndWeight = FontStyle.Bold;
+            status.style.color = dmgPct > 0 ? new Color(1.0f, 0.56f, 0.34f) : new Color(0.36f, 0.96f, 0.62f);
+            status.style.marginBottom = 10;
+            box.Add(status);
+
+            var barBg = new VisualElement();
+            barBg.style.width = 560;
+            barBg.style.height = 20;
+            barBg.style.backgroundColor = new Color(0.10f, 0.12f, 0.18f, 0.96f);
+            barBg.style.borderTopLeftRadius = 6; barBg.style.borderTopRightRadius = 6;
+            barBg.style.borderBottomLeftRadius = 6; barBg.style.borderBottomRightRadius = 6;
+            barBg.style.overflow = Overflow.Hidden;
+            barBg.style.marginBottom = 14;
+            var barFill = new VisualElement();
+            barFill.style.height = Length.Percent(100);
+            barFill.style.width = Length.Percent(integrity);
+            barFill.style.backgroundColor = dmgPct > 0 ? new Color(0.96f, 0.64f, 0.24f) : new Color(0.28f, 0.92f, 0.62f);
+            barBg.Add(barFill);
+            box.Add(barBg);
+
+            var info = new Label(dmgPct > 0
+                ? $"Custo do Reparo Completo: {metalCost:N0} Metais  ·  {sovCost:N0} Soberanos\n\"Deixa comigo! Soldo cada placa do casco aqui mesmo na Sala de Máquinas.\""
+                : "O casco da Nave-Mãe está impecável! Se precisar executar um Salto de Emergência em combate orbital, volte aqui para o Anão reparar.");
+            info.style.fontSize = 13;
+            info.style.color = new Color(0.84f, 0.92f, 0.98f);
+            info.style.unityTextAlign = TextAnchor.MiddleCenter;
+            info.style.whiteSpace = WhiteSpace.Normal;
+            info.style.marginBottom = 16;
+            box.Add(info);
+
+            var repairBtn = new Button(() =>
+            {
+                var res = _session.RepairFlagshipStructuralDamage();
+                _feedback?.ShowToast(res.Message, res.Ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.5f);
+                if (res.Ok) OnForgeActionPerformed?.Invoke(true);
+                RebuildView();
+            }) { text = dmgPct > 0 ? $"🔧 REPARAR CASCO DA NAVE ({metalCost} Metais · {sovCost:N0} Sob.)" : "✓ CASCO 100% ÍNTEGRO" };
+            repairBtn.AddToClassList(dmgPct > 0 ? "pd-btn-gold" : "pd-btn-secondary");
+            repairBtn.style.height = 42;
+            repairBtn.style.paddingLeft = 22; repairBtn.style.paddingRight = 22;
+            repairBtn.style.fontSize = 14;
+            repairBtn.SetEnabled(dmgPct > 0);
+            box.Add(repairBtn);
+
             root.Add(box);
         }
 

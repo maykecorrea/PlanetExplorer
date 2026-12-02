@@ -63,6 +63,8 @@ namespace PlanetDiscover.Presentation
             return _interactables.TryGetValue(chestId, out var it) ? it : null;
         }
 
+        public IEnumerable<TreasureChestInteractable3D> GetActiveInteractables() => _interactables.Values;
+
         /// <summary>
         /// Inicia a animação de balançar para os lados + explodir brilho no baú 3D indicado;
         /// se o baú não existir em cena, invoca onClimax imediatamente como fallback seguro.
@@ -78,6 +80,15 @@ namespace PlanetDiscover.Presentation
         }
 
         public void SyncWithSession(GameSession session, bool visible)
+            => SyncWithSession(session, visible, planetIdOverride: null, includeStaticPlanetChests: true, groundYSampler: null, playSkyDropOnNewDynamic: false);
+
+        public void SyncWithSession(
+            GameSession session,
+            bool visible,
+            string planetIdOverride,
+            bool includeStaticPlanetChests = true,
+            Func<Vector3, float, float> groundYSampler = null,
+            bool playSkyDropOnNewDynamic = false)
         {
             EnsureRoot(transform);
             if (!visible || session == null)
@@ -87,18 +98,25 @@ namespace PlanetDiscover.Presentation
             }
 
             _root.gameObject.SetActive(true);
-            string planetId = session.IsInChapter01KharDun
-                ? "planet_khardun"
-                : (session.ActivePlanet != null ? session.ActivePlanet.PlanetId : "planet_terra_verde");
+            string planetId = !string.IsNullOrWhiteSpace(planetIdOverride)
+                ? planetIdOverride
+                : (session.IsInChapter01KharDun
+                    ? "planet_khardun"
+                    : (session.ActivePlanet != null ? session.ActivePlanet.PlanetId : "planet_terra_verde"));
 
             if (!string.Equals(_activePlanetId, planetId, StringComparison.OrdinalIgnoreCase))
             {
-                RebuildStaticChestsForPlanet(planetId);
+                if (includeStaticPlanetChests)
+                    RebuildStaticChestsForPlanet(planetId, groundYSampler);
+                else
+                    ClearAllChests();
                 _activePlanetId = planetId;
             }
 
-            // 1) Atualiza estado Aberto / Fechado dos baús fixos do planeta
-            var staticChests = TreasureChestCatalog.GetChestsForPlanet(planetId);
+            // 1) Atualiza estado Aberto / Fechado dos baús fixos do planeta (apenas quando este controlador é dono deles)
+            var staticChests = includeStaticPlanetChests
+                ? TreasureChestCatalog.GetChestsForPlanet(planetId)
+                : new List<TreasureChestWorldNode>();
             for (int i = 0; i < staticChests.Count; i++)
             {
                 var c = staticChests[i];
@@ -124,7 +142,9 @@ namespace PlanetDiscover.Presentation
                     activeDynamicIds.Add(node.ChestId);
                     if (!_chestObjects.ContainsKey(node.ChestId))
                     {
-                        SpawnChestInstance(node, node.Kind == TreasureChestKind.Super ? superPrefab : commonPrefab, i);
+                        var spawned = SpawnChestInstance(node, node.Kind == TreasureChestKind.Super ? superPrefab : commonPrefab, i, groundYSampler);
+                        if (playSkyDropOnNewDynamic && spawned != null && node.IsDynamicDrop && node.Kind == TreasureChestKind.Super)
+                            spawned.TriggerSkyDropArrival();
                     }
                 }
             }
@@ -162,7 +182,7 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private void RebuildStaticChestsForPlanet(string planetId)
+        private void ClearAllChests()
         {
             foreach (var kv in _chestObjects)
             {
@@ -174,6 +194,11 @@ namespace PlanetDiscover.Presentation
             }
             _chestObjects.Clear();
             _interactables.Clear();
+        }
+
+        private void RebuildStaticChestsForPlanet(string planetId, Func<Vector3, float, float> groundYSampler = null)
+        {
+            ClearAllChests();
 
             GameObject commonPrefab = LoadCustomChestPrefab();
             GameObject superPrefab = LoadSuperChestPrefab();
@@ -183,17 +208,24 @@ namespace PlanetDiscover.Presentation
             {
                 var node = chests[i];
                 var prefab = node.Kind == TreasureChestKind.Super ? superPrefab : commonPrefab;
-                SpawnChestInstance(node, prefab, i);
+                SpawnChestInstance(node, prefab, i, groundYSampler);
             }
         }
 
-        private void SpawnChestInstance(TreasureChestWorldNode node, GameObject prefab, int index)
+        private TreasureChestInteractable3D SpawnChestInstance(
+            TreasureChestWorldNode node,
+            GameObject prefab,
+            int index,
+            Func<Vector3, float, float> groundYSampler = null)
         {
             bool isSuper = node.Kind == TreasureChestKind.Super;
             var go = new GameObject(isSuper ? $"SuperTreasureChest_{node.ChestId}" : $"TreasureChest_{node.ChestId}");
             go.transform.SetParent(_root, false);
-            go.transform.localPosition = new Vector3(node.WorldX, node.WorldY, node.WorldZ);
-            go.transform.localRotation = Quaternion.Euler(0f, (index * 55f) % 360f, 0f);
+            float spawnY = groundYSampler != null
+                ? groundYSampler(new Vector3(node.WorldX, node.WorldY, node.WorldZ), node.WorldY)
+                : node.WorldY;
+            go.transform.position = new Vector3(node.WorldX, spawnY, node.WorldZ);
+            go.transform.rotation = Quaternion.Euler(0f, (index * 55f) % 360f, 0f);
 
             // Pivot filho exclusivo para o balanço lateral (esquerda ↔ direita) não interferir na posição base
             var visualPivot = new GameObject("ChestVisualPivot").transform;
@@ -253,6 +285,7 @@ namespace PlanetDiscover.Presentation
 
             _chestObjects[node.ChestId] = go;
             _interactables[node.ChestId] = interactable;
+            return interactable;
         }
 
         private static ParticleSystem CreateChestGlowBurstParticles(Transform parent, bool isSuper)

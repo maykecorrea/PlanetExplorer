@@ -1,6 +1,8 @@
 using System;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -8,19 +10,32 @@ namespace PlanetDiscover.Presentation
 {
     /// <summary>
     /// Overlay Cinematográfico em Câmera Lenta (Time.timeScale = 0.25×) com Contagem Regressiva de 7,0s Reais
-    /// disparado logo após o vídeo do tremor do Colosso Subterrâneo (Cenário C):
-    /// - Opção [1]: Ajudar Korr a salvar a Cidade do Koor (saída direta fecha -> volta tudo pela entrada -> GANHA LEALDADE DE KORR!)
-    /// - Opção [2]: Não salvar a cidade e ir direto (escape rápido -> efeito negativo com Korr lá no futuro!)
-    /// - Se estourar os 7 segundos -> MORRE no desabamento e volta ao Auto-Checkpoint da entrada do Boss (precisa matar o Boss de novo!).
+    /// e Faixa de Evacuação de 25s no Cenário C:
+    /// - Visual AAA Cosmic Obsidian + Aro Neon Duplo + Brilho Cinético nos textos e no balão de diálogo.
+    /// - Ambas as escolhas usam a MESMA cor neutra nobre (sem verde/vermelho para não entregar spoiler moral).
+    /// - 100% localizado em PT-BR e EN sem vazamento misto de idiomas.
     /// </summary>
     public sealed class CenarioCSlowMoDilemmaOverlay : MonoBehaviour
     {
+        /// <summary>Cor unificada neutra usada em TODAS as escolhas do dilema (sem verde/vermelho).</summary>
+        public static readonly Color UnifiedChoiceFillColor = new Color(0.055f, 0.078f, 0.140f, 0.94f);
+        public static readonly Color UnifiedChoiceHoverColor = new Color(0.115f, 0.165f, 0.275f, 0.98f);
+        public static readonly Color UnifiedChoicePressedColor = new Color(0.175f, 0.245f, 0.380f, 1.00f);
+        public static readonly Color UnifiedChoiceBorderColor = new Color(0.56f, 0.78f, 0.98f, 0.82f);
+
         private GameSession _session;
         private Canvas _canvas;
+        private RectTransform _panelRt;
+        private CanvasGroup _panelGroup;
+        private Image _panelGlowRim;
         private Text _timerText;
+        private RectTransform _timerRt;
         private Image _timerFill;
+        private RectTransform _timerShimmerRt;
         private Text _statusText;
+        private Text _badgeText;
         private bool _active;
+        private float _openAnim;
         private float _savedTimeScale = 1f;
         private Action<CenarioCDilemmaChoice> _onResolved;
         private Action _onTimedOutDeath;
@@ -28,12 +43,20 @@ namespace PlanetDiscover.Presentation
         // HUD persistente da contagem regressiva de 25s após conversar com O Anão
         private Canvas _evacCanvas;
         private GameObject _evacBannerGo;
+        private CanvasGroup _evacGroup;
+        private Image _evacGlowRim;
+        private Text _evacBadgeText;
         private Text _evacTimerText;
+        private RectTransform _evacTimerRt;
         private Text _evacSubtitleText;
         private Image _evacBarFill;
+        private RectTransform _evacShimmerRt;
+        private float _evacFade;
 
         public bool IsActive => _active;
         public bool IsEvacuationHudVisible => _evacBannerGo != null && _evacBannerGo.activeSelf;
+
+        private string L(string pt) => LocalizationCatalog.TranslateText(pt, _session != null ? _session.ActiveLanguage : GameSettingsManager.CurrentLanguage);
 
         public void BeginSlowMoDecision(
             GameSession session,
@@ -52,18 +75,21 @@ namespace PlanetDiscover.Presentation
             _savedTimeScale = Time.timeScale > 0.05f ? Time.timeScale : 1f;
             Time.timeScale = KharDunCenarioCBossDilemmaState.SlowMotionTimeScale; // 0.25× câmera lenta!
             _active = true;
+            _openAnim = 0f;
             _canvas.gameObject.SetActive(true);
-            _statusText.text = "A CAVERNA ESTÁ DESMORONANDO! O QUE VOCÊ VAI FAZER?";
+            if (_badgeText != null) _badgeText.text = L("✦  DECISÃO CRÍTICA  ✦");
+            if (_statusText != null) _statusText.text = L("A CAVERNA ESTÁ DESMORONANDO! O QUE VOCÊ VAI FAZER?");
             UpdateTimerVisuals(KharDunCenarioCBossDilemmaState.DecisionTimeLimitSeconds);
         }
 
         /// <summary>
-        /// Exibe/atualiza a faixa de emergência no topo da tela durante a fuga de 25s após falar com O Anão.
+        /// Exibe/atualiza a faixa cósmica de emergência no topo da tela durante a fuga de 25s após falar com O Anão.
         /// </summary>
         public void UpdateEvacuationCountdownHud(bool active, float remainingSeconds)
         {
             if (!active)
             {
+                _evacFade = 0f;
                 if (_evacBannerGo != null && _evacBannerGo.activeSelf)
                     _evacBannerGo.SetActive(false);
                 return;
@@ -71,30 +97,77 @@ namespace PlanetDiscover.Presentation
 
             EnsureEvacuationHud();
             if (!_evacBannerGo.activeSelf)
+            {
                 _evacBannerGo.SetActive(true);
+                _evacFade = 0f;
+            }
+
+            _evacFade = Mathf.MoveTowards(_evacFade, 1f, Time.unscaledDeltaTime * 4.5f);
+            if (_evacGroup != null) _evacGroup.alpha = _evacFade;
 
             float clamped = Mathf.Clamp(remainingSeconds, 0f, KharDunCenarioCBossDilemmaState.EvacuationEscapeTimeLimitSeconds);
             float ratio = Mathf.Clamp01(clamped / KharDunCenarioCBossDilemmaState.EvacuationEscapeTimeLimitSeconds);
             bool critical = clamped <= 8f;
-            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * (critical ? 12f : 5f));
+            float t = Time.unscaledTime;
+            float pulse = 0.5f + 0.5f * Mathf.Sin(t * (critical ? 10f : 4.2f));
+
+            if (_evacBadgeText != null)
+                _evacBadgeText.text = L("✦  ALERTA DE DESABAMENTO  ✦");
 
             if (_evacTimerText != null)
             {
-                _evacTimerText.text = $"DESABAMENTO! SAIA DA CAVERNA: {clamped:0.0}s";
+                string prefix = L("DESABAMENTO! SAIA DA CAVERNA:");
+                _evacTimerText.text = $"{prefix} {clamped:0.0}s";
                 _evacTimerText.color = critical
-                    ? Color.Lerp(new Color(1f, 0.25f, 0.18f), Color.white, pulse * 0.55f)
-                    : new Color(1f, 0.86f, 0.34f);
+                    ? Color.Lerp(CosmicTheme.Gold, Color.white, pulse * 0.65f)
+                    : Color.Lerp(CosmicTheme.TextTitle, CosmicTheme.Gold, 0.55f + pulse * 0.35f);
             }
+
+            if (_evacTimerRt != null)
+            {
+                float sc = critical ? (1.0f + pulse * 0.048f) : (1.0f + pulse * 0.014f);
+                _evacTimerRt.localScale = new Vector3(sc, sc, 1f);
+            }
+
+            if (_evacSubtitleText != null)
+                _evacSubtitleText.text = L("VOLTE PELO CAMINHO ORIGINAL (ENTRADA DA CAVERNA) — SIGA O MINIMAPA!");
+
             if (_evacBarFill != null)
             {
                 _evacBarFill.fillAmount = ratio;
-                _evacBarFill.color = Color.Lerp(new Color(1f, 0.14f, 0.12f), new Color(1f, 0.78f, 0.22f), ratio);
+                Color barCol = Color.Lerp(CosmicTheme.Gold, CosmicTheme.Cyan, ratio * 0.55f);
+                _evacBarFill.color = Color.Lerp(barCol, Color.white, pulse * (critical ? 0.28f : 0.10f));
+            }
+
+            if (_evacGlowRim != null)
+            {
+                Color rimBase = critical ? CosmicTheme.Gold : CosmicTheme.Cyan;
+                _evacGlowRim.color = new Color(rimBase.r, rimBase.g, rimBase.b, Mathf.Lerp(0.18f, critical ? 0.65f : 0.40f, pulse));
+            }
+
+            if (_evacShimmerRt != null)
+            {
+                float sweep = Mathf.Repeat(t * 0.85f, 1.35f) - 0.18f;
+                float barWidth = 656f * Mathf.Max(0.05f, ratio);
+                _evacShimmerRt.anchoredPosition = new Vector2(-328f + sweep * barWidth, 0f);
             }
         }
 
         private void Update()
         {
             if (!_active || _session == null) return;
+
+            if (_openAnim < 1f)
+            {
+                _openAnim = Mathf.MoveTowards(_openAnim, 1f, Time.unscaledDeltaTime * 5.0f);
+                float ease = 1f - Mathf.Pow(1f - _openAnim, 3f);
+                if (_panelGroup != null) _panelGroup.alpha = ease;
+                if (_panelRt != null)
+                {
+                    float sc = Mathf.Lerp(0.93f, 1.0f, ease);
+                    _panelRt.localScale = new Vector3(sc, sc, 1f);
+                }
+            }
 
             if (DesktopInputRouter.WasDilemmaOption1Pressed())
             {
@@ -115,7 +188,7 @@ namespace PlanetDiscover.Presentation
 
             if (died)
             {
-                _statusText.text = "VOCÊ MORREU NO DESABAMENTO — VOLTANDO AO CHECKPOINT DO BOSS!";
+                if (_statusText != null) _statusText.text = L("VOCÊ MORREU NO DESABAMENTO — VOLTANDO AO CHECKPOINT DO BOSS!");
                 var cb = _onTimedOutDeath;
                 CloseOverlay();
                 cb?.Invoke();
@@ -155,12 +228,35 @@ namespace PlanetDiscover.Presentation
         private void UpdateTimerVisuals(float remainingSeconds)
         {
             float ratio = Mathf.Clamp01(remainingSeconds / KharDunCenarioCBossDilemmaState.DecisionTimeLimitSeconds);
+            bool urgent = remainingSeconds <= 3.0f;
+            float t = Time.unscaledTime;
+            float pulse = 0.5f + 0.5f * Mathf.Sin(t * (urgent ? 12f : 5.2f));
+
             if (_timerText != null)
+            {
                 _timerText.text = $"{remainingSeconds:0.0}s";
+                _timerText.color = Color.Lerp(CosmicTheme.Gold, Color.white, urgent ? (0.35f + pulse * 0.55f) : (pulse * 0.28f));
+            }
+            if (_timerRt != null)
+            {
+                float sc = 1.0f + pulse * (urgent ? 0.065f : 0.022f);
+                _timerRt.localScale = new Vector3(sc, sc, 1f);
+            }
             if (_timerFill != null)
             {
                 _timerFill.fillAmount = ratio;
-                _timerFill.color = Color.Lerp(new Color(1f, 0.16f, 0.12f), new Color(1f, 0.82f, 0.22f), ratio);
+                _timerFill.color = Color.Lerp(CosmicTheme.Gold, CosmicTheme.Cyan, ratio * 0.55f);
+            }
+            if (_panelGlowRim != null)
+            {
+                Color c = Color.Lerp(CosmicTheme.Cyan, CosmicTheme.Gold, 1f - ratio);
+                _panelGlowRim.color = new Color(c.r, c.g, c.b, Mathf.Lerp(0.22f, 0.58f, pulse));
+            }
+            if (_timerShimmerRt != null)
+            {
+                float sweep = Mathf.Repeat(t * 0.95f, 1.30f) - 0.15f;
+                float barWidth = 840f * Mathf.Max(0.05f, ratio);
+                _timerShimmerRt.anchoredPosition = new Vector2(-420f + sweep * barWidth, 0f);
             }
         }
 
@@ -176,67 +272,95 @@ namespace PlanetDiscover.Presentation
             var scaler = canvasGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
             canvasGo.AddComponent<GraphicRaycaster>();
 
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
-            // Vinheta dramática de câmera lenta
+            // Vinheta abissal cósmica cinematográfica (sem tom vermelho agressivo)
             var bgGo = new GameObject("SlowMoVignette");
             bgGo.transform.SetParent(canvasGo.transform, false);
             var bg = bgGo.AddComponent<Image>();
-            bg.color = new Color(0.08f, 0.02f, 0.03f, 0.72f);
+            bg.color = new Color(0.018f, 0.024f, 0.055f, 0.74f);
             StretchFull(bgGo.GetComponent<RectTransform>());
 
-            // Painel central
+            // Balão de Diálogo Central AAA (vidro obsidiana + aro neon duplo ciano/ouro + pulso suave)
             var panelGo = new GameObject("DecisionPanel");
             panelGo.transform.SetParent(canvasGo.transform, false);
-            var pRt = panelGo.AddComponent<RectTransform>();
-            pRt.anchorMin = new Vector2(0.5f, 0.5f);
-            pRt.anchorMax = new Vector2(0.5f, 0.5f);
-            pRt.sizeDelta = new Vector2(980f, 470f);
-            var pImg = panelGo.AddComponent<Image>();
-            pImg.color = new Color(0.06f, 0.05f, 0.09f, 0.94f);
+            _panelRt = panelGo.AddComponent<RectTransform>();
+            _panelRt.anchorMin = new Vector2(0.5f, 0.5f);
+            _panelRt.anchorMax = new Vector2(0.5f, 0.5f);
+            _panelRt.sizeDelta = new Vector2(1000f, 498f);
+            _panelGroup = panelGo.AddComponent<CanvasGroup>();
 
-            // Título + Cronômetro Gigante
-            _statusText = CreateText(panelGo.transform, "Title", "O TETO ESTÁ DESABANDO! DECIDA EM MENOS DE 7 SEGUNDOS!",
-                font, 24, new Color(1f, 0.84f, 0.36f), new Vector2(0f, 185f), new Vector2(900f, 46f));
+            var panelGlass = HudRightRailStyle.AddImage(_panelRt, "GlassFrame", HudRightRailStyle.GlassPanel, new Color(0.92f, 0.96f, 1f, 0.98f));
+            HudRightRailStyle.Stretch(panelGlass, -7f);
+            _panelGlowRim = HudRightRailStyle.AddImage(_panelRt, "GlowRimPulse", HudRightRailStyle.GlowRim, new Color(CosmicTheme.Cyan.r, CosmicTheme.Cyan.g, CosmicTheme.Cyan.b, 0.35f));
+            HudRightRailStyle.Stretch(_panelGlowRim, -8f);
 
-            _timerText = CreateText(panelGo.transform, "TimerText", "7.0s",
-                font, 52, new Color(1f, 0.32f, 0.22f), new Vector2(0f, 122f), new Vector2(300f, 68f));
+            // Selo superior ornamentado
+            var badgeBg = HudRightRailStyle.AddImage(_panelRt, "DecisionBadge", HudRightRailStyle.MissionPill, Color.white);
+            var badgeRt = badgeBg.rectTransform;
+            badgeRt.anchorMin = badgeRt.anchorMax = badgeRt.pivot = new Vector2(0.5f, 1f);
+            badgeRt.anchoredPosition = new Vector2(0f, -18f);
+            badgeRt.sizeDelta = new Vector2(310f, 30f);
+            _badgeText = CreateStyledText(badgeRt, "BadgeLabel", L("✦  DECISÃO CRÍTICA  ✦"), font, 13, CosmicTheme.Gold, Vector2.zero, new Vector2(290f, 26f));
 
-            // Barra de progresso regressiva
-            var barBg = new GameObject("TimerBarBg");
-            barBg.transform.SetParent(panelGo.transform, false);
-            var barBgRt = barBg.AddComponent<RectTransform>();
-            barBgRt.anchoredPosition = new Vector2(0f, 70f);
-            barBgRt.sizeDelta = new Vector2(820f, 18f);
-            barBg.AddComponent<Image>().color = new Color(0.18f, 0.14f, 0.20f, 1f);
+            // Título dramático com efeito luminoso + sombra
+            _statusText = CreateStyledText(_panelRt, "Title", L("A CAVERNA ESTÁ DESMORONANDO! O QUE VOCÊ VAI FAZER?"),
+                font, 23, CosmicTheme.TextTitle, new Vector2(0f, 166f), new Vector2(920f, 42f));
+
+            // Cronômetro cinético brilhante
+            _timerText = CreateStyledText(_panelRt, "TimerText", "7.0s",
+                font, 54, CosmicTheme.Gold, new Vector2(0f, 108f), new Vector2(320f, 68f));
+            _timerRt = _timerText.rectTransform;
+
+            // Barra de progresso com trilho de vidro + brilho deslizante
+            var barFrame = HudRightRailStyle.AddImage(_panelRt, "TimerBarTrack", HudRightRailStyle.SlotWell, Color.white);
+            var barBgRt = barFrame.rectTransform;
+            barBgRt.anchorMin = barBgRt.anchorMax = barBgRt.pivot = new Vector2(0.5f, 0.5f);
+            barBgRt.anchoredPosition = new Vector2(0f, 54f);
+            barBgRt.sizeDelta = new Vector2(848f, 20f);
+
+            var barMaskGo = new GameObject("TimerBarMask", typeof(RectTransform), typeof(RectMask2D));
+            barMaskGo.transform.SetParent(barBgRt, false);
+            HudRightRailStyle.Stretch((RectTransform)barMaskGo.transform, 3f);
 
             var barFill = new GameObject("TimerBarFill");
-            barFill.transform.SetParent(barBg.transform, false);
+            barFill.transform.SetParent(barMaskGo.transform, false);
             _timerFill = barFill.AddComponent<Image>();
             _timerFill.type = Image.Type.Filled;
             _timerFill.fillMethod = Image.FillMethod.Horizontal;
-            _timerFill.color = new Color(1f, 0.82f, 0.22f);
+            _timerFill.color = CosmicTheme.Gold;
             StretchFull(barFill.GetComponent<RectTransform>());
 
-            // Botão Opção 1 — Salvar todos da Vila de Koor e dar a volta
-            CreateChoiceButton(
-                panelGo.transform,
+            var shimmerGo = new GameObject("TimerBarShimmer", typeof(RectTransform));
+            shimmerGo.transform.SetParent(barMaskGo.transform, false);
+            _timerShimmerRt = (RectTransform)shimmerGo.transform;
+            _timerShimmerRt.anchorMin = _timerShimmerRt.anchorMax = _timerShimmerRt.pivot = new Vector2(0.5f, 0.5f);
+            _timerShimmerRt.sizeDelta = new Vector2(90f, 24f);
+            var shimmerImg = shimmerGo.AddComponent<Image>();
+            shimmerImg.color = new Color(1f, 1f, 1f, 0.28f);
+            shimmerImg.raycastTarget = false;
+
+            // Botão Opção 1 & Botão Opção 2 — MESMA COR UNIFICADA (sem verde e sem vermelho!)
+            CreateUnifiedChoiceButton(
+                _panelRt,
                 "BtnSaveCidadeDoKoor",
-                "[1] SALVAR TODOS DA VILA DE KOOR E TER QUE DAR A VOLTA\n(A saída da frente fecha — volte à cidade, fale com O Anão e saia pela entrada em 25s)",
-                new Color(0.16f, 0.38f, 0.26f, 0.96f),
-                new Vector2(0f, -20f),
+                "1",
+                L("SALVAR TODOS DA VILA DE KOOR E TER QUE DAR A VOLTA"),
+                L("A saída da frente fecha — volte à cidade, fale com O Anão e saia pela entrada em 25s"),
+                new Vector2(0f, -38f),
                 font,
                 () => Choose(CenarioCDilemmaChoice.SaveCidadeDoKoor));
 
-            // Botão Opção 2 — Sair o mais rápido possível da caverna sem olhar para trás
-            CreateChoiceButton(
-                panelGo.transform,
+            CreateUnifiedChoiceButton(
+                _panelRt,
                 "BtnAbandonGoDirect",
-                "[2] SAIR O MAIS RÁPIDO POSSÍVEL DA CAVERNA SEM OLHAR PARA TRÁS\n(Fuga direta imediata · A Vila de Koor sucumbirá ao desabamento)",
-                new Color(0.42f, 0.16f, 0.18f, 0.96f),
-                new Vector2(0f, -145f),
+                "2",
+                L("SAIR O MAIS RÁPIDO POSSÍVEL DA CAVERNA SEM OLHAR PARA TRÁS"),
+                L("Fuga direta imediata · A Vila de Koor sucumbirá ao desabamento"),
+                new Vector2(0f, -158f),
                 font,
                 () => Choose(CenarioCDilemmaChoice.AbandonCityGoDirect));
         }
@@ -253,6 +377,7 @@ namespace PlanetDiscover.Presentation
             var scaler = canvasGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
 
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
@@ -262,41 +387,64 @@ namespace PlanetDiscover.Presentation
             rt.anchorMin = new Vector2(0.5f, 1f);
             rt.anchorMax = new Vector2(0.5f, 1f);
             rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = new Vector2(0f, -18f);
-            rt.sizeDelta = new Vector2(680f, 92f);
+            rt.anchoredPosition = new Vector2(0f, -14f);
+            rt.sizeDelta = new Vector2(730f, 114f);
+            _evacGroup = _evacBannerGo.AddComponent<CanvasGroup>();
 
-            var bg = _evacBannerGo.AddComponent<Image>();
-            bg.color = new Color(0.12f, 0.03f, 0.04f, 0.90f);
-            bg.raycastTarget = false;
+            var glass = HudRightRailStyle.AddImage(rt, "EvacGlassFrame", HudRightRailStyle.GlassPanel, new Color(0.94f, 0.97f, 1f, 0.96f));
+            HudRightRailStyle.Stretch(glass, -6f);
+            _evacGlowRim = HudRightRailStyle.AddImage(rt, "EvacGlowRim", HudRightRailStyle.GlowRim, new Color(CosmicTheme.Cyan.r, CosmicTheme.Cyan.g, CosmicTheme.Cyan.b, 0.35f));
+            HudRightRailStyle.Stretch(_evacGlowRim, -7f);
 
-            _evacTimerText = CreateText(_evacBannerGo.transform, "EvacTimer", "DESABAMENTO! SAIA DA CAVERNA: 25.0s",
-                font, 26, new Color(1f, 0.86f, 0.34f), new Vector2(0f, 22f), new Vector2(640f, 34f));
+            // Faixa superior ornamentada com ícone de alerta cósmico
+            var pill = HudRightRailStyle.AddImage(rt, "EvacPill", HudRightRailStyle.MissionPill, Color.white);
+            var pillRt = pill.rectTransform;
+            pillRt.anchorMin = pillRt.anchorMax = pillRt.pivot = new Vector2(0.5f, 1f);
+            pillRt.anchoredPosition = new Vector2(0f, -8f);
+            pillRt.sizeDelta = new Vector2(280f, 20f);
+            _evacBadgeText = CreateStyledText(pillRt, "EvacBadge", L("✦  ALERTA DE DESABAMENTO  ✦"), font, 10, CosmicTheme.Gold, Vector2.zero, new Vector2(268f, 18f));
+            _evacBadgeText.raycastTarget = false;
+
+            _evacTimerText = CreateStyledText(rt, "EvacTimer", L("DESABAMENTO! SAIA DA CAVERNA:") + " 25.0s",
+                font, 26, CosmicTheme.Gold, new Vector2(0f, 12f), new Vector2(690f, 34f));
             _evacTimerText.raycastTarget = false;
+            _evacTimerRt = _evacTimerText.rectTransform;
 
-            _evacSubtitleText = CreateText(_evacBannerGo.transform, "EvacSubtitle", "VOLTE PELO CAMINHO ORIGINAL (ENTRADA DA CAVERNA) — SIGA O MINIMAPA!",
-                font, 15, new Color(0.95f, 0.88f, 0.78f), new Vector2(0f, -4f), new Vector2(640f, 22f));
+            _evacSubtitleText = CreateStyledText(rt, "EvacSubtitle", L("VOLTE PELO CAMINHO ORIGINAL (ENTRADA DA CAVERNA) — SIGA O MINIMAPA!"),
+                font, 14, CosmicTheme.TextBody, new Vector2(0f, -16f), new Vector2(690f, 22f));
             _evacSubtitleText.raycastTarget = false;
 
-            var barBg = new GameObject("EvacBarBg");
-            barBg.transform.SetParent(_evacBannerGo.transform, false);
-            var barBgRt = barBg.AddComponent<RectTransform>();
-            barBgRt.anchoredPosition = new Vector2(0f, -30f);
-            barBgRt.sizeDelta = new Vector2(620f, 12f);
-            var barBgImg = barBg.AddComponent<Image>();
-            barBgImg.color = new Color(0.22f, 0.12f, 0.14f, 0.95f);
-            barBgImg.raycastTarget = false;
+            // Barra de tempo cósmica com moldura de vidro e brilho deslizante
+            var barTrack = HudRightRailStyle.AddImage(rt, "EvacBarBg", HudRightRailStyle.SlotWell, Color.white);
+            var barBgRt = barTrack.rectTransform;
+            barBgRt.anchorMin = barBgRt.anchorMax = barBgRt.pivot = new Vector2(0.5f, 0.5f);
+            barBgRt.anchoredPosition = new Vector2(0f, -40f);
+            barBgRt.sizeDelta = new Vector2(664f, 16f);
+
+            var barMaskGo = new GameObject("EvacBarMask", typeof(RectTransform), typeof(RectMask2D));
+            barMaskGo.transform.SetParent(barBgRt, false);
+            HudRightRailStyle.Stretch((RectTransform)barMaskGo.transform, 2.5f);
 
             var barFill = new GameObject("EvacBarFill");
-            barFill.transform.SetParent(barBg.transform, false);
+            barFill.transform.SetParent(barMaskGo.transform, false);
             _evacBarFill = barFill.AddComponent<Image>();
             _evacBarFill.type = Image.Type.Filled;
             _evacBarFill.fillMethod = Image.FillMethod.Horizontal;
-            _evacBarFill.color = new Color(1f, 0.78f, 0.22f);
+            _evacBarFill.color = CosmicTheme.Gold;
             _evacBarFill.raycastTarget = false;
             StretchFull(barFill.GetComponent<RectTransform>());
+
+            var shimmerGo = new GameObject("EvacBarShimmer", typeof(RectTransform));
+            shimmerGo.transform.SetParent(barMaskGo.transform, false);
+            _evacShimmerRt = (RectTransform)shimmerGo.transform;
+            _evacShimmerRt.anchorMin = _evacShimmerRt.anchorMax = _evacShimmerRt.pivot = new Vector2(0.5f, 0.5f);
+            _evacShimmerRt.sizeDelta = new Vector2(78f, 20f);
+            var shimmerImg = shimmerGo.AddComponent<Image>();
+            shimmerImg.color = new Color(1f, 1f, 1f, 0.30f);
+            shimmerImg.raycastTarget = false;
         }
 
-        private static Text CreateText(Transform parent, string name, string content, Font font, int size, Color color, Vector2 pos, Vector2 dims)
+        private static Text CreateStyledText(Transform parent, string name, string content, Font font, int size, Color color, Vector2 pos, Vector2 dims)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -310,25 +458,77 @@ namespace PlanetDiscover.Presentation
             txt.fontStyle = FontStyle.Bold;
             txt.alignment = TextAnchor.MiddleCenter;
             txt.color = color;
+
+            var shadow = go.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            shadow.effectDistance = new Vector2(1.5f, -1.8f);
+
+            var outline = go.AddComponent<Outline>();
+            outline.effectColor = new Color(0.01f, 0.02f, 0.06f, 0.72f);
+            outline.effectDistance = new Vector2(1.0f, -1.0f);
             return txt;
         }
 
-        private static void CreateChoiceButton(Transform parent, string name, string label, Color bgCol, Vector2 pos, Font font, Action onClick)
+        private static void CreateUnifiedChoiceButton(
+            Transform parent,
+            string name,
+            string keyLabel,
+            string headline,
+            string subline,
+            Vector2 pos,
+            Font font,
+            Action onClick)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             var rt = go.AddComponent<RectTransform>();
             rt.anchoredPosition = pos;
-            rt.sizeDelta = new Vector2(840f, 102f);
+            rt.sizeDelta = new Vector2(880f, 102f);
+
+            // Mesma superfície cósmica nobre + moldura chanfrada em AMBAS as escolhas (zero verde / zero vermelho)
             var img = go.AddComponent<Image>();
-            img.color = bgCol;
+            img.sprite = HudRightRailStyle.SlotWell;
+            img.type = Image.Type.Sliced;
+            img.color = UnifiedChoiceFillColor;
+
+            var rim = HudRightRailStyle.AddImage(rt, "ChoiceRim", HudRightRailStyle.RimOnly, UnifiedChoiceBorderColor);
+            HudRightRailStyle.Stretch(rim);
+
             var btn = go.AddComponent<Button>();
+            btn.targetGraphic = img;
+            var cb = btn.colors;
+            cb.normalColor = Color.white;
+            cb.highlightedColor = new Color(1.45f, 1.55f, 1.75f, 1f);
+            cb.pressedColor = new Color(1.75f, 1.85f, 2.0f, 1f);
+            cb.selectedColor = cb.highlightedColor;
+            cb.fadeDuration = 0.10f;
+            btn.colors = cb;
             btn.onClick.AddListener(() => onClick?.Invoke());
 
-            var lbl = CreateText(go.transform, "Label", label, font, 20, Color.white, Vector2.zero, new Vector2(810f, 92f));
-            lbl.resizeTextForBestFit = true;
-            lbl.resizeTextMinSize = 14;
-            lbl.resizeTextMaxSize = 22;
+            // Keycap dourado à esquerda ([1] / [2])
+            var keyChip = HudRightRailStyle.AddImage(rt, "KeyBadge", HudRightRailStyle.Chip, Color.white);
+            var krt = keyChip.rectTransform;
+            krt.anchorMin = krt.anchorMax = krt.pivot = new Vector2(0f, 0.5f);
+            krt.anchoredPosition = new Vector2(22f, 0f);
+            krt.sizeDelta = new Vector2(44f, 44f);
+            var keyTxt = CreateStyledText(krt, "KeyGlyph", keyLabel, font, 20, CosmicTheme.Gold, Vector2.zero, new Vector2(40f, 40f));
+            keyTxt.raycastTarget = false;
+
+            // Texto principal + descrição (alinhados à esquerda com hierarquia limpa)
+            var title = CreateStyledText(rt, "Headline", headline, font, 19, CosmicTheme.TextTitle, new Vector2(36f, 16f), new Vector2(770f, 34f));
+            title.alignment = TextAnchor.MiddleLeft;
+            title.resizeTextForBestFit = true;
+            title.resizeTextMinSize = 14;
+            title.resizeTextMaxSize = 19;
+            title.raycastTarget = false;
+
+            var sub = CreateStyledText(rt, "Subline", subline, font, 14, CosmicTheme.TextMuted, new Vector2(36f, -18f), new Vector2(770f, 30f));
+            sub.fontStyle = FontStyle.Normal;
+            sub.alignment = TextAnchor.MiddleLeft;
+            sub.resizeTextForBestFit = true;
+            sub.resizeTextMinSize = 11;
+            sub.resizeTextMaxSize = 14;
+            sub.raycastTarget = false;
         }
 
         private static void StretchFull(RectTransform rt)

@@ -206,7 +206,7 @@ namespace PlanetDiscover.Editor
         private static readonly string[] LoopKeywords =
         {
             "running", "parado", "idle", "andar", "walk", "run", "strafe",
-            "correndo", "correndodelado", "dança", "danca", "afk", "ginga", "descendo"
+            "correndo", "correndodelado", "dança", "danca", "afk", "ginga", "descendo", "negociando"
         };
 
         public static readonly string[] KharDunHumanoidFbxPaths =

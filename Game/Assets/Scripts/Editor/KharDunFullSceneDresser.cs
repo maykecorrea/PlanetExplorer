@@ -1526,14 +1526,13 @@ namespace PlanetDiscover.EditorTools
                 {
                     var alb = AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexturesRoot}/{assetName}_albedo.png");
                     var nrm = AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexturesRoot}/{assetName}_normal.png");
+                    var emTex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexturesRoot}/{assetName}_emissive.png");
 
-                    bool isUntexturedCosmicBoss = alb == null && string.Equals(assetName, "boss_colosso_caranguejo_cosmico", StringComparison.OrdinalIgnoreCase);
-                    if (isUntexturedCosmicBoss)
+                    bool isCosmicBoss = string.Equals(assetName, "boss_colosso_caranguejo_cosmico", StringComparison.OrdinalIgnoreCase);
+                    if (isCosmicBoss && alb == null)
                     {
-                        // Carapaça quitinosa (o BOSS.glb não traz textura): nunca o piso de rocha tingido.
-                        alb = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/" + KharDunCrabMaterials.BossAlbedoResource + ".jpg");
-                        nrm = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/" + KharDunCrabMaterials.BossNormalResource + ".png");
-                        if (alb != null && m.HasProperty("_BaseMap")) m.SetTextureScale("_BaseMap", KharDunCrabMaterials.BossTiling);
+                        alb = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/" + KharDunCrabMaterials.FallbackAlbedoResource + ".jpg");
+                        nrm = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/" + KharDunCrabMaterials.FallbackNormalResource + ".png");
                     }
                     bool isPureCrystal = assetName.StartsWith("cristal_destino", StringComparison.OrdinalIgnoreCase);
 
@@ -1545,18 +1544,18 @@ namespace PlanetDiscover.EditorTools
                         m.EnableKeyword("_NORMALMAP");
                     }
 
-                    Color baseCol = isUntexturedCosmicBoss
+                    Color baseCol = isCosmicBoss
                         ? KharDunCrabMaterials.BossBaseColor
                         : (isPureCrystal ? new Color(0.92f, 1.0f, 0.98f) : Color.white);
                     if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", baseCol);
                     if (m.HasProperty("_Color")) m.SetColor("_Color", baseCol);
-                    if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", isUntexturedCosmicBoss ? KharDunCrabMaterials.BossMetallic : (isPureCrystal ? 0.24f : 0.0f));
-                    if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", isUntexturedCosmicBoss ? KharDunCrabMaterials.BossSmoothness : (isPureCrystal ? 0.82f : 0.34f));
+                    if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", isCosmicBoss ? KharDunCrabMaterials.BossMetallic : (isPureCrystal ? 0.24f : 0.0f));
+                    if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", isCosmicBoss ? KharDunCrabMaterials.BossSmoothness : (isPureCrystal ? 0.82f : 0.34f));
 
-                    if (isUntexturedCosmicBoss && m.HasProperty("_EmissionColor"))
+                    if (isCosmicBoss && emTex != null && m.HasProperty("_EmissionColor"))
                     {
                         m.EnableKeyword("_EMISSION");
-                        if (alb != null && m.HasProperty("_EmissionMap")) m.SetTexture("_EmissionMap", alb);
+                        if (m.HasProperty("_EmissionMap")) m.SetTexture("_EmissionMap", emTex);
                         m.SetColor("_EmissionColor", KharDunCrabMaterials.BossEmissionColor);
                     }
                     else if (emission.HasValue && m.HasProperty("_EmissionColor"))

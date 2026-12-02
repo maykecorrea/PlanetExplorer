@@ -232,6 +232,13 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(interacted, "Interação na Nave-Mãe não pode ser abortada quando _promptText é null.");
                 Assert.AreEqual("Trigger_L2_DwarfShopAndForge", ctrl.ActiveNearestInteractableId);
                 Assert.IsTrue(ctrl.IsDwarfWorkshopModalOpen, "Interagir com O Anão no Deck 2 deve abrir o DwarfMerchantAndBlacksmithModal.");
+
+                // O Anão deve estar vivo (controlador ativo, olhando/animando e com VFX de forja na bigorna)
+                Assert.IsNotNull(ctrl.LivingDwarf, "O Anão na Sala de Máquinas deve possuir DwarfBlacksmithLivingController ativo.");
+                Assert.IsTrue(ctrl.LivingDwarf.IsAliveAndAnimating, "O Anão não pode ficar congelado como estátua.");
+                Assert.IsTrue(ctrl.LivingDwarf.HasAnvilForgeVfx, "A bigorna do Anão deve ter faíscas e luz quente de forja.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(PlanetDiscover.Presentation.UI.DwarfMerchantAndBlacksmithModal.OfficialDwarfPortraitResourcePath),
+                    "Retrato oficial do Anão da pasta FERREIRO deve carregar em Resources.");
             }
             finally
             {

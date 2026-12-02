@@ -217,14 +217,15 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(m);
             var alb = m.HasProperty("_BaseMap") ? m.GetTexture("_BaseMap") : m.GetTexture("_MainTex");
             Assert.IsNotNull(alb, "tem albedo");
-            Assert.AreEqual("mat_alien_chitin", alb.name);
+            Assert.AreEqual("boss_colosso_caranguejo_cosmico_albedo", alb.name);
             Assert.IsFalse(KharDunCrabMaterials.UsesFloorRockTexture(m));
             if (m.shader.name == "Universal Render Pipeline/Lit")
             {
                 Assert.IsNotNull(m.GetTexture("_BumpMap"), "normal map");
+                Assert.IsNotNull(m.GetTexture("_EmissionMap"), "emissive seletivo dedicado");
                 Assert.IsTrue(m.IsKeywordEnabled("_NORMALMAP"));
                 Assert.IsTrue(m.IsKeywordEnabled("_EMISSION"));
-                Assert.Greater(m.GetColor("_BaseColor").grayscale, 0.45f, "não é mais escuro/chapado");
+                Assert.Greater(m.GetColor("_BaseColor").grayscale, 0.9f, "cor neutra branca preservando o albedo PBR AAA");
             }
 
             var boss = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -251,8 +252,9 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsFalse(KharDunCrabMaterials.UsesFloorRockTexture(mat), path);
                 var alb = mat.GetTexture("_BaseMap");
                 Assert.IsNotNull(alb, path);
-                Assert.AreEqual("mat_alien_chitin", alb.name, path);
+                Assert.AreEqual("boss_colosso_caranguejo_cosmico_albedo", alb.name, path);
                 Assert.IsNotNull(mat.GetTexture("_BumpMap"), path);
+                Assert.IsNotNull(mat.GetTexture("_EmissionMap"), path);
             }
         }
     }
