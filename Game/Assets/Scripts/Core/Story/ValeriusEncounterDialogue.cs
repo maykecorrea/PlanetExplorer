@@ -47,7 +47,12 @@ namespace PlanetDiscover.Core.Story
         public static EncounterSpeakerRole RoleOf(Chapter01DialogueLine line)
         {
             if (line == null) return EncounterSpeakerRole.Narrator;
-            if (string.Equals(line.Speaker, MentorSpeaker, StringComparison.OrdinalIgnoreCase)) return EncounterSpeakerRole.Mentor;
+            if (string.Equals(line.Speaker, MentorSpeaker, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(line.Speaker, "O Anão", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(line.Speaker, "The Dwarf", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(line.Speaker, "Mestre Anão", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(line.Speaker, "Master Dwarf", StringComparison.OrdinalIgnoreCase))
+                return EncounterSpeakerRole.Mentor;
             if (string.Equals(line.Speaker, NarratorSpeaker, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(line.Speaker, "Chronicles of ANU", StringComparison.OrdinalIgnoreCase))
                 return EncounterSpeakerRole.Narrator;

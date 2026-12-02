@@ -1022,6 +1022,13 @@ namespace PlanetDiscover.Presentation
             {
                 case KharDunSceneKind.CenarioA_CrateraDaNave:
                 {
+                    if (dilemma != null && dilemma.PendingReturnToCrashedShip)
+                    {
+                        primarySocket = "Socket_CrashedShip";
+                        fallbackSocket = "Socket_PlayerSpawn";
+                        label = "NAVE ACIDENTADA";
+                        return true;
+                    }
                     bool caveUnlocked = prog != null &&
                         (prog.CenarioBCaveUnlocked
                          || prog.ValeriusKorrRecruited
@@ -1042,6 +1049,13 @@ namespace PlanetDiscover.Presentation
                 }
                 case KharDunSceneKind.CenarioB_CavernaDos4Pilares:
                 {
+                    if (dilemma != null && dilemma.PendingReturnToCrashedShip)
+                    {
+                        primarySocket = "Socket_EntryStairs_CenarioB";
+                        fallbackSocket = "Socket_PlayerSpawn_B";
+                        label = "SAIR P/ CRATERA";
+                        return true;
+                    }
                     bool crystalCollected = prog != null && prog.CenarioBFloatingCrystalCollected;
                     bool portalActive = prog != null && (prog.CenarioBHiddenPortalActive || crystalCollected);
                     bool pillarsSolved = prog != null && (prog.CenarioBCrystalBridgeMaterialized || prog.CenarioBPillarPuzzleSolved);
@@ -1101,6 +1115,12 @@ namespace PlanetDiscover.Presentation
                         fallbackSocket = "Socket_CollapsingGallery_Korr";
                         int secs = Mathf.Max(1, Mathf.CeilToInt(dilemma.RemainingEvacuationSeconds));
                         label = $"SAIR DA CAVERNA ({secs}s)";
+                    }
+                    else if (dilemma.PendingReturnToCrashedShip)
+                    {
+                        primarySocket = "Socket_EntryPortal_FromCenarioB";
+                        fallbackSocket = "Socket_CollapsingGallery_Korr";
+                        label = "SAIR P/ CENÁRIO B";
                     }
                     else if (dilemma.MustBacktrackThroughEntry || dilemma.DirectExitSealed)
                     {

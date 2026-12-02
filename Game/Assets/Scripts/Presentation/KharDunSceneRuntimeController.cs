@@ -46,6 +46,12 @@ namespace PlanetDiscover.Presentation
         // Sessão compartilhada entre Scene_KharDun_CenarioA -> CenarioB -> CenarioC
         public static GameSession SharedPhase1Session;
 
+        /// <summary>
+        /// Quando o herói volta pelos mapas após escapar do desabamento (Cenário C → Cenário B → Cenário A),
+        /// define o portal de origem onde o herói nasce na cena anterior (consumido uma única vez no spawn).
+        /// </summary>
+        public static string PendingReturnSpawnSocketId;
+
         [Header("Identidade do Mapa")]
         public KharDunSceneKind SceneKind = KharDunSceneKind.CenarioA_CrateraDaNave;
         public int MinEnemyLevel = 1;
@@ -56,10 +62,16 @@ namespace PlanetDiscover.Presentation
             SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares ||
             SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso;
 
+        public bool IsPendingReturnToCrashedShip =>
+            Session?.CenarioCBossDilemma != null && Session.CenarioCBossDilemma.PendingReturnToCrashedShip;
+
         private HD2DEnvironmentController _cachedEnvController;
         private CaveEntranceNeonGlowController _caveEntranceNeonGlow;
         private CaveEntranceNeonGlowController _hiddenPortalNeonGlow;
         private CaveEntranceNeonGlowController _cenarioCExitNeonGlow;
+        private CaveEntranceNeonGlowController _cenarioBReturnStairsGlow;
+        private Transform _cenarioAReturnDwarfActor;
+        private bool _crashedShipReturnSequenceActive;
         private Transform _cenarioBHiddenDoorRoot;
         private Transform _cenarioBHiddenDoorLeftLeaf;
         private Transform _cenarioBHiddenDoorRightLeaf;
@@ -84,6 +96,12 @@ namespace PlanetDiscover.Presentation
                 EnsureCenarioBCrystalClickCollider();
                 bool portalOpen = Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.CenarioBHiddenPortalActive;
                 SyncCenarioBHiddenDoorAndAura(portalOpen, snapIfAlreadyOpen: true);
+                if (IsPendingReturnToCrashedShip)
+                {
+                    Transform stairsSock = FindSocket("Socket_EntryStairs_CenarioB");
+                    if (stairsSock != null)
+                        _cenarioBReturnStairsGlow = CaveEntranceNeonGlowController.EnsureOnCaveSocket(stairsSock, true);
+                }
                 return;
             }
 
@@ -583,7 +601,17 @@ namespace PlanetDiscover.Presentation
             PlanetDiscover.Presentation.Input.GameInputBindings.LoadForAccount(Session.ActiveAccountId);
 
             if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave) _gridA = KharDunCenarioAGridData.Build();
-            else if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares) _gridB = KharDunCenarioBGridData.Build();
+            else if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
+            {
+                // Ao voltar do Cenário C rumo à Nave Acidentada, garante a Ponte de Cristal sempre ativa para cruzar de volta!
+                if (IsPendingReturnToCrashedShip && Session?.Chapter01Trilogy != null)
+                {
+                    Session.Chapter01Trilogy.CenarioBCrystalBridgeMaterialized = true;
+                    Session.Chapter01Trilogy.CenarioBFloatingCrystalCollected = true;
+                    Session.Chapter01Trilogy.CenarioBHiddenPortalActive = true;
+                }
+                _gridB = KharDunCenarioBGridData.Build();
+            }
             else _gridC = KharDunCenarioCGridData.Build();
             BuildNavGraph();
 
@@ -1282,6 +1310,62 @@ namespace PlanetDiscover.Presentation
             return CameraFocusPoint;
         }
 
+        private bool TryResolveReturnJourneySpawn(string returnSocketId, out Vector3 spawnPos, out float yawDegrees)
+        {
+            spawnPos = Vector3.zero;
+            yawDegrees = 90f;
+            if (string.IsNullOrEmpty(returnSocketId)) return false;
+
+            if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares &&
+                (returnSocketId == "Socket_HiddenPortal_West" || returnSocketId == "Socket_Portal_ToCenarioC" || returnSocketId == "Trigger_ToCenarioC"))
+            {
+                Transform portalSock = FindSocket("Socket_HiddenPortal_West")
+                                       ?? FindSocket("Socket_Portal_ToCenarioC")
+                                       ?? FindSocket("Trigger_ToCenarioC");
+                if (portalSock != null)
+                {
+                    Vector3 outDir = ResolveOutwardDirectionFromPortal(portalSock);
+                    spawnPos = portalSock.position + outDir * 4.2f;
+                    yawDegrees = Quaternion.LookRotation(outDir, Vector3.up).eulerAngles.y;
+                    return true;
+                }
+                if (_gridB != null)
+                {
+                    spawnPos = new Vector3(KharDunCenarioBGridData.GridToWorldX(8), _gridB.GetWorldYAt(8, 15), KharDunCenarioBGridData.GridToWorldZ(15));
+                    yawDegrees = 90f;
+                    return true;
+                }
+            }
+
+            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave &&
+                (returnSocketId == "Socket_CaveEntrance_Arch" || returnSocketId == "Socket_CaveEntrance_ToCenarioB" || returnSocketId == "Trigger_ToCenarioB"))
+            {
+                Transform caveSock = FindSocket("Socket_CaveEntrance_Arch")
+                                     ?? FindSocket("Socket_CaveEntrance_ToCenarioB")
+                                     ?? FindSocket("Trigger_ToCenarioB");
+                if (caveSock != null)
+                {
+                    Transform shipSock = FindSocket("Socket_CrashedShip");
+                    Vector3 toCrater = shipSock != null
+                        ? (shipSock.position - caveSock.position)
+                        : new Vector3(-1f, 0f, -0.45f);
+                    toCrater.y = 0f;
+                    Vector3 dir = toCrater.sqrMagnitude > 0.01f ? toCrater.normalized : new Vector3(-0.9f, 0f, -0.43f);
+                    spawnPos = caveSock.position + dir * 7.5f;
+                    yawDegrees = Quaternion.LookRotation(dir, Vector3.up).eulerAngles.y;
+                    return true;
+                }
+                if (_gridA != null)
+                {
+                    spawnPos = new Vector3(KharDunCenarioAGridData.GridToWorldX(61), _gridA.GetWorldYAt(61, 13), KharDunCenarioAGridData.GridToWorldZ(13));
+                    yawDegrees = 225f;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private void FindSceneActors()
         {
             string heroName = SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave ? "Preview_Hero_Spawn"
@@ -1289,6 +1373,15 @@ namespace PlanetDiscover.Presentation
             var placeholderGo = GameObject.Find(heroName);
             Vector3 defaultSpawn = ResolveDefaultSpawnPoint();
             float defaultYaw = placeholderGo != null ? placeholderGo.transform.eulerAngles.y : 90f;
+
+            string consumedReturnSocket = PendingReturnSpawnSocketId;
+            PendingReturnSpawnSocketId = null;
+            bool spawnedFromReturnJourney = TryResolveReturnJourneySpawn(consumedReturnSocket, out Vector3 returnSpawn, out float returnYaw);
+            if (spawnedFromReturnJourney)
+            {
+                defaultSpawn = returnSpawn;
+                defaultYaw = returnYaw;
+            }
 
             var rig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(
                 existingPlaceholder: placeholderGo,
@@ -1305,7 +1398,9 @@ namespace PlanetDiscover.Presentation
             _heroFootOffsetY = rig.FootOffsetY;
 
             // Garante spawn em tile andável real + altura exata do piso 3D (zero afundamento!)
-            Vector3 startPos = _heroActor != null ? _heroActor.position : defaultSpawn;
+            Vector3 startPos = spawnedFromReturnJourney
+                ? defaultSpawn
+                : (_heroActor != null ? _heroActor.position : defaultSpawn);
             HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(startPos, IsWorldPointStandable, out Vector3 validSpawn, out float gridGroundY);
             float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(validSpawn, gridGroundY, _heroActor, _partnerActor);
             _currentHeroGroundY = realGroundY;
@@ -1313,6 +1408,8 @@ namespace PlanetDiscover.Presentation
             if (_heroActor != null)
             {
                 _heroActor.position = new Vector3(validSpawn.x, realGroundY + _heroFootOffsetY, validSpawn.z);
+                if (spawnedFromReturnJourney)
+                    _heroActor.rotation = Quaternion.Euler(0f, defaultYaw, 0f);
                 BindHeroPotionAura();
             }
 
@@ -1332,6 +1429,8 @@ namespace PlanetDiscover.Presentation
                         ignoreOther: _heroActor);
                     _partnerWeapon = ValeriusKnightIntroDirector.EquipValeriusLavaBlade(_partnerActor);
                     _partnerAnim?.EvaluateGraphStepForBatch(0.35f);
+                    if (spawnedFromReturnJourney)
+                        SnapPartnerNearHero();
                 }
             }
 
@@ -1391,9 +1490,17 @@ namespace PlanetDiscover.Presentation
 
                 // Os FBX de Khar-Dûn referenciam "<asset>_albedo.png" sem caminho; a busca do importador (RecursiveUp a partir de
                 // Models/KharDun) não acha Resources/Textures/KharDun/, então o material embutido do FBX fica branco.
-                // Se o override da cena não vingou, aplica a textura real (mesmo helper da Arena Paralela).
-                if (n.Contains("scout") || n.Contains("colosso") || n.Contains("monster") || n.Contains("dwarf"))
+                // Se o override da cena não vingou, aplica o material/texturas PBR AAA (inclui minerador e sucateiro de Koor!).
+                if (n.Contains("scout") || n.Contains("colosso") || n.Contains("monster") || n.Contains("dwarf") ||
+                    n.Contains("miner") || n.Contains("scavenger") || n.Contains("npc_koor"))
+                {
                     KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(go, $"Models/KharDun/{go.name}");
+                    // Remove LODGroup estático quebrado (herdava renderer nulo após conversão para SkinnedMeshRenderer)
+                    var staleLod = go.GetComponent<LODGroup>();
+                    if (staleLod != null) Destroy(staleLod);
+                    foreach (var smr in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                        if (smr != null) smr.updateWhenOffscreen = true;
+                }
 
                 float phase = 0.25f + (idx % 7) * 0.43f;
                 var ctrl = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(go, state, phase, combatStance, profileId);
@@ -1427,18 +1534,25 @@ namespace PlanetDiscover.Presentation
                     || prog.ValeriusKorrRecruited
                     || prog.IsPartyMember(PartyCompanionIds.ValeriusKorr);
                 if (_caveEntranceNeonGlow == null) EnsureCaveEntranceNeonGlow();
-                _caveEntranceNeonGlow?.SetUnlockedBoost(caveUnlocked);
+                _caveEntranceNeonGlow?.SetUnlockedBoost(caveUnlocked && !IsPendingReturnToCrashedShip);
+                EnsureCenarioAReturnDwarfByCrashedShip();
             }
 
             if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
             {
-                bool bridgeUp = prog.CenarioBCrystalBridgeMaterialized || prog.CenarioBPillarPuzzleSolved;
+                bool bridgeUp = prog.CenarioBCrystalBridgeMaterialized || prog.CenarioBPillarPuzzleSolved || IsPendingReturnToCrashedShip;
                 if (bridgeUp && !prog.CenarioBCrystalBridgeMaterialized)
                     prog.CenarioBCrystalBridgeMaterialized = true;
                 SyncCenarioBCrystalBridgeVisibility(bridgeUp);
                 SyncCenarioBFloatingCrystalVisibility(prog.CenarioBFloatingCrystalCollected);
                 SyncCenarioBHiddenDoorAndAura(prog.CenarioBHiddenPortalActive, snapIfAlreadyOpen: false);
                 _pillarPuzzle?.SyncFromSaveIfIdle();
+                if (IsPendingReturnToCrashedShip && _cenarioBReturnStairsGlow == null)
+                {
+                    Transform stairsSock = FindSocket("Socket_EntryStairs_CenarioB");
+                    if (stairsSock != null)
+                        _cenarioBReturnStairsGlow = CaveEntranceNeonGlowController.EnsureOnCaveSocket(stairsSock, true);
+                }
             }
 
             if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso)
@@ -1679,6 +1793,7 @@ namespace PlanetDiscover.Presentation
             UpdateHeroAndCamera(dt);
             TickHiddenCaveDoorAnimation(dt);
             TickCenarioCCavernCollapseSequence(dt);
+            TickReturnJourneyProximity();
             UpdatePetCompanion(dt);
             ScanNearestInteractable();
             if (TickValeriusIntroTrigger()) return;
@@ -2234,15 +2349,23 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public const float PassageInteractRadiusMeters = 11.5f;
 
-        public static float ResolveInteractRadiusForSocket(string socketName) =>
-            InteractableVisualGuard.IsPassageName(socketName) ? PassageInteractRadiusMeters : DefaultInteractRadiusMeters;
+        public static float ResolveInteractRadiusForSocket(string socketName)
+        {
+            if (socketName == "Socket_CrashedShip") return 13.5f;
+            if (socketName == "Socket_EntryStairs_CenarioB") return 7.5f;
+            return InteractableVisualGuard.IsPassageName(socketName) ? PassageInteractRadiusMeters : DefaultInteractRadiusMeters;
+        }
 
-        private static bool IsDecorativeSocketWithoutAction(string n) =>
-            n == "Socket_EntryStairs_CenarioB"
-            || n == "Socket_CrystalBridge"
-            || n == "Socket_CrashedShip"
-            || n == "Socket_KorrShelter_CriasEFeridos"
-            || n == "Socket_MagmaRift_CrystalDrop";
+        private bool IsDecorativeSocketWithoutAction(string n)
+        {
+            if (n == "Socket_EntryStairs_CenarioB")
+                return !(SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares && IsPendingReturnToCrashedShip);
+            if (n == "Socket_CrashedShip")
+                return !(SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave && IsPendingReturnToCrashedShip);
+            return n == "Socket_CrystalBridge"
+                || n == "Socket_KorrShelter_CriasEFeridos"
+                || n == "Socket_MagmaRift_CrystalDrop";
+        }
 
         private void ScanNearestInteractable()
         {
@@ -2372,9 +2495,28 @@ namespace PlanetDiscover.Presentation
             Vector3 world = _nearestInteractable != null
                 ? ResolveInteractPromptAnchor(_nearestInteractable.transform)
                 : Vector3.zero;
-            string text = show
-                ? WorldInteractPromptView.CurrentInteractText(_nearestInteractableName, socketIsName: true)
-                : "";
+            string text = "";
+            if (show)
+            {
+                if (_nearestInteractableName == "Socket_EntryStairs_CenarioB" && IsPendingReturnToCrashedShip)
+                {
+                    text = WorldInteractPromptView.CurrentInteractText(
+                        PlanetDiscover.Core.LocalizationCatalog.T("Voltar para a Cratera da Nave", "Return to Ship Crater"),
+                        socketIsName: false);
+                }
+                else if (_nearestInteractableName == "Socket_CrashedShip" && IsPendingReturnToCrashedShip)
+                {
+                    bool dwarfPresent = Session?.CenarioCBossDilemma == null || !Session.CenarioCBossDilemma.KorrCityAbandoned;
+                    string verb = dwarfPresent
+                        ? PlanetDiscover.Core.LocalizationCatalog.T("Falar com O Anão e Consertar a Nave", "Talk to the Dwarf & Repair Ship")
+                        : PlanetDiscover.Core.LocalizationCatalog.T("Embarcar na Nave-Mãe", "Board the Mothership");
+                    text = WorldInteractPromptView.CurrentInteractText(verb, socketIsName: false);
+                }
+                else
+                {
+                    text = WorldInteractPromptView.CurrentInteractText(_nearestInteractableName, socketIsName: true);
+                }
+            }
             _worldPrompt.Tick(cam, world, text, show, Time.unscaledDeltaTime);
         }
 
@@ -2425,8 +2567,25 @@ namespace PlanetDiscover.Presentation
                 else FinishValeriusEncounterScene(false);
                 return;
             }
+            if (n == "Socket_CrashedShip" && SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave && IsPendingReturnToCrashedShip)
+            {
+                TriggerCrashedShipReturnSequence();
+                return;
+            }
+            if (n == "Socket_EntryStairs_CenarioB" && SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares && IsPendingReturnToCrashedShip)
+            {
+                ReturnFromCenarioBToCenarioA();
+                return;
+            }
             if (n == "Trigger_ToCenarioB" || n == "Socket_CaveEntrance_Arch" || n == "Socket_CaveEntrance_ToCenarioB")
             {
+                if (IsPendingReturnToCrashedShip)
+                {
+                    ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                        "A caverna desabou! Siga o caminho dourado no minimapa até a Nave Acidentada!",
+                        "The cavern collapsed! Follow the golden minimap route back to the Crashed Ship!"));
+                    return;
+                }
                 if (!prog.CenarioBCaveUnlocked &&
                     (prog.ValeriusKorrRecruited
                      || prog.IsPartyMember(PartyCompanionIds.ValeriusKorr)
@@ -2476,6 +2635,13 @@ namespace PlanetDiscover.Presentation
             }
             if (n == "Trigger_ToCenarioC" || n == "Socket_HiddenPortal_West" || n == "Socket_Portal_ToCenarioC")
             {
+                if (IsPendingReturnToCrashedShip)
+                {
+                    ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                        "A Cidade do Koor desabou! Cruze a Ponte de Cristal até a escada leste para voltar à Nave Acidentada!",
+                        "Koor City collapsed! Cross the Crystal Bridge to the east stairs to return to the Crashed Ship!"));
+                    return;
+                }
                 if (!prog.CenarioBHiddenPortalActive && prog.CenarioBFloatingCrystalCollected)
                     prog.CenarioBHiddenPortalActive = true;
                 if (prog.EnterCenarioC()) TryEnterNextCenario();
@@ -2507,7 +2673,7 @@ namespace PlanetDiscover.Presentation
                         ShowToast("Você escolheu salvar a Vila de Koor! Corra até a cidade e fale com O Anão primeiro — siga o minimapa!");
                         return;
                     }
-                    CompleteCenarioCEscapeAndBoardMotherShip();
+                    CompleteCenarioCEscapeToReturnJourney();
                 }
                 else
                 {
@@ -2531,7 +2697,7 @@ namespace PlanetDiscover.Presentation
                 if (Session.CenarioCBossDilemma != null &&
                     Session.CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.DecisionResolved)
                 {
-                    CompleteCenarioCEscapeAndBoardMotherShip();
+                    CompleteCenarioCEscapeToReturnJourney();
                 }
                 else
                 {
@@ -2587,21 +2753,45 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // Clique direto no arco da entrada da caverna ou gatilho de transição quando o herói já está na boca da caverna
+            // Clique direto no arco da entrada da caverna, ou na Nave Acidentada / Anão durante o retorno (Cenário A)
             if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave &&
                 Physics.Raycast(ray, out RaycastHit archHit, 140f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
             {
                 Transform ht = archHit.collider != null ? archHit.collider.transform : null;
                 bool isCaveHit = false;
+                bool isShipOrReturnDwarfHit = false;
                 for (Transform t = ht; t != null; t = t.parent)
                 {
                     string tn = t.name;
+                    if (tn == "Socket_CrashedShip" || tn == "Dwarf_ReturnByCrashedShip"
+                        || tn.IndexOf("crashed_ship", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        isShipOrReturnDwarfHit = true;
+                        break;
+                    }
                     if (tn == "Trigger_ToCenarioB" || tn == "Socket_CaveEntrance_Arch"
                         || tn == "Socket_CaveEntrance_ToCenarioB"
                         || tn.IndexOf("cave_entrance", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         isCaveHit = true;
                         break;
+                    }
+                }
+                if (isShipOrReturnDwarfHit && IsPendingReturnToCrashedShip)
+                {
+                    Transform shipSock = FindSocket("Socket_CrashedShip");
+                    if (shipSock != null)
+                    {
+                        float distXZ = Vector2.Distance(
+                            new Vector2(CameraFocusPoint.x, CameraFocusPoint.z),
+                            new Vector2(shipSock.position.x, shipSock.position.z));
+                        if (distXZ <= ResolveInteractRadiusForSocket("Socket_CrashedShip") + 3.0f)
+                        {
+                            _nearestInteractable = shipSock.gameObject;
+                            _nearestInteractableName = "Socket_CrashedShip";
+                            TryInteractNearest();
+                            return true;
+                        }
                     }
                 }
                 if (isCaveHit)
@@ -2632,9 +2822,16 @@ namespace PlanetDiscover.Presentation
                 Transform ht = cenBHit.collider != null ? cenBHit.collider.transform : null;
                 bool isCrystalHit = false;
                 bool isPortalDoorHit = false;
+                bool isReturnStairsHit = false;
                 for (Transform t = ht; t != null; t = t.parent)
                 {
                     string tn = t.name;
+                    if (tn == "Socket_EntryStairs_CenarioB"
+                        || tn.IndexOf("entry_stairs", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        isReturnStairsHit = true;
+                        break;
+                    }
                     if (tn == "Socket_FloatingCrystal_Pedestal" || tn == "Socket_CrystalPedestal"
                         || tn.IndexOf("cristal_destino_01", StringComparison.OrdinalIgnoreCase) >= 0
                         || tn.IndexOf("prop_crystal_pedestal", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -2651,7 +2848,24 @@ namespace PlanetDiscover.Presentation
                     }
                 }
 
-                if (isCrystalHit)
+                if (isReturnStairsHit && IsPendingReturnToCrashedShip)
+                {
+                    Transform stairsSock = FindSocket("Socket_EntryStairs_CenarioB");
+                    if (stairsSock != null)
+                    {
+                        float distXZ = Vector2.Distance(
+                            new Vector2(CameraFocusPoint.x, CameraFocusPoint.z),
+                            new Vector2(stairsSock.position.x, stairsSock.position.z));
+                        if (distXZ <= ResolveInteractRadiusForSocket("Socket_EntryStairs_CenarioB") + 2.5f)
+                        {
+                            _nearestInteractable = stairsSock.gameObject;
+                            _nearestInteractableName = "Socket_EntryStairs_CenarioB";
+                            TryInteractNearest();
+                            return true;
+                        }
+                    }
+                }
+                else if (isCrystalHit)
                 {
                     Transform crystalSock = FindSocket("Socket_FloatingCrystal_Pedestal") ?? FindSocket("Socket_CrystalPedestal");
                     if (crystalSock != null)
@@ -3109,10 +3323,7 @@ namespace PlanetDiscover.Presentation
                     Session.CenarioCBossDilemma.Phase != CenarioCBossSequencePhase.DecisionResolved)
                     return false;
 
-                if (Session.CenarioCBossDilemma.MustBacktrackThroughEntry)
-                    Session.Chapter01Trilogy?.CompleteBacktrackAndFinishPhase1(Session.CenarioCBossDilemma);
-                Session.CompleteCenarioCBacktrackEscapeToShip();
-                LoadMotherShipScene();
+                CompleteCenarioCEscapeToReturnJourney();
                 return true;
             }
             return false;
@@ -3220,7 +3431,7 @@ namespace PlanetDiscover.Presentation
                     {
                         if (Session?.CenarioCBossDilemma != null)
                             Session.CenarioCBossDilemma.KoorFallsVideoPlayed = true;
-                        CompleteCenarioCEscapeAndBoardMotherShip();
+                        CompleteCenarioCEscapeToReturnJourney();
                     });
                 return;
             }
@@ -3285,7 +3496,7 @@ namespace PlanetDiscover.Presentation
                             new Vector2(entrySock.position.x, entrySock.position.z));
                         if (distEntry <= 4.6f)
                         {
-                            CompleteCenarioCEscapeAndBoardMotherShip();
+                            CompleteCenarioCEscapeToReturnJourney();
                             return;
                         }
                     }
@@ -3300,6 +3511,252 @@ namespace PlanetDiscover.Presentation
             {
                 SlowMoDilemmaOverlay.UpdateEvacuationCountdownHud(false, 0f);
             }
+        }
+
+        /// <summary>
+        /// Escapou do desabamento do Cenário C dentro do tempo (25s)!
+        /// Encerra o cronômetro e as pedras imediatamente e inicia o retorno pelos mapas:
+        /// Cenário C → Cenário B → Cenário A → Nave Acidentada (onde acontece o diálogo com O Anão + vídeo de conserto → Nave-Mãe).
+        /// </summary>
+        private void CompleteCenarioCEscapeToReturnJourney()
+        {
+            if (MapTransitionLoadingController.IsAnyTransitioning) return;
+
+            CavernCollapseRocks?.SetCollapseActive(false);
+            SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(false, 0f);
+
+            var dilemma = Session?.CenarioCBossDilemma;
+            dilemma?.BeginReturnJourneyToCrashedShip();
+            Session?.Chapter01Trilogy?.UpdateObjectiveAfterCenarioCDilemma(dilemma);
+            if (Session?.Chapter01Trilogy != null)
+                Session.Chapter01Trilogy.CenarioBCrystalBridgeMaterialized = true;
+
+            SharedPhase1Session = Session;
+            PendingReturnSpawnSocketId = "Socket_HiddenPortal_West";
+            SyncSceneVisualsWithProgress();
+
+            bool dwarfRescued = dilemma == null || !dilemma.KorrCityAbandoned;
+            ShowToast(dwarfRescued
+                ? PlanetDiscover.Core.LocalizationCatalog.T(
+                    "Vocês escaparam do desabamento! Volte pelos mapas até a Nave Acidentada na Cratera para falar com O Anão!",
+                    "You escaped the collapse! Travel back through the maps to the Crashed Ship in the Crater to meet the Dwarf!")
+                : PlanetDiscover.Core.LocalizationCatalog.T(
+                    "Você escapou do desabamento! Volte pelos mapas até a Nave Acidentada na Cratera!",
+                    "You escaped the collapse! Travel back through the maps to the Crashed Ship in the Crater!"));
+
+            if (Application.isPlaying && Application.CanStreamedLevelBeLoaded(SceneNameB))
+            {
+                MapTransitionLoadingController.TransitionToScene(SceneNameB, "chapter01_khardun_cavern", Session);
+            }
+        }
+
+        private void TickReturnJourneyProximity()
+        {
+            if (!IsPendingReturnToCrashedShip || HeroTransform == null || MapTransitionLoadingController.IsAnyTransitioning)
+                return;
+
+            if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
+            {
+                Transform stairsSock = FindSocket("Socket_EntryStairs_CenarioB");
+                if (stairsSock != null)
+                {
+                    float distStairs = Vector2.Distance(
+                        new Vector2(HeroTransform.position.x, HeroTransform.position.z),
+                        new Vector2(stairsSock.position.x, stairsSock.position.z));
+                    if (distStairs <= 4.2f)
+                    {
+                        ReturnFromCenarioBToCenarioA();
+                    }
+                }
+            }
+        }
+
+        private void ReturnFromCenarioBToCenarioA()
+        {
+            if (MapTransitionLoadingController.IsAnyTransitioning) return;
+            SharedPhase1Session = Session;
+            PendingReturnSpawnSocketId = "Socket_CaveEntrance_Arch";
+            if (Application.isPlaying && Application.CanStreamedLevelBeLoaded(SceneNameA))
+            {
+                MapTransitionLoadingController.TransitionToScene(SceneNameA, "chapter01_khardun_crater", Session);
+            }
+        }
+
+        /// <summary>
+        /// No retorno ao Cenário A (Cratera da Nave) com O Anão salvo, instancia O Anão 3D vivo ao lado da Nave Acidentada
+        /// aguardando o herói para o diálogo de agradecimento ("Nada disso! Agora você é da família!") + vídeo de conserto.
+        /// </summary>
+        private void EnsureCenarioAReturnDwarfByCrashedShip()
+        {
+            if (SceneKind != KharDunSceneKind.CenarioA_CrateraDaNave) return;
+            if (!IsPendingReturnToCrashedShip) return;
+            if (Session?.CenarioCBossDilemma != null && Session.CenarioCBossDilemma.KorrCityAbandoned) return;
+            if (_cenarioAReturnDwarfActor != null) return;
+
+            Transform shipSock = FindSocket("Socket_CrashedShip");
+            if (shipSock == null) return;
+
+            var prefab = Resources.Load<GameObject>("Models/KharDun/npc_koor_dwarf_merchant");
+            if (prefab == null) return;
+
+            Vector3 candidate = _gridA != null
+                ? new Vector3(KharDunCenarioAGridData.GridToWorldX(10), _gridA.GetWorldYAt(10, 18), KharDunCenarioAGridData.GridToWorldZ(18))
+                : shipSock.position + new Vector3(4.5f, 0f, -2.5f);
+            HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(candidate, IsWorldPointStandable, out Vector3 validPos, out float gridY);
+            float groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(validPos, gridY, _heroActor, _partnerActor);
+
+            var dwarfGo = Instantiate(prefab);
+            dwarfGo.name = "Dwarf_ReturnByCrashedShip";
+            dwarfGo.transform.position = new Vector3(validPos.x, groundY, validPos.z);
+            dwarfGo.transform.rotation = Quaternion.Euler(0f, 65f, 0f);
+
+            // Normaliza altura para 1,48 m (mesma escala canônica da Vila de Koor) e encosta os pés no piso 3D
+            var rends = dwarfGo.GetComponentsInChildren<Renderer>(true);
+            if (rends != null && rends.Length > 0)
+            {
+                Bounds b = rends[0].bounds;
+                for (int i = 1; i < rends.Length; i++)
+                    if (rends[i] != null) b.Encapsulate(rends[i].bounds);
+                if (b.size.y > 0.05f)
+                {
+                    float scaleFactor = 1.48f / b.size.y;
+                    dwarfGo.transform.localScale *= scaleFactor;
+                    Bounds b2 = rends[0].bounds;
+                    for (int i = 1; i < rends.Length; i++)
+                        if (rends[i] != null) b2.Encapsulate(rends[i].bounds);
+                    dwarfGo.transform.position += Vector3.up * (groundY - b2.min.y);
+                }
+            }
+
+            KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(dwarfGo, "Models/KharDun/npc_koor_dwarf_merchant");
+            var staleLod = dwarfGo.GetComponent<LODGroup>();
+            if (staleLod != null) Destroy(staleLod);
+            foreach (var smr in dwarfGo.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                if (smr != null) smr.updateWhenOffscreen = true;
+
+            var cap = dwarfGo.GetComponent<CapsuleCollider>() ?? dwarfGo.AddComponent<CapsuleCollider>();
+            cap.isTrigger = true;
+            cap.center = new Vector3(0f, 0.85f, 0f);
+            cap.radius = 0.75f;
+            cap.height = 1.85f;
+
+            HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(
+                dwarfGo, HeroMotionState.IdleOrStop, 0.35f, false, "npc_koor_dwarf_merchant");
+            var livingDwarf = dwarfGo.GetComponent<DwarfBlacksmithLivingController>() ?? dwarfGo.AddComponent<DwarfBlacksmithLivingController>();
+            livingDwarf.Configure(heroTarget: _heroActor, isInMotherShip: false);
+
+            _cenarioAReturnDwarfActor = dwarfGo.transform;
+        }
+
+        private string ResolveHeroDisplayName()
+        {
+            if (Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0 &&
+                !string.IsNullOrWhiteSpace(Session.PlayerSquad[0].Name))
+                return Session.PlayerSquad[0].Name.Trim();
+            if (Session?.Journey != null && !string.IsNullOrWhiteSpace(Session.Journey.HeroName))
+                return Session.Journey.HeroName.Trim();
+            return GameSettingsManager.HeroGender == HeroProtagonistGender.Female ? "Aelira" : "Kael";
+        }
+
+        public static List<Chapter01DialogueLine> BuildCrashedShipDwarfFamilyDialogueLines(string heroName)
+        {
+            string hero = string.IsNullOrWhiteSpace(heroName) ? "Kael" : heroName.Trim();
+            string dwarfSpeaker = PlanetDiscover.Core.LocalizationCatalog.T("O Anão", "The Dwarf");
+            return new List<Chapter01DialogueLine>
+            {
+                new Chapter01DialogueLine
+                {
+                    Speaker = hero,
+                    PortraitKey = "hero",
+                    Text = PlanetDiscover.Core.LocalizationCatalog.T(
+                        "Mestre Anão... muito obrigado por tudo! Sem a sua ajuda lá embaixo e aqui na cratera, jamais conseguiríamos colocar nossa nave de pé de novo.",
+                        "Master Dwarf... thank you so much for everything! Without your help down there and here in the crater, we could never get our ship flying again.")
+                },
+                new Chapter01DialogueLine
+                {
+                    Speaker = dwarfSpeaker,
+                    PortraitKey = "npc_koor_dwarf",
+                    Text = PlanetDiscover.Core.LocalizationCatalog.T(
+                        "Nada disso! Agora você é da família!",
+                        "Not at all! Now you're family!")
+                },
+                new Chapter01DialogueLine
+                {
+                    Speaker = dwarfSpeaker,
+                    PortraitKey = "npc_koor_dwarf",
+                    Text = PlanetDiscover.Core.LocalizationCatalog.T(
+                        "Você enfrentou o Colosso e arriscou a própria vida para salvar toda a Vila de Koor. Afasta um pouquinho — deixa comigo que eu vou consertar essa Nave-Mãe agora mesmo!",
+                        "You faced the Colossus and risked your own life to save all of Koor Village. Step back a bit — leave it to me, I'll repair this Mothership right now!")
+                }
+            };
+        }
+
+        private Vector3? ResolveCrashedShipDialogueHeadAnchor(EncounterSpeakerRole role)
+        {
+            Transform actor = role == EncounterSpeakerRole.Mentor
+                ? (_cenarioAReturnDwarfActor != null ? _cenarioAReturnDwarfActor : FindSocket("Socket_CrashedShip"))
+                : _heroActor;
+            if (actor == null) return null;
+            var anim = actor.GetComponentInChildren<Animator>();
+            var head = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+            if (head != null) return head.position + Vector3.up * (role == EncounterSpeakerRole.Mentor ? 0.42f : 0.38f);
+            return actor.position + Vector3.up * (role == EncounterSpeakerRole.Mentor ? 1.75f : 2.1f);
+        }
+
+        private void TriggerCrashedShipReturnSequence()
+        {
+            if (_crashedShipReturnSequenceActive || MapTransitionLoadingController.IsAnyTransitioning) return;
+            _crashedShipReturnSequenceActive = true;
+            ClearClickMove();
+            _nearestInteractable = null;
+            _nearestInteractableName = "";
+
+            bool dwarfRescued = Session?.CenarioCBossDilemma == null || !Session.CenarioCBossDilemma.KorrCityAbandoned;
+            if (!dwarfRescued)
+            {
+                FinishCrashedShipRepairAndBoardMotherShip();
+                return;
+            }
+
+            EnsureCenarioAReturnDwarfByCrashedShip();
+            if (_heroActor != null && _cenarioAReturnDwarfActor != null)
+            {
+                Vector3 toDwarf = _cenarioAReturnDwarfActor.position - _heroActor.position;
+                toDwarf.y = 0f;
+                if (toDwarf.sqrMagnitude > 0.01f)
+                {
+                    _heroActor.rotation = Quaternion.LookRotation(toDwarf.normalized, Vector3.up);
+                    _cenarioAReturnDwarfActor.rotation = Quaternion.LookRotation(-toDwarf.normalized, Vector3.up);
+                }
+            }
+
+            if (_balloonDialogue == null) _balloonDialogue = SpeechBalloonDialogueOverlay.Ensure(transform);
+            var lines = BuildCrashedShipDwarfFamilyDialogueLines(ResolveHeroDisplayName());
+            Camera cam = TacticalCamera != null ? TacticalCamera : Camera.main;
+            _balloonDialogue.Begin(
+                lines,
+                ResolveCrashedShipDialogueHeadAnchor,
+                cam,
+                onFinished: _ => PlayDwarfShipRepairVideoThenBoardMotherShip(),
+                captureCamera: false);
+        }
+
+        private void PlayDwarfShipRepairVideoThenBoardMotherShip()
+        {
+            if (CutsceneVideoOverlay == null)
+                CutsceneVideoOverlay = GetComponent<CutsceneVideoOverlayController>() ?? gameObject.AddComponent<CutsceneVideoOverlayController>();
+
+            CutsceneVideoOverlay.TryPlayStoryCutscene(
+                CutsceneVideoOverlayController.Chapter01DwarfShipRepairVideoRelativePath,
+                onCompleted: _ => FinishCrashedShipRepairAndBoardMotherShip(),
+                hideHud: true,
+                playVideoAudio: true);
+        }
+
+        private void FinishCrashedShipRepairAndBoardMotherShip()
+        {
+            Session?.CenarioCBossDilemma?.CompleteReturnToCrashedShipAndRepair();
+            CompleteCenarioCEscapeAndBoardMotherShip();
         }
 
         private void CompleteCenarioCEscapeAndBoardMotherShip()
@@ -3532,12 +3989,12 @@ namespace PlanetDiscover.Presentation
             if (socketName == "Socket_EntryPortal_FromCenarioB")
             {
                 if (session?.CenarioCBossDilemma != null && session.CenarioCBossDilemma.EvacuationCountdownActive)
-                    return "SAIR DA CAVERNA AGORA — Embarcar na Nave-Mãe!";
+                    return "SAIR DA CAVERNA AGORA — Voltar ao Cenário B!";
                 bool resolved = session?.CenarioCBossDilemma != null &&
                                 session.CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.DecisionResolved &&
                                 !session.CenarioCBossDilemma.AwaitingDwarfEvacuationTalk;
                 return resolved
-                    ? "Portal de Retorno — Embarcar na Nave-Mãe"
+                    ? "Portal de Retorno — Voltar pelos mapas até a Nave"
                     : "Portal de Entrada (Vindo do Cenário B)";
             }
             if (socketName == "Socket_CollapsingGallery_Korr")
@@ -3560,8 +4017,20 @@ namespace PlanetDiscover.Presentation
             if (socketName == "Socket_CrystalBridge") return "Ponte de Cristal";
             if (socketName == "Socket_Portal_ToCenarioC" || socketName == "Socket_HiddenPortal_West") return "Portal Oculto";
             if (socketName == "Socket_CaveEntrance_Arch") return "Entrada da Caverna";
-            if (socketName == "Socket_EntryStairs_CenarioB") return "Escada da Entrada da Caverna";
-            if (socketName == "Socket_CrashedShip") return "Nave ANU Acidentada";
+            if (socketName == "Socket_EntryStairs_CenarioB")
+            {
+                if (session?.CenarioCBossDilemma != null && session.CenarioCBossDilemma.PendingReturnToCrashedShip)
+                    return "Voltar para a Cratera da Nave (Cenário A)";
+                return "Escada da Entrada da Caverna";
+            }
+            if (socketName == "Socket_CrashedShip")
+            {
+                if (session?.CenarioCBossDilemma != null && session.CenarioCBossDilemma.PendingReturnToCrashedShip)
+                    return !session.CenarioCBossDilemma.KorrCityAbandoned
+                        ? "Nave ANU Acidentada — Falar com O Anão e Consertar"
+                        : "Nave ANU Acidentada — Embarcar na Nave-Mãe";
+                return "Nave ANU Acidentada";
+            }
             if (socketName == "Socket_KorrShelter_CriasEFeridos") return "Abrigo das Crias e Feridos de Korr";
             if (socketName == "Socket_MagmaRift_CrystalDrop") return "Fenda de Magma";
             // Nunca exibir id interno: qualquer socket não mapeado vira um rótulo neutro.

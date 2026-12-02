@@ -198,5 +198,65 @@ namespace PlanetDiscover.Tests.EditMode
                 Time.timeScale = 1f;
             }
         }
+
+        [Test]
+        public void CenarioC_EscapeWithin25s_StopsTimer_RoutesBackThroughCenarioBAndA_ToCrashedShipDialogueAndVideo()
+        {
+            using (var session = new GameSession())
+            {
+                session.CompleteCenarioCBossAndPlayTremorVideo();
+                session.BeginCenarioCCavernCollapseToDoor();
+                session.BeginCenarioCSlowMoDecision();
+                Assert.IsTrue(session.ChooseCenarioCDilemmaOption(CenarioCDilemmaChoice.SaveCidadeDoKoor).Ok);
+                Assert.IsTrue(session.TalkToDwarfForCenarioCEvacuation().Ok);
+                Assert.IsTrue(session.CenarioCBossDilemma.EvacuationCountdownActive);
+
+                // Saiu da caverna do Cenário C dentro dos 25s -> encerra o cronômetro e inicia retorno pelos mapas!
+                session.CenarioCBossDilemma.BeginReturnJourneyToCrashedShip();
+                session.Chapter01Trilogy.UpdateObjectiveAfterCenarioCDilemma(session.CenarioCBossDilemma);
+
+                Assert.IsFalse(session.CenarioCBossDilemma.EvacuationCountdownActive, "Timer de 25s deve encerrar assim que sair da caverna.");
+                Assert.IsFalse(session.CenarioCBossDilemma.IsCavernCollapsing);
+                Assert.IsTrue(session.CenarioCBossDilemma.PendingReturnToCrashedShip);
+                Assert.IsFalse(session.CenarioCBossDilemma.DwarfShipRepairCutsceneCompleted);
+
+                // Minimapa no Cenário B aponta para a escada de volta à Cratera (Cenário A)
+                Assert.IsTrue(KharDunMinimapSceneSource.TryResolveMissionTarget(
+                    KharDunSceneKind.CenarioB_CavernaDos4Pilares,
+                    session.Chapter01Trilogy,
+                    session.CenarioCBossDilemma,
+                    out string sockB, out _, out string lblB));
+                Assert.AreEqual("Socket_EntryStairs_CenarioB", sockB);
+                Assert.AreEqual("SAIR P/ CRATERA", lblB);
+
+                // Minimapa no Cenário A aponta direto para a Nave Acidentada
+                Assert.IsTrue(KharDunMinimapSceneSource.TryResolveMissionTarget(
+                    KharDunSceneKind.CenarioA_CrateraDaNave,
+                    session.Chapter01Trilogy,
+                    session.CenarioCBossDilemma,
+                    out string sockA, out _, out string lblA));
+                Assert.AreEqual("Socket_CrashedShip", sockA);
+                Assert.AreEqual("NAVE ACIDENTADA", lblA);
+
+                // Diálogo emocional antes do vídeo: herói agradece e O Anão responde "Nada disso! Agora você é da família!"
+                var lines = KharDunSceneRuntimeController.BuildCrashedShipDwarfFamilyDialogueLines("Kael");
+                Assert.GreaterOrEqual(lines.Count, 3);
+                Assert.AreEqual(EncounterSpeakerRole.Hero, ValeriusEncounterDialogue.RoleOf(lines[0]));
+                Assert.AreEqual(EncounterSpeakerRole.Mentor, ValeriusEncounterDialogue.RoleOf(lines[1]));
+                StringAssert.Contains("família", lines[1].Text.ToLowerInvariant());
+
+                // Vídeo de conserto da nave resolvido e presente em StreamingAssets/Videos/
+                string repairVideoPath = CutsceneVideoOverlayController.ResolveVideoAbsolutePath(
+                    KharDunCenarioCBossDilemmaState.DwarfShipRepairVideoCueId);
+                StringAssert.EndsWith("khardun_dwarf_ship_repair.mp4", repairVideoPath.Replace('\\', '/'));
+                Assert.IsTrue(File.Exists(repairVideoPath), $"Vídeo de conserto ausente em: {repairVideoPath}");
+
+                // Ao terminar o vídeo na Nave Acidentada -> conclui jornada de retorno e embarca na Nave-Mãe
+                session.CenarioCBossDilemma.CompleteReturnToCrashedShipAndRepair();
+                Assert.IsFalse(session.CenarioCBossDilemma.PendingReturnToCrashedShip);
+                Assert.IsTrue(session.CenarioCBossDilemma.DwarfShipRepairCutsceneCompleted);
+                Assert.IsTrue(session.CenarioCBossDilemma.BacktrackEscapeCompleted);
+            }
+        }
     }
 }

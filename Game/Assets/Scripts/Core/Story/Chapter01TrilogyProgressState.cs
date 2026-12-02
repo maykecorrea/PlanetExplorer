@@ -174,6 +174,13 @@ namespace PlanetDiscover.Core.Story
         public void UpdateObjectiveAfterCenarioCDilemma(KharDunCenarioCBossDilemmaState dilemma)
         {
             if (dilemma == null) return;
+            if (dilemma.PendingReturnToCrashedShip)
+            {
+                ActiveObjectiveText = !dilemma.KorrCityAbandoned
+                    ? "Você escapou do desabamento! Volte pelos mapas até a Nave Acidentada na Cratera (Cenário A) para falar com O Anão e consertar a nave!"
+                    : "Você escapou do desabamento! Volte pelos mapas até a Nave Acidentada na Cratera (Cenário A) para partir.";
+                return;
+            }
             if (dilemma.Phase == CenarioCBossSequencePhase.CavernCollapsingToDoor)
             {
                 ActiveObjectiveText = "A caverna está desmoronando! Corra até a porta de saída ao sul da câmara do Boss!";

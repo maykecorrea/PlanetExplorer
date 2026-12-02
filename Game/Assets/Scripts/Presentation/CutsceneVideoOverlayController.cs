@@ -27,6 +27,8 @@ namespace PlanetDiscover.Presentation
         public const string Chapter01KoorFallsCueId = "cenarioC_koor_falls";
         public const string Chapter01KoorFallsVideoRelativePath = "Videos/khardun_cenarioC_koor_falls.mp4";
         public const string Chapter01CenarioBCrystalVideoRelativePath = "Videos/khardun_cenarioB_crystal_green.mp4";
+        public const string Chapter01DwarfShipRepairCueId = "cenarioA_dwarf_ship_repair";
+        public const string Chapter01DwarfShipRepairVideoRelativePath = "Videos/khardun_dwarf_ship_repair.mp4";
         public const bool MuteVideoKeepGameBgm = true; // Som do vídeo removido: mantém sempre a trilha/som de fundo do próprio game!
 
         private Canvas _canvas;
@@ -102,7 +104,7 @@ namespace PlanetDiscover.Presentation
         /// Esconde HUD e prompts enquanto toca, restaura HUD e cursor no fim. Arquivo ausente: não trava, sem erro,
         /// e chama onCompleted(MissingFile) no mesmo frame. Retorna true se começou a tocar.
         /// </summary>
-        public bool TryPlayStoryCutscene(string relativePath, Action<StoryCutsceneOutcome> onCompleted, bool hideHud = true)
+        public bool TryPlayStoryCutscene(string relativePath, Action<StoryCutsceneOutcome> onCompleted, bool hideHud = true, bool playVideoAudio = false)
         {
             if (_isPlaying) return false;
             string fullPath = Path.Combine(Application.streamingAssetsPath, relativePath ?? string.Empty);
@@ -119,7 +121,7 @@ namespace PlanetDiscover.Presentation
                 _skipButtonLabel.text = OpeningVideoCatalog.GetSkipButtonLabel(GameSettingsManager.CurrentLanguage);
             _onFinished = null;
             _onStoryCompleted = onCompleted;
-            BeginPlayback(fullPath, hideHud, playVideoAudio: false);
+            BeginPlayback(fullPath, hideHud, playVideoAudio: playVideoAudio);
             return true;
         }
 
@@ -223,13 +225,19 @@ namespace PlanetDiscover.Presentation
                 string.Equals(cueIdOrRelativePath, Chapter01KoorFallsCueId, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(cueIdOrRelativePath, KharDunCenarioCBossDilemmaState.KoorFallsVideoCueId, StringComparison.OrdinalIgnoreCase);
 
+            bool isDwarfShipRepair =
+                string.Equals(cueIdOrRelativePath, Chapter01DwarfShipRepairCueId, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(cueIdOrRelativePath, KharDunCenarioCBossDilemmaState.DwarfShipRepairVideoCueId, StringComparison.OrdinalIgnoreCase);
+
             string rel = isCenarioCEnding
                 ? Chapter01EndingVideoRelativePath
                 : (isKoorFalls
                     ? Chapter01KoorFallsVideoRelativePath
-                    : (cueIdOrRelativePath.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
-                        ? cueIdOrRelativePath
-                        : $"Videos/{cueIdOrRelativePath}.mp4"));
+                    : (isDwarfShipRepair
+                        ? Chapter01DwarfShipRepairVideoRelativePath
+                        : (cueIdOrRelativePath.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
+                            ? cueIdOrRelativePath
+                            : $"Videos/{cueIdOrRelativePath}.mp4")));
 
             return Path.Combine(Application.streamingAssetsPath, rel);
         }

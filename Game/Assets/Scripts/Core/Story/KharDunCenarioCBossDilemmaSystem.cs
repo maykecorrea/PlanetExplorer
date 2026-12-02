@@ -39,6 +39,7 @@ namespace PlanetDiscover.Core.Story
         public const float SlowMotionTimeScale = 0.25f;
         public const string TremorVideoCueId = "cenarioC_colosso_tremor";
         public const string KoorFallsVideoCueId = "cenarioC_koor_falls";
+        public const string DwarfShipRepairVideoCueId = "cenarioA_dwarf_ship_repair";
         public const string ConsequenceKorrLoyal = "korr_loyal_blood_oath";
         public const string ConsequenceKorrAbandonedFuture = "korr_betrayed_city_scar";
 
@@ -63,6 +64,12 @@ namespace PlanetDiscover.Core.Story
         public float RemainingEvacuationSeconds = EvacuationEscapeTimeLimitSeconds;
         public bool BacktrackEscapeCompleted;
 
+        // Jornada de retorno pelos mapas após escapar da caverna (Cenário C -> Cenário B -> Cenário A -> Nave Acidentada):
+        // O timer de 25s serve APENAS para sair da caverna desabando; ao cruzar o portal de entrada do Cenário C,
+        // o cronômetro encerra e o herói faz o caminho de volta pelos mapas até a Nave Acidentada (diálogo + vídeo do Anão -> Nave-Mãe).
+        public bool PendingReturnToCrashedShip;
+        public bool DwarfShipRepairCutsceneCompleted;
+
         // Consequências permanentes para o futuro do jogo (persistidas nos 4 slots de Save!)
         public bool KorrLoyaltyEarned;
         public bool KorrCityAbandoned;
@@ -81,6 +88,8 @@ namespace PlanetDiscover.Core.Story
             DwarfEvacuationTalked = false;
             EvacuationCountdownActive = false;
             RemainingEvacuationSeconds = EvacuationEscapeTimeLimitSeconds;
+            PendingReturnToCrashedShip = false;
+            DwarfShipRepairCutsceneCompleted = false;
             Phase = CenarioCBossSequencePhase.BossAutoCheckpointSaved;
             RemainingDecisionSeconds = DecisionTimeLimitSeconds;
         }
@@ -226,6 +235,31 @@ namespace PlanetDiscover.Core.Story
             return false;
         }
 
+        /// <summary>
+        /// Chamado ao cruzar a saída/portal de entrada do Cenário C dentro do tempo de fuga (25s):
+        /// encerra o desabamento e o cronômetro imediatamente e inicia a jornada de volta pelos mapas
+        /// (Cenário C → Cenário B → Cenário A → Nave Acidentada) antes de embarcar na Nave-Mãe.
+        /// </summary>
+        public void BeginReturnJourneyToCrashedShip()
+        {
+            IsCavernCollapsing = false;
+            AwaitingDwarfEvacuationTalk = false;
+            EvacuationCountdownActive = false;
+            PendingReturnToCrashedShip = true;
+            DwarfShipRepairCutsceneCompleted = false;
+        }
+
+        /// <summary>
+        /// Chamado na Nave Acidentada (Cenário A) após o diálogo com O Anão e o vídeo de conserto da nave.
+        /// </summary>
+        public void CompleteReturnToCrashedShipAndRepair()
+        {
+            PendingReturnToCrashedShip = false;
+            if (!KorrCityAbandoned)
+                DwarfShipRepairCutsceneCompleted = true;
+            OnCompletedBacktrackToEntry();
+        }
+
         public void OnCompletedBacktrackToEntry()
         {
             if (MustBacktrackThroughEntry)
@@ -233,6 +267,7 @@ namespace PlanetDiscover.Core.Story
             IsCavernCollapsing = false;
             AwaitingDwarfEvacuationTalk = false;
             EvacuationCountdownActive = false;
+            PendingReturnToCrashedShip = false;
         }
 
         public void ResetToBossEntryCheckpoint()
@@ -252,6 +287,8 @@ namespace PlanetDiscover.Core.Story
             EvacuationCountdownActive = false;
             RemainingEvacuationSeconds = EvacuationEscapeTimeLimitSeconds;
             BacktrackEscapeCompleted = false;
+            PendingReturnToCrashedShip = false;
+            DwarfShipRepairCutsceneCompleted = false;
         }
     }
 }
