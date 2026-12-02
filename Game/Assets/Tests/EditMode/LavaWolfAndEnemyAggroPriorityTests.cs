@@ -105,5 +105,49 @@ namespace PlanetDiscover.Tests.EditMode
                 partnerAlive: false, partnerDistance: 1.0f);
             Assert.AreEqual(EnemyPriorityTargetKind.Hero, fallback);
         }
+
+        [Test]
+        public void LavaWolfFireballVfx_BuildsVolumetricCoreCoronaTrailParticlesAndGroundTelegraph()
+        {
+            Assert.IsNotNull(Resources.Load<Shader>(LavaWolfFireSpitProjectile.FireballShaderResource),
+                "Shader URP VFX_LavaWolfFireball deve existir em Resources/Shaders/VFX/ para entrar no build.");
+            Assert.IsNotNull(Resources.Load<Shader>(LavaWolfFireSpitProjectile.ParticleShaderResource),
+                "Shader URP VFX_FireballParticleAndRibbon deve existir em Resources/Shaders/VFX/ para entrar no build.");
+
+            LavaWolfFireSpitProjectile proj = null;
+            LavaWolfMuzzleChargeVfx charge = null;
+            try
+            {
+                proj = LavaWolfFireSpitProjectile.Spawn(
+                    new Vector3(0f, 1f, 0f),
+                    new Vector3(0f, 1f, 8f),
+                    null,
+                    16.5f,
+                    onImpact: () => { },
+                    isMagmaBarrage: true);
+
+                Assert.IsNotNull(proj);
+                Assert.IsNotNull(proj.transform.Find("FireballCore"), "Deve criar núcleo volumétrico FireballCore.");
+                Assert.IsNotNull(proj.transform.Find("FireballCorona"), "Deve criar coroa de chamas aditiva FireballCorona.");
+                Assert.IsNotNull(proj.GetComponent<TrailRenderer>(), "Deve possuir rastro cometa TrailRenderer.");
+                Assert.IsNotNull(proj.transform.Find("PS_FlameTrail"), "Deve possuir partículas de línguas de fogo.");
+                Assert.IsNotNull(proj.transform.Find("PS_EmberSparks"), "Deve possuir partículas de fagulhas esticadas.");
+                Assert.IsNotNull(proj.transform.Find("PS_VolcanicSmoke"), "Deve possuir partículas de fumaça vulcânica.");
+                Assert.IsNotNull(proj.transform.Find("FireballDynamicLight"), "Deve possuir luz dinâmica quente.");
+
+                var tele = Object.FindFirstObjectByType<LavaWolfGroundTelegraph>();
+                Assert.IsNotNull(tele, "Disparo do Lobo de Magma deve gerar o anel UI-UX de alerta no solo (LavaWolfGroundTelegraph).");
+                Object.DestroyImmediate(tele.gameObject);
+
+                charge = LavaWolfFireSpitProjectile.SpawnMuzzleCharge(null, () => Vector3.up, 0.34f, true);
+                Assert.IsNotNull(charge);
+                Assert.IsNotNull(charge.transform.Find("PS_ChargeSparks"), "Carga na boca deve gerar fagulhas convergentes.");
+            }
+            finally
+            {
+                if (proj != null) Object.DestroyImmediate(proj.gameObject);
+                if (charge != null) Object.DestroyImmediate(charge.gameObject);
+            }
+        }
     }
 }

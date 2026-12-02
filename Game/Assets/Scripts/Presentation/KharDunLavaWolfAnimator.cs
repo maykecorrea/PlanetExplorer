@@ -31,10 +31,11 @@ namespace PlanetDiscover.Presentation
         private float _phase;
         private Light _mouthGlowLight;
         private float _mouthGlowTimer;
+        private LavaWolfMuzzleChargeVfx _activeMuzzleCharge;
 
         /// <summary>Posição aproximada da boca do lobo no mundo para disparar o cuspe de fogo.</summary>
         public Vector3 MuzzleWorldPosition =>
-            transform.position + Vector3.up * (Size * 0.62f) + transform.forward * (Size * 0.72f);
+            transform.position + Vector3.up * (Size * 0.56f) + transform.forward * (Size * 0.82f);
 
         public static KharDunLavaWolfAnimator Attach(Transform visual)
         {
@@ -94,7 +95,16 @@ namespace PlanetDiscover.Presentation
         {
             if (_deathT >= 0f) return;
             _spitT = 0f;
-            _mouthGlowTimer = isSpecialBarrage ? 0.95f : 0.60f;
+            _mouthGlowTimer = isSpecialBarrage ? 1.05f : 0.65f;
+            ClearActiveMuzzleCharge();
+            if (Application.isPlaying)
+            {
+                _activeMuzzleCharge = LavaWolfFireSpitProjectile.SpawnMuzzleCharge(
+                    transform,
+                    () => this != null ? MuzzleWorldPosition : Vector3.zero,
+                    KharDunLavaWolfRules.FireSpitWindupSeconds,
+                    isSpecialBarrage);
+            }
         }
 
         public void PlayHit()
@@ -108,6 +118,7 @@ namespace PlanetDiscover.Presentation
             _spitT = -1f;
             _hitT = -1f;
             _mouthGlowTimer = 0f;
+            ClearActiveMuzzleCharge();
             if (_mouthGlowLight != null) _mouthGlowLight.intensity = 0f;
         }
 
@@ -116,9 +127,25 @@ namespace PlanetDiscover.Presentation
             _spitT = _hitT = _deathT = -1f;
             _speed = 0f;
             _mouthGlowTimer = 0f;
+            ClearActiveMuzzleCharge();
             _lastPos = transform.position;
             if (_mouthGlowLight != null) _mouthGlowLight.intensity = 0f;
             ApplyPose(new LavaWolfGaitPose { ScalePulse = 1f });
+        }
+
+        private void ClearActiveMuzzleCharge()
+        {
+            if (_activeMuzzleCharge != null)
+            {
+                if (Application.isPlaying) Destroy(_activeMuzzleCharge.gameObject);
+                else DestroyImmediate(_activeMuzzleCharge.gameObject);
+                _activeMuzzleCharge = null;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            ClearActiveMuzzleCharge();
         }
 
         public LavaWolfGaitPose Step(float dt)
@@ -150,8 +177,13 @@ namespace PlanetDiscover.Presentation
                 if (_mouthGlowTimer > 0f && _deathT < 0f)
                 {
                     _mouthGlowTimer = Mathf.Max(0f, _mouthGlowTimer - dt);
-                    float pulse = 0.7f + 0.3f * Mathf.Sin(_clock * 28f);
-                    _mouthGlowLight.intensity = 6.5f * pulse;
+                    float pulse = 0.72f + 0.28f * Mathf.Sin(_clock * 30f);
+                    _mouthGlowLight.intensity = 7.5f * pulse;
+                }
+                else if (CombatAlert && _deathT < 0f)
+                {
+                    float ember = 1.15f + 0.35f * Mathf.Sin(_clock * 6.5f + _phase);
+                    _mouthGlowLight.intensity = Mathf.MoveTowards(_mouthGlowLight.intensity, ember, dt * 12f);
                 }
                 else
                 {
