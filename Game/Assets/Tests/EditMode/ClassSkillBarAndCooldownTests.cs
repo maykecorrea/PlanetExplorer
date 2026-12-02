@@ -171,5 +171,133 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(PlanetDiscover.Presentation.KharDunWorldCombatController.ShouldChainContinuousBasicAttack(
                 bufferedAttack: false, withinComboWindow: false, attackHeld: false, targetAlreadyAggro: false));
         }
+
+        [Test]
+        public void AllClassesLegendariesAndSpecialMage_HaveValidCalibratedCooldowns_ZeroFreeSpecialSkills()
+        {
+            AetherChroniclesCatalog.EnsureInitialized();
+            var unit = new CombatUnitState { UnitId = "audit_hero", Level = 95 };
+
+            // 1. Audita todas as 22 Classes Arcanas + Herdeiro de ANU + Classe Especial Arconte do Éter
+            var classIds = new System.Collections.Generic.List<string>
+            {
+                ClassSkillBarAndCooldownSystem.ProtagonistClassId,
+                SpecialCosmicMageClassSystem.ClassId
+            };
+            foreach (var c in AetherChroniclesCatalog.AllClasses) classIds.Add(c.Id);
+            foreach (var l in AetherChroniclesCatalog.AllLegendaries) classIds.Add(l.Id);
+
+            foreach (string cid in classIds)
+            {
+                unit.ArcanaClassId = cid;
+                var slots = ClassSkillBarAndCooldownSystem.ResolveSkillBarSlots(unit);
+                Assert.AreEqual(8, slots.Count, $"Classe {cid} deve gerar 8 slots.");
+                Assert.IsTrue(slots[0].IsBasicFreeSkill, $"Slot 0 de {cid} deve ser golpe básico livre.");
+                Assert.AreEqual(0f, slots[0].CooldownTotalSeconds, 0.001f, $"Slot 0 de {cid} deve ter CD 0s.");
+
+                for (int i = 1; i < slots.Count; i++)
+                {
+                    if (!slots[i].HasSkill) continue;
+                    Assert.IsFalse(slots[i].IsBasicFreeSkill, $"Slot {i} ({slots[i].SkillId}) em {cid} NÃO pode ser básico livre.");
+                    Assert.GreaterOrEqual(slots[i].CooldownTotalSeconds, 5f,
+                        $"Skill {slots[i].SkillId} em {cid} deve ter CD >= 5s (mesmo custando 0 MP!).");
+                }
+            }
+
+            // 2. Audita JobCatalog.Skills (nenhuma skill ativa não-básica com CD 0)
+            foreach (var sk in JobCatalog.Skills)
+            {
+                if (sk == null || sk.Kind != SkillKind.Active) continue;
+                if (ClassSkillBarAndCooldownSystem.IsBasicFreeSkill(sk.Id))
+                    Assert.AreEqual(0f, sk.CooldownSeconds, 0.001f);
+                else
+                    Assert.GreaterOrEqual(sk.CooldownSeconds, 5f, $"JobCatalog.Skill {sk.Id} sem cooldown válido!");
+            }
+        }
+
+        [Test]
+        public void SpecialCosmicMage_ArconteDoEter_HasPlanetaryResist_Pressagio_Ground_TwoChains_And5MinSingleTargetMeteor()
+        {
+            AetherChroniclesCatalog.EnsureInitialized();
+            var unit = new CombatUnitState
+            {
+                UnitId = "hero_eter",
+                Level = 50,
+                ArcanaClassId = SpecialCosmicMageClassSystem.ClassId
+            };
+
+            // 1. Barra: Básico (0s) + Chão (14s) + Chain 1 (16s) + Chain 2 (24s) + Meteoro Luz/Escuridão (300s = 5 min)
+            var slots = ClassSkillBarAndCooldownSystem.ResolveSkillBarSlots(unit);
+            Assert.AreEqual(SpecialCosmicMageClassSystem.SkillGroundId, slots[1].SkillId);
+            Assert.AreEqual(14f, slots[1].CooldownTotalSeconds, 0.01f);
+            Assert.AreEqual(PlanetDiscover.Presentation.SkillDeliveryType.GroundTarget, PlanetDiscover.Presentation.SkillDeliveryRules.ForSlot(slots[1]).Type);
+
+            Assert.AreEqual(SpecialCosmicMageClassSystem.SkillChain1Id, slots[2].SkillId);
+            Assert.AreEqual(16f, slots[2].CooldownTotalSeconds, 0.01f);
+            Assert.AreEqual(PlanetDiscover.Presentation.SkillDeliveryType.Projectile, PlanetDiscover.Presentation.SkillDeliveryRules.ForSlot(slots[2]).Type);
+            Assert.AreEqual(5, PlanetDiscover.Presentation.SkillHitRules.ParseChainTargets(slots[2].Description));
+
+            Assert.AreEqual(SpecialCosmicMageClassSystem.SkillChain2Id, slots[3].SkillId);
+            Assert.AreEqual(24f, slots[3].CooldownTotalSeconds, 0.01f);
+            Assert.AreEqual(PlanetDiscover.Presentation.SkillDeliveryType.Projectile, PlanetDiscover.Presentation.SkillDeliveryRules.ForSlot(slots[3]).Type);
+            Assert.AreEqual(6, PlanetDiscover.Presentation.SkillHitRules.ParseChainTargets(slots[3].Description));
+
+            Assert.AreEqual(SpecialCosmicMageClassSystem.SkillMeteorUltId, slots[4].SkillId);
+            Assert.AreEqual(300f, slots[4].CooldownTotalSeconds, 0.01f, "Meteoro de Luz e Escuridão deve levar 5 minutos (300s) para recarregar.");
+            Assert.IsFalse(slots[4].IsAreaOfEffect, "Meteoro de Luz e Escuridão deve acertar apenas 1 único inimigo marcado.");
+            Assert.AreEqual(PlanetDiscover.Presentation.SkillDeliveryType.Single, PlanetDiscover.Presentation.SkillDeliveryRules.ForSlot(slots[4]).Type);
+            Assert.AreEqual("5m00s", PlanetDiscover.Presentation.UI.SkillCooldownRadialModel.FormatRemaining(300f));
+
+            // 2. Passiva 1 — Sintonia Vital Planetária (+35% resistência natural ao ambiente atual)
+            Assert.AreEqual(0.65f, SpecialCosmicMageClassSystem.ComputePlanetaryIncomingDamageMultiplier(
+                unit, ElementType.Fire, "planet_khardun", PlanetDiscover.Core.World.PlanetBiome.Volcanic), 0.001f);
+            Assert.AreEqual(0.65f, SpecialCosmicMageClassSystem.ComputePlanetaryIncomingDamageMultiplier(
+                unit, ElementType.Water, "planet_oceania", PlanetDiscover.Core.World.PlanetBiome.Oceanic), 0.001f);
+            Assert.AreEqual(1.00f, SpecialCosmicMageClassSystem.ComputePlanetaryIncomingDamageMultiplier(
+                unit, ElementType.Ice, "planet_khardun", PlanetDiscover.Core.World.PlanetBiome.Volcanic), 0.001f);
+
+            // 3. Passiva 2 — Presságio reduz DEF Física e DEF Mágica (comuns, Generais e Chefes!)
+            var statuses = new System.Collections.Generic.List<ActiveStatusEffect>
+            {
+                new ActiveStatusEffect { Type = StatusEffectType.Pressagio, RemainingSeconds = 5f }
+            };
+            Assert.AreEqual(0.75f, PlanetDiscover.Presentation.MapStatusRules.DefenseMultiplierForRank(statuses, PlanetDiscover.Presentation.StatusTargetRank.Common), 0.001f);
+            Assert.AreEqual(0.75f, PlanetDiscover.Presentation.MapStatusRules.MagicDefenseMultiplierForRank(statuses, PlanetDiscover.Presentation.StatusTargetRank.Common), 0.001f);
+            Assert.AreEqual(0.85f, PlanetDiscover.Presentation.MapStatusRules.DefenseMultiplierForRank(statuses, PlanetDiscover.Presentation.StatusTargetRank.Boss), 0.001f);
+            Assert.AreEqual(0.85f, PlanetDiscover.Presentation.MapStatusRules.MagicDefenseMultiplierForRank(statuses, PlanetDiscover.Presentation.StatusTargetRank.Boss), 0.001f);
+        }
+
+        [Test]
+        public void PartyAndClassSwap_AreStrictlyBlocked_WhileAnySkillIsOnCooldown()
+        {
+            var session = new GameSession(9099);
+            var mage = new CombatUnitState
+            {
+                UnitId = "ally_eter",
+                Name = "Mago Cósmico",
+                Level = 30,
+                ArcanaClassId = SpecialCosmicMageClassSystem.ClassId
+            };
+            Assert.IsTrue(session.AddRecruitToRoster(mage).Ok);
+            Assert.IsTrue(session.IsUnitActiveInParty(mage.UnitId));
+
+            // Lança Meteoro de Luz e Escuridão (300s cooldown) -> NÃO pode ser tirado do grupo nem trocar de classe!
+            mage.SetSkillCooldown(SpecialCosmicMageClassSystem.SkillMeteorUltId, 300f);
+            Assert.IsTrue(mage.HasAnySkillOnCooldown());
+
+            var removeRes = session.SetUnitActiveInParty(mage.UnitId, false);
+            Assert.IsFalse(removeRes.Ok, "Não pode retirar personagem da party enquanto houver qualquer magia em cooldown!");
+            Assert.IsTrue(session.IsUnitActiveInParty(mage.UnitId));
+
+            var swapClassRes = session.SwitchUnitArcanaClass(mage.UnitId, "sucateiro");
+            Assert.IsFalse(swapClassRes.Ok, "Não pode trocar classe do personagem enquanto houver qualquer magia em cooldown!");
+            Assert.IsFalse(ArcanaProfessionCatalog.ApplyProfessionToUnit(mage, "sucateiro"));
+
+            // Zera o cooldown -> volta a permitir retirar do grupo e trocar de classe normalmente
+            mage.SkillCooldowns.Clear();
+            Assert.IsFalse(mage.HasAnySkillOnCooldown());
+            Assert.IsTrue(session.SetUnitActiveInParty(mage.UnitId, false).Ok);
+            Assert.IsFalse(session.IsUnitActiveInParty(mage.UnitId));
+        }
     }
 }

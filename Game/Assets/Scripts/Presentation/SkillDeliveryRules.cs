@@ -136,6 +136,30 @@ namespace PlanetDiscover.Presentation
             float radiusM = (radiusTiles + 0.5f) * TileMeters;
 
             if (IsBlinkBehindSkill(skillId)) { spec.Type = SkillDeliveryType.BlinkStrike; spec.Keyword = "blink"; return spec; }
+            if (SpecialCosmicMageClassSystem.IsDualMeteorSkill(skillId))
+            {
+                // Meteoro de Luz e Escuridão: SEMPRE alvo único marcado (nunca AoE no chão!)
+                spec.Type = SkillDeliveryType.Single;
+                spec.RadiusMeters = 0f;
+                spec.Keyword = "dual_meteor_single";
+                return spec;
+            }
+            if (string.Equals(skillId, SpecialCosmicMageClassSystem.SkillGroundId, StringComparison.OrdinalIgnoreCase))
+            {
+                spec.Type = SkillDeliveryType.GroundTarget;
+                spec.RadiusMeters = (2 + 0.5f) * TileMeters;
+                spec.Keyword = "ground_resonance";
+                return spec;
+            }
+            if (string.Equals(skillId, SpecialCosmicMageClassSystem.SkillChain1Id, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(skillId, SpecialCosmicMageClassSystem.SkillChain2Id, StringComparison.OrdinalIgnoreCase))
+            {
+                spec.Type = SkillDeliveryType.Projectile;
+                spec.HalfWidthMeters = ProjectileHitRadiusMeters;
+                spec.RadiusMeters = 0f;
+                spec.Keyword = "cosmic_chain";
+                return spec;
+            }
 
             string k;
             if ((k = Hit(t, KLine)) != null) { spec.Type = SkillDeliveryType.LineBeam; spec.Keyword = k; return spec; }

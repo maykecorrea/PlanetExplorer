@@ -68,8 +68,12 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _dragDropPreviewEl;
         private VisualElement _activeGridWrapper;
         private VisualElement _hoverCompareTooltip;
+        private Vector2 _hoverLastPointerPos;
+        private Color _hoverTooltipAccent = CosmicTheme.Cyan;
         private VisualElement _itemContextBackdrop;
         private VisualElement _itemContextMenu;
+        private Vector2 _itemContextLastPointerPos;
+        private Color _itemContextAccent = CosmicTheme.Cyan;
         private VisualElement _headerWeightChip;
         private Label _headerWeightLabel;
         private VisualElement _headerSovereignsChip;
@@ -99,6 +103,7 @@ namespace PlanetDiscover.Presentation.UI
         public VisualElement HeaderWeightChipElement => _headerWeightChip;
         public VisualElement HeaderSovereignsChipElement => _headerSovereignsChip;
         public VisualElement ItemContextMenuElement => _itemContextMenu;
+        public VisualElement HoverCompareTooltipElement => _hoverCompareTooltip;
         public bool IsItemContextMenuOpen => _itemContextMenu != null && _itemContextMenu.style.display == DisplayStyle.Flex;
         public Vector2 CurrentInventoryCellSize => _inventoryCellSize;
 
@@ -237,6 +242,16 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (DesktopInputRouter.WasCloseModalPressed())
             {
+                if (IsItemContextMenuOpen)
+                {
+                    CloseItemContextMenu();
+                    return;
+                }
+                if (_activeTab == CharacterModalTab.Equipment && _equipSlotDrawerOpen)
+                {
+                    CloseRightSideEquipPicker();
+                    return;
+                }
                 Close();
                 return;
             }
@@ -779,6 +794,13 @@ namespace PlanetDiscover.Presentation.UI
             CloseSkillLevelUpModal();
             if (tab != CharacterModalTab.Professions)
                 _inspectingProfessionClassId = "";
+            if (tab != CharacterModalTab.Equipment)
+            {
+                _equipSlotDrawerOpen = false;
+                _equipFilterBySlot = false;
+                if (_equipSidePickerHost != null)
+                    _equipSidePickerHost.style.display = DisplayStyle.None;
+            }
             _activeTab = tab;
             SyncTabActiveVisuals();
             RefreshActiveTabContent();
@@ -807,12 +829,17 @@ namespace PlanetDiscover.Presentation.UI
             // Todas as outras abas expandem para 100% da largura da tela!
             bool showRightHeroCol = _activeTab == CharacterModalTab.Equipment;
             if (_rightHeroContainer != null)
+            {
                 _rightHeroContainer.style.display = showRightHeroCol ? DisplayStyle.Flex : DisplayStyle.None;
+                _rightHeroContainer.style.flexGrow = showRightHeroCol ? 1.25f : 1f;
+            }
 
             if (_leftContentContainer != null)
             {
-                _leftContentContainer.style.flexGrow = showRightHeroCol ? 1.45f : 1f;
-                _leftContentContainer.style.marginRight = showRightHeroCol ? 8f : 0f;
+                // Na aba EQUIPAMENTOS o modal da lista fica mais compacto lateralmente, deixando o 3D e o seletor lateral bem confortáveis.
+                _leftContentContainer.style.flexGrow = showRightHeroCol ? 0.88f : 1f;
+                _leftContentContainer.style.maxWidth = showRightHeroCol ? new StyleLength(740f) : new StyleLength(StyleKeyword.None);
+                _leftContentContainer.style.marginRight = showRightHeroCol ? 14f : 0f;
             }
 
             bool inspectingProfession3D = _activeTab == CharacterModalTab.Professions && !string.IsNullOrEmpty(_inspectingProfessionClassId);
@@ -2409,9 +2436,10 @@ namespace PlanetDiscover.Presentation.UI
 
             var gridBox = new VisualElement();
             gridBox.AddToClassList("pd-tetris-grid");
-            gridBox.style.backgroundColor = new Color(0.020f, 0.032f, 0.072f, 0.78f);
-            SetBorderWidth(gridBox.style, 1f);
-            SetBorderColor(gridBox.style, new Color(0.21f, 0.76f, 0.98f, 0.32f));
+            // Fundo 100% preto puro (#000000) com bordas neon destacadas (mantendo a moldura externa gridFrame intacta!)
+            gridBox.style.backgroundColor = Color.black;
+            SetBorderWidth(gridBox.style, 1.5f);
+            SetBorderColor(gridBox.style, new Color(0.16f, 0.92f, 1.00f, 0.78f));
             SetBorderRadius(gridBox.style, 6f);
 
             for (int r = 0; r < InventorySystem.GridRows; r++)
@@ -2425,16 +2453,16 @@ namespace PlanetDiscover.Presentation.UI
                     cell.AddToClassList("pd-tetris-cell");
                     cell.style.width = cellStepX - 2f;
                     cell.style.height = cellStepY - 2f;
-                    cell.style.backgroundColor = new Color(0.032f, 0.052f, 0.105f, 0.86f);
+                    cell.style.backgroundColor = Color.black;
                     SetBorderWidth(cell.style, 1f);
-                    SetBorderColor(cell.style, new Color(0.22f, 0.68f, 0.94f, 0.22f));
+                    SetBorderColor(cell.style, new Color(0.16f, 0.88f, 1.00f, 0.44f));
                     SetBorderRadius(cell.style, 4f);
-                    // Células vazias mantêm a grade espacial limpa;
+                    // Células vazias mantêm preto puro com contorno neon nítido;
                     // células ocupadas NÃO mostram bordas internas para jamais dividir itens 1x2 ou 2x2!
                     bool isOccupied = _inventory != null && _inventory.IsCellOccupied(c, r);
                     if (isOccupied)
                     {
-                        cell.style.backgroundColor = new Color(0.014f, 0.018f, 0.030f, 1.0f);
+                        cell.style.backgroundColor = Color.black;
                         SetBorderWidth(cell.style, 0f);
                     }
 
@@ -2572,24 +2600,28 @@ namespace PlanetDiscover.Presentation.UI
                         itemBox.Add(qtyChip);
                     }
 
-                    Color idleBorderColor = def != null
-                        ? CosmicTheme.WithAlpha(CosmicTheme.RarityColor(def.RarityTier), 0.88f)
-                        : new Color(0.84f, 0.70f, 0.33f, 0.85f);
-                    if (!isSelected) SetBorderColor(itemBox.style, idleBorderColor);
+                    Color idleBorderColor = GetNeonInventoryBorderColor(def);
+                    float idleBorderWidth = def != null && def.RarityTier >= EquipmentRarityTier.Epic ? 2.2f : 1.8f;
+                    if (!isSelected)
+                    {
+                        SetBorderWidth(itemBox.style, idleBorderWidth);
+                        SetBorderColor(itemBox.style, idleBorderColor);
+                    }
 
                     var capturedPlacement = p;
                     var capturedDef = def;
                     var capturedBox = itemBox;
                     bool capturedSelected = isSelected;
                     Color capturedIdleBorder = idleBorderColor;
+                    float capturedIdleWidth = idleBorderWidth;
 
-                    // HOVER: brilho neon na borda + comparação ao vivo com item equipado!
+                    // HOVER: borda neon elétrica destacada + comparação ao vivo com item equipado!
                     itemBox.RegisterCallback<PointerEnterEvent>(evt =>
                     {
                         if (!capturedSelected)
                         {
-                            SetBorderWidth(capturedBox.style, 2.2f);
-                            SetBorderColor(capturedBox.style, CosmicTheme.Cyan);
+                            SetBorderWidth(capturedBox.style, 2.5f);
+                            SetBorderColor(capturedBox.style, new Color(0.26f, 1.00f, 1.00f, 1.00f));
                         }
                         if (_isActivelyDragging || IsItemContextMenuOpen || capturedDef == null) return;
                         ShowHoverComparisonTooltip(capturedDef, capturedPlacement.Quantity, evt.position);
@@ -2616,7 +2648,7 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         if (!capturedSelected)
                         {
-                            SetBorderWidth(capturedBox.style, 1.5f);
+                            SetBorderWidth(capturedBox.style, capturedIdleWidth);
                             SetBorderColor(capturedBox.style, capturedIdleBorder);
                         }
                         if (!_isActivelyDragging)
@@ -2661,41 +2693,17 @@ namespace PlanetDiscover.Presentation.UI
 
                         _draggingPlacement = null;
 
-                        // Duplo-clique rápido (<0.42s): equipa ou usa consumível direto!
+                        // Duplo-clique rápido (<0.42s): equipa direto se for equipamento; qualquer outro item abre o modal detalhado com imagem grande + efeitos + 3 ações!
                         float now = Time.unscaledTime;
                         bool isDoubleClick = string.Equals(_lastBagClickedPlacementId, capturedPlacement.PlacementId, StringComparison.OrdinalIgnoreCase)
                                              && (now - _lastBagItemClickTime) <= 0.42f;
                         _lastBagClickedPlacementId = isDoubleClick ? string.Empty : capturedPlacement.PlacementId;
                         _lastBagItemClickTime = now;
 
-                        if (isDoubleClick && capturedDef != null && _unit != null)
+                        if (isDoubleClick && capturedDef != null)
                         {
-                            if (capturedDef.EquipSlot != EquipmentSlot.None && capturedDef.EquipSlot != EquipmentSlot.Backpack)
-                            {
-                                if (TryEquipItemWithStatBanner(capturedPlacement.ItemId, out string eqMsg))
-                                {
-                                    _selectedBagPlacementId = string.Empty;
-                                    HideHoverComparisonTooltip();
-                                    _heroStage?.RefreshEquippedLoadout(_unit);
-                                    RebuildLeftContent();
-                                    return;
-                                }
-                                else if (!string.IsNullOrEmpty(eqMsg))
-                                {
-                                    _feedback?.ShowToast(eqMsg, CombatFeedbackStyle.NormalDamage, 2.0f);
-                                }
-                            }
-                            else if (IsUsableInventoryItem(capturedDef))
-                            {
-                                if (TryConsumeItem(capturedPlacement.ItemId, out string useMsg))
-                                {
-                                    _selectedBagPlacementId = string.Empty;
-                                    HideHoverComparisonTooltip();
-                                    _feedback?.ShowToast(useMsg, CombatFeedbackStyle.AchievementToast, 2.0f);
-                                    RebuildLeftContent();
-                                    return;
-                                }
-                            }
+                            if (HandleBagItemDoubleClick(capturedPlacement, evt.position))
+                                return;
                         }
 
                         // Clique simples: alterna seleção silenciosamente (para mover por clique sem barra inferior)
@@ -2759,69 +2767,263 @@ namespace PlanetDiscover.Presentation.UI
                    || def.Category == ItemCategory.Food;
         }
 
+        public bool HandleBagItemDoubleClick(InventoryGridPlacement placement, Vector2 pointerPos)
+        {
+            if (placement == null || string.IsNullOrEmpty(placement.ItemId)) return false;
+            var def = ItemCatalog.Get(placement.ItemId);
+            if (def == null) return false;
+
+            bool isEquipmentItem = def.EquipSlot != EquipmentSlot.None && def.EquipSlot != EquipmentSlot.Backpack;
+            if (isEquipmentItem)
+            {
+                string eqMsg = string.Empty;
+                if (_unit != null && TryEquipItemWithStatBanner(placement.ItemId, out eqMsg))
+                {
+                    _selectedBagPlacementId = string.Empty;
+                    HideHoverComparisonTooltip();
+                    _heroStage?.RefreshEquippedLoadout(_unit);
+                    RebuildLeftContent();
+                    return true;
+                }
+                if (!string.IsNullOrEmpty(eqMsg))
+                    _feedback?.ShowToast(eqMsg, CombatFeedbackStyle.NormalDamage, 2.0f);
+                return false;
+            }
+
+            // Qualquer item que NÃO seja equipamento: 2 cliques abre o modal detalhado (imagem grande + efeitos + 3 botões)
+            HideHoverComparisonTooltip();
+            _selectedBagPlacementId = placement.PlacementId;
+            OpenItemContextMenuForPlacement(placement, pointerPos);
+            return true;
+        }
+
         public void OpenItemContextMenuForPlacement(InventoryGridPlacement placement, Vector2 pointerPos)
         {
             if (_overlay == null || placement == null || string.IsNullOrEmpty(placement.ItemId)) return;
             var def = ItemCatalog.Get(placement.ItemId);
+            int qty = Mathf.Max(1, placement.Quantity);
 
+            HideHoverComparisonTooltip();
             EnsureItemContextMenuOverlay();
             _itemContextMenu.Clear();
+            _itemContextLastPointerPos = pointerPos;
 
-            // Cabeçalho compacto com miniatura + nome do item
+            Color tierCol = def != null ? GetAaaItemTitleColor(def) : CosmicTheme.Cyan;
+            _itemContextAccent = tierCol;
+            _itemContextMenu.MarkDirtyRepaint();
+
+            // ── 1. CABEÇALHO COM IMAGEM GRANDE DO PRODUTO (96×96) + TÍTULO + METADADOS ──
             var hdr = new VisualElement { name = "ctx_header" };
             hdr.style.flexDirection = FlexDirection.Row;
             hdr.style.alignItems = Align.Center;
-            hdr.style.marginBottom = CosmicTheme.Space8;
+            hdr.style.marginBottom = 10;
+
+            var imgBox = new VisualElement { name = "ctx_item_image_box", pickingMode = PickingMode.Ignore };
+            imgBox.style.width = 96;
+            imgBox.style.height = 96;
+            imgBox.style.marginRight = 14;
+            imgBox.style.flexShrink = 0;
+            imgBox.style.justifyContent = Justify.Center;
+            imgBox.style.alignItems = Align.Center;
+            Color capturedHalo = tierCol;
+            imgBox.generateVisualContent += ctx => PaintAaaShowcaseSocket(ctx.painter2D, imgBox.contentRect, capturedHalo);
 
             Texture2D tex = ResolveItemIconTexture(placement.ItemId);
             if (tex != null)
             {
-                var ico = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit };
-                ico.style.width = 28;
-                ico.style.height = 28;
-                ico.style.marginRight = CosmicTheme.Space8;
-                ico.style.flexShrink = 0;
-                hdr.Add(ico);
+                var ico = new Image { name = "ctx_item_image_large", image = tex, scaleMode = ScaleMode.ScaleToFit };
+                ico.style.width = 82;
+                ico.style.height = 82;
+                ico.pickingMode = PickingMode.Ignore;
+                imgBox.Add(ico);
             }
+            hdr.Add(imgBox);
+
+            var titleCol = new VisualElement();
+            titleCol.style.flexDirection = FlexDirection.Column;
+            titleCol.style.flexGrow = 1;
+            titleCol.style.flexShrink = 1;
+            titleCol.style.minWidth = 0;
 
             var nameLbl = new Label(def != null ? def.Name : placement.ItemId) { name = "ctx_item_name" };
-            nameLbl.style.fontSize = 13;
+            nameLbl.style.fontSize = 16.5f;
             nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            nameLbl.style.color = def != null ? CosmicTheme.RarityColor(def.RarityTier) : CosmicTheme.Gold;
+            nameLbl.style.color = tierCol;
             nameLbl.style.whiteSpace = WhiteSpace.Normal;
-            nameLbl.style.flexGrow = 1;
-            nameLbl.style.flexShrink = 1;
-            hdr.Add(nameLbl);
+            nameLbl.style.marginBottom = 4;
+            titleCol.Add(nameLbl);
+
+            string catLabel = FormatItemCategoryPtBr(def);
+            string rarityLabel = def != null ? FormatRarityPtBr(def.RarityTier) : "Comum";
+            var subMeta = new Label($"{catLabel}  ·  {rarityLabel}") { name = "ctx_item_category" };
+            subMeta.style.fontSize = 11.5f;
+            subMeta.style.color = new Color(0.68f, 0.80f, 0.91f, 0.96f);
+            subMeta.style.marginBottom = 5;
+            titleCol.Add(subMeta);
+
+            float totalWeight = def != null ? Mathf.Max(0f, def.Weight) * qty : 0f;
+            int sellEach = def != null ? Mathf.Max(1, Mathf.RoundToInt(def.BasePrice * 0.25f)) : 1;
+            var statsMeta = new Label($"Qtd: ×{qty}  ·  {totalWeight:F1} kg  ·  Venda: {sellEach:N0} Soberanos") { name = "ctx_item_meta" };
+            statsMeta.style.fontSize = 11f;
+            statsMeta.style.color = new Color(0.92f, 0.84f, 0.58f, 0.96f);
+            statsMeta.style.whiteSpace = WhiteSpace.Normal;
+            titleCol.Add(statsMeta);
+
+            hdr.Add(titleCol);
             _itemContextMenu.Add(hdr);
 
-            var div = CosmicUi.Divider(CosmicTheme.Gold, 8f);
-            div.style.marginBottom = CosmicTheme.Space8;
-            _itemContextMenu.Add(div);
+            // Divisor dourado/ciano com entalhe central (mesma assinatura visual do 2º Print)
+            _itemContextMenu.Add(BuildAaaNotchedDivider(new Color(0.90f, 0.76f, 0.36f, 0.78f), 10f));
+
+            // ── 2. BLOCO DETALHADO: TUDO QUE O ITEM FAZ ──
+            var detailsBox = new VisualElement { name = "ctx_item_details" };
+            detailsBox.style.flexDirection = FlexDirection.Column;
+            detailsBox.style.backgroundColor = new Color(0.018f, 0.042f, 0.082f, 0.84f);
+            SetBorderWidth(detailsBox.style, 1f);
+            SetBorderColor(detailsBox.style, new Color(0.24f, 0.74f, 0.92f, 0.34f));
+            SetBorderRadius(detailsBox.style, 6f);
+            detailsBox.style.paddingTop = 9;
+            detailsBox.style.paddingBottom = 9;
+            detailsBox.style.paddingLeft = 11;
+            detailsBox.style.paddingRight = 11;
+            detailsBox.style.marginBottom = 12;
+
+            var detailsHeader = new Label("✦ O QUE ESTE ITEM FAZ") { name = "ctx_details_title" };
+            detailsHeader.style.fontSize = 10.5f;
+            detailsHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
+            detailsHeader.style.color = new Color(0.96f, 0.84f, 0.46f, 1f);
+            detailsHeader.style.marginBottom = 6;
+            detailsBox.Add(detailsHeader);
+
+            var effectLines = BuildDetailedItemEffectLines(def);
+            for (int i = 0; i < effectLines.Count; i++)
+            {
+                var (text, color, bold) = effectLines[i];
+                var lineLbl = new Label(text);
+                lineLbl.style.fontSize = 12f;
+                lineLbl.style.unityFontStyleAndWeight = bold ? FontStyle.Bold : FontStyle.Normal;
+                lineLbl.style.color = color;
+                lineLbl.style.whiteSpace = WhiteSpace.Normal;
+                lineLbl.style.marginBottom = i < effectLines.Count - 1 ? 4 : 0;
+                detailsBox.Add(lineLbl);
+            }
+
+            if (def != null && !string.IsNullOrWhiteSpace(def.Description))
+            {
+                bool alreadyRepeated = effectLines.Count == 1 && string.Equals(effectLines[0].Text, def.Description, StringComparison.OrdinalIgnoreCase);
+                if (!alreadyRepeated)
+                {
+                    var descLbl = new Label(def.Description) { name = "ctx_item_description" };
+                    descLbl.style.fontSize = 11.5f;
+                    descLbl.style.color = new Color(0.76f, 0.84f, 0.92f, 0.94f);
+                    descLbl.style.whiteSpace = WhiteSpace.Normal;
+                    descLbl.style.marginTop = effectLines.Count > 0 ? 7 : 0;
+                    detailsBox.Add(descLbl);
+                }
+            }
+
+            _itemContextMenu.Add(detailsBox);
+
+            // ── 3. LISTA VERTICAL COM OS 3 BOTÕES DE AÇÃO EMBAIXO ──
+            var actionsList = new VisualElement { name = "ctx_actions_list" };
+            actionsList.style.flexDirection = FlexDirection.Column;
 
             string capturedItemId = placement.ItemId;
             bool isUsable = IsUsableInventoryItem(def);
             bool isEquippable = def != null && def.EquipSlot != EquipmentSlot.None && def.EquipSlot != EquipmentSlot.Backpack;
+            bool isGem = def != null && GemSocketManager.IsGem(def);
 
-            if (isUsable)
+            if (isEquippable)
             {
-                // 1º Utilizar
-                var useBtn = CosmicUi.EnergyButton("1. Utilizar", CosmicTheme.Gold, () =>
+                // 1. Equipar
+                var equipBtn = CosmicUi.EnergyButton("1. Equipar", CosmicTheme.Gold, () =>
                 {
                     CloseItemContextMenu();
-                    if (TryConsumeItem(capturedItemId, out string msg))
+                    string eqMsg = string.Empty;
+                    if (_unit != null && TryEquipItemWithStatBanner(capturedItemId, out eqMsg))
                     {
                         _selectedBagPlacementId = string.Empty;
-                        _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 2.0f);
+                        _heroStage?.RefreshEquippedLoadout(_unit);
                         RebuildLeftContent();
                     }
                     else
                     {
-                        _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.0f);
+                        _feedback?.ShowToast(string.IsNullOrEmpty(eqMsg) ? "Não foi possível equipar este item." : eqMsg, CombatFeedbackStyle.NormalDamage, 2.0f);
                     }
-                }, height: 34f);
+                }, height: 36f);
+                equipBtn.name = "ctx_btn_equip";
+                equipBtn.style.marginBottom = 7;
+                actionsList.Add(equipBtn);
+
+                // 2. Ver na Aba Equipamentos
+                var inspectBtn = CosmicUi.EnergyButton("2. Ver na Aba Equip.", CosmicTheme.Cyan, () =>
+                {
+                    CloseItemContextMenu();
+                    if (def != null)
+                        _selectedEquipSlot = def.EquipSlot;
+                    _equipFilterBySlot = true;
+                    _equipSlotDrawerOpen = true;
+                    SelectTab(CharacterModalTab.Equipment);
+                }, height: 36f);
+                inspectBtn.name = "ctx_btn_inspect_equip";
+                inspectBtn.style.marginBottom = 7;
+                actionsList.Add(inspectBtn);
+
+                // 3. Descartar
+                var discardBtn = CosmicUi.EnergyButton("3. Descartar", CosmicTheme.Life, () =>
+                {
+                    CloseItemContextMenu();
+                    if (DiscardInventoryItem(capturedItemId, out string dMsg))
+                    {
+                        _selectedBagPlacementId = string.Empty;
+                        _feedback?.ShowToast(dMsg, CombatFeedbackStyle.AchievementToast, 1.8f);
+                        RebuildLeftContent();
+                    }
+                    else
+                    {
+                        _feedback?.ShowToast(dMsg, CombatFeedbackStyle.NormalDamage, 1.8f);
+                    }
+                }, height: 36f);
+                discardBtn.name = "ctx_btn_discard";
+                actionsList.Add(discardBtn);
+            }
+            else
+            {
+                // 1º Utilizar (consumíveis/poções/comida usam direto; gemas abrem encaixe; materiais mostram orientação clara)
+                string btn1Label = isGem ? "1. Encaixar Gema" : "1. Utilizar";
+                var useBtn = CosmicUi.EnergyButton(btn1Label, CosmicTheme.Gold, () =>
+                {
+                    CloseItemContextMenu();
+                    if (isUsable)
+                    {
+                        if (TryConsumeItem(capturedItemId, out string msg))
+                        {
+                            _selectedBagPlacementId = string.Empty;
+                            _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 2.0f);
+                            RebuildLeftContent();
+                        }
+                        else
+                        {
+                            _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.0f);
+                        }
+                    }
+                    else if (isGem)
+                    {
+                        _selectedGemIdForSocket = capturedItemId;
+                        _equipShowGemsSubView = true;
+                        SelectTab(CharacterModalTab.Equipment);
+                    }
+                    else
+                    {
+                        string hintMsg = BuildNonUsableActionHint(def);
+                        _feedback?.ShowToast(hintMsg, CombatFeedbackStyle.NormalDamage, 2.4f);
+                    }
+                }, height: 36f);
                 useBtn.name = "ctx_btn_use";
-                useBtn.style.marginBottom = CosmicTheme.Space8;
-                _itemContextMenu.Add(useBtn);
+                useBtn.style.marginBottom = 7;
+                if (!isUsable && !isGem)
+                    useBtn.style.opacity = 0.58f;
+                actionsList.Add(useBtn);
 
                 // 2º Uso Rápido (anexa ao menu de acesso rápido do HUD)
                 var quickBtn = CosmicUi.EnergyButton("2. Uso Rápido", CosmicTheme.Cyan, () =>
@@ -2829,10 +3031,12 @@ namespace PlanetDiscover.Presentation.UI
                     CloseItemContextMenu();
                     bool pinned = AttachItemToQuickUseMenu(capturedItemId, out string qMsg);
                     _feedback?.ShowToast(qMsg, pinned ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
-                }, height: 34f);
+                }, height: 36f);
                 quickBtn.name = "ctx_btn_quick_use";
-                quickBtn.style.marginBottom = CosmicTheme.Space8;
-                _itemContextMenu.Add(quickBtn);
+                quickBtn.style.marginBottom = 7;
+                if (!isUsable)
+                    quickBtn.style.opacity = 0.58f;
+                actionsList.Add(quickBtn);
 
                 // 3º Descartar
                 var discardBtn = CosmicUi.EnergyButton("3. Descartar", CosmicTheme.Life, () =>
@@ -2848,50 +3052,12 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         _feedback?.ShowToast(dMsg, CombatFeedbackStyle.NormalDamage, 1.8f);
                     }
-                }, height: 34f);
+                }, height: 36f);
                 discardBtn.name = "ctx_btn_discard";
-                _itemContextMenu.Add(discardBtn);
+                actionsList.Add(discardBtn);
             }
-            else
-            {
-                if (isEquippable && _unit != null)
-                {
-                    var equipBtn = CosmicUi.EnergyButton("Equipar", CosmicTheme.Gold, () =>
-                    {
-                        CloseItemContextMenu();
-                        if (TryEquipItemWithStatBanner(capturedItemId, out string eqMsg))
-                        {
-                            _selectedBagPlacementId = string.Empty;
-                            _heroStage?.RefreshEquippedLoadout(_unit);
-                            RebuildLeftContent();
-                        }
-                        else
-                        {
-                            _feedback?.ShowToast(eqMsg, CombatFeedbackStyle.NormalDamage, 2.0f);
-                        }
-                    }, height: 34f);
-                    equipBtn.name = "ctx_btn_equip";
-                    equipBtn.style.marginBottom = CosmicTheme.Space8;
-                    _itemContextMenu.Add(equipBtn);
-                }
 
-                var discardBtn = CosmicUi.EnergyButton("Descartar", CosmicTheme.Life, () =>
-                {
-                    CloseItemContextMenu();
-                    if (DiscardInventoryItem(capturedItemId, out string dMsg))
-                    {
-                        _selectedBagPlacementId = string.Empty;
-                        _feedback?.ShowToast(dMsg, CombatFeedbackStyle.AchievementToast, 1.8f);
-                        RebuildLeftContent();
-                    }
-                    else
-                    {
-                        _feedback?.ShowToast(dMsg, CombatFeedbackStyle.NormalDamage, 1.8f);
-                    }
-                }, height: 34f);
-                discardBtn.name = "ctx_btn_discard";
-                _itemContextMenu.Add(discardBtn);
-            }
+            _itemContextMenu.Add(actionsList);
 
             _itemContextBackdrop.style.display = DisplayStyle.Flex;
             _itemContextMenu.style.display = DisplayStyle.Flex;
@@ -2917,7 +3083,7 @@ namespace PlanetDiscover.Presentation.UI
                 _itemContextBackdrop.style.top = 0;
                 _itemContextBackdrop.style.right = 0;
                 _itemContextBackdrop.style.bottom = 0;
-                _itemContextBackdrop.style.backgroundColor = Color.clear;
+                _itemContextBackdrop.style.backgroundColor = new Color(0.01f, 0.02f, 0.05f, 0.42f);
                 _itemContextBackdrop.style.display = DisplayStyle.None;
                 _itemContextBackdrop.RegisterCallback<PointerDownEvent>(evt =>
                 {
@@ -2929,12 +3095,22 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_itemContextMenu == null)
             {
-                _itemContextMenu = CosmicUi.Panel(CosmicTheme.Cyan, "inventory_item_context_menu");
+                _itemContextMenu = new VisualElement { name = "inventory_item_context_menu" };
                 _itemContextMenu.style.position = Position.Absolute;
-                _itemContextMenu.style.width = 232;
+                _itemContextMenu.style.width = 368;
                 _itemContextMenu.style.flexDirection = FlexDirection.Column;
                 _itemContextMenu.style.display = DisplayStyle.None;
-                CosmicUi.SetPadding(_itemContextMenu, CosmicTheme.Space12, CosmicTheme.Space12);
+                _itemContextMenu.style.paddingTop = 18;
+                _itemContextMenu.style.paddingBottom = 18;
+                _itemContextMenu.style.paddingLeft = 18;
+                _itemContextMenu.style.paddingRight = 18;
+                _itemContextMenu.generateVisualContent += ctx =>
+                    PaintAaaCosmicCardFrame(ctx.painter2D, _itemContextMenu.contentRect, _itemContextAccent);
+                _itemContextMenu.RegisterCallback<GeometryChangedEvent>(_ =>
+                {
+                    if (IsItemContextMenuOpen)
+                        PositionItemContextMenu(_itemContextLastPointerPos);
+                });
                 _overlay.Add(_itemContextMenu);
             }
         }
@@ -2945,15 +3121,226 @@ namespace PlanetDiscover.Presentation.UI
             Vector2 local = _overlay.WorldToLocal(pointerPos);
             float overlayW = _overlay.layout.width > 100f ? _overlay.layout.width : 1920f;
             float overlayH = _overlay.layout.height > 100f ? _overlay.layout.height : 1080f;
-            const float menuW = 232f;
-            const float menuH = 196f;
+            float menuW = _itemContextMenu.layout.width > 80f ? _itemContextMenu.layout.width : 368f;
+            float menuH = _itemContextMenu.layout.height > 80f ? _itemContextMenu.layout.height : 410f;
 
-            // Posiciona logo acima/junto ao cursor do mouse, mantendo 100% dentro da tela
-            float x = Mathf.Clamp(local.x + 8f, 8f, Mathf.Max(8f, overlayW - menuW - 8f));
-            float y = local.y - menuH - 6f;
-            if (y < 8f) y = Mathf.Min(local.y + 8f, Mathf.Max(8f, overlayH - menuH - 8f));
+            // Posiciona próximo ao cursor sem jamais vazar para fora da tela
+            float x = local.x + 14f;
+            if (x + menuW > overlayW - 14f)
+                x = local.x - menuW - 14f;
+            x = Mathf.Clamp(x, 14f, Mathf.Max(14f, overlayW - menuW - 14f));
+
+            float y = local.y - menuH * 0.45f;
+            y = Mathf.Clamp(y, 14f, Mathf.Max(14f, overlayH - menuH - 14f));
             _itemContextMenu.style.left = x;
             _itemContextMenu.style.top = y;
+        }
+
+        private static string FormatItemCategoryPtBr(ItemDefinition def)
+        {
+            if (def == null) return "Item";
+            if (GemSocketManager.IsGem(def)) return "Gema de Encaixe";
+            if (def.EquipSlot != EquipmentSlot.None)
+                return EquipmentManager.GetSlotDisplayName(def.EquipSlot);
+            switch (def.Category)
+            {
+                case ItemCategory.Consumable:    return PotionBuffSystem.IsBuffPotion(def.Id) ? "Elixir / Poção de Buff" : "Poção / Consumível";
+                case ItemCategory.Food:          return def.IsSpecialFood ? "Refeição Especial" : "Alimento";
+                case ItemCategory.Seed:          return "Semente Agrícola";
+                case ItemCategory.Crop:          return "Colheita Orgânica";
+                case ItemCategory.AnimalProduct: return "Produto Animal";
+                case ItemCategory.Ore:           return "Minério / Metal";
+                case ItemCategory.MonsterDrop:   return "Espólio de Monstro";
+                case ItemCategory.ShipPart:      return "Componente de Nave";
+                case ItemCategory.Equipment:     return "Equipamento";
+                default:                         return "Recurso";
+            }
+        }
+
+        private static string FormatRarityPtBr(EquipmentRarityTier tier)
+        {
+            switch (tier)
+            {
+                case EquipmentRarityTier.Rare:           return "Raro";
+                case EquipmentRarityTier.Epic:           return "Épico";
+                case EquipmentRarityTier.Legendary:      return "Lendário";
+                case EquipmentRarityTier.UltraLegendary: return "Ultra Lendário";
+                case EquipmentRarityTier.Unique:         return "Único";
+                default:                                 return "Comum";
+            }
+        }
+
+        private static Color GetAaaItemTitleColor(ItemDefinition def)
+        {
+            if (def == null) return new Color(0.24f, 0.86f, 1.00f, 1f);
+            if (def.RarityTier >= EquipmentRarityTier.Epic)
+                return CosmicTheme.RarityColor(def.RarityTier);
+            if (def.EquipSlot != EquipmentSlot.None && def.EquipSlot != EquipmentSlot.Backpack)
+                return new Color(0.24f, 0.86f, 1.00f, 1f);
+            if (def.Category == ItemCategory.Consumable || def.Category == ItemCategory.Food)
+                return new Color(0.32f, 0.90f, 1.00f, 1f);
+            return CosmicTheme.RarityColor(def.RarityTier);
+        }
+
+        private static string BuildNonUsableActionHint(ItemDefinition def)
+        {
+            if (def == null) return "Este item não pode ser usado diretamente da mochila.";
+            if (!string.IsNullOrEmpty(def.PlantsCropId))
+                return $"{def.Name} é uma semente — plante nos canteiros da Base Principal.";
+            if (def.EquipSlot == EquipmentSlot.Backpack)
+                return $"{def.Name} expande a Mochila Médica automaticamente ao ser equipada.";
+            if (def.Category == ItemCategory.ShipPart)
+                return $"{def.Name} é um componente de Nave — instale no Hangar / Console da Nave.";
+            return $"{def.Name} é um recurso de criação — use na Forja, Alquimia ou venda em lojas.";
+        }
+
+        private static List<(string Text, Color Color, bool Bold)> BuildDetailedItemEffectLines(ItemDefinition def)
+        {
+            var lines = new List<(string Text, Color Color, bool Bold)>(8);
+            if (def == null) return lines;
+
+            Color healCol   = new Color(0.30f, 0.96f, 0.62f, 1f);
+            Color manaCol   = new Color(0.36f, 0.86f, 1.00f, 1f);
+            Color goldCol   = new Color(0.98f, 0.84f, 0.42f, 1f);
+            Color buffCol   = new Color(0.96f, 0.72f, 0.34f, 1f);
+            Color cosmicCol = new Color(0.84f, 0.66f, 1.00f, 1f);
+            Color neutral   = new Color(0.86f, 0.92f, 0.97f, 1f);
+
+            // 1. Poções de Vida Escalonadas (T1..T6 com cura contínua % HP + % MP)
+            var healSpec = CombatEarlyGameBalanceSystem.GetHealingPotionSpec(def.Id);
+            if (healSpec != null)
+            {
+                lines.Add(($"♥ Cura Contínua: +{healSpec.HealPercentPerSecond * 100f:0.#}% HP Máx./s por {healSpec.DurationSeconds:0}s (Total: +{healSpec.TotalPercentRestored * 100f:0}% HP)", healCol, true));
+                if (healSpec.ManaPercentPerSecond > 0f)
+                    lines.Add(($"✦ Mana Contínua: +{healSpec.ManaPercentPerSecond * 100f:0.##}% MP Máx./s por {healSpec.ManaDurationSeconds:0}s (Total: +{healSpec.TotalManaPercentRestored * 100f:0.#}% MP)", manaCol, true));
+            }
+
+            // 2. Restauração instantânea direta no ItemDefinition
+            if (def.HealHp > 0 && healSpec == null)
+                lines.Add(($"♥ Recupera +{def.HealHp} de Vida (HP) instantaneamente", healCol, true));
+            if (def.RestoreMp > 0)
+                lines.Add(($"✦ Recupera +{def.RestoreMp} de Mana (MP) instantaneamente", manaCol, true));
+            if (def.CtBoost > 0f)
+                lines.Add(($"⚡ Acelera a barra de turno em +{(int)Mathf.Round(def.CtBoost * 100f)}% CT", goldCol, true));
+
+            // 3. Poções de Buff / Elixires registrados no PotionBuffSystem
+            var buffDef = PotionBuffSystem.Get(def.Id);
+            if (buffDef != null)
+            {
+                if (buffDef.InstantHealHp > 0 && def.HealHp <= 0)
+                    lines.Add(($"♥ Cura instantânea: +{buffDef.InstantHealHp} HP", healCol, true));
+                if (buffDef.InstantRestoreMp > 0 && def.RestoreMp <= 0)
+                    lines.Add(($"✦ Mana instantânea: +{buffDef.InstantRestoreMp} MP", manaCol, true));
+                if (buffDef.InstantCtBoost > 0f && def.CtBoost <= 0f)
+                    lines.Add(($"⚡ Impulso de Turno: +{(int)Mathf.Round(buffDef.InstantCtBoost * 100f)}% CT", goldCol, true));
+                if (buffDef.CleanseAllDebuffs)
+                    lines.Add(("✦ Purifica imediatamente todos os efeitos negativos (Debuffs)", manaCol, true));
+                if (buffDef.CanReviveDowned)
+                    lines.Add(("★ Pode ressuscitar aliado caído em combate", goldCol, true));
+
+                if (buffDef.BonusAtkFlat > 0 || buffDef.BonusAtkPercent > 0f)
+                    lines.Add(($"⚔ Ataque (ATQ): {(buffDef.BonusAtkFlat > 0 ? $"+{buffDef.BonusAtkFlat} " : "")}{(buffDef.BonusAtkPercent > 0f ? $"(+{buffDef.BonusAtkPercent * 100f:0}%)" : "")}".Trim(), buffCol, true));
+                if (buffDef.BonusMagFlat > 0 || buffDef.BonusMagPercent > 0f)
+                    lines.Add(($"✦ Magia (MAG): {(buffDef.BonusMagFlat > 0 ? $"+{buffDef.BonusMagFlat} " : "")}{(buffDef.BonusMagPercent > 0f ? $"(+{buffDef.BonusMagPercent * 100f:0}%)" : "")}".Trim(), cosmicCol, true));
+                if (buffDef.BonusDefFlat > 0 || buffDef.DamageReductionPct > 0f)
+                    lines.Add(($"🛡 Defesa: {(buffDef.BonusDefFlat > 0 ? $"+{buffDef.BonusDefFlat} DEF " : "")}{(buffDef.DamageReductionPct > 0f ? $"(-{buffDef.DamageReductionPct * 100f:0}% dano recebido)" : "")}".Trim(), manaCol, true));
+                if (buffDef.BonusSpeedFlat > 0 || buffDef.BonusHastePct > 0f)
+                    lines.Add(($"⚡ Velocidade: {(buffDef.BonusSpeedFlat > 0 ? $"+{buffDef.BonusSpeedFlat} VEL " : "")}{(buffDef.BonusHastePct > 0f ? $"(+{buffDef.BonusHastePct * 100f:0}% Aceleração)" : "")}".Trim(), goldCol, true));
+                if (buffDef.BonusMoveRange > 0)
+                    lines.Add(($"▸ Alcance de Movimento: +{buffDef.BonusMoveRange} célula(s)", neutral, false));
+                if (buffDef.BonusMaxHp > 0)
+                    lines.Add(($"♥ Vida Máxima Temporária: +{buffDef.BonusMaxHp} HP", healCol, true));
+                if (buffDef.BonusMaxMp > 0)
+                    lines.Add(($"✦ Mana Máxima Temporária: +{buffDef.BonusMaxMp} MP", manaCol, true));
+                if (buffDef.BonusCritChance > 0f || buffDef.BonusCritDamage > 0f || buffDef.BonusHitChance > 0f)
+                {
+                    var parts = new List<string>(3);
+                    if (buffDef.BonusCritChance > 0f) parts.Add($"+{buffDef.BonusCritChance * 100f:0}% Crítico");
+                    if (buffDef.BonusCritDamage > 0f) parts.Add($"+{buffDef.BonusCritDamage * 100f:0}% Dano Crítico");
+                    if (buffDef.BonusHitChance > 0f)  parts.Add($"+{buffDef.BonusHitChance * 100f:0}% Precisão");
+                    lines.Add(($"◎ Precisão Tática: {string.Join(" · ", parts)}", goldCol, true));
+                }
+                if (buffDef.RegenHpPercentPerSecond > 0f)
+                    lines.Add(($"♥ Regeneração: +{buffDef.RegenHpPercentPerSecond * 100f:0.#}% HP Máx./s", healCol, true));
+                else if (buffDef.RegenHpPerSecond > 0f)
+                    lines.Add(($"♥ Regeneração: +{buffDef.RegenHpPerSecond:0.#} HP/s", healCol, true));
+                if (buffDef.GrantsDebuffImmunity)
+                    lines.Add(("🛡 Imunidade total a efeitos negativos enquanto ativo", manaCol, true));
+                if (buffDef.XpMultiplierBonus > 0f)
+                    lines.Add(($"★ Bônus de Experiência: +{buffDef.XpMultiplierBonus * 100f:0}% XP", goldCol, true));
+                if (buffDef.JpMultiplierBonus > 0f)
+                    lines.Add(($"★ Bônus de Pontos de Classe: +{buffDef.JpMultiplierBonus * 100f:0}% JP", goldCol, true));
+                if (buffDef.GoldMultiplierBonus > 0f)
+                    lines.Add(($"★ Bônus de Soberanos: +{buffDef.GoldMultiplierBonus * 100f:0}%", goldCol, true));
+                if (buffDef.CrystalDustMultiplierBonus > 0f)
+                    lines.Add(($"★ Bônus de Pó de Cristal: +{buffDef.CrystalDustMultiplierBonus * 100f:0}%", cosmicCol, true));
+
+                if (buffDef.DurationSeconds > 0f || buffDef.DurationCombats > 0)
+                    lines.Add(($"⏱ Duração: {buffDef.DurationSeconds:0}s ou {buffDef.DurationCombats} combate(s)", neutral, false));
+            }
+
+            // 4. Alimentos & Refeições Especiais
+            if (def.Category == ItemCategory.Food)
+            {
+                var foodParts = new List<string>(6);
+                if (def.BuffAtk > 0) foodParts.Add($"+{def.BuffAtk} ATQ");
+                if (def.BuffMag > 0) foodParts.Add($"+{def.BuffMag} MAG");
+                if (def.BuffDef > 0) foodParts.Add($"+{def.BuffDef} DEF");
+                if (def.BuffSpeed > 0) foodParts.Add($"+{def.BuffSpeed} VEL");
+                if (def.BuffMaxHp > 0) foodParts.Add($"+{def.BuffMaxHp} HP Máx.");
+                if (def.BuffMaxMp > 0) foodParts.Add($"+{def.BuffMaxMp} MP Máx.");
+                if (def.BuffCritChance > 0f) foodParts.Add($"+{def.BuffCritChance * 100f:0}% Crít.");
+                if (def.BuffHitChance > 0f) foodParts.Add($"+{def.BuffHitChance * 100f:0}% Prec.");
+                if (foodParts.Count > 0)
+                    lines.Add(($"★ Buff Alimentar: {string.Join(" · ", foodParts)}", buffCol, true));
+                if (def.BuffDurationCombats > 0 || def.BuffDurationDays > 0)
+                    lines.Add(($"⏱ Duração: {def.BuffDurationCombats} combate(s) / {def.BuffDurationDays} dia(s)", neutral, false));
+            }
+
+            // 5. Gemas de Encaixe
+            if (GemSocketManager.IsGem(def))
+            {
+                if (GemSocketManager.TryParseGemId(def.Id, out GemFamily fam, out int tier))
+                    lines.Add(($"❖ Família {GemSocketCatalog.GetFamilyDisplayName(fam)} · Grau {tier}", cosmicCol, true));
+                string bonusSummary = BuildItemShortBonusText(def);
+                if (!string.IsNullOrEmpty(bonusSummary))
+                    lines.Add(($"✦ Bônus ao Encaixar: {bonusSummary}", goldCol, true));
+                lines.Add(("▸ Encaixe em armas/armaduras na aba Equipamentos (+ Gemas) ou funda na Forja.", neutral, false));
+            }
+
+            // 6. Sementes
+            if (!string.IsNullOrEmpty(def.PlantsCropId))
+            {
+                var cropDef = ItemCatalog.Get(def.PlantsCropId);
+                string cropName = cropDef != null ? cropDef.Name : def.PlantsCropId;
+                lines.Add(($"✦ Cultivo: produz '{cropName}' nos canteiros da Base Principal.", healCol, true));
+            }
+
+            // 7. Mochila Médica
+            if (def.EquipSlot == EquipmentSlot.Backpack && def.BackpackCapacity > 0)
+                lines.Add(($"✦ Expande a Mochila Médica para {def.BackpackCapacity} unidades (Tier {def.BackpackTier}).", manaCol, true));
+
+            // 8. Equipamento aberto pelo clique direito
+            if (def.EquipSlot != EquipmentSlot.None && def.EquipSlot != EquipmentSlot.Backpack)
+            {
+                string bonusSummary = BuildItemShortBonusText(def);
+                if (!string.IsNullOrEmpty(bonusSummary))
+                    lines.Add(($"✦ Atributos: {bonusSummary}", manaCol, true));
+                if (!string.IsNullOrEmpty(def.UniqueArmorAbilityName))
+                    lines.Add(($"★ Passiva Única: {def.UniqueArmorAbilityName}", goldCol, true));
+                else if (!string.IsNullOrEmpty(def.SpecialEffect))
+                    lines.Add(($"★ Efeito Especial: {def.SpecialEffect}", goldCol, true));
+                if (def.GemSlots > 0)
+                    lines.Add(($"❖ Suporta até {def.GemSlots} Gema(s) encaixada(s)", cosmicCol, false));
+            }
+
+            if (def.IsMedicalSupply)
+                lines.Add(("✚ Compatível com a Mochila Médica e a Barra de Uso Rápido.", new Color(0.62f, 0.88f, 0.98f, 0.92f), false));
+
+            if (lines.Count == 0 && string.IsNullOrWhiteSpace(def.Description))
+                lines.Add(("Item de exploração — útil para criação, comércio ou missões.", neutral, false));
+
+            return lines;
         }
 
         public bool AttachItemToQuickUseMenu(string itemId, out string message)
@@ -3142,6 +3529,11 @@ namespace PlanetDiscover.Presentation.UI
             if (_dragDropPreviewEl != null) _dragDropPreviewEl.style.display = DisplayStyle.None;
         }
 
+        public void ShowHoverComparisonForItem(ItemDefinition def, int quantity, Vector2 pointerPos)
+        {
+            ShowHoverComparisonTooltip(def, quantity, pointerPos);
+        }
+
         private void ShowHoverComparisonTooltip(ItemDefinition def, int quantity, Vector2 pointerPos)
         {
             if (_overlay == null || def == null) return;
@@ -3150,94 +3542,692 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_hoverCompareTooltip == null)
             {
-                _hoverCompareTooltip = new VisualElement();
+                _hoverCompareTooltip = new VisualElement { name = "inventory_hover_compare_tooltip" };
                 _hoverCompareTooltip.style.position = Position.Absolute;
-                _hoverCompareTooltip.style.width = 300;
-                _hoverCompareTooltip.style.backgroundColor = new Color(0.04f, 0.06f, 0.11f, 0.96f);
-                SetBorderWidth(_hoverCompareTooltip.style, 2f);
-                SetBorderRadius(_hoverCompareTooltip.style, 6f);
-                SetPadding(_hoverCompareTooltip.style, 10f);
+                _hoverCompareTooltip.style.flexDirection = FlexDirection.Column;
+                _hoverCompareTooltip.style.paddingTop = 18;
+                _hoverCompareTooltip.style.paddingBottom = 18;
+                _hoverCompareTooltip.style.paddingLeft = 20;
+                _hoverCompareTooltip.style.paddingRight = 20;
                 _hoverCompareTooltip.pickingMode = PickingMode.Ignore;
+                _hoverCompareTooltip.generateVisualContent += ctx =>
+                    PaintAaaCosmicCardFrame(ctx.painter2D, _hoverCompareTooltip.contentRect, _hoverTooltipAccent);
+                _hoverCompareTooltip.RegisterCallback<GeometryChangedEvent>(_ =>
+                {
+                    if (_hoverCompareTooltip != null && _hoverCompareTooltip.style.display == DisplayStyle.Flex)
+                        PositionHoverTooltip(_hoverLastPointerPos);
+                });
                 _overlay.Add(_hoverCompareTooltip);
             }
 
             _hoverCompareTooltip.Clear();
-            Color tierCol = GetTierHighlightColor(report.CandidateTier);
-            SetBorderColor(_hoverCompareTooltip.style, tierCol);
+            _hoverLastPointerPos = pointerPos;
 
-            // Título + Tier
-            var titleLbl = new Label(report.CandidateName);
-            titleLbl.style.fontSize = 13;
-            titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            titleLbl.style.color = tierCol;
-            titleLbl.style.whiteSpace = WhiteSpace.Normal;
-            _hoverCompareTooltip.Add(titleLbl);
+            bool isEquip = report.IsEquippable;
+            _hoverCompareTooltip.style.width = isEquip ? 448 : 352;
+            Color titleCol = GetAaaItemTitleColor(def);
+            _hoverTooltipAccent = titleCol;
+            _hoverCompareTooltip.MarkDirtyRepaint();
 
-            var metaLbl = new Label($"{report.TargetSlotDisplayName}  ·  {report.TotalWeightKg:F1} kg  ·  Venda: {report.SellPriceSovereigns} Soberanos");
-            metaLbl.style.fontSize = 10;
-            metaLbl.style.color = new Color(0.72f, 0.80f, 0.90f);
-            metaLbl.style.marginBottom = 6;
-            _hoverCompareTooltip.Add(metaLbl);
+            // ── 1. CABEÇALHO AAA: ÍCONE GRANDE (80×80) + NOME CIANO/TIER + METADADOS ──
+            var headerRow = new VisualElement { name = "hover_tooltip_header", pickingMode = PickingMode.Ignore };
+            headerRow.style.flexDirection = FlexDirection.Row;
+            headerRow.style.alignItems = Align.Center;
+            headerRow.style.marginBottom = 12;
 
-            // Cabeçalho de Comparação com Item Equipado
-            if (report.IsEquippable)
+            float iconBoxSize = isEquip ? 84f : 72f;
+            float iconImgSize = isEquip ? 72f : 62f;
+            var iconFrame = new VisualElement { name = "hover_tooltip_icon_box", pickingMode = PickingMode.Ignore };
+            iconFrame.style.width = iconBoxSize;
+            iconFrame.style.height = iconBoxSize;
+            iconFrame.style.marginRight = 14;
+            iconFrame.style.flexShrink = 0;
+            iconFrame.style.justifyContent = Justify.Center;
+            iconFrame.style.alignItems = Align.Center;
+            Color capturedIconHalo = titleCol;
+            iconFrame.generateVisualContent += ctx => PaintAaaShowcaseSocket(ctx.painter2D, iconFrame.contentRect, capturedIconHalo);
+
+            Texture2D iconTex = ResolveItemIconTexture(def.Id);
+            if (iconTex != null)
             {
-                var eqLbl = new Label($"Equipado atual: {report.EquippedName}");
-                eqLbl.style.fontSize = 10;
-                eqLbl.style.color = new Color(0.85f, 0.82f, 0.68f);
-                eqLbl.style.marginBottom = 4;
-                _hoverCompareTooltip.Add(eqLbl);
+                var iconImg = new Image { name = "hover_tooltip_icon", image = iconTex, scaleMode = ScaleMode.ScaleToFit };
+                iconImg.style.width = iconImgSize;
+                iconImg.style.height = iconImgSize;
+                iconImg.pickingMode = PickingMode.Ignore;
+                iconFrame.Add(iconImg);
+            }
+            headerRow.Add(iconFrame);
 
-                Color verdictCol = report.Verdict == ItemComparisonVerdict.Upgrade ? new Color(0.28f, 0.96f, 0.56f)
-                    : (report.Verdict == ItemComparisonVerdict.Downgrade ? new Color(1.0f, 0.36f, 0.42f)
-                    : (report.Verdict == ItemComparisonVerdict.EmptySlotEquip ? new Color(0.32f, 0.92f, 1.0f)
-                    : new Color(0.95f, 0.85f, 0.45f)));
+            var titleStack = new VisualElement { pickingMode = PickingMode.Ignore };
+            titleStack.style.flexDirection = FlexDirection.Column;
+            titleStack.style.flexGrow = 1;
+            titleStack.style.flexShrink = 1;
+            titleStack.style.minWidth = 0;
 
-                var verdictLbl = new Label(report.VerdictLabel);
-                verdictLbl.style.fontSize = 10;
-                verdictLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                verdictLbl.style.color = verdictCol;
-                verdictLbl.style.marginBottom = 5;
-                _hoverCompareTooltip.Add(verdictLbl);
+            var titleLbl = new Label(report.CandidateName) { name = "hover_tooltip_title", pickingMode = PickingMode.Ignore };
+            titleLbl.style.fontSize = isEquip ? 17.5f : 15.5f;
+            titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            titleLbl.style.color = titleCol;
+            titleLbl.style.whiteSpace = WhiteSpace.Normal;
+            titleLbl.style.marginBottom = 4;
+            titleStack.Add(titleLbl);
 
-                // Linhas de comparação numérica (Verde ▲ / Vermelho ▼)
-                for (int i = 0; i < report.StatLines.Count; i++)
-                {
-                    var line = report.StatLines[i];
-                    var statLbl = new Label(line.FormattedText);
-                    statLbl.style.fontSize = 11;
-                    statLbl.style.unityFontStyleAndWeight = line.Direction != ItemStatComparisonDirection.Neutral ? FontStyle.Bold : FontStyle.Normal;
-                    statLbl.style.color = line.Direction == ItemStatComparisonDirection.Upgrade
-                        ? new Color(0.28f, 0.96f, 0.56f)
-                        : (line.Direction == ItemStatComparisonDirection.Downgrade
-                            ? new Color(1.0f, 0.36f, 0.42f)
-                            : new Color(0.84f, 0.88f, 0.92f));
-                    _hoverCompareTooltip.Add(statLbl);
-                }
+            string slotOrCat = isEquip ? report.TargetSlotDisplayName : FormatItemCategoryPtBr(def);
+            var metaLbl = new Label($"{slotOrCat}  ·  {report.TotalWeightKg:F1} kg  ·  Venda: {report.SellPriceSovereigns:N0} Soberanos")
+            {
+                name = "hover_tooltip_meta",
+                pickingMode = PickingMode.Ignore
+            };
+            metaLbl.style.fontSize = 11.5f;
+            metaLbl.style.color = new Color(0.68f, 0.78f, 0.88f, 0.96f);
+            metaLbl.style.whiteSpace = WhiteSpace.Normal;
+            titleStack.Add(metaLbl);
+
+            if (isEquip && (def.RequiredLevel > 1 || def.GemSlots > 0 || def.RarityTier > EquipmentRarityTier.Normal))
+            {
+                var subTags = new List<string>(3);
+                subTags.Add(FormatRarityPtBr(def.RarityTier));
+                if (def.RequiredLevel > 1) subTags.Add($"Nv. Mín. {def.RequiredLevel}");
+                if (def.GemSlots > 0) subTags.Add($"{def.GemSlots} Gema(s)");
+                var badgeLbl = new Label(string.Join("  ·  ", subTags)) { pickingMode = PickingMode.Ignore };
+                badgeLbl.style.fontSize = 10.5f;
+                badgeLbl.style.color = new Color(0.56f, 0.86f, 0.98f, 0.92f);
+                badgeLbl.style.marginTop = 3;
+                titleStack.Add(badgeLbl);
             }
 
-            if (!string.IsNullOrEmpty(report.PassiveOrEffectNote))
+            headerRow.Add(titleStack);
+            _hoverCompareTooltip.Add(headerRow);
+
+            // ── 2. COMPARAÇÃO DE EQUIPAMENTO (IGUAL OU SUPERIOR AO 2º PRINT, SEM DUPLICATAS!) ──
+            if (isEquip)
             {
-                var noteLbl = new Label(report.PassiveOrEffectNote);
-                noteLbl.style.fontSize = 10;
-                noteLbl.style.color = new Color(0.98f, 0.88f, 0.52f);
-                noteLbl.style.whiteSpace = WhiteSpace.Normal;
-                noteLbl.style.marginTop = 6;
-                _hoverCompareTooltip.Add(noteLbl);
+                string eqText = report.HasEquippedItem
+                    ? $"Equipado atual: {report.EquippedName}"
+                    : "Equipado atual: Espaço vazio";
+                var eqLbl = new Label(eqText) { name = "hover_tooltip_equipped_line", pickingMode = PickingMode.Ignore };
+                eqLbl.style.fontSize = 13f;
+                eqLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                eqLbl.style.color = new Color(0.95f, 0.87f, 0.62f, 1f);
+                eqLbl.style.marginBottom = 8;
+                eqLbl.style.whiteSpace = WhiteSpace.Normal;
+                _hoverCompareTooltip.Add(eqLbl);
+
+                Color verdictCol = report.Verdict == ItemComparisonVerdict.Upgrade ? new Color(0.26f, 0.96f, 0.56f, 1f)
+                    : (report.Verdict == ItemComparisonVerdict.Downgrade ? new Color(1.00f, 0.38f, 0.44f, 1f)
+                    : (report.Verdict == ItemComparisonVerdict.EmptySlotEquip ? new Color(0.32f, 0.92f, 1.00f, 1f)
+                    : new Color(0.97f, 0.86f, 0.48f, 1f)));
+
+                // Faixa tática sombreada com divisor dourado/ciano e entalhe central em V
+                var verdictBanner = new VisualElement { name = "hover_tooltip_verdict_banner", pickingMode = PickingMode.Ignore };
+                verdictBanner.style.flexDirection = FlexDirection.Row;
+                verdictBanner.style.alignItems = Align.Center;
+                verdictBanner.style.minHeight = 34;
+                verdictBanner.style.paddingTop = 6;
+                verdictBanner.style.paddingBottom = 8;
+                verdictBanner.style.paddingLeft = 10;
+                verdictBanner.style.paddingRight = 10;
+                verdictBanner.style.marginBottom = 14;
+                Color capturedVerdictCol = verdictCol;
+                verdictBanner.generateVisualContent += ctx =>
+                    PaintAaaVerdictBanner(ctx.painter2D, verdictBanner.contentRect, capturedVerdictCol);
+
+                var verdictLbl = new Label(report.VerdictLabel) { name = "hover_tooltip_verdict", pickingMode = PickingMode.Ignore };
+                verdictLbl.style.fontSize = 13f;
+                verdictLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                verdictLbl.style.color = verdictCol;
+                verdictLbl.style.whiteSpace = WhiteSpace.Normal;
+                verdictBanner.Add(verdictLbl);
+                _hoverCompareTooltip.Add(verdictBanner);
+
+                // Grade de 2 colunas equilibrada e SEM duplicatas: Combate à esquerda | Vitais & Atributos à direita
+                if (report.StatLines.Count > 0)
+                {
+                    var leftStats = new List<ItemStatDiffLine>(8);
+                    var rightStats = new List<ItemStatDiffLine>(8);
+
+                    for (int i = 0; i < report.StatLines.Count; i++)
+                    {
+                        var line = report.StatLines[i];
+                        if (IsRightColumnVitalOrAttrStat(line.StatLabel))
+                            rightStats.Add(line);
+                        else
+                            leftStats.Add(line);
+                    }
+
+                    // Se uma coluna ficou vazia e a outra tem >= 4 atributos, equilibra automaticamente em 2 colunas
+                    if (rightStats.Count == 0 && leftStats.Count >= 4)
+                    {
+                        int split = (leftStats.Count + 1) / 2;
+                        for (int i = split; i < leftStats.Count; i++)
+                            rightStats.Add(leftStats[i]);
+                        leftStats.RemoveRange(split, leftStats.Count - split);
+                    }
+                    else if (leftStats.Count == 0 && rightStats.Count >= 4)
+                    {
+                        int split = (rightStats.Count + 1) / 2;
+                        for (int i = split; i < rightStats.Count; i++)
+                            leftStats.Add(rightStats[i]);
+                        rightStats.RemoveRange(split, rightStats.Count - split);
+                    }
+
+                    var statsGrid = new VisualElement { name = "hover_tooltip_stat_grid", pickingMode = PickingMode.Ignore };
+                    statsGrid.style.flexDirection = FlexDirection.Row;
+                    statsGrid.style.alignItems = Align.FlexStart;
+                    statsGrid.style.marginBottom = 10;
+
+                    var leftCol = new VisualElement { name = "hover_tooltip_stat_col_left", pickingMode = PickingMode.Ignore };
+                    leftCol.style.flexDirection = FlexDirection.Column;
+                    leftCol.style.flexGrow = 1;
+                    leftCol.style.flexBasis = 0;
+                    leftCol.style.paddingRight = rightStats.Count > 0 ? 12 : 0;
+
+                    for (int i = 0; i < leftStats.Count; i++)
+                        leftCol.Add(BuildAaaHoverStatRow(leftStats[i]));
+                    statsGrid.Add(leftCol);
+
+                    if (rightStats.Count > 0)
+                    {
+                        var rightCol = new VisualElement { name = "hover_tooltip_stat_col_right", pickingMode = PickingMode.Ignore };
+                        rightCol.style.flexDirection = FlexDirection.Column;
+                        rightCol.style.flexGrow = 1;
+                        rightCol.style.flexBasis = 0;
+                        rightCol.style.paddingLeft = 12;
+                        rightCol.style.borderLeftWidth = 1f;
+                        rightCol.style.borderLeftColor = new Color(0.28f, 0.72f, 0.90f, 0.20f);
+
+                        for (int i = 0; i < rightStats.Count; i++)
+                            rightCol.Add(BuildAaaHoverStatRow(rightStats[i]));
+                        statsGrid.Add(rightCol);
+                    }
+
+                    _hoverCompareTooltip.Add(statsGrid);
+                }
+
+                // Passiva Única / Efeito Especial em dourado luminoso no rodapé
+                string passiveText = report.PassiveOrEffectNote;
+                if (string.IsNullOrEmpty(passiveText) && !string.IsNullOrEmpty(def.SpecialEffect))
+                    passiveText = $"✦ Efeito Especial: {def.SpecialEffect}";
+
+                if (!string.IsNullOrEmpty(passiveText))
+                {
+                    var passiveBox = new VisualElement { name = "hover_tooltip_passive_box", pickingMode = PickingMode.Ignore };
+                    passiveBox.style.borderTopWidth = 1f;
+                    passiveBox.style.borderTopColor = new Color(0.32f, 0.78f, 0.96f, 0.24f);
+                    passiveBox.style.paddingTop = 10;
+                    passiveBox.style.marginTop = 2;
+
+                    var noteLbl = new Label(passiveText) { name = "hover_tooltip_passive", pickingMode = PickingMode.Ignore };
+                    noteLbl.style.fontSize = 13f;
+                    noteLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    noteLbl.style.color = new Color(0.98f, 0.85f, 0.44f, 1f);
+                    noteLbl.style.whiteSpace = WhiteSpace.Normal;
+                    passiveBox.Add(noteLbl);
+                    _hoverCompareTooltip.Add(passiveBox);
+                }
+            }
+            else
+            {
+                // ── 3. PREVIEW ELEGANTE PARA ITENS NÃO-EQUIPÁVEIS NO HOVER ──
+                _hoverCompareTooltip.Add(BuildAaaNotchedDivider(new Color(0.36f, 0.82f, 0.98f, 0.65f), 8f));
+
+                var effectLines = BuildDetailedItemEffectLines(def);
+                int maxPreview = Mathf.Min(4, effectLines.Count);
+                for (int i = 0; i < maxPreview; i++)
+                {
+                    var (txt, col, bold) = effectLines[i];
+                    var elLbl = new Label(txt) { pickingMode = PickingMode.Ignore };
+                    elLbl.style.fontSize = 12f;
+                    elLbl.style.unityFontStyleAndWeight = bold ? FontStyle.Bold : FontStyle.Normal;
+                    elLbl.style.color = col;
+                    elLbl.style.whiteSpace = WhiteSpace.Normal;
+                    elLbl.style.marginBottom = 4;
+                    _hoverCompareTooltip.Add(elLbl);
+                }
+
+                if (!string.IsNullOrWhiteSpace(def.Description) && maxPreview < 3)
+                {
+                    var descLbl = new Label(def.Description) { pickingMode = PickingMode.Ignore };
+                    descLbl.style.fontSize = 11.5f;
+                    descLbl.style.color = new Color(0.76f, 0.85f, 0.92f, 0.94f);
+                    descLbl.style.whiteSpace = WhiteSpace.Normal;
+                    descLbl.style.marginTop = 3;
+                    _hoverCompareTooltip.Add(descLbl);
+                }
+
+                var hintBox = new VisualElement { pickingMode = PickingMode.Ignore };
+                hintBox.style.borderTopWidth = 1f;
+                hintBox.style.borderTopColor = new Color(0.30f, 0.78f, 0.96f, 0.24f);
+                hintBox.style.paddingTop = 8;
+                hintBox.style.marginTop = 8;
+
+                var hintLbl = new Label("Clique direito ou 2× para ver detalhes e ações") { pickingMode = PickingMode.Ignore };
+                hintLbl.style.fontSize = 11f;
+                hintLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                hintLbl.style.color = new Color(0.46f, 0.88f, 1.00f, 0.96f);
+                hintBox.Add(hintLbl);
+                _hoverCompareTooltip.Add(hintBox);
             }
 
             _hoverCompareTooltip.style.display = DisplayStyle.Flex;
+            _hoverCompareTooltip.BringToFront();
             PositionHoverTooltip(pointerPos);
+        }
+
+        private static bool IsRightColumnVitalOrAttrStat(string statLabel)
+        {
+            return string.Equals(statLabel, "HP", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(statLabel, "MP", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(statLabel, "FOR", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(statLabel, "INT", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(statLabel, "DES", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(statLabel, "VIT", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static VisualElement BuildAaaHoverStatRow(ItemStatDiffLine line)
+        {
+            var row = new VisualElement { pickingMode = PickingMode.Ignore };
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.Center;
+            row.style.marginBottom = 7;
+
+            string valStr = line.IsPercent
+                ? $"{line.StatLabel}: +{(int)Mathf.Round(line.CandidateValue)}%"
+                : $"{line.StatLabel}: {(line.CandidateValue >= 0f ? "+" : "")}{(int)Mathf.Round(line.CandidateValue)}";
+
+            var valLbl = new Label(valStr) { pickingMode = PickingMode.Ignore };
+            valLbl.style.fontSize = 13.5f;
+            valLbl.style.unityFontStyleAndWeight = line.Direction != ItemStatComparisonDirection.Neutral ? FontStyle.Bold : FontStyle.Normal;
+            valLbl.style.color = new Color(0.90f, 0.94f, 0.98f, 1f);
+            valLbl.style.marginRight = 8;
+            row.Add(valLbl);
+
+            int d = Mathf.RoundToInt(line.Delta);
+            string diffStr = d > 0
+                ? (line.IsPercent ? $"(▲ +{d}%)" : $"(▲ +{d})")
+                : (d < 0
+                    ? (line.IsPercent ? $"(▼ {d}%)" : $"(▼ {d})")
+                    : "(=)");
+
+            var diffLbl = new Label(diffStr) { pickingMode = PickingMode.Ignore };
+            diffLbl.style.fontSize = 13f;
+            diffLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            diffLbl.style.color = line.Direction == ItemStatComparisonDirection.Upgrade
+                ? new Color(0.24f, 0.96f, 0.56f, 1f)
+                : (line.Direction == ItemStatComparisonDirection.Downgrade
+                    ? new Color(1.00f, 0.36f, 0.44f, 1f)
+                    : new Color(0.54f, 0.78f, 0.90f, 0.94f));
+            row.Add(diffLbl);
+
+            return row;
+        }
+
+        private static VisualElement BuildAaaNotchedDivider(Color lineColor, float marginBottom)
+        {
+            var div = new VisualElement { pickingMode = PickingMode.Ignore };
+            div.style.height = 10;
+            div.style.marginBottom = marginBottom;
+            div.generateVisualContent += ctx =>
+            {
+                var p = ctx.painter2D;
+                var r = div.contentRect;
+                if (r.width < 20f) return;
+                float midX = r.width * 0.5f;
+                float y = 3f;
+
+                p.strokeColor = lineColor;
+                p.lineWidth = 1.15f;
+                p.BeginPath();
+                p.MoveTo(new Vector2(0f, y));
+                p.LineTo(new Vector2(midX - 6f, y));
+                p.LineTo(new Vector2(midX, y + 5f));
+                p.LineTo(new Vector2(midX + 6f, y));
+                p.LineTo(new Vector2(r.width, y));
+                p.Stroke();
+            };
+            return div;
+        }
+
+        /// <summary>
+        /// Moldura cósmica sci-fi AAA (inspirada no 2º Print oficial):
+        /// fundo obsidiana espacial profundo, borda chanfrada ciano luminosa, cantos dourados reforçados à esquerda,
+        /// cantos prata-ciano à direita, barra de telemetria no topo direito, estrelas de bússola e micro-código de barras.
+        /// </summary>
+        private static void PaintAaaCosmicCardFrame(Painter2D p, Rect r, Color accentColor)
+        {
+            if (r.width < 32f || r.height < 32f) return;
+            float w = r.width;
+            float h = r.height;
+            float c = 15f; // chanfro externo
+
+            // 1. Fundo obsidiana-marinho profundo com contorno chanfrado
+            p.fillColor = new Color(0.022f, 0.050f, 0.092f, 0.975f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(c, 1f));
+            p.LineTo(new Vector2(w - c, 1f));
+            p.LineTo(new Vector2(w - 1f, c));
+            p.LineTo(new Vector2(w - 1f, h - c));
+            p.LineTo(new Vector2(w - c, h - 1f));
+            p.LineTo(new Vector2(c, h - 1f));
+            p.LineTo(new Vector2(1f, h - c));
+            p.LineTo(new Vector2(1f, c));
+            p.ClosePath();
+            p.Fill();
+
+            // 2. Brilho ambiente ciano suave na base e no topo (efeito vidro holográfico espacial)
+            p.fillColor = new Color(0.14f, 0.68f, 0.92f, 0.08f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(c + 8f, 2f));
+            p.LineTo(new Vector2(w - c - 8f, 2f));
+            p.LineTo(new Vector2(w - 6f, h * 0.34f));
+            p.LineTo(new Vector2(6f, h * 0.34f));
+            p.ClosePath();
+            p.Fill();
+
+            p.fillColor = new Color(0.16f, 0.76f, 0.96f, 0.11f);
+            p.BeginPath();
+            p.Arc(new Vector2(w * 0.5f, h - 10f), Mathf.Min(w * 0.42f, 160f), 180f, 360f);
+            p.ClosePath();
+            p.Fill();
+
+            // 3. Linha externa ciano-luminosa + linha interna fina recuada
+            p.strokeColor = new Color(0.32f, 0.84f, 0.98f, 0.78f);
+            p.lineWidth = 1.6f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(c, 1.5f));
+            p.LineTo(new Vector2(w - c, 1.5f));
+            p.LineTo(new Vector2(w - 1.5f, c));
+            p.LineTo(new Vector2(w - 1.5f, h - c));
+            p.LineTo(new Vector2(w - c, h - 1.5f));
+            p.LineTo(new Vector2(c, h - 1.5f));
+            p.LineTo(new Vector2(1.5f, h - c));
+            p.LineTo(new Vector2(1.5f, c));
+            p.ClosePath();
+            p.Stroke();
+
+            float ins = 6.5f;
+            float ic = 10.5f;
+            p.strokeColor = new Color(0.38f, 0.86f, 1.00f, 0.28f);
+            p.lineWidth = 1f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(ic, ins));
+            p.LineTo(new Vector2(w - ic, ins));
+            p.LineTo(new Vector2(w - ins, ic));
+            p.LineTo(new Vector2(w - ins, h - ic));
+            p.LineTo(new Vector2(w - ic, h - ins));
+            p.LineTo(new Vector2(ic, h - ins));
+            p.LineTo(new Vector2(ins, h - ic));
+            p.LineTo(new Vector2(ins, ic));
+            p.ClosePath();
+            p.Stroke();
+
+            // 4. Cantoneiras metálicas DOURADAS reforçadas à esquerda (topo-esquerdo e base-esquerdo)
+            Color goldOuter = new Color(0.90f, 0.73f, 0.36f, 0.96f);
+            Color goldInner = new Color(1.00f, 0.92f, 0.66f, 0.85f);
+            float arm = 30f;
+
+            // Topo-Esquerdo (Dourado)
+            p.strokeColor = goldOuter;
+            p.lineWidth = 3.2f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(2f, arm));
+            p.LineTo(new Vector2(2f, c));
+            p.LineTo(new Vector2(c, 2f));
+            p.LineTo(new Vector2(arm + 8f, 2f));
+            p.Stroke();
+
+            p.strokeColor = goldInner;
+            p.lineWidth = 1.1f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(4.5f, arm - 4f));
+            p.LineTo(new Vector2(4.5f, c + 1f));
+            p.LineTo(new Vector2(c + 1f, 4.5f));
+            p.LineTo(new Vector2(arm + 4f, 4.5f));
+            p.Stroke();
+
+            // Base-Esquerdo (Dourado)
+            p.strokeColor = goldOuter;
+            p.lineWidth = 3.2f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(2f, h - arm));
+            p.LineTo(new Vector2(2f, h - c));
+            p.LineTo(new Vector2(c, h - 2f));
+            p.LineTo(new Vector2(arm + 8f, h - 2f));
+            p.Stroke();
+
+            p.strokeColor = goldInner;
+            p.lineWidth = 1.1f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(4.5f, h - arm + 4f));
+            p.LineTo(new Vector2(4.5f, h - c - 1f));
+            p.LineTo(new Vector2(c + 1f, h - 4.5f));
+            p.LineTo(new Vector2(arm + 4f, h - 4.5f));
+            p.Stroke();
+
+            // 5. Cantoneiras metálicas PRATA-CIANO à direita (topo-direito e base-direito)
+            Color silverOuter = new Color(0.62f, 0.82f, 0.92f, 0.92f);
+            Color silverInner = new Color(0.84f, 0.96f, 1.00f, 0.78f);
+
+            // Topo-Direito
+            p.strokeColor = silverOuter;
+            p.lineWidth = 3.0f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(w - arm - 8f, 2f));
+            p.LineTo(new Vector2(w - c, 2f));
+            p.LineTo(new Vector2(w - 2f, c));
+            p.LineTo(new Vector2(w - 2f, arm));
+            p.Stroke();
+
+            p.strokeColor = silverInner;
+            p.lineWidth = 1f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(w - arm - 4f, 4.5f));
+            p.LineTo(new Vector2(w - c - 1f, 4.5f));
+            p.LineTo(new Vector2(w - 4.5f, c + 1f));
+            p.LineTo(new Vector2(w - 4.5f, arm - 4f));
+            p.Stroke();
+
+            // Base-Direito
+            p.strokeColor = silverOuter;
+            p.lineWidth = 3.0f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(w - arm - 8f, h - 2f));
+            p.LineTo(new Vector2(w - c, h - 2f));
+            p.LineTo(new Vector2(w - 2f, h - c));
+            p.LineTo(new Vector2(w - 2f, h - arm));
+            p.Stroke();
+
+            // 6. Barra de telemetria ciano no topo-direito (/// [====  ])
+            float barRight = w - 42f;
+            float barW = 54f;
+            float barX = barRight - barW;
+            if (barX > 120f)
+            {
+                p.fillColor = new Color(0.32f, 0.88f, 1.00f, 0.86f);
+                p.BeginPath();
+                p.MoveTo(new Vector2(barX, 2f));
+                p.LineTo(new Vector2(barX + barW * 0.62f, 2f));
+                p.LineTo(new Vector2(barX + barW * 0.62f, 5.5f));
+                p.LineTo(new Vector2(barX, 5.5f));
+                p.ClosePath();
+                p.Fill();
+
+                p.strokeColor = new Color(0.52f, 0.90f, 1.00f, 0.62f);
+                p.lineWidth = 1f;
+                p.BeginPath();
+                p.MoveTo(new Vector2(barX, 2f));
+                p.LineTo(new Vector2(barRight, 2f));
+                p.LineTo(new Vector2(barRight, 5.5f));
+                p.LineTo(new Vector2(barX, 5.5f));
+                p.ClosePath();
+                p.Stroke();
+
+                // 3 barras diagonais "///" à esquerda da telemetria
+                p.strokeColor = new Color(0.52f, 0.90f, 1.00f, 0.82f);
+                p.lineWidth = 1.4f;
+                for (int s = 0; s < 3; s++)
+                {
+                    float sx = barX - 8f - s * 5f;
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(sx, 5.5f));
+                    p.LineTo(new Vector2(sx + 3f, 2f));
+                    p.Stroke();
+                }
+            }
+
+            // 7. Estrelas de 4 pontas (bússola estelar) no canto superior-direito e inferior-direito
+            PaintCompassStar(p, new Vector2(w - 20f, 20f), 6.5f, new Color(0.46f, 0.88f, 1.00f, 0.82f));
+            PaintCompassStar(p, new Vector2(w - 20f, h - 20f), 6.0f, new Color(0.46f, 0.88f, 1.00f, 0.72f));
+
+            // 8. Micro-código de barras sutil próximo ao canto superior-direito
+            p.strokeColor = new Color(0.56f, 0.80f, 0.92f, 0.34f);
+            p.lineWidth = 1f;
+            float bcStart = w - 66f;
+            for (int b = 0; b < 11; b++)
+            {
+                float bx = bcStart + b * 3.2f;
+                float bh = (b % 3 == 0) ? 7f : 4.5f;
+                p.BeginPath();
+                p.MoveTo(new Vector2(bx, 16f));
+                p.LineTo(new Vector2(bx, 16f + bh));
+                p.Stroke();
+            }
+
+            // 9. Filete luminoso sutil na cor de acento do item no centro inferior
+            p.strokeColor = new Color(accentColor.r, accentColor.g, accentColor.b, 0.55f);
+            p.lineWidth = 2f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(w * 0.30f, h - 1.5f));
+            p.LineTo(new Vector2(w * 0.70f, h - 1.5f));
+            p.Stroke();
+        }
+
+        private static void PaintCompassStar(Painter2D p, Vector2 center, float radius, Color color)
+        {
+            p.strokeColor = color;
+            p.lineWidth = 1.15f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(center.x - radius, center.y));
+            p.LineTo(new Vector2(center.x + radius, center.y));
+            p.MoveTo(new Vector2(center.x, center.y - radius));
+            p.LineTo(new Vector2(center.x, center.y + radius));
+            float diag = radius * 0.45f;
+            p.MoveTo(new Vector2(center.x - diag, center.y - diag));
+            p.LineTo(new Vector2(center.x + diag, center.y + diag));
+            p.MoveTo(new Vector2(center.x + diag, center.y - diag));
+            p.LineTo(new Vector2(center.x - diag, center.y + diag));
+            p.Stroke();
+        }
+
+        private static void PaintAaaShowcaseSocket(Painter2D p, Rect r, Color haloColor)
+        {
+            if (r.width < 16f || r.height < 16f) return;
+            float w = r.width;
+            float h = r.height;
+            float c = 9f;
+
+            p.fillColor = new Color(0.032f, 0.072f, 0.132f, 0.92f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(c, 1f));
+            p.LineTo(new Vector2(w - c, 1f));
+            p.LineTo(new Vector2(w - 1f, c));
+            p.LineTo(new Vector2(w - 1f, h - c));
+            p.LineTo(new Vector2(w - c, h - 1f));
+            p.LineTo(new Vector2(c, h - 1f));
+            p.LineTo(new Vector2(1f, h - c));
+            p.LineTo(new Vector2(1f, c));
+            p.ClosePath();
+            p.Fill();
+
+            // Halo suave central atrás do produto
+            Vector2 center = new Vector2(w * 0.5f, h * 0.5f);
+            p.fillColor = new Color(haloColor.r, haloColor.g, haloColor.b, 0.14f);
+            p.BeginPath();
+            p.Arc(center, w * 0.40f, 0f, 360f);
+            p.ClosePath();
+            p.Fill();
+
+            p.fillColor = new Color(haloColor.r, haloColor.g, haloColor.b, 0.10f);
+            p.BeginPath();
+            p.Arc(center, w * 0.26f, 0f, 360f);
+            p.ClosePath();
+            p.Fill();
+
+            // Contorno chanfrado ciano/raridade
+            p.strokeColor = new Color(haloColor.r, haloColor.g, haloColor.b, 0.58f);
+            p.lineWidth = 1.3f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(c, 1f));
+            p.LineTo(new Vector2(w - c, 1f));
+            p.LineTo(new Vector2(w - 1f, c));
+            p.LineTo(new Vector2(w - 1f, h - c));
+            p.LineTo(new Vector2(w - c, h - 1f));
+            p.LineTo(new Vector2(c, h - 1f));
+            p.LineTo(new Vector2(1f, h - c));
+            p.LineTo(new Vector2(1f, c));
+            p.ClosePath();
+            p.Stroke();
+        }
+
+        private static void PaintAaaVerdictBanner(Painter2D p, Rect r, Color verdictColor)
+        {
+            if (r.width < 20f || r.height < 12f) return;
+            float w = r.width;
+            float h = r.height;
+            float midX = w * 0.5f;
+
+            // Fundo translúcido suave na cor do veredito
+            p.fillColor = new Color(verdictColor.r, verdictColor.g, verdictColor.b, 0.12f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(0f, 1f));
+            p.LineTo(new Vector2(w, 1f));
+            p.LineTo(new Vector2(w, h - 5f));
+            p.LineTo(new Vector2(0f, h - 5f));
+            p.ClosePath();
+            p.Fill();
+
+            // Linha superior dourado/veredito com brilho central
+            p.strokeColor = new Color(verdictColor.r, verdictColor.g, verdictColor.b, 0.52f);
+            p.lineWidth = 1.1f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(0f, 1f));
+            p.LineTo(new Vector2(w, 1f));
+            p.Stroke();
+
+            // Linha inferior com entalhe central em V (assinatura do 2º Print!)
+            p.strokeColor = new Color(verdictColor.r, verdictColor.g, verdictColor.b, 0.68f);
+            p.lineWidth = 1.15f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(0f, h - 5f));
+            p.LineTo(new Vector2(midX - 6f, h - 5f));
+            p.LineTo(new Vector2(midX, h - 0.5f));
+            p.LineTo(new Vector2(midX + 6f, h - 5f));
+            p.LineTo(new Vector2(w, h - 5f));
+            p.Stroke();
         }
 
         private void PositionHoverTooltip(Vector2 worldPointerPos)
         {
             if (_hoverCompareTooltip == null || _overlay == null) return;
+            _hoverLastPointerPos = worldPointerPos;
             Vector2 local = _overlay.WorldToLocal(worldPointerPos);
-            float maxX = Mathf.Max(320f, _overlay.resolvedStyle.width - 316f);
-            float maxY = Mathf.Max(220f, _overlay.resolvedStyle.height - 260f);
-            _hoverCompareTooltip.style.left = Mathf.Clamp(local.x + 18f, 12f, maxX);
-            _hoverCompareTooltip.style.top = Mathf.Clamp(local.y - 12f, 12f, maxY);
+            float overlayW = _overlay.layout.width > 100f ? _overlay.layout.width : 1920f;
+            float overlayH = _overlay.layout.height > 100f ? _overlay.layout.height : 1080f;
+
+            float tipW = _hoverCompareTooltip.layout.width > 60f
+                ? _hoverCompareTooltip.layout.width
+                : (_hoverCompareTooltip.style.width.value.value > 60f ? _hoverCompareTooltip.style.width.value.value : 448f);
+            float tipH = _hoverCompareTooltip.layout.height > 60f ? _hoverCompareTooltip.layout.height : 360f;
+
+            // Abre à direita do cursor; se não couber, vira limpo para a esquerda!
+            float x = local.x + 22f;
+            if (x + tipW > overlayW - 14f)
+                x = local.x - tipW - 20f;
+            x = Mathf.Clamp(x, 12f, Mathf.Max(12f, overlayW - tipW - 12f));
+
+            float y = Mathf.Clamp(local.y - 24f, 12f, Mathf.Max(12f, overlayH - tipH - 12f));
+            _hoverCompareTooltip.style.left = x;
+            _hoverCompareTooltip.style.top = y;
         }
 
         private void HideHoverComparisonTooltip()
@@ -4128,6 +5118,7 @@ namespace PlanetDiscover.Presentation.UI
         private void BuildRightHeroColumn(VisualElement rightCol)
         {
             rightCol.Clear();
+            rightCol.style.position = Position.Relative;
 
             // Coluna vertical cheia: [identidade no topo] [palco 3D amplo ao centro] [controles de rotação embaixo]
             var pedestalBox = new VisualElement { name = "hero_preview_box" };
@@ -4362,6 +5353,30 @@ namespace PlanetDiscover.Presentation.UI
                 case EquipmentRarityTier.UltraLegendary: return new Color(0.32f, 0.06f, 0.16f, 0.90f);
                 case EquipmentRarityTier.Unique:         return new Color(0.34f, 0.27f, 0.07f, 0.94f);
                 default:                                 return new Color(0.06f, 0.12f, 0.22f, 0.72f);
+            }
+        }
+
+        private static Color GetNeonInventoryBorderColor(ItemDefinition def)
+        {
+            if (def == null)
+                return new Color(0.18f, 0.92f, 1.00f, 1.00f);
+
+            switch (def.RarityTier)
+            {
+                case EquipmentRarityTier.Unique:
+                    return new Color(0.14f, 1.00f, 0.90f, 1.00f); // Turquesa Prismático Neon
+                case EquipmentRarityTier.UltraLegendary:
+                    return new Color(1.00f, 0.30f, 0.44f, 1.00f); // Carmesim Solar Neon
+                case EquipmentRarityTier.Legendary:
+                    return new Color(1.00f, 0.84f, 0.22f, 1.00f); // Ouro Solar Neon
+                case EquipmentRarityTier.Epic:
+                    return new Color(0.84f, 0.34f, 1.00f, 1.00f); // Magenta-Violeta Neon
+                case EquipmentRarityTier.Rare:
+                    return new Color(0.22f, 0.74f, 1.00f, 1.00f); // Azul Elétrico Neon
+                default:
+                    if (def.Category == ItemCategory.Consumable)
+                        return new Color(0.18f, 0.94f, 1.00f, 0.95f); // Ciano Neon vivo para poções/consumíveis
+                    return new Color(0.24f, 0.88f, 1.00f, 0.86f);     // Ciano Neon nítido sobre fundo preto
             }
         }
 

@@ -236,11 +236,22 @@ namespace PlanetDiscover.Presentation
                 FloatingDamageNumberSystem.Spawn(HeroPos + Vector3.up * 2.2f, 0, DamagePopupKind.Status, false, false, "Golpe furtivo ×2");
         }
 
-        /// <summary>Gancho do ApplyDamageToParty: Protect -33% (ataques dos monstros do mapa são físicos).</summary>
-        private int ModifyIncomingPartyDamage(CombatUnitState unit, int dmg)
+        /// <summary>Gancho do ApplyDamageToParty: Protect -33% + Sintonia Vital Planetária (-35% ao elemento do planeta atual).</summary>
+        private int ModifyIncomingPartyDamage(CombatUnitState unit, int dmg, ElementType incomingElement = ElementType.Physical)
         {
             if (unit == null || dmg <= 0) return dmg;
-            float m = MapStatusRules.IncomingDamageMultiplier(unit.Statuses, true);
+            bool isPhysical = incomingElement == ElementType.Physical;
+            float m = MapStatusRules.IncomingDamageMultiplier(unit.Statuses, isPhysical);
+            if (SpecialCosmicMageClassSystem.IsSpecialCosmicMage(unit))
+            {
+                string pid = Session != null && Session.IsInChapter01KharDun
+                    ? "planet_khardun"
+                    : (Session?.ActivePlanet != null ? Session.ActivePlanet.PlanetId : "planet_khardun");
+                PlanetBiome biome = Session?.ActivePlanet != null ? Session.ActivePlanet.Biome : PlanetBiome.Volcanic;
+                // Em mapas ambientais (ex.: Khar-Dûn vulcânico/denso), a força vital do planeta reduz dano ambiental e físico-terrestre
+                ElementType effectiveEl = incomingElement == ElementType.Physical ? ElementType.Earth : incomingElement;
+                m *= SpecialCosmicMageClassSystem.ComputePlanetaryIncomingDamageMultiplier(unit, effectiveEl, pid, biome);
+            }
             return m < 0.999f ? Mathf.Max(1, Mathf.RoundToInt(dmg * m)) : dmg;
         }
 
@@ -292,8 +303,13 @@ namespace PlanetDiscover.Presentation
         {
             float power = s.PowerMultiplier;
             if (s.Element != ElementType.Physical && Hero != null) power *= MapStatusRules.MagicPowerMultiplier(Hero.Statuses); // Faith +20%
-            if (!SkillHitRules.DoublesVsSlowOrStop(s.Description)) return power;
             var u = EnemyStatus(e, false);
+            if (u != null && string.Equals(s.SkillId, SpecialCosmicMageClassSystem.SkillChain2Id, StringComparison.OrdinalIgnoreCase) &&
+                MapStatusRules.Has(u.Statuses, StatusEffectType.Pressagio))
+            {
+                power *= 1.25f; // Cadeia de Entropia Harmônica: +25% em alvos sob Presságio
+            }
+            if (!SkillHitRules.DoublesVsSlowOrStop(s.Description)) return power;
             if (u != null && (MapStatusRules.Has(u.Statuses, StatusEffectType.Slow) || MapStatusRules.Has(u.Statuses, StatusEffectType.Stop)))
                 return power * 2f; // "DOBRA o dano (2.0x) em alvos sob Slow ou Stop"
             return power;
@@ -307,9 +323,63 @@ namespace PlanetDiscover.Presentation
         private int HeroHitCount(ClassSkillBarSlotData s)
             => SkillHitRules.HitCountForRank(s.Description, Hero != null ? Hero.GetSkillRank(s.SkillId) : 1);
 
+        private float _pressagioAuraTimer;
+
+        /// <summary>
+        /// Passiva "Presságio" do Arconte do Éter: todos os monstros próximos no mapa (raio 11,5 m)
+        /// recebem continuamente o debuff Presságio (-25% DEF Física/Mágica; -15% em Chefes).
+        /// </summary>
+        private void TickPressagioAura(float dt)
+        {
+            _pressagioAuraTimer -= dt;
+            if (_pressagioAuraTimer > 0f) return;
+            _pressagioAuraTimer = 0.35f;
+
+            Vector3? auraOrigin = null;
+            if (Hero != null && !Hero.IsDowned && Hero.CurrentHp > 0 && SpecialCosmicMageClassSystem.IsSpecialCosmicMage(Hero))
+                auraOrigin = HeroPos;
+            else if (PartnerUnit != null && !PartnerUnit.IsDowned && PartnerUnit.CurrentHp > 0 &&
+                     SpecialCosmicMageClassSystem.IsSpecialCosmicMage(PartnerUnit) && _scene != null && _scene.PartnerTransform != null)
+                auraOrigin = _scene.PartnerTransform.position;
+            else if (Session?.PlayerSquad != null)
+            {
+                for (int i = 0; i < Session.PlayerSquad.Count; i++)
+                {
+                    var u = Session.PlayerSquad[i];
+                    if (u != null && !u.IsDowned && u.CurrentHp > 0 && SpecialCosmicMageClassSystem.IsSpecialCosmicMage(u))
+                    {
+                        auraOrigin = HeroPos;
+                        break;
+                    }
+                }
+            }
+
+            if (!auraOrigin.HasValue) return;
+            Vector3 origin = auraOrigin.Value;
+            float radius = SpecialCosmicMageClassSystem.PressagioAuraRadiusMeters;
+
+            for (int i = -1; i < _enemies.Count; i++)
+            {
+                var e = i < 0 ? _boss : _enemies[i];
+                if (!IsAlive(e) || e.T == null) continue;
+                float extraBody = e.IsBoss ? SkillDeliveryRules.BossBodyRadiusMeters : 0f;
+                if (FlatDist(origin, EnemyPos(e)) > radius + extraBody) continue;
+
+                var eu = EnemyStatus(e, true);
+                bool hadBefore = MapStatusRules.Has(eu.Statuses, StatusEffectType.Pressagio);
+                MapStatusRules.ApplyOrRefresh(eu.Statuses, StatusEffectType.Pressagio, SpecialCosmicMageClassSystem.PressagioRefreshSeconds);
+                if (!hadBefore)
+                {
+                    StatusPopupText(EnemyPos(e), "Presságio", Mathf.Min(e.Height, 3.2f) + 0.65f);
+                    SkillStatusApplied?.Invoke("passiva_pressagio", StatusEffectType.Pressagio, EnemyPos(e));
+                }
+            }
+        }
+
         /// <summary>Tick dos status (antes do TickEnemies): DoT/regen por tick (4 s = 1 turno), Doom, CC nos inimigos, Haste no herói.</summary>
         private void TickMapStatuses(float dt)
         {
+            TickPressagioAura(dt);
             var hero = Hero;
             TickPartyStatus(hero, _scene.HeroTransform, dt);
             TickPartyStatus(PartnerUnit, _scene.PartnerTransform, dt);
@@ -586,7 +656,14 @@ namespace PlanetDiscover.Presentation
             if (e.IsBoss)
             {
                 var brain = e.Boss.Brain;
-                int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, brain.Level, offense, brain.DefensePower, crit, arcMult, power);
+                var bu = EnemyStatus(e, false);
+                bool isMag = element != ElementType.Physical;
+                float defMult = bu != null
+                    ? (isMag ? MapStatusRules.MagicDefenseMultiplierForRank(bu.Statuses, StatusTargetRank.Boss)
+                             : MapStatusRules.DefenseMultiplierForRank(bu.Statuses, StatusTargetRank.Boss))
+                    : 1f;
+                int effDef = Math.Max(0, (int)Math.Round(brain.DefensePower * defMult));
+                int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, brain.Level, offense, effDef, crit, arcMult, power);
                 return Math.Max(1, (int)Math.Round(raw * heightMult)); // mesma conta do Brain.TakeDamage
             }
             return CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, e.Level, offense, e.Def, crit, heightMult * arcMult, power);

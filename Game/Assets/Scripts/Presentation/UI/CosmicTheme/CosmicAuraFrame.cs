@@ -43,6 +43,9 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Só aura + borda neon + gemas, sem o vidro: para caixas que já têm arte (imagem de fundo do Flow).</summary>
         public bool FrameOnly { get => _frameOnly; set { _frameOnly = value; Dirty(); } }
         private bool _frameOnly;
+        /// <summary>Fundo obsidiana bem escuro (quase preto) sem a faixa cinza clara de reflexo no topo.</summary>
+        public bool DeepObsidianFill { get => _deepObsidianFill; set { _deepObsidianFill = value; Dirty(); } }
+        private bool _deepObsidianFill;
         public VisualElement Owner => _owner;
 
         public CosmicSkin(CosmicSurface surface, Color accent, float seed = 0f)
@@ -161,11 +164,20 @@ namespace PlanetDiscover.Presentation.UI
 
         private void DrawGlassFill(Painter2D p2, Rect r, float t, float pulse)
         {
-            Color top = CosmicTheme.GlassTop, bot = CosmicTheme.GlassBottom;
+            Color top = _deepObsidianFill ? new Color(0.009f, 0.012f, 0.022f, 0.97f) : CosmicTheme.GlassTop;
+            Color bot = _deepObsidianFill ? new Color(0.004f, 0.006f, 0.013f, 0.99f) : CosmicTheme.GlassBottom;
             if (_surface == CosmicSurface.Badge)
             {
-                top = Color.Lerp(top, _accent * 0.32f, 0.45f); top.a = 0.88f;
-                bot = Color.Lerp(bot, _accent * 0.22f, 0.45f); bot.a = 0.90f;
+                if (_deepObsidianFill)
+                {
+                    top = Color.Lerp(top, _accent * 0.14f, 0.28f); top.a = 0.95f;
+                    bot = Color.Lerp(bot, _accent * 0.08f, 0.28f); bot.a = 0.97f;
+                }
+                else
+                {
+                    top = Color.Lerp(top, _accent * 0.32f, 0.45f); top.a = 0.88f;
+                    bot = Color.Lerp(bot, _accent * 0.22f, 0.45f); bot.a = 0.90f;
+                }
             }
             // Gradiente vertical em fatias.
             const int slices = 10;
@@ -244,8 +256,9 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            // Reflexo de vidro no topo + rim light interno.
-            DrawSheen(p2, r, 0.42f, 0.040f + 0.02f * _hover);
+            // Reflexo de vidro no topo + rim light interno (omitido no modo DeepObsidianFill para manter preto limpo sem faixa cinza).
+            if (!_deepObsidianFill)
+                DrawSheen(p2, r, 0.42f, 0.040f + 0.02f * _hover);
             p2.strokeColor = CosmicTheme.WithAlpha(_accent, 0.12f + 0.08f * _hover);
             p2.lineWidth = 6f;
             StrokePoly(p2, _poly);

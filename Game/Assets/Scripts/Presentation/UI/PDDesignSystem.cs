@@ -640,6 +640,8 @@ namespace PlanetDiscover.Presentation.UI
         public static void HarmonizePanelTree(VisualElement root)
         {
             if (root == null) return;
+            if (root.ClassListContains("pd-shop-clean") || root.Q(className: "pd-shop-clean") != null)
+                return;
 
             // 0) Luz ambiental bem suave atrás de qualquer modal/backdrop registrado (1×, idempotente)
             if (root.ClassListContains("pd-modal-backdrop") || root.ClassListContains("pd-fullscreen-modal-overlay"))

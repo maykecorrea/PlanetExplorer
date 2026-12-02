@@ -70,7 +70,8 @@ namespace PlanetDiscover.Core.Combat
         Doom = 30,       // Sentença (3 turnos -> 0 HP)
         Toad = 31,       // Mutação (anfíbio, sem skills)
         Undead = 32,     // Necro-Vírus (curas causam dano)
-        Atheist = 33     // Corte de Sinal (força Sintonia = 0)
+        Atheist = 33,    // Corte de Sinal (força Sintonia = 0)
+        Pressagio = 34   // Presságio (-25% Defesa Física e -25% Defesa Mágica; aura da Classe Especial Arconte do Éter)
     }
 
     public enum TargetShape
@@ -663,6 +664,53 @@ namespace PlanetDiscover.Core.Combat
         }
 
         public bool IsSkillOnCooldown(string skillId) => GetSkillCooldown(skillId) > 0.01f;
+
+        /// <summary>
+        /// Retorna true se o personagem possuir QUALQUER habilidade/magia em cooldown (> 0,05s).
+        /// Regra anti-exploit: impede retirar o personagem da party ativa ou trocar de classe enquanto houver recarga ativa.
+        /// </summary>
+        public bool HasAnySkillOnCooldown()
+        {
+            if (SkillCooldowns == null || SkillCooldowns.Count == 0) return false;
+            for (int i = 0; i < SkillCooldowns.Count; i++)
+            {
+                if (SkillCooldowns[i] != null && SkillCooldowns[i].RemainingSeconds > 0.05f)
+                    return true;
+            }
+            return false;
+        }
+
+        public bool GetLongestActiveCooldown(out string skillId, out float remainingSeconds)
+        {
+            skillId = "";
+            remainingSeconds = 0f;
+            if (SkillCooldowns == null || SkillCooldowns.Count == 0) return false;
+            for (int i = 0; i < SkillCooldowns.Count; i++)
+            {
+                var c = SkillCooldowns[i];
+                if (c != null && c.RemainingSeconds > remainingSeconds && c.RemainingSeconds > 0.05f)
+                {
+                    remainingSeconds = c.RemainingSeconds;
+                    skillId = c.SkillId ?? "";
+                }
+            }
+            return remainingSeconds > 0.05f;
+        }
+
+        public static string FormatCooldownDuration(float remainingSeconds)
+        {
+            if (remainingSeconds <= 0.05f) return "0s";
+            if (remainingSeconds >= 60f)
+            {
+                int total = (int)Math.Ceiling(remainingSeconds);
+                int mins = total / 60;
+                int secs = total % 60;
+                return $"{mins}m{secs:00}s";
+            }
+            return remainingSeconds >= 10f
+                ? $"{(int)Math.Ceiling(remainingSeconds)}s"
+                : $"{remainingSeconds:0.0}s";
+        }
 
         public void SetSkillCooldown(string skillId, float seconds)
         {
@@ -1657,6 +1705,15 @@ namespace PlanetDiscover.Core.Combat
 
         static JobCatalog()
         {
+            // Registra as habilidades da Classe Especial Secreta (Arconte do Éter) no JobCatalog oficial
+            var specialSkills = SpecialCosmicMageClassSystem.BuildJobCatalogSkills();
+            for (int s = 0; s < specialSkills.Count; s++)
+            {
+                var sp = specialSkills[s];
+                if (sp != null && !Skills.Exists(x => string.Equals(x.Id, sp.Id, StringComparison.OrdinalIgnoreCase)))
+                    Skills.Add(sp);
+            }
+
             // Regra universal: TODA habilidade ativa não-básica (heróis e monstros!) possui Cooldown escalonado pela força.
             for (int i = 0; i < Skills.Count; i++)
             {

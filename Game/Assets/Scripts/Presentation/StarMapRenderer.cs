@@ -107,6 +107,13 @@ namespace PlanetDiscover.Presentation
         private Transform _universalLightHalo;
         private readonly List<Transform> _universalLightRays = new List<Transform>();
 
+        // Planeta Secreto ("Santuário do Éter" — revelado ao juntar os 5/5 pedaços do Mapa Cósmico)
+        private GameObject _secretPlanetPivotGo;
+        private GameObject _secretPlanetOrbitRingGo;
+        private Transform _secretPlanetOrbitalScannerRing;
+        private readonly List<Transform> _secretPlanetPlasmaRibbons = new List<Transform>();
+        private bool _secretPlanetUnlocked;
+
         private readonly Dictionary<string, GameObject> _planetRoots = new Dictionary<string, GameObject>();
         private readonly List<OrbitingBody> _orbitingBodies = new List<OrbitingBody>();
 
@@ -378,6 +385,10 @@ namespace PlanetDiscover.Presentation
                     orbitLineColor: new Color(0.45f, 0.62f, 0.88f, 0.14f),
                     navigablePlanetId: null);
             }
+
+            // 1.3) Planeta Secreto ("Santuário do Éter") — usa a malha esculpida planet_secret_aether.fbx
+            //      + o kit oficial de 7 texturas compartilhadas (REGRA: Exterior = Interior!)
+            SpawnSecretPlanetOnStarMap(_phase1LocalSystemRoot, _localSunTransform, _secretPlanetUnlocked);
 
             // Marcador da Nave no planeta atual + Anel de seleção dourado (acompanham os planetas em movimento!)
             BuildShipAndSelectionMarkers(_phase1LocalSystemRoot);
@@ -1012,6 +1023,149 @@ namespace PlanetDiscover.Presentation
             return mat;
         }
 
+        /// <summary>
+        /// Revela ou oculta o Planeta Secreto ("Santuário do Éter") no Mapa Estelar
+        /// (ativado automaticamente quando o jogador completa 5/5 pedaços do Mapa Cósmico).
+        /// </summary>
+        public void SetSecretPlanetUnlocked(bool unlocked)
+        {
+            _secretPlanetUnlocked = unlocked;
+            if (_secretPlanetPivotGo != null) _secretPlanetPivotGo.SetActive(unlocked);
+            if (_secretPlanetOrbitRingGo != null) _secretPlanetOrbitRingGo.SetActive(unlocked);
+        }
+
+        private void SpawnSecretPlanetOnStarMap(Transform parent, Transform sunRef, bool initiallyVisible)
+        {
+            _secretPlanetPlasmaRibbons.Clear();
+            const float orbitRadius = 56.5f;
+            const float eccentricity = 0.08f;
+            const float inclinationDeg = 11.5f;
+            const float planetScale = 1.88f;
+
+            var ringGo = new GameObject("OrbitRing_SecretPlanetAether");
+            ringGo.transform.SetParent(parent, false);
+            var lr = ringGo.AddComponent<LineRenderer>();
+            lr.useWorldSpace = false;
+            lr.loop = true;
+            lr.positionCount = 72;
+            lr.startWidth = 0.12f;
+            lr.endWidth = 0.12f;
+            lr.material = _lineMat;
+            Color orbitCol = new Color(0.84f, 0.48f, 1.00f, 0.42f);
+            lr.startColor = orbitCol;
+            lr.endColor = orbitCol;
+            for (int i = 0; i < 72; i++)
+            {
+                float a = (i / 72f) * Mathf.PI * 2f;
+                lr.SetPosition(i, EvaluateKeplerianOrbitPosition(orbitRadius, eccentricity, inclinationDeg, a));
+            }
+            _secretPlanetOrbitRingGo = ringGo;
+
+            var pivot = new GameObject("SecretPlanet_Aether_OrbitPivot").transform;
+            pivot.SetParent(parent, false);
+            _secretPlanetPivotGo = pivot.gameObject;
+
+            var tiltHolder = new GameObject("AxialTilt").transform;
+            tiltHolder.SetParent(pivot, false);
+            tiltHolder.localRotation = Quaternion.Euler(0f, 0f, 18.5f);
+
+            GameObject visual = null;
+            var prefab = Resources.Load<GameObject>(SecretPlanetBiomeRegistry.ModelResourcePath);
+            if (prefab != null)
+            {
+                visual = Instantiate(prefab, tiltHolder);
+                visual.name = "SecretPlanet_Aether_Mesh";
+            }
+            if (visual == null)
+            {
+                visual = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                visual.name = "SecretPlanet_Aether_FallbackSphere";
+                SafeDestroy(visual.GetComponent<Collider>());
+                visual.transform.SetParent(tiltHolder, false);
+                visual.transform.localScale = Vector3.one * 2.0f;
+            }
+
+            Material surfaceMat = SecretPlanetMaterialFactory.CreateExteriorMaterial(sunRef, _litTemplate);
+            foreach (var r in visual.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++) mats[i] = surfaceMat;
+                r.sharedMaterials = mats;
+            }
+
+            visual.transform.localPosition = Vector3.zero;
+            visual.transform.localRotation = Quaternion.identity;
+            visual.transform.localScale = visual.transform.localScale * planetScale;
+
+            // Halo atmosférico Fresnel violeta-dourado
+            var secretLook = new PlanetSurfaceLook
+            {
+                TextureIndex = 12,
+                AtmosphereColor = new Color(0.78f, 0.44f, 1.00f, 1f),
+                AtmospherePower = 2.6f,
+                AtmosphereIntensity = 1.48f
+            };
+            Material atmoMat = AttachAtmosphereHalo(tiltHolder, visual, secretLook, sunRef, planetScale);
+
+            // 2 Faixas de Chamas de Plasma Cósmico giratórias (textura compartilhada secret_planet_plasma_ribbon)
+            Mesh bandMesh = SecretPlanetMaterialFactory.BuildOpenCylinderRibbonMesh(radius: 1.24f * planetScale, height: 0.66f * planetScale, segments: 56);
+            for (int b = 0; b < 2; b++)
+            {
+                var ribGo = new GameObject($"SecretPlanet_PlasmaRibbon_{b + 1}");
+                ribGo.transform.SetParent(tiltHolder, false);
+                ribGo.transform.localRotation = b == 0
+                    ? Quaternion.Euler(24f, -30f, 14f)
+                    : Quaternion.Euler(-28f, 45f, -22f);
+                var mf = ribGo.AddComponent<MeshFilter>();
+                mf.sharedMesh = bandMesh;
+                var mr = ribGo.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = SecretPlanetMaterialFactory.CreatePlasmaRibbonMaterial(
+                    scrollSpeedU: b == 0 ? 0.16f : -0.12f,
+                    intensity: b == 0 ? 2.10f : 1.55f);
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                _secretPlanetPlasmaRibbons.Add(ribGo.transform);
+            }
+
+            // Anel Orbital Holográfico Dourado-Ciano (textura compartilhada secret_planet_orbital_ring)
+            var scanRing = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            scanRing.name = "SecretPlanet_OrbitalScannerRing";
+            SafeDestroy(scanRing.GetComponent<Collider>());
+            scanRing.transform.SetParent(tiltHolder, false);
+            scanRing.transform.localPosition = Vector3.zero;
+            scanRing.transform.localRotation = Quaternion.Euler(72f, -14f, 0f);
+            scanRing.transform.localScale = Vector3.one * (3.35f * planetScale);
+            var scanMr = scanRing.GetComponent<MeshRenderer>();
+            scanMr.sharedMaterial = SecretPlanetMaterialFactory.CreateOrbitalRingMaterial(1.75f);
+            scanMr.shadowCastingMode = ShadowCastingMode.Off;
+            scanMr.receiveShadows = false;
+            _secretPlanetOrbitalScannerRing = scanRing.transform;
+
+            var col = pivot.gameObject.AddComponent<SphereCollider>();
+            col.radius = Mathf.Max(2.2f, planetScale * 1.25f);
+            var tag = pivot.gameObject.AddComponent<PlanetMarkerTag>();
+            tag.PlanetId = SecretPlanetBiomeRegistry.SecretPlanetId;
+
+            _planetRoots[SecretPlanetBiomeRegistry.SecretPlanetId] = pivot.gameObject;
+            _orbitingBodies.Add(new OrbitingBody
+            {
+                Pivot = pivot,
+                SpinTransform = visual.transform,
+                SunReference = sunRef,
+                PlanetMaterial = surfaceMat,
+                AtmosphereMaterial = atmoMat,
+                SemiMajorAxis = orbitRadius,
+                Eccentricity = eccentricity,
+                InclinationDeg = inclinationDeg,
+                CurrentAngleRad = 2.65f,
+                AngularSpeedRadPerSec = ComputeKeplerianAngularSpeed(orbitRadius, 8.8f),
+                AxialSpinDegPerSec = 9.5f,
+                NavigablePlanetId = SecretPlanetBiomeRegistry.SecretPlanetId
+            });
+
+            SetSecretPlanetUnlocked(initiallyVisible);
+        }
+
         private void BuildRadiantSun(
             Transform parent,
             string sunName,
@@ -1256,6 +1410,15 @@ namespace PlanetDiscover.Presentation
 
             if (_localSunCorona != null) _localSunCorona.Rotate(Vector3.up, 8f * dt, Space.Self);
             if (_galacticSunCorona != null) _galacticSunCorona.Rotate(Vector3.up, 5f * dt, Space.Self);
+
+            if (_secretPlanetOrbitalScannerRing != null && _secretPlanetOrbitalScannerRing.gameObject.activeInHierarchy)
+                _secretPlanetOrbitalScannerRing.Rotate(Vector3.forward, -14f * dt, Space.Self);
+            for (int sr = 0; sr < _secretPlanetPlasmaRibbons.Count; sr++)
+            {
+                var rib = _secretPlanetPlasmaRibbons[sr];
+                if (rib != null && rib.gameObject.activeInHierarchy)
+                    rib.Rotate(Vector3.up, (sr % 2 == 0 ? 18f : -13.5f) * dt, Space.Self);
+            }
 
             // Atualiza nave orbitando o planeta atual e anel de seleção no planeta clicado
             if (_shipMarker != null && !string.IsNullOrEmpty(_currentPlanetId) && _planetRoots.TryGetValue(_currentPlanetId, out var curGo) && curGo != null)

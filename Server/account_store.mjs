@@ -7,6 +7,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import argon2 from 'argon2';
+import { sendPasswordRecoveryEmail } from './resend_email.mjs';
+
+export const PASSWORD_RESET_TTL_MS = 15 * 60 * 1000;          // 15 minutos
+export const PASSWORD_RESET_MAX_ATTEMPTS = 5;
 
 export const SESSION_REMEMBER_MS = 30 * 24 * 60 * 60 * 1000; // 30 dias
 export const SESSION_SHORT_MS = 12 * 60 * 60 * 1000;         // 12 horas
@@ -146,12 +150,25 @@ export function migrateAccountsSchema(db) {
     db.exec(`
       CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_email ON accounts(email COLLATE NOCASE) WHERE email IS NOT NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_steam_id ON accounts(steam_id) WHERE steam_id IS NOT NULL;
+      CREATE TABLE IF NOT EXISTS password_resets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        email TEXT NOT NULL,
+        code_salt TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        used_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_pwreset_account ON password_resets(account_id);
+      CREATE INDEX IF NOT EXISTS idx_pwreset_email ON password_resets(email COLLATE NOCASE);
     `);
   });
   tx();
 }
 
-export function createAccountStore(db, { now = () => new Date() } = {}) {
+export function createAccountStore(db, { now = () => new Date(), sendEmail = sendPasswordRecoveryEmail } = {}) {
   const hashLimit = createSemaphore(2);
   let dummyHashPromise = null;
   const dummyHash = () => (dummyHashPromise ??= argon2.hash('pd-dummy-password-for-timing', ARGON_OPTS));
@@ -173,6 +190,13 @@ export function createAccountStore(db, { now = () => new Date() } = {}) {
     delSessByAcc: db.prepare('DELETE FROM sessions WHERE account_id = ?'),
     touchSess: db.prepare('UPDATE sessions SET last_used_at = ? WHERE id = ?'),
     purgeExpired: db.prepare('DELETE FROM sessions WHERE expires_at <= ?'),
+    delResetByAcc: db.prepare('DELETE FROM password_resets WHERE account_id = ?'),
+    insReset: db.prepare(`INSERT INTO password_resets (account_id, email, code_salt, code_hash, attempts, created_at, expires_at, used_at)
+                          VALUES (?, ?, ?, ?, 0, ?, ?, NULL)`),
+    latestResetByAcc: db.prepare('SELECT * FROM password_resets WHERE account_id = ? AND used_at IS NULL ORDER BY id DESC LIMIT 1'),
+    bumpResetAttempts: db.prepare('UPDATE password_resets SET attempts = attempts + 1 WHERE id = ?'),
+    markResetUsed: db.prepare('UPDATE password_resets SET used_at = ? WHERE id = ?'),
+    purgeExpiredResets: db.prepare('DELETE FROM password_resets WHERE expires_at <= ?'),
     listSaves: db.prepare('SELECT slot, version, size_bytes, updated_at FROM saves WHERE account_id = ? ORDER BY slot'),
     countSaves: db.prepare('SELECT COUNT(*) AS n FROM saves WHERE account_id = ?'),
     getSave: db.prepare('SELECT * FROM saves WHERE account_id = ? AND slot = ?'),
@@ -413,8 +437,116 @@ export function createAccountStore(db, { now = () => new Date() } = {}) {
       return { status: 200, body: { ok: true, deleted: true } };
     },
 
+    async requestPasswordReset(body = {}) {
+      const id = loginIdentifier(body);
+      if (!id) {
+        return { status: 400, body: { ok: false, error: 'Informe o e-mail ou usuário da sua conta.', code: 'identifier_required' } };
+      }
+
+      const isEmail = id.includes('@');
+      if (isEmail && (id.length > MAX_EMAIL_LEN || !EMAIL_RE.test(normalizeEmail(id)))) {
+        return { status: 400, body: { ok: false, error: 'E-mail inválido. Exemplo: nome@exemplo.com', code: 'invalid_email' } };
+      }
+
+      const row = isEmail
+        ? q.accByEmail.get(normalizeEmail(id))
+        : q.accByNorm.get(normalizeUsername(id));
+
+      // Resposta neutra quando não encontrado (evita enumeração de contas), mas avisa se conta antiga não tem e-mail.
+      if (!row) {
+        return {
+          status: 200,
+          body: { ok: true, message: 'Se a conta possuir e-mail cadastrado, enviamos um código de 6 dígitos para sua caixa de entrada.' },
+        };
+      }
+      if (!row.email) {
+        return {
+          status: 400,
+          body: { ok: false, error: 'Esta conta ainda não tem um e-mail vinculado para recuperação.', code: 'no_email_linked' },
+        };
+      }
+
+      const code = String(crypto.randomInt(100000, 1000000));
+      const salt = crypto.randomBytes(16).toString('hex');
+      const codeHash = sha256Hex(`${salt}|${code}`);
+      const created = now();
+      const expires = new Date(created.getTime() + PASSWORD_RESET_TTL_MS);
+
+      const tx = db.transaction(() => {
+        q.delResetByAcc.run(row.id);
+        q.insReset.run(row.id, row.email, salt, codeHash, created.toISOString(), expires.toISOString());
+      });
+      tx();
+
+      const sent = await sendEmail({
+        to: row.email,
+        username: row.username,
+        code,
+        expiresMinutes: Math.round(PASSWORD_RESET_TTL_MS / 60000),
+      });
+
+      if (!sent || !sent.ok) {
+        q.delResetByAcc.run(row.id);
+        return {
+          status: 502,
+          body: { ok: false, error: sent?.error || 'Não foi possível enviar o e-mail de recuperação agora.', code: 'email_send_failed' },
+        };
+      }
+
+      return {
+        status: 200,
+        body: { ok: true, message: 'Código de recuperação enviado! Verifique seu e-mail (e a caixa de spam).' },
+      };
+    },
+
+    async resetPasswordWithCode(body = {}) {
+      const id = loginIdentifier(body);
+      const code = String(body?.code ?? '').replace(/\s+/g, '').trim();
+      const newPassword = String(body?.newPassword ?? '');
+
+      if (!id) return { status: 400, body: { ok: false, error: 'Informe o e-mail ou usuário.', code: 'identifier_required' } };
+      if (!/^\d{6}$/.test(code)) return { status: 400, body: { ok: false, error: 'Informe o código de 6 dígitos enviado por e-mail.', code: 'invalid_code' } };
+      const pwErr = validatePassword(newPassword);
+      if (pwErr) return { status: 400, body: { ok: false, error: pwErr, code: 'invalid_password' } };
+
+      const row = id.includes('@')
+        ? q.accByEmail.get(normalizeEmail(id))
+        : q.accByNorm.get(normalizeUsername(id));
+      if (!row) return { status: 400, body: { ok: false, error: 'Código inválido ou expirado.', code: 'invalid_code' } };
+
+      const resetRow = q.latestResetByAcc.get(row.id);
+      const nowIso = iso();
+      if (!resetRow || resetRow.expires_at <= nowIso || resetRow.attempts >= PASSWORD_RESET_MAX_ATTEMPTS) {
+        return { status: 400, body: { ok: false, error: 'Código inválido ou expirado. Solicite um novo código.', code: 'code_expired' } };
+      }
+
+      const attemptHash = sha256Hex(`${resetRow.code_salt}|${code}`);
+      const aBuf = Buffer.from(attemptHash, 'hex');
+      const bBuf = Buffer.from(resetRow.code_hash, 'hex');
+      const match = aBuf.length === bBuf.length && crypto.timingSafeEqual(aBuf, bBuf);
+      if (!match) {
+        q.bumpResetAttempts.run(resetRow.id);
+        return { status: 400, body: { ok: false, error: 'Código incorreto. Verifique o e-mail e tente novamente.', code: 'invalid_code' } };
+      }
+
+      const hash = await hashLimit(() => argon2.hash(newPassword, ARGON_OPTS));
+      const tx = db.transaction(() => {
+        q.setPw.run(hash, nowIso, row.id);
+        q.markResetUsed.run(nowIso, resetRow.id);
+        q.delSessByAcc.run(row.id);
+      });
+      tx();
+
+      return {
+        status: 200,
+        body: { ok: true, message: 'Senha redefinida com sucesso! Você já pode entrar com sua nova senha.', account: publicAccount(row) },
+      };
+    },
+
     purgeExpiredSessions() {
-      return q.purgeExpired.run(iso()).changes;
+      const t = iso();
+      q.purgeExpiredResets.run(t);
+      return q.purgeExpired.run(t).changes;
     },
   };
 }
@@ -532,6 +664,27 @@ export function createAccountHttpHandler(store, { trustProxy = false, limiter = 
         if (!rAll.allowed) { limited(res, rAll); return true; }
         const out = await store.login(body);
         if (out.status === 200) limiter.reset(`login-user:${ip}:${userKey}`);
+        send(res, out.status, out.body);
+        return true;
+      }
+
+      if (method === 'POST' && pathname === '/api/account/forgot-password') {
+        const body = await readJsonBody(req, MAX_AUTH_BODY);
+        const idKey = normalizeUsername(loginIdentifier(body)).slice(0, 64);
+        const rIp = limiter.hit(`pwreset-ip:${ip}`, 6, 15 * 60 * 1000);
+        const rId = limiter.hit(`pwreset-id:${idKey}`, 3, 15 * 60 * 1000);
+        if (!rIp.allowed) { limited(res, rIp); return true; }
+        if (!rId.allowed) { limited(res, rId); return true; }
+        const out = await store.requestPasswordReset(body);
+        send(res, out.status, out.body);
+        return true;
+      }
+
+      if (method === 'POST' && pathname === '/api/account/reset-password') {
+        const body = await readJsonBody(req, MAX_AUTH_BODY);
+        const rIp = limiter.hit(`pwreset-confirm-ip:${ip}`, 12, 15 * 60 * 1000);
+        if (!rIp.allowed) { limited(res, rIp); return true; }
+        const out = await store.resetPasswordWithCode(body);
         send(res, out.status, out.body);
         return true;
       }

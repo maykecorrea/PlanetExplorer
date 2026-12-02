@@ -247,14 +247,14 @@
     border-color: #D4AF37;
 }
 
-/* Grade Tetris 10x8 */
+/* Grade Tetris 10x8 — Fundo Preto Puro (#000000) com Bordas Neon Destacadas */
 .pd-tetris-grid {
     display: flex;
     flex-direction: column;
-    background-color: rgba(6, 9, 16, 0.92);
-    border-width: 1px;
-    border-color: rgba(212, 175, 55, 0.45);
-    border-radius: 4px;
+    background-color: #000000;
+    border-width: 1.5px;
+    border-color: rgba(41, 235, 255, 0.78);
+    border-radius: 6px;
     padding: 4px;
     align-self: center;
 }
@@ -268,10 +268,10 @@
     width: 38px;
     height: 38px;
     margin: 1px;
-    background-color: rgba(18, 28, 48, 0.7);
+    background-color: #000000;
     border-width: 1px;
-    border-color: rgba(56, 82, 128, 0.5);
-    border-radius: 2px;
+    border-color: rgba(41, 224, 255, 0.44);
+    border-radius: 4px;
     justify-content: center;
     align-items: center;
 }

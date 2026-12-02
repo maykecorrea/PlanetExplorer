@@ -35,13 +35,18 @@ namespace PlanetDiscover.Editor
             if (!norm.StartsWith(PlanetTexturesFolder, StringComparison.OrdinalIgnoreCase)) return;
 
             var importer = (TextureImporter)assetImporter;
+            bool isSecretPack = norm.IndexOf("/SecretPlanet/", StringComparison.OrdinalIgnoreCase) >= 0;
             bool isNormal = norm.EndsWith("_normal.png", StringComparison.OrdinalIgnoreCase);
+            bool isLinearMask = norm.EndsWith("_mask.png", StringComparison.OrdinalIgnoreCase)
+                             || norm.EndsWith("_ao_cavity.png", StringComparison.OrdinalIgnoreCase);
+            bool isTransparentVfx = norm.EndsWith("_ribbon.png", StringComparison.OrdinalIgnoreCase)
+                                 || norm.EndsWith("_ring.png", StringComparison.OrdinalIgnoreCase);
 
             importer.mipmapEnabled = true;
             importer.filterMode = FilterMode.Trilinear;
             importer.anisoLevel = 16;
             importer.wrapModeU = TextureWrapMode.Repeat;
-            importer.wrapModeV = TextureWrapMode.Clamp;
+            importer.wrapModeV = isSecretPack ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
             importer.maxTextureSize = 2048;
 
             if (isNormal)
@@ -55,13 +60,35 @@ namespace PlanetDiscover.Editor
                 importer.wrapModeU = TextureWrapMode.Repeat;
                 importer.wrapModeV = TextureWrapMode.Repeat;
             }
+            else if (isLinearMask)
+            {
+                importer.textureType = TextureImporterType.Default;
+                importer.sRGBTexture = false;
+                importer.alphaIsTransparency = false;
+                importer.textureCompression = TextureImporterCompression.CompressedHQ;
+                importer.crunchedCompression = false;
+                importer.compressionQuality = 100;
+                importer.wrapModeU = TextureWrapMode.Repeat;
+                importer.wrapModeV = TextureWrapMode.Repeat;
+            }
+            else if (isTransparentVfx)
+            {
+                importer.textureType = TextureImporterType.Default;
+                importer.sRGBTexture = true;
+                importer.alphaIsTransparency = true;
+                importer.textureCompression = TextureImporterCompression.CompressedHQ;
+                importer.crunchedCompression = false;
+                importer.compressionQuality = 100;
+                importer.wrapModeU = TextureWrapMode.Repeat;
+                importer.wrapModeV = TextureWrapMode.Clamp;
+            }
             else
             {
                 importer.textureType = TextureImporterType.Default;
                 importer.sRGBTexture = true;
                 importer.textureCompression = TextureImporterCompression.Compressed;
-                importer.crunchedCompression = true;
-                importer.compressionQuality = 85;
+                importer.crunchedCompression = !isSecretPack;
+                importer.compressionQuality = isSecretPack ? 100 : 85;
             }
         }
     }

@@ -99,77 +99,87 @@ namespace PlanetDiscover.Presentation.UI
                 _panelRoot.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
             }
 
-            // Véu espacial sutil para manter legibilidade AAA do painel cósmico central
+            // Véu espacial bem escuro para manter contraste preto profundo e legibilidade AAA do painel central
             var scrim = new VisualElement { name = "LanguageBackdropScrim", pickingMode = PickingMode.Ignore };
             scrim.style.position = Position.Absolute;
             scrim.style.left = 0;
             scrim.style.top = 0;
             scrim.style.right = 0;
             scrim.style.bottom = 0;
-            scrim.style.backgroundColor = new Color(0.015f, 0.022f, 0.058f, 0.72f);
+            scrim.style.backgroundColor = new Color(0.005f, 0.007f, 0.016f, 0.88f);
             _panelRoot.Add(scrim);
 
             _card = CosmicUi.Panel(CosmicTheme.Cyan, "StartupLanguageCard");
+            var cardSkin = CosmicSkin.Get(_card);
+            if (cardSkin != null) cardSkin.DeepObsidianFill = true;
             _card.focusable = true;
-            _card.style.width = 720;
-            _card.style.maxWidth = Length.Percent(92);
+            _card.style.width = 860;
+            _card.style.minHeight = 640;
+            _card.style.maxWidth = Length.Percent(94);
+            _card.style.maxHeight = Length.Percent(92);
             _card.style.flexDirection = FlexDirection.Column;
+            _card.style.justifyContent = Justify.SpaceBetween;
             _card.style.alignItems = Align.Stretch;
-            CosmicUi.SetPadding(_card, CosmicTheme.Space16, CosmicTheme.Space16);
+            _card.style.paddingTop = 28;
+            _card.style.paddingBottom = 26;
+            _card.style.paddingLeft = 32;
+            _card.style.paddingRight = 32;
 
             // Logo oficial (ou título cósmico com brilho caso a textura não esteja carregada)
             var logoTex = _ui.LoadPanelArt("logo_planet_discover_title");
             if (logoTex != null)
             {
                 var logo = new Image { image = logoTex, scaleMode = ScaleMode.ScaleToFit };
-                logo.style.height = 84;
-                logo.style.width = Length.Percent(72);
+                logo.style.height = 96;
+                logo.style.width = Length.Percent(70);
                 logo.style.alignSelf = Align.Center;
-                logo.style.marginBottom = CosmicTheme.Space8;
+                logo.style.marginTop = 4;
+                logo.style.marginBottom = 14;
                 _card.Add(logo);
             }
             else
             {
-                var brand = CosmicUi.Title("PLANET DISCOVER", CosmicTheme.Gold, 28);
+                var brand = CosmicUi.Title("PLANET DISCOVER", CosmicTheme.Gold, 30);
                 brand.style.unityTextAlign = TextAnchor.MiddleCenter;
-                brand.style.marginBottom = CosmicTheme.Space8;
+                brand.style.marginTop = 4;
+                brand.style.marginBottom = 14;
                 _card.Add(brand);
             }
 
-            var heading = CosmicUi.Title("SELECIONE SEU IDIOMA  ·  SELECT YOUR LANGUAGE", CosmicTheme.TextTitle, 18);
+            var heading = CosmicUi.Title("SELECIONE SEU IDIOMA  ·  SELECT YOUR LANGUAGE", CosmicTheme.TextTitle, 19);
             heading.style.unityTextAlign = TextAnchor.MiddleCenter;
-            heading.style.marginBottom = CosmicTheme.Space8;
+            heading.style.marginBottom = 12;
             _card.Add(heading);
 
             var topDivider = CosmicUi.Divider(CosmicTheme.Gold, 12f);
-            topDivider.style.marginBottom = CosmicTheme.Space16;
+            topDivider.style.marginBottom = 22;
             _card.Add(topDivider);
 
             // Cartões principais em destaque: Português (BR) e English (EN)
             var primaryRow = new VisualElement { name = "PrimaryLanguageRow" };
             primaryRow.style.flexDirection = FlexDirection.Row;
             primaryRow.style.justifyContent = Justify.SpaceBetween;
-            primaryRow.style.marginBottom = CosmicTheme.Space16;
+            primaryRow.style.marginBottom = 24;
 
-            primaryRow.Add(BuildPrimaryLanguageCard(GameLanguage.BR, marginRight: CosmicTheme.Space12));
+            primaryRow.Add(BuildPrimaryLanguageCard(GameLanguage.BR, marginRight: 18f));
             primaryRow.Add(BuildPrimaryLanguageCard(GameLanguage.EN, marginRight: 0f));
             _card.Add(primaryRow);
 
             // Demais idiomas suportados pelo jogo
             var otherHeader = new Label("OUTROS IDIOMAS  ·  OTHER LANGUAGES");
             otherHeader.style.fontSize = CosmicTheme.FontSmall;
-            otherHeader.style.letterSpacing = 1.4f;
+            otherHeader.style.letterSpacing = 1.6f;
             otherHeader.style.color = CosmicTheme.TextMuted;
             otherHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
             otherHeader.style.unityTextAlign = TextAnchor.MiddleCenter;
-            otherHeader.style.marginBottom = CosmicTheme.Space8;
+            otherHeader.style.marginBottom = 12;
             _card.Add(otherHeader);
 
             var secondaryRow = new VisualElement { name = "SecondaryLanguageRow" };
             secondaryRow.style.flexDirection = FlexDirection.Row;
             secondaryRow.style.flexWrap = Wrap.Wrap;
             secondaryRow.style.justifyContent = Justify.Center;
-            secondaryRow.style.marginBottom = CosmicTheme.Space16;
+            secondaryRow.style.marginBottom = 20;
 
             for (int i = 0; i < SecondaryLanguages.Length; i++)
                 secondaryRow.Add(BuildSecondaryLanguageChip(SecondaryLanguages[i]));
@@ -177,15 +187,19 @@ namespace PlanetDiscover.Presentation.UI
 
             // Faixa de status mostrando o vídeo de abertura vinculado ao idioma selecionado
             var statusBox = new VisualElement { name = "LinkedOpeningVideoBanner" };
-            statusBox.style.marginBottom = CosmicTheme.Space16;
-            CosmicUi.SetPadding(statusBox, CosmicTheme.Space8, CosmicTheme.Space12);
-            CosmicSkin.Attach(statusBox, CosmicSurface.Badge, CosmicTheme.Cyan).Chamfer = CosmicTheme.ChamferBadge;
+            statusBox.style.minHeight = 44;
+            statusBox.style.justifyContent = Justify.Center;
+            statusBox.style.marginBottom = 22;
+            CosmicUi.SetPadding(statusBox, 12f, 18f);
+            var statusSkin = CosmicSkin.Attach(statusBox, CosmicSurface.Badge, CosmicTheme.Cyan);
+            statusSkin.Chamfer = CosmicTheme.ChamferBadge;
+            statusSkin.DeepObsidianFill = true;
 
             _statusLabel = new Label(OpeningVideoCatalog.GetOpeningLinkedStatus(SelectedLanguage))
             {
                 name = "LinkedOpeningVideoLabel"
             };
-            _statusLabel.style.fontSize = CosmicTheme.FontBody;
+            _statusLabel.style.fontSize = 13.5f;
             _statusLabel.style.color = CosmicTheme.TextBody;
             _statusLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
             _statusLabel.style.whiteSpace = WhiteSpace.Normal;
@@ -197,8 +211,9 @@ namespace PlanetDiscover.Presentation.UI
                 OpeningVideoCatalog.GetConfirmButtonLabel(SelectedLanguage),
                 CosmicTheme.Gold,
                 ConfirmSelection,
-                height: 48f);
+                height: 56f);
             _confirmBtn.name = "BtnConfirmStartupLanguage";
+            _confirmBtn.style.marginTop = 2;
             _confirmBtnLabel = _confirmBtn.Q<Label>("BtnLabel");
             _card.Add(_confirmBtn);
 
@@ -217,14 +232,16 @@ namespace PlanetDiscover.Presentation.UI
             card.style.flexDirection = FlexDirection.Column;
             card.style.alignItems = Align.Center;
             card.style.justifyContent = Justify.Center;
-            card.style.minHeight = 132;
+            card.style.minHeight = 160;
             card.style.marginRight = marginRight;
-            CosmicUi.SetPadding(card, CosmicTheme.Space16, CosmicTheme.Space16);
-            CosmicSkin.Attach(card, CosmicSurface.Badge, CosmicTheme.Cyan).Chamfer = CosmicTheme.ChamferButton;
+            CosmicUi.SetPadding(card, 22f, 20f);
+            var primarySkin = CosmicSkin.Attach(card, CosmicSurface.Badge, CosmicTheme.Cyan);
+            primarySkin.Chamfer = CosmicTheme.ChamferButton;
+            primarySkin.DeepObsidianFill = true;
             CosmicUi.AddHoverAura(card, pressScale: true);
 
             var badge = CosmicUi.Badge(OpeningVideoCatalog.GetLanguageBadgeCode(lang), CosmicTheme.Cyan, out _, size: 12);
-            badge.style.marginBottom = CosmicTheme.Space8;
+            badge.style.marginBottom = 12;
             badge.pickingMode = PickingMode.Ignore;
             card.Add(badge);
 
@@ -233,18 +250,18 @@ namespace PlanetDiscover.Presentation.UI
                 name = "LangCardTitle_" + lang,
                 pickingMode = PickingMode.Ignore
             };
-            title.style.fontSize = CosmicTheme.FontName;
+            title.style.fontSize = 20;
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
             title.style.color = CosmicTheme.TextTitle;
             title.style.unityTextAlign = TextAnchor.MiddleCenter;
-            title.style.marginBottom = CosmicTheme.Space4;
+            title.style.marginBottom = 8;
             card.Add(title);
 
             var desc = new Label(OpeningVideoCatalog.GetLanguageVideoSummary(lang))
             {
                 pickingMode = PickingMode.Ignore
             };
-            desc.style.fontSize = CosmicTheme.FontSmall;
+            desc.style.fontSize = 12.5f;
             desc.style.color = CosmicTheme.TextMuted;
             desc.style.unityTextAlign = TextAnchor.MiddleCenter;
             desc.style.whiteSpace = WhiteSpace.Normal;
@@ -269,12 +286,14 @@ namespace PlanetDiscover.Presentation.UI
             chip.style.flexDirection = FlexDirection.Row;
             chip.style.alignItems = Align.Center;
             chip.style.justifyContent = Justify.Center;
-            chip.style.minWidth = 112;
-            chip.style.marginLeft = CosmicTheme.Space4;
-            chip.style.marginRight = CosmicTheme.Space4;
-            chip.style.marginBottom = CosmicTheme.Space8;
-            CosmicUi.SetPadding(chip, CosmicTheme.Space8, CosmicTheme.Space12);
-            CosmicSkin.Attach(chip, CosmicSurface.Badge, CosmicTheme.Cyan).Chamfer = CosmicTheme.ChamferBadge;
+            chip.style.minWidth = 128;
+            chip.style.marginLeft = 5;
+            chip.style.marginRight = 5;
+            chip.style.marginBottom = 10;
+            CosmicUi.SetPadding(chip, 10f, 14f);
+            var chipSkin = CosmicSkin.Attach(chip, CosmicSurface.Badge, CosmicTheme.Cyan);
+            chipSkin.Chamfer = CosmicTheme.ChamferBadge;
+            chipSkin.DeepObsidianFill = true;
             CosmicUi.AddHoverAura(chip, pressScale: true);
 
             var lbl = new Label($"{OpeningVideoCatalog.GetLanguageBadgeCode(lang)} · {OpeningVideoCatalog.GetLanguageNativeName(lang)}")

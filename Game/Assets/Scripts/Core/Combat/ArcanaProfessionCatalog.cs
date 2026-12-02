@@ -62,6 +62,7 @@ namespace PlanetDiscover.Core.Combat
     public static class ArcanaProfessionCatalog
     {
         private static readonly List<ArcanaProfessionProfile> _profiles = new List<ArcanaProfessionProfile>();
+        private static readonly List<ArcanaProfessionProfile> _specialProfiles = new List<ArcanaProfessionProfile>();
         private static readonly Dictionary<string, ArcanaProfessionProfile> _byId =
             new Dictionary<string, ArcanaProfessionProfile>(StringComparer.OrdinalIgnoreCase);
         private static bool _initialized;
@@ -69,6 +70,11 @@ namespace PlanetDiscover.Core.Combat
         public static IReadOnlyList<ArcanaProfessionProfile> AllProfiles
         {
             get { EnsureInitialized(); return _profiles; }
+        }
+
+        public static IReadOnlyList<ArcanaProfessionProfile> SpecialProfiles
+        {
+            get { EnsureInitialized(); return _specialProfiles; }
         }
 
         public static ArcanaProfessionProfile GetProfile(string classId)
@@ -274,6 +280,10 @@ namespace PlanetDiscover.Core.Combat
         {
             EnsureInitialized();
             if (unit == null || string.IsNullOrEmpty(classId)) return false;
+            // Regra anti-exploit: não pode trocar de classe/profissão enquanto houver qualquer magia em recarga!
+            if (!string.Equals(unit.ArcanaClassId, classId, StringComparison.OrdinalIgnoreCase) &&
+                unit.HasAnySkillOnCooldown())
+                return false;
             var def = AetherChroniclesCatalog.GetClass(classId);
             var prof = GetProfile(classId);
             if (def == null || prof == null) return false;
@@ -421,6 +431,11 @@ namespace PlanetDiscover.Core.Combat
                 "CEIFADOR DO ABISMO", "DOMÍNIO DA MATÉRIA ESCURA",
                 hp: 268, mp: 112, atk: 58, mag: 46, def: 31, spd: 19,
                 rAtk: 100, rDef: 88, rMob: 86, rCtrl: 88, rEne: 92, rDiff: 96);
+
+            // ==================== CLASSE ESPECIAL SECRETA (PLANETA DO MAPA CÓSMICO) ====================
+            var specialProf = SpecialCosmicMageClassSystem.BuildProfessionProfile();
+            _specialProfiles.Add(specialProf);
+            _byId[specialProf.ClassId] = specialProf;
         }
 
         private static void Add(

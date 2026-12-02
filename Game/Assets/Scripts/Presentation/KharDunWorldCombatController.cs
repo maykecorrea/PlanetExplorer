@@ -1009,7 +1009,14 @@ namespace PlanetDiscover.Presentation
             {
                 var brain = e.Boss.Brain;
                 if (brain.IsVanishedInSpecial) { _scene.Toast("O Colosso sumiu para lançar o Bolão de Luz! CORRA PARA FORA DO CÍRCULO!"); return; }
-                int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, brain.Level, offense, brain.DefensePower, crit, arcMult, power);
+                var bu = EnemyStatus(e, false);
+                bool isMag = element != ElementType.Physical;
+                float defMult = bu != null
+                    ? (isMag ? MapStatusRules.MagicDefenseMultiplierForRank(bu.Statuses, StatusTargetRank.Boss)
+                             : MapStatusRules.DefenseMultiplierForRank(bu.Statuses, StatusTargetRank.Boss))
+                    : 1f;
+                int effDef = Math.Max(0, (int)Math.Round(brain.DefensePower * defMult));
+                int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, brain.Level, offense, effDef, crit, arcMult, power);
                 dealt = brain.TakeDamage(raw, heroY, eY); // altura aplicada dentro do Brain
                 e.Hp = brain.CurrentHp;
                 _bossEngaged = true;

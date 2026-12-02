@@ -438,8 +438,9 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
+            var tieredHealSpec = CombatEarlyGameBalanceSystem.GetHealingPotionSpec(itemId);
             bool needHp = def.HealHp > 0 && target.CurrentHp < target.MaxHp;
-            bool needMp = def.RestoreMp > 0 && target.CurrentMp < target.MaxMp;
+            bool needMp = (def.RestoreMp > 0 || (tieredHealSpec != null && tieredHealSpec.ManaPercentPerSecond > 0f)) && target.CurrentMp < target.MaxMp;
             bool needCt = def.CtBoost > 0f && target.ChargeTime < 100f;
             if (!needHp && !needMp && !needCt && !target.CanBeRevived)
             {
@@ -448,7 +449,6 @@ namespace PlanetDiscover.Core.Items
             }
 
             // Regra estrita: se já estiver sob efeito de qualquer poção de cura contínua (VitalityRegen), bloqueia outro uso do mesmo tipo sem consumir!
-            var tieredHealSpec = CombatEarlyGameBalanceSystem.GetHealingPotionSpec(itemId);
             if (tieredHealSpec != null && target.IsAlive && !target.CanBeRevived && target.ActivePotionBuffs != null)
             {
                 var existingHeal = target.ActivePotionBuffs.Find(b => b != null && b.Category == PotionBuffCategory.VitalityRegen && b.RemainingSeconds > 0f);
@@ -485,9 +485,27 @@ namespace PlanetDiscover.Core.Items
                 }
                 else if (tieredHealSpec != null)
                 {
-                    // Poção de Vida em % da Vida Máxima por segundo (T1=3.5%/s .. T6=14.5%/s) + 1º tick imediato!
-                    int firstTick = Math.Max(1, (int)Math.Round(target.MaxHp * tieredHealSpec.HealPercentPerSecond));
-                    target.CurrentHp = Math.Min(target.MaxHp, target.CurrentHp + firstTick);
+                    // Poção de Vida: recupera % HP Máx/s + % Mana Máx/s (T1 = 1%/s por 15s = 15% Mana total, subindo por Tier T1..T6!)
+                    int firstHpTick = Math.Max(1, (int)Math.Round(target.MaxHp * tieredHealSpec.HealPercentPerSecond));
+                    target.CurrentHp = Math.Min(target.MaxHp, target.CurrentHp + firstHpTick);
+
+                    float mpCarry = 0f;
+                    if (tieredHealSpec.ManaPercentPerSecond > 0f && target.MaxMp > 0)
+                    {
+                        float firstMpExact = target.MaxMp * tieredHealSpec.ManaPercentPerSecond;
+                        int firstMpInt = (int)Math.Floor(firstMpExact + 1e-4f);
+                        mpCarry = Math.Max(0f, firstMpExact - firstMpInt);
+                        if (firstMpInt > 0 && target.CurrentMp < target.MaxMp)
+                            target.CurrentMp = Math.Min(target.MaxMp, target.CurrentMp + firstMpInt);
+                    }
+
+                    float hpRem = Math.Max(0f, tieredHealSpec.DurationSeconds - 1f);
+                    float mpRem = tieredHealSpec.ManaPercentPerSecond > 0f
+                        ? Math.Max(0f, tieredHealSpec.ManaDurationSeconds - 1f)
+                        : 0f;
+                    float totalDur = Math.Max(tieredHealSpec.DurationSeconds, tieredHealSpec.ManaDurationSeconds);
+                    float maxRem = Math.Max(1f, Math.Max(hpRem, mpRem));
+
                     if (target.ActivePotionBuffs == null)
                         target.ActivePotionBuffs = new List<ActivePotionBuff>();
                     target.ActivePotionBuffs.RemoveAll(b => b.Category == PotionBuffCategory.VitalityRegen && b.Tier <= tieredHealSpec.Tier);
@@ -497,10 +515,15 @@ namespace PlanetDiscover.Core.Items
                         Name = tieredHealSpec.DisplayName,
                         Category = PotionBuffCategory.VitalityRegen,
                         Tier = tieredHealSpec.Tier,
-                        RemainingSeconds = Math.Max(1f, tieredHealSpec.DurationSeconds - 1f),
-                        TotalSeconds = tieredHealSpec.DurationSeconds,
+                        RemainingSeconds = maxRem,
+                        TotalSeconds = totalDur,
                         RemainingCombats = 1,
-                        RegenHpPercentPerSecond = tieredHealSpec.HealPercentPerSecond
+                        RegenHpPercentPerSecond = tieredHealSpec.HealPercentPerSecond,
+                        RegenMpPercentPerSecond = tieredHealSpec.ManaPercentPerSecond,
+                        RegenMpCarryBuffer = mpCarry,
+                        UsesSplitRegenTimers = true,
+                        HpRegenRemainingSeconds = hpRem,
+                        MpRegenRemainingSeconds = mpRem
                     });
                 }
                 else

@@ -78,7 +78,7 @@ namespace PlanetDiscover.Core.Items
                 TargetSlot = candidate.EquipSlot,
                 TargetSlotDisplayName = candidate.EquipSlot != EquipmentSlot.None
                     ? EquipmentManager.GetSlotDisplayName(candidate.EquipSlot)
-                    : candidate.Category.ToString(),
+                    : GetCategoryDisplayNamePtBr(candidate.Category),
                 IsEquippable = candidate.EquipSlot != EquipmentSlot.None && candidate.EquipSlot != EquipmentSlot.Backpack,
                 TotalWeightKg = Math.Max(0f, candidate.Weight) * qty,
                 SellPriceSovereigns = Math.Max(1, (int)Math.Round(candidate.BasePrice * 0.25f))
@@ -98,7 +98,7 @@ namespace PlanetDiscover.Core.Items
             {
                 report.Verdict = ItemComparisonVerdict.NotEquippable;
                 report.VerdictLabel = candidate.IsMedicalSupply || PotionBuffSystem.IsBuffPotion(candidate.Id)
-                    ? "CONSUMÍVEL (CLIQUE DUPLO P/ USAR)"
+                    ? "CONSUMÍVEL (CLIQUE DIREITO OU 2× PARA DETALHES)"
                     : "ITEM / RECURSO NA BOLSA";
                 return report;
             }
@@ -155,6 +155,23 @@ namespace PlanetDiscover.Core.Items
             }
 
             return report;
+        }
+
+        private static string GetCategoryDisplayNamePtBr(ItemCategory category)
+        {
+            switch (category)
+            {
+                case ItemCategory.Seed:          return "Semente";
+                case ItemCategory.Crop:          return "Colheita";
+                case ItemCategory.AnimalProduct: return "Produto Animal";
+                case ItemCategory.Ore:           return "Minério";
+                case ItemCategory.MonsterDrop:   return "Espólio de Monstro";
+                case ItemCategory.Consumable:    return "Consumível";
+                case ItemCategory.Equipment:     return "Equipamento";
+                case ItemCategory.ShipPart:      return "Componente de Nave";
+                case ItemCategory.Food:          return "Alimento";
+                default:                         return "Recurso";
+            }
         }
 
         private static EquipmentSlot ResolveBestCompareSlot(EquipmentSlot slot, CombatUnitState unit)

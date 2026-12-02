@@ -123,6 +123,9 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(ExclusivePanelId.LanguageSelection, ui.ActivePanel);
                 Assert.IsTrue(ui.IsBlockingFrontendScreenOpen);
                 Assert.IsNotNull(CosmicSkin.Get(panel.ModalCard), "Cartão deve usar pele cósmica chanfrada.");
+                Assert.IsTrue(CosmicSkin.Get(panel.ModalCard).DeepObsidianFill, "Fundo do modal de idioma deve usar obsidiana bem escura sem faixa cinza.");
+                Assert.GreaterOrEqual(panel.ModalCard.style.width.value.value, 840f, "Modal de idioma deve ter largura confortável.");
+                Assert.GreaterOrEqual(panel.ModalCard.style.minHeight.value.value, 620f, "Modal de idioma deve ter altura confortável.");
                 Assert.IsNotNull(CosmicSkin.Get(panel.ConfirmButton), "Botão confirmar deve usar energia cósmica.");
 
                 panel.SelectLanguage(GameLanguage.EN);

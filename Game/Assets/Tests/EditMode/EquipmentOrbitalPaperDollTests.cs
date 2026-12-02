@@ -76,12 +76,25 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(panel.Q("equip_set_bonus_panel"));
                 Assert.IsNotNull(panel.Q("equip_resistances_footer"));
 
-                // Gaveta contextual ao selecionar um espaço (ex.: Cabeça)
+                // Gaveta contextual ao selecionar um espaço (ex.: Cabeça) — abre à direita, em cima da área do 3D!
                 modal.SelectOrbitalEquipmentSlot(EquipmentSlot.Headpiece, enableContextualFilter: true);
                 Assert.IsTrue(modal.IsEquipFilterBySlotActive);
                 Assert.AreEqual(EquipmentSlot.Headpiece, modal.SelectedEquipSlot);
-                Assert.IsNotNull(panel.Q("equip_contextual_inventory"));
-                Assert.IsNotNull(panel.Q("equip_bag_card_eq_head_cocar_tech"));
+                var rightCol = panel.Q("character_hero_showcase_column");
+                Assert.IsNotNull(rightCol.Q("equip_contextual_inventory"), "Modal de equipar deve abrir na coluna direita sobre a imagem 3D.");
+                Assert.IsNotNull(rightCol.Q("equip_bag_card_eq_head_cocar_tech"));
+
+                // Modal esquerdo mais compacto lateralmente + Espada do Destino inicial cadastrada com miniatura e status
+                var leftCol = panel.Q("character_sidebar_content");
+                Assert.LessOrEqual(leftCol.style.maxWidth.value.value, 760f, "Largura lateral da aba de Equipamentos deve ficar mais compacta.");
+                var starterSword = ItemCatalog.Get("wpn_espada_do_destino");
+                Assert.IsNotNull(starterSword, "Espada do Destino inicial deve estar cadastrada no ItemCatalog.");
+                Assert.Greater(starterSword.BonusAtk, 0, "Espada do Destino deve conceder bônus real de ATQ.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(starterSword.ThumbnailResourcePath), "Miniatura da Espada do Destino deve existir em Resources.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.EquipArtRoot + "row_frame_empty"));
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.EquipArtRoot + "row_frame_equipped_gold"));
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.EquipArtRoot + "row_frame_equipped_cyan"));
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.EquipArtRoot + "silhouette_weapon"));
 
                 // 100% PT-BR sem vazamento de inglês
                 foreach (var te in panel.Query<TextElement>().ToList())

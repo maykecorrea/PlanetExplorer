@@ -213,7 +213,21 @@ namespace PlanetDiscover.Presentation.UI
                 if (showToggle)
                 {
                     bool selectedIsActive = session.IsUnitActiveInParty(_unit.UnitId);
-                    _partyActiveToggleBtn.text = selectedIsActive ? "COLOCAR EM RESERVA" : "ATIVAR NO GRUPO";
+                    float remCd = 0f;
+                    bool lockedByCooldown = selectedIsActive && _unit.GetLongestActiveCooldown(out _, out remCd);
+                    if (lockedByCooldown)
+                    {
+                        string cdStr = CombatUnitState.FormatCooldownDuration(remCd);
+                        _partyActiveToggleBtn.text = $"🔒 EM RECARGA ({cdStr})";
+                        _partyActiveToggleBtn.tooltip = $"Não é possível retirar do grupo enquanto houver magia em recarga ({cdStr}).";
+                    }
+                    else
+                    {
+                        _partyActiveToggleBtn.text = selectedIsActive ? "COLOCAR EM RESERVA" : "ATIVAR NO GRUPO";
+                        _partyActiveToggleBtn.tooltip = selectedIsActive
+                            ? "Move este personagem para a reserva (OFF)."
+                            : "Ativa este personagem na party.";
+                    }
                     PDDesignSystem.ApplyButtonStyle(
                         _partyActiveToggleBtn,
                         selectedIsActive ? PDButtonStyle.Neutral : PDButtonStyle.Sapphire,

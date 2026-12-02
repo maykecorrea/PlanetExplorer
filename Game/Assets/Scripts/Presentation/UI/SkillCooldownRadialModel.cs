@@ -49,10 +49,15 @@ namespace PlanetDiscover.Presentation.UI
             IsOnCooldown = false;
         }
 
-        /// <summary>Texto do contador: "12s" acima de 10 s, "3,4s"/"3.4s" (cultura atual) abaixo — igual ao HUD antigo.</summary>
+        /// <summary>Texto do contador: "4m59s" acima de 60 s, "12s" entre 10–59 s, "3,4s"/"3.4s" abaixo de 10 s.</summary>
         public static string FormatRemaining(float remainingSeconds)
         {
             if (remainingSeconds <= 0f) return "";
+            if (remainingSeconds >= 60f)
+            {
+                int total = (int)Math.Ceiling(remainingSeconds);
+                return $"{total / 60}m{total % 60:00}s";
+            }
             return remainingSeconds >= 10f
                 ? $"{(int)Math.Ceiling(remainingSeconds)}s"
                 : $"{remainingSeconds:0.0}s";

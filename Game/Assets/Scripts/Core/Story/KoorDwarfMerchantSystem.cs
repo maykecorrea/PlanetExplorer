@@ -40,12 +40,61 @@ namespace PlanetDiscover.Core.Story
     {
         public const float GlobalSellBackRatio = 0.25f; // Regra oficial do Mayke: vendedor sempre compra por 25% do preço que custa comprar!
         public const float BuybackMarkupMultiplier = 1.05f; // Regra oficial: Buy Back custa +5% acima do valor recebido na venda!
+        public const int MaxAffinityLevel = 5;
 
         public string NpcId = "npc_generic_merchant";
         public string DisplayName = "Comerciante";
         public float BuyMarkupMultiplier = 1.0f;
+        public int AffinityXp = 0;
         public List<MerchantStockEntry> Stock = new List<MerchantStockEntry>();
         public List<MerchantBuybackEntry> BuybackItems = new List<MerchantBuybackEntry>();
+
+        private static readonly int[] AffinityThresholds = { 0, 500, 2000, 6000, 15000 };
+        private static readonly int[] AffinityDiscountPercents = { 0, 5, 10, 15, 20 };
+
+        public int AffinityLevel
+        {
+            get
+            {
+                int lv = 1;
+                for (int i = 1; i < AffinityThresholds.Length; i++)
+                {
+                    if (AffinityXp >= AffinityThresholds[i]) lv = i + 1;
+                }
+                return lv;
+            }
+        }
+
+        public int AffinityDiscountPercent => AffinityDiscountPercents[Math.Max(0, Math.Min(AffinityDiscountPercents.Length - 1, AffinityLevel - 1))];
+
+        public int NextAffinityDiscountPercent => AffinityLevel < AffinityDiscountPercents.Length
+            ? AffinityDiscountPercents[AffinityLevel]
+            : AffinityDiscountPercents[AffinityDiscountPercents.Length - 1];
+
+        public float GetAffinityProgress01()
+        {
+            int lv = AffinityLevel;
+            if (lv >= AffinityThresholds.Length) return 1f;
+            int curBase = AffinityThresholds[lv - 1];
+            int nextReq = AffinityThresholds[lv];
+            int span = Math.Max(1, nextReq - curBase);
+            return Math.Max(0f, Math.Min(1f, (float)(AffinityXp - curBase) / span));
+        }
+
+        public int GetEffectiveBuyUnitPrice(MerchantStockEntry entry)
+        {
+            if (entry == null) return 0;
+            int raw = entry.MerchantUnitPrice;
+            int discPct = AffinityDiscountPercent;
+            if (discPct <= 0) return raw;
+            return Math.Max(1, (int)Math.Ceiling(raw * (1.0 - discPct / 100.0)));
+        }
+
+        public void RecordTradeAffinity(int sovereignsVolume)
+        {
+            if (sovereignsVolume > 0)
+                AffinityXp = Math.Min(1000000, AffinityXp + sovereignsVolume);
+        }
 
         public static int ComputeBuybackUnitPrice(int soldUnitSovereigns)
         {
@@ -143,7 +192,8 @@ namespace PlanetDiscover.Core.Story
                 return false;
             }
 
-            totalCostGold = entry.MerchantUnitPrice * quantity;
+            int unitPrice = GetEffectiveBuyUnitPrice(entry);
+            totalCostGold = unitPrice * quantity;
             if (inventory.Gold < totalCostGold)
             {
                 message = $"Soberanos insuficientes ({totalCostGold} Soberanos necessários).";
@@ -159,6 +209,7 @@ namespace PlanetDiscover.Core.Story
             inventory.Gold -= totalCostGold;
             if (isLimited)
                 entry.RemainingStock -= quantity;
+            RecordTradeAffinity(totalCostGold);
 
             string stockInfo = isLimited ? $" (restam {entry.RemainingStock}/{entry.MaxStock})" : " (estoque ilimitado)";
             message = $"Comprou {quantity}× {entry.DisplayName} de {DisplayName} por {totalCostGold} Soberanos{stockInfo}.";
@@ -201,6 +252,7 @@ namespace PlanetDiscover.Core.Story
             int unitSell = ComputeSellValue(def.BasePrice);
             goldReceived = unitSell * quantity;
             inventory.Gold += goldReceived;
+            RecordTradeAffinity(goldReceived);
 
             // Registra na 3ª aba BUY BACK (+5% para recomprar enquanto estiver na Nave!)
             if (BuybackItems == null) BuybackItems = new List<MerchantBuybackEntry>();

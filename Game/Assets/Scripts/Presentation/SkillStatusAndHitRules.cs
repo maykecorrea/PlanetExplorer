@@ -88,6 +88,8 @@ namespace PlanetDiscover.Presentation
             {
                 switch (t)
                 {
+                    case StatusEffectType.Pressagio:
+                        return 1.0f; // Aura de Presságio afeta TODOS os monstros do mapa próximos, inclusive Chefes!
                     case StatusEffectType.Poison: case StatusEffectType.Burn: case StatusEffectType.Slow:
                     case StatusEffectType.Blind: case StatusEffectType.Silence:
                         return 0.5f;
@@ -218,7 +220,28 @@ namespace PlanetDiscover.Presentation
         }
 
         public static float AttackMultiplier(List<ActiveStatusEffect> list) => Has(list, StatusEffectType.Berserk) ? BerserkAtkMultiplier : 1f;
-        public static float DefenseMultiplier(List<ActiveStatusEffect> list) => Has(list, StatusEffectType.Berserk) ? BerserkDefMultiplier : 1f;
+        public static float DefenseMultiplier(List<ActiveStatusEffect> list) => DefenseMultiplierForRank(list, StatusTargetRank.Common);
+
+        /// <summary>Multiplicador de Defesa Física (Berserk -25% + Presságio -25% comuns/Generais ou -15% Boss).</summary>
+        public static float DefenseMultiplierForRank(List<ActiveStatusEffect> list, StatusTargetRank rank)
+        {
+            float m = Has(list, StatusEffectType.Berserk) ? BerserkDefMultiplier : 1f;
+            if (Has(list, StatusEffectType.Pressagio))
+                m *= rank == StatusTargetRank.Boss
+                    ? SpecialCosmicMageClassSystem.PressagioBossDefMultiplier
+                    : SpecialCosmicMageClassSystem.PressagioPhysicalDefMultiplier;
+            return m;
+        }
+
+        /// <summary>Multiplicador de Defesa Mágica (Presságio -25% comuns/Generais ou -15% Boss).</summary>
+        public static float MagicDefenseMultiplierForRank(List<ActiveStatusEffect> list, StatusTargetRank rank)
+        {
+            if (!Has(list, StatusEffectType.Pressagio)) return 1f;
+            return rank == StatusTargetRank.Boss
+                ? SpecialCosmicMageClassSystem.PressagioBossDefMultiplier
+                : SpecialCosmicMageClassSystem.PressagioMagicDefMultiplier;
+        }
+
         public static float MagicPowerMultiplier(List<ActiveStatusEffect> list) => Has(list, StatusEffectType.Faith) ? FaithMagicMultiplier : 1f;
 
         /// <summary>Undead: cura vira dano (valor negativo = dano).</summary>

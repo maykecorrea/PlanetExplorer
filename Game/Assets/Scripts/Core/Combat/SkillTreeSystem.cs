@@ -156,7 +156,11 @@ namespace PlanetDiscover.Core.Combat
                 ["anu_cocoon_break"] = ("Cocoon Break", "Explosive upward slash in a frontal arc dealing heavy damage, Knockback and Slow. (CD 20s)"),
                 ["anu_divine_resonance"] = ("Divine Gene Resonance", "Cyan-emerald healing pulse restoring HP to the hero and nearby allies while cleansing a debuff. (CD 25s)"),
                 ["anu_judgment"] = ("Judgment of ANU", "Signature Weapon Skill (1000 TP): 3 swift stellar slashes amplified by Destiny Shards. (CD 40s)"),
-                ["anu_cosmic_butterfly"] = ("Cosmic Butterfly Spiral", "ANU Ultimate (2000 TP): unfurls prismatic wings devastating nearby foes and granting Haste + Regen to the Party. (CD 75s)")
+                ["anu_cosmic_butterfly"] = ("Cosmic Butterfly Spiral", "ANU Ultimate (2000 TP): unfurls prismatic wings devastating nearby foes and granting Haste + Regen to the Party. (CD 75s)"),
+                ["eter_campo_gravidade"] = ("Terrestrial Resonance Field", "Ground AoE spell: opens a spiritual-scientific mandala pulsing Cosmic damage and Slow. (CD 14s)"),
+                ["eter_corrente_astral"] = ("Astral Chain", "Chain spell: spiritual-quantum arc ricocheting across up to 5 nearby enemies. (CD 16s)"),
+                ["eter_cadeia_entropia"] = ("Harmonic Entropy Chain", "Advanced chain spell: bounces across up to 6 enemies applying Omen (-25% Phys/Mag DEF) and dealing bonus damage to marked foes. (CD 24s)"),
+                ["eter_meteoro_dual"] = ("Meteor of Light and Darkness", "Single-target Supreme Spell (Monster & Boss Killer): hurls a colossal Light-and-Darkness meteor directly onto 1 marked enemy. 5-minute cooldown (300s).")
             };
 
         public static IReadOnlyList<SkillTreeNodeDefinition> AllNodes
@@ -258,6 +262,28 @@ namespace PlanetDiscover.Core.Combat
                         existingP.RequiredLevel = Math.Max(1, psk.RequiredLevel);
                         ApplyProtagonistTreePlacement(existingP, i);
                         existingP.ThumbnailResourcePath = $"Textures/UI/Skills/{ClassSkillBarAndCooldownSystem.ResolveIconKey(psk.Id)}";
+                    }
+                }
+            }
+
+            // 1B. Registrar habilidades da Classe Especial Secreta (Arconte do Éter) na árvore de magias
+            var specialClass = AetherChroniclesCatalog.SpecialCosmicMageClass;
+            if (specialClass != null && specialClass.ActiveSkills != null)
+            {
+                for (int i = 0; i < specialClass.ActiveSkills.Count; i++)
+                {
+                    var ssk = specialClass.ActiveSkills[i];
+                    if (ssk == null || string.IsNullOrEmpty(ssk.Id)) continue;
+                    if (_byId.TryGetValue(ssk.Id, out var existingS))
+                    {
+                        existingS.ArcanaClassId = specialClass.Id;
+                        existingS.RequiredLevel = Math.Max(1, ssk.RequiredLevel);
+                        existingS.TreeRow = i;
+                        existingS.TreeCol = 1;
+                        existingS.IsCapstone = i == specialClass.ActiveSkills.Count - 1;
+                        existingS.PrerequisiteSkillIds.Clear();
+                        if (i > 0) existingS.PrerequisiteSkillIds.Add(specialClass.ActiveSkills[i - 1].Id);
+                        existingS.ThumbnailResourcePath = $"Textures/UI/Skills/{ClassSkillBarAndCooldownSystem.ResolveIconKey(ssk.Id)}";
                     }
                 }
             }

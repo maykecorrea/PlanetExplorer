@@ -102,7 +102,11 @@ namespace PlanetDiscover.Core.Combat
                 ["anu_quebra_casulo"]       = "van_titan_slam",
                 ["anu_ressonancia_cristal"] = "lum_restore",
                 ["anu_julgamento_anu"]      = "leg_orl_trinity_blade",
-                ["anu_espiral_borboleta"]   = "ora_temporal_collapse"
+                ["anu_espiral_borboleta"]   = "ora_temporal_collapse",
+                ["eter_campo_gravidade"]    = "ter_tectonic",
+                ["eter_corrente_astral"]    = "skill_volt_chain",
+                ["eter_cadeia_entropia"]    = "arc_18_espectro_fase",
+                ["eter_meteoro_dual"]       = "skill_meteor_drop"
             };
 
         /// <summary>
@@ -113,7 +117,10 @@ namespace PlanetDiscover.Core.Combat
         {
             if (!string.IsNullOrEmpty(skillId) && BasicZeroCooldownIds.Contains(skillId))
                 return true;
-            if (slotIndex == 0 && mpCost <= 0)
+            // Auditoria de cooldowns: SOMENTE ataques básicos oficiais têm CD 0s.
+            // Habilidades especiais de 0 MP (ex.: Sopros Dracônicos, Lâmina Sanguínea, Impacto Giratório,
+            // Fratura Tectônica, Espelhamento Quântico) NUNCA podem perder o cooldown só por custarem 0 MP!
+            if (string.IsNullOrEmpty(skillId) && slotIndex == 0 && mpCost <= 0)
                 return true;
             return false;
         }
@@ -154,6 +161,11 @@ namespace PlanetDiscover.Core.Combat
                     case "anu_espiral_borboleta":   return 75f;
                     case "skill_first_aid":         return 8f;
                     case "skill_revive_spark":      return 35f;
+                    // Classe Especial Secreta — Arconte do Éter (Espiritual + Cósmico + Científico)
+                    case "eter_campo_gravidade":    return 14f;
+                    case "eter_corrente_astral":    return 16f;
+                    case "eter_cadeia_entropia":    return 24f;
+                    case "eter_meteoro_dual":       return 300f; // 5 minutos exatos (Suprema Mata-Monstro & Boss!)
                 }
             }
 
@@ -319,9 +331,9 @@ namespace PlanetDiscover.Core.Combat
             var leg = AetherChroniclesCatalog.GetLegendary(classId);
             if (leg != null && leg.UniqueSkills != null)
             {
-                // Slot 0 sempre inclui golpe básico livre da classe/lendário se a 1ª skill tiver custo MP > 0
+                // Slot 0 sempre inclui golpe básico livre da classe/lendário se a 1ª skill não for golpe básico livre
                 var entries = new List<ArcanaSkillEntry>();
-                if (leg.UniqueSkills.Count == 0 || leg.UniqueSkills[0].MpCost > 0)
+                if (leg.UniqueSkills.Count == 0 || !IsBasicFreeSkill(leg.UniqueSkills[0].Id))
                 {
                     entries.Add(new ArcanaSkillEntry
                     {
@@ -340,15 +352,15 @@ namespace PlanetDiscover.Core.Combat
                 return slots;
             }
 
-            // 2. Classe do Protagonista (`herdeiro_anu`) ou uma das 22 Classes Arcanas
+            // 2. Classe do Protagonista (`herdeiro_anu`), Classe Especial Secreta (`arconte_eter`) ou uma das 22 Classes Arcanas
             var arc = AetherChroniclesCatalog.GetClass(classId) ?? AetherChroniclesCatalog.ProtagonistClass;
             if (arc != null && arc.ActiveSkills != null)
             {
                 var entries = new List<ArcanaSkillEntry>();
-                // Se a 1ª habilidade da classe Arcana tiver MP > 0 (ex.: classes mágicas), coloca Golpe Básico Livre no Slot 1
-                // para que o jogador sempre tenha 1 habilidade básica sem CD (regra oficial) + todas as skills daquela classe!
+                // Se a 1ª habilidade da classe NÃO for golpe básico oficial (mesmo custando 0 MP!), coloca Golpe Básico Livre no Slot 1
+                // para que TODA skill especial preserve seu Cooldown real e o jogador sempre tenha 1 ataque básico livre!
                 if (!string.Equals(arc.Id, ProtagonistClassId, StringComparison.OrdinalIgnoreCase) &&
-                    (arc.ActiveSkills.Count == 0 || arc.ActiveSkills[0].MpCost > 0))
+                    (arc.ActiveSkills.Count == 0 || !IsBasicFreeSkill(arc.ActiveSkills[0].Id)))
                 {
                     entries.Add(new ArcanaSkillEntry
                     {
@@ -356,7 +368,7 @@ namespace PlanetDiscover.Core.Combat
                         Name = "Golpe Básico",
                         Mechanics = $"Ataque básico de {arc.Name} (CD 0s). Gera TP sem tempo de recarga.",
                         MpCost = 0,
-                        RangeMax = arc.MappedCoreJob == JobType.StarRanger || arc.MappedCoreJob == JobType.BioMage ? 5 : 2,
+                        RangeMax = arc.MappedCoreJob == JobType.StarRanger || arc.MappedCoreJob == JobType.BioMage || arc.MappedCoreJob == JobType.VoidChronomancer ? 5 : 2,
                         Element = ElementType.Physical,
                         RequiredLevel = 1,
                         CooldownSeconds = 0f
@@ -398,12 +410,14 @@ namespace PlanetDiscover.Core.Combat
 
                 var sk = entries[i];
                 bool isBasic = IsBasicFreeSkill(sk.Id, i, sk.MpCost);
-                bool isAoeOrUlt = sk.RequiredLevel >= 45 || sk.MpCost >= 24 ||
+                bool isSingleTargetUlt = SpecialCosmicMageClassSystem.IsDualMeteorSkill(sk.Id);
+                bool isAoeOrUlt = !isSingleTargetUlt && (sk.RequiredLevel >= 45 || sk.MpCost >= 24 ||
                     (sk.Mechanics != null && (sk.Mechanics.IndexOf("área", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                               sk.Mechanics.IndexOf("Ultimate", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                               sk.Mechanics.IndexOf("cruz", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                               sk.Mechanics.IndexOf("cone", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                              sk.Mechanics.IndexOf("leque", StringComparison.OrdinalIgnoreCase) >= 0));
+                                              sk.Mechanics.IndexOf("leque", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                              sk.Mechanics.IndexOf("cadeia", StringComparison.OrdinalIgnoreCase) >= 0)));
                 float power = ComputeSkillPowerMultiplier(sk, isBasic);
                 float totalCd = isBasic
                     ? 0f
@@ -525,6 +539,7 @@ namespace PlanetDiscover.Core.Combat
         private static float ComputeSkillPowerMultiplier(ArcanaSkillEntry sk, bool isBasic)
         {
             if (isBasic) return 1.0f;
+            if (sk != null && SpecialCosmicMageClassSystem.IsDualMeteorSkill(sk.Id)) return 5.20f;
             if (sk.RequiredLevel >= 70 || sk.MpCost >= 34) return 2.45f;
             if (sk.RequiredLevel >= 35 || sk.MpCost >= 24) return 1.95f;
             if (sk.RequiredLevel >= 16 || sk.MpCost >= 16) return 1.58f;

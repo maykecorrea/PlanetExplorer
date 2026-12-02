@@ -77,5 +77,32 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(1.15f, variant.SmoothnessScale, 0.001f);
             Assert.AreEqual(0.45f, variant.CloudOpacity, 0.001f);
         }
+
+        [Test]
+        public void SecretPlanetModelShadersAndAllSharedExteriorInteriorTexturesExistOnDisk()
+        {
+            string fbx = Path.Combine(PlanetModelsDir, "planet_secret_aether.fbx");
+            Assert.IsTrue(File.Exists(fbx), $"Malha 3D do Planeta Secreto ausente: {fbx}");
+            Assert.Greater(new FileInfo(fbx).Length, 50_000, "planet_secret_aether.fbx parece vazio ou corrompido.");
+
+            Assert.IsTrue(File.Exists(Path.Combine(EnvShadersDir, "PD_SecretPlanetAether.shader")),
+                "Shader PD_SecretPlanetAether.shader ausente.");
+            Assert.IsTrue(File.Exists(Path.Combine(EnvShadersDir, "PD_SecretPlanetRibbon.shader")),
+                "Shader PD_SecretPlanetRibbon.shader ausente.");
+
+            foreach (string resPath in SecretPlanetBiomeRegistry.SharedExteriorInteriorTexturePaths)
+            {
+                string fullPath = Path.Combine(Application.dataPath, "Resources", resPath + ".png");
+                Assert.IsTrue(File.Exists(fullPath), $"Textura compartilhada Exterior/Interior ausente: {fullPath}");
+                Assert.Greater(new FileInfo(fullPath).Length, 20_000, $"Textura compartilhada pequena demais: {fullPath}");
+            }
+
+            string cavityPath = Path.Combine(Application.dataPath, "Resources", SecretPlanetBiomeRegistry.ExteriorCavityMaskPath + ".png");
+            Assert.IsTrue(File.Exists(cavityPath), $"Mapa AO/Cavity do Planeta Secreto ausente: {cavityPath}");
+
+            var secretNode = SecretPlanetBiomeRegistry.CreateSecretPlanetNode(7742);
+            Assert.AreEqual(SecretPlanetBiomeRegistry.SecretPlanetId, secretNode.PlanetId);
+            Assert.AreEqual("arconte_eter", SecretPlanetBiomeRegistry.UnlocksSpecialClassId);
+        }
     }
 }

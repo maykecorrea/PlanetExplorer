@@ -100,6 +100,11 @@ namespace PlanetDiscover.Core.Items
         public float RegenHpPerSecond;
         public float RegenHpPercentPerSecond;
         public float RegenCarryBuffer;
+        public float RegenMpPercentPerSecond;
+        public float RegenMpCarryBuffer;
+        public bool UsesSplitRegenTimers;
+        public float HpRegenRemainingSeconds;
+        public float MpRegenRemainingSeconds;
         public bool GrantsDebuffImmunity;
         public float XpMultiplierBonus;
         public float JpMultiplierBonus;
@@ -123,6 +128,8 @@ namespace PlanetDiscover.Core.Items
                 parts.Add($"+{RegenHpPercentPerSecond * 100f:0.#}% HP/s");
             else if (RegenHpPerSecond > 0f)
                 parts.Add($"+{RegenHpPerSecond:0.#} HP/s");
+            if (RegenMpPercentPerSecond > 0f)
+                parts.Add($"+{RegenMpPercentPerSecond * 100f:0.##}% MP/s");
             if (GrantsDebuffImmunity)
                 parts.Add("Imune a Efeitos Negativos");
             if (XpMultiplierBonus > 0f)
@@ -603,17 +610,43 @@ namespace PlanetDiscover.Core.Items
                 for (int i = u.ActivePotionBuffs.Count - 1; i >= 0; i--)
                 {
                     var b = u.ActivePotionBuffs[i];
+                    float beforeRem = Math.Max(0f, b.RemainingSeconds);
+                    float effDt = Math.Min(deltaSeconds, beforeRem);
                     b.RemainingSeconds -= deltaSeconds;
 
+                    float hpDt = b.UsesSplitRegenTimers
+                        ? Math.Min(deltaSeconds, Math.Max(0f, b.HpRegenRemainingSeconds))
+                        : effDt;
+                    if (b.UsesSplitRegenTimers)
+                        b.HpRegenRemainingSeconds = Math.Max(0f, b.HpRegenRemainingSeconds - deltaSeconds);
+
                     float hpPerSec = b.RegenHpPerSecond + (b.RegenHpPercentPerSecond > 0f ? u.MaxHp * b.RegenHpPercentPerSecond : 0f);
-                    if (hpPerSec > 0f && u.IsAlive && u.CurrentHp < u.MaxHp)
+                    if (hpPerSec > 0f && hpDt > 0f && u.IsAlive && u.CurrentHp < u.MaxHp)
                     {
-                        b.RegenCarryBuffer += hpPerSec * deltaSeconds;
-                        int healInt = (int)Math.Floor(b.RegenCarryBuffer);
+                        b.RegenCarryBuffer += hpPerSec * hpDt;
+                        int healInt = (int)Math.Floor(b.RegenCarryBuffer + 1e-4f);
                         if (healInt > 0)
                         {
-                            b.RegenCarryBuffer -= healInt;
+                            b.RegenCarryBuffer = Math.Max(0f, b.RegenCarryBuffer - healInt);
                             u.CurrentHp = Math.Min(u.MaxHp, u.CurrentHp + healInt);
+                        }
+                    }
+
+                    float mpDt = b.UsesSplitRegenTimers
+                        ? Math.Min(deltaSeconds, Math.Max(0f, b.MpRegenRemainingSeconds))
+                        : effDt;
+                    if (b.UsesSplitRegenTimers)
+                        b.MpRegenRemainingSeconds = Math.Max(0f, b.MpRegenRemainingSeconds - deltaSeconds);
+
+                    float mpPerSec = b.RegenMpPercentPerSecond > 0f ? u.MaxMp * b.RegenMpPercentPerSecond : 0f;
+                    if (mpPerSec > 0f && mpDt > 0f && u.IsAlive && u.CurrentMp < u.MaxMp)
+                    {
+                        b.RegenMpCarryBuffer += mpPerSec * mpDt;
+                        int mpInt = (int)Math.Floor(b.RegenMpCarryBuffer + 1e-4f);
+                        if (mpInt > 0)
+                        {
+                            b.RegenMpCarryBuffer = Math.Max(0f, b.RegenMpCarryBuffer - mpInt);
+                            u.CurrentMp = Math.Min(u.MaxMp, u.CurrentMp + mpInt);
                         }
                     }
 

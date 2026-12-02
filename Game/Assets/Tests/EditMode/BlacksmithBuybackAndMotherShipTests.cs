@@ -246,5 +246,81 @@ namespace PlanetDiscover.Tests.EditMode
                 UnityEngine.Object.DestroyImmediate(camGo);
             }
         }
+
+        [Test]
+        public void UniversalShopLogic_FilterSearchSortMaxQtyAffinityAndSellJunk_WorksForEveryVendor()
+        {
+            var session = new GameSession();
+            session.Inventory.Gold += 5000;
+            var shop = session.KoorDwarfMerchant;
+
+            // 1. Filtro por categoria e busca textual na compra (Caverna de Koor +50%)
+            var buyAll = UniversalShopLogic.BuildRows(shop, session.Inventory, ShopModeTab.Buy, ShopCategoryFilter.All, ShopSortMode.Name, "");
+            Assert.GreaterOrEqual(buyAll.Count, 2, "Loja do Anão deve expor pelo menos Poção de HP e Poção de Mana.");
+            Assert.IsTrue(buyAll[0].HasPriceMarkup, "Na Caverna do Koor, itens de compra devem indicar markup para exibir preço riscado.");
+
+            var searchMana = UniversalShopLogic.BuildRows(shop, session.Inventory, ShopModeTab.Buy, ShopCategoryFilter.Consumables, ShopSortMode.PriceDesc, "Mana");
+            Assert.AreEqual(1, searchMana.Count, "Busca por 'Mana' deve filtrar exatamente a poção de mana.");
+            Assert.AreEqual("pot_mana", searchMana[0].ItemId);
+
+            // 2. Quantidade MÁX respeita estoque restante (5/5) e ouro disponível
+            int maxQty = UniversalShopLogic.ComputeMaxActionQuantity(searchMana[0], session.Inventory);
+            Assert.AreEqual(5, maxQty, "MÁX deve respeitar o estoque limitado de 5/5 na caverna.");
+
+            // 3. Afinidade do Mercador evolui com compras/vendas e aplica desconto de 5% no Nível 2
+            Assert.AreEqual(1, shop.AffinityLevel);
+            Assert.AreEqual(0, shop.AffinityDiscountPercent);
+            shop.RecordTradeAffinity(600);
+            Assert.GreaterOrEqual(shop.AffinityLevel, 2, "Negociar 500+ Soberanos deve subir a Afinidade do Mercador para Nv. 2+.");
+            Assert.GreaterOrEqual(shop.AffinityDiscountPercent, 5, "Afinidade Nv. 2 deve conceder pelo menos 5% de desconto.");
+            int discountedHpPrice = shop.GetBuyPrice("pot_heal");
+            Assert.Less(discountedHpPrice, 53, "Desconto de afinidade deve reduzir o preço efetivo abaixo dos 53 Sob. iniciais.");
+
+            // 4. VENDER SUCATA vende equipamentos Normais/sucata sem jamais tocar em poções de cura!
+            session.Inventory.AddItem("pot_heal", 2);
+            session.Inventory.AddItem("w2m_t1_machado_orbital", 1);
+            int potBefore = session.Inventory.GetCount("pot_heal");
+            int goldBefore = session.Inventory.Gold;
+
+            bool soldJunk = UniversalShopLogic.TrySellAllJunk(shop, session.Inventory, out int soldCount, out int earned, out string junkMsg);
+            Assert.IsTrue(soldJunk, $"TrySellAllJunk deveria vender equipamento Normal sobrando: {junkMsg}");
+            Assert.GreaterOrEqual(soldCount, 1);
+            Assert.Greater(earned, 0);
+            Assert.Greater(session.Inventory.Gold, goldBefore);
+            Assert.AreEqual(potBefore, session.Inventory.GetCount("pot_heal"), "VENDER SUCATA nunca pode vender poções consumíveis!");
+        }
+
+        [Test]
+        public void KoorDwarfShopPanel_UniversalShop_OpensAndClosesCleanly()
+        {
+            var go = new GameObject("TestKoorUniversalShop");
+            try
+            {
+                var panel = go.AddComponent<PlanetDiscover.Presentation.UI.KoorDwarfShopPanel>();
+                Assert.IsFalse(panel.IsOpen);
+                Assert.IsFalse(panel.IsVisibleOrClosing);
+
+                var session = new GameSession();
+                bool closedCalled = false;
+                panel.Open(session, () => closedCalled = true);
+                Assert.IsTrue(panel.IsOpen);
+
+                panel.Close();
+                Assert.IsFalse(panel.IsOpen);
+                Assert.IsTrue(closedCalled, "Callback onClosed deve disparar ao fechar a loja.");
+
+                // Verifica integridade dos assets oficiais Google Flow instalados para a Loja Universal AAA
+                var theme = PlanetDiscover.Presentation.UI.UniversalShopThemeSpec.CreateKoorCavernDwarf();
+                Assert.IsNotNull(Resources.Load<Texture2D>(theme.BackdropResourcePath), "shop_bg_dwarf_workshop deve carregar em Resources.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(theme.PerimeterFrameResourcePath), "shop_frame_perimeter deve carregar em Resources.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(theme.PortraitRingResourcePath), "shop_frame_portrait_ring deve carregar em Resources.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(theme.ItemCardSelectedPath), "shop_item_card_selected deve carregar em Resources.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(theme.ActionButtonChamferPath), "shop_btn_action_chamfer deve carregar em Resources.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
     }
 }

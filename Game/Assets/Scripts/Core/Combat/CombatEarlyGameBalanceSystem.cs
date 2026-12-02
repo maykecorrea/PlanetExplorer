@@ -24,8 +24,11 @@ namespace PlanetDiscover.Core.Combat
         public int Tier;
         public float HealPercentPerSecond; // ex: 0.035f = 3.5% da Vida Máxima por segundo
         public float DurationSeconds;
+        public float ManaPercentPerSecond; // ex: 0.010f = 1.0% da Mana Máxima por segundo (sobe por Tier!)
+        public float ManaDurationSeconds;  // ex: 15s -> 15% Mana total na T1
         public int BasePrice;
         public float TotalPercentRestored => HealPercentPerSecond * DurationSeconds;
+        public float TotalManaPercentRestored => ManaPercentPerSecond * ManaDurationSeconds;
     }
 
     public sealed class EarlyCombatSimulationOutcome
@@ -53,12 +56,12 @@ namespace PlanetDiscover.Core.Combat
     {
         public static readonly HealingPotionTierSpec[] HealingPotionTiers =
         {
-            new HealingPotionTierSpec { ItemId = "pot_heal",    DisplayName = "Poção de Vida Inicial (T1)",      Tier = 1, HealPercentPerSecond = 0.035f, DurationSeconds = 10f, BasePrice = 35 },
-            new HealingPotionTierSpec { ItemId = "pot_heal_t2", DisplayName = "Poção de Vida Refinada (T2)",     Tier = 2, HealPercentPerSecond = 0.050f, DurationSeconds = 10f, BasePrice = 95 },
-            new HealingPotionTierSpec { ItemId = "pot_heal_t3", DisplayName = "Elixir Vital de Éter (T3)",       Tier = 3, HealPercentPerSecond = 0.065f, DurationSeconds = 12f, BasePrice = 240 },
-            new HealingPotionTierSpec { ItemId = "pot_heal_t4", DisplayName = "Soro Solar Concentrado (T4)",     Tier = 4, HealPercentPerSecond = 0.085f, DurationSeconds = 12f, BasePrice = 620 },
-            new HealingPotionTierSpec { ItemId = "pot_heal_t5", DisplayName = "Néctar da Nebulosa (T5)",         Tier = 5, HealPercentPerSecond = 0.110f, DurationSeconds = 14f, BasePrice = 1550 },
-            new HealingPotionTierSpec { ItemId = "pot_heal_t6", DisplayName = "Elixir Primordial de ANU (T6)",   Tier = 6, HealPercentPerSecond = 0.145f, DurationSeconds = 15f, BasePrice = 3800 }
+            new HealingPotionTierSpec { ItemId = "pot_heal",    DisplayName = "Poção de Vida Inicial (T1)",      Tier = 1, HealPercentPerSecond = 0.035f, DurationSeconds = 10f, ManaPercentPerSecond = 0.0100f, ManaDurationSeconds = 15f, BasePrice = 35 },
+            new HealingPotionTierSpec { ItemId = "pot_heal_t2", DisplayName = "Poção de Vida Refinada (T2)",     Tier = 2, HealPercentPerSecond = 0.050f, DurationSeconds = 10f, ManaPercentPerSecond = 0.0150f, ManaDurationSeconds = 15f, BasePrice = 95 },
+            new HealingPotionTierSpec { ItemId = "pot_heal_t3", DisplayName = "Elixir Vital de Éter (T3)",       Tier = 3, HealPercentPerSecond = 0.065f, DurationSeconds = 12f, ManaPercentPerSecond = 0.0200f, ManaDurationSeconds = 15f, BasePrice = 240 },
+            new HealingPotionTierSpec { ItemId = "pot_heal_t4", DisplayName = "Soro Solar Concentrado (T4)",     Tier = 4, HealPercentPerSecond = 0.085f, DurationSeconds = 12f, ManaPercentPerSecond = 0.0250f, ManaDurationSeconds = 16f, BasePrice = 620 },
+            new HealingPotionTierSpec { ItemId = "pot_heal_t5", DisplayName = "Néctar da Nebulosa (T5)",         Tier = 5, HealPercentPerSecond = 0.110f, DurationSeconds = 14f, ManaPercentPerSecond = 0.0325f, ManaDurationSeconds = 16f, BasePrice = 1550 },
+            new HealingPotionTierSpec { ItemId = "pot_heal_t6", DisplayName = "Elixir Primordial de ANU (T6)",   Tier = 6, HealPercentPerSecond = 0.145f, DurationSeconds = 15f, ManaPercentPerSecond = 0.0400f, ManaDurationSeconds = 16f, BasePrice = 3800 }
         };
 
         public static HealingPotionTierSpec GetHealingPotionSpec(string itemId)
@@ -66,6 +69,8 @@ namespace PlanetDiscover.Core.Combat
             if (string.IsNullOrEmpty(itemId)) return null;
             if (string.Equals(itemId, "pot_heal_t1", StringComparison.OrdinalIgnoreCase))
                 return HealingPotionTiers[0];
+            if (string.Equals(itemId, "pot_heal_high", StringComparison.OrdinalIgnoreCase))
+                return HealingPotionTiers[2];
             for (int i = 0; i < HealingPotionTiers.Length; i++)
             {
                 if (string.Equals(HealingPotionTiers[i].ItemId, itemId, StringComparison.OrdinalIgnoreCase))

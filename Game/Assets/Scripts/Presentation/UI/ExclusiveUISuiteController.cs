@@ -106,6 +106,7 @@ namespace PlanetDiscover.Presentation.UI
 
             SettingsModal = gameObject.AddComponent<SettingsModalPanel>();
             SettingsModal.Initialize(ThemeManager);
+            SettingsModal.OnLogoutRequested += () => LoginAndMenu?.PerformExternalLogout();
             SettingsModal.OnReviewTutorialRequested += () =>
             {
                 var overlay = GameplayTutorialOverlay.Ensure(gameObject, ThemeManager, _bootstrap?.Session);

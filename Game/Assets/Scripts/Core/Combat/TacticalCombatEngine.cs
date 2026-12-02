@@ -960,7 +960,12 @@ namespace PlanetDiscover.Core.Combat
             float penMult = skill.IsMagical
                 ? Math.Max(0.25f, 1.0f - attackerGear.MDefPenetrationPercent)
                 : Math.Max(0.25f, 1.0f - attackerGear.DefPenetrationPercent);
-            float defenseMitigation = (skill.IsMagical ? target.EffectiveDef * 0.45f : target.EffectiveDef * 0.65f) * penMult;
+            float pressagioDefMult = target.HasStatus(StatusEffectType.Pressagio)
+                ? (skill.IsMagical
+                    ? SpecialCosmicMageClassSystem.PressagioMagicDefMultiplier
+                    : SpecialCosmicMageClassSystem.PressagioPhysicalDefMultiplier)
+                : 1.0f;
+            float defenseMitigation = (skill.IsMagical ? target.EffectiveDef * 0.45f : target.EffectiveDef * 0.65f) * penMult * pressagioDefMult;
             float gearOffenseMult = 1.0f + (skill.IsMagical ? attackerGear.MagicalDamageBonusPercent : attackerGear.PhysicalDamageBonusPercent);
             if (attackerGear.ExecuteBelow50HpBonusPercent > 0f && target.MaxHp > 0 && ((float)target.CurrentHp / target.MaxHp) < 0.50f)
                 gearOffenseMult += attackerGear.ExecuteBelow50HpBonusPercent;

@@ -77,6 +77,17 @@
     text-shadow: 0 0 0 rgba(0, 0, 0, 0);
 }
 
+/* LOJA UNIVERSAL: retira efeitos CSS fortes (scale overshoot, text-shadow neon, borda/fundo forçados) dos botões de compra/loja */
+.pd-root .pd-shop-clean Button,
+.pd-root .pd-shop-clean Button:hover,
+.pd-root .pd-shop-clean Button:active {
+    scale: 1 1;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+    transition-duration: 0s, 0s, 0s, 0s, 0s;
+    background-color: rgba(0, 0, 0, 0);
+    border-color: rgba(0, 0, 0, 0);
+}
+
 .pd-root TextField {
     color: #FFFFFF;
 }

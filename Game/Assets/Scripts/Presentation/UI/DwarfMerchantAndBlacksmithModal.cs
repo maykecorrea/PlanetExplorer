@@ -49,14 +49,8 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _contentRoot;
 
         private DwarfModalView _view = DwarfModalView.ChoiceHub;
-        private MerchantRightTab _merchantTab = MerchantRightTab.PotionsAndGear;
         private BlacksmithSubTab _forgeTab = BlacksmithSubTab.EnhanceWeapon;
-
-        // Estado da bandeja de negociação ao vivo (clica -> clica antes de confirmar!)
-        private string _selectedPlayerItemId = "";
-        private string _selectedMerchantItemId = "";
-        private readonly Dictionary<string, int> _pendingSellCart = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, int> _pendingBuyCart = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        private UniversalNpcShopView _merchantShopView;
 
         // Estado do Ferreiro + Modal Visual de Guia de Brilho das Armas (+2 -> +11)
         private string _selectedForgeWeaponId = "";
@@ -183,15 +177,12 @@ namespace PlanetDiscover.Presentation.UI
             }
             else if (_view == DwarfModalView.MerchantShop)
             {
-                if (DesktopInputRouter.WasTabPrevPressed())
+                if (_merchantShopView != null && !_merchantShopView.IsSearchFocused)
                 {
-                    _merchantTab = (MerchantRightTab)(((int)_merchantTab + 2) % 3);
-                    RebuildView();
-                }
-                else if (DesktopInputRouter.WasTabNextPressed())
-                {
-                    _merchantTab = (MerchantRightTab)(((int)_merchantTab + 1) % 3);
-                    RebuildView();
+                    if (DesktopInputRouter.WasTabPrevPressed())
+                        _merchantShopView.CycleMode(-1);
+                    else if (DesktopInputRouter.WasTabNextPressed())
+                        _merchantShopView.CycleMode(+1);
                 }
             }
             else if (_view == DwarfModalView.BlacksmithForge)
@@ -211,10 +202,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void ClearTradeCarts()
         {
-            _selectedPlayerItemId = "";
-            _selectedMerchantItemId = "";
-            _pendingSellCart.Clear();
-            _pendingBuyCart.Clear();
+            _merchantShopView = null;
         }
 
         private void BuildShell()
@@ -226,8 +214,10 @@ namespace PlanetDiscover.Presentation.UI
 
             _contentRoot = new VisualElement();
             _contentRoot.AddToClassList("pd-panel");
-            _contentRoot.style.width = 1220;
-            _contentRoot.style.height = 700;
+            _contentRoot.style.width = 1360;
+            _contentRoot.style.height = 780;
+            _contentRoot.style.maxWidth = Length.Percent(97);
+            _contentRoot.style.maxHeight = Length.Percent(95);
             _contentRoot.style.flexDirection = FlexDirection.Column;
             _contentRoot.style.paddingLeft = 18;
             _contentRoot.style.paddingRight = 18;
@@ -242,18 +232,41 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_contentRoot == null) return;
             _contentRoot.Clear();
-            // Loja/Ferreiro usam a moldura ornamentada do Flow (barras de ~40 px): conteúdo fica DENTRO da arte.
-            bool ornate = _view == DwarfModalView.MerchantShop || _view == DwarfModalView.BlacksmithForge;
+
+            if (_view == DwarfModalView.MerchantShop)
+            {
+                // Modal novo da Loja Universal (padrão oficial 3 colunas) amplo para caber 100% do conteúdo sem cortes
+                // e sem a classe pd-panel/efeitos CSS fortes vazando sobre os botões de compra.
+                _contentRoot.RemoveFromClassList("pd-panel");
+                _contentRoot.style.width = 1660;
+                _contentRoot.style.height = 920;
+                _contentRoot.style.maxWidth = Length.Percent(97);
+                _contentRoot.style.maxHeight = Length.Percent(95);
+                _contentRoot.style.backgroundImage = StyleKeyword.None;
+                _contentRoot.style.backgroundColor = Color.clear;
+                _contentRoot.style.borderTopWidth = 0; _contentRoot.style.borderBottomWidth = 0;
+                _contentRoot.style.borderLeftWidth = 0; _contentRoot.style.borderRightWidth = 0;
+                _contentRoot.style.paddingLeft = 0; _contentRoot.style.paddingRight = 0;
+                _contentRoot.style.paddingTop = 0; _contentRoot.style.paddingBottom = 0;
+                BuildMerchantShopView(_contentRoot);
+                return;
+            }
+
+            if (!_contentRoot.ClassListContains("pd-panel"))
+                _contentRoot.AddToClassList("pd-panel");
+
+            bool ornate = _view == DwarfModalView.BlacksmithForge;
+            // Refinamento (BlacksmithForge) mantido exatamente como estava; ChoiceHub com folga confortável.
+            _contentRoot.style.width = ornate ? 1320 : 1360;
+            _contentRoot.style.height = ornate ? 750 : 780;
+            _contentRoot.style.maxWidth = Length.Percent(96);
+            _contentRoot.style.maxHeight = Length.Percent(94);
             float padX = ornate ? 40f : 16f, padY = ornate ? 40f : 16f;
             _contentRoot.style.paddingLeft = padX; _contentRoot.style.paddingRight = padX;
             _contentRoot.style.paddingTop = padY; _contentRoot.style.paddingBottom = padY;
 
             switch (_view)
             {
-                case DwarfModalView.MerchantShop:
-                    _ui.ApplyArtIfPresent(_contentRoot, "frame_shop_split_trade");
-                    BuildMerchantShopView(_contentRoot);
-                    break;
                 case DwarfModalView.BlacksmithForge:
                     _ui.ApplyArtIfPresent(_contentRoot, "bg_blacksmith_forge_modal");
                     BuildBlacksmithForgeView(_contentRoot);
@@ -352,7 +365,7 @@ namespace PlanetDiscover.Presentation.UI
 
             cardsRow.Add(BuildBigServiceCard(
                 "1º · VENDA & COMPRA DE ITENS",
-                "Loja Dupla (<< Seu Inventário | Loja Geral, Equipamentos & Buy Back +5% >>) · 0% Juros · Saldo do Lucro em Soberanos",
+                "Loja Universal (Comprar · Vender 25% · Buy Back +5% · Busca, Filtros, Afinidade & Vender Sucata) · 0% Juros na Nave-Mãe",
                 "Textures/UI/panels/card_npc_merchant_shop",
                 new Color(0.98f, 0.85f, 0.36f),
                 () => { _view = DwarfModalView.MerchantShop; RebuildView(); }));
@@ -423,288 +436,27 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         // =========================================================================
-        // 1. SUB-MODAL DE LOJA DUPLA (<< NOSSO INVENTÁRIO | >> VENDEDOR / BUY BACK)
+        // 1. SUB-MODAL DE LOJA UNIVERSAL (PADRÃO OFICIAL 3 COLUNAS · BUY BACK +5%)
         // =========================================================================
         private void BuildMerchantShopView(VisualElement root)
         {
-            root.Add(BuildTopHeader("LOJA DO ANÃO — COMPRA, VENDA & BUY BACK (+5%)", showBackToHub: true));
-
-            var inv = _session?.Inventory;
-            var shop = _session?.KoorDwarfMerchant;
-
-            // Colunas espelhadas << Nosso Inventário | >> Inventário do Vendedor
-            var split = new VisualElement();
-            split.style.flexDirection = FlexDirection.Row;
-            split.style.flexGrow = 1;
-            split.style.marginTop = 6;
-
-            // ---- ESQUERDA: << NOSSO INVENTÁRIO (Com Scroll Vertical!) ----
-            var leftCol = new VisualElement();
-            leftCol.style.flexGrow = 1;
-            leftCol.style.width = Length.Percent(49);
-            leftCol.style.marginRight = 10;
-            leftCol.style.backgroundColor = new Color(0.05f, 0.07f, 0.13f, 0.82f);
-            leftCol.style.paddingLeft = 10; leftCol.style.paddingRight = 10;
-            leftCol.style.paddingTop = 8; leftCol.style.paddingBottom = 8;
-
-            var leftTitle = new Label($"<< NOSSO INVENTÁRIO  |  {(inv != null ? inv.Gold : 0):N0} Soberanos  |  Peso: {(inv != null ? inv.CurrentWeight : 0f):0.0}/{(inv != null ? inv.MaxWeight : 100f):0.0} kg");
-            leftTitle.style.fontSize = 12;
-            leftTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-            leftTitle.style.color = new Color(0.42f, 0.94f, 1.0f);
-            leftTitle.style.marginBottom = 6;
-            leftCol.Add(leftTitle);
-
-            var leftScroll = new ScrollView(ScrollViewMode.Vertical);
-            leftScroll.style.flexGrow = 1;
-
-            // Clicar no fundo da coluna esquerda quando há item selecionado na Loja -> coloca na bandeja de COMPRA!
-            leftCol.RegisterCallback<ClickEvent>(_ =>
-            {
-                if (!string.IsNullOrEmpty(_selectedMerchantItemId))
+            _merchantShopView = new UniversalNpcShopView(
+                host: root,
+                sessionProvider: () => _session,
+                shopProvider: () => _session?.KoorDwarfMerchant,
+                theme: UniversalShopThemeSpec.CreateMotherShipDwarf(),
+                onCloseOrBack: () =>
                 {
-                    AddToPendingBuy(_selectedMerchantItemId);
-                    _selectedMerchantItemId = "";
+                    ClearTradeCarts();
+                    _view = DwarfModalView.ChoiceHub;
                     RebuildView();
-                }
-            });
-
-            if (inv?.GridPlacements != null)
-            {
-                var grouped = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                foreach (var p in inv.GridPlacements)
+                },
+                onTradeCompleted: () => OnTradeCompleted?.Invoke(),
+                onStatusToast: (msg, ok) =>
                 {
-                    if (p == null || string.IsNullOrEmpty(p.ItemId) || p.Quantity <= 0) continue;
-                    grouped[p.ItemId] = grouped.TryGetValue(p.ItemId, out int cur) ? cur + p.Quantity : p.Quantity;
-                }
-
-                foreach (var kvp in grouped)
-                {
-                    string itemId = kvp.Key;
-                    int ownedQty = kvp.Value;
-                    int queuedSell = _pendingSellCart.TryGetValue(itemId, out int qs) ? qs : 0;
-                    int remaining = ownedQty - queuedSell;
-                    if (remaining <= 0) continue;
-
-                    var def = ItemCatalog.Get(itemId);
-                    int sellUnit = NpcMerchantShop.ComputeSellValue(itemId);
-                    bool isSel = string.Equals(_selectedPlayerItemId, itemId, StringComparison.OrdinalIgnoreCase);
-
-                    var row = BuildItemRow(
-                        itemId,
-                        $"{def?.Name ?? itemId} x{remaining}",
-                        $"Venda (25%): +{sellUnit:N0} Soberanos/un" + (queuedSell > 0 ? $" · Na bandeja: {queuedSell}x" : ""),
-                        isSel ? new Color(0.32f, 0.95f, 0.58f) : new Color(0.35f, 0.52f, 0.72f),
-                        "VENDER →",
-                        onRowClick: () =>
-                        {
-                            _selectedMerchantItemId = "";
-                            _selectedPlayerItemId = isSel ? "" : itemId;
-                            RebuildView();
-                        },
-                        onActionClick: () =>
-                        {
-                            AddToPendingSell(itemId, ownedQty);
-                            _selectedPlayerItemId = "";
-                            RebuildView();
-                        });
-                    leftScroll.Add(row);
-                }
-            }
-            leftCol.Add(leftScroll);
-            split.Add(leftCol);
-
-            // ---- DIREITA: >> INVENTÁRIO DO VENDEDOR + 3ª ABA BUY BACK (+5%) (Com Scroll Vertical!) ----
-            var rightCol = new VisualElement();
-            rightCol.style.flexGrow = 1;
-            rightCol.style.width = Length.Percent(49);
-            rightCol.style.backgroundColor = new Color(0.05f, 0.07f, 0.13f, 0.82f);
-            rightCol.style.paddingLeft = 10; rightCol.style.paddingRight = 10;
-            rightCol.style.paddingTop = 8; rightCol.style.paddingBottom = 8;
-
-            // Clicar na coluna direita quando há item selecionado no Nosso Inventário -> joga pra VENDA!
-            rightCol.RegisterCallback<ClickEvent>(_ =>
-            {
-                if (!string.IsNullOrEmpty(_selectedPlayerItemId) && inv != null)
-                {
-                    AddToPendingSell(_selectedPlayerItemId, inv.GetCount(_selectedPlayerItemId));
-                    _selectedPlayerItemId = "";
-                    RebuildView();
-                }
-            });
-
-            // Abas da direita: 1) Loja Geral | 2) Equipamentos | 3) BUY BACK (+5%)
-            var tabsRow = new VisualElement();
-            tabsRow.style.flexDirection = FlexDirection.Row;
-            tabsRow.style.marginBottom = 6;
-            tabsRow.Add(BuildMiniTab("LOJA GERAL", _merchantTab == MerchantRightTab.PotionsAndGear, null, () => { _merchantTab = MerchantRightTab.PotionsAndGear; RebuildView(); }));
-            tabsRow.Add(BuildMiniTab("EQUIPAMENTOS", _merchantTab == MerchantRightTab.EquipmentOnly, null, () => { _merchantTab = MerchantRightTab.EquipmentOnly; RebuildView(); }));
-            int bbCount = shop?.BuybackItems != null ? shop.BuybackItems.Count : 0;
-            tabsRow.Add(BuildMiniTab($"BUY BACK (+5%) [{bbCount}]", _merchantTab == MerchantRightTab.BuyBack, "Textures/UI/panels/icon_tab_buyback", () => { _merchantTab = MerchantRightTab.BuyBack; RebuildView(); }));
-            rightCol.Add(tabsRow);
-
-            var rightScroll = new ScrollView(ScrollViewMode.Vertical);
-            rightScroll.style.flexGrow = 1;
-
-            if (_merchantTab == MerchantRightTab.BuyBack)
-            {
-                var warn = new Label("Itens vendidos nesta visita na Nave. Recompra custa +5% acima da venda e ZERA ao sair da Nave!");
-                warn.style.fontSize = 10;
-                warn.style.color = new Color(0.98f, 0.78f, 0.35f);
-                warn.style.whiteSpace = WhiteSpace.Normal;
-                warn.style.marginBottom = 6;
-                rightScroll.Add(warn);
-
-                if (shop?.BuybackItems == null || shop.BuybackItems.Count == 0)
-                {
-                    var empty = new Label("Nenhum item em Buy Back nesta visita.");
-                    empty.style.color = new Color(0.6f, 0.66f, 0.75f);
-                    empty.style.fontSize = 12;
-                    rightScroll.Add(empty);
-                }
-                else
-                {
-                    for (int i = 0; i < shop.BuybackItems.Count; i++)
-                    {
-                        var bb = shop.BuybackItems[i];
-                        if (bb == null || bb.Quantity <= 0) continue;
-                        int capturedIdx = i;
-                        var row = BuildItemRow(
-                            bb.ItemId,
-                            $"{bb.DisplayName} x{bb.Quantity}",
-                            $"Recompra (+5%): {bb.BuybackUnitSovereigns:N0} Soberanos/un (vendeu por {bb.SoldUnitSovereigns:N0})",
-                            new Color(0.98f, 0.78f, 0.32f),
-                            "RECOMPRAR",
-                            onRowClick: null,
-                            onActionClick: () =>
-                            {
-                                var res = _session.TryBuybackFromKoorDwarf(capturedIdx, 1);
-                                _feedback?.ShowToast(res.Message, res.Ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
-                                if (res.Ok) OnTradeCompleted?.Invoke();
-                                RebuildView();
-                            });
-                        rightScroll.Add(row);
-                    }
-                }
-            }
-            else if (shop?.Stock != null)
-            {
-                foreach (var entry in shop.Stock)
-                {
-                    if (entry == null) continue;
-                    var def = ItemCatalog.Get(entry.ItemId);
-                    if (_merchantTab == MerchantRightTab.EquipmentOnly && (def == null || def.Category != ItemCategory.Equipment))
-                        continue;
-
-                    bool isSel = string.Equals(_selectedMerchantItemId, entry.ItemId, StringComparison.OrdinalIgnoreCase);
-                    int queuedBuy = _pendingBuyCart.TryGetValue(entry.ItemId, out int qb) ? qb : 0;
-                    string stockLabel = entry.MaxStock <= 0 ? "∞" : $"{entry.RemainingStock}/{entry.MaxStock}";
-
-                    var row = BuildItemRow(
-                        entry.ItemId,
-                        $"{entry.DisplayName} ({stockLabel})",
-                        $"Compra: {entry.MerchantUnitPrice:N0} Soberanos/un" + (queuedBuy > 0 ? $" · No carrinho: {queuedBuy}x" : ""),
-                        isSel ? new Color(0.98f, 0.85f, 0.36f) : new Color(0.45f, 0.48f, 0.62f),
-                        "← COMPRAR",
-                        onRowClick: () =>
-                        {
-                            _selectedPlayerItemId = "";
-                            _selectedMerchantItemId = isSel ? "" : entry.ItemId;
-                            RebuildView();
-                        },
-                        onActionClick: () =>
-                        {
-                            AddToPendingBuy(entry.ItemId);
-                            _selectedMerchantItemId = "";
-                            RebuildView();
-                        });
-                    rightScroll.Add(row);
-                }
-            }
-
-            rightCol.Add(rightScroll);
-            split.Add(rightCol);
-            root.Add(split);
-
-            // ---- BARRA INFERIOR: SALDO DO LUCRO EM SOBERANOS + CONFIRMAR / CANCELAR ----
-            int totalSellGain = 0;
-            foreach (var kv in _pendingSellCart)
-                totalSellGain += NpcMerchantShop.ComputeSellValue(kv.Key) * kv.Value;
-
-            int totalBuyCost = 0;
-            foreach (var kv in _pendingBuyCart)
-                totalBuyCost += (shop != null ? shop.GetBuyPrice(kv.Key) : 0) * kv.Value;
-
-            int netBalance = totalSellGain - totalBuyCost;
-
-            var balanceBar = new VisualElement();
-            balanceBar.style.flexDirection = FlexDirection.Row;
-            balanceBar.style.justifyContent = Justify.SpaceBetween;
-            balanceBar.style.alignItems = Align.Center;
-            balanceBar.style.marginTop = 8;
-            balanceBar.style.paddingLeft = 14; balanceBar.style.paddingRight = 14;
-            balanceBar.style.paddingTop = 8; balanceBar.style.paddingBottom = 8;
-            balanceBar.style.backgroundColor = new Color(0.06f, 0.08f, 0.15f, 0.94f);
-
-            var balText = new Label($"Vendas: +{totalSellGain:N0} Sob.   |   Compras: -{totalBuyCost:N0} Sob.   |   SALDO DO LUCRO: {(netBalance >= 0 ? "+" : "")}{netBalance:N0} Soberanos");
-            balText.style.fontSize = 14;
-            balText.style.unityFontStyleAndWeight = FontStyle.Bold;
-            balText.style.color = netBalance >= 0 ? new Color(0.35f, 0.96f, 0.58f) : new Color(1.0f, 0.52f, 0.42f);
-            balanceBar.Add(balText);
-
-            var actionBtns = new VisualElement();
-            actionBtns.style.flexDirection = FlexDirection.Row;
-
-            var cancelBtn = new Button(() => { ClearTradeCarts(); RebuildView(); }) { text = "CANCELAR" };
-            cancelBtn.AddToClassList("pd-btn-secondary");
-            cancelBtn.style.marginRight = 8;
-
-            var confirmBtn = new Button(ConfirmPendingTradeCart) { text = "CONFIRMAR NEGÓCIO" };
-            confirmBtn.AddToClassList("pd-btn-gold");
-
-            actionBtns.Add(cancelBtn);
-            actionBtns.Add(confirmBtn);
-            balanceBar.Add(actionBtns);
-            root.Add(balanceBar);
-        }
-
-        private void AddToPendingSell(string itemId, int maxOwned)
-        {
-            int cur = _pendingSellCart.TryGetValue(itemId, out int q) ? q : 0;
-            if (cur < maxOwned) _pendingSellCart[itemId] = cur + 1;
-        }
-
-        private void AddToPendingBuy(string itemId)
-        {
-            int cur = _pendingBuyCart.TryGetValue(itemId, out int q) ? q : 0;
-            _pendingBuyCart[itemId] = cur + 1;
-        }
-
-        private void ConfirmPendingTradeCart()
-        {
-            if (_session == null) return;
-            if (_pendingSellCart.Count == 0 && _pendingBuyCart.Count == 0)
-            {
-                _feedback?.ShowToast("Selecione itens para vender ou comprar primeiro.", CombatFeedbackStyle.NormalDamage, 1.6f);
-                return;
-            }
-
-            int soldCount = 0;
-            int boughtCount = 0;
-            foreach (var kv in new Dictionary<string, int>(_pendingSellCart))
-            {
-                if (_session.TrySellToKoorDwarf(kv.Key, kv.Value).Ok)
-                    soldCount += kv.Value;
-            }
-            foreach (var kv in new Dictionary<string, int>(_pendingBuyCart))
-            {
-                if (_session.TryBuyFromKoorDwarf(kv.Key, kv.Value).Ok)
-                    boughtCount += kv.Value;
-            }
-
-            ClearTradeCarts();
-            if (soldCount > 0 || boughtCount > 0) OnTradeCompleted?.Invoke();
-            _feedback?.ShowToast($"Negócio concluído! Vendeu {soldCount}x · Comprou {boughtCount}x.", CombatFeedbackStyle.AchievementToast, 2.2f);
-            RebuildView();
+                    if (!string.IsNullOrEmpty(msg))
+                        _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
+                });
         }
 
         // =========================================================================

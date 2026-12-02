@@ -1713,7 +1713,7 @@ namespace PlanetDiscover.Presentation.UI
                 : ((node != null && node.Kind == SkillKind.Passive) ? "PASSIVA" : "ATIVA");
             string costTag = sk.MpCost > 0 ? $"Custo: {sk.MpCost} MP" : "Sem custo de MP";
             float cdSec = sk.CooldownSeconds;
-            string cdTag = cdSec > 0.05f ? $"Recarga: {cdSec:0.#}s" : "Recarga: 0s";
+            string cdTag = cdSec > 0.05f ? $"Recarga: {CombatUnitState.FormatCooldownDuration(cdSec)}" : "Recarga: 0s";
             string lvTag = $"Nível {Mathf.Max(1, sk.RequiredLevel)}";
 
             var metaLbl = new Label($"[{kindTag}]  ·  {lvTag}  ·  {costTag}  ·  {cdTag}");
@@ -2146,6 +2146,18 @@ namespace PlanetDiscover.Presentation.UI
         public bool ActivateProfessionForHero(string classId)
         {
             if (_unit == null || string.IsNullOrEmpty(classId)) return false;
+            if (!string.Equals(_unit.ArcanaClassId, classId, StringComparison.OrdinalIgnoreCase) &&
+                _unit.GetLongestActiveCooldown(out string cdSkillId, out float cdRem))
+            {
+                string cdStr = CombatUnitState.FormatCooldownDuration(cdRem);
+                var skDef = JobCatalog.GetSkill(cdSkillId);
+                string skName = skDef != null && !string.IsNullOrEmpty(skDef.Name) ? skDef.Name : cdSkillId;
+                _feedback?.ShowToast(
+                    $"Não é possível trocar de classe enquanto '{skName}' estiver em recarga ({cdStr})!",
+                    CombatFeedbackStyle.NormalDamage,
+                    2.8f);
+                return false;
+            }
             var eval = ArcanaProfessionCatalog.EvaluateUnlock(
                 classId, GetActiveSideQuestsState(), _unit, GetCurrentStoryChapterIndex(), DevModeController.IsDevModeEnabled);
             if (!eval.IsUnlocked) return false;

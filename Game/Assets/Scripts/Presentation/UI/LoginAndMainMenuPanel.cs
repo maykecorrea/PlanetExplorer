@@ -81,6 +81,12 @@ namespace PlanetDiscover.Presentation.UI
         private Label _connectingStatusLabel;
         private VisualElement _connectingSpinner;
         private Button _switchAccountBtn;
+        private Button _forgotPasswordBtn;
+        private VisualElement _loginContainerRoot;
+        private PasswordRecoveryOverlayController _passwordRecoveryOverlay;
+
+        /// <summary>Ativado quando o jogador clica em LOGOUT a partir de uma cena in-game (Khar-Dûn / Nave-Mãe) para cair direto no Login sem auto-login.</summary>
+        public static bool ForceOpenLoginScreenOnNextBoot;
         private float _spinnerAngle;
         private int _authRequestId;
         private bool _authInFlight;
@@ -362,6 +368,8 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (_submitAuthBtn != null)
                 _submitAuthBtn.text = registerMode ? "CRIAR CONTA & ENTRAR  ▸" : "ENTRAR NO JOGO  ▸";
+            if (_forgotPasswordBtn != null)
+                _forgotPasswordBtn.style.display = registerMode ? DisplayStyle.None : DisplayStyle.Flex;
 
             ApplyTabVisual(_tabLoginBtn, active: !registerMode);
             ApplyTabVisual(_tabRegisterBtn, active: registerMode);
@@ -601,12 +609,16 @@ namespace PlanetDiscover.Presentation.UI
         }
 
 
+        public void PerformExternalLogout() => RequestLogout();
+
         private void RequestLogout()
         {
             HideEmailPrompt();
+            _passwordRecoveryOverlay?.Close();
             CancelPendingPersistentAutoLoginVisual();
             _persistentSession?.SignOut(ActiveAccount != null ? ActiveAccount.AccountId : null);
             LocalAccountDatabaseService.LogoutActiveSession();
+            ActiveAccount = null;
             GameInputBindings.LoadForAccount(InputBindingMap.DefaultAccountId);
             OnLogoutRequested?.Invoke();
             _ui.OpenExclusive(ExclusivePanelId.Login);
@@ -734,6 +746,11 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_persistentAutoLoginTried) return;
             _persistentAutoLoginTried = true;
+            if (ForceOpenLoginScreenOnNextBoot)
+            {
+                ForceOpenLoginScreenOnNextBoot = false;
+                return;
+            }
             if (_persistentSession == null || _authInFlight) return;
             if (!_persistentSession.TryPeekStoredSession(out var stored)) return;
 
@@ -1629,6 +1646,11 @@ namespace PlanetDiscover.Presentation.UI
             ApplyGoldPrimaryButtonArt(_submitAuthBtn);
             _loginFormGroup.Add(_submitAuthBtn);
 
+            _forgotPasswordBtn = CreateStyledButton("🔑  RECUPERAR SENHA", ButtonVariant.SapphireAction, OpenPasswordRecoveryFromLogin, height: 36f);
+            _forgotPasswordBtn.name = "login_forgot_password_btn";
+            _forgotPasswordBtn.style.marginBottom = 8;
+            _loginFormGroup.Add(_forgotPasswordBtn);
+
             var quitBtn = CreateStyledButton("SAIR DO JOGO", ButtonVariant.DarkNeutral, GameSettingsManager.QuitGameSafely, height: 36f);
             quitBtn.style.marginBottom = 0;
             _loginFormGroup.Add(quitBtn);
@@ -1684,9 +1706,24 @@ namespace PlanetDiscover.Presentation.UI
             card.Add(_loginConnectingGroup);
 
             container.Add(card);
+            _loginContainerRoot = container;
             _ui.RegisterPanel(ExclusivePanelId.Login, container);
 
             SetAuthMode(registerMode: !AccountDb.AccountExists("kael") && !HasAnyLocalAccount());
+        }
+
+        public void OpenPasswordRecoveryFromLogin()
+        {
+            if (_loginContainerRoot == null) return;
+            if (_passwordRecoveryOverlay == null)
+            {
+                _passwordRecoveryOverlay = new PasswordRecoveryOverlayController(
+                    _loginContainerRoot,
+                    AccountDb,
+                    onPasswordResetSuccess: msg => ShowAuthStatus(msg, ok: true));
+            }
+            string prefill = _playerIdField != null ? _playerIdField.value : string.Empty;
+            _passwordRecoveryOverlay.Open(prefill);
         }
 
         private bool HasAnyLocalAccount()

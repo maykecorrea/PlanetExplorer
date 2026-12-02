@@ -11,6 +11,7 @@ namespace PlanetDiscover.Backend
     {
         public bool ok;
         public string error;
+        public string message;
         public string code;
         public int retryAfterSec;
         public VpsAccountDto account;
@@ -45,6 +46,8 @@ namespace PlanetDiscover.Backend
     [Serializable] internal sealed class VpsRememberBody { public bool remember30d; }
     [Serializable] internal sealed class VpsLogoutBody { public bool all; }
     [Serializable] internal sealed class VpsChangePasswordBody { public string currentPassword; public string newPassword; public bool remember30d; }
+    [Serializable] internal sealed class VpsForgotPasswordBody { public string login; public string email; }
+    [Serializable] internal sealed class VpsResetPasswordBody { public string login; public string email; public string code; public string newPassword; }
     [Serializable] internal sealed class VpsPutSaveBody { public VpsSaveDataDto data; public int baseVersion; }
     [Serializable] internal sealed class VpsDeleteSaveBody { public int baseVersion; }
 
@@ -147,6 +150,26 @@ namespace PlanetDiscover.Backend
 
         public void LogoutAsync(string token, Action<VpsResult<VpsAuthResponseDto>> onDone = null) =>
             Auth(Req("POST", "/api/account/logout", token, new VpsLogoutBody()), false, onDone);
+
+        public void ForgotPasswordAsync(string emailOrLogin, Action<VpsResult<VpsAuthResponseDto>> onDone)
+        {
+            string clean = (emailOrLogin ?? string.Empty).Trim();
+            Auth(Req("POST", "/api/account/forgot-password", null,
+                new VpsForgotPasswordBody { login = clean, email = clean.Contains("@") ? clean : string.Empty }), false, onDone);
+        }
+
+        public void ResetPasswordAsync(string emailOrLogin, string code, string newPassword, Action<VpsResult<VpsAuthResponseDto>> onDone)
+        {
+            string clean = (emailOrLogin ?? string.Empty).Trim();
+            Auth(Req("POST", "/api/account/reset-password", null,
+                new VpsResetPasswordBody
+                {
+                    login = clean,
+                    email = clean.Contains("@") ? clean : string.Empty,
+                    code = (code ?? string.Empty).Trim(),
+                    newPassword = newPassword ?? string.Empty
+                }), false, onDone);
+        }
 
         // ---------------- saves ----------------
         private static string SlotPath(string slot) => "/api/account/saves/" + Uri.EscapeDataString(slot ?? string.Empty);

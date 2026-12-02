@@ -5,6 +5,7 @@
 # Secrets & Environment (NUNCA subir chaves de API!)
 .env
 **/.env
+**/resend_config.local.json
 Server/data/voice_cache/
 Server/data/db.json
 

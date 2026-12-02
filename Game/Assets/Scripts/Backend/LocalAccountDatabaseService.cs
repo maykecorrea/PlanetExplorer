@@ -571,6 +571,45 @@ namespace PlanetDiscover.Backend
             return true;
         }
 
+        public LocalAccountRecord FindAccountByEmailOrUsername(string identifier)
+        {
+            string clean = (identifier ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(clean)) return null;
+            var byEmail = FindAccountByEmail(clean);
+            if (byEmail != null) return byEmail;
+            string norm = NormalizeUsername(clean);
+            var db = LoadDb();
+            for (int i = 0; i < db.Accounts.Count; i++)
+            {
+                if (string.Equals(db.Accounts[i].NormalizedUsername, norm, StringComparison.Ordinal))
+                    return db.Accounts[i];
+            }
+            return null;
+        }
+
+        public bool ForceResetLocalPassword(string emailOrUsername, string newPassword, out string statusMessage)
+        {
+            if (string.IsNullOrEmpty(newPassword) || newPassword.Length < 4)
+            {
+                statusMessage = "Senha muito curta: digite pelo menos 4 caracteres.";
+                return false;
+            }
+            var db = LoadDb();
+            var found = FindAccountByEmailOrUsername(emailOrUsername);
+            if (found == null)
+            {
+                statusMessage = "Conta local não encontrada para atualizar a senha.";
+                return false;
+            }
+            string saltHex = GenerateSaltHex();
+            found.PasswordSaltHex = saltHex;
+            found.PasswordHashHex = ComputePasswordHashHex(newPassword, saltHex);
+            found.PersistentLoginTokenHashHex = null;
+            SaveDb(db);
+            statusMessage = "Senha redefinida com sucesso! Você já pode entrar com sua nova senha.";
+            return true;
+        }
+
         private static string GenerateSaltHex()
         {
             var bytes = new byte[16];

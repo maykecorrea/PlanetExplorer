@@ -249,6 +249,7 @@ namespace PlanetDiscover.Backend
                 BaseSpeed = 12,
                 JobPoints = 0,
                 Position = new TileCoord(0, 0),
+                EquippedWeaponId = "wpn_espada_do_destino",
                 EquippedPetId = "pet_partoralemao",
                 UnlockedSkillIds = new List<string> { "anu_corte_soberano", "anu_lamina_astral", "skill_basic_strike", "skill_first_aid" }
             };
@@ -544,6 +545,15 @@ namespace PlanetDiscover.Backend
                 return ActionResult.Fail(LocalizationCatalog.T(
                     "O protagonista (líder) sempre permanece ativo no grupo!",
                     "The main protagonist (leader) must always remain active in the party!",
+                    ActiveLanguage));
+            }
+            if (activeUnit.GetLongestActiveCooldown(out string cdSkillId, out float cdRemaining))
+            {
+                string cdFormatted = CombatUnitState.FormatCooldownDuration(cdRemaining);
+                string skillTitle = ResolveSkillDisplayName(cdSkillId);
+                return ActionResult.Fail(LocalizationCatalog.T(
+                    $"Não é possível retirar {activeUnit.DisplayNameWithStars} do grupo enquanto '{skillTitle}' estiver em recarga ({cdFormatted})!",
+                    $"Cannot remove {activeUnit.DisplayNameWithStars} from the party while '{skillTitle}' is on cooldown ({cdFormatted})!",
                     ActiveLanguage));
             }
 
@@ -3907,8 +3917,41 @@ namespace PlanetDiscover.Backend
             return ok ? ActionResult.Success(msg) : ActionResult.Fail(msg);
         }
 
+        private static string ResolveSkillDisplayName(string skillId)
+        {
+            if (string.IsNullOrEmpty(skillId)) return "habilidade";
+            var def = JobCatalog.GetSkill(skillId);
+            if (def != null && !string.IsNullOrEmpty(def.Name)) return def.Name;
+            var node = SkillTreeSystem.GetNode(skillId);
+            if (node != null && !string.IsNullOrEmpty(node.TitlePt)) return node.TitlePt;
+            return skillId;
+        }
+
+        private bool IsUnitBlockedByActiveCooldown(string memberId, out string failMessage)
+        {
+            failMessage = "";
+            if (string.IsNullOrEmpty(memberId) || PlayerSquad == null) return false;
+            var u = PlayerSquad.Find(x => x != null && string.Equals(x.UnitId, memberId, StringComparison.OrdinalIgnoreCase));
+            if (u != null && u.GetLongestActiveCooldown(out string cdSkillId, out float cdRemaining))
+            {
+                string cdFormatted = CombatUnitState.FormatCooldownDuration(cdRemaining);
+                string skillTitle = ResolveSkillDisplayName(cdSkillId);
+                failMessage = LocalizationCatalog.T(
+                    $"Não é possível retirar {u.DisplayNameWithStars} do grupo enquanto '{skillTitle}' estiver em recarga ({cdFormatted})!",
+                    $"Cannot remove {u.DisplayNameWithStars} from the party while '{skillTitle}' is on cooldown ({cdFormatted})!",
+                    ActiveLanguage);
+                return true;
+            }
+            return false;
+        }
+
         public ActionResult RemovePartyMember(string memberId)
         {
+            if (IsUnitBlockedByActiveCooldown(memberId, out string blockedMsg))
+            {
+                Log(blockedMsg);
+                return ActionResult.Fail(blockedMsg);
+            }
             bool ok = Party.TryRemoveMember(memberId, out string msg);
             Log(msg);
             if (ok && IsWhiteboxSandboxArena) StartWhiteboxCombatSandbox();
@@ -3918,6 +3961,15 @@ namespace PlanetDiscover.Backend
 
         public ActionResult RemoveLastPartyAlly()
         {
+            if (Party != null && Party.Members != null && Party.Members.Count > 1)
+            {
+                var last = Party.Members[Party.Members.Count - 1];
+                if (last != null && IsUnitBlockedByActiveCooldown(last.MemberId, out string blockedMsg))
+                {
+                    Log(blockedMsg);
+                    return ActionResult.Fail(blockedMsg);
+                }
+            }
             bool ok = Party.TryRemoveLastAlly(out string msg);
             Log(msg);
             if (ok && IsWhiteboxSandboxArena) StartWhiteboxCombatSandbox();
@@ -3927,6 +3979,18 @@ namespace PlanetDiscover.Backend
 
         public ActionResult SetPartySizeQuick(int targetCount)
         {
+            if (Party != null && Party.Members != null && targetCount < Party.Members.Count)
+            {
+                for (int i = Math.Max(1, targetCount); i < Party.Members.Count; i++)
+                {
+                    var m = Party.Members[i];
+                    if (m != null && IsUnitBlockedByActiveCooldown(m.MemberId, out string blockedMsg))
+                    {
+                        Log(blockedMsg);
+                        return ActionResult.Fail(blockedMsg);
+                    }
+                }
+            }
             Party.SetPartySizeQuick(targetCount);
             string msg = $"Grupo atualizado: {Party.BuildSummaryLine()}";
             Log(msg);
@@ -4152,20 +4216,29 @@ namespace PlanetDiscover.Backend
                 }
             }
 
-            // 3. Monstros 3D Rigados & Habilidades Exclusivas (Hidra Mecânica 4 Cabeças, Paladino Abissal Alado, Olho Abissal na Colina +3.0m!)
+            // 3. Monstros 3D Rigados & Habilidades Exclusivas conectados ao Planeta/Cenário ativo!
             int count = Math.Max(1, Math.Min(8, enemyCount));
             string firstEnemyId = null;
-            string[] showcaseProfiles =
+            var encounterProfileIds = new List<string>();
+            if (!whiteboxSandbox && ActivePlanet != null && !string.IsNullOrWhiteSpace(ActivePlanet.PlanetId))
             {
-                "monster_mechanical_dragon",
-                "monster_abyssal_paladin",
-                "monster_abyssal_eye"
-            };
+                var planetMobs = MonsterBattleCatalog.GetProfilesForPlanet(ActivePlanet.PlanetId, preferBossFirst: isBossEncounter);
+                for (int m = 0; m < planetMobs.Count; m++)
+                    encounterProfileIds.Add(planetMobs[m].MonsterId);
+            }
+            if (encounterProfileIds.Count == 0)
+            {
+                encounterProfileIds.Add("monster_mechanical_dragon");
+                encounterProfileIds.Add("monster_abyssal_paladin");
+                encounterProfileIds.Add("monster_abyssal_eye");
+            }
+
             for (int i = 0; i < count; i++)
             {
                 bool thisIsBoss = isBossEncounter && i == 0;
-                string profileId = showcaseProfiles[i % showcaseProfiles.Length];
-                bool isPlateauSniper = profileId == "monster_abyssal_eye" && i == 2;
+                string profileId = encounterProfileIds[i % encounterProfileIds.Count];
+                var pickedProf = MonsterBattleCatalog.Get(profileId);
+                bool isPlateauSniper = (pickedProf != null && pickedProf.StartsFloatingPermanent && pickedProf.IsRanged) && i >= 2;
                 string eid = thisIsBoss ? "arena_boss_1" : $"arena_enemy_{i + 1}";
                 if (firstEnemyId == null) firstEnemyId = eid;
 
@@ -4893,6 +4966,14 @@ namespace PlanetDiscover.Backend
         /// </summary>
         public void SyncStoryPartySquadForChapter01()
         {
+            // Garante a Espada do Destino equipada no protagonista (inclusive em saves antigos com Mão Direita vazia)
+            if (PlayerSquad != null && PlayerSquad.Count > 0 && PlayerSquad[0] != null
+                && string.IsNullOrEmpty(PlayerSquad[0].EquippedWeaponId)
+                && (Inventory == null || Inventory.GetCount("wpn_espada_do_destino") == 0))
+            {
+                PlayerSquad[0].EquippedWeaponId = "wpn_espada_do_destino";
+            }
+
             bool valeriusRecruited =
                 (Chapter01Trilogy != null && (Chapter01Trilogy.ValeriusKorrRecruited || Chapter01Trilogy.IsPartyMember(PartyCompanionIds.ValeriusKorr)))
                 || (Party != null && Party.Contains("party_valerius"))
@@ -5151,8 +5232,18 @@ namespace PlanetDiscover.Backend
 
         public ActionResult SwitchUnitArcanaClass(string unitId, string arcanaClassId)
         {
-            var u = PlayerSquad.Find(x => x.UnitId == unitId);
+            var u = FindRosterUnit(unitId);
             if (u == null) return ActionResult.Fail("Unidade não encontrada.");
+            if (!string.Equals(u.ArcanaClassId, arcanaClassId, StringComparison.OrdinalIgnoreCase) &&
+                u.GetLongestActiveCooldown(out string cdSkillId, out float cdRemaining))
+            {
+                string cdFormatted = CombatUnitState.FormatCooldownDuration(cdRemaining);
+                string skillTitle = ResolveSkillDisplayName(cdSkillId);
+                return ActionResult.Fail(LocalizationCatalog.T(
+                    $"Não é possível trocar a classe de {u.DisplayNameWithStars} enquanto '{skillTitle}' estiver em recarga ({cdFormatted})!",
+                    $"Cannot switch {u.DisplayNameWithStars}'s class while '{skillTitle}' is on cooldown ({cdFormatted})!",
+                    ActiveLanguage));
+            }
             if (!SideQuests.IsClassUnlocked(arcanaClassId))
                 return ActionResult.Fail($"A classe '{arcanaClassId}' ainda está bloqueada! Conclua a Missão Secundária de Classe dela para desbloquear.");
 

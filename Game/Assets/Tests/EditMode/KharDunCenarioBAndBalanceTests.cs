@@ -123,5 +123,49 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Greater(ExperienceSystem.XpForNextLevel(3), ExperienceSystem.XpForNextLevel(2) * 2,
                 "Lv.3 -> Lv.4 deve ficar significativamente mais difícil!");
         }
+
+        [Test]
+        public void HealingPotions_Restore15PercentManaAt1PercentPerSecOnT1_AndScaleMonotonicallyThroughT6()
+        {
+            // 1) T1 = 1%/s por 15s = 15% Mana total; T1..T6 crescem monotonicamente em taxa/s e total
+            var t1 = CombatEarlyGameBalanceSystem.GetHealingPotionSpec("pot_heal");
+            Assert.NotNull(t1);
+            Assert.AreEqual(0.01f, t1.ManaPercentPerSecond, 0.0001f);
+            Assert.AreEqual(15f, t1.ManaDurationSeconds, 0.001f);
+            Assert.AreEqual(0.15f, t1.TotalManaPercentRestored, 0.0001f);
+
+            float prevMpRate = 0f;
+            float prevMpTotal = 0f;
+            foreach (var tier in CombatEarlyGameBalanceSystem.HealingPotionTiers)
+            {
+                Assert.Greater(tier.ManaPercentPerSecond, prevMpRate, $"Tier {tier.Tier} deve restaurar % MP/s maior que a anterior.");
+                Assert.Greater(tier.TotalManaPercentRestored, prevMpTotal, $"Tier {tier.Tier} deve restaurar % MP total maior que a anterior.");
+                prevMpRate = tier.ManaPercentPerSecond;
+                prevMpTotal = tier.TotalManaPercentRestored;
+            }
+
+            // 2) Simulação tick-a-tick real com MaxMP=200 (T1 -> 1%/s = 2 MP/s × 15s = exatos 30 MP = 15%!)
+            var unit = new CombatUnitState { UnitId = "mp_test", Level = 10, BaseMaxHp = 200, BaseMaxMp = 200 };
+            unit.CurrentHp = unit.MaxHp; // Mesmo com HP cheio, pode beber se faltar Mana!
+            unit.CurrentMp = 0;
+            var inv = new InventorySystem();
+            inv.AddItem("pot_heal", 1);
+
+            Assert.IsTrue(ConsumableAndFoodRules.UseMedicalItem("pot_heal", unit, null, inv, false, out _));
+            Assert.AreEqual(2, unit.CurrentMp, "1º segundo imediato da T1 deve recuperar 1% (2 MP de 200).");
+
+            for (int sec = 0; sec < 14; sec++)
+                PotionBuffSystem.TickPotionBuffs(new[] { unit }, 1.0f);
+
+            Assert.AreEqual(30, unit.CurrentMp, "Ao fim dos 15s, a Poção de Vida T1 deve ter enchido exatamente 15% da Mana máxima (30/200).");
+
+            // 3) Tier 6 (4%/s × 16s = 64% da Mana máxima -> 128/200 MP!)
+            unit.CurrentMp = 0;
+            inv.AddItem("pot_heal_t6", 1);
+            Assert.IsTrue(ConsumableAndFoodRules.UseMedicalItem("pot_heal_t6", unit, null, inv, false, out _));
+            for (int sec = 0; sec < 15; sec++)
+                PotionBuffSystem.TickPotionBuffs(new[] { unit }, 1.0f);
+            Assert.AreEqual(128, unit.CurrentMp, "Ao fim dos 16s, a Poção de Vida T6 deve encher exatamente 64% da Mana máxima (128/200).");
+        }
     }
 }

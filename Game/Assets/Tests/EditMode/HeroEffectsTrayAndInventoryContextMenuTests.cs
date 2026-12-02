@@ -156,6 +156,9 @@ namespace PlanetDiscover.Tests.EditMode
 
                 var menu = modal.ItemContextMenuElement;
                 Assert.IsNotNull(menu);
+                Assert.IsNotNull(menu.Q("ctx_item_image_box"), "Modal detalhado deve exibir moldura grande da imagem do produto.");
+                Assert.IsNotNull(menu.Q("ctx_item_details"), "Modal detalhado deve exibir bloco completo do que o item faz.");
+                Assert.IsNotNull(menu.Q("ctx_actions_list"), "Modal detalhado deve exibir os 3 botões em lista vertical abaixo.");
                 var useBtn = menu.Q<Button>("ctx_btn_use");
                 var quickBtn = menu.Q<Button>("ctx_btn_quick_use");
                 var discardBtn = menu.Q<Button>("ctx_btn_discard");
@@ -165,6 +168,37 @@ namespace PlanetDiscover.Tests.EditMode
                 StringAssert.Contains("Utilizar", CosmicUi.ButtonText(useBtn));
                 StringAssert.Contains("Uso Rápido", CosmicUi.ButtonText(quickBtn));
                 StringAssert.Contains("Descartar", CosmicUi.ButtonText(discardBtn));
+
+                // Duplo-clique em item não-equipamento abre o modal detalhado (não consome silenciosamente)
+                modal.CloseItemContextMenu();
+                int countBeforeDbl = session.Inventory.GetCount("pot_fury_t1");
+                Assert.IsTrue(modal.HandleBagItemDoubleClick(placement, new Vector2(420f, 320f)));
+                Assert.IsTrue(modal.IsItemContextMenuOpen, "Duplo-clique em item não-equipamento deve abrir o modal detalhado.");
+                Assert.AreEqual(countBeforeDbl, session.Inventory.GetCount("pot_fury_t1"), "Duplo-clique deve abrir o modal antes de consumir o item.");
+
+                // Hover em equipamento exibe o card AAA de comparação em 2 colunas sem atributos duplicados
+                var armorDef = ItemCatalog.Get("arm_heavy_t1");
+                if (armorDef != null)
+                {
+                    modal.ShowHoverComparisonForItem(armorDef, 1, new Vector2(500f, 360f));
+                    var tip = modal.HoverCompareTooltipElement;
+                    Assert.IsNotNull(tip);
+                    Assert.AreEqual(DisplayStyle.Flex, tip.style.display.value);
+                    Assert.IsNotNull(tip.Q("hover_tooltip_icon_box"), "Tooltip AAA deve exibir ícone grande do equipamento.");
+                    Assert.IsNotNull(tip.Q("hover_tooltip_verdict_banner"), "Tooltip AAA deve exibir faixa de veredito tático.");
+                    var statGrid = tip.Q("hover_tooltip_stat_grid");
+                    Assert.IsNotNull(statGrid, "Tooltip AAA deve exibir grade de atributos em 2 colunas.");
+                    Assert.AreEqual(FlexDirection.Row, statGrid.style.flexDirection.value);
+
+                    // Garante zero atributos duplicados entre as duas colunas
+                    var seenStats = new HashSet<string>();
+                    foreach (var lbl in statGrid.Query<Label>().ToList())
+                    {
+                        if (string.IsNullOrEmpty(lbl.text) || !lbl.text.Contains(":")) continue;
+                        string key = lbl.text.Split(':')[0].Trim();
+                        Assert.IsTrue(seenStats.Add(key), $"Atributo '{key}' não deve aparecer duplicado nas colunas do tooltip.");
+                    }
+                }
 
                 // Uso Rápido anexa o item ao menu lateral do HUD
                 Assert.IsTrue(modal.AttachItemToQuickUseMenu("pot_fury_t1", out string qMsg), qMsg);

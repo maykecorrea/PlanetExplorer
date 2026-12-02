@@ -171,6 +171,12 @@ namespace PlanetDiscover.Presentation
             if (d.Type == SkillDeliveryType.Single || d.Type == SkillDeliveryType.BlinkStrike)
             {
                 SkillCastStart?.Invoke(s.SkillId, d.Type, hp, tp);
+                if (SpecialCosmicMageClassSystem.IsDualMeteorSkill(s.SkillId))
+                {
+                    // Meteoro de Luz e Escuridão: cai diretamente do céu sobre o 1 único inimigo marcado!
+                    DualLightDarkMeteorVfx.Spawn(GroundAt(e));
+                    _scene.Toast("✦ METEORO DE LUZ E ESCURIDÃO INVOCADO!");
+                }
                 // "3 cortes", "4 golpes"...: N golpes cuja soma = fórmula de um golpe (faixas "3 a 6" ficam no golpe atual)
                 int hits = HeroHitCount(s); // faixa "3 a 9": pelo nível da skill
                 if (d.Type == SkillDeliveryType.Single && hits > 1) { StartMultiHitSingle(s, e, hits, range); return true; }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.Combat;
@@ -63,10 +64,14 @@ namespace PlanetDiscover.Presentation.UI
         private Slider _clVictoryBeatSlider;
         private Label _clVictoryBeatLbl;
         private readonly List<(Func<bool> Getter, Button Btn)> _hintToggleButtons = new List<(Func<bool>, Button)>();
+        private VisualElement _settingsBackdrop;
+        private Label _accountBadgeLbl;
+        private PasswordRecoveryOverlayController _passwordRecoveryOverlay;
 
         public const int CombatLogicTabIndex = 3;
 
         public event Action OnReturnToMainMenuRequested;
+        public event Action OnLogoutRequested;
         /// <summary>Pedido para reabrir o cartão de atalhos do tutorial introdutório.</summary>
         public event Action OnReviewTutorialRequested;
 
@@ -114,6 +119,7 @@ namespace PlanetDiscover.Presentation.UI
                 "Personalize gráficos, equilíbrio de brilho/Bloom, áudio, atalhos do teclado, controle Gamepad e idioma.",
                 maxWidthPx: 1520f,
                 onClose: CloseSettings);
+            _settingsBackdrop = backdrop;
 
             // Aproveitamento widescreen AAA (ocupa bem a tela com margem elegante, sem caixa espremida no meio)
             window.style.width = Length.Percent(94);
@@ -758,6 +764,15 @@ namespace PlanetDiscover.Presentation.UI
 
             // A escolha do Portador de ANU (Kael / Aelira) existe apenas na tela de Criação do Herói ao iniciar o jogo.
             var sysCard = PDDesignSystem.CreateSectionCard("Sessão & Jogo");
+
+            _accountBadgeLbl = new Label();
+            _accountBadgeLbl.name = "settings_account_badge";
+            _accountBadgeLbl.style.fontSize = 11.5f;
+            _accountBadgeLbl.style.color = PDDesignSystem.TextMuted;
+            _accountBadgeLbl.style.marginBottom = 10;
+            _accountBadgeLbl.style.whiteSpace = WhiteSpace.Normal;
+            sysCard.Add(_accountBadgeLbl);
+
             var btnRow = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.SpaceBetween } };
 
             var menuBtn = PDDesignSystem.CreateButton("◂  MENU PRINCIPAL", PDButtonStyle.Sapphire, () =>
@@ -775,6 +790,22 @@ namespace PlanetDiscover.Presentation.UI
             btnRow.Add(quitBtn);
 
             sysCard.Add(btnRow);
+
+            var accountRow = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.SpaceBetween, marginTop = 10 } };
+
+            var logoutBtn = PDDesignSystem.CreateButton("⎋  LOGOUT", PDButtonStyle.Gold, TriggerLogoutFromSettings, height: 38f);
+            logoutBtn.name = "settings_logout_btn";
+            logoutBtn.style.width = Length.Percent(48.5f);
+            logoutBtn.style.marginBottom = 0;
+            accountRow.Add(logoutBtn);
+
+            var recoverBtn = PDDesignSystem.CreateButton("🔑  RECUPERAR SENHA", PDButtonStyle.Sapphire, OpenPasswordRecoveryFromSettings, height: 38f);
+            recoverBtn.name = "settings_recover_password_btn";
+            recoverBtn.style.width = Length.Percent(48.5f);
+            recoverBtn.style.marginBottom = 0;
+            accountRow.Add(recoverBtn);
+
+            sysCard.Add(accountRow);
             leftCol.Add(sysCard);
 
             var hintCard = PDDesignSystem.CreateSectionCard("Dicas de combate");
@@ -858,6 +889,7 @@ namespace PlanetDiscover.Presentation.UI
                 btn.style.backgroundColor = on ? new Color(0.10f, 0.42f, 0.34f, 0.92f) : PDDesignSystem.NeutralBg;
                 btn.style.color = on ? PDDesignSystem.Emerald : PDDesignSystem.TextMuted;
             }
+            RefreshAccountBadge();
             if (_clMeleeRangeSlider != null) _clMeleeRangeSlider.SetValueWithoutNotify(cl.MeleeAttackRangeLogical);
             if (_clMeleeRangeLbl != null) _clMeleeRangeLbl.text = $"{cl.MeleeAttackRangeLogical:0.00} ({cl.MeleeAttackRangeLogical * 1.60f:0.0}m visuais)";
             if (_clSwingSpeedSlider != null) _clSwingSpeedSlider.SetValueWithoutNotify(cl.HeroSwingSpeedMultiplier);
@@ -1184,6 +1216,60 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.whiteSpace = WhiteSpace.NoWrap;
             btn.style.overflow = Overflow.Visible;
             btn.style.color = BindKeycapLabel;
+        }
+
+        public void OpenPasswordRecoveryFromSettings()
+        {
+            if (_settingsBackdrop == null) return;
+            if (_passwordRecoveryOverlay == null)
+                _passwordRecoveryOverlay = new PasswordRecoveryOverlayController(_settingsBackdrop);
+
+            var acc = LocalAccountDatabaseService.ActiveLoggedInAccount;
+            string prefill = !string.IsNullOrEmpty(acc?.Email) ? acc.Email : (acc?.Username ?? string.Empty);
+            _passwordRecoveryOverlay.Open(prefill);
+        }
+
+        public void TriggerLogoutFromSettings()
+        {
+            _passwordRecoveryOverlay?.Close();
+            GameInputBindings.CancelListen();
+
+            try { new LocalEncryptedAuthSessionStore().Clear(); } catch { /* ignora em headless */ }
+            LocalAccountDatabaseService.LogoutActiveSession();
+            GameInputBindings.LoadForAccount(InputBindingMap.DefaultAccountId);
+            LoginAndMainMenuPanel.ForceOpenLoginScreenOnNextBoot = true;
+
+            if (OnLogoutRequested != null)
+            {
+                OnLogoutRequested.Invoke();
+                return;
+            }
+
+            _ui?.CloseAll();
+            var loginPanel = FindFirstObjectByType<LoginAndMainMenuPanel>();
+            if (loginPanel != null)
+            {
+                loginPanel.PerformExternalLogout();
+                return;
+            }
+
+            if (Application.isPlaying)
+                MapTransitionLoadingController.TransitionToScene("PlanetDiscover");
+        }
+
+        private void RefreshAccountBadge()
+        {
+            if (_accountBadgeLbl == null) return;
+            var acc = LocalAccountDatabaseService.ActiveLoggedInAccount;
+            if (acc != null && !string.IsNullOrEmpty(acc.Username))
+            {
+                string emailPart = !string.IsNullOrEmpty(acc.Email) ? $" · {acc.Email}" : string.Empty;
+                _accountBadgeLbl.text = $"Conta ativa: {acc.Username}{emailPart}";
+            }
+            else
+            {
+                _accountBadgeLbl.text = "Conta ativa: Sessão Local";
+            }
         }
 
         private void RefreshOptionChips()

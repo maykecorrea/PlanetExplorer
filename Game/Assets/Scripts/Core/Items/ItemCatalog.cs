@@ -251,17 +251,19 @@ namespace PlanetDiscover.Core.Items
             Add(new ItemDefinition { Id = "item_animal_feed", Name = "Ração Espacial", Category = ItemCategory.Consumable, BasePrice = 12, Weight = 0.25f });
             Add(new ItemDefinition { Id = "item_warp_fuel", Name = "Célula de Dobra", Category = ItemCategory.Consumable, BasePrice = 60, Weight = 0.25f });
 
-            // Cura de HP em % da Vida Máxima por segundo — 6 Tiers (T1 Inicial 3.5%/s -> T6 Suprema 14.5%/s!)
+            // Cura de HP + Mana contínua em %/s — 6 Tiers (T1: 3.5% HP/s + 1% MP/s por 15s = 15% Mana -> T6: 14.5% HP/s + 4% MP/s = 64% Mana!)
+            var t1Heal = CombatEarlyGameBalanceSystem.HealingPotionTiers[0];
             Add(new ItemDefinition
             {
                 Id = "pot_heal",
                 Name = "Poção de Vida Inicial (T1)",
-                Description = "Recupera +3.5% da Vida Máxima por segundo durante 10s (35% total).",
+                Description = $"Recupera +{t1Heal.HealPercentPerSecond * 100f:0.#}% HP/s por {t1Heal.DurationSeconds:0}s ({t1Heal.TotalPercentRestored * 100f:0.#}% HP) e +{t1Heal.ManaPercentPerSecond * 100f:0.##}% MP/s por {t1Heal.ManaDurationSeconds:0}s ({t1Heal.TotalManaPercentRestored * 100f:0.#}% Mana).",
                 Category = ItemCategory.Consumable,
                 RarityTier = EquipmentRarityTier.Normal,
                 BasePrice = 35,
                 HealHp = 12,
                 IsMedicalSupply = true,
+                ThumbnailResourcePath = "Textures/UI/Items/pot_heal",
                 Weight = 0.20f
             });
             for (int pt = 1; pt < CombatEarlyGameBalanceSystem.HealingPotionTiers.Length; pt++)
@@ -271,26 +273,28 @@ namespace PlanetDiscover.Core.Items
                 {
                     Id = spec.ItemId,
                     Name = spec.DisplayName,
-                    Description = $"Recupera +{spec.HealPercentPerSecond * 100f:0.#}% da Vida Máxima por segundo durante {spec.DurationSeconds:0}s ({spec.TotalPercentRestored * 100f:0.#}% total).",
+                    Description = $"Recupera +{spec.HealPercentPerSecond * 100f:0.#}% HP/s por {spec.DurationSeconds:0}s ({spec.TotalPercentRestored * 100f:0.#}% HP) e +{spec.ManaPercentPerSecond * 100f:0.##}% MP/s por {spec.ManaDurationSeconds:0}s ({spec.TotalManaPercentRestored * 100f:0.#}% Mana).",
                     Category = ItemCategory.Consumable,
                     RarityTier = (EquipmentRarityTier)spec.Tier,
                     BasePrice = spec.BasePrice,
                     HealHp = Math.Max(15, spec.Tier * 25),
                     IsMedicalSupply = true,
-                    ThumbnailResourcePath = "Textures/UI/Items/pot_heal",
+                    ThumbnailResourcePath = "Textures/UI/Items/" + spec.ItemId,
                     Weight = 0.20f + pt * 0.03f
                 });
             }
+            var t3Heal = CombatEarlyGameBalanceSystem.HealingPotionTiers[2];
             Add(new ItemDefinition
             {
                 Id = "pot_heal_high",
                 Name = "Mega-Poção Bio-Celular",
-                Description = "Recupera +6.5% da Vida Máxima por segundo durante 12s (compatível com legado).",
+                Description = $"Recupera +{t3Heal.HealPercentPerSecond * 100f:0.#}% HP/s por {t3Heal.DurationSeconds:0}s ({t3Heal.TotalPercentRestored * 100f:0.#}% HP) e +{t3Heal.ManaPercentPerSecond * 100f:0.##}% MP/s por {t3Heal.ManaDurationSeconds:0}s ({t3Heal.TotalManaPercentRestored * 100f:0.#}% Mana).",
                 Category = ItemCategory.Consumable,
                 RarityTier = EquipmentRarityTier.Epic,
                 BasePrice = 160,
                 HealHp = 150,
                 IsMedicalSupply = true,
+                ThumbnailResourcePath = "Textures/UI/Items/pot_heal_high",
                 Weight = 0.30f
             });
 
@@ -322,6 +326,7 @@ namespace PlanetDiscover.Core.Items
                 RestoreMp = 50,
                 IsMedicalSupply = true,
                 IsExtremelyRare = true,
+                ThumbnailResourcePath = "Textures/UI/Items/pot_mana_rare",
                 Weight = 0.35f,
                 RequiredLevel = 2
             });
@@ -335,6 +340,7 @@ namespace PlanetDiscover.Core.Items
                 BasePrice = 110,
                 CtBoost = 45f,
                 IsMedicalSupply = true,
+                ThumbnailResourcePath = "Textures/UI/Items/pot_ct",
                 Weight = 0.30f
             });
         }
@@ -1242,6 +1248,32 @@ namespace PlanetDiscover.Core.Items
             Add(new ItemDefinition { Id = "frag_05_tempo", Name = "Fragmento 5 — Cristal do Futuro (Miragem de Vidro)", Description = "Quinto fragmento da Espada do Destino: obelisco de ametista com constelações e 3º Olho.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
             Add(new ItemDefinition { Id = "frag_06_espaco", Name = "Fragmento 6 — Cristal da Adaptação (Selva de Vyr)", Description = "Sexto fragmento da Espada do Destino: bio-cristal esmeralda com a Árvore da Vida dourada.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
             Add(new ItemDefinition { Id = "frag_07_convergencia", Name = "Fragmento 7 — Cristal da Penumbra (Santuário do Eclipse)", Description = "Sétimo fragmento da Espada do Destino: crescentes gêmeos de Luz Solar e Vazio Violeta.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1 });
+            Add(new ItemDefinition
+            {
+                Id = "wpn_espada_do_destino",
+                Name = "Espada do Destino",
+                Description = "Lâmina soberana alada de ANU empunhada pelo protagonista desde a queda em Khar-Dûn. Canaliza os 7 Fragmentos dos Cristais do Destino.",
+                Category = ItemCategory.Equipment,
+                EquipSlot = EquipmentSlot.Weapon,
+                RarityTier = EquipmentRarityTier.Rare,
+                WeaponKind = WeaponKind.Sword,
+                WeaponCategory = WeaponCombatCategory.OneHandMelee,
+                IsTwoHanded = false,
+                VisualAssetId = "wpn_t4_espada_2m",
+                ResourceModelPath = "Models/Weapons/wpn_t4_espada_2m",
+                ThumbnailResourcePath = "Textures/UI/Items/wpn_espada_do_destino",
+                BasePrice = 1200,
+                MaxStack = 1,
+                Weight = 2.4f,
+                RequiredLevel = 1,
+                GemSlots = 2,
+                BonusAtk = 14,
+                BonusMag = 8,
+                BonusDef = 4,
+                BonusSpeed = 2,
+                BonusCritChance = 0.05f,
+                SpecialEffect = "Lâmina Real de ANU · +5% Crítico"
+            });
             Add(new ItemDefinition
             {
                 Id = "relic_dimensional_ring",

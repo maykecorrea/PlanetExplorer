@@ -19,33 +19,68 @@ namespace PlanetDiscover.Presentation
             string assetKey = slash >= 0 ? resourcePath.Substring(slash + 1) : resourcePath;
             if (string.IsNullOrEmpty(assetKey)) return;
 
-            var alb = Resources.Load<Texture2D>($"Textures/KharDun/{assetKey}_albedo");
-            var nrm = Resources.Load<Texture2D>($"Textures/KharDun/{assetKey}_normal");
-            if (alb == null && nrm == null) return;
+            // 1) Se já existe material PBR AAA dedicado em Resources/Materials/KharDun/Prop_{assetKey}.mat com textura, usa direto!
+            Material mat = Resources.Load<Material>($"Materials/KharDun/Prop_{assetKey}");
+            bool prebuiltHasTex = mat != null &&
+                ((mat.HasProperty("_BaseMap") && mat.GetTexture("_BaseMap") != null) ||
+                 (mat.HasProperty("_MainTex") && mat.GetTexture("_MainTex") != null));
 
-            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            if (urpLit == null) return;
-
-            bool isStoneGeneral = assetKey.IndexOf("colosso_pedra", StringComparison.OrdinalIgnoreCase) >= 0;
-            var mat = new Material(urpLit) { name = $"Mat_ArenaEnemy_{assetKey}" };
-            mat.enableInstancing = true;
-            if (alb != null && mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", alb);
-            if (nrm != null && mat.HasProperty("_BumpMap"))
+            if (!prebuiltHasTex)
             {
-                mat.SetTexture("_BumpMap", nrm);
-                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.05f);
-                mat.EnableKeyword("_NORMALMAP");
-            }
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
-            if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
-            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", isStoneGeneral ? 0.14f : 0.28f);
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", isStoneGeneral ? 0.36f : 0.48f);
+                var alb = Resources.Load<Texture2D>($"Textures/KharDun/{assetKey}_albedo");
+                var nrm = Resources.Load<Texture2D>($"Textures/KharDun/{assetKey}_normal");
+                var ms = Resources.Load<Texture2D>($"Textures/KharDun/{assetKey}_metallic_smoothness");
+                var occ = Resources.Load<Texture2D>($"Textures/KharDun/{assetKey}_occlusion");
+                var emi = Resources.Load<Texture2D>($"Textures/KharDun/{assetKey}_emissive");
+                if (alb == null && nrm == null) return;
 
-            if (isStoneGeneral && mat.HasProperty("_EmissionColor"))
-            {
-                mat.EnableKeyword("_EMISSION");
-                if (alb != null && mat.HasProperty("_EmissionMap")) mat.SetTexture("_EmissionMap", alb);
-                mat.SetColor("_EmissionColor", new Color(1.0f, 0.28f, 0.22f) * 0.65f);
+                Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                if (urpLit == null) return;
+
+                bool isStoneGeneral = assetKey.IndexOf("colosso_pedra", StringComparison.OrdinalIgnoreCase) >= 0;
+                mat = new Material(urpLit) { name = $"Mat_ArenaEnemy_{assetKey}" };
+                mat.enableInstancing = true;
+                if (alb != null && mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", alb);
+                if (alb != null && mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", alb);
+                if (nrm != null && mat.HasProperty("_BumpMap"))
+                {
+                    mat.SetTexture("_BumpMap", nrm);
+                    if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.15f);
+                    mat.EnableKeyword("_NORMALMAP");
+                }
+                if (ms != null && mat.HasProperty("_MetallicGlossMap"))
+                {
+                    mat.SetTexture("_MetallicGlossMap", ms);
+                    mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                    if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 1.0f);
+                    if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.88f);
+                }
+                else
+                {
+                    if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", isStoneGeneral ? 0.14f : 0.28f);
+                    if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", isStoneGeneral ? 0.36f : 0.48f);
+                }
+                if (occ != null && mat.HasProperty("_OcclusionMap"))
+                {
+                    mat.SetTexture("_OcclusionMap", occ);
+                    if (mat.HasProperty("_OcclusionStrength")) mat.SetFloat("_OcclusionStrength", 0.85f);
+                }
+                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+                if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
+
+                if (emi != null && mat.HasProperty("_EmissionColor"))
+                {
+                    mat.EnableKeyword("_EMISSION");
+                    mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                    if (mat.HasProperty("_EmissionMap")) mat.SetTexture("_EmissionMap", emi);
+                    mat.SetColor("_EmissionColor", new Color(1.85f, 1.85f, 1.85f, 1f));
+                }
+                else if (isStoneGeneral && mat.HasProperty("_EmissionColor"))
+                {
+                    mat.EnableKeyword("_EMISSION");
+                    if (alb != null && mat.HasProperty("_EmissionMap")) mat.SetTexture("_EmissionMap", alb);
+                    mat.SetColor("_EmissionColor", new Color(1.0f, 0.28f, 0.22f) * 0.65f);
+                }
             }
 
             var renderers = go.GetComponentsInChildren<Renderer>(true);

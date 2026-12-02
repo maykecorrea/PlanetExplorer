@@ -225,7 +225,13 @@ namespace PlanetDiscover.Core.Combat
             get { EnsureInitialized(); return _protagonistClass; }
         }
 
+        public static ArcanaClassDefinition SpecialCosmicMageClass
+        {
+            get { EnsureInitialized(); return _specialCosmicMageClass; }
+        }
+
         private static ArcanaClassDefinition _protagonistClass;
+        private static ArcanaClassDefinition _specialCosmicMageClass;
 
         public static void EnsureInitialized()
         {
@@ -233,6 +239,7 @@ namespace PlanetDiscover.Core.Combat
             _initialized = true;
             RegisterStatuses();
             RegisterProtagonistClass();
+            RegisterSpecialCosmicMageClass();
             Register22ArcanaClasses();
             Register9LegendaryArchetypes();
         }
@@ -242,6 +249,13 @@ namespace PlanetDiscover.Core.Combat
             _protagonistClass = ClassSkillBarAndCooldownSystem.BuildProtagonistClassDefinition();
             if (_protagonistClass != null && !string.IsNullOrEmpty(_protagonistClass.Id))
                 _classes[_protagonistClass.Id] = _protagonistClass;
+        }
+
+        private static void RegisterSpecialCosmicMageClass()
+        {
+            _specialCosmicMageClass = SpecialCosmicMageClassSystem.BuildClassDefinition();
+            if (_specialCosmicMageClass != null && !string.IsNullOrEmpty(_specialCosmicMageClass.Id))
+                _classes[_specialCosmicMageClass.Id] = _specialCosmicMageClass;
         }
 
         private static void AddStatus(StatusEffectType type, string id, string namePt, string baseName, bool isBuff, string mech, string vfx3d, string hex)
@@ -289,6 +303,7 @@ namespace PlanetDiscover.Core.Combat
             AddStatus(StatusEffectType.Toad, "toad", "Mutação", "Toad", false, "Transforma o alvo em pequeno anfíbio bioluminescente mutado (sem skills).", "Substituição do modelo 3D por sapo-cristal pós-apocalíptico saltitante.", "#52D66A");
             AddStatus(StatusEffectType.Undead, "undead", "Necro-Vírus", "Undead", false, "Curas causam dano; pode voltar à vida sozinho após morrer.", "Pele/armadura desaturada com esporos cinzentos e olhos brilhando em roxo pálido.", "#8B7AA8");
             AddStatus(StatusEffectType.Atheist, "atheist", "Corte de Sinal", "Atheist", false, "Força Sintonia para 0 (imune a toda magia de dano, cura ou debuff mágico).", "Poeira de ferro cinzenta em aura opaca que absorve qualquer brilho mágico.", "#6E737D");
+            AddStatus(StatusEffectType.Pressagio, "pressagio", "Presságio", "Omen", false, "Aura científico-espiritual do Arconte do Éter: reduz Defesa Física (-25%) e Defesa Mágica (-25%) de monstros próximos (-15% em Chefes).", "Selos estelares índigo-dourados girando invertidos sob o inimigo enfraquecendo sua armadura e aura.", "#B46EFF");
         }
 
         private static ArcanaSkillEntry Sk(string id, string name, string mech, string vfx, int mp = 0, int range = 1, ElementType el = ElementType.Physical, StatusEffectType st = StatusEffectType.None, int reqLv = 1)
