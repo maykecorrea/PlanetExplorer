@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.World;
 
@@ -587,6 +588,14 @@ namespace PlanetDiscover.Core.Monsters
             string habitatNote,
             params MonsterDropEntry[] drops)
         {
+            string resolvedModelId = string.IsNullOrWhiteSpace(modelAssetId) ? speciesId : modelAssetId;
+            var battleProf = MonsterBattleCatalog.Get(speciesId);
+            if (battleProf != null && !string.IsNullOrWhiteSpace(battleProf.ModelResourcePath))
+            {
+                int slash = battleProf.ModelResourcePath.LastIndexOf('/');
+                resolvedModelId = slash >= 0 ? battleProf.ModelResourcePath.Substring(slash + 1) : battleProf.ModelResourcePath;
+            }
+
             var entry = new BestiaryMonsterEntry
             {
                 SpeciesId = speciesId,
@@ -599,7 +608,7 @@ namespace PlanetDiscover.Core.Monsters
                 Tier = tier,
                 Rank = rank,
                 IsBoss = rank == MonsterCombatRank.UniqueBoss,
-                ModelAssetId = string.IsNullOrWhiteSpace(modelAssetId) ? speciesId : modelAssetId,
+                ModelAssetId = resolvedModelId,
                 Behavior = behavior,
                 StrongElement = strongEl,
                 WeakElement = weakEl,

@@ -503,6 +503,7 @@ namespace PlanetDiscover.Presentation
                 BuildClosedArenaBoundaryRing(grid, session.ArenaCombat);
 
                 GameSettingsManager.EnsureLoaded();
+                SyncArenaEnemiesToActivePlanetNativeMonsters(session, isWhitebox);
                 int arenaArmedMobIdx = 0;
                 foreach (var c in session.ArenaCombat.Combatants)
                 {
@@ -1007,6 +1008,42 @@ namespace PlanetDiscover.Presentation
             return mat;
         }
 
+        private static void SyncArenaEnemiesToActivePlanetNativeMonsters(GameSession session, bool isWhitebox)
+        {
+            if (isWhitebox || session?.ArenaCombat?.Combatants == null || session.ActivePlanet == null) return;
+            var nativeProfiles = MonsterBattleCatalog.GetProfilesForPlanet(session.ActivePlanet.PlanetId, preferBossFirst: true);
+            if (nativeProfiles == null || nativeProfiles.Count == 0) return;
+
+            int enemyIdx = 0;
+            for (int i = 0; i < session.ArenaCombat.Combatants.Count; i++)
+            {
+                var c = session.ArenaCombat.Combatants[i];
+                if (c == null || c.IsPlayerTeam || !c.IsAlive) continue;
+
+                var existing = MonsterBattleCatalog.Get(c.MonsterProfileId);
+                if (existing != null && string.Equals(existing.PlanetId, session.ActivePlanet.PlanetId, StringComparison.OrdinalIgnoreCase))
+                {
+                    enemyIdx++;
+                    continue;
+                }
+
+                // Substitui perfis genéricos de vitrine pelos monstros 3D nativos do Planeta atual
+                var pick = nativeProfiles[enemyIdx % nativeProfiles.Count];
+                c.MonsterProfileId = pick.MonsterId;
+                c.Name = pick.DisplayName;
+                c.IsRangedArchetype = pick.IsRanged;
+                c.AttackRange = pick.AttackRange;
+                c.JumpHeight = pick.JumpHeight;
+                c.MoveSpeedMetersPerSec = pick.MoveSpeed;
+                c.MonsterFamily = pick.Family;
+                c.HasTailSpikeFlail = pick.HasTailSpikeFlail;
+                c.MonsterSenses = pick.Senses;
+                if (pick.StartsFloatingPermanent && !c.HasStatus(StatusEffectType.Float))
+                    c.Statuses.Add(new ActiveStatusEffect { Type = StatusEffectType.Float, RemainingSeconds = 9999f });
+                enemyIdx++;
+            }
+        }
+
         private string ResolveFreeRoamArenaModelPath(FFXICombatant c, string leaderId)
         {
             if (!c.IsPlayerTeam)
@@ -1351,10 +1388,7 @@ namespace PlanetDiscover.Presentation
                     Vector3 dstPos = (!string.IsNullOrEmpty(ev.TargetUnitId) && _combatUnitPositions.TryGetValue(ev.TargetUnitId, out var tPos))
                         ? tPos
                         : srcPos + Vector3.forward * 2f;
-                    if (ev.IsTelegraphStart)
-                        AetherMagicArtEffect3DController.PlaySkillEffect("mon_aura", srcPos, srcPos + Vector3.up * 0.6f, this);
-                    else if (!string.IsNullOrEmpty(ev.VfxCueId))
-                        AetherMagicArtEffect3DController.PlaySkillEffect(ev.VfxCueId, srcPos, dstPos, this);
+                    MonsterSpellVfxAndTelegraphController.PlayMonsterCombatEvent(ev, srcPos, dstPos, this);
                 }
             }
             evList.Clear();

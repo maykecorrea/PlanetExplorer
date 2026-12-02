@@ -138,6 +138,20 @@ namespace PlanetDiscover.Presentation
                 AddPath("Models/Cosmic/cosmic_universe_web_3d");
             }
 
+            // Pré-carrega automaticamente os monstros 3D nativos do Planeta/Cenário de destino!
+            string planetIdForMonsters = !string.IsNullOrWhiteSpace(session?.ActivePlanet?.PlanetId)
+                ? session.ActivePlanet.PlanetId
+                : targetMapId;
+            if (!string.IsNullOrWhiteSpace(planetIdForMonsters))
+            {
+                var nativeMobs = PlanetDiscover.Core.Combat.FFXI.MonsterBattleCatalog.GetProfilesForPlanet(planetIdForMonsters);
+                for (int i = 0; i < nativeMobs.Count; i++)
+                {
+                    if (!string.IsNullOrWhiteSpace(nativeMobs[i].ModelResourcePath))
+                        AddPath(nativeMobs[i].ModelResourcePath);
+                }
+            }
+
             return manifest;
         }
 
