@@ -308,10 +308,10 @@ namespace PlanetDiscover.Presentation.UI
             _rootContainer.style.height = Length.Percent(100);
             _rootContainer.style.flexDirection = FlexDirection.Row;
             _rootContainer.style.alignItems = Align.Stretch;
-            _rootContainer.style.paddingLeft = 18;
-            _rootContainer.style.paddingRight = 32;
-            _rootContainer.style.paddingTop = 26;
-            _rootContainer.style.paddingBottom = 26;
+            _rootContainer.style.paddingLeft = 22;
+            _rootContainer.style.paddingRight = 24;
+            _rootContainer.style.paddingTop = 22;
+            _rootContainer.style.paddingBottom = 22;
             _rootContainer.style.backgroundColor = _theme.BackdropTint;
             _rootContainer.style.overflow = Overflow.Hidden;
             SetRadius(_rootContainer, 10f);
@@ -327,7 +327,7 @@ namespace PlanetDiscover.Presentation.UI
                 // Véu escuro suave para máxima legibilidade de textos, abas e saldo
                 var scrim = new VisualElement { pickingMode = PickingMode.Ignore };
                 StretchFill(scrim);
-                scrim.style.backgroundColor = new Color(0.02f, 0.035f, 0.05f, 0.44f);
+                scrim.style.backgroundColor = new Color(0.02f, 0.035f, 0.05f, 0.50f);
                 _rootContainer.Add(scrim);
             }
 
@@ -337,49 +337,76 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var perimImg = new Image { image = perimTex, scaleMode = ScaleMode.StretchToFill, pickingMode = PickingMode.Ignore };
                 StretchFill(perimImg);
-                perimImg.style.left = 6; perimImg.style.right = 6;
-                perimImg.style.top = 6; perimImg.style.bottom = 6;
+                perimImg.style.left = 4; perimImg.style.right = 4;
+                perimImg.style.top = 4; perimImg.style.bottom = 4;
                 _rootContainer.Add(perimImg);
             }
 
-            // ---- COLUNA ESQUERDA: MEDALHÕES CIRCULARES + BANNERS PONTIAGUDOS ----
+            // ---- COLUNA ESQUERDA: MEDALHÕES CIRCULARES + BANNERS PONTIAGUDOS (responsiva) ----
             _leftColumn = new VisualElement();
             _leftColumn.name = "ShopLeftColumn";
-            _leftColumn.style.width = 304;
+            _leftColumn.style.width = Length.Percent(19);
+            _leftColumn.style.minWidth = 200;
+            _leftColumn.style.maxWidth = 256;
             _leftColumn.style.flexShrink = 0;
             _leftColumn.style.flexDirection = FlexDirection.Column;
             _leftColumn.style.justifyContent = Justify.Center;
             _leftColumn.style.alignItems = Align.Stretch;
-            _leftColumn.style.marginRight = 20;
+            _leftColumn.style.marginRight = 14;
             _rootContainer.Add(_leftColumn);
 
-            // ---- COLUNA CENTRAL: BUSCA + 5 ABAS + ORDENAÇÃO + PAINEL DE CARDS + RODAPÉ ----
+            // ---- COLUNA CENTRAL: 5 ABAS + BUSCA/ORDENAÇÃO + PAINEL DE CARDS + RODAPÉ (100% responsiva, ZERO corte) ----
             var centerCol = new VisualElement();
             centerCol.name = "ShopCenterColumn";
             centerCol.style.flexGrow = 1;
+            centerCol.style.flexShrink = 1;
+            centerCol.style.minWidth = 0;
+            centerCol.style.minHeight = 0;
             centerCol.style.flexDirection = FlexDirection.Column;
-            centerCol.style.marginRight = 22;
-            centerCol.style.minWidth = 660;
+            centerCol.style.marginRight = 14;
+            centerCol.style.overflow = Overflow.Hidden;
 
-            // Linha 1: Barra de busca alinhada à direita
-            var searchRow = new VisualElement();
-            searchRow.style.flexDirection = FlexDirection.Row;
-            searchRow.style.justifyContent = Justify.FlexEnd;
-            searchRow.style.alignItems = Align.Center;
-            searchRow.style.marginBottom = 6;
+            // Linha 1: 5 Abas de Categoria (altura travada com flexShrink = 0 para nunca esmagar!)
+            _categoryTabsRow = new VisualElement();
+            _categoryTabsRow.style.flexDirection = FlexDirection.Row;
+            _categoryTabsRow.style.justifyContent = Justify.SpaceBetween;
+            _categoryTabsRow.style.alignItems = Align.Center;
+            _categoryTabsRow.style.flexShrink = 0;
+            _categoryTabsRow.style.minHeight = 32;
+            _categoryTabsRow.style.paddingLeft = 4;
+            _categoryTabsRow.style.paddingRight = 4;
+            _categoryTabsRow.style.marginBottom = 6;
+            _categoryTabsRow.style.borderBottomWidth = 1;
+            _categoryTabsRow.style.borderBottomColor = new Color(0.56f, 0.46f, 0.28f, 0.52f);
+            centerCol.Add(_categoryTabsRow);
+
+            // Linha 2: Busca (esquerda) + Ordenar (direita) lado a lado sem sobreposição!
+            var toolsRow = new VisualElement();
+            toolsRow.style.flexDirection = FlexDirection.Row;
+            toolsRow.style.justifyContent = Justify.SpaceBetween;
+            toolsRow.style.alignItems = Align.Center;
+            toolsRow.style.flexShrink = 0;
+            toolsRow.style.height = 32;
+            toolsRow.style.marginBottom = 8;
 
             var searchWrap = new VisualElement();
             searchWrap.style.flexDirection = FlexDirection.Row;
             searchWrap.style.alignItems = Align.Center;
-            searchWrap.style.width = 248;
-            searchWrap.style.height = 32;
-            searchWrap.style.paddingLeft = 12;
+            searchWrap.style.flexGrow = 1;
+            searchWrap.style.flexShrink = 1;
+            searchWrap.style.minWidth = 140;
+            searchWrap.style.maxWidth = 300;
+            searchWrap.style.height = 30;
+            searchWrap.style.marginRight = 10;
+            searchWrap.style.paddingLeft = 10;
             searchWrap.style.paddingRight = 10;
-            ApplyStretchedBackdrop(searchWrap, _theme.InputRectFramePath, new Color(0.05f, 0.06f, 0.08f, 0.92f), _theme.BronzeBorderDark);
+            searchWrap.style.backgroundColor = new Color(0.045f, 0.055f, 0.075f, 0.94f);
+            SetBorder(searchWrap, 1.3f, _theme.BronzeBorderDark);
+            SetRadius(searchWrap, 5f);
 
             var searchIcon = new Label("⌕");
             searchIcon.pickingMode = PickingMode.Ignore;
-            searchIcon.style.fontSize = 15;
+            searchIcon.style.fontSize = 14;
             searchIcon.style.color = new Color(0.76f, 0.72f, 0.62f);
             searchIcon.style.marginRight = 5;
             searchWrap.Add(searchIcon);
@@ -396,7 +423,7 @@ namespace PlanetDiscover.Presentation.UI
                 textInput.style.backgroundColor = Color.clear;
                 SetBorder(textInput, 0f, Color.clear);
                 textInput.style.color = new Color(0.94f, 0.92f, 0.86f);
-                textInput.style.fontSize = 12.5f;
+                textInput.style.fontSize = 12f;
                 textInput.style.paddingLeft = 2;
                 textInput.style.paddingTop = 2;
             }
@@ -404,9 +431,9 @@ namespace PlanetDiscover.Presentation.UI
             var placeholder = new Label("Buscar item...");
             placeholder.pickingMode = PickingMode.Ignore;
             placeholder.style.position = Position.Absolute;
-            placeholder.style.left = 30;
-            placeholder.style.top = 7;
-            placeholder.style.fontSize = 12;
+            placeholder.style.left = 28;
+            placeholder.style.top = 6;
+            placeholder.style.fontSize = 11.5f;
             placeholder.style.color = new Color(0.58f, 0.56f, 0.52f);
             searchWrap.Add(_searchField);
             searchWrap.Add(placeholder);
@@ -419,35 +446,19 @@ namespace PlanetDiscover.Presentation.UI
                 RefreshInspector(_inspectedRow);
             });
 
-            searchRow.Add(searchWrap);
-            centerCol.Add(searchRow);
-
-            // Linha 2: 5 Abas de Categoria
-            _categoryTabsRow = new VisualElement();
-            _categoryTabsRow.style.flexDirection = FlexDirection.Row;
-            _categoryTabsRow.style.justifyContent = Justify.SpaceBetween;
-            _categoryTabsRow.style.alignItems = Align.Center;
-            _categoryTabsRow.style.paddingLeft = 8;
-            _categoryTabsRow.style.paddingRight = 8;
-            _categoryTabsRow.style.marginBottom = 6;
-            _categoryTabsRow.style.borderBottomWidth = 1;
-            _categoryTabsRow.style.borderBottomColor = new Color(0.56f, 0.46f, 0.28f, 0.48f);
-            centerCol.Add(_categoryTabsRow);
-
-            // Linha 3: Botão Ordenar alinhado à direita com arte shop_input_rect_frame
-            var sortRow = new VisualElement();
-            sortRow.style.flexDirection = FlexDirection.Row;
-            sortRow.style.justifyContent = Justify.FlexEnd;
-            sortRow.style.marginBottom = 6;
+            toolsRow.Add(searchWrap);
 
             var sortBtn = new VisualElement();
-            sortBtn.style.height = 28;
-            sortBtn.style.minWidth = 148;
+            sortBtn.style.height = 30;
+            sortBtn.style.minWidth = 142;
+            sortBtn.style.flexShrink = 0;
             sortBtn.style.paddingLeft = 12;
             sortBtn.style.paddingRight = 12;
             sortBtn.style.alignItems = Align.Center;
             sortBtn.style.justifyContent = Justify.Center;
-            ApplyStretchedBackdrop(sortBtn, _theme.InputRectFramePath, new Color(0.08f, 0.09f, 0.11f, 0.94f), _theme.BronzeBorderDark);
+            sortBtn.style.backgroundColor = new Color(0.07f, 0.08f, 0.10f, 0.95f);
+            SetBorder(sortBtn, 1.3f, _theme.BronzeBorderDark);
+            SetRadius(sortBtn, 5f);
 
             _sortButtonLabel = new Label("▼ Ordenar: Nome");
             _sortButtonLabel.pickingMode = PickingMode.Ignore;
@@ -461,54 +472,65 @@ namespace PlanetDiscover.Presentation.UI
                 UpdateSortButtonText();
                 RebuildItemList();
             });
-            sortRow.Add(sortBtn);
-            centerCol.Add(sortRow);
+            toolsRow.Add(sortBtn);
+            centerCol.Add(toolsRow);
 
-            // Painel Principal da Lista de Itens usando shop_panel_list_frame
+            // Painel Principal da Lista de Itens (moldura obsidiana limpa com minHeight = 0 p/ scroll real sem empurrar o rodapé!)
             var listFrame = new VisualElement();
             listFrame.style.flexGrow = 1;
-            listFrame.style.paddingLeft = 12;
-            listFrame.style.paddingRight = 12;
-            listFrame.style.paddingTop = 12;
-            listFrame.style.paddingBottom = 14;
-            ApplyStretchedBackdrop(listFrame, _theme.ListPanelFramePath, new Color(0.045f, 0.055f, 0.07f, 0.92f), _theme.BronzeBorder);
+            listFrame.style.flexShrink = 1;
+            listFrame.style.minHeight = 0;
+            listFrame.style.paddingLeft = 10;
+            listFrame.style.paddingRight = 10;
+            listFrame.style.paddingTop = 10;
+            listFrame.style.paddingBottom = 10;
+            listFrame.style.backgroundColor = new Color(0.036f, 0.044f, 0.060f, 0.93f);
+            listFrame.style.overflow = Overflow.Hidden;
+            SetBorder(listFrame, 1.8f, _theme.BronzeBorder);
+            SetRadius(listFrame, 7f);
 
             _listScroll = new ScrollView(ScrollViewMode.Vertical);
             _listScroll.style.flexGrow = 1;
+            _listScroll.style.flexShrink = 1;
+            _listScroll.style.minHeight = 0;
             _listScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
             _listScroll.contentContainer.style.paddingRight = 6;
-            _listScroll.contentContainer.style.paddingBottom = 14;
+            _listScroll.contentContainer.style.paddingBottom = 8;
             listFrame.Add(_listScroll);
             centerCol.Add(listFrame);
 
-            // Rodapé central: Mochila X/80 + Botão VENDER SUCATA com arte real
+            // Rodapé central fixo dentro da moldura (flexShrink = 0): Mochila X/80 + VENDER SUCATA
             var footerRow = new VisualElement();
             footerRow.style.flexDirection = FlexDirection.Row;
             footerRow.style.justifyContent = Justify.FlexEnd;
             footerRow.style.alignItems = Align.Center;
-            footerRow.style.marginTop = 10;
+            footerRow.style.flexShrink = 0;
+            footerRow.style.height = 36;
+            footerRow.style.marginTop = 8;
 
             _backpackLabel = new Label("Mochila: 0/80");
-            _backpackLabel.style.fontSize = 15.5f;
+            _backpackLabel.style.fontSize = 14f;
             _backpackLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             _backpackLabel.style.color = new Color(0.88f, 0.84f, 0.74f);
-            _backpackLabel.style.marginRight = 16;
+            _backpackLabel.style.marginRight = 14;
             footerRow.Add(_backpackLabel);
 
             if (_theme.ShowJunkSellButton)
             {
                 _sellJunkBtn = new VisualElement();
-                _sellJunkBtn.style.height = 36;
-                _sellJunkBtn.style.minWidth = 178;
-                _sellJunkBtn.style.paddingLeft = 16;
-                _sellJunkBtn.style.paddingRight = 16;
+                _sellJunkBtn.style.height = 32;
+                _sellJunkBtn.style.minWidth = 166;
+                _sellJunkBtn.style.paddingLeft = 14;
+                _sellJunkBtn.style.paddingRight = 14;
                 _sellJunkBtn.style.alignItems = Align.Center;
                 _sellJunkBtn.style.justifyContent = Justify.Center;
-                ApplyStretchedBackdrop(_sellJunkBtn, _theme.InputRectFramePath, new Color(0.11f, 0.10f, 0.09f, 0.96f), _theme.BronzeBorder);
+                _sellJunkBtn.style.backgroundColor = new Color(0.11f, 0.10f, 0.09f, 0.96f);
+                SetBorder(_sellJunkBtn, 1.4f, _theme.BronzeBorder);
+                SetRadius(_sellJunkBtn, 5f);
 
                 _sellJunkLabel = new Label("⚙ VENDER SUCATA");
                 _sellJunkLabel.pickingMode = PickingMode.Ignore;
-                _sellJunkLabel.style.fontSize = 12.5f;
+                _sellJunkLabel.style.fontSize = 12f;
                 _sellJunkLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
                 _sellJunkLabel.style.color = new Color(0.94f, 0.88f, 0.74f);
                 _sellJunkBtn.Add(_sellJunkLabel);
@@ -520,47 +542,58 @@ namespace PlanetDiscover.Presentation.UI
             centerCol.Add(footerRow);
             _rootContainer.Add(centerCol);
 
-            // ---- COLUNA DIREITA: VENDEDOR + RETRATO CIRCULAR + SALDO + AFINIDADE + INSPETOR ----
+            // ---- COLUNA DIREITA: VENDEDOR + RETRATO CIRCULAR + SALDO + AFINIDADE + INSPETOR FULL-SPACE ----
             var rightCol = new VisualElement();
             rightCol.name = "ShopRightColumn";
-            rightCol.style.width = 362;
+            rightCol.style.width = Length.Percent(25);
+            rightCol.style.minWidth = 270;
+            rightCol.style.maxWidth = 356;
             rightCol.style.flexShrink = 0;
+            rightCol.style.minHeight = 0;
             rightCol.style.flexDirection = FlexDirection.Column;
-            rightCol.style.alignItems = Align.Center;
+            rightCol.style.alignItems = Align.Stretch;
 
             // Título do Vendedor
             var vendorHeader = new Label($"{_theme.VendorDisplayName} — {_theme.VendorSubtitle}");
-            vendorHeader.style.fontSize = 15.5f;
+            vendorHeader.style.flexShrink = 0;
+            vendorHeader.style.fontSize = 14f;
             vendorHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
             vendorHeader.style.color = new Color(0.95f, 0.88f, 0.68f);
             vendorHeader.style.unityTextAlign = TextAnchor.MiddleCenter;
-            vendorHeader.style.marginBottom = 4;
+            vendorHeader.style.marginBottom = 2;
             vendorHeader.style.whiteSpace = WhiteSpace.Normal;
             rightCol.Add(vendorHeader);
 
-            // Retrato Circular com Moldura Oficial Google Flow (shop_frame_portrait_ring)
-            rightCol.Add(BuildOrnateCircularPortrait());
+            // Retrato Circular centralizado com Moldura Oficial Google Flow (proporcional p/ dar amplo espaço ao Inspetor)
+            var portraitWrap = new VisualElement();
+            portraitWrap.style.flexShrink = 0;
+            portraitWrap.style.alignItems = Align.Center;
+            portraitWrap.Add(BuildOrnateCircularPortrait());
+            rightCol.Add(portraitWrap);
 
             // Fala reativa em itálico
             _quoteLabel = new Label(_currentQuote);
-            _quoteLabel.style.fontSize = 12.5f;
+            _quoteLabel.style.flexShrink = 0;
+            _quoteLabel.style.fontSize = 11.5f;
             _quoteLabel.style.unityFontStyleAndWeight = FontStyle.Italic;
             _quoteLabel.style.color = new Color(0.86f, 0.82f, 0.74f);
             _quoteLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
             _quoteLabel.style.whiteSpace = WhiteSpace.Normal;
-            _quoteLabel.style.marginTop = 4;
-            _quoteLabel.style.marginBottom = 8;
-            _quoteLabel.style.minHeight = 32;
+            _quoteLabel.style.marginTop = 2;
+            _quoteLabel.style.marginBottom = 6;
+            _quoteLabel.style.minHeight = 28;
             rightCol.Add(_quoteLabel);
 
             // Bloco SEU SALDO
             var balanceTitle = new Label("SEU SALDO");
-            balanceTitle.style.fontSize = 13;
+            balanceTitle.style.flexShrink = 0;
+            balanceTitle.style.fontSize = 11.5f;
             balanceTitle.style.color = new Color(0.82f, 0.78f, 0.70f);
             balanceTitle.style.unityTextAlign = TextAnchor.MiddleCenter;
             rightCol.Add(balanceTitle);
 
             var goldRow = new VisualElement();
+            goldRow.style.flexShrink = 0;
             goldRow.style.flexDirection = FlexDirection.Row;
             goldRow.style.alignItems = Align.FlexEnd;
             goldRow.style.justifyContent = Justify.Center;
@@ -568,33 +601,35 @@ namespace PlanetDiscover.Presentation.UI
             goldRow.style.marginBottom = 4;
 
             _goldNumberLabel = new Label("0");
-            _goldNumberLabel.style.fontSize = 29;
+            _goldNumberLabel.style.fontSize = 25;
             _goldNumberLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             _goldNumberLabel.style.color = _theme.AccentGold;
             _goldNumberLabel.style.marginRight = 6;
 
             var goldUnit = new Label("SOBERANOS");
-            goldUnit.style.fontSize = 15;
+            goldUnit.style.fontSize = 13.5f;
             goldUnit.style.unityFontStyleAndWeight = FontStyle.Bold;
             goldUnit.style.color = new Color(0.96f, 0.85f, 0.56f);
-            goldUnit.style.marginBottom = 4;
+            goldUnit.style.marginBottom = 3;
 
             goldRow.Add(_goldNumberLabel);
             goldRow.Add(goldUnit);
             rightCol.Add(goldRow);
 
-            // Bloco AFINIDADE + Barra Energética Oficial (shop_affinity_bar_frame + shop_affinity_bar_fill)
+            // Bloco AFINIDADE + Barra Energética Oficial
             _affinityLabel = new Label("AFINIDADE: Nv. 1 — (+5% Desconto no Nv. 2)");
-            _affinityLabel.style.fontSize = 11.5f;
+            _affinityLabel.style.flexShrink = 0;
+            _affinityLabel.style.fontSize = 11f;
             _affinityLabel.style.color = new Color(0.84f, 0.78f, 0.66f);
             _affinityLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
             _affinityLabel.style.marginBottom = 4;
             rightCol.Add(_affinityLabel);
 
             var affinityTrack = new VisualElement();
-            affinityTrack.style.width = Length.Percent(98);
-            affinityTrack.style.height = 24;
-            affinityTrack.style.marginBottom = 10;
+            affinityTrack.style.flexShrink = 0;
+            affinityTrack.style.width = Length.Percent(100);
+            affinityTrack.style.height = 22;
+            affinityTrack.style.marginBottom = 8;
             affinityTrack.style.position = Position.Relative;
             affinityTrack.style.justifyContent = Justify.Center;
 
@@ -614,8 +649,8 @@ namespace PlanetDiscover.Presentation.UI
 
             var fillWell = new VisualElement { pickingMode = PickingMode.Ignore };
             fillWell.style.position = Position.Absolute;
-            fillWell.style.left = 14; fillWell.style.right = 14;
-            fillWell.style.top = 5; fillWell.style.bottom = 5;
+            fillWell.style.left = 12; fillWell.style.right = 12;
+            fillWell.style.top = 4; fillWell.style.bottom = 4;
             fillWell.style.overflow = Overflow.Hidden;
 
             _affinityFillClip = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -638,23 +673,31 @@ namespace PlanetDiscover.Presentation.UI
             affinityTrack.Add(fillWell);
             rightCol.Add(affinityTrack);
 
-            // Caixa do Inspetor de Item usando shop_inspector_box (alinhando o ícone exatamente no slot embutido no topo esquerdo)
+            // Caixa do Inspetor de Item — moldura limpa sem retângulo deformado embutido, aproveitando 100% do espaço!
             var inspectorWrap = new VisualElement();
             inspectorWrap.style.width = Length.Percent(100);
             inspectorWrap.style.flexGrow = 1;
-            inspectorWrap.style.minHeight = 200;
-            inspectorWrap.style.paddingLeft = 18;
-            inspectorWrap.style.paddingRight = 16;
-            inspectorWrap.style.paddingTop = 16;
-            inspectorWrap.style.paddingBottom = 14;
-            ApplyStretchedBackdrop(inspectorWrap, _theme.InspectorBoxFramePath, new Color(0.055f, 0.07f, 0.09f, 0.95f), _theme.BronzeBorder);
+            inspectorWrap.style.flexShrink = 1;
+            inspectorWrap.style.minHeight = 0;
+            inspectorWrap.style.paddingLeft = 14;
+            inspectorWrap.style.paddingRight = 14;
+            inspectorWrap.style.paddingTop = 12;
+            inspectorWrap.style.paddingBottom = 12;
+            inspectorWrap.style.backgroundColor = new Color(0.042f, 0.052f, 0.072f, 0.96f);
+            inspectorWrap.style.overflow = Overflow.Hidden;
+            SetBorder(inspectorWrap, 1.8f, _theme.BronzeBorder);
+            SetRadius(inspectorWrap, 7f);
 
             var inspectorScroll = new ScrollView(ScrollViewMode.Vertical);
             inspectorScroll.style.flexGrow = 1;
+            inspectorScroll.style.flexShrink = 1;
+            inspectorScroll.style.minHeight = 0;
             inspectorScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            inspectorScroll.contentContainer.style.flexGrow = 1;
             _inspectorContent = new VisualElement();
             _inspectorContent.style.flexGrow = 1;
             _inspectorContent.style.flexDirection = FlexDirection.Column;
+            _inspectorContent.style.justifyContent = Justify.SpaceBetween;
             inspectorScroll.Add(_inspectorContent);
             inspectorWrap.Add(inspectorScroll);
             rightCol.Add(inspectorWrap);
@@ -737,12 +780,13 @@ namespace PlanetDiscover.Presentation.UI
             bool compactHeight,
             Action onClick)
         {
-            float totalH = compactHeight ? 102f : 122f;
-            float medallionSize = compactHeight ? 94f : 114f;
+            float totalH = compactHeight ? 84f : 98f;
+            float medallionSize = compactHeight ? 76f : 88f;
 
             var btn = new VisualElement();
             btn.style.height = totalH;
-            btn.style.marginBottom = compactHeight ? 10 : 16;
+            btn.style.flexShrink = 0;
+            btn.style.marginBottom = compactHeight ? 8 : 12;
             btn.style.position = Position.Relative;
             btn.style.flexDirection = FlexDirection.Row;
             btn.style.alignItems = Align.Center;
@@ -994,53 +1038,38 @@ namespace PlanetDiscover.Presentation.UI
             bool actionEnabled = !outOfStock && canAfford && row.AvailableQuantity > 0;
 
             var card = new VisualElement();
-            card.style.minHeight = 118;
+            card.style.minHeight = 96;
             card.style.flexShrink = 0;
-            card.style.marginBottom = 8;
-            card.style.paddingLeft = 24;
-            card.style.paddingRight = 20;
-            card.style.paddingTop = 10;
-            card.style.paddingBottom = 10;
+            card.style.marginBottom = 7;
+            card.style.paddingLeft = 12;
+            card.style.paddingRight = 12;
+            card.style.paddingTop = 9;
+            card.style.paddingBottom = 9;
             card.style.flexDirection = FlexDirection.Row;
             card.style.alignItems = Align.Center;
             card.style.position = Position.Relative;
+            card.style.backgroundColor = isSelected
+                ? new Color(0.055f, 0.145f, 0.175f, 0.96f)
+                : new Color(0.050f, 0.060f, 0.082f, 0.95f);
+            SetBorder(card, isSelected ? 2.2f : 1.3f, isSelected ? _theme.AccentCyan : _theme.BronzeBorder);
+            SetRadius(card, 6f);
 
-            // Arte oficial do card: shop_item_card_selected (ciano neon) ou shop_item_card_normal (bronze)
-            var selTex = LoadTex(_theme.ItemCardSelectedPath);
-            var normTex = LoadTex(_theme.ItemCardNormalPath);
-            Image bgCardImg = null;
-            if (selTex != null || normTex != null)
-            {
-                bgCardImg = new Image
-                {
-                    image = isSelected ? (selTex ?? normTex) : (normTex ?? selTex),
-                    scaleMode = ScaleMode.StretchToFill,
-                    pickingMode = PickingMode.Ignore
-                };
-                StretchFill(bgCardImg);
-                card.Add(bgCardImg);
-            }
-            else
-            {
-                card.style.backgroundColor = isSelected ? _theme.CardSelectedBg : _theme.CardBg;
-                SetBorder(card, isSelected ? 2f : 1.4f, isSelected ? _theme.AccentCyan : _theme.BronzeBorder);
-                SetRadius(card, 5f);
-            }
-
-            // 1. Ícone do item (encaixado no slot esquerdo do card!)
-            var iconBox = BuildShopItemIconElement(row.ItemId, row.Rarity, 76f, hasBuiltInSlotFrame: bgCardImg != null);
-            iconBox.style.marginRight = 14;
+            // 1. Ícone do item com BORDA PRÓPRIA CERTINHA EM TORNO DO ITEM (zero caixa esticada desalinhada!)
+            var iconBox = BuildShopItemIconElement(row.ItemId, row.Rarity, 68f, hasBuiltInSlotFrame: false, highlightCyan: isSelected);
+            iconBox.style.marginRight = 12;
             card.Add(iconBox);
 
-            // 2. Bloco Centro-Esquerda: Nome + Estoque + Preço Original (riscado em vermelho se houver juros!)
+            // 2. Bloco Centro-Esquerda: Nome + Estoque + Preço Base
             var infoCol = new VisualElement();
             infoCol.style.flexGrow = 1;
+            infoCol.style.flexShrink = 1;
+            infoCol.style.minWidth = 0;
             infoCol.style.flexDirection = FlexDirection.Column;
             infoCol.style.justifyContent = Justify.Center;
             infoCol.style.marginRight = 8;
 
             var nameLbl = new Label(row.DisplayName);
-            nameLbl.style.fontSize = 17;
+            nameLbl.style.fontSize = 15.5f;
             nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             nameLbl.style.color = new Color(0.96f, 0.93f, 0.86f);
             nameLbl.style.whiteSpace = WhiteSpace.Normal;
@@ -1107,22 +1136,22 @@ namespace PlanetDiscover.Presentation.UI
 
             // 4. Bloco Centro-Direita: Preço Atual + Sublabel
             var priceCol = new VisualElement();
-            priceCol.style.width = 148;
+            priceCol.style.width = 122;
             priceCol.style.flexShrink = 0;
             priceCol.style.flexDirection = FlexDirection.Column;
             priceCol.style.justifyContent = Justify.Center;
-            priceCol.style.marginRight = 10;
+            priceCol.style.marginRight = 8;
 
             string priceHeader = row.Mode == ShopModeTab.Sell
                 ? "Você recebe"
                 : (row.Mode == ShopModeTab.BuyBack ? "Recompra" : "Preço atual");
             var priceHeadLbl = new Label(priceHeader);
-            priceHeadLbl.style.fontSize = 12.5f;
+            priceHeadLbl.style.fontSize = 11.5f;
             priceHeadLbl.style.color = new Color(0.78f, 0.74f, 0.66f);
             priceCol.Add(priceHeadLbl);
 
             var currentPriceLbl = new Label($"{row.EffectiveUnitPrice:N0} Sob.");
-            currentPriceLbl.style.fontSize = 18;
+            currentPriceLbl.style.fontSize = 16.5f;
             currentPriceLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             currentPriceLbl.style.color = row.Mode == ShopModeTab.Sell
                 ? new Color(0.42f, 0.94f, 0.64f)
@@ -1130,7 +1159,7 @@ namespace PlanetDiscover.Presentation.UI
             priceCol.Add(currentPriceLbl);
 
             var reasonLbl = new Label(BuildPriceSublabel(row, shop));
-            reasonLbl.style.fontSize = 10.5f;
+            reasonLbl.style.fontSize = 10f;
             reasonLbl.style.color = row.HasPriceDiscount
                 ? _theme.AccentCyan
                 : (row.HasPriceMarkup ? new Color(0.94f, 0.76f, 0.44f) : new Color(0.70f, 0.76f, 0.80f));
@@ -1138,9 +1167,9 @@ namespace PlanetDiscover.Presentation.UI
             priceCol.Add(reasonLbl);
             card.Add(priceCol);
 
-            // 5. Bloco Direita: Stepper [- 01 +] + MÁX + Botão Hexagonal COMPRAR (limpo, sem efeito CSS forte)
+            // 5. Bloco Direita: Linha 1 [- 01 + MÁX] lado a lado + Linha 2 Botão COMPRAR limpo (ZERO corte vertical!)
             var controlsCol = new VisualElement();
-            controlsCol.style.width = 136;
+            controlsCol.style.width = 148;
             controlsCol.style.flexShrink = 0;
             controlsCol.style.flexDirection = FlexDirection.Column;
             controlsCol.style.alignItems = Align.Stretch;
@@ -1150,7 +1179,8 @@ namespace PlanetDiscover.Presentation.UI
             stepperRow.style.flexDirection = FlexDirection.Row;
             stepperRow.style.alignItems = Align.Center;
             stepperRow.style.justifyContent = Justify.SpaceBetween;
-            stepperRow.style.marginBottom = 2;
+            stepperRow.style.height = 26;
+            stepperRow.style.marginBottom = 6;
 
             var minusBtn = BuildMicroStepperButton("-", () =>
             {
@@ -1161,11 +1191,11 @@ namespace PlanetDiscover.Presentation.UI
             });
 
             var qtyLbl = new Label(currentQty.ToString("00"));
-            qtyLbl.style.fontSize = 15;
+            qtyLbl.style.fontSize = 13.5f;
             qtyLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             qtyLbl.style.color = new Color(0.96f, 0.93f, 0.86f);
             qtyLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
-            qtyLbl.style.minWidth = 30;
+            qtyLbl.style.minWidth = 26;
 
             var plusBtn = BuildMicroStepperButton("+", () =>
             {
@@ -1176,26 +1206,34 @@ namespace PlanetDiscover.Presentation.UI
                 RebuildItemList();
             });
 
-            stepperRow.Add(minusBtn);
-            stepperRow.Add(qtyLbl);
-            stepperRow.Add(plusBtn);
-            controlsCol.Add(stepperRow);
-
             var maxBtn = new Button(() =>
             {
                 _rowQuantities[rowKey] = Math.Max(1, UniversalShopLogic.ComputeMaxActionQuantity(row, inv));
                 _selectedRowKey = rowKey;
                 RebuildItemList();
             }) { text = "MÁX" };
-            maxBtn.style.height = 16;
-            maxBtn.style.backgroundColor = Color.clear;
-            SetBorder(maxBtn, 0f, Color.clear);
-            maxBtn.style.color = new Color(0.80f, 0.76f, 0.66f);
-            maxBtn.style.fontSize = 10.5f;
+            maxBtn.style.height = 24;
+            maxBtn.style.minWidth = 40;
+            maxBtn.style.paddingLeft = 6;
+            maxBtn.style.paddingRight = 6;
+            maxBtn.style.paddingTop = 0;
+            maxBtn.style.paddingBottom = 0;
+            maxBtn.style.marginLeft = 4;
+            maxBtn.style.marginRight = 0;
+            maxBtn.style.marginTop = 0;
+            maxBtn.style.marginBottom = 0;
+            maxBtn.style.backgroundColor = new Color(0.09f, 0.14f, 0.18f, 0.96f);
+            SetBorder(maxBtn, 1.2f, _theme.BronzeBorderDark);
+            SetRadius(maxBtn, 4f);
+            maxBtn.style.color = new Color(0.88f, 0.92f, 0.96f);
+            maxBtn.style.fontSize = 10f;
             maxBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
-            maxBtn.style.marginBottom = 3;
-            maxBtn.style.paddingTop = 0; maxBtn.style.paddingBottom = 0;
-            controlsCol.Add(maxBtn);
+
+            stepperRow.Add(minusBtn);
+            stepperRow.Add(qtyLbl);
+            stepperRow.Add(plusBtn);
+            stepperRow.Add(maxBtn);
+            controlsCol.Add(stepperRow);
 
             int totalCost = row.EffectiveUnitPrice * currentQty;
             string actVerb = row.Mode == ShopModeTab.Sell
@@ -1206,33 +1244,25 @@ namespace PlanetDiscover.Presentation.UI
                 : $"- {totalCost:N0} Sob.";
 
             var actionBtn = new VisualElement();
-            actionBtn.style.height = 44;
+            actionBtn.style.height = 42;
             actionBtn.style.flexDirection = FlexDirection.Column;
             actionBtn.style.alignItems = Align.Center;
             actionBtn.style.justifyContent = Justify.Center;
+            actionBtn.style.paddingTop = 3;
+            actionBtn.style.paddingBottom = 3;
             actionBtn.style.opacity = actionEnabled ? 1f : 0.48f;
-            actionBtn.style.position = Position.Relative;
-
-            var actTex = LoadTex(_theme.ActionButtonChamferPath);
-            if (actTex != null)
-            {
-                var actBgImg = new Image { image = actTex, scaleMode = ScaleMode.StretchToFill, pickingMode = PickingMode.Ignore };
-                StretchFill(actBgImg);
-                actBgImg.tintColor = Color.white;
-                actionBtn.Add(actBgImg);
-            }
-            else
-            {
-                actionBtn.style.backgroundColor = new Color(0.11f, 0.24f, 0.23f, 0.96f);
-                SetBorder(actionBtn, 1.5f, _theme.BronzeBorder);
-                SetRadius(actionBtn, 5f);
-            }
+            actionBtn.style.backgroundColor = row.Mode == ShopModeTab.Sell
+                ? new Color(0.09f, 0.22f, 0.16f, 0.96f)
+                : new Color(0.09f, 0.19f, 0.22f, 0.96f);
+            SetBorder(actionBtn, 1.5f, isSelected ? _theme.AccentCyan : _theme.BronzeBorder);
+            SetRadius(actionBtn, 5f);
 
             var actTitle = new Label(outOfStock ? "ESGOTADO" : actVerb);
             actTitle.pickingMode = PickingMode.Ignore;
             actTitle.style.fontSize = 11.5f;
             actTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
             actTitle.style.color = new Color(0.98f, 0.95f, 0.86f);
+            actTitle.style.marginBottom = 1;
 
             var actSub = new Label(actDelta);
             actSub.pickingMode = PickingMode.Ignore;
@@ -1279,6 +1309,9 @@ namespace PlanetDiscover.Presentation.UI
                 return "(+5% Taxa Buy Back)";
 
             int affDiscount = shop != null ? shop.AffinityDiscountPercent : 0;
+            int affSurcharge = shop != null ? shop.AffinitySurchargePercent : 0;
+            if (affSurcharge > 0 && shop != null && shop.BuyMarkupMultiplier <= 1.001f)
+                return $"(+{affSurcharge}% Hostil Nv. {shop.AffinityLevel})";
             if (row.HasPriceMarkup)
                 return $"(+{row.MarkupOrDiscountPercent}% {_theme.MarkupReasonText})";
             if (row.HasPriceDiscount)
@@ -1386,8 +1419,8 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         private VisualElement BuildOrnateCircularPortrait()
         {
-            const float outerSize = 216f;
-            const float innerSize = 148f;
+            const float outerSize = 146f;
+            const float innerSize = 100f;
 
             var container = new VisualElement();
             container.style.width = outerSize;
@@ -1448,15 +1481,28 @@ namespace PlanetDiscover.Presentation.UI
             {
                 int lv = shop != null ? shop.AffinityLevel : 1;
                 int curDisc = shop != null ? shop.AffinityDiscountPercent : 0;
+                int surcharge = shop != null ? shop.AffinitySurchargePercent : 0;
                 int nextDisc = shop != null ? shop.NextAffinityDiscountPercent : 5;
                 float pct = shop != null ? shop.GetAffinityProgress01() : 0f;
 
-                if (lv >= NpcMerchantShop.MaxAffinityLevel)
+                if (lv < 0)
+                {
+                    _affinityLabel.text = $"AFINIDADE HOSTIL: Nv. {lv} (+{surcharge}% Mais Caro)";
+                    _affinityLabel.style.color = new Color(0.98f, 0.38f, 0.38f);
+                    _affinityFillClip.style.width = Length.Percent(0f);
+                }
+                else if (lv >= NpcMerchantShop.MaxAffinityLevel)
+                {
                     _affinityLabel.text = $"AFINIDADE MÁXIMA: Nv. {lv} (-{curDisc}% Desconto)";
+                    _affinityLabel.style.color = _theme.AccentGold;
+                    _affinityFillClip.style.width = Length.Percent(100f);
+                }
                 else
+                {
                     _affinityLabel.text = $"AFINIDADE: Nv. {lv} — (+{nextDisc}% Desconto no Nv. {lv + 1})";
-
-                _affinityFillClip.style.width = Length.Percent(Mathf.Clamp(pct * 100f, 10f, 100f));
+                    _affinityLabel.style.color = new Color(0.82f, 0.87f, 0.94f);
+                    _affinityFillClip.style.width = Length.Percent(pct > 0.001f ? Mathf.Clamp(pct * 100f, 6f, 100f) : 0f);
+                }
             }
         }
 
@@ -1484,68 +1530,146 @@ namespace PlanetDiscover.Presentation.UI
 
             if (row == null)
             {
-                var hint = new Label("Passe o mouse ou clique em um item para inspecionar detalhes, peso e efeitos.");
-                hint.style.fontSize = 12;
+                var hint = new Label("Passe o mouse ou clique em um item para inspecionar detalhes, atributos, peso e efeitos.");
+                hint.style.fontSize = 12.5f;
                 hint.style.color = new Color(0.66f, 0.70f, 0.74f);
                 hint.style.whiteSpace = WhiteSpace.Normal;
                 _inspectorContent.Add(hint);
                 return;
             }
 
+            var topSection = new VisualElement();
+            topSection.style.flexDirection = FlexDirection.Column;
+            topSection.style.flexGrow = 1;
+
+            // 1. Cabeçalho: Ícone 76×76 com borda certinha na cor da raridade + Nome + Raridade + Peso/Categoria
             var headRow = new VisualElement();
             headRow.style.flexDirection = FlexDirection.Row;
             headRow.style.alignItems = Align.Center;
-            headRow.style.marginBottom = 12;
+            headRow.style.marginBottom = 10;
 
-            bool inspectorHasSlot = LoadTex(_theme.InspectorBoxFramePath) != null;
-            var icon = BuildShopItemIconElement(row.ItemId, row.Rarity, 52f, hasBuiltInSlotFrame: inspectorHasSlot);
+            var icon = BuildShopItemIconElement(row.ItemId, row.Rarity, 74f, hasBuiltInSlotFrame: false, highlightCyan: false);
             icon.style.marginRight = 12;
             headRow.Add(icon);
 
             var titleCol = new VisualElement();
             titleCol.style.flexGrow = 1;
+            titleCol.style.flexShrink = 1;
+            titleCol.style.minWidth = 0;
 
             var nameLbl = new Label(row.DisplayName);
-            nameLbl.style.fontSize = 15;
+            nameLbl.style.fontSize = 15.5f;
             nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            nameLbl.style.color = new Color(0.96f, 0.93f, 0.86f);
+            nameLbl.style.color = new Color(0.97f, 0.94f, 0.87f);
             nameLbl.style.whiteSpace = WhiteSpace.Normal;
             titleCol.Add(nameLbl);
 
-            var rarityLbl = new Label(UniversalShopLogic.FormatRarityLabel(row.Rarity));
-            rarityLbl.style.fontSize = 11.5f;
-            rarityLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            rarityLbl.style.color = GetRarityColor(row.Rarity);
-            rarityLbl.style.marginTop = 1;
-            titleCol.Add(rarityLbl);
+            var badgeRow = new VisualElement();
+            badgeRow.style.flexDirection = FlexDirection.Row;
+            badgeRow.style.alignItems = Align.Center;
+            badgeRow.style.flexWrap = Wrap.Wrap;
+            badgeRow.style.marginTop = 4;
 
-            headRow.Add(titleCol);
-            _inspectorContent.Add(headRow);
-
-            string effectHeadline = BuildItemEffectSummary(row.Definition);
-            if (!string.IsNullOrEmpty(effectHeadline))
-            {
-                var effLbl = new Label(effectHeadline);
-                effLbl.style.fontSize = 12.5f;
-                effLbl.style.color = new Color(0.90f, 0.94f, 0.98f);
-                effLbl.style.whiteSpace = WhiteSpace.Normal;
-                effLbl.style.marginBottom = 6;
-                _inspectorContent.Add(effLbl);
-            }
+            var rarityBadge = new Label(UniversalShopLogic.FormatRarityLabel(row.Rarity));
+            rarityBadge.style.fontSize = 10.5f;
+            rarityBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
+            rarityBadge.style.color = GetRarityColor(row.Rarity);
+            rarityBadge.style.backgroundColor = new Color(0.08f, 0.10f, 0.14f, 0.95f);
+            rarityBadge.style.paddingLeft = 7; rarityBadge.style.paddingRight = 7;
+            rarityBadge.style.paddingTop = 2; rarityBadge.style.paddingBottom = 2;
+            SetBorder(rarityBadge, 1f, GetRarityBorderColor(row.Rarity));
+            SetRadius(rarityBadge, 4f);
+            rarityBadge.style.marginRight = 6;
+            badgeRow.Add(rarityBadge);
 
             var def = row.Definition;
-            string meta = def != null
-                ? $"Peso: {def.Weight:0.0}kg · Valor Base: {def.BasePrice:N0} Sob."
-                : $"Valor Base: {row.NormalBasePrice:N0} Sob.";
-            string fullDesc = !string.IsNullOrEmpty(row.Description)
-                ? $"{meta} {row.Description}"
-                : meta;
+            if (def != null)
+            {
+                var weightLbl = new Label($"Peso {def.Weight:0.0}kg");
+                weightLbl.style.fontSize = 10.5f;
+                weightLbl.style.color = new Color(0.72f, 0.76f, 0.82f);
+                badgeRow.Add(weightLbl);
+            }
+            titleCol.Add(badgeRow);
+            headRow.Add(titleCol);
+            topSection.Add(headRow);
 
-            var descLbl = new Label(fullDesc);
-            descLbl.style.fontSize = 11.5f;
-            descLbl.style.color = new Color(0.76f, 0.78f, 0.80f);
-            descLbl.style.whiteSpace = WhiteSpace.Normal;
-            _inspectorContent.Add(descLbl);
+            // 2. Cartão dedicado de Atributos & Efeitos (preenche o corpo do inspetor com leitura AAA!)
+            string effectHeadline = BuildItemEffectSummary(def);
+            if (!string.IsNullOrEmpty(effectHeadline))
+            {
+                var statsCard = new VisualElement();
+                statsCard.style.backgroundColor = new Color(0.03f, 0.045f, 0.07f, 0.94f);
+                statsCard.style.paddingLeft = 10; statsCard.style.paddingRight = 10;
+                statsCard.style.paddingTop = 8; statsCard.style.paddingBottom = 8;
+                statsCard.style.marginBottom = 10;
+                SetBorder(statsCard, 1.2f, new Color(0.32f, 0.62f, 0.72f, 0.55f));
+                SetRadius(statsCard, 5f);
+
+                var statsTitle = new Label("ATRIBUTOS & EFEITOS");
+                statsTitle.style.fontSize = 10f;
+                statsTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
+                statsTitle.style.color = _theme.AccentGold;
+                statsTitle.style.marginBottom = 4;
+                statsCard.Add(statsTitle);
+
+                var effLbl = new Label(effectHeadline);
+                effLbl.style.fontSize = 12.5f;
+                effLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                effLbl.style.color = new Color(0.90f, 0.96f, 1.0f);
+                effLbl.style.whiteSpace = WhiteSpace.Normal;
+                statsCard.Add(effLbl);
+                topSection.Add(statsCard);
+            }
+
+            // 3. Bloco de Descrição Completa (ocupa confortavelmente o restante do espaço)
+            if (!string.IsNullOrEmpty(row.Description))
+            {
+                var descLbl = new Label(row.Description);
+                descLbl.style.fontSize = 12f;
+                descLbl.style.color = new Color(0.80f, 0.82f, 0.85f);
+                descLbl.style.whiteSpace = WhiteSpace.Normal;
+                descLbl.style.marginBottom = 10;
+                topSection.Add(descLbl);
+            }
+
+            _inspectorContent.Add(topSection);
+
+            // 4. Rodapé fixo do Inspetor (Valor Base · Preço Atual · Na Mochila — zero espaço vazio!)
+            var inv = _sessionProvider?.Invoke()?.Inventory;
+            int ownedQty = inv != null ? inv.GetCount(row.ItemId) : 0;
+
+            var bottomStrip = new VisualElement();
+            bottomStrip.style.flexShrink = 0;
+            bottomStrip.style.flexDirection = FlexDirection.Row;
+            bottomStrip.style.justifyContent = Justify.SpaceBetween;
+            bottomStrip.style.alignItems = Align.Center;
+            bottomStrip.style.paddingTop = 8;
+            bottomStrip.style.marginTop = 6;
+            bottomStrip.style.borderTopWidth = 1;
+            bottomStrip.style.borderTopColor = new Color(0.62f, 0.50f, 0.30f, 0.48f);
+
+            bottomStrip.Add(BuildInspectorStatChip("VALOR BASE", $"{row.NormalBasePrice:N0} Sob.", new Color(0.84f, 0.80f, 0.72f)));
+            bottomStrip.Add(BuildInspectorStatChip("PREÇO ATUAL", $"{row.EffectiveUnitPrice:N0} Sob.", _theme.AccentGold));
+            bottomStrip.Add(BuildInspectorStatChip("NA MOCHILA", $"×{ownedQty}", new Color(0.45f, 0.92f, 1.0f)));
+            _inspectorContent.Add(bottomStrip);
+        }
+
+        private static VisualElement BuildInspectorStatChip(string label, string value, Color valueColor)
+        {
+            var col = new VisualElement();
+            col.style.flexDirection = FlexDirection.Column;
+            col.style.alignItems = Align.Center;
+            var k = new Label(label);
+            k.style.fontSize = 9.5f;
+            k.style.color = new Color(0.62f, 0.65f, 0.70f);
+            var v = new Label(value);
+            v.style.fontSize = 12f;
+            v.style.unityFontStyleAndWeight = FontStyle.Bold;
+            v.style.color = valueColor;
+            col.Add(k);
+            col.Add(v);
+            return col;
         }
 
         private static string BuildItemEffectSummary(ItemDefinition def)
@@ -1571,7 +1695,12 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         // 6. HELPERS DE UI, CACHE DE TEXTURAS & ÍCONES AAA DA LOJA
         // =========================================================================
-        private VisualElement BuildShopItemIconElement(string itemId, EquipmentRarityTier rarity, float size, bool hasBuiltInSlotFrame)
+        private VisualElement BuildShopItemIconElement(
+            string itemId,
+            EquipmentRarityTier rarity,
+            float size,
+            bool hasBuiltInSlotFrame,
+            bool highlightCyan = false)
         {
             var box = new VisualElement { pickingMode = PickingMode.Ignore };
             box.style.width = size;
@@ -1581,16 +1710,20 @@ namespace PlanetDiscover.Presentation.UI
             box.style.justifyContent = Justify.Center;
             box.style.backgroundColor = Color.black;
             box.style.overflow = Overflow.Hidden;
-            SetRadius(box, 5f);
+            box.style.paddingLeft = 4;
+            box.style.paddingRight = 4;
+            box.style.paddingTop = 4;
+            box.style.paddingBottom = 4;
+            SetRadius(box, 6f);
             if (!hasBuiltInSlotFrame)
-                SetBorder(box, 1.5f, GetRarityBorderColor(rarity));
+                SetBorder(box, highlightCyan ? 2.2f : 1.8f, highlightCyan ? _theme.AccentCyan : GetRarityBorderColor(rarity));
 
             var tex = ResolveShopItemTexture(itemId);
             if (tex != null)
             {
                 var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
-                img.style.width = size - 4f;
-                img.style.height = size - 4f;
+                img.style.width = Length.Percent(100);
+                img.style.height = Length.Percent(100);
                 img.style.backgroundColor = Color.black;
                 box.Add(img);
             }

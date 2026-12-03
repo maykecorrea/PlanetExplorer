@@ -40,19 +40,24 @@ namespace PlanetDiscover.Core.Story
     {
         public const float GlobalSellBackRatio = 0.25f; // Regra oficial do Mayke: vendedor sempre compra por 25% do preço que custa comprar!
         public const float BuybackMarkupMultiplier = 1.05f; // Regra oficial: Buy Back custa +5% acima do valor recebido na venda!
+        public const int MinAffinityLevel = -3;
         public const int MaxAffinityLevel = 5;
 
         public string NpcId = "npc_generic_merchant";
         public string DisplayName = "Comerciante";
         public float BuyMarkupMultiplier = 1.0f;
         public int AffinityXp = 0;
+        /// <summary>
+        /// Deslocamento permanente de nível por escolhas/diálogos (ex.: abandonar a Cidade do Koor derruba para Lv. -3).
+        /// </summary>
+        public int AffinityLevelOffset = 0;
         public List<MerchantStockEntry> Stock = new List<MerchantStockEntry>();
         public List<MerchantBuybackEntry> BuybackItems = new List<MerchantBuybackEntry>();
 
         private static readonly int[] AffinityThresholds = { 0, 500, 2000, 6000, 15000 };
         private static readonly int[] AffinityDiscountPercents = { 0, 5, 10, 15, 20 };
 
-        public int AffinityLevel
+        public int BaseTradeAffinityLevel
         {
             get
             {
@@ -65,20 +70,62 @@ namespace PlanetDiscover.Core.Story
             }
         }
 
-        public int AffinityDiscountPercent => AffinityDiscountPercents[Math.Max(0, Math.Min(AffinityDiscountPercents.Length - 1, AffinityLevel - 1))];
+        public int AffinityLevel => Math.Max(MinAffinityLevel, Math.Min(MaxAffinityLevel, BaseTradeAffinityLevel + AffinityLevelOffset));
 
-        public int NextAffinityDiscountPercent => AffinityLevel < AffinityDiscountPercents.Length
-            ? AffinityDiscountPercents[AffinityLevel]
-            : AffinityDiscountPercents[AffinityDiscountPercents.Length - 1];
+        /// <summary>
+        /// Desconto positivo em níveis >= 2 (+5%..+20%) ou valor NEGATIVO em níveis hostis (-1 = -5%, -2 = -10%, -3 = -15%),
+        /// que na prática COBRA MAIS CARO (+5%, +10%, +15%) em tudo!
+        /// </summary>
+        public int AffinityDiscountPercent
+        {
+            get
+            {
+                int lv = AffinityLevel;
+                if (lv < 0) return lv * 5; // -1 => -5 (+5% caro), -2 => -10 (+10% caro), -3 => -15 (+15% caro)
+                if (lv <= 1) return 0;
+                return AffinityDiscountPercents[Math.Max(0, Math.Min(AffinityDiscountPercents.Length - 1, lv - 1))];
+            }
+        }
+
+        /// <summary>Acréscimo percentual cobrado quando a afinidade está negativa (ex.: Lv. -3 => +15% mais caro em tudo).</summary>
+        public int AffinitySurchargePercent => AffinityDiscountPercent < 0 ? -AffinityDiscountPercent : 0;
+
+        /// <summary>Multiplicador de preço para serviços extras (ex.: Ferreiro/Refinamento) quando o mercador está hostil.</summary>
+        public float HostilePriceMultiplier => AffinitySurchargePercent > 0 ? 1.0f + (AffinitySurchargePercent / 100.0f) : 1.0f;
+
+        public int NextAffinityDiscountPercent
+        {
+            get
+            {
+                int nextLv = Math.Min(MaxAffinityLevel, AffinityLevel + 1);
+                if (nextLv < 0) return nextLv * 5;
+                if (nextLv <= 1) return 0;
+                return AffinityDiscountPercents[Math.Max(0, Math.Min(AffinityDiscountPercents.Length - 1, nextLv - 1))];
+            }
+        }
 
         public float GetAffinityProgress01()
         {
-            int lv = AffinityLevel;
-            if (lv >= AffinityThresholds.Length) return 1f;
-            int curBase = AffinityThresholds[lv - 1];
-            int nextReq = AffinityThresholds[lv];
+            if (AffinityLevel >= MaxAffinityLevel) return 1f;
+            int baseLv = BaseTradeAffinityLevel;
+            if (baseLv >= AffinityThresholds.Length) return 1f;
+            int curBase = AffinityThresholds[baseLv - 1];
+            int nextReq = AffinityThresholds[baseLv];
             int span = Math.Max(1, nextReq - curBase);
             return Math.Max(0f, Math.Min(1f, (float)(AffinityXp - curBase) / span));
+        }
+
+        public void ApplyAffinityLevelPenaltyToHostile(int targetHostileLevel = MinAffinityLevel)
+        {
+            int clamped = Math.Max(MinAffinityLevel, Math.Min(-1, targetHostileLevel));
+            AffinityLevelOffset = clamped - BaseTradeAffinityLevel;
+        }
+
+        public void ApplyAffinityLevelDelta(int deltaLevels)
+        {
+            if (deltaLevels == 0) return;
+            int desired = Math.Max(MinAffinityLevel, Math.Min(MaxAffinityLevel, AffinityLevel + deltaLevels));
+            AffinityLevelOffset = desired - BaseTradeAffinityLevel;
         }
 
         public int GetEffectiveBuyUnitPrice(MerchantStockEntry entry)
@@ -86,7 +133,8 @@ namespace PlanetDiscover.Core.Story
             if (entry == null) return 0;
             int raw = entry.MerchantUnitPrice;
             int discPct = AffinityDiscountPercent;
-            if (discPct <= 0) return raw;
+            if (discPct == 0) return raw;
+            // discPct > 0 => desconto; discPct < 0 => acréscimo (cobra mais caro!)
             return Math.Max(1, (int)Math.Ceiling(raw * (1.0 - discPct / 100.0)));
         }
 
@@ -159,9 +207,12 @@ namespace PlanetDiscover.Core.Story
         public int GetBuyPrice(string itemId)
         {
             var entry = GetEntry(itemId);
-            if (entry != null) return entry.MerchantUnitPrice;
+            if (entry != null) return GetEffectiveBuyUnitPrice(entry);
             var def = ItemCatalog.Get(itemId);
-            return def != null ? ComputeBuyPrice(def.BasePrice, BuyMarkupMultiplier) : 0;
+            if (def == null) return 0;
+            int raw = ComputeBuyPrice(def.BasePrice, BuyMarkupMultiplier);
+            int discPct = AffinityDiscountPercent;
+            return discPct == 0 ? raw : Math.Max(1, (int)Math.Ceiling(raw * (1.0 - discPct / 100.0)));
         }
 
         public bool TryBuyItem(InventorySystem inventory, string itemId, int quantity, out int totalCostGold, out string message)
@@ -352,18 +403,28 @@ namespace PlanetDiscover.Core.Story
         public const string MerchantNpcId = "npc_koor_dwarf_merchant";
         public const string MerchantDisplayName = "O Anão da Cidade do Koor";
         public const string ShipEngineRoomDisplayName = "O Anão (Sala de Máquinas)";
+        public const string ShipEngineRoomBitterDisplayName = "O Anão (Sobrevivente · Sala de Máquinas)";
         public const string ShipEngineRoomLocationId = "ship_engine_room";
         public const string ShipGratitudeSceneId = "conv_anao_sala_maquinas_gratidao";
+        public const string ShipBitterSurvivorSceneId = "conv_anao_sala_maquinas_ressentido";
 
         public const float PriceMarkupMultiplier = 1.50f;           // +50% na caverna
-        public const float ShipEngineRoomMarkupMultiplier = 1.00f;  // 0% de juros na Sala de Máquinas da Nave!
+        public const float ShipEngineRoomMarkupMultiplier = 1.00f;  // 0% de juros na Sala de Máquinas da Nave (quando salvo!)
         public const float SellBackRatio = GlobalSellBackRatio;     // 25% do preço normal de compra!
         public const int MaxHealPotionStock = 5;
         public const int MaxManaPotionStock = 5;
 
         public DwarfMerchantLocation Location = DwarfMerchantLocation.KharDunCavern;
         public bool IsRescuedToShipEngineRoom;
+        /// <summary>
+        /// True quando o jogador escolheu NÃO salvar a Cidade do Koor: o Anão sobreviveu sozinho pelas
+        /// próprias habilidades, caiu para Afinidade Lv. -3 e cobra MAIS CARO em tudo na Sala de Máquinas!
+        /// </summary>
+        public bool SurvivedAloneWithoutRescue;
         public bool HasPlayedShipGratitudeDialogue;
+
+        /// <summary>True quando o Anão está presente na Sala de Máquinas da Nave (seja salvo ou sobrevivente solo).</summary>
+        public bool IsPresentInShipEngineRoom => IsRescuedToShipEngineRoom || SurvivedAloneWithoutRescue || Location == DwarfMerchantLocation.ShipEngineRoom;
 
         public KoorDwarfMerchantSystem()
         {
@@ -380,7 +441,7 @@ namespace PlanetDiscover.Core.Story
         public void ResetDefaultStock()
         {
             Stock.Clear();
-            if (IsRescuedToShipEngineRoom || Location == DwarfMerchantLocation.ShipEngineRoom)
+            if (IsPresentInShipEngineRoom)
             {
                 BuyMarkupMultiplier = ShipEngineRoomMarkupMultiplier;
                 AddStockEntry("pot_heal", maxStock: -1); // Ilimitado na Sala de Máquinas!
@@ -404,6 +465,7 @@ namespace PlanetDiscover.Core.Story
         {
             Location = DwarfMerchantLocation.ShipEngineRoom;
             IsRescuedToShipEngineRoom = true;
+            SurvivedAloneWithoutRescue = false;
             DisplayName = ShipEngineRoomDisplayName;
             BuyMarkupMultiplier = ShipEngineRoomMarkupMultiplier;
 
@@ -424,13 +486,43 @@ namespace PlanetDiscover.Core.Story
         }
 
         /// <summary>
+        /// Acionado quando o jogador escolhe NÃO salvar a Cidade do Koor:
+        /// O Anão sobrevive sozinho usando suas habilidades de sobrevivência, cai para Afinidade Lv. -3
+        /// e, em vez de dar desconto, COBRA MAIS CARO em tudo na Sala de Máquinas da Nave!
+        /// </summary>
+        public void RelocateToShipEngineRoomAsBitterSurvivor()
+        {
+            Location = DwarfMerchantLocation.ShipEngineRoom;
+            IsRescuedToShipEngineRoom = false;
+            SurvivedAloneWithoutRescue = true;
+            DisplayName = ShipEngineRoomBitterDisplayName;
+            BuyMarkupMultiplier = ShipEngineRoomMarkupMultiplier;
+            ApplyAffinityLevelPenaltyToHostile(MinAffinityLevel); // Lv. -3 => +15% mais caro em tudo!
+
+            if (Stock == null || Stock.Count == 0)
+            {
+                ResetDefaultStock();
+                return;
+            }
+
+            for (int i = 0; i < Stock.Count; i++)
+            {
+                var entry = Stock[i];
+                if (entry == null) continue;
+                entry.MaxStock = -1;
+                entry.RemainingStock = -1;
+                entry.MerchantUnitPrice = ComputeBuyPrice(entry.NormalBasePrice, ShipEngineRoomMarkupMultiplier);
+            }
+        }
+
+        /// <summary>
         /// Sincroniza o estoque de peças &amp; equipamentos 6 Tiers (T1..T5 progressivo) da Oficina/Loja do Anão
-        /// na Sala de Máquinas da Nave (0% juros, preservando sempre Poções de Vida e Mana ilimitadas).
-        /// Só atua se o Anão foi realmente salvo na Cidade do Koor e realocado para a Nave!
+        /// na Sala de Máquinas da Nave (preservando sempre Poções de Vida e Mana ilimitadas).
+        /// Se foi salvo: 0% juros + desconto de afinidade; se foi abandonado: Afinidade Lv. -3 (+15% mais caro em tudo!).
         /// </summary>
         public int SyncShipBlacksmithEquipmentStock(int heroLevel, int highestChapterUnlocked)
         {
-            if (!IsRescuedToShipEngineRoom || Location != DwarfMerchantLocation.ShipEngineRoom)
+            if (!IsPresentInShipEngineRoom)
                 return 0;
 
             BuyMarkupMultiplier = ShipEngineRoomMarkupMultiplier;
@@ -460,6 +552,27 @@ namespace PlanetDiscover.Core.Story
         }
 
         /// <summary>
+        /// Diálogo ressentido da 1ª conversa na Sala de Máquinas quando o jogador escolheu NÃO salvar o Anão / Cidade do Koor.
+        /// </summary>
+        public static List<DialogueTurn> BuildShipEngineRoomAbandonedDialogue(string protagonistName = null)
+        {
+            string hero = string.IsNullOrWhiteSpace(protagonistName) ? "Portador" : protagonistName.Trim();
+            return new List<DialogueTurn>
+            {
+                new DialogueTurn("O Anão", "encarando com desprezo enquanto ajusta uma chave pesada no reator",
+                    $"Olha quem teve a cara de pau de descer na Sala de Máquinas... Que cuzão você foi lá embaixo, {hero}. Me largou pra morrer no meio daquele desabamento sem nem olhar pra trás!"),
+                new DialogueTurn(hero, "hesitando diante do olhar furioso do Anão",
+                    "Eu... achei que não daria tempo de voltar para a cidade. Como você conseguiu sair vivo daquela caverna?"),
+                new DialogueTurn("O Anão", "batendo o martelo na bancada de aço com força",
+                    "Graças às minhas próprias habilidades de sobrevivência! Passei décadas cavando túnel em Khar-Dûn — saí dali rasgando pedra na marra, sem um pingo da sua ajuda!"),
+                new DialogueTurn("O Anão", "apontando o dedo direto no peito do herói",
+                    "E vê se não esquece de uma coisa: foi culpa SUA tudo aquilo ter desabado! Eu e o caranguejo vivíamos de boa lá embaixo há anos até você aparecer, acordar a fera e botar o teto inteiro abaixo!"),
+                new DialogueTurn("O Anão", "riscando a tabela antiga e escrevendo preços mais altos com giz vermelho",
+                    "Só montei minha oficina aqui porque você destruiu minha casa. Quer comprar poção, equipamento ou forjar arma comigo? Então prepara o bolso: sem ajuda, sem desconto — vou te cobrar MAIS CARO em tudo!")
+            };
+        }
+
+        /// <summary>
         /// Constrói o diálogo oficial da 1ª conversa com o Anão na Sala de Máquinas da Nave.
         /// </summary>
         public static List<DialogueTurn> BuildShipEngineRoomGratitudeDialogue(string protagonistName = null)
@@ -485,19 +598,21 @@ namespace PlanetDiscover.Core.Story
         }
 
         /// <summary>
-        /// Dispara o diálogo especial de gratidão na 1ª vez que o jogador conversa com o Anão na Sala de Máquinas.
-        /// Retorna true somente na 1ª vez (marcando HasPlayedShipGratitudeDialogue = true para o Save).
+        /// Dispara o diálogo especial na 1ª vez que o jogador conversa com O Anão na Sala de Máquinas
+        /// (gratidão se foi salvo; fúria/ressentimento se foi abandonado na caverna!).
         /// </summary>
         public bool TryTriggerFirstShipEngineRoomDialogue(string protagonistName, out List<DialogueTurn> dialogueLines)
         {
             dialogueLines = null;
-            if (!IsRescuedToShipEngineRoom || Location != DwarfMerchantLocation.ShipEngineRoom)
+            if (!IsPresentInShipEngineRoom)
                 return false;
             if (HasPlayedShipGratitudeDialogue)
                 return false;
 
             HasPlayedShipGratitudeDialogue = true;
-            dialogueLines = BuildShipEngineRoomGratitudeDialogue(protagonistName);
+            dialogueLines = SurvivedAloneWithoutRescue && !IsRescuedToShipEngineRoom
+                ? BuildShipEngineRoomAbandonedDialogue(protagonistName)
+                : BuildShipEngineRoomGratitudeDialogue(protagonistName);
             return true;
         }
     }

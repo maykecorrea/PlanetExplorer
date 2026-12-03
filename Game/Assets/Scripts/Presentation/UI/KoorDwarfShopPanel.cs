@@ -20,6 +20,8 @@ namespace PlanetDiscover.Presentation.UI
         private UniversalShopThemeSpec _theme;
         private Action _onClosed;
 
+        private GameObject _docGo;
+        private PanelSettings _panelSettings;
         private UIDocument _uiDocument;
         private VisualElement _root;
         private VisualElement _overlay;
@@ -35,6 +37,9 @@ namespace PlanetDiscover.Presentation.UI
 
         /// <summary>Acesso direto à view universal para inspeção ou testes.</summary>
         public UniversalNpcShopView ShopView => _shopView;
+
+        /// <summary>GameObject raiz independente do UIDocument da loja (nunca aninhado sob outro UIDocument).</summary>
+        public GameObject UiDocumentHost => _docGo;
 
         public void Open(GameSession session, Action onClosed = null)
         {
@@ -52,9 +57,9 @@ namespace PlanetDiscover.Presentation.UI
             _overrideShop = shopOverride;
             _theme = themeOverride ?? UniversalShopThemeSpec.CreateKoorCavernDwarf();
             _onClosed = onClosed;
-            _isOpen = true;
 
             EnsureUi();
+            _isOpen = true;
             if (_overlay != null)
             {
                 RebuildShopView();
@@ -69,10 +74,39 @@ namespace PlanetDiscover.Presentation.UI
             if (_overlay != null)
                 PanelTransitionAnimator.Hide(_overlay);
 
+            if (wasOpen)
+                PlanetDiscover.Presentation.Input.UIInputBlocker.SwallowPointer();
+
             var cb = _onClosed;
             _onClosed = null;
             if (wasOpen)
                 cb?.Invoke();
+        }
+
+        private void OnDestroy()
+        {
+            if (_root != null)
+                PlanetDiscover.Presentation.Input.UIInputBlocker.UnregisterPanelRoot(_root);
+
+            if (_docGo != null)
+            {
+                if (Application.isPlaying) Destroy(_docGo);
+                else DestroyImmediate(_docGo);
+                _docGo = null;
+            }
+
+            if (_panelSettings != null)
+            {
+                if (Application.isPlaying) Destroy(_panelSettings);
+                else DestroyImmediate(_panelSettings);
+                _panelSettings = null;
+            }
+
+            _uiDocument = null;
+            _root = null;
+            _overlay = null;
+            _windowHost = null;
+            _shopView = null;
         }
 
         private void Update()
@@ -113,22 +147,34 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_overlay != null) return;
 
-            var docGo = new GameObject("KoorDwarfShopUIDocument");
-            docGo.transform.SetParent(transform, false);
-            _uiDocument = docGo.AddComponent<UIDocument>();
+            if (_docGo == null)
+            {
+                // IMPORTANTE (Unity 6 UI Toolkit): nunca parentar este UIDocument sob `transform`!
+                // O GameObject hospedeiro (ex.: KharDunSceneRuntimeController) já possui um UIDocument
+                // do UIThemeAndPanelManager; um UIDocument filho com PanelSettings diferente lança
+                // AssertionException em UIDocument.set_panelSettings (parentUI.panelSettings == value).
+                _docGo = new GameObject("KoorDwarfShopUIDocument");
+                if (gameObject.scene.IsValid() && _docGo.scene != gameObject.scene)
+                    UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(_docGo, gameObject.scene);
 
-            var ps = ScriptableObject.CreateInstance<PanelSettings>();
-            var defaultTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
-            if (defaultTheme != null)
-                ps.themeStyleSheet = defaultTheme;
-            ps.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-            ps.referenceResolution = new Vector2Int(1920, 1080);
-            ps.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
-            ps.match = 0.5f;
-            ps.sortingOrder = 9950;
-            _uiDocument.panelSettings = ps;
+                _docGo.SetActive(false);
+                _uiDocument = _docGo.AddComponent<UIDocument>();
 
-            _root = _uiDocument.rootVisualElement;
+                _panelSettings = ScriptableObject.CreateInstance<PanelSettings>();
+                var defaultTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
+                if (defaultTheme != null)
+                    _panelSettings.themeStyleSheet = defaultTheme;
+                _panelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+                _panelSettings.referenceResolution = new Vector2Int(1920, 1080);
+                _panelSettings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+                _panelSettings.match = 0.5f;
+                _panelSettings.sortingOrder = 9950;
+                _uiDocument.panelSettings = _panelSettings;
+
+                _docGo.SetActive(true);
+            }
+
+            _root = _uiDocument != null ? _uiDocument.rootVisualElement : null;
             if (_root == null) return; // EditMode headless seguro
 
             _root.AddToClassList("pd-root");
@@ -178,12 +224,13 @@ namespace PlanetDiscover.Presentation.UI
 
             _windowHost = new VisualElement();
             _windowHost.name = "KoorDwarfShopWindowHost";
-            _windowHost.style.width = 1660;
-            _windowHost.style.height = 920;
-            _windowHost.style.maxWidth = Length.Percent(97);
-            _windowHost.style.maxHeight = Length.Percent(95);
+            _windowHost.style.width = Length.Percent(96);
+            _windowHost.style.height = Length.Percent(92);
+            _windowHost.style.maxWidth = 1580;
+            _windowHost.style.maxHeight = 900;
             _windowHost.style.flexDirection = FlexDirection.Column;
             _overlay.Add(_windowHost);
+            PanelTransitionAnimator.SetZoomTarget(_overlay, _windowHost);
 
             _root.Add(_overlay);
         }
