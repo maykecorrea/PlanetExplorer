@@ -212,6 +212,9 @@ namespace PlanetDiscover.Editor
                         float targetH = ResolvePropTargetHeight(s.SocketId);
                         if (targetH > 0.05f)
                             ScaleAndGroundToLocalZero(inst, targetH);
+                        // O FBX do checkpoint chega deitado (altura no eixo Z): põe em pé, na altura final, apoiado no chão.
+                        if (s.SocketId == "Socket_L2_ShipCheckpoint")
+                            PlanetDiscover.Presentation.ShipAlive.MotherShipAliveFx.FixCheckpointUpright(inst, PlanetDiscover.Presentation.ShipAlive.MotherShipAliveFx.CheckpointUprightHeight);
 
                         if (s.SocketId == "Socket_L2_DwarfCounter3D" && matCounterPbr != null)
                             ApplyMaterialToAllRenderers(inst, matCounterPbr);

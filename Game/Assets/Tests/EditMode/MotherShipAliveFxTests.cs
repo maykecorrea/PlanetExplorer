@@ -1,0 +1,149 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation;
+using PlanetDiscover.Presentation.ShipAlive;
+using UnityEngine;
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    public sealed class MotherShipAliveFxTests
+    {
+        // ---------- cursor sumindo na Nave ----------
+        [Test]
+        public void Cursor_StaysVisible_AfterLeavingCombat_WhenOverlayHidOsCursor()
+        {
+            // Saiu do combate (SoftwareCursorDesired=false), o overlay tinha escondido o cursor do SO e não há UI registrada:
+            // antes a regra devolvia false e a tela ficava sem cursor nenhum.
+            Assert.IsTrue(CelestialManaCursorOverlay.ShouldShowOverlay(false, false, true, CursorLockMode.None, false, false));
+        }
+
+        [Test]
+        public void Cursor_ModalOrShipDesire_AlwaysShowsOverlay()
+        {
+            Assert.IsTrue(CelestialManaCursorOverlay.ShouldShowOverlay(false, false, false, CursorLockMode.None, true, false));
+            Assert.IsTrue(CelestialManaCursorOverlay.ShouldShowOverlay(false, false, false, CursorLockMode.Locked, false, true));
+        }
+
+        [Test]
+        public void Cursor_LockedOnPurpose_IsRespected()
+        {
+            Assert.IsFalse(CelestialManaCursorOverlay.ShouldShowOverlay(false, false, true, CursorLockMode.Locked, false, false));
+            Assert.IsFalse(CelestialManaCursorOverlay.ShouldRestoreOsCursor(CursorLockMode.Locked));
+            Assert.IsTrue(CelestialManaCursorOverlay.ShouldRestoreOsCursor(CursorLockMode.None));
+            Assert.IsTrue(CelestialManaCursorOverlay.ShouldRestoreOsCursor(CursorLockMode.Confined));
+        }
+
+        // ---------- qualidade ----------
+        [Test]
+        public void Tier_LowOnLowSpecOrMobileQuality()
+        {
+            Assert.AreEqual(ShipAliveTier.Low, ShipAliveKit.ResolveTier(true, 1, 2));
+            Assert.AreEqual(ShipAliveTier.Low, ShipAliveKit.ResolveTier(false, 0, 2));
+            Assert.AreEqual(ShipAliveTier.High, ShipAliveKit.ResolveTier(false, 1, 2));
+            Assert.AreEqual(ShipAliveTier.High, ShipAliveKit.ResolveTier(false, 0, 1));
+        }
+
+        // ---------- checkpoint tombado ----------
+        [Test]
+        public void Checkpoint_LyingDetection()
+        {
+            Assert.IsTrue(MotherShipAliveFx.IsLyingDown(new Vector3(0.55f, 0.55f, 0.66f)), "medida real do bug (altura no Z)");
+            Assert.IsFalse(MotherShipAliveFx.IsLyingDown(new Vector3(0.83f, 1.0f, 0.83f)));
+        }
+
+        [Test]
+        public void Checkpoint_FixStandsUpright_GroundedAndCentered()
+        {
+            var socket = new GameObject("Socket_Test");
+            socket.transform.position = new Vector3(0f, 0.232f, 12.5f);
+            var model = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            model.transform.SetParent(socket.transform, false);
+            // simula o FBX deitado: altura no eixo Z, base no pivô e topo em -Z
+            model.transform.localScale = new Vector3(0.55f, 0.55f, 0.66f);
+            model.transform.localPosition = new Vector3(0f, 0.275f, -0.33f);
+            Assert.IsTrue(MotherShipAliveFx.FixCheckpointUpright(model, 1.0f));
+            var b = model.GetComponent<Renderer>().bounds;
+            Assert.AreEqual(1.0f, b.size.y, 0.02f);
+            Assert.Greater(b.size.y, b.size.z);
+            Assert.AreEqual(0.232f, b.min.y, 0.01f);
+            Assert.AreEqual(12.5f, b.center.z, 0.01f);
+            Assert.IsFalse(MotherShipAliveFx.FixCheckpointUpright(model, 1.0f), "idempotente");
+            Object.DestroyImmediate(socket);
+        }
+
+        // ---------- holomapa ----------
+        [Test]
+        public void Hologram_MapsEveryGalaxyPlanetInsideTheDisc()
+        {
+            var g = new StarGalaxySystem();
+            float maxR = 0f;
+            foreach (var p in g.Planets) maxR = Mathf.Max(maxR, new Vector2(p.StarX, p.StarZ).magnitude, Mathf.Abs(p.StarY));
+            Assert.GreaterOrEqual(g.Planets.Count, 10);
+            foreach (var p in g.Planets)
+            {
+                var l = StarMapHologramFx.MapStarToLocal(p.StarX, p.StarY, p.StarZ, maxR);
+                Assert.LessOrEqual(new Vector2(l.x, l.z).magnitude, StarMapHologramFx.MapRadius + 1e-3f, p.Name);
+            }
+            Assert.AreEqual("Khar-Dûn", StarMapHologramFx.ShortName("Khar-Dûn (Cap. I)"));
+        }
+
+        [Test]
+        public void Reactor_UpperCrystalsPulseAfterLower()
+        {
+            // energia sobe: o pico do cacho de cima vem depois do de baixo
+            float bestLower = 0, bestUpper = 0, tLower = 0, tUpper = 0;
+            for (float t = 0f; t < 3.0f; t += 0.01f)
+            {
+                float lo = ReactorEnergyFx.CrystalPulse(t, false), up = ReactorEnergyFx.CrystalPulse(t, true);
+                if (lo > bestLower) { bestLower = lo; tLower = t; }
+                if (up > bestUpper) { bestUpper = up; tUpper = t; }
+            }
+            Assert.Greater(tUpper, tLower);
+        }
+
+        // ---------- tripulação ----------
+        [Test]
+        public void Crew_OnlyRecruitedAndNeverTheControlledOne()
+        {
+            var all = MotherShipCrewStationCatalog.All();
+            var vis = MotherShipCrewStationCatalog.SelectVisible(all, s => s.MemberId == "party_valerius" || s.MemberId == "party_dante",
+                "grao_arquiteto_lamina", "Models/Characters/Legendaries/Legendary_02_ValeriusKorr", dwarfPresent: false);
+            Assert.AreEqual(1, vis.Count);
+            Assert.AreEqual("party_dante", vis[0].MemberId);
+            var withDwarf = MotherShipCrewStationCatalog.SelectVisible(all, s => false, null, null, dwarfPresent: true);
+            Assert.IsTrue(withDwarf.TrueForAll(s => s.IsDwarfFamily));
+            Assert.Greater(withDwarf.Count, 0);
+        }
+
+        [Test]
+        public void Crew_EveryStationResolvesToWalkableSpotAwayFromInteractions()
+        {
+            var occupied = new Dictionary<MotherShipDeckLevel, List<Vector2>>();
+            foreach (var s in MotherShipCrewStationCatalog.All())
+            {
+                var nav = MotherShipInteriorGridData.GetNavBounds(s.Deck);
+                var keep = new List<Vector2>();
+                foreach (var so in MotherShipInteriorGridData.GetAllSockets())
+                    if (so.Deck == s.Deck && so.Category != "Prop3D" && so.Category != "NPC") keep.Add(new Vector2(so.X, so.Z));
+                if (!occupied.TryGetValue(s.Deck, out var others)) occupied[s.Deck] = others = new List<Vector2>();
+                Assert.IsTrue(CrewStationResolver.TryResolve(nav, s.DesiredXZ, keep, others, out var xz), s.MemberId);
+                Assert.IsTrue(nav.IsWorldPointWalkable(xz.x, xz.y, out _, CrewStationResolver.AgentRadius), s.MemberId);
+                foreach (var k in keep) Assert.GreaterOrEqual((k - xz).magnitude, CrewStationResolver.MinClearanceFromInteractables - 1e-3f, s.MemberId);
+                Assert.LessOrEqual((xz - s.DesiredXZ).magnitude, 1.6f, s.MemberId);
+                others.Add(xz);
+                Assert.IsFalse(string.IsNullOrEmpty(s.IdleClip), s.MemberId);
+            }
+        }
+
+        [Test]
+        public void Indicators_OnlySmallEmissiveParts()
+        {
+            Assert.IsTrue(ShipConsolesAndTrimFx.IsIndicatorCandidate(new Vector3(0.2f, 0.1f, 0.05f), true, 1f, "mothership_deck1_cockpit_mat_40"));
+            Assert.IsFalse(ShipConsolesAndTrimFx.IsIndicatorCandidate(new Vector3(8f, 0.1f, 0.05f), true, 1f, "x"));
+            Assert.IsFalse(ShipConsolesAndTrimFx.IsIndicatorCandidate(new Vector3(0.2f, 0.1f, 0.05f), false, 1f, "x"));
+            Assert.IsFalse(ShipConsolesAndTrimFx.IsIndicatorCandidate(new Vector3(0.2f, 0.4f, 0.2f), true, 1f, "mothership_deck2_engineroom_mat_29"));
+        }
+    }
+}

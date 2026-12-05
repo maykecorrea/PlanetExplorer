@@ -191,6 +191,41 @@ namespace PlanetDiscover.Presentation
         private void OnDisable()
         {
             UIInputBlocker.SetModalOpen(ModalGateOwner, false);
+            // Cursor: a Nave sempre quer o cursor do jogo visível; ao sair devolve o controle para a próxima cena.
+            GameCursorTheme.SetUiPointerRequired(ShipCursorOwner, false);
+            if (Application.isPlaying) GameCursorTheme.SetSoftwareCursorDesired(false);
+        }
+
+        private const string ShipCursorOwner = "mothership-modal";
+
+        // ===== Nave Viva: [F] Conversar com a tripulação estacionada (ShipAlive.MotherShipCrewDirector) =====
+        private readonly List<(string id, MotherShipDeckLevel deck, Vector3 pos, string label, string title, string body)> _crewTalkSpots
+            = new List<(string, MotherShipDeckLevel, Vector3, string, string, string)>();
+
+        /// <summary>Registra (ou substitui) um ponto de conversa curta com um tripulante; entra na lista de interações do deck.</summary>
+        public void RegisterCrewTalkSpot(string id, MotherShipDeckLevel deck, Vector3 worldPos, string label, string title, string body)
+        {
+            _crewTalkSpots.RemoveAll(c => c.id == id);
+            _crewTalkSpots.Add((id, deck, worldPos, label, title, body));
+            _interactables.RemoveAll(i => i.Id == id);
+            AppendCrewTalkSpot(_crewTalkSpots[_crewTalkSpots.Count - 1]);
+        }
+
+        public int CrewTalkSpotCount => _crewTalkSpots.Count;
+
+        private void AppendCrewTalkSpot((string id, MotherShipDeckLevel deck, Vector3 pos, string label, string title, string body) c)
+        {
+            _interactables.Add(new InteractableSpot
+            {
+                Id = c.id,
+                Deck = c.deck,
+                WorldPos = c.pos,
+                PromptWorldPos = c.pos + Vector3.up * 2.05f,
+                CustomInteractionRadius = 1.6f,
+                ClickPickRadius = 0.85f,
+                Label = c.label,
+                OnInteract = () => ShowDialogueCard(c.title, c.body)
+            });
         }
 
         private void OnDestroy()
@@ -263,6 +298,12 @@ namespace PlanetDiscover.Presentation
 
             if (Application.isPlaying)
             {
+                // Cursor do jogo sempre visível na Nave (o combate de Khar-Dûn desliga o desejo ao sair da cena).
+                GameCursorTheme.SetSoftwareCursorDesired(true);
+                CelestialManaCursorOverlay.Ensure();
+                // Nave Viva: reator, holomapa, telas, tripulação e checkpoint em pé.
+                ShipAlive.MotherShipAliveFx.Install(this, _session);
+
                 var bgm = GameAudioManager.EnsureGlobal();
                 GameAudioManager.EnsureAudioListener(ShipCamera);
                 bgm?.SetBgmSuspended(false);
@@ -553,7 +594,9 @@ namespace PlanetDiscover.Presentation
             }
 
             // Sincroniza o bloqueio global de ponteiro/teclas enquanto qualquer modal da Nave estiver aberto
-            UIInputBlocker.SetModalOpen(ModalGateOwner, IsAnyModalOpen);
+            bool anyModal = IsAnyModalOpen;
+            UIInputBlocker.SetModalOpen(ModalGateOwner, anyModal);
+            GameCursorTheme.SetUiPointerRequired(ShipCursorOwner, anyModal);
 
             // Fechamento dos overlays nativos da Nave via ESC / Botão B
             if (_starMapOverlay != null && _starMapOverlay.activeSelf)
@@ -1398,6 +1441,8 @@ namespace PlanetDiscover.Presentation
                         break;
                 }
             }
+            for (int i = 0; i < _crewTalkSpots.Count; i++)
+                AppendCrewTalkSpot(_crewTalkSpots[i]);
         }
 
         private void OpenElevatorDeckSelectorModal()
