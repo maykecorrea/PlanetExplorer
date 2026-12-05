@@ -319,7 +319,10 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.IsFalse(anim.IsInCombatStance, "Palco do menu deve usar Idle ereto limpo (não guarda curvada de escudo fantasma).");
                     Assert.AreEqual(HeroMotionState.IdleOrStop, anim.CurrentState);
                     Assert.AreEqual("Pro_Melee_Axe_Pack_unarmed idle looking ver. 1", Hero3DInspectionStage.MenuShowcaseIdleClip);
-                    Assert.AreEqual(Hero3DInspectionStage.MenuShowcaseIdleClip, anim.ActiveClipResourceName);
+                    Assert.AreEqual(Hero3DInspectionStage.ShowcaseIdleClipFor("hero_prince_anu"), anim.ActiveClipResourceName,
+                        "o pedestal toca o idle ÚNICO do personagem (CharacterIdlePersonalityCatalog)");
+                    Assert.IsNotNull(anim.IdlePersonalityDriver, "camada do idle único (postura/respiração/arma) ativa no pedestal");
+                    Assert.IsTrue(anim.IdlePersonalityDriver.FullLayer);
                     if (anim.UnityAnimator != null)
                         Assert.AreEqual(AnimatorUpdateMode.UnscaledTime, anim.UnityAnimator.updateMode, "Animator do palco 3D deve rodar em UnscaledTime.");
                 }

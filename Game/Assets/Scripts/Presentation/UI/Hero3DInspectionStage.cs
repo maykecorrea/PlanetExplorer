@@ -351,7 +351,7 @@ namespace PlanetDiscover.Presentation.UI
                     bool hasShield = !string.IsNullOrEmpty(_weaponController.ActiveLeftModelPath) && _weaponController.ActiveLeftModelPath != _weaponController.ActiveRightModelPath;
                     anim.ApplyWeaponMotionStyle(WeaponMotionStyleCatalog.ResolveStyleForWeapon(_weaponController.ActiveRightModelPath, hasShield), refreshCurrentClip: false);
                 }
-                anim.PlayMenuShowcaseIdle(MenuShowcaseIdleClip, initialPoseSeconds: 0.25f);
+                PlayShowcaseIdle(anim, 0.25f);
             }
             var animator = _heroInstance != null ? _heroInstance.GetComponentInChildren<Animator>(true) : null;
             if (animator != null)
@@ -397,14 +397,26 @@ namespace PlanetDiscover.Presentation.UI
                         refreshCurrentClip: false);
                 }
                 if (anim.CurrentState == HeroMotionState.IdleOrStop &&
-                    !string.Equals(anim.ActiveClipResourceName, MenuShowcaseIdleClip, StringComparison.OrdinalIgnoreCase))
+                    !string.Equals(anim.ActiveClipResourceName, ShowcaseIdleClipFor(_activeProfileId), StringComparison.OrdinalIgnoreCase))
                 {
-                    anim.PlayMenuShowcaseIdle(MenuShowcaseIdleClip, initialPoseSeconds: 0.1f);
+                    PlayShowcaseIdle(anim, 0.1f);
                 }
             }
 
             if (!sameLoadout && (!Application.isPlaying || !_stageVisible))
                 RenderSingleFrame();
+        }
+
+        /// <summary>Clip do idle do palco para o personagem: o idle único dele (CharacterIdlePersonalityCatalog) ou o idle limpo padrão.</summary>
+        public static string ShowcaseIdleClipFor(string profileOrClassId) =>
+            CharacterIdlePersonalityCatalog.GetIdleClip(profileOrClassId) ?? MenuShowcaseIdleClip;
+
+        /// <summary>Idle único do personagem no pedestal: clip próprio + postura/respiração/olhar + arma segura de verdade.</summary>
+        private void PlayShowcaseIdle(HeroAnimationController anim, float initialPoseSeconds)
+        {
+            anim.BypassStanceYawCorrection = true;
+            if (!anim.PlayPersonalityIdle(_activeProfileId, initialPoseSeconds, fullLayer: true))
+                anim.PlayMenuShowcaseIdle(MenuShowcaseIdleClip, initialPoseSeconds);
         }
 
         private static string BuildLoadoutSignature(CombatUnitState unit, string profileId)
@@ -432,7 +444,7 @@ namespace PlanetDiscover.Presentation.UI
             if (anim != null)
             {
                 anim.UseUnscaledTime = true;
-                anim.PlayMenuShowcaseIdle(MenuShowcaseIdleClip, initialPoseSeconds: 0.25f);
+                PlayShowcaseIdle(anim, 0.25f);
             }
             FrameCameraOnHero();
             RenderSingleFrame();
@@ -540,6 +552,9 @@ namespace PlanetDiscover.Presentation.UI
             if (_keyLight != null) _keyLight.enabled = true;
             if (_rimLight != null) _rimLight.enabled = true;
             if (_fillLight != null) _fillLight.enabled = true;
+            // Render manual (edit mode/batch ou logo após trocar de herói): garante a camada do idle único aplicada (idempotente).
+            var idleDriver = _heroInstance != null ? _heroInstance.GetComponent<CharacterIdlePersonalityDriver>() : null;
+            if (idleDriver != null && idleDriver.enabled) idleDriver.ApplyNow(0f);
             try { _stageCam.Render(); }
             finally
             {
