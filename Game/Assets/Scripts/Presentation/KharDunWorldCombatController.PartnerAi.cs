@@ -78,6 +78,8 @@ namespace PlanetDiscover.Presentation
             stopDistance = 0f;
             var p = PartnerUnit;
             if (_scene == null || p == null || p.IsDowned || p.CurrentHp <= 0) { _partnerTarget = null; return false; }
+            // Gênese: herói preso = corre para cortar as raízes; pinça regenerando = vai ao ponto fraco
+            if (TryGetGenesisPartnerGoal(partnerPos, out goal, out stopDistance)) { _partnerTarget = SelectPartnerTarget(partnerPos); return true; }
             _partnerTarget = SelectPartnerTarget(partnerPos);
             if (_partnerTarget == null) return false;
             // Flanqueia: fica ao lado do inimigo (≈75° do eixo herói→inimigo), nunca empilhado atrás do herói

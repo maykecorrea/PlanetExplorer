@@ -1299,6 +1299,8 @@ namespace PlanetDiscover.Core.Items
 
             // 36 Gemas Oficiais (6 famílias: Rubi, Safira, Esmeralda, Diamante, Ametista, Opala × 6 Tiers T1..T6)
             GemSocketCatalog.RegisterAll36Gems(Add);
+            // Relíquia do 1º Boss (feat/boss-genese): Cristal da Gênese Viva → skill Raízes da Gênese + gancho de Vael-Mora
+            Add(GenesisRootsSkill.BuildRelicItem());
         }
 
         private static void Add(ItemDefinition def)

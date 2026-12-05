@@ -164,6 +164,7 @@ namespace PlanetDiscover.Presentation
             ApplyDocumentedBalanceCurve(force: true);
             BuildEnemiesFromSockets();
             SpawnCrabBossIfNeeded();
+            EnsureRetroactiveGenesisReward(); // feat/boss-genese: save que já venceu o Boss recebe a relíquia/skill
             if (Application.isPlaying) EnsureUi();
             if (Application.isPlaying) SkillWorldVfx.PrewarmCombatPools(); // DS-11: VFX do combate sem Instantiate no 1º golpe
             if (Application.isPlaying)
@@ -541,6 +542,7 @@ namespace PlanetDiscover.Presentation
                 TickEnemies(dt);
                 TickPillarWar(dt);
                 UpdateUi(dt);
+                UpdateGenesisHud();
                 return;
             }
 
@@ -554,6 +556,7 @@ namespace PlanetDiscover.Presentation
             TickPillarWar(dt);
             TickBoss(dt);
             UpdateUi(dt);
+            UpdateGenesisHud();
         }
 
         private void TickHeroCooldownsAndBuffs(float dt)
@@ -597,6 +600,7 @@ namespace PlanetDiscover.Presentation
             {
                 _target = _hovered;
                 _queuedSlot = -1;
+                if (_hovered == _boss) OnBossClicked(); else _bossFocusZone = CrabHitZone.Body; // foco na pinça (Gênese)
                 return;
             }
             if (!pressed && _target != null && IsAlive(_target)) return; // segurando = continua atacando
@@ -635,6 +639,7 @@ namespace PlanetDiscover.Presentation
             else if (GameInputBindings.WasPressed(GameInputAction.Skill4)) slot = 3;
             if (slot < 0 && UIInputBlocker.WorldRightPressedThisFrame()) slot = 1; // botão direito em cima da UI não solta skill
             if (slot >= 0) TryUseSlot(slot);
+            if (GameInputBindings.WasPressed(GameInputAction.Skill5)) TryCastGenesisRoots(); // relíquia: Raízes da Gênese [5]
 
             // Espaço / botão do controle (clique OU segurando apertado):
             // ataca continuamente sem precisar ficar clicando — e ao abater um alvo, já engata no próximo inimigo vivo próximo!
@@ -1017,7 +1022,7 @@ namespace PlanetDiscover.Presentation
                     : 1f;
                 int effDef = Math.Max(0, (int)Math.Round(brain.DefensePower * defMult));
                 int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, brain.Level, offense, effDef, crit, arcMult, power);
-                dealt = brain.TakeDamage(raw, heroY, eY); // altura aplicada dentro do Brain
+                dealt = brain.TakeDamage(raw, heroY, eY, ResolveHeroBossZone()); // altura aplicada dentro do Brain; pinça/corpo (Gênese)
                 e.Hp = brain.CurrentHp;
                 _bossEngaged = true;
             }
@@ -1120,7 +1125,7 @@ namespace PlanetDiscover.Presentation
                 if (e.Boss.Brain.IsVanishedInSpecial) return;
                 int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(p.Level, e.Boss.Brain.Level, p.EffectiveAtk, e.Boss.Brain.DefensePower);
                 if (special) raw = Mathf.Max(raw + 1, Mathf.RoundToInt(raw * PartnerSkillDamageMult));
-                dmg = e.Boss.Brain.TakeDamage(raw, pY, eY);
+                dmg = e.Boss.Brain.TakeDamage(raw, pY, eY, ResolvePartnerBossZone());
                 e.Hp = e.Boss.Brain.CurrentHp;
             }
             else
@@ -1201,6 +1206,7 @@ namespace PlanetDiscover.Presentation
             {
                 var e = _enemies[i];
                 if (e.T == null) continue;
+                if (e.IsGenesisNode) { e.ShowBarTimer = Mathf.Max(e.ShowBarTimer, 1f); continue; } // Nódulo Vital: estático, sem IA
                 if (TickEnemyRespawn(e, dt)) continue; // Dead (ou acabou de renascer): relógio de renascimento
                 if (TickEmergence(e, dt)) continue;    // saindo da terra: sem IA, invulnerável
                 e.ShowBarTimer = Mathf.Max(0f, e.ShowBarTimer - dt);
@@ -1690,6 +1696,7 @@ namespace PlanetDiscover.Presentation
             if (_boss == null || _boss.State == EnemyState.Dead) return;
             var brain = _boss.Boss != null ? _boss.Boss.Brain : null;
             if (brain == null) return;
+            EnsureGenesisPresentation(brain); // cristal + VFX de arena da Gênese (também dormente)
             Vector3 heroPos = HeroPos;
 
             if (_boss.State == EnemyState.Dying)
@@ -1721,10 +1728,17 @@ namespace PlanetDiscover.Presentation
             }
 
             var hero = Hero;
-            brain.Tick(dt, heroPos.x, heroPos.z, _scene.CurrentHeroGroundY, hero.EffectiveDef, hero.Level, out var outcome);
-            _boss.Boss.TickVisuals(dt, heroPos);
+            // investida de punição no parceiro preso nas raízes: o Boss mira nele
+            bool targetsPartner = BossTargetsPartner(brain);
+            var tUnit = targetsPartner ? PartnerUnit : hero;
+            Vector3 tPos = targetsPartner ? _scene.PartnerTransform.position : heroPos;
+            float tY = targetsPartner ? _scene.PartnerTransform.position.y - _scene.PartnerFootOffsetY : _scene.CurrentHeroGroundY;
+            brain.Tick(dt, tPos.x, tPos.z, tY, tUnit.EffectiveDef, tUnit.Level, out var outcome);
+            _boss.Boss.TickVisuals(dt, tPos);
             _bossGroundY = brain.SampleElevation(brain.PosX, brain.PosZ);
             _boss.Hp = brain.CurrentHp;
+            TickGenesis(dt, brain);
+            if (HandleGenesisOutcome(outcome, brain, targetsPartner)) outcome = null;
 
             if (outcome != null)
             {
@@ -1756,8 +1770,10 @@ namespace PlanetDiscover.Presentation
         private void OnEnemyKilled(WorldEnemy e)
         {
             if (e.State == EnemyState.Dying || e.State == EnemyState.Dead) return;
+            if (TryHandleGenesisNodeKilled(e)) return; // Nódulo Vital: sem loot/XP/renascer (a poça nasce na Genesis)
             e.State = EnemyState.Dying;
             e.DyingTimer = e.IsBoss ? 2.4f : 1.6f;
+            if (e.IsBoss) ResetGenesisPresentation();
             BeginEnemyRespawn(e); // monstros comuns/Generais voltam depois (60 s / 300 s); o Boss não
             if (_target == e) { _target = null; _queuedSlot = -1; _bufferedAttack = false; }
             e.AttackImpactTimer = -1f;
@@ -1861,6 +1877,7 @@ namespace PlanetDiscover.Presentation
             if (!e.IsPuzzleWave) _scene.NotifyEnemySocketCleared(e.SocketName);
 
             if (e.IsBoss) _scene.HeroAnimator?.TriggerActionAnimation(HeroMotionState.VictoryCelebration, 2.0f);
+            if (e.IsBoss) GrantGenesisReward(); // Cristal da Gênese Viva + Raízes da Gênese [5] (loot/XP do Boss seguem acima)
             ApplyDocumentedBalanceCurve(force: false);
         }
 
@@ -1935,6 +1952,7 @@ namespace PlanetDiscover.Presentation
 
         private void RebuildEnemiesAfterRewindCore()
         {
+            ResetGenesisPresentation(); // nódulos/gaiolas/poças da luta anterior saem antes do RespawnEnemy
             if (_enemies.Count == 0) BuildEnemiesFromSockets();
             else
             {
@@ -2029,6 +2047,7 @@ namespace PlanetDiscover.Presentation
                 float d = nx * nx + ny * ny;
                 if (d <= 1f && d < best) { best = d; _hovered = e; }
             }
+            UpdateBossZoneHover(cam, mp);
             if (_hovered == null) _hoverInteractable = _scene.IsPointerOverInteractable(mp, cam);
         }
 

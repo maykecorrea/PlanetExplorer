@@ -589,6 +589,7 @@ namespace PlanetDiscover.Presentation
         private void HandleDodgeInput(bool committed)
         {
             if (_heroDeathTimer > 0f) { _dodgeBuffered = false; return; }
+            if (IsHeroRooted) { _dodgeBuffered = false; return; } // Enraizado pelas Raízes Sísmicas: sem esquiva
             bool padPressed = PadDodgePressed(); // RT: mesmo botão de correr do controle (glifo SprintOrDodge = Shift / RT)
             bool pressed = padPressed || GameInputBindings.WasPressed(GameInputAction.SprintDodge);
             if (pressed && IsInCombatForDodge()) { _dodgeBuffered = true; _dodgeFromPad = padPressed; _scene.SuppressSprintUntilRelease(); } // fora de combate = correr (como antes)

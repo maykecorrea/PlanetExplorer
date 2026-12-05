@@ -1787,10 +1787,14 @@ namespace PlanetDiscover.Presentation
 
             if (modalBlocking)
             {
+                _worldCombat?.ForceExitTacticalPause();
                 if (_heroAnim != null)
                     HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, Vector3.zero, _currentHeroGroundY, Time.unscaledDeltaTime, false, HeroMoveSpeed);
                 return;
             }
+
+            // Pausa Tática [Z] do combate do mapa (feat/boss-genese): tempo parado, só mira/fila; nada anda.
+            if (!cutsceneOrSlowMo && _worldCombat != null && _worldCombat.TickTacticalPauseFrame()) return;
 
             // Não anula o hit-stop do HD2DCameraRig (ele mesmo devolve a escala ao terminar).
             if (Time.timeScale < 0.99f && !HD2DCameraRig.IsGlobalHitStopActive)
@@ -1821,7 +1825,8 @@ namespace PlanetDiscover.Presentation
             bool interacted = !UIInputBlocker.AreConfirmKeysBlocked && DesktopInputRouter.WasInteractOrConfirmPressed();
             if (interacted)
             {
-                TryInteractNearest();
+                // [F] perto do aliado preso nas raízes: corta (antes de baú/NPC)
+                if (_worldCombat == null || !_worldCombat.TryCutAllyRoots()) TryInteractNearest();
             }
 
             TickGameplayTutorial(interacted && hadInteractable);
@@ -1925,6 +1930,13 @@ namespace PlanetDiscover.Presentation
                 move = Vector2.zero;
                 isSprinting = false;
             }
+            else if (_worldCombat != null && _worldCombat.IsHeroRooted)
+            {
+                // Enraizado (Raízes Sísmicas do 1º Boss): pés presos; ataques e skills continuam
+                move = Vector2.zero;
+                isSprinting = false;
+                ClearClickMove();
+            }
             else if (move.sqrMagnitude > 0.001f)
             {
                 ClearClickMove(); // WASD cancela o caminho do clique
@@ -2024,7 +2036,8 @@ namespace PlanetDiscover.Presentation
             // Parceiro (Valerius Korr em B e C) acompanha suavemente e aterrado no piso 3D (caído fica onde caiu).
             // Com a party ativa quem move é o PartyCompanionDirector (A*, corrida, teleporte de alcance, IA).
             bool partyMovesPartner = _party != null && _party.OwnsPartnerMovement;
-            if (!partyMovesPartner && _partnerActor != null && _heroActor != null && (_partnerAnim == null || !_partnerAnim.IsDead))
+            bool partnerHeld = _worldCombat != null && _worldCombat.IsPartnerHeldInPlace; // raízes / Pausa Tática
+            if (!partyMovesPartner && !partnerHeld && _partnerActor != null && _heroActor != null && (_partnerAnim == null || !_partnerAnim.IsDead))
             {
                 Vector3 desiredP = new Vector3(
                     _heroActor.position.x - _heroActor.forward.x * 2.1f,

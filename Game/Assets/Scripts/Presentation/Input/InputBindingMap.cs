@@ -53,7 +53,9 @@ namespace PlanetDiscover.Presentation.Input
         /// <summary>Correr (Ctrl), separado da Esquiva (Shift).</summary>
         Sprint = 40,
         /// <summary>Poção de Mana (T).</summary>
-        ManaPotion = 41
+        ManaPotion = 41,
+        /// <summary>Pausa Tática no combate do mapa (Z): congela a luta para escolher alvo/ponto fraco e enfileirar habilidades (feat/boss-genese).</summary>
+        TacticalPause = 42
     }
 
     [Flags]
@@ -125,7 +127,8 @@ namespace PlanetDiscover.Presentation.Input
             new GameInputActionInfo(GameInputAction.Skill2, "Habilidade 2", "Combate", Key.Digit2, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "Botão direito do mouse também usa a habilidade 2 no mundo.", "Usa a habilidade do slot 2 da barra da classe. No mundo, o botão direito do mouse também vale."),
             new GameInputActionInfo(GameInputAction.Skill3, "Habilidade 3", "Combate", Key.Digit3, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "", "Usa a habilidade do slot 3 da barra da classe."),
             new GameInputActionInfo(GameInputAction.Skill4, "Habilidade 4", "Combate", Key.Digit4, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "", "Usa a habilidade do slot 4 da barra da classe."),
-            new GameInputActionInfo(GameInputAction.Skill5, "Habilidade 5", "Combate", Key.Digit5, GameInputContext.TacticalArena | GameInputContext.StarMap, "", "Usa a habilidade do slot 5 da barra da classe (arena tática ou mapa estelar)."),
+            new GameInputActionInfo(GameInputAction.Skill5, "Habilidade 5 / Relíquia", "Combate", Key.Digit5, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "No mapa de Khar-Dûn: habilidade de relíquia (Raízes da Gênese, após o 1º chefe).", "Usa a habilidade do slot 5 da barra da classe (arena tática ou mapa estelar). No mapa de Khar-Dûn solta a habilidade de relíquia da Espada do Destino (Raízes da Gênese), liberada ao derrotar o Devorador de Crosta."),
+            new GameInputActionInfo(GameInputAction.TacticalPause, "Pausa Tática", "Combate", Key.Z, GameInputContext.WorldCombat, "Só em combate.", "Congela o combate do mapa: clique num alvo ou no ponto fraco esmeralda (pinça em regeneração) para focar e enfileire habilidades [1–5]. Aperte de novo para retomar."),
             new GameInputActionInfo(GameInputAction.Skill6, "Habilidade 6", "Combate", Key.Digit6, GameInputContext.TacticalArena, "", "Usa a habilidade do slot 6 da barra da classe na arena tática."),
             new GameInputActionInfo(GameInputAction.Skill7, "Habilidade 7", "Combate", Key.Digit7, GameInputContext.TacticalArena, "", "Usa a habilidade do slot 7 da barra da classe na arena tática."),
             new GameInputActionInfo(GameInputAction.Skill8, "Habilidade 8", "Combate", Key.Digit8, GameInputContext.TacticalArena, "", "Usa a habilidade do slot 8 da barra da classe na arena tática."),
