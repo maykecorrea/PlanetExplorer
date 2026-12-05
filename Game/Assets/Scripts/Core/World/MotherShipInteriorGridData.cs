@@ -50,7 +50,38 @@ namespace PlanetDiscover.Core.World
         }
     }
 
-    [Serializable]
+        /// <summary>
+    /// Obstáculos dinâmicos da nave (tripulação estacionada, base do checkpoint...) por deck, em coordenadas LOCAIS do deck.
+    /// Valem para qualquer MotherShipDeckNavBounds do mesmo deck (herói, pet, clique-para-andar) e são removidos por dono.
+    /// </summary>
+    public static class MotherShipRuntimeBlockers
+    {
+        private static readonly Dictionary<MotherShipDeckLevel, List<(string owner, MotherShipObstacleBox box)>> Map =
+            new Dictionary<MotherShipDeckLevel, List<(string, MotherShipObstacleBox)>>();
+
+        public static int Count(MotherShipDeckLevel deck) => Map.TryGetValue(deck, out var l) ? l.Count : 0;
+
+        public static void AddWorldDisc(MotherShipDeckLevel deck, float offsetX, string owner, float worldX, float worldZ, float halfSize)
+        {
+            if (!Map.TryGetValue(deck, out var l)) { l = new List<(string, MotherShipObstacleBox)>(); Map[deck] = l; }
+            float lx = worldX - offsetX;
+            l.Add((owner, new MotherShipObstacleBox(owner, lx - halfSize, lx + halfSize, worldZ - halfSize, worldZ + halfSize)));
+        }
+
+        public static void ClearOwnerPrefix(string ownerPrefix)
+        {
+            foreach (var kv in Map) kv.Value.RemoveAll(e => e.owner != null && e.owner.StartsWith(ownerPrefix, StringComparison.Ordinal));
+        }
+
+        public static bool Blocks(MotherShipDeckLevel deck, float localX, float localZ, float padding)
+        {
+            if (!Map.TryGetValue(deck, out var l)) return false;
+            for (int i = 0; i < l.Count; i++) if (l[i].box.ContainsXZ(localX, localZ, padding)) return true;
+            return false;
+        }
+    }
+
+[Serializable]
     public sealed class MotherShipDeckNavBounds
     {
         public MotherShipDeckLevel Deck;
@@ -83,6 +114,9 @@ namespace PlanetDiscover.Core.World
                         return false;
                 }
             }
+
+            if (MotherShipRuntimeBlockers.Blocks(Deck, lx, lz, agentRadius))
+                return false;
 
             // Geometria real assada (paredes inclinadas, janelas, consoles, móveis): só restringe.
             var mask = UseWalkMask ? MotherShipWalkMasks.Get(Deck) : null;

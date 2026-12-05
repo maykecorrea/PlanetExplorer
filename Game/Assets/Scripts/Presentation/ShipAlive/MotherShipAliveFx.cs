@@ -68,6 +68,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
             if (_built) return;
             _built = true;
             _last = this;
+            MotherShipRuntimeBlockers.ClearOwnerPrefix(MotherShipCrewDirector.BlockerOwnerPrefix);
             _ctrl = ctrl;
             Tier = ShipAliveKit.ResolveTier(PerformanceProfile.IsLowSpec, QualitySettings.GetQualityLevel(), QualitySettings.names.Length);
             _log.AppendLine($"ShipAlive tier={Tier} quality={QualitySettings.GetQualityLevel()}/{QualitySettings.names.Length} lowSpec={PerformanceProfile.IsLowSpec}");
@@ -107,7 +108,24 @@ namespace PlanetDiscover.Presentation.ShipAlive
             try { _crew = new MotherShipCrewDirector(_fxRoot.transform, session, ctrl, forceAllCrew, _log); }
             catch (System.Exception ex) { Debug.LogWarning("[ShipAlive] tripulação: " + ex); _log.AppendLine("crew FAIL " + ex.Message); }
 
+            if (cp != null) RegisterCheckpointBlocker(cp);
+
             TickAll(_captureTime ?? Time.time);
+        }
+
+        /// <summary>Base do checkpoint vira obstáculo na máscara de caminhada (herói e pet contornam); valida junto com a tripulação do deck 2.</summary>
+        private void RegisterCheckpointBlocker(GameObject cp)
+        {
+            var b = Bounds(cp);
+            const MotherShipDeckLevel deck = MotherShipDeckLevel.Level2_EngineRoom;
+            var nav = MotherShipInteriorGridData.GetNavBounds(deck);
+            var pts = new System.Collections.Generic.List<Vector3>();
+            if (_crew != null)
+                foreach (var pc in _crew.Placed) if (pc.Resolved && pc.Actor != null && pc.Station.Deck == deck) pts.Add(new Vector3(pc.ResolvedXZ.x, 0f, pc.ResolvedXZ.y));
+            pts.Add(new Vector3(b.center.x, 0f, b.center.z));
+            CrewStationResolver.ValidatePathsStayOpen(nav, MotherShipCrewDirector.PathSeeds(deck), pts, CrewStationResolver.CheckpointBlockerHalfSize, out int sealedCells, out int seedsLost);
+            _log.AppendLine($"checkpoint blocker at=({b.center.x:F2},{b.center.z:F2}) deck2+tripulação celulasIsoladas={sealedCells} sementesPerdidas={seedsLost}");
+            MotherShipRuntimeBlockers.AddWorldDisc(deck, nav.OffsetX, MotherShipCrewDirector.BlockerOwnerPrefix + "checkpoint", b.center.x, b.center.z, CrewStationResolver.CheckpointBlockerHalfSize);
         }
 
         // ---------------- Checkpoint tombado ----------------
@@ -198,6 +216,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
         private void OnDestroy()
         {
             _reactor?.RestoreCrystalMaterials();
+            MotherShipRuntimeBlockers.ClearOwnerPrefix(MotherShipCrewDirector.BlockerOwnerPrefix);
             if (_last == this) _last = null;
         }
     }

@@ -16,8 +16,12 @@ namespace PlanetDiscover.Presentation.ShipAlive
     {
         public static readonly Vector3 TableCenter = new Vector3(-32.82f, 0f, 1.08f);
         public const float TableTopY = 1.18f;
-        public const float DiscY = 2.15f;
-        public const float MapRadius = 1.2f;
+        public const float DiscY = 2.95f;
+        public const float MapRadius = 2.1f;
+        /// <summary>Escala relativa à primeira versão (raio 1.2): todos os elementos (planetas, rótulos, linhas) acompanham.</summary>
+        public const float K = MapRadius / 1.2f;
+        /// <summary>Inclinação do plano do holograma em direção à câmera padrão da Ponte (que fica baixa, a +Z), para o mapa ler como mapa e não como linha.</summary>
+        public const float TiltDegrees = 30f;
 
         public sealed class PlanetMarker
         {
@@ -30,6 +34,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
 
         private readonly GameObject _root;
         private readonly Transform _spin;
+        private readonly Transform _tilt;
         private readonly List<PlanetMarker> _planets = new List<PlanetMarker>();
         private readonly List<Transform> _billboards = new List<Transform>();
         private readonly Transform _shipMarker, _currentHalo, _beam;
@@ -78,17 +83,23 @@ namespace PlanetDiscover.Presentation.ShipAlive
             var c = _root.transform.position;
 
             // emissor e cone de projeção
-            var emitterMat = ShipAliveKit.Energy("Holo_Emitter", cyan * 0.6f, rim * 0.5f, 1f, alpha: 0.55f);
-            ShipAliveKit.CrossGlow("Holo_EmitterGlow", t, new Vector3(c.x, 1.88f, c.z), 0.40f, emitterMat);
-            var coneMat = ShipAliveKit.Hologram("Holo_ProjectorCone", new Color(0.15f, 0.8f, 1.4f, 1f), rim, 2f, alpha: 0.38f);
-            ShipAliveKit.MeshObject("Holo_ProjectorCone", t, ShipAliveKit.Cylinder(0.16f, MapRadius * 1.02f, DiscY - 1.86f, 48, "HoloCone"), coneMat, new Vector3(c.x, 1.86f, c.z));
+            var emitterMat = ShipAliveKit.Energy("Holo_Emitter", cyan * 0.6f, rim * 0.5f, 1f, alpha: 0.85f);
+            ShipAliveKit.CrossGlow("Holo_EmitterGlow", t, new Vector3(c.x, 1.90f, c.z), 0.75f, emitterMat);
+            var coneMat = ShipAliveKit.Hologram("Holo_ProjectorCone", new Color(0.18f, 0.95f, 1.7f, 1f), rim, 2f, alpha: 0.62f);
+            ShipAliveKit.MeshObject("Holo_ProjectorCone", t, ShipAliveKit.Cylinder(0.22f, MapRadius * 0.62f, DiscY - 1.86f - 0.05f, 48, "HoloCone"), coneMat, new Vector3(c.x, 1.86f, c.z));
+            // poeira/partículas de luz subindo dentro do feixe do projetor
+            var coneMoteMat = ShipAliveKit.Energy("Holo_ConeMote", new Color(0.4f, 1.7f, 2.6f, 1f), new Color(2.2f, 3f, 3.4f, 1f), 1f, alpha: 0.9f);
+            ShipAliveKit.RisingMotes("Holo_ConeMotes", t, new Vector3(c.x, 1.90f, c.z), 0.42f, DiscY - 1.98f, tier == ShipAliveTier.High ? 44 : 14, tier == ShipAliveTier.High ? 16f : 5f, coneMoteMat, Color.white);
 
             _spin = new GameObject("Holo_Spin").transform;
             _spin.SetParent(t, false);
             _spin.position = new Vector3(c.x, DiscY, c.z);
+            _tilt = new GameObject("Holo_Tilt").transform;
+            _tilt.SetParent(t, false);
+            _tilt.position = _spin.position;
 
             // disco galáctico (braços espirais + grade polar + estrelas) e um segundo disco tênue levemente inclinado
-            var discMat = ShipAliveKit.Hologram("Holo_GalaxyDisc", cyan, new Color(1.6f, 2.6f, 3.2f, 1f), 1f, alpha: 0.75f);
+            var discMat = ShipAliveKit.Hologram("Holo_GalaxyDisc", cyan * 1.15f, new Color(1.8f, 2.8f, 3.4f, 1f), 1f, alpha: 0.95f);
             ShipAliveKit.MeshObject("Holo_GalaxyDisc", _spin, ShipAliveKit.FlatQuad(MapRadius * 2.1f, MapRadius * 2.1f, "HoloDisc"), discMat, _spin.position);
             if (tier == ShipAliveTier.High)
             {
@@ -99,8 +110,16 @@ namespace PlanetDiscover.Presentation.ShipAlive
             }
 
             // estrela central do setor
-            var coreMat = ShipAliveKit.Energy("Holo_CoreStar", new Color(0.7f, 1.1f, 1.5f, 1f), new Color(1.5f, 1.35f, 1.1f, 1f), 1f, alpha: 0.8f);
-            ShipAliveKit.CrossGlow("Holo_CoreStar", _spin, _spin.position, 0.18f, coreMat);
+            var coreMat = ShipAliveKit.Energy("Holo_CoreStar", new Color(0.7f, 1.1f, 1.5f, 1f), new Color(1.5f, 1.35f, 1.1f, 1f), 1f, alpha: 0.55f);
+            ShipAliveKit.CrossGlow("Holo_CoreStar", _spin, _spin.position, 0.28f, coreMat);
+            // véu de brilho suave sob o disco e anel de borda brilhante (leitura de longe + bloom tasteful)
+            var hazeMat = ShipAliveKit.Energy("Holo_Haze", new Color(0.12f, 0.7f, 1.3f, 1f), new Color(0.4f, 1.4f, 2.2f, 1f), 1f, alpha: 0.20f);
+            ShipAliveKit.CrossGlow("Holo_Haze", _spin, _spin.position, MapRadius * 1.5f, hazeMat);
+            var rimMat = ShipAliveKit.Energy("Holo_EdgeRing", new Color(0.3f, 1.5f, 2.4f, 1f), new Color(2.0f, 2.9f, 3.3f, 1f), 0f, speed: 0.15f, freq: 6f, sharp: 2.5f, baseLevel: 0.55f, alpha: 0.95f, edgeFade: 1f, endFade: 0f, noise: 0f);
+            var edge = ShipAliveKit.Line("Holo_EdgeRing", _spin, rimMat, 0.022f, 96, loop: true);
+            edge.useWorldSpace = false;
+            edge.transform.position = _spin.position;
+            for (int i = 0; i < 96; i++) { float a = i / 96f * Mathf.PI * 2f; edge.SetPosition(i, new Vector3(Mathf.Cos(a) * MapRadius * 0.99f, 0f, Mathf.Sin(a) * MapRadius * 0.99f)); }
 
             // planetas do jogo nas posições reais
             var planets = galaxy != null ? galaxy.Planets : null;
@@ -119,12 +138,12 @@ namespace PlanetDiscover.Presentation.ShipAlive
                     Vector3 world = _spin.position + local;
                     var bodyMat = ShipAliveKit.Hologram("Holo_Planet_" + p.PlanetId, BiomeColor(p.Biome) * 0.8f, BiomeColor(p.Biome) * 1.4f, 0f, alpha: 1.1f);
                     var body = ShipAliveKit.MeshObject("Holo_Planet_" + p.PlanetId, _spin, ShipAliveKit.Sphere(), bodyMat, world);
-                    body.transform.localScale = Vector3.one * (current ? 0.13f : 0.085f);
+                    body.transform.localScale = Vector3.one * (current ? 0.13f : 0.085f) * K;
                     // órbita (círculo no plano do disco pelo raio do planeta) + haste até o plano
                     float orbitR = new Vector2(local.x, local.z).magnitude;
                     if (tier == ShipAliveTier.High || current)
                     {
-                        var orbit = ShipAliveKit.Line("Holo_Orbit_" + p.PlanetId, _spin, orbitMat, 0.006f, 64, loop: true);
+                        var orbit = ShipAliveKit.Line("Holo_Orbit_" + p.PlanetId, _spin, orbitMat, 0.006f * K, 64, loop: true);
                         orbit.useWorldSpace = false;
                         orbit.transform.position = _spin.position;
                         for (int i = 0; i < 64; i++)
@@ -135,7 +154,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
                     }
                     if (Mathf.Abs(local.y) > 0.02f)
                     {
-                        var stem = ShipAliveKit.Line("Holo_Stem_" + p.PlanetId, _spin, orbitMat, 0.004f, 2);
+                        var stem = ShipAliveKit.Line("Holo_Stem_" + p.PlanetId, _spin, orbitMat, 0.004f * K, 2);
                         stem.useWorldSpace = false;
                         stem.transform.position = _spin.position;
                         stem.SetPosition(0, new Vector3(local.x, 0f, local.z));
@@ -144,13 +163,13 @@ namespace PlanetDiscover.Presentation.ShipAlive
                     // rótulo
                     var labelGo = new GameObject("Holo_Label_" + p.PlanetId);
                     labelGo.transform.SetParent(_spin, false);
-                    labelGo.transform.position = world + Vector3.up * (current ? 0.17f : 0.10f);
+                    labelGo.transform.position = world + Vector3.up * ((current ? 0.17f : 0.10f) + (current ? 0f : (_planets.Count % 3) * 0.06f)) * K;
                     var tm = labelGo.AddComponent<TextMesh>();
                     tm.font = font;
                     tm.text = current ? ShortName(p.Name).ToUpperInvariant() + "\n<size=24>NAVE-MÃE AQUI</size>" : ShortName(p.Name);
                     tm.richText = true;
                     tm.fontSize = 48;
-                    tm.characterSize = current ? 0.0105f : 0.0078f;
+                    tm.characterSize = (current ? 0.0105f : 0.0078f) * K * 1.45f;
                     tm.anchor = TextAnchor.LowerCenter;
                     tm.alignment = TextAlignment.Center;
                     tm.color = current ? new Color(1f, 0.86f, 0.42f, 1f) : new Color(0.62f, 0.95f, 1f, 0.92f);
@@ -166,20 +185,24 @@ namespace PlanetDiscover.Presentation.ShipAlive
                         _haloMat.SetVector("_Rings", new Vector4(0.55f, 0.85f, 0f, 0f));
                         _haloMat.SetFloat("_RingWidth", 0.06f);
                         _haloMat.SetFloat("_Comets", 2f);
-                        _currentHalo = ShipAliveKit.MeshObject("Holo_CurrentHalo", _spin, ShipAliveKit.FlatQuad(0.36f, 0.36f, "HoloHalo"), _haloMat, world).transform;
+                        _currentHalo = ShipAliveKit.MeshObject("Holo_CurrentHalo", _spin, ShipAliveKit.FlatQuad(0.36f * K, 0.36f * K, "HoloHalo"), _haloMat, world).transform;
                         var beamMat = ShipAliveKit.Energy("Holo_CurrentBeam", gold, new Color(3f, 2.6f, 1.6f, 1f), 0f, speed: 1.2f, freq: 3f, sharp: 2f, baseLevel: 0.4f, alpha: 0.9f, endFade: 0.2f);
-                        var beam = ShipAliveKit.Line("Holo_CurrentBeam", _spin, beamMat, 0.012f, 2);
+                        var beam = ShipAliveKit.Line("Holo_CurrentBeam", _spin, beamMat, 0.012f * K, 2);
                         beam.useWorldSpace = false;
                         beam.transform.position = _spin.position;
-                        beam.SetPosition(0, new Vector3(local.x, -0.12f, local.z));
-                        beam.SetPosition(1, local + Vector3.up * 0.32f);
+                        beam.SetPosition(0, new Vector3(local.x, -0.12f * K, local.z));
+                        beam.SetPosition(1, local + Vector3.up * 0.32f * K);
                         _beam = beam.transform;
                         var shipMat = ShipAliveKit.Hologram("Holo_ShipMarker", gold, new Color(3f, 2.6f, 1.4f, 1f), 0f, alpha: 1.2f);
-                        _shipMarker = ShipAliveKit.MeshObject("Holo_ShipMarker", _spin, ShipAliveKit.Octahedron(0.035f, "HoloShipMarker"), shipMat, world + Vector3.up * 0.32f).transform;
+                        _shipMarker = ShipAliveKit.MeshObject("Holo_ShipMarker", _spin, ShipAliveKit.Octahedron(0.035f * K, "HoloShipMarker"), shipMat, world + Vector3.up * 0.32f * K).transform;
                         _shipMarkerBase = _shipMarker.localPosition;
                     }
                 }
             }
+
+            // inclina o plano do mapa para a câmera da Ponte (os filhos acompanham rigidamente)
+            _spin.SetParent(_tilt, true);
+            _tilt.rotation = Quaternion.Euler(TiltDegrees, 0f, 0f);
         }
 
         public void Tick(float t, Vector3 cameraPos)
@@ -195,7 +218,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
             }
             if (_shipMarker != null)
             {
-                _shipMarker.localPosition = _shipMarkerBase + Vector3.up * (0.025f * Mathf.Sin(t * 2.2f));
+                _shipMarker.localPosition = _shipMarkerBase + Vector3.up * (0.025f * K * Mathf.Sin(t * 2.2f));
                 _shipMarker.localRotation = Quaternion.Euler(0f, t * 90f, 0f);
             }
             if (_currentHalo != null)

@@ -31,7 +31,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
 
         public static float TargetHeightFor(CrewStation s)
         {
-            if (s.IsDwarfFamily) return 1.38f;
+            if (s.IsDwarfFamily) return 1.32f;
             switch (s.MemberId)
             {
                 case "party_valerius": return HeroRuntimeSpawnAndLocomotion.DefaultPartnerHeightMeters;
@@ -90,6 +90,35 @@ namespace PlanetDiscover.Presentation.ShipAlive
                 }
                 log?.AppendLine($"CREW {s.MemberId} deck={s.Deck} posto='{s.StationName}' desejado={s.DesiredXZ} resolvido={xz} yaw={placed.YawDegrees:F0} idle='{s.IdleClip}' chao={delta:F3} ator={(placed.Actor != null ? placed.Actor.name : "null")}");
             }
+            RegisterBlockers(log);
+        }
+
+        public const string BlockerOwnerPrefix = "ShipAlive:";
+
+        /// <summary>Seeds para validar caminhos: todos os sockets que não são props (spawn, elevador, triggers, interações) do deck.</summary>
+        public static List<Vector3> PathSeeds(MotherShipDeckLevel deck)
+        {
+            var pts = new List<Vector3>();
+            foreach (var sk in MotherShipInteriorGridData.GetAllSockets())
+                if (sk.Deck == deck && sk.Category != "Prop3D") pts.Add(new Vector3(sk.X, 0f, sk.Z));
+            return pts;
+        }
+
+        /// <summary>Registra a colisão (caixa ~cápsula) de cada tripulante na máscara de caminhada do deck; valida antes que nada fica preso.</summary>
+        private void RegisterBlockers(StringBuilder log, IList<Vector3> extraWorld = null)
+        {
+            foreach (MotherShipDeckLevel deck in System.Enum.GetValues(typeof(MotherShipDeckLevel)))
+            {
+                var pts = new List<Vector3>();
+                foreach (var pc in _placed) if (pc.Resolved && pc.Actor != null && pc.Station.Deck == deck) pts.Add(new Vector3(pc.ResolvedXZ.x, 0f, pc.ResolvedXZ.y));
+                if (pts.Count == 0) continue;
+                var nav = MotherShipInteriorGridData.GetNavBounds(deck);
+                var samples = new List<Vector3>();
+                CrewStationResolver.ValidatePathsStayOpen(nav, PathSeeds(deck), pts, CrewStationResolver.CrewBlockerHalfSize, out int sealedCells, out int seedsLost, 0.2f, samples);
+                log?.AppendLine($"CREW blockers deck={deck} n={pts.Count} celulasIsoladas={sealedCells} sementesPerdidas={seedsLost} amostras=[{string.Join(" ", samples.ConvertAll(v => $"({v.x:F1},{v.z:F1})"))}]");
+                foreach (var pt in pts)
+                    MotherShipRuntimeBlockers.AddWorldDisc(deck, nav.OffsetX, BlockerOwnerPrefix + "crew", pt.x, pt.z, CrewStationResolver.CrewBlockerHalfSize);
+            }
         }
 
         private static List<Vector2> KeepClearPoints(MotherShipDeckLevel deck)
@@ -126,7 +155,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
             if (!string.IsNullOrEmpty(s.ProfileId))
                 anim = HeroRuntimeSpawnAndLocomotion.ConfigureExistingPartnerActor(go.transform, s.ProfileId, floorY, out _);
             else
-                anim = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(go, HeroMotionState.IdleOrStop, 0.3f);
+                anim = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(go, HeroMotionState.IdleOrStop, 0.3f, false, "npc_koor_dwarf_merchant");
             if (anim != null)
             {
                 anim.UseUnscaledTime = false;

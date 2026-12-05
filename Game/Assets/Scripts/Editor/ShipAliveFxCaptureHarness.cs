@@ -188,8 +188,17 @@ namespace PlanetDiscover.Editor
                     Vector3 c = p + dir * d;
                     // o ponto da câmera e o meio do caminho até o ator precisam estar dentro do deck
                     Vector3 mid = p + dir * (d * 0.5f);
+                    if (deck == PlanetDiscover.Core.World.MotherShipDeckLevel.Level2_EngineRoom && new Vector2(c.x - 0.22f, c.z - 1.37f).magnitude < 1.55f) continue; // não atrás do vidro do reator
                     if (nav != null && nav.IsWorldPointWalkable(c.x, c.z, out _, 0.15f) && nav.IsWorldPointWalkable(mid.x, mid.z, out _, 0.05f))
                         return c + Vector3.up * 1.45f;
+                }
+            // 2ª passada: ignora o meio do caminho (apenas fora do vidro do reator e dentro do deck)
+            foreach (float d in new[] { 2.6f, 2.0f, 1.6f })
+                foreach (float a in angles)
+                {
+                    Vector3 c = p + Quaternion.Euler(0f, a, 0f) * actor.forward * d;
+                    if (deck == PlanetDiscover.Core.World.MotherShipDeckLevel.Level2_EngineRoom && new Vector2(c.x - 0.22f, c.z - 1.37f).magnitude < 1.6f) continue;
+                    if (nav != null && nav.IsWorldPointWalkable(c.x, c.z, out _, 0.05f)) return c + Vector3.up * 1.6f;
                 }
             return p + actor.forward * 2.0f + Vector3.up * 1.5f;
         }

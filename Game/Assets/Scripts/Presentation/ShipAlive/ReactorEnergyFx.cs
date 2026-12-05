@@ -45,17 +45,17 @@ namespace PlanetDiscover.Presentation.ShipAlive
             Color gold = new Color(2.6f, 1.65f, 0.45f, 1f);
 
             // 1) Casca de vidro "viva" (fresnel + faixas que sobem)
-            var glassMat = ShipAliveKit.Energy("Reactor_GlassShell", new Color(0.10f, 0.55f, 0.95f, 1f), white * 0.7f, 3f, speed: 0.22f, freq: 2.2f, sharp: 6f, alpha: 0.24f, endFade: 0.06f, noise: 0.5f);
-            glassMat.SetFloat("_FresnelPow", 3.0f);
+            var glassMat = ShipAliveKit.Energy("Reactor_GlassShell", new Color(0.08f, 0.5f, 0.9f, 1f), new Color(0.9f, 2.2f, 3.0f, 1f), 3f, speed: 0.22f, freq: 2.2f, sharp: 6f, alpha: 0.30f, endFade: 0.06f, noise: 0.5f);
+            glassMat.SetFloat("_FresnelPow", 3.6f);
             ShipAliveKit.MeshObject("Reactor_GlassShell_Lower", t, ShipAliveKit.Cylinder(GlassRadius, GlassRadius, LowerGlassY1 - LowerGlassY0, 48, "ReactorGlassLower"), glassMat, new Vector3(c.x, LowerGlassY0, c.z));
             ShipAliveKit.MeshObject("Reactor_GlassShell_Upper", t, ShipAliveKit.Cylinder(GlassRadius, GlassRadius, UpperGlassY1 - UpperGlassY0, 48, "ReactorGlassUpper"), glassMat, new Vector3(c.x, UpperGlassY0, c.z));
 
             // 2) Feixe central (energia subindo de baixo para cima pelo anel)
-            _coreMat = ShipAliveKit.Energy("Reactor_CoreBeam", cyan, white, 0f, speed: 1.4f, freq: 5f, sharp: 2.5f, baseLevel: 0.35f, alpha: 1f, endFade: 0.15f, noise: 0.4f);
-            var core = ShipAliveKit.Line("Reactor_CoreBeam", t, _coreMat, 0.11f, 2);
+            _coreMat = ShipAliveKit.Energy("Reactor_CoreBeam", cyan * 1.25f, white, 0f, speed: 1.4f, freq: 5f, sharp: 2.5f, baseLevel: 0.35f, alpha: 1f, endFade: 0.15f, noise: 0.4f);
+            var core = ShipAliveKit.Line("Reactor_CoreBeam", t, _coreMat, 0.17f, 2);
             core.SetPosition(0, new Vector3(c.x, 1.75f, c.z));
             core.SetPosition(1, new Vector3(c.x, 4.75f, c.z));
-            var coreOuter = ShipAliveKit.Line("Reactor_CoreBeamHalo", t, ShipAliveKit.Energy("Reactor_CoreHalo", new Color(0.12f, 0.6f, 1.1f, 1f), cyan, 0f, speed: 0.9f, freq: 2f, sharp: 1.5f, baseLevel: 0.4f, alpha: 0.5f, endFade: 0.2f), 0.55f, 2);
+            var coreOuter = ShipAliveKit.Line("Reactor_CoreBeamHalo", t, ShipAliveKit.Energy("Reactor_CoreHalo", new Color(0.15f, 0.8f, 1.5f, 1f), cyan, 0f, speed: 0.9f, freq: 2f, sharp: 1.5f, baseLevel: 0.4f, alpha: 0.75f, endFade: 0.2f), 0.62f, 2);
             coreOuter.SetPosition(0, new Vector3(c.x, 1.8f, c.z));
             coreOuter.SetPosition(1, new Vector3(c.x, 4.7f, c.z));
 
@@ -83,10 +83,10 @@ namespace PlanetDiscover.Presentation.ShipAlive
             }
 
             // 5) Brilho dos cachos de cristal (pulsam em sequência baixo -> cima = fluxo)
-            _lowerGlowMat = ShipAliveKit.Energy("Reactor_LowerGlow", new Color(0.3f, 1.5f, 2.6f, 1f), white, 1f, alpha: 0.7f);
-            _upperGlowMat = ShipAliveKit.Energy("Reactor_UpperGlow", new Color(0.3f, 1.5f, 2.6f, 1f), white, 1f, alpha: 0.7f);
-            _lowerGlow = ShipAliveKit.CrossGlow("Reactor_LowerCrystalGlow", t, new Vector3(c.x, 1.75f, c.z), 1.9f, _lowerGlowMat).transform;
-            _upperGlow = ShipAliveKit.CrossGlow("Reactor_UpperCrystalGlow", t, new Vector3(c.x, 4.55f, c.z), 1.9f, _upperGlowMat).transform;
+            _lowerGlowMat = ShipAliveKit.Energy("Reactor_LowerGlow", new Color(0.25f, 1.35f, 2.5f, 1f), new Color(0.5f, 1.8f, 2.8f, 1f), 1f, alpha: 0.5f);
+            _upperGlowMat = ShipAliveKit.Energy("Reactor_UpperGlow", new Color(0.25f, 1.35f, 2.5f, 1f), new Color(0.5f, 1.8f, 2.8f, 1f), 1f, alpha: 0.5f);
+            _lowerGlow = ShipAliveKit.CrossGlow("Reactor_LowerCrystalGlow", t, new Vector3(c.x, 1.75f, c.z), 1.55f, _lowerGlowMat).transform;
+            _upperGlow = ShipAliveKit.CrossGlow("Reactor_UpperCrystalGlow", t, new Vector3(c.x, 4.55f, c.z), 1.55f, _upperGlowMat).transform;
 
             // 6) Anel dourado: faixa de veios girando + 2 anéis rúnicos que giram em sentidos opostos
             var veinMat = ShipAliveKit.Energy("Reactor_RingVeins", gold, new Color(1.2f, 2.6f, 3.0f, 1f), 0f, speed: 0.12f, freq: 7f, sharp: 5f, baseLevel: 0.05f, alpha: 0.85f, edgeFade: 1f, endFade: 0f, noise: 0.6f);
@@ -175,7 +175,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
                         {
                             clone = new Material(m) { name = m.name + "_ShipAliveEmissive" };
                             Color baseCol = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : (m.HasProperty("_Color") ? m.GetColor("_Color") : new Color(0.3f, 0.8f, 1f));
-                            e = new Color(baseCol.r * 0.55f + 0.05f, baseCol.g * 0.75f + 0.15f, baseCol.b * 0.95f + 0.3f, 1f);
+                            e = new Color(baseCol.r * 0.55f + 0.05f, baseCol.g * 0.85f + 0.2f, baseCol.b * 1.0f + 0.4f, 1f);
                             clone.EnableKeyword("_EMISSION");
                             clone.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
                             if (clone.HasProperty("_EmissionColor")) clone.SetColor("_EmissionColor", e);
@@ -191,16 +191,59 @@ namespace PlanetDiscover.Presentation.ShipAlive
                 }
                 if (changed) r.sharedMaterials = mats;
             }
-            CrystalDiagnostics = $"candidates={candidates} clones={cloned}";
+            CrystalDiagnostics = $"candidates={candidates} clones={cloned} {CleanGlass(deck2Room)}";
+        }
+
+        private readonly Dictionary<Material, Material> _glassClones = new Dictionary<Material, Material>();
+
+        /// <summary>
+        /// Vidro do reator mais limpo: instância em runtime dos materiais transparentes dos tubos (alfa menor, tom ciano mais profundo,
+        /// sem reflexo de ambiente/brilho especular que deixavam o vidro leitoso). Os assets não são alterados.
+        /// </summary>
+        private string CleanGlass(GameObject deck2Room)
+        {
+            int n = 0; var names = new System.Text.StringBuilder();
+            foreach (var r in deck2Room.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r is ParticleSystemRenderer || r is LineRenderer || r.transform.IsChildOf(_root.transform)) continue;
+                var b = r.bounds;
+                var dxz = new Vector2(b.center.x - Center.x, b.center.z - Center.z);
+                if (dxz.magnitude > 1.6f || b.center.y < 0.6f || b.center.y > 6.0f || b.size.x > 3.2f) continue;
+                var mats = r.sharedMaterials; bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i];
+                    if (m == null || IsCrystalMaterialName(m.name) || !m.HasProperty("_Surface") || m.GetFloat("_Surface") < 0.5f) continue;
+                    if (!_glassClones.TryGetValue(m, out var g))
+                    {
+                        g = new Material(m) { name = m.name + "_ShipAliveGlass" };
+                        if (g.HasProperty("_BaseColor")) { var bc = g.GetColor("_BaseColor"); bc.a = Mathf.Min(bc.a, 0.26f) * 0.62f; bc.r *= 0.6f; g.SetColor("_BaseColor", bc); }
+                        if (g.HasProperty("_Color")) { var bc = g.GetColor("_Color"); bc.a = Mathf.Min(bc.a, 0.26f) * 0.62f; bc.r *= 0.6f; g.SetColor("_Color", bc); }
+                        if (g.HasProperty("_Smoothness")) g.SetFloat("_Smoothness", 0.35f);
+                        if (g.HasProperty("_EnvironmentReflections")) g.SetFloat("_EnvironmentReflections", 0f);
+                        if (g.HasProperty("_SpecularHighlights")) g.SetFloat("_SpecularHighlights", 0f);
+                        g.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+                        g.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+                        _glassClones[m] = g;
+                        names.Append(m.name).Append(' ');
+                    }
+                    if (!changed) { _swapped.Add((r, (Material[])mats.Clone())); changed = true; }
+                    mats[i] = g; n++;
+                }
+                if (changed) r.sharedMaterials = mats;
+            }
+            return $"glassRenderers={n} glassMats=[{names}]";
         }
 
         /// <summary>Devolve os materiais originais e destrói os clones emissivos (chamado ao desmontar).</summary>
         public void RestoreCrystalMaterials()
         {
-            foreach (var (r, original) in _swapped)
-                if (r != null) r.sharedMaterials = original;
+            for (int k = _swapped.Count - 1; k >= 0; k--)
+                if (_swapped[k].r != null) _swapped[k].r.sharedMaterials = _swapped[k].original;
             _swapped.Clear();
             foreach (var kv in _emissiveClones) ShipAliveKit.SafeDestroy(kv.Value);
+            foreach (var kv in _glassClones) ShipAliveKit.SafeDestroy(kv.Value);
+            _glassClones.Clear();
             _emissiveClones.Clear();
             _crystals.Clear();
         }
@@ -218,8 +261,8 @@ namespace PlanetDiscover.Presentation.ShipAlive
         {
             if (_root == null) return;
             float lower = CrystalPulse(t, false), upper = CrystalPulse(t, true);
-            if (_lowerGlowMat != null) _lowerGlowMat.SetFloat("_Alpha", 0.30f + 0.55f * lower);
-            if (_upperGlowMat != null) _upperGlowMat.SetFloat("_Alpha", 0.30f + 0.55f * upper);
+            if (_lowerGlowMat != null) _lowerGlowMat.SetFloat("_Alpha", 0.22f + 0.48f * lower);
+            if (_upperGlowMat != null) _upperGlowMat.SetFloat("_Alpha", 0.22f + 0.48f * upper);
             if (_lowerGlow != null) _lowerGlow.localScale = Vector3.one * (0.9f + 0.2f * lower);
             if (_upperGlow != null) _upperGlow.localScale = Vector3.one * (0.9f + 0.2f * upper);
             if (_runeRingA != null) _runeRingA.rotation = Quaternion.Euler(0f, t * 22f, 0f);
@@ -236,7 +279,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
             {
                 var c = _crystals[i];
                 if (c.r == null) continue;
-                float k = 1.0f + 2.4f * (c.upper ? upper : lower);
+                float k = 1.6f + 3.4f * (c.upper ? upper : lower);
                 c.r.GetPropertyBlock(_mpb, c.idx);
                 _mpb.SetColor("_EmissionColor", c.baseEmission * k);
                 c.r.SetPropertyBlock(_mpb, c.idx);

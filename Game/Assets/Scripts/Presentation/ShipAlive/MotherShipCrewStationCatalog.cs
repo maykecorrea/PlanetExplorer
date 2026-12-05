@@ -36,7 +36,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
             { "party_valerius",   "Sword_and_Shield_Pack_sword and shield idle (2)" },
             { "party_angelica",   "Pro_Melee_Axe_Pack_unarmed idle" },
             { "party_kieran",     "Sword_and_Shield_Pack_sword and shield idle (4)" },
-            { "party_rhea",       "Pro_Melee_Axe_Pack_standing idle" },
+            { "party_rhea",       "Pro_Melee_Axe_Pack_unarmed idle looking ver. 2" },
             { "party_cibermonge", "Pro_Melee_Axe_Pack_unarmed idle looking ver. 2" },
             { "party_dante",      "Pro_Melee_Axe_Pack_standing idle looking ver. 2" },
             { "party_lucien",     "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1" },
@@ -81,15 +81,15 @@ namespace PlanetDiscover.Presentation.ShipAlive
                     "Engenheiro Balístico: calibra as turbinas e os canhões da nave.",
                     "Essa turbina ronca dois hertz fora do tom. Me dá dez minutos e ela canta."),
                 S("party_lucien", "inquisidor_psionico", "Lucien Vey", "Models/Characters/Legendaries/Legendary_04_LucienVey", D2,
-                    -1.05f, 3.65f, 0.22f, 1.37f, "Reator de cristais",
+                    -1.15f, 3.95f, 0.22f, 1.37f, "Reator de cristais",
                     "Inquisidor Psiônico: sintoniza a mente no zumbido dos cristais.",
                     "Os cristais sussurram rotas que nenhum mapa mostra. Fique em silêncio... dá pra ouvir."),
                 S("party_cibermonge", "cibermonge", "Cibermonge", "Models/Characters/Classes/Class_08_Cibermonge", D2,
-                    1.55f, 3.70f, 0.22f, 1.37f, "Reator de cristais",
+                    2.15f, 2.20f, 0.22f, 1.37f, "Reator de cristais",
                     "Cibermonge: medita no ritmo do pulso do reator.",
                     "Respire no tempo do reator. Inspira com a luz subindo, solta quando ela desce."),
-                S("koor_miner", null, "Minerador de Koor", "Models/KharDun/npc_koor_miner_a", D2,
-                    -2.15f, 5.10f, -4.58f, 6.15f, "Forja do Anão",
+                S("koor_miner", null, "Minerador de Koor", "Models/KharDun/npc_koor_dwarf_merchant", D2,
+                    -1.60f, 6.40f, -4.58f, 6.15f, "Forja do Anão",
                     "Família anã de Koor: ajuda o ferreiro na forja.",
                     "O mestre diz que essa bigorna canta melhor no espaço. Eu acho que é saudade de casa.", true),
 
@@ -99,11 +99,11 @@ namespace PlanetDiscover.Presentation.ShipAlive
                     "Corsário Estelar: o estrategista traça rotas sobre o holomapa.",
                     "Três rotas de saque, duas de fuga e uma que ninguém foi louco de tentar. Adivinha qual eu prefiro?"),
                 S("party_selene", "gemea_celeste", "Selene Vaelor", "Models/Characters/Legendaries/Legendary_08A_SeleneVaelor", D1,
-                    -34.55f, 2.75f, -32.82f, 1.08f, "Mesa do mapa holográfico",
+                    -35.45f, 3.20f, -32.82f, 1.08f, "Mesa do mapa holográfico",
                     "Gêmea Celeste: lê as estrelas no holograma.",
                     "Cada luz desse mapa já foi um nome rezado por alguém. Não esqueça disso quando conquistar."),
                 S("party_rhea", "quebradora_sistemas", "Rhea Voss", "Models/Characters/Legendaries/Legendary_06_RheaVoss", D1,
-                    -37.55f, -1.35f, -39.0f, -1.6f, "Console de sistemas",
+                    -36.55f, -1.05f, -39.0f, -1.6f, "Console de sistemas",
                     "Quebradora de Sistemas: vive dentro dos consoles da nave.",
                     "Reescrevi o firewall da nave três vezes hoje. Ela gosta de mim agora."),
                 S("party_nyra", "hibrida_draconica", "Nyra Astria", "Models/Characters/Legendaries/Legendary_05_NyraAstria", D1,
@@ -168,6 +168,82 @@ namespace PlanetDiscover.Presentation.ShipAlive
         public const float AgentRadius = 0.30f;
         public const float MinClearanceFromInteractables = 1.15f;
         public const float MinClearanceBetweenCrew = 0.85f;
+        /// <summary>Meia-aresta da caixa de bloqueio do tripulante (cápsula ~0.2 m; o herói mantém +raio do agente).</summary>
+        public const float CrewBlockerHalfSize = 0.20f;
+        public const float CheckpointBlockerHalfSize = 0.34f;
+
+        /// <summary>
+        /// Valida que bloquear os pontos (tripulantes + base do checkpoint) NÃO isola nenhuma área: faz flood-fill (passo 0.2 m, raio do
+        /// agente real do herói) a partir das sementes (spawn/portas/elevador/interações) antes e depois dos bloqueios.
+        /// Retorna quantas células antes alcançáveis ficaram presas (0 = caminhos e portas intactos) e quantas sementes perderam acesso.
+        /// </summary>
+        public static void ValidatePathsStayOpen(MotherShipDeckNavBounds nav, IList<Vector3> seedsWorld, IList<Vector3> blockersWorld, float blockerHalf,
+            out int sealedCells, out int seedsLost, float cell = 0.2f, List<Vector3> sealedSamples = null)
+        {
+            sealedCells = 0; seedsLost = 0;
+            if (nav == null || seedsWorld == null || seedsWorld.Count == 0) return;
+            float r = MotherShipNavigationRules.DefaultAgentRadius;
+            float x0 = nav.OffsetX + nav.MinLocalX, z0 = nav.MinLocalZ;
+            int nx = Mathf.CeilToInt((nav.MaxLocalX - nav.MinLocalX) / cell) + 1, nz = Mathf.CeilToInt((nav.MaxLocalZ - nav.MinLocalZ) / cell) + 1;
+            bool Free(int ix, int iz, bool withBlockers)
+            {
+                float wx = x0 + ix * cell, wz = z0 + iz * cell;
+                if (!nav.IsWorldPointWalkable(wx, wz, out _, r)) return false;
+                if (withBlockers && blockersWorld != null)
+                    for (int i = 0; i < blockersWorld.Count; i++)
+                        if (Mathf.Abs(wx - blockersWorld[i].x) <= blockerHalf + r && Mathf.Abs(wz - blockersWorld[i].z) <= blockerHalf + r) return false;
+                return true;
+            }
+            bool[] Flood(bool withBlockers)
+            {
+                var seen = new bool[nx * nz];
+                var q = new Queue<int>();
+                foreach (var sd in seedsWorld)
+                {
+                    int sx = Mathf.RoundToInt((sd.x - x0) / cell), sz = Mathf.RoundToInt((sd.z - z0) / cell);
+                    // semente = célula livre mais próxima (até 1.2 m)
+                    int best = -1; float bd = 1e9f;
+                    for (int dx = -6; dx <= 6; dx++) for (int dz = -6; dz <= 6; dz++)
+                    {
+                        int ix = sx + dx, iz = sz + dz;
+                        if (ix < 0 || iz < 0 || ix >= nx || iz >= nz || !Free(ix, iz, withBlockers)) continue;
+                        float d = dx * dx + dz * dz; if (d < bd) { bd = d; best = ix * nz + iz; }
+                    }
+                    if (best >= 0 && !seen[best]) { seen[best] = true; q.Enqueue(best); }
+                }
+                while (q.Count > 0)
+                {
+                    int cur = q.Dequeue(); int cx = cur / nz, cz = cur % nz;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        int ix = cx + (k == 0 ? 1 : k == 1 ? -1 : 0), iz = cz + (k == 2 ? 1 : k == 3 ? -1 : 0);
+                        if (ix < 0 || iz < 0 || ix >= nx || iz >= nz) continue;
+                        int id = ix * nz + iz; if (seen[id] || !Free(ix, iz, withBlockers)) continue;
+                        seen[id] = true; q.Enqueue(id);
+                    }
+                }
+                return seen;
+            }
+            var before = Flood(false); var after = Flood(true);
+            for (int ix = 0; ix < nx; ix++) for (int iz = 0; iz < nz; iz++)
+                if (before[ix * nz + iz] && !after[ix * nz + iz] && Free(ix, iz, true)) { sealedCells++; if (sealedSamples != null && sealedSamples.Count < 8) sealedSamples.Add(new Vector3(x0 + ix * cell, 0f, z0 + iz * cell)); }
+            foreach (var sd in seedsWorld)
+            {
+                bool insideBlockedZone = false;
+                if (blockersWorld != null)
+                    for (int i = 0; i < blockersWorld.Count; i++)
+                        if (Mathf.Abs(sd.x - blockersWorld[i].x) <= blockerHalf + r + 0.5f && Mathf.Abs(sd.z - blockersWorld[i].z) <= blockerHalf + r + 0.5f) insideBlockedZone = true;
+                if (insideBlockedZone) continue; // a própria interação (ex.: checkpoint) é alcançada por fora da base
+                int sx = Mathf.RoundToInt((sd.x - x0) / cell), sz = Mathf.RoundToInt((sd.z - z0) / cell);
+                bool bAny = false, aAny = false;
+                for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++)
+                {
+                    int ix = sx + dx, iz = sz + dz; if (ix < 0 || iz < 0 || ix >= nx || iz >= nz) continue;
+                    bAny |= before[ix * nz + iz]; aAny |= after[ix * nz + iz];
+                }
+                if (bAny && !aAny) seedsLost++;
+            }
+        }
 
         public static bool IsSpotValid(MotherShipDeckNavBounds nav, Vector2 xz, IList<Vector2> keepClear, IList<Vector2> others)
         {

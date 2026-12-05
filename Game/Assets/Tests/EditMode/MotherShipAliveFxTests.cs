@@ -138,6 +138,58 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void Blockers_CrewAndCheckpoint_BlockHeroButNeverSealPathsOrDoors()
+        {
+            MotherShipRuntimeBlockers.ClearOwnerPrefix(MotherShipCrewDirector.BlockerOwnerPrefix);
+            try
+            {
+                var occupied = new Dictionary<MotherShipDeckLevel, List<Vector3>>();
+                var occ2 = new Dictionary<MotherShipDeckLevel, List<Vector2>>();
+                foreach (var s in MotherShipCrewStationCatalog.All())
+                {
+                    var nav = MotherShipInteriorGridData.GetNavBounds(s.Deck);
+                    var keep = new List<Vector2>();
+                    foreach (var so in MotherShipInteriorGridData.GetAllSockets())
+                        if (so.Deck == s.Deck && so.Category != "Prop3D" && so.Category != "NPC") keep.Add(new Vector2(so.X, so.Z));
+                    if (!occ2.TryGetValue(s.Deck, out var others)) occ2[s.Deck] = others = new List<Vector2>();
+                    Assert.IsTrue(CrewStationResolver.TryResolve(nav, s.DesiredXZ, keep, others, out var xz), s.MemberId);
+                    others.Add(xz);
+                    if (!occupied.TryGetValue(s.Deck, out var pts)) occupied[s.Deck] = pts = new List<Vector3>();
+                    pts.Add(new Vector3(xz.x, 0f, xz.y));
+                }
+                foreach (var so in MotherShipInteriorGridData.GetAllSockets())
+                    if (so.SocketId == "Socket_L2_ShipCheckpoint")
+                        occupied[so.Deck].Add(new Vector3(so.X, 0f, so.Z));
+
+                foreach (var kv in occupied)
+                {
+                    var nav = MotherShipInteriorGridData.GetNavBounds(kv.Key);
+                    CrewStationResolver.ValidatePathsStayOpen(nav, MotherShipCrewDirector.PathSeeds(kv.Key), kv.Value,
+                        CrewStationResolver.CheckpointBlockerHalfSize, out int sealedCells, out int seedsLost);
+                    Assert.AreEqual(0, sealedCells, "células isoladas no " + kv.Key);
+                    Assert.AreEqual(0, seedsLost, "portas/spawns sem acesso no " + kv.Key);
+                    // com o bloqueio registrado, o ponto do tripulante deixa de ser caminhável (herói e pet contornam)
+                    foreach (var p in kv.Value)
+                    {
+                        MotherShipRuntimeBlockers.AddWorldDisc(kv.Key, nav.OffsetX, MotherShipCrewDirector.BlockerOwnerPrefix + "test", p.x, p.z, CrewStationResolver.CrewBlockerHalfSize);
+                        Assert.IsFalse(nav.IsWorldPointWalkable(p.x, p.z, out _, MotherShipNavigationRules.DefaultAgentRadius), "ponto bloqueado " + p);
+                        Assert.IsFalse(nav.IsWorldPointWalkable(p.x + 0.4f, p.z, out _, MotherShipNavigationRules.DefaultAgentRadius), "herói não encosta " + p);
+                    }
+                }
+            }
+            finally { MotherShipRuntimeBlockers.ClearOwnerPrefix(MotherShipCrewDirector.BlockerOwnerPrefix); }
+            Assert.AreEqual(0, MotherShipRuntimeBlockers.Count(MotherShipDeckLevel.Level2_EngineRoom));
+        }
+
+        [Test]
+        public void Hologram_IsLargeAndTiltedTowardTheBridgeCamera()
+        {
+            Assert.GreaterOrEqual(StarMapHologramFx.MapRadius, 2.0f);
+            Assert.Greater(StarMapHologramFx.TiltDegrees, 10f);
+            Assert.Less(StarMapHologramFx.TiltDegrees, 40f);
+        }
+
+        [Test]
         public void Indicators_OnlySmallEmissiveParts()
         {
             Assert.IsTrue(ShipConsolesAndTrimFx.IsIndicatorCandidate(new Vector3(0.2f, 0.1f, 0.05f), true, 1f, "mothership_deck1_cockpit_mat_40"));
