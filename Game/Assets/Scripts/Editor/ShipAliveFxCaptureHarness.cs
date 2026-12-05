@@ -129,7 +129,10 @@ namespace PlanetDiscover.Editor
                             float t = 1.0f + i * 0.1f;
                             if (fx) PlanetDiscover.Presentation.ShipAlive.MotherShipAliveFx.SetCaptureTime(t);
                             string suffix = n > 1 ? $"_f{i:D2}" : "";
-                            Render(v.Pos, v.Tgt, v.Fov, System.IO.Path.Combine(Out(), $"{v.Name}_{pass}{suffix}.png"), v.Ortho ? 1200 : 1600, v.Ortho ? 1200 : 900, v.Ortho, v.Size);
+                            string path = System.IO.Path.Combine(Out(), $"{v.Name}_{pass}{suffix}.png");
+                            string hist = Render(v.Pos, v.Tgt, v.Fov, path, v.Ortho ? 1200 : 1600, v.Ortho ? 1200 : 900, v.Ortho, v.Size);
+                            if (fx && (v.Name == "holo_close" || v.Name == "deck1_gamecam" || v.Name == "reactor_close") && (n == 1 || i == 2))
+                                log.AppendLine($"HIST {v.Name}_{pass}{suffix} {hist}");
                         }
                     }
                 }
@@ -157,7 +160,7 @@ namespace PlanetDiscover.Editor
                 new View { Name = "reactor_close", Pos = new Vector3(1.9f, 2.0f, 7.6f), Tgt = new Vector3(0.22f, 2.6f, 1.37f), Fov = 48f, Seq = true },
                 new View { Name = "checkpoint_close", Pos = new Vector3(1.6f, 1.5f, 15.2f), Tgt = new Vector3(0f, 0.6f, 12.5f), Fov = 40f },
                 new View { Name = "deck1_gamecam", Pos = ctrl.Deck1CameraPos.position, Tgt = ctrl.Deck1CameraTarget.position, Fov = ctrl.Deck1Fov, Seq = true },
-                new View { Name = "holo_close", Pos = new Vector3(-31.4f, 2.75f, 4.6f), Tgt = new Vector3(-32.8f, 1.9f, 1.08f), Fov = 45f, Seq = true },
+                new View { Name = "holo_close", Pos = new Vector3(-31.25f, 2.45f, 5.35f), Tgt = new Vector3(-32.82f, 2.10f, 1.08f), Fov = 40f, Seq = true },
                 new View { Name = "helm_close", Pos = new Vector3(-31.4f, 2.0f, 1.6f), Tgt = new Vector3(-29.3f, 1.4f, -1.6f), Fov = 50f },
                 new View { Name = "deck3_gamecam", Pos = ctrl.Deck3CameraPos.position, Tgt = ctrl.Deck3CameraTarget.position, Fov = ctrl.Deck3Fov },
                 new View { Name = "deck1_top", Pos = new Vector3(-32f, 2.6f, 0f), Tgt = new Vector3(-32f, 0f, 0f), Ortho = true, Size = 9f },
@@ -212,7 +215,7 @@ namespace PlanetDiscover.Editor
             return b;
         }
 
-        public static void Render(Vector3 pos, Vector3 target, float fov, string path, int w, int h, bool ortho = false, float orthoSize = 5f)
+        public static string Render(Vector3 pos, Vector3 target, float fov, string path, int w, int h, bool ortho = false, float orthoSize = 5f)
         {
             var camGo = new GameObject("FxCaptureCam");
             var cam = camGo.AddComponent<Camera>();
@@ -236,11 +239,30 @@ namespace PlanetDiscover.Editor
             tex.Apply();
             RenderTexture.active = prev;
             File.WriteAllBytes(path, tex.EncodeToPNG());
+            var px = tex.GetPixels32();
+            int clip = 0, core = 0, coreN = 0; int p99bucket = 0;
+            int[] hist = new int[256];
+            for (int i = 0; i < px.Length; i++)
+            {
+                int m = px[i].r; if (px[i].g > m) m = px[i].g; if (px[i].b > m) m = px[i].b;
+                hist[m]++;
+                if (m >= 250) clip++;
+                int x = i % w, y = i / w;
+                if (x > w * 35 / 100 && x < w * 65 / 100 && y > h * 35 / 100 && y < h * 65 / 100)
+                {
+                    coreN++;
+                    if (m >= 250) core++;
+                }
+            }
+            int acc = 0, p99 = 0;
+            for (int k = 255; k >= 0; k--) { acc += hist[k]; if (p99 == 0 && acc >= px.Length / 100) p99 = k; }
+            string report = $"clip250={(100.0 * clip / px.Length):F2}% core250={(coreN > 0 ? 100.0 * core / coreN : 0):F1}% p99={p99}";
             cam.targetTexture = null;
             rt.Release();
             UnityEngine.Object.DestroyImmediate(rt);
             UnityEngine.Object.DestroyImmediate(tex);
             UnityEngine.Object.DestroyImmediate(camGo);
+            return report;
         }
     }
 }

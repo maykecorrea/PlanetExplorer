@@ -132,6 +132,9 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(nav.IsWorldPointWalkable(xz.x, xz.y, out _, CrewStationResolver.AgentRadius), s.MemberId);
                 foreach (var k in keep) Assert.GreaterOrEqual((k - xz).magnitude, CrewStationResolver.MinClearanceFromInteractables - 1e-3f, s.MemberId);
                 Assert.LessOrEqual((xz - s.DesiredXZ).magnitude, 1.6f, s.MemberId);
+                if (s.Deck == MotherShipDeckLevel.Level1_Cockpit)
+                    Assert.GreaterOrEqual((xz - new Vector2(StarMapHologramFx.TableCenter.x, StarMapHologramFx.TableCenter.z)).magnitude,
+                        StarMapHologramFx.CrewExclusionRadius - 1e-3f, s.MemberId + " fora do volume do holomapa");
                 others.Add(xz);
                 Assert.IsFalse(string.IsNullOrEmpty(s.IdleClip), s.MemberId);
             }
@@ -184,9 +187,44 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void Hologram_IsLargeAndTiltedTowardTheBridgeCamera()
         {
-            Assert.GreaterOrEqual(StarMapHologramFx.MapRadius, 2.0f);
+            Assert.GreaterOrEqual(StarMapHologramFx.MapRadius, 1.55f);
+            Assert.LessOrEqual(StarMapHologramFx.MapRadius, 1.85f);
             Assert.Greater(StarMapHologramFx.TiltDegrees, 10f);
-            Assert.Less(StarMapHologramFx.TiltDegrees, 40f);
+            Assert.Less(StarMapHologramFx.TiltDegrees, 26f);
+            Assert.Greater(StarMapHologramFx.CrewExclusionRadius, StarMapHologramFx.MapRadius);
+        }
+
+        [Test]
+        public void Hologram_LayoutLabels_NoOverlaps_HidesOnlyInnerNonCurrent()
+        {
+            var pos = new List<Vector3> {
+                new Vector3(0.1f, 0f, 0.05f),
+                new Vector3(1.2f, 0.1f, 0.2f),
+                new Vector3(1.15f, 0f, 0.35f),
+                new Vector3(-1.3f, 0f, 0.4f),
+                new Vector3(0.2f, 0f, -1.4f),
+            };
+            var cur = new List<bool> { true, false, false, false, false };
+            var names = new List<string> { "Terra Nova", "Aetherion", "Oceania Prime", "Santuario", "Fenda" };
+            StarMapHologramFx.LayoutLabels(pos, cur, names, 1.7f, out var lab, out var vis);
+            Assert.IsTrue(vis[0], "planeta atual sempre visível");
+            Assert.IsFalse(vis[0] && false);
+            int shown = 0;
+            for (int i = 0; i < pos.Count; i++)
+            {
+                float r = new Vector2(pos[i].x, pos[i].z).magnitude;
+                if (cur[i] || r >= 1.7f * StarMapHologramFx.InnerLabelHideFraction) Assert.IsTrue(vis[i], names[i]);
+                else Assert.IsFalse(vis[i], names[i]);
+                if (vis[i]) shown++;
+            }
+            Assert.GreaterOrEqual(shown, 4);
+            for (int i = 0; i < pos.Count; i++)
+                for (int j = i + 1; j < pos.Count; j++)
+                {
+                    if (!vis[i] || !vis[j]) continue;
+                    Vector3 d = lab[j] - lab[i]; d.y *= 0.45f;
+                    Assert.GreaterOrEqual(d.magnitude, StarMapHologramFx.MinLabelSeparation * 0.85f, names[i] + " vs " + names[j]);
+                }
         }
 
         [Test]

@@ -95,7 +95,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
 
                 // ---------- Deck 1 — Ponte de Comando / Mapa holográfico ----------
                 S("party_darian", "corsario_estelar", "Darian Locke", "Models/Characters/Legendaries/Legendary_09_DarianLocke", D1,
-                    -34.75f, 0.15f, -32.82f, 1.08f, "Mesa do mapa holográfico",
+                    -35.40f, -0.40f, -32.82f, 1.08f, "Mesa do mapa holográfico",
                     "Corsário Estelar: o estrategista traça rotas sobre o holomapa.",
                     "Três rotas de saque, duas de fuga e uma que ninguém foi louco de tentar. Adivinha qual eu prefiro?"),
                 S("party_selene", "gemea_celeste", "Selene Vaelor", "Models/Characters/Legendaries/Legendary_08A_SeleneVaelor", D1,
@@ -248,6 +248,11 @@ namespace PlanetDiscover.Presentation.ShipAlive
         public static bool IsSpotValid(MotherShipDeckNavBounds nav, Vector2 xz, IList<Vector2> keepClear, IList<Vector2> others)
         {
             if (nav == null || !nav.IsWorldPointWalkable(xz.x, xz.y, out _, AgentRadius)) return false;
+            if (nav.Deck == MotherShipDeckLevel.Level1_Cockpit)
+            {
+                var table = new Vector2(StarMapHologramFx.TableCenter.x, StarMapHologramFx.TableCenter.z);
+                if ((xz - table).magnitude < StarMapHologramFx.CrewExclusionRadius) return false;
+            }
             if (keepClear != null)
                 for (int i = 0; i < keepClear.Count; i++)
                     if ((keepClear[i] - xz).sqrMagnitude < MinClearanceFromInteractables * MinClearanceFromInteractables) return false;

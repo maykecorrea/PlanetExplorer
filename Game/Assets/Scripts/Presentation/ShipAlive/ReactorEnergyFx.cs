@@ -21,8 +21,9 @@ namespace PlanetDiscover.Presentation.ShipAlive
         private readonly ShipAliveTier _tier;
         private readonly List<LineRenderer> _arcs = new List<LineRenderer>();
         private readonly List<float> _arcAngles = new List<float>();
-        private readonly Transform _lowerGlow, _upperGlow, _runeRingA, _runeRingB;
-        private readonly Material _lowerGlowMat, _upperGlowMat, _coreMat;
+        private readonly Transform _lowerGlow, _upperGlow, _runeRingA, _runeRingB, _boreGlow;
+        private readonly Material _lowerGlowMat, _upperGlowMat, _coreMat, _pulseMat, _boreMat;
+        private readonly List<Transform> _pulses = new List<Transform>();
         private readonly Light _light;
         private readonly List<(Renderer r, int idx, Color baseEmission, bool upper)> _crystals = new List<(Renderer, int, Color, bool)>();
         private readonly MaterialPropertyBlock _mpb = new MaterialPropertyBlock();
@@ -51,11 +52,11 @@ namespace PlanetDiscover.Presentation.ShipAlive
             ShipAliveKit.MeshObject("Reactor_GlassShell_Upper", t, ShipAliveKit.Cylinder(GlassRadius, GlassRadius, UpperGlassY1 - UpperGlassY0, 48, "ReactorGlassUpper"), glassMat, new Vector3(c.x, UpperGlassY0, c.z));
 
             // 2) Feixe central (energia subindo de baixo para cima pelo anel)
-            _coreMat = ShipAliveKit.Energy("Reactor_CoreBeam", cyan * 1.25f, white, 0f, speed: 1.4f, freq: 5f, sharp: 2.5f, baseLevel: 0.35f, alpha: 1f, endFade: 0.15f, noise: 0.4f);
-            var core = ShipAliveKit.Line("Reactor_CoreBeam", t, _coreMat, 0.17f, 2);
+            _coreMat = ShipAliveKit.Energy("Reactor_CoreBeam", cyan, new Color(1.1f, 1.8f, 2.2f, 1f), 0f, speed: 1.6f, freq: 3.2f, sharp: 5f, baseLevel: 0.22f, alpha: 0.95f, endFade: 0.12f, noise: 0.25f);
+            var core = ShipAliveKit.Line("Reactor_CoreBeam", t, _coreMat, 0.09f, 2);
             core.SetPosition(0, new Vector3(c.x, 1.75f, c.z));
             core.SetPosition(1, new Vector3(c.x, 4.75f, c.z));
-            var coreOuter = ShipAliveKit.Line("Reactor_CoreBeamHalo", t, ShipAliveKit.Energy("Reactor_CoreHalo", new Color(0.15f, 0.8f, 1.5f, 1f), cyan, 0f, speed: 0.9f, freq: 2f, sharp: 1.5f, baseLevel: 0.4f, alpha: 0.75f, endFade: 0.2f), 0.62f, 2);
+            var coreOuter = ShipAliveKit.Line("Reactor_CoreBeamHalo", t, ShipAliveKit.Energy("Reactor_CoreHalo", new Color(0.12f, 0.65f, 1.15f, 1f), cyan, 0f, speed: 0.9f, freq: 2f, sharp: 1.5f, baseLevel: 0.25f, alpha: 0.40f, endFade: 0.2f), 0.22f, 2);
             coreOuter.SetPosition(0, new Vector3(c.x, 1.8f, c.z));
             coreOuter.SetPosition(1, new Vector3(c.x, 4.7f, c.z));
 
@@ -80,6 +81,37 @@ namespace PlanetDiscover.Presentation.ShipAlive
                 var lr = ShipAliveKit.Line("Reactor_Rail_" + i, t, railMat, 0.035f, 2);
                 lr.SetPosition(0, new Vector3(p.x, 1.02f, p.z));
                 lr.SetPosition(1, new Vector3(p.x, 5.30f, p.z));
+            }
+
+            // 4b) Guias estáveis pelo furo do anel + pulsos que sobem (leitura clara do fluxo, sem estouro)
+            var guideMat = ShipAliveKit.Energy("Reactor_RingGuide", new Color(0.25f, 1.15f, 1.7f, 1f), new Color(1.0f, 1.7f, 2.1f, 1f), 0f, speed: 1.8f, freq: 4f, sharp: 4f, baseLevel: 0.30f, alpha: 0.95f, endFade: 0.08f, noise: 0.15f);
+            int guides = tier == ShipAliveTier.High ? 3 : 2;
+            for (int i = 0; i < guides; i++)
+            {
+                float a = (i / (float)guides) * Mathf.PI * 2f + 0.4f;
+                var lr = ShipAliveKit.Line("Reactor_RingGuide_" + i, t, guideMat, 0.028f, 10);
+                lr.widthCurve = new AnimationCurve(new Keyframe(0f, 0.7f), new Keyframe(0.45f, 1.15f), new Keyframe(0.55f, 1.15f), new Keyframe(1f, 0.7f));
+                for (int k = 0; k < 10; k++)
+                {
+                    float u = k / 9f;
+                    float y = Mathf.Lerp(LowerCrystalTopY, UpperCrystalBottomY, u);
+                    float rr = Mathf.Lerp(0.16f, 0.05f, Mathf.Sin(u * Mathf.PI));
+                    float aa = a + u * 0.55f;
+                    lr.SetPosition(k, new Vector3(c.x + Mathf.Cos(aa) * rr, y, c.z + Mathf.Sin(aa) * rr));
+                }
+            }
+            _boreMat = ShipAliveKit.Energy("Reactor_RingBore", new Color(0.30f, 1.25f, 1.70f, 1f), new Color(1.15f, 1.80f, 2.10f, 1f), 2f, speed: 0.8f, sharp: 2.2f, baseLevel: 0.45f, alpha: 0.85f);
+            _boreMat.SetVector("_Rings", new Vector4(0.62f, 0.88f, 0f, 0f));
+            _boreMat.SetFloat("_RingWidth", 0.07f);
+            _boreMat.SetFloat("_Comets", 3f);
+            _boreGlow = ShipAliveKit.MeshObject("Reactor_RingBore", t, ShipAliveKit.FlatQuad(0.55f, 0.55f, "ReactorBore"), _boreMat, new Vector3(c.x, (RingY0 + RingY1) * 0.5f, c.z)).transform;
+            _pulseMat = ShipAliveKit.Energy("Reactor_TravelPulse", new Color(0.40f, 1.35f, 1.80f, 1f), new Color(1.20f, 1.85f, 2.10f, 1f), 1f, alpha: 0.95f);
+            int pulses = tier == ShipAliveTier.High ? 3 : 2;
+            for (int i = 0; i < pulses; i++)
+            {
+                var go = ShipAliveKit.MeshObject("Reactor_Pulse_" + i, t, ShipAliveKit.Sphere(), _pulseMat, new Vector3(c.x, LowerCrystalTopY, c.z));
+                go.transform.localScale = Vector3.one * 0.13f;
+                _pulses.Add(go.transform);
             }
 
             // 5) Brilho dos cachos de cristal (pulsam em sequência baixo -> cima = fluxo)
@@ -267,7 +299,22 @@ namespace PlanetDiscover.Presentation.ShipAlive
             if (_upperGlow != null) _upperGlow.localScale = Vector3.one * (0.9f + 0.2f * upper);
             if (_runeRingA != null) _runeRingA.rotation = Quaternion.Euler(0f, t * 22f, 0f);
             if (_runeRingB != null) _runeRingB.rotation = Quaternion.Euler(0f, -t * 15f, 0f);
-            if (_coreMat != null) _coreMat.SetFloat("_Alpha", 0.7f + 0.3f * Mathf.Max(lower, upper));
+            if (_coreMat != null) _coreMat.SetFloat("_Alpha", 0.55f + 0.35f * Mathf.Max(lower, upper));
+            if (_boreMat != null) _boreMat.SetFloat("_Alpha", 0.55f + 0.40f * Mathf.Max(lower, upper));
+            if (_boreGlow != null)
+            {
+                float bs = 0.92f + 0.14f * Mathf.Max(lower, upper);
+                _boreGlow.localScale = new Vector3(bs, 1f, bs);
+            }
+            for (int i = 0; i < _pulses.Count; i++)
+            {
+                if (_pulses[i] == null) continue;
+                float u = Mathf.Repeat(t * 0.62f + i / (float)_pulses.Count, 1f);
+                float y = Mathf.Lerp(LowerCrystalTopY, UpperCrystalBottomY, u);
+                _pulses[i].position = new Vector3(Center.x, y, Center.z);
+                float mid = 1f - Mathf.Abs(u - 0.5f) * 2f;
+                _pulses[i].localScale = Vector3.one * (0.09f + 0.08f * mid);
+            }
             if (_light != null)
             {
                 float flicker = Mathf.PerlinNoise(t * 7.0f, 0.37f) * 0.6f + 0.4f * lower;
@@ -279,7 +326,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
             {
                 var c = _crystals[i];
                 if (c.r == null) continue;
-                float k = 1.6f + 3.4f * (c.upper ? upper : lower);
+                float k = 1.3f + 2.4f * (c.upper ? upper : lower);
                 c.r.GetPropertyBlock(_mpb, c.idx);
                 _mpb.SetColor("_EmissionColor", c.baseEmission * k);
                 c.r.SetPropertyBlock(_mpb, c.idx);
