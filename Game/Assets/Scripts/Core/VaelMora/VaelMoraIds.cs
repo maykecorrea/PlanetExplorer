@@ -101,6 +101,7 @@ namespace PlanetDiscover.Core.VaelMora
         public static void RegisterAll(Action<ItemDefinition> add)
         {
             if (add == null) return;
+            add(new ItemDefinition { Id = VaelMoraIds.AnelDimensionalItemId, Name = "Anel Dimensional (ressonante)", Description = "Despertado pelo Núcleo do Pêndulo: libera a Alternância Temporal (Passado ↔ Presente) no Salão Octogonal.", Category = ItemCategory.Ore, BasePrice = 0, MaxStack = 1, Weight = 0f });
             add(new ItemDefinition { Id = VaelMoraIds.MemoriaIntactaAnuItemId, Name = "Memória Intacta de ANU", Description = "Gravada no Anel Dimensional ao estabilizar o Núcleo do Pêndulo. Prova de boa-fé diante da Serpente de 3 Cabeças.", Category = ItemCategory.Ore, BasePrice = 0, MaxStack = 1, Weight = 0f });
             add(new ItemDefinition { Id = VaelMoraIds.ChaveGiganteArvoreItemId, Name = "Chave 1 — Seiva do Gigante Árvore", Description = "Primeira chave do Portão de Luz de Vael-Mora.", Category = ItemCategory.Ore, BasePrice = 0, MaxStack = 1, Weight = 0f });
             add(new ItemDefinition { Id = VaelMoraIds.ChaveSerpenteItemId, Name = "Chave 2 — Julgamento da Serpente", Description = "Segunda chave do Portão de Luz de Vael-Mora.", Category = ItemCategory.Ore, BasePrice = 0, MaxStack = 1, Weight = 0f });

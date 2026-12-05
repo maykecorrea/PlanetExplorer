@@ -167,7 +167,8 @@ namespace PlanetDiscover.Editor
             "Assets/Scenes/Scene_KharDun_CenarioA.unity",
             "Assets/Scenes/Scene_KharDun_CenarioB.unity",
             "Assets/Scenes/Scene_KharDun_CenarioC.unity",
-            "Assets/Scenes/Scene_MotherShip_Base.unity"
+            "Assets/Scenes/Scene_MotherShip_Base.unity",
+            "Assets/Scenes/Scene_VaelMora.unity"
         };
 
         public static string[] EnsureAllPlayableScenesInBuildSettings()

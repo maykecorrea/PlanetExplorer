@@ -281,6 +281,8 @@ namespace PlanetDiscover.Core.VaelMora
                         Lock2Broken = true;
                         AureliaChanneling = false;
                         Raise(TempleEventKind.Lock2SolarOverloaded);
+                        _defenseRest = DefenseRestSeconds; // respiro antes da primeira onda de defesa
+                        return;
                     }
                 }
                 else

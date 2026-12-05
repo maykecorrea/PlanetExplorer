@@ -73,7 +73,7 @@ namespace PlanetDiscover.Core.VaelMora
             if (sp > cap) { float k = cap / sp; VelX *= k; VelY *= k; }
 
             if (inputX > 0.05f) _targetYaw = 90f; else if (inputX < -0.05f) _targetYaw = -90f;
-            float a = 1f - (float)Math.Exp(-dt / Aquatic2DParams.YawLerpSeconds);
+            float a = 1f - (float)Math.Exp(-3f * dt / Aquatic2DParams.YawLerpSeconds); // ~95% do giro em 0,12 s
             YawDegrees += (_targetYaw - YawDegrees) * a;
 
             BubbleRate = 2f + Speed * 3f;

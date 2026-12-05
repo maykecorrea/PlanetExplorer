@@ -1,0 +1,58 @@
+using System.Collections.Generic;
+using PlanetDiscover.Core.VaelMora;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation.VaelMora
+{
+    public enum VmInteractKind
+    {
+        Scanner, Rest, CyanCrystal, Inscription, PrismRotate, Chest, TreeTalk, AcidPocket, SerpentAltar, DivePoint,
+        KeySocket, GateEnter, TempleChain, TemplePrism, TempleLock3, AbyssAnchor, AbyssChest, SlimeCrystal
+    }
+
+    public sealed class VaelMoraInteractable : MonoBehaviour
+    {
+        public string Id;
+        public VmInteractKind Kind;
+        public int Index;
+        public float Radius = 3f;
+        public bool Consumed;
+    }
+
+    public enum VmMobSpawnKind { Surface, Abyss }
+
+    public sealed class VaelMoraMobSpawn : MonoBehaviour
+    {
+        public VaelMoraMobKind Kind;
+        public VmMobSpawnKind Where;
+        public string Id;
+    }
+
+    /// <summary>Referências do mundo gerado (preenchidas pelo VaelMoraWorldBuilder).</summary>
+    public sealed class VaelMoraWorld : MonoBehaviour
+    {
+        public Transform Root, SurfaceRoot, TempleRoot, LayerPassado, LayerPresente, LabyrinthRoot, BossChamberRoot, GuardianArenaRoot;
+        public Transform SerpentRoot, GateRoot, GiantTree, CosmicSlime, EastBridge, TempleDome, PendulumCore, TempleChain, TempleBarrier;
+        public Transform StatueStanding, StatueFallen;
+        public readonly List<LineRenderer> GoldenLinesTree = new List<LineRenderer>();
+        public readonly List<LineRenderer> GoldenLinesSerpent = new List<LineRenderer>();
+        public readonly List<LineRenderer> GoldenLinesSlime = new List<LineRenderer>();
+        public readonly List<Renderer> KeySocketGlows = new List<Renderer>();
+        public readonly List<GameObject> HiddenRouteVisuals = new List<GameObject>();
+        public readonly List<Renderer> AcidPocketRenderers = new List<Renderer>();
+        public readonly List<Transform> SlimeChamberCrystals = new List<Transform>();
+        public readonly List<Transform> RuinsPrisms = new List<Transform>();
+        public readonly List<GameObject> AbyssWallPieces = new List<GameObject>();
+        public GameObject AbyssSecretFog;
+        /// <summary>AABBs de colisão por camada do templo (para o anti-travamento do TimeShift; inativos não têm bounds).</summary>
+        public readonly List<Bounds> PastSolids = new List<Bounds>();
+        public readonly List<Bounds> PresentSolids = new List<Bounds>();
+        public readonly List<Bounds> PastFloors = new List<Bounds>();
+        public readonly List<Bounds> PresentFloors = new List<Bounds>();
+        public Light TempleSunbeam;
+        public Vector3 LabyrinthOrigin;
+        public Vector3 BossChamberCenter;
+        public Vector3 GuardianArenaCenter;
+        public readonly List<string> PlaceholderLog = new List<string>();
+    }
+}
