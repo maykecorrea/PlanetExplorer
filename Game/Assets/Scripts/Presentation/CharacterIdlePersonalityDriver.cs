@@ -507,6 +507,16 @@ namespace PlanetDiscover.Presentation
                     fingersR = Vector3.ProjectOnPlane(-right * 0.3f - up * 0.2f + fwd * 0.2f, axis).normalized;
                     break;
                 }
+                case IdleWeaponCarry.BladeUpright:
+                {
+                    // em pé ao lado da coxa: lâmina de cima para o alto, a de baixo acima do chão
+                    axis = (up + fwd * 0.10f + right * 0.06f).normalized;
+                    float hp = Mathf.Clamp(-buttLen + 0.06f * height, 0.44f * height, 0.56f * height);
+                    gripR = Flat(root.position) + up * (floorY + hp) + right * 0.20f * height + fwd * 0.07f * height;
+                    pivot = gripR;
+                    fingersR = Vector3.ProjectOnPlane(fwd - right * 0.25f, axis).normalized;
+                    break;
+                }
                 case IdleWeaponCarry.RifleShoulder:
                 {
                     gripR = rSh + fwd * 0.13f * height - up * 0.15f * height + right * 0.01f * height;

@@ -32,6 +32,8 @@ namespace PlanetDiscover.Presentation
         RifleLowReady,
         /// <summary>Rifle apoiado no ombro, cano para cima, uma mão.</summary>
         RifleShoulder,
+        /// <summary>Arma de mão de duas lâminas (empunhadura central) erguida em pé ao lado do corpo, sem tocar o chão.</summary>
+        BladeUpright,
         /// <summary>Sem arma longa (luvas/leques): só postura.</summary>
         None,
     }
@@ -299,8 +301,8 @@ namespace PlanetDiscover.Presentation
             Add("psionico", LongbowIdle, 0.7f, 0.5f, "Psiônico (O Eremita): levita de leve, haste atravessada, cabeça baixa contemplativa").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PoleCradle; c.LevitateMeters = 0.07f; c.LevitatePeriod = 4.2f; c.BreathPeriod = 5.2f; c.SwayAmount = 0.015f; c.FacingFix = 0.9f; })
                 .P("Head Nod Down-Up", 0.08f).Relaxed(0.8f);
-            Add("cronomante_estelar", Parado, 0.55f, 0.35f, "Cronomante (A Roda da Fortuna): tempo dilatado — tudo em câmera lenta, foice-ampulheta baixa ao lado").Cfg(c =>
-            { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.PoleCarry = IdleWeaponCarry.PolePlanted; c.BreathPeriod = 6.5f; c.SwayAmount = 0.02f; c.SwayPeriod = 9f; c.HeadLookAmount = 0.09f; c.HeadLookPeriod = 13f; })
+            Add("cronomante_estelar", Parado, 0.55f, 0.35f, "Cronomante (A Roda da Fortuna): tempo dilatado — tudo em câmera lenta, foice-ampulheta erguida em pé ao lado").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladeUpright; c.PoleCarry = IdleWeaponCarry.PolePlanted; c.BreathPeriod = 6.5f; c.SwayAmount = 0.02f; c.SwayPeriod = 9f; c.HeadLookAmount = 0.09f; c.HeadLookPeriod = 13f; })
                 .P("Head Tilt Left-Right", -0.04f).Relaxed(0.8f);
             Add("ronin_cristal", SsIdle4, 0.65f, 0.1f, "Ronin de Cristal (A Justiça): zanshin — lâmina recuada, imóvel, respiração profunda").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.BreathPeriod = 6.0f; c.BreathAmount = 1.3f; c.SwayAmount = 0.005f; c.HeadLookAmount = 0f; c.FacingFix = 0.9f; c.BladedDegrees = 8f; })
@@ -311,8 +313,8 @@ namespace PlanetDiscover.Presentation
             Add("cavaleiro_vazio", Monster2, 0.7f, 0.8f, "Cavaleiro do Vazio (A Morte): espada cravada, as duas mãos no pomo, respiração pesada").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladePlanted2H; c.BreathPeriod = 3.0f; c.BreathAmount = 2.0f; c.SwayAmount = 0.01f; })
                 .P("Spine Front-Back", 0.05f).P("Head Nod Down-Up", 0.08f);
-            Add("oraculo_quantico", UnarmedIdle, 0.75f, 0.2f, "Oráculo Quântico (A Temperança): foice-ampulheta recuada em equilíbrio, quietude").Cfg(c =>
-            { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.PoleCarry = IdleWeaponCarry.PoleCradle; c.BreathPeriod = 5.8f; c.SwayAmount = 0.008f; c.HeadLookAmount = 0.03f; c.LevitateMeters = 0.02f; c.LevitatePeriod = 5.5f; })
+            Add("oraculo_quantico", UnarmedIdle, 0.75f, 0.2f, "Oráculo Quântico (A Temperança): foice-ampulheta erguida em equilíbrio, quietude").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladeUpright; c.PoleCarry = IdleWeaponCarry.PoleCradle; c.BreathPeriod = 5.8f; c.SwayAmount = 0.008f; c.HeadLookAmount = 0.03f; c.LevitateMeters = 0.02f; c.LevitatePeriod = 5.5f; })
                 .P("Head Nod Down-Up", -0.03f).Relaxed(0.8f);
             Add("arcanista_plasma", DarkMage, 0.9f, 0.1f, "Arcanista de Plasma (O Diabo): cajado em pé, a mão livre canaliza em gestos intensos").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.MaxArmOutDegrees = 0f; c.BreathPeriod = 2.6f; c.BreathAmount = 1.4f; c.SwayAmount = 0.015f; c.FacingFix = 0.9f; })
