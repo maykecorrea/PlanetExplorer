@@ -240,6 +240,11 @@ namespace PlanetDiscover.Presentation.UI
                     CloseProfessionUnlockModal();
                 return;
             }
+            if (IsGemSocketOverlayOpen)
+            {
+                HandleGemSocketOverlayInput(); // SplitCharacterModalPanel.GemSockets.cs
+                return;
+            }
             if (DesktopInputRouter.WasCloseModalPressed())
             {
                 if (IsItemContextMenuOpen)
@@ -2914,7 +2919,7 @@ namespace PlanetDiscover.Presentation.UI
             detailsScroll.mouseWheelScrollSize = 48f;
             detailsBox.Add(detailsScroll);
 
-            var effectLines = BuildDetailedItemEffectLines(def);
+            s_gemDetailsUnit = _unit; var effectLines = BuildDetailedItemEffectLines(def);
             for (int i = 0; i < effectLines.Count; i++)
             {
                 var (text, color, bold) = effectLines[i];
@@ -3400,8 +3405,7 @@ namespace PlanetDiscover.Presentation.UI
                     lines.Add(($"★ Passiva Única: {def.UniqueArmorAbilityName}", goldCol, true));
                 else if (!string.IsNullOrEmpty(def.SpecialEffect))
                     lines.Add(($"★ Efeito Especial: {def.SpecialEffect}", goldCol, true));
-                if (def.GemSlots > 0)
-                    lines.Add(($"❖ Suporta até {def.GemSlots} Gema(s) encaixada(s)", cosmicCol, false));
+                AppendGemSocketDetailLines(lines, def, cosmicCol, neutral); // encaixes reais (GemSockets.cs)
             }
 
             if (def.IsMedicalSupply)
@@ -3842,7 +3846,7 @@ namespace PlanetDiscover.Presentation.UI
                 // ── 3. PREVIEW ELEGANTE PARA ITENS NÃO-EQUIPÁVEIS NO HOVER ──
                 _hoverCompareTooltip.Add(BuildAaaNotchedDivider(new Color(0.36f, 0.82f, 0.98f, 0.65f), 8f));
 
-                var effectLines = BuildDetailedItemEffectLines(def);
+                s_gemDetailsUnit = _unit; var effectLines = BuildDetailedItemEffectLines(def);
                 int maxPreview = Mathf.Min(4, effectLines.Count);
                 for (int i = 0; i < maxPreview; i++)
                 {

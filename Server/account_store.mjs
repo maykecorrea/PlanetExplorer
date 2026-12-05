@@ -8,6 +8,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import argon2 from 'argon2';
 import { sendPasswordRecoveryEmail } from './resend_email.mjs';
+import { gemValidationMode, getDefaultGemRules } from './gem_sockets.mjs';
 
 export const PASSWORD_RESET_TTL_MS = 15 * 60 * 1000;          // 15 minutos
 export const PASSWORD_RESET_MAX_ATTEMPTS = 5;
@@ -168,7 +169,10 @@ export function migrateAccountsSchema(db) {
   tx();
 }
 
-export function createAccountStore(db, { now = () => new Date(), sendEmail = sendPasswordRecoveryEmail } = {}) {
+export function createAccountStore(db, { now = () => new Date(), sendEmail = sendPasswordRecoveryEmail, gemRules, gemMode } = {}) {
+  // Engaste de Gemas: valida o manifesto data.gems enviado junto do save (o save em si vem cifrado).
+  const gems = gemRules === undefined ? getDefaultGemRules() : gemRules;
+  const gemsMode = gemMode || gemValidationMode();
   const hashLimit = createSemaphore(2);
   let dummyHashPromise = null;
   const dummyHash = () => (dummyHashPromise ??= argon2.hash('pd-dummy-password-for-timing', ARGON_OPTS));
@@ -395,6 +399,16 @@ export function createAccountStore(db, { now = () => new Date(), sendEmail = sen
       if (!Number.isInteger(base) || base < 0) {
         return { status: 400, body: { ok: false, error: 'baseVersion inteiro >= 0 obrigatório.', code: 'invalid_version' } };
       }
+      let gemReport = null;
+      if (gems && gemsMode !== 'off' && typeof data === 'object' && data.gems !== undefined && data.gems !== null) {
+        gemReport = gems.validateManifest(data.gems);
+        if (!gemReport.ok && gemsMode === 'enforce') {
+          return {
+            status: 422,
+            body: { ok: false, code: 'invalid_gem_sockets', error: 'Engaste de gemas inválido no save.', errors: gemReport.errors.slice(0, 20) },
+          };
+        }
+      }
       const text = JSON.stringify(data);
       const size = Buffer.byteLength(text, 'utf8');
       if (size > MAX_SAVE_BYTES) return { status: 413, body: { ok: false, error: 'Save grande demais.', code: 'too_large' } };
@@ -422,7 +436,11 @@ export function createAccountStore(db, { now = () => new Date(), sendEmail = sen
           },
         };
       }
-      return { status: 200, body: { ok: true, slot, version: r.version, updatedAt: t } };
+      const okBody = { ok: true, slot, version: r.version, updatedAt: t };
+      if (gemReport && (gemReport.warnings.length || gemReport.errors.length)) {
+        okBody.gemWarnings = [...gemReport.errors, ...gemReport.warnings].slice(0, 20);
+      }
+      return { status: 200, body: okBody };
     },
 
     deleteSave(auth, slot, { baseVersion }) {

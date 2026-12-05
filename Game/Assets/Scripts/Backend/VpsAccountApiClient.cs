@@ -20,7 +20,8 @@ namespace PlanetDiscover.Backend
         public bool remember;
     }
 
-    [Serializable] public sealed class VpsSaveDataDto { public string format; public string content; }
+    /// <summary>gems = manifesto de engastes em texto (validado pela VPS); o content segue cifrado.</summary>
+    [Serializable] public sealed class VpsSaveDataDto { public string format; public string content; public PlanetDiscover.Core.Items.GemLoadoutManifest gems; }
 
     [Serializable] public sealed class VpsSaveSummaryDto { public string slot; public int version; public int sizeBytes; public string updatedAt; }
 
@@ -183,7 +184,7 @@ namespace PlanetDiscover.Backend
         private VpsHttpRequest PutReq(string token, string slot, string rawContent, int baseVersion) =>
             Req("PUT", SlotPath(slot), token, new VpsPutSaveBody
             {
-                data = new VpsSaveDataDto { format = SaveFormat, content = rawContent },
+                data = new VpsSaveDataDto { format = SaveFormat, content = rawContent, gems = GemSaveManifestBuilder.TryBuildFromRaw(rawContent, slot) },
                 baseVersion = baseVersion
             });
 

@@ -367,6 +367,9 @@ namespace PlanetDiscover.Backend
             session.RestoreJourneyState(snap.Journey);
             session.RestorePlanetConquestState(snap.PlanetConquest);
             session.RestoreReserveSquad(snap.ReserveSquad);
+            // Engaste de Gemas: vincula saves antigos ao item equipado e devolve gemas órfãs/adulteradas à bolsa.
+            GemSocketRules.SanitizeParty(session.PlayerSquad, session.Inventory);
+            GemSocketRules.SanitizeParty(session.ReserveSquad, session.Inventory);
             if (!string.IsNullOrWhiteSpace(snap.LocationLabel))
                 session.CurrentSaveLocationLabel = snap.LocationLabel;
             session.HeroMapTile = snap.HeroMapTile;

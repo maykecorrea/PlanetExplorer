@@ -496,6 +496,7 @@ namespace PlanetDiscover.Presentation.UI
 
             textCol.Add(slotTitle);
             textCol.Add(slotDetail);
+            if (isEquipped) AppendGemSocketPipsToEquipRow(textCol, slot, def, row); // encaixes de gema (GemSockets.cs)
             leftZone.Add(textCol);
             row.Add(leftZone);
 
@@ -1111,6 +1112,7 @@ namespace PlanetDiscover.Presentation.UI
             scroll.style.minHeight = 0;
 
             var box = CreateReadableDarkBox("equip_gems_box");
+            BuildGemSocketHostsSection(box); // engaste por item equipado (GemSockets.cs)
             BuildGemInventoryAndFusionSection(box);
             scroll.Add(box);
             parent.Add(scroll);
