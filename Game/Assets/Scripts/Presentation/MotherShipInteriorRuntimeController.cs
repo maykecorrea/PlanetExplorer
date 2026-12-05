@@ -499,6 +499,14 @@ namespace PlanetDiscover.Presentation
             _petController = gameObject.GetComponent<PetCompanionController>()
                 ?? gameObject.AddComponent<PetCompanionController>();
             _petController.EnsureRoot(transform);
+            // O pet respeita a mesma planta caminhável do herói (paredes, balcões, reator, mesa holo...).
+            _petController.WalkableConstraint = IsPetPointWalkableOnActiveDeck;
+        }
+
+        private bool IsPetPointWalkableOnActiveDeck(Vector3 worldPos)
+        {
+            if (_activeNavBounds == null) _activeNavBounds = MotherShipInteriorGridData.GetNavBounds(ActiveDeck);
+            return _activeNavBounds.IsWorldPointWalkable(worldPos.x, worldPos.z, out _, MotherShipNavigationRules.DefaultAgentRadius);
         }
 
         private float SampleShipGroundY(Vector3 worldPos, float navFloorY)

@@ -3,7 +3,6 @@
 > **Última auditoria real em disco e código:** `2026-11-24 20:50`
 > **Plataforma Oficial:** **PC Desktop Instalável (`Windows Standalone x64` · `.exe` + Instalador)** *(WebGL descontinuado para liberar alta performance, GPU nativa, VFX avançados, áudio e cutscenes sem teto de RAM de navegador!)*
 > **Regra Operacional Ativa do Diretor:** **"Compilar somente quando o usuário autorizar (`pode compilar`)."** Vários entregáveis recentes abaixo já estão 100% escritos em disco/Blender e aguardam apenas o comando único de compilação na Unity!
-> **Documento técnico complementar:** [PROJECT_SCOPE_AND_AGENTS_GUIDE.md](PROJECT_SCOPE_AND_AGENTS_GUIDE.md)
 > **Objetivo deste documento:** manter visão **100% honesta, atualizada e sem alucinação entre agentes** do que já está **✅ FEITO**, do que ainda está **pendente**, e do que **ainda nem começou**.
 
 ---

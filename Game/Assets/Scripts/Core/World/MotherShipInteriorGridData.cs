@@ -84,8 +84,16 @@ namespace PlanetDiscover.Core.World
                 }
             }
 
+            // Geometria real assada (paredes inclinadas, janelas, consoles, móveis): só restringe.
+            var mask = UseWalkMask ? MotherShipWalkMasks.Get(Deck) : null;
+            if (mask != null && !mask.IsWalkableLocal(lx, lz))
+                return false;
+
             return true;
         }
+
+        /// <summary>Desliga a máscara assada (auditorias comparam "antes/depois"; testes puros do retângulo).</summary>
+        public bool UseWalkMask = true;
 
         public float ResolveFloorY(float localX, float localZ)
         {

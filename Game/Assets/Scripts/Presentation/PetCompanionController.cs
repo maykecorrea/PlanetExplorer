@@ -137,6 +137,76 @@ namespace PlanetDiscover.Presentation
         private System.Random _rng = new System.Random(4242);
         private static Material _litTemplate;
 
+        /// <summary>
+        /// Restrição de caminhada opcional (x,z em coordenadas de mundo; y ignorado). Em cenas fechadas (Nave-Mãe) o
+        /// pet NUNCA pode sair da área caminhável nem atravessar paredes/obstáculos — antes ele seguia o rastro do herói
+        /// com um desvio lateral fixo e transladava livremente, então encostado na parede o desvio o jogava para dentro
+        /// dela. <c>null</c> = mundo aberto (comportamento antigo).
+        /// </summary>
+        public Func<Vector3, bool> WalkableConstraint { get; set; }
+
+        /// <summary>
+        /// Ponto caminhável mais próximo de <paramref name="desired"/> ao longo do segmento
+        /// <paramref name="walkableAnchor"/> → <paramref name="desired"/> (busca binária). Se o âncora também não for
+        /// caminhável, procura em anéis ao redor dele. Pura e testável.
+        /// </summary>
+        public static Vector3 ResolveWalkablePoint(Func<Vector3, bool> walkable, Vector3 walkableAnchor, Vector3 desired)
+        {
+            if (walkable == null) return desired;
+            Vector3 a = new Vector3(walkableAnchor.x, 0f, walkableAnchor.z);
+            Vector3 d = new Vector3(desired.x, 0f, desired.z);
+            if (walkable(d)) return d;
+            if (!walkable(a))
+            {
+                // Âncora fora da área: procura o ponto caminhável mais próximo dele em anéis crescentes.
+                for (int ring = 1; ring <= 24; ring++)
+                {
+                    float r = ring * 0.15f;
+                    for (int k = 0; k < 16; k++)
+                    {
+                        float ang = k * (Mathf.PI * 2f / 16f);
+                        var c = new Vector3(a.x + Mathf.Cos(ang) * r, 0f, a.z + Mathf.Sin(ang) * r);
+                        if (walkable(c)) { a = c; ring = 99; break; }
+                    }
+                }
+                if (!walkable(a)) return a;
+            }
+            float lo = 0f, hi = 1f;
+            for (int i = 0; i < 14; i++)
+            {
+                float mid = 0.5f * (lo + hi);
+                Vector3 m = Vector3.Lerp(a, d, mid);
+                if (walkable(m)) lo = mid; else hi = mid;
+            }
+            return Vector3.Lerp(a, d, lo);
+        }
+
+        /// <summary>
+        /// Um passo do pet respeitando a restrição: passo completo; senão desliza num eixo (X ou Z); senão fica parado.
+        /// </summary>
+        public static Vector3 ConstrainPetStep(Func<Vector3, bool> walkable, Vector3 from, Vector3 step, out Vector3 adjustedVelocityMask)
+        {
+            adjustedVelocityMask = Vector3.one;
+            Vector3 full = from + step;
+            if (walkable == null || walkable(full)) return full;
+            Vector3 sx = from + new Vector3(step.x, 0f, 0f);
+            Vector3 sz = from + new Vector3(0f, 0f, step.z);
+            bool okX = Mathf.Abs(step.x) > 1e-6f && walkable(sx);
+            bool okZ = Mathf.Abs(step.z) > 1e-6f && walkable(sz);
+            if (okX && (!okZ || Mathf.Abs(step.x) >= Mathf.Abs(step.z)))
+            {
+                adjustedVelocityMask = new Vector3(1f, 1f, 0f);
+                return sx;
+            }
+            if (okZ)
+            {
+                adjustedVelocityMask = new Vector3(0f, 1f, 1f);
+                return sz;
+            }
+            adjustedVelocityMask = new Vector3(0f, 1f, 0f);
+            return from;
+        }
+
         public int PetCount => _pets.Count;
         public string ActivePetId => _pets.Count > 0 ? _pets[0].Def.Id : null;
         public GameObject ActivePetObject => _pets.Count > 0 ? _pets[0].Root : null;
@@ -380,6 +450,7 @@ namespace PlanetDiscover.Presentation
         {
             Vector3 right = Vector3.Cross(Vector3.up, heroFwd).normalized;
             Vector3 p = heroPos - heroFwd * pet.Def.TrailDistance + right * pet.Def.LateralOffset;
+            if (WalkableConstraint != null) p = ResolveWalkablePoint(WalkableConstraint, heroPos, p);
             pet.Position = new Vector3(p.x, 0f, p.z);
             pet.Velocity = Vector3.zero;
             pet.Yaw = pet.PrevYaw = Mathf.Atan2(heroFwd.x, heroFwd.z) * Mathf.Rad2Deg;
@@ -397,6 +468,7 @@ namespace PlanetDiscover.Presentation
             Vector3 right = Vector3.Cross(Vector3.up, heroFwd).normalized;
             float spawnDist = pet.Def.TrailDistance + EquipRunInExtraDistance;
             Vector3 p = heroPos - heroFwd * spawnDist + right * pet.Def.LateralOffset;
+            if (WalkableConstraint != null) p = ResolveWalkablePoint(WalkableConstraint, heroPos, p);
             pet.Position = new Vector3(p.x, 0f, p.z);
             float runSpeed = Mathf.Min(pet.Def.MaxSpeed, Mathf.Max(pet.Def.RunThreshold + 2.0f, 5.5f));
             pet.Velocity = heroFwd * runSpeed;
@@ -429,6 +501,15 @@ namespace PlanetDiscover.Presentation
             float sway = def.Kind == PetMotionKind.HoverShip ? Mathf.Sin(_clock * 0.7f + index) * 0.45f : 0f;
             Vector3 target = trailPoint + lateral * (def.LateralOffset + sway);
             target.y = 0f;
+            var walkable = WalkableConstraint;
+            if (walkable != null)
+            {
+                // O alvo de formação não pode ficar dentro de parede/obstáculo: recua do desvio lateral até o limite caminhável.
+                target = ResolveWalkablePoint(walkable, new Vector3(heroPos.x, 0f, heroPos.z), target);
+                // Se o pet já foi parar fora da área (troca de andar, spawn), traz de volta antes de andar.
+                if (!walkable(pet.Position))
+                    pet.Position = ResolveWalkablePoint(walkable, new Vector3(heroPos.x, 0f, heroPos.z), pet.Position);
+            }
 
             if (dt <= 0f)
             {
@@ -469,7 +550,15 @@ namespace PlanetDiscover.Presentation
 
             float accel = desired < pet.Velocity.magnitude ? 14f : 20f;
             pet.Velocity = Vector3.MoveTowards(pet.Velocity, desiredVel, accel * dt);
-            pet.Position += pet.Velocity * dt;
+            if (walkable != null)
+            {
+                pet.Position = ConstrainPetStep(walkable, pet.Position, pet.Velocity * dt, out Vector3 velMask);
+                pet.Velocity = Vector3.Scale(pet.Velocity, velMask);
+            }
+            else
+            {
+                pet.Position += pet.Velocity * dt;
+            }
             float speed = new Vector2(pet.Velocity.x, pet.Velocity.z).magnitude;
             pet.DistanceTravelled += speed * dt;
 

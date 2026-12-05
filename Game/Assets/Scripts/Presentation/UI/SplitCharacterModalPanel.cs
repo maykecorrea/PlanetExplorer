@@ -2816,12 +2816,13 @@ namespace PlanetDiscover.Presentation.UI
             var hdr = new VisualElement { name = "ctx_header" };
             hdr.style.flexDirection = FlexDirection.Row;
             hdr.style.alignItems = Align.Center;
-            hdr.style.marginBottom = 10;
+            hdr.style.marginBottom = 12;
+            hdr.style.flexShrink = 0;
 
             var imgBox = new VisualElement { name = "ctx_item_image_box", pickingMode = PickingMode.Ignore };
-            imgBox.style.width = 96;
-            imgBox.style.height = 96;
-            imgBox.style.marginRight = 14;
+            imgBox.style.width = 112;
+            imgBox.style.height = 112;
+            imgBox.style.marginRight = 16;
             imgBox.style.flexShrink = 0;
             imgBox.style.justifyContent = Justify.Center;
             imgBox.style.alignItems = Align.Center;
@@ -2832,8 +2833,8 @@ namespace PlanetDiscover.Presentation.UI
             if (tex != null)
             {
                 var ico = new Image { name = "ctx_item_image_large", image = tex, scaleMode = ScaleMode.ScaleToFit };
-                ico.style.width = 82;
-                ico.style.height = 82;
+                ico.style.width = 96;
+                ico.style.height = 96;
                 ico.pickingMode = PickingMode.Ignore;
                 imgBox.Add(ico);
             }
@@ -2846,17 +2847,19 @@ namespace PlanetDiscover.Presentation.UI
             titleCol.style.minWidth = 0;
 
             var nameLbl = new Label(def != null ? def.Name : placement.ItemId) { name = "ctx_item_name" };
-            nameLbl.style.fontSize = 16.5f;
+            nameLbl.style.fontSize = 22f;
             nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             nameLbl.style.color = tierCol;
             nameLbl.style.whiteSpace = WhiteSpace.Normal;
-            nameLbl.style.marginBottom = 4;
+            nameLbl.style.marginBottom = 5;
             titleCol.Add(nameLbl);
 
             string catLabel = FormatItemCategoryPtBr(def);
             string rarityLabel = def != null ? FormatRarityPtBr(def.RarityTier) : "Comum";
             var subMeta = new Label($"{catLabel}  ·  {rarityLabel}") { name = "ctx_item_category" };
-            subMeta.style.fontSize = 11.5f;
+            subMeta.style.fontSize = 14.5f;
+            subMeta.style.unityFontStyleAndWeight = FontStyle.Bold;
+            subMeta.style.whiteSpace = WhiteSpace.Normal;
             subMeta.style.color = new Color(0.68f, 0.80f, 0.91f, 0.96f);
             subMeta.style.marginBottom = 5;
             titleCol.Add(subMeta);
@@ -2864,7 +2867,8 @@ namespace PlanetDiscover.Presentation.UI
             float totalWeight = def != null ? Mathf.Max(0f, def.Weight) * qty : 0f;
             int sellEach = def != null ? Mathf.Max(1, Mathf.RoundToInt(def.BasePrice * 0.25f)) : 1;
             var statsMeta = new Label($"Qtd: ×{qty}  ·  {totalWeight:F1} kg  ·  Venda: {sellEach:N0} Soberanos") { name = "ctx_item_meta" };
-            statsMeta.style.fontSize = 11f;
+            statsMeta.style.fontSize = 14f;
+            statsMeta.style.unityFontStyleAndWeight = FontStyle.Bold;
             statsMeta.style.color = new Color(0.92f, 0.84f, 0.58f, 0.96f);
             statsMeta.style.whiteSpace = WhiteSpace.Normal;
             titleCol.Add(statsMeta);
@@ -2882,30 +2886,45 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderWidth(detailsBox.style, 1f);
             SetBorderColor(detailsBox.style, new Color(0.24f, 0.74f, 0.92f, 0.34f));
             SetBorderRadius(detailsBox.style, 6f);
-            detailsBox.style.paddingTop = 9;
-            detailsBox.style.paddingBottom = 9;
-            detailsBox.style.paddingLeft = 11;
-            detailsBox.style.paddingRight = 11;
-            detailsBox.style.marginBottom = 12;
+            detailsBox.style.paddingTop = 11;
+            detailsBox.style.paddingBottom = 11;
+            detailsBox.style.paddingLeft = 13;
+            detailsBox.style.paddingRight = 13;
+            detailsBox.style.marginBottom = 14;
+            detailsBox.style.flexShrink = 1;
+            detailsBox.style.flexGrow = 0;
+            detailsBox.style.minHeight = 96;
 
             var detailsHeader = new Label("✦ O QUE ESTE ITEM FAZ") { name = "ctx_details_title" };
-            detailsHeader.style.fontSize = 10.5f;
+            detailsHeader.style.fontSize = 14f;
+            detailsHeader.style.letterSpacing = 1.2f;
+            detailsHeader.style.flexShrink = 0;
             detailsHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
             detailsHeader.style.color = new Color(0.96f, 0.84f, 0.46f, 1f);
-            detailsHeader.style.marginBottom = 6;
+            detailsHeader.style.marginBottom = 8;
             detailsBox.Add(detailsHeader);
+
+            // Conteúdo longo rola dentro da moldura (nunca empurra os botões para fora)
+            var detailsScroll = new ScrollView(ScrollViewMode.Vertical) { name = "ctx_item_details_scroll" };
+            detailsScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            detailsScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            detailsScroll.style.flexShrink = 1;
+            detailsScroll.style.flexGrow = 0;
+            detailsScroll.style.minHeight = 0;
+            detailsScroll.mouseWheelScrollSize = 48f;
+            detailsBox.Add(detailsScroll);
 
             var effectLines = BuildDetailedItemEffectLines(def);
             for (int i = 0; i < effectLines.Count; i++)
             {
                 var (text, color, bold) = effectLines[i];
                 var lineLbl = new Label(text);
-                lineLbl.style.fontSize = 12f;
-                lineLbl.style.unityFontStyleAndWeight = bold ? FontStyle.Bold : FontStyle.Normal;
+                lineLbl.style.fontSize = 16f;
+                lineLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 lineLbl.style.color = color;
                 lineLbl.style.whiteSpace = WhiteSpace.Normal;
-                lineLbl.style.marginBottom = i < effectLines.Count - 1 ? 4 : 0;
-                detailsBox.Add(lineLbl);
+                lineLbl.style.marginBottom = i < effectLines.Count - 1 ? 6 : 0;
+                detailsScroll.Add(lineLbl);
             }
 
             if (def != null && !string.IsNullOrWhiteSpace(def.Description))
@@ -2914,11 +2933,12 @@ namespace PlanetDiscover.Presentation.UI
                 if (!alreadyRepeated)
                 {
                     var descLbl = new Label(def.Description) { name = "ctx_item_description" };
-                    descLbl.style.fontSize = 11.5f;
+                    descLbl.style.fontSize = 15f;
+                    descLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                     descLbl.style.color = new Color(0.76f, 0.84f, 0.92f, 0.94f);
                     descLbl.style.whiteSpace = WhiteSpace.Normal;
-                    descLbl.style.marginTop = effectLines.Count > 0 ? 7 : 0;
-                    detailsBox.Add(descLbl);
+                    descLbl.style.marginTop = effectLines.Count > 0 ? 9 : 0;
+                    detailsScroll.Add(descLbl);
                 }
             }
 
@@ -2927,6 +2947,7 @@ namespace PlanetDiscover.Presentation.UI
             // ── 3. LISTA VERTICAL COM OS 3 BOTÕES DE AÇÃO EMBAIXO ──
             var actionsList = new VisualElement { name = "ctx_actions_list" };
             actionsList.style.flexDirection = FlexDirection.Column;
+            actionsList.style.flexShrink = 0;
 
             string capturedItemId = placement.ItemId;
             bool isUsable = IsUsableInventoryItem(def);
@@ -2950,9 +2971,10 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         _feedback?.ShowToast(string.IsNullOrEmpty(eqMsg) ? "Não foi possível equipar este item." : eqMsg, CombatFeedbackStyle.NormalDamage, 2.0f);
                     }
-                }, height: 36f);
+                }, height: 54f);
                 equipBtn.name = "ctx_btn_equip";
-                equipBtn.style.marginBottom = 7;
+                StyleItemContextButton(equipBtn);
+                equipBtn.style.marginBottom = 9;
                 actionsList.Add(equipBtn);
 
                 // 2. Ver na Aba Equipamentos
@@ -2964,9 +2986,10 @@ namespace PlanetDiscover.Presentation.UI
                     _equipFilterBySlot = true;
                     _equipSlotDrawerOpen = true;
                     SelectTab(CharacterModalTab.Equipment);
-                }, height: 36f);
+                }, height: 54f);
                 inspectBtn.name = "ctx_btn_inspect_equip";
-                inspectBtn.style.marginBottom = 7;
+                StyleItemContextButton(inspectBtn);
+                inspectBtn.style.marginBottom = 9;
                 actionsList.Add(inspectBtn);
 
                 // 3. Descartar
@@ -2983,8 +3006,9 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         _feedback?.ShowToast(dMsg, CombatFeedbackStyle.NormalDamage, 1.8f);
                     }
-                }, height: 36f);
+                }, height: 54f);
                 discardBtn.name = "ctx_btn_discard";
+                StyleItemContextButton(discardBtn);
                 actionsList.Add(discardBtn);
             }
             else
@@ -3018,9 +3042,10 @@ namespace PlanetDiscover.Presentation.UI
                         string hintMsg = BuildNonUsableActionHint(def);
                         _feedback?.ShowToast(hintMsg, CombatFeedbackStyle.NormalDamage, 2.4f);
                     }
-                }, height: 36f);
+                }, height: 54f);
                 useBtn.name = "ctx_btn_use";
-                useBtn.style.marginBottom = 7;
+                StyleItemContextButton(useBtn);
+                useBtn.style.marginBottom = 9;
                 if (!isUsable && !isGem)
                     useBtn.style.opacity = 0.58f;
                 actionsList.Add(useBtn);
@@ -3031,9 +3056,10 @@ namespace PlanetDiscover.Presentation.UI
                     CloseItemContextMenu();
                     bool pinned = AttachItemToQuickUseMenu(capturedItemId, out string qMsg);
                     _feedback?.ShowToast(qMsg, pinned ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
-                }, height: 36f);
+                }, height: 54f);
                 quickBtn.name = "ctx_btn_quick_use";
-                quickBtn.style.marginBottom = 7;
+                StyleItemContextButton(quickBtn);
+                quickBtn.style.marginBottom = 9;
                 if (!isUsable)
                     quickBtn.style.opacity = 0.58f;
                 actionsList.Add(quickBtn);
@@ -3052,8 +3078,9 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         _feedback?.ShowToast(dMsg, CombatFeedbackStyle.NormalDamage, 1.8f);
                     }
-                }, height: 36f);
+                }, height: 54f);
                 discardBtn.name = "ctx_btn_discard";
+                StyleItemContextButton(discardBtn);
                 actionsList.Add(discardBtn);
             }
 
@@ -3097,22 +3124,60 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _itemContextMenu = new VisualElement { name = "inventory_item_context_menu" };
                 _itemContextMenu.style.position = Position.Absolute;
-                _itemContextMenu.style.width = 368;
+                _itemContextMenu.style.width = ItemContextMenuWidthFor(1920f);
+                _itemContextMenu.style.minWidth = 360;
                 _itemContextMenu.style.flexDirection = FlexDirection.Column;
                 _itemContextMenu.style.display = DisplayStyle.None;
-                _itemContextMenu.style.paddingTop = 18;
-                _itemContextMenu.style.paddingBottom = 18;
-                _itemContextMenu.style.paddingLeft = 18;
-                _itemContextMenu.style.paddingRight = 18;
+                _itemContextMenu.style.paddingTop = 24;
+                _itemContextMenu.style.paddingBottom = 24;
+                _itemContextMenu.style.paddingLeft = 24;
+                _itemContextMenu.style.paddingRight = 24;
                 _itemContextMenu.generateVisualContent += ctx =>
-                    PaintAaaCosmicCardFrame(ctx.painter2D, _itemContextMenu.contentRect, _itemContextAccent);
+                    PaintAaaCosmicCardFrame(ctx.painter2D, BorderBoxOf(_itemContextMenu), _itemContextAccent);
                 _itemContextMenu.RegisterCallback<GeometryChangedEvent>(_ =>
                 {
+                    _itemContextMenu.MarkDirtyRepaint();
                     if (IsItemContextMenuOpen)
                         PositionItemContextMenu(_itemContextLastPointerPos);
                 });
                 _overlay.Add(_itemContextMenu);
             }
+        }
+
+        /// <summary>
+        /// Retângulo da caixa inteira (borda a borda) do elemento. <c>contentRect</c> NÃO serve para pintar a moldura:
+        /// ele desconta o padding mas o Painter2D desenha a partir do canto da caixa, então a moldura ficava menor que o
+        /// conteúdo e os botões vazavam para fora dela.
+        /// </summary>
+        private static Rect BorderBoxOf(VisualElement ve)
+        {
+            return ve == null ? default : new Rect(0f, 0f, ve.layout.width, ve.layout.height);
+        }
+
+        /// <summary>Largura responsiva do modal de item (em unidades do painel 1920x1080 ScaleWithScreenSize).</summary>
+        public static float ItemContextMenuWidthFor(float overlayW)
+        {
+            return Mathf.Clamp(overlayW * 0.27f, 400f, 580f);
+        }
+
+        /// <summary>Altura máxima do modal: nunca ultrapassa a tela (margem de 16 px em cima/embaixo).</summary>
+        public static float ItemContextMenuMaxHeightFor(float overlayH)
+        {
+            return Mathf.Max(260f, overlayH - 32f);
+        }
+
+        private static void StyleItemContextButton(Button b)
+        {
+            if (b == null) return;
+            b.style.flexShrink = 0;
+            b.style.paddingLeft = b.style.paddingRight = 14;
+            var lbl = b.Q<Label>("BtnLabel");
+            if (lbl == null) return;
+            lbl.style.fontSize = 21f;
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lbl.style.letterSpacing = 1.0f;
+            lbl.style.whiteSpace = WhiteSpace.Normal;
+            lbl.style.flexShrink = 1;
         }
 
         private void PositionItemContextMenu(Vector2 pointerPos)
@@ -3121,8 +3186,13 @@ namespace PlanetDiscover.Presentation.UI
             Vector2 local = _overlay.WorldToLocal(pointerPos);
             float overlayW = _overlay.layout.width > 100f ? _overlay.layout.width : 1920f;
             float overlayH = _overlay.layout.height > 100f ? _overlay.layout.height : 1080f;
-            float menuW = _itemContextMenu.layout.width > 80f ? _itemContextMenu.layout.width : 368f;
-            float menuH = _itemContextMenu.layout.height > 80f ? _itemContextMenu.layout.height : 410f;
+
+            float menuW = Mathf.Min(ItemContextMenuWidthFor(overlayW), overlayW - 28f);
+            float maxH = ItemContextMenuMaxHeightFor(overlayH);
+            if (!Mathf.Approximately(_itemContextMenu.style.width.value.value, menuW) || _itemContextMenu.style.width.value.unit != LengthUnit.Pixel)
+                _itemContextMenu.style.width = menuW;
+            _itemContextMenu.style.maxHeight = maxH;
+            float menuH = _itemContextMenu.layout.height > 80f ? Mathf.Min(_itemContextMenu.layout.height, maxH) : Mathf.Min(520f, maxH);
 
             // Posiciona próximo ao cursor sem jamais vazar para fora da tela
             float x = local.x + 14f;
@@ -3551,9 +3621,10 @@ namespace PlanetDiscover.Presentation.UI
                 _hoverCompareTooltip.style.paddingRight = 20;
                 _hoverCompareTooltip.pickingMode = PickingMode.Ignore;
                 _hoverCompareTooltip.generateVisualContent += ctx =>
-                    PaintAaaCosmicCardFrame(ctx.painter2D, _hoverCompareTooltip.contentRect, _hoverTooltipAccent);
+                    PaintAaaCosmicCardFrame(ctx.painter2D, BorderBoxOf(_hoverCompareTooltip), _hoverTooltipAccent);
                 _hoverCompareTooltip.RegisterCallback<GeometryChangedEvent>(_ =>
                 {
+                    _hoverCompareTooltip?.MarkDirtyRepaint();
                     if (_hoverCompareTooltip != null && _hoverCompareTooltip.style.display == DisplayStyle.Flex)
                         PositionHoverTooltip(_hoverLastPointerPos);
                 });

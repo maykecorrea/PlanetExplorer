@@ -1438,6 +1438,54 @@ namespace PlanetDiscover.Presentation.UI
             return col;
         }
 
+        // ---- Palco 3D da Seleção de Classe: geometria proporcional à caixa (aspecto do RT = 1024x1280) ----
+        // Pés do herói no RT: Hero3DInspectionStage.FeetViewportFromTop (0,755 do topo). A arte do pedestal
+        // (pedestal_profession_holo.png, 640x640) tem o centro do disco superior em ~(0,50 ; 0,425) da textura e o
+        // disco ocupa ~0,60 da largura. Largura do pedestal = 0,92 da caixa -> disco ≈ 0,55 da largura do palco
+        // (~2x a largura do herói, que ocupa ~0,25), com os pés exatamente no centro do disco.
+        public const float ProfessionStageAspect = (float)Hero3DInspectionStage.StageTextureWidth / Hero3DInspectionStage.StageTextureHeight;
+        public const float ProfessionPedestalTexTopCenterY = 0.425f;
+        public const float ProfessionStagePedestalWidthFrac = 0.92f;
+        public const float ProfessionStagePedestalLeftPct = (1f - ProfessionStagePedestalWidthFrac) * 50f;
+        public const float ProfessionStagePedestalWidthPct = ProfessionStagePedestalWidthFrac * 100f;
+        // altura (fração da altura da caixa) = largura_px / altura_px_da_caixa = 0,92 * aspecto
+        public const float ProfessionStagePedestalHeightFrac = ProfessionStagePedestalWidthFrac * ProfessionStageAspect;
+        public const float ProfessionStagePedestalHeightPct = ProfessionStagePedestalHeightFrac * 100f;
+        public const float ProfessionStagePedestalTopPct =
+            (Hero3DInspectionStage.FeetViewportFromTop - ProfessionPedestalTexTopCenterY * ProfessionStagePedestalHeightFrac) * 100f;
+        public const float ProfessionStageRingWidthFrac = 0.90f;
+        public const float ProfessionStageRingLeftPct = (1f - ProfessionStageRingWidthFrac) * 50f;
+        public const float ProfessionStageRingWidthPct = ProfessionStageRingWidthFrac * 100f;
+        public const float ProfessionStageRingHeightFrac = ProfessionStageRingWidthFrac * ProfessionStageAspect;
+        public const float ProfessionStageRingHeightPct = ProfessionStageRingHeightFrac * 100f;
+        // anel centrado no tronco do herói (~45% da altura do RT)
+        public const float ProfessionStageRingTopPct = (0.45f - 0.5f * ProfessionStageRingHeightFrac) * 100f;
+        public const float ProfessionStageReservedBottomPx = 38f; // faixa dos botões de girar
+
+        /// <summary>Encaixa a caixa do palco (aspecto do RT) no host, centrada, deixando a faixa dos botões de girar livre.</summary>
+        public static Rect ComputeProfessionStageBox(float hostW, float hostH)
+        {
+            float availH = Mathf.Max(40f, hostH - ProfessionStageReservedBottomPx);
+            float w = Mathf.Min(hostW, availH * ProfessionStageAspect);
+            float h = w / ProfessionStageAspect;
+            float x = (hostW - w) * 0.5f;
+            float y = Mathf.Max(0f, (availH - h) * 0.5f);
+            return new Rect(x, y, w, h);
+        }
+
+        private static void LayoutProfessionStageBox(VisualElement host, VisualElement box)
+        {
+            if (host == null || box == null) return;
+            float hw = host.layout.width, hh = host.layout.height;
+            if (float.IsNaN(hw) || float.IsNaN(hh) || hw < 8f || hh < 8f) return;
+            Rect r = ComputeProfessionStageBox(hw, hh);
+            box.style.left = r.x;
+            box.style.top = r.y;
+            box.style.width = r.width;
+            box.style.height = r.height;
+        }
+
+
         private VisualElement BuildProfessionCenter3DColumn(
             ArcanaProfessionProfile prof,
             ArcanaClassDefinition def,
@@ -1466,29 +1514,37 @@ namespace PlanetDiscover.Presentation.UI
             stageHost.style.overflow = Overflow.Hidden;
             stageHost.tooltip = "Arraste para girar o modelo 3D da profissão";
 
-            // 1) Anel cósmico luminoso atrás do personagem e do pedestal
+            // Caixa do palco com a MESMA proporção do RenderTexture 3D (1024x1280): anel, pedestal e herói ficam todos
+            // em coordenadas proporcionais a ela, então os pés (FeetViewportFromTop) sempre caem no centro do disco do
+            // pedestal em qualquer resolução/aspecto e para todos os modelos de classe (a câmera enquadra pelo corpo real).
+            var stageBox = new VisualElement { name = "profession_3d_stage_box", pickingMode = PickingMode.Ignore };
+            stageBox.style.position = Position.Absolute;
+            stageHost.Add(stageBox);
+
+            // 1) Anel cósmico luminoso atrás do personagem (centrado no tronco)
             var ringTex = Resources.Load<Texture2D>("Textures/UI/Attributes/hero_pedestal_constellation_ring");
             if (ringTex != null)
             {
-                var ringEl = new VisualElement { pickingMode = PickingMode.Ignore };
+                var ringEl = new VisualElement { name = "profession_3d_ring_bg", pickingMode = PickingMode.Ignore };
                 ringEl.style.position = Position.Absolute;
-                ringEl.style.left = Length.Percent(10);
-                ringEl.style.right = Length.Percent(10);
-                ringEl.style.top = Length.Percent(2);
-                ringEl.style.bottom = Length.Percent(20);
+                ringEl.style.left = Length.Percent(ProfessionStageRingLeftPct);
+                ringEl.style.width = Length.Percent(ProfessionStageRingWidthPct);
+                ringEl.style.top = Length.Percent(ProfessionStageRingTopPct);
+                ringEl.style.height = Length.Percent(ProfessionStageRingHeightPct);
                 ringEl.style.backgroundImage = new StyleBackground(ringTex);
                 ringEl.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
                 ringEl.style.opacity = 0.48f;
-                stageHost.Add(ringEl);
+                stageBox.Add(ringEl);
             }
 
-            // 2) Pedestal holográfico posicionado na base, exatamente sob os pés do modelo 3D
+            // 2) Pedestal holográfico: o centro do disco superior da arte fica exatamente sob os pés do modelo 3D
+            //    e o disco é bem mais largo que a base do herói.
             var pedestalBackdrop = new VisualElement { name = "profession_3d_pedestal_bg", pickingMode = PickingMode.Ignore };
             pedestalBackdrop.style.position = Position.Absolute;
-            pedestalBackdrop.style.left = Length.Percent(8);
-            pedestalBackdrop.style.right = Length.Percent(8);
-            pedestalBackdrop.style.bottom = Length.Percent(2);
-            pedestalBackdrop.style.height = Length.Percent(34);
+            pedestalBackdrop.style.left = Length.Percent(ProfessionStagePedestalLeftPct);
+            pedestalBackdrop.style.width = Length.Percent(ProfessionStagePedestalWidthPct);
+            pedestalBackdrop.style.top = Length.Percent(ProfessionStagePedestalTopPct);
+            pedestalBackdrop.style.height = Length.Percent(ProfessionStagePedestalHeightPct);
             var pedTex = Resources.Load<Texture2D>(ProfArtRoot + "pedestal_profession_holo")
                          ?? Resources.Load<Texture2D>("Textures/UI/panels/bg_hero_pedestal_sidebar");
             if (pedTex != null)
@@ -1496,18 +1552,20 @@ namespace PlanetDiscover.Presentation.UI
                 pedestalBackdrop.style.backgroundImage = new StyleBackground(pedTex);
                 pedestalBackdrop.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
             }
-            stageHost.Add(pedestalBackdrop);
+            stageBox.Add(pedestalBackdrop);
 
             // 3) RenderTexture 3D ao vivo do modelo da classe na frente do anel e sobre o pedestal
             _professionDetail3DImage = new Image { name = "profession_detail_3d_rt" };
-            _professionDetail3DImage.scaleMode = ScaleMode.ScaleToFit;
+            _professionDetail3DImage.scaleMode = ScaleMode.StretchToFill; // a caixa já tem a proporção exata do RT
             _professionDetail3DImage.pickingMode = PickingMode.Ignore;
             _professionDetail3DImage.style.position = Position.Absolute;
             _professionDetail3DImage.style.left = 0; _professionDetail3DImage.style.right = 0;
-            _professionDetail3DImage.style.top = 0; _professionDetail3DImage.style.bottom = Length.Percent(2);
+            _professionDetail3DImage.style.top = 0; _professionDetail3DImage.style.bottom = 0;
             if (_heroStage != null && _heroStage.StageTexture != null)
                 _professionDetail3DImage.image = _heroStage.StageTexture;
-            stageHost.Add(_professionDetail3DImage);
+            stageBox.Add(_professionDetail3DImage);
+
+            stageHost.RegisterCallback<GeometryChangedEvent>(_ => LayoutProfessionStageBox(stageHost, stageBox));
 
             // Arrastar para girar o personagem 3D 360°
             stageHost.RegisterCallback<PointerDownEvent>(evt =>
