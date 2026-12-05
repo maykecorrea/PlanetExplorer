@@ -1,0 +1,146 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace PlanetDiscover.Core.VaelMora
+{
+    public enum AssetSlotKind { Modelo3D = 0, Material = 1, Icone2D = 2, Audio = 3 }
+
+    public sealed class VaelMoraAssetSlot
+    {
+        public string Id;
+        public AssetSlotKind Kind;
+        public string Zone;
+        public string ExpectedPt;
+        /// <summary>Onde a arte final do Mayke entra (Resources/…, sem extensão). Basta soltar o arquivo com esse nome.</summary>
+        public string DropInResourcePath;
+        /// <summary>Placeholder atual: caminho Resources de um asset que JÁ existe no repo, ou "procedural".</summary>
+        public string Fallback;
+    }
+
+    /// <summary>
+    /// Registro ÚNICO de slots de arte de Vael-Mora. A apresentação sempre tenta DropInResourcePath primeiro;
+    /// se não existir, usa Fallback (asset já existente) ou gera geometria procedural.
+    /// docs/ASSET_SLOTS_VAEL_MORA.md é gerado a partir desta lista (ver <see cref="ToMarkdown"/>).
+    /// Nenhuma arte por gerador de imagem de IA.
+    /// </summary>
+    public static class VaelMoraAssetSlots
+    {
+        public const string DropInRoot = "Models/VaelMora/";
+        public const string Procedural = "procedural";
+
+        private static VaelMoraAssetSlot S(string id, string zone, string expected, string fallback, AssetSlotKind kind = AssetSlotKind.Modelo3D) =>
+            new VaelMoraAssetSlot { Id = id, Kind = kind, Zone = zone, ExpectedPt = expected, Fallback = fallback,
+                DropInResourcePath = kind == AssetSlotKind.Icone2D ? "Textures/UI/Items/" + id : kind == AssetSlotKind.Audio ? "Audio/VaelMora/" + id : DropInRoot + id };
+
+        public static readonly VaelMoraAssetSlot[] All =
+        {
+            // Mapa
+            S("env_terreno_vaelmora", "Mapa", "Terreno 500×500 m (cunhas de terra entre os 4 braços do rio, canais rebaixados).", Procedural),
+            S("env_rio_acido", "Mapa", "Superfície do rio de ácido vivo (verde luminoso, vapor).", Procedural, AssetSlotKind.Material),
+            S("env_ponte_principal", "Mapa", "Ponte de pedra ANU (uma das 4 pontes até a ilha central), ~34 m.", Procedural),
+            // 1 Margem dos Destroços
+            S("nave_exploracao_pousada", "Margem dos Destroços", "Nave de Exploração pousada com rampa.", "Models/KharDun/crashed_ship_anu"),
+            S("scanner_outpost", "Margem dos Destroços", "Scanner Outpost (posto de telemetria com antena/holo).", "Models/Stage01Props/prop_cyberpunk_platform"),
+            S("cristal_ciano_nodulo", "Margem dos Destroços", "Nódulo de cristal ciano coletável.", "Models/KharDun/prop_crystal_cluster"),
+            S("ponto_descanso", "Margem dos Destroços", "Ponto de descanso/ajuste de equipamento.", "Models/KharDun/camp_shelter_khardun"),
+            // 2 Bosque de Vidro
+            S("arvore_vidro_a", "Bosque de Vidro", "Árvore de vidro translúcido — variação A.", "Models/Props/tree"),
+            S("arvore_vidro_b", "Bosque de Vidro", "Árvore de vidro translúcido — variação B.", "Models/Stage01Props/prop_tree_ancient_dead"),
+            S("trilha_raizes_elevada", "Bosque de Vidro", "Trilha elevada de raízes (flanqueamento).", Procedural),
+            S("drone_engolido_pelo_vidro", "Bosque de Vidro", "Drone antigo da Ordem Crepuscular partido por uma árvore que cresceu através dele.", "Models/Props/collector_concept_02_hover_drone"),
+            S("bau_reliquia", "Geral", "Baú de relíquia (Bosque, Ruínas, Estátua, Labirinto).", "Models/KharDun/treasure_chest_anu"),
+            S("tronco_rachado", "Bosque de Vidro", "Tronco rachado que esconde baú.", "Models/Stage01Props/prop_tree_ancient_dead"),
+            // 3 Ruínas Afundadas
+            S("pilar_anu_quebrado", "Ruínas Afundadas", "Pilar quebrado de ANU.", "Models/KharDun/prop_basalt_columns"),
+            S("bloco_caido_cobertura", "Ruínas Afundadas", "Bloco caído que vira cobertura.", "Models/KharDun/prop_cliff_ledge_block"),
+            S("pedestal_prisma_secundario", "Ruínas Afundadas", "Pedestal de Prisma Secundário (3 prismas giratórios).", "Models/KharDun/prop_crystal_pedestal"),
+            S("inscricao_ruinas", "Ruínas Afundadas", "Placa/inscrição legível (3 unidades; dicas do Tribunal).", "Models/KharDun/floor_inscription_tablet"),
+            // 4 Templo do Pêndulo
+            S("templo_salao_octogonal", "Templo do Pêndulo", "Salão Octogonal modular (paredes, pórtico, ala leste).", Procedural),
+            S("templo_teto_marmore", "Templo do Pêndulo", "Teto de mármore intacto (Passado) / escombros (Presente).", Procedural),
+            S("templo_ponte_intacta", "Templo do Pêndulo", "Ponte de mármore inteira (Passado).", Procedural),
+            S("templo_ponte_quebrada", "Templo do Pêndulo", "Ponte quebrada com vão (Presente).", Procedural),
+            S("templo_pedestal_prisma", "Templo do Pêndulo", "4 pedestais de prisma.", "Models/KharDun/prop_crystal_pedestal"),
+            S("templo_corrente_pesada", "Templo do Pêndulo", "Corrente Pesada de contenção (Trava 1).", Procedural),
+            S("templo_redoma_energetica", "Templo do Pêndulo", "Redoma Energética do núcleo.", Procedural),
+            S("templo_nucleo_pendulo", "Templo do Pêndulo", "Núcleo do Pêndulo (orbitando).", "Models/Crystals/cristal_destino_02"),
+            S("estatua_sabio_anu", "Templo do Pêndulo", "Estátua do sábio de ANU (em pé no Passado / caída-rampa no Presente).", Procedural),
+            // 5 Clareira Ancestral
+            S("boss_gigante_arvore", "Clareira Ancestral", "Boss 1 — Gigante Árvore (galhos de vidro, casca pesada, peito que abre).", "Models/Stage01Props/prop_tree_ancient_dead"),
+            S("ponte_colossal_raizes", "Clareira Ancestral", "Ponte colossal de raízes sobre a ravina.", Procedural),
+            S("bolsa_acido_raizes", "Clareira Ancestral", "Bolsão de ácido corroendo raízes (3).", Procedural),
+            S("veios_cristal_solo", "Clareira Ancestral", "Veios verdes no solo apontando para os focos ácidos.", Procedural),
+            // 6 Covil da Serpente
+            S("boss_serpente_corpo", "Covil da Serpente", "Serpente de 3 Cabeças — CORPO enrolado no penhasco/pilar do canto NE (escala Shadow of the Colossus). O modelo atual do Mayke tem o corpo bugado.", Procedural),
+            S("boss_serpente_cabeca_passado", "Covil da Serpente", "Cabeça do Passado (melancólica).", Procedural),
+            S("boss_serpente_cabeca_presente", "Covil da Serpente", "Cabeça do Presente (cínica).", Procedural),
+            S("boss_serpente_cabeca_futuro", "Covil da Serpente", "Cabeça do Futuro (calma e cortante).", Procedural),
+            S("covil_penhasco_pilar", "Covil da Serpente", "Penhasco/pilar gigante onde o corpo se enrola.", Procedural),
+            S("covil_altar_tres_niveis", "Covil da Serpente", "Altar de julgamento em três níveis.", Procedural),
+            S("covil_muralha_gravada", "Covil da Serpente", "Muralhas gravadas com a história de ANU.", "Models/KharDun/floor_inscription_tablet"),
+            S("covil_ossos_antigos", "Covil da Serpente", "Ossos antigos no caminho silencioso.", Procedural),
+            // 7 Abismo Submerso
+            S("boss_slime_cosmico", "Abismo Submerso", "Boss 3 — Slime Cósmico (verde-neon ↔ nebulosa violeta, espinhos de cristal internos).", Procedural),
+            S("abismo_cristal_ressonante", "Abismo Submerso", "Cristal ressonante instável (4 nas bordas da câmara).", "Models/KharDun/prop_crystal_cluster"),
+            S("abismo_bolha_pressao", "Abismo Submerso", "Bolha de pressão translúcida.", Procedural),
+            // Labirinto 2.5D
+            S("labirinto_modulo_rocha_4x4", "Labirinto do Abismo", "Módulo de rocha 4×4 m (plano médio, colisor de caixa liso).", Procedural),
+            S("labirinto_arco_anu", "Labirinto do Abismo", "Arco de ruína de ANU (cobertura contra estilhaços).", "Models/KharDun/prop_mine_support_arch"),
+            S("labirinto_parede_cristal", "Labirinto do Abismo", "Parede de cristal rachada quebrável + VFX de estilhaço.", "Models/KharDun/prop_crystal_cluster"),
+            S("labirinto_ancora_de_luz", "Labirinto do Abismo", "Âncora de Luz (save/cura, aura segura).", "Models/Props/checkpoint_disc_anu"),
+            S("labirinto_fundo_ruinas", "Labirinto do Abismo", "Ruínas profundas de fundo (sem colisão, na névoa).", "Models/KharDun/prop_basalt_columns"),
+            S("labirinto_primeiro_plano", "Labirinto do Abismo", "Rochas/algas de primeiro plano (sem colisão, DoF).", "Models/KharDun/prop_rock_cluster"),
+            // Centro
+            S("portao_de_luz_arco", "Portão de Luz", "Arco do Portão de Luz com 3 encaixes de chave.", "Models/KharDun/cave_entrance_arch_khardun"),
+            S("portao_encaixe_chave", "Portão de Luz", "Encaixe de chave (3).", Procedural),
+            // Mobs
+            S("mob_slime_acido_comum", "Labirinto do Abismo", "Slime Ácido Comum.", Procedural),
+            S("mob_slime_espinho_cristal", "Labirinto do Abismo", "Slime Espinho-Cristal (preso no teto/parede).", Procedural),
+            S("mob_slime_divisor_meduso", "Labirinto do Abismo", "Slime Divisor / Meduso (elite) + mini.", Procedural),
+            S("mob_arvore_broto_de_vidro", "Bosque/Clareira", "Broto de Vidro (enxame).", Procedural),
+            S("mob_arvore_tronco_escudo", "Bosque/Clareira", "Tronco-Escudo (escudo frontal de galhos).", "Models/Props/tree"),
+            S("mob_arvore_flor_esporo", "Bosque/Clareira", "Flor-Esporo / Tecelã de Raiz.", "Models/Stage01Props/prop_flower_alien_01"),
+            S("mob_drone_ordem_crepuscular", "Bosque de Vidro", "Drone de patrulha da Ordem Crepuscular.", "Models/Props/collector_concept_02_hover_drone"),
+            S("mob_sentinela_elite_anu", "Ruínas Afundadas", "Elite opcional (marcador de caveira).", "Models/Monsters/monster_abyssal_paladin"),
+            S("mob_sentinela_de_cristal", "Templo do Pêndulo", "Sentinela de Cristal (só no Passado).", "Models/Monsters/monster_anu_titan"),
+            // Party
+            S("party_aurelia_solis", "Party", "Aurelia Solis (o repo só tem 'Angelica Solis' — Legendary_01).", "Models/Characters/Legendaries/Legendary_01_AngelicaSolis"),
+            S("party_valerius_korr", "Party", "Valerius Korr.", "Models/Characters/Legendaries/Legendary_02_ValeriusKorr"),
+            // Ícones 2D (Flow, nunca gerador de IA)
+            S(VaelMoraIds.MemoriaIntactaAnuItemId, "Itens", "Ícone 256×256 — Memória Intacta de ANU.", "Textures/UI/Mocks/item_mock_white", AssetSlotKind.Icone2D),
+            S(VaelMoraIds.ChaveGiganteArvoreItemId, "Itens", "Ícone — Chave 1.", "Textures/UI/Mocks/item_mock_white", AssetSlotKind.Icone2D),
+            S(VaelMoraIds.ChaveSerpenteItemId, "Itens", "Ícone — Chave 2.", "Textures/UI/Mocks/item_mock_white", AssetSlotKind.Icone2D),
+            S(VaelMoraIds.ChaveSlimeItemId, "Itens", "Ícone — Chave 3.", "Textures/UI/Mocks/item_mock_white", AssetSlotKind.Icone2D),
+            S(VaelMoraIds.NucleoCascaDeVidroItemId, "Itens", "Ícone — Núcleo de Casca de Vidro.", "Textures/UI/Mocks/item_mock_white", AssetSlotKind.Icone2D),
+            S(VaelMoraIds.EscamaTrifasicaItemId, "Itens", "Ícone — Escama Trifásica.", "Textures/UI/Mocks/item_mock_white", AssetSlotKind.Icone2D),
+            S(VaelMoraIds.AmostraPlasmaEstelarItemId, "Itens", "Ícone — Amostra de Plasma Estelar.", "Textures/UI/Mocks/item_mock_white", AssetSlotKind.Icone2D),
+            S(VaelMoraIds.AmuletoCorrenteAbissalItemId, "Itens", "Ícone — Amuleto da Corrente Abissal.", "Textures/UI/Mocks/item_mock_white", AssetSlotKind.Icone2D),
+            S(VaelMoraIds.CristalCianoItemId, "Itens", "Ícone — Cristal Ciano.", "Textures/UI/Mocks/item_mock_white", AssetSlotKind.Icone2D),
+            // Áudio
+            S("sfx_estalo_vacuo", "Templo do Pêndulo", "Estalo grave de vácuo da troca de tempo.", Procedural, AssetSlotKind.Audio),
+            S("sfx_bracada", "Labirinto do Abismo", "Braçada (substitui passos na água).", Procedural, AssetSlotKind.Audio),
+            S("amb_subaquatico", "Labirinto do Abismo", "Ambiente subaquático.", Procedural, AssetSlotKind.Audio),
+            S("vo_slime_graves", "Abismo Submerso", "Graves profundos do Slime Cósmico.", Procedural, AssetSlotKind.Audio),
+        };
+
+        public static VaelMoraAssetSlot Get(string id) { foreach (var s in All) if (s.Id == id) return s; return null; }
+
+        public static string ToMarkdown()
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("# ASSET SLOTS — VAEL-MORA (3ª fase)");
+            sb.AppendLine();
+            sb.AppendLine("> Gerado de `Game/Assets/Scripts/Core/VaelMora/VaelMoraAssetSlots.cs` (fonte única). Para trocar um placeholder pela arte final,");
+            sb.AppendLine("> solte o arquivo em `Game/Assets/Resources/<Drop-in>` (FBX/Prefab para modelos, PNG para ícones, WAV/OGG para áudio) com **exatamente esse nome**.");
+            sb.AppendLine("> O jogo usa o drop-in automaticamente; sem ele, usa o placeholder da última coluna. Nada aqui foi feito com gerador de imagem de IA.");
+            sb.AppendLine();
+            sb.AppendLine("| # | Slot | Tipo | Zona | O que é esperado | Drop-in (Resources/…) | Placeholder atual |");
+            sb.AppendLine("| :-- | :-- | :-- | :-- | :-- | :-- | :-- |");
+            int i = 1;
+            foreach (var s in All)
+                sb.AppendLine($"| {i++} | `{s.Id}` | {s.Kind} | {s.Zone} | {s.ExpectedPt} | `{s.DropInResourcePath}` | {(s.Fallback == Procedural ? "procedural (gerado em código)" : "`" + s.Fallback + "`")} |");
+            return sb.ToString();
+        }
+    }
+}
