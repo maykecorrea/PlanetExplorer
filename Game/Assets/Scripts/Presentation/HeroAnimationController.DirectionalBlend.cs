@@ -57,6 +57,33 @@ namespace PlanetDiscover.Presentation
             return _root;
         }
 
+        private HumanoidFootPlanting _footPlanting;
+        public HumanoidFootPlanting FootPlanting => _footPlanting;
+
+        /// <summary>
+        /// Pés podem ficar presos? Só em pose parada (idle / guarda / bloqueio / agachado parado), sem golpe nem
+        /// ação temporizada, vivo, e sem o blend direcional ativo. Golpes com passo, esquivas e danças ficam livres.
+        /// </summary>
+        public bool FootPinAllowed
+        {
+            get
+            {
+                if (IsDead || _actionOverrideTimer > 0f || _timedActive || _dirRootWeight > 0.01f) return false;
+                switch (CurrentState)
+                {
+                    case HeroMotionState.IdleOrStop:
+                    case HeroMotionState.SoldierIdle:
+                    case HeroMotionState.MonsterIdle1:
+                    case HeroMotionState.MonsterIdle2:
+                    case HeroMotionState.BlockIdle:
+                    case HeroMotionState.CrouchIdle:
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+        }
+
         /// <summary>Pesos freeform direcionais (4 cardeais) para a direção local (x = direita, y = frente).</summary>
         public static void ComputeDirectionalWeights(Vector2 localDir, float[] w)
         {

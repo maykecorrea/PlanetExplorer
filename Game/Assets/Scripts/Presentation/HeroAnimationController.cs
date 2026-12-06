@@ -372,6 +372,7 @@ namespace PlanetDiscover.Presentation
                 _graph.Evaluate(step);
                 ApplyStanceBodyYawCorrection();
                 if (_idleDriver != null && _idleDriver.enabled) _idleDriver.ApplyNow(step);
+                if (_footPlanting != null && _footPlanting.enabled) _footPlanting.ApplyNow(step);
             }
         }
 
@@ -1400,6 +1401,7 @@ namespace PlanetDiscover.Presentation
             output.SetSourcePlayable(BuildDirectionalRoot());
             _graph.Play();
             _graphInitialized = true;
+            _footPlanting = HumanoidFootPlanting.Attach(this, _animator);
         }
 
         private static bool IsLoopingLocomotionState(HeroMotionState st)

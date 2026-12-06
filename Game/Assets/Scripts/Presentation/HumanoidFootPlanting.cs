@@ -1,0 +1,224 @@
+using System;
+using PlanetDiscover.Core.Monsters;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// IK de pés para humanoides (herói, aliados, NPCs, monstros Mixamo), aplicado DEPOIS do Animator e da camada de idle:
+    /// 1) Chão irregular: raio por pé (e no centro); o pé sobe/desce o desnível mantendo a altura animada do passo,
+    ///    a bacia desce o necessário para o pé mais baixo alcançar, o pé inclina com a normal (até 25°). Suavizado.
+    /// 2) Pés presos parado/girando no lugar (BipedFootPinPlanner): o pé apoiado não escorrega; quando a torção ou o
+    ///    afastamento passa do limite, aquele pé dá um passo (arco) — um por vez.
+    /// IK analítico de 2 ossos (coxa/canela) com o joelho no plano atual (sem flip). Barato: 3 raios por quadro e só
+    /// até <see cref="MaxDistanceFromCamera"/> m da câmera e com o corpo visível (fora disso não faz nada).
+    /// </summary>
+    [DefaultExecutionOrder(1100)] // depois do CharacterIdlePersonalityDriver (1000), que reescreve a pose humana
+    [DisallowMultipleComponent]
+    public sealed class HumanoidFootPlanting : MonoBehaviour
+    {
+        public const float MaxDistanceFromCamera = 35f;
+        public const float MaxTiltDeg = 25f;
+        public const float PinMaxBodySpeed = 0.15f;
+
+        /// <summary>Amostrador de chão da cena (x, z) → y ou NaN; nulo = física (colliders).</summary>
+        public static Func<float, float, float> GlobalGroundSampler;
+        /// <summary>Liga/desliga tudo (diagnóstico / capturas antes-depois).</summary>
+        public static bool GloballyEnabled = true;
+
+        public bool GroundAdaptEnabled = true;
+        public bool PinEnabled = true;
+
+        private HeroAnimationController _anim;
+        private Animator _animator;
+        private Transform _root, _hips;
+        private readonly Transform[] _upper = new Transform[2], _lower = new Transform[2], _foot = new Transform[2], _toes = new Transform[2];
+        private BipedFootPinPlanner _planner;
+        private readonly GaitVec[] _desired = new GaitVec[2];
+        private readonly float[] _desiredYaw = new float[2];
+        private readonly float[] _offset = new float[2];
+        private readonly Vector3[] _normal = { Vector3.up, Vector3.up };
+        private float _pelvis, _pinWeight;
+        private Vector3 _lastRootPos;
+        private bool _hasLast;
+        private float _bodySpeed;
+        private Renderer[] _renderers;
+        private static readonly RaycastHit[] Hits = new RaycastHit[8];
+        private static Camera _cam; private static int _camFrame = -1;
+
+        public float PelvisOffset => _pelvis;
+        public float PinWeight => _pinWeight;
+        public BipedFootPinPlanner Planner => _planner;
+        public bool LastFrameSkippedByCulling { get; private set; }
+        public Transform FootBone(int i) => _foot[i];
+        public Transform ToeBone(int i) => _toes[i] != null ? _toes[i] : _foot[i];
+        public bool IsFootPinned(int i) => _planner != null && _planner.Active && !_planner.IsSwinging(i) && _pinWeight > 0.99f;
+
+        public static HumanoidFootPlanting Attach(HeroAnimationController anim, Animator animator)
+        {
+            if (anim == null || animator == null || !animator.isHuman) return null;
+            var fp = animator.GetComponent<HumanoidFootPlanting>();
+            if (fp == null) fp = animator.gameObject.AddComponent<HumanoidFootPlanting>();
+            fp.Init(anim, animator);
+            return fp.IsValid ? fp : null;
+        }
+
+        public bool IsValid => _hips != null && _foot[0] != null && _foot[1] != null && _upper[0] != null && _lower[1] != null;
+
+        private void Init(HeroAnimationController anim, Animator animator)
+        {
+            _anim = anim; _animator = animator; _root = anim.transform;
+            _hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            _upper[0] = animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg); _upper[1] = animator.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+            _lower[0] = animator.GetBoneTransform(HumanBodyBones.LeftLowerLeg); _lower[1] = animator.GetBoneTransform(HumanBodyBones.RightLowerLeg);
+            _foot[0] = animator.GetBoneTransform(HumanBodyBones.LeftFoot); _foot[1] = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+            _toes[0] = animator.GetBoneTransform(HumanBodyBones.LeftToes); _toes[1] = animator.GetBoneTransform(HumanBodyBones.RightToes);
+            _renderers = animator.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            _planner = new BipedFootPinPlanner(Mathf.Max(0.3f, anim.CharacterHipsHeightMeters));
+            _hasLast = false;
+        }
+
+        private void LateUpdate()
+        {
+            if (!Application.isPlaying || _anim == null) return;
+            ApplyNow(_anim.UseUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime);
+        }
+
+        public void ResetState() { _planner?.Release(); _pelvis = 0f; _pinWeight = 0f; _hasLast = false; _offset[0] = _offset[1] = 0f; }
+
+        public void ApplyNow(float dt)
+        {
+            if (!GloballyEnabled || !IsValid || dt <= 0f) return;
+            if (Culled()) { LastFrameSkippedByCulling = true; ResetState(); return; }
+            LastFrameSkippedByCulling = false;
+            float hipH = Mathf.Max(0.3f, _anim.CharacterHipsHeightMeters);
+            _planner.HipHeight = hipH;
+
+            Vector3 rootPos = _root.position;
+            if (_hasLast)
+            {
+                Vector3 d = rootPos - _lastRootPos; d.y = 0f;
+                float v = d.magnitude / dt;
+                if (v > 25f) ResetState(); // teleporte
+                else _bodySpeed = Mathf.Lerp(_bodySpeed, v, Mathf.Clamp01(dt * 20f));
+            }
+            _lastRootPos = rootPos; _hasLast = true;
+
+            Vector3 up = Vector3.up;
+            // 1) chão: desnível de cada pé em relação ao centro
+            float gc = 0f;
+            bool ground = GroundAdaptEnabled && TrySampleGround(rootPos, hipH, out gc, out _);
+            for (int i = 0; i < 2; i++)
+            {
+                float target = 0f; Vector3 n = Vector3.up;
+                if (ground && TrySampleGround(_foot[i].position, hipH, out float gi, out n))
+                    target = Mathf.Clamp(gi - gc, -0.35f * hipH, 0.35f * hipH);
+                _offset[i] = Mathf.Lerp(_offset[i], target, Mathf.Clamp01(dt * 14f));
+                _normal[i] = Vector3.Slerp(_normal[i], n, Mathf.Clamp01(dt * 12f));
+            }
+            float pelvisTarget = Mathf.Min(0f, Mathf.Min(_offset[0], _offset[1]));
+            _pelvis = Mathf.Lerp(_pelvis, pelvisTarget, Mathf.Clamp01(dt * 10f));
+
+            // 2) pés presos (parado / girando no lugar)
+            bool pin = PinEnabled && _anim.FootPinAllowed && _bodySpeed < PinMaxBodySpeed;
+            _pinWeight = Mathf.MoveTowards(_pinWeight, pin ? 1f : 0f, dt / 0.12f);
+            for (int i = 0; i < 2; i++)
+            {
+                Vector3 p = _foot[i].position;
+                _desired[i] = new GaitVec(p.x, p.y, p.z);
+                _desiredYaw[i] = FootYaw(i);
+            }
+            _planner.Step(dt, _desired, _desiredYaw, pin || _pinWeight > 0f);
+
+            if (Mathf.Abs(_pelvis) < 1e-4f && _pinWeight <= 0f && Mathf.Abs(_offset[0]) < 1e-4f && Mathf.Abs(_offset[1]) < 1e-4f)
+                return; // nada a corrigir (chão plano andando)
+
+            // pose animada dos pés antes de mexer na bacia
+            var animFoot = new Vector3[2]; var animRot = new Quaternion[2];
+            for (int i = 0; i < 2; i++) { animFoot[i] = _foot[i].position; animRot[i] = _foot[i].rotation; }
+            _hips.position += up * _pelvis;
+
+            for (int i = 0; i < 2; i++)
+            {
+                var o = _planner.Foot(i);
+                Vector3 pinned = new Vector3(o.X, animFoot[i].y, o.Z);
+                Vector3 target = Vector3.Lerp(animFoot[i], pinned, _pinWeight);
+                target.y = animFoot[i].y + _offset[i] + _planner.Lift(i) * _pinWeight;
+                Quaternion rot = animRot[i];
+                float yawDelta = BipedFootPinPlanner.DeltaAngle(_desiredYaw[i], _planner.FootYaw(i)) * _pinWeight;
+                rot = Quaternion.AngleAxis(yawDelta, up) * rot;
+                Quaternion tilt = Quaternion.FromToRotation(up, _normal[i]);
+                float ang = Quaternion.Angle(Quaternion.identity, tilt);
+                if (ang > MaxTiltDeg) tilt = Quaternion.Slerp(Quaternion.identity, tilt, MaxTiltDeg / ang);
+                rot = tilt * rot;
+                SolveTwoBone(_upper[i], _lower[i], _foot[i], target);
+                _foot[i].rotation = rot;
+            }
+        }
+
+        private float FootYaw(int i)
+        {
+            Vector3 f = _toes[i] != null ? _toes[i].position - _foot[i].position : _root.forward;
+            f.y = 0f;
+            if (f.sqrMagnitude < 1e-6f) f = _root.forward;
+            return Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
+        }
+
+        private bool Culled()
+        {
+            if (Time.frameCount != _camFrame) { _cam = Camera.main; _camFrame = Time.frameCount; }
+            if (!Application.isPlaying || _cam == null) return false;
+            if ((_cam.transform.position - _root.position).sqrMagnitude > MaxDistanceFromCamera * MaxDistanceFromCamera) return true;
+            if (_renderers != null && _renderers.Length > 0)
+            {
+                foreach (var r in _renderers) if (r != null && r.isVisible) return false;
+                return true;
+            }
+            return false;
+        }
+
+        private bool TrySampleGround(Vector3 p, float hipH, out float y, out Vector3 normal)
+        {
+            normal = Vector3.up; y = 0f;
+            if (GlobalGroundSampler != null)
+            {
+                float s = GlobalGroundSampler(p.x, p.z);
+                if (!float.IsNaN(s)) { y = s; return true; }
+            }
+            float up = 0.6f * hipH, len = 1.4f * hipH;
+            int n = Physics.RaycastNonAlloc(new Vector3(p.x, p.y + up, p.z), Vector3.down, Hits, up + len, ~0, QueryTriggerInteraction.Ignore);
+            float best = float.MaxValue; bool found = false;
+            for (int k = 0; k < n; k++)
+            {
+                var h = Hits[k];
+                if (h.collider == null || h.collider.transform.IsChildOf(_root)) continue;
+                if (h.normal.y < 0.45f) continue; // parede, não piso
+                if (h.collider.GetComponentInParent<HeroAnimationController>() != null) continue;
+                if (h.distance < best) { best = h.distance; y = h.point.y; normal = h.normal; found = true; }
+            }
+            return found;
+        }
+
+        /// <summary>IK analítico de 2 ossos: mantém o plano do joelho atual e leva o pé ao alvo (alcance limitado).</summary>
+        public static void SolveTwoBone(Transform a, Transform b, Transform c, Vector3 target)
+        {
+            Vector3 ap = a.position, bp = b.position, cp = c.position;
+            float lab = (bp - ap).magnitude, lcb = (cp - bp).magnitude;
+            if (lab < 1e-4f || lcb < 1e-4f) return;
+            float lat = Mathf.Clamp((target - ap).magnitude, Mathf.Abs(lab - lcb) + 1e-3f, lab + lcb - 1e-3f);
+            float ac_ab0 = Mathf.Acos(Mathf.Clamp(Vector3.Dot((cp - ap).normalized, (bp - ap).normalized), -1f, 1f));
+            float ba_bc0 = Mathf.Acos(Mathf.Clamp(Vector3.Dot((ap - bp).normalized, (cp - bp).normalized), -1f, 1f));
+            float ac_ab1 = Mathf.Acos(Mathf.Clamp((lcb * lcb - lab * lab - lat * lat) / (-2f * lab * lat), -1f, 1f));
+            float ba_bc1 = Mathf.Acos(Mathf.Clamp((lat * lat - lab * lab - lcb * lcb) / (-2f * lab * lcb), -1f, 1f));
+            Vector3 axis = Vector3.Cross(cp - ap, bp - ap);
+            if (axis.sqrMagnitude < 1e-8f) axis = Vector3.Cross(cp - ap, a.forward);
+            if (axis.sqrMagnitude < 1e-8f) axis = Vector3.right;
+            axis.Normalize();
+            a.rotation = Quaternion.AngleAxis((ac_ab1 - ac_ab0) * Mathf.Rad2Deg, axis) * a.rotation;
+            b.rotation = Quaternion.AngleAxis((ba_bc1 - ba_bc0) * Mathf.Rad2Deg, axis) * b.rotation;
+            Vector3 cNow = c.position - a.position, want = target - a.position;
+            if (cNow.sqrMagnitude > 1e-8f && want.sqrMagnitude > 1e-8f)
+                a.rotation = Quaternion.FromToRotation(cNow, want) * a.rotation;
+        }
+    }
+}
