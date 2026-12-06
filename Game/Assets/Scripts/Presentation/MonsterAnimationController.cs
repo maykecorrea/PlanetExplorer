@@ -157,6 +157,8 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>Velocidade (m/s) em que o Walk não patina a 1,0x. ≤0 = estimada pela altura do bicho e duração do clip.</summary>
         public float NativeWalkSpeed { get; set; } = -1f;
+        /// <summary>true = NativeWalkSpeed veio da medida do clip (não da estimativa).</summary>
+        public bool NativeWalkMeasured { get; private set; }
         public LocalMoveDirection LastLocalMoveDirection { get; private set; }
         public float CurrentLoopSpeed { get; private set; } = 1f;
 
@@ -186,6 +188,8 @@ namespace PlanetDiscover.Presentation
             float len = st != null && st.clip != null ? Mathf.Max(0.2f, st.clip.length) : 1f;
             float h = 1.6f;
             if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(transform, out Bounds b)) h = Mathf.Max(0.3f, b.size.y);
+            // passada medida do clip (MonsterStrideTable); a heurística 0,8 × altura por ciclo só se não foi medido
+            if (st != null && MonsterStrideTable.TryGetNativeSpeed(st.clip, h, out float measured)) { NativeWalkSpeed = measured; NativeWalkMeasured = true; return measured; }
             NativeWalkSpeed = 0.8f * h / len;
             return NativeWalkSpeed;
         }

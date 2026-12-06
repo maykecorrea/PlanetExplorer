@@ -559,7 +559,7 @@ namespace PlanetDiscover.Presentation
             pet.IdleTimer = 0f;
             pet.State = PetLocomotionState.Run;
             if (pet.Def.Kind == PetMotionKind.QuadrupedAnimated)
-                PlayClip(pet, "Run", Mathf.Clamp(runSpeed / Mathf.Max(0.5f, pet.Def.RunAnimRefSpeed), 0.9f, 1.5f), 0f);
+                PlayClip(pet, "Run", Mathf.Clamp(runSpeed / Mathf.Max(0.5f, RefSpeed(pet, "Run", pet.Def.RunAnimRefSpeed)), 0.9f, 1.5f), 0f);
             ApplyTransform(pet, 0f);
         }
 
@@ -796,9 +796,9 @@ namespace PlanetDiscover.Presentation
             pet.State = loco;
             if (loco == PetLocomotionState.Walk)
                 // passada casada (piso 0,30x): o piso antigo 0,6x/0,75x fazia o cão patinar devagar/no início da corrida
-                PlayClip(pet, "Walk", PlanetDiscover.Core.Monsters.LocomotionGaitRules.StrideMatchedPlayback(speed, def.WalkAnimRefSpeed), 0.2f);
+                PlayClip(pet, "Walk", PlanetDiscover.Core.Monsters.LocomotionGaitRules.StrideMatchedPlayback(speed, RefSpeed(pet, "Walk", def.WalkAnimRefSpeed)), 0.2f);
             else
-                PlayClip(pet, "Run", PlanetDiscover.Core.Monsters.LocomotionGaitRules.StrideMatchedPlayback(speed, def.RunAnimRefSpeed), 0.2f);
+                PlayClip(pet, "Run", PlanetDiscover.Core.Monsters.LocomotionGaitRules.StrideMatchedPlayback(speed, RefSpeed(pet, "Run", def.RunAnimRefSpeed)), 0.2f);
         }
 
         private void UpdateRover(PetInstance pet, float speed, float dt)
@@ -872,6 +872,15 @@ namespace PlanetDiscover.Presentation
                 pet.CurrentClip = state.name;
             }
             return state.length / Mathf.Max(0.05f, speed);
+        }
+
+        /// <summary>Velocidade do clip a 1,0x: medida (MonsterStrideTable × altura do pet) ou o valor do roster.</summary>
+        private static float RefSpeed(PetInstance pet, string shortName, float fallback)
+        {
+            if (pet.Anim == null) return fallback;
+            var st = FindState(pet.Anim, shortName);
+            if (st != null && MonsterStrideTable.TryGetNativeSpeed(st.clip, pet.Def.TargetHeight, out float v)) return v;
+            return fallback;
         }
 
         private static AnimationState FindState(Animation anim, string shortName)
