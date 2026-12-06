@@ -28,6 +28,7 @@ namespace PlanetDiscover.Presentation
             { "MechanicalHydra_Mesh#20262|Walk@1625", 0.1001f }, // Models/Monsters/monster_mechanical_dragon (C)
             { "Pug#1389|Run@542", 3.9446f }, // Models/Pets/pet_pug (A+B+C)
             { "Pug#1389|Walk@1042", 1.1157f }, // Models/Pets/pet_pug (A+B+C)
+            { "RaeTheRedPanda#4991|Walk@833", 9.2716f }, // Models/Monsters/monster_mecha_raccoon (R4 B+C+D B=9.379,C=9.147,D=9.289)
             { "crown_n_horns#2452|Walk@1625", 0.4690f }, // Models/Monsters/monster_abyssal_paladin (A+B)
             { "model#35669|Armature|lizard_000000_Armature@333", 3.2240f }, // Models/KharDun/boss_colosso_caranguejo_cosmico (C(named feet))
             { "model#35669|Armature|lizard_000002_Armature@500", 2.8022f }, // Models/KharDun/boss_colosso_caranguejo_cosmico (C(named feet) vs B=1.308)

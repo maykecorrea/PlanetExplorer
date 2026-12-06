@@ -190,16 +190,33 @@ namespace PlanetDiscover.EditorTools
                 // pé deslizando borra
                 // em batch o SkinnedMeshRenderer não reskina para o render a cada SampleAnimation (o quadro saía igual):
                 // renderiza uma cópia assada (BakeMesh) por quadro num MeshRenderer
-                var proxies = new List<(SkinnedMeshRenderer smr, Mesh mesh)>();
+                var proxies = new List<(SkinnedMeshRenderer smr, Mesh mesh, bool withScale)>();
                 foreach (var sk in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                 {
                     if (sk.sharedMesh == null) continue;
-                    var px = new GameObject(sk.name + "_bake"); px.transform.SetParent(sk.transform, false);
+                    // proxy na raiz da cena com vértices em MUNDO; qual matriz usar (com/sem a escala do SMR) é decidido pela
+                    // altura que bate com a da malha medida para a varredura (h)
+                    var probe = new Mesh(); sk.BakeMesh(probe, true); var pv = probe.vertices; UnityEngine.Object.DestroyImmediate(probe);
+                    float HeightWith(Matrix4x4 m) { float a = float.MaxValue, b = float.MinValue; foreach (var v in pv) { float y = m.MultiplyPoint3x4(v).y; a = Mathf.Min(a, y); b = Mathf.Max(b, y); } return b - a; }
+                    float hs = HeightWith(sk.transform.localToWorldMatrix), hn = HeightWith(Matrix4x4.TRS(sk.transform.position, sk.transform.rotation, Vector3.one));
+                    bool withScale = Mathf.Abs(Mathf.Log(Mathf.Max(1e-4f, hs) / h)) <= Mathf.Abs(Mathf.Log(Mathf.Max(1e-4f, hn) / h));
+                    var px = new GameObject(sk.name + "_bake");
                     var mesh = new Mesh(); px.AddComponent<MeshFilter>().sharedMesh = mesh;
                     px.AddComponent<MeshRenderer>().sharedMaterials = sk.sharedMaterials;
-                    // BakeMesh(useScale=true) já traz a escala do SMR: o proxy anula a escala herdada
-                    var ls = sk.transform.lossyScale; px.transform.localScale = new Vector3(1f / Mathf.Max(1e-6f, ls.x), 1f / Mathf.Max(1e-6f, ls.y), 1f / Mathf.Max(1e-6f, ls.z));
-                    sk.enabled = false; proxies.Add((sk, mesh));
+                    sk.enabled = false; proxies.Add((sk, mesh, withScale));
+                }
+                var bakeTmp = new Mesh();
+                void BakeAll()
+                {
+                    foreach (var (sk, mesh, withScale) in proxies)
+                    {
+                        sk.BakeMesh(bakeTmp, true);
+                        var m = withScale ? sk.transform.localToWorldMatrix : Matrix4x4.TRS(sk.transform.position, sk.transform.rotation, Vector3.one);
+                        var vs = bakeTmp.vertices; for (int i = 0; i < vs.Length; i++) vs[i] = m.MultiplyPoint3x4(vs[i]);
+                        mesh.Clear(); mesh.indexFormat = bakeTmp.indexFormat; mesh.vertices = vs; mesh.normals = bakeTmp.normals; mesh.uv = bakeTmp.uv;
+                        mesh.subMeshCount = bakeTmp.subMeshCount; for (int sm = 0; sm < bakeTmp.subMeshCount; sm++) mesh.SetTriangles(bakeTmp.GetTriangles(sm), sm);
+                        mesh.RecalculateBounds();
+                    }
                 }
                 foreach (float fac in SheetFactors)
                 {
@@ -210,7 +227,7 @@ namespace PlanetDiscover.EditorTools
                         float t = clip.length * f / Sheet;
                         go.transform.position = fwd * (v * t);
                         clip.SampleAnimation(go, t);
-                        foreach (var (sk, mesh) in proxies) sk.BakeMesh(mesh, true);
+                        BakeAll();
                         _cam.transform.position = mid + new Vector3(h * 2.4f, h * 0.55f, 0f);
                         _cam.transform.LookAt(mid + Vector3.up * h * 0.3f);
                         _cam.Render();
@@ -223,7 +240,11 @@ namespace PlanetDiscover.EditorTools
                     }
                 }
             }
-            finally { UnityEngine.Object.DestroyImmediate(go); }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+                foreach (var g in UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None)) if (g != null && g.name.EndsWith("_bake")) UnityEngine.Object.DestroyImmediate(g.gameObject);
+            }
         }
     }
 }
