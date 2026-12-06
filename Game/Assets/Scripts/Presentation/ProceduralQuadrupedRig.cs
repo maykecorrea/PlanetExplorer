@@ -51,6 +51,7 @@ namespace PlanetDiscover.Presentation
         private float _footYOffsetFromWrapper;
         private float _diagTimer;
         private bool _needReset = true;
+        private Vector3 _lastRootPos; private bool _rootSeen;
         private bool _boundsExpanded;
         private Transform _bodyBone;
         private float _crouch;
@@ -66,7 +67,7 @@ namespace PlanetDiscover.Presentation
         private readonly Quaternion[] _footClipRot = new Quaternion[MaxLegs], _footRestYawRel = new Quaternion[MaxLegs];
         public const float SkeletalRunCrouchFrac = 0.30f;
         private readonly Quaternion[] _footRestRel = new Quaternion[MaxLegs];
-        private Vector3 _pelvisSet = new Vector3(float.NaN, 0f, 0f); private float _pelvisCrouch;
+        private Vector3 _pelvisSetLocal = new Vector3(float.NaN, 0f, 0f), _pelvisPreLocal; // espaço do pai da pelve (a raiz anda/gira)
         public static readonly string[] SkeletonLegPrefix = { "Leg_FL", "Leg_FR", "Leg_BL", "Leg_BR" };
         private readonly RaycastHit[] _hits = new RaycastHit[8];
 
@@ -340,9 +341,12 @@ namespace PlanetDiscover.Presentation
                 {
                     // se o clip não reescreveu a pelve desde o último quadro (pausado/sem avaliação), desfaz o abaixamento
                     // anterior antes de aplicar o novo, senão ele acumula e a bacia afunda
-                    if ((_bodyBone.position - _pelvisSet).sqrMagnitude < 1e-10f) _bodyBone.position += Vector3.up * _pelvisCrouch;
+                    // comparado no espaço LOCAL: em mundo a raiz andando/girando mudava a posição e o abaixamento
+                    // acumulava a cada quadro (em Play a besta afundava até deitar na corrida)
+                    if ((_bodyBone.localPosition - _pelvisSetLocal).sqrMagnitude < 1e-10f) _bodyBone.localPosition = _pelvisPreLocal;
+                    _pelvisPreLocal = _bodyBone.localPosition;
                     _bodyBone.position -= Vector3.up * _crouch;
-                    _pelvisSet = _bodyBone.position; _pelvisCrouch = _crouch;
+                    _pelvisSetLocal = _bodyBone.localPosition;
                 }
             }
             else if (_bodyBone != null) _bodyBone.position = _meshT.position - Vector3.up * _crouch;
@@ -352,6 +356,11 @@ namespace PlanetDiscover.Presentation
                 _homes[c] = new GaitVec(hipW.x, SampleGround(hipW), hipW.z);
             }
             float bodyYaw = BodyYaw();
+            // teleporte = a RAIZ (wrapper) pulou; o recuo de golpe só mexe o corpo (casas) e não replanta as 4 patas
+            Vector3 rootP = transform.position;
+            if (_rootSeen) { Vector3 rd = rootP - _lastRootPos; rd.y = 0f; if (rd.magnitude / dt > QuadrupedFootPlanner.TeleportSpeed) _needReset = true; }
+            _lastRootPos = rootP; _rootSeen = true;
+            Planner.TeleportFromHomes = false;
             if (_needReset) { Planner.Reset(_homes); _needReset = false; for (int c = 0; c < _n; c++) { _prevFoot[c] = ToV(_homes[c]); _prevPlanted[c] = true; _footYaw[c] = bodyYaw; } }
             else Planner.Step(dt, _homes, new GaitVec(bodyVelocity.x, 0f, bodyVelocity.z));
 

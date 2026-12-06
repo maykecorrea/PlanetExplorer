@@ -42,6 +42,7 @@ namespace PlanetDiscover.Core.Monsters
         public const float MagmaBarrageBurnChance = 0.55f;
 
         public const float HitReactSeconds = 0.26f;
+        public const float HitAttackSeconds = 0.05f;
         public const float DeathSeconds = 1.15f;
 
         private static bool Has(string s, string part) =>
@@ -135,7 +136,9 @@ namespace PlanetDiscover.Core.Monsters
             // Recuo ao receber golpe
             if (hitT >= 0f && hitT < HitReactSeconds)
             {
-                float u = 1f - Clamp01(hitT / HitReactSeconds);
+                // entra em 0,05 s (antes: tranco de 0,29 m num quadro só — o corpo "pulava" e as patas eram replantadas)
+                float u = hitT < HitAttackSeconds ? Smooth01(hitT / HitAttackSeconds)
+                    : 1f - Clamp01((hitT - HitAttackSeconds) / (HitReactSeconds - HitAttackSeconds));
                 p.ForwardOffset -= 0.22f * s * u;
                 p.PitchDeg -= 12f * u;
                 p.RollDeg += 11f * u;
@@ -157,6 +160,7 @@ namespace PlanetDiscover.Core.Monsters
         }
 
         private static float Clamp01(float v) => v < 0f ? 0f : (v > 1f ? 1f : v);
+        private static float Smooth01(float v) { v = Clamp01(v); return v * v * (3f - 2f * v); }
     }
 
     public enum EnemyPriorityTargetKind

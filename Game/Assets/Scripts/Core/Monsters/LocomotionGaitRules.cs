@@ -163,6 +163,9 @@ namespace PlanetDiscover.Core.Monsters
         public float DutyForSpeed(float speed) => Clamp(DutyFactor - 0.035f * speed, 0.38f, DutyFactor);
         /// <summary>Casa andando mais rápido que isso por quadro = teleporte (replanta sem passos).</summary>
         public const float TeleportSpeed = 25f;
+        /// <summary>false = quem usa o planner detecta o teleporte pela raiz (o rig de Unity): um tranco do corpo
+        /// (recuo de golpe) move as casas rápido sem a raiz ter teleportado — os pés apoiados ficam, a perna absorve.</summary>
+        public bool TeleportFromHomes { get; set; } = true;
 
         private readonly GaitVec[] _planted = new GaitVec[MaxLegs];
         private readonly GaitVec[] _foot = new GaitVec[MaxLegs];
@@ -264,7 +267,7 @@ namespace PlanetDiscover.Core.Monsters
                 _prevHomes[i] = homes[i];
                 homeSpeedMax = Math.Max(homeSpeedMax, hv.FlatLength);
             }
-            if (homeSpeedMax > TeleportSpeed) { Reset(homes); return; } // teleporte/respawn: replanta
+            if (TeleportFromHomes && homeSpeedMax > TeleportSpeed) { Reset(homes); return; } // teleporte/respawn: replanta
             HomeSpeedMax = homeSpeedMax;
             float speed = Math.Max(velocity.FlatLength, homeSpeedMax);
             float stride = StrideForSpeed(speed);
