@@ -130,6 +130,7 @@ namespace PlanetDiscover.Editor
             var drv = hero.GetComponentInChildren<PlanetDiscover.Presentation.CharacterIdlePersonalityDriver>();
             if (drv != null) sb.Append($"gshift={drv.LastGroundShiftMeters:F4} restFoot={drv.RestFootHeightMeters:F4} ");
             sb.Append($"humanScale={a.humanScale:F4} footBottomL={a.leftFeetBottomHeight:F4} footBottomR={a.rightFeetBottomHeight:F4} applyRM={a.applyRootMotion} animLocal={V(a.transform.localPosition)} animLossy={a.transform.lossyScale.y:F4} ");
+            foreach (var smr in hero.GetComponentsInChildren<SkinnedMeshRenderer>(true)) { sb.Append($"smr={smr.name}:{smr.transform.lossyScale.x:F4}:{smr.bounds.size.y:F3} "); break; }
             sb.Append($"rhand={V(L(rh.position))} rhandRight={V(D(rh.right))} rhandUp={V(D(rh.up))} rhandFwd={V(D(rh.forward))} lhand={V(L(a.GetBoneTransform(HumanBodyBones.LeftHand).position))} ");
             var w = rh.Find("EquippedWeapon_R");
             if (w != null)
