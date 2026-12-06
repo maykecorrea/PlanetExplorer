@@ -445,6 +445,33 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void DreamAssetSlots_FallBackToPlaceholders_AndResolveTierFirst()
+        {
+            DreamAssetSlots.Reset();
+            DreamBudget.RunSync(DreamAssetSlots.Preload(DreamTier.Pesadelo));
+            var ph = new Material(Shader.Find("Hidden/InternalErrorShader"));
+            try
+            {
+                // sem arte do Mayke no repo: tudo cai no placeholder
+                Assert.AreSame(ph, DreamAssetSlots.Mat("Isle", ph));
+                Assert.IsNull(DreamAssetSlots.Model("IslandA"));
+                Assert.IsNull(DreamAssetSlots.Prop("OrbitStone_3"));
+                Assert.IsNull(DreamAssetSlots.Sky());
+                var c = new List<string>(DreamAssetSlots.Candidates("Models", "Cocoon", DreamTier.Lucido));
+                Assert.AreEqual("DreamAssets/Models/Lucido/Cocoon", c[0], "variante da fase vence");
+                Assert.AreEqual("DreamAssets/Models/Cocoon", c[1]);
+                // todo slot de modelo tem placeholder no kit
+                DreamBudget.RunSync(DreamKit.Load());
+                foreach (var slot in DreamAssetSlots.ModelSlots) Assert.IsTrue(DreamKit.Has(slot), "placeholder ausente: " + slot);
+                // o mundo continua montando com o registro vazio
+                var root = new GameObject("SlotsTestRoot");
+                try { Assert.IsNotNull(DreamWorldBuilder.Build(root.transform, DreamTier.Errante, 0)); }
+                finally { Object.DestroyImmediate(root); DreamMaterials.ReleaseAll(); }
+            }
+            finally { Object.DestroyImmediate(ph); DreamAssetSlots.Reset(); }
+        }
+
+        [Test]
         public void LoadingSceneReadyGate_HoldsUntilReleased()
         {
             var owner = new object();
