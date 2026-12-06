@@ -410,7 +410,7 @@ namespace PlanetDiscover.Presentation
             Add("luminar", Parado, 0.8f, 0.05f, "Luminar (A Sacerdotisa): cajado em pé, queixo erguido, respiração lenta").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.BreathPeriod = 5.4f; c.SwayAmount = 0.012f; c.HeadLookAmount = 0.03f; })
                 .Heroic(1.0f);
-            MakeAuthored(_map["luminar"], "Idle_Authored_luminar", new UnityEngine.Vector3(0.3130f, 0.2160f, 0.0241f), 0.0f,
+            MakeAuthored(_map["luminar"], "Idle_Authored_luminar", new UnityEngine.Vector3(0.2700f, 0.1863f, 0.0208f), 0.0f,
                 "Luminar (A Sacerdotisa): cajado em pé ao lado, queixo erguido, braço livre sereno pendente")
                 .HandTargets(
                     new UnityEngine.Vector3(0.2971f, 0.9592f, -0.0340f), new UnityEngine.Vector3(0.0448f, -0.6130f, 0.7888f), new UnityEngine.Vector3(-0.9877f, 0.0912f, 0.1269f),
