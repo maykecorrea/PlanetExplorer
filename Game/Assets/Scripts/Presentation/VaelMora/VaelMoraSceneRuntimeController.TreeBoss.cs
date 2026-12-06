@@ -158,7 +158,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case TreeEventKind.WaveStart:
                 {
                     float x0 = -e.Value * AncestralTreeFight.ArenaRadius;
-                    v.Spawn("tree_tide_splash", TreeW(x0, 0f, 1.5f), 6f, acid, 0.8f, TreeVfx.Facing.Billboard, 1.2f);
+                    v.SpawnFlipbook(TreeVfx.TideSplashFrames, TreeW(x0, 0f, 1.5f), 6f, acid, 0.8f, TreeVfx.Facing.Billboard, 1.2f);
                     var w = v.SpawnBeam("tree_tide_wave", TreeW(x0, -AncestralTreeFight.ArenaRadius, 0.9f), TreeW(x0, AncestralTreeFight.ArenaRadius, 0.9f), 2.2f, acid, AncestralTreeFight.ArenaRadius * 2f / AncestralTreeFight.WaveSpeed, 1.3f);
                     _treeWaveFx.Add(new KeyValuePair<TreeVfx.Fx, int>(w, (int)e.Value));
                     break;
@@ -190,16 +190,18 @@ namespace PlanetDiscover.Presentation.VaelMora
                     break;
                 }
                 case TreeEventKind.SpearWarn:
-                    // sombra cristalina da lança + anel de brilho, 1,2 s antes
-                    v.Spawn("tree_esp_reticle", p, AncestralTreeFight.SpearRadius * 2.4f, gold, e.Value, TreeVfx.Facing.Ground, 1.1f).UvFrom = 1.5f;
-                    var sh = v.Spawn(TreeVfx.SpearSlot, p, 1.2f, new Color(0.6f, 0.9f, 0.85f), e.Value, TreeVfx.Facing.Ground, 0.5f); sh.Aspect = 3.6f;
-                    break;
-                case TreeEventKind.SpearImpact:
                 {
-                    var s = v.Spawn(TreeVfx.SpearSlot, TreeW(e.X, e.Z, 3.2f), 1.8f, glass, 0.6f, TreeVfx.Facing.Billboard, 1.6f); s.Aspect = 3.6f;
-                    v.Spawn("tree_esp_dust", TreeW(e.X, e.Z, 1f), 3f, glass, 0.8f, TreeVfx.Facing.Billboard, 0.8f);
+                    // sombra cristalina da lança + anel de aviso no chão, 1,2 s antes (leitura da copa alta)
+                    v.Spawn(TreeVfx.SpearWarnSlot, p, AncestralTreeFight.SpearRadius * 2.4f, gold, e.Value, TreeVfx.Facing.Ground, 1.1f).UvFrom = 1.5f;
+                    var sh = v.Spawn(TreeVfx.SpearSlot, p, 1.1f, new Color(0.6f, 0.9f, 0.85f), e.Value, TreeVfx.Facing.Ground, 0.5f); sh.Aspect = TreeVfx.SpearAspect;
+                    var fall = v.Spawn(TreeVfx.SpearSlot, TreeW(e.X, e.Z, 22f), 2.2f, glass, e.Value, TreeVfx.Facing.Billboard, 1.3f); fall.Aspect = TreeVfx.SpearAspect;
+                    _treeSpearFx.Add(new KeyValuePair<TreeVfx.Fx, Vector3>(fall, TreeW(e.X, e.Z, 2f)));
                     break;
                 }
+                case TreeEventKind.SpearImpact:
+                    v.Spawn(TreeVfx.SpearShatterSlot, TreeW(e.X, e.Z, 2.2f), 5f, glass, 0.6f, TreeVfx.Facing.Billboard, 1.6f);
+                    v.Spawn("tree_esp_dust", TreeW(e.X, e.Z, 1f), 3f, glass, 0.8f, TreeVfx.Facing.Billboard, 0.8f);
+                    break;
                 case TreeEventKind.CoreOpen:
                     v.Spawn("tree_esp_core", TreeW(0f, 0f, 6f), 9f, gold, e.Value, TreeVfx.Facing.Billboard, 1.6f);
                     v.Spawn("tree_esp_supernova", TreeW(0f, 0f, 6f), 14f, gold, 0.9f, TreeVfx.Facing.Billboard, 1.8f);
@@ -213,9 +215,17 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private readonly List<KeyValuePair<TreeVfx.Fx, int>> _treeWaveFx = new List<KeyValuePair<TreeVfx.Fx, int>>();
 
+        private readonly List<KeyValuePair<TreeVfx.Fx, Vector3>> _treeSpearFx = new List<KeyValuePair<TreeVfx.Fx, Vector3>>();
+
         private void LateUpdateTreeWaves()
         {
             if (TreeFight == null) return;
+            for (int i = _treeSpearFx.Count - 1; i >= 0; i--)
+            {
+                var fx = _treeSpearFx[i].Key; if (fx == null || !fx.Alive) { _treeSpearFx.RemoveAt(i); continue; }
+                float k = Mathf.Clamp01(fx.Age / Mathf.Max(1e-3f, fx.Life)); var end = _treeSpearFx[i].Value;
+                fx.T.position = Vector3.Lerp(end + Vector3.up * 20f, end, k * k);
+            }
             for (int i = _treeWaveFx.Count - 1; i >= 0; i--)
             {
                 var fx = _treeWaveFx[i].Key; if (fx == null || !fx.Alive) { _treeWaveFx.RemoveAt(i); continue; }

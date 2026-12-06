@@ -14,10 +14,13 @@ namespace PlanetDiscover.Presentation.VaelMora
         public const string ShaderResource = "Shaders/VFX/Tree/PD_TreeSprite";
         public const float IntensityBudget = 9f, Peak = 1.4f, MaxLayerIntensity = 2.2f;
 
-        /// <summary>Slots com placeholder procedural (arte com defeito; o Mayke refaz) — mesmo nome, troca só o PNG.</summary>
-        public static readonly string[] PlaceholderSlots = { "tree_leaf_dust", "tree_leaf_ring", "tree_leaf_decay", "tree_leaf_target", "tree_call_seed", "tree_tide_splash" };
-        /// <summary>Lança única recortada de z1/Glass_spears (placeholder até a arte dedicada).</summary>
-        public const string SpearSlot = "tree_esp_spear";
+        /// <summary>Slots ainda com placeholder procedural (vazio: o Mayke refez os 6 defeituosos em 06/12).</summary>
+        public static readonly string[] PlaceholderSlots = { };
+        /// <summary>Lanças do Especial (arte dedicada): queda (ponta para baixo, 384×688), aviso no chão e estilhaço vertical.</summary>
+        public const string SpearSlot = "tree_esp_spear", SpearWarnSlot = "tree_esp_spearwarn", SpearShatterSlot = "tree_esp_spearshatter";
+        public const float SpearAspect = 1376f / 768f;
+        /// <summary>Respingo ácido: folha 2×2 do Mayke cortada em 4 quadros.</summary>
+        public static readonly string[] TideSplashFrames = { "tree_tide_splash_0", "tree_tide_splash_1", "tree_tide_splash_2", "tree_tide_splash_3" };
 
         public enum Facing { Ground, Billboard, Beam, Fixed }
 
@@ -26,6 +29,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             public string Slot; public Transform T; public MeshRenderer R; public float Age, Life, FadeIn = 0.12f, FadeOut = 0.3f;
             public float SizeFrom = 1f, SizeTo = 1f, Aspect = 1f, Spin, UvFrom = 1f, UvTo = 1f, Intensity = 1f; public Color Tint = Color.white;
             public Facing Face; public Vector3 A, B; public float Width; public Transform Follow; public bool Alive;
+            /// <summary>Flipbook: troca de textura ao longo da vida (null = quadro único).</summary>
+            public string[] Frames;
             public float Fade01 => Mathf.Clamp01(Age / Mathf.Max(1e-3f, FadeIn)) * Mathf.Clamp01((Life - Age) / Mathf.Max(1e-3f, FadeOut));
         }
 
@@ -78,7 +83,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             var fx = _pool.Count > 0 ? _pool.Pop() : NewFx();
             fx.Slot = slot; fx.Age = 0f; fx.Life = life; fx.FadeIn = Mathf.Min(0.12f, life * 0.3f); fx.FadeOut = Mathf.Min(0.35f, life * 0.4f);
-            fx.SizeFrom = fx.SizeTo = size; fx.Aspect = 1f; fx.Spin = 0f; fx.UvFrom = fx.UvTo = 1f; fx.Tint = tint; fx.Face = face; fx.Follow = null;
+            fx.SizeFrom = fx.SizeTo = size; fx.Aspect = 1f; fx.Spin = 0f; fx.UvFrom = fx.UvTo = 1f; fx.Tint = tint; fx.Face = face; fx.Follow = null; fx.Frames = null;
             fx.Intensity = Mathf.Min(MaxLayerIntensity, intensity); fx.Alive = true;
             fx.T.gameObject.SetActive(true); fx.T.position = pos; fx.R.sharedMaterial = Mat(slot);
             fx.T.rotation = face == Facing.Ground ? Quaternion.Euler(90f, Random.Range(0f, 360f), 0f) : Quaternion.identity;
@@ -92,6 +97,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             var fx = Spawn(slot, (a + b) * 0.5f, width, tint, life, Facing.Beam, intensity);
             fx.A = a; fx.B = b; fx.Width = width; Apply(fx);
             return fx;
+        }
+
+        public Fx SpawnFlipbook(string[] frames, Vector3 pos, float size, Color tint, float life, Facing face = Facing.Billboard, float intensity = 1f)
+        {
+            var fx = Spawn(frames[0], pos, size, tint, life, face, intensity); fx.Frames = frames; return fx;
         }
 
         public void Kill(Fx fx) { if (fx != null && fx.Alive) fx.Age = Mathf.Max(fx.Age, fx.Life - fx.FadeOut); }
@@ -151,6 +161,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     break;
                 }
             }
+            if (fx.Frames != null && fx.Frames.Length > 0) { var fm = Mat(fx.Frames[Mathf.Min(fx.Frames.Length - 1, (int)(k * fx.Frames.Length))]); if (fx.R.sharedMaterial != fm) fx.R.sharedMaterial = fm; }
             fx.R.GetPropertyBlock(_mpb);
             _mpb.SetColor("_TintColor", fx.Tint);
             _mpb.SetFloat("_Fade", fx.Fade01);
