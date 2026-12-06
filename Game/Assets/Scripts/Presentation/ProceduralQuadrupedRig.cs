@@ -82,7 +82,7 @@ namespace PlanetDiscover.Presentation
             var rig = wrapper.gameObject.AddComponent<ProceduralQuadrupedRig>();
             if (!rig.Build(wrapper, best, src))
             {
-                Destroy(rig);
+                if (Application.isPlaying) Destroy(rig); else DestroyImmediate(rig);
                 return null;
             }
             return rig;
