@@ -378,7 +378,7 @@ namespace PlanetDiscover.Presentation
             Add("corsario_estelar", UnarmedLook2, 1.0f, 0.05f, "Capitão corsário: tridente em pé, quadril caído para um lado, olhar malandro").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.BreathPeriod = 4.1f; c.SwayAmount = 0.04f; c.SwayPeriod = 7.5f; c.HeadLookAmount = 0.06f; })
                 .P("Spine Left-Right", -0.05f).P("Head Tilt Left-Right", -0.04f).Heroic(0.85f);
-            MakeAuthored(_map["corsario_estelar"], "Idle_Authored_corsario_estelar", new UnityEngine.Vector3(0.7898f, 0.2132f, 0.0215f), 0.0f,
+            MakeAuthored(_map["corsario_estelar"], "Idle_Authored_corsario_estelar", new UnityEngine.Vector3(0.6762f, 0.1825f, 0.0184f), 0.0f,
                 "Capitão corsário: tridente em pé, quadril caído para um lado, mão na cintura")
                 .HandTargets(
                     new UnityEngine.Vector3(0.3099f, 0.9929f, -0.0377f), new UnityEngine.Vector3(0.3969f, -0.3616f, 0.8436f), new UnityEngine.Vector3(-0.8925f, 0.0624f, 0.4466f),
