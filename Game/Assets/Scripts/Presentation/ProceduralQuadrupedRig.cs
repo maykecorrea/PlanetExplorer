@@ -45,6 +45,8 @@ namespace PlanetDiscover.Presentation
         private float _diagTimer;
         private bool _needReset = true;
         private bool _boundsExpanded;
+        private Transform _bodyBone;
+        private float _crouch;
         private readonly RaycastHit[] _hits = new RaycastHit[8];
 
         public Vector3 FootWorld(int leg) => Planner != null ? ToV(Planner.Foot(leg)) : Vector3.zero;
@@ -204,6 +206,7 @@ namespace PlanetDiscover.Presentation
             var bodyBone = new GameObject("AutoRig_Body").transform;
             bodyBone.SetParent(_meshT, false);
             bones[0] = bodyBone;
+            _bodyBone = bodyBone;
             string[] names = { "AutoRig_Leg_FL", "AutoRig_Leg_FR", "AutoRig_Leg_HL", "AutoRig_Leg_HR" };
             for (int c = 0; c < LegCount; c++)
             {
@@ -273,6 +276,8 @@ namespace PlanetDiscover.Presentation
                     _legBones[c].localPosition = _hipLocal[c];
                     _legBones[c].localRotation = Quaternion.identity;
                 }
+                if (_bodyBone != null) { _bodyBone.localPosition = Vector3.zero; _bodyBone.localRotation = Quaternion.identity; }
+                _crouch = 0f;
                 _needReset = true;
                 return;
             }
@@ -286,6 +291,10 @@ namespace PlanetDiscover.Presentation
                 _boundsExpanded = true;
             }
 
+            // abaixa o corpo em movimento (pernas com folga para alcançar à frente/atrás sem esticar)
+            float move01 = Mathf.Clamp01(new Vector2(bodyVelocity.x, bodyVelocity.z).magnitude / 2f);
+            _crouch = Mathf.MoveTowards(_crouch, QuadrupedFootPlanner.CrouchFrac * LegLengthWorld * move01, LegLengthWorld * dt);
+            if (_bodyBone != null) _bodyBone.position = _meshT.position - Vector3.up * _crouch;
             for (int c = 0; c < LegCount; c++)
             {
                 Vector3 hipW = _meshT.TransformPoint(_hipLocal[c]);
@@ -318,8 +327,10 @@ namespace PlanetDiscover.Presentation
             // começa da pose de repouso sob a pose atual do corpo
             bone.localPosition = _hipLocal[c];
             bone.localRotation = Quaternion.identity;
-            Vector3 hipW = _meshT.TransformPoint(_hipLocal[c]);
-            Vector3 footRestW = _meshT.TransformPoint(_footRestLocal[c]);
+            Vector3 drop = Vector3.up * _crouch; // quadril desce junto com o corpo
+            Vector3 hipW = _meshT.TransformPoint(_hipLocal[c]) - drop;
+            Vector3 footRestW = _meshT.TransformPoint(_footRestLocal[c]) - drop;
+            bone.position = hipW;
             Vector3 a = footRestW - hipW;
             Vector3 b = target - hipW;
             float la = a.magnitude, lb = b.magnitude;
@@ -330,7 +341,7 @@ namespace PlanetDiscover.Presentation
             if (Mathf.Abs(ang) > MaxLegSwingDeg) rot = Quaternion.AngleAxis(Mathf.Sign(ang) * MaxLegSwingDeg, axis);
             bone.rotation = rot * bone.rotation;
             // diferença de comprimento: encolhe (joelho dobrando ao levantar/subir degrau) ou estica pouco
-            float delta = Mathf.Clamp(lb - la, -0.45f * la, 0.12f * la);
+            float delta = Mathf.Clamp(lb - la, -0.45f * la, QuadrupedFootPlanner.MaxStretchFrac * la);
             bone.position = hipW + (rot * a).normalized * delta;
         }
 

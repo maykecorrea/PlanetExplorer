@@ -140,13 +140,19 @@ namespace PlanetDiscover.Core.Monsters
         {
             LegLength = Math.Max(0.05f, legLength);
             RestStepThreshold = 0.30f * LegLength;
-            MaxStride = 2.8f * LegLength;
+            MaxStride = 2.6f * LegLength;
             LiftHeight = 0.30f * LegLength;
         }
 
         public bool Initialized => _initialized;
         /// <summary>Alcance máximo do pé a partir da casa (m); além disso o pé derrapa (só em empurrões).</summary>
-        public float MaxReach => 0.85f * LegLength;
+        public float MaxReach => MaxReachFrac * LegLength;
+        /// <summary>Alcance horizontal do pé (fração da perna) que o IK de 1 osso cobre sem esticar mais que ~16%
+        /// com o corpo abaixado <see cref="CrouchFrac"/> em movimento.</summary>
+        public const float MaxReachFrac = 0.65f;
+        /// <summary>Quanto o corpo abaixa andando/correndo (fração da perna): dá folga às pernas como um bicho de verdade.</summary>
+        public const float CrouchFrac = 0.07f;
+        public const float MaxStretchFrac = 0.16f;
         /// <summary>True no quadro em que algum pé derrapou por exceder o alcance (knockback forte).</summary>
         public bool SkidThisFrame { get; private set; }
         public GaitVec Foot(int leg) => _foot[leg];
