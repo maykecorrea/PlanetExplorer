@@ -44,6 +44,22 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void NoCharacter_HasHunchedSpineOrChinDown()
+        {
+            var bad = new System.Text.StringBuilder();
+            foreach (var kv in CharacterIdlePersonalityCatalog.All)
+            {
+                foreach (var m in kv.Value.Posture)
+                {
+                    if ((m.Key == "Spine Front-Back" || m.Key == "Chest Front-Back" || m.Key == "Head Nod Down-Up" || m.Key == "Neck Nod Down-Up") && m.Value > 0.001f)
+                        bad.AppendLine(kv.Key + ": " + m.Key + "=" + m.Value);
+                }
+                Assert.GreaterOrEqual(kv.Value.BreathPeriod, 3.5f, kv.Key + " respiração deve ser lenta/controlada");
+            }
+            Assert.AreEqual("", bad.ToString(), "postura épica: nenhum herói curvado ou com queixo baixo");
+        }
+
+        [Test]
         public void Aliases_ResolveToSameCharacter_AndMuscleNamesExist()
         {
             Assert.AreSame(CharacterIdlePersonalityCatalog.Get("grao_arquiteto_lamina"), CharacterIdlePersonalityCatalog.Get("party_valerius"));

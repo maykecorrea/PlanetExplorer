@@ -61,11 +61,11 @@ namespace PlanetDiscover.Presentation
         /// <summary>Ajuste aditivo de postura em músculos Humanoid (-1..1), somado ao clip.</summary>
         public readonly List<KeyValuePair<string, float>> Posture = new List<KeyValuePair<string, float>>();
 
-        public float BreathPeriod = 4.2f;
+        public float BreathPeriod = 4.6f;
         public float BreathAmount = 1f;
         public float SwayPeriod = 6f;
         /// <summary>Troca de peso (coluna/peito de lado e quadril), em unidades de músculo.</summary>
-        public float SwayAmount = 0.03f;
+        public float SwayAmount = 0.018f;
         public float HeadLookPeriod = 9f;
         public float HeadLookAmount;
         /// <summary>Balanço vertical curto (inquieto/ritmo), metros.</summary>
@@ -76,6 +76,8 @@ namespace PlanetDiscover.Presentation
         public float LevitatePeriod = 3.2f;
         /// <summary>Tremidas holográficas curtas (0 = nada).</summary>
         public float GlitchAmount;
+        /// <summary>Mão livre (sem arma/escudo) vai à cintura com punho fechado. false = deixa o gesto do clip (dança, guarda, canalização).</summary>
+        public bool FreeHandHip = true;
         /// <summary>0..1 quanto o tronco é virado para frente (clips de guarda gravados de lado).</summary>
         public float FacingFix = 1f;
         /// <summary>Ângulo de base lateral mantido de propósito (guarda de lutador), graus.</summary>
@@ -106,7 +108,7 @@ namespace PlanetDiscover.Presentation
                   .Append('|').Append(BladeCarry).Append('/').Append(PoleCarry).Append('/').Append(RifleCarry)
                   .Append('|').Append(BreathPeriod.ToString("0.0", ci)).Append('x').Append(BreathAmount.ToString("0.0", ci))
                   .Append('|').Append(SwayPeriod.ToString("0.0", ci)).Append('x').Append(SwayAmount.ToString("0.000", ci))
-                  .Append('|').Append(HeadLookAmount.ToString("0.00", ci)).Append('|').Append(BounceMeters.ToString("0.000", ci))
+                  .Append('|').Append(HeadLookAmount.ToString("0.00", ci)).Append('|').Append(BounceMeters.ToString("0.000", ci)).Append('|').Append(FreeHandHip ? "hip" : "clip")
                   .Append('|').Append(LevitateMeters.ToString("0.000", ci)).Append('|').Append(GlitchAmount.ToString("0.00", ci))
                   .Append('|').Append(FacingFix.ToString("0.00", ci)).Append('/').Append(BladedDegrees.ToString("0", ci)).Append('/').Append(MaxArmOutDegrees.ToString("0", ci));
                 foreach (var kv in Posture) sb.Append('|').Append(kv.Key).Append('=').Append(kv.Value.ToString("0.00", ci));
@@ -194,7 +196,7 @@ namespace PlanetDiscover.Presentation
                 return IdleWeaponFamily.None;
             // Foice-ampulheta: arma de mão de duas lâminas (empunhadura na ampulheta central), não uma haste longa.
             if (p.Contains("foice_ampulheta")) return IdleWeaponFamily.Blade;
-            if (p.Contains("rifle") || p.Contains("engenheiro") || p.Contains("gun") || p.Contains("arma_fogo"))
+            if (p.Contains("rifle") || p.Contains("engenheiro") || p.Contains("gun") || p.Contains("arma_fogo") || p.Contains("atirador") || p.Contains("fotons"))
                 return IdleWeaponFamily.Rifle;
             if (p.Contains("cajado") || p.Contains("staff") || p.Contains("foice") || p.Contains("scythe") || p.Contains("lanca") || p.Contains("spear")
                 || p.Contains("corsario") || p.Contains("tridente") || p.Contains("hibrida") || p.Contains("inquisidor"))
@@ -225,7 +227,9 @@ namespace PlanetDiscover.Presentation
         }
 
         // Convenção dos músculos Humanoid (medida nas capturas): Arm Down-Up >0 abre o braço; Forearm Stretch <0 dobra o cotovelo;
-        // Shoulder Down-Up <0 baixa o ombro; Spine/Chest Front-Back >0 curva para frente; Head Nod Down-Up >0 baixa o queixo.
+        // Shoulder Down-Up <0 baixa o ombro; Shoulder Front-Back <0 leva o ombro para trás;
+        // Spine/Chest Front-Back >0 curva para frente (corcunda); Head/Neck Nod Down-Up >0 baixa o queixo.
+        // Postura ÉPICA (nunca zumbi): peito aberto, ombros baixos e atrás, queixo alto, arco heróico, base larga.
         private static void Init()
         {
             if (_init) return;
@@ -233,120 +237,129 @@ namespace PlanetDiscover.Presentation
 
             // ===== Protagonistas =====
             Add("hero_prince_anu", UnarmedLook2, 0.95f, 0.10f, "Herdeiro em vigília: peito aberto, queixo alto, espada baixa pronta").Cfg(c =>
-            { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.BreathPeriod = 4.4f; c.SwayAmount = 0.025f; c.HeadLookAmount = 0.10f; c.HeadLookPeriod = 10f; })
-                .P("Chest Front-Back", -0.06f).P("Head Nod Down-Up", -0.04f).Relaxed(0.9f);
-            Add("hero_princess_anu", UnarmedLook1, 0.9f, 0.35f, "Graça estelar: ponta da lâmina repousada ao lado, troca de peso suave").Cfg(c =>
-            { c.BladeCarry = IdleWeaponCarry.BladeSideRest; c.BreathPeriod = 3.9f; c.SwayAmount = 0.045f; c.SwayPeriod = 5.2f; c.HeadLookAmount = 0.08f; })
-                .P("Head Tilt Left-Right", 0.05f).Relaxed(0.8f);
+            { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.BreathPeriod = 4.8f; c.SwayAmount = 0.018f; c.HeadLookAmount = 0.08f; c.HeadLookPeriod = 10f; })
+                .Heroic(1.0f);
+            Add("hero_princess_anu", UnarmedLook1, 0.9f, 0.35f, "Graça estelar: peito aberto, ponta da lâmina repousada ao lado, troca de peso suave").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladeSideRest; c.BreathPeriod = 4.6f; c.SwayAmount = 0.02f; c.SwayPeriod = 5.6f; c.HeadLookAmount = 0.07f; })
+                .P("Head Tilt Left-Right", 0.04f).Heroic(0.95f);
 
             // ===== 9 Lendários =====
             Add("paladina_solar", SsIdle, 0.85f, 0.2f, "Paladina solene: ponta da espada no chão ao lado do pé, escudo firme").Cfg(c =>
-            { c.BladeCarry = IdleWeaponCarry.BladeSideRest; c.BreathPeriod = 5.0f; c.SwayAmount = 0.015f; c.HeadLookAmount = 0.04f; })
-                .P("Chest Front-Back", -0.05f).P("Head Nod Down-Up", -0.03f).Relaxed(0.7f);
+            { c.BladeCarry = IdleWeaponCarry.BladeSideRest; c.BreathPeriod = 5.2f; c.SwayAmount = 0.012f; c.HeadLookAmount = 0.04f; })
+                .Heroic(0.9f);
             Add("grao_arquiteto_lamina", UnarmedIdle, 0.8f, 0.5f, "Mestre estoico: lâmina cravada à frente, as duas mãos no pomo, respiração longa").Cfg(c =>
-            { c.BladeCarry = IdleWeaponCarry.BladePlanted2H; c.PoleCarry = IdleWeaponCarry.PoleLean; c.BreathPeriod = 5.6f; c.BreathAmount = 1.2f; c.SwayAmount = 0.01f; })
-                .P("Head Nod Down-Up", 0.05f).Relaxed(0.6f);
+            { c.BladeCarry = IdleWeaponCarry.BladePlanted2H; c.PoleCarry = IdleWeaponCarry.PoleLean; c.BreathPeriod = 5.8f; c.BreathAmount = 1.2f; c.SwayAmount = 0.01f; })
+                .Heroic(0.85f);
             Add("engenheiro_balistico", AxeLook1, 0.9f, 0.15f, "Engenheiro atento: arma baixa nas duas mãos, olhar varrendo o campo").Cfg(c =>
             { c.MaxArmOutDegrees = 24f; c.RifleCarry = IdleWeaponCarry.RifleLowReady; c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.FacingFix = 0.85f; c.BladedDegrees = 12f; c.BreathPeriod = 3.8f; c.HeadLookAmount = 0.12f; c.HeadLookPeriod = 7f; })
-                .Relaxed(0.6f);
-            Add("inquisidor_psionico", SsIdle4, 0.75f, 0.6f, "Inquisidor frio: haste atravessada à frente, cabeça inclinada, olhar fixo").Cfg(c =>
-            { c.PoleCarry = IdleWeaponCarry.PoleCradle; c.BladeCarry = IdleWeaponCarry.BladeTrail; c.BreathPeriod = 4.8f; c.SwayAmount = 0.01f; c.HeadLookAmount = 0f; })
-                .P("Head Tilt Left-Right", -0.07f).P("Head Nod Down-Up", 0.06f).Relaxed(0.7f);
+                .Heroic(0.8f);
+            Add("inquisidor_psionico", SsIdle4, 0.75f, 0.6f, "Inquisidor frio: haste atravessada à frente, queixo alto, leve inclinação, olhar fixo").Cfg(c =>
+            { c.PoleCarry = IdleWeaponCarry.PoleCradle; c.BladeCarry = IdleWeaponCarry.BladeTrail; c.BreathPeriod = 5.0f; c.SwayAmount = 0.012f; c.HeadLookAmount = 0f; })
+                .P("Head Tilt Left-Right", -0.05f).Heroic(0.85f);
             Add("hibrida_draconica", AxeLook2, 0.9f, 0.4f, "Dragoa em guarda: lança em pé, base lateral, inquieta").Cfg(c =>
-            { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.FacingFix = 0.8f; c.BladedDegrees = 15f; c.BreathPeriod = 3.4f; c.BounceMeters = 0.008f; c.BouncePeriod = 1.1f; c.HeadLookAmount = 0.1f; })
-                .Relaxed(0.6f);
+            { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.FacingFix = 0.8f; c.BladedDegrees = 15f; c.BreathPeriod = 4.2f; c.BounceMeters = 0.006f; c.BouncePeriod = 1.25f; c.HeadLookAmount = 0.08f; })
+                .Heroic(0.8f);
             Add("quebradora_sistemas", AxeIdle, 1.05f, 0.1f, "Quebradora elétrica: pula na ponta dos pés, ombros soltos").Cfg(c =>
-            { c.BladeCarry = IdleWeaponCarry.BladeShoulder; c.PoleCarry = IdleWeaponCarry.PoleCradle; c.FacingFix = 0.8f; c.BladedDegrees = 18f; c.BounceMeters = 0.014f; c.BouncePeriod = 0.8f; c.BreathPeriod = 3.0f; c.HeadLookAmount = 0.06f; })
-                .Relaxed(0.6f);
+            { c.BladeCarry = IdleWeaponCarry.BladeShoulder; c.PoleCarry = IdleWeaponCarry.PoleCradle; c.FacingFix = 0.8f; c.BladedDegrees = 18f; c.BounceMeters = 0.012f; c.BouncePeriod = 1.15f; c.BreathPeriod = 4.2f; c.HeadLookAmount = 0.05f; })
+                .Heroic(0.75f);
             Add("mercenario_dimensional", UnarmedLook1, 1.0f, 0.25f, "Mercenário confiante: lâmina larga no ombro, quadril solto, olha ao redor").Cfg(c =>
-            { c.BladeCarry = IdleWeaponCarry.BladeShoulder; c.BreathPeriod = 4.0f; c.SwayAmount = 0.05f; c.SwayPeriod = 6.5f; c.HeadLookAmount = 0.05f; })
-                .P("Spine Left-Right", 0.04f).Relaxed(0.8f);
+            { c.BladeCarry = IdleWeaponCarry.BladeShoulder; c.BreathPeriod = 4.6f; c.SwayAmount = 0.02f; c.SwayPeriod = 6.5f; c.HeadLookAmount = 0.05f; })
+                .P("Spine Left-Right", 0.04f).Heroic(0.85f);
             Add("gemea_celeste", UnarmedLook2, 0.85f, 0.7f, "Gêmea celeste: flutua um palmo, lâmina baixa, serena").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.LevitateMeters = 0.05f; c.LevitatePeriod = 3.6f; c.BreathPeriod = 4.6f; c.SwayAmount = 0.02f; })
-                .P("Head Tilt Left-Right", 0.06f).P("Chest Front-Back", -0.04f).Relaxed(0.8f);
-            Add("gemeo_abissal", AxeLook2, 0.8f, 0.3f, "Gêmeo abissal: curvado e pesado, lâmina recuada, respiração funda").Cfg(c =>
-            { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.BreathPeriod = 3.3f; c.BreathAmount = 1.6f; c.SwayAmount = 0.02f; })
-                .P("Spine Front-Back", 0.05f).P("Head Nod Down-Up", 0.06f).Relaxed(0.5f);
+                .P("Head Tilt Left-Right", 0.05f).Heroic(0.9f);
+            Add("gemeo_abissal", AxeLook2, 0.8f, 0.3f, "Gêmeo abissal: ameaça ereta, peito aberto, lâmina recuada, respiração funda").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.BreathPeriod = 4.6f; c.BreathAmount = 1.5f; c.SwayAmount = 0.016f; })
+                .Heroic(0.9f);
             Add("corsario_estelar", UnarmedLook2, 1.0f, 0.05f, "Capitão corsário: tridente em pé, quadril caído para um lado, olhar malandro").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.BreathPeriod = 4.1f; c.SwayAmount = 0.04f; c.SwayPeriod = 7.5f; c.HeadLookAmount = 0.06f; })
-                .P("Spine Left-Right", -0.05f).P("Head Tilt Left-Right", -0.05f).Relaxed(0.8f);
+                .P("Spine Left-Right", -0.05f).P("Head Tilt Left-Right", -0.04f).Heroic(0.85f);
 
             // ===== 22 Classes Arcanas =====
             Add("sucateiro", AxeLook2, 1.0f, 0.55f, "Sucateiro (O Louco): troca o peso o tempo todo, olha tudo ao redor").Cfg(c =>
-            { c.MaxArmOutDegrees = 24f; c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.FacingFix = 0.85f; c.BladedDegrees = 10f; c.SwayAmount = 0.06f; c.SwayPeriod = 3.8f; c.HeadLookAmount = 0.14f; c.HeadLookPeriod = 5.5f; c.BreathPeriod = 3.6f; })
-                .Relaxed(0.7f);
+            { c.MaxArmOutDegrees = 24f; c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.FacingFix = 0.85f; c.BladedDegrees = 10f; c.SwayAmount = 0.02f; c.SwayPeriod = 5.2f; c.HeadLookAmount = 0.10f; c.HeadLookPeriod = 7.0f; c.BreathPeriod = 4.4f; })
+                .Heroic(0.8f);
             Add("bio_alquimista", Parado, 0.9f, 0.45f, "Bio-Alquimista (O Mago): segura a haste viva diagonal e examina com a cabeça inclinada").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PoleCradle; c.BreathPeriod = 4.3f; c.SwayAmount = 0.02f; c.HeadLookAmount = 0.07f; })
-                .P("Head Tilt Left-Right", 0.08f).P("Head Nod Down-Up", 0.05f).Relaxed(0.8f);
+                .P("Head Tilt Left-Right", 0.05f).Heroic(0.85f);
             Add("luminar", Parado, 0.8f, 0.05f, "Luminar (A Sacerdotisa): cajado em pé, queixo erguido, respiração lenta").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.BreathPeriod = 5.4f; c.SwayAmount = 0.012f; c.HeadLookAmount = 0.03f; })
-                .P("Head Nod Down-Up", -0.06f).P("Chest Front-Back", -0.05f).Relaxed(0.9f);
+                .Heroic(1.0f);
             Add("terraformador", Soldier, 0.85f, 0.65f, "Terraformador (A Imperatriz): apoiado no cajado com as duas mãos, enraizado").Cfg(c =>
             { c.MaxArmOutDegrees = 24f; c.PoleCarry = IdleWeaponCarry.PoleLean; c.BreathPeriod = 5.0f; c.SwayAmount = 0.015f; c.HeadLookAmount = 0.05f; })
-                .P("Spine Left-Right", 0.04f).P("Head Nod Down-Up", 0.04f).Relaxed(0.7f);
+                .P("Spine Left-Right", 0.04f).Heroic(0.85f);
             Add("vanguarda", SsIdle, 1.1f, 0.55f, "Vanguarda (O Imperador): escudo junto ao corpo, lâmina em guarda, peito firme").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeGuard; c.FacingFix = 0.9f; c.BladedDegrees = 10f; c.BreathPeriod = 3.6f; c.BreathAmount = 1.2f; c.SwayAmount = 0.01f; c.MaxArmOutDegrees = 14f; })
-                .P("Chest Front-Back", -0.05f).Relaxed(0.5f);
+                .Heroic(0.8f);
             Add("emissario", Negotiating, 0.9f, 0.3f, "Emissário (O Hierofante): rifle no ombro, a outra mão argumenta").Cfg(c =>
             { c.RifleCarry = IdleWeaponCarry.RifleShoulder; c.BreathPeriod = 4.0f; c.SwayAmount = 0.02f; c.HeadLookAmount = 0.05f; })
-                .Relaxed(0.5f);
+                .Heroic(0.85f);
             Add("sintetizador", UnarmedLook2, 1.05f, 0.85f, "Sintetizador (Os Enamorados): marca o ritmo com a cabeça e o quadril").Cfg(c =>
-            { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.BreathPeriod = 3.7f; c.SwayAmount = 0.05f; c.SwayPeriod = 1.9f; c.BounceMeters = 0.006f; c.BouncePeriod = 0.95f; c.HeadLookAmount = 0.04f; })
-                .P("Head Tilt Left-Right", 0.04f).Relaxed(0.8f);
+            { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.BreathPeriod = 4.4f; c.SwayAmount = 0.02f; c.SwayPeriod = 5.0f; c.BounceMeters = 0.004f; c.BouncePeriod = 1.3f; c.HeadLookAmount = 0.04f; })
+                .P("Head Tilt Left-Right", 0.04f).Heroic(0.85f);
             Add("lancador_orbital", AxeLook1, 1.0f, 0.75f, "Lançador Orbital (O Carro): lança em pé, molas nas pernas, pronto para saltar").Cfg(c =>
-            { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.FacingFix = 0.85f; c.BladedDegrees = 14f; c.BounceMeters = 0.012f; c.BouncePeriod = 0.85f; c.BreathPeriod = 3.2f; c.HeadLookAmount = 0.06f; })
-                .Relaxed(0.6f);
+            { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.FacingFix = 0.85f; c.BladedDegrees = 14f; c.BounceMeters = 0.008f; c.BouncePeriod = 1.2f; c.BreathPeriod = 4.4f; c.HeadLookAmount = 0.05f; })
+                .Heroic(0.8f);
             Add("cibermonge", AxeBlock, 0.9f, 0.15f, "Cibermonge (A Força): guarda de punhos erguida, quica leve na base").Cfg(c =>
-            { c.FacingFix = 0.8f; c.BladedDegrees = 22f; c.BounceMeters = 0.012f; c.BouncePeriod = 0.75f; c.BreathPeriod = 2.8f; c.BreathAmount = 1.3f; c.SwayAmount = 0.02f; c.MaxArmOutDegrees = 0f; });
+            { c.FacingFix = 0.8f; c.BladedDegrees = 22f; c.BounceMeters = 0.008f; c.BouncePeriod = 1.15f; c.BreathPeriod = 4.2f; c.BreathAmount = 1.15f; c.SwayAmount = 0.015f; c.MaxArmOutDegrees = 0f; c.FreeHandHip = false; })
+                .Heroic(0.7f);
             Add("psionico", LongbowIdle, 0.7f, 0.5f, "Psiônico (O Eremita): levita de leve, haste atravessada, cabeça baixa contemplativa").Cfg(c =>
-            { c.PoleCarry = IdleWeaponCarry.PoleCradle; c.LevitateMeters = 0.07f; c.LevitatePeriod = 4.2f; c.BreathPeriod = 5.2f; c.SwayAmount = 0.015f; c.FacingFix = 0.9f; })
-                .P("Head Nod Down-Up", 0.08f).Relaxed(0.8f);
+            { c.PoleCarry = IdleWeaponCarry.PoleCradle; c.LevitateMeters = 0.07f; c.LevitatePeriod = 4.2f; c.BreathPeriod = 5.4f; c.SwayAmount = 0.012f; c.FacingFix = 0.9f; })
+                .Heroic(0.9f);
             Add("cronomante_estelar", Parado, 0.55f, 0.35f, "Cronomante (A Roda da Fortuna): tempo dilatado — tudo em câmera lenta, foice-ampulheta erguida em pé ao lado").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeUpright; c.PoleCarry = IdleWeaponCarry.PolePlanted; c.BreathPeriod = 6.5f; c.SwayAmount = 0.02f; c.SwayPeriod = 9f; c.HeadLookAmount = 0.09f; c.HeadLookPeriod = 13f; })
-                .P("Head Tilt Left-Right", -0.04f).Relaxed(0.8f);
+                .P("Head Tilt Left-Right", -0.03f).Heroic(0.9f);
             Add("ronin_cristal", SsIdle4, 0.65f, 0.1f, "Ronin de Cristal (A Justiça): zanshin — lâmina recuada, imóvel, respiração profunda").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.BreathPeriod = 6.0f; c.BreathAmount = 1.3f; c.SwayAmount = 0.005f; c.HeadLookAmount = 0f; c.FacingFix = 0.9f; c.BladedDegrees = 8f; })
-                .Relaxed(0.7f);
-            Add("saqueador", AxeIdle, 0.78f, 0.6f, "Saqueador (O Enforcado): curvado à espreita, lâmina recuada, olhos varrendo").Cfg(c =>
-            { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.FacingFix = 0.85f; c.BladedDegrees = 10f; c.BreathPeriod = 3.0f; c.HeadLookAmount = 0.16f; c.HeadLookPeriod = 4.8f; c.SwayAmount = 0.02f; c.MaxArmOutDegrees = 18f; })
-                .P("Spine Front-Back", 0.12f).P("Head Nod Down-Up", -0.06f).Relaxed(0.7f);
-            Add("cavaleiro_vazio", Monster2, 0.7f, 0.8f, "Cavaleiro do Vazio (A Morte): espada cravada, as duas mãos no pomo, respiração pesada").Cfg(c =>
-            { c.BladeCarry = IdleWeaponCarry.BladePlanted2H; c.BreathPeriod = 3.0f; c.BreathAmount = 2.0f; c.SwayAmount = 0.01f; })
-                .P("Spine Front-Back", 0.05f).P("Head Nod Down-Up", 0.08f);
+                .Heroic(0.85f);
+            Add("saqueador", AxeIdle, 0.78f, 0.6f, "Saqueador (O Enforcado): base larga à espreita, peito aberto, lâmina recuada, olhos varrendo").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.FacingFix = 0.85f; c.BladedDegrees = 10f; c.BreathPeriod = 4.4f; c.HeadLookAmount = 0.12f; c.HeadLookPeriod = 6.0f; c.SwayAmount = 0.016f; c.MaxArmOutDegrees = 18f; })
+                .Heroic(0.9f);
+            Add("cavaleiro_vazio", UnarmedIdle, 0.68f, 0.4f, "Cavaleiro do Vazio (A Morte): ereto e ameaçador, espada cravada, as duas mãos no pomo, respiração pesada").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.BladePlanted2H; c.BreathPeriod = 4.6f; c.BreathAmount = 1.6f; c.SwayAmount = 0.01f; })
+                .Heroic(1.05f);
             Add("oraculo_quantico", UnarmedIdle, 0.75f, 0.2f, "Oráculo Quântico (A Temperança): foice-ampulheta erguida em equilíbrio, quietude").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeUpright; c.PoleCarry = IdleWeaponCarry.PoleCradle; c.BreathPeriod = 5.8f; c.SwayAmount = 0.008f; c.HeadLookAmount = 0.03f; c.LevitateMeters = 0.02f; c.LevitatePeriod = 5.5f; })
-                .P("Head Nod Down-Up", -0.03f).Relaxed(0.8f);
+                .Heroic(0.9f);
             Add("arcanista_plasma", DarkMage, 0.9f, 0.1f, "Arcanista de Plasma (O Diabo): cajado em pé, a mão livre canaliza em gestos intensos").Cfg(c =>
-            { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.MaxArmOutDegrees = 0f; c.BreathPeriod = 2.6f; c.BreathAmount = 1.4f; c.SwayAmount = 0.015f; c.FacingFix = 0.9f; })
-                .P("Spine Front-Back", 0.04f);
-            Add("atirador_fotons", LongbowIdle, 1.0f, 0.15f, "Atirador de Fótons (A Torre): rifle baixo nas duas mãos, imóvel e preciso").Cfg(c =>
-            { c.RifleCarry = IdleWeaponCarry.RifleLowReady; c.FacingFix = 0.9f; c.BladedDegrees = 10f; c.BreathPeriod = 4.4f; c.SwayAmount = 0.006f; c.HeadLookAmount = 0.05f; c.HeadLookPeriod = 8f; });
-            Add("tecela_neon", Ginga3, 0.6f, 0.0f, "Tecelã Neon (A Estrela): dança hipnótica contínua com os leques").Cfg(c =>
-            { c.FacingFix = 0.6f; c.BreathPeriod = 3.5f; c.SwayAmount = 0.02f; c.MaxArmOutDegrees = 0f; });
+            { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.MaxArmOutDegrees = 0f; c.FreeHandHip = false; c.BreathPeriod = 4.4f; c.BreathAmount = 1.2f; c.SwayAmount = 0.012f; c.FacingFix = 0.9f; })
+                .Heroic(0.85f);
+            Add("atirador_fotons", SsIdle2, 0.95f, 0.2f, "Atirador de Fótons (A Torre): rifle baixo nas duas mãos, cano à frente-baixo, imóvel e preciso").Cfg(c =>
+            { c.RifleCarry = IdleWeaponCarry.RifleLowReady; c.FacingFix = 0.9f; c.BladedDegrees = 10f; c.BreathPeriod = 4.8f; c.SwayAmount = 0.008f; c.HeadLookAmount = 0.05f; c.HeadLookPeriod = 8f; })
+                .Heroic(0.8f);
+            Add("tecela_neon", Ginga3, 0.6f, 0.0f, "Tecelã Neon (A Estrela): dança hipnótica contínua com os leques, gestos junto ao corpo").Cfg(c =>
+            { c.FacingFix = 0.6f; c.BreathPeriod = 4.0f; c.SwayAmount = 0.016f; c.MaxArmOutDegrees = 34f; c.FreeHandHip = false; })
+                .Heroic(0.55f);
             Add("espectro_fase", AxeIdle, 0.6f, 0.6f, "Espectro de Fase (A Lua): flutua sem peso, lâmina recuada, oscila fora de fase").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.LevitateMeters = 0.11f; c.LevitatePeriod = 2.7f; c.FacingFix = 0.85f; c.BladedDegrees = 12f; c.BreathPeriod = 4.0f; c.SwayAmount = 0.03f; c.GlitchAmount = 0.15f; })
-                .Relaxed(0.6f);
+                .Heroic(0.8f);
             Add("invocador_cosmico", UnarmedLook1, 0.85f, 0.6f, "Invocador Cósmico (O Sol): cajado em pé, peito aberto, mão livre aberta para o céu").Cfg(c =>
-            { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.BreathPeriod = 5.0f; c.SwayAmount = 0.015f; c.HeadLookAmount = 0.03f; })
-                .P("Chest Front-Back", -0.08f).P("Head Nod Down-Up", -0.07f)
+            { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.FreeHandHip = false; c.BreathPeriod = 5.2f; c.SwayAmount = 0.012f; c.HeadLookAmount = 0.03f; })
+                .Heroic(0.95f)
                 .P("Left Arm Front-Back", 0.25f).P("Left Forearm Stretch", -0.35f).P("Left Forearm Twist In-Out", 0.4f);
-            Add("holografico", SsIdle3, 0.9f, 0.45f, "Holográfico (O Julgamento): reflexo instável com tremidas de holograma").Cfg(c =>
-            { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.GlitchAmount = 0.6f; c.BreathPeriod = 3.9f; c.SwayAmount = 0.02f; c.FacingFix = 0.9f; })
-                .Relaxed(0.7f);
+            Add("holografico", UnarmedIdle, 0.95f, 0.3f, "Holográfico (O Julgamento): orbe na mão, tremida de holograma no corpo (sem estalo de membro)").Cfg(c =>
+            { c.BladeCarry = IdleWeaponCarry.Animated; c.GlitchAmount = 0.45f; c.BreathPeriod = 3.9f; c.SwayAmount = 0.02f; c.FacingFix = 0.9f; })
+                .Heroic(0.85f);
             Add("nucleo_primordial", AxeLook1, 0.8f, 0.4f, "Núcleo Primordial (O Mundo): soberano, ponta da espada no chão, escudo ao lado").Cfg(c =>
             { c.MaxArmOutDegrees = 24f; c.BladeCarry = IdleWeaponCarry.BladeSideRest; c.FacingFix = 1f; c.BreathPeriod = 4.9f; c.SwayAmount = 0.012f; c.HeadLookAmount = 0.06f; c.HeadLookPeriod = 11f; })
-                .P("Chest Front-Back", -0.05f).Relaxed(0.7f);
+                .Heroic(0.9f);
         }
 
         private static IdlePersonality Cfg(this IdlePersonality p, Action<IdlePersonality> a) { a(p); return p; }
 
-        /// <summary>Ombros baixos, braços junto ao corpo, cotovelos e dedos levemente soltos (tira o resto de A/T-pose).</summary>
-        private static IdlePersonality Relaxed(this IdlePersonality p, float k)
+        /// <summary>Postura épica de herói (nunca zumbi): peito aberto, ombros baixos e atrás, queixo alto,
+        /// arco heróico leve, base um pouco mais larga, braços com intenção (não pendurados).</summary>
+        private static IdlePersonality Heroic(this IdlePersonality p, float k)
         {
-            return p.P("Left Shoulder Down-Up", -0.10f * k).P("Right Shoulder Down-Up", -0.10f * k)
-                .P("Left Arm Down-Up", -0.10f * k).P("Right Arm Down-Up", -0.10f * k)
-                .P("Left Arm Front-Back", 0.06f * k).P("Right Arm Front-Back", 0.06f * k)
-                .P("Left Forearm Stretch", -0.12f * k).P("Right Forearm Stretch", -0.12f * k);
+            return p.P("Left Shoulder Down-Up", -0.12f * k).P("Right Shoulder Down-Up", -0.12f * k)
+                .P("Left Shoulder Front-Back", -0.08f * k).P("Right Shoulder Front-Back", -0.08f * k)
+                .P("Chest Front-Back", -0.08f * k).P("UpperChest Front-Back", -0.05f * k)
+                .P("Spine Front-Back", -0.04f * k)
+                .P("Head Nod Down-Up", -0.06f * k).P("Neck Nod Down-Up", -0.03f * k)
+                .P("Left Arm Down-Up", -0.08f * k).P("Right Arm Down-Up", -0.08f * k)
+                .P("Left Arm Front-Back", 0.08f * k).P("Right Arm Front-Back", 0.08f * k)
+                .P("Left Forearm Stretch", -0.16f * k).P("Right Forearm Stretch", -0.16f * k)
+                .P("Left Upper Leg In-Out", 0.12f * k).P("Right Upper Leg In-Out", 0.12f * k);
         }
     }
 }

@@ -63,7 +63,7 @@ namespace PlanetDiscover.Editor
                 stage.EnsureBuilt();
                 var yawField = typeof(Hero3DInspectionStage).GetField("_yawDegrees", BindingFlags.NonPublic | BindingFlags.Instance);
                 var read = new Texture2D(Hero3DInspectionStage.StageTextureWidth, Hero3DInspectionStage.StageTextureHeight, TextureFormat.RGBA32, false);
-                Report.AppendLine("id\tview\tframe\tt\tclip\tlen\tarmOutL\tarmOutR\thandGapL\thandGapR\telbowGapL\telbowGapR\tfootMinY\tfootMaxY\thipY\tweaponUpDeg\tweaponTipY");
+                Report.AppendLine("id\tview\tframe\tt\tclip\tlen\tarmOutL\tarmOutR\thandGapL\thandGapR\telbowGapL\telbowGapR\tfootMinY\tfootMaxY\thipY\tspinePitch\tneckPitch\tshoulderElev\tstanceW\tweaponUpDeg\tweaponTipY");
 
                 // Modo varredura: PD_IDLECAP_SURVEY="perfil;clipA|clipB|..." toca cada clip no mesmo modelo.
                 var jobs = new List<(CharacterMotionProfile p, string clip, string name)>();
@@ -169,6 +169,14 @@ namespace PlanetDiscover.Editor
             float Gap(Transform x, float side) => (Vector3.Dot(x.position - hips.position, right) * side) / height;
             float footMin = Mathf.Min(Mathf.Min(lf.position.y, rf.position.y), Mathf.Min(lt.position.y, rt.position.y)) - floorY;
             float footMax = Mathf.Max(lt.position.y, rt.position.y) - floorY;
+            var neck = B(HumanBodyBones.Neck) ?? head;
+            Vector3 midSh = (lu.position + ru.position) * 0.5f;
+            // + = inclinado para frente (rot. em torno da direita do personagem)
+            float spinePitch = Vector3.SignedAngle(up, midSh - hips.position, right);
+            float neckPitch = Vector3.SignedAngle(up, head.position - neck.position, right);
+            float shoulderElev = ((lu.position.y + ru.position.y) * 0.5f - neck.position.y) / height * 100f;
+            float shoulderW = Mathf.Abs(Vector3.Dot(ru.position - lu.position, right));
+            float stanceW = shoulderW > 1e-4f ? Mathf.Abs(Vector3.Dot(rf.position - lf.position, right)) / shoulderW : 0f;
             string weapon = "-\t-";
             var w = FindDeep(hero.transform, "EquippedWeapon_R");
             if (w != null)
@@ -178,7 +186,7 @@ namespace PlanetDiscover.Editor
                 float ang = Vector3.Angle(w.up, Vector3.up);
                 weapon = $"{ang:F0}\t{(any ? b.max.y - floorY : 0f):F2}";
             }
-            return $"{ArmOut(lu, ll, -1f):F0}\t{ArmOut(ru, rl, 1f):F0}\t{Gap(lh, -1f):F3}\t{Gap(rh, 1f):F3}\t{Gap(ll, -1f):F3}\t{Gap(rl, 1f):F3}\t{footMin:F3}\t{footMax:F3}\t{hips.position.y - floorY:F3}\t{weapon}";
+            return $"{ArmOut(lu, ll, -1f):F0}\t{ArmOut(ru, rl, 1f):F0}\t{Gap(lh, -1f):F3}\t{Gap(rh, 1f):F3}\t{Gap(ll, -1f):F3}\t{Gap(rl, 1f):F3}\t{footMin:F3}\t{footMax:F3}\t{hips.position.y - floorY:F3}\t{spinePitch:F1}\t{neckPitch:F1}\t{shoulderElev:F1}\t{stanceW:F2}\t{weapon}";
         }
 
         private static Transform FindDeep(Transform t, string name)

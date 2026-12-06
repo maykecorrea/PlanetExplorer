@@ -175,7 +175,7 @@ namespace PlanetDiscover.Presentation
 
             bool clipMatches = _anim == null || string.Equals(_anim.ActiveClipResourceName, Personality.ClipName, StringComparison.OrdinalIgnoreCase);
             ApplyMuscleLayer(clipMatches);
-            if (FullLayer) { ApplyFacing(dt); ApplyVertical(); ApplyArmClamp(); }
+            if (FullLayer) { ApplyFacing(dt); ApplyStanceWidth(); ApplyVertical(); ApplyGlitch(); ApplyArmClamp(); ApplyFreeHandIntent(); }
             if (FullLayer) ApplyWeaponCarry(); else RestoreWeapon();
 
             _lastHipsRot = _hips.localRotation; _lastHipsPos = _hips.localPosition;
@@ -209,14 +209,7 @@ namespace PlanetDiscover.Presentation
                 if (_headTurn >= 0) m[_headTurn] += look * p.HeadLookAmount * w;
                 if (_neckTurn >= 0) m[_neckTurn] += look * p.HeadLookAmount * 0.5f * w;
             }
-            if (p.GlitchAmount > 0f && _headTilt >= 0)
-            {
-                // Tremida holográfica: picos curtos e raros (determinísticos no tempo).
-                float g = Mathf.Repeat(_time * 0.83f, 1f);
-                float spike = g < 0.06f ? Mathf.Sin(g / 0.06f * Mathf.PI) : 0f;
-                m[_headTilt] += spike * 0.25f * p.GlitchAmount * w;
-                if (_chestLR >= 0) m[_chestLR] += spike * 0.18f * p.GlitchAmount * w;
-            }
+            // Glitch visual: ApplyGlitch (jitter de posição). Nunca em músculos — estalo de membro ficou feio no palco.
 
             // Punho fechado na(s) mão(s) que seguram arma no idle.
             if (FullLayer && ActiveCarry != IdleWeaponCarry.None && _weapon != null)
@@ -224,6 +217,10 @@ namespace PlanetDiscover.Presentation
                 for (int i = 0; i < _rightFingerIdx.Length; i++) m[_rightFingerIdx[i]] = Mathf.Lerp(m[_rightFingerIdx[i]], -0.55f, w);
                 if (IsTwoHanded(ActiveCarry))
                     for (int i = 0; i < _leftFingerIdx.Length; i++) m[_leftFingerIdx[i]] = Mathf.Lerp(m[_leftFingerIdx[i]], -0.5f, w);
+            }
+            else if (FullLayer && Personality.FreeHandHip)
+            {
+                for (int i = 0; i < _leftFingerIdx.Length; i++) m[_leftFingerIdx[i]] = Mathf.Lerp(m[_leftFingerIdx[i]], -0.45f, w * 0.85f);
             }
             for (int i = 0; i < m.Length; i++) m[i] = Mathf.Clamp(m[i], -1f, 1f);
             _pose.muscles = m;
@@ -258,6 +255,85 @@ namespace PlanetDiscover.Presentation
             _hips.rotation = Quaternion.AngleAxis(corr, up) * _hips.rotation;
         }
 
+        // ---------------------------------------------------------------- base larga (~largura dos ombros), peso confiante
+        private void ApplyStanceWidth()
+        {
+            if (_lUpper == null || _rUpper == null) return;
+            var lUL = _animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+            var rUL = _animator.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+            if (lUL == null || rUL == null || _lFoot == null || _rFoot == null) return;
+            Vector3 up = Vector3.up;
+            Vector3 right = Vector3.ProjectOnPlane(_rUpper.position - _lUpper.position, up);
+            if (right.sqrMagnitude < 1e-6f) return;
+            right.Normalize();
+            float shoulderW = Vector3.Distance(
+                Vector3.ProjectOnPlane(_lUpper.position, up) + up * _lUpper.position.y,
+                Vector3.ProjectOnPlane(_rUpper.position, up) + up * _rUpper.position.y);
+            float footW = Mathf.Abs(Vector3.Dot(_rFoot.position - _lFoot.position, right));
+            float target = shoulderW * 1.08f;
+            if (footW >= target - 0.01f) return;
+            float need = (target - footW) * 0.5f;
+            float maxDeg = 11f;
+            void Push(Transform upper, float sign)
+            {
+                Vector3 hip = upper.position;
+                Vector3 mid = _animator.GetBoneTransform(sign > 0f ? HumanBodyBones.RightLowerLeg : HumanBodyBones.LeftLowerLeg) is Transform lo ? lo.position : hip + Vector3.down;
+                Vector3 v = mid - hip;
+                float len = v.magnitude;
+                if (len < 1e-4f) return;
+                float lat = Vector3.Dot(v, right) * sign;
+                float want = lat + need;
+                Vector3 v2 = (v + right * sign * (want - lat)).normalized * len;
+                float ang = Vector3.Angle(v, v2);
+                if (ang > maxDeg) v2 = Vector3.Slerp(v, v2, maxDeg / ang).normalized * len;
+                upper.rotation = Quaternion.Slerp(upper.rotation, Quaternion.FromToRotation(v, v2) * upper.rotation, Weight);
+            }
+            Push(lUL, -1f);
+            Push(rUL, 1f);
+        }
+
+        /// <summary>Tremida de holograma: micro-deslocamento da pelve em picos curtos. Sem músculos, pra não estourar braço/pescoço.</summary>
+        private void ApplyGlitch()
+        {
+            var p = Personality;
+            if (p.GlitchAmount <= 0f || Weight <= 0f || _hips == null) return;
+            float burst = Mathf.Repeat(_time * 2.35f, 1.15f);
+            if (burst >= 0.14f) return;
+            float s = Mathf.Sin(burst / 0.14f * Mathf.PI) * p.GlitchAmount * 0.03f * RootScale * Weight;
+            float hx = Mathf.Sin(_time * 17.13f + 0.7f);
+            float hz = Mathf.Sin(_time * 13.91f + 2.1f);
+            float hy = Mathf.Sin(_time * 19.27f + 4.3f);
+            Vector3 up = Vector3.up;
+            Vector3 fwd = Vector3.ProjectOnPlane(_animator.transform.forward, up).normalized;
+            Vector3 right = Vector3.Cross(up, fwd);
+            _hips.position += right * hx * s + fwd * hz * s * 0.7f + up * hy * s * 0.35f;
+        }
+
+        /// <summary>Mão livre à cintura, punho fechado — intenção, não braço morto.</summary>
+        private void ApplyFreeHandIntent()
+        {
+            if (Personality == null || !Personality.FreeHandHip || Weight <= 0f) return;
+            if (_lUpper == null || _lLower == null || _lHand == null || _hips == null) return;
+            if (IsTwoHanded(ActiveCarry)) return;
+            if (FindChild(_lLower, "EquippedShield_L") != null || FindChild(_lHand, "EquippedShield_L") != null) return;
+            if (FindChild(_lHand, "EquippedWeapon_L") != null) return;
+            Transform root = _animator.transform;
+            Vector3 up = Vector3.up;
+            Vector3 fwd = Vector3.ProjectOnPlane(root.forward, up).normalized;
+            Vector3 right = Vector3.Cross(up, fwd);
+            float height = Mathf.Max(0.8f * RootScale, _head != null ? _head.position.y - root.position.y : 1.5f * RootScale);
+            Vector3 hip = _hips.position - right * 0.16f * height + fwd * 0.05f * height - up * 0.02f * height;
+            Vector3 hint = _lUpper.position - right * 0.22f * height - fwd * 0.10f * height - up * 0.08f * height;
+            SolveTwoBone(_lUpper, _lLower, _lHand, hip, hint, Weight * 0.88f);
+            Vector3 fingers = (-fwd * 0.45f - up * 0.55f - right * 0.15f).normalized;
+            Vector3 thumb = Vector3.ProjectOnPlane(-right + fwd * 0.2f, fingers).normalized;
+            if (thumb.sqrMagnitude > 1e-4f)
+            {
+                Quaternion want = HandRotation(_lHand, fingers, thumb, true);
+                _lHand.rotation = Quaternion.Slerp(_lHand.rotation, want, Weight * 0.88f);
+            }
+        }
+
         // ---------------------------------------------------------------- braço livre junto ao corpo
         private void ApplyArmClamp()
         {
@@ -279,11 +355,16 @@ namespace PlanetDiscover.Presentation
             Vector3 v = lower.position - upper.position;
             float len = v.magnitude;
             if (len < 1e-4f) return;
-            float dn = -v.y, lat = Vector3.Dot(v, outward);
-            if (dn < 0.3f * len || lat <= 0f) return; // só braço pendente aberto para fora (guarda/gesto à frente não mexe)
-            float ang = Mathf.Atan2(lat, dn) * Mathf.Rad2Deg;
+            // Ângulo só na abertura lateral (gesto à frente/guarda para cima não entram).
+            // Inclui braço erguido (dança): o teste antigo exigia o braço pendente e a Tecelã escapava a 86°.
+            float lat = Vector3.Dot(v, outward);
+            if (lat <= 0f) return;
+            Vector3 rest = v - outward * lat;
+            float restLen = rest.magnitude;
+            if (restLen < 1e-4f) rest = Vector3.down * len;
+            float ang = Mathf.Atan2(lat, restLen) * Mathf.Rad2Deg;
             if (ang <= maxDeg) return;
-            float latWanted = dn * Mathf.Tan(maxDeg * Mathf.Deg2Rad);
+            float latWanted = restLen * Mathf.Tan(maxDeg * Mathf.Deg2Rad);
             Vector3 v2 = (v + outward * (latWanted - lat)).normalized * len;
             Quaternion q = Quaternion.FromToRotation(v, v2) * upper.rotation;
             upper.rotation = Quaternion.Slerp(upper.rotation, q, Weight);
@@ -441,13 +522,14 @@ namespace PlanetDiscover.Presentation
 
             Vector3 axis; Vector3 pivot; Vector3 gripR; Vector3? gripL = null;
             Vector3 fingersR, fingersL = fwd;
+            Vector3 rollHint = Vector3.zero; // se não-zero, define o "rosto" da arma (ornamento/lâmina) em vez da palma
             switch (ActiveCarry)
             {
                 case IdleWeaponCarry.PolePlanted:
                 case IdleWeaponCarry.PoleLean:
                 {
                     bool lean = ActiveCarry == IdleWeaponCarry.PoleLean;
-                    Vector3 butt = Flat(root.position) + right * (lean ? 0.27f : 0.17f) * height + fwd * (lean ? 0.13f : 0.08f) * height;
+                    Vector3 butt = Flat(root.position) + right * (lean ? 0.27f : 0.22f) * height + fwd * (lean ? 0.13f : 0.10f) * height;
                     butt.y = floorY + 0.01f * scale;
                     // em pé: topo levemente para fora; apoiado: topo inclinado para o ombro (o peso do corpo vai na haste)
                     axis = lean ? (up - right * 0.17f - fwd * 0.04f).normalized : (up + right * 0.03f + fwd * 0.015f).normalized;
@@ -461,6 +543,7 @@ namespace PlanetDiscover.Presentation
                     else if (gripAlong < lo) pivot -= axis * (lo - gripAlong);
                     fingersR = Vector3.ProjectOnPlane(fwd - right * 0.2f, axis).normalized;
                     fingersL = Vector3.ProjectOnPlane(fwd + right * 0.1f - right * 0.6f, axis).normalized;
+                    rollHint = fwd; // ornamento (orbe/crescente) de frente no palco, não de lado contra o fundo
                     break;
                 }
                 case IdleWeaponCarry.PoleCradle:
@@ -509,12 +592,13 @@ namespace PlanetDiscover.Presentation
                 }
                 case IdleWeaponCarry.BladeUpright:
                 {
-                    // em pé ao lado da coxa: lâmina de cima para o alto, a de baixo acima do chão
-                    axis = (up + fwd * 0.10f + right * 0.06f).normalized;
-                    float hp = Mathf.Clamp(-buttLen + 0.06f * height, 0.44f * height, 0.56f * height);
-                    gripR = Flat(root.position) + up * (floorY + hp) + right * 0.20f * height + fwd * 0.07f * height;
+                    // em pé, bem à direita da coxa; curvas da foice para trás (não atravessam a perna)
+                    axis = (up + fwd * 0.02f + right * 0.28f).normalized;
+                    float hp = Mathf.Clamp(-buttLen + 0.12f * height, 0.54f * height, 0.66f * height);
+                    gripR = Flat(root.position) + up * (floorY + hp) + right * 0.42f * height + fwd * 0.12f * height;
                     pivot = gripR;
                     fingersR = Vector3.ProjectOnPlane(fwd - right * 0.25f, axis).normalized;
+                    rollHint = -fwd; // plano das lâminas sagital: crescentes para trás, longe da coxa
                     break;
                 }
                 case IdleWeaponCarry.RifleShoulder:
@@ -527,10 +611,18 @@ namespace PlanetDiscover.Presentation
                 }
                 case IdleWeaponCarry.RifleLowReady:
                 {
-                    gripR = Flat(root.position) + up * (floorY + 0.50f * height) + right * 0.13f * height + fwd * 0.12f * height;
-                    axis = (fwd * 0.55f - right * 0.62f - up * 0.40f).normalized;
+                    // baixo-pronto: atravessado na cintura/peito, cano à frente-baixo, ponta acima dos joelhos
+                    gripR = Flat(root.position) + up * (floorY + 0.62f * height) + right * 0.18f * height + fwd * 0.20f * height;
+                    axis = (fwd * 0.40f - right * 0.88f - up * 0.12f).normalized;
                     pivot = gripR;
-                    gripL = gripR + axis * Mathf.Clamp(0.42f * tipLen, 0.18f * height, 0.30f * height);
+                    float minTipY = floorY + 0.32f * height;
+                    Vector3 tip = pivot + axis * tipLen;
+                    if (tip.y < minTipY && tipLen > 1e-4f)
+                    {
+                        tip.y = minTipY;
+                        axis = (tip - pivot).normalized;
+                    }
+                    gripL = gripR + axis * Mathf.Clamp(0.36f * len, 0.16f * height, 0.26f * height);
                     fingersR = Vector3.ProjectOnPlane(fwd + right * 0.3f, axis).normalized;
                     fingersL = Vector3.ProjectOnPlane(-right * 0.4f - up * 0.6f + fwd * 0.3f, axis).normalized;
                     break;
@@ -597,9 +689,10 @@ namespace PlanetDiscover.Presentation
                 _lHand.rotation = Quaternion.Slerp(_lHand.rotation, lRot, w);
             }
 
-            // Arma: +Y no eixo desenhado, +Z na palma (mesma convenção da calibração de combate).
+            // Arma: +Y no eixo desenhado, +Z no rosto pedido (ou na palma, mesma convenção da calibração de combate).
             Vector3 palmN = _rHand.rotation * Vector3.forward;
-            Vector3 wz = Vector3.ProjectOnPlane(palmN, axis);
+            Vector3 wzSrc = rollHint.sqrMagnitude > 1e-6f ? rollHint : palmN;
+            Vector3 wz = Vector3.ProjectOnPlane(wzSrc, axis);
             if (wz.sqrMagnitude < 1e-4f) wz = Vector3.ProjectOnPlane(fwd, axis);
             Quaternion wRot = Quaternion.LookRotation(wz.normalized, axis * headSign);
             Vector3 wPos = pivot;
