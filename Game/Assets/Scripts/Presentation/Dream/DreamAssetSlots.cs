@@ -80,7 +80,7 @@ namespace PlanetDiscover.Presentation.Dream
             jobs.Add(("Sky", $"{Root}/Sky/{TierFolder(tier)}", typeof(Material)));
             jobs.Add(("Sky", $"{Root}/Sky/Default", typeof(Material)));
 
-            if (DreamBudget.Synchronous)
+            if (DreamBudget.Synchronous || !Application.isPlaying) // fora do Play os LoadAsync não avançam sem player loop
             {
                 foreach (var j in jobs)
                     if (!Found.ContainsKey(j.key)) { var o = Resources.Load(j.path, j.type); if (o != null) Found[j.key] = o; }
