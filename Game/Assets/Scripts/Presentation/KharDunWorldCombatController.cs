@@ -469,7 +469,7 @@ namespace PlanetDiscover.Presentation
                 Id = "boss_colosso",
                 SocketName = "Socket_Boss_ColossoSubterraneo",
                 SpeciesId = CrabBossCombatBrain.BossSpeciesId,
-                Name = CrabBossCombatBrain.BossDisplayName,
+                Name = CrabBossCombatBrain.LocalizedDisplayName,
                 Rank = MonsterCombatRank.UniqueBoss,
                 Level = brain.Level,
                 MaxHp = brain.MaxHp,
@@ -512,14 +512,25 @@ namespace PlanetDiscover.Presentation
         private CrabBossCombatBrain CreateBossBrain(Vector3 home)
         {
             var nav = Nav;
-            return new CrabBossCombatBrain(KharDunCenarioCGridData.BossEnemyLevel, home.x, home.z)
+            var brain = new CrabBossCombatBrain(KharDunCenarioCGridData.BossEnemyLevel, home.x, home.z)
             {
                 ElevationSampler = (x, z) => nav.WorldToCell(x, z, out int cx, out int cy) ? nav.CellWorldY(cx, cy) : 0f,
-                CanMoveCheck = (fx, fz, tx, tz) => nav.CanMoveWorld(fx, fz, tx, tz),
-                BoundsCenterX = home.x,
-                BoundsCenterZ = home.z,
-                BoundsHalfExtent = 14f
+                CanMoveCheck = (fx, fz, tx, tz) => nav.CanMoveWorld(fx, fz, tx, tz)
             };
+            var grid = _scene != null ? _scene.GridC : KharDunCenarioCGridData.Build();
+            if (grid != null)
+            {
+                grid.GetBossArenaWorldAabb(out float minX, out float minZ, out float maxX, out float maxZ);
+                const float inset = 0.4f;
+                brain.SetArenaBounds(minX + inset, maxX - inset, minZ + inset, maxZ - inset);
+            }
+            else
+            {
+                brain.BoundsCenterX = home.x;
+                brain.BoundsCenterZ = home.z;
+                brain.BoundsHalfExtent = 14f;
+            }
+            return brain;
         }
 
         // ===== Loop (chamado pelo KharDunSceneRuntimeController quando nenhum modal está aberto) =====
@@ -1690,6 +1701,14 @@ namespace PlanetDiscover.Presentation
             HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(e.Anim, vel, e.GroundY, dt, false, 6f);
         }
 
+        bool ShouldEnterBossArena(Vector3 heroPos)
+        {
+            var grid = _scene != null ? _scene.GridC : null;
+            if (grid != null && KharDunCenarioCGridData.TryWorldToCell(heroPos.x, heroPos.z, out int gx, out int gy))
+                return grid.IsBossFightCell(gx, gy);
+            return KharDunCrabRules.ShouldEngageBoss(heroPos.x, heroPos.z, _boss.Home.x, _boss.Home.z);
+        }
+
         // ===== Boss Caranguejo (tempo real no mapa) =====
         private void TickBoss(float dt)
         {
@@ -1716,14 +1735,13 @@ namespace PlanetDiscover.Presentation
                 // Dormente até a luta: respira (Idle em loop) mas sem barra/IA. A luta começa quando o herói ENTRA
                 // na arena (antes: raio de 16 m, que acordava o Boss do outro lado da parede).
                 _boss.Boss.TickVisuals(dt, _boss.T.position + _boss.T.forward);
-                if (!KharDunCrabRules.ShouldEngageBoss(heroPos.x, heroPos.z, _boss.Home.x, _boss.Home.z) &&
-                    FlatDist(heroPos, _boss.Home) > BossEngageMeters * 0.5f) return;
+                if (!ShouldEnterBossArena(heroPos)) return;
                 _bossEngaged = true;
             }
             if (!_bossAnnounced)
             {
                 _bossAnnounced = true;
-                _scene.NotifyBossEngaged();
+                _scene.NotifyBossArenaSealed();
                 _scene.Toast($"{_boss.Name} desperta!");
             }
 
@@ -1759,7 +1777,7 @@ namespace PlanetDiscover.Presentation
                     }
                     ApplyDamageToParty(hero, false, outcome.DamageDealt, new Vector3(brain.PosX, _bossGroundY, brain.PosZ));
                 }
-                if (!string.IsNullOrEmpty(outcome.Summary)) _scene.Toast(outcome.Summary);
+                // t531u: o aviso "X acertou ATAQUE causando N de dano" foi removido. Números flutuantes permanecem.
             }
             if (brain.IsDead) OnEnemyKilled(_boss);
         }
@@ -1990,6 +2008,7 @@ namespace PlanetDiscover.Presentation
                 _boss.State = EnemyState.Idle;
                 _boss.T.position = _boss.Home;
                 _bossEngaged = false;
+                _bossAnnounced = false;
             }
         }
 

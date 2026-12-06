@@ -73,6 +73,9 @@ namespace PlanetDiscover.Core.Combat
     {
         public const string BossSpeciesId = "khardun_crust_devourer";
         public const string BossDisplayName = "Colosso Caranguejo Cósmico das Espadas";
+        public const string BossDisplayNameEn = "Cosmic Sword Crab Colossus";
+        public static string LocalizedDisplayName =>
+            PlanetDiscover.Core.LocalizationCatalog.T(BossDisplayName, BossDisplayNameEn);
         public const float SpecialOrbDelaySeconds = 2.0f;
         public const float SpecialOrbRadiusMeters = 7.5f;
         public const float SpecialMassiveDamageMultiplier = 3.15f;
@@ -126,6 +129,21 @@ namespace PlanetDiscover.Core.Combat
         public float BoundsCenterX;
         public float BoundsCenterZ;
         public float BoundsHalfExtent = 25.8f;
+        public float BoundsMinX, BoundsMaxX, BoundsMinZ, BoundsMaxZ;
+        public bool HasRectangularBounds => BoundsMaxX > BoundsMinX && BoundsMaxZ > BoundsMinZ;
+
+        public void SetArenaBounds(float minX, float maxX, float minZ, float maxZ)
+        {
+            BoundsMinX = minX;
+            BoundsMaxX = maxX;
+            BoundsMinZ = minZ;
+            BoundsMaxZ = maxZ;
+            BoundsCenterX = (minX + maxX) * 0.5f;
+            BoundsCenterZ = (minZ + maxZ) * 0.5f;
+            float hx = (maxX - minX) * 0.5f;
+            float hz = (maxZ - minZ) * 0.5f;
+            BoundsHalfExtent = hx > hz ? hx : hz;
+        }
 
         public float SampleElevation(float x, float z) => ElevationSampler != null ? ElevationSampler(x, z) : 0f;
 
@@ -290,6 +308,12 @@ namespace PlanetDiscover.Core.Combat
 
         private void ClampToBounds(ref float x, ref float z)
         {
+            if (HasRectangularBounds)
+            {
+                x = Math.Max(BoundsMinX, Math.Min(BoundsMaxX, x));
+                z = Math.Max(BoundsMinZ, Math.Min(BoundsMaxZ, z));
+                return;
+            }
             float b = BoundsHalfExtent;
             x = Math.Max(BoundsCenterX - b, Math.Min(BoundsCenterX + b, x));
             z = Math.Max(BoundsCenterZ - b, Math.Min(BoundsCenterZ + b, z));

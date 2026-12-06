@@ -45,6 +45,8 @@ namespace PlanetDiscover.Presentation
             }
             _bossRenderers = GetComponentsInChildren<Renderer>(true);
             ApplyCosmicCrabMaterialIfUntextured();
+            KharDunCrabBossCrownCleaner.Apply(gameObject);
+            _bossRenderers = GetComponentsInChildren<Renderer>(true);
             BuildEnergyOrbVfx();
             SyncWorldPositionImmediate();
             PlayAnimationForMove(Brain.CurrentMove, force: true);
