@@ -858,6 +858,7 @@ namespace PlanetDiscover.Presentation
             "atirador_fotons",
             "tecela_neon",
             "espectro_fase",
+            "invocador_cosmico",
         };
 
         private static void AddClassProfile(

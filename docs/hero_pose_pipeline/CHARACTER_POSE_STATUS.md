@@ -38,7 +38,7 @@ Pipeline: ver PIPELINE.md. Cada linha vira commit local próprio quando concluí
 - [~] Class_16_AtiradorFotons.fbx (perfil atirador_fotons) — pose autorada Blender aprovada (Atirador de Fótons (A Torre): rifle baixo nas duas mãos com o cano à frente, base quadrada); falta Unity do lote
 - [~] Class_17_TecelaNeon.fbx (perfil tecela_neon) — pose autorada Blender aprovada (Tecelã Neon (A Estrela): um leque aberto erguido, o outro braço solto, quadril em contrapeso); falta Unity do lote
 - [~] Class_18_EspectroFase.fbx (perfil espectro_fase) — pose autorada Blender aprovada (Espectro de Fase (A Lua): leve, lâmina recuada, mão livre aberta flutuando); falta Unity do lote
-- [ ] Class_19_InvocadorCosmico.fbx
+- [~] Class_19_InvocadorCosmico.fbx (perfil invocador_cosmico) — pose autorada Blender aprovada (Invocador Cósmico (O Sol): cajado em pé, peito aberto, mão livre aberta erguida ao lado); falta Unity do lote
 - [ ] Class_20_Holografico.fbx
 - [ ] Class_21_NucleoPrimordial.fbx
 
