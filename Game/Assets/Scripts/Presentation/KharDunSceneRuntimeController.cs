@@ -435,6 +435,9 @@ namespace PlanetDiscover.Presentation
         // Órbita livre (t532u): o pitch também gira com o arrasto, suavizado, dentro de CameraOrbitRules.Min/MaxPitch.
         private float _targetPitchDegrees = float.NaN;
         private float _currentPitchDegrees = float.NaN;
+        // Distância suavizada da colisão (NaN = ainda não amostrada). Entra rápido, sai suave.
+        private float _collisionDistance = float.NaN;
+        private readonly Transform[] _cameraCollisionIgnore = new Transform[2];
         private Transform _heroActor;
         private HeroAnimationController _heroAnim;
         private CharacterWeaponAttachmentController _heroWeapon;
@@ -3534,8 +3537,27 @@ namespace PlanetDiscover.Presentation
                 _cameraVisualFocusPoint = CameraFocusPoint;
             }
 
+            dist = ResolveCameraCollision(rot, pitch, dist, immediate);
             TacticalCamera.transform.position = _cameraVisualFocusPoint - (rot * Vector3.forward) * dist;
             TacticalCamera.transform.LookAt(_cameraVisualFocusPoint + Vector3.up * 1.1f);
+        }
+
+        /// <summary>
+        /// Encurta o braço da câmera se uma parede/rocha de ambiente estiver no caminho (cavernas, yaw 360°).
+        /// Não desce do zoom mínimo; o zoom máximo permanece o pedido. Entrada rápida, saída suave.
+        /// </summary>
+        private float ResolveCameraCollision(Quaternion rot, float pitch, float desired, bool immediate)
+        {
+            _cameraCollisionIgnore[0] = _heroActor;
+            _cameraCollisionIgnore[1] = _partnerActor;
+            float blocked = CameraCollisionRules.ResolveDistance(
+                _cameraVisualFocusPoint, rot, desired, MinCameraDistance, pitch, _cameraCollisionIgnore);
+            if (immediate || float.IsNaN(_collisionDistance))
+                _collisionDistance = blocked;
+            else
+                _collisionDistance = CameraCollisionRules.SmoothDistance(
+                    _collisionDistance, blocked, Time.unscaledDeltaTime);
+            return _collisionDistance;
         }
 
         // =========================================================================
