@@ -78,6 +78,11 @@ namespace PlanetDiscover.Presentation
             new MonsterLegRigSpec { Key = "BarbaraTheBee", Enabled = true, AnkleH = new[] { 0.0664f, 0.0664f }, BindPoseLegs = true, RunCrouchFrac = 0.15f, Pelvis = "Body",
                 Upper = new[] { "UpperLeg.L", "UpperLeg.R" }, Lower = new[] { "LowerLeg.L", "LowerLeg.R" }, Foot = new[] { "LowerLeg.L_end", "LowerLeg.R_end" },
                 FootFollow = new[] { "Foot.L", "Foot.R" } },
+            // Mecha Flamingo (round 6, robô): UpperLeg → LowerLeg → LowerLeg_end; o pé (Foot.L/R) é osso solto na armature (alvo de
+            // IK do Blender) e segue a ponta da canela (FootFollow); o Walk traz FK sem o IK assado → pernas a partir do bind
+            new MonsterLegRigSpec { Key = "FernandoTheFlamingo", Enabled = true, AnkleH = new[] { 0.0329f, 0.0329f }, BindPoseLegs = true, RunCrouchFrac = 0.15f, Pelvis = "Body",
+                Upper = new[] { "UpperLeg.L", "UpperLeg.R" }, Lower = new[] { "LowerLeg.L", "LowerLeg.R" }, Foot = new[] { "LowerLeg.L_end", "LowerLeg.R_end" },
+                FootFollow = new[] { "Foot.L", "Foot.R" } },
         };
 
         public static MonsterLegRigSpec Find(Transform root)

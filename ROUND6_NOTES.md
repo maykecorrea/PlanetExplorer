@@ -83,3 +83,14 @@ UpperLeg → LowerLeg → LowerLeg_end; Foot.L/R solto na armature segue a ponta
 | turn | 2.297/3.332 | 0.000/0.000 | 15 | 0.000 |
 | chase_max | 2.879/8.103 | 0.000/0.000 | 24 | 0.000 |
 
+## Mecha Flamingo (robô) — captura e3
+Mesmo rig dos robôs (FootFollow + BindPoseLegs). Sem BindPoseLegs o chase dava p90 0,64 (joelho invertendo). Contact sheet: /var/tmp/locomotion_caps/r5/contact_monster_mecha_flamingo.png.
+
+| cenário | antes med/p90 (m/s) | depois med/p90 | passos | IK erro máx (m) |
+|---|---|---|---|---|
+| chase | 2.907/6.726 | 0.019/0.038 | 24 | 0.000 |
+| backstep | 1.454/4.298 | 0.020/0.032 | 15 | 0.000 |
+| strafe | 2.106/3.356 | 0.013/0.040 | 15 | 0.000 |
+| turn | 3.412/4.639 | 0.016/0.028 | 15 | 0.000 |
+| chase_max | 3.339/8.040 | 0.021/0.039 | 24 | 0.000 |
+
