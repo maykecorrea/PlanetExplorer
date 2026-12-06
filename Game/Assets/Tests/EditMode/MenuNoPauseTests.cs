@@ -2,7 +2,10 @@ using System.IO;
 using NUnit.Framework;
 using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
 
 namespace PlanetDiscover.Tests.EditMode
 {
@@ -208,6 +211,76 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Greater(tick, gate, "O Tick de combate/IA vem depois do portão e não é pulado por menus.");
             StringAssert.DoesNotContain("modalBlocking", src, "O retorno antecipado por 'qualquer modal' foi removido.");
             StringAssert.Contains("IsWorldFrozenByUi", Src("Party/PartyCompanionDirector.cs"), "Parceiro só congela nas exceções.");
+        }
+
+        [Test]
+        public void Space_NeverActivatesFocusedButton_AndStillAttacksWithMenuOpen()
+        {
+            Assert.IsFalse(UiSubmitKeyRules.DoesSpaceActivateFocusedButton(menuOpen: true, buttonFocused: true));
+            Assert.IsFalse(UiSubmitKeyRules.DoesSpaceActivateFocusedButton(menuOpen: false, buttonFocused: true));
+            Assert.IsTrue(UiSubmitKeyRules.DoesSpaceAttackWhileMenuOpen(menuOpen: true, buttonFocused: true, textFieldFocused: false),
+                "Com menu aberto e botão focado, Espaço ataca — e não ativa o botão.");
+            Assert.IsFalse(UiSubmitKeyRules.DoesSpaceAttackWhileMenuOpen(menuOpen: true, buttonFocused: true, textFieldFocused: true),
+                "Digitando no campo de busca, Espaço não ataca.");
+            Assert.IsFalse(UiSubmitKeyRules.IsKeyboardUiSubmit(Key.Space));
+            Assert.IsTrue(UiSubmitKeyRules.IsKeyboardUiSubmit(Key.Enter));
+            Assert.IsTrue(UiSubmitKeyRules.IsKeyboardUiSubmit(Key.NumpadEnter));
+        }
+
+        [Test]
+        public void DefaultSubmitUsageBinding_IsTreatedAsSpaceSubmit_GamepadIsNot()
+        {
+            Assert.IsTrue(UiSubmitKeyRules.IsSpaceSubmitBindingPath("*/{Submit}"));
+            Assert.IsTrue(UiSubmitKeyRules.IsSpaceSubmitBindingPath("<Keyboard>/space"));
+            Assert.IsTrue(UiSubmitKeyRules.IsSpaceSubmitBindingPath("<Keyboard>/{Submit}"));
+            Assert.IsFalse(UiSubmitKeyRules.IsSpaceSubmitBindingPath("<Keyboard>/enter"));
+            Assert.IsFalse(UiSubmitKeyRules.IsSpaceSubmitBindingPath("<Keyboard>/numpadEnter"));
+            Assert.IsFalse(UiSubmitKeyRules.IsSpaceSubmitBindingPath("<Gamepad>/buttonSouth"));
+            Assert.IsFalse(UiSubmitKeyRules.IsSpaceSubmitBindingPath("<Gamepad>/{Submit}"));
+            Assert.IsTrue(UiSubmitKeyRules.SubmitBindingsExcludeSpaceAndIncludeEnter(new[]
+            {
+                "<Keyboard>/enter", "<Keyboard>/numpadEnter", "<Gamepad>/buttonSouth"
+            }));
+            Assert.IsFalse(UiSubmitKeyRules.SubmitBindingsExcludeSpaceAndIncludeEnter(new[] { "*/{Submit}" }));
+            Assert.IsFalse(UiSubmitKeyRules.SubmitBindingsExcludeSpaceAndIncludeEnter(new[] { "<Keyboard>/space", "<Keyboard>/enter" }));
+        }
+
+        [Test]
+        public void EventSystem_SubmitAction_ExcludesSpace_IncludesEnter()
+        {
+            bool existedBefore = UguiEventSystemBootstrap.CountAll() > 0;
+            GameObject created = null;
+            try
+            {
+                var go = UguiEventSystemBootstrap.Ensure();
+                if (!existedBefore) created = go;
+                var module = go.GetComponent<InputSystemUIInputModule>();
+                Assert.IsNotNull(module);
+                var paths = UiSubmitKeyRules.GetSubmitBindingPaths(module);
+                Assert.IsTrue(UiSubmitKeyRules.SubmitBindingsExcludeSpaceAndIncludeEnter(paths),
+                    "Submit após Ensure não pode incluir Espaço nem */{Submit}. Paths: " + string.Join(", ", paths));
+                // Segunda chamada continua idempotente
+                UguiEventSystemBootstrap.Ensure();
+                paths = UiSubmitKeyRules.GetSubmitBindingPaths(go.GetComponent<InputSystemUIInputModule>());
+                Assert.IsTrue(UiSubmitKeyRules.SubmitBindingsExcludeSpaceAndIncludeEnter(paths));
+            }
+            finally
+            {
+                if (created != null) Object.DestroyImmediate(created);
+            }
+        }
+
+        [Test]
+        public void CharacterSheet_SkillLevelUp_DoesNotCloseOnSpace()
+        {
+            string src = File.ReadAllText(Path.Combine(Application.dataPath, "Scripts", "Presentation", "UI", "SplitCharacterModalPanel.cs"));
+            int i = src.IndexOf("IsSkillLevelUpModalOpen", System.StringComparison.Ordinal);
+            Assert.Greater(i, 0);
+            int j = src.IndexOf("IsProfessionUnlockPopupOpen", i, System.StringComparison.Ordinal);
+            Assert.Greater(j, i);
+            string block = src.Substring(i, j - i);
+            StringAssert.DoesNotContain("spaceKey", block, "Espaço não fecha o popup de skill (senão ativa UI e ataca).");
+            StringAssert.Contains("enterKey", block, "Enter continua confirmando o popup.");
         }
     }
 }

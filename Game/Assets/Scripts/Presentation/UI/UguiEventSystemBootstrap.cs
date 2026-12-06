@@ -1,3 +1,4 @@
+using PlanetDiscover.Presentation.Input;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -44,6 +45,7 @@ namespace PlanetDiscover.Presentation.UI
                 // Projeto usa só o Input System novo (activeInputHandler = 1): nunca o StandaloneInputModule.
                 // AddComponent em runtime já recebe as ações padrão no OnEnable (doc InputSystemUIInputModule 1.20).
                 go.AddComponent<InputSystemUIInputModule>();
+                UiSubmitKeyRules.StripSpaceFromUiSubmit(keep.GetComponent<InputSystemUIInputModule>());
                 return keep.gameObject;
             }
 
@@ -51,6 +53,9 @@ namespace PlanetDiscover.Presentation.UI
             if (!keep.enabled) keep.enabled = true;
             if (keep.GetComponent<InputSystemUIInputModule>() == null)
                 keep.gameObject.AddComponent<InputSystemUIInputModule>();
+
+            // Espaço é ataque, não submit da UI (Enter / clique / F). Tira o binding padrão */{Submit}.
+            UiSubmitKeyRules.StripSpaceFromUiSubmit(keep.GetComponent<InputSystemUIInputModule>());
 
             // Já existia mais de um (caminho antigo ou cena mal montada): desliga os extras para o Unity não processar dois.
             for (int i = 0; i < all.Length; i++)

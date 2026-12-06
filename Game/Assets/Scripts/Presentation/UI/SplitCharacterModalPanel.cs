@@ -229,7 +229,7 @@ namespace PlanetDiscover.Presentation.UI
             if (IsSkillLevelUpModalOpen)
             {
                 if (DesktopInputRouter.WasCloseModalPressed()
-                    || (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame)))
+                    || (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)))
                 {
                     CloseSkillLevelUpModal();
                 }

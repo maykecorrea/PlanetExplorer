@@ -38,3 +38,9 @@ Não existe um menu "Pausar" no Esc: Esc abre Configurações, que agora **não*
 `MenuWorldRules.cs`, `KharDunSceneRuntimeController.MenuWorld.cs`, `KharDunWorldCombatController.MenuWorld.cs` (novos);
 `KharDunSceneRuntimeController.cs` (Update + UpdateHeroAndCamera), `Input/UIInputBlocker.cs` (portão "mole"),
 `Input/GameplayUiRuntime.cs`, `Party/PartyCompanionDirector.cs`; testes `MenuNoPauseTests.cs`.
+
+## Espaço não é submit da UI
+Com menu aberto e um botão focado, o Input System padrão tratava Espaço como Submit (ativa o botão) *e* como ataque.
+A UI agora confirma só com Enter / NumpadEnter, clique ou F nos painéis (`UiSubmitKeyRules` + `UguiEventSystemBootstrap`).
+Espaço continua atacando (hotbar/combate), inclusive com botão focado, e não fecha popups da ficha.
+Exceções congeladas (balão do Valerius, Enigma dos 4 Pilares) ainda podem avançar com Espaço: o mundo e o combate estão parados, então não há disparo duplo.
