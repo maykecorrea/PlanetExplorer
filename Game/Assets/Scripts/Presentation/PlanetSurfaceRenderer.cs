@@ -565,6 +565,13 @@ namespace PlanetDiscover.Presentation
                             mobAnim.Initialize();
                             _arenaMonsterAnimators[c.UnitId] = mobAnim;
                         }
+                        // Sem rig/clips (Planta Carnívora, Serpe-Cristal...): marcha procedural — saltos plantados no chão
+                        // ou voo que nunca encosta — em vez de deslizar rígido pela arena.
+                        if (ProceduralRiglessGait.IsRigless(go))
+                        {
+                            bool flyer = mobProf != null && (mobProf.StartsFloatingPermanent || mobProf.Archetype == MonsterArchetypeKind.AerialWyvern);
+                            ProceduralRiglessGait.Attach(go, flyer ? ProceduralRiglessGait.Mode.Hover : ProceduralRiglessGait.Mode.Hop);
+                        }
                         string arenaSpecies = ResolveArenaMonsterWeaponSpeciesId(resPath, c.MonsterProfileId);
                         if (MonsterWeaponCatalog.IsHumanoidCompatible(arenaSpecies))
                             MonsterWeaponRig.AttachIfArmed(go, arenaSpecies, Math.Max(1, c.Level), arenaArmedMobIdx++);
