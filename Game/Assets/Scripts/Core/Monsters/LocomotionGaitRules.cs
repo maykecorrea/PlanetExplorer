@@ -291,10 +291,18 @@ namespace PlanetDiscover.Core.Monsters
                 GaitVec desired = LandingTarget(homes[i], _homeVel[i], leadT);
                 // Empurrão violento (knockback) além do alcance da perna: o pé ARRASTA (derrapagem real), nunca estica
                 float reach = GaitVec.FlatDistance(_planted[i], homes[i]);
-                if (reach > MaxReach && StepInsteadOfSkid && !PairSwinging(PairOf(i)) && !PairSwinging(PairOf(i) == 0 ? 1 : 0))
+                if (reach > MaxReach && StepInsteadOfSkid && !PairSwinging(PairOf(i)))
                 {
-                    LiftPair(PairOf(i), swingDur); _stepRequest[PairOf(i)] = false; // passagem direta: o par sai do chão já
-                    continue;
+                    int otherPair = PairOf(i) == 0 ? 1 : 0;
+                    // passagem direta: o par sai do chão já se o outro está apoiado (ou terminando o passo, ≥85%)
+                    if (!PairSwinging(otherPair) || PairProgress(otherPair) >= 0.85f)
+                    {
+                        LiftPair(PairOf(i), swingDur); _stepRequest[PairOf(i)] = false;
+                        continue;
+                    }
+                    // o outro par está no ar: segura a trava (perna estica um pouco) e passa o passo assim que ele pousar;
+                    // só arrasta se o empurrão passar de 35% além do alcance
+                    if (reach <= MaxReach * 1.35f) { _stepRequest[PairOf(i)] = true; err[i] = 0f; _foot[i] = _planted[i]; continue; }
                 }
                 if (reach > MaxReach)
                 {
