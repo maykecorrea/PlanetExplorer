@@ -137,3 +137,45 @@ entre saltos, giro em saltos (turn = 9 saltos em 4 s). Contact sheet: /var/tmp/l
 | turn | 2.019/2.019 | 0.000/0.000 | 14 | 0.000 |
 | chase_max | 5.400/5.400 | 0.000/0.000 | 20 | 0.000 |
 
+
+## Besta da Crosta — captura em Play, close (chase, turn, empurrão)
+Harness `Editor/BestaPlayCloseupCapture.cs` (batch, sem `-quit`; entra em Play numa cena vazia, sai sozinho). Caminho real do
+jogo: `KharDunLavaWolfAnimator.Attach` + `LateUpdate → Step` (clip legado Idle/Walk/Run tocando de verdade + IK). O harness só
+move o wrapper como o combate: chase a `MoveSpeedMetersPerSecond` (5,6 m/s), turn 150°/s no lugar, empurrão = mesma curva do
+`ApplyKnockback` (finisher+crit 0,70 m para trás + `PlayHit`, e depois 0,37 m de lado). 60 fps (`Time.captureFramerate`).
+Deslize = velocidade horizontal do osso do pé com a pata apoiada em 2 quadros seguidos (mesma regra das outras capturas).
+Detalhes da harness: em batch não há Game view → `onBeforeRender` não dispara (tick por `EditorApplication.update`, 1 por
+`Time.frameCount`) e a câmera renderiza todo quadro (sem isso o Animation legado fica culled e o IK aparecia errado a cada 6 quadros).
+Material do FBX sai branco estourado fora de Khar-Dûn → cinza fosco só na captura.
+
+Três bugs que só aparecem em Play (a captura de editor nunca liga a pelve/`Animation.isPlaying`):
+1. **Pelve afundando na corrida** (a besta deitava de barriga): a trava "o clip não reescreveu a pelve" comparava posição de
+   MUNDO; com a raiz andando/girando sempre falhava e o abaixamento acumulava a cada quadro. Agora compara no espaço local do pai.
+2. **Empurrão replantava as 4 patas** (pulo de 0,67 m num quadro): `PlayHit` aplicava o recuo do corpo (−0,29 m, −12°, 11°)
+   num quadro só; casas a 40 m/s > `TeleportSpeed` → `Planner.Reset`. Agora o rig detecta teleporte pela RAIZ
+   (`TeleportFromHomes = false`; o planner puro mantém o padrão) e o recuo entra em 0,05 s (`HitAttackSeconds`).
+3. **Corpo baixo demais na corrida**: com a pelve abaixando de verdade, 0,30 + o clip Run (já baixo) deixava a cabeça 43% mais
+   baixa e o peito raspando. Besta: `BestaRunCrouchFrac = 0,12` (cabeça −26%), deslize continua 0.
+
+| cenário | deslize med | p90 | max | cabeça parado → mín (m) |
+|---|---|---|---|---|
+| chase 5,6 m/s | 0,000 | 0,000 | 1,31 (1 quadro, 2 cm) | 0,76 → 0,56 |
+| turn 150°/s | 0,000 | 0,000 | 0,000 | 0,73 → 0,68 |
+| empurrão 0,70 + 0,37 m | 0,000 | 0,000 | 4,2 (1 quadro: perna no limite no quadro do golpe, depois passo) | 0,73 → 0,68 |
+
+Sola da MALHA (vértices com osso dominante na cadeia da perna, 3% mais baixos: 14–15 por perna — pega peso de canela se houver):
+med 0,001 / p90 0,004–0,005 m/s nos 3 cenários → a pata é rígida no osso do pé, a malha não escorrega em volta dele.
+
+Abaixar 0,30 / 0,20 / 0,12 comparados em Play (`r5/crouch_cmp.png`, linhas nessa ordem): 0,30 deita de barriga, 0,20 o peito
+ainda raspa, 0,12 lê bem; deslize 0 nos três. Na captura de EDITOR (LocomotionFootSlideCapture) a besta com 0,12 dá chase p90 1,44 /
+backstep 0,36 (0,30: 0,005; 0,20: 0,086): lá a sola é "mais baixos de cada quadrante" escolhidos no bind e, correndo, o centróide
+fica 33 cm acima do chão — mede vértices da canela, que mudam com o ângulo do joelho (logo com o abaixamento). Em Play, com a sola
+por cadeia e o osso do pé, é 0. Mantive 0,12 (Play = caminho do jogo). Se quiser o número de editor limpo de novo, a sola da
+LocomotionFootSlideCapture precisa ser por cadeia como na MonsterLegCapture.
+
+Stride warping pelo alcance (planner, todos): meia varredura de apoio ≤ 80% do alcance → passada mais curta e cadência maior em vez
+de pousar no limite. Só morde no scorpion (lâminas curtas; chase 60 → 68 passos, p90 0,019); os outros 6 iguais (captura b1).
+
+Revisão visual da pata rígida no osso do pé (`r5/contact_besta_play_paw.png`, `..._body.png`, quadros em `r5/play/`): apoiada fica
+chapada no chão e na guinada em que pousou; no balanço gira com o clip; sem torção "papel de bala" no tornozelo no turn; os dedos não
+dobram nem atravessam o chão. No empurrão a besta dá passos para trás/lado em vez de patinar. Não ficou dura nem estranha.

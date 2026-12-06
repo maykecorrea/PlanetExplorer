@@ -56,7 +56,7 @@ namespace PlanetDiscover.EditorTools
         private static Vector3 _knock, _kbStart; private static float _yaw;
         private static readonly Vector3[] _prevFoot = new Vector3[8];
         private static readonly bool[] _prevPlantedCap = new bool[8];
-        private static readonly StringBuilder Frames = new StringBuilder("scenario,frame,t,leg,planted,foot_bone_slip_mps,planner_foot_slip_mps,ik_err_m,twist_deg,root_x,root_z,yaw,pelvis_h,head_h\n");
+        private static readonly StringBuilder Frames = new StringBuilder("scenario,frame,t,leg,planted,foot_bone_slip_mps,planner_foot_slip_mps,ik_err_m,twist_deg,root_x,root_z,yaw,pelvis_h,head_h,sole_mesh_slip_mps\n");
         private static readonly StringBuilder Log = new StringBuilder();
         private static readonly List<float>[] Slip = new List<float>[3];
         private static float _tWall;
@@ -124,7 +124,7 @@ namespace PlanetDiscover.EditorTools
             if (gray.HasProperty("_Smoothness")) gray.SetFloat("_Smoothness", 0.15f);
             foreach (var r in _visual.GetComponentsInChildren<Renderer>(true)) { var ms = r.sharedMaterials; for (int i = 0; i < ms.Length; i++) ms[i] = gray; r.sharedMaterials = ms; }
             _rig = _wolf.Legs;
-            _yaw = 0f; _knock = Vector3.zero; _pelvis = null; _head = null;
+            _yaw = 0f; _knock = Vector3.zero; _pelvis = null; _head = null; _sole = null; _soleFrame = -1;
             Log.AppendLine($"spawn: rig={(_rig != null && _rig.Active)} skeletal={_rig?.IsSkeletal} legs={_rig?.Legs} size={_wolf.Size:F2}");
         }
 
@@ -151,6 +151,7 @@ namespace PlanetDiscover.EditorTools
         {
             var sc = Scens[_si]; float t = _f * Dt;
             var w = _wolf.transform;
+            if (_rig != null && _rig.Active && _sole == null && _f == 1) BuildSoles();
             if (_rig != null && _rig.Active && _f > 0)
                 for (int c = 0; c < _rig.Legs; c++)
                 {
@@ -159,7 +160,7 @@ namespace PlanetDiscover.EditorTools
                     float slip = d.magnitude / Dt; bool pl = _rig.IsFootPlanted(c);
                     if (pl && _prevPlantedCap[c] && _f > 20) Slip[_si].Add(slip); // pouso entra no 2º quadro apoiado (mesma regra das outras capturas)
                     _prevPlantedCap[c] = pl;
-                    Frames.AppendLine($"{sc.Name},{_f},{F(t)},{c},{(pl ? 1 : 0)},{F(slip)},{F(PlannerSlip(c))},{F(_rig.LastIkError[c])},{_rig.LastTwist[c]:F1},{F(w.position.x)},{F(w.position.z)},{_yaw:F1},{F(PelvisH())},{F(HeadH())}");
+                    Frames.AppendLine($"{sc.Name},{_f},{F(t)},{c},{(pl ? 1 : 0)},{F(slip)},{F(PlannerSlip(c))},{F(_rig.LastIkError[c])},{_rig.LastTwist[c]:F1},{F(w.position.x)},{F(w.position.z)},{_yaw:F1},{F(PelvisH())},{F(HeadH())},{F(SoleSlip(c))}");
                 }
             if (_rig != null) for (int c = 0; c < _rig.Legs; c++) _prevFoot[c] = (_rig.FootBone(c) ?? _rig.LowerBone(c)).position;
 
@@ -211,6 +212,44 @@ namespace PlanetDiscover.EditorTools
         {
             if (_head == null) foreach (var t in _visual.GetComponentsInChildren<Transform>(true)) if (t.name == "Head" || t.name.EndsWith(":Head")) { _head = t; break; }
             return _head != null ? _head.position.y : -1f;
+        }
+
+        // sola da MALHA por perna: vértices com osso dominante na cadeia da perna, 3% mais baixos dela (pega peso de canela na sola)
+        private static List<int>[] _sole; private static Mesh _bake; private static SkinnedMeshRenderer _smr;
+        private static readonly Vector3[] _prevSole = new Vector3[8]; private static int _soleFrame = -1;
+        private static readonly Vector3[] _soleNow = new Vector3[8];
+        private static void BuildSoles()
+        {
+            _smr = null; foreach (var r in _visual.GetComponentsInChildren<SkinnedMeshRenderer>(true)) if (_smr == null || r.sharedMesh.vertexCount > _smr.sharedMesh.vertexCount) _smr = r;
+            _bake = new Mesh(); _smr.BakeMesh(_bake, true);
+            var v = _bake.vertices; var bw = _smr.sharedMesh.boneWeights; var bones = _smr.bones;
+            var legOf = new Dictionary<Transform, int>();
+            for (int c = 0; c < _rig.Legs; c++) foreach (var t in _rig.LegBone(c).GetComponentsInChildren<Transform>(true)) legOf[t] = c;
+            var per = new List<KeyValuePair<int, float>>[_rig.Legs];
+            for (int c = 0; c < _rig.Legs; c++) per[c] = new List<KeyValuePair<int, float>>();
+            for (int i = 0; i < v.Length; i++)
+            {
+                var b = bw[i]; int bi = b.boneIndex0; // dominante
+                if (bi < bones.Length && bones[bi] != null && legOf.TryGetValue(bones[bi], out int c)) per[c].Add(new KeyValuePair<int, float>(i, _smr.transform.TransformPoint(v[i]).y));
+            }
+            _sole = new List<int>[_rig.Legs];
+            for (int c = 0; c < _rig.Legs; c++)
+            {
+                per[c].Sort((a, b) => a.Value.CompareTo(b.Value));
+                int n = Mathf.Max(3, (int)(per[c].Count * 0.03f));
+                _sole[c] = new List<int>(); for (int k = 0; k < n && k < per[c].Count; k++) _sole[c].Add(per[c][k].Key);
+            }
+            Log.AppendLine("sola da malha: " + string.Join(", ", System.Linq.Enumerable.Select(_sole, l => l.Count.ToString())) + " vértices por perna");
+        }
+        private static float SoleSlip(int c)
+        {
+            if (_sole == null) return 0f;
+            if (_soleFrame != _f)
+            {
+                _soleFrame = _f; _smr.BakeMesh(_bake, true); var v = _bake.vertices;
+                for (int l = 0; l < _sole.Length; l++) { Vector3 a = Vector3.zero; foreach (int i in _sole[l]) a += _smr.transform.TransformPoint(v[i]); _soleNow[l] = a / Mathf.Max(1, _sole[l].Count); }
+            }
+            Vector3 d = _soleNow[c] - _prevSole[c]; d.y = 0f; _prevSole[c] = _soleNow[c]; return d.magnitude / Dt;
         }
 
         private static float PlannerSlip(int c)
