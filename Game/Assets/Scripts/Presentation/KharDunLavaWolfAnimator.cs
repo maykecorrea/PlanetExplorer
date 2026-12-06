@@ -252,6 +252,13 @@ namespace PlanetDiscover.Presentation
             st.wrapMode = WrapMode.Loop;
             st.speed = _deathT >= 0f ? 0f : spd;
             if (_clipNow != st.name) { _clips.CrossFade(st.name, 0.25f); _clipNow = st.name; }
+            if (!Application.isPlaying)
+            {
+                // fora do Play (capturas/testes de editor) o Animation não avança sozinho: avança e amostra o clip aqui
+                foreach (AnimationState s in _clips) { bool on = s == st; s.enabled = on; s.weight = on ? 1f : 0f; }
+                st.time += dt * st.speed;
+                _clips.Sample();
+            }
         }
 
         private float LocalForwardSpeed()

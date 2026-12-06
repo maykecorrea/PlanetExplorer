@@ -57,6 +57,7 @@ namespace PlanetDiscover.Presentation
         private readonly float[] _ankleH = new float[LegCount];
         private Animation _clipPlayer;
         public bool IsSkeletal => _real;
+        private Vector3 _pelvisSet = new Vector3(float.NaN, 0f, 0f); private float _pelvisCrouch;
         public static readonly string[] SkeletonLegPrefix = { "Leg_FL", "Leg_FR", "Leg_BL", "Leg_BR" };
         private readonly RaycastHit[] _hits = new RaycastHit[8];
 
@@ -319,7 +320,14 @@ namespace PlanetDiscover.Presentation
             if (_real)
             {
                 // abaixa a pelve só quando um clip reescreve a pose a cada quadro (senão acumularia)
-                if (_bodyBone != null && _clipPlayer != null && _clipPlayer.isPlaying) _bodyBone.position -= Vector3.up * _crouch;
+                if (_bodyBone != null && _clipPlayer != null && _clipPlayer.isPlaying)
+                {
+                    // se o clip não reescreveu a pelve desde o último quadro (pausado/sem avaliação), desfaz o abaixamento
+                    // anterior antes de aplicar o novo, senão ele acumula e a bacia afunda
+                    if ((_bodyBone.position - _pelvisSet).sqrMagnitude < 1e-10f) _bodyBone.position += Vector3.up * _pelvisCrouch;
+                    _bodyBone.position -= Vector3.up * _crouch;
+                    _pelvisSet = _bodyBone.position; _pelvisCrouch = _crouch;
+                }
             }
             else if (_bodyBone != null) _bodyBone.position = _meshT.position - Vector3.up * _crouch;
             for (int c = 0; c < LegCount; c++)
