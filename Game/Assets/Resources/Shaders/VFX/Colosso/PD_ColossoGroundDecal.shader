@@ -12,8 +12,8 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
         _Mode ("Modo (0 telegraph, 1 rachaduras)", Float) = 0
         _RadiusM ("Raio em metros", Float) = 7.5
         [HDR] _ColorA ("Magenta (HDR)", Color) = (2.1, 0.16, 1.7, 1)
-        [HDR] _ColorB ("Violeta profundo (HDR)", Color) = (0.45, 0.04, 1.0, 1)
-        [HDR] _ColorHot ("Quente (HDR)", Color) = (2.2, 0.28, 1.9, 1)
+        [HDR] _ColorB ("Violeta profundo (HDR)", Color) = (0.22, 0.06, 0.85, 1)
+        [HDR] _ColorHot ("Quente (HDR)", Color) = (1.7, 0.95, 1.25, 1)
         _RuneTex ("Runas (Flow, preto = vazio)", 2D) = "black" {}
         _UseRuneTex ("Usar arte de runas", Float) = 0
         _OuterTex ("Anel externo (1b ou recorte da 09)", 2D) = "black" {}
@@ -199,11 +199,11 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
                     float wm = CLuma(m4.rgb) * m4.a * mm * lm * fo;
                     float wi = CLuma(i4.rgb) * i4.a * mi * li * fo;
                     half3 art = (half3)(o4.rgb * wo * 1.8 + m4.rgb * wm * 1.7 + i4.rgb * wi * 1.9);
-                    art *= (half3)_ColorA.rgb * 0.55 + 0.25;
-                    col = (half3)_ColorB.rgb * fillE * 0.45
+                    art *= (half3)_ColorA.rgb * 0.50 + (half3)_ColorB.rgb * 0.35;
+                    col = (half3)_ColorB.rgb * fillE * 0.70
                         + art
-                        + (half3)_ColorA.rgb * (frontLine * 1.3)
-                        + (half3)lerp(_ColorA.rgb, _ColorHot.rgb, 0.28) * rimI * 0.75;
+                        + (half3)_ColorA.rgb * (frontLine * 1.1)
+                        + (half3)_ColorB.rgb * rimI * 0.55 + (half3)_ColorA.rgb * rimI * 0.25;
                     // hold: intensifica o magenta, sem estourar para branco
                     col *= (1.0h + (half)hold * 0.22h);
                     col = (half3)CTonemapHue((float3)col, 1.40);
@@ -257,9 +257,17 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
                     half3 add = c04 + c06 + c02 + c07 + c08;
                     float crack = saturate(CLuma(add) * 1.4);
                     float heat = fade * fade;
-                    half3 col = add * ((half3)_ColorA.rgb * 0.85 + 0.15) * heat
-                              + (half3)_ColorHot.rgb * saturate(crack * 1.4 - 0.7) * 0.12 * heat
-                              + (half3)_ColorB.rgb * exp(-rm * 0.9) * 0.18 * heat;
+                    // meios-tons magenta, bordas violeta/azul profundas, pontos quentes rosa;
+                    // no esfriamento a luma da arte é recolorida em vermelho/âmbar (lava da arena), sem misturar violeta
+                    half3 lava = half3(1.70h, 0.42h, 0.07h);
+                    float ember = smoothstep(0.38, 0.95, age);
+                    half3 mid = add * ((half3)_ColorA.rgb * 0.70 + (half3)_ColorB.rgb * 0.35) * heat;
+                    half3 edge = (half3)_ColorB.rgb * exp(-rm * 0.7) * 0.22 * heat
+                               + half3(0.06h, 0.08h, 0.28h) * (1.0h - (half)crack) * heat * 0.15h;
+                    half3 pins = (half3)_ColorHot.rgb * saturate(crack * 1.6 - 0.85) * 0.18 * heat;
+                    half3 col = mid + edge + pins;
+                    half3 cool = (half)CLuma((float3)add) * lava * (0.65h + 0.55h * (half)heat);
+                    col = lerp(col, cool, (half)ember);
                     col = (half3)CTonemapHue((float3)col, 1.35);
                     float scorch = (1.0 - smoothstep(0.15, 0.95, r)) * 0.35 * w08 + crack * 0.45;
                     return half4(col * _Intensity, saturate(scorch) * fade * clip7);
@@ -294,8 +302,11 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
                 float edge = (1.0 - smoothstep(0.82, 1.0, r)) * (1.0 - smoothstep(0.96, 1.0, r));
                 float heat = fade * fade;                                    // a brasa esfria antes do escurecimento
                 float core = saturate(crack * 1.6 - 0.6);
-                half3 col = ((half3)_ColorA.rgb * crack * 0.85 + (half3)_ColorHot.rgb * core * 0.18) * heat * edge
-                          + (half3)_ColorB.rgb * exp(-rm * 0.9) * 0.4 * heat;
+                half3 lava = half3(1.70h, 0.42h, 0.07h);
+                float ember = 1.0 - heat;
+                half3 col = ((half3)_ColorA.rgb * crack * 0.70 + (half3)_ColorHot.rgb * core * 0.14) * heat * edge
+                          + (half3)_ColorB.rgb * exp(-rm * 0.9) * 0.45 * heat;
+                col = lerp(col, (half)crack * lava * (0.55h + 0.5h * (half)heat) * (half)edge, (half)ember);
                 col = (half3)CTonemapHue((float3)col, 1.35);
                 float scorch = (1.0 - smoothstep(0.15, 0.95, r)) * 0.62 + crack * 0.55;
                 return half4(col * _Intensity, saturate(scorch * edge) * fade);
@@ -320,13 +331,24 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
                 // descontinuidade de profundidade (degrau de laje): ddx/ddy da normal quebra — não furar
                 float deriv = length(ddx(wpos)) + length(ddy(wpos));
                 float disc = saturate((deriv - 0.12) * 6.0);
-                // chão e rampas suaves: cobertura total; laterais baixas (lajes) também recebem
-                float floorK = smoothstep(0.10, 0.38, ny);
-                float lowSide = (1.0 - floorK) * (1.0 - smoothstep(0.10, 0.30, abs(lp.y)));
-                float upK = saturate(max(floorK, lowSide) + disc);
+                // topo das lajes (círculo rúnico): intensidade cheia. Faces verticais: no máx. 25% e
+                // apagam para baixo a partir do lábio, runas só sugeridas. Sem buracos nos degraus.
+                float topK = smoothstep(0.50, 0.82, ny);
+                float sideN = 1.0 - smoothstep(0.32, 0.70, ny);
+                float downFade = 1.0 - smoothstep(0.012, 0.20, max(0.0, -lp.y));
+                float sideCap = _Mode < 0.5 ? 0.25 : 0.40; // rachaduras podem descer um pouco mais na pedra
+                float sideAmt = sideN * downFade * sideCap;
+                float upK = saturate(max(topK, sideAmt) + disc * downFade * sideCap);
                 // só some no topo/fundo da caixa (personagens altos); janela larga no meio
                 float hK = 1.0 - smoothstep(0.40, 0.5, abs(lp.y));
                 half4 c = _Mode < 0.5 ? Telegraph(p, wpos) : Cracks(p, wpos);
+                // laterais: desaturar um pouco (runas sugeridas; acento de lava fica no topo)
+                if (sideN > 0.01)
+                {
+                    float sideMix = sideN * (1.0 - topK);
+                    half3 dim = (half3)(CLuma((float3)c.rgb) * float3(0.25, 0.12, 0.55));
+                    c.rgb = lerp(c.rgb, dim * 0.7h, (half)(sideMix * 0.75));
+                }
                 float k = upK * hK * (_Mode < 0.5 ? _Fade : 1.0);
                 // telegraph é ADITIVO (alpha 0): nunca escurece o que não recebe, nem os degraus
                 if (_Mode < 0.5) return half4(c.rgb * (half)k, 0);

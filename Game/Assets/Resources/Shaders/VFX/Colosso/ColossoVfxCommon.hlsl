@@ -47,7 +47,7 @@ float3 CTonemapHue(float3 c, float peak)
     float m = max(c.r, max(c.g, c.b));
     float3 chroma = c / max(m, 1e-4);
     float avg = (chroma.r + chroma.g + chroma.b) * (1.0 / 3.0);
-    chroma = saturate(avg + (chroma - avg) * 1.45);          // saturação sobe no compress
+    chroma = saturate(avg + (chroma - avg) * 1.12);          // preserva violeta/azul/âmbar, sem achatar tudo em magenta
     float mapped = peak * (m / (m + peak * 0.90));           // ombro mais cedo, assíntota em `peak`
     return chroma * mapped;
 }

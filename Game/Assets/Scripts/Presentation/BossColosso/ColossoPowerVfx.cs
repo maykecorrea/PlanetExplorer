@@ -240,14 +240,14 @@ namespace PlanetDiscover.Presentation
             if (_hazeMat != null) { _hazeMat.SetFloat("_Layer", 1f); _hazeMat.renderQueue = 3015; }
             _haze = MeshObj("HeatHaze", _orb, _sphereMesh, _hazeMat).transform;
             _haze.localScale = Vector3.one * 1.45f;
-            _haloMat = ParticleMat("ColossoOrbHalo", 7f, new Color(0.95f, 0.08f, 0.90f), false);
+            _haloMat = ParticleMat("ColossoOrbHalo", 7f, new Color(0.55f, 0.12f, 0.85f), false);
             _halo = MeshObj("Halo", _chargeRoot, _quadMesh, _haloMat).transform;
 
             var lg = new GameObject("OrbPointLight");
             lg.transform.SetParent(_orb, false);
             _orbLight = lg.AddComponent<Light>();
             _orbLight.type = LightType.Point;
-            _orbLight.color = new Color(0.95f, 0.38f, 1f);
+            _orbLight.color = new Color(0.55f, 0.25f, 0.85f);
             _orbLight.shadows = LightShadows.None;
             _orbLight.renderMode = LightRenderMode.ForcePixel;
 
@@ -269,7 +269,7 @@ namespace PlanetDiscover.Presentation
                 _arcs.Add(lr);
             }
 
-            var glowMat = ParticleMat("ColossoMote", 1f, new Color(1.8f, 0.3f, 1.7f), true);
+            var glowMat = ParticleMat("ColossoMote", 1f, new Color(1.2f, 0.35f, 1.5f), true);
             _suck = MakeSystem("SuckMotes", _orb, glowMat, ParticleSystemSimulationSpace.Local, 400);
             {
                 var m = _suck.main; m.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.8f); m.startSpeed = 0f;
@@ -297,7 +297,7 @@ namespace PlanetDiscover.Presentation
             _debrisPlane = new GameObject("DebrisGroundPlane").transform;
             _debrisPlane.SetParent(_sharedRoot, false);
 
-            var sparkMat = ParticleMat("ColossoSpark", 3f, new Color(2.4f, 0.7f, 2.3f), false);
+            var sparkMat = ParticleMat("ColossoSpark", 3f, new Color(2.0f, 0.85f, 1.4f), false);
             _sparks = MakeSystem("Sparks", _sharedRoot, sparkMat, ParticleSystemSimulationSpace.World, 600);
             {
                 var m = _sparks.main; m.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.95f); m.startSize = new ParticleSystem.MinMaxCurve(0.07f, 0.17f);
@@ -327,7 +327,7 @@ namespace PlanetDiscover.Presentation
                 var r = _debris.GetComponent<ParticleSystemRenderer>();
                 r.renderMode = ParticleSystemRenderMode.Mesh; r.mesh = _rockMesh; r.shadowCastingMode = ShadowCastingMode.On; r.enableGPUInstancing = true;
             }
-            var dustMat = ParticleMat("ColossoDust", 4f, new Color(0.30f, 0.24f, 0.34f), true);
+            var dustMat = ParticleMat("ColossoDust", 4f, new Color(0.07f, 0.07f, 0.09f), true);
             if (dustMat != null) dustMat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
             _dust = MakeSystem("Dust", _sharedRoot, dustMat, ParticleSystemSimulationSpace.World, 300);
             {
@@ -370,17 +370,17 @@ namespace PlanetDiscover.Presentation
                 i.CrackMat.renderQueue = 2995;
             }
             i.Cracks = MeshObj("Decal_RadialCracks", i.Root, _cubeMesh, i.CrackMat);
-            i.RingAMat = ParticleMat("ColossoShockRingA", 2f, new Color(3.0f, 0.7f, 2.8f), true);
+            i.RingAMat = ParticleMat("ColossoShockRingA", 2f, new Color(0.85f, 0.22f, 1.35f), true);
             i.RingA = MeshObj("ShockwaveRing", i.Root, _ringMesh, i.RingAMat).transform;
             i.RingA.localPosition = Vector3.up * 0.35f;
-            i.RingBMat = ParticleMat("ColossoShockRingB", 2f, new Color(1.2f, 1.6f, 2.6f), true);
+            i.RingBMat = ParticleMat("ColossoShockRingB", 2f, new Color(0.30f, 0.28f, 0.95f), true);
             i.RingB = MeshObj("ShockwaveRingInner", i.Root, _ringMesh, i.RingBMat).transform;
             i.RingB.localPosition = Vector3.up * 0.2f;
             bool burstSeq = !ForceProcedural
                 && LoadSlot(TexImpactBurstSmall) != null && LoadSlot(TexImpactBurstMid) != null
                 && LoadSlot(TexImpactBurstPrefull) != null && LoadSlot(TexImpactBurstFull) != null;
             var burstTex = ForceProcedural ? null : (LoadSlot(TexImpactBurstPrefull) ?? LoadSlot(TexImpactBurst));
-            i.BurstMat = ParticleMat("ColossoImpactBurst", burstSeq ? 8f : (burstTex != null ? 0f : 6f), new Color(1.35f, 0.18f, 1.40f), true);
+            i.BurstMat = ParticleMat("ColossoImpactBurst", burstSeq ? 8f : (burstTex != null ? 0f : 6f), new Color(1.15f, 0.18f, 1.05f), true);
             if (i.BurstMat != null)
             {
                 if (burstSeq)
@@ -403,7 +403,7 @@ namespace PlanetDiscover.Presentation
             lg.transform.SetParent(i.Root, false);
             lg.transform.localPosition = Vector3.up * 2.6f;
             i.Flash = lg.AddComponent<Light>();
-            i.Flash.type = LightType.Point; i.Flash.color = new Color(1f, 0.5f, 1f); i.Flash.shadows = LightShadows.None;
+            i.Flash.type = LightType.Point; i.Flash.color = new Color(1.0f, 0.72f, 0.85f); i.Flash.shadows = LightShadows.None;
             i.Root.gameObject.SetActive(false);
             return i;
         }
@@ -555,17 +555,17 @@ namespace PlanetDiscover.Presentation
                 var i = _liveImpacts[n];
                 i.Age += dt;
                 float a = i.Age, R = i.Radius;
-                // anel A: cresce até o raio de dano (borda externa = R) e some com fade; anel B: mais lento e interno
-                float pa = Mathf.Clamp01(a / 0.42f), pb = Mathf.Clamp01((a - 0.05f) / 0.8f);
+                // anel A: fino, cresce até o raio de dano e some. anel B: também fino e breve — nunca um disco chapado
+                float pa = Mathf.Clamp01(a / 0.42f), pb = Mathf.Clamp01((a - 0.04f) / 0.28f);
                 float ea = 1f - Mathf.Pow(1f - pa, 3f), eb = 1f - Mathf.Pow(1f - pb, 2f);
                 float rA = Mathf.Lerp(0.8f, R * ShockwaveOuterRadiusFactor, ea);
                 i.RingA.gameObject.SetActive(pa < 1f);
                 i.RingA.localScale = new Vector3(rA, 1f, rA);
-                if (i.RingAMat != null) { i.RingAMat.SetFloat(FadeId, 1f - pa * pa); i.RingAMat.SetFloat(ProgressId, pa); }
-                i.RingB.gameObject.SetActive(pb < 1f && a >= 0.05f);
-                float rB = Mathf.Lerp(0.5f, R * 0.72f, eb);
+                if (i.RingAMat != null) { i.RingAMat.SetFloat(FadeId, (1f - pa * pa) * 0.85f); i.RingAMat.SetFloat(ProgressId, pa); }
+                i.RingB.gameObject.SetActive(pb < 1f && a >= 0.04f);
+                float rB = Mathf.Lerp(0.6f, R * 0.55f, eb);
                 i.RingB.localScale = new Vector3(rB, 1f, rB);
-                if (i.RingBMat != null) { i.RingBMat.SetFloat(FadeId, (1f - pb) * 0.8f); i.RingBMat.SetFloat(ProgressId, pb); }
+                if (i.RingBMat != null) { i.RingBMat.SetFloat(FadeId, (1f - pb) * (1f - pb) * 0.45f); i.RingBMat.SetFloat(ProgressId, pb); }
                 // estouro billboard: escala pico 2R (diâmetro = 15 m) para UV r=1 = raio de dano; giro leve da espiral
                 float pq = Mathf.Clamp01(a / BurstLifetimeSeconds);
                 i.BurstQuad.gameObject.SetActive(pq < 1f);
@@ -621,7 +621,7 @@ namespace PlanetDiscover.Presentation
                 float x = center.x + dir.x * rr, z = center.z + dir.z * rr;
                 ep.position = new Vector3(x, _groundY(x, z) + 0.6f, z);
                 ep.velocity = dir * Rnd(2f, 6f) + Vector3.up * Rnd(0.3f, 1.4f);
-                ep.startColor = new Color(1f, 1f, 1f, Rnd(0.45f, 0.8f));
+                ep.startColor = new Color(0.16f, 0.15f, 0.16f, Rnd(0.50f, 0.75f));
                 _dust.Emit(ep, 1);
             }
         }
@@ -731,7 +731,7 @@ namespace PlanetDiscover.Presentation
             if (_sphereMesh == null) _sphereMesh = PrimitiveMesh(PrimitiveType.Sphere);
             if (_cubeMesh == null) _cubeMesh = PrimitiveMesh(PrimitiveType.Cube);
             if (_quadMesh == null) _quadMesh = PrimitiveMesh(PrimitiveType.Quad);
-            if (_ringMesh == null) _ringMesh = RingMesh(128, 0.78f);
+            if (_ringMesh == null) _ringMesh = RingMesh(128, 0.93f);
             if (_rockMesh == null) _rockMesh = GenesisVfxKit.RockChunkMesh(11);
         }
 

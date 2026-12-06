@@ -11,7 +11,7 @@ Shader "PlanetDiscover/VFX/ColossoEnergyOrb"
         [HDR] _ColorDeep ("Violeta profundo", Color) = (0.22, 0.015, 0.55, 1)
         [HDR] _ColorA ("Magenta", Color) = (1.9, 0.12, 1.5, 1)
         [HDR] _ColorCyan ("Veios ciano", Color) = (0.15, 1.1, 1.9, 1)
-        [HDR] _ColorHot ("Núcleo quente", Color) = (2.1, 0.22, 1.85, 1)
+        [HDR] _ColorHot ("Núcleo quente", Color) = (1.65, 0.95, 1.20, 1)
         _SwirlTex ("Plasma (Flow, preto = vazio)", 2D) = "black" {}
         _UseSwirlTex ("Usar arte do plasma", Float) = 0
         _Charge ("Carga 0..1", Range(0, 1)) = 0
@@ -112,7 +112,7 @@ Shader "PlanetDiscover/VFX/ColossoEnergyOrb"
                 half3 col = (half3)_ColorDeep.rgb * (0.18 + 0.55 * plasma);
                 col += (half3)_ColorA.rgb * pow(plasma, 3.0) * (0.55 + 0.6 * charge);
                 col += (half3)_ColorCyan.rgb * veins * (0.25 + 0.45 * charge);
-                col += (half3)_ColorHot.rgb * core * (0.08 + 0.18 * charge + 0.08 * pulse * charge);
+                col += (half3)_ColorHot.rgb * pow(core, 1.6) * (0.06 + 0.12 * charge);
                 col += (half3)_ColorA.rgb * fres * (0.7 + 0.6 * pulse * charge);
                 // hold: intensifica o magenta/violeta, SEM virar branco
                 half3 holdCol = (half3)_ColorA.rgb * (0.55 + 0.75 * plasma) + (half3)_ColorCyan.rgb * veins * 0.35;

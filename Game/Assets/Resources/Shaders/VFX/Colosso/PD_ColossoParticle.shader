@@ -83,11 +83,12 @@ Shader "PlanetDiscover/VFX/ColossoParticle"
                 else if (_Shape < 1.5) { a = exp(-r * r * 4.5) * (1.0 - smoothstep(0.8, 1.0, r)); }
                 else if (_Shape < 2.5)
                 {
+                    // anel FINO na borda que se expande e some — sem preenchimento de disco
                     float y = uv.y;
                     float brk = CFbm2(float2(uv.x * 46.0 + _Seed * 3.0, _Progress * 3.0));
-                    float lead = pow(saturate(y), 7.0) * smoothstep(1.0, 0.94, y);
-                    a = (lead * 1.5 + pow(saturate(y), 3.0) * 0.12) * (0.45 + 0.85 * brk);
-                    col = lerp(col, col * 1.8 + 0.6, lead);
+                    float lead = pow(saturate(y), 5.0) * smoothstep(1.0, 0.82, y);
+                    a = lead * (0.55 + 0.55 * brk);
+                    col = lerp((half3)_TintColor.rgb * 0.45h, (half3)_TintColor.rgb, (half)lead);
                 }
                 else if (_Shape < 3.5)
                 {
@@ -140,7 +141,15 @@ Shader "PlanetDiscover/VFX/ColossoParticle"
                     half3 add = t0.rgb * t0.a * w0 + t1.rgb * t1.a * w1 + t2.rgb * t2.a * w2 + t3.rgb * t3.a * w3;
                     add *= clipR;
                     a = saturate(CLuma(add) * 1.6) * clipR;
-                    col = (half3)CTonemapHue((float3)(_TintColor.rgb * i.color.rgb * (add * 1.15 + 0.02)), 1.40);
+                    // faixa de valor: núcleo rosa-claro bem no centro, meios magenta, borda violeta/azul profunda
+                    half3 hot = half3(1.55h, 0.90h, 1.15h);
+                    half3 mid = (half3)_TintColor.rgb;
+                    half3 rim = half3(0.20h, 0.08h, 0.55h);
+                    half3 deep = half3(0.07h, 0.08h, 0.28h);
+                    float coreW = exp(-rr * rr * 22.0);
+                    half3 grade = (half3)lerp((float3)deep, lerp((float3)rim, (float3)mid, saturate(1.15 - rr)), saturate(1.35 - rr));
+                    grade = lerp(grade, hot, (half)coreW);
+                    col = (half3)CTonemapHue((float3)(grade * i.color.rgb * (add * 1.10 + 0.02)), 1.40);
                 }
 
                 // partícula macia
