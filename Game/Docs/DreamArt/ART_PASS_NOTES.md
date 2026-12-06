@@ -20,15 +20,21 @@ Atualizado a cada etapa. Capturas/sheets: `/var/tmp/dream_caps` (fora do repo).
 - [x] Preload: caminho real = `LoadSceneAsync` (director/controller); `Resources.Load`/`Shader.Find` do início trocados por
   `LoadAsync` + warm-up espalhado (nebulosa, shaders do sonho: shadersSync=0).
 
-## Medições (editor, batchmode)
-- Passe 2: chamada StartParked = 4.65 ms (KharDun) / 8.53 ms (VaelMora). 1º frame durante: 235.6 ms (KharDun) vs 33.3 ms (VaelMora)
-  → custo proporcional à cena parqueada = integração de cena no editor (assets não empacotados); só-editor.
-- Montagem do sonho (play): 38 frames, trabalho 2.18 s, maior unidade = "actors" 1.86 s (instanciação do herói + upgrader de
-  materiais + compilação de variantes de shader na 1ª vez no editor). Passe 3: atores divididos em unidades/frames separados com tempo por ator no log.
-- EditMode (teste de orçamento): maior unidade "portals" 533 ms → passe 3 subdivide (mesh/particles/label/teleporter) para achar o culpado.
+## Medições (editor, batchmode, 30 fps de referência = 33.3 ms)
+| Rodada | trabalho total | pior fatia | maior culpado |
+|---|---|---|---|
+| r2 (antes do fatiamento de atores) | 2184 ms | 1862 ms | spawn do Koor num frame |
+| r4 | 2428 ms | 1781 ms | Koor `config` 1757 ms |
+| r5 | 2271 ms | 1645 ms | `LavaBladeLook` textura Voronoi 256² (Koor/espada) |
+| r6 | 664–764 ms | 165–172 ms | spawn do herói (~160 ms) / rasterização da fonte (122–171 ms) |
+| r7 | ver RESULT_r7 | | glifos em lotes; settings fora do frame do herói |
+
+- Preload `StartParked` (LoadSceneAsync): chamada 4.7–5.0 ms. 1º frame durante: KharDun 241 ms, VaelMora 33 ms →
+  o pico escala com a cena parqueada (integração de assets não empacotados do editor; no player a carga roda em thread
+  de loading com `allowSceneActivation=false`). Medido; considerado só-editor.
+- `pior_frame_play` (~3.4 s) é o 1º frame da cena (ativação no editor + compilação de shaders), não da montagem.
+- Fonte `LegacyRuntime`: frio só no teste; no fluxo real o HUD já a carregou.
 
 ## Falta
-- [ ] Passe 3: recapturar, revisar sheets (Pesadelo ainda lavado de vermelho no chão; ilhas com fundo muito preto).
-- [ ] Repartir a maior unidade restante (>4 ms) se não for só-editor.
-- [ ] Suíte EditMode completa (esperado 26 falhas do baseline).
-- [ ] Atualizar `Docs/DREAM_WORLD.md` com resumo final.
+- [ ] Herói: `SpawnOrReplaceRuntimeHero` (código compartilhado) ainda ~160 ms num frame; dividir exigiria duplicar o spawn do herói.
+- [ ] Revisar sheets r7 e fechar.
