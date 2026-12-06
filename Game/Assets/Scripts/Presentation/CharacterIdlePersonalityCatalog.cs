@@ -489,6 +489,13 @@ namespace PlanetDiscover.Presentation
             Add("cronomante_estelar", Parado, 0.55f, 0.35f, "Cronomante (A Roda da Fortuna): tempo dilatado — tudo em câmera lenta, foice-ampulheta erguida em pé ao lado").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeUpright; c.PoleCarry = IdleWeaponCarry.PolePlanted; c.BreathPeriod = 6.5f; c.SwayAmount = 0.02f; c.SwayPeriod = 9f; c.HeadLookAmount = 0.09f; c.HeadLookPeriod = 13f; })
                 .P("Head Tilt Left-Right", -0.03f).Heroic(0.9f);
+            MakeAuthored(_map["cronomante_estelar"], "Idle_Authored_cronomante_estelar", new UnityEngine.Vector3(0.0091f, 0.0067f, 0.0841f), 0.0f,
+                "Cronomante (A Roda da Fortuna): foice-ampulheta erguida em pé, mão livre aberta à frente, tempo dilatado")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.2810f, 0.9230f, 0.0672f), new UnityEngine.Vector3(0.0307f, -0.4807f, 0.8763f), new UnityEngine.Vector3(-0.9973f, 0.0439f, 0.0590f),
+                    new UnityEngine.Vector3(-0.0497f, -0.9938f, -0.0996f),
+                    new UnityEngine.Vector3(-0.1921f, 0.9780f, 0.2620f), new UnityEngine.Vector3(0.3758f, 0.1610f, 0.9126f), new UnityEngine.Vector3(-0.0613f, 0.9869f, -0.1489f))
+                .GripRotation(-0.00000f, 0.00000f, -0.86213f, 0.50668f);
             Add("ronin_cristal", SsIdle4, 0.65f, 0.1f, "Ronin de Cristal (A Justiça): zanshin — lâmina recuada, imóvel, respiração profunda").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.BreathPeriod = 6.0f; c.BreathAmount = 1.3f; c.SwayAmount = 0.005f; c.HeadLookAmount = 0f; c.FacingFix = 0.9f; c.BladedDegrees = 8f; })
                 .Heroic(0.85f);

@@ -849,6 +849,7 @@ namespace PlanetDiscover.Presentation
             "lancador_orbital",
             "cibermonge",
             "psionico",
+            "cronomante_estelar",
         };
 
         private static void AddClassProfile(
