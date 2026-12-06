@@ -32,6 +32,15 @@ namespace PlanetDiscover.Presentation
         private Vector3 _baseLocalPos, _baseLocalScale; private Quaternion _baseLocalRot;
         private int _upAxis = 1;
         public bool IsRigged => _carrier != null;
+        /// <summary>Round 5 (sapo mecânico): o rig tem os pés como ossos na raiz do esqueleto (plantados no clip). Entre saltos
+        /// a pata fica plantada: sem achatamento lateral (escala horizontal moveria os pés) e guinada travada no mundo; virar
+        /// no lugar = saltinho que gira.</summary>
+        public bool KeepFeetPlanted { get; private set; }
+        public const string FrogKey = "FinnTheFrog";
+        public const float PinnedTurnHopDeg = 25f;
+        private float _pinYaw; private bool _hasPin; private float _hopYawFrom; private bool _wasHop;
+        /// <summary>Guinada (mundo) do esqueleto agora — para a captura.</summary>
+        public float VisualYaw => _pinYaw;
 
         /// <summary>Sem rig, ou rig do round 3 (planta: osso Stem_Base; serpe: Wing_L_Shoulder): marcha procedural por cima dos clips.</summary>
         public static bool WantsGait(GameObject go, bool flyer)
@@ -40,7 +49,7 @@ namespace PlanetDiscover.Presentation
             if (IsRigless(go)) return true;
             // só os rigs gerados pelo round 3 (outros voadores rigados já têm clips/altura próprios)
             foreach (var t in go.GetComponentsInChildren<Transform>(true))
-                if (t.name == "Stem_Base" || (flyer && t.name == "Wing_L_Shoulder")) return true;
+                if (t.name == "Stem_Base" || t.name == FrogKey || (flyer && t.name == "Wing_L_Shoulder")) return true;
             return false;
         }
 
@@ -88,6 +97,7 @@ namespace PlanetDiscover.Presentation
                 if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(transform, out Bounds rb)) _height = Mathf.Max(0.3f, rb.size.y);
                 _hop = new HopGaitPlanner(_height);
                 _hasLast = false;
+                foreach (var t in transform.GetComponentsInChildren<Transform>(true)) if (t.name == FrogKey) { KeepFeetPlanted = true; break; }
                 return;
             }
             var v = new GameObject("RiglessGaitVisual").transform;
@@ -128,10 +138,33 @@ namespace PlanetDiscover.Presentation
                 if (_carrier != null)
                 {
                     Vector3 off = world - p;
-                    _carrier.localPosition = _baseLocalPos + (_carrier.parent != null ? _carrier.parent.InverseTransformVector(off) : off);
-                    Vector3 k = Vector3.one * (1f / Mathf.Sqrt(sq)); k[_upAxis] = sq;
+                    Vector3 k = Vector3.one * (KeepFeetPlanted ? 1f : 1f / Mathf.Sqrt(sq)); k[_upAxis] = KeepFeetPlanted ? Mathf.Lerp(1f, sq, 0.5f) : sq;
                     _carrier.localScale = Vector3.Scale(_baseLocalScale, k);
                     _carrier.localRotation = _baseLocalRot;
+                    if (KeepFeetPlanted)
+                    {
+                        // guinada travada no mundo enquanto plantado; gira só no ar (salto); passou do limite → saltinho
+                        float rootYaw = transform.eulerAngles.y;
+                        if (!_hasPin) { _pinYaw = rootYaw; _hasPin = true; }
+                        bool wasHopping = _hop.IsHopping;
+                        if (!wasHopping && Mathf.Abs(Mathf.DeltaAngle(_pinYaw, rootYaw)) > PinnedTurnHopDeg) _hop.RequestHop();
+                        if (_hop.IsHopping)
+                        {
+                            if (!_wasHop) _hopYawFrom = _pinYaw;
+                            float u = Mathf.Clamp01(_hop.Progress);
+                            _pinYaw = _hopYawFrom + Mathf.DeltaAngle(_hopYawFrom, rootYaw) * (u * u * (3f - 2f * u));
+                        }
+                        else if (_wasHop) _pinYaw = rootYaw; // pousou alinhado
+                        _wasHop = _hop.IsHopping;
+                        Quaternion fix = Quaternion.Euler(0f, Mathf.DeltaAngle(rootYaw, _pinYaw), 0f);
+                        _carrier.rotation = fix * _carrier.rotation;
+                        // o nó gira em torno do pivô lógico (não da própria origem): pés ficam onde pousaram
+                        Vector3 piv = p;
+                        Vector3 basePos = (_carrier.parent != null ? _carrier.parent.TransformPoint(_baseLocalPos) : _baseLocalPos) + off;
+                        _carrier.position = piv + fix * (basePos - piv);
+                        return;
+                    }
+                    _carrier.localPosition = _baseLocalPos + (_carrier.parent != null ? _carrier.parent.InverseTransformVector(off) : off);
                     return;
                 }
                 _visual.position = world;

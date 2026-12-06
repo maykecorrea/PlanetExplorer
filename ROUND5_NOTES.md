@@ -123,3 +123,17 @@ lâminas inteiras, pontas no chão, sem rasgar a malha no turn. Contact sheet: /
 | turn | 3.120/4.275 | 0.005/0.011 | 50 | 0.014 |
 | chase_max | 5.395/6.723 | 0.013/0.023 | 60 | 0.014 |
 
+## Mecha Frog (hop) — captura a9
+Padrão hop, sem animação nova: entre saltos as patas ficam plantadas (sem squash horizontal, meio squash vertical),
+o yaw no mundo fica preso enquanto plantado; se o erro de yaw passar de 25° pede um salto (HopGaitPlanner.RequestHop) e
+gira só no ar, em volta do pivô lógico. Com hop ativo o clip toca em 1,0× (sem cap 1,75×). Revisão visual: patas no chão
+entre saltos, giro em saltos (turn = 9 saltos em 4 s). Contact sheet: /var/tmp/locomotion_caps/r5/contact_monster_mecha_frog.png.
+
+| cenário | antes med/p90 (m/s) | depois med/p90 | passos | IK erro máx (m) |
+|---|---|---|---|---|
+| chase | 4.500/4.500 | 0.000/0.000 | 20 | 0.000 |
+| backstep | 2.350/2.350 | 0.000/0.000 | 18 | 0.000 |
+| strafe | 1.800/1.800 | 0.000/0.000 | 16 | 0.000 |
+| turn | 2.019/2.019 | 0.000/0.000 | 14 | 0.000 |
+| chase_max | 5.400/5.400 | 0.000/0.000 | 20 | 0.000 |
+

@@ -23,12 +23,18 @@ namespace PlanetDiscover.Core.Monsters
         private float _t;
         public int Hops { get; private set; }
         public bool IsHopping => _hopping;
+        /// <summary>0..1 do salto em curso.</summary>
+        public float Progress => _hopping ? Math.Min(1f, _t) : 0f;
         public GaitVec Visual { get; private set; }
         public float Lift { get; private set; }
         /// <summary>1 = normal; &lt;1 achatado na aterrissagem; &gt;1 esticado no ar.</summary>
         public float Squash { get; private set; } = 1f;
 
         public HopGaitPlanner(float height) { Height = Math.Max(0.1f, height); }
+
+        private bool _request;
+        /// <summary>Pede um salto no próximo Step mesmo sem atraso de posição (ex.: virar no lugar com as patas plantadas).</summary>
+        public void RequestHop() { _request = true; }
 
         public void Reset(GaitVec logical) { _anchor = logical; _init = true; _hopping = false; Visual = logical; Lift = 0f; Squash = 1f; }
 
@@ -37,8 +43,9 @@ namespace PlanetDiscover.Core.Monsters
             if (!_init) Reset(logical);
             float lag = GaitVec.FlatDistance(logical, _anchor);
             if (lag > SnapHeightFrac * Height * 2f) { Reset(logical); return; }
-            if (!_hopping && lag > TriggerHeightFrac * Height)
+            if (!_hopping && (lag > TriggerHeightFrac * Height || _request))
             {
+                _request = false;
                 _hopping = true; _t = 0f; _from = _anchor;
                 Hops++;
             }

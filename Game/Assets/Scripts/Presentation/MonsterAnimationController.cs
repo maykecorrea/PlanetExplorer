@@ -193,7 +193,10 @@ namespace PlanetDiscover.Presentation
             float speed = new Vector2(worldVelocity.x, worldVelocity.z).magnitude;
             float native = NativeWalkSpeed > 0f ? NativeWalkSpeed : EstimateNativeWalkSpeed();
             // stride warping: com IK nas pernas a passada escala no planner; o clip (tronco/braços) fica no tempo natural
-            float pb = LegIkActive ? 1f : LocomotionGaitRules.StrideMatchedPlayback(speed, native);
+            // (sapo: o deslocamento sai dos saltos plantados do ProceduralRiglessGait; o Walk é o pulo no lugar)
+            var hop = GetComponent<ProceduralRiglessGait>();
+            bool hopFeet = hop != null && hop.KeepFeetPlanted;
+            float pb = LegIkActive || hopFeet ? 1f : LocomotionGaitRules.StrideMatchedPlayback(speed, native);
             SetLoopSpeed(dir == LocalMoveDirection.Backward ? -pb : pb);
         }
 
