@@ -36,7 +36,7 @@ namespace PlanetDiscover.EditorTools
         public static void Run()
         {
             int fails = 0;
-            Csv.Clear(); WolfFrames.Length = 0; WolfFrames.Append("scenario,frame,leg,planted,slip_mps,ik_err_m,twist_deg,skid\n");
+            Csv.Clear(); WolfFrames.Length = 0; WolfFrames.Append("scenario,frame,leg,planted,slip_mps,ik_err_m,twist_deg,skid,bone_x,bone_z,plan_x,plan_z,bone_y\n");
             Csv.AppendLine("actor,scenario,variant,ground_speed_mps,planted_median_mps,planted_mean_mps,planted_p90_mps,steps,notes");
             try
             {
@@ -123,6 +123,39 @@ namespace PlanetDiscover.EditorTools
         };
 
         // ---------------- Lobo ----------------
+        /// <summary>Sola por cadeia: Leg_{FL,FR,BL,BR}_Upper e filhos; 3% mais baixos (altura no espaço da raiz) de cada perna.</summary>
+        private static bool ChainSoles(SkinnedMeshRenderer smr, Transform root, Vector3[] v0, List<int> soles, out IList<int> legOf)
+        {
+            var lo = new List<int>(); legOf = lo;
+            var bones = smr.bones; var bw = smr.sharedMesh.boneWeights;
+            var chainOf = new Dictionary<Transform, int>();
+            for (int c = 0; c < 4; c++)
+            {
+                Transform up = null;
+                foreach (var t in smr.rootBone != null ? smr.rootBone.root.GetComponentsInChildren<Transform>(true) : root.GetComponentsInChildren<Transform>(true))
+                    if (t.name == ProceduralQuadrupedRig.SkeletonLegPrefix[c] + "_Upper" || t.name.EndsWith(":" + ProceduralQuadrupedRig.SkeletonLegPrefix[c] + "_Upper")) { up = t; break; }
+                if (up == null) return false;
+                foreach (var t in up.GetComponentsInChildren<Transform>(true)) chainOf[t] = c;
+            }
+            var per = new List<int>[4]; for (int c = 0; c < 4; c++) per[c] = new List<int>();
+            for (int i = 0; i < v0.Length && i < bw.Length; i++)
+            {
+                var b = bw[i]; int bi = b.boneIndex0; float w = b.weight0;
+                if (b.weight1 > w) { bi = b.boneIndex1; w = b.weight1; }
+                if (b.weight2 > w) { bi = b.boneIndex2; w = b.weight2; }
+                if (b.weight3 > w) { bi = b.boneIndex3; }
+                if (bi < bones.Length && bones[bi] != null && chainOf.TryGetValue(bones[bi], out int c)) per[c].Add(i);
+            }
+            for (int c = 0; c < 4; c++)
+            {
+                if (per[c].Count == 0) { soles.Clear(); lo.Clear(); return false; }
+                per[c].Sort((a, b) => v0[a].y.CompareTo(v0[b].y));
+                int n = Math.Max(3, (int)(per[c].Count * 0.03f));
+                for (int k = 0; k < n; k++) { soles.Add(per[c][k]); lo.Add(c); }
+            }
+            return true;
+        }
+
         private static void CaptureWolf()
         {
             foreach (bool legs in new[] { false, true })
@@ -134,6 +167,7 @@ namespace PlanetDiscover.EditorTools
                     var visual = UnityEngine.Object.Instantiate(prefab).transform;
                     visual.position = Vector3.zero;
                     HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(visual, 1.25f);
+                    KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(visual.gameObject, "Models/KharDun/" + KharDunLavaWolfRules.WolfAssetId); // material do jogo (FBX cru é branco)
                     KharDunLavaWolfAnimator.ProceduralLegsEnabled = legs;
                     var wolf = KharDunLavaWolfAnimator.Attach(visual);
                     KharDunLavaWolfAnimator.ProceduralLegsEnabled = true;
@@ -155,11 +189,17 @@ namespace PlanetDiscover.EditorTools
                         float minY = float.MaxValue; foreach (var v in v0) minY = Mathf.Min(minY, v.y);
                         float maxY = float.MinValue; foreach (var v in v0) maxY = Mathf.Max(maxY, v.y);
                         var soles = new List<int>();
-                        IList<int> legOf;
+                        IList<int> legOf; bool chainMapped = false;
                         if (smr == null)
                         {
                             for (int i = 0; i < v0.Length; i++) if (v0[i].y < minY + 0.03f * (maxY - minY)) soles.Add(i);
                             legOf = ClusterSoles(v0, soles);
+                        }
+                        else if (ChainSoles(smr, root, v0, soles, out var chainLeg))
+                        {
+                            // R5: sola por CADEIA da perna (vértices com osso dominante sob Leg_XX_Upper, 3% mais baixos de cada perna),
+                            // igual à captura em Play. Por quadrante, correndo, o centróide ficava 33 cm acima do chão (pegava canela).
+                            legOf = chainLeg; chainMapped = true;
                         }
                         else
                         {
@@ -203,7 +243,8 @@ namespace PlanetDiscover.EditorTools
                                 Vector3 cc = cent[lg] / cnt[lg];
                                 // casa pata↔perna do rig durante o aquecimento (no 1º quadro o rig ainda não inicializou e
                                 // todas as pernas apontavam para a 0: "plantado" de todas era o da perna 0)
-                                if (rig != null && f == warm - 1 && lg == 0)
+                                if (chainMapped && rig != null && f == warm - 1 && lg == 0) { for (int z = 0; z < 4; z++) rigLeg[z] = z; } // cadeia c = perna c do rig (mesma ordem FL,FR,BL,BR)
+                                else if (rig != null && f == warm - 1 && lg == 0)
                                 {
                                     // atribuição 1:1 (permutação de menor distância HORIZONTAL somada) com o rig já inicializado
                                     var cs = new Vector3[4]; for (int z = 0; z < 4; z++) cs[z] = cnt[z] > 0 ? cent[z] / cnt[z] : Vector3.one * 1e4f;
@@ -225,8 +266,9 @@ namespace PlanetDiscover.EditorTools
                                 if (f >= warm && legs && rig != null && rigLeg[lg] >= 0)
                                 {
                                     int q = rigLeg[lg]; Vector3 fh = fv; fh.y = 0f;
-                                    WolfFrames.AppendLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0},{1},{2},{3},{4:F3},{5:F3},{6:F1},{7}",
-                                        sc.Name, f, q, planted && prevLow[lg], fh.magnitude, rig.LastIkError[q], rig.LastTwist[q], rig.Planner.SkidThisFrame));
+                                    WolfFrames.AppendLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0},{1},{2},{3},{4:F3},{5:F3},{6:F1},{7},{8:F4},{9:F4},{10:F4},{11:F4},{12:F4}",
+                                        sc.Name, f, q, planted && prevLow[lg], fh.magnitude, rig.LastIkError[q], rig.LastTwist[q], rig.Planner.SkidThisFrame,
+                                        rig.FootBone(q).position.x, rig.FootBone(q).position.z, rig.FootWorld(q).x, rig.FootWorld(q).z, rig.FootBone(q).position.y));
                                 }
                                 if (f >= warm && !planted && prevLow[lg]) steps++;
                                 prev[lg] = cc; prevLow[lg] = planted;
@@ -431,7 +473,7 @@ namespace PlanetDiscover.EditorTools
             SetBipedFeatures(true);
         }
 
-        private static readonly StringBuilder WolfFrames = new StringBuilder("scenario,frame,leg,planted,slip_mps,ik_err_m,twist_deg,skid\n");
+        private static readonly StringBuilder WolfFrames = new StringBuilder("scenario,frame,leg,planted,slip_mps,ik_err_m,twist_deg,skid,bone_x,bone_z,plan_x,plan_z,bone_y\n");
         private static readonly StringBuilder StaggerFrames = new StringBuilder("actor,variant,frame,slip_mps,low_foot,low_foot_h,push_m,locked,stepping,lockW_L,lockW_R,state\n");
         private static readonly StringBuilder Calib = new StringBuilder("actor,clip,sampled_mps,table_mps,ratio,hips_m,rig_sig,applied_factor\n");
         private static readonly string[] CalibClips =

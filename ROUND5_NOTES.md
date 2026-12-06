@@ -167,7 +167,7 @@ Sola da MALHA (vértices com osso dominante na cadeia da perna, 3% mais baixos: 
 med 0,001 / p90 0,004–0,005 m/s nos 3 cenários → a pata é rígida no osso do pé, a malha não escorrega em volta dele.
 
 Abaixar 0,30 / 0,20 / 0,12 comparados em Play (`r5/crouch_cmp.png`, linhas nessa ordem): 0,30 deita de barriga, 0,20 o peito
-ainda raspa, 0,12 lê bem; deslize 0 nos três. Na captura de EDITOR (LocomotionFootSlideCapture) a besta com 0,12 dá chase p90 1,44 /
+ainda raspa, 0,12 lê bem; deslize 0 nos três. **[Corrigido no round 6: a explicação abaixo estava errada — era a perna não alcançando o pouso; ver ROUND6_NOTES item 1.]** Na captura de EDITOR (LocomotionFootSlideCapture) a besta com 0,12 dá chase p90 1,44 /
 backstep 0,36 (0,30: 0,005; 0,20: 0,086): lá a sola é "mais baixos de cada quadrante" escolhidos no bind e, correndo, o centróide
 fica 33 cm acima do chão — mede vértices da canela, que mudam com o ângulo do joelho (logo com o abaixamento). Em Play, com a sola
 por cadeia e o osso do pé, é 0. Mantive 0,12 (Play = caminho do jogo). Se quiser o número de editor limpo de novo, a sola da

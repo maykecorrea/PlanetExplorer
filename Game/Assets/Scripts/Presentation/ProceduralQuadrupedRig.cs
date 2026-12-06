@@ -70,6 +70,9 @@ namespace PlanetDiscover.Presentation
         /// verdade) a cabeça caía 43% e o peito raspava no chão.</summary>
         public const float BestaRunCrouchFrac = 0.12f;
         private readonly Quaternion[] _footRestRel = new Quaternion[MaxLegs];
+        private float _reachDrop, _reachHold;
+        /// <summary>Teto do abaixar por alcance (fração da perna) por cima do abaixar de corrida.</summary>
+        public const float ReachDropMaxFrac = 0.18f;
         private Vector3 _pelvisSetLocal = new Vector3(float.NaN, 0f, 0f), _pelvisPreLocal; // espaço do pai da pelve (a raiz anda/gira)
         public static readonly string[] SkeletonLegPrefix = { "Leg_FL", "Leg_FR", "Leg_BL", "Leg_BR" };
         private readonly RaycastHit[] _hits = new RaycastHit[8];
@@ -339,8 +342,11 @@ namespace PlanetDiscover.Presentation
             _crouch = Mathf.MoveTowards(_crouch, crouchFrac * LegLengthWorld * move01, LegLengthWorld * dt);
             if (_real)
             {
-                // abaixa a pelve só quando um clip reescreve a pose a cada quadro (senão acumularia)
-                if (_bodyBone != null && _clipPlayer != null && _clipPlayer.isPlaying)
+                // abaixa a pelve (o guarda no espaço local não deixa acumular mesmo se o clip não reescrever a pelve, então não
+                // precisa mais exigir Animation.isPlaying — que fica false com o clip amostrado à mão nas capturas de editor)
+                // + "abaixar por alcance": se no quadro anterior alguma perna não alcançou o alvo (erro do IK), o corpo desce
+                // esse tanto rápido e volta devagar — o pouso fecha em qualquer fase do quique do clip Run, sem agachar sempre
+                if (_bodyBone != null && _clipPlayer != null)
                 {
                     // se o clip não reescreveu a pelve desde o último quadro (pausado/sem avaliação), desfaz o abaixamento
                     // anterior antes de aplicar o novo, senão ele acumula e a bacia afunda
@@ -348,7 +354,14 @@ namespace PlanetDiscover.Presentation
                     // acumulava a cada quadro (em Play a besta afundava até deitar na corrida)
                     if ((_bodyBone.localPosition - _pelvisSetLocal).sqrMagnitude < 1e-10f) _bodyBone.localPosition = _pelvisPreLocal;
                     _pelvisPreLocal = _bodyBone.localPosition;
-                    _bodyBone.position -= Vector3.up * _crouch;
+                    float need = 0f;
+                    for (int c = 0; c < _n; c++) need = Mathf.Max(need, LastIkError[c]);
+                    float want = Mathf.Min(_reachDrop + need * 1.25f, ReachDropMaxFrac * LegLengthWorld);
+                    // segura 0,6 s sem erro antes de subir (sem "bombear" a cada passada)
+                    _reachHold = need > 0.004f ? 0.6f : Mathf.Max(0f, _reachHold - dt);
+                    if (want > _reachDrop + 1e-4f && need > 0.004f) _reachDrop = Mathf.MoveTowards(_reachDrop, want, LegLengthWorld * 6f * dt);
+                    else if (_reachHold <= 0f) _reachDrop = Mathf.MoveTowards(_reachDrop, 0f, LegLengthWorld * 0.35f * dt);
+                    _bodyBone.position -= Vector3.up * (_crouch + _reachDrop);
                     _pelvisSetLocal = _bodyBone.localPosition;
                 }
             }
