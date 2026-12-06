@@ -218,8 +218,40 @@ namespace PlanetDiscover.Presentation
                 pose.PitchDeg += KharDunLavaWolfRules.LocomotionLeanDeg(LocalForwardSpeed(), KharDunLavaWolfRules.MoveSpeedMetersPerSecond);
             }
             ApplyPose(pose);
+            DriveSkeletalClips(dt);
             if (_rig != null) _rig.Tick(dt, _velocity, _deathT >= 0f);
             return pose;
+        }
+
+        private Animation _clips;
+        private string _clipNow;
+
+        /// <summary>
+        /// Rig do Blender (round 3): Idle/Walk/Run animam coluna, cabeça, cauda e mandíbula; as pernas vêm do IK do
+        /// ProceduralQuadrupedRig por cima (pés travados). Cadência do clip acompanha a velocidade real.
+        /// Walk/Run foram autorados a 1,0 e 2,6 alturas do corpo por segundo.
+        /// </summary>
+        private void DriveSkeletalClips(float dt)
+        {
+            if (_rig == null || !_rig.IsSkeletal) return;
+            if (_clips == null) _clips = Body != null ? Body.GetComponentInChildren<Animation>(true) : null;
+            if (_clips == null) return;
+            string want; float spd = 1f;
+            float walkRef = 1.0f * Size, runRef = 2.6f * Size;
+            if (_deathT >= 0f) want = "Idle";
+            else if (_speed < 0.15f) want = "Idle";
+            else if (_speed < Mathf.Sqrt(walkRef * runRef)) { want = "Walk"; spd = Mathf.Clamp(_speed / walkRef, 0.5f, 1.9f); }
+            else { want = "Run"; spd = Mathf.Clamp(_speed / runRef, 0.6f, 1.8f); }
+            AnimationState st = null;
+            foreach (AnimationState s in _clips)
+            {
+                string n = s.name; int bar = n.LastIndexOf('|'); if (bar >= 0) n = n.Substring(bar + 1);
+                if (string.Equals(n, want, System.StringComparison.OrdinalIgnoreCase)) { st = s; break; }
+            }
+            if (st == null) return;
+            st.wrapMode = WrapMode.Loop;
+            st.speed = _deathT >= 0f ? 0f : spd;
+            if (_clipNow != st.name) { _clips.CrossFade(st.name, 0.25f); _clipNow = st.name; }
         }
 
         private float LocalForwardSpeed()

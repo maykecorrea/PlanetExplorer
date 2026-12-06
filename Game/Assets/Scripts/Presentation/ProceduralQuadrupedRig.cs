@@ -50,6 +50,14 @@ namespace PlanetDiscover.Presentation
         private bool _boundsExpanded;
         private Transform _bodyBone;
         private float _crouch;
+        // ---- rig de verdade (FBX com esqueleto: Leg_{FL,FR,BL,BR}_{Upper,Lower,Foot} + Pelvis) ----
+        private bool _real;
+        private readonly Transform[] _lower = new Transform[LegCount];
+        private readonly Transform[] _footBone = new Transform[LegCount];
+        private readonly float[] _ankleH = new float[LegCount];
+        private Animation _clipPlayer;
+        public bool IsSkeletal => _real;
+        public static readonly string[] SkeletonLegPrefix = { "Leg_FL", "Leg_FR", "Leg_BL", "Leg_BR" };
         private readonly RaycastHit[] _hits = new RaycastHit[8];
 
         public Vector3 FootWorld(int leg) => Planner != null ? ToV(Planner.Foot(leg)) : Vector3.zero;
@@ -62,7 +70,17 @@ namespace PlanetDiscover.Presentation
             if (wrapper == null || body == null) return null;
             var existing = wrapper.GetComponent<ProceduralQuadrupedRig>();
             if (existing != null) return existing;
-            if (body.GetComponentInChildren<SkinnedMeshRenderer>(true) != null) return null; // já tem rig de verdade
+            if (body.GetComponentInChildren<SkinnedMeshRenderer>(true) != null)
+            {
+                // já tem rig de verdade: usa os ossos das pernas dele (IK de 2 ossos + pisadas travadas)
+                var skel = wrapper.gameObject.AddComponent<ProceduralQuadrupedRig>();
+                if (!skel.BuildFromSkeleton(wrapper, body))
+                {
+                    if (Application.isPlaying) Destroy(skel); else DestroyImmediate(skel);
+                    return null;
+                }
+                return skel;
+            }
 
             MeshFilter best = null;
             foreach (var mf in body.GetComponentsInChildren<MeshFilter>(true))
@@ -271,6 +289,7 @@ namespace PlanetDiscover.Presentation
         public void Tick(float dt, Vector3 bodyVelocity, bool disabled)
         {
             if (!Active || _meshT == null) return;
+            if (disabled && _real) { _crouch = 0f; _needReset = true; return; } // morto: o clip/pose do corpo manda
             if (disabled)
             {
                 for (int c = 0; c < LegCount; c++)
@@ -297,7 +316,12 @@ namespace PlanetDiscover.Presentation
             // abaixa o corpo em movimento (pernas com folga para alcançar à frente/atrás sem esticar)
             float move01 = Mathf.Clamp01(new Vector2(bodyVelocity.x, bodyVelocity.z).magnitude / 2f);
             _crouch = Mathf.MoveTowards(_crouch, QuadrupedFootPlanner.CrouchFrac * LegLengthWorld * move01, LegLengthWorld * dt);
-            if (_bodyBone != null) _bodyBone.position = _meshT.position - Vector3.up * _crouch;
+            if (_real)
+            {
+                // abaixa a pelve só quando um clip reescreve a pose a cada quadro (senão acumularia)
+                if (_bodyBone != null && _clipPlayer != null && _clipPlayer.isPlaying) _bodyBone.position -= Vector3.up * _crouch;
+            }
+            else if (_bodyBone != null) _bodyBone.position = _meshT.position - Vector3.up * _crouch;
             for (int c = 0; c < LegCount; c++)
             {
                 Vector3 hipW = _meshT.TransformPoint(_hipLocal[c]);
@@ -327,7 +351,7 @@ namespace PlanetDiscover.Presentation
                     float rem = Mathf.DeltaAngle(_footYaw[c], bodyYaw);
                     _footYaw[c] += rem * Mathf.Clamp01(p >= 0.999f ? 1f : dt / Mathf.Max(dt, (1f - p) * 0.3f));
                 }
-                SolveLeg(c, target);
+                if (_real) SolveLegReal(c, target); else SolveLeg(c, target);
                 float twist = Mathf.Clamp(Mathf.DeltaAngle(bodyYaw, _footYaw[c]), -60f, 60f);
                 if (Mathf.Abs(twist) > 0.01f && _legBones[c] != null)
                 {
@@ -337,6 +361,59 @@ namespace PlanetDiscover.Presentation
                     if (axis.sqrMagnitude > 1e-6f) _legBones[c].rotation = Quaternion.AngleAxis(twist, axis.normalized) * _legBones[c].rotation;
                 }
             }
+        }
+
+        private static Transform FindBone(Transform root, string name)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                if (t.name == name || t.name.EndsWith(":" + name)) return t;
+            return null;
+        }
+
+        /// <summary>Esqueleto do Blender (round 3): pés pelo planner (travados), coxa/canela por IK analítico de 2 ossos.
+        /// O clip (Idle/Walk/Run) anima coluna, cabeça, cauda e mandíbula; as pernas saem do IK por cima do clip.</summary>
+        private bool BuildFromSkeleton(Transform wrapper, Transform body)
+        {
+            _wrapper = wrapper; _meshT = body;
+            for (int c = 0; c < LegCount; c++)
+            {
+                _legBones[c] = FindBone(body, SkeletonLegPrefix[c] + "_Upper");
+                _lower[c] = FindBone(body, SkeletonLegPrefix[c] + "_Lower");
+                _footBone[c] = FindBone(body, SkeletonLegPrefix[c] + "_Foot");
+                if (_legBones[c] == null || _lower[c] == null || _footBone[c] == null) return false;
+            }
+            _bodyBone = FindBone(body, "Pelvis");
+            _clipPlayer = body.GetComponentInChildren<Animation>(true);
+            Skin = body.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            float minFootY = float.MaxValue, hipSum = 0f;
+            for (int c = 0; c < LegCount; c++) minFootY = Mathf.Min(minFootY, _footBone[c].position.y);
+            // sola ≈ ponto mais baixo da malha; altura do tornozelo (cabeça do osso do pé) acima dela
+            float soleY = minFootY;
+            if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(body, out Bounds bb)) soleY = Mathf.Min(minFootY, bb.min.y);
+            for (int c = 0; c < LegCount; c++)
+            {
+                Vector3 foot = _footBone[c].position, hip = _legBones[c].position;
+                _ankleH[c] = Mathf.Max(0f, foot.y - soleY);
+                // casa do pé = embaixo do pé na pose de bind; "quadril" na altura do osso da coxa
+                _hipLocal[c] = body.InverseTransformPoint(new Vector3(foot.x, hip.y, foot.z));
+                _footRestLocal[c] = body.InverseTransformPoint(new Vector3(foot.x, soleY, foot.z));
+                hipSum += hip.y - soleY;
+            }
+            LegLengthWorld = Mathf.Max(0.05f, hipSum / LegCount);
+            _footYOffsetFromWrapper = soleY - wrapper.position.y;
+            Planner = new QuadrupedFootPlanner(LegLengthWorld);
+            _real = true;
+            _boundsExpanded = true;
+            Active = true;
+            return true;
+        }
+
+        private void SolveLegReal(int c, Vector3 soleTarget)
+        {
+            Vector3 ankle = soleTarget + Vector3.up * _ankleH[c];
+            Quaternion footRot = _footBone[c].rotation; // pata mantém a pose do clip (sem torcer com a canela)
+            HumanoidFootPlanting.SolveTwoBone(_legBones[c], _lower[c], _footBone[c], ankle);
+            _footBone[c].rotation = footRot;
         }
 
         private float BodyYaw()
