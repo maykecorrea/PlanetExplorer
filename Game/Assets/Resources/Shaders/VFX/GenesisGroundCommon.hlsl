@@ -36,7 +36,8 @@
 
 
             // u = atravessado 0..1, v = ao longo/raio 0..1, w = xz do mundo
-            half4 GenesisGroundPattern(float u, float v, float2 w, float fade, float prog)
+            // dm = distâncias métricas (m) à borda lateral / ao fim (malha: uv1; decal: aproximado)
+            half4 GenesisGroundPattern(float u, float v, float2 w, float fade, float prog, float2 dm)
             {
                 float edgeMask = smoothstep(0.0, 0.18, u) * smoothstep(1.0, 0.82, u);
                 float t = _Time.y;
@@ -73,22 +74,22 @@
                     // varre do Boss até a ponta durante o windup (prog 0→1), rede fina de veias em ESPAÇO DE MUNDO no
                     // preenchimento e borda suave. Preenchimento sempre bem abaixo da borda.
                     // (bug antigo: o 2º termo da borda era 1-smoothstep(0.94,1,u) = 1 em quase toda a área → lajes acesas.)
-                    float du = min(u, 1.0 - u);
-                    float side = 1.0 - smoothstep(0.012, 0.04, du);
-                    float cap = smoothstep(0.965, 0.988, v);
+                    float dEdge = dm.x, dEnd = dm.y;
+                    float side = 1.0 - smoothstep(0.05, 0.13, dEdge);               // ~10 cm de borda, constante em metros
+                    float cap = 1.0 - smoothstep(0.05, 0.13, dEnd);
                     float border = saturate(max(side, cap));
                     float dash = 0.72 + 0.28 * sin(t * 9.0 - v * 26.0);            // pulso que corre pela borda
                     float reach = 1.0 - smoothstep(prog - 0.02, prog + 0.01, v);    // até onde a varredura chegou
-                    float grad = reach * (0.25 + 0.75 * smoothstep(0.0, max(prog, 0.05), v)); // mais vivo perto da frente
+                    float grad = reach * (0.3 + 0.7 * smoothstep(0.0, max(prog, 0.05), v)); // mais vivo perto da frente
                     float front = exp(-((v - prog) * 30.0) * ((v - prog) * 30.0)) * step(0.02, prog) * step(prog, 0.985);
                     float e = VoronoiEdge(w * 1.7);
                     float veins = (1.0 - smoothstep(0.0, 0.045, e)) * smoothstep(0.35, 0.65, N2(w * 0.9)) * reach;
-                    float interior = smoothstep(0.03, 0.09, du) * (1.0 - cap);
+                    float interior = smoothstep(0.14, 0.32, min(dEdge, dEnd));
                     half3 c = _Color.rgb * (border * 0.95 * dash)
-                            + _Color.rgb * interior * (0.035 * grad + 0.14 * veins * (0.6 + 0.4 * grad))
+                            + _Color.rgb * interior * (0.06 * grad + 0.18 * veins * (0.6 + 0.4 * grad))
                             + _Color2.rgb * interior * front * 0.12;
-                    float m = smoothstep(0.0, 0.012, u) * smoothstep(1.0, 0.988, u) * smoothstep(1.0, 0.994, v);
-                    float a = saturate(border * 0.55 + interior * (0.10 * grad + 0.12 * veins)) * fade * m;
+                    float m = smoothstep(0.0, 0.04, min(dEdge, dEnd));
+                    float a = saturate(border * 0.55 + interior * (0.16 * grad + 0.14 * veins)) * fade * m;
                     return half4(c * fade * m, a);
                 }
                         }

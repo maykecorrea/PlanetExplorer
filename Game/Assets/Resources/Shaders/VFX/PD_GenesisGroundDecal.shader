@@ -94,7 +94,7 @@ Shader "PlanetDiscover/VFX/GenesisGroundDecal"
                     v = r;
                 }
                 if (_Dbg > 0.5) return half4(saturate(u), saturate(v), saturate(lp.y + 0.5), 1) * 0.5;
-                half4 c = GenesisGroundPattern(u, v, wpos.xz, fade, prog);
+                half4 c = GenesisGroundPattern(u, v, wpos.xz, fade, prog, float2(min(u, 1.0 - u), 1.0 - v) * 4.0);
                 return c * (half)(upK * hK);
             }
             ENDHLSL

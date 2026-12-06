@@ -576,7 +576,8 @@ namespace PlanetDiscover.Presentation
                     float v = i / (float)nl, u = j / (float)nw;
                     Vector3 p = origin + dir * (v * length) + side * ((u - 0.5f) * 2f * halfWidth);
                     p.y = (groundY != null ? groundY(p.x, p.z) : origin.y) + lift;
-                    mb.Add(p, new Vector2(u, v), Vector2.zero, Color.white);
+                    // uv1 = distâncias métricas (m) à borda lateral e ao fim: borda do telegraph com espessura constante
+                    mb.Add(p, new Vector2(u, v), new Vector2(Mathf.Min(u, 1f - u) * 2f * halfWidth, (1f - v) * length), Color.white);
                 }
             for (int i = 0; i < nl; i++)
                 for (int j = 0; j < nw; j++)
@@ -600,7 +601,9 @@ namespace PlanetDiscover.Presentation
                     float ang = Mathf.Lerp(-halfAngleDeg, halfAngleDeg, u);
                     Vector3 p = origin + Quaternion.Euler(0f, ang, 0f) * dir * (Mathf.Max(0.05f, v) * radius);
                     p.y = (groundY != null ? groundY(p.x, p.z) : origin.y) + lift;
-                    mb.Add(p, new Vector2(u, v), Vector2.zero, Color.white);
+                    float rr = Mathf.Max(0.05f, v) * radius;
+                    float edgeM = Mathf.Min(ang + halfAngleDeg, halfAngleDeg - ang) * Mathf.Deg2Rad * rr;
+                    mb.Add(p, new Vector2(u, v), new Vector2(edgeM, (1f - v) * radius), Color.white);
                 }
             for (int i = 0; i < nr; i++)
                 for (int j = 0; j < na; j++)
