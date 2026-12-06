@@ -48,7 +48,7 @@ namespace PlanetDiscover.Presentation
                 Upper = new[] { "Bone.014", "Bone.041", "Bone.023", "Bone.032" }, Lower = new[] { "Bone.015", "Bone.042", "Bone.024", "Bone.033" },
                 Foot = new[] { "Bone.016", "Bone.043", "Bone.025", "Bone.034" } },
             // Shroom Warden (bípede): Thigh→Shin, sola na ponta da canela
-            new MonsterLegRigSpec { Key = "ShroomWarden_Armature", AnkleH = new[] { 0f, 0f }, TipLocal = new[] { new Vector3(0.000133f, 0.001665f, 0.003745f), new Vector3(-0.000276f, 0.003706f, 0.000381f) }, ReweightSole = true, Pelvis = "Pelvis",
+            new MonsterLegRigSpec { Key = "ShroomWarden_Armature", Enabled = true, AnkleH = new[] { 0f, 0f }, TipLocal = new[] { new Vector3(0.000133f, 0.001665f, 0.003745f), new Vector3(-0.000276f, 0.003706f, 0.000381f) }, ReweightSole = true, Pelvis = "Pelvis",
                 Upper = new[] { "Thigh.L", "Thigh.R" }, Lower = new[] { "Shin.L", "Shin.R" }, Foot = new string[2] },
             // Slag Hound: 4 patas (cotovelo .010/.012/.016/.018 → ponta .011/.013/.017/.019), sola na ponta
             new MonsterLegRigSpec { Key = "houjix Low", AnkleH = new[] { 0f, 0f, 0f, 0f }, TipLocal = new[] { new Vector3(0.002139f, 0.011184f, -0.001921f), new Vector3(0.002352f, 0.011185f, -0.001794f), new Vector3(0.000237f, 0.012515f, -0.000968f), new Vector3(-0.001297f, 0.012510f, 0.000023f) }, ReweightSole = true, Pelvis = "Esqueleto.005",

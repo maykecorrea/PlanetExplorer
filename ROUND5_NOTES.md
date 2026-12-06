@@ -61,3 +61,17 @@ Abaixar na corrida 0,15 (com 0,30 o corpo afundava e as patas abriam demais). Co
 | turn | 4.469/6.498 | 0.001/0.002 | 42 | 0.000 |
 | chase_max | 5.400/8.244 | 0.002/0.004 | 44 | 0.000 |
 
+## Shroom Warden (bípede) — captura a8
+Cadeia Thigh→Shin, sem osso de pé: IKTip na ponta da canela (vértice mais baixo com peso dominante na canela).
+Skin da sola: Shin 100% → sola repesada (60 vértices) para o IKTip — a sola fica rígida no pé travado em vez de girar
+com a canela. Abaixar na corrida 0,30 (com 0,15 a perna não alcançava: backstep p90 0,96, turn 0,23→ falha).
+O casaco (Coat.L/R) continua do clip. Contact sheet: /var/tmp/locomotion_caps/r5/contact_monster_shroom_warden.png.
+
+| cenário | antes med/p90 (m/s) | depois med/p90 | passos | IK erro máx (m) |
+|---|---|---|---|---|
+| chase | 5.379/8.766 | 0.000/0.000 | 24 | 0.000 |
+| backstep | 3.277/6.742 | 0.000/0.000 | 16 | 0.075 |
+| strafe | 3.655/4.745 | 0.000/0.000 | 15 | 0.009 |
+| turn | 2.381/3.389 | 0.000/0.225 | 15 | 0.072 |
+| chase_max | 6.278/9.663 | 0.000/0.000 | 24 | 0.000 |
+
