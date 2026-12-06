@@ -12,8 +12,8 @@ Shader "PlanetDiscover/VFX/GenesisRoot"
         _WhiteColor ("Branco-osso", Color) = (0.86, 0.85, 0.76, 1)
         _BarkDark ("Fenda da casca", Color) = (0.16, 0.11, 0.07, 1)
         _VeinColor ("Veia (HDR)", Color) = (0.18, 2.4, 0.75, 1)
-        _VeinGlow ("Veia base", Range(0, 4)) = 0.55
-        _VeinWidth ("Largura da veia", Range(0.01, 0.4)) = 0.07
+        _VeinGlow ("Veia base", Range(0, 4)) = 1.5
+        _VeinWidth ("Largura da veia", Range(0.01, 0.4)) = 0.12
         _BarkScale ("Escala da casca", Float) = 2.2
         _Bump ("Relevo", Range(0, 3)) = 1.1
         _BaseEmission ("Emissão base (HDR)", Color) = (0, 0, 0, 1)
@@ -148,8 +148,8 @@ Shader "PlanetDiscover/VFX/GenesisRoot"
                 float vu = frac(input.uv.x * 3.0 + n2 * 0.55 + seed);
                 float vein = 1.0 - smoothstep(_VeinWidth * 0.35, _VeinWidth, abs(vu - 0.5) * 2.0 * 0.5);
                 // veias em trechos (somem e reaparecem nos sulcos) — não uma listra contínua
-                vein *= smoothstep(0.52, 0.72, GRNoise(float2(along * lenM * 1.3, seed * 31.0 + floor(input.uv.x * 3.0) * 7.0)));
-                vein *= (half)smoothstep(0.55, 0.2, h);
+                vein *= smoothstep(0.32, 0.55, GRNoise(float2(along * lenM * 1.3, seed * 31.0 + floor(input.uv.x * 3.0) * 7.0)));
+                vein *= (half)smoothstep(0.7, 0.25, h);
                 float travel = 0.55 + 0.45 * sin(along * lenM * 2.4 - _Time.y * (3.0 + 5.0 * pulseT));
                 half veinK = (half)(vein * input.color.g * (_VeinGlow * travel + pulseT * (2.2 + 1.6 * travel)));
 
@@ -167,7 +167,9 @@ Shader "PlanetDiscover/VFX/GenesisRoot"
                 half3 Vd = GetWorldSpaceNormalizeViewDir(P);
                 half rim = pow(1.0h - saturate(dot(normalize(input.normalWS), Vd)), 3.0h);
                 half3 rimCol = baseCol * (0.35h + 0.65h * goldK) * rim * 0.55h + baseCol * 0.045h;
-                sd.emission = _VeinColor.rgb * veinK + _BaseEmission.rgb * (half)(0.65 + 0.35 * h) + _GrowEdge.rgb * (half)front + rimCol * (half)(1.0 - saturate(veinK));
+                // brilho de sulco fraco e contínuo: a raiz lê à distância da câmera tática sem perder a casca espinhosa
+                half groove = (half)smoothstep(0.45, 0.1, h) * (half)input.color.g;
+                sd.emission = _VeinColor.rgb * (veinK + groove * (0.18h + 0.5h * (half)pulseT)) + _BaseEmission.rgb * (half)(0.65 + 0.35 * h) + _GrowEdge.rgb * (half)front + rimCol * (half)(1.0 - saturate(veinK));
                 sd.alpha = 1.0h;
 
                 InputData id = (InputData)0;

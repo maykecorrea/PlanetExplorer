@@ -213,12 +213,12 @@ namespace PlanetDiscover.Presentation
             _coreLight = new GameObject("GenesisCoreLight").AddComponent<Light>();
             _coreLight.transform.SetParent(_coreTf, false);
             _coreLight.type = LightType.Point; _coreLight.color = GenesisVfxKit.Emerald;
-            _coreLight.range = 7f * s; _coreLight.intensity = 2f; _coreLight.shadows = LightShadows.None;
+            _coreLight.range = 11f * s; _coreLight.intensity = 8f; _coreLight.shadows = LightShadows.None;
             _baseLight = new GameObject("GenesisCrackLight").AddComponent<Light>();
             _baseLight.transform.SetParent(_shellRoot, false);
             _baseLight.transform.localPosition = new Vector3(0f, 0.25f * s, 0f);
             _baseLight.type = LightType.Point; _baseLight.color = GenesisVfxKit.Emerald;
-            _baseLight.range = 3.2f * s; _baseLight.intensity = 1.6f; _baseLight.shadows = LightShadows.None;
+            _baseLight.range = 6f * s; _baseLight.intensity = 6f; _baseLight.shadows = LightShadows.None;
 
             _coreMotes = GenesisVfxKit.Motes(_crystalRoot, "GenesisMotes", GenesisVfxKit.Hdr(GenesisVfxKit.Gold, 2f), 7f, 0.06f * s, 0.25f * s, 2.2f, 0.55f * s, 60);
             _coreMotes.transform.localPosition = new Vector3(0f, ch * 0.55f, 0f);
@@ -496,8 +496,9 @@ namespace PlanetDiscover.Presentation
             }
 
             _coreLight.color = Color.Lerp(Color.Lerp(GenesisVfxKit.Emerald, GenesisVfxKit.Gold, 0.35f * _tree01), new Color(1f, 0.92f, 0.7f), core);
-            _coreLight.intensity = (2.0f + 1.0f * _tree01 + 3f * tele + 2.2f * core) * life;
-            _baseLight.intensity = (1.4f + 4f * tele + 4f * core) * life;
+            // luz real do cristal na casca e no chão (sem sombra); escala p/ atenuação 1/d² do URP
+            _coreLight.intensity = (8f + 3f * _tree01 + 8f * tele + 5f * core) * life;
+            _baseLight.intensity = (6f + 8f * tele + 6f * core) * life;
             if (_coreMotes != null) { var em = _coreMotes.emission; em.rateOverTime = (6f + 10f * _tree01 + 12f * core) * life; }
 
             for (int i = 0; i < 2; i++) TickClaw(i, g.Claws[i], dt);

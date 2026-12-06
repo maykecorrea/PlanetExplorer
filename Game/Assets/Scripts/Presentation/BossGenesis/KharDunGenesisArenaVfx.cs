@@ -278,23 +278,82 @@ namespace PlanetDiscover.Presentation
 
         private void LateUpdate() => Tick(Time.deltaTime);
 
-        private Light _lairLight;
+        // ===================== Iluminação da luta (arena do Boss) =====================
+        // A Cenário C é de propósito escura (pós 0,53, ambiente ~0,36); na câmera tática (24 m) o Boss sumia.
+        // Rig barato, sem sombra: luz-chave do lado da câmera (silhueta e casca), contraluz atrás do Boss (recorte da
+        // silhueta), preenchimento do chão da arena e um volume local que levanta a exposição só dentro do covil.
+        // As luzes seguem a câmera que está renderizando (beginCameraRendering), então valem em qualquer yaw.
+        public static float KeyIntensity = 26f, RimIntensity = 22f, FillIntensity = 24f, ExposureLift = 0.45f;
 
-        /// <summary>Luz do covil: o Cristal da Gênese ilumina a arena (verde-esmeralda suave), 1 luz só, sem sombra.</summary>
+        private Light _keyLight, _rimLight, _fillLight;
+        private UnityEngine.Rendering.Volume _liftVolume;
+        private UnityEngine.Rendering.Universal.ColorAdjustments _liftAdj;
+        private KharDunZoneAtmosphere _zone;
+        private bool _zoneSearched, _camHooked;
+
+        private Light NewFightLight(string name, Color c, float range)
+        {
+            var l = new GameObject(name).AddComponent<Light>();
+            l.transform.SetParent(transform, false);
+            l.type = LightType.Point; l.shadows = LightShadows.None; l.color = c; l.range = range;
+            l.renderMode = LightRenderMode.ForcePixel;
+            return l;
+        }
+
         private void TickLairLight()
         {
-            if (BossCorePosition == null) { if (_lairLight != null) _lairLight.enabled = false; return; }
-            if (_lairLight == null)
+            bool on = BossCorePosition != null;
+            if (on && _keyLight == null)
             {
-                _lairLight = new GameObject("GenesisLairLight").AddComponent<Light>();
-                _lairLight.transform.SetParent(transform, false);
-                _lairLight.type = LightType.Point; _lairLight.shadows = LightShadows.None;
-                _lairLight.color = Color.Lerp(GenesisVfxKit.Emerald, new Color(1f, 0.95f, 0.8f), 0.45f);
-                _lairLight.range = 17f;
+                _keyLight = NewFightLight("GenesisKeyLight", new Color(0.86f, 0.95f, 0.88f), 24f);
+                _rimLight = NewFightLight("GenesisRimLight", new Color(0.45f, 1f, 0.78f), 14f);
+                _fillLight = NewFightLight("GenesisArenaFill", new Color(0.62f, 0.72f, 0.78f), 26f);
+
+                var go = new GameObject("GenesisArenaExposure");
+                go.transform.SetParent(transform, false);
+                var box = go.AddComponent<BoxCollider>(); box.isTrigger = true; box.size = new Vector3(56f, 44f, 56f);
+                _liftVolume = go.AddComponent<UnityEngine.Rendering.Volume>();
+                _liftVolume.isGlobal = false; _liftVolume.priority = 20f; _liftVolume.blendDistance = 8f;
+                var prof = ScriptableObject.CreateInstance<UnityEngine.Rendering.VolumeProfile>();
+                prof.name = "GenesisArenaExposure";
+                _liftAdj = prof.Add<UnityEngine.Rendering.Universal.ColorAdjustments>(false);
+                _liftVolume.sharedProfile = prof;
             }
-            _lairLight.enabled = true;
-            _lairLight.transform.position = BossCorePosition() + Vector3.up * 2.5f;
-            _lairLight.intensity = 1.6f + 0.25f * Mathf.Sin(_time * 1.9f);
+            if (_keyLight == null) return;
+            _keyLight.enabled = _rimLight.enabled = _fillLight.enabled = on;
+            _liftVolume.enabled = on;
+            if (!on) return;
+
+            Vector3 core = BossCorePosition();
+            _liftVolume.transform.position = core + Vector3.up * 12f;
+            if (!_zoneSearched) { _zoneSearched = true; _zone = FindFirstObjectByType<KharDunZoneAtmosphere>(); }
+            float baseExp = _zone != null ? _zone.Current.PostExposure : 0.5f;
+            _liftAdj.postExposure.Override(baseExp + ExposureLift);
+
+            float breathe = 1f + 0.06f * Mathf.Sin(_time * 1.9f);
+            _keyLight.intensity = KeyIntensity * breathe;
+            _rimLight.intensity = RimIntensity;
+            _fillLight.intensity = FillIntensity;
+            var cam = Camera.main;
+            if (cam != null) PlaceFightLights(cam);
+            if (!_camHooked) { _camHooked = true; UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += OnBeginCamera; }
+        }
+
+        private void OnBeginCamera(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam)
+        {
+            if (this == null || _keyLight == null || cam == null || cam.cameraType == CameraType.Preview || BossCorePosition == null) return;
+            PlaceFightLights(cam);
+        }
+
+        private void PlaceFightLights(Camera cam)
+        {
+            Vector3 core = BossCorePosition();
+            Vector3 f = cam.transform.forward; f.y = 0f;
+            if (f.sqrMagnitude < 1e-4f) f = Vector3.forward; f.Normalize();
+            Vector3 side = Vector3.Cross(Vector3.up, f);
+            _keyLight.transform.position = core - f * 4.5f + side * 2.5f + Vector3.up * 6.5f;  // do lado da câmera, alto
+            _rimLight.transform.position = core + f * 3.2f - side * 1.5f + Vector3.up * 3.6f;  // atrás do Boss: recorte
+            _fillLight.transform.position = core - f * 10f + Vector3.up * 8f;                  // chão entre Boss e câmera
         }
 
         public void Tick(float dt)
@@ -504,6 +563,8 @@ namespace PlanetDiscover.Presentation
 
         private void OnDestroy()
         {
+            if (_camHooked) UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
+            if (_liftVolume != null) Kill(_liftVolume.sharedProfile);
             Kill(_nodeCrystalMat);
             foreach (var c in _cracks) GenesisVfxKit.DestroyGroundEffect(c.Go);
             GenesisVfxKit.DestroyGroundEffect(_tele);
