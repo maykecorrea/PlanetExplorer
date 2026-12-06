@@ -69,12 +69,17 @@ namespace PlanetDiscover.Presentation
         private readonly float[] _lockAnkleH = new float[2];
         public const float ToePivotHipFrac = 0.06f;
         public static bool ToePivotEnabled = true;
+        /// <summary>Round 6: andando, a trava entra inteira no quadro em que engata (sem rampa de entrada).</summary>
+        public static bool InstantMoveLock = true;
         private readonly float[] _stepT = new float[2];
         private readonly float[] _stepLift = new float[2];
         private readonly Vector3[] _stepFrom = new Vector3[2];
         public int RecoverySteps { get; private set; }
         public bool IsRecoveryStepping(int i) => _stepping[i];
         public int StanceLocks { get; private set; }
+        /// <summary>Diagnóstico (captura do editor): deriva do pé do clip até a trava, velocidade do pé do clip, "baixo", passo.</summary>
+        public readonly float[] DiagDrift = new float[2], DiagVAnim = new float[2];
+        public readonly bool[] DiagLow = new bool[2], DiagStepping = new bool[2];
         private Vector3 _lastRootPos;
         private bool _hasLast;
         private float _bodySpeed;
@@ -215,11 +220,12 @@ namespace PlanetDiscover.Presentation
                         // calcanhar subindo no clip (saída do passo): o pivô passa para os dedos, que ficam onde travaram;
                         // o tornozelo vai para onde a ponta travada manda (senão os dedos varrem o chão)
                         float w = Mathf.Clamp01((animFoot[i].y - rootPos.y - _lockAnkleH[i]) / (ToePivotHipFrac * hipH));
-                        // enquanto o calcanhar apoia, a ponta acompanha o pé assentando (não fica onde estava no toque do calcanhar);
-                        // quando o calcanhar sobe, a ponta congela e vira o pivô
+                        // round 6: congela (não interpola). Com a rampa a ponta travada era puxada para a ponta que gira com o clip
+                        // enquanto 0 < w < 1 e os dedos varriam o chão (0,1–0,4 m/s no herói). No quadro da troca as duas
+                        // coincidem (a ponta travada É a ponta sobre o calcanhar travado), então a troca não salta.
                         Vector3 heelToe = lp + (animToe[i] - animFoot[i]);
-                        _lockToe[i] = Vector3.Lerp(heelToe, _lockToe[i], w);
-                        if (w > 0f) lp = Vector3.Lerp(lp, _lockToe[i] - (animToe[i] - animFoot[i]), w);
+                        if (w <= 0f) _lockToe[i] = heelToe;
+                        else lp = _lockToe[i] - (animToe[i] - animFoot[i]);
                     }
                     target.x = Mathf.Lerp(target.x, lp.x, lw); target.z = Mathf.Lerp(target.z, lp.z, lw);
                 }
@@ -297,7 +303,11 @@ namespace PlanetDiscover.Presentation
                 {
                     // só um pé novo por vez se o outro já está travado e animado no ar não importa; trava aqui
                     _locked[i] = true; _lockPos[i] = animFoot[i]; _lockRot[i] = animRot[i]; _lockToe[i] = animToe[i]; _lockAnkleH[i] = animFoot[i].y - groundY; StanceLocks++;
+                    // round 6: andando, a trava entra inteira no quadro em que engata (a posição travada é a do clip neste
+                    // quadro: não salta; com a rampa de 0,06 s o pé ainda escorregava 0,3–0,5 m/s ao pousar)
+                    if (!stagger && InstantMoveLock) _lockW[i] = 1f;
                 }
+                { Vector3 dd = animFoot[i] - _lockPos[i]; dd.y = 0f; DiagDrift[i] = _locked[i] ? dd.magnitude : 0f; DiagVAnim[i] = vAnim; DiagLow[i] = low; DiagStepping[i] = _stepping[i]; }
                 float rate = _locked[i] ? dt / LockBlendSeconds : dt / UnlockBlendSeconds;
                 _lockW[i] = Mathf.MoveTowards(_lockW[i], _locked[i] ? 1f : 0f, rate);
                 _prevAnim[i] = animFoot[i];

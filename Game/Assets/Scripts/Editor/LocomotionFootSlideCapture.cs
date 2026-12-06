@@ -40,6 +40,7 @@ namespace PlanetDiscover.EditorTools
             Csv.AppendLine("actor,scenario,variant,ground_speed_mps,planted_median_mps,planted_mean_mps,planted_p90_mps,steps,notes");
             try
             {
+                HumanoidFootPlanting.InstantMoveLock = Environment.GetEnvironmentVariable("PD_LOCO_NOINSTANT") != "1";
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 SetupStage();
                 fails += Guard("lava_wolf", () => CaptureWolf());
@@ -55,6 +56,7 @@ namespace PlanetDiscover.EditorTools
             File.WriteAllText(Path.Combine(Root, "measure.csv"), Csv.ToString());
             File.WriteAllText(Path.Combine(Root, "stagger_frames.csv"), StaggerFrames.ToString());
             File.WriteAllText(Path.Combine(Root, "wolf_frames.csv"), WolfFrames.ToString());
+            File.WriteAllText(Path.Combine(Root, "biped_frames.csv"), BipedFrames.ToString());
             Debug.Log("[LocoCapture] measure.csv\n" + Csv);
             SetBipedFeatures(true);
             if (Application.isBatchMode) EditorApplication.Exit(fails == 0 ? 0 : 3);
@@ -62,6 +64,8 @@ namespace PlanetDiscover.EditorTools
 
         private static int Guard(string what, Action a)
         {
+            string only = Environment.GetEnvironmentVariable("PD_LOCO_ONLY");
+            if (!string.IsNullOrEmpty(only) && Array.IndexOf(only.Split(','), what) < 0) return 0;
             try { a(); return 0; }
             catch (Exception ex) { Debug.LogError($"[LocoCapture] {what}: {ex}"); Csv.AppendLine($"{what},ERROR,,,,,,,\"{ex.Message.Replace('"', '\'')}\""); return 1; }
         }
@@ -399,6 +403,18 @@ namespace PlanetDiscover.EditorTools
                                 bool sr = pinMode ? !fp.Planner.IsSwinging(1) && !prevSwingR : IsStanceSample(vr, vel, nr.y, minFootY, 0.08f);
                                 if (sl) { vl.y = 0f; slips.Add(vl.magnitude); }
                                 if (sr) { vr.y = 0f; slips.Add(vr.magnitude); }
+                                for (int ft = 0; ft < 2; ft++)
+                                {
+                                    Vector3 v = ft == 0 ? vl : vr; v.y = 0f;
+                                    float th = (ft == 0 ? nl.y : nr.y) - minFootY;
+                                    bool smp = ft == 0 ? sl : sr;
+                                    float lw = fp != null ? fp.StanceLockWeight(ft) : 0f;
+                                    BipedFrames.Append(actor).Append(',').Append(sc.Name).Append(',').Append(variant).Append(',').Append(f).Append(',').Append(ft).Append(',')
+                                        .Append(smp ? 1 : 0).Append(',').Append(F(v.magnitude)).Append(',').Append(F(th)).Append(',').Append(F(lw)).Append(',')
+                                        .Append(fp != null && fp.IsFootStanceLocked(ft) ? 1 : 0).Append(',').Append(F(fp != null ? fp.DiagDrift[ft] : 0f)).Append(',')
+                                        .Append(F(fp != null ? fp.DiagVAnim[ft] : 0f)).Append(',').Append(fp != null && fp.DiagLow[ft] ? 1 : 0).Append(',')
+                                        .Append(fp != null && fp.DiagStepping[ft] ? 1 : 0).Append(',').Append(F(new Vector2(vel.x, vel.z).magnitude)).Append(',').Append(anim.CurrentState).Append('\n');
+                                }
                                 prevSwingL = pinMode && fp.Planner.IsSwinging(0); prevSwingR = pinMode && fp.Planner.IsSwinging(1);
                                 if (sc.Name == "uneven") { stepErr.Add(Mathf.Abs((nl.y - nr.y) - 0.10f)); }
                                 bool leftLow = nl.y <= nr.y;
@@ -474,6 +490,8 @@ namespace PlanetDiscover.EditorTools
         }
 
         private static readonly StringBuilder WolfFrames = new StringBuilder("scenario,frame,leg,planted,slip_mps,ik_err_m,twist_deg,skid,bone_x,bone_z,plan_x,plan_z,bone_y\n");
+        private static string F(float v) => v.ToString("F4", System.Globalization.CultureInfo.InvariantCulture);
+        private static readonly StringBuilder BipedFrames = new StringBuilder("actor,scenario,variant,frame,foot,sampled,slip_mps,toe_h,lockW,locked,drift_m,vanim_mps,low,stepping,body_mps,state\n");
         private static readonly StringBuilder StaggerFrames = new StringBuilder("actor,variant,frame,slip_mps,low_foot,low_foot_h,push_m,locked,stepping,lockW_L,lockW_R,state\n");
         private static readonly StringBuilder Calib = new StringBuilder("actor,clip,sampled_mps,table_mps,ratio,hips_m,rig_sig,applied_factor\n");
         private static readonly string[] CalibClips =
