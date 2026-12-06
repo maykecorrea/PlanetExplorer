@@ -13,10 +13,16 @@ namespace PlanetDiscover.Editor
         private const string HeroBasePath = "Assets/Resources/Models/Characters/Hero_Male_Base.fbx";
         private const string HeroAnimsFolder = "Assets/Resources/Animations/Hero/";
 
+        // Idle_Authored_<id>.fbx: posado no esqueleto do próprio personagem (T-pose do modelo como pose de ligação);
+        // com o avatar do Hero_Male_Base o corpo retargeta com a proporção do Kael (pés afundados 5-12 cm, mãos fora do alvo).
+        static bool IsAuthoredIdle(string path) =>
+            System.IO.Path.GetFileName(path).StartsWith("Idle_Authored_", System.StringComparison.OrdinalIgnoreCase);
+
         private void OnPreprocessModel()
         {
             if (string.IsNullOrEmpty(assetPath)) return;
             if (!assetPath.Replace('\\', '/').StartsWith(HeroAnimsFolder)) return;
+            if (IsAuthoredIdle(assetPath)) return;   // idle autorado: avatar do próprio clip (ver HeroModelAndAnimationImporter.IsAuthoredIdle)
 
             var importer = assetImporter as ModelImporter;
             if (importer == null) return;
@@ -45,7 +51,7 @@ namespace PlanetDiscover.Editor
             {
                 string path = AssetDatabase.GUIDToAssetPath(guid);
                 var importer = AssetImporter.GetAtPath(path) as ModelImporter;
-                if (importer == null) continue;
+                if (importer == null || IsAuthoredIdle(path)) continue;
 
                 if (importer.animationType != ModelImporterAnimationType.Human ||
                     importer.avatarSetup != ModelImporterAvatarSetup.CopyFromOther ||

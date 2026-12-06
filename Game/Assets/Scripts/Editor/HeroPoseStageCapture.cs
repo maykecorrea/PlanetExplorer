@@ -127,6 +127,8 @@ namespace PlanetDiscover.Editor
             var sb = new StringBuilder();
             sb.Append($"hips={V(L(a.GetBoneTransform(HumanBodyBones.Hips).position))} head={V(L(a.GetBoneTransform(HumanBodyBones.Head).position))} ");
             sb.Append($"lfoot={V(L(a.GetBoneTransform(HumanBodyBones.LeftFoot).position))} rfoot={V(L(a.GetBoneTransform(HumanBodyBones.RightFoot).position))} ");
+            var drv = hero.GetComponentInChildren<PlanetDiscover.Presentation.CharacterIdlePersonalityDriver>();
+            if (drv != null) sb.Append($"gshift={drv.LastGroundShiftMeters:F4} restFoot={drv.RestFootHeightMeters:F4} ");
             sb.Append($"rhand={V(L(rh.position))} rhandRight={V(D(rh.right))} rhandUp={V(D(rh.up))} rhandFwd={V(D(rh.forward))} lhand={V(L(a.GetBoneTransform(HumanBodyBones.LeftHand).position))} ");
             var w = rh.Find("EquippedWeapon_R");
             if (w != null)

@@ -101,14 +101,18 @@ def weapon_info(wo):
     wid = [width(k) for k in range(nsl)]
     thin = [w is not None and w < 0.034 for w in wid]
     k0 = min(max(0, int((0 - ymin) / step)), nsl - 1)
+    far = False
     if not thin[k0]:
-        cand = [k for k in range(nsl) if thin[k]]; k0 = min(cand, key=lambda k: abs(k - k0)) if cand else k0
+        cand = [k for k in range(nsl) if thin[k]]; kn = min(cand, key=lambda k: abs(k - k0)) if cand else k0
+        # trecho fino a mais de 6 cm da origem (ex.: cano do rifle) NÃO é a pega: fica a origem do socket do jogo
+        if abs(kn - k0) * 0.01 > 0.06: far = True
+        else: k0 = kn
     lo = hi = k0
     while lo > 0 and thin[lo - 1]: lo -= 1
     while hi < nsl - 1 and thin[hi + 1]: hi += 1
     ylo, yhi = ymin + lo*step, ymin + (hi + 1)*step
     k_or = min(max(0, int((0 - ymin) / step)), nsl - 1)
-    if thin[k_or]: yc = 0.0                                                     # a origem da arma É a pega do jogo
+    if thin[k_or] or far: yc = 0.0                                                     # a origem da arma É a pega do jogo
     else: yc = (ylo + yhi) / 2                                                  # origem fora do cabo: meio do trecho fino mais próximo
     near = [v.co for v in me.vertices if abs(v.co.y - yc) < 0.03 / scale]
     if len(near) < 6: near = sorted(me.vertices, key=lambda v: abs(v.co.y - yc))[:max(6, len(me.vertices)//50)]; near = [v.co for v in near]

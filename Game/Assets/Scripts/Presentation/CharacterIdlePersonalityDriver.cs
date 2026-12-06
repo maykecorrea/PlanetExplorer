@@ -25,6 +25,8 @@ namespace PlanetDiscover.Presentation
         public IdleWeaponCarry ActiveCarry { get; private set; }
         public float LastFacingCorrectionDeg { get; private set; }
         public float LastGroundShiftMeters { get; private set; }
+        /// <summary>Altura de bind do osso mais baixo do pé (diagnóstico de captura).</summary>
+        public float RestFootHeightMeters => _restFootHeight;
 
         private Animator _animator;
         private HeroAnimationController _anim;
