@@ -28,7 +28,7 @@ namespace PlanetDiscover.Presentation
 
     /// <summary>
     /// Controlador Runtime Jogável Completo embutido nas 3 cenas de Khar-Dûn (A -> B -> C):
-    /// - Movimenta o Herói (WASD) sobre a grade andável real de cada mapa + parceiro Valerius Korr seguindo em B e C!
+    /// - Movimenta o Herói (WASD) sobre a grade andável real de cada mapa + parceiro Valerius Korr seguindo em A, B e C (serviço único de acompanhantes; na Nave-Mãe ele fica no posto).
     /// - Câmera Tática 3/4 (38°), rotação de 90° em 90° (Q / E) e zoom (Mouse Scroll).
     /// - HUD de Objetivo + Prompt contextual [F / ENTER] (o E gira a câmera) ao aproximar-se de Checkpoints (abre 4 Slots de Save + cura HP/MP),
     ///   Baús (abrem 1× com loot real), Valerius Korr (recrutamento), O Anão (abre Loja +50% / recompra 25%),
@@ -667,6 +667,8 @@ namespace PlanetDiscover.Presentation
                     _hudCanvasRoot = _objectiveText.canvas.rootCanvas.transform;
                 _party = PartyCompanionDirector.Ensure(this, _hudCanvasRoot);
             }
+            // Sempre (com ou sem HUD): pet + parceiro ao lado após o spawn da cena / load.
+            NotifyCompanionsHeroRelocated(CompanionRelocateReason.SceneInit);
             if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares && Application.isPlaying)
                 BindPillarPuzzle();
 
@@ -852,7 +854,7 @@ namespace PlanetDiscover.Presentation
             }
 
             ApplyCameraTransform(immediate: true);
-            UpdatePetCompanion(0f);
+            NotifyCompanionsHeroRelocated(CompanionRelocateReason.Teleport);
             BindHeroPotionAura();
         }
 
@@ -1423,25 +1425,27 @@ namespace PlanetDiscover.Presentation
                 BindHeroPotionAura();
             }
 
-            string partnerName = SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares ? "Preview_Korr_Partner_B"
-                : (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso ? "Preview_Korr_C" : null);
-            if (!string.IsNullOrEmpty(partnerName))
+            bool partnerInParty = Session?.Chapter01Trilogy != null &&
+                Session.Chapter01Trilogy.IsPartyMember(PartyCompanionIds.ValeriusKorr);
+            if (partnerInParty)
             {
-                var pGo = GameObject.Find(partnerName);
-                if (pGo != null)
+                var existing = CompanionEscortService.FindExistingPartnerActor(_partnerActor);
+                if (existing != null)
                 {
-                    _partnerActor = pGo.transform;
+                    CompanionEscortService.ReleaseStationaryPoses(existing);
+                    _partnerActor = existing;
                     _partnerAnim = HeroRuntimeSpawnAndLocomotion.ConfigureExistingPartnerActor(
                         _partnerActor,
-                        profileId: "grao_arquiteto_lamina",
+                        profileId: PartyCompanionIds.ValeriusLegendaryId,
                         fallbackGroundY: realGroundY,
                         footOffsetY: out _partnerFootOffsetY,
                         ignoreOther: _heroActor);
                     _partnerWeapon = ValeriusKnightIntroDirector.EquipValeriusLavaBlade(_partnerActor);
                     _partnerAnim?.EvaluateGraphStepForBatch(0.35f);
-                    if (spawnedFromReturnJourney)
-                        SnapPartnerNearHero();
                 }
+                // Sempre ao lado do herói (saída da caverna, return journey, load). Antes só o
+                // return journey chamava Snap, e no Cenário A o placeholder nem era adotado.
+                SnapPartnerNearHero();
             }
 
             // Conecta animações Humanoid vivas em TODOS os inimigos e NPCs da cena (ZERO T-Pose!)
@@ -3078,10 +3082,68 @@ namespace PlanetDiscover.Presentation
         public void SnapPartnerNearHero()
         {
             if (_partnerActor == null || _heroActor == null) return;
-            Vector3 p = _heroActor.position - _heroActor.forward * 1.6f;
-            HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(new Vector3(p.x, _currentHeroGroundY, p.z), IsWorldPointStandable, out Vector3 valid, out float gridY);
-            float y = HeroRuntimeSpawnAndLocomotion.SampleGroundY(valid, gridY, _partnerActor, _heroActor);
-            _partnerActor.position = new Vector3(valid.x, y + _partnerFootOffsetY, valid.z);
+            CompanionEscortService.PlacePartnerBesideHero(
+                _heroActor, _partnerActor, _partnerFootOffsetY, IsWorldPointStandable,
+                (pos, gridY) => HeroRuntimeSpawnAndLocomotion.SampleGroundY(pos, gridY, _partnerActor, _heroActor));
+        }
+
+        /// <summary>
+        /// Instancia Valerius quando a cena não tem NPC/placeholder (saída da caverna no Cenário A,
+        /// mapas futuros). Já o coloca andável ao lado do herói.
+        /// </summary>
+        public void SpawnRuntimePartnerBesideHero()
+        {
+            if (_heroActor == null || _partnerActor != null) return;
+            CompanionEscortRules.ComputeEscortSlot(
+                _heroActor.position.x, _heroActor.position.z, _heroActor.forward.x, _heroActor.forward.z,
+                out float sx, out float sz);
+            Vector3 hint = new Vector3(sx, _currentHeroGroundY, sz);
+            HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(hint, IsWorldPointStandable, out Vector3 valid, out float gridY);
+            var go = CompanionEscortService.SpawnRuntimeValerius(
+                valid, _heroActor.eulerAngles.y, _heroActor.parent, gridY, out _, _heroActor);
+            if (go == null) return;
+            AdoptPartnerActor(go.transform, PartyCompanionIds.ValeriusLegendaryId);
+            SnapPartnerNearHero();
+        }
+
+        /// <summary>
+        /// Serviço único: pet + parceiro ao lado do herói após troca de mapa, teleporte, load, cutscene, morte ou prisão no nav.
+        /// Merge: fix/dilemma-abandon-exit deve chamar isto depois de mandar o herói à saída da caverna;
+        /// fix/boss-arena-no-checkpoint deve chamar ao fechar a barreira (parceiro entra com o herói, não fica preso no grafo).
+        /// </summary>
+        public void NotifyCompanionsHeroRelocated(CompanionRelocateReason reason = CompanionRelocateReason.Teleport)
+        {
+            if (_heroActor == null) return;
+            EnsurePetController();
+            if (CompanionEscortRules.PetFollowsOn(CompanionEscortLocation.Exploration))
+            {
+                _petController?.NotifyHeroTeleported();
+                UpdatePetCompanion(0f);
+            }
+
+            bool inParty = Session?.Chapter01Trilogy != null &&
+                Session.Chapter01Trilogy.IsPartyMember(PartyCompanionIds.ValeriusKorr);
+            if (!inParty) return;
+            if (!CompanionEscortRules.ShouldFollow(CompanionEscortLocation.Exploration)) return;
+
+            if (_partnerActor == null)
+            {
+                var existing = CompanionEscortService.FindExistingPartnerActor(null);
+                if (existing != null)
+                {
+                    CompanionEscortService.ReleaseStationaryPoses(existing);
+                    AdoptPartnerActor(existing, PartyCompanionIds.ValeriusLegendaryId);
+                }
+                else
+                {
+                    SpawnRuntimePartnerBesideHero();
+                }
+            }
+            else
+            {
+                CompanionEscortService.ReleaseStationaryPoses(_partnerActor);
+            }
+            SnapPartnerNearHero();
         }
 
         private bool _sprintNeedsRelease;
@@ -3114,6 +3176,20 @@ namespace PlanetDiscover.Presentation
             _heroActor.position = new Vector3(dest.x, realY + _heroFootOffsetY, dest.z);
             Vector3 look = lookAt - dest; look.y = 0f;
             if (look.sqrMagnitude > 0.0001f) _heroActor.rotation = Quaternion.LookRotation(look.normalized, Vector3.up);
+            if (_partnerActor != null)
+            {
+                float d = CompanionEscortRules.FlatDistance(
+                    _heroActor.position.x, _heroActor.position.z, _partnerActor.position.x, _partnerActor.position.z);
+                bool hasPath = CompanionEscortService.HasNavigablePath(_nav, _partnerActor.position.x, _partnerActor.position.z,
+                    _heroActor.position.x, _heroActor.position.z);
+                if (CompanionEscortRules.ShouldSoftTeleport(d, hasPath))
+                    NotifyCompanionsHeroRelocated(CompanionRelocateReason.Teleport);
+            }
+            else
+            {
+                _petController?.NotifyHeroTeleported();
+                UpdatePetCompanion(0f);
+            }
             return true;
         }
 
@@ -3145,10 +3221,8 @@ namespace PlanetDiscover.Presentation
             _currentHeroGroundY = realY;
             CameraFocusPoint = new Vector3(valid.x, realY, valid.z);
             if (_heroActor != null) _heroActor.position = new Vector3(valid.x, realY + _heroFootOffsetY, valid.z);
-            if (_partnerActor != null) _partnerActor.position = new Vector3(valid.x - 1.4f, realY + _partnerFootOffsetY, valid.z - 1.4f);
             ApplyCameraTransform(immediate: true);
-            _petController?.NotifyHeroTeleported();
-            UpdatePetCompanion(0f);
+            NotifyCompanionsHeroRelocated(CompanionRelocateReason.DeathRespawn);
         }
 
         /// <summary>Mouse sobre um interagível (checkpoint, baú, NPC, portal...) — usado pelo cursor contextual.</summary>
@@ -3665,7 +3739,10 @@ namespace PlanetDiscover.Presentation
         public ActionResult OnEnterCenarioCBossChamber()
         {
             if (Session == null) Session = new GameSession();
-            return Session.EnterCenarioCBossArenaWithAutoCheckpoint();
+            var res = Session.EnterCenarioCBossArenaWithAutoCheckpoint();
+            // Merge com fix/boss-arena-no-checkpoint: a barreira corta o nav; o parceiro entra com o herói.
+            NotifyCompanionsHeroRelocated(CompanionRelocateReason.Teleport);
+            return res;
         }
 
         public void OnCenarioCColossoDefeated()
