@@ -37,4 +37,5 @@ if not os.path.exists(dst + ".meta"):
     meta = open(f"{d}/Hero_HeroicIdle_Sword.fbx.meta").read()
     meta = re.sub(r"^guid: .*$", "guid: " + uuid.uuid4().hex, meta, count=1, flags=re.M)
     open(dst + ".meta", "w").write(meta)
+import subprocess; subprocess.run([f"{R}/fix_avatar_meta.py", ID], check=True)
 print("WIRED", ID, act)
