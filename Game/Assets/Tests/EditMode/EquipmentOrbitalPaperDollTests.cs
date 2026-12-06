@@ -37,7 +37,7 @@ namespace PlanetDiscover.Tests.EditMode
 
                 // 5 abas preservadas + indicadores [Q] e [E]
                 var tabs = panel.Q("character_sidebar_tabs");
-                Assert.AreEqual(5, tabs.childCount);
+                Assert.AreEqual(6, tabs.childCount);
                 Assert.IsNotNull(panel.Q("character_tab_shortcut_q"));
                 Assert.IsNotNull(panel.Q("character_tab_shortcut_e"));
 

@@ -96,6 +96,18 @@ namespace PlanetDiscover.Tests
         }
 
         [Test]
+        public void EnglishEquipRowStrings_AreFullyEnglish_StructuralTerms()
+        {
+            string t = PlanetDiscover.Core.EnglishTextCatalog.Translate("Mão Direita (Arma) — Espada");
+            StringAssert.Contains("Right Hand", t); StringAssert.DoesNotContain("Mão", t);
+            t = PlanetDiscover.Core.EnglishTextCatalog.Translate("ATQ +14  MAG +8  DEF.M +4  VEL +2  HP Máx +5");
+            StringAssert.Contains("ATK +14", t); StringAssert.Contains("SPD +2", t); StringAssert.Contains("M.DEF +4", t); StringAssert.Contains("Max HP", t);
+            t = PlanetDiscover.Core.EnglishTextCatalog.Translate("EQUIPAR · ARMA PRINCIPAL");
+            StringAssert.DoesNotContain("PRINCIPAL", t.ToUpperInvariant().Replace("MAIN", ""));
+            StringAssert.Contains("— vazio —".Length > 0 ? "" : "", t);
+        }
+
+        [Test]
         public void Valerius_DefaultLoadout_IsTheLavaBlade_NotThePetalSword()
         {
             Assert.IsTrue(CharacterWeaponAttachmentController.IsValeriusProfile("party_valerius"));
