@@ -188,6 +188,19 @@ namespace PlanetDiscover.EditorTools
                 // contact sheets (round 4): uma fileira por fator da velocidade atual do jogo; 8 quadros de UMA volta do clip
                 // com a câmera parada no meio do trajeto — sobrepostos (onion skin) no script, pé plantado fica nítido e
                 // pé deslizando borra
+                // em batch o SkinnedMeshRenderer não reskina para o render a cada SampleAnimation (o quadro saía igual):
+                // renderiza uma cópia assada (BakeMesh) por quadro num MeshRenderer
+                var proxies = new List<(SkinnedMeshRenderer smr, Mesh mesh)>();
+                foreach (var sk in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    if (sk.sharedMesh == null) continue;
+                    var px = new GameObject(sk.name + "_bake"); px.transform.SetParent(sk.transform, false);
+                    var mesh = new Mesh(); px.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    px.AddComponent<MeshRenderer>().sharedMaterials = sk.sharedMaterials;
+                    // BakeMesh(useScale=true) já traz a escala do SMR: o proxy anula a escala herdada
+                    var ls = sk.transform.lossyScale; px.transform.localScale = new Vector3(1f / Mathf.Max(1e-6f, ls.x), 1f / Mathf.Max(1e-6f, ls.y), 1f / Mathf.Max(1e-6f, ls.z));
+                    sk.enabled = false; proxies.Add((sk, mesh));
+                }
                 foreach (float fac in SheetFactors)
                 {
                     float v = game * fac;
@@ -197,6 +210,7 @@ namespace PlanetDiscover.EditorTools
                         float t = clip.length * f / Sheet;
                         go.transform.position = fwd * (v * t);
                         clip.SampleAnimation(go, t);
+                        foreach (var (sk, mesh) in proxies) sk.BakeMesh(mesh, true);
                         _cam.transform.position = mid + new Vector3(h * 2.4f, h * 0.55f, 0f);
                         _cam.transform.LookAt(mid + Vector3.up * h * 0.3f);
                         _cam.Render();
