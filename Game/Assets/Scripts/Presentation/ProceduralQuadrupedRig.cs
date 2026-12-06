@@ -435,6 +435,16 @@ namespace PlanetDiscover.Presentation
             if (wrapper == null || body == null || spec == null) return null;
             var existing = wrapper.GetComponent<ProceduralQuadrupedRig>();
             if (existing != null) return existing;
+            if (spec.SpikeLegs > 0)
+            {
+                var sr = wrapper.gameObject.AddComponent<ProceduralQuadrupedRig>();
+                if (!sr.BuildSpikes(wrapper, body, spec))
+                {
+                    if (Application.isPlaying) Destroy(sr); else DestroyImmediate(sr);
+                    return null;
+                }
+                return sr;
+            }
             int n = spec.Upper.Length;
             if (n < 2 || n > MaxLegs) return null;
             var up = new Transform[n]; var lo = new Transform[n]; var ft = new Transform[n];
@@ -657,8 +667,143 @@ namespace PlanetDiscover.Presentation
             return true;
         }
 
+        // ---- pernas-lâmina (escorpião, round 5) ----
+        private bool _spike;
+        private readonly Quaternion[] _spikeBindRot = new Quaternion[MaxLegs];
+        public const float SpikeStretch = 0.25f;
+
+        /// <summary>
+        /// Ilhas da malha que tocam o chão (lâminas) → osso novo por lâmina, filho de spec.SpikeParent, no ponto da lâmina mais
+        /// perto do corpo; skin dos vértices da ilha 100% nele (só esse peso muda, numa cópia da malha); ponta = nó filho.
+        /// </summary>
+        private bool BuildSpikes(Transform wrapper, Transform body, MonsterLegRigSpec spec)
+        {
+            _wrapper = wrapper; _meshT = body;
+            SkinnedMeshRenderer smr = null;
+            foreach (var r in body.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                if (r != null && r.sharedMesh != null && (smr == null || r.sharedMesh.vertexCount > smr.sharedMesh.vertexCount)) smr = r;
+            if (smr == null) return false;
+            Mesh src = smr.sharedMesh;
+            if (!src.isReadable) { Debug.LogWarning($"[ProceduralQuadrupedRig] {src.name} sem Read/Write: pernas-lâmina desligadas."); return false; }
+            Transform parent = FindBone(body, spec.SpikeParent);
+            var bones = new System.Collections.Generic.List<Transform>(smr.bones);
+            int pi = bones.IndexOf(parent);
+            if (pi < 0) return false;
+            var bind = new System.Collections.Generic.List<Matrix4x4>(src.bindposes);
+            Matrix4x4 bpP = bind[pi];
+            var verts = src.vertices; var tris = src.triangles;
+            int nv = verts.Length;
+            // ilhas (componentes conexos pelos triângulos)
+            var uf = new int[nv]; for (int i = 0; i < nv; i++) uf[i] = i;
+            int Root(int x) { while (uf[x] != x) { uf[x] = uf[uf[x]]; x = uf[x]; } return x; }
+            for (int t = 0; t < tris.Length; t += 3) { int a = Root(tris[t]), b = Root(tris[t + 1]); if (a != b) uf[a] = b; int c2 = Root(tris[t + 2]); b = Root(tris[t + 1]); if (c2 != b) uf[c2] = b; }
+            // costuras de UV/normal duplicam vértices: solda pela posição
+            var weld = new System.Collections.Generic.Dictionary<Vector3Int, int>();
+            for (int i = 0; i < nv; i++)
+            {
+                var q = new Vector3Int(Mathf.RoundToInt(verts[i].x * 1e4f), Mathf.RoundToInt(verts[i].y * 1e4f), Mathf.RoundToInt(verts[i].z * 1e4f));
+                if (weld.TryGetValue(q, out int j)) { int a = Root(i), b = Root(j); if (a != b) uf[a] = b; } else weld[q] = i;
+            }
+            Matrix4x4 l2w = smr.transform.localToWorldMatrix;
+            var wp = new Vector3[nv]; float minY = float.MaxValue, maxY = float.MinValue;
+            for (int i = 0; i < nv; i++) { wp[i] = l2w.MultiplyPoint3x4(verts[i]); minY = Mathf.Min(minY, wp[i].y); maxY = Mathf.Max(maxY, wp[i].y); }
+            float h = Mathf.Max(0.1f, maxY - minY);
+            var islands = new System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<int>>();
+            for (int i = 0; i < nv; i++) { int r = Root(i); if (!islands.TryGetValue(r, out var l)) islands[r] = l = new System.Collections.Generic.List<int>(); l.Add(i); }
+            var legs = new System.Collections.Generic.List<System.Collections.Generic.List<int>>();
+            foreach (var l in islands.Values)
+            {
+                if (l.Count < 20 || l.Count > nv / 5) continue;
+                float lo = float.MaxValue; foreach (int i in l) lo = Mathf.Min(lo, wp[i].y);
+                if (lo <= minY + 0.03f * h) legs.Add(l);
+            }
+            if (legs.Count != spec.SpikeLegs) { Debug.LogWarning($"[ProceduralQuadrupedRig] {src.name}: {legs.Count} lâminas no chão (esperado {spec.SpikeLegs})."); return false; }
+            // ordem FL, FR, BL, BR no espaço da raiz (frente = +Z, direita = +X)
+            Vector3 center = wrapper.InverseTransformPoint(parent.position);
+            var key = new System.Collections.Generic.List<(int slot, System.Collections.Generic.List<int> l)>();
+            foreach (var l in legs)
+            {
+                Vector3 c0 = Vector3.zero; foreach (int i in l) c0 += wp[i]; c0 /= l.Count;
+                Vector3 q = wrapper.InverseTransformPoint(c0) - center;
+                key.Add(((q.z >= 0f ? 0 : 2) + (q.x >= 0f ? 1 : 0), l));
+            }
+            key.Sort((x, y) => x.slot.CompareTo(y.slot));
+            for (int k = 0; k < key.Count; k++) if (key[k].slot != k) { Debug.LogWarning("[ProceduralQuadrupedRig] lâminas fora dos 4 quadrantes."); return false; }
+            _n = spec.SpikeLegs;
+            Mesh mesh = Instantiate(src); mesh.name = src.name + "_spikesR5";
+            var bw = src.boneWeights;
+            Vector3 parentW = parent.position;
+            float soleY = minY;
+            for (int c = 0; c < _n; c++)
+            {
+                var l = key[c].l;
+                float lo = float.MaxValue; foreach (int i in l) lo = Mathf.Min(lo, wp[i].y);
+                Vector3 tipM = Vector3.zero; int tn = 0; foreach (int i in l) if (wp[i].y <= lo + 0.02f * h) { tipM += verts[i]; tn++; }
+                tipM /= Mathf.Max(1, tn);
+                // pivô: os 5% de vértices da lâmina mais perto (no plano) do corpo
+                var byDist = new System.Collections.Generic.List<int>(l);
+                byDist.Sort((x, y) => { Vector3 a = wp[x] - parentW, b = wp[y] - parentW; a.y = 0f; b.y = 0f; return a.sqrMagnitude.CompareTo(b.sqrMagnitude); });
+                Vector3 pivM = Vector3.zero; int pn = Mathf.Max(1, byDist.Count / 20); for (int k = 0; k < pn; k++) pivM += verts[byDist[k]]; pivM /= pn;
+                Vector3 pivT = bpP.MultiplyPoint3x4(pivM), tipT = bpP.MultiplyPoint3x4(tipM);
+                Vector3 axis = tipT - pivT; if (axis.sqrMagnitude < 1e-10f) return false;
+                Quaternion rot = Quaternion.FromToRotation(Vector3.up, axis.normalized);
+                var bone = new GameObject("R5Spike_" + c).transform;
+                bone.SetParent(parent, false); bone.localPosition = pivT; bone.localRotation = rot; bone.localScale = Vector3.one;
+                var tip = new GameObject("R5SpikeTip_" + c).transform;
+                tip.SetParent(bone, false); tip.localPosition = new Vector3(0f, axis.magnitude, 0f);
+                bones.Add(bone); bind.Add(Matrix4x4.TRS(pivT, rot, Vector3.one).inverse * bpP);
+                int bi = bones.Count - 1;
+                foreach (int i in l) bw[i] = new BoneWeight { boneIndex0 = bi, weight0 = 1f };
+                _legBones[c] = bone; _lower[c] = bone; _footBone[c] = tip; _spikeBindRot[c] = rot;
+                _bindUp[c] = rot; _bindLo[c] = rot; _bindFt[c] = Quaternion.identity;
+                SoleVertsReweighted += l.Count;
+            }
+            mesh.boneWeights = bw; mesh.bindposes = bind.ToArray();
+            smr.bones = bones.ToArray(); smr.sharedMesh = mesh;
+            Skin = smr;
+            _clipPlayer = body.GetComponentInChildren<Animation>(true);
+            _bodyBone = null; _runCrouchFrac = 0f;
+            float hipSum = 0f, reach = float.MaxValue;
+            for (int c = 0; c < _n; c++)
+            {
+                Vector3 foot = _footBone[c].position, hip = _legBones[c].position;
+                _footRestRel[c] = Quaternion.Inverse(YawOnly(body)) * _footBone[c].rotation;
+                _footRestYawRel[c] = Quaternion.Euler(0f, -YawOnly(body).eulerAngles.y, 0f) * _footBone[c].rotation;
+                _ankleH[c] = Mathf.Max(0f, foot.y - soleY);
+                _hipLocal[c] = body.InverseTransformPoint(new Vector3(foot.x, hip.y, foot.z));
+                _footRestLocal[c] = body.InverseTransformPoint(new Vector3(foot.x, soleY, foot.z));
+                hipSum += hip.y - soleY;
+                // alcance: a ponta no chão com a lâmina entre 0,75 e 1,25 do comprimento (raio no plano em torno do pivô)
+                float H = hip.y - soleY, L0 = (foot - hip).magnitude;
+                Vector3 d = foot - hip; d.y = 0f; float d0 = d.magnitude;
+                float dMax = Mathf.Sqrt(Mathf.Max(0f, (1f + SpikeStretch) * (1f + SpikeStretch) * L0 * L0 - H * H));
+                float lo2 = (1f - SpikeStretch) * L0; float dMin = lo2 > H ? Mathf.Sqrt(lo2 * lo2 - H * H) : 0f;
+                reach = Mathf.Min(reach, Mathf.Min(dMax - d0, d0 - dMin + 2f * d0)); // de lado (tangencial) cabe mais que no raio
+            }
+            LegLengthWorld = Mathf.Max(0.05f, hipSum / _n);
+            _footYOffsetFromWrapper = soleY - wrapper.position.y;
+            Planner = new QuadrupedFootPlanner(LegLengthWorld, _n) { StepInsteadOfSkid = true, MaxReachOverride = Mathf.Max(0.08f, reach) };
+            _real = true; _spike = true;
+            _boundsExpanded = true; Active = true; _needReset = true;
+            Debug.Log($"[ProceduralQuadrupedRig] {src.name}: {_n} pernas-lâmina, {SoleVertsReweighted} vértices, perna {LegLengthWorld:F2} m, alcance {Planner.MaxReach:F2} m");
+            return true;
+        }
+
+        private void SolveSpike(int c, Vector3 target)
+        {
+            var b = _legBones[c];
+            b.localScale = Vector3.one;
+            Vector3 p = b.position, tipNow = _footBone[c].position;
+            Vector3 cur = tipNow - p, want = target - p;
+            if (cur.sqrMagnitude < 1e-8f || want.sqrMagnitude < 1e-8f) return;
+            b.rotation = Quaternion.FromToRotation(cur, want) * b.rotation;
+            float s = Mathf.Clamp(want.magnitude / cur.magnitude, 1f - SpikeStretch, 1f + SpikeStretch);
+            b.localScale = new Vector3(1f, s, 1f);
+        }
+
         private void SolveLegReal(int c, Vector3 soleTarget)
         {
+            if (_spike) { SolveSpike(c, soleTarget); return; }
             Vector3 ankle = soleTarget + Vector3.up * _ankleH[c];
             Quaternion clipRot = _footBone[c].rotation; _footClipRot[c] = clipRot;
             HumanoidFootPlanting.SolveTwoBone(_legBones[c], _lower[c], _footBone[c], ankle);

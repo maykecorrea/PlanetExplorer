@@ -59,7 +59,7 @@ namespace PlanetDiscover.Presentation
                 Upper = new[] { "Bone.006", "Bone.030" }, Lower = new[] { "Bone.007", "Bone.031" }, Foot = new[] { "Bone.008", "Bone.032" } },
             // Photon Scorpion: 4 lâminas rígidas até o chão (skin original misturado em Pincer/Head/Tail1/LegsBack) →
             // ossos novos filhos do Thorax, IK de 1 osso
-            new MonsterLegRigSpec { Key = "PhotonScorpion_Armature", SpikeLegs = 4, SpikeParent = "Thorax", RunCrouchFrac = 0f },
+            new MonsterLegRigSpec { Key = "PhotonScorpion_Armature", Enabled = true, SpikeLegs = 4, SpikeParent = "Thorax", RunCrouchFrac = 0f },
         };
 
         public static MonsterLegRigSpec Find(Transform root)

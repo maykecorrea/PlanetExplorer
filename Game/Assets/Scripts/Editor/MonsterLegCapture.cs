@@ -138,7 +138,7 @@ namespace PlanetDiscover.EditorTools
                 float h = maxY - minY;
 
                 var spec = MonsterLegRigCatalog.Find(root);
-                if (variant == "after" && spec != null) { EnsureTips(spec, root, smr, model); EnsureAnkles(spec, root, smr, model); }
+                if (variant == "after" && spec != null && spec.Upper != null) { EnsureTips(spec, root, smr, model); EnsureAnkles(spec, root, smr, model); }
                 var walk = AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(prefab)).OfType<AnimationClip>()
                     .FirstOrDefault(c => !c.name.StartsWith("__preview") && c.name.ToLower().Contains("walk"));
 
@@ -156,9 +156,18 @@ namespace PlanetDiscover.EditorTools
 
                 // solas: por perna (rig) = vértices com peso dominante na cadeia; sem rig = mais baixos por quadrante
                 var bw = smr.sharedMesh.boneWeights; var bones = smr.bones;
-                int nLegs = after ? rig.Legs : (spec != null ? spec.Upper.Length : frog ? 2 : 4);
+                int nLegs = after ? rig.Legs : (spec != null && spec.Upper != null ? spec.Upper.Length : frog ? 2 : 4);
                 var legOfBone = new Dictionary<Transform, int>();
-                if (spec != null)
+                if (after)
+                {
+                    for (int c = 0; c < nLegs; c++)
+                    {
+                        legOfBone[rig.LegBone(c)] = c;
+                        foreach (var t in rig.LowerBone(c).GetComponentsInChildren<Transform>(true)) legOfBone[t] = c;
+                    }
+                    bw = smr.sharedMesh.boneWeights; bones = smr.bones;
+                }
+                else if (spec != null && spec.Upper != null)
                     for (int c = 0; c < spec.Upper.Length; c++)
                     {
                         Transform up = Find(root, spec.Upper[c]);
@@ -182,7 +191,7 @@ namespace PlanetDiscover.EditorTools
                         if (bones[bi].name == "Foot.L") legVerts[0].Add(i); else if (bones[bi].name == "Foot.R") legVerts[1].Add(i);
                     }
                 }
-                else if (spec == null)
+                else if (spec == null || spec.Upper == null)
                 {
                     // sem cadeia: quadrantes (esq/dir × frente/trás) dos vértices
                     for (int i = 0; i < bv0.Length; i++) { var w = smr.transform.TransformPoint(bv0[i]); legVerts[(w.x > 0 ? 1 : 0) + (w.z > 0 ? 0 : 2)].Add(i); }

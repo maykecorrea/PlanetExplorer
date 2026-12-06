@@ -16,8 +16,8 @@ namespace PlanetDiscover.Editor
         private const string MonsterTexturesFolder = "Assets/Resources/Textures/Monsters/";
 
         private static readonly string[] LoopClips = { "Idle", "Walk", "Run" };
-        /// <summary>Modelos com <c>ReweightSole</c> no MonsterLegRigCatalog (sola com peso da canela → pé).</summary>
-        public static readonly string[] ReadableForSoleReweight = { "monster_slag_hound", "monster_shroom_warden", "monster_venom_stalker" };
+        /// <summary>Modelos com <c>ReweightSole</c>/<c>SpikeLegs</c> no MonsterLegRigCatalog (pesos refeitos numa cópia da malha).</summary>
+        public static readonly string[] ReadableForSoleReweight = { "monster_slag_hound", "monster_shroom_warden", "monster_venom_stalker", "monster_photon_scorpion" };
 
         private void OnPreprocessModel()
         {

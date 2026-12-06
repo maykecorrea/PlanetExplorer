@@ -106,3 +106,20 @@ Contact sheet: /var/tmp/locomotion_caps/r5/contact_monster_venom_stalker.png.
 | turn | 3.194/3.465 | 0.000/0.000 | 20 | 0.000 |
 | chase_max | 5.400/5.549 | 0.000/0.000 | 24 | 0.000 |
 
+## Photon Scorpion — captura a9
+O skin original não tem cadeia de perna: as 4 lâminas que tocam o chão estão pesadas em Pincer/Head/Tail1/LegsBack
+(antes ≈ velocidade do corpo, 4,5/5,8 no chase). Sem animação nova e sem reexportar o FBX: em runtime o rig acha as
+ilhas de malha (union-find com solda de posição) que encostam no chão (FL/FR/BL/BR), cria um osso R5Spike_c sob o
+Thorax na raiz de cada lâmina (Y local = eixo da lâmina) + ponta, e põe 100% do peso da ilha nele (1896 vértices).
+A perna-lâmina resolve por mira + esticar no eixo, limitado a ±25% (alcance 0,25 m); os pares/grupos, o pin de yaw e o
+step ao passar do limite são os mesmos do wolf/besta. O FBX ganhou isReadable (allowlist do postprocessor). Revisão visual:
+lâminas inteiras, pontas no chão, sem rasgar a malha no turn. Contact sheet: /var/tmp/locomotion_caps/r5/contact_monster_photon_scorpion.png.
+
+| cenário | antes med/p90 (m/s) | depois med/p90 | passos | IK erro máx (m) |
+|---|---|---|---|---|
+| chase | 4.495/5.828 | 0.011/0.019 | 60 | 0.014 |
+| backstep | 2.331/3.987 | 0.004/0.010 | 40 | 0.014 |
+| strafe | 1.888/3.052 | 0.004/0.013 | 38 | 0.014 |
+| turn | 3.120/4.275 | 0.005/0.011 | 50 | 0.014 |
+| chase_max | 5.395/6.723 | 0.013/0.023 | 60 | 0.014 |
+
