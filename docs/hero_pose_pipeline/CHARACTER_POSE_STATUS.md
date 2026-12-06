@@ -36,7 +36,7 @@ Pipeline: ver PIPELINE.md. Cada linha vira commit local próprio quando concluí
 - [~] Class_14_OraculoQuantico.fbx (perfil oraculo_quantico) — pose autorada Blender aprovada (Oráculo Quântico (A Temperança): foice-ampulheta em guarda alta e equilibrada, palma livre aberta); falta Unity do lote
 - [~] Class_15_ArcanistaPlasma.fbx (perfil arcanista_plasma) — pose autorada Blender aprovada (Arcanista de Plasma (O Diabo): cajado em pé, mão livre baixa à frente canalizando, ombros largos); falta Unity do lote
 - [~] Class_16_AtiradorFotons.fbx (perfil atirador_fotons) — pose autorada Blender aprovada (Atirador de Fótons (A Torre): rifle baixo nas duas mãos com o cano à frente, base quadrada); falta Unity do lote
-- [ ] Class_17_TecelaNeon.fbx
+- [~] Class_17_TecelaNeon.fbx (perfil tecela_neon) — pose autorada Blender aprovada (Tecelã Neon (A Estrela): um leque aberto erguido, o outro braço solto, quadril em contrapeso); falta Unity do lote
 - [ ] Class_18_EspectroFase.fbx
 - [ ] Class_19_InvocadorCosmico.fbx
 - [ ] Class_20_Holografico.fbx

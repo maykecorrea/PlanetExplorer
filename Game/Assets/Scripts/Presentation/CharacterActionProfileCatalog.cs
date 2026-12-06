@@ -856,6 +856,7 @@ namespace PlanetDiscover.Presentation
             "oraculo_quantico",
             "arcanista_plasma",
             "atirador_fotons",
+            "tecela_neon",
         };
 
         private static void AddClassProfile(

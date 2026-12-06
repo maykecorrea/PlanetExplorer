@@ -559,6 +559,12 @@ namespace PlanetDiscover.Presentation
             Add("tecela_neon", Ginga3, 0.6f, 0.0f, "Tecelã Neon (A Estrela): dança hipnótica contínua com os leques, gestos junto ao corpo").Cfg(c =>
             { c.FacingFix = 0.6f; c.BreathPeriod = 4.0f; c.SwayAmount = 0.016f; c.MaxArmOutDegrees = 34f; c.FreeHandHip = false; })
                 .Heroic(0.55f);
+            MakeAuthored(_map["tecela_neon"], "Idle_Authored_tecela_neon", new UnityEngine.Vector3(0.0000f, 0.0000f, -0.0000f), 0.0f,
+                "Tecelã Neon (A Estrela): um leque aberto erguido, o outro braço solto, quadril em contrapeso")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.2623f, 1.2065f, 0.1749f), new UnityEngine.Vector3(-0.3758f, 0.1610f, 0.9126f), new UnityEngine.Vector3(0.0613f, 0.9869f, -0.1489f),
+                    new UnityEngine.Vector3(0.4973f, 0.0992f, 0.8619f),
+                    new UnityEngine.Vector3(-0.2385f, 0.8173f, 0.0312f), new UnityEngine.Vector3(-0.0494f, -0.9877f, 0.1482f), new UnityEngine.Vector3(0.9798f, -0.0191f, 0.1990f));
             Add("espectro_fase", AxeIdle, 0.6f, 0.6f, "Espectro de Fase (A Lua): flutua sem peso, lâmina recuada, oscila fora de fase").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeTrail; c.LevitateMeters = 0.11f; c.LevitatePeriod = 2.7f; c.FacingFix = 0.85f; c.BladedDegrees = 12f; c.BreathPeriod = 4.0f; c.SwayAmount = 0.03f; c.GlitchAmount = 0.15f; })
                 .Heroic(0.8f);
