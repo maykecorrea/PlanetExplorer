@@ -25,6 +25,12 @@ for i in [x for x in args if x != "hero_prince_anu"]:
         src = "{instanceID: 0}"; setup = 1
     else:
         s = hd.sub(lambda m: hd_kael, s)
+        # esqueleto de referência com as medidas do PRÓPRIO modelo (gerado por avsync.sh / HeroAuthoredAvatarSync); sem ele o corpo afunda
+        import os
+        rs = f"{R}/work/{i}/ref_skeleton.txt"
+        if mode == "model" and os.path.exists(rs):
+            blk = open(rs).read(); s = re.sub(r"    skeleton:\n.*?(?=    armTwist:)", lambda m: blk, s, count=1, flags=re.S)
+        elif mode == "model": print("AVISO", i, "sem ref_skeleton.txt: rode avsync.sh depois")
         g = TPOSE_GUID if mode == "tpose" else re.search(r"^guid: (\w+)", open(f"{REPO}/Resources/{L[i]['model']}.fbx.meta").read(), re.M).group(1)
         src = f"{{fileID: 9000000, guid: {g}, type: 3}}"; setup = 2
     s = re.sub(r"  lastHumanDescriptionAvatarSource: \{[^}]*\}", "  lastHumanDescriptionAvatarSource: " + src, s)

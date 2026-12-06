@@ -773,7 +773,12 @@
      0.12,
      0.92
     ],
-    "free_grip": true
+    "free_grip": true,
+    "fist_low_pos": [
+     0.25,
+     0.14,
+     0.96
+    ]
    }
   },
   "cavaleiro_vazio": {

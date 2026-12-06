@@ -16,3 +16,6 @@
 4. Medir no Unity (HeroAuthoredClipVerifier / HeroPoseStageCapture): torção de punho ~12° → AuthoredGripTwistDegrees (-5° compromisso: -11° alinha ponta, -5° mantém cabo na palma).
 ## Para cada novo herói Humanoid (Mixamo): trocar nomes de objetos (malha, arma, socket), parâmetros de pose por arma/personalidade (CFG), rodar 1-3, revisar renders, wiring MakeAuthored, captura BEFORE/AFTER, commit.
 ## Monstros: rigs não-humanoides — auditar esqueleto/clips (Generic vs Humanoid) e definir idle por anatomia (asas, cauda, patas) antes de generalizar; script próprio por família (bípede / quadrúpede / voador / inseto / planta).
+
+## T-pose de referência dos idles autorados (2026-12-06)
+Depois de `fix_avatar_meta.py` (que cola o bloco humano do Kael), rode `avsync.sh <nome>`: ele troca as posições dos ossos do esqueleto de referência pelas do avatar do próprio modelo e traz os .meta de volta para pe_heropose. Sem isso o corpo afunda pela diferença de altura do quadril em relação ao Kael.

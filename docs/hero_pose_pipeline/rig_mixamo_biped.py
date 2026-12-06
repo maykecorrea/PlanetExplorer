@@ -453,7 +453,8 @@ def do_hand(side, mode, sign, rinfo):
             place_hand(side, Wp, (-U + F*0.15 + out*0.05).normalized(), -out + F*0.2, out*0.5 + Vector((0, 1.0, 0)))
             pose_fist(side, sign, c.get("hang_curl", 0.55))
         elif mode == "fist_low":
-            Wp = out*0.25*HS + F*0.10*HS + U*0.90*HS
+            fl = c.get("fist_low_pos", (0.25, 0.10, 0.90))
+            Wp = out*fl[0]*HS + F*fl[1]*HS + U*fl[2]*HS
             place_hand(side, Wp, (-U + F*0.3).normalized(), -out, out*0.5 + Vector((0, 1.0, 0)))
             pose_fist(side, sign, 1.0)
         elif mode == "fist_chest":     # punho cerrado à frente do peito (monge/lutador)
