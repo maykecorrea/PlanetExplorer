@@ -489,7 +489,7 @@ namespace PlanetDiscover.Presentation
             Add("cronomante_estelar", Parado, 0.55f, 0.35f, "Cronomante (A Roda da Fortuna): tempo dilatado — tudo em câmera lenta, foice-ampulheta erguida em pé ao lado").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeUpright; c.PoleCarry = IdleWeaponCarry.PolePlanted; c.BreathPeriod = 6.5f; c.SwayAmount = 0.02f; c.SwayPeriod = 9f; c.HeadLookAmount = 0.09f; c.HeadLookPeriod = 13f; })
                 .P("Head Tilt Left-Right", -0.03f).Heroic(0.9f);
-            MakeAuthored(_map["cronomante_estelar"], "Idle_Authored_cronomante_estelar", new UnityEngine.Vector3(0.0091f, 0.0067f, 0.0841f), 0.0f,
+            MakeAuthored(_map["cronomante_estelar"], "Idle_Authored_cronomante_estelar", new UnityEngine.Vector3(0.0078f, 0.0058f, 0.0725f), 0.0f,
                 "Cronomante (A Roda da Fortuna): foice-ampulheta erguida em pé, mão livre aberta à frente, tempo dilatado")
                 .HandTargets(
                     new UnityEngine.Vector3(0.2810f, 0.9230f, 0.0672f), new UnityEngine.Vector3(0.0307f, -0.4807f, 0.8763f), new UnityEngine.Vector3(-0.9973f, 0.0439f, 0.0590f),
