@@ -34,7 +34,7 @@ namespace PlanetDiscover.EditorTools
 
         public static void Run()
         {
-            var sb = new StringBuilder("model,rig_sig,clip,len_s,height_m,feet,stride_speed_mps,norm_per_height,direction_ok,notes,b_feet,b_speed_mps,b_norm,b_cv,b_reliable,c_feet,c_speed_mps,c_norm,c_cv,c_reliable,c_bones,d_legs,d_speed_mps,d_norm,d_cv,d_reliable\n");
+            var sb = new StringBuilder("model,rig_sig,clip,len_s,height_m,feet,stride_speed_mps,norm_per_height,direction_ok,notes,b_feet,b_speed_mps,b_norm,b_cv,b_reliable,c_feet,c_speed_mps,c_norm,c_cv,c_reliable,c_bones,d_legs,d_speed_mps,d_norm,d_cv,d_reliable,pelvis_drift_mps,pelvis_name\n");
             foreach (var path in Models)
             {
                 try { MeasureModel(path, sb); }
@@ -159,7 +159,9 @@ namespace PlanetDiscover.EditorTools
                     if (Mathf.Abs(d.z) >= Mathf.Abs(d.x)) { if (d.z < 0f) backward++; else forward++; } else sideways++;
                 }
             }
-            string bcols = MethodB(go, bones, pos, n, dt, h) + "," + MethodC(go, bones, pos, n, dt, h) + "," + MethodD(go, clip, bones, pos, n, dt, h);
+            Vector3 pd = refPos[n] - refPos[0]; pd.y = 0f; // clip com deslocamento na pelve (root motion "solto" no legacy)
+            string bcols = MethodB(go, bones, pos, n, dt, h) + "," + MethodC(go, bones, pos, n, dt, h) + "," + MethodD(go, clip, bones, pos, n, dt, h)
+                + string.Format(CultureInfo.InvariantCulture, ",{0:F3},{1}", pd.magnitude / clip.length, pelvis != null ? pelvis.name.Replace(',', ' ') : "");
             if (speeds.Count == 0) { sb.AppendLine($"{resPath},{MonsterStrideTable.RigSignature(go.transform)},{clip.name},{clip.length:F3},{h:F3},{feet.Count},,,,no ground contact found (flyer/hover?),{bcols}"); return; }
             speeds.Sort();
             float med = speeds[speeds.Count / 2];

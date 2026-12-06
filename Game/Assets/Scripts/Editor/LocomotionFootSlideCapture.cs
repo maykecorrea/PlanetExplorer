@@ -192,6 +192,7 @@ namespace PlanetDiscover.EditorTools
                                 {
                                     rigLeg[lg] = -1;
                                     float bd = 9e9f; for (int q = 0; q < 4; q++) { float dd = (rig.FootWorld(q) - cc).sqrMagnitude; if (dd < bd) { bd = dd; rigLeg[lg] = q; } }
+                                    if (f == warm - 1) Debug.Log($"[WolfMap] {sc.Name} sole{lg} c={cc:F3} -> leg{rigLeg[lg]} feet {rig.FootWorld(0):F3} {rig.FootWorld(1):F3} {rig.FootWorld(2):F3} {rig.FootWorld(3):F3}");
                                 }
                                 bool planted;
                                 Vector3 fv = (cc - prev[lg]) / Dt;
