@@ -110,9 +110,24 @@ namespace PlanetDiscover.Presentation
         private static void EnsureTextures()
         {
             if (_crackEmission != null && _crackAlbedo != null) return;
+            var it = BuildTextures(int.MaxValue);
+            while (it.MoveNext()) { }
+        }
+
+        /// <summary>Gera as texturas de rachadura em fatias de <paramref name="rowsPerSlice"/> linhas (yield null entre fatias),
+        /// para quem monta a cena com orçamento por frame (ex.: Mundo dos Sonhos). Sem efeito se já existem.</summary>
+        public static System.Collections.IEnumerator WarmTexturesSliced(int rowsPerSlice = 12)
+        {
+            if (_crackEmission != null && _crackAlbedo != null) yield break;
+            var it = BuildTextures(Mathf.Max(1, rowsPerSlice));
+            while (it.MoveNext()) yield return null;
+        }
+
+        public static bool TexturesReady => _crackEmission != null && _crackAlbedo != null;
+
+        private static System.Collections.IEnumerator BuildTextures(int rowsPerSlice)
+        {
             const int N = 256;
-            _crackEmission = new Texture2D(N, N, TextureFormat.RGBA32, true) { name = "PD_LavaCracks_Emission", wrapMode = TextureWrapMode.Repeat };
-            _crackAlbedo = new Texture2D(N, N, TextureFormat.RGBA32, true) { name = "PD_LavaCracks_Albedo", wrapMode = TextureWrapMode.Repeat };
             var rng = new System.Random(7731);
             const int cells = 7;
             var pts = new Vector2[cells * cells];
@@ -122,6 +137,8 @@ namespace PlanetDiscover.Presentation
             var e = new Color[N * N];
             var a = new Color[N * N];
             for (int py = 0; py < N; py++)
+            {
+                if (py > 0 && py % rowsPerSlice == 0) yield return null;
             for (int px = 0; px < N; px++)
             {
                 float u = (px + 0.5f) / N, w = (py + 0.5f) / N;
@@ -130,11 +147,15 @@ namespace PlanetDiscover.Presentation
                 float dw = 0.035f * Mathf.Sin(u * 6.283f * 3f + Mathf.Cos(w * 6.283f * 2f) * 1.1f);
                 float f1 = 9f, f2 = 9f;
                 Vector2 p = new Vector2(u + du, w + dw);
-                for (int i = 0; i < pts.Length; i++)
-                for (int oy = -1; oy <= 1; oy++)
-                for (int ox = -1; ox <= 1; ox++)
+                // grade com jitter: basta a vizinhança 5×5 de células (com wrap) — ~18× menos distâncias que varrer todas
+                int cx = Mathf.FloorToInt(p.x * cells), cy = Mathf.FloorToInt(p.y * cells);
+                for (int oy = -2; oy <= 2; oy++)
+                for (int ox = -2; ox <= 2; ox++)
                 {
-                    float d = (p - (pts[i] + new Vector2(ox, oy))).magnitude;
+                    int gx = cx + ox, gy = cy + oy;
+                    int wx = ((gx % cells) + cells) % cells, wy = ((gy % cells) + cells) % cells;
+                    var q = pts[wy * cells + wx] + new Vector2((gx - wx) / cells, (gy - wy) / cells);
+                    float d = (p - q).magnitude;
                     if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
                 }
                 float edge = f2 - f1;                          // 0 na fronteira entre células
@@ -156,6 +177,9 @@ namespace PlanetDiscover.Presentation
                 scorched.a = 1f;
                 a[py * N + px] = scorched;
             }
+            }
+            _crackEmission = new Texture2D(N, N, TextureFormat.RGBA32, true) { name = "PD_LavaCracks_Emission", wrapMode = TextureWrapMode.Repeat };
+            _crackAlbedo = new Texture2D(N, N, TextureFormat.RGBA32, true) { name = "PD_LavaCracks_Albedo", wrapMode = TextureWrapMode.Repeat };
             _crackEmission.SetPixels(e); _crackEmission.Apply(true, false);
             _crackAlbedo.SetPixels(a); _crackAlbedo.Apply(true, false);
         }

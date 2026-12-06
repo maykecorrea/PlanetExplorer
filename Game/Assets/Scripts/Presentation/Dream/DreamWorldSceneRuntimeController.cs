@@ -506,6 +506,11 @@ namespace PlanetDiscover.Presentation.Dream
             anim.ApplyProfile("grao_arquiteto_lamina", combatStance: false);
             anim.SetCombatStance(false, playTransitionAnim: false);
             Mark("profile");
+            DreamBudget.CurrentStep = "actors.partner.bladetex"; yield return null; sw.Restart();
+            // texturas procedurais da Lâmina de Lava (Voronoi 256²) em fatias — antes eram ~1,6 s num frame só
+            var wt = LavaBladeLook.WarmTexturesSliced(4);
+            while (wt.MoveNext()) if (DreamBudget.Over) yield return null;
+            Mark("bladetex");
             DreamBudget.CurrentStep = "actors.partner.blade"; yield return null; sw.Restart();
             ValeriusKnightIntroDirector.EquipValeriusLavaBlade(go.transform);
             Mark("blade");
