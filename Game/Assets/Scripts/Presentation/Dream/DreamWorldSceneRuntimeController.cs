@@ -264,7 +264,7 @@ namespace PlanetDiscover.Presentation.Dream
             World.Sky.SetColor("_IrisColor", p.Iris); World.Sky.SetColor("_RingColor", p.Ring); World.Sky.SetColor("_AuroraColor", p.Aurora);
             World.Sky.SetColor("_FissureColor", p.SkyFissure); World.Sky.SetFloat("_NebulaAmount", p.NebulaAmount);
             World.Sky.SetVector("_MoonDir", new Vector4(DreamWorldBuilder.MoonDir.x, DreamWorldBuilder.MoonDir.y, DreamWorldBuilder.MoonDir.z, 0f));
-            RenderSettings.skybox = World.Sky;
+            RenderSettings.skybox = DreamAssetSlots.Sky() ?? World.Sky; // skybox do Mayke (Resources/DreamAssets/Sky/<Fase>|Default), se existir
 
             var moonDir = DreamWorldBuilder.MoonDir;
             var lgo = new GameObject("DreamMoonLight"); lgo.transform.SetParent(transform, false);

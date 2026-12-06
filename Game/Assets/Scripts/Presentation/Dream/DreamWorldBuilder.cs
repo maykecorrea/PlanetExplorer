@@ -53,6 +53,7 @@ namespace PlanetDiscover.Presentation.Dream
 
             DreamBudget.CurrentStep = "shaders"; yield return DreamMaterials.LoadShaders();
             DreamBudget.CurrentStep = "kit"; yield return DreamKit.Load();
+            DreamBudget.CurrentStep = "slots"; yield return DreamAssetSlots.Preload(tier); // arte do Mayke, se existir
             DreamBudget.CurrentStep = "materials"; CreateMaterials(Palette);
             if (DreamBudget.Over) yield return null;
             DreamBudget.CurrentStep = "font"; var _ = LabelFont;
@@ -152,6 +153,23 @@ namespace PlanetDiscover.Presentation.Dream
             _moteViolet = DreamMaterials.Mote("Soft", p.MoteSoft);
             _moteWater = DreamMaterials.Mote("Water", p.MoteWater, 1.4f);
             _moteRed = DreamMaterials.Mote("Ash", p.MoteAsh);
+
+            // arte do Mayke (Resources/DreamAssets/Materials/[Fase/]<Slot>) vence o procedural
+            _isle = DreamAssetSlots.Mat("Isle", _isle); _isleWarm = DreamAssetSlots.Mat("IsleWarm", _isleWarm);
+            _isleSea = DreamAssetSlots.Mat("IsleSea", _isleSea); _isleCocoon = DreamAssetSlots.Mat("IsleCocoon", _isleCocoon);
+            _porcelain = DreamAssetSlots.Mat("Porcelain", _porcelain); _gold = DreamAssetSlots.Mat("Metal", _gold);
+            _bridge = DreamAssetSlots.Mat("Bridge", _bridge); _wall = DreamAssetSlots.Mat("Wall", _wall); _door = DreamAssetSlots.Mat("Door", _door);
+            _book1 = DreamAssetSlots.Mat("Book1", _book1); _book2 = DreamAssetSlots.Mat("Book2", _book2); _book3 = DreamAssetSlots.Mat("Book3", _book3);
+            _pages = DreamAssetSlots.Mat("Pages", _pages); _pearl = DreamAssetSlots.Mat("Pearl", _pearl);
+            _shadowStone = DreamAssetSlots.Mat("ShadowStone", _shadowStone); _roots = DreamAssetSlots.Mat("Roots", _roots);
+            _veilGold = DreamAssetSlots.Mat("Veil_Accent", _veilGold); _veilCyan = DreamAssetSlots.Mat("Veil_Cool", _veilCyan);
+            _veilPink = DreamAssetSlots.Mat("Veil_Soft", _veilPink); _veilPortal = DreamAssetSlots.Mat("Veil_Portal", _veilPortal);
+            _veilWater = DreamAssetSlots.Mat("Veil_Water", _veilWater); _veilFissure = DreamAssetSlots.Mat("Veil_Fissure", _veilFissure);
+            _veilFissureGround = DreamAssetSlots.Mat("Veil_FissureGround", _veilFissureGround);
+            _veilWhale = DreamAssetSlots.Mat("Veil_Whale", _veilWhale); _veilJelly = DreamAssetSlots.Mat("Veil_Jelly", _veilJelly);
+            _moteGold = DreamAssetSlots.Mat("Mote_Accent", _moteGold); _moteCyan = DreamAssetSlots.Mat("Mote_Cool", _moteCyan);
+            _moteViolet = DreamAssetSlots.Mat("Mote_Soft", _moteViolet); _moteWater = DreamAssetSlots.Mat("Mote_Water", _moteWater);
+            _moteRed = DreamAssetSlots.Mat("Mote_Ash", _moteRed);
         }
 
         // ============================================================ helpers
@@ -169,6 +187,12 @@ namespace PlanetDiscover.Presentation.Dream
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat;
             if (meshCollider) go.AddComponent<MeshCollider>().sharedMesh = mesh;
+            var art = DreamAssetSlots.Prop(name);
+            if (art != null)
+            {
+                mr.enabled = false; // placeholder invisível; colisor e lógica continuam iguais
+                var inst = Object.Instantiate(art, go.transform, false); inst.name = art.name;
+            }
             return go;
         }
 
@@ -192,6 +216,8 @@ namespace PlanetDiscover.Presentation.Dream
         private static GameObject Kit(string piece, string name, Transform parent, Material mat, Vector3 pos, Quaternion rot, Vector3 scale,
             KitCollider col = KitCollider.None, bool shadows = true)
         {
+            var ovr = DreamAssetSlots.Model(piece);
+            if (ovr != null) return KitOverride(ovr, name, parent, pos, rot, scale, col, shadows);
             var m0 = DreamKit.Get(piece + "_LOD0");
             if (m0 == null) return null;
             var m1 = DreamKit.Get(piece + "_LOD1") ?? m0;
@@ -220,6 +246,45 @@ namespace PlanetDiscover.Presentation.Dream
             return go;
         }
 
+        /// <summary>Modelo do Mayke no lugar da peça do kit: mesmo pivô/unidades do placeholder, materiais próprios do modelo,
+        /// colisor gerado se o modelo não trouxer um (Mesh = MeshCollider por malha; Box = caixa dos limites).</summary>
+        private static GameObject KitOverride(GameObject prefab, string name, Transform parent, Vector3 pos, Quaternion rot, Vector3 scale, KitCollider col, bool shadows)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos; go.transform.localRotation = rot; go.transform.localScale = scale;
+            var inst = Object.Instantiate(prefab, go.transform, false);
+            inst.name = prefab.name;
+            if (!shadows) foreach (var r in inst.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (col != KitCollider.None && inst.GetComponentInChildren<Collider>(true) == null)
+            {
+                if (col == KitCollider.Mesh)
+                    foreach (var mf in inst.GetComponentsInChildren<MeshFilter>(true))
+                    {
+                        if (mf.sharedMesh == null) continue;
+                        if (mf.GetComponentInParent<LODGroup>() is LODGroup lg && lg.GetLODs().Length > 1 && System.Array.IndexOf(lg.GetLODs()[0].renderers, mf.GetComponent<Renderer>()) < 0) continue; // só LOD0
+                        mf.gameObject.AddComponent<MeshCollider>().sharedMesh = mf.sharedMesh;
+                    }
+                else
+                {
+                    var b = new Bounds(); bool has = false;
+                    foreach (var mf in inst.GetComponentsInChildren<MeshFilter>(true))
+                    {
+                        if (mf.sharedMesh == null) continue;
+                        var mb = mf.sharedMesh.bounds;
+                        var c = go.transform.InverseTransformPoint(mf.transform.TransformPoint(mb.center));
+                        var e = Vector3.Scale(mb.size, Abs(mf.transform.lossyScale)); e = new Vector3(e.x / Mathf.Max(1e-4f, Mathf.Abs(go.transform.lossyScale.x)), e.y / Mathf.Max(1e-4f, Mathf.Abs(go.transform.lossyScale.y)), e.z / Mathf.Max(1e-4f, Mathf.Abs(go.transform.lossyScale.z)));
+                        var nb = new Bounds(c, e);
+                        if (!has) { b = nb; has = true; } else b.Encapsulate(nb);
+                    }
+                    if (has) { var bc = go.AddComponent<BoxCollider>(); bc.center = b.center; bc.size = b.size; }
+                }
+            }
+            return go;
+        }
+
+        private static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
+
         private static readonly string[] IslandPieces = { "IslandA", "IslandB", "IslandC" };
 
         private static GameObject Island(DreamWorld w, string name, Vector3 topCenter, float radius, float depth, int seed, Material mat)
@@ -230,6 +295,8 @@ namespace PlanetDiscover.Presentation.Dream
             var go = Kit(piece, name, w.StaticRoot, mat, topCenter, rot, new Vector3(radius, depth * 0.9f, radius), KitCollider.Mesh);
             if (go == null)
                 return Obj(name, w.StaticRoot, DreamMeshes.FloatingIsland(radius, depth, seed, 0.3f, 12, 56), mat, topCenter, rot, Vector3.one, true);
+            // ilha do Mayke sem slot de raízes próprio = as raízes já vêm no modelo dele (não mistura com o placeholder)
+            if (DreamAssetSlots.Model(piece) == null || DreamAssetSlots.Model(piece + "_Roots") != null)
             Kit(piece + "_Roots", name + "_Roots", w.StaticRoot, _roots ?? mat, topCenter, rot, new Vector3(radius, depth * 0.9f, radius), KitCollider.None, false);
             return go;
         }
@@ -255,6 +322,18 @@ namespace PlanetDiscover.Presentation.Dream
             var l = go.AddComponent<Light>(); l.type = LightType.Point; l.color = c; l.intensity = intensity; l.range = range; l.shadows = LightShadows.None;
             w.Lights.Add(l);
             return l;
+        }
+
+        /// <summary>Prefab de VFX do Mayke (Resources/DreamAssets/VFX/[Fase/]&lt;Slot&gt;) na posição de mundo dada; null = usar o procedural.</summary>
+        private static ParticleSystem VfxOverride(string slot, Transform parent, Vector3 worldPos)
+        {
+            var prefab = DreamAssetSlots.Vfx(slot);
+            if (prefab == null) return null;
+            var inst = Object.Instantiate(prefab, parent, false);
+            inst.name = slot; inst.transform.position = worldPos;
+            var ps = inst.GetComponentInChildren<ParticleSystem>(true);
+            if (ps == null) { Debug.LogWarning($"[DreamAssets] VFX/{slot} sem ParticleSystem — usando o procedural."); Kill(inst); }
+            return ps;
         }
 
         private static ParticleSystem Particles(string name, Transform parent, Vector3 pos, Material mat, float rate, float life, float size, Vector3 velocity,
@@ -384,6 +463,7 @@ namespace PlanetDiscover.Presentation.Dream
             Spin(w, fire, Vector3.up, 9f);
             var flame = Obj("FlameCrystal", fire, DreamMeshes.Crystal(2.2f, 0.55f, 7, 5, "Flame", Color.white), _veilPortal, new Vector3(0, 0.9f, 0), Quaternion.identity, Vector3.one);
             Spin(w, flame.transform, Vector3.up, -30f);
+            if (VfxOverride("HearthFire", fire, fire.position + Vector3.up * 0.8f) == null)
             Particles("HearthFlames", fire, fire.position + Vector3.up * 0.8f, _moteViolet, 45f, 1.8f, 0.55f, new Vector3(0, 1.4f, 0),
                 ParticleSystemShapeType.Circle, new Vector3(0.7f, 0.7f, 0.7f), new Color(1, 0.8f, 1, 1), new Color(0.6f, 0.4f, 1, 0.7f), 160, 0.6f);
             PointLight(w, "Hearth", fire.position + Vector3.up * 2f, new Color(0.85f, 0.55f, 1.0f), 3.2f, 22f);
@@ -921,9 +1001,9 @@ namespace PlanetDiscover.Presentation.Dream
                 }
             // poeira de sonho em volta da câmera (o controlador move o emissor com a câmera)
             var dustCol = new Color(p.MoteAccent.r, p.MoteAccent.g, p.MoteAccent.b, 0.55f);
-            w.Dust = Particles("DreamDust", w.DynamicRoot, w.HeroSpawn + Vector3.up * 3f, _moteGold, 46f, 9f, 0.07f, new Vector3(0.05f, 0.08f, 0.02f),
+            w.Dust = VfxOverride("DreamDust", w.DynamicRoot, w.HeroSpawn + Vector3.up * 3f) ?? Particles("DreamDust", w.DynamicRoot, w.HeroSpawn + Vector3.up * 3f, _moteGold, 46f, 9f, 0.07f, new Vector3(0.05f, 0.08f, 0.02f),
                 ParticleSystemShapeType.Box, new Vector3(48f, 18f, 48f), dustCol, new Color(1f, 1f, 1f, 0.35f), 520, 0.5f);
-            w.Dust2 = Particles("DreamDustCool", w.DynamicRoot, w.HeroSpawn + Vector3.up * 3f, _moteCyan, 18f, 10f, 0.05f, new Vector3(-0.04f, 0.05f, 0.03f),
+            w.Dust2 = VfxOverride("DreamDustFar", w.DynamicRoot, w.HeroSpawn + Vector3.up * 3f) ?? Particles("DreamDustCool", w.DynamicRoot, w.HeroSpawn + Vector3.up * 3f, _moteCyan, 18f, 10f, 0.05f, new Vector3(-0.04f, 0.05f, 0.03f),
                 ParticleSystemShapeType.Box, new Vector3(40f, 14f, 40f), new Color(1f, 1f, 1f, 0.4f), new Color(1f, 1f, 1f, 0.2f), 220, 0.6f);
             // rochas soltas flutuando em volta da Fogueira (silhueta no primeiro plano)
             for (int i = 0; i < 5; i++)
