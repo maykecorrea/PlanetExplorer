@@ -400,7 +400,7 @@ namespace PlanetDiscover.Presentation
             Add("bio_alquimista", Parado, 0.9f, 0.45f, "Bio-Alquimista (O Mago): segura a haste viva diagonal e examina com a cabeça inclinada").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PoleCradle; c.BreathPeriod = 4.3f; c.SwayAmount = 0.02f; c.HeadLookAmount = 0.07f; })
                 .P("Head Tilt Left-Right", 0.05f).Heroic(0.85f);
-            MakeAuthored(_map["bio_alquimista"], "Idle_Authored_bio_alquimista", new UnityEngine.Vector3(0.0247f, -0.0838f, 0.0205f), 0.0f,
+            MakeAuthored(_map["bio_alquimista"], "Idle_Authored_bio_alquimista", new UnityEngine.Vector3(0.0212f, -0.0721f, 0.0176f), 0.0f,
                 "Bio-Alquimista (O Mago): haste viva na diagonal numa mão, a outra aberta à frente examinando, cabeça inclinada")
                 .HandTargets(
                     new UnityEngine.Vector3(0.2592f, 0.9116f, 0.1162f), new UnityEngine.Vector3(-0.2179f, -0.6519f, 0.7264f), new UnityEngine.Vector3(-0.8389f, -0.2553f, -0.4808f),
