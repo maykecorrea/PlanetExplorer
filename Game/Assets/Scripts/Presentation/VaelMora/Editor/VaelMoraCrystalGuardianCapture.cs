@@ -196,8 +196,9 @@ namespace PlanetDiscover.EditorTools
                 foreach (var at in sh.at) { Advance(at - t); t = at; Render(cam, Path.Combine(dir, $"fight_{sh.skill}_{at:0.00}.png")); }
                 Advance(1.5f);
             }
-            // postura quebrada → ajoelha (lock no cristal)
-            for (int i = 0; i < 9; i++) p.HeroStrike(40, true, new Vector3(2f, 0f, 5f), 3f, false);
+            // Estase interrompida no cristal → ajoelha 4 s (recuperação da animação)
+            p.Fight.ForceSkill(VaelSkill.EstaseDasCostelas, null); p.Model?.PlaySkill(VaelSkill.EstaseDasCostelas); Advance(VaelBossFight.StasisWindup + 0.5f);
+            p.HeroStrike(60, false, new Vector3(-6f, 0f, 20f), 3f, true);
             Place(new Vector3(2f, 0f, 9f)); Advance(0.8f); Render(cam, Path.Combine(dir, "fight_Kneel.png"));
             sb.AppendFormat("\"fight\":{{\"heroDamagePerMil\":{0:F0},\"vfxActive\":{1},\"budget\":{2:F2},\"lock\":\"{3}\"}},\n", host.Dmg, VaelVfx.ActiveCount, VaelVfx.LastBudgetScale, p.Lock);
         }
