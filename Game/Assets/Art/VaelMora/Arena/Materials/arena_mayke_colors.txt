@@ -1,0 +1,13 @@
+# nome;r;g;b (linear, das cores do Mayke);metal;rough;tipo
+Arena_Niche_Antiquebronzefillet;0.126;0.0809;0.0509;0.74;0.5;plain
+Arena_Niche_Darkslate;0.0363;0.0363;0.0397;0.0;0.69;stone
+Arena_Niche_Dressedgraphitestone;0.0946;0.089;0.089;0.0;0.5;stone
+Arena_Niche_Honedbasalt;0.0637;0.0637;0.0684;0.0;0.68;stone
+Arena_Crystal_Deepamethyst;0.0783;0.0245;0.253;0.0;0.19;crystal
+Arena_Crystal_Violetquartz;0.233;0.1128;0.5071;0.0;0.19;crystal
+Arena_Crystal_Lavender;0.3801;0.2738;0.6739;0.0;0.19;crystal
+Arena_Crystal_Palelilac;0.5225;0.448;0.8073;0.0;0.19;crystal
+Arena_Crystal_Graphite;0.0397;0.038;0.0414;0.0;0.84;plain
+Arena_Crystal_Cleavageplane;0.0593;0.055;0.0593;0.0;0.84;plain
+Arena_Crystal_Darkbasalt;0.0258;0.0245;0.0272;0.0;0.84;plain
+Arena_Niche_Dressedgraphitestone.001;0.0946;0.089;0.089;0.0;0.5;stone
