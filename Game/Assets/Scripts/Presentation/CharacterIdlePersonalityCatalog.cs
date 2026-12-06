@@ -440,6 +440,13 @@ namespace PlanetDiscover.Presentation
             Add("emissario", Negotiating, 0.9f, 0.3f, "Emissário (O Hierofante): rifle no ombro, a outra mão argumenta").Cfg(c =>
             { c.RifleCarry = IdleWeaponCarry.RifleShoulder; c.BreathPeriod = 4.0f; c.SwayAmount = 0.02f; c.HeadLookAmount = 0.05f; })
                 .Heroic(0.85f);
+            MakeAuthored(_map["emissario"], "Idle_Authored_emissario", new UnityEngine.Vector3(-0.0120f, 0.0471f, 0.0143f), 0.0f,
+                "Emissário (O Hierofante): rifle apoiado no ombro, a outra mão aberta argumenta")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.2282f, 1.0719f, 0.0255f), new UnityEngine.Vector3(-0.3534f, -0.0256f, 0.9351f), new UnityEngine.Vector3(-0.9267f, -0.1268f, -0.3537f),
+                    new UnityEngine.Vector3(0.0500f, 0.8914f, -0.4505f),
+                    new UnityEngine.Vector3(-0.2224f, 0.9420f, 0.2561f), new UnityEngine.Vector3(0.3758f, 0.1610f, 0.9126f), new UnityEngine.Vector3(-0.0613f, 0.9869f, -0.1489f))
+                .GripRotation(0.00000f, -0.00000f, 0.54094f, 0.84106f);
             Add("sintetizador", UnarmedLook2, 1.05f, 0.85f, "Sintetizador (Os Enamorados): marca o ritmo com a cabeça e o quadril").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.BreathPeriod = 4.4f; c.SwayAmount = 0.02f; c.SwayPeriod = 5.0f; c.BounceMeters = 0.004f; c.BouncePeriod = 1.3f; c.HeadLookAmount = 0.04f; })
                 .P("Head Tilt Left-Right", 0.04f).Heroic(0.85f);

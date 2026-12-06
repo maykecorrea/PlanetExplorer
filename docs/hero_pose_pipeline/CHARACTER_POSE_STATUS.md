@@ -24,7 +24,7 @@ Pipeline: ver PIPELINE.md. Cada linha vira commit local próprio quando concluí
 - [~] Class_02_Luminar.fbx (perfil luminar) — pose autorada Blender aprovada (Luminar (A Sacerdotisa): cajado em pé ao lado, queixo erguido, braço livre sereno pendente); falta Unity do lote
 - [~] Class_03_Terraformador.fbx (perfil terraformador) — pose autorada Blender aprovada (Terraformador (A Imperatriz): apoiado na foice em pé com as duas mãos, base enraizada); falta Unity do lote
 - [~] Class_04_Vanguarda.fbx (perfil vanguarda) — pose autorada Blender aprovada (Vanguarda (O Imperador): escudo junto ao peito, lâmina em guarda alta, peito aberto); falta Unity do lote
-- [ ] Class_05_Emissario.fbx
+- [~] Class_05_Emissario.fbx (perfil emissario) — pose autorada Blender aprovada (Emissário (O Hierofante): rifle apoiado no ombro, a outra mão aberta argumenta); falta Unity do lote
 - [ ] Class_06_Sintetizador.fbx
 - [ ] Class_07_LancadorOrbital.fbx
 - [ ] Class_08_Cibermonge.fbx
