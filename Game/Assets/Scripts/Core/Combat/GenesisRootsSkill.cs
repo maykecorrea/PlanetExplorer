@@ -43,8 +43,8 @@ namespace PlanetDiscover.Core.Combat
         public const float SlowMoveMultiplier = 0.5f;
         public const ElementType Element = ElementType.Earth;
         public const string IconResource = "Textures/UI/Skills/relic_raizes_genese";
-        /// <summary>Ícone da SKILL ainda provisório (arte do Google Flow pendente). O ícone da RELÍQUIA agora usa a arte do Mayke (cristal esmeralda com a Árvore da Vida dourada = arte 6 de BlenderSource/crystais do destino, a mesma do Fragmento 6); por não ser uma arte exclusiva do Cristal da Gênese Viva, continua sinalizada como provisória até o Flow entregar a versão com as raízes brancas.</summary>
-        public const bool IconIsPlaceholder = true;
+        /// <summary>Relíquia: arte exclusiva do Google Flow (cristal vivo com coração dourado e raízes/folhas). O ícone da SKILL (Textures/UI/Skills/relic_raizes_genese) ainda pode ser provisório, mas o da relíquia não é mais placeholder.</summary>
+        public const bool IconIsPlaceholder = false;
 
         public const string DescriptionPt =
             "O [Portador] crava a Espada do Destino no solo e dispara uma onda de raízes douradas e esmeralda à frente (8 m). " +
@@ -166,7 +166,7 @@ namespace PlanetDiscover.Core.Combat
             };
         }
 
-        /// <summary>Item da relíquia (registrado no ItemCatalog). Miniatura = arte 6 do Mayke (esmeralda + Árvore dourada), matte sem fundo; arte exclusiva pendente (ver IconIsPlaceholder).</summary>
+        /// <summary>Item da relíquia (registrado no ItemCatalog). Miniatura = arte exclusiva do Flow (fundo preto recortado para alfa, 512²).</summary>
         public static ItemDefinition BuildRelicItem()
         {
             return new ItemDefinition

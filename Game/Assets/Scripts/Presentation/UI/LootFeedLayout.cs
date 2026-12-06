@@ -25,8 +25,8 @@ namespace PlanetDiscover.Presentation.UI
         public const float RowPadRight = HudRightRailStyle.PadL;         // 16
         public const float RowPadY = HudRightRailStyle.PadS;             // 8
         public const float SlotSize = 56f;
-        public const float SlotGlowInset = 8f;
-        public const float SlotIconInset = 11f;
+        public const float SlotGlowInset = 3f;
+        public const float SlotIconInset = 3f;   // arte preenche o slot (~5% de folga)
         public const float SlotGap = HudRightRailStyle.PadM;             // 12
         public const float AmountGap = HudRightRailStyle.PadL;           // 16
         public const float NameFontSize = 22f;

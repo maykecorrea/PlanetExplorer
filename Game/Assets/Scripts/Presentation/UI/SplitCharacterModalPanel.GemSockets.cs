@@ -154,8 +154,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var tex = ResolveItemIconTexture(v.GemItemId);
                 var img = new VisualElement { pickingMode = PickingMode.Ignore };
-                img.style.width = size * 0.82f;
-                img.style.height = size * 0.82f;
+                img.style.width = size * 0.92f;
+                img.style.height = size * 0.92f;
                 if (tex != null)
                 {
                     img.style.backgroundImage = new StyleBackground(tex);

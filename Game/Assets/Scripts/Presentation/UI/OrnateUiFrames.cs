@@ -53,7 +53,7 @@ namespace PlanetDiscover.Presentation.UI
             SlimRowGemInset(rowWidth) + SlimRowGemClearance;
 
         public const float ItemSlotSize = 34f;
-        public const float ItemSlotIconInset = 7f;
+        public const float ItemSlotIconInset = 2f;   // ~6% de folga; a arte preenche o slot
         public const float ItemSlotGlowInset = 5f;
 
         private static readonly Texture2D[] Cache = new Texture2D[8];

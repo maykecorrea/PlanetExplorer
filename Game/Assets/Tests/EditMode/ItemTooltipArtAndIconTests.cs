@@ -189,9 +189,28 @@ namespace PlanetDiscover.Tests.EditMode
                 }
                 finally { UnityEngine.Object.DestroyImmediate(tex); }
             }
-            // Cristal da Gênese Viva = arte 6 (esmeralda + Árvore dourada), a mais próxima da descrição
-            CollectionAssert.AreEqual(File.ReadAllBytes(Path.Combine(ItemsDir, FragIds[5] + ".png")),
-                File.ReadAllBytes(Path.Combine(ItemsDir, "relic_cristal_genese_viva.png")));
+            // Cristal da Gênese Viva: arte exclusiva do Flow (não reutiliza mais a arte 6 / Fragmento 6)
+            string relicPath = Path.Combine(ItemsDir, "relic_cristal_genese_viva.png");
+            CollectionAssert.AreNotEqual(File.ReadAllBytes(Path.Combine(ItemsDir, FragIds[5] + ".png")),
+                File.ReadAllBytes(relicPath), "Relíquia não pode mais reutilizar a arte 6.");
+            var relicTex = ReadPng(relicPath);
+            try
+            {
+                Assert.AreEqual(512, relicTex.width);
+                Assert.AreEqual(512, relicTex.height);
+                Assert.AreEqual(0f, relicTex.GetPixel(2, 2).a, 0.01f, "canto da relíquia sem fundo");
+                Assert.AreEqual(0f, relicTex.GetPixel(relicTex.width - 3, relicTex.height - 3).a, 0.01f);
+                var px = relicTex.GetPixels32();
+                int x0 = relicTex.width, y0 = relicTex.height, x1 = -1, y1 = -1;
+                for (int y = 0; y < relicTex.height; y++)
+                    for (int x = 0; x < relicTex.width; x++)
+                        if (px[y * relicTex.width + x].a > 16)
+                        { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+                float fill = Mathf.Max(x1 - x0 + 1, y1 - y0 + 1) / (float)Mathf.Max(relicTex.width, relicTex.height);
+                Assert.GreaterOrEqual(fill, 0.88f, $"relíquia fill={fill:0.00}");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(relicTex); }
+            Assert.IsFalse(PlanetDiscover.Core.Combat.GenesisRootsSkill.IconIsPlaceholder);
             Assert.IsNotNull(PlanetDiscover.Presentation.UI.SplitCharacterModalPanel.ResolveItemIconTexture("relic_cristal_genese_viva"));
             foreach (string id in FragIds) Assert.IsNotNull(SplitCharacterModalPanel.ResolveItemIconTexture(id), id);
         }
@@ -303,6 +322,55 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("▲  +8%  Poder Habilidade", new EquipStatDelta { Label = "Poder Habilidade", Delta = 0.08f, IsPercent = true }.FormatLine());
             Assert.AreEqual("▼  -12  Max MP", new EquipStatDelta { Label = "MP Máx", Delta = -12f }.FormatLineEn());
             Assert.AreEqual("Skill Power", EnglishTextCatalog.Translate("Poder Habilidade"));
+        }
+
+        // ───────────── saves antigos: equipamento empilhado ─────────────
+
+        [Test]
+        public void OldSave_EquipmentStackGreaterThanOne_SplitsWithoutLoss()
+        {
+            var inv = new InventorySystem(9999f);
+            inv.Stacks.Add(new ItemStack { ItemId = "eq_exoarmor", Quality = ItemQuality.Normal, Quantity = 3 });
+            inv.EnsureGridSynchronized();
+            Assert.AreEqual(3, inv.GetCount("eq_exoarmor"));
+            Assert.AreEqual(0, inv.GetOverflowQuantity("eq_exoarmor"));
+            Assert.AreEqual(3, inv.Stacks.Count(s => s.ItemId == "eq_exoarmor"));
+            Assert.IsTrue(inv.Stacks.Where(s => s.ItemId == "eq_exoarmor").All(s => s.Quantity == 1));
+            Assert.IsTrue(inv.Stacks.All(s =>
+            {
+                var d = ItemCatalog.Get(s.ItemId);
+                return d == null || s.Quantity <= d.MaxStack;
+            }));
+        }
+
+        [Test]
+        public void OldSave_EquipmentStack_GoesToOverflowMailbox_WhenGridIsFull_ThenClaimsWhenSpaceFrees()
+        {
+            var inv = new InventorySystem(9999f);
+            // 75 pilhas 1×1 (AddItem mesclaria poções). Sobram 5 células; o exoarmor é 2×3 (6).
+            for (int i = 0; i < 75; i++)
+                inv.Stacks.Add(new ItemStack { ItemId = "pot_heal", Quality = ItemQuality.Normal, Quantity = 1 });
+            inv.Stacks.Add(new ItemStack { ItemId = "eq_exoarmor", Quality = ItemQuality.Normal, Quantity = 3 });
+            inv.EnsureGridSynchronized();
+            int inBag = inv.GetCount("eq_exoarmor");
+            int mailed = inv.GetOverflowQuantity("eq_exoarmor");
+            Assert.AreEqual(3, inBag + mailed, "Nenhum exoesqueleto pode sumir.");
+            Assert.Greater(mailed, 0, "Sem espaço 2×3, o excedente vai para a caixa de transbordo.");
+            Assert.LessOrEqual(inBag, 1);
+
+            // Libera várias linhas da grade (20 células no fim não bastam para três peças 2×3).
+            Assert.IsTrue(inv.RemoveItem("pot_heal", 40));
+            inv.EnsureGridSynchronized();
+            Assert.AreEqual(3, inv.GetCount("eq_exoarmor") + inv.GetOverflowQuantity("eq_exoarmor"), "sem perda após reclamar");
+            Assert.AreEqual(3, inv.GetCount("eq_exoarmor"));
+            Assert.AreEqual(0, inv.GetOverflowQuantity("eq_exoarmor"));
+        }
+
+        [Test]
+        public void ItemIconDisplayInsets_LeaveAtMost6PercentPadding()
+        {
+            Assert.LessOrEqual(LootFeedLayout.SlotIconInset / LootFeedLayout.SlotSize, 0.06f);
+            Assert.LessOrEqual(OrnateUiFrames.ItemSlotIconInset / OrnateUiFrames.ItemSlotSize, 0.06f);
         }
     }
 }
