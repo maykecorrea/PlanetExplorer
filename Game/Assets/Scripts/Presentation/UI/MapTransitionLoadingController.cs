@@ -838,7 +838,11 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
         public static bool PrewarmShadersUnderLoading = true;
+        /// <summary>Desliga câmeras/Canvas do mundo por baixo do overlay opaco (t564u).</summary>
+        public static bool PauseUnderlayUnderOverlay = true;
+        public static string LastUnderlayReport { get; private set; } = "";
         public static string LastPostFadeCleanupReport { get; private set; } = "";
+        private Loading.UnderlayPause _underlay;
 
         /// <summary>
         /// Resources.UnloadUnusedAssets da troca aditiva só depois do loading fechar e o fade terminar (t564u) — nunca
@@ -984,6 +988,15 @@ namespace PlanetDiscover.Presentation.UI
                 // t563u: o overlay opaco cobre a tela — as câmeras da cena que sai param de renderizar (no GPU de software cada
                 // frame invisível dela competia com o vídeo: Blit da nebulosa de 60–110 ms). Voltam no finally se a cena ficar.
                 if (PauseOldCamerasUnderOverlay) PauseSceneCameras(_pausedCameras);
+                // t564u: com o overlay opaco, nada do mundo por baixo é desenhado — câmeras e Canvas da cena que sai
+                // (Canvas desativados um por frame), Canvas da cena que entra conforme ela os cria; religados aos poucos
+                // no fim, ainda sob o overlay opaco, antes do fade.
+                if (PauseUnderlayUnderOverlay)
+                {
+                    string target = targetSceneName;
+                    _underlay = new Loading.UnderlayPause { Keep = transform, IsOld = sc => sc.name != target };
+                    _underlay.Capture();
+                }
 
                 // Troca aditiva (t563u): LoadSceneMode.Single faz GC.Collect + UnloadUnusedAssets DENTRO do frame de
                 // ativação (321 ms medidos no editor só no GC) e congela o vídeo. Aditiva: a cena nova entra ao lado,
@@ -1017,6 +1030,7 @@ namespace PlanetDiscover.Presentation.UI
                             ? "Carregando cenário e geometria..."
                             : (realPct < 0.75f ? "Preparando iluminação e entidades..." : "Finalizando setor...");
                         UpdateProgress(shown, stage);
+                        _underlay?.Capture();
                         yield return null;
                     }
                     var swap = additive ? new Loading.AdditiveSceneSwap(targetSceneName, oldScenes) : null;
@@ -1026,7 +1040,7 @@ namespace PlanetDiscover.Presentation.UI
                         // desliga a cena antiga raiz por raiz (≤ 4 ms/frame) com o vídeo rodando
                         Loading.FrameTag.Stage = "swap.off";
                         var off = swap.DeactivateOldRoots(4.0);
-                        while (off.MoveNext()) { UpdateProgress(shown, "Finalizando setor..."); yield return off.Current; }
+                        while (off.MoveNext()) { UpdateProgress(shown, "Finalizando setor..."); _underlay?.Capture(); yield return off.Current; }
                         swap.Arm(); // sceneLoaded da nova: move objetos criados no Awake para ela e a torna ativa (antes dos Start)
                         // integração da ativação/descarga com fatia de ~4 ms/frame (High = até 50 ms/frame) — o vídeo segue
                         swapPrevPriority = Application.backgroundLoadingPriority;
@@ -1037,6 +1051,7 @@ namespace PlanetDiscover.Presentation.UI
                     while (!op.isDone)
                     {
                         UpdateProgress(Mathf.MoveTowards(shown, 0.98f, Time.unscaledDeltaTime), "Finalizando setor...");
+                        _underlay?.Capture();
                         yield return null;
                     }
                     if (swap != null)
@@ -1044,7 +1059,8 @@ namespace PlanetDiscover.Presentation.UI
                         swap.EnsureActive();
                         Loading.FrameTag.Stage = "unload";
                         var un = swap.UnloadOld();
-                        while (un.MoveNext()) { UpdateProgress(0.99f, "Finalizando setor..."); yield return un.Current; }
+                        _underlay?.ForgetOldScene(); // a cena antiga saiu: os Canvas dela não voltam
+                        while (un.MoveNext()) { UpdateProgress(0.99f, "Finalizando setor..."); _underlay?.Capture(); yield return un.Current; }
                         LastSwapReport = (LastSwapReport.Length > 0 ? LastSwapReport + " || " : "") + targetSceneName + ": " + swap.Report;
                         Application.backgroundLoadingPriority = swapPrevPriority;
                     }
@@ -1058,6 +1074,7 @@ namespace PlanetDiscover.Presentation.UI
                 while (Loading.LoadingSceneReadyGate.IsHeld && Time.realtimeSinceStartup - holdStart < Loading.LoadingSceneReadyGate.MaxHoldSeconds)
                 {
                     UpdateProgress(Mathf.Lerp(0.9f, 0.99f, Loading.LoadingSceneReadyGate.Progress), "Montando o mundo...");
+                    _underlay?.Capture();
                     yield return null;
                 }
 
@@ -1065,7 +1082,17 @@ namespace PlanetDiscover.Presentation.UI
                 Loading.FrameTag.Stage = "ready";
                 UpdateProgress(1.0f, "Pronto!");
                 yield return null;
-                yield return new WaitForSecondsRealtime(0.32f);
+                float readyAt = Time.realtimeSinceStartup;
+                if (_underlay != null)
+                {
+                    _underlay.Capture(); // o que o init criou no último frame
+                    LastUnderlayReport = (LastUnderlayReport.Length > 0 ? LastUnderlayReport + " | " : "") + $"{targetSceneName}: câmeras={_underlay.PausedCameras} canvas={_underlay.PausedCanvases}";
+                    var back = _underlay.RestoreGradually();
+                    while (back.MoveNext()) yield return back.Current;
+                    _underlay = null;
+                }
+                float rest = 0.32f - (Time.realtimeSinceStartup - readyAt);
+                if (rest > 0f) yield return new WaitForSecondsRealtime(rest);
 
                 if (_globalGroup != null && _globalCanvas != null)
                 {
@@ -1097,6 +1124,7 @@ namespace PlanetDiscover.Presentation.UI
                 Loading.FrameTag.Stage = "";
                 foreach (var cam in _pausedCameras) if (cam != null) cam.enabled = true;
                 _pausedCameras.Clear();
+                _underlay?.RestoreAll(); _underlay = null;
                 _isTransitioning = false;
                 if (Application.isPlaying && isActiveAndEnabled) StartCoroutine(PostFadeAssetCleanup());
             }

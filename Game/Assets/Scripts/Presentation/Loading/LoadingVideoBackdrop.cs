@@ -51,6 +51,8 @@ namespace PlanetDiscover.Presentation.Loading
         private float _videoAlpha;
 
         public bool IsShowing => _showing;
+        /// <summary>Redesenhar a nebulosa a cada frame mesmo com vídeo a caminho (antes de t564u: sim).</summary>
+        public static bool AnimateNebulaUnderVideo = false;
         public Texture NebulaTexture => _nebulaRt;
         public Texture VideoTexture => _active != null ? _active.Rt : null;
         /// <summary>0..1 — opacidade do vídeo sobre a nebulosa (sobe quando o 1º frame do vídeo chega).</summary>
@@ -326,8 +328,11 @@ namespace PlanetDiscover.Presentation.Loading
                 if (s.State == SlotState.Ready && s.PlayWhenReady && s == _active && _showing) { s.Player.Play(); s.State = SlotState.Playing; }
             }
             if (!_showing) return;
-            // nebulosa só é desenhada enquanto visível e enquanto o vídeo não cobre 100%
-            if (_videoAlpha < 0.999f) RenderNebula();
+            // nebulosa só é desenhada enquanto visível e enquanto o vídeo não cobre 100%. t564u: com um vídeo desta
+            // tela a caminho, ela fica no quadro pré-renderizado no Show (sem Blit por frame por baixo do vídeo); só
+            // anima quando ela É o loading (sem arquivo de vídeo, ou o vídeo falhou).
+            bool videoComing = _active != null && _active.State != SlotState.Failed;
+            if (_videoAlpha < 0.999f && (!videoComing || AnimateNebulaUnderVideo)) RenderNebula();
             bool videoLive = _active != null && _active.State == SlotState.Playing && _active.Player != null && _active.Player.frame >= 1;
             _videoAlpha = Mathf.MoveTowards(_videoAlpha, videoLive ? 1f : 0f, Time.unscaledDeltaTime / 0.45f);
         }

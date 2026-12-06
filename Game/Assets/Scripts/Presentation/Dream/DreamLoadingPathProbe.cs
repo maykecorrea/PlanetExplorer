@@ -120,6 +120,7 @@ namespace PlanetDiscover.Presentation.Dream
                         _log.AppendLine("    gameplayUi: " + PlanetDiscover.Presentation.Input.GameplayUiRuntime.LastInitTimings);
                         _log.AppendLine("    init piores frames: " + KharDunSceneRuntimeController.LastInitWorstFrames);
                         _log.AppendLine("  troca de cena: " + UI.MapTransitionLoadingController.LastSwapReport);
+                        _log.AppendLine("  por baixo do overlay (pausados): " + UI.MapTransitionLoadingController.LastUnderlayReport);
                         _log.AppendLine("  limpeza de assets depois do fade: " + UI.MapTransitionLoadingController.LastPostFadeCleanupReport);
                         _log.AppendLine("  fonte do overlay: " + UI.MapTransitionLoadingController.LastOverlayWarmReport);
                         _log.AppendLine("  shaders: " + LoadingShaderPrewarm.LastReport);
