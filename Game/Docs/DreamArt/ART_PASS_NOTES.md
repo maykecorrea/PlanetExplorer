@@ -41,7 +41,7 @@ Atualizado a cada etapa. Capturas/sheets: `/var/tmp/dream_caps` (fora do repo).
   o pico escala com a cena parqueada (integração de assets não empacotados do editor; no player a carga roda em thread
   de loading com `allowSceneActivation=false`). Medido; considerado só-editor.
 - `pior_frame_play` (~3.4 s) é o 1º frame da cena (ativação no editor + compilação de shaders), não da montagem.
-- Fonte `LegacyRuntime`: frio só no teste; no fluxo real o HUD já a carregou.
+- Fonte `LegacyRuntime`: agora aquecida explicitamente sob o loading (ver r10e abaixo).
 
 ## Slots de arte (base para a arte do Mayke)
 - [x] `DreamAssetSlots`: `Resources/DreamAssets/{Models,Materials,VFX,Sky}/[Fase/]<Slot>` → usa o arquivo se existir, senão placeholder;
@@ -51,10 +51,41 @@ Atualizado a cada etapa. Capturas/sheets: `/var/tmp/dream_caps` (fora do repo).
   import padrão, validação por fase com checagem de tamanho, dump de placeholders (batch).
 - [x] Teste `DreamAssetSlots_FallBackToPlaceholders_AndResolveTierFirst`.
 
+## Fechamento da base (t562u, decisões do Mayke)
+- [x] **Spawn do herói fatiado**: `HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHeroSliced` (corrotina). O síncrono antigo
+  (`SpawnOrReplaceRuntimeHero`) roda **o mesmo núcleo** (`SpawnCore`) sem pausas → herói final igual. Fatiado: LoadAsync do modelo,
+  texturas PBR (`AAAVisualMaterialUpgrader.PredictCharacterTexturePaths`), clips do perfil + do estilo da arma
+  (`HeroAnimationController.PredictClipResourcePaths/PredictWeaponStyleClipPaths`) e modelo da arma
+  (`CharacterWeaponAttachmentController.PredictLoadoutModelPaths`), pedidos em lotes dentro do orçamento; etapas
+  instanciar / materiais+escala / Awake da animação / perfil / componentes / arma (instanciar · rastro · aura · estilo) / aterrar
+  em frames separados. O sonho usa o fatiado; capturas/EditMode usam o síncrono.
+- [x] Testes `HeroSpawnSlicedParityTests`: impressão digital completa (componentes de toda a hierarquia, materiais, clips por
+  estado, perfil, arma direita/esquerda, posição/rotação/escala, pé) igual nos dois caminhos, com e sem sessão/postura de combate.
+- [x] **Aquecimento sob o loading** (`Loading/LoadingWarmup`, chamado pelo `MapTransitionLoadingController` antes da cena entrar na
+  fila): glifos do rótulo (LegacyRuntime 48) e da HUD do sonho (4 tamanhos/estilos), um glifo por chamada, ≤ 4 ms/frame; e
+  pré-carregamento dos assets do spawn do herói (vale para TODAS as transições: as cenas que ainda chamam o spawn síncrono
+  — Khar-Dûn, Nave-Mãe, Vael'Mora — passam a acertar o cache).
+- [x] **Pesadelo**: rim 15→24 (alcance 7.5→10 m), fill 9→18 (9→14 m), e rim/fill próprios seguindo Koor (22/28) e o pet (metade)
+  — só no perfil do Pesadelo (`CompanionRim/FillIntensity = 0` nos outros).
+- [x] Medição do caminho real: `DreamLoadingPathProbe` + `DreamWorldCapture.RunLoadingPath` (cena vazia → `BeginDream` → loading →
+  sonho → opcional acordar em Khar-Dûn), frame time sem teto.
+
+### Caminho real loading → sonho (r10e, editor batch, frame time sem teto)
+| item | antes (r9) | depois |
+|---|---|---|
+| fonte do rótulo/HUD | 126 ms numa unidade (`font.raster`) | aquecida no loading: 10–14 ms em 3 frames, maior chamada 2–3 ms, maior frame 5–7 ms; some da montagem |
+| spawn do herói no sonho | 200 ms num frame | 165–169 ms de trabalho em 11 frames, maior fatia 14–20 ms |
+| spawn do herói ao acordar (Khar-Dûn, síncrono) | — | ~3 ms no total (assets já quentes) |
+| montagem do sonho | 719 ms / pior fatia 200 ms | 412–421 ms / pior fatia 38 ms (`hud`) |
+| sonho jogável (240 frames) | — | média 1,0 ms, pior 4,7–9 ms |
+
 ## Falta
-- [ ] Herói: `SpawnOrReplaceRuntimeHero` (código compartilhado) ainda 145–200 ms num frame (prep 46–60, clips 68–70, arma 57 —
-  `HeroRuntimeSpawnAndLocomotion.LastSpawnTimings`). Dividir exige fatiar a função compartilhada (fica para decisão).
-- [ ] Fonte `LegacyRuntime` fria (111–1028 ms no harness): no fluxo real o próprio loading (`MapTransitionLoadingController`)
-  já usa essa fonte antes do sonho montar, então ela chega quente; no harness o sonho é aberto direto.
+- [ ] Fatias restantes > 16 ms no editor: instanciar a arma 14–15 ms, `hud` 38 ms, Koor `profile`/`bladetex` 14–20 ms.
+- [ ] Picos da ativação de cena (não da montagem): 1º frame do sonho 315–403 ms, integração no loading 135–345 ms, e ao acordar
+  4,1 s (ativação de Khar-Dûn) — acontecem sob o vídeo; medidos só no editor (sem build, não verificado no player).
+- [ ] `HeroWarm` tem um 1º frame de ~20 ms no primeiro loading (inicialização a frio dos catálogos/LoadAsync); nos seguintes ~1 ms.
 - [ ] Preload KharDun: chamada 3.4–6.4 ms; 1º frame 231–381 ms (VaelMora: 33 ms) — só-editor (integração de assets não empacotados).
 - [x] Suíte completa final (r9, 934204db): 1260 testes, 25 falhas, todas do baseline; 0 novas (o retrato do Valerius passou desta vez).
+- [x] Suíte completa após t562u (r10f, 05782f14): 1265 testes (+5 novos), 1240 ok, 25 falhas = exatamente as 25 do baseline r9; 0 novas, 0 consertadas.
+- Escopo (Mayke): no sonho só a BASE (sistemas, layout com placeholders, teleportes, fases, loading, performance). Nenhum passe de arte;
+  o que existe é placeholder e é trocado pelos slots `Resources/DreamAssets`. O rim/fill do Pesadelo é sistema de luz (perfil), não asset.
