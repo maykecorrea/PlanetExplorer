@@ -368,7 +368,7 @@ namespace PlanetDiscover.EditorTools
                         pl = nl; pr = nr;
                         if (f % 4 == 0 && f / 4 < StripFrames) Frame(go.transform, height, after ? "after" : "before", actor, "stagger", f / 4);
                     }
-                    Csv.AppendLine($"{actor},stagger,{(after ? "after" : "before")},{0.55f / 0.42f:F2},{Stats(slips)},0,knock_moved={moved:F2}m state={anim.CurrentState} clip={anim.CurrentClipName}");
+                    Csv.AppendLine($"{actor},stagger,{(after ? "after" : "before")},{0.55f / 0.42f:F2},{Stats(slips)},0,knock_moved={moved:F2}m state={anim.CurrentState} clip={anim.CurrentClipName} recoverySteps={(anim.FootPlanting != null ? anim.FootPlanting.RecoverySteps : 0)}");
                 }
                 finally { UnityEngine.Object.DestroyImmediate(go); }
             }
