@@ -19,8 +19,8 @@ namespace PlanetDiscover.EditorTools
     /// </summary>
     public static class LocomotionFootSlideCapture
     {
-        private const float Dt = 1f / 30f;
-        private const int Frames = 90;          // 3 s por cena
+        private const float Dt = 1f / 60f;
+        private const int Frames = 180;         // 3 s por cena (60 fps; o 1º segundo é aquecimento e não entra na medida)
         private const int StripFrames = 8;
         private static string Root => Environment.GetEnvironmentVariable("PD_LOCO_OUT") ?? "/var/tmp/locomotion_caps";
         private static RenderTexture _rt;
@@ -37,7 +37,7 @@ namespace PlanetDiscover.EditorTools
         {
             int fails = 0;
             Csv.Clear();
-            Csv.AppendLine("actor,scenario,variant,ground_speed_mps,planted_max_mps,planted_mean_mps,steps,notes");
+            Csv.AppendLine("actor,scenario,variant,ground_speed_mps,planted_median_mps,planted_mean_mps,planted_p90_mps,steps,notes");
             try
             {
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -58,7 +58,7 @@ namespace PlanetDiscover.EditorTools
         private static int Guard(string what, Action a)
         {
             try { a(); return 0; }
-            catch (Exception ex) { Debug.LogError($"[LocoCapture] {what}: {ex}"); Csv.AppendLine($"{what},ERROR,,,,,,\"{ex.Message.Replace('"', '\'')}\""); return 1; }
+            catch (Exception ex) { Debug.LogError($"[LocoCapture] {what}: {ex}"); Csv.AppendLine($"{what},ERROR,,,,,,,\"{ex.Message.Replace('"', '\'')}\""); return 1; }
         }
 
         private static void SetupStage()
@@ -147,10 +147,12 @@ namespace PlanetDiscover.EditorTools
                         var legOf = ClusterSoles(v0, soles);
                         var baked = new Mesh();
                         var prev = new Vector3[4]; var prevLow = new bool[4];
-                        float maxSlip = 0f, sumSlip = 0f; int nSlip = 0, steps = 0;
+                        var slips = new List<float>(); int steps = 0;
                         float groundY = float.MaxValue;
                         Vector3 vel = Vector3.zero;
-                        int stripEvery = Frames / StripFrames;
+                        int warm = 60, stripEvery = (Frames - warm) / StripFrames;
+                        var rig = wolf.Legs;
+                        int[] rigLeg = { -1, -1, -1, -1 };
                         for (int f = 0; f < Frames; f++)
                         {
                             Vector3 target = root.rotation * sc.LocalVel;
@@ -172,23 +174,47 @@ namespace PlanetDiscover.EditorTools
                             {
                                 if (cnt[lg] == 0) continue;
                                 Vector3 cc = cent[lg] / cnt[lg];
-                                bool low = lowY[lg] < groundY + 0.03f; // apoiado = sola no chão
-                                if (f > 3 && low && prevLow[lg])
+                                if (rig != null && rigLeg[lg] < 0)
                                 {
-                                    Vector3 d = cc - prev[lg]; d.y = 0f;
-                                    float s = d.magnitude / Dt; maxSlip = Mathf.Max(maxSlip, s); sumSlip += s; nSlip++;
+                                    float bd = 9e9f; for (int q = 0; q < 4; q++) { float dd = (rig.FootWorld(q) - cc).sqrMagnitude; if (dd < bd) { bd = dd; rigLeg[lg] = q; } }
                                 }
-                                if (!low && prevLow[lg]) steps++;
-                                prev[lg] = cc; prevLow[lg] = low;
+                                bool planted;
+                                Vector3 fv = (cc - prev[lg]) / Dt;
+                                if (rig != null && rigLeg[lg] >= 0) planted = rig.IsFootPlanted(rigLeg[lg]);
+                                else planted = IsStanceSample(fv, vel, lowY[lg], groundY, 0.03f);
+                                if (f >= warm && planted && prevLow[lg]) { fv.y = 0f; slips.Add(fv.magnitude); }
+                                if (f >= warm && !planted && prevLow[lg]) steps++;
+                                prev[lg] = cc; prevLow[lg] = planted;
                             }
-                            if (f % stripEvery == 0 && f / stripEvery < StripFrames) Frame(root, 1.25f, variant, "lava_wolf", sc.Name, f / stripEvery);
+                            if (f >= warm && (f - warm) % stripEvery == 0 && (f - warm) / stripEvery < StripFrames) Frame(root, 1.25f, variant, "lava_wolf", sc.Name, (f - warm) / stripEvery);
                         }
                         UnityEngine.Object.DestroyImmediate(baked);
-                        Csv.AppendLine($"lava_wolf,{sc.Name},{variant},{(sc.LocalVel.magnitude > 0 ? sc.LocalVel.magnitude : sc.YawRate * Mathf.Deg2Rad * 0.45f):F2},{maxSlip:F3},{(nSlip > 0 ? sumSlip / nSlip : 0f):F3},{steps},{(legs ? (wolf.Legs != null ? "procedural legs" : "RIG FAILED") : "rigless whole-body")}");
+                        Csv.AppendLine($"lava_wolf,{sc.Name},{variant},{(sc.LocalVel.magnitude > 0 ? sc.LocalVel.magnitude : sc.YawRate * Mathf.Deg2Rad * 0.45f):F2},{Stats(slips)},{steps},{(legs ? (wolf.Legs != null ? "procedural legs" : "RIG FAILED") : "rigless whole-body (planted = sole on ground)")}");
                     }
                     finally { UnityEngine.Object.DestroyImmediate(wolf.gameObject); }
                 }
             }
+        }
+
+        /// <summary>Mediana / média / p90 das velocidades do pé apoiado (m/s).</summary>
+        private static string Stats(List<float> v)
+        {
+            if (v.Count == 0) return "-,-,-";
+            v.Sort(); float sum = 0f; foreach (var x in v) sum += x;
+            return $"{v[v.Count / 2]:F3},{sum / v.Count:F3},{v[Mathf.Min(v.Count - 1, (int)(v.Count * 0.9f))]:F3}";
+        }
+
+        /// <summary>
+        /// Pé conta como APOIADO quando está perto do chão e NÃO está avançando na direção do movimento
+        /// (pé em balanço anda ~2× a velocidade do corpo para a frente) — mesmo critério do verificar_locomocao.
+        /// </summary>
+        private static bool IsStanceSample(Vector3 footVel, Vector3 bodyVel, float footY, float groundY, float tol)
+        {
+            if (footY > groundY + tol) return false;
+            float bs = new Vector2(bodyVel.x, bodyVel.z).magnitude;
+            if (bs < 0.15f) return new Vector2(footVel.x, footVel.z).magnitude < 1.2f; // girando parado: balanço é rápido
+            Vector3 m = new Vector3(bodyVel.x, 0f, bodyVel.z) / bs;
+            return Vector3.Dot(new Vector3(footVel.x, 0f, footVel.z), m) < 0.5f * bs;
         }
 
         private static int[] ClusterSoles(Vector3[] v, List<int> soles)
@@ -230,9 +256,9 @@ namespace PlanetDiscover.EditorTools
                         Transform rf = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.RightToes) ?? animator.GetBoneTransform(HumanBodyBones.RightFoot) : null;
                         if (lf == null || rf == null) throw new Exception("sem ossos de pé humanoides");
                         Vector3 vel = Vector3.zero, pl = lf.position, pr = rf.position;
-                        float maxSlip = 0f, sum = 0f; int n = 0, steps = 0; bool prevLeftLow = true;
-                        float minFootY = Mathf.Min(lf.position.y, rf.position.y);
-                        int stripEvery = Frames / StripFrames;
+                        var slips = new List<float>(); int steps = 0; bool prevLeftLow = true;
+                        float minFootY = float.MaxValue;
+                        int warm = 60, stripEvery = (Frames - warm) / StripFrames;
                         for (int f = 0; f < Frames; f++)
                         {
                             Vector3 target = go.transform.rotation * sc.LocalVel;
@@ -243,25 +269,21 @@ namespace PlanetDiscover.EditorTools
                             else anim.SetExplorationLocomotion(Mathf.Clamp01(vel.magnitude / 6f), false, 0f, Dt, vel.magnitude);
                             anim.EvaluateGraphStepForBatch(Dt);
                             Vector3 nl = lf.position, nr = rf.position;
-                            if (f > 10)
+                            minFootY = Mathf.Min(minFootY, Mathf.Min(nl.y, nr.y));
+                            if (f >= warm)
                             {
+                                Vector3 vl = (nl - pl) / Dt, vr = (nr - pr) / Dt;
+                                if (IsStanceSample(vl, vel, nl.y, minFootY, 0.08f)) { vl.y = 0f; slips.Add(vl.magnitude); }
+                                if (IsStanceSample(vr, vel, nr.y, minFootY, 0.08f)) { vr.y = 0f; slips.Add(vr.magnitude); }
                                 bool leftLow = nl.y <= nr.y;
-                                Vector3 a = leftLow ? nl : nr, b = leftLow ? pl : pr;
-                                // só conta quando o pé mais baixo está de fato no chão (até 4 cm do mínimo)
-                                if (Mathf.Min(nl.y, nr.y) < minFootY + 0.04f)
-                                {
-                                    Vector3 d = a - b; d.y = 0f;
-                                    float s = d.magnitude / Dt; maxSlip = Mathf.Max(maxSlip, s); sum += s; n++;
-                                }
                                 if (leftLow != prevLeftLow) steps++;
                                 prevLeftLow = leftLow;
                             }
-                            else minFootY = Mathf.Min(minFootY, Mathf.Min(nl.y, nr.y));
                             pl = nl; pr = nr;
-                            if (f % stripEvery == 0 && f / stripEvery < StripFrames) Frame(go.transform, height, variant, actor, sc.Name, f / stripEvery);
+                            if (f >= warm && (f - warm) % stripEvery == 0 && (f - warm) / stripEvery < StripFrames) Frame(go.transform, height, variant, actor, sc.Name, (f - warm) / stripEvery);
                         }
                         float gs = sc.LocalVel.magnitude > 0 ? sc.LocalVel.magnitude : sc.YawRate * Mathf.Deg2Rad * 0.2f;
-                        Csv.AppendLine($"{actor},{sc.Name},{variant},{gs:F2},{maxSlip:F3},{(n > 0 ? sum / n : 0f):F3},{steps},clip={anim.CurrentClipName} pb={anim.CurrentPlaybackSpeed:F2}");
+                        Csv.AppendLine($"{actor},{sc.Name},{variant},{gs:F2},{Stats(slips)},{steps},clip={anim.CurrentClipName} pb={anim.CurrentPlaybackSpeed:F2}");
                     }
                     finally { UnityEngine.Object.DestroyImmediate(go); }
                 }
@@ -300,7 +322,7 @@ namespace PlanetDiscover.EditorTools
                             }
                             if (f % stripEvery == 0 && f / stripEvery < StripFrames) Frame(go.transform, 1.4f, variant, actor, sc.Name, f / stripEvery);
                         }
-                        Csv.AppendLine($"{actor},{sc.Name},{variant},{sc.LocalVel.magnitude:F2},,,,walk speed={mob.CurrentLoopSpeed:F2} native={mob.NativeWalkSpeed:F2} (estimated)");
+                        Csv.AppendLine($"{actor},{sc.Name},{variant},{sc.LocalVel.magnitude:F2},,,,,walk speed={mob.CurrentLoopSpeed:F2} native={mob.NativeWalkSpeed:F2} (estimated)");
                     }
                     finally { UnityEngine.Object.DestroyImmediate(go); }
                 }
@@ -329,7 +351,7 @@ namespace PlanetDiscover.EditorTools
                         crab.Step(Dt);
                         if (f % stripEvery == 0 && f / stripEvery < StripFrames) Frame(root, 1.0f, "after", "common_crab", sc.Name, f / stripEvery);
                     }
-                    Csv.AppendLine($"common_crab,{sc.Name},after,{sc.LocalVel.magnitude:F2},,,,clips={crab.UsingClips} sideYaw={crab.SideYawDeg:F0}");
+                    Csv.AppendLine($"common_crab,{sc.Name},after,{sc.LocalVel.magnitude:F2},,,,,clips={crab.UsingClips} sideYaw={crab.SideYawDeg:F0}");
                 }
                 finally { UnityEngine.Object.DestroyImmediate(crab.gameObject); }
             }
