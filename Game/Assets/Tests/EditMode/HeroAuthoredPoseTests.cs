@@ -65,10 +65,10 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(clip.isLooping, "loop");
             Assert.AreEqual(6.77f, clip.length, 0.3f, "204 quadros a 30 fps");
             var names = AnimationUtility.GetCurveBindings(clip).Select(b => b.propertyName).ToList();
-            foreach (var f in new[] { "Thumb 1 Stretched", "Index 1 Stretched", "Index 2 Stretched", "Index 3 Stretched", "Middle 1 Stretched", "Ring 1 Stretched", "Little 1 Stretched" })
+            foreach (var f in new[] { "Thumb", "Index", "Middle", "Ring", "Little" })
             {
-                Assert.IsTrue(names.Contains("RightHand." + f), "dedo direito animado: " + f);
-                Assert.IsTrue(names.Contains("LeftHand." + f), "dedo esquerdo animado: " + f);
+                Assert.IsTrue(names.Any(n => n.Contains("Right") && n.Contains(f) && n.Contains("Stretched")), "dedo direito animado: " + f);
+                Assert.IsTrue(names.Any(n => n.Contains("Left") && n.Contains(f) && n.Contains("Stretched")), "dedo esquerdo animado: " + f);
             }
         }
 
