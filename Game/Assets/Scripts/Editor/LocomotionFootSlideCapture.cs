@@ -45,6 +45,7 @@ namespace PlanetDiscover.EditorTools
                 fails += Guard("lava_wolf", () => CaptureWolf());
                 fails += Guard("biped_monster", () => CaptureBiped("cavern_stone_monster", "Models/KharDun/cavern_stone_monster", 2.0f));
                 fails += Guard("hero_male", () => CaptureBiped("hero_male", "Models/Characters/Hero_Male_Base", 1.8f));
+                fails += Guard("stagger", () => { CaptureStagger("hero_male", "Models/Characters/Hero_Male_Base", 1.8f); CaptureStagger("cavern_stone_monster", "Models/KharDun/cavern_stone_monster", 2.0f); });
                 fails += Guard("calib", () => { CalibrateBiped("cavern_stone_monster", "Models/KharDun/cavern_stone_monster", 2.0f); CalibrateBiped("hero_male", "Models/Characters/Hero_Male_Base", 1.8f); File.WriteAllText(Path.Combine(Root, "calib.csv"), Calib.ToString()); });
                 fails += Guard("legacy_slag_hound", () => CaptureLegacy("slag_hound", "Models/Monsters/monster_slag_hound"));
                 fails += Guard("common_crab", () => CaptureCrab());
@@ -325,6 +326,52 @@ namespace PlanetDiscover.EditorTools
                     finally { UnityEngine.Object.DestroyImmediate(go); if (step != null) UnityEngine.Object.DestroyImmediate(step); }
                 }
             }
+        }
+
+        /// <summary>Golpe de frente com empurrão de 0,55 m: antes = 0,12 s linear (pés parados); depois = curva do clip.</summary>
+        private static void CaptureStagger(string actor, string path, float height)
+        {
+            foreach (bool after in new[] { false, true })
+            {
+                SetBipedFeatures(after);
+                var go = UnityEngine.Object.Instantiate(Resources.Load<GameObject>(path), Vector3.zero, Quaternion.identity);
+                try
+                {
+                    HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(go.transform, height);
+                    var anim = go.GetComponent<HeroAnimationController>() ?? go.AddComponent<HeroAnimationController>();
+                    anim.LoadAllClipsFromResources();
+                    for (int i = 0; i < 30; i++) { anim.SetDirectionalLocomotion(Vector3.zero, go.transform.forward, 0f, Dt, 6f); anim.EvaluateGraphStepForBatch(Dt); }
+                    var animator = go.GetComponentInChildren<Animator>();
+                    var lf = animator.GetBoneTransform(HumanBodyBones.LeftToes) ?? animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+                    var rf = animator.GetBoneTransform(HumanBodyBones.RightToes) ?? animator.GetBoneTransform(HumanBodyBones.RightFoot);
+                    anim.TriggerTimedHitReact(go.transform.position + go.transform.forward * 2f);
+                    Vector3 knock = -go.transform.forward * 0.55f; float prog0 = 0f;
+                    Vector3 pl = lf.position, pr = rf.position; float minY = Mathf.Min(pl.y, pr.y);
+                    var slips = new List<float>(); float moved = 0f;
+                    for (int f = 0; f < 36; f++)
+                    {
+                        Vector3 step = knock * Mathf.Clamp01(Dt / 0.12f * 1.6f);
+                        if (after && anim.TryGetStaggerProgress(out float prog))
+                        {
+                            float frac = prog0 >= 0.999f ? 1f : Mathf.Clamp01((prog - prog0) / (1f - prog0));
+                            prog0 = prog; step = knock * frac;
+                        }
+                        if (step.magnitude > knock.magnitude) step = knock;
+                        knock -= step; go.transform.position += step; moved += step.magnitude;
+                        anim.EvaluateGraphStepForBatch(Dt);
+                        Vector3 nl = lf.position, nr = rf.position;
+                        // pé apoiado = o mais baixo, perto do chão
+                        bool leftLow = nl.y <= nr.y;
+                        Vector3 a = leftLow ? nl : nr, b = leftLow ? pl : pr;
+                        if (Mathf.Min(a.y, b.y) <= minY + 0.05f) { Vector3 d = a - b; d.y = 0f; slips.Add(d.magnitude / Dt); }
+                        pl = nl; pr = nr;
+                        if (f % 4 == 0 && f / 4 < StripFrames) Frame(go.transform, height, after ? "after" : "before", actor, "stagger", f / 4);
+                    }
+                    Csv.AppendLine($"{actor},stagger,{(after ? "after" : "before")},{0.55f / 0.42f:F2},{Stats(slips)},0,knock_moved={moved:F2}m state={anim.CurrentState} clip={anim.CurrentClipName}");
+                }
+                finally { UnityEngine.Object.DestroyImmediate(go); }
+            }
+            SetBipedFeatures(true);
         }
 
         private static readonly StringBuilder Calib = new StringBuilder("actor,clip,sampled_mps,table_mps,ratio,hips_m\n");

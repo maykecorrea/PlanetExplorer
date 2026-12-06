@@ -79,6 +79,8 @@ namespace PlanetDiscover.Presentation
             public float LastAttackerTimer;
             // Golpe sofrido: empurrão restante (m, no chão) e ataque telegrafado em andamento
             public Vector3 Knockback;
+            /// <summary>Progresso já aplicado do stagger (curva do clip de reação).</summary>
+            public float StaggerProgress;
             public float AttackImpactTimer = -1f;
             public bool AttackOnPartner;
         }
@@ -1258,6 +1260,16 @@ namespace PlanetDiscover.Presentation
             var nav = Nav;
             Vector3 p = e.T.position;
             Vector3 step = e.Knockback * Mathf.Clamp01(dt / 0.12f * 1.6f);
+            // Stagger dirigido pela animação: o empurrão segue a curva de recuo do clip de reação (o corpo anda quando
+            // o pé apoiado do clip empurra), em vez de 0,12 s deslizando com os pés parados.
+            if (e.Anim != null && e.Anim.TryGetStaggerProgress(out float prog))
+            {
+                if (prog < e.StaggerProgress) e.StaggerProgress = 0f; // nova reação
+                float frac = e.StaggerProgress >= 0.999f ? 1f : Mathf.Clamp01((prog - e.StaggerProgress) / (1f - e.StaggerProgress));
+                e.StaggerProgress = prog;
+                step = e.Knockback * frac;
+            }
+            else e.StaggerProgress = 0f;
             if (step.magnitude > e.Knockback.magnitude) step = e.Knockback;
             e.Knockback -= step;
             if (e.Knockback.sqrMagnitude < 0.0004f) e.Knockback = Vector3.zero;
