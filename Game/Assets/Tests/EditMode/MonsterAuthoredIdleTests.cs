@@ -13,13 +13,13 @@ namespace PlanetDiscover.Tests.EditMode
     /// </summary>
     public class MonsterAuthoredIdleTests
     {
-        // 14 com idle autorado validado (m5). Pendentes, sem clip no ramo (ver CHARACTER_POSE_STATUS): iron_general e rift_reaper
-        // (o clip quase não move a malha no Unity), slag_hound e obsidian_hound (pé sai do chão no Unity, embora no Blender fique).
+        // slag_hound e obsidian_hound entram nos próximos commits
         static readonly string[] Ids =
         {
-            "monster_abyssal_eye", "monster_abyssal_paladin", "monster_anu_titan", "monster_eclipse_hollow_knight",
+            "monster_abyssal_eye", "monster_abyssal_paladin", "monster_anu_titan", "monster_eclipse_hollow_knight", "monster_iron_general",
             "monster_mecha_bee", "monster_mecha_flamingo", "monster_mecha_frog", "monster_mecha_raccoon", "monster_mechanical_dragon",
-            "monster_photon_scorpion", "monster_shadow_inquisitor", "monster_shroom_warden", "monster_venom_stalker", "monster_void_beetle",
+            "monster_photon_scorpion", "monster_rift_reaper", "monster_shadow_inquisitor", "monster_shroom_warden",
+            "monster_venom_stalker", "monster_void_beetle",
         };
         static readonly HashSet<string> Hover = new HashSet<string> { "monster_abyssal_eye" };
 
@@ -30,8 +30,11 @@ namespace PlanetDiscover.Tests.EditMode
             minY = float.PositiveInfinity; float maxY = float.NegativeInfinity; verts = new List<Vector3>();
             foreach (var smr in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
+                // BakeMesh(m, true) devolve os vértices no espaço local do SMR com a escala dele (Unity 6000.3): o mundo é localToWorld.
+                // Com TRS(pos, rot, 1) a malha dos rigs "Esqueleto" (SMR com escala 36..67) saía 1/60 do tamanho e o teste media só as peças
+                // MeshFilter (martelo, vara, dentes): era isso o "idle parado" do iron_general/rift_reaper e o "pé fora do chão" do slag_hound.
                 var m = new Mesh(); smr.BakeMesh(m, true);
-                var mx = Matrix4x4.TRS(smr.transform.position, smr.transform.rotation, Vector3.one);
+                var mx = smr.transform.localToWorldMatrix;
                 foreach (var v in m.vertices)
                 {
                     var w = mx.MultiplyPoint3x4(v); verts.Add(w);

@@ -119,3 +119,15 @@ Total: 2 protagonistas + 10 lendários + 22 classes + 20 monstros (+2 bosses). F
 - **Besta: Idle_Authored no KharDunLavaWolfAnimator depende do rig do anim/locomotion-0612 (19:35).**
   - **Por que não vem para este ramo:** aqui monster_besta_crosta.fbx não tem esqueleto (md5 054ef4f0…, diferente do 39bea329… do locomotion), e o animator só move o corpo inteiro. Os clips por osso (DriveSkeletalClips) só existem lá.
   - **Patch:** /var/tmp/monster_idles/out_loco/besta_authored_idle.patch (dry-run ok contra c400c438), registrado em /var/tmp/locomotion_caps/COORDINATION.md. Nada comitado em código aqui.
+- **iron_general e rift_reaper: idle autorado aceito; o "parado" vinha da medição do teste (20:10).**
+  - **Pesos por vértice** (diag Blender `weights.py` e Unity `MonsterIdleDiag`, só na bancada), osso dominante, com o nº de vértices:
+    - iron_general (KintanLOW.001): Bone.003 939, Bone.036 827, Bone.001 821, Bone.015 820, Bone.023 710, Bone.027 709, Bone.006 709, Bone.014 699, Bone ~690 (pelve).
+    - rift_reaper (Monnok_LOW): Bone 1197, Bone.053 714, Bone.031 696, Bone.016 633, Bone.024 621, Bone.018 560.
+    - No Unity, todos os 44 e 66 ossos do SMR são animados pelo clip (notAnimated=0, caminhos sem falta). O idle já está nos ossos que a malha segue.
+    - O martelo e a vara são MeshFilter soltos na raiz, sem peso nem pai de osso: não seguem a mão, nem no Idle original. É assim no asset e não foi mudado aqui.
+  - **Causa real:** `BakeMesh(m, true)` devolve vértices no espaço local do SMR já com a escala dele. O teste montava o mundo com TRS(pos, rot, 1), então nos rigs "Esqueleto" (SMR com escala 36–67) a malha saía cerca de 1/60 do tamanho, e a altura e o movimento medidos eram os da arma.
+    - Corrigido para `localToWorldMatrix`. O diag confirmou que BakeMesh(true)+localToWorld = BakeMesh(false)+TRS1 = malha em repouso, com os mesmos limites do Blender: iron 0,066..2,148, rift 0,927..3,127.
+  - **m7, com a medição certa:** Unity igual ao Blender.
+    - iron_general: amplitude 1,74 %H (Blender 1,76), chão −0,12..−0,05 %H.
+    - rift_reaper: amplitude 2,59 %H (Blender 2,64), chão 0.
+    - Os 14 anteriores continuam passando, agora com a altura real.
