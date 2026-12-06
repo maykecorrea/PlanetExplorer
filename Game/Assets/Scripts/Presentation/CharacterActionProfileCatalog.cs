@@ -626,7 +626,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "hibrida_draconica", DisplayName = "Nyra Astria (Híbrida Dracônica)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_05_NyraAstria",
-                IdleClip = "Capoeira_Pack_ginga variation 1",
+                IdleClip = "Idle_Authored_hibrida_draconica", IdleClipFallback = "Capoeira_Pack_ginga variation 1",
                 CombatIdleClip = "Capoeira_Pack_ginga variation 2",
                 WalkClip = "Capoeira_Pack_ginga forward",
                 RunClip = "Running",
