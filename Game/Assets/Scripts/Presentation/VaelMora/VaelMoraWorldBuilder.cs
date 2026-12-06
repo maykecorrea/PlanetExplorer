@@ -545,7 +545,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var root = new GameObject("20_Labirinto_Abismo_Acido_2_5D").transform; root.SetParent(w.Root, false);
             root.position = LabyrinthOriginWorld;
             w.LabyrinthRoot = root; w.LabyrinthOrigin = LabyrinthOriginWorld;
-            var rock = Lit("abyss_rock", new Color(0.10f, 0.20f, 0.17f), 0.35f);
+            var rock = Lit("abyss_rock", new Color(0.24f, 0.34f, 0.30f), 0.35f, 0f, new Color(0.015f, 0.04f, 0.035f));
             var rockFg = Lit("abyss_rock_fg", new Color(0.05f, 0.10f, 0.09f), 0.2f);
             var mid = new GameObject("Midground_Playable_BoxColliders").transform; mid.SetParent(root, false);
             var fg = new GameObject("Foreground_NoCollision").transform; fg.SetParent(root, false);

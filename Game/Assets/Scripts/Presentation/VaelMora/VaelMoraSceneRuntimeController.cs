@@ -233,6 +233,18 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
         }
 
+        // ================================================================ ganchos de teste (PlayMode smoke) — não usados pelo jogo
+        /// <summary>Quando definido, substitui o direcional (testes automatizados).</summary>
+        public Vector2? DebugMove;
+        public void DebugSkipDialogue() { for (int i = 0; i < 64 && Mode == VmMode.Dialogue; i++) NextDialogueLine(); }
+        public void DebugTeleport(Vector3 feet)
+        {
+            _hero.position = feet + Vector3.up * _heroFoot; PlaceOnGround(_hero, _heroFoot);
+            _heroVel = Vector3.zero; _vy = 0f;
+            if (_camPivot != null) _camPivot.position = _hero.position;
+        }
+        public void DebugDive() => TryDive();
+
         // ================================================================ loop
         private void Update()
         {
@@ -274,7 +286,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (GameInputBindings.IsHeld(GameInputAction.CameraLeft)) _camYaw -= 90f * dt;
             if (GameInputBindings.IsHeld(GameInputAction.CameraRight)) _camYaw += 90f * dt;
 
-            Vector2 mv = DesktopInputRouter.GetMoveVector();
+            Vector2 mv = DebugMove ?? DesktopInputRouter.GetMoveVector();
             var fwd = Quaternion.Euler(0f, _camYaw, 0f) * Vector3.forward;
             var right = Quaternion.Euler(0f, _camYaw, 0f) * Vector3.right;
             var wish = (fwd * mv.y + right * mv.x);

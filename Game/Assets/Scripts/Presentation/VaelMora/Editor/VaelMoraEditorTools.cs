@@ -114,8 +114,10 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             // Templo: Presente vs Passado (camadas)
             ctrl.Temple.Time.ForceLayer(TimeLayer.Presente); ctrl.ApplyLayerVisuals();
             Shot("04a_templo_presente", W(250f, 26f, 384f), W(250f, -1f, 428f));
+            Shot("04d_templo_presente_interior", W(236f, 3.5f, 412f), W(252f, 2f, 436f), 62f);
             ctrl.Temple.Time.ForceLayer(TimeLayer.Passado); ctrl.ApplyLayerVisuals();
             Shot("04b_templo_passado", W(250f, 26f, 384f), W(250f, -1f, 428f));
+            Shot("04c_templo_passado_interior", W(236f, 3.5f, 412f), W(252f, 2f, 436f), 62f);
             ctrl.Temple.Time.ForceLayer(TimeLayer.Presente); ctrl.ApplyLayerVisuals();
             Shot("05_clareira_gigante_arvore", W(100f, 26f, 228f), W(55f, 10f, 262f));
             Shot("06_covil_serpente_colosso", W(366f, 22f, 318f), W(450f, 60f, 440f), 62f);
@@ -132,8 +134,8 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             var o = w.LabyrinthOrigin;
             var hud0 = UnityEngine.Object.FindFirstObjectByType<VaelMoraHud>(); if (hud0 != null) hud0.Toast("", 0f);
             ctrl.DebugAbyssLook(true);
-            Shot("09a_labirinto_entrada", o + W(26f, -16f, -34f), o + W(26f, -16f, 0f), 40f);
-            Shot("09b_labirinto_meio_arcos", o + W(110f, -38f, -16.5f), o + W(110f, -38f, 0f), 34f);
+            Shot("09a_labirinto_entrada", o + W(22f, -46f, -26f), o + W(22f, -46f, 0f), 40f);
+            Shot("09b_labirinto_meio_arcos", o + W(140f, -34f, -20f), o + W(140f, -34f, 0f), 36f);
             Shot("09c_labirinto_parede_secreta", o + W(196f, -16f, -16.5f), o + W(196f, -16f, 0f), 34f);
             ctrl.DebugAbyssLook(false); // mapa inteiro: sem névoa de profundidade (vista de depuração do greybox)
             Shot("09d_labirinto_mapa_inteiro", o + W(128f, -30f, -230f), o + W(128f, -30f, 0f), 40f);

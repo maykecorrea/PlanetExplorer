@@ -171,7 +171,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _camParticles.SetActive(true);
             _caustA.enabled = _caustB.enabled = true;
             World.LabyrinthRoot.Find("Abyss_KeyLight")?.GetComponent<Light>()?.SetEnabled(true);
-            RenderSettings.fogColor = Hex("0B3B30"); RenderSettings.fogStartDistance = 12f; RenderSettings.fogEndDistance = 90f;
+            RenderSettings.fogColor = Hex("0B3B30"); RenderSettings.fogStartDistance = 18f; RenderSettings.fogEndDistance = 130f;
             _sideTarget.position = LabToWorld(x, y);
             _vSide.PreviousStateIsValid = false;
             SetActiveCam(_vSide);
@@ -184,7 +184,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_caustA != null) _caustA.enabled = on;
             if (_caustB != null) _caustB.enabled = on;
             var kl = World.LabyrinthRoot.Find("Abyss_KeyLight"); if (kl != null) kl.GetComponent<Light>().enabled = on;
-            if (on) { RenderSettings.fogColor = Hex("0B3B30"); RenderSettings.fogStartDistance = 12f; RenderSettings.fogEndDistance = 90f; }
+            if (on) { RenderSettings.fogColor = Hex("0B3B30"); RenderSettings.fogStartDistance = 18f; RenderSettings.fogEndDistance = 130f; }
             else { RenderSettings.fogColor = new Color(0.55f, 0.70f, 0.60f); RenderSettings.fogStartDistance = 60f; RenderSettings.fogEndDistance = 420f; }
             if (_hud != null) _hud.SetUnderwater(on ? 1f : 0f);
         }
@@ -227,7 +227,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_caustB != null) { var b = _caustB.GetUniversalAdditionalLightData(); if (b != null) b.lightCookieOffset = new Vector2(-t * 0.22f, t * 0.27f); }
             if (dt <= 0f) { PlaceSwimmers(0f); return; }
 
-            Vector2 mv = DesktopInputRouter.GetMoveVector();
+            Vector2 mv = DebugMove ?? DesktopInputRouter.GetMoveVector();
             bool stroke = GameInputBindings.WasPressed(GameInputAction.SprintDodge);
             if (stroke) { _swimInvulnT = 0.25f; _audio.Play(_audio.SwimStroke, 0.6f, Random.Range(0.9f, 1.1f)); EmitBubbles(); }
             _swimInvulnT -= dt; _invulnT -= dt;
