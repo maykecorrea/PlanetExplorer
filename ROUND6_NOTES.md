@@ -127,3 +127,14 @@ Cadeia coxa .006/.027 → canela .007/.028 → pé .008/.029 (dedos filhos, trav
 | turn | 3.120/3.676 | 0.000/0.000 | 16 | 0.000 |
 | chase_max | 5.523/6.453 | 0.000/0.000 | 24 | 0.000 |
 
+## Void Beetle (6 patas, trípodes) — captura e3
+Coxa → tíbia → ponta por pata (FL, FR, ML, MR, BL, BR; grupos FL+MR+BL / FR+ML+BR), ponta irmã segue (FootFollow). No strafe a pata da frente pousava 2–3 cm aquém do alvo (fora do alcance) e escorregava até ele no quadro seguinte (p90 1,59); com o Replant (infra) ela fica onde tocou: 0,002/0,005. Contact sheet: /var/tmp/locomotion_caps/r5/contact_monster_void_beetle.png.
+
+| cenário | antes med/p90 (m/s) | depois med/p90 | passos | IK erro máx (m) |
+|---|---|---|---|---|
+| chase | 4.500/4.549 | 0.002/0.013 | 132 | 0.019 |
+| backstep | 2.350/2.352 | 0.001/0.002 | 102 | 0.020 |
+| strafe | 1.800/1.931 | 0.002/0.005 | 105 | 0.101 |
+| turn | 1.138/1.896 | 0.002/0.005 | 90 | 0.041 |
+| chase_max | 5.400/5.449 | 0.002/0.015 | 132 | 0.019 |
+

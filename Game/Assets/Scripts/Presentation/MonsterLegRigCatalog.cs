@@ -96,6 +96,12 @@ namespace PlanetDiscover.Presentation
             // Iron General (round 6): coxa .006/.027 → canela .007/.028 → pé .008/.029 (dedos .009–.011 / .030–.032 filhos)
             new MonsterLegRigSpec { Key = "KintanLOW.001", Enabled = true, AnkleH = new[] { 0.1998f, 0.1998f }, RunCrouchFrac = 0.15f, Pelvis = "Esqueleto",
                 Upper = new[] { "Bone.006", "Bone.027" }, Lower = new[] { "Bone.007", "Bone.028" }, Foot = new[] { "Bone.008", "Bone.029" } },
+            // Void Beetle (round 6): 6 patas (FL, FR, ML, MR, BL, BR → trípodes) coxa → tíbia → ponta (+ irmã no mesmo ponto)
+            new MonsterLegRigSpec { Key = "Esqueleto.002", Enabled = true, AnkleH = new[] { 0.0367f, 0.0370f, 0.0302f, 0.0300f, 0.0368f, 0.0367f }, RunCrouchFrac = 0.15f, Pelvis = "Esqueleto.002",
+                Upper = new[] { "Bone.030", "Bone.053", "Bone.026", "Bone.049", "Bone.034", "Bone.057" },
+                Lower = new[] { "Bone.031", "Bone.054", "Bone.027", "Bone.050", "Bone.035", "Bone.058" },
+                Foot = new[] { "Bone.032", "Bone.055", "Bone.028", "Bone.051", "Bone.036", "Bone.059" },
+                FootFollow = new[] { "Bone.033", "Bone.056", "Bone.029", "Bone.052", "Bone.037", "Bone.060" } },
         };
 
         public static MonsterLegRigSpec Find(Transform root)
