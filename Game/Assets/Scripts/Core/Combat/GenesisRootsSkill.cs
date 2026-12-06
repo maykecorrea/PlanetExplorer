@@ -43,7 +43,7 @@ namespace PlanetDiscover.Core.Combat
         public const float SlowMoveMultiplier = 0.5f;
         public const ElementType Element = ElementType.Earth;
         public const string IconResource = "Textures/UI/Skills/relic_raizes_genese";
-        /// <summary>Relíquia: arte exclusiva do Google Flow (cristal vivo com coração dourado e raízes/folhas). O ícone da SKILL (Textures/UI/Skills/relic_raizes_genese) ainda pode ser provisório, mas o da relíquia não é mais placeholder.</summary>
+        /// <summary>Relíquia e skill: arte exclusiva do Google Flow (cristal vivo com coração dourado e raízes/folhas). O ícone da skill (256², vinheta e anel ouro/esmeralda no molde dos ícones de classe) é um recorte composto dessa pintura — não uma ilustração exclusiva pintada do zero como as das classes.</summary>
         public const bool IconIsPlaceholder = false;
 
         public const string DescriptionPt =
