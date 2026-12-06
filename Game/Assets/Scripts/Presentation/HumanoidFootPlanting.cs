@@ -24,7 +24,7 @@ namespace PlanetDiscover.Presentation
         public const float MaxTiltDeg = 25f;
         public const float PinMaxBodySpeed = 0.15f;
         /// <summary>Trava de apoio: pé animado com velocidade no mundo abaixo de k·v_corpo + base (m/s).</summary>
-        public const float LockSpeedFrac = 0.55f, LockSpeedBase = 0.10f;
+        public const float LockSpeedFrac = 0.75f, LockSpeedBase = 0.10f;
         /// <summary>Solta quando o pé animado sobe isto × altura do quadril acima do mínimo recente.</summary>
         public const float LockLiftHipFrac = 0.07f;
         /// <summary>Solta se o alvo animado se afastar disto × quadril do ponto travado (perna esticaria demais).</summary>
@@ -189,7 +189,8 @@ namespace PlanetDiscover.Presentation
 
         private void UpdateStanceLocks(float dt, float hipH, float groundY, Vector3[] animFoot)
         {
-            bool allowed = StanceLockEnabled && _anim.StanceLockAllowed && _bodySpeed >= PinMaxBodySpeed && _pinWeight <= 0f;
+            bool stagger = _anim.StanceLockIsStagger;
+            bool allowed = StanceLockEnabled && _anim.StanceLockAllowed && (_bodySpeed >= PinMaxBodySpeed || stagger) && _pinWeight <= 0f;
             for (int i = 0; i < 2; i++)
             {
                 // altura do pé (o mais baixo entre tornozelo e dedos) relativa à raiz; mínimo recente sobe devagar
@@ -208,7 +209,7 @@ namespace PlanetDiscover.Presentation
                     Vector3 drift = animFoot[i] - _lockPos[i]; drift.y = 0f;
                     if (!low || drift.magnitude > LockMaxDriftHipFrac * hipH) _locked[i] = false;
                 }
-                else if (low && vAnim < LockSpeedFrac * _bodySpeed + LockSpeedBase && _lockW[i] <= 0.01f)
+                else if (low && _lockW[i] <= 0.01f && (stagger || vAnim < LockSpeedFrac * _bodySpeed + LockSpeedBase))
                 {
                     // só um pé novo por vez se o outro já está travado e animado no ar não importa; trava aqui
                     _locked[i] = true; _lockPos[i] = animFoot[i]; StanceLocks++;
