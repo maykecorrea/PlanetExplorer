@@ -358,7 +358,7 @@ namespace PlanetDiscover.Presentation
             Add("gemea_celeste", UnarmedLook2, 0.85f, 0.7f, "Gêmea celeste: flutua um palmo, lâmina baixa, serena").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.LevitateMeters = 0.05f; c.LevitatePeriod = 3.6f; c.BreathPeriod = 4.6f; c.SwayAmount = 0.02f; })
                 .P("Head Tilt Left-Right", 0.05f).Heroic(0.9f);
-            MakeAuthored(_map["gemea_celeste"], "Idle_Authored_gemea_celeste", new UnityEngine.Vector3(0.0118f, 0.0048f, 0.1857f), 0.0f,
+            MakeAuthored(_map["gemea_celeste"], "Idle_Authored_gemea_celeste", new UnityEngine.Vector3(0.0100f, 0.0041f, 0.1576f), 0.0f,
                 "Gêmea celeste: serena, astrolábio flutuando sobre a palma direita erguida, a esquerda aberta abaixo, peso leve")
                 .HandTargets(
                     new UnityEngine.Vector3(0.1548f, 0.9630f, 0.2580f), new UnityEngine.Vector3(-0.3758f, 0.1610f, 0.9126f), new UnityEngine.Vector3(0.0613f, 0.9869f, -0.1489f),
