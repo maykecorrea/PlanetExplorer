@@ -150,7 +150,7 @@ namespace PlanetDiscover.Core.Monsters
         public int Legs { get; }
         /// <summary>Grupo que pisa junto: 4 pernas = diagonais; 2 = um pé por vez; 6/8 (ordem E,D por fileira) = tripé/
         /// alternado (fileira + lado par/ímpar).</summary>
-        public int Group(int leg) => Legs == 4 ? Group(leg) : Legs == 2 ? leg : ((leg / 2) + (leg % 2)) % 2;
+        public int Group(int leg) => Legs == 4 ? PairOf(leg) : Legs == 2 ? leg : ((leg / 2) + (leg % 2)) % 2;
 
         public float LegLength { get; }
         public float RestStepThreshold { get; }   // parado/girando: passo quando o pé se afasta disso da casa
