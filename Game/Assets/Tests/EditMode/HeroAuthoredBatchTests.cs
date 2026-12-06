@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using PlanetDiscover.Presentation;
@@ -84,6 +86,53 @@ namespace PlanetDiscover.Tests.EditMode
                 float rf = root.InverseTransformPoint(a.GetBoneTransform(HumanBodyBones.RightFoot).position).y;
                 Assert.Less(Mathf.Abs(lf - rf), 0.06f, id + ": pés nivelados");
                 Assert.Greater(Mathf.Min(lf, rf), 0.03f, id + ": tornozelo acima do chão (pé não afunda; retarget com o avatar do próprio modelo)");
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+
+        // Referência do Blender (work/<id>/blref.json do pipeline, coords Unity relativas à raiz do personagem):
+        // origem da arma direita (pega do encaixe) e o vértice mais distante no +Y local da arma (ponta).
+        static Dictionary<string, (Vector3 grip, Vector3 tip)> _weaponRefs;
+        static Dictionary<string, (Vector3 grip, Vector3 tip)> WeaponRefs()
+        {
+            if (_weaponRefs != null) return _weaponRefs;
+            _weaponRefs = new Dictionary<string, (Vector3, Vector3)>();
+            string path = Path.Combine(Application.dataPath, "Tests/EditMode/Data/authored_weapon_refs.txt");
+            foreach (var line in File.ReadAllLines(path))
+            {
+                if (line.StartsWith("#") || string.IsNullOrWhiteSpace(line)) continue;
+                var t = line.Split(' '); float F(int i) => float.Parse(t[i], CultureInfo.InvariantCulture);
+                _weaponRefs[t[0]] = (new Vector3(F(1), F(2), F(3)), new Vector3(F(4), F(5), F(6)));
+            }
+            return _weaponRefs;
+        }
+
+        public static IEnumerable<string> AuthoredIdsWithWeapon() => AuthoredIds.Where(i => i != "hero_prince_anu");
+
+        [TestCaseSource(nameof(AuthoredIdsWithWeapon))]
+        public void AuthoredIdle_WeaponGripAndTip_MatchBlender(string id)
+        {
+            Assert.IsTrue(WeaponRefs().TryGetValue(id, out var r), id + ": sem referência do Blender em authored_weapon_refs.txt");
+            var go = Spawn(id, out var anim, out var driver);
+            try
+            {
+                var root = go.transform;
+                var w = go.GetComponent<CharacterWeaponAttachmentController>().RightHandWeapon;
+                Assert.IsNotNull(w, id + ": arma direita equipada");
+                float maxY = float.NegativeInfinity; Vector3 tip = w.transform.position;
+                foreach (var mf in w.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    if (mf.sharedMesh == null) continue;
+                    foreach (var v in mf.sharedMesh.vertices)
+                    {
+                        var wp = mf.transform.TransformPoint(v); float y = w.transform.InverseTransformPoint(wp).y;
+                        if (y > maxY) { maxY = y; tip = wp; }
+                    }
+                }
+                float dg = Vector3.Distance(root.InverseTransformPoint(w.transform.position), r.grip);
+                float dt = Vector3.Distance(root.InverseTransformPoint(tip), r.tip);
+                Assert.Less(dg, 0.03f, $"{id}: pega da arma a {dg * 100f:F1} cm da referência do Blender");
+                Assert.Less(dt, 0.03f, $"{id}: ponta da arma a {dt * 100f:F1} cm da referência do Blender");
             }
             finally { Object.DestroyImmediate(go); }
         }

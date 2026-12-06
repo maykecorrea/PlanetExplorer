@@ -8,6 +8,7 @@ for f in Scripts/Presentation/CharacterActionProfileCatalog.cs Scripts/Presentat
          Tests/EditMode/HeroAuthoredPoseTests.cs Tests/EditMode/HeroAuthoredBatchTests.cs Tests/EditMode/CharacterIdlePersonalityTests.cs Editor/HeroAvatarStandardizer.cs; do
   cp $S/$f $D/$f; [ -f $S/$f.meta ] && cp $S/$f.meta $D/$f.meta
 done
+mkdir -p $D/Tests/EditMode/Data; cp $S/Tests/EditMode/Data.meta $D/Tests/EditMode/; cp $S/Tests/EditMode/Data/* $D/Tests/EditMode/Data/
 cp $S/Resources/Animations/Hero/Idle_Authored_*.fbx* $S/Resources/Animations/Hero/Hero_HeroicIdle_Sword.fbx* $D/Resources/Animations/Hero/
 echo synced > $OUT/sync.txt
 rm -rf $OUT/cap
