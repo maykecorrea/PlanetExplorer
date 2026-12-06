@@ -55,7 +55,7 @@ namespace PlanetDiscover.Presentation
                 Upper = new[] { "Bone.012", "Bone.018", "Bone.010", "Bone.016" }, Lower = new[] { "Bone.013", "Bone.019", "Bone.011", "Bone.017" },
                 Foot = new string[4] },
             // Venom Stalker: o rig anda em 2 pernas (Bone.006→.007→.008 / .030→.031→.032) + cauda
-            new MonsterLegRigSpec { Key = "ngokLOW", AnkleH = new[] { 0.0632f, 0.0629f }, ReweightSole = true, Pelvis = "Esqueleto.006",
+            new MonsterLegRigSpec { Key = "ngokLOW", Enabled = true, AnkleH = new[] { 0.0632f, 0.0629f }, ReweightSole = true, Pelvis = "Esqueleto.006",
                 Upper = new[] { "Bone.006", "Bone.030" }, Lower = new[] { "Bone.007", "Bone.031" }, Foot = new[] { "Bone.008", "Bone.032" } },
             // Photon Scorpion: 4 lâminas rígidas até o chão (skin original misturado em Pincer/Head/Tail1/LegsBack) →
             // ossos novos filhos do Thorax, IK de 1 osso

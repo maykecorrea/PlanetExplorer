@@ -90,3 +90,19 @@ Abaixar na corrida 0,30. Contact sheet: /var/tmp/locomotion_caps/r5/contact_mons
 | turn | 3.760/5.750 | 0.000/0.000 | 44 | 0.000 |
 | chase_max | 6.217/7.456 | 0.000/0.000 | 48 | 0.000 |
 
+## Venom Stalker — captura a8
+Pela lista é multípede, mas o rig anda em 2 pernas (Bone.006→.007→.008 / .030→.031→.032) + cauda (.009–.014,
+.033–.035, não toca o chão) — bípede, 2 grupos. As pernas não são animadas no Walk. Skin da sola: pé 87% + canela 13%
+→ só o peso da canela nos vértices da sola foi refeito (1050 vértices → 100% pé). Antes do repeso o turn falhava
+(0,232/0,909; o pivô do modelo fica ~1 m ao lado do corpo, girar no lugar = quadris andando em círculo): também passou a
+abaixar o corpo pela velocidade das casas (HomeSpeedMax), não só a do corpo lógico. Abaixar 0,30 (0,15: chase p90 1,55).
+Contact sheet: /var/tmp/locomotion_caps/r5/contact_monster_venom_stalker.png.
+
+| cenário | antes med/p90 (m/s) | depois med/p90 | passos | IK erro máx (m) |
+|---|---|---|---|---|
+| chase | 4.500/4.650 | 0.000/0.000 | 24 | 0.000 |
+| backstep | 2.357/2.511 | 0.000/0.000 | 18 | 0.000 |
+| strafe | 1.802/2.052 | 0.000/0.000 | 15 | 0.000 |
+| turn | 3.194/3.465 | 0.000/0.000 | 20 | 0.000 |
+| chase_max | 5.400/5.549 | 0.000/0.000 | 24 | 0.000 |
+
