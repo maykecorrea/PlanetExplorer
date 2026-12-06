@@ -308,7 +308,7 @@ namespace PlanetDiscover.Presentation
             Add("engenheiro_balistico", AxeLook1, 0.9f, 0.15f, "Engenheiro atento: arma baixa nas duas mãos, olhar varrendo o campo").Cfg(c =>
             { c.MaxArmOutDegrees = 24f; c.RifleCarry = IdleWeaponCarry.RifleLowReady; c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.FacingFix = 0.85f; c.BladedDegrees = 12f; c.BreathPeriod = 3.8f; c.HeadLookAmount = 0.12f; c.HeadLookPeriod = 7f; })
                 .Heroic(0.8f);
-            MakeAuthored(_map["engenheiro_balistico"], "Idle_Authored_engenheiro_balistico", new UnityEngine.Vector3(-0.0622f, -0.0196f, -0.0013f), 0.0f,
+            MakeAuthored(_map["engenheiro_balistico"], "Idle_Authored_engenheiro_balistico", new UnityEngine.Vector3(-0.0539f, -0.0170f, -0.0011f), 0.0f,
                 "Engenheiro atento: arma baixa nas duas mãos, olhar varrendo o campo")
                 .HandTargets(
                     new UnityEngine.Vector3(0.2098f, 0.9213f, 0.1022f), new UnityEngine.Vector3(-0.3418f, -0.7723f, 0.5354f), new UnityEngine.Vector3(-0.6309f, -0.2336f, -0.7398f),
