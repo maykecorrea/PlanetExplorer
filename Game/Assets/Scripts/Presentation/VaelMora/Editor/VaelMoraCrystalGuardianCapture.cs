@@ -113,7 +113,8 @@ namespace PlanetDiscover.EditorTools
                 { "Intro", new[] { 0, 38, 80, 112 } }, { "Idle", new[] { 0, 45 } }, { "Walk", new[] { 0, 12, 24, 36 } },
                 { "Attack_Chuva", new[] { 8, 24, 39 } }, { "Attack_Feixe", new[] { 10, 28, 40 } }, { "Attack_Onda", new[] { 10, 26, 38 } },
                 { "Attack_Varredura", new[] { 12, 24 } }, { "Cast", new[] { 15 } }, { "Hit", new[] { 3 } }, { "Stagger", new[] { 16 } },
-                { "Death", new[] { 26, 64, 98, 120 } },
+                { "Death", new[] { 26, 64, 98, 120 } }, { "Attack_Sentenca", new[] { 12, 30 } }, { "Attack_Estase", new[] { 15, 45 } },
+                { "Kneel", new[] { 20, 60 } }, { "Bow", new[] { 30, 90 } },
             };
             var footL = Find(tf, "foot.L"); var footR = Find(tf, "foot.R");
             float restFoot = 0f;
@@ -123,14 +124,15 @@ namespace PlanetDiscover.EditorTools
             foreach (var kv in keyFrames)
             {
                 if (anim[kv.Key] == null) { sb.AppendFormat("{0}\"{1}\":\"MISSING\"", first ? "" : ",\n", kv.Key); first = false; continue; }
-                float len = anim[kv.Key].clip.length; float minAnk = 99f, maxAnk = -99f, minVert = 99f;
+                float len = anim[kv.Key].clip.length; float minAnk = 99f, maxAnk = -99f, minVert = 99f, minSole = 99f;
                 for (float t = 0f; t <= len + 1e-4f; t += 1f / 15f)
                 {
                     Sample(boss, kv.Key, t);
                     if (footL != null) { float a = Mathf.Min(footL.position.y, footR.position.y); minAnk = Mathf.Min(minAnk, a); maxAnk = Mathf.Max(maxAnk, Mathf.Max(footL.position.y, footR.position.y)); }
                     minVert = Mathf.Min(minVert, MinVertexY(boss.gameObject));
+                    if (footL != null) minSole = Mathf.Min(minSole, MinVertexNear(boss.gameObject, footL.position, footR.position, 0.17f * VaelMoraCrystalGuardianBoss.WorldScale));
                 }
-                sb.AppendFormat("{0}\"{1}\":{{\"len\":{2:F2},\"ankleMin\":{3:F3},\"ankleMax\":{4:F3},\"minVertexY\":{5:F3}}}", first ? "" : ",\n", kv.Key, len, minAnk, maxAnk, minVert);
+                sb.AppendFormat("{0}\"{1}\":{{\"len\":{2:F2},\"ankleMin\":{3:F3},\"ankleMax\":{4:F3},\"minVertexY\":{5:F3},\"soleMinY\":{6:F3} }}", first ? "" : ",\n", kv.Key, len, minAnk, maxAnk, minVert, minSole);
                 first = false;
                 foreach (int f in kv.Value)
                 {
@@ -230,6 +232,26 @@ namespace PlanetDiscover.EditorTools
             return m;
         }
 
+        /// <summary>Menor Y dos vértices (LOD0) a até r (horizontal) de cada pé — "sola" para checar pés no chão sem a barra do manto.</summary>
+        static float MinVertexNear(GameObject go, Vector3 fl, Vector3 fr, float r)
+        {
+            float m = 99f, r2 = r * r;
+            foreach (var smr in go.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                if (!smr.name.EndsWith("LOD2")) continue;
+                var mesh = new Mesh(); smr.BakeMesh(mesh, true);
+                var l2w = smr.transform.localToWorldMatrix;
+                foreach (var v in mesh.vertices)
+                {
+                    var w = l2w.MultiplyPoint3x4(v);
+                    float a = (w.x - fl.x) * (w.x - fl.x) + (w.z - fl.z) * (w.z - fl.z), b = (w.x - fr.x) * (w.x - fr.x) + (w.z - fr.z) * (w.z - fr.z);
+                    if ((a < r2 || b < r2) && w.y < fl.y + r) m = Mathf.Min(m, w.y);
+                }
+                Object.DestroyImmediate(mesh);
+            }
+            return m;
+        }
+
         static Bounds Bounds(GameObject go)
         {
             var rs = go.GetComponentsInChildren<Renderer>();
@@ -254,7 +276,19 @@ namespace PlanetDiscover.EditorTools
         static void Render(Camera cam, string path)
         {
             var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
+            // No editor em batch a pele não é refeita entre amostragens: renderiza a malha assada (LOD0) no lugar do SkinnedMeshRenderer.
+            var baked = new List<(SkinnedMeshRenderer smr, GameObject go, Mesh mesh)>();
+            foreach (var smr in Object.FindObjectsByType<SkinnedMeshRenderer>(FindObjectsSortMode.None))
+            {
+                if (!smr.enabled || !smr.gameObject.activeInHierarchy || smr.GetComponentInParent<VaelMoraCrystalGuardianBoss>() == null) continue;
+                var m = new Mesh(); smr.BakeMesh(m, true);
+                var g = new GameObject("baked"); g.transform.SetParent(smr.transform, false);
+                g.AddComponent<MeshFilter>().sharedMesh = m; g.AddComponent<MeshRenderer>().sharedMaterials = smr.sharedMaterials;
+                bool lod0 = smr.name.EndsWith("LOD0") || !smr.name.Contains("LOD");
+                g.SetActive(lod0); smr.enabled = false; baked.Add((smr, g, m));
+            }
             cam.targetTexture = rt; cam.Render();
+            foreach (var b in baked) { b.smr.enabled = true; Object.DestroyImmediate(b.go); Object.DestroyImmediate(b.mesh); }
             var prev = RenderTexture.active; RenderTexture.active = rt;
             var tex = new Texture2D(W, H, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply();
             RenderTexture.active = prev; cam.targetTexture = null;

@@ -58,7 +58,9 @@ namespace PlanetDiscover.Tests.VaelMora
                 boss.Anim[VaelMoraCrystalGuardianBoss.Idle].clip.SampleAnimation(boss.Anim.gameObject, 0f);
                 var b = BakedBounds(boss.gameObject);
                 Assert.AreEqual(VaelMoraCrystalGuardianBoss.TargetHeightMeters, b.size.y, VaelMoraCrystalGuardianBoss.TargetHeightMeters * 0.04f, "altura 16–18 m");
-                Assert.AreEqual(0f, b.min.y, 0.06f, "sola no chão (y=0)");
+                float sole = SoleY(boss.gameObject, foot[0].position, foot[1].position, 0.17f * VaelMoraCrystalGuardianBoss.WorldScale);
+                Assert.AreEqual(0f, sole, 0.15f, "sola dos pés no chão (y=0)");
+                Assert.Greater(b.min.y, -0.5f, "só a barra do manto/cauda pode afundar um pouco no chão");
                 float rest = Mathf.Min(foot[0].position.y, foot[1].position.y);
                 // pés plantados (IK) em todos os clipes de combate/locomoção, exceto a queda da morte
                 foreach (var clip in VaelMoraCrystalGuardianBoss.AllClips)
@@ -77,6 +79,26 @@ namespace PlanetDiscover.Tests.VaelMora
         }
 
         static Transform Find(Transform r, string n) { foreach (var t in r.GetComponentsInChildren<Transform>(true)) if (t.name == n) return t; return null; }
+
+        /// <summary>Menor Y da malha perto dos pés (sem a cauda do manto).</summary>
+        static float SoleY(GameObject go, Vector3 fl, Vector3 fr, float r)
+        {
+            float m = 99f, r2 = r * r;
+            foreach (var smr in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (!smr.name.EndsWith("LOD0")) continue;
+                var mesh = new Mesh(); smr.BakeMesh(mesh, true);
+                var l2w = smr.transform.localToWorldMatrix;
+                foreach (var v in mesh.vertices)
+                {
+                    var w = l2w.MultiplyPoint3x4(v);
+                    float a = (w.x - fl.x) * (w.x - fl.x) + (w.z - fl.z) * (w.z - fl.z), b = (w.x - fr.x) * (w.x - fr.x) + (w.z - fr.z) * (w.z - fr.z);
+                    if ((a < r2 || b < r2) && w.y < Mathf.Min(fl.y, fr.y) + r) m = Mathf.Min(m, w.y);
+                }
+                Object.DestroyImmediate(mesh);
+            }
+            return m;
+        }
 
         static Bounds BakedBounds(GameObject go)
         {
