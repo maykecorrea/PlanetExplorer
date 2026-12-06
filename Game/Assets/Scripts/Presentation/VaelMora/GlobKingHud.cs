@@ -1,0 +1,107 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation.VaelMora
+{
+    /// <summary>
+    /// HUD do Rei Glob (GUARDIANS_DESIGN §3): barra no topo central com moldura de ferro de nave corroído (verde-violeta);
+    /// na 12x a moldura racha (glob_hp_frame_12x), o preenchimento vira violeta-carmesim e o título muda.
+    /// Setas de correnteza nas bordas durante o Vórtice (apontando para onde a água puxa). Sem postura.
+    /// </summary>
+    public sealed class GlobKingHud : MonoBehaviour
+    {
+        public const float BarWidth = 620f, BarHeight = 40f;
+        public const string Folder = "Textures/UI/Glob/";
+        public const float FrameSrcW = 1188f, FrameSrcH = 504f, WindowX0 = 234f, WindowX1 = 955f;
+        public static readonly Color Green = new Color(0.35f, 1f, 0.55f), Violet = new Color(0.6f, 0.35f, 1f), Crimson = new Color(0.9f, 0.12f, 0.35f);
+
+        private Image _fill, _frame, _arrowL, _arrowR; private Text _title; private GameObject _root;
+        private Sprite _frame1, _frame12, _grad1, _grad12;
+        public bool HasMaykeFrames => _frame1 != null && _frame12 != null;
+        public bool Form12x { get; private set; }
+        public float Hp01 { get; private set; } = 1f;
+        public string Title => _title != null ? _title.text : null;
+        public bool ArrowsOn => _arrowL != null && _arrowL.enabled;
+
+        public static GlobKingHud Create(Camera cam) { var go = new GameObject("GlobKing_HUD"); var h = go.AddComponent<GlobKingHud>(); h.Build(cam); return h; }
+
+        private void Build(Camera cam)
+        {
+            var canvas = gameObject.AddComponent<Canvas>();
+            canvas.renderMode = cam != null ? RenderMode.ScreenSpaceCamera : RenderMode.ScreenSpaceOverlay;
+            canvas.worldCamera = cam; canvas.planeDistance = 0.45f; canvas.sortingOrder = 55;
+            var sc = gameObject.AddComponent<CanvasScaler>();
+            sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920f, 1080f); sc.matchWidthOrHeight = 0.5f;
+            _root = new GameObject("GlobBossBar", typeof(RectTransform));
+            var rt = (RectTransform)_root.transform; rt.SetParent(transform, false);
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f); rt.pivot = new Vector2(0.5f, 1f); rt.anchoredPosition = new Vector2(0f, -92f); rt.sizeDelta = new Vector2(BarWidth, BarHeight);
+            Img("Back", rt, new Color(0.02f, 0.05f, 0.05f, 0.85f), Vector2.zero, new Vector2(BarWidth, BarHeight));
+            _grad1 = Grad(Green, Violet); _grad12 = Grad(Violet, Crimson);
+            _fill = Img("Fill", rt, new Color(1f, 1f, 1f, 0.92f), Vector2.zero, new Vector2(BarWidth, BarHeight));
+            _fill.sprite = _grad1; _fill.type = Image.Type.Filled; _fill.fillMethod = Image.FillMethod.Horizontal; _fill.fillAmount = 1f;
+            _frame1 = Load("glob_hp_frame"); _frame12 = Load("glob_hp_frame_12x");
+            float k = BarWidth / (WindowX1 - WindowX0);
+            _frame = Img("MaykeFrame", rt, Color.white, Vector2.zero, new Vector2(FrameSrcW * k, FrameSrcH * k));
+            _frame.sprite = _frame1; _frame.enabled = _frame1 != null;
+            _title = Txt("Title", rt, new Vector2(0f, -BarHeight * 0.5f - 58f)); // abaixo da moldura
+            var at = Load("glob_current_arrows");
+            _arrowL = Arrow("CurrentArrows_L", at, 0f); _arrowR = Arrow("CurrentArrows_R", at, 1f);
+            Show(false);
+        }
+
+        private Sprite Load(string n) { var t = Resources.Load<Texture2D>(Folder + n); return t != null ? Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f)) : null; }
+
+        private Image Arrow(string n, Sprite s, float ax)
+        {
+            var go = new GameObject(n, typeof(RectTransform)); var r = (RectTransform)go.transform; r.SetParent(transform, false);
+            r.anchorMin = r.anchorMax = new Vector2(ax, 0.5f); r.pivot = new Vector2(ax, 0.5f); r.sizeDelta = new Vector2(220f, 220f);
+            var i = go.AddComponent<Image>(); i.sprite = s; i.raycastTarget = false; i.color = s != null ? Color.white : new Color(0.4f, 1f, 1f, 0.6f); i.enabled = false; return i;
+        }
+
+        public void Show(bool on) { if (_root != null) _root.SetActive(on); if (!on) Arrows(false, 1f); }
+
+        /// <param name="dirX">+1 = correnteza puxa para a direita (arte aponta para a esquerda → espelha).</param>
+        public void Arrows(bool on, float dirX)
+        {
+            foreach (var a in new[] { _arrowL, _arrowR })
+            {
+                if (a == null) continue;
+                a.enabled = on; a.rectTransform.localScale = new Vector3(dirX > 0f ? -1f : 1f, 1f, 1f);
+                if (on) a.color = new Color(1f, 1f, 1f, 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 9f));
+            }
+        }
+
+        public void Set(float hp01, bool form12x, string title)
+        {
+            Hp01 = Mathf.Clamp01(hp01); _fill.fillAmount = Hp01;
+            if (form12x != Form12x || _fill.sprite == null)
+            {
+                Form12x = form12x; _fill.sprite = form12x ? _grad12 : _grad1;
+                var fr = form12x ? _frame12 : _frame1; _frame.sprite = fr; _frame.enabled = fr != null;
+            }
+            if (title != null) { _title.text = title; _title.color = form12x ? new Color(1f, 0.55f, 0.75f) : new Color(0.75f, 1f, 0.9f); }
+        }
+
+        private static Sprite Grad(Color a, Color b)
+        {
+            var t = new Texture2D(64, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int x = 0; x < 64; x++) t.SetPixel(x, 0, Color.Lerp(a, b, x / 63f));
+            t.Apply(); return Sprite.Create(t, new Rect(0, 0, 64, 1), new Vector2(0.5f, 0.5f));
+        }
+
+        private static Image Img(string n, RectTransform p, Color c, Vector2 pos, Vector2 size)
+        {
+            var go = new GameObject(n, typeof(RectTransform)); var r = (RectTransform)go.transform; r.SetParent(p, false);
+            r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f); r.anchoredPosition = pos; r.sizeDelta = size;
+            var i = go.AddComponent<Image>(); i.color = c; i.raycastTarget = false; return i;
+        }
+
+        private static Text Txt(string n, RectTransform p, Vector2 pos)
+        {
+            var go = new GameObject(n, typeof(RectTransform)); var r = (RectTransform)go.transform; r.SetParent(p, false);
+            r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f); r.anchoredPosition = pos; r.sizeDelta = new Vector2(BarWidth, 34f);
+            var t = go.AddComponent<Text>(); t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); t.fontSize = 26; t.fontStyle = FontStyle.Bold;
+            t.alignment = TextAnchor.MiddleCenter; t.raycastTarget = false; t.horizontalOverflow = HorizontalWrapMode.Overflow; return t;
+        }
+    }
+}

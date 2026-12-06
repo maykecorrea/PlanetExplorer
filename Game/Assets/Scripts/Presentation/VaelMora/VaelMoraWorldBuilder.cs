@@ -727,21 +727,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             root.localPosition = center;
             w.BossChamberRoot = root; w.BossChamberCenter = lab.TransformPoint(center);
             var wallM = Lit("chamber_violet", new Color(0.22f, 0.10f, 0.32f), 0.4f, 0f, new Color(0.10f, 0.03f, 0.18f));
-            for (int i = 0; i < 24; i++) // anel de caixas (câmara redonda)
-            {
-                float a = i * Mathf.PI * 2f / 24f;
-                if (Mathf.Abs(Mathf.DeltaAngle(a * Mathf.Rad2Deg, 180f)) < 10f) continue; // entrada do túnel (oeste)
-                Prim(PrimitiveType.Cube, "ChamberWall_" + i, root, new Vector3(Mathf.Cos(a) * 22f, Mathf.Sin(a) * 22f, 0f), new Vector3(6f, 6f, cs * 2f), wallM, true, Quaternion.Euler(0f, 0f, a * Mathf.Rad2Deg));
-            }
-            // túnel do fim do labirinto até a câmara
-            Prim(PrimitiveType.Cube, "Tunnel_Ceiling", root, new Vector3(-22f, 5f, 0f), new Vector3(10f, 2f, cs * 2f), wallM, true);
-            Prim(PrimitiveType.Cube, "Tunnel_Floor", root, new Vector3(-22f, -5f, 0f), new Vector3(10f, 2f, cs * 2f), wallM, true);
-            var bubble = Prim(PrimitiveType.Sphere, "PressureBubble", root, Vector3.zero, Vector3.one * 40f, Fresnel("bubble_in", new Color(0.6f, 0.4f, 1f), 0.15f), false);
-            var slime = Prim(PrimitiveType.Sphere, "PROC_boss_slime_cosmico", root, new Vector3(4f, -8f, 0f), new Vector3(10f, 8f, 8f), Fresnel("slime_boss", new Color(0.3f, 1f, 0.45f), 0.8f), true);
+            // túnel do fim do labirinto até a arena (entrada oeste)
+            Prim(PrimitiveType.Cube, "Tunnel_Ceiling", root, new Vector3(-24.5f, 5.5f, 0f), new Vector3(7f, 2f, cs * 2f), wallM, true);
+            Prim(PrimitiveType.Cube, "Tunnel_Floor", root, new Vector3(-24.5f, -5.5f, 0f), new Vector3(7f, 2f, cs * 2f), wallM, true);
+            BuildGlobArena(w, root);
+            var slime = BuildGlobPlaceholder(root, new Vector3(GlobKingFight.HomeX, GlobKingFight.HomeY, 0f));
             w.CosmicSlime = slime.transform;
-            w.PlaceholderLog.Add("boss_slime_cosmico: procedural");
+            w.PlaceholderLog.Add("boss_rei_glob: procedural (silhueta do Video_04: gigante cristalino ciano/violeta)");
             var key = Prim(PrimitiveType.Cube, "Slime_HeldKey3", slime.transform, new Vector3(0f, 0.1f, 0f), Vector3.one * 0.12f, Gold(true), false);
-            var crysPos = new[] { new Vector3(-15f, 10f, 0f), new Vector3(15f, 10f, 0f), new Vector3(-16f, -10f, 0f), new Vector3(16f, -10f, 0f) };
+            var crysPos = new[] { new Vector3(-13f, 9.5f, 0f), new Vector3(8f, 9.5f, 0f), new Vector3(-6f, -5.6f, 0f), new Vector3(6.5f, -3.2f, 0f) }; // sobre as plataformas da arte
             for (int i = 0; i < 4; i++)
             {
                 var c = SlotOrPrim(w, "abismo_cristal_ressonante", root, root.TransformPoint(crysPos[i]), 3.2f, PrimitiveType.Capsule, new Vector3(1.2f, 1.6f, 1.2f), Crystal("reson", new Color(0.4f, 0.1f, 0.5f), new Color(1.6f, 0.4f, 2.2f)));
@@ -750,6 +744,102 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Interact(c, "slime_crystal_" + i, VmInteractKind.SlimeCrystal, 3.2f, i);
             }
             var l = new GameObject("Chamber_Light").AddComponent<Light>(); l.transform.SetParent(root, false); l.transform.localPosition = new Vector3(0f, 0f, -8f); l.type = LightType.Point; l.range = 50f; l.intensity = 4f; l.color = new Color(0.7f, 0.4f, 1f);
+        }
+
+        // ------------------------------------------------------------------ Arena 2.5D do Rei Glob (arte glob_ref do Mayke)
+        /// <summary>Plataformas de destroços (colisores reais) casadas com as bordas da arte do meio (x0, x1, topo, espessura) em coordenadas da arena.</summary>
+        public static readonly float[][] GlobLedges =
+        {
+            new[] { -16f, -9f, 2.3f, 0.8f }, new[] { -12.5f, -6f, -0.6f, 0.8f }, new[] { -9.5f, -2.5f, 5.2f, 0.7f }, new[] { 3f, 10f, -4f, 0.8f },
+            new[] { -9f, 1f, -6.4f, 1.2f }, new[] { -21f, -16f, -4.5f, 6.5f } // laje do fundo + pilha de sucata à esquerda
+        };
+        public const float GlobMidZ = 1.5f, GlobFarZ = 60f, GlobFgZ = -5f;
+
+        private static void BuildGlobArena(VaelMoraWorld w, Transform root)
+        {
+            float fl = GlobKingFight.FloorY, ce = GlobKingFight.CeilY;
+            Hidden(Prim(PrimitiveType.Cube, "Glob_Floor", root, new Vector3(1f, fl - 1f, 0f), new Vector3(52f, 2f, 8f), null, true));
+            Hidden(Prim(PrimitiveType.Cube, "Glob_Ceiling", root, new Vector3(1f, ce + 1f, 0f), new Vector3(52f, 2f, 8f), null, true));
+            Hidden(Prim(PrimitiveType.Cube, "Glob_WallW_Top", root, new Vector3(-22f, (4.5f + ce) * 0.5f, 0f), new Vector3(2f, ce - 4.5f, 8f), null, true));
+            Hidden(Prim(PrimitiveType.Cube, "Glob_WallW_Bottom", root, new Vector3(-22f, (fl - 4.5f) * 0.5f, 0f), new Vector3(2f, -4.5f - fl, 8f), null, true));
+            Hidden(Prim(PrimitiveType.Cube, "Glob_CaveRock_E", root, new Vector3(GlobKingFight.MaxX + 3.5f, 1f, 0f), new Vector3(7f, 28f, 8f), null, true));
+            for (int i = 0; i < GlobLedges.Length; i++)
+            {
+                var l = GlobLedges[i];
+                Hidden(Prim(PrimitiveType.Cube, "Glob_WreckLedge_" + i, root, new Vector3((l[0] + l[1]) * 0.5f, l[2] - l[3] * 0.5f, 0f), new Vector3(l[1] - l[0], l[3], 6f), null, true));
+            }
+            // camadas de paralaxe (perspectiva real: fundo longe anda menos que a frente)
+            EnvPlane(root, "Glob_BG_Far", "glob_bg_far", new Vector3(3f, 4f, GlobFarZ), new Vector2(160f, 89f), true);
+            EnvPlane(root, "Glob_BG_Mid", "glob_bg_mid", new Vector3(1f, 0.6f, GlobMidZ), new Vector2(48f, 26.8f), false);
+            EnvPlane(root, "Glob_FG", "glob_fg", new Vector3(1f, -1f, GlobFgZ), new Vector2(54f, 30.2f), false);
+            // raios de deus + bolhas subindo
+            for (int i = 0; i < 4; i++)
+            {
+                var r = EnvPlane(root, "Glob_GodRay_" + i, "glob_godray", new Vector3(-12f + i * 8.5f, 4f, 8f + i * 3f), new Vector2(7f + i, 30f), false, 1f, new Color(0.45f, 0.95f, 0.9f) * 0.55f);
+                r.transform.localRotation = Quaternion.Euler(0f, 0f, -14f + i * 4f);
+            }
+            var bub = new GameObject("Glob_DriftingBubbles"); bub.transform.SetParent(root, false); bub.transform.localPosition = new Vector3(0f, fl + 0.5f, 3f);
+            var ps = bub.AddComponent<ParticleSystem>();
+            var main = ps.main; main.startLifetime = 9f; main.startSpeed = 2.4f; main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.35f);
+            main.startColor = new Color(0.7f, 1f, 0.95f, 0.55f); main.maxParticles = 220; main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var em = ps.emission; em.rateOverTime = 22f;
+            var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(44f, 0.5f, 6f);
+            bub.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+            var noise = ps.noise; noise.enabled = true; noise.strength = 0.4f; noise.frequency = 0.3f;
+            bub.GetComponent<ParticleSystemRenderer>().sharedMaterial = Transparent("bubble", new Color(0.8f, 1f, 0.95f, 0.5f), new Color(0.3f, 0.6f, 0.5f));
+            var l2 = new GameObject("Glob_TealFill").AddComponent<Light>(); l2.transform.SetParent(root, false); l2.transform.localPosition = new Vector3(0f, 10f, -10f);
+            l2.type = LightType.Point; l2.range = 60f; l2.intensity = 3f; l2.color = new Color(0.35f, 0.9f, 0.85f);
+            w.PlaceholderLog.Add("arena_rei_glob: 2.5D (glob_ref far/mid/fg + colisores das plataformas)");
+        }
+
+        private static void Hidden(GameObject go) { var r = go.GetComponent<Renderer>(); if (r != null) r.enabled = false; }
+
+        private static Mesh _envQuad;
+        private static GameObject EnvPlane(Transform parent, string name, string tex, Vector3 pos, Vector2 size, bool opaque, float additive = 0f, Color? tint = null)
+        {
+            if (_envQuad == null)
+            {
+                _envQuad = new Mesh { name = "glob_env_quad" };
+                _envQuad.vertices = new[] { new Vector3(-0.5f, -0.5f, 0), new Vector3(0.5f, -0.5f, 0), new Vector3(0.5f, 0.5f, 0), new Vector3(-0.5f, 0.5f, 0) };
+                _envQuad.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
+                _envQuad.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+                _envQuad.triangles = new[] { 0, 2, 1, 0, 3, 2 }; _envQuad.RecalculateBounds();
+            }
+            var go = new GameObject(name); go.transform.SetParent(parent, false); go.transform.localPosition = pos; go.transform.localScale = new Vector3(size.x, size.y, 1f);
+            go.AddComponent<MeshFilter>().sharedMesh = _envQuad;
+            var sh = Shader.Find("PlanetDiscover/VFX/TreeSprite");
+            var t = Resources.Load<Texture2D>("Textures/Env/Glob/" + tex);
+            var m = new Material(sh != null ? sh : Shader.Find("Sprites/Default")) { name = "VM_env_" + tex };
+            if (t != null) m.SetTexture("_MainTex", t);
+            m.SetColor("_TintColor", tint ?? Color.white); m.SetFloat("_Intensity", 1f); m.SetFloat("_Peak", 4f); m.SetFloat("_Additive", additive); m.SetFloat("_Fade", 1f); m.SetFloat("_UVScale", 1f);
+            m.renderQueue = opaque ? 2980 : (pos.z < 0f ? 3100 : (additive > 0f ? 2995 : 2990)); // fundo → meio → (jogo/VFX 3000+) → frente
+            go.AddComponent<MeshRenderer>().sharedMaterial = m;
+            return go;
+        }
+
+        /// <summary>Placeholder do Rei Glob na silhueta do Video_04_GlobForma12x: gigante cristalino ciano/violeta, núcleo no peito, espinhos de cristal.</summary>
+        private static GameObject BuildGlobPlaceholder(Transform parent, Vector3 localPos)
+        {
+            var body = Lit("glob_body_solid", new Color(0.12f, 0.55f, 0.65f), 0.9f, 0f, new Color(0.15f, 0.9f, 1.1f));
+            var g = Prim(PrimitiveType.Sphere, "PROC_boss_rei_glob", parent, localPos, new Vector3(7f, 7f, 5f), body, true);
+            var cy = Crystal("glob_crystal", new Color(0.35f, 0.8f, 1f), new Color(0.8f, 2.2f, 2.6f));
+            var vi = Crystal("glob_crystal_violet", new Color(0.55f, 0.3f, 0.95f), new Color(1.4f, 0.6f, 2.6f));
+            var core = Lit("glob_core", new Color(0.8f, 1f, 1f), 0.9f, 0f, new Color(1.8f, 3f, 3.2f));
+            var t = g.transform; // filhos em coordenadas do corpo (esfera unitária)
+            Prim(PrimitiveType.Sphere, "Head", t, new Vector3(0f, 0.62f, -0.05f), new Vector3(0.42f, 0.36f, 0.5f), body, false);
+            Prim(PrimitiveType.Sphere, "ChestCore", t, new Vector3(0f, 0.1f, -0.42f), new Vector3(0.28f, 0.3f, 0.2f), core, false);
+            Prim(PrimitiveType.Sphere, "HeadCore", t, new Vector3(0f, 0.66f, -0.28f), new Vector3(0.14f, 0.12f, 0.1f), core, false);
+            Prim(PrimitiveType.Capsule, "Arm_L", t, new Vector3(-0.62f, -0.05f, -0.1f), new Vector3(0.26f, 0.42f, 0.26f), body, false, Quaternion.Euler(0f, 0f, -28f));
+            Prim(PrimitiveType.Capsule, "Arm_R", t, new Vector3(0.62f, -0.05f, -0.1f), new Vector3(0.26f, 0.42f, 0.26f), body, false, Quaternion.Euler(0f, 0f, 28f));
+            var rnd = new System.Random(9);
+            for (int i = 0; i < 26; i++)
+            {
+                float a = (float)(rnd.NextDouble() * Mathf.PI * 2f), up = (float)rnd.NextDouble() * 0.9f - 0.1f;
+                var p = new Vector3(Mathf.Cos(a) * 0.48f, up, Mathf.Sin(a) * 0.3f);
+                Prim(PrimitiveType.Cube, "Spike_" + i, t, p, new Vector3(0.07f, 0.22f + (float)rnd.NextDouble() * 0.18f, 0.07f), i % 3 == 0 ? vi : cy, false,
+                    Quaternion.LookRotation(p.normalized + Vector3.up * 0.4f) * Quaternion.Euler(90f, 0f, 0f));
+            }
+            return g;
         }
 
         // ------------------------------------------------------------------ Arena do Guardião do Cristal (layout jogável, greybox)
