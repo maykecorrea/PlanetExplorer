@@ -83,6 +83,28 @@ namespace PlanetDiscover.Editor
         }
 
         /// <summary>
+        /// Arma embutida solta na raiz (iron_general e rift_reaper): vira filha do osso da mão, com a pega autorada em
+        /// PlanetDiscover.Presentation.MonsterEmbeddedWeaponGrips. As curvas antigas dos clipes no caminho da raiz ficam sem alvo.
+        /// </summary>
+        private void OnPostprocessModel(GameObject root)
+        {
+            string norm = assetPath.Replace("\\", "/");
+            if (!norm.StartsWith(MonsterModelsFolder, StringComparison.OrdinalIgnoreCase)) return;
+            string id = System.IO.Path.GetFileNameWithoutExtension(norm);
+            if (!PlanetDiscover.Presentation.MonsterEmbeddedWeaponGrips.TryGet(id, out var g)) return;
+            Transform weapon = root.transform.Find(g.Weapon);
+            Transform hand = PlanetDiscover.Presentation.MonsterEmbeddedWeaponGrips.FindDeep(root.transform, g.HandBone);
+            if (weapon == null || hand == null)
+            {
+                Debug.LogWarning($"[MonsterWeapon] {id}: arma '{g.Weapon}' ou mão '{g.HandBone}' não encontrada");
+                return;
+            }
+            weapon.SetParent(hand, true);
+            weapon.position += root.transform.TransformVector(g.PalmRoot - g.GripRoot);
+            Debug.Log($"[MonsterWeapon] {id}: '{g.Weapon}' presa em {g.HandBone} (pega {g.GripRoot} -> punho {g.PalmRoot})");
+        }
+
+        /// <summary>
         /// Idle autorado: o FBX do clip traz também curvas estáticas dos nós que não são ossos (Armature, RootNode, vazios no lugar
         /// da malha), com a codificação de escala/eixo do Blender, que no modelo do Unity é outra. Ficam só as curvas dos ossos que
         /// formam o esqueleto do modelo (abaixo dos ossos de SkinnedMeshRenderer.bones), casadas pelo nome do osso e regravadas com o caminho

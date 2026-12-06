@@ -146,3 +146,19 @@ Total: 2 protagonistas + 10 lendários + 22 classes + 20 monstros (+2 bosses). F
   - **m6** (lista de 14): 14/14 passam. As 3 falhas são as de combate de sempre: MonsterBlink, FreeRoamArena_HeightAdvantage… e ThreeShowcaseMonsters… (20 vs 3). Todas antigas e iguais em vaelmora, light e locomotion; ver a nota do MonsterBlink.
   - **m8** (18 monstros, medição localToWorld): MonsterAuthoredIdleTests 18/18; CombatSystemOverhaulTests + FFXICombatSystemTests sem falha nova (as mesmas 3 antigas).
   - **Ferramentas de diagnóstico** em docs/monster_idle_pipeline: weights.py, bl_bones.py, MonsterIdleDiag.cs (copiado só na bancada e removido depois) e unity_diag.sh.
+- **Martelo do iron_general e vara do rift_reaper presos na mão (20:55).**
+  - **Antes:** no FBX, as duas armas são malhas soltas na raiz, sem peso nem osso pai. A ação própria de cada uma é estática em todos os clipes. No Blender ficavam paradas ao lado do corpo, a cerca de 0,6 m (martelo) e 1,9 m (vara) da mão (weapon_near.py, weapon_track.py).
+  - **Agora:** `MonsterModelImportPostprocessor.OnPostprocessModel` põe a arma como filha do osso da mão, mantendo a orientação do asset, e translada a pega autorada para o centro do punho. A tabela está em `MonsterEmbeddedWeaponGrips`, com o perfil do cabo medido por weapon_shape.py.
+    - iron_general: martelo em Bone.016, pega no cabo a 0,19 m da ponta.
+    - rift_reaper: vara no fim de Bone.003, pega na haste fina a 0,80 m.
+    - As curvas antigas da arma nos clipes (caminho da raiz) ficam sem alvo. Os FBX não foram reexportados.
+  - **Library que já existe:** precisa reimportar os 2 modelos (o MonsterWeaponGripCapture faz ForceUpdate). Num import do zero o hook já vale.
+  - **Teste MonsterEmbeddedWeaponTests, 2/2 (w1):** em Idle, Idle_Authored, Walk, Attack, Skill, Hit e Death, 13 quadros cada:
+    - arma filha da mão;
+    - nenhum clipe mexe na pose local da arma;
+    - pega a 0,00 cm do punho;
+    - vértice da mão mais próximo da pega a 5,8 cm (iron) e 2,2 cm (rift), limite 8 cm;
+    - a pega acompanha a mão: Attack 70 / 41 cm, Walk 105 / 48 cm, Death 182 / 92 cm.
+  - **Mesma rodada:** MonsterAuthoredIdleTests 18/18.
+  - **Capturas:** /var/tmp/monster_idles/runs/w1/caps, 7 clipes × 4 instantes × frente/lado, e folhas sheet_*_{front,side}.png.
+  - **Aberto:** em arena, MonsterWeaponCatalog também arma ferrum_iron_general (Map → mangual). MonsterWeaponRig.FindHandBone não acha mão em rigs "Bone.0xx" e prende o mangual na raiz. Não mexido aqui.
