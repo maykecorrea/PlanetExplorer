@@ -41,19 +41,100 @@ namespace PlanetDiscover.Editor
 
         public static void Run()
         {
-            _out = Env("PD_CVFX_OUT", "/var/tmp/boss_vfx/caps/after");
+            RunBody(Env("PD_CVFX_OUT", "/var/tmp/boss_vfx/caps/after_art"), procedural: false, exit: true);
+        }
+
+        /// <summary>Play Mode (DisableDomainReload). Mesma cena e shots; use PD_CVFX_OUT.</summary>
+        public static void RunPlay()
+        {
+            EditorSettings.enterPlayModeOptionsEnabled = true;
+            EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload | EnterPlayModeOptions.DisableSceneReload;
+            if (EditorApplication.isPlaying)
+            {
+                RunBody(Env("PD_CVFX_OUT", "/var/tmp/boss_vfx/caps/after_art_play"), procedural: false, exit: true);
+                return;
+            }
+            EditorApplication.playModeStateChanged += s =>
+            {
+                if (s != PlayModeStateChange.EnteredPlayMode) return;
+                RunBody(Env("PD_CVFX_OUT", "/var/tmp/boss_vfx/caps/after_art_play"), procedural: false, exit: true);
+            };
+            EditorApplication.EnterPlaymode();
+        }
+
+        /// <summary>Um único lock em Edit Mode: procedural ("antes") e arte Flow ("depois").</summary>
+        public static void RunCompare()
+        {
             int code = 0;
             try
             {
-                Directory.CreateDirectory(_out);
                 SetupArena();
-                CapSpecial();
-                File.WriteAllText(Path.Combine(_out, "capture_log.txt"), Log.ToString());
+                string root = Env("PD_CVFX_OUT", "/var/tmp/boss_vfx/caps/flow_compare");
+                RunPass(Path.Combine(root, "before_proc"), procedural: true);
+                CleanupSpawned();
+                RunPass(Path.Combine(root, "after_art"), procedural: false);
+                Debug.Log("[ColossoVfxCap] compare OK\n" + Log);
+            }
+            catch (Exception ex) { Debug.LogException(ex); code = 1; try { File.WriteAllText(Path.Combine(Env("PD_CVFX_OUT", "/var/tmp/boss_vfx/caps/flow_compare"), "capture_log.txt"), Log + "\n" + ex); } catch { } }
+            finally { CleanupSpawned(); }
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        /// <summary>Um único lock: procedural ("antes") e arte Flow ("depois"), em Play Mode.</summary>
+        public static void RunPlayCompare()
+        {
+            EditorSettings.enterPlayModeOptionsEnabled = true;
+            EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload | EnterPlayModeOptions.DisableSceneReload;
+            void Go()
+            {
+                int code = 0;
+                try
+                {
+                    SetupArena();
+                    string root = Env("PD_CVFX_OUT", "/var/tmp/boss_vfx/caps/flow_compare");
+                    RunPass(Path.Combine(root, "before_proc"), procedural: true);
+                    CleanupSpawned();
+                    RunPass(Path.Combine(root, "after_art"), procedural: false);
+                    Debug.Log("[ColossoVfxCap] compare OK\n" + Log);
+                }
+                catch (Exception ex) { Debug.LogException(ex); code = 1; try { File.WriteAllText(Path.Combine(Env("PD_CVFX_OUT", "/var/tmp/boss_vfx/caps/flow_compare"), "capture_log.txt"), Log + "\n" + ex); } catch { } }
+                finally { CleanupSpawned(); }
+                if (Application.isBatchMode) EditorApplication.Exit(code);
+            }
+            if (EditorApplication.isPlaying) { Go(); return; }
+            EditorApplication.playModeStateChanged += s => { if (s == PlayModeStateChange.EnteredPlayMode) Go(); };
+            EditorApplication.EnterPlaymode();
+        }
+
+        private static void RunBody(string outDir, bool procedural, bool exit)
+        {
+            int code = 0;
+            try
+            {
+                SetupArena();
+                RunPass(outDir, procedural);
                 Debug.Log("[ColossoVfxCap] OK\n" + Log);
             }
-            catch (Exception ex) { Debug.LogException(ex); code = 1; try { File.WriteAllText(Path.Combine(_out, "capture_log.txt"), Log + "\n" + ex); } catch { } }
-            finally { foreach (var o in Spawned) if (o != null) UnityEngine.Object.DestroyImmediate(o); }
-            if (Application.isBatchMode) EditorApplication.Exit(code);
+            catch (Exception ex) { Debug.LogException(ex); code = 1; try { File.WriteAllText(Path.Combine(outDir, "capture_log.txt"), Log + "\n" + ex); } catch { } }
+            finally { CleanupSpawned(); }
+            if (exit && Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        private static void RunPass(string outDir, bool procedural)
+        {
+            _out = outDir;
+            Directory.CreateDirectory(_out);
+            Log.AppendLine("pass out=" + _out + " procedural=" + procedural + " playing=" + Application.isPlaying);
+            ColossoPowerVfx.ForceProcedural = procedural;
+            CapSpecial();
+            File.WriteAllText(Path.Combine(_out, "capture_log.txt"), Log.ToString());
+        }
+
+        private static void CleanupSpawned()
+        {
+            foreach (var o in Spawned) if (o != null) UnityEngine.Object.DestroyImmediate(o);
+            Spawned.Clear();
+            ColossoPowerVfx.ForceProcedural = false;
         }
 
         private static string Env(string k, string d) { var v = Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
@@ -164,7 +245,15 @@ namespace PlanetDiscover.Editor
             var marks = new[] { (0.30f, "01_charge_start"), (1.00f, "02_charge_mid"), (1.62f, "03_charge_late"), (1.92f, "04_hold_anticipation") };
             int mi = 0;
             bool detonated = false; float sinceBoom = 0f;
-            var post = new[] { (0.06f, "05_impact_burst"), (0.22f, "06_impact_shockwave"), (0.9f, "07_aftermath_dust"), (2.6f, "08_aftermath_cracks_cooling") };
+            var post = new[] {
+                (0.04f, "05_impact_burst_small"),
+                (0.12f, "05b_impact_burst_mid"),
+                (0.20f, "05c_impact_burst_prefull"),
+                (0.30f, "05d_impact_burst_full"),
+                (0.42f, "06_impact_shockwave"),
+                (0.9f, "07_aftermath_dust"),
+                (2.6f, "08_aftermath_cracks_cooling")
+            };
             int pi = 0;
             const float dt = 1f / 30f;
             for (int guard = 0; guard < 400; guard++)

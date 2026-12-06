@@ -27,12 +27,33 @@ namespace PlanetDiscover.Presentation
         public const float DecalHalfHeightMeters = 2.4f;
         /// <summary>Escala do raio externo do anel de choque em relação ao raio de dano. 1 = termina exatamente na borda.</summary>
         public const float ShockwaveOuterRadiusFactor = 1f;
+        /// <summary>Vida do estouro 10→11→11b→12 (s). O recorte UV r=1 coincide com o raio de dano.</summary>
+        public const float BurstLifetimeSeconds = 0.55f;
         public const string TextureDir = "Textures/VFX/Colosso/";
         public const string TexTelegraphRunes = "colosso_telegraph_runes";
+        public const string TexTelegraphRingOuter = "colosso_telegraph_ring_outer";
+        public const string TexTelegraphSigilInner = "colosso_telegraph_sigil_inner";
         public const string TexEnergySwirl = "colosso_energy_swirl";
         public const string TexGroundCracks = "colosso_ground_cracks";
+        public const string TexGroundCracksSpark = "colosso_ground_cracks_spark";
+        public const string TexGroundCracksSmall = "colosso_ground_cracks_small";
+        public const string TexGroundCracksOverflow = "colosso_ground_cracks_overflow";
+        public const string TexGroundCracksAftermath = "colosso_ground_cracks_aftermath";
         public const string TexImpactBurst = "colosso_impact_burst";
+        public const string TexImpactBurstSmall = "colosso_impact_burst_small";
+        public const string TexImpactBurstMid = "colosso_impact_burst_mid";
+        public const string TexImpactBurstPrefull = "colosso_impact_burst_prefull";
+        public const string TexImpactBurstFull = "colosso_impact_burst_full";
         public const string ShaderDir = "Shaders/VFX/Colosso/";
+        /// <summary>Slots de arte do Flow usados em runtime (11b substitui a 01 no impacto; 1b/1c ainda podem chegar).</summary>
+        public static readonly string[] FlowArtSlots =
+        {
+            TexTelegraphRunes, TexTelegraphRingOuter, TexTelegraphSigilInner, TexEnergySwirl,
+            TexGroundCracksSpark, TexGroundCracksSmall, TexGroundCracks, TexGroundCracksOverflow, TexGroundCracksAftermath,
+            TexImpactBurstSmall, TexImpactBurstMid, TexImpactBurstPrefull, TexImpactBurstFull, TexImpactBurst
+        };
+        /// <summary>Se true, ignora os slots de arte e usa só o procedural (captura "antes").</summary>
+        public static bool ForceProcedural;
 
         public enum Phase { Idle, Charging, Hold, Dissipating }
 
@@ -164,9 +185,15 @@ namespace PlanetDiscover.Presentation
             inst.Radius = radius;
             inst.Root.position = center;
             inst.Root.gameObject.SetActive(true);
-            inst.Cracks.transform.localScale = new Vector3(radius * 1.7f, DecalHalfHeightMeters * 2f, radius * 1.7f);
+            // escala 2R: UV r=1 e o recorte do decal coincidem com o raio de dano (7,5 m)
+            SetDecalScale(inst.Cracks.transform, radius);
             inst.Cracks.transform.localRotation = Quaternion.Euler(0f, (float)_rng.NextDouble() * 360f, 0f);
-            if (inst.CrackMat != null) { inst.CrackMat.SetFloat(SeedId, (float)_rng.NextDouble() * 10f); inst.CrackMat.SetFloat(RadiusId, radius * 0.85f); }
+            if (inst.CrackMat != null)
+            {
+                inst.CrackMat.SetFloat(SeedId, (float)_rng.NextDouble() * 10f);
+                inst.CrackMat.SetFloat(RadiusId, radius);
+                inst.CrackMat.SetFloat("_CrackAge", 0f);
+            }
             _liveImpacts.Add(inst);
 
             if (pk > 0f)
@@ -200,6 +227,8 @@ namespace PlanetDiscover.Presentation
             {
                 _telegraphMat.SetFloat("_Mode", 0f);
                 ApplyTex(_telegraphMat, "_RuneTex", "_UseRuneTex", TexTelegraphRunes, TextureWrapMode.Clamp);
+                ApplyTex(_telegraphMat, "_OuterTex", "_UseOuterTex", TexTelegraphRingOuter, TextureWrapMode.Clamp);
+                ApplyTex(_telegraphMat, "_SigilTex", "_UseSigilTex", TexTelegraphSigilInner, TextureWrapMode.Clamp);
             }
             _telegraph = MeshObj("Telegraph_RunicCircle", _chargeRoot, _cubeMesh, _telegraphMat);
             SetDecalScale(_telegraph.transform, _radius);
@@ -327,7 +356,19 @@ namespace PlanetDiscover.Presentation
             i.Root = new GameObject("Impact_" + _impactPool.CreatedCount).transform;
             i.Root.SetParent(transform, false);
             i.CrackMat = NewMat("PD_ColossoGroundDecal", "PlanetDiscover/VFX/ColossoGroundDecal", "ColossoCracks");
-            if (i.CrackMat != null) { i.CrackMat.SetFloat("_Mode", 1f); ApplyTex(i.CrackMat, "_CrackTex", "_UseCrackTex", TexGroundCracks, TextureWrapMode.Clamp); i.CrackMat.renderQueue = 2995; }
+            if (i.CrackMat != null)
+            {
+                i.CrackMat.SetFloat("_Mode", 1f);
+                ApplyTex(i.CrackMat, "_CrackTex", "_UseCrackTex", TexGroundCracks, TextureWrapMode.Clamp);
+                ApplyTex(i.CrackMat, "_CrackSpark", "_UseCrackSpark", TexGroundCracksSpark, TextureWrapMode.Clamp);
+                ApplyTex(i.CrackMat, "_CrackSmall", "_UseCrackSmall", TexGroundCracksSmall, TextureWrapMode.Clamp);
+                ApplyTex(i.CrackMat, "_CrackOverflow", "_UseCrackOverflow", TexGroundCracksOverflow, TextureWrapMode.Clamp);
+                ApplyTex(i.CrackMat, "_CrackAftermath", "_UseCrackAftermath", TexGroundCracksAftermath, TextureWrapMode.Clamp);
+                bool seq = !ForceProcedural && LoadSlot(TexGroundCracksSpark) != null && LoadSlot(TexGroundCracksSmall) != null
+                    && LoadSlot(TexGroundCracks) != null && LoadSlot(TexGroundCracksOverflow) != null;
+                i.CrackMat.SetFloat("_UseCrackSeq", seq ? 1f : 0f);
+                i.CrackMat.renderQueue = 2995;
+            }
             i.Cracks = MeshObj("Decal_RadialCracks", i.Root, _cubeMesh, i.CrackMat);
             i.RingAMat = ParticleMat("ColossoShockRingA", 2f, new Color(3.0f, 0.7f, 2.8f), true);
             i.RingA = MeshObj("ShockwaveRing", i.Root, _ringMesh, i.RingAMat).transform;
@@ -335,9 +376,28 @@ namespace PlanetDiscover.Presentation
             i.RingBMat = ParticleMat("ColossoShockRingB", 2f, new Color(1.2f, 1.6f, 2.6f), true);
             i.RingB = MeshObj("ShockwaveRingInner", i.Root, _ringMesh, i.RingBMat).transform;
             i.RingB.localPosition = Vector3.up * 0.2f;
-            var burstTex = LoadSlot(TexImpactBurst);
-            i.BurstMat = ParticleMat("ColossoImpactBurst", burstTex != null ? 0f : 6f, new Color(1.9f, 0.45f, 1.9f), true);
-            if (burstTex != null && i.BurstMat != null) { burstTex.wrapMode = TextureWrapMode.Clamp; i.BurstMat.SetTexture("_MainTex", burstTex); }
+            bool burstSeq = !ForceProcedural
+                && LoadSlot(TexImpactBurstSmall) != null && LoadSlot(TexImpactBurstMid) != null
+                && LoadSlot(TexImpactBurstPrefull) != null && LoadSlot(TexImpactBurstFull) != null;
+            var burstTex = ForceProcedural ? null : (LoadSlot(TexImpactBurstPrefull) ?? LoadSlot(TexImpactBurst));
+            i.BurstMat = ParticleMat("ColossoImpactBurst", burstSeq ? 8f : (burstTex != null ? 0f : 6f), new Color(1.9f, 0.45f, 1.9f), true);
+            if (i.BurstMat != null)
+            {
+                if (burstSeq)
+                {
+                    ApplyTex(i.BurstMat, "_BurstTex0", "_UseBurstSeq", TexImpactBurstSmall, TextureWrapMode.Clamp);
+                    ApplyTex(i.BurstMat, "_BurstTex1", "_UseBurstSeq", TexImpactBurstMid, TextureWrapMode.Clamp);
+                    ApplyTex(i.BurstMat, "_BurstTex2", "_UseBurstSeq", TexImpactBurstPrefull, TextureWrapMode.Clamp);
+                    ApplyTex(i.BurstMat, "_BurstTex3", "_UseBurstSeq", TexImpactBurstFull, TextureWrapMode.Clamp);
+                    i.BurstMat.SetFloat("_UseBurstSeq", 1f);
+                }
+                else if (burstTex != null)
+                {
+                    burstTex.wrapMode = TextureWrapMode.Clamp;
+                    i.BurstMat.SetTexture("_MainTex", burstTex);
+                    i.BurstMat.SetFloat("_UseBurstSeq", 0f);
+                }
+            }
             i.BurstQuad = MeshObj("ImpactBurst", i.Root, _quadMesh, i.BurstMat).transform;
             var lg = new GameObject("ImpactFlash");
             lg.transform.SetParent(i.Root, false);
@@ -506,21 +566,27 @@ namespace PlanetDiscover.Presentation
                 float rB = Mathf.Lerp(0.5f, R * 0.72f, eb);
                 i.RingB.localScale = new Vector3(rB, 1f, rB);
                 if (i.RingBMat != null) { i.RingBMat.SetFloat(FadeId, (1f - pb) * 0.8f); i.RingBMat.SetFloat(ProgressId, pb); }
-                // estouro billboard
-                float pq = Mathf.Clamp01(a / 0.38f);
+                // estouro billboard: escala pico 2R (diâmetro = 15 m) para UV r=1 = raio de dano; giro leve da espiral
+                float pq = Mathf.Clamp01(a / BurstLifetimeSeconds);
                 i.BurstQuad.gameObject.SetActive(pq < 1f);
                 i.BurstQuad.localPosition = Vector3.up * 1.2f;
-                i.BurstQuad.localScale = Vector3.one * Mathf.Lerp(2.5f, R * 1.6f, 1f - (1f - pq) * (1f - pq));
+                i.BurstQuad.localScale = Vector3.one * Mathf.Lerp(R * 1.72f, R * 2f, 1f - (1f - pq) * (1f - pq));
                 if (cam != null) i.BurstQuad.rotation = Quaternion.LookRotation(i.BurstQuad.position - cam.transform.position, cam.transform.up);
-                if (i.BurstMat != null) { i.BurstMat.SetFloat(FadeId, 1f - pq * pq); i.BurstMat.SetFloat(ProgressId, pq); }
+                if (i.BurstMat != null)
+                {
+                    i.BurstMat.SetFloat(FadeId, 1f - pq * pq);
+                    i.BurstMat.SetFloat(ProgressId, pq);
+                    i.BurstMat.SetFloat("_BurstAge", a);
+                    i.BurstMat.SetFloat("_BurstSpin", a * 0.55f);
+                }
                 // flash
                 float pf = Mathf.Clamp01(a / 0.5f);
                 i.Flash.range = R * 3.4f;
                 i.Flash.intensity = 70f * (1f - pf) * (1f - pf);
                 i.Flash.enabled = pf < 1f;
-                // rachaduras: brasa forte e depois esfria e some
+                // rachaduras: crescimento 04→06→02+07 e aftermath 08; brasa esfria e some
                 float fade = a < 0.7f ? 1f : 1f - Mathf.Clamp01((a - 0.7f) / (ImpactLifetimeSeconds - 0.7f));
-                if (i.CrackMat != null) i.CrackMat.SetFloat(FadeId, fade);
+                if (i.CrackMat != null) { i.CrackMat.SetFloat(FadeId, fade); i.CrackMat.SetFloat("_CrackAge", a); }
                 if (a >= ImpactLifetimeSeconds)
                 {
                     _liveImpacts.RemoveAt(n);
@@ -620,6 +686,7 @@ namespace PlanetDiscover.Presentation
 
         private static void ApplyTex(Material m, string texProp, string useProp, string slot, TextureWrapMode wrap)
         {
+            if (ForceProcedural) { m.SetFloat(useProp, 0f); return; }
             var t = LoadSlot(slot);
             if (t != null) { t.wrapMode = wrap; m.SetTexture(texProp, t); m.SetFloat(useProp, 1f); }
             else m.SetFloat(useProp, 0f);

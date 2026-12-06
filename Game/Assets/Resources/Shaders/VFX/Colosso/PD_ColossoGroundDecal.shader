@@ -16,8 +16,22 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
         [HDR] _ColorHot ("Quente (HDR)", Color) = (3.0, 1.3, 3.1, 1)
         _RuneTex ("Runas (Flow, preto = vazio)", 2D) = "black" {}
         _UseRuneTex ("Usar arte de runas", Float) = 0
-        _CrackTex ("Rachaduras (Flow, preto = vazio)", 2D) = "black" {}
+        _OuterTex ("Anel externo (1b ou recorte da 09)", 2D) = "black" {}
+        _UseOuterTex ("Usar anel externo", Float) = 0
+        _SigilTex ("Selo central (1c ou recorte da 09)", 2D) = "black" {}
+        _UseSigilTex ("Usar selo central", Float) = 0
+        _CrackTex ("Rachaduras cheias (02)", 2D) = "black" {}
         _UseCrackTex ("Usar arte de rachaduras", Float) = 0
+        _CrackSpark ("Faísca (04)", 2D) = "black" {}
+        _UseCrackSpark ("Usar faísca", Float) = 0
+        _CrackSmall ("Rachadura pequena (06)", 2D) = "black" {}
+        _UseCrackSmall ("Usar pequena", Float) = 0
+        _CrackOverflow ("Transbordo (07, recorte 7,5 m)", 2D) = "black" {}
+        _UseCrackOverflow ("Usar transbordo", Float) = 0
+        _CrackAftermath ("Pós-impacto centro vazio (08)", 2D) = "black" {}
+        _UseCrackAftermath ("Usar aftermath", Float) = 0
+        _UseCrackSeq ("Sequência 04-06-02-07-08", Float) = 0
+        _CrackAge ("Idade das rachaduras (s)", Float) = 0
         _Progress ("Preenchimento 0..1", Range(0, 1)) = 0
         _Hold ("Hold/antecipação 0..1", Range(0, 1)) = 0
         _Fade ("Fade 0..1", Range(0, 1)) = 1
@@ -44,11 +58,19 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
             #include "ColossoVfxCommon.hlsl"
 
             TEXTURE2D(_RuneTex); SAMPLER(sampler_RuneTex);
+            TEXTURE2D(_OuterTex); SAMPLER(sampler_OuterTex);
+            TEXTURE2D(_SigilTex); SAMPLER(sampler_SigilTex);
             TEXTURE2D(_CrackTex); SAMPLER(sampler_CrackTex);
+            TEXTURE2D(_CrackSpark); SAMPLER(sampler_CrackSpark);
+            TEXTURE2D(_CrackSmall); SAMPLER(sampler_CrackSmall);
+            TEXTURE2D(_CrackOverflow); SAMPLER(sampler_CrackOverflow);
+            TEXTURE2D(_CrackAftermath); SAMPLER(sampler_CrackAftermath);
             CBUFFER_START(UnityPerMaterial)
                 float _Mode; float _RadiusM;
                 half4 _ColorA; half4 _ColorB; half4 _ColorHot;
-                float _UseRuneTex; float _UseCrackTex;
+                float _UseRuneTex; float _UseOuterTex; float _UseSigilTex;
+                float _UseCrackTex; float _UseCrackSpark; float _UseCrackSmall; float _UseCrackOverflow; float _UseCrackAftermath;
+                float _UseCrackSeq; float _CrackAge;
                 float _Progress; float _Hold; float _Fade; float _Seed; float _Intensity;
                 float4 _RuneTex_ST; float4 _CrackTex_ST;
             CBUFFER_END
@@ -108,16 +130,11 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
                 // marcações (ticks) entre ring2 e a borda
                 float tickN = floor(6.2831853 * R / 0.45);
                 float tick = step(0.55, frac(a01 * tickN + t * 0.15)) * step(0.16, ed) * step(ed, 0.40);
-                // faixa de runas girando
+                // faixa de runas girando (procedural, só se não houver arte da 09)
                 float bandIn = 0.62, bandOut = 1.50;
                 float runes = 0;
-                float lines;
-                half3 rc = SAMPLE_TEXTURE2D_LOD(_RuneTex, sampler_RuneTex, Rot(p * 0.5, t * 0.05) + 0.5, 0).rgb;
-                if (_UseRuneTex > 0.5)
-                {
-                    lines = saturate(CLuma(rc) * 1.6);
-                }
-                else
+                float lines = 0;
+                if (_UseRuneTex <= 0.5)
                 {
                     if (ed > bandIn && ed < bandOut)
                     {
@@ -158,12 +175,56 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
                 half3 col = (half3)_ColorB.rgb * fillE
                           + (half3)_ColorA.rgb * (lineI * 0.8 + frontLine * 1.6)
                           + (half3)lerp(_ColorA.rgb, _ColorHot.rgb, 0.45) * rimI;
-                // núcleo do hold: tudo esquenta para branco-rosado e estroboscópio rápido
+
+                if (_UseRuneTex > 0.5)
+                {
+                    // 3 camadas da 09 (ou 1b/1c quando chegarem): anel externo, anel médio, selo.
+                    // Giram em sentidos/velocidades diferentes e acendem em tempos diferentes (fora → dentro).
+                    float2 uvO = Rot(p * 0.5,  t * 0.12) + 0.5;
+                    float2 uvM = Rot(p * 0.5, -t * 0.22) + 0.5;
+                    float2 uvI = Rot(p * 0.5,  t * 0.40) + 0.5;
+                    half4 o4 = _UseOuterTex > 0.5 ? SAMPLE_TEXTURE2D_LOD(_OuterTex, sampler_OuterTex, uvO, 0)
+                                                  : SAMPLE_TEXTURE2D_LOD(_RuneTex, sampler_RuneTex, uvO, 0);
+                    half4 m4 = SAMPLE_TEXTURE2D_LOD(_RuneTex, sampler_RuneTex, uvM, 0);
+                    half4 i4 = _UseSigilTex > 0.5 ? SAMPLE_TEXTURE2D_LOD(_SigilTex, sampler_SigilTex, uvI, 0)
+                                                  : SAMPLE_TEXTURE2D_LOD(_RuneTex, sampler_RuneTex, uvI, 0);
+                    float mo = _UseOuterTex > 0.5 ? 1.0 : (smoothstep(0.64, 0.69, r) * smoothstep(1.02, 0.97, r));
+                    float mm = smoothstep(0.48, 0.52, r) * smoothstep(0.68, 0.64, r);
+                    float mi = _UseSigilTex > 0.5 ? 1.0 : smoothstep(0.50, 0.46, r);
+                    float lo = saturate(prog / 0.32);
+                    float lm = saturate((prog - 0.28) / 0.34);
+                    float li = saturate((prog - 0.55) / 0.38);
+                    float fo = lerp(0.25, 1.0, filled);
+                    float wo = CLuma(o4.rgb) * o4.a * mo * lo * fo;
+                    float wm = CLuma(m4.rgb) * m4.a * mm * lm * fo;
+                    float wi = CLuma(i4.rgb) * i4.a * mi * li * fo;
+                    half3 art = (half3)(o4.rgb * wo * 1.8 + m4.rgb * wm * 1.7 + i4.rgb * wi * 1.9);
+                    art *= (half3)_ColorA.rgb * 0.45 + 0.7;
+                    col = (half3)_ColorB.rgb * fillE * 0.45
+                        + art
+                        + (half3)_ColorA.rgb * (frontLine * 1.3)
+                        + (half3)lerp(_ColorA.rgb, _ColorHot.rgb, 0.35) * rimI * 0.85;
+                    // hold: intensifica o magenta, sem estourar para branco
+                    col *= (1.0h + (half)hold * 0.40h);
+                    float artA = saturate(wo + wm + wi);
+                    float alphaA = saturate(0.08 + filled * (0.18 + 0.15 * energy) + artA * 0.55 + rim * 0.4) * (0.45 + 0.55 * prog);
+                    return half4(col * _Intensity, alphaA);
+                }
+
                 float strobe = 0.6 + 0.4 * step(0.5, frac(t * 18.0));
                 col = lerp(col, (half3)_ColorHot.rgb * (lines * 0.6 + rim * 1.3 + filled * 0.06 + rimGlow * 0.35) * strobe, hold * 0.6);
-
                 float alpha = saturate(0.16 + filled * (0.30 + 0.25 * energy) + lines * 0.25 + rim * 0.5) * (0.45 + 0.55 * prog);
                 return half4(col * _Intensity, alpha);
+            }
+
+            half3 SampleCrack(Texture2D tex, SamplerState smp, float2 uv)
+            {
+                half4 c = SAMPLE_TEXTURE2D_LOD(tex, smp, uv, 0);
+                return c.rgb * c.a;
+            }
+            float CrackW(float age, float in0, float in1, float out0, float out1)
+            {
+                return smoothstep(in0, in1, age) * (out1 <= 0.0 ? 1.0 : (1.0 - smoothstep(out0, out1, age)));
             }
 
             half4 Cracks(float2 p, float3 wpos)
@@ -173,8 +234,35 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
                 float rm = r * R;
                 float ang = atan2(p.y, p.x);
                 float fade = saturate(_Fade);
+                float2 uv = p * 0.5 + 0.5;
+                float clip7 = 1.0 - smoothstep(0.96, 1.0, r); // nunca passa de 7,5 m
+                if (_UseCrackSeq > 0.5)
+                {
+                    float age = _CrackAge;
+                    // máscara radial que cresce até o raio de dano
+                    float maskR = 1.0 - pow(1.0 - saturate(age / 0.55), 2.0);
+                    float grow = 1.0 - smoothstep(maskR - 0.08, maskR, r);
+                    float w04 = CrackW(age, 0.00, 0.05, 0.12, 0.28);
+                    float w06 = CrackW(age, 0.08, 0.16, 0.24, 0.42);
+                    float w02 = CrackW(age, 0.18, 0.32, 0.70, 1.40);
+                    float w07 = CrackW(age, 0.22, 0.38, 0.70, 1.40);
+                    float w08 = CrackW(age, 0.50, 1.10, -1.0, -1.0);
+                    half3 c04 = SampleCrack(_CrackSpark, sampler_CrackSpark, uv) * w04 * (1.0 - smoothstep(0.16, 0.24, r));
+                    half3 c06 = SampleCrack(_CrackSmall, sampler_CrackSmall, uv) * w06 * (1.0 - smoothstep(0.30, 0.40, r));
+                    half3 c02 = SampleCrack(_CrackTex, sampler_CrackTex, uv) * w02 * grow;
+                    half3 c07 = SampleCrack(_CrackOverflow, sampler_CrackOverflow, uv) * w07 * grow * clip7;
+                    half3 c08 = SampleCrack(_CrackAftermath, sampler_CrackAftermath, uv) * w08 * grow * clip7;
+                    half3 add = c04 + c06 + c02 + c07 + c08;
+                    float crack = saturate(CLuma(add) * 1.4);
+                    float heat = fade * fade;
+                    half3 col = add * ((half3)_ColorA.rgb * 0.55 + 0.7) * heat
+                              + (half3)_ColorHot.rgb * saturate(crack * 1.4 - 0.7) * 0.25 * heat
+                              + (half3)_ColorB.rgb * exp(-rm * 0.9) * 0.25 * heat;
+                    float scorch = (1.0 - smoothstep(0.15, 0.95, r)) * 0.35 * w08 + crack * 0.45;
+                    return half4(col * _Intensity, saturate(scorch) * fade * clip7);
+                }
                 float crack;
-                half3 cc = SAMPLE_TEXTURE2D_LOD(_CrackTex, sampler_CrackTex, p * 0.5 + 0.5, 0).rgb;
+                half3 cc = SAMPLE_TEXTURE2D_LOD(_CrackTex, sampler_CrackTex, uv, 0).rgb;
                 if (_UseCrackTex > 0.5)
                 {
                     crack = saturate(CLuma(cc) * 1.5);
@@ -200,7 +288,7 @@ Shader "PlanetDiscover/VFX/ColossoGroundDecal"
                     float shatter = CLine(vor, 0.06) * (1.0 - smoothstep(0.18, 0.42, r));
                     crack = saturate(main + branch * 0.8 + shatter);
                 }
-                float edge = 1.0 - smoothstep(0.82, 1.0, r);
+                float edge = (1.0 - smoothstep(0.82, 1.0, r)) * (1.0 - smoothstep(0.96, 1.0, r));
                 float heat = fade * fade;                                    // a brasa esfria antes do escurecimento
                 float core = saturate(crack * 1.6 - 0.6);
                 half3 col = ((half3)_ColorA.rgb * crack * 0.85 + (half3)_ColorHot.rgb * core * 0.3) * heat * edge

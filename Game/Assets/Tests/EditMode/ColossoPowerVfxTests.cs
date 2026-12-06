@@ -128,5 +128,56 @@ namespace PlanetDiscover.Tests
             Assert.That(holdLen, Is.InRange(ColossoPowerVfx.AnticipationHoldSeconds - 0.04f, ColossoPowerVfx.AnticipationHoldSeconds + 0.04f));
             Assert.AreEqual(CrabBossCombatBrain.SpecialOrbDelaySeconds, burstAt, 0.04f, "estouro no instante exato da detonação do Brain");
         }
+
+        [Test]
+        public void Impact_Decal_And_Burst_Match_Damage_Radius()
+        {
+            float R = CrabBossCombatBrain.SpecialOrbRadiusMeters;
+            var brain = new CrabBossCombatBrain(6, 0f, 0f) { ElevationSampler = (x, z) => 0f };
+            _fx = ColossoPowerVfx.Create(brain.SampleElevation);
+            _fx.Burst(Vector3.zero, R, Vector3.zero);
+            var cracks = _fx.transform.Find("Impact_0/Decal_RadialCracks");
+            Assert.IsNotNull(cracks, "decal de rachaduras");
+            Assert.AreEqual(R * 2f, cracks.localScale.x, 1e-3f, "escala 2R: UV r=1 = raio de dano");
+            Assert.AreEqual(R * 2f, cracks.localScale.z, 1e-3f);
+            var burst = _fx.transform.Find("Impact_0/ImpactBurst");
+            Assert.IsNotNull(burst, "quad do estouro");
+            float peak = 0f;
+            for (int i = 0; i < 20; i++)
+            {
+                _fx.Tick(brain.ActiveLightOrb, 0.03f, Vector3.zero);
+                if (burst.gameObject.activeSelf) peak = Mathf.Max(peak, burst.localScale.x);
+            }
+            Assert.LessOrEqual(peak, R * 2f + 1e-3f, "o estouro não pode passar do diâmetro 2R (7,5 m de raio)");
+            Assert.Greater(peak, R * 1.7f, "o estouro cresce até perto de 2R");
+        }
+
+        [Test]
+        public void FlowArt_Slots_Are_Mapped_And_Sequence_Is_11b_Not_01()
+        {
+            Assert.AreEqual("colosso_impact_burst_prefull", ColossoPowerVfx.TexImpactBurstPrefull);
+            Assert.AreEqual("colosso_impact_burst_small", ColossoPowerVfx.TexImpactBurstSmall);
+            Assert.AreEqual("colosso_impact_burst_mid", ColossoPowerVfx.TexImpactBurstMid);
+            Assert.AreEqual("colosso_impact_burst_full", ColossoPowerVfx.TexImpactBurstFull);
+            Assert.AreEqual("colosso_telegraph_ring_outer", ColossoPowerVfx.TexTelegraphRingOuter);
+            Assert.AreEqual("colosso_telegraph_sigil_inner", ColossoPowerVfx.TexTelegraphSigilInner);
+            Assert.AreEqual(0.55f, ColossoPowerVfx.BurstLifetimeSeconds, 1e-4f);
+            // se os slots estiverem no Resources do projeto de teste, todos carregam
+            int loaded = 0;
+            foreach (var slot in ColossoPowerVfx.FlowArtSlots)
+            {
+                var tex = ColossoPowerVfx.LoadSlot(slot);
+                if (tex != null) loaded++;
+            }
+            if (loaded > 0)
+            {
+                Assert.IsNotNull(ColossoPowerVfx.LoadSlot(ColossoPowerVfx.TexImpactBurstPrefull), "11b no slot prefull");
+                Assert.IsNotNull(ColossoPowerVfx.LoadSlot(ColossoPowerVfx.TexImpactBurst), "alias impact_burst = 11b");
+                Assert.IsNotNull(ColossoPowerVfx.LoadSlot(ColossoPowerVfx.TexImpactBurstSmall));
+                Assert.IsNotNull(ColossoPowerVfx.LoadSlot(ColossoPowerVfx.TexImpactBurstMid));
+                Assert.IsNotNull(ColossoPowerVfx.LoadSlot(ColossoPowerVfx.TexImpactBurstFull));
+                Assert.GreaterOrEqual(loaded, 10, "sequência + runas + rachaduras presentes");
+            }
+        }
     }
 }

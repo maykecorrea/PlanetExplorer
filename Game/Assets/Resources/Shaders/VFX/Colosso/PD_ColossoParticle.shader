@@ -2,6 +2,7 @@
 //  _Shape 0 = textura (Flow: impacto, preto = vazio)  1 = brilho macio  2 = anel de choque (uv.y 0 dentro .. 1 borda)
 //         3 = faísca alongada  4 = poeira/fumaça (use _DstBlend = OneMinusSrcAlpha)  5 = raio (LineRenderer, uv.y = largura)
 //         6 = estouro procedural (raios estelares)  7 = halo anel (centro oco)
+//         8 = sequência do impacto (10, 11, 11b, 12) com crossfade, giro e recorte em 7,5 m
 // Partículas macias pela profundidade da cena (_SoftDist) para não cortar no chão.
 Shader "PlanetDiscover/VFX/ColossoParticle"
 {
@@ -15,6 +16,13 @@ Shader "PlanetDiscover/VFX/ColossoParticle"
         _Progress ("Progresso (anel/estouro)", Range(0, 1)) = 0
         _Seed ("Semente", Float) = 0
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Dst Blend", Float) = 1
+        _BurstTex0 ("Burst 10 small", 2D) = "black" {}
+        _BurstTex1 ("Burst 11 mid", 2D) = "black" {}
+        _BurstTex2 ("Burst 11b prefull", 2D) = "black" {}
+        _BurstTex3 ("Burst 12 full (recorte 7,5 m)", 2D) = "black" {}
+        _BurstAge ("Idade do estouro (s)", Float) = 0
+        _BurstSpin ("Giro da espiral (rad)", Float) = 0
+        _UseBurstSeq ("Usar sequência 10-11-11b-12", Float) = 0
     }
     SubShader
     {
@@ -35,8 +43,13 @@ Shader "PlanetDiscover/VFX/ColossoParticle"
             #include "ColossoVfxCommon.hlsl"
 
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
+            TEXTURE2D(_BurstTex0); SAMPLER(sampler_BurstTex0);
+            TEXTURE2D(_BurstTex1); SAMPLER(sampler_BurstTex1);
+            TEXTURE2D(_BurstTex2); SAMPLER(sampler_BurstTex2);
+            TEXTURE2D(_BurstTex3); SAMPLER(sampler_BurstTex3);
             CBUFFER_START(UnityPerMaterial)
                 float4 _MainTex_ST; half4 _TintColor; float _Shape; float _SoftDist; float _Fade; float _Progress; float _Seed; float _DstBlend;
+                float _BurstAge; float _BurstSpin; float _UseBurstSeq;
             CBUFFER_END
 
             struct Attr { float4 positionOS : POSITION; float4 uv : TEXCOORD0; half4 color : COLOR; };
@@ -65,7 +78,7 @@ Shader "PlanetDiscover/VFX/ColossoParticle"
                 {
                     half3 tc = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv).rgb;
                     a = saturate(CLuma(tc) * 1.4) * (1.0 - smoothstep(0.85, 1.0, r));
-                    col *= tc * 1.5 + 0.2;
+                    col = (half3)CTonemapHue((float3)(col * (tc * 1.5 + 0.2)), 2.2);
                 }
                 else if (_Shape < 1.5) { a = exp(-r * r * 4.5) * (1.0 - smoothstep(0.8, 1.0, r)); }
                 else if (_Shape < 2.5)
@@ -102,10 +115,32 @@ Shader "PlanetDiscover/VFX/ColossoParticle"
                     a = saturate(rays * (1.0 - smoothstep(front * 0.55, front, r)) + exp(-r * r * 9.0) * 1.2) * (1.0 - smoothstep(0.92, 1.0, r));
                     col *= 1.0 + exp(-r * r * 12.0) * 2.0;
                 }
-                else
+                else if (_Shape < 7.5)
                 {
                     // 7 = halo do núcleo: anel, centro oco para não estourar branco por cima do plasma
                     a = exp(-r * r * 3.0) * smoothstep(0.0, 0.42, r) * (1.0 - smoothstep(0.78, 1.0, r));
+                }
+                else
+                {
+                    // 8 = sequência 10 → 11 → 11b → 12, crossfade, giro leve, recorte circular em 7,5 m
+                    float2 c = uv - 0.5;
+                    float cs = cos(_BurstSpin), sn = sin(_BurstSpin);
+                    float2 ru = float2(cs * c.x - sn * c.y, sn * c.x + cs * c.y) + 0.5;
+                    float rr = length(c) * 2.0; // 1 = borda do quad (= raio de dano)
+                    float clipR = 1.0 - smoothstep(0.92, 1.0, rr); // fade dos raios na 12, sem passar de 7,5 m
+                    float age = _BurstAge;
+                    float w0 = smoothstep(0.00, 0.04, age) * (1.0 - smoothstep(0.08, 0.16, age));
+                    float w1 = smoothstep(0.06, 0.12, age) * (1.0 - smoothstep(0.16, 0.26, age));
+                    float w2 = smoothstep(0.14, 0.22, age) * (1.0 - smoothstep(0.26, 0.36, age));
+                    float w3 = smoothstep(0.24, 0.32, age) * (1.0 - smoothstep(0.40, 0.55, age));
+                    half4 t0 = SAMPLE_TEXTURE2D(_BurstTex0, sampler_BurstTex0, ru);
+                    half4 t1 = SAMPLE_TEXTURE2D(_BurstTex1, sampler_BurstTex1, ru);
+                    half4 t2 = SAMPLE_TEXTURE2D(_BurstTex2, sampler_BurstTex2, ru);
+                    half4 t3 = SAMPLE_TEXTURE2D(_BurstTex3, sampler_BurstTex3, ru);
+                    half3 add = t0.rgb * t0.a * w0 + t1.rgb * t1.a * w1 + t2.rgb * t2.a * w2 + t3.rgb * t3.a * w3;
+                    add *= clipR;
+                    a = saturate(CLuma(add) * 1.6) * clipR;
+                    col = (half3)CTonemapHue((float3)(_TintColor.rgb * i.color.rgb * (add * 1.6 + 0.05)), 2.2);
                 }
 
                 // partícula macia
