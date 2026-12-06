@@ -14,6 +14,13 @@ namespace PlanetDiscover.Presentation
         private static readonly Dictionary<string, float> Ratio = new Dictionary<string, float>
         {
             //@@CALIB@@
+            { "cavern_stone_monster#7419|ANDARDOHEROI1", 1.058f }, // cavern_stone_monster amostrado 0.969 vs tabela 0.916 m/s (quadril 0.753 m)
+            { "cavern_stone_monster#7419|Pro_Melee_Axe_Pack_unarmed walk back", 1.073f }, // cavern_stone_monster amostrado 1.099 vs tabela 1.024 m/s (quadril 0.753 m)
+            { "cavern_stone_monster#7419|Pro_Melee_Axe_Pack_standing walk left", 1.013f }, // cavern_stone_monster amostrado 1.054 vs tabela 1.041 m/s (quadril 0.753 m)
+            { "cavern_stone_monster#7419|Pro_Melee_Axe_Pack_standing walk right", 1.021f }, // cavern_stone_monster amostrado 1.073 vs tabela 1.051 m/s (quadril 0.753 m)
+            { "cavern_stone_monster#7419|Pro_Melee_Axe_Pack_standing walk back", 0.974f }, // cavern_stone_monster amostrado 0.843 vs tabela 0.865 m/s (quadril 0.753 m)
+            { "cavern_stone_monster#7419|Sword_and_Shield_Pack_sword and shield walk", 1.029f }, // cavern_stone_monster amostrado 1.309 vs tabela 1.271 m/s (quadril 0.753 m)
+            { "cavern_stone_monster#7419|Pro_Melee_Axe_Pack_unarmed run forward", 0.976f }, // cavern_stone_monster amostrado 2.305 vs tabela 2.362 m/s (quadril 0.753 m)
         };
 
         public static int Count => Ratio.Count;
