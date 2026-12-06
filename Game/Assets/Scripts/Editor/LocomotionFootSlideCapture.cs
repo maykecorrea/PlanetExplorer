@@ -45,6 +45,7 @@ namespace PlanetDiscover.EditorTools
                 fails += Guard("lava_wolf", () => CaptureWolf());
                 fails += Guard("biped_monster", () => CaptureBiped("cavern_stone_monster", "Models/KharDun/cavern_stone_monster", 2.0f));
                 fails += Guard("hero_male", () => CaptureBiped("hero_male", "Models/Characters/Hero_Male_Base", 1.8f));
+                fails += Guard("calib", () => { CalibrateBiped("cavern_stone_monster", "Models/KharDun/cavern_stone_monster", 2.0f); CalibrateBiped("hero_male", "Models/Characters/Hero_Male_Base", 1.8f); File.WriteAllText(Path.Combine(Root, "calib.csv"), Calib.ToString()); });
                 fails += Guard("legacy_slag_hound", () => CaptureLegacy("slag_hound", "Models/Monsters/monster_slag_hound"));
                 fails += Guard("common_crab", () => CaptureCrab());
             }
@@ -181,7 +182,7 @@ namespace PlanetDiscover.EditorTools
                                 bool planted;
                                 Vector3 fv = (cc - prev[lg]) / Dt;
                                 if (rig != null && rigLeg[lg] >= 0) planted = rig.IsFootPlanted(rigLeg[lg]);
-                                else planted = IsStanceSample(fv, vel, lowY[lg], groundY, 0.03f);
+                                else planted = lowY[lg] <= groundY + 0.03f; // sem rig a pata nunca levanta: está no chão e arrasta junto com o corpo
                                 if (f >= warm && planted && prevLow[lg]) { fv.y = 0f; slips.Add(fv.magnitude); }
                                 if (f >= warm && !planted && prevLow[lg]) steps++;
                                 prev[lg] = cc; prevLow[lg] = planted;
@@ -288,6 +289,53 @@ namespace PlanetDiscover.EditorTools
                     finally { UnityEngine.Object.DestroyImmediate(go); }
                 }
             }
+        }
+
+        private static readonly StringBuilder Calib = new StringBuilder("actor,clip,sampled_mps,table_mps,ratio,hips_m\n");
+        private static readonly string[] CalibClips =
+        {
+            "ANDARDOHEROI1", "Pro_Melee_Axe_Pack_unarmed walk back", "Pro_Melee_Axe_Pack_standing walk left", "Pro_Melee_Axe_Pack_standing walk right",
+            "Pro_Melee_Axe_Pack_standing walk back", "Sword_and_Shield_Pack_sword and shield walk", "Pro_Melee_Axe_Pack_standing run forward",
+        };
+
+        /// <summary>Mede no próprio personagem (SampleAnimation) a velocidade do pé apoiado de cada clipe e compara com a tabela×quadril.</summary>
+        private static void CalibrateBiped(string actor, string path, float height)
+        {
+            var go = UnityEngine.Object.Instantiate(Resources.Load<GameObject>(path), Vector3.zero, Quaternion.identity);
+            try
+            {
+                HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(go.transform, height);
+                var anim = go.GetComponent<HeroAnimationController>() ?? go.AddComponent<HeroAnimationController>();
+                anim.LoadAllClipsFromResources();
+                var animator = go.GetComponentInChildren<Animator>();
+                var hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+                foreach (var name in CalibClips)
+                {
+                    var clip = HeroAnimationController.LoadClipByResourceName(name);
+                    if (clip == null) { Calib.AppendLine($"{actor},{name},missing,,,"); continue; }
+                    var speeds = new List<float>();
+                    foreach (var bone in new[] { HumanBodyBones.LeftToes, HumanBodyBones.RightToes })
+                    {
+                        var ft = animator.GetBoneTransform(bone); if (ft == null) continue;
+                        int n = Mathf.Max(8, Mathf.RoundToInt(clip.length * 60f));
+                        var rel = new List<Vector3>(); var ys = new List<float>();
+                        for (int i = 0; i <= n; i++) { clip.SampleAnimation(go, clip.length * i / n); rel.Add(ft.position - hips.position); ys.Add(ft.position.y); }
+                        float min = float.MaxValue; foreach (var y in ys) min = Mathf.Min(min, y);
+                        float thr = min + 0.04f * Mathf.Max(0.3f, hips.position.y - min);
+                        float dt = clip.length / n;
+                        for (int i = 1; i <= n; i++)
+                        {
+                            if (ys[i] > thr || ys[i - 1] > thr) continue;
+                            Vector3 d = rel[i] - rel[i - 1]; d.y = 0f; speeds.Add(d.magnitude / dt);
+                        }
+                    }
+                    speeds.Sort();
+                    float sampled = speeds.Count > 0 ? speeds[speeds.Count / 2] : -1f;
+                    float table = ClipMotionTable.TryGet(name, out var d0) ? d0.StrideSpeedNorm * anim.CharacterHipsHeightMeters : -1f;
+                    Calib.AppendLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0},{1},{2:F3},{3:F3},{4:F3},{5:F3}", actor, name, sampled, table, table > 0 ? sampled / table : 0f, anim.CharacterHipsHeightMeters));
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(go); }
         }
 
         // ---------------- Legacy Animation (arena) ----------------
