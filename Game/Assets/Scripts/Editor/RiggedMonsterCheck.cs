@@ -61,6 +61,17 @@ namespace PlanetDiscover.EditorTools
                 HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(go.transform, out Bounds b0);
                 txt.AppendLine($"== {name}: SMR={smrs.Length} ossos={bones.Count} Animation={(anim != null ? anim.GetClipCount() : -1)} " +
                                $"bounds={b0.size.x:F2}x{b0.size.y:F2}x{b0.size.z:F2} centro={b0.center} wantsGait={ProceduralRiglessGait.WantsGait(go, s.Flyer)}");
+                var old = Resources.Load<GameObject>("RigRef/" + name + "_old");
+                if (old != null)
+                {
+                    var og = Object.Instantiate(old);
+                    HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(og.transform, out Bounds ob);
+                    Object.DestroyImmediate(og);
+                    Vector3 ra = new Vector3(b0.size.x / Mathf.Max(1e-5f, ob.size.x), b0.size.y / Mathf.Max(1e-5f, ob.size.y), b0.size.z / Mathf.Max(1e-5f, ob.size.z));
+                    txt.AppendLine($"  modelo antigo bounds={ob.size.x:F2}x{ob.size.y:F2}x{ob.size.z:F2} centro={ob.center} razão novo/antigo={ra.x:F3},{ra.y:F3},{ra.z:F3}");
+                    if (Mathf.Abs(ra.x - 1f) > 0.08f || Mathf.Abs(ra.y - 1f) > 0.08f || Mathf.Abs(ra.z - 1f) > 0.08f) { txt.AppendLine("   FALHA: tamanho/orientação diferente do modelo antigo"); fails++; }
+                }
+                else txt.AppendLine("  (sem RigRef do modelo antigo)");
                 if (smrs.Length == 0 || anim == null || anim.GetClipCount() == 0) { txt.AppendLine("  FALHA: sem SkinnedMeshRenderer/Animation"); fails++; }
                 // orientação: cabeça (ou bulbo) à frente (+Z) e acima do chão
                 var head = Find(go.transform, s.KeyBones[0]);
@@ -84,7 +95,7 @@ namespace PlanetDiscover.EditorTools
                         foreach (var r in smrs)
                         {
                             r.BakeMesh(baked, true); var bb = baked.bounds; float sz = bb.size.magnitude;
-                            if (r == smrs[0]) { bmin = Mathf.Min(bmin, sz); bmax = Mathf.Max(bmax, sz); }
+                            if (r == Main(smrs)) { bmin = Mathf.Min(bmin, sz); bmax = Mathf.Max(bmax, sz); }
                         }
                     }
                     float ratio = bmax / Mathf.Max(1e-5f, bmin);
@@ -112,6 +123,12 @@ namespace PlanetDiscover.EditorTools
             }
             finally { Object.DestroyImmediate(go); }
             return fails;
+        }
+
+        private static SkinnedMeshRenderer Main(SkinnedMeshRenderer[] smrs)
+        {
+            foreach (var r in smrs) if (r.name.StartsWith("Sphere")) return r; // planta: bulbo
+            return smrs[0];
         }
 
         private static Transform Find(Transform r, string n)
