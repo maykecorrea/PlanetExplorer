@@ -1,5 +1,10 @@
 # Passe de arte AAA + performance — Mundo dos Sonhos (notas vivas)
 
+> **Mudança de escopo (06/12, 15:32, ordem do Mayke):** ele cria todos os assets do sonho. Modelagem Blender,
+> materiais/texturas novas e passe de arte/paleta **parados**; o que já está em commit fica como **placeholder**.
+> Continuam só a base: montagem fatiada, travadas do preload, rim/fill dos atores, suíte EditMode.
+> Arte do Mayke entra por slots: `Docs/DREAM_WORLD_ASSETS_NEEDED.md` (`DreamAssetSlots` + `DreamAssetsImporter`).
+
 Atualizado a cada etapa. Capturas/sheets: `/var/tmp/dream_caps` (fora do repo).
 
 ## Feito
@@ -36,6 +41,14 @@ Atualizado a cada etapa. Capturas/sheets: `/var/tmp/dream_caps` (fora do repo).
   de loading com `allowSceneActivation=false`). Medido; considerado só-editor.
 - `pior_frame_play` (~3.4 s) é o 1º frame da cena (ativação no editor + compilação de shaders), não da montagem.
 - Fonte `LegacyRuntime`: frio só no teste; no fluxo real o HUD já a carregou.
+
+## Slots de arte (base para a arte do Mayke)
+- [x] `DreamAssetSlots`: `Resources/DreamAssets/{Models,Materials,VFX,Sky}/[Fase/]<Slot>` → usa o arquivo se existir, senão placeholder;
+  LoadAsync no passo "slots" da montagem (<8 ms medido). Peças do kit, props procedurais (renderer do placeholder desligado,
+  colisor fica), materiais, skybox, VFX (poeira ×2, fogueira).
+- [x] `DreamAssetsImporter` (menu sob demanda, **não** AssetPostprocessor — um postprocessor novo reimportaria o projeto inteiro):
+  import padrão, validação por fase com checagem de tamanho, dump de placeholders (batch).
+- [x] Teste `DreamAssetSlots_FallBackToPlaceholders_AndResolveTierFirst`.
 
 ## Falta
 - [ ] Herói: `SpawnOrReplaceRuntimeHero` (código compartilhado) ainda ~160 ms num frame; dividir exigiria duplicar o spawn do herói.
