@@ -57,3 +57,12 @@ Metas: mediana ≤0,1 e p90 ≤0,3 (m/s, pata plantada) em todos os cenários; n
   sonda do clip). Aplicado x0,25 (o menor fator com deslocamento) → 0,2 h/s (frog 0,24). Efeito no jogo: a cadência chega
   ao teto 1,75x já em velocidades baixas; nas velocidades de combate (3,7–5,4 m/s) o playback já estava no teto, então o
   deslize que sobra só some com IK/trava de pé nesses rigs ou clips de andar refeitos (não feito neste round).
+
+## Verificação final (16:18 UTC-3)
+- Passagem direta refinada (19bc2daf): se o outro par está no ar, segura a trava (≤1,35× alcance) e passa o passo quando
+  ele pousa (≥85%); só arrasta além disso. (A versão anterior arrastava o 2º par — pego pelo teste novo.)
+- EditMode: 1252 testes, 26 falhas em editmode_r4 (25 de baseline + o teste de passagem direta) → editmode_r4b: só as
+  25 de baseline, nenhuma nova. Testes novos passando: AbyssalEyeHoverTests, QuadrupedPlannerHandoffTests (2).
+- LocomotionAndCombatTimingVerificationRunner: RESULTADO OK.
+- Captura final: lobo chase 0.002/0.005, backstep 0.002/0.005, strafe 0.002/0.004, turn 0.002/0.004; herói e
+  cavern_stone_monster (todos os cenários + stagger) idênticos à capture27.
