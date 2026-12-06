@@ -11,6 +11,14 @@ namespace PlanetDiscover.Core.Items
         GridFull = 3
     }
 
+    /// <summary>Modo de ordenação da grade do inventário (persistido nas configurações).</summary>
+    public enum InventorySortMode
+    {
+        Manual = 0,
+        TierDescending = 1,   // Maior tier/raridade primeiro
+        TierAscending = 2
+    }
+
     [Serializable]
     public class ItemStack
     {
@@ -186,6 +194,76 @@ namespace PlanetDiscover.Core.Items
             x = -1;
             y = -1;
             return false;
+        }
+
+        /// <summary>Tier/raridade usado na ordenação (EquipmentRarityTier do catálogo; desconhecido = Normal).</summary>
+        public static int SortTierOf(string itemId)
+        {
+            var def = string.IsNullOrEmpty(itemId) ? null : ItemCatalog.Get(itemId);
+            return def != null ? (int)def.RarityTier : (int)EquipmentRarityTier.Normal;
+        }
+
+        /// <summary>
+        /// Reempacota a grade por tier/raridade. Estável dentro do mesmo tier (mantém a ordem de leitura atual:
+        /// linha, depois coluna). Só muda as posições (GridX/GridY): a ordem das listas Stacks/GridPlacements é preservada.
+        /// Retorna true se alguma posição mudou; se não couber tudo, restaura e retorna false.
+        /// </summary>
+        public bool SortByRarityTier(bool descending)
+        {
+            EnsureGridSynchronized();
+            if (GridPlacements.Count < 2) return false;
+            var order = new List<InventoryGridPlacement>(GridPlacements);
+            var reading = new Dictionary<InventoryGridPlacement, int>();
+            var byReading = new List<InventoryGridPlacement>(order);
+            byReading.Sort((a, b) => a.GridY != b.GridY ? a.GridY.CompareTo(b.GridY) : a.GridX.CompareTo(b.GridX));
+            for (int i = 0; i < byReading.Count; i++) reading[byReading[i]] = i;
+            order.Sort((a, b) =>
+            {
+                int ta = SortTierOf(a.ItemId), tb = SortTierOf(b.ItemId);
+                int c = descending ? tb.CompareTo(ta) : ta.CompareTo(tb);
+                return c != 0 ? c : reading[a].CompareTo(reading[b]);   // desempate = posição atual => estável
+            });
+
+            var oldX = new int[GridPlacements.Count];
+            var oldY = new int[GridPlacements.Count];
+            for (int i = 0; i < GridPlacements.Count; i++) { oldX[i] = GridPlacements[i].GridX; oldY[i] = GridPlacements[i].GridY; }
+
+            // 1ª tentativa: cursor monotônico em ordem de leitura => a grade fica EXATAMENTE na ordem (tier, posição anterior):
+            // item de tier menor nunca ocupa um buraco antes de um de tier maior. 2ª (se não couber): first-fit compacto.
+            bool ok = TryRepack(order, monotonic: true);
+            if (!ok) ok = TryRepack(order, monotonic: false);
+            if (!ok)
+            {
+                for (int i = 0; i < GridPlacements.Count; i++) { GridPlacements[i].GridX = oldX[i]; GridPlacements[i].GridY = oldY[i]; }
+                return false;
+            }
+            for (int i = 0; i < GridPlacements.Count; i++)
+                if (GridPlacements[i].GridX != oldX[i] || GridPlacements[i].GridY != oldY[i]) return true;
+            return false;
+        }
+
+        private bool TryRepack(List<InventoryGridPlacement> order, bool monotonic)
+        {
+            foreach (var pl in GridPlacements) { pl.GridX = -1000; pl.GridY = -1000; }
+            int cursor = 0;   // índice de leitura (gy * colunas + gx) do último item posto
+            foreach (var pl in order)
+            {
+                int w = Math.Max(1, pl.Width), h = Math.Max(1, pl.Height);
+                int px = -1, py = -1;
+                if (monotonic)
+                {
+                    for (int idx = cursor; idx < GridRows * GridColumns && px < 0; idx++)
+                    {
+                        int gy = idx / GridColumns, gx = idx % GridColumns;
+                        if (gx + w > GridColumns || gy + h > GridRows) continue;
+                        if (CanPlaceAt(w, h, gx, gy)) { px = gx; py = gy; cursor = idx; }
+                    }
+                }
+                else if (!TryFindOpenCell(w, h, out px, out py)) px = -1;
+                if (px < 0) return false;
+                pl.GridX = px; pl.GridY = py;
+            }
+            return true;
         }
 
         public bool TryMovePlacement(string placementId, int newX, int newY)

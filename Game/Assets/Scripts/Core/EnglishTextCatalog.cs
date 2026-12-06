@@ -365,6 +365,10 @@ namespace PlanetDiscover.Core
             ["Baía da Oficina Vazia (Cidade do Korr não foi salva)"] = "Empty Workshop Bay (Koor City was not saved)",
             ["A oficina está vazia — O Anão permaneceu na Cidade do Korr."] = "The workshop is empty — The Dwarf stayed behind in Koor City.",
             ["Sem o resgate da Cidade do Korr no Capítulo I, o Anão não embarcou na Nave-Mãe."] = "Without rescuing Koor City in Chapter I, The Dwarf did not board the Mothership.",
+            ["GEMAS E RUNAS DO HERÓI"] = "HERO GEMS & RUNES",
+            ["Nenhuma gema na bolsa"] = "No gems in your bag",
+            ["Gemas e runas caem de monstros, baús e missões. Com 2 gemas iguais você combina 2→1 aqui e encaixa nos espaços dos seus equipamentos."] = "Gems and runes drop from monsters, chests and quests. Combine 2 identical gems into 1 here and socket them into your equipment.",
+            ["Use ← VOLTAR AOS 11 ESPAÇOS para trocar equipamentos."] = "Use ← BACK TO 11 SLOTS to swap equipment.",
             ["Quarto do Capitão"] = "Captain's Quarters",
             ["Quarto do Capitão (Descansar 100% HP/MP)"] = "Captain's Quarters (Rest 100% HP/MP)",
             ["Cabines da Tripulação"] = "Crew Cabins",
@@ -1557,6 +1561,13 @@ namespace PlanetDiscover.Core
         private static readonly (string Pt, string En)[] PhraseGlossary =
         {
             // Expressões compostas de atributos, skills, profissões e UI (SEMPRE antes de palavras soltas!)
+            // Nomes de equipamento (ex.: "Colar de Impacto de Escudo [T2 · Raro]" -> "Necklace of Shield Impact [T2 · Rare]")
+            ("Impacto de Escudo", "Shield Impact"),
+            ("Ruptura de Couraça", "Armor Rupture"),
+            ("Colar de", "Necklace of"),
+            ("Anel de", "Ring of"),
+            ("Acessório", "Accessory"),
+            ("Colar", "Necklace"),
             ("Dano Físico", "Physical Damage"),
             ("Dano Mágico", "Magic Damage"),
             ("Defesa Física", "Physical Defense"),

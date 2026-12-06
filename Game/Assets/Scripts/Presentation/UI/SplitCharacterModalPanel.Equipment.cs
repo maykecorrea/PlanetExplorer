@@ -298,7 +298,7 @@ namespace PlanetDiscover.Presentation.UI
             topHeader.style.flexShrink = 0;
             topHeader.style.marginBottom = 6;
 
-            var titleLbl = new Label("EQUIPAMENTOS DO HERÓI (11 ESPAÇOS)");
+            var titleLbl = new Label(_equipShowGemsSubView ? "GEMAS E RUNAS DO HERÓI" : "EQUIPAMENTOS DO HERÓI (11 ESPAÇOS)");
             titleLbl.style.fontSize = 14.5f;
             titleLbl.style.letterSpacing = 1.1f;
             titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -349,6 +349,7 @@ namespace PlanetDiscover.Presentation.UI
                 rowsContainer.style.flexDirection = FlexDirection.Column;
                 rowsContainer.style.flexGrow = 1;
                 rowsContainer.style.paddingRight = 2;
+                rowsContainer.style.paddingTop = 3;   // folga p/ a arte da 1ª linha sobressair 3% sem recorte do ScrollView
 
                 var rowTexEmpty = Resources.Load<Texture2D>(EquipArtRoot + "row_frame_empty");
                 var rowTexCyan = Resources.Load<Texture2D>(EquipArtRoot + "row_frame_equipped_cyan");
@@ -379,6 +380,10 @@ namespace PlanetDiscover.Presentation.UI
             RefreshEquipmentLivePreview();
         }
 
+        /// <summary>Largura reservada à arte equipada (esquerda) e quanto ela sobressai da moldura (% da altura da linha, por lado).</summary>
+        public const float EquipRowArtSlotWidth = 84f;
+        public const float EquipRowArtOverhangPct = 3f;
+
         private VisualElement BuildWideEquipmentSlotRow(
             EquipmentSlot slot,
             string displayTitle,
@@ -391,8 +396,10 @@ namespace PlanetDiscover.Presentation.UI
             var def = !string.IsNullOrEmpty(equippedId) ? ItemCatalog.Get(equippedId) : null;
             bool isEquipped = def != null;
             bool isSelected = _equipSlotDrawerOpen && _selectedEquipSlot == slot;
-            bool useGoldStyle = isSelected
-                || (isEquipped && (slot == EquipmentSlot.Armor || def.RarityTier >= EquipmentRarityTier.Legendary));
+            // SELEÇÃO ÚNICA: só a linha selecionada usa o destaque dourado. Antes, Peitoral e qualquer item Lendário+
+            // ficavam dourados e as demais equipadas ficavam azuis — várias linhas "acesas" ao mesmo tempo.
+            // Equipadas e não selecionadas usam o estilo calmo/normal (moldura neutra); o conteúdo (arte + bônus) continua visível.
+            bool useGoldStyle = isSelected;
 
             int bagMatches = CountEquippableBagMatchesForSlot(slot);
 
@@ -409,12 +416,13 @@ namespace PlanetDiscover.Presentation.UI
             row.style.paddingRight = 10;
             row.style.paddingTop = isEquipped ? 3 : 4;
             row.style.paddingBottom = isEquipped ? 3 : 4;
-            row.style.overflow = Overflow.Hidden;
+            // Equipado: a arte da esquerda "sobressai" ~3% da altura além da moldura => sem recorte na linha.
+            row.style.overflow = isEquipped ? Overflow.Visible : Overflow.Hidden;
             SetBorderRadius(row.style, 7f);
 
             // Fundo & Moldura estilo Print 1 (PNG 9-slice se existir, senão Painter2D fiel sem riscos externos)
             bool hovered = false;
-            Texture2D chosenTex = isEquipped ? (useGoldStyle ? (texGold ?? texCyan) : texCyan) : texEmpty;
+            Texture2D chosenTex = isSelected ? (texGold ?? texCyan ?? texEmpty) : texEmpty;
             if (chosenTex != null)
             {
                 row.style.backgroundImage = new StyleBackground(chosenTex);
@@ -425,7 +433,7 @@ namespace PlanetDiscover.Presentation.UI
             rowPaint.style.left = 0; rowPaint.style.top = 0; rowPaint.style.right = 0; rowPaint.style.bottom = 0;
             rowPaint.generateVisualContent += ctx =>
             {
-                PaintWideEquipRowBackdrop(ctx.painter2D, rowPaint.contentRect, isEquipped, useGoldStyle, isSelected, hovered, chosenTex != null);
+                PaintWideEquipRowBackdrop(ctx.painter2D, rowPaint.contentRect, isSelected, useGoldStyle, isSelected, hovered, chosenTex != null);
             };
             row.Add(rowPaint);
 
@@ -438,33 +446,63 @@ namespace PlanetDiscover.Presentation.UI
             leftZone.style.minWidth = 0;
             leftZone.style.paddingRight = isEquipped ? 12 : 60; // sem silhueta central quando equipado: libera espaço para o texto inteiro
 
+            // Slot da arte: largura fixa (reserva espaço no layout); a caixa visível é absoluta e ocupa
+            // 106% da altura da linha (3% além da moldura em cima e embaixo) -> arte maior e levemente fora do menu.
+            var thumbSlot = new VisualElement { name = $"equip_slot_thumb_slot_{slot}", pickingMode = PickingMode.Ignore };
+            thumbSlot.style.width = isEquipped ? EquipRowArtSlotWidth : 36;
+            thumbSlot.style.height = isEquipped ? Length.Percent(100) : 36;
+            thumbSlot.style.marginRight = isEquipped ? 12 : 10;
+            thumbSlot.style.flexShrink = 0;
+            thumbSlot.style.position = Position.Relative;
+            thumbSlot.style.overflow = Overflow.Visible;
+
             var thumbBox = new VisualElement { name = $"equip_slot_thumb_{slot}", pickingMode = PickingMode.Ignore };
-            thumbBox.style.width = isEquipped ? 48 : 36;
-            thumbBox.style.height = isEquipped ? 48 : 36;
-            thumbBox.style.marginRight = 10;
-            thumbBox.style.flexShrink = 0;
             thumbBox.style.justifyContent = Justify.Center;
             thumbBox.style.alignItems = Align.Center;
             thumbBox.style.backgroundColor = new Color(0.025f, 0.042f, 0.092f, 0.90f);
-            SetBorderWidth(thumbBox.style, 1.2f);
-            SetBorderColor(thumbBox.style, isEquipped
-                ? (useGoldStyle ? CosmicTheme.Gold : CosmicTheme.Cyan)
-                : new Color(0.32f, 0.46f, 0.68f, 0.48f));
-            SetBorderRadius(thumbBox.style, 5f);
+            SetBorderWidth(thumbBox.style, isEquipped ? 1.6f : 1.2f);
+            SetBorderColor(thumbBox.style, isSelected
+                ? CosmicTheme.Gold
+                : (isEquipped ? new Color(0.36f, 0.58f, 0.80f, 0.70f) : new Color(0.32f, 0.46f, 0.68f, 0.48f)));
+            SetBorderRadius(thumbBox.style, isEquipped ? 7f : 5f);
+            if (isEquipped)
+            {
+                thumbBox.style.position = Position.Absolute;
+                thumbBox.style.left = 0;
+                thumbBox.style.right = 0;
+                thumbBox.style.top = Length.Percent(-EquipRowArtOverhangPct);
+                thumbBox.style.bottom = Length.Percent(-EquipRowArtOverhangPct);
+                if (isSelected)   // halo só na linha selecionada
+                {
+                    Color glowCol = CosmicTheme.Gold;
+                    var starGlow = new VisualElement { pickingMode = PickingMode.Ignore };
+                    starGlow.style.position = Position.Absolute;
+                    starGlow.style.left = -5; starGlow.style.top = -5; starGlow.style.right = -5; starGlow.style.bottom = -5;
+                    starGlow.generateVisualContent += ctx => PaintEquippedShowcaseGlow(ctx.painter2D, starGlow.contentRect, glowCol);
+                    thumbBox.Add(starGlow);
+                }
+            }
+            else
+            {
+                thumbBox.style.width = 36;
+                thumbBox.style.height = 36;
+            }
 
             if (isEquipped)
             {
                 var tex = ResolveItemIconTexture(equippedId);
                 if (tex != null)
                 {
-                    var img = new VisualElement { pickingMode = PickingMode.Ignore };
-                    img.style.width = 42; img.style.height = 42;
+                    var img = new VisualElement { name = $"equip_slot_thumb_img_{slot}", pickingMode = PickingMode.Ignore };
+                    img.style.position = Position.Absolute;
+                    img.style.left = 3; img.style.right = 3; img.style.top = 3; img.style.bottom = 3;
                     img.style.backgroundImage = new StyleBackground(tex);
                     img.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
                     thumbBox.Add(img);
                 }
             }
-            leftZone.Add(thumbBox);
+            thumbSlot.Add(thumbBox);
+            leftZone.Add(thumbSlot);
 
             var textCol = new VisualElement { pickingMode = PickingMode.Ignore };
             textCol.style.flexDirection = FlexDirection.Column;
@@ -476,7 +514,7 @@ namespace PlanetDiscover.Presentation.UI
             var slotTitle = new Label(titleText) { pickingMode = PickingMode.Ignore };
             slotTitle.style.fontSize = 12;
             slotTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-            slotTitle.style.color = isEquipped ? CosmicTheme.TextTitle : new Color(0.84f, 0.90f, 0.98f, 0.92f);
+            slotTitle.style.color = isSelected ? CosmicTheme.Gold : isEquipped ? CosmicTheme.TextTitle : new Color(0.84f, 0.90f, 0.98f, 0.92f);
             slotTitle.style.whiteSpace = WhiteSpace.NoWrap;
             slotTitle.style.overflow = Overflow.Hidden;
             slotTitle.style.textOverflow = TextOverflow.Ellipsis;
@@ -488,7 +526,7 @@ namespace PlanetDiscover.Presentation.UI
             var slotDetail = new Label(detailStr) { pickingMode = PickingMode.Ignore };
             slotDetail.style.fontSize = 10.5f;
             slotDetail.style.color = isEquipped
-                ? (useGoldStyle ? new Color(1.00f, 0.90f, 0.56f, 0.96f) : new Color(0.62f, 0.92f, 1.00f, 0.95f))
+                ? (isSelected ? new Color(1.00f, 0.90f, 0.56f, 0.96f) : new Color(0.74f, 0.86f, 0.98f, 0.92f))
                 : (bagMatches > 0 ? new Color(0.45f, 0.86f, 0.96f, 0.85f) : new Color(0.56f, 0.66f, 0.78f, 0.78f));
             slotDetail.style.whiteSpace = WhiteSpace.NoWrap;
             slotDetail.style.overflow = Overflow.Hidden;
@@ -540,38 +578,10 @@ namespace PlanetDiscover.Presentation.UI
             rightZone.style.alignItems = Align.Center;
             rightZone.style.justifyContent = Justify.FlexEnd;
             rightZone.style.flexShrink = 0;
-            rightZone.style.minWidth = isEquipped ? 84 : 94;
+            rightZone.style.minWidth = isEquipped ? 0 : 94;
 
-            if (isEquipped)
-            {
-                var heroPreviewWrap = new VisualElement { name = $"equip_slot_showcase_{slot}", pickingMode = PickingMode.Ignore };
-                heroPreviewWrap.style.width = 76;
-                heroPreviewWrap.style.height = 76;
-                heroPreviewWrap.style.position = Position.Relative;
-                heroPreviewWrap.style.justifyContent = Justify.Center;
-                heroPreviewWrap.style.alignItems = Align.Center;
-                heroPreviewWrap.style.marginRight = 4;
-
-                // Halo suave atrás do desenho ampliado da peça equipada
-                var starGlow = new VisualElement { pickingMode = PickingMode.Ignore };
-                starGlow.style.position = Position.Absolute;
-                starGlow.style.left = -4; starGlow.style.top = -4; starGlow.style.right = -4; starGlow.style.bottom = -4;
-                starGlow.generateVisualContent += ctx =>
-                    PaintEquippedShowcaseGlow(ctx.painter2D, starGlow.contentRect, useGoldStyle ? CosmicTheme.Gold : CosmicTheme.Cyan);
-                heroPreviewWrap.Add(starGlow);
-
-                var bigTex = ResolveItemIconTexture(equippedId);
-                if (bigTex != null)
-                {
-                    var bigImg = new VisualElement { name = $"equip_slot_showcase_img_{slot}", pickingMode = PickingMode.Ignore };
-                    bigImg.style.width = 72; bigImg.style.height = 72;
-                    bigImg.style.backgroundImage = new StyleBackground(bigTex);
-                    bigImg.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
-                    heroPreviewWrap.Add(bigImg);
-                }
-                rightZone.Add(heroPreviewWrap);
-            }
-            else if (bagMatches > 0)
+            // (equipado: sem segunda arte à direita — a arte única fica na esquerda)
+            if (!isEquipped && bagMatches > 0)
             {
                 var equipHint = new Label("EQUIPAR ▸") { pickingMode = PickingMode.Ignore };
                 equipHint.style.fontSize = 10.5f;
@@ -1112,8 +1122,51 @@ namespace PlanetDiscover.Presentation.UI
 
             var box = CreateReadableDarkBox("equip_gems_box");
             BuildGemInventoryAndFusionSection(box);
+            // Sem gemas na bolsa a seção não desenha nada: antes o painel ficava em branco sob o título "11 ESPAÇOS",
+            // parecendo que os espaços tinham sumido ao voltar da aba de gemas. Mostra sempre um estado vazio explicativo.
+            if (box.childCount == 0) box.Add(BuildGemsEmptyState());
             scroll.Add(box);
             parent.Add(scroll);
+        }
+
+        private VisualElement BuildGemsEmptyState()
+        {
+            var wrap = new VisualElement { name = "equip_gems_empty_state" };
+            wrap.style.alignItems = Align.Center;
+            wrap.style.justifyContent = Justify.Center;
+            wrap.style.paddingTop = 28;
+            wrap.style.paddingBottom = 28;
+            wrap.style.paddingLeft = 18;
+            wrap.style.paddingRight = 18;
+
+            var glyph = new Label("✦");
+            glyph.style.fontSize = 34;
+            glyph.style.color = CosmicTheme.Gold;
+            glyph.style.marginBottom = 6;
+            wrap.Add(glyph);
+
+            var title = new Label("Nenhuma gema na bolsa");
+            title.style.fontSize = 16;
+            title.style.unityFontStyleAndWeight = FontStyle.Bold;
+            title.style.color = CosmicTheme.TextTitle;
+            title.style.unityTextAlign = TextAnchor.MiddleCenter;
+            title.style.marginBottom = 8;
+            wrap.Add(title);
+
+            var body = new Label("Gemas e runas caem de monstros, baús e missões. Com 2 gemas iguais você combina 2→1 aqui e encaixa nos espaços dos seus equipamentos.");
+            body.style.fontSize = 12.5f;
+            body.style.whiteSpace = WhiteSpace.Normal;
+            body.style.unityTextAlign = TextAnchor.MiddleCenter;
+            body.style.color = new Color(0.80f, 0.90f, 0.98f, 1f);
+            body.style.marginBottom = 10;
+            wrap.Add(body);
+
+            var hint = new Label("Use ← VOLTAR AOS 11 ESPAÇOS para trocar equipamentos.");
+            hint.style.fontSize = 11f;
+            hint.style.unityTextAlign = TextAnchor.MiddleCenter;
+            hint.style.color = new Color(0.45f, 0.94f, 1.00f, 1f);
+            wrap.Add(hint);
+            return wrap;
         }
 
         // =========================================================================

@@ -670,6 +670,9 @@ namespace PlanetDiscover.Presentation.UI
             // 0.5) Tipografia mais nítida, levemente maior e mais grossa em todo o menu (idempotente)
             BoostMenuTypography(root);
 
+            // 0.6) Regra global: fundo atrás de TODO texto 100% opaco (mantém molduras/arte; ver SolidTextBackdrop)
+            SolidTextBackdrop.Watch(root);
+
             // 1) TextFields: garante contraste branco sobre fundo escuro em 100% dos modais
             foreach (var tf in root.Query<TextField>().ToList())
             {

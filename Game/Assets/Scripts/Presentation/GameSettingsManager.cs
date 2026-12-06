@@ -36,6 +36,7 @@ namespace PlanetDiscover.Presentation
         private const string KeyResTier = "PD_Set_ResTier";
         private const string KeyLanguage = "PD_Set_Language";
         private const string KeyHeroGender = "PD_Set_HeroGender";
+        private const string KeyInventorySortMode = "PD_Set_InventorySortMode";
         private const string KeyFullscreen = "PD_Set_Fullscreen";
         private const string KeyVSync = "PD_Set_VSync";
         private const string KeyTargetFps = "PD_Set_TargetFps";
@@ -68,6 +69,8 @@ namespace PlanetDiscover.Presentation
         public static bool CursorManaAuraEnabled { get; private set; } = true;
         public static GraphicsResolutionTier ResolutionTier { get; private set; } = GraphicsResolutionTier.High;
         public static GameLanguage CurrentLanguage { get; private set; } = GameLanguage.BR;
+        /// <summary>Ordenação da grade do inventário (persistida): Manual / tier maior→menor / tier menor→maior.</summary>
+        public static PlanetDiscover.Core.Items.InventorySortMode InventorySort { get; private set; } = PlanetDiscover.Core.Items.InventorySortMode.Manual;
         public static HeroProtagonistGender HeroGender { get; private set; } = HeroProtagonistGender.Male;
         /// <summary>False quando o jogador marca "Não visualizar mais esta dica" (vida). Persiste em PlayerPrefs.</summary>
         public static bool ShowLifeCrystalHint { get; private set; } = true;
@@ -133,6 +136,7 @@ namespace PlanetDiscover.Presentation
             CurrentLanguage = (GameLanguage)Mathf.Clamp(PlayerPrefs.GetInt(KeyLanguage, (int)GameLanguage.BR), 0, 6);
             LocalizationCatalog.ActiveLanguage = CurrentLanguage;
             HeroGender = (HeroProtagonistGender)Mathf.Clamp(PlayerPrefs.GetInt(KeyHeroGender, 0), 0, 1);
+            InventorySort = (PlanetDiscover.Core.Items.InventorySortMode)Mathf.Clamp(PlayerPrefs.GetInt(KeyInventorySortMode, 0), 0, 2);
             LoadHintPreferences();
             LoadCombatLogicSettings();
             GameInputBindings.LoadForAccount(GameInputBindings.AccountId);
@@ -186,6 +190,15 @@ namespace PlanetDiscover.Presentation
             EnsureLoaded();
             GamepadRumbleEnabled = enabled;
             PlayerPrefs.SetInt(KeyGamepadRumble, enabled ? 1 : 0);
+            PlayerPrefs.Save();
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static void SetInventorySortMode(PlanetDiscover.Core.Items.InventorySortMode mode)
+        {
+            EnsureLoaded();
+            InventorySort = mode;
+            PlayerPrefs.SetInt(KeyInventorySortMode, (int)mode);
             PlayerPrefs.Save();
             OnSettingsChanged?.Invoke();
         }
