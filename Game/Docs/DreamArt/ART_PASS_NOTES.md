@@ -34,7 +34,8 @@ Atualizado a cada etapa. Capturas/sheets: `/var/tmp/dream_caps` (fora do repo).
 | r4 | 2428 ms | 1781 ms | Koor `config` 1757 ms |
 | r5 | 2271 ms | 1645 ms | `LavaBladeLook` textura Voronoi 256² (Koor/espada) |
 | r6 | 664–764 ms | 165–172 ms | spawn do herói (~160 ms) / rasterização da fonte (122–171 ms) |
-| r7 | ver RESULT_r7 | | glifos em lotes; settings fora do frame do herói |
+| r7 | 683 ms | 146 ms | herói 145 ms / fonte 134 ms |
+| r9 (final, a4e8c2cb+) | 719 ms | 200 ms | herói 200 ms (prep 60 · clips 70 · arma 57) / fonte 126 ms (frio: 111–1028 ms) |
 
 - Preload `StartParked` (LoadSceneAsync): chamada 4.7–5.0 ms. 1º frame durante: KharDun 241 ms, VaelMora 33 ms →
   o pico escala com a cena parqueada (integração de assets não empacotados do editor; no player a carga roda em thread
@@ -51,5 +52,9 @@ Atualizado a cada etapa. Capturas/sheets: `/var/tmp/dream_caps` (fora do repo).
 - [x] Teste `DreamAssetSlots_FallBackToPlaceholders_AndResolveTierFirst`.
 
 ## Falta
-- [ ] Herói: `SpawnOrReplaceRuntimeHero` (código compartilhado) ainda ~160 ms num frame; dividir exigiria duplicar o spawn do herói.
-- [ ] Revisar sheets r7 e fechar.
+- [ ] Herói: `SpawnOrReplaceRuntimeHero` (código compartilhado) ainda 145–200 ms num frame (prep 46–60, clips 68–70, arma 57 —
+  `HeroRuntimeSpawnAndLocomotion.LastSpawnTimings`). Dividir exige fatiar a função compartilhada (fica para decisão).
+- [ ] Fonte `LegacyRuntime` fria (111–1028 ms no harness): no fluxo real o próprio loading (`MapTransitionLoadingController`)
+  já usa essa fonte antes do sonho montar, então ela chega quente; no harness o sonho é aberto direto.
+- [ ] Preload KharDun: chamada 3.4–6.4 ms; 1º frame 231–381 ms (VaelMora: 33 ms) — só-editor (integração de assets não empacotados).
+- [x] Suíte completa final (r9, 934204db): 1260 testes, 25 falhas, todas do baseline; 0 novas (o retrato do Valerius passou desta vez).
