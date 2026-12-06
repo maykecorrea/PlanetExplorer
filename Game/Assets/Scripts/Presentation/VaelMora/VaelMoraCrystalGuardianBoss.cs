@@ -119,7 +119,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             float parentScale = parent != null ? parent.lossyScale.y : 1f;
             go.transform.localScale = Vector3.one * (WorldScale / Mathf.Max(1e-4f, parentScale));
             if (!fromPrefab) ApplyMaterial(go);
-            var boss = go.GetComponent<VaelMoraCrystalGuardianBoss>() ?? go.AddComponent<VaelMoraCrystalGuardianBoss>();
+            var boss = go.GetComponent<VaelMoraCrystalGuardianBoss>(); if (boss == null) boss = go.AddComponent<VaelMoraCrystalGuardianBoss>();
             boss.Init();
             if (playIntro) boss.PlayIntro();
             return boss;
@@ -181,7 +181,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public void Init()
         {
             if (Anim != null) return;
-            Anim = GetComponent<Animation>() ?? GetComponentInChildren<Animation>(true);
+            Anim = GetComponent<Animation>(); if (Anim == null) Anim = GetComponentInChildren<Animation>(true);
             foreach (var smr in GetComponentsInChildren<SkinnedMeshRenderer>(true)) smr.updateWhenOffscreen = true;
             if (Anim == null) return;
             Anim.playAutomatically = false;

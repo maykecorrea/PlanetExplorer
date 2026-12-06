@@ -36,14 +36,16 @@ namespace PlanetDiscover.Tests.VaelMora
             var f = New(out var ev);
             var hero = new VmVec2(0f, 10f);
             f.ForceSkill(VaelSkill.EcoDoPassado, ev);
-            float angle = f.EchoAngleDeg;
             var evs = Run(f, 1.05f, hero);
+            float angle = f.EchoTrailAngleDeg;
             Assert.IsTrue(evs.Any(e => e.Kind == VaelEventKind.EchoTrail));
             float strikeAt = f.EchoStrikeAt;
             Assert.IsTrue(f.EchoPending);
             var later = Run(f, 3f, new VmVec2(0f, -10f)); // herói já atravessou para o lado oposto
-            Assert.AreEqual(VaelSkill.None == f.Current || f.Current != VaelSkill.EcoDoPassado, true, "Vael já está em outro movimento");
-            var echo = later.First(e => e.Kind == VaelEventKind.EchoStrike);
+            int end = later.FindIndex(e => e.Kind == VaelEventKind.SkillEnd && e.Skill == VaelSkill.EcoDoPassado);
+            int echoIdx = later.FindIndex(e => e.Kind == VaelEventKind.EchoStrike);
+            Assert.GreaterOrEqual(end, 0); Assert.Greater(echoIdx, end, "o eco cai depois que o Vael já saiu do golpe (outro movimento)");
+            var echo = later[echoIdx];
             Assert.AreEqual(angle, echo.Value, 1e-3f, "mesmo trajeto");
             Assert.AreEqual(strikeAt + VaelBossFight.EchoDelay, f.EchoStrikeAt + VaelBossFight.EchoDelay, 1e-4f);
             Assert.IsFalse(later.Any(e => e.Kind == VaelEventKind.HeroHit && e.LineId == "echo"), "do lado oposto o eco não pega");

@@ -145,6 +145,8 @@ namespace PlanetDiscover.Core.VaelMora
         // estado das mecânicas (expostos para testes/apresentação)
         public float EchoStrikeAt { get; private set; } = -1f;   // tempo absoluto do golpe original
         public float EchoAngleDeg { get; private set; }
+        /// <summary>Trajeto gravado no golpe original (o eco repete este, mesmo que um novo Eco já tenha mirado outro lado).</summary>
+        public float EchoTrailAngleDeg { get; private set; }
         public bool EchoPending { get; private set; }
         public VmVec2 SentenceCenter { get; private set; }
         public int SentenceIndex { get; private set; } = -1;
@@ -371,7 +373,7 @@ namespace PlanetDiscover.Core.VaelMora
         {
             if (Crossed(EcoWindup))
             {
-                EchoStrikeAt = Time; EchoPending = true;
+                EchoStrikeAt = Time; EchoPending = true; EchoTrailAngleDeg = EchoAngleDeg;
                 ev?.Add(new VaelEvent { Kind = VaelEventKind.Strike, Skill = Current, Value = EchoAngleDeg });
                 ev?.Add(new VaelEvent { Kind = VaelEventKind.EchoTrail, Skill = Current, Value = EchoAngleDeg });
                 if (InHalf(_hero, EchoAngleDeg)) Hit(ev, "eco", _hero);
@@ -386,8 +388,8 @@ namespace PlanetDiscover.Core.VaelMora
             if (Time >= EchoStrikeAt + EchoDelay)
             {
                 EchoPending = false;
-                ev?.Add(new VaelEvent { Kind = VaelEventKind.EchoStrike, Skill = VaelSkill.EcoDoPassado, Value = EchoAngleDeg });
-                if (InHalf(_hero, EchoAngleDeg)) Hit(ev, "echo", _hero, VaelSkill.EcoDoPassado);
+                ev?.Add(new VaelEvent { Kind = VaelEventKind.EchoStrike, Skill = VaelSkill.EcoDoPassado, Value = EchoTrailAngleDeg });
+                if (InHalf(_hero, EchoTrailAngleDeg)) Hit(ev, "echo", _hero, VaelSkill.EcoDoPassado);
                 ev?.Add(new VaelEvent { Kind = VaelEventKind.EchoDissipated, Skill = VaelSkill.EcoDoPassado });
             }
         }

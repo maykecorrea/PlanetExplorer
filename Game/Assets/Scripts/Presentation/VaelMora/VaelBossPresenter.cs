@@ -118,7 +118,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void ApplyLowPass()
         {
             var cam = _host.Camera; if (cam == null) return;
-            if (_lowPass == null) { var l = cam.GetComponent<AudioListener>(); if (l == null) return; _lowPass = cam.gameObject.GetComponent<AudioLowPassFilter>() ?? cam.gameObject.AddComponent<AudioLowPassFilter>(); }
+            if (_lowPass == null) { var l = cam.GetComponent<AudioListener>(); if (l == null) return; _lowPass = cam.gameObject.GetComponent<AudioLowPassFilter>(); if (_lowPass == null) _lowPass = cam.gameObject.AddComponent<AudioLowPassFilter>(); }
             float target = Fight.Dilation.Active ? 2200f : 22000f;
             _lowPass.cutoffFrequency = Mathf.Lerp(_lowPass.cutoffFrequency, target, 0.15f);
             _lowPass.enabled = _lowPass.cutoffFrequency < 21000f;
