@@ -170,6 +170,10 @@ namespace PlanetDiscover.Presentation
                     return;
                 case "grao_arquiteto_lamina":
                 case "grao_arconte_lamina":
+                    // Relíquia lendária da CLASSE (item "Lâmina do Arquiteto Supremo"). O personagem Valerius Korr, porém,
+                    // sempre empunha a Espada de Lava canônica em runtime (ver ApplyLoadoutForUnit/ApplyLoadoutForProfile).
+                    mainHandResourcePath = "Models/Weapons/wpn_leg_grao_arquiteto";
+                    return;
                 case "valerius_korr":
                 case "party_valerius":
                     // Arma canônica de Valerius Korr (vídeo de intro, Cenários A/B/C): Espada de Lava (void_greatsword + LavaBladeLook).
@@ -338,6 +342,12 @@ namespace PlanetDiscover.Presentation
         {
             _activeProfileId = profileOrClassId;
             ResolveDefaultLoadoutForProfile(profileOrClassId, out string mainPath, out string offPath, out bool dualWield);
+            if (IsValeriusProfile(profileOrClassId))
+            {
+                mainPath = ValeriusLavaBladeResourcePath;
+                offPath = null;
+                dualWield = false;
+            }
             AttachWeapons(mainPath, dualWield ? mainPath : offPath, isOffhandShield: !dualWield && !string.IsNullOrEmpty(offPath), enhanceLevel);
             ApplyValeriusLavaLookIfNeeded();
         }

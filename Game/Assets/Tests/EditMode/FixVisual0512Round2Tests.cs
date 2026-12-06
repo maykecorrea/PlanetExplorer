@@ -108,6 +108,9 @@ namespace PlanetDiscover.Tests
                 c.ApplyLoadoutForProfile("party_valerius");
                 StringAssert.DoesNotContain("grao_arquiteto", c.ActiveRightModelPath ?? "");
                 StringAssert.Contains("void_greatsword", c.ActiveRightModelPath ?? "");
+                // Perfil da CLASSE de Valerius em runtime também empunha a Espada de Lava (a relíquia da classe fica no catálogo/item).
+                c.ApplyLoadoutForProfile("grao_arquiteto_lamina");
+                StringAssert.Contains("void_greatsword", c.ActiveRightModelPath ?? "");
             }
             finally { UnityEngine.Object.DestroyImmediate(go); }
         }
