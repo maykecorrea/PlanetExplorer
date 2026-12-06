@@ -298,6 +298,13 @@ namespace PlanetDiscover.Presentation
             Add("grao_arquiteto_lamina", UnarmedIdle, 0.8f, 0.5f, "Mestre estoico: lâmina cravada à frente, as duas mãos no pomo, respiração longa").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladePlanted2H; c.PoleCarry = IdleWeaponCarry.PoleLean; c.BreathPeriod = 5.8f; c.BreathAmount = 1.2f; c.SwayAmount = 0.01f; })
                 .Heroic(0.85f);
+            MakeAuthored(_map["grao_arquiteto_lamina"], "Idle_Authored_grao_arquiteto_lamina", new UnityEngine.Vector3(-0.0039f, 0.0891f, 0.0198f), 0.0f,
+                "Mestre estoico: lâmina cravada à frente, as duas mãos no pomo, respiração lenta")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.0406f, 1.0063f, 0.2069f), new UnityEngine.Vector3(-0.4772f, -0.7155f, 0.5103f), new UnityEngine.Vector3(0.6752f, 0.0732f, 0.7340f),
+                    new UnityEngine.Vector3(-0.0002f, -0.9950f, 0.0994f),
+                    new UnityEngine.Vector3(0.0077f, 0.9625f, 0.1457f), new UnityEngine.Vector3(-0.7781f, 0.0626f, 0.6250f), new UnityEngine.Vector3(0.6281f, 0.0772f, 0.7743f))
+                .GripRotation(0.00000f, 0.00000f, -0.10199f, 0.99479f);
             Add("engenheiro_balistico", AxeLook1, 0.9f, 0.15f, "Engenheiro atento: arma baixa nas duas mãos, olhar varrendo o campo").Cfg(c =>
             { c.MaxArmOutDegrees = 24f; c.RifleCarry = IdleWeaponCarry.RifleLowReady; c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.FacingFix = 0.85f; c.BladedDegrees = 12f; c.BreathPeriod = 3.8f; c.HeadLookAmount = 0.12f; c.HeadLookPeriod = 7f; })
                 .Heroic(0.8f);

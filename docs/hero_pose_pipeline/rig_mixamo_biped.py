@@ -386,6 +386,25 @@ def place_weapon_free(side, gt, slide):
 def do_hand(side, mode, sign, rinfo):
     c = CFG; out = SX(side)
     info = INFO.get(side)
+    if mode == "orb_palm" and info is not None:     # orbe/astrolábio pousado na palma aberta voltada para cima
+        me = info["obj"].data; sc_w = info["scale"]
+        xs = [v.co.x for v in me.vertices]; ys = [v.co.y for v in me.vertices]; zs = [v.co.z for v in me.vertices]
+        cen = Vector(((max(xs)+min(xs))/2, (max(ys)+min(ys))/2, (max(zs)+min(zs))/2)); rad = (max(zs) - min(zs)) / 2 * sc_w
+        op = c.get("orb_pos", (0.20, 0.32, 1.10)); Wp = out*op[0]*HS + F*op[1]*HS + U*op[2]*HS
+        fd = c.get("orb_fdir", (-0.35, 0.85, 0.15)); fdir = (out*fd[0] + F*fd[1] + U*fd[2]).normalized()
+        place_hand(side, Wp, fdir, U, out*0.8 - U*0.6)
+        pose_open(side, sign, 1.0)
+        hb = W(P(SN(side) + "Hand")); Rh = hb.to_3x3().normalized()
+        pp = Vector(c.get("palm_point", (0.0, 0.055, 0.030))) * HAND_S; pp.x = -pp.x if side == "L" else pp.x
+        palm = hb.translation + Rh @ pp
+        tilt = c.get("orb_tilt", 0.0)
+        Rw = (Matrix.Rotation(math.radians(tilt), 3, R) @ Matrix.Rotation(math.radians(c.get("orb_yaw", 0.0)), 3, U)) @ Matrix(((-1, 0, 0), (0, 0, -1), (0, -1, 0))).transposed().inverted() if False else Matrix.Rotation(math.radians(tilt), 3, R)
+        # eixo +Y da malha para cima (Z do mundo), X para o lado
+        Rup = Matrix(((R.x, U.x, F.x), (R.y, U.y, F.y), (R.z, U.z, F.z)))
+        Rw = Rw @ Rup
+        Wd = Matrix.Translation(palm + U*(rad + 0.004) - Rw @ (cen*sc_w)) @ Rw.to_4x4() @ Matrix.Diagonal((sc_w, sc_w, sc_w, 1))
+        set_weapon_world(side, Wd)
+        return {"mode": mode, "orb_r": round(rad, 3)}
     if mode == "pommel_rest" and info is not None:   # mão aberta pousada no pomo, ponta no chão (para mãos modeladas abertas)
         sc_w = info["scale"]; me = info["obj"].data; ys = [v.co.y for v in me.vertices]
         hl = info["handle_local"]; pom_l = Vector((hl.x, min(ys), hl.z)); Ltot = (max(ys) - min(ys)) * sc_w

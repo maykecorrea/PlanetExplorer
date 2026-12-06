@@ -431,19 +431,19 @@
      0
     ],
     "shield_wrist": [
-     0.14,
-     0.26,
-     1.02
+     0.25,
+     0.1,
+     1.0
     ],
     "shield_fdir": [
-     -0.8,
-     0.25,
-     0.3
+     -0.15,
+     0.95,
+     0.15
     ],
     "shield_palm": [
-     -0.3,
-     -0.3,
-     0.3
+     -1,
+     0,
+     0.2
     ],
     "free_grip": true
    }
@@ -484,10 +484,11 @@
   "hibrida_draconica": {
    "archetype": "dragon_warrior",
    "action": "Idle_Authored_hibrida_draconica",
-   "mood": "Dragoa em guarda: lança em pé, base larga lateral, punho livre fechado baixo",
+   "mood": "Dragoa em guarda: base larga, haste viva atravessada à frente nas duas mãos, pronta a investir",
    "pose": {
-    "r_mode": "pole_planted",
-    "l_mode": "fist_low",
+    "r_mode": "pole_cradle",
+    "l_mode": "on_weapon",
+    "second_hand_along": 0.3,
     "free_grip": true
    }
   },
@@ -514,26 +515,40 @@
   "gemea_celeste": {
    "archetype": "serene_mystic",
    "action": "Idle_Authored_gemea_celeste",
-   "mood": "Gêmea celeste: serena, lâmina baixa, palma livre aberta para cima",
+   "mood": "Gêmea celeste: serena, astrolábio flutuando sobre a palma direita erguida, a esquerda aberta abaixo, peso leve",
    "pose": {
-    "r_mode": "blade_low",
+    "r_mode": "orb_palm",
     "l_mode": "open_palm",
-    "blade_low_dir": [
-     0.15,
-     0.55,
-     -0.82
+    "free_grip": true,
+    "orb_pos": [
+     0.18,
+     0.3,
+     1.12
     ],
-    "free_grip": true
+    "palm_x": 0.2,
+    "palm_f": 0.26,
+    "palm_z": 1.02
    }
   },
   "gemeo_abissal": {
    "archetype": "menacing_shadow",
    "action": "Idle_Authored_gemeo_abissal",
-   "mood": "Gêmeo abissal: ameaça ereta, peito aberto, lâmina recuada, punho fechado",
+   "mood": "Gêmeo abissal: ameaça ereta, peito aberto, astrolábio baixo ao lado do quadril, braço livre pendente e tenso",
    "pose": {
-    "r_mode": "blade_trail",
-    "l_mode": "fist_low",
-    "free_grip": true
+    "r_mode": "orb_palm",
+    "l_mode": "hang",
+    "free_grip": true,
+    "orb_pos": [
+     0.3,
+     0.1,
+     0.92
+    ],
+    "orb_fdir": [
+     0.1,
+     0.9,
+     -0.4
+    ],
+    "hang_curl": 0.9
    }
   },
   "corsario_estelar": {

@@ -569,7 +569,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "grao_arquiteto_lamina", DisplayName = "Valerius Korr (Grão-Arquiteto da Lâmina)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_02_ValeriusKorr",
-                IdleClip = "Pro_Melee_Axe_Pack_standing idle",
+                IdleClip = "Idle_Authored_grao_arquiteto_lamina", IdleClipFallback = "Pro_Melee_Axe_Pack_standing idle",
                 CombatIdleClip = "Pro_Melee_Axe_Pack_standing idle looking ver. 1",
                 WalkClip = "Pro_Melee_Axe_Pack_standing walk forward",
                 RunClip = "Pro_Melee_Axe_Pack_standing run forward",
