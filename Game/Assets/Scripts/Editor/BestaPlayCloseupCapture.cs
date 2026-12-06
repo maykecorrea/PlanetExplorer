@@ -119,10 +119,8 @@ namespace PlanetDiscover.EditorTools
             _visual.transform.position = Vector3.zero;
             _wolf = KharDunLavaWolfAnimator.Attach(_visual.transform);
             _wolf.CombatAlert = false; // sem o brilho vermelho da boca na revisão
-            // o material do FBX sai branco estourado fora da cena de Khar-Dûn: cinza fosco só para ler a forma da pata
-            var gray = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard")) { color = new Color(0.42f, 0.40f, 0.38f) };
-            if (gray.HasProperty("_Smoothness")) gray.SetFloat("_Smoothness", 0.15f);
-            foreach (var r in _visual.GetComponentsInChildren<Renderer>(true)) { var ms = r.sharedMaterials; for (int i = 0; i < ms.Length; i++) ms[i] = gray; r.sharedMaterials = ms; }
+            // material como no jogo (o FBX cru é branco; o combate aplica Prop_monster_besta_crosta: albedo + normal 2048)
+            KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(_visual, "Models/KharDun/" + KharDunLavaWolfRules.WolfAssetId);
             _rig = _wolf.Legs;
             _yaw = 0f; _knock = Vector3.zero; _pelvis = null; _head = null; _sole = null; _soleFrame = -1;
             Log.AppendLine($"spawn: rig={(_rig != null && _rig.Active)} skeletal={_rig?.IsSkeletal} legs={_rig?.Legs} size={_wolf.Size:F2}");
