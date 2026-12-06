@@ -25,7 +25,13 @@ NOTA captura: em batch sem frames o skinning de GPU fica preso na 1ª pose → S
 - Capturas finais: /var/tmp/crust_colossus_caps/out_run7/ (before_*/after_*), grade /var/tmp/crust_colossus_caps/before_after_grid.png
 - EditMode completo (full1): 1227 testes, 26 falhas = as 25 do baseline + GemSocketRulesTests.ServerCatalogJson (overlay sem /Server; ambiental). CrustColossus*: 6/6.
 
-## Cavern Stone Monster (task 2)
-- 394152d2: FBX recomposto em T-pose (Blender, `build_cavern.py`), pesos refeitos, UnitScaleFactor=100; meta humanDescription vazio (Unity regenera).
-- Em andamento: emissão ciano nos veios (cavern_stone_monster_emission.png + material), MonsterEmberGlow por perfil (Colosso = lub-dub 48 bpm carmesim; Caverna = respiração 5,2 s ciano), testes CavernStoneMonsterGlowAndRigTests, captura genérica (CRUST_CAP_SPECIES), run `unity_chain_cavern.sh cav1`.
-- Falta: auditoria dos outros FBX, rerun do verificar_locomocao (DS-15), nota para DS-68.
+## Cavern Stone Monster (task 2) — FEITO
+Commits (um por etapa): 394152d2 FBX T-pose/pesos · 67bf3929 meta humanDescription regenerado (Unity, 22 ossos humanos) · ff4d9344 emissivo ciano HDR (mapa 2048 + material) · b916d29d MonsterEmberGlow por perfil + testes + captura genérica.
+- Causa: igual ao Colosso (malha em A-pose sobre esqueleto em T) e pior: antebraço/lâminas pendurados a ~70° abaixo da horizontal a partir do cotovelo (x≈±1,45) e pesos das lâminas/placa em ossos de perna/cabeça. Os clipes Mixamo giram os ossos a partir do T → lâminas esticadas.
+- Correção (Blender `/var/tmp/crust_work/build_cavern.py`): LBS A→T por envelope de ossos + classificação geométrica das regiões, ≤4 influências, UnitScaleFactor=100 (`export3.py`, FBX_SCALE_UNITS). 6537 vértices (7419 no Unity por split de UV), 22 grupos, altura 2,00 m, largura T 5,8 m.
+- Brilho: cavern_stone_monster_emission.png (veios ciano, ~14% da textura) + _EmissionColor HDR (1.5,3.0,3.4). Perfil da Caverna: respiração lenta 5,2 s (swell suave + leve tremor), emissão 0,45–1,30, luz point ciano (0.18,0.85,1.0) 1,0–2,3, alcance 2,4 m, no peito (0,-0.20,1.45 da malha, Spine2). Colosso fica carmesim lub-dub 48 bpm → não é clone.
+- Wave/DarkSpawn já chama AttachIfSupported por espécie (70% das ondas são cavern_stone_monster) → ganham brilho; objetos em pool (OnEnable zera _dying); luz entra no orçamento KharDunEnvLight por reflexão se existir (branch fx/env-lights-monsters).
+- Testes: CavernStoneMonsterGlowAndRigTests (5) + CrustColossus* (6) passam; EditMode completo 1232 testes, 26 falhas = as 25 do baseline + GemSocketRules...ServerCatalogJson (sem /Server no overlay), nenhuma nova.
+- Capturas: /var/tmp/crust_colossus_caps/out_cav3 (before_*/after_*), cavern_before_after_crop_grid.png, cavern_before_after_grid2.png.
+- Auditoria dos outros FBX (Mixamo humanoide 78 ossos): scouts forte/fraco, dwarf_merchant, miner_a, scavenger_b renderizados em T/braços para baixo/guarda (`audit/aud_grid.png`): NÃO têm lâminas esticadas; só mantos/mangas do scavenger_b e dwarf abrem em "asas" no T-pose (drapeado de pano, não aparece em clipes de braço baixo) → sem alteração. Demais rigs não são Mixamo humanoide (clipes próprios).
+- DS-15 (LocomotionFootSlideCapture.Run, HEAD e250dd6a deles, overlay próprio): FBX antigo reproduz exatamente o measure.csv deles; ver resultados no relatório final / loco/before2 x loco/after1. Stagger toe-foot: 0.000/0.184 → 0.000/0.998 (meta ≤0.1/≤1.5 ok). Escala normalizada por ScaleToHeight muda ~4% (altura medida 2,08 → 2,00).
