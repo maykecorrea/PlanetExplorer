@@ -10,6 +10,9 @@ namespace PlanetDiscover.Presentation
     ///    a bacia desce o necessário para o pé mais baixo alcançar, o pé inclina com a normal (até 25°). Suavizado.
     /// 2) Pés presos parado/girando no lugar (BipedFootPinPlanner): o pé apoiado não escorrega; quando a torção ou o
     ///    afastamento passa do limite, aquele pé dá um passo (arco) — um por vez.
+    /// 3) Andando/correndo: trava do pé de apoio (stance lock). Quando o pé animado está no chão e quase parado no
+    ///    mundo, a posição dele é gravada e o IK o mantém ali até ele levantar (ou esticar demais a perna). O resto de
+    ///    descompasso entre passada do clip e velocidade real vira dobra de joelho em vez de patinação.
     /// IK analítico de 2 ossos (coxa/canela) com o joelho no plano atual (sem flip). Barato: 3 raios por quadro e só
     /// até <see cref="MaxDistanceFromCamera"/> m da câmera e com o corpo visível (fora disso não faz nada).
     /// </summary>
@@ -20,6 +23,13 @@ namespace PlanetDiscover.Presentation
         public const float MaxDistanceFromCamera = 35f;
         public const float MaxTiltDeg = 25f;
         public const float PinMaxBodySpeed = 0.15f;
+        /// <summary>Trava de apoio: pé animado com velocidade no mundo abaixo de k·v_corpo + base (m/s).</summary>
+        public const float LockSpeedFrac = 0.55f, LockSpeedBase = 0.10f;
+        /// <summary>Solta quando o pé animado sobe isto × altura do quadril acima do mínimo recente.</summary>
+        public const float LockLiftHipFrac = 0.07f;
+        /// <summary>Solta se o alvo animado se afastar disto × quadril do ponto travado (perna esticaria demais).</summary>
+        public const float LockMaxDriftHipFrac = 0.30f;
+        public const float LockBlendSeconds = 0.06f, UnlockBlendSeconds = 0.10f;
 
         /// <summary>Amostrador de chão da cena (x, z) → y ou NaN; nulo = física (colliders).</summary>
         public static Func<float, float, float> GlobalGroundSampler;
@@ -28,6 +38,7 @@ namespace PlanetDiscover.Presentation
 
         public bool GroundAdaptEnabled = true;
         public bool PinEnabled = true;
+        public bool StanceLockEnabled = true;
 
         private HeroAnimationController _anim;
         private Animator _animator;
@@ -39,6 +50,13 @@ namespace PlanetDiscover.Presentation
         private readonly float[] _offset = new float[2];
         private readonly Vector3[] _normal = { Vector3.up, Vector3.up };
         private float _pelvis, _pinWeight;
+        private readonly bool[] _locked = new bool[2];
+        private readonly float[] _lockW = new float[2];
+        private readonly Vector3[] _lockPos = new Vector3[2];
+        private readonly Vector3[] _prevAnim = new Vector3[2];
+        private readonly float[] _minH = { float.MaxValue, float.MaxValue };
+        private bool _hasPrevAnim;
+        public int StanceLocks { get; private set; }
         private Vector3 _lastRootPos;
         private bool _hasLast;
         private float _bodySpeed;
@@ -52,6 +70,8 @@ namespace PlanetDiscover.Presentation
         public bool LastFrameSkippedByCulling { get; private set; }
         public Transform FootBone(int i) => _foot[i];
         public Transform ToeBone(int i) => _toes[i] != null ? _toes[i] : _foot[i];
+        public bool IsFootStanceLocked(int i) => _locked[i] && _lockW[i] > 0.99f;
+        public float StanceLockWeight(int i) => _lockW[i];
         public bool IsFootPinned(int i) => _planner != null && _planner.Active && !_planner.IsSwinging(i) && _pinWeight > 0.99f;
 
         public static HumanoidFootPlanting Attach(HeroAnimationController anim, Animator animator)
@@ -84,7 +104,12 @@ namespace PlanetDiscover.Presentation
             ApplyNow(_anim.UseUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime);
         }
 
-        public void ResetState() { _planner?.Release(); _pelvis = 0f; _pinWeight = 0f; _hasLast = false; _offset[0] = _offset[1] = 0f; }
+        public void ResetState()
+        {
+            _planner?.Release(); _pelvis = 0f; _pinWeight = 0f; _hasLast = false; _offset[0] = _offset[1] = 0f;
+            for (int i = 0; i < 2; i++) { _locked[i] = false; _lockW[i] = 0f; _minH[i] = float.MaxValue; }
+            _hasPrevAnim = false;
+        }
 
         public void ApplyNow(float dt)
         {
@@ -130,12 +155,16 @@ namespace PlanetDiscover.Presentation
             }
             _planner.Step(dt, _desired, _desiredYaw, pin || _pinWeight > 0f);
 
-            if (Mathf.Abs(_pelvis) < 1e-4f && _pinWeight <= 0f && Mathf.Abs(_offset[0]) < 1e-4f && Mathf.Abs(_offset[1]) < 1e-4f)
-                return; // nada a corrigir (chão plano andando)
-
             // pose animada dos pés antes de mexer na bacia
             var animFoot = new Vector3[2]; var animRot = new Quaternion[2];
             for (int i = 0; i < 2; i++) { animFoot[i] = _foot[i].position; animRot[i] = _foot[i].rotation; }
+
+            // 3) trava do pé de apoio andando
+            UpdateStanceLocks(dt, hipH, rootPos.y, animFoot);
+
+            if (Mathf.Abs(_pelvis) < 1e-4f && _pinWeight <= 0f && _lockW[0] <= 0f && _lockW[1] <= 0f
+                && Mathf.Abs(_offset[0]) < 1e-4f && Mathf.Abs(_offset[1]) < 1e-4f)
+                return; // nada a corrigir (chão plano, sem apoio travado)
             _hips.position += up * _pelvis;
 
             for (int i = 0; i < 2; i++)
@@ -143,6 +172,8 @@ namespace PlanetDiscover.Presentation
                 var o = _planner.Foot(i);
                 Vector3 pinned = new Vector3(o.X, animFoot[i].y, o.Z);
                 Vector3 target = Vector3.Lerp(animFoot[i], pinned, _pinWeight);
+                float lw = _lockW[i] * (1f - _pinWeight);
+                if (lw > 0f) { target.x = Mathf.Lerp(target.x, _lockPos[i].x, lw); target.z = Mathf.Lerp(target.z, _lockPos[i].z, lw); }
                 target.y = animFoot[i].y + _offset[i] + _planner.Lift(i) * _pinWeight;
                 Quaternion rot = animRot[i];
                 float yawDelta = BipedFootPinPlanner.DeltaAngle(_desiredYaw[i], _planner.FootYaw(i)) * _pinWeight;
@@ -154,6 +185,39 @@ namespace PlanetDiscover.Presentation
                 SolveTwoBone(_upper[i], _lower[i], _foot[i], target);
                 _foot[i].rotation = rot;
             }
+        }
+
+        private void UpdateStanceLocks(float dt, float hipH, float groundY, Vector3[] animFoot)
+        {
+            bool allowed = StanceLockEnabled && _anim.StanceLockAllowed && _bodySpeed >= PinMaxBodySpeed && _pinWeight <= 0f;
+            for (int i = 0; i < 2; i++)
+            {
+                // altura do pé (o mais baixo entre tornozelo e dedos) relativa à raiz; mínimo recente sobe devagar
+                float h = animFoot[i].y - groundY;
+                if (_toes[i] != null) h = Mathf.Min(h, _toes[i].position.y - groundY + (animFoot[i].y - _foot[i].position.y));
+                _minH[i] = Mathf.Min(h, _minH[i] == float.MaxValue ? h : _minH[i] + 0.05f * hipH * dt);
+                float vAnim = 0f;
+                if (_hasPrevAnim) { Vector3 d = animFoot[i] - _prevAnim[i]; d.y = 0f; vAnim = d.magnitude / dt; }
+                bool low = h <= _minH[i] + LockLiftHipFrac * hipH;
+                if (!allowed || !_hasPrevAnim)
+                {
+                    _locked[i] = false;
+                }
+                else if (_locked[i])
+                {
+                    Vector3 drift = animFoot[i] - _lockPos[i]; drift.y = 0f;
+                    if (!low || drift.magnitude > LockMaxDriftHipFrac * hipH) _locked[i] = false;
+                }
+                else if (low && vAnim < LockSpeedFrac * _bodySpeed + LockSpeedBase && _lockW[i] <= 0.01f)
+                {
+                    // só um pé novo por vez se o outro já está travado e animado no ar não importa; trava aqui
+                    _locked[i] = true; _lockPos[i] = animFoot[i]; StanceLocks++;
+                }
+                float rate = _locked[i] ? dt / LockBlendSeconds : dt / UnlockBlendSeconds;
+                _lockW[i] = Mathf.MoveTowards(_lockW[i], _locked[i] ? 1f : 0f, rate);
+                _prevAnim[i] = animFoot[i];
+            }
+            _hasPrevAnim = true;
         }
 
         private float FootYaw(int i)

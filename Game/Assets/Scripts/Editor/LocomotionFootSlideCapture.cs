@@ -270,6 +270,7 @@ namespace PlanetDiscover.EditorTools
                         step.name = "Step10cm";
                         step.transform.position = new Vector3(-0.52f, 0.05f, 0f);
                         step.transform.localScale = new Vector3(1.0f, 0.10f, 1.2f);
+                        Physics.SyncTransforms(); // edit mode: o collider novo só entra nas consultas após sincronizar
                     }
                     var prefab = Resources.Load<GameObject>(path);
                     if (prefab == null) throw new Exception("sem prefab " + path);
@@ -320,7 +321,7 @@ namespace PlanetDiscover.EditorTools
                         float gs = sc.LocalVel.magnitude > 0 ? sc.LocalVel.magnitude : sc.YawRate * Mathf.Deg2Rad * 0.2f;
                         string extra = sc.Name == "uneven" ? $" step10cm_foot_height_error_median={(stepErr.Count > 0 ? Median(stepErr) : -1f):F3}m pelvis={(anim.FootPlanting != null ? anim.FootPlanting.PelvisOffset : 0f):F3}" : "";
                         string blend = anim.DirectionalBlendWeight > 0.01f ? $" blend2D w={anim.DirectionalBlendWeight:F2} F/B/L/R={anim.DirectionalBlendWeightOf(0):F2}/{anim.DirectionalBlendWeightOf(1):F2}/{anim.DirectionalBlendWeightOf(2):F2}/{anim.DirectionalBlendWeightOf(3):F2}" : "";
-                        string pins = anim.FootPlanting != null && anim.FootPlanting.Planner != null ? $" pinSteps={anim.FootPlanting.Planner.StepsTaken}" : "";
+                        string pins = anim.FootPlanting != null && anim.FootPlanting.Planner != null ? $" pinSteps={anim.FootPlanting.Planner.StepsTaken} stanceLocks={anim.FootPlanting.StanceLocks}" : "";
                         Csv.AppendLine($"{actor},{sc.Name},{variant},{gs:F2},{Stats(slips)},{steps},state={anim.CurrentState} clip={anim.CurrentClipName} pb={anim.CurrentPlaybackSpeed:F2}{blend}{pins}{extra}");
                     }
                     finally { UnityEngine.Object.DestroyImmediate(go); if (step != null) UnityEngine.Object.DestroyImmediate(step); }

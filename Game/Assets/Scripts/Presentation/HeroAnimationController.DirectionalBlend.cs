@@ -69,6 +69,10 @@ namespace PlanetDiscover.Presentation
         /// Pés podem ficar presos? Só em pose parada (idle / guarda / bloqueio / agachado parado), sem golpe nem
         /// ação temporizada, vivo, e sem o blend direcional ativo. Golpes com passo, esquivas e danças ficam livres.
         /// </summary>
+        /// <summary>Andando/correndo em ciclo (ou no blend 2D), sem ação por cima: o IK pode travar o pé de apoio.</summary>
+        public bool StanceLockAllowed =>
+            !IsDead && _actionOverrideTimer <= 0f && !_timedActive && (IsCyclicGaitState(CurrentState) || _dirRootWeight > 0.5f);
+
         public bool FootPinAllowed
         {
             get
