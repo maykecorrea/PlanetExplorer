@@ -392,11 +392,11 @@ namespace PlanetDiscover.EditorTools
         }
 
         private static readonly StringBuilder StaggerFrames = new StringBuilder("actor,variant,frame,slip_mps,low_foot,low_foot_h,push_m,locked,stepping,lockW_L,lockW_R,state\n");
-        private static readonly StringBuilder Calib = new StringBuilder("actor,clip,sampled_mps,table_mps,ratio,hips_m\n");
+        private static readonly StringBuilder Calib = new StringBuilder("actor,clip,sampled_mps,table_mps,ratio,hips_m,rig_sig,applied_factor\n");
         private static readonly string[] CalibClips =
         {
             "ANDARDOHEROI1", "Pro_Melee_Axe_Pack_unarmed walk back", "Pro_Melee_Axe_Pack_standing walk left", "Pro_Melee_Axe_Pack_standing walk right",
-            "Pro_Melee_Axe_Pack_standing walk back", "Sword_and_Shield_Pack_sword and shield walk", "Pro_Melee_Axe_Pack_standing run forward",
+            "Pro_Melee_Axe_Pack_standing walk back", "Sword_and_Shield_Pack_sword and shield walk", "Pro_Melee_Axe_Pack_standing run forward", "Pro_Melee_Axe_Pack_unarmed run forward",
         };
 
         /// <summary>Mede no próprio personagem (SampleAnimation) a velocidade do pé apoiado de cada clipe e compara com a tabela×quadril.</summary>
@@ -433,7 +433,7 @@ namespace PlanetDiscover.EditorTools
                     speeds.Sort();
                     float sampled = speeds.Count > 0 ? speeds[speeds.Count / 2] : -1f;
                     float table = ClipMotionTable.TryGet(name, out var d0) ? d0.StrideSpeedNorm * anim.CharacterHipsHeightMeters : -1f;
-                    Calib.AppendLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0},{1},{2:F3},{3:F3},{4:F3},{5:F3}", actor, name, sampled, table, table > 0 ? sampled / table : 0f, anim.CharacterHipsHeightMeters));
+                    Calib.AppendLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0},{1},{2:F3},{3:F3},{4:F3},{5:F3},{6},{7:F3}", actor, name, sampled, table, table > 0 ? sampled / table : 0f, anim.CharacterHipsHeightMeters, anim.RigSignature, anim.StrideCalib(clip)));
                 }
             }
             finally { UnityEngine.Object.DestroyImmediate(go); }

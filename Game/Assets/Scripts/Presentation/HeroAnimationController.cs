@@ -1959,15 +1959,24 @@ namespace PlanetDiscover.Presentation
         {
             if (!_loadedClips.TryGetValue(st, out var clip) || clip == null) return -1f;
             if (!TryGetClipMotion(clip, out var d) || d.StrideSpeedNorm < 0.5f) return -1f;
-            return d.StrideSpeedNorm * CharacterHipsHeightMeters;
+            return d.StrideSpeedNorm * CharacterHipsHeightMeters * StrideCalib(clip);
         }
+
+        private string _rigSig; private bool _rigSigDone;
+        /// <summary>Correção de passada deste rig para o clip (BipedStrideCalibration; 1 = rig do herói / não medido).</summary>
+        public float StrideCalib(AnimationClip clip)
+        {
+            if (!_rigSigDone) { _rigSig = BipedStrideCalibration.RigSignature(this); _rigSigDone = true; }
+            return clip != null ? BipedStrideCalibration.Factor(_rigSig, clip.name) : 1f;
+        }
+        public string RigSignature { get { if (!_rigSigDone) { _rigSig = BipedStrideCalibration.RigSignature(this); _rigSigDone = true; } return _rigSig; } }
 
         public bool TryGetStrideMatchedPlayback(AnimationClip clip, float groundSpeed, out float playback)
         {
             playback = 1f;
             if (clip == null || groundSpeed <= 0.05f) return false;
             if (!TryGetClipMotion(clip, out var d) || d.StrideSpeedNorm < 0.5f) return false;
-            float clipSpeed = d.StrideSpeedNorm * CharacterHipsHeightMeters;
+            float clipSpeed = d.StrideSpeedNorm * CharacterHipsHeightMeters * StrideCalib(clip);
             if (clipSpeed < 0.05f) return false;
             playback = Mathf.Clamp(groundSpeed / clipSpeed, MinGaitPlayback, MaxGaitPlayback);
             return true;
