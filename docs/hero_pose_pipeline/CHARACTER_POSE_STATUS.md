@@ -23,7 +23,7 @@ Pipeline: ver PIPELINE.md. Cada linha vira commit local próprio quando concluí
 - [~] Class_01_BioAlquimista.fbx (perfil bio_alquimista) — pose autorada Blender aprovada (Bio-Alquimista (O Mago): haste viva na diagonal numa mão, a outra aberta à frente examinando, cabeça inclinada); falta Unity do lote
 - [~] Class_02_Luminar.fbx (perfil luminar) — pose autorada Blender aprovada (Luminar (A Sacerdotisa): cajado em pé ao lado, queixo erguido, braço livre sereno pendente); falta Unity do lote
 - [~] Class_03_Terraformador.fbx (perfil terraformador) — pose autorada Blender aprovada (Terraformador (A Imperatriz): apoiado na foice em pé com as duas mãos, base enraizada); falta Unity do lote
-- [ ] Class_04_Vanguarda.fbx
+- [~] Class_04_Vanguarda.fbx (perfil vanguarda) — pose autorada Blender aprovada (Vanguarda (O Imperador): escudo junto ao peito, lâmina em guarda alta, peito aberto); falta Unity do lote
 - [ ] Class_05_Emissario.fbx
 - [ ] Class_06_Sintetizador.fbx
 - [ ] Class_07_LancadorOrbital.fbx

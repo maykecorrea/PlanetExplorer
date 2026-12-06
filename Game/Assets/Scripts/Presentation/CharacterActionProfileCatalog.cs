@@ -843,6 +843,7 @@ namespace PlanetDiscover.Presentation
             "bio_alquimista",
             "luminar",
             "terraformador",
+            "vanguarda",
         };
 
         private static void AddClassProfile(
