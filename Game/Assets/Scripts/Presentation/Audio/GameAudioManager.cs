@@ -231,6 +231,14 @@ namespace PlanetDiscover.Presentation.Audio
         /// Garante exatamente 1 `AudioListener` ativo na cena atual (anexado à `Main Camera` sempre que existir).
         /// Sem um `AudioListener` ativo, a engine FMOD da Unity silencia 100% de BGM, SFX, Vozes e Vídeos.
         /// </summary>
+        /// <summary>`??` não detecta o fake-null de GetComponent no Editor (set_enabled lançava MissingComponentException): checagem explícita.</summary>
+        private static AudioListener GetOrAddListener(GameObject go)
+        {
+            var l = go.GetComponent<AudioListener>();
+            if (l == null) l = go.AddComponent<AudioListener>();
+            return l;
+        }
+
         public static AudioListener EnsureAudioListener(Camera preferredCamera = null)
         {
             var listeners = FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
@@ -243,7 +251,7 @@ namespace PlanetDiscover.Presentation.Audio
 
             if (fallbackOnManager != null && targetCam != null && targetCam.gameObject != Instance.gameObject)
             {
-                var camListener = targetCam.GetComponent<AudioListener>() ?? targetCam.gameObject.AddComponent<AudioListener>();
+                var camListener = GetOrAddListener(targetCam.gameObject);
                 camListener.enabled = true;
                 if (Application.isPlaying) Destroy(fallbackOnManager);
                 else DestroyImmediate(fallbackOnManager);
@@ -276,14 +284,14 @@ namespace PlanetDiscover.Presentation.Audio
 
             if (targetCam != null)
             {
-                var camListener = targetCam.GetComponent<AudioListener>() ?? targetCam.gameObject.AddComponent<AudioListener>();
+                var camListener = GetOrAddListener(targetCam.gameObject);
                 camListener.enabled = true;
                 return camListener;
             }
 
             if (Instance != null)
             {
-                var fallback = Instance.GetComponent<AudioListener>() ?? Instance.gameObject.AddComponent<AudioListener>();
+                var fallback = GetOrAddListener(Instance.gameObject);
                 fallback.enabled = true;
                 return fallback;
             }

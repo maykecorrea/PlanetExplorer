@@ -1,0 +1,181 @@
+using System.Collections.Generic;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.VaelMora;
+using PlanetDiscover.Presentation.Input;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation.VaelMora
+{
+    /// <summary>
+    /// Luta do Guardião do Cristal (greybox jogável) na arena circular: entrada pelo portal sul, estrado central,
+    /// 6 pilares de cristal como cobertura do Feixe Prismático, raízes vivas (Gigante em paz), escudo dissolvido pela
+    /// onda ácida (Slime em paz), Anel = Desacelerar o Guardião com recarga reduzida (Serpente em paz / amuleto).
+    /// Dano do herói pela fórmula real (HeroHitOn); ataques do Guardião em "por mil" do HP máx. (Hazard).
+    /// </summary>
+    public sealed partial class VaelMoraSceneRuntimeController
+    {
+        public const float ArenaRainRadius = 3.5f, ArenaBeamHalfWidth = 1.4f, ArenaBeamLength = 34f, ArenaWaveRadius = 12f, ArenaGuardianBodyRadius = 3f;
+        public CrystalGuardianFight ArenaFight { get; private set; }
+        private readonly List<CrystalGuardianEvent> _arenaEvents = new List<CrystalGuardianEvent>();
+        private readonly List<GameObject> _arenaTelegraphs = new List<GameObject>();
+        private readonly List<Vector3> _rainTargets = new List<Vector3>();
+        private Vector3 _beamDir;
+        private bool _arenaDone;
+
+        private void BeginArenaFight(CrystalGuardianFightModifiers mods)
+        {
+            ArenaFight = new CrystalGuardianFight(mods) { AmuletEquipped = AbyssAmuletRules.IsEquipped(_heroUnit != null ? _heroUnit.EquippedNecklaceId : null) };
+            _arenaDone = false;
+            for (int i = 0; i < World.ArenaRootCovers.Count; i++) World.ArenaRootCovers[i].gameObject.SetActive(mods.LivingRootCoverAndHealPulses);
+            if (World.CrystalGuardian != null) World.CrystalGuardian.gameObject.SetActive(true);
+        }
+
+        private void TickArena(float dt, Vector3 feet)
+        {
+            var f = ArenaFight;
+            if (f == null || _arenaDone) return;
+            var c = World.GuardianArenaCenter;
+            if (!f.Started && Vector3.Distance(Flat(feet), Flat(c)) < VaelMoraWorldBuilder.ArenaPillarRing + 3f) { f.Begin(); _hud.Banner(Ui("vaelmora.ui.crystal_guardian"), 2.5f); }
+            f.Tick(dt, _arenaEvents);
+            foreach (var e in _arenaEvents)
+            {
+                switch (e.Kind)
+                {
+                    case CrystalGuardianEventKind.Telegraph: ArenaTelegraph(e.Attack, feet); break;
+                    case CrystalGuardianEventKind.AttackLands: ArenaLand(e, feet); break;
+                    case CrystalGuardianEventKind.AcidWaveDissolvesShield: _hud.Toast(Ui("vaelmora.ui.mod_acid_wave"), 2f); _audio.Play(_audio.AcidHiss, 0.7f); break;
+                    case CrystalGuardianEventKind.RootHealPulse: _heroHp = Mathf.Min(HeroMaxHp, _heroHp + HeroMaxHp * e.Value); _hud.RadialFlash(new Color(0.3f, 1f, 0.4f), 0.25f); break;
+                    case CrystalGuardianEventKind.StageTwo: _hud.Banner(Ui("vaelmora.ui.guardian_stage2"), 2.5f); break;
+                    case CrystalGuardianEventKind.ShieldReformed: _audio.Play(_audio.Chime, 0.5f, 0.6f); break;
+                }
+            }
+            // visuais: escudo, giro dos fragmentos, desaceleração
+            if (World.CrystalGuardianShield != null) World.CrystalGuardianShield.gameObject.SetActive(f.ShieldUp);
+            if (World.CrystalGuardian != null)
+            {
+                var sh = World.CrystalGuardian.Find("Shards");
+                if (sh != null) sh.Rotate(0f, (f.SlowRemaining > 0f ? 12f : 40f) * dt, 0f, Space.Self);
+                var toHero = Flat(feet - c);
+                if (toHero.sqrMagnitude > 0.1f) World.CrystalGuardian.rotation = Quaternion.Slerp(World.CrystalGuardian.rotation, Quaternion.LookRotation(toHero), 1f - Mathf.Exp(-2f * dt));
+            }
+            _hud.SetProgress(f.Hp / (float)f.MaxHp, LocalizationCatalog.T("Guardião do Cristal", "Crystal Guardian", Lang) + (f.ShieldUp ? $"  [{Mathf.CeilToInt(f.Shield)}]" : ""));
+        }
+
+        private GameObject ArenaDecal(string name, Vector3 pos, float radius, Color col)
+        {
+            var go = VaelMoraVisuals.Prim(PrimitiveType.Cylinder, name, World.GuardianArenaRoot, World.GuardianArenaRoot.InverseTransformPoint(pos) + Vector3.up * 0.05f, new Vector3(radius * 2f, 0.02f, radius * 2f),
+                VaelMoraVisuals.Transparent("arena_telegraph_" + name, col, new Color(col.r * 1.5f, col.g * 0.6f, col.b * 0.4f)), false);
+            _arenaTelegraphs.Add(go);
+            return go;
+        }
+
+        private void ClearArenaTelegraphs() { foreach (var g in _arenaTelegraphs) if (g != null) Destroy(g); _arenaTelegraphs.Clear(); }
+
+        private void ArenaTelegraph(CrystalGuardianAttack a, Vector3 feet)
+        {
+            ClearArenaTelegraphs();
+            var c = World.GuardianArenaCenter;
+            var red = new Color(1f, 0.25f, 0.2f, 0.35f);
+            switch (a)
+            {
+                case CrystalGuardianAttack.ChuvaDeCristais:
+                    _rainTargets.Clear();
+                    _rainTargets.Add(Flat(feet) + Vector3.up * c.y);
+                    var side = Vector3.Cross(Vector3.up, Flat(feet - c).normalized);
+                    _rainTargets.Add(_rainTargets[0] + side * 6f); _rainTargets.Add(_rainTargets[0] - side * 6f);
+                    foreach (var t in _rainTargets) ArenaDecal("Rain", t, ArenaRainRadius, red);
+                    break;
+                case CrystalGuardianAttack.FeixePrismatico:
+                    _beamDir = Flat(feet - c); _beamDir = _beamDir.sqrMagnitude > 0.01f ? _beamDir.normalized : Vector3.back;
+                    var beam = VaelMoraVisuals.Prim(PrimitiveType.Cube, "Beam", World.GuardianArenaRoot, World.GuardianArenaRoot.InverseTransformPoint(c + _beamDir * (ArenaBeamLength * 0.5f)) + Vector3.up * 0.05f,
+                        new Vector3(ArenaBeamHalfWidth * 2f, 0.02f, ArenaBeamLength), VaelMoraVisuals.Transparent("arena_telegraph_beam", red, new Color(1.5f, 0.3f, 0.2f)), false, Quaternion.LookRotation(_beamDir));
+                    _arenaTelegraphs.Add(beam);
+                    break;
+                case CrystalGuardianAttack.OndaDeChoque:
+                    ArenaDecal("Wave", c, ArenaWaveRadius, new Color(1f, 0.6f, 0.15f, 0.25f));
+                    break;
+            }
+            _audio.Play(_audio.Deny, 0.5f, 0.6f);
+        }
+
+        /// <summary>Regra pura do feixe (testável): dentro do corredor à frente do Guardião.</summary>
+        public static bool InsideBeam(Vector3 center, Vector3 dir, Vector3 feet, float halfWidth, float length)
+        {
+            var to = new Vector3(feet.x - center.x, 0f, feet.z - center.z);
+            float along = Vector3.Dot(to, dir);
+            if (along < 0f || along > length) return false;
+            return (to - dir * along).magnitude <= halfWidth;
+        }
+
+        private void ArenaLand(CrystalGuardianEvent e, Vector3 feet)
+        {
+            var c = World.GuardianArenaCenter;
+            bool hit = false;
+            if (_invulnT <= 0f)
+                switch (e.Attack)
+                {
+                    case CrystalGuardianAttack.ChuvaDeCristais:
+                        foreach (var t in _rainTargets) if (Vector3.Distance(Flat(feet), Flat(t)) < ArenaRainRadius) { hit = true; break; }
+                        break;
+                    case CrystalGuardianAttack.FeixePrismatico:
+                        hit = InsideBeam(c, _beamDir, feet, ArenaBeamHalfWidth, ArenaBeamLength) && !ArenaCoverBetween(c + Vector3.up * 4.5f, feet);
+                        break;
+                    case CrystalGuardianAttack.OndaDeChoque:
+                        hit = Vector3.Distance(Flat(feet), Flat(c)) < ArenaWaveRadius;
+                        break;
+                }
+            if (hit) DamageHero(Hazard(e.Value), c);
+            _audio.Play(_audio.DeepImpact, 0.9f, 0.7f);
+            ClearArenaTelegraphs();
+        }
+
+        /// <summary>Pilares de cristal e raízes vivas bloqueiam o feixe.</summary>
+        private bool ArenaCoverBetween(Vector3 from, Vector3 feet)
+        {
+            var to = feet + Vector3.up * 1f;
+            var dir = to - from;
+            int n = Physics.RaycastNonAlloc(from, dir.normalized, _hits, dir.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                var t = _hits[i].collider.transform;
+                for (var p = t; p != null; p = p.parent)
+                    if (p.name.StartsWith("Arena_Pillar_") || p.name.StartsWith("Arena_RootCover_")) return true;
+            }
+            return false;
+        }
+
+        private void ResolveArenaStrike(Vector3 feet, bool heavy, float reach, ref bool hitAny)
+        {
+            var f = ArenaFight;
+            if (Mode != VmMode.Arena || f == null || _arenaDone || World.CrystalGuardian == null) return;
+            if (Vector3.Distance(Flat(feet), Flat(World.CrystalGuardian.position)) > reach + ArenaGuardianBodyRadius) return;
+            bool wasShield = f.ShieldUp;
+            f.ApplyHit(HeroHitOn(VaelMoraCombatRules.CrystalGuardianLevel, VaelMoraCombatRules.CrystalGuardianDef), heavy);
+            if (wasShield && !f.ShieldUp) { _hud.Toast(Ui("vaelmora.ui.guardian_shield_broken"), 1.8f); _audio.Play(_audio.DeepImpact, 1f, 1.2f); }
+            hitAny = true;
+            if (f.Defeated) OnArenaGuardianDefeated();
+        }
+
+        private void ArenaRingSlow()
+        {
+            var f = ArenaFight;
+            if (f == null || !f.TryRingSlow()) { _hud.Toast(Ui("vaelmora.ui.ring_cooldown"), 1.2f); _audio.Play(_audio.Deny); return; }
+            _hud.RadialFlash(new Color(0.5f, 0.8f, 1f), 0.3f);
+            _hud.Toast(string.Format(Ui("vaelmora.ui.ring_slow"), f.RingCooldownSeconds.ToString("0.0")), 2f);
+        }
+
+        private void OnArenaGuardianDefeated()
+        {
+            _arenaDone = true;
+            ClearArenaTelegraphs();
+            if (World.CrystalGuardian != null) World.CrystalGuardian.gameObject.SetActive(false);
+            foreach (var id in ArenaFight.Mods.CombatDropItemIds) OnItemGranted(id);
+            _hud.Banner(Ui("vaelmora.ui.guardian_defeated"), 4f);
+            _audio.Play(_audio.Chime, 1f, 0.8f);
+        }
+
+        // ---- ganchos de teste/depuração
+        public void DebugEnterArena() { Progress.GateOpened = true; EnterGate(); }
+        public void DebugGrantItem(string itemId) => OnItemGranted(itemId);
+    }
+}

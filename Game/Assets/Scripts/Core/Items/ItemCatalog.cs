@@ -1299,6 +1299,9 @@ namespace PlanetDiscover.Core.Items
 
             // 36 Gemas Oficiais (6 famílias: Rubi, Safira, Esmeralda, Diamante, Ametista, Opala × 6 Tiers T1..T6)
             GemSocketCatalog.RegisterAll36Gems(Add);
+
+            // Vael-Mora (3ª fase): chaves, Memória Intacta de ANU, drops dos 3 Guardiões, amuleto do labirinto
+            PlanetDiscover.Core.VaelMora.VaelMoraItemCatalog.RegisterAll(Add);
         }
 
         private static void Add(ItemDefinition def)

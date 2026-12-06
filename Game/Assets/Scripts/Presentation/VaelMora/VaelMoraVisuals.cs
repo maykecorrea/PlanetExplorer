@@ -1,0 +1,176 @@
+using System.Collections.Generic;
+using PlanetDiscover.Core.VaelMora;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation.VaelMora
+{
+    /// <summary>
+    /// Fábrica de materiais (shaders já existentes no projeto, com fallback URP Lit) e resolvedor de slots de arte.
+    /// Slot: tenta Resources/Models/VaelMora/&lt;id&gt; (arte final do Mayke) → fallback do registro → null (chamador gera procedural).
+    /// </summary>
+    public static class VaelMoraVisuals
+    {
+        private static readonly Dictionary<string, Material> Cache = new Dictionary<string, Material>();
+
+        public static Shader LitShader => Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+        public static Shader UnlitShader => Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+
+        public static Material Lit(string key, Color c, float smooth = 0.3f, float metal = 0f, Color? emission = null)
+        {
+            if (Cache.TryGetValue(key, out var m) && m != null) return m;
+            m = new Material(LitShader) { name = "VM_" + key };
+            m.SetColor("_BaseColor", c); m.color = c;
+            m.SetFloat("_Smoothness", smooth); m.SetFloat("_Metallic", metal);
+            if (emission.HasValue)
+            {
+                m.EnableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor", emission.Value);
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
+            Cache[key] = m;
+            return m;
+        }
+
+        public static Material Transparent(string key, Color c, Color? emission = null)
+        {
+            if (Cache.TryGetValue(key, out var m) && m != null) return m;
+            m = Lit(key + "_base", c, 0.9f, 0f, emission);
+            m = new Material(m) { name = "VM_" + key };
+            m.SetFloat("_Surface", 1f); m.SetFloat("_Blend", 0f);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetInt("_ZWrite", 0);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = 3000;
+            Cache[key] = m;
+            return m;
+        }
+
+        /// <summary>Ácido vivo: shader de água realista do projeto tingido de verde, ou Lit emissivo.</summary>
+        public static Material Acid()
+        {
+            if (Cache.TryGetValue("acid", out var m) && m != null) return m;
+            var sh = Shader.Find("PlanetDiscover/Environment/RealisticWater");
+            if (sh != null)
+            {
+                m = new Material(sh) { name = "VM_AcidRiver" };
+                m.SetColor("_ShallowColor", new Color(0.30f, 0.95f, 0.35f, 0.70f));
+                m.SetColor("_DeepColor", new Color(0.05f, 0.35f, 0.10f, 0.90f));
+                m.SetColor("_FoamColor", new Color(0.75f, 1f, 0.55f, 0.9f));
+                m.SetColor("_FresnelColor", new Color(0.55f, 1f, 0.45f, 1f));
+                m.SetFloat("_WaveAmp", 0.06f);
+            }
+            else m = Lit("acid_fallback", new Color(0.25f, 0.85f, 0.3f), 0.95f, 0f, new Color(0.2f, 1.2f, 0.3f));
+            Cache["acid"] = m;
+            return m;
+        }
+
+        /// <summary>Vidro/cristal facetado do projeto (árvores de vidro, cristais, nódulos).</summary>
+        public static Material Crystal(string key, Color body, Color core)
+        {
+            if (Cache.TryGetValue("crys_" + key, out var m) && m != null) return m;
+            var sh = Shader.Find("PlanetDiscover/KharDun/CrystalFaceted");
+            if (sh != null)
+            {
+                m = new Material(sh) { name = "VM_Crystal_" + key };
+                m.SetColor("_BaseColor", body); m.SetColor("_CoreColor", core); m.SetColor("_RimColor", core * 1.3f);
+            }
+            else m = Lit("crys_fb_" + key, body, 0.95f, 0f, core);
+            Cache["crys_" + key] = m;
+            return m;
+        }
+
+        public static Material Fresnel(string key, Color color, float alpha = 0.6f)
+        {
+            if (Cache.TryGetValue("fr_" + key, out var m) && m != null) return m;
+            var sh = Shader.Find("PlanetDiscover/VFX/EnergyFresnel");
+            if (sh != null)
+            {
+                m = new Material(sh) { name = "VM_Fresnel_" + key };
+                m.SetColor("_Color", color); m.SetColor("_RimColor", color * 2.2f); m.SetFloat("_Alpha", alpha);
+            }
+            else m = Transparent("fr_fb_" + key, new Color(color.r, color.g, color.b, alpha * 0.5f), color);
+            Cache["fr_" + key] = m;
+            return m;
+        }
+
+        public static Material Gold(bool lit) => lit
+            ? Lit("gold_lit", new Color(1f, 0.82f, 0.35f), 0.8f, 1f, new Color(3.2f, 2.3f, 0.8f))
+            : Lit("gold_dim", new Color(0.35f, 0.30f, 0.20f), 0.4f, 0.6f);
+
+        public static Material Stone => Lit("stone_anu", new Color(0.58f, 0.56f, 0.52f), 0.25f);
+        public static Material Marble => Lit("marble", new Color(0.92f, 0.90f, 0.86f), 0.7f);
+        public static Material Basalt => Lit("basalt", new Color(0.16f, 0.17f, 0.19f), 0.3f);
+        /// <summary>Lit que respeita cor de vértice (URP Particles/Lit, opaco); fallback: Ground.</summary>
+        public static Material VertexColorLit()
+        {
+            if (Cache.TryGetValue("vtxlit", out var m) && m != null) return m;
+            var sh = Shader.Find("Universal Render Pipeline/Particles/Lit");
+            if (sh == null) return Ground;
+            m = new Material(sh) { name = "VM_GroundVertexColor" };
+            m.SetColor("_BaseColor", Color.white);
+            m.SetFloat("_Surface", 0f); m.SetFloat("_Smoothness", 0.1f);
+            Cache["vtxlit"] = m;
+            return m;
+        }
+
+        public static Material Ground => Lit("ground_vael", new Color(0.30f, 0.33f, 0.27f), 0.15f);
+
+        /// <summary>Instancia o slot: arte final (drop-in) → fallback do repo → null.</summary>
+        public static GameObject InstantiateSlot(string slotId, Transform parent, out bool isFinalArt)
+        {
+            isFinalArt = false;
+            var slot = VaelMoraAssetSlots.Get(slotId);
+            if (slot == null) return null;
+            GameObject prefab = Resources.Load<GameObject>(slot.DropInResourcePath);
+            if (prefab != null) isFinalArt = true;
+            else if (slot.Fallback != VaelMoraAssetSlots.Procedural) prefab = Resources.Load<GameObject>(slot.Fallback);
+            if (prefab == null) return null;
+            var go = Object.Instantiate(prefab, parent, false);
+            go.name = (isFinalArt ? "ART_" : "PH_") + slotId;
+            foreach (var c in go.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            return go;
+        }
+
+        /// <summary>Escala uniformemente um objeto para caber numa altura alvo (usa bounds dos renderers).</summary>
+        public static void FitHeight(GameObject go, float targetHeight)
+        {
+            if (go == null) return;
+            var rs = go.GetComponentsInChildren<Renderer>(true);
+            if (rs.Length == 0) return;
+            float baseY = go.transform.position.y;
+            var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
+            if (b.size.y < 1e-3f) return;
+            go.transform.localScale *= targetHeight / b.size.y;
+            b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
+            go.transform.position += Vector3.up * (baseY - b.min.y);
+        }
+
+        public static void OverrideMaterials(GameObject go, Material m)
+        {
+            if (go == null || m == null) return;
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++) mats[i] = m;
+                r.sharedMaterials = mats;
+            }
+        }
+
+        public static GameObject Prim(PrimitiveType t, string name, Transform parent, Vector3 localPos, Vector3 scale, Material mat, bool keepCollider = true, Quaternion? rot = null)
+        {
+            var go = GameObject.CreatePrimitive(t);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = rot ?? Quaternion.identity;
+            go.transform.localScale = scale;
+            if (mat != null) go.GetComponent<Renderer>().sharedMaterial = mat;
+            if (!keepCollider) Object.DestroyImmediate(go.GetComponent<Collider>());
+            return go;
+        }
+
+        public static Vector3 W(VmVec2 p, float y = 0f) => new Vector3(p.X, y, p.Z);
+    }
+}

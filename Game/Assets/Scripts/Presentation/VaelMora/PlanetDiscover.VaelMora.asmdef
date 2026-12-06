@@ -1,0 +1,22 @@
+{
+    "name": "PlanetDiscover.VaelMora",
+    "rootNamespace": "PlanetDiscover.Presentation.VaelMora",
+    "references": [
+        "PlanetDiscover.Core",
+        "PlanetDiscover.Backend",
+        "PlanetDiscover.Presentation",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.Cinemachine"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

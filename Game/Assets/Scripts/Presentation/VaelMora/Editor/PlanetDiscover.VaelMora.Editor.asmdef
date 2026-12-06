@@ -1,0 +1,25 @@
+{
+    "name": "PlanetDiscover.VaelMora.Editor",
+    "rootNamespace": "PlanetDiscover.Presentation.VaelMora.EditorTools",
+    "references": [
+        "PlanetDiscover.Core",
+        "PlanetDiscover.Backend",
+        "PlanetDiscover.Presentation",
+        "PlanetDiscover.VaelMora",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.Cinemachine"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
