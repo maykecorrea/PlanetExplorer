@@ -148,7 +148,9 @@ namespace PlanetDiscover.Presentation
             float lengthOrRadius, float halfWidthOrAngle, Func<float, float, float> surfaceY, float boxHeight = 3.2f)
         {
             dir.y = 0f; if (dir.sqrMagnitude < 1e-6f) dir = Vector3.forward; dir.Normalize();
-            if (DecalsSupported)
+            // Decal projetado só nas poças (disco): telegraph/rachaduras usam a malha colada no relevo por raycast,
+            // que lê melhor sobre as lajes da arena (o decal enchia lajes inteiras com o brilho da borda/frente).
+            if (DecalsSupported && mode == 1)
             {
                 var go = MeshObject(name, parent, DecalCube(), DecalMaterial(mode, shape));
                 Vector3 c; Vector3 sc;
@@ -566,7 +568,7 @@ namespace PlanetDiscover.Presentation
         {
             dir.y = 0f; dir.Normalize();
             var side = Vector3.Cross(Vector3.up, dir);
-            int nl = Mathf.Max(2, Mathf.CeilToInt(length / 0.75f)), nw = 4;
+            int nl = Mathf.Max(2, Mathf.CeilToInt(length / 0.3f)), nw = 10;
             var mb = new MeshBuilder();
             for (int i = 0; i <= nl; i++)
                 for (int j = 0; j <= nw; j++)
@@ -589,7 +591,7 @@ namespace PlanetDiscover.Presentation
         public static Mesh GroundFanWorld(Vector3 origin, Vector3 dir, float radius, float halfAngleDeg, Func<float, float, float> groundY, float lift = 0.06f)
         {
             dir.y = 0f; dir.Normalize();
-            int na = 18, nr = Mathf.Max(3, Mathf.CeilToInt(radius / 0.8f));
+            int na = 40, nr = Mathf.Max(3, Mathf.CeilToInt(radius / 0.3f));
             var mb = new MeshBuilder();
             for (int i = 0; i <= nr; i++)
                 for (int j = 0; j <= na; j++)

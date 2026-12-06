@@ -16,6 +16,7 @@ Shader "PlanetDiscover/VFX/GenesisGroundDecal"
         _Color2 ("Brilho 2 (HDR)", Color) = (1.8, 1.2, 0.35, 1)
         _Dark ("Escurecimento", Range(0, 1)) = 0.55
         _CrackScale ("Escala das fissuras", Float) = 0.9
+        _Dbg ("Debug uv", Float) = 0
         _Fade ("Fade (instância)", Range(0, 1)) = 1
         _Progress ("Progresso (instância)", Range(0, 1)) = 1
     }
@@ -39,6 +40,7 @@ Shader "PlanetDiscover/VFX/GenesisGroundDecal"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             float _Shape;
             float _HalfAngle;
+            float _Dbg;
             #include "GenesisGroundCommon.hlsl"
 
             struct A { float4 positionOS : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
@@ -91,6 +93,7 @@ Shader "PlanetDiscover/VFX/GenesisGroundDecal"
                     }
                     v = r;
                 }
+                if (_Dbg > 0.5) return half4(saturate(u), saturate(v), saturate(lp.y + 0.5), 1) * 0.5;
                 half4 c = GenesisGroundPattern(u, v, wpos.xz, fade, prog);
                 return c * (half)(upK * hK);
             }

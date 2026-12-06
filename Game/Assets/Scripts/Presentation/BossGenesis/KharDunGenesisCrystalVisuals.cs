@@ -465,10 +465,10 @@ namespace PlanetDiscover.Presentation
             _crystalMat.SetFloat(GenesisVfxKit.GlowId, (0.9f + 0.4f * _tree01 + 0.45f * core) * life);
             _crystalMat.SetFloat(GenesisVfxKit.PulseId, tele);
             _crystalMat.SetFloat(GenesisVfxKit.OpacityId, Mathf.Lerp(0.34f, 0.18f, core));
-            _crystalMat.SetColor(GenesisVfxKit.InnerColorId, GenesisVfxKit.Hdr(Color.Lerp(new Color(1f, 0.82f, 0.4f), Color.white, 0.35f * core), (0.35f + 0.5f * _tree01 + 0.9f * core) * breathe * life));
+            _crystalMat.SetColor(GenesisVfxKit.InnerColorId, GenesisVfxKit.Hdr(Color.Lerp(new Color(1f, 0.82f, 0.4f), Color.white, 0.35f * core), (0.35f + 0.5f * _tree01 + 0.4f * core) * breathe * life));
             _innerMat.SetFloat(GenesisVfxKit.GlowId, (0.8f + 0.5f * _tree01 + 0.5f * core) * life);
             _innerMat.SetFloat(GenesisVfxKit.PulseId, tele);
-            _innerMat.SetColor(GenesisVfxKit.InnerColorId, GenesisVfxKit.Hdr(new Color(1f, 0.85f, 0.45f), (0.2f + 0.3f * _tree01 + 0.5f * core) * breathe * life));
+            _innerMat.SetColor(GenesisVfxKit.InnerColorId, GenesisVfxKit.Hdr(new Color(1f, 0.85f, 0.45f), (0.2f + 0.3f * _tree01 + 0.25f * core) * breathe * life));
             _outer.localPosition = new Vector3(0f, 0.16f * _bodyScale * core, 0f);
             _outer.localScale = Vector3.one * (1f + 0.07f * core);
 
@@ -478,11 +478,11 @@ namespace PlanetDiscover.Presentation
             _treeMat.SetFloat(GenesisVfxKit.PulseId, tele);
             _wrapMat.SetColor(GenesisVfxKit.BaseEmissionId, Color.Lerp(GenesisVfxKit.Hdr(GenesisVfxKit.RootWhite, 0.3f + 0.5f * _tree01), GenesisVfxKit.Hdr(GenesisVfxKit.Emerald, 1.6f), tele) * life);
             _wrapMat.SetFloat(GenesisVfxKit.PulseId, tele);
-            _coreMat.SetColor(GenesisVfxKit.BaseEmissionId, GenesisVfxKit.Hdr(Color.Lerp(new Color(1f, 0.85f, 0.5f), Color.white, 0.5f * core), (0.9f + 0.5f * _tree01 + 1.0f * core) * breathe * life));
+            _coreMat.SetColor(GenesisVfxKit.BaseEmissionId, GenesisVfxKit.Hdr(Color.Lerp(new Color(1f, 0.85f, 0.5f), Color.white, 0.5f * core), (0.9f + 0.5f * _tree01 + 0.5f * core) * breathe * life));
             _coreTf.localScale = Vector3.one * (1f + 0.35f * core);
 
             // fendas e raízes da casca
-            _seamMat.SetColor(GenesisVfxKit.BaseEmissionId, GenesisVfxKit.Hdr(GenesisVfxKit.Emerald, (0.7f + 0.25f * Mathf.Sin(_time * 1.6f) + 1.8f * tele + 1.6f * core) * life));
+            _seamMat.SetColor(GenesisVfxKit.BaseEmissionId, GenesisVfxKit.Hdr(GenesisVfxKit.Emerald, (0.7f + 0.25f * Mathf.Sin(_time * 1.6f) + 1.8f * tele + 0.6f * core) * life));
             GenesisVfxKit.SetRootState(_crackRootsR, 1f, tele * life);
             GenesisVfxKit.SetRootState(_hardRootsR, Mathf.SmoothStep(0f, 1f, _hard01), tele * 0.6f * life);
 
@@ -496,9 +496,9 @@ namespace PlanetDiscover.Presentation
             }
 
             _coreLight.color = Color.Lerp(Color.Lerp(GenesisVfxKit.Emerald, GenesisVfxKit.Gold, 0.35f * _tree01), new Color(1f, 0.92f, 0.7f), core);
-            _coreLight.intensity = (2.4f + 1.2f * _tree01 + 5f * tele + 5f * core) * life;
+            _coreLight.intensity = (2.0f + 1.0f * _tree01 + 3f * tele + 2.2f * core) * life;
             _baseLight.intensity = (1.4f + 4f * tele + 4f * core) * life;
-            if (_coreMotes != null) { var em = _coreMotes.emission; em.rateOverTime = (6f + 14f * _tree01 + 30f * core) * life; }
+            if (_coreMotes != null) { var em = _coreMotes.emission; em.rateOverTime = (6f + 10f * _tree01 + 12f * core) * life; }
 
             for (int i = 0; i < 2; i++) TickClaw(i, g.Claws[i], dt);
         }

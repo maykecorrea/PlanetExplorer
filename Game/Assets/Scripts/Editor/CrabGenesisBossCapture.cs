@@ -329,6 +329,9 @@ namespace PlanetDiscover.Editor
                 Log.AppendLine("  dbg telegraph renderers=" + off.Count);
                 GameShot(L(0f, 6f), Dir(0.4f, -1f), "dbg_04_without_telegraph.png");
                 foreach (var r in off) r.enabled = true;
+                var dm = GenesisVfxKit.DecalMaterial(2, 0);
+                if (dm != null) { dm.SetFloat("_Dbg", 1f); GameShot(L(0f, 6f), Dir(0.4f, -1f), "dbg_04_decal_uv.png"); dm.SetFloat("_Dbg", 0f); }
+                foreach (var r in off) Log.AppendLine("  dbg tele pos=" + r.transform.position.ToString("F2") + " scale=" + r.transform.lossyScale.ToString("F2") + " mat=" + r.sharedMaterial.name + " shape=" + r.sharedMaterial.GetFloat("_Shape") + " mode=" + r.sharedMaterial.GetFloat("_Mode"));
             }
             Shot(st.Vis.CoreWorldPos + _R * new Vector3(-2.6f, 1.5f, 3.0f), st.Vis.CoreWorldPos + Up(-0.3f), P("05_telegraph_crystal_closeup.png"));
             g.ResolveRootStrike(new (string, float, float)[0]);
