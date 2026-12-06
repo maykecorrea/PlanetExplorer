@@ -853,6 +853,7 @@ namespace PlanetDiscover.Presentation
             "ronin_cristal",
             "saqueador",
             "cavaleiro_vazio",
+            "oraculo_quantico",
         };
 
         private static void AddClassProfile(

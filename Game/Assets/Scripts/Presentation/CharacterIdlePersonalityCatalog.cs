@@ -529,6 +529,13 @@ namespace PlanetDiscover.Presentation
             Add("oraculo_quantico", UnarmedIdle, 0.75f, 0.2f, "Oráculo Quântico (A Temperança): foice-ampulheta erguida em equilíbrio, quietude").Cfg(c =>
             { c.BladeCarry = IdleWeaponCarry.BladeUpright; c.PoleCarry = IdleWeaponCarry.PoleCradle; c.BreathPeriod = 5.8f; c.SwayAmount = 0.008f; c.HeadLookAmount = 0.03f; c.LevitateMeters = 0.02f; c.LevitatePeriod = 5.5f; })
                 .Heroic(0.9f);
+            MakeAuthored(_map["oraculo_quantico"], "Idle_Authored_oraculo_quantico", new UnityEngine.Vector3(0.0081f, 0.0162f, 0.0844f), 0.0f,
+                "Oráculo Quântico (A Temperança): foice-ampulheta em guarda alta e equilibrada, palma livre aberta")
+                .HandTargets(
+                    new UnityEngine.Vector3(0.2177f, 0.9334f, 0.1892f), new UnityEngine.Vector3(-0.0755f, -0.3926f, 0.9166f), new UnityEngine.Vector3(-0.9951f, 0.0889f, -0.0439f),
+                    new UnityEngine.Vector3(0.0501f, 0.8324f, 0.5519f),
+                    new UnityEngine.Vector3(-0.1907f, 0.9707f, 0.2600f), new UnityEngine.Vector3(0.3758f, 0.1610f, 0.9126f), new UnityEngine.Vector3(-0.0613f, 0.9869f, -0.1489f))
+                .GripRotation(-0.00000f, 0.00000f, 0.24115f, 0.97049f);
             Add("arcanista_plasma", DarkMage, 0.9f, 0.1f, "Arcanista de Plasma (O Diabo): cajado em pé, a mão livre canaliza em gestos intensos").Cfg(c =>
             { c.PoleCarry = IdleWeaponCarry.PolePlanted; c.MaxArmOutDegrees = 0f; c.FreeHandHip = false; c.BreathPeriod = 4.4f; c.BreathAmount = 1.2f; c.SwayAmount = 0.012f; c.FacingFix = 0.9f; })
                 .Heroic(0.85f);
