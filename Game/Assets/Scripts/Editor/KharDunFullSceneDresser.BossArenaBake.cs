@@ -130,7 +130,10 @@ namespace PlanetDiscover.EditorTools
                 if (last == null) return null;
                 if (TryNudgeOffFightFloor(grid, last.transform, out _)) return last;
             }
-            Debug.LogWarning("[BossArenaBake] pilar do portão não coube nem com 1,8 m; mantido no menor tamanho.");
+            // A parede entre câmara e vestíbulo tem 1 tile: o pilar é só decoração nesse caso (a barreira é a colisão do portão);
+            // sem colisor ele nunca prende o herói, já que o nav-grid não conhece props.
+            foreach (var col in last.GetComponentsInChildren<Collider>(true)) UnityEngine.Object.DestroyImmediate(col);
+            Debug.Log("[BossArenaBake] pilar do portão decorativo (sem colisor): não coube na parede de 1 tile.");
             return last;
         }
 
@@ -160,13 +163,16 @@ namespace PlanetDiscover.EditorTools
             x >= 0 && y >= 0 && x < KharDunCenarioCGridData.Width && y < KharDunCenarioCGridData.Height
             && grid.Walkable[x, y] && (grid.IsBossFightCell(x, y) || KharDunCenarioCGridData.IsAnyBossArenaGateTile(x, y));
 
-        /// <summary>Retângulo XZ (encolhido 0,12 m) do prop contra o chão andável da luta/portões, só na faixa de altura em que o herói bate nele.</summary>
+        /// <summary>Retângulo XZ do colisor do prop (+ raio do herói) contra o chão andável da luta/portões, só na faixa de altura em que o herói bate nele.</summary>
         static bool PropBlocksFightFloor(KharDunCenarioCGridData grid, Transform prop, Vector2 shift)
         {
-            var rs = prop.GetComponentsInChildren<Renderer>(false);
-            if (rs.Length == 0) return false;
-            Bounds b = rs[0].bounds;
-            for (int i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+            // o que trava o herói são os COLISORES (podem ser maiores que a malha); prop sem colisor nunca trava
+            Physics.SyncTransforms();
+            var cs = prop.GetComponentsInChildren<Collider>(false);
+            if (cs.Length == 0) return false;
+            Bounds b = cs[0].bounds;
+            for (int i = 1; i < cs.Length; i++) b.Encapsulate(cs[i].bounds);
+            b.Expand(new Vector3(0.7f, 0f, 0.7f)); // + raio do herói (0,35 m de cada lado)
             float ts = KharDunCenarioCGridData.TileSizeMeters;
             float x0 = b.min.x + shift.x + 0.12f, x1 = b.max.x + shift.x - 0.12f, z0 = b.min.z + shift.y + 0.12f, z1 = b.max.z + shift.y - 0.12f;
             if (x1 <= x0 || z1 <= z0) return false;
