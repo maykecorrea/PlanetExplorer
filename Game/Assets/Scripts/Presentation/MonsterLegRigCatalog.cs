@@ -1,0 +1,61 @@
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>Cadeias de perna de um FBX de monstro (round 5): o IK + trava de pé dirigem só essas pernas.</summary>
+    public sealed class MonsterLegRigSpec
+    {
+        /// <summary>Nome de um nó exclusivo do FBX (malha/armature) que identifica o modelo.</summary>
+        public string Key;
+        public string[] Upper, Lower;
+        /// <summary>Osso do pé/tornozelo; null/"" = sem osso (a sola é a ponta da canela: nó IKTip em <see cref="TipLocal"/>).</summary>
+        public string[] Foot;
+        /// <summary>Ponta da canela no espaço local do osso da canela (vértice mais baixo com peso dominante nela; medido no editor).</summary>
+        public Vector3[] TipLocal;
+        public string Pelvis;
+        public float RunCrouchFrac = ProceduralQuadrupedRig.SkeletalRunCrouchFrac;
+        /// <summary>Liga no jogo só depois de medido (round 5: um monstro por vez).</summary>
+        public bool Enabled;
+    }
+
+    /// <summary>
+    /// Round 5: rigs dos FBX do pack 2 (Walk quase no lugar: as pernas do clip não acompanham a velocidade de combate).
+    /// Pés pelo QuadrupedFootPlanner (trava de apoio com passagem direta, pin de guinada, passo ao passar do limite),
+    /// IK analítico de 2 ossos. Ordem das pernas: 4 = FL, FR, BL, BR (pares diagonais); 2 = E, D (um pé por vez).
+    /// </summary>
+    public static class MonsterLegRigCatalog
+    {
+        public static readonly MonsterLegRigSpec[] Specs =
+        {
+            // Rift Reaper (bípede): coxa Bone.031/053, canela .032/.054, pé .033/.055 (garra até a sola)
+            new MonsterLegRigSpec { Key = "Esqueleto.004", Pelvis = "Esqueleto.004",
+                Upper = new[] { "Bone.031", "Bone.053" }, Lower = new[] { "Bone.032", "Bone.054" }, Foot = new[] { "Bone.033", "Bone.055" } },
+            // Shadow Inquisitor: o rig tem 4 patas de aranha até o chão (frente .013-.020/.040-.047, trás .022-.029/.031-.038)
+            new MonsterLegRigSpec { Key = "Ghhhhk LOW", Pelvis = "Esqueleto.001",
+                Upper = new[] { "Bone.014", "Bone.041", "Bone.023", "Bone.032" }, Lower = new[] { "Bone.015", "Bone.042", "Bone.024", "Bone.033" },
+                Foot = new[] { "Bone.016", "Bone.043", "Bone.025", "Bone.034" } },
+            // Shroom Warden (bípede): Thigh→Shin, sola na ponta da canela
+            new MonsterLegRigSpec { Key = "ShroomWarden_Armature", Pelvis = "Pelvis",
+                Upper = new[] { "Thigh.L", "Thigh.R" }, Lower = new[] { "Shin.L", "Shin.R" }, Foot = new string[2] },
+            // Slag Hound: 4 patas (cotovelo .010/.012/.016/.018 → ponta .011/.013/.017/.019), sola na ponta
+            new MonsterLegRigSpec { Key = "houjix Low", Pelvis = "Esqueleto.005",
+                Upper = new[] { "Bone.012", "Bone.018", "Bone.010", "Bone.016" }, Lower = new[] { "Bone.013", "Bone.019", "Bone.011", "Bone.017" },
+                Foot = new string[4] },
+            // Venom Stalker: o rig anda em 2 pernas (Bone.006→.007→.008 / .030→.031→.032) + cauda
+            new MonsterLegRigSpec { Key = "ngokLOW", Pelvis = "Esqueleto.006",
+                Upper = new[] { "Bone.006", "Bone.030" }, Lower = new[] { "Bone.007", "Bone.031" }, Foot = new[] { "Bone.008", "Bone.032" } },
+        };
+
+        public static MonsterLegRigSpec Find(Transform root)
+        {
+            if (root == null || MonsterLegRigCatalogEditorHook.Disabled) return null;
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                foreach (var s in Specs)
+                    if (t.name == s.Key && (s.Enabled || MonsterLegRigCatalogEditorHook.IncludeDisabled)) return s;
+            return null;
+        }
+    }
+
+    /// <summary>Captura "antes" (editor): desliga o catálogo para medir o clip sem IK.</summary>
+    public static class MonsterLegRigCatalogEditorHook { public static bool Disabled, IncludeDisabled; }
+}

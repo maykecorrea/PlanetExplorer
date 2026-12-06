@@ -18,6 +18,10 @@ namespace PlanetDiscover.Presentation
     public sealed class ProceduralQuadrupedRig : MonoBehaviour
     {
         public const int LegCount = QuadrupedFootPlanner.LegCount;
+        public const int MaxLegs = QuadrupedFootPlanner.MaxLegs;
+        private int _n = LegCount;
+        /// <summary>Pernas deste rig (4 no lobo/besta; 2 nos bípedes; até 8).</summary>
+        public int Legs => _n;
         private const float LowBandFrac = 0.22f;      // vértices abaixo disso (fração da altura) = pés/canelas
         private const float FullWeightFrac = 0.28f;   // até aqui peso 1 na perna
         private const float ZeroWeightFrac = 0.52f;   // daqui para cima peso 0 (corpo)
@@ -35,15 +39,15 @@ namespace PlanetDiscover.Presentation
 
         private Transform _wrapper;
         private Transform _meshT;
-        private readonly Transform[] _legBones = new Transform[LegCount];
-        private readonly Vector3[] _hipLocal = new Vector3[LegCount];      // no espaço da malha
-        private readonly Vector3[] _footRestLocal = new Vector3[LegCount]; // no espaço da malha
-        private readonly GaitVec[] _homes = new GaitVec[LegCount];
-        private readonly Vector3[] _prevFoot = new Vector3[LegCount];
-        private readonly bool[] _prevPlanted = new bool[LegCount];
+        private readonly Transform[] _legBones = new Transform[MaxLegs];
+        private readonly Vector3[] _hipLocal = new Vector3[MaxLegs];      // no espaço da malha
+        private readonly Vector3[] _footRestLocal = new Vector3[MaxLegs]; // no espaço da malha
+        private readonly GaitVec[] _homes = new GaitVec[MaxLegs];
+        private readonly Vector3[] _prevFoot = new Vector3[MaxLegs];
+        private readonly bool[] _prevPlanted = new bool[MaxLegs];
         /// <summary>Guinada (mundo) de cada pata: fica fixa apoiada (o corpo gira por cima, a pata não "torce"
         /// no chão), e no balanço alcança a guinada do corpo até pousar.</summary>
-        private readonly float[] _footYaw = new float[LegCount];
+        private readonly float[] _footYaw = new float[MaxLegs];
         private float _footYOffsetFromWrapper;
         private float _diagTimer;
         private bool _needReset = true;
@@ -52,16 +56,16 @@ namespace PlanetDiscover.Presentation
         private float _crouch;
         // ---- rig de verdade (FBX com esqueleto: Leg_{FL,FR,BL,BR}_{Upper,Lower,Foot} + Pelvis) ----
         private bool _real;
-        private readonly Transform[] _lower = new Transform[LegCount];
-        private readonly Transform[] _footBone = new Transform[LegCount];
-        private readonly float[] _ankleH = new float[LegCount];
+        private readonly Transform[] _lower = new Transform[MaxLegs];
+        private readonly Transform[] _footBone = new Transform[MaxLegs];
+        private readonly float[] _ankleH = new float[MaxLegs];
         private Animation _clipPlayer;
         public bool IsSkeletal => _real;
         public const float SkeletalTwistStepDeg = 30f;
-        public readonly float[] LastTwist = new float[LegCount], LastIkError = new float[LegCount];
-        private readonly Quaternion[] _footClipRot = new Quaternion[LegCount], _footRestYawRel = new Quaternion[LegCount];
+        public readonly float[] LastTwist = new float[MaxLegs], LastIkError = new float[MaxLegs];
+        private readonly Quaternion[] _footClipRot = new Quaternion[MaxLegs], _footRestYawRel = new Quaternion[MaxLegs];
         public const float SkeletalRunCrouchFrac = 0.30f;
-        private readonly Quaternion[] _footRestRel = new Quaternion[LegCount];
+        private readonly Quaternion[] _footRestRel = new Quaternion[MaxLegs];
         private Vector3 _pelvisSet = new Vector3(float.NaN, 0f, 0f); private float _pelvisCrouch;
         public static readonly string[] SkeletonLegPrefix = { "Leg_FL", "Leg_FR", "Leg_BL", "Leg_BR" };
         private readonly RaycastHit[] _hits = new RaycastHit[8];
@@ -298,7 +302,7 @@ namespace PlanetDiscover.Presentation
             if (disabled && _real) { _crouch = 0f; _needReset = true; return; } // morto: o clip/pose do corpo manda
             if (disabled)
             {
-                for (int c = 0; c < LegCount; c++)
+                for (int c = 0; c < _n; c++)
                 {
                     if (_legBones[c] == null) continue;
                     _legBones[c].localPosition = _hipLocal[c];
@@ -323,7 +327,7 @@ namespace PlanetDiscover.Presentation
             float move01 = Mathf.Clamp01(new Vector2(bodyVelocity.x, bodyVelocity.z).magnitude / 2f);
             // rig do Blender: pernas quase esticadas na pose de bind (alcance horizontal ~0,35 da perna) — abaixa mais o corpo
             // na corrida para a passada caber no alcance sem o pé ser arrastado
-            float crouchFrac = _real ? Mathf.Max(QuadrupedFootPlanner.CrouchFrac, SkeletalRunCrouchFrac * Mathf.Clamp01(new Vector2(bodyVelocity.x, bodyVelocity.z).magnitude / 3.5f)) : QuadrupedFootPlanner.CrouchFrac;
+            float crouchFrac = _real ? Mathf.Max(QuadrupedFootPlanner.CrouchFrac, _runCrouchFrac * Mathf.Clamp01(new Vector2(bodyVelocity.x, bodyVelocity.z).magnitude / 3.5f)) : QuadrupedFootPlanner.CrouchFrac;
             _crouch = Mathf.MoveTowards(_crouch, crouchFrac * LegLengthWorld * move01, LegLengthWorld * dt);
             if (_real)
             {
@@ -338,18 +342,18 @@ namespace PlanetDiscover.Presentation
                 }
             }
             else if (_bodyBone != null) _bodyBone.position = _meshT.position - Vector3.up * _crouch;
-            for (int c = 0; c < LegCount; c++)
+            for (int c = 0; c < _n; c++)
             {
                 Vector3 hipW = _meshT.TransformPoint(_hipLocal[c]);
                 _homes[c] = new GaitVec(hipW.x, SampleGround(hipW), hipW.z);
             }
             float bodyYaw = BodyYaw();
-            if (_needReset) { Planner.Reset(_homes); _needReset = false; for (int c = 0; c < LegCount; c++) { _prevFoot[c] = ToV(_homes[c]); _prevPlanted[c] = true; _footYaw[c] = bodyYaw; } }
+            if (_needReset) { Planner.Reset(_homes); _needReset = false; for (int c = 0; c < _n; c++) { _prevFoot[c] = ToV(_homes[c]); _prevPlanted[c] = true; _footYaw[c] = bodyYaw; } }
             else Planner.Step(dt, _homes, new GaitVec(bodyVelocity.x, 0f, bodyVelocity.z));
 
             _diagTimer += dt;
             if (_diagTimer > 1f) { _diagTimer = 0f; MaxPlantedFootSpeedRecent = 0f; }
-            for (int c = 0; c < LegCount; c++)
+            for (int c = 0; c < _n; c++)
             {
                 Vector3 target = ToV(Planner.Foot(c));
                 bool planted = !Planner.IsSwinging(c);
@@ -389,6 +393,9 @@ namespace PlanetDiscover.Presentation
                     Quaternion flat = Quaternion.Euler(0f, _footYaw[c], 0f) * _footRestYawRel[c];
                     float air = Planner.IsSwinging(c) ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(Planner.SwingProgress(c))) : 0f;
                     _footBone[c].rotation = Quaternion.Slerp(flat, _footClipRot[c], air);
+                    // dedos/garras abaixo do pé (rigs do pack 2): apoiados ficam na pose de bind (o clip não varre a sola no chão)
+                    var toes = _toes[c];
+                    if (toes != null) for (int k = 0; k < toes.Count; k++) toes[k].t.localRotation = Quaternion.Slerp(toes[k].q, toes[k].t.localRotation, air);
                     LastIkError[c] = (_footBone[c].position - (target + Vector3.up * _ankleH[c])).magnitude;
                 }
             }
@@ -405,23 +412,85 @@ namespace PlanetDiscover.Presentation
         /// O clip (Idle/Walk/Run) anima coluna, cabeça, cauda e mandíbula; as pernas saem do IK por cima do clip.</summary>
         private bool BuildFromSkeleton(Transform wrapper, Transform body)
         {
-            _wrapper = wrapper; _meshT = body;
+            var up = new Transform[LegCount]; var lo = new Transform[LegCount]; var ft = new Transform[LegCount];
             for (int c = 0; c < LegCount; c++)
             {
-                _legBones[c] = FindBone(body, SkeletonLegPrefix[c] + "_Upper");
-                _lower[c] = FindBone(body, SkeletonLegPrefix[c] + "_Lower");
-                _footBone[c] = FindBone(body, SkeletonLegPrefix[c] + "_Foot");
-                if (_legBones[c] == null || _lower[c] == null || _footBone[c] == null) return false;
+                up[c] = FindBone(body, SkeletonLegPrefix[c] + "_Upper");
+                lo[c] = FindBone(body, SkeletonLegPrefix[c] + "_Lower");
+                ft[c] = FindBone(body, SkeletonLegPrefix[c] + "_Foot");
+                if (up[c] == null || lo[c] == null || ft[c] == null) return false;
             }
-            _bodyBone = FindBone(body, "Pelvis");
+            return BuildChains(wrapper, body, up, lo, ft, FindBone(body, "Pelvis"), SkeletalRunCrouchFrac);
+        }
+
+        /// <summary>Round 5: rig de qualquer FBX com cadeias coxa→canela→pé (2..8 pernas), pelo catálogo
+        /// <see cref="MonsterLegRigCatalog"/>. Pé sem osso (ponta da canela) vira um nó "IKTip" filho da canela.</summary>
+        public static ProceduralQuadrupedRig TryBuildFromSpec(Transform wrapper, Transform body, MonsterLegRigSpec spec)
+        {
+            if (wrapper == null || body == null || spec == null) return null;
+            var existing = wrapper.GetComponent<ProceduralQuadrupedRig>();
+            if (existing != null) return existing;
+            int n = spec.Upper.Length;
+            if (n < 2 || n > MaxLegs) return null;
+            var up = new Transform[n]; var lo = new Transform[n]; var ft = new Transform[n];
+            for (int c = 0; c < n; c++)
+            {
+                up[c] = FindBone(body, spec.Upper[c]);
+                lo[c] = FindBone(body, spec.Lower[c]);
+                if (up[c] == null || lo[c] == null) return null;
+                string fn = spec.Foot != null && c < spec.Foot.Length ? spec.Foot[c] : null;
+                if (!string.IsNullOrEmpty(fn)) ft[c] = FindBone(body, fn);
+                else
+                {
+                    var tip = new GameObject("IKTip_" + c).transform;
+                    tip.SetParent(lo[c], false);
+                    tip.localPosition = spec.TipLocal != null && c < spec.TipLocal.Length ? spec.TipLocal[c] : Vector3.zero;
+                    tip.localRotation = Quaternion.identity;
+                    ft[c] = tip;
+                }
+                if (ft[c] == null) return null;
+            }
+            var rig = wrapper.gameObject.AddComponent<ProceduralQuadrupedRig>();
+            Transform pelvis = string.IsNullOrEmpty(spec.Pelvis) ? null : FindBone(body, spec.Pelvis);
+            if (!rig.BuildChains(wrapper, body, up, lo, ft, pelvis, spec.RunCrouchFrac))
+            {
+                if (Application.isPlaying) Destroy(rig); else DestroyImmediate(rig);
+                return null;
+            }
+            rig.CaptureToes();
+            return rig;
+        }
+
+        private float _runCrouchFrac = SkeletalRunCrouchFrac;
+        private readonly System.Collections.Generic.List<(Transform t, Quaternion q)>[] _toes = new System.Collections.Generic.List<(Transform t, Quaternion q)>[MaxLegs];
+
+        private void CaptureToes()
+        {
+            for (int c = 0; c < _n; c++)
+            {
+                if (_footBone[c] == null || _footBone[c].childCount == 0) continue;
+                var l = new System.Collections.Generic.List<(Transform t, Quaternion q)>();
+                foreach (var t in _footBone[c].GetComponentsInChildren<Transform>(true))
+                    if (t != _footBone[c]) l.Add((t, t.localRotation));
+                _toes[c] = l;
+            }
+        }
+
+        private bool BuildChains(Transform wrapper, Transform body, Transform[] up, Transform[] lo, Transform[] ft, Transform pelvis, float runCrouchFrac)
+        {
+            _wrapper = wrapper; _meshT = body;
+            _n = up.Length;
+            _runCrouchFrac = runCrouchFrac;
+            for (int c = 0; c < _n; c++) { _legBones[c] = up[c]; _lower[c] = lo[c]; _footBone[c] = ft[c]; }
+            _bodyBone = pelvis;
             _clipPlayer = body.GetComponentInChildren<Animation>(true);
             Skin = body.GetComponentInChildren<SkinnedMeshRenderer>(true);
             float minFootY = float.MaxValue, hipSum = 0f;
-            for (int c = 0; c < LegCount; c++) minFootY = Mathf.Min(minFootY, _footBone[c].position.y);
+            for (int c = 0; c < _n; c++) minFootY = Mathf.Min(minFootY, _footBone[c].position.y);
             // sola ≈ ponto mais baixo da malha; altura do tornozelo (cabeça do osso do pé) acima dela
             float soleY = minFootY;
             if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(body, out Bounds bb)) soleY = Mathf.Min(minFootY, bb.min.y);
-            for (int c = 0; c < LegCount; c++)
+            for (int c = 0; c < _n; c++)
             {
                 Vector3 foot = _footBone[c].position, hip = _legBones[c].position;
                 _footRestRel[c] = Quaternion.Inverse(YawOnly(body)) * _footBone[c].rotation; // relativo só à guinada do corpo
@@ -432,12 +501,13 @@ namespace PlanetDiscover.Presentation
                 _footRestLocal[c] = body.InverseTransformPoint(new Vector3(foot.x, soleY, foot.z));
                 hipSum += hip.y - soleY;
             }
-            LegLengthWorld = Mathf.Max(0.05f, hipSum / LegCount);
+            LegLengthWorld = Mathf.Max(0.05f, hipSum / _n);
             _footYOffsetFromWrapper = soleY - wrapper.position.y;
-            Planner = new QuadrupedFootPlanner(LegLengthWorld) { StepInsteadOfSkid = true }; // trava com passagem direta (round 4)
+            Planner = new QuadrupedFootPlanner(LegLengthWorld, _n) { StepInsteadOfSkid = true }; // trava com passagem direta (round 4)
             _real = true;
             _boundsExpanded = true;
             Active = true;
+            _needReset = true;
             return true;
         }
 
