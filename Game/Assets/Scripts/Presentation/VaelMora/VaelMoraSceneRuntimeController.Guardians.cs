@@ -240,20 +240,15 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (Tree.IsResolved) OnTreeResolved();
             }
             if (StrikeTreeBoss(feet, reach)) hitAny = true;
-            // Cabeças da Serpente (só quando abaixadas)
+            // Serpente Cósmica: HP compartilhado nas 3 cabeças (escamas ×0,4; cabeça do meio abaixada ×1/×2)
             if (World.SerpentRoot != null && !SerpentFight.IsResolved)
             {
                 var rig = World.SerpentRoot.GetComponent<VaelMoraSerpentRig>();
-                for (int i = 0; i < 3 && rig != null; i++)
-                {
-                    var hp = rig.Heads[i].position;
-                    if (Vector3.Distance(hp, feet + Vector3.up * 1f) > reach + 4.5f) continue;
-                    if (SerpentFight.Phase == GuardianPhase.Adormecido) { SerpentFight.BeginFight(false); _hud.Banner(Ui("vaelmora.ui.serpent_fight"), 2.5f); }
-                    SerpentFight.DamageHead((SerpentHead)i, HeroHitOn(VaelMoraCombatRules.SerpentLevel, VaelMoraCombatRules.SerpentHeadDef));
-                    hitAny = true;
-                    if (SerpentFight.Heads[i].Down) rig.SetPose(i, VaelMoraSerpentRig.HeadPose.Down, HeadGround(i, feet));
-                    if (SerpentFight.IsResolved) OnSerpentResolved();
-                }
+                bool near = false;
+                for (int i = 0; i < 3 && rig != null; i++) if (Vector3.Distance(rig.Heads[i].position, feet + Vector3.up) <= reach + 4.5f) near = true;
+                if (near && SerpentFight.Phase == GuardianPhase.Adormecido) { SerpentFight.BeginFight(false); _hud.Banner(Ui("vaelmora.ui.serpent_fight"), 2.5f); }
+                if (SerpentFight.Phase == GuardianPhase.Combate && SerpentCombat == null) BeginSerpentCombat(feet);
+                if (StrikeSerpentCombat(feet, reach, HeroHitOn(VaelMoraCombatRules.SerpentLevel, VaelMoraCombatRules.SerpentHeadDef))) hitAny = true;
             }
             ResolveArenaStrike(feet, heavy, reach, ref hitAny);
             if (hitAny) _audio.Play(_audio.Impact, heavy ? 0.9f : 0.6f, heavy ? 0.8f : 1f);
@@ -334,7 +329,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void TickGuardiansSurface(float dt, Vector3 feet)
         {
             TickTreeBoss(dt, feet); // Árvore Ancestral: AncestralTreeFight (GUARDIANS_DESIGN §1)
-            TickSerpentFight(dt, feet);
+            TickCosmicSerpent(dt, feet); // combate novo (GUARDIANS_DESIGN §2); TickSerpentFight antigo fica sem uso
         }
 
         // ================================================================ Serpente: Tribunal + luta

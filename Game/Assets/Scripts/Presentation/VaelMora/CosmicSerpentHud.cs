@@ -1,0 +1,122 @@
+using PlanetDiscover.Core.VaelMora;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation.VaelMora
+{
+    /// <summary>
+    /// HUD da Serpente Cósmica (GUARDIANS_DESIGN §2): barra única de HP (moldura prateada do Mayke, losangos 65%/25% já na arte),
+    /// 3 ícones de cabeça à esquerda que acendem 1 s antes da cabeça atacar, e meias-luas nas bordas da tela quando uma cabeça
+    /// prepara bote lateral fora da câmera. Sem postura.
+    /// </summary>
+    public sealed class CosmicSerpentHud : MonoBehaviour
+    {
+        public const float BarWidth = 900f, BarHeight = 30f;
+        public const string Folder = "Textures/UI/Serpent/";
+        public static readonly string[] IconNames = { "serp_icon_esquerda_veneno", "serp_icon_meio_ozonio", "serp_icon_direita_bote" };
+        public static readonly float[] PhaseMarks = { CosmicSerpentFight.SpecialHp1, CosmicSerpentFight.SpecialHp2 };
+        public static readonly Color[] HeadTint = { new Color(0.7f, 0.4f, 1f), new Color(0.92f, 0.96f, 1f), new Color(0.3f, 1f, 0.5f) };
+        static readonly Color Silver = new Color(0.82f, 0.86f, 0.9f), Emerald = new Color(0.2f, 0.9f, 0.55f);
+
+        private Image _fill; private Text _title; private GameObject _root;
+        private readonly Image[] _icons = new Image[3];
+        private Image _edgeL, _edgeR;
+        public bool HasMaykeFrame { get; private set; }
+        public int MaykeIcons { get; private set; }
+        public float Hp01 { get; private set; } = 1f;
+        public int LitHead { get; private set; } = -1;
+        public bool EdgeLeft => _edgeL != null && _edgeL.enabled;
+        public bool EdgeRight => _edgeR != null && _edgeR.enabled;
+
+        public static CosmicSerpentHud Create(Camera cam) { var go = new GameObject("CosmicSerpent_HUD"); var h = go.AddComponent<CosmicSerpentHud>(); h.Build(cam); return h; }
+
+        private void Build(Camera cam)
+        {
+            var canvas = gameObject.AddComponent<Canvas>();
+            canvas.renderMode = cam != null ? RenderMode.ScreenSpaceCamera : RenderMode.ScreenSpaceOverlay;
+            canvas.worldCamera = cam; canvas.planeDistance = 0.45f; canvas.sortingOrder = 55;
+            var sc = gameObject.AddComponent<CanvasScaler>();
+            sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920f, 1080f); sc.matchWidthOrHeight = 0.5f;
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _root = new GameObject("SerpentBossBar", typeof(RectTransform));
+            var rt = (RectTransform)_root.transform; rt.SetParent(transform, false);
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f); rt.pivot = new Vector2(0.5f, 1f); rt.anchoredPosition = new Vector2(0f, -110f); rt.sizeDelta = new Vector2(BarWidth, BarHeight);
+            Img("Back", rt, new Color(0.03f, 0.04f, 0.06f, 0.9f), Vector2.zero, new Vector2(BarWidth, BarHeight));
+            _fill = Img("Fill", rt, Color.white, Vector2.zero, new Vector2(BarWidth, BarHeight));
+            _fill.sprite = Gradient(); _fill.type = Image.Type.Filled; _fill.fillMethod = Image.FillMethod.Horizontal; _fill.fillAmount = 1f;
+            var ft = Resources.Load<Texture2D>(Folder + "serp_hp_frame");
+            if (ft != null)
+            {   // janela interna da arte: x 105–1082, y 238–266 de 1188×504 → escala para 900 px; centro da janela deslocado
+                float k = BarWidth / 977f; float cx = (105f + 1082f) * 0.5f - 594f, cy = 252f - 252f;
+                var fi = Img("MaykeFrame", rt, Color.white, new Vector2(-cx * k, cy * k), new Vector2(1188f * k, 504f * k));
+                fi.sprite = Sprite.Create(ft, new Rect(0, 0, ft.width, ft.height), new Vector2(0.5f, 0.5f));
+                HasMaykeFrame = true;
+            }
+            else
+            {
+                Img("SilverFrame", rt, Silver, Vector2.zero, new Vector2(BarWidth + 8f, BarHeight + 8f)).transform.SetAsFirstSibling();
+                foreach (var m in PhaseMarks) Img("PhaseMark_" + Mathf.RoundToInt(m * 100), rt, Silver, new Vector2((m - 0.5f) * BarWidth, 0f), new Vector2(12f, 12f)).rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
+            }
+            _title = Txt("Title", rt, font, 24, new Vector2(0f, BarHeight * 0.5f + 62f), new Vector2(BarWidth, 30f));
+            for (int i = 0; i < 3; i++)
+            {
+                var t = Resources.Load<Texture2D>(Folder + IconNames[i]);
+                _icons[i] = Img("HeadIcon_" + i, rt, t != null ? Color.white : HeadTint[i], new Vector2(-BarWidth * 0.5f - 230f + i * 62f, 0f), new Vector2(56f, 56f));
+                if (t != null) { _icons[i].sprite = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f)); MaykeIcons++; }
+            }
+            var et = Resources.Load<Texture2D>(Folder + "serp_edge_warning");
+            _edgeL = Edge("EdgeWarn_L", et, 0f, 1f); _edgeR = Edge("EdgeWarn_R", et, 1f, -1f);
+            Show(false);
+        }
+
+        private Image Edge(string n, Texture2D t, float ax, float flip)
+        {
+            var go = new GameObject(n, typeof(RectTransform)); var r = (RectTransform)go.transform; r.SetParent(transform, false);
+            r.anchorMin = r.anchorMax = new Vector2(ax, 0.5f); r.pivot = new Vector2(ax, 0.5f); r.anchoredPosition = Vector2.zero; r.sizeDelta = new Vector2(180f, 180f);
+            r.localScale = new Vector3(flip, 1f, 1f);
+            var i = go.AddComponent<Image>(); i.raycastTarget = false; i.color = t != null ? Color.white : new Color(0.3f, 1f, 0.5f, 0.6f);
+            if (t != null) i.sprite = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f));
+            i.enabled = false; return i;
+        }
+
+        public void Show(bool on) { if (_root != null) _root.SetActive(on); if (!on) Edges(false, false); }
+        public void Edges(bool left, bool right) { if (_edgeL != null) _edgeL.enabled = left; if (_edgeR != null) _edgeR.enabled = right; }
+
+        /// <param name="litHead">cabeça avisando/atacando (−1 nenhuma); pulsa em escala e brilho.</param>
+        public void Set(float hp01, int litHead, string title)
+        {
+            Hp01 = Mathf.Clamp01(hp01); LitHead = litHead; _fill.fillAmount = Hp01;
+            float pulse = 1f + 0.12f * Mathf.Sin(Time.unscaledTime * 14f);
+            for (int i = 0; i < 3; i++)
+            {
+                bool lit = i == litHead;
+                _icons[i].rectTransform.localScale = Vector3.one * (lit ? 1.2f * pulse : 0.9f);
+                var baseC = MaykeIcons > 0 ? Color.white : HeadTint[i];
+                _icons[i].color = new Color(baseC.r, baseC.g, baseC.b, lit ? 1f : 0.35f);
+            }
+            if (title != null) _title.text = title;
+        }
+
+        private static Sprite Gradient()
+        {
+            var t = new Texture2D(64, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "serp_hp_gradient" };
+            for (int x = 0; x < 64; x++) t.SetPixel(x, 0, Color.Lerp(new Color(0.45f, 0.3f, 0.8f), Emerald, x / 63f));
+            t.Apply(); return Sprite.Create(t, new Rect(0, 0, 64, 1), new Vector2(0.5f, 0.5f));
+        }
+
+        private static Image Img(string n, RectTransform p, Color c, Vector2 pos, Vector2 size)
+        {
+            var go = new GameObject(n, typeof(RectTransform)); var r = (RectTransform)go.transform; r.SetParent(p, false);
+            r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f); r.anchoredPosition = pos; r.sizeDelta = size;
+            var i = go.AddComponent<Image>(); i.color = c; i.raycastTarget = false; return i;
+        }
+
+        private static Text Txt(string n, RectTransform p, Font f, int size, Vector2 pos, Vector2 box)
+        {
+            var go = new GameObject(n, typeof(RectTransform)); var r = (RectTransform)go.transform; r.SetParent(p, false);
+            r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f); r.anchoredPosition = pos; r.sizeDelta = box;
+            var t = go.AddComponent<Text>(); t.font = f; t.fontSize = size; t.alignment = TextAnchor.MiddleCenter; t.fontStyle = FontStyle.Bold;
+            t.color = new Color(0.92f, 0.95f, 1f); t.raycastTarget = false; t.horizontalOverflow = HorizontalWrapMode.Overflow; return t;
+        }
+    }
+}

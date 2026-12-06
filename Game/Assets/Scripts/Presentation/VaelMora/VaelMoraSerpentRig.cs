@@ -98,9 +98,12 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         public void SetPose(int i, HeadPose p, Vector3 target) { Pose[i] = p; PoseTarget[i] = target; }
 
-        private void Update()
+        private void Update() => Step(Time.deltaTime);
+
+        /// <summary>Avança poses/respiração (Update em jogo; chamado à mão em captura no editor).</summary>
+        public void Step(float dt)
         {
-            _t += Time.deltaTime;
+            _t += dt;
             if (Body != null) // respiração: corpo estático, só "incha" levemente
             {
                 float br = 1f + Mathf.Sin(_t * 0.7f) * 0.012f;
@@ -123,12 +126,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                         goal = _rest[i] + new Vector3(Mathf.Sin(_t * 0.6f + i * 2.1f) * 3f, Mathf.Sin(_t * 0.9f + i) * 2.2f, Mathf.Cos(_t * 0.5f + i) * 2f);
                         speed = 1.2f; break;
                 }
-                _cur[i] = Vector3.Lerp(_cur[i], goal, 1f - Mathf.Exp(-speed * Time.deltaTime));
+                _cur[i] = Vector3.Lerp(_cur[i], goal, 1f - Mathf.Exp(-speed * dt));
                 if (Jaws[i] != null)
                 {
                     float open = Pose[i] == HeadPose.Spit || Pose[i] == HeadPose.SlamWindup ? 38f : (Pose[i] == HeadPose.Down ? 6f : 12f + Mathf.Sin(_t * 1.3f + i) * 4f);
                     var cur = Jaws[i].localEulerAngles.x; if (cur > 180f) cur -= 360f;
-                    Jaws[i].localRotation = Quaternion.Euler(Mathf.Lerp(cur, open, 1f - Mathf.Exp(-6f * Time.deltaTime)), 0f, 0f);
+                    Jaws[i].localRotation = Quaternion.Euler(Mathf.Lerp(cur, open, 1f - Mathf.Exp(-6f * dt)), 0f, 0f);
                 }
             }
             Apply();

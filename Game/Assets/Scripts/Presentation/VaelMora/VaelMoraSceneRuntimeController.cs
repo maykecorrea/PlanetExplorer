@@ -304,9 +304,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (wish.sqrMagnitude > 1f) wish.Normalize();
             bool sprint = GameInputBindings.IsHeld(GameInputAction.SprintDodge) && wish.sqrMagnitude > 0.01f;
             _dodgeCd -= dt; _dodgeT -= dt; _invulnT -= dt;
-            if (GameInputBindings.WasPressed(GameInputAction.SprintDodge) && _dodgeCd <= 0f && wish.sqrMagnitude > 0.01f)
+            if (GameInputBindings.WasPressed(GameInputAction.SprintDodge) && _dodgeCd <= 0f && wish.sqrMagnitude > 0.01f && !SerpentDodgeLocked)
             {
-                _dodgeT = 0.3f; _dodgeCd = 0.8f; _invulnT = 0.35f; _heroAnim?.TriggerDodge();
+                NotifySerpentDodge();
+                _dodgeT = 0.3f; _dodgeCd = 0.8f * SerpentDodgeCooldownScale; _invulnT = 0.35f; _heroAnim?.TriggerDodge();
             }
             float speed = _dodgeT > 0f ? 14f : (sprint ? SprintSpeed : WalkSpeed);
             if (RootSnared) speed = 0f;
