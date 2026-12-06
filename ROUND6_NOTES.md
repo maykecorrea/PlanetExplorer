@@ -72,3 +72,14 @@ Cadeia Bone.009 → .010 → .011 (dedo irmão .012 segue o pé: FootFollow). Pe
 | turn | 2.016/2.705 | 0.016/0.022 | 15 | 0.000 |
 | chase_max | 5.403/8.547 | 0.060/0.076 | 24 | 0.000 |
 
+## Mecha Bee (robô) — captura e3
+UpperLeg → LowerLeg → LowerLeg_end; Foot.L/R solto na armature segue a ponta (FootFollow). O Walk traz FK sem o IK do Blender assado (pernas abertas/esticadas no clip) → BindPoseLegs: coxa/canela partem do bind (joelho para a frente, como no Idle). Sem isso o corpo "deitava". Anda no chão (não é voador no clip): o item C (hover) não se aplica à abelha. Contact sheet: /var/tmp/locomotion_caps/r5/contact_monster_mecha_bee.png.
+
+| cenário | antes med/p90 (m/s) | depois med/p90 | passos | IK erro máx (m) |
+|---|---|---|---|---|
+| chase | 2.098/6.735 | 0.000/0.000 | 23 | 0.000 |
+| backstep | 0.941/3.524 | 0.000/0.000 | 15 | 0.000 |
+| strafe | 2.039/2.666 | 0.000/0.000 | 15 | 0.000 |
+| turn | 2.297/3.332 | 0.000/0.000 | 15 | 0.000 |
+| chase_max | 2.879/8.103 | 0.000/0.000 | 24 | 0.000 |
+
