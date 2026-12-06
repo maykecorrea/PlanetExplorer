@@ -109,6 +109,29 @@ namespace PlanetDiscover.Presentation
 
         // Mapeamento oficial de TODAS as 23 Armas & Escudos 3D (Resources/Models/Weapons/*.fbx)
         // para Heróis Lendários, Protagonistas e todas as 22 Classes Arcanas (ZERO arma sem uso!)
+        /// <summary>Modelo da espada canônica de Valerius Korr (mesmo de KneelingBladePoseDriver / ValeriusKnightIntroDirector).</summary>
+        public const string ValeriusLavaBladeResourcePath = "Models/Weapons/void_greatsword";
+
+        public static bool IsValeriusProfile(string profileOrUnitId)
+        {
+            if (string.IsNullOrEmpty(profileOrUnitId)) return false;
+            switch (profileOrUnitId.Trim().ToLowerInvariant())
+            {
+                case "grao_arquiteto_lamina": case "grao_arconte_lamina": case "valerius_korr": case "party_valerius": return true;
+                default: return false;
+            }
+        }
+
+        /// <summary>Deixa a espada de lava com a mesma aparência/escala 1,15× do vídeo (idempotente).</summary>
+        private void ApplyValeriusLavaLookIfNeeded()
+        {
+            if (_rightHandWeapon == null || !IsValeriusProfile(_activeProfileId)) return;
+            if (_activeRightModelPath != NormalizeModelPath(ValeriusLavaBladeResourcePath)) return;
+            if (_rightHandWeapon.GetComponent<LavaBladeLook>() != null) return;
+            _rightHandWeapon.transform.localScale *= 1.15f;
+            LavaBladeLook.Apply(_rightHandWeapon);
+        }
+
         public static void ResolveDefaultLoadoutForProfile(
             string profileOrClassId,
             out string mainHandResourcePath,
@@ -149,7 +172,8 @@ namespace PlanetDiscover.Presentation
                 case "grao_arconte_lamina":
                 case "valerius_korr":
                 case "party_valerius":
-                    mainHandResourcePath = "Models/Weapons/wpn_leg_grao_arquiteto";
+                    // Arma canônica de Valerius Korr (vídeo de intro, Cenários A/B/C): Espada de Lava (void_greatsword + LavaBladeLook).
+                    mainHandResourcePath = ValeriusLavaBladeResourcePath;
                     return;
                 case "engenheiro_balistico":
                 case "dante_ferros":
@@ -295,7 +319,19 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
+            // Valerius Korr tem UMA arma canônica (Espada de Lava do vídeo de intro). Sem arma equipada pelo jogador, o
+            // padrão da CLASSE (ex.: espada de duas mãos genérica) não pode substituí-la — antes ele saía com a espada errada.
+            bool unitIsValerius = unit != null && (IsValeriusProfile(unit.UnitId) || IsValeriusProfile(unit.ArcanaClassId));
+            if ((IsValeriusProfile(fallbackProfileId) || unitIsValerius) && (unit == null || string.IsNullOrEmpty(unit.EquippedWeaponId)))
+            {
+                _activeProfileId = "party_valerius";
+                mainPath = ValeriusLavaBladeResourcePath;
+                offPath = null;
+                dualWield = false;
+            }
+
             AttachWeapons(mainPath, dualWield ? mainPath : offPath, isOffhandShield: !dualWield && !string.IsNullOrEmpty(offPath), mainEnhanceLv);
+            ApplyValeriusLavaLookIfNeeded();
         }
 
         public void ApplyLoadoutForProfile(string profileOrClassId, int enhanceLevel = 0)
@@ -303,6 +339,7 @@ namespace PlanetDiscover.Presentation
             _activeProfileId = profileOrClassId;
             ResolveDefaultLoadoutForProfile(profileOrClassId, out string mainPath, out string offPath, out bool dualWield);
             AttachWeapons(mainPath, dualWield ? mainPath : offPath, isOffhandShield: !dualWield && !string.IsNullOrEmpty(offPath), enhanceLevel);
+            ApplyValeriusLavaLookIfNeeded();
         }
 
         public void SyncWeaponEnhanceLevel(int enhanceLevel)
