@@ -14,14 +14,44 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsPercent;
         public bool IsGain => Delta > 0f;
 
-        public string FormatLine()
+        public string FormatLine() => FormatLine(Label);
+
+        /// <summary>Linha em inglês: o rótulo vem do mapa fechado abaixo (o glossário palavra-a-palavra gerava "Poder Skill" misturado).</summary>
+        public string FormatLineEn() => FormatLine(LabelEn(Label));
+
+        private string FormatLine(string label)
         {
             string arrow = IsGain ? "▲" : "▼";
             string sign = IsGain ? "+" : "-";
             float abs = Mathf.Abs(Delta);
             if (IsPercent)
-                return $"{arrow}  {sign}{Mathf.RoundToInt(abs * 100f)}%  {Label}";
-            return $"{arrow}  {sign}{Mathf.RoundToInt(abs)}  {Label}";
+                return $"{arrow}  {sign}{Mathf.RoundToInt(abs * 100f)}%  {label}";
+            return $"{arrow}  {sign}{Mathf.RoundToInt(abs)}  {label}";
+        }
+
+        /// <summary>Rótulos de status do banner de equipar (PT → EN), todos explícitos.</summary>
+        public static string LabelEn(string pt)
+        {
+            switch (pt)
+            {
+                case "ATQ": return "ATK";
+                case "MAG": return "MAG";
+                case "DEF": return "DEF";
+                case "DEF.M": return "M.DEF";
+                case "HP Máx": return "Max HP";
+                case "MP Máx": return "Max MP";
+                case "VEL": return "SPD";
+                case "FOR": return "STR";
+                case "INT": return "INT";
+                case "DES": return "DEX";
+                case "VIT": return "VIT";
+                case "Crítico": return "Crit";
+                case "Vel. Ataque": return "Attack Speed";
+                case "Res. Elemental": return "Elemental Res.";
+                case "Res. Efeitos": return "Effect Res.";
+                case "Poder Habilidade": return "Skill Power";
+                default: return PlanetDiscover.Core.EnglishTextCatalog.Translate(pt);
+            }
         }
     }
 
@@ -133,7 +163,7 @@ namespace PlanetDiscover.Presentation.UI
     public sealed class EquipmentEquipBannerOverlay : MonoBehaviour
     {
         public const float EnterDuration = 0.24f;
-        public const float HoldDuration = 4.40f;
+        public const float HoldDuration = 3.40f;   // 1 s a menos que antes (4.40 s), a pedido do Mayke; entrada/saída inalteradas
         public const float ExitDuration = 0.45f;
 
         public static readonly Color GainColor = new Color(0.32f, 0.96f, 0.52f, 1f);
@@ -317,8 +347,8 @@ namespace PlanetDiscover.Presentation.UI
             row.style.borderBottomLeftRadius = 4;
             row.style.borderBottomRightRadius = 6;
 
-            string line = delta.FormatLine();
-            var lbl = new Label(IsPt(lang) ? line : En(line)) { pickingMode = PickingMode.Ignore, userData = PreLocalizedText.Marker };
+            string line = IsPt(lang) ? delta.FormatLine() : delta.FormatLineEn();
+            var lbl = new Label(line) { pickingMode = PickingMode.Ignore, userData = PreLocalizedText.Marker };
             lbl.style.fontSize = 16;
             lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             lbl.style.color = textColor;
@@ -450,14 +480,14 @@ namespace PlanetDiscover.Presentation.UI
 
             _slotGlow = new VisualElement { pickingMode = PickingMode.Ignore };
             _slotGlow.style.position = Position.Absolute;
-            _slotGlow.style.left = 8; _slotGlow.style.right = 8; _slotGlow.style.top = 8; _slotGlow.style.bottom = 8;
+            _slotGlow.style.left = 1; _slotGlow.style.right = 1; _slotGlow.style.top = 1; _slotGlow.style.bottom = 1;
             _slotGlow.style.borderTopWidth = 1.5f; _slotGlow.style.borderBottomWidth = 1.5f;
             _slotGlow.style.borderLeftWidth = 1.5f; _slotGlow.style.borderRightWidth = 1.5f;
             _slot.Add(_slotGlow);
 
             _icon = new VisualElement { pickingMode = PickingMode.Ignore };
             _icon.style.position = Position.Absolute;
-            _icon.style.left = 11; _icon.style.right = 11; _icon.style.top = 11; _icon.style.bottom = 11;
+            _icon.style.left = 3; _icon.style.right = 3; _icon.style.top = 3; _icon.style.bottom = 3;   // arte preenche o slot (≈5% de folga)
             _icon.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
             _slot.Add(_icon);
 

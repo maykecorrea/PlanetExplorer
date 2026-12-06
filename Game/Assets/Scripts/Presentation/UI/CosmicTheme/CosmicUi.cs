@@ -198,7 +198,7 @@ namespace PlanetDiscover.Presentation.UI
                 slot.Add(frame);
             }
             var img = new VisualElement { name = "SlotIcon", pickingMode = PickingMode.Ignore };
-            float inner = size * 0.80f;
+            float inner = size * 0.92f;   // arte do item preenche o slot (4% de folga por lado)
             img.style.width = inner;
             img.style.height = inner;
             if (icon != null)

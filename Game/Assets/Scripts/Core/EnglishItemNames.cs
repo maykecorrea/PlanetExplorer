@@ -277,7 +277,7 @@ namespace PlanetDiscover.Core
             ["Forja Estelar"] = "Stellar Forge",
             ["Força Bruta"] = "Brute Force",
             ["Fragmento 1 — Cristal da Matéria (Khar-Dûn)"] = "Fragment 1 — Crystal of Matter (Khar-Dûn)",
-            ["Fragmento 2 — Cristal da Vida Solar (Vael-Mora)"] = "Fragment 2 — Crystal of Solar Life (Vael-Mora)",
+            ["Fragmento 2 — Cristal da Chama Solar (Vael-Mora)"] = "Fragment 2 — Crystal of the Solar Flame (Vael-Mora)",
             ["Fragmento 3 — Cristal Cinético (Ferrum-IX)"] = "Fragment 3 — Kinetic Crystal (Ferrum-IX)",
             ["Fragmento 4 — Cristal da Memória (Nó-Zero)"] = "Fragment 4 — Crystal of Memory (Node-Zero)",
             ["Fragmento 5 — Cristal do Futuro (Miragem de Vidro)"] = "Fragment 5 — Crystal of the Future (Glass Mirage)",

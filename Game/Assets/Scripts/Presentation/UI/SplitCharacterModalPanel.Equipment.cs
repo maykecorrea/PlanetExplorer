@@ -470,15 +470,7 @@ namespace PlanetDiscover.Presentation.UI
             thumbBox.style.right = 0;
             thumbBox.style.top = Length.Percent(-EquipRowArtOverhangPct);
             thumbBox.style.bottom = Length.Percent(-EquipRowArtOverhangPct);
-            if (isEquipped && isSelected)   // halo só na linha selecionada
-            {
-                Color glowCol = CosmicTheme.Gold;
-                var starGlow = new VisualElement { pickingMode = PickingMode.Ignore };
-                starGlow.style.position = Position.Absolute;
-                starGlow.style.left = -5; starGlow.style.top = -5; starGlow.style.right = -5; starGlow.style.bottom = -5;
-                starGlow.generateVisualContent += ctx => PaintEquippedShowcaseGlow(ctx.painter2D, starGlow.contentRect, glowCol);
-                thumbBox.Add(starGlow);
-            }
+            // (sem halo/disco atrás da arte da peça equipada: arte limpa sobre o fundo sólido; a seleção já é marcada pela borda dourada)
 
             if (isEquipped)
             {
@@ -1316,19 +1308,6 @@ namespace PlanetDiscover.Presentation.UI
             p.LineTo(new Vector2(1f, 7f));
             p.ClosePath();
             p.Stroke();
-        }
-
-        private static void PaintEquippedShowcaseGlow(Painter2D p, Rect r, Color tint)
-        {
-            if (r.width < 8f || r.height < 8f) return;
-            Vector2 c = new Vector2(r.width * 0.5f, r.height * 0.5f);
-            float maxR = Mathf.Min(r.width, r.height) * 0.5f;
-            for (int i = 3; i >= 0; i--)
-            {
-                float t = (i + 1f) / 4f;
-                p.fillColor = new Color(tint.r, tint.g, tint.b, (1f - t) * 0.14f + 0.03f);
-                p.BeginPath(); p.Arc(c, maxR * t, 0f, 360f); p.ClosePath(); p.Fill();
-            }
         }
 
         /// <summary>

@@ -2854,8 +2854,8 @@ namespace PlanetDiscover.Presentation.UI
             if (tex != null)
             {
                 var ico = new Image { name = "ctx_item_image_large", image = tex, scaleMode = ScaleMode.ScaleToFit };
-                ico.style.width = 96;
-                ico.style.height = 96;
+                ico.style.width = 104;   // arte ocupa ~93% da caixa (4% de folga), sem disco atrás
+                ico.style.height = 104;
                 ico.pickingMode = PickingMode.Ignore;
                 imgBox.Add(ico);
             }
@@ -3034,8 +3034,13 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                // 1º Utilizar (consumíveis/poções/comida usam direto; gemas abrem encaixe; materiais mostram orientação clara)
-                string btn1Label = isGem ? "1. Encaixar Gema" : "1. Utilizar";
+                // Só mostra ações válidas: itens não utilizáveis (relíquias, materiais, espólios) NÃO exibem Utilizar/Uso Rápido apagados.
+                int actionNo = 1;
+                if (isUsable || isGem)
+                {
+                // 1º Utilizar (consumíveis/poções/comida usam direto; gemas abrem encaixe)
+                string btn1Label = isGem ? $"{actionNo}. Encaixar Gema" : $"{actionNo}. Utilizar";
+                actionNo++;
                 var useBtn = CosmicUi.EnergyButton(btn1Label, CosmicTheme.Gold, () =>
                 {
                     CloseItemContextMenu();
@@ -3067,12 +3072,13 @@ namespace PlanetDiscover.Presentation.UI
                 useBtn.name = "ctx_btn_use";
                 StyleItemContextButton(useBtn);
                 useBtn.style.marginBottom = 9;
-                if (!isUsable && !isGem)
-                    useBtn.style.opacity = 0.58f;
                 actionsList.Add(useBtn);
+                }
 
-                // 2º Uso Rápido (anexa ao menu de acesso rápido do HUD)
-                var quickBtn = CosmicUi.EnergyButton("2. Uso Rápido", CosmicTheme.Cyan, () =>
+                // 2º Uso Rápido (anexa ao menu de acesso rápido do HUD) — apenas para consumíveis/comida/suprimentos
+                if (isUsable)
+                {
+                var quickBtn = CosmicUi.EnergyButton($"{actionNo}. Uso Rápido", CosmicTheme.Cyan, () =>
                 {
                     CloseItemContextMenu();
                     bool pinned = AttachItemToQuickUseMenu(capturedItemId, out string qMsg);
@@ -3081,12 +3087,12 @@ namespace PlanetDiscover.Presentation.UI
                 quickBtn.name = "ctx_btn_quick_use";
                 StyleItemContextButton(quickBtn);
                 quickBtn.style.marginBottom = 9;
-                if (!isUsable)
-                    quickBtn.style.opacity = 0.58f;
                 actionsList.Add(quickBtn);
+                actionNo++;
+                }
 
-                // 3º Descartar
-                var discardBtn = CosmicUi.EnergyButton("3. Descartar", CosmicTheme.Life, () =>
+                // Descartar (sempre disponível; numeração acompanha as ações realmente exibidas)
+                var discardBtn = CosmicUi.EnergyButton($"{actionNo}. Descartar", CosmicTheme.Life, () =>
                 {
                     CloseItemContextMenu();
                     if (DiscardInventoryItem(capturedItemId, out string dMsg))
@@ -3634,7 +3640,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _hoverCompareTooltip = new VisualElement { name = "inventory_hover_compare_tooltip" };
                 _hoverCompareTooltip.style.position = Position.Absolute;
-                _hoverCompareTooltip.style.flexDirection = FlexDirection.Column;
+                _hoverCompareTooltip.style.flexDirection = FlexDirection.Row;   // texto à esquerda | arte grande à direita (igual ao tooltip de habilidade)
+                _hoverCompareTooltip.style.alignItems = Align.Stretch;
                 _hoverCompareTooltip.style.paddingTop = 18;
                 _hoverCompareTooltip.style.paddingBottom = 18;
                 _hoverCompareTooltip.style.paddingLeft = 20;
@@ -3655,39 +3662,27 @@ namespace PlanetDiscover.Presentation.UI
             _hoverLastPointerPos = pointerPos;
 
             bool isEquip = report.IsEquippable;
-            _hoverCompareTooltip.style.width = isEquip ? 448 : 352;
+            float overlayW = _overlay.layout.width > 100f ? _overlay.layout.width : 1920f;
+            ComputeItemTooltipMetrics(isEquip, overlayW, out float tipW, out float contentW, out float artW);
+            _hoverCompareTooltip.style.width = tipW;
+            _hoverCompareTooltip.style.maxWidth = Mathf.Max(320f, overlayW - 24f);
+
+            // Coluna de texto (esquerda): todo o conteúdo antigo agora mora aqui; a arte grande fica na coluna da direita.
+            var body = new VisualElement { name = "hover_tooltip_body", pickingMode = PickingMode.Ignore };
+            body.style.flexDirection = FlexDirection.Column;
+            body.style.flexGrow = 1;
+            body.style.flexShrink = 1;
+            body.style.minWidth = 0;
+            body.style.width = contentW;
             Color titleCol = GetAaaItemTitleColor(def);
             _hoverTooltipAccent = titleCol;
             _hoverCompareTooltip.MarkDirtyRepaint();
 
-            // ── 1. CABEÇALHO AAA: ÍCONE GRANDE (80×80) + NOME CIANO/TIER + METADADOS ──
+            // ── 1. CABEÇALHO: NOME (cor do tier) + METADADOS — a arte virou o painel grande da direita ──
             var headerRow = new VisualElement { name = "hover_tooltip_header", pickingMode = PickingMode.Ignore };
             headerRow.style.flexDirection = FlexDirection.Row;
             headerRow.style.alignItems = Align.Center;
             headerRow.style.marginBottom = 12;
-
-            float iconBoxSize = isEquip ? 84f : 72f;
-            float iconImgSize = isEquip ? 72f : 62f;
-            var iconFrame = new VisualElement { name = "hover_tooltip_icon_box", pickingMode = PickingMode.Ignore };
-            iconFrame.style.width = iconBoxSize;
-            iconFrame.style.height = iconBoxSize;
-            iconFrame.style.marginRight = 14;
-            iconFrame.style.flexShrink = 0;
-            iconFrame.style.justifyContent = Justify.Center;
-            iconFrame.style.alignItems = Align.Center;
-            Color capturedIconHalo = titleCol;
-            iconFrame.generateVisualContent += ctx => PaintAaaShowcaseSocket(ctx.painter2D, iconFrame.contentRect, capturedIconHalo);
-
-            Texture2D iconTex = ResolveItemIconTexture(def.Id);
-            if (iconTex != null)
-            {
-                var iconImg = new Image { name = "hover_tooltip_icon", image = iconTex, scaleMode = ScaleMode.ScaleToFit };
-                iconImg.style.width = iconImgSize;
-                iconImg.style.height = iconImgSize;
-                iconImg.pickingMode = PickingMode.Ignore;
-                iconFrame.Add(iconImg);
-            }
-            headerRow.Add(iconFrame);
 
             var titleStack = new VisualElement { pickingMode = PickingMode.Ignore };
             titleStack.style.flexDirection = FlexDirection.Column;
@@ -3728,7 +3723,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             headerRow.Add(titleStack);
-            _hoverCompareTooltip.Add(headerRow);
+            body.Add(headerRow);
 
             // ── 2. COMPARAÇÃO DE EQUIPAMENTO (IGUAL OU SUPERIOR AO 2º PRINT, SEM DUPLICATAS!) ──
             if (isEquip)
@@ -3742,7 +3737,7 @@ namespace PlanetDiscover.Presentation.UI
                 eqLbl.style.color = new Color(0.95f, 0.87f, 0.62f, 1f);
                 eqLbl.style.marginBottom = 8;
                 eqLbl.style.whiteSpace = WhiteSpace.Normal;
-                _hoverCompareTooltip.Add(eqLbl);
+                body.Add(eqLbl);
 
                 Color verdictCol = report.Verdict == ItemComparisonVerdict.Upgrade ? new Color(0.26f, 0.96f, 0.56f, 1f)
                     : (report.Verdict == ItemComparisonVerdict.Downgrade ? new Color(1.00f, 0.38f, 0.44f, 1f)
@@ -3775,7 +3770,7 @@ namespace PlanetDiscover.Presentation.UI
                 verdictLbl.style.flexGrow = 1;
                 verdictLbl.style.minWidth = 0;
                 verdictBanner.Add(verdictLbl);
-                _hoverCompareTooltip.Add(verdictBanner);
+                body.Add(verdictBanner);
 
                 // Grade de 2 colunas equilibrada e SEM duplicatas: Combate à esquerda | Vitais & Atributos à direita
                 if (report.StatLines.Count > 0)
@@ -3838,7 +3833,7 @@ namespace PlanetDiscover.Presentation.UI
                         statsGrid.Add(rightCol);
                     }
 
-                    _hoverCompareTooltip.Add(statsGrid);
+                    body.Add(statsGrid);
                 }
 
                 // Passiva Única / Efeito Especial em dourado luminoso no rodapé
@@ -3860,13 +3855,13 @@ namespace PlanetDiscover.Presentation.UI
                     noteLbl.style.color = new Color(0.98f, 0.85f, 0.44f, 1f);
                     noteLbl.style.whiteSpace = WhiteSpace.Normal;
                     passiveBox.Add(noteLbl);
-                    _hoverCompareTooltip.Add(passiveBox);
+                    body.Add(passiveBox);
                 }
             }
             else
             {
                 // ── 3. PREVIEW ELEGANTE PARA ITENS NÃO-EQUIPÁVEIS NO HOVER ──
-                _hoverCompareTooltip.Add(BuildAaaNotchedDivider(new Color(0.36f, 0.82f, 0.98f, 0.65f), 8f));
+                body.Add(BuildAaaNotchedDivider(new Color(0.36f, 0.82f, 0.98f, 0.65f), 8f));
 
                 s_gemDetailsUnit = _unit; var effectLines = BuildDetailedItemEffectLines(def);
                 int maxPreview = Mathf.Min(4, effectLines.Count);
@@ -3879,7 +3874,7 @@ namespace PlanetDiscover.Presentation.UI
                     elLbl.style.color = col;
                     elLbl.style.whiteSpace = WhiteSpace.Normal;
                     elLbl.style.marginBottom = 4;
-                    _hoverCompareTooltip.Add(elLbl);
+                    body.Add(elLbl);
                 }
 
                 if (!string.IsNullOrWhiteSpace(def.Description) && maxPreview < 3)
@@ -3889,7 +3884,7 @@ namespace PlanetDiscover.Presentation.UI
                     descLbl.style.color = new Color(0.76f, 0.85f, 0.92f, 0.94f);
                     descLbl.style.whiteSpace = WhiteSpace.Normal;
                     descLbl.style.marginTop = 3;
-                    _hoverCompareTooltip.Add(descLbl);
+                    body.Add(descLbl);
                 }
 
                 var hintBox = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -3899,17 +3894,96 @@ namespace PlanetDiscover.Presentation.UI
                 hintBox.style.marginTop = 8;
 
                 var hintLbl = new Label("Clique direito ou 2× para ver detalhes e ações") { pickingMode = PickingMode.Ignore };
+                hintLbl.style.whiteSpace = WhiteSpace.Normal;
                 hintLbl.style.fontSize = 11f;
                 hintLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 hintLbl.style.color = new Color(0.46f, 0.88f, 1.00f, 0.96f);
                 hintBox.Add(hintLbl);
-                _hoverCompareTooltip.Add(hintBox);
+                body.Add(hintBox);
             }
+
+            _hoverCompareTooltip.Add(body);
+            _hoverCompareTooltip.Add(BuildItemTooltipArtColumn(def, titleCol, artW));
 
             _hoverCompareTooltip.style.display = DisplayStyle.Flex;
             _hoverCompareTooltip.BringToFront();
             PositionHoverTooltip(pointerPos);
         }
+
+        // ── Tooltip de item: métricas responsivas + painel de arte grande lateral ──
+        public const float ItemTooltipArtMinShare = 0.35f;
+
+        /// <summary>Larguras do tooltip de item (px lógicos do painel 1920×1080): texto à esquerda, arte grande à direita (≥ 35% da largura total).</summary>
+        public static void ComputeItemTooltipMetrics(bool isEquip, float overlayWidth, out float totalWidth, out float contentWidth, out float artWidth)
+        {
+            const float padX = 20f * 2f, gap = 16f;
+            contentWidth = isEquip ? 400f : 320f;
+            artWidth = isEquip ? 258f : 230f;
+            totalWidth = padX + contentWidth + gap + artWidth;
+            float maxW = Mathf.Max(320f, overlayWidth - 24f);
+            if (totalWidth > maxW)
+            {
+                float f = (maxW - padX - gap) / (contentWidth + artWidth);
+                contentWidth *= f; artWidth *= f;
+                totalWidth = maxW;
+            }
+        }
+
+        /// <summary>Coluna da direita do tooltip: arte do item GRANDE, proporção real (ScaleToFit, nunca esticada), fundo sólido e moldura na cor do tier.</summary>
+        private static VisualElement BuildItemTooltipArtColumn(ItemDefinition def, Color tierCol, float artWidth)
+        {
+            var artCol = new VisualElement { name = "hover_tooltip_art_col", pickingMode = PickingMode.Ignore };
+            artCol.style.width = artWidth;
+            artCol.style.minWidth = artWidth;
+            artCol.style.flexShrink = 0;
+            artCol.style.marginLeft = 16;
+            artCol.style.minHeight = artWidth * 1.08f;   // nunca fica mais baixa que ~quadrada, mesmo em itens com pouco texto
+
+            var frame = new VisualElement { name = "hover_tooltip_art_frame", pickingMode = PickingMode.Ignore };
+            frame.style.flexGrow = 1;
+            frame.style.backgroundColor = new Color(0.016f, 0.030f, 0.070f, 1f);   // 100% opaco
+            SetBorderWidth(frame.style, 2f);
+            SetBorderColor(frame.style, new Color(tierCol.r, tierCol.g, tierCol.b, 0.92f));
+            SetBorderRadius(frame.style, 10f);
+            frame.style.paddingTop = 12; frame.style.paddingBottom = 12;
+            frame.style.paddingLeft = 10; frame.style.paddingRight = 10;
+            frame.style.overflow = Overflow.Hidden;
+            frame.style.justifyContent = Justify.Center;
+            frame.style.alignItems = Align.Stretch;
+
+            Texture2D tex = ResolveItemIconTexture(def != null ? def.Id : null);
+            if (tex != null)
+            {
+                var img = new Image { name = "hover_tooltip_art", image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                img.style.flexGrow = 1;
+                img.style.flexShrink = 1;
+                img.style.minHeight = 0;
+                frame.Add(img);
+            }
+            else
+            {
+                string nm = def != null && !string.IsNullOrEmpty(def.Name) ? def.Name : "?";
+                var fb = new Label(nm.Substring(0, Mathf.Min(2, nm.Length)).ToUpperInvariant()) { name = "hover_tooltip_art_fallback", pickingMode = PickingMode.Ignore };
+                fb.style.flexGrow = 1;
+                fb.style.unityTextAlign = TextAnchor.MiddleCenter;
+                fb.style.fontSize = artWidth * 0.30f;
+                fb.style.unityFontStyleAndWeight = FontStyle.Bold;
+                fb.style.color = tierCol;
+                frame.Add(fb);
+            }
+            artCol.Add(frame);
+
+            // Brilho sutil do tier: anel fino externo (não é disco/halo de fundo)
+            var ring = new VisualElement { pickingMode = PickingMode.Ignore };
+            ring.style.position = Position.Absolute;
+            ring.style.left = -3; ring.style.right = -3; ring.style.top = -3; ring.style.bottom = -3;
+            SetBorderWidth(ring.style, 1f);
+            SetBorderColor(ring.style, new Color(tierCol.r, tierCol.g, tierCol.b, 0.28f));
+            SetBorderRadius(ring.style, 12f);
+            artCol.Add(ring);
+            return artCol;
+        }
+
 
         private static bool IsRightColumnVitalOrAttrStat(string statLabel)
         {
@@ -4011,21 +4085,7 @@ namespace PlanetDiscover.Presentation.UI
             p.ClosePath();
             p.Fill();
 
-            // 2. Brilho ambiente ciano suave na base e no topo (efeito vidro holográfico espacial)
-            p.fillColor = new Color(0.14f, 0.68f, 0.92f, 0.045f);
-            p.BeginPath();
-            p.MoveTo(new Vector2(c + 8f, 2f));
-            p.LineTo(new Vector2(w - c - 8f, 2f));
-            p.LineTo(new Vector2(w - 6f, h * 0.34f));
-            p.LineTo(new Vector2(6f, h * 0.34f));
-            p.ClosePath();
-            p.Fill();
-
-            p.fillColor = new Color(0.16f, 0.76f, 0.96f, 0.035f);
-            p.BeginPath();
-            p.Arc(new Vector2(w * 0.5f, h - 10f), Mathf.Min(w * 0.42f, 160f), 180f, 360f);
-            p.ClosePath();
-            p.Fill();
+            // 2. (removido a pedido do Mayke: sem brilho trapezoidal nem cúpula/círculo translúcido atrás do conteúdo — painel sólido e limpo)
 
             // 3. Linha externa ciano-luminosa + linha interna fina recuada
             p.strokeColor = new Color(0.32f, 0.84f, 0.98f, 0.78f);
@@ -4236,19 +4296,7 @@ namespace PlanetDiscover.Presentation.UI
             p.ClosePath();
             p.Fill();
 
-            // Halo suave central atrás do produto
-            Vector2 center = new Vector2(w * 0.5f, h * 0.5f);
-            p.fillColor = new Color(haloColor.r, haloColor.g, haloColor.b, 0.14f);
-            p.BeginPath();
-            p.Arc(center, w * 0.40f, 0f, 360f);
-            p.ClosePath();
-            p.Fill();
-
-            p.fillColor = new Color(haloColor.r, haloColor.g, haloColor.b, 0.10f);
-            p.BeginPath();
-            p.Arc(center, w * 0.26f, 0f, 360f);
-            p.ClosePath();
-            p.Fill();
+            // (sem disco/halo circular atrás da arte: o item flutua limpo sobre o painel sólido)
 
             // Contorno chanfrado ciano/raridade
             p.strokeColor = new Color(haloColor.r, haloColor.g, haloColor.b, 0.58f);
@@ -5148,8 +5196,8 @@ namespace PlanetDiscover.Presentation.UI
             string low = itemId.ToLowerInvariant();
 
             if (low.StartsWith("anl_t1")) return "ring_prot_t1";
-            if (low.StartsWith("gem_rubi_")) return "frag_03_energia";
-            if (low.StartsWith("gem_safira_")) return "frag_04_mente";
+            if (low.StartsWith("gem_rubi_")) return "frag_02_vida";      // cristal rubi-âmbar (arte 2)
+            if (low.StartsWith("gem_safira_")) return "frag_03_energia";  // pilar azul-ciano (arte 3)
             if (low.StartsWith("gem_esmeralda_")) return "frag_06_espaco";
             if (low.StartsWith("gem_diamante_")) return "ore_crystal";
             if (low.StartsWith("gem_ametista_")) return "frag_05_tempo";

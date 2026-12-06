@@ -43,7 +43,7 @@ namespace PlanetDiscover.Core.Combat
         public const float SlowMoveMultiplier = 0.5f;
         public const ElementType Element = ElementType.Earth;
         public const string IconResource = "Textures/UI/Skills/relic_raizes_genese";
-        /// <summary>Ícone provisório (render do próprio VFX/cristal 3D) até a arte do Google Flow.</summary>
+        /// <summary>Ícone da SKILL ainda provisório (arte do Google Flow pendente). O ícone da RELÍQUIA agora usa a arte do Mayke (cristal esmeralda com a Árvore da Vida dourada = arte 6 de BlenderSource/crystais do destino, a mesma do Fragmento 6); por não ser uma arte exclusiva do Cristal da Gênese Viva, continua sinalizada como provisória até o Flow entregar a versão com as raízes brancas.</summary>
         public const bool IconIsPlaceholder = true;
 
         public const string DescriptionPt =
@@ -166,7 +166,7 @@ namespace PlanetDiscover.Core.Combat
             };
         }
 
-        /// <summary>Item da relíquia (registrado no ItemCatalog). Miniatura provisória = render do cristal 3D.</summary>
+        /// <summary>Item da relíquia (registrado no ItemCatalog). Miniatura = arte 6 do Mayke (esmeralda + Árvore dourada), matte sem fundo; arte exclusiva pendente (ver IconIsPlaceholder).</summary>
         public static ItemDefinition BuildRelicItem()
         {
             return new ItemDefinition
