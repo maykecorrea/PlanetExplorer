@@ -1,0 +1,237 @@
+// fx/colosso-power-aaa — decal PROJETADO do Especial do Colosso ("Bolão de Luz"): caixa unitária (-0.5..0.5) desenhada
+// pelas faces de trás; cada pixel reconstrói o mundo pela profundidade da cena e entra no espaço da caixa.
+//  _Mode 0 = TELEGRAPH: círculo rúnico cósmico, preenchimento varrendo de FORA para DENTRO (_Progress), borda pulsando,
+//            clareia/estoura no "hold" (_Hold). Recorte EXATO em raio = 0.5 da caixa (= raio de dano em metros).
+//  _Mode 1 = RACHADURAS do impacto (radiais + estilhaços no centro), brasa magenta que esfria com _Fade.
+// Só superfícies de chão (normal reconstruída para cima) e só dentro da janela de altura da caixa: não vaza em paredes
+// nem em lajes/rochas acima ou abaixo do nível do impacto. Arte do Flow opcional: _RuneTex / _CrackTex (preto = vazio).
+Shader "PlanetDiscover/VFX/ColossoGroundDecal"
+{
+    Properties
+    {
+        _Mode ("Modo (0 telegraph, 1 rachaduras)", Float) = 0
+        _RadiusM ("Raio em metros", Float) = 7.5
+        [HDR] _ColorA ("Magenta (HDR)", Color) = (2.1, 0.16, 1.7, 1)
+        [HDR] _ColorB ("Violeta profundo (HDR)", Color) = (0.45, 0.04, 1.0, 1)
+        [HDR] _ColorHot ("Quente (HDR)", Color) = (3.0, 1.3, 3.1, 1)
+        _RuneTex ("Runas (Flow, preto = vazio)", 2D) = "black" {}
+        _UseRuneTex ("Usar arte de runas", Float) = 0
+        _CrackTex ("Rachaduras (Flow, preto = vazio)", 2D) = "black" {}
+        _UseCrackTex ("Usar arte de rachaduras", Float) = 0
+        _Progress ("Preenchimento 0..1", Range(0, 1)) = 0
+        _Hold ("Hold/antecipação 0..1", Range(0, 1)) = 0
+        _Fade ("Fade 0..1", Range(0, 1)) = 1
+        _Seed ("Semente", Float) = 0
+        _Intensity ("Intensidade", Float) = 1
+    }
+    SubShader
+    {
+        Tags { "RenderType" = "Transparent" "RenderPipeline" = "UniversalPipeline" "Queue" = "Transparent-40" "IgnoreProjector" = "True" }
+        Pass
+        {
+            Name "ColossoDecal"
+            Tags { "LightMode" = "UniversalForward" }
+            Blend One OneMinusSrcAlpha
+            ZWrite Off
+            ZTest Always
+            Cull Front
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex DVert
+            #pragma fragment DFrag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+            #include "ColossoVfxCommon.hlsl"
+
+            TEXTURE2D(_RuneTex); SAMPLER(sampler_RuneTex);
+            TEXTURE2D(_CrackTex); SAMPLER(sampler_CrackTex);
+            CBUFFER_START(UnityPerMaterial)
+                float _Mode; float _RadiusM;
+                half4 _ColorA; half4 _ColorB; half4 _ColorHot;
+                float _UseRuneTex; float _UseCrackTex;
+                float _Progress; float _Hold; float _Fade; float _Seed; float _Intensity;
+                float4 _RuneTex_ST; float4 _CrackTex_ST;
+            CBUFFER_END
+
+            struct A { float4 positionOS : POSITION; };
+            struct V { float4 positionCS : SV_POSITION; };
+            V DVert(A i) { V o; o.positionCS = TransformObjectToHClip(i.positionOS.xyz); return o; }
+
+            float2 Rot(float2 p, float a) { float s = sin(a), c = cos(a); return float2(c * p.x - s * p.y, s * p.x + c * p.y); }
+
+            // distância (m) à borda de um polígono regular de n lados com raio rho (coordenadas polares, metros)
+            float PolyD(float rm, float ang, float n, float rho)
+            {
+                float k = 6.2831853 / n;
+                float a = fmod(ang + 31.415926, k) - k * 0.5;
+                return rm * cos(a) - rho * cos(k * 0.5);
+            }
+
+            float SegD(float2 p, float2 a, float2 b) { float2 pa = p - a, ba = b - a; float h = saturate(dot(pa, ba) / dot(ba, ba)); return length(pa - ba * h); }
+
+            // glifo procedural numa célula (cu, cv em 0..1): 3x3 nós, segmentos sorteados pelo hash da célula
+            float Glyph(float2 c, float id)
+            {
+                float m = 0;
+                [unroll] for (int k = 0; k < 5; k++)
+                {
+                    float h1 = CH1(float2(id, k * 7.13 + 1.7));
+                    float h2 = CH1(float2(id * 1.37 + 3.1, k * 3.71));
+                    float h3 = CH1(float2(k * 1.9, id * 0.71 + 9.2));
+                    float2 a = float2(floor(h1 * 3.0), floor(h2 * 3.0)) * 0.5;
+                    float2 b = a + (h3 < 0.33 ? float2(0.5, 0) : (h3 < 0.66 ? float2(0, 0.5) : float2(0.5, 0.5)));
+                    b = min(b, 1.0);
+                    float on = step(0.28, CH1(float2(id + 5.3, k)));
+                    m = max(m, on * CLine(SegD(c, a * 0.8 + 0.1, b * 0.8 + 0.1), 0.085));
+                }
+                return m;
+            }
+
+            half4 Telegraph(float2 p, float3 wpos)
+            {
+                float t = _ColossoVfxTime;
+                float R = _RadiusM;
+                float r = length(p);               // 1 = borda (= raio de dano)
+                float rm = r * R;                  // metros do centro
+                float ed = R - rm;                 // metros até a borda
+                float ang = atan2(p.y, p.x);
+                float a01 = ang / 6.2831853 + 0.5;
+                float prog = saturate(_Progress);
+                float hold = saturate(_Hold);
+                float pulse = 0.5 + 0.5 * sin(t * (5.0 + prog * 16.0));
+
+                // ---------- linhas do círculo ----------
+                float rim = CLine(ed - 0.09, 0.11);
+                float rimGlow = exp(-max(0, ed) * 2.4);
+                float ring2 = CLine(ed - 0.48, 0.035);
+                float ring3 = CLine(ed - 1.62, 0.035);
+                // marcações (ticks) entre ring2 e a borda
+                float tickN = floor(6.2831853 * R / 0.45);
+                float tick = step(0.55, frac(a01 * tickN + t * 0.15)) * step(0.16, ed) * step(ed, 0.40);
+                // faixa de runas girando
+                float bandIn = 0.62, bandOut = 1.50;
+                float runes = 0;
+                float lines;
+                half3 rc = SAMPLE_TEXTURE2D_LOD(_RuneTex, sampler_RuneTex, Rot(p * 0.5, t * 0.05) + 0.5, 0).rgb;
+                if (_UseRuneTex > 0.5)
+                {
+                    lines = saturate(CLuma(rc) * 1.6);
+                }
+                else
+                {
+                    if (ed > bandIn && ed < bandOut)
+                    {
+                        float cells = floor(6.2831853 * (R - 1.06) / 0.74);
+                        float au = frac(a01 + t * 0.012) * cells;
+                        float id = floor(au) + _Seed * 13.0;
+                        float2 c = float2(frac(au), (ed - bandIn) / (bandOut - bandIn));
+                        runes = Glyph(c, id) * step(0.12, CH1(float2(id, 2.2)));
+                    }
+                    // geometria interna: hexagrama girando, anel, raios (garras), sigilo central
+                    float rho = R * 0.62;
+                    float hex1 = CLine(PolyD(rm, ang + t * 0.08, 3, rho), 0.05);
+                    float hex2 = CLine(PolyD(rm, ang + t * 0.08 + 1.0471976, 3, rho), 0.05);
+                    float hexes = max(hex1, hex2) * step(rm, rho + 0.05);
+                    float ringIn = CLine(rm - rho, 0.04) + CLine(rm - rho * 0.5, 0.03);
+                    float spokeA = abs(frac((ang - t * 0.05) / 6.2831853 * 6.0) - 0.5) * 6.2831853 / 6.0 * rm;
+                    float spokes = CLine(spokeA, 0.035) * step(rho * 0.5, rm) * step(rm, rho);
+                    float cen = CLine(rm - 0.55, 0.05) + exp(-rm * 3.0) * 0.6;
+                    // anel pontilhado intermediário
+                    float dotN = floor(6.2831853 * rho * 0.82 / 0.32);
+                    float dots = step(length(float2((frac(a01 * dotN - t * 0.2) - 0.5) * 0.32, rm - rho * 0.82)), 0.055);
+                    lines = saturate(hexes + ringIn + spokes + cen + dots * 0.8);
+                }
+                lines = saturate(lines + runes + ring2 + ring3 * 0.8 + tick * 0.7);
+
+                // ---------- preenchimento varrendo de fora para dentro ----------
+                float front = 1.0 - prog;                     // raio normalizado da frente
+                float filled = smoothstep(front - 0.012, front + 0.012, r);
+                float frontLine = CLine(r - front, 0.018) * step(0.001, prog) * step(prog, 0.995);
+                float flowN = CFbm2(float2(a01 * 18.0, rm * 0.55 + t * 1.6));
+                float wisp = CFbm2(wpos.xz * 0.42 + float2(t * 0.25, -t * 0.18));
+                float energy = saturate(flowN * 0.75 + wisp * 0.55 - 0.35);
+                float fillE = filled * (0.10 + 0.55 * energy * energy) * (0.35 + 0.65 * prog);
+
+                // ---------- composição ----------
+                float lineI = lines * lerp(0.30, 1.0, filled) * (0.55 + 0.45 * prog);
+                float rimI = (rim * (1.3 + 1.1 * pulse) + rimGlow * (0.22 + 0.4 * pulse)) * (0.8 + 0.6 * prog);
+                half3 col = (half3)_ColorB.rgb * fillE
+                          + (half3)_ColorA.rgb * (lineI * 0.8 + frontLine * 1.6)
+                          + (half3)lerp(_ColorA.rgb, _ColorHot.rgb, 0.45) * rimI;
+                // núcleo do hold: tudo esquenta para branco-rosado e estroboscópio rápido
+                float strobe = 0.6 + 0.4 * step(0.5, frac(t * 18.0));
+                col = lerp(col, (half3)_ColorHot.rgb * (lines * 0.6 + rim * 1.3 + filled * 0.06 + rimGlow * 0.35) * strobe, hold * 0.6);
+
+                float alpha = saturate(0.16 + filled * (0.30 + 0.25 * energy) + lines * 0.25 + rim * 0.5) * (0.45 + 0.55 * prog);
+                return half4(col * _Intensity, alpha);
+            }
+
+            half4 Cracks(float2 p, float3 wpos)
+            {
+                float R = _RadiusM;
+                float r = length(p);
+                float rm = r * R;
+                float ang = atan2(p.y, p.x);
+                float fade = saturate(_Fade);
+                float crack;
+                half3 cc = SAMPLE_TEXTURE2D_LOD(_CrackTex, sampler_CrackTex, p * 0.5 + 0.5, 0).rgb;
+                if (_UseCrackTex > 0.5)
+                {
+                    crack = saturate(CLuma(cc) * 1.5);
+                }
+                else
+                {
+                    // fendas principais radiais (ondulam com ruído), afinando até a borda
+                    float wob = (CNoise2(float2(rm * 1.3, _Seed * 7.0)) - 0.5) * 0.22 + (CNoise2(float2(rm * 4.1, _Seed + 3.0)) - 0.5) * 0.06;
+                    float n = 9.0;
+                    float sec = (ang + wob) / 6.2831853 * n + _Seed;
+                    float id = floor(sec);
+                    float lenK = 0.55 + 0.45 * CH1(float2(id, _Seed));
+                    float dA = abs(frac(sec) - 0.5) / n * 6.2831853 * rm;     // metros até a fenda
+                    float w = lerp(0.16, 0.025, saturate(r / lenK));
+                    float main = CLine(dA, w) * step(r, lenK) * (0.45 + 0.75 * CNoise2(float2(rm * 2.3, id * 3.7)));
+                    // galhos secundários
+                    float sec2 = (ang - wob * 1.7) / 6.2831853 * 27.0 + _Seed * 3.1;
+                    float lenK2 = 0.25 + 0.4 * CH1(float2(floor(sec2), _Seed + 1.0));
+                    float dA2 = abs(frac(sec2) - 0.5) / 27.0 * 6.2831853 * rm;
+                    float branch = CLine(dA2, lerp(0.07, 0.015, saturate(r / lenK2))) * step(r, lenK2) * step(0.12, r);
+                    // estilhaços no centro (Voronoi)
+                    float vor = CVoronoiEdge(wpos.xz * 1.15 + _Seed * 5.0);
+                    float shatter = CLine(vor, 0.06) * (1.0 - smoothstep(0.18, 0.42, r));
+                    crack = saturate(main + branch * 0.8 + shatter);
+                }
+                float edge = 1.0 - smoothstep(0.82, 1.0, r);
+                float heat = fade * fade;                                    // a brasa esfria antes do escurecimento
+                float core = saturate(crack * 1.6 - 0.6);
+                half3 col = ((half3)_ColorA.rgb * crack * 0.85 + (half3)_ColorHot.rgb * core * 0.3) * heat * edge
+                          + (half3)_ColorB.rgb * exp(-rm * 0.9) * 0.6 * heat;
+                float scorch = (1.0 - smoothstep(0.15, 0.95, r)) * 0.62 + crack * 0.55;
+                return half4(col * _Intensity, saturate(scorch * edge) * fade);
+            }
+
+            half4 DFrag(V i) : SV_Target
+            {
+                if (_Fade <= 0.001) discard;
+                float2 suv = i.positionCS.xy / _ScaledScreenParams.xy;
+            #if UNITY_REVERSED_Z
+                float depth = SampleSceneDepth(suv);
+            #else
+                float depth = lerp(UNITY_NEAR_CLIP_VALUE, 1, SampleSceneDepth(suv));
+            #endif
+                float3 wpos = ComputeWorldSpacePosition(suv, depth, UNITY_MATRIX_I_VP);
+                float3 lp = TransformWorldToObject(wpos);
+                if (abs(lp.y) > 0.5) discard;
+                float2 p = lp.xz * 2.0;
+                if (dot(p, p) > 1.0) discard;          // recorte EXATO no raio de dano
+                float3 nrm = normalize(cross(ddy(wpos), ddx(wpos)));
+                float upK = smoothstep(0.62, 0.86, abs(nrm.y));
+                float hK = 1.0 - smoothstep(0.30, 0.5, abs(lp.y));
+                half4 c = _Mode < 0.5 ? Telegraph(p, wpos) : Cracks(p, wpos);
+                float k = upK * hK * (_Mode < 0.5 ? _Fade : 1.0);
+                return c * (half)k;
+            }
+            ENDHLSL
+        }
+    }
+    FallBack Off
+}
