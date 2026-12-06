@@ -70,7 +70,7 @@ namespace PlanetDiscover.Presentation.Dream
 
         public static void ReleaseAll()
         {
-            foreach (var m in Created) if (m != null) Object.Destroy(m);
+            foreach (var m in Created) if (m != null) DreamWorldBuilder.Kill(m);
             Created.Clear();
         }
     }
