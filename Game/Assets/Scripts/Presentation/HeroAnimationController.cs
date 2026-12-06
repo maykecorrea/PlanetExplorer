@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Monsters;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
@@ -1796,15 +1797,35 @@ namespace PlanetDiscover.Presentation
                     next = HeroMotionState.RunForward;
             }
 
+            // Ré/lado devagar: andar de ré/de lado com passada medida (a corrida de ré a 0,8x patinava)
+            next = PreferMeasuredDirectionalWalk(next, speed);
+
             if (next != CurrentState)
             {
                 HeroMotionState prev = CurrentState;
                 CurrentState = next;
-                PlayClipForCurrentState(instant: false, previousState: prev);
+                PlayClipForCurrentState(instant: false, previousState: prev, startNormalizedTime: ComputeGaitSyncStartTime(prev, next));
             }
 
-            float speedFactor = speed < 0.22f ? 1.0f : Mathf.Clamp(speed / 3.5f, 0.78f, 1.42f);
+            float clipV = speed < 0.22f ? -1f : GetStateGroundSpeedAtUnitPlayback(CurrentState);
+            float speedFactor = speed < 0.22f ? 1.0f
+                : clipV > 0f ? LocomotionGaitRules.StrideMatchedPlayback(speed, clipV)
+                : Mathf.Clamp(speed / 3.5f, 0.78f, 1.42f);
             SetActiveLocomotionPlaybackSpeed(speedFactor);
+        }
+
+        private HeroMotionState PreferMeasuredDirectionalWalk(HeroMotionState next, float speed)
+        {
+            HeroMotionState walk;
+            if (next == HeroMotionState.RunBackward) walk = HeroMotionState.WalkBackward;
+            else if (next == HeroMotionState.StrafeLeft) walk = HeroMotionState.WalkStrafeLeft;
+            else if (next == HeroMotionState.StrafeRight) walk = HeroMotionState.WalkStrafeRight;
+            else return next;
+            float walkV = GetStateGroundSpeedAtUnitPlayback(walk);
+            if (walkV <= 0f) return next;
+            float runV = GetStateGroundSpeedAtUnitPlayback(next);
+            bool walkFits = speed <= LocomotionGaitRules.MaxSlideFreeSpeed(walkV);
+            return (walkFits || runV <= 0f) ? walk : next;
         }
 
         private void SetActiveLocomotionPlaybackSpeed(float targetSpeed)
