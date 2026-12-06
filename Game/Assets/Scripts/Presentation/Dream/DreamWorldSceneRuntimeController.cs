@@ -138,6 +138,9 @@ namespace PlanetDiscover.Presentation.Dream
                 // modelos dos atores: LoadAsync antes (o Resources.Load dentro do spawn vira acerto de cache)
                 if (!DreamBudget.Synchronous)
                 {
+                    DreamBudget.CurrentStep = "actor-settings";
+                    GameSettingsManager.EnsureLoaded(); // idempotente; tira do frame do spawn do herói
+                    yield return null;
                     DreamBudget.CurrentStep = "actor-assets";
                     foreach (var path in new[] { GameSettingsManager.GetHeroModelResourcePath(), ValeriusModelResourcePath, ValeriusKnightIntroDirector.ArmedWeaponPath })
                     {
